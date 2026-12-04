@@ -5,6 +5,7 @@ use crate::agent::ability_description::{
     cost_description, counter_description, effects_description, mana_choices_description,
     mana_description, pending_trigger_description, token_creation_description,
 };
+use crate::flow::decision_group::LibraryEnd as OrderedEnd;
 use crate::state::ability::LibraryEnd;
 
 use crate::cards::names::NameOption;
@@ -421,9 +422,9 @@ impl Game {
                         Decision::OrderLibrary { end, .. } => Some(format!(
                             "Put {} next on the {}",
                             self.state[*object_id].name,
-                            match end {
-                                LibraryEnd::Top => "top",
-                                LibraryEnd::Bottom => "bottom",
+                            match OrderedEnd::from(*end) {
+                                OrderedEnd::Top => "top",
+                                OrderedEnd::Bottom => "bottom",
                             }
                         )),
                         Decision::OrderSpellCopies { .. } => {
@@ -668,6 +669,12 @@ impl Game {
                     (EntryChoiceKind::Number { min, .. }, NameOption::Name(row)) => {
                         format!("Choose {}", usize::from(min) + row)
                     }
+                    (EntryChoiceKind::LifeToPay, NameOption::Name(row)) => {
+                        format!("Pay {row} life")
+                    }
+                    (EntryChoiceKind::LifeToPay, NameOption::Group(group)) => {
+                        format!("Pay {} through {} life", group.start, group.end - 1)
+                    }
                     (EntryChoiceKind::CreatureType, NameOption::Group(group)) => format!(
                         "Types {} through {}",
                         creature_type_names()[group.start],
@@ -730,11 +737,6 @@ impl Game {
                     *tapped,
                     *tapped_and_attacking,
                 )),
-                [Effect::PlaceTargetInLibrary { second_from_top }] => Some(if *second_from_top {
-                    "Second from the top".into()
-                } else {
-                    "On the bottom".into()
-                }),
                 [Effect::Move {
                     to: ZoneType::Library,
                     library_end: Some(end),
@@ -742,6 +744,9 @@ impl Game {
                 }] => Some(match end {
                     LibraryEnd::Top => "On top".into(),
                     LibraryEnd::Bottom => "On the bottom".into(),
+                    LibraryEnd::BottomRandom => "On the bottom in a random order".into(),
+                    LibraryEnd::FromTop(2) => "Second from the top".into(),
+                    LibraryEnd::FromTop(n) => format!("{n} from the top"),
                 }),
                 [Effect::SelectCards {
                     from: crate::state::ability::ObjectSelector::Zone(ZoneType::Library),
@@ -1280,8 +1285,7 @@ impl Game {
                 cast,
             } => Some(x_action_space(
                 *player,
-                self.legal_x_values(*player, *object, *cast)
-                    .into_iter()
+                self.legal_x_values(*player, *object, *cast, 0..=u8::MAX)
                     .map(i32::from),
                 vec![self.state[object].id],
             )),

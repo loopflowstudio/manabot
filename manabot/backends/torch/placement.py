@@ -141,6 +141,7 @@ def load_forward(
     profiler: ForwardProfiler | None = None,
     bucketed_shapes: bool = False,
     live_tokens: bool = False,
+    compile_forward: bool = False,
 ) -> tuple[
     ActorCritic,
     Callable[[Prepared[np.ndarray]], np.ndarray],
@@ -157,6 +158,7 @@ def load_forward(
         bucketed_shapes=bucketed_shapes,
         live_tokens=live_tokens,
     )
+    model._compile_forward = compile_forward and device.type == "cuda"
 
     def logits(batch: Prepared[np.ndarray]) -> np.ndarray:
         with torch_forward_context(precision, device):

@@ -3,6 +3,8 @@ extends: implement
 ---
 ## Training and evaluation performance
 
+Read `experiments/AGENTS.md` and the applicable guides under `manabot/` before planning.
+
 **One profile-backed slice per session.** Implement only improvements backed by
 the profile in `scratch/plan.md`. Preserve observation capacities and loss
 denominators. Changes to precision, policy lag or batch composition need

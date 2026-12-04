@@ -1,5 +1,5 @@
 use crate::ability::Modes;
-use std::{collections::BTreeSet, fmt, sync::Arc};
+use std::{borrow::Cow, collections::BTreeSet, fmt, sync::Arc};
 
 use super::{
     ability::{
@@ -413,6 +413,11 @@ pub enum StaticScope {
     /// "[predicate] spells you control" (Lo and Li's Lesson spells): stack
     /// spells only, read by `Game::spell_keywords`; no permanent matches.
     SpellsYouControl(CardPredicate),
+    /// "Creatures attacking you" (Boarded Window): matching permanents whose
+    /// combat defender is the source's controller. A creature attacking a
+    /// planeswalker or battle that player controls is not attacking them
+    /// (CR 506.3, 508.1b).
+    AttackingYou(CardPredicate),
     /// "Creatures attacking enchanted player" (Curse of Hospitality): each
     /// attacking creature whose declared attack target is the player the
     /// source Aura enchants, not a planeswalker or battle (CR 506.2).
@@ -581,6 +586,10 @@ pub enum GraveyardMover {
     This,
     ThisPermanent,
     Matching(CardPredicate),
+    /// "A card or token [owner] owns": any object put into that player's
+    /// graveyard from anywhere (Necrodominance), relative to the source's
+    /// controller. Ownership, not control, names the graveyard (CR 400.3).
+    OwnedBy(Actor),
 }
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq, serde::Serialize)]
@@ -695,6 +704,10 @@ pub enum EntryChoiceKind {
         min: u8,
         max: u8,
     },
+    /// "Pay any amount of life" (CR 119.4): a number from zero to the life
+    /// the chooser can pay, paid as it is chosen. Positive amounts need a
+    /// life total that can change (CR 119.8).
+    LifeToPay,
 }
 
 #[derive(Clone, Debug, PartialEq, Eq, serde::Serialize)]
@@ -936,6 +949,22 @@ fn is_mana_output(effect: &Effect) -> bool {
 }
 
 impl ActivatedAbilityDefinition {
+    /// Typecycling (CR 702.29). Discard this card to search for a matching card.
+    pub fn typecycling(mana_cost: ManaCost, predicate: CardPredicate) -> Self {
+        Self {
+            zone: ActivationZone::Hand,
+            costs: vec![PaymentCost::source(How::Discarded)],
+            cycling: true,
+            mana_cost,
+            effects: vec![Effect::search_library(
+                predicate,
+                1.into(),
+                vec![Effect::return_to_hand(ObjectSelector::Selected)],
+            )],
+            ..Default::default()
+        }
+    }
+
     pub fn loyalty(cost: i16, effects: Vec<Effect>) -> Self {
         Self {
             costs: vec![PaymentCost::Loyalty(LoyaltyCost::Fixed(cost))],
@@ -961,7 +990,7 @@ impl ActivatedAbilityDefinition {
             restrictions: ActivationRestrictions::sorcery(),
             mana_cost,
             effects: vec![Effect::AttachSourceTo {
-                what: ObjectSelector::Target(TargetSpec::CreatureYouControl),
+                what: ObjectSelector::Target(TargetSpec::creature_you_control()),
             }],
             ..Default::default()
         }
@@ -1254,8 +1283,14 @@ impl ActivatedAbilityDefinition {
     }
 
     /// The activation's targeting clauses (CR 602.2b, 601.2c), in order.
-    pub fn target_requirements(&self) -> Vec<TargetRequirement> {
+    pub fn target_requirements(&self) -> Cow<'_, [TargetRequirement]> {
         effect_target_requirements(&self.effects)
+    }
+
+    pub fn has_target_requirements(&self) -> bool {
+        self.effects
+            .iter()
+            .any(|effect| effect.target_spec().is_some())
     }
 }
 
@@ -1729,6 +1764,13 @@ pub enum StaticAbility {
     Foretell(ManaCost),
     /// "You have no maximum hand size."
     NoMaximumHandSize,
+    /// "Your maximum hand size is N" (CR 402.2): sets the controller's
+    /// maximum in timestamp order with every other effect that changes it.
+    SetMaxHandSize(u8),
+    /// "Skip your [step]" (CR 614.10, 500.10): the controller's turns pass
+    /// over that step entirely, with no turn-based actions, triggers or
+    /// priority in it.
+    SkipStep(crate::ability::TurnStep),
     /// "Your opponents can't cast spells from anywhere other than their
     /// hands" while this is on the battlefield (Drannith Magistrate).
     OpponentsCastOnlyFromHand,
@@ -1750,6 +1792,10 @@ pub enum StaticAbility {
     /// Ward (CR 702.21): registration expands it into its "becomes the
     /// target" trigger, "counter it unless that player pays [cost]".
     Ward(PaymentCost),
+    /// Vanishing N (CR 702.63a): the permanent enters with N time counters
+    /// (none for bare vanishing, N = 0), and registration or a grant expands
+    /// it into its upkeep and last-counter triggers.
+    Vanishing(u8),
     /// "You may look at the top card of your library any time" (CR 401.2).
     LookAtLibraryTop,
     /// Both players see the top card of this permanent's controller's library.
@@ -1889,6 +1935,18 @@ impl StateBasedActions {
 }
 
 impl StaticAbility {
+    /// The triggered abilities a keyword static stands for: Ward's "becomes
+    /// the target" trigger (CR 702.21a) and Vanishing's upkeep and
+    /// last-counter triggers (CR 702.63a). Registration, copy exceptions and
+    /// layer grants all add them beside the static.
+    pub fn keyword_triggers(&self) -> Vec<Ability> {
+        match self {
+            Self::Ward(cost) => vec![Ability::ward(cost.clone())],
+            Self::Vanishing(_) => Ability::vanishing().into(),
+            _ => Vec::new(),
+        }
+    }
+
     pub fn costs_less(amount: impl Into<EffectValue>) -> Self {
         Self::CostsLess {
             amount: amount.into(),
@@ -2293,6 +2351,12 @@ struct DefinitionWire<'a> {
 }
 
 impl PrintedCharacteristics {
+    /// Give this object `ability` with the triggered abilities it stands for.
+    pub fn add_static(&mut self, ability: StaticAbility) {
+        self.abilities.extend(ability.keyword_triggers());
+        self.statics.push(ability);
+    }
+
     /// CR 702.73a: changeling defines the creature types of this face in every zone.
     #[inline]
     pub fn has_all_creature_types(&self) -> bool {
@@ -2471,10 +2535,10 @@ impl PrintedCharacteristics {
     }
 
     /// The announced spell's program, borrowing its effects for inspection.
-    pub fn spell_effects_in_modes<'a>(
+    pub fn spell_effects_in_modes<'a, 'm>(
         &'a self,
-        chosen: &'a [usize],
-    ) -> impl Iterator<Item = &'a Effect> {
+        chosen: &'m [usize],
+    ) -> impl Iterator<Item = &'a Effect> + Clone + use<'a, 'm> {
         self.spell_effects.iter().flat_map(move |effect| {
             let (plain, modal) = match effect {
                 Effect::Modal(rule) => (None, Some(rule)),
@@ -2486,20 +2550,20 @@ impl PrintedCharacteristics {
         })
     }
 
-    pub fn target_requirements_for_modes(&self, chosen: &[usize]) -> Vec<TargetRequirement> {
+    pub fn target_requirements_for_modes(&self, chosen: &[usize]) -> Cow<'_, [TargetRequirement]> {
         if chosen.is_empty() || !self.targeting.is_empty() {
             return self.target_requirements();
         }
-        effect_target_requirements(&self.spell_effects_for_modes(chosen))
+        effect_target_requirements(self.spell_effects_in_modes(chosen))
     }
 
     /// Explicit clauses bind distinct targets; repeated effects on "that"
     /// target share the inferred single clause.
-    pub fn target_requirements(&self) -> Vec<TargetRequirement> {
+    pub fn target_requirements(&self) -> Cow<'_, [TargetRequirement]> {
         if self.targeting.is_empty() {
             effect_target_requirements(&self.spell_effects)
         } else {
-            self.targeting.clone()
+            Cow::Borrowed(&self.targeting)
         }
     }
 

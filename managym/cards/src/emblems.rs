@@ -36,7 +36,7 @@ pub fn emblem_catalog() -> &'static [EmblemDefinition] {
                 "Emblem — Chandra, Torch of Defiance",
                 "Whenever you cast a spell, this emblem deals 5 damage to any target.",
                 Actor::You,
-                Effect::deal_damage(5, ObjectSelector::Target(TargetSpec::AnyTarget)),
+                Effect::deal_damage(5, ObjectSelector::Target(TargetSpec::any_target())),
             ),
             chandra_dressed_to_kill(),
             cast_trigger(
@@ -130,7 +130,7 @@ fn chandra_dressed_to_kill() -> EmblemDefinition {
                 intervening_if: None,
                 effects: vec![Effect::deal_damage(
                     ObjectSelector::Triggering.property(ObjectProperty::ManaSpent, Aggregate::Sum),
-                    ObjectSelector::Target(TargetSpec::AnyTarget),
+                    ObjectSelector::Target(TargetSpec::any_target()),
                 )],
             }],
             ..Default::default()

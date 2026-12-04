@@ -94,7 +94,7 @@ fn insurrection() -> CardDefinition {
 
 /// "All creatures": every creature on the battlefield.
 fn creatures() -> ObjectSelector {
-    ObjectSelector::each(Scope::Battlefield, CardPredicate::creature())
+    ObjectSelector::each(Scope::BATTLEFIELD, CardPredicate::creature())
 }
 
 fn arcanis_the_omnipotent() -> CardDefinition {

@@ -96,6 +96,18 @@ def create_scene_policy(space: SceneSpace, config: SceneConfig) -> ScenePolicy:
     )
 
 
+def prepare_teacher(
+    agent: ActorCritic,
+    device: str,
+    *,
+    compile_forward: bool = True,
+) -> ActorCritic:
+    """Place a frozen kickstarting teacher on `device` and opt into CUDA compilation."""
+    teacher = agent.to(device).eval()
+    teacher._compile_forward = compile_forward and torch.device(device).type == "cuda"
+    return teacher
+
+
 @contextmanager
 def scoped(threads: int, precision: Precision, device: str) -> Iterator[None]:
     require_device(device)

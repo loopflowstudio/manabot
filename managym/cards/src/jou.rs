@@ -69,9 +69,7 @@ fn banishing_light() -> CardDefinition {
             mana_cost: Some(ManaCost::parse("{2}{W}")),
             types: CardTypes::new([CardType::Enchantment]),
             abilities: vec![Ability::enters(vec![Effect::exile_until_source_leaves(
-                TargetSpec::PermanentOpponentControls {
-                    predicate: CardPredicate::nonland(),
-                },
+                TargetSpec::permanent_opponent_controls(CardPredicate::nonland()),
                 1,
             )])],
             text_box: text_box.into(),

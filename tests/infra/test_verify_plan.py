@@ -133,7 +133,6 @@ def test_unmapped_shared_inputs_select_both_fallbacks(
     ("path", "jobs"),
     (
         ("README.md", ()),
-        ("AGENTS.md", ()),
         (".lf/skills/implement.md", ()),
         ("docs/development.md", ()),
         ("scratch/plan.md", ()),
@@ -149,6 +148,43 @@ def test_unmapped_paths_with_no_local_checks(
     assert plan.gate_jobs == {path: jobs}
     assert plan.rust == plan.python == ()
     assert plan.cargo_metadata is plan.extension_command() is None
+
+
+@pytest.mark.parametrize(
+    "path",
+    (
+        "AGENTS.md",
+        "CLAUDE.md",
+        "managym/cards/tests/cards/AGENTS.md",
+        "manabot/training/CLAUDE.md",
+        "experiments/ledger.tsv",
+        "manabot/RESEARCH.md",
+    ),
+)
+def test_context_docs_select_a_pure_python_check(path: str) -> None:
+    plan = verify_plan.build_plan(ROOT, (path,))
+
+    assert plan.gate_jobs == {path: ("python_unit",)}
+    assert plan.python == ("tests/infra/test_context_docs.py",)
+    assert plan.rust == ()
+    assert plan.cargo_metadata is plan.extension_command() is None
+
+
+def test_context_docs_run_and_record_without_maturin(
+    checkout: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    test = "tests/infra/test_context_docs.py"
+    write_source(checkout, test, "def test_guide() -> None:\n    assert True\n")
+    verify_plan.git(checkout, "add", test)
+    commit(checkout)
+    write_source(checkout, "AGENTS.md", "# Guide\n")
+    monkeypatch.setattr(verify_plan, "which", lambda *args, **kwargs: None)
+
+    verify_plan.run(checkout, "HEAD")
+
+    result = json.loads((checkout / ".cache/verify-plan.json").read_text())
+    assert result["python_files"] == {test: "passed"}
+    assert len(result["commands"]) == 1
 
 
 @pytest.mark.parametrize(
@@ -2335,8 +2371,7 @@ def test_inputs_changed_by_a_check_leave_no_receipt(
 def test_missing_python_tools_name_the_setup_before_any_build(
     checkout: Path, tmp_path: Path, monkeypatch: pytest.MonkeyPatch
 ) -> None:
-    (checkout / "scripts").mkdir()
-    (checkout / "scripts/verify_plan.py").touch()
+    write_source(checkout, "manabot/env/observation.py", "# Native consumer\n")
     empty_environment = tmp_path / "empty/bin"
     empty_environment.mkdir(parents=True)
     monkeypatch.setattr(sys, "executable", str(empty_environment / "python3"))

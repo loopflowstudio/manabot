@@ -53,12 +53,10 @@ fn driver_of_the_dead() -> CardDefinition {
                 },
                 intervening_if: None,
                 effects: vec![Effect::put_onto_battlefield(
-                    ObjectSelector::Target(TargetSpec::GraveyardCardYouOwn {
-                        predicate: CardPredicate {
-                            max_mana_value: Some(2),
-                            ..CardPredicate::creature()
-                        },
-                    }),
+                    ObjectSelector::Target(TargetSpec::graveyard_card_you_own(CardPredicate {
+                        max_mana_value: Some(2),
+                        ..CardPredicate::creature()
+                    })),
                     false,
                 )],
             }],

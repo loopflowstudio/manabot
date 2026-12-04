@@ -455,8 +455,8 @@ New registered real cards also need their Scryfall shell and Oracle text in
 `tests/fixtures/scryfall_cards.json`. The CI suite `conformance_tests`
 checks every registration against that snapshot. For an accepted rules-world
 change, record a new versioned conformance corpus and update the CI/test root
-without rewriting earlier receipts. The current corpus is
-[semantic-kernel-w17-v6](../conformance/semantic-kernel-w17-v6/evidence-cr-effects-announcement.json).
+without rewriting earlier receipts. The
+[conformance fixture index](../conformance/README.md) lists the current corpus.
 
 For an edit limited to `src/python/bindings.rs`, type-check the top crate from
 `managym/` before rebuilding the extension (set `PYO3_PYTHON=../.venv/bin/python`
@@ -469,7 +469,7 @@ cargo check -p managym --features python
 After changing Rust, build the Python wheel from `managym/` with the root uv
 project and install the matching extension atomically. For a 3.12 compatibility
 check, build for that interpreter in a separate environment.
-[Extension rebuild instructions](../AGENTS.md#commands)
+[Extension rebuild instructions](AGENTS.md#rust-commands-and-bindings)
 
 The [pinned Comprehensive Rules audit](https://github.com/loopflowstudio/manabot/blob/cac6fa27d/docs/rules/audit-2026-10/README.md)
 inventories every numbered entry, with explicit unknowns and scoped evidence.
@@ -576,7 +576,7 @@ Native builds use `mimalloc` by default (`default = ["mimalloc"]`). Pass
 `--no-default-features` to Cargo to select the system allocator. Build and
 install the matching extension from `managym/`, then measure native four-thread
 collection from the repository root.
-[Extension rebuild instructions](../AGENTS.md#commands)
+[Extension rebuild instructions](AGENTS.md#rust-commands-and-bindings)
 
 ```bash
 uv run --no-sync python scripts/bench_sharded_collection.py --expect-allocator mimalloc
@@ -929,8 +929,13 @@ cost or mana output. For those payments, `PaymentModel` tries activations,
 taps, Delve exiles and choices on game forks. Each fork uses its own mana pool
 and can finish with the pure solver once its remaining sources suffice. The
 search remembers failed payment states within the query. Its key includes the
-remaining obligations, board resources and continuation. Ordinary boards use
-the pure solver and its shared `PaymentCache`.
+remaining obligations, board resources and continuation. Each branch tests
+one representative of interchangeable sources or graveyard cards. The
+graveyard and exile reads determine which card characteristics matter. Each
+legal Delve card is still available in the payment decision. Ordinary boards
+use the pure solver and its shared `PaymentCache`. Delve uses the graveyard
+count directly when no payment rule reads the moved cards or their zones.
+Granting Delve sets the spell's payment permissions during announcement.
 
 When Paradise Druids pay for Grim Tutor, each Druid appears in source order.
 The engine tests one Druid's activation by reserving its tap and checking
@@ -1111,13 +1116,18 @@ filters evaluate `CardPredicate` through `object_matches_predicate` with an
 rules operation. Printed-only matching belongs to structural definition
 checks and private layer stages. [Predicates](../docs/engine.md#predicates)
 
-`LookAndSelect` names
-whether the remainder is random; chosen order suspends on native
-`OrderLibrary`, placing cards first-to-draw first through ordinary SelectCard
-Commands. Bottom ordering exposes the remaining inspected cards; Surveil uses
-the same owner to order kept cards on top, retaining the chosen prefix privately
-until ordering finishes. Top ordering has obligation code 27 (mode is the
-committed prefix length); code 23 retains its bottom-order meaning.
+“Look at the top N cards” uses `SelectCards` from `LibraryTop`. Its effects
+move `Selected` and `Unselected` cards to their printed destinations.
+`Effect::look_at_top` covers cards such as Cartographer’s Survey that put
+the remainder back in the library. Scattered Thoughts puts it in the graveyard.
+
+When several cards go to the top or bottom of the same library in a chosen
+order, `OrderLibrary` asks the owner for the first card to draw, then the next.
+`BottomRandom` shuffles the cards onto the bottom. Bottom ordering exposes the
+remaining inspected cards to the chooser. Surveil uses the same decision for
+cards kept on top and keeps the chosen prefix private. The obligation codes
+are 27 for top order and 23 for bottom order. For top order, the mode gives
+the committed prefix length.
 
 `EffectFrame::completion` owns the return destination: the interrupted scope,
 a retained caller decision, a completed-operation event, root spell cleanup,

@@ -107,6 +107,34 @@ Read when the change touches the rules engine (`managym/src`, `managym/state`, `
   engines and diff the parsed `toJSON()`; permanents' `attached_to`, `power`
   and the cast action's `focus` names locate the card.
   Catch `BaseException` per game: `PanicException` is not an `Exception`.
+  To build the base quickly, `cp -c -R managym/target/release` (APFS clone)
+  into the base worktree's `managym/target/` and run the checkout's
+  `.venv/bin/maturin build --release` against the base `Cargo.toml`
+  directly, so it does not race a concurrent `uv run` sync (about 3 min each
+  under load 40). Paired release games run at about 0.15 s per game; 2,000
+  per engine took about five minutes in parallel (MTG-685).
+  The checkout's `managym/*.so` is often a debug build left by a review or
+  compress step: `strings <so> | grep -c "assertion failed"` reads about 77
+  for debug and 44 for release. Pairing it against a release base looks like
+  a hang on layer-heavy boards (one seed took over two minutes against 0.1 s).
+  Build a release wheel of the branch into `.runs/<dir>` for the pairing, and
+  keep the debug games as `debug_assert!` coverage.
+  To recheck a later compress or cleanup pass, reuse the previous QA's branch
+  wheel and trails (`.runs/qa*/branch-site`, `branch-*.jsonl`) as the control
+  once `git diff --stat <its build commit> HEAD -- managym/src managym/state
+  managym/cards/src` shows only the new pass. Read the seeds from the first
+  trail line, because the files are named by offset and the seeds start at
+  20000. An incremental HEAD release build plus 1,000 games took about four
+  minutes at load 150 (MTG-685). macOS has no `timeout`.
+- Owner versus controller without a steal card:
+  `GameStateEdit.move_to_battlefield(owner, name, controller=other)` places a
+  stolen permanent, and `move_permanent(id, "graveyard")` then puts it in its
+  owner's graveyard. Each named card must be in that owner's deck. Name
+  offered targets by joining `action.focus` to both seats' permanents
+  (`id` and `object_id`) and cards. `decision_context_json(viewer)["instruction"]`
+  holds the trigger text Academy shows. MTG-685 QA cast
+  Bite Down, Zombify and Macabre Waltz and killed Fiendish Panda with
+  `set_damage`. That ran in about 1 s per engine.
   Python action types print as `ActionEnum.PriorityPlayLand` (no int
   constructor); compare `str(a.action_type)`. When a change deliberately alters
   the default action space, play a canonical policy on both engines. That policy
@@ -517,3 +545,22 @@ Read when the change touches the rules engine (`managym/src`, `managym/state`, `
   replay-JSON snapshot round-trips at trigger-on-stack positions, then 25
   shared random steps, check restore. Priority offer labels are raw enum
   names (`PriorityCastSpell`); name cards through `decision_offer_subjects_json`.
+- Build a release extension once before handing over any engine change that
+  adds a field to `Revisions`, `DerivedCache`, `GameState` or `Game`: the
+  `size_of` ceilings in `managym/src/flow/game.rs` differ by profile, and the
+  diff verifier's debug build passed while `maturin build --release` failed
+  (MTG-671). Compare engines by unzipping each wheel to its own `.runs/<x>-site`
+  and running the shared venv's interpreter from `/tmp` with
+  `PYTHONPATH=<site>`; from the checkout, the checkout's `managym/` wins.
+  macOS has no `timeout`; bound a possibly hanging run with
+  `perl -e 'alarm 280; exec @ARGV' <cmd>`.
+- `Env.reset([PlayerConfig, ...])` pays mana manually. For automatic payment,
+  pass `GameSetup(players, mana_payment=("auto", "auto"))`.
+- Payment search sweeps (MTG-671): seeds 5000–5099 of the two repro deck
+  pairs in `/tmp/mtg-671.*/replay-full.py`, plus a Teval-centric deck (3 each
+  of Teval, Theorix Metamage, Tolarian Terror, Cemetery Recruitment, Southern
+  Air Temple, Felidar Sovereign, The Lion-Turtle, Ovika, Arcane Epiphany,
+  Condemn and 5 of each basic), 300 random games per payment mode, about
+  12 s per mode on release. Main's Dec 3 release extension hit steps longer than 76 s
+  and timed out. Log every step over 0.25 s with its seed, deck pair and step,
+  then `sample <pid> 1` the replayed step to name the solver.

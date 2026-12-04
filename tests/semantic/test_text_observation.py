@@ -1378,6 +1378,7 @@ _TEXT_FIELDS: dict[type, dict[str, str]] = {
         "plus_one_counters_put_on_creatures": "put N +1/+1 counters on creatures",
         "searched_library": "searched their library",
         "noncombat_damage_taken": "took N noncombat damage",
+        "combat_damage_taken": "took N combat damage",
         "bent": "bent",
         "life_gained": "gained N life",
         "creatures_died": "they controlled die",
@@ -1622,6 +1623,7 @@ def test_turn_and_lifetime_history_reaches_text_and_native_rows() -> None:
         "surveilled": True,
         "searched_library": True,
         "noncombat_damage_taken": 3,
+        "combat_damage_taken": 2,
     }
     state["agent"]["noncombat_damage_taken_last_turn"] = 4
 
@@ -1630,7 +1632,8 @@ def test_turn_and_lifetime_history_reaches_text_and_native_rows() -> None:
     assert "Took 4 noncombat damage last turn." in decision.text
     assert (
         "This turn: put 2 cards into their graveyard from their library; "
-        "scried; surveilled; searched their library; took 3 noncombat damage."
+        "scried; surveilled; searched their library; took 3 noncombat damage; "
+        "took 2 combat damage."
         in decision.text
     )
     observation = _viewer_observation(decision)
@@ -1638,6 +1641,7 @@ def test_turn_and_lifetime_history_reaches_text_and_native_rows() -> None:
     turn = arrays["player_turn_state"][0]
     assert turn[column("player_turn_state", "noncombat_damage_taken_last_turn")] == 4
     assert turn[column("player_turn_state", "cards_from_library_to_graveyard")] == 2
+    assert turn[column("player_turn_state", "combat_damage_taken")] == 2
     combat_damage = column("agent_permanents", "dealt_combat_damage")
     assert arrays["agent_permanents"][0, combat_damage] == 1
 

@@ -48,4 +48,4 @@ def load_with_precision(
 
         assert target != "mlx"
         return load_scene_logits(path, precision, target)
-    return load_evaluator(path, precision, device=target)
+    return load_evaluator(path, precision, device=target, compile_forward=True)

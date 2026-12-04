@@ -1,23 +1,55 @@
-at: 3d0c4108563a8851bac51246c6ccbc9fa3907283
+at: 503848d7666a9d470f7a9b81b9b9ca6fc656d8d9
 first:
   - path: scratch/plan.md
-    why: Card cohort, handoff checks and measured Dollhouse costs.
+    why: Card cohort, rules decisions, measurements and verification
+  - path: managym/README.md
+    why: How private library selections and ordering work
   - path: managym/cards/src/vow.rs
-    why: Printed card text beside each executable ability.
-  - path: managym/state/src/card.rs
-    why: Cleave costs, spell profiles and printed permissions.
-  - path: managym/src/flow/cast_permission.rs
-    why: Face eligibility and visibility of exiled cards.
-  - path: managym/src/flow/play.rs
-    why: Priority routes and costs for each spell face.
+    why: Survey, Window, Swarm and 35 other VOW definitions
+  - path: managym/cards/src/ody.rs
+    why: Syncopate reprint using resolving X counter tax and exile
+  - path: managym/cards/shared/src/lib.rs
+    why: The slow lands share one definition across MID and VOW
+  - path: managym/state/src/ability.rs
+    why: Library instructions, counter costs and damage counts
   - path: managym/src/flow/decision.rs
-    why: Resolution offers and execution share cast choices.
+    why: Selection domains, owner choices and random bottom order
+  - path: managym/src/flow/resolution.rs
+    why: Captures selection predicates and resolves Syncopate's announced X
+  - path: managym/src/flow/selection_sampling.rs
+    why: Rebuilds eligible picks after a hidden deal
+  - path: managym/src/flow/zones.rs
+    why: Preserves arrival order at the chosen depth
+  - path: managym/src/flow/turn.rs
+    why: Records combat damage taken alongside noncombat damage
+  - path: managym/src/flow/statics.rs
+    why: Matches creatures attacking a player rather than planeswalkers
   - path: managym/src/flow/layers.rs
-    why: Controller counts and dependency ordering for Dollhouse.
+    why: Shares Boarded Window attacker ranges and defender lookups
+  - path: managym/src/scene/choices.rs
+    why: Shows inspected cards and resolving payment options
+  - path: managym/src/agent/heuristic/knowledge.rs
+    why: Reads library picks and announced counter taxes
   - path: managym/cards/tests/cards/vow.rs
-    why: Play scenarios for the VOW cards.
+    why: Exercises the cards and their interactions
   - path: managym/src/flow/resolution_tests.rs
-    why: Paid and free cleave through replayable Commands.
+    why: Checks private picks, resampled prefixes and placement knowledge
+  - path: tests/env/test_observation_batch_archive.py
+    why: Restores prior layouts with zero combat damage
   - path: managym/examples/bench_states/vow.rs
-    why: Recreates the measured boards through legal actions.
-hide: []
+    why: Reproduces the five measured card positions
+hide:
+  - path: conformance/authored-match-w17-v2/
+    why: Generated authored match recording
+  - path: conformance/authored-match-parity-w17-v2/
+    why: Generated live, headless and replay comparisons
+  - path: conformance/semantic-kernel-w17-v6/
+    why: Generated semantic kernel trace digests
+  - path: managym/academy/fixtures/
+    why: Regenerated opening digests and catalog IDs
+  - path: managym/tests/fixtures/scryfall_cards.json
+    why: Scryfall reference rows for the added cards
+  - path: tests/public_api.json
+    why: Generated snapshot of the turn-history field
+  - path: managym/Cargo.lock
+    why: Generated shared card crate dependencies

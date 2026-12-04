@@ -5,7 +5,9 @@ use crate::{
     agent::action::Action,
     cards::{deck_admission::deck_definition, world_pool},
     flow::{
-        decision::{CastOffer, Decision, EffectFrame, OfferedCards, SelectionOrigin},
+        decision::{
+            CastOffer, Decision, EffectFrame, OfferedCards, SelectionDomain, SelectionOrigin,
+        },
         proposed_event::{EntryFace, EventBinding, ZoneEntry},
         turn::{PhaseKind, PlayerControl},
     },
@@ -190,6 +192,7 @@ fn known_decklist_keeps_selected_cards_revealed_then_shuffled_in_one_resolution(
         vec![Effect::SelectCards {
             may: false,
             distinct_names: false,
+            random: false,
             from: ObjectSelector::LibraryTop(Box::new(2.into())),
             predicate: CardPredicate::default(),
             max_mana_value: None,
@@ -228,13 +231,13 @@ fn known_decklist_keeps_reveal_until_cards_put_back_in_random_order() {
     let library_size = game.library_from_top(OWNER).count();
     game.run_frame(EffectFrame::new(
         OWNER,
-        vec![Effect::RevealUntil {
-            predicate: CardPredicate {
+        vec![Effect::reveal_until_to(
+            CardPredicate {
                 named: Some("Forest".into()),
                 ..Default::default()
             },
-            to: ZoneType::Hand,
-        }],
+            ZoneType::Hand,
+        )],
     ));
     assert!(game.library_facts(OWNER, VIEWER).is_empty());
     assert_eq!(main(&game), counts(&[("Island", library_size)]));
@@ -250,14 +253,13 @@ fn known_decklist_keeps_a_viewers_temporary_opponent_library_inspection() {
         may: false,
         distinct_names: false,
         player: VIEWER,
-        from: Some(std::sync::Arc::new(ZoneSelection {
+        from: Some(SelectionDomain::Zone(std::sync::Arc::new(ZoneSelection {
             owner: OWNER,
             zone: ZoneType::Library,
             predicate: CardPredicate::default(),
-        })),
+        }))),
         pool: library.clone(),
         candidates: library.clone(),
-        inspected: false,
         selected: Vec::new(),
         min: 0,
         max: 1,
@@ -267,8 +269,16 @@ fn known_decklist_keeps_a_viewers_temporary_opponent_library_inspection() {
     });
     game.tick().unwrap();
     assert_eq!(main(&game), counts(&[("Island", library.len())]));
+    let visible = game.visible_objects(VIEWER);
+    assert!(visible.library(VIEWER).is_empty());
+    assert_eq!(visible.library(OWNER).len(), library.len());
+    assert!(library
+        .iter()
+        .all(|&card| visible.reference(card).object.is_some()));
+    assert!(game.visible_objects(OWNER).library(OWNER).is_empty());
     choose(&mut game, |act| matches!(act, Action::Decline { .. }));
     assert!(game.state.suspended_decision.is_none());
+    assert!(game.visible_objects(VIEWER).library(OWNER).is_empty());
     assert!(game.library_facts(OWNER, VIEWER).is_empty());
     assert_eq!(main(&game), counts(&[("Island", library.len())]));
 }
@@ -304,7 +314,8 @@ fn hypothesize_decklist_keeps_revealed_distinct_search_results_in_the_library() 
     choose(&mut game, |act| matches!(act, Action::SelectCard { .. }));
     let known = game.known_decklist(VIEWER).unwrap();
     assert_eq!(known.known_main, counts(&[("Island", 1), ("Mountain", 1)]));
-    let exact = game.visible_objects(VIEWER).library(OWNER);
+    let visible = game.visible_objects(VIEWER);
+    let exact = visible.library(OWNER);
     assert_eq!(exact.len(), 2);
     let frame = game.semantic_decision_frame().unwrap();
     for seed in 0..8 {
@@ -524,6 +535,7 @@ fn hypothesize_decklist_keeps_known_captures_without_revealing_unknown_backings(
         vec![Effect::SelectCards {
             may: false,
             distinct_names: false,
+            random: false,
             from: ObjectSelector::Zone(ZoneType::Library),
             predicate: CardPredicate::default(),
             max_mana_value: None,
@@ -613,14 +625,13 @@ fn hypothesize_decklist_keeps_the_exact_offers_over_an_exposed_opponent_hand() {
                 may: false,
                 distinct_names: false,
                 player: VIEWER,
-                from: Some(std::sync::Arc::new(ZoneSelection {
+                from: Some(SelectionDomain::Zone(std::sync::Arc::new(ZoneSelection {
                     owner: OWNER,
                     zone: ZoneType::Hand,
                     predicate: CardPredicate::default(),
-                })),
+                }))),
                 pool: hand.clone(),
                 candidates: hand.clone(),
-                inspected: false,
                 selected: Vec::new(),
                 min: 0,
                 max: 1,

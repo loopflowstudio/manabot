@@ -1,8 +1,10 @@
 ---
 requires: the comparison plan, the optimization diff and its run receipts
-produces: supported gains, void comparisons and remaining work in `scratch/plan.md`
+produces: supported gains, void comparisons and remaining work in `scratch/plan.md`, with durable results in the report and ledger
 action_style: procedural
 ---
+Read `experiments/AGENTS.md` and the applicable guides under `manabot/` before reviewing.
+
 Review the evidence for throughput and playing strength.
 
 1. Read the receipts directly, not a summary. Baseline and candidate must
@@ -26,6 +28,11 @@ Review the evidence for throughput and playing strength.
    equal-wall-time results side by side. Identify missing evidence and
    leave the trade-off to the reviewer. Keep frozen worlds, observation
    versions and recipes fixed. Don't edit code here.
+5. Write the durable result in the report and update the tested lever in
+   [the experiment ledger](../../experiments/ledger.tsv). Include the measured
+   workload and why the result supports the current verdict. Confirm verified
+   gains are wired into the applicable default. Mark measured gains still
+   outside it `deferred`.
 
 When deciding whether to continue:
 

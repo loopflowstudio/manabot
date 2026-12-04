@@ -6,10 +6,11 @@ use managym_state::ability::{
 };
 use managym_state::card::{
     ActivatedAbilityDefinition, CardDefinition, CardType, CardTypes, Keyword, Keywords,
-    PrintedCharacteristics, StaticAbility, StaticScope,
+    PrintedCharacteristics, SpellCostReduction, StaticAbility, StaticScope,
 };
 use managym_state::effect::Modification;
 use managym_state::mana::ManaCost;
+use managym_state::payment::How;
 use managym_state::predicate::CardPredicate;
 
 pub(super) fn cards() -> Vec<CardDefinition> {
@@ -18,12 +19,13 @@ pub(super) fn cards() -> Vec<CardDefinition> {
         kalastria_highborn(),
         pulse_tracker(),
         basilisk_collar(),
+        eye_of_ugin(),
     ]
 }
 
 fn kalastria_highborn() -> CardDefinition {
     let text_box = "Whenever this creature or another Vampire you control dies, you may pay {B}. If you do, target player loses 2 life and you gain 2 life.";
-    let player = || PlayerSelector::Target(Box::new(TargetSpec::Player));
+    let player = || PlayerSelector::Target(Box::new(TargetSpec::player()));
     CardDefinition {
         key: "wwk.kalastria_highborn",
         scryfall_id: "f1efd1dd-903c-47a0-b746-5571a3ea1755",
@@ -42,7 +44,7 @@ fn kalastria_highborn() -> CardDefinition {
                 // The target is chosen as the ability is put on the stack
                 // (CR 603.3d); the payment is offered as it resolves.
                 effects: vec![Effect::TargetClause {
-                    requirement: TargetRequirement::one(TargetSpec::Player),
+                    requirement: TargetRequirement::one(TargetSpec::player()),
                     effects: vec![Effect::OptionalPayment {
                         cost: PaymentCost::Mana(ManaCost::parse("{B}")),
                         if_paid: vec![
@@ -136,6 +138,49 @@ fn pulse_tracker() -> CardDefinition {
                     player: PlayerSelector::EachOpponent,
                     amount: 1.into(),
                 }],
+            }],
+            text_box: text_box.into(),
+            ..Default::default()
+        },
+        ..Default::default()
+    }
+}
+
+fn eye_of_ugin() -> CardDefinition {
+    let text_box = "Colorless Eldrazi spells you cast cost {2} less to cast.\n{7}, {T}: Search your library for a colorless creature card, reveal it, put it into your hand, then shuffle.";
+    CardDefinition {
+        key: "wwk.eye_of_ugin",
+        scryfall_id: "c3b21941-1b7d-4fde-8b1d-7edbd5e5b796",
+        printed: PrintedCharacteristics {
+            name: "Eye of Ugin".into(),
+            supertypes: vec!["Legendary".into()],
+            types: CardTypes::new([CardType::Land]),
+            statics: vec![StaticAbility::SpellsCostLess(SpellCostReduction {
+                first_on_own_turn: false,
+                predicate: CardPredicate {
+                    subtype: Some("Eldrazi".into()),
+                    ..CardPredicate::colorless()
+                },
+                condition: Condition::Always,
+                generic: 2.into(),
+            })],
+            activated_abilities: vec![ActivatedAbilityDefinition {
+                mana_cost: ManaCost::parse("{7}"),
+                costs: vec![PaymentCost::source(How::Tapped)],
+                effects: vec![Effect::search_library(
+                    CardPredicate {
+                        card_type: Some(CardType::Creature),
+                        ..CardPredicate::colorless()
+                    },
+                    1.into(),
+                    vec![
+                        Effect::Reveal {
+                            what: ObjectSelector::Selected,
+                        },
+                        Effect::return_to_hand(ObjectSelector::Selected),
+                    ],
+                )],
+                ..Default::default()
             }],
             text_box: text_box.into(),
             ..Default::default()

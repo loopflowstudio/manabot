@@ -201,6 +201,7 @@ def load_evaluator(
     profiler: ForwardProfiler | None = None,
     bucketed_shapes: bool = False,
     live_tokens: bool = False,
+    compile_forward: bool = False,
 ) -> PolicyEvaluator:
     """Return masked host logits and critic values in one precision-aware forward."""
     validate_eval_precision(device, precision)
@@ -223,6 +224,7 @@ def load_evaluator(
             profiler=profiler,
             bucketed_shapes=bucketed_shapes,
             live_tokens=live_tokens,
+            compile_forward=compile_forward,
         )
 
     return PolicyEvaluator(model, logits, forward, profiler)

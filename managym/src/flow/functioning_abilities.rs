@@ -139,12 +139,15 @@ fn static_ability_zones(ability: &StaticAbility) -> FunctionZones {
         | StaticAbility::SpellsCostMore { .. }
         | StaticAbility::Prohibit { .. }
         | StaticAbility::NoMaximumHandSize
+        | StaticAbility::SetMaxHandSize(_)
+        | StaticAbility::SkipStep(_)
         | StaticAbility::OpponentsCastOnlyFromHand
         | StaticAbility::AdditionalLandPlayEachPlayer
         | StaticAbility::AdditionalLandPlay
         | StaticAbility::CantLoseAndOpponentsCantWin
         | StaticAbility::ActivatedAbilitiesCostLess { .. }
         | StaticAbility::Ward(_)
+        | StaticAbility::Vanishing(_)
         | StaticAbility::RevealLibraryTop
         | StaticAbility::OpponentsRevealHands
         | StaticAbility::CantCast { .. }
@@ -221,6 +224,7 @@ fn trigger_condition_zones(condition: &TriggerCondition) -> FunctionZones {
         | TriggerCondition::YourAttackingCreatureTriggers
         | TriggerCondition::Chapter { .. }
         | TriggerCondition::NthCounter { .. }
+        | TriggerCondition::LastCounterRemoved { .. }
         | TriggerCondition::PutsCounters { .. }
         | TriggerCondition::PutsCountersOn { .. }
         | TriggerCondition::Casts { .. }
@@ -267,7 +271,8 @@ fn replacement_effect_zones(effect: &ReplacementEffect) -> FunctionZones {
         } => FunctionZones::EnteringBattlefield,
         ReplacementEffect::ExileIfWouldDie { .. }
         | ReplacementEffect::GraveyardInstead {
-            what: GraveyardMover::ThisPermanent | GraveyardMover::Matching(_),
+            what:
+                GraveyardMover::ThisPermanent | GraveyardMover::Matching(_) | GraveyardMover::OwnedBy(_),
             ..
         }
         | ReplacementEffect::EntersWithCounters {
@@ -912,7 +917,7 @@ mod tests {
                 let mut frame = EffectFrame::new(
                     PlayerId(0),
                     vec![Effect::exile_linked(
-                        ObjectSelector::Target(crate::state::ability::TargetSpec::Creature),
+                        ObjectSelector::Target(crate::state::ability::TargetSpec::creature()),
                         LinkedExile::WithSource,
                     )],
                 );

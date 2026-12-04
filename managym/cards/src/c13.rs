@@ -25,7 +25,7 @@ fn angel_of_finality() -> CardDefinition {
             abilities: vec![Ability::when_enters(
                 TriggerSubject::This,
                 vec![Effect::exile(ObjectSelector::TargetPlayersZone {
-                    spec: Box::new(TargetSpec::Player),
+                    spec: Box::new(TargetSpec::player()),
                     zone: ZoneType::Graveyard,
                 })],
             )],

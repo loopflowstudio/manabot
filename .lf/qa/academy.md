@@ -57,7 +57,11 @@ Read when the change touches Academy (`managym/academy`, `academy/ui`): the tabl
   `node` invocations, launch Chromium once with `--remote-debugging-port` and
   attach each step with `chromium.connectOverCDP`; contexts from
   `chromium.connect` close when that client exits. Run the scripts from
-  `academy/ui` (for `playwright`) and move them out afterwards.
+  `academy/ui` (for `playwright`) and move them out afterwards. When
+  `academy/ui/node_modules` is absent, run `npm ci` there first (about a minute).
+  A heuristic opponent holding 16 Lightning Bolt aimed them at the player,
+  not at creatures, in two MTG-685 games. To test a dies trigger, use a
+  constructed engine position instead.
 - Turn steps in the table: to stop where skip_trivial would pass, press a
   `[data-testid=bar-stop-<my|opponent>-<step>]` cell until `data-state=every`.
   First-strike damage: `20 Mountain / 20 Mindsparker / 20 Lightning Bolt`
@@ -654,3 +658,12 @@ Read when the change touches Academy (`managym/academy`, `academy/ui`): the tabl
   token (Ajani's Pridemate) returns the card's printing only to a deck entry
   (`?of=card` on the image, `cards=<name>` on credits); as an object on the table
   it returns 204 and no credit. Fixtures return 204.
+- Scripted Play drivers: select offers with
+  `[data-testid=action-option]:enabled:not([aria-disabled]):visible`. At
+  attack and block declarations the raw offers sit in a collapsed disclosure
+  and the visible control is "No attack" (Space), so press Space when no
+  visible offer is clickable; otherwise the driver loops silently. Target
+  choices read "Choose a target for <card>" in the panel after "Your
+  decision". `managym academy play --deck a.txt --opponent-deck b.txt
+  --opponent heuristic --order play --seed 7` with Lightning Bolt and Abrade
+  reaches player and creature target lists within about 20 decisions.

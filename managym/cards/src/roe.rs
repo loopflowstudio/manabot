@@ -1,13 +1,14 @@
 use managym_state::{
     ability::{
-        Ability, Actor, Effect, EffectValue, ObjectSelector, PaymentCost, TargetRequirement,
-        TargetSpec, TriggerCondition, TriggerSubject, TurnStep,
+        Ability, Actor, DelayedEvent, DelayedExpiry, DelayedFrequency, Effect, EffectValue,
+        ObjectSelector, PaymentCost, TargetRequirement, TargetSpec, TriggerCondition,
+        TriggerSubject, TurnStep,
     },
     card::{
         ActivatedAbilityDefinition, CardDefinition, CardType, CardTypes, Keyword, Keywords,
         PrintedCharacteristics, StaticAbility,
     },
-    effect::Modification,
+    effect::{CopyException, Modification},
     mana::{Mana, ManaCost},
     payment::How,
     predicate::CardPredicate,
@@ -23,6 +24,7 @@ pub(super) fn cards() -> Vec<CardDefinition> {
         prophetic_prism(),
         training_grounds(),
         wall_of_omens(),
+        splinter_twin(),
     ]
 }
 
@@ -124,10 +126,10 @@ fn battle_rattle_shaman() -> CardDefinition {
                 condition: TriggerCondition::beginning_of(TurnStep::Combat, Actor::You),
                 intervening_if: None,
                 effects: vec![Effect::TargetClause {
-                    requirement: TargetRequirement::one(TargetSpec::Creature),
+                    requirement: TargetRequirement::one(TargetSpec::creature()),
                     effects: vec![Effect::choose_one(vec![
                         vec![Effect::until_end_of_turn(
-                            ObjectSelector::Target(TargetSpec::Creature),
+                            ObjectSelector::Target(TargetSpec::creature()),
                             Modification::pump(2, 0),
                         )],
                         vec![],
@@ -152,7 +154,7 @@ fn fleeting_distraction() -> CardDefinition {
             types: CardTypes::new([CardType::Instant]),
             spell_effects: vec![
                 Effect::until_end_of_turn(
-                    ObjectSelector::Target(TargetSpec::Creature),
+                    ObjectSelector::Target(TargetSpec::creature()),
                     Modification::pump(-1, 0),
                 ),
                 Effect::draw_cards(1.into()),
@@ -209,7 +211,7 @@ fn wildheart_invoker() -> CardDefinition {
             activated_abilities: vec![ActivatedAbilityDefinition {
                 mana_cost: ManaCost::parse("{8}"),
                 effects: Effect::pump_and_grant_until_end_of_turn(
-                    ObjectSelector::Target(TargetSpec::Creature),
+                    ObjectSelector::Target(TargetSpec::creature()),
                     5,
                     5,
                     Keyword::Trample,
@@ -237,6 +239,45 @@ fn wall_of_omens() -> CardDefinition {
             toughness: Some(4),
             keywords: Keywords::of(&[Keyword::Defender]),
             abilities: vec![Ability::enters(vec![Effect::draw_cards(1.into())])],
+            text_box: text_box.into(),
+            ..Default::default()
+        },
+        ..Default::default()
+    }
+}
+
+fn splinter_twin() -> CardDefinition {
+    let text_box = "Enchant creature\nEnchanted creature has \"{T}: Create a token that's a copy of this creature, except it has haste. Exile that token at the beginning of the next end step.\"";
+    CardDefinition {
+        key: "roe.splinter_twin",
+        scryfall_id: "2f8f22fb-7291-4517-9b15-e98501f2856b",
+        printed: PrintedCharacteristics {
+            name: "Splinter Twin".into(),
+            mana_cost: Some(ManaCost::parse("{2}{R}{R}")),
+            types: CardTypes::new([CardType::Enchantment]),
+            subtypes: vec!["Aura".into()],
+            spell_effects: vec![Effect::enchant(TargetSpec::creature())],
+            statics: vec![StaticAbility::AttachedHas(ActivatedAbilityDefinition {
+                costs: vec![PaymentCost::source(How::Tapped)],
+                effects: vec![
+                    Effect::CreateTokenCopy {
+                        count: 1.into(),
+                        of: ObjectSelector::This,
+                        exceptions: vec![CopyException::AddKeywords(Keywords::of(&[
+                            Keyword::Haste,
+                        ]))],
+                        tapped_and_attacking: false,
+                    },
+                    Effect::CreateDelayedTrigger {
+                        remember: Some(ObjectSelector::CreatedThisWay),
+                        event: DelayedEvent::EndStep { your_turn: false },
+                        frequency: DelayedFrequency::Once,
+                        expiry: DelayedExpiry::Never,
+                        effects: vec![Effect::exile(ObjectSelector::Remembered)],
+                    },
+                ],
+                ..Default::default()
+            })],
             text_box: text_box.into(),
             ..Default::default()
         },

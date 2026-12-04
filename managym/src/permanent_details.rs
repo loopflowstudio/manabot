@@ -116,7 +116,7 @@ fn keyword_label(ability: &Ability, active: impl FnOnce(&Condition) -> bool) -> 
                 _ => Some("Firebending X".into()),
             }
         }
-        [Effect::CounterUnlessPays { cost }]
+        [Effect::CounterUnlessPays { cost, exile: false }]
             if matches!(
                 condition,
                 TriggerCondition::BecomesTargeted {

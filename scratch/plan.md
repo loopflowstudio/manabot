@@ -1,508 +1,501 @@
-# MTG-581 Plan — VOW 5 (51 cleave, Cemetery, planeswalker, and rare cards)
+# MTG-582 Plan — VOW 6: 50-card commons tail, slow lands & reprint batch
 
-Cohort: 51 Innistrad: Crimson Vow cards (49 first-printed in `managym/cards/src/vow.rs`; 2 reprints whose definitions belong to their first-printing files: `Thalia, Guardian of Thraben` in `managym/cards/src/dka.rs` and `Splendid Reclamation` in `managym/cards/src/emn.rs`, with VOW entries in `managym/cards/src/reprints.tsv`, `managym/cards/src/boosters.tsv`, and `managym/tests/fixtures/scryfall_cards.json`). VOW has no separate `.jsonl` set ledger; printing tables and catalog tests are the set record.
+Part of the Innistrad: Crimson Vow closure (MTG-576 / MTG-648, Wave 3).
 
-## Batch classification (51 / 51 buildable)
+## Cohort audit (50 cards)
 
-1. **Composes from today's native types + catalog data only (18 cards — Slice 7):**
-   - `Thalia, Guardian of Thraben` (`dka.rs`), `Splendid Reclamation` (`emn.rs`), `Wedding Announcement // Wedding Festivity` (`CounterKind::Invitation`), `Biolume Egg // Biolume Serpent`, `Consuming Tide`, `Witness the Future`, `Demonic Bargain`, `Dreadfeast Demon`, `Edgar's Awakening`, `Sorin the Mirthless` (`Subtype::Sorin`, `token.vampire_2_3_b_flying_lifelink`), `Change of Fortune`, `Honeymoon Hearse`, `Manaform Hellkite` (`token.dragon_illusion_x_r_flying_haste`), `Reckless Impulse` (built in Slice 1), `Stensia Uprising` (`token.human_1_1_r`), `Glorious Sunrise`, `Ancient Lumberknot`, `Wandering Mind`.
-2. **Waiting on a shared primitive built in this Task (33 cards — Slices 1–6):**
-   - **Slice 1 (11):** `Fierce Retribution`, `Lantern Flare`, `Alchemist's Retrieval`, `Lunar Rejection`, `Wash Away`, `Winged Portent`, `Dread Fugue`, `Parasitic Grasp`, `Path of Peril`, `Dig Up`, `Hullbreaker Horror`.
-   - **Slice 2 (6):** `Cemetery Protector`, `Cemetery Illuminator`, `Cemetery Desecrator`, `Cemetery Gatekeeper`, `Cemetery Prowler`, `Jacob Hauken, Inspector // Hauken's Insight`.
-   - **Slice 3 (1):** `Curse of Hospitality`.
-   - **Slice 4 (2):** `Eruth, Tormented Prophet`, `Kaya, Geist Hunter`.
-   - **Slice 5 (4):** `Alchemist's Gambit`, `Inspired Idea`, `By Invitation Only`, `Cultivator Colossus`.
-   - **Slice 6 (9):** `Toxrill, the Corrosive`, `Grolnok, the Omnivore`, `Dollhouse of Horrors`, `Bride's Gown`, `Groom's Finery`, `Chandra, Dressed to Kill`, `Foreboding Statue // Forsaken Thresher`, `Investigator's Journal`, `Creepy Puppeteer`.
-3. **Waiting on an authority another Task owns (0 cards):**
-   - Verified against active `coverage` Tasks: `MTG-685` (cross-zone `TargetSpec` reshape) does not block `Hullbreaker Horror` or `Wash Away` (both target single-zone stack spells; adding optional `controller: Actor` to existing `TargetSpec::SpellMatching` and `CardPredicate::not_cast_from_owners_hand` adds zero new `TargetSpec` variants). `MTG-675` (CR 601/602 payment ordering), `MTG-676` (bargain), `MTG-579` (disturb), and `MTG-582` (VOW 6 commons/lands) own disjoint surfaces.
+Every card was checked directly against `managym/state/src/`, `managym/src/flow/`, `managym/cards/src/`, `reprints.tsv`, `boosters.tsv`, and Scryfall Oracle text + first-printing metadata.
+
+### 1. Already defined with VOW printing metadata (8)
+
+All eight already exist under their first-printing set file and already carry `vow` in `reprints.tsv` (for non-VOW first printings), `boosters.tsv`, and `managym/tests/fixtures/scryfall_cards.json`:
+
+- **Adamant Will** (`dom.adamant_will`, `dom.rs`)
+- **Valorous Stance** (`frf.valorous_stance`, `frf.rs`)
+- **Hero's Downfall** (`ths.heros_downfall`, `ths.rs`)
+- **Undying Malice** (`vow.undying_malice`, `vow.rs`)
+- **Abrade** (`hou.abrade`, `hou.rs`)
+- **Sure Strike** (`bfz.sure_strike`, `bfz.rs`)
+- **Halana and Alena, Partners** (`vow.halana_and_alena_partners`, `vow.rs`)
+- **Evolving Wilds** (`roe.evolving_wilds`, `roe.rs`)
+
+Slice 4 verifies their existing definitions and VOW printing rows (no duplicate definitions).
+
+### 2. Compose directly from today's native rules types (38)
+
+**Earlier first printings (3)** — authored in their first-printing set file, with `vow` printing rows added to `reprints.tsv` and `boosters.tsv`:
+
+- **Bramble Armor** (`mid.bramble_armor`, `mid.rs`, `621b58aa-c809-4baf-b2c8-3a46969598d7`)
+- **Crushing Canopy** (`xln.crushing_canopy`, `xln.rs`, `a66b0e45-e585-44f3-8d2b-e887330ba138`)
+- **Mulch** (`sth.mulch`, `sth.rs`, `4cf9e9a9-325a-4010-acb8-1406adcaeca9`)
+
+**VOW first printings (35)** — authored in `vow.rs`:
+
+- White (3): **Arm the Cathars** (`2004a20c-e434-4691-8ef2-740846ce6a51`), **Piercing Light** (`54cc4e2b-1497-4788-afb4-9e42b7683b5a`), **Sanctify** (`880e071a-6d6c-41c4-b2eb-c9e6626d0c7f`)
+- Blue (4): **Dreadlight Monstrosity** (`16345278-7565-406b-a958-835081082bc8`), **Scattered Thoughts** (`dc5c6675-6e0f-427d-9399-a6e7fc6215f1`), **Serpentine Ambush** (`b8214b1c-29f8-4986-89ac-2d7fc929edf3`), **Thirst for Discovery** (`1ea179e9-9c0d-46c1-9ee8-60be68e1f79c`)
+- Black (3): **Bleed Dry** (`3db65755-f104-4de9-bcc9-0a4a7bc66b51`), **Courier Bat** (`4d9a8dc7-1ee9-4731-bd72-3d02f4e7c6c4`), **Persistent Specimen** (`f7baf973-3202-4fea-8861-a4a5ec228640`)
+- Red (7): **Ancestral Anger** (`5dee47ab-d603-4346-97f4-a25dc3f47765`), **Daybreak Combatants** (`8697a861-0f67-4ed3-bed8-f264fc78565e`), **End the Festivities** (`bec748e6-7245-4a71-aeee-cefed8346948`), **Flame-Blessed Bolt** (`b1771a8f-7bea-4bb0-9949-566ee6613b93`), **Frenzied Devils** (`b7912206-6de3-4085-b5f6-a2e90ea55b90`), **Kessig Flamebreather** (`303ad78a-b02a-44dc-afe6-7f95781a5062`), **Pyre Spawn** (`80255777-de00-4ffa-a8a0-f522bf4198fb`)
+- Green (10): **Bramble Wurm** (`8f16f137-4ceb-469c-a381-e575d58f456b`), **Crawling Infestation** (`0ab55dae-5393-4356-9f81-66d6ea5d23c0`), **Dawnhart Disciple** (`c4bb669c-155e-4002-ba55-7e901760c0e8`), **Massive Might** (`3a5cd50b-4825-4d85-b0f9-e2a51d2a7df1`), **Reclusive Taxidermist** (`10edf37a-ee35-491d-b83a-39035f7df65a`), **Retrieve** (`9e997f78-22a2-4b66-ac10-1adc9a72ce3b`), **Spiked Ripsaw** (`241e95ec-b630-4492-be1d-f66aa19889e5`), **Spore Crawler** (`628dbc4c-3640-44a9-8439-873103989409`), **Toxic Scorpion** (`4cfca481-cf2d-435d-b4b6-07b1fe2a8e5d`), **Witch's Web** (`0d021207-76be-4bc9-bb71-df991a04d8d8`)
+- Multicolor (1): **Vilespawn Spider** (`6ad9ae64-6526-4747-9b0c-77d113f58c33`)
+- Artifacts (2): **Honored Heirloom** (`d3390e4d-9137-40ff-b998-bdb19c90b7d5`), **Lantern of the Lost** (`c2303f11-2c82-44d5-893a-8e71dece7746`)
+- Slow lands (5): **Deathcap Glade** (`d5523659-98a8-4ae2-9ec7-d77e7352c374`), **Dreamroot Cascade** (`eb604455-c411-414d-a2ef-e7567ee86a4d`), **Shattered Sanctum** (`ad44c9aa-eb8f-4200-8dfe-2af728d80083`), **Stormcarved Coast** (`299f1dee-b3d7-472b-aa0b-2f9b46a96da5`), **Sundown Pass** (`8f3fddd7-ede4-41c7-a645-a6af298a3d35`)
+
+Note: **Crawling Infestation** and **Vilespawn Spider** reuse the existing `token.insect_1_1_g` token in `managym/cards/src/tokens.rs` (no new tokens needed). **Thirst for Discovery** composes via `Effect::draw_cards(3)` + `Effect::OptionalPayment { cost: PaymentCost::DiscardMatching(Box::new(CardPredicate::basic_land())), if_paid: vec![], if_declined: vec![Effect::Discard { what: ObjectSelector::You, count: 2 }] }` (verified in `decision.rs:2264` and `payment.rs:1743`: `DiscardDuringResolution` uses `DiscardCause::effect`, offers each basic land plus Decline, and skips straight to Decline under `skip_trivial` when no basic land is in hand). **Dreadlight Monstrosity** composes via `ActivationRestrictions.condition = Some(Condition::compare(ObjectSelector::ZoneMatching { except: None, zone: ZoneType::Exile, owner: Actor::You, predicate: CardPredicate::default() }.count(), CompareOp::Ge, 1))`. **Arm the Cathars** composes via three `TargetClause`s (clauses 1 and 2 using `TargetRelation::DistinctFromEarlier` and `TargetRequirement::up_to(1, TargetSpec::Creature)`) plus `Effect::until_end_of_turn(ObjectSelector::AllTargets, Modification::AddKeywords(Keywords::of(&[Keyword::Vigilance])))`. **End the Festivities** composes via `Effect::Simultaneously` over `DealDamageToPlayer(EachOpponent, 1)` and `DealDamage(1, Each(OpponentsControl, creature_or_planeswalker()))` (both bind `EventBinding::Damage { result: None }`). **Mulch** composes via `Effect::Reveal { what: LibraryTop(4) }` + `Move(Matching(CardsThisWay, Land), Hand)` + `Move(Matching(CardsThisWay, nonland()), Graveyard)`. **Scattered Thoughts** composes via `Effect::SelectCards { from: LibraryTop(4), min: 2, max: 2, effects: [Move { unrevealed: true, what: Selected, to: Hand, .. }, Move(Unselected, Graveyard)], if_declined: [Move(Unselected, Graveyard)] }`. **Retrieve** composes via two `TargetRequirement::up_to(1, GraveyardCardYouOwn { .. })` clauses + `return_to_hand(AllTargets)` + `exile(This)`.
+
+### 3. Waiting on a small shared primitive (4) — built in Slices 1–3
+
+None requires a new major rules authority; each extends an existing closed vocabulary cleanly (and Slice 2 deletes two redundant symbols):
+
+- **Boarded Window** (`vow.boarded_window`, `vow.rs`, `f02cf94c-94d3-4c4c-a7ae-b4d48ef5b14e`) — needs `PlayerTurnHistory::damage_taken` / `TurnCount::DamageTaken` and `StaticScope::AttackingYou(CardPredicate)` (Slice 1).
+- **Screaming Swarm** (`vow.screaming_swarm`, `vow.rs`, `3c9faf98-11bb-4407-aec9-d0d43dbaba34`) — needs `LibraryEnd::FromTop(u8)` and `TriggerMember::AttackBatch` in `triggers.rs::event_amount` (Slice 2).
+- **Cartographer's Survey** (`vow.cartographers_survey`, `vow.rs`, `b9a41cfc-f329-4e69-a785-835f69c7d2ba`) — needs `LibraryEnd::BottomRandom` on `Effect::Move` so `SelectCards` puts up to two lands onto the battlefield tapped simultaneously and puts the unselected remainder on the bottom in a random order (Slice 2).
+- **Syncopate** (`ody.syncopate`, `ody.rs`, `b7850794-4c85-4844-a461-650cd4eaec93`) — needs `{X}` substitution from `frame.x` and `exile: bool` on `Effect::CounterUnlessPays` (Slice 3).
+
+### 4. Waiting on an authority another Task owns (0)
+
+None.
 
 ---
 
 ## Shared mechanisms
 
-### M1. Cleave alternative cost and spell-text profile (`CR 702.148`, `CR 601.2b–f`, `CR 118.9a`, `CR 202.3e`, `CR 707.10`)
-- **Single engine owner:** `PrintedCharacteristics::cleave: Option<CleaveDefinition>` and `SpellProfile::Cleaved` in `managym/state/src/card.rs`; cast offer, affordability, X announcement, target binding, and stack resolution in `managym/src/flow/play.rs` and `managym/src/flow/zones.rs`.
-- **Shape:** `CleaveDefinition { cost: ManaCost, effects: Vec<Effect>, targeting: Vec<TargetRequirement> }` on `PrintedCharacteristics`. `SpellProfile` gains `Cleaved` (`spell_profile_code => 4`). When `Action::CastSpell` selects `SpellProfile::Cleaved`, `casting_mana_cost` uses `cleave.cost` (so `{X}` in `Lantern Flare`'s `{X}{R}{W}` prompts `AnnounceX` before targets and payment per CR 601.2b, while uncleaved `Lantern Flare` skips `AnnounceX`), targeting and resolution use `cleave.targeting` / `cleave.effects`, mana value on the stack still reads the printed front `mana_cost` (CR 202.3e — cleaved `Lantern Flare` with X=5 still has MV 2), copying the spell copies `SpellOnStack.profile == SpellProfile::Cleaved` (CR 707.10), and `SpellProfile::Cleaved` is never offered alongside another alternative-cost route (`cast.free`, `Flashback`, `Hauken's Insight`, `Airbend` — CR 118.9a).
-- **Wire & observation shapes:** `Action::CastSpell` already carries `profile: SpellProfile` (serialized under `"adventure"`). Widen `action::SPELL_PROFILE` and `relation::SPELL_PROFILE` in `managym/src/agent/observation_layout.rs` from `Category { size: 4 }` to `Category { size: 5 }` (append-only category value `4 = Cleaved`, no column reorder; add fallback schema in `managym/src/python/observation_batch/archive.rs` so earlier v11 archives stay readable). Register `SpellProfile::Cleaved` in `record_vocabulary.rs`, `decision_surface.rs` (`"Cast <name> (Cleave)"`), and `manabot/semantic/text_observation.py`. Freeze v9/v10 inputs untouched.
-- **Peer precedent:** Phase `crates/engine/src/game/casting.rs` (`StructurallySelectableAlternateSpellPayload::Cleave` L9386–9480, `apply_cleave_text_change` / `revert_cleave_text_change` L18672–18810, hand-only offer gate L21551–21560).
-- **Adopt / diverge:** Adopt Phase's pre-preparation alternate payload so targets, X, and cost all derive from one authoritative profile before payment. Diverge from Phase in two ways: (1) do **not** mutate hand objects in place or rely on rollback (`revert_cleave_text_change`) — `managym`'s immutable catalog + `SpellProfile::Cleaved` keeps `Game` compact, clone-safe, and rollback-free; (2) do **not** copy Phase's `obj.zone == Zone::Hand` gate (`casting.rs:9469, 21560`), because CR 702.148a allows paying Cleave from any permitted non-alternative-cost zone (Reckless Impulse exile, Grolnok croak exile, Cemetery Illuminator library top).
-- **Workload, cache & stress shape:** Affects `Priority` legal-action enumeration (`cast_spell_actions`) and search branching whenever Cleave cards are castable; no new persistent cache (reuses existing mana-payment solver). Linked stress shape: [`vow-cleave-hand`](#stress-shapes).
-- **Directed Rust test:** `cards::vow::lantern_flare_cleave_announces_x_preserves_mv_and_works_from_exile` — cast `Lantern Flare` from `Reckless Impulse` exile using `SpellProfile::Cleaved` with X=4 against a 4/4 creature while controlling 0 creatures (assert 4 damage, 4 life gained, MV on stack = 2 for `Path of Peril` / MV checks, and `Wash Away` uncleaved can counter it because it was cast from exile), and verify `Hauken's Insight` free cast cannot combine with `SpellProfile::Cleaved` (CR 118.9a).
+### 1. Per-turn player damage dealt (`PlayerTurnHistory::damage_taken` + `TurnCount::DamageTaken`) and defender-scoped static (`StaticScope::AttackingYou`)
 
-### M2. Spell-target controller & cast-origin filters (`CR 115.1`, `CR 601.2`, `CR 707.10`)
-- **Single engine owner:** `TargetSpec::SpellMatching { predicate: CardPredicate, controller: Actor }` (default `Actor::AnyPlayer`, skipped in serde when `AnyPlayer`) in `managym/state/src/ability.rs`, `CardPredicate::not_cast_from_owners_hand: bool` in `managym/state/src/predicate.rs`, evaluated in `managym/src/flow/resolution.rs` (`legal_targets_for_spec`) and `managym/src/flow/layers.rs` (`spell_matches_predicate`).
-- **Shape:** No new `TargetSpec` enum variant (stays aligned with `MTG-685`). `not_cast_from_owners_hand` returns `true` for a stack spell iff `!object.is_card()` (spell copies were never cast from hand) or `spell.cast_from != ZoneType::Hand` or `spell.controller != object.owner`? Careful per CR 400.7 & Wash Away ruling: check `!object.is_card() || spell.cast_from != ZoneType::Hand || spell.cast_from_owner != object.owner` (i.e., track `cast_from_owner: Option<PlayerId>` or verify `zones.zone_of` owner at cast time; since only `Hand` cards owned by their zone owner exist in `ZoneType::Hand` in 1v1 Magic — a card in a hand is always in its owner's hand per CR 400.3 — `!object.is_card() || spell.cast_from != ZoneType::Hand` is exact!).
-- **Wire & observation shapes:** Optional serde-skipped fields only; no observation layout change; new `Field` tokens admitted in `observability.rs` and `record_vocabulary.rs`.
-- **Peer precedent:** Phase `crates/engine/src/game/casting.rs` (`cast_from` origin tracking on stack objects).
-- **Adopt / diverge:** Adopt explicit stack-origin predicate over `SpellOnStack.cast_from` + `is_card()`. Avoid creating single-use `TargetSpec::SpellOpponentControls` or `TargetSpec::SpellNotFromHand` variants.
-- **Workload:** O(stack size) during target enumeration (typically 1–3 spells).
-- **Directed Rust test:** `cards::vow::wash_away_targets_exile_cast_and_spell_copy_not_hand_cast` — verify uncleaved `Wash Away` cannot target an opponent's hand-cast spell, can target a spell cast from exile (`Reckless Impulse`) or a spell copy on the stack, and cleaved `Wash Away` counters the hand-cast spell; plus `hullbreaker_horror_bounces_only_opponent_spell` verifying `Hullbreaker Horror` mode 1 cannot target your own spell.
+- **Comprehensive Rules**:
+  - CR 120.3 / CR 119.7: damage dealt to a player is distinct from life lost; damage dealt while life totals can't change still counts as damage dealt, prevented damage does not, and paying/losing life without damage does not.
+  - CR 603.4: intervening-if condition ("if you were dealt 4 or more damage this turn") is checked both at the beginning of each end step and on resolution.
+  - CR 506.3 / CR 508.5 / CR 613.1g: a creature attacking a planeswalker (or battle) you control is not attacking *you*; layer 7c P/T modification applies only while the creature's combat defender is the static source's controller.
+- **Single engine owner**:
+  - Turn damage counter: `managym/src/flow/turn.rs` (`PlayerTurnHistory::damage_taken: u32`) written exclusively by `managym/src/flow/damage.rs` (`Game::commit_damage`, `ProposedDamageTarget::Player` arm) and read through `TurnCount::DamageTaken` (`managym/state/src/ability.rs`).
+  - Defender-scoped static: `StaticScope::AttackingYou(CardPredicate)` in `managym/state/src/card.rs`, evaluated exclusively in `managym/src/flow/layers.rs` (`LayerBoard::apply_static_scope` / `static_scope_applies_to`) against `CombatState::defender(id) == Some(AttackTarget::Player(source_controller))`.
+- **Wire & observation shapes**:
+  - `PlayerTurnHistory::damage_taken` (`#[serde(default, skip_serializing_if = "crate::state::is_zero")]`): appended as column `28: DAMAGE_TAKEN => ("damage_taken", ValueLayout::COUNT)` in `managym/src/agent/observation_layout.rs` (append-only v11; `managym/src/python/observation_batch/archive.rs::earlier_archive_layout` truncates at `turn_state::DAMAGE_TAKEN` so existing v11 archives restore with 0 and pinned pilots stay green). Exposed in `managym/__init__.pyi`, `managym/experience.py`, `managym/experience_projection.py`, `academy/ui/src/lib/types.ts`, `protocol/*-v1.schema.json`, `manabot/semantic/text_observation.py`, and `managym/src/agent/ability_description.rs`.
+  - `StaticScope::AttackingYou(CardPredicate)`: serialized as a new enum variant on `StaticScope`; no new observation column, no change to `CardPredicate` or existing cards' learning tokens.
+- **Peer engine precedents**:
+  - **Phase**: Tracks per-turn damage events in `crates/engine/src/types/game_state.rs` (`state.damage_dealt_this_turn: VecDeque<DamageRecord>`, CR 120.1 snapshot) and filters attackers by defender in `crates/engine/src/game/filter.rs` (`FilterProp::Attacking { defender: Some(ControllerRef::You) }`, `attacking_defender_matches`, regression tests `attacked_you_this_turn_scopes_to_caster_defender` and `attacking_defender_matches_source_chosen_player`).
+  - **Forge**: Uses `Affected$ Creature.attackingYou` in `forge-gui/res/cardsfolder/b/boarded_window.txt` backed by `forge-game/src/main/java/forge/game/card/CardProperty.java` (`L1511: property.equals("attackingYou") -> combat.isAttacking(card, sourceController)`, distinct from `attackingYouOrYourPW` at `L1527`). However, Forge's `boarded_window.txt` uses `SVar:X:Count$LifeYouLostThisTurn` — a known rules shortcut that fails CR 120.3/119.7 on life loss vs damage, even though `Player.java` separately tracks `damageReceivedThisTurn` (`L2588`).
+  - **XMage**: Uses `BoardedWindowFilter` extending `FilterAttackingCreature` (`Mage.Sets/src/mage/cards/b/BoardedWindow.java`) checking `CombatGroup.getDefenderId().equals(playerId)` (explicitly excluding planeswalkers), and `DamageDoneWatcher` (`Mage/src/main/java/mage/watchers/common/DamageDoneWatcher.java`, `watcher.damageDoneTo(source.getControllerId(), 0, game) >= 4`) rather than life lost. No dedicated `BoardedWindowTest.java` was found in XMage.
+- **Choice for managym**:
+  - Adopt XMage/Phase's exact damage-dealt semantics (rejecting Forge's life-lost shortcut), but store one inline `u32` (`damage_taken`) on `PlayerTurnHistory` instead of Phase's `VecDeque<DamageRecord>` or XMage's per-turn `HashMap` watcher. That adds 4 bytes to `TurnState`, zero heap allocations per damage event, O(1) exact forks, and an append-only v11 observation column.
+  - Place `AttackingYou(CardPredicate)` on `StaticScope` (matching `YouControl`/`OpponentsControl`/`Attached` and Forge's `attackingYou` scope) rather than widening `CardPredicate`, keeping `CardPredicate` controller-free and zero-cost on non-combat scans. Combat mutations already go through `GameState`'s `DerefMut` (`flow/game.rs:985`), invalidating `LayerBoard` automatically.
+- **Affected workload & stress shape**: Combat steps with `Boarded Window` on the battlefield (zero cost when no `StaticScope::AttackingYou` static exists on board because `apply_static_scope` only runs for present statics). Linked stress shape: [`vow6-boarded-window-combat`](#stress-shapes).
+- **Directed Rust tests**:
+  1. `vow::boarded_window_shrinks_only_creatures_attacking_you_not_your_planeswalker`: P0 controls `Boarded Window` and a planeswalker; P1 attacks P0 with one 2/2 and P0's planeswalker with another 2/2. Assert the creature attacking P0 is 1/2 (deals 1 damage) while the creature attacking the planeswalker stays 2/2 (deals 2 loyalty damage).
+  2. `vow::boarded_window_exiles_on_four_damage_not_life_loss_and_counts_locked_life`: Three sub-cases on end step: (a) P0 loses 4 life to a non-damage life-loss effect -> Boarded Window stays; (b) P0 takes 2 combat + 2 noncombat damage -> Boarded Window exiles at end step; (c) P0 controls a `LifeTotalCantChange` effect and is dealt 4 damage -> life stays unchanged, `damage_taken == 4`, Boarded Window still exiles; (d) prevented damage does not increment `damage_taken`.
 
-### M3. Cross-face linked exile, shared card-type queries, face-down exile privacy, `PlaysLand`, & per-source play limits (`CR 607.1b`, `CR 607.2a`, `CR 712.18`, `CR 406.3`, `CR 305.1`)
-- **Single engine owner:**
-  - Linked-exile identity: `AbilitySet::Printed(CardDefId)` in `managym/state/src/ability.rs` and `Game::printed_ability_set` in `managym/src/flow/resolution.rs` keyed on the card's canonical front-face `CardDefId` so DFC transforms (`Jacob Hauken -> Hauken's Insight`) preserve `ExileLink` ownership while still isolating `AbilitySet::Acquired(GrantKey)` grants.
-  - Shared card-type queries: `SourceRelation::SharesCardTypeWithExiledWithSource` (`predicate.rs`), `PredicateSource::exiled_card_types: CardTypeMask` (O(1) bitmask built once per query in `with_predicate_source` at `statics.rs:1594`), and `EffectValue::SharedCardTypesWithExiledWithSource` (`ability.rs`) with `Asker::Linked` + cast-spell `CardTypes` threaded into `price_spell_cost` (`play.rs:850-879`).
-  - Face-down exile privacy: `GameState::face_down_exile: Vec<FaceDownExile>` (`{ object: ObjectId, viewers: PlayerMask }`) in `managym/src/flow/game.rs`, written on `ZoneEntry::face_down == true` to `ZoneType::Exile` (`zones.rs`), pruned on exile departure (`game.rs`), and read by `Game::is_face_down_in_exile` / `can_view_face_down_exile` / `hides_face_down_exile` (`cast_permission.rs`) independently of `PlayGrant`.
-  - `PlaysLand`: `GameEvent::LandPlayed { object_id, player }` emitted in `Game::play_land` (`play.rs:917`), matched by `TriggerCondition::PlaysLand { who: Actor, predicate: CardPredicate }` (`ability.rs`, `triggers.rs`), composed via existing `TriggerCondition::AnyOf` with `TriggerCondition::Casts`.
-  - Per-source turn-limited static play permissions: generalize `StaticAbility::CastFromLibraryTop` (`once_per_turn: bool`) and add `StaticAbility::PlayExiledWithSource { once_per_turn: bool, own_turn_only: bool, free: bool, play_lands: bool }` tracked by `CastPermissions::spent_play_sources: Vec<(ObjectId, usize)>` (reset each turn, keyed by exact permanent `ObjectId` so blinking or a second copy grants a fresh use).
-  - Departure exclusion & mandatory dynamic counter removal: `excluded_objects(Some(Except::This))` (`resolution.rs:4101`) includes `self.source_objects(frame)` (excluding `Cemetery Desecrator`'s own graveyard arrival on dies); `Effect::RemoveCounters` upgraded to `{ from, count: EffectValue, optional: bool, chosen }` (stops offering `Decline` while `remaining > 0 && permanent_has_counters` when `!optional`).
-- **Wire & observation shapes:** Viewer privacy preserved everywhere (`observation.rs`, `search.rs`, `policy_history.rs`, `continuation.rs` all consult `can_view_face_down_exile` — opponent sees face-down exiled card as hidden, controller sees its printed face even before Jacob Hauken transforms and even after Jacob Hauken leaves the battlefield). No v11 column reorder; new `Effect::RemoveCounters` / `StaticAbility` / `TriggerCondition` / `SourceRelation` tokens admitted in `observability.rs` and `record_vocabulary.rs`.
-- **Peer precedent:** Phase `crates/engine/src/game/visibility.rs` (`face_down_exile_visible_to_viewer` & `look_link_lets_view` L4749–4787, regression `generic_face_down_exile_card_identity_hidden_from_everyone` L13308).
-- **Adopt / diverge:** Adopt Phase's decoupling of face-down exile visibility from play permissions so view-only face-down exile (`Jacob Hauken` front face) never leaks to opponents. Diverge from Phase's `ExileLinkKind::HideawayLookable` variant overload: keep `face_down_exile` as a tiny inline `Vec` on `GameState` (empty in ordinary games -> zero overhead) separate from `exile_links` so both linked and unlinked face-down exile share one privacy authority.
-- **Workload, cache & stress shape:** `Cemetery Prowler` queries `exiled_card_types` during `price_spell_cost` for every castable spell in hand; compute the `CardTypeMask` once per `Cemetery Prowler` permanent per `price_spell_cost` (or bitmask over `exile_links`), avoiding O(exiled × types) allocations. Linked stress shape: [`vow-cemetery-prowler-cost`](#stress-shapes).
-- **Directed Rust test:** (1) `cards::vow::jacob_hauken_face_down_exile_stays_private_and_playable_after_transform` — activate `Jacob Hauken` to exile a spell face down, assert opponent's `Observation` hides the card while controller's `Observation` sees it, transform into `Hauken's Insight`, assert the previously exiled card is playable once on controller's turn for `{0}` (and not a second time that turn, nor on opponent's turn), and remains controller-visible even if `Hauken's Insight` is destroyed; (2) `cards::vow::cemetery_prowler_reduces_once_per_shared_type_and_protector_triggers_on_land_play_not_put` — verify two exiled Creatures reduce a Creature spell by `{1}` (not `{2}`), an Artifact Creature by `{2}` if Artifact+Creature exiled, and `Cemetery Protector` triggers on `PlayLand` (not `Cultivator Colossus` land-put).
+### 2. General library placement (`LibraryEnd::FromTop(u8)` and `LibraryEnd::BottomRandom`, unifying `Effect::PlaceTargetInLibrary`)
 
-### M4. Aura Enchant Player / Curses (`CR 303.4`, `CR 704.5m`) & Any-Color Mana Spending (`CR 106.4`)
-- **Single engine owner:** `AttachmentTarget::{Permanent(ObjectId), Player(PlayerId)}` in `managym/state/src/permanent.rs`, replacing `Option<ObjectId>` on `Permanent::attached_to`, `ObjectLki::attached_to`, `ZoneEntry::attached_to`, `FrameCompletion::Spell::attach_to`, and `Decision::AttachOnEntry { candidates: Vec<AttachmentTarget> }`; legality in `managym/src/flow/sba.rs` (`aura_attachment_illegal`), attachment in `managym/src/flow/resolution.rs` (`attach_source_to`), layer scope `StaticScope::AttackingEnchantedPlayer` in `managym/src/flow/layers.rs` / `statics.rs`, `PlayerSelector::EnchantedPlayer` in `managym/state/src/ability.rs`, and combat-damage recipient matching `EnchantedPlayer` in `managym/src/flow/triggers.rs`. Separately, add `any_color_mana: bool` to `Effect::GrantPlay` / `PlayGrant` backed by `ManaCost::pay_with_any_color` (`managym/state/src/mana.rs` — relaxes colored pips `{W}{U}{B}{R}{G}` to generic while keeping `{C}` strictly colorless per CR 106.4, unlike existing `pay_with_any_mana`).
-- **Wire & observation shapes:** Keep existing `PermanentView.attached_to: Option<i32>` and `permanent::ATTACHED_TO` unchanged for permanent attachments. Append `ATTACHED_TO_ME` and `ATTACHED_TO_OPPONENT` (`ValueLayout::FLAG`, mirroring `COMBAT_DAMAGE_TO_ME` / `COMBAT_DAMAGE_TO_OPPONENT`) to the end of `permanent::COLUMNS` in `observation_layout.rs` (plus `earlier_archive_layout` fallback in `archive.rs` and test in `tests/env/test_observation_batch_archive.py`). Expose `attached_to_player: Option<usize>` in `PermanentView`, `observation_json.rs`, `experience.py`, `experience_projection.py`, `academy/ui/src/lib/types.ts`, `protocol/*.schema.json`, and `manabot/semantic/text_observation.py`.
-- **Peer precedent:** Phase `crates/engine/src/game/sba.rs` (`check_unattached_auras` L1736–1744 matching `AttachTarget::Object | AttachTarget::Player`) and `crates/engine/src/game/effects/attach.rs`.
-- **Adopt / diverge:** Adopt Phase's algebraic `AttachmentTarget` enum so Auras have one attachment slot rather than parallel `attached_to_permanent` + `attached_to_player` fields. Diverge on representation of player attachment in observations: `managym` uses fixed two-seat viewer-relative flags (`ATTACHED_TO_ME` / `ATTACHED_TO_OPPONENT`) consistent with existing combat-damage flags, keeping entity-reference lookup O(1) without inserting players into the object table.
-- **Workload:** O(1) attachment check in SBA and Layer 6 (`StaticScope::AttackingEnchantedPlayer` only runs when such a static exists in `StaticKinds`).
-- **Directed Rust test:** `cards::vow::curse_of_hospitality_enchants_player_grants_trample_and_any_color_not_colorless` — attach `Curse of Hospitality` to opponent (and test entering uncast via CR 303.4f `AttachOnEntry`), assert attacking creatures gain trample only when attacking enchanted player (not a planeswalker they control), combat damage exiles opponent's top card playable by attacker's controller with any-color mana (e.g. spending `{R}` for `{U}`), verify `{C}` pips still require colorless mana, and verify SBA 704.5m sends Curse to graveyard if enchanted player gains protection from everything.
+- **Comprehensive Rules**:
+  - CR 401.5: putting a card Nth from the top of a library places it with `N - 1` cards above it, or on the bottom if the library has fewer than `N - 1` cards (e.g., an empty library puts it as the sole card).
+  - CR 401.4 / CR 608.2f: "put up to two land cards from among them onto the battlefield tapped. Put the rest on the bottom of your library in a random order" moves the selected lands onto the battlefield simultaneously and tapped, then randomizes the remaining looked-at cards onto the bottom without exposing an ordering decision to the player or leaving known bottom order.
+- **Single engine owner**:
+  - `LibraryEnd` in `managym/state/src/ability.rs`: extend `{ Top, Bottom }` with `FromTop(u8)` (1-based ordinal: `2` = second from top, `3` = third from top) and `BottomRandom`.
+  - Placement execution in `managym/src/flow/resolution.rs` (`Effect::Move`), `managym/src/flow/zones.rs` (`place_library_arrivals` / `reorder_in_library`), and `managym/src/flow/decision.rs` (`place_library_order`).
+  - Unification: replace `Effect::PlaceTargetInLibrary { second_from_top }` and `EventBinding::PlaceInLibrary { second_from_top }` with `Effect::put_in_library(ObjectSelector::Target(target), LibraryEnd::FromTop(2))` / `LibraryEnd::Bottom` inside `Effect::OwnerPutsIntoLibrary` (`resolution.rs:2559`), and delete both obsolete variants.
+- **Wire & observation shapes**:
+  - No new `Decision`, `ActionSpaceKind`, or observation column (`Decision::OrderLibrary` only ever runs for `Top`/`Bottom`, never `FromTop`/`BottomRandom`).
+  - Retire `Effect::PlaceTargetInLibrary` and `EventBinding::PlaceInLibrary` in `managym/src/cards/token_renames.rs` (`None`, matching MTG-580's `CounterAbility` retirement) so pinned pilots remain valid.
+  - Register `LibraryEnd::FromTop(2)` and `LibraryEnd::BottomRandom` in `managym/src/agent/record_vocabulary.rs`, `managym/src/agent/ability_description.rs`, `managym/src/flow/action.rs` (`"Second from the top"` mode label for `OwnerPutsIntoLibrary`), and `managym/cards/tests/cards/observability.rs`.
+  - Keep `managym/src/flow/decision_group/mod.rs::LibraryEnd` strictly `{ Top, Bottom }` (ordering groups never receive `FromTop`/`BottomRandom`, using `TryFrom<StateLibraryEnd>`).
+- **Peer engine precedents**:
+  - **Phase**: Uses `LibraryPosition` in `crates/engine/src/game/effects/change_zone.rs` (`library_placement: Option<LibraryPosition>`) and `game/effects/put_on_top_or_bottom.rs` (`Effect::PutOnTopOrBottom { target, chooser, top_position }`, unifying self-tuck and target-tuck via `resolved_targets`), and `game/effects/dig.rs` (`enter_tapped`, `rest_destination`) with `game/library.rs` deterministic RNG shuffling.
+  - **Forge**: Uses `ChangeZone | Destination$ Library | LibraryPosition$ 1` (0-based depth from top) in `forge-gui/res/cardsfolder/s/screaming_swarm.txt` (`ChangeZoneEffect.java:1357`), and `Dig | DigNum$ 7 | ChangeNum$ 2 | DestinationZone$ Battlefield | Tapped$ True | RestRandomOrder$ True` in `forge-gui/res/cardsfolder/c/cartographers_survey.txt` (`DigEffect.java:395, 455`).
+  - **XMage**: Uses `player.putCardOnTopXOfLibrary(card, game, source, 2, true)` (1-based ordinal `2`) in `Mage.Sets/src/mage/cards/s/ScreamingSwarm.java`, and `LookLibraryAndPickControllerEffect(7, 2, FILTER_CARD_LANDS, PutCards.BATTLEFIELD_TAPPED, PutCards.BOTTOM_RANDOM, false)` in `Mage.Sets/src/mage/cards/c/CartographersSurvey.java` (`Mage/src/main/java/mage/constants/PutCards.java`). No dedicated VOW test files for these two cards were found in XMage.
+- **Choice for managym**:
+  - Extending `LibraryEnd` with `FromTop(u8)` (1-based, matching Magic text and XMage, with `debug_assert!(n >= 2)` or clamping `<= 1` to top) and `BottomRandom` lets `Effect::Move` own **every** library placement (self-tuck from graveyard, `OwnerPutsIntoLibrary` permanent tuck, and `SelectCards` unselected remainder onto bottom in random order).
+  - Using `SelectCards { from: LibraryTop(7), predicate: Land, min: 0, max: 2, effects: [put_onto_battlefield(Selected, true), put_in_library(Unselected, BottomRandom)], if_declined: [put_in_library(Unselected, BottomRandom)] }` for `Cartographer's Survey` puts both chosen lands onto the battlefield **simultaneously** and tapped (fixing `LookAndSelect`'s one-at-a-time battlefield loop at `decision.rs:3609` without adding yet another flag to `LookAndSelect`), and reuses `place_library_order(..., random_order: true)` so the remainder is shuffled onto the bottom and `forget_library_order` clears viewer library-order knowledge.
+  - Deleting `Effect::PlaceTargetInLibrary` and `EventBinding::PlaceInLibrary` removes a single-purpose target-only duplicate and simplifies `OwnerPutsIntoLibrary`.
+- **Affected workload & stress shape**: Library placement on resolution and `SelectCards` over top-7 library prefixes (`skip_trivial` skips selection when 0 lands appear). Linked stress shape: [`vow6-survey-selection`](#stress-shapes).
+- **Directed Rust tests**:
+  1. `vow::screaming_swarm_tucks_second_from_top_and_handles_empty_library`: Activate Screaming Swarm's `{2}{U}` graveyard ability with (a) a 3-card library `[top, mid, bot]` -> new order is `[top, Screaming Swarm, mid, bot]` (draw 1 gets `top`, draw 2 gets `Screaming Swarm`); (b) an empty library -> Screaming Swarm becomes the only/top card (CR 401.5); also verify existing `OwnerPutsIntoLibrary` second-from-top tests (`tla`, `vow`, `fdn`, `fra`) stay green after deleting `PlaceTargetInLibrary`.
+  2. `vow::cartographers_survey_puts_two_lands_in_tapped_simultaneously_and_bottoms_rest`: Top 7 contain 3 lands + 4 nonlands; choose 2 lands (including a slow land / landfall watcher) -> both enter tapped simultaneously in one batch, remaining 5 cards go to the bottom of the library (not top, not graveyard), library size drops by 2, and viewer loses known bottom order. Also test choosing 0 lands -> all 7 go to bottom in random order.
 
-### M5. Draw Replacement (`CR 614.1`, `CR 614.11`, `CR 121.2`, `CR 121.4`) & Temporary Token-Doubling Replacements (`CR 614.1a`, `CR 616`)
-- **Single engine owner:** `ProposedEvent::Draw { player: PlayerId }` in `managym/src/flow/proposed_event.rs` called per individual card draw from `Game::draw` (`managym/src/flow/zones.rs`), with `ReplacementEffect::ReplaceDraw { who: Actor, effects: Vec<Effect> }` in `managym/state/src/card.rs`; and `Modification::MultiplyTokens(i32)` in `managym/state/src/effect.rs` scanned alongside static `ReplacementEffect::MultiplyTokens` in `proposed_event.rs` (`collect_token_replacements`).
-- **Shape:**
-  - `Game::draw(player, n)` runs `n` sequential single-card `ProposedEvent::Draw { player }` steps (CR 121.2). If a `ReplaceDraw` applies, the draw is replaced (no `CardDrawn` event, no empty-library loss per CR 121.4) and its `effects` execute in a replacement continuation; CR 614.5 applied-set and CR 616 multi-replacement ordering are inherited automatically from `proposed_event.rs`.
-  - `Modification::MultiplyTokens(i32)` on `Affected::Player(controller)` with `EffectDuration::EndOfTurn` is collected inside `collect_token_replacements` alongside battlefield/emblem `ReplacementEffect::MultiplyTokens`, so multiple activations of `Kaya -2` or `Kaya -2` + static doublers stack multiplicatively (2× -> 4×) via CR 614.5 apply-once.
-- **Wire & observation shapes:** `Modification::MultiplyTokens` projects automatically through existing `shared_effects` / `effect_details` rows; no v11 column changes. Add `observability.rs` witnesses for `ReplacementEffect::ReplaceDraw` and `Modification::MultiplyTokens`.
-- **Peer precedent:** Phase `crates/engine/src/game/replacement.rs` (`ProposedEvent::Draw` L987, `draw_matcher` / `draw_applier` L5164–5230; `ProposedEvent::CreateToken` L1284–1620).
-- **Adopt / diverge:** Adopt Phase's per-card `ProposedEvent::Draw` routing so multi-draw spells (`Draw 3`) apply `Eruth` three times and zeroing the draw prevents empty-library loss. Diverge from Phase's heavy `active_draw_sequence` / `QuantityModification` machinery: `managym`'s `Game::draw` loops one card at a time over `ProposedEvent::Draw` and `Modification::MultiplyTokens(i32)` is a compact inline variant matching `Modification::ExileIfWouldDie` / `PreventCombatDamage`.
-- **Workload, cache & stress shape:** Fast-path guard in `Game::draw`: when `StaticKinds` has zero `ReplaceDraw` replacements, skip `ProposedEvent` allocation entirely (zero cost on ordinary draws!). Linked stress shape: [`vow-kaya-token-doubling`](#stress-shapes).
-- **Directed Rust test:** (1) `cards::vow::eruth_replaces_multi_draw_and_prevents_empty_library_loss` — with `Eruth` on board and 1 card in library, cast `Divination` (draw 2): assert 1 card exiled on draw 1, 0 on draw 2, playable this turn, no `CardDrawn` trigger fires, and player does NOT lose to empty library (CR 121.4); (2) `cards::vow::kaya_minus_two_doubles_tokens_and_stacks_multiplicatively` — activate `Kaya -2` twice (via flicker or copy) then `Kaya -6` with 3 graveyard cards: assert 12 (3 × 2 × 2) Spirit tokens created.
+### 3. Attack-batch trigger count (`TriggerMember::AttackBatch` in `event_amount`)
 
-### M6. Scoped Extra Turns (`CR 500.7`), "Damage Can't Be Prevented" (`CR 615.12`), Max Hand Size Delta (`CR 402.2`), & Number Choice (`CR 608.2d`)
-- **Single engine owner:**
-  - `ExtraTurn { player: PlayerId, damage_cant_be_prevented: bool, lose_at_end_step: bool }` in `TurnState::extra_turns: Vec<ExtraTurn>` (`managym/src/flow/turn.rs`), produced by `Effect::TakeExtraTurn { damage_cant_be_prevented: bool, lose_at_end_step: bool }` (`ability.rs`, serde-default false so existing `TakeExtraTurn` callers stay clean). When `advance_turn` pops that `ExtraTurn`, it installs `Modification::DamageCantBePrevented` (`EndOfTurn`) and/or a one-shot `DelayedEvent::EndStep { your_turn: true }` -> `Effect::LoseGame` scoped to THAT exact turn.
-  - `Modification::DamageCantBePrevented` (`effect.rs`) checked in `Game::damage_is_prevented` (`damage.rs`) and prevention replacement collection (`proposed_event.rs`, CR 615.12: prevents all prevention effects while allowing non-prevention damage replacements).
-  - `Modification::ModifyMaxHandSize(i32)` (`effect.rs`) summed from 7 (clamped >= 0) in `StepKind::Cleanup` (`tick.rs:513-527`), respecting timestamp order against `NoMaximumHandSize` (CR 402.2 / 613.11).
-  - `Effect::ChooseNumber { min: i32, max: i32, effects: Vec<Effect> }` + `EffectValue::ChosenNumber` (`ability.rs`) offered via existing `ActionSpaceKind::Modal` / `Action::ChooseMode` (mode `i` = `min + i`), and `Effect::EachPlayerChooses { min: EffectValue, max: Option<EffectValue>, .. }` (`ability.rs`, `resolution.rs`).
-  - `SelectCards` -> `RepeatWhile` propagation (`decision.rs:1693`): propagate `child.moved` when `SelectCards` completes inside `RepeatWhile` (or pass a `propagate_moved` flag / propagate `moved` when non-empty on child completion so `Cultivator Colossus`'s `RepeatWhile { effects: [SelectCards { ... Move ... Draw }], condition: Condition::Moved }` loops until player declines or has no lands in hand, all within one trigger resolution).
-- **Wire & observation shapes:** `ChooseNumber` reuses `ActionSpaceKind::Modal` and `Action::ChooseMode` (zero new action types; human labels `"Choose 0"` .. `"Choose 13"` in `decision_surface.rs`). `Modification::DamageCantBePrevented` and `Modification::ModifyMaxHandSize` project through existing `shared_effects`. No v11 column changes.
-- **Peer precedent:** Phase `crates/engine/src/game/turns.rs` (`ExtraTurn { player, anchor, id }` L1678–1712; `retire_granted_turn_triggers` L1701) and `crates/engine/src/game/effects/choose.rs` (`record_player_chosen_number` L288–292).
-- **Adopt / diverge:** Adopt Phase's per-turn scoping of extra-turn riders so LIFO stacked extra turns never cross-fire their end-step loss triggers. Diverge by carrying the turn-start flags directly on the popped `ExtraTurn` struct instead of minting global `ExtraTurnId`s and scanning delayed triggers on every turn retirement — simpler, zero extra ID counter in `GameState`, and automatically retires if the turn is never reached.
-- **Workload:** Zero cost when `extra_turns` is empty; `ChooseNumber(0, 13)` adds a 14-option `Modal` step only while `By Invitation Only` resolves.
-- **Directed Rust test:** (1) `cards::vow::alchemists_gambit_lifo_extra_turn_prevents_fog_and_loses_on_own_end_step` — cast cleaved `Alchemist's Gambit` then uncleaved `Alchemist's Gambit` on the same turn: assert the uncleaved extra turn happens first (LIFO), `Fog` does NOT prevent combat damage during it, and the player loses at that turn's end step (while a cleaved-only cast skips the loss); (2) `cards::vow::inspired_idea_reduces_max_hand_size_across_turns_and_stacks` — cast uncleaved `Inspired Idea` twice: assert cleanup discards down to 1 card (`7 - 3 - 3`); (3) `cards::vow::cultivator_colossus_loops_land_and_draw_in_single_resolution` — put 2 lands + 1 nonland in hand, verify ETB drops both lands tapped and draws 2 before landfall triggers resolve.
+- **Comprehensive Rules**: CR 508.3a — "Whenever you attack with one or more creatures, target player mills that many cards." The count ("that many") is the number of matching creatures declared as attackers when the ability triggered, even if some of those creatures leave the battlefield before the trigger resolves.
+- **Single engine owner**: `managym/src/flow/triggers.rs::event_amount` — add `(_, TriggerMember::AttackBatch(attackers)) => attackers.len() as i32` right beside `(_, TriggerMember::Cards(cards)) => cards.len() as i32` (`triggers.rs:298`).
+- **Wire & observation shapes**: None. `EffectValue::TriggeringAmount` and `PendingTrigger::triggering_amount` already exist and carry the bound `i32` into `EffectFrame::triggering_amount`. Zero schema, token, or observation changes.
+- **Peer engine precedents**:
+  - **Phase**: Computes attack counts from `GameEvent::AttackersDeclared { attacker_ids, .. }` in `crates/engine/src/game/triggers.rs` (`L23459`, `L23745` `TriggerCondition::AttackersDeclaredCount`).
+  - **Forge**: `forge-gui/res/cardsfolder/s/screaming_swarm.txt` uses `T:Mode$ AttackersDeclared | ValidAttackers$ Creature.YouCtrl` with `SVar:X:TriggerObjectsAttackers$Amount` bound on the trigger event.
+  - **XMage**: `Mage/src/main/java/mage/abilities/common/AttacksWithCreaturesTriggeredAbility.java` sets `VALUEKEY_NUMBER_ATTACKERS` (`"number_attackers"`) on the triggered effect at declaration time, read by `ScreamingSwarmValue` in `ScreamingSwarm.java`.
+- **Choice for managym**: Direct 1-line completion of `event_amount` in `triggers.rs`. `TriggerMember::AttackBatch(matching)` already captures the exact matching attackers vector at trigger collection (`triggers.rs:1710`), so reading `matching.len() as i32` costs zero extra memory/allocations, preserves exact LKI count if attackers die before resolution (unlike `EffectValue::AttackingMatching` which recounts live attackers at resolution), and works identically across forks and replays.
+- **Affected workload & stress shape**: Declare Attackers trigger collection when a batch attack trigger is on board. Linked stress shape: [`vow6-swarm-attack-mill`](#stress-shapes).
+- **Directed Rust test**:
+  - `vow::screaming_swarm_mills_declared_attacker_count_even_after_removal`: Attack with 3 creatures (including Screaming Swarm); opponent destroys one attacker with `Lightning Bolt` / `Murder` while the trigger is on the stack -> trigger still mills 3 cards (not 2), and attacking with 0 creatures does not trigger.
 
-### M7. Unifying counter predicates, exile-counter play permissions, paid-exile copy, & small orthogonal primitives (`CR 122.1`, `CR 603.10a`, `CR 605.1a`, `CR 707.2`)
-- **Single engine owner:**
-  - `CardPredicate::with_counter: Option<CounterKind>` (`predicate.rs`, `layers.rs:3824`) replaces hardcoded `with_counter: bool` (`+1/+1` only) across 11 existing callers and works on battlefield, LKI (`ObjectLki::counters`), and exile (`GameState::object_counters`).
-  - `StaticAbility::PlayExiledWithCounter { counter: CounterKind, owner: Actor, own_turn_only: bool, any_mana: bool }` (`card.rs`, `statics.rs`, `play.rs`) replaces single-purpose `StaticAbility::PlayUnownedExiledWithCounter(CounterKind)` (Tinybones in `fdn.rs` + `Grolnok` in `vow.rs`), retiring the old variant in `token_renames.rs`.
-  - `ObjectSelector::Paid(How::Exiled)` / `CreateTokenCopy` (`resolution.rs:2804, 3937`): follow `self.state.zones.successor(object)` when the paid object moved to Exile during activation cost payment (`Dollhouse of Horrors`), keeping `copiable_values_or_lki` reading the exact exiled card.
-  - `Effect::GrantPlay::predicate: Option<CardPredicate>` (`ability.rs`, `cast_permission.rs`, `play.rs`) for `Chandra, Dressed to Kill` (`"You may cast red spells from among them this turn"`).
-  - `Condition::AttachedPermanent { attachment: CardPredicate, host: Scope, host_predicate: CardPredicate }` (`ability.rs`, `statics.rs`) for `Bride's Gown` / `Groom's Finery` (`"as long as an Equipment named X is attached to a creature you control"`).
-  - `is_mana_suffix_effect` (`card.rs:774`): admit untargeted `Effect::PutCounters { on: ObjectSelector::This, .. }` so `Foreboding Statue`'s `{T}: Add any color. Put an omen counter on this creature.` is a proper CR 605.1a mana ability.
-  - `EffectValue::Max(Vec<EffectValue>)` (`ability.rs`, `resolution.rs`) parallel to `EffectValue::Min` for `Investigator's Journal`.
-  - `TriggerCondition::Attacks` (`triggers.rs:1703`): when `AttackSize::Exact(2)` fires on `TriggerSubject::This`, remember the co-attacker (`id != source`) in `PendingTrigger.remembered` so `Creepy Puppeteer` modifies the exact declared co-attacker even if another creature enters attacking later (CR 508.4).
-- **Wire & observation shapes:** `token_renames.rs` maps `StaticAbility::PlayUnownedExiledWithCounter` -> `StaticAbility::PlayExiledWithCounter` (zero pinned-pilot drift). `CardPredicate::with_counter` keeps its `Field` name. No v11 column changes.
-- **Peer precedent:** Forge `CardFactory` / XMage `ExilePlayFromEffect` (parameterized owner/turn/mana-spending permissions rather than card-specific static abilities).
-- **Adopt / diverge:** Adopt parameterized `PlayExiledWithCounter` and `CardPredicate::with_counter: Option<CounterKind>` to eliminate split vocabulary; avoid stringly typed Forge parameters.
-- **Workload, cache & stress shapes:** Linked stress shapes: [`vow-toxrill-slime-layers`](#stress-shapes), [`vow-grolnok-croak-exile`](#stress-shapes), [`vow-dollhouse-constructs`](#stress-shapes).
-- **Directed Rust test:** (1) `cards::vow::toxrill_slime_counters_shrink_and_trigger_slugs_via_lki` — verify slime counters shrink opponent creatures via layer 7c, killing 1/1s at end step and creating Slugs via LKI counter check; (2) `cards::vow::grolnok_casts_owned_croak_exile_on_opponents_turn_without_any_mana` — mill a Flash permanent + land with Grolnok, play the land on your turn and cast the Flash permanent on opponent's turn with normal mana colors (and verify a second Grolnok still sees older croak-countered cards); (3) `cards::vow::dollhouse_copies_cost_exiled_creature_as_construct_scaling_with_constructs` — exile a creature card from graveyard as Dollhouse's cost, verify 0/0 Artifact Construct token copies its abilities, gets +N/+N for N Constructs you control, and has haste only until EOT.
+### 4. `Effect::CounterUnlessPays` with resolving `{X}` mana cost and `exile: bool`
+
+- **Comprehensive Rules**:
+  - CR 701.6a + CR 614.1a: "Counter target spell unless its controller pays {X}. If that spell is countered this way, exile it instead of putting it into its owner's graveyard." If the spell can't be countered (CR 101.2), it stays on the stack and is not exiled.
+  - CR 107.3a: `{X}` in a spell's text takes the value announced for `X` when the spell was cast.
+  - CR 118.5: even when `X = 0`, paying `{0}` is an optional payment; the spell's controller may choose to pay `{0}` (keeping the spell) or decline (countering and exiling it).
+- **Single engine owner**:
+  - `managym/state/src/ability.rs`: add `#[serde(default, skip_serializing_if = "std::ops::Not::not")] pub exile: bool` to `Effect::CounterUnlessPays { cost: PaymentCost, exile: bool }` (matching `Effect::Counter { what, exile }`).
+  - `managym/src/flow/resolution.rs` (`Effect::CounterUnlessPays` arm): bind `ManaCost.x` in `cost` from `frame.x` (adding `frame.x.max(0) * cost.x` to `generic` and clearing `x = 0`) before calling `CostComponent::resolving`, and record `(target, *exile)` on `PaymentProgress`.
+  - `managym/src/flow/payment.rs` & `managym/src/flow/decision.rs`: carry `exile` alongside `counters_on_decline` so `Action::Decline` calls `self.counter_spells([object_id], suspended.frame.source(), if exile { ZoneType::Exile } else { ZoneType::Graveyard })`.
+- **Wire & observation shapes**:
+  - `exile: false` is skipped during serialization (`skip_serializing_if = "std::ops::Not::not"`), so all existing `CounterUnlessPays` definitions (ward triggers, `It'll Quench Ya!`, FRA counterspells) keep identical content digests and learning tokens.
+  - Update `managym/src/agent/ability_description.rs`, `managym/src/agent/heuristic/knowledge.rs`, `managym/src/permanent_details.rs`, and `managym/cards/tests/cards/observability.rs` (add a witness with `exile: true` so the `exile` field token reaches `catalog_tokens()`).
+  - No new `Decision`, `ActionSpaceKind`, or observation column.
+- **Peer engine precedents**:
+  - **Phase**: Separates `unless_pay: Option<UnlessPayModifier>` (`crates/engine/src/game/effects/mod.rs:31531`, with regression test `unless_pay_bare_x_threads_chosen_x_into_resolved_cost` at `L51677`) from `Effect::Counter { countered_spell_zone, .. }` (`crates/engine/src/game/effects/counter.rs:60`, CR 701.6a + CR 614.1a destination redirect, respecting `spell_cant_be_countered`).
+  - **Forge**: `forge-gui/res/cardsfolder/s/syncopate.txt` uses `A:SP$ Counter | Destination$ Exile | UnlessCost$ X` with `SVar:X:Count$xPaid` handled in `forge-game/src/main/java/forge/game/ability/effects/CounterEffect.java` (`L51`, `L264-275`).
+  - **XMage**: `Mage.Sets/src/mage/cards/s/Syncopate.java` uses `new CounterUnlessPaysEffect(GetXValue.instance, true)` (`Mage/src/main/java/mage/abilities/effects/common/CounterUnlessPaysEffect.java`, `boolean exile` field). No standalone `SyncopateTest.java` was found in XMage.
+- **Choice for managym**: Mirror `Effect::Counter { what, exile }` and XMage's `CounterUnlessPaysEffect(..., exile)` by adding `exile: bool` to `Effect::CounterUnlessPays` and resolving `ManaCost.x` from `frame.x` in `resolution.rs`. This keeps `Game` and `PaymentProgress` compact (no separate modifier pipeline as in Phase), reuses the existing mana payment decision and `counter_spells(..., ZoneType::Exile)` path (which already enforces `CantBeCountered`), and preserves `skip_trivial` behavior when the opponent cannot pay `{X}`.
+- **Affected workload & stress shape**: Mana payment feasibility when resolving `CounterUnlessPays` with dynamic `{X}`. Linked stress shape: [`vow6-syncopate-x-payment`](#stress-shapes).
+- **Directed Rust test**:
+  - `ody::syncopate_counters_and_exiles_unless_x_paid_and_respects_uncounterable`: Three sub-cases: (a) cast Syncopate with `X = 2`; opponent declines (or has `< 2` mana) -> target spell is countered and moved to exile (not graveyard); (b) cast Syncopate with `X = 2`; opponent pays `{2}` -> target spell remains on stack and resolves; (c) cast Syncopate with `X = 0` -> opponent may pay `{0}` (keeps spell) or decline (counters and exiles); (d) cast Syncopate targeting an uncounterable spell (`Howlpack Piper`) with `X = 1` and opponent declines -> spell is NOT countered and NOT exiled.
 
 ---
 
 ## Stress shapes
 
-- **`vow-cleave-hand`**: `Fierce Retribution`, `Lantern Flare`, `Alchemist's Retrieval`, `Wash Away`, `Path of Peril` (4 / 8 / 16 Cleave cards in hand + 8 creatures on board + dual mana sources) at `Priority` action enumeration; grows with Cleave cards × distinct targets & X affordability checks (links to **M1**).
-- **`vow-cemetery-prowler-cost`**: `Cemetery Prowler` + `Cemetery Protector` + `Cemetery Gatekeeper` + `Cemetery Illuminator` with 4 / 8 / 16 exiled cards spanning all card types + multi-type spells in hand, at `Priority` spell-cost pricing and casting a spell; grows with `ExileLink` entries × spells in hand (links to **M3**).
-- **`vow-toxrill-slime-layers`**: `Toxrill, the Corrosive` vs 4 / 8 / 16 opponent creatures carrying distinct slime counter counts, at `StepKind::End` trigger resolution + layer recomputation + simultaneous SBA deaths + Slug triggers; grows with opponent creatures and layer-7c per-affected-permanent counter reads (links to **M7**).
-- **`vow-grolnok-croak-exile`**: `Grolnok, the Omnivore` with 4 / 8 / 16 owned permanent cards in exile bearing croak counters, at `Priority` legal-action enumeration (`play_from_exile` scanning exile and `object_counters`); grows with croak-countered exiled cards (links to **M7**).
-- **`vow-kaya-token-doubling`**: `Kaya, Geist Hunter` (`-2` active) resolving `-6` with 4 / 8 / 16 cards across both graveyards, at `-6` resolution (`ProposedEvent::CreateTokens` + temporary replacement doubling); grows with exiled graveyard cards and created Spirit tokens (links to **M5**).
-- **`vow-dollhouse-constructs`**: `Dollhouse of Horrors` with 4 / 8 / 16 Dollhouse-created Construct tokens (each carrying copied `"+1/+1 for each Construct you control"`) and 4 / 8 / 16 creature cards in graveyard, at `Priority` layer evaluation and activation legality; grows quadratically in layer 7c if each Construct rescans all permanents (links to **M7**).
+All five boards are in `managym/examples/bench_states/vow.rs` as `window-attack`, `syncopate-payment`, `survey-selection`, `swarm-attack` and `cathars-targets` (built in Slice 6, simplified: no planeswalker defender in `window-attack`; Syncopate counters its caster's own Gray Ogre so one seat acts throughout, with checkpoints `announce-x` and `pay-x`; `cathars-targets` checkpoints `target-1..3` offer N, N-1+decline, N-2+decline). Each scales by `size` for `card-perf`:
+
+- `vow6-boarded-window-combat`: `Boarded Window` (N copies, seat 0) + opponent `Gray Ogre` (N attackers, seat 1, split between defending player and a planeswalker) reaching Declare Attackers -> Combat Damage; grows attacker and Boarded Window copy count (tests `LayerBoard` rebuilds and `StaticScope::AttackingYou` defender lookup; `LayerBoard` cache owned by `Game::derived`, invalidated on combat `DerefMut`).
+- `vow6-syncopate-x-payment`: `Syncopate` (`X = N`) targeting an opponent's spell with N `Island`s and N `Honored Heirloom`s reaching `ActionSpaceKind::PayOrNot` / mana payment; grows mana-source count and `X` (tests `CounterUnlessPays` `{X}` resolution and mana-planner payment feasibility; mana-source view cached on `LayerBoard`).
+- `vow6-survey-selection`: `Cartographer's Survey` with N lands (`Deathcap Glade`, `Stormcarved Coast`, basics) in the top 7 cards + `Crawling Infestation` / landfall watchers reaching `ActionSpaceKind::LookAndSelect` (`SelectCards`) and resolution; grows selectable land count `2..=7` and simultaneous battlefield entries (tests sequential selection branching, simultaneous tapped entry replacement evaluation, and `BottomRandom` shuffle).
+- `vow6-swarm-attack-mill`: `Screaming Swarm` + N attacking creatures (with `Crawling Infestation` and `Dawnhart Disciple` on board) reaching Declare Attackers trigger collection and mill resolution; grows declared attacker count and simultaneously milled creature cards (tests `TriggerMember::AttackBatch` collection and `OnceEachTurn` gating on `PutIntoGraveyard` batches; trigger index cached on `Game::derived`).
+- `vow6-arm-the-cathars-targets`: `Arm the Cathars` with N creatures on board reaching `ActionSpaceKind::ChooseTarget` across its three `DistinctFromEarlier` target clauses; grows legal creature target count `N` (verifies sequential O(N) offer enumeration per clause with no O(N^3) upfront combination growth).
+
+### Performance check at `3be73844e`
+
+The release `bench_states` run on an Apple M4 Max exercised all five boards at sizes 4, 8 and 16. Its 375 measurement rows produced digest `7b98f39ff102adea280416012e48521537109fa7477d3bbde43985ef88924377`.
+
+| Board and operation | Unit | 4 | 8 | 16 |
+|---|---|---:|---:|---:|
+| Boarded Window, cold characteristics after the last attacker commits | instructions | 32,279 | 82,309 | 269,046 |
+| Syncopate, select an X at `announce-x` | instructions | 493,510 | 1,395,761 | 4,695,917 |
+| Syncopate, search at `announce-x` | payment calls / states | 1,009 / 650 | 6,306 / 4,560 | 28,700 / 21,533 |
+| Cartographer’s Survey, commit the second land | instructions | 132,673 | 133,492 | 133,614 |
+| Screaming Swarm, commit the last attacker | instructions | 95,087 | 111,040 | 152,644 |
+| Arm the Cathars, select the first target | instructions | 58,224 | 81,177 | 140,857 |
+| Arm the Cathars, search at the first target | instructions | 4,915,623 | 11,605,436 | 32,787,150 |
+
+For per-operation instructions, a temporary copy of the example read macOS `proc_pid_rusage(getpid(), RUSAGE_INFO_V4, …).ri_instructions` at the two existing stopwatch boundaries and reported the median of three. It linked the candidate’s benchmark-enabled release library. All work counters, outputs and the digest matched the stock example. Setup and root forks are outside those boundaries.
+
+Boarded Window rebuilt the characteristics board once at every size. With four times as many Windows and attackers, that rebuild took 8.3× the instructions. On Syncopate, the X announcement offered 13, 25 and 49 choices. Search made 52, 100 and 196 simulations, taking 19.4, 63.1 and 146.4 payment calls per simulation. Arm the Cathars offered N, N and N−1 actions across its three clauses. Its first-clause search ran 16, 32 and 64 simulations, with 0.31M, 0.36M and 0.51M instructions per simulation. The superlinear total is in search across the offered targets.
+
+Survey’s seven-card look caps the board at seven lands. Committing the second land took 142,498 instructions at size 2 and 134,665 at size 7 (digest `6cf59ef773b245b5787ca650a2e552180afbef4805bd9e7314f13275969a3ff3`). Swarm found one attack trigger from two sources at all three sizes.
+
+The curated benchmarks used identical drivers and default inputs. Both revisions were built on the same M4 Max with Rust 1.98.1 and `cargo build --release --locked --example bench_steps --example bench_search` using the default features. Each instruction count below is one complete binary invocation measured with `/usr/bin/time -l`.
+
+| Curated benchmark | Base `cf973bfd1` | Candidate `3be73844e` | Change |
+|---|---:|---:|---:|
+| `bench_steps` | 36,645,271,478 | 36,278,988,131 | −1.00% |
+| `bench_search` | 654,260,657,233 | 641,251,475,252 | −1.99% |
+
+Both step runs finished 512 games in 117,146 steps with zero caps and digest `14376018159429316568`. Search reproduced the same full BLAKE3 score digests, action counts and simulation totals across all 40 decisions per seed, with zero cap hits.
+
+| Search seed | Simulations | Budget digest | Full score digest (both revisions) |
+|---:|---:|---:|---|
+| 1 | 8,640 | 10922039126271956452 | `e4955bc8b7e09297bcc86f3a6f9f391cfd81fe7333f1e1d431b4110d4c88fe8a` |
+| 2 | 7,360 | 8584956419611041454 | `ae1e20eb60e423777d2105a57cc675bf4449fb3c791e428a69d4a62b38c8e087` |
+| 3 | 6,784 | 2451713630975542384 | `70c447c18e3c0622f63a2b85a784b155b01e49eab6472a7e98e6d3478300cc64` |
+
+**Route to `optimize`.** Scope `engine-measure` to `window-attack` cold characteristics in combat, `syncopate-payment` X announcement and search, and `cathars-targets` aggregate search over the target clauses. Preserve the legal choices and their order. Any pre-existing shared search, layer or payment cost found during attribution belongs in an `engine-performance` Task.
+
+### Engine profile at `d5a6b91b1`
+
+The candidate has the same engine, cards and drivers as the card-perf measurement at `3be73844e`. The five stock VOW stress boards produced 375 rows and reproduced the combined digest above at sizes 4, 8 and 16.
+
+A second run of the default, uninstrumented release binaries added wall times to the original instruction baseline. Both revisions used the same Rust toolchain and default features. Each timing covers one complete process under `/usr/bin/time -l`. All step and per-seed search digests, action counts, simulations and caps matched the original readings.
+
+| Default workload | Base wall (s) | Candidate wall (s) | Base instructions | Candidate instructions | Change in instructions |
+|---|---:|---:|---:|---:|---:|
+| `bench_steps` | 14.70 | 27.71 | 36,717,862,461 | 36,287,820,056 | −1.17% |
+| `bench_search` | 241.76 | 128.27 | 655,124,323,788 | 640,895,536,350 | −2.17% |
+
+The host's one-minute load average reached 96. The wall times describe those runs only. A separate two-second `sample` of candidate `bench_steps` found 48 leaf samples in `Observation::populate_permanents`, 39 in `memmove` and 26 in `evaluate_board`. Both instruction comparisons support keeping curated performance work outside this card batch.
+
+**Search attribution.** On the M4 Max, Instruments CPU Profiler sampled the stock release `bench_states` workloads. A temporary driver linked to the same benchmark-enabled library isolated the X announcement and the three target checkpoints. It ran the stock three samples per operation, with four worlds, one rollout and a four-step cap. Its 24 rows matched the stock work counters and outputs. Percentages below are inclusive shares of cycle-weighted samples inside the named search call. A sample can appear in both a caller and its callee.
+
+| Search root | Samples | Where cycles went | Disposition |
+|---|---:|---|---|
+| Syncopate, announce X | 1,320 | 48% in `announce_x_action`, 48% in `legal_x_values`, 44% in `payment_sources` across all callers. Only 2% passed through `run_payment_frame`. | **Engine-performance follow-up.** Choosing one X rechecks the full affordable range before resolution. The same scan and mana-source enumeration exist at the base revision. Preserve every legal X and the first payment witness when investigating that shared cost. |
+| Arm the Cathars, all three target clauses | 97 | 68% in `random_playout`, 41% in `layer_board`, 15% in `advance_target_selection`. At the first target, 16, 32 and 64 simulations requested 162, 316 and 631 board builds. | **Engine-performance follow-up.** The first-clause search rebuilt about ten boards per simulation at every size. Each board grew with the number of creatures, and search ran four simulations per offered target. The profile supports investigating shared playout and board construction. Keep the three full target choices and their order. |
+
+**Boarded Window.** The CPU sample of the Window board put 44% of search cycles under `layer_board` and caught `instruction_range`, predicate matching and modifier application. For the much shorter cold read at `attacked`, a diagnostic release build bracketed three consecutive parts of the layer pass with `ri_instructions`. The first three rows report retired CPU instructions. Each is the median of three readings after subtracting the cost of an adjacent empty counter read. The last row counts engine instructions stored in the pass. The diagnostic reproduced the nine stock rows’ work and outputs and their digest `019655f4fd7c8b6756fc49c2c14b1821c387c3239b11d2d4c948c9ba5822eabd`.
+
+| Cold read after declaration | 4 Windows × 4 attackers | 8 × 8 | 16 × 16 |
+|---|---:|---:|---:|
+| Construct recipient and modifier instructions | 10,477 | 40,437 | 162,478 |
+| Choose effect application order | 2,544 | 8,563 | 30,792 |
+| Bind and apply selected effects | 3,546 | 11,817 | 42,460 |
+| Recipient and modifier instructions materialized | 16 | 64 | 256 |
+
+**Slice 7 — done at `0ebc460c9`.** Equivalent fixed attacker modifiers share one instruction range per effective controller inside a single immutable layer batch. Each Window still applies in its own timestamp position. Dependency probes, the independent debug board and prospective entry evaluate their own recipients.
+
+On the M4 Max, a temporary copy of `bench_states` read retired instructions at the existing cold-read stopwatch boundaries (median of three, with the same driver for both revisions). The nine Window rows agreed with the stock driver on work, outputs and digest. At size 16, one 16-entry range serves all 16 Windows. The stock recipe checks every Ogre's power is −14 after declaration, accounting for all 256 modifier applications.
+
+| Cold characteristics at `attacked` | Start `37a647b63` | `0ebc460c9` | Change |
+|---|---:|---:|---:|
+| 4 Windows × 4 attackers | 32,350 | 26,070 | −19.4% |
+| 8 × 8 | 82,472 | 50,240 | −39.1% |
+| 16 × 16 | 269,158 | 123,102 | −54.3% |
+
+The stock release `bench_states` reproduced the Window characteristics digest `019655f4fd7c8b6756fc49c2c14b1821c387c3239b11d2d4c948c9ba5822eabd` and the five-board, 375-row digest `7b98f39ff102adea280416012e48521537109fa7477d3bbde43985ef88924377`.
+
+| Uninstrumented release, one process per revision | Start instructions | Candidate instructions | Change | Start / candidate wall seconds |
+|---|---:|---:|---:|---:|
+| `bench_steps` | 36,194,893,976 | 36,356,644,708 | +0.45% | 4.01 / 2.96 |
+| `bench_search` | 641,031,365,005 | 647,339,765,177 | +0.98% | 139.73 / 76.43 |
+
+The curated runs matched on all 117,146 steps across 512 games, every per-seed action count, simulation count and full search score digest, with zero caps. The gain is specific to the measured Window boards. Both curated instruction counts remain below the original pre-batch comparison at `cf973bfd1`. Shared X payment and playout costs retain their engine-performance disposition above.
+
+### Performance review of Slice 7
+
+The source at `ce2e2df6f` matches `0ebc460c9` throughout `managym/`. The five stock boards reproduced the 375-row digest above. Sharing the range delivered the planned 54.3% reduction at 16 Windows and 16 attackers. With both counts growing, the stock cold read still took 123,188, 369,032 and 1,261,848 retired instructions at sizes 16, 32 and 64. That board also applies N separate modifiers to N attackers, so its total alone cannot establish how much of the residual cost is avoidable.
+
+The review repeated the default curated workloads on the same M4 Max with Rust 1.98.1 and the locked release build. The example sources and build features matched across revisions, with benchmark instrumentation disabled. Both runs reproduced the step digest and all three full search score digests above, including the per-decision action counts, simulation totals and zero caps. The two directed Boarded Window tests and all four debug `bench_states` tests passed at the reviewed revision.
+
+| Workload | Start `37a647b63` instructions | Reviewed `ce2e2df6f` instructions | Change | Start / reviewed wall seconds |
+|---|---:|---:|---:|---:|
+| `bench_steps` | 36,199,921,930 | 36,445,246,253 | +0.68% | 5.33 / 26.39 |
+| `bench_search` | 641,099,488,857 | 648,238,427,717 | +1.11% | 140.85 / 230.61 |
+
+Both instruction increases repeated relative to the immediate optimization baseline. Both totals were still below the recorded pre-batch baseline. Host load exceeded 60 during the review, so the elapsed times do not establish a speed change. Three-second CPU samples of both search binaries put `evaluate_board` first by leaf count. A separate two-second sample of candidate steps put memory moves, permanent observations and layer evaluation among the busiest leaves. Those samples do not isolate the cause of the small curated increases. Carry this comparison into the next pass.
+
+A temporary diagnostic kept **one Boarded Window** and declared all N Gray Ogres against its controller. It placed N additional Forests on either the attacking or defending side. Both positions rebuild one board, have the same number of views, and assert that every Ogre has power 1. The forest controller changes the position identity. Compare each position with itself across revisions. The figures below count retired instructions at the stock `characteristics` stopwatch boundaries, median of three, after the last attacker committed.
+
+| Ogres and Forests | Forests with attackers | Forests with defender | Extra instructions | Extra on reversed run order |
+|---:|---:|---:|---:|---:|
+| 16 each | 39,523 | 38,347 | 1,176 | 1,412 |
+| 32 each | 71,111 | 65,843 | 5,268 | 5,340 |
+| 64 each | 145,095 | 124,420 | 20,675 | 20,848 |
+
+For sizes 4, 8, 16, 32 and 64 together, the one-Window diagnostic digest was `aca08d3c86d1e8ae5bdf15af5768cbf9e7e0b3c4f0792ec2b22e43106a3493fe` with attacking-seat Forests and `26e35f9ab44cb5be5116c9a40bc788b7f977e2f34f2f9ab7f6c8a60a46e604f2` with defending-seat Forests.
+
+At size 64, switching the Forests' controller before combat changed the one-Window reading by 206 instructions in the opposite direction. Removing the Window reduced the post-declaration difference to 63 instructions (108 in reverse order). The zero-Window control at size 32 had a 4.5–4.7k difference, so the intermediate point alone gives weak attribution. The size-64 result and the code identify a branch-specific cost. `Eval::instruction_range` in `managym/src/flow/layers.rs` calls `CombatState::defender` before checking the creature predicate. That method in `managym/src/flow/combat.rs` searches the attack list from the start. Each attacking-side Forest therefore adds N unsuccessful comparisons. Even with only attackers, their individual lookups revisit earlier entries.
+
+**Slice 8 — done at `d39228750`, starting from `dc592f171`.** On a range miss, `Eval::instruction_range` marks the permanent slots attacking the source's effective controller in one walk of the combat declarations. Its existing battlefield traversal preserves recipient order, the controller and predicate checks, and the order of modifier applications. The directed test includes an idle Ogre alongside attackers at the player and at Ajani.
+
+The one-Window diagnostic below uses the same retired-instruction counter, cold `attacked` checkpoint, three-sample median and Forest placements as the review above. The stock board has one Window per attacker. Positive deltas on small boards include the cost of allocating and filling the temporary slot vector.
+
+| Ogres | One Window, attacking-seat Forests, base → candidate | One Window, defending-seat Forests, base → candidate | Stock Windows, base → candidate |
+|---:|---:|---:|---:|
+| 4 | 18,182 → 18,840 | 18,216 → 18,787 | 26,122 → 26,619 |
+| 8 | 25,063 → 25,880 | 25,021 → 25,993 | 50,339 → 51,212 |
+| 16 | 39,523 → 39,955 | 38,347 → 39,864 | 123,188 → 123,984 |
+| 32 | 71,111 → 67,847 | 65,843 → 67,421 | 369,032 → 367,823 |
+| 64 | 145,095 → 122,947 | 124,420 → 122,371 | 1,261,848 → 1,248,447 |
+
+At size 64, the Forest-controller difference fell from 20,675 instructions to 576. The attacking-seat cold read used 15.3% fewer instructions. Stock size 64 used 1.1% fewer while retaining all 4,096 modifier applications. Both one-Window digests matched the review above. Stock Window characteristics at sizes 4 through 64 matched digest `7343f952c2cf2cda10ac7d2b68ae78a86da1a8c95c6675aa41f70a3f36890b67`. All 375 rows of the five stock recipes matched on work and output, including the combined digest `7b98f39ff102adea280416012e48521537109fa7477d3bbde43985ef88924377`.
+
+| Default release workload | Base instructions | Candidate instructions | Change | Base / candidate wall seconds |
+|---|---:|---:|---:|---:|
+| `bench_steps` | 36,425,702,483 | 36,180,961,263 | −0.67% | 10.36 / 2.74 |
+| `bench_search` | 647,474,945,447 | 641,379,012,955 | −0.94% | 80.08 / 71.23 |
+
+Both uninstrumented runs matched on the step digest across 512 games and 117,146 steps, and every seed's action counts, simulation counts and full search score digest, with zero caps. Against the preceding review's pre-range-reuse baseline (`37a647b63`), the cumulative instruction changes were −0.05% for steps and +0.04% for search. Shared search and X payment retain their engine-performance follow-ups.
+
+The source edits, both directed Window tests (77.84 s including build), four debug `bench_states` self-tests, the `bench_layers` payment test (105.39 s together including build), and paired release measurements survived the store cutover. The resumed pass verified the saved records row by row. `cargo check -p managym-cards` passed in 0.14 s.
+
+### Performance review of Slice 8
+
+Pass 1 isolated repeated defender lookups with one Window, N attackers and N Forests. Pass 2 visited the combat declarations once per recipient range. The reviewed head `c8b67cca0` has the same `managym/` tree as `d39228750`. Repeating the one-Window diagnostic in reversed Forest-seat order at size 64 gave 123,082 instructions with the Forests on the attacking side and 122,380 on the defending side. The 702-instruction difference confirms the earlier 576, down from 20,675 before the change. The attacking-side read costs about 15% less at size 64. At sizes 4 and 8 the temporary slot vector still costs several hundred instructions.
+
+The stock cold read still grew superlinearly at 16, 32 and 64 Windows facing equally many attacking Ogres (124,033, 367,922 and 1,248,401 instructions). Doubling both counts quadruples the modifier applications. The recipe checked power −62 for every attacker at size 64. The shared dependency ordering in `Eval::next_effects` and modifier application in `Eval::apply` are identical to the synced branch base. Further work on those shared costs belongs with engine-performance, alongside the earlier X-payment and target-search findings.
+
+Both Forest placements and the stock Window diagnostic reproduced their respective five-size digests. All 375 stock rows across the five VOW recipes matched the preceding pass on work and output. Both directed Window tests, all four debug stress tests and the layer payment test passed at the reviewed head, including the idle Ogre and planeswalker-defender cases.
+
+The whole-batch comparison below uses the synced branch base `917c2a3c2`. Both revisions used the same M4 Max, Rust 1.98.1, locked release profile, feature set, curated decks and benchmark drivers. Separate three-second CPU samples of search found `evaluate_board` and `priority_action_space` among the five most frequent leaves on both revisions. The candidate steps sample also found priority and mana-trigger work. Host load exceeded 50, so the comparison uses instructions retired per complete process.
+
+| Default workload | Base instructions | Reviewed head instructions | Change | Base / head wall seconds |
+|---|---:|---:|---:|---:|
+| `bench_steps` | 36,861,124,515 | 36,278,830,957 | −1.58% | 12.63 / 15.53 |
+| `bench_search` | 655,412,707,410 | 644,822,385,963 | −1.62% | 128.14 / 336.59 |
+
+Both arms reproduced the step digest `14376018159429316568` over 117,146 steps and 512 games. Every per-decision action count and all three full score digests matched the table above, with 8,640, 7,360 and 6,784 simulations and zero caps. **Advance.** The measurements rule out a net curated instruction regression on these workloads. The one-Window control rules out the repeated defender scan identified in pass 1. The remaining shared costs have no measured card-specific fix in this pass.
 
 ---
 
-## Build slices (riskiest primitive first)
+### Card performance after the catalog sync and selection changes
 
-### Slice 1 — Cleave (M1) & Spell Target Filters (M2) — DONE `8a5728ea7`
-- 11 cards + `Reckless Impulse` (pulled forward from Slice 7 for the exile-cast test), with their VOW printing rows and Scryfall fixtures. Cleave is `AdditionalCost::Cleave` + `InsetSpell::Cleave` + `SpellProfile::Cleaved` (not a `CleaveDefinition` field); the origin filter is a `SpellMatching` field, not a `CardPredicate` field; no archive fallback needed (see `scratch/questions.md`).
-- Later slices: the CR 118.9a refusal lives in `permits_spell` (FreeFromHand; grants naming a cost) and `cast_choices` (free resolution offers). Slice 2's Hauken's Insight free play must be a grant with a `{0}` cost or `free` route so it inherits the refusal; Cemetery Illuminator's library-top route already allows cleave.
+At `09b27cfbd`, the five stock release boards produced 375 rows at sizes 4, 8 and 16 with digest `f3b4008e0436f30fc9db48a96d084be6471b3ecfcbf48f59e58eb916e6eb8026`. A temporary copy of the driver read macOS retired instructions at the stock timing boundaries. Its median-of-three measurements reproduced every stock work counter, output and the combined digest.
 
-### Slice 2 — Linked Exile, Face-Down Privacy, `PlaysLand`, & Cemetery Cycle (M3) — DONE `b9a48390d`
-- 6 cards with printing rows and fixtures. Face-down record is `CastPermissions::face_down` (not `GameState`), per-source routes are `PlayRoute::{LibraryTopOnce, ExiledWithSource}` on the existing `spent_types` ledger (see `scratch/questions.md`). Later slices: a triggered or reflexive "choose one" with targets is `Effect::TriggerModes` (a resolution `Effect::Modal` cannot bind targets); `Property { of: Moved }` reads non-battlefield arrivals from `frame.moved`.
+| Board and operation | Unit | 4 | 8 | 16 |
+|---|---|---:|---:|---:|
+| Boarded Window, cold characteristics after attack declaration | instructions | 25,068 | 44,508 | 96,862 |
+| Syncopate, commit an announced X | instructions | 505,946 | 1,397,405 | 4,718,002 |
+| Syncopate, search at X announcement | payment calls / states | 1,009 / 650 | 6,306 / 4,560 | 28,700 / 21,533 |
+| Cartographer’s Survey, commit the second land | instructions | 137,315 | 138,036 | 138,286 |
+| Screaming Swarm, commit the last attacker | instructions | 90,701 | 111,580 | 157,450 |
+| Arm the Cathars, commit the first target | instructions | 62,962 | 85,865 | 141,091 |
+| Arm the Cathars, search at the first target | instructions | 4,939,847 | 11,616,230 | 33,077,711 |
 
-### Slice 3 — Aura Enchant Player / Curses & Any-Color Mana Spending (M4) — DONE `3f7a3e99c`
-- Curse of Hospitality. Enchant-player Auras already existed on main; added `StaticScope::AttackingEnchantedPlayer`, `DamageRecipientFilter::EnchantedPlayer`, `PlayerSelector::TriggeringController`, `spending: Option<ManaSpending>` on grants, appended `attached_to_me`/`attached_to_opponent` permanent columns with archive fallback (see `scratch/questions.md`).
+The Syncopate search used 19.4, 63.1 and 146.4 payment calls per simulation. Arm the Cathars ran 16, 32 and 64 simulations at the first target, with 162, 316 and 631 board builds. Both reproduce the earlier superlinear search shapes. One cold Window rebuild covered 16, 64 and 256 modifier applications. Swarm found one attack trigger at each size. Survey looked at seven cards throughout, with four eligible lands at size 4 and seven at sizes 8 and 16.
 
-### Slice 4 — Draw Replacement & Temporary Token-Doubling (M5) — DONE `d380bdf0a`
-- Eruth and Kaya. `ReplacementEffect::DrawInstead { who, effects }`: `Game::draw` stops before a replaced draw and returns the replacement's frame plus the draws still owed; resolution enters child frames (replacement, then the remaining draws, then later players'), the draw step and `draw_cards` run the frame. `Modification::MultiplyTokens(i32)` is a player record applied as a creation is proposed (`pending_event`), not a replacement choice (see `scratch/questions.md`). No `ProposedEvent::Draw`, no fast-path flag: `functioning_replacements` already skips sourceless boards.
-- Later slices: continuation draw frames do not add to the parent frame's `cards_drawn`; a "for each card drawn this way" card meeting Eruth would need that carried.
+A separate Survey run used 2, 4 and 7 eligible lands within the same seven-card look. Committing the second land took 151,489, 140,006 and 140,302 instructions. The six selection rows matched the stock driver, including digest `474ec7e2f5f56c6a59358756eb5785236c33829b59d099ccb8891856fa08cd31`.
 
-### Slice 5 — Scoped Extra Turns, Damage Can't Be Prevented, Max Hand Size Delta, Number Choice, & Repeat Loop (M6) — DONE `5f48bcbfe`
-- 4 cards. `TakeExtraTurn { during }` runs its program as that turn begins (no rider flags); `DamageCantBePrevented` and `ModifyMaxHandSize` are player records; number choice is `EntryChoiceKind::Number` on `ChooseValue` + `EffectValue::ChosenNumber`; `EachPlayerChooses` bounds are `EffectValue`; `RepeatWhile` passes are scopes and a selection reports movement only to a pass (see `scratch/questions.md`). Not covered: Eruth replacing a draw inside Cultivator's loop.
+Both curated binaries used the default workload on the same M4 Max, built with Rust 1.98.1 and `cargo build --locked --release --example bench_steps --example bench_search`. The drivers, Cargo profile and enabled features matched across revisions. Benchmark instrumentation was disabled. Each cell is one complete process measured with `/usr/bin/time -l`.
 
-### Slice 6 — Counter Predicate Unification, Exile-Counter Unification, Paid-Exile Copy, & Remaining Primitives (M7) — DONE `d3f074b92`
-- 9 cards with printing rows and fixtures, `token.slug_1_1_b`, `emblem.chandra_dressed_to_kill`. `with_counter: Option<CounterKind>` (battlefield/LKI), `PlayExiledWithCounter(CounterExilePlay { counter, owner, own_turn_only, spending })` (Tinybones + Grolnok; old variant and `EffectValue::CreaturesWithCounters` retired in `token_renames.rs`), `GrantPlay`/`PlayGrant` `spells`, `Condition::AttachedToYours`, `EffectValue::Max`, `PutCounters { on: This }` mana suffix, `Paid(Exiled)` → exile successor, `TriggerMember::AttackerWith` co-attacker (see `scratch/questions.md`). Python checks (pinned pilot, effect vocabulary) need the release extension and run with Slice 7's handoff.
+| Curated benchmark | Merge base `9b7f9d32d` instructions | Candidate `09b27cfbd` instructions | Change |
+|---|---:|---:|---:|
+| `bench_steps` | 40,698,801,813 | 37,035,041,156 | −9.00% |
+| `bench_search` | 672,299,738,505 | 687,068,717,225 | +2.20% |
 
-### Slice 7 — Composing Cards, First-Printing Reprints, Printing Tables, Stress Recipes, & Handoff Checks — DONE `2891d53e1`..`43ea36278`
-- 18 cards (Thalia in `dka.rs`, Splendid Reclamation in `emn.rs`, 16 in `vow.rs`), `CounterKind::Invitation`, `Subtype::Sorin`, 3 tokens, printing rows and fixtures (`2891d53e1`, `59ffbc2e3`); a created token's size reading the triggering spell now binds that spell (`99e56d922`, Manaform Hellkite); six stress recipes in `examples/bench_states/vow.rs` with a size-4/8/16 choice test (`85cef72c1`); fixture loyalty/keyword fixes (`26bbed280`); Slice 6's missing `PlayGrant.spells` in `tests/interchangeable.rs` (`f607a9abe`); Academy fixtures (`6d5186e74`); `vow-cleave-cemetery` semantic-kernel, authored-match and parity receipts (`43ea36278`).
+Both revisions finished 512 games in 117,146 steps with digest `14376018159429316568` and zero caps. Search matched every action count and full score digest in the three-seed table above. Each seed completed 40 decisions, with 8,640, 7,360 and 6,784 simulations respectively and zero cap hits.
 
-## Handoff check record
-- Slice 1 built (`8a5728ea7`), Slice 2 built (`b9a48390d`); handoff checks run after Slice 7.
-- Slice 2 roots at `b9a48390d` (debug, CARGO_BUILD_JOBS=2): vow 196, fra 87/fdn 205/tla 236/a_c 98/observability 504 passed in 71 s (other roots' order as cargo printed). verify_plan receipt for Slices 1–2 not recorded; run it with `--base d4e96339b` at handoff.
-- Slice 7 handoff at `43ea36278` (2026-12-03): card roots vow/d_g/catalog/observability pass; `vow_stress_shapes_reach_their_choices_at_every_size` passes; conformance_tests (after the fixture fix `26bbed280`), catalog `scryfall::` 11, engine `state_edit` 23 pass. Release cp313 extension installed atomically; text observation 14, input scales 14, effect vocabulary/admission/pinned pilot 21, named layout/batch archive 34 pass. `refresh_printings.py` changes no VOW row (other sets' drift left out, see questions.md). Academy fixtures refreshed. Authored-match authority/parity/learn evidence 16 pass after re-recording. `verify_plan.py run --base d4e96339b`: every Rust stage passes (2185 card tests, semantic conformance 20, rules 293, bench_states 6); Python stage 530 passed, 3 failed in `tests/eval/test_experiment_files.py` (trophy job) for want of `duckdb` (the optional `eval` extra) in the local venv — environmental, deferred to CI. Total ≈ 25 min of checks.
+**Route to `optimize`.** The curated search comparison crossed the 2% instruction threshold by 0.20 percentage points in one paired run. Scope `engine-measure` to confirming that `bench_search` delta and checking for branch-specific cost at Syncopate’s X announcement and Arm the Cathars’ target search. The previously attributed shared X-payment enumeration and playout board rebuilds belong in engine-performance Tasks.
 
-### Compress handoff at `3d0c41085`
+### Engine measurement after the catalog sync
 
-A resolving effect now executes the cast it offered. The Inspired Idea
-Command test exercises both paths. A free offer casts the front and keeps
-all five mana. A paid offer casts the cleaved spell and spends {3}{U}{U}.
-Both Commands reproduce the same state on a fork and reject replay against
-the advanced game.
+**No new optimization slice.** The +2.20% search instruction increase reversed on the repeat. The two VOW decision profiles traced their growth to the existing X-payment enumeration and playout board rebuilds.
 
-Play, Scene and v11 use the grant's face restrictions. Chandra's exile
-scenario now covers a white Twinmaw Stormbrood whose red Omen, Charring
-Bite, costs {1}{R}. Both viewers see that cost and the Omen is the only
-profile offered. Grant labels and payment previews use the same mana-symbol
-formatter.
+The M4 Max repeat compared merge base `9b7f9d32d` with `782374941`, whose engine and drivers are identical to `09b27cfbd`. Both arms used the locked, uninstrumented CI release build with Rust 1.98.1. Wall times below cover the full processes. Peak RSS stayed below 35 MiB on the repeat.
 
-The final Rust run passed 338 tests in one two-job build. It included all
-277 VOW scenarios, seven related HOB scenarios, all three conformance
-checks, all 11 Scryfall catalog checks and 40 engine tests, including the
-23 state-edit checks. The card crate check also passed. With the rebuilt
-CPython 3.13 development extension installed atomically, all 14 selected
-text-observation label and field checks and all 14 input-scale tests passed.
+| Workload | Earlier base / head wall (s) | Repeat base / head wall (s) | Repeat base instructions | Repeat head instructions | Change |
+|---|---:|---:|---:|---:|---:|
+| `bench_steps` | 40.34 / 12.96 | 5.28 / 4.47 | 36,916,703,822 | 36,917,071,384 | +0.001% |
+| `bench_search` | 399.14 / 221.65 | 105.58 / 54.38 | 656,412,481,659 | 652,683,837,988 | −0.57% |
 
-## Review passes
-- Pass 1 (`aa7da96c7`): four `Fix here` findings (F1 face down had two owners, F2 `ExiledPlay` flag bag, F3 permission rows ignored `PlayGrant.spells`, F4 stale CLAUDE.md line), all fixed in Pass 8 (`80c21f4cd`; fixtures `ad8eff7f2`, Scene receipts re-recorded `18155bd43`). Pass 8 checks: card roots, engine lib 664, rules 293, interchangeable 26, possible worlds 8, pinned pilot/vocabulary/admission 34 (no token drift), text observation + input scales 137, Academy fixtures, conformance 20 and authority/parity/learn 16.
-- Pass 2 (`29eb46acd`, at `18155bd43`): all five targets met, no new findings; reran the Hauken, Flameshape and Chandra target tests.
-- Headless choices for `ship-review`: `FaceDownExile` carries a viewer `condition` (passed over: a look condition on `PlayGrant`, which keeps a second viewer source); `PlayExiledWithSource` has no terms (passed over: named terms for hypothetical Hideaway-like cards, no second caller).
+The repeat reproduced the step digest `14376018159429316568` over 117,146 steps and 512 games. All 120 search decisions matched the earlier runs on action counts, with identical per-seed simulation totals, budget and full score digests, and zero cap hits. Search recorded 1.27M / 2.63M involuntary context switches on the earlier base / head pair and 32,207 / 7,470 on the repeat. The wall times support no speed claim. Five-second CPU samples during seed 1 placed `evaluate_board` first by leaf count on both revisions (192 of 3,393 base samples and 187 of 3,422 head samples), followed by `priority_action_space` (130 and 172).
+
+The five stock boards at sizes 4, 8 and 16 reproduced all 375 work and output rows and digest `f3b4008e0436f30fc9db48a96d084be6471b3ecfcbf48f59e58eb916e6eb8026`. For CPU Profiler, a temporary driver marked the existing four-world search call at the two named checkpoints. Its nine Syncopate and twelve Cathars search rows matched separate stock runs, including each board’s combined digest over scores and payment witnesses. The percentages below are inclusive, cycle-weighted shares inside the marked call.
+
+| Decision | Sampled work | Engine-performance follow-up |
+|---|---|---|
+| Syncopate, announce X | Of 1,371 samples, 49% of cycles passed through `legal_x_values` and 46% through `payment_sources`. Resolution payment accounted for 2%. Payment calls per simulation rose from 19.4 to 146.4 across sizes 4–16. | The shared cast path rechecks the affordable range after one X is chosen. Preserve every legal X and the first payment witness in any investigation of that scan. |
+| Arm the Cathars, first target | The 37-sample profile placed 79% of cycles in random playouts and 43% in `layer_board`. Stock counts give the more precise scaling measure. At 4, 8 and 16 targets, 16, 32 and 64 simulations rebuilt 162, 316 and 631 boards. | Larger boards cost more per rebuild, and four simulations run for every legal target. Keep shared playout and layer evaluation with engine-performance and preserve every target clause. |
+
+### Performance review after the Hobbit sync
+
+The preceding pass investigated a 2.20% curated search increase. Its repeat measured −0.57% and identified shared costs in X payment and random playouts. It proposed no engine change. The subsequent sync changed the engine and catalog, so those earlier binaries could not settle the comparison for the merged branch.
+
+The review compared the synced base `b8dd286b3` and candidate `4f5e1d07b` on one M4 Max with Rust 1.98.1. Their curated drivers and decks were identical. Cargo recorded the same locked release profile and the same features (`default`, `fixtures`, `mimalloc`) on both sides. Host contention limits the wall-time evidence.
+
+| Workload | Run | Base instructions | Candidate instructions | Change | Base / candidate wall seconds |
+|---|---|---:|---:|---:|---:|
+| `bench_steps` | Sampled | 36,384,311,503 | 36,752,777,779 | +1.01% | 8.33 / 8.61 |
+| `bench_steps` | Reverse order, no sampler | 36,387,099,145 | 36,767,896,686 | +1.05% | 4.73 / 4.71 |
+| `bench_search` | Sampled | 646,442,684,935 | 651,203,228,320 | +0.74% | 77.11 / 95.29 |
+| `bench_search` | Reverse order, no sampler | 646,861,266,452 | 651,324,604,663 | +0.69% | 78.45 / 96.95 |
+
+Both revisions completed 512 games and 117,146 steps with digest `14376018159429316568`. All 120 search decisions matched on action counts. Each seed reproduced its full score digest from the table above, with 8,640, 7,360 and 6,784 simulations and zero caps. Four-second search samples during seed 1 placed `evaluate_board` and `priority_action_space` first and second on both sides. One-second step samples put layer evaluation, permanent observations and memory moves in the top three on both sides.
+
+The five VOW boards at sizes 4, 8 and 16 matched the previous pass on all 375 reported rows, including work counters, output summaries and payment witnesses. The combined digest, which also covers exact states and scores, changed with the sync to `067fb450dc8203aee499ca5db0784b6e7473a75ab3164bb7b5fe8607407b7f3a`. These rows establish scaling within the merged build. They do not establish a speedup across catalogs.
+
+Syncopate's X announcement search visited 650, 4,560 and 21,533 payment states. Arm the Cathars rebuilt 162, 316 and 631 boards for 16, 32 and 64 first-target simulations. The previous CPU profiles traced these costs to shared X enumeration and playout layer evaluation. Boarded Window still applies one modifier per Window and attacker pair, giving 16, 64 and 256 applications. All three remain recorded for engine-performance.
+
+All 14 directed debug tests passed on the merged engine. Eleven exercised the five board mechanics and the slow lands, including the planeswalker defender and the option to pay a zero tax. Three exercised hidden library selection, prefix resampling and a negative mana-value bound. The synced semantic receipts preserve all 14 case outcomes and 2,810 Commands. The authored match retained the actor and legal-action count at all 174 decisions. Only the offer labels at picks 24 and 66 changed. The candidate receipt records agreement across live, headless and replay at all 175 checkpoints and 1,050 viewer projection checks.
+
+**Advance.** The earlier 2.20% search instruction increase did not recur. Both run orders did reproduce smaller instruction increases for steps and search. Search also took about 24% longer in both orders on the shared host, with 2.3–3.7% more elapsed cycles. The samples did not isolate a card-specific cause. A second run of the merged boards reproduced all 375 rows and their combined digest. The profiles and scaling checks supply no further card-specific optimization target. CI elapsed-time verification remains with the Engine Budget workflow.
+
+## Cross-card interactions & synergies
+
+Record and verify these multi-card interactions in `managym/cards/tests/cards/vow.rs` (in addition to each card's directed tests):
+
+1. **Self-mill & graveyard engine (`Mulch` / `Vilespawn Spider` / `Screaming Swarm` + `Crawling Infestation` + `Reclusive Taxidermist` + `Retrieve` + `Persistent Specimen` + `Bramble Wurm`)**:
+   - `Crawling Infestation` upkeep mill or `Mulch` puts multiple creature cards into graveyard during your turn -> `Crawling Infestation` triggers **only once** for the turn (creating one 1/1 green Insect token), `Reclusive Taxidermist` turns on its +3/+2 static at 4+ creature cards, `Vilespawn Spider` sacrifices itself (counting itself in graveyard on resolution!) for Insect tokens, `Retrieve` returns one creature + one noncreature permanent (e.g. `Spiked Ripsaw`) and exiles itself, and `Lantern of the Lost` / `Honored Heirloom` exile cards from graveyards (also turning on `Dreadlight Monstrosity`'s "own a card in exile" activation!).
+2. **Spell-velocity & exile-on-death (`Kessig Flamebreather` + `Frenzied Devils` + `Ancestral Anger` + `Flame-Blessed Bolt` + `Bleed Dry` + `End the Festivities` + `Syncopate`)**:
+   - Casting `Ancestral Anger` triggers `Kessig Flamebreather` (1 damage to opponent) and `Frenzied Devils` (+2/+2); second `Ancestral Anger` sees the first in graveyard (+2/+0 + trample); `Flame-Blessed Bolt` / `Bleed Dry` exiles `Spore Crawler` / `Pyre Spawn` instead of dying (preventing their dies triggers!).
+3. **Combat, equipment & damage-threshold (`Boarded Window` + `Spiked Ripsaw` + `Bramble Armor` + `Piercing Light` + `Arm the Cathars` + `Witch's Web` + `Serpentine Ambush` + `Toxic Scorpion`)**:
+   - `Boarded Window` shrinks creatures attacking you (not your planeswalker) by -1/-0; `End the Festivities` + combat damage totals 4+ damage dealt to you -> `Boarded Window` exiles itself at end step; `Spiked Ripsaw` sacrifices a Forest on attack to grant trample to equipped creature; `Serpentine Ambush` overwrites base P/T to 5/5 in layer 7b before `Bramble Armor`'s +2/+1 (making a 7/6 blue Serpent).
+4. **Slow lands & ramp (`Cartographer's Survey` + VOW slow-land cycle + `Thirst for Discovery`)**:
+   - `Cartographer's Survey` puts two slow lands onto the battlefield tapped simultaneously, then a third slow land played from hand enters **untapped** (controlling two or more other lands); `Thirst for Discovery` discards a basic land (1 card) vs declining to discard 2 cards (e.g. fueling `Reclusive Taxidermist` / `Vilespawn Spider` / `Crawling Infestation`).
+
+---
+
+## Build slices (mechanism-ordered, riskiest first)
+
+### Slice 1 — done (34d1cd66b, fixes in the next commit): `combat_damage_taken` column, `TurnCount::DamageTaken`, `StaticScope::AttackingYou`, Boarded Window. Rust card + observability tests pass; Python checks for the new v11 column (archive, pinned pilot, public API, text) not yet run here (no venv in this checkout) — run them in the handoff pass.
+
+### Slice 2 — done (2cbcf0864): `LibraryEnd::{FromTop(u8), BottomRandom}`, `PlaceTargetInLibrary`/`PlaceInLibrary` deleted and retired, `AttackBatch` amount, Screaming Swarm, Cartographer's Survey. Finding: `Decision::OrderLibrary.end` holds the state `LibraryEnd`, so the decision-group `LibraryEnd` keeps `From` and maps each placement to its nearest end (`FromTop`→top, `BottomRandom`→bottom) instead of `TryFrom`; continuation codes, decision context and action labels read that one mapping. `LookAndSelect.random_order` now places through `LibraryEnd::BottomRandom`. Passing: vow/tla/fdn/fra/observability card roots, engine lib (652). Python pinned-pilot check deferred to handoff. Note: the tla root took 422 s wall time locally; check for a slow test before CI's 5-minute per-test limit.
+
+### Slice 3 — done (93b03d8a1): `Effect::CounterUnlessPays { cost, exile }` (exile skipped when false, so existing digests hold), `PaymentCost::with_x` binds the resolving frame's X (CR 107.3a), `PaymentProgress.exiles_countered` routes a declined counter to exile, Syncopate in `ody.rs` with reprint/booster/fixture rows. Directed tests in `cards/tests/cards/ody.rs` (decline → exile, pay → resolves, one short → decline only, X = 0 pay or decline, uncounterable stays). Heuristic `counter_tax` still reads a printed {X} as 0 (no announced X in static knowledge).
+
+### Slice 4 — done (see the commit after 93b03d8a1): 12 VOW commons in `vow.rs` (Arm the Cathars, Piercing Light, Sanctify, Dreadlight Monstrosity, Scattered Thoughts, Serpentine Ambush, Thirst for Discovery, Bleed Dry, Courier Bat, Persistent Specimen, Honored Heirloom, Lantern of the Lost) with reprint/booster/fixture rows; one new constructor `Effect::put_in_hand_unrevealed` (Scattered Thoughts' private look). The 8 already-defined reprints are verified present with VOW rows. Directed tests in `cards/tests/cards/vow.rs`. Bramble Armor, Crushing Canopy and Mulch belong to Slice 5. No `vow.jsonl` ledger exists in the repository, so there was no ledger to update. A rebuild after a `managym-state` change takes over 10 minutes here, so run test builds in the background.
+
+### Slice 5 — done (see the commit after 5a3540a05): 18 VOW red/green/multicolor commons in `vow.rs`, Bramble Armor (`mid.rs`), Crushing Canopy (`xln.rs`) and Mulch (`sth.rs`), with reprint/booster rows from Scryfall prints (same set-type rules as `refresh_printings.py`) and fixture rows. No new rules types. Directed tests in `cards/tests/cards/{vow,mid,xln,sth}.rs`; vow, m, s_z and catalog roots pass. Test note: `settle` returns at an empty-stack priority without flushing pending triggers, so a test that moves cards with `move_card` passes priority once first (`settle_triggers` in the vow tests).
+
+### Slice 6 — done (679b7579f slow lands + shared `slow_land` + cross-card tests; ad8add3ea, e10f914c8 stress boards; b66bbadf0 Academy fixtures; 8f62a616a text fix + API snapshot). Findings: Syncopate's lone target is forced under `skip_trivial`, so its board stops at the X announcement (Modal, mode index = X) and the counter tax (PayOrNot), not a target choice; identical Gray Ogres group into one target offer, so `cathars-targets` gives each a distinct charge count (`distinguish` helper, shared with the older VOW boards). Slice 1 had left `manabot/semantic/text_observation.py` unimportable (interleaved damage branches) — fixed.
+
+### Slice 7 — done: ship-review fixes (007a65afc–b4c52bc78); concept-review fixes a33fe9e26 (one `SelectionDomain::{Zone, LibraryTop}` on `Decision::SelectCards`, prefix re-read test, one owner for the mana-value bound), test fixes 13e4db6a5, 03c6b6a95.
+
+---
 
 ## Review targets
-All met at `18155bd43` (concept review pass 2). None open.
+
+Concept review at 84575fac0 (`scratch/concept-review.html`) confirmed all three earlier targets met (one `SelectionDomain` on `Decision::SelectCards`, the prefix re-read test, one owner for the mana-value bound) and found nothing to change in this Task. No targets remain. Only scratch files changed since the 03c6b6a95 `verify_plan` receipt; `origin/main`'s 469207c16 (Delve payment fix) touches none of these APIs. Next: deliver per the ship-review direction (auto-merge).
 
 ## Deferred findings
-- **Draw-replacement order (Drop for now).** `DrawInstead` applies the first replacement in seat/zone order without the CR 616.1 choice; exact while Eruth is the only draw replacement. A second draw replacement needs the choice routed through `proposed_event.rs`.
-- **Cemetery intervening-if recheck (Drop).** Shared-type condition checked at trigger time only, not at resolution (CR 603.4); matches Circle of Confinement's existing behavior.
-- **Consuming Tide (Drop).** "For each opponent who has more cards" is exact for two players only; the engine is two-player.
-- **Continuation draws in Cultivator's loop (File Task if a "for each card drawn this way" card arrives).** Continuation draw frames don't add to the parent's `cards_drawn`; Eruth inside Cultivator Colossus's loop is untested.
-- **Creepy Puppeteer entered-attacking exclusion (Drop).** Correct by construction (never declared), untested.
-- **`DamageCantBePrevented` on a player row (Drop).** Game-wide fact stored on the creator's row to reach shared effects; fine while only Alchemist's Gambit uses it.
-- **`tests/eval/test_experiment_files.py` trophy job** needs `duckdb` (optional `eval` extra); deferred to CI.
-- **`verify_plan.py run --base d4e96339b`** not rerun after Pass 8; left to CI.
-- **Derived `CastPermissionData.face_down` (Drop).** Repeats the card row's `face_down`; kept so stored token streams keep their values.
-- **Split-permission price (Drop).** The visible card permission prices the first permitted spell face; no card in this batch permits both faces of an MDFC at different costs.
 
-## Card performance check
+**Ship-review decision (2026-12-04, `scratch/ship-review-direction.md`): build F1, F2 and F5 here, drop F3 and F4, then deliver with auto-merge.** F1, F2, F5 are built (007a65afc–b4c52bc78; hidden-information fixes 0fe6b3359, b928203c5; engine lib 685, Scene + pinned pilot with no drift, Academy fixtures refreshed, `public_api check` matches).
 
-On an Apple M4 Max with rustc 1.98.1, the release `bench_states` run at
-`6f42f1154` covered all six planned recipes at sizes 4, 8 and 16. The
-Toxrill and Kaya recipes stop at the final priority pass so `step:resolve`
-includes the end-step trigger or loyalty ability. The 342 measured rows had
-combined digest `3c46b3ceccc05a317728597f9b8d0ff2db57fbc36ca0d639ce2ad875af872c29`.
-The focused release test `vow_stress_shapes_reach_their_choices_at_every_size` passed.
+- **N1 — File Task:** `ActionSpaceKind::LookAndSelect` (frozen integer 6) and `PromptKind::LookAndSelect` now name the generic selection kind (SelectCards, sacrifice/tap/exile/forage/behold costs). A rename (e.g. `SelectObjects`, keeping integer 6) touches Academy's prompt string, `manabot/sim/search/flat_mc.py` and ~30 card tests; the name predates this branch. Recorded in `scratch/questions.md`.
+- **N2 — Drop:** `reorder_library_cards`' branch for a second library needing its owner's order has no instruction reaching it.
+- `WORLDS.md:334` mentions `LookAndSelect.random_order` inside the dated MTG-239 record; it is history, left unchanged.
 
-| Recipe | Checkpoint and operation | Instructions at 4 | At 8 | At 16 |
-|---|---|---:|---:|---:|
-| `cleave-hand` | Priority, enumerate cast and other offers (7 / 14 / 24 total) | 118,191 | 222,769 | 368,995 |
-| `prowler-exile` | Priority, price and enumerate offers (10 at each size) | 56,577 | 58,745 | 60,916 |
-| `prowler-exile` | Priority, take the first cast to its next choice | 239,791 | 254,852 | 274,453 |
-| `toxrill-slime` | Resolve the end-step trigger (2 / 4 / 8 simultaneous deaths and Slug triggers) | 164,029 | 262,181 | 485,438 |
-| `grolnok-croak` | Priority, enumerate offers (6 / 10 / 18 total) | 24,483 | 40,340 | 72,370 |
-| `kaya-tokens` | Resolve −6 with −2 active (8 / 16 / 32 Spirits) | 214,361 | 362,929 | 646,328 |
-| `dollhouse-constructs` | Constructs in play, enumerate offers | 21,826 | 29,472 | 49,647 |
-| `dollhouse-constructs` | Constructs in play, read cold characteristics (6 / 10 / 18 permanents) | 47,498 | 121,352 | 376,459 |
+## Handoff verification record
 
-Payment search recorded zero calls and states on these rows. To count the
-work inside each operation, a temporary copy of the harness linked the same
-release benchmark libraries and read macOS `proc_pid_rusage`
-(`RUSAGE_INFO_V4.ri_instructions`) immediately before and after the operation.
-The table gives the median of the harness's three samples. All 117 work
-records for `--layers actions,step,characteristics` matched the ordinary
-harness. Dollhouse's cold read took 2.55× then 3.10× as the number of
-Constructs doubled. Both the cold read and the offer enumeration exclude
-the activations used to construct the board.
+*(Populated by `card-implement` and updated on fixes / `compress` with tested commit SHA and command results.)*
 
-### Curated benchmarks
+- 679b7579f: `CARGO_BUILD_JOBS=2 cargo test -p managym-cards --test vow --test m --test catalog` — catalog 21, m 121, vow 269 passed (7 min build). The bench_states boards (ad8add3ea) have not been compiled yet.
+- 8f62a616a (all handoff checks, extension built from this commit's native sources with `maturin build --profile dev`, installed atomically as `managym/_managym.cpython-313-darwin.so`):
+  - `cargo test --features benchmark --example bench_states` — 4 passed (incl. `recipes_reach_large_boards_and_real_combat_choices` over all five new boards). Note: the example requires `--features benchmark`.
+  - `cargo test -p managym-cards --test vow --test m --test n_r --test s_z --test catalog --test observability` — vow 269, m 121, n_r 126, s_z 154, catalog 21, observability 98 passed; `scripts/card_tests.py` guard passed.
+  - `cargo test --test conformance_tests` — 3 passed (114 s); `-p managym-cards --test catalog scryfall::` — 11 passed; `-p managym-engine --lib state_edit` — 23 passed (187 s).
+  - `scripts/refresh_academy_fixtures.py` — 5 fixtures refreshed, every offer label replayed (75 s; b66bbadf0).
+  - pytest: text_observation label/every_observed_field 14 passed; test_input_scales 14 passed (41 s); effect_vocabulary + admission + record_coverage + pinned_pilot 42 passed (62 s); named_observation_layout + observation_batch_archive 33 passed; public_api contract + external consumer 18 passed. `scripts/public_api.py check` passes after recording the additive `PlayerTurnHistory.combat_damage_taken`.
+- 0ebc460c9, scoped from 37a647b63: `cargo check -p managym-cards` passed in 0.90 s. Both directed `boarded_window` tests passed in 75.56 s including build. The four debug `bench_states` self-tests and the `bench_layers` payment test passed in 75.21 s including build. Debug layer reads exercised the independent board and dependency assertions.
+- 7b931e2d5: `uv run --no-sync python scripts/verify_plan.py run --base 37a647b63` passed in 419.872 s. The CI-profile runs passed 3 conformance, 293 rules, 2,180 card (including the earlier TLA timeout check) and 40 vector tests. The rebuilt dev extension passed 218 Python tests in 21.37 s.
+- b3fb174e5, scoped from dc592f171: `uv run --no-sync python scripts/verify_plan.py run --base dc592f171` passed in 362.692 s. The verifier passed 3 conformance, 293 rules, 2,180 card and 40 vector tests. The rebuilt dev extension passed 218 Python tests in 10.06 s.
+- `82b190d19` (compress) passed the final card-batch handoff. `cargo check -p managym-cards` passed in 1.96 s. A single two-job nextest build passed all 50 selected Rust tests, including 3 conformance, 11 Scryfall, 23 state-edit and 13 directed engine/card cases. The library tests cover both placement choices, the top-only payoff, and a melded pair with one surviving library arrival. The Window tests distinguish the defending player, a planeswalker and an idle creature.
+- At the same commit, the atomically installed CPython 3.13 dev build passed 29 Python tests in 135.24 s. The selection covered text-observation labels and field coverage, all input scales, and the archive writer immediately before combat damage became a turn-history column. Its schema came from the earlier native writer. The archive test restores the saved prefix, verifies zero-filled combat damage and gathers the restored rows with live rows.
+- Publication synced main through `8e31d35e7`. Ancestral Anger, Reclusive Taxidermist, Vilespawn Spider and the shared slow lands now use the composed `EffectValue` reads. The merged engine passed 145 directed card, Scryfall, observability and experience protocol tests and all 20 semantic conformance tests. The new semantic receipt replays 14 cases and 2,810 Commands with the base corpus's command counts and outcomes. All 50 names occur in the Scryfall fixture and the eight existing definitions have VOW booster entries.
+- All five Academy opening fixtures replayed with their recorded offer labels, and 37 Academy navigation, Learn and experience tests passed. The authored match retained the acting seat and offer label of all 174 Commands. Its new live, headless and replay receipt records 175 matching checkpoints on each surface. Scene now represents Thirst for Discovery's basic-land payment and decline offers.
+- The rebuilt extension matched `tests/public_api.json`. It passed 126 tests covering archive restore, named observations, input scales, the pinned pilot, effect tokens, record coverage, Scene and turn-history text. All eight authored authority and parity tests passed.
+- 03c6b6a95 (Slice 7 concept-review fixes a33fe9e26 plus two test-compile fixes): `cargo test -p managym-engine --lib` selected the three directed resolution tests (LibraryTop prefix re-read, mana-value bound below zero, hidden-library inspections); they passed after an 11 min 26 s build under load ~150. `uv run --no-sync python scripts/verify_plan.py run --base bfb5ebfb4` passed in 505 s and wrote `.cache/verify-plan.json`: 3 conformance, 296 rules, 2,231 card, 58 engine and 40 vector tests, then 285 Python tests on the rebuilt dev extension. On that extension, Scene library search, card selection and the pinned pilot passed 11 tests with no drift. `scripts/public_api.py check` matched. No LibraryTop digest receipt failed, so none was regenerated.
+- b4c52bc78: `verify_plan.py run --base 9d40c7ce3` ran every check green in 19 min 33 s: 3 conformance, 295 rules, 2,183 card, 58 engine and 40 vector tests, then the rebuilt dev extension passed 286 Python tests (including Scene library search). The receipt was not written because `scratch/plan.md` was edited during the run ("Verification inputs changed"); the change was scratch-only. Rerun it for a receipt if delivery requires one.
 
-Built the default release examples from merge base `d33f5d548` and candidate
-engine `85ea021f9` on the same machine. The later recipe edits affect only
-`bench_states`. Each cell is one full binary invocation with default
-arguments, measured with `/usr/bin/time -l` and the `benchmark` feature off.
+### Final compress at `2a0f2634b`
 
-| Benchmark | Base instructions | Candidate instructions | Change |
-|---|---:|---:|---:|
-| `bench_steps` | 36,290,355,761 | 36,795,728,694 | +1.39% |
-| `bench_search` | 643,087,563,739 | 653,598,025,069 | +1.63% |
+`cargo check -p managym-cards` passed. One `CARGO_BUILD_JOBS=2` nextest
+build passed all 60 selected tests. The filter included the complete
+`conformance_tests` binary, `scryfall::` catalog checks and `state_edit`
+engine checks. Directed cases covered whole-library and prefix resampling,
+a negative mana-value limit, known and random bottom placements, cascade,
+Scattered Thoughts, Cartographer’s Survey, Squad Rallier, Accumulate Wisdom,
+and Syncopate’s rules and heuristic tax.
 
-Both builds completed 512 games in 117,146 steps with zero capped games
-and digest `14376018159429316568`. Search digests matched for seeds 1–3
-in order (`10922039126271956452`, `8584956419611041454`,
-`2451713630975542384`). The per-decision action counts, full score hashes
-and simulation counts also matched, with zero cap hits.
+The atomically installed CPython 3.13 dev build passed 36 Python tests in
+34.24 seconds. These covered the text-observation label and field checks,
+all input scales, all Scene library-search tests, and exact regeneration of
+the checked 174-command authored match, including its two private library picks.
 
-**Route `optimize`.** Scope `engine-measure` to the cold `characteristics`
-read at the `constructs` checkpoint of `dollhouse-constructs`. Both curated
-benchmarks stayed below the 2% threshold. Pre-existing global costs belong
-in separate `engine-performance` Tasks.
+## Sync with the VOW cleave and Cemetery batch
 
-### Engine measurement
+The combined catalog keeps both VOW batches and their directed tests.
+Witness the Future and Wandering Mind use the shared library selection
+instruction. The archive reader accepts v11 rows from either side of the sync,
+including archives that contain only one batch's appended columns.
 
-Repeated the default uninstrumented release workloads on the same M4 Max
-at base `d33f5d548` and candidate `6c29609bd` to capture process wall time.
-Base and candidate agreed on every behavior field, including the three full
-search score digests. Host load varied between runs.
+The combined catalog regenerated all five Academy openings with their
+recorded offers. Semantic conformance preserved the outcomes and command
+counts of all 14 cases (2,810 Commands). The authored match preserved its
+174 choices and winner. Its two library looks use the shared “Select” label.
 
-| Workload | Base wall | Candidate wall | Base retired instructions | Candidate retired instructions | Instruction change |
-|---|---:|---:|---:|---:|---:|
-| `bench_steps` | 3.43 s | 7.78 s | 36,278,395,822 | 36,766,095,648 | +1.34% |
-| `bench_search` | 61.07 s | 85.06 s | 642,865,118,542 | 653,462,541,513 | +1.65% |
+## Sync with the Hobbit batch
 
-#### Dollhouse cold characteristics profile
+The VOW cards use main's target clauses and share library selection and
+placement with the Hobbit cards. Main's single-card bottom placement retains
+the known library position.
 
-Apple Instruments Time Profiler sampled one ordinary release `bench_states
-dollhouse-constructs --sizes 4,8,16 --layers characteristics` invocation.
-Of 41 captured call stacks, 12 included `state_digest`
-and none landed in `benchmark_layers::characteristics`. The unprofiled
-`constructs` medians were 6.1, 13.7 and 18.3 µs. State hashing and fixture
-construction are outside the cold read and belong to separate
-`engine-performance` work if pursued.
+All five Academy openings replayed their recorded Commands. The combined
+semantic corpus retained 14 outcomes and 2,810 Commands. The authored match
+kept its 174 choices and winner, with “Select” on the two library picks.
+Live, headless and replay agreed at all 175 checkpoints. The public API
+snapshot matched.
 
-To isolate that read, a temporary release build reset LLVM coverage counters
-after the fork and cache invalidation and wrote them immediately after the
-first `characteristics` operation at `constructs`. A separate release build
-bracketed P/T value resolution in `Eval::push_target_instructions` and the
-two `Eval::next_effects` calls with `proc_pid_rusage`. The instruction
-estimates below are three-sample medians after subtracting one back-to-back
-counter-read cost per bracket (about 6,000 instructions). Whole-read costs
-come from the earlier card-perf run. Both diagnostics reproduced all nine
-stock work rows and the characteristics digest
-`26e2b9db42764302d1298f078c7eba4737c0e6f0cd59b870589228b2e09149c2`.
+## Publication sync with the FRA Special Guests
 
-| Work per cold read | 4 Constructs | 8 Constructs | 16 Constructs |
-|---|---:|---:|---:|
-| Whole read, retired instructions | 47,498 | 121,352 | 376,459 |
-| P/T amount resolution, estimated instructions | 19,216 | 69,288 | 257,555 |
-| Amount scans / permanent predicate checks | 8 / 40 | 16 / 144 | 32 / 544 |
-| Dependency selection, estimated instructions | 4,390 | 14,276 | 50,403 |
-| Pair checks / semantic dependency comparisons | 32 / 0 | 128 / 0 | 512 / 0 |
-
-#### Synced baseline requires realignment before either optimization
-
-The Dollhouse witness from before the sync differs at pass start
-`588583cda`. The release `bench_states dollhouse-constructs --sizes 4,8,16
---layers actions,step,characteristics` and a separately linked counter probe
-agreed on all 18 work rows and the digest
-`8036b705d9d75cae549c6615f4d997e012eb9e90e61812db199723147d453d68`.
-The preceding profile recorded
-`774880d9f6c9df240bae3f7071c43240cfc718871103e0a22f0b3352a8252c38`
-before the sync. The recipe and
-harness have identical source across the sync. The harness folds the native
-state digest into its witness, and the native hash includes the catalog.
-The committed semantic-kernel receipts show the catalog digest changed from
-`ba195810…` to `79289fca…`.
-
-The sync also replaced `BattlefieldMatching` with a count over
-`ObjectSelector::each_you_control`. At the synced baseline the cold read
-still cost 46,233 / 113,500 / 339,078 retired instructions at 4 / 8 / 16
-Constructs (three-sample medians from the same operation brackets). The
-earlier attribution of 68% to P/T evaluation predates this evaluator.
-Default release steps retained 117,146 steps, zero capped games and the
-recorded digest (7.47 s, 36,938,880,130 instructions). Default search retained
-all three recorded seed digests with zero cap hits (158.22 s,
-659,023,453,739 instructions). Both wall times include host contention.
-
-`c5082b8cf` extends the Dollhouse activation test to two controllers
-with unequal Construct counts and a token leaving play. The directed
-test passed in 0.03 s. Pass-scoped verification passed all 277 VOW
-tests in 4.07 s. Neither production optimization was implemented in that pass.
-
-#### Post-sync performance review — iterate on the Dollhouse cold read
-
-The release comparison uses mainline parent `8e31d35e7` and the retained
-measurements at merge `588583cda` on the same M4 Max. Between the merge
-and review head `d357d2280`, only tests and scratch notes changed. Both
-arms used the same rustc, release profile, default curated decks, benchmark
-drivers and features, with the `benchmark` feature off.
-
-| Default workload | Main instructions | Branch instructions | Change | Main / branch wall time |
-|---|---:|---:|---:|---:|
-| `bench_steps` | 36,611,887,875 | 36,938,880,130 | +0.89% | 12.70 / 7.47 s |
-| `bench_search` | 651,079,466,333 | 659,023,453,739 | +1.22% | 69.66 / 158.22 s |
-
-Both arms completed 512 games in 117,146 steps with digest
-`14376018159429316568`. All 120 search decisions matched on action counts,
-and all three seeds matched on full score hashes and simulation counts.
-Neither workload hit a cap. Host contention limits wall-time comparisons.
-The instruction increases fall below the card branch's 2% regression
-threshold. Neither workload supports a speedup claim.
-
-Separate Time Profiler captures on the stock binaries found
-`evaluate_board` in 214/2,255 main and 282/3,074 branch step stacks, and
-795/4,147 main and 702/4,146 branch search stacks. The short captures
-show layer evaluation in both arms. They do not resolve a one-percent
-instruction difference.
-
-At the `constructs` checkpoint, the synced cold read costs 2.45× then
-2.99× as the board doubles. Time Profiler captured 46 stacks on the
-18-row recipe. Thirteen contained state hashing. One sampled the composed
-object count during setup and one sampled dependency selection inside a
-characteristics read. To isolate the first cold read after invalidation,
-a temporary release harness reset LLVM coverage immediately before it
-and wrote the counters immediately afterward.
-
-| Work in one cold read | 4 Constructs | 8 Constructs | 16 Constructs |
-|---|---:|---:|---:|
-| `LayerValueEnv::objects` count evaluations | 8 | 16 | 32 |
-| `matches_in_layer` calls from those counts | 40 | 144 | 544 |
-| Dependency pairs checked in `Eval::next_effects` | 32 | 128 | 512 |
-
-Both pending batches selected timestamp order at every size. The release
-harness, the retired-instruction probe and the coverage build agreed on
-all 18 work rows and the synced digest. The directed Dollhouse test and
-all 39 CR 613 tests passed with debug assertions enabled. The profile
-establishes repeated scans in the current evaluator. The 68% instruction
-share above applies only to the earlier evaluator.
-
-#### Dollhouse performance results
-
-Slice 1 (`c5219dd51`) shares each controller's source-independent object counts within one immutable modifier batch in `managym/src/flow/layers.rs`.
-
-Release measurements use the synced baseline at `588583cda`. Only tests and
-notes changed between that commit and the start of the pass at `23646187d`.
-All 18 work rows from the stock recipe, the whole-read probe and the separate
-dependency probe matched the baseline, including the digest
-`8036b705d9d75cae549c6615f4d997e012eb9e90e61812db199723147d453d68`.
-
-| Work per cold characteristics read | 4 Constructs | 8 Constructs | 16 Constructs |
-|---|---:|---:|---:|
-| Whole read, baseline retired instructions | 46,233 | 113,500 | 339,078 |
-| Whole read, candidate retired instructions | 35,447 | 66,230 | 143,914 |
-| Reduction | 23.3% | 41.6% | 57.6% |
-| Construct predicate checks, baseline → candidate | 40 → 5 | 144 → 9 | 544 → 17 |
-| Dependency pairs on candidate | 32 | 128 | 512 |
-| Estimated retired instructions for dependency selection | 4,200 | 14,095 | 50,443 |
-
-The whole-read figures are medians of three release samples from the same
-operation brackets. A separate diagnostic counted one scan and two independent
-batches in each sample. A second mode of that diagnostic timed both
-`next_effects` calls with pair counting compiled out and subtracted one
-back-to-back counter-read cost per call.
-
-Default uninstrumented release steps and search retired 36,928,488,962
-and 659,004,661,060 instructions respectively (−0.028% and −0.003% versus the
-synced baseline). Wall times were 5.76 s and 67.28 s. All 512 games, 117,146
-steps and the step digest matched. All 120 search decisions matched on action
-counts and all three seeds matched on score hashes, simulation counts and zero
-cap hits. The measured speedup applies to the Dollhouse workload.
-
-#### Binding counterexample from the synced card implementation
-
-The engine's exhaustive value witness omitted both VOW variants after the
-composed-value sync, so the library tests failed to compile. `bb2acd1f7`
-adds both witnesses. Their tokens and descriptions pass. The shared
-value-availability assertion then fails in both the layer and resolution
-fixtures for `SharedCardTypesWithExiledWithSource`.
-
-`EffectValue::needs` in `managym/state/src/ability.rs` declares that a source
-suffices. `managym/src/flow/play.rs` also needs the spell face being priced to
-compute Cemetery Prowler's discount. An ordinary source-bound evaluation in
-`flow/resolution.rs` or `flow/layers.rs` therefore admits a read it cannot
-supply. The two-controller Dollhouse test, the new source-relative P/T test,
-and all 23 coupled-payment tests pass. The focused tests took 0.01 s each
-for Dollhouse and namesakes; the run of 23 payment tests plus the failing
-resolution binding check took 0.17 s. All five debug `bench_states` tests
-passed in 5.28 s.
-
-Pass-scoped verification against `23646187d` passed in 92.24 s and wrote
-the receipt at `bb2acd1f7`. It ran 3 conformance tests (0.03 s), 296 rules
-tests including all 40 CR 613 tests (7.65 s), 2,188 card tests (34.37 s),
-40 vector tests (11.48 s), and 218 Python tests (8.25 s). The two binding
-failures above fall outside its selected tests.
-
-Review `171a8300c` reproduced both binding failures. The Prowler card test
-still gave the correct discount. Release profiles found `evaluate_board` in
-227 of 2,326 curated step stacks and 703 of 4,141 search stacks. The cost of
-dependency selection came from counters around the cold read.
-
-#### Dollhouse performance slice 2 — complete
-
-The pass started at `171a8300c`. At `a02b443be`, spell pricing binds the
-selected spell face in addition to the discount's source. The value evaluator
-can now read the shared-type count inside an arithmetic expression. The
-layer and resolution binding tests both pass (0.01 s). The catalog-wide
-binding audit and the Prowler affordability test passed together (0.045 s).
-
-At `1af830d99`, layer evaluation unions the pending reads and writes once per
-batch. Unbound instructions include the ability-existence read. A static
-grant still forces rediscovery, and overlapping masks retain the pairwise
-test. Both Dollhouse batches reach the same timestamp sort. Debug builds
-still apply each instruction to a copy and compare its effect on the others.
-
-| Dollhouse cold read, median of three release samples | 4 Constructs | 8 Constructs | 16 Constructs |
-|---|---:|---:|---:|
-| Slice 1 retired instructions | 35,447 | 66,230 | 143,914 |
-| Slice 2 retired instructions | 32,990 | 55,982 | 101,048 |
-| Reduction | 6.9% | 15.5% | 29.8% |
-| Dependency pair checks before → after | 32 → 0 | 128 → 0 | 512 → 0 |
-| Estimated selection instructions before → after | 4,200 → 1,877 | 14,095 → 3,847 | 50,443 → 7,103 |
-
-The separate release counter observed two independent batches per read at
-each size in all three samples. All 18 work rows for actions, steps and
-characteristics matched across the stock binary, both probes and the prior
-run. The Dollhouse digest was
-`8036b705d9d75cae549c6615f4d997e012eb9e90e61812db199723147d453d68`.
-The 8-to-16 cold-read ratio fell from 2.17× to 1.81×.
-
-All 15 Prowler rows matched the previous release probe, including 10 priority
-offers at each size and digest
-`a4c730de8b75824233fe3be5ada831a2c4eddf3002c8579de609ecbe9e9a318c`.
-Binding the spell face added 625–702 retired instructions to priority offer
-enumeration across these sizes (1.0–1.3%).
-
-The default release step run took 2.98 s and 36,877,601,118 retired
-instructions. All 512 games completed in 117,146 steps with digest
-`14376018159429316568`. Search took 61.36 s and 657,890,182,823 instructions.
-All 120 decision action counts, each seed's score digest, simulation counts
-and zero cap hits matched. Relative to slice 1 the instruction changes were
-−0.14% for steps and −0.17% for search. Relative to the mainline comparison
-at `8e31d35e7` they were +0.73% and +1.05%.
-
-Debug checks on the completed changes passed all 40 CR 613 tests (0.15 s),
-including cache invalidation and timestamp inversions, 23 coupled-payment
-tests (0.04 s), the two-controller Dollhouse scenario (0.01 s), and all five
-bench_states self-tests (2.20 s). The debug dependency oracle evaluated
-skipped pairs during these runs.
-
-Pass-scoped verification from `171a8300c` passed in 215.314 s at code commit
-`1af830d99`. It ran 3 conformance tests (0.027 s), 296 rules tests (6.936 s),
-2,188 card tests (31.135 s), 40 vector tests (10.283 s), and 218 Python tests
-against the rebuilt extension (14.85 s). Both planned performance slices
-are complete and ready for performance review.
-
-#### Performance review, pass 3 — advance to compress
-
-Pass 2 left two findings. Dollhouse still checked 512 dependency pairs at
-16 Constructs, and the layer and resolution evaluators accepted Prowler's
-shared-type value without a spell face. On the final engine at `1af830d99`,
-both binding tests pass. The debug dependency oracle and all 40 CR 613
-tests passed in the implementation check. The Dollhouse release probe counted
-zero dependency pairs at 4, 8 and 16 Constructs. Against the synced engine
-at `588583cda`, both slices together cut cold-read instructions by 28.6%,
-50.7% and 70.2% respectively. The two board doublings now cost 1.70× and 1.81×.
-
-Compared the preceding slice's release probe with the final stock
-`bench_states` across all six VOW recipes at 4, 8 and 16. All 342 default
-work rows matched after removing elapsed time, with digest
-`30c798f06afef41a63cf8830f65faf8ccdc6ba270e611d10f036de5ecaa6a3f9`.
-All 45 `--recipes` records also matched, including the acting player's
-observation, continuation and decision capture. A fresh instruction probe
-found less than 2× growth on both doublings for each recipe's primary
-operation (priority offers for Cleave, Prowler and Grolnok, resolution for
-Toxrill and Kaya, cold characteristics for Dollhouse).
-
-The uninstrumented M4 Max release comparison against mainline `8e31d35e7`
-showed +0.73% instructions for steps and +1.05% for search. The benchmark
-drivers match across revisions. The step digest, all 120 decision action
-counts, all three full score hashes, simulation counts and cap counts
-matched. Fresh Time Profiler captures on the final engine found
-`evaluate_board` in 371/3,945 step stacks and 954/5,511 search stacks,
-consistent with the earlier profiles. These short samples cannot attribute
-the small whole-program differences. The measured gain is specific to
-Dollhouse. Prowler's 1.0–1.3% increase in offer enumeration is the measured
-cost of supplying the spell face and preserves all ten offers at each size.
-
-Neither scoped regression remains open. General board evaluation on curated
-decks and state hashing during fixture setup remain separate
-`engine-performance` follow-ups.
+The combined engine registers each of the 50 cards exactly once and includes
+all 50 in the VOW booster index. The five Academy opening fixtures replayed
+their recorded Commands. The authored match kept its 174 decisions and winner,
+with agreement across live, headless and replay at all 175 checkpoints and
+1,050 viewer projection checks. The 14 seeded semantic cases retained their
+outcomes and command counts across 2,810 Commands. The 230 focused Python
+tests covered Academy, the public API, text and policy observations, archive
+restore, Scene and the pinned pilot. The `bench_states` example compiled.

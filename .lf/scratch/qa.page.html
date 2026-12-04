@@ -1,0 +1,86 @@
+<h1>MTG-597 QA: the coverage audit CLI</h1>
+<p>Used as a card author and the coverage operator would: the demo report with bulk data, the offline <code>--missing</code> and <code>--members</code> views, a <code>refresh</code> and cube update in a scratch copy of the records, hand edits to <code>review.jsonl</code>, and wrong input. Everything in the plan's acceptance check works. Three rough edges fixed.</p>
+
+<h2>1. The demo: bulk report for five sets</h2>
+<pre>$ uv run --no-sync python scripts/cards/coverage.py report --bulk .cache/scryfall/default-cards.jsonl.gz --set fdn --set fra --set fin --set hob --set vow
+3.32 s real, 120 MiB peak RSS, exit 0</pre>
+<pre>## vow — Innistrad: Crimson Vow
+
+| Scope | List | Total | New | Reprinted | Admitted | Indexed | Verified | Missing |
+|---|---|---|---|---|---|---|---|---|
+| Paper | vow | 267 | 253 | 14 | 267 | 267 | 259 | 0 |
+| Limited (main) | vow-boosters | 267 | 253 | 14 | 267 | 267 | 259 | 0 |
+
+## fdn — Foundations
+
+| Scope | List | Total | New | Reprinted | Admitted | Indexed | Verified | Missing |
+|---|---|---|---|---|---|---|---|---|
+| Standard | fdn | 512 | 139 | 373 | 512 | 512 | 484 | 0 |
+| Limited (main) | fdn-boosters | 271 | 135 | 136 | 271 | 271 | 258 | 0 |
+| Limited (Special Guests) | fdn-spg | 10 | 0 | 10 | 10 | 10 | 10 | 0 |
+
+## fra — Reality Fracture
+
+| Scope | List | Total | New | Reprinted | Admitted | Indexed | Verified | Missing |
+|---|---|---|---|---|---|---|---|---|
+| Standard | fra | 280 | 268 | 12 | 280 | 280 | 274 | 0 |
+| Limited (main) | fra | 280 (booster_flags_unpopulated) | — | — | 280 | — | 274 | 0 |
+| Limited (Special Guests) | fra-spg | 10 | 0 | 10 | 10 | 0 | 10 | 0 |
+
+## hob — The Hobbit
+
+| Scope | List | Total | New | Reprinted | Admitted | Indexed | Verified | Missing |
+|---|---|---|---|---|---|---|---|---|
+| Standard | hob | 188 | 185 | 3 | 67 | 67 | 66 | 121 |
+| Limited (main) | hob | 188 (booster_flags_unpopulated) | — | — | 67 | — | 66 | 121 |
+
+## fin — Final Fantasy
+
+| Scope | List | Total | New | Reprinted | Admitted | Indexed | Verified | Missing |
+|---|---|---|---|---|---|---|---|---|
+| Standard | fin | 305 | 300 | 5 | 8 | 8 | 5 | 297 |
+| Limited (main) | fin-boosters | 294 | 289 | 5 | 8 | 8 | 5 | 286 |
+| Limited (bonus sheet) | fin-fca | 64 | 0 | 64 | 7 | 7 | 6 | 57 |</pre>
+<p>FRA SPG 10/10 admitted and verified with 0 indexed; FIN FCA 64 identities beside FIN's Standard and Limited (main) rows; FRA and HOB show <code>booster_flags_unpopulated</code>. Ownership puts VOW first, then Standard, cubes and Arena; <code>fin-boosters</code> and <code>tdm-boosters</code> each add one identity (Vivi Ornitier, Cori-Steel Cutter). Problems name Kaito, Cunning Infiltrator (<code>fdn.rs</code>, also named in <code>fra.rs</code>) and Large Bear (<code>hob.rs</code>), as the plan expected. The unfiltered run prints 119 problem lines (85 admitted_untested, 32 missing_booster_index, 2 missing_set_index), matching the plan's evidence.</p>
+
+<h2>2. Offline, as a card author starts a batch</h2>
+<pre>
+## Missing: hob
+
+| Card | Owner | Cohort | Tier | Dependencies | Obligation | Uncertainty | Defects | Oracle ID |
+|---|---|---|---|---|---|---|---|---|
+| Along the Crooked Way | hob | scoped-results | — | event-history | Entry returns a creature to hand; each creature-card departure from controller graveyard amasses; paid activation grants menace to Goblins/Orcs. | — | — | f4437cb3-85f7-49b5-bb41-6a948549d987 |
+| An Unexpected Party // At the Door | hob | faces-permissions | composition | selection-visibility, layers-attachments, adventure | An Unexpected Party chooses a creature type on entry and grants +2/+2 to matches; At the Door announces X and creates X red Dwarves before Adventure exile. Keep the entry type choice on the enchantment and make the Adventure yield exactly X Dwarves. | — | — | 38503d34-f4f9-4eeb-9b1e-4fec1df921b3 |
+| Azog, Moria&#x27;s Ruin | hob | scoped-results | — | replacement-events | Optional other-creature target is destroyed; retained target controller amasses using its power/LKI even if destruction fails; draw if controller was you; no target means no amass player. | — | — | a8b018a7-0350-4ee0-9582-8d391018bdee |</pre>
+<p><code>report --set hob --missing</code>: 121 unbuilt HOB cards with cohort, dependencies and obligation, no download. <code>--set tdm --missing</code> lists Cori-Steel Cutter under owner <code>tdm-boosters</code>; <code>--set fin --missing</code> lists Vivi Ornitier under <code>fin-boosters</code>. <code>--set crucible --missing</code> works for a cube. Without <code>--bulk</code>, Scryfall-only cells read <code>requires --bulk</code>.</p>
+
+<h2>3. Refresh and cube update in a scratch root</h2>
+<p><code>refresh --bulk</code> in a copied root: 3.07 s, 59 MiB, all records byte-identical to the committed ones. A cube export with an unknown name fails <code>no unique Oracle identity for 'Fake Card Name'</code> and writes nothing; with Lightning Bolt removed and Ponder added, only those two lines of <code>crucible.tsv</code> change.</p>
+
+<h2>4. Hand edits to review.jsonl</h2>
+<ul>
+<li>A leftover planning row plus <code>defects: [MTG-999]</code> on Demonic Pact: <code>admitted_review</code> and <code>open_defect</code> problems; FDN verified drops 484 → 483.</li>
+<li>With <code>--tasks-json</code> from a real <code>lf task list --json</code> (136 open Tasks), the same defect becomes <code>stale_defect</code>.</li>
+<li>Duplicate row, bad UUID, orphan <code>targets/foo.tsv</code>, missing <code>fra-spg.tsv</code>, a new <code>targets.tsv</code> row with no list: each fails with the file and a clear reason ("run refresh" where that fixes it).</li>
+<li>A broken JSON line failed with only <code>Unterminated string starting at: line 1 column 15</code>: no file, and the wrong line. <b>Fixed</b>.</li>
+</ul>
+
+<h2>Fixed</h2>
+<ol>
+<li><b>Malformed <code>review.jsonl</code> lines</b> now report <code>…/review.jsonl:3001: Unterminated string starting at</code>. Test <code>test_malformed_review_line_names_its_location</code> fails without the fix.</li>
+<li><b><code>--set FDN</code></b> was rejected as an unknown set; set codes are now case-insensitive (output identical to <code>--set fdn</code>).</li>
+<li><b>Piping to <code>head</code></b> printed <code>error: [Errno 32] Broken pipe</code> plus a traceback; the CLI now stops quietly.</li>
+</ol>
+<p>Audit and CI-selection tests: 109 passed in 0.70 s. Ruff clean. The five-set bulk report is byte-identical before and after the fixes.</p>
+
+<h2>Not reached</h2>
+<ul>
+<li>A fresh Scryfall download: the run used the 2026-12-04 cached snapshot, as the plan's evidence does.</li>
+<li>A real card PR removing its row: simulated in the scratch root instead.</li>
+</ul>
+
+<h2>Still wrong, worst first</h2>
+<ol>
+<li><code>open_defect</code> and <code>stale_defect</code> lines name the card but not its definition key, unlike the other problem lines. Cosmetic.</li>
+<li>A trailing blank line in <code>review.jsonl</code> is an error (now located as <code>review.jsonl:N: Expecting value</code>). Strict but clear.</li>
+</ol>
