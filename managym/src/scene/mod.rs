@@ -40,10 +40,9 @@ use crate::{
     },
     state::{
         ability::Effect,
-        card::{CardDefId, SpellProfile},
+        card::{CardDefId, PrintedCharacteristics, SpellProfile},
         effect::{Affected, Modification},
         game_object::{AttachmentTarget, Object, ObjectId, ObjectKind, PlayerId, Target},
-        mana::ManaCost,
         payment::{How, PaymentReceipt, Toward},
         stack_object::StackObject,
         zone::ZoneType,
@@ -459,9 +458,9 @@ impl Projection<'_> {
         &self,
         grant: &PlayGrant,
         caster: PlayerId,
-        cost: Option<ManaCost>,
+        face: &PrintedCharacteristics,
     ) -> Result<Program, SceneReadError> {
-        let terms = CastPermissionData::from_grant(self.game, grant, caster, cost);
+        let terms = CastPermissionData::from_grant(self.game, grant, caster, face);
         program(&PlayGrantTerms::of(
             &terms,
             self.game.state.players[self.viewer.0].id.0 as i32,
@@ -471,10 +470,7 @@ impl Projection<'_> {
     fn exile_permissions(&mut self) -> Result<(), SceneReadError> {
         let game = self.game;
         for grant in &game.state.cast_permissions.grants {
-            if grant.prepared
-                || game.state.zones.zone_of(grant.object) != Some(ZoneType::Exile)
-                || !game.grant_permits_card(grant)
-            {
+            if grant.prepared || game.state.zones.zone_of(grant.object) != Some(ZoneType::Exile) {
                 continue;
             }
             let (Some(&card), Some(caster)) =
@@ -482,10 +478,10 @@ impl Projection<'_> {
             else {
                 continue;
             };
-            let span = self.instruction_span(
-                card,
-                self.permission_program(grant, caster, game.grant_card_cast_cost(grant))?,
-            );
+            let Some(face) = game.grant_display_face(grant) else {
+                continue;
+            };
+            let span = self.instruction_span(card, self.permission_program(grant, caster, face)?);
             let grantee = self.target(Target::Player(caster));
             self.instruction_edge(card, span, answer(AnswerLabel::Grantee), grantee, 0);
             if let Some(&source) = grant.source.and_then(|id| self.cards.get(&id)) {

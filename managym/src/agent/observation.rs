@@ -2118,14 +2118,9 @@ impl Observation {
             face_down: game.is_face_down_in_exile(object_id),
             cast_permissions: game
                 .play_grants_on(object_id)
-                .filter(|(grant, _)| game.grant_permits_card(grant))
-                .map(|(grant, caster)| {
-                    CastPermissionData::from_grant(
-                        game,
-                        grant,
-                        caster,
-                        game.grant_card_cast_cost(grant),
-                    )
+                .filter_map(|(grant, caster)| {
+                    let face = game.grant_display_face(grant)?;
+                    Some(CastPermissionData::from_grant(game, grant, caster, face))
                 })
                 .collect(),
             x: None,

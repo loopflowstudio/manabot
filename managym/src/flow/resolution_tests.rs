@@ -4858,6 +4858,61 @@ fn hidden_selection_library_inspections_preserve_known_prefixes_and_refresh_unkn
     }
 }
 
+#[test]
+fn resolution_casts_offer_and_execute_cleave_only_when_paying() {
+    use crate::{
+        flow::decision::EffectFrame,
+        state::{card::SpellProfile, mana::Mana, player::ManaPayment},
+    };
+    let player = PlayerId(0);
+    for free in [true, false] {
+        let mut game = Game::new(
+            vec![
+                PlayerConfig::new("caster", BTreeMap::from([("Inspired Idea".into(), 40)])),
+                PlayerConfig::new("opponent", BTreeMap::from([("Island".into(), 40)])),
+            ],
+            608,
+            false,
+        );
+        game.keep_opening_hands();
+        let object = game.library_top_objects(player, 1)[0];
+        game.mana_payment[player.0] = ManaPayment::Auto;
+        game.state.players[player.0].mana_pool = Mana::parse("3UU").into();
+        let window = CastWindow {
+            free,
+            ..CastWindow::new(CastFrom::LibraryTop)
+        };
+        game.run_frame(EffectFrame::new(player, vec![Effect::MayCast(window)]));
+        let space = game.suspended_decision_action_space().unwrap();
+        let front = Action::SelectCard { player, object };
+        let cleaved = Action::CastSpell {
+            player,
+            object,
+            profile: SpellProfile::Cleaved,
+            route: None,
+        };
+        assert!(space.actions.contains(&front));
+        assert_eq!(space.actions.contains(&cleaved), !free);
+        game.publish_action_space(space);
+        checked_command(&mut game, if free { front } else { cleaved });
+        let Some(StackObject::Spell(spell)) = game.state.stack_objects.last() else {
+            panic!("Inspired Idea should be on the stack");
+        };
+        assert_eq!(
+            spell.profile,
+            if free {
+                SpellProfile::Front
+            } else {
+                SpellProfile::Cleaved
+            }
+        );
+        assert_eq!(
+            game.state.players[player.0].mana_pool.total(),
+            if free { 5 } else { 0 }
+        );
+    }
+}
+
 /// A pending free cast of the looked-at top card keeps that exact card for
 /// its chooser, or the offered cast would name a card no longer on top.
 #[test]
@@ -5694,7 +5749,10 @@ fn end_turn_resumes_its_state_based_check_before_cleanup() {
         Effect::exile_top_to_play(1, crate::state::ability::PlayWindow::ThisTurn),
     );
     game.run_frame(grant_frame);
-    let playable = game.exile_playable_objects(player).next().unwrap();
+    let playable = game
+        .exile_playable_objects(player, &game.layer_board().play_rules[player.0])
+        .next()
+        .unwrap();
     game.resolve_top_of_stack();
     game.publish_action_space(game.suspended_decision_action_space().unwrap());
     assert_eq!(

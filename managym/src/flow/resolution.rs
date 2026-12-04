@@ -4265,27 +4265,24 @@ impl Game {
             }
             None => {}
         }
-        let decision = Decision::CastDuringResolution {
-            player,
-            offer: CastOffer {
-                cards,
-                predicate: window.predicate.clone(),
-                below,
-                budget,
-                remaining: (!window.any_number).then_some(1),
-                free: window.free,
-                exile_instead_of_graveyard: window.exile_instead_of_graveyard,
-                if_none_cast: window.if_none_cast.clone(),
-                leftover,
-            },
-            spends: None,
+        let offer = CastOffer {
+            cards,
+            predicate: window.predicate.clone(),
+            below,
+            budget,
+            remaining: (!window.any_number).then_some(1),
+            free: window.free,
+            exile_instead_of_graveyard: window.exile_instead_of_graveyard,
+            if_none_cast: window.if_none_cast.clone(),
+            leftover,
         };
-        if !self.resolution_cast_candidates(&decision).is_empty() {
-            return Some(decision);
+        if !self.resolution_cast_candidates(player, &offer).is_empty() {
+            return Some(Decision::CastDuringResolution {
+                player,
+                offer,
+                spends: None,
+            });
         }
-        let Decision::CastDuringResolution { offer, .. } = decision else {
-            unreachable!()
-        };
         self.close_cast_window(offer, frame);
         None
     }
@@ -4742,7 +4739,6 @@ impl Game {
             .collect()
     }
 
-    /// Read the current form or the exact appearance's final values (CR 608.2h).
     /// What an object that paid a cost is now: the exiled card an "exile a
     /// card" cost made (CR 400.7j: "the exiled card"), otherwise the paying
     /// appearance while it remains.
@@ -4757,9 +4753,10 @@ impl Game {
                 return Some(exiled);
             }
         }
-        self.state.live(object).is_some().then_some(object)
+        self.state.live(object)
     }
 
+    /// Read the current form or the exact appearance's final values (CR 608.2h).
     fn copiable_values_or_lki(&self, copied: ObjectId) -> Option<CopiableValues> {
         let content = default_content_pack();
         if self.state.object(copied).is_ok() {

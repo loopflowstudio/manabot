@@ -260,12 +260,11 @@ impl<'game> Projection<'game> {
             );
         }
         if let Some((grant, caster)) = permission {
-            let cost = self.game.grant_cast_cost(grant, face);
             append_term(
                 &mut operands,
                 literal(
                     Some(TextTerm::Permission.word()),
-                    self.permission_program(grant, caster, cost)?,
+                    self.permission_program(grant, caster, face)?,
                 ),
             );
         }

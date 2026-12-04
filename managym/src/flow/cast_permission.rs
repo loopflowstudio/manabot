@@ -19,14 +19,17 @@
 
 use crate::{
     agent::action::AgentError,
+    cards::content_pack::spell_face,
     flow::{
         decision::{EffectFrame, SpendCompletion},
-        game::Game,
+        game::{CastChoices, Game},
         knowledge::Announcement,
         proposed_event::ZoneEntry,
+        statics::{Asker, PlayerPlayRules},
     },
     state::{
         ability::LinkedGrant,
+        card::{PrintedCharacteristics, SpellProfile},
         game_object::{CardId, ObjectId, PlayerId},
         mana::{ManaCost, ManaSpending},
         predicate::CardPredicate,
@@ -187,6 +190,32 @@ impl PlayGrant {
             condition: None,
         }
     }
+
+    /// The grant's own terms, independent of timing and other prohibitions.
+    pub(super) fn permits_face(
+        &self,
+        game: &Game,
+        profile: SpellProfile,
+        face: &PrintedCharacteristics,
+    ) -> bool {
+        if !profile.is_front() && (self.on_adventure || self.foretold || self.flashback) {
+            return false;
+        }
+        // A grant with its own alternative cost cannot also pay cleave (CR 118.9a).
+        if profile == SpellProfile::Cleaved && self.cost.is_some() {
+            return false;
+        }
+        if face.types.is_land() {
+            return self.play_lands && self.spells.is_none();
+        }
+        self.spells.as_ref().is_none_or(|predicate| {
+            CastChoices {
+                profile,
+                ..Default::default()
+            }
+            .matches_spell(game, self.object, predicate, Asker::SourceNotKept)
+        })
+    }
 }
 
 /// `player` casts spells only from hand until `until_turn_of` begins a turn.
@@ -316,13 +345,15 @@ impl Game {
             face_down: true,
             ..ZoneEntry::default()
         };
-        let owner = self.state[self.state.object_of(card)].owner;
-        self.exile_with_play_grant(self.state.object_of(card), face_down, |object| PlayGrant {
+        let object = self.state.object_of(card);
+        let owner = self.state[object].owner;
+        let exiled = self.move_object_with_entry(object, ZoneType::Exile, face_down);
+        self.grant_if_exiled(exiled, |object| PlayGrant {
             after_turn: Some(turn),
             foretold: true,
             ..PlayGrant::new(object, player)
         });
-        self.let_look_at_face_down(self.state.object_of(card), owner, None);
+        self.let_look_at_face_down(exiled, owner, None);
         self.complete_announcement(Announcement::Foretell);
         self.restart_priority_round();
     }
@@ -373,11 +404,11 @@ impl Game {
         }
     }
 
-    /// Whether `viewer` may look at face-down `object`: the record's viewer
-    /// while its condition holds, and whoever shares their information.
-    pub(crate) fn can_view_face_down_exile(&self, object: ObjectId, viewer: PlayerId) -> bool {
+    /// A face-down card is hidden unless the viewer shares the permitted
+    /// player's information and the permission's condition holds.
+    pub(crate) fn hides_face_down_exile(&self, object: ObjectId, viewer: PlayerId) -> bool {
         self.face_down_record(object).is_some_and(|record| {
-            record.viewer.is_some_and(|player| {
+            !record.viewer.is_some_and(|player| {
                 self.shares_information(viewer, player)
                     && record
                         .condition
@@ -385,11 +416,6 @@ impl Game {
                         .is_none_or(|condition| self.check_static_condition(condition, player))
             })
         })
-    }
-
-    /// Whether `object` is face down in exile and hidden from `viewer`.
-    pub(crate) fn hides_face_down_exile(&self, object: ObjectId, viewer: PlayerId) -> bool {
-        self.is_face_down_in_exile(object) && !self.can_view_face_down_exile(object, viewer)
     }
 
     fn grant_condition_holds(&self, grant: &PlayGrant, player: PlayerId) -> bool {
@@ -454,19 +480,6 @@ impl Game {
         });
     }
 
-    /// Exile `object` with `entry` (face down per CR 406.3) and add the play
-    /// grant `grant` builds for the exiled object. A token, or a card a
-    /// replacement kept out of exile, receives no grant.
-    fn exile_with_play_grant(
-        &mut self,
-        object: ObjectId,
-        entry: ZoneEntry,
-        grant: impl FnOnce(ObjectId) -> PlayGrant,
-    ) {
-        let exiled = self.move_object_with_entry(object, ZoneType::Exile, entry);
-        self.grant_if_exiled(exiled, grant);
-    }
-
     /// Add the grant `grant` builds for the exiled `object_id`. A token, or a
     /// card a replacement kept out of exile, receives no grant.
     fn grant_if_exiled(&mut self, object_id: ObjectId, grant: impl FnOnce(ObjectId) -> PlayGrant) {
@@ -482,14 +495,14 @@ impl Game {
     /// end of your next turn" ones in that of the permitted player's next
     /// turn.
     pub(crate) fn expire_turn_cast_grants(&mut self) {
-        self.state.cast_permissions.spent_types.clear();
-        let face_down = std::mem::take(&mut self.state.cast_permissions.face_down)
-            .into_iter()
-            .filter(|record| self.state.zones.zone_of(record.object) == Some(ZoneType::Exile))
-            .collect();
-        self.state.cast_permissions.face_down = face_down;
         let (active, turn) = (self.active_player(), self.state.turn.turn_number);
-        self.state.cast_permissions.grants.retain(|grant| {
+        let state = &mut *self.state;
+        state.cast_permissions.spent_types.clear();
+        state
+            .cast_permissions
+            .face_down
+            .retain(|record| state.zones.zone_of(record.object) == Some(ZoneType::Exile));
+        state.cast_permissions.grants.retain(|grant| {
             !grant.this_turn
                 && !grant
                     .through_next_turn
@@ -593,59 +606,26 @@ impl Game {
         })
     }
 
-    /// The faces of `grant`'s card it lets its player play, in the order a
-    /// viewer prices them: the front, then a modal back face. A land face
-    /// needs a grant that plays lands and names no spells; a spell face must
-    /// match the grant's spell predicate ("cast red spells from among them").
-    fn granted_faces<'a>(
-        &'a self,
-        grant: &'a PlayGrant,
-    ) -> impl Iterator<Item = &'a crate::state::card::PrintedCharacteristics> + 'a {
-        use crate::{
-            cards::content_pack::default_content_pack,
-            flow::{game::CastChoices, statics::Asker},
-            state::card::SpellProfile,
-        };
-        let object = &self.state[grant.object];
-        let pack = default_content_pack();
-        let back = object.modal_back.then_some(SpellProfile::BackFace);
-        [Some(SpellProfile::Front), back]
-            .into_iter()
-            .flatten()
-            .filter_map(move |profile| Some((profile, pack.spell_definition(object, profile)?)))
-            .filter(move |(profile, face)| {
-                if face.types.is_land() {
-                    return grant.play_lands && grant.spells.is_none();
+    /// The first spell face the permission can price for a viewer. A grant
+    /// that only plays a land still has visible terms, with no casting cost.
+    pub(crate) fn grant_display_face(&self, grant: &PlayGrant) -> Option<&PrintedCharacteristics> {
+        let card = &self.state[grant.object];
+        let mut land = None;
+        for profile in card.spell_profiles() {
+            if profile == SpellProfile::BackFace && !card.modal_back {
+                continue; // A transforming back face needs disturb.
+            }
+            let Some(face) = spell_face(card, profile) else {
+                continue;
+            };
+            if grant.permits_face(self, profile, face) {
+                if !face.types.is_land() {
+                    return Some(face);
                 }
-                grant.spells.as_ref().is_none_or(|spells| {
-                    CastChoices {
-                        profile: *profile,
-                        ..Default::default()
-                    }
-                    .matches_spell(
-                        self,
-                        grant.object,
-                        spells,
-                        Asker::SourceNotKept,
-                    )
-                })
-            })
-            .map(|(_, face)| &**face)
-    }
-
-    /// Whether `grant` lets its player play any face of its card; a viewer
-    /// lists only those permissions.
-    pub(crate) fn grant_permits_card(&self, grant: &PlayGrant) -> bool {
-        self.granted_faces(grant).next().is_some()
-    }
-
-    /// The cost of casting `grant`'s card under it: the first spell face it
-    /// permits. Absent when it permits only a land face.
-    pub(crate) fn grant_card_cast_cost(&self, grant: &PlayGrant) -> Option<ManaCost> {
-        let face = self
-            .granted_faces(grant)
-            .find(|face| !face.types.is_land())?;
-        self.grant_cast_cost(grant, face)
+                land = Some(face.as_ref());
+            }
+        }
+        land
     }
 
     /// The mana or alternative cost `grant` selects for `definition`: its
@@ -693,28 +673,24 @@ impl Game {
     /// hold grants for, then counter-marked cards while a permanent of theirs
     /// lets them play some. Priority already visits their graveyard, and
     /// `play_routes` decides which routes are open now.
-    pub(crate) fn exile_playable_objects(
-        &self,
+    pub(super) fn exile_playable_objects<'a>(
+        &'a self,
         player: PlayerId,
-    ) -> impl Iterator<Item = ObjectId> + '_ {
+        rules: &'a PlayerPlayRules,
+    ) -> impl Iterator<Item = ObjectId> + 'a {
         let mut seen = std::collections::BTreeSet::new();
-        let counter_plays = self
-            .with_layer_board(|board| !board.play_rules[player.0].exile_counter_plays.is_empty());
-        // Cards linked-exiled by a permanent that lets this player play them.
-        let linked_plays: Vec<ObjectId> = self.with_layer_board(|board| {
-            board.play_rules[player.0]
-                .exiled_plays
-                .iter()
-                .flat_map(|source| self.state.exiled_with(self.linked_to_printed(*source)))
-                .collect()
-        });
+        let linked = rules
+            .exiled_plays
+            .iter()
+            .flat_map(|source| self.state.exiled_with(self.linked_to_printed(*source)));
         let marked = self
             .state
             .object_counters
             .keys()
             .copied()
             .filter(move |object| {
-                counter_plays && self.state.zones.zone_of(*object) == Some(ZoneType::Exile)
+                !rules.exile_counter_plays.is_empty()
+                    && self.state.zones.zone_of(*object) == Some(ZoneType::Exile)
             });
         self.state
             .cast_permissions
@@ -726,7 +702,7 @@ impl Game {
             })
             .map(|grant| grant.object)
             .chain(marked)
-            .chain(linked_plays)
+            .chain(linked)
             .filter(move |object| seen.insert(*object))
     }
 }

@@ -3,6 +3,7 @@ use super::observation::CastPermissionData;
 use crate::{
     flow::cast_permission::PlayGrant,
     state::{
+        card::PrintedCharacteristics,
         game_object::PlayerId,
         mana::{ManaCost, ManaSpending},
     },
@@ -14,11 +15,11 @@ impl CastPermissionData {
         game: &Game,
         grant: &PlayGrant,
         caster: PlayerId,
-        cost: Option<ManaCost>,
+        face: &PrintedCharacteristics,
     ) -> Self {
         Self {
             player_id: game.state.players[caster.0].id.0 as i32,
-            cost,
+            cost: game.grant_cast_cost(grant, face),
             this_turn: grant.this_turn,
             through_next_turn: grant.through_next_turn.is_some(),
             own_turn_only: grant.own_turn_only,

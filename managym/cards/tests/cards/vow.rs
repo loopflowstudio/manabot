@@ -7703,34 +7703,10 @@ fn wash_away_counters_a_hand_cast_spell_only_when_cleaved() {
 /// A free cast pays no alternative cost, so it can't be cleaved (CR 118.9a).
 #[test]
 fn a_free_cast_is_never_cleaved() {
-    let mut s = five_color_setup(&["Fierce Retribution", "Omniscience"]);
+    let mut s = five_color_unfunded_setup(&["Inspired Idea", "Omniscience"]);
     s.force_permanent_on_battlefield(0, "Omniscience");
-    s.force_permanent_on_battlefield(1, "Omniscience");
-    let retribution = force_new_card_in_hand(&mut s, 0, "Fierce Retribution");
-    s.set_player_mana_pool(0, "");
-    s.game_mut().mana_payment[0] = managym::state::player::ManaPayment::Auto;
-    let routes: Vec<_> = {
-        s.game_mut().scenario_refresh_priority().unwrap();
-        s.action_space()
-            .actions
-            .iter()
-            .filter_map(|action| match action {
-                Action::CastSpell {
-                    object,
-                    profile,
-                    route,
-                    ..
-                } if *object == retribution => Some((*profile, *route)),
-                _ => None,
-            })
-            .collect()
-    };
-    assert!(
-        routes
-            .iter()
-            .all(|(profile, _)| *profile != SpellProfile::Cleaved),
-        "{routes:?}"
-    );
+    let idea = force_new_card_in_hand(&mut s, 0, "Inspired Idea");
+    assert_eq!(cast_profiles(&mut s, idea), [SpellProfile::Front]);
 }
 
 /// Hullbreaker Horror's first mode returns only a spell you don't control.
@@ -8624,12 +8600,25 @@ fn brides_gown_and_grooms_finery_complete_each_other_on_your_creatures() {
 /// to any target. Only the red spell shows a permission to viewers.
 #[test]
 fn chandra_ultimate_casts_red_spells_and_emblem_deals_mana_spent() {
-    let mut s = five_color_setup(&["Chandra, Dressed to Kill", "Lightning Bolt", "Divination"]);
+    let mut s = five_color_setup(&[
+        "Chandra, Dressed to Kill",
+        "Lightning Bolt",
+        "Divination",
+        "Twinmaw Stormbrood",
+        "Gray Ogre",
+    ]);
     let chandra = s.force_permanent_on_battlefield(0, "Chandra, Dressed to Kill");
     game::set_counters(&mut s, chandra, CounterKind::Loyalty, 7);
+    s.force_permanent_on_battlefield(1, "Gray Ogre");
     let top = pin_top(
         &mut s,
-        &["Lightning Bolt", "Divination", "Forest", "Island", "Plains"],
+        &[
+            "Lightning Bolt",
+            "Divination",
+            "Forest",
+            "Island",
+            "Twinmaw Stormbrood",
+        ],
     );
     activate(&mut s, chandra, 2);
     settle(&mut s);
@@ -8656,7 +8645,15 @@ fn chandra_ultimate_casts_red_spells_and_emblem_deals_mana_spent() {
             Some(1)
         );
         assert!(permission.this_turn);
-        for other in &top[1..] {
+        // The white Dragon's red Omen, Charring Bite, costs {1}{R}.
+        let [omen] = exiled(top[4]).cast_permissions.as_slice() else {
+            panic!("the red Omen should have a casting permission");
+        };
+        assert_eq!(
+            omen.cost.as_ref(),
+            Some(&managym::state::mana::ManaCost::parse("{1}{R}"))
+        );
+        for other in &top[1..4] {
             let listed = exiled(*other);
             assert!(
                 listed.cast_permissions.is_empty(),
@@ -8665,6 +8662,8 @@ fn chandra_ultimate_casts_red_spells_and_emblem_deals_mana_spent() {
             );
         }
     }
+    s.set_player_mana_pool(0, "5WR");
+    assert_eq!(cast_profiles(&mut s, top[4]), [SpellProfile::Omen]);
     s.set_player_mana_pool(0, "2U");
     let divination = now(&s, top[1]);
     assert!(!castable(&mut s, divination), "Divination is blue");

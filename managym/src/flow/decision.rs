@@ -18,7 +18,7 @@ use crate::{
     agent::action::{Action, ActionSpace, ActionSpaceKind, AgentError},
     flow::{
         event::GameEvent,
-        game::Game,
+        game::{CastChoices, Game},
         knowledge::Announcement,
         payment::{CostComponent, Payment, PaymentProgress},
         play::CastAuthority,
@@ -1306,6 +1306,20 @@ impl Decision {
     }
 }
 
+/// Front-face resolution casts use the published card-selection action.
+fn resolution_cast_action(player: PlayerId, object: ObjectId, cast: CastChoices) -> Action {
+    if cast.profile.is_front() {
+        Action::SelectCard { player, object }
+    } else {
+        Action::CastSpell {
+            player,
+            object,
+            profile: cast.profile,
+            route: None,
+        }
+    }
+}
+
 /// `player` selects one of the objects; `decline` adds the option to choose none.
 fn select_objects(
     player: PlayerId,
@@ -1777,12 +1791,17 @@ impl Game {
                             let mut caller = *caller;
                             // The window stays open while it allows another
                             // cast and offers a candidate.
-                            if !self.resolution_cast_candidates(&caller.decision).is_empty() {
-                                *self.state.suspended_decision_mut() = Some(caller);
-                                return Ok(());
-                            }
-                            if let Decision::CastDuringResolution { offer, .. } = caller.decision {
-                                self.close_cast_window(offer, &mut caller.frame);
+                            match caller.decision {
+                                Decision::CastDuringResolution {
+                                    player, ref offer, ..
+                                } if !self.resolution_cast_candidates(player, offer).is_empty() => {
+                                    *self.state.suspended_decision_mut() = Some(caller);
+                                    return Ok(());
+                                }
+                                Decision::CastDuringResolution { offer, .. } => {
+                                    self.close_cast_window(offer, &mut caller.frame)
+                                }
+                                _ => {}
                             }
                             frame = caller.frame;
                             continue;
@@ -2466,26 +2485,12 @@ impl Game {
                     actions: select_objects(*player, cards, *up_to),
                 }
             }
-            Decision::CastDuringResolution { player, .. } => {
-                let candidates = self.resolution_cast_candidates(&suspended.decision);
+            Decision::CastDuringResolution { player, offer, .. } => {
+                let candidates = self.resolution_cast_candidates(*player, offer);
                 let cards: Vec<_> = candidates.iter().map(|&(object, _)| object).collect();
                 let actions = candidates
                     .into_iter()
-                    .map(|(object, profile)| {
-                        if !profile.is_front() {
-                            Action::CastSpell {
-                                player: *player,
-                                object,
-                                profile,
-                                route: None,
-                            }
-                        } else {
-                            Action::SelectCard {
-                                player: *player,
-                                object,
-                            }
-                        }
-                    })
+                    .map(|(object, cast)| resolution_cast_action(*player, object, cast))
                     .chain([Action::Decline { player: *player }])
                     .collect();
                 ActionSpace {
@@ -3814,55 +3819,42 @@ impl Game {
                 Ok(())
             }
             (
-                Decision::CastDuringResolution { .. },
-                Action::CastSpell {
-                    object: object_id,
-                    profile: SpellProfile::Adventure | SpellProfile::Omen | SpellProfile::BackFace,
-                    route: None,
-                    ..
-                }
-                | Action::SelectCard {
-                    object: object_id, ..
+                Decision::CastDuringResolution {
+                    player,
+                    offer,
+                    spends,
                 },
+                Action::CastSpell { .. } | Action::SelectCard { .. },
             ) => {
-                let profile = action.spell_profile();
-                if !self
-                    .resolution_cast_candidates(&suspended.decision)
-                    .iter()
-                    .any(|&(object, inset)| object == *object_id && inset == profile)
-                {
+                let player = *player;
+                let Some((object_id, cast)) = self
+                    .resolution_cast_candidates(player, offer)
+                    .into_iter()
+                    .find(|&(object, cast)| {
+                        resolution_cast_action(player, object, cast) == *action
+                    })
+                else {
                     *self.state.suspended_decision_mut() = Some(suspended);
                     return Err(AgentError("not a castable offered card".into()));
+                };
+                if let Some(key) = spends {
+                    self.spend_once_each_turn(*key);
                 }
-                if let Decision::CastDuringResolution {
-                    spends: Some(key), ..
-                } = suspended.decision
-                {
-                    self.spend_once_each_turn(key);
+                if let OfferedCards::Exiled(objects) = &mut offer.cards {
+                    objects.retain(|object| *object != object_id);
                 }
-                let (player, object_id) = (suspended.decision.player(), *object_id);
-                let cast = suspended
-                    .decision
-                    .cast_authority()
-                    .and_then(|authority| self.cast_choices(player, object_id, profile, authority))
-                    .expect("cast decision");
-                if let Decision::CastDuringResolution { offer, .. } = &mut suspended.decision {
-                    if let OfferedCards::Exiled(objects) = &mut offer.cards {
-                        objects.retain(|object| *object != object_id);
-                    }
-                    if let Some(budget) = &mut offer.budget {
-                        *budget -= i32::from(
-                            cast.spell(&self.state[object_id])
-                                .mana_cost
-                                .as_ref()
-                                .map_or(0, |mana| mana.mana_value),
-                        );
-                    }
-                    if let Some(remaining) = &mut offer.remaining {
-                        *remaining -= 1;
-                    }
-                    offer.if_none_cast.clear();
+                if let Some(budget) = &mut offer.budget {
+                    *budget -= i32::from(
+                        cast.spell(&self.state[object_id])
+                            .mana_cost
+                            .as_ref()
+                            .map_or(0, |mana| mana.mana_value),
+                    );
                 }
+                if let Some(remaining) = &mut offer.remaining {
+                    *remaining -= 1;
+                }
+                offer.if_none_cast.clear();
                 *self.state.cast_caller_mut() = Some(Box::new(suspended));
                 self.begin_cast(player, object_id, cast)
             }
@@ -4380,28 +4372,26 @@ impl Game {
         }
     }
 
-    /// Playable card and profile pairs. Indistinguishable copies fold when
+    /// Playable cards and their authorized casts. Indistinguishable copies fold when
     /// the action space is published so aliases cover every copy.
     pub(crate) fn resolution_cast_candidates(
         &self,
-        decision: &Decision,
-    ) -> Vec<(ObjectId, SpellProfile)> {
-        let Decision::CastDuringResolution { player, offer, .. } = decision else {
-            return Vec::new();
-        };
+        player: PlayerId,
+        offer: &CastOffer,
+    ) -> Vec<(ObjectId, CastChoices)> {
         // Casting from exile or a library is casting from outside the hand
         // (Drannith Magistrate).
         if offer.remaining == Some(0)
-            || self.nonmana_priority_locked(*player)
+            || self.nonmana_priority_locked(player)
             || (offer.cards != OfferedCards::Zone(ZoneType::Hand)
-                && self.casts_only_from_hand(*player))
+                && self.casts_only_from_hand(player))
         {
             return Vec::new();
         }
         let mut objects: Vec<ObjectId> = match &offer.cards {
             OfferedCards::Zone(zone) => self
                 .state
-                .zone_cards(*zone, *player)
+                .zone_cards(*zone, player)
                 .map(|card| self.state.object_of(card))
                 .collect(),
             OfferedCards::Exiled(objects) => objects
@@ -4412,10 +4402,10 @@ impl Game {
             OfferedCards::ExiledWith(source) => self
                 .state
                 .exiled_with(*source)
-                .filter(|object| self.state.zones.contains(*object, ZoneType::Exile, *player))
+                .filter(|object| self.state.zones.contains(*object, ZoneType::Exile, player))
                 .collect(),
             OfferedCards::LibraryTop(object) => self
-                .library_top_card(*player)
+                .library_top_card(player)
                 .map(|card| self.state.object_of(card))
                 .filter(|top| top == object)
                 .into_iter()
@@ -4435,9 +4425,11 @@ impl Game {
         for object in objects {
             let definition = &self.state[object];
             for profile in definition.spell_profiles() {
-                let cast = self
-                    .cast_choices(*player, object, profile, CastAuthority::Resolution(offer))
-                    .expect("an offered card's own profile");
+                let Some(cast) =
+                    self.cast_choices(player, object, profile, CastAuthority::Resolution(offer))
+                else {
+                    continue;
+                };
                 let spell = cast.spell(definition);
                 if !spell.types.is_castable() {
                     continue;
@@ -4449,10 +4441,10 @@ impl Game {
                     && cast.matches_spell(self, object, &offer.predicate, Asker::SourceNotKept);
                 if eligible
                     && self
-                        .castable_mana_value(*player, object, cast, prohibitions)
+                        .castable_mana_value(player, object, cast, prohibitions)
                         .is_some()
                 {
-                    candidates.push((object, profile));
+                    candidates.push((object, cast));
                 }
             }
         }

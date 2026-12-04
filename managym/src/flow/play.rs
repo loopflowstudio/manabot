@@ -195,7 +195,7 @@ impl Decision {
 
 impl Game {
     /// The one construction of a cast's choices for every way of casting.
-    /// None when `profile` has no definition for `object`.
+    /// A missing face or a cleave cost combined with a free resolution cast has no choices.
     pub(crate) fn cast_choices(
         &self,
         player: PlayerId,
@@ -231,8 +231,10 @@ impl Game {
         };
         let mut cast = CastChoices {
             profile,
-            free: route == PlayRoute::FreeFromHand
-                || self.exiled_with_source_permits(player, object, route),
+            free: matches!(
+                route,
+                PlayRoute::FreeFromHand | PlayRoute::ExiledWithSource(_)
+            ),
             route: (route != PlayRoute::Hand).then_some(route),
             flashback: matches!(
                 route,
@@ -351,8 +353,6 @@ impl Game {
                                 })
                                 .map(|source| PlayRoute::ExiledWithSource(*source)),
                         );
-                    }
-                    if zone == ZoneType::Exile {
                         if let Some(counters) = self.state.object_counters.get(&object) {
                             routes.extend(
                                 permissions
@@ -450,14 +450,12 @@ impl Game {
                         .iter()
                         .map(|(source, _)| PlayRoute::LibraryTopOnce(*source))
                         .filter(|route| !self.play_route_spent(player, *route));
-                    if rules.library_spells.is_empty() {
-                        once.collect::<Vec<_>>().into()
-                    } else {
-                        std::iter::once(PlayRoute::LibraryTop)
-                            .chain(once)
-                            .collect::<Vec<_>>()
-                            .into()
-                    }
+                    (!rules.library_spells.is_empty())
+                        .then_some(PlayRoute::LibraryTop)
+                        .into_iter()
+                        .chain(once)
+                        .collect::<Vec<_>>()
+                        .into()
                 })
             }
             _ => Cow::Borrowed(&[]),
@@ -545,9 +543,6 @@ impl Game {
             }
             PlayRoute::LibraryTop => {
                 !land
-                    && !self.with_layer_board(|board| {
-                        board.play_rules[player.0].library_spells.is_empty()
-                    })
                     && self.layer_board().play_rules[player.0]
                         .library_spells
                         .iter()
@@ -572,25 +567,14 @@ impl Game {
             }
             // Playing without paying the mana cost is an alternative cost,
             // so it can't be combined with cleave (CR 118.9a).
-            PlayRoute::ExiledWithSource(_) => {
-                self.exiled_with_source_permits(player, object, route)
-                    && cast.profile != SpellProfile::Cleaved
-            }
+            PlayRoute::ExiledWithSource(_) => cast.profile != SpellProfile::Cleaved,
             PlayRoute::GraveyardType { kind, .. } => {
                 (kind == crate::state::card::CardType::Land) == land
                     && face.types.types.contains(&kind)
             }
-            PlayRoute::Grant(key) => self.grant_by_key(object, key).is_some_and(|grant| {
-                (!land || grant.play_lands)
-                    && grant.spells.as_ref().is_none_or(|spells| {
-                        !land && cast.matches_spell(self, object, spells, Asker::SourceNotKept)
-                    })
-                    && (cast.profile.is_front()
-                        || (!grant.on_adventure && !grant.foretold && !grant.flashback))
-                    // A grant naming its own cost is an alternative cost
-                    // (CR 118.9a); cleave replaces only the mana cost.
-                    && !(cast.profile == SpellProfile::Cleaved && grant.cost.is_some())
-            }),
+            PlayRoute::Grant(key) => self
+                .grant_by_key(object, key)
+                .is_some_and(|grant| grant.permits_face(self, cast.profile, face)),
             PlayRoute::PrintedFlashback => {
                 !land && cast.profile.is_front() && face.flashback().is_some()
             }
@@ -714,21 +698,6 @@ impl Game {
             .cast_permissions
             .spent_types
             .contains(&(player, route))
-    }
-
-    /// Whether `route` is a permanent's permission letting `player` play
-    /// `object`, a card linked-exiled by it, without paying its mana cost.
-    pub(crate) fn exiled_with_source_permits(
-        &self,
-        player: PlayerId,
-        object: ObjectId,
-        route: PlayRoute,
-    ) -> bool {
-        let PlayRoute::ExiledWithSource(source) = route else {
-            return false;
-        };
-        self.with_layer_board(|board| board.play_rules[player.0].exiled_plays.contains(&source))
-            && self.is_exiled_with(object, source)
     }
 
     fn is_exiled_with(&self, object: ObjectId, source: ObjectId) -> bool {

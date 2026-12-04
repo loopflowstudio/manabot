@@ -805,8 +805,6 @@ pub enum ReplacementEffect {
     },
 }
 
-/// Later instructions can affect life or damage without restoring a payment
-/// resource. They must also be untargeted (CR 605.1a).
 /// An instruction a mana ability may carry beyond its output without
 /// becoming a stack ability (CR 605.1a): untargeted life changes, and
 /// counters on the source itself (Foreboding Statue's omen counter).
