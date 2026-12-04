@@ -271,6 +271,7 @@ def test_tla_scene_scale_bench_declarations() -> None:
     assert {job.config.scene.encoder for job in stage_a} == {"gru", "transformer"}
     arms = stage_a + stage_b
     assert len({job.name for job in arms}) == 8
+    assert {job.max_hours for job in arms} == {0.8}
     assert sum(job.max_usd for job in arms if job.max_usd is not None) == 3
     assert {(job.config.streams, job.config.updates) for job in arms} == {(256, 8)}
     wide = SceneConfig(384, 6, 8)

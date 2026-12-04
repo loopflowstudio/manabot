@@ -30,7 +30,7 @@ BENCH = replace(
     updates=8,
     checkpoint_every=8,
     seeds=(40901,),
-    max_hours=1,
+    max_hours=0.8,
     max_usd=Decimal("0.375"),
     max_attempts=1,
 )

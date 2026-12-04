@@ -52,3 +52,8 @@ scratch notes. The MTG-609 notes remain in Git history.
 Stage A uses 64 physical rows for both encoders. Stage B compares 64 and 256
 on wide GRU while holding the other arm settings fixed. The benchmark can
 revise both choices when the L4 timings and memory readings are available.
+
+Both bench stages allow 48 minutes per arm. The two-slot RunPod L4 template
+adds 15 minutes for startup. At its USD 0.70 hourly ceiling, one shared
+window fits the pair's existing USD 0.75 limit. The eight-update target and
+256-stream workload stay fixed.
