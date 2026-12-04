@@ -1,7 +1,7 @@
-at: 48b246d48b657e6e0f1066b26cb7321b079db11e
+at: a53e037775064a86d336e901435b7e54ab49e76a
 first:
   - path: experiments/reports/tla_scene_throughput.md
-    why: Matched timings, strength estimates, and the incomplete deal
+    why: Frozen strength results and six paired preparation workloads
   - path: scratch/plan.md
     why: Decisions on runtime optimization and incomplete comparisons
   - path: experiments/tla_scene_throughput.py
