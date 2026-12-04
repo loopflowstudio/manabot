@@ -14,6 +14,7 @@
 use std::{
     borrow::{Borrow, Cow},
     collections::{BTreeMap, HashSet},
+    ops::RangeInclusive,
     sync::Arc,
 };
 
@@ -55,12 +56,6 @@ use crate::{
         zone::ZoneType,
     },
 };
-
-/// X values from `least` through the largest one `can_pay` accepts. Payability
-/// is monotone in X, so the scan stops at the first unpayable value.
-fn payable_x_values(least: u8, can_pay: impl Fn(u8) -> bool) -> Vec<u8> {
-    (least..=u8::MAX).take_while(|&x| can_pay(x)).collect()
-}
 
 /// Equal prefixes price alike even when different pip choices produced them.
 fn find_payable_hybrid(
@@ -1278,7 +1273,11 @@ impl Game {
         prohibitions: &[CastProhibition],
     ) -> Result<(), AgentError> {
         if self.cast_needs_x_announcement(object, cast) {
-            if self.legal_x_values(player, object, cast).is_empty() {
+            if self
+                .legal_x_values(player, object, cast, 0..=u8::MAX)
+                .next()
+                .is_none()
+            {
                 return Err(AgentError("no legal value of X".into()));
             }
         } else if cast.prohibited_by(self, object, prohibitions) {
@@ -1287,37 +1286,38 @@ impl Game {
         Ok(())
     }
 
-    /// The values of X `player` may announce: zero through the largest
-    /// payable value (payability is monotone in X).
-    pub(crate) fn legal_x_values(
+    /// Legal announcements within the requested range. Payability is monotone
+    /// in X, but cast prohibitions can leave gaps among the payable values.
+    pub(super) fn legal_x_values(
         &self,
         player: PlayerId,
         object: ObjectId,
         cast: CastChoices,
-    ) -> Vec<u8> {
-        let mut values = vec![0];
-        values.extend(payable_x_values(1, |x| {
-            self.can_pay_cast(player, object, CastChoices { x, ..cast })
-        }));
-        // "X targets" (CR 601.2c): X can't exceed the legal candidates.
+        candidates: RangeInclusive<u8>,
+    ) -> impl Iterator<Item = u8> + '_ {
+        // "X targets" (CR 601.2c): every exact-X clause must have X candidates.
         let spell = cast.spell(&self.state[object]);
-        for requirement in spell.target_requirements().iter() {
-            if requirement.exact_x() {
-                let legal = self
-                    .legal_spell_targets(player, object, spell, requirement)
-                    .count();
-                values.retain(|x| usize::from(*x) <= legal);
-            }
-        }
-        // An owned board handle lets each prohibition read its source's
-        // layered characteristics while matching.
+        let target_limit = spell
+            .target_requirements()
+            .iter()
+            .filter(|requirement| requirement.exact_x())
+            .map(|requirement| {
+                self.legal_spell_targets(player, object, spell, requirement)
+                    .count()
+            })
+            .min()
+            .unwrap_or(usize::MAX);
         let board = self.layer_board();
-        let prohibitions = &board.play_rules[player.0].cast_prohibitions;
-        if !prohibitions.is_empty() {
-            values
-                .retain(|&x| !CastChoices { x, ..cast }.prohibited_by(self, object, prohibitions));
-        }
-        values
+        candidates
+            .take_while(move |&x| {
+                usize::from(x) <= target_limit
+                    && (x == 0 || self.can_pay_cast(player, object, CastChoices { x, ..cast }))
+            })
+            .filter(move |&x| {
+                let prohibitions = &board.play_rules[player.0].cast_prohibitions;
+                prohibitions.is_empty()
+                    || !CastChoices { x, ..cast }.prohibited_by(self, object, prohibitions)
+            })
     }
 
     /// Announce X for the pending cast, then continue the pipeline.
@@ -1335,7 +1335,12 @@ impl Game {
             return Err(AgentError("no X announcement is pending".into()));
         };
         let x = u8::try_from(x).map_err(|_| AgentError("X is too large".into()))?;
-        if chooser != player || !self.legal_x_values(player, object, cast).contains(&x) {
+        if chooser != player
+            || self
+                .legal_x_values(player, object, cast, x..=x)
+                .next()
+                .is_none()
+        {
             return Err(AgentError("illegal value of X".into()));
         }
         self.pending_choice = None;

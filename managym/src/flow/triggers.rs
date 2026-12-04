@@ -292,6 +292,9 @@ fn condition_event_kinds(condition: &TriggerCondition) -> EventKinds {
         | TriggerCondition::PutsCountersOn { .. }
         | TriggerCondition::Trains { .. }
         | TriggerCondition::Chapter { .. } => EventKinds::of(EventKind::CountersPut),
+        TriggerCondition::LastCounterRemoved { .. } => {
+            EventKinds::of(EventKind::LastCounterRemoved)
+        }
         condition if condition.is_state() => EventKinds::STATE_TRIGGER,
         wrapper => unreachable!("TriggerCondition::leaf left wrapper {wrapper:?}"),
     }
@@ -354,7 +357,7 @@ fn performed_action(event: &GameEvent) -> Option<(PlayerId, KeywordAction)> {
 }
 
 /// The trigger step a started step is, if abilities can watch its beginning.
-fn turn_step(step: StepKind) -> Option<TurnStep> {
+pub(super) fn turn_step(step: StepKind) -> Option<TurnStep> {
     match step {
         StepKind::Upkeep => Some(TurnStep::Upkeep),
         StepKind::Draw => Some(TurnStep::Draw),
@@ -3053,6 +3056,21 @@ impl Game {
                 self.state.permanent_of(source_object) == Some(*permanent)
                     && total - count < threshold
                     && threshold <= *total
+            }
+            (
+                TriggerCondition::LastCounterRemoved { subject, kind },
+                GameEvent::LastCounterRemoved {
+                    permanent,
+                    kind: removed,
+                },
+            ) => {
+                kind == removed
+                    && self.subject_matches_permanent(
+                        subject,
+                        source_object,
+                        source_controller,
+                        *permanent,
+                    )
             }
             (
                 TriggerCondition::Chapter { chapter },

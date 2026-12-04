@@ -698,7 +698,9 @@ impl ValueEnv for GameValueEnv<'_> {
         Some(match value {
             EffectValue::X => frame.x,
             EffectValue::ChosenNumber => match frame.chosen_value.as_deref() {
-                Some(crate::state::permanent::EntryChoice::Number(number)) => i32::from(*number),
+                Some(crate::state::permanent::EntryChoice::Number(number)) => {
+                    i32::try_from(*number).unwrap_or(i32::MAX)
+                }
                 _ => 0,
             },
             EffectValue::TargetShare => self
@@ -3651,7 +3653,7 @@ impl Game {
                         object: None,
                         kind: *kind,
                     }
-                    .decision(frame.controller),
+                    .decision(self, frame.controller),
                 )
             }
             Effect::OpponentChoosesRevealed {
@@ -4867,7 +4869,14 @@ impl Game {
             }),
             Target::StackAbility(_) => self.stack_index_of(target).is_some_and(|index| {
                 let ability = &self.state.stack_objects[index];
-                spec.admits_ability(controller, ability.controller(), ability.targets().len())
+                ability.ability_kind().is_some_and(|kind| {
+                    spec.admits_ability(
+                        controller,
+                        ability.controller(),
+                        kind,
+                        ability.targets().len(),
+                    )
+                })
             }),
             Target::GraveyardCard(object) => {
                 self.state.card_of(object).is_some()

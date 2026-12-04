@@ -957,7 +957,8 @@ impl<'a> ReferenceCensus<'a> {
                 for_mana: _,
             }
             | GameEvent::PermanentUntapped { permanent }
-            | GameEvent::CountersPut { permanent, .. } => self.mark_permanent(*permanent),
+            | GameEvent::CountersPut { permanent, .. }
+            | GameEvent::LastCounterRemoved { permanent, .. } => self.mark_permanent(*permanent),
             GameEvent::PermanentTargeted {
                 permanent,
                 by,
