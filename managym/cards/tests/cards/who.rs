@@ -2,7 +2,7 @@
 
 use crate::support::{
     game::{five_color_setup, force_new_card_in_hand, inject_ability, Scenario},
-    inspect::{counters_of, current_object, permanent_of, zone_of},
+    inspect::{card_of, counters_of, current_object, now, permanent_of, zone_of},
     play::{cast_card, choose, resolve_top, settle},
 };
 use managym::{
@@ -87,10 +87,7 @@ fn flesh_duplicate_is_sacrificed_when_another_effect_removes_its_last_counters()
     let mut s = five_color_setup(&["Flesh Duplicate", "Gray Ogre"]);
     let ogre = s.force_permanent_on_battlefield(1, "Gray Ogre");
     let flesh = duplicate(&mut s, ogre);
-    let object = s.game().state.permanents[permanent_of(&s, flesh).unwrap()]
-        .as_ref()
-        .unwrap()
-        .object;
+    let object = now(&s, flesh);
     inject_ability(
         &mut s,
         object,
@@ -132,7 +129,7 @@ fn flesh_duplicate_of_a_flesh_duplicate_keeps_a_single_vanishing() {
 fn granted_vanishing_triggers_are_distinct_abilities_of_the_grant() {
     let mut s = five_color_setup(&["Flesh Duplicate", "Gray Ogre"]);
     let ogre = s.force_permanent_on_battlefield(0, "Gray Ogre");
-    let object = s.game().state.permanents[ogre].as_ref().unwrap().object;
+    let object = card_of(&s, ogre);
     s.game_mut().apply_continuous(
         None,
         PlayerId(0),
@@ -141,13 +138,12 @@ fn granted_vanishing_triggers_are_distinct_abilities_of_the_grant() {
         EffectDuration::EndOfTurn,
     );
     let characteristics = s.game().characteristics(ogre);
-    let granted: Vec<_> = characteristics
+    let indices: Vec<_> = characteristics
         .triggered_abilities
         .iter()
         .filter(|trigger| trigger.acquired.is_some())
+        .map(|trigger| trigger.ability_index)
         .collect();
-    assert_eq!(granted.len(), 2, "upkeep and last-counter triggers");
-    let indices: Vec<_> = granted.iter().map(|t| t.ability_index).collect();
     assert_eq!(indices, vec![0, 1]);
 }
 

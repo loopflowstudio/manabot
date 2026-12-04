@@ -7,7 +7,7 @@
   `ChooseEntryValue` decision already offers a `NameScope` of numbers in
   groups of at most 64, binds `EffectValue::ChosenNumber`, and has labels,
   Scene operands and continuation codes. `LifeToPay` sizes its scope from
-  `Game::payable_life` (0 while life is 0 or less or can't change, so
+  the chooser’s life budget (0 while life is 0 or less or can't change, so
   skip_trivial removes the prompt) and pays the chosen life as it binds.
   `EntryChoice::Number` is a `u32`, so every payable amount is offered.
 - **`GraveyardMover::OwnedBy(Actor)` (Slice 1).** The plan's
@@ -17,7 +17,7 @@
 - **Statics, not player modifications (Slice 1).** `StaticAbility::SkipStep`
   and `StaticAbility::SetMaxHandSize` follow the plan. `ControllerHas(Modification)`
   was the alternative; it has no timestamp in the layer board's player
-  modifications, which the hand-size fold needs.
+  modifications, which hand-size ordering needs.
 - **The observed `no_maximum_hand_size` flag** stays a records-only flag, now
   false when a later "maximum hand size is N" overrides the record. The
   policy reads Necrodominance's five through its static token.
@@ -63,8 +63,8 @@
   `Selected` before the hand move, like Loyal Tutor; several older tutors to
   hand omit the reveal.
 - **Stress states (Slice 4)** live in `examples/bench_states/spg.rs` beside
-  `vow.rs`; `advance_to`, `settle` and `end_step_trigger` moved from the VOW
-  module into the harness for both. Shapes differ from the plan's sketch:
+  `vow.rs`. Both use the harness to advance, settle and reach trigger
+  checkpoints. The measured boards are:
   `necro-pay-life` sets life to 16N (64/128/256, the last offering
   amounts past 255); `consign-replicate` builds its stack from Sol Ring and N
   Swiftspear prowess triggers; `flesh-duplicate-vanishing` copies N opposing
@@ -77,3 +77,8 @@
   For CPU attribution, use 16 worlds and four rollouts on the same decisions
   and four-step horizon. Use the ordinary four-world replies for instruction
   counts and score digests.
+
+- **Hand-size ordering.** Static abilities supply all exact hand-size settings
+  in the current rule types. Only player effects at or after the latest static
+  setting can affect cleanup. The implementation keeps that timestamp and scans
+  those records directly.

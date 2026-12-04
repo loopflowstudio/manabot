@@ -267,18 +267,14 @@ impl Game {
     /// only while there is a maximum to change.
     pub fn maximum_hand_size(&self, player: PlayerId) -> Option<usize> {
         use crate::state::card::StaticAbility;
-        #[derive(Clone, Copy)]
-        enum Change {
-            Unlimited,
-            Set(i32),
-            Add(i32),
-        }
-        // Most players have no change, and an empty `Vec` never allocates.
-        let mut changes: Vec<(PublicId, Change)> = Vec::new();
+        // A static setting replaces everything before it (CR 613.11). After
+        // the last setting, additions commute and "no maximum" wins outright.
+        let mut latest = PublicId(0);
+        let mut maximum = Some(7);
         self.for_each_functioning_static(Some(player), |source, ability| {
-            let change = match ability {
-                StaticAbility::NoMaximumHandSize => Change::Unlimited,
-                StaticAbility::SetMaxHandSize(size) => Change::Set(i32::from(*size)),
+            let setting = match ability {
+                StaticAbility::NoMaximumHandSize => None,
+                StaticAbility::SetMaxHandSize(size) => Some(i64::from(*size)),
                 _ => return,
             };
             let timestamp = source
@@ -288,25 +284,23 @@ impl Game {
                     || self.state[source.object].id,
                     |permanent| permanent.timestamp,
                 );
-            changes.push((timestamp, change));
+            if timestamp >= latest {
+                latest = timestamp;
+                maximum = setting;
+            }
         });
-        for effect in self.player_effects(player) {
-            let change = match effect.modification {
-                Modification::NoMaximumHandSize => Change::Unlimited,
-                Modification::ModifyMaxHandSize(delta) => Change::Add(delta),
-                _ => continue,
-            };
-            changes.push((effect.timestamp, change));
+        let mut maximum = maximum?;
+        for effect in self
+            .player_effects(player)
+            .filter(|effect| effect.timestamp >= latest)
+        {
+            match effect.modification {
+                Modification::NoMaximumHandSize => return None,
+                Modification::ModifyMaxHandSize(delta) => maximum += i64::from(delta),
+                _ => {}
+            }
         }
-        changes.sort_by_key(|(timestamp, _)| *timestamp);
-        let size = changes
-            .into_iter()
-            .fold(Some(7), |size, (_, change)| match change {
-                Change::Unlimited => None,
-                Change::Set(size) => Some(size),
-                Change::Add(delta) => size.map(|size| size + delta),
-            })?;
-        Some(size.max(0) as usize)
+        Some(maximum.max(0) as usize)
     }
 
     /// Whether `player` skips `step` of their turns ("Skip your draw step",
@@ -380,12 +374,6 @@ impl Game {
     /// that can change (CR 119.8), at least equal to the amount.
     pub(crate) fn can_pay_life(&self, player: PlayerId, life: u32) -> bool {
         life == 0 || self.life_budget(player).can_pay(life)
-    }
-
-    /// The most life `player` can pay: their life total, or none while it
-    /// is zero or less or can't change.
-    pub(crate) fn payable_life(&self, player: PlayerId) -> u32 {
-        self.life_budget(player).most_payable()
     }
 
     /// Whether the permanent is phased out (CR 702.26b): the one authority

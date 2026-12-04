@@ -140,12 +140,11 @@ const STATES: &[(&str, &str)] = &[
     ("paradise-druid-control", "N Bender's Waterskins paying for Grim Tutor, matching the Druid's mana output without a tap-dependent static"),
     ("embercleave-wide-attack", "Embercleave discounted by N attackers with Condemn available to the defender"),
     ("tutelage-mill-chain", "Sphinx's Tutelage after a draw, with 2N blue nonlands on top of the opposing library"),
-    ("necro-pay-life", "Necrodominance's end step payment at 16N life; amounts beyond 64 are grouped and payments stop at 255"),
-    ("consign-replicate", "Consign to Memory replicated N times against Sol Ring and the prowess triggers of N Monastery Swiftspears; replicate count, original targets and each copy's new targets"),
-    ("flesh-duplicate-vanishing", "N Flesh Duplicates copying N Gray Ogres, then their upkeep time-counter triggers"),
-    ("mind-twist-necro", "Mind Twist for X = N against a hand of 2N cards whose owner controls Necrodominance; X offers and one simultaneous discard exiled"),
-    ("splinter-twin-board", "Splinter Twin's Gray Ogre after N activations beside Root Maze and Eye of Ugin; N haste copies and N delayed exiles at the end step"),
 ];
+fn states() -> impl Iterator<Item = (&'static str, &'static str)> {
+    STATES.iter().chain(spg::STATES).copied()
+}
+
 const LAYERS: &[&str] = &[
     "actions",
     "step:cast",
@@ -328,11 +327,7 @@ fn recipe(name: &str, size: usize) -> Recipe {
         | "grolnok-croak"
         | "kaya-tokens"
         | "dollhouse-constructs" => vow::seats(name, size, &mut seats),
-        "necro-pay-life"
-        | "consign-replicate"
-        | "flesh-duplicate-vanishing"
-        | "mind-twist-necro"
-        | "splinter-twin-board" => spg::seats(name, size, &mut seats),
+        name if spg::contains(name) => spg::seats(name, size, &mut seats),
         "blood-payment" | "forebear-graveyard" => {
             seats[0].add("Restless Bloodseeker", 1);
             seats[0].add("Swamp", 1);
@@ -1798,10 +1793,22 @@ fn damage(root: &Env) -> Option<Env> {
 fn reach(root: &Env, label: &str) -> Env {
     use managym::flow::decision::Decision;
     let mut env = root.fork().unwrap();
-    for _ in 0..256 {
+    let start_turn = env.fixture_game_mut().state.turn.turn_number;
+    for _ in 0..1024 {
         let game = env.fixture_game_mut();
         let decision = game.state.suspended_decision.as_ref().map(|p| &p.decision);
         let reached = match label {
+            "end-step-trigger" => {
+                game.state.turn.current_step_kind() == StepKind::End
+                    && !game.state.stack_objects.is_empty()
+                    && env.action_space_kind() == Some(ActionSpaceKind::Priority)
+            }
+            "upkeep-triggers" => {
+                game.state.turn.turn_number > start_turn
+                    && game.active_player() == PlayerId(0)
+                    && game.state.turn.current_step_kind() == StepKind::Upkeep
+                    && !game.state.stack_objects.is_empty()
+            }
             "retarget" => matches!(decision, Some(Decision::Retarget { .. })),
             "name" => matches!(decision, Some(Decision::NameCard { .. })),
             "object" => matches!(decision, Some(Decision::ChooseObject { .. })),
@@ -1811,20 +1818,21 @@ fn reach(root: &Env, label: &str) -> Env {
         if reached {
             return env;
         }
-        let options = actions(&mut env);
-        let index = options
+        let index = actions(&mut env)
             .iter()
-            .position(|a| matches!(a, Action::PassPriority { .. }))
-            .or_else(|| {
-                options
-                    .iter()
-                    .position(|a| matches!(a, Action::DeclareAttacker { attack: None, .. }))
+            .position(|a| {
+                matches!(
+                    a,
+                    Action::PassPriority { .. }
+                        | Action::DeclareAttacker { attack: None, .. }
+                        | Action::DeclareBlocker { attacker: None, .. }
+                )
             })
             .unwrap_or(0);
         env.step(index as i64).unwrap();
         assert!(!env.is_game_over(), "game ended before {label}");
     }
-    panic!("fixture never reached {label} in 256 decisions")
+    panic!("fixture never reached {label} in 1024 decisions")
 }
 
 /// Stop at the real response to a single stack object. In the Connoisseur
@@ -1880,32 +1888,6 @@ fn settle(mut env: Env) -> Env {
         env.step(next as i64).unwrap();
     }
     panic!("fixture never settled");
-}
-
-/// Pass through combat to the first priority with an end step trigger.
-fn end_step_trigger(root: &Env) -> Env {
-    let mut env = root.fork().unwrap();
-    for _ in 0..256 {
-        let game = env.fixture_game_mut();
-        if game.state.turn.current_step_kind() == StepKind::End
-            && !game.state.stack_objects.is_empty()
-            && env.action_space_kind() == Some(ActionSpaceKind::Priority)
-        {
-            return env;
-        }
-        let offered = actions(&mut env);
-        let next = offered
-            .iter()
-            .position(|a| {
-                matches!(
-                    a,
-                    Action::PassPriority { .. } | Action::DeclareAttacker { attack: None, .. }
-                )
-            })
-            .unwrap_or(0);
-        env.step(next as i64).unwrap();
-    }
-    panic!("never reached the end step trigger");
 }
 
 fn checkpoints(root: &Env, recipe: &Recipe) -> Vec<(String, Env)> {
@@ -2010,11 +1992,7 @@ fn checkpoints(root: &Env, recipe: &Recipe) -> Vec<(String, Env)> {
             result.extend(vow::checkpoints(recipe, root));
             return result;
         }
-        "necro-pay-life"
-        | "consign-replicate"
-        | "flesh-duplicate-vanishing"
-        | "mind-twist-necro"
-        | "splinter-twin-board" => {
+        name if spg::contains(name) => {
             result.extend(spg::checkpoints(recipe, root));
             return result;
         }
@@ -2971,7 +2949,7 @@ fn main() {
     while i < args.len() {
         match args[i].as_str() {
             "--list" => {
-                for (name, description) in STATES {
+                for (name, description) in states() {
                     println!("{name}: {description}");
                 }
                 return;
@@ -3005,7 +2983,7 @@ fn main() {
             }
             name => {
                 assert!(
-                    STATES.iter().any(|(n, _)| *n == name),
+                    states().any(|(state, _)| state == name),
                     "unknown state {name}; --list names the states"
                 );
                 names.push(args[i].clone());
@@ -3014,7 +2992,7 @@ fn main() {
         i += 1;
     }
     let mut digest = blake3::Hasher::new();
-    for &(name, _) in STATES {
+    for (name, _) in states() {
         if !names.is_empty() && !names.iter().any(|n| n == name) {
             continue;
         }
@@ -3168,23 +3146,21 @@ mod tests {
             );
         }
     }
+    fn assert_choices_at_every_size(name: &str) {
+        for size in [4, 8, 16] {
+            let recipe = recipe(name, size);
+            let points = checkpoints(&build(&recipe), &recipe);
+            assert!(points.len() > 1, "{name} at {size}");
+            for (label, env) in &points {
+                assert!(env.action_count().unwrap() > 1, "{name} {label} at {size}");
+            }
+        }
+    }
+
     #[test]
     fn spg_stress_shapes_reach_their_choices_at_every_size() {
-        for name in [
-            "necro-pay-life",
-            "consign-replicate",
-            "flesh-duplicate-vanishing",
-            "mind-twist-necro",
-            "splinter-twin-board",
-        ] {
-            for size in [4, 8, 16] {
-                let recipe = recipe(name, size);
-                let points = checkpoints(&build(&recipe), &recipe);
-                assert!(points.len() > 1, "{name} at {size}");
-                for (label, env) in &points {
-                    assert!(env.action_count().unwrap() > 1, "{name} {label} at {size}");
-                }
-            }
+        for &(name, _) in spg::STATES {
+            assert_choices_at_every_size(name);
         }
     }
 
@@ -3198,20 +3174,13 @@ mod tests {
             "kaya-tokens",
             "dollhouse-constructs",
         ] {
-            for size in [4, 8, 16] {
-                let recipe = recipe(name, size);
-                let points = checkpoints(&build(&recipe), &recipe);
-                assert!(points.len() > 1, "{name} at {size}");
-                for (label, env) in &points {
-                    assert!(env.action_count().unwrap() > 1, "{name} {label} at {size}");
-                }
-            }
+            assert_choices_at_every_size(name);
         }
     }
 
     #[test]
     fn recipes_reach_large_boards_and_real_combat_choices() {
-        for &(name, _) in STATES {
+        for (name, _) in states() {
             let recipe = recipe(name, 4);
             let root = build(&recipe);
             let mut again = build(&recipe);

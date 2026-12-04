@@ -1,6 +1,6 @@
 use super::{
-    actions, advance_to, before_resolution, combat, end_step_trigger, first_action, follow, reach,
-    settle, Recipe, Seat,
+    actions, advance_to, before_resolution, combat, first_action, follow, reach, settle, Recipe,
+    Seat,
 };
 use managym::{
     agent::{
@@ -438,7 +438,7 @@ pub(super) fn checkpoints(recipe: &Recipe, root: &Env) -> Vec<(String, Env)> {
             vec![("cast-choice".into(), choice)]
         }
         "toxrill-slime" => {
-            let trigger = before_resolution(end_step_trigger(root), false);
+            let trigger = before_resolution(reach(root, "end-step-trigger"), false);
             let mut resolved = follow(&trigger, &[("resolve", 0)]);
             assert_eq!(
                 resolved

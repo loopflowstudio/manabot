@@ -3115,7 +3115,6 @@ impl Game {
                 },
             ) => {
                 kind == removed
-                    && self.state.permanents[*permanent].is_some()
                     && self.subject_matches_permanent(
                         subject,
                         source_object,

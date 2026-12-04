@@ -1200,17 +1200,17 @@ pub(crate) fn predicate_description(p: &CardPredicate, noun: &str) -> String {
 }
 
 fn exclusion_description(excluded: &CardPredicate) -> String {
-    if CardPredicate::excluding(excluded.clone()) == CardPredicate::colorless() {
-        return "colorless".into();
-    }
-    if let [color] = excluded.colors_any.as_slice() {
-        if *excluded
+    if !excluded.colors_any.is_empty()
+        && *excluded
             == (CardPredicate {
-                colors_any: vec![*color],
+                colors_any: excluded.colors_any.clone(),
                 ..Default::default()
             })
-        {
-            return format!("non{}", color_word(*color));
+    {
+        match excluded.colors_any.as_slice() {
+            [color] => return format!("non{}", color_word(*color)),
+            colors if colors == Color::COLORS => return "colorless".into(),
+            _ => {}
         }
     }
     if *excluded == CardPredicate::token() {

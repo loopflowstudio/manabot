@@ -2537,9 +2537,8 @@ impl Game {
 
             Effect::DiscardAtRandom { who, count } => {
                 let count = usize::try_from(self.effect_value(count, frame)).unwrap_or(0);
-                let players: Vec<_> = self.selected_players(who, frame).collect();
                 let mut chosen = Vec::new();
-                for player in players {
+                for player in self.selected_players(who, frame) {
                     let hand: Vec<_> = self
                         .state
                         .zone_cards(ZoneType::Hand, player)

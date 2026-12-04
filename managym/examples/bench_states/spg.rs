@@ -3,21 +3,31 @@
 //! vanishing, Mind Twist's random discard and Splinter Twin's delayed
 //! exiles, each at size.
 use super::{
-    actions, advance_to, before_resolution, end_step_trigger, first_action, follow, settle, Recipe,
-    Seat,
+    actions, advance_to, before_resolution, first_action, follow, reach, settle, Recipe, Seat,
 };
 use managym::{
     agent::{
         action::{Action, ActionSpaceKind},
         env::Env,
     },
-    flow::turn::StepKind,
     state::{
-        game_object::{PermanentId, PlayerId, Target},
+        game_object::{PlayerId, Target},
         mana::Mana,
         zone::ZoneType,
     },
 };
+
+pub(super) const STATES: &[(&str, &str)] = &[
+    ("necro-pay-life", "Necrodominance's end step payment at 16N life, with groups of at most 64 offers"),
+    ("consign-replicate", "Consign to Memory replicated N times against Sol Ring and the prowess triggers of N Monastery Swiftspears; replicate count, original targets and each copy's new targets"),
+    ("flesh-duplicate-vanishing", "N Flesh Duplicates copying N Gray Ogres, then their upkeep time-counter triggers"),
+    ("mind-twist-necro", "Mind Twist for X = N against a hand of 2N + 1 cards whose owner controls Necrodominance, exiling the discarded cards together"),
+    ("splinter-twin-board", "Splinter Twin's Gray Ogre after N activations beside Root Maze and Eye of Ugin; N haste copies and N delayed exiles at the end step"),
+];
+
+pub(super) fn contains(name: &str) -> bool {
+    STATES.iter().any(|&(state, _)| state == name)
+}
 
 pub(super) fn seats(name: &str, size: usize, seats: &mut [Seat; 2]) {
     let seat = &mut seats[0];
@@ -79,7 +89,7 @@ pub(super) fn checkpoints(recipe: &Recipe, root: &Env) -> Vec<(String, Env)> {
     let size = recipe.size;
     match recipe.state.as_str() {
         "necro-pay-life" => {
-            let trigger = before_resolution(end_step_trigger(root), false);
+            let trigger = before_resolution(reach(root, "end-step-trigger"), false);
             let payment = advance_to(follow(&trigger, &[("resolve", 0)]), Modal);
             let offers = payment.action_count().unwrap();
             assert!(offers > 1 && offers <= 64, "{offers} payment offers");
@@ -94,8 +104,7 @@ pub(super) fn checkpoints(recipe: &Recipe, root: &Env) -> Vec<(String, Env)> {
             let targets = follow(&count, &[("choice", size)]);
             assert_eq!(targets.action_space_kind(), Some(ChooseTarget));
             assert_eq!(targets.action_count().unwrap(), size + 1);
-            let mut copies = follow(&targets, &[("choice", 0)]);
-            copies = advance_to(copies, ChooseTarget);
+            let copies = advance_to(follow(&targets, &[("choice", 0)]), ChooseTarget);
             vec![
                 ("replicate-count".into(), count),
                 ("targets".into(), targets),
@@ -111,7 +120,7 @@ pub(super) fn checkpoints(recipe: &Recipe, root: &Env) -> Vec<(String, Env)> {
                 env = settle(follow(&choice, &[("choice", 0)]));
                 copy.get_or_insert(choice);
             }
-            let upkeep = upkeep_triggers(&env);
+            let upkeep = reach(&env, "upkeep-triggers");
             vec![
                 ("copy-choice".into(), copy.unwrap()),
                 ("vanishing".into(), env),
@@ -122,8 +131,7 @@ pub(super) fn checkpoints(recipe: &Recipe, root: &Env) -> Vec<(String, Env)> {
             let x = follow(root, &[("cast", 0)]);
             assert_eq!(x.action_space_kind(), Some(Modal));
             assert_eq!(x.action_count().unwrap(), size + 1);
-            let mut cast = follow(&x, &[("choice", size)]);
-            cast = advance_to(cast, ChooseTarget);
+            let mut cast = advance_to(follow(&x, &[("choice", size)]), ChooseTarget);
             let index = actions(&mut cast)
                 .iter()
                 .position(|action| {
@@ -136,36 +144,29 @@ pub(super) fn checkpoints(recipe: &Recipe, root: &Env) -> Vec<(String, Env)> {
                     )
                 })
                 .unwrap();
-            let mut resolution = cast.fork().unwrap();
-            resolution.step(index as i64).unwrap();
-            let resolution = before_resolution(resolution, false);
+            cast.step(index as i64).unwrap();
+            let resolution = before_resolution(cast, false);
             let mut after = settle(follow(&resolution, &[("resolve", 0)]));
-            let game = after.fixture_game_mut();
-            assert_eq!(
-                game.state
-                    .zones
-                    .zone_objects(ZoneType::Exile, PlayerId(1))
-                    .len(),
-                size
-            );
-            assert_eq!(
-                game.state
-                    .zones
-                    .zone_objects(ZoneType::Hand, PlayerId(1))
-                    .len(),
-                size + 1
-            );
+            let zones = &after.fixture_game_mut().state.zones;
+            assert_eq!(zones.size(ZoneType::Exile, PlayerId(1)), size);
+            assert_eq!(zones.size(ZoneType::Hand, PlayerId(1)), size + 1);
             vec![("x".into(), x), ("resolution".into(), resolution)]
         }
         "splinter-twin-board" => {
-            let ogre = first_permanent(root, "Gray Ogre");
             // The Ogre is the only creature, so its target is forced.
-            let enchanted = settle(follow(root, &[("cast", 0)]));
-            let mut env = enchanted;
+            let mut board = settle(follow(root, &[("cast", 0)]));
+            let game = board.fixture_game_mut();
+            let ogre = game
+                .state
+                .zones
+                .battlefield_objects(PlayerId(0))
+                .iter()
+                .copied()
+                .find(|&object| game.state[object].name == "Gray Ogre")
+                .unwrap();
             for _ in 0..size {
-                env = settle(follow(&untap(env), &[("activate", 0)]));
+                board = settle(follow(&untap(board), &[("activate", 0)]));
             }
-            let mut board = env;
             let game = board.fixture_game_mut();
             let ogres = game
                 .state
@@ -176,8 +177,8 @@ pub(super) fn checkpoints(recipe: &Recipe, root: &Env) -> Vec<(String, Env)> {
                 .count();
             assert_eq!(ogres, size + 1);
             assert_eq!(game.state.delayed_triggers.len(), size);
-            assert!(game.state.permanents[ogre].is_some());
-            let exile = end_step_trigger(&board);
+            assert!(game.state.permanent_of(ogre).is_some());
+            let exile = reach(&board, "end-step-trigger");
             vec![("copies".into(), board), ("end-step".into(), exile)]
         }
         _ => unreachable!(),
@@ -207,20 +208,6 @@ fn settle_triggers(mut env: Env) -> Env {
     panic!("triggers never stacked");
 }
 
-fn first_permanent(root: &Env, name: &str) -> PermanentId {
-    let mut env = root.fork().unwrap();
-    let game = env.fixture_game_mut();
-    let object = game
-        .state
-        .zones
-        .battlefield_objects(PlayerId(0))
-        .iter()
-        .copied()
-        .find(|&object| game.state[object].name == name)
-        .unwrap();
-    game.state.permanent_of(object).unwrap()
-}
-
 /// Untap every permanent, as a new turn would.
 fn untap(mut env: Env) -> Env {
     let game = env.fixture_game_mut();
@@ -230,36 +217,4 @@ fn untap(mut env: Env) -> Env {
     }
     env.scenario_refresh().unwrap();
     env
-}
-
-/// Play on to player 0's next upkeep and stop at its first decision with
-/// a trigger waiting.
-fn upkeep_triggers(root: &Env) -> Env {
-    let mut env = root.fork().unwrap();
-    let start = env.fixture_game_mut().state.turn.turn_number;
-    for _ in 0..1024 {
-        let game = env.fixture_game_mut();
-        if game.state.turn.turn_number > start
-            && game.state.turn.active_player == PlayerId(0)
-            && game.state.turn.current_step_kind() == StepKind::Upkeep
-            && !game.state.stack_objects.is_empty()
-        {
-            return env;
-        }
-        let offered = actions(&mut env);
-        let next = offered
-            .iter()
-            .position(|a| {
-                matches!(
-                    a,
-                    Action::PassPriority { .. }
-                        | Action::DeclareAttacker { attack: None, .. }
-                        | Action::DeclareBlocker { attacker: None, .. }
-                )
-            })
-            .unwrap_or(0);
-        env.step(next as i64).unwrap();
-        assert!(!env.is_game_over());
-    }
-    panic!("never reached the upkeep triggers");
 }
