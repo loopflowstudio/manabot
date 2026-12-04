@@ -1,21 +1,21 @@
-at: 2e9ef68d845d9477fc1a5ab33b33bb5d91dd2c56
+at: aa40b806f78de0378ef3330847edc488e9de6a6b
 first:
   - path: docs/deck-building.md
-    why: Build a Reality Fracture Limited deck
+    why: Select a Limited format by host set
   - path: scripts/cards/limited_sheets.py
-    why: Shared rules for main boosters and dated guests
+    why: FRA main-set membership and Special Guests release date
   - path: scripts/cards/refresh_printings.py
-    why: Generate the catalog's booster memberships
+    why: Build the catalog index from those rules
   - path: managym/cards/tests/cards/scryfall.rs
-    why: Exact catalog membership for FRA
+    why: Exact union of FRA printings and ten guests
   - path: tests/training/test_format_legality.py
-    why: Admit FRA builds through the Python format
+    why: Validate a pool-backed deck through the Python format
   - path: tests/infra/test_card_coverage_audit.py
-    why: Verify target generation and release-date selection
+    why: Check booster targets and release-date selection
   - path: managym/cards/src/boosters.tsv
-    why: Generated FRA memberships alongside existing pools
+    why: Generated catalog memberships
   - path: .lf/wave/coverage/targets/fra-boosters.tsv
-    why: Generated coverage for 280 non-basic cards
+    why: Generated coverage targets for 280 non-basic cards
 hide:
   - path: .lf/scratch/concept-review.page.html
-    why: Rendered history of the planning review
+    why: Archived concept review

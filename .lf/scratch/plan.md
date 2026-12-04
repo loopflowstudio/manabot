@@ -261,3 +261,11 @@ No open targets. Next step: ship review.
   also yields 28 unrelated booster memberships and reprint metadata
   changes. The pass-start generator yields that same drift on this
   snapshot. The committed tables carry only the 295 FRA additions.
+
+### Compression checks
+
+At `aa40b806f7`, the card crate passed `cargo check`, all 23 Rust catalog
+tests passed, and the focused FRA Python legality test passed. The booster
+index exactly matched the 295 distinct card names in the trophy corpus.
+All 5,731 builds passed with their pools. The offline report indexed all
+280 non-basic main-set cards and all 10 guests.
