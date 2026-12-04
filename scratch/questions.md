@@ -268,3 +268,14 @@ original trace and retain both seed labels.
   key in the SSH request process and acquired no machine. The corrected
   probe supplied provider and storage credentials from Doppler and traces
   both encoders through the original numerical threshold.
+
+## Realign after Review 7 (2026-12-04)
+
+- Assumed headless: equal-update strength is the primary encoder endpoint;
+  equal time is secondary and eligible only when recorded occupancy is exactly
+  the four writers. Reason: the Wave's GPU direction packs jobs onto shared
+  multi-slot templates. Passed over: reserving a four-writer machine for strict
+  equal time (review Q1 recommendation). Reversible before any score is read.
+- Assumed headless: one bounded encoder-pace probe gates CUDA post-Adam parity
+  and then measures pace (review Q2). A second CUDA parity failure blocks for
+  a person.

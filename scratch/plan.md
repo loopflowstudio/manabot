@@ -401,180 +401,106 @@ this allocation open (its question 2); `ship-review` surfaces it.
   catalog moved the replay next-state digest `b60121ffc859` → `b7601f713389`;
   all 26 frames and 132/90 branches still pass. No u300 checkpoint exists yet.
 
-### Review 5 (`scratch/concept-review.html` at `ca7de917d`)
+- Pass 2g `e93dd021f`: fresh cohort names, launcher-outage readout, per-catalog
+  replay digests, provisional vs wide readiness; submission `7b189c41d53b` on
+  `rp-pro6000-s4` failed CUDA warm-printing critic parity (GRU 0.00251 after
+  Adam, Transformer 0.00210 before), ≈USD 0.14, no writer opened.
+- Pass 2h `012b023fa`..`261359d36`: one forward per distinct printing
+  (`ScenePolicy._printing_programs`, `SceneInference.printings`), so a
+  printing's packed shape is independent of the cache. Probe `6ccc9a430e57`
+  (≈USD 0.09, deleted 17:00:09 UTC) stopped on two fixture artifacts, not
+  model bugs: reversed gradient-accumulation order (GRU number-projection grad
+  6.10e-5) and a cold call in inference mode vs warm no-grad (Transformer
+  token encoding 0.00586, critic 0.00145). `261359d36` separates ordering,
+  matches gradient order and runs every collection call in the sampler's
+  no-grad mode; both encoders pass on CPU and MPS BF16 before and after Adam.
+  Verifier 260 passed / 8 CUDA skips; public API and boundaries clean. No
+  post-Adam CUDA pass, no four-writer pace, no priced u300.
 
-Targets 1, 2, 3, 5, 6 met; target 4 (live R2 report read) failed only because
-the shared launcher timed out over SSH and the report aborted. Findings, all
-`Fix here` before another allocation (scheduled in Pass 2g):
+Study spend so far ≈USD 2.0 of USD 24 (frozen trial ≈1.31, bench ≈0.80 earlier
+within its own cap, probes 0.27 + 0.14 + 0.09).
 
-1. **Cohort identity.** The default declaration still names the same four
-   addresses (`scene-w160l8-paired-{gru,transformer}` @ 40901/40902) as the
-   failed `04b6fe460` allocation; failure discovery (`tla_scene_scale.py:440`)
-   matches job+seed+config across the study, so old failures would leak into
-   the new selection.
-2. **Launcher outage.** `tla_scene_scale.py:1287` lets a launcher SSH timeout
-   suppress the whole report.
-3. **Replay digest per catalog.** `replay_scene_scale_failures.py:27` hard-codes
-   one expected digest for two catalogs.
-4. **Wide release before scoring.** `wide_encoder` (`tla_scene_scale.py:1219`)
-   returned `selected · transformer` from equal-time scores alone with the
-   u300 grid absent.
-5. Front-door launch text (report ~lines 145–147) still says one seed per L4;
-   mark historical and point at the four-writer rule.
+### Review 7 (`scratch/concept-review.html` at `42824f0db`, reviewing `4c16a93b6`)
 
-Separate outcomes stay deferred (matched v11 arm, Scene combat probe).
-MTG-701 owns the wide-Transformer stall; recheck its retained action on
-current main (`469207c16` changed coupled Delve search) before a wide
-Transformer arm.
+Target 5 (report opens with u300 status) met; targets 1–4 not met (CUDA trace
+partial, no CUDA post-Adam parity, no layout cost, no priced freeze). Four
+`Fix here` findings, all scheduled in Pass 2i:
 
-### Decision taken headless 2026-12-04 (for review)
+1. **Readiness binds to experiment+commit, not the cohort.**
+   `wait_for_encoder_writers` (`tla_scene_scale.py:222–233`) keys the marker
+   directory by experiment and commit and labels by encoder@seed; a pace stage
+   at the same commit satisfies the endpoint barrier (reproduced: one endpoint
+   writer printed "All four … ready").
+2. **The fixture asserts inside the step-1 loop**
+   (`test_scene_self_play.py:238–255`, step at 262), so a finite mismatch
+   discards the post-Adam observation again.
+3. **Pace counts updates outside the four-writer overlap** (report ~965–969
+   assigns updates 2–4; the earlier L4 run's last Transformer updates ran
+   solo). Batching cost cannot be read from L4 grouped vs Blackwell
+   per-printing numbers.
+4. **The CPU scoring command is not reproducible**: report ~1072–1076 leaves
+   device to Etude, which picks Torch MPS on a Mac; `MANABOT_EVAL_DEVICE=cpu`
+   selects CPU.
 
-- **Fresh job names inside the existing `tla_scene_scale` study** (review
-  question 1). Passed over: a new experiment address — isolates evidence but
-  splits the spending ledger and needs the hard-coded study reader changed.
-- **Show the equal-time encoder statistic as soon as it exists, release the
-  wide run only after the required u300 grid completes** (review question 2).
-  Passed over: gating the statistic itself, which hides evidence.
-
-### Pass 2g: fresh cohort, outage-tolerant readout, then the u300 pair
-
-Delivers: the four corrected writers under fresh names, launched on one
-four-slot Blackwell at the corrected revision (quote under the remaining
-USD 12 cap), with a report that reads without the launcher. Teaches: the
-encoder answer at w160l8 (equal-time + u300 grid) — Done-when 2 and 3.
-
-1. Fresh u300 job names; derive launch, smoke selection, failure lookup,
-   metric reads and checkpoint discovery from the same two declarations;
-   record the four addresses and the source revision before training. Old
-   records stay readable at their addresses.
-2. Fetch launcher standings once; on unavailability use the stored-state
-   reader with the same scoped listing and say placement/terminal cause are
-   unavailable, keeping scores, diagnostics and verified checkpoints.
-3. Bind each expected replay digest to its catalog identity.
-4. Split `wide_encoder`: encoder choice from equal-time; wide readiness only
-   when the u300 grid (H2H, `native-v4`, archives) is complete; list what
-   remains.
-5. Fix the front-door launch instructions; re-freeze the catalog; launch;
-   score on 64 deals at USD 0 after review.
-
-Implemented in `e93dd021f` from `85c1ed626104735726ceb37139edc8e44b572b69`.
-The scoped verifier passed in 79.590 s (245 passed, eight CUDA skips). Public
-API matched and package boundaries passed (51 passed, one skip in 206.60 s).
-The rebuilt target-clause catalog `5d818e86266e` verified all 26 frames,
-132 native branches and 90 Command branches in 32.29 s with next-state digest
-`d89dd21e3f58`. The verifier also passed on the prior `79289fca66c6` catalog
-and rejected the original catalog's digest against it. Both CPU smoke
-checkpoints reopened and delivered four valid Torch CPU legs each. The live
-R2 readout returned results with standings available and with an injected
-launcher failure. The four-job Blackwell quote was USD 11.70.
-Submission `7b189c41d53b` admitted all four fresh addresses on
-`rp-pro6000-s4-94a2d412b7f2` at `e93dd021f423`.
-
-**Counterexample for review.** The synced catalog replay and CPU smoke
-passed, and all four Blackwell attempts then failed CUDA BF16 warm-printing
-critic parity. Both GRUs reached 0.00251484 after one fused Adam step;
-both Transformers reached 0.00209719 before Adam (tolerance 0.002).
-Same preparation and cold printings were within 2.38e-7, and ordered
-pooling stayed exact on identical token states. This leaves a reproducible
-warm-cache discrepancy on the frozen revision. Review the retained traces
-and compare cold and warm program-vector stages before another paid
-training run. Etude deleted the rental at 16:24:49 UTC for about USD 0.14
-estimated. No writer opened, no policy was saved and no strength scoring
-ran. Pass 3 and Done-when 2–5 remain open.
-
-### Review 6 (`scratch/concept-review.html` at `c26f47f61`, reviewing `24b4c1baf`)
-
-All five Pass 2g targets met (fresh addresses, outage readout, per-catalog
-digests, provisional vs wide readiness, launch under USD 12). The trial still
-produced zero policies: printing-cache hit patterns change the critic.
-Findings, both `Fix here`:
-
-1. **Printing reuse is visible to the critic.** `SceneInference.printings`
-   (`scene_policy.py:498–511`) encodes only cache misses together; warming one
-   of four cards changes GRU packing / Transformer buckets. Blackwell warm
-   errors 0.002515 (GRU after Adam), 0.002097 (Transformer before Adam), cold
-   ≤ 2.38e-7. The first differing CUDA stage is unknown: the test's stage
-   hooks start after both collection calls (`test_scene_self_play.py:160–189`).
-   A local MPS instrumented run gave a different picture (Transformer cold vs
-   grad-enabled learner 0.002485, warm = cold), so only the actual CUDA warm
-   pair can name the stage. Enlarging the tolerance or more FP32 is not a fix.
-2. **Size the next freeze from Scene's measured pace.** The 4.1 h window
-   (`tla_scene_scale.py:101`) allows ≤ 49.2 s/update; Scene's only measured
-   pace is 68.25 / 97.01 s on L4; the 36.6 s Blackwell number is v11. Fresh
-   job names again (the `scene-w160l8-u300-*` addresses own terminal
-   failures). Put current u300 status beside the frozen u400 prediction at
-   the top of the report, keeping the original prediction and dated
-   amendments.
-
-Separate outcomes unchanged (matched v11 arm, Scene combat probe, MTG-701
-before any wide Transformer).
+Note kept: the first divergent CUDA op in the old grouped path stays unknown;
+reconstructing it is unnecessary if the shipping path clears the unchanged
+0.002 gate and its cost is measured directly.
 
 ### Decisions taken headless 2026-12-04 (for review)
 
-- **Repair by a per-printing reference (review Q1 → recommended).** Encode
-  each printing independently through the shared differentiable encoder as
-  the reference; keep packed execution only where CUDA outputs, gradients and
-  measured throughput match it. Passed over: tolerance change, FP32 program
-  encoder (hides the source), permanent one-call-per-card (unpriced).
-- **Window from the slower corrected arm's measured four-writer pace, inside
-  the USD 20 encoder-comparison cap** (report §"Four-run placement
-  amendment"; review Q2). If that pace puts u300 above the remaining
-  comparison cap, record the endpoint unaffordable rather than shorten it.
-  Passed over: holding the USD 12 staging quote, which the window cannot fit.
+- **Equal-update strength is the primary encoder endpoint (review Q1).** The
+  Wave's standing GPU direction is to pack training jobs onto shared multi-slot
+  templates (`rp-pro6000-s8` default) rather than reserve machines; a strict
+  four-writer allocation contradicts it, and Design choice 6's equal-time rule
+  was a headless choice made before any score. Equal time stays reported as a
+  secondary reading whenever the attempt's recorded occupancy is exactly the
+  four writers; otherwise it is marked ineligible with occupancy shown. Passed
+  over: reserving four-writer occupancy for strict equal time (the review's
+  recommendation) — it overrides a person's placement direction for a headless
+  rule. Declare this in the report before launch. Surfaced for `ship-review`.
+- **One bounded encoder-pace probe establishes CUDA post-Adam parity and, only
+  if parity passes, four-writer pace for both arms (review Q2 → recommended).**
+  Stop rule: if CUDA parity fails again on the corrected fixture, stop and
+  block for a person rather than run another probe.
 
-### Pass 2h: printing-invariant critic, priced re-freeze, launch
+### Pass 2i: cohort-bound readiness, full CUDA observation, measured pace, freeze
 
-Delivers: a Scene critic whose value does not depend on which printings the
-collector cached, proven on CUDA for both encoders, and a fresh u300 pair
-launched with a window sized from measured Scene pace. Teaches: the first
-divergent stage on CUDA, the cost of printing-stable batching, and (if the
-writers run) the encoder answer at w160l8 — Done-when 2 and 3.
+Delivers: a startup barrier that only the four writers of one frozen cohort
+satisfy, a fixture that records both steps before asserting, one CUDA probe
+giving post-Adam parity and overlap-only pace, a priced u300 freeze (launched,
+or recorded unaffordable), and a reproducible CPU scoring command. Teaches:
+whether the per-printing path clears CUDA BF16 parity through Adam, what it
+costs per encoder, and whether u300 fits USD 20.
 
-1. Instrument the CUDA warm fixture: capture per-definition, per-program
-   vectors at token encoding, span pooling, the program-to-printing sum
-   (`scene_policy.py:~352`), the assembled table and the critic, for cold,
-   partial-hit and full-hit collection and for the learner. Retain first
-   divergent stage, worst warm row, weight and prepared-input digests, and a
-   same-table injection control. One probe rental, cap ≈ USD 2.
-2. Add the per-printing reference and fix the shared printing path
-   (`ScenePolicy.encode_printings` / `SceneInference`) with the smallest
-   change that makes a printing's vector independent of its batch-mates;
-   collection caches stay scoped to fixed weights; learner recomputation stays
-   differentiable. Test cold/partial/full hits, both encoders, before and
-   after Adam, at 0.002, plus gradient agreement with the reference.
-3. Measure four-writer Scene pace on Blackwell for the slower arm in the same
-   probe; price u300; declare fresh job names; update report top (u300
-   status beside frozen u400 prediction); re-freeze and launch, or record
-   unaffordable.
-
-**Pass 2h result.** Started at `ca5400c6a`. `012b023fa` makes each printing's
-packed shapes independent of the collection cache and binds the synced
-Reality Fracture catalog's replay digest. Both CPU smokes reopened and
-delivered four valid Command-replayed legs apiece. The verifier through
-`8b3451a32` passed 260 tests with eight CUDA skips in 147.785 s. The public
-API matched and package boundaries passed (51 passed, one skip in 20.38 s).
-
-**Counterexample for review.** The single paid probe (`6ccc9a430e57`) hit
-two fixture comparisons before all four writers could open. The GRU
-forwards matched across cache patterns and the reversed-order gradient
-comparison differed by `6.10e-5`. The Transformer differed first at
-printing token encoding (`0.005859375`) between cold inference mode and
-warm no-grad mode. Under the collector's no-grad mode, the Transformer
-partial and full paths matched the learner before Adam. The fixture now
-isolates cache hits, forward ordering, and gradient agreement. Both
-encoders passed the corrected fixture on CPU and MPS BF16 before and after
-Adam. Etude confirmed machine deletion at 17:00:09 UTC and estimated
-USD 0.09. There is no post-Adam CUDA pass, four-writer pace, or priced u300
-window. Review the corrected fixture and the retained CUDA trace before
-authorizing another probe. Done-when 2–5 remain open.
+1. Key the readiness directory by the declared cohort prefix
+   (`scene-w160l8-pace` / fresh endpoint prefix) plus commit; extend the
+   rendezvous test (`test_scene_self_play.py:565`) with pace and endpoint at
+   one revision in one retained worker directory — the endpoint writer must
+   keep waiting. Keep the scorer's writer, commit, allocation and clock checks.
+2. In the parity fixture, record step-1 and post-Adam deltas (order invariance,
+   same-order differentiable reference, legal log-probs, critic, same-program
+   injection) and assert all limits after both steps, still at 0.002.
+3. Pace = update intervals after warm-up intersected with the all-four-training
+   window (last start → first finish); report qualifying rows, update counts and
+   seconds per arm; empty sample = unpriced. Measure grouped vs per-printing
+   execution on the same recorded inputs, device, weights and occupancy per
+   encoder for the layout cost.
+4. Add `MANABOT_EVAL_DEVICE=cpu` to the report's scoring command and check the
+   returned backend/device and float32 precision from the existing JSON receipts.
+5. Run one encoder-pace probe (cap ≈USD 2). If parity passes, price u300 from
+   the slower arm with startup allowance and the launcher quote; under USD 20,
+   freeze fresh endpoint names and launch on the shared template with the
+   equal-update primary declared; otherwise record unaffordable. If parity
+   fails, record the trace and block.
 
 ### Pass 3: `w384l8` and `w160l4` contrast (u300, GRU unless the bar switches)
 
 - Gate: the fresh u300 comparison on the corrected revision completes its guards
-  and grid after review. Price `w160l4`@256 and
-  `w384l8`@256 under the intended shared load; USD 9 minus overrun; an
-  unaffordable pair stays unrun. Score vs `scene-w160l8`, `w384l8-qk`,
-  `screen-ep2`, `native-v4`, anchor. Wide Transformer needs MTG-701.
+  and grid after review. Price `w160l4`@256 and `w384l8`@256 under the intended
+  shared load; USD 9 minus overrun; an unaffordable pair stays unrun. Score vs
+  `scene-w160l8`, `w384l8-qk`, `screen-ep2`, `native-v4`, anchor. Wide
+  Transformer needs MTG-701's seed 52493 action 235 replayed on the chosen
+  revision.
 
 ### Pass 4: Report, verification, cleanup
 
@@ -587,21 +513,20 @@ authorizing another probe. Done-when 2–5 remain open.
 
 The next concept review passes when:
 
-1. A committed CUDA trace names the first stage where warm and cold
-   collection differ for the frozen fixture (or shows none after the fix),
-   with weight/input digests and a same-table injection control.
-2. The parity fixture passes at 0.002 on CUDA BF16 for both encoders with
-   cold, partial and full printing-cache hits, before and after fused Adam,
-   and a per-printing reference agrees with the packed path on vectors and
-   gradients. No tolerance or precision change carries the pass.
-3. The report records the chosen batching's measured throughput cost for both
-   encoders against the previous packed pace.
-4. The next freeze uses fresh job names, a window computed from the slower
-   corrected Scene arm's measured four-writer pace, and a quote within the
-   USD 20 comparison cap; it is launched at the recorded revision, or the
-   report records it unaffordable.
-5. The report opens with current u300 status beside the frozen u400
-   prediction, with the original prediction and dated amendments preserved.
+1. Pace and endpoint writers at one commit in one worker directory do not
+   release each other; a test demonstrates it.
+2. The parity fixture records both steps' deltas before asserting, at 0.002,
+   for both encoders and cold/partial/full printing hits.
+3. A CUDA BF16 probe on the corrected revision shows both encoders within 0.002
+   before and after fused Adam (or a retained failing trace, which blocks).
+4. The report gives each encoder's four-writer pace from overlap-only update
+   intervals (rows, counts, seconds) and the per-printing vs grouped cost on
+   matched inputs.
+5. A fresh-name u300 freeze priced from the slower arm is launched within the
+   USD 20 cap with equal-update strength declared primary, or the report
+   records it unaffordable.
+6. The report's scoring command pins CPU and the readout checks backend,
+   device and float32 precision.
 
 ## Docs written
 
