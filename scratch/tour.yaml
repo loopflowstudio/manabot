@@ -1,19 +1,21 @@
-at: bb2acd1f7f5e68f855e45318cd900ce17d27ffa6
+at: 1af830d99dae215eb4f6d50f88ea404494d14f6e
 first:
   - path: scratch/plan.md
-    why: Cohort, Dollhouse measurements, and cast-value binding counterexample.
+    why: Cohort, card witnesses and measured Dollhouse costs.
   - path: managym/cards/src/vow.rs
     why: Printed cards and the abilities they compose.
   - path: managym/state/src/ability.rs
-    why: Shared rules vocabulary behind the card definitions.
+    why: Bindings required by each numeric expression.
+  - path: managym/src/flow/play.rs
+    why: Spell pricing supplies the selected face.
+  - path: managym/src/flow/resolution.rs
+    why: Evaluates source and cast bindings in composed expressions.
   - path: managym/src/flow/layers.rs
-    why: Modifier batches share counts on one immutable board.
+    why: Independent batches share counts and skip dependency probes.
   - path: managym/tests/rules/cr_613_continuous_effects.rs
-    why: Namesake modifiers count from each source independently.
+    why: Dependency ordering, cache invalidation and source-relative counts.
   - path: managym/cards/tests/cards/vow.rs
-    why: Playable scenarios, including both controllers activating Dollhouse.
+    why: Legal plays exercise Prowler discounts and Dollhouse activations.
   - path: managym/examples/bench_states/vow.rs
-    why: Reproduces the measured boards through legal actions.
-  - path: managym/src/agent/ability_description/value_tests.rs
-    why: Exhaustive witnesses expose the cast-specific binding mismatch.
+    why: Recreates the measured boards through legal actions.
 hide: []

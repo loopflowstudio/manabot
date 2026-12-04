@@ -390,63 +390,62 @@ tests including all 40 CR 613 tests (7.65 s), 2,188 card tests (34.37 s),
 40 vector tests (11.48 s), and 218 Python tests (8.25 s). The two binding
 failures above fall outside its selected tests.
 
-Review and realign the cast-specific value binding before the next performance
-pass. Preserve the shared availability oracle in `managym/src/flow/value.rs`
-and the exact discount in the VOW card test. The disjoint-pair optimization
-below remains justified by the measurements.
+Review `171a8300c` reproduced both binding failures. The Prowler card test
+still gave the correct discount. Release profiles found `evaluate_board` in
+227 of 2,326 curated step stacks and 703 of 4,141 search stacks. The cost of
+dependency selection came from counters around the cold read.
 
-#### Performance slice 2 — Skip disjoint dependency pairs on the Dollhouse board
+#### Dollhouse performance slice 2 — complete
 
-Both haste and P/T still check N² pairs on the candidate. Selection now accounts
-for about 35% of the size-16 read. In `Eval::next_effects`, use the existing conservative
-field summaries to test the union of pending reads against the union of
-writes once. Disjoint masks and no static grant prove the batch independent.
-Use the existing pairwise path on overlap, keep unbound ability-existence
-reads, and keep the complete debug dependency oracle. This deletes the
-quadratic plausibility checks on these two batches.
+The pass started at `171a8300c`. At `a02b443be`, spell pricing binds the
+selected spell face in addition to the discount's source. The value evaluator
+can now read the shared-type count inside an arithmetic expression. The
+layer and resolution binding tests both pass (0.01 s). The catalog-wide
+binding audit and the Prowler affordability test passed together (0.045 s).
 
-Repeat the scoped execution profile and verify both disjoint
-batches select the same instructions in the same order with zero release
-pair checks. Run affected debug layer and cache-oracle tests. For slice 2,
-preserve the 18-row `dollhouse-constructs --sizes 4,8,16 --layers
-actions,step,characteristics` digest
-`8036b705d9d75cae549c6615f4d997e012eb9e90e61812db199723147d453d68`
-for the synced catalog at `588583cda`,
-all legal offers, native skipping, observation capacities, the curated step
-digest and all three search score hashes. Keep a slice only if the focused cold-read
-instruction count falls and the default release workloads pass comparison.
+At `1af830d99`, layer evaluation unions the pending reads and writes once per
+batch. Unbound instructions include the ability-existence read. A static
+grant still forces rediscovery, and overlapping masks retain the pairwise
+test. Both Dollhouse batches reach the same timestamp sort. Debug builds
+still apply each instruction to a copy and compare its effect on the others.
 
-#### Performance review, pass 2 — iterate
+| Dollhouse cold read, median of three release samples | 4 Constructs | 8 Constructs | 16 Constructs |
+|---|---:|---:|---:|
+| Slice 1 retired instructions | 35,447 | 66,230 | 143,914 |
+| Slice 2 retired instructions | 32,990 | 55,982 | 101,048 |
+| Reduction | 6.9% | 15.5% | 29.8% |
+| Dependency pair checks before → after | 32 → 0 | 128 → 0 | 512 → 0 |
+| Estimated selection instructions before → after | 4,200 → 1,877 | 14,095 → 3,847 | 50,443 → 7,103 |
 
-The previous pass set out to eliminate repeated Construct counts, then measure
-the cost of choosing the order of independent effects. At `c5219dd51`, one
-scan replaced 32 count evaluations at 16 Constructs. The cold read fell from
-339,078 to 143,914 retired instructions (57.6%). Comparing the raw records
-confirmed the same 18 Dollhouse work rows and digest, the 117,146-step digest,
-and identical action counts, score hashes, simulations and cap hits for all
-three search seeds. Only test witnesses and scratch files changed between
-the measured candidate and review head `03cb4ab2f`.
+The separate release counter observed two independent batches per read at
+each size in all three samples. All 18 work rows for actions, steps and
+characteristics matched across the stock binary, both probes and the prior
+run. The Dollhouse digest was
+`8036b705d9d75cae549c6615f4d997e012eb9e90e61812db199723147d453d68`.
+The 8-to-16 cold-read ratio fell from 2.17× to 1.81×.
 
-Against mainline `8e31d35e7`, the uninstrumented candidate used 0.86% more
-instructions for default steps and 1.22% more for search on the same M4 Max.
-Against the synced Dollhouse baseline `588583cda`, the changes were −0.028%
-and −0.003%. Fresh Time Profiler captures found `evaluate_board` in 227 of
-2,326 candidate step stacks and 703 of 4,141 search stacks. As in the base
-profiles above, these samples locate layer work. They cannot attribute a
-one-percent difference. The measured gain is specific to the Dollhouse read.
+All 15 Prowler rows matched the previous release probe, including 10 priority
+offers at each size and digest
+`a4c730de8b75824233fe3be5ada831a2c4eddf3002c8579de609ecbe9e9a318c`.
+Binding the spell face added 625–702 retired instructions to priority offer
+enumeration across these sizes (1.0–1.3%).
 
-Two results keep the pass open. The cold read still grows 2.17× from 8 to 16
-Constructs. Both independent batches together visit 128 then 512 dependency
-pairs. At 16, selection uses about 50,443 instructions, 35% of the whole
-read. Slice 2 has no implementation or measured result yet. Separately,
-rerunning both value-availability tests reproduced the cast-binding failure
-at `flow/value.rs:191`. The two-controller Dollhouse test and the exact
-Cemetery Prowler discount test both passed. The failure concerns which
-environments may read the discount and predates the count optimization.
+The default release step run took 2.98 s and 36,877,601,118 retired
+instructions. All 512 games completed in 117,146 steps with digest
+`14376018159429316568`. Search took 61.36 s and 657,890,182,823 instructions.
+All 120 decision action counts, each seed's score digest, simulation counts
+and zero cap hits matched. Relative to slice 1 the instruction changes were
+−0.14% for steps and −0.17% for search. Relative to the mainline comparison
+at `8e31d35e7` they were +0.73% and +1.05%.
 
-After sync, correct the cast-context requirement in `managym/state/src/ability.rs`
-and its use in `managym/src/flow/play.rs`. Require both availability tests
-and the Prowler discount test to pass. Then implement slice 2 in
-`managym/src/flow/layers.rs`. Verify zero release pair checks for the two
-disjoint batches, fewer whole-read instructions, unchanged choices and
-digests, and agreement with the full debug dependency oracle.
+Debug checks on the completed changes passed all 40 CR 613 tests (0.15 s),
+including cache invalidation and timestamp inversions, 23 coupled-payment
+tests (0.04 s), the two-controller Dollhouse scenario (0.01 s), and all five
+bench_states self-tests (2.20 s). The debug dependency oracle evaluated
+skipped pairs during these runs.
+
+Pass-scoped verification from `171a8300c` passed in 215.314 s at code commit
+`1af830d99`. It ran 3 conformance tests (0.027 s), 296 rules tests (6.936 s),
+2,188 card tests (31.135 s), 40 vector tests (10.283 s), and 218 Python tests
+against the rebuilt extension (14.85 s). Both planned performance slices
+are complete and ready for performance review.

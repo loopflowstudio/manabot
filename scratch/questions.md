@@ -225,3 +225,8 @@ For the Dollhouse pass, key each controller's batch counts by the complete
 source-independent `each_you_control` counts in the same power/toughness
 modifier batch. The existing recursive `reads_source()` check covers nested
 predicates. An entry projection or an independent debug rebuild scans afresh.
+
+For the disjoint-batch pass, use the retained slice 1 release records and
+probe binary as the baseline. The intervening commits changed tests and
+notes. The Prowler comparison uses the same binary and the same three sizes
+as Dollhouse, so both pricing and dependency selection get a behavior check.
