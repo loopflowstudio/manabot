@@ -189,28 +189,19 @@ Each domain is walked at most once across `any_of` branches, so there are no dup
 
 ## Review targets
 
-The next concept review passes when the code shows:
+All met per the concept review of `f0069218d` (2026-12-03): readers outside `ability.rs` ask the clause's per-kind queries (`matches_player`, `permanent_predicates`, `graveyard_predicates`, `spell_predicates`, `admits_ability`); the heuristic side check inherits `targets_zone`; `single_target_graveyard_branch_admits_nothing` (`target_authority_tests.rs:280`) guards legality and enumeration; earlier targets hold. Two remaining field reads are not admission rules: the formatter's wording walk (`ability_description.rs:1256-1287`) and the Academy gate (deferred). No further pass for this Task.
 
-1. Outside `ability.rs`, no reader of `TargetSpec` restates kind rules: `grep` for `single_target`, `controlled_by.is_any()`, `owned_by.is_any()` and `branches()` finds them only inside `TargetSpec`'s own methods (and `target_candidates`'s walk deciding which domains to visit, via those methods).
-2. Legality, enumeration, description and heuristic for each kind (player, permanent, graveyard card, spell, ability) each call one `TargetSpec` method; the heuristic side check applies the same `single_target` rule as `accepts`.
-3. A directed test shows a `single_target` branch over `{Graveyard}` admits nothing in legality and enumeration.
-4. Earlier targets still hold (struct with whose on the clause, one newest-first stack walk with its directed test, flat `any_of`, `SourcePower` unchanged with fallbacks in the bound check), and pinned bench digests are unchanged.
+## Review notes (concept review of `f0069218d`, 2026-12-03)
 
-## Review notes (concept review of the built branch, 2026-12-03)
-
-- All five earlier review targets met. Pass 4 implements target 5 through the shared admission queries.
-- Finding 1, per-kind admission queries → implemented in Pass 4.
-- Finding 2, Academy one-step cast gate → deferred (File Task).
-- Finding 3, three spellings of whose → already deferred.
-- Note 4, intentional heuristic change: graveyard-return polarity (`knowledge.rs`) covers any clause accepting the graveyard, and `impact.rs` values opponent-owned graveyard clauses; `tla.the_rise_of_sozin` reanimation is now valued as beneficial. Say so in the PR body; bench digests do not reach that card.
-- Note 5, `SourcePower` two evaluations (`Scaled { SourcePower }` in a bound skips the fallback) → covered by the existing deferred finding.
-- Note 6, constructors mirror old variants → fine; new cross-zone clauses are struct literals (`docs/engine.md`).
-- Note 7, hot path: `predicate.is_default()` builds and compares a `CardPredicate` per candidate per branch. First suspect if CI Engine Budget timing moves; Pass 4 can make it cheaper in passing.
-- Note 8, plan wording about stack abilities corrected in section 2.
-- Question 1 (whose on the clause vs in `CardPredicate`) → kept on the clause per review recommendation; still a brief-wording departure surfaced in `scratch/questions.md` for ship-review.
+- **For ship-review, irreversible:** "whose" sits on the clause, not in `CardPredicate` as the brief worded it (`scratch/questions.md` #1). It fixes the token layout of every targeted ability and the recorded pilot; changing after merge costs a second declared break. Kept on the clause (review recommendation).
+- **Landing order:** MTG-577, 579, 581, 582, 611 and 622 author targets in the enum spelling and will not compile after syncing with this branch. The rename is mechanical (constructors mirror the old variants); land this early.
+- **PR body:** say the heuristic changed on purpose — graveyard-return polarity covers any clause accepting the graveyard, opponent-owned graveyard clauses are valued (`tla.the_rise_of_sozin` reanimation now beneficial). Bench digests do not reach those cards.
+- **Hot path:** `predicate.is_default()` builds and compares a `CardPredicate` per candidate per admitted branch (four sites in `resolution.rs`). First suspect if CI Engine Budget timing moves; paired timing awaits PR CI.
+- One type answers for an alternative (`targets_*`) and the whole clause (`accepts_*`); only the formatter calls the former outside `ability.rs`, over `branches()`. Fine.
+- Hand/exile/library zones are admitted by `targets_zone` but not walked by `target_candidates`; the first card targeting them adds the walk.
 
 ## Deferred findings
 
-- **Retire `TriggerSubject::Matching.controlled_by` and `Scope::{YouControl, OpponentsControl}` onto one "whose" spelling** (File Task). ~235 uses; would start from `Scope`, which also names relations a predicate cannot (`TargetPlayerControls`). Separate outcome from this reshape.
+- **Retire `TriggerSubject::Matching.controlled_by` and `Scope::{YouControl, OpponentsControl}` onto one "whose" spelling** (File Task). ~235 uses; would start from `Scope`, which also names relations a predicate cannot (`TargetPlayerControls`). Separate outcome from this reshape; a second declared pilot break for a person to decide.
 - **Academy one-step cast gate is the old variant list as shape probes** (`managym/src/agent/decision_surface.rs:1415-1419`, File Task). State it as "a single target among players and permanents" via `is_battlefield_only()` / `accepts_players()`; that widens grouping ("target creature you control" binds in one step), so it needs Academy fixture refresh and a Play proof. Separate outcome.
-- **Widen `EffectValue::SourcePower` with off-battlefield / printed-power fallbacks** (File Task if a card needs it). Changes every "equal to its power" reader; needs its own named cards.
+- **One evaluation of source power** (fold into MTG-622, which composes `EffectValue`). In a target bound bare `SourcePower` falls back to printed power for a pending spell and to off-battlefield power; elsewhere it is battlefield power or LKI, and `Scaled { SourcePower }` in a bound skips the fallback. No card needs more today; whichever of MTG-622 and this lands second unifies it.
