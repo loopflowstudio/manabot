@@ -1,7 +1,10 @@
 """Exercise Scene through native self-play, rollout admission and Adam."""
 
+from collections.abc import Callable
+from contextlib import ExitStack
 from dataclasses import replace
 from functools import partial
+from hashlib import sha256
 import json
 from pathlib import Path
 from typing import Any
@@ -16,7 +19,7 @@ import torch
 from experiments import tla_frontier, tla_scene_timing
 import manabot.backends.torch as torch_backend
 from manabot.backends.torch import learner as torch_learner
-from manabot.backends.torch.arrays import on_device
+from manabot.backends.torch.arrays import array_fields, on_device
 from manabot.backends.torch.checkpoint import TorchBackend
 from manabot.backends.torch.collection import CollectionSession
 from manabot.backends.torch.learner import Learner
@@ -30,6 +33,7 @@ from manabot.infra.profiler import Profiler
 from manabot.recipes.builders import gray_ogre_self_play
 from manabot.scene import rows as scene_rows
 from manabot.scene.config import SceneConfig
+from manabot.scene.input import PreparedScene
 from manabot.scene.rows import PackedScenes, SceneRows, SceneSpace
 from manabot.training.learning import DampedPolicyLearning, Precision
 from manabot.training.loops.self_play import CLOCKS, SelfPlay, root_match, self_play
@@ -44,10 +48,10 @@ from manabot.training.state.game_errors import (
 )
 from manabot.training.updates.damped_policy import update_damped_iteration
 from manabot.training.updates.targets import compute_batch_targets
-from manabot.verify.scene_modes import choose, pay
 from manabot.verify.text_observation import priority_root
 import managym
 from managym._managym import _scene
+from managym.decision import DecisionFrame
 from managym.recording import GameRecord
 from tests.fixtures.training_records import recording
 from tests.training.test_two_seat_learning import _agent, _collector
@@ -92,6 +96,36 @@ def test_scene_publishes_and_resumes_without_learner_milestones(
         assert (saved.path / "learner.safetensors").is_file()
 
 
+def _parity_rows() -> tuple[SceneRows, SceneRows]:
+    warm = SceneRows.from_scene(_scene(priority_root((), ("Island",))), 64)
+    env = priority_root(("Opt", "Unsummon"), ("Island", "Island", "Hill Giant"))
+    before = _scene(env)
+    opening_offers = DecisionFrame.from_json(env.semantic_decision_frame_json()).offers
+    opt = next(
+        offer["id"]
+        for offer in opening_offers
+        if offer.get("public_commitment") == {"kind": "cast", "card": "Opt"}
+    )
+    env.step(opt)
+    for offer in DecisionFrame.from_json(env.semantic_decision_frame_json()).offers:
+        if offer["verb"] == "pay_cost":
+            env.step(offer["id"])
+            break
+    opening = PackedScenes.from_scenes([before]).row(0)
+    scry = PackedScenes.from_scenes([_scene(env)]).row(0)
+    return warm, SceneRows((scry, opening, scry, opening) * 4, 64)
+
+
+def _parity_policy(size: tla_frontier.SizeLabel) -> ScenePolicy:
+    torch.manual_seed(609)
+    network = tla_frontier.model(size)
+    return ScenePolicy(
+        network.hidden_dim,
+        network.num_attention_heads,
+        depth=network.attention_layers,
+    )
+
+
 @pytest.mark.parametrize("size", tla_frontier.SIZES)
 @pytest.mark.parametrize(
     ("device", "precision", "atol"),
@@ -116,23 +150,10 @@ def test_train_mode_collection_and_learner_agree_before_and_after_update(
 ) -> None:
     if device == "cpu":
         monkeypatch.setattr(torch_learner, "_use_fused_adam", lambda *_: True)
-    warm = SceneRows.from_scene(_scene(priority_root((), ("Island",))), 64)
-    env = priority_root(("Opt", "Unsummon"), ("Island", "Island", "Hill Giant"))
-    before = _scene(env)
-    choose(env, "(Opt)")
-    pay(env)
-    opening = PackedScenes.from_scenes([before]).row(0)
-    scry = PackedScenes.from_scenes([_scene(env)]).row(0)
-    rows = SceneRows((scry, opening, scry, opening) * 4, 64)
+    warm, rows = _parity_rows()
     with TorchBackend().runtime.scoped(1, precision, device):
-        torch.manual_seed(609)
-        network = tla_frontier.model(size)
-        model = ScenePolicy(
-            network.hidden_dim,
-            network.num_attention_heads,
-            depth=network.attention_layers,
-        )
-        shape = f"w{network.hidden_dim}l{network.attention_layers}"
+        model = _parity_policy(size)
+        shape = f"w{model.config.width}l{model.config.depth}"
         learner = Learner(
             model, device, minibatch_rows=16, execution_rows=16, precision=precision
         )
@@ -184,6 +205,172 @@ def test_train_mode_collection_and_learner_agree_before_and_after_update(
                 )
                 learner.step(loss, 1.0)
                 assert not torch.equal(original, model.words.weight)
+
+
+def _parity_trace(
+    model: ScenePolicy,
+    inputs: PreparedScene[torch.Tensor],
+    forward: Callable[[], tuple[torch.Tensor, torch.Tensor]],
+) -> dict[str, torch.Tensor]:
+    trace: dict[str, torch.Tensor] = {}
+
+    def record(
+        name: str,
+    ) -> Callable[[torch.nn.Module, tuple[object, ...], torch.Tensor], None]:
+        def capture(
+            module: torch.nn.Module, args: tuple[object, ...], output: torch.Tensor
+        ) -> None:
+            trace[name] = output.detach().float().cpu()
+
+        return capture
+
+    with ExitStack() as stack:
+        modules = dict(model.named_modules())
+        for name in (
+            "printed_norm",
+            "text_norm",
+            "column_norm",
+            "edge_norm",
+            *(
+                f"blocks.{depth}.{key}"
+                for depth in range(model.config.depth)
+                for key in ("attention_norm", "qkv", "output", "mlp")
+            ),
+            "norm",
+            "value_node",
+            "value.0",
+            "value.2",
+        ):
+            hook = modules[name].register_forward_hook(record(name))
+            stack.callback(hook.remove)
+        logits, values = forward()
+    logs = policy_logs(logits.float(), inputs.legal, check_numerics=True)
+    trace["legal_logs"] = logs.detach().cpu()
+    trace["values"] = values.detach().float().reshape(-1).cpu()
+    return trace
+
+
+@pytest.mark.parametrize("size", tla_frontier.SIZES)
+@pytest.mark.parametrize(
+    ("device", "precision", "atol"),
+    [
+        ("cpu", "float32", 1e-6),
+        pytest.param(
+            "cuda",
+            "bf16",
+            2e-3,
+            marks=pytest.mark.skipif(
+                not torch.cuda.is_available(), reason="requires CUDA"
+            ),
+        ),
+    ],
+)
+def test_scene_critic_attribution(
+    size: tla_frontier.SizeLabel, device: str, precision: Precision, atol: float
+) -> None:
+    warm, rows = _parity_rows()
+    with TorchBackend().runtime.scoped(1, precision, device):
+        model = _parity_policy(size)
+        learner = Learner(
+            model, device, minibatch_rows=16, execution_rows=16, precision=precision
+        )
+        session = CollectionSession(device=device, seed=609, precision=precision)
+        host = model.prepare_admitted(rows)
+        host_warm = model.prepare_rows(warm, prepare_cards=False)
+        digest = sha256()
+        for inputs in (host_warm, host):
+            for name, array in array_fields(inputs, np.ndarray).items():
+                digest.update(f"{name} {array.shape} {array.dtype}\0".encode())
+                digest.update(array.tobytes())
+        print(
+            f"{size} {device} {precision}, inputs {digest.hexdigest()}, "
+            f"weights {tla_scene_timing.weight_digest(model)}"
+        )
+        admitted = on_device(host, device)
+        table = admitted.programs
+        assert table.card_batch is not None
+        definitions = table.card_definitions
+        with learner.forward_precision():
+            joint = model.encode_printings(definitions, table.card_batch)
+        assert model.training and joint.requires_grad
+
+        with session.scope(model) as collection:
+            collection.sample(warm, Profiler())
+            sampled = collection.sample(rows, Profiler())
+            collector_inputs = collection._prepare(rows)
+            assert isinstance(collector_inputs, PreparedScene)
+            forward = collection.inference.forward_distribution
+            with torch.no_grad(), learner.forward_precision():
+                cached = collection.inference.encode_printings(definitions)
+                warmed = _parity_trace(
+                    model, collector_inputs, partial(forward, collector_inputs)
+                )
+            print(
+                "printing max errors",
+                list(
+                    zip(
+                        definitions,
+                        (cached - joint.detach()).abs().amax(1).tolist(),
+                        strict=True,
+                    )
+                ),
+            )
+            with (
+                patch.object(
+                    collection.inference,
+                    "encode_printings",
+                    return_value=joint.detach(),
+                ) as encode,
+                torch.no_grad(),
+                learner.forward_precision(),
+            ):
+                fixed = _parity_trace(
+                    model, collector_inputs, partial(forward, collector_inputs)
+                )
+            encode.assert_called_once_with(definitions)
+
+        with torch.no_grad(), learner.forward_precision():
+            no_grad = _parity_trace(
+                model, admitted, partial(model.forward_distribution, admitted)
+            )
+        with learner.forward_precision():
+            grad = _parity_trace(
+                model, admitted, partial(model.forward_distribution, admitted)
+            )
+
+        legal = admitted.legal.cpu()
+        torch.testing.assert_close(
+            torch.from_numpy(sampled.values), warmed["values"], atol=atol, rtol=0
+        )
+        for label, comparison in (
+            ("warmed", warmed),
+            ("joint", fixed),
+            ("no_grad", no_grad),
+        ):
+            print(
+                f"{label} learner stage errors",
+                {
+                    name: (value - grad[name]).abs().max().item()
+                    for name, value in comparison.items()
+                    if name != "legal_logs"
+                },
+            )
+            errors = (comparison["legal_logs"] - grad["legal_logs"]).abs()
+            print(
+                f"{label} per-position [index, learner value, compared value, max legal log error]",
+                [
+                    (
+                        index,
+                        value,
+                        comparison["values"][index].item(),
+                        errors[index, legal[index]].max().item(),
+                    )
+                    for index, value in enumerate(grad["values"].tolist())
+                ],
+            )
+            for name in comparison:
+                valid = legal if name == "legal_logs" else ...
+                assert torch.isfinite(comparison[name][valid]).all()
 
 
 def test_learner_trace_uses_first_execution_chunk_after_filtering(

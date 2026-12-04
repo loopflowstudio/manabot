@@ -473,6 +473,15 @@ A packing-specific profile would need to show how much of that time a native
 path could save. The original paired job and per-row control live at the
 recorded source revision `7b3d7c03928f`.
 
+December 4, 2026 attribution probe. Use the same alternating scry and
+priority rows and seed-609 weights to compare warmed collection, collection
+given the learner's detached printing vectors, and learning with and
+without gradients. If cached printing vectors account for the observed
+gap, supplying joint vectors should bring every value within 0.002 of
+the learner at both widths. A larger difference with fixed vectors
+refutes that prediction. The job is capped at USD 1.50 on one L4 slot
+and produces no throughput estimate.
+
 ### Scene block compilation
 
 Exploratory. Can Torch Inductor cut warm active milliseconds per collected
