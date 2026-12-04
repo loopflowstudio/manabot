@@ -559,3 +559,11 @@ player draws, and that the next instruction counts all six cards.
 The focused nextest run used two build jobs and two test threads. The
 two-seat regression ran separately. The Python checks used the atomically
 installed CPython 3.13 dev extension built from the tested source.
+
+### Draft publication check
+
+Synced onto `main` at `712cb51d8b` without conflicts. All 214 focused Rust
+tests passed, covering HOB, observability, printed-card conformance and seeded
+semantic conformance. Old Fat Spider's Academy badge now includes its
+source-bound duration. The badge regression reproduced the missing duration
+before the fix, and all 13 badge tests and the Svelte type check passed after it.

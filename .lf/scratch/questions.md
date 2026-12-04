@@ -223,3 +223,8 @@ Academy while keeping the existing local logging and supported dependency range.
 For the HOB draw queue, keep each owed draw in player order. A FIFO queue
 preserves the existing serialized sequence and lets each completed batch
 hand the remaining draws directly to its successor.
+
+## MTG-706 draft publication
+
+Use `gh pr create --draft` after `lf sync`. The installed Loopflow publisher
+creates ready PRs and the older `lf pr publish` promotes drafts.
