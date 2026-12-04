@@ -1,33 +1,31 @@
-at: a55b276e2864bf216c8fa3f3d9c3a2517702bab2
+at: e6f95df6c32bb56ac7c88c2a6c5e71a14ce304b9
 first:
   - path: experiments/reports/search_sweep.md
     why: Matched CUDA timings, Command traces and paired beta scores
-  - path: experiments/search_sweep.py
-    why: Checkpoint jobs, matched profiling and paired beta schedule
   - path: experiments/data.manifest.json
-    why: Digests for the six published CUDA receipts
+    why: Digests for the published search receipts
   - path: docs/academy.md
     why: Quick and Thorough budgets and deadlines
-  - path: academy/ui/src/lib/components/SearchControl.svelte
-    why: Preset selection and custom budgets
-  - path: academy/ui/src/lib/board/replay.ts
-    why: Recorded rollout totals and searched offers
   - path: docs/evaluation.md
     why: Registering search seats for paired deals
   - path: managym/policy.py
     why: Batched policy contract and complete legal offers
   - path: managym/search.py
-    why: Physical worlds, rollout values and staged decisions
+    why: Physical worlds, per-rollout Command traces and staged decisions
+  - path: experiments/search_sweep.py
+    why: Shared decision timing, trace comparison and paired schedule
   - path: managym/src/agent/vector_env/slots.rs
     why: Loading snapshots before the first deal
-  - path: manabot/backends/inference.py
-    why: Device, precision and frozen policy forwards
-  - path: manabot/backends/torch/placement.py
-    why: CUDA transfer, model and synchronization timings
   - path: manabot/sim/policy_provider.py
     why: Checkpoint admission and compact CUDA defaults
+  - path: manabot/backends/inference.py
+    why: Device, precision and frozen policy forwards
   - path: manabot/infra/profiler.py
-    why: Nested wall timers and CUDA event counters
+    why: Nested wall clocks and device totals
+  - path: manabot/backends/torch/placement.py
+    why: Transfer, model execution, synchronization and readback timings
+  - path: manabot/backends/torch/arrays.py
+    why: Slab transfers shared with the unpinned comparison
   - path: manabot/sim/search/local_update_receipt.py
     why: Serialized search budgets and evidence
   - path: manabot/sim/search/local_update.py
@@ -44,12 +42,16 @@ first:
     why: Physical roots and target sampling for paired seats
   - path: managym/academy/analysis.py
     why: Offer estimates from each next chooser's view
+  - path: academy/ui/src/lib/components/SearchControl.svelte
+    why: Preset selection and custom budgets
+  - path: academy/ui/src/lib/board/replay.ts
+    why: Recorded rollout totals and searched offers
   - path: tests/eval/test_search_sweep.py
-    why: Benchmark declarations, Flame timers and paired deals
+    why: Real checkpoint timings, budget declarations and paired deals
+  - path: tests/sim/test_rollout_values.py
+    why: Command trace parity across threads and forward chunks
   - path: tests/eval/test_vector_eval.py
     why: Registered Quick parity and pooled replay
-  - path: tests/sim/test_rollout_values.py
-    why: Weighted worlds and parity across threads and chunks
   - path: tests/semantic/test_policy_search.py
     why: Evaluation errors, deadlines and live authority
   - path: tests/sim/test_local_update.py
