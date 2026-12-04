@@ -791,6 +791,6 @@
     "seed": 353,
     "winner": 1
   },
-  "reason": "Reshape TargetSpec into one clause over ZoneSet with controlled_by and owned_by (MTG-685)",
-  "revision": "89d6ecde278f7145dbdd2ca85791e44c19bb705e"
+  "reason": "MTG-685 gives target clauses a zone set and shares ownership and control restrictions with trigger subjects and battlefield scopes.",
+  "revision": "63d2a764cda202514cfe2d81a1e2bf8e46cb2216"
 }

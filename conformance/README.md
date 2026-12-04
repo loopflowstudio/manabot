@@ -19,9 +19,9 @@ Current-world (w17) corpora with executable consumers:
 - `public-commitment-parity-w17-v2/` — Academy public-commitment parity
   (`scripts/verify-public-commitment-parity`).
 
-The active `target-clauses-composed-values` receipts bind the zone-set
-targeting clauses together with composed `EffectValue` expressions, Scene mode
-programs, Sublime Epiphany and the VOW batches. Earlier Scene, VOW and
+The active `target-clauses-composed-values` receipts bind zone-set targeting
+clauses and shared ownership restrictions together with composed `EffectValue`
+expressions, Scene mode programs, Sublime Epiphany and the VOW batches. Earlier Scene, VOW and
 state-trigger receipts retain their original evidence.
 Match-state hash version 41 covers day or night and the completed turn's
 active seat, casts and player histories, including +1/+1 counters put on
