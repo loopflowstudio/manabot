@@ -97,3 +97,5 @@
 - Slice 28 reuses the 81-fork cold-priority median on two Swamps and on a Swamp and Mountain. A two-Clone board without lands exercises a failed proof. Bloom Tender and counted taps exercise the per-ability check on a board with a set flag.
 
 - Pass 19 uses the immutable starting board of one coupled search as the reference for its failure keys. The component measurement prepares that board once outside the counter. The implementation comparison must include preparation in every full priority decision.
+
+- Slice 29 compared borrowing already ordered root slots with normalizing both slots at every visit. The curated controls rejected the faster of those trials. Both full-decision measurements include root preparation.

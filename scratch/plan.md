@@ -1416,6 +1416,37 @@ Reconstruction matched the full vector in all nine 8/16/32-Clone cells. Addition
 
 **Iterate.** In `managym/src/flow/mana/coupled.rs`, test storing only the permanent-slot differences from the immutable search root in `CoupledMemoKey`. Preserve the current key equivalence, including holes, length and normalized ability-use history. Check it against the full key in debug and keep every failure lookup and insertion. Use `wolfrider-shortfall` in `managym/examples/bench_states.rs` on both land controls and the failed two-Clone payment. Charge root preparation to the full decision, compare memo hits and ordered witnesses, and verify the five colors and restored exile receipt. Retain the change only with a whole-decision saving and intact curated release controls. This review reran 53 payment, 10 Wolfrider/daybound and four benchmark debug tests. Full debug Rust, CI Engine Budget and Academy end-to-end remain deferred to CI.
 
+#### Slice 29 — rejected root-relative permanent slots in payment failure keys
+
+Pass start `0e4dd93ee`, trial `531aefec1`, reverted in `fc4d1efac`. Pass 19 measured the permanent part of a single key with the root already prepared. This pass measures the whole cold Wolfrider priority decision, including checking the root, creating and looking up keys, expanding forks, and destroying the search. The key records the current slot count, removed indices and complete changed or added permanents. One root supplies all omitted slots within that search. The failed-state set still compares complete keys.
+
+A trial that normalized both slots at each comparison reduced allocated bytes but increased instructions at 32 Clones on two Swamps by 2.56%. Preparing ability-use order once at the root let unchanged slots compare directly. Debug builds reconstruct each full slot vector and compare it with the independently sorted state. The regression covers changes of slot, length, tap status and both ability-use lists, including an unordered root.
+
+Release `bench_states` with the benchmark feature, two land configurations and 81 fresh forks per cell. Counts are median calling-thread instructions around native enumeration after clearing the payment cache. Allocated bytes come from a separate enumeration.
+
+| Ready Clones | Two Swamps, instructions before → after | Swamp and Mountain, instructions before → after | Two Swamps, allocated bytes before → after |
+|---:|---:|---:|---:|
+| 8 | 1,292,796 → 1,274,867 | 265,291 → 264,109 | 602,364 → 547,772 |
+| 16 | 2,955,907 → 2,898,741 | 398,457 → 396,879 | 1,413,316 → 1,246,084 |
+| 32 | 7,939,430 → 7,772,631 | 656,324 → 654,126 | 3,822,468 → 3,248,708 |
+
+At 32 Clones on two Swamps, the full decision used 2.10% fewer instructions and allocated 15.01% fewer bytes. The last doubling still cost 2.68×. With two Clones and no lands the proof failed and offered only pass in both engines (3,079,440 → 3,034,519 instructions).
+
+All 31 Wolfrider work rows matched, including ordered payment witnesses, board counts and action counts. All 19 observation, continuation and capture records matched byte for byte. Stock retained ordered witness `5339893095597248240` at 32 Clones. The Mountain control retained `14941535605286724042` at every size. The five-payment workload reproduced all 60 rows and digest `f67f90ca…19e8d1`.
+
+The uninstrumented controls used the locked, workspace-default release builds of `bench_steps` and `bench_search` on the same M4 Max. All four game runs finished in 116,980 steps with digest `14244426205035033196`. All four search runs kept the 120 ordered offer counts, three score digests and 22,720 simulations. Both drivers had zero cap hits.
+
+| Workload | Run order | Before → after, billion instructions | Before → after, wall seconds |
+|---|---|---:|---:|
+| Steps | Base first | 35.874 → 36.127 (+0.70%) | 4.74 → 11.23 |
+| Steps | Candidate first | 35.951 → 36.088 (+0.38%) | 5.60 → 5.15 |
+| Search | Base first | 672.444 → 676.871 (+0.66%) | 60.26 → 118.09 |
+| Search | Candidate first | 673.824 → 677.126 (+0.49%) | 156.45 → 116.21 |
+
+Both Citadel rejection fixtures expanded 207 states and hit 120 memoized failures in both builds. The 83 directed debug tests passed (4m 08s build, 3.854s tests), including the layer caches, five mana colors, restored exile receipt and four benchmark self-tests. Workspace Rust formatting passed.
+
+**Disposition.** Reverted the trial. Both curated controls used more instructions in both run orders, even though the 32-Clone decision became cheaper. The comparison does not attribute the extra instructions to a particular function. The retained `managym` tree matches the pass start exactly. The pass verifier against `0e4dd93ee` selected no checks for the remaining three scratch files (0.24s). Retained cold priority still takes 2.69× the instructions to double from 16 to 32 ready Clones. Performance review can use the two executables' source revisions and the `bench_steps`, `bench_search` and `bench_states` examples to judge the trade-off before proposing another engine edit. Full debug Rust, the CI Engine Budget and Academy end-to-end remain deferred to CI.
+
 ## Build Slices (Mechanism-Ordered, Riskiest First)
 
 ### Slice 1 — done (`f0d85ef17`); see Build progress.
@@ -1478,6 +1509,8 @@ Reconstruction matched the full vector in all nine 8/16/32-Clone cells. Addition
 ### Slice 27 — done (`1880f6dac`). Borrowing fixed mana sources saved 2.78% on cold priority at 32 Clones and preserved every measured payment witness.
 
 ### Slice 28 — done (`b72c26322`). Reusing the layer board’s ability classification saved 4.61% on cold priority at 32 Clones with two Swamps.
+
+### Slice 29 — rejected (`531aefec1`, reverted in `fc4d1efac`). Root-relative failure keys reduced cold priority instructions 2.10% at 32 Clones and increased both curated controls in both run orders.
 
 ---
 
