@@ -5,3 +5,5 @@ For the corrected run, Colab refused the allocation and the shared Etude server 
 Use the first v3 eager update of seed 40901 for the fixed inputs. Retain calls 0, 31 and 127, the first learner minibatch and its initial raw weights. Sample 2% of games to give the replay check completed games from this single update. Bound the next allocation to one hour and USD 1.50 inside the existing USD 9 experiment ceiling.
 
 The cleanup uses a local child process for the memory sampler and CPU captures for parity checks. The frozen L4 receipts supply the CUDA measurements.
+
+The publish sync inherited ML research workflow edits from local `main`. Match those paths to the GitHub base in a new commit so the CUDA review stays scoped and the frozen experiment commits keep their identities.
