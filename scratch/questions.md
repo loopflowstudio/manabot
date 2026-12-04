@@ -1348,3 +1348,53 @@ native calculation? Taken as recommended (headless): yes, a per-owner count on
 `VisibleObjects`, keeping both encodings and the sampler's object identities.
 Alternative (Scene builds a v11 observation) passed over for per-decision cost
 and family coupling. Reversible; flagged for ship-review.
+
+## R18 verification
+
+The pass started at `3616028fc7f0754a0988ac2771f2111d6b89743e`. R17's
+compatibility results are recorded above. The directed R18 probe reproduced
+per-printing agreement and Scene pool ordering at the four review positions.
+
+| Position | Copies in both inputs |
+| --- | ---: |
+| Gather the White Lotus, before and after the first scry choice | 112 |
+| Bushwhack, during the search and after the shuffle | 0 / 94 |
+| Manifest Dread, opponent viewing the face-down permanent | 55 |
+| Secret of Bloodbending, controlled player's main phase with open decklists | 29, including 26 Islands |
+
+The controlled hand's eight remembered Islands were discounted once. With
+closed decklists, Bloodbending had no disclosed opposing count map and no
+Scene pool rows. In the Bushwhack search, the entitled viewer's count map was
+present and empty.
+
+A live Telepathy cast contradicts the assumption that the two tallies are
+interchangeable. Reproduce with
+`priority_root(("Telepathy",), ("Island",))` from
+`manabot.verify.text_observation`, then `choose(env, "(Telepathy)")` and
+`resolve(env)`. Read the opponent's `unseen_counts` and the Scene pool nodes
+with `viewer_owns == 0`. Before the cast both report 20 Islands and 20
+Telepathies. After resolution, the seven visible hand cards (five Islands,
+two Telepathies) are still in the v11 counts. Scene gives 15 Islands and 18
+Telepathies. The native v11 `decklists` rows carry the same 40-copy total.
+
+`Game::refresh_visible_cards` in `managym/src/flow/knowledge.rs` remembers
+decklist evidence under Telepathy while leaving `known_hand` empty.
+`unseen_objects` in `managym/src/flow/selection_sampling.rs` retains the
+entire opposing hand for the sampler. `Observation::unseen_counts` in
+`managym/src/agent/observation.rs` subtracts remembered minima from those
+objects. Scene's `zone_cards` in `managym/src/scene/objects.rs` also removes
+exactly visible hand cards, discounting the overlap with remembered minima.
+Using either tally in both readers would change one family's inputs. The
+implementation stopped at this counterexample for review and realignment.
+
+| Check | Result | Wall time |
+| --- | --- | ---: |
+| Four directed parity probes and the closed-decklist case | Passed | 2.61 s |
+| Telepathy probe including packed v11 rows | Reproduced the divergence | 1.73 s |
+| Debug Rust concealed-manifest Scene equality | Passed | 0.19 s |
+| Debug Rust ordered-library hidden-world sampling | Passed | 0.63 s |
+| Pinned pilot, package boundaries and Telepathy capture/replay | 54 passed | 30.28 s |
+| Public API snapshot | Passed | 2.35 s |
+| Diff verifier from the pass start | Selected zero checks for the notes diff | 0.31 s |
+
+The probes used the extension rebuilt in R17. Rental spend was USD 0.

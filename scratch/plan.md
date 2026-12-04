@@ -80,41 +80,21 @@ Review `31eaa5ed2` (page `scratch/concept-review.html`) met all three R17
 targets: ledger integrated and extension rebuilt, champion vocabulary binds,
 pinned pilot / mixed replay / public contract pass.
 
-## R18 one owner for disclosed unseen counts (next pass)
+## R18 disclosed unseen counts (stopped for review)
 
-Review `31eaa5ed2` finding (Fix here): Scene's pool tally
-(`managym/src/scene/objects.rs:77-90`) and v11's
-`Observation::unseen_counts` (`managym/src/agent/observation.rs:1482-1502`)
-both compute which copies of a disclosed deck remain unseen. The review found
-they agree per printing on Gather the White Lotus (scry), Bushwhack (search),
-Manifest Dread and Secret of Bloodbending positions, so this is a
-simplification, not a behavior fix. Choice (headless, recommended; for
-review): put the per-owner count on `VisibleObjects`
-(`managym/src/flow/selection_sampling.rs`) and have both callers read it;
-alternative of Scene building a whole v11 observation was passed over because
-it adds work to every decision and couples the families. The raw
-`unseen_objects` stays for hidden-world sampling (needs physical objects and
-pins).
+The four positions from review `31eaa5ed2` still agree per printing. A
+Telepathy cast with open decklists disproved the proposed behavior-preserving
+move to `VisibleObjects`. v11 counts the full opposing hand and subtracts
+remembered hand minima, which stay empty when Telepathy exposes the hand.
+Scene excludes the seven exact visible cards. The resulting opponent counts
+are 40 for v11 and 33 for Scene. [Reproduction and checks](questions.md#r18-verification).
 
-## Review targets
-
-1. One native function on `VisibleObjects` returns disclosed unseen counts by
-   printing per owner; `Observation::unseen_counts` and Scene's pool nodes
-   both read it, and the Scene-side tally loop is gone.
-2. Absent (closed decklist) and empty (entitled viewer searching, Bushwhack)
-   pools stay distinct; Scene pool-row order and the face-down no-identity
-   case (`scene/tests.rs::concealed_manifest_has_the_same_scene_for_different_printings`)
-   are unchanged; remembered-hand copies are discounted once (Bloodbending: 29,
-   not 13).
-3. A directed test compares both readers' per-printing counts at the four live
-   positions above (scry, search, manifest, hand control); the pinned pilot
-   and `flow/resolution_tests.rs::own_ordered_library_top_survives_hidden_world_sampling`
-   still pass; debug Rust checks per CLAUDE.md.
-
-After R18: Done when 1–10 are met with the SMALL and MEDIUM evidence; the next
-step is compress. v11 stays the frontier default. CUDA timing of the batched
-scorer and an equal-time training comparison are deferred (research outcome,
-not this Task).
+Review and realign the count contract before compress. Reconcile the Scene
+pool's exact visibility with the promise to preserve existing v11 inputs
+before either reader adopts a shared tally. Hidden-world sampling still needs
+the physical objects and pins from `unseen_objects`. v11 stays the frontier
+default. CUDA timing of the batched scorer and an equal-time training
+comparison remain deferred.
 
 ## Outcome
 
