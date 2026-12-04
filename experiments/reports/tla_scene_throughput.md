@@ -173,6 +173,19 @@ startup fits its USD 2.45 per-run cap. The four windows reserve up to
 USD 9.80 after the completed smoke. The Etude limit covers USD 10.00 of
 training plus USD 0.20 from timing. The actual active clocks govern pairing.
 
+All four strength runs completed on December 4 UTC at `25f1c26f513f`. Etude
+delivered all 360 positive raw milestones. Each final checkpoint matched its
+recorded digest and byte count, and RunPod confirmed deletion of the four
+dedicated rentals. After training, Etude estimated cumulative launcher spend
+of USD 2.36, including timing and the smoke.
+
+| Run | Final raw checkpoint | Active seconds | Learner transitions | Raw SHA-256 |
+| --- | ---: | ---: | ---: | --- |
+| `scene@60903` | u500 | 4,102.43 | 1,296,233 | `4493bd592d9f58ba7d1bff3785103402493903033078ad8f4c37fb8aabe36b21` |
+| `scene@60904` | u500 | 4,692.12 | 1,295,095 | `1d02babb89b0b1ede8c3d3ed6f7adbea3432f83f832e8005185172f8da129a9c` |
+| `v11@60903` | u400 | 4,387.57 | 1,104,687 | `1075de83d16c38a851947cef700c302fc311fbe0817f302c3347c7a6a094f12a` |
+| `v11@60904` | u400 | 4,555.33 | 1,120,892 | `2aa13d8208f6860d413afce0ffb8184aba1d6c89530aebf2cd31809bc072129a` |
+
 ## Scoring
 
 Every strength panel uses one frozen list of 64 deck-disjoint held-out TLA
@@ -204,6 +217,20 @@ every v11 anchor, including its active clock, Scene's last active clock, and
 the reason for any missing partner. The Etude curves select each seed's fixed
 deal seatings. When two panel points name the same checkpoint pair, Etude
 plays each deal once.
+
+### Equal-time admission
+
+Three of four anchors have Scene partners. Seed 60903's Scene run reached
+93.5% of its v11 u400 budget at u500, below the 95% admission floor. Both
+equal-update comparisons have their u400 checkpoints. Playing-strength
+scores are pending.
+
+| Seed | v11 anchor | v11 raw checkpoint | Scene raw checkpoint | Last Scene clock | Admission |
+| --- | --- | --- | --- | ---: | --- |
+| 60903 | u200 | u200 at 2,201.68 s, `46adc2707747692f573456c91f8887cc9ba18d06bb7316b6191790b4b2f74a8f` | u250 at 2,188.08 s, `0800ea28fef53dcc6e1b6789f4ecd3b4df3a9977204ae0441eb187aaf81684bd` | 4,102.43 s | Admitted |
+| 60903 | u400 | u400 at 4,387.57 s, `1075de83d16c38a851947cef700c302fc311fbe0817f302c3347c7a6a094f12a` | Missing | 4,102.43 s | No Scene raw milestone in the 5% window |
+| 60904 | u200 | u200 at 2,486.64 s, `9b64522bbfabaf2e60acfdc478b06e21aa3029fc260e7711136056e6b900a890` | u235 at 2,444.76 s, `573c76d680eb22a763399f49d076f1c637487438180b07d15c86872fde1947d8` | 4,692.12 s | Admitted |
+| 60904 | u400 | u400 at 4,555.33 s, `2aa13d8208f6860d413afce0ffb8184aba1d6c89530aebf2cd31809bc072129a` | u480 at 4,541.93 s, `3bdaf55fe944cb5fdb495d8e08f9b89758cc927b8c6929b20f8464cd8e1e4690` | 4,692.12 s | Admitted |
 
 ## Running
 

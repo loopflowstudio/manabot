@@ -30,18 +30,18 @@ From the concept review at `99edbc42a` (`scratch/concept-review.html`). The next
 - **1c** `01c7b73f3`/`7c1d3b447` L4 timing on `tla_scene_throughput/timing@60901` (launch `a39391a7dee2`); target met; rental gone.
 - **Realign (this step):** retired runtime passes; corrected `manabot/backends/README.md` (no shared chunked GRU or Scene `lookup` claims) and the report's head-width sentence.
 
-- **2** `25f1c26f5` fixes the Scene ceiling at u500, shares identical matches across fixed-seating curves, and writes every equal-time anchor's admission row. The synced L4 smoke delivered u10, passed BF16 parity and replay, and measured 22.40 active seconds/update over u6–u10. Etude queued both fresh seed pairs on `25f1c26f513f2f0b688a126167325a81aac36ebe`; training delivery and rental cleanup are pending.
+- **2** `25f1c26f5` fixes the Scene ceiling at u500, shares identical matches across fixed-seating curves, and writes every equal-time anchor's admission row. The synced L4 smoke and all four strength runs delivered, and RunPod confirmed rental deletion. The two u200 anchors and seed 60904's u400 anchor admitted partners. Seed 60903's u400 anchor is missing a partner because Scene u500 reached 93.5% of its budget. Training receipts and active clocks are in the report.
 
 ### Pass 3: score and publish
 
-Confirm the four strength runs are terminal and their rentals are deleted. Score
-the delivered raw milestones at `25f1c26f5` on Torch CPU float32. Read the
-admission rows with `equal_time_table` in `experiments/tla_scene_throughput.py`
-and fill `experiments/reports/tla_scene_throughput.md` with the equal-time,
-equal-update and `native-v4` scores, each matchup's receipts and launcher spend.
+Score the delivered raw milestones from `r2://manabot/jobs` at `25f1c26f5`
+on Torch CPU float32. Use the frozen scoring source after any graph sync.
+Fill `experiments/reports/tla_scene_throughput.md` with the equal-time,
+equal-update and `native-v4` scores and each matchup's receipts. The admission
+table and launcher spend after training are already in the report.
 Resample complete four-leg deal means with `bootstrap_mean_interval` from
-`manabot/eval/results.py` and report each seed separately. Use surviving raw
-milestones and show missing anchors if a run stops early.
+`manabot/eval/results.py` and report each seed separately. Seed 60903's u400
+time anchor remains missing under the frozen rule.
 
 ## Equal-time comparison design (`experiments/tla_scene_throughput.py`)
 
