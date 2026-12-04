@@ -54,3 +54,10 @@ needs a matched local timing. A prepare call without a layout uses the
 model device's one-row entry, which on CUDA now means bucketed live tokens
 (fast by default) where an unflagged model used to pad. A v11 layout passed
 to a Scene policy is ignored; Scene rows have one layout.
+
+Pass 6: the bf16 full-gradient cosine gate stays as it was, although it
+fails on low-signal minibatches for every layout (w160 minibatch 44:
+reference norm 0.022, 24× below median, cosine 0.21–0.55). The default
+eight minibatches pass. A replacement would gate error norm against the
+capture's median gradient norm, but that changes the gradient gate, which
+pass 6 did not set out to do. It needs its own decision.

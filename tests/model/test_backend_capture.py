@@ -2,12 +2,13 @@
 
 import json
 from pathlib import Path
+from typing import Any
 
 import numpy as np
 import pytest
 import torch
 
-from manabot.backends import resolve
+from manabot.backends import parity, resolve
 from manabot.backends.parity import (
     check,
     installed_backends,
@@ -248,3 +249,29 @@ def test_nonfinite_collection_output_cannot_pass(
     )
     assert "nonfinite collection value" in str(report.execution_error)
     assert "execution" in report.failures()
+
+
+def test_loss_arithmetic_catches_a_backend_loss_bug(
+    captured: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    """A loss that disagrees with the reference objective on the backend's own
+    forward outputs fails the arithmetic gate, which every precision applies."""
+    loss = parity.minibatch_loss
+
+    def inflated(*args: Any) -> Any:
+        value = loss(*args)
+        # Only the tested policy's rows are bucketed; the reference runs PADDED.
+        return value * 1.01 if args[3].bucket_needs is not None else value
+
+    monkeypatch.setattr(parity, "minibatch_loss", inflated)
+    report = check(
+        captured / "initial.pt",
+        captured,
+        1,
+        1,
+        backend_name="torch",
+        layout=layout(bucketed=True),
+        threads=1,
+    )
+    assert report.forward_logits <= parity.TOLERANCES["float32"].logits
+    assert "learner loss arithmetic" in report.failures()

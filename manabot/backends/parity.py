@@ -15,6 +15,15 @@ gradient cosines above the rounding-noise floor. Bfloat16 checks the full
 gradient cosine and records the per-tensor cosines and Adam difference as
 diagnostics. Use `--precision bfloat16` with MLX or Torch MPS/CUDA.
 
+Loss differences are relative to the reference's policy and critic term
+magnitudes, not to their sum: the two terms often nearly cancel, so the
+summed loss can sit close to zero. "Loss arithmetic" feeds the backend's own
+forward outputs through the reference objective, isolating the backend's
+loss from its forward; every precision gates it. The end-to-end loss also
+carries forward rounding, which in bfloat16 moves the critic term by up to
+a fifth of itself on unchanged layouts, so bfloat16 reports it as a
+diagnostic and relies on the forward-output and gradient gates.
+
 `--json` writes one report per backend. The CLI exits 0 on agreement, 1 on
 a failed check and 2 for an invalid input or unavailable execution target.
 """
@@ -112,7 +121,8 @@ class Tolerances:
 
     logits: float
     values: float
-    loss: float
+    loss: float | None  # end-to-end; None reports it as a diagnostic
+    arithmetic: float  # loss on the backend's own forward outputs
     cosine: float
     cosine_scope: Literal["per_tensor", "full_gradient"]
     step: float | None
@@ -125,11 +135,14 @@ TOLERANCES: dict[Precision, Tolerances] = {
         LOGIT_TOLERANCE,
         LOGIT_TOLERANCE,
         LOSS_TOLERANCE,
+        LOSS_TOLERANCE,
         COSINE_TOLERANCE,
         "per_tensor",
         STEP_PARAMETER_TOLERANCE,
     ),
-    "bfloat16": Tolerances(1e-3, 1e-2, 1e-2, 0.99, "full_gradient", None),
+    "bfloat16": Tolerances(
+        1e-3, 1e-2, None, LOSS_TOLERANCE, 0.99, "full_gradient", None
+    ),
 }
 
 
@@ -159,42 +172,111 @@ def minibatch_loss(
     The same `minibatch_objective` the update trains, over the backend's own
     `rl` functions, with the checkpoint's configured critic.
     """
-    rl, to_device = module.rl, module.arrays.from_numpy
-    device = learner.device
-    valid = rl.legal_mask(to_device(batch.legal, device))
-    constants = {
-        "actions": to_device(targets.actions.astype(np.int64), device),
-        "advantages": to_device(targets.advantages, device),
-        "value_targets": to_device(targets.value_targets, device),
-        "behavior_logs": to_device(targets.behavior_logs, device),
-        "reference": to_device(targets.reference, device),
-        "actor_mask": to_device(targets.actor_mask.astype(bool), device),
-    }
-
-    if isinstance(policy, torch_backend.policy.ActorCritic):
-        policy.train()
-        device_batch = on_device(batch, device)
-    else:
-        device_batch = batch
+    device_batch = _device_batch(policy, batch, learner.device)
 
     def objective() -> tuple[Any, ...]:
         with learner.forward_precision():
             logits, values = policy.forward_distribution(device_batch)
-        return minibatch_objective(
-            rl,
+        return _objective(
+            module,
+            learner.device,
             module.arrays.float32(logits),
             module.arrays.float32(values),
-            valid,
-            **constants,
+            batch.legal,
+            targets,
+            settings,
             categorical=policy.config.value_kind == "categorical_wdl",
-            clip=settings.clip,
-            collection_kl=settings.collection_kl,
-            tau=settings.tau,
-            reference_forward_kl=settings.reference_forward_kl,
-            logit_z_loss=settings.logit_z_loss,
         )
 
     return learner.loss(objective)[0]
+
+
+def _device_batch(policy: ParityPolicy, batch: Prepared, device: str) -> Prepared:
+    if isinstance(policy, torch_backend.policy.ActorCritic):
+        policy.train()
+        return on_device(batch, device)
+    return batch
+
+
+def _objective(
+    module: UpdateBackend,
+    device: str,
+    logits: Any,
+    values: Any,
+    legal: np.ndarray,
+    targets: Targets,
+    settings: Settings,
+    *,
+    categorical: bool,
+) -> tuple[Any, Any, Any]:
+    """`minibatch_objective` on float32 forward outputs: (loss, policy, critic)."""
+    rl, to_device = module.rl, module.arrays.from_numpy
+    return minibatch_objective(
+        rl,
+        logits,
+        values,
+        rl.legal_mask(to_device(legal, device)),
+        actions=to_device(targets.actions.astype(np.int64), device),
+        advantages=to_device(targets.advantages, device),
+        value_targets=to_device(targets.value_targets, device),
+        behavior_logs=to_device(targets.behavior_logs, device),
+        reference=to_device(targets.reference, device),
+        actor_mask=to_device(targets.actor_mask.astype(bool), device),
+        categorical=categorical,
+        clip=settings.clip,
+        collection_kl=settings.collection_kl,
+        tau=settings.tau,
+        reference_forward_kl=settings.reference_forward_kl,
+        logit_z_loss=settings.logit_z_loss,
+    )
+
+
+def reference_objective(
+    logits: np.ndarray,
+    values: np.ndarray,
+    legal: np.ndarray,
+    targets: Targets,
+    settings: Settings,
+    *,
+    categorical: bool,
+) -> tuple[float, float, float]:
+    """The float32 Torch objective on given forward outputs: (loss, policy, critic).
+
+    Rows and actions beyond the reference's `legal` shape are dropped, so a
+    backend whose own loss reads padded rows or offers disagrees with it.
+    """
+    rows, actions = legal.shape
+    logits = np.where(legal, logits[:rows, :actions], 0.0).astype(np.float32)
+    with torch.no_grad():
+        terms = _objective(
+            torch_backend,
+            "cpu",
+            torch.from_numpy(logits),
+            torch.from_numpy(np.ascontiguousarray(values[:rows], dtype=np.float32)),
+            legal,
+            targets,
+            settings,
+            categorical=categorical,
+        )
+    loss, policy, critic = (float(term) for term in terms)
+    return loss, policy, critic
+
+
+def forward_distribution(
+    backend: UpdateBackend,
+    policy: ParityPolicy,
+    learner: ParityLearner,
+    batch: Prepared,
+) -> tuple[np.ndarray, np.ndarray]:
+    """The learner's training forward as host float32 (logits, critic outputs)."""
+    device_batch = _device_batch(policy, batch, learner.device)
+    with torch.no_grad(), learner.forward_precision():
+        logits, values = policy.forward_distribution(device_batch)
+    arrays = backend.arrays
+    return (
+        arrays.to_numpy(arrays.float32(logits)),
+        arrays.to_numpy(arrays.float32(values)),
+    )
 
 
 @dataclass
@@ -218,7 +300,9 @@ class Report:
     forward_logits: float = 0.0
     forward_logits_relative: float = 0.0
     forward_values: float = 0.0
+    # Loss differences over the reference's |policy| + |critic| term magnitudes.
     loss_relative: float = 0.0
+    loss_arithmetic: float = 0.0
     gradient_min_cosine: float = 1.0
     gradient_worst: str = ""
     gradient_tensors: int = 0
@@ -306,9 +390,21 @@ class Report:
             ("forward values", self.forward_values, tolerance.values),
             ("collection logits", self.collection_logits, tolerance.logits),
             ("collection values", self.collection_values, tolerance.values),
-            ("learner loss", self.loss_relative, tolerance.loss),
+            ("learner loss arithmetic", self.loss_arithmetic, tolerance.arithmetic),
         ):
             checks.append((name, f"Δ {value:.3g} (tol {limit:g})", value <= limit))
+        checks.append(
+            (
+                "learner loss",
+                f"Δ {self.loss_relative:.3g} "
+                + (
+                    f"(tol {tolerance.loss:g})"
+                    if tolerance.loss is not None
+                    else "(diagnostic; includes forward rounding)"
+                ),
+                tolerance.loss is None or self.loss_relative <= tolerance.loss,
+            )
+        )
         if tolerance.cosine_scope == "per_tensor":
             checks.append(
                 (
@@ -587,8 +683,21 @@ def compare(
         reference_policy = reference_learner.agent
         reference_batch = reference_policy.prepare(obs, layout=InferenceLayout.PADDED)
         valid = reference_batch.legal
+        categorical = reference_policy.config.value_kind == "categorical_wdl"
         with torch.no_grad():
             logits, values = reference_policy(on_device(reference_batch, "cpu"))
+            reference_logits, reference_critic = reference_policy.forward_distribution(
+                on_device(reference_batch, "cpu")
+            )
+        _, reference_policy_term, reference_critic_term = reference_objective(
+            reference_logits.numpy(),
+            reference_critic.numpy(),
+            valid,
+            targets,
+            settings,
+            categorical=categorical,
+        )
+        term_scale = max(abs(reference_policy_term) + abs(reference_critic_term), 1e-12)
         loss = minibatch_loss(
             torch_backend,
             reference_policy,
@@ -606,12 +715,18 @@ def compare(
         port_logits, port_values = evaluate(port, policy, learner, batch, report)
         port_loss = minibatch_loss(port, policy, learner, batch, targets, settings)
         loss_value = float(port.arrays.to_numpy(port_loss))
+        own_loss, _, _ = reference_objective(
+            *forward_distribution(port, policy, learner, batch),
+            valid,
+            targets,
+            settings,
+            categorical=categorical,
+        )
         grads = learner.gradients(port_loss)
         absolute, relative = _legal_difference(port_logits, logits.numpy(), valid)
         value_difference = float(np.abs(port_values - values.numpy().reshape(-1)).max())
-        loss_relative = abs(loss_value - reference_loss) / max(
-            abs(reference_loss), 1e-12
-        )
+        loss_relative = abs(loss_value - reference_loss) / term_scale
+        loss_arithmetic = abs(loss_value - own_loss) / term_scale
         agreement = gradient_agreement(grads, expected)
         if not np.isfinite(
             [
@@ -619,6 +734,7 @@ def compare(
                 relative,
                 value_difference,
                 loss_relative,
+                loss_arithmetic,
                 agreement.cosine,
                 agreement.min_cosine,
             ]
@@ -634,7 +750,10 @@ def compare(
             "values": value_difference,
             "loss_torch": reference_loss,
             "loss_backend": loss_value,
+            "loss_policy_torch": reference_policy_term,
+            "loss_critic_torch": reference_critic_term,
             "loss_relative": loss_relative,
+            "loss_arithmetic": loss_arithmetic,
             "gradient_cosine": agreement.cosine,
             "gradient_min_cosine": agreement.min_cosine,
             "gradient_worst": agreement.worst,
@@ -644,6 +763,7 @@ def compare(
         report.forward_logits_relative = max(report.forward_logits_relative, relative)
         report.forward_values = max(report.forward_values, value_difference)
         report.loss_relative = max(report.loss_relative, loss_relative)
+        report.loss_arithmetic = max(report.loss_arithmetic, loss_arithmetic)
         report.gradient_tensors = len(grads)
         report.gradient_both_zero = max(report.gradient_both_zero, agreement.both_zero)
         report.gradient_cosine = min(report.gradient_cosine, agreement.cosine)
@@ -674,6 +794,7 @@ def compare(
         print(
             f"{report.backend} minibatch {meta['index']:3d}  B {row['B']:3d}  logits {absolute:.1e}  "
             f"values {value_difference:.1e}  loss {loss_relative:.1e}  "
+            f"arithmetic {loss_arithmetic:.1e}  "
             f"min cosine {agreement.min_cosine:.6f} ({agreement.worst})",
             flush=True,
         )

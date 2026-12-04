@@ -325,13 +325,20 @@ def test_half_parity_uses_measured_dtype_tolerances() -> None:
         gradient_cosine=tolerance.cosine + 0.0001,
         forward_logits=tolerance.logits / 2,
         forward_values=tolerance.values / 2,
-        loss_relative=tolerance.loss / 2,
+        loss_arithmetic=tolerance.arithmetic / 2,
+        # Bfloat16 forward rounding moves the end-to-end loss; it is reported only.
+        loss_relative=1.0,
     )
+    assert tolerance.loss is None
     assert report.failures() == []
     report.forward_logits = tolerance.logits * 2
-    report.loss_relative = tolerance.loss * 2
+    report.loss_arithmetic = tolerance.arithmetic * 2
     report.gradient_cosine = tolerance.cosine - 0.01
-    assert set(report.failures()) == {"forward logits", "learner loss", "full gradient"}
+    assert set(report.failures()) == {
+        "forward logits",
+        "learner loss arithmetic",
+        "full gradient",
+    }
     report.step_parameter_max_abs = float("nan")
     assert "finite clipped Adam step" in report.failures()
 

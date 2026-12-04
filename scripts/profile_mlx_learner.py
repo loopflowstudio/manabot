@@ -27,7 +27,7 @@ import numpy as np
 from manabot.backends import resolve
 from manabot.backends.mlx.learner import Learner
 from manabot.backends.mlx.policy import ObjectAttention
-from manabot.backends.parity import TOLERANCES, minibatch_loss, minibatches
+from manabot.backends.parity import minibatch_loss, minibatches
 from manabot.policy.inference import InferenceLayout
 from manabot.policy.protocol import Precision, Settings, Targets
 from manabot.policy.spans import PolicyObservation
@@ -121,7 +121,7 @@ def profile_step(
             times[mode] = (perf_counter() - start) * 1000
             losses.append(float(loss))
     # Repeated ordinary bfloat16 losses can differ at identical weights.
-    rtol = TOLERANCES["bfloat16"].loss if policy.precision == "bfloat16" else 1e-6
+    rtol = 1e-2 if policy.precision == "bfloat16" else 1e-6
     np.testing.assert_allclose(
         losses, losses[-1], rtol=rtol, atol=1e-7, equal_nan=False
     )

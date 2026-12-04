@@ -131,6 +131,10 @@ MTG-689 (PR #738, open) compiles `ActorCritic._forward_distribution_body` with I
 
 5. **Compiled Torch is one switch (see direction.md).** Training and evaluation share the compiled forward, so turning on `torch.compile` for evaluation means setting one bit (`compiled: bool` on `InferenceExecution`/`load_evaluator`, default off). The bit uses the same compile helper as training (MTG-689's `manabot/backends/torch/compile.py`, PR #738) and does not grow a second wrapper. Whichever of #736 and #738 lands second wires it up. #738 also adds a two-tier portable Inductor cache (`manabot/backends/torch/compile_cache.py`, R2 then `~/.cache/manabot/torch-compile/`) behind `ActorCritic._compile_forward`; the evaluation bit calls that same entry so every CUDA inference path shares the cache. Large Etude evaluations of big runs set it. Keep the design open to reusing one compiled model per architecture across checkpoints.
 
+## Pass 6: MLX bf16 bucketed loss gap (direction 2026-12-04)
+
+**Built · see commit "Gate parity on loss arithmetic".** The gap was not a bug. Over 48 w160 minibatches the bf16 padded layout misses the old 0.01 gate by more (0.154) than the batched entry does (0.052). All of the difference is in the critic term (bf16 outputs within the value gate); the policy term agrees to 1e-4. Loss arithmetic (MLX's loss against the float32 objective on MLX's own outputs) is ≤1.8e-5. Parity now divides loss differences by |policy|+|critic| and gates loss arithmetic at 0.1% in both dtypes. Bf16 reports the end-to-end loss. Finding outside this pass: the bf16 full-gradient cosine fails on near-zero-gradient minibatches for every layout (see questions). Report: `eval_throughput.md#mlx-bfloat16-learner-loss-mtg-693`; receipts `.runs/mtg693/mlx-bf16-loss/`.
+
 ## Delete — do not maintain
 
 - The arena-only padded projection in `manabot/eval/agents.py` and per-caller reconstruction of an already admitted policy's execution settings.

@@ -148,8 +148,9 @@ including the current entries, failed only the learner-loss gate. Width 64
 is below the bf16 floor of 160. At width 160 in bfloat16, every layout passed
 the logit and value gates (legal logits within 8.4e-5). The learner loss
 differed by 0.0083 unbucketed and 0.031 with bucketed shapes, against a 0.01
-gate. The current batched entry and bucketed live tokens failed equally, so
-the gap comes from bucketed learner preparation, not from live tokens.
+gate. Over more minibatches the padded layout misses that gate too; the gap is
+bfloat16 critic rounding, not bucketing
+([MLX bfloat16 learner loss](#mlx-bfloat16-learner-loss-mtg-693)).
 
 Median host preparation plus MLX forward per call over six interleaved
 repeats, in milliseconds:
@@ -167,6 +168,57 @@ Live tokens differ from the batched entry by −6% to +6%, with no consistent
 direction. Both compact layouts are 2.2–4.1× faster than padded. These
 shapes are much smaller than recipe models (eight attention layers, hundreds of
 streams), so the comparison does not rule out a gain at recipe size.
+
+### MLX bfloat16 learner loss (MTG-693)
+
+The bucketed learner-loss miss above is not a bucketing bug. Bfloat16 moves
+the critic term on every layout, and the end-to-end gate measured that motion
+against a loss whose policy and critic terms nearly cancel. The parity check
+now gates loss arithmetic and reports the end-to-end loss in bfloat16.
+
+The comparison used the same captures, 48 learner minibatches of 16 rows each
+and the padded float32 CPU Torch reference. Each layout's loss is split into
+its policy and critic terms. Differences are relative to the reference's
+|policy| + |critic| term magnitudes, so near-zero summed losses do not inflate
+them. "Arithmetic" feeds the MLX forward outputs through the float32 Torch
+objective and compares the result with MLX's own loss. Peak RSS was 0.8 GB.
+
+| Width | MLX layout | Loss | Critic term | Policy term | Arithmetic | Loss, old gate |
+|---|---|---:|---:|---:|---:|---:|
+| 64 | float32, every layout | ≤ 3.1e-6 | ≤ 2.1e-6 | 6.9e-6 | ≤ 2.7e-6 | ≤ 1.1e-5 |
+| 64 | bfloat16 padded | 0.013 | 0.037 | 2.8e-4 | 3.1e-6 | 0.050 |
+| 64 | bfloat16 batched entry | 0.023 | 0.050 | 2.8e-4 | 3.2e-6 | 0.077 |
+| 160 | float32, every layout | ≤ 7.7e-6 | ≤ 6.9e-6 | 2.5e-5 | ≤ 6.1e-6 | ≤ 3.2e-5 |
+| 160 | bfloat16 padded | 0.043 | 0.217 | 1.1e-4 | 1.8e-5 | 0.154 |
+| 160 | bfloat16 batched entry | 0.016 | 0.118 | 1.0e-4 | 1.8e-5 | 0.052 |
+
+The one-row entry matched padded, and bucketed live tokens matched the batched
+entry. The critic and policy columns are relative to their own reference terms.
+The old gate divided by the summed loss.
+
+- The policy term agrees to 1e-4 in every bfloat16 layout. All of the gap is
+  in the critic term, whose bfloat16 outputs differ by at most 0.006, within
+  the 0.01 value gate.
+- At width 160 the padded layout is further from float32 than the batched
+  entry. The earlier four-minibatch result happened to pick minibatches where
+  the reverse held.
+- Arithmetic stays at 1.8e-5 or less in both dtypes, so MLX computes the
+  objective correctly on whatever forward outputs it produces.
+
+The parity check (`manabot/backends/parity.py`) now gates loss arithmetic at
+0.1% in both dtypes. A loss that reads padded rows or normalizes over the
+wrong count moves it by order one. A test inflates the tested backend's loss
+by 1% and the gate fails. Float32 still gates the end-to-end loss at 0.1%;
+bfloat16 reports it. Logit, value and gradient gates are unchanged.
+
+The full-gradient cosine gate shows the same weakness and is unchanged. Over
+48 minibatches at width 160, bfloat16 cosines fall to 0.55 with the one-row
+entry and 0.21 with the batched entry. Both minima come from minibatch 44,
+whose reference gradient norm (0.022) is 24× below the median (0.53). The
+error norm there (0.020–0.026) matches the absolute error elsewhere. Median
+relative gradient error is 3.8% one-row and 3.1% batched. At width 64 every
+bfloat16 layout reaches 0.957. Default eight-minibatch runs pass. Scripts and
+receipts: `.runs/mtg693/mlx-bf16-loss/`.
 
 ## Etude synchronous worker smoke (MTG-527, November 29, 2026)
 

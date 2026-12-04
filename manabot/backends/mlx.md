@@ -506,9 +506,18 @@ uses the same half-precision gates, see [parity check](README.md#parity-check)):
 uv run --extra mlx python -m manabot.backends.parity capture/initial.pt --capture capture --backend mlx --precision bfloat16 --bucketed
 ```
 
-| Precision | Legal logits, max absolute | Values, max absolute | Loss, relative | Full-gradient cosine |
+| Precision | Legal logits, max absolute | Values, max absolute | Loss arithmetic | Full-gradient cosine |
 |---|---:|---:|---:|---:|
-| bfloat16 | 0.001 | 0.01 | 1% | ≥ 0.99 |
+| bfloat16 | 0.001 | 0.01 | 0.1% | ≥ 0.99 |
+
+Loss differences are relative to the reference's policy plus critic term
+magnitudes. Loss arithmetic feeds the backend's own forward outputs through
+the float32 reference objective, so it catches a loss that reads padding or
+normalizes over the wrong rows while ignoring forward rounding. The
+end-to-end loss difference is reported, not gated, in bfloat16: on unchanged
+padded layouts, bfloat16 critic outputs within the 0.01 value gate move the
+critic term by up to 22% and the loss by up to 4% of the term magnitudes
+([MLX bfloat16 learner loss](../../experiments/reports/eval_throughput.md#mlx-bfloat16-learner-loss-mtg-693)).
 
 `MLXBackend.load` accepts optional `device` and `precision` (defaulting to
 `mps` and the backend's configured precision) and places
@@ -534,5 +543,5 @@ gate or trains equivalently. Float32 passed each real-capture check below. Half 
   the relative-loss gate, on near-zero losses.
 
 The [report's QA table](../../experiments/reports/mps_retest.md#later-small-capture-qa-2026-11-13)
-has each measurement. Tolerances are unchanged, and the relative-loss gate has
-no absolute floor.
+has each measurement. Both loss failures came from the end-to-end loss gate
+that loss arithmetic has since replaced.

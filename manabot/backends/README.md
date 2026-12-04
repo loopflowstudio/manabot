@@ -623,6 +623,7 @@ torch  forward logits                           max |Δ| 4.8e-09 (tol 1e-4)  ok
 torch  forward values                           max |Δ| 1.8e-07 (tol 1e-4)  ok
 torch  collection logits                        max |Δ| 0.0e+00 (tol 1e-4)  ok
 torch  collection values                        max |Δ| 0.0e+00 (tol 1e-4)  ok
+torch  learner loss arithmetic                  Δ 0 (tol 0.001)  ok
 torch  learner loss                             rel Δ 0.0000% (tol 0.1%)  ok
 torch  gradient semantic_cards.token_embedding.weight min cosine 1.000000 over 169 tensors (tol 0.999)  ok
 mlx    clipped Adam weights                     max |Δ| 1.2e-07 (tol 1e-6)  ok
@@ -630,6 +631,7 @@ mlx    forward logits                           max |Δ| 5.9e-09 (tol 1e-4)  ok
 mlx    forward values                           max |Δ| 3.9e-07 (tol 1e-4)  ok
 mlx    collection logits                        max |Δ| 4.9e-09 (tol 1e-4)  ok
 mlx    collection values                        max |Δ| 2.7e-07 (tol 1e-4)  ok
+mlx    learner loss arithmetic                  Δ 2.7e-06 (tol 0.001)  ok
 mlx    learner loss                             rel Δ 0.0004% (tol 0.1%)  ok
 mlx    gradient extra_attention.5.mlp.layers.0.weight min cosine 1.000000 over 201 tensors (tol 0.999)  ok
 parity: pass (torch, mlx)
@@ -643,13 +645,16 @@ when decision memory is present). Both learners compute the production
 damped objective. After comparing one clipped Adam step, parity reloads the
 checkpoint on each side for the remaining comparisons.
 
-Float32 requires legal logits and critic values within 1e-4, relative loss
-within 0.1%, per-tensor gradient cosine of at least 0.999 and every post-step
+Float32 requires legal logits and critic values within 1e-4, the end-to-end
+loss and the loss arithmetic within 0.1% of the reference's policy plus critic
+term magnitudes, per-tensor gradient cosine of at least 0.999 and every post-step
 weight within 1e-6. Gradients below 1e-6 of the reference's global norm on
 both sides count as zero. A constant shift of all softmax inputs leaves its
 output unchanged, so policy-score and attention-key biases can have only
-rounding noise in their gradients. Bfloat16 uses a full-gradient cosine and
-calibrated forward and loss limits. [Compute precision guide](mlx.md#compute-precision)
+rounding noise in their gradients. Loss arithmetic compares the backend's loss with
+the reference objective applied to the backend's own forward outputs.
+Bfloat16 uses a full-gradient cosine, calibrated forward limits and the
+float32 loss-arithmetic limit; its end-to-end loss difference is a diagnostic. [Compute precision guide](mlx.md#compute-precision)
 
 To check a bucketed Torch MPS candidate in bfloat16, run
 
@@ -661,8 +666,9 @@ uv run --extra mlx python -m manabot.backends.parity capture/initial.pt --captur
 On the M1 w64l2 baseline capture, this command checked eight minibatches and
 eight collection calls. The bucketed Torch MPS forward ran in bfloat16 and
 the clipped Adam step was finite. The largest relative learner-loss difference
-was 3.63% against the 1% tolerance, so the command exited 1 and wrote
-`"failures": ["learner loss"]` to the report.
+was 3.63% against the 1% end-to-end tolerance then in force, so the command
+exited 1 and wrote `"failures": ["learner loss"]` to the report. Bfloat16 now
+reports that difference as a diagnostic and gates loss arithmetic instead.
 
 | Flag | Default | Effect |
 | --- | --- | --- |
