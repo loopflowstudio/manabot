@@ -39,12 +39,13 @@ defect, admitted cards whose review row is still open.
   cubes, Arena; sheets follow their host from `SHEETS`), `targets/<list>.tsv`
   (VOW, the 14 Standard sets, every Standard-era SPG and bonus-sheet list,
   Elemental/Crucible/Gaelaria) and
-  `review.jsonl` (judgment for every unbuilt VOW, Standard-set and cube
-  identity) are committed and checked offline in CI. Arena has a row in
-  `targets.tsv` and no membership file.
-- `card-implement.md` and `card-batch.md` read cohorts from `report --missing`
-  and `review.jsonl` and write no status. The November ledgers are no longer
-  edited.
+  `review.jsonl` (retained judgment for unbuilt VOW, Standard-set and cube
+  identities) are committed and checked offline in CI. Arena has a row in
+  `targets.tsv` and no membership file. Review for the 329 VOW and TRK
+  identities with no retained judgment is deferred.
+- `card-implement.md` and `card-batch.md` read judgment from `report --missing`
+  and use the Oracle ID to edit or remove a row in `review.jsonl`. The
+  November ledgers are frozen.
 - A one-time comparison of `report` against the FDN (closed) and HOB (open)
   November ledgers shows the conversion lost no judgment, and `report --set fdn`
   shows Demonic Pact (`ori.demonic_pact`) and Maze's End (`dgm.mazes_end`)
@@ -157,6 +158,10 @@ with no network and no Rust build.
   *Alternatives:* keep the bulk override (1b) or add a stale-list problem (1c);
   keep 34 rows (2b) — passed over because each leaves one fact with two
   writers. Reversible: no batch has edited the records yet.
+- **Older bulk snapshots may lack dates for committed members.** Keep the
+  identity counts and show `dates unavailable` in New and Reprinted when
+  classification is incomplete. Only `refresh` resolves pinned sheet
+  printing IDs.
 - **Companion-product Standard cards: table count, problem only for new
   cards** (question 3a). `standard_outside_targets` fires only when the
   identity's `first_paper` is not earlier than the host's release.
@@ -174,8 +179,8 @@ with no network and no Rust build.
 - **Modified:** `scripts/cards/refresh_printings.py` (reads
   `limited_sheets.py`, same output); `.lf/skills/card-implement.md` (line 36:
   stop updating the set ledger; remove the built card's `review.jsonl` row) and
-  `.lf/skills/card-batch.md` (step 1: read `report --missing` and
-  `review.jsonl`); `.github/ci/select-tests.sh` and
+  `.lf/skills/card-batch.md` (step 1: read `report --missing`);
+  `.github/ci/select-tests.sh` and
   `tests/infra/test_ci_selection.py` (route `scripts/cards/*` and the records
   to `python_unit`); `managym/cards/tests/cards/README.md` Coverage section
   (lines ~100–101) points at `scripts/cards/coverage.py`; a frozen-history
@@ -297,13 +302,27 @@ editing frozen snapshots.
   and are admitted, with 484 verified including Demonic Pact and Maze's End.
   The November ledger data and December snapshot match main byte for byte.
 
-- **Pass 3 (next):** settle record ownership from concept review 2 — committed
-  membership in both modes, sheets derived from `SHEETS` (19-row
-  `targets.tsv`, `refresh` stops rewriting it, `ADJACENT` sheet codes gone),
-  `standard_outside_targets` only for new cards, offline `Admitted` cell
-  reads `requires --bulk`, skill wording, `coverage.py` constant cleanup, the
-  guide's new-release steps (`managym/cards/tests/cards/README.md`). Teaches
-  whether the full report's problem list is all actionable.
+- Pass 3 made the committed lists authoritative, derived sheet order, narrowed
+  adjacent-product problems and updated the authoring docs in `551ca358b`.
+
+### Evidence from Pass 3
+
+- The verifier scoped to `61601b381cca68f386d02d29c69727a15aafd2fb` passed
+  22 Rust catalog tests and 241 Python tests in 21.032 s including the dev
+  extension build. Python took 9.62 s, and the 10 audit tests alone took
+  0.06 s. Workflow validation, Ruff and the staged diff check passed.
+- All 30 set and sheet rows agreed offline and with bulk for identities and
+  all coverage status counts. The full audit took 3.05 s and 111.0 MiB peak
+  RSS. The Adjacent products table matched the prior full audit, and its 84
+  prior `standard_outside_targets` problem lines dropped to zero. The fixture
+  still flags a newly printed companion card and covers an older bulk
+  snapshot missing a committed sheet member.
+- Running `refresh` with the cached snapshot reproduced every membership
+  file byte for byte. The fixture verifies that `targets.tsv` stays
+  byte-identical during refresh and a missing sheet list names the command.
+  The frozen December parity test passed, and both frozen ledger datasets
+  match main. The offline Hobbit output retains 121 owned missing cards and
+  the Foundations report verifies Demonic Pact and Maze's End.
 
 ## Review targets
 
@@ -312,8 +331,8 @@ test, two verbs) were all met in concept review 2 (`f2be50150`). Pass 3 must
 make these true:
 
 1. `report --set fra` and `report --bulk --set fra` print the same identity
-   counts on every row, read from `targets/*.tsv`; changing a committed list
-   changes both, and only `refresh` writes those files (test).
+   counts for each committed list, read from `targets/*.tsv`. Changing a list
+   changes both, and only `refresh` generates those files (test).
 2. `targets.tsv` has 19 rows and no `host` column; `fra-spg`, `fin-fca` etc.
    still print on their own Limited rows right after their host and own cards
    in that order (parity test still passes). `refresh` does not write

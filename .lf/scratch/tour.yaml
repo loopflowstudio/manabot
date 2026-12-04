@@ -1,19 +1,19 @@
-at: 9ae9adbce8c0f35217c47cb26812d3287d25d998
+at: 551ca358bcc9e5e0c924cd8e07cecec8dc13c002
 first:
   - path: managym/cards/tests/cards/README.md
-    why: Release audit commands and coverage definitions
+    why: Release audit commands and new release steps
   - path: .lf/skills/card-batch.md
     why: Plan cohorts from the offline report
   - path: .lf/skills/card-implement.md
     why: Retire review rows after testing their obligations
   - path: .lf/wave/coverage/targets.tsv
-    why: Delivery order and separate Limited lists
+    why: Handwritten release and cube delivery order
   - path: scripts/cards/limited_sheets.py
-    why: Shared release and booster selectors
+    why: Sheet order, hosts and printing selectors
   - path: scripts/cards/coverage.py
-    why: Membership generation, catalog joins and reports
+    why: Refresh committed lists and audit them against native definitions
   - path: tests/infra/test_card_coverage_audit.py
-    why: Release fixture and frozen December cube parity
+    why: Membership drift, companion products and frozen cube parity
   - path: .github/ci/select-tests.sh
     why: Run offline checks for coverage record edits
   - path: .lf/wave/coverage/review.jsonl

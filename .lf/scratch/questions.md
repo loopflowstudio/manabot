@@ -77,3 +77,6 @@ headless". Open for ship-review:
   review 2 recommended 19 hand-written rows with sheets derived from
   `SHEETS`, and committed membership in both report modes. Taken (1a, 2a,
   3a); alternatives in the plan's "Choices taken headless".
+- **Bulk snapshot older than committed membership.** Show `dates unavailable`
+  for the affected New and Reprinted cells and keep the committed identity
+  counts. Refresh alone resolves the pinned sheet printing IDs.
