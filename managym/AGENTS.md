@@ -2,19 +2,26 @@
 
 ## Rust commands and bindings
 
-- After a Rust edit, rebuild from `managym/`:
-  `uv run --project .. --extra play maturin build --release -i ../.venv/bin/python -m Cargo.toml -o target/wheels`.
-  Choose the wheel for the active interpreter and platform (cp312 and cp313
-  differ). Copy the extension into `managym/` under its original filename.
-  Write a new file and rename it atomically to avoid macOS killing imports of
-  an overwritten mapped extension.
-- From `managym/`, `cargo check -p managym --features python` checks bindings
-  without linking. Maturin supplies the macOS flags for dynamic Python symbols.
-- From root, run `cargo fmt --manifest-path managym/Cargo.toml --all` to
-  format every workspace member.
+- After changing Rust under `managym/` (the engine, `state/` or `cards/`), rebuild
+  from `managym/` with the root uv project:
+  `uv run --project .. --extra play maturin build --release -i ../.venv/bin/python -m Cargo.toml -o target/wheels`,
+  then place the matching interpreter/platform `.so` from the wheel in
+  `managym/`, preserving its filename (for example,
+  `_managym.cpython-313-darwin.so` for the macOS development interpreter).
+  Never copy a cp312 extension into a cp313 environment or vice versa.
+  Replace it atomically (write a new
+  file, then rename); overwriting a mapped extension in place can trigger macOS
+  code-signature termination on subsequent imports.
+- Use `cargo check -p managym --features python` from `managym/` to check the
+  bindings without linking. Maturin supplies the macOS linker flags that let
+  the extension resolve Python symbols at load time.
+- Format all Rust workspace members with `cargo fmt --manifest-path managym/Cargo.toml --all`;
+  formatting only the root package skips workspace members (`src`, `state`,
+  `cards`, `tests/support`).
 - Keep the top crate's `lib` definition inline in `managym/Cargo.toml`.
-  Maturin can prune `[lib]` when staging Python and Rust in the same directory.
-  Verify that the unpacked sdist selects `managym/src/extension.rs`.
+  Maturin prunes a `[lib]` table during source distribution assembly when the
+  staged Python package and Rust crate share a directory. Check that Cargo
+  still selects `managym/src/extension.rs` from the unpacked archive.
 - Register private functions on `managym._managym` with `setattr`. PyO3's
   `add_function` appends to `__all__`, which the top-level package re-exports.
 
@@ -33,14 +40,15 @@ spell or ability keeps its controller across that scope and any choice in
 it. Discard replacements use that controller to determine who caused the
 discard, including a discard paid during resolution.
 
-Use `decision` and `decision_group` vocabulary in new core code.
-`semantic_decision_frame_json` and `execute_semantic_command_json` project
-the action-aligned `decision_surface` without choices and reject nonempty
-`Command.answers`. Grouped input (`flow/decision_group/`, `managym.decision_group`,
-Academy `decision_group_command`) compiles typed choices to sequential native
-`Action`s on a clone before live execution. Action spaces, observations and
-digests stay the same. Record the native Command with its object preconditions.
-Academy's presentation Command uses a separate revision scope.
+Native `semantic_decision_frame_json` and `execute_semantic_command_json`
+project the action-aligned `decision_surface` (no choices; rejects nonempty
+`Command.answers`; prefer `decision` / `decision_group` vocabulary over `offer`
+in new core engine code). Grouped input (`flow/decision_group/`,
+`managym.decision_group`, Academy `decision_group_command`) compiles a typed
+choice to sequential native `Action`s on a clone before stepping the live game
+without widening action spaces, observations or digests. Recording preserves
+the original native Command and its object preconditions; Academy's
+presentation Command has a separate revision scope.
 
 Native snapshot v1 cold replay reads action indices or Commands. Issued object
 candidates bind the entire action-aligned offer projection, and the final state
@@ -79,16 +87,19 @@ the card's object id.
 
 ## Observations and policy input
 
-- From 0.3.0, policy input is v11 and always records
-  `ObservationConfig.policy_input_version` in checkpoints, replays and
-  saved configs. A missing version means v1. Raise `UnsupportedPolicyInput`
-  naming `v0.2.6` for v9-v10 and `ac601834d` for v1-v8.
-  V11 includes `player_turn_state` and `card_turn_state`. Card rows cover
-  cards outside the battlefield and stack. Permanent rows carry effective
-  `CharacteristicsData`, object identity and token status. The `stack`
-  holds every spell (`SpellData`) and ability (source references only).
-  The permanent or spell's card id indexes that same row for focus,
-  relations and history. Each game thing has one row.
+- From 0.3.0 onward, v11 is the only supported policy input
+  (`ObservationConfig.policy_input_version`, always serialized): one row per
+  game thing. Card rows hold cards outside the battlefield and stack;
+  permanents own one effective `CharacteristicsData` projection plus object
+  identity and token status; spells own a `SpellData` projection, and abilities
+  carry only source references; the `stack`
+  buffer holds every spell and ability. A battlefield object's or spell's card
+  id indexes its permanent or stack row, so focus, relations and history name
+  one row. Both `player_turn_state` and `card_turn_state` are part of v11.
+  Checkpoints, replays and saved configurations must record v11. An omitted
+  version in saved input means v1. Raise `UnsupportedPolicyInput` naming
+  `v0.2.6` as the last release supporting v9-v10 and `ac601834d` as the
+  last revision supporting v1-v8.
 - Open-ended vocabularies (counter kinds, added subtypes, set names, used
   abilities, continuous-effect records, copy effects and their exceptions) are
   fact rows, never columns. Active effects are shared records: `effects`
@@ -98,19 +109,24 @@ the card's object id.
   halves; raw storage identities never enter these tokens. A stacked activation
   owns its chosen effects; catalog joins are observation provenance, never
   resolution lookup authority.
-- Overflow raises typed capacity errors. Only `action_overflow=first-legal`
-  may truncate policy input. The TLA pilot uses 64 slots and aggregate
-  replay-linked diagnostics (Jack Heart, 2026-11-04). Native legality and
-  Academy retain all choices. An omitted overflow policy means error.
-- Model and name observation fields after Comprehensive Rules state. Expose
-  new state in policy input, LLM text and learning tokens together. Serialize
-  wire and checkpoint enums by name in Observation JSON, or append integer
-  discriminants. Append named policy columns and retain legacy coarse columns.
-  Derive buffers from `ObservationSpace.layout`, validate keys and companion
-  shapes before encoding and read by native name (`column("facts", "value")`).
-  Test new columns on a constructed position. The sole encoder lives in
-  `managym/src/agent/`. `managym/cards/tests/cards/observability.rs` guards
-  each `Observation` field's tensor or fact mapping.
+- Fact, relation and capacity overflow raise typed capacity errors. Only
+  `action_overflow=first-legal` may truncate policy input. The TLA pilot
+  uses it with 64 policy slots and aggregate replay-linked diagnostics
+  (Jack Heart, 2026-11-04). Native legality and Academy retain all choices,
+  and an omitted overflow policy means error.
+- Model and name rules state and observation fields directly after the
+  Comprehensive Rules, not derived consequence flags; new state reaches policy
+  input, LLM text and learning tokens together. To extend an enum that crosses
+  a wire or checkpoint boundary, serialize it by name in Observation JSON (or
+  append its discriminant if integer-serialized) and map new variants into
+  append-only named policy columns (keeping any legacy coarse column set) for
+  stored checkpoints. Pass
+  `ObservationSpace.layout` to encoding and derive buffers from it, validate
+  keys and companion shapes before encoding, read columns by native name
+  (`column("facts", "value")`), test new columns on a constructed position, and
+  keep the sole encoder in `managym/src/agent/`;
+  `managym/cards/tests/cards/observability.rs` enforces
+  every `Observation` field's tensor or fact mapping.
 - `MatchConfig.decklists` and Academy `GameConfig.decklists` set native
   `GameSetup.decklists` (open by default). `GameState.disclosure` governs
   observations through `Game::decklist_known`. Keep search evidence on `Game`,
@@ -148,8 +164,9 @@ the card's object id.
   capabilities select their catalog rows explicitly so disabled capabilities
   do not grow the default model's lookup buffers or parameters.
 
-Native `PlayerConfig::new` bypasses deck admission for fixed/test setups.
-Admission-rejection fixtures mark the config as submitted (`submit_to_world`).
+Native `PlayerConfig::new` creates a fixed/test setup and bypasses submitted-deck
+admission. Admission-rejection fixtures must mark the config as submitted
+(`submit_to_world`); otherwise an invalid deck can reach game construction.
 
 - Native isolated failure receipts name `AgentError` / `NativePanic`; PyO3
   class names are `PyAgentError` / `PanicException`. Catch the former through
@@ -157,56 +174,73 @@ Admission-rejection fixtures mark the config as submitted (`submit_to_world`).
   Replay compares these through
   `managym.replay.matches_retained_error`, retaining original class names and
   full vector diagnostic payloads in evidence.
-- `encode_observation_batch` and vector and rollout-pool writers raise
-  `managym.ObservationCapacity` (`ValueError`, message
-  `observation capacity exceeded: …`) for overflowing observation buffers.
-  Collectors count by that type and propagate other failures. Vector steps
-  record `ObservationCapacity` on recovery and raise `AgentError` otherwise
-  (retained as `PyAgentError`).
+- An observation that does not fit its buffers raises
+  `managym.ObservationCapacity` (a `ValueError`, message
+  `observation capacity exceeded: …`) from `encode_observation_batch` and
+  the vector and rollout-pool batch writers. Collectors that count capacity failures catch
+  that type, never a message prefix, and propagate other failures. Vector
+  steps keep raising `AgentError` for an unrecovered one (retained evidence
+  names `PyAgentError`) and record `ObservationCapacity` when they recover.
 
 ## Debug tests and engine budget
 
-- **Engine Budget** compares release `bench_search` and `bench_steps` with
-  `managym/perf/baseline.json` on one runner. A >10% slowdown or digest
-  change fails CI. For a moved digest, accepted cost, kept speedup or broken
-  reference build, adopt the PR's run with `scripts/engine_budget.py record --reason`.
-  Match Cargo package selection for local receipts. Workspace defaults enable
-  `fixtures` on these examples. `-p managym` uses package defaults.
-  [Engine performance budget](../docs/development.md#engine-performance-budget)
-- To stay under the `size_of` ceilings in `managym/src/flow/game.rs`, box
-  cold fields (`Option<Box<...>>`). Keep hot tables such as `ZoneManager.slots`
-  inline to avoid indirect lookups and allocations on each `GameState::clone`.
-- **Validate in debug before landing.** CI runs the dev profile (opt-level 1
-  with debug assertions) using `cargo nextest run --profile ci --ignore-default-filter`.
-  Use the same 5-minute timeout and ignore the default filter for every Rust
-  check. Explicit filters still apply. Set `CARGO_BUILD_JOBS=2` and
-  `--test-threads 2` (nextest's `-j` means test threads). Use
-  `--tool-config-file` for a fresh report store per run. Debug checks cover
-  invariants release and Clippy can miss, such as `create_token` requiring a
-  token catalog key instead of a card key or printed name.
-- From `managym/`, check card edits with `cargo check -p managym-cards`.
-  Run the affected card test roots together and add directed rules tests for
-  engine or state changes. CI runs the full suite. Mount behavior files under
-  Cargo's active root with unconditional `#[path]` and a module name matching
-  the file stem. [Card test roots](cards/tests/cards/README.md)
+- Engine speed is budgeted in CI: `Engine Budget` compares release
+  `bench_search` and `bench_steps` against `managym/perf/baseline.json` on
+  one runner (never across runners) and fails a PR >10% slower or with a
+  changed digest. A moved digest, accepted cost, kept speedup or broken
+  reference build adopts the PR's run with `scripts/engine_budget.py record
+  --reason` ([engine performance budget](../docs/development.md#engine-performance-budget)).
+  Match Cargo package selection when comparing local release receipts. The
+  workspace's default members enable `fixtures` on these examples, while
+  `-p managym` builds them with only the package's default features.
+  To stay under inline `size_of` ceilings in `managym/src/flow/game.rs`, box
+  cold or rarely populated fields (`Option<Box<...>>`), never an always-hot
+  lookup table (`ZoneManager.slots`), which adds pointer indirection on every
+  lookup and a heap allocation on every `GameState::clone`.
+- **CI runs the Rust suite in debug, so validate in debug before landing.**
+  The dev profile is opt-level 1 with debug assertions on; CI runs it with
+  `cargo nextest run --profile ci --ignore-default-filter`, which terminates
+  any test after 5 minutes.
+  Limit nextest builds with `CARGO_BUILD_JOBS=2`, and tests with
+  `--test-threads 2`; nextest `-j` aliases test threads, not build jobs.
+  The diff verifier and CI keep the checked-in `ci` timeouts and use
+  `--ignore-default-filter` for every Rust check. Explicit test filters still
+  apply. `--tool-config-file` gives each nextest run a fresh report store.
+  While editing cards, run `cargo check -p managym-cards` from `managym/`.
+  Run the affected card test roots together with
+  `CARGO_BUILD_JOBS=2`, adding directed rules tests for engine or state
+  changes. CI runs the full suite. [Card test roots](cards/tests/cards/README.md)
+  Cargo names the active card test root. Mount behavior files there with an
+  unconditional `#[path]` and the module name matching the file stem.
+  `cargo test --release` alone is not enough: the engine guards its invariants
+  with `debug_assert!`, which compiles out of release entirely, so a test can
+  pass green in release and still fail CI. `create_token` is the live example —
+  it `debug_assert!`s that the key resolves in the token catalog, so passing
+  a card key or a printed name is release-silent and debug-fatal. Clippy does not
+  catch this either.
 
 ## Objects, zones and layers
 
-`ObjectId` names a single zone appearance (CR 109) and goes stale on any
-zone change (CR 400.7), including stack to battlefield. Use it for targets,
-event subjects and "that creature". `CardId` names the physical `Card` for
-the whole game (CR 108), for ownership and "that card". Bridge only through
-`GameState::object_of(card)` and `card_of(object)`. Tokens and spell copies
-have no card. Read departed appearances from `ObjectLkiLog`.
-A zone move creates and returns a new object id. `ZoneManager::successor(old)`
-finds the result of its one next move (CR 400.7e, j). Facts cross zones only
-as `CarryOver` fields citing their CR 400.7 sub-rule. Keep slots private and
-never build an `ObjectId` from a number. Tests use `now`, `zone_of`,
-`permanent_of` and `move_card` to follow cards through engine moves. Stale ids
-cannot move the new object or match its event. Native capture tracks physical
-copies independently of rules events. Use `capture_object_move` for quiet
-transitions, including each meld component and a token ceasing to exist.
-[Objects and zones](../docs/engine.md#objects-and-zones)
+An `ObjectId` names one appearance of a card, token or copy in one zone (CR
+109) and goes stale when that object changes zones (CR 400.7), stack to
+battlefield included; a `CardId` names the physical `Card` (CR 108: owner and
+definition) for the whole game. `GameState::object_of(card)` and
+`card_of(object)` are the only bridges; a token or spell copy has no card.
+Hold an `ObjectId` for "that creature", a target or an event subject, a
+`CardId` for ownership or "that card", and read what a departed object was
+from `ObjectLkiLog`. A zone move is the one place an object is made from
+another and returns the new id; `ZoneManager::successor(old)` finds what an
+object became by its one next move (CR 400.7e, j). A fact crosses a zone
+change only as a `CarryOver` field citing its CR 400.7 sub-rule, never as a
+field copied by hand or an id that keeps working. Slots are private storage:
+never build an `ObjectId` from a number, in tests included. A test that
+follows one card through moves the engine made uses the support helpers
+`now`, `zone_of`, `permanent_of` and `move_card`; a pre-move id passed to
+`Game::move_object` or compared with an event's object does nothing or fails
+([objects and zones](../docs/engine.md#objects-and-zones)).
+Native card capture tracks physical-copy continuity independently of rules
+events. Use `capture_object_move` for each quiet zone transition, including
+each meld component and a token that ceases to exist.
 
 `GameState::object` and `state[object]` check appearance identity against the
 zone manager; `ObjectVec` has no object-id or card-id indexing. Zone-entry

@@ -55,7 +55,7 @@ def selected(
         ("managym/academy/AGENTS.md", {"python_unit"}),
         ("manabot/training/CLAUDE.md", {"python_unit"}),
         ("experiments/ledger.tsv", {"python_unit"}),
-        ("manabot/RESEARCH.md", set()),
+        ("manabot/RESEARCH.md", {"python_unit"}),
         ("scripts/audit_rules.py", {"python_unit"}),
         ("tests/semantic/fixtures/elemental/decks.json", {"academy_integration"}),
         ("academy/README.md", set()),

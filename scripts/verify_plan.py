@@ -402,7 +402,10 @@ def build_plan(root: Path, changed: tuple[str, ...]) -> VerificationPlan:
     changed_inputs: dict[str, set[str]] = {}
     for path in changed:
         file = Path(path)
-        if file.name in {"AGENTS.md", "CLAUDE.md"} or path == "experiments/ledger.tsv":
+        if file.name in {"AGENTS.md", "CLAUDE.md"} or path in {
+            "experiments/ledger.tsv",
+            "manabot/RESEARCH.md",
+        }:
             python.add(CONTEXT_DOCS)
             continue
         changed_inputs[path] = {path, *(parent.as_posix() for parent in file.parents)}

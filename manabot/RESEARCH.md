@@ -25,8 +25,8 @@ controls and evidence for each version.
 
 Two-slot Colab L4 is the reference machine class for equal-time TLA trials.
 The earlier two-run TLA cohort used about $12.89 in Colab credits through its
-final checkpoints (`tla-colab-packed-training`). The FDN versus joint
-FDN+TLA screen recorded $14.86 total launcher cost on a shared two-slot L4
+final checkpoints. The FDN versus joint FDN+TLA screen recorded $14.86 total
+launcher cost on a shared two-slot L4
 (`fdn-joint-training`). Use those receipts as workload baselines and quote
 new runs with their own packing, time and spending cap.
 [TLA Colab cohort](../experiments/reports/tla_trophies_colab.md) ·

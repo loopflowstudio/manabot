@@ -39,6 +39,8 @@ Update the [experiment ledger](../../experiments/ledger.tsv) with one row per
 tested lever. Edit an existing row when its standing changes and point it to
 the latest evidence. Name the tested regime in every rejected or inconclusive
 effect. Use `deferred` for a measured win that is still outside the default.
+The PR that lands a report replaces its rows' `PR #n` references with the
+report path.
 
 Put result files in the artifact store and the report and manifest in git.
 Start no new run from here.

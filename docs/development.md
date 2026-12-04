@@ -404,11 +404,11 @@ It uses real compilation/discovery and checks iteration, delivery and experiment
 review boundaries without launching agents, games or training. The
 [work boundaries](workflows.md) document defaults and migration limits.
 
-**Context guides and experiment ledger.** Subsystem rules belong in the deepest
-`AGENTS.md` guide covering the code they constrain (with a sibling
+**Context guides, research and experiment ledger.** Subsystem rules belong in
+the deepest `AGENTS.md` guide covering the code they constrain (with a sibling
 `CLAUDE.md -> AGENTS.md` symlink and an entry in root `AGENTS.md`'s routing
-table). After editing any `AGENTS.md`, `CLAUDE.md`, or `experiments/ledger.tsv`,
-verify the diff (or run the suite directly):
+table). After editing any `AGENTS.md`, `CLAUDE.md`, `experiments/ledger.tsv`,
+or `manabot/RESEARCH.md`, verify the diff or run the suite directly.
 
 ```bash
 uv run --no-sync python scripts/verify_plan.py plan
@@ -417,12 +417,12 @@ uv run --no-default-groups --group play-runtime --extra dev pytest \
 ```
 
 `scripts/verify_plan.py` routes those paths to `tests/infra/test_context_docs.py`
-and CI selects only `Python unit`. The test enforces the 18,000-byte ceiling on
-root `AGENTS.md` and each scoped guide, verifies every `CLAUDE.md -> AGENTS.md`
-symlink, checks that root's routing table names every scoped guide and every
-named guide exists, guards linked heading anchors (`AGENTS.md#commands` and the
-five `manabot/RESEARCH.md` anchors), and validates `experiments/ledger.tsv`'s
-schema and live report paths. Release archives exclude the ledger, `AGENTS.md`
+and CI selects only `Python unit`. The test enforces 18,000 bytes for root
+`AGENTS.md` and 23,000 bytes per scoped guide. Split a scoped guide by
+directory when it nears its limit. The test checks the routing table and
+`CLAUDE.md -> AGENTS.md` symlinks, guards linked headings in root
+`AGENTS.md` and `manabot/RESEARCH.md`, and validates the ledger schema
+and live report paths. Release archives exclude the ledger, `AGENTS.md`
 and `CLAUDE.md` (`tests/infra/test_release.py`).
 
 **New Python test modules.** Basenames must be unique across unpackaged test
@@ -598,9 +598,9 @@ neither skipped nor succeeded.
 | `scripts/verify_plan.py`, `scripts/card_tests.py` | Rust, Python unit |
 | `scripts/bench_card_rebuild.py` | Python unit |
 | `engine-budget.yml`, `managym/examples/curated/`, `managym/perf/` | Engine budget (`engine-budget.yml` also Python workflow regressions; `scripts/engine_budget.py` also Python unit) |
-| `AGENTS.md`, `CLAUDE.md`, `*/AGENTS.md`, `*/CLAUDE.md`, `experiments/ledger.tsv` | Python unit |
+| `AGENTS.md`, `CLAUDE.md`, `*/AGENTS.md`, `*/CLAUDE.md`, `experiments/ledger.tsv`, `manabot/RESEARCH.md` | Python unit |
 | `website/`, `tests/infra/`, rules audit | Python unit |
-| Docs, Markdown, `manabot/RESEARCH.md`, `.lf/`, `paper/`, `scratch/`, other workflows | Detection and aggregate only |
+| Other docs and Markdown, `.lf/`, `paper/`, `scratch/`, other workflows | Detection and aggregate only |
 
 Runtime inputs such as experiment Markdown and benchmark data are not prose-only.
 `tests/infra/test_ci_selection.py` covers these boundaries, the aggregate, and the

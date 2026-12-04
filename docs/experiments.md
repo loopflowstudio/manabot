@@ -209,12 +209,13 @@ result, and `torch-compile-forward` records a speedup on aligned bf16 with
 Each tab-separated row has seven columns: `date`, `id`, `area`, `verdict`,
 `lever`, `effect`, and `report`.
 
-- **One row per lever.** Append new levers at the bottom. When later evidence
-  changes a lever's current standing, keep its ID and update the row's date
-  (`YYYY-MM-DD`), verdict, effect, and report. Git history keeps earlier verdicts.
-  Give each distinct lever in a multi-arm report its own row.
-- **`area`:** `perf`, `training`, `arch`, `eval`, `belief`, `engine`, or
-  `platform`.
+- **One row per lever.** Could someone propose doing the opposite? Keep
+  standalone measurements and milestones in their reports. Append new levers
+  at the bottom. When later evidence changes a lever's current standing,
+  keep its ID and update the row's date (`YYYY-MM-DD`), verdict, effect, and
+  report. Git history keeps earlier verdicts. Give each distinct lever in a
+  multi-arm report its own row.
+- **`area`** is one of `perf`, `training`, `arch`, `eval`, `belief` or `engine`.
 - **`verdict`:** `promoted` (integrated into the default), `kept` (retained as
   an opt-in switch), `rejected` (not adopted), `inconclusive` (evidence did not
   settle the question), or `deferred` (measured win not yet integrated into the
@@ -224,9 +225,8 @@ Each tab-separated row has seven columns: `date`, `id`, `area`, `verdict`,
   width, precision, hardware, or training stage in `effect` so a later change in
   regime makes it obvious whether a lever is worth retesting. Fold cost into
   `effect` where it matters.
-- **`report`:** a repository path (`experiments/reports/...`), a pull request
-  (`PR #<n>`), or a pinned revision path (`<sha>:experiments/reports/...`,
-  readable with `git show <sha>:<path>`).
+- **`report`** points to a repository path (`experiments/reports/...`) or to
+  an open pull request (`PR #<n>`).
 
 Keep the **experiment ledger** (`experiments/ledger.tsv`, one row per tested
 lever across all areas) distinct from the **recipe promotion history**

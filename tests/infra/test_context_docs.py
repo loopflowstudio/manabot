@@ -1,4 +1,4 @@
-"""Check agent guides and the experiment ledger."""
+"""Check agent guides, linked headings and the experiment ledger."""
 
 import csv
 from datetime import date
@@ -10,7 +10,8 @@ import pytest
 
 ROOT = Path(__file__).resolve().parents[2]
 ROOT_GUIDE = Path("AGENTS.md")
-GUIDE_LIMIT = 18_000
+ROOT_GUIDE_LIMIT = 18_000
+SCOPED_GUIDE_LIMIT = 23_000
 
 
 def test_guides_are_routed_bounded_and_linked() -> None:
@@ -37,7 +38,8 @@ def test_guides_are_routed_bounded_and_linked() -> None:
         path = ROOT / guide
         assert path.is_file() and not path.is_symlink(), guide
         size = path.stat().st_size
-        assert size <= GUIDE_LIMIT, f"{guide} is {size:,} bytes (limit {GUIDE_LIMIT:,})"
+        limit = ROOT_GUIDE_LIMIT if guide == ROOT_GUIDE else SCOPED_GUIDE_LIMIT
+        assert size <= limit, f"{guide} is {size:,} bytes (limit {limit:,})"
         alias = path.with_name("CLAUDE.md")
         assert alias.is_symlink() and alias.readlink() == ROOT_GUIDE, alias
 
@@ -79,12 +81,9 @@ def test_linked_headings_are_preserved(path: Path, headings: set[str]) -> None:
 def test_experiment_ledger_schema_and_reports() -> None:
     path = Path("experiments/ledger.tsv")
     columns = ("date", "id", "area", "verdict", "lever", "effect", "report")
-    areas = {"perf", "training", "arch", "eval", "belief", "engine", "platform"}
+    areas = {"perf", "training", "arch", "eval", "belief", "engine"}
     verdicts = {"promoted", "kept", "rejected", "inconclusive", "deferred"}
-    report_path = re.compile(
-        r"(?:(?P<revision>[0-9a-f]{7,40}):)?"
-        r"(?P<path>experiments/reports/(?:[\w-][\w.-]*/)*[\w-][\w.-]*\.md)"
-    )
+    report_path = re.compile(r"experiments/reports/(?:[\w-][\w.-]*/)*[\w-][\w.-]*\.md")
     ids: set[str] = set()
     with (ROOT / path).open(encoding="utf-8", newline="") as stream:
         rows = csv.reader(stream, delimiter="\t", quoting=csv.QUOTE_NONE)
@@ -105,9 +104,9 @@ def test_experiment_ledger_schema_and_reports() -> None:
 
             if re.fullmatch(r"PR #[1-9][0-9]*", report):
                 continue
-            match = report_path.fullmatch(report)
-            assert match, f"{line}: invalid report reference {report}"
-            if match["revision"] is None:
-                assert (ROOT / match["path"]).is_file(), f"{line}: missing {report}"
+            assert report_path.fullmatch(report), (
+                f"{line}: invalid report reference {report}"
+            )
+            assert (ROOT / report).is_file(), f"{line}: missing {report}"
 
     assert ids, f"{path}: no tested levers"

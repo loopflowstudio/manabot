@@ -133,7 +133,6 @@ def test_unmapped_shared_inputs_select_both_fallbacks(
     ("path", "jobs"),
     (
         ("README.md", ()),
-        ("manabot/RESEARCH.md", ()),
         (".lf/skills/implement.md", ()),
         ("docs/development.md", ()),
         ("scratch/plan.md", ()),
@@ -159,6 +158,7 @@ def test_unmapped_paths_with_no_local_checks(
         "managym/cards/tests/cards/AGENTS.md",
         "manabot/training/CLAUDE.md",
         "experiments/ledger.tsv",
+        "manabot/RESEARCH.md",
     ),
 )
 def test_context_docs_select_a_pure_python_check(path: str) -> None:
