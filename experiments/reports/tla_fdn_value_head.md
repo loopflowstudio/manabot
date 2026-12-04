@@ -105,7 +105,7 @@ Etude's Colab provider confirmed at 15:11 UTC on December 4 that neither trainin
 
 **Numerical health:** Every delivered update row on seed 66901 (updates 1–235 for `scalar@66901`, updates 1–228 for `wdl@66901`) reported `0.0` across `numerical/nonfinite_count`, `numerical/rejected_steps`, `numerical/skipped_steps`, `numerical/legal_underflow_count`, and `numerical/empty_actor_batch`. `scalar@66902` delivered no numerical-health rows. Both seed 66901 runs recorded `stored_outcome.state = "stopped"` with `dropped = 0`, `incomplete = 0`.
 
-**Game-attempt ledgers and deterministic replays:** Across all five delivered attempt ledgers, **127,279 games completed** and **44 failed with `resource_limit`** (0.035%):
+**Game-attempt ledgers and deterministic replays:** The five ledgers record **127,323 attempts**. Of those, 127,279 games completed and 44 failed with `resource_limit` (0.035% of attempts).
 
 | Run | Ledger segment | Completed games | Resource-limit failures | Replays matched (binding, decision, error) |
 | --- | --- | ---: | ---: | ---: |
