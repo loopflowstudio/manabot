@@ -10,6 +10,7 @@ from etude.eval.records import CheckpointPlayer, Match, checkpoint_player
 from etude.eval.result import Result, Tables
 from etude.jobs import Checkpoints, ExperimentState, TrainingRunSummary
 from etude.records import ArtifactRef
+from etude.report import Curve, Matches
 import pytest
 import torch
 
@@ -75,6 +76,26 @@ def test_tla_schedule_preserves_deal_seeds_and_uses_earlier_checkpoint() -> None
         for seed in scorer.SEEDS
         for comparison in scorer.COMPARISONS
     }
+    curves = scorer.report().evals
+    for curve, (comparison, seed) in zip(
+        curves,
+        (
+            (comparison, seed)
+            for comparison in scorer.COMPARISONS
+            for seed in scorer.SEEDS
+        ),
+        strict=True,
+    ):
+        assert isinstance(curve, Curve)
+        assert curve.title == f"{comparison} seed {seed}"
+        assert (
+            tuple(
+                Matches(seating=seating.name)
+                for seating in seatings
+                if seating.tags == (f"{comparison}-{seed}",)
+            )
+            == curve.matches
+        )
     timed = [
         seating for seating in seatings if seating.tags == ("v2-v1-equal-time-60903",)
     ]

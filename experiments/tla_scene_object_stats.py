@@ -162,6 +162,14 @@ def tag(comparison: str, seed: int) -> str:
     return f"{comparison}-{seed}"
 
 
+def seating_name(label: str, deal: Deal) -> str:
+    return f"{label}-deal-{deal.seed}"
+
+
+def comparison_panel(comparison: str, deals: Sequence[Deal]) -> Sequence[Deal]:
+    return deals[:16] if comparison == "v2-own-u50" else deals
+
+
 def checkpoint_at_time(
     checkpoints: Sequence[CheckpointRecord], budget: float
 ) -> CheckpointRecord:
@@ -183,7 +191,7 @@ def deal_seatings(
 ) -> list[Seating[Deal]]:
     return [
         Seating(
-            name=f"{label}-deal-{deal.seed}",
+            name=seating_name(label, deal),
             tags=(label,),
             players=(candidate, opponent),
             config=deal,
@@ -216,21 +224,27 @@ def comparison_seatings(
         budget = min(before.at["training_seconds"], after.at["training_seconds"])
         v1_timed = checkpoint_at_time(v1.checkpoints, budget)
         v2_timed = checkpoint_at_time(v2.checkpoints, budget)
-        for label, candidate, opponent, panel in (
-            ("v2-v1", v2_endpoint, v1_endpoint, deals),
+        for label, candidate, opponent in (
+            ("v2-v1", v2_endpoint, v1_endpoint),
             (
                 "v2-v1-equal-time",
                 checkpoint_player(v2_timed.ref),
                 checkpoint_player(v1_timed.ref),
-                deals,
             ),
-            ("v2-v11", v2_endpoint, retained, deals),
-            ("v1-v11", v1_endpoint, retained, deals),
-            ("v2-native", v2_endpoint, native, deals),
-            ("v1-native", v1_endpoint, native, deals),
-            ("v2-own-u50", v2_endpoint, checkpoint_player(first.ref), deals[:16]),
+            ("v2-v11", v2_endpoint, retained),
+            ("v1-v11", v1_endpoint, retained),
+            ("v2-native", v2_endpoint, native),
+            ("v1-native", v1_endpoint, native),
+            ("v2-own-u50", v2_endpoint, checkpoint_player(first.ref)),
         ):
-            seatings.extend(deal_seatings(tag(label, seed), candidate, opponent, panel))
+            seatings.extend(
+                deal_seatings(
+                    tag(label, seed),
+                    candidate,
+                    opponent,
+                    comparison_panel(label, deals),
+                )
+            )
     return seatings
 
 
@@ -283,13 +297,17 @@ def eval_jobs(state: ExperimentState) -> list[EvalJob]:
 
 
 def report() -> Report:
+    deals = tuple(held_out_deal(index) for index in PANEL)
     return Report(
         score=Score(table="plays", value="score", reference=0.5, unit="games"),
         clock="updates",
         evals=tuple(
             Curve(
                 title=f"{comparison} seed {seed}",
-                matches=Matches(tag=tag(comparison, seed)),
+                matches=tuple(
+                    Matches(seating=seating_name(tag(comparison, seed), deal))
+                    for deal in comparison_panel(comparison, deals)
+                ),
             )
             for comparison in COMPARISONS
             for seed in SEEDS

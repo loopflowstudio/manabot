@@ -31,6 +31,12 @@ using seed 60992001 and the same deal indices across seed pairs. Count
 invalid and replay-failed games separately, and withhold the primary score
 if either seed lacks a complete replay-verified panel.
 
+Scene's card frames put rules-derived stats on each visible occurrence. For
+each seat with a disclosed decklist, remaining sideboard inventory is projected
+when that seat's disclosed main deck or a visible in-game object can access
+outside the game. Active offers, selections, and public reveals carry their own
+nodes. The held-out scores below come from the frozen writing revisions.
+
 ## Run record
 
 Frozen source `8281f35744278ac981767695c5384ecf50edbc00`. A local CPU
@@ -132,9 +138,11 @@ is the last stored checkpoint within it.
 
 ## Held-out scores
 
-At update 400, v2 scored 51.0% against v1 across the two seed pairs
-(95% whole-deal interval 47.7–54.1%). This fell below the predicted
-55%. At equal active time, v2 u350 scored 43.4% against v1 u400. Both
+The joint prediction was refuted. At update 400, v2 scored 51.0% against v1
+across the two seed pairs (95% whole-deal interval 47.7–54.1%), below the
+predicted 55%, and both active-time ratios exceeded 1.05×. The two u400
+seed panels plot 137 and 124 wins out of 256 games each. At equal active
+time, v2 u350 scored 43.4% against v1 u400. Both
 v2 seeds improved over their own u50 checkpoints and both families
 scored around 54% against retained v11 u400. The native heuristic
 remained ahead of both Scene families.
