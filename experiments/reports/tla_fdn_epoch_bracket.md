@@ -1,6 +1,6 @@
 # Epochs and learning rate on 50/50 TLA+FDN w384l8
 
-**Exploratory.** Etude admitted all six arms on one RunPod L40S. Held-out strength is pending. In the first delivered training ledgers, 18 recovered games reproduced observation-capacity failures.
+**Exploratory.** Five arms are training on the shared RunPod L40S. The one-epoch, 4× learning-rate arm delivered its update-100 checkpoint before a CUDA out-of-memory failure. Held-out scoring is underway on the owned mini. In the first delivered training ledgers, 18 recovered games reproduced observation-capacity failures.
 
 ## Question
 
@@ -32,7 +32,7 @@ At the baseline learning rate (`0.0001` cap, `0.5` decaying numerator), the scre
 
 ## Results
 
-The six runs share rental `rp-l40s-s6-6e4cb9c80e7d`. No evaluation scores are available at admission.
+The six runs share rental `rp-l40s-s6-6e4cb9c80e7d`. Etude began the control’s update-100 evaluation on `mini-r2` with 32 crossed deals each on FDN and TLA.
 
 ## Interpretation
 
@@ -51,12 +51,12 @@ Etude launched these run IDs at commit `4c4535ddb4c5839786d3f7d219eb91be1249de25
 
 | Etude run ID | Status |
 | --- | --- |
-| `tla_fdn_epoch_bracket/ep1-lr1@40902` | Admitted |
-| `tla_fdn_epoch_bracket/ep2-lr1@40902` | Admitted |
-| `tla_fdn_epoch_bracket/ep4-lr1@40902` | Admitted |
-| `tla_fdn_epoch_bracket/ep1-lr4@40902` | Admitted |
-| `tla_fdn_epoch_bracket/ep2-lr3@40902` | Admitted |
-| `tla_fdn_epoch_bracket/ep4-lr3@40902` | Admitted |
+| `tla_fdn_epoch_bracket/ep1-lr1@40902` | Running |
+| `tla_fdn_epoch_bracket/ep2-lr1@40902` | Running |
+| `tla_fdn_epoch_bracket/ep4-lr1@40902` | Running |
+| `tla_fdn_epoch_bracket/ep1-lr4@40902` | Failed, last launcher update 107, u100 checkpoint available |
+| `tla_fdn_epoch_bracket/ep2-lr3@40902` | Running |
+| `tla_fdn_epoch_bracket/ep4-lr3@40902` | Running |
 
 ### Pinned commits and inputs
 
@@ -77,3 +77,5 @@ Etude launched these run IDs at commit `4c4535ddb4c5839786d3f7d219eb91be1249de25
 **2026-12-04 UTC — all six arms admitted.** Etude quoted USD 14.44 for one shared rental. The first submission expired during Git source preparation, before any run was recorded. The second submission reused local Git objects and admitted the same commit on all six slots. [Etude source-preparation defect](loopflow://etude/task/4b04c7)
 
 **2026-12-04 UTC — first failure replays.** The first ledger read covered updates 8–21, depending on arm. All 18 recovered games replayed to the recorded decision and error using semantic Commands. Four exceeded 32 stack rows and 14 exceeded 96 permanent rows. [Stack capacity](loopflow://manabot/task/MTG-584) · [Permanent capacity](loopflow://manabot/task/MTG-548)
+
+**2026-12-04 03:24 UTC — one-epoch, 4× rate arm stopped.** The learner requested 768 MiB while the shared GPU had 680.69 MiB free in the fact encoder. This limits the arm’s comparison to update 100. The launcher recorded update 107. Delivered metrics through update 106 and all three recovered games in its delivered ledger are available under `experiments/data/mtg696/ep1-lr4/`. The three Command replays matched the original errors (two permanent overflows and one stack overflow).

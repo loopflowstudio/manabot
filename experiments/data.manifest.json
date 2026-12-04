@@ -48966,6 +48966,22 @@
    "sha256": "c034325716cff923c330f01685848260f00cbd78c6589f8854a098d35896e305",
    "bytes": 260014
   },
+  "experiments/data/mtg696/ep1-lr4/noncompleted-attempts.jsonl": {
+   "sha256": "3ba54dc2a01f5e70bb19a771e5ace044f11e9d8b26e58f388e4a11898df8fa66",
+   "bytes": 24932
+  },
+  "experiments/data/mtg696/ep1-lr4/replay-results.jsonl": {
+   "sha256": "77ad66bb69882f19679bb0b308bd14f06f008062b8bcfe69ca9708462f98a7c9",
+   "bytes": 980
+  },
+  "experiments/data/mtg696/ep1-lr4/replayed-commands.jsonl.gz": {
+   "sha256": "581e86cd22eb736ea2027d567e0128042e4404e11172a3e118bda03a8d14dda4",
+   "bytes": 4385
+  },
+  "experiments/data/mtg696/ep1-lr4/training-health.csv": {
+   "sha256": "fed6c68f5a01072f473fe0a1349ba9f7a39365cfdbbe84831e1c6a1bdaaf6961",
+   "bytes": 26702
+  },
   "experiments/data/one_token_layout/costs.json": {
    "sha256": "dbcde3d1ceac7efe618bbdaec50f6605670aa6a650627dd15490d705e1689791",
    "bytes": 553
