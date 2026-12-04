@@ -219,3 +219,7 @@ owns enabling compile in `load_evaluator` and recording it in
 The installed Academy smoke test reproduced HTTP 500 with FastAPI 0.165.1
 and OpenTelemetry 1.46. Disable FastAPI's OpenTelemetry log integration in
 Academy while keeping the existing local logging and supported dependency range.
+
+For the HOB draw queue, keep each owed draw in player order. A FIFO queue
+preserves the existing serialized sequence and lets each completed batch
+hand the remaining draws directly to its successor.

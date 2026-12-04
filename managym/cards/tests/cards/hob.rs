@@ -4241,28 +4241,12 @@ fn stone_giant_makes_a_boulder_and_sacrifices_an_artifact_for_damage() {
     let giant = permanent_named(&s, "Stone-Giant of High Pass");
     let life = s.life(1);
     activate(&mut s, giant, 0);
-    settle_with(&mut s, target_opponent);
+    target_opponent(&mut s);
+    settle(&mut s);
     assert_eq!(s.life(1), life - 4);
     assert!(s
         .battlefield_permanents_named(0, "Stone Boulder")
         .is_empty());
-}
-
-/// Drive decisions to a settled priority, answering each target choice with `choose`.
-fn settle_with(
-    s: &mut crate::support::game::Scenario,
-    choose: impl Fn(&mut crate::support::game::Scenario),
-) {
-    for _ in 0..20 {
-        if s.action_space().kind == ActionSpaceKind::ChooseTarget {
-            choose(s);
-        } else {
-            settle(s);
-            if s.action_space().kind != ActionSpaceKind::ChooseTarget {
-                return;
-            }
-        }
-    }
 }
 
 /// Bard's Company has flash while you control a Human, pumps your other

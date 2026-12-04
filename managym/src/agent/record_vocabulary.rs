@@ -589,7 +589,7 @@ mod tests {
             EventBinding::Created { attacking: true },
             EventBinding::Amass,
             EventBinding::Draw {
-                owed: vec![PlayerId(0)],
+                owed: [PlayerId(0)].into(),
                 start: [0, 1],
             },
             EventBinding::ExileLinked {

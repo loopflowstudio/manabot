@@ -3522,6 +3522,52 @@ fn keyword_completion_captures_triggers_before_the_callers_suffix_removes_source
     );
 }
 
+#[test]
+fn replaced_draws_finish_in_player_order_and_count_toward_the_same_instruction() {
+    use crate::{
+        flow::decision::EffectFrame,
+        state::{
+            ability::{Actor, PlayerSelector},
+            card::ReplacementEffect,
+        },
+    };
+
+    let (mut game, _, _) = fixture(PlayerId(0));
+    let active = game.active_player();
+    let other = PlayerId(1 - active.0);
+    let source = game
+        .scenario_force_battlefield(active, "Mountain", true)
+        .unwrap();
+    let source = game.permanent_object(source).unwrap();
+    game.state[source].replacement_effects = vec![ReplacementEffect::DrawInstead {
+        who: Actor::You,
+        except_first_in_draw_step: false,
+        effects: vec![Effect::draw_cards(2.into())],
+    }];
+    let life = game.state.players[other.0].life;
+    game.drain_events();
+    game.run_frame(EffectFrame::new(
+        other,
+        vec![
+            Effect::DrawCards {
+                who: PlayerSelector::EachPlayer,
+                count: 2.into(),
+            },
+            Effect::gain_life(EffectValue::CardsDrawnThisWay),
+        ],
+    ));
+    let players: Vec<_> = game
+        .drain_events()
+        .into_iter()
+        .filter_map(|event| match event {
+            GameEvent::CardDrawn { player, .. } => Some(player),
+            _ => None,
+        })
+        .collect();
+    assert_eq!(players, [active, active, active, active, other, other]);
+    assert_eq!(game.state.players[other.0].life, life + 6);
+}
+
 fn counter_replacement_drivers(game: &mut Game, player: PlayerId) {
     use crate::state::card::ReplacementEffect;
     for (multiplier, additional) in [(1, 1), (2, 0)] {

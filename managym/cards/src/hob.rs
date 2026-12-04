@@ -1428,6 +1428,26 @@ fn hobbit_hole() -> CardDefinition {
     }
 }
 
+/// A HOB card with only printed characteristics beyond its name and cost.
+fn hob_card(
+    key: &'static str,
+    scryfall_id: &'static str,
+    name: &str,
+    cost: &str,
+    printed: PrintedCharacteristics,
+) -> CardDefinition {
+    CardDefinition {
+        key,
+        scryfall_id,
+        printed: PrintedCharacteristics {
+            name: name.into(),
+            mana_cost: Some(ManaCost::parse(cost)),
+            ..printed
+        },
+        ..Default::default()
+    }
+}
+
 /// A vanilla-framed HOB creature: name, cost, types, P/T and its rules.
 fn hob_creature(
     key: &'static str,
@@ -1438,20 +1458,19 @@ fn hob_creature(
     (power, toughness): (i32, i32),
     printed: PrintedCharacteristics,
 ) -> CardDefinition {
-    CardDefinition {
+    hob_card(
         key,
         scryfall_id,
-        printed: PrintedCharacteristics {
-            name: name.into(),
-            mana_cost: Some(ManaCost::parse(cost)),
+        name,
+        cost,
+        PrintedCharacteristics {
             types: CardTypes::new([CardType::Creature]),
             subtypes: subtypes.iter().map(|subtype| (*subtype).into()).collect(),
             power: Some(power),
             toughness: Some(toughness),
             ..printed
         },
-        ..Default::default()
-    }
+    )
 }
 
 /// A HOB instant whose text is its spell effects.
@@ -1463,19 +1482,18 @@ fn hob_instant(
     text_box: &str,
     spell_effects: Vec<Effect>,
 ) -> CardDefinition {
-    CardDefinition {
+    hob_card(
         key,
         scryfall_id,
-        printed: PrintedCharacteristics {
-            name: name.into(),
-            mana_cost: Some(ManaCost::parse(cost)),
+        name,
+        cost,
+        PrintedCharacteristics {
             types: CardTypes::new([CardType::Instant]),
             spell_effects,
             text_box: text_box.into(),
             ..Default::default()
         },
-        ..Default::default()
-    }
+    )
 }
 
 fn creatures_you_control() -> ObjectSelector {
@@ -1970,19 +1988,18 @@ fn hob_artifact(
     printed: PrintedCharacteristics,
 ) -> CardDefinition {
     let names = |words: &[&str]| words.iter().map(|word| (*word).into()).collect();
-    CardDefinition {
+    hob_card(
         key,
         scryfall_id,
-        printed: PrintedCharacteristics {
-            name: name.into(),
-            mana_cost: Some(ManaCost::parse(cost)),
+        name,
+        cost,
+        PrintedCharacteristics {
             types: CardTypes::new([CardType::Artifact]),
             supertypes: names(supertypes),
             subtypes: names(subtypes),
             ..printed
         },
-        ..Default::default()
-    }
+    )
 }
 
 fn plus_one_counter(on: ObjectSelector) -> Effect {
@@ -2493,26 +2510,6 @@ fn amass_goblins(count: impl Into<EffectValue>) -> Effect {
         subtype: "Goblin".into(),
         token: "token.goblin_army".into(),
         count: count.into(),
-    }
-}
-
-/// A HOB card with only printed characteristics beyond its name and cost.
-fn hob_card(
-    key: &'static str,
-    scryfall_id: &'static str,
-    name: &str,
-    cost: &str,
-    printed: PrintedCharacteristics,
-) -> CardDefinition {
-    CardDefinition {
-        key,
-        scryfall_id,
-        printed: PrintedCharacteristics {
-            name: name.into(),
-            mana_cost: Some(ManaCost::parse(cost)),
-            ..printed
-        },
-        ..Default::default()
     }
 }
 
@@ -3257,10 +3254,7 @@ fn dwarven_shortsword() -> CardDefinition {
         CardPredicate::creature(),
         1,
         EffectValue::Fixed(1),
-        vec![Effect::Attach {
-            attachment: ObjectSelector::This,
-            what: ObjectSelector::Selected,
-        }],
+        vec![Effect::attach(ObjectSelector::Selected)],
         vec![],
     );
     hob_equipment(

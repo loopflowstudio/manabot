@@ -538,11 +538,11 @@ impl Game {
         )
     }
 
-    /// Begin dividing the placing trigger's first divided clause after
-    /// `after` (CR 603.3d); with none left, write the shares to the trigger.
+    /// Begin dividing the placing trigger's next divided clause at or after
+    /// `start` (CR 603.3d); with none left, write the shares to the trigger.
     pub(super) fn next_trigger_division(
         &mut self,
-        after: Option<usize>,
+        start: usize,
         chosen: Vec<Target>,
         divisions: Vec<i32>,
     ) {
@@ -553,15 +553,15 @@ impl Game {
         let next = requirements
             .iter()
             .enumerate()
-            .skip(after.map_or(0, |index| index + 1))
+            .skip(start)
             .find_map(|(index, requirement)| {
+                let total = self.trigger_division_total(trigger, requirement)?;
                 let slots: Vec<usize> = trigger
                     .target_req_indices
                     .iter()
                     .enumerate()
                     .filter_map(|(slot, &clause)| (clause == index).then_some(slot))
                     .collect();
-                let total = self.trigger_division_total(trigger, requirement)?;
                 (!slots.is_empty()).then_some((index, slots, total))
             });
         let Some((requirement, slots, total)) = next else {
@@ -911,7 +911,7 @@ impl Game {
                 let chosen = trigger.targets.clone();
                 let divisions = vec![0; chosen.len()];
                 self.state.trigger_placement_mut().as_mut().unwrap().placing = Some(trigger);
-                self.next_trigger_division(None, chosen, divisions);
+                self.next_trigger_division(0, chosen, divisions);
                 if let Some(space) = self.pending_choice_action_space() {
                     return Some(space);
                 }

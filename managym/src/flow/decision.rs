@@ -1590,6 +1590,12 @@ impl Game {
             .collect()
     }
 
+    pub(super) fn controls_army(&self, frame: &EffectFrame) -> bool {
+        let army = CardPredicate::army_creature();
+        self.iter_battlefield_permanents(frame.controller)
+            .any(|id| self.permanent_matches_predicate(id, &army, Asker::Frame(frame)))
+    }
+
     /// Temporary native permission to inspect another player's hidden zones.
     /// It ends with the search instruction and never depends on deck disclosure.
     pub(crate) fn searches_private_zones(&self, viewer: PlayerId, owner: PlayerId) -> bool {
@@ -1738,7 +1744,7 @@ impl Game {
                         return Ok(());
                     }
                     BatchProgress::Complete { results, followups } => {
-                        self.bind_event_results(&mut frame, &batch, &results);
+                        self.bind_event_results(&mut frame, batch, &results);
                         self.refresh_visible_cards();
                         // Cards returning as a linked exile ends are the
                         // instruction's next simultaneous event; its bound
@@ -2032,7 +2038,7 @@ impl Game {
     fn bind_event_results(
         &mut self,
         frame: &mut EffectFrame,
-        batch: &EventBatch,
+        batch: EventBatch,
         results: &[EventResult],
     ) {
         let moved = results.iter().flat_map(|result| result.arrivals());
@@ -2102,18 +2108,7 @@ impl Game {
             // The Army creation may have been replaced by something else
             // (CR 701.47a): without an Army there is nothing to choose.
             EventBinding::Amass => {
-                let controller = frame.controller;
-                if !self
-                    .battlefield_permanents(controller)
-                    .into_iter()
-                    .any(|id| {
-                        self.permanent_matches_predicate(
-                            id,
-                            &CardPredicate::army_creature(),
-                            Asker::Frame(frame),
-                        )
-                    })
-                {
+                if !self.controls_army(frame) {
                     debug_assert!(matches!(frame.queue.front(), Some(Effect::Amass { .. })));
                     frame.queue.pop_front();
                 }
@@ -2174,21 +2169,21 @@ impl Game {
                     })
                     .collect();
             }
-            EventBinding::Draw { ref owed, start } => {
+            EventBinding::Draw { owed, start } => {
                 let drawn = self.cards_drawn_by_seat();
                 frame.cards_drawn = (0..2)
                     .map(|seat| drawn[seat].saturating_sub(start[seat]))
                     .sum::<u32>() as i32;
                 let instead = batch
                     .events
-                    .iter()
-                    .find_map(|pending| pending.instead.clone());
+                    .into_iter()
+                    .next()
+                    .and_then(|draw| draw.instead);
                 // A replaced draw runs its replacement's instructions first
                 // (CR 614.6), then the draws still owed; the batch after them
                 // recounts the cards drawn this way, those instructions' included.
                 if instead.is_some() || !owed.is_empty() {
-                    let applied = frame.draw_applied.as_deref().map(Vec::as_slice);
-                    frame.batch = Some(self.draw_batch(applied, owed.clone(), start, false));
+                    frame.batch = Some(self.draw_batch(frame, owed, start, false));
                 }
                 if let Some(instead) = instead {
                     frame.enter_child(*instead);
@@ -6138,7 +6133,7 @@ mod event_result_tests {
                 reveal: false,
                 attacking: false,
             };
-            game.bind_event_results(&mut frame, &batch, &results);
+            game.bind_event_results(&mut frame, batch, &results);
             assert_eq!(frame.this_way, [discarded]);
             assert_eq!(frame.moved, [pair[0], pair[1], discarded]);
             let mut second_from_top = game.clone();

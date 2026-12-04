@@ -472,7 +472,7 @@ pub(super) fn checkpoints(recipe: &Recipe, root: &Env) -> Vec<(String, Env)> {
             points.push(("replacement".into(), env));
         }
         "amass-army-choice" => {
-            assert_eq!(picks_of(&mut env), size);
+            assert_eq!(actions(&mut env).len(), size);
             points.push(("army".into(), env));
         }
         "along-crooked-way-mass-exile" => {
@@ -526,11 +526,6 @@ fn choose_named(env: &mut Env, name: &str) {
         })
         .unwrap_or_else(|| panic!("{name} offers no ability"));
     env.step(index as i64).unwrap();
-}
-
-/// Offers of the current object choice.
-fn picks_of(env: &mut Env) -> usize {
-    actions(env).len()
 }
 
 fn battlefield_named(env: &mut Env, player: usize, name: &str) -> usize {

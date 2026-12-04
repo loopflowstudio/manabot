@@ -1,6 +1,8 @@
 // zones.rs
 // Zone management, card movement, and utility methods on Game.
 
+use std::collections::VecDeque;
+
 use crate::{
     cards::content_pack::default_content_pack,
     experience::PresentationRule,
@@ -11,7 +13,7 @@ use crate::{
         game::{CastChoices, Game},
         proposed_event::{
             EntryFace, EventBatch, EventBinding, EventResult, PendingEvent, ProposedEvent,
-            ReplacementId, ZoneEntry,
+            ZoneEntry,
         },
         statics::{Asker, LayerBoard},
         trigger::{DelayedTrigger, DelayedTriggerEvent},
@@ -486,7 +488,7 @@ impl Game {
     pub(super) fn run_draws(&mut self, player: PlayerId, amount: usize, draw_step: bool) {
         let mut frame = EffectFrame::new(player, Vec::new());
         let start = self.cards_drawn_by_seat();
-        frame.batch = Some(self.draw_batch(None, vec![player; amount], start, draw_step));
+        frame.batch = Some(self.draw_batch(&frame, vec![player; amount].into(), start, draw_step));
         frame.completion = FrameCompletion::Continue;
         self.run_frame(frame);
     }
@@ -498,20 +500,17 @@ impl Game {
     /// starts from each seat's draws this turn when the instruction began.
     pub(crate) fn draw_batch(
         &self,
-        applied: Option<&[ReplacementId]>,
-        mut owed: Vec<PlayerId>,
+        frame: &EffectFrame,
+        mut owed: VecDeque<PlayerId>,
         start: [u32; 2],
         draw_step: bool,
     ) -> EventBatch {
-        let next = (!owed.is_empty()).then(|| ProposedEvent::Draw {
-            player: owed.remove(0),
-            draw_step,
-        });
+        let next = owed
+            .pop_front()
+            .map(|player| ProposedEvent::Draw { player, draw_step });
         let mut batch = self.event_batch(EventBinding::Draw { owed, start }, next);
-        if let Some(applied) = applied {
-            for pending in &mut batch.events {
-                pending.applied = applied.to_vec();
-            }
+        if let (Some(applied), Some(draw)) = (&frame.draw_applied, batch.events.first_mut()) {
+            draw.applied.clone_from(applied);
         }
         batch
     }

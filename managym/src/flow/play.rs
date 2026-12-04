@@ -1969,7 +1969,7 @@ impl Game {
                 divisions,
                 ..
             } => {
-                self.next_trigger_division(Some(requirement), chosen, divisions);
+                self.next_trigger_division(requirement + 1, chosen, divisions);
                 Ok(())
             }
         }

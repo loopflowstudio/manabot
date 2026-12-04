@@ -3400,18 +3400,13 @@ impl Game {
                 // drawing from an empty library sets `drew_when_empty`, and
                 // the player loses via state-based actions (CR 704.5c).
                 let count = self.effect_value(count, frame).max(0) as usize;
-                let owed: Vec<PlayerId> = self
+                let owed = self
                     .selected_players(who, frame)
                     .flat_map(|player| std::iter::repeat_n(player, count))
                     .collect();
                 frame.cards_drawn = 0;
                 let start = self.cards_drawn_by_seat();
-                frame.batch = Some(self.draw_batch(
-                    frame.draw_applied.as_deref().map(Vec::as_slice),
-                    owed,
-                    start,
-                    false,
-                ));
+                frame.batch = Some(self.draw_batch(frame, owed, start, false));
                 None
             }
             Effect::CreateEmblem { key } => {
@@ -3465,18 +3460,14 @@ impl Game {
                         count: EffectValue::Fixed(self.effect_value(count, frame).max(0)),
                     };
                     frame.amassed = None;
-                    let decision = Decision::ChooseObject {
-                        player: frame.controller,
-                        predicate: CardPredicate::army_creature(),
-                        excluded: Vec::new(),
-                        optional: false,
-                        effect: Box::new(locked.clone()),
-                    };
-                    if !self
-                        .choice_candidates(&decision, Asker::Frame(frame))
-                        .is_empty()
-                    {
-                        return Some(decision);
+                    if self.controls_army(frame) {
+                        return Some(Decision::ChooseObject {
+                            player: frame.controller,
+                            predicate: CardPredicate::army_creature(),
+                            excluded: Vec::new(),
+                            optional: false,
+                            effect: Box::new(locked),
+                        });
                     }
                     // CR 701.47a: without an Army, create one first, then
                     // choose among the Armies that exist.

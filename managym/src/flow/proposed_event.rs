@@ -6,7 +6,7 @@
 //! source snapshot and returns its results with the consequences its caller
 //! runs next.
 
-use std::sync::Arc;
+use std::{collections::VecDeque, sync::Arc};
 
 use super::{
     decision::{Decision, EffectFrame},
@@ -983,7 +983,7 @@ pub(crate) enum EventBinding {
     /// in order; `start` is each seat's cards drawn this turn when the
     /// instruction began ("the number of cards drawn this way").
     Draw {
-        owed: Vec<PlayerId>,
+        owed: VecDeque<PlayerId>,
         start: [u32; 2],
     },
 }
@@ -1260,12 +1260,14 @@ impl Game {
         effect_controller: Option<PlayerId>,
     ) -> Option<MemberQuestion> {
         loop {
+            // A replaced draw has only its replacement instructions left (CR 614.6).
+            if pending.instead.is_some() {
+                return None;
+            }
             // Rebuilt each round: an applied replacement changes the entry.
             let entering = ProspectiveEntry::of(self, &pending.event);
             let mut candidates = self.collect_replacements(&pending.event, entering.as_ref());
-            // A replaced draw is no longer an event to replace (CR 614.6).
-            candidates
-                .retain(|c| pending.instead.is_none() && !pending.applied.contains(&c.identity));
+            candidates.retain(|c| !pending.applied.contains(&c.identity));
             let mut copy_choices = self.entry_copy_choices(pending, &candidates);
             if let [(candidate, models)] = copy_choices.as_mut_slice() {
                 if let Some(models) = models.take() {
