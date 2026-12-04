@@ -19,7 +19,7 @@ Every backend's forward reads a `Prepared` batch produced from a native
 `managym.ObservationBatch` or an `ObservationSelection` (with optional
 `RetainedMemory`). Belief-enabled policies pass explicit
 `belief=belief_view.rows()` alongside `obs_batch`. With bucketed shapes, Torch
-and MLX read exact per-axis counts from the batch's CSR offsets before
+reads exact per-axis counts from the batch's CSR offsets before
 admission. Host preparation uses those extents to translate object joins and
 restore the full action width.
 
@@ -39,7 +39,7 @@ restore the full action width.
   copies each occupied slab once and rebuilds the views on the device.
   Python-owned catalog programs, decision-memory features and belief rows
   use one additional grouped copy per occupied dtype. Definition selection
-  and MLX's compact-attention metadata stay outside the transfer slabs.
+  stays outside the transfer slabs.
   Each native float view starts at a 64-byte boundary, with padding included
   in the float slab's transfer size. Torch CPU shares the writable slab views
   and copies misaligned external float arrays into aligned storage during
@@ -66,18 +66,19 @@ restore the full action width.
   batch.attention_columns  # sorted column indices of power-of-two length (>= 8), or None if dense
   ```
 
-  - `attention: AttentionLayout`: `"padded"` (default, full object table),
-    `"used_columns"` (columns valid in at least one row; Torch CPU and MLX
+  - `attention: AttentionLayout`: `"padded"` (default, full object table; also
+    used by MLX Metal evaluation),
+    `"used_columns"` (columns valid in at least one row; Torch CPU
     inference), `"bucketed_columns"` (used columns padded with empty columns
     via `buckets.bucket` to a power of two; Torch MPS inference),
-    `"packed_groups"` (rows sorted by live count in `packed_attention`, falling
-    back to `used_columns`), or `"live_tokens"` (flat `live_index` /
-    `live_offsets`, plus MLX's `compact_attention`). When `belief` is present,
+    or `"live_tokens"` (flat `live_index` / `live_offsets` for Torch CUDA).
+    When `belief` is present,
     all attention-compaction modes include belief rows and the belief global
     token.
-  - `facts: FactLayout`: `"padded"` (default), `"used_columns"` (columns valid
-    in at least one row for unbucketed CPU and MLX inference), `"live_rows"`
-    (live fact rows for MLX learner compaction), or `"bucketed_live_rows"`
+  - `facts: FactLayout`: `"padded"` (default; also used by MLX Metal
+    evaluation), `"used_columns"` (columns valid
+    in at least one row for unbucketed Torch CPU inference), or
+    `"bucketed_live_rows"`
     (live facts padded to a power of two of at least 64 for Torch MPS).
 
   Unknown layouts raise `ValueError`. See [inference column compaction](../../docs/observation-and-model.md#inference-column-compaction).
@@ -118,12 +119,12 @@ restore the full action width.
   configuration it does not implement.
 - `returns.py` holds the returns and advantage-selection recursions over host
   NumPy rows (`transition_gae`, `selection_mask`, `quantile`,
-  `terminal_distances`). The update diagnostics read them and every backend's
-  `transition_gae` wraps them; torch's device-side selection matches them bit
+  `terminal_distances`). Update diagnostics read them and Torch's
+  `transition_gae` wraps them; Torch's device-side selection matches them bit
   for bit.
 - `protocol.py` defines host policy inference, checkpoint readers and loaders,
-  and one captured minibatch's constants and
-  coefficients (`Targets`, `Settings`). Values are `[B]`.
+  and backend contracts (`Backend`, `BackendPolicy`, `PolicyLoader`,
+  `CheckpointReader`, `SimulationBackend`, `SeededPolicyLoader`). Values are `[B]`.
 
 Two type aliases name the host inputs and parameter mappings that cross this
 boundary: `PolicyObservation` (`manabot.policy.spans`, a native

@@ -277,8 +277,8 @@ including semantic-kernel conformance, and focused browser interactions. Also:
 
 **Training resume and game errors.**
 `uv run --extra dev --extra artifacts pytest tests/training/test_self_play_loop.py tests/training/test_training_run_record.py tests/training/test_recipe_etude.py tests/training/test_game_errors.py tests/training/test_training_game_journals.py -q`.
-Run `uv run --extra dev --extra mlx pytest tests/training/test_cross_backend_continuation.py -q`
-for portable state, sampling-domain changes and historical Torch saves.
+Run `uv run --extra dev pytest tests/training/test_torch_continuation.py -q`
+for portable state, sampling-domain changes, retired MLX save refusal, and historical Torch saves.
 On Apple Silicon, run the Metal subprocess cases serially. Resume restores
 learner state and native streams at the saved update boundary.
 Changes to observation encoding or action selection also require
@@ -386,15 +386,11 @@ For non-breaking additions on the current `0.Y.x` line, update
 `tests/public_api.json` with `uv run python scripts/public_api.py record`. See
 [Patch-clean main](#patch-clean-main) for breaking changes and minor rollovers.
 
-**Policy backends.** Shared damped-update or backend changes need
-`uv run --extra dev pytest tests/training/test_update_backend_protocols.py tests/training/test_update_backends.py tests/model/test_torch_backend_protocol.py tests/model/test_torch_container_load.py tests/model/test_prepare_rows.py tests/model/test_mlx_backend.py tests/test_package_boundaries.py -q`.
-The installed-backend tests run the real update, force gradient clipping,
-compare every post-Adam weight and reject malformed raw rollout rows. MLX
-cases skip where it is unavailable; run them on Apple Silicon with the `mlx`
-extra before claiming MLX parity. For a changed forward or parameter mapping,
-also run the [captured parity check](../manabot/backends/README.md#parity-check)
-against a capture whose world binding still matches; it gates the optimizer
-step as well as forward, loss and gradients.
+**Policy backends.** Update, policy-input, or backend changes need
+`uv run --extra dev pytest tests/model/test_torch_backend_protocol.py tests/model/test_torch_container_load.py tests/model/test_prepare_rows.py tests/model/test_mlx_backend.py tests/test_package_boundaries.py -q`.
+MLX cases skip where `mlx` is unavailable; run them on Apple Silicon with
+`--extra mlx` to verify MLX Metal forward parity (`float32` and `bfloat16`),
+`ModelConfig` field classification, and unsupported-checkpoint fallback to MPS.
 
 **Loopflow workflows.** With `lf` installed, run
 `uv run python scripts/check_loopflow_workflows.py` for graph/skill changes.

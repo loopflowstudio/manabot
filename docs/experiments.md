@@ -316,8 +316,8 @@ transitions, exposures or dollars.
 The standing TLA trophy recipe, `tla-v3`, trains a `w384l8` model with 6×64
 attention heads, FFN width 1,536, QK-RMSNorm, policy logit z-loss `1e-4`,
 one epoch with 256-row packed minibatches, and a 4,000-update learning
-schedule. Training uses `bf16` on Torch CUDA and MLX/MPS, and `float32`
-on Torch CPU and MPS. [Recipe](../manabot/recipes/tla_trophy.py)
+schedule. Training uses `bf16` on CUDA, and `float32`
+on CPU and MPS. [Recipe](../manabot/recipes/tla_trophy.py)
 
 The cohort module defines the presets, frozen controls and anchors. The
 recipe promotion history links each recipe to its evidence and comparison

@@ -193,18 +193,11 @@ and replace `local` in the checkpoint path with that name.
   recorded none, such as a TLA frontier run, plays only a `DeckMatchup`.
 - `--game-seconds` and `--max-commands` bound each game. `--seconds` bounds
   checkpoint preparation, scalar play and replay, including child startup.
-- `--backend {torch,mlx}` (default `torch`) chooses which backend admits the
-  checkpoint and runs the scalar CPU game children. Selecting `mlx` resolves
-  explicit `precision="float32"` on CPU without importing PyTorch and does not
-  change `EvaluationRequest`, `EvaluationKey` or registration digests. Each
-  backend samples actions from its own random stream, so one request plays
-  different games on Torch and MLX; compare their scores, not their traces. MLX
-  reads portable policy containers. Use Torch to read a legacy PyTorch file.
 - `--request request.json --out NEW` repeats a saved request in full. Repeated
   seeds are not new samples.
 
-It needs no training records, credentials or the `evaluation` extra, uses CPU
-(with one Torch thread per process when `--backend torch`), and never rents hardware, enters an Etude
+It needs no training records, credentials or the `evaluation` extra, runs on
+Torch CPU (with one Torch thread per process), and never rents hardware, enters an Etude
 queue or starts a callback endpoint. Exit 0 means a complete replayed cohort;
 1 means an incomplete attempt. An admission timeout retains
 `admission-failure.json`. Results are labelled `local-check-not-admission`:
@@ -212,9 +205,8 @@ a quick check, not promotion or held-out evidence.
 
 Typed callers pass a `Backend` to
 `manabot.eval.local.checkpoint_request(..., backend=backend)` and use
-`manabot.eval.evaluation.evaluate_local(request, deadline=..., out_dir=..., backend_name="torch")`
-(pass `backend_name="mlx"` to execute scalar CPU children on MLX without altering
-the frozen request or key). An unknown training seed stays `None`, never inferred from deals.
+`manabot.eval.evaluation.evaluate_local(request, deadline=..., out_dir=...)`.
+An unknown training seed stays `None`, never inferred from deals.
 
 `evaluate(request, out_dir=..., agents=...)` is the single execution entry
 point shared by the local CLI, training monitoring and Etude benchmark/Duel
@@ -434,11 +426,14 @@ loads and caches its own checkpoints through `manabot.eval.agents`.
 Torch workers can seat a private Scene checkpoint and a v11 checkpoint in the
 same paired deal. Each checkpoint reads the native decision of its own seat.
 The two policies must agree on action capacity, overflow and own-decision
-capture. Automatic selection for a Scene seat uses CUDA where available, then
-MPS or CPU. Etude's Metal lane uses MPS or CPU for these deals. V11-only
-deals still prefer MLX on Apple Silicon. An explicit MLX request with Scene
-fails at admission. Automatic batch results record the backend and device
-used for each deal.
+capture. Automatic selection checks whether MLX can score every seated
+checkpoint: Scene checkpoints and v11 checkpoints with a `ModelConfig` field
+outside the MLX forward's supported set off its default use CUDA where
+available, then MPS or CPU (Etude's Metal lane uses MPS or CPU for these
+deals). Supported v11 deals prefer MLX on Apple Silicon. An explicit
+`--device mlx` request on an unsupported checkpoint fails at admission naming
+Scene or the unsupported field. Automatic batch results record the backend and
+device used for each deal.
 
 TLA trophy evaluation sets `play_batch=play_batch` on its `EvalJob` and
 declares precision on each deal's config (`Deal.precision`). `play_deals`
@@ -697,10 +692,12 @@ deterministic synchronous `Logits` forward (`Prepared[np.ndarray] -> np.ndarray`
 of float32 masked logits on the host, masking illegal actions once).
 `select_device()` resolves the target in order: explicit argument,
 `MANABOT_EVAL_DEVICE`, `ETUDE_EVAL_DEVICE` (`metal` → `mlx` when the MLX extra
-and Metal are usable, else `mps`; `cuda` and `cpu` as named; unknown values
+and Metal are usable and MLX can score the checkpoint, else `mps`; `cuda` and
+`cpu` as named; unknown values
 raise `ValueError` naming the variable), then the first available device in the
-order CUDA, MLX, MPS, CPU. MLX uses Metal on Apple Silicon and requires
-`uv sync --extra evaluation --extra mlx`. Calling `prepare_inference()` on the
+order CUDA, MLX, MPS, CPU (skipping MLX when a checkpoint is Scene or sets an
+unsupported `ModelConfig` field off its default). MLX uses Metal on Apple Silicon and requires
+`uv sync --extra evaluation --extra mlx` ([MLX Metal evaluation](../manabot/backends/mlx.md)). Calling `prepare_inference()` on the
 MLX policy casts fixed weights once to the declared dtype and caches the
 encoded catalog. Attention runs eagerly in both precisions. The worker prepares
 the inputs and calls the forward. The checkpoint sampler uses each decision's
@@ -805,10 +802,9 @@ uv run python -m manabot.eval.local --continue .runs/local-check/panel --seconds
 ```
 
 Continuation plays missing deals, rerunning any partial deal whole. Each
-local attempt selects its deadline and execution backend. Pass `--backend mlx`
-on the continuation command to run its games on MLX. Typed callers use
+local attempt selects its deadline on Torch CPU. Typed callers use
 `evaluation_status(directory)` and `continue_evaluation(directory,
-deadline=..., backend_name="mlx")`. A changed request needs a fresh evaluation.
+deadline=...)`. A changed request needs a fresh evaluation.
 Retained served attempts name the original revision to run them from. Relocated
 checkpoints may be passed explicitly and are rechecked by digest and size.
 

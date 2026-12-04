@@ -241,6 +241,23 @@ The next concept-review passes when, on the built branch:
 - Update `tests/model/test_prepare_rows.py` and `tests/eval/test_evaluation_policy_inputs.py`.
 - **Check**: `cargo test --manifest-path managym/Cargo.toml --lib policy_input`, `cargo check --manifest-path managym/Cargo.toml -p managym --features python`, and `uv run --extra dev --extra evaluation --extra mlx python -m pytest tests/model/test_prepare_rows.py tests/eval/test_evaluation_policy_inputs.py tests/model/test_mlx_backend.py tests/eval/test_etude_agents.py tests/test_public_api_contract.py -q`.
 
-### Pass 4: Update documentation and run full acceptance verification
-- Rewrite `manabot/backends/mlx.md` and `manabot/backends/README.md` around the steady state (MLX is a Metal evaluation forward; model changes that should evaluate on Metal also land there; unsupported checkpoints fall back to MPS); update `manabot/policy/README.md`, `manabot/README.md`, `manabot/AGENTS.md`, `manabot/recipes/tla_trophy.md`, and `docs/{training,training-loop,evaluation,observation-and-model,development,belief-and-memory,experiments}.md`.
+### Pass 4: Verify documentation against implementation and run full acceptance verification
+- Confirm the user-facing docs written in place match the built signatures, error messages, and test paths (and run `uv run --extra dev python -m pytest tests/infra/test_context_docs.py -q`):
+  - `manabot/backends/mlx.md`
+  - `manabot/backends/README.md`
+  - `manabot/policy/README.md`
+  - `manabot/README.md`
+  - `manabot/AGENTS.md`
+  - `manabot/training/AGENTS.md`
+  - `manabot/eval/AGENTS.md`
+  - `manabot/model/agent.md`
+  - `manabot/recipes/tla_trophy.md`
+  - `README.md`
+  - `docs/evaluation.md`
+  - `docs/training.md`
+  - `docs/training-loop.md`
+  - `docs/observation-and-model.md`
+  - `docs/development.md`
+  - `docs/experiments.md`
+  - `docs/belief-and-memory.md`
 - Run the full headless Acceptance Check (including `ruff check`, `scripts/public_api.py check`, MLX Metal eval + parity, Torch training smoke + continuation, Rust checks, and net line count check).

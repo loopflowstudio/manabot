@@ -35,26 +35,31 @@ around it. Its learning record selects the update; both live in
 - **PPO self-play** (`Learning`, `update_iteration` in
   `manabot.training.updates.ppo`): the control. Shuffled minibatches, advantage
   normalization and filtering, scalar value targets and optional reference
-  and collection KL penalties. Both backends prepare one host minibatch ahead
+  and collection KL penalties. PPO prepares one host minibatch ahead
   (`AdmittedRows.prefetch_minibatches`) while the current minibatch trains,
   with device work on the calling thread; the epoch joins its preparation
   worker even if an update fails. Use PPO as the baseline a new method must
   beat.
 
-Both are written once and take the backend as their first argument: a
-configured backend from `manabot.backends.resolve` or a backend module
-(`manabot.backends.torch` or `manabot.backends.mlx`). Then come a
-`Learner` (`backend.learner.Learner`), which holds the model, its Adam
-optimizer, the precision and a profiler, and a learning record
-(`manabot.training.learning`). Call them directly to reproduce a recipe's
-update exactly:
+Both updates run directly on PyTorch (`torch.Tensor`, `torch.device`,
+`Learner`, and `AdmittedRollout`). Pass a `Learner`
+(`manabot.backends.torch.learner.Learner`), which holds the model, its Adam
+optimizer, the precision and a profiler, a `RolloutBatch`, and a learning
+record (`manabot.training.learning`). Call them directly to reproduce a
+recipe's update exactly:
 
 ```python
-import manabot.backends.torch as backend
+import numpy as np
+
+from manabot.backends.torch.learner import Learner
+from manabot.recipes.builders import move_learning
+from manabot.training.learning import Learning
+from manabot.training.updates.damped_policy import update_damped_iteration
+from manabot.training.updates.ppo import update_iteration
 
 learner = Learner(agent, "cpu", minibatch_rows=64)
-update_damped_iteration(backend, learner, batch, move_learning(), iteration=1)
-update_iteration(backend, learner, batch, Learning(), progress=0.0, rng=np.random.default_rng(0))
+update_damped_iteration(learner, batch, move_learning(), iteration=1)
+update_iteration(learner, batch, Learning(), progress=0.0, rng=np.random.default_rng(0))
 ```
 
 `move_learning()` (`manabot.recipes.builders`) is the current recipe's
@@ -62,16 +67,12 @@ update_iteration(backend, learner, batch, Learning(), progress=0.0, rng=np.rando
 diagnostics (`UpdateDiagnostics`, a typed dictionary); EMA and checkpoints
 stay with the caller.
 
-Recipes and the self-play loop pass the resolved backend (defaulting to
-`manabot.backends.torch`). Inside an update,
-array math goes only through `backend.rl`, `backend.learner` and
-`backend.arrays`, and observations come from `backend.rollout`; NumPy keeps
-the host-side bookkeeping and diagnostics (which rows train, minibatch
-indexes, action-type counts, selection groups). Running the same update in
-another framework changes the import or `resolve` name, and the learner comes
-from that backend; both the damped update and PPO run on Torch and on MLX. The
-contract a backend meets is in
-[framework backends](../manabot/backends/README.md#algorithms-are-written-once).
+Inside an update, tensor math uses `manabot.backends.torch.{rl,learner,arrays}`
+and observations come from `manabot.backends.torch.rollout.AdmittedRollout`;
+NumPy keeps the host-side bookkeeping and diagnostics (which rows train,
+minibatch indexes, action-type counts, selection groups). See
+[framework backends](../manabot/backends/README.md#the-torch-backend) for the
+Torch primitives and how MLX Metal evaluation shares the checkpoint container.
 
 ## The player's pieces
 
@@ -83,9 +84,9 @@ of rows and `A` for padded legal offers.
 
 | Piece | What it does |
 | --- | --- |
-| `open_collector` (`manabot.training.rollout.collection`) | Opens native game streams as a `Collector`; the required `numerics` session (`backend.collection.CollectionSession(device=..., seed=..., precision=...)`) owns the device, precision and private sampling RNG. `collect(collector, agent, decisions)` plays with `agent` and returns a `RolloutBatch`; `collect_pair(collector, agent, decisions)` returns one batch per model when `opponent_mode="learning"` and `opponent_agent` is a second learner. `close_collector(collector)` stops the streams. |
+| `open_collector` (`manabot.training.rollout.collection`) | Opens native game streams as a `Collector`; the required `numerics` session (`manabot.backends.torch.collection.CollectionSession(device=..., seed=..., precision=...)`) owns the device, precision and private sampling RNG. `collect(collector, agent, decisions)` plays with `agent` and returns a `RolloutBatch`; `collect_pair(collector, agent, decisions)` returns one batch per model when `opponent_mode="learning"` and `opponent_agent` is a second learner. `close_collector(collector)` stops the streams. |
 | `RolloutBatch` | Call `as_trajectories()` for one packed `[rows, 1]` column across collection modes. Each `TrajectorySpan` names contiguous rows, their seat and an optional frozen bootstrap in `next_obs`. `observation_selection` retains native observations in `actions.ravel()` order (with retained decision memory when enabled). `actions`, `logprobs`, `rewards`, `values`, `dones` and optional outcome probabilities and snapshot provenance follow that order. `dones` marks real terminals. `observations(indexes)` returns `ActionRows` pairing the selected `ObservationSelection` with behavior log probabilities. |
-| `AdmittedRollout(agent, batch)` (`backend.rollout`) | Checks a batch's policy input against `agent` once, so the model's forward does no validation. `admit_rows(indexes, chunk_rows)` admits the rows an update will train; `rows(indexes, device)` prepares learner rows on the host, independently of autograd mode, and returns the `Prepared` batch on `device` with an `ActionRows` whose `log_probabilities` `[B,A]` (NumPy) are the behavior log likelihoods a KL or ratio term reads, and raises `ValueError` for a row not admitted. `legal(prepared)` is those rows' legal-action input `[B,A]`. `minibatches(order, size, device)` returns the same learner preparation with one host batch prefetched via shared `AdmittedRows.prefetch_minibatches`. `next_observation(device)` returns inference-prepared bootstrap rows — one per column for legacy batches, or the indexed frozen viewer observations when `trajectories` is set (`None` when there are no bootstrap observations) — independently of autograd mode. The batch must not change afterwards. |
+| `AdmittedRollout(agent, batch)` (`manabot.backends.torch.rollout`) | Checks a batch's policy input against `agent` once, so the model's forward does no validation. `admit_rows(indexes, chunk_rows)` admits the rows an update will train; `rows(indexes, device)` prepares learner rows on the host, independently of autograd mode, and returns the `Prepared` batch on `device` with an `ActionRows` whose `log_probabilities` `[B,A]` (NumPy) are the behavior log likelihoods a KL or ratio term reads, and raises `ValueError` for a row not admitted. `legal(prepared)` is those rows' legal-action input `[B,A]`. `minibatches(order, size, device)` returns the same learner preparation with one host batch prefetched via shared `AdmittedRows.prefetch_minibatches`. `next_observation(device)` returns inference-prepared bootstrap rows — one per column for legacy batches, or the indexed frozen viewer observations when `trajectories` is set (`None` when there are no bootstrap observations) — independently of autograd mode. The batch must not change afterwards. |
 
 `batch.observation_selection` retains immutable native `ObservationBatch` spans
 in `batch.actions.ravel()` order, including decision-memory prefixes (`RetainedMemory`)
@@ -190,19 +191,18 @@ in the layout simulation uses
 
 | Piece | Module | What it does |
 | --- | --- | --- |
-| `legal_mask(admitted.legal(prepared))` | `backend.rl` | The legal offers `[B,A]`, refusing a corrupt mask. |
-| `policy_logs(logits, valid)` | `backend.rl` | Log likelihoods `[B,A]`, `-inf` off the legal mask; every policy term reads these. |
-| `action_logs(logs, actions)` | `backend.rl` | Each row's entry at its sampled action `[B]`. |
-| `reference_distribution(obs, kind)` | `manabot.policy.prepare` | The magnet a reverse KL pulls toward, in NumPy `[B,A]` float32. Native batches supply legal counts and packed action types for `"uniform"` over legal offers or `"action_type_uniform"`. `reference_logs(reference, valid)` (`backend.rl`) is its log, zero off the legal mask. |
-| `damped_policy_loss(rl, logits, actions, advantages, behavior_logs, reference, valid, *, clip, collection_kl, tau, reference_forward_kl=0.0, logit_z_loss=0.0, teacher_logs=None, teacher_policy_weight=0.0, logs=None, log_partition=None, check_numerics=True)` | `manabot.training.updates.objective` | The damped policy objective per row: the clipped surrogate plus both reverse KL penalties, plus the forward-KL floor when `reference_forward_kl` is nonzero ([why](learning.md#why-the-floor-is-a-forward-kl)), the policy-logit z-loss when `logit_z_loss` is nonzero ([z-loss](learning.md#bounding-the-policy-logit-scale-z-loss)), and decaying teacher forward KL when `teacher_policy_weight` is nonzero ([kickstarting](learning.md#kickstarting-with-a-decaying-teacher-loss)). |
-| `forward_kl(logs, target_logs, valid)` | `backend.rl` | KL(target ‖ π) per row `[B]`, summed over legal offers and zero on padding; the floor reads it against the magnet. |
-| `policy_logs_and_partition(logits, valid)` | `backend.rl` | Normalized legal policy logs `[B,A]` and `logsumexp` over each row's legal logits `[B]`, with one validation of the input logits and legal mask. |
+| `legal_mask(admitted.legal(prepared))` | `manabot.backends.torch.rl` | The legal offers `[B,A]`, refusing a corrupt mask. |
+| `policy_logs(logits, valid)` | `manabot.backends.torch.rl` | Log likelihoods `[B,A]`, `-inf` off the legal mask; every policy term reads these. |
+| `action_logs(logs, actions)` | `manabot.backends.torch.rl` | Each row's entry at its sampled action `[B]`. |
+| `reference_distribution(obs, kind)` | `manabot.policy.prepare` | The magnet a reverse KL pulls toward, in NumPy `[B,A]` float32. Native batches supply legal counts and packed action types for `"uniform"` over legal offers or `"action_type_uniform"`. `reference_logs(reference, valid)` (`manabot.backends.torch.rl`) is its log, zero off the legal mask. |
+| `damped_policy_loss(logits, actions, advantages, behavior_logs, reference, valid, *, clip, collection_kl, tau, reference_forward_kl=0.0, logit_z_loss=0.0, teacher_logs=None, teacher_policy_weight=0.0, logs=None, log_partition=None, check_numerics=True)` | `manabot.training.updates.objective` | The damped policy objective per row: the clipped surrogate plus both reverse KL penalties, plus the forward-KL floor when `reference_forward_kl` is nonzero ([why](learning.md#why-the-floor-is-a-forward-kl)), the policy-logit z-loss when `logit_z_loss` is nonzero ([z-loss](learning.md#bounding-the-policy-logit-scale-z-loss)), and decaying teacher forward KL when `teacher_policy_weight` is nonzero ([kickstarting](learning.md#kickstarting-with-a-decaying-teacher-loss)). |
+| `forward_kl(logs, target_logs, valid)` | `manabot.backends.torch.rl` | KL(target ‖ π) per row `[B]`, summed over legal offers and zero on padding; the floor reads it against the magnet. |
+| `policy_logs_and_partition(logits, valid)` | `manabot.backends.torch.rl` | Normalized legal policy logs `[B,A]` and `logsumexp` over each row's legal logits `[B]`, with one validation of the input logits and legal mask. |
 
-`backend.rl` is `manabot.backends.torch.rl` for the PyTorch model.
 Reduced precision is a context around the forward only:
-`with backend.learner.forward_precision(precision, device):` (or
-`learner.forward_precision()`) runs `bf16` autocast, and you cast the outputs
-with `backend.arrays.float32` (`.float()`) before any loss.
+`with forward_precision(precision, device):` (`manabot.backends.torch.learner`,
+or `learner.forward_precision()`) runs `bf16` autocast, and you cast the
+outputs with `.float()` before any loss.
 `bf16` runs on bf16-capable CUDA and MPS and `tf32` on CUDA only; losses and
 their float64 terms stay in full precision on every device.
 
@@ -214,22 +214,20 @@ None of these change the update; call them when you want the numbers.
 | --- | --- | --- |
 | `batch_health(action_data, advantages, selected, *, actor_only)` | `manabot.training.updates.health` | A `NumericalHealth` record for the batch: legal-logit range, underflow, forced rows, zero advantages, rows each head trains on. Pass `batch.action_data`. |
 | `behavior_log_ratio(logs, behavior_logs, actions)` | `manabot.training.updates.health` | A `BehaviorLogRatio` record comparing pre-step learner and stored behavior log-probabilities on the host (`abs_max`, `abs_p99`, `abs_mean` over legal actions and `selected_abs_max` over sampled actions, in nats), masking padding before subtracting. Both damped-policy and PPO updates record it on the first trained logical minibatch before `learner.step` when collection used `learner.agent`. |
-| `OptimizerHealth(health, iteration, profiler=None, *, backend)` | `manabot.training.updates.health` | The player's `StepRecorder`. Pass as `learner.step(loss, max_grad_norm, recorder=observer)` (or to torch's `gradient_step`) to count completed and rejected steps. Both Torch and MLX learners supply global and per-module pre-clip gradient norms and pre-step parameter norms (with each object-attention layer split into `attention_0`…`attention_<n-1>`), critic-readout and optional `value_token` gradient norms, tensor counts and parameter displacement on the first step of iteration 1 and every 25th iteration. With a profiler, backward and the optimizer step are timed. |
-| `clip_fraction(log_ratio, clip)` | `backend.rl` | The fraction of rows whose likelihood ratio left `1 ± clip`, the record's `clip_fraction`. |
+| `OptimizerHealth(health, iteration, profiler=None)` | `manabot.training.updates.health` | The player's `StepRecorder`. Pass as `learner.step(loss, max_grad_norm, recorder=observer)` (or to `gradient_step`) to count completed and rejected steps. `Learner` supplies global and per-module pre-clip gradient norms and pre-step parameter norms (with each object-attention layer split into `attention_0`…`attention_<n-1>`), critic-readout and optional `value_token` gradient norms, tensor counts and parameter displacement on the first step of iteration 1 and every 25th iteration. With a profiler, backward and the optimizer step are timed. |
+| `clip_fraction(log_ratio, clip)` | `manabot.backends.torch.rl` | The fraction of rows whose likelihood ratio left `1 ± clip`, the record's `clip_fraction`. |
 | `selection_diagnostics(advantages, residuals, selected, ends, action_types)` | `manabot.training.updates.selection` | Advantage and residual quantiles by action type and distance to the game's end ([reading a run](learning.md#reading-a-run)). Every argument is `[T,E]` host rows (NumPy, or CPU tensors): `ends` is `batch.dones` and `action_types` is `batch.selected_action_types(ACTION_TYPE_DIM)` (`manabot.env.observation`). |
 | `combat_probe(policy, batch, *, limit=256, execution_rows=None)` | `manabot.training.combat_probe` | Attack and block declare/decline log-odds (`gap`) and board-edit `shift` metrics on evenly spaced two-offer decisions from `batch`, through `policy.prepare` and `policy.evaluate` ([combat probe](experiment-metrics.md#combat-probe)). |
 
 ## Standard methods, kept local
 
 The rest is standard reinforcement learning, kept as small local functions in
-the backend's `rl.py` and `learner.py` rather than taken from an RL library.
-The torch versions below read only tensors, an `nn.Module`, an optimizer and
-small typed records, and import nothing else from manabot
+`manabot/backends/torch/{rl,learner}.py` rather than taken from an RL library.
+They read only tensors, an `nn.Module`, an optimizer and small typed records,
+and import nothing player-specific from manabot
 (`tests/test_package_boundaries.py` enforces it), so another role reuses them
-unchanged. Another [backend](../manabot/backends/README.md) has the ones
-its updates call, with the same names and arguments over its own arrays.
-Each returns one value per row `[B]` where it is a
-loss, so you choose the reduction, mask and weight.
+unchanged. Each returns one value per row `[B]` where it is a loss, so you
+choose the reduction, mask and weight.
 
 | Piece | Module | What it is |
 | --- | --- | --- |
@@ -243,7 +241,7 @@ loss, so you choose the reduction, mask and weight.
 | `entropy(logs, valid)` | `manabot.backends.torch.rl` | Entropy over valid entries. |
 | `selection_mask(advantages, kind, fraction, minimum)`, `selected_mean(values, selected)` | `manabot.backends.torch.rl` | Keep a top count or inclusive quantile of advantage magnitude; average a per-row term over the mask (zero gradient when empty). |
 | `gradient_step(loss, model, optimizer, max_grad_norm, *, recorder=None)` | `manabot.backends.torch.learner` | Backward, `clip_grad_norm_`, step; returns the pre-clip norm. |
-| `Learner.loss(objective)`, `Learner.step(loss, max_grad_norm, *, recorder=None)` | `backend.learner` | The same step on a `Learner`'s policy and optimizer, in every backend: `objective` is a closure over the forward whose first result is the loss. |
+| `Learner.step(loss, max_grad_norm, *, recorder=None)` | `manabot.backends.torch.learner` | The same guarded backward, clip, and optimizer step on a `Learner`'s policy and Adam optimizer. |
 | `update_ema(averaged, model, rate)` | `manabot.backends.torch.learner` | Moves `averaged`'s parameters toward `model`'s by `1 - rate` and copies buffers. Start from `deepcopy(model)`. |
 
 `gradient_step` raises `NumericalError` (`manabot.backends.torch.rl`) instead of
@@ -251,11 +249,11 @@ stepping on a detached or nonfinite loss, a loss with no gradients, or
 nonfinite gradients, and after a step that leaves a nonfinite parameter. Its
 `invariant` names the check and its `tensors` hold the offending values. Any
 object implementing `StepRecorder` (`manabot.training.updates.health`) observes
-the step; `OptimizerHealth` is the player's. Both Torch and MLX learners check
-`sampling()` and deliver their `StepSample` measurements through
-`record_sample(sample)`. Gradient measurements arrive after clipping, so they
-remain available if Adam produces a nonfinite parameter. Both learners call
-`record_step()` after the updated parameters pass the finite check.
+the step; `OptimizerHealth` is the player's. `Learner` checks `sampling()` and
+delivers its `StepSample` measurements through `record_sample(sample)`.
+Gradient measurements arrive after clipping, so they remain available if Adam
+produces a nonfinite parameter, and `record_step()` runs after the updated
+parameters pass the finite check.
 Set the learning rate with `learner.set_learning_rate(rate)`
 (or on `optimizer.param_groups`) before stepping to schedule it.
 
@@ -263,7 +261,7 @@ The damped objective checks supplied policy logs by default. The built-in
 learner admits sampled actions before the chunk loop and explicitly defers
 the remaining checks with `check_numerics=False`.
 
-On CUDA and MLX, the built-in PPO and damped-policy updates combine the policy
+On CUDA, the built-in PPO and damped-policy updates combine the policy
 and objective checks and scalar metrics from all execution chunks in one
 readback before Adam. A rejection repeats the strict checks on the first
 failing chunk's outputs and reconstructs its prepared observation for the incident.
@@ -312,7 +310,6 @@ from typing import Literal
 from etude.train.tracking import track
 from pydantic import Field
 
-from manabot.backends import resolve
 from manabot.recipes.baseline import BaselineConfig, settings
 from manabot.training.loops.self_play import CLOCKS, self_play
 from manabot.training.rollout.snapshots import CapturePolicy, SnapshotConfig
@@ -342,9 +339,8 @@ def train(config: SnapshotRecipeConfig) -> None:
     inputs = settings(config).model_copy(
         update={"snapshot": snapshot, "workers": config.workers}
     )
-    backend = resolve(config.backend)
     with track(clocks=CLOCKS, config=config) as run:
-        self_play(inputs, run, updates=config.updates, backend=backend)
+        self_play(inputs, run, updates=config.updates)
 ```
 
 ```bash
@@ -448,11 +444,11 @@ arrays in packed row order.
 ```python
 with bank.begin_batch() as plan:
     batch = collect(collector, behavior_agent, num_steps, snapshot_plan=plan)
-    admitted = backend.rollout.AdmittedRollout(learner.agent, batch)
-    targets = compute_batch_targets(backend, learner, admitted, learning, behavior_agent)
+    admitted = AdmittedRollout(learner.agent, batch)
+    targets = compute_batch_targets(learner, admitted, learning, behavior_agent)
     assert plan.receipt is not None
     prepared = bank.prepare_commit(plan.receipt, targets.signals)
-    update_damped_iteration(backend, learner, batch, learning, iteration, targets=targets)
+    update_damped_iteration(learner, batch, learning, iteration, targets=targets)
     bank.publish(prepared)
 ```
 
@@ -522,11 +518,8 @@ your own to try it quickly; the loop below already saves, resumes and
 publishes checkpoints through Etude. When it should run in our recipes, add a
 learning record for it in `manabot.training.learning` and an
 update in `manabot/training/updates/` beside the two above; our recipes then
-run it as they run those. Write that update as they are written: take the
-backend first, do array math only through `backend.rl`, `backend.learner`
-and `backend.arrays`, and hand the minibatch loss to `learner.loss` as a
-closure, so it runs unchanged on every backend whose `rl` has the functions
-it calls.
+run it as they run those. Write that update directly over PyTorch tensors,
+`Learner`, and `manabot.backends.torch.{rl,learner,arrays,rollout}`.
 
 ### A complete self-play loop
 
