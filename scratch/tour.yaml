@@ -1,56 +1,39 @@
-at: ee8ce0214a2a18142f646cb44836c899de22d83d
+at: PLACEHOLDER
 first:
-  - path: AGENTS.md
-    why: Shrunk root guide with subsystem routing table
-  - path: managym/AGENTS.md
-    why: Relocated engine rules and native rebuild procedure
-  - path: managym/cards/AGENTS.md
-    why: Relocated card definition, token and fixture rules
-  - path: manabot/AGENTS.md
-    why: Relocated policy, backend and checkpoint contracts
-  - path: manabot/training/AGENTS.md
-    why: Relocated saved-config, decision-memory and training records
-  - path: manabot/eval/AGENTS.md
-    why: Relocated Etude evaluation worker and report rules
-  - path: academy/AGENTS.md
-    why: Relocated Academy decision-surface and UI test rules
-  - path: experiments/AGENTS.md
-    why: Relocated experiment discipline and ledger workflow rules
-  - path: README.md
-    why: Rewritten root overview for researchers building on managym
-  - path: experiments/ledger.tsv
-    why: Compact 83-lever experiment ledger replacing README index
-  - path: docs/experiments.md
-    why: Two experiment goals, ledger schema and verdict rules
-  - path: experiments/README.md
-    why: Points authors to ledger and deletes old index tables
-  - path: manabot/RESEARCH.md
-    why: Refreshed TLA/FDN research agenda citing ledger IDs
-  - path: .lf/skills/reflect.md
-    why: Routes future rules to the deepest guide within budget
-  - path: .lf/skills/experiment-design.md
-    why: Consult ledger before proposing a new comparison
-  - path: .lf/skills/experiment-report.md
-    why: Update ledger rows and integrate verified wins
-  - path: .lf/skills/experiment-review.md
-    why: Review reports against the ledger and two goals
-  - path: docs/development.md
-    why: Guide limits, direct rebuild links and focused checks
-  - path: .github/ci/select-tests.sh
-    why: Route guide, ledger and research edits to python_unit
-  - path: scripts/verify_plan.py
-    why: Run context-doc checks without rebuilding the Rust extension
-  - path: scripts/release/prepare.py
-    why: Exclude AGENTS.md and CLAUDE.md from staged release archives
-  - path: tests/infra/test_context_docs.py
-    why: Enforces guide budgets, symlinks, routing, anchors and ledger
+  - path: scratch/plan.md
+    why: Cohort, shared mechanisms M1-M7 and stress shapes
+  - path: scratch/questions.md
+    why: Where the build departed from the plan
+  - path: managym/state/src/card.rs
+    why: SkipStep, SetMaxHandSize, Vanishing statics
+  - path: managym/state/src/ability.rs
+    why: AbilityOrSpellMatching target, DiscardAtRandom effect
+  - path: managym/state/src/effect.rs
+    why: GrantStaticIfAbsent copy exception
+  - path: managym/state/src/predicate.rs
+  - path: managym/state/src/stack_object.rs
+  - path: managym/src/flow/proposed_event.rs
+    why: Owner-scoped graveyard replacement
+  - path: managym/src/flow/tick.rs
+    why: Step skipping and hand-size fold
+  - path: managym/src/flow/effects.rs
+    why: Life payment, random discard, counter-removal event
+  - path: managym/src/flow/
+  - path: managym/cards/src/mh3.rs
+    why: Necrodominance and Consign to Memory
+  - path: managym/cards/src/who.rs
+  - path: managym/cards/src/lea.rs
+  - path: managym/cards/src/tmp.rs
+    why: The four composed guests
+  - path: managym/cards/src/lrw.rs
+  - path: managym/cards/src/wwk.rs
+  - path: managym/cards/src/roe.rs
+  - path: managym/cards/tests/cards/
+    why: Directed and cross-card rules tests
+  - path: managym/examples/bench_states/spg.rs
+    why: Five stress states for the new mechanisms
 hide:
-  - path: academy/CLAUDE.md
-    why: One-line symlink to AGENTS.md, enforced by test_context_docs.py
-  - path: experiments/CLAUDE.md
-  - path: manabot/CLAUDE.md
-  - path: manabot/eval/CLAUDE.md
-  - path: manabot/training/CLAUDE.md
-  - path: managym/CLAUDE.md
-  - path: managym/academy/CLAUDE.md
-  - path: managym/cards/CLAUDE.md
+  - path: managym/academy/fixtures/
+    why: Regenerated digests after definition ids shifted
+  - path: managym/tests/fixtures/scryfall_cards.json
+    why: Appended Scryfall rows, checked by conformance tests
