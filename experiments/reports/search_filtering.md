@@ -37,6 +37,8 @@ The earlier December 4 attempt ended before submission at zero games and USD 0.0
 | --- | --- | --- | --- | ---: |
 | Width-64 screen, deals 12–15 | `80b31aeb0363` | `search_filtering/evals-685ccbd71c3c` | mini-r2 (owned) | USD 0.00 |
 
+2026-12-04 — Before calibration, assembling the screen and first timing pass in Etude raised `seating_conflict` for the same pairing on deal 12. Each subsequent checkpoint and pass now has its own tournament name. The deals, allocations and scorer are unchanged. [Study Task MTG-720](loopflow://manabot/task/MTG-720)
+
 ## Etude declaration
 
 The default declaration screens width 64. For calibration and confirmation set `MANABOT_FILTER_BUDGETS` to a JSON object with `flat` (the winning full-root flat arm), `tree` (`mirror-full` or `mirror-top2`), `interior` (the selected flat filter), and `budgets` mapping every distinct comparison arm except raw and incumbent to its integer allocation. Flat keys are `flat-{plain,floor,top2,mass95,sharp}-{12,24}`. Set `MANABOT_FILTER_CALIBRATE` to 1 or 2 for the respective timing pass and unset it for fresh-deal confirmation. Each pass has its own match keys, including when a budget stays fixed. For conditional replication use `MANABOT_FILTER_CHECKPOINT=champion`. [Etude experiment](../search_filtering.py)

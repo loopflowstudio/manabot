@@ -501,7 +501,13 @@ def eval_jobs(state: ExperimentState) -> list[EvalJob]:
     return [
         EvalJob(
             tournament=Benchmark(
-                name=ARENA,
+                # Etude combines seatings by name within a tournament. The
+                # same pairing and deal can have a new allocation each pass.
+                name=(
+                    ARENA
+                    if phase == "screen" and checkpoint_name == "width64"
+                    else f"{ARENA}-{checkpoint_name}-{phase}-{calibration}"
+                ),
                 seatings=seatings,
                 environment=Environment(
                     name=ARENA,
