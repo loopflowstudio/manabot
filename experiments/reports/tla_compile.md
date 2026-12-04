@@ -6,6 +6,12 @@ The first pass runs solo `tla-v3` (w384l8, 6×64) before `tla-v2` (w160l8, 5×32
 
 The primary reading is one seed's active seconds per update. Report paired differences, games per active hour, end-to-end elapsed time and the first cumulative crossover. Read compile and recompile logs alongside the measured window. Behavior parity on identical Prepared rows and packed memory headroom remain separate gates before promotion. Eight updates cannot establish playing strength.
 
+## Same-row v3 parity protocol
+
+`tla_compile/v3-parity@40901` uses one fresh standing v3 update on a dedicated L4. The eager run retains collection calls 0, 31 and 127, the first learner minibatch with its sampled actions and frozen targets, and the initial raw policy. It samples game journals at 2%. The comparison uses live-token packing and BF16 on both sides. Each comparison shares the same Prepared inputs, starting weights, legal support and targets. Eager runs twice to establish the maximum absolute difference allowed for each measured output on those rows. The candidate compiles only the tensor body with Inductor and `dynamic=True`. A candidate exceeds the gate if any difference in legal logits, critic output, selected-action log ratios, loss or unclipped gradients exceeds the corresponding eager-repeat difference. Each learner trial also completes the production clipped Adam step. A completed game sample must replay to its recorded terminal state and winner. The run has a one-hour job limit, a USD 1.50 job cap and the existing cumulative experiment ceiling.
+
+The retained `out/capture/` folder holds native observation bytes, learner targets, capture settings, sample indices and initial checkpoint. `out/parity.json` reports measured differences and replay results. The CPU smoke substitutes an eager candidate and uses the exact-quota smoke workload to exercise capture and comparison.
+
 ## Admission
 
 The full 7,859-deck corpus exceeds Etude's 1 MiB run-config field when expanded. The driver passes the verified corpus as an input and records the expanded settings inside the cell. A CPU smoke completed one exact-quota update in 32.36 active seconds (225.46 seconds elapsed), saved 771 tensor digests and recorded zero rejected or skipped steps. The scoped verifier passed 227 tests in 853.568 seconds including the extension build.

@@ -2,11 +2,13 @@
 
 import json
 from pathlib import Path
+from unittest.mock import patch
 
 import numpy as np
 import pytest
 import torch
 
+from experiments.tla_compile import check_parity
 from manabot.backends import resolve
 from manabot.backends.parity import (
     check,
@@ -119,6 +121,27 @@ def test_capture_replays_both_seat_update(captured: Path) -> None:
         call["forward"] > 0 for call in json.loads((out / "calls.json").read_text())
     )
     assert_recorded_losses(out)
+
+
+def test_same_row_parity_detects_a_changed_critic(captured: Path) -> None:
+    settings = SelfPlay.model_validate_json((captured / "settings.json").read_text())
+    forward = ActorCritic._forward_distribution_body
+
+    def shifted(
+        self: ActorCritic, obs: Prepared[torch.Tensor], programs: torch.Tensor | None
+    ) -> tuple[torch.Tensor, torch.Tensor]:
+        logits, values = forward(self, obs, programs)
+        return logits, values + 0.25
+
+    report = check_parity(
+        captured,
+        settings,
+        patch.object(ActorCritic, "_forward_distribution_body", shifted),
+    )
+    assert report["within_eager_repeat"] is False
+    assert report["learner"]["eager_repeat"]["values"] == 0.0
+    assert report["learner"]["candidate"]["values"] == pytest.approx(0.25)
+    assert all(row["candidate"]["values"] > 0.24 for row in report["collection"])
 
 
 def assert_recorded_losses(out: Path) -> None:

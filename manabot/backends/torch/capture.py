@@ -35,7 +35,14 @@ from manabot.training.updates.health import CheckSet, MinibatchReadback
 from manabot.training.updates.objective import Array
 
 
-def capture(out: Path, settings: SelfPlay, run: TrainingRun) -> None:
+def capture(
+    out: Path,
+    settings: SelfPlay,
+    run: TrainingRun,
+    *,
+    collection_indices: tuple[int, ...] | None = None,
+    learner_count: int | None = None,
+) -> None:
     """Record one real damped update; restore hooks even when execution fails."""
     learning = settings.learning
     if not isinstance(learning, DampedPolicyLearning):
@@ -51,6 +58,8 @@ def capture(out: Path, settings: SelfPlay, run: TrainingRun) -> None:
     learner_decisions = 0
     recording_seconds = 0.0
     in_collection = False
+    collection_index = -1
+    capturing_call = False
     original_prepare = PolicyInference.prepare
     original_forward = ActorCritic.forward_distribution
     original_collect = execution.collect
@@ -59,14 +68,21 @@ def capture(out: Path, settings: SelfPlay, run: TrainingRun) -> None:
     def prepare(
         self: PolicyInference, obs: PolicyObservation
     ) -> Prepared[torch.Tensor]:
-        nonlocal recording_seconds
+        nonlocal recording_seconds, collection_index, capturing_call
         if not in_collection:
+            return original_prepare(self, obs)
+        collection_index += 1
+        capturing_call = (
+            collection_indices is None or collection_index in collection_indices
+        )
+        if not capturing_call:
             return original_prepare(self, obs)
         tick = time.perf_counter()
         prepared = original_prepare(self, obs)
         calls.append(
             {
                 "index": len(calls),
+                "source_call": collection_index,
                 "B": prepared.batch,
                 "prepare": time.perf_counter() - tick,
                 "forward": 0.0,
@@ -85,7 +101,7 @@ def capture(out: Path, settings: SelfPlay, run: TrainingRun) -> None:
     ) -> tuple[torch.Tensor, torch.Tensor]:
         tick = time.perf_counter()
         result = original_forward(self, obs)
-        if in_collection and calls:
+        if in_collection and capturing_call:
             calls[-1]["forward"] += time.perf_counter() - tick
         return result
 
@@ -118,6 +134,8 @@ def capture(out: Path, settings: SelfPlay, run: TrainingRun) -> None:
             row_metrics=row_metrics,
             row_weight=row_weight,
         )
+        if learner_count is not None and len(minibatches) >= learner_count:
+            return
         frame = inspect.currentframe()
         assert frame is not None and frame.f_back is not None
         local = frame.f_back.f_locals
