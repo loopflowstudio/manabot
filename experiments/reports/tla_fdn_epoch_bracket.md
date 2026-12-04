@@ -2,13 +2,13 @@
 
 **Exploratory.** This single-seed screen (seed `40902`) tests whether taking more optimizer passes per rollout (`epochs`) or scaling the learning rate speeds up a freshly trained `w384l8` (`tla-v3`) on 50/50 TLA+FDN self-play. These numbers are directional and are not cited as findings.
 
-**What was learned:** Doubling optimizer passes at the baseline learning rate (`2 epochs, 1× rate`) clearly improved playing strength per rollout through update 300 — winning **`56.6% ± 4.9`** (`+6.6 pts`) at update 200 and **`54.7% ± 4.6`** (`+4.7 pts`) at update 300 head-to-head against the 1-epoch baseline across both sets pooled (64 crossed deals, 256 games per point), and gaining `+8.6` to `+9.4 pts` paired against `native-v4`. However, doubling passes added `+40%` to `+56%` active wall time under matched GPU contention (`83.0 s` vs `59.2 s/update` with 6 slots active; `13,600` vs `19,000 games/hour` overall), erasing the advantage per GPU-hour: at matched active time, `2 epochs, 1× rate` broke even against the baseline (`49.6% ± 4.9` at ~4.3 h; `50.4% ± 5.2` at ~6.0 h). Raising the learning rate (`3×`–`4×`) did not improve on `1×` and trailed at matched time (`44.9% ± 4.5` for `1 epoch, 4× rate` at update 100 before a CUDA OOM stopped it at update 107; `45.7% ± 4.4` for `2 epochs, 3× rate` at ~6.0 h). Pushing to **4 epochs** clearly bracketed the stability ceiling: both 4-epoch arms stayed numerically finite (zero rejected steps across all 2,106 logged updates), but quadrupled per-rollout KL (`0.055–0.057` vs `0.014`) and PPO clip fraction (`37%` vs `8.1%`) and lost head-to-head even at equal updates (`43.4% ± 5.0` and `44.9% ± 4.9` at update 100; `40.6% ± 5.0` for `4 epochs, 3× rate` at update 200). **What changes next:** Keep `1 epoch, 1× rate` as the standing shared-GPU default, drop 4 epochs and `3×`–`4×` learning rates, and only revisit `2 epochs, 1× rate` in a multi-seed check after finishing the interrupted update-400 evaluations or on hardware where collection dominates update time.
+Two epochs at the baseline learning rate improved head-to-head scores at equal updates on this seed. The two-epoch arm scored **56.6% ± 4.9 percentage points** at update 200 and **54.7% ± 4.6** at update 300, pooling TLA and FDN. At comparable active training time on the shared L40S, it scored **49.6% ± 4.9** and **50.4% ± 5.2**. Four epochs and the tested higher-rate arms scored below 50% in their completed matched-time comparisons. The data support keeping the one-epoch baseline for this setup. All eight matched-time comparisons are complete. The evaluator disconnect left 1,063 deals undelivered, including parts of the update-400 comparisons.
 
 ## Question
 
-Does increasing optimizer epochs per rollout, scaling the learning rate, or combining both let a freshly trained `w384l8` (`tla-v3`) beat the 1-epoch baseline sooner on held-out TLA and FDN — per collected rollout and per active GPU-hour — when each seat trains on a 50/50 mixture of both sets?
+Does increasing optimizer epochs per rollout, scaling the learning rate, or combining both let a freshly trained `w384l8` (`tla-v3`) beat the 1-epoch baseline sooner on held-out TLA and FDN — per collected rollout and at comparable active training time on the shared GPU — when each seat trains on a 50/50 mixture of both sets?
 
-Packing `tla-v3` updates into `minibatch_rows=256` cuts Adam steps per rollout roughly `4.8×` (`~40` steps/update vs `~215` in smaller-minibatch runs). Taking more passes (`epochs`) recovers optimizer steps at the cost of extra learner time per update; raising the learning rate increases step size at zero extra wall time; combining both brackets where learning accelerates versus where damped-KL updates over-step. Because this is an exploratory single-seed screen, it declares no pre-committed threshold or finding claim.
+Packing `tla-v3` updates into `minibatch_rows=256` reduces Adam steps per rollout from about `215` in smaller-minibatch runs to about `40` in this control. Taking more passes (`epochs`) recovers optimizer steps at the cost of extra learner time per update; raising the learning rate changes the step size without adding optimizer passes. The combined arms test whether the larger updates help.
 
 ## Method
 
@@ -25,18 +25,18 @@ Scaling `learning_rate_max` alone would decay back toward `0.0001` by update 400
 | 2 epochs, 3× rate | 2 | `0.0003` | `1.5` | `6×` |
 | 4 epochs, 3× rate | 4 | `0.0003` | `1.5` | `12×` |
 
-**Confound separation and cost accounting:**
+### Training and evaluation controls
 
-- *Learned skill vs deck strength and seat order:* held-out evaluation draws disjoint deck pools from 873 playable held-out TLA pools and 1,655 playable held-out FDN pools with closed decklists. Every deal plays all four crossed games (both decks × both seats), using the same 32 deals (128 games) per set at updates 100–300 and 64 deals (256 games) per set at update 400. Intervals are two-sided 95% deal-clustered t-intervals (`df = 31` per set, `df = 63` pooled across FDN+TLA).
-- *Rules changes and exposure:* all six arms share one engine and training commit (`4c4535ddb4`), v11 observation layout, seed `40902`, from-scratch initialization, and a 50/50 per-seat group-balanced training roster (7,859 playable TLA pools and 14,899 playable FDN pools). Head-to-head matches separate rollout efficiency (**equal updates**) from wall-clock efficiency (**matched active time**, pairing each candidate milestone with the nearest baseline milestone within 15% relative active time, `abs(a - b) / max(a, b) <= 0.15`).
+- *Learned skill vs deck strength and seat order:* held-out evaluation draws disjoint deck pools from 873 playable held-out TLA pools and 1,655 playable held-out FDN pools with closed decklists. Every deal plays all four crossed games (both decks × both seats), using the same 32 deals (128 games) per set at updates 100–300 and 64 deals (256 games) per set at update 400. Intervals are two-sided 95% deal-clustered t-intervals with degrees of freedom equal to the number of deals minus one.
+- *Rules changes and exposure:* all six arms share one engine and training commit (`4c4535ddb4`), v11 observation layout, seed `40902`, from-scratch initialization, and a 50/50 per-seat group-balanced training roster (7,859 playable TLA pools and 14,899 playable FDN pools). Head-to-head matches separate rollout efficiency (**equal updates**) from wall-clock efficiency (**matched active time**, pairing each candidate milestone with the nearest baseline milestone within 15% relative active time, `abs(a - b) / max(a, b) <= 0.15`). Active time is elapsed training time per learner sharing the GPU.
 - *Policy-only compute vs search:* every evaluation plays raw policy checkpoints in `bf16` with zero search on owned `mini-r2` (`USD 0.00` evaluation spend), against `native-v4` and head-to-head against the baseline.
-- *Missing games and cost beside strength:* missing or undelivered games stay in every full-schedule denominator as missing (bounding scores between `[points / scheduled, (points + missing) / scheduled]`) — never zero, never dropped. Training ran across six concurrent slots on one RunPod L40S (`USD 10.84` launcher-estimated total across the six arms, `~$1.81` attributed per arm, under the `USD 15` cap).
+- *Missing games and cost beside strength:* missing or undelivered games stay in every full-schedule denominator as missing (bounding scores between `[points / scheduled, (points + missing) / scheduled]`) — never zero, never dropped. Training ran across six concurrent slots on one RunPod L40S under the `USD 15` cap. See the run ledger for the launcher estimate.
 
 ## Results
 
 Five arms completed all 400 updates; `1 epoch, 4× rate` delivered its update-100 checkpoint before a CUDA OOM stopped it at update 107. Evaluation delivery from the owned mini was interrupted at 14:00 UTC after delivering `2,393` of `3,456` unique scheduled deals (`9,571` valid scored games and `1` reproduced observation-capacity crash; `1,063` deals remain pending, mostly update-400 and later 4-epoch milestones). All eight eligible matched-time comparisons are **100% complete** (`64/64` deals, `256` games each).
 
-![Held-out head-to-head vs 1-epoch baseline at equal updates and matched active time](../data/mtg696/epochs_lr_bracket.svg)
+The figure plots the complete pooled head-to-head comparisons. Fetch `experiments/data/mtg696/epochs_lr_bracket.svg` to view it locally. [Artifact download instructions](../README.md#data)
 
 ### 1. Does taking more epochs or raising learning rate beat the baseline per rollout (equal updates)?
 
@@ -53,11 +53,11 @@ Five arms completed all 400 updates; `1 epoch, 4× rate` delivered its update-10
 
 *Complete cells use 32 deals (128 games) per set and 64 deals (256 games) pooled (`±` is 95% deal-clustered half-width; zero missing games in all complete cells). Partial cells report delivered deals and exact `[min, max]` bounds over the full 32- or 64-deal schedule.*
 
-### 2. Does any arm beat the baseline per active GPU-hour (matched active time)?
+### 2. Does any arm beat the baseline at matched active training time?
 
-**No — none of the five candidates beat the 1-epoch baseline at matched active training time.** Once extra optimizer time is priced in, `2 epochs, 1× rate` sat right on the 50% parity line: **`49.6% ± 4.9`** (`−0.4 pts`, 95% CI `[44.7%, 54.5%]`) at update 200 (`4.37 h`) against baseline update 300 (`4.21 h`), and **`50.4% ± 5.2`** (`+0.4 pts`, `[45.2%, 55.5%]`) at update 300 (`6.32 h`) against baseline update 400 (`5.70 h`) — even though `2 epochs, 1× rate` had spent `+11.0%` more active hours at that point. Adding `3×` learning rate on top of 2 epochs dropped matched-time play below parity (**`45.7% ± 4.4`**, `−4.3 pts` at ~6.0 h), `1 epoch, 4× rate` lost by `−5.1 ± 4.5 pts` at ~1.7 h, and 4 epochs fell steeply behind (**`43.8% ± 5.5`** for `1×` rate at ~3.5 h; **`37.9% ± 5.8`** and **`32.0% ± 4.8`** for `3×` rate at ~3.4 h and ~6.3 h).
+**No candidate showed a strength advantage at matched active training time.** Once extra optimizer time is priced in, `2 epochs, 1× rate` sat right on the 50% parity line: **`49.6% ± 4.9`** (`−0.4 pts`, 95% CI `[44.7%, 54.5%]`) at update 200 (`4.37 h`) against baseline update 300 (`4.21 h`), and **`50.4% ± 5.2`** (`+0.4 pts`, `[45.2%, 55.5%]`) at update 300 (`6.32 h`) against baseline update 400 (`5.70 h`) — even though `2 epochs, 1× rate` had spent `+11.0%` more active hours at that point. Adding `3×` learning rate on top of 2 epochs dropped matched-time play below parity (**`45.7% ± 4.4`**, `−4.3 pts` at ~6.0 h), `1 epoch, 4× rate` lost by `−5.1 ± 4.5 pts` at ~1.7 h, and 4 epochs fell steeply behind (**`43.8% ± 5.5`** for `1×` rate at ~3.5 h; **`37.9% ± 5.8`** and **`32.0% ± 4.8`** for `3×` rate at ~3.4 h and ~6.3 h).
 
-Separating the shared-GPU run by concurrent slot count explains why 2 epochs could not keep its equal-update lead per hour: during the **6-slot phase** (first `1.65 h`, all six learners active), `2 epochs` took `83.0–83.6 s/update` (`1.40×–1.41×` the baseline's `59.2 s/update`) and `4 epochs` took `136.8–137.3 s/update` (`2.31×–2.32×`); during the **5-slot phase** (`1.75–5.6 h`), `2 epochs, 1× rate` took `75.5 s/update` (`1.56×` the baseline's `48.4 s/update`). That `~40%–56%` wall-time surcharge matched the `~1.33×` update speedup (u300 matching baseline u400).
+Separating the shared-GPU run by concurrent slot count explains why 2 epochs could not keep its equal-update lead per hour: during the **6-slot phase** (first `1.65 h`, all six learners active), `2 epochs` took `83.0–83.6 s/update` (`1.40×–1.41×` the baseline's `59.2 s/update`) and `4 epochs` took `136.8–137.3 s/update` (`2.31×–2.32×`); during the **5-slot phase** (`1.75–5.6 h`), `2 epochs, 1× rate` took `75.5 s/update` (`1.56×` the baseline's `48.4 s/update`). The two-epoch arm's update-300 checkpoint was comparable in strength to the baseline at update 400, with 11% more active training time.
 
 | Arm | Candidate milestone (active time) | Matched baseline (active time, Δt) | FDN H2H (32 deals) | TLA H2H (32 deals) | Pooled H2H (64 deals, 256 games) |
 | --- | --- | --- | ---: | ---: | ---: |
@@ -70,11 +70,11 @@ Separating the shared-GPU run by concurrent slot count explains why 2 epochs cou
 | 4 epochs, 3× rate | u100 (`3.41 h`) | u200 (`2.99 h`, `+14.1%`) | `39.8% ± 8.5` | `35.9% ± 8.2` | **`37.9% ± 5.8`** (`−12.1 pts`) |
 | 4 epochs, 3× rate | u200 (`6.31 h`) | u400 (`5.70 h`, `+10.8%`) | `34.4% ± 6.4` | `29.7% ± 7.4` | **`32.0% ± 4.8`** (`−18.0 pts`) |
 
-*All eight eligible matched-time pairs within the 15% relative-time rule (`abs(a - b) / max(a, b) <= 0.15`) are 100% complete with zero missing games.*
+*All eight matched-time pairs are complete. The table reports signed time differences relative to the baseline. Eligibility divides by the longer time, so the 4-epoch, 1× pair with +17.1% in the table falls within the 15% tolerance (14.6% of the longer run).*
 
 ### 3. How did each arm progress against the `native-v4` heuristic?
 
-**Heuristic scores confirm the exact same ranking as head-to-head play.** The 1-epoch baseline climbed steadily from `24.6% ± 5.2` pooled at update 100 to **`44.3% ± 3.8`** at update 400 (`48.0% ± 4.9` on FDN, `40.6% ± 5.9` on TLA; `123` and `104` points out of `256`). At equal updates, `2 epochs, 1× rate` pulled ahead by **`+9.4 ± 5.5 pts`** paired at update 200 (`41.8%` vs `32.4%` pooled) and **`+8.6` to `+9.0 ± 6.4 pts`** paired at update 300 (`44.5–44.9%` vs `35.9%` pooled, keeping one crashed FDN leg in the denominator) — reaching baseline update-400 heuristic strength (`44.3%`) at update 300, again at `6.32 h` vs `5.70 h`. Meanwhile `4 epochs, 3× rate` trailed the baseline by `−5.9 ± 5.3 pts` at update 100 and `−5.5 ± 4.8 pts` at update 200.
+**The two-epoch baseline-rate arm also scored ahead of the one-epoch baseline against the heuristic at updates 200 and 300.** The 1-epoch baseline climbed steadily from `24.6% ± 5.2` pooled at update 100 to **`44.3% ± 3.8`** at update 400 (`48.0% ± 4.9` on FDN, `40.6% ± 5.9` on TLA; `123` and `104` points out of `256`). At equal updates, `2 epochs, 1× rate` pulled ahead by **`+9.4 ± 5.5 pts`** paired at update 200 (`41.8%` vs `32.4%` pooled) and **`+8.6` to `+9.0 ± 6.4 pts`** paired at update 300 (`44.5–44.9%` vs `35.9%` pooled, keeping one crashed FDN leg in the denominator) — reaching baseline update-400 heuristic strength (`44.3%`) at update 300, again at `6.32 h` vs `5.70 h`. Meanwhile `4 epochs, 3× rate` trailed the baseline by `−5.9 ± 5.3 pts` at update 100 and `−5.5 ± 4.8 pts` at update 200.
 
 | Arm | Update 100 (FDN / TLA) | Update 200 (FDN / TLA) | Update 300 (FDN / TLA) | Update 400 (FDN / TLA) |
 | --- | ---: | ---: | ---: | ---: |
@@ -87,38 +87,31 @@ Separating the shared-GPU run by concurrent slot count explains why 2 epochs cou
 
 *\*At update 300, `2 epochs, 1× rate` scored `60` points in `127` valid FDN games with `1` crashed game (deal `54008`, leg `1`, permanent overflow `129 > 96`), bounding its full 128-game score to `[46.9%, 47.7%]` (`± 8.4–8.5` deal-clustered).*
 
-### 4. Why did four epochs degrade while staying numerically stable?
+### 4. How did training metrics change with more epochs?
 
-**Four epochs over-stepped the damped-KL trust region without triggering numerical faults.** Across all `2,106` delivered updates in all six arms, there were **zero** rejected steps, skipped steps, nonfinite values, legal-probability underflows, or empty actor batches. `attention_qk_norm` and `logit_z_loss=1e-4` kept logits bounded (logit z RMS fell from `2.89` at 1 epoch to `1.64–1.80` at 4 epochs) and critic explained variance stayed high (`0.917–0.929`). Instead, increasing epochs from `1 → 2 → 4` scaled Adam steps (`40 → 82 → 160/update`), quadrupled collection KL (`0.014 → 0.028 → 0.055–0.057`), and pushed PPO clip fraction from `8.1%` to `15.5–17.4%` to **`37.0–37.2%`**. With more than a third of updates clipped, policy entropy stayed elevated (`0.528–0.564` vs `0.341` for baseline) and reference KL stayed lower (`0.45–0.48` vs `0.64`), matching the drop in playing strength. Raising the learning rate `3×` barely moved KL or clip fraction at a fixed epoch count — epoch count dominated trust-region pressure.
+**Four epochs increased policy drift from the collection policy.** Across all `2,106` delivered updates in all six arms, there were **zero** rejected steps, skipped steps, nonfinite values, legal-probability underflows, or empty actor batches. The RMS log-partition fell from `2.89` at 1 epoch to `1.64–1.80` at 4 epochs, and critic explained variance ranged from `0.917` to `0.929`. Increasing epochs from `1 → 2 → 4` increased Adam steps (`40 → 82 → 160/update`), quadrupled collection KL (`0.014 → 0.028 → 0.055–0.057`), and pushed PPO clip fraction from `8.1%` to `15.5–17.4%` to **`37.0–37.2%`**. At four epochs, roughly 37% of sampled rows fell outside the clipping interval. Policy entropy was higher (`0.528–0.564` vs `0.341` for the baseline) and reference KL was lower (`0.45–0.48` vs `0.64`). These metrics describe how the policy changed during the runs. The sweep does not isolate which change accounted for the lower scores.
 
-| Arm | Metrics window | Adam steps / upd | Mean s / upd (6-slot s / upd) | Entropy | Collection KL | Critic EV | Logit z RMS | Clip fraction | Rejected steps |
+| Arm | Policy and critic metrics window | Adam steps / upd | Mean s / upd (6-slot s / upd) | Entropy | Collection KL | Critic EV | Logit z RMS | Clip fraction | Rejected steps |
 | --- | --- | ---: | ---: | ---: | ---: | ---: | ---: | ---: | ---: |
-| 1 epoch, 1× rate (baseline) | u381–400 (`400` rows) | `40.4` | `51.3` (`59.2`) | `0.341` | `0.0140` | `0.928` | `2.89` | `0.081` | `0` |
-| 2 epochs, 1× rate | u381–400 (`400` rows) | `82.4` | `71.7` (`83.0`) | `0.386` | `0.0287` | `0.923` | `2.16` | `0.155` | `0` |
-| 2 epochs, 3× rate | u381–400 (`400` rows) | `80.9` | `70.9` (`83.6`) | `0.418` | `0.0273` | `0.929` | `2.16` | `0.174` | `0` |
-| 4 epochs, 1× rate | u381–400 (`400` rows) | `158.7` | `93.8` (`137.3`) | `0.528` | `0.0548` | `0.917` | `1.80` | `0.372` | `0` |
-| 4 epochs, 3× rate | u381–400 (`400` rows) | `161.4` | `93.0` (`136.8`) | `0.564` | `0.0570` | `0.923` | `1.64` | `0.370` | `0` |
-| 1 epoch, 4× rate\* | u87–106 (`106` rows) | `41.4` | `60.9` (`61.0`) | `0.510` | `0.0129` | `0.925` | `2.23` | `0.113` | `0` |
+| 1 epoch, 1× rate (baseline) | u381–400 | `40.4` | `51.3` (`59.2`) | `0.341` | `0.0140` | `0.928` | `2.89` | `0.081` | `0` |
+| 2 epochs, 1× rate | u381–400 | `82.4` | `71.7` (`83.0`) | `0.386` | `0.0287` | `0.923` | `2.16` | `0.155` | `0` |
+| 2 epochs, 3× rate | u381–400 | `80.9` | `70.9` (`83.6`) | `0.418` | `0.0273` | `0.929` | `2.16` | `0.174` | `0` |
+| 4 epochs, 1× rate | u381–400 | `158.7` | `93.8` (`137.3`) | `0.528` | `0.0548` | `0.917` | `1.80` | `0.372` | `0` |
+| 4 epochs, 3× rate | u381–400 | `161.4` | `93.0` (`136.8`) | `0.564` | `0.0570` | `0.923` | `1.64` | `0.370` | `0` |
+| 1 epoch, 4× rate\* | u87–106 | `41.4` | `60.9` (`61.0`) | `0.510` | `0.0129` | `0.925` | `2.23` | `0.113` | `0` |
+
+*Adam steps, active pace and rejected steps summarize all 400 logged updates (106 for `1 epoch, 4× rate`). The policy and critic metrics use the last 20 updates.*
 
 *\*`1 epoch, 4× rate` stopped at update 107, so its tail window (`u87–106`) is earlier than the other five arms (`u381–400`). At matched updates `u81–100`, the baseline had entropy `0.416`, collection KL `0.0111`, clip fraction `0.073`, and logit z RMS `2.54` (vs `1 epoch, 4× rate` at `u81–100`: entropy `0.535`, collection KL `0.0131`, clip fraction `0.106`, logit z RMS `2.09`).*
 
-## What this supports
-
-- **Directional rollout-efficiency gain at 2 epochs (exploratory):** Taking `2 epochs` at the baseline learning rate improved equal-update head-to-head play (`+4.7` to `+6.6 pts` pooled across updates 200–300) and heuristic play (`+8.6` to `+9.4 pts` paired) without numerical instability — echoing the earlier float32 `w160l8` screen ([tla_learning_utilization.md](tla_learning_utilization.md)).
-- **No wall-clock win on a packed L40S:** Even with `minibatch_rows=256` cutting Adam steps to `~40/update`, learner passes remain expensive enough on a 6-slot L40S that `2 epochs` adds `+40%–56%` active time per update and lands at parity (`49.6%`, `50.4%`) per GPU-hour.
-- **Clear upper bracket at 4 epochs and `3×`–`4×` learning rate:** Pushing to 4 epochs saturates clipping (`37%`) and degrades strength both per rollout and per hour; scaling the learning rate `3×`–`4×` offered no gain over `1×` and hurt at matched time.
-- **What these runs cannot settle:** Cross-seed variance (only seed `40902` ran), full update-400 equal-update separation for `2 epochs` (`1,063` deals still pending from the interrupted mini pass), whether `2 epochs` pulls ahead per hour on hardware with much higher learner-to-collector speed ratio, or whether `1 epoch, 4× rate` recovers after update 100 (stopped by OOM at update 107).
-
 ## Recommendation
 
-1. **Keep `1 epoch, 1× rate` (`learning_rate_max=1e-4`, `learning_rate_scale=0.5`) as the standing `tla-v3` default.** None of the five alternatives beat it per active GPU-hour, and `2 epochs, 1× rate` needed `+40%–56%` more wall time per update under matched GPU contention just to break even.
-2. **Drop `4 epochs` and `3×`–`4×` learning-rate scaling.** Both were cleanly bracketed below baseline at equal time (`32.0%–45.7%`), and `4 epochs` lost even at equal updates (`40.6%–44.9%`).
-3. **What would change this recommendation:** Keep `2 epochs, 1× rate` as the sole candidate for follow-up if (a) finishing the pending update-400 deals after the owned mini reconnects reveals a widening equal-update margin, or (b) a future backend/hardware profile cuts learner step share so a second pass costs well under `+40%` wall time. Any promotion check should use at least three independent training seeds and measure contention-free step time.
+Keep one epoch at the baseline rate for this packed L40S configuration. The two-epoch baseline-rate arm is the candidate to revisit if the remaining endpoint deals show an equal-update advantage or if a new hardware profile reduces the cost of the second pass. Four epochs and the tested higher-rate arms had lower scores in every completed matched-time comparison.
 
 ## Caveats
 
-- **Strongest confound — shared-GPU contention across asynchronously finishing arms:** All six arms shared one RunPod L40S. `1 epoch, 4× rate` stopped at `1.79 h`, the baseline finished at `5.70 h`, both 2-epoch arms finished at `7.88–7.97 h`, and both 4-epoch arms finished alone in a 2-slot phase (`57.2–61.2 s/update` vs `136.8–137.3 s/update` in the 6-slot phase). Whole-run mean `s/update` therefore understates the true packed-GPU cost of slower arms, and matched-time comparisons reflect mixed contention regimes (which makes `2 epochs, 1× rate` breaking even despite slightly favorable late-run contention even less likely to hide a wall-clock win).
-- **Single training seed:** All six arms used seed `40902`. Deal-clustered intervals capture held-out game variance for these six checkpoints, not seed-to-seed training variance.
+- **Strongest confound — shared-GPU contention across asynchronously finishing arms:** All six arms shared one RunPod L40S. `1 epoch, 4× rate` stopped at `1.79 h`, the baseline finished at `5.70 h`, both 2-epoch arms finished at `7.88–7.97 h`, and both 4-epoch arms finished alone in a 2-slot phase (`57.2–61.2 s/update` vs `136.8–137.3 s/update` in the 6-slot phase). Whole-run pace and matched-time scores reflect changing levels of GPU contention. The six-slot phase gives the comparison with all arms sharing the GPU.
+- **Single training seed:** All six arms used seed `40902`. Deal-clustered intervals describe variability across held-out deals for each checkpoint comparison. Training-seed variance remains unmeasured.
 - **Interrupted evaluation delivery:** The owned mini went unreachable at `14:00 UTC`, leaving `1,063` of `3,456` unique scheduled deals pending (`u400` for both 2-epoch arms and `u200–u400` for the 4-epoch arms). All eight matched-time comparisons are complete.
 - **Early OOM on `1 epoch, 4× rate`:** A shared-GPU memory spike (`768 MiB` requested vs `680.69 MiB` free) stopped `1 epoch, 4× rate` at update 107, restricting its evaluation to update 100.
 - **Observation-capacity failures:** `58` of `573,102` settled training games (`0.01%`, recovered via `GameErrorPolicy`) and `1` of `9,572` delivered held-out evaluation games (`2 epochs, 1× rate` u300 FDN deal `54008`, leg `1`, kept in the denominator above) hit v11 permanent (`>96`) or stack (`>32`) limits. All `59` failures reproduced on Command replay.
@@ -154,7 +147,7 @@ Etude launched these run IDs at commit `4c4535ddb4c5839786d3f7d219eb91be1249de25
 
 ### Dated change log
 
-**2026-12-04 UTC — launch held before rental.** Etude validated all six arms at `5786ee7f229b5a410d45f5686722ca151ed76071` and listed no existing runs for `tla_fdn_epoch_bracket`. The mini-heart launcher database was compatible with SDK 0.5.3. MTG-696 omits the amount of the weekly RunPod cap, and the launcher's spending limits are per experiment. The remaining weekly allowance could not be verified. No rental started, no run IDs were assigned, and all checkpoint evaluations remain pending. Experiment spend was USD 0.
+**2026-12-04 UTC — launch held before rental.** Etude validated all six arms at `5786ee7f229b5a410d45f5686722ca151ed76071` and listed no existing runs for `tla_fdn_epoch_bracket`. The mini-heart launcher database was compatible with SDK 0.5.3. MTG-696 omits the amount of the weekly RunPod cap, and the launcher's spending limits are per experiment. The remaining weekly allowance could not be verified. At that point no rental had started, and Etude had assigned no run IDs or incurred any spend.
 
 **2026-12-04 UTC — evaluation scheduling verified offline.** Equal-update and matched-time evaluations now enter the schedule independently as their checkpoint pairs become available. Both comparisons reuse the same crossed-deal results when their checkpoints coincide.
 
