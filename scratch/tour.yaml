@@ -1,11 +1,11 @@
-at: 4a9d5c6b13c661e853b452fd5840a32a90114280
+at: 2260623a16f9b8347b5c7411292f2c82140df89f
 first:
   - path: experiments/reports/tla_scene_throughput.md
-    why: Sealed strength, preparation timings, and rejected CUDA trials
+    why: Sealed strength, preparation timings, and attention parity results
   - path: scratch/plan.md
     why: Optimization passes and remaining measurements
   - path: experiments/ledger.tsv
-    why: Decisions on block compilation and chunked recurrence
+    why: Decisions on compilation, recurrence, and attention packing
   - path: manabot/backends/torch/scene_policy.py
     why: Dense message passing and MLP after jagged attention
   - path: experiments/tla_scene_timing.py
