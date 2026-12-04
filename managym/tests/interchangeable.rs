@@ -2948,3 +2948,54 @@ fn combat_describe_respects_committed_declines_for_blockers_and_attackers() {
         );
     }
 }
+
+#[test]
+fn lands_that_paid_a_resolved_spell_stay_interchangeable() {
+    let entries = [("Mountain", 24), ("Forest", 8), ("Gray Ogre", 8)];
+    let mut game = position(
+        &[
+            "Mountain", "Mountain", "Mountain", "Mountain", "Mountain", "Mountain", "Mountain",
+            "Mountain", "Forest",
+        ],
+        &entries,
+        "Gray Ogre",
+    );
+    game.scenario_force_card_in_hand(PlayerId(0), "Gray Ogre")
+        .unwrap();
+    game.scenario_refresh_priority().unwrap();
+    cast_first(&mut game);
+    while game
+        .action_space()
+        .is_some_and(|space| space.kind != ActionSpaceKind::Priority)
+    {
+        game.step(0).unwrap();
+    }
+    pass_until(&mut game, |game| game.state.stack_objects.is_empty());
+    assert!(
+        game.state
+            .spell_lki
+            .values()
+            .any(|spell| !spell.spent.mana().is_empty()),
+        "the resolved spell keeps its receipt"
+    );
+    // The paying Mountains untap as if a new turn began; nothing still
+    // refers to the resolved spell, so they fold with those that never paid.
+    for permanent in game.state.permanents.iter_mut().flatten() {
+        permanent.tapped = false;
+    }
+    game.scenario_refresh_priority().unwrap();
+    cast_first(&mut game);
+    let actions = &game.action_space().unwrap().actions;
+    let tap_names: Vec<String> = actions
+        .iter()
+        .filter_map(|a| match a {
+            Action::TapForMana { permanent, .. } => {
+                let obj = game.permanent_object(*permanent).unwrap();
+                Some(game.state[obj].name.clone())
+            }
+            _ => None,
+        })
+        .collect();
+    assert_eq!(tap_names, ["Mountain", "Forest"]);
+    assert_eq!(game.action_aliases().len(), 7);
+}

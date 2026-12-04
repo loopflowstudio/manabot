@@ -357,9 +357,44 @@ impl<'a> ReferenceCensus<'a> {
             self.walk_stack_object(stack_object);
         }
 
+        // A departed spell's receipt is read only through a trigger that
+        // still refers to that spell ("if mana from a Treasure was spent to
+        // cast it"); once none does, the receipt is history and the objects
+        // that paid stay interchangeable.
+        let spell_contexts: Vec<ObjectId> = pending_triggers
+            .iter()
+            .map(|trigger| trigger.context)
+            .chain(
+                trigger_placement
+                    .as_deref()
+                    .into_iter()
+                    .flat_map(|placement| {
+                        placement
+                            .remaining
+                            .iter()
+                            .chain(placement.placing.as_ref())
+                            .map(|trigger| trigger.context)
+                    }),
+            )
+            .chain(stack_objects.iter().filter_map(|item| match item {
+                StackObject::TriggeredAbility(trigger) => Some(trigger.context),
+                _ => None,
+            }))
+            .chain(
+                resolving_state_trigger
+                    .as_deref()
+                    .map(|trigger| trigger.context),
+            )
+            .filter_map(|context| match context {
+                Some(Target::StackSpell(spell)) => Some(spell),
+                _ => None,
+            })
+            .collect();
         for lki in spell_lki.values() {
-            lki.spent
-                .visit_referenced_objects(|obj| self.mark_object(obj));
+            if spell_contexts.contains(&lki.object) {
+                lki.spent
+                    .visit_referenced_objects(|obj| self.mark_object(obj));
+            }
             if let Some(copiable) = &lki.copiable {
                 self.walk_spell_on_stack(&copiable.spell);
             }
