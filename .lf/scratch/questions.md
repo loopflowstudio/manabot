@@ -61,3 +61,11 @@ with 64 rows, both preparation phases improved and the two active-time
 blocks disagreed. Keep that active-time result inconclusive and use one
 preparer for all workloads. The combined preparation timers do not isolate
 native packing cost, so defer a Rust packing trial.
+
+## MTG-697 parity follow-up
+
+RunPod had no L4 capacity and Colab refused a new assignment. Etude quoted a
+free slot on an existing three-slot Colab L4. The check compares scores and
+can share the GPU because it does not measure speed. Keep the probe declaration
+at its exact source revision and the review order in the Task's existing
+`scratch/tour.yaml`.

@@ -103,8 +103,8 @@ logical optimizer minibatch, so their gain over the matched recipe measures
 the combined change. The 128-row probe was fastest for both families among
 the three tested execution limits.
 
-The CUDA train-mode collection and learner test passed before and after
-fused Adam. The maximum BF16 legal log-probability error was `1.98e-5`
+The w64l2 L4 BF16 train-mode collection and learner test passed before and
+after fused Adam. The maximum legal log-probability error was `1.98e-5`
 and the maximum value error was `0.001953125`. Across warm timing updates,
 the largest selected behavior log-ratio error was `4.91e-4` with zero
 nonfinite steps. The two Scene learner traces also passed the `2e-3`
@@ -117,16 +117,13 @@ input was 16 wide. The width-20 probe (also 24-wide at SDPA) was timed and has
 no dispatch trace.
 
 Host preparation is the first remaining optimization candidate. It cost
-0.389 ms/row in collection and 0.381 ms/row of CPU time in the retained-learner
+0.389 ms/row in collection and 0.381 ms/row of CPU time in the learner
 admission-prefix probe. The v11 admission-prefix probe measured 0.163 ms/row
-for preparation. Scene
-already transferred 306,728 bytes in three copies, so the preparation work
-has stronger evidence than reducing copy count. Chunked GRU is the next
-candidate for wider batches. The two cuDNN recurrent backward operators
-accounted for 1.295 ms of exclusive device time across the traced 16 rows,
-while the 19 indexed updates accounted for 0.218 ms. These probes measured
-learner operations on admission prefixes. Collection printing-cache savings
-and the net effect of compilation remain unmeasured.
+for preparation. Scene already transferred 306,728 bytes in three copies.
+Chunked GRU is the next candidate for wider batches. Two cuDNN recurrent
+backward operators accounted for 1.295 ms of exclusive device time across the
+traced 16 rows, while the 19 indexed updates accounted for 0.218 ms. Collection
+printing-cache savings and the net effect of compilation remain unmeasured.
 
 The Etude run retains `out/timing.json` (SHA-256
 `b1634484b034f5f1133bc1ac9a085a0511d7083188ec6aedece0a4edbcc30e64`)
@@ -419,8 +416,8 @@ rows. The w160l8 64-row comparison reversed with block order, so its
 end-to-end result is inconclusive. The warm updates recorded zero nonfinite
 values and a maximum selected behavior log-ratio error of `1.35e-3`.
 
-The w160l8 admission-prefix probe used 64 retained rows. The model learned 20-wide
-heads and dispatched 24-wide inputs, with eight flash attention forwards
+The w160l8 admission-prefix probe used 64 retained rows. The model learned
+20-wide heads and dispatched 24-wide inputs, with eight flash attention forwards
 and eight backwards. Two cuDNN recurrent backward calls used 3.045 ms of
 exclusive device time. The trace recorded 971,438 observation bytes
 transferred in three copies.
@@ -439,6 +436,35 @@ Chunk-wide numeric readings now serve collection, learning and checkpoint
 evaluation. The w160l8 64-row workload uses the same path because collection
 preparation and learner preparation and transfer both improved. Its
 end-to-end active-time effect remains uncertain.
+
+December 4, 2026 follow-up. The fixed-row eager gate in
+`tla_scene_throughput/bf16-parity@60909` uses a single L4 slot to check both
+widths with chunk-wide numeric readings. It checks every legal
+log-probability and value at `2e-3` BF16 tolerance before and after one
+fused Adam step. The probe declaration is frozen at `53ea816a820c`.
+RunPod had no L4 capacity and Colab declined a new assignment. Etude
+admitted the probe on an existing shared Colab L4 under the USD 1.50
+job cap (launch `15b8f4af10cc`, attempt `63dc965d90b9`).
+
+Both widths failed the value tolerance before Adam, with eight of 16 rows
+exceeding the bound at each width. The gate stopped before the first
+optimizer step at either width.
+
+| Model | Max legal log-probability error before Adam | Max value error before Adam | After Adam |
+| --- | ---: | ---: | --- |
+| w64l2 | 0.000019073486 | 0.0078125 | n/a |
+| w160l8 | 0.000010251999 | 0.0048828125 | n/a |
+
+The follow-up compared collection and learning on the promoted path. The
+earlier w64l2 RunPod pass compared those paths at its own source revision
+and on another L4. The follow-up did not isolate the cause of the discrepancy.
+The numerical acceptance criterion for promotion is open.
+
+The shared L4's GPU UUID was `7f451a4d-bda5-0e25-3687-4e749395456f`.
+Etude estimated USD 0.00742 for the failed attempt and released its slot
+on `colab-l4-4x-s3-09a2e876db02`. The probe used the existing rental.
+Etude verified `bf16-parity.txt` against its recorded SHA-256
+`1c973087f8fad5e710d1249cd8d6b843fcbaa21f4f294d415726c4bd4eef71eb`.
 
 Defer a Rust packing trial. After adoption, the two measured preparation
 phases total about 8–25% of active time across the grid. Those phases also

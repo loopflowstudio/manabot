@@ -191,7 +191,25 @@ reproduction rule into `manabot/eval/AGENTS.md`.
   the previous pass's CPU checkpoint. This pass used the recorded L4 sweep
   for the promotion and incurred no rental spend.
 
-## Pass 9 (headless choices)
+## MTG-697 Pass 9
 
-- w160l8 L4 parity closes with one short eager-only L4 slot (L4 claim needs L4 evidence; the Blackwell placement steer covers benches, not this device-specific claim). Fallback if no L4 slot: mark unverified.
-- Rejected compiler is reproduced from `24c2f7f4e`, not a live stage on HEAD.
+- Started at `45e78453e76303ea953511c555b13f0f0789fb2f`. Scoped verification
+  passed 239 tests with two CUDA skips in 16.232 seconds. Package boundaries,
+  checkpoint rebinding, stack equivalence and Scene vector checks passed 62
+  tests with one device skip in 16.67 seconds. Ruff, the public API check and
+  the strength and timing declarations passed. The retired compile stage is
+  rejected by the declaration reader.
+- CPU float32 collection and learning agreed exactly on all legal log-probs
+  before and after fused Adam. Maximum value errors were `5.96e-8` at w64l2
+  and `4.77e-7` at w160l8. The timing smoke wrote first-chunk traces for
+  pre-R14 Scene, current Scene and v11. The recorded Scene smoke reopened
+  raw u1 (`b9b3ce93b3482dd4d8cb6620665755ed8ce35bbb0c5a06826023c7e3ab450868`)
+  after 610 rows, 137 optimizer steps and zero nonfinite values. Both games
+  replayed all 610 Commands. The metrics example printed `n/a` for an older
+  row and `0.000 ms/row` for a recorded zero.
+- Used an existing shared Colab L4 slot after new rentals were unavailable.
+  The current eager test failed its value assertion before Adam at both widths.
+  The report records the per-width maxima, verified receipt, GPU UUID and
+  launcher spend. Etude finished the attempt and the shared rental continued
+  serving its two training runs. The earlier w64l2 pass remains evidence for
+  that source and host. The discrepancy reopens Done-when 6.

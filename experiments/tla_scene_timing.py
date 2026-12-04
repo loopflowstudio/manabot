@@ -307,7 +307,7 @@ def trace_minibatch(
 
 @contextmanager
 def trace_learner(config: Reading) -> Iterator[None]:
-    """Replay the first learner execution chunk of the separate diagnostic update."""
+    """Profile the first learner execution chunk of the separate diagnostic update."""
     import torch
 
     from manabot.backends.torch.policy import ActorCritic
