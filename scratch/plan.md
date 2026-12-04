@@ -42,16 +42,50 @@ Done:
 
 - **9** `977a0bec7` retired the compiler, corrected first-chunk learner traces and made missing timer readings unavailable. The Colab L4 follow-up failed before Adam at both widths (`53ea816a820c`).
 
-### Review decision after Pass 9
+### Pass 10 (next): localize the L4 BF16 critic difference
 
-Done-when 6 remains open. The exact eager fixture at `53ea816a820c` gave
-maximum BF16 value errors of 0.0078125 at w64l2 and 0.0048828125 at w160l8
-on the same Colab L4, against 0.002. The gate stopped before Adam at both
-widths. The report and ledger retain the older w64l2 RunPod L4 pass and the
-new Colab L4 failures. Review and realign should determine how to isolate
-the collection-to-learner discrepancy while keeping the sealed strength
-study intact. A paired eager per-row versus chunk-wide control on the same
-L4 could establish whether the preparation change contributes.
+Review `b8d0046ad` found the gate unmet: on Colab L4 at `53ea816a820c`, legal
+log-probabilities agreed (≤1.9e-5) but 8/16 critic values exceeded 0.002
+before Adam (w64l2 0.0078125, w160l8 0.0048828125); no post-Adam comparison
+ran. Laptop CPU float32 already rules out the preparer on the tested inputs:
+`prepare_rows` vs per-row `prepare` + `pack_nodes` matched all 35 collection and
+44 learner arrays byte for byte, and warmed vs jointly encoded printing vectors
+differ by 5.96e-8 (0 once the learner's vectors are fed to collection).
+
+Work, in one bounded L4 fixture built from `tests/training/test_scene_self_play.py:119–186`
+(same rows and weights, digests recorded, errors by position and width):
+1. Warmed collection vs learner; collection fed the learner's jointly encoded
+   detached printing vectors (`SceneInference.encode_printings`,
+   `scene_policy.py:285–296, 495–503`); learner input with and without grad.
+2. If fixed vectors remove the gap: find the first differing printing
+   operation and make cache hits and learner recomputation numerically
+   consistent, keeping learner gradients. If not: compare the same encoded
+   nodes through blocks and critic with grad on/off.
+3. Record the critic value magnitudes beside each error. Hypothesis, unchecked:
+   0.0078125 and 0.0048828125 are one or two BF16 ulps at |v| ≥ 0.5, so any
+   reordered BF16 accumulation would exceed 0.002 there. If the attribution
+   lands on rounding of the BF16 output rather than a path difference, the
+   0.002 contract is the open question — stop and ask (see questions).
+4. Confirm the repair through ordinary collection and learning before and
+   after fused Adam at the existing bounds, both widths; recheck timing cells
+   only if the hot path changes.
+
+Placement: a short parity probe may share an L4 slot (it scores, not times);
+RunPod had no L4 and Colab refused a new assignment last pass.
+
+## Review targets
+
+- Both widths pass the ordinary collection-vs-learner gate on CUDA L4 BF16
+  at 0.002 for legal log-probabilities and values, before and after fused Adam,
+  with zero nonfinite steps; the report and ledger record the revision, GPU and
+  per-position errors.
+- The report names the operation that produced the pre-fix critic difference
+  (printing cache vs joint encoding, or a downstream block/critic op), with the
+  fixed-vector and grad-on/off control numbers.
+- After `sync` with main, `manabot/eval/tla_control.py` keeps main's per-control
+  target selection (`76532034d`) and latest-delivery behavior alongside this
+  branch's named-`TournamentRun` lookup; endpoint and superseding-delivery
+  tests pass.
 
 ### Incomplete strength point accepted (headless, for `ship-review`)
 
@@ -89,4 +123,5 @@ Whole Task `≤ USD 18`. Use Etude's recorded commitment before quoting each tim
 - **Drop** — further retries or a replacement for deal 39: cannot answer the frozen question (review `63361beb5`).
 - **Drop** — attributing the 7c Blackwell w160l8 value mismatch (eager collection at the trial's post-step weights): only needed before retrying a kernel; no retry planned (review `d8e101f6a`).
 - **File Task (if wanted)** — native Rust packing: needs a profile isolating packing from vocabulary binding, readings and transfer first (review `d8e101f6a`).
+- **Drop** — a fresh timing sweep, another cohort or a looser bound as a response to the L4 critic gap: none attributes it (review `b8d0046ad`).
 - **Drop** — a new playing-strength cohort or larger v11 permanent capacity: changes the frozen question (review `ca8678feb`). MTG-699 owns training scale and can consume w160l8 wins.

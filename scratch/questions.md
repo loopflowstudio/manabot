@@ -213,3 +213,11 @@ reproduction rule into `manabot/eval/AGENTS.md`.
   launcher spend. Etude finished the attempt and the shared rental continued
   serving its two training runs. The earlier w64l2 pass remains evidence for
   that source and host. The discrepancy reopens Done-when 6.
+
+## MTG-697 BF16 value bound (open, may need a person)
+
+The L4 critic errors (0.0078125, 0.0048828125) are exact BF16 step sizes.
+If Pass 10 shows the gap is output rounding under reordered accumulation
+rather than a path difference, the 0.002 value bound sits below one BF16 ulp
+for |v| ≥ 0.5 and cannot be met by any reordering. Changing the bound changes
+the stated numeric contract and needs an explicit decision.
