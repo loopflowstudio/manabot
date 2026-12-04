@@ -39,6 +39,7 @@ The earlier December 4 attempt ended before submission at zero games and USD 0.0
 | Width-64 calibration 1, deals 12–15 | `ccfb7788c43d` | `search_filtering/evals-749846a42650` | mini-r2 (owned) | USD 0.00 |
 | Width-64 calibration 2, deals 12–15 | `37d00cf7475f` | `search_filtering/evals-a779cc626637` | mini-r2 (owned) | USD 0.00 |
 | Width-64 confirmation, deals 16–27 | `839106001b76` | `search_filtering/evals-eff5bb33773f` | mini-r2 (owned) | USD 0.00 |
+| Width-384 initial timings, deals 12–15 | `e709bdd22941` | `search_filtering/evals-4ab911358edc` | mini-r2 (owned) | USD 0.00 |
 
 2026-12-04 — Before calibration, assembling the screen and first timing pass in Etude raised `seating_conflict` for the same pairing on deal 12. Each subsequent checkpoint and pass now has its own tournament name. The deals, allocations and scorer are unchanged. [Study Task MTG-720](loopflow://manabot/task/MTG-720)
 
@@ -72,4 +73,4 @@ Filtering reached a mean deepest ply of 7.36 versus 4.22 for the full tree. Mean
 
 ## Etude declaration
 
-The default declaration screens width 64. For calibration and confirmation set `MANABOT_FILTER_BUDGETS` to a JSON object with `flat` (the winning full-root flat arm), `tree` (`mirror-full` or `mirror-top2`), `interior` (the selected flat filter), and `budgets` mapping every distinct comparison arm except raw and incumbent to its integer allocation. Flat keys are `flat-{plain,floor,top2,mass95,sharp}-{12,24}`. Set `MANABOT_FILTER_CALIBRATE` to 1 or 2 for the respective timing pass and unset it for fresh-deal confirmation. Each pass has its own match keys, including when a budget stays fixed. For conditional replication use `MANABOT_FILTER_CHECKPOINT=champion`. [Etude experiment](../search_filtering.py)
+The default declaration screens width 64. For calibration and confirmation set `MANABOT_FILTER_BUDGETS` to a JSON object with `flat` (the winning full-root flat arm), `tree` (`mirror-full` or `mirror-top2`), `interior` (the selected flat filter), and `budgets` mapping every distinct comparison arm except raw and incumbent to its integer allocation. Flat keys are `flat-{plain,floor,top2,mass95,sharp}-{12,24}`. Set `MANABOT_FILTER_CALIBRATE` to 1 or 2 for the respective timing pass and unset it for fresh-deal confirmation. Each pass has its own match keys, including when a budget stays fixed. For conditional replication use `MANABOT_FILTER_CHECKPOINT=champion`. Its initial against-raw timings set `MANABOT_FILTER_CALIBRATE=initial` with the selected arms at their original allocations. [Etude experiment](../search_filtering.py)
