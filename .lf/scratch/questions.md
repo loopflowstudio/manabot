@@ -80,3 +80,8 @@ headless". Open for ship-review:
 - **Bulk snapshot older than committed membership.** Show `dates unavailable`
   for the affected New and Reprinted cells and keep the committed identity
   counts. Refresh alone resolves the pinned sheet printing IDs.
+- **Adjacent products → direct card check (revises done-when).** Concept
+  review 3 recommended asking "which new Standard-legal cards are in no
+  Standard list" over the bulk file and deleting `ADJACENT` and its table
+  (1a). Taken for Pass 4; alternatives 1b (keep both) and 1c (as built) in
+  the plan's "Choices taken headless".

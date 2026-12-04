@@ -9,7 +9,7 @@ Card authors and the coverage operator run one CLI,
 `scripts/cards/coverage.py` (`report`, `refresh`), over three versioned records
 in `.lf/wave/coverage/`: `targets.tsv`, `targets/<list>.tsv` and `review.jsonl`.
 `report` joins released Scryfall printings, Oracle identities, faces, reprints,
-Play Booster Special Guests, bonus sheets and adjacent products to eligible
+Play Booster Special Guests and bonus sheets to eligible
 `managym` definition keys, to the card's set test file and to defects linked in
 `review.jsonl`. Nobody writes whether a card is built or tested: `report`
 derives both. `review.jsonl` holds only judgment about unbuilt cards (cohort,
@@ -28,8 +28,10 @@ defect, admitted cards whose review row is still open.
 - `coverage.py report --bulk <default-cards>` against current main prints, per
   set, Standard and Limited tables with Special Guests and bonus sheets on their
   own rows (FRA SPG 10/10 admitted; FIN FCA's 64 identities beside FIN's
-  Standard and Limited-main rows), verified beside admitted, adjacent-product
-  Standard-legality checks, ordered-target ownership starting with VOW ahead of
+  Standard and Limited-main rows), verified beside admitted, a Standard
+  outside-targets check (Standard-legal identities first printed on or after
+  the earliest Standard target and in no Standard list; revised from the
+  per-product "adjacent-product" table by concept review 3), ordered-target ownership starting with VOW ahead of
   Standard, cubes and paper Arena, per-cube net additions, Arena bucket gaps and
   the problems section.
 - The first-owner function, called with December's target order and the frozen
@@ -65,8 +67,8 @@ uv run --no-sync pytest tests/infra/test_card_coverage_audit.py tests/infra/test
 
 Expected: separate rows for `Standard`, `Limited (main)` (or
 `booster_flags_unpopulated` for `fra`, `hob`), `Limited (Special Guests)`
-(`fdn-spg`, `fra-spg`) and `Limited (bonus sheet)` (`fin-fca`), then adjacent
-products, ownership and problems. The offline `--missing` call lists unbuilt HOB
+(`fdn-spg`, `fra-spg`) and `Limited (bonus sheet)` (`fin-fca`), then
+ownership and problems (no Adjacent products table). The offline `--missing` call lists unbuilt HOB
 cards with cohort and obligation and needs no download. Pytest passes in < 2 s
 with no network and no Rust build.
 
@@ -167,6 +169,15 @@ with no network and no Rust build.
   identity's `first_paper` is not earlier than the host's release.
   *Alternative:* keep all 84 lines (3c) — passed over: they are pre-rotation
   reprints nobody can act on.
+- **Standard coverage asked of cards, not products** (concept review 3,
+  question 1a). Delete `ADJACENT` and the Adjacent products table; one bulk
+  check flags Standard-legal identities first printed in paper on or after the
+  earliest Standard target's release that no Standard list holds, grouped by
+  set code. Revises the done-when's "adjacent-product Standard-legality
+  checks": the check widens (catches unlisted products and a new set with no
+  `targets.tsv` row), the table goes. *Alternatives:* add the direct check and
+  keep the table (1b), or as built (1c) — passed over: a hand edit per release
+  and 36 rows per run with no action. Reversible.
 - **Records live in `.lf/wave/coverage/`** beside `GOAL.md`, not in
   `managym/cards/` and not over the December snapshot.
 
@@ -252,120 +263,96 @@ editing frozen snapshots.
 
 ## Passes
 
-- Pass 1 delivered the CLI, generated records, shared sheet selectors and frozen ownership parity in `5039459c4`.
+- Pass 1 — CLI, generated records, shared sheet selectors, frozen ownership
+  parity (`5039459c4`).
+- Pass 2 — both card skills and CI moved to the audit, guide updated, old
+  scanner deleted (`9ae9adbce`).
+- Pass 3 — committed lists authoritative in both modes, sheet order derived
+  from `SHEETS`, adjacent problems narrowed, authoring docs (`551ca358b`).
+  Concept review 3 (`86ef2d647`) found all six Pass 3 targets met.
+- **Pass 4 (next, ~30 min)** — ask the Standard-coverage question of cards:
+  delete `ADJACENT` (`scripts/cards/coverage.py:38-56`), the Adjacent products
+  table and the `ADJACENT` branch of `--set`; add one bulk check over all
+  Standard targets, printed in every `--bulk` run regardless of `--set`,
+  grouped by set code (`standard_outside_targets: <set> — N cards (names…)`).
+  Update the fixture (new companion card flagged, old reprint quiet, plus a
+  legal set with no `targets.tsv` row reads as one grouped line), the README
+  `## Coverage` section (drop `## Adjacent products` block, the "adjacent
+  products" bulk-field mention and the `ADJACENT` new-release step) and the
+  guide line at README:132. Will teach whether the direct check stays at zero
+  lines on the 2026-12-04 snapshot (review predicts zero: all 1,642 outside
+  identities predate FDN 2024-11-15).
 
-### Evidence from Pass 1
+### Evidence (Passes 1–3, reuse; do not rerun)
 
-- Starting commit `236963afe35174aa4ed2f04b7e12dde1da61954d`. The pass-scoped
-  verifier passed 233 tests in 11.647 s including the dev extension and
-  `test_card_coverage_audit.py`. The audit tests alone passed in 0.06 s.
-  Ruff and the staged diff check passed.
-- Scryfall Default Cards snapshot from 2026-12-04 10:06:28 UTC is cached at
-  `.cache/scryfall/default-cards.jsonl.gz`. The full report took 3.30 s
-  and 113.3 MiB peak RSS with the checkout's dev extension. The old and new
-  printing refreshers produced byte-identical `reprints.tsv` and `boosters.tsv`
-  against that same bulk snapshot and catalog.
-- FRA has 280/280 admitted Standard identities and 10/10 admitted and
-  verified Special Guests, with zero indexed in FRA boosters. Its main row
-  reports `booster_flags_unpopulated`. FIN has 305 Standard identities,
-  294 Limited main identities and 64 FCA identities, with seven admitted
-  and six verified on the FCA row.
-- FDN reported 512/512 admitted Standard identities and 484 verified.
-  `report --set fdn --members` shows `ori.demonic_pact` and `dgm.mazes_end`
-  admitted and verified. FDN Kaito and HOB Large Bear have no witness in
-  their definition-set test file. Compared the CLI output to all 121
-  unbuilt HOB obligations and confirmed each original obligation appears.
-- Converted 4,827 source rows into 3,007 distinct unbuilt reviews. For 128
-  overlapping reviews, the earliest target supplies the cohort and all
-  distinct obligations are retained. No pending implementation metadata
-  named a Task for these rows.
-- The plan assumed fourteen November Standard ledgers and a VOW ledger
-  covering unbuilt cards. The November records predate TRK, and the
-  December VOW record only covers a now-admitted 41-card batch. Of 3,336
-  unbuilt VOW, Standard and cube identities, 329 lack judgment in the
-  retained input after cross-list reuse (35 VOW and 294 TRK). The report
-  lists each with its Oracle ID and blank judgment. Filling those gaps
-  requires card review beyond the conversion.
-
-- Pass 2 moved both authoring skills and CI to the audit, updated the guide,
-  and deleted the old scanner in `9ae9adbce`.
-
-### Evidence from Pass 2
-
-- The verifier scoped to `ffdda90df86757e63423c0b022f01f42e03c477c` passed
-  22 Rust catalog tests and 102 Python tests in 50.276 s including the dev
-  extension build. Python took 0.68 s. Workflow validation, Ruff and the
-  staged diff check passed.
-- The documented five-set bulk audit and offline Hobbit report matched the
-  command output. Rechecked all 121 unbuilt Hobbit obligations against the
-  November ledger. All 512 FDN target identities appear in its frozen ledger
-  and are admitted, with 484 verified including Demonic Pact and Maze's End.
-  The November ledger data and December snapshot match main byte for byte.
-
-- Pass 3 made the committed lists authoritative, derived sheet order, narrowed
-  adjacent-product problems and updated the authoring docs in `551ca358b`.
-
-### Evidence from Pass 3
-
-- The verifier scoped to `61601b381cca68f386d02d29c69727a15aafd2fb` passed
-  22 Rust catalog tests and 241 Python tests in 21.032 s including the dev
-  extension build. Python took 9.62 s, and the 10 audit tests alone took
-  0.06 s. Workflow validation, Ruff and the staged diff check passed.
-- All 30 set and sheet rows agreed offline and with bulk for identities and
-  all coverage status counts. The full audit took 3.05 s and 111.0 MiB peak
-  RSS. The Adjacent products table matched the prior full audit, and its 84
-  prior `standard_outside_targets` problem lines dropped to zero. The fixture
-  still flags a newly printed companion card and covers an older bulk
-  snapshot missing a committed sheet member.
-- Running `refresh` with the cached snapshot reproduced every membership
-  file byte for byte. The fixture verifies that `targets.tsv` stays
-  byte-identical during refresh and a missing sheet list names the command.
-  The frozen December parity test passed, and both frozen ledger datasets
-  match main. The offline Hobbit output retains 121 owned missing cards and
-  the Foundations report verifies Demonic Pact and Maze's End.
+- Scryfall Default Cards snapshot 2026-12-04 10:06:28 UTC cached at
+  `.cache/scryfall/default-cards.jsonl.gz`. Full report 3.05–3.30 s, ~111 MiB
+  peak RSS. Old and new printing refreshers produce byte-identical
+  `reprints.tsv`/`boosters.tsv`; `refresh` reproduces every membership file
+  byte for byte and leaves `targets.tsv` unchanged.
+- FRA 280/280 Standard admitted, SPG 10/10 admitted and verified, 0 indexed
+  in boosters, main row `booster_flags_unpopulated`. FIN 305 Standard, 294
+  Limited main, FCA 64 (7 admitted, 6 verified). Offline and bulk agree on all
+  30 set and sheet rows.
+- FDN 512/512 admitted, 484 verified; Demonic Pact and Maze's End admitted and
+  verified. Of FDN's 28 untested lines, 27 are tested in another set's file;
+  only Kaito, Cunning Infiltrator has no mention anywhere. Across all 1,680
+  admitted: 85 `admitted_untested`, 59 of them named in another card test
+  file (corrects review 2's "no test mention"). Closure reports quote the
+  count with the "also named in" hint.
+- Full run problems: 119 lines (85 `admitted_untested`, 32
+  `missing_booster_index`, 2 `missing_set_index`), zero
+  `standard_outside_targets`.
+- Conversion: 4,827 source rows → 3,007 unbuilt reviews; 128 overlaps take the
+  earliest target's cohort and keep all obligations. All 121 unbuilt HOB
+  obligations survive. 329 unbuilt identities lack judgment (294 TRK, 35 VOW).
+- Last verifier (Pass 3, `61601b381`): 22 Rust catalog tests + 241 Python
+  tests in 21.0 s; the 10 audit tests 0.06 s. Workflow validation, Ruff and
+  diff check passed. Frozen December parity test passes; November ledgers and
+  December snapshot match main byte for byte.
 
 ## Review targets
 
-Pass 1–2 targets (sheet rows, no hand status, offline `--missing`, parity
-test, two verbs) were all met in concept review 2 (`f2be50150`). Pass 3 must
-make these true:
+Pass 4 must make these true (checked first by concept review 4):
 
-1. `report --set fra` and `report --bulk --set fra` print the same identity
-   counts for each committed list, read from `targets/*.tsv`. Changing a list
-   changes both, and only `refresh` generates those files (test).
-2. `targets.tsv` has 19 rows and no `host` column; `fra-spg`, `fin-fca` etc.
-   still print on their own Limited rows right after their host and own cards
-   in that order (parity test still passes). `refresh` does not write
-   `targets.tsv`; `ADJACENT` holds no code that `SHEETS` already carries. A
-   `SHEETS` entry with no committed list fails naming `refresh`.
-3. A full `report --bulk` has zero or near-zero `standard_outside_targets`
-   lines, each a card whose first paper printing is not before its host's
-   release; the Adjacent products table still counts all of them (test with
-   one old reprint and one new card).
-4. Offline Ownership `Admitted` cells print `requires --bulk` rather than a
-   smaller number under the same label.
-5. `card-batch.md` and `card-implement.md` say `--missing` prints the full
-   judgment and the Oracle ID is for editing or removing the row; no second
-   lookup step.
-6. `coverage.py` has one `ROOT` and one records-directory name, and no
-   unused constants. The guide's new-release steps are two hand edits
-   (`targets.tsv` row, `SHEETS`/`ADJACENT` as needed) plus `refresh`.
+1. `scripts/cards/coverage.py` has no `ADJACENT` and `report --bulk` prints no
+   Adjacent products table; `grep -rn ADJACENT scripts managym/cards/tests/cards/README.md`
+   is empty.
+2. `report --bulk` (with or without `--set`) prints `standard_outside_targets`
+   lines for Standard-legal identities first printed in paper on or after the
+   earliest Standard target's release and in no Standard list, one line per
+   printing set with a count; on the 2026-12-04 snapshot there are none.
+3. The fixture test flags a new companion card, stays quiet on an old reprint,
+   and reports a legal set with no `targets.tsv` row as one grouped line.
+4. The guide's new-release steps are the `targets.tsv` row, `SHEETS` as needed,
+   then `refresh`; the guide no longer mentions adjacent products.
+5. Pass 1–3 behavior holds: frozen parity test, offline/bulk count agreement,
+   byte-identical `refresh`, FDN Demonic Pact/Maze's End verified.
 
 ## Deferred findings
 
-- **File Task — booster pairings for flagged hosts.** `refresh_printings.py`
-  pairs FCA, TLE and FDN SPG with hosts but not DFT/TDM/EOE/ECL SPG or EOS,
-  whose hosts have populated flags. Closing it changes
+- **File Task — tests filed under the batch's set, not the card's** (review 3
+  finding 2). 59 admitted cards' only test mentions live in another set's
+  file (e.g. Chandra, Torch of Defiance in `fra.rs`; Jazal Goldmane, Prayer of
+  Binding in `fdn.rs`). Move each directed test to its definition set's file
+  and write a test where the mention was only a prop. The audit keeps the
+  filing rule (README:70-71); edits Rust tests across 42 set files.
+- **File Task — booster pairings for flagged hosts** (review 3 finding 3).
+  32 `missing_booster_index` lines: all 10 `fra-spg`, plus admitted cards on
+  `msh-mar`, `sos-soa`, `spm-mar`, `trk-sds`, `tmt-pza`; also DFT/TDM/EOE/ECL
+  SPG and EOS unpaired in `refresh_printings.py`. Closing it changes
   `Limited.of_boosters`; add the pairings and delete `indexed_in_boosters`.
-  Excluded here because it changes engine pools.
+  Engine pool change, outside this Task.
+- **File Task (TRK/VOW card review) — 329 identities without judgment**
+  (294 TRK, 35 VOW). `--missing` shows blank cohorts and `card-batch.md`
+  tells authors to review first; the TRK batch plans absorb it.
 - **Drop — fold `check_tle_coverage.py --bonus-sheet`** into the `tla-tle`
   row: `test_tle_allocation.py` still imports it; revisit when TLE allocation
   fixtures retire.
 - **Drop — ignored tests still count as mentions.** None exist in card tests.
-- **Drop — `off-standard` stage labels itself "VOW".** Only matters when a
-  second off-Standard list is requested; fix then by using the list's code.
-- **Drop — defect fields have no data yet** (review note 1). The roadmap's
-  verified definition needs the field; reshape on the first real defect.
-- **File Task (TRK/VOW card review) — 329 identities without judgment**
-  (294 TRK, 35 VOW). `--missing` shows blank cohorts and `card-batch.md`
-  tells authors to review first; the TRK batch plans absorb it.
+- **Drop — `off-standard` stage labels itself "VOW".** Fix with the list's
+  code when a second off-Standard list is requested.
+- **Drop — defect fields have no data yet.** The roadmap's verified definition
+  needs the field; reshape on the first real defect.
+- **Drop — `copies` stored, never reported.** Keeps what the cube export said;
+  ownership counts identities.
