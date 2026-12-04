@@ -712,6 +712,10 @@ impl PyVectorEnv {
         self.inner.current_agent_indices()
     }
 
+    fn winner_indices(&self) -> Vec<i64> {
+        self.inner.winner_indices()
+    }
+
     /// Own-turn, phase-segment and game-turn counters in requested slot order.
     fn _acting_player_clocks(&self, slots: Vec<usize>) -> PyResult<Vec<[i64; 3]>> {
         self.inner

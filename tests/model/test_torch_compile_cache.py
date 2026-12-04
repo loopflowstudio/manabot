@@ -5,15 +5,19 @@ from dataclasses import dataclass
 from pathlib import Path
 from unittest.mock import patch
 
+from etude.checkpoints import CheckpointRef
+from etude.records import ArtifactRef
 import pytest
 import torch
 
+from manabot.backends.inference import PolicyEvaluator, load_evaluator
 from manabot.backends.torch import compile_cache
 from manabot.backends.torch.checkpoint import save_checkpoint
 from manabot.backends.torch.policy import ActorCritic
 from manabot.env.match import Match
 from manabot.env.observation import ObservationSpace
-from manabot.eval.agent_loader import load_torch_policy
+from manabot.eval.agent_loader import load_with_precision
+from manabot.infra.identity import file_sha256
 from tests.model.policy_fixture import recipe
 
 
@@ -329,20 +333,34 @@ def test_cache_env_disables_local_and_remote(
     assert list(tmp_path.iterdir()) == []
 
 
-def test_load_torch_policy_enables_compile_only_on_cuda(tmp_path: Path) -> None:
+def test_registered_evaluation_enables_compile_only_on_cuda(tmp_path: Path) -> None:
     agent, space, match = _policy()
     ckpt = tmp_path / "eval_policy.safetensors"
     save_checkpoint(agent, space, ckpt, player_configs=match.to_rust())
+    ref = CheckpointRef(
+        address="fixture/policy",
+        artifact=ArtifactRef(
+            uri=ckpt.as_uri(), sha256=file_sha256(ckpt), size_bytes=ckpt.stat().st_size
+        ),
+    )
 
-    cpu_model = load_torch_policy(ckpt, "float32", torch.device("cpu"))
+    cpu = load_with_precision(ref, "float32", device="cpu")
+    assert isinstance(cpu, PolicyEvaluator)
+    cpu_model = cpu.policy
+    assert isinstance(cpu_model, ActorCritic)
     assert cpu_model._compile_forward is False
 
     # Simulate CUDA placement without needing a GPU on the test host.
     with (
-        patch("manabot.eval.agent_loader.validate_eval_precision"),
+        patch("manabot.backends.inference.device_available", return_value=True),
         patch.object(ActorCritic, "to", return_value=cpu_model),
-        patch("manabot.eval.agent_loader.torch_forward_context"),
+        patch("manabot.backends.torch.placement.torch_forward_context"),
         patch.object(ActorCritic, "cache_programs"),
     ):
-        cuda_model = load_torch_policy(ckpt, "bf16", torch.device("cuda"))
-        assert cuda_model._compile_forward is True
+        eager = load_evaluator(ckpt, "float32", device="cuda")
+        assert isinstance(eager.policy, ActorCritic)
+        assert eager.policy._compile_forward is False
+        cuda = load_with_precision(ref, "float32", device="cuda")
+        assert isinstance(cuda, PolicyEvaluator)
+        assert isinstance(cuda.policy, ActorCritic)
+        assert cuda.policy._compile_forward is True

@@ -9,6 +9,7 @@ import numpy as np
 import pytest
 import torch
 
+from manabot.backends import inference
 from manabot.backends.torch.checkpoint import save_checkpoint
 from manabot.backends.torch.policy import ActorCritic
 from manabot.env.env import Env
@@ -249,16 +250,16 @@ def test_loader_keeps_effect_and_program_routes_across_distinct_rows(
 def test_select_device_order_and_override(monkeypatch: pytest.MonkeyPatch) -> None:
     monkeypatch.delenv("MANABOT_EVAL_DEVICE", raising=False)
     monkeypatch.delenv("ETUDE_EVAL_DEVICE", raising=False)
-    monkeypatch.setattr(agent_loader.platform, "system", lambda: "Linux")
+    monkeypatch.setattr(inference.platform, "system", lambda: "Linux")
     monkeypatch.setattr(torch.cuda, "is_available", lambda: True)
     monkeypatch.setattr(torch.backends.mps, "is_available", lambda: True)
-    monkeypatch.setattr(agent_loader, "mlx_available", lambda: True)
+    monkeypatch.setattr(inference, "mlx_available", lambda: True)
     assert select_device() == "cuda"
 
     monkeypatch.setattr(torch.cuda, "is_available", lambda: False)
     assert select_device() == "mlx"
 
-    monkeypatch.setattr(agent_loader, "mlx_available", lambda: False)
+    monkeypatch.setattr(inference, "mlx_available", lambda: False)
     assert select_device() == "mps"
 
     monkeypatch.setattr(torch.backends.mps, "is_available", lambda: False)
@@ -270,13 +271,13 @@ def test_select_device_order_and_override(monkeypatch: pytest.MonkeyPatch) -> No
     assert select_device() == "cpu"
 
     monkeypatch.setenv("MANABOT_EVAL_DEVICE", "mlx")
-    monkeypatch.setattr(agent_loader, "mlx_available", lambda: True)
+    monkeypatch.setattr(inference, "mlx_available", lambda: True)
     assert select_device() == "mlx"
-    monkeypatch.setattr(agent_loader, "mlx_available", lambda: False)
+    monkeypatch.setattr(inference, "mlx_available", lambda: False)
     with pytest.raises(ValueError, match=r"MLX is unavailable.*uv sync --extra mlx"):
         select_device()
 
-    monkeypatch.setattr(agent_loader, "mlx_available", lambda: True)
+    monkeypatch.setattr(inference, "mlx_available", lambda: True)
     monkeypatch.setenv("MANABOT_EVAL_DEVICE", "mps")
     assert select_device() == "mps"
     monkeypatch.setattr(torch.backends.mps, "is_available", lambda: False)
@@ -306,8 +307,8 @@ def test_apple_mlx_selection_does_not_import_torch(
         return real_import(name, *args, **kwargs)  # type: ignore[arg-type]
 
     monkeypatch.delenv("MANABOT_EVAL_DEVICE", raising=False)
-    monkeypatch.setattr(agent_loader.platform, "system", lambda: "Darwin")
-    monkeypatch.setattr(agent_loader, "mlx_available", lambda: True)
+    monkeypatch.setattr(inference.platform, "system", lambda: "Darwin")
+    monkeypatch.setattr(inference, "mlx_available", lambda: True)
     monkeypatch.setenv("ETUDE_EVAL_DEVICE", "metal")
     monkeypatch.setattr("builtins.__import__", import_module)
     assert select_device() == "mlx"
@@ -320,10 +321,9 @@ def test_scene_selects_a_common_torch_device(
     monkeypatch.delenv("MANABOT_EVAL_DEVICE", raising=False)
     monkeypatch.delenv("ETUDE_EVAL_DEVICE", raising=False)
     available = {"cpu": True, "mps": mps, "mlx": True, "cuda": False}
-    monkeypatch.setattr(agent_loader, "device_available", available.__getitem__)
-    monkeypatch.setattr(agent_loader, "mlx_available", lambda: True)
+    monkeypatch.setattr(inference, "device_available", available.__getitem__)
     monkeypatch.setattr(
-        agent_loader,
+        inference,
         "read_metadata",
         lambda _: {"policy_input": "scene", "hypers": {"observation_hypers": {}}},
     )
@@ -344,14 +344,14 @@ def test_scene_selects_a_common_torch_device(
 
 def test_each_model_field_has_an_mlx_support_decision() -> None:
     torch_only_fields: set[str] = set()
-    classified = agent_loader.MLX_MODEL_FIELDS | torch_only_fields
+    classified = inference.MLX_MODEL_FIELDS | torch_only_fields
     unclassified = ModelConfig.model_fields.keys() - classified
     assert not unclassified, (
         f"Classify {sorted(unclassified)}: add supported fields to MLX_MODEL_FIELDS "
         "(implemented in mlx/policy.py) or list them as Torch-only here."
     )
     assert classified <= ModelConfig.model_fields.keys()
-    assert not agent_loader.MLX_MODEL_FIELDS & torch_only_fields
+    assert not inference.MLX_MODEL_FIELDS & torch_only_fields
 
 
 def test_mlx_selects_torch_for_a_nondefault_unsupported_field(
@@ -362,14 +362,14 @@ def test_mlx_selects_torch_for_a_nondefault_unsupported_field(
 
     path = tmp_path / "policy.safetensors"
     payload: dict[str, bool] = {}
-    monkeypatch.setattr(agent_loader, "ModelConfig", ExtendedModelConfig)
+    monkeypatch.setattr(inference, "ModelConfig", ExtendedModelConfig)
     monkeypatch.setattr(
-        agent_loader, "read_metadata", lambda _: {"hypers": {"agent_hypers": payload}}
+        inference, "read_metadata", lambda _: {"hypers": {"agent_hypers": payload}}
     )
     monkeypatch.delenv("MANABOT_EVAL_DEVICE", raising=False)
     monkeypatch.delenv("ETUDE_EVAL_DEVICE", raising=False)
     available = {"cpu": True, "mps": True, "mlx": True, "cuda": False}
-    monkeypatch.setattr(agent_loader, "device_available", available.__getitem__)
+    monkeypatch.setattr(inference, "device_available", available.__getitem__)
     assert select_device(checkpoints=(path,)) == "mlx"
     payload["torch_only_feature"] = False
     assert select_device(checkpoints=(path,)) == "mlx"
@@ -390,10 +390,10 @@ def test_missing_mlx_extra_falls_back_to_mps(monkeypatch: pytest.MonkeyPatch) ->
         raise ImportError("mlx extra is unavailable")
 
     monkeypatch.delenv("MANABOT_EVAL_DEVICE", raising=False)
-    monkeypatch.setattr(agent_loader.platform, "system", lambda: "Darwin")
-    monkeypatch.setattr(agent_loader.platform, "machine", lambda: "arm64")
+    monkeypatch.setattr(inference.platform, "system", lambda: "Darwin")
+    monkeypatch.setattr(inference.platform, "machine", lambda: "arm64")
     monkeypatch.setenv("ETUDE_EVAL_DEVICE", "metal")
-    monkeypatch.setattr(agent_loader, "resolve", missing_extra)
+    monkeypatch.setattr(inference, "resolve", missing_extra)
     monkeypatch.setattr(torch.cuda, "is_available", lambda: False)
     monkeypatch.setattr(torch.backends.mps, "is_available", lambda: True)
     assert select_device() == "mps"
@@ -404,7 +404,7 @@ def test_etude_device_is_overridden_only_by_manabot_or_explicit_device(
     monkeypatch: pytest.MonkeyPatch, target: EvalTarget
 ) -> None:
     monkeypatch.delenv("MANABOT_EVAL_DEVICE", raising=False)
-    monkeypatch.setattr(agent_loader, "device_available", lambda _: True)
+    monkeypatch.setattr(inference, "device_available", lambda _: True)
     monkeypatch.setenv("ETUDE_EVAL_DEVICE", target)
     assert select_device() == target
     monkeypatch.setenv("ETUDE_EVAL_DEVICE", "tpu")
@@ -449,15 +449,19 @@ def test_auto_evaluation_precision_requires_bf16_support(
     monkeypatch: pytest.MonkeyPatch, device: agent_loader.EvalTarget
 ) -> None:
     model = ModelConfig(hidden_dim=384, num_attention_heads=8)
-    monkeypatch.setattr(agent_loader, "bf16_supported", lambda _: False)
+    monkeypatch.setattr(inference, "bf16_supported", lambda _: False)
     assert agent_loader.resolve_eval_precision(device, model) == "float32"
-    monkeypatch.setattr(agent_loader, "bf16_supported", lambda _: True)
+    monkeypatch.setattr(inference, "bf16_supported", lambda _: True)
     assert agent_loader.resolve_eval_precision(device, model) == "bf16"
 
 
 def test_mlx_rejects_unknown_precision_before_loading(tmp_path: Path) -> None:
     with pytest.raises(ValueError, match="unsupported eval precision 'fp16'"):
-        agent_loader.mlx_logits(tmp_path / "missing.safetensors", "fp16")  # type: ignore[arg-type]
+        inference.load_evaluator(
+            tmp_path / "missing.safetensors",
+            "fp16",  # type: ignore[arg-type]
+            device="mlx",
+        )
 
 
 def test_mps_bf16_checks_availability_before_macos(

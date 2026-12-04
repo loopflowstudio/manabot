@@ -24,6 +24,7 @@ export interface BotDecision {
     seed: string;
     prior: number[];
     receipt_sha256: string;
+    searched_actions?: number[];
   } | null;
 }
 

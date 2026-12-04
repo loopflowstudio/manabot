@@ -6,6 +6,7 @@ is encoded once. Action logits return to the host in float32.
 """
 
 from dataclasses import dataclass
+from typing import Literal
 
 import mlx.core as mx
 import mlx.nn as nn
@@ -24,8 +25,9 @@ from manabot.env.observation import ObservationSpace
 from manabot.infra.config import ModelConfig
 from manabot.policy import admission
 from manabot.policy.checkpoint import Dimensions
-from manabot.policy.prepare import EventRows, Tables, V11Prepared as Prepared
+from manabot.policy.prepare import EventRows, Tables, V11Prepared as Prepared, prepare
 from manabot.policy.protocol import Precision
+from manabot.policy.spans import PolicyObservation
 import managym
 
 # -- building blocks -----------------------------------------------------------------
@@ -150,12 +152,17 @@ class ObjectAttention(nn.Module):
 
 
 class AttentionReadout(nn.Module):
-    """Checkpoint parameters for the critic's attention readout."""
+    """Pool valid final objects with one learned query for the critic."""
 
     def __init__(self, width: int, heads: int) -> None:
         super().__init__()
         self.query = mx.random.normal((1, 1, width)) * width**-0.5
         self.mha = nn.MultiHeadAttention(width, heads, bias=True)
+
+    def __call__(self, objects: mx.array, validity: mx.array) -> mx.array:
+        query = mx.broadcast_to(self.query, (objects.shape[0], 1, objects.shape[-1]))
+        mask = (validity != 0)[:, None, None, :]
+        return self.mha(query, objects, objects, mask)[:, 0]
 
 
 def padding_embedding(rows: int, width: int) -> nn.Embedding:
@@ -263,10 +270,18 @@ class MLXActorCritic(nn.Module):
         self._dtype = precision_dtype(precision or default_precision(dims.hidden))
         self._device = mx.default_device()
         self._catalog = None
+        self.observation_space = space
+        self.value_semantic: Literal["signed_outcome", "win_logit"] | None = (
+            "signed_outcome" if config.value_kind == "categorical_wdl" else None
+        )
         self._full_programs = (
             tables.full_programs if tables.definition_rows is not None else None
         )
-        self._binding = admission.binding(config, space, tables.layout.readings)
+        definition_count = (
+            managym.CARD_DEFINITION_COUNT + 1 if tables.definition_rows is None else 0
+        )
+        self._spec = admission.Spec(config, space, tables, definition_count)
+        self._binding = self._spec.binding
         self.dims = dims
         self.config = config
         hidden = dims.hidden
@@ -408,9 +423,40 @@ class MLXActorCritic(nn.Module):
     def evaluate_logits(self, batch: Prepared[np.ndarray]) -> np.ndarray:
         """Return float32 policy logits without computing the critic."""
         with mx.stream(self._device):
-            logits = self._logits(batch)
+            logits = self._logits(batch, self._encode_objects(batch))
             mx.eval(logits)
             return to_numpy(logits)
+
+    def evaluate(self, batch: Prepared[np.ndarray]) -> tuple[np.ndarray, np.ndarray]:
+        """Return logits and acting-viewer values for search."""
+        with mx.stream(self._device):
+            state = self._encode_objects(batch)
+            logits = self._logits(batch, state)
+            values = self._values(state)
+            mx.eval(logits, values)
+            return to_numpy(logits), to_numpy(values)
+
+    def prepare(
+        self, obs: PolicyObservation, *, inference: bool = False
+    ) -> Prepared[np.ndarray]:
+        """Prepare host observations for a frozen policy's cached catalog."""
+        spec = self._spec
+        return prepare(
+            admission.native_rows(obs, spec, bucketed=False),
+            spec.packed_input,
+            attention="used_columns" if inference else "padded",
+            facts="used_columns" if inference else "padded",
+            include_programs=False,
+            binding=self._binding,
+            memory_summaries=self.config.decision_memory_summaries
+            if self.config.decision_memory != "none"
+            else 0,
+            memory_fold=self.config.decision_memory == "gru",
+            value_token="value_token" in self,
+        )
+
+    def clear_cache(self) -> None:
+        self._catalog = None
 
     def _public(self, programs: mx.array) -> mx.array:
         """`NameCandidateEncoder.public_definitions`: the definition vectors objects
@@ -621,8 +667,7 @@ class MLXActorCritic(nn.Module):
             frame_context,
         )
 
-    def _logits(self, batch: Prepared[np.ndarray]) -> mx.array:
-        state = self._encode_objects(batch)
+    def _logits(self, batch: Prepared[np.ndarray], state: _EncodedObjects) -> mx.array:
         b, count = state.validity.shape
         hidden = self.dims.hidden
         # The neutral critic token has no object coordinates for focus or FiLM.
@@ -692,6 +737,27 @@ class MLXActorCritic(nn.Module):
         )
 
         return logits
+
+    def _values(self, state: _EncodedObjects) -> mx.array:
+        encoded, validity = state.rows, state.validity
+        aggregation = self.config.value_aggregation
+        if aggregation == "value_token":
+            encoded = encoded[:, -1]
+        elif aggregation == "attention_readout":
+            encoded = self.value_readout(encoded, validity)
+        head = self.value_head.layers
+        projected = head[1](head[0](encoded))
+        if aggregation == "historical_mean":
+            projected = projected.mean(1)
+        elif aggregation == "masked_mean":
+            projected = (projected * validity[..., None]).sum(1) / validity.sum(
+                1, keepdims=True
+            )
+        values = head[5](head[4](head[3](projected))).astype(mx.float32)
+        if self.config.value_kind == "categorical_wdl":
+            probabilities = mx.softmax(values, axis=-1)
+            return probabilities[:, 2] - probabilities[:, 0]
+        return values.squeeze(-1)
 
     def _attention_stack(
         self,

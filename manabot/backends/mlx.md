@@ -6,7 +6,8 @@ v11 `.safetensors` policy checkpoints
 ([policy checkpoints](README.md#policy-checkpoints)) and scores host-prepared
 [`Prepared`](../policy/README.md) batches through
 `manabot/eval/agent_loader.py` (`PolicyCache`, `eval/vector.py`,
-`eval/workers.py`, and managed Etude evaluations).
+`eval/workers.py`, and managed Etude evaluations). Academy search uses the same
+inference backend to read policy logits and critic values.
 
 Training, belief and hand-prediction models, and local scalar CPU evaluation
 (`manabot/eval/local.py`) run on PyTorch ([backends](README.md)). Model changes
@@ -77,7 +78,7 @@ that imports `mlx` (`tests/test_package_boundaries.py` enforces this).
 ## Supported checkpoints and fallback
 
 The MLX forward loads portable `.safetensors` v11 `ActorCritic` checkpoints.
-An older `.pt` checkpoint raises `NotAContainer` and must be converted first
+Older PyTorch pickle checkpoints must be converted before use with MLX
 ([convert an older `.pt` checkpoint](README.md#convert-an-older-pt-checkpoint)):
 
 ```sh
@@ -119,8 +120,9 @@ implements. A test in `tests/eval/test_etude_agents.py` checks that each
 - **`MLXBackend`** exposes `name`, `precision`, `gpu_available()`,
   `clear_allocator_cache()` (invoked by `PolicyCache` on eviction), and
   `load_policy(path)`.
-- **`MLXActorCritic`** exposes `config`, `to(device)`, `prepare_inference()`,
-  and `evaluate_logits(prepared)`.
+- **`MLXActorCritic`** prepares host observations and caches the encoded catalog
+  on Metal. `evaluate_logits(prepared)` scores actions. Search calls
+  `evaluate(prepared)` for action logits and acting-viewer values.
 
 `checkpoint.py` maps canonical safetensors parameter names to MLX modules and
 verifies a strict 1-to-1 match on keys and shapes before installing weights:
@@ -134,11 +136,9 @@ verifies a strict 1-to-1 match on keys and shapes before installing weights:
   (reset, update, new gate order) and runs a compiled forward-only recurrence
   step.
 - **Containers:** PyTorch `nn.Sequential` indices `N` map to `layers.N`.
-- **Value parameters:** `value_token`, `value_readout`, and `value_head` stay
-  declared and loaded on `MLXActorCritic` because `value_token` participates in
-  object self-attention (affecting policy logits) and keeping the full module
-  set preserves strict 1-to-1 checkpoint verification. `evaluate_logits` skips
-  computing critic outputs.
+- **Value parameters:** `value_token` participates in object self-attention
+  and can affect policy logits. The value readout and head run only when a
+  caller requests critic values.
 
 `prepare_inference()` switches to evaluation mode, casts fixed weights once to
 the selected compute dtype, and caches the encoded card catalog on Metal.

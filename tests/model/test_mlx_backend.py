@@ -9,6 +9,7 @@ import numpy as np
 import pytest
 import torch
 
+from manabot.backends.inference import PolicyEvaluator
 from manabot.backends.torch.checkpoint import save_checkpoint
 from manabot.backends.torch.policy import ActorCritic
 from manabot.env.env import Env
@@ -56,7 +57,7 @@ def metal() -> None:
     ],
     ids=["catalog", "hashed", "gru", "transformer"],
 )
-def test_metal_logits_match_torch_at_both_precisions(
+def test_metal_logits_and_search_values_match_torch_at_both_precisions(
     tmp_path: Path, model: ModelConfig
 ) -> None:
     torch.manual_seed(74)
@@ -107,9 +108,12 @@ def test_metal_logits_match_torch_at_both_precisions(
     if model.decision_memory != "none":
         assert batch.memory is not None
         assert max(batch.memory.lengths) > 0
-    expected = load_with_precision(ref, "float32", device="cpu")(batch)
+    reference = load_with_precision(ref, "float32", device="cpu")
+    assert isinstance(reference, PolicyEvaluator)
+    expected, expected_values = reference.forward(batch)
     for precision, atol, rtol in (("float32", 1e-4, 1e-4), ("bf16", 3e-3, 3e-2)):
         score = load_with_precision(ref, precision, device="mlx")
+        assert isinstance(score, PolicyEvaluator)
         logits = score(batch)
         assert logits.dtype == np.float32 and logits.shape == batch.legal.shape
         assert np.isneginf(logits[~batch.legal]).all()
@@ -117,6 +121,10 @@ def test_metal_logits_match_torch_at_both_precisions(
             logits[batch.legal], expected[batch.legal], atol=atol, rtol=rtol
         )
         np.testing.assert_allclose(score(batch), logits, atol=atol, rtol=rtol)
+        search_logits, values = score.forward(batch)
+        np.testing.assert_allclose(search_logits, logits, atol=atol, rtol=rtol)
+        assert values.dtype == np.float32
+        np.testing.assert_allclose(values, expected_values, atol=atol, rtol=rtol)
 
 
 def test_mlx_rejects_incomplete_or_misshaped_weights(tmp_path: Path) -> None:

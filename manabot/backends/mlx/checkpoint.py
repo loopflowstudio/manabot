@@ -23,6 +23,7 @@ from manabot.policy.checkpoint import (
     ParameterArrays,
     PolicyCheckpoint,
     read_container,
+    restore_value_semantic,
 )
 from manabot.policy.protocol import Precision
 
@@ -128,8 +129,14 @@ class MLXBackend:
     def clear_allocator_cache() -> None:
         mx.clear_cache()
 
-    def load_policy(self, path: str | Path) -> tuple[MLXActorCritic, ObservationSpace]:
-        checkpoint = read_container(path)
+    def load_policy(
+        self, path: str | Path | PolicyCheckpoint
+    ) -> tuple[MLXActorCritic, ObservationSpace]:
+        checkpoint = (
+            path if isinstance(path, PolicyCheckpoint) else read_container(path)
+        )
         policy = assemble(checkpoint, precision=self.precision)
         validate_policy_input(policy, json.loads(checkpoint.metadata["world_binding"]))
+        training = json.loads(checkpoint.metadata.get("bc", "{}"))
+        restore_value_semantic(policy, training.get("value_semantic"))
         return policy, checkpoint.space

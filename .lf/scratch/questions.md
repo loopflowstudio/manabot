@@ -75,3 +75,19 @@ managed worker when reporting the selected device.
 ## From review 3 (branch at 47ed419561)
 
 - **Aligned-bf16 bench arms stay runnable at HEAD (made for review, reversible).** `experiments/tla_aligned_bf16.py` builds its learner in a `patch.object(self_play_module, "Learner", build)` scope that passes `fused_adam`/`compile_forward` and attaches the SDPA receipt; the backend wrappers go. Alternative: pin the bench stage to `19cf5408d24b` and make `train` a plain `self_play` call.
+
+## MTG-677 sync
+
+CUDA v11 compilation stays scoped to registered checkpoint evaluation. Academy
+and sweep forwards keep the eager execution measured in the search report.
+Main's QA page keeps its path. The search QA source moves to
+`scratch/search-sweep-qa.page.html` beside its screenshots.
+
+Keep both vector readers during the credit-assignment sync. Search reads
+terminal winners through `winner_indices`, and credit assignment reads live
+decision counters through `_acting_player_clocks`.
+
+Keep main's shared inference placement and Academy search on MLX. Search
+needs the frozen critic and host input preparation. Regular evaluation still
+calls the logits-only forward. The model-field admission check now lives in
+shared inference so both registered evaluation and Academy use it.

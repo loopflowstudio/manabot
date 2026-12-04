@@ -11,10 +11,11 @@ from pathlib import Path
 import numpy as np
 
 from manabot.backends.torch.checkpoint import BACKEND
+from manabot.backends.torch.placement import torch_forward_context
 from manabot.data import ROOT, fetch_data, load_manifest
 from manabot.env.match import Match, Reward
 from manabot.env.observation import ACTION_TYPE_DIM
-from manabot.eval.agent_loader import torch_forward_context, validate_eval_precision
+from manabot.eval.agent_loader import validate_eval_precision
 from manabot.eval.credit_assignment_probe import (
     BranchSummary,
     CreditRows,

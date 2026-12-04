@@ -27,7 +27,7 @@ import json
 import logging
 from pathlib import Path
 import struct
-from typing import TYPE_CHECKING, Any
+from typing import TYPE_CHECKING, Any, Literal, Protocol
 
 import numpy as np
 
@@ -396,7 +396,11 @@ def checkpoint_metadata(
     return metadata
 
 
-def restore_value_semantic(policy: "BackendPolicy", semantic: object) -> None:
+class _PolicyWithCritic(Protocol):
+    value_semantic: Literal["signed_outcome", "win_logit"] | None
+
+
+def restore_value_semantic(policy: _PolicyWithCritic, semantic: object) -> None:
     """Apply the saved critic units in place. Older files can omit the declaration."""
     if semantic is None:
         return

@@ -2,6 +2,9 @@
 
 ### Etude card evaluation
 
+If the diff verifier selects Etude evaluation tests, add `--extra evaluation`
+to the locked development sync so those tests have DuckDB.
+
 Etude page builds reload repository neighbours, including imported helpers.
 Tests that build pages and retain module-level references must restore saved
 `sys.modules` entries and remove neighbours first imported during the build,
@@ -77,6 +80,11 @@ name. Never put card evidence in the checkpoint namespace. Per-file runs from
 earlier SDKs become readable through `etude convert-eval`, which writes blocks
 beside their files and never rewrites them; converting stored data is an
 explicit step of its own.
+
+Configure rental storage at `r2://manabot/jobs` when the run reads checkpoints
+from other experiments. The launcher issues direct checkpoint URLs inside the
+machine's storage prefix. Scope any explicit launch `--source` listing to the
+experiment when its checkpoints are already pinned.
 
 Etude evaluation tables use `seat` for the participant's index in
 `Match.players`, and `game_seat` for its native game seat (0 is on the play).

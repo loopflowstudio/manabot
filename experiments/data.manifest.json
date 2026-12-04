@@ -71142,6 +71142,54 @@
    "sha256": "23fc3b706358edcd45e6711a280e34dcc1b41535ade7c4bc633e9809349883e3",
    "bytes": 17004
   },
+  "experiments/data/search_sweep/ataraxos-cuda-l4.json": {
+   "sha256": "abbd82275290c4bc115fd472413d4d0aa93bcea55bdd9d470dbec8144d9ee221",
+   "bytes": 17411
+  },
+  "experiments/data/search_sweep/ataraxos-m4-max.jsonl": {
+   "sha256": "a1f2cf7f15409ccf2da366110e9e6e899e1c014b7815438cda5cfeb528ab77e1",
+   "bytes": 11979
+  },
+  "experiments/data/search_sweep/l4-w384l8-compact-decisions.json": {
+   "sha256": "ab185f2b93e62ed67a8808181c451d63b19a84cd48cd8f57f48d13c106f41bd6",
+   "bytes": 32282
+  },
+  "experiments/data/search_sweep/l4-w384l8-first-compact-decisions.json": {
+   "sha256": "fc28a4bd9546c937c31a245cb373d9775fccd6905d44526c1b2116b45d2b8b03",
+   "bytes": 32303
+  },
+  "experiments/data/search_sweep/l4-w384l8-matched-comparison.json": {
+   "sha256": "b0dc0969675844ad04fd7ca6e373eb5961f71bf9607a96f70878c785472e9524",
+   "bytes": 41093
+  },
+  "experiments/data/search_sweep/l4-w64-compact-decisions.json": {
+   "sha256": "57c81cdf1cf6513204489d47069a8a1a5bb8513c34d0933ff9e7aed1bdb96756",
+   "bytes": 32454
+  },
+  "experiments/data/search_sweep/l4-w64-matched-comparison.json": {
+   "sha256": "2ac0b72602bea84badfcc5c558f114d2e90aa29a3edfefcfefdabc244c7385f3",
+   "bytes": 65319
+  },
+  "experiments/data/search_sweep/l4-w64-padded-decisions.json": {
+   "sha256": "0315c613d1732c6c4425a92204c312e3bace3fa00c0eae2e2ee7ff769372ab4d",
+   "bytes": 32434
+  },
+  "experiments/data/search_sweep/laptop-latency.jsonl": {
+   "sha256": "a42b6486d11701088ccd2f7bfdc8d0fc9235ebda207877349ac64aacd19e1dea",
+   "bytes": 37005
+  },
+  "experiments/data/search_sweep/laptop-prefixes.npz": {
+   "sha256": "440cd0fb138359e4079654620ef6d50da13ca690f284aefc9d46602e411fd8cf",
+   "bytes": 2655877
+  },
+  "experiments/data/search_sweep/laptop-throughput.jsonl": {
+   "sha256": "69f8b0c56d0ce349d93ade44964558b6a6e3dfa62aa648fd2de4874cc1ae2df8",
+   "bytes": 7765
+  },
+  "experiments/data/search_sweep/play-runtime-latency.jsonl": {
+   "sha256": "3cc27489db289e8d2323204168d9ff4fcb8fab256884548037f3e605f6dbbe38",
+   "bytes": 37004
+  },
   "experiments/data/seat-comparison-v1/curves.svg": {
    "sha256": "964876ffe00c14e7817d5763ed659c1370993c653383155ed4520e968af25b11",
    "bytes": 57340

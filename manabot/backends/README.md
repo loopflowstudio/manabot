@@ -20,15 +20,15 @@ CPU it drops unused object and fact columns; on Torch MPS it pads used object
 columns to a power of two for attention); the default is the learning layout,
 whose outputs differ from it by float summation order.
 
-PyTorch (`manabot/backends/torch/`) is the sole training, belief, local scalar
-evaluation, CLI, and Academy backend. Apple Silicon MLX (`manabot/backends/mlx/`)
-is a lean, forward-only Metal evaluation backend that scores supported v11
-`.safetensors` checkpoints over the same `Prepared` host contract.
+PyTorch (`manabot/backends/torch/`) runs training, belief models, and local
+scalar evaluation. Apple Silicon MLX (`manabot/backends/mlx/`) scores supported
+v11 `.safetensors` checkpoints for managed evaluation and Academy search over
+the same `Prepared` host contract.
 
 | Backend | Role | Guide |
 | --- | --- | --- |
 | `torch` | training, belief/deck/hand models, evaluation, local scalar eval, CLI and Academy | [below](#the-torch-backend) |
-| `mlx` | forward-only Apple Silicon Metal evaluation for supported v11 `.safetensors` checkpoints | [mlx.md](mlx.md) |
+| `mlx` | forward-only Apple Silicon Metal evaluation and Academy search for supported v11 `.safetensors` checkpoints | [mlx.md](mlx.md) |
 
 ## Which backend on Apple Silicon
 
@@ -239,7 +239,8 @@ gradient sample if Adam produces a nonfinite parameter.
 | --- | --- |
 | `manabot.backends.torch.policy` | `ActorCritic`, `PolicyInference` |
 | `manabot.backends.torch.rl` | `legal_mask`, `policy_logs`, `check_policy`, `action_logs`, `reference_logs`, `transition_gae`, `standardized_advantages`, `outcome_probabilities`, `expected_outcome`, `categorical_lambda_returns`, `clipped_surrogate`, `reverse_kl`, `forward_kl`, `squared_value_loss`, `categorical_value_loss`, `entropy`, `clip_fraction`, `selected_magnitudes`, `selected_rows`, `selection_mask`, `selected_mean`, `weighted_sum`, `constant`, `require`, `require_finite`, `float64_operand`, `NumericalError` |
-| `manabot.backends.torch.learner` | `Learner`, `gradient_step`, `update_ema`, `check_objective`, `forward_precision`, `no_grad`, `apply_matmul_precision` |
+| `manabot.backends.torch.learner` | `Learner`, `gradient_step`, `update_ema`, `check_objective` |
+| `manabot.backends.torch.precision` | `forward_precision`, `validate_precision`, `apply_matmul_precision` |
 | `manabot.backends.torch.rollout` | `AdmittedRollout` |
 | `manabot.backends.torch.arrays` | `from_numpy`, `to_numpy`, `all_flags`, `read_scalars`, `float32`, `device_of`, `on_device` |
 | `manabot.backends.torch.checkpoint` | `load_checkpoint`, `save_checkpoint`, `assemble`, `BACKEND` |

@@ -39,8 +39,9 @@ from manabot.backends.torch.arrays import from_numpy, on_device, to_numpy
 from manabot.backends.torch.capture import Settings, Targets, capture, minibatches
 from manabot.backends.torch.checkpoint import read_policy, restore_policy
 from manabot.backends.torch.compile import eager_forward
-from manabot.backends.torch.learner import Learner, forward_precision
+from manabot.backends.torch.learner import Learner
 from manabot.backends.torch.policy import ActorCritic, PolicyInference
+from manabot.backends.torch.precision import forward_precision
 from manabot.experiment.setup import machine_setup
 from manabot.infra.identity import file_sha256
 from manabot.policy.captured_observations import unpack_observation

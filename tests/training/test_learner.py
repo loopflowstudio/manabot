@@ -14,8 +14,9 @@ from manabot.backends.torch.checkpoint import (
     load_checkpoint,
     save_checkpoint,
 )
-from manabot.backends.torch.learner import Learner, validate_precision
+from manabot.backends.torch.learner import Learner
 from manabot.backends.torch.policy import ActorCritic
+from manabot.backends.torch.precision import validate_precision
 from manabot.backends.torch.state import adam_state, load_adam
 from manabot.env.match import Match
 from manabot.env.observation import ObservationSpace
