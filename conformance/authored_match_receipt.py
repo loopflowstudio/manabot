@@ -21,7 +21,7 @@ DEFAULT_RECEIPT_PATH = (
 )
 AUTHORITY_RECEIPT_PATH = (
     ROOT
-    / "conformance/authored-match-w17-v2/release-stack-ur-vs-gw-seed-0-hob-batch-1-vow-commons.json"
+    / "conformance/authored-match-w17-v2/release-stack-ur-vs-gw-seed-0-fra-special-guests-hob-batch-1-vow-commons.json"
 )
 FIXED_TIME = "2026-11-24T00:00:00+00:00"
 MATCH_SEED = 0

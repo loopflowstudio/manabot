@@ -774,7 +774,7 @@ pub struct EntryQuestion {
 }
 
 impl EntryQuestion {
-    pub(super) fn decision(self, player: PlayerId) -> Decision {
+    pub(super) fn decision(self, game: &Game, player: PlayerId) -> Decision {
         use crate::{
             cards::{content_pack::default_content_pack, names::NameScope},
             state::card::EntryChoiceKind,
@@ -794,6 +794,7 @@ impl EntryQuestion {
             EntryChoiceKind::Opponent => 1,
             EntryChoiceKind::CreatureType => crate::state::subtype::creature_type_names().len(),
             EntryChoiceKind::Number { min, max } => usize::from(max.saturating_sub(min)) + 1,
+            EntryChoiceKind::LifeToPay => game.life_budget(player).most_payable() as usize + 1,
         };
         Decision::ChooseEntryValue {
             player,
@@ -1851,7 +1852,7 @@ impl Game {
                 object: Some(object),
                 kind,
             }
-            .decision(player),
+            .decision(self, player),
             look_at_opponent_hand,
         })
     }
@@ -2465,11 +2466,15 @@ impl Game {
         in_hand: bool,
     ) -> impl Iterator<Item = ReplacementCandidate> + '_ {
         let face = self.state.entry_object(object);
-        self.matching_replacements(None, move |source, _, effect| match effect {
+        self.matching_replacements(None, move |source, controller, effect| match effect {
             ReplacementEffect::GraveyardInstead {
                 what: GraveyardMover::This | GraveyardMover::ThisPermanent,
                 ..
             } => !in_hand && source == object,
+            ReplacementEffect::GraveyardInstead {
+                what: GraveyardMover::OwnedBy(owner),
+                ..
+            } => owner.includes(controller, face.owner),
             ReplacementEffect::GraveyardInstead {
                 what: GraveyardMover::Matching(predicate),
                 ..
@@ -2793,16 +2798,22 @@ impl Game {
                 Some(candidate)
             })
             .collect();
-        // CR 306.5b and 715.3a look at the face that will enter, including
-        // a face chosen by an earlier copy replacement.
+        // CR 306.5b, 715.3a and 702.63a look at the face that will enter,
+        // including a face chosen by an earlier copy replacement. Each
+        // instance of vanishing adds its own counters (CR 702.63b).
         if let Some(face) = self.battlefield_entry_face(object, entry) {
             let loyalty = face
                 .loyalty
                 .filter(|&n| n > 0 && face.types.is_planeswalker());
             let lore = face.is_saga().then_some(1);
+            let vanishing = face.statics.iter().filter_map(|ability| match ability {
+                StaticAbility::Vanishing(n) if *n > 0 => Some((CounterKind::Time, Some(*n as i32))),
+                _ => None,
+            });
             for (offset, (kind, count)) in
                 [(CounterKind::Loyalty, loyalty), (CounterKind::Lore, lore)]
                     .into_iter()
+                    .chain(vanishing)
                     .enumerate()
             {
                 if let Some(count) = count {
@@ -3204,7 +3215,7 @@ impl Game {
         let Ok(permanent_id) = self.lookup_current_permanent(target) else {
             return false;
         };
-        let Some(total) = self.state.change_counters(permanent_id, kind, delta) else {
+        let Some(total) = self.change_counter_total(permanent_id, kind, delta) else {
             return false;
         };
         if let Some(by) = by.filter(|_| delta > 0) {
@@ -3253,10 +3264,27 @@ impl Game {
             .as_ref()
             .map_or(0, |permanent| permanent.counter_count(kind));
         let after = self
-            .state
-            .change_counters(permanent_id, kind, -amount.max(0))
+            .change_counter_total(permanent_id, kind, -amount.max(0))
             .unwrap_or(before);
         before - after
+    }
+
+    /// Change `kind` counters on a permanent by `delta` and return the new
+    /// total, recording a removal that leaves none (CR 702.63a).
+    pub(crate) fn change_counter_total(
+        &mut self,
+        permanent_id: PermanentId,
+        kind: CounterKind,
+        delta: i32,
+    ) -> Option<i32> {
+        let total = self.state.change_counters(permanent_id, kind, delta)?;
+        if delta < 0 && total == 0 {
+            self.emit(GameEvent::LastCounterRemoved {
+                permanent: permanent_id,
+                kind,
+            });
+        }
+        Some(total)
     }
 
     pub(crate) fn change_counters(

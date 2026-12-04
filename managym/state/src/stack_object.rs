@@ -225,6 +225,16 @@ pub enum StackObject {
 }
 
 impl StackObject {
+    /// Whether this is an activated or triggered ability; `None` for a spell.
+    pub fn ability_kind(&self) -> Option<super::ability::StackAbilityKind> {
+        use super::ability::StackAbilityKind;
+        match self {
+            StackObject::Spell(_) => None,
+            StackObject::ActivatedAbility(_) => Some(StackAbilityKind::Activated),
+            StackObject::TriggeredAbility(_) => Some(StackAbilityKind::Triggered),
+        }
+    }
+
     pub fn id(&self) -> PublicId {
         match self {
             StackObject::Spell(spell) => spell.id,

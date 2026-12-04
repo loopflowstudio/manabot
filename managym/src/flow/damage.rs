@@ -197,12 +197,10 @@ impl Game {
                     self.state.mark_dealt_damage(permanent_id);
                 }
                 if view.types.is_planeswalker() {
-                    self.state
-                        .change_counters(permanent_id, CounterKind::Loyalty, -amount);
+                    self.change_counter_total(permanent_id, CounterKind::Loyalty, -amount);
                 }
                 if view.types.is_battle() {
-                    self.state
-                        .change_counters(permanent_id, CounterKind::Defense, -amount);
+                    self.change_counter_total(permanent_id, CounterKind::Defense, -amount);
                 }
                 self.emit(GameEvent::DamageDealt {
                     source,

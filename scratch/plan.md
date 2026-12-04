@@ -488,3 +488,13 @@ semantic corpus retained 14 outcomes and 2,810 Commands. The authored match
 kept its 174 choices and winner, with “Select” on the two library picks.
 Live, headless and replay agreed at all 175 checkpoints. The public API
 snapshot matched.
+
+## Publication sync with the FRA Special Guests
+
+The combined engine registers each of the 50 cards exactly once and includes
+all 50 in the VOW booster index. The five Academy opening fixtures replayed
+their recorded Commands. The authored match kept its 174 decisions and winner,
+with agreement across live, headless and replay at all 175 checkpoints and
+1,050 viewer projection checks. The 14 seeded semantic cases retained their
+outcomes and command counts across 2,810 Commands. The 32 Academy and public
+API tests passed.

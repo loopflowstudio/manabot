@@ -278,7 +278,12 @@ fn register_runtime_tokens(out: &mut Vec<RuntimeToken>) {
         // Retained zone moves can name zones absent from printed programs.
         ("ZoneType", &["Stack", "Command"][..]),
         ("DamageTransform", &["Prevent", "PreventAll"][..]),
-        ("TriggerCondition", &["TappedForMana", "BecomesBlocked"][..]),
+        // Vanishing's last-counter trigger is expanded from the static, which
+        // Flesh Duplicate grants only through a copy exception.
+        (
+            "TriggerCondition",
+            &["TappedForMana", "BecomesBlocked", "LastCounterRemoved"][..],
+        ),
         // Offered only by a resolved shield record, never printed.
         (
             "ReplacementEffect",

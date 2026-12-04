@@ -382,7 +382,6 @@ pub struct TargetIteration {
     pub effects: Vec<Effect>,
 }
 
-/// Where looked-at cards go "on the bottom", in an order chosen or random.
 fn is_no_acceptance(accepting: &[bool; 2]) -> bool {
     !accepting.iter().any(|&accepted| accepted)
 }
@@ -3077,7 +3076,18 @@ impl Game {
                                 EntryChoice::CreatureType(creature_type_names()[row].into())
                             }
                             EntryChoiceKind::Number { min, .. } => {
-                                EntryChoice::Number(min + row as u8)
+                                EntryChoice::Number(u32::from(min) + row as u32)
+                            }
+                            EntryChoiceKind::LifeToPay => {
+                                let life = row as u32;
+                                if !self.can_pay_life(*player, life) {
+                                    *self.state.suspended_decision_mut() = Some(suspended);
+                                    return Err(AgentError("unpayable life".into()));
+                                }
+                                if life > 0 {
+                                    self.change_life(*player, -(life as i32));
+                                }
+                                EntryChoice::Number(life)
                             }
                             EntryChoiceKind::CardName => {
                                 unreachable!("card naming has its own vocabulary")

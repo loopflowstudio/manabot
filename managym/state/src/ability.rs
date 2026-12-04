@@ -68,6 +68,35 @@ impl Ability {
         }
     }
 
+    /// Vanishing's two triggered abilities (CR 702.63a): "At the beginning of
+    /// your upkeep, if this permanent has a time counter on it, remove a time
+    /// counter from it" and "When the last time counter is removed from this
+    /// permanent, sacrifice it." Its entry counters are an entry replacement.
+    pub fn vanishing() -> [Self; 2] {
+        [
+            Self::Triggered {
+                intervening_if: Some(Condition::at_least(
+                    ObjectSelector::This
+                        .property(ObjectProperty::Counters(CounterKind::Time), Aggregate::Sum),
+                    1,
+                )),
+                condition: TriggerCondition::beginning_of(TurnStep::Upkeep, Actor::You),
+                effects: vec![Effect::remove_counter(
+                    ObjectSelector::This,
+                    CounterKind::Time,
+                )],
+            },
+            Self::Triggered {
+                intervening_if: None,
+                condition: TriggerCondition::LastCounterRemoved {
+                    subject: TriggerSubject::This,
+                    kind: CounterKind::Time,
+                },
+                effects: vec![Effect::sacrifice_this()],
+            },
+        ]
+    }
+
     /// Prowess (CR 702.108) is the same triggered ability on a card, token or grant.
     pub fn prowess() -> Self {
         Self::Triggered {
@@ -417,6 +446,12 @@ pub enum TriggerCondition {
     NthCounter {
         kind: CounterKind,
         nth: u8,
+    },
+    /// "When the last [kind] counter is removed from [subject]": a removal
+    /// that leaves none of a kind that had some (CR 702.63a).
+    LastCounterRemoved {
+        subject: TriggerSubject,
+        kind: CounterKind,
     },
     /// "Whenever [who] puts one or more [kind] counters on a [on]
     /// permanent": once per permanent an instruction that player controls
@@ -3241,6 +3276,13 @@ impl Modification<EffectValue> {
 /// The target spec of [`Scope::TargetPlayerControls`].
 static TARGET_PLAYER: LazyLock<TargetSpec> = LazyLock::new(TargetSpec::player);
 
+/// Which kind of ability on the stack a target names (CR 113.3b-c).
+#[derive(Clone, Copy, Debug, PartialEq, Eq, Hash, serde::Serialize, serde::Deserialize)]
+pub enum StackAbilityKind {
+    Activated,
+    Triggered,
+}
+
 /// The admissible players, objects and stack abilities of one targeting clause.
 #[derive(Clone, Debug, Default, PartialEq, Eq, serde::Serialize, serde::Deserialize)]
 #[serde(default)]
@@ -3257,6 +3299,9 @@ pub struct TargetSpec {
     /// Include activated and triggered abilities on the stack.
     #[serde(skip_serializing_if = "std::ops::Not::not")]
     pub abilities: bool,
+    /// Restrict the abilities in this clause to one kind.
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub ability_kind: Option<StackAbilityKind>,
     /// Require a stack object with exactly one target.
     #[serde(skip_serializing_if = "std::ops::Not::not")]
     pub single_target: bool,
@@ -3393,6 +3438,13 @@ impl TargetSpec {
         }
     }
 
+    pub fn ability_matching(kind: StackAbilityKind) -> Self {
+        Self {
+            ability_kind: Some(kind),
+            ..Self::ability()
+        }
+    }
+
     pub fn spell_or_ability() -> Self {
         Self {
             abilities: true,
@@ -3521,9 +3573,16 @@ impl TargetSpec {
             .map(|branch| &branch.predicate)
     }
 
-    pub fn admits_ability(&self, you: PlayerId, controller: PlayerId, targets: usize) -> bool {
+    pub fn admits_ability(
+        &self,
+        you: PlayerId,
+        controller: PlayerId,
+        kind: StackAbilityKind,
+        targets: usize,
+    ) -> bool {
         self.branches().any(|branch| {
             branch.targets_abilities()
+                && branch.ability_kind.is_none_or(|required| required == kind)
                 && branch.matches_stack_target_count(targets)
                 && branch.whose.controlled_by.includes(you, controller)
         })
@@ -4591,18 +4650,18 @@ impl Effect {
         )
     }
 
-    /// "Discard a card at random" (CR 701.9a): the engine draws the card
-    /// from the controller's hand; nobody chooses it.
-    pub fn discard_at_random() -> Self {
+    /// Discard up to `count` distinct cards at random from the given hand
+    /// in one batch (CR 701.9a–b).
+    pub fn discard_at_random(from: ObjectSelector, count: impl Into<EffectValue>) -> Self {
         Effect::SelectCards {
             may: false,
             distinct_names: false,
             random: true,
-            from: ObjectSelector::Zone(ZoneType::Hand),
+            from,
             predicate: CardPredicate::default(),
             max_mana_value: None,
             min: 1,
-            max: EffectValue::Fixed(1),
+            max: count.into(),
             effects: vec![Self::move_to(ObjectSelector::Selected, ZoneType::Graveyard)],
             if_declined: Vec::new(),
         }
@@ -5279,6 +5338,7 @@ impl TriggerCondition {
             | Self::YourAttackingCreatureTriggers
             | Self::Chapter { .. }
             | Self::NthCounter { .. }
+            | Self::LastCounterRemoved { .. }
             | Self::PutsCounters { .. }
             | Self::PutsCountersOn { .. }
             | Self::Casts { .. }

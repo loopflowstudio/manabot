@@ -22,18 +22,36 @@
 Main retains the shared scratch paths for MTG-671. The MTG-685 plan and tour
 are archived in `.lf/scratch/mtg-685-review` alongside its earlier reviews.
 
+## MTG-716 sync
+
+Consign uses the composable target clause from main. Its ability branch adds
+an optional kind restriction, so clauses that accept either ability kind keep
+their existing serialized form.
+
 ## MTG-703 sync
 
 The Academy fixtures use main's recorded commands, which match the Hobbit
 branch's commands. The combined catalog gets new conformance receipts under
 `hob-batch-1-target-clauses`. The main-side receipts remain as frozen evidence.
 
+## MTG-716 and MTG-703 sync
+
+Mind Twist selects X cards from the targeted hand and discards them as a
+batch through the random selection path used by Curse-Marring Demon and
+Getaway Barrel. The Academy openings retain main's Commands, which match
+the FRA branch's Commands. The active receipts use the combined catalog.
+The FRA review notes are archived in `.lf/scratch/mtg-716-review`.
+
 ## MTG-582 sync
 
 The Academy openings use main's recorded Commands, which match the VOW branch's
-Commands. The combined receipts use the suffix `hob-batch-1-vow-commons`.
+Commands. The Hobbit and VOW receipts use the suffix `hob-batch-1-vow-commons`.
 The branch keeps its VOW plan and tour in `scratch/`.
 
 The MTG-582 compress pass keeps the existing JSON shapes for searches and
 library looks. It uses the Serde attributes on each selection domain. The
 VOW reading order and handoff record stay with its plan under `scratch/`.
+
+The FRA sync uses the shared benchmark advance helper and keeps both catalog
+fixtures' entries. The refreshed receipts use the suffix
+`fra-special-guests-hob-batch-1-vow-commons`.

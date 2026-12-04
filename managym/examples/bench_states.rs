@@ -6,6 +6,8 @@
 //! setup and forks remain outside the counted region.
 #[path = "bench_states/hob.rs"]
 mod hob;
+#[path = "bench_states/spg.rs"]
+mod spg;
 #[path = "bench_states/vow.rs"]
 mod vow;
 
@@ -153,6 +155,10 @@ const STATES: &[(&str, &str)] = &[
     ("embercleave-wide-attack", "Embercleave discounted by N attackers with Condemn available to the defender"),
     ("tutelage-mill-chain", "Sphinx's Tutelage after a draw, with 2N blue nonlands on top of the opposing library"),
 ];
+fn states() -> impl Iterator<Item = (&'static str, &'static str)> {
+    STATES.iter().chain(spg::STATES).copied()
+}
+
 const LAYERS: &[&str] = &[
     "actions",
     "step:cast",
@@ -341,6 +347,7 @@ fn recipe(name: &str, size: usize) -> Recipe {
         | "grolnok-croak"
         | "kaya-tokens"
         | "dollhouse-constructs" => vow::seats(name, size, &mut seats),
+        name if spg::contains(name) => spg::seats(name, size, &mut seats),
         "blood-payment" | "forebear-graveyard" => {
             seats[0].add("Restless Bloodseeker", 1);
             seats[0].add("Swamp", 1);
@@ -1596,6 +1603,7 @@ fn build(recipe: &Recipe) -> Env {
         hob::prepare(recipe, &mut env);
     }
     vow::prepare(recipe, &mut env);
+    spg::prepare(recipe, &mut env);
     env.scenario_refresh().unwrap();
     env
 }
@@ -1808,10 +1816,22 @@ fn damage(root: &Env) -> Option<Env> {
 fn reach(root: &Env, label: &str) -> Env {
     use managym::flow::decision::Decision;
     let mut env = root.fork().unwrap();
-    for _ in 0..256 {
+    let start_turn = env.fixture_game_mut().state.turn.turn_number;
+    for _ in 0..1024 {
         let game = env.fixture_game_mut();
         let decision = game.state.suspended_decision.as_ref().map(|p| &p.decision);
         let reached = match label {
+            "end-step-trigger" => {
+                game.state.turn.current_step_kind() == StepKind::End
+                    && !game.state.stack_objects.is_empty()
+                    && env.action_space_kind() == Some(ActionSpaceKind::Priority)
+            }
+            "upkeep-triggers" => {
+                game.state.turn.turn_number > start_turn
+                    && game.active_player() == PlayerId(0)
+                    && game.state.turn.current_step_kind() == StepKind::Upkeep
+                    && !game.state.stack_objects.is_empty()
+            }
             "retarget" => matches!(decision, Some(Decision::Retarget { .. })),
             "name" => matches!(decision, Some(Decision::NameCard { .. })),
             "object" => matches!(decision, Some(Decision::ChooseObject { .. })),
@@ -1821,20 +1841,21 @@ fn reach(root: &Env, label: &str) -> Env {
         if reached {
             return env;
         }
-        let options = actions(&mut env);
-        let index = options
+        let index = actions(&mut env)
             .iter()
-            .position(|a| matches!(a, Action::PassPriority { .. }))
-            .or_else(|| {
-                options
-                    .iter()
-                    .position(|a| matches!(a, Action::DeclareAttacker { attack: None, .. }))
+            .position(|a| {
+                matches!(
+                    a,
+                    Action::PassPriority { .. }
+                        | Action::DeclareAttacker { attack: None, .. }
+                        | Action::DeclareBlocker { attacker: None, .. }
+                )
             })
             .unwrap_or(0);
         env.step(index as i64).unwrap();
         assert!(!env.is_game_over(), "game ended before {label}");
     }
-    panic!("fixture never reached {label} in 256 decisions")
+    panic!("fixture never reached {label} in 1024 decisions")
 }
 
 /// Stop at the real response to a single stack object. In the Connoisseur
@@ -1860,6 +1881,36 @@ fn before_resolution(mut env: Env, after_first: bool) -> Env {
         env.step(next as i64).unwrap();
     }
     panic!("never reached the final resolution pass");
+}
+
+// Only pass priority or take the first continuation on this turn. Stop at a
+// witnessed decision so trivial skipping cannot silently move the benchmark.
+fn advance_to(mut env: Env, kind: ActionSpaceKind) -> Env {
+    let turn = env.fixture_game_mut().state.turn.turn_number;
+    for _ in 0..256 {
+        assert!(!env.is_game_over() && env.fixture_game_mut().state.turn.turn_number == turn);
+        if env.action_space_kind() == Some(kind) {
+            return env;
+        }
+        let next = first_action(&mut env, "resolve").unwrap_or(0);
+        env.step(next as i64).unwrap();
+    }
+    panic!("missed the {kind:?} checkpoint");
+}
+
+/// Resolve the stack, taking the first offer of each choice, until priority
+/// returns with nothing on it.
+fn settle(mut env: Env) -> Env {
+    for _ in 0..256 {
+        if env.action_space_kind() == Some(ActionSpaceKind::Priority)
+            && env.fixture_game_mut().state.stack_objects.is_empty()
+        {
+            return env;
+        }
+        let next = first_action(&mut env, "resolve").unwrap_or(0);
+        env.step(next as i64).unwrap();
+    }
+    panic!("fixture never settled");
 }
 
 fn checkpoints(root: &Env, recipe: &Recipe) -> Vec<(String, Env)> {
@@ -1970,6 +2021,10 @@ fn checkpoints(root: &Env, recipe: &Recipe) -> Vec<(String, Env)> {
         | "kaya-tokens"
         | "dollhouse-constructs" => {
             result.extend(vow::checkpoints(recipe, root));
+            return result;
+        }
+        name if spg::contains(name) => {
+            result.extend(spg::checkpoints(recipe, root));
             return result;
         }
         "karn-twobrid" => {
@@ -2940,7 +2995,7 @@ fn main() {
     while i < args.len() {
         match args[i].as_str() {
             "--list" => {
-                for (name, description) in STATES {
+                for (name, description) in states() {
                     println!("{name}: {description}");
                 }
                 return;
@@ -2974,7 +3029,7 @@ fn main() {
             }
             name => {
                 assert!(
-                    STATES.iter().any(|(n, _)| *n == name),
+                    states().any(|(state, _)| state == name),
                     "unknown state {name}; --list names the states"
                 );
                 names.push(args[i].clone());
@@ -2983,7 +3038,7 @@ fn main() {
         i += 1;
     }
     let mut digest = blake3::Hasher::new();
-    for &(name, _) in STATES {
+    for (name, _) in states() {
         if !names.is_empty() && !names.iter().any(|n| n == name) {
             continue;
         }
@@ -3138,6 +3193,24 @@ mod tests {
             );
         }
     }
+    fn assert_choices_at_every_size(name: &str) {
+        for size in [4, 8, 16] {
+            let recipe = recipe(name, size);
+            let points = checkpoints(&build(&recipe), &recipe);
+            assert!(points.len() > 1, "{name} at {size}");
+            for (label, env) in &points {
+                assert!(env.action_count().unwrap() > 1, "{name} {label} at {size}");
+            }
+        }
+    }
+
+    #[test]
+    fn spg_stress_shapes_reach_their_choices_at_every_size() {
+        for &(name, _) in spg::STATES {
+            assert_choices_at_every_size(name);
+        }
+    }
+
     #[test]
     fn vow_stress_shapes_reach_their_choices_at_every_size() {
         for name in [
@@ -3148,20 +3221,13 @@ mod tests {
             "kaya-tokens",
             "dollhouse-constructs",
         ] {
-            for size in [4, 8, 16] {
-                let recipe = recipe(name, size);
-                let points = checkpoints(&build(&recipe), &recipe);
-                assert!(points.len() > 1, "{name} at {size}");
-                for (label, env) in &points {
-                    assert!(env.action_count().unwrap() > 1, "{name} {label} at {size}");
-                }
-            }
+            assert_choices_at_every_size(name);
         }
     }
 
     #[test]
     fn recipes_reach_large_boards_and_real_combat_choices() {
-        for &(name, _) in STATES {
+        for (name, _) in states() {
             let recipe = recipe(name, 4);
             let root = build(&recipe);
             let mut again = build(&recipe);

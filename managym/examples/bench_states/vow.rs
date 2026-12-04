@@ -1,4 +1,7 @@
-use super::{actions, before_resolution, combat, first_action, follow, reach, Recipe, Seat};
+use super::{
+    actions, advance_to, before_resolution, combat, first_action, follow, reach, settle, Recipe,
+    Seat,
+};
 use managym::{
     agent::{
         action::{Action, ActionSpaceKind},
@@ -359,21 +362,6 @@ fn distinguish(game: &mut Game, name: &str, counters: i32) {
     }
 }
 
-// Only pass priority or take the first continuation on this turn. Stop at a
-// witnessed decision so trivial skipping cannot silently move the benchmark.
-fn advance_to(mut env: Env, kind: ActionSpaceKind) -> Env {
-    let turn = env.fixture_game_mut().state.turn.turn_number;
-    for _ in 0..256 {
-        assert!(!env.is_game_over() && env.fixture_game_mut().state.turn.turn_number == turn);
-        if env.action_space_kind() == Some(kind) {
-            return env;
-        }
-        let next = first_action(&mut env, "resolve").unwrap_or(0);
-        env.step(next as i64).unwrap();
-    }
-    panic!("missed VOW checkpoint");
-}
-
 pub(super) fn checkpoints(recipe: &Recipe, root: &Env) -> Vec<(String, Env)> {
     use ActionSpaceKind::*;
     match recipe.state.as_str() {
@@ -582,7 +570,7 @@ pub(super) fn checkpoints(recipe: &Recipe, root: &Env) -> Vec<(String, Env)> {
             vec![("cast-choice".into(), choice)]
         }
         "toxrill-slime" => {
-            let trigger = before_resolution(end_step_trigger(root), false);
+            let trigger = before_resolution(reach(root, "end-step-trigger"), false);
             let mut resolved = follow(&trigger, &[("resolve", 0)]);
             assert_eq!(
                 resolved
@@ -672,45 +660,4 @@ fn ready_dollhouse(mut env: Env) -> Env {
     game.state.players[0].mana_pool.add(&Mana::parse("1"), None);
     env.scenario_refresh().unwrap();
     env
-}
-
-/// Resolve the stack, taking the first offer of each choice, until priority
-/// returns with nothing on it.
-fn settle(mut env: Env) -> Env {
-    for _ in 0..256 {
-        if env.action_space_kind() == Some(ActionSpaceKind::Priority)
-            && env.fixture_game_mut().state.stack_objects.is_empty()
-        {
-            return env;
-        }
-        let next = first_action(&mut env, "resolve").unwrap_or(0);
-        env.step(next as i64).unwrap();
-    }
-    panic!("VOW fixture never settled");
-}
-
-/// Pass through combat to the first priority with an end step trigger.
-fn end_step_trigger(root: &Env) -> Env {
-    let mut env = root.fork().unwrap();
-    for _ in 0..256 {
-        let game = env.fixture_game_mut();
-        if game.state.turn.current_step_kind() == StepKind::End
-            && !game.state.stack_objects.is_empty()
-            && env.action_space_kind() == Some(ActionSpaceKind::Priority)
-        {
-            return env;
-        }
-        let offered = actions(&mut env);
-        let next = offered
-            .iter()
-            .position(|a| {
-                matches!(
-                    a,
-                    Action::PassPriority { .. } | Action::DeclareAttacker { attack: None, .. }
-                )
-            })
-            .unwrap_or(0);
-        env.step(next as i64).unwrap();
-    }
-    panic!("never reached the end step trigger");
 }
