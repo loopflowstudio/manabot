@@ -1,9 +1,11 @@
-at: 19e659090fb4f7cad9c0ff527e2e501f463369bb
+at: 7c030ddb90116403ad6a1b68fe6f61477f2e6989
 first:
+  - path: experiments/reports/eval_throughput.md
+    why: Matched CUDA throughput, outcomes and profiling evidence
   - path: docs/evaluation.md
     why: Arena profiles, timing and evidence
   - path: scratch/plan.md
-    why: Measured parity and deferred CUDA comparison
+    why: Frozen workloads, CUDA setup and retained evidence
   - path: docs/training.md
     why: Collection scopes and recorded execution settings
   - path: manabot/policy/inference.py
