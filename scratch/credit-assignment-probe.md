@@ -41,3 +41,7 @@ The earlier verified QA sample had 12 roots and 48 complete pairs. The reported 
   --population tla-fdn --backend mlx --device mps --precision bf16 \
   --streams 32 --roots 500 --rollouts 16 --seed 67901 --out-dir evidence/branch-probe
 ```
+
+The full run started at 11:49 PST on December 3. At the last reachable check at 05:54 PST on December 4, the process was active after 18 hours and 4 minutes and had yet to write `summary.json`. At 06:03 PST the original SSH connection timed out. Subsequent SSH checks over LAN IPv4 and IPv6 failed, and the mini was offline on Tailscale. The local `branch-probe/run.log` contains the connection timeout. Process exit and any remote result after the last reachable check are unknown.
+
+The full-scale branch data are still missing. The filter replay establishes different pass and cast retention under the tested filters. It leaves open whether any trace gives a better cast-versus-pass estimate. Recover `evidence/branch-probe/summary.json` from the staged directory if the run settled. If the process exited and the summary is absent, rerun the command above on the owned mini. Keep #722 in draft pending the phase estimates and all 11 trace comparisons.
