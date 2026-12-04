@@ -23,26 +23,15 @@ What the review established (by substance):
 - `DeadToReply` checks visible creatures, not activations (TLA deal 16: animated Forest line).
 - Noncombat reach of a two-swing visible-board forecast is 13–27 of ~8,000 first-main views across both shapes, versus 1,249/2,779 for the earlier Python search: the decisions exist; this forecast does not find them at this cost.
 
-## Pass 6 (next): attribute the loss, then build the checked-outcome candidate or report
+## Pass 6 result
 
-One 30–50 minute pass in the ignored copies (`.runs/mtg687/trial/` holds the restored pass 4 build; `.runs/mtg687/pass5/source/` the pass 5 source). Reuse the pass 5 screen harness, deals and seeds (96 deals × 3 seeds × 4 legs per set, pooled paired interval).
+- Pass 6 froze the ignored attribution build at manifest `555a6a57` on rules base `88a57c219`. It restored v4 bite scoring behind the power-damage flag, reproduced 25 native reversals and matched all-off to v4 on all 28,195 sampled decisions. The eight 2,304-leg ledgers, bootstrap summary, source and report are in `.runs/mtg687/pass6/`.
 
-1. Restore v4's `bite`/`bite_sources`/`bite_gain` in the pass 5 source, or put `power_damage_removal` behind its own flag (review finding 3).
-2. Add an all-off arm and check it chooses exactly as v4 on the matched views; every residual difference names an unflagged edit to remove or flag (finding 2).
-3. Play on the 2,304-leg screen: pass 4's declaration-only arm, pass 5 no-declaration and no-development arms, and the all-off arm (findings 1–2).
-4. State reach as changes attributable to the consumers under test (finding 4).
-5. If declaration-only reads a gain with interval above even: build the checked-outcome candidate (finding 5) — `enum Outcome { DeadToReply, Open, LethalNext, LethalNow }`, applied only where every competing play is projected by the same search; delete `Behind`/`Even`/`Ahead` and the development, counter and protection consumers, `Change::Add`, `resolving_body`, `printed_creature`. Keep the declaration rerank and removal that clears the last blocker for lethal. Score it on the same screen, then a fresh disjoint development confirmation. Held-out stays closed unless it reaches the +3 bar (or a person lowers it).
-6. Otherwise, or after step 5: write the final report (finding 6) in `.runs/mtg687/` and the plan, with the regime (v4 at `88a57c219` as incumbent and opponent, train-split trophy deals, forecast limited to visible creatures and two swings, no trained opponent played), the noncombat null as a finding, and the 25-rule dispositions from `scratch/limited-inventory.md`. No commit of code unless a candidate clears the final bar.
+The historical pass 4 declaration arm gained +0.48 points against v4 (paired 95% interval −0.43 to +1.39), so the plan's positive lower-bound gate for a checked-outcome candidate did not open. It was paired with its pass 2 control because its earlier “declaration-only” label left the pass 2 engine and protection flags enabled. Pass 5 reproduced its −0.95 points. Without declarations it lost 1.43 points (−2.17 to −0.69). Adding declarations back recovered +0.48 points (+0.09 to +0.87). With every other flag disabled, declarations gained +0.39 points (−0.04 to +0.82). Removing the development tier recovered +0.69 points (+0.17 to +1.22), although that arm still scored −0.26 against v4. The FDN deal 67 replay follows both development choices through the next first main and shows the recovered win.
 
-Pass 6 teaches whether the declaration rerank is a real ~+2 gain that pass 5 lost, or noise; and whether any v5 candidate exists.
+In the matched views, forecast consumers for development, countering, removal timing and protection changed 26 distinct first-main choices out of 7,999 (0.33%). The power-damage scoring rewrite changed 51 choices when ablated, compared with 82 changes in full pass 5 versus v4. These measurements come from the same live offers, so the original 1% first-main rate did not show material reach for the forecast. The development tier also hurt the aggregate paired result. The remaining dispositions are in [the 25-rule inventory](limited-inventory.md).
 
-## Review targets
-
-- The all-off arm matches v4 on every matched view (zero differences), or each difference is listed with the edit that causes it.
-- The 2,304-leg screen has receipts for declaration-only, no-declaration, no-development and all-off arms, each with a pooled paired 95% interval; the −0.95 is divided between the declaration and noncombat halves.
-- v4's bite scoring is restored or flagged and measured.
-- Reach is reported per flag (attributable changes only).
-- Either a checked-outcome candidate with no estimate tier deciding a first-main play (deal 38 fork: Allies at Last cast at turn 27 position, and no projected creature outranks an unprojected play on tier alone) and its screen + disjoint confirmation result, or a final report stating no candidate clears development, with regime and 25-rule dispositions.
+No candidate cleared development. The population was train-split TLA and FDN trophy deals, with v4 at `88a57c219` as incumbent and opponent. The forecast saw visible creatures over the attack and reply, with one extra checked attack for declaration lethal. The production selector retains native-v4. Held-out play, the pinned trained-opponent comparison, full replay verification and final native throughput remain deferred.
 
 ## Final bar (unchanged)
 
@@ -60,4 +49,4 @@ Held-out TLA and FDN play, full replay verification and the pinned TLA QK-RMS u4
 - `Trial` and `Consumer::mark` thread-locals. Drop: harness-only, never ship.
 
 - Combat triggers and later spells are outside the forecast (TLA screen deal 7 lost to a full swing that tapped an animated Forest). Drop for this candidate: widening the forecast adds machinery; the DeadToReply tier makes the reply a hard veto instead.
-- Twenty of 25 catalogued rules stay deferred (mulligans, scry, tapland sequencing, sweepers, library count; `scratch/limited-inventory.md`). Drop unless a matched-view count shows reach: no shared forecast.
+- The opening, scry, mana sequencing, sweeper and library-count ideas remain deferred. The complete dispositions are in [the inventory](limited-inventory.md).

@@ -1,7 +1,7 @@
-at: bda9e0d3dfbf3ac58ffc1b196e90275b9df8fc6d
+at: e775990f6b05aec139937b6747ffd026766cf88e
 first:
   - path: scratch/plan.md
-    why: Paired results, loss forks and held-out decision
+    why: Attribution results and the decision to retain v4
   - path: scratch/questions.md
     why: Threshold and forecast choices made for the trial
   - path: scratch/limited-inventory.md
