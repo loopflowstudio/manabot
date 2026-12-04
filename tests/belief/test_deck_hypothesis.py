@@ -356,7 +356,7 @@ def test_self_play_deck_belief_is_decoupled_and_resumes_deterministically(
         directory=out_plain / "track",
         seed=17,
     ) as run_a:
-        ckpt_plain = self_play(base_settings, run_a, updates=2, backend=backend)
+        ckpt_plain = self_play(base_settings, run_a, updates=2)
 
     monkeypatch.setenv("ETUDE_OUT", str(out_belief / "out"))
     with recording(
@@ -366,7 +366,7 @@ def test_self_play_deck_belief_is_decoupled_and_resumes_deterministically(
         directory=out_belief / "track",
         seed=17,
     ) as run_b:
-        ckpt_belief = self_play(with_belief_settings, run_b, updates=2, backend=backend)
+        ckpt_belief = self_play(with_belief_settings, run_b, updates=2)
 
     # 1. RL policy checkpoints must be bit-identical with deck_belief on vs off.
     pol_a, _ = backend.load_policy(ckpt_plain)
@@ -394,7 +394,7 @@ def test_self_play_deck_belief_is_decoupled_and_resumes_deterministically(
         directory=out_resume / "track",
         seed=17,
     ) as run_r1:
-        self_play(with_belief_settings, run_r1, updates=1, backend=backend)
+        self_play(with_belief_settings, run_r1, updates=1)
     with recording(
         experiment="test",
         run="resume",
@@ -403,7 +403,7 @@ def test_self_play_deck_belief_is_decoupled_and_resumes_deterministically(
         seed=17,
         resume=True,
     ) as run_r2:
-        self_play(with_belief_settings, run_r2, updates=2, backend=backend)
+        self_play(with_belief_settings, run_r2, updates=2)
 
     fmt = belief_cfg.build_format()
     m_full = load_deck_hypothesizer(belief_ckpt, fmt)

@@ -299,7 +299,7 @@ def test_fork_from_shipped_learner_after_parent_advances(
             storages=(storage,),
         ) as run,
     ):
-        self_play(parent, run, updates=4, backend=backend)
+        self_play(parent, run, updates=4)
         parent_out = run.out
     selected = read_state(parent_out / "state")
     assert selected is not None and selected.record.at["updates"] == 4
@@ -354,7 +354,7 @@ def test_fork_from_shipped_learner_after_parent_advances(
         ) as run:
             if not resume:
                 assert run.input("start") == settings.pretrained
-            return self_play(settings, run, updates=updates, backend=backend)
+            return self_play(settings, run, updates=updates)
 
     with monkeypatch.context() as patch:
         patch.setattr(
@@ -431,9 +431,7 @@ def test_fork_rebinds_ema_and_adam_after_catalog_growth(
     backend = BACKEND
     parent = sampled_fork_settings()
     with earlier_inputs(monkeypatch):
-        result = loop.fresh_iteration(
-            parent, backend=BACKEND, seed=42, out=tmp_path / "parent"
-        )
+        result = loop.fresh_iteration(parent, seed=42, out=tmp_path / "parent")
     milestone = result.checkpoint.with_name("00000001-learner.safetensors")
     tensors, header = read_safetensors(milestone)
     buffers = take_checkpoint_buffers(tensors)
@@ -540,7 +538,7 @@ def test_fork_rebinds_ema_and_adam_after_catalog_growth(
         }
     )
     published, _ = backend.load_policy(sibling)
-    fresh = loop.fresh_iteration(arm, backend=backend, seed=92, out=tmp_path / "fresh")
+    fresh = loop.fresh_iteration(arm, seed=92, out=tmp_path / "fresh")
     assert fresh.counts.optimizer_updates > int(tensors["adam/step"])
     same_arrays(
         backend.state.policy_arrays(fresh.raw), backend.state.policy_arrays(published)
@@ -557,7 +555,7 @@ def test_fork_rebinds_ema_and_adam_after_catalog_growth(
             directory=tmp_path / "track",
             resume=resume,
         ) as run:
-            self_play(arm, run, updates=1, backend=backend)
+            self_play(arm, run, updates=1)
 
     with monkeypatch.context() as patch:
         patch.setattr(
@@ -630,9 +628,7 @@ def test_fork_rebinds_ema_and_adam_after_catalog_growth(
     with pytest.raises(
         ValueError, match="unexplained record_token key.*token_renames.rs"
     ):
-        loop.fresh_iteration(
-            arm, backend=backend, seed=92, out=tmp_path / "unknown-key"
-        )
+        loop.fresh_iteration(arm, seed=92, out=tmp_path / "unknown-key")
 
 
 def test_learner_milestone_checks_input_contract_and_stays_out_of_policy_discovery(
@@ -640,9 +636,7 @@ def test_learner_milestone_checks_input_contract_and_stays_out_of_policy_discove
 ) -> None:
     backend = BACKEND
     parent = fork_settings(ema=None)
-    result = loop.fresh_iteration(
-        parent, backend=backend, seed=42, out=tmp_path / "parent"
-    )
+    result = loop.fresh_iteration(parent, seed=42, out=tmp_path / "parent")
     milestone = result.checkpoint.with_name("00000001-learner.safetensors")
     expected, header = read_safetensors(milestone)
     assert header["has_ema"] == "false"
@@ -656,7 +650,7 @@ def test_learner_milestone_checks_input_contract_and_stays_out_of_policy_discove
         update={"model": arm.model.model_copy(update={"belief_count_buckets": 1})}
     )
     with pytest.raises(ValueError, match="self-play does not produce belief inputs"):
-        loop.fresh_iteration(belief, backend=backend, seed=92, out=tmp_path / "belief")
+        loop.fresh_iteration(belief, seed=92, out=tmp_path / "belief")
     teacher = arm.model_copy(
         update={
             "teacher": milestone,
@@ -666,9 +660,7 @@ def test_learner_milestone_checks_input_contract_and_stays_out_of_policy_discove
         }
     )
     with pytest.raises(ValueError, match="SelfPlay.teacher requires a published"):
-        loop.fresh_iteration(
-            teacher, backend=backend, seed=92, out=tmp_path / "teacher"
-        )
+        loop.fresh_iteration(teacher, seed=92, out=tmp_path / "teacher")
 
     model = arm.model.model_copy(update={"hidden_dim": 32})
     with pytest.raises(
@@ -676,7 +668,6 @@ def test_learner_milestone_checks_input_contract_and_stays_out_of_policy_discove
     ):
         loop.fresh_iteration(
             arm.model_copy(update={"model": model}),
-            backend=backend,
             seed=92,
             out=tmp_path / "model",
         )
@@ -688,7 +679,6 @@ def test_learner_milestone_checks_input_contract_and_stays_out_of_policy_discove
     ):
         loop.fresh_iteration(
             arm.model_copy(update={"observation": observation}),
-            backend=backend,
             seed=92,
             out=tmp_path / "observation",
         )
@@ -705,7 +695,6 @@ def test_learner_milestone_checks_input_contract_and_stays_out_of_policy_discove
     ) as refused:
         loop.fresh_iteration(
             arm.model_copy(update={"pretrained": save}),
-            backend=backend,
             seed=92,
             out=tmp_path / "rolling",
         )
@@ -723,7 +712,6 @@ def test_learner_milestone_checks_input_contract_and_stays_out_of_policy_discove
         with pytest.raises(ValueError, match=reason):
             loop.fresh_iteration(
                 arm.model_copy(update={"pretrained": path}),
-                backend=backend,
                 seed=92,
                 out=tmp_path / name,
             )
@@ -790,10 +778,7 @@ def test_learner_fork_refuses_catalog_drift_with_hashed_records(tmp_path: Path) 
             "model": settings.model.model_copy(update={"record_vocabulary": "hashed"})
         }
     )
-    backend = BACKEND
-    result = loop.fresh_iteration(
-        parent, backend=backend, seed=42, out=tmp_path / "parent"
-    )
+    result = loop.fresh_iteration(parent, seed=42, out=tmp_path / "parent")
     source = result.checkpoint.with_name("00000001-learner.safetensors")
     tensors, header = read_safetensors(source)
     record = json.loads(header["policy"])
@@ -808,7 +793,6 @@ def test_learner_fork_refuses_catalog_drift_with_hashed_records(tmp_path: Path) 
     ):
         loop.fresh_iteration(
             parent.model_copy(update={"pretrained": source}),
-            backend=backend,
             seed=92,
             out=tmp_path / "arm",
         )
@@ -820,9 +804,7 @@ def test_fresh_iteration_forks_without_an_ema(
     backend = BACKEND
     parent = fork_settings(ema=None)
     with earlier_inputs(monkeypatch):
-        result = loop.fresh_iteration(
-            parent, backend=backend, seed=42, out=tmp_path / "parent"
-        )
+        result = loop.fresh_iteration(parent, seed=42, out=tmp_path / "parent")
     source = result.checkpoint.with_name("00000001-learner.safetensors")
     expected, _ = read_safetensors(source)
     raw = {
@@ -839,7 +821,7 @@ def test_fresh_iteration_forks_without_an_ema(
             ),
         }
     )
-    fork = loop.fresh_iteration(arm, backend=backend, seed=92, out=tmp_path / "arm")
+    fork = loop.fresh_iteration(arm, seed=92, out=tmp_path / "arm")
     assert fork.checkpoint.is_file()
     assert not list(fork.checkpoint.parent.glob("*-learner.safetensors"))
     assert fork.counts.optimizer_updates > int(expected["adam/step"])
@@ -850,7 +832,6 @@ def test_fresh_iteration_forks_without_an_ema(
     cold, _ = loop.create(
         arm.model_copy(update={"pretrained": result.checkpoint}),
         seed=92,
-        backend=backend,
     )
     assert raw["facts.kind.weight"].shape[0] == FACT_KINDS
     same_decisions(published, fork.raw, arm)

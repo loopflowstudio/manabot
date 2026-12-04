@@ -12,7 +12,6 @@ import numpy as np
 import pytest
 
 from experiments import belief
-from manabot.backends.torch.checkpoint import BACKEND as TORCH
 from manabot.belief.sampling_data import read_dataset
 from manabot.infra.config import ModelConfig, ObservationConfig
 from manabot.recipes import elemental
@@ -118,7 +117,7 @@ def test_torch_live_tokens_refused_before_creating_run(
     )
     out = tmp_path / "training"
     with pytest.raises(ValueError, match="live tokens require CUDA"):
-        fresh_iteration(settings, backend=TORCH, seed=1, out=out)
+        fresh_iteration(settings, seed=1, out=out)
     assert not out.exists()
     monkeypatch.setattr(elemental, "settings", lambda config: settings)
     monkeypatch.setattr(elemental, "track", lambda **kwargs: pytest.fail("opened run"))
@@ -210,18 +209,14 @@ def test_selection_step_keeps_replayed_population_and_refuses_stale_output(
         for i in range(4)
     )
     target = tmp_path / "selection.json"
-    collect_selection(
-        policy, target, population, match=root_match(settings), backend=TORCH
-    )
+    collect_selection(policy, target, population, match=root_match(settings))
     dataset = SelectionDataset.model_validate_json(target.read_bytes())
     assert len(dataset.games) == 4 and all(game.rows for game in dataset.games)
     assert dataset.policy_sha256 == hashlib.sha256(policy.read_bytes()).hexdigest()
     assert len(list(tmp_path.glob("selection-games-*/*.jsonl"))) == 4
     before = target.read_bytes()
     assert (
-        collect_selection(
-            policy, target, population, match=root_match(settings), backend=TORCH
-        )
+        collect_selection(policy, target, population, match=root_match(settings))
         == target
     )
     assert target.read_bytes() == before
@@ -232,13 +227,10 @@ def test_selection_step_keeps_replayed_population_and_refuses_stale_output(
             population,
             match=root_match(settings),
             reference="uniform",
-            backend=TORCH,
         )
     learner, _ = create(settings, seed=198)
     other = write_policy(
         learner.agent, settings, Counts(), tmp_path / "other.pt", "raw", seed=198
     )
     with pytest.raises(ValueError, match="another policy"):
-        collect_selection(
-            other, target, population, match=root_match(settings), backend=TORCH
-        )
+        collect_selection(other, target, population, match=root_match(settings))

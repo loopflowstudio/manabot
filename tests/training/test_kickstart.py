@@ -11,6 +11,7 @@ import torch
 
 from manabot.backends.torch import rl
 from manabot.backends.torch.checkpoint import load_checkpoint
+from manabot.backends.torch.rollout import AdmittedRollout
 from manabot.env.observation import ObservationSpace
 from manabot.infra.config import ModelConfig, ObservationConfig
 from manabot.infra.identity import file_sha256
@@ -24,7 +25,6 @@ from manabot.training.loops.self_play import (
     SelfPlay,
     self_play,
 )
-from manabot.training.state.backend import SelfPlayBackend
 from manabot.training.state.policy_sources import learner_digest
 from manabot.training.updates.objective import damped_policy_loss, minibatch_objective
 from tests.fixtures.training_records import recording
@@ -101,18 +101,26 @@ def test_kickstart_config_validation(tmp_path: Path) -> None:
     dummy = tmp_path / "teacher.safetensors"
     dummy.write_bytes(b"placeholder")
 
-    with pytest.raises(ValueError, match="exactly one of fade_updates or fade_transitions"):
+    with pytest.raises(
+        ValueError, match="exactly one of fade_updates or fade_transitions"
+    ):
         Kickstart(policy_weight=0.2)
-    with pytest.raises(ValueError, match="exactly one of fade_updates or fade_transitions"):
+    with pytest.raises(
+        ValueError, match="exactly one of fade_updates or fade_transitions"
+    ):
         Kickstart(policy_weight=0.2, fade_updates=10, fade_transitions=100)
     with pytest.raises(ValueError):
         Kickstart(policy_weight=-0.1, fade_updates=10)
     with pytest.raises(ValueError):
         Kickstart(value_weight=-0.1, fade_updates=10)
 
-    with pytest.raises(ValueError, match="requires DampedPolicyLearning with kickstart"):
+    with pytest.raises(
+        ValueError, match="requires DampedPolicyLearning with kickstart"
+    ):
         _damped_settings(teacher=dummy)
-    with pytest.raises(ValueError, match="requires DampedPolicyLearning with kickstart"):
+    with pytest.raises(
+        ValueError, match="requires DampedPolicyLearning with kickstart"
+    ):
         SelfPlay(
             match=gray_ogre_match(),
             model=ModelConfig(hidden_dim=16, num_attention_heads=2),
@@ -143,7 +151,9 @@ def test_kickstart_update_schedule_decays_to_exact_zero(
         assert ks.weights(2)[0] == pytest.approx(0.3)
         assert ks.weights(4)[0] == pytest.approx(0.1)
     else:
-        assert ks.weights(2)[0] == pytest.approx(0.4 * 0.5 * (1 + math.cos(math.pi / 4)))
+        assert ks.weights(2)[0] == pytest.approx(
+            0.4 * 0.5 * (1 + math.cos(math.pi / 4))
+        )
         assert ks.weights(4)[0] == pytest.approx(
             0.4 * 0.5 * (1 + math.cos(3 * math.pi / 4))
         )
@@ -161,7 +171,10 @@ def test_kickstart_transition_schedule_decays_to_exact_zero() -> None:
         policy_weight=0.5, value_weight=0.1, schedule="linear", fade_transitions=100
     )
     assert ks.weights(1, learner_transitions=0) == (0.5, 0.1)
-    assert ks.weights(2, learner_transitions=50) == (pytest.approx(0.25), pytest.approx(0.05))
+    assert ks.weights(2, learner_transitions=50) == (
+        pytest.approx(0.25),
+        pytest.approx(0.05),
+    )
     assert ks.weights(3, learner_transitions=100) == (0.0, 0.0)
     assert ks.weights(4, learner_transitions=250) == (0.0, 0.0)
     with pytest.raises(ValueError, match="nonnegative learner_transitions"):
@@ -206,7 +219,9 @@ def test_damped_policy_loss_teacher_forward_kl_and_gradients() -> None:
 
     s_probs = logits.detach().masked_fill(~valid, -torch.inf).softmax(-1)
     t_full = teacher_logits.detach().masked_fill(~valid, -torch.inf).softmax(-1)
-    torch.testing.assert_close(logits.grad, 0.3 * (s_probs - t_full), atol=1e-6, rtol=1e-5)
+    torch.testing.assert_close(
+        logits.grad, 0.3 * (s_probs - t_full), atol=1e-6, rtol=1e-5
+    )
     assert teacher_logits.grad is None
 
     # Zero teacher weight matches omitted teacher bit for bit.
@@ -292,7 +307,9 @@ def test_minibatch_objective_value_distillation_scalar_and_categorical() -> None
         teacher_value_weight=0.25,
     )
     log_p = wdl_logits.detach().log_softmax(-1)
-    expected_cat = -(wdl_targets * log_p).sum() + 0.25 * (-(teacher_wdl.detach() * log_p).sum())
+    expected_cat = -(wdl_targets * log_p).sum() + 0.25 * (
+        -(teacher_wdl.detach() * log_p).sum()
+    )
     assert cat_loss.item() == pytest.approx(expected_cat.item(), rel=1e-5)
     cat_loss.backward()
     assert teacher_wdl.grad is None
@@ -368,9 +385,8 @@ def test_cross_architecture_kickstart_fades_to_zero_and_skips_teacher_forwards(
     def instrumented_teacher_policy(
         settings: SelfPlay,
         space: ObservationSpace,
-        backend: SelfPlayBackend,
     ) -> BackendPolicy:
-        teacher = original_teacher_policy(settings, space, backend)
+        teacher = original_teacher_policy(settings, space)
         original_forward = teacher.forward_distribution
 
         def counted_forward(obs):
@@ -480,8 +496,7 @@ def test_kickstarting_reduces_teacher_kl_relative_to_fresh_student(
     ) as collector:
         batch = loop.collect(collector, teacher, 16)
     indexes = np.arange(batch.actions.size, dtype=np.int64)
-    backend = loop.default_backend()
-    t_admitted = backend.rollout.AdmittedRollout(teacher, batch)
+    t_admitted = AdmittedRollout(teacher, batch)
     t_admitted.admit_rows(indexes, len(indexes))
     t_prepared, _ = t_admitted.rows(indexes, torch.device("cpu"))
     valid = rl.legal_mask(t_admitted.legal(t_prepared))
@@ -491,7 +506,7 @@ def test_kickstarting_reduces_teacher_kl_relative_to_fresh_student(
 
     def mean_kl(path: Path) -> float:
         student, _ = load_checkpoint(path)
-        s_admitted = backend.rollout.AdmittedRollout(student, batch)
+        s_admitted = AdmittedRollout(student, batch)
         s_admitted.admit_rows(indexes, len(indexes))
         s_prepared, _ = s_admitted.rows(indexes, torch.device("cpu"))
         with torch.no_grad():
@@ -617,7 +632,9 @@ def test_kickstart_resume_is_deterministic_and_refuses_teacher_changes(
         resume=True,
     ) as run:
         with pytest.raises(ValueError, match="resumed teacher checkpoint differs"):
-            self_play(settings.model_copy(update={"teacher": teacher_b}), run, updates=3)
+            self_play(
+                settings.model_copy(update={"teacher": teacher_b}), run, updates=3
+            )
 
     # Refuses removing teacher on resume.
     without_teacher = _damped_settings(
@@ -651,9 +668,9 @@ def test_kickstart_resume_is_deterministic_and_refuses_teacher_changes(
 
     whole_data = read(tmp_path / "track-uninterrupted", "test", "uninterrupted")
     resumed_data = read(tmp_path / "track-resumed", "test", "resumed")
-    assert list(resumed_data.points("teacher_policy_weight", "updates").y) == pytest.approx(
-        list(whole_data.points("teacher_policy_weight", "updates").y)
-    )
+    assert list(
+        resumed_data.points("teacher_policy_weight", "updates").y
+    ) == pytest.approx(list(whole_data.points("teacher_policy_weight", "updates").y))
     assert list(resumed_data.points("teacher_policy_kl", "updates").y) == pytest.approx(
         list(whole_data.points("teacher_policy_kl", "updates").y)
     )

@@ -536,11 +536,10 @@ _BACKEND_ROOTS = frozenset(
 # Only these actual CLI/child entry-point scopes choose a backend in mixed modules.
 _BACKEND_ENTRYPOINTS = {
     "manabot/belief/demo.py": {"main"},
-    "manabot/recipes/baseline.py": {"train", "evaluate"},
+    "manabot/recipes/baseline.py": {"evaluate"},
     "manabot/recipes/elemental.py": {"train"},
     "manabot/recipes/local.py": {"train"},
     "manabot/recipes/tla_trophy.py": {"train_settings"},
-    "manabot/training/loops/self_play.py": {"default_backend"},
     "manabot/recipes/belief_policy.py": {"train"},
     "manabot/recipes/belief_sampler.py": {"train"},
     "manabot/reports/belief.py": {"main"},

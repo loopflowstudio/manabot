@@ -23,7 +23,7 @@ class BeliefConfig(Strict):
 
 
 def train(config: BeliefConfig) -> None:
-    from manabot.backends.torch.checkpoint import BACKEND
+    from manabot.backends.torch import belief, belief_fit, checkpoint
 
     with track(clocks=["steps"], config=config) as run:
         policy = run.input("start")  # the policy run's final checkpoint
@@ -33,7 +33,7 @@ def train(config: BeliefConfig) -> None:
             match=belief_policy.match(),
             games=config.games,
             seed=run.seed,
-            backend=BACKEND,
+            backend=checkpoint,
             max_steps=config.max_steps,
         )
         sampler = train_belief(
@@ -41,7 +41,7 @@ def train(config: BeliefConfig) -> None:
             run.out / "belief.safetensors",
             config.sampler,
             seed=run.seed,
-            backend=BACKEND.belief_fit,
-            codec=BACKEND.belief,
+            backend=belief_fit,
+            codec=belief,
         )
         run.checkpoint(sampler, steps=config.sampler.steps)

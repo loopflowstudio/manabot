@@ -375,6 +375,76 @@ def restore_scene_policy(checkpoint: SceneCheckpoint) -> ScenePolicy:
     return agent
 
 
+def save_policy(
+    agent: ActorCritic | ScenePolicy,
+    obs_space: ObservationSpace | SceneSpace,
+    path: str | Path,
+    *,
+    player_configs: Sequence[managym.PlayerConfig] | None,
+    extra: dict[str, Any] | None = None,
+    belief_schema: BeliefEncodingSchema | None = None,
+) -> None:
+    if isinstance(agent, ScenePolicy) and isinstance(obs_space, SceneSpace):
+        if belief_schema is not None:
+            raise ValueError("Scene checkpoints do not support belief schemas")
+        save_scene_policy(
+            agent, obs_space, path, player_configs=player_configs, extra=extra
+        )
+    elif isinstance(agent, ActorCritic) and isinstance(obs_space, ObservationSpace):
+        save_checkpoint(
+            agent,
+            obs_space,
+            path,
+            player_configs=player_configs,
+            extra=extra,
+            belief_schema=belief_schema,
+        )
+    else:
+        raise TypeError(
+            "checkpoint policy and observation space belong to different families"
+        )
+
+
+def load_policy(
+    path: str | Path | PolicyCheckpoint,
+    *,
+    bucketed_shapes: bool = False,
+    live_tokens: bool = False,
+) -> tuple[ActorCritic, ObservationSpace] | tuple[ScenePolicy, SceneSpace]:
+    if not isinstance(path, PolicyCheckpoint):
+        target = Path(path)
+        if not _is_torch_file(target):
+            try:
+                record = read_metadata(target)
+            except NotAContainer:
+                pass
+            else:
+                if scene_family(record):
+                    checkpoint = read_scene_checkpoint(target, record)
+                    return restore_scene_policy(checkpoint), checkpoint.space
+    checkpoint = path if isinstance(path, PolicyCheckpoint) else read_policy(str(path))
+    agent = restore_policy(
+        checkpoint, bucketed_shapes=bucketed_shapes, live_tokens=live_tokens
+    )
+    return agent, checkpoint.space
+
+
+def seed(seed: int, *, deterministic: bool | None = None) -> None:
+    torch.manual_seed(seed)
+    if deterministic is not None:
+        torch.backends.cudnn.deterministic = deterministic
+
+
+@contextmanager
+def seeded_inference(seed: int, *, cpu_only: bool = False) -> Iterator[None]:
+    with (
+        torch.random.fork_rng(devices=[] if cpu_only else None),
+        torch.inference_mode(),
+    ):
+        torch.manual_seed(seed)
+        yield
+
+
 class TorchBackend:
     name: Literal["torch"] = "torch"
     arrays = arrays
@@ -396,35 +466,7 @@ class TorchBackend:
     def runtime(self) -> ModuleType:
         return importlib.import_module("manabot.backends.torch.runtime")
 
-    @staticmethod
-    def save_policy(
-        agent: ActorCritic | ScenePolicy,
-        obs_space: ObservationSpace | SceneSpace,
-        path: str | Path,
-        *,
-        player_configs: Sequence[managym.PlayerConfig] | None,
-        extra: dict[str, Any] | None = None,
-        belief_schema: BeliefEncodingSchema | None = None,
-    ) -> None:
-        if isinstance(agent, ScenePolicy) and isinstance(obs_space, SceneSpace):
-            if belief_schema is not None:
-                raise ValueError("Scene checkpoints do not support belief schemas")
-            save_scene_policy(
-                agent, obs_space, path, player_configs=player_configs, extra=extra
-            )
-        elif isinstance(agent, ActorCritic) and isinstance(obs_space, ObservationSpace):
-            save_checkpoint(
-                agent,
-                obs_space,
-                path,
-                player_configs=player_configs,
-                extra=extra,
-                belief_schema=belief_schema,
-            )
-        else:
-            raise TypeError(
-                "checkpoint policy and observation space belong to different families"
-            )
+    save_policy = staticmethod(save_policy)
 
     @property
     def state(self) -> ModuleType:
@@ -454,55 +496,19 @@ class TorchBackend:
     def collection(self) -> ModuleType:
         return importlib.import_module("manabot.backends.torch.collection")
 
-    @staticmethod
-    @contextmanager
-    def seeded_inference(seed: int, *, cpu_only: bool = False) -> Iterator[None]:
-        with (
-            torch.random.fork_rng(devices=[] if cpu_only else None),
-            torch.inference_mode(),
-        ):
-            torch.manual_seed(seed)
-            yield
+    seeded_inference = staticmethod(seeded_inference)
 
     @property
     def rollout(self) -> ModuleType:
         return importlib.import_module("manabot.backends.torch.rollout")
 
-    @staticmethod
-    def load_policy(
-        path: str | Path | PolicyCheckpoint,
-        *,
-        bucketed_shapes: bool = False,
-        live_tokens: bool = False,
-    ) -> tuple[ActorCritic, ObservationSpace] | tuple[ScenePolicy, SceneSpace]:
-        if not isinstance(path, PolicyCheckpoint):
-            target = Path(path)
-            if not _is_torch_file(target):
-                try:
-                    record = read_metadata(target)
-                except NotAContainer:
-                    pass
-                else:
-                    if scene_family(record):
-                        checkpoint = read_scene_checkpoint(target, record)
-                        return restore_scene_policy(checkpoint), checkpoint.space
-        checkpoint = (
-            path if isinstance(path, PolicyCheckpoint) else read_policy(str(path))
-        )
-        agent = restore_policy(
-            checkpoint, bucketed_shapes=bucketed_shapes, live_tokens=live_tokens
-        )
-        return agent, checkpoint.space
+    load_policy = staticmethod(load_policy)
 
     read_policy = staticmethod(read_policy)
 
     metadata = staticmethod(load_metadata)
 
-    @staticmethod
-    def seed(seed: int, *, deterministic: bool | None = None) -> None:
-        torch.manual_seed(seed)
-        if deterministic is not None:
-            torch.backends.cudnn.deterministic = deterministic
+    seed = staticmethod(seed)
 
 
 BACKEND = TorchBackend()

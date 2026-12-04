@@ -499,7 +499,6 @@ def test_hand_loss_weights_prefixes_by_original_hidden_size() -> None:
 def test_self_play_hand_belief_is_decoupled_and_resumes(
     tmp_path: Path, monkeypatch: pytest.MonkeyPatch
 ) -> None:
-    backend = BACKEND
     base = SelfPlay(
         deck_source=UniformDecks(
             decks=(
@@ -548,7 +547,7 @@ def test_self_play_hand_belief_is_decoupled_and_resumes(
             seed=17,
             resume=resume,
         ) as run:
-            self_play(settings, run, updates=updates, backend=backend)
+            self_play(settings, run, updates=updates)
         saved = read_state(root / "out/state")
         assert saved is not None
         return saved.path

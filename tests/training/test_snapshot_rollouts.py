@@ -1850,7 +1850,7 @@ def test_native_snapshot_self_play(
                 initial, _ = create(settings, seed=run.seed)
                 restored, averaged = create(settings, seed=run.seed + 1)
                 assert averaged is not None
-                resume_training(settings, run, backend, restored, averaged)
+                resume_training(settings, run, restored, averaged)
                 assert not restored.optimizer.state
                 for policy in (restored.agent, averaged):
                     for name, value in policy.state_dict().items():

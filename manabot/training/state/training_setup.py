@@ -15,6 +15,8 @@ import numpy as np
 from pydantic import BaseModel, TypeAdapter
 from pydantic_core import to_jsonable_python
 
+from manabot.backends.torch import state
+from manabot.backends.torch.policy import ActorCritic
 from manabot.env.decision_memory import MEMORY_FIELDS
 from manabot.env.observation import ObservationSpace
 from manabot.infra.config import MatchConfig
@@ -30,9 +32,8 @@ from manabot.training.state.policy_sources import PolicyReferences
 from managym.disclosure import DecklistSampling
 
 if TYPE_CHECKING:
-    from manabot.policy.protocol import BackendPolicy
+    from manabot.backends.torch.scene_policy import ScenePolicy
     from manabot.training.loops.self_play import SelfPlay
-    from manabot.training.state.backend import PolicyBuffers
 
 
 Behavior = Literal["current-self", "ema-self", "random"]
@@ -119,8 +120,7 @@ def collection_settings(settings: SelfPlay) -> CollectionSettings:
 
 def admitted_setup(
     settings: SelfPlay,
-    agent: BackendPolicy,
-    state: PolicyBuffers,
+    agent: ActorCritic | ScenePolicy,
     references: PolicyReferences | None,
 ) -> AdmittedSetup:
     decks = (
@@ -130,7 +130,9 @@ def admitted_setup(
     )
     assert decks is not None
     policy_input = PolicyInput(
-        readings=named_readings(agent.readings) if settings.scene is None else {},
+        readings=named_readings(agent.readings)
+        if isinstance(agent, ActorCritic)
+        else {},
         buffers=buffer_digests(state.policy_buffers(agent)),
     )
     if settings.scene is not None:

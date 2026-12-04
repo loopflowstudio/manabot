@@ -18,7 +18,7 @@ Entry points: `coverage_sweep` (library) and
 import argparse
 from dataclasses import dataclass
 import random
-from typing import Literal
+from typing import Literal, Protocol
 
 from manabot.env.observation import (
     ObservationSpace,
@@ -26,8 +26,23 @@ from manabot.env.observation import (
 from manabot.infra.config import ModelConfig, ObservationConfig
 from manabot.policy.protocol import BackendPolicy
 from manabot.policy.spans import BatchRow, ObservationSelection
-from manabot.training.state.backend import FreshPolicies
 import managym
+
+
+class PolicyFactory(Protocol):
+    def create_policy(
+        self, space: ObservationSpace, config: ModelConfig
+    ) -> BackendPolicy: ...
+    def configure(
+        self, threads: int, precision: Literal["float32"], device: str
+    ) -> None: ...
+
+
+class FreshPolicies(Protocol):
+    @property
+    def runtime(self) -> PolicyFactory: ...
+    def seed(self, seed: int) -> None: ...
+
 
 _BASICS = ("Plains", "Island", "Swamp", "Mountain", "Forest")
 # Each deck: five of each basic plus `_SPELLS_PER_DECK` spells, three copies each.

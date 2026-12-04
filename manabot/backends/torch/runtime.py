@@ -11,7 +11,6 @@ from contextlib import contextmanager
 
 import torch
 
-from manabot.backends.torch.learner import Learner
 from manabot.backends.torch.policy import ActorCritic
 from manabot.backends.torch.precision import apply_matmul_precision
 from manabot.backends.torch.scene_policy import ScenePolicy
@@ -81,9 +80,6 @@ def create_policy(
             )
         load_pretrained(model, weights, pretrained.config)
     return model
-
-
-create_learner = Learner
 
 
 def create_scene_policy(space: SceneSpace, config: SceneConfig) -> ScenePolicy:

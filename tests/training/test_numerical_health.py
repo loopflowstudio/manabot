@@ -692,7 +692,6 @@ def run_health_updates(
     *,
     updates: int,
 ) -> None:
-    from manabot.backends import resolve
     from manabot.training.loops.self_play import CLOCKS, self_play
     from tests.fixtures.self_play import bounded_self_play
     from tests.fixtures.training_records import recording
@@ -717,7 +716,7 @@ def run_health_updates(
             directory=root / "track",
         ) as run,
     ):
-        self_play(settings, run, updates=updates, backend=resolve("torch"))
+        self_play(settings, run, updates=updates)
 
 
 def test_module_norms_persist_in_sampled_update_metrics(tmp_path: Path) -> None:

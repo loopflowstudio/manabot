@@ -19,6 +19,7 @@ from etude.train.state import RestoredState
 import numpy as np
 from pydantic import BaseModel, ConfigDict, TypeAdapter, model_validator
 
+from manabot.backends.torch import state
 from manabot.belief.deck_hypothesis import BELIEF_CONTINUATION_FILES
 from manabot.belief.hand_training import HAND_CONTINUATION_FILES
 from manabot.infra.config import ObservationConfig
@@ -50,9 +51,10 @@ from manabot.training.state.training_setup import (
 )
 
 if TYPE_CHECKING:
-    from manabot.policy.protocol import BackendPolicy
+    from manabot.backends.torch.learner import Learner
+    from manabot.backends.torch.policy import ActorCritic
+    from manabot.backends.torch.scene_policy import ScenePolicy
     from manabot.training.loops.self_play import Counts, SelfPlay
-    from manabot.training.state.backend import Continuation, SelfPlayLearner
 
 LEARNER_FILE = "learner.safetensors"
 SAMPLING_FILE = "sampling.safetensors"
@@ -166,9 +168,8 @@ def continuation_header(
 def export_continuation(
     folder: Path,
     *,
-    state: Continuation,
-    learner: SelfPlayLearner,
-    ema: BackendPolicy | None,
+    learner: Learner[ActorCritic | ScenePolicy],
+    ema: ActorCritic | ScenePolicy | None,
     counts: Counts,
     settings: SelfPlay,
     collector: Collector,
@@ -180,7 +181,6 @@ def export_continuation(
     write_safetensors(sampling, state.sampling_state(collector.numerics), {})
     write_learner(
         folder / LEARNER_FILE,
-        state=state,
         learner=learner,
         ema=ema,
         step=counts.optimizer_updates,
@@ -259,9 +259,8 @@ def resume_observation(saved: ObservationConfig, current: ObservationConfig) -> 
 def restore_continuation(
     saved: RestoredState,
     *,
-    state: Continuation,
-    learner: SelfPlayLearner,
-    ema: BackendPolicy | None,
+    learner: Learner[ActorCritic | ScenePolicy],
+    ema: ActorCritic | ScenePolicy | None,
     counts: Counts,
     settings: SelfPlay,
     setup: AdmittedSetup | None = None,
@@ -295,7 +294,7 @@ def restore_continuation(
     domain = admit_sampling_domain(header)
     saved_inputs = continuation_inputs(header, counts.inputs_sha256)
     if setup is None:
-        setup = admitted_setup(settings, learner.agent, state, saved_inputs)
+        setup = admitted_setup(settings, learner.agent, saved_inputs)
     if saved_inputs is not None:
         resume_setup(saved_inputs, setup, learner.agent.observation_space)
     host_bytes = read_host(folder)

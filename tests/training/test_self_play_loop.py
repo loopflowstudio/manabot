@@ -15,7 +15,11 @@ import pytest
 import torch
 
 from manabot.backends import resolve
-from manabot.backends.torch import policy as policy_module
+from manabot.backends.torch import (
+    policy as policy_module,
+    runtime,
+    state as torch_state,
+)
 from manabot.backends.torch.checkpoint import load_checkpoint, load_metadata
 from manabot.backends.torch.learner import Learner
 from manabot.backends.torch.policy import ActorCritic
@@ -42,7 +46,6 @@ from manabot.training.loops import self_play as loop
 from manabot.training.loops.self_play import CLOCKS, Counts, SelfPlay, self_play
 from manabot.training.rollout.collection import Collector, RolloutBatch
 from manabot.training.state import run_record, training_setup
-from manabot.training.state.backend import SelfPlayBackend
 from manabot.training.state.game_errors import GameErrorPolicy
 from manabot.training.updates.selection import UpdateDiagnostics
 from manabot.training.updates.targets import BatchTargets
@@ -209,9 +212,7 @@ def test_resume_keeps_adam_ema_counts_and_immutable_policies(
         resume=True,
     ) as run:
         learner, ema = loop.create(settings, seed=run.seed)
-        counts, _ = loop.resume_training(
-            settings, run, loop.default_backend(), learner, ema
-        )
+        counts, _ = loop.resume_training(settings, run, learner, ema)
         assert counts.updates == 2 and counts.optimizer_updates > 0
         assert counts.training_seconds > 0 and learner.optimizer.state
         saved = load_checkpoint(final.with_name("00000002-raw.safetensors"))[
@@ -499,8 +500,7 @@ def test_resume_refuses_a_model_that_reads_its_inputs_differently(
         ):
             train(resume=True, updates=2)
     if boundary == "attempt":
-        state = resolve("torch").state
-        policy_buffers = state.policy_buffers
+        policy_buffers = torch_state.policy_buffers
 
         def changed_lookup(agent: BackendPolicy) -> dict[str, np.ndarray]:
             buffers = policy_buffers(agent)
@@ -512,7 +512,7 @@ def test_resume_refuses_a_model_that_reads_its_inputs_differently(
             return {**buffers, name: changed}
 
         with monkeypatch.context() as patch:
-            patch.setattr(state, "policy_buffers", changed_lookup)
+            patch.setattr(torch_state, "policy_buffers", changed_lookup)
             with pytest.raises(ValueError, match="incompatible buffer"):
                 train(resume=True, updates=2)
     assert attempt.read_bytes() == committed
@@ -620,7 +620,6 @@ def test_stop_keeps_registered_counts_at_the_completed_boundary(
         rng: np.random.Generator,
         *,
         out: Path,
-        backend: SelfPlayBackend | None = None,
         settings_digest: str | None = None,
     ) -> dict[str, object]:
         row = original_step(
@@ -631,7 +630,6 @@ def test_stop_keeps_registered_counts_at_the_completed_boundary(
             counts,
             rng,
             out=out,
-            backend=backend,
             settings_digest=settings_digest,
         )
         coordinates = {k: v for k, v in row.items() if k.startswith("coordinates/")}
@@ -692,7 +690,6 @@ def test_numerical_failure_keeps_previous_policy_and_private_diagnostics(
         batch: RolloutBatch,
         rng: np.random.Generator,
         *,
-        backend: SelfPlayBackend,
         targets: BatchTargets | None = None,
     ) -> UpdateDiagnostics:
         raise NumericalError(
@@ -741,22 +738,21 @@ def test_live_ppo_requires_a_horizon_but_reads_records_that_omit_it() -> None:
 
 
 def test_device_memory_observations(monkeypatch: pytest.MonkeyPatch) -> None:
-    runtime = resolve("torch").runtime
     reset = Mock()
     monkeypatch.setattr(torch.cuda, "max_memory_allocated", lambda: 123)
     monkeypatch.setattr(torch.cuda, "max_memory_reserved", lambda: 456)
     monkeypatch.setattr(torch.cuda, "reset_peak_memory_stats", reset)
     monkeypatch.setattr(torch.mps, "current_allocated_memory", lambda: 12)
     monkeypatch.setattr(torch.mps, "driver_allocated_memory", lambda: 45)
-    cuda = loop.resource_metrics(runtime, "cuda")
+    cuda = loop.resource_metrics("cuda")
     assert cuda["memory/peak_allocated_cuda_bytes"] == 123
     assert cuda["coordinates/vram_peak_bytes"] == 456
     assert "memory/peak_reserved_cuda_bytes" not in cuda
-    mps = loop.resource_metrics(runtime, "mps")
+    mps = loop.resource_metrics("mps")
     assert mps["memory/allocated_mps_bytes"] == 12
     assert mps["memory/driver_allocated_mps_bytes"] == 45
     assert "coordinates/vram_peak_bytes" not in mps
-    assert "coordinates/vram_peak_bytes" not in loop.resource_metrics(runtime, "cpu")
+    assert "coordinates/vram_peak_bytes" not in loop.resource_metrics("cpu")
     runtime.reset_peak_memory("mps")
     runtime.reset_peak_memory("cpu")
     reset.assert_not_called()
@@ -767,17 +763,16 @@ def test_device_memory_observations(monkeypatch: pytest.MonkeyPatch) -> None:
 def test_self_play_reads_peak_before_resetting_each_update(
     tmp_path: Path, monkeypatch: pytest.MonkeyPatch
 ) -> None:
-    backend = resolve("torch")
     counter = Mock()
     counter.read.side_effect = [456, 123]
-    monkeypatch.setattr(backend.runtime, "vram_peak_bytes", counter.read)
-    monkeypatch.setattr(backend.runtime, "reset_peak_memory", counter.reset)
+    monkeypatch.setattr(runtime, "vram_peak_bytes", counter.read)
+    monkeypatch.setattr(runtime, "reset_peak_memory", counter.reset)
     monkeypatch.setenv("ETUDE_OUT", str(tmp_path / "out"))
     track = tmp_path / "track"
     with recording(
         experiment="test", run="vram", clocks=CLOCKS, directory=track
     ) as run:
-        self_play(gray_ogre_self_play(horizon=2), run, updates=2, backend=backend)
+        self_play(gray_ogre_self_play(horizon=2), run, updates=2)
 
     points = read(track, "test", "vram").points(
         "coordinates/vram_peak_bytes", "updates"
@@ -858,7 +853,7 @@ def test_stabilization_switches_record_one_self_play_update(
         seed=SEED,
         directory=tmp_path / "track",
     ) as run:
-        checkpoint = self_play(settings, run, updates=1, backend=backend)
+        checkpoint = self_play(settings, run, updates=1)
     data = read(tmp_path / "track", "test", "stabilization")
     assert list(data.points("logit_z_loss_coefficient", "updates").y) == [1e-4]
     (measured,) = data.points("logit_z_loss", "updates").y
@@ -930,7 +925,7 @@ def test_combat_probe_cadence_and_training_state(
         ) as run:
             learner, ema = loop.create(config, seed=SEED)
             assert ema is not None
-            loop.resume_training(config, run, loop.default_backend(), learner, ema)
+            loop.resume_training(config, run, learner, ema)
             states.append(
                 (
                     learner.agent.state_dict(),

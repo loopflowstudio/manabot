@@ -598,7 +598,7 @@ the later checkpoint; its earlier evidence stays unchanged.
 `collect_belief` (`manabot.belief.collect`) plays `games` complete games with a
 frozen policy and writes each viewer's history with its private hand label;
 `train_belief` (`manabot.belief.train`) fits the sampler on them through
-`backend.belief_fit` and admits the written container through `backend.belief`.
+the PyTorch fitter and admits the written container through the PyTorch sampler codec.
 Neither changes the policy, and neither keeps state: an interrupted sampler run
 collects and fits again when resumed. Loading the start policy checks that it
 belongs to this world and these model and observation configs.
