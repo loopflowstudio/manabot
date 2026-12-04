@@ -222,21 +222,7 @@ Targets 1–4 and 6 of review 3 are met (captured update in `torch/capture.py`; 
 
 - Pass A removed MLX training and the cross-backend parity harness, kept Torch update capture, and consolidated checkpoint-aware selection in `9dd21d8a709788c1b198fe5bcc75536eff90014b`. The verifier passed from `aec3beea59` in 395.366 s (642 Python passes, 2 skips, 344 Rust passes). The vector and worker fixtures, public API check, Ruff, all three Etude compile declarations and a Torch-free Metal bf16 smoke check also passed.
 
-- Pass B's update and save-admission portion is committed in `fdeb8f41de15e91995b76639a9a6b26b3cf76df6`.
-  Damped policy and PPO call Torch directly, standard self-play recipes use the
-  default learner, and MLX training saves point to a policy warm start.
-  The verifier passed from `13acc2897258e1204c97f71529004e59c61a5e39`
-  in 241.139 s with 785 Python passes and 3 skips.
-  The directed tests passed 106 cases in 82.41 s, including the capture replay,
-  MLX resume refusal, continuation, numerical readback, and recipe settings.
-  The local Etude smoke finished in 11.52 s and wrote the update-2 policy and
-  save. The public API snapshot and Ruff checks passed. CUDA hardware checks
-  defer to CI.
-
-### Pass B remaining (next pass)
-
-Realigned by review 3. In one pass: replace the aligned-bf16 seam with the R3-1 learner scope and run its CPU smoke; then remove `SelfPlayBackend` and the state capability arguments from `loops/self_play.py`, `state/{learner_checkpoint,policy_sources,continuation,incidents,training_setup}.py`; convert `rollout/selection_data.py` and `recipes/{baseline,belief_sampler}.py` at their concrete call sites; move `IncidentCapture` into `backends/torch/state.py` and delete `training/state/backend.py`; add the four local Protocols; update `experiments/gpu_packing_bench.py`, `scripts/inspect_batch.py`, `scripts/measure_history_off.py`. Keep the recorded backend field and CUDA compile/eager fallback.
-Check: directed tests from the demo step 2, `tests/test_package_boundaries.py`, `tests/eval/test_experiment_files.py`, the local Etude smoke, the aligned-bf16 CPU smoke, `scripts/public_api.py check`, Ruff.
+- Pass B converted updates and save admission in `fdeb8f41de` (verifier 785 passed, 3 skipped in 241.139 s from `13acc28972`, directed checks 106 passed in 82.41 s). `c2eca005df` converted the loop, state and maintained callers, deleted `training/state/backend.py`, and scoped the aligned-bf16 learner settings. The verifier ran from `14d25f5b4a` with 536 passes in 305.012 s. The remaining directed experiment, readback, portable Adam, Scene, historical measurements and baseline report tests had 89 passes and 3 skips in 190.77 s. The bench wrote its SDPA receipt and update-1 policy in 15.71 s. The local Etude smoke wrote its update-2 policy and save in 10.92 s. Batch inspection and a one-update CPU history-off case passed, along with the public API snapshot, Ruff, and five context-doc checks (0.06 s). Hardware CUDA checks defer to CI.
 
 ### Pass C: Retire MLX-learner-only preparation layouts (`packed_groups`, `live_rows`, `CompactAttention`)
 - Remove `CompactAttention`, `PackedAttention`, `packed_groups`, `live_rows`, and `Slab::Floats` from `managym/src/policy_input/{slabs.rs, projection.rs, projection/attention.rs, projection/records.rs}`, `managym/src/python/policy_input_bindings.rs`, `manabot/policy/prepare.py`, and `manabot/policy/batching.py`.

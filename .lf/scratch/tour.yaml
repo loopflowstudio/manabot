@@ -1,25 +1,29 @@
-at: fdeb8f41de15e91995b76639a9a6b26b3cf76df6
+at: c2eca005df513ab0cad1c6aa5ea2799b2dc2dc86
 first:
   - path: docs/training-loop.md
     why: The two Torch update entry points
+  - path: manabot/training/loops/self_play.py
+    why: Learner construction, collection, and milestone publication
+  - path: manabot/training/state/continuation.py
+    why: Sampling-domain admission and portable Torch recovery
+  - path: manabot/training/state/learner_checkpoint.py
+    why: Shared tensor format for resumes and warm forks
   - path: manabot/training/updates/damped_policy.py
     why: Forward, loss, readback, and Adam on Torch tensors
   - path: manabot/training/updates/ppo.py
-    why: The PPO control uses the same Torch primitives
-  - path: manabot/training/state/continuation.py
-    why: Sampling-domain admission and portable Torch recovery
+    why: PPO on the same Torch primitives
+  - path: experiments/tla_aligned_bf16.py
+    why: Per-arm learner settings and the SDPA receipt
   - path: manabot/backends/torch/capture.py
     why: Minibatch capture for replaying a compiled CUDA update
-  - path: experiments/tla_aligned_bf16.py
-    why: Benchmark learner customization that still uses the loop argument
   - path: manabot/eval/agent_loader.py
     why: Evaluation device selection from checkpoint headers
   - path: manabot/backends/mlx/policy.py
     why: Cached catalog encoding and fixed-weight Metal scoring
+  - path: tests/training/test_tla_trophy_recipe.py
+    why: Bench options reach the learner during a CPU update
   - path: tests/training/test_torch_continuation.py
     why: MLX save refusal and Torch recovery
-  - path: tests/training/test_learner_readback.py
-    why: Execution chunk parity and numerical refusal coverage
   - path: .lf/scratch/plan.md
-    why: The remaining loop conversion and benchmark decision
+    why: Verification results and the preparation layout pass
 hide: []
