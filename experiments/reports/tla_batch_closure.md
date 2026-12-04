@@ -36,3 +36,5 @@ Etude admitted these four run IDs at the revision above. At 19:02 UTC, two had r
 | `tla_batch_closure/complete-games@40902` | Same L4, after the second slot opened |
 | `tla_batch_closure/exact-quota@40902` | Queued |
 | `tla_batch_closure/complete-games@40901` | Queued |
+
+- 2026-12-04 UTC — At the first u100 checkpoint, Etude 0.5.3 rejected the duplicate tournament name in `_eval_job` before scoring. Removed the redundant argument. Both SDK versions declared the same 32 TLA and 32 FDN deals for `exact-quota@40901`. [Launcher compatibility Task](loopflow://manabot/task/6122bc)
