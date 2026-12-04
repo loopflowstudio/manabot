@@ -336,3 +336,16 @@ The full integration check is deferred to CI.
 ## Pass 11 (realign after eighth review)
 
 - `FrontierConfig` v11 + `card_frames=True`: chose a configuration error over inferring `policy_input="scene"` from the flag (headless, reversible). Inference would silently switch trunk, input and heads together.
+
+The pass started at `0c1a1bfab`, which already merged `9b7f9d32d` with
+`ObjectLki`, face-based permissions and cleave handling intact. The debug
+Dig Up test passed in 0.10 s (0.69 s wall time for nextest). The focused recipe
+and ledger checks passed in 2.52 s. The public API snapshot matched in 5.13 s,
+and package boundaries passed 51 tests with one MLX skip in 89.14 s.
+
+The pass verifier rebuilt the synced dev extension in 16 min 35 s and found
+the Etude discovery list had missed `tla_scene_object_stats`. The list now
+includes it. Discovery, Disturb and the frozen Scene registration fingerprint
+passed together in 2.05 s. The verifier rerun from `0c1a1bfab` passed all 283
+tests in 28.140 s including the warm wheel build. Evaluation CI owns
+`test_scene_and_v11_share_paired_tla_games` after the earlier local watchdog exits.

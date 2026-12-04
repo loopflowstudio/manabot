@@ -123,7 +123,7 @@ No authentication, credentials, external telemetry, untrusted network parsing, o
 8. Scene defaults to the 20-column layout, reopens both checkpoint layouts, and preserves sideboard disclosure and frozen deal outcomes — `b23bb223d`. See Pass 8 in `scratch/questions.md` for the byte comparison, noisy timings, and replay results.
 9. USD 0 readouts — `45e037365`. The report records 1,536 replay-verified u200 TLA games, pooled v2 vs v1 at 54.3% (95% interval 50.8–58.2). FDN was withheld by a word-coverage rule this pass invented; the seventh review (`06df9d117`, `scratch/concept-review.html`) found that rule is not the ordinary serving contract.
 10. FDN zero-shot and shared printing programs — `367315d0e`. The report records both updates and seeds on the full 64-deal panel under ordinary serving. Both layouts share one host catalog and produce byte-identical CPU logits and values on the sampled FDN decisions. The default layout's object value buffers match `50dd3c8fa9` byte for byte. Packets grew by 104 bytes per chunk (64 bytes of decision metadata and 40 bytes of program tokens). CPU wall time remains unresolved on this host. The eighth review (`834a787b1`) found all three Pass 10 targets met.
-11. Next: sync with main and guard the frontier recipe against v11 + `card_frames` (targets below).
+11. Synced `9b7f9d32d` in `0c1a1bfab`, required Scene input for card frames and recorded the opt-in in `f49220bd3`, and updated Etude discovery in `f95c41e7a`. The synced Cleave and Disturb checks passed. The mixed Scene/v11 scalar replay remains an evaluation CI gate.
 
 ## Review targets
 

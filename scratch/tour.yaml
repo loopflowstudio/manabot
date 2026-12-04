@@ -1,9 +1,13 @@
-at: f66384cb65335281422e757b01e15226eaaa6042
+at: f95c41e7a1e1f2d3ec31552e1c3216ec90c4ccba
 first:
   - path: experiments/reports/tla-scene-object-stats.md
     why: FDN and TLA scores plus measured layout costs
+  - path: experiments/ledger.tsv
+    why: Card frames retained as a private opt-in
   - path: docs/engine.md
     why: Card characteristics and disclosure at a decision
+  - path: experiments/tla_frontier.py
+    why: Recipe admission requires Scene input for card frames
   - path: managym/src/scene/nodes.rs
     why: Base columns, optional frames and evergreen keyword order
   - path: manabot/scene/checkpoint.py
@@ -38,6 +42,8 @@ first:
     why: Retrieval, public reveals and controlled-player privacy
   - path: tests/model/test_scene_faces.py
     why: Disturb mana value in Scene, v11 and text
+  - path: managym/src/scene/tests.rs
+    why: Cleaved Dig Up retains its printed mana value
   - path: tests/env/test_game_snapshot.py
     why: Announced X across seats, cold replay and JSON
   - path: tests/semantic/test_text_observation.py
@@ -50,10 +56,12 @@ first:
     why: Disturb legality under Void Winnower
   - path: tests/eval/test_tla_scene_object_stats.py
     why: Report selection, checkpoint admission and deal isolation
+  - path: tests/eval/test_experiment_files.py
+    why: Frame selection, copied presets and Etude discovery
   - path: tests/model/test_scene_checkpoint.py
     why: Shared host programs and checkpoint reopening
   - path: scratch/questions.md
-    why: FDN replay audit, output parity and verification limits
+    why: Replay evidence and pass verification
 hide:
   - path: scratch/concept-review.html
     why: Compiled from concept-review.page.html
