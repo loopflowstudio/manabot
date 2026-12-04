@@ -20,6 +20,7 @@ use managym_cards as _;
 
 use super::fixtures;
 use super::names::{NameCandidate, NameVocabulary};
+#[cfg(any(feature = "python", test))]
 use super::tokens::{definition_tokens_unchecked, name_value, TokenKind};
 use crate::agent::observation::KeywordData;
 use crate::state::{
@@ -101,6 +102,7 @@ pub fn default_content_pack() -> &'static ContentPack {
 }
 
 /// A catalog program that can request cards from outside the game.
+#[cfg(any(feature = "python", test))]
 pub(crate) fn accesses_outside_game(id: CardDefId) -> bool {
     static ACCESS: OnceLock<Vec<bool>> = OnceLock::new();
     ACCESS

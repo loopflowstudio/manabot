@@ -982,6 +982,7 @@ impl Game {
     }
 
     /// Evaluate a known printing without binding it to a physical card.
+    #[cfg(any(feature = "python", test))]
     pub(crate) fn printed_pt(
         &self,
         printing: &PrintedCharacteristics,
