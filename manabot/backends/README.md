@@ -390,10 +390,11 @@ still differs between the two backends:
 
 - MLX has no float64 on the GPU, so its surrogate ratio and loss sum are
   float32; torch's are float64.
-- In self-play, `live_tokens=True` is admitted per backend in
-  `backend.runtime.admit_execution`: Torch requires CUDA, while MLX accepts
-  both `mps` and `cpu`. The packed MLX layers share the
-  host offsets for all attention heads and layers in a forward.
+- Self-play derives its shapes from the device
+  (`manabot.policy.inference.self_play_shapes`): bucketed batches everywhere
+  and live-token attention on CUDA. MLX trains on `mps` or `cpu` without live
+  tokens. The packed MLX layers share the host offsets for all attention
+  heads and layers in a forward.
 
 ## The torch backend
 

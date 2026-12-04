@@ -105,8 +105,6 @@ def sampled_self_play(
         game_errors=GameErrorPolicy(threshold=0.25, recover_capacity=True),
         device="cuda",
         workers=workers,
-        bucketed_shapes=True,
-        live_tokens=True,
     )
 
 

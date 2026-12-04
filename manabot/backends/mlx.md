@@ -79,8 +79,9 @@ saved column readings as Torch. Collection and learning support both updates
 `backend="mlx"`.
 
 Run one fresh baseline iteration on Apple Silicon with the recipe’s model,
-learning rule and both-seat routing. Enable packed live tokens for collection and learning.
-Give each run a new output directory.
+learning rule and both-seat routing. Self-play pads to bucketed shapes; live
+tokens are a direct `MLXActorCritic` option that self-play enables only on
+CUDA. Give each run a new output directory.
 
 ```python
 from pathlib import Path
@@ -90,7 +91,7 @@ from manabot.recipes.baseline import BaselineConfig, settings
 from manabot.training.loops.self_play import fresh_iteration
 
 recipe = settings(BaselineConfig(device="mps")).model_copy(
-    update={"streams": 2, "games_per_stream": 1, "bucketed_shapes": True, "live_tokens": True}
+    update={"streams": 2, "games_per_stream": 1}
 )
 result = fresh_iteration(
     recipe, backend=resolve("mlx"), seed=19,

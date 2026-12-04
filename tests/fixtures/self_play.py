@@ -17,7 +17,6 @@ def bounded_self_play() -> SelfPlay:
             "transitions": 8,
             "learning_seats": "one",
             "batch_closure": "exact-quota",
-            "bucketed_shapes": True,
             "checkpoint_every": 1,
         }
     )

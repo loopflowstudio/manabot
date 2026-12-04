@@ -540,7 +540,7 @@ def _slot_worker(
             }
         )
         backend = resolve("torch")
-        backend.runtime.admit_execution(sp.device, live_tokens=sp.live_tokens)
+        backend.runtime.admit_execution(sp.device)
 
         with tempfile.TemporaryDirectory(prefix=f"pack_s{slot_idx}_") as tmp:
             out = Path(tmp)

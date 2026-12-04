@@ -732,8 +732,6 @@ def test_mlx_live_self_play_branches_from_control_and_trains_memory(
             "collection_rows": 1,
             "bootstrap_rows": 1,
             "learner_rows": 4,
-            "live_tokens": True,
-            "bucketed_shapes": True,
             "transitions": 8,
         }
     )
@@ -1045,7 +1043,6 @@ def test_mlx_fresh_recipe_exports_both_live_policies(
             "streams": 2,
             "games_per_stream": 1,
             "transitions": 1,
-            "bucketed_shapes": True,
         }
     )
     seed = 19

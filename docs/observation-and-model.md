@@ -317,32 +317,20 @@ both layouts. Inference uses the full catalog so it can cache the encoded
 programs across calls. Shared-effect routing, fact programs and legal-action
 selection keep their packed, data-dependent layouts.
 
-A loop's settings choose it, with
-[live-token attention](#live-token-attention). Both are plain `SelfPlay`
-fields that default to off, and a recipe turns them on for the device it runs
-on:
+The self-play loop chooses it from the device, with
+[live-token attention](#live-token-attention): every self-play model pads to
+bucketed shapes, and models on CUDA also pack live tokens
+(`manabot.policy.inference.self_play_shapes`). `SelfPlay` has no layout
+setting. A saved setting that still names `bucketed_shapes` or
+`live_tokens` loads with them ignored. Each attempt records the resolved
+collection layout as `collection_inference`.
 
-```python
-from manabot.recipes.builders import gray_ogre_self_play
-
-settings = gray_ogre_self_play(horizon=100).model_copy(
-    update={"device": "cuda", "bucketed_shapes": True, "live_tokens": True}
-)
-settings.bucketed_shapes, settings.live_tokens  # (True, True)
-```
-
-The baseline recipe does this when its `device` is `cuda` and
-`padded_shapes` is false; to compare the paths on CUDA, run it with
-`--config '{"device": "cuda", "padded_shapes": true}'`
-([run training](training.md#run-training)). Self-play checks `live_tokens`
-at run admission. Torch supports it on CUDA and MLX supports it on MPS and
-CPU. You can enable bucketed shapes explicitly on CPU or MPS.
-
-The loop's collection and learner policies use the settings' layout. Code
-that builds a policy outside a loop chooses it itself: `ActorCritic(...)`,
-`MLXActorCritic(...)`, `load_checkpoint(...)` and `backend.load_policy(...)`
-default both switches to off; pass `bucketed_shapes=True` or `live_tokens=True`
-to enable them.
+Code that builds a policy outside a loop chooses its layout itself:
+`ActorCritic(...)`, `MLXActorCritic(...)`, `load_checkpoint(...)` and
+`backend.load_policy(...)` default both switches to off; pass
+`bucketed_shapes=True` or `live_tokens=True` to enable them. Fixed-weight
+evaluation, search and Academy open checkpoints through the evaluator, which
+binds its own device layout ([evaluation](evaluation.md)).
 [Served evaluation](evaluation.md#shared-inference) accepts both switches and
 leaves them off: its batches are small, and the padded forward was the faster
 one there. Search players load their policies padded.
@@ -396,11 +384,8 @@ per-object layer runs on packed `[L, D]` tokens and, around
 `mx.fast.scaled_dot_product_attention` only, Q/K/V are compacted to
 `[B, H, max_live, d]` using the prepared batch and slot coordinates, for
 `O(B * max_live^2)` attention. A broadcast key mask excludes the shorter
-sequences' padding. Self-play admits `live_tokens` per backend in
-`backend.runtime.admit_execution` before opening a run, rather than in
-`SelfPlay` settings validation: Torch refuses `live_tokens=True` when
-`device != "cuda"` (`live tokens require CUDA on the torch backend`), while
-MLX accepts `live_tokens=True` on both `mps` and `cpu`.
+sequences' padding. Self-play enables live tokens on CUDA only; MLX policies
+built directly accept `live_tokens=True` on both `mps` and `cpu`.
 
 For both collection and learning, `prepare` measures the live lengths on the
 host once per batch. Torch uses the flat object index and sequence offsets.

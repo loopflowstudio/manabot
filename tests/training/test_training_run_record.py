@@ -115,9 +115,9 @@ def test_run_record_preserves_settings_and_records_effective_targets(
         "device": "cpu",
         "precision": "float32",
         "layout": {
-            "bucketed_shapes": False,
+            "bucketed_shapes": True,
             "attention": "used_columns",
-            "facts": "used_columns",
+            "facts": "padded",
         },
     }
     assert config["kind"] == "smoke" and config["recipe"] == "test"

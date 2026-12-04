@@ -20,7 +20,7 @@ from manabot.infra.config import MatchConfig
 from manabot.infra.files import atomic_json, atomic_output
 from manabot.infra.identity import canonical_json, canonical_sha256, file_sha256
 from manabot.model.world import checkpoint_source
-from manabot.policy.inference import InferenceExecution, InferenceLayout, device_layout
+from manabot.policy.inference import InferenceExecution, InferenceLayout
 from manabot.training.decks import UniformDecks
 from manabot.training.learning import Learning
 from manabot.training.state.policy_sources import AdmittedPolicies, retain_policy
@@ -354,19 +354,14 @@ def write_run_record(
         "source_dirty": source["dirty"],
     }
     if settings.scene is None:
-        attention, facts = device_layout(
-            backend,
-            settings.device,
-            attention_on=settings.model.attention_on,
-            bucketed=settings.bucketed_shapes,
-            live_tokens=settings.live_tokens,
-        )
         attempt["collection_inference"] = asdict(
             InferenceExecution(
                 backend,
                 settings.device,
                 settings.precision,
-                InferenceLayout(settings.bucketed_shapes, attention, facts),
+                InferenceLayout.self_play(
+                    backend, settings.device, attention_on=settings.model.attention_on
+                ),
             )
         )
     if learning_fork is not None:

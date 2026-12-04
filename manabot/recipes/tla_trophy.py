@@ -139,8 +139,6 @@ def settings(config: Config) -> SelfPlay:
         transitions=1 if local else 64,
         workers=config.workers,
         precision=precision,
-        bucketed_shapes=True,
-        live_tokens=not local,
         bootstrap_rows=config.rows,
         learner_rows=config.rows,
         checkpoint_every=config.checkpoint_every,
@@ -160,7 +158,7 @@ def train_settings(settings: SelfPlay, config: Config) -> None:
     from manabot.backends import resolve
 
     backend = resolve(config.backend)
-    backend.runtime.admit_execution(settings.device, live_tokens=settings.live_tokens)
+    backend.runtime.admit_execution(settings.device)
     with track(clocks=CLOCKS, config=config) as run:
         resolved = settings
         if resolved.learning.kickstart is not None and resolved.teacher is None:

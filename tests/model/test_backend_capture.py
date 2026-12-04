@@ -60,7 +60,6 @@ def make_capture(tmp_path_factory: pytest.TempPathFactory, *, memory: bool) -> P
         ),
         streams=2,
         transitions=4,
-        bucketed_shapes=True,
         learning=DampedPolicyLearning(
             gradient="damped_policy",
             min_advantage=0,

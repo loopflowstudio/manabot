@@ -24,9 +24,9 @@ from manabot.training.learning import Precision
 from manabot.training.mps import mps_torch_error
 
 
-def admit_execution(device: str, *, live_tokens: bool) -> None:
-    if live_tokens and device != "cuda":
-        raise ValueError("live tokens require CUDA on the torch backend")
+def admit_execution(device: str) -> None:
+    """Refuse an unavailable device before a run opens."""
+    require_device(device)
 
 
 def require_device(device: str) -> None:

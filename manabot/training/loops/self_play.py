@@ -56,6 +56,7 @@ from manabot.model.world import (
     validate_agent_setup,
 )
 from manabot.policy.checkpoint import PolicyCheckpoint
+from manabot.policy.inference import self_play_shapes
 from manabot.policy.protocol import BackendPolicy
 from manabot.scene.config import SceneConfig
 from manabot.scene.rows import SceneSpace
@@ -209,8 +210,6 @@ class SelfPlay(BaseModel):
     precision: Precision = "float32"
     workers: int = Field(default=1, ge=1)
     threads: int = Field(default=1, ge=1)
-    bucketed_shapes: bool = False
-    live_tokens: bool = False
     # Rows per forward in collection, bootstrap and learning. They bound how
     # many decision-memory prefixes are materialized at once, independently of
     # streams and of the optimizer's logical minibatch; None runs groups whole.
@@ -235,6 +234,19 @@ class SelfPlay(BaseModel):
     # Optional decoupled opponent-deck hypothesizer co-trained from recorded closed games.
     deck_belief: DeckBeliefTraining | None = None
     hand_belief: HandBeliefTraining | None = None
+
+    @model_validator(mode="before")
+    @classmethod
+    def drop_execution_shapes(cls, data: Any) -> Any:
+        # compatibility: remove in 0.4.0 (self-play execution shapes)
+        # Saved settings chose shapes the loop now derives from the device.
+        if isinstance(data, dict):
+            return {
+                key: value
+                for key, value in data.items()
+                if key not in ("bucketed_shapes", "live_tokens")
+            }
+        return data
 
     @model_validator(mode="after")
     def valid_settings(self) -> "SelfPlay":
@@ -566,10 +578,9 @@ def load_published_policy(
 ) -> BackendPolicy:
     """Load a checkpoint that can read the run's observations and decks."""
     with backend.runtime.preserve_rng(settings.device):
+        bucketed_shapes, live_tokens = self_play_shapes(settings.device)
         policy, published_space = backend.load_policy(
-            source,
-            bucketed_shapes=settings.bucketed_shapes,
-            live_tokens=settings.live_tokens,
+            source, bucketed_shapes=bucketed_shapes, live_tokens=live_tokens
         )
     if isinstance(published_space, SceneSpace):
         raise ValueError(f"{role} checkpoint uses Scene; this run requires v11")
@@ -668,13 +679,14 @@ def create(
             else None
         )
         backend.seed(seed)
+        bucketed_shapes, live_tokens = self_play_shapes(settings.device)
         agent = backend.runtime.create_policy(
             space,
             settings.model,
             pretrained=published,
             precision=settings.precision,
-            bucketed_shapes=settings.bucketed_shapes,
-            live_tokens=settings.live_tokens,
+            bucketed_shapes=bucketed_shapes,
+            live_tokens=live_tokens,
         )
     agent = agent.to(settings.device)
     learner = backend.runtime.create_learner(
@@ -1334,7 +1346,7 @@ def self_play(
     backend = backend or default_backend()
     state = require_continuation(backend)
     settings = SelfPlay.model_validate(settings.model_dump())
-    backend.runtime.admit_execution(settings.device, live_tokens=settings.live_tokens)
+    backend.runtime.admit_execution(settings.device)
     if updates < 1:
         raise ValueError("updates must be positive")
     declaration = run.files.run_file()
@@ -1566,7 +1578,7 @@ def fresh_iteration(
 ) -> FreshIteration:
     """Run one ordinary collect/update iteration and export it into a new directory."""
     settings = SelfPlay.model_validate(settings.model_dump())
-    backend.runtime.admit_execution(settings.device, live_tokens=settings.live_tokens)
+    backend.runtime.admit_execution(settings.device)
     out.mkdir(parents=True, exist_ok=False)
     run = FreshRun(out, seed)
     counts = Counts()

@@ -26,6 +26,7 @@ from manabot.recipes.local import LocalConfig
 from manabot.training.loops.self_play import (
     CLOCKS,
     Counts,
+    SelfPlay,
     create,
     fresh_iteration,
     root_match,
@@ -107,20 +108,24 @@ def test_sampled_recipe_validates_new_attention_head_widths(
         assert settings.model == model
 
 
-def test_torch_live_tokens_refused_before_creating_run(
+def test_unavailable_device_refused_before_creating_run(
     tmp_path: Path, monkeypatch: pytest.MonkeyPatch
 ) -> None:
-    settings = elemental.settings(elemental.ElementalConfig(device="cpu")).model_copy(
-        update={"live_tokens": True}
-    )
+    monkeypatch.setattr("torch.cuda.is_available", lambda: False)
+    settings = elemental.settings(elemental.ElementalConfig(device="cuda"))
     out = tmp_path / "training"
-    with pytest.raises(ValueError, match="live tokens require CUDA"):
+    with pytest.raises(ValueError, match="CUDA requested but unavailable"):
         fresh_iteration(settings, backend=TORCH, seed=1, out=out)
     assert not out.exists()
-    monkeypatch.setattr(elemental, "settings", lambda config: settings)
     monkeypatch.setattr(elemental, "track", lambda **kwargs: pytest.fail("opened run"))
-    with pytest.raises(ValueError, match="live tokens require CUDA"):
-        elemental.train(elemental.ElementalConfig(device="cpu"))
+    with pytest.raises(ValueError, match="CUDA requested but unavailable"):
+        elemental.train(elemental.ElementalConfig(device="cuda"))
+
+
+def test_saved_execution_shapes_load_ignored() -> None:
+    settings = elemental.settings(elemental.ElementalConfig(device="cpu"))
+    saved = {**settings.model_dump(), "bucketed_shapes": False, "live_tokens": True}
+    assert SelfPlay.model_validate(saved) == settings
 
 
 def test_belief_sampler_uses_given_policy_and_restarts_its_work(

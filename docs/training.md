@@ -650,14 +650,13 @@ Torch threads independently. `sampled_self_play()` defaults to four producers,
 a damping horizon fitted to the expected updates and `recover_capacity`. The
 matched GPU comparison for a fixed matchup is in
 [worker-scaling run019](../experiments/reports/worker-scaling.md#persistent-production-producers-run019).
-A collector opened directly with `open_collector` must be closed with `close_collector`. `bucketed_shapes`
-selects [bucketed padding](observation-and-model.md#bucketed-padding)
-and `live_tokens` selects
-[live-token attention](observation-and-model.md#live-token-attention)
-for collection and learning. Both default to off in `SelfPlay`. The recipes
-check the device before opening an Etude run. Torch admits live tokens on
-CUDA, and MLX admits them on `mps` and `cpu`. The attempt records the
-resolved attention and fact layouts alongside the shape bucketing setting.
+A collector opened directly with `open_collector` must be closed with `close_collector`. Collection
+and learning use [bucketed padding](observation-and-model.md#bucketed-padding)
+on every device and
+[live-token attention](observation-and-model.md#live-token-attention) on
+CUDA; the loop derives both from `SelfPlay.device`. The recipes check the
+device before opening an Etude run. The attempt records the resolved attention
+and fact layouts alongside the shape bucketing.
 Collection borrows the current behavior policy for each scope and uses the
 same backend forward as checkpoint evaluation. It joins the chunk outputs on
 the device and draws once for each original row group.
@@ -1427,8 +1426,6 @@ settings = settings.model_copy(
         "precision": recommended_training_precision(
             config.device, settings.model, backend=config.backend
         ),
-        "bucketed_shapes": True,
-        "live_tokens": True,
     }
 )
 ```

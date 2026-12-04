@@ -218,7 +218,6 @@ def verify_run(root: Path, width: int) -> None:
             "transitions": 8,
             "learning_seats": "one",
             "batch_closure": "exact-quota",
-            "bucketed_shapes": True,
         }
     )
     out = root / "track/baseline/baseline-seed-197/out"

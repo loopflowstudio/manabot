@@ -550,6 +550,7 @@ class _BenchBackend:
 def train(config: Config) -> None:
     from manabot.backends import resolve
     from manabot.env.observation import ObservationSpace
+    from manabot.policy.inference import self_play_shapes
     from manabot.training.loops.self_play import CLOCKS, self_play
 
     torch_backend = resolve("torch")
@@ -561,12 +562,13 @@ def train(config: Config) -> None:
     with track(clocks=CLOCKS, config=config) as run:
         backend: Any = torch_backend
         if config.fused_adam or config.compile_forward or config.record_sdpa_receipt:
+            bucketed_shapes, live_tokens = self_play_shapes(resolved.device)
             runtime = _BenchRuntime(
                 torch_backend.runtime,
                 config=config,
                 resolved_precision=resolved.precision,
-                live_tokens=resolved.live_tokens,
-                bucketed_shapes=resolved.bucketed_shapes,
+                live_tokens=live_tokens,
+                bucketed_shapes=bucketed_shapes,
                 out=run.out,
             )
             backend = _BenchBackend(torch_backend, runtime)

@@ -112,7 +112,7 @@ class Runtime:
             mx.reset_peak_memory()
 
     @staticmethod
-    def admit_execution(device: str, *, live_tokens: bool) -> None:
+    def admit_execution(device: str) -> None:
         mlx_device(device)
 
     def create_policy(

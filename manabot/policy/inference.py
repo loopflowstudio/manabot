@@ -44,6 +44,21 @@ class InferenceLayout:
         )
         return cls(bucketed, attention, facts)
 
+    @classmethod
+    def self_play(
+        cls, backend: BackendName, device: str, *, attention_on: bool
+    ) -> "InferenceLayout":
+        """The layout a self-play model collects with on this backend and device."""
+        bucketed, live_tokens = self_play_shapes(device)
+        attention, facts = device_layout(
+            backend,
+            device,
+            attention_on=attention_on,
+            bucketed=bucketed,
+            live_tokens=live_tokens,
+        )
+        return cls(bucketed, attention, facts)
+
 
 InferenceLayout.PADDED = InferenceLayout(False, "padded", "padded")
 
@@ -54,6 +69,17 @@ class InferenceExecution:
     device: EvalTarget
     precision: EvalPrecision
     layout: InferenceLayout | None
+
+
+def self_play_shapes(device: str) -> tuple[bool, bool]:
+    """`(bucketed_shapes, live_tokens)` for a self-play model on `device`.
+
+    Training batches always pad to bucketed extents. Live-token attention needs
+    the jagged CUDA kernel. These were the recipes' proven settings before the
+    loop owned them; `InferenceLayout.fastest` differs because single-row
+    evaluation on a CPU prepares faster without bucketing.
+    """
+    return True, device == "cuda"
 
 
 def device_layout(
