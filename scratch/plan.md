@@ -211,17 +211,19 @@ Findings for later passes:
 - Slice 3a regression, fixed in `44fece28c`: `spell_lki` is never pruned, and the census marked every recorded receipt's mana sources, so lands that once paid for a spell stopped folding and trivial payments became decisions (seen as `test_snapshot_rollouts` root-identity failures). The census now marks a departed spell's receipt only while a pending, placing, stacked or resolving trigger has that spell as its context. `interchangeable::lands_that_paid_a_resolved_spell_stay_interchangeable` covers it.
 - The local venv needs `uv sync --locked --inexact --extra evaluation` for `duckdb` (`tests/eval/test_pairing_play.py`).
 
-### Slice 5 — Event-history triggers & `PutsCounters` unification (4 cards)
+### Slice 5a — done (`7748abe5b`)
 
-- **Scope:**
-  - Engine/state: `GameEvent::AbilityActivated` + `TriggerCondition::ActivatesAbility { who, source }` (fired from both `play.rs` and `mana.rs`), `TriggerCondition::Dies { subject, per }` with batch-death matching in `zones.rs`/`triggers.rs`, **unification** of `TriggerCondition::PutsCounters` into `TriggerCondition::PutsCountersOn { who, kind: Option<CounterKind>, subject }` (migrating callers in `fra.rs` and `tla.rs`, classifying retired `TriggerCondition::PutsCounters` in `token_renames.rs`), `AttackSize::TotalPowerAtLeast(i32)` + `TurnState.attack_batch_powers` + `PlayerTurnHistory.max_attack_batch_power` + v11 `turn_state::MAX_ATTACK_BATCH_POWER` + `protocol/*.schema.json`, `ability_description.rs`, `observability.rs`.
-  - Cards (4): **Elrond, Moon-Reader**, **Great Fierce Bee**, **The Great Goblin**, **Desert Were-Worm**.
-- **Obsolete symbols deleted:** `TriggerCondition::PutsCounters` (deleted from `managym/state/src/ability.rs` and all match sites; token retired in `managym/src/cards/token_renames.rs`).
-- **Surfaces changed:** Native state/flow, `Observation` JSON (`PlayerTurnHistory`), v11 `player_turn_state` column (append-only), all 6 `protocol/*.schema.json` files, LLM text, learning tokens + `token_renames.rs`, `observability.rs`.
-- **Interactions verified:** Elrond triggers once per turn on creature activations including mana abilities (waiting until next priority) and delayed-blinks up to two other nonlands under owners' control; Great Fierce Bee triggers once on simultaneous multi-creature wrath including itself; The Great Goblin triggers once per qualifying Goblin/Orc/Army counter placement (any counter kind, no double-count on overlapping subtypes) and exiles top card playable through end of next turn on death; Desert Were-Worm's live Mountain power triggers untap + extra combat (no extra main phase) only on the player's first 12+ power attack each turn.
-- **Checks:**
-  - `CARGO_BUILD_JOBS=2 cargo test -p managym-cards --test hob --test fra --test tla --test observability`
-  - `CARGO_BUILD_JOBS=2 cargo test --test protocol_schema_tests`
+`GameEvent::DeathBatch` (trigger-only, one per simultaneous event batch) + `Dies { per }`; `GameEvent::AbilityActivated` (trigger-only, emitted from stack activation and both mana paths only while the `TriggerIndex` watches it) + `ActivatesAbility { who, source }`; `PutsCounters` folded into `PutsCountersOn { kind: Option<CounterKind> }` (token retired). Elrond, Great Fierce Bee, The Great Goblin with directed tests in `hob.rs`; the Elrond test fails with emission disabled.
+Partial verify (`verify_plan.py run --base da561f535`, stopped before Python tests): 2,310 card tests, 302 rules, conformance and engine lib selections passed; rerun to completion before review.
+Findings for later passes:
+- Mana abilities are not offered at bare priority; tests drive them by paying for a spell.
+- `PutsCountersOn { kind: None }` fires per `CountersPut`, which is per kind (questions.md).
+
+### Slice 5b — Desert Were-Worm: first 12+ total-power attack each turn
+
+- **Scope:** `AttackSize::TotalPowerAtLeast(i32)` + `TurnState.attack_batch_powers` (boxed) + `PlayerTurnHistory.max_attack_batch_power` + v11 `turn_state::MAX_ATTACK_BATCH_POWER` + all six `protocol/*.schema.json` + text observation + `public_api.json`; Desert Were-Worm (live Mountain power, untap attackers, additional combat after this phase without a main phase).
+- **Interactions verified:** combat 1 with total power 8 does not trigger; combat 2 with 12 triggers untap + extra combat; blinking Were-Worm does not re-enable a second trigger that turn.
+- **Checks:** `CARGO_BUILD_JOBS=2 cargo test -p managym-cards --test hob --test observability`; `CARGO_BUILD_JOBS=2 cargo test --test protocol_schema_tests`.
 
 ### Slice 6 — Entry parity, controlled-name discard, threshold graveyard count & multi-target APNAP player selector (5 cards)
 
