@@ -415,9 +415,9 @@ def _turn_history(player: managym.Player) -> str:
         )
     if history.searched_library:
         parts.append("searched their library")
-    if amount := history.noncombat_damage_taken:
     if amount := history.combat_damage_taken:
         parts.append(f"took {amount} combat damage")
+    if amount := history.noncombat_damage_taken:
         parts.append(f"took {amount} noncombat damage")
     if amount := history.life_lost:
         parts.append(f"lost {amount} life")
