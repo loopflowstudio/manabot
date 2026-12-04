@@ -1,21 +1,21 @@
-at: 0f091828739e8dd481c9e8559e4956a70ce55378
+at: f4a510783c2af8bc26478479ad2b06c7a76f1e42
 first:
   - path: docs/training.md
-    why: Default milestone exports, warm forks and exact-deck limits
-  - path: manabot/policy/checkpoint.py
-    why: Checkpoint admission records the catalog row bindings
+    why: Fork behavior, disk budget and exact-deck limits
   - path: manabot/policy/binding.py
-    why: Retained rows and initialization of newly admitted keys
+    why: Catalog row map for weights and optimizer moments
+  - path: manabot/policy/checkpoint.py
+    why: The admitted policy carries its row bindings
   - path: manabot/training/state/learner_checkpoint.py
-    why: Milestone validation and rebinding of EMA and Adam
+    why: Admit the milestone and restore EMA and Adam
   - path: manabot/training/loops/self_play.py
-    why: Starting and recovering a run from a milestone
-  - path: manabot/backends/torch/runtime.py
-    why: Learner construction at the parent's dimensions
-  - path: manabot/backends/torch/checkpoint.py
-    why: Token table sizing shared by inference and training
+    why: Construct the learner from the admitted raw policy
+  - path: manabot/training/state/continuation.py
+    why: Rolling saves restore the full learner
+  - path: manabot/backends/torch/semantic_cards.py
+    why: Allocate stored programs and retained embedding rows
+  - path: manabot/belief/deck_hypothesis.py
+    why: Both deck hypothesizers use the shared catalog binding
   - path: tests/training/test_warm_fork.py
-    why: Warm start parity, catalog growth and resume backfill
-  - path: tests/training/test_training_run_record.py
-    why: Retry and admitted input snapshot coverage
+    why: Output parity, inherited moments, retry and backfill
 hide: []
