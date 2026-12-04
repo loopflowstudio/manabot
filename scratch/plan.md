@@ -1,501 +1,200 @@
-# MTG-609: Arena-rich policy observation
-
-**Active design (2026-12-03 converged redesign):** [scratch/redesign.md](redesign.md).
-Replaces the per-decision Scene projection (`managym/src/scene/`, ~40 card-specific
-passes) with a closed "text with blanks" ontology (`Player` / `Object` / `Effect` /
-`Turn`, 6 edge kinds, a native decision view covering every `Decision` arm, `offered`
-edges in per-block messages, cached static `card_bank`, and `count` + `pool` nodes). Direction is [scratch/brief.md](brief.md). Earlier kickoff (`95abcf478`) and
-concept reviews (`03f3c1f9f`, `9f1109776`, `fb2cfa013`) are archived below; all
-directed fixtures, the GraphGPS trunk, recorded vector self-play (`2dd665e6c`),
-and Scene checkpointing (`4ced49b24`) carry forward.
-
-## Done so far
-
-Detail for every finished slice is in its commit and in `scratch/questions.md` under the slice's heading.
-
-- **Pass 1** (private Torch decision): payment `51b35d764`, printed-order mode picks `fd9744466`/`570e8ca15`, native rows and offers `2172fa754`, Sublime Epiphany `f6a8f200b`.
-- **Pass 2** (every decision): priority names the top stack item `f1161ecb0`; 2b coverage from `420f5c3ec` through `80cfdeab3` (board, combat, delayed and prepared triggers, faces, replacements, effect execution, damage assignment, mulligans, activations, searches, payments, ordering, scry/surveil/Learn, legend rule, copies, naming, manifest, foretell, free and paid casts, tap/discard/behold costs). TLA seeds 609–616 and Foundations train-pool games reach game over through Scene.
-- **Pass 5** (self-play): recorded vectors feed Scene `2dd665e6c`, `ActivationX` `6137e2584`, checkpoint admission and `tla_frontier.py` wiring `4ced49b24`.
-- **R1** `9451a6f75` packed native decisions and cached printed programs (warm prep+forward 2.2–3.9× faster locally).
-- **R2** `7288d22b7` native decision view: four node kinds, six edge kinds, one offered answer edge per legal slot.
-- **R3** `79cacb6f9` offered and committed messages in every trunk block; critic reads chooser and turn.
-- **R4** `4c0b4c141` stacks preserve logits/value/gradients; disclosed pools count reveals once.
-- **R5** `29e18e0e8`, `f38173568` mixed Scene/v11 vector, scalar, evaluation-child and Academy play; both families finished 10 BF16 updates on one Colab L4 (Scene ≈USD 0.04, v11 ≈USD 0.03). Scene update 1.55× v11 (host preparation 5.25 s vs 1.62 s is the widest gap). Eight crossed TLA legs replayed for both CPU and CUDA checkpoints. [Report](../experiments/reports/tla-scene-v11-small.md). Done-when 7, 8 and 9 are met at SMALL size.
-- **R6** `dbf6a938c` puts the decision view in Scene, admits shared settings before collection and play, separates typed edge labels from literal text, and retains the decision when projection aborts collection. The deletion inventory is below.
-- **R7 implementation** `7c265b027` cuts packed host preparation by 28% during collection and 43% in learner chunks on the same TLA rows; `5103dd05c` and `5c9457f0d` declare and freeze the paired 400-update comparison, with R6's remaining training and evaluation readers repaired (`565e66d90`, `5103dd05c`).
-- **R7 admission** `13821863b` raises the rental cap. Etude submission `bc449ca637d9` assigned four single-run RunPod L4s at `2dea9c7fc`.
-- **R7 measurement** `18e95bfb4`: both Scene seeds reached u400 and all four rentals ended. Both v11 controls stopped on missing `HybridAnnouncement` tokens. The sole matched pair, u50 at seed 40902, replayed 64/64 legs. Scene scored 3/64 and took 1.26× v11's active time. [Report](../experiments/reports/tla-scene-v11-medium.md).
-- **R8** `89834795f`, `08fe66db3`, `14f591702`: Scene replaced one unreadable game and completed an update, stopped with the token key over the bound, and replayed its receipt. The seeded v11 game encoded hybrid payment through game over. All-Scene receipts carry decision settings.
-- **R9** `3bd6423f9`: All 320 CPU legs replayed. Scene u400 beat its own u50 28/32 on both seeds, scored 16/32 and 13/32 against fixed v11 u50, and scored 2/32 and 0/32 against `native-v4`. The self-comparison meets the rerun gate. [Report](../experiments/reports/tla-scene-v11-medium.md#retained-scene-endpoints-on-local-cpu).
-- **R10** `256cd61df`: Froze the matched MEDIUM rerun and both fixed anchors, tested the four training declarations, and replayed 12 smoke legs across the matched and anchor routes. [Report](../experiments/reports/tla-scene-v11-medium-rerun.md).
-- **R12a** `0eb1967bf`, `92e9f4464`: Scene now uses printed programs, CPU train-mode forwards agree before and after ordinary Adam, and the v11-style heads and projections pass the stacking and span checks. CPU GRU learner forward/backward rose 3% at the same width and depth. [Evidence](questions.md#r12a-model-parity). R12c found that the same check fails with fused Adam (model-level cache keyed by version counters; R12d).
-- **R12b** `f281d5af9`: Scene reads effective board facts, drops the Turn rulebook programs, and reopens a CPU-trained checkpoint for nine scalar, mixed-vector and evaluation-child replays. [Evidence](questions.md#r12b-board-facts-and-cpu-replay).
-
-Spend so far: USD 2.76 settled for MEDIUM and about USD 0.07 for SMALL, of the USD 50 cap.
-
-## Earlier review dispositions (settled, do not re-litigate)
-
-- Modal choice (`9f1109776`): shared modes rule, printed-order picks, `chosen_modes`, Azula converted.
-- Priority (`fb2cfa013`): Q1a priority `about` = top stack item (built); Q2a done-when 2 and 3 require the criterion on every one of five seeds; Q3a combat/zone widening after the probe (built). The first probe miss was an optimizer stall on seed 609, not missing input.
-- Learning probe status (`experiments/reports/scene_mode_binding.md`, `e8cabc41a`): targets 40/40 on every seed; priority clears all cells only on 609/611; 612/613 miss held-out printings; 614 stays at chance on Azula priority. No encoder variant earned a default. The learning comparison now belongs to the self-play experiment (Pass R7).
-- `CreateTokenCopy` over a departed target reads last known form (CR 608.2h).
-
-## Concept review 2026-12-03 (second, at `6953c71a5`): settled
-
-F1 (unreadable decision settles one game, `GameOutcome="unreadable"`), F2
-(`HybridAnnouncement` registered here; **for review:** split to its own PR if
-this branch does not land soon), F3 (Scene anchors) and F4 (decision-only
-`replay_config`) closed in R8/R9. Detail in git history of this file.
-
-## ML-parity review 2026-12-03 (Astra, at `251b6de12`): settled
-
-M1–M7 (card identity without learned ids or dropout, v11-style critic/actor/
-projection, Turn rulebook removed, board facts, contextual GRU at depth 2 and
-LR cap 1e-4) were built in R12a/R12b/R12d and verified by the R13 review
-(`e4fb564e3`). Detail in git history of this file.
-
-## R14 ML review (`127c1083e`): settled
-
-All three R14 targets met. Research readout: keep v11 as the frontier default.
-R15 built its three findings (E1 mixed-match device, E2 Scene learner
-milestones refused at admission, E3 scorer identity binds `manabot/scene/`
-inference sources); choices Q1a/Q2a recorded in `questions.md`.
-
-## R15/R16 reviews: settled
-
-G1/G2 (shared per-match device rule in automatic `play_deals` and scalar
-registration, choice 1a) built in R16 `22dd305b4`; review `0c2bb3766`
-(page `scratch/concept-review.html`) met all four R16 targets.
-
-## R17 checkpoint compatibility
-
-The R16 review found that the older TLA/Foundations u800 champion stopped at
-record token `5219941014` (`/EventBinding::Discard`). The main sync at
-`5651d6a4e` brought in the MTG-681 binder, rename ledger and champion fixture
-from `1da9cd3ef`. R17 rebuilt the extension and verified all upstream ledger
-entries, the three Scene retirements, the champion fixture, the pinned pilot
-and mixed replay. [Evidence](questions.md#r17-verification)
-
-Review `31eaa5ed2` (page `scratch/concept-review.html`) met all three R17
-targets: ledger integrated and extension rebuilt, champion vocabulary binds,
-pinned pilot / mixed replay / public contract pass.
-
-## R18/R19 disclosed unseen counts: settled
-
-R18 (`0c7c21c64`, review `6dd033cf3`) showed one shared tally cannot serve both
-readers: after Telepathy resolves with open decklists, v11's published
-`unseen_counts` stays Island/Telepathy 20/20 (`agent/observation.rs:1487-1502`
-discounts only remembered hand minima), while Scene's pool gives 15/18
-(`scene/objects.rs:77-103`, excluding the seven exact visible hand cards).
-**Choice A, for ship-review:** keep both readings and lock each with a test.
-B (versioned change to the published count) was passed over: it needs a
-compatibility decision for saved v11 policies and serialized-field consumers.
-R19 (`0e174f492`) is that test
-(`tests/model/test_scene_multiplicity.py::test_telepathy_reduces_scene_pool_and_preserves_v11_unseen_counts`):
-it asserts 20/20 for both before the cast and 20/20 (v11) vs 15/18 (Scene) after,
-so it fails if either reading changes. Shared evidence (disclosure, Bushwhack
-94, Manifest Dread 55, Bloodbending 29, pilot, hidden-world sampling) passed
-unchanged. [Checks](questions.md#r19-verification).
-
-## Review targets
-
-All R18 targets are met or withdrawn (single tally withdrawn; shared evidence
-preserved; committed cross-reader test in R19). No open target. v11 stays the
-frontier default. Next: compress, pr-publish, ship-review. Ship-review decides
-choice A above, the `HybridAnnouncement` split question (F2), and the
-`File Task` items under Deferred findings.
+# MTG-697: Optimize Scene L4 training throughput and run an equal-time comparison against v11
 
 ## Outcome
 
-A second policy input, built from what a player sees on Arena, that trains and
-plays beside v11:
+Scene (`w64l2`, BF16 on NVIDIA L4) closes its per-row training throughput gap against v11 on the same TLA frontier workload through strictly behavior-preserving systems and kernel optimizations (no representation, weight, or checkpoint-format changes, so parallel sibling tasks MTG-698 and MTG-699 merge cleanly):
 
-- One row per visible thing (players, cards, permanents, pending items,
-  continuous effects, one prompt) in **one shared attention stream**, linked by
-  typed arrows. **One program-token encoder** serves printings, runtime
-  programs, arrows, badges and choice offers.
-- Every legal offer carries the public meaning of *its own* choice; every
-  target carries the instruction that will use it; every pending item reaches
-  the decision at priority.
-- A policy on the new input and a v11 policy train in one experiment and play
-  each other on paired deals.
-- v11 checkpoints keep loading unchanged through a deletable path; either
-  family can be deleted whole.
+- **Matched L4 throughput:** Post-R14 Scene is re-timed and kernel-profiled on L4 against v11 on the identical 16-stream TLA workload (and profiled at 64–256-row execution chunks plus a `w160l8` spot check for MTG-699). Optimized Scene reduces active training time per retained row from the pre-R14 `7.84–7.97 ms/row` baseline (`1.58×–1.98×` v11) to **`≤ 1.15×` v11** (targeting **`≤ 4.5 ms/row`** at 16 streams and **`≤ 1.8 ms/row`** at wide chunks).
+- **Equal-time playing-strength readout:** A fresh paired L4 comparison (2 Scene seeds + 2 v11 seeds on matched L4 hosts, tighter `checkpoint_every=25` spacing) scores Scene against v11 at equal active training time, equal updates (`u400`), and against `native-v4` across **64 held-out TLA trophy deals** (256 crossed games per pair, Command-replayed), published in `experiments/reports/tla_scene_throughput.md`.
+- **Zero compatibility or API regressions:** Existing Scene checkpoints load and score identically (within float32/BF16 numerical tolerance), train-mode collection and learner forwards agree before and after fused Adam, and `scripts/public_api.py check` plus package-boundary tests stay green.
 
-## Goal (Jack Heart, 2026-12-02)
+## De-risking findings (local probes on `50dd3c8fa9`)
 
-"The high-level goal is what's going to work well, learn quickly (timed, wall time), and also more importantly, learn reliably and not get stuck on the hero recipes on CUDA." Every pass is judged by that: CUDA training on the hero (TLA trophy) recipes first; other devices follow.
+Direct inspection and local TLA rollout profiling (`streams=4, 599 rows`, 16-row and 64-row chunks, M4 Max CPU + `cProfile` + `torch._dynamo.explain`) answered the key unknowns and killed one tempting bad idea:
 
-## Compute budget (Jack Heart, 2026-12-02)
+1. **Unchunked 622-step `packed_gru` in `ScenePolicy.encode_program_tokens` (`manabot/backends/torch/scene_policy.py:303`).**
+   - In the installed catalog (`1,727` definitions, `2,982` unique printed programs), printed program lengths have `p50=46`, `p95=149`, `max=1,155`, with `921` programs exceeding 64 tokens. On a real TLA 16-row rollout, `card_gru_steps` is **`p50=622, max=622`** (`rt_gru_steps` `p50=68, max=624`).
+   - v11's `SemanticCardEncoder._encode_programs` (`manabot/backends/torch/semantic_cards.py:161-184`) chunks `packed_gru` at 64 steps because cuDNN's packed GRU backward copies a packed-input-sized slice gradient at every timestep. Scene calls `packed_gru` unchunked across all 622–1,155 steps.
+2. **Host preparation (`manabot/scene/input.py`) dominates both collection prep AND "learner forward and loss".**
+   - `update_damped_iteration` (`manabot/training/updates/damped_policy.py:350-360`) calls `admitted.rows(rows_host, device)` **inside** `with track("Forward and loss"):`.
+   - On M4 Max, `prepare_rows` takes `0.173 ms/row` (inference) and `0.269 ms/row` (learner: `bind_rows=0.177`, `prepare_card_batch=0.105`, `pack_nodes=0.008`). RunPod's single-thread EPYC ran `5.1×` slower (`0.883 ms/row` collection prep in `experiments/reports/tla_scene_parity.md`), implying **`~1.35 ms/row`** of Scene's `1.71 ms/row` "Learner forward and loss" was pure Python host preparation (`2.3M` Python calls per `1,280` rows: `read_numeric` called per-scene `4,590` times instead of once per kind per chunk, `prepare.py:pack()` looping `622` times in Python per chunk, and `PackedScenes.program()` allocating Python tuples of tuples).
+   - `PreparedScene` also lacks a `slab_type` (`manabot/backends/torch/arrays.py:201-207`), forcing `array_fields` to recurse through every `int` in `node_lengths`, `gru_sizes`, and `card_definitions` and `torch.cat` arrays on the host before H2D transfer.
+3. **Raw CUDA indexing instead of `F.embedding` (`scene_policy.py:154-155, 328, 346, 350, 352, 428-430`).**
+   - MTG-338 (`experiments/reports/ppo_cuda.md`) proved raw `tensor[idx]` on CUDA triggers atomic contention in `indexing_backward_kernel` (fixing it with `F.embedding` gave a `2.17×` PPO backward speedup).
+   - On real TLA rows, Scene's zero-index repeat rates are massive: **`edge_label==0`: 88.2%**, **`edge_literal==0`: 70.4%**, **`edge_span==0`: 60.4%**, **`printed_text==0`: 6.2%** (plus heavy repeats of basic lands, common cards, and hub nodes like `Turn`, `Player`, and the acting holder).
+4. **Killed optimization: hoisting `self.source`/`self.target` to `[N, D]` in `SceneBlock` (`scene_policy.py:154-155`).**
+   - Local TLA measurement shows `nodes mean=63.5 (p50=63, p95=86)` vs **`edges mean=8.0` (`E/N = 0.13`)**, `offers mean=2.9`. Because `E << N`, applying `self.source`/`self.target` to gathered `[E, D]` endpoints does **~8× fewer FLOPs** than projecting all `[N, D]` nodes first. Keep edge-indexed projection; optimize it with `F.embedding` on CUDA grad and `torch.compile` fusion.
+5. **Per-call `torch.stack` of 40–100 tiny CUDA tensors in `SceneInference.encode_printings` (`scene_policy.py:496-503`).**
+   - Even at 100% cache hit, every collection forward runs a Python loop over `definitions` and launches a multi-tensor `torch.stack` over ~46–100 1D tensors (`[64]`) instead of a single contiguous `card_bank[card_ids]` gather.
+6. **`torch.compile` graph-break analysis (`torch._dynamo.explain`).**
+   - `encode_program_tokens` breaks at `packed_gru` (`nn.GRU` over `PackedSequence`).
+   - Everything downstream (`encode_nodes` + `encode_batch` + `SceneBlock` × depth + `readout`) has **zero Python/control-flow graph breaks** other than CPU jagged SDPA fallback — and `experiments/reports/tla_aligned_bf16.md` already verified `nested_tensor_from_jagged` + `F.scaled_dot_product_attention` compiles cleanly under `torch.compile(..., backend="inductor", dynamic=True)` on L4 in Torch 2.15 (giving a `3.0×` inference speedup on v11).
+   - **Critical guard trap caught:** `SceneBlock.forward` takes `lengths: tuple[int, ...]` and calls `max(lengths)` (`scene_policy.py:150`). Passing a variable-length tuple of per-game node counts into a compiled function forces Dynamo to guard on every tuple element and recompile on every batch. Passing only `num_games: int` and a bucketed upper bound `max_nodes: int` (rounded up to a multiple of 32, clamped to `total_nodes`, matching `live_tokens.py:82`'s `min(max_length, q.shape[0])`) eliminates tuple guards on CUDA while keeping MPS's split path untouched.
+7. **Batch-size amortization (`16-row` vs `64-row` chunks).**
+   - Moving from `16` to `64` rows on the same rollout kept `unique_cards` flat (`37 → 37`), cutting `card_gru` `4.06×` (`0.422 → 0.104 ms/row`) and total CPU learner forward+backward `2.77×` (`3.71 → 1.34 ms/row`). Profiling both `16`-row (exact MTG-609 workload) and `64`/`128`/`256`-row chunks on L4 separates kernel/prep speedups from batch-size utilization.
 
-"I think we might be at a rate limit for RunPod right now but we can use Bast or AWS machines as necessary to train this. I would say let's keep it under $50 and spend as little as possible. Do small runs, the 10 update runs initially, and only as we get further along, start to do maybe a medium run. You are approved to spend some money to get this going"
+## Architecture and design choices
 
-- Whole Task: at most USD 50 of rentals, spent as little as possible. Approved; no further ask needed inside that cap.
-- Start with the 10-update `SMALL` preset (`manabot/recipes/tla_trophy_cohort.py`, USD 0.50 per run); move to a `MEDIUM` run (400 updates, USD 3) only once Scene trains end to end and small runs look sound.
-- RunPod returned `429 rate limit exceeded for the day window` on 2026-12-02. Use Vast (configured Etude provider) or Lium when RunPod refuses; AWS has no Etude provider yet, so it would need one added first.
-- Record each launch's cost once in the experiment report.
+### 1. Rust-native Scene host preparer with contiguous dtype slabs *(choice made for review)*
 
-## Direction and fixed points (brief.md)
+- **Chosen:** Add a schema-agnostic Rust batch preparer in `managym/src/scene/prepare.rs` exposed as a private `_ScenePreparer` class via `setattr` on `managym._managym` (never in `managym/__init__.pyi`).
+  - Constructed once per `Vocabulary` from `(words, card_bank, columns, viewer_column)`. Pre-expands and pre-binds the static printed `card_bank` once in Rust.
+  - Given a `SceneRows` selection's `PackedScenes` table references + row indices, `encoder`, and `prepare_cards`, Rust performs in one call:
+    1. Program interning, definition expansion, word/number binding, `signed_log`, and GRU/transformer length packing (eliminating the 622-step Python `pack()` loop).
+    2. Batched numeric column reading per node kind (reusing the reading math from `managym/src/policy_input/readings.rs` directly on flat `values`).
+    3. Direct rebased `SceneBatch` construction (no per-scene `SceneNodes` allocation + `pack_nodes` concatenation) plus precomputed topology-only `forward_weight`, `reverse_weight`, and `log_count` (removing 17 eager GPU ops/forward from `encode_batch`).
+    4. Writes all numeric/index/mask outputs into 3 contiguous dtype slabs (`i64`, `f32`, `u8`, reusing `managym/src/policy_input/slabs.rs`) so `PreparedScene` sets `slab_type` and `arrays.py::transfer` copies 3 contiguous pinned blocks with zero `array_fields` traversal over integer metadata tuples.
+  - Because `_ScenePreparer` receives `vocabulary.columns` dynamically at init, MTG-698 adding card-frame columns to `Object` works automatically with zero merge conflicts.
+  - **Passed over:** Pure Python/NumPy optimization in `manabot/scene/input.py`. Even vectorized, Python per-node/per-edge interning and `PackedScenes.program()` tuple creation remain ~0.25–0.40 ms/row on RunPod's slow single-thread EPYCs, whereas Rust preparation targets `< 0.05 ms/row` (~20× faster on RunPod) and directly mirrors v11's `managym/src/policy_input/`.
+  - Keep `prepare_many` / `SceneInput` (used only by unit tests and directed probes) on the thin Python path so unit tests double as a cross-check oracle against `_ScenePreparer`.
 
-- Rebuild from scratch around the Arena view; keep what works on `main`.
-- Program tokens and shared card embeddings are the core mechanism.
-- As simple as possible, trading ~1% of rules completeness for learnability.
-- One shared attention layer rather than many streams.
-- A totally new format in parallel with v11, both in one experiment, forked at
-  a high level so either deletes whole "rather than a million nested ifs".
-- Must pass: the mode-to-target swap (Bumi / Sublime Epiphany shape) and every
-  pending item reaching the decision at priority.
-- Old policies load "for some time"; the old format is deleted eventually.
+### 2. GPU forward/backward kernel optimizations in `manabot/backends/torch/scene_policy.py`
 
-**Where the 1% line sits (adapted from the review).** Left out: interpreter
-state a player never sees (frame completion kinds, caller frames, execution
-holders, unread registers, raw applied-replacement ids). Kept: anything visible
-on Arena that changes the right answer. The review showed the kickoff had put
-four such things on the wrong side: which colors a payment spent, a pending
-event's cause, combat damage already assigned, and a delayed trigger's
-condition. They are back in (finding 4).
+1. **Chunked `packed_gru` (64-step chunks, full BPTT):** Add a 64-step chunking helper in `manabot/backends/torch/packed_gru.py` (or inside `ScenePolicy.encode_program_tokens`) that returns the exact concatenated packed step outputs `[N, H]` across chunks by threading `state[:batch[0]]` across chunk boundaries, matching `SemanticCardEncoder._encode_programs` (`semantic_cards.py:161-184`). Exact math on CPU (`atol=1e-6`), removes the 622-step cuDNN packed-backward slice-copy penalty on CUDA.
+2. **`F.embedding` for differentiable repeated-index gathers on CUDA:** Route all repeated-index reads of differentiable tables (`programs[printed_text]`, `programs[node_text]`, `programs[edge_span]`, `programs[edge_label]`, `programs[edge_literal]`, `programs[printed.text]`, `state[edges.source]`, `state[edges.target]`, and `readout` node/binding gathers) through a shared `gather_rows(table, index)` helper using `F.embedding(index, table)` when `table.is_cuda and torch.is_grad_enabled() and table.requires_grad`, else `table[index]`.
+3. **Contiguous `SceneInference` printing bank:** Replace `self.printings: dict[int, Tensor]` + `torch.stack(...)` with a lazily populated contiguous `[len(vocabulary.printed), width]` GPU tensor (`self.card_bank`) and a boolean/host cached set. Cache misses call `self.policy.encode_printings(missing)` (preserving the exact lazy-miss contract tested in `test_train_mode_collection_and_learner_agree_before_and_after_update`) and scatter into `self.card_bank`; hits execute a single `self.card_bank.index_select(0, card_ids)` with zero Python list or `torch.stack`.
+4. **Host-precomputed graph weights + `torch.compile` on CUDA graph body:**
+   - Move `message_weights` (`forward_weight`, `reverse_weight`) and `log_count` onto `SceneBatch` (computed in Rust during prep; `encode_batch` keeps fallback computation only if a test constructs `SceneBatch` via `pack_nodes`).
+   - Refactor `ScenePolicy` so `encode_programs` (eager cuDNN chunked `packed_gru` + `pool_programs` + `card_bank`) produces `programs`, and a clean `_score_graph(graph, programs)` method runs `encode_nodes` → edge bindings → `SceneBlock` × depth → `readout` using `num_games: int` and bucketed `max_nodes: int` (no `node_lengths` tuple on CUDA).
+   - Enable `torch.compile(..., backend="inductor", dynamic=True)` on `_score_graph` for CUDA training/collection via an instance-dict wrapper (matching `experiments/tla_aligned_bf16.py:389-409` so `named_parameters()`, `state_dict()`, checkpoints, and `deepcopy(ema)` remain untouched). Gate separate inference vs training compile flags during Pass 3 ablation so if compiled backward regresses or fails parity, compiled inference still ships independently.
+   - Verify `multiplicity_keys` under Inductor (or write directly into a single preallocated `[L, H, padded]` tensor if eager/compiled profiling shows `cat`+`pad` overhead) and record a CUDA `sdpa_receipt.json` confirming `_flash_attention_forward` (`bf16`) across all blocks.
 
-## Confirm before build (choices made here; a person should check)
+### 3. Keep shared `damped_policy.py` untouched unless Pass 2 shows prep still stalls GPU *(choice made for review)*
 
-Jack Heart, 2026-12-02: "Okay I think I've given enough direction. Keep it moving forward. Let's go". Items 1, 2, 4, 5 and 6 below are taken as recommended; badges-as-programs and stacked rows are taken as written (stacking built in Pass 2 if its measurement pays). MLX for Scene is deferred out of this Task: the goal is CUDA learning, and Scene evaluates on Apple machines through Torch until a separate Task ports it (MLX itself stays; on the M4 Max MLX bf16 evaluation beat MPS by 61–73% in `eval_throughput.md`). Pass 3 drops its MLX model and Torch–MLX parity.
+- **Chosen:** Do NOT add background prefetching to shared `manabot/training/updates/damped_policy.py` unless Pass 2 L4 profiling shows Scene host prep still exceeds `5%` of active update time.
+- **Rationale:** Rust preparation is expected to drop learner prep from `~1.35 ms/row` to `< 0.05 ms/row` (<2% of update). Keeping `damped_policy.py` untouched avoids the shared-training CUDA+MLX paired benchmarking requirement and keeps v11's update loop byte-for-byte unchanged.
+- **Passed over:** Enabling `AdmittedRollout.minibatches` prefetching in `damped_policy.py` up front.
 
-1. **Name: `scene`, not `arena`.** *Mine, not Astra's.* `arena` already names
-   the evaluation arena (`manabot/eval/models.py` `arena_key`/`arena_version`,
-   "arena admission"), and `format` already names deck formats
-   (`managym/src/format/`). The naming rule forbids reusing established terms.
-   Proposed: the concept is a **policy input family**; the families are `v11`
-   and `scene` (the scene a player sees). Modules `managym/src/scene/`,
-   `manabot/scene/`, `backends/{torch,mlx}/scene_policy.py`. Alternative:
-   keep `arena` as in the kickoff and the Task title, accepting two meanings.
-   Reversible until a checkpoint is written in Pass 1.
-2. **The family name stays private until Scene wins.** (Astra, taken.) The
-   experiment recipe selects Scene through a private `SceneConfig`
-   (`manabot/scene/config.py`); saved Scene checkpoints record
-   `policy_input: "scene"`. The published `ObservationConfig` is untouched: no
-   nullable `policy_input_version`, no new public field, no public `VectorEnv`
-   method. Alternative (kickoff): a public `observation_format` literal now;
-   passed over because it sets a compatibility obligation even if Scene loses
-   and changes what published callers must handle.
-3. **Decided (Jack Heart, 2026-12-02): implement the real Sublime Epiphany.** "I also think we should just go ahead and implement the literal cards of suimee Epiphany to test it". Define it in `managym/cards/src/m21.rs` (first printing, Core Set 2021) as an ordinary card with its directed behavior test in `managym/cards/tests/cards/m21.rs`, using existing rules types (counter target spell, counter target activated or triggered ability, return target nonland permanent, `CreateTokenCopy` of target creature you control, target player draws). The swap pair: two creatures you control, bounce one and copy the other, then exchange. Bumi stays as a composition case. Done (`f6a8f200b`). Per the concept review, Azula Always Lies (identical target requirements in both modes) carries the swap probe with Epiphany.
-4. **Exact Scene re-scoring needs a packed batch or a replay, not viewer
-   JSON.** (Astra, taken.) Alternative: serialize the new public evidence into
-   `Observation` JSON and carry it through the Academy provider; passed over as
-   a wire commitment for an experiment that may be deleted.
-5. **Scene checkpoints declare what they support at admission**: self-play
-   training, vector and scalar evaluation, Academy serving. Search rollout
-   pools, `BeliefRows` and `recent_events` are refused with a typed error
-   (frontier comparison arms disable history and belief).
-6. **First slice is a playable Torch decision, not the full native schema.**
-   (Astra, taken; see Pass 1.) Alternative (kickoff): finalize all native
-   tables, both archive paths and public config first; passed over because a
-   miss in what an offer means would reopen every consumer.
+### 4. Equal-time comparison design (`experiments/tla_scene_throughput.py`) *(choice made for review)*
 
-## Astra's kickoff review (8 findings, all taken; detail in `03f3c1f9f`)
+- **Chosen:** Run a fresh paired L4 equal-time comparison of **optimized Scene vs v11** at `w64l2` BF16 on the **134-deck TLA frontier corpus** (`tla_frontier.corpus()`, open decklists — continuous with MTG-609's `tla_scene_parity.py` and exercising Scene's harder open-decklist `pool` nodes):
+  - **2 fresh Scene seeds + 2 fresh v11 seeds** on the same RunPod L4 hardware class, same commit, **`checkpoint_every=25`** (doubling checkpoint density over MTG-609's 50-update grid so equal-time pairs land within `≤ 5%` active time instead of leaving 700–970 s unused!).
+  - **Batch sizing choice (for review):** Default the paired equal-time runs to **`streams=16, collection_rows=16, learner_rows=16, minibatch_rows=None`** so the learning curve and per-row ms compare 1:1 with MTG-609's `tla_scene_parity` baseline; **however**, if Pass 1+3 L4 benchmarking shows that `streams=16` leaves the L4 mostly launch-bound for both families and a matched wider setting (e.g. `streams=64, collection_rows=64, learner_rows=64, minibatch_rows=64`) is clearly faster for both without hurting u100 learning, promote the matched wider setting for BOTH arms in Pass 4 (documented before launching Pass 4).
+  - **Evaluation (64 held-out TLA deals = 256 crossed games per matchup, >50 required):** Score using `manabot/eval/tla_trophy_deals.py` (`held_out_deal(0..63)` over `pools-v2/corpus.json` `held_out` split, closed decklists, Torch float32, Command-replayed):
+    1. **Equal-time H2H:** Each Scene seed's latest checkpoint at or before its matched v11 seed's `u200` and `u400` active training seconds (and vice versa if Scene finishes faster!).
+    2. **Equal-update H2H:** Scene `u400` vs v11 `u400` on each seed.
+    3. **Absolute strength curve:** Both Scene and v11 at `u100`, `u200`, `u300`, `u400` (plus the equal-time partner) vs `native-v4` heuristic (`trophy_heuristic("native-v4")`).
+- **Passed over:** Reusing R11 v11 controls (`40903`/`40904`) without fresh v11 runs. R11 controls only exported every 50 updates (leaving 700–970 s unused in R14's fixed-time readout) and ran on older hosts/commits. Fresh matched v11 runs cost only `~$1.50` total for 2 seeds on L4 and eliminate both confounds.
 
-Offers carry resolved operands; target arrows carry the consuming instruction span, not eligibility; viewer projection precedes interning; pending items carry effective instruction, public operands and visible progress (no registers or replacement ids); programs shared by content, storage coordinates never looked up; reader chosen once at admission with explicit recovery; each acting seat encoded once in a mixed game (all four `shared_space` callers: `eval/vector.py`, `sim/sim.py`, `sim/native_game.py`, `sim/search/flat_mc.py`); prove the representation before freezing tables. Also: each relation stored once, turn/phase on the prompt row, owner and controller separate, category sizes from native enums, speed is a measurement not a promise.
+## Source of truth
 
-## Design
+- **Prepared input contract:** `PreparedScene` / `SceneBatch` / `ProgramTable` in `manabot/scene/input.py` and native flat tables in `managym/src/scene/packed.rs`.
+- **Model & checkpoint contract:** `ScenePolicy` (`manabot/backends/torch/scene_policy.py`) and `scene_architecture()` (`manabot/scene/checkpoint.py`) — parameter names, shapes, and architecture receipt remain invariant.
+- **Throughput & strength evidence:** Etude run records (`training_seconds`, profiler phase medians per retained row, `sdpa_receipt.json`) and Command-replayed Etude evaluation tables on `held_out_deal(0..63)`.
 
-The Scene graph transition uses nodes for visible occurrences and edges for
-their relations, from the native viewer projection through Torch. The
-implementation is in `bc898a3ea`, `c878eefd1`, `758bb5229` and `3535350a4`.
-[Graph transformer research](graph-transformers.md) records the comparison
-that led to messages in every trunk block. The graph branch's verification
-at `257ae6ba7` covered 58 Scene tests, including batched and scalar parity,
-gradients in both directions, and the standing board links, plus 97 Rust
-observability tests and the public API check.
+## Affected surfaces and consumers
 
-The merge at `01721f141` passed 83 Scene tests, the pinned v11 replay, one
-engine Scene test and the public API check with the rebuilt debug extension.
+- **Engine (`managym`):** New `managym/src/scene/prepare.rs` (private `_ScenePreparer` registered via `setattr` on `managym._managym` in `managym/src/python/bindings.rs`; reuses `managym/src/policy_input/{slabs,readings}.rs`). No change to `managym/__init__.pyi`, `Observation`, `ObservationBatch`, or `PackedScenes` wire layout.
+- **Scene Python (`manabot/scene/input.py`, `manabot/scene/rows.py`):** `prepare_rows` delegates to `_ScenePreparer` (cached per `Vocabulary`); `PreparedScene` exposes `slab_type` for zero-copy grouped CUDA transfer in `manabot/backends/torch/arrays.py`. `manabot/scene/evaluation.py`, `manabot/scene/checkpoint.py`, and `manabot/training/state/training_setup.py` continue calling `prepare_rows` / `program_vocabulary` with zero API changes.
+- **Torch backend (`manabot/backends/torch/scene_policy.py`, `manabot/backends/torch/packed_gru.py`, `manabot/backends/torch/collection.py`):** Chunked `packed_gru`, `F.embedding` gather helper, contiguous `SceneInference.card_bank`, `_score_graph` compilation hook, `max_nodes` bucketed bound for `attend_jagged`.
+- **Training & evaluation (`experiments/tla_scene_throughput.py`, `experiments/reports/tla_scene_throughput.md`):** New L4 micro-bench + equal-time comparison experiment and report.
+- **Unchanged consumers verified to keep working:** Scalar & vector evaluation (`manabot/scene/evaluation.py`), mixed Scene/v11 games (`tests/eval/test_vector_eval.py`), Academy Scene serving (`managym/policy.py`), v11 training/evaluation (`ActorCritic`), and checkpoint admission (`manabot/scene/checkpoint.py`).
+- **Parallel tasks (zero-conflict design):** MTG-698 (card stats/types/evergreen columns) and MTG-699 (`w160l8+` scaling & Transformer encoder). Keeping `_ScenePreparer` column-driven and `ScenePolicy` parameter-invariant ensures clean merges; Pass 3 also spot-checks `w160l8` throughput for MTG-699.
 
-### Families and the fork
+## Absent and error states
 
-- A family owns space, native encoder, host preparation, model, checkpoint
-  writer and resume. A persisted record is decoded **once** at admission:
-  `policy_input: "scene"` selects Scene; `policy_input_version: 11` with no
-  family key selects v11; a record with neither keeps today's v1 rejection;
-  contradictory or unknown identifiers raise before any array is bound.
-  Cross-family warm start is refused by name.
-- v11 keeps its public config, `Prepared` identity, wire bytes, architecture
-  hash, readings, vocabulary and weights byte for byte.
-- Fork per layer, one dispatch point each, no family conditionals inside
-  encoders or models:
+- **Unadmitted program word or definition reference:** `_ScenePreparer` raises the exact same `ValueError("unadmitted Scene program word ...")` / `ValueError("unadmitted Scene definition reference ...")` as Python `Vocabulary.bind` / `expand_word`, so unreadable-game recovery (`GameOutcome="unreadable"`, `test_scene_trains_on_complete_tla_games`) behaves identically.
+- **Empty optional tables:** Decisions with 0 runtime programs, 0 long (>2) programs, 0 card definitions, 0 edges of a given kind, or 0 nodes of a given kind (e.g. no `Effect` nodes) produce valid empty slices (`shape=(0, ...)`) in the slabs without divide-by-zero or empty-tensor CUDA errors.
+- **`torch.compile` unavailable / non-CUDA / parity failure:** Compilation is strictly CUDA-only (CPU and MPS stay eager). If Inductor fails parity (`test_train_mode_collection_and_learner_agree_before_and_after_update` at `atol=2e-3` in BF16) or causes recompilations (`> 8` graph compilations over 10 updates), disable compiled training while retaining compiled inference (or revert compilation and record the exact failure in the report).
+- **L4 capacity / lost rental:** Etude runs use rolling saves and `max_attempts=2` on smoke; if RunPod L4 stock is unavailable, fall back to configured Vast/Modal/other L4 provider (or L40S only for matched-pair comparisons where both Scene and v11 run on identical hardware) and record provider/host CPU model in the report.
 
-| Layer | Shared, in neither deletion list | v11 | Scene |
-| --- | --- | --- | --- |
-| Engine | rules, viewer visibility authorities, `cards/tokens.rs`, printed program catalog, `ObservationBatch` container, `VectorEnv` stepping | `agent/observation_{layout,encoder}.rs`, `policy_input/` | `managym/src/scene/` |
-| Python | checkpoint container I/O, catalog rebinding, `Prepared` | `policy/prepare.py`, `policy/readings.py` | `manabot/scene/` |
-| Backends | attention blocks, `LiveTokens`/`CompactAttention`, packed GRU, `NameCandidateEncoder`, `DecisionMemory`, readouts, learner loops | `torch/{policy,facts,continuation,shared_effects}.py`, `mlx/policy.py` | `{torch,mlx}/scene_policy.py` |
+## Operational boundary
 
-- `Observation`'s viewer projections (`ContinuationFrame`, `effect_execution`)
-  feed Academy, LLM text and heuristics independently of v11 weights, so they
-  are **not** in the v11 removal set. Retiring v11 keeps the typed
-  last-supported-release error for old artifacts.
-- Shared-catalog embeddings and one attention stream are fixed at the Scene
-  family boundary; no v11 `ModelConfig` knob can switch them off.
+- **Per-row throughput target (L4, `w64l2`, BF16, 16-stream TLA frontier):**
+  - Baseline (pre-R14, `tla_scene_parity.md`): `7.84–7.97 ms/row` (`1.58×–1.98×` v11).
+  - Target: **`≤ 4.5 ms/row`** and **`≤ 1.15×` v11** active time per row on matched L4 hosts (host prep `< 0.08 ms/row`, collection fwd `< 1.0 ms/row`, learner fwd `< 0.8 ms/row`, learner bwd `< 1.1 ms/row`).
+- **Memory:** Peak CUDA VRAM `< 4 GiB` at `w64l2` (`< 10 GiB` at `w160l8` wide-batch spot check); host RSS flat across 400 updates (no growing slab/cache leak).
+- **Numerics:** CPU bitwise/float32 parity `≤ 1e-6` before and after fused Adam; CUDA BF16 collection-vs-learner parity `≤ 2e-3` before and after fused Adam; `behavior_log_ratio_selected_abs_max ≤ 1e-2`; zero nonfinite steps.
+- **Budget cap:** Whole Task paid spend **`≤ USD 18`** (well within the USD 25 autonomous cap):
+  - Pass 1 L4 re-timing + CUDA profile (Scene + v11, 10 updates each): `≤ USD 1.50`
+  - Pass 2/3 L4 optimization & `torch.compile` + wide-batch + `w160l8` ablation bench: `≤ USD 3.50`
+  - Pass 4 Equal-time comparison (2 Scene + 2 v11 runs to u400/matched budget on L4 + 10-update smoke): `≤ USD 10.00`
+  - Evaluation (64 held-out TLA deals): `$0` on local CPU/MPS (or `≤ USD 2.00` on `cpu32` if local wall time exceeds ~1 hour).
 
-### Converged Scene ontology (`scratch/redesign.md`)
+## Security and privacy
 
-Replaces the 9-node / 53-`PromptKind` / 56-`OfferRole` / 38-`EdgeRole` schema
-and the 2,478-line per-decision match in `scene/offers.rs` + `replacements.rs`:
+No authentication, credentials, outbound telemetry, untrusted user input, or deployment surfaces change. `lf security-review` is not required.
 
-- **4 closed node kinds:**
-  - **`Player`** (2): viewer and opponent (`life`, `is_viewer`, `active`,
-    `library_count`, `hand_count`, `mulligans`, `kept_opening_hand`) + floating
-    mana pool text. No `PlayerFact` badges.
-  - **`Object`**: any card, permanent, token, spell, revealed card, read, or
-    unseen deck `pool` entry in a zone (`zone`, `owner`, `controller`,
-    battlefield stats when in play, `rank`, `count: f32`).
-  - **`Effect`**: live non-card rules text — stacked abilities, waiting/delayed
-    triggers, continuous effects, resolving effects, and lightweight pile nodes
-    for multi-card offers (`ChoosePile` / `PartitionPiles`). Columns:
-    `viewer_controls`, `stack_depth`, `x`.
-  - **`Turn`** (always 1): game clock (`turn`, `phase`, `step`,
-    `step_after_passes`, `remaining`). The fixed nine-word rulebook is
-    removed in R12b (M5).
-- **Six edge kinds.** `answers` binds the holder to the target or choice.
-  Committed edges name their relationship with `AnswerLabel`. Offer edges
-  retain the original action slot and the offer text or amount. The other
-  kinds are `source`, `affects`, `attached`, `attacks`, and `blocks`.
-- **Native decision view.** The exhaustive `Decision` projection lives
-  in `managym/src/scene/`. The holder gets an `AskTerm` and live prompt text,
-  or a span of the consuming instruction for target choices. Unfocused offers
-  use a self-edge and multi-card offers point to an `Effect` pile. Academy's
-  widget and decision-surface migration remains deferred.
-- **Model & speed:**
-  - **Cached static `card_bank[def_id]` + flat packed Rust CSR batch** lands
-    first (before `pool` nodes add 40–50 extra nodes), eliminating per-forward
-    printed-text re-encoding and Python tuple churn in `input.py`.
-  - **`offered` edges flow through per-block edge messages** with an
-    `is_offered` bit and **separate degree normalization** (zero extra
-    attention tokens; trunk & value head see legality, castability, and piles;
-    full `Offer` nodes kept as fallback arm; drop `offered` edges for future
-    viewer-safe belief encoders).
-  - **Offer readout** uses concat/multiplicative interaction
-    `[h_from, h_to, e_binding, h_from * e_binding]`; **value head** reads
-    `(viewer_player, Turn)`.
-- **Stacking (`×N`), `count`, and `pool` nodes:**
-  - Every node carries `count: f32` with `+ log(count)`
-    augmented-key attention bias (jagged-SDPA compatible) and count-weighted
-    messages/pooling.
-  - `known_hand`, `known_library`, and open-decklist `pool` cards are emitted
-    as regular `Object` nodes (`no default hypergeometric prior hand nodes`;
-    read mass subtracted from `pool`).
-  - Card-belief predictors and counterfactual steering (read-sensitivity check
-    → sampled worlds → $\alpha$-curriculum) are deferred to a later Task.
+## Exclusions
 
-### Equivalence classes are engine infrastructure
+- Adding explicit card stats, types, or evergreen columns to Scene nodes (MTG-698).
+- Scaling Scene to `w160l8+` for full training or comparing Transformer vs GRU program encoders for playing strength (MTG-699) — Pass 3 only runs a cheap 5-update `w160l8` throughput spot check to verify our optimizations transfer to larger models.
+- MLX `ScenePolicy`, Search rollouts, Scene history/events, or Academy `DecisionView` migration (MTG-700).
+- Changing Scene's ontology, node/edge schema, checkpoint metadata, or RL algorithm hyperparameters (learning rate, damping, advantage filter).
+- Changing v11's architecture or shared `damped_policy.py` (unless Pass 2 proves host prep remains a bottleneck).
 
-Stacking reads managym's existing equivalence module, `managym/src/flow/interchangeable.rs` (fail-closed rules interchangeability; already folds action spaces with `fold_action_space`, `partition_interchangeable_permanents`, `deduplicate_interchangeable_targets`, and serves mana payment). Scene adds viewer indistinguishability on top, exposed natively so Scene stacking, Academy's "×N" display, and offer folding share one answer.
+## What goes
 
-### Sequence-length budget
+- **Replaced/removed in `manabot/scene/input.py`:** Per-scene Python `prepare_nodes` + `pack_nodes` + `ProgramRanges` hot path inside `prepare_rows` (replaced by Rust `_ScenePreparer`; `prepare_many`/`SceneInput` stays for probe/unit-test compatibility and cross-checking).
+- **Replaced/removed in `manabot/backends/torch/scene_policy.py`:**
+  - `SceneInference.printings: dict[int, Tensor]` and per-call `torch.stack` (replaced by contiguous `card_bank` tensor).
+  - Unchunked `packed_gru` call in `encode_program_tokens` (replaced by 64-step chunked `packed_gru`).
+  - Raw `tensor[idx]` reads of differentiable tables on CUDA (replaced by `gather_rows` using `F.embedding` under CUDA grad).
+  - GPU-side `message_weights` / `log_count` recomputation on `PreparedScene` forwards (precomputed on host in Rust).
+  - `node_lengths` tuple passed into CUDA `SceneBlock` forward (replaced by `num_games` + bucketed `max_nodes`).
+- **Must survive unchanged:** Every existing `tests/model/test_scene*.py` and `tests/training/test_scene_self_play.py` behavior, existing saved Scene checkpoints (`experiments/reports/tla_scene_parity.md` digests), v11 checkpoints and replays, `scripts/public_api.py check`, `tests/test_package_boundaries.py`.
 
-Per layer, attention costs about 2·n²·d and projections plus feed-forward about 20·n·d² (feed-forward width 8d), so quadratic cost only dominates past n ≈ 10·d (≈1,600 rows at d = 160). Levers, in order:
-1. Cached static `card_bank[def_id]` + flat packed Rust CSR batch (eliminates per-step printed-program transformer runs).
-2. `offered` edges in per-block messages (zero extra attention tokens for offers).
-3. Stacked nodes (`count: f32`, `+ log(count)` key bias).
-4. `pool` nodes only (no doubled prior hand nodes).
-5. Live-token jagged attention in BF16 on CUDA training; padded/bucketed forward for small-batch evaluation.
+## Passes
 
-### Viewer safety
+### Pass 1: Re-time post-R14 Scene vs v11 on L4 and capture CUDA kernel profile *(de-risking pass — could prove assumptions wrong)*
 
-Consult the seat-specific zone, reveal, last-known and decklist authorities
-before allocating anything. The chooser under player control gets that
-player's in-game information and no outside-game access.
-`Decision::library_inspection` names the owner and inspected set;
-`revealed_objects` gives an opponent choosing a pile only its face-up cards.
-Counts of distinct private programs and orders derived from hidden ids are
-leaks. During private targeting or scry the other seat sees the public pending
-item without private operands.
+- **What it builds:** A compact L4 profiling/timing harness in `experiments/tla_scene_throughput.py` that runs matched 10-update `w64l2` BF16 TLA runs for **post-R14 Scene** and **v11** on the **same L4 pod** (eliminating host variance), records per-row profiler phase medians (updates 2–10), captures a CUDA `torch.profiler` top-op breakdown (collection forward, learner forward, learner backward) plus `sdpa_receipt.json` (verifying FlashAttention dispatch on `multiplicity_keys` padded `head_dim=24`), and logs GPU utilization and peak VRAM.
+- **What it proves/falsifies:**
+  - Exact L4 speedup already achieved by R14 batched heads (`7.9 ms/row → ?`) vs matched v11 on the exact same GPU/CPU.
+  - Exact split of remaining time between host prep (`prepare_rows`), H2D transfer (`on_device`), `packed_gru` forward/backward, `indexing_backward_kernel`, `SceneBlock` attention/message-passing kernels, and Python/CUDA launch overhead.
+  - Confirms whether `multiplicity_keys` (`head_dim=24`) dispatches `_flash_attention_forward` on L4 or falls back to math/mem-efficient SDPA.
+  - Re-ranks Passes 2–3 if the real CUDA flamegraph reveals an unexpected hotspot.
 
-### Games with two families
+### Pass 2: Rust-native Scene host preparation + slab transfer + GPU kernel fixes
 
-- One native game; the family is chosen at decision time for the acting seat.
-  V11-only vectors use fused step-and-encode. Vectors with Scene step once,
-  group live slots by the acting policy, and encode each decision once.
-- Game settings that `shared_space` checks today (action limit, overflow
-  handling, include-own memory) are matched across arms and chosen at setup;
-  native offer order and truncation evidence are kept per seat; viewer memory
-  is captured from game start and each policy reads its configured history.
-- All four `shared_space` callers change or refuse: vector evaluation, scalar
-  `sim`, the native game child, and search (refused, confirm item 5).
-- Scene rows are built from the live viewer-safe position at the policy's
-  boundary, for scalar and vector routes alike; nothing is added to
-  `Observation::new`.
+- **What it builds:**
+  1. `managym/src/scene/prepare.rs` (`_ScenePreparer`) + contiguous dtype slabs (`slab_type` on `PreparedScene`), precomputed `forward_weight` / `reverse_weight` / `log_count`, and pre-bound static `card_bank`.
+  2. Unit tests verifying bitwise/float32 equivalence (`≤ 1e-6`) between Rust `_ScenePreparer` and Python `prepare_many` across TLA rollout rows, empty edge/node/program/card edge cases, and unadmitted token/definition error parity.
+  3. Chunked 64-step `packed_gru` (full BPTT), `F.embedding` CUDA gather helper (`gather_rows`), contiguous `SceneInference.card_bank`, and `max_nodes` bucketed bound (removing `node_lengths` tuple from CUDA `SceneBlock`).
+  4. CPU + CUDA equivalence tests (`test_train_mode_collection_and_learner_agree_before_and_after_update`, `tests/model/test_scene*.py`, `tests/training/test_scene_self_play.py`, `scripts/public_api.py check`, `tests/test_package_boundaries.py`).
+- **What it shows:** Local M4 Max host prep drops `> 10×`, and on L4 (same 10-update harness from Pass 1) host prep drops from `~0.88 ms/row` (coll) + `~1.35 ms/row` (lrn) to `< 0.08 ms/row`, `packed_gru` backward and `indexing_backward_kernel` time collapse, and reopened MTG-609 Scene checkpoints score identically.
+
+### Pass 3: `torch.compile` for Scene graph trunk + L4 ablation & scaling bench
+
+- **What it builds:**
+  1. Instance-bound `torch.compile(..., backend="inductor", dynamic=True)` wrapper around `ScenePolicy._score_graph` on CUDA (separately toggleable for inference vs training during benching, keeping `state_dict()`, checkpoints, and `deepcopy(ema)` untouched).
+  2. L4 ablation bench in `experiments/tla_scene_throughput.py` on one L4 pod (`≤ USD 3.50`) comparing:
+     - Eager post-Pass-2 Scene vs compiled-inference vs compiled-full Scene on the 16-stream `w64l2` workload (measuring ms/row, compile count, warmup time, `sdpa_receipt.json`, `behavior_log_ratio_selected_abs_max`, and CUDA fused-Adam parity).
+     - Matched wide-batch scaling arms (`streams=64, rows=64, mb=64` and `streams=128/256, rows=128/256, mb=128/256`) for both Scene and v11.
+     - One 5-update `w160l8` Scene spot check (informing MTG-699).
+  3. Promote every verified win (meets parity + zero recompile storm + net wall-time win) to Scene's default CUDA execution path.
+
+### Pass 4: Equal-time comparison against v11 on L4 (64 held-out TLA deals) + report
+
+- **What it builds:**
+  1. Commit the opening prediction paragraph in `experiments/reports/tla_scene_throughput.md` before scoring: question, numeric prediction (equal-time H2H score, active-time ratio `≤ 1.15×` v11, and `native-v4` curve on 64 held-out deals), refuting result, and cost cap.
+  2. Launch the paired L4 runs (`2 Scene seeds + 2 v11 seeds`, `w64l2` BF16, `checkpoint_every=25`, `400` updates or matched active-time budget so equal-time checkpoints exist within `≤ 5%` active time for every milestone) via Etude, verify clean rental deletion, and record exact launcher cost once.
+  3. Evaluate all equal-time pairs, equal-update `u400` pairs, and `u100/u200/u300/u400` vs `native-v4` on **64 held-out TLA deals** (`held_out_deal(0..63)`, 256 crossed games per pair, Command-replayed, whole-deal 95% bootstrap intervals).
+  4. Write the complete report in `experiments/reports/tla_scene_throughput.md` (before/after L4 phase table, `torch.compile` and wide-batch ablation table, equal-time and equal-update scores, held-out `native-v4` curves, replay/error/cutoff receipts, and launcher cost).
+
+## Demo and acceptance check
+
+**Local acceptance check (headless, runs after Pass 2/3 without a GPU):**
+```bash
+uv run python -m pytest -qs tests/model/test_scene_vector.py tests/model/test_scene_checkpoint.py tests/training/test_scene_self_play.py tests/test_package_boundaries.py && uv run python scripts/public_api.py check
+```
+Expected: all Scene preparation, checkpoint, parity, self-play, and boundary tests pass with zero warnings/errors, and `public_api.py check` reports zero surface changes.
+
+**End-to-end L4 throughput & equal-time demo:**
+```bash
+uv run etude check experiments/tla_scene_throughput.py
+uv run etude report experiments/tla_scene_throughput.py --source r2://manabot/jobs
+```
+Expected: `etude check` validates the benchmark and equal-time comparison jobs offline; the generated report and `experiments/reports/tla_scene_throughput.md` show:
+1. Side-by-side L4 per-row phase timings (pre-R14 baseline → post-R14 → post-Rust-prep+kernels → post-`torch.compile` vs matched v11) with Scene `≤ 1.15×` v11 active time/row.
+2. Equal-time and equal-update head-to-head scores and `native-v4` curves across 64 held-out TLA deals with 100% Command-replayed games, whole-deal 95% CIs, checkpoint digests, and total spend within cap.
 
 ## Done when
 
-1. **Offers.** In `flow/mana/tests/manual_payment/coupled_boards.rs` (cost {1},
-   pool red+green) the two spend offers have different rows; likewise two units
-   of one color with different spending restrictions, and the two `ChoosePile`
-   offers. Permuting offers permutes scores and the selected native action is
-   unchanged.
-2. **Mode-to-target swap** (Azula and Epiphany). On a legal pair where both creatures qualify for
-   both modes and only the bindings are exchanged: each target's node differs
-   after edge exchange by the instruction it receives. With distinguishable
-   creatures the spell's node differs too. Blanking the edge instruction
-   makes the exchanged bindings equivalent. Bumi (including zero modes)
-   passes as a composition case. The pre-graph supervised comparisons fell
-   short of the 95% criterion across seeds on held-out boards and printings.
-   The graph branch verifies the binding and its gradient. The learning
-   comparison belongs to the self-play experiment in Pass 4.
-3. **Pending at priority.** With a real choice between pass and another
-   action, and two pending items present, varying one visible occurrence (a
-   delayed trigger's body, its predicate alone, a prepared-spell copy's
-   program, an inline trigger, a spell's target) changes the prompt/target
-   representation, relative legal logits and value at fixed weights, with a
-   nonzero gradient along that occurrence's own path. Blanked pending text is
-   the control. Firing or expiring the watcher leaves the right item.
-4. **Viewer pairs.** Two legal states with equal public history, choices and
-   counts but different unseen printings (face-down pile, closed hand/library,
-   face-down exile) give the uninformed seat an identical complete input (text
-   payload, row order, memory, action alignment); the entitled seat, and
-   everyone after a reveal, sees a difference. Swapping equal public copies or
-   renumbering internal objects changes nothing.
-5. **Decision coverage.** Each of the six `effect-execution-v8` pairs, built
-   from the live Rust fixture, differs in the named row or edge the decision
-   uses (selected object, remaining target, completion event, counter cause,
-   token count, departed source power), not merely somewhere in a blob. Plus:
-   prevent-then-double versus double-then-prevent (4 versus 5 damage) through
-   resolution; a multi-block assignment advanced through damage with blockers
-   permuted; hybrid pairing; Uncle's Musings payments of equal total and
-   different colors; prepared Soul Tether + Codie copy; Omen/Adventure/back
-   face; Bolt Bend over two Invokers; Earth Rumble.
-6. **Text identity.** Printed and inline encodings of the same content embed
-   identically; reordered definitions, a newly added card and an unseen
-   categorical word behave as the admission rule declares.
-7. **Families.** A pre-change v11 checkpoint and archive open, resume,
-   reproduce the pinned pilot (after the declared modes break) and serve through Academy. A Scene
-   checkpoint saves, reopens and scores the same packed
-   row after leaving the process. (MLX Scene model and parity deferred out of this Task.)
-8. **Head to head.** Scene plays v11 on paired TLA deals in both seatings
-   through the real evaluation child; scalar and mixed vector scores agree for
-   the same seat and native decision; the recorded action maps back to that
-   decision; a live Academy choice goes through the provider.
-9. **Measured cost.** Encode, preparation, forward/backward and whole-update
-   time against v11 on CUDA (L4) under one workload, precision and
-   optimization setting, with p50/p95 live rows and text lengths, cache
-   behavior and overflow counts on the frontier recipe's capacities (128 cards
-   per player, 64 offers). No target ratio is promised and no default changes
-   from a speed probe or supervised label.
-10. `scripts/public_api.py check`, package boundaries, release and report
-    helper tests pass; the deletion list for each family is written down.
+Derived from `ml-research` `GOAL.md` (verified playing strength and faster learning at declared cost) and MTG-697:
 
-## R14 review evidence
-
-The R13 review at `e4fb564e3` verified all five R12d targets. The frozen u400
-prediction failed on training time, with both scores clearing 45%. R14 used
-the headless choices to batch the heads and score the latest checkpoints
-inside the v11 active-time budgets.
-
-- The main sync at `191913c5b` shares the attachment lookup between standing
-  Auras and pending entries. The Radiant Restraints and isolated recovery
-  tests passed.
-- The 16-decision chunk now invokes each projection and readout once.
-  CPU time fell 24–27% on identical rows across the two retained checkpoints.
-  Scalar scores were identical and the batched values and legal scores agreed
-  within `1e-6`. Full-update L4 timing remains unmeasured.
-- Under the matched v11 budgets, Scene 50903 u150 scored 19/64 and Scene
-  50904 u200 scored 32/64. All 128 games passed Command replay. The
-  paired-deal intervals, unused time and CPU timing are in the report.
-  [Parity report](../experiments/reports/tla_scene_parity.md)
-
-## Recent passes
-
-- **R11 (training complete, `2151e94cf`).** Scene 40904 u400: 17/64 vs v11 u400
-  (whole-deal 95% CI 17.2–34.4%), 31/32 vs own u50, 0/32 vs heuristic; 1.20× v11
-  active time. These measure the pre-R12 architecture (identity dropout and the
-  same version-counter cache). [R11 report](../experiments/reports/tla-scene-v11-medium-rerun.md#launch-record).
-- **R12c** (`7106af1ab`): L4 parity failed after fused Adam; rental deleted, no
-  u400 submitted. [Report](../experiments/reports/tla_scene_parity.md#launch-record).
-- **R12d** (`0ebc997d0`, `74dcac09c`). Frozen inference scopes own pooled
-  printing vectors. Synced counter payments, CPU fused-Adam parity, L4 BF16
-  parity and u10 Command replay passed.
-- **R13 report** (`33a21a0f1`). Both u400 seeds cleared the 45% v11 score
-  target at 30/64 and 39/64. Both exceeded 1.5× control active time at 1.981×
-  and 1.575×. All 320 crossed games passed replay.
-  [Parity report](../experiments/reports/tla_scene_parity.md)
-- **R13 ML review** (`e4fb564e3`): verified R12d and set the R14 targets.
-- **R14** (`92d870649`, `daa63df75`): sync, batched Scene scoring and the fixed-time readout; ML review `127c1083e` met all three targets.
-- **R15** (`5ece5d18b`). The standing worker selects and records a shared Torch device for Scene deals, Scene refuses unusable learner milestones, and scorer identity binds Scene inference sources. [Evidence](questions.md#r15-implementation-evidence). Review `a14648cdd`: 3/4 targets met; the shared `play_deals` default still fails mixed matches (G1, R16).
-- **R16** (`22dd305b4`). Automatic batch play routes and records each deal's device, and both scalar callbacks use the match's scoring cache. The retained mixed and v11-only deals replayed on Torch/MPS and MLX in one wave. Review `0c2bb3766` met all four targets and identified the champion admission failure that R17 closes. [Evidence](questions.md#r16-implementation-evidence)
-
-## Salvage from `jack/mtg-609-v11-joins-archive` (PR #701, closed)
-
-Kept: printed catalog enumeration, per-table archive column widths, the
-counterexample position constructors. Not carried: `explicit_joins`,
-`program_role`, `asks`, `retained_programs`, frame join fields, cross-record
-correspondence checks. They need no successor.
-
-## Family deletion inventory
-
-- **Retire Scene.** Delete the native `managym/src/scene/` directory and its
-  private `Env` / `VectorEnv` registration and Scene row bindings in
-  `managym/src/python/`, `agent/env.rs` and `agent/vector_env.rs`. Remove
-  `manabot/scene/`, the Torch `scene_policy.py` and Scene checkpoint receipt
-  and loader branches, the Scene evaluation reader, and Academy's Scene session
-  and `managym/policy.py` live projection hook. Remove Scene recipe settings, probes and fixtures
-  and collapse the rollout and evaluation input interfaces to v11. Keep
-  installed catalog tokens, native action metadata, captured decision
-  evidence, and historical reports and checkpoints.
-- **Retire v11 after public deprecation.** Delete the Rust v11 policy encoder,
-  layout and CSR record machinery under `agent/` and `policy_input/`, the
-  fused Python buffer bindings, and the v11-only native record vocabulary and
-  memory columns. Remove Python v11 `ObservationSpace` / `ObservationSelection`,
-  readings and packed-field preparation, the v11 rollout and evaluation
-  readers, and v11-only Torch policy modules and MLX policy loader. Port or
-  retire dependent search, belief and memory readers and the published
-  library entry points first. Keep authoritative action spaces, viewer
-  `Observation` and its continuation, effects and event projection, Commands,
-  replay, shared catalog and lookup keys, the `Prepared` handle and shared
-  training/device interfaces. Frozen v11 artifacts keep their bytes and get a
-  typed last-supported-release admission error.
-
-Each removal includes the family registration branches at checkpoint,
-recipe, evaluation and scalar admission. Both routes already share the
-decision settings and recording, but deleting v11 also requires a public
-library migration and accounting for these v11 consumers.
-
-## Deferred findings
-
-- **Scene history (concept review Q4a):** Arena shows a log and the last play; v11 can read decision memory and history events, Scene refuses both. Separate Task: decide whether recent events become nodes, edges on existing nodes, or stay out. The frontier sets neither decision-memory capacity nor an event-history model in either comparison arm.
-
-- **Card-belief & counterfactual steering experiment (MTG-659 follow-up):**
-  attach learned hand/deck predictors as fractional `Hand`/`Pool` reads (`pool
-  -= read`); run read-sensitivity check (reveal true hand to a frozen policy)
-  and sampled worlds first, then $\alpha$-curriculum / truthful-hint training
-  only if read sensitivity shows a lever to steer.
-- Migrating Academy `DecisionSurface` / inspector, LLM text and
-  `heuristic/choices.rs` onto `DecisionView` / Scene: separate Task after Scene
-  vs. v11.
-- Moving engine answer storage into one unified `Answer` list on holders:
-  separate Task.
-- Search and belief support for Scene checkpoints (drop `offered` edges for
-  viewer-safe belief encoding): separate Task after the comparison.
-- MLX Scene model and Torch–MLX parity: separate Task after the comparison.
-- Publishing the family selector on `ObservationConfig`: decided at the release
-  that retires one family.
-- **Printed-frame columns** (mana value, cost, printed type columns): File
-  Task — one-factor learnability test after R12c (review Q1b).
-- **Sideboard projection** (Pop Quiz / Learn needs the viewer's disclosed
-  inventory; preserve the controlled-player Learn fixture): File Task — no
-  Pop Quiz in frozen TLA mains, so it does not affect this comparison.
-- **Shared Torch primitives on v11 retirement** (review, Drop for now): Scene
-  now uses `ProjectionLayer` and `layer_init` from v11's `policy.py`; the v11
-  deletion inventory must keep them with the GRU and attention helpers.
-  Recorded in the inventory note above when v11 retirement is planned.
-- **CUDA timing of batched R14 scoring** (both families on the same retained frontier rows, same weights, BF16 collection and learner checks): File Task — only needed if a decision depends on Scene's CUDA speed; v11 stays the default.
-- **Equal-time training comparison beyond the readout** (a new paired run
-  timed by budget rather than updates): File Task if R14's readout and batching
-  change the picture; not needed for this Task's Done when.
-- **Viewer-only belief input** (strip offered edges, offer-created nodes and
-  spans before message passing; compare states with different private legal
-  sets): belongs to MTG-659.
-- **Academy deck tracker "unseen" label** (R18 review, File Task): opponent-open
-  view sums published `unseen_counts` and labels it "unseen"
-  (`deck-tracker.ts:203`, `DeckTracker.svelte:37`); after Telepathy it would
-  show 40. Specify the displayed quantity for open, remembered and replayed
-  hands and test them together; unchanged on this branch.
-- **Equal-time learning / CUDA batched-scorer throughput** (R18 review, File
-  Task): same-row CUDA measurement and closer checkpoint spacing with paired
-  deals; v11 remains default.
+1. **Measured post-R14 and optimized L4 throughput against v11:** Matched single-pod L4 phase timings (encode, host prep, collection forward, learner forward, learner backward, whole active update in ms/retained row) and CUDA kernel/SDPA receipts are recorded for post-R14 Scene, optimized Scene, and v11 on the same 16-stream TLA workload, plus wide-batch (`64–256`) and `w160l8` spot-check timings.
+2. **Throughput gap closed:** Optimized Scene achieves **`≤ 1.15×` v11** active training time per retained row on matched L4 hardware (or, if a hard architectural floor remains after closing host prep, `packed_gru`, `F.embedding`, and `torch.compile`, that floor is pinpointed to specific CUDA kernels with measured ms/row).
+3. **Behavior-preserving parity:** Existing Scene checkpoints reopen and score identically within float32/BF16 tolerance; CUDA BF16 collection-vs-learner parity (`atol=2e-3`) holds before and after fused Adam; zero nonfinite steps or unreadable-game regressions.
+4. **Equal-time comparison on 50+ held-out TLA deals:** Fresh paired L4 Scene and v11 runs with `checkpoint_every=25` are scored at equal active training time (`≤ 5%` time gap), equal updates (`u400`), and against `native-v4` across **64 held-out TLA deals** (256 crossed games per pair), with 100% valid Command replays and whole-deal 95% bootstrap intervals in `experiments/reports/tla_scene_throughput.md`.
+5. **Clean integration:** `scripts/public_api.py check`, `tests/test_package_boundaries.py`, and the Scene unit/integration suites pass, with zero representation/schema changes that conflict with MTG-698 or MTG-699, and total rental spend recorded once within the USD 18 cap.

@@ -1447,3 +1447,23 @@ including mixed Scene/v11 replay, Telepathy and rolling resume. After correcting
 the score assertion, all three entry-choice scenarios passed. The eight Academy
 checks and three import-boundary and slot-scatter checks passed. The public
 API snapshot matched.
+
+
+## MTG-697 kickoff probes and assumptions (2026-12-03)
+
+### Local probe evidence (`50dd3c8fa9`, M4 Max CPU, Torch 2.15.0)
+- **Catalog & rollout dimensions** (`tla_frontier` 134-deck open-decklist corpus, `streams=4, 599 rows`, 16-row chunks):
+  - Vocabulary: `4,128` words, `1,727` printed definitions, `2,982` unique printed programs (`p50=46`, `p95=149`, `max=1,155`, `921` programs `> 64` tokens).
+  - Per decision: `nodes mean=63.5 (p50=63, p95=86)`, `edges mean=8.0 (E/N=0.13)`, `offers mean=2.9`.
+  - Per 16-row chunk: `unique_cards mean=46.1`, `card_gru_steps p50=622, max=622`, `rt_gru_steps p50=68, max=624`.
+  - Zero-index repeat rates: `edge_label==0: 88.2%`, `edge_literal==0: 70.4%`, `edge_span==0: 60.4%`, `printed_text==0: 6.2%`.
+- **Host preparation (`prepare_rows`, M4 Max):** `0.173 ms/row` inference, `0.269 ms/row` learner (`bind_rows=0.177`, `prepare_card_batch=0.105`, `pack_nodes=0.008`). `cProfile` over 1,280 rows recorded 2.3M Python calls (`prepare_nodes`: 63% including 4,590 per-scene `read_numeric` calls; `prepare_card_batch`: 28% including `prepare.py:pack()` looping 622 steps in Python). Note `damped_policy.py:350-360` times `admitted.rows` inside `track("Forward and loss")`, so RunPod EPYC's ~5.1× slower single-thread CPU accounts for ~1.35 ms/row of Scene's reported `1.71 ms/row` learner forward.
+- **Batch amortization (`16` vs `64` rows, M4 Max CPU):** `unique_cards` stays `37 → 37`; `card_gru` drops `0.422 → 0.104 ms/row` (4.06×), total learner fwd+bwd drops `3.71 → 1.34 ms/row` (2.77×), inference fwd drops `0.879 → 0.365 ms/row` (2.41×).
+- **Killed optimization:** Hoisting `self.source`/`self.target` to `[N, D]` in `SceneBlock` would compute `63.5` rows instead of `8.0` (`E/N=0.13`), increasing matmul FLOPs ~8×. Dropped.
+- **`torch._dynamo.explain`:** `encode_program_tokens` breaks at `packed_gru` (`nn.GRU`); `encode_batch + readout` has zero non-SDPA graph breaks, but `SceneBlock.forward` passing `lengths: tuple[int, ...]` would trigger per-batch tuple guards under `torch.compile(dynamic=True)` unless replaced with `num_games: int` and a bucketed `max_nodes: int` upper bound.
+
+### Reversible choices made for `ml-review`
+1. **Rust `_ScenePreparer` with contiguous dtype slabs** (`managym/src/scene/prepare.rs`) over pure Python/NumPy optimization in `manabot/scene/input.py`, keeping column layout dynamic so MTG-698 merges cleanly.
+2. **Leave shared `damped_policy.py` untouched** (no learner-side prefetcher change) unless Pass 2 L4 profiling shows host prep remains >5% of active update time, avoiding a shared-training CUDA+MLX obligation.
+3. **Fresh paired L4 equal-time comparison** (2 Scene + 2 v11 seeds, `checkpoint_every=25`, 134-deck TLA frontier corpus, 64 held-out TLA deals via `tla_trophy_deals` = 256 crossed games/pair) over reusing R11 v11 controls (50-update spacing, cross-host variance). Defaulting matched batching to `streams=16, rows=16` for 1:1 MTG-609 continuity unless Pass 1+3 shows a wider matched setting (`streams=64, mb=64`) is decisively better for both families.
+4. **Budget ceiling:** `≤ USD 18` total across Passes 1–4 (inside the USD 25 autonomous limit).
