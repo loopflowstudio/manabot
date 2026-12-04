@@ -8,6 +8,7 @@ The acting opponent's retained prior supplies the likelihood of each branch.
 from collections import defaultdict
 from collections.abc import Callable, Sequence
 from dataclasses import dataclass, field
+import json
 
 import numpy as np
 
@@ -189,7 +190,7 @@ def mirror_tree(
         commands += len(edges)
         deepest = ply
         frontier = []
-        histories: dict[tuple[int, int | PublicCommitment | None, str], int] = {}
+        histories: dict[tuple[int, int | PublicCommitment | None, str, str], int] = {}
         can_expand = (budget is None or commands < budget) and ply < depth
         for start in range(0, len(edges), 256):
             check()
@@ -269,10 +270,19 @@ def mirror_tree(
                     assert snapshot is not None
                     frontier.append((index, snapshot))
                     if pool_hero:
-                        view = snapshot.restore(restore).semantic_viewer_state_hash(
-                            viewer
-                        )
-                        key = (ancestor.history, seen, view)
+                        branch = snapshot.restore(restore)
+                        view = branch.semantic_viewer_state_hash(viewer)
+                        # The semantic offers bind actions in order. Exclude the
+                        # frame revision and every opponent-private decision frame.
+                        legal = ""
+                        if actor == viewer:
+                            frame = DecisionFrame.from_json(
+                                branch.semantic_decision_frame_json()
+                            )
+                            legal = json.dumps(
+                                frame.offers, sort_keys=True, separators=(",", ":")
+                            )
+                        key = (ancestor.history, seen, view, legal)
                         child.history = histories.setdefault(key, len(histories))
                         assert ancestor.prior is not None
                         child.world = ancestor.world
