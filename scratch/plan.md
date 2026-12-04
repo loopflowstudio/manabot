@@ -4,7 +4,7 @@
 
 - **Matched L4 throughput (met, `01c7b73f35`):** one L4, serial and alternating, warm median active ms per collected row at the 16-stream TLA recipe: pre-R14 Scene **4.431**, post-R14 eager Scene **3.202**, v11 **3.824** (**0.837×**; 0.809/0.860 by block order). Receipts in `experiments/reports/tla_scene_throughput.md`. This is the starting measurement for optimization.
 - **Playing-strength readout (met, sealed):** three admitted equal-time scores (55.5%, 52.0%, 51.6%), seed 60904 equal-update, all 19 `native-v4` points; seed 60903 lacks a u400 time partner and one equal-update leg (two causes recorded). Frozen; not rerun.
-- **Scene runtime optimization (`79eadadf9`, parity open):** chunk-wide readings are the default for packed Scene rows. L4 collection preparation fell 23–27% across six workloads. Active time fell in both blocks in five cells, with w160l8 at 64 rows inconclusive. The frozen checkpoint round-trip and original w64l2 RunPod L4 BF16 gate passed. A Colab L4 follow-up exceeded the value bound at both widths before Adam. A packed printing GRU repair passed w64l2 and left a w160l8 residual. Compilation, recurrence chunking, and attention packing stopped at their own parity gates.
+- **Scene runtime optimization (`79eadadf9`, promoted; two-width CUDA parity open):** chunk-wide readings are the default for packed Scene rows. L4 collection preparation fell 23–27% across six workloads. Active time fell in both blocks in five cells, with w160l8 at 64 rows inconclusive. The frozen checkpoint round-trip and original w64l2 RunPod L4 BF16 gate passed. A Colab L4 follow-up exceeded the value bound at both widths before Adam. A packed printing GRU repair passed w64l2 and left a w160l8 residual. Compilation, recurrence chunking, and attention packing stopped at their own parity gates.
 
 ## Direction (2026-12-04, Jack Heart, Task steer)
 
@@ -50,32 +50,50 @@ Done:
 
 - **12** `f21f9290c84e` and `0c1dc182dfb8` reran the Blackwell compile gates with the revised BF16 gradient tolerance and isolated compiler caches. Both w64l2 checks passed. The w160l8 compiled gradient and eager post-Adam value checks failed. The six timing cells remain unmeasured. Both rentals were deleted and the candidate retired.
 
-The Blackwell eager value gap after Adam and its compiled gradient gap
-before Adam break the premise that BF16 rounding tolerance alone admits
-the grid. Review and realign before building another CUDA candidate.
+Passes 9–12 each attributed part of the L4/Blackwell BF16 collection-vs-learner
+value gap (printing-GRU TF32, program-pool `index_add`) without a paired
+intervention that removes it at w160l8; the eager gap also recurs between
+attempts on one GPU class (an earlier Blackwell eager check passed both
+widths). The premise that BF16 rounding tolerance alone admits the grid is
+broken. Concept review `ed5d2d43d0` confirmed: compile retired, Scene stays
+eager, chunk-wide preparation stays the one preparer.
 
-### L4 parity follow-up
+## Blocked for a person (decision pass 3)
 
-Isolate program pooling with a reduction that keeps token order and
-gradients, paired with the frozen IEEE printing-GRU candidate. Compare
-the ordinary collection and learner forwards before and after fused Adam
-at both widths and repeat each forward so one coincidentally matching
-value does not certify the reduction. Run the same-host timing recheck
-on an idle L4 only after the 0.002 forward gate passes.
+The two-width L4 parity target has stayed unmet across four passes. It is an
+eager Scene on-policy defect (the critic differs between collection and
+learning at equal weights; stored values feed targets and advantages at
+`manabot/training/updates/targets.py:219–224`), not a property of any
+throughput candidate. Choose one:
+
+- **(a) Attribute it here** (review recommendation): repeated ordinary scores
+  on the existing two-position fixture, then fixed learner printings, then a
+  fixed-order span sum at `scene_policy.py:325–330` paired with the frozen
+  IEEE printing-GRU control. Shared-slot GPU spend; no new timing until both
+  widths pass before and after fused Adam.
+- **(b) Split it out:** file a Scene critic parity Task, ship this branch with
+  the chunk-wide preparer qualified as "w64l2 parity passed; w160l8 on-policy
+  parity open", and drop further CUDA candidates from MTG-697.
+- **(c) Revise the study contract:** loosen the 0.002 forward bound or narrow
+  to w64l2-only scope. Changes the declared parity requirement.
 
 ## Review targets
 
-- Both widths pass the ordinary collection-vs-learner gate on CUDA L4 BF16
-  at 0.002 for legal log-probabilities and values, before and after fused Adam,
-  with zero nonfinite steps; the report and ledger record the revision, GPU and
-  per-position errors.
-- The report names the operation that produced the pre-fix critic difference
-  (printing cache vs joint encoding, or a downstream block/critic op), with the
-  fixed-vector and grad-on/off control numbers.
-- After `sync` with main, `manabot/eval/tla_control.py` keeps main's per-control
-  target selection (`76532034d`) and latest-delivery behavior alongside this
-  branch's named-`TournamentRun` lookup; endpoint and superseding-delivery
-  tests pass.
+- **At sync (every choice):** after merging main's MTG-689 (`4c92fda1b4`,
+  Inductor default for the CUDA `Learner`, `learner.py:262`, `policy.py:762`),
+  the timing worker binds both arms to `eager_forward()` inside the child
+  (`experiments/tla_scene_timing.py:379`, arm serialization 522–530) and
+  records the execution mode in its receipt; a test shows the v11 arm takes
+  the eager path. Ordinary CUDA training follows main.
+- Every place the plan or report calls the chunk-wide promotion met carries
+  the outstanding two-width CUDA parity qualification.
+- Under (a): both widths pass the ordinary collection-vs-learner gate on L4
+  BF16 at 0.002, before and after fused Adam, repeated (both samples kept,
+  learner forward repeated), zero nonfinite steps, weight and input digests;
+  the report names the intervention that removes the w160l8 error.
+- Met at `ed5d2d43d0`, recheck after sync: main's per-control target
+  selection (`76532034d`) and latest delivery coexist with the
+  named-`TournamentRun` reader.
 
 ### Incomplete strength point accepted (headless, for `ship-review`)
 
@@ -109,6 +127,9 @@ Whole Task `≤ USD 18`. Use Etude's recorded commitment before quoting each tim
 8. Equal-time report unchanged except a dated optimization section; public API and package boundaries green.
 
 ## Deferred findings
+
+- **File Task (if wanted)** — comparison against today's compiled production v11: needs new matched runs and raw checkpoints (review `ed5d2d43d0`).
+- **Drop** — w64l2-only Blackwell compile microbenchmark: needs scope choice (c); w160l8 cells stay unmeasured (review `ed5d2d43d0`).
 
 - **Drop** — further retries or a replacement for deal 39: cannot answer the frozen question (review `63361beb5`).
 - **Drop** — attributing the 7c Blackwell w160l8 value mismatch (eager collection at the trial's post-step weights): only needed before retrying a kernel; no retry planned (review `d8e101f6a`).

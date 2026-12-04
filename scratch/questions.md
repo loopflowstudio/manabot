@@ -273,3 +273,12 @@ the stated numeric contract and needs an explicit decision.
   schedule test passed in 182.55 s (two CUDA skips). The scoped verifier
   from the pass start reached its 260-second limit during the native dev
   extension rebuild. The integration receipt is deferred to CI.
+
+## Decision pass 3 (blocked)
+
+- Scene two-width CUDA BF16 on-policy parity has missed for four passes;
+  it is an eager critic defect, not a throughput candidate's. Choose (a)
+  attribute here, (b) split into its own Task and ship qualified, or (c)
+  revise the 0.002 bound / narrow to w64l2. See `scratch/plan.md`.
+- `.lf/scratch/plan.md` in this checkout is MTG-597's plan, arrived through
+  main at `8936514ea0`; this Task's plan is `scratch/plan.md`.
