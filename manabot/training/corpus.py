@@ -14,7 +14,7 @@ from etude.train.tracking import TrainingRun
 
 from manabot.env.observation import ObservationSpace
 from manabot.model.writer_catalog import writer_catalog
-from manabot.policy.game_input import decision_input
+from manabot.policy.game_input import decision_settings
 from manabot.training.decks import deck_cards
 from manabot.training.update_metrics import (
     DECK_TABLE,
@@ -48,7 +48,7 @@ def log_corpus_setup(
         DECK_TABLE, deck_cards((p.deck for p in players), writer_catalog()), **clocks
     )
     space = collector.observation_space
-    settings = decision_input(space).settings
+    settings = decision_settings(space)
     row: dict[str, object] = {
         "max_actions": settings.max_actions,
         "action_overflow": settings.action_overflow,

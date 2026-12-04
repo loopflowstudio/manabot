@@ -33,7 +33,7 @@ class SceneCollection:
             return self.space.vector_rows(collector._env, rows)
 
     def record(self) -> RecordedScenes:
-        return self.space.record()
+        return RecordedScenes(self.space)
 
     def empty(self) -> SceneRows:
-        return self.space.empty()
+        return SceneRows((), self.settings.max_actions)

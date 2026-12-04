@@ -17,7 +17,7 @@ from manabot.verify.scene_modes import AZULA, announce, choices, choose, pay
 from manabot.verify.text_observation import priority_root
 import managym
 from managym._managym import _scene as observe
-from tests.fixtures.scene_nodes import enable_messages, offer_edges, offer_focus
+from tests.fixtures.scene_nodes import enable_messages, focused_target, offer_edges
 
 
 @pytest.mark.parametrize("encoder", ["transformer", "gru", "separate-gru"])
@@ -163,7 +163,7 @@ def test_owner_and_controller_columns_reach_the_scorer() -> None:
     )
     choose(env, "(Unsummon)")
     native = observe(env)
-    target = offer_focus(offer_edges(native)[0])[0]
+    target = focused_target(offer_edges(native)[0])
     packed = PackedScenes.from_scenes([native])
     node = packed.nodes[target]
     torch.manual_seed(609)

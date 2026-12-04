@@ -6,10 +6,8 @@ import pytest
 import torch
 
 from manabot.backends.torch.scene_policy import ScenePolicy
-from manabot.semantic.learning import TOKEN_KINDS
 from manabot.verify.scene_modes import choices, choose, pay
 from manabot.verify.text_observation import priority_root
-import managym
 from managym._managym import _Scene, _scene as observe
 from tests.fixtures.scene_nodes import (
     about,
@@ -30,10 +28,6 @@ def watchers(scene: _Scene) -> list[int]:
         for i, node in enumerate(scene.nodes)
         if node.kind == word("NodeKind", "Effect") and len(node.programs) == 4
     ]
-
-
-def variant(name: str) -> tuple[int, int]:
-    return TOKEN_KINDS["variant"], managym.catalog_token_value(name)
 
 
 @pytest.fixture(scope="module")
@@ -69,11 +63,11 @@ def priority_pair() -> tuple[_Scene, _Scene]:
         (watcher,) = watchers(scene)
         assert object_in(scene.nodes[about(scene)], "spell")
         body, predicate, frequency, expiry = scene.nodes[watcher].programs
-        assert body and variant("DelayedEvent::Whenever") in predicate
-        assert variant("TriggerCondition::Attacks") in predicate
-        assert variant(f"Actor::{who}") in predicate
-        assert frequency == [variant("DelayedFrequency::EachMatch")]
-        assert expiry == [variant("DelayedExpiry::UntilYourNextTurn")]
+        assert body and word("variant", "DelayedEvent::Whenever") in predicate
+        assert word("variant", "TriggerCondition::Attacks") in predicate
+        assert word("variant", f"Actor::{who}") in predicate
+        assert frequency == [word("variant", "DelayedFrequency::EachMatch")]
+        assert expiry == [word("variant", "DelayedExpiry::UntilYourNextTurn")]
         pair.append(scene)
     return pair[0], pair[1]
 
@@ -136,12 +130,12 @@ def test_death_watcher_fires_or_expires_beside_an_earthbent_land() -> None:
     land, blood = watchers(scene)
     earth_programs, blood_programs = (scene.nodes[i].programs for i in (land, blood))
     assert earth_programs[1] == [word("EventWord", "DiesOrIsExiled")]
-    assert blood_programs[1] == [variant("DelayedEvent::Dies")]
+    assert blood_programs[1] == [word("variant", "DelayedEvent::Dies")]
     assert blood_programs[2:] == [
-        [variant("DelayedFrequency::Once")],
-        [variant("DelayedExpiry::ThisTurn")],
+        [word("variant", "DelayedFrequency::Once")],
+        [word("variant", "DelayedExpiry::ThisTurn")],
     ]
-    assert earth_programs[-1] == [variant("DelayedExpiry::Never")]
+    assert earth_programs[-1] == [word("variant", "DelayedExpiry::Never")]
     watched = {a.source: a.target for a in scene.edges if answer(a, "watched")}
     assert columns(scene, watched[land])["power"] == 4
     assert columns(scene, watched[blood])["damage"] == 2

@@ -14,9 +14,9 @@ from tests.fixtures.scene_nodes import (
     answer,
     ask_text,
     columns,
+    focused_target,
     literal_parts,
     offer_edges,
-    offer_focus,
     printing,
     relation,
     resolve,
@@ -72,7 +72,7 @@ def test_ordering_two_ashroot_animists_binds_both_sources_and_targets() -> None:
     assert scores.shape == (2,) and scores.isfinite().all() and value.isfinite()
     placed: list[tuple[int, int]] = []
     for slot, offer in enumerate(offer_edges(order)):
-        (occurrence,) = offer_focus(offer)
+        occurrence = focused_target(offer)
         (operand,) = literal_parts(offer)
         assert position.actions[slot] == offer.offered == slot
         assert operand.word is None and not operand.text
@@ -120,7 +120,7 @@ def test_ordering_two_ashroot_animists_binds_both_sources_and_targets() -> None:
             pick = next(
                 choice.offered
                 for choice in offer_edges(target)
-                if printing(names, target, offer_focus(choice)[0]) == card
+                if printing(names, target, focused_target(choice)) == card
             )
             branch.step(pick)
         priority = observe(branch)

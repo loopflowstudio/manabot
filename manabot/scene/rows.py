@@ -61,12 +61,6 @@ class SceneSpace:
         """Academy supplies the complete live offer set."""
         return SceneRows.from_scene(scene, max(count, self.settings.max_actions))
 
-    def record(self) -> "RecordedScenes":
-        return RecordedScenes(self)
-
-    def empty(self) -> "SceneRows":
-        return SceneRows((), self.settings.max_actions)
-
     def configure(
         self, env: "RecordedVectorEnv", buffers: dict[str, np.ndarray]
     ) -> None:
@@ -99,8 +93,7 @@ class SceneSpace:
             slot: SceneReadFailure(site, message) for slot, site, message in errors
         }
         if failures:
-            failed = np.fromiter(failures, dtype=np.intp)
-            active[failed] = False
+            active[list(failures)] = False
             slots = slots[active[slots]]
         batch = PackedScenes.from_tables(tables)
         rows = tuple(
@@ -219,6 +212,11 @@ class SceneRows:
     @cached_property
     def action_counts(self) -> np.ndarray:
         return np.asarray([len(row) for row in self.action_metadata], dtype=np.int32)
+
+    def check_action_support(self) -> None:
+        counts = self.action_counts
+        if ((counts < 1) | (counts > self.action_capacity)).any():
+            raise ValueError("Scene offers exceed the admitted action support")
 
     def select(self, indexes: np.ndarray | slice) -> "SceneRows":
         scenes = (

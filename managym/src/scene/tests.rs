@@ -190,6 +190,23 @@ fn radiant_restraints_scene_links_the_chosen_player() {
     let attachment = EdgeKind::Attached.word();
     game.refresh_priority_actions(owner);
     let scene = project(&game).unwrap();
+    let pass = game
+        .action_space()
+        .unwrap()
+        .actions
+        .iter()
+        .position(|action| matches!(action, Action::PassPriority { .. }))
+        .unwrap();
+    let edge = offers(&scene).nth(pass).unwrap();
+    assert_eq!(edge.offered, Some(pass));
+    assert_eq!(
+        (edge.source, edge.target),
+        (scene.ask.holder, scene.ask.holder)
+    );
+    assert_eq!(
+        edge.literal,
+        [TextTerm::AnswerTerm.word(), TextTerm::PassPriority.word()]
+    );
     let [(aura, creature)] = links(&scene, attachment)[..] else {
         panic!("expected one attachment to a creature");
     };
@@ -221,8 +238,9 @@ fn radiant_restraints_scene_links_the_chosen_player() {
     let scene = project(&game).unwrap().admit().unwrap();
     assert_eq!(offers(&scene).count(), 2);
     let mut selected = None;
-    for offer in offers(&scene) {
-        let slot = offer.offered.unwrap();
+    for (slot, offer) in offers(&scene).enumerate() {
+        assert_eq!(offer.offered, Some(slot));
+        assert_eq!(offer.source, scene.ask.holder);
         let Action::ChooseTarget {
             target: Target::Player(seat),
             ..

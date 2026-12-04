@@ -1426,3 +1426,24 @@ untouched.
 
 Take the count contracts to ship-review. The Academy deck tracker label, CUDA
 throughput and equal-time training stay under Deferred findings in the plan.
+
+## Compress verification
+
+Kept the packed row layout and learned word order as the compatibility boundary.
+A Scene offer carries its text and one optional endpoint until projection assigns
+its native slot. Priority pass loops back to its holder. A choice among several
+cards can point to a pile node. The scalar, collection and Academy readers use
+the same existing decision settings and Torch checkpoint admission.
+
+On the rebuilt debug extension, Adaptive Automaton offered 61 creature types.
+All 61 literal references and learned edge bindings differed. Detective and
+Custodes had identical float32 scores on the seeded policy. The entry-choice
+test now checks that all candidate vectors reaching the actor differ, scores
+are finite, and the actor distinguishes choices when several are offered.
+The directed tests still step each selected native offer.
+
+Four native Scene tests passed. The first Python run passed 143 of 144 cases,
+including mixed Scene/v11 replay, Telepathy and rolling resume. After correcting
+the score assertion, all three entry-choice scenarios passed. The eight Academy
+checks and three import-boundary and slot-scatter checks passed. The public
+API snapshot matched.

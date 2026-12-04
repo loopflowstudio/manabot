@@ -16,38 +16,22 @@ type PolicySpace = ObservationSpace | SceneSpace
 type PolicyRows = ObservationSelection | SceneRows
 
 
-class DecisionInput[R](Protocol):
-    @property
-    def settings(self) -> DecisionSettings: ...
-
-    def decision_rows(
-        self,
-        engine: managym.Env | None,
-        observation: managym.Observation,
-        *,
-        blank_decision_memory: bool = False,
-    ) -> R: ...
+def decision_settings(space: PolicySpace) -> DecisionSettings:
+    if isinstance(space, SceneSpace):
+        return space.settings
+    return DecisionSettings.from_config(space.config)
 
 
-@dataclass(frozen=True)
-class V11Input:
-    space: ObservationSpace
-
-    @property
-    def settings(self) -> DecisionSettings:
-        return DecisionSettings.from_config(self.space.config)
-
-    def decision_rows(
-        self,
-        engine: managym.Env | None,
-        observation: managym.Observation,
-        *,
-        blank_decision_memory: bool = False,
-    ) -> ObservationSelection:
-        batch = encode_policy_batch(
-            self.space, [observation], blank_decision_memory=blank_decision_memory
-        )
-        return ObservationSelection(self.space, ((batch, 0),))
+def v11_decision_rows(
+    space: ObservationSpace,
+    observation: managym.Observation,
+    *,
+    blank_decision_memory: bool = False,
+) -> ObservationSelection:
+    batch = encode_policy_batch(
+        space, [observation], blank_decision_memory=blank_decision_memory
+    )
+    return ObservationSelection.from_batch(space, batch)
 
 
 class VectorReader(Protocol):
@@ -95,10 +79,6 @@ class VectorDecisions:
         return tuple(result)
 
 
-def decision_input(space: PolicySpace) -> DecisionInput[PolicyRows]:
-    return V11Input(space) if isinstance(space, ObservationSpace) else space
-
-
 def require_search_space(space: PolicySpace) -> ObservationSpace:
     if not isinstance(space, ObservationSpace):
         raise ValueError("Search does not support Scene checkpoints")
@@ -140,23 +120,22 @@ def game_input(*spaces: PolicySpace, seat_mana: bool) -> GamePolicyInput:
     """Resolve shared capacity and widen the encoder only when a v11 seat reads it."""
     if not spaces:
         spaces = (ObservationSpace(),)
-    settings = decision_input(spaces[0]).settings
+    settings = decision_settings(spaces[0])
     fields = ("max_actions", "action_overflow")
     if seat_mana:
         fields += ("mana_payment", "mana_floats")
     for space in spaces[1:]:
-        other = decision_input(space).settings
+        other = decision_settings(space)
         for field in fields:
             if getattr(other, field) != getattr(settings, field):
                 raise ValueError(
                     f"players have different observation layouts ({field})"
                 )
     v11 = [space for space in spaces if isinstance(space, ObservationSpace)]
-    if len(v11) != len(spaces) and any(
-        space.config.decision_memory_include_own for space in v11
-    ):
+    on_demand = len(v11) != len(spaces)
+    if on_demand and any(space.config.decision_memory_include_own for space in v11):
         raise ValueError(
             "players have different observation layouts (decision_memory_include_own)"
         )
     shared = shared_space(*v11, seat_mana=seat_mana) if v11 else None
-    return GamePolicyInput(settings, shared, shared is None or len(v11) != len(spaces))
+    return GamePolicyInput(settings, shared, on_demand)

@@ -17,9 +17,9 @@ from tests.fixtures.scene_nodes import (
     ask_terms,
     ask_text,
     columns,
+    focused_target,
     literal_parts,
     offer_edges,
-    offer_focus,
     printing,
     relation,
     resolve,
@@ -64,7 +64,7 @@ def test_manifest_dread_scores_both_inspected_cards() -> None:
     assert logits.isfinite().all() and value.isfinite()
     assert prepared.actions == (0, 1)
     for action, offer in zip(prepared.actions, offer_edges(scene), strict=True):
-        (card,) = offer_focus(offer)
+        card = focused_target(offer)
         (operand,) = literal_parts(offer)
         assert card == inspected[action]
         assert columns(scene, card)["zone"] == int(managym.ZoneEnum.LIBRARY) + 1
@@ -148,7 +148,7 @@ def test_turn_face_up_reveals_before_spending_and_keeps_the_permanent() -> None:
         if literal_parts(offer)[0].word == word("variant", "Action::TurnFaceUp")
     ]
     assert choices(env)[turn.offered].endswith(f"Turn {bear} face up for {{1}}{{G}}")
-    (focus,) = offer_focus(turn)
+    focus = focused_target(turn)
     (price,) = literal_parts(turn)
     assert price.text == cast_price
     assert printing(names, scene, focus) == bear

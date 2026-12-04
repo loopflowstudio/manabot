@@ -17,10 +17,10 @@ from tests.fixtures.scene_nodes import (
     answer,
     ask_text,
     columns,
+    focused_target,
     hand_counts,
     literal_parts,
     offer_edges,
-    offer_focus,
     printing,
     resolve,
     word,
@@ -113,7 +113,7 @@ def test_pop_quiz_scores_and_executes_discard_retrieval_and_decline() -> None:
             case managym.ActionEnum.LEARN_TAKE_LESSON:
                 (candidate,) = native.focus
                 lesson = outside[candidate]
-                (focus,) = offer_focus(offer)
+                focus = focused_target(offer)
                 assert printing(names, scene, focus) == lesson.name
                 assert columns(scene, focus)["zone"] == 0
                 assert columns(scene, focus)["viewer_owns"] == 1
@@ -143,7 +143,7 @@ def test_pop_quiz_scores_and_executes_discard_retrieval_and_decline() -> None:
             case managym.ActionEnum.LEARN_DISCARD:
                 (card_id,) = native.focus
                 card = hand[card_id]
-                (focus,) = offer_focus(offer)
+                focus = focused_target(offer)
                 assert scene.nodes[focus].definition == card.registry_key
                 assert operand.word == word("variant", "Effect::Discard")
                 assert (
@@ -162,7 +162,7 @@ def test_pop_quiz_scores_and_executes_discard_retrieval_and_decline() -> None:
                 )
                 discarded.add(card.characteristics.name)
             case managym.ActionEnum.DECLINE_CHOICE:
-                assert not offer_focus(offer) and not operand.text
+                assert offer.target == offer.source and not operand.text
                 assert operand.word == word("variant", "Action::Decline")
                 assert new_hand == {card.registry_key for card in hand.values()}
                 assert after.agent.zone_counts[managym.ZoneEnum.HAND] == hand_size
@@ -221,9 +221,9 @@ def test_bloodbending_learn_can_read_the_hand_but_neither_sideboard() -> None:
             word("variant", "Action::Decline"),
         ]
         assert {
-            printing(names, scene, offer_focus(offer)[0])
+            printing(names, scene, focused_target(offer))
             for offer in offer_edges(scene)
-            if offer_focus(offer)
+            if offer.target != offer.source
         } == {"Gray Ogre", "Island"}
         position = policy.prepare(scene)
         inputs.append(position)

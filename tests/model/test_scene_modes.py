@@ -28,10 +28,10 @@ from tests.fixtures.scene_nodes import (
     ask_text,
     columns,
     enable_messages,
+    focused_target,
     literal_parts,
     object_in,
     offer_edges,
-    offer_focus,
     pile_members,
     word,
 )
@@ -185,7 +185,7 @@ def test_priority_prompt_names_the_spell_that_would_resolve() -> None:
     assert about(scene) == scene.turn
     for spell in ("Opt", "Consider"):
         cast = choose(env, f"({spell})")
-        (card,) = offer_focus(offer_edges(scene)[cast])
+        card = focused_target(offer_edges(scene)[cast])
         definition = scene.nodes[card].definition
         assert definition is not None
         pay(env)

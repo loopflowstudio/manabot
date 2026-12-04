@@ -405,7 +405,7 @@ struct Projection<'a> {
     cards: HashMap<ObjectId, usize>,
     nodes: Vec<Node>,
     edges: Vec<Edge>,
-    offers: Vec<(Program, Vec<usize>)>,
+    offers: Vec<(Program, Option<usize>)>,
     turn: usize,
     holder: Option<usize>,
     ask_text: Program,
@@ -835,25 +835,18 @@ impl Projection<'_> {
         &mut self,
         node: usize,
         span: (usize, usize),
-        (kind, label): Relation,
+        relation: Relation,
         target: usize,
         slot: usize,
     ) -> &mut Edge {
-        self.edges.push(Edge {
-            source: node,
-            target,
-            kind: kind.word(),
-            span: Some(Span {
-                text: 0,
-                start: span.0,
-                end: span.1,
-            }),
-            slot,
-            label,
-            literal: Vec::new(),
-            offered: None,
+        let edge = self.edge(node, target, relation);
+        edge.span = Some(Span {
+            text: 0,
+            start: span.0,
+            end: span.1,
         });
-        self.edges.last_mut().unwrap()
+        edge.slot = slot;
+        edge
     }
 
     fn pile(&mut self, side: Option<Word>, members: &[usize], count: usize) -> usize {
@@ -895,24 +888,15 @@ impl Projection<'_> {
     ) -> Result<(), SceneReadError> {
         for (slot, target) in targets.iter().enumerate() {
             let requirement = requirements.get(slot).copied().unwrap_or(0);
+            let edge = self.bind_target(
+                source,
+                text,
+                requirement,
+                *target,
+                answer(AnswerLabel::Target),
+            )?;
             if let Some(amount) = amounts.get(slot) {
-                self.bind_target(
-                    source,
-                    text,
-                    requirement,
-                    *target,
-                    answer(AnswerLabel::Target),
-                )?
-                .literal
-                .extend(number(amount));
-            } else {
-                self.bind_target(
-                    source,
-                    text,
-                    requirement,
-                    *target,
-                    answer(AnswerLabel::Target),
-                )?;
+                edge.literal.extend(number(amount));
             }
         }
         Ok(())
@@ -1026,16 +1010,11 @@ pub(crate) fn project_with_offer_limit(game: &Game, limit: usize) -> Result<Scen
     }
     let offers = std::mem::take(&mut view.offers);
     debug_assert_eq!(offers.len(), actions.len());
-    for (action, (literal, targets)) in offers.into_iter().enumerate() {
-        let target = match targets.as_slice() {
-            [] => holder,
-            [target] => *target,
-            _ => unreachable!("each answer has at most one target"),
-        };
+    for (action, (literal, target)) in offers.into_iter().enumerate() {
         view.edges.push(Edge {
             kind: EdgeKind::Answers.word(),
             source: holder,
-            target,
+            target: target.unwrap_or(holder),
             span: Some(span.clone()),
             slot: view.ask_slot,
             label: None,
@@ -1132,13 +1111,13 @@ fn literal(term: Option<Word>, text: Program) -> Program {
     }
 }
 
-fn terms(parts: Vec<Program>) -> Program {
-    let mut literal = Vec::new();
-    for part in parts.into_iter().filter(|part| !part.is_empty()) {
-        if !literal.is_empty() {
-            literal.push(TextTerm::NextAnswerTerm.word());
-        }
-        literal.extend(part);
+/// Empty clauses contribute neither words nor a separator to the learned text.
+fn append_term(text: &mut Program, part: Program) {
+    if part.is_empty() {
+        return;
     }
-    literal
+    if !text.is_empty() {
+        text.push(TextTerm::NextAnswerTerm.word());
+    }
+    text.extend(part);
 }

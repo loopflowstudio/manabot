@@ -29,6 +29,7 @@ class Edge(Protocol):
     target: int
     literal: list[Word]
     span: Span | None
+    label: Word | None
     slot: int
 
     @property
@@ -84,8 +85,9 @@ def offer_edges(scene: _Scene) -> list[OfferedEdge]:
     return offers
 
 
-def offer_focus(edge: Edge) -> list[int]:
-    return [] if edge.source == edge.target else [edge.target]
+def focused_target(edge: Edge) -> int:
+    assert edge.target != edge.source
+    return edge.target
 
 
 def amount_on(edge: Edge) -> int | None:
@@ -194,6 +196,12 @@ def resolve(env: managym.Env) -> None:
     pay(env)
     for _ in range(2):
         choose(env, "Pass priority")
+
+
+def seeded_policy() -> ScenePolicy:
+    with torch.random.fork_rng(devices=[]):
+        torch.manual_seed(609)
+        return ScenePolicy(32, 4).eval()
 
 
 def enable_messages(policy: ScenePolicy) -> None:

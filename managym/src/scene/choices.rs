@@ -1,12 +1,12 @@
 //! Resolve each published action against the decision that offered it.
 use super::{
-    answer, inset_word,
+    answer, append_term, inset_word,
     instructions::effect_program,
     literal,
     nodes::EventWord,
     number, program,
     replacements::{exile_instead_of_graveyard, name_word},
-    terms, AnswerLabel, AskTerm, EdgeKind, EffectNode, Instructions, NodeData, ObjectNode, Program,
+    AnswerLabel, AskTerm, EdgeKind, EffectNode, Instructions, NodeData, ObjectNode, Program,
     Projection, Relation, SceneReadError, Span, TargetAmounts, TextTerm, Word,
 };
 use crate::{
@@ -241,11 +241,11 @@ impl<'game> Projection<'game> {
         profile: SpellProfile,
         role: Option<Word>,
         permission: Option<(&PlayGrant, PlayerId)>,
-    ) -> Result<(Vec<Program>, Vec<usize>), SceneReadError> {
+    ) -> Result<(Program, Option<usize>), SceneReadError> {
         let (definition, face) = default_content_pack()
             .spell_printing(&self.game.state[object], profile)
             .ok_or_else(|| SceneReadError::projection("missing offered face"))?;
-        let mut operands = vec![literal(role, program(&face.spell_effects)?)];
+        let mut operands = literal(role, program(&face.spell_effects)?);
         // The focus stays on the physical card, even when the offered back
         // face has its own catalog embedding and no spell instructions.
         let face_word = if profile == SpellProfile::BackFace {
@@ -254,16 +254,22 @@ impl<'game> Projection<'game> {
             inset_word(profile)
         };
         if let Some(word) = face_word {
-            operands.push(literal(Some(TextTerm::Face.word()), vec![word]));
+            append_term(
+                &mut operands,
+                literal(Some(TextTerm::Face.word()), vec![word]),
+            );
         }
         if let Some((grant, caster)) = permission {
             let cost = self.game.grant_cast_cost(grant, face);
-            operands.push(literal(
-                Some(TextTerm::Permission.word()),
-                self.permission_program(grant, caster, cost)?,
-            ));
+            append_term(
+                &mut operands,
+                literal(
+                    Some(TextTerm::Permission.word()),
+                    self.permission_program(grant, caster, cost)?,
+                ),
+            );
         }
-        Ok((operands, vec![self.card(object)?]))
+        Ok((operands, Some(self.card(object)?)))
     }
 
     fn cast_during_resolution(
@@ -350,17 +356,23 @@ impl<'game> Projection<'game> {
                 if let Some(cost) =
                     fixed.and_then(|cast| game.effective_spell_cost(player, *object, cast, None))
                 {
-                    operands.push(literal(Some(TextTerm::PayCost.word()), pips(&cost)?));
+                    append_term(
+                        &mut operands,
+                        literal(Some(TextTerm::PayCost.word()), pips(&cost)?),
+                    );
                 }
                 if cast.exile_instead_of_graveyard {
-                    operands.push(literal(
-                        Some(TextTerm::Permission.word()),
-                        exile_instead_of_graveyard()?,
-                    ));
+                    append_term(
+                        &mut operands,
+                        literal(
+                            Some(TextTerm::Permission.word()),
+                            exile_instead_of_graveyard()?,
+                        ),
+                    );
                 }
                 Ok((operands, focus))
             }
-            Action::Decline { .. } => Ok((vec![decline.clone()], vec![])),
+            Action::Decline { .. } => Ok((decline.clone(), None)),
             _ => Err(unsupported(action)),
         })
     }
@@ -433,7 +445,7 @@ impl<'game> Projection<'game> {
                     .iter()
                     .find(|paid| paid.mode() == *mode)
                     .ok_or_else(|| unsupported(action))?;
-                Ok((vec![tap_payment(*paid)?], vec![focus]))
+                Ok((tap_payment(*paid)?, Some(focus)))
             });
         }
 
@@ -451,17 +463,16 @@ impl<'game> Projection<'game> {
             .into_iter()
             .collect();
         self.offers(actions, |view, action| match action {
-            Action::PayCost { .. } => Ok((
-                vec![literal(Some(TextTerm::PayCost.word()), Vec::new())],
-                vec![],
-            )),
+            Action::PayCost { .. } => {
+                Ok((literal(Some(TextTerm::PayCost.word()), Vec::new()), None))
+            }
             Action::WaterbendTap { permanent, .. } => {
                 let options = payments.get(permanent).ok_or_else(|| unsupported(action))?;
-                let operands = options
-                    .iter()
-                    .map(|paid| tap_payment(*paid))
-                    .collect::<Result<_, _>>()?;
-                Ok((operands, vec![view.target(Target::Permanent(*permanent))]))
+                let mut text = Program::new();
+                for &paid in options {
+                    append_term(&mut text, tap_payment(paid)?);
+                }
+                Ok((text, Some(view.target(Target::Permanent(*permanent)))))
             }
             _ => view.permanent_ability_offer(action),
         })
@@ -491,7 +502,7 @@ impl<'game> Projection<'game> {
             self.ask_text = program(component)?;
         }
         self.offers(actions, |view, action| match action {
-            Action::SelectCard { object, .. } => Ok((vec![], vec![view.card(*object)?])),
+            Action::SelectCard { object, .. } => Ok((Vec::new(), Some(view.card(*object)?))),
             Action::ChooseMode { mode, .. } => {
                 let text = match component {
                     CostComponent::AnyOf(costs) => program(&costs[*mode])?,
@@ -509,12 +520,11 @@ impl<'game> Projection<'game> {
                     }
                     _ => return Err(unsupported(action)),
                 };
-                Ok((vec![text], vec![]))
+                Ok((text, None))
             }
-            Action::Decline { .. } => Ok((
-                vec![literal(Some(TextTerm::Decline.word()), Vec::new())],
-                vec![],
-            )),
+            Action::Decline { .. } => {
+                Ok((literal(Some(TextTerm::Decline.word()), Vec::new()), None))
+            }
             _ => Err(unsupported(action)),
         })
     }
@@ -546,24 +556,26 @@ impl<'game> Projection<'game> {
         self.offers(actions, |view, action| {
             let (role, focus) = match action {
                 Action::Decline { .. } => {
-                    let mut operands =
-                        vec![literal(Some(TextTerm::Decline.word()), declined.clone())];
+                    let mut operands = literal(Some(TextTerm::Decline.word()), declined.clone());
                     if payment.counters_on_decline.is_some() {
-                        operands.push(literal(Some(TextTerm::CountersOnDecline.word()), vec![]));
+                        append_term(
+                            &mut operands,
+                            literal(Some(TextTerm::CountersOnDecline.word()), Vec::new()),
+                        );
                     }
-                    return Ok((operands, vec![]));
+                    return Ok((operands, None));
                 }
-                Action::PayCost { .. } => (Some(TextTerm::PayCost.word()), vec![]),
-                Action::SelectCard { object, .. } => (None, vec![view.card(*object)?]),
+                Action::PayCost { .. } => (Some(TextTerm::PayCost.word()), None),
+                Action::SelectCard { object, .. } => (None, Some(view.card(*object)?)),
                 Action::WaterbendTap { permanent, .. } => (
                     Some(TextTerm::Waterbend.word()),
-                    vec![view.target(Target::Permanent(*permanent))],
+                    Some(view.target(Target::Permanent(*permanent))),
                 ),
                 _ => return view.permanent_ability_offer(action),
             };
-            let mut operands = vec![literal(role, paid.clone())];
+            let mut operands = literal(role, paid.clone());
             if payment.spends.is_some() {
-                operands.push(vec![TextTerm::OnceEachTurn.word()]);
+                append_term(&mut operands, vec![TextTerm::OnceEachTurn.word()]);
             }
             Ok((operands, focus))
         })
@@ -656,10 +668,9 @@ impl<'game> Projection<'game> {
         self.ask_term = Some(AskTerm::Mana);
         self.ask_text = pips(&activation.mana_cost)?;
         self.offers(actions, |view, action| match action {
-            Action::PayCost { .. } => Ok((
-                vec![literal(Some(TextTerm::PayCost.word()), Vec::new())],
-                vec![],
-            )),
+            Action::PayCost { .. } => {
+                Ok((literal(Some(TextTerm::PayCost.word()), Vec::new()), None))
+            }
             _ => view.permanent_ability_offer(action),
         })
     }
@@ -754,19 +765,19 @@ impl<'game> Projection<'game> {
                 return Err(unsupported(action));
             };
             let mana = choices.get(*mode).ok_or_else(|| unsupported(action))?;
-            Ok((vec![program(mana)?], vec![]))
+            Ok((program(mana)?, None))
         })
     }
 
     fn permanent_ability_offer(
         &mut self,
         a: &Action,
-    ) -> Result<(Vec<Program>, Vec<usize>), SceneReadError> {
+    ) -> Result<(Program, Option<usize>), SceneReadError> {
         let (role, body, focus) = match a {
             Action::TapForMana { permanent, .. } => (
                 Some(TextTerm::Tap.word()),
                 vec![],
-                vec![self.target(Target::Permanent(*permanent))],
+                Some(self.target(Target::Permanent(*permanent))),
             ),
             Action::ActivateAbility {
                 permanent,
@@ -789,21 +800,21 @@ impl<'game> Projection<'game> {
                 } else {
                     source
                 };
-                (Some(TextTerm::ActivateAbility.word()), body, vec![focus])
+                (Some(TextTerm::ActivateAbility.word()), body, Some(focus))
             }
             _ => return Err(unsupported(a)),
         };
-        Ok((vec![literal(role, body)], focus))
+        Ok((literal(role, body), focus))
     }
 
     pub(super) fn offers(
         &mut self,
         actions: &[Action],
-        mut read: impl FnMut(&mut Self, &Action) -> Result<(Vec<Program>, Vec<usize>), SceneReadError>,
+        mut read: impl FnMut(&mut Self, &Action) -> Result<(Program, Option<usize>), SceneReadError>,
     ) -> Result<(), SceneReadError> {
         for native in actions {
-            let (parts, targets) = read(self, native)?;
-            self.offers.push((terms(parts), targets));
+            let offer = read(self, native)?;
+            self.offers.push(offer);
         }
         Ok(())
     }
@@ -812,12 +823,12 @@ impl<'game> Projection<'game> {
         self.ask_term = Some(AskTerm::Modal);
         self.offers(actions, |_, action| {
             Ok((
-                vec![match action {
+                match action {
                     Action::ChooseMode { mode, .. } => effect_program(&modes[*mode])?,
                     Action::Decline { .. } => literal(Some(TextTerm::Decline.word()), Vec::new()),
                     _ => return Err(unsupported(action)),
-                }],
-                vec![],
+                },
+                None,
             ))
         })
     }
@@ -825,7 +836,7 @@ impl<'game> Projection<'game> {
     fn announce_x(&mut self, actions: &[Action]) -> Result<(), SceneReadError> {
         self.ask_term = Some(AskTerm::X);
         self.offers(actions, |_, action| match action {
-            Action::ChooseMode { mode, .. } => Ok((vec![program(mode)?], vec![])),
+            Action::ChooseMode { mode, .. } => Ok((program(mode)?, None)),
             _ => Err(unsupported(action)),
         })
     }
@@ -874,7 +885,7 @@ impl<'game> Projection<'game> {
                 return Err(unsupported(action));
             };
             let amount = *mode as i32;
-            Ok((vec![number(amount)], vec![]))
+            Ok((number(amount), None))
         })
     }
 
@@ -941,17 +952,16 @@ impl<'game> Projection<'game> {
                 Action::Decline { .. } => (Some(TextTerm::Inherited.word()), inherited),
                 _ => return Err(unsupported(action)),
             };
-            Ok((vec![literal(role, Vec::new())], vec![view.target(target)]))
+            Ok((literal(role, Vec::new()), Some(view.target(target))))
         })
     }
 
     fn target_offers(&mut self, actions: &[Action]) -> Result<(), SceneReadError> {
         self.offers(actions, |view, action| match action {
-            Action::ChooseTarget { target, .. } => Ok((vec![], vec![view.target(*target)])),
-            Action::Decline { .. } => Ok((
-                vec![literal(Some(TextTerm::Decline.word()), Vec::new())],
-                vec![],
-            )),
+            Action::ChooseTarget { target, .. } => Ok((Vec::new(), Some(view.target(*target)))),
+            Action::Decline { .. } => {
+                Ok((literal(Some(TextTerm::Decline.word()), Vec::new()), None))
+            }
             _ => Err(unsupported(action)),
         })
     }
@@ -963,13 +973,10 @@ impl<'game> Projection<'game> {
         finish: Option<Program>,
     ) -> Result<(), SceneReadError> {
         self.offers(actions, |view, action| match action {
-            Action::SelectCard { object, .. } => {
-                Ok((vec![take.clone()], vec![view.card(*object)?]))
+            Action::SelectCard { object, .. } => Ok((take.clone(), Some(view.card(*object)?))),
+            Action::Decline { .. } => {
+                Ok((finish.clone().ok_or_else(|| unsupported(action))?, None))
             }
-            Action::Decline { .. } => Ok((
-                vec![finish.clone().ok_or_else(|| unsupported(action))?],
-                vec![],
-            )),
             _ => Err(unsupported(action)),
         })
     }
@@ -984,7 +991,7 @@ impl<'game> Projection<'game> {
             let (operand, focus) = match action {
                 Action::LearnDiscard { object, .. } => (
                     literal(Some(TextTerm::Discard.word()), draw.clone()),
-                    vec![view.card(*object)?],
+                    Some(view.card(*object)?),
                 ),
                 // Only a published retrieval for the owner grants this outside-game join.
                 Action::LearnTakeLesson { object, player } if *player == view.viewer => {
@@ -997,19 +1004,19 @@ impl<'game> Projection<'game> {
                             ..ObjectNode::default()
                         }),
                         Some(state.cards[card].definition),
-                        vec![],
+                        Vec::new(),
                     );
                     (
                         literal(Some(TextTerm::LearnTakeLesson.word()), hand.clone()),
-                        vec![node],
+                        Some(node),
                     )
                 }
                 Action::Decline { .. } => {
-                    (literal(Some(TextTerm::Decline.word()), Vec::new()), vec![])
+                    (literal(Some(TextTerm::Decline.word()), Vec::new()), None)
                 }
                 _ => return Err(unsupported(action)),
             };
-            Ok((vec![operand], focus))
+            Ok((operand, focus))
         })
     }
 
@@ -1059,7 +1066,7 @@ impl<'game> Projection<'game> {
                 return Err(unsupported(action));
             };
             let destination = if *to_bottom { &bottom_word } else { &top_word };
-            Ok((vec![destination.clone()], vec![view.card(*object)?]))
+            Ok((destination.clone(), Some(view.card(*object)?)))
         })
     }
 
@@ -1127,7 +1134,7 @@ impl<'game> Projection<'game> {
             let node = waiting.get(trigger_id).copied().ok_or_else(|| {
                 SceneReadError::projection("offer names a trigger outside the group")
             })?;
-            Ok((vec![Program::new()], vec![node]))
+            Ok((Program::new(), Some(node)))
         })
     }
 
@@ -1149,17 +1156,17 @@ impl<'game> Projection<'game> {
             return self.offers(actions, |view, action| {
                 let (role, focus) =
                     match opening.choice(action).ok_or_else(|| unsupported(action))? {
-                        OpeningChoice::Keep => (Some(TextTerm::Kept.word()), vec![]),
-                        OpeningChoice::Mulligan => (Some(TextTerm::Mulligan.word()), vec![]),
+                        OpeningChoice::Keep => (Some(TextTerm::Kept.word()), None),
+                        OpeningChoice::Mulligan => (Some(TextTerm::Mulligan.word()), None),
                         OpeningChoice::Bottom(card) => {
-                            (Some(TextTerm::Bottom.word()), vec![view.card(card)?])
+                            (Some(TextTerm::Bottom.word()), Some(view.card(card)?))
                         }
                         OpeningChoice::Enter(card) => {
-                            (Some(TextTerm::Battlefield.word()), vec![view.card(card)?])
+                            (Some(TextTerm::Battlefield.word()), Some(view.card(card)?))
                         }
-                        OpeningChoice::Finish => (Some(TextTerm::Decline.word()), vec![]),
+                        OpeningChoice::Finish => (Some(TextTerm::Decline.word()), None),
                     };
-                Ok((vec![literal(role, Vec::new())], focus))
+                Ok((literal(role, Vec::new()), focus))
             });
         }
         if let Some(suspended) = game.state.suspended_decision.as_ref() {
@@ -1252,7 +1259,7 @@ impl<'game> Projection<'game> {
                     };
                     return self.select_cards(
                         actions,
-                        literal(None, program(&(destination, reveal))?),
+                        program(&(destination, reveal))?,
                         Some(literal(
                             Some(TextTerm::Decline.word()),
                             program(&(LibraryEnd::Bottom, random_order))?,
@@ -1415,7 +1422,7 @@ impl<'game> Projection<'game> {
                     self.ask_term = Some(AskTerm::AddCounters);
                     self.ask_text = program(kind)?;
                     self.remaining = Some(*remaining as i32);
-                    return self.select_cards(actions, literal(None, program(&(kind, 1))?), None);
+                    return self.select_cards(actions, program(&(kind, 1))?, None);
                 }
                 Decision::ExileLinked {
                     owner,
@@ -1452,12 +1459,13 @@ impl<'game> Projection<'game> {
                     let paid = literal(Some(TextTerm::PayCost.word()), effect_program(if_paid)?);
                     return self.offers(actions, |_, action| match action {
                         Action::ChooseMode { mode, .. } => {
-                            Ok((vec![program(mode)?, paid.clone()], vec![]))
+                            let mut text = program(mode)?;
+                            append_term(&mut text, paid.clone());
+                            Ok((text, None))
                         }
-                        Action::Decline { .. } => Ok((
-                            vec![literal(Some(TextTerm::Decline.word()), Vec::new())],
-                            vec![],
-                        )),
+                        Action::Decline { .. } => {
+                            Ok((literal(Some(TextTerm::Decline.word()), Vec::new()), None))
+                        }
                         _ => Err(unsupported(action)),
                     });
                 }
@@ -1556,7 +1564,7 @@ impl<'game> Projection<'game> {
                             .get(*mode)
                             .filter(|_| payer == player)
                             .ok_or_else(|| unsupported(a))?;
-                        Ok((vec![program(&choice.unit)?], vec![]))
+                        Ok((program(&choice.unit)?, None))
                     });
                 }
                 Decision::CastDuringResolution { offer, .. } => {
@@ -1588,7 +1596,7 @@ impl<'game> Projection<'game> {
                             .map(|id| view.card(id))
                             .collect::<Result<Vec<_>, _>>()?;
                         let pile = view.pile(roles[*mode], &focus, focus.len());
-                        Ok((vec![], vec![pile]))
+                        Ok((Vec::new(), Some(pile)))
                     });
                 }
                 Decision::ChoosePile {
@@ -1630,7 +1638,7 @@ impl<'game> Projection<'game> {
                             vec![]
                         };
                         let pile = view.pile(roles[*mode], &focus, count);
-                        Ok((vec![], vec![pile]))
+                        Ok((Vec::new(), Some(pile)))
                     });
                 }
                 Decision::EachPlayerMay {
@@ -1643,11 +1651,10 @@ impl<'game> Projection<'game> {
                         self.edge(holder, target, answer(AnswerLabel::Accepting));
                     }
                     return self.offers(actions, |_, action| match action {
-                        Action::ChooseMode { mode: 0, .. } => Ok((vec![], vec![])),
-                        Action::Decline { .. } => Ok((
-                            vec![literal(Some(TextTerm::Decline.word()), Vec::new())],
-                            vec![],
-                        )),
+                        Action::ChooseMode { mode: 0, .. } => Ok((Vec::new(), None)),
+                        Action::Decline { .. } => {
+                            Ok((literal(Some(TextTerm::Decline.word()), Vec::new()), None))
+                        }
                         _ => Err(unsupported(action)),
                     });
                 }
@@ -1679,7 +1686,7 @@ impl<'game> Projection<'game> {
                         let node = view
                             .replacement_object(object)
                             .unwrap_or_else(|| view.reference_node(None));
-                        Ok((vec![], vec![node]))
+                        Ok((Vec::new(), Some(node)))
                     });
                 }
                 Decision::OrderSpellCopies {
@@ -1753,7 +1760,7 @@ impl<'game> Projection<'game> {
                     let mana = game
                         .effective_spell_cost(*player, *object, choice, None)
                         .ok_or_else(|| SceneReadError::projection("missing offered cast cost"))?;
-                    Ok((vec![literal(role, pips(&mana)?)], vec![]))
+                    Ok((literal(role, pips(&mana)?), None))
                 })
             }
             (
@@ -1773,8 +1780,8 @@ impl<'game> Projection<'game> {
                     };
                     let branch = branches.get(*mode).ok_or_else(|| unsupported(action))?;
                     Ok((
-                        vec![literal(Some(TextTerm::PayCost.word()), program(branch)?)],
-                        vec![],
+                        literal(Some(TextTerm::PayCost.word()), program(branch)?),
+                        None,
                     ))
                 })
             }
@@ -1798,8 +1805,8 @@ impl<'game> Projection<'game> {
                     };
                     let option = options.get(*mode).ok_or_else(|| unsupported(action))?;
                     Ok((
-                        vec![literal(Some(TextTerm::PayCost.word()), program(option)?)],
-                        vec![],
+                        literal(Some(TextTerm::PayCost.word()), program(option)?),
+                        None,
                     ))
                 })
             }
@@ -1817,11 +1824,8 @@ impl<'game> Projection<'game> {
                         let after_sacrifice = pips(mana)?;
                         return self.offers(actions, |view, action| match action {
                             Action::SelectCard { object, .. } => Ok((
-                                vec![literal(
-                                    Some(TextTerm::Sacrifice.word()),
-                                    after_sacrifice.clone(),
-                                )],
-                                vec![view.card(*object)?],
+                                literal(Some(TextTerm::Sacrifice.word()), after_sacrifice.clone()),
+                                Some(view.card(*object)?),
                             )),
                             _ => Err(unsupported(action)),
                         });
@@ -1855,7 +1859,7 @@ impl<'game> Projection<'game> {
                             } else {
                                 None
                             };
-                            Ok((vec![literal(role, Vec::new())], vec![view.card(*object)?]))
+                            Ok((literal(role, Vec::new()), Some(view.card(*object)?)))
                         });
                     }
                     CostComponent::TapPower {
@@ -1897,12 +1901,11 @@ impl<'game> Projection<'game> {
                 }
                 self.offers(actions, |view, action| match action {
                     Action::SelectCard { object, .. } => {
-                        Ok((vec![vec![TextTerm::Tap.word()]], vec![view.card(*object)?]))
+                        Ok((vec![TextTerm::Tap.word()], Some(view.card(*object)?)))
                     }
-                    Action::PayCost { .. } => Ok((
-                        vec![literal(Some(TextTerm::Decline.word()), Vec::new())],
-                        vec![],
-                    )),
+                    Action::PayCost { .. } => {
+                        Ok((literal(Some(TextTerm::Decline.word()), Vec::new()), None))
+                    }
                     _ => Err(unsupported(action)),
                 })
             }
@@ -1998,10 +2001,7 @@ impl<'game> Projection<'game> {
                         }
                         _ => return Err(unsupported(a)),
                     };
-                    Ok((
-                        vec![literal(role, Vec::new())],
-                        target.into_iter().collect(),
-                    ))
+                    Ok((literal(role, Vec::new()), target))
                 })
             }
             (None, None) if kind == ActionSpaceKind::Priority => {
@@ -2012,22 +2012,22 @@ impl<'game> Projection<'game> {
                 }
                 self.offers(actions, |view, a| match a {
                     Action::PassPriority { .. } => Ok((
-                        vec![literal(Some(TextTerm::PassPriority.word()), Vec::new())],
-                        vec![],
+                        literal(Some(TextTerm::PassPriority.word()), Vec::new()),
+                        None,
                     )),
                     Action::TurnFaceUp { object, .. } => {
                         let cost = game.manifest_cost(*object).ok_or_else(|| unsupported(a))?;
                         Ok((
-                            vec![literal(Some(TextTerm::TurnFaceUp.word()), pips(cost)?)],
-                            vec![view.card(*object)?],
+                            literal(Some(TextTerm::TurnFaceUp.word()), pips(cost)?),
+                            Some(view.card(*object)?),
                         ))
                     }
                     Action::Foretell { object, .. } => Ok((
-                        vec![literal(
+                        literal(
                             Some(TextTerm::Foretell.word()),
                             pips(&ManaCost::parse(FORETELL_ACTION_COST))?,
-                        )],
-                        vec![view.card(*object)?],
+                        ),
+                        Some(view.card(*object)?),
                     )),
                     Action::ActivateCardAbility {
                         object,
@@ -2040,11 +2040,11 @@ impl<'game> Projection<'game> {
                             .ok_or_else(|| unsupported(a))?;
                         let cost = game.card_activation_cost(*player, card, ability);
                         Ok((
-                            vec![literal(
+                            literal(
                                 Some(TextTerm::ActivateAbility.word()),
                                 activation_program(ability, Some(cost))?,
-                            )],
-                            vec![view.card(*object)?],
+                            ),
+                            Some(view.card(*object)?),
                         ))
                     }
                     Action::CastSpell {

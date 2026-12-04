@@ -16,22 +16,18 @@ from tests.fixtures.scene_nodes import (
     ask_terms,
     ask_text,
     columns,
+    focused_target,
     literal_parts,
     object_in,
     offer_edges,
-    offer_focus,
     printing,
     relation,
     resolve,
+    seeded_policy,
     word,
 )
 
-
-@pytest.fixture(scope="module")
-def activation_policy() -> ScenePolicy:
-    with torch.random.fork_rng(devices=[]):
-        torch.manual_seed(609)
-        return ScenePolicy(32, 4).eval()
+activation_policy = pytest.fixture(scope="module")(seeded_policy)
 
 
 @torch.no_grad()
@@ -42,7 +38,7 @@ def tap_offers(
     remaining: int,
 ) -> dict[str, int]:
     assert ask_text(scene)[0] == word("variant", "CostComponent::Tap")
-    (terms,) = [ask_terms(scene)]
+    terms = ask_terms(scene)
     assert [value for kind, value in terms if kind == TOKEN_KINDS["integer"]] == [
         remaining
     ]
@@ -53,7 +49,7 @@ def tap_offers(
     assert logits.unique().numel() == len(offer_edges(scene))
     offers = {}
     for offer in offer_edges(scene):
-        (permanent,) = offer_focus(offer)
+        permanent = focused_target(offer)
         (tap,) = literal_parts(offer)
         assert tap.word == word("variant", "Effect::Tap")
         offers[printing(names, scene, permanent)] = prepared.actions[offer.offered]
@@ -224,7 +220,7 @@ def test_harmonized_trio_keeps_paid_taps_and_prepares_brainstorm(
                 if literal_parts(offer)[0].word == word("field", "prepared")
             ]
             assert any(
-                e.source == offer_focus(cast)[0]
+                e.source == focused_target(cast)
                 and relation(e, "Source")
                 and printing(names, prepared, e.target) == trio
                 for e in prepared.edges
@@ -268,7 +264,7 @@ def test_discard_activation_pays_before_drawing(
     assert printing(names, scene, subject) == name
     assert columns(scene, subject)["stack_depth"] == 0
     assert ask_text(scene)[0] == word("variant", "Effect::Discard")
-    (terms,) = [ask_terms(scene)]
+    terms = ask_terms(scene)
     assert (TOKEN_KINDS["integer"], 1) in terms
     assert (
         TOKEN_KINDS["variant"],
@@ -284,7 +280,7 @@ def test_discard_activation_pays_before_drawing(
     assert logits.unique().numel() == env.action_count()
     picked = set()
     for offer in offer_edges(scene):
-        (row,) = offer_focus(offer)
+        row = focused_target(offer)
         (operand,) = literal_parts(offer)
         assert operand.word is None
         assert columns(scene, row)["zone"] == int(managym.ZoneEnum.HAND) + 1
@@ -348,7 +344,7 @@ def test_discarded_card_stays_linked_to_thrill_of_possibility(
     pick = next(
         o
         for o in offer_edges(discard)
-        if printing(names, discard, offer_focus(o)[0]) == card
+        if printing(names, discard, focused_target(o)) == card
     )
     env.step(position.actions[pick.offered])
     stacked = observe(env)
@@ -376,7 +372,7 @@ def test_clue_uses_its_printed_program_and_pays_before_drawing() -> None:
     activate, passed = offer_edges(scene)
     assert literal_parts(activate)[0].word == word("variant", "Action::ActivateAbility")
     assert literal_parts(passed)[0].word == word("variant", "Action::PassPriority")
-    (source,) = offer_focus(activate)
+    source = focused_target(activate)
     clue = scene.nodes[source].definition
     assert clue is not None and definition_names(env)[clue] == "Clue Token"
     policy = ScenePolicy(32, 4).eval()
@@ -455,7 +451,7 @@ def test_canyon_crawler_swampcycling_pays_and_offers_its_search() -> None:
         for offer in offer_edges(scene)
         if literal_parts(offer)[0].word == word("variant", "Action::ActivateAbility")
     ]
-    (source,) = offer_focus(activate)
+    source = focused_target(activate)
     assert printing(names, scene, source) == crawler
     assert columns(scene, source)["zone"] == int(managym.ZoneEnum.HAND) + 1
     definition = scene.nodes[source].definition
@@ -487,13 +483,13 @@ def test_canyon_crawler_swampcycling_pays_and_offers_its_search() -> None:
         if c.zone == managym.ZoneEnum.GRAVEYARD
     ] == [crawler]
     assert {
-        printing(names, search, offer_focus(o)[0])
+        printing(names, search, focused_target(o))
         for o in offer_edges(search)
-        if offer_focus(o)
+        if o.target != o.source
     } == {"Swamp"}
-    pick = next(o for o in offer_edges(search) if offer_focus(o))
-    (decline,) = [o for o in offer_edges(search) if not offer_focus(o)]
-    swamp = search.nodes[offer_focus(pick)[0]].definition
+    pick = next(o for o in offer_edges(search) if o.target != o.source)
+    (decline,) = [o for o in offer_edges(search) if o.target == o.source]
+    swamp = search.nodes[focused_target(pick)].definition
     assert swamp is not None
     position = policy.prepare(search)
     logits, value = policy(position)
@@ -537,9 +533,9 @@ def test_kaito_binds_the_optional_target_then_draws_and_discards() -> None:
     assert logits.shape == (3,) and logits.isfinite().all() and value.isfinite()
     targets = []
     for offer in offer_edges(scene):
-        if offer_focus(offer):
+        if offer.target != offer.source:
             assert literal_parts(offer)[0].word is None
-            target = printing(names, scene, offer_focus(offer)[0])
+            target = printing(names, scene, focused_target(offer))
         else:
             assert literal_parts(offer)[0].word == word("variant", "Action::Decline")
             target = None
@@ -584,7 +580,7 @@ def test_kaito_binds_the_optional_target_then_draws_and_discards() -> None:
         selected = next(
             o
             for o in offer_edges(discard)
-            if printing(names, discard, offer_focus(o)[0]) == "Mountain"
+            if printing(names, discard, focused_target(o)) == "Mountain"
         )
         assert literal_parts(selected)[0].word is None
         branch.step(policy.prepare(discard).actions[selected.offered])

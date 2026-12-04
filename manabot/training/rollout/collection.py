@@ -190,25 +190,6 @@ class RecordedSpans:
         return np.concatenate(self.extents)[indexes]
 
 
-class CollectionInput(Protocol):
-    @property
-    def settings(self) -> DecisionSettings: ...
-
-    @property
-    def complete_trajectories(self) -> bool: ...
-
-    @property
-    def v11(self) -> ObservationSpace | None: ...
-
-    def configure(self, env: Any, buffers: dict[str, np.ndarray]) -> None: ...
-
-    def retain(self, collector: Collector, rows: np.ndarray) -> PolicyRows: ...
-
-    def record(self) -> RecordedSpans | RecordedScenes: ...
-
-    def empty(self) -> PolicyRows: ...
-
-
 @dataclass(frozen=True)
 class V11Collection:
     v11: ObservationSpace
@@ -233,6 +214,9 @@ class V11Collection:
 
     def empty(self) -> ObservationSelection:
         return ObservationSelection(self.v11, ())
+
+
+type CollectionInput = V11Collection | SceneCollection
 
 
 @dataclass

@@ -13,9 +13,9 @@ from tests.fixtures.scene_nodes import (
     ask_text,
     columns,
     enable_messages,
+    focused_target,
     literal_parts,
     offer_edges,
-    offer_focus,
     printing,
     relation,
     resolve,
@@ -75,7 +75,7 @@ def test_bolt_bend_retargets_only_the_offered_invoker_activation() -> None:
     logits, value = policy(prepared)
     assert logits.shape == (2,) and logits.isfinite().all() and value.isfinite()
     assert not torch.isclose(logits[0], logits[1])
-    rows = [offer_focus(offer)[0] for offer in offer_edges(aimed)]
+    rows = [focused_target(offer) for offer in offer_edges(aimed)]
     assert prepared.edge_target[prepared.offer_edges].tolist() == rows
     assert set(columns(aimed, row)["stack_depth"] for row in rows) == {1, 2}
     source = links(aimed, rows[0], "Source")
@@ -89,7 +89,7 @@ def test_bolt_bend_retargets_only_the_offered_invoker_activation() -> None:
     )
 
     for action, row in zip(prepared.actions, rows, strict=True):
-        assert offer_focus(offer_edges(aimed)[action]) == [row]
+        assert focused_target(offer_edges(aimed)[action]) == row
         depth = columns(aimed, row)["stack_depth"]
         expected = (giant, ogre)[depth - 1]
         [target_row] = links(aimed, row, "Target")
@@ -123,14 +123,18 @@ def test_bolt_bend_retargets_only_the_offered_invoker_activation() -> None:
         assert printing(names, retarget, inherited) == original_targets[2 - depth]
         [resolving] = links(retarget, retarget.ask.holder, "Resolves")
         assert printing(names, retarget, resolving) == "Bolt Bend"
-        assert all(offer_focus(offer) != [inherited] for offer in offer_edges(retarget))
+        assert all(
+            offer.target != inherited
+            for offer in offer_edges(retarget)
+            if offer.target != offer.source
+        )
         changed = policy.prepare(retarget)
         scores, estimate = policy(changed)
         assert scores.isfinite().all() and estimate.isfinite()
         [slot] = [
             index
             for index, offer in enumerate(offer_edges(retarget))
-            if printing(names, retarget, offer_focus(offer)[0]) == "Wildheart Invoker"
+            if printing(names, retarget, focused_target(offer)) == "Wildheart Invoker"
         ]
         branch.step(changed.actions[slot])
 
@@ -207,7 +211,7 @@ def test_pending_copy_keeps_its_own_targets_until_committing() -> None:
         for offer in offer_edges(second)
         if literal_parts(offer)[0].word == word("field", "inherited")
     ]
-    assert offer_focus(keep) == [old_second]
+    assert focused_target(keep) == old_second
     observation = env.observation_for_player(actor)
     [original_entry] = observation.stack_objects
     env.step(keep.offered)

@@ -616,9 +616,8 @@ def prepare_rows(
     encoder: Encoder,
     prepare_cards: bool,
 ) -> PreparedScene[np.ndarray]:
+    rows.check_action_support()
     counts = rows.action_counts
-    if ((counts < 1) | (counts > rows.action_capacity)).any():
-        raise ValueError("Scene offers exceed the admitted action support")
     nodes, programs = bind_rows(
         rows.scenes,
         vocabulary,

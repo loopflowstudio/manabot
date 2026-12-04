@@ -77,7 +77,7 @@ impl Projection<'_> {
                 return Err(unsupported(action));
             };
             let amount = *mode as i32;
-            Ok((vec![number(amount)], vec![]))
+            Ok((number(amount), None))
         })
     }
 }

@@ -14,11 +14,11 @@ from tests.fixtures.scene_nodes import (
     answer,
     ask_text,
     columns,
+    focused_target,
     hand_counts,
     literal_parts,
     object_in,
     offer_edges,
-    offer_focus,
     printing,
     resolve,
     word,
@@ -59,7 +59,7 @@ def name_card(
         at_leaf = False
         for native, offer in zip(actions, offer_edges(scene), strict=True):
             (operand,) = literal_parts(offer)
-            assert not offer_focus(offer)
+            assert offer.target == offer.source
             if native.name_group is not None:
                 first, last = native.name_group
                 assert native.name_group_artifact_only == artifact_only
@@ -143,7 +143,7 @@ def test_spyglass_inspects_only_on_its_question_and_keeps_its_name() -> None:
     assert not knows_forest(order)
     assert score(policy, order, 2).unique().numel() == 2
     orders = {
-        printing(names, order, offer_focus(offer)[0]): offer.offered
+        printing(names, order, focused_target(offer)): offer.offered
         for offer in offer_edges(order)
     }
     color_first = env.clone_env()
@@ -226,14 +226,15 @@ def test_dispossess_names_an_artifact_before_searching_the_opponent() -> None:
     hand = next(
         offer.offered
         for offer in offer_edges(search)
-        if offer_focus(offer) and columns(search, offer_focus(offer)[0])["zone"] == 2
+        if offer.target != offer.source
+        and columns(search, focused_target(offer))["zone"] == 2
     )
     (finish,) = [
-        offer.offered for offer in offer_edges(search) if not offer_focus(offer)
+        offer.offered for offer in offer_edges(search) if offer.target == offer.source
     ]
     assert logits[hand] != logits[finish]
     assert (
-        printing(names, search, offer_focus(offer_edges(search)[hand])[0]) == "Sol Ring"
+        printing(names, search, focused_target(offer_edges(search)[hand])) == "Sol Ring"
     )
     env.step(hand)
     choose(env, "Decline / finish")

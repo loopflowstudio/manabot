@@ -18,10 +18,10 @@ from tests.fixtures.scene_nodes import (
     ask_text,
     columns,
     enable_messages,
+    focused_target,
     literal_parts,
     object_in,
     offer_edges,
-    offer_focus,
     printing,
     relation,
     resolve,
@@ -43,7 +43,7 @@ def test_hand_nodes_include_unplayable_cards_and_conceal_opponent_printings() ->
         scene = observe(branch)
         offers = choices(branch)
         assert not any("Gray Ogre" in offer for offer in offers)
-        (land,) = offer_focus(
+        land = focused_target(
             offer_edges(scene)[
                 next((i for i, label in enumerate(offers) if "Island" in label))
             ]
@@ -92,9 +92,9 @@ def test_pass_and_declarations_describe_the_combat_that_follows() -> None:
             "Rule::Attackers" if declaring == "DeclareAttacker" else "Rule::Blockers",
         )
         assert object_in(scene.nodes[about(scene)], "permanent")
-        (act,) = [offer for offer in offer_edges(scene) if offer_focus(offer)]
+        (act,) = [offer for offer in offer_edges(scene) if offer.target != offer.source]
         assert acting in choices(env)[act.offered]
-        (focus,) = offer_focus(act)
+        focus = focused_target(act)
         assert scene.nodes[focus].kind == word(
             "NodeKind", "Object" if target == "Permanent" else target
         )
@@ -108,7 +108,7 @@ def test_pass_and_declarations_describe_the_combat_that_follows() -> None:
             for offer in offer_edges(scene)
             if literal_parts(offer)[0].word == word("variant", "Action::Decline")
         ]
-        assert not offer_focus(decline)
+        assert decline.target == decline.source
         prepared = policy.prepare(scene)
         scores, _ = policy(prepared)
         assert torch.isfinite(scores).all()
@@ -149,7 +149,7 @@ def test_foretold_cards_keep_their_printing_only_for_the_owner() -> None:
     policy = ScenePolicy(32, 4).eval()
     scene = observe(env)
     foretell = {
-        printing(names, scene, offer_focus(offer)[0]): offer
+        printing(names, scene, focused_target(offer)): offer
         for offer in offer_edges(scene)
         if literal_parts(offer)[0].word == word("variant", "Action::Foretell")
     }
@@ -167,7 +167,7 @@ def test_foretold_cards_keep_their_printing_only_for_the_owner() -> None:
         branch.step(prepared.actions[offer.offered])
         spending = observe(branch)
         assert ask_text(spending)[0] == word("variant", "CostComponent::Mana")
-        assert [ask_terms(spending)] == [literal_parts(offer)[0].text]
+        assert ask_terms(spending) == literal_parts(offer)[0].text
         subject = about(spending)
         assert printing(names, spending, subject) == card
         assert columns(spending, subject)["zone"] == int(managym.ZoneEnum.HAND) + 1
@@ -235,7 +235,7 @@ def test_foretold_cards_keep_their_printing_only_for_the_owner() -> None:
             for i, label in enumerate(choices(branch))
             if label.endswith(f"using foretell for {{{cast_costs[card] - 1}}}{{R}}")
         ]
-        (focus,) = offer_focus(cast_offer)
+        focus = focused_target(cast_offer)
         assert printing(names, cast, focus) == card
         (_, permission) = literal_parts(cast_offer)
         assert permission.word == word("field", "permission")
@@ -323,7 +323,7 @@ def test_entering_attacker_chooses_its_own_defender(local_policy: ScenePolicy) -
         assert action == offer.offered
         (operand,) = literal_parts(offer)
         assert operand.word is None
-        (focus,) = offer_focus(offer)
+        focus = focused_target(offer)
         attacks_player = scene.nodes[focus].kind == word("NodeKind", "Player")
         if attacks_player:
             assert columns(scene, focus)["is_viewer"] == 0

@@ -15,10 +15,10 @@ from tests.fixtures.scene_nodes import (
     ask_terms,
     ask_text,
     columns,
+    focused_target,
     literal_parts,
     object_in,
     offer_edges,
-    offer_focus,
     word,
 )
 
@@ -99,8 +99,8 @@ def test_private_bottom_order_and_pregame_entries_reach_first_priority() -> None
         matching = []
         for index, offer in enumerate(offer_edges(scene)):
             name = None
-            if offer_focus(offer):
-                (target,) = offer_focus(offer)
+            if offer.target != offer.source:
+                target = focused_target(offer)
                 assert columns(scene, target)["viewer_owns"]
                 assert columns(scene, target)["zone"] == int(managym.ZoneEnum.HAND) + 1
                 name = names[scene.nodes[target].definition]

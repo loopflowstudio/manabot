@@ -242,7 +242,6 @@ class ScenePolicy(nn.Module):
         self, scene: _Scene | SceneRows, *, inference: bool = False
     ) -> SceneInput[Tensor] | PreparedScene[np.ndarray]:
         if isinstance(scene, SceneRows):
-            self.check_observation(scene)
             return self.prepare_rows(
                 scene, prepare_cards=not inference and torch.is_grad_enabled()
             )
@@ -251,9 +250,7 @@ class ScenePolicy(nn.Module):
     def check_observation(self, rows: SceneRows) -> None:
         if not isinstance(rows, SceneRows):
             raise TypeError("ScenePolicy requires native Scene rows")
-        counts = rows.action_counts
-        if ((counts < 1) | (counts > rows.action_capacity)).any():
-            raise ValueError("Scene offers exceed the admitted action support")
+        rows.check_action_support()
 
     def prepare_admitted(
         self, rows: SceneRows, *, needs: np.ndarray | None = None

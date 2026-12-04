@@ -14,9 +14,9 @@ from tests.fixtures.scene_nodes import (
     ask_terms,
     ask_text,
     columns,
+    focused_target,
     literal_parts,
     offer_edges,
-    offer_focus,
     printing,
     word,
 )
@@ -57,7 +57,7 @@ def test_crashing_wave_scores_and_places_all_three_stun_counters() -> None:
         scene = observe(env)
         assert ask_text(scene)[0] == word("variant", "Effect::AddCounters")
         assert printing(names, scene, about(scene)) == "Crashing Wave"
-        (prompt,) = [ask_terms(scene)]
+        prompt = ask_terms(scene)
         assert stun in prompt
         assert [w for w in prompt if w[0] == integer] == [(integer, 3 - placed)]
 
@@ -78,7 +78,7 @@ def test_crashing_wave_scores_and_places_all_three_stun_counters() -> None:
         assert prepared.actions == tuple(range(len(raw.action_space.actions)))
         actions = {}
         for offer, action in zip(offer_edges(scene), prepared.actions, strict=True):
-            (focus,) = offer_focus(offer)
+            focus = focused_target(offer)
             name = printing(names, scene, focus)
             assert columns(scene, focus)["tapped"] == 1
             assert columns(scene, focus)["viewer_controls"] == 0

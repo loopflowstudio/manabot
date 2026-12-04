@@ -33,7 +33,7 @@ from manabot.infra.provenance import (
 from manabot.policy.game_input import (
     GamePolicyInput,
     PolicySpace,
-    decision_input,
+    decision_settings,
     game_input,
 )
 from manabot.policy.protocol import BackendName, SimulationBackend
@@ -128,7 +128,7 @@ def resolve_game_match(
     """Record and return the leg's seat-specific native mana settings."""
     defaults = DecisionSettings()
     trained = {
-        registration.player_id: decision_input(space).settings
+        registration.player_id: decision_settings(space)
         for registration in registrations
         if registration.player_spec["kind"] in {"checkpoint", "etude_checkpoint"}
         and (space := spaces[registration.player_id]) is not None

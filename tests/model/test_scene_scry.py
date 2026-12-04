@@ -14,9 +14,9 @@ from tests.fixtures.scene_nodes import (
     answer,
     ask_text,
     columns,
+    focused_target,
     literal_parts,
     offer_edges,
-    offer_focus,
     printing,
     resolve,
     word,
@@ -108,7 +108,7 @@ def test_gather_scores_both_destinations_and_commits_each_library_order() -> Non
     }
     actions: dict[tuple[str, int], int] = {}
     for action, offer in zip(prepared.actions, offer_edges(scene), strict=True):
-        (node,) = offer_focus(offer)
+        node = focused_target(offer)
         (operand,) = literal_parts(offer)
         assert operand.word is None
         native = raw.action_space.actions[action]
@@ -139,7 +139,7 @@ def test_gather_scores_both_destinations_and_commits_each_library_order() -> Non
         check_scry_privacy(branch, viewer)
         partial_ranks = inspected(partial)
         assert [
-            partial_ranks[offer_focus(offer)[0]] for offer in offer_edges(partial)
+            partial_ranks[focused_target(offer)] for offer in offer_edges(partial)
         ] == [0, 0]
         position = policy.prepare(partial)
         scores, _ = policy(position)
@@ -190,13 +190,13 @@ def test_bumi_shows_bottom_draft_in_draw_order_to_the_targeted_player() -> None:
         (offer,) = [
             offer
             for offer in offer_edges(scene)
-            if ranks[offer_focus(offer)[0]] == rank
+            if ranks[focused_target(offer)] == rank
             and literal_parts(offer)[0].text == library_end("Bottom")
         ]
         env.step(offer.offered)
     partial = observe(env)
     assert draft(partial, "Bottom") == [(0, 1), (1, 0)]
     assert {
-        inspected(partial)[offer_focus(offer)[0]] for offer in offer_edges(partial)
+        inspected(partial)[focused_target(offer)] for offer in offer_edges(partial)
     } == {2}
     check_scry_privacy(env, viewer)

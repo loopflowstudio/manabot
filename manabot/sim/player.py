@@ -12,7 +12,7 @@ from typing import Callable, Protocol, runtime_checkable
 import numpy as np
 
 from manabot.env.observation import ObservationSpace
-from manabot.policy.game_input import V11Input
+from manabot.policy.game_input import v11_decision_rows
 from manabot.policy.protocol import BackendPolicy
 from manabot.scene.rows import SceneRows, SceneSpace
 import managym
@@ -112,8 +112,8 @@ class ModelPlayer:
             engine: managym.Env | None,
             blank: bool,
         ) -> int:
-            rows = V11Input(space or agent.observation_space).decision_rows(
-                engine, obs, blank_decision_memory=blank
+            rows = v11_decision_rows(
+                space or agent.observation_space, obs, blank_decision_memory=blank
             )
             batch = agent.prepare(rows, inference=True)
             return int(agent.sample(batch, deterministic=self.deterministic)[0])

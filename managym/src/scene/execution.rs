@@ -6,7 +6,7 @@ use super::{
 use crate::{
     cards::tokens::{name_value, TokenKind},
     flow::{
-        decision::{Decision, EffectFrame, FrameCompletion},
+        decision::{Decision, EffectFrame, FrameCompletion, ResolutionTarget},
         event::GameEvent,
     },
     state::{
@@ -37,6 +37,21 @@ impl Projection<'_> {
         let start = body.len();
         body.extend(text);
         (start, body.len())
+    }
+
+    fn resolution_target(
+        &mut self,
+        node: usize,
+        span: (usize, usize),
+        label: AnswerLabel,
+        slot: ResolutionTarget,
+        operand: usize,
+    ) {
+        let target = self.target(slot.target);
+        let edge = self.instruction_edge(node, span, answer(label), target, operand);
+        if let Some(amount) = target_amount(slot.share, slot.division) {
+            edge.literal.extend(number(amount));
+        }
     }
 
     pub(super) fn resolving_choice(
@@ -77,14 +92,7 @@ impl Projection<'_> {
         {
             let span = self.instruction_span(node, effect_program(effects)?);
             for slot in frame.active_targets() {
-                let target = self.target(slot.target);
-                self.instruction_edge(node, span, answer(AnswerLabel::Target), target, 0)
-                    .literal
-                    .extend(
-                        target_amount(slot.share, slot.division)
-                            .into_iter()
-                            .flat_map(number),
-                    );
+                self.resolution_target(node, span, AnswerLabel::Target, slot, 0);
             }
         }
         let iteration = frame
@@ -94,14 +102,7 @@ impl Projection<'_> {
         if let Some(it) = iteration {
             let span = self.instruction_span(node, program(&it.effects)?);
             for (operand, slot) in it.remaining.iter().enumerate().filter(|(_, s)| s.legal) {
-                let target = self.target(slot.target);
-                self.instruction_edge(node, span, answer(AnswerLabel::Remaining), target, operand)
-                    .literal
-                    .extend(
-                        target_amount(slot.share, slot.division)
-                            .into_iter()
-                            .flat_map(number),
-                    );
+                self.resolution_target(node, span, AnswerLabel::Remaining, *slot, operand);
             }
         }
         // The rules lower clauses and player scopes into switches in the
@@ -121,20 +122,7 @@ impl Projection<'_> {
                             .iter()
                             .filter(|s| s.legal && s.requirement == requirement)
                         {
-                            let target = self.target(slot.target);
-                            self.instruction_edge(
-                                node,
-                                span,
-                                answer(AnswerLabel::Target),
-                                target,
-                                0,
-                            )
-                            .literal
-                            .extend(
-                                target_amount(slot.share, slot.division)
-                                    .into_iter()
-                                    .flat_map(number),
-                            );
+                            self.resolution_target(node, span, AnswerLabel::Target, *slot, 0);
                         }
                     }
                     if actor != frame.controller {

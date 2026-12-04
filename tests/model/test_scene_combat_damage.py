@@ -55,7 +55,7 @@ def blocked_attack(blocks: dict[str, tuple[str, ...]]) -> managym.Env:
 def damage_offers(scene: _Scene, total: int, minimum: int = 0) -> dict[int, int]:
     assert ask_text(scene)[0] == word("variant", "Rule::CombatDamage")
     integer = TOKEN_KINDS["integer"]
-    assert [ask_terms(scene)] == [[(integer, total)]]
+    assert ask_terms(scene) == [(integer, total)]
     (target,) = [
         a.target
         for a in scene.edges

@@ -387,16 +387,16 @@ impl Projection<'_> {
             .game
             .entry_copy_replacement(event, replacement_index)
             .ok_or_else(|| SceneReadError::projection("missing entry copy replacement"))?;
-        let mut copy = vec![program(replacement)?];
+        let mut copy = program(replacement)?;
         if let Some(spell) = entry.spell.as_ref().filter(|spell| spell.x > 0) {
-            copy.push(number(spell.x.into()));
+            super::append_term(&mut copy, number(spell.x.into()));
         }
         self.offers(actions, |view, action| match action {
             Action::ChooseTarget {
                 target: target @ Target::Permanent(_),
                 ..
-            } => Ok((copy.clone(), vec![view.target(*target)])),
-            Action::Decline { .. } => Ok((vec![vec![TextTerm::Decline.word()]], vec![])),
+            } => Ok((copy.clone(), Some(view.target(*target)))),
+            Action::Decline { .. } => Ok((vec![TextTerm::Decline.word()], None)),
             _ => Err(unsupported(action)),
         })
     }
@@ -412,7 +412,7 @@ impl Projection<'_> {
             Action::ChooseTarget {
                 target: target @ (Target::Player(_) | Target::Permanent(_)),
                 ..
-            } => Ok((vec![Program::new()], vec![view.target(*target)])),
+            } => Ok((Program::new(), Some(view.target(*target)))),
             _ => Err(unsupported(action)),
         })
     }
@@ -457,7 +457,7 @@ impl Projection<'_> {
                 } => program(&question.kind)?,
                 _ => vec![],
             };
-            Ok((vec![terms], vec![entrant]))
+            Ok((terms, Some(entrant)))
         })
     }
 
@@ -489,11 +489,11 @@ impl Projection<'_> {
                 }
                 (EntryChoiceKind::Opponent, Some(NameOption::Name(_))) => {
                     let opponent = view.target(Target::Player(view.game.next_player(*player)));
-                    return Ok((vec![Program::new()], vec![opponent]));
+                    return Ok((Program::new(), Some(opponent)));
                 }
                 _ => return Err(unsupported(action)),
             };
-            Ok((vec![operand], vec![]))
+            Ok((operand, None))
         })
     }
 
@@ -548,11 +548,11 @@ impl Projection<'_> {
                 }
                 Some(NameOption::Name(row)) => {
                     let name = &names.get(row).expect("offered card name").name;
-                    literal(None, vec![name_word(name, &installed)])
+                    vec![name_word(name, &installed)]
                 }
                 None => return Err(unsupported(action)),
             };
-            Ok((vec![operand], vec![]))
+            Ok((operand, None))
         })
     }
 
@@ -571,16 +571,19 @@ impl Projection<'_> {
                 return Err(unsupported(action));
             };
             let candidate = candidates.get(*mode).ok_or_else(|| unsupported(action))?;
-            let mut operands = vec![program(&candidate.effect)?];
+            let mut text = program(&candidate.effect)?;
             // A resolved shield is on its recipient. Its creator may have left.
             if let Some(definition) = candidate.source_definition.and_then(|d| d.catalog_id()) {
-                operands.push(literal(
-                    Some(TextTerm::Source.word()),
-                    vec![(TokenKind::DefinitionRef as u16, definition.0 as i32)],
-                ));
+                super::append_term(
+                    &mut text,
+                    literal(
+                        Some(TextTerm::Source.word()),
+                        vec![(TokenKind::DefinitionRef as u16, definition.0 as i32)],
+                    ),
+                );
             }
             let focus = view.replacement_object(candidate.source());
-            Ok((operands, focus.into_iter().collect()))
+            Ok((text, focus))
         })
     }
 }

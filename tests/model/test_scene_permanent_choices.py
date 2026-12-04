@@ -1,5 +1,7 @@
 """Play permanent choices through their native Scene offers."""
 
+from unittest.mock import patch
+
 import pytest
 import torch
 
@@ -16,10 +18,10 @@ from tests.fixtures.scene_nodes import (
     ask_terms,
     ask_text,
     columns,
+    focused_target,
     literal_parts,
     object_in,
     offer_edges,
-    offer_focus,
     printing,
     relation,
     resolve,
@@ -66,7 +68,7 @@ def test_perforating_artist_scores_both_sacrifices_and_decline() -> None:
         if edge.source == scene.ask.holder and answer(edge, "from")
     ]
     assert columns(scene, controller)["is_viewer"]
-    (instruction,) = [ask_terms(scene)]
+    instruction = ask_terms(scene)
     assert (
         TOKEN_KINDS["variant"],
         managym.catalog_token_value("Effect::Sacrifice"),
@@ -98,7 +100,7 @@ def test_perforating_artist_scores_both_sacrifices_and_decline() -> None:
         if native.action_type == managym.ActionEnum.SELECT_CARD:
             (object_id,) = native.focus
             permanent = by_object[object_id]
-            (focus,) = offer_focus(offer)
+            focus = focused_target(offer)
             assert object_in(scene.nodes[focus], "permanent")
             assert scene.nodes[focus].definition == permanent.registry_key
             assert operand.word is None
@@ -115,7 +117,7 @@ def test_perforating_artist_scores_both_sacrifices_and_decline() -> None:
         else:
             assert native.action_type == managym.ActionEnum.DECLINE_CHOICE
             assert operand.word == word("variant", "Action::Decline")
-            assert not offer_focus(offer) and not operand.text
+            assert offer.target == offer.source and not operand.text
             assert after.agent.life == 14
         assert {p.characteristics.name for p in after.agent_permanents} == expected
     assert offered == creatures
@@ -167,7 +169,7 @@ def test_legend_rule_keeps_exact_permanents_after_both_players_choose() -> None:
         (keep_suki,) = raw.action_space.actions[action].focus
         kept_sukis.add(keep_suki)
         assert offer.offered == action
-        (focus,) = offer_focus(offer)
+        focus = focused_target(offer)
         assert printing(names, scene, focus) == suki
         assert columns(scene, focus)["power"] == powers[keep_suki]
         (operand,) = literal_parts(offer)
@@ -197,7 +199,7 @@ def test_legend_rule_keeps_exact_permanents_after_both_players_choose() -> None:
         draft_position = policy.prepare(draft)
         logits, value = policy(draft_position)
         assert logits.shape == (2,) and logits.isfinite().all() and value.isfinite()
-        assert len({offer_focus(offer)[0] for offer in offer_edges(draft)}) == 2
+        assert len({focused_target(offer) for offer in offer_edges(draft)}) == 2
         kept_grans: set[int] = set()
         for index, keep_offer in zip(
             draft_position.actions, offer_edges(draft), strict=True
@@ -205,7 +207,7 @@ def test_legend_rule_keeps_exact_permanents_after_both_players_choose() -> None:
             (keep_gran,) = remaining.action_space.actions[index].focus
             kept_grans.add(keep_gran)
             assert keep_offer.offered == index
-            (focus,) = offer_focus(keep_offer)
+            focus = focused_target(keep_offer)
             assert printing(names, draft, focus) == gran
             (operand,) = literal_parts(keep_offer)
             assert operand.word == keep_legend
@@ -290,7 +292,7 @@ def test_enter_as_copy_scores_and_executes_each_offer(
         if native.action_type == managym.ActionEnum.DECLINE_CHOICE:
             (decline,) = literal_parts(offer)
             assert decline.word == word("variant", "Action::Decline")
-            assert not offer_focus(offer) and not decline.text
+            assert offer.target == offer.source and not decline.text
             assert not copies and spell in in_graveyard
             continue
 
@@ -298,7 +300,7 @@ def test_enter_as_copy_scores_and_executes_each_offer(
         (candidate_id,) = native.focus
         candidate = candidates[candidate_id]
         name = candidate.characteristics.name
-        (focus,) = offer_focus(offer)
+        focus = focused_target(offer)
         assert object_in(scene.nodes[focus], "permanent")
         assert printing(names, scene, focus) == name
         assert columns(scene, focus)["viewer_controls"] == (name == villager)
@@ -323,26 +325,27 @@ def test_enter_as_copy_scores_and_executes_each_offer(
     assert offered == {villager, ogre}
 
 
-def entry_word(kind: str, name: str) -> tuple[int, int]:
-    return TOKEN_KINDS[kind], managym.catalog_token_value(name)
-
-
 @torch.no_grad()
 def score_entry(env: managym.Env, entrant: str, kind: str) -> _Scene:
     scene = observe(env)
     assert ask_text(scene)[0] == word("field", "chosen")
     assert printing(definition_names(env), scene, about(scene)) == entrant
-    (prompt,) = [ask_terms(scene)]
-    assert entry_word("variant", f"EntryChoiceKind::{kind}") in prompt
+    prompt = ask_terms(scene)
+    assert word("variant", f"EntryChoiceKind::{kind}") in prompt
     with torch.random.fork_rng(devices=[]):
         torch.manual_seed(609)
         policy = ScenePolicy(32, 4, depth=1).eval()
     position = policy.prepare(scene)
-    logits, value = policy(position)
+    with patch.object(policy.score, "forward", wraps=policy.score.forward) as score:
+        logits, value = policy(position)
+    (candidates,) = score.call_args.args
     count = len(env.decision_observation().action_space.actions)
     assert tuple(position.actions) == tuple(range(count))
     assert logits.shape == (count,) and logits.isfinite().all() and value.isfinite()
-    assert logits.unique().numel() == count
+    # Distinct actor inputs can round to the same scalar score.
+    assert candidates.unique(dim=0).size(0) == count
+    if count > 1:
+        assert logits.min() < logits.max()
     return scene
 
 
@@ -361,9 +364,9 @@ def test_uncharted_haven_scores_five_entry_colors_and_produces_chosen_mana() -> 
     ):
         assert labels[offer.offered].endswith(f"Choose {color}")
         (operand,) = literal_parts(offer)
-        assert not offer_focus(offer)
+        assert offer.target == offer.source
         assert operand.word is None
-        assert operand.text == [entry_word("variant", f"Color::{color}")]
+        assert operand.text == [word("variant", f"Color::{color}")]
 
         if color not in {"Blue", "Green"}:
             continue
@@ -403,11 +406,11 @@ def test_adaptive_automaton_scores_groups_and_commits_only_the_chosen_type() -> 
     for offer, label in zip(offer_edges(groups), choices(env), strict=True):
         first, last = label.split("Native description: Types ")[1].split(" through ")
         (operand,) = literal_parts(offer)
-        assert not offer_focus(offer)
+        assert offer.target == offer.source
         assert operand.word == word("field", "group")
         assert [token for token in operand.text if token[0] == TOKEN_KINDS["text"]] == [
-            entry_word("text", first),
-            entry_word("text", last),
+            word("text", first),
+            word("text", last),
         ]
 
     choose(env, "Types Construct through Gnoll")
@@ -427,9 +430,9 @@ def test_adaptive_automaton_scores_groups_and_commits_only_the_chosen_type() -> 
     for offer, label in zip(offer_edges(leaf), choices(env), strict=True):
         subtype = label.split("Native description: Choose ")[1]
         (operand,) = literal_parts(offer)
-        assert not offer_focus(offer)
+        assert offer.target == offer.source
         assert operand.word is None
-        assert operand.text == [entry_word("text", subtype)]
+        assert operand.text == [word("text", subtype)]
         if subtype not in {"Elf", "Construct"}:
             continue
         branch = env.clone_env()
@@ -454,7 +457,7 @@ def test_lost_order_of_jarkeld_entry_offer_points_to_the_opponent() -> None:
     scene = score_entry(env, name, "Opponent")
     (offer,) = offer_edges(scene)
     (operand,) = literal_parts(offer)
-    (opponent,) = offer_focus(offer)
+    opponent = focused_target(offer)
     assert scene.nodes[opponent].kind == word("NodeKind", "Player")
     assert not columns(scene, opponent)["is_viewer"]
     assert operand.word is None and not operand.text
@@ -518,16 +521,16 @@ def test_entry_order_bindings_commit_both_copies_together() -> None:
         (entrant,) = native[action].focus
         entrants[action] = entrant
         assert offer.offered == action
-        (focus,) = offer_focus(offer)
+        focus = focused_target(offer)
         assert printing(names, scene, focus) == voice
         assert object_in(scene.nodes[focus], "card")
         assert columns(scene, focus)["zone"] == 0
         (operand,) = literal_parts(offer)
         assert operand.word is None
-        assert entry_word("variant", "EntryChoiceKind::Color") in operand.text
+        assert word("variant", "EntryChoiceKind::Color") in operand.text
     assert (
         len(set(entrants.values()))
-        == len({offer_focus(offer)[0] for offer in offer_edges(scene)})
+        == len({focused_target(offer) for offer in offer_edges(scene)})
         == 2
     )
 
@@ -555,8 +558,8 @@ def test_entry_order_bindings_commit_both_copies_together() -> None:
             assert selected != about(second_prompt)
             assert printing(names, second_prompt, selected) == voice
             assert [
-                entry_word("variant", "EntryChoiceKind::Color"),
-                entry_word("variant", f"Color::{color}"),
+                word("variant", "EntryChoiceKind::Color"),
+                word("variant", f"Color::{color}"),
             ] in second_prompt.nodes[selected].programs
             fork.step(offer_edges(second_prompt)[next_action].offered)
 

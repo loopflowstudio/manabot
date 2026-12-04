@@ -14,9 +14,9 @@ from tests.fixtures.scene_nodes import (
     answer,
     ask_text,
     columns,
+    focused_target,
     literal_parts,
     offer_edges,
-    offer_focus,
     printing,
     resolve,
     word,
@@ -61,17 +61,17 @@ def test_wary_thespian_scores_and_executes_both_surveil_offers() -> None:
     assert logits.shape == (2,) and logits.isfinite().all() and value.isfinite()
     send, keep = offer_edges(scene)
     library = managym.ZoneEnum.LIBRARY
-    for offer, expected_focus, role, destination, label in (
+    for offer, expected_target, role, destination, label in (
         (
             send,
-            [inspected.target],
+            inspected.target,
             "SelectCard",
             "ZoneType::Graveyard",
             f"Put {names[definition]} into your graveyard",
         ),
-        (keep, [], "Finish", "LibraryEnd::Top", "Keep on top"),
+        (keep, keep.source, "Finish", "LibraryEnd::Top", "Keep on top"),
     ):
-        assert offer_focus(offer) == expected_focus
+        assert offer.target == expected_target
         (operand,) = literal_parts(offer)
         assert operand.word == (
             None if role == "SelectCard" else word("variant", "Action::Decline")
@@ -110,7 +110,7 @@ def test_surveil_marks_a_pick_until_finishing_then_orders_the_kept_cards() -> No
         edge.slot: edge.target for edge in initial.edges if answer(edge, "looked")
     }
     assert set(by_rank) == {0, 1, 2}
-    pick = next(o for o in offer_edges(initial) if offer_focus(o) == [by_rank[0]])
+    pick = next(o for o in offer_edges(initial) if o.target == by_rank[0])
     definition = initial.nodes[by_rank[0]].definition
     assert definition is not None
     env.step(pick.offered)
@@ -122,19 +122,21 @@ def test_surveil_marks_a_pick_until_finishing_then_orders_the_kept_cards() -> No
     assert (
         columns(partial, selected.target)["zone"] == int(managym.ZoneEnum.LIBRARY) + 1
     )
-    assert {target for o in offer_edges(partial) for target in offer_focus(o)} == {
+    assert {o.target for o in offer_edges(partial) if o.target != o.source} == {
         edge.target
         for edge in partial.edges
         if answer(edge, "looked") and edge.slot in (1, 2)
     }
-    (finish,) = [offer for offer in offer_edges(partial) if not offer_focus(offer)]
+    (finish,) = [
+        offer for offer in offer_edges(partial) if offer.target == offer.source
+    ]
     env.step(finish.offered)
 
     order = observe(env)
     assert ask_text(order)[0] == word("field", "order")
     assert len(offer_edges(order)) == 2
     first, last = reversed(offer_edges(order))
-    expected = [order.nodes[offer_focus(o)[0]].definition for o in (first, last)]
+    expected = [order.nodes[focused_target(o)].definition for o in (first, last)]
     env.step(first.offered)
     (remaining,) = offer_edges(observe(env))
     env.step(remaining.offered)

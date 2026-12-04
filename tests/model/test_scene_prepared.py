@@ -16,10 +16,10 @@ from tests.fixtures.scene_nodes import (
     answer,
     ask_text,
     columns,
+    focused_target,
     literal_parts,
     object_in,
     offer_edges,
-    offer_focus,
     read_priority,
     relation,
     resolve,
@@ -53,7 +53,7 @@ def test_soul_tether_links_its_preparer_then_resolves_twice() -> None:
     links = {a.source: a.target for a in scene.edges if relation(a, "Source")}
     assert len(offers) == len(links) == len(set(links.values())) == 2
     for offer in offers:
-        (exile,) = offer_focus(offer)
+        exile = focused_target(offer)
         source = links[exile]
         assert columns(scene, exile)["zone"] == int(managym.ZoneEnum.EXILE) + 1
         assert object_in(scene.nodes[source], "permanent")
@@ -65,7 +65,7 @@ def test_soul_tether_links_its_preparer_then_resolves_twice() -> None:
     )
     body = literal_parts(cast)[0].text
     assert body == literal_parts(kept)[0].text
-    kept_printing = scene.nodes[offer_focus(kept)[0]].definition
+    kept_printing = scene.nodes[focused_target(kept)].definition
     env.step(cast.offered)
     resolve(env)  # Pay for the cast, then resolve Codie's trigger.
     for _ in range(2):
@@ -117,7 +117,7 @@ def test_announced_prepared_spell_asks_for_its_own_target() -> None:
         ]
         == body
     )
-    assert edge.target == offer_focus(offer_edges(choosing)[target])[0]
+    assert edge.target == focused_target(offer_edges(choosing)[target])
     resolve(env)
     assert columns(observe(env), 1)["life"] == 19
 

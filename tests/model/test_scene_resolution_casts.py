@@ -16,25 +16,17 @@ from tests.fixtures.scene_nodes import (
     ask_terms,
     ask_text,
     columns,
+    focused_target,
     literal_parts,
     offer_edges,
-    offer_focus,
     printing,
     relation,
     resolve,
+    seeded_policy,
     word,
 )
 
-
-@pytest.fixture(scope="module")
-def policy() -> ScenePolicy:
-    with torch.random.fork_rng(devices=[]):
-        torch.manual_seed(609)
-        return ScenePolicy(32, 4).eval()
-
-
-def variant(name: str) -> tuple[int, int]:
-    return TOKEN_KINDS["variant"], managym.catalog_token_value(name)
+policy = pytest.fixture(scope="module")(seeded_policy)
 
 
 @torch.no_grad()
@@ -57,7 +49,7 @@ def pay_and_stack(
 ) -> tuple[_Scene, _Scene]:
     paying = observe(env)
     assert ask_text(paying)[0] == word("variant", "CostComponent::Mana")
-    assert [ask_terms(paying)] == [price]
+    assert ask_terms(paying) == price
     (payment,) = [
         o
         for o in offer_edges(paying)
@@ -99,7 +91,7 @@ def test_chandra_scores_paid_exile_cast_or_damage(policy: ScenePolicy) -> None:
     assert ask_text(scene)[0] == word("variant", "Effect::CastSpell")
     assert printing(names, scene, about(scene)) == chandra
     cast, decline = offer_edges(scene)
-    (card,) = offer_focus(cast)
+    card = focused_target(cast)
     assert printing(names, scene, card) == ogre
     assert columns(scene, card)["zone"] == int(managym.ZoneEnum.EXILE) + 1
     assert any(
@@ -111,7 +103,7 @@ def test_chandra_scores_paid_exile_cast_or_damage(policy: ScenePolicy) -> None:
     assert price.word == word("variant", "Action::PayCost")
     (outcome,) = literal_parts(decline)
     assert outcome.word == word("variant", "Action::Decline")
-    assert variant("Effect::DealDamageToPlayer") in outcome.text
+    assert word("variant", "Effect::DealDamageToPlayer") in outcome.text
     assert (TOKEN_KINDS["integer"], 2) in outcome.text
     actions = score(policy, scene)
 
@@ -155,9 +147,9 @@ def test_bilbo_scores_reduced_adventure_and_retains_exile_replacement(
     scene = observe(env)
     assert ask_text(scene)[0] == word("variant", "Effect::CastSpell")
     assert printing(names, scene, about(scene)) == bilbo
-    assert variant("ZoneType::Graveyard") in ask_terms(scene)
+    assert word("variant", "ZoneType::Graveyard") in ask_terms(scene)
     cast, decline = offer_edges(scene)
-    (card,) = offer_focus(cast)
+    card = focused_target(cast)
     assert printing(names, scene, card) == smaug
     assert columns(scene, card)["zone"] == int(managym.ZoneEnum.GRAVEYARD) + 1
     body, face, price, replacement = literal_parts(cast)
@@ -170,8 +162,8 @@ def test_bilbo_scores_reduced_adventure_and_retains_exile_replacement(
     assert face.text == [
         (TOKEN_KINDS["field"], managym.catalog_token_value("adventure"))
     ]
-    assert variant("ReplacementEffect::GraveyardInstead") in replacement.text
-    assert variant("Redirect::Exile") in replacement.text
+    assert word("variant", "ReplacementEffect::GraveyardInstead") in replacement.text
+    assert word("variant", "Redirect::Exile") in replacement.text
     actions = score(policy, scene)
 
     branch = env.clone_env()
@@ -251,7 +243,7 @@ def test_rioter_scores_only_the_ally_linked_to_the_attacker(
     names = definition_names(env)
     scene = observe(env)
     assert ask_text(scene)[0] == word("variant", "Effect::CastSpell")
-    assert variant("ZoneType::Exile") in ask_terms(scene)
+    assert word("variant", "ZoneType::Exile") in ask_terms(scene)
     (attacker,) = [
         e.target
         for e in scene.edges
@@ -266,9 +258,9 @@ def test_rioter_scores_only_the_ally_linked_to_the_attacker(
     assert holds.keys() == {ty_lee, suki}
     assert holds[ty_lee] == attacker and holds[suki] != attacker
     cast, decline = offer_edges(scene)
-    (card,) = offer_focus(cast)
+    card = focused_target(cast)
     assert printing(names, scene, card) == ty_lee
-    assert not offer_focus(decline) and literal_parts(decline)[0].word == word(
+    assert decline.target == decline.source and literal_parts(decline)[0].word == word(
         "variant", "Action::Decline"
     )
     _, price = literal_parts(cast)

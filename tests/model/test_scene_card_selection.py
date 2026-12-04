@@ -15,10 +15,10 @@ from tests.fixtures.scene_nodes import (
     ask_terms,
     ask_text,
     columns,
+    focused_target,
     hand_counts,
     literal_parts,
     offer_edges,
-    offer_focus,
     printing,
     resolve,
     word,
@@ -39,7 +39,7 @@ def test_yuyan_archers_selects_a_card_to_discard_or_declines() -> None:
     seat = raw.agent.player_index
     assert ask_text(scene)[0] == word("variant", "Effect::SelectCards")
     assert printing(names, scene, about(scene)) == archers
-    (prompt,) = [ask_terms(scene)]
+    prompt = ask_terms(scene)
     assert (
         TOKEN_KINDS["variant"],
         managym.catalog_token_value("ZoneType::Hand"),
@@ -58,8 +58,8 @@ def test_yuyan_archers_selects_a_card_to_discard_or_declines() -> None:
     targets = []
     for offer in offer_edges(scene):
         (operand,) = literal_parts(offer)
-        if offer_focus(offer):
-            target = printing(names, scene, offer_focus(offer)[0])
+        if offer.target != offer.source:
+            target = printing(names, scene, focused_target(offer))
             assert operand.word is None
             for token in ("ZoneType::Graveyard", "Effect::DrawCards"):
                 assert (
@@ -133,7 +133,7 @@ def test_dai_li_indoctrination_discards_from_the_revealed_hand() -> None:
     (owner_edge,) = [edge for edge in scene.edges if answer(edge, "from")]
     assert owner_edge.source == scene.ask.holder
     assert not columns(scene, owner_edge.target)["is_viewer"]
-    (prompt,) = [ask_terms(scene)]
+    prompt = ask_terms(scene)
     for token in ("ZoneType::Hand", "CardType::Land", "CardType::Sorcery"):
         assert (TOKEN_KINDS["variant"], managym.catalog_token_value(token)) in prompt
     assert hand_counts(env, scene) == dict.fromkeys(hand, 1)
@@ -144,7 +144,7 @@ def test_dai_li_indoctrination_discards_from_the_revealed_hand() -> None:
     assert logits.shape == (2,) and logits.isfinite().all() and value.isfinite()
     discarded = set()
     for offer in offer_edges(scene):
-        (card,) = offer_focus(offer)
+        card = focused_target(offer)
         (operand,) = literal_parts(offer)
         assert operand.word is None
         assert columns(scene, card)["zone"] == hand_zone
@@ -195,10 +195,10 @@ def test_revealing_eye_can_decline_a_revealed_hand_discard() -> None:
         roles.add(operand.word)
         discarded = operand.word is None
         if discarded:
-            (card,) = offer_focus(offer)
+            card = focused_target(offer)
             assert printing(names, scene, card) == "Gray Ogre"
         else:
-            assert not offer_focus(offer)
+            assert offer.target == offer.source
         branch = env.clone_env()
         branch.step(offer.offered)
         after = branch.observation_for_player(owner)

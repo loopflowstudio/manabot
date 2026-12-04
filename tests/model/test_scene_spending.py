@@ -17,9 +17,9 @@ from tests.fixtures.scene_nodes import (
     ask_text,
     columns,
     enable_messages,
+    focused_target,
     literal_parts,
     offer_edges,
-    offer_focus,
     printing,
     relation,
     word,
@@ -46,9 +46,7 @@ def test_scene_scores_live_spends_and_preserves_the_native_choice() -> None:
     assert [columns(scene, i)["payer"] for i in range(2)] == [1, 0]
     assert scene.nodes[about(scene)].definition is not None
     assert all(
-        value != managym.catalog_token_value("purpose")
-        for program in [ask_terms(scene)]
-        for _, value in program
+        value != managym.catalog_token_value("purpose") for _, value in ask_terms(scene)
     )
     red, green = offer_edges(scene)
     assert literal_parts(red)[0].text != literal_parts(green)[0].text
@@ -154,7 +152,7 @@ def test_scene_mana_output_keeps_filtered_mode_and_announced_payment() -> None:
     choose(env, "(Seismic Sense)")
     payment = observe(env)
     assert ask_text(payment)[0] == word("variant", "CostComponent::Mana")
-    (balance,) = [ask_terms(payment)]
+    balance = ask_terms(payment)
 
     choose(env, "any color (Lesson or Shrine spells only)")
     scene = observe(env)
@@ -188,7 +186,7 @@ def test_scene_mana_activation_fee_can_pay_or_float_before_spending() -> None:
     names = definition_names(env)
     assert ask_text(fee)[0] == word("variant", "CostComponent::Mana")
     assert columns(fee, 0)["payer"] == 1
-    (balance,) = [ask_terms(fee)]
+    balance = ask_terms(fee)
     assert (TOKEN_KINDS["integer"], 1) in balance
     assert fee.nodes[subject].programs[0] == announced.text
     (source,) = [
@@ -212,7 +210,7 @@ def test_scene_mana_activation_fee_can_pay_or_float_before_spending() -> None:
     assert [operand.word for operand in literal_parts(tap)] == [
         word("variant", "Effect::Tap")
     ]
-    (island,) = offer_focus(tap)
+    island = focused_target(tap)
     assert printing(names, fee, island) == "Island"
     with torch.random.fork_rng(devices=[]):
         torch.manual_seed(609)
@@ -225,7 +223,7 @@ def test_scene_mana_activation_fee_can_pay_or_float_before_spending() -> None:
     spend = observe(floated)
     assert ask_text(spend)[0] == word("variant", "CostComponent::Mana")
     assert spend.nodes[about(spend)].programs[0] == announced.text
-    assert [ask_terms(spend)] == [ask_terms(fee)]
+    assert ask_terms(spend) == ask_terms(fee)
     logits, _ = model(model.prepare(spend))
     assert logits.shape == (2,) and logits.unique().numel() == 2
     spend_labels = choices(floated)
@@ -280,10 +278,10 @@ def test_scene_mana_activation_taps_the_selected_creatures() -> None:
         assert ask_text(scene)[0] == word("variant", "CostComponent::Tap")
         assert columns(scene, 0)["payer"] == 1
         assert printing(names, scene, about(scene)) == "Supportive Parents"
-        (cost,) = [ask_terms(scene)]
+        cost = ask_terms(scene)
         assert (TOKEN_KINDS["integer"], amount) in cost
         offers = {
-            printing(names, scene, offer_focus(offer)[0]): offer
+            printing(names, scene, focused_target(offer)): offer
             for offer in offer_edges(scene)
         }
         assert offers.keys() == remaining

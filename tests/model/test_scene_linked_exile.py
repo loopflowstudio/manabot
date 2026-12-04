@@ -15,9 +15,9 @@ from tests.fixtures.scene_nodes import (
     ask_terms,
     ask_text,
     columns,
+    focused_target,
     literal_parts,
     offer_edges,
-    offer_focus,
     printing,
     relation,
     resolve,
@@ -70,7 +70,7 @@ def test_azula_links_both_exiles_and_casts_the_opponents_creature() -> None:
             assert columns(scene, seat)["is_viewer"] == viewer
         choices = {}
         for offer in offer_edges(scene):
-            (card,) = offer_focus(offer)
+            card = focused_target(offer)
             assert scene.nodes[card].kind == word("NodeKind", "Object")
             if kind == "Card":
                 assert (
@@ -174,8 +174,8 @@ def test_hama_can_decline_the_graveyard_exile_after_milling() -> None:
     ) in ask_terms(scene)
     (grantee,) = [a.target for a in scene.edges if answer(a, "grantee")]
     assert columns(scene, grantee)["is_viewer"]
-    take = next(o for o in offer_edges(scene) if offer_focus(o))
-    decline = next(o for o in offer_edges(scene) if not offer_focus(o))
+    take = next(o for o in offer_edges(scene) if o.target != o.source)
+    decline = next(o for o in offer_edges(scene) if o.target == o.source)
     assert literal_parts(decline)[0].word == word("variant", "Action::Decline")
     for offer, count in [(take, 1), (decline, 0)]:
         branch = env.clone_env()

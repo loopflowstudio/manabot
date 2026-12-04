@@ -15,9 +15,9 @@ from tests.fixtures.scene_nodes import (
     ask_terms,
     ask_text,
     columns,
+    focused_target,
     literal_parts,
     offer_edges,
-    offer_focus,
     printing,
     resolve,
     word,
@@ -102,21 +102,21 @@ def test_discard_marks_the_first_card_until_the_whole_choice_commits() -> None:
     selected = next(
         o
         for o in offer_edges(first)
-        if printing(names, first, offer_focus(o)[0]) == "Plains"
+        if printing(names, first, focused_target(o)) == "Plains"
     )
     env.step(selected.offered)
     second = observe(env)
     assert ask_text(second)[0] == ask_text(first)[0]
-    assert [ask_terms(first)] != [ask_terms(second)]
+    assert ask_terms(first) != ask_terms(second)
     (marked,) = [a.target for a in second.edges if answer(a, "selected")]
     assert printing(names, second, marked) == "Plains"
-    assert all(marked not in offer_focus(o) for o in offer_edges(second))
+    assert all(o.target != marked for o in offer_edges(second) if o.source != o.target)
     before = env.decision_observation()
     assert before.agent.zone_counts[managym.ZoneEnum.HAND] == 3
     finish = next(
         o
         for o in offer_edges(second)
-        if printing(names, second, offer_focus(o)[0]) == "Forest"
+        if printing(names, second, focused_target(o)) == "Forest"
     )
     env.step(finish.offered)
     after = env.observation_for_player(before.agent.player_index)

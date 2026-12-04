@@ -35,7 +35,7 @@ from manabot.infra.provenance import runtime_fingerprints
 from manabot.model.world import validate_setup_binding
 from manabot.policy.admission import Spec, native_rows
 from manabot.policy.checkpoint import read_container, read_metadata
-from manabot.policy.game_input import PolicySpace, V11Input, VectorDecisions
+from manabot.policy.game_input import PolicySpace, VectorDecisions, v11_decision_rows
 from manabot.policy.prepare import Layout, Prepared, Tables, prepare
 from manabot.policy.spans import ObservationSelection, PolicyObservation
 from manabot.scene.checkpoint import read_scene_checkpoint, scene_family
@@ -68,8 +68,8 @@ class V11Evaluation:
     def scalar(
         self, env: Env, obs: managym.Observation, *, blank: bool
     ) -> Prepared[np.ndarray]:
-        rows = V11Input(env.obs_space or self.space).decision_rows(
-            env._engine, obs, blank_decision_memory=blank
+        rows = v11_decision_rows(
+            env.obs_space or self.space, obs, blank_decision_memory=blank
         )
         return prepare_batch(rows, self.spec)
 

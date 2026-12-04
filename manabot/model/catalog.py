@@ -13,7 +13,7 @@ uses its bound checkpoint reader so tensor and metadata refusals appear in the l
 
 from __future__ import annotations
 
-from collections.abc import Callable, Iterable, Mapping
+from collections.abc import Iterable, Mapping
 from dataclasses import dataclass, field, replace
 from functools import lru_cache
 import json
@@ -23,7 +23,7 @@ from typing import Any, Literal
 from manabot.infra.config import ModelConfig
 from manabot.infra.identity import file_sha256
 from manabot.policy.protocol import CheckpointReader
-from manabot.scene.checkpoint import read_scene_checkpoint, scene_family
+from manabot.scene.checkpoint import read_scene_checkpoint
 import managym
 
 CheckpointSource = Literal["path", "runs", "tournament"]
@@ -126,16 +126,28 @@ def _inspect_cached(
     search_reason = checkpoint_search_incompatibility(checkpoint)
     family = checkpoint.get("policy_input")
     scene = None
-    if family is None:
-        incompatibility = refusal(lambda: backend.read_policy(path))
-    else:
-
-        def inspect_scene() -> None:
-            nonlocal scene
-            if scene_family(checkpoint):
-                scene = read_scene_checkpoint(Path(path), checkpoint)
-
-        incompatibility = refusal(inspect_scene)
+    incompatibility = None
+    try:
+        if family is None:
+            backend.read_policy(path)
+        else:
+            scene = read_scene_checkpoint(Path(path), checkpoint)
+    except (
+        ValueError,
+        TypeError,
+        KeyError,
+        IndexError,
+        RuntimeError,
+        managym.AgentError,
+    ) as error:
+        incompatibility = str(error)
+    except BaseException as error:
+        # Invalid retained native setups may raise a PyO3 panic.
+        if isinstance(error, (KeyboardInterrupt, SystemExit, GeneratorExit)):
+            raise
+        incompatibility = (
+            "its deck setup or observation settings no longer build in this engine"
+        )
     return CheckpointSummary(
         path=Path(path),
         sha256=file_sha256(path),
@@ -184,27 +196,6 @@ def checkpoint_search_incompatibility(checkpoint: Mapping[str, object]) -> str |
         return "Search requires evaluation from the current view alone, without policy history."
     if agent.get("belief_count_buckets"):
         return "Search requires evaluation without belief-model inputs."
-    return None
-
-
-def refusal(admit: Callable[[], object]) -> str | None:
-    """Run an admission and return its refusal as a sentence instead of raising."""
-    try:
-        admit()
-    except (
-        ValueError,
-        TypeError,
-        KeyError,
-        IndexError,
-        RuntimeError,
-        managym.AgentError,
-    ) as error:
-        return str(error)
-    except BaseException as error:
-        # Invalid retained native setups may raise a PyO3 panic.
-        if isinstance(error, (KeyboardInterrupt, SystemExit, GeneratorExit)):
-            raise
-        return "its deck setup or observation settings no longer build in this engine"
     return None
 
 
