@@ -228,7 +228,6 @@ fn trigger_condition_zones(condition: &TriggerCondition) -> FunctionZones {
         | TriggerCondition::Chapter { .. }
         | TriggerCondition::NthCounter { .. }
         | TriggerCondition::LastCounterRemoved { .. }
-        | TriggerCondition::PutsCounters { .. }
         | TriggerCondition::PutsCountersOn { .. }
         | TriggerCondition::Casts { .. }
         | TriggerCondition::Draws { .. }
@@ -238,6 +237,7 @@ fn trigger_condition_zones(condition: &TriggerCondition) -> FunctionZones {
         | TriggerCondition::Performs { .. }
         | TriggerCondition::Discards { .. }
         | TriggerCondition::ActivatesLoyaltyAbility { .. }
+        | TriggerCondition::ActivatesAbility { .. }
         | TriggerCondition::PutIntoGraveyard { .. }
         | TriggerCondition::DealsCombatDamage { .. }
         | TriggerCondition::CardsLeaveYourGraveyard

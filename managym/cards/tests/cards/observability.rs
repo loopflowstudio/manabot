@@ -1499,7 +1499,6 @@ fn trigger_token(condition: &TriggerCondition) -> &'static str {
         TriggerCondition::BecomesUntapped { .. } => "TriggerCondition::BecomesUntapped",
         TriggerCondition::TappedForMana { .. } => "TriggerCondition::TappedForMana",
         TriggerCondition::BecomesTargeted { .. } => "TriggerCondition::BecomesTargeted",
-        TriggerCondition::PutsCounters { .. } => "TriggerCondition::PutsCounters",
         TriggerCondition::LeavesTheBattlefield { .. } => "TriggerCondition::LeavesTheBattlefield",
         TriggerCondition::ActiveIf { .. } => "TriggerCondition::ActiveIf",
         TriggerCondition::InGraveyard { .. } => "TriggerCondition::InGraveyard",
@@ -1511,6 +1510,7 @@ fn trigger_token(condition: &TriggerCondition) -> &'static str {
         TriggerCondition::Chapter { .. } => "TriggerCondition::Chapter",
         TriggerCondition::Casts { .. } => "TriggerCondition::Casts",
         TriggerCondition::Draws { .. } => "TriggerCondition::Draws",
+        TriggerCondition::ActivatesAbility { .. } => "TriggerCondition::ActivatesAbility",
         TriggerCondition::ActivatesLoyaltyAbility { .. } => {
             "TriggerCondition::ActivatesLoyaltyAbility"
         }
@@ -1539,7 +1539,7 @@ fn trigger_witnesses() -> Vec<TriggerCondition> {
     vec![
         TriggerCondition::AnyOf(vec![
             TriggerCondition::EntersTheBattlefield { subject: this() },
-            TriggerCondition::Dies { subject: this() },
+            TriggerCondition::dies(this()),
         ]),
         TriggerCondition::YouCycleThis,
         TriggerCondition::Transforms {
@@ -1601,8 +1601,16 @@ fn trigger_witnesses() -> Vec<TriggerCondition> {
         },
         TriggerCondition::PutsCountersOn {
             who: Actor::You,
-            kind: CounterKind::PlusOnePlusOne,
+            kind: Some(CounterKind::PlusOnePlusOne),
             subject: TriggerSubject::This,
+        },
+        TriggerCondition::ActivatesAbility {
+            who: Actor::You,
+            source: CardPredicate::creature(),
+        },
+        TriggerCondition::Dies {
+            subject: TriggerSubject::another(CardPredicate::creature()),
+            per: Per::Batch,
         },
         TriggerCondition::Draws {
             who: Actor::AnyPlayer,
@@ -1689,7 +1697,7 @@ fn trigger_witnesses() -> Vec<TriggerCondition> {
             condition: enters(),
         },
         TriggerCondition::EntersTheBattlefield { subject: this() },
-        TriggerCondition::Dies { subject: this() },
+        TriggerCondition::dies(this()),
         TriggerCondition::attacks(this(), Per::Object),
         TriggerCondition::Blocks {
             subject: TriggerSubject::matching(
@@ -1712,10 +1720,10 @@ fn trigger_witnesses() -> Vec<TriggerCondition> {
             by: Actor::You,
             spell: Some(CardPredicate::subtype("Aura")),
         },
-        TriggerCondition::PutsCounters {
+        TriggerCondition::PutsCountersOn {
             who: Actor::You,
-            kind: CounterKind::PlusOnePlusOne,
-            on: CardPredicate::creature(),
+            kind: None,
+            subject: TriggerSubject::you_control(CardPredicate::creature()),
         },
         TriggerCondition::LeavesTheBattlefield {
             subject: TriggerSubject::This,
@@ -2977,13 +2985,11 @@ fn every_trigger_event_parameter_reaches_the_learning_tokens() {
                 name: "Gray Ogre".into(),
                 abilities: vec![Ability::Triggered {
                     intervening_if: None,
-                    condition: TriggerCondition::Dies {
-                        subject: TriggerSubject::matching(
-                            controlled_by,
-                            CardPredicate::creature(),
-                            another,
-                        ),
-                    },
+                    condition: TriggerCondition::dies(TriggerSubject::matching(
+                        controlled_by,
+                        CardPredicate::creature(),
+                        another,
+                    )),
                     effects: vec![Effect::draw_cards(EffectValue::Fixed(1))],
                 }],
                 ..Default::default()

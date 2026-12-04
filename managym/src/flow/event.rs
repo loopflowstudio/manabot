@@ -54,6 +54,17 @@ pub struct CombatPlayerHit {
     pub amount: i32,
 }
 
+/// One permanent that died in a simultaneous event: its graveyard arrival,
+/// the departed battlefield object and its controller as it last existed.
+#[derive(Clone, Copy, Debug, PartialEq, Eq, serde::Serialize)]
+pub struct Death {
+    #[serde(serialize_with = "crate::state::game_object::exact")]
+    pub arrival: ObjectId,
+    #[serde(serialize_with = "crate::state::game_object::exact")]
+    pub departed: ObjectId,
+    pub controller: PlayerId,
+}
+
 #[derive(Clone, Debug, PartialEq, Eq, serde::Serialize)]
 pub enum GameEvent {
     PermanentSacrificed {
@@ -157,6 +168,14 @@ pub enum GameEvent {
         source_object: ObjectId,
         #[serde(skip_serializing_if = "crate::state::is_zero")]
         counters_removed: u32,
+    },
+    /// A player activated an ability (CR 602.2i), a mana ability included
+    /// (CR 605.3b), of `source_object` as it was at activation.
+    /// Trigger-only (`Game::emit_trigger_event`), and emitted only while an
+    /// ability watches activations.
+    AbilityActivated {
+        player: PlayerId,
+        source_object: ObjectId,
     },
     /// A player drew a card; `nth_this_turn` counts that player's draws
     /// this turn (resets each turn).
@@ -303,6 +322,12 @@ pub enum GameEvent {
     CombatDamageTotals {
         dealt: Vec<(ObjectId, u32)>,
     },
+    /// The permanents one simultaneous event put from the battlefield into
+    /// a graveyard (CR 700.4), for "one or more ... die" triggers.
+    /// Trigger-only (`Game::emit_trigger_event`).
+    DeathBatch {
+        deaths: Vec<Death>,
+    },
     /// One simultaneous state-based death batch in deterministic object order.
     PermanentsDied {
         objects: Vec<ObjectEventRef>,
@@ -378,6 +403,8 @@ pub enum EventKind {
     LandPlayed,
     PermanentUntapped,
     LoyaltyAbilityActivated,
+    AbilityActivated,
+    DeathBatch,
     CardsDiscarded,
     BlocksAssigned,
     CardCycled,
@@ -416,6 +443,8 @@ impl GameEvent {
             GameEvent::AbilityCountered { .. } => EventKind::AbilityCountered,
             GameEvent::AbilityTriggered { .. } => EventKind::AbilityTriggered,
             GameEvent::LoyaltyAbilityActivated { .. } => EventKind::LoyaltyAbilityActivated,
+            GameEvent::AbilityActivated { .. } => EventKind::AbilityActivated,
+            GameEvent::DeathBatch { .. } => EventKind::DeathBatch,
             GameEvent::CardDrawn { .. } => EventKind::CardDrawn,
             GameEvent::PermanentTapped { .. } => EventKind::PermanentTapped,
             GameEvent::PermanentUntapped { .. } => EventKind::PermanentUntapped,

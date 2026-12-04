@@ -2571,6 +2571,8 @@ impl Observation {
             // activation is its stack row and the player's turn-state count.
             GameEvent::CardDrawn { .. }
             | GameEvent::LoyaltyAbilityActivated { .. }
+            | GameEvent::AbilityActivated { .. }
+            | GameEvent::DeathBatch { .. }
             | GameEvent::PermanentTapped { .. }
             | GameEvent::PermanentUntapped { .. }
             | GameEvent::PermanentTransformed { .. }

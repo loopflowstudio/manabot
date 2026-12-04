@@ -86,9 +86,9 @@ fn liliana_dreadhorde_general() -> CardDefinition {
             subtypes: vec!["Liliana".into()],
             loyalty: Some(6),
             abilities: vec![Ability::Triggered {
-                condition: TriggerCondition::Dies {
-                    subject: TriggerSubject::you_control(CardPredicate::creature()),
-                },
+                condition: TriggerCondition::dies(TriggerSubject::you_control(
+                    CardPredicate::creature(),
+                )),
                 intervening_if: None,
                 effects: vec![Effect::draw_cards(1.into())],
             }],

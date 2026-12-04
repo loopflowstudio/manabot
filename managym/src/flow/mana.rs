@@ -5741,6 +5741,10 @@ impl Game {
             .filter(|&target| self.state.permanent_of(target).is_some())
             .map(|target| ProposedEvent::Sacrifice { target })
             .collect();
+        // CR 605.3b: the mana ability is activated once its costs are paid.
+        if let Some(object) = self.permanent_object(permanent) {
+            self.emit_ability_activated(player, object);
+        }
         let source = self.state.permanents[permanent].as_ref();
         let output = PendingManaOutput {
             player,
@@ -5852,6 +5856,7 @@ impl Game {
             .permanent_object(permanent)
             .expect("an automatic mana source is on the battlefield");
         self.tap_permanent(permanent, true);
+        self.emit_ability_activated(player, source);
         let origin = self.mana_origin(source);
         self.state
             .mana_pool_mut(player)

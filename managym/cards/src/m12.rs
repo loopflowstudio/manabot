@@ -214,9 +214,7 @@ fn angelic_destiny() -> CardDefinition {
                 ],
             })],
             abilities: vec![Ability::Triggered {
-                condition: TriggerCondition::Dies {
-                    subject: TriggerSubject::Attached,
-                },
+                condition: TriggerCondition::dies(TriggerSubject::Attached),
                 intervening_if: None,
                 effects: vec![Effect::return_to_hand(ObjectSelector::This)],
             }],

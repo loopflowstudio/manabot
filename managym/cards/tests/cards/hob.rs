@@ -3823,3 +3823,157 @@ fn kili_zero_equip_replaces_life_cost_once_and_mauler_reduces_only_when_targeted
         Action::ChooseTarget { .. }
     )));
 }
+
+/// Elrond draws for the first creature activation each turn, a mana ability
+/// included (CR 605.3b), and not for the second. Its {5}{U}{U} exiles two
+/// other permanents and returns them under their owner's control at the
+/// next end step.
+#[test]
+fn elrond_draws_once_for_creature_mana_abilities_and_returns_two_exiled_permanents() {
+    use crate::support::{
+        game::{five_color_unfunded_setup, move_to_hand},
+        inspect::{hand, now, zone_of},
+        play::cast_card,
+    };
+    use managym::state::zone::ZoneType;
+    let mut s =
+        five_color_unfunded_setup(&["Elrond, Moon-Reader", "Llanowar Elves", "Raging Goblin"]);
+    let elrond = s.force_permanent_on_battlefield(0, "Elrond, Moon-Reader");
+    let elves = s.force_permanent_on_battlefield(0, "Llanowar Elves");
+    let goblin = s.force_permanent_on_battlefield(0, "Raging Goblin");
+    let ready = |s: &mut crate::support::game::Scenario,
+                 id: managym::state::game_object::PermanentId| {
+        s.game_mut().state.permanents[id]
+            .as_mut()
+            .unwrap()
+            .summoning_sick = false;
+    };
+    ready(&mut s, elves);
+    // The Elves' mana ability pays for another Elves: Elrond draws once
+    // the payment is done.
+    let drawn = hand(&s, 0).len();
+    let spell = move_to_hand(&mut s, "Llanowar Elves");
+    cast_card(&mut s, spell);
+    settle(&mut s);
+    assert!(s.game().state.permanents[elves].as_ref().unwrap().tapped);
+    assert_eq!(hand(&s, 0).len(), drawn + 1, "a creature's mana ability");
+    let second = s.force_permanent_on_battlefield(0, "Llanowar Elves");
+    ready(&mut s, second);
+    let spell = move_to_hand(&mut s, "Llanowar Elves");
+    cast_card(&mut s, spell);
+    settle(&mut s);
+    assert!(s.game().state.permanents[second].as_ref().unwrap().tapped);
+    assert_eq!(hand(&s, 0).len(), drawn + 1, "only once each turn");
+
+    let exiled = [elves, goblin].map(|id| s.game().state.permanents[id].as_ref().unwrap().object);
+    s.set_player_mana_pool(0, "5UU");
+    activate(&mut s, elrond, 0);
+    assert!(
+        !offered_targets(&s).contains(&Target::Permanent(elrond)),
+        "other permanents"
+    );
+    assert!(s.choose_target(Target::Permanent(elves)));
+    assert!(s.choose_target(Target::Permanent(goblin)));
+    settle(&mut s);
+    for object in exiled {
+        assert_eq!(zone_of(&s, now(&s, object)), Some(ZoneType::Exile));
+    }
+    s.advance_to_active_step(0, StepKind::End);
+    settle(&mut s);
+    for object in exiled {
+        assert_eq!(zone_of(&s, now(&s, object)), Some(ZoneType::Battlefield));
+    }
+}
+
+/// Great Fierce Bee scries once for one other creature's death and once for
+/// a wrath that kills it with three other creatures (CR 603.10a).
+#[test]
+fn great_fierce_bee_scries_once_per_simultaneous_death_batch() {
+    use crate::support::play::bolt;
+    use managym::flow::event::GameEvent;
+    let scried = |s: &crate::support::game::Scenario| {
+        s.game()
+            .state
+            .events
+            .iter()
+            .filter(|event| {
+                matches!(
+                    event,
+                    GameEvent::Scried {
+                        player: PlayerId(0)
+                    }
+                )
+            })
+            .count()
+    };
+    let mut s = five_color_setup(&[
+        "Great Fierce Bee",
+        "Lightning Bolt",
+        "Llanowar Elves",
+        "Raging Goblin",
+        "Day of Judgment",
+    ]);
+    let bee = s.force_permanent_on_battlefield(0, "Great Fierce Bee");
+    let elves = s.force_permanent_on_battlefield(0, "Llanowar Elves");
+    bolt(&mut s, elves);
+    settle(&mut s);
+    assert_eq!(scried(&s), 1);
+
+    s.force_permanent_on_battlefield(0, "Llanowar Elves");
+    s.force_permanent_on_battlefield(0, "Raging Goblin");
+    s.force_permanent_on_battlefield(1, "Raging Goblin");
+    s.set_player_mana_pool(0, "2WW");
+    crate::support::play::cast(&mut s, "Day of Judgment");
+    settle(&mut s);
+    assert!(s.game().state.permanents[bee].is_none());
+    assert!(s
+        .battlefield_permanents_named(1, "Raging Goblin")
+        .is_empty());
+    assert_eq!(scried(&s), 2, "one occurrence for the whole wrath");
+}
+
+/// The Great Goblin deals 2 for counters put on a Goblin you control, not on
+/// an Elf, and a Goblin's death exiles your top card, playable this turn.
+#[test]
+fn great_goblin_burns_for_counters_on_goblins_and_impulses_on_their_deaths() {
+    use crate::support::{
+        inspect::{has_action, library_top, now, zone_of},
+        play::{bolt, cast, settle_targeting_opponent},
+    };
+    use managym::{agent::action::Action, state::zone::ZoneType};
+    let mut s = five_color_setup(&[
+        "The Great Goblin",
+        "Lightning Bolt",
+        "Raging Goblin",
+        "Llanowar Elves",
+        "Snakeskin Veil",
+    ]);
+    s.force_permanent_on_battlefield(0, "The Great Goblin");
+    let raging = s.force_permanent_on_battlefield(0, "Raging Goblin");
+    let elves = s.force_permanent_on_battlefield(0, "Llanowar Elves");
+    for (target, life) in [(raging, 18), (elves, 18)] {
+        cast(&mut s, "Snakeskin Veil");
+        assert!(s.choose_target(Target::Permanent(target)));
+        settle_targeting_opponent(&mut s);
+        assert_eq!(
+            s.game().state.permanents[target]
+                .as_ref()
+                .unwrap()
+                .counters
+                .get(CounterKind::PlusOnePlusOne),
+            1
+        );
+        s.assert_life(1, life);
+    }
+
+    let top = library_top(&s, 0);
+    bolt(&mut s, raging);
+    settle(&mut s);
+    let top = now(&s, top);
+    assert_eq!(zone_of(&s, top), Some(ZoneType::Exile));
+    s.game_mut().scenario_refresh_priority().unwrap();
+    assert!(has_action(&s, |action| matches!(
+        action,
+        Action::CastSpell { object, .. } | Action::PlayLand { object, .. } if *object == top
+    )));
+}

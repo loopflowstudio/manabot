@@ -763,11 +763,9 @@ fn wolfkin_outcast() -> CardDefinition {
         },
         PrintedCharacteristics {
             abilities: vec![Ability::Triggered {
-                condition: TriggerCondition::Dies {
-                    subject: TriggerSubject::ThisOr(Box::new(
+                condition: TriggerCondition::dies(TriggerSubject::ThisOr(Box::new(
                         TriggerSubject::another_you_control(wolf_or_werewolf()),
-                    )),
-                },
+                    ))),
                 intervening_if: None,
                 effects: vec![Effect::draw_cards(1.into())],
             }],
@@ -1092,9 +1090,7 @@ fn undying_malice() -> CardDefinition {
             spell_effects: vec![Effect::until_end_of_turn(
                 ObjectSelector::Target(TargetSpec::creature()),
                 Modification::GrantTriggered(Box::new(Ability::Triggered {
-                    condition: TriggerCondition::Dies {
-                        subject: TriggerSubject::This,
-                    },
+                    condition: TriggerCondition::dies(TriggerSubject::This),
                     intervening_if: None,
                     effects: vec![Effect::return_to_owner(
                         ObjectSelector::This,
@@ -1434,9 +1430,7 @@ fn packsong_pup() -> CardDefinition {
                     )],
                 },
                 Ability::Triggered {
-                    condition: TriggerCondition::Dies {
-                        subject: TriggerSubject::This,
-                    },
+                    condition: TriggerCondition::dies(TriggerSubject::This),
                     intervening_if: None,
                     effects: vec![Effect::gain_life(
                         ObjectSelector::This.property(ObjectProperty::Power, Aggregate::Sum),
@@ -1667,9 +1661,9 @@ fn desperate_farmer() -> CardDefinition {
         printed: PrintedCharacteristics {
             keywords: lifelink,
             abilities: vec![Ability::Triggered {
-                condition: TriggerCondition::Dies {
-                    subject: TriggerSubject::another_you_control(CardPredicate::creature()),
-                },
+                condition: TriggerCondition::dies(TriggerSubject::another_you_control(
+                    CardPredicate::creature(),
+                )),
                 intervening_if: None,
                 effects: vec![Effect::TransformSource],
             }],
@@ -1698,11 +1692,9 @@ fn desperate_farmer() -> CardDefinition {
 
 fn panicked_bystander() -> CardDefinition {
     let mourn = || Ability::Triggered {
-        condition: TriggerCondition::Dies {
-            subject: TriggerSubject::ThisOr(Box::new(TriggerSubject::another_you_control(
-                CardPredicate::creature(),
-            ))),
-        },
+        condition: TriggerCondition::dies(TriggerSubject::ThisOr(Box::new(
+            TriggerSubject::another_you_control(CardPredicate::creature()),
+        ))),
         intervening_if: None,
         effects: vec![Effect::gain_life(1)],
     };
@@ -2115,9 +2107,7 @@ fn parish_blade_trainee() -> CardDefinition {
         PrintedCharacteristics {
             abilities: vec![Ability::Triggered {
                 intervening_if: None,
-                condition: TriggerCondition::Dies {
-                    subject: TriggerSubject::This,
-                },
+                condition: TriggerCondition::dies(TriggerSubject::This),
                 effects: vec![Effect::TargetClause {
                     requirement: TargetRequirement::one(target.clone()),
                     effects: vec![Effect::PutCountersFrom {
@@ -2207,7 +2197,7 @@ fn cloaked_cadet() -> CardDefinition {
                 condition: TriggerCondition::OnceEachTurn {
                     condition: Box::new(TriggerCondition::PutsCountersOn {
                         who: Actor::AnyPlayer,
-                        kind: CounterKind::PlusOnePlusOne,
+                        kind: Some(CounterKind::PlusOnePlusOne),
                         subject: TriggerSubject::you_control(CardPredicate::subtype("Human")),
                     }),
                 },
@@ -3119,9 +3109,7 @@ fn edgar_charmed_groom() -> CardDefinition {
                 vec![Modification::pump(1, 1)],
             )],
             abilities: vec![Ability::Triggered {
-                condition: TriggerCondition::Dies {
-                    subject: TriggerSubject::This,
-                },
+                condition: TriggerCondition::dies(TriggerSubject::This),
                 intervening_if: None,
                 effects: vec![Effect::Move {
                     unrevealed: false,
@@ -3462,13 +3450,11 @@ fn voldaren_bloodcaster() -> CardDefinition {
                 // "This creature or another nontoken creature": the source
                 // counts even as a token copy.
                 Ability::Triggered {
-                    condition: TriggerCondition::Dies {
-                        subject: TriggerSubject::ThisOr(Box::new(
-                            TriggerSubject::another_you_control(
-                                CardPredicate::creature().and_not(CardPredicate::token()),
-                            ),
-                        )),
-                    },
+                    condition: TriggerCondition::dies(TriggerSubject::ThisOr(Box::new(
+                        TriggerSubject::another_you_control(
+                            CardPredicate::creature().and_not(CardPredicate::token()),
+                        ),
+                    ))),
                     intervening_if: None,
                     effects: vec![Effect::create_tokens(BLOOD, 1)],
                 },
@@ -3600,9 +3586,7 @@ fn blood_petal_celebrant() -> CardDefinition {
                 ]))],
             )],
             abilities: vec![Ability::Triggered {
-                condition: TriggerCondition::Dies {
-                    subject: TriggerSubject::This,
-                },
+                condition: TriggerCondition::dies(TriggerSubject::This),
                 intervening_if: None,
                 effects: vec![Effect::create_tokens(BLOOD, 1)],
             }],
@@ -4709,9 +4693,7 @@ fn wretched_throng() -> CardDefinition {
         "eb3991f0-76b8-4f77-9d67-0e2b11fda750",
         PrintedCharacteristics {
             abilities: vec![Ability::Triggered {
-                condition: TriggerCondition::Dies {
-                    subject: TriggerSubject::This,
-                },
+                condition: TriggerCondition::dies(TriggerSubject::This),
                 intervening_if: None,
                 effects: vec![Effect::Modal(Modes {
                     modes: vec![
@@ -4780,11 +4762,9 @@ fn archghoul_of_thraben() -> CardDefinition {
         "0cf81c9d-ddb2-470e-8a4a-590049713e95",
         PrintedCharacteristics {
             abilities: vec![Ability::Triggered {
-                condition: TriggerCondition::Dies {
-                    subject: TriggerSubject::ThisOr(Box::new(
+                condition: TriggerCondition::dies(TriggerSubject::ThisOr(Box::new(
                         TriggerSubject::another_you_control(zombie()),
-                    )),
-                },
+                    ))),
                 intervening_if: None,
                 // Looking is private; only a Zombie card put into the hand is
                 // revealed. A card left on top may still go to the graveyard.
@@ -4882,13 +4862,11 @@ fn headless_rider() -> CardDefinition {
         "c24018e8-b8f1-44a5-9355-8b79f363569d",
         PrintedCharacteristics {
             abilities: vec![Ability::Triggered {
-                condition: TriggerCondition::Dies {
-                    subject: TriggerSubject::ThisOr(Box::new(
+                condition: TriggerCondition::dies(TriggerSubject::ThisOr(Box::new(
                         TriggerSubject::another_you_control(
                             zombie().and_not(CardPredicate::token()),
                         ),
-                    )),
-                },
+                    ))),
                 intervening_if: None,
                 effects: vec![Effect::create_tokens("token.zombie", 1)],
             }],
@@ -4918,9 +4896,7 @@ fn undead_butler() -> CardDefinition {
                 // Exiled before its reflexive trigger targets, it can't
                 // return itself.
                 Ability::Triggered {
-                    condition: TriggerCondition::Dies {
-                        subject: TriggerSubject::This,
-                    },
+                    condition: TriggerCondition::dies(TriggerSubject::This),
                     intervening_if: None,
                     effects: vec![Effect::OptionalPayment {
                         cost: PaymentCost::Mana(ManaCost::default()),
@@ -5089,16 +5065,12 @@ fn laid_to_rest() -> CardDefinition {
             types: CardTypes::new([CardType::Enchantment]),
             abilities: vec![
                 Ability::Triggered {
-                    condition: TriggerCondition::Dies {
-                        subject: TriggerSubject::you_control(CardPredicate::subtype("Human")),
-                    },
+                    condition: TriggerCondition::dies(TriggerSubject::you_control(CardPredicate::subtype("Human"))),
                     intervening_if: None,
                     effects: vec![Effect::draw_cards(EffectValue::Fixed(1))],
                 },
                 Ability::Triggered {
-                    condition: TriggerCondition::Dies {
-                        subject: TriggerSubject::you_control(creature_with_plus_one_counter()),
-                    },
+                    condition: TriggerCondition::dies(TriggerSubject::you_control(creature_with_plus_one_counter())),
                     intervening_if: None,
                     effects: vec![Effect::gain_life(2)],
                 },
@@ -5839,9 +5811,7 @@ fn radiant_grace() -> CardDefinition {
                 Modification::AddKeywords(Keywords::of(&[Keyword::Vigilance])),
             ]),
             abilities: vec![Ability::Triggered {
-                condition: TriggerCondition::Dies {
-                    subject: TriggerSubject::Attached,
-                },
+                condition: TriggerCondition::dies(TriggerSubject::Attached),
                 intervening_if: None,
                 effects: vec![Effect::Move {
                     unrevealed: false,
@@ -7272,9 +7242,7 @@ fn cemetery_desecrator() -> CardDefinition {
                     TriggerCondition::EntersTheBattlefield {
                         subject: TriggerSubject::This,
                     },
-                    TriggerCondition::Dies {
-                        subject: TriggerSubject::This,
-                    },
+                    TriggerCondition::dies(TriggerSubject::This),
                 ]),
                 intervening_if: None,
                 effects: vec![exile],
@@ -7672,9 +7640,11 @@ fn toxrill_the_corrosive() -> CardDefinition {
                 // "Dies" reads the creature as it last existed (CR 603.10a),
                 // so the counters that killed it still count.
                 Ability::Triggered {
-                    condition: TriggerCondition::Dies {
-                        subject: TriggerSubject::matching(Actor::Opponent, slimed, false),
-                    },
+                    condition: TriggerCondition::dies(TriggerSubject::matching(
+                        Actor::Opponent,
+                        slimed,
+                        false,
+                    )),
                     intervening_if: None,
                     effects: vec![Effect::create_tokens("token.slug_1_1_b", 1)],
                 },
@@ -9326,9 +9296,7 @@ fn pyre_spawn() -> CardDefinition {
         "80255777-de00-4ffa-a8a0-f522bf4198fb",
         PrintedCharacteristics {
             abilities: vec![Ability::Triggered {
-                condition: TriggerCondition::Dies {
-                    subject: TriggerSubject::This,
-                },
+                condition: TriggerCondition::dies(TriggerSubject::This),
                 intervening_if: None,
                 effects: vec![Effect::deal_damage(
                     3,
@@ -9549,9 +9517,7 @@ fn spore_crawler() -> CardDefinition {
         "628dbc4c-3640-44a9-8439-873103989409",
         PrintedCharacteristics {
             abilities: vec![Ability::Triggered {
-                condition: TriggerCondition::Dies {
-                    subject: TriggerSubject::This,
-                },
+                condition: TriggerCondition::dies(TriggerSubject::This),
                 intervening_if: None,
                 effects: vec![Effect::draw_cards(1.into())],
             }],

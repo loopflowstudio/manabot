@@ -330,7 +330,7 @@ fn wildwood_scourge() -> CardDefinition {
             abilities: vec![Ability::Triggered {
                 condition: TriggerCondition::PutsCountersOn {
                     who: Actor::AnyPlayer,
-                    kind: CounterKind::PlusOnePlusOne,
+                    kind: Some(CounterKind::PlusOnePlusOne),
                     subject: TriggerSubject::another_you_control(
                         CardPredicate::creature().and_not(CardPredicate::subtype("Hydra")),
                     ),

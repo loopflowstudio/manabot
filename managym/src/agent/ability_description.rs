@@ -154,7 +154,7 @@ fn bound_x(condition: &TriggerCondition) -> Option<&'static str> {
         TriggerCondition::EntersTheBattlefield {
             subject: TriggerSubject::This,
         } => Some("X"),
-        TriggerCondition::PutsCounters { .. }
+        TriggerCondition::PutsCountersOn { .. }
         | TriggerCondition::NthCounter { .. }
         | TriggerCondition::Chapter { .. } => Some("that many"),
         _ => None,
@@ -233,7 +233,14 @@ fn condition_description(condition: &TriggerCondition, attached: &str) -> String
             });
             format!("Whenever {who} {enters}transforms{into}")
         }
-        TriggerCondition::Dies { subject } => format!("When {} dies", subject_description(subject, attached)),
+        TriggerCondition::Dies {
+            subject,
+            per: Per::Object,
+        } => format!("When {} dies", subject_description(subject, attached)),
+        TriggerCondition::Dies {
+            subject,
+            per: Per::Batch,
+        } => format!("Whenever {} die", one_or_more(subject, "permanents", attached)),
         TriggerCondition::Crews { subject } => {
             format!("Whenever {} crews a Vehicle", subject_description(subject, attached))
         }
@@ -334,17 +341,16 @@ fn condition_description(condition: &TriggerCondition, attached: &str) -> String
                 subject_description(subject, attached)
             )
         }
-        TriggerCondition::PutsCounters { who, kind, on } => format!(
-            "Whenever {} one or more {} counters on a {}",
-            actor_does(*who, "put", "puts"),
-            counter_description(*kind),
-            predicate_description(on, "permanent")
-        ),
         TriggerCondition::PutsCountersOn { who, kind, subject } => format!(
-            "Whenever {} one or more {} counters on {}",
+            "Whenever {} one or more {}counters on {}",
             actor_does(*who, "put", "puts"),
-            counter_description(*kind),
+            kind.map_or_else(String::new, |kind| format!("{} ", counter_description(kind))),
             subject_description(subject, attached)
+        ),
+        TriggerCondition::ActivatesAbility { who, source } => format!(
+            "Whenever {} an ability of {}",
+            actor_does(*who, "activate", "activates"),
+            with_indefinite_article(&predicate_description(source, "permanent"))
         ),
         TriggerCondition::Casts {
             who,
@@ -3482,22 +3488,45 @@ mod tests {
                 "Whenever another permanent you control is sacrificed",
             ),
             (
-                TriggerCondition::Dies {
-                    subject: TriggerSubject::matching(
-                        Actor::Opponent,
-                        CardPredicate::creature(),
-                        false,
-                    ),
-                },
+                TriggerCondition::dies(TriggerSubject::matching(
+                    Actor::Opponent,
+                    CardPredicate::creature(),
+                    false,
+                )),
                 "When a creature an opponent controls dies",
             ),
             (
-                TriggerCondition::PutsCounters {
+                TriggerCondition::PutsCountersOn {
                     who: Actor::Opponent,
-                    kind: CounterKind::PlusOnePlusOne,
-                    on: CardPredicate::creature(),
+                    kind: Some(CounterKind::PlusOnePlusOne),
+                    subject: TriggerSubject::any(CardPredicate::creature()),
                 },
                 "Whenever an opponent puts one or more +1/+1 counters on a creature",
+            ),
+            (
+                TriggerCondition::PutsCountersOn {
+                    who: Actor::You,
+                    kind: None,
+                    subject: TriggerSubject::you_control(CardPredicate {
+                        subtypes_any: vec!["Goblin".into(), "Orc".into()],
+                        ..Default::default()
+                    }),
+                },
+                "Whenever you put one or more counters on a Goblin or Orc you control",
+            ),
+            (
+                TriggerCondition::Dies {
+                    subject: TriggerSubject::another(CardPredicate::creature()),
+                    per: Per::Batch,
+                },
+                "Whenever one or more other creatures die",
+            ),
+            (
+                TriggerCondition::ActivatesAbility {
+                    who: Actor::You,
+                    source: CardPredicate::creature(),
+                },
+                "Whenever you activate an ability of a creature",
             ),
         ];
         for (condition, expected) in cases {
@@ -3611,9 +3640,7 @@ mod tests {
     #[test]
     fn each_trigger_names_its_own_triggering_object() {
         let grant = Ability::Triggered {
-            condition: TriggerCondition::Dies {
-                subject: TriggerSubject::This,
-            },
+            condition: TriggerCondition::dies(TriggerSubject::This),
             intervening_if: None,
             effects: vec![Effect::return_to_hand(ObjectSelector::Triggering)],
         };

@@ -1159,9 +1159,7 @@ fn trigger_order_descriptions_use_exact_ability_and_delayed_payload() {
     game.state[source].abilities = vec![
         Ability::Triggered {
             intervening_if: None,
-            condition: TriggerCondition::Dies {
-                subject: TriggerSubject::This,
-            },
+            condition: TriggerCondition::dies(TriggerSubject::This),
             effects: vec![Effect::draw_cards(EffectValue::Fixed(2))],
         },
         Ability::Triggered {

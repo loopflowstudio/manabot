@@ -1867,6 +1867,7 @@ impl Game {
                         source_after_cost,
                         cycling,
                     } => {
+                        let activated_from = ability.source_object;
                         // CR 400.7j: a cost that discarded the source finds
                         // the object it became.
                         if let Some(source) =
@@ -1904,6 +1905,7 @@ impl Game {
                         if let Some(event) = loyalty {
                             self.emit(event);
                         }
+                        self.emit_ability_activated(controller, activated_from);
                         if let Some(event) = cycled {
                             self.emit_trigger_event(event);
                         }

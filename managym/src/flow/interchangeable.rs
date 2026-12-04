@@ -993,6 +993,16 @@ impl<'a> ReferenceCensus<'a> {
                 source_object,
                 counters_removed: _,
             } => self.mark_object(*source_object),
+            GameEvent::AbilityActivated {
+                player: _,
+                source_object,
+            } => self.mark_object(*source_object),
+            GameEvent::DeathBatch { deaths } => {
+                for death in deaths {
+                    self.mark_object(death.arrival);
+                    self.mark_object(death.departed);
+                }
+            }
             GameEvent::PermanentTapped {
                 permanent,
                 for_mana: _,

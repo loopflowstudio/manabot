@@ -348,9 +348,14 @@ pub enum TriggerCondition {
         #[serde(skip_serializing_if = "std::ops::Not::not")]
         or_enters: bool,
     },
-    /// "When [subject] dies." — battlefield to graveyard (CR 700.4).
+    /// "When [subject] dies." — battlefield to graveyard (CR 700.4): once
+    /// for each matching permanent (`Object`), or once for one or more
+    /// matching permanents that die simultaneously (`Batch`), each matched
+    /// as it last existed on the battlefield (CR 603.10a).
     Dies {
         subject: TriggerSubject,
+        #[serde(skip_serializing_if = "Per::is_object")]
+        per: Per,
     },
     /// "When [subject] leaves the battlefield": to any other zone, looking
     /// back in time (CR 603.10a).
@@ -453,21 +458,14 @@ pub enum TriggerCondition {
         subject: TriggerSubject,
         kind: CounterKind,
     },
-    /// "Whenever [who] puts one or more [kind] counters on a [on]
-    /// permanent": once per permanent an instruction that player controls
-    /// puts them on. The trigger's X is how many were put ("that much").
-    PutsCounters {
-        who: Actor,
-        kind: CounterKind,
-        on: CardPredicate,
-    },
     /// "Whenever [who] puts one or more [kind] counters on [subject]": once
     /// per permanent per placement, whichever objects the subject watches
-    /// (`This` for "on this creature"). Entry counters (CR 122.6) count. The
-    /// trigger's X is how many were put.
+    /// (`This` for "on this creature"). No `kind` is counters of any kind.
+    /// Entry counters (CR 122.6) count. The trigger's X is how many were put.
     PutsCountersOn {
         who: Actor,
-        kind: CounterKind,
+        #[serde(skip_serializing_if = "Option::is_none")]
+        kind: Option<CounterKind>,
         subject: TriggerSubject,
     },
     /// "Whenever [who] casts a [predicate] spell" (CR 601.2i); with `nth`,
@@ -501,6 +499,14 @@ pub enum TriggerCondition {
         who: Actor,
         #[serde(skip_serializing_if = "crate::is_zero")]
         min_counters_removed: u32,
+    },
+    /// "Whenever [who] activates an ability of a [source]" (CR 602.2i),
+    /// mana abilities included (CR 605.3b). The source is a permanent as it
+    /// is or last existed on the battlefield (CR 109.2). The activating
+    /// player is "that player".
+    ActivatesAbility {
+        who: Actor,
+        source: CardPredicate,
     },
     /// "Whenever [who] loses life" (CR 119.3): once per committed decrease
     /// of a life total, damage included; prevented or replaced loss that
@@ -763,6 +769,14 @@ pub enum Condition {
 }
 
 impl TriggerCondition {
+    /// "When [subject] dies", once for each matching permanent.
+    pub fn dies(subject: TriggerSubject) -> Self {
+        Self::Dies {
+            subject,
+            per: Per::Object,
+        }
+    }
+
     /// "Whenever [who] casts a [predicate] spell", any spell of the turn.
     pub fn casts(who: Actor, predicate: CardPredicate) -> Self {
         TriggerCondition::Casts {
@@ -1217,6 +1231,12 @@ impl KeywordAction {
 pub enum Per {
     Object,
     Batch,
+}
+
+impl Per {
+    pub fn is_object(&self) -> bool {
+        *self == Self::Object
+    }
 }
 
 /// How many creatures in all an `Attacks` trigger requires to have been
@@ -5357,7 +5377,6 @@ impl TriggerCondition {
             | Self::Chapter { .. }
             | Self::NthCounter { .. }
             | Self::LastCounterRemoved { .. }
-            | Self::PutsCounters { .. }
             | Self::PutsCountersOn { .. }
             | Self::Casts { .. }
             | Self::Draws { .. }
@@ -5367,6 +5386,7 @@ impl TriggerCondition {
             | Self::Performs { .. }
             | Self::Discards { .. }
             | Self::ActivatesLoyaltyAbility { .. }
+            | Self::ActivatesAbility { .. }
             | Self::PutIntoGraveyard { .. }
             | Self::DealsCombatDamage { .. }
             | Self::CardsLeaveYourGraveyard

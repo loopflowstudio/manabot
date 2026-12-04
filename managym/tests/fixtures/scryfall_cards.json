@@ -24836,5 +24836,45 @@
     "power": "1",
     "toughness": "2",
     "type_line": "Legendary Creature — Dwarf Scout"
+  },
+  "Elrond, Moon-Reader": {
+    "colors": [
+      "U"
+    ],
+    "keywords": [],
+    "mana_cost": "{2}{U}",
+    "name": "Elrond, Moon-Reader",
+    "oracle_text": "Whenever you activate an ability of a creature, draw a card. This ability triggers only once each turn.\n{5}{U}{U}: Exile up to two other target nonland permanents you control. Return those cards to the battlefield under their owner's control at the beginning of the next end step.",
+    "power": "3",
+    "toughness": "3",
+    "type_line": "Legendary Creature — Elf Noble"
+  },
+  "Great Fierce Bee": {
+    "colors": [
+      "B"
+    ],
+    "keywords": [
+      "Scry",
+      "Flying"
+    ],
+    "mana_cost": "{2}{B}",
+    "name": "Great Fierce Bee",
+    "oracle_text": "Flying\nWhenever one or more other creatures die, scry 1. (Look at the top card of your library. You may put that card on the bottom.)",
+    "power": "2",
+    "toughness": "2",
+    "type_line": "Creature — Insect"
+  },
+  "The Great Goblin": {
+    "colors": [
+      "B",
+      "R"
+    ],
+    "keywords": [],
+    "mana_cost": "{1}{B/R}{B/R}",
+    "name": "The Great Goblin",
+    "oracle_text": "Whenever you put one or more counters on a Goblin, Orc, or Army you control, The Great Goblin deals 2 damage to target opponent.\nWhenever another Goblin, Orc, or Army you control dies, exile the top card of your library. You may play it until the end of your next turn.",
+    "power": "3",
+    "toughness": "2",
+    "type_line": "Legendary Creature — Goblin Noble"
   }
 }

@@ -2657,9 +2657,7 @@ mod tests {
             .instantiate("Cecil, Dark Knight", viewer, PublicId(0))
             .unwrap();
         let inherited = CopyException::GrantTriggered(Box::new(Ability::Triggered {
-            condition: TriggerCondition::Dies {
-                subject: TriggerSubject::This,
-            },
+            condition: TriggerCondition::dies(TriggerSubject::This),
             intervening_if: None,
             effects: vec![Effect::gain_life(2)],
         }));

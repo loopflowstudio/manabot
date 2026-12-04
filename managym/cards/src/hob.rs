@@ -36,6 +36,9 @@ pub(super) fn cards() -> Vec<CardDefinition> {
         bolgs_company(),
         dwarven_mauler(),
         kili_the_resourceful(),
+        elrond_moon_reader(),
+        great_fierce_bee(),
+        the_great_goblin(),
         most_decrepit_old_bird(),
         my_precious(),
         thranduil_sindarin_liege(),
@@ -964,9 +967,7 @@ fn getaway_barrel() -> CardDefinition {
             text_box: text_box.into(),
             abilities: vec![Ability::Triggered {
                 // "Put into a graveyard from the battlefield" is dying (CR 700.4).
-                condition: TriggerCondition::Dies {
-                    subject: TriggerSubject::This,
-                },
+                condition: TriggerCondition::dies(TriggerSubject::This),
                 intervening_if: None,
                 effects: vec![
                     Effect::Reveal {
@@ -1111,11 +1112,9 @@ fn part_in_friendship() -> CardDefinition {
             text_box: text_box.into(),
             abilities: vec![Ability::Triggered {
                 condition: TriggerCondition::OnceEachTurn {
-                    condition: Box::new(TriggerCondition::Dies {
-                        subject: TriggerSubject::you_control(
-                            CardPredicate::creature().and_not(CardPredicate::token()),
-                        ),
-                    }),
+                    condition: Box::new(TriggerCondition::dies(TriggerSubject::you_control(
+                        CardPredicate::creature().and_not(CardPredicate::token()),
+                    ))),
                 },
                 intervening_if: None,
                 // With no creature revealed, nothing is selected and both
@@ -1781,9 +1780,7 @@ fn front_porch_sentries() -> CardDefinition {
         (2, 2),
         PrintedCharacteristics {
             abilities: vec![Ability::Triggered {
-                condition: TriggerCondition::Dies {
-                    subject: TriggerSubject::This,
-                },
+                condition: TriggerCondition::dies(TriggerSubject::This),
                 intervening_if: None,
                 effects: vec![Effect::until_end_of_turn(
                     ObjectSelector::Target(TargetSpec::creature_opponent_controls()),
@@ -2515,6 +2512,135 @@ fn kili_the_resourceful() -> CardDefinition {
             ..Default::default()
         },
     )
+}
+
+fn elrond_moon_reader() -> CardDefinition {
+    let text_box = "Whenever you activate an ability of a creature, draw a card. This ability triggers only once each turn.\n{5}{U}{U}: Exile up to two other target nonland permanents you control. Return those cards to the battlefield under their owner's control at the beginning of the next end step.";
+    let yours = TargetSpec::permanent_you_control(CardPredicate::nonland());
+    CardDefinition {
+        key: "hob.elrond_moon_reader",
+        scryfall_id: "fbcb310c-be73-46f8-8e65-8632454ccc6e",
+        printed: PrintedCharacteristics {
+            name: "Elrond, Moon-Reader".into(),
+            mana_cost: Some(ManaCost::parse("{2}{U}")),
+            types: CardTypes::new([CardType::Creature]),
+            supertypes: vec!["Legendary".into()],
+            subtypes: vec!["Elf".into(), "Noble".into()],
+            power: Some(3),
+            toughness: Some(3),
+            abilities: vec![Ability::Triggered {
+                condition: TriggerCondition::OnceEachTurn {
+                    condition: Box::new(TriggerCondition::ActivatesAbility {
+                        who: Actor::You,
+                        source: CardPredicate::creature(),
+                    }),
+                },
+                intervening_if: None,
+                effects: vec![Effect::draw_cards(EffectValue::Fixed(1))],
+            }],
+            activated_abilities: vec![ActivatedAbilityDefinition {
+                mana_cost: ManaCost::parse("{5}{U}{U}"),
+                effects: vec![Effect::TargetClause {
+                    requirement: TargetRequirement {
+                        another: true,
+                        ..TargetRequirement::up_to(2, yours.clone())
+                    },
+                    effects: vec![
+                        Effect::exile(ObjectSelector::Targets(yours)),
+                        Effect::at_next_end_step(
+                            ObjectSelector::Moved,
+                            vec![Effect::return_to_owner(
+                                ObjectSelector::Remembered,
+                                false,
+                                None,
+                            )],
+                        ),
+                    ],
+                }],
+                ..Default::default()
+            }],
+            text_box: text_box.into(),
+            ..Default::default()
+        },
+        ..Default::default()
+    }
+}
+
+fn great_fierce_bee() -> CardDefinition {
+    let text_box = "Flying\nWhenever one or more other creatures die, scry 1. (Look at the top card of your library. You may put that card on the bottom.)";
+    CardDefinition {
+        key: "hob.great_fierce_bee",
+        scryfall_id: "9d9ef88f-d208-4788-9553-cd672b3be1fe",
+        printed: PrintedCharacteristics {
+            name: "Great Fierce Bee".into(),
+            mana_cost: Some(ManaCost::parse("{2}{B}")),
+            types: CardTypes::new([CardType::Creature]),
+            subtypes: vec!["Insect".into()],
+            power: Some(2),
+            toughness: Some(2),
+            keywords: Keywords::of(&[Keyword::Flying]),
+            abilities: vec![Ability::Triggered {
+                condition: TriggerCondition::Dies {
+                    subject: TriggerSubject::another(CardPredicate::creature()),
+                    per: Per::Batch,
+                },
+                intervening_if: None,
+                effects: vec![Effect::Scry { count: 1 }],
+            }],
+            text_box: text_box.into(),
+            ..Default::default()
+        },
+        ..Default::default()
+    }
+}
+
+/// "a Goblin, Orc, or Army".
+fn goblin_orc_or_army() -> CardPredicate {
+    CardPredicate {
+        subtypes_any: vec!["Goblin".into(), "Orc".into(), "Army".into()],
+        ..Default::default()
+    }
+}
+
+fn the_great_goblin() -> CardDefinition {
+    let text_box = "Whenever you put one or more counters on a Goblin, Orc, or Army you control, The Great Goblin deals 2 damage to target opponent.\nWhenever another Goblin, Orc, or Army you control dies, exile the top card of your library. You may play it until the end of your next turn.";
+    CardDefinition {
+        key: "hob.the_great_goblin",
+        scryfall_id: "78d8f53e-537d-4eaa-99e3-cac57fa53d22",
+        printed: PrintedCharacteristics {
+            name: "The Great Goblin".into(),
+            mana_cost: Some(ManaCost::parse("{1}{B/R}{B/R}")),
+            types: CardTypes::new([CardType::Creature]),
+            supertypes: vec!["Legendary".into()],
+            subtypes: vec!["Goblin".into(), "Noble".into()],
+            power: Some(3),
+            toughness: Some(2),
+            abilities: vec![
+                Ability::Triggered {
+                    condition: TriggerCondition::PutsCountersOn {
+                        who: Actor::You,
+                        kind: None,
+                        subject: TriggerSubject::you_control(goblin_orc_or_army()),
+                    },
+                    intervening_if: None,
+                    effects: vec![Effect::deal_damage(
+                        2,
+                        ObjectSelector::Target(TargetSpec::opponent()),
+                    )],
+                },
+                Ability::Triggered {
+                    condition: TriggerCondition::dies(TriggerSubject::another_you_control(
+                        goblin_orc_or_army(),
+                    )),
+                    intervening_if: None,
+                    effects: Effect::exile_top_to_play(1, PlayWindow::ThroughYourNextTurn),
+                },
+            ],
+            text_box: text_box.into(),
+            ..Default::default()
+        },
+        ..Default::default()
+    }
 }
 
 fn ori_keeper_of_songs() -> CardDefinition {

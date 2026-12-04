@@ -57,3 +57,21 @@
   (CR 602.2i), so a declined {0} still uses the first equip of the turn.
 - `public_api.py record` also recorded Slice 1's `Keywords.storied` and
   `Player.enduring_story`, which earlier slices had left out.
+
+## Slice 5a (event-history triggers)
+
+- Batch deaths are one trigger-only `GameEvent::DeathBatch` per simultaneous
+  event batch (`proposed_event.rs`), built from each committed battlefield
+  departure that arrived in a graveyard. Every destroy, sacrifice and
+  state-based death runs through an event batch. The observation-only
+  `PermanentsDied` (state-based deaths only) is unchanged, so policy history
+  does not move.
+- `GameEvent::AbilityActivated` is trigger-only and emitted only while the
+  `TriggerIndex` watches it, so ordinary payments add no pending events,
+  hash input or census marks. A loyalty activation emits it beside the
+  ledger's `LoyaltyAbilityActivated`; `ActivatesLoyaltyAbility` stays.
+- `PutsCountersOn { kind: None }` fires once per `CountersPut`, which is per
+  counter kind. One instruction putting two kinds on one Goblin (none in the
+  catalog today) would trigger The Great Goblin twice instead of once.
+- Desert Were-Worm (total attack power history, v11 column, schemas) moved to
+  the next pass.

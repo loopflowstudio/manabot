@@ -46,9 +46,9 @@ fn predator_ooze() -> CardDefinition {
             keywords: Keywords::of(&[Keyword::Indestructible]),
             abilities: vec![
                 grow(TriggerCondition::attacks(TriggerSubject::This, Per::Object)),
-                grow(TriggerCondition::Dies {
-                    subject: TriggerSubject::CreatureDamagedByThis,
-                }),
+                grow(TriggerCondition::dies(
+                    TriggerSubject::CreatureDamagedByThis,
+                )),
             ],
             text_box: text_box.into(),
             ..Default::default()

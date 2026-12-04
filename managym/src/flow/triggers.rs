@@ -230,6 +230,9 @@ fn condition_event_kinds(condition: &TriggerCondition) -> EventKinds {
         | TriggerCondition::Expend(_)
         | TriggerCondition::YouCastThis
         | TriggerCondition::SpellTargetsOnlyThis { .. } => EventKinds::of(EventKind::SpellCast),
+        TriggerCondition::Dies {
+            per: Per::Batch, ..
+        } => EventKinds::of(EventKind::DeathBatch),
         TriggerCondition::EntersTheBattlefield { .. }
         | TriggerCondition::Dies { .. }
         | TriggerCondition::LeavesTheBattlefield { .. } => EventKinds::of(EventKind::CardMoved),
@@ -287,8 +290,8 @@ fn condition_event_kinds(condition: &TriggerCondition) -> EventKinds {
         TriggerCondition::ActivatesLoyaltyAbility { .. } => {
             EventKinds::of(EventKind::LoyaltyAbilityActivated)
         }
+        TriggerCondition::ActivatesAbility { .. } => EventKinds::of(EventKind::AbilityActivated),
         TriggerCondition::NthCounter { .. }
-        | TriggerCondition::PutsCounters { .. }
         | TriggerCondition::PutsCountersOn { .. }
         | TriggerCondition::Trains { .. }
         | TriggerCondition::Chapter { .. } => EventKinds::of(EventKind::CountersPut),
@@ -413,6 +416,10 @@ pub(crate) struct TriggerIndex {
 }
 
 impl TriggerIndex {
+    fn watches(&self, kind: EventKind) -> bool {
+        self.kinds.intersects(EventKinds::of(kind))
+    }
+
     fn sources(&self, kinds: EventKinds) -> impl Iterator<Item = &TriggerSourceEntry> {
         let sources = if self.kinds.intersects(kinds) {
             self.sources.as_slice()
@@ -1118,6 +1125,18 @@ impl Game {
         self.check_state_triggers();
     }
 
+    /// Offer an activation (CR 602.2i, 605.3b) to the abilities watching
+    /// for one. Mana abilities activate inside payments, so nothing is
+    /// recorded while no ability could trigger.
+    pub(crate) fn emit_ability_activated(&mut self, player: PlayerId, source_object: ObjectId) {
+        if self.trigger_index().watches(EventKind::AbilityActivated) {
+            self.emit_trigger_event(GameEvent::AbilityActivated {
+                player,
+                source_object,
+            });
+        }
+    }
+
     /// Match pending committed events against the applicable exact sources.
     pub(crate) fn process_game_events(&mut self) {
         self.drain_pending_events(None, &[]);
@@ -1182,6 +1201,7 @@ impl Game {
                             from: Some(ZoneType::Battlefield),
                             ..
                         } | GameEvent::PermanentSacrificed { .. }
+                            | GameEvent::DeathBatch { .. }
                     )
                 });
                 let waiting = self.state.pending_triggers.len();
@@ -1695,6 +1715,31 @@ impl Game {
                 }
             }
             (
+                TriggerCondition::Dies {
+                    subject,
+                    per: Per::Batch,
+                },
+                GameEvent::DeathBatch { deaths },
+            ) => {
+                let matching: Vec<ObjectId> = deaths
+                    .iter()
+                    .filter(|death| {
+                        self.subject_matches_moved(
+                            subject,
+                            source_object,
+                            source_controller,
+                            source_was_on_battlefield,
+                            (death.arrival, death.controller),
+                            Some(death.departed),
+                        )
+                    })
+                    .map(|death| death.arrival)
+                    .collect();
+                if !matching.is_empty() {
+                    emit(condition, TriggerMember::Cards(matching));
+                }
+            }
+            (
                 TriggerCondition::Discards {
                     who,
                     per: Per::Batch,
@@ -1937,6 +1982,7 @@ impl Game {
             GameEvent::LandPlayed { player, .. } => Some(*player),
             GameEvent::CardsDiscarded { player, .. } => Some(*player),
             GameEvent::LoyaltyAbilityActivated { player, .. }
+            | GameEvent::AbilityActivated { player, .. }
             | GameEvent::CardCycled { player, .. } => Some(*player),
             GameEvent::LifeChanged { player, .. } => Some(*player),
             GameEvent::DamageDealt {
@@ -2547,7 +2593,9 @@ impl Game {
     /// (CR 603.6c, 603.10a).
     pub(crate) fn snapshot_trigger_sources(&self) -> Vec<TriggerSourceSnapshot> {
         self.indexed_sources(
-            EventKinds::of(EventKind::CardMoved) | EventKinds::of(EventKind::PermanentSacrificed),
+            EventKinds::of(EventKind::CardMoved)
+                | EventKinds::of(EventKind::PermanentSacrificed)
+                | EventKinds::of(EventKind::DeathBatch),
         )
     }
 
@@ -2833,7 +2881,10 @@ impl Game {
             }
             (
                 TriggerCondition::EntersTheBattlefield { subject }
-                | TriggerCondition::Dies { subject }
+                | TriggerCondition::Dies {
+                    subject,
+                    per: Per::Object,
+                }
                 | TriggerCondition::LeavesTheBattlefield { subject },
                 GameEvent::CardMoved {
                     from, to, departed, ..
@@ -3107,24 +3158,6 @@ impl Game {
                     && threshold <= *total
             }
             (
-                TriggerCondition::PutsCounters { who, kind, on },
-                GameEvent::CountersPut {
-                    permanent,
-                    kind: put,
-                    by,
-                    ..
-                },
-            ) => {
-                put == kind
-                    && who.includes(source_controller, *by)
-                    && self.state.permanents[*permanent].is_some()
-                    && self.permanent_matches_predicate(
-                        *permanent,
-                        on,
-                        Asker::Source(source_object),
-                    )
-            }
-            (
                 TriggerCondition::Trains { subject },
                 GameEvent::CountersPut {
                     permanent,
@@ -3149,7 +3182,7 @@ impl Game {
                     ..
                 },
             ) => {
-                put == kind
+                kind.is_none_or(|kind| kind == *put)
                     && who.includes(source_controller, *by)
                     && self.state.permanents[*permanent].is_some()
                     && self.subject_matches_permanent(
@@ -3312,6 +3345,23 @@ impl Game {
                 },
             ) => {
                 who.includes(source_controller, *player) && counters_removed >= min_counters_removed
+            }
+            (
+                TriggerCondition::ActivatesAbility { who, source },
+                GameEvent::AbilityActivated {
+                    player,
+                    source_object: activated,
+                },
+            ) => {
+                let asker = Asker::Source(source_object);
+                who.includes(source_controller, *player)
+                    && match self.object_lki(*activated) {
+                        Some(lki) => self.lki_matches_predicate(lki, source, asker),
+                        None => {
+                            self.state.permanent_of(*activated).is_some()
+                                && self.object_matches_predicate(*activated, source, asker)
+                        }
+                    }
             }
             (
                 TriggerCondition::BeginningOf { step, whose },

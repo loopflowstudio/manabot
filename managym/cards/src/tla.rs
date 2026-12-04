@@ -1189,9 +1189,7 @@ fn avatar_destiny() -> CardDefinition {
                 }),
             ],
             abilities: vec![Ability::Triggered {
-                condition: TriggerCondition::Dies {
-                    subject: TriggerSubject::Attached,
-                },
+                condition: TriggerCondition::dies(TriggerSubject::Attached),
                 intervening_if: None,
                 effects: vec![
                     Effect::MillCards {
@@ -1659,11 +1657,9 @@ fn beifong_s_bounty_hunters() -> CardDefinition {
             power: Some(4),
             toughness: Some(4),
             abilities: vec![Ability::Triggered {
-                condition: TriggerCondition::Dies {
-                    subject: TriggerSubject::you_control(
-                        CardPredicate::creature().and_not(CardPredicate::card_type(CardType::Land)),
-                    ),
-                },
+                condition: TriggerCondition::dies(TriggerSubject::you_control(
+                    CardPredicate::creature().and_not(CardPredicate::card_type(CardType::Land)),
+                )),
                 intervening_if: None,
                 effects: vec![Effect::Earthbend {
                     count: ObjectSelector::Triggering
@@ -2088,9 +2084,9 @@ fn buzzard_wasp_colony() -> CardDefinition {
                     ],
                 },
                 Ability::Triggered {
-                    condition: TriggerCondition::Dies {
-                        subject: TriggerSubject::another_you_control(CardPredicate::creature()),
-                    },
+                    condition: TriggerCondition::dies(TriggerSubject::another_you_control(
+                        CardPredicate::creature(),
+                    )),
                     intervening_if: Some(Condition::TriggeringHadCounters),
                     effects: vec![Effect::PutCountersFrom {
                         from: ObjectSelector::Triggering,
@@ -2121,9 +2117,7 @@ fn callous_inspector() -> CardDefinition {
             keywords: Keywords::of(&[Keyword::Menace]),
             abilities: vec![Ability::Triggered {
                 intervening_if: None,
-                condition: TriggerCondition::Dies {
-                    subject: TriggerSubject::This,
-                },
+                condition: TriggerCondition::dies(TriggerSubject::This),
                 effects: vec![
                     Effect::DealDamageToPlayer {
                         by: None,
@@ -2480,9 +2474,7 @@ fn curious_farm_animals() -> CardDefinition {
             toughness: Some(1),
             abilities: vec![Ability::Triggered {
                 intervening_if: None,
-                condition: TriggerCondition::Dies {
-                    subject: TriggerSubject::This,
-                },
+                condition: TriggerCondition::dies(TriggerSubject::This),
                 effects: vec![Effect::gain_life(3)],
             }],
             activated_abilities: vec![ActivatedAbilityDefinition {
@@ -2813,9 +2805,7 @@ fn dragonfly_swarm() -> CardDefinition {
             toughness: Some(3),
             keywords: Keywords::of(&[Keyword::Flying]),
             abilities: vec![Ability::Triggered {
-                condition: TriggerCondition::Dies {
-                    subject: TriggerSubject::This,
-                },
+                condition: TriggerCondition::dies(TriggerSubject::This),
                 intervening_if: Some(Condition::at_least(lessons_in_your_graveyard(), 1)),
                 effects: vec![Effect::draw_cards(EffectValue::Fixed(1))],
             }],
@@ -2870,10 +2860,10 @@ fn earth_kingdom_general() -> CardDefinition {
                     }],
                 },
                 Ability::Triggered {
-                    condition: TriggerCondition::PutsCounters {
+                    condition: TriggerCondition::PutsCountersOn {
                         who: Actor::You,
-                        kind: CounterKind::PlusOnePlusOne,
-                        on: CardPredicate::creature(),
+                        kind: Some(CounterKind::PlusOnePlusOne),
+                        subject: TriggerSubject::any(CardPredicate::creature()),
                     },
                     intervening_if: None,
                     effects: vec![Effect::MayOnceEachTurn {
@@ -3157,9 +3147,7 @@ fn earth_village_ruffians() -> CardDefinition {
             toughness: Some(1),
             abilities: vec![Ability::Triggered {
                 intervening_if: None,
-                condition: TriggerCondition::Dies {
-                    subject: TriggerSubject::This,
-                },
+                condition: TriggerCondition::dies(TriggerSubject::This),
                 effects: vec![Effect::Earthbend {
                     count: EffectValue::Fixed(2),
                     what: ObjectSelector::Target(TargetSpec::land_you_control()),
@@ -3835,9 +3823,7 @@ fn fire_nation_warship() -> CardDefinition {
             keywords: Keywords::of(&[Keyword::Reach]),
             abilities: vec![Ability::Triggered {
                 intervening_if: None,
-                condition: TriggerCondition::Dies {
-                    subject: TriggerSubject::This,
-                },
+                condition: TriggerCondition::dies(TriggerSubject::This),
                 effects: vec![Effect::create_tokens("token.clue", 1)],
             }],
             activated_abilities: vec![ActivatedAbilityDefinition {
@@ -5471,9 +5457,7 @@ fn jet_freedom_fighter() -> CardDefinition {
                 },
                 Ability::Triggered {
                     intervening_if: None,
-                    condition: TriggerCondition::Dies {
-                        subject: TriggerSubject::This,
-                    },
+                    condition: TriggerCondition::dies(TriggerSubject::This),
                     effects: vec![Effect::TargetClause {
                         requirement: TargetRequirement {
                             min: 0,
@@ -5745,9 +5729,7 @@ fn knowledge_seeker() -> CardDefinition {
                 },
                 Ability::Triggered {
                     intervening_if: None,
-                    condition: TriggerCondition::Dies {
-                        subject: TriggerSubject::This,
-                    },
+                    condition: TriggerCondition::dies(TriggerSubject::This),
                     effects: vec![Effect::create_tokens("token.clue", 1)],
                 },
             ],
@@ -5792,11 +5774,9 @@ fn koh_the_face_stealer() -> CardDefinition {
                 },
                 Ability::Triggered {
                     intervening_if: None,
-                    condition: TriggerCondition::Dies {
-                        subject: TriggerSubject::another(
-                            CardPredicate::creature().and_not(CardPredicate::token()),
-                        ),
-                    },
+                    condition: TriggerCondition::dies(TriggerSubject::another(
+                        CardPredicate::creature().and_not(CardPredicate::token()),
+                    )),
                     effects: vec![Effect::MayExileTriggeringWithSource],
                 },
             ],
@@ -6101,12 +6081,12 @@ fn long_feng_grand_secretariat() -> CardDefinition {
             abilities: vec![Ability::Triggered {
                 // Long Feng is no land, so "another" only ever excludes it as a
                 // creature; a land creature matches once.
-                condition: TriggerCondition::Dies {
-                    subject: TriggerSubject::another_you_control(CardPredicate {
+                condition: TriggerCondition::dies(TriggerSubject::another_you_control(
+                    CardPredicate {
                         card_types_any: vec![CardType::Creature, CardType::Land],
                         ..Default::default()
-                    }),
-                },
+                    },
+                )),
                 intervening_if: None,
                 effects: vec![Effect::put_counters(
                     ObjectSelector::Target(TargetSpec::creature_you_control()),
@@ -7249,9 +7229,7 @@ fn pretending_poxbearers() -> CardDefinition {
             toughness: Some(1),
             abilities: vec![Ability::Triggered {
                 intervening_if: None,
-                condition: TriggerCondition::Dies {
-                    subject: TriggerSubject::This,
-                },
+                condition: TriggerCondition::dies(TriggerSubject::This),
                 effects: vec![Effect::create_tokens("token.ally", 1)],
             }],
             text_box: text_box.into(),
@@ -7932,9 +7910,7 @@ fn sandbender_scavengers() -> CardDefinition {
                     )],
                 },
                 Ability::Triggered {
-                    condition: TriggerCondition::Dies {
-                        subject: TriggerSubject::This,
-                    },
+                    condition: TriggerCondition::dies(TriggerSubject::This),
                     intervening_if: None,
                     effects: vec![Effect::OptionalPayment {
                         cost: PaymentCost::Mana(ManaCost::default()),
@@ -10455,9 +10431,7 @@ fn walltop_sentries() -> CardDefinition {
             toughness: Some(3),
             keywords: Keywords::of(&[Keyword::Reach, Keyword::Deathtouch]),
             abilities: vec![Ability::Triggered {
-                condition: TriggerCondition::Dies {
-                    subject: TriggerSubject::This,
-                },
+                condition: TriggerCondition::dies(TriggerSubject::This),
                 intervening_if: Some(Condition::at_least(lessons_in_your_graveyard(), 1)),
                 effects: vec![Effect::gain_life(2)],
             }],

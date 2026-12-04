@@ -366,9 +366,7 @@ fn cr_713_8_chittering_host_dies_once_and_puts_two_cards_in_graveyard() {
     let witnesses = ["Forest", "Island"].map(|name| s.force_permanent_on_battlefield(0, name));
     for (id, (condition, effect)) in witnesses.into_iter().zip([
         (
-            TriggerCondition::Dies {
-                subject: TriggerSubject::any(CardPredicate::creature()),
-            },
+            TriggerCondition::dies(TriggerSubject::any(CardPredicate::creature())),
             Effect::gain_life(1),
         ),
         (

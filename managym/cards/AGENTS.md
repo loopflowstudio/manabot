@@ -179,7 +179,7 @@ A `TriggerCondition` is "whenever X does Y": an event over its actor, never an
 `AnyPlayer`): `Casts { who, predicate, nth }`, `Draws { who, nth }`,
 `BeginningOf { step, whose }`, `Performs { who, any_of }` for keyword actions
 (search, scry, surveil, the four bends) and `PutIntoGraveyard { whose,
-predicate }`, `PutsCounters { who, kind, on }`. An object actor is a
+predicate }`, `PutsCountersOn { who, kind, subject }`. An object actor is a
 `TriggerSubject` (`This`, `Attached`, or `Matching { whose, predicate, another }`).
 `Whose` supplies the owner and controller restrictions shared by target clauses
 and battlefield scopes. Card code uses `you_control`, `another_you_control`,
