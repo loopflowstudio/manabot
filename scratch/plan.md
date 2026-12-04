@@ -202,3 +202,29 @@ Ruff passed. All 53 focused Academy UI tests passed and all 12 sweep
 artifacts matched the manifest. On the synced build, the hosted checkpoint
 completed the seed-42 turn-3 MLX probe in 0.35 s and refinement in 1.71 s
 with the live state digest unchanged.
+
+### Performance review after the search configuration changes
+
+Advance to compression and publication for PR #723. Pass 11 bound CUDA
+compaction and the pruning floor to search identity, aligned signed-value
+clipping, and made total rollout budgets and profiler clocks testable through
+the benchmark. Seventeen focused checks passed at `caad5f786`, including
+CPU Quick parity, budget rounding after pruning, the historical receipt
+config digest, and load/step/encode accounting. The public API snapshot
+matched. The hosted MLX smoke recorded a 0.75 s probe and 3.91 s cumulative
+refinement on one turn. This pass produced no new paired latency series.
+
+All 12 manifest digests matched. The Etude writer records confirm the hosts
+and builds in the champion comparison above. The interleaved L4 pairs still
+support the width-64 speedup with exact sampled Commands. The width-384
+result supports lower latency at a common 256-row cap, with different
+trajectories in all three traces. The M4 Max profile and rejected softmax
+trial give no further measured change to adopt here.
+
+Etude's 24 completed matches reproduce the 34/48 and 30/48 wins and the
+paired interval reported above. Those games predate the shared clipping
+change. Strength after clipping, direct and heuristic matches, equal-wall-time
+play, and champion strength remain unmeasured. Carry these limits with
+`experiments/reports/search_sweep.md` into ship-review. The current CUDA
+identity check used a CPU fixture. Wider laptop bf16 and width-160 CUDA
+latency remain deferred.
