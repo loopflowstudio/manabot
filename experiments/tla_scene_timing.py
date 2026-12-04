@@ -651,18 +651,20 @@ def train_timing(config: TimingConfig) -> None:
 
     matched_timing = not (config.compare_preparation or config.compare_compile)
     hardware = probe_hardware()
+    mode = "smoke"
     if config.device == "cuda":
         gpu = torch.cuda.get_device_properties(0)
-        if gpu.name != "NVIDIA L4":
+        if not config.compare_compile and gpu.name != "NVIDIA L4":
             raise ValueError(f"this timing job needs an NVIDIA L4, found {gpu.name}")
         hardware["gpu_uuid"] = str(gpu.uuid)
+        mode = "cuda" if config.compare_compile else "l4"
     readings: list[dict[str, object]] = []
     receipt: dict[str, object] = {
         "host": socket.gethostname(),
         "hardware": hardware,
         "source_commit": source_commit([__file__]),
         "historical_scene_commit": HISTORICAL_REVISION if matched_timing else None,
-        "mode": "smoke" if config.device == "cpu" else "l4",
+        "mode": mode,
         "compilation": "scene-block-update" if config.compare_compile else "eager",
         "readings": readings,
     }
@@ -762,7 +764,7 @@ def timing_job(
         setup=machine_setup(" --extra artifacts")
         + (COMPILE_CHECK if compare_compile else PARITY_CHECK),
         max_hours=2 if compare_compile else 1,
-        max_usd=Decimal("2.00" if compare_compile else "1.50"),
+        max_usd=Decimal("6.06" if compare_compile else "1.50"),
         max_attempts=1,
     )
 

@@ -1,9 +1,12 @@
 """Verify the frozen roster split and the admitted equal-time comparisons."""
 
 from collections.abc import Sequence
+from contextlib import nullcontext
 from dataclasses import replace
 from decimal import Decimal
+import json
 from pathlib import Path
+from types import SimpleNamespace
 
 from etude.checkpoints import CheckpointRecord
 from etude.controller.declarations import read_training_jobs
@@ -189,6 +192,34 @@ def test_compile_timing_pairs_all_workloads_and_measures_break_even() -> None:
     for summary in summaries:
         assert summary["compiled_over_eager_by_block"] == {1: 0.5, 2: 1}
         assert summary["compile_break_even_updates_by_block"] == {1: 12, 2: None}
+
+
+@pytest.mark.parametrize("gpu_name", ["NVIDIA RTX PRO 6000 Blackwell", "NVIDIA L40S"])
+def test_compile_timing_records_cuda_hardware(
+    gpu_name: str, tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    import torch
+
+    gpu = SimpleNamespace(name=gpu_name, uuid="test-device")
+    run = SimpleNamespace(
+        out=tmp_path, seed=timing.COMPILE_SEED, log=lambda *a, **k: None
+    )
+    monkeypatch.setattr(torch.cuda, "get_device_properties", lambda _: gpu)
+    monkeypatch.setattr(timing, "probe_hardware", lambda: {"gpu_name": gpu_name})
+    monkeypatch.setattr(timing, "source_commit", lambda _: "test-revision")
+    monkeypatch.setattr(timing, "track", lambda **_: nullcontext(run))
+    monkeypatch.setattr(timing, "timing_arms", lambda _: [timing.Arm("scene", 1, 16)])
+    monkeypatch.setattr(
+        timing, "measure_run", lambda *a, **k: {"rows": [], "recipe_settings": {}}
+    )
+
+    timing.train_timing(timing.TimingConfig(compare_compile=True))
+
+    receipt = json.loads((tmp_path / "timing.json").read_text())
+    assert receipt["mode"] == "cuda"
+    assert receipt["hardware"] == {"gpu_name": gpu_name, "gpu_uuid": "test-device"}
+    with pytest.raises(ValueError, match="needs an NVIDIA L4"):
+        timing.train_timing(timing.TimingConfig(compare_preparation=True))
 
 
 @pytest.mark.experiment_data(POOLS)

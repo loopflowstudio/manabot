@@ -471,8 +471,9 @@ use RunPod RTX PRO 6000 Blackwell (`bench-rp-pro6000`), with RunPod L40S
 (`bench-rp-l40s`) as fallback. The short compile probe uses a solo slot to
 run paired eager and candidate arms on the same GPU in both orders. CUDA
 BF16 parity, warm rates, recompiles and break-even remain pending for all
-six compile workloads. The job cap will cover the quoted run window and
-startup allowance within the USD 18 study cap.
+six compile workloads. Etude quoted USD 6.0525 on `bench-rp-pro6000` at
+USD 2.69/hour for the two-hour run limit plus a 15-minute startup allowance.
+The single-attempt job cap is USD 6.06 within the USD 18 study cap.
 
 ```sh
 uv run etude check experiments/tla_scene_throughput.py --stage timing-compile
