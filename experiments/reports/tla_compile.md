@@ -12,6 +12,10 @@ The primary reading is one seed's active seconds per update. Report paired diffe
 
 The retained `out/capture/` folder holds native observation bytes, learner targets, capture settings, sample indices and initial checkpoint. `out/parity.json` reports measured differences and replay results. The CPU smoke substitutes an eager candidate and uses the exact-quota smoke workload to exercise capture and comparison.
 
+## Replay of the timed v3 games
+
+All 28 completed sampled journals from the eight v3 timing cells replayed to their recorded final state and winner through `managym.replay.walk`. Each eager–Inductor pair retained the same completed game seeds at the same update. Four of 14 paired action streams and final states agreed exactly, all before the first optimizer update. The winner differed in four paired games. Across the two eager-repeat pairs, three of seven action streams and final states agreed, and three winners differed. Across the two Inductor-repeat pairs, two of seven action streams and final states agreed, and two winners differed. These are repeated trajectories from a small sample. Divergence also occurred within eager, so this sample cannot attribute trajectory changes to compilation or measure playing strength. The game journals are under `out/v3-solo-*/track/measurement/measurement@*/out/games/` in the same-host run.
+
 ## Admission
 
 The full 7,859-deck corpus exceeds Etude's 1 MiB run-config field when expanded. The driver passes the verified corpus as an input and records the expanded settings inside the cell. A CPU smoke completed one exact-quota update in 32.36 active seconds (225.46 seconds elapsed), saved 771 tensor digests and recorded zero rejected or skipped steps. The scoped verifier passed 227 tests in 853.568 seconds including the extension build.
