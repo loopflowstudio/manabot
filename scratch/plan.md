@@ -40,6 +40,20 @@ Done:
 
 - **8** `79eadadf9` made chunk-wide preparation the shared default, removed the per-row trial path for packed inputs, and recorded the promotion in the report and ledger.
 
+Next:
+- **9 (one pass, ~40 min plus one short L4 slot)** closes the four `Fix here` findings in the `d8e101f6a` review (`scratch/concept-review.html`, reviewed `03a9b8cb9`):
+  1. *w160l8 L4 parity.* The `@60905` L4 gate (`7b3d7c03928f`) built only `ScenePolicy(64, 4, depth=2)`; `ledger.tsv:89` and report line ~386 claim an unqualified BF16 pass. Run the existing eager fixed-row test (`tests/training/test_scene_self_play.py` ~120–160, both sizes, all legal log-probs and values before and after fused Adam) on one short L4 slot, record per-size maxima, GPU UUID, spend and deletion. Credit the original gate to w64l2 by name. If the L4 slot cannot be rented, mark w160l8 L4 BF16 unverified in ledger and report instead. Blackwell results keep their device labels; the 7c mismatch stays a candidate rejection, not attributed to packing (attribution would need eager collection sampled at the trial's post-step weights; deferred).
+  2. *Retire the compiler from HEAD.* Remove the `timing-compile` stage (`experiments/tla_scene_throughput.py:105–112`), the compile config, patch, rental and metrics in `experiments/tla_scene_timing.py` (~417–445, 708–727), break-even tests, timing flags and `test_compiled_scene_block_matches_train_mode_and_checkpoints` (`test_scene_self_play.py:201`). Fold any trial-only Scene block boundary back if nothing else calls it. Report reproduction commands point at `24c2f7f4e`, like the recurrence and attention trials.
+  3. *Trace the rows a learner forward actually runs.* `tla_scene_timing.py:356–374` takes `indexes[:chunk_rows]` at admission, but `damped_policy.py:317–349` splits by retained rows per original window. Intercept the first real `admitted.rows(rows_host, device)` call in the diagnostic update and score those indexes. Add a fixture with retained rows across a window boundary showing the smaller chunk. Relabel historical traces as admission-prefix probes.
+  4. *Missing timer reads as unavailable.* `docs/experiment-metrics.md:187` uses `row.get(..., 0.0)`; read the learner preparation field only when present and print "n/a" otherwise. Check any report reader with the same fallback.
+
+### Review targets (pass 9)
+
+- Ledger row 89 and the report's promotion paragraph name the width and device of each parity result; w160l8 L4 BF16 either cites a recorded L4 receipt with all-legal log-prob and value maxima before and after Adam, or is stated as unverified.
+- `training_jobs(stage="timing-compile")` no longer exists; no test on HEAD exercises the compiled Scene block; the report reproduces the compile trial from `24c2f7f4e`.
+- The live learner diagnostic scores exactly the rows of the first real execution chunk; a fixture with retained rows split across an original window proves it; earlier traces are labelled admission-prefix probes.
+- Reading an update saved before the learner preparation timer shows it as unavailable, not 0 ms.
+
 ### Incomplete strength point accepted (headless, for `ship-review`)
 
 Seed 60903 equal-update stays 63/64 deals (deal 39 leg 2: two timeouts, release retry hit 113 opponent permanents vs v11 capacity 96). *Passed over:* raising observation capacity — changes a saved input contract; separate outcome.
@@ -74,4 +88,6 @@ Whole Task `≤ USD 18`. Use Etude's recorded commitment before quoting each tim
 ## Deferred findings
 
 - **Drop** — further retries or a replacement for deal 39: cannot answer the frozen question (review `63361beb5`).
+- **Drop** — attributing the 7c Blackwell w160l8 value mismatch (eager collection at the trial's post-step weights): only needed before retrying a kernel; no retry planned (review `d8e101f6a`).
+- **File Task (if wanted)** — native Rust packing: needs a profile isolating packing from vocabulary binding, readings and transfer first (review `d8e101f6a`).
 - **Drop** — a new playing-strength cohort or larger v11 permanent capacity: changes the frozen question (review `ca8678feb`). MTG-699 owns training scale and can consume w160l8 wins.

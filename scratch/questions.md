@@ -190,3 +190,8 @@ reproduction rule into `manabot/eval/AGENTS.md`.
   and both complete games replayed all 610 decisions. The reader also reopened
   the previous pass's CPU checkpoint. This pass used the recorded L4 sweep
   for the promotion and incurred no rental spend.
+
+## Pass 9 (headless choices)
+
+- w160l8 L4 parity closes with one short eager-only L4 slot (L4 claim needs L4 evidence; the Blackwell placement steer covers benches, not this device-specific claim). Fallback if no L4 slot: mark unverified.
+- Rejected compiler is reproduced from `24c2f7f4e`, not a live stage on HEAD.
