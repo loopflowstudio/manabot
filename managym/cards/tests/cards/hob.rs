@@ -3362,3 +3362,31 @@ fn gathering_of_darkness_amasses_without_a_target_and_goblin_pair_grows_it() {
     settle(&mut s);
     assert_eq!(army_counters(&s, 0), vec![7]);
 }
+
+/// Bothersome Noisemaker amasses for a noncreature spell; Misty Mountains
+/// Raider amasses when its controller attacks with any creature.
+#[test]
+fn noisemaker_and_raider_amass_on_spells_and_attacks() {
+    use crate::support::{
+        game::clear_summoning_sickness,
+        play::{attack_with, bolt},
+    };
+    let mut s = five_color_setup(&[
+        "Bothersome Noisemaker",
+        "Misty Mountains Raider",
+        "Gray Ogre",
+        "Lightning Bolt",
+    ]);
+    s.force_permanent_on_battlefield(0, "Bothersome Noisemaker");
+    s.force_permanent_on_battlefield(0, "Misty Mountains Raider");
+    let ogre = s.force_permanent_on_battlefield(1, "Gray Ogre");
+    bolt(&mut s, ogre);
+    settle(&mut s);
+    assert_eq!(army_counters(&s, 0), vec![1]);
+    let attacker = s.force_permanent_on_battlefield(0, "Gray Ogre");
+    clear_summoning_sickness(&mut s, attacker);
+    s.advance_to_active_step(0, StepKind::DeclareAttackers);
+    attack_with(&mut s, attacker);
+    settle(&mut s);
+    assert_eq!(army_counters(&s, 0), vec![3]);
+}
