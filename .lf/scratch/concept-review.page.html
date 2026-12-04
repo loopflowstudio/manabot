@@ -1,226 +1,202 @@
-<h1>MTG-597 concept review 5: the coverage audit after committed main-booster lists</h1>
+<h1>MTG-736 concept review: the runtime program vocabulary, before anything is built</h1>
 
-<p><strong>Area taken.</strong> How the coverage Wave knows where a card list stands, with the whole branch in
-it against <code>main</code>: the ordered targets, the committed membership lists (set, main-booster, sheet,
-cube), the per-card judgment in <code>review.jsonl</code>, the <code>report</code> and <code>refresh</code>
-verbs, and the two card skills that read them. The use is two card Tasks of about fifty cards at once, each in
-its own worktree with a built extension and usually no Scryfall download, plus one operator who has the bulk
-file, reports set closures and adds each new release.</p>
+<p><strong>Area taken.</strong> How a name the engine writes into a policy program at runtime becomes a row the
+v11 policy admits: <code>register_runtime_tokens</code> and <code>EXECUTION_TEXT</code>, the token writer's debug
+check, <code>managym.runtime_tokens()</code> and the Python admission that reads it. The use is an engine or card
+author who adds a variant, a field or a projection label, and a training run on a rented GPU that must not stop
+on <code>policy received a program token outside the vocabulary</code>. The branch holds only the plan, so this
+reviews the plan and the code it will change.</p>
 
-<p><strong>Verdict.</strong> The five targets hold, and this review found no further membership gap. Every
-list a person can name now has one committed file, one writer (<code>refresh</code>) and one reader path in
-both report modes. What is left is one small record cleanup that belongs to this branch (finding 1: seven
-cards that <code>main</code> built while this branch was open still carry planning rows) and the deferred
-findings already in the plan. The concept loop can stop here.</p>
+<p><strong>Verdict.</strong> The incident fix is right and small. The guard the plan builds around it is the part
+to change: it makes each runtime type something a person writes down twice (a string list and a test witness),
+with a hand-kept count as a third. Write each type's witness once and let the registration read it. Two smaller
+findings follow. The plan has no <code>## Review targets</code> section, so there are none to check.</p>
 
-<h2>Review targets</h2>
+<h2>The common interaction</h2>
 
-<table>
-<thead><tr><th>#</th><th>Target</th><th>Met</th><th>What was seen</th></tr></thead>
-<tbody>
-<tr><td>1</td><td><code>refresh</code> writes <code>&lt;set&gt;-boosters.tsv</code> for the nine flagged hosts,
-none for the six unflagged; a temporary-directory refresh reproduces every file</td><td>yes</td>
-<td>Refreshed into an empty directory from the 2026-12-04 snapshot: the same 42 files, none differing by a
-byte (5.7 s, 75 MiB peak). Booster files: vow, fdn, tla, spm, ecl, eoe, dft, fin, tdm. The snapshot has zero
-flagged printings for fra, hob, msh, sos, tmt and trk.</td></tr>
-<tr><td>2</td><td>Offline <code>Limited (main)</code> has numbers; unflagged hosts keep the marker; offline and
-bulk agree; the bulk-only branch is gone</td><td>yes</td>
-<td>Offline <code>report --set tdm</code>: <code>Limited (main) | tdm-boosters | 271 | … | 26 | 26 | 26 | 245</code>.
-<code>fra</code> prints <code>280 (booster_flags_unpopulated)</code>. All 45 set and Limited rows agree between
-the offline and bulk runs on Total, Admitted, Indexed, Verified and Missing. <code>report</code> has no
-<code>inventory.booster</code> read left; only <code>refresh</code> touches it.</td></tr>
-<tr><td>3</td><td>Cori-Steel Cutter and Vivi Ornitier are in offline <code>--missing</code>, owned by their
-sets; Gran-Gran and Badgermole Cub read admitted</td><td>yes</td>
-<td><code>report --set tdm --set fin --missing</code> prints a one-row <code>Missing: tdm-boosters</code> and
-<code>Missing: fin-boosters</code> section naming each card with its Gaelaria judgment and owner
-<code>tdm-boosters</code> / <code>fin-boosters</code>. Ownership shows one net addition on each.
-<code>report --set tla-boosters --members</code> shows both TLA cards with a definition, tested and
-verified.</td></tr>
-<tr><td>4</td><td>A fixture covers a banned booster card; the committed-records test pins the file set</td>
-<td>yes</td>
-<td>The fixture's Banned Hero is on <code>fin-boosters</code>, off <code>fin</code>, and in the offline
-<code>--missing</code> output. <code>test_committed_coverage_records_validate</code> compares the
-<code>-boosters</code> lists with the nine flagged hosts, so a deleted file fails.</td></tr>
-<tr><td>5</td><td>The guide describes the boosters list beside sheets; earlier behavior holds</td><td>yes</td>
-<td>The guide's Coverage section covers the list in the <code>--missing</code> paragraph, the sample tables and
-the records list. Frozen December parity passes (10 audit tests, 0.05 s). FDN is 512/512 admitted, FRA SPG
-10/10 verified, FIN FCA 64 identities, zero <code>standard_outside_targets</code> lines.</td></tr>
-</tbody>
-</table>
+<ol>
+<li>An author adds <code>EntryChoice::Number(u32)</code> for By Invitation Only. Nothing fails: the list of
+<code>EntryChoice</code> names is four strings in another crate module, and no test serializes the new variant.</li>
+<li>The card merges. A training game suspends a resolution after a number is chosen, the projection writes
+<code>EntryChoice::Number</code>, and the release build has no <code>debug_assert!</code>.</li>
+<li>Python admission raises <code>ValueError</code> with <code>missing keys: (1, 0x6317e6a4), (3, 0x08c00736)</code>.
+The run stops. The keys are hashes; nothing names the variant.</li>
+</ol>
+
+<p>With the plan built, step 1 fails to compile in <code>record_vocabulary::tests</code>, the author adds a witness
+arm, the test then fails with the same hex keys, and the author works out the string and adds it to the list.
+With the recommendation below, the author adds the witness arm and is done.</p>
 
 <h2>Do the concepts line up?</h2>
 
 <table>
-<thead><tr><th>What a person knows</th><th>What the code has</th><th>Match</th><th>What is wrong</th></tr></thead>
+<thead><tr><th>What a person works with</th><th>What the code has</th><th>Match</th><th>What is wrong</th></tr></thead>
 <tbody>
-<tr><td>The order of the work: VOW, Standard sets, cubes, Arena</td>
-<td><code>targets.tsv</code>, 19 rows, written only by people</td><td>yes</td><td></td></tr>
-<tr><td>Which sheets ride in a set's Play Boosters</td>
-<td><code>SHEETS</code> in <code>limited_sheets.py</code>, read by the audit and by
-<code>refresh_printings.py</code></td><td>yes</td><td></td></tr>
-<tr><td>A set's Standard cards; a sheet's cards; a cube's cards</td>
-<td><code>targets/&lt;list&gt;.tsv</code>, written only by <code>refresh</code>, read in both report modes</td>
+<tr><td>The names printed cards teach the policy</td>
+<td><code>catalog_tokens(pack)</code>: serializes every definition and keeps what comes out</td>
 <td>yes</td><td></td></tr>
-<tr><td>The cards in a set's main boosters</td>
-<td><code>targets/&lt;set&gt;-boosters.tsv</code>, same writer and reader; derived as a target after its host
-when the file exists</td><td>yes</td>
-<td>This was the last review's mismatch. It is a real list, not a copy: FDN's boosters hold 271 of the set's
-512 Standard cards and FIN's 294 of 305.</td></tr>
-<tr><td>The main boosters of the six newest sets (fra, hob, msh, sos, tmt, trk)</td>
-<td>No file; the row repeats the Standard list with <code>booster_flags_unpopulated</code></td><td>partly</td>
-<td>Scryfall has no booster flags for any set released since March 2026, so there is nothing to commit. The
-row says so. Today each of those sets' paper cards equals its Standard list, so no card hides (note 1).</td></tr>
-<tr><td>What we judged about an unbuilt card</td>
-<td><code>review.jsonl</code>, keyed by Oracle ID; <code>--missing</code> prints all of it</td>
-<td>yes, with seven stale rows</td>
-<td>Seven cards built on <code>main</code> since the conversion still have planning rows (finding 1).</td></tr>
-<tr><td>Is this card built? Tested? Verified?</td>
-<td>Derived from the catalog, the definition set's test file and <code>defects</code></td><td>mostly</td>
-<td>A test filed with another set's file does not count; 59 of the 85 untested lines are that case (deferred
-finding 2, unchanged).</td></tr>
-<tr><td>"Did the per-set lists miss a Standard card?"</td>
-<td><code>standard_target_problems</code>: one pass over the bulk file</td><td>yes</td><td></td></tr>
-<tr><td>A new set released</td>
-<td>A <code>targets.tsv</code> row, <code>SHEETS</code> if it has sheets, then <code>refresh</code>; a boosters
-file appears on the first refresh after Scryfall flags the set</td><td>yes</td><td></td></tr>
-<tr><td>The engine's booster index</td>
-<td><code>managym/cards/src/boosters.tsv</code>, written by <code>refresh_printings.py</code> with the same
-<code>main_booster</code> rule</td><td>yes</td>
-<td>Two files are now called "boosters". They answer different questions (what the engine can open; what the
-set's boosters contain) and the Indexed column compares them. No change asked.</td></tr>
+<tr><td>The names runtime programs teach the policy</td>
+<td><code>register_runtime_tokens</code>: about 200 strings typed by hand, plus <code>EXECUTION_TEXT</code></td>
+<td>no</td><td>One idea, two sources of truth. The printed half is derived from values; the runtime half is typed,
+and the plan adds a second typed copy (witnesses) to police the first.</td></tr>
+<tr><td>"Every variant of this type has a row"</td>
+<td>Today nothing. Plan: a no-wildcard <code>match</code>, a witness list and a variant count per enum, for about
+25 enums and 9 structs</td>
+<td>no</td><td>Three hand-kept things per enum. The existing example is <code>EFFECT_VARIANTS = 103</code> in
+<code>observability.rs</code>.</td></tr>
+<tr><td>"This type is written at runtime"</td>
+<td>The plan's audit of call sites, kept as prose</td>
+<td>no</td><td>A concept the code never names. A new <code>out.field(…, &amp;value)</code> on an unlisted type is
+caught only if a debug test reaches that game state. Note, not a finding: see the notes.</td></tr>
+<tr><td>A label the suspended-resolution projection writes (<code>"cycling"</code>)</td>
+<td><code>EXECUTION_TEXT</code>, asserted in <code>Projection::field_name</code></td>
+<td>yes</td><td>One list beside its one writer. Adding <code>"cycling"</code> is the whole fix.</td></tr>
+<tr><td>An object a half-paid cost has already chosen</td>
+<td><code>CostComponent::TapPower.selected</code> and <code>RemoveCounters.choosing_from</code>, serialized as the
+object's storage slot inside <code>remaining payment</code></td>
+<td>no</td><td>Object references are joins everywhere else in the projection. Finding 3.</td></tr>
+<tr><td>A token the policy has never seen</td>
+<td>Debug Rust panics; release Python raises and the run ends</td>
+<td>yes</td><td>Deliberate. Question 3 asks whether it should stay fatal mid-run.</td></tr>
 </tbody>
 </table>
 
-<h2>The biggest mismatch: the record already disagrees with <code>main</code> on seven cards</h2>
+<h2>The biggest mismatch: the runtime half is typed by hand, and the plan types it twice</h2>
 
-<p>This is small, and it is data, not design. <code>review.jsonl</code> was converted before the Crimson Vow
-commons batch landed on <code>main</code>. That batch could not remove its rows because the file exists only on
-this branch. After the merge at <code>0c0a150a5</code> the full report prints seven
-<code>admitted_review</code> lines, so the audit would land already reporting problems of its own making:</p>
+<p>The list that missed <code>Number</code>:</p>
+<lf-file path="managym/src/agent/record_vocabulary.rs" lines="358-361"></lf-file>
 
-<pre>- admitted_review: ody.syncopate (Syncopate) — planning judgment still present
-- admitted_review: vow.ancestral_anger (Ancestral Anger) — planning judgment still present
-- admitted_review: vow.deathcap_glade (Deathcap Glade) — planning judgment still present
-- admitted_review: vow.dreamroot_cascade (Dreamroot Cascade) — planning judgment still present
-- admitted_review: vow.shattered_sanctum (Shattered Sanctum) — planning judgment still present
-- admitted_review: vow.stormcarved_coast (Stormcarved Coast) — planning judgment still present
-- admitted_review: vow.sundown_pass (Sundown Pass) — planning judgment still present</pre>
+<p>The test the plan replaces already builds values of these types and serializes them. It only checks the
+result against the list:</p>
+<lf-file path="managym/src/agent/record_vocabulary.rs" lines="543-551"></lf-file>
 
-<p><code>report --set vow --members</code> shows all seven with a definition, tested and verified. The rule in
-the guide ("remove the row in the PR that admits the card and tests its obligation") is the one this branch
-wrote; here this branch is the only PR that can apply it.</p>
+<p>The writer hashes every name at four small sites, so it can report the names it writes when asked:</p>
+<lf-file path="managym/src/cards/tokens.rs" lines="408-436"></lf-file>
 
 <lf-component name="before-after">
 <slot name="before">
-<p><strong>Built</strong> (<code>report --bulk</code>, problems by kind)</p>
-<pre> 85 admitted_untested
- 32 missing_booster_index
-  7 admitted_review
-  2 missing_set_index
-126 lines
+<p><strong>Plan as written.</strong> Per enum: strings in <code>register_runtime_tokens</code>, a witness list in
+tests, an exhaustive <code>match</code>, and a count that says the list is complete.</p>
+<pre><code>// record_vocabulary.rs, production
+("EntryChoice", &amp;["Color", "CreatureType", "CardName", "Opponent", "Number"][..]),
 
-review.jsonl: 3,007 rows</pre>
+// record_vocabulary.rs, tests
+let witnesses = [EntryChoice::Color(..), /* … */ EntryChoice::Number(2)];
+for w in &amp;witnesses {
+    match w { EntryChoice::Color(_) | /* … */ | EntryChoice::Number(_) =&gt; {} }
+}
+assert_eq!(distinct_variants(&amp;witnesses), 5);
+check(&amp;witnesses);   // fails with (3, 0x08c00736) if the string is missing</code></pre>
 </slot>
 <slot name="after">
-<p><strong>Recommended</strong> (proposed, not built)</p>
-<pre> 85 admitted_untested
- 32 missing_booster_index
-  2 missing_set_index
-119 lines
-
-review.jsonl: 3,000 rows
-(lines 592, 860, 1089, 2330, 2602, 2642, 2900 removed)</pre>
+<p><strong>Proposed.</strong> One line per variant pairs its pattern with its witness. Registration serializes the
+witnesses and keeps the names the writer reports. No string, no count.</p>
+<pre><code>// record_vocabulary.rs, production: the witness is the registration
+witnesses!(EntryChoice {
+    Color(_)        =&gt; EntryChoice::Color(Color::White),
+    CreatureType(_) =&gt; EntryChoice::CreatureType("Elf".into()),
+    CardName(_)     =&gt; EntryChoice::CardName("Gray Ogre".into()),
+    Opponent(_)     =&gt; EntryChoice::Opponent(PlayerId(0)),
+    Number(_)       =&gt; EntryChoice::Number(2),
+});
+// expands to an exhaustive match over the patterns and a Vec of the values;
+// register_runtime_tokens writes each value through a name-reporting writer.</code></pre>
 </slot>
 </lf-component>
 
-<p><strong>Normal path.</strong> A card Task that starts after this lands removes its own rows, and the
-problem line is how it notices a forgotten one. That part works as designed.</p>
-<p><strong>Likely failure.</strong> Any card PR that merges to <code>main</code> between now and this branch
-landing repeats the seam. The fix is the same: after the last sync before landing, run the report and delete
-the rows it names. No tool change is needed and none is asked; a leftover row is a problem line, never a CI
-failure, so a late miss costs one line in the next report.</p>
-<p><strong>What must survive.</strong> The other 3,000 rows, byte for byte. Each of the seven obligations is
-witnessed in the card's own test file, so no judgment is lost.</p>
+<p><strong>What survives.</strong> Every existing <code>(kind, value)</code> key, so stored checkpoints and the
+pinned pilot bind as before. The entries with no live type behind them (<code>EventBinding::SacrificedBy</code>,
+older <code>EXECUTION_TEXT</code> strings, the single-variant supplements such as <code>LoyaltyCost::MinusX</code>
+and <code>DayNight::Day</code>) stay as a short explicit list, as the plan's exclusions already require.
+<code>Effect</code> keeps its hand list: its witnesses live in the cards crate's tests, which the engine cannot
+read.</p>
 
-<h2>What Pass 5 built, read fresh</h2>
+<p><strong>What changes on purpose.</strong> <code>runtime_tokens()</code> grows by the incidental names inside
+the witnesses (a predicate's field, a subtype). Python skips any key the catalog already has, so fresh models gain
+a few rows and nothing else moves. The debug panic and the test failure can print <code>EntryChoice::Number</code>
+beside the hex key.</p>
 
-<p>The derived target is the whole mechanism. A set row gets a <code>-boosters</code> target when the file
-exists (or, inside <code>refresh</code>, when the snapshot flags the host), then its sheets:</p>
-
-<lf-file path="scripts/cards/coverage.py" lines="104-126"></lf-file>
-
-<p>The report has one branch for the set row and one for every Limited list. The only special case left is the
-stand-in row for a host with no boosters list:</p>
-
-<lf-file path="scripts/cards/coverage.py" lines="895-920"></lf-file>
-
-<p><strong>Counterexample tried.</strong> A card that is Standard-banned and in a set whose flags are
-unpopulated would sit on no list of its set. I compared paper cards with the Standard list for all fifteen
-hosts: the only differences are the four known cards (Gran-Gran and Badgermole Cub in tla, Vivi Ornitier in
-fin, Cori-Steel Cutter in tdm), all in flagged sets and all on a boosters list. No card is in that position
-today, so it stays a note.</p>
+<p><strong>Counterexample kept.</strong> The token writer runs on the observation path. A name sink checked on
+every token would be paid in every game. The reporting writer must be a separate path used once inside the
+<code>LazyLock</code> (the name sites are four functions), with the hot <code>push</code> untouched. If that turns
+out not to be clean, option 1b below keeps the plan and takes only the macro.</p>
 
 <h2>Findings</h2>
 
-<lf-component name="decision" id="f1" title="1. Remove the seven planning rows for cards main already built" recommendation="Fix here">
-<p><strong>This work.</strong> Delete the <code>review.jsonl</code> rows for Syncopate, Ancestral Anger,
-Deathcap Glade, Dreamroot Cascade, Shattered Sanctum, Stormcarved Coast and Sundown Pass, and rerun the report
-after the last sync before landing. It is a record edit under the branch's own rule, not a membership or
-ownership change, so it does not reopen the loop the plan asked to stop.</p>
-<p><strong>Passed over: leave them for the next VOW Task.</strong> They would be seven standing problem lines
-on the day the audit lands, in the set the Wave is reporting closed.</p>
+<lf-component name="decision" id="f1" title="1. Let the witness be the registration" recommendation="Fix here">
+<p>This work. Replace the per-type string lists for the engine-crate runtime types with witnesses that
+<code>register_runtime_tokens</code> serializes, keeping an explicit list only for names with no witness.
+Passed over: deriving the names from <code>schemars</code> schemas, which would need no witnesses at all. No rules
+type derives <code>JsonSchema</code> today, and the walk would have to copy the writer's conventions for custom
+serializers and skipped fields. Also passed over: the plan as written, which is correct but leaves three things
+to keep in step per enum.</p>
+<p>Not undoable cheaply once shipped: nothing. Keys are additive either way.</p>
 </lf-component>
 
-<lf-component name="decision" id="f2" title="2. 59 cards are tested in another set's file" recommendation="File Task">
-<p><strong>Separate outcome, unchanged from the plan.</strong> Move each directed test to its definition set's
-file and write one where the mention was only a prop. It edits Rust card tests across about 42 set files and
-adds no audit concept. Until then a closure report quotes the count with the "also named in" hint.</p>
+<lf-component name="decision" id="f2" title="2. Pair each pattern with its witness; drop the variant counts" recommendation="Fix here">
+<p>This work, and it stands whichever way finding 1 goes. A no-wildcard <code>match</code> beside a separate
+witness list makes a new variant fail to compile, but the author can satisfy it by adding the arm alone; only a
+hand-kept count notices the missing value. A <code>macro_rules!</code> of about fifteen lines that takes
+<code>pattern =&gt; value</code> pairs closes that with no count, and asserts each value matches its own pattern.
+The plan passed a macro over for readability; one line per variant reads better than a list, a match and a
+number. For enums where only some variants are ever written (<code>CostComponent</code>'s six announced-only
+variants, <code>GameEvent</code>, <code>Modification</code>), the arm says so:
+<code>ExileFromHand =&gt; never written</code>.</p>
 </lf-component>
 
-<lf-component name="decision" id="f3" title="3. The engine's boosters do not open the sheets the audit counts" recommendation="File Task">
-<p><strong>Separate outcome, unchanged.</strong> 32 <code>missing_booster_index</code> lines, all on sheets
-(none on a <code>-boosters</code> list). Pairing those sheets in <code>refresh_printings.py</code> changes what
-<code>Limited.of_boosters</code> opens, an engine pool change outside this Task.</p>
+<lf-component name="decision" id="f3" title="3. Clear chosen-object ids before writing 'remaining payment'" recommendation="Fix here">
+<p>This work, because the plan's struct-variant witnesses would otherwise fix the current shape in place.
+<code>Decision::Payment</code> writes <code>progress.owed</code> whole. <code>ObjectId</code> serializes as its
+storage slot, so a <code>TapPower</code> with creatures already selected, or a <code>RemoveCounters</code> with
+<code>choosing_from</code> set, puts a slot number and an unregistered <code>selected</code> field into the
+program. The announced-payment path already does this properly
+(<code>out.object_ids("creatures chosen to tap", selected)</code>), and the same file clears ids before writing
+<code>EventBinding::Countered</code> and <code>ExileLinked</code>. Do the same here; then the witnesses carry no
+id fields.</p>
+<p>Read from the code, not run. <code>CostComponent::resolving</code> starts both fields empty, and I did not find
+a printed resolving cost that fills them, so this may be unreachable today. It is cheap to close while the type is
+open.</p>
 </lf-component>
 
-<h2>Notes (no fix asked)</h2>
+<h2>Notes</h2>
+
 <ul>
-<li><strong>1. Six sets have no main-booster list and may not get one soon.</strong> Secrets of Strixhaven
-(April 2026) is eight months old and still unflagged, so the stand-in row is the usual case for the sets being
-worked now, not a short wait. It is honest and costs nothing today. If one of those sets gets a ban, its
-banned card leaves the set's lists; decide then whether to pin that set's boosters by fixture the way
-<code>tla-tle</code> is pinned.</li>
-<li><strong>2. <code>refresh</code> deletes a boosters file when the snapshot no longer flags its host.</strong>
-About six lines and one assertion for flags that depopulate, which has not happened. Without it the same run
-would stop with "unknown membership lists", which is also a fair answer. Harmless; a candidate to drop if the
-function is touched again.</li>
-<li><strong>3. Ownership grew to 42 rows, and seven of the nine boosters rows read 0 net additions.</strong>
-That is correct (the set list comes first) and matches how sheets read. Nobody acts on the zero rows.</li>
-<li><strong>4. <code>--members</code> for a set prints a booster card twice</strong>, once under the set and
-once under its boosters list, where <code>--missing</code> prints it once. Both are documented and the audit
-view is meant to be complete per list.</li>
-<li><strong>5. Carried from review 4:</strong> Arena buckets is about 200 rows of every full run; a set with no
-<code>targets.tsv</code> row prints every name on one gap line; no row carries a defect yet; 329 unbuilt
-identities have no judgment (294 TRK, 35 VOW); rotation empties a Standard list on the next
-<code>refresh</code>.</li>
+<li><strong>Which types are covered is still an audit.</strong> Nothing ties a projection call site to a witness.
+The debug check in <code>into_rules_tokens</code> plus card tests that reach the state remain the backstop, as the
+By Invitation Only and Necrodominance regressions show. A marker trait on <code>Projection::field</code> would
+close it and is not worth its weight for this Task.</li>
+<li><strong>The two hashes in "Done when" are unverified here.</strong> <code>0x08c00736</code> and
+<code>0x6317e6a4</code> could not be recomputed without a build. The implementing pass should take them from
+<code>name_value</code>, not from the plan.</li>
+<li><strong>Registering all seven resolving <code>CostComponent</code> variants</strong> (the plan's first open
+choice) is right under either design: the rule "every variant a value of this type can carry has a row" is the
+one a person can hold.</li>
+<li><strong>Making <code>ManaSpent</code> and <code>PlayGrantExtension</code> <code>pub(crate)</code></strong> is
+fine and is needed under either design.</li>
 </ul>
 
 <h2>Questions</h2>
 
-<div data-choice="q1" data-label="1. Stale planning rows">
-<p>1. Remove the seven planning rows for cards <code>main</code> already built before this lands (finding
-1)?</p>
-<button data-value="1a">1a. Remove them here and rerun the report after the last sync</button>
-<button data-value="1b">1b. Leave them as problem lines for the next VOW Task</button>
+<div data-choice="q1" data-label="1. Where the runtime names come from">
+<p>1. Should the runtime vocabulary be derived from witnesses, or stay a typed list with test witnesses?</p>
+<button data-value="1a">1a. Derive from witnesses; keep a short list for names with no live type (recommended)</button>
+<button data-value="1b">1b. Plan as written, with the pattern-and-value macro from finding 2</button>
+<button data-value="1c">1c. Plan as written, unchanged</button>
 </div>
 
-<div data-choice="q2" data-label="2. Banned booster cards and Stage 1">
-<p>2. Still open from review 4 and taken headless as 2a: does closing a Standard set include the banned cards
-still in its boosters? Vivi Ornitier and Cori-Steel Cutter are now Stage 1 work for fin and tdm.</p>
-<button data-value="2a">2a. Yes, a set closes for Limited as well as Standard (as built)</button>
-<button data-value="2b">2b. No, they wait for the cube or Arena stage that holds them</button>
+<div data-choice="q2" data-label="2. Chosen-object ids in remaining payment">
+<p>2. Clear <code>selected</code> and <code>choosing_from</code> at the write, in this Task?</p>
+<button data-value="2a">2a. Yes, here (recommended)</button>
+<button data-value="2b">2b. Leave it; add a witness with both fields empty and a comment</button>
 </div>
 
-<div data-question="q3" data-label="3. Anything this review read wrongly">
+<div data-choice="q3" data-label="3. An unknown token during a training run">
+<p>3. Not this Task either way. Should a release training run keep stopping on a token outside the vocabulary,
+or count it against an unknown row and finish?</p>
+<button data-value="3a">3a. Keep it fatal; the guard is the fix (recommended)</button>
+<button data-value="3b">3b. File a Task to study a counted unknown row</button>
+</div>
+
+<div data-question="q4" data-label="4. Anything this review read wrongly">
 <textarea></textarea>
 </div>
