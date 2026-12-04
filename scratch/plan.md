@@ -189,3 +189,14 @@ All three Etude benchmark configs serialized identically. A two-pair CPU smoke
 reproduced the matched receipt fields and alternating arm order. The four
 stored CUDA decision files loaded with the same field sets. Seventeen focused
 sweep, rollout, transfer and evaluator tests passed locally.
+
+### Publication verification
+
+The sync to `d33f5d548a` kept Scene seats on their existing Torch path and
+kept pooled search on v11 inputs. After rebuilding the native extension,
+164 focused Python tests passed, including mixed Scene and v11 replay,
+Academy Quick parity, and warm-fork training. The public API snapshot and
+Ruff passed. All 53 focused Academy UI tests passed and all 12 sweep
+artifacts matched the manifest. On the synced build, the hosted checkpoint
+completed the seed-42 turn-3 MLX probe in 0.35 s and refinement in 1.71 s
+with the live state digest unchanged.
