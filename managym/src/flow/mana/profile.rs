@@ -358,6 +358,12 @@ fn catalog_payment_rules_report_graveyard_and_exile_reads() {
             Value::String(value) => matches!(value.as_str(), "Graveyard" | "Exile"),
             Value::Array(values) => values.iter().any(mentions_zone),
             Value::Object(fields) => fields.iter().any(|(key, value)| {
+                if let ("Move", Value::Object(movement)) = (key.as_str(), value) {
+                    // A destination is a write. Selectors may still read zones.
+                    return movement
+                        .iter()
+                        .any(|(field, value)| field != "to" && mentions_zone(value));
+                }
                 matches!(key.as_str(), "Graveyard" | "Exile" | "AnyGraveyardAtLeast")
                     || mentions_zone(value)
             }),
