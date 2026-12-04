@@ -1941,6 +1941,7 @@ impl PyPermanent {
             EntryChoice::CreatureType(s) => format!("creature type {s}"),
             EntryChoice::CardName(s) => format!("card name {s}"),
             EntryChoice::Opponent(player) => format!("opponent (seat {})", player.0 + 1),
+            EntryChoice::Number(number) => format!("number {number}"),
         })
     }
     #[getter]

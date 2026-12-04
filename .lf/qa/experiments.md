@@ -41,7 +41,7 @@ Read when the change touches experiment launches or reports (`experiments/`).
   eval imports the checkout's `managym/_managym*.so`. If that extension
   predates a merged Rust commit, eval fails in seconds with `unexplained
   record_token key …; it was written at revision <Etude working tree snapshot>`.
-  Rebuild the extension (AGENTS.md "Commands") and rerun. Check
+  Rebuild the extension (`managym/AGENTS.md` "Rust commands and bindings") and rerun. Check
   `out/policies/00000001-raw.safetensors` `hypers` and the
   `logit_z_loss_coefficient` metric to confirm the standing recipe trained.
   Run `uv run python -m pytest tests/eval/test_tla_control.py -k

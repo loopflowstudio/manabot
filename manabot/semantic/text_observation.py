@@ -347,7 +347,7 @@ def _yes(value: bool) -> str:
 
 
 # Native `spell_profile_code`: the printed spell an offer or announcement casts.
-_SPELL_PROFILES = {1: "Adventure", 2: "Omen", 3: "back face"}
+_SPELL_PROFILES = {1: "Adventure", 2: "Omen", 3: "back face", 4: "cleaved text"}
 
 
 def _selectors(mode: int | None, ability: int | None) -> list[str]:

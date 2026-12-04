@@ -46,7 +46,7 @@ use crate::{
         },
         effect::{CopyException, Modification},
         game_object::{AbilitySource, CardId, Object, ObjectId, PermanentId, PlayerId, Target},
-        mana::{Color, ManaCost, SpellSnapshot, SpendingContext, SpendingObject},
+        mana::{Color, ManaCost, ManaSpending, SpellSnapshot, SpendingContext, SpendingObject},
         payment::{How, PaymentReceipt},
         permanent::CounterKind,
         predicate::{CardPredicate, GraveyardArrival},
@@ -202,7 +202,7 @@ impl Decision {
 
 impl Game {
     /// The one construction of a cast's choices for every way of casting.
-    /// None when `profile` has no definition for `object`.
+    /// A missing face or a cleave cost combined with a free resolution cast has no choices.
     pub(crate) fn cast_choices(
         &self,
         player: PlayerId,
@@ -216,6 +216,11 @@ impl Game {
                 // The instruction supplies timing and zone permission for
                 // every resolution cast, paid or free, so no permission
                 // surcharge (flash) is ever bought here.
+                // CR 118.9a: a free cast pays no alternative cost, so it
+                // can't be cleaved.
+                if offer.free && profile == SpellProfile::Cleaved {
+                    return None;
+                }
                 return Some(CastChoices {
                     profile,
                     free: offer.free,
@@ -233,7 +238,10 @@ impl Game {
         };
         let mut cast = CastChoices {
             profile,
-            free: route == PlayRoute::FreeFromHand,
+            free: matches!(
+                route,
+                PlayRoute::FreeFromHand | PlayRoute::ExiledWithSource(_)
+            ),
             route: (route != PlayRoute::Hand).then_some(route),
             flashback: matches!(
                 route,
@@ -337,14 +345,32 @@ impl Game {
                     .collect();
                 self.with_layer_board(|board| {
                     let permissions = &board.play_rules[player.0];
-                    if zone == ZoneType::Exile && active && !own {
+                    if zone == ZoneType::Exile {
+                        routes.extend(
+                            permissions
+                                .exiled_plays
+                                .iter()
+                                .filter(|source| {
+                                    active
+                                        && self.is_exiled_with(object, **source)
+                                        && !self.play_route_spent(
+                                            player,
+                                            PlayRoute::ExiledWithSource(**source),
+                                        )
+                                })
+                                .map(|source| PlayRoute::ExiledWithSource(*source)),
+                        );
                         if let Some(counters) = self.state.object_counters.get(&object) {
                             routes.extend(
                                 permissions
                                     .exile_counter_plays
                                     .iter()
-                                    .filter(|kind| counters.get(**kind) > 0)
-                                    .map(|kind| PlayRoute::ExileCounter(*kind)),
+                                    .filter(|terms| {
+                                        (active || !terms.own_turn_only)
+                                            && terms.owner.includes(player, card.owner)
+                                            && counters.get(terms.counter) > 0
+                                    })
+                                    .map(|terms| PlayRoute::ExileCounter(*terms)),
                             );
                         }
                     }
@@ -413,12 +439,7 @@ impl Game {
                                 kind,
                                 permanent_id,
                             };
-                            if !self
-                                .state
-                                .cast_permissions
-                                .spent_types
-                                .contains(&(player, route))
-                            {
+                            if !self.play_route_spent(player, route) {
                                 routes.push(route);
                             }
                         }
@@ -429,7 +450,20 @@ impl Game {
             Some(ZoneType::Library)
                 if self.state.zones.top(ZoneType::Library, player) == Some(object) =>
             {
-                Cow::Borrowed(&[PlayRoute::LibraryTop])
+                self.with_layer_board(|board| {
+                    let rules = &board.play_rules[player.0];
+                    let once = rules
+                        .library_once
+                        .iter()
+                        .map(|(source, _)| PlayRoute::LibraryTopOnce(*source))
+                        .filter(|route| !self.play_route_spent(player, *route));
+                    (!rules.library_spells.is_empty())
+                        .then_some(PlayRoute::LibraryTop)
+                        .into_iter()
+                        .chain(once)
+                        .collect::<Vec<_>>()
+                        .into()
+                })
             }
             _ => Cow::Borrowed(&[]),
         }
@@ -498,9 +532,12 @@ impl Game {
         match route {
             // Every printed face of the card: its Adventure, Omen or back face too.
             PlayRoute::Hand | PlayRoute::ExileCounter(_) => true,
-            // "Cast spells without paying" and "cast from the top of your library".
+            // "Cast spells without paying" and "cast from the top of your
+            // library". Casting without paying the mana cost is itself an
+            // alternative cost, so it can't be combined with cleave (CR 118.9a).
             PlayRoute::FreeFromHand => {
                 !land
+                    && cast.profile != SpellProfile::Cleaved
                     && self.layer_board().play_rules[player.0]
                         .free_from_hand
                         .iter()
@@ -513,9 +550,6 @@ impl Game {
             }
             PlayRoute::LibraryTop => {
                 !land
-                    && !self.with_layer_board(|board| {
-                        board.play_rules[player.0].library_spells.is_empty()
-                    })
                     && self.layer_board().play_rules[player.0]
                         .library_spells
                         .iter()
@@ -523,15 +557,31 @@ impl Game {
                             cast.matches_spell(self, object, predicate, Asker::Source(*source))
                         })
             }
+            PlayRoute::LibraryTopOnce(source) => {
+                !land
+                    && self.layer_board().play_rules[player.0]
+                        .library_once
+                        .iter()
+                        .any(|(once, predicate)| {
+                            *once == source
+                                && cast.matches_spell(
+                                    self,
+                                    object,
+                                    predicate,
+                                    Asker::Linked(self.linked_to_printed(source)),
+                                )
+                        })
+            }
+            // Playing without paying the mana cost is an alternative cost,
+            // so it can't be combined with cleave (CR 118.9a).
+            PlayRoute::ExiledWithSource(_) => cast.profile != SpellProfile::Cleaved,
             PlayRoute::GraveyardType { kind, .. } => {
                 (kind == crate::state::card::CardType::Land) == land
                     && face.types.types.contains(&kind)
             }
-            PlayRoute::Grant(key) => self.grant_by_key(object, key).is_some_and(|grant| {
-                (!land || grant.play_lands)
-                    && (cast.profile.is_front()
-                        || (!grant.on_adventure && !grant.foretold && !grant.flashback))
-            }),
+            PlayRoute::Grant(key) => self
+                .grant_by_key(object, key)
+                .is_some_and(|grant| grant.permits_face(self, cast.profile, face)),
             PlayRoute::PrintedFlashback => {
                 !land && cast.profile.is_front() && face.flashback().is_some()
             }
@@ -634,13 +684,33 @@ impl Game {
             .filter(|route| *route != PlayRoute::Hand)
     }
 
+    /// Record a once-each-turn permission's use; a permission is counted
+    /// per exact source permanent, so a new appearance has a fresh one.
     pub(super) fn spend_play_route(&mut self, player: PlayerId, route: Option<PlayRoute>) {
-        if let Some(route @ PlayRoute::GraveyardType { .. }) = route {
+        if let Some(
+            route @ (PlayRoute::GraveyardType { .. }
+            | PlayRoute::LibraryTopOnce(_)
+            | PlayRoute::ExiledWithSource(_)),
+        ) = route
+        {
             self.state
                 .cast_permissions
                 .spent_types
                 .push((player, route));
         }
+    }
+
+    fn play_route_spent(&self, player: PlayerId, route: PlayRoute) -> bool {
+        self.state
+            .cast_permissions
+            .spent_types
+            .contains(&(player, route))
+    }
+
+    fn is_exiled_with(&self, object: ObjectId, source: ObjectId) -> bool {
+        self.state
+            .exiled_with(self.linked_to_printed(source))
+            .any(|exiled| exiled == object)
     }
 
     /// The selected mana or alternative cost, before announcing X or applying
@@ -654,6 +724,10 @@ impl Game {
         let spell = cast.spell(&self.state[object]);
         if cast.free || self.uses_exile_alternative(object, cast) {
             Some(ManaCost::default())
+        } else if cast.profile == SpellProfile::Cleaved {
+            // CR 702.148a: the cleave cost replaces the mana cost wherever
+            // the card is cast from; permits_spell refuses other alternatives.
+            spell.cleave_cost().cloned()
         } else if let (true, Some((cost, _))) = (cast.kicked, spell.alternative_mana()) {
             Some(cost.clone())
         } else if cast.resolving || self.state.zones.zone_of(object) == Some(ZoneType::Hand) {
@@ -839,12 +913,15 @@ impl Game {
         // CR 601.2h: any-type spending applies to the total cost, once
         // additional costs and reductions are settled (CR 601.2f): Tinybones's
         // stash, an exact grant's permission, or a static ability.
-        let mut any_mana = matches!(cast.route, Some(PlayRoute::ExileCounter(_)))
-            || cast.grant(self, object).is_some_and(|grant| grant.any_mana);
+        let mut spending = match cast.route {
+            Some(PlayRoute::ExileCounter(terms)) => terms.spending,
+            _ => cast.grant(self, object).and_then(|grant| grant.spending),
+        };
         self.for_each_functioning_static(Some(player), |source, ability| {
             if let StaticAbility::SpendAnyManaToCast(predicate) = ability {
-                any_mana |=
-                    cast.matches_spell(self, object, predicate, Asker::Source(source.object));
+                if cast.matches_spell(self, object, predicate, Asker::Source(source.object)) {
+                    spending = Some(ManaSpending::AnyType);
+                }
                 return;
             }
             if let StaticAbility::SpellsFromOutsideHandCostLess(amount) = ability {
@@ -882,14 +959,13 @@ impl Game {
             ) && self.check_source_condition(&reduction.condition, player, source.object)
             {
                 let generic =
-                    self.bound_value(&reduction.generic, player, Some(source.object), None);
+                    self.spell_cost_value(&reduction.generic, player, source.object, card_ref);
                 cost = cost.reduced_generic(u8::try_from(generic.max(0)).unwrap_or(u8::MAX));
             }
         });
-        if any_mana {
-            cost.pay_with_any_mana()
-        } else {
-            cost
+        match spending {
+            Some(spending) => cost.spent_as(spending),
+            None => cost,
         }
     }
 
@@ -964,7 +1040,7 @@ impl Game {
                     },
                 )],
             ));
-            frame.completion = FrameCompletion::PlayLand;
+            frame.completion = FrameCompletion::PlayLand(card);
             game.run_frame(frame);
             Ok(())
         })

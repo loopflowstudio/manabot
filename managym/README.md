@@ -485,7 +485,7 @@ cargo check -p managym --features python
 After changing Rust, build the Python wheel from `managym/` with the root uv
 project and install the matching extension atomically. For a 3.12 compatibility
 check, build for that interpreter in a separate environment.
-[Extension rebuild instructions](../AGENTS.md#commands)
+[Extension rebuild instructions](AGENTS.md#rust-commands-and-bindings)
 
 The [pinned Comprehensive Rules audit](https://github.com/loopflowstudio/manabot/blob/cac6fa27d/docs/rules/audit-2026-10/README.md)
 inventories every numbered entry, with explicit unknowns and scoped evidence.
@@ -592,7 +592,7 @@ Native builds use `mimalloc` by default (`default = ["mimalloc"]`). Pass
 `--no-default-features` to Cargo to select the system allocator. Build and
 install the matching extension from `managym/`, then measure native four-thread
 collection from the repository root.
-[Extension rebuild instructions](../AGENTS.md#commands)
+[Extension rebuild instructions](AGENTS.md#rust-commands-and-bindings)
 
 ```bash
 uv run --no-sync python scripts/bench_sharded_collection.py --expect-allocator mimalloc
@@ -772,7 +772,10 @@ costs refresh separately. While the ability layer reads one unchanged board,
 it remembers the last simple card-type threshold it checked. Copies of
 Hallowed Haunting reuse the seven-enchantment result until a different
 controller, card type or count replaces it.
-Each grant still applies in dependency and timestamp order.
+Each grant still applies in dependency and timestamp order. During a batch of
+power and toughness modifiers, Dollhouse of Horrors tokens with the same
+controller share one Construct count. The next batch counts from its updated
+board. Source-relative counts use each source separately.
 On an unchanged position, Voldaren Estates controlled
 by the same player share one Vampire count. A discount that reads its source
 checks that source separately. Trigger kinds follow raw layer dependencies. Immutable

@@ -3,6 +3,8 @@ extends: implement
 ---
 ## Card coverage
 
+Read `managym/AGENTS.md` and `managym/cards/AGENTS.md` before planning.
+
 **Build one planned slice per session.** Complete the next 30–50 minute
 cohort slice or the batched review fixes. Return `iterate` if slices remain.
 Build faithful cards and leave each touched rules owner clearer and simpler.

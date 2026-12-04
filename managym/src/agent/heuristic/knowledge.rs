@@ -4,6 +4,7 @@ use crate::state::ability::Modes;
 use std::sync::OnceLock;
 
 use crate::{
+    agent::observation::spell_profile_code,
     cards::content_pack::default_content_pack,
     state::{
         ability::{
@@ -12,8 +13,8 @@ use crate::{
             TargetSpec, TriggerCondition, TriggerSubject,
         },
         card::{
-            ActivatedAbilityDefinition, ActivationZone, CardDefId, CardType, InsetSpell, Keyword,
-            Keywords, PrintedCharacteristics, Restriction, StaticAbility, StaticScope,
+            ActivatedAbilityDefinition, ActivationZone, CardDefId, CardType, Keyword, Keywords,
+            PrintedCharacteristics, Restriction, StaticAbility, StaticScope,
         },
         effect::{EffectDuration, Modification},
         mana::{Color, Mana},
@@ -788,11 +789,7 @@ fn profiles() -> &'static [CardProfiles] {
             .map(|definition| {
                 let printed = &definition.printed;
                 let inset = printed.inset.as_ref().and_then(|inset| {
-                    let code = match inset {
-                        InsetSpell::Adventure(_) => 1,
-                        InsetSpell::Omen(_) => 2,
-                        InsetSpell::Prepared(_) => return None,
-                    };
+                    let code = spell_profile_code(inset.casting_profile()?);
                     Some((code, Profile::from_printed(inset.characteristics())))
                 });
                 CardProfiles {

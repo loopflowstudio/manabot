@@ -3,6 +3,8 @@ extends: implement
 ---
 ## Engine performance
 
+Read `managym/AGENTS.md` before planning.
+
 **One profile-backed slice per session.** Implement only improvements backed by
 the recorded profile in `scratch/plan.md`—do not rewrite cold paths on
 intuition. When `card-perf` scoped the work on a card-coverage branch, fix only

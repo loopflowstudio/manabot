@@ -99,6 +99,67 @@ fn concealed_manifest_has_the_same_scene_for_different_printings() {
 }
 
 #[test]
+fn cleaved_spell_keeps_its_printed_mana_value_on_the_stack() {
+    use crate::{flow::turn::StepKind, state::player::PlayerConfig};
+    use std::collections::BTreeMap;
+
+    let deck = BTreeMap::from([("Forest".into(), 36), ("Dig Up".into(), 4)]);
+    let mut game = Game::new(
+        vec![
+            PlayerConfig::new("a", deck.clone()),
+            PlayerConfig::new("b", deck),
+        ],
+        161,
+        false,
+    );
+    game.keep_opening_hands();
+    while game.state.turn.current_step_kind() != StepKind::Main {
+        let pass = game
+            .action_space()
+            .unwrap()
+            .actions
+            .iter()
+            .position(|action| matches!(action, Action::PassPriority { .. }))
+            .unwrap();
+        game.step(pass).unwrap();
+    }
+
+    let caster = game.active_player();
+    game.scenario_clear_hand(caster);
+    game.scenario_force_card_in_hand(caster, "Dig Up").unwrap();
+    *game.state.mana_pool_mut(caster) = Mana::parse("1BBG").into();
+    game.scenario_refresh_priority().unwrap();
+    let cleave = game
+        .action_space()
+        .unwrap()
+        .actions
+        .iter()
+        .position(|action| {
+            matches!(
+                action,
+                Action::CastSpell {
+                    profile: SpellProfile::Cleaved,
+                    ..
+                }
+            )
+        })
+        .unwrap();
+    game.step(cleave).unwrap();
+
+    let scene = project(&game).unwrap().admit().unwrap();
+    let node = scene
+        .nodes
+        .iter()
+        .find(|node| matches!(&node.data, NodeData::Object(data) if data.stack_depth == 1))
+        .unwrap();
+    let NodeData::Object(spell) = &node.data else {
+        unreachable!()
+    };
+    assert!(node.programs.contains(&vec![field("cleave")]));
+    assert_eq!(spell.frame.as_ref().unwrap().mana_value, 1);
+}
+
+#[test]
 fn object_keyword_columns_follow_the_observation_flags() {
     use crate::agent::observation::KEYWORD_COUNT;
     let columns = |card_frames| {
