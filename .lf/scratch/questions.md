@@ -169,3 +169,17 @@ selection rule as its untested-card and leftover-review problems.
   identities outside the targets. Reconciliation found all 517 FDN ledger
   identities admitted and all obligations retained for the 121 unbuilt HOB
   entries. Each live set list omits the five basic lands in its ledger.
+
+## MTG-689 sync
+
+Main's VOW notes keep their paths. The CUDA compile plan, questions and tour
+are archived in `mtg-689-review/`. CUDA compilation applies to v11 policies.
+The benchmark pins the measured 2,000-update schedule while the standing TLA
+recipe adopts 4,000 updates.
+This sync target predates PR #736. The later landing of PR #736 or #738
+owns enabling compile in `load_evaluator` and recording it in
+`InferenceExecution`.
+
+The installed Academy smoke test reproduced HTTP 500 with FastAPI 0.165.1
+and OpenTelemetry 1.46. Disable FastAPI's OpenTelemetry log integration in
+Academy while keeping the existing local logging and supported dependency range.
