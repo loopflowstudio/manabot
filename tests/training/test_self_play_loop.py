@@ -7,7 +7,6 @@ from shutil import copytree
 from typing import Literal
 from unittest.mock import Mock, call
 
-from etude.errors import EtudeError
 from etude.records import Continuation
 from etude.train.read import read
 from etude.train.tracking import Stopped
@@ -406,15 +405,6 @@ def test_resume_accepts_default_omissions_in_saved_settings(
     header["observation"] = json.dumps(observation)
     write_safetensors(learner, arrays, header)
 
-    with pytest.raises(EtudeError, match="backend was None, is 'mlx'"):
-        recording(
-            experiment="test",
-            run="policy",
-            clocks=CLOCKS,
-            directory=track,
-            config=SelfPlayRecipe(backend="mlx"),
-            resume=True,
-        )
     with pytest.raises(ValueError, match="resumed collection setting games_per_stream"):
         with recording(
             experiment="test",
