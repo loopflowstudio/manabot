@@ -1,6 +1,6 @@
 # Phase 0 credit-assignment probe
 
-Source `72034f24f17eb5b0b674767c4d212910601fb27f`. The raw u400 policy from `tla_fdn_champion/w384l8@65501` matched SHA-256 `d6aabafe99dfdd8410be39e33b27e4e0bfe2039846c53ea3b2f96a50a7de853f`. Both probes use the held-out TLA/FDN corpora and MLX 0.32.4 bf16 on owned `mini-r2` (`mini-heart.local`). The staged source, native extension and inputs are under `/private/tmp/mtg679-72034f24.Ecne7EAL` on the mini. Set `PYTHONPATH=.` there and use its `.venv/bin/python` for the commands below.
+Source `72034f24f17eb5b0b674767c4d212910601fb27f`. The raw u400 policy from `tla_fdn_champion/w384l8@65501` matched SHA-256 `d6aabafe99dfdd8410be39e33b27e4e0bfe2039846c53ea3b2f96a50a7de853f`. Both probes use the held-out TLA/FDN corpora, Python 3.13.14 and MLX 0.32.4 bf16 on owned `mini-r2` (`mini-heart.local`). The staged source, native extension and inputs are under `/private/tmp/mtg679-72034f24.Ecne7EAL` on the mini. The native extension matches SHA-256 `b6688a13d11537c2e10cd50840625bb395d84695077d970c958a94ffeb64912e`. Set `PYTHONPATH=.` there and use its `.venv/bin/python` for the commands below.
 
 ## Filter replay
 
@@ -33,7 +33,7 @@ The global decision-0.50 filter retained 11.9% of passes and 38.4% of casts. It 
 
 ## Paired branch probe
 
-Full run pending. The earlier verified QA sample had 12 roots and 48 complete pairs. The reported 120-root follow-up has no raw output in this checkout.
+The earlier verified QA sample had 12 roots and 48 complete pairs. The reported 120-root follow-up has no raw output in this checkout.
 
 ```sh
 .venv/bin/python scripts/credit_assignment_probe.py branch-probe \
