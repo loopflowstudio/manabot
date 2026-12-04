@@ -949,8 +949,8 @@ Declare training comparisons with [typed Python experiments](../docs/experiments
 
 Each current experiment is one module in [experiments/](../experiments/), holding
 its recipes and anything only it needs to run and report; `manabot/` keeps
-the reusable instruments. The experiment discipline and ledger are in
-[experiments/README.md](../experiments/README.md).
+the reusable instruments. See the [experiment discipline](../experiments/README.md#discipline)
+and the [experiment ledger](../experiments/ledger.tsv).
 
 ### Watch a game the loop played
 
