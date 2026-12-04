@@ -1,28 +1,16 @@
-at: eab7dd15f5719aa24e77691151a32a8610fd6332
+at: 9b0b37d17f279de6e4d8b6057cc85c84b2b30244
 first:
-  - path: managym/README.md
-    why: Which Delve choices a player can make
-  - path: managym/src/flow/mana/profile.rs
-    why: Exhaustive static payment classifier and catalog guard
-  - path: managym/src/flow/layers.rs
-    why: Graveyard read slice and distinguishable card keys
-  - path: managym/state/src/predicate.rs
-    why: Hashable graveyard arrival facts for card keys
-  - path: managym/src/flow/game.rs
-    why: Graveyard/exile revision counter and DerivedCache ceiling
-  - path: managym/src/flow/statics.rs
-    why: Cache invalidation and reads from suppressed abilities
-  - path: managym/src/flow/interchangeable.rs
-    why: Detecting live rules references to individual candidates
-  - path: managym/src/flow/mana.rs
-    why: Parameterized equivalence matching in SourceClassCache
-  - path: managym/src/flow/mana/coupled.rs
-    why: One representative per class in coupled search
-  - path: managym/src/flow/mana/help.rs
-    why: Caching Delve legality per class while offering every card
-  - path: managym/src/flow/mana/tests/manual_payment/coupled_boards.rs
-    why: Pure Delve, search bounds, payment order, filtered Delve
-  - path: managym/src/flow/mana/tests/manual_payment.rs
-    why: Ten-Forest search bound and payable control
-  - path: .lf/qa/engine.md
-    why: Release ceiling check and Teval payment sweep notes
+  - path: manabot/README.md
+    why: Scene encoder choices and checkpoint behavior
+  - path: manabot/scene/input.py
+    why: Program packing and retained span coordinates
+  - path: manabot/scene/config.py
+    why: Head dimensions admitted by the Scene model
+  - path: manabot/scene/checkpoint.py
+    why: Architecture receipt and legacy checkpoint admission
+  - path: manabot/backends/torch/scene_policy.py
+    why: Rotary program attention and shared sequence dispatch
+  - path: tests/model/test_scene_programs.py
+    why: Program isolation, position sensitivity, and gradient coverage
+  - path: tests/training/test_scene_self_play.py
+    why: Collection parity, fused Adam, and checkpoint resume

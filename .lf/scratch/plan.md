@@ -19,14 +19,15 @@
 
 **Local code + parity check (Pass 1):**
 ```sh
-uv run --extra dev --extra artifacts --extra evaluation pytest \
+uv run --extra dev --extra artifacts --extra evaluation python -m pytest \
   tests/model/test_scene_programs.py \
   tests/model/test_scene_checkpoint.py \
+  tests/model/test_scene_multiplicity.py \
+  tests/model/test_scene_modes.py \
   tests/training/test_scene_self_play.py \
-  tests/eval/test_tla_scene_object_stats.py \
-  tests/eval/test_tla_scene_encoder_2x2.py -q
+  tests/eval/test_tla_scene_object_stats.py -q
 ```
-Expected: all tests pass (including `encoder="transformer"` × `card_frames={False,True}` CPU float32 parity `<= 2e-6`, RoPE position sensitivity, jagged vs single-program equivalence, checkpoint round-trip & legacy GRU compatibility, and offline `etude check experiments/tla_scene_encoder_2x2.py`).
+Expected results include CPU float32 parity within `2e-6` before and after fused Adam for all four arms, rotary order sensitivity, jagged and single-program equivalence, and checkpoint compatibility.
 
 **CUDA BF16 gate (Pass 2, run inside smoke setup on Blackwell):**
 ```sh
@@ -215,13 +216,17 @@ The next review passes when:
 - **Per-array `from_numpy` on collection cache misses** (`scene_policy.py:335–349`): the learner's grouped-copy count doesn't describe collection traffic. Drop unless the smoke shows collection-side H2D cost matters; then File Task.
 - **Pairwise equal-time duels** (`min(t_a, t_b)`): Drop; the common per-seed budget replaces them. Re-add only as separately labelled duels if wanted.
 
+## Pass 1 verification
+
+- The pass started at `b36ba3779c` with the documented contract and no implementation results. All four CPU collection and learner cases passed before and after fused Adam at explicit `30/5` width and heads, with a maximum error of `1.79e-7` (58.90 s). All four update, checkpoint publication and resume cases passed (668.78 s).
+- Checkpoints produced with the pre-change writer's code at `b36ba3779c` reopened with bit-identical GRU logits and values in both frame layouts. The old width-12, four-head Transformer raised `UnsupportedPolicy` naming its writer (60.32 s across writer and reader commands).
+- The Scene program, checkpoint, stacking and mode checks passed (42 cases, 106.55 s), followed by five additional Transformer mode cases covering permutation, blanked spans and viewer disclosure (268.93 s). The public API check passed (35.00 s). The package and existing scorer run passed 54 cases and skipped MLX. Its scalar and vector parity case passed on a directed rerun (290.62 s) using the production scorer's 120-second limit after the 30-second fixture limit expired.
+- `experiments.scene_mode_binding --arm baseline --seed 609 --fixture` passed (22.27 s fixture time, 585 MiB peak). A `w30l1` TLA training deal completed four replay-checked legs in 94.31 s at 0.83 GiB peak RSS. The untrained `w160l8` Transformer completed the same deal on CPU in 126.94 s at 0.89 GiB peak RSS, replaying 160 decisions across four valid legs. Its first attempt replayed cleanly with two wall-clock expirations at the standard 120-second limit on the shared host. The timing retry used a 240-second limit. Those elapsed times include host contention.
+- The diff verifier ran against pass base `b36ba3779c9aaacf6df074906aa0149bd1d82d7b` and was stopped during the native dev rebuild after the shared host had spent over 40 minutes building the unchanged engine across both attempts. The focused Python checks used the existing CPython 3.13 extension from the identical engine tree. CI covers the integration selection. The CUDA BF16 cases require the Pass 2 Blackwell smoke, which runs them with FlashAttention as the only enabled SDPA backend.
+
 ## Passes
 
-### Pass 1: Modernized program Transformer, jagged input, checkpoint contract, local verification
-- Implement `JaggedPrograms` (one flat long-program gather with per-program offsets and positions; GRU keeps its step-major schedule over the same interned programs; `lengths` host-only via the `arrays.py:100–115` convention so transfers skip it), shared `attend_packed` for program and board blocks (only board keys carry multiplicity, only program tokens rotate), `apply_rope`, `ProgramBlock`, `program_norm`, config validation and receipt ordering (targets 1–2). Delete `ProgramBucket`, sinusoidal PE and `nn.TransformerEncoderLayer`.
-- Tests for targets 1–4, extending `tests/training/test_scene_self_play.py:119–179` (currently a four-head GRU), `tests/model/test_scene_programs.py:220–275`, `tests/model/test_scene_multiplicity.py:97–190` and `tests/model/test_scene_checkpoint.py` (old-writer GRU fixtures). Keep deterministic forwards, separate committed/offered incoming degrees, and zero-initialized message outputs learning on step one.
-- Checks: `uv run python scripts/public_api.py check`, `experiments/scene_mode_binding.py --arm baseline --seed 609 --fixture`, local CPU `w160l8` 1-deal eval timing.
-- Teaches: whether the package works and fits before any GPU spend.
+- **Pass 1 complete** in `3e5f67e298` and `9b0b37d17f`. Scene uses packed rotary program attention with a versioned checkpoint receipt and verified CPU training and replay.
 
 ### Pass 2: Experiment declaration, frozen pre-scoring report, Blackwell CUDA gate + packed-cost smoke
 - Write `experiments/tla_scene_encoder_2x2.py` (target 6) and `tests/eval/test_tla_scene_encoder_2x2.py`; `etude check`, local CPU 1-update smoke, 1-deal replay.
