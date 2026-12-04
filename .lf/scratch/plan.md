@@ -90,7 +90,7 @@ One read set, one static classifier, one source equivalence.
 
 Targets 1–6 of the first review were met (concept review of `25a101541`:
 both seeds finish, one classifier, graveyard slice in `StateReads`, directed
-tests, catalog guard, offers unchanged). The next pass must make true:
+tests, catalog guard, offers unchanged). Pass 3 also met these targets.
 
 1. **The guard checks the profile's answer.** The catalog guard asks
    `BoardArithmeticProfile::for_static` for each catalog static. It skips
@@ -112,15 +112,7 @@ tests, catalog guard, offers unchanged). The next pass must make true:
 
 1. **Done in `f006ecb84`** — Track graveyard/exile reads and share the static payment classifier.
 2. **Done in `a9ecb79a8`** — Group equivalent coupled branches, check the catalog, and verify both replays.
-3. **Next** — Point the catalog guard at the classifier (review targets 1–4).
-   Add `payment_reads(ability) = for_static(ability).reads` in `profile.rs`;
-   delete the seven guard-only arms in `layers.rs` `static_reads`; route
-   `GrantStatic` through `payment_reads`; rewrite the guard (`layers.rs`
-   ~1151) to check the classifier's output for statics it doesn't dismiss.
-   It shows whether any catalog static the classifier keeps has a graveyard
-   mention the walker misses. Rerun the targeted payment tests and
-   `/tmp/mtg-671.ZgVf3U/replay.py` for both seeds. If `/tmp` is gone, a
-   10 s `managym.Env` random-policy replay of seeds 5048 and 5063 is enough.
+3. **Done in `d27617e34`** — Route granted statics and the catalog guard through the payment classifier.
 
 ## Pass 1 evidence
 
@@ -172,6 +164,26 @@ decisions. Seed 5063 also matched through game completion. The extra
 full-game baseline comparison for seed 5048 reached its 10 s timeout.
 The replay logs are in `/tmp/mtg-671.ZgVf3U/` on this machine. The
 release Engine Budget check runs in CI.
+
+## Pass 3 evidence
+
+Started at `a8968c0233da38f7ac8a2a0443556192478d72a9`. The 51 focused Rust
+tests passed in 0.511 s after the debug build. The catalog guard found every
+graveyard and exile dependency it checks. The pure Delve regression exercised
+both printed and granted graveyard-dependent Flash rules.
+
+The pass-scoped diff verifier rebuilt the dev extension and passed in
+370.295 s with 2,527 Rust tests and 224 Python tests. The receipt is
+`.cache/verify-plan.json`.
+
+| Seed | Formerly stuck decision | Step time | Completed game |
+| --- | ---: | ---: | ---: |
+| 5048 | 184 | 8.587 ms | 0.567 s over 240 decisions |
+| 5063 | 250 | 5.393 ms | 0.471 s over 257 decisions |
+
+Both offer-and-choice fingerprints matched the original prefixes and the
+pass 2 full-game fingerprints. Replay logs are at
+`/tmp/mtg-671.ZgVf3U/pass-3-replay-{5048,5063}.txt`.
 
 ## Deferred findings
 

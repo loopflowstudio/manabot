@@ -1,11 +1,11 @@
-at: a9ecb79a892c6c062577eba22ddc98800d2c7d3d
+at: d27617e34856406b2c2404e5646a6dd5cd789ce5
 first:
   - path: managym/README.md
     why: How Delve affects payment feasibility
+  - path: managym/src/flow/mana/profile.rs
+    why: Shared payment classification for printed and granted statics
   - path: managym/src/flow/layers.rs
     why: Zone reads, graveyard card keys, and catalog guard
-  - path: managym/src/flow/mana/profile.rs
-    why: Which statics affect mana payments
   - path: managym/src/flow/mana/coupled.rs
     why: Representative branches for mana production, taps, and Delve
   - path: managym/src/flow/mana/help.rs
@@ -17,6 +17,6 @@ first:
   - path: managym/src/flow/statics.rs
     why: Layer cache invalidation and reads from suppressed abilities
   - path: managym/src/flow/mana/tests/manual_payment/coupled_boards.rs
-    why: Search bounds, tap order, and filtered Delve legality
+    why: Search bounds, tap order, filtered Delve, and granted Flash
   - path: managym/src/flow/mana/tests/manual_payment.rs
     why: Equivalent taps reduce the ten-Forest rejection states

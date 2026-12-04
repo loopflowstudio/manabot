@@ -12,3 +12,5 @@
   zone move refreshes a layer that counts exiled cards.
 - The catalog guard uses the engine's development dependency on the cards
   crate. This keeps the layer walker private and covers every catalog face.
+- The classifier returns `None` for settled statics. A retained static may
+  have an empty read set, so the catalog guard still checks it.
