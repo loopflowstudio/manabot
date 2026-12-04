@@ -1,3 +1,9 @@
+# MTG-691 batch closure screen
+
+The finding design is in [the report](../../experiments/reports/tla_batch_closure.md). The next Graph step runs the four declared learners from the design commit under the shared $25 limit. Pair GPU class and occupancy by seed. Score both clocks and both sets on owned `mini-r2`; complete all evaluations before publication. The standing recipe decision is pending those results.
+
+---
+
 # MTG-725: Raise `tla-v3` schedule and screen/champion update horizons
 
 ## User-visible outcome

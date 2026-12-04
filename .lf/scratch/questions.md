@@ -78,3 +78,7 @@ VOW reading order and handoff record stay with its plan under `scratch/`.
 The FRA sync uses the shared benchmark advance helper and keeps both catalog
 fixtures' entries. The refreshed receipts use the suffix
 `fra-special-guests-hob-batch-1-vow-commons`.
+
+## MTG-691 batch closure
+
+Keep the standing 64 transitions and synchronous starts in both arms. This measures switching the default as shipped. The 186-transition throughput trial answers a different exposure question. Use fresh paired controls because the frozen TLA cohorts have different training populations or settings. The report records the prediction, endpoint rules and placement.

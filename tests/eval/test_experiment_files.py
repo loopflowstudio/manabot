@@ -53,6 +53,7 @@ from experiments import (
     opponent_memory,
     seat_comparison,
     tla_aligned_bf16,
+    tla_batch_closure,
     tla_frontier,
     tla_frontier_snapshots,
     tla_learning_utilization,
@@ -116,6 +117,7 @@ DECLARED: list[tuple[ModuleType, tuple[str, ...], dict[str, int]]] = [
         },
     ),
     (tla_frontier, ("--revision", "HEAD"), FRONTIER_JOBS),
+    (tla_batch_closure, (), {"complete-games": 2, "exact-quota": 2}),
     (tla_scene_parity, (), {"scene-smoke": 1, "scene-medium": 2}),
     (
         tla_frontier_snapshots,
@@ -192,6 +194,7 @@ def test_etude_finds_each_current_experiment_and_nothing_else() -> None:
         "opponent_memory",
         "seat_comparison",
         "tla_aligned_bf16",
+        "tla_batch_closure",
         "tla_frontier",
         "tla_frontier_snapshots",
         "tla_learning_utilization",
