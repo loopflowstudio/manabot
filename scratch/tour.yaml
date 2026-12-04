@@ -1,23 +1,23 @@
-at: 4484af260f92c63ded68b53fc54e79700f25d69d
+at: 261359d36dac6fcc6f23f453d4b4de4cfaf0d2bd
 first:
   - path: experiments/reports/tla_scene_scale.md
-    why: Corrected launch, CUDA gate and rental settlement
+    why: u300 status, CUDA probe results and rental settlement
   - path: scratch/plan.md
-    why: Warm-cache counterexample and remaining strength comparison
+    why: Fixture counterexamples and remaining CUDA pace measurement
   - path: experiments/tla_scene_scale.py
-    why: Fresh cohort, stored readout and wide release
+    why: Four-writer pace probe and existing scoring grid
   - path: experiments/replay_scene_scale_failures.py
     why: Frozen decision frames and catalog-specific state digests
   - path: manabot/scene/input.py
-    why: Offsets for runtime and printing program spans
+    why: Independent layouts for each printing's programs
   - path: manabot/backends/torch/scene_policy.py
-    why: Shared program pooling in token order
+    why: Shared differentiable printing path and fixed-weight cache
   - path: manabot/eval/tla_control.py
     why: Training configuration and replay-complete endpoint reads
   - path: tests/training/test_scene_self_play.py
-    why: Both encoder smokes and warm-printing parity traces
+    why: Controlled cache, ordering and gradient comparisons
   - path: tests/model/test_scene_programs.py
-    why: Span pooling, empty rows and overlapping gradients
+    why: Printing-cache reuse and gradient refresh after weight changes
   - path: tests/eval/test_tla_scene_scale.py
     why: Cohort isolation, launcher outage and wide release fixtures
   - path: managym/src/scene/tests.rs
