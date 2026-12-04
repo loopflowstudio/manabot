@@ -483,70 +483,24 @@ struct CoupledSearch<'a, 'game> {
     failed: FastHashSet<CoupledMemoKey>,
 }
 
-/// First source of each class for one kind of transition. A native transition
-/// can change the board, so matching mana profiles alone is insufficient.
-struct CoupledSourceClasses<'a> {
-    game: &'a Game,
-    model: &'a PaymentModel<'a>,
-    obligations: &'a [Obligation],
-    fee_purpose: &'a [SpendingContext],
-    tap_sets: Vec<&'a Arc<Vec<PermanentId>>>,
-    projection: Option<PurposeProjection>,
-    tried: Vec<usize>,
-}
-
-impl<'a> CoupledSourceClasses<'a> {
-    fn new(
-        game: &'a Game,
-        model: &'a PaymentModel<'a>,
-        obligations: &'a [Obligation],
-        fee_purpose: &'a [SpendingContext],
-    ) -> Self {
-        Self {
-            game,
-            model,
-            obligations,
-            fee_purpose,
-            tap_sets: model
-                .tap_candidate_sets(obligations.iter().filter_map(Obligation::tap_candidates)),
-            projection: None,
-            tried: Vec::new(),
-        }
-    }
-
-    fn first(&mut self, index: usize) -> bool {
-        let source = &self.model.sources[index];
-        let permanent = self.game.live_permanent(source.permanent);
-        let turn = self.game.state.turn.turn_number;
-        let duplicate = self.tried.iter().any(|&previous| {
-            let other = &self.model.sources[previous];
-            let other_permanent = self.game.live_permanent(other.permanent);
-            source.untapped == other.untapped
-                && permanent.summoning_sick == other_permanent.summoning_sick
-                && permanent.entered_this_turn(turn) == other_permanent.entered_this_turn(turn)
-                && PurposeProjection::sources_equivalent(
-                    || {
-                        Some(self.projection.get_or_insert_with(|| {
-                            PurposeProjection::for_model(
-                                self.model,
-                                self.obligations,
-                                self.fee_purpose,
-                            )
-                        }))
-                    },
-                    other,
-                    source,
-                    &self.tap_sets,
-                )
-                // Suppressed statics could return during payment. Their
-                // timestamps keep the sources distinct even while suppressed.
-                && self.game.copiable_printed(source.object).statics.is_empty()
-                && self.game.interchangeable_permanents(other.permanent, source.permanent)
+impl SourceClassCache<'_, (), ()> {
+    /// On a fork the next step can change a land's type or restore a suppressed
+    /// static. Entry turn, summoning sickness and static timestamps still matter.
+    fn first_transition(&mut self, game: &Game, index: usize) -> bool {
+        let seen = self.get_matching(index, (), |other, source| {
+            let a = game.live_permanent(other.permanent);
+            let b = game.live_permanent(source.permanent);
+            let turn = game.state.turn.turn_number;
+            a.summoning_sick == b.summoning_sick
+                && a.entered_this_turn(turn) == b.entered_this_turn(turn)
+                && game.copiable_printed(source.object).statics.is_empty()
+                && game.interchangeable_permanents(other.permanent, source.permanent)
         });
-        if !duplicate {
-            self.tried.push(index);
+        if seen.is_some() {
+            return false;
         }
-        !duplicate
+        self.insert(index, (), ());
+        true
     }
 }
 
@@ -741,8 +695,7 @@ impl CoupledSearch<'_, '_> {
                     if *tap_remaining > 0 {
                         let tap = activation.tap_cost.as_ref().expect("counted tap cost");
                         let asker = Asker::if_present(game.permanent_object(*permanent));
-                        let mut classes =
-                            CoupledSourceClasses::new(&game, &model, obligations, &[]);
+                        let mut classes = SourceClassCache::new(&model, obligations, &[]);
                         return game
                             .tap_candidates(player, &tap.predicate, asker)
                             .into_iter()
@@ -750,7 +703,7 @@ impl CoupledSearch<'_, '_> {
                                 let index = model.sources.iter().position(|source| {
                                     source.permanent == candidate && source.untapped
                                 })?;
-                                if !classes.first(index) {
+                                if !classes.first_transition(&game, index) {
                                     return None;
                                 }
                                 let source = &model.sources[index];
@@ -818,7 +771,7 @@ impl CoupledSearch<'_, '_> {
 
         // An invariant source only needs a native transition while funding a
         // native activation. Else the pure finish accounts for its supply.
-        let mut classes = CoupledSourceClasses::new(&game, &model, obligations, fee_purpose);
+        let mut classes = SourceClassCache::new(&model, obligations, fee_purpose);
         let prefix_taps = self.prefix_taps;
         let all_sources = self.policy == SourcePolicy::All && prefix_taps.is_none();
         let production_allowed = funding
@@ -848,7 +801,7 @@ impl CoupledSearch<'_, '_> {
             let mut steps = steps
                 .filter(|(role, _)| *role != PaymentCoupling::Invariant || funding)
                 .peekable();
-            if steps.peek().is_none() || !classes.first(index) {
+            if steps.peek().is_none() || !classes.first_transition(&game, index) {
                 continue;
             }
             for (_, kind) in steps {
@@ -893,10 +846,10 @@ impl CoupledSearch<'_, '_> {
                 if *remaining == 0 {
                     return self.visit(game, tail);
                 }
-                let mut classes = CoupledSourceClasses::new(&game, &model, obligations, &[]);
+                let mut classes = SourceClassCache::new(&model, obligations, &[]);
                 model
                     .tap_candidates(&model.resources(), candidates)
-                    .filter(|&index| classes.first(index))
+                    .filter(|&index| classes.first_transition(&game, index))
                     .find_map(|index| {
                         let source = &model.sources[index];
                         self.after(
@@ -970,7 +923,7 @@ impl CoupledSearch<'_, '_> {
             if let Some(spell) = helped.permissions.help.delve {
                 let cards = game.graveyard_payers(player, spell);
                 let mut tried = FastHashSet::default();
-                for (object, key) in game.graveyard_payment_keys(&cards, profile.reads.graveyard) {
+                for (object, key) in profile.reads.graveyard.payment_keys(game, &cards) {
                     if !tried.insert(key) {
                         continue;
                     }
@@ -998,7 +951,7 @@ impl CoupledSearch<'_, '_> {
                 return Some(prepend(PaymentStep::Spend, path));
             }
         }
-        let mut classes = CoupledSourceClasses::new(game, model, obligations, &[]);
+        let mut classes = SourceClassCache::new(model, obligations, &[]);
         for (index, source) in model
             .sources
             .iter()
@@ -1006,7 +959,7 @@ impl CoupledSearch<'_, '_> {
             .filter(|(_, source)| source.untapped && source.waterbend)
         {
             let payments = game.tap_payments(&helped.cost, helped.permissions, source.permanent);
-            if payments.is_empty() || !classes.first(index) {
+            if payments.is_empty() || !classes.first_transition(game, index) {
                 continue;
             }
             for payment in payments {

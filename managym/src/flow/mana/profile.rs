@@ -1,10 +1,8 @@
 //! Board facts that determine whether a frozen payment model is sufficient.
 
 use super::*;
-use crate::flow::layers::{
-    mana_ability_reads, payment_replacement_reads, static_reads, StateReads,
-};
-use crate::state::card::{Keyword, StaticAbility};
+use crate::flow::layers::{mana_ability_reads, ReadSet, StateReads};
+use crate::state::card::{DamageTransform, Keyword, StaticAbility};
 use crate::state::{effect::Modification, predicate::CardPredicate};
 
 #[derive(Clone, Copy, Debug, Default, PartialEq, Eq)]
@@ -33,9 +31,9 @@ impl BoardArithmeticProfile {
             ..Default::default()
         };
         for ability in &view.activated_abilities {
-            if ability.is_mana_ability() {
+            if let Some(reads) = mana_ability_reads(ability) {
                 profile.stateful_abilities |= ability_reads_board(ability);
-                profile.reads.merge(mana_ability_reads(ability));
+                profile.reads.merge(reads);
             }
         }
         for ability in &view.static_abilities {
@@ -53,29 +51,53 @@ impl BoardArithmeticProfile {
         }
     }
 
-    pub(in crate::flow) fn for_static(ability: &StaticAbility) -> Option<Self> {
+    fn for_static(ability: &StaticAbility) -> Option<Self> {
         use StaticAbility::*;
 
         let mut profile = Self::default();
+        let mut reads = ReadSet::default();
         match ability {
             Continuous(effect) => {
+                reads.scope(&effect.scope, effect.condition.as_ref());
                 for modification in &effect.modifications {
+                    reads.modification(modification);
                     profile.add_static_modification(modification);
                 }
             }
             ControllerHas(modification) => profile.add_static_modification(modification),
-            KeywordGrant(grant) => profile.writes_non_pt = grant.keywords.has(Keyword::Haste),
+            KeywordGrant(grant) => {
+                reads.scope(&grant.scope, grant.condition.as_ref());
+                profile.writes_non_pt = grant.keywords.has(Keyword::Haste);
+            }
+            TypeGrant(grant) => {
+                reads.scope(&grant.scope, grant.condition.as_ref());
+                profile.writes_non_pt = true;
+            }
+            SetsLandType(set) => {
+                reads.predicate(&set.predicate);
+                reads.condition(&set.condition);
+                profile.writes_non_pt = true;
+            }
+            StateBasedActionDoesntApply { scope, .. } => {
+                reads.scope(scope, None);
+                profile.writes_non_pt = true;
+            }
+            GrantsAnyColorManaAbility(predicate) | ActivatedAbilitiesCostLess { predicate, .. } => {
+                reads.predicate(predicate);
+                profile.writes_non_pt = true;
+            }
+            HasActivatedAbilitiesOfExiled(predicate) => {
+                reads.exiled_abilities(predicate);
+                profile.writes_non_pt = true;
+            }
+            AttachedHas(ability) => {
+                reads.state = mana_ability_reads(ability).unwrap_or_default();
+                profile.writes_non_pt = true;
+            }
             PlayersCantGainLife => profile.life_replacements = true,
-            ReuseExhaustOnceEachTurn
-            | HasChosenCreatureType
-            | GrantsAnyColorManaAbility(_)
-            | HasActivatedAbilitiesOfExiled(_)
-            | ActivatedAbilitiesCostLess { .. }
-            | AttachedHas(_)
-            | AttachedSetsCharacteristics(_)
-            | TypeGrant(_)
-            | SetsLandType(_)
-            | StateBasedActionDoesntApply { .. } => profile.writes_non_pt = true,
+            ReuseExhaustOnceEachTurn | HasChosenCreatureType | AttachedSetsCharacteristics(_) => {
+                profile.writes_non_pt = true;
+            }
             // Cast prices and permissions are settled before the first mana
             // payment. Combat, untap and ordinary triggers wait for priority.
             BeginOnBattlefield
@@ -127,12 +149,12 @@ impl BoardArithmeticProfile {
             | SpellsHave { .. }
             | Disturb(_) => return None,
         }
-        profile.reads = static_reads(ability);
+        profile.reads = reads.state;
         Some(profile)
     }
 
-    pub(in crate::flow) fn payment_reads(ability: &StaticAbility) -> StateReads {
-        Self::for_static(ability).map_or_else(StateReads::default, |profile| profile.reads)
+    pub(in crate::flow) fn payment_reads(ability: &StaticAbility) -> Option<StateReads> {
+        Self::for_static(ability).map(|profile| profile.reads)
     }
 
     fn add_static_modification<N>(&mut self, modification: &Modification<N>) {
@@ -204,9 +226,21 @@ impl BoardArithmeticProfile {
 
     pub(in crate::flow) fn add_replacement(&mut self, replacement: &ReplacementEffect) {
         match replacement {
-            ReplacementEffect::ModifyDamage { .. } => {
+            ReplacementEffect::ModifyDamage {
+                source,
+                recipient,
+                transform,
+                ..
+            } => {
                 self.damage_replacements = true;
-                self.reads.merge(payment_replacement_reads(replacement));
+                let mut reads = ReadSet::default();
+                for predicate in source.predicate.iter().chain(&recipient.permanents) {
+                    reads.predicate(predicate);
+                }
+                if let DamageTransform::Add(value) = transform {
+                    reads.value(value);
+                }
+                self.reads.merge(reads.state);
             }
             ReplacementEffect::ModifyLifeGain { .. } => self.life_replacements = true,
             ReplacementEffect::ExileIfWouldDie { .. }
@@ -310,4 +344,62 @@ impl Game {
                 .iter()
                 .any(|link| link.source == object)
     }
+}
+
+#[cfg(test)]
+#[test]
+fn catalog_payment_rules_report_graveyard_and_exile_reads() {
+    fn mentions_zone(value: &serde_json::Value) -> bool {
+        use serde_json::Value;
+        match value {
+            Value::String(value) => matches!(value.as_str(), "Graveyard" | "Exile"),
+            Value::Array(values) => values.iter().any(mentions_zone),
+            Value::Object(fields) => fields.iter().any(|(key, value)| {
+                matches!(key.as_str(), "Graveyard" | "Exile" | "AnyGraveyardAtLeast")
+                    || mentions_zone(value)
+            }),
+            _ => false,
+        }
+    }
+
+    fn check(
+        name: &str,
+        ability: &impl serde::Serialize,
+        reads: Option<StateReads>,
+        missed: &mut Vec<String>,
+    ) {
+        if reads.is_some_and(|reads| !reads.graveyard.any) {
+            let definition = serde_json::to_value(ability).unwrap();
+            if mentions_zone(&definition) {
+                missed.push(format!("{name}: {definition}"));
+            }
+        }
+    }
+
+    let mut missed = Vec::new();
+    for row in crate::cards::content_pack::default_content_pack().definitions() {
+        for printing in std::iter::once(row.printed.as_ref()).chain(
+            row.inset
+                .iter()
+                .map(|inset| inset.characteristics().as_ref()),
+        ) {
+            for ability in &printing.statics {
+                let reads = BoardArithmeticProfile::payment_reads(ability);
+                check(&printing.name, ability, reads, &mut missed);
+            }
+            for ability in &printing.activated_abilities {
+                check(
+                    &printing.name,
+                    ability,
+                    mana_ability_reads(ability),
+                    &mut missed,
+                );
+            }
+        }
+    }
+    assert!(
+        missed.is_empty(),
+        "untracked payment reads:\n{}",
+        missed.join("\n")
+    );
 }

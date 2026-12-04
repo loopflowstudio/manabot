@@ -685,7 +685,11 @@ fn coupled_payment_bounds_rejection_with_ten_forests() {
     assert!(!game.can_pay_with_mana_abilities(player, &ManaCost::parse("15"), None));
     let cache = game.payment_cache.borrow();
     assert_eq!(cache.coupled.searches, 1);
-    assert_eq!(cache.coupled.states, 155);
+    assert!(
+        cache.coupled.states <= 155,
+        "{} states",
+        cache.coupled.states
+    );
     drop(cache);
     assert!(game.can_pay_with_mana_abilities(player, &ManaCost::parse("14"), None));
 }

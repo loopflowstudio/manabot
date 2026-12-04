@@ -35,16 +35,16 @@ fn put(game: &mut Game, name: &str) -> PermanentId {
     game.scenario_force_battlefield(PAYER, name, true).unwrap()
 }
 
-fn put_forest_in_graveyard(game: &mut Game) -> ObjectId {
-    let forest = game
+fn put_in_graveyard(game: &mut Game, name: &str) -> ObjectId {
+    let card = game
         .state
         .zones
         .zone_objects(ZoneType::Library, PAYER)
         .iter()
         .copied()
-        .find(|&card| game.state[card].name == "Forest")
+        .find(|&card| game.state[card].name == name)
         .unwrap();
-    game.move_object(forest, ZoneType::Graveyard)
+    game.move_object(card, ZoneType::Graveyard)
 }
 
 fn activate(permanent: PermanentId, ability_index: usize) -> Action {
@@ -828,7 +828,7 @@ fn delve_with_combat_and_cast_rules_uses_the_pure_solver() {
     game.run_frame(spirits);
     for _ in 0..10 {
         put(&mut game, "Forest");
-        put_forest_in_graveyard(&mut game);
+        put_in_graveyard(&mut game, "Forest");
     }
     let spell = only_card_in_main(&mut game, PAYER, "Gray Ogre");
     game.state[spell].mana_cost = Some(ManaCost::parse("4R"));
@@ -911,7 +911,7 @@ fn coupled_delve_waits_for_graveyard_reading_mana() {
             ..Default::default()
         }];
         let spell = only_card_in_main(&mut game, PAYER, "Gray Ogre");
-        let graveyard = put_forest_in_graveyard(&mut game);
+        let graveyard = put_in_graveyard(&mut game, "Forest");
         game.state[spell].mana_cost = Some(ManaCost::parse("1GGG"));
         game.state[spell]
             .additional_costs
@@ -968,18 +968,10 @@ fn delve_board() -> (Game, PermanentId, PermanentId, ObjectId) {
     // Move distinct printings so grouping by the card's name would still
     // take extra branches on this count-only board.
     for name in ["Island", "Swamp"] {
-        let card = game
-            .state
-            .zones
-            .zone_objects(ZoneType::Library, PAYER)
-            .iter()
-            .copied()
-            .find(|&card| game.state[card].name == name)
-            .unwrap();
-        game.move_object(card, ZoneType::Graveyard);
+        put_in_graveyard(&mut game, name);
     }
     for _ in 0..13 {
-        put_forest_in_graveyard(&mut game);
+        put_in_graveyard(&mut game, "Forest");
     }
     (game, teval, theorix, spell)
 }
@@ -1083,16 +1075,8 @@ fn coupled_delve_keeps_the_only_creature_for_filtered_mana() {
     game.state[spell].types.types = [CardType::Sorcery].into();
     game.state[spell].mana_cost = Some(ManaCost::parse("1G"));
     game.state[spell].additional_costs = vec![AdditionalCost::Delve];
-    let ogre = game
-        .state
-        .zones
-        .zone_objects(ZoneType::Library, PAYER)
-        .iter()
-        .copied()
-        .find(|&card| game.state[card].name == "Gray Ogre")
-        .unwrap();
-    let creature = game.move_object(ogre, ZoneType::Graveyard);
-    let forest = put_forest_in_graveyard(&mut game);
+    let creature = put_in_graveyard(&mut game, "Gray Ogre");
+    let forest = put_in_graveyard(&mut game, "Forest");
     game.scenario_refresh_priority().unwrap();
     game.step(cast_offer(&game, spell).unwrap()).unwrap();
     assert!(!offer(
@@ -1366,7 +1350,7 @@ fn coupled_improvise_must_tap_before_delve_removes_the_artifact_type() {
         vec![Modification::AddTypes(vec![CardType::Artifact])],
     )];
     let spell = only_card_in_main(&mut game, PAYER, "Gray Ogre");
-    let graveyard = put_forest_in_graveyard(&mut game);
+    let graveyard = put_in_graveyard(&mut game, "Forest");
     game.state[spell].mana_cost = Some(ManaCost::parse("2GG"));
     game.state[spell].additional_costs = vec![AdditionalCost::Delve, AdditionalCost::Improvise];
     game.state

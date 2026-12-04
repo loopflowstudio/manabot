@@ -86,7 +86,7 @@ impl SourceRelation {
 }
 
 /// Turn history belongs to the candidate's current graveyard appearance.
-#[derive(Clone, Copy, Default)]
+#[derive(Clone, Copy, Default, PartialEq, Eq, Hash)]
 pub struct GraveyardArrival {
     pub from_battlefield_this_turn: bool,
     pub put_into_graveyard_this_turn: bool,

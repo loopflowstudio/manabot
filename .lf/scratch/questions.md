@@ -10,7 +10,9 @@
 
 - The shared read slice uses a graveyard-and-exile revision so an exile-only
   zone move refreshes a layer that counts exiled cards.
-- The catalog guard uses the engine's development dependency on the cards
-  crate. This keeps the layer walker private and covers every catalog face.
+- The catalog guard checks registered definitions and their inset spells.
+  Catalog registration supplies the back faces, meld results, tokens and emblems.
+- The ten-Forest regression treats 155 visited states as an upper bound so a
+  cheaper search can pass. Its payable and unpayable controls cover legality.
 - The classifier returns `None` for settled statics. A retained static may
   have an empty read set, so the catalog guard still checks it.

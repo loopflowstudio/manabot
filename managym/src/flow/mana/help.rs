@@ -11,26 +11,10 @@
 // creature may also tap to pay an owed pip of one of its colors.
 
 use super::*;
-use crate::flow::layers::{GraveyardCardKey, GraveyardReads};
 use crate::flow::payment::TapPayment;
 use crate::state::payment::Toward;
 
 impl Game {
-    pub(super) fn graveyard_payment_keys<'a>(
-        &'a self,
-        candidates: &'a [ObjectId],
-        reads: GraveyardReads,
-    ) -> impl Iterator<Item = (ObjectId, GraveyardCardKey<'a>)> + 'a {
-        let reads = reads.with_card_power_reads(self);
-        let referenced: FastHashSet<_> = self.referenced_objects(candidates).collect();
-        candidates.iter().copied().map(move |object| {
-            (
-                object,
-                reads.card_key(self, object, referenced.contains(&object)),
-            )
-        })
-    }
-
     /// Mark what each untapped creature or artifact may pay by tapping
     /// under this cost's convoke or improvise permissions.
     pub(super) fn mark_help_taps(&self, model: &mut PaymentModel, help: Help) {
@@ -196,8 +180,8 @@ impl Game {
             let obligations = self.payment_obligations_for(player, &model);
             let reads = self.with_layer_board(|board| board.arithmetic.reads.graveyard);
             let mut payable = FastHashMap::default();
-            return self
-                .graveyard_payment_keys(&candidates, reads)
+            return reads
+                .payment_keys(self, &candidates)
                 .filter_map(|(object, key)| {
                     let can_exile = *payable.entry(key).or_insert_with(|| {
                         coupled

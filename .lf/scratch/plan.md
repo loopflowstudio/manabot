@@ -171,6 +171,14 @@ Both offer-and-choice fingerprints matched the original prefixes and the
 pass 2 full-game fingerprints. Replay logs are at
 `/tmp/mtg-671.ZgVf3U/pass-3-replay-{5048,5063}.txt`.
 
+## Compression checks
+
+All 52 focused debug tests passed in 0.452 s. The count-only Teval and
+Theorix fixture still visits five states for four generic mana. The manual
+payment tests cover individual Delve offers and payment order. The catalog
+guard now reads registered faces and inset spells. The source-class cache
+test covers the shared comparison for restricted mana.
+
 ## Deferred findings
 
 - **CR 601.2g/h payment order** (review Q2) — File Task only if a person picks
