@@ -160,13 +160,18 @@ def decode_inputs(value: dict[str, object]) -> AdmittedSetup | TrainingInputs:
     return TypeAdapter(TrainingInputs).validate_python(value)
 
 
+def differing_keys(
+    saved: Mapping[str, object], current: Mapping[str, object]
+) -> list[str]:
+    changed = {
+        key for key in saved.keys() & current.keys() if saved[key] != current[key]
+    }
+    return sorted(changed | (saved.keys() ^ current.keys()))
+
+
 def resume_buffers(saved: Mapping[str, object], built: Mapping[str, object]) -> None:
     """Refuse a resume whose lookup buffers (card and name tables) changed."""
-    differ = [
-        key
-        for key in sorted(saved.keys() | built.keys())
-        if key not in built or saved.get(key) != built[key]
-    ]
+    differ = differing_keys(saved, built)
     if differ:
         raise ValueError(
             f"learner.safetensors: incompatible buffer {', '.join(differ)}; "

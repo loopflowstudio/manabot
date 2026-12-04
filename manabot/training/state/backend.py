@@ -21,6 +21,7 @@ from manabot.training.updates.backend import Learner, LearnerFile, Policy, Updat
 
 if TYPE_CHECKING:
     from manabot.infra.config import ModelConfig
+    from manabot.policy.checkpoint import PolicyCheckpoint
     from manabot.training.learning import Precision
     from manabot.training.rollout.collection import Collector, RolloutBatch
     from manabot.training.rollout.numerics import CollectionSession
@@ -187,7 +188,7 @@ class SelfPlayBackend(UpdateBackend, Protocol):
     def seed(self, seed: int, *, deterministic: bool | None = None) -> None: ...
     def load_policy(
         self,
-        path: str | Path,
+        path: str | Path | PolicyCheckpoint,
         *,
         bucketed_shapes: bool = False,
         live_tokens: bool = False,
