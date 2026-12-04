@@ -102,13 +102,15 @@ def bench_job(
 
 
 def training_jobs(
-    revision: str | None = None, stage: Literal["bench-a", "bench-b"] = "bench-a"
+    revision: str | None = None,
+    stage: Literal["bench-a", "bench-b", "bench-encoder-rows"] = "bench-a",
 ) -> list[TrainingJob[Config]]:
-    if stage == "bench-a":
+    if stage != "bench-b":
+        rows = 64 if stage == "bench-a" else 256
         return [
-            bench_job(SceneConfig(160, 5, depth=8, encoder="gru"), 64, revision),
+            bench_job(SceneConfig(160, 5, depth=8, encoder="gru"), rows, revision),
             bench_job(
-                SceneConfig(160, 5, depth=8, encoder="transformer"), 64, revision
+                SceneConfig(160, 5, depth=8, encoder="transformer"), rows, revision
             ),
         ]
     return [

@@ -268,11 +268,16 @@ def scene_parity_diagnostics(
 def test_tla_scene_scale_bench_declarations() -> None:
     stage_a = tla_scene_scale.training_jobs()
     stage_b = tla_scene_scale.training_jobs(stage="bench-b")
+    encoder_rows = tla_scene_scale.training_jobs(stage="bench-encoder-rows")
     assert {job.config.scene.encoder for job in stage_a} == {"gru", "transformer"}
-    arms = stage_a + stage_b
-    assert len({job.name for job in arms}) == 8
+    assert [job.config for job in encoder_rows] == [
+        job.config.model_copy(update={"rows": 256}) for job in stage_a
+    ]
+    assert sum(job.max_usd for job in encoder_rows if job.max_usd is not None) == 0.75
+    arms = stage_a + stage_b + encoder_rows
+    assert len({job.name for job in arms}) == 10
     assert {job.max_hours for job in arms} == {0.8}
-    assert sum(job.max_usd for job in arms if job.max_usd is not None) == 3
+    assert sum(job.max_usd for job in stage_a + stage_b if job.max_usd is not None) == 3
     assert {(job.config.streams, job.config.updates) for job in arms} == {(256, 8)}
     wide = SceneConfig(384, 6, 8)
     assert {job.config.rows for job in arms if job.config.scene == wide} == {64, 256}

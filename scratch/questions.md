@@ -74,3 +74,11 @@ one shared load. The SSH launcher on `mini-heart.local` needs the RunPod
 and R2 grant credentials in the request process environment. The Stage A
 launch and wait supplied them from Doppler over SSH standard input for those
 commands.
+
+## Stage B and the encoder row-size check
+
+Start Stage B with the two wide GRU row limits on the same RunPod L4. The
+first two updates at 256 physical rows put peak reserved VRAM below 4 GiB and
+showed enough speedup to measure the `w160l8` pair at that limit. Try a
+two-slot Colab L4 for the encoder pair to price the archive-compatible
+placement directly. Use the paired RunPod template if Colab refuses.

@@ -39,13 +39,14 @@ USD 0.00.
 
 ## Validate and inspect
 
-Fetch the TLA trophy pool corpus once per worktree, validate both bench stages
+Fetch the TLA trophy pool corpus once per worktree, validate the bench stages
 offline, and run the Scene parity and recipe smoke tests.
 
 ```sh
 doppler run -p manabot -c prd -- uv run --extra artifacts python -m manabot.data fetch experiments/data/mtg409/pools-v2/corpus.json
 ETUDE_HOME=$(mktemp -d) uv run --no-sync etude check experiments/tla_scene_scale.py
 ETUDE_HOME=$(mktemp -d) uv run --no-sync etude check experiments/tla_scene_scale.py --stage bench-b
+ETUDE_HOME=$(mktemp -d) uv run --no-sync etude check experiments/tla_scene_scale.py --stage bench-encoder-rows
 uv run --no-sync python -m pytest -qs \
   tests/training/test_scene_self_play.py tests/model/test_scene_checkpoint.py \
   -k "train_mode_collection_and_learner_agree or tla_scene_scale or scene_checkpoint"
@@ -134,9 +135,12 @@ their existing schema with `MLP hidden = heads * width`):
    either encoder, the setup isolates grad mode from printing-cache grouping
    and identifies the differing stage (program encoder vs jagged trunk) before
    any precision or math fix. Stage A's measured per-row phase timings,
-   allocator-reserved peak VRAM, RSS, and launcher quote govern which Stage B
-   width/depth and chunk-size (`64` vs `256`) bench arms fit inside USD 24.00
-   and select the chunk size and contrast arm (`w160l4` or `w384l4`).
+   allocator-reserved peak VRAM, RSS, and launcher quote inform Stage B.
+   Stage B puts the `w384l8` GRU row limits (64 and 256) on one L4 and
+   measures the other width and depth candidates. The
+   `bench-encoder-rows` pair measures both `w160l8` encoders at 256 physical
+   rows if the wide bench supports the higher limit and the USD 3.00 bench
+   ceiling has room. Measure that pair before pricing its 400-update runs.
 2. **Pass 2 (`w160l8` encoder comparison, cap USD 12.00):** Trains
    `w160l8-gru@{40901,40902}` and `w160l8-transformer@{40901,40902}` to 400
    updates on 2-slot Colab L4s.
