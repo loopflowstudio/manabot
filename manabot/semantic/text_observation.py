@@ -397,6 +397,8 @@ def _turn_history(player: managym.Player) -> str:
         )
     if count := history.equip_abilities_activated:
         parts.append(f"activated {count} equip abilit{'y' if count == 1 else 'ies'}")
+    if power := history.max_attack_batch_power:
+        parts.append(f"attacked with up to {power} total power at once")
     if count := history.loyalty_abilities_activated:
         parts.append(f"activated {count} loyalty abilit{'y' if count == 1 else 'ies'}")
     if count := history.cards_discarded:

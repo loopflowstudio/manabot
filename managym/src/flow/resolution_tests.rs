@@ -7923,6 +7923,8 @@ fn preparation_resolution_triggered_sources_create_their_printed_spells() {
                     permanent_defenders: None,
                     player,
                     attackers: vec![permanent],
+                    total_power: 0,
+                    earlier_max_power: 0,
                 });
             }
             "Scathing Shadelock" => game.emit(GameEvent::StepStarted {

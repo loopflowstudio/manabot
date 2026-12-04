@@ -3518,6 +3518,9 @@
           "loyalty_abilities_activated": {
             "kind": "attribute"
           },
+          "max_attack_batch_power": {
+            "kind": "attribute"
+          },
           "mana_spent_casting": {
             "kind": "attribute"
           },

@@ -289,6 +289,10 @@ fn condition_description(condition: &TriggerCondition, attached: &str) -> String
                 AttackSize::Exact(n) => {
                     format!("{prefix} {attack} with exactly {n} attackers")
                 }
+                AttackSize::TotalPowerAtLeast(n) => {
+                    let first = if nth.is_some() { " for the first time this turn" } else { "" };
+                    format!("Whenever {attack} with total power {n} or greater{first}")
+                }
             }
         }
         TriggerCondition::FromZone { zone, condition } => format!(

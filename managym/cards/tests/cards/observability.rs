@@ -713,7 +713,7 @@ fn player_selector_witnesses() -> [PlayerSelector; 13] {
 }
 
 /// Turn-scoped state. Per-player turn history reaches each player's row.
-fn turn_fields(turn: &TurnState) -> [(&'static str, Seen); 49] {
+fn turn_fields(turn: &TurnState) -> [(&'static str, Seen); 50] {
     let TurnState {
         player_controls: _,
         active_player: _,
@@ -777,6 +777,7 @@ fn turn_fields(turn: &TurnState) -> [(&'static str, Seen); 49] {
         noncombat_damage_taken: _,
         combat_damage_taken: _,
         equip_abilities_activated: _,
+        max_attack_batch_power: _,
         life_lost: _,
     } = history[0];
     [
@@ -802,6 +803,7 @@ fn turn_fields(turn: &TurnState) -> [(&'static str, Seen); 49] {
         ),
         ("history.exhaust_abilities_activated", Seen::Via("player turn state")),
         ("history.equip_abilities_activated", Seen::Via("player turn state")),
+        ("history.max_attack_batch_power", Seen::Via("player turn state")),
         ("casts.previous.casts", Seen::Via("PlayerData.spells_cast_last_turn")),
         ("casts.previous.active_player", Seen::Via("TurnData.last_turn_player_id")),
         (
@@ -2878,6 +2880,7 @@ fn every_trigger_event_parameter_reaches_the_learning_tokens() {
         AttackSize::AtLeast(2),
         AttackSize::WithGreaterPower,
         AttackSize::Exact(2),
+        AttackSize::TotalPowerAtLeast(12),
     ] {
         conditions.push(TriggerCondition::Attacks {
             subject: TriggerSubject::you_control(CardPredicate::creature()),
@@ -2890,6 +2893,7 @@ fn every_trigger_event_parameter_reaches_the_learning_tokens() {
         expected.push(match attackers {
             AttackSize::AtLeast(_) => "AttackSize::AtLeast".to_string(),
             AttackSize::Exact(_) => "AttackSize::Exact".to_string(),
+            AttackSize::TotalPowerAtLeast(_) => "AttackSize::TotalPowerAtLeast".to_string(),
             _ => format!("AttackSize::{attackers:?}"),
         });
     }
@@ -4098,6 +4102,7 @@ fn guard() -> Vec<(&'static str, Vec<Encoded>)> {
         noncombat_damage_taken => [column(PlayerTurnState, turn_state::NONCOMBAT_DAMAGE_TAKEN)],
         combat_damage_taken => [column(PlayerTurnState, turn_state::COMBAT_DAMAGE_TAKEN)],
         equip_abilities_activated => [column(PlayerTurnState, turn_state::EQUIP_ABILITIES_ACTIVATED)],
+        max_attack_batch_power => [column(PlayerTurnState, turn_state::MAX_ATTACK_BATCH_POWER)],
 
         life_lost => [column(PlayerTurnState, turn_state::LIFE_LOST)],
     }));

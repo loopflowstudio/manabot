@@ -422,6 +422,9 @@ class PlayerTurnHistoryView(ProtocolModel):
     equip_abilities_activated: UInt32 = Field(
         default=0, exclude_if=lambda value: not value
     )
+    max_attack_batch_power: UInt32 = Field(
+        default=0, exclude_if=lambda value: not value
+    )
     life_lost: UInt32 = Field(default=0, exclude_if=lambda value: not value)
 
 

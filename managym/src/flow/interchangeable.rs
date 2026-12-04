@@ -994,6 +994,8 @@ impl<'a> ReferenceCensus<'a> {
                 player: _,
                 attackers,
                 permanent_defenders,
+                total_power: _,
+                earlier_max_power: _,
             } => {
                 for &id in attackers {
                     self.mark_permanent(id);

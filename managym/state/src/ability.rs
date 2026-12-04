@@ -1257,6 +1257,12 @@ pub enum AttackSize {
     /// Exactly this many declared creatures ("when you attack with exactly
     /// two creatures").
     Exact(u8),
+    /// The declared creatures' total power is at least this much as they
+    /// are declared ("attack with creatures with total power 12 or
+    /// greater"). With `nth: Some(1)`, only the player's first such
+    /// declaration this turn matches, whatever the source saw of earlier
+    /// combats.
+    TotalPowerAtLeast(u32),
 }
 
 /// Which game objects an event-based trigger condition watches.

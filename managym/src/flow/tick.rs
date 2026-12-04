@@ -516,12 +516,24 @@ impl Game {
                         .iter()
                         .filter_map(|&permanent| self.permanent_event_ref(permanent))
                         .collect();
+                    let total_power = self.with_layer_board(|board| {
+                        attackers
+                            .iter()
+                            .map(|&id| board.view(id).power)
+                            .sum::<i32>()
+                    });
+                    let total_power = u32::try_from(total_power).unwrap_or(0);
+                    let history = self.state.turn_history_mut(active);
+                    let earlier_max_power = history.max_attack_batch_power;
+                    history.max_attack_batch_power = earlier_max_power.max(total_power);
                     self.record_public_attackers(active, first);
                     self.emit(GameEvent::AttackersDeclared {
                         permanent_defenders: (!permanent_defenders.is_empty())
                             .then(|| Box::new(permanent_defenders)),
                         player: active,
                         attackers,
+                        total_power,
+                        earlier_max_power,
                     });
                     if !visible_attackers.is_empty() {
                         self.emit_observation_event(GameEvent::CombatAttackersDeclared {

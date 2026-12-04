@@ -268,6 +268,7 @@ def _turn_history(history: managym.PlayerTurnHistory) -> dict[str, Any]:
         "noncombat_damage_taken": history.noncombat_damage_taken,
         "combat_damage_taken": history.combat_damage_taken,
         "equip_abilities_activated": history.equip_abilities_activated,
+        "max_attack_batch_power": history.max_attack_batch_power,
         "life_lost": history.life_lost,
     }
     return {key: value for key, value in values.items() if value}

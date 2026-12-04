@@ -4391,6 +4391,13 @@
           "title": "Mana Spent Casting",
           "type": "integer"
         },
+        "max_attack_batch_power": {
+          "default": 0,
+          "maximum": 4294967295,
+          "minimum": 0,
+          "title": "Max Attack Batch Power",
+          "type": "integer"
+        },
         "noncombat_damage_taken": {
           "default": 0,
           "maximum": 4294967295,

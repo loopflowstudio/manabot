@@ -3991,3 +3991,87 @@ fn great_goblin_burns_for_counters_on_goblins_and_impulses_on_their_deaths() {
         Action::CastSpell { object, .. } | Action::PlayLand { object, .. } if *object == top
     )));
 }
+
+/// Desert Were-Worm triggers on its controller's first declaration this
+/// turn whose attackers total 12 or more power, wherever the creatures
+/// came from: an earlier small attack leaves it armed, and a new Were-Worm
+/// object after the first qualifying attack is not rearmed. Its untap and
+/// additional combat follow the current combat with no main phase.
+#[test]
+fn desert_were_worm_triggers_on_first_12_power_attack_only() {
+    use crate::support::{
+        game::{clear_summoning_sickness, move_card},
+        inspect::{card_of, permanent_of, tapped},
+        play::attack_with_group,
+    };
+    use managym::state::zone::ZoneType;
+    let mut s = five_color_setup(&["Desert Were-Worm", "Aurelia, the Warleader", "Gray Ogre"]);
+    for _ in 0..4 {
+        s.force_permanent_on_battlefield(0, "Mountain");
+    }
+    let worm = s.force_permanent_on_battlefield(0, "Desert Were-Worm");
+    let aurelia = s.force_permanent_on_battlefield(0, "Aurelia, the Warleader");
+    let ogre = s.force_permanent_on_battlefield(0, "Gray Ogre");
+    for id in [worm, aurelia, ogre] {
+        clear_summoning_sickness(&mut s, id);
+    }
+    s.game_mut().state.players[1].life = 100;
+    let history = |s: &crate::support::game::Scenario| s.game().state.turn.history[0];
+    // Reaches the next declaration, reporting whether a main phase passed.
+    let to_declaration = |s: &mut crate::support::game::Scenario| {
+        let mut main = false;
+        s.advance_until(
+            |sc| {
+                main |= sc.current_phase() != managym::flow::turn::PhaseKind::Combat;
+                sc.action_space().kind == ActionSpaceKind::DeclareAttacker
+            },
+            "the next declare-attackers decision".into(),
+        );
+        main
+    };
+
+    // Combat 1: 3 + 2 power. Only Aurelia's first-attack trigger adds a combat.
+    s.advance_to_active_step(0, StepKind::DeclareAttackers);
+    to_declaration(&mut s);
+    attack_with_group(&mut s, &[aurelia, ogre]);
+    assert_eq!(history(&s).max_attack_batch_power, 5);
+    settle(&mut s);
+    assert_eq!(
+        s.game().state.turn.additional_combats.len(),
+        1,
+        "Aurelia's combat only"
+    );
+
+    // Combat 2: 3 + 2 + 8 (four Mountains) = 13 power arms the Were-Worm.
+    assert!(!to_declaration(&mut s), "no main phase between combats");
+    attack_with_group(&mut s, &[aurelia, ogre, worm]);
+    assert_eq!(history(&s).max_attack_batch_power, 13);
+    settle(&mut s);
+    assert_eq!(
+        s.game().state.turn.additional_combats.len(),
+        1,
+        "the Were-Worm's combat"
+    );
+    for id in [worm, aurelia, ogre] {
+        assert!(!tapped(&s, id), "the Were-Worm untapped every attacker");
+    }
+
+    // A new Were-Worm object does not get a first time of its own. Leaving
+    // removes it from combat 2 before damage.
+    let card = card_of(&s, worm);
+    let card = move_card(&mut s, card, ZoneType::Hand);
+    move_card(&mut s, card, ZoneType::Battlefield);
+    let worm = permanent_of(&s, card).expect("the Were-Worm returned");
+    clear_summoning_sickness(&mut s, worm);
+
+    assert!(!to_declaration(&mut s), "no main phase between combats");
+    attack_with_group(&mut s, &[aurelia, ogre, worm]);
+    settle(&mut s);
+    assert!(
+        s.game().state.turn.additional_combats.is_empty(),
+        "no third trigger"
+    );
+    assert!(tapped(&s, ogre), "nothing untapped the attackers");
+    s.advance_to_active_step(0, StepKind::PostcombatMain);
+    s.assert_life(1, 100 - 5 - 5 - 13);
+}

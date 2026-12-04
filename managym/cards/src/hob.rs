@@ -3,7 +3,7 @@ use managym_state::ability::{CastFrom, CastWindow};
 use managym_state::permission::{LeaveStack, PlayDuration, PlayTerms};
 use managym_state::{
     ability::{
-        Ability, Actor, Aggregate, CompareOp, Condition, DelayedEvent, DelayedExpiry,
+        Ability, Actor, Aggregate, AttackSize, CompareOp, Condition, DelayedEvent, DelayedExpiry,
         DelayedFrequency, Effect, EffectValue, LibraryEnd, LinkedExile, Modes, ObjectProperty,
         ObjectSelector, PaymentCost, Per, PlayerSelector, Scope, TargetRequirement, TargetSpec,
         TriggerCondition, TriggerSubject, TurnStep,
@@ -40,6 +40,7 @@ pub(super) fn cards() -> Vec<CardDefinition> {
         elrond_moon_reader(),
         great_fierce_bee(),
         the_great_goblin(),
+        desert_were_worm(),
         most_decrepit_old_bird(),
         my_precious(),
         thranduil_sindarin_liege(),
@@ -2587,6 +2588,59 @@ fn great_fierce_bee() -> CardDefinition {
                 },
                 intervening_if: None,
                 effects: vec![Effect::Scry { count: 1 }],
+            }],
+            text_box: text_box.into(),
+            ..Default::default()
+        },
+        ..Default::default()
+    }
+}
+
+fn desert_were_worm() -> CardDefinition {
+    let text_box = "This creature gets +2/+0 for each Mountain you control.\nWhenever you attack with creatures with total power 12 or greater for the first time each turn, untap all attacking creatures. After this phase, there is an additional combat phase.";
+    let mountains = ObjectSelector::each_you_control(CardPredicate::subtype("Mountain")).count();
+    CardDefinition {
+        key: "hob.desert_were_worm",
+        scryfall_id: "fc12c22a-11ff-4fb0-bc42-dd8490b8efb7",
+        printed: PrintedCharacteristics {
+            name: "Desert Were-Worm".into(),
+            mana_cost: Some(ManaCost::parse("{4}{R}{R}")),
+            types: CardTypes::new([CardType::Creature]),
+            subtypes: vec!["Dragon".into(), "Wurm".into()],
+            power: Some(0),
+            toughness: Some(5),
+            statics: vec![StaticAbility::continuous(
+                StaticScope::This,
+                None,
+                vec![Modification::ModifyPt {
+                    power: mountains.times(2),
+                    toughness: EffectValue::Fixed(0),
+                }],
+            )],
+            abilities: vec![Ability::Triggered {
+                // "For the first time each turn" counts the player's attacks
+                // before this creature was on the battlefield too.
+                condition: TriggerCondition::Attacks {
+                    subject: TriggerSubject::you_control(CardPredicate::creature()),
+                    per: Per::Batch,
+                    attackers: AttackSize::TotalPowerAtLeast(12),
+                    attacked: Actor::AnyPlayer,
+                    attacked_kind: Default::default(),
+                    nth: Some(1),
+                },
+                intervening_if: None,
+                effects: vec![
+                    Effect::Untap {
+                        what: ObjectSelector::each(
+                            Scope::BATTLEFIELD,
+                            CardPredicate {
+                                attacking: true,
+                                ..CardPredicate::creature()
+                            },
+                        ),
+                    },
+                    Effect::AdditionalCombatPhase { attackers: None },
+                ],
             }],
             text_box: text_box.into(),
             ..Default::default()

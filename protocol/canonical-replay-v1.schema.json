@@ -2354,6 +2354,12 @@
           "format": "uint32",
           "minimum": 0
         },
+        "max_attack_batch_power": {
+          "description": "The greatest total power of the creatures this player declared as\nattackers in one declaration this turn (CR 508.1a).",
+          "type": "integer",
+          "format": "uint32",
+          "minimum": 0
+        },
         "noncombat_damage_taken": {
           "description": "Applied noncombat damage, including damage when life totals cannot change.",
           "type": "integer",

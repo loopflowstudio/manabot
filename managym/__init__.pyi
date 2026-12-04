@@ -1162,6 +1162,7 @@ class PlayerTurnHistory:
     noncombat_damage_taken: int
     combat_damage_taken: int
     equip_abilities_activated: int
+    max_attack_batch_power: int
     life_lost: int
 
 class RestrictedMana:

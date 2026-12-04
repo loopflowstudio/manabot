@@ -24876,5 +24876,17 @@
     "power": "3",
     "toughness": "2",
     "type_line": "Legendary Creature — Goblin Noble"
+  },
+  "Desert Were-Worm": {
+    "colors": [
+      "R"
+    ],
+    "keywords": [],
+    "mana_cost": "{4}{R}{R}",
+    "name": "Desert Were-Worm",
+    "oracle_text": "This creature gets +2/+0 for each Mountain you control.\nWhenever you attack with creatures with total power 12 or greater for the first time each turn, untap all attacking creatures. After this phase, there is an additional combat phase.",
+    "power": "0",
+    "toughness": "5",
+    "type_line": "Creature — Dragon Wurm"
   }
 }

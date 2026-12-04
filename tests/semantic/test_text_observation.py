@@ -1388,6 +1388,7 @@ _TEXT_FIELDS: dict[type, dict[str, str]] = {
         "loyalty_abilities_activated": "activated N loyalty abilities",
         "exhaust_abilities_activated": "began N exhaust activations",
         "equip_abilities_activated": "activated N equip abilities",
+        "max_attack_batch_power": "attacked with up to N total power at once",
         "mana_spent_casting": "spent N mana casting spells",
         "life_gains": "gained life N times",
         "life_lost": "lost N life",

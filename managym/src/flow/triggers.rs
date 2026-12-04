@@ -1585,6 +1585,8 @@ impl Game {
                     attackers,
                     player,
                     permanent_defenders,
+                    total_power,
+                    earlier_max_power,
                 },
             ) => {
                 let permanent_defenders = permanent_defenders
@@ -1621,16 +1623,27 @@ impl Game {
                         AttackSize::WithGreaterPower => training_attackers
                             .get_or_insert_with(|| self.training_attackers(attackers))
                             .contains(&id),
+                        AttackSize::TotalPowerAtLeast(n) => *total_power >= n,
+                    };
+                    // A total-power size counts its own qualifying
+                    // declarations; only the first is known without a log.
+                    let ordinal_matches = |ordinal| match *size {
+                        AttackSize::TotalPowerAtLeast(n) => {
+                            debug_assert_eq!(
+                                ordinal, 1,
+                                "only the first total-power attack is tracked"
+                            );
+                            ordinal == 1 && *earlier_max_power < n
+                        }
+                        _ => self
+                            .permanent_object(id)
+                            .is_some_and(|object| self.state.turn.attack_count(object) == ordinal),
                     };
                     size_matches
                         && attacked.includes(source_controller, defender)
                         && (*attacked_kind == AttackedKind::PlayerOrPlaneswalker
                             || matches!(target, AttackTarget::Player(_)))
-                        && nth.is_none_or(|ordinal| {
-                            self.permanent_object(id).is_some_and(|object| {
-                                self.state.turn.attack_count(object) == ordinal
-                            })
-                        })
+                        && nth.is_none_or(ordinal_matches)
                         && self.subject_matches_permanent(
                             subject,
                             source_object,

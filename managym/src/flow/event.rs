@@ -213,6 +213,13 @@ pub enum GameEvent {
         #[allow(clippy::box_collection)] // a thin pointer; `Vec` would widen every event
         #[serde(skip_serializing_if = "Option::is_none")]
         permanent_defenders: Option<Box<Vec<(PermanentId, super::combat::AttackTarget)>>>,
+        /// The attackers' total power as they were declared (negative
+        /// totals read zero).
+        total_power: u32,
+        /// The greatest `total_power` among this player's earlier
+        /// declarations this turn, so "the first time each turn" survives
+        /// the history update this declaration makes.
+        earlier_max_power: u32,
     },
     /// Viewer-safe attacker identities captured at declaration completion.
     CombatAttackersDeclared {
