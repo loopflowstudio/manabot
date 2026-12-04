@@ -473,8 +473,8 @@ A packing-specific profile would need to show how much of that time a native
 path could save. The original paired job and per-row control live at the
 recorded source revision `7b3d7c03928f`.
 
-December 4, 2026 attribution probe. Use the same alternating scry and
-priority rows and seed-609 weights to compare warmed collection, collection
+December 4, 2026 attribution probe. Use the same alternating post-cast and
+opening priority rows and seed-609 weights to compare warmed collection, collection
 given the learner's detached printing vectors, and learning with and
 without gradients. If cached printing vectors account for the observed
 gap, supplying joint vectors should bring every value within 0.002 of
@@ -509,9 +509,37 @@ The weight digests were
 and `f6b739ca7765501f4f1a77fb2fc77f163b0991de92fd7b258cb4ba1a77d16aa7`,
 respectively. Etude estimated USD 0.006 and released the occupied slot.
 
-The repair probe compares the packed GRU with TF32 enabled and disabled
-on identical token inputs. It then applies the original gate to a
-candidate that uses full recurrent precision for CUDA printing programs.
+The repair probe at `4c2a1c1f5162` used the same rows and initial weights
+on the same L4. The singleton and joint encodings received identical input
+tokens for Island. The first observed difference was in the cuDNN packed
+GRU. Disabling TF32 cut the state error from 9.75e-5 to 1.79e-7 at w64l2
+and from 6.71e-5 to 1.49e-7 at w160l8.
+
+| Model | Max legal log-probability error before Adam | Max value error before Adam | Max legal log-probability error after Adam | Max value error after Adam |
+| --- | ---: | ---: | ---: | ---: |
+| w64l2 | 1.9073e-6 | 0.0009765625 | 0 | 0 |
+| w160l8 | 4.0770e-5 | 0.00390625 | n/a | n/a |
+
+The w64l2 gate completed one fused Adam step with finite gradients and
+parameters. The w160l8 gate stopped before Adam. Its separate diagnostic
+still found a 0.00390625 value error in every odd-indexed row when
+collection used the learner's detached printing vectors (learner
+0.74609375, collection 0.7421875) and when the learner ran without
+gradients (0.75). The even rows agreed at 0.6875. In the fixed-vector
+control the first block's QKV and attention output projections agreed.
+Its MLP differed by 0.00390625, and the first attention norm differed
+by less than 5e-7. FP32 reductions on the path into the MLP are the next
+operations to isolate. The remaining value difference with fixed printings
+rules out a printing-only repair. The IEEE printing candidate was retired
+and no throughput cells were rerun.
+
+Etude verified `bf16-parity.txt` for
+`tla_scene_throughput/bf16-ieee-printings@60909` (launch
+`bfd0a483f9ae`, attempt `62ab3b83ee8c`), SHA-256
+`4d1a204f6f8ba1f79658b427ee8c7170eec19ff74c9bf1fb56975323eb3b4ff0`.
+Etude estimated USD 0.00528 and released the occupied slot. Both probes
+reused an existing Colab rental. Their declarations remain at their source
+revisions.
 
 ### Scene block compilation
 

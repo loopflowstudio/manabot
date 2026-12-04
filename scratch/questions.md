@@ -221,3 +221,28 @@ If Pass 10 shows the gap is output rounding under reordered accumulation
 rather than a path difference, the 0.002 value bound sits below one BF16 ulp
 for |v| ≥ 0.5 and cannot be met by any reordering. Changing the bound changes
 the stated numeric contract and needs an explicit decision.
+
+## Pass 10 fixed-input attribution
+
+- Started from `74c8756960dad33eda5e85e86d1858632085b60f`. The native
+  decision frame chooses the same Opt cast and optional payment without
+  invoking the text renderer. The two rows are priority before and after
+  casting Opt. They repeat eight times.
+- The baseline mismatched 8 of 16 critic values at both widths on the
+  merged engine. Fixed printing vectors removed those score errors. The
+  follow-up isolated cuDNN TF32 in the packed printing GRU and reduced its
+  state error by more than two orders of magnitude. The w160l8 fixed-vector
+  control still had a value difference of 0.00390625 after the change.
+  Keep the original 0.002 criterion and leave the partial repair at its
+  frozen source revision pending downstream attribution.
+- 48 endpoint, comparison and sealed-delivery checks passed in 13.70 s.
+  The focused Scene and package boundary run on the candidate passed 81
+  checks with five skips in 99.88 s. The public API snapshot and Etude
+  declaration checks passed. The scoped verifier stopped in the local
+  native extension build after 100 s, then after 240 s. Its receipt is
+  deferred to CI. Directed checks used a built extension from the matching
+  `managym` source tree in the companion checkout.
+- The recorded CPU smoke reopened u1 at SHA-256
+  `64b4119fbdb7174cdaceddb6c2316f35e0db14e128055f96fff72a8c8b61b969`
+  and completed both Command replays across 610 decisions. The diagnostic
+  L4 probes produced no checkpoints or throughput estimates.

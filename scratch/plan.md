@@ -4,7 +4,7 @@
 
 - **Matched L4 throughput (met, `01c7b73f35`):** one L4, serial and alternating, warm median active ms per collected row at the 16-stream TLA recipe: pre-R14 Scene **4.431**, post-R14 eager Scene **3.202**, v11 **3.824** (**0.837×**; 0.809/0.860 by block order). Receipts in `experiments/reports/tla_scene_throughput.md`. This is the starting measurement for optimization.
 - **Playing-strength readout (met, sealed):** three admitted equal-time scores (55.5%, 52.0%, 51.6%), seed 60904 equal-update, all 19 `native-v4` points; seed 60903 lacks a u400 time partner and one equal-update leg (two causes recorded). Frozen; not rerun.
-- **Scene runtime optimization (`79eadadf9`, parity open):** chunk-wide readings are the default for packed Scene rows. L4 collection preparation fell 23–27% across six workloads. Active time fell in both blocks in five cells, with w160l8 at 64 rows inconclusive. The frozen checkpoint round-trip and original w64l2 RunPod L4 BF16 gate passed. The Colab L4 follow-up exceeded the value bound at both widths before Adam. Compilation, recurrence chunking, and attention packing stopped at their own parity gates.
+- **Scene runtime optimization (`79eadadf9`, parity open):** chunk-wide readings are the default for packed Scene rows. L4 collection preparation fell 23–27% across six workloads. Active time fell in both blocks in five cells, with w160l8 at 64 rows inconclusive. The frozen checkpoint round-trip and original w64l2 RunPod L4 BF16 gate passed. A Colab L4 follow-up exceeded the value bound at both widths before Adam. A packed printing GRU repair passed w64l2 and left a w160l8 residual. Compilation, recurrence chunking, and attention packing stopped at their own parity gates.
 
 ## Direction (2026-12-04, Jack Heart, Task steer)
 
@@ -42,36 +42,31 @@ Done:
 
 - **9** `977a0bec7` retired the compiler, corrected first-chunk learner traces and made missing timer readings unavailable. The Colab L4 follow-up failed before Adam at both widths (`53ea816a820c`).
 
-### Pass 10 (next): localize the L4 BF16 critic difference
+- **10** `54409a2f9`/`4c2a1c1f5` attributed the first L4 difference to cuDNN TF32 in the warmed printing GRU. IEEE precision passed w64l2 before and after Adam. w160l8 still missed the bound with fixed printings. The report retains both probes and the incomplete candidate was removed.
 
-Review `b8d0046ad` found the gate unmet: on Colab L4 at `53ea816a820c`, legal
-log-probabilities agreed (≤1.9e-5) but 8/16 critic values exceeded 0.002
-before Adam (w64l2 0.0078125, w160l8 0.0048828125); no post-Adam comparison
-ran. Laptop CPU float32 already rules out the preparer on the tested inputs:
-`prepare_rows` vs per-row `prepare` + `pack_nodes` matched all 35 collection and
-44 learner arrays byte for byte, and warmed vs jointly encoded printing vectors
-differ by 5.96e-8 (0 once the learner's vectors are fed to collection).
+### Pass 11 (next) Isolate the remaining w160l8 BF16 value drift
 
-Work, in one bounded L4 fixture built from `tests/training/test_scene_self_play.py:119–186`
-(same rows and weights, digests recorded, errors by position and width):
-1. Warmed collection vs learner; collection fed the learner's jointly encoded
-   detached printing vectors (`SceneInference.encode_printings`,
-   `scene_policy.py:285–296, 495–503`); learner input with and without grad.
-2. If fixed vectors remove the gap: find the first differing printing
-   operation and make cache hits and learner recomputation numerically
-   consistent, keeping learner gradients. If not: compare the same encoded
-   nodes through blocks and critic with grad on/off.
-3. Record the critic value magnitudes beside each error. Hypothesis, unchecked:
-   0.0078125 and 0.0048828125 are one or two BF16 ulps at |v| ≥ 0.5, so any
-   reordered BF16 accumulation would exceed 0.002 there. If the attribution
-   lands on rounding of the BF16 output rather than a path difference, the
-   0.002 contract is the open question — stop and ask (see questions).
-4. Confirm the repair through ordinary collection and learning before and
-   after fused Adam at the existing bounds, both widths; recheck timing cells
-   only if the hot path changes.
+Use the same 16 rows and seed-609 weights in the frozen `4c2a1c1f5` probe.
+Run IEEE printing recurrence and inject a single detached encoding, then
+replay the same prepared learner forward twice in each grad mode. Capture
+the exact input to the first differing sublayer in `SceneBlock.forward`
+(`manabot/backends/torch/scene_policy.py`). In the previous probe, w160l8
+first differed in the block-0 MLP with collection's printing vectors held
+fixed. Block-0 QKV and attention projection were identical.
 
-Placement: a short parity probe may share an L4 slot (it scores, not times);
-RunPod had no L4 and Colab refused a new assignment last pass.
+Use deterministic CUDA accumulation as a diagnostic control under the same
+L4 precision. If it removes the drift, isolate and replace only the
+responsible reduction, starting with block message accumulation and the
+program pool that precedes it. Keep the ordering and gradients of the
+existing reduction. If the drift persists with identical MLP inputs,
+compare the BF16 projection implementations on those inputs. Record repeated
+forward errors before attributing a difference to grad mode.
+
+Run the ordinary fused-Adam gate at both widths and retain values and legal
+log-probabilities for both phases. Finish the same-host timing recheck only
+after a repair passes. A read-only RunPod quote on December 4 listed
+`bench-rp-l4` in stock at USD 0.69/hour. The numerical probe can share a slot
+and the timing run requires an idle GPU.
 
 ## Review targets
 

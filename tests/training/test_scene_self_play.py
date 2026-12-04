@@ -1,10 +1,7 @@
 """Exercise Scene through native self-play, rollout admission and Adam."""
 
-from collections.abc import Callable
-from contextlib import ExitStack
 from dataclasses import replace
 from functools import partial
-from hashlib import sha256
 import json
 from pathlib import Path
 from typing import Any
@@ -19,11 +16,10 @@ import torch
 from experiments import tla_frontier, tla_scene_timing
 import manabot.backends.torch as torch_backend
 from manabot.backends.torch import learner as torch_learner
-from manabot.backends.torch.arrays import array_fields, on_device
+from manabot.backends.torch.arrays import on_device
 from manabot.backends.torch.checkpoint import TorchBackend
 from manabot.backends.torch.collection import CollectionSession
 from manabot.backends.torch.learner import Learner
-from manabot.backends.torch.packed_gru import packed_gru
 from manabot.backends.torch.rl import policy_logs
 from manabot.backends.torch.rollout import AdmittedRollout
 from manabot.backends.torch.scene_policy import ScenePolicy
@@ -34,7 +30,6 @@ from manabot.infra.profiler import Profiler
 from manabot.recipes.builders import gray_ogre_self_play
 from manabot.scene import rows as scene_rows
 from manabot.scene.config import SceneConfig
-from manabot.scene.input import PreparedScene, ProgramTable
 from manabot.scene.rows import PackedScenes, SceneRows, SceneSpace
 from manabot.training.learning import DampedPolicyLearning, Precision
 from manabot.training.loops.self_play import CLOCKS, SelfPlay, root_match, self_play
@@ -113,18 +108,8 @@ def _parity_rows() -> tuple[SceneRows, SceneRows]:
             env.step(offer["id"])
             break
     opening = PackedScenes.from_scenes([before]).row(0)
-    scry = PackedScenes.from_scenes([_scene(env)]).row(0)
-    return warm, SceneRows((scry, opening, scry, opening) * 4, 64)
-
-
-def _parity_policy(size: tla_frontier.SizeLabel) -> ScenePolicy:
-    torch.manual_seed(609)
-    network = tla_frontier.model(size)
-    return ScenePolicy(
-        network.hidden_dim,
-        network.num_attention_heads,
-        depth=network.attention_layers,
-    )
+    after_cast = PackedScenes.from_scenes([_scene(env)]).row(0)
+    return warm, SceneRows((after_cast, opening) * 8, 64)
 
 
 @pytest.mark.parametrize("size", tla_frontier.SIZES)
@@ -153,8 +138,14 @@ def test_train_mode_collection_and_learner_agree_before_and_after_update(
         monkeypatch.setattr(torch_learner, "_use_fused_adam", lambda *_: True)
     warm, rows = _parity_rows()
     with TorchBackend().runtime.scoped(1, precision, device):
-        model = _parity_policy(size)
-        shape = f"w{model.config.width}l{model.config.depth}"
+        torch.manual_seed(609)
+        network = tla_frontier.model(size)
+        model = ScenePolicy(
+            network.hidden_dim,
+            network.num_attention_heads,
+            depth=network.attention_layers,
+        )
+        shape = f"w{network.hidden_dim}l{network.attention_layers}"
         learner = Learner(
             model, device, minibatch_rows=16, execution_rows=16, precision=precision
         )
@@ -206,217 +197,6 @@ def test_train_mode_collection_and_learner_agree_before_and_after_update(
                 )
                 learner.step(loss, 1.0)
                 assert not torch.equal(original, model.words.weight)
-
-
-def _parity_trace(
-    model: ScenePolicy,
-    inputs: PreparedScene[torch.Tensor],
-    forward: Callable[[], tuple[torch.Tensor, torch.Tensor]],
-) -> dict[str, torch.Tensor]:
-    trace: dict[str, torch.Tensor] = {}
-
-    def record(
-        name: str,
-    ) -> Callable[[torch.nn.Module, tuple[object, ...], torch.Tensor], None]:
-        def capture(
-            module: torch.nn.Module, args: tuple[object, ...], output: torch.Tensor
-        ) -> None:
-            trace[name] = output.detach().float().cpu()
-
-        return capture
-
-    with ExitStack() as stack:
-        modules = dict(model.named_modules())
-        for name in (
-            "printed_norm",
-            "text_norm",
-            "column_norm",
-            "edge_norm",
-            *(
-                f"blocks.{depth}.{key}"
-                for depth in range(model.config.depth)
-                for key in ("attention_norm", "qkv", "output", "mlp")
-            ),
-            "norm",
-            "value_node",
-            "value.0",
-            "value.2",
-        ):
-            hook = modules[name].register_forward_hook(record(name))
-            stack.callback(hook.remove)
-        logits, values = forward()
-    logs = policy_logs(logits.float(), inputs.legal, check_numerics=True)
-    trace["legal_logs"] = logs.detach().cpu()
-    trace["values"] = values.detach().float().reshape(-1).cpu()
-    return trace
-
-
-def _printing_gru_errors(
-    model: ScenePolicy,
-    warm: ProgramTable[torch.Tensor],
-    joint: ProgramTable[torch.Tensor],
-) -> None:
-    gru = model.gru
-    assert gru is not None
-    assert warm.gru_gather is not None and joint.gru_gather is not None
-    warm_tokens, joint_tokens = (
-        model.words(table.words) + model.number(table.numbers.unsqueeze(-1))
-        for table in (warm, joint)
-    )
-    count = len(warm_tokens)
-    torch.testing.assert_close(warm_tokens, joint_tokens[:count], atol=0, rtol=0)
-    for allow_tf32 in (True, False):
-        with torch.backends.cudnn.flags(
-            enabled=None,
-            benchmark=None,
-            benchmark_limit=None,
-            deterministic=None,
-            allow_tf32=allow_tf32,
-            fp32_precision=None,
-            depthwise_kernel=None,
-        ):
-            warm_states, joint_states = (
-                tokens.index_copy(0, gather, packed_gru(gru, tokens[gather], sizes)[0])
-                for tokens, gather, sizes in (
-                    (warm_tokens, warm.gru_gather, warm.gru_sizes),
-                    (joint_tokens, joint.gru_gather, joint.gru_sizes),
-                )
-            )
-        print(
-            f"cuDNN TF32 {allow_tf32}: max printing token input error 0, "
-            f"max packed GRU state error "
-            f"{(warm_states - joint_states[:count]).abs().max().item():.8g}"
-        )
-
-
-@pytest.mark.parametrize("size", tla_frontier.SIZES)
-@pytest.mark.parametrize(
-    ("device", "precision", "atol"),
-    [
-        ("cpu", "float32", 1e-6),
-        pytest.param(
-            "cuda",
-            "bf16",
-            2e-3,
-            marks=pytest.mark.skipif(
-                not torch.cuda.is_available(), reason="requires CUDA"
-            ),
-        ),
-    ],
-)
-def test_scene_critic_attribution(
-    size: tla_frontier.SizeLabel, device: str, precision: Precision, atol: float
-) -> None:
-    warm, rows = _parity_rows()
-    with TorchBackend().runtime.scoped(1, precision, device):
-        model = _parity_policy(size)
-        learner = Learner(
-            model, device, minibatch_rows=16, execution_rows=16, precision=precision
-        )
-        session = CollectionSession(device=device, seed=609, precision=precision)
-        host = model.prepare_admitted(rows)
-        host_warm = model.prepare_rows(warm, prepare_cards=False)
-        digest = sha256()
-        for inputs in (host_warm, host):
-            for name, array in array_fields(inputs, np.ndarray).items():
-                digest.update(f"{name} {array.shape} {array.dtype}\0".encode())
-                digest.update(array.tobytes())
-        print(
-            f"{size} {device} {precision}, inputs {digest.hexdigest()}, "
-            f"weights {tla_scene_timing.weight_digest(model)}"
-        )
-        admitted = on_device(host, device)
-        table = admitted.programs
-        assert table.card_batch is not None
-        definitions = table.card_definitions
-        if device == "cuda":
-            warm_table = on_device(model.prepare_admitted(warm), device).programs
-            assert warm_table.card_batch is not None
-            with torch.no_grad(), learner.forward_precision():
-                _printing_gru_errors(
-                    model, warm_table.card_batch.programs, table.card_batch.programs
-                )
-        with learner.forward_precision():
-            joint = model.encode_printings(definitions, table.card_batch)
-        assert model.training and joint.requires_grad
-
-        with session.scope(model) as collection:
-            collection.sample(warm, Profiler())
-            sampled = collection.sample(rows, Profiler())
-            collector_inputs = collection._prepare(rows)
-            assert isinstance(collector_inputs, PreparedScene)
-            forward = collection.inference.forward_distribution
-            with torch.no_grad(), learner.forward_precision():
-                cached = collection.inference.encode_printings(definitions)
-                warmed = _parity_trace(
-                    model, collector_inputs, partial(forward, collector_inputs)
-                )
-            print(
-                "printing max errors",
-                list(
-                    zip(
-                        definitions,
-                        (cached - joint.detach()).abs().amax(1).tolist(),
-                        strict=True,
-                    )
-                ),
-            )
-            with (
-                patch.object(
-                    collection.inference,
-                    "encode_printings",
-                    return_value=joint.detach(),
-                ) as encode,
-                torch.no_grad(),
-                learner.forward_precision(),
-            ):
-                fixed = _parity_trace(
-                    model, collector_inputs, partial(forward, collector_inputs)
-                )
-            encode.assert_called_once_with(definitions)
-
-        with torch.no_grad(), learner.forward_precision():
-            no_grad = _parity_trace(
-                model, admitted, partial(model.forward_distribution, admitted)
-            )
-        with learner.forward_precision():
-            grad = _parity_trace(
-                model, admitted, partial(model.forward_distribution, admitted)
-            )
-
-        legal = admitted.legal.cpu()
-        torch.testing.assert_close(
-            torch.from_numpy(sampled.values), warmed["values"], atol=atol, rtol=0
-        )
-        for label, comparison in (
-            ("warmed", warmed),
-            ("joint", fixed),
-            ("no_grad", no_grad),
-        ):
-            print(
-                f"{label} learner stage errors",
-                {
-                    name: (value - grad[name]).abs().max().item()
-                    for name, value in comparison.items()
-                    if name != "legal_logs"
-                },
-            )
-            errors = (comparison["legal_logs"] - grad["legal_logs"]).abs()
-            print(
-                f"{label} per-position [index, learner value, compared value, max legal log error]",
-                [
-                    (
-                        index,
-                        value,
-                        comparison["values"][index].item(),
-                        errors[index, legal[index]].max().item(),
-                    )
-                    for index, value in enumerate(grad["values"].tolist())
-                ],
-            )
-            for name in comparison:
-                valid = legal if name == "legal_logs" else ...
-                assert torch.isfinite(comparison[name][valid]).all()
 
 
 def test_learner_trace_uses_first_execution_chunk_after_filtering(
