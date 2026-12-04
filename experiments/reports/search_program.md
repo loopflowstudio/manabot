@@ -1,0 +1,73 @@
+# Search compute-scaling ladder
+
+How much does flat mirror search gain as decision time increases, and does a
+mirror tree improve on it at the same time budget? The earlier
+[MTG-183 study](search-mirror.md) found diminishing returns from additional
+world draws. For each of the two TLA deployments, the prediction is that flat
+mirror at 2.0 s will score at least five percentage points higher against raw
+than flat mirror at 0.1 s. A second prediction is that the mirror tree will
+score at least 55% in its direct 0.5 s duel with flat mirror. A paired 95%
+interval entirely below the corresponding threshold rules out that predicted
+gain on the panel. An interval spanning the threshold leaves the prediction
+unresolved. The cumulative Etude rental cap is **USD 20** for probes,
+calibration, confirmation, and retries.
+
+## Deployments
+
+| Deployment | Frozen raw checkpoint | Inference | Placement |
+| --- | --- | --- | --- |
+| w64 | `tla_trophies_floor/tau-x2@40902`, update 1,000 | float32 | Owned `mini-r2` |
+| w384l8 | `tla_fdn_champion/w384l8@65501`, update 800 | bf16, compact CUDA | Shared RunPod L40S or RTX PRO 6000 |
+
+The curves describe two deployments. Checkpoint, training seed, update,
+precision, hardware, and backend vary together. Changing search also changes
+the positions a match reaches. Record the time distribution, skip rate,
+effective depth, and simulated Commands alongside scores to show where each arm
+spends its decision budget.
+
+## Method
+
+Calibrate integer budgets on 16 open-deck TLA deals (indices 192–207), using
+the raw decision time as the intercept. Keep worker count, placement, backend,
+precision, and layout fixed from calibration through confirmation. Freeze the
+closest measured budget for each arm before confirming on fresh deals
+208–271. Each deal crosses both decks with both seats. Each deployment also
+seats raw against the versioned trophy heuristic as a strength anchor. Deals
+272–435 are reserved for future challengers designed with access to this
+leaderboard.
+
+Time each decision from before root preparation through legal action selection,
+including skips, world draws, and synchronous leaf inference. Replay each of
+the four Command records independently of that clock. A deal enters an estimate
+when all four legs replay to their recorded outcome. Pair arms on common
+complete deals and use 2,000 whole-deal bootstrap resamples with seed 738 for
+95% intervals. Report missing deals and their reasons, and label any 48-deal
+confirmation preliminary.
+
+Report the observed decision mean, median, and p95 at each rung. A rung meets its
+target when the mean is within 90–110% of target and p95 is at most 125% of
+target. Keep missed rungs at their observed latency and show the
+candidate-to-incumbent mean ratio in the direct duel.
+
+## Leaderboard
+
+| Comparison | Target mean decision time | w64 | w384l8 |
+| --- | ---: | --- | --- |
+| Raw vs trophy heuristic | — | Awaiting confirmation | Awaiting confirmation |
+| Flat mirror vs raw | 0.10 s | Awaiting calibration | Awaiting calibration |
+| Flat mirror vs raw | 0.50 s | Awaiting calibration | Awaiting calibration |
+| Flat mirror vs raw | 2.00 s | Awaiting calibration | Awaiting calibration |
+| Mirror tree vs flat mirror | 0.50 s | Awaiting calibration | Awaiting calibration |
+
+No games have been scored. The comparison is waiting on the batched search and
+inference stack ([PR #723](https://github.com/loopflowstudio/manabot/pull/723),
+[PR #736](https://github.com/loopflowstudio/manabot/pull/736)).
+
+## Research roadmap
+
+| Question | Task |
+| --- | --- |
+| Which root and interior filters spend the budget on the strongest alternatives? | [MTG-720](loopflow://manabot/task/MTG-720) |
+| Do world weights, hand deduplication, or library-order randomization improve estimates? | [MTG-739](loopflow://manabot/task/MTG-739) |
+| Do rollout tails, belief-pooled hero nodes, or adaptive budgets strengthen the tree? | [MTG-740](loopflow://manabot/task/MTG-740) |
+| How much search strength carries over when opponent decklists are hidden? | [MTG-641](loopflow://manabot/task/MTG-641) |

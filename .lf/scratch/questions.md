@@ -189,6 +189,10 @@ Settled design lives in the plan's "Design" section. Open for ship-review:
   parity, steer MTG-720 to adopt the shared harness. Not done here.
 - **Later challengers' promotion panel (taken, recommended).** Reuse the
   published confirm panel for comparison only; promote on fresh reserve deals.
-- **Sync hazard.** Merge 794543dc8b records PR #736 as merged while keeping
-  main's tree; a plain sync of MTG-693 is a no-op. The sync step restores
-  MTG-693's tree explicitly if #736 is still open.
+- Checked the old restore against the synced base. Preserve main's mirror tree
+  and credit clocks and resume the harness from the reconciled dependency
+  stack. The [plan](plan.md) records the merge conflicts.
+- Wrote the pre-play report while the stack is being reconciled. The five-point
+  scaling and 55% direct-duel predictions are hypotheses for this panel, based
+  on the earlier mirror study and MTG-720's registered duel threshold. The
+  report leaves promotion decisions for the scored evidence.
