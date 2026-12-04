@@ -5,7 +5,6 @@ from __future__ import annotations
 from collections.abc import Callable, Iterator, Sequence
 from contextlib import closing
 from copy import deepcopy
-from dataclasses import replace
 import json
 from pathlib import Path
 from threading import Event, Thread
@@ -48,6 +47,7 @@ from manabot.eval.pairing import PairingSpec, admit_pairing, play_pairing
 from manabot.eval.vector import play_pairings
 from manabot.infra.config import ModelConfig, ObservationConfig
 from manabot.infra.identity import canonical_sha256, file_sha256
+from manabot.policy.inference import PolicyEvaluator
 from manabot.policy.prepare import Prepared
 from manabot.sim.frames import recorded_viewer_frame
 from manabot.sim.heuristic import HEURISTIC_VERSION, heuristic_source_paths
@@ -266,7 +266,7 @@ def test_vector_benchmark_records_resident_forward_phases(
     assert all(row["valid"] for row in result.tables["plays"])
     assert result.execution["inference"] == {
         "candidate": {
-            "profile": "arena",
+            "profile": "padded",
             "backend": "torch",
             "device": "cpu",
             "precision": "float32",
@@ -443,7 +443,6 @@ def test_quick_search_matches_academy_on_cpu(
         for panel in seatings(ref, deals=1)
     )
     (config,) = (arm for arm in registered if arm == quick)
-    inputs = agent_module.read_checkpoint_inputs(ref)
     policy = BaselineSession(PolicySpec("manabot", str(ref.path)), seed=0)
     with closing(policy):
         engine = managym.Env(seed=42)
@@ -457,23 +456,22 @@ def test_quick_search_matches_academy_on_cpu(
         viewer = reset_to_first_main(engine, setup)
         obs = engine.observation_for_player(viewer)
         assert engine.action_count() == 3
-        evaluator = policy.evaluator
-        assert evaluator is not None
+        original_forward = PolicyEvaluator._forward
 
-        def evaluate(
-            batch: Prepared[np.ndarray], values: bool
+        def fix_root_prior(
+            self: PolicyEvaluator, batch: Prepared[np.ndarray], *, values: bool
         ) -> tuple[np.ndarray, np.ndarray | None]:
-            logits, critic = evaluator.run(batch, values)
+            logits, critic = original_forward(self, batch, values=values)
             if batch.batch == 1 and batch.legal[0].sum() == 3:
-                # Leave two supported root offers and one positive prior below the floor.
+                # Leave two supported offers and one positive prior below the floor.
                 logits[0, :3] = [0.0, 0.0, -7.0]
             return logits, critic
 
-        policy.evaluator = replace(evaluator, run=evaluate)
-        resident = agent_module.ResidentPolicy(policy.evaluator, inputs)
+        monkeypatch.setattr(PolicyEvaluator, "_forward", fix_root_prior)
+        resident = policy_cache("cpu").forward(ref, "float32")
         layout = policy.observation_layout()
         batch = managym.encode_observation_batch([obs], layout)
-        logits, _ = resident.evaluate(resident.prepare(batch))
+        logits = resident(resident.prepare(batch))
         (base,) = search.policy_probabilities(logits, batch.action_counts)
         prior, actions = search.restrict_prior(base, config.prior_floor)
         assert actions == [0, 1] and base[2] > 0

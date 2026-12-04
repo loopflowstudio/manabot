@@ -1,6 +1,9 @@
 # Share policy inference across evaluation, search, Academy and collection
 
-**Build one speedup: let CUDA arena evaluation use the compact forward already measured in search.** Its acceptance metric is replay-verified games per wall hour for one fixed checkpoint at a time. Search supplies the mechanism and a regression control. The magnitude of the arena gain is open. Training already uses compact execution on both measured recipes. Its role here is to preserve one seed's trajectory and update time as the callers share code.
+**Decision.** Evaluation uses padded checkpoint inputs. On the matched L4,
+the width-64 throughput ratios straddled one. Compact execution made the
+champion 2.487× faster and changed four of 512 winners. CUDA Academy search
+uses compact inputs, and collection follows its recipe. [Matched CUDA results](../experiments/reports/eval_throughput.md#trained-tla-checkpoints-on-runpod-l4-mtg-693)
 
 ## Measurements
 
@@ -157,48 +160,19 @@ Before timing, run the same deal schedule from `BASE` with the original CLI and 
 
 ### Completed CUDA evaluation comparison
 
-The frozen timing schedule ran the 12 unprofiled timing arms on one RunPod
-L4 at `ea4d92452`. Both checkpoints replay verified all games. Width 64
-matched all 46,320 Commands per pair and its 1.020× median speedup fell
-within the range of timing drift. The champion gained 2.487×, with 26 of
-49,011 aligned Commands differing and four of 512 winners changing. Its
-padded repeats had zero winner changes, and compact exceeded the
-captured-row bf16 legal-logit tolerance. Use padded for CUDA evaluation.
-The pinned original and synced padded champion differed on one leg's trace
-and agreed on all outcomes. The timed pair used the synced build throughout.
+The [evaluation throughput report](../experiments/reports/eval_throughput.md#trained-tla-checkpoints-on-runpod-l4-mtg-693)
+holds the timings, paired outcomes, precision controls, Flame panels, Etude
+addresses and archive digests. Verified archives and recalculated comparisons
+are under `.runs/mtg693/l4-relay-results/` and `.runs/mtg693/l4-relay-diagnostics/`.
 
-The stream number in a trace is the worker's vector slot. The completed
-comparison joined the retained records by deal seed, recorded leg, ordered
-decks, seat and player sampling seeds. The width-64 diagnostics ran on the
-timing host. The champion diagnostics ran on a second L4 after the
-post-run comparator stopped at a stream-number mismatch. The verified
-raw archives and recalculated comparison are under
-`.runs/mtg693/l4-relay-results/` and `.runs/mtg693/l4-relay-diagnostics/`.
-The [report](../experiments/reports/eval_throughput.md#trained-tla-checkpoints-on-runpod-l4-mtg-693)
-records the Etude run addresses, archive digests, results and Flame panels.
-Both Etude archive digests verified. The trace analysis checked both
-matched and deliberately divergent prefixes, and both SVG panels parsed.
-The scoped verifier selects an engine rebuild and integration tests for
-report changes. Those checks go to CI for this report-only pass. CUDA
-training updates and MLX compaction checks remain deferred.
-
-### Performance review of the completed L4 trials
-
-Advance with padded CUDA evaluation at both measured widths. All 1,536 timed
-deal-trace files matched their recorded SHA-256. Recomputing the comparison
-from the traces reproduced `comparison-recheck.json` byte for byte. Within
-each width, all six timed arms matched on checkpoint registration, heuristic,
-observation capacities, native build, deck order, seats, seeds and execution
-limits for every leg. All 6,144 timed games reached a terminal result and
-passed replay, with zero recorded integrity errors.
-
-At w64, compact matched the Commands and the three speed ratios straddled
-one (1.020×, 1.060×, 0.994×). At w384, compact was faster in every pair
-(2.476×, 2.487×, 2.550×). Four winners changed in each comparison, twice
-in each direction, against zero changes between padded repeats. Both
-compact execution and padded regrouping reached the same maximum legal-logit
-error of 0.125 on the bf16 capture, above the 0.001 gate. The capture alone
-cannot attribute the error specifically to compact execution.
+All 1,536 timed deal traces matched their recorded SHA-256. Joining by seed,
+recorded leg, ordered decks, seat and player sampling seeds reproduced
+`comparison-recheck.json` byte for byte. The stream number identifies a
+worker slot and can differ across runs. All 6,144 timed games reached a
+terminal result and passed replay. Within each width, all six timed arms
+matched on checkpoint registration, heuristic, observation capacities, native
+build and execution limits. Both Etude archive digests verified, both SVG
+panels parsed, and the trace analysis checked matching and divergent prefixes.
 
 The timed per-deal `performance.json` replay spans covered a median 66.4%
 of w64 padded wall time and 71.7% compact. Champion coverage was 30.1%
@@ -207,6 +181,13 @@ which at least one replay was active. Replay overlaps play. This evaluation
 benchmark supplies no evaluation share of a training update. Interleaved
 CUDA training updates, MLX compact parity and paired-seed strength at
 equal updates and equal wall time remain unmeasured.
+
+The compression pass checked all 60 combinations of recorded profile, backend,
+device and attention setting against `fc4a576fe9`. All resolved layouts
+matched. Focused checks passed for vector replay and counters, mixed-precision
+batching, CPU search parity, rollout timing, and training attempt metadata.
+The MLX bf16 Academy forward and the one-row WDL collection check passed
+with locked MLX 0.32.4.
 
 ## Focused checks
 

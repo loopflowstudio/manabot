@@ -74,7 +74,7 @@ def load_torch_policy(
     precision: EvalPrecision,
     device: torch.device,
     *,
-    profile: InferenceProfile = InferenceProfile.ARENA,
+    profile: InferenceProfile = InferenceProfile.PADDED,
 ) -> ActorCritic:
     """Load the evaluation policy and cache its catalog at the declared precision."""
     from manabot.backends.torch.checkpoint import BACKEND

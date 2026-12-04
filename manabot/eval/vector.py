@@ -83,7 +83,7 @@ from manabot.sim.native_game import (
     resolve_game_match,
 )
 from manabot.sim.performance import EvalPerformance
-from manabot.sim.registration import EvalPrecision, require_open_decklists
+from manabot.sim.registration import require_open_decklists
 from manabot.sim.search.local_update import local_search_seed
 from manabot.sim.supervision import failure_record, is_game_error, settle_record
 import managym
@@ -124,7 +124,6 @@ class ActiveMatch[M: Match]:
     keys: frozenset[PolicyKey]
     plan: CellPlan
     space: ObservationSpace
-    precision: EvalPrecision
     started: float
     inference: dict[str, InferenceExecution] = field(default_factory=dict)
     finished_games: int = 0
@@ -195,7 +194,6 @@ def admit_active_match[M: Match](
         keys=keys,
         plan=plan,
         space=space,
-        precision=spec.precision,
         started=time.perf_counter(),
     )
     code_seats = {
@@ -397,7 +395,6 @@ def forward_logits(sampler: Sampler, batch: Prepared[np.ndarray]) -> np.ndarray:
 @dataclass(frozen=True)
 class WaitingSearch:
     request: SearchRequest
-    policy: PolicyKey
     active_keys: frozenset[PolicyKey]
 
 
@@ -429,7 +426,7 @@ def choose_search_round(
                 raise
             decision_errors[slot] = error
         else:
-            groups[search.policy, request.config.depth].append(
+            groups[request.policy.key, request.config.depth].append(
                 (slot, root, request)
             )
 
@@ -488,9 +485,7 @@ def step_round[M: Match](
         turns[slot] = turn
         chooser = state.leg.choosers[turn.player_id]
         if isinstance(chooser, Sampler):
-            match = state.leg.active_match
-            key = (chooser.policy.inputs.sha256, match.precision)
-            groups[key].append((state, chooser))
+            groups[chooser.policy.key].append((state, chooser))
         else:
             code[slot] = chooser
 
@@ -557,7 +552,6 @@ def step_round[M: Match](
                         local_search_seed(turn.player_seed, turn.ordinal),
                         began,
                     ),
-                    key,
                     state.leg.active_match.keys,
                 )
             del prepared, logits

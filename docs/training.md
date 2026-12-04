@@ -653,7 +653,9 @@ and `live_tokens` selects
 [live-token attention](observation-and-model.md#live-token-attention)
 for collection and learning. Both default to off in `SelfPlay`. The recipes
 check the device before opening an Etude run. Torch admits live tokens on
-CUDA, and MLX admits them on `mps` and `cpu`.
+CUDA, and MLX admits them on `mps` and `cpu`. An attempt with both options
+off records `device_default`. Enabling one records `bucketed` or
+`live_tokens`, and enabling both records `compact`.
 Collection borrows the current behavior policy for each scope and uses the
 same backend forward as checkpoint evaluation. It joins the chunk outputs on
 the device and draws once for each original row group.

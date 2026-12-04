@@ -145,6 +145,7 @@ class ResidentPolicy:
 
     forward: Logits | None
     inputs: CheckpointInputs
+    key: PolicyKey
 
     def __call__(self, inputs: Prepared[np.ndarray]) -> np.ndarray:
         assert self.forward is not None, "an active policy was evicted"
@@ -165,7 +166,7 @@ class ResidentPolicy:
 
     @cached_property
     def _padded_projection(self) -> CheckpointProjection:
-        """Caller-supplied logits functions consume the reference arena layout."""
+        """Caller-supplied logits functions consume fully padded rows."""
         return checkpoint_projection(self.inputs.spec)
 
     def prepare(self, batch: PolicyObservation) -> Prepared[np.ndarray]:
@@ -173,9 +174,6 @@ class ResidentPolicy:
         if isinstance(self.forward, PolicyEvaluator):
             return self.forward.prepare(batch)
         return self._padded_projection(batch)
-
-    def evaluate(self, inputs: Prepared[np.ndarray]) -> tuple[np.ndarray, np.ndarray]:
-        return self.evaluator().forward(inputs)
 
 
 class PolicyCache:
@@ -273,7 +271,7 @@ class PolicyCache:
                 self._forwards.pop(idle).forward = None
                 if self._on_evict is not None:
                     self._on_evict()
-            resident = ResidentPolicy(self._load(ref, precision), inputs)
+            resident = ResidentPolicy(self._load(ref, precision), inputs, key)
             self._forwards[key] = resident
             self.loads += 1
             return resident
@@ -285,7 +283,7 @@ def policy_cache(
     device: EvalTarget,
     capacity: int = 4,
     *,
-    profile: InferenceProfile = InferenceProfile.ARENA,
+    profile: InferenceProfile = InferenceProfile.PADDED,
     profile_inference: bool = False,
 ) -> PolicyCache:
     profiler = Profiler() if profile_inference else None

@@ -540,7 +540,7 @@ count fixed.
 | `--deals` | 128 for `vector` and `managed`, 32 for `scalar`. Each deal uses two distinct held-out pools. The corpus supports 436 deals from 873 playable pools. |
 | `--checkpoint` | Use a local v11 policy. Omitting it generates the seeded `w384l8` checkpoint. `--random-width 160` selects `w160l8`. |
 | `--precision` | `auto` uses the checkpoint shape and available hardware. Pass `float32` or `bf16` to select either explicitly. |
-| `--inference-profile` | `arena` uses the established evaluation layout. Use `compact` with `--runner vector --device cuda` for the bucketed live-token trial. |
+| `--inference-profile` | `padded` (default) uses full observation capacities. The CUDA vector runner also accepts `compact`, which buckets input shapes and packs live tokens for attention. |
 | `--profile-inference` | Vector only. Write per-worker forward phases and counters to `performance.json`. CUDA diagnostics synchronize each forward. |
 | `--slots` | Vector and managed only. Up to 64 game slots per vector worker by default. |
 | `--replay-workers` | Vector and managed only. Two replay threads per vector worker by default. |
@@ -583,6 +583,15 @@ workers, which can overlap each other and gameplay. Each live decision round
 divides its elapsed time among the active slots. A game's budget and recorded
 execution time use its share. The Etude run deadline covers admission, replay
 and result delivery too.
+
+| Caller | How it chooses a layout |
+| --- | --- |
+| Scalar and vector evaluation, including pooled search | `padded` on every device. The [matched L4 trial](../experiments/reports/eval_throughput.md#trained-tla-checkpoints-on-runpod-l4-mtg-693) tested both layouts. |
+| Academy checkpoint play and search | `compact` on CUDA. On CPU and MLX, `device_default` trims unused columns. |
+| Training collection and search ablations | The recipe or benchmark can enable shape bucketing (`bucketed`), live-token attention (`live_tokens`), or both (`compact`). With both off, it uses `device_default`. |
+
+Earlier execution records call `padded` “arena” and `device_default` “interactive.”
+The evaluation benchmark still accepts `--inference-profile arena`.
 
 Checkpoint seats bind their input layout when the policy loads. Each forward
 projects the observed rows and reuses the catalog already on the device.

@@ -60,7 +60,7 @@ from manabot.policy.buckets import (
 )
 from manabot.policy.checkpoint import Dimensions
 from manabot.policy.collection_memory import CollectionMemory
-from manabot.policy.inference import HostForward, InferenceProfile, inference_layout
+from manabot.policy.inference import HostForward, device_layout
 from manabot.policy.prepare import (
     AttentionLayout,
     CatalogPrograms,
@@ -781,11 +781,12 @@ class MLXActorCritic(nn.Module):
         attention: AttentionLayout = "padded"
         facts: FactLayout = "padded"
         if inference:
-            profile = InferenceProfile.from_shapes(
-                bucketed=self.bucketed_shapes, live_tokens=self.live_tokens
-            )
-            attention, facts = inference_layout(
-                profile, "mlx", self.device_type, self.config.attention_on
+            attention, facts = device_layout(
+                "mlx",
+                self.device_type,
+                attention_on=self.config.attention_on,
+                bucketed=self.bucketed_shapes,
+                live_tokens=self.live_tokens,
             )
         else:
             if self.live_tokens and self.config.attention_on:

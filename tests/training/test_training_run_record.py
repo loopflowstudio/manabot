@@ -110,7 +110,7 @@ def test_run_record_preserves_settings_and_records_effective_targets(
     assert config["started_at_update"] == 0
     assert config["backend"] == "torch" and config["seed"] == SEED
     assert config["collection_inference"] == {
-        "profile": "interactive",
+        "profile": "device_default",
         "backend": "torch",
         "device": "cpu",
         "precision": "float32",

@@ -27,7 +27,7 @@ def load_with_precision(
     precision: EvalPrecision,
     *,
     device: EvalTarget | None = None,
-    profile: InferenceProfile = InferenceProfile.ARENA,
+    profile: InferenceProfile = InferenceProfile.PADDED,
     profiler: Profiler | None = None,
     metrics: ForwardMetrics | None = None,
 ) -> PolicyEvaluator:

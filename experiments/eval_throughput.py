@@ -317,7 +317,7 @@ def run_vector(
     workers: int,
     slots: int,
     replay_workers: int,
-    profile: InferenceProfile = InferenceProfile.ARENA,
+    profile: InferenceProfile = InferenceProfile.PADDED,
     profile_inference: bool = False,
 ) -> tuple[float, list[BatchReport]]:
     specs = local_pairings(matches)
@@ -467,9 +467,9 @@ def main() -> None:
     parser.add_argument(
         "--inference-profile",
         type=InferenceProfile,
-        choices=(InferenceProfile.ARENA, InferenceProfile.COMPACT),
-        default=InferenceProfile.ARENA,
-        help="arena uses established evaluation padding, compact is the CUDA trial",
+        choices=(InferenceProfile.PADDED, InferenceProfile.COMPACT),
+        default=InferenceProfile.PADDED,
+        help="padded uses full observation capacities, compact buckets shapes and packs live tokens on CUDA",
     )
     parser.add_argument(
         "--profile-inference",
@@ -523,7 +523,7 @@ def main() -> None:
     if args.inference_profile == InferenceProfile.COMPACT and device != "cuda":
         parser.error("--inference-profile compact requires --device cuda")
     if args.runner != "vector" and (
-        args.inference_profile != InferenceProfile.ARENA or args.profile_inference
+        args.inference_profile != InferenceProfile.PADDED or args.profile_inference
     ):
         parser.error("inference comparisons and profiling require --runner vector")
     if args.checkpoint is not None and not args.checkpoint.is_file():

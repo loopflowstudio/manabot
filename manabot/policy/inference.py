@@ -24,8 +24,10 @@ type HostForward = Callable[
 
 
 class InferenceProfile(StrEnum):
-    ARENA = "arena"
-    INTERACTIVE = "interactive"
+    """Host row layouts shared by checkpoint and collection forwards."""
+
+    PADDED = "padded"
+    DEVICE_DEFAULT = "device_default"
     BUCKETED = "bucketed"
     LIVE_TOKENS = "live_tokens"
     COMPACT = "compact"
@@ -34,7 +36,31 @@ class InferenceProfile(StrEnum):
     def from_shapes(cls, *, bucketed: bool, live_tokens: bool) -> "InferenceProfile":
         if live_tokens:
             return cls.COMPACT if bucketed else cls.LIVE_TOKENS
-        return cls.BUCKETED if bucketed else cls.INTERACTIVE
+        return cls.BUCKETED if bucketed else cls.DEVICE_DEFAULT
+
+    @classmethod
+    def for_academy(
+        cls,
+        device: EvalTarget,
+        *,
+        bucketed: bool | None = None,
+        live_tokens: bool | None = None,
+    ) -> "InferenceProfile":
+        """Academy uses compact CUDA inputs for play and search."""
+        compact = device == "cuda"
+        return cls.from_shapes(
+            bucketed=compact if bucketed is None else bucketed,
+            live_tokens=compact if live_tokens is None else live_tokens,
+        )
+
+    @classmethod
+    def _missing_(cls, value: object) -> "InferenceProfile | None":
+        # Accept the original benchmark CLI and recorded execution labels.
+        if value == "arena":
+            return cls.PADDED
+        if value == "interactive":
+            return cls.DEVICE_DEFAULT
+        return None
 
     @property
     def bucketed(self) -> bool:
@@ -64,27 +90,41 @@ def inference_execution(
     *,
     attention_on: bool,
 ) -> InferenceExecution:
-    attention, facts = inference_layout(profile, backend, device, attention_on)
+    attention: AttentionLayout
+    facts: FactLayout
+    if profile == InferenceProfile.PADDED:
+        attention, facts = "padded", "padded"
+    else:
+        attention, facts = device_layout(
+            backend,
+            device,
+            attention_on=attention_on,
+            bucketed=profile.bucketed,
+            live_tokens=profile.live_tokens,
+        )
     return InferenceExecution(
         profile, backend, device, precision, profile.bucketed, attention, facts
     )
 
 
-def inference_layout(
-    profile: InferenceProfile, backend: BackendName, device: str, attention_on: bool
+def device_layout(
+    backend: BackendName,
+    device: str,
+    *,
+    attention_on: bool,
+    bucketed: bool,
+    live_tokens: bool,
 ) -> tuple[AttentionLayout, FactLayout]:
     """Resolve the attention and fact layouts used to prepare inference rows."""
-    if profile == InferenceProfile.ARENA:
-        return "padded", "padded"
     if backend == "mlx":
         attention: AttentionLayout = (
-            "live_tokens" if profile.live_tokens and attention_on else "used_columns"
+            "live_tokens" if live_tokens and attention_on else "used_columns"
         )
-        return attention, "padded" if profile.bucketed else "used_columns"
+        return attention, "padded" if bucketed else "used_columns"
 
     attention = "padded"
     if attention_on:
-        if profile.live_tokens:
+        if live_tokens:
             attention = "live_tokens"
         elif device == "cpu":
             attention = "used_columns"
@@ -92,7 +132,7 @@ def inference_layout(
             attention = "bucketed_columns"
     if device == "mps":
         return attention, "bucketed_live_rows"
-    if device == "cpu" and not profile.bucketed:
+    if device == "cpu" and not bucketed:
         return attention, "used_columns"
     return attention, "padded"
 

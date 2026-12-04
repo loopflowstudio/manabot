@@ -381,7 +381,7 @@ def test_mlx_rejects_unknown_precision_before_loading(tmp_path: Path) -> None:
             tmp_path / "missing.safetensors",
             "fp16",  # type: ignore[arg-type]
             device="mlx",
-            profile=InferenceProfile.ARENA,
+            profile=InferenceProfile.PADDED,
         )
 
 

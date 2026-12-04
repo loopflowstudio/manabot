@@ -247,7 +247,7 @@ def eval_workers(
     replay_workers: int = REPLAY_WORKERS,
     output_dir: Path,
     cache: int = 4,
-    profile: InferenceProfile = InferenceProfile.ARENA,
+    profile: InferenceProfile = InferenceProfile.PADDED,
     profile_inference: bool = False,
 ) -> Iterator[PlayBatches]:
     """Open a reusable pool and emit settled deals on the caller's thread."""

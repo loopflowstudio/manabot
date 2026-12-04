@@ -42,7 +42,7 @@ import numpy as np
 from pydantic import BaseModel, Field
 
 from experiments.eval_throughput import checkpoint_ref, completed_games
-from manabot.backends.inference import select_device
+from manabot.backends.inference import load_evaluator, select_device
 from manabot.env.match import Match as EngineMatch
 from manabot.eval.batch_play import play_deals
 from manabot.eval.pairing import PairingSpec
@@ -56,18 +56,11 @@ from manabot.experiment.setup import machine_setup
 from manabot.infra.files import atomic_json, atomic_output
 from manabot.infra.profiler import ForwardMetrics, Profiler
 from manabot.infra.provenance import REPO_ROOT, source_bundle_sha256
-from manabot.policy.inference import (
-    InferenceProfile,
-    checkpoint_projection,
-    inference_layout,
-)
+from manabot.policy.inference import InferenceProfile, checkpoint_projection
 from manabot.policy.prepare import Prepared
 from manabot.recipes.tla_trophy_pools import corpus_input, corpus_path
 from manabot.sim.matchup import selected_match
-from manabot.sim.policy_provider import (
-    BaselineFactory,
-    BaselineSession,
-)
+from manabot.sim.policy_provider import BaselineFactory, BaselineSession
 from manabot.sim.registration import EvalPrecision
 from manabot.sim.search.local_update_receipt import LocalSearchConfig
 import managym
@@ -164,10 +157,10 @@ class BenchConfig(BaseModel):
 
     @property
     def profile(self) -> InferenceProfile:
-        compact = self.device == "cuda"
-        return InferenceProfile.from_shapes(
-            bucketed=compact if self.bucketed_shapes is None else self.bucketed_shapes,
-            live_tokens=compact if self.live_tokens is None else self.live_tokens,
+        return InferenceProfile.for_academy(
+            self.device,
+            bucketed=self.bucketed_shapes,
+            live_tokens=self.live_tokens,
         )
 
 
@@ -935,10 +928,7 @@ def profile_cuda_forward(
         to_numpy,
         transfer,
     )
-    from manabot.backends.torch.placement import (
-        load_torch_policy,
-        torch_forward_context,
-    )
+    from manabot.backends.torch.placement import torch_forward_context
     from manabot.backends.torch.policy import ActorCritic
 
     assert session.evaluator is not None
@@ -1079,21 +1069,24 @@ def profile_cuda_forward(
     def run_variant(
         name: str,
         *,
-        profile: InferenceProfile = InferenceProfile.INTERACTIVE,
+        profile: InferenceProfile = InferenceProfile.DEVICE_DEFAULT,
         precision: EvalPrecision = GPU_PRECISION,
         used_columns: bool = False,
     ) -> None:
         try:
-            variant = load_torch_policy(checkpoint, precision, device, profile=profile)
-            attention, facts = inference_layout(
-                profile, "torch", "cuda", variant.config.attention_on
+            evaluator = load_evaluator(
+                checkpoint, precision, device="cuda", profile=profile
             )
-            project = checkpoint_projection(
-                variant._admission_spec(),
-                bucketed=profile.bucketed,
-                attention="used_columns" if used_columns else attention,
-                facts="used_columns" if used_columns else facts,
-            )
+            variant = evaluator.policy
+            assert isinstance(variant, ActorCritic)
+            project = evaluator.project
+            if used_columns:
+                # This ablation trims columns on CUDA independently of its usual layout.
+                project = checkpoint_projection(
+                    variant._admission_spec(),
+                    attention="used_columns",
+                    facts="used_columns",
+                )
             t0 = perf_counter()
             v_prep = project(batch)
             v_prep_ms = (perf_counter() - t0) * 1000.0
@@ -1222,7 +1215,7 @@ def run_matched_comparison(
     pairs: list[dict[str, object]] = []
     parity: list[dict[str, object]] = []
     with (
-        open_session(checkpoint, profile=InferenceProfile.INTERACTIVE) as (
+        open_session(checkpoint, profile=InferenceProfile.DEVICE_DEFAULT) as (
             _,
             baseline,
         ),

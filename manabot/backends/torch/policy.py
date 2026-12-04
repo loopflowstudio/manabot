@@ -52,7 +52,7 @@ from manabot.policy.buckets import (
 from manabot.policy.catalog import fresh_policy_tables, name_buffers
 from manabot.policy.checkpoint import Dimensions
 from manabot.policy.collection_memory import CollectionMemory
-from manabot.policy.inference import InferenceProfile, inference_layout
+from manabot.policy.inference import device_layout
 from manabot.policy.prepare import (
     AttentionLayout,
     FactLayout,
@@ -581,11 +581,12 @@ class ActorCritic(nn.Module):
         attention: AttentionLayout
         facts: FactLayout
         if inference:
-            profile = InferenceProfile.from_shapes(
-                bucketed=self.bucketed_shapes, live_tokens=self.live_tokens
-            )
-            attention, facts = inference_layout(
-                profile, "torch", device, self.config.attention_on
+            attention, facts = device_layout(
+                "torch",
+                device,
+                attention_on=self.config.attention_on,
+                bucketed=self.bucketed_shapes,
+                live_tokens=self.live_tokens,
             )
         else:
             attention = (

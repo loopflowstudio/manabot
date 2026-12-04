@@ -252,17 +252,11 @@ class BaselineSession:
         self.spec = spec
         self._rng = random.Random(seed)
         device = baseline_device()
-        if profile is None:
-            profile = (
-                InferenceProfile.COMPACT
-                if device == "cuda"
-                else InferenceProfile.INTERACTIVE
-            )
         self.evaluator: PolicyEvaluator | None = load_evaluator(
             Path(spec.artifact),
             None,
             device=device,
-            profile=profile,
+            profile=profile or InferenceProfile.for_academy(device),
             profiler=profiler,
             metrics=metrics,
         )
