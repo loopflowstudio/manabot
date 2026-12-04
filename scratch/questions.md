@@ -57,3 +57,20 @@ Both bench stages allow 48 minutes per arm. The two-slot RunPod L4 template
 adds 15 minutes for startup. At its USD 0.70 hourly ceiling, one shared
 window fits the pair's existing USD 0.75 limit. The eight-update target and
 256-stream workload stay fixed.
+
+## Stage A parity retest
+
+Use fresh `fp32-critic` bench addresses in `tla_scene_scale` for the changed
+forward. Etude had already settled the original addresses, and the existing
+USD 3 bench ceiling covers both attempts. After Colab refused the paired
+allocation, use the same two-slot RunPod template as the first attempt.
+RunPod timings can price the within-Scene comparison. Eligibility for the
+archived Colab equal-time comparison still depends on training placement.
+
+Etude quoted Stage B with about USD 0.34 committed of USD 3.00 and USD 2.25
+in job caps for all six arms. Its first wave pairs `w160l4` and `w256l8`.
+Put the two wide GRU row limits in the same wave to compare chunking under
+one shared load. The SSH launcher on `mini-heart.local` needs the RunPod
+and R2 grant credentials in the request process environment. The Stage A
+launch and wait supplied them from Doppler over SSH standard input for those
+commands.

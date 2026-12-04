@@ -361,23 +361,24 @@ Expected result:
 
 - `c592d4035` records the colocated setup gates, the Transformer's pre-Adam BF16 critic failure, eight solo GRU updates, and confirmed rental deletion.
 
-### Pass 1c: Repair CUDA parity and finish the L4 bench
+### Pass 1c: Repair CUDA parity and repeat the paired `w160l8` bench (complete)
 
-- Try the same float32 critic MLP for both encoders. The Stage A L4 fixture
-  observed a Transformer value error of `0.0078125` with fixed-program
-  trunk parity and small program-vector deltas. The MPS probe with a float32
-  critic MLP passed at `0.002`. Confirm on L4 before and after fused Adam
-  with cold and warm printings. Keep saved model fields and the actor path.
-- Repeat both Stage A arms from fresh addresses with one revision after the
-  fix. Record paired timing, memory and guard measurements. Use the existing
-  USD 3 bench ceiling and the launcher commitment while billing settles.
-- Use those readings to choose which Stage B arms fit. Include the 64 vs
-  256 physical-row comparison at 256 streams if affordable. The solo GRU
-  extrapolation already exceeds the USD 12 Pass 2 cap on RunPod for two
-  pairs. Price the study from measured paired pace and eligible placement.
-- Exit when both encoders pass L4 parity, the per-row cost and budget
-  projection are recorded, and the execution chunk and contrast arm are
-  chosen.
+- `2f1316248` records both encoders passing CUDA BF16 parity with the float32 critic MLP, finishing eight updates on one L4, and reopening their checkpoints. The shared-window measurement projects USD 22.15 for Pass 2 at 64 physical rows on RunPod, above the USD 12 cap.
+
+### Pass 1d: Stage B L4 scaling and physical rows
+
+- Run the six `bench-b` arms in `experiments/tla_scene_scale.py` within the
+  existing USD 3 bench ceiling. Prioritize the wide GRU `r64` and `r256`
+  comparison at 256 streams on the same placement, then complete the
+  remaining shape and encoder gates. Compare shared training windows and
+  report any solo tail. Use the launcher commitment while billing settles.
+- Use the measured timings and memory to choose the physical row limits and
+  depth contrast. Price Passes 2 and 3 at a verified eligible placement.
+  Check the pace of the `w160l8` pair at its selected chunk before pricing it.
+  On the quoted RunPod L4, Pass 2 needs at most 76 seconds per update for the
+  slower arm. If revised chunks or eligible placement still leave 400
+  updates unaffordable, record the broken budget assumption for realignment
+  before full training launches. Keep the experience budget at 256 streams.
 
 ### Pass 2: Frozen finding paragraph, `w160l8` encoder pair (400 updates, 2 seeds), scoring
 

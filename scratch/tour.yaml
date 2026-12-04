@@ -1,7 +1,9 @@
-at: c592d40353ccf8e3c27945e7c795a8e3b2b9c7f8
+at: 2f1316248410fa29c108b7f3f253c2b05fb0ec4a
 first:
   - path: experiments/reports/tla_scene_scale.md
-    why: L4 parity, solo GRU measurements and placement evidence
+    why: CUDA parity, paired throughput and the training budget
+  - path: manabot/backends/torch/scene_policy.py
+    why: Float32 final critic MLP for stable rollout values
   - path: experiments/tla_scene_scale.py
     why: Scene training jobs and checkpoint evaluation
   - path: tests/training/test_scene_self_play.py
@@ -9,7 +11,7 @@ first:
   - path: tests/model/test_scene_checkpoint.py
     why: Exact persisted scores for both encoders
   - path: scratch/plan.md
-    why: CUDA parity repair and remaining paired measurements
+    why: Remaining Stage B arms and production budget gate
 hide:
   - path: scratch/concept-review.html
     why: Compiled copy of the concept review source
