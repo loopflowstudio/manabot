@@ -56,7 +56,7 @@ Much of the November 2026 audit already landed before `d6d668c2f`: `Effect::ForE
 | Mechanism | Cards unlocked (19) |
 |---|---|
 | **M1 — Resumable draw replacements** | `Bard, King of Dale` (HOB 144, `c05c2aa6-29c7-40f8-872e-91099b9225c4`) |
-| **M2 — Amass [subtype] N & `ObjectSelector::Amassed`** | `Azog, Moria's Ruin` (HOB 61, `135da718-affc-46ba-be57-c12c23b54dad`), `Down, Down to Goblin-town` (HOB 65, `b72e193c-e030-4936-9b79-c636eff750e1`), `Gathering of Darkness` (HOB 68, `2ce066be-e5ad-4b93-8245-1b5018990d03`), `Rage into the Valley` (HOB 79, `8651958c-3b94-47a9-a751-faf8f6236a42`), `Rhovanion Rampager` (HOB 82, `5ee45a5e-3650-47b3-8d31-6b1de9e27a14`), `Bothersome Noisemaker` (HOB 89, `cb25b11a-6bf5-4a9a-b60f-d4dcac3816d6`), `Goblin-town Flunkies` (HOB 100, `ccff3782-8609-494c-aeee-cd1436456dd0`), `Misty Mountains Raider` (HOB 105, `6dff14cd-b60b-48f4-9d9f-c9019b55df4c`), `Bolg of the North` (HOB 148, `7b2d2a7f-88e0-45a9-8579-a6736bcd66eb`), `Fearsome Goblin Pair` (HOB 156, `2efe2dc7-3eaa-47f6-b1ae-f974c4a8ae79`), `Goblin Plate Mail` (HOB 157, `cb982607-da37-4894-91a5-cf6307d4d703`), plus `Along the Crooked Way` (with M7) |
+| **M2 — Amass [subtype] N & `ObjectSelector::Amassed`** (built `d31d08609`) | `Azog, Moria's Ruin` (HOB 61, `135da718-affc-46ba-be57-c12c23b54dad`), `Down, Down to Goblin-town` (HOB 65, `b72e193c-e030-4936-9b79-c636eff750e1`), `Gathering of Darkness` (HOB 68, `2ce066be-e5ad-4b93-8245-1b5018990d03`), `Rage into the Valley` (HOB 79, `8651958c-3b94-47a9-a751-faf8f6236a42`), `Rhovanion Rampager` (HOB 82, `5ee45a5e-3650-47b3-8d31-6b1de9e27a14`), `Bothersome Noisemaker` (HOB 89, `cb25b11a-6bf5-4a9a-b60f-d4dcac3816d6`), `Goblin-town Flunkies` (HOB 100, `ccff3782-8609-494c-aeee-cd1436456dd0`), `Misty Mountains Raider` (HOB 105, `6dff14cd-b60b-48f4-9d9f-c9019b55df4c`), `Bolg of the North` (HOB 148, `7b2d2a7f-88e0-45a9-8579-a6736bcd66eb`), `Fearsome Goblin Pair` (HOB 156, `2efe2dc7-3eaa-47f6-b1ae-f974c4a8ae79`), `Goblin Plate Mail` (HOB 157, `cb982607-da37-4894-91a5-cf6307d4d703`), plus `Along the Crooked Way` (with M7) |
 | **M7 — Unified graveyard-departure trigger** | `Along the Crooked Way` (HOB 60, `3696d65c-fffd-4685-bb2d-e8769bf476e3`) (also unifies `fin.rs::fang()`) |
 | **M3 — Replacement-triggered reflexive occurrences** | `Head of the Hunt` (HOB 75, `3ffe34d4-72f4-4562-a948-8909b9321e59`) |
 | **M4 — `WhileSourceOnBattlefield` + `PreventDamageDealtBy`** | `Old Fat Spider Can't See Me` (HOB 50, `4a865cea-f947-4736-8ace-ba478fceeb22`) |
@@ -275,22 +275,31 @@ Checks (debug): `-p managym-engine --lib` 707 ok (7 s); `rules_tests` 301 ok
 (74 s). Deferred to CI: Engine Budget (every draw now goes through the batch
 path — unmeasured), Python suites, extension rebuild.
 
-### Slice 2 — Amass (`M2`) + unified graveyard-departure trigger (`M7`) + 12 Amass cards
+### Slice 2 — done in `d31d08609` + `32e9e314f` (`M2` + `M7` + 12 Amass cards)
 
-- **Cards unlocked (12):** `Along the Crooked Way` (HOB 60), `Azog, Moria's Ruin` (HOB 61), `Down, Down to Goblin-town` (HOB 65), `Gathering of Darkness` (HOB 68), `Rage into the Valley` (HOB 79), `Rhovanion Rampager` (HOB 82), `Bothersome Noisemaker` (HOB 89), `Goblin-town Flunkies` (HOB 100), `Misty Mountains Raider` (HOB 105), `Bolg of the North` (HOB 148), `Fearsome Goblin Pair` (HOB 156), `Goblin Plate Mail` (HOB 157).
-- **Tokens added (1):** `token.goblin_army` (`managym/cards/src/tokens.rs`).
-- **Files:**
-  - `managym/state/src/ability.rs` (`Effect::Amass`, `ObjectSelector::Amassed`, `TriggerCondition::LeavesGraveyard`).
-  - `managym/src/flow/{resolution,proposed_event,triggers,trigger_index}.rs` (`EventBinding::Amass`, `EffectFrame.amassed`, `LeavesGraveyard` matching & `Per::Object`/`Per::Batch`).
-  - `managym/src/agent/{ability_description,record_vocabulary,heuristic/knowledge}.rs`, `managym/cards/tests/cards/observability.rs`.
-  - `managym/cards/src/{tokens,fin,hob}.rs` (migrate `fin.rs::fang()` to `LeavesGraveyard { whose: You, predicate: any(), per: Batch }`), `managym/cards/tests/cards/{hob,fin}.rs`.
-- **Card test roots & focused Cargo filters:**
-  - `CARGO_BUILD_JOBS=2 cargo test -p managym-cards --test hob --test fin --test observability`
-  - `CARGO_BUILD_JOBS=2 cargo test --test rules_tests trigger`
-- **Interactions:** `Bard, King of Dale` + `Goblin Plate Mail` (two 0/0 Armies -> player picks which receives counters and equipment); `Bolg of the North` LKI + source removal + excess damage -> Amass Goblins X; `Azog, Moria's Ruin` 0-target / indestructible / 0-power creature; `Along the Crooked Way` + multi-creature graveyard exile + `Fang` batch regression; `Down, Down to Goblin-town` tapped-or-attacking exile + amass; `Rage into the Valley` draw + amass under Bard.
-- **Surfaces changed:** Native state/effects (`Effect::Amass`, `ObjectSelector::Amassed`, `TriggerCondition::LeavesGraveyard`), LLM text, heuristic knowledge, append-only learning tokens (`observability.rs`, `record_vocabulary.rs`). Complete `ChooseObject` offers under `skip_trivial`.
-- **Cache & scaling:** `TriggerIndex.graveyard_sources` already indexes graveyard-departure triggers (O(1) skip when empty); Amass adds at most one Layer-4 `AddSubtypes` continuous effect per distinct subtype added to a non-matching Army (skipped if subtype already present).
-- **Obsolete symbols deleted:** `TriggerCondition::CardsLeaveYourGraveyard` (`managym/state/src/ability.rs` and all match arms).
+Built differently from the M2 sketch: `Effect::Amass` runs in place in
+`resolution.rs`. N is locked into a requeued `Amass { count: Fixed(n) }`;
+with no Army it batches the token under the unit `EventBinding::Amass`,
+whose bind drops the requeued instruction if no Army exists afterwards.
+The Army is an ordinary `ChooseObject` (`CardPredicate::army_creature()`).
+The counters are an unbound `CounterChange` batch, and the subtype is a
+queued `ApplyContinuous { affected: Amassed, AddSubtypes }`, applied only when
+the Army lacks the subtype. `EffectFrame.amassed` backs
+`ObjectSelector::Amassed`. Two identical Bard-doubled Armies fold into one
+aliased offer (interchangeable objects), so tests read
+`offered_cards_with_aliases`. M7 is as planned:
+`GameEvent::CardsLeftGraveyard` now carries the departed graveyard
+appearances (`#[serde(skip)]`), and the token rename is
+`CardsLeaveYourGraveyard -> LeavesGraveyard`. Goblin Plate Mail uses today's
+`AttachSourceTo { what: Amassed }`; Slice 4's `Attach` rename covers it.
+Goblin-town Flunkies' Scryfall id is `ccff7382-…` (the table above says
+`ccff3782`). Down, Down to Goblin-town's chapters have no directed test; the
+generic amass test is its evidence.
+
+Checks (debug): `-p managym-engine --lib` 707 ok (45 s with build);
+`rules_tests` 301 ok (42 s); all `-p managym-cards` roots ok (40 s);
+`cargo check -p managym --features python` clean. Deferred to CI: Engine
+Budget, Python suites, extension rebuild, `scripts/verify_plan.py`.
 
 ### Slice 3 — Replacement reflexive triggers (`M3`) + source-on-battlefield prevention (`M4`) + 2 cards
 
