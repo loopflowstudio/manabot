@@ -23324,5 +23324,111 @@
     "power": "2",
     "toughness": "1",
     "type_line": "Creature — Horror"
+  },
+
+  "Necrodominance": {
+    "colors": [
+      "B"
+    ],
+    "keywords": [],
+    "mana_cost": "{B}{B}{B}",
+    "name": "Necrodominance",
+    "oracle_text": "Skip your draw step.\nAt the beginning of your end step, you may pay any amount of life. If you do, draw that many cards.\nYour maximum hand size is five.\nIf a card or token would be put into your graveyard from anywhere, exile it instead.",
+    "power": null,
+    "toughness": null,
+    "type_line": "Legendary Enchantment"
+  },
+
+  "Flesh Duplicate": {
+    "colors": [
+      "U"
+    ],
+    "keywords": [],
+    "mana_cost": "{U}{U}",
+    "name": "Flesh Duplicate",
+    "oracle_text": "You may have this creature enter as a copy of any creature on the battlefield, except it has vanishing 3 if that creature doesn't have vanishing. (A permanent with vanishing 3 enters with three time counters on it. At the beginning of your upkeep, remove a time counter from it. When the last is removed, sacrifice it.)",
+    "power": "0",
+    "toughness": "0",
+    "type_line": "Creature — Shapeshifter Rebel"
+  },
+
+  "Consign to Memory": {
+    "colors": [
+      "U"
+    ],
+    "keywords": [
+      "Replicate"
+    ],
+    "mana_cost": "{U}",
+    "name": "Consign to Memory",
+    "oracle_text": "Replicate {1} (When you cast this spell, copy it for each time you paid its replicate cost. You may choose new targets for the copies.)\nCounter target triggered ability or colorless spell.",
+    "power": null,
+    "toughness": null,
+    "type_line": "Instant"
+  },
+
+  "Mind Twist": {
+    "colors": [
+      "B"
+    ],
+    "keywords": [],
+    "mana_cost": "{X}{B}",
+    "name": "Mind Twist",
+    "oracle_text": "Target player discards X cards at random.",
+    "power": null,
+    "toughness": null,
+    "type_line": "Sorcery"
+  },
+
+  "Root Maze": {
+    "colors": [
+      "G"
+    ],
+    "keywords": [],
+    "mana_cost": "{G}",
+    "name": "Root Maze",
+    "oracle_text": "Artifacts and lands enter tapped.",
+    "power": null,
+    "toughness": null,
+    "type_line": "Enchantment"
+  },
+
+  "Austere Command": {
+    "colors": [
+      "W"
+    ],
+    "keywords": [],
+    "mana_cost": "{4}{W}{W}",
+    "name": "Austere Command",
+    "oracle_text": "Choose two —\n• Destroy all artifacts.\n• Destroy all enchantments.\n• Destroy all creatures with mana value 3 or less.\n• Destroy all creatures with mana value 4 or greater.",
+    "power": null,
+    "toughness": null,
+    "type_line": "Sorcery"
+  },
+
+  "Eye of Ugin": {
+    "colors": [],
+    "keywords": [],
+    "mana_cost": "",
+    "name": "Eye of Ugin",
+    "oracle_text": "Colorless Eldrazi spells you cast cost {2} less to cast.\n{7}, {T}: Search your library for a colorless creature card, reveal it, put it into your hand, then shuffle.",
+    "power": null,
+    "toughness": null,
+    "type_line": "Legendary Land"
+  },
+
+  "Splinter Twin": {
+    "colors": [
+      "R"
+    ],
+    "keywords": [
+      "Enchant"
+    ],
+    "mana_cost": "{2}{R}{R}",
+    "name": "Splinter Twin",
+    "oracle_text": "Enchant creature\nEnchanted creature has \"{T}: Create a token that's a copy of this creature, except it has haste. Exile that token at the beginning of the next end step.\"",
+    "power": null,
+    "toughness": null,
+    "type_line": "Enchantment — Aura"
   }
 }
