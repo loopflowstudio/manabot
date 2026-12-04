@@ -74,6 +74,14 @@ Pass 3 complete in `50757ea2b`. `docs/training.md` explains the exact-deck limit
 
 Pass 4 complete in `45bbedcc0`. The milestone requires its policy record and identifies corrupt lookup buffers. The public API check passed in 1.24s, acceptance passed 134 tests in 54.54s on Torch and MLX, and verification scoped to `da5de4e68` passed 256 tests in 43.77s including the training run record tests.
 
+Pass 5 (next): sync `origin/main` and make the default path record its policy.
+`f522d5796` (MTG-694, after the last review) set `checkpoint_learner=True` by
+default, so record-less milestones are what every run from `main` writes until
+this lands. Resolve conflicts in `docs/training.md` and
+`tests/training/test_warm_fork.py`; rewrite the refused-file message; prove the
+resume backfill writes a recorded milestone. Teaches whether MTG-694's forks
+pass unchanged through the recorded reader.
+
 ## Done when
 
 - A learner milestone written before an additive column, sized-reading or
@@ -99,20 +107,39 @@ uv run --extra dev pytest \
 
 ## Concept review
 
-Concept review of `ce31ae19c` (`scratch/concept-review.html`, 2026-12-03):
-the four earlier targets hold (one construction path via `policy_from_arrays`
-→ `create_policy`; `RowBinding` moves EMA and moments; `resume_buffers` and
-rolling saves untouched; the `play_route` test compares against
-`backend.load_policy` of the sibling raw file). Pass 4 implements its four
-findings. `AdmittedLearner` requires a checkpoint, both training entry points
-pass it explicitly, and the fork validates stored buffers against their own
-digests. The refusal tests exercise both a record-less milestone and changed
-buffer bytes with the original digests.
+Concept review of `4c5dfaf13` (`scratch/concept-review.html`, 2026-12-03): the
+four pass-4 findings are met (policy record required, `AdmittedLearner`,
+digest-checked buffers with their own message, explicit `checkpoint=`). Concepts
+line up on this branch; the mismatch is `main` after MTG-694.
 
-The shared header repeats model settings, observation settings and readings
-from the nested policy record. Admission compares those copies and verifies
-buffer bytes against the shared header's digests. Milestones and rolling saves
-both use `write_learner`.
+## Review targets
+
+1. Branch is synced with `origin/main` (includes `f522d5796`);
+   `checkpoint_learner=True` stays the default and default milestones are
+   written by `export_learner_milestone` with the policy record.
+2. `docs/training.md` tells one story: drop "A fork requires matching model and
+   observation settings, input readings and lookup-buffer digests", "The learner
+   file omits lookup buffers and is smaller…", and "Older milestones with a
+   learner file from an explicit opt-in are already available for forks"; the
+   disk figure includes lookup buffers (~11.6 MB per milestone).
+3. MTG-694's tests that fork from a default milestone fork from one this
+   branch's exporter wrote; a resumed-parent test shows the backfill milestone
+   carries a policy record and forks warm.
+4. Refusing a record-less milestone says the situation in one sentence: written
+   before milestones recorded their policy, so it cannot be bound to the current
+   catalog; start from the sibling `NNNNNNNN-raw.safetensors` with
+   `warmup_updates` (`manabot/training/state/learner_checkpoint.py:228`), same test.
+5. Acceptance command above passes, plus MTG-694's added tests.
+
+Decision for review (headless, Q4/review Q1 → 1a): keep refusing record-less
+milestones; land before the next parent launch from `main`. Passed over: the
+exact-match path with a `# compatibility: remove in 0.4.0` marker for a
+few-hours window. Reading the sibling raw file's record was passed over because
+an Etude input stages one file.
+
+Left alone (review notes, no fix): duplicated model/readings/digests between
+the shared header and nested policy record (keeps `write_learner` one function);
+the second shape check in `restore_pretrained_learner`.
 
 ## Deferred findings
 

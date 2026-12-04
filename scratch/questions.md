@@ -21,3 +21,9 @@
    **no** (concept review recommendation): refuse them and point at the
    sibling raw policy with `warmup_updates`. If yes, keep the exact-match path
    tagged `# compatibility: remove in 0.4.0`.
+
+5. **(Review of `4c5dfaf13`) Has a parent been launched from `main` since
+   `7b115505f` whose earlier record-less milestones must fork warm?** Now more
+   likely: `f522d5796` made milestones default. Assumed **no** (refuse, land
+   before next launch); yes restores the exact-match path with a removal marker.
+   Q3 cost note: buffers add ~5% to a 250 MB recipe-size milestone.
