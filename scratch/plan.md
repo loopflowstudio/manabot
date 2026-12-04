@@ -76,9 +76,45 @@ from `1da9cd3ef`. R17 rebuilt the extension and verified all upstream ledger
 entries, the three Scene retirements, the champion fixture, the pinned pilot
 and mixed replay. [Evidence](questions.md#r17-verification)
 
-Done when 1–10 are met with the SMALL and MEDIUM evidence. The next step is
-compress. v11 is the frontier default. CUDA timing of the batched scorer and
-an equal-time training comparison are deferred.
+Review `31eaa5ed2` (page `scratch/concept-review.html`) met all three R17
+targets: ledger integrated and extension rebuilt, champion vocabulary binds,
+pinned pilot / mixed replay / public contract pass.
+
+## R18 one owner for disclosed unseen counts (next pass)
+
+Review `31eaa5ed2` finding (Fix here): Scene's pool tally
+(`managym/src/scene/objects.rs:77-90`) and v11's
+`Observation::unseen_counts` (`managym/src/agent/observation.rs:1482-1502`)
+both compute which copies of a disclosed deck remain unseen. The review found
+they agree per printing on Gather the White Lotus (scry), Bushwhack (search),
+Manifest Dread and Secret of Bloodbending positions, so this is a
+simplification, not a behavior fix. Choice (headless, recommended; for
+review): put the per-owner count on `VisibleObjects`
+(`managym/src/flow/selection_sampling.rs`) and have both callers read it;
+alternative of Scene building a whole v11 observation was passed over because
+it adds work to every decision and couples the families. The raw
+`unseen_objects` stays for hidden-world sampling (needs physical objects and
+pins).
+
+## Review targets
+
+1. One native function on `VisibleObjects` returns disclosed unseen counts by
+   printing per owner; `Observation::unseen_counts` and Scene's pool nodes
+   both read it, and the Scene-side tally loop is gone.
+2. Absent (closed decklist) and empty (entitled viewer searching, Bushwhack)
+   pools stay distinct; Scene pool-row order and the face-down no-identity
+   case (`scene/tests.rs::concealed_manifest_has_the_same_scene_for_different_printings`)
+   are unchanged; remembered-hand copies are discounted once (Bloodbending: 29,
+   not 13).
+3. A directed test compares both readers' per-printing counts at the four live
+   positions above (scry, search, manifest, hand control); the pinned pilot
+   and `flow/resolution_tests.rs::own_ordered_library_top_survives_hidden_world_sampling`
+   still pass; debug Rust checks per CLAUDE.md.
+
+After R18: Done when 1–10 are met with the SMALL and MEDIUM evidence; the next
+step is compress. v11 stays the frontier default. CUDA timing of the batched
+scorer and an equal-time training comparison are deferred (research outcome,
+not this Task).
 
 ## Outcome
 

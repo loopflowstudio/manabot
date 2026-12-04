@@ -1340,3 +1340,11 @@ locked MLX 0.32.4 build. The R16 retained-run results are recorded above.
 `uv run --no-sync python scripts/verify_plan.py run --base 5651d6a4e3570832d3c7c0c836b4b072cf3f2c39`
 selected zero checks because the sync made no source diff from the pass start.
 The checks above ran directly on the rebuilt checkout. Rental spend was USD 0.
+
+## R18 shared unseen counts (realign, 2026-12-03)
+
+Review `31eaa5ed2` Q1: should both families read the disclosed pool from one
+native calculation? Taken as recommended (headless): yes, a per-owner count on
+`VisibleObjects`, keeping both encodings and the sampler's object identities.
+Alternative (Scene builds a v11 observation) passed over for per-decision cost
+and family coupling. Reversible; flagged for ship-review.
