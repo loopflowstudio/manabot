@@ -1,1 +1,1 @@
-Use one 98% confidence threshold and top two at internal PUCT nodes. Spend the available games on fresh deal pairs. Select finalists at width 64 before any conditional champion confirmation.
+Use one filtered tree arm to isolate interior branching. Retain top two offers, or only the highest at 98% confidence. Both trees search all nonforced roots in two shared physical worlds. Start at 128 native Commands with a 24-ply ceiling, then match the incumbent's measured mean decision time. Rank finalists at width 64 and reserve fresh deals for the three direct duels.

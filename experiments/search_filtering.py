@@ -1,7 +1,8 @@
 """Paired TLA games with frozen root gates and interior search policies.
 
-Etude seats carry the actual allocation. Flat search uses the native physical
-rollout evaluator. PUCT plugs the same frozen model into its leaf interface.
+Etude seats carry the actual allocation. Both search families evaluate the same frozen model on batched physical
+worlds. Flat rollouts sample one continuation at each ply. The tree expands
+complete sibling groups and backs up the mirror policy at each chooser.
 The game record, decision timings and score travel with each verified deal.
 """
 
@@ -13,6 +14,8 @@ from hashlib import sha256
 from itertools import islice, product
 import os
 from pathlib import Path
+import platform
+import subprocess
 from time import perf_counter
 from typing import Literal
 from uuid import uuid4
@@ -40,8 +43,7 @@ from manabot.infra.provenance import source_bundle_sha256
 from manabot.model.world import validate_agent_setup
 from manabot.policy.game_input import game_input
 from manabot.recipes.tla_trophy_pools import corpus_input, corpus_path
-from manabot.sim.search.branch import BranchSession
-from manabot.sim.search.puct import LeafEvaluation, determinized_puct, mix_seed
+from manabot.sim.search.mirror_tree import mirror_tree
 import managym
 from managym.decision import DecisionFrame
 from managym.policy import encode_policy_observations
@@ -60,7 +62,7 @@ from managym.search import (
 )
 
 type Interior = Literal["plain", "floor", "top2", "mass95", "sharp"]
-type Gate = Literal["floor", "confidence"]
+type Gate = Literal["floor", "confidence", "none"]
 ARENA = "tla-search-filtering"
 INTERIORS: tuple[Interior, ...] = ("plain", "floor", "top2", "mass95", "sharp")
 
@@ -81,7 +83,7 @@ class Arm(BaseModel, frozen=True, extra="forbid"):
     budget: int = Field(default=32, gt=0)
 
 
-RAW = Arm(method="raw")
+RAW = Arm(method="raw", gate="none")
 CONTROL = Arm(method="flat", gate="floor", root_floor=0.01)
 
 
@@ -96,8 +98,10 @@ def screen() -> dict[str, Arm]:
             )
             for interior, depth in product(INTERIORS, (12, 24))
         },
-        "tree-plain": Arm(method="tree"),
-        "tree-top2": Arm(method="tree", interior="top2"),
+        "mirror-full": Arm(method="tree", gate="none", depth=24, budget=128),
+        "mirror-top2": Arm(
+            method="tree", gate="none", interior="top2", depth=24, budget=128
+        ),
     }
 
 
@@ -133,41 +137,13 @@ def predict(
 
 
 @dataclass(frozen=True)
-class TreeEvaluator:
-    model: PolicyEvaluator
-    root: FloatArray
-    interior: Literal["plain", "top2"]
-
-    def root_priors(
-        self, observation: managym.Observation | None, *, action_count: int
-    ) -> FloatArray:
-        if len(self.root) != action_count:
-            raise ValueError("determinization changed root offers")
-        return self.root
-
-    def evaluate(
-        self,
-        env: managym.Env,
-        observation: managym.Observation,
-        *,
-        root_player: int,
-        node_player: int,
-        seed: int,
-        max_steps: int,
-        branch_session: BranchSession | None = None,
-    ) -> LeafEvaluation:
-        prior, signed = predict(self.model, observation)
-        value = signed if node_player == root_player else -signed
-        return LeafEvaluation(interior_prior(prior, self.interior), (value + 1) / 2)
-
-
-@dataclass(frozen=True)
 class Choice:
     action: int
     reason: str
     branches: int = 0
     depth: int = 0
     commands: int = 0
+    mean_leaf_ply: float = 0.0
 
 
 def flat_choice(
@@ -182,7 +158,7 @@ def flat_choice(
     if arm.gate == "floor":
         if np.count_nonzero(prior >= 0.01) <= 1:
             return Choice(int(prior.argmax()), "floor-skip")
-    elif prior.max() >= 0.98:
+    elif arm.gate == "confidence" and prior.max() >= 0.98:
         return Choice(int(prior.argmax()), "confidence-skip")
     if len(actions) == 1:
         return Choice(actions[0], "single-retained")
@@ -224,6 +200,7 @@ def flat_choice(
         result.commands.size,
         int(result.commands.max()),
         int(result.commands.sum()),
+        float(result.commands.mean()),
     )
 
 
@@ -249,26 +226,54 @@ def choose(
     elif arm.method == "flat":
         choice = flat_choice(arm, env, prior, model, seed, check)
     else:
-        if arm.interior not in ("plain", "top2"):
-            raise ValueError("unknown PUCT interior policy")
-        tree = determinized_puct(
+        frame = DecisionFrame.from_json(env.semantic_decision_frame_json())
+        samples = physical_search_worlds(
             env,
-            simulations=arm.budget,
-            worlds=2,
+            frame,
+            env.semantic_viewer_state_hash(frame.actor),
             seed=seed,
-            root_observation=obs,
-            evaluator=TreeEvaluator(model, prior, arm.interior),
-            deadline=deadline,
+            check=check,
         )
-        leaders = np.flatnonzero(tree.visit_counts == tree.visit_counts.max())
-        action = int(leaders[np.argmax(tree.q_values[leaders])])
-        # One native Command per newly expanded node. World roots cost no Command.
+        worlds = [w.snapshot for w in islice(samples, 2)]
+
+        def evaluate(
+            batch: managym.ObservationBatch,
+        ) -> tuple[list[FloatArray], np.ndarray]:
+            logits, values = forward(model, batch)
+            return policy_probabilities(logits, batch.action_counts), values
+
+        def interior(p: FloatArray) -> FloatArray:
+            if arm.interior == "plain":
+                return p
+            if arm.interior != "top2":
+                raise ValueError("unknown mirror tree interior rule")
+            if p.max() >= 0.98:
+                weights = np.zeros_like(p)
+                weights[p.argmax()] = 1
+                return weights
+            return interior_prior(p, "top2")
+
+        tree = mirror_tree(
+            worlds,
+            prior,
+            model.policy.observation_space.layout,
+            evaluate,
+            interior,
+            depth=arm.depth,
+            budget=arm.budget,
+            seed=seed,
+            restore=managym.RestoreOptions._rollout(),
+            skip_trivial=worlds[0].skip_trivial,
+            include_own=worlds[0].decision_memory_include_own,
+            check=check,
+        )
         choice = Choice(
-            action,
+            sample_search_target(tree.policy, seed=seed),
             "search",
-            tree.simulations,
-            tree.max_depth,
-            tree.tree_nodes - tree.worlds,
+            len(worlds) * len(prior),
+            tree.deepest_ply,
+            tree.commands,
+            tree.mean_leaf_ply,
         )
     check()
     elapsed = perf_counter() - started
@@ -277,6 +282,7 @@ def choose(
         "reason": choice.reason,
         "branches": choice.branches,
         "deepest_ply": choice.depth,
+        "mean_leaf_ply": choice.mean_leaf_ply,
         "simulated_commands": choice.commands,
         "offers": len(prior),
         "selected_prior": float(prior[choice.action]),
@@ -335,6 +341,7 @@ def play(match: Match[FilteringDeal]) -> Result:
         env = managym.Env(seed=deal.seed, skip_trivial=True, **options)
         record = out / f"leg-{leg}.jsonl"
         counts = [0, 0]
+        game_started = perf_counter()
         with closing(
             ScalarCapture(
                 deal.seed, games_path=record, failure_directory=out, **options
@@ -346,7 +353,11 @@ def play(match: Match[FilteringDeal]) -> Result:
                 for revision in range(pairing.max_commands):
                     actor = obs.agent.player_index
                     seat = actor ^ (leg % 2)
-                    seed = mix_seed(mix_seed(deal.seed, actor), counts[actor])
+                    seed = int(
+                        np.random.SeedSequence(
+                            [deal.seed, actor, counts[actor]]
+                        ).generate_state(1, dtype=np.uint64)[0]
+                    )
                     counts[actor] += 1
                     action, stats = choose(arms[seat], policy, env, obs, seed)
                     decisions.append(
@@ -376,6 +387,7 @@ def play(match: Match[FilteringDeal]) -> Result:
             raise ValueError(f"leg {leg} failed replay: {replay.stop}")
         blob = record.read_bytes()
         records.append(blob)
+        game_seconds = perf_counter() - game_started
         for seat in (0, 1):
             score = (
                 0.5
@@ -388,13 +400,18 @@ def play(match: Match[FilteringDeal]) -> Result:
                     "game": leg,
                     "deal": deal.seed,
                     "score": score,
+                    "game_seconds": game_seconds,
                     "arm": match.players[seat].name,
                     "opposing_arm": match.players[1 - seat].name,
                     "valid": True,
                     "replay_sha256": sha256(blob).hexdigest(),
                 }
             )
-    hardware: str = device
+    hardware = platform.machine()
+    if platform.system() == "Darwin":
+        hardware = subprocess.check_output(
+            ["sysctl", "-n", "machdep.cpu.brand_string"], text=True
+        ).strip()
     if device == "cuda":
         import torch
 
@@ -408,7 +425,7 @@ def play(match: Match[FilteringDeal]) -> Result:
 
 class Finalists(BaseModel, extra="forbid"):
     flat: str
-    tree: Literal["tree-plain", "tree-top2"]
+    tree: Literal["mirror-full", "mirror-top2"]
     # Best filtered flat arm supplies one rule to compare at both horizons.
     interior: Literal["floor", "top2", "mass95", "sharp"]
     budgets: dict[str, int] = Field(strict=True)
@@ -419,7 +436,8 @@ class Finalists(BaseModel, extra="forbid"):
             [
                 (self.flat, "incumbent"),
                 (self.tree, self.flat),
-                ("tree-top2", "tree-plain"),
+                (self.tree, "incumbent"),
+                ("mirror-top2", "mirror-full"),
             ]
         )
         pairs.extend((f"flat-{self.interior}-{d}", f"flat-plain-{d}") for d in (12, 24))
@@ -429,10 +447,11 @@ class Finalists(BaseModel, extra="forbid"):
 def eval_jobs(state: ExperimentState) -> list[EvalJob]:
     from experiments.search_filtering import play
 
+    checkpoint_name = os.environ.get("MANABOT_FILTER_CHECKPOINT", "width64")
     checkpoint: CheckpointRef = {
         "width64": GPU_CHECKPOINT,
         "champion": CHAMPION_CHECKPOINT,
-    }[os.environ.get("MANABOT_FILTER_CHECKPOINT", "width64")]
+    }[checkpoint_name]
     precision = "bf16" if checkpoint == CHAMPION_CHECKPOINT else "float32"
     arms = screen()
     selection = os.environ.get("MANABOT_FILTER_BUDGETS")
@@ -452,7 +471,7 @@ def eval_jobs(state: ExperimentState) -> list[EvalJob]:
         if finalists.budgets.keys() != names:
             raise ValueError(f"expected calibrated budgets for {sorted(names)}")
         for name, budget in finalists.budgets.items():
-            if budget < (2 if arms[name].method == "tree" else 1):
+            if budget < 1:
                 raise ValueError(f"invalid allocation for {name}")
             arms[name] = arms[name].model_copy(update={"budget": budget})
         if calibration:
@@ -475,7 +494,7 @@ def eval_jobs(state: ExperimentState) -> list[EvalJob]:
                 held_out_deal(i, precision).model_dump() | {"calibration": calibration}
             ),
             games=1,
-            tags=(phase,),
+            tags=(phase, f"{checkpoint_name}-{phase}"),
         )
         for i, (first, second) in product(indices, pairs)
     )
@@ -499,8 +518,8 @@ def eval_jobs(state: ExperimentState) -> list[EvalJob]:
             play=play,
             workers=1,
             inputs=(corpus_input(),),
-            setup=machine_setup(" --extra artifacts --extra evaluation"),
-            extras=("artifacts", "evaluation"),
+            setup=machine_setup(" --extra artifacts --extra evaluation --extra mlx"),
+            extras=("artifacts", "evaluation", "mlx"),
             max_hours=4,
             max_usd=Decimal("7"),
             max_attempts=1,
@@ -512,14 +531,18 @@ def report() -> Report:
     return Report(
         evals=tuple(
             Matrix(
-                title=title,
+                title=f"{model} {title}",
                 rows="arm",
                 columns="opposing_arm",
-                matches=Matches(tag=phase),
+                matches=Matches(tag=f"{checkpoint}-{phase}"),
+            )
+            for checkpoint, model in (
+                ("width64", "Width 64"),
+                ("champion", "Width 384"),
             )
             for phase, title in (
-                ("screen", "Fixed-budget screening"),
-                ("confirmation", "Fresh-deal confirmation"),
+                ("screen", "fixed-budget screening"),
+                ("confirmation", "fresh-deal confirmation"),
             )
         ),
         score=Score(
