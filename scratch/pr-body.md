@@ -29,5 +29,6 @@ The full CUDA report is `experiments/reports/eval_throughput.md`.
 
 - Champion outputs are not identical to the padded layout. Legal logits differed by up to 0.125, above the 0.001 gate used for the width-64 check. Critic values stayed under the 0.01 gate. The same maxima appeared when the rows were regrouped through the padded profile, so the gap comes from the layout numerics, not from batching. The gap is unresolved.
 - CPU and MPS layouts are the table's existing choices; this PR does not time them. MLX timings are local and small (≤64 rows per forward, one attention layer).
+- On MLX in bf16 at w160, the learner loss with bucketed shapes differs from the padded reference by 0.031, above the 0.01 gate; unbucketed it is 0.0083. Logits and values pass for every layout. The existing batched entry behaves the same, so the gap predates this table and is left for its own investigation.
 - CUDA training-update timings with the shared collection forward are not measured here.
 - Experiments that compare against older padded-era records should pass `--layout padded` for a reference run.
