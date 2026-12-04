@@ -1,59 +1,51 @@
-at: 8372646b8b1641e39a9003633d02008d4fa537e0
+at: 4c64c5bf7fdf605fb856bd5ca7a1d46959c7788c
 first:
-  - path: docs/academy.md
-    why: Search budgets, prior floor and deadline behavior
   - path: experiments/reports/search_sweep.md
-    why: Measured GPU preset and paired beta scores
+    why: Measured latency, paired strength and recommended budgets
+  - path: docs/academy.md
+    why: Search controls, pruning and deadline behavior
   - path: docs/evaluation.md
-    why: Registering search budgets for paired deals
+    why: Registering a search seat for paired deals
   - path: managym/search.py
-    why: Budget resolution, staged decisions and receipt identity
-  - path: manabot/sim/search/local_update_receipt.py
-    why: Budget serialization and historical receipt compatibility
-  - path: academy/ui/src/lib/search.ts
-    why: Budget parsing and saved Academy settings
-  - path: academy/ui/src/lib/components/SearchControl.svelte
-    why: Quick, Thorough and Custom rollout budgets
-  - path: academy/ui/src/lib/socket.svelte.ts
-    why: Restoring stored settings when reconnecting
-  - path: manabot/sim/policy_provider.py
-    why: Checkpoint admission and CUDA compaction identity
-  - path: manabot/backends/inference.py
-    why: Shared signed-outcome evaluator and device precision
-  - path: manabot/eval/search_seat.py
-    why: Physical roots and target sampling for paired seats
-  - path: manabot/eval/vector.py
-    why: Pooling waiting decisions and committing replayable Commands
-  - path: manabot/sim/search/local_update.py
-    why: Compact vector rollouts and full audited receipts
+    why: Shared budgets, native rollout clocks and staged decisions
   - path: managym/policy.py
     why: Batched policy contract and complete legal offers
+  - path: manabot/sim/search/local_update_receipt.py
+    why: Seeded world allocation and historical receipt serialization
+  - path: manabot/backends/inference.py
+    why: Evaluator masks actions and bounds signed outcomes
+  - path: manabot/sim/policy_provider.py
+    why: Checkpoint admission and CUDA compaction identity
+  - path: manabot/eval/search_seat.py
+    why: Physical worlds and target sampling for paired seats
+  - path: manabot/eval/vector.py
+    why: Pooled decisions and replayable Commands
+  - path: manabot/sim/search/local_update.py
+    why: Compact vector rollouts and full audited receipts
   - path: managym/src/agent/vector_env/slots.rs
     why: Loading snapshots before the first deal
   - path: experiments/search_sweep.py
-    why: Profiler totals, Command traces and paired schedule
+    why: Profiled decisions, Command traces and paired schedule
   - path: manabot/infra/profiler.py
     why: Nested wall clocks and device totals
   - path: manabot/backends/torch/placement.py
     why: Transfer, execution, synchronization and readback timings
   - path: manabot/backends/torch/arrays.py
     why: Slab transfers shared with the unpinned comparison
-  - path: scripts/bench_local_update.py
-    why: Comparing receipt evidence on seeded openings
-  - path: manabot/sim/registration.py
-    why: Admission of physical-deal registrations
-  - path: managym/academy/analysis.py
-    why: Offer estimates from each next chooser's view
+  - path: academy/ui/src/lib/search.ts
+    why: Admitting current and saved Academy settings
+  - path: academy/ui/src/lib/components/SearchControl.svelte
+    why: Quick, Thorough and Custom rollout budgets
   - path: academy/ui/src/lib/board/replay.ts
     why: Recorded rollout totals and searched offers
+  - path: tests/semantic/test_policy_search.py
+    why: Constructor compatibility, prior-floor identity and deadlines
   - path: tests/eval/test_vector_eval.py
     why: Academy and arena search parity after pruning
-  - path: tests/semantic/test_policy_search.py
-    why: Prior-floor identity, deadlines and live authority
   - path: tests/eval/test_search_sweep.py
     why: Compaction identities and profiler-backed timing receipts
   - path: tests/sim/test_rollout_values.py
-    why: Command trace parity across threads and chunks
+    why: Command parity across threads and chunks
   - path: tests/sim/test_local_update.py
     why: Compact and full receipts and historical config identity
   - path: experiments/data.manifest.json
