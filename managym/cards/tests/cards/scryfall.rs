@@ -186,7 +186,7 @@ fn fra_booster_pool_combines_its_set_with_exactly_the_special_guests_sheet() {
     assert_eq!(fra.len(), 285);
     assert!(guests.is_disjoint(fra));
     assert!(guests.is_subset(spg));
-    let expected = fra.union(&guests).copied().collect::<BTreeSet<_>>();
+    let expected = fra | &guests;
     assert_eq!(cards_in_booster("fra").unwrap(), &expected);
 }
 

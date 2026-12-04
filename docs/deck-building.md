@@ -216,20 +216,15 @@ entries, or lists larger than 1,000 cards. Each name must resolve to an
 eligible world definition. An invalid name raises `ValueError` identifying
 the card. Pass card names in a sequence, even for a single card.
 
-`Limited.of_boosters` returns the supported cards of each set's Play
-Boosters, bonus sheets included. Pass the host set code. For example,
-`["tla"]` includes the 61 TLE Source Material cards, `["fdn"]` includes the
-276 Foundations Play Booster cards plus the 10 Foundations Special Guests
-(SPG, 286 cards total), `["fra"]` includes all 285 main-set Reality Fracture
-cards plus the 10 Reality Fracture Special Guests (295 cards total), and
-`["stx"]` includes supported Mystical Archive cards. Standalone `spg` has no
-booster index.
+Pass the host set code to `Limited.of_boosters` to include its indexed bonus
+sheets. For example, `["fra"]` includes all 285 Reality Fracture cards and
+10 Special Guests (295 total). `["fdn"]` includes 276 Foundations Play Booster
+cards and 10 Special Guests (286 total). `["tla"]` includes the 61 TLE Source
+Material cards, and `["stx"]` includes supported Mystical Archive cards.
 
-Some sets have no booster index yet, including `sos`, `hob`, `msh`, `tmt`,
-and `trk`; `of_boosters` raises `ValueError` for them. Use `Limited(cards)`
-with a verified card list for those environments. The bonus sheet pairings
-and the rule that decides which sets are indexed are in
-[limited_sheets.py](../scripts/cards/limited_sheets.py).
+Standalone `spg` and unindexed sets such as `sos`, `hob`, `msh`, `tmt`, and
+`trk` raise `ValueError`. Use `Limited(cards)` with a verified card list for
+those environments. See the [booster membership rules](../scripts/cards/limited_sheets.py).
 
 `Constructed.of_sets` uses all supported printings in the listed sets,
 including reprints such as *Lightning Strike* in TLA. It takes the same
@@ -242,7 +237,7 @@ also pass `pools=` or `pool=` to the format's methods.
 
 ```python
 tla_limited = Limited.of_boosters(["tla"])
-fra_limited = Limited.of_boosters(["fra"])  # 295 cards (285 main-set + 10 SPG)
+fra_limited = Limited.of_boosters(["fra"])
 tla_constructed = Constructed.of_sets(["tla"], max_copies=1)
 assert tla_limited.issues({"Force of Negation": 1, "Island": 39}) == []
 assert fra_limited.issues({"Necrodominance": 1, "Swamp": 39}) == []

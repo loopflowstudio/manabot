@@ -182,3 +182,6 @@ Academy while keeping the existing local logging and supported dependency range.
 - Scope the printing refresh to the FRA memberships. The December 4 snapshot
   adds 28 unrelated memberships and changes reprint metadata under both
   generator versions. Keep those changes for a separate catalog refresh.
+- The Rust catalog test checks exact FRA membership. The Python test uses
+  the public format to count 295 cards, admit a pool-backed deck containing
+  Ajani Resolute and Necrodominance, and reject Force of Negation.
