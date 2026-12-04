@@ -4656,9 +4656,12 @@ impl Game {
         // A layer-1 copy shows the copied printing with no transforming
         // faces, so its cost is the copied mana cost. Reading it in place
         // avoids materializing the copiable object on this hot path.
+        let Ok(appearance) = self.state.object(object) else {
+            return self.state.entry_object(object).mana_value_with_x(0);
+        };
         let cost = match self.state.effects.copy_on(object) {
             Some((values, _)) => values.definition.printed.mana_cost.as_ref(),
-            None => self.state[object].mana_value_cost(),
+            None => appearance.mana_value_cost(),
         };
         debug_assert_eq!(cost, self.copiable_object(object).mana_value_cost());
         let Some(cost) = cost else {

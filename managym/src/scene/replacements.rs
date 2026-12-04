@@ -1,7 +1,8 @@
 //! Public event proposals and the choices that must finish before they commit.
 use super::{
     answer, choices::unsupported, instructions::effect_program, literal, number, program,
-    AnswerLabel, AskTerm, EdgeKind, EventWord, Program, Projection, SceneReadError, TextTerm, Word,
+    AnswerLabel, AskTerm, EdgeKind, EventWord, NodeData, Program, Projection, SceneReadError,
+    TextTerm, Word,
 };
 use crate::{
     agent::action::Action,
@@ -145,11 +146,9 @@ impl Projection<'_> {
         if let Some(&node) = self.cards.get(&object) {
             return Some(node);
         }
-        let definition = self
-            .game
-            .visible_reference(object, self.viewer)
-            .definition?;
-        let node = self.reference_node(Some(definition));
+        let reference = self.game.visible_reference(object, self.viewer);
+        reference.definition?;
+        let node = self.reference_node(object, reference);
         self.cards.insert(object, node);
         Some(node)
     }
@@ -168,13 +167,11 @@ impl Projection<'_> {
         if let Some(&node) = self.cards.get(&object) {
             return Some(node);
         }
-        let definition = self
-            .game
-            .state
-            .entry_object(object)
-            .definition_id
-            .catalog_id();
-        let node = self.reference_node(definition.map(|d| d.0));
+        let node = self.node(
+            NodeData::Object(self.live_frame(object)),
+            Some(self.game.state.entry_object(object).definition_id),
+            Vec::new(),
+        );
         self.cards.insert(object, node);
         Some(node)
     }
@@ -448,7 +445,7 @@ impl Projection<'_> {
             };
             let entrant = view
                 .move_subject(*object_id, *from, *to, entry)
-                .unwrap_or_else(|| view.reference_node(None));
+                .unwrap_or_else(|| view.reference_node(*object_id, Default::default()));
             let terms = match &question.decision {
                 Decision::ChooseEntryValue { question, .. }
                 | Decision::NameCard {

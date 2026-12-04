@@ -167,7 +167,7 @@ impl<'game> Projection<'game> {
                 x: cast.x.into(),
                 zone: ZoneType::Stack as i32 + 1,
                 viewer_owns: (card.owner == self.viewer).into(),
-                ..ObjectNode::default()
+                ..self.printed_frame(face, player, cast.x)
             },
             definition,
             cast.profile,
@@ -589,7 +589,7 @@ impl<'game> Projection<'game> {
             if reference == Default::default() {
                 return None;
             }
-            self.reference_node(reference.definition)
+            self.reference_node(object, reference)
         };
         self.context.push((role, node));
         Some(node)
@@ -993,24 +993,10 @@ impl<'game> Projection<'game> {
                     literal(Some(TextTerm::Discard.word()), draw.clone()),
                     Some(view.card(*object)?),
                 ),
-                // Only a published retrieval for the owner grants this outside-game join.
-                Action::LearnTakeLesson { object, player } if *player == view.viewer => {
-                    let state = &view.game.state;
-                    let card = state.card_id(*object).ok_or_else(|| unsupported(action))?;
-                    let node = view.node(
-                        NodeData::Object(ObjectNode {
-                            zone: 0,
-                            viewer_owns: 1,
-                            ..ObjectNode::default()
-                        }),
-                        Some(state.cards[card].definition),
-                        Vec::new(),
-                    );
-                    (
-                        literal(Some(TextTerm::LearnTakeLesson.word()), hand.clone()),
-                        Some(node),
-                    )
-                }
+                Action::LearnTakeLesson { object, .. } => (
+                    literal(Some(TextTerm::LearnTakeLesson.word()), hand.clone()),
+                    Some(view.card(*object)?),
+                ),
                 Action::Decline { .. } => {
                     (literal(Some(TextTerm::Decline.word()), Vec::new()), None)
                 }
@@ -1315,18 +1301,7 @@ impl<'game> Projection<'game> {
                     for (rank, &object) in object_ids[..*next].iter().enumerate() {
                         // Bottom-order offers omit cards already placed in the
                         // draft. The chooser inspected those same exact cards.
-                        let card = if let Some(&card) = self.cards.get(&object) {
-                            card
-                        } else {
-                            let record = &self.game.state[object];
-                            let card = self.zone_card(
-                                ZoneType::Library,
-                                record.owner,
-                                Some(record.definition_id),
-                            );
-                            self.cards.insert(object, card);
-                            card
-                        };
+                        let card = self.live_card(object, Some(ZoneType::Library));
                         self.edge(node, card, answer(AnswerLabel::Order)).slot = rank;
                     }
                     return self.select_cards(actions, Program::new(), None);
@@ -1661,7 +1636,7 @@ impl<'game> Projection<'game> {
                 Decision::AttachOnEntry { aura, .. } => {
                     let holder = self
                         .replacement_object(*aura)
-                        .unwrap_or_else(|| self.reference_node(None));
+                        .unwrap_or_else(|| self.reference_node(*aura, Default::default()));
                     self.ask_on(holder);
                     self.ask_term = Some(AskTerm::AttachedTo);
                     return self.target_offers(actions);
@@ -1685,7 +1660,7 @@ impl<'game> Projection<'game> {
                         let object = game.state.object_of(cards[*mode]);
                         let node = view
                             .replacement_object(object)
-                            .unwrap_or_else(|| view.reference_node(None));
+                            .unwrap_or_else(|| view.reference_node(object, Default::default()));
                         Ok((Vec::new(), Some(node)))
                     });
                 }

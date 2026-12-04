@@ -10,7 +10,7 @@ from manabot.semantic.learning import TOKEN_KINDS
 from manabot.verify.scene_modes import choose
 from manabot.verify.text_observation import reset_to_first_main
 import managym
-from managym._managym import _scene as observe
+from managym._managym import _Scene, _scene as observe
 from managym.experience_projection import definition_names
 from tests.fixtures.scene_nodes import (
     about,
@@ -27,11 +27,35 @@ from tests.fixtures.scene_nodes import (
 )
 
 
+def sideboard(env: managym.Env, scene: _Scene) -> dict[str, float]:
+    names = definition_names(env)
+    counts: dict[str, float] = {}
+    for index, node in enumerate(scene.nodes):
+        if (
+            node.kind != word("NodeKind", "Object")
+            or not columns(scene, index)["outside"]
+        ):
+            continue
+        assert node.definition is not None
+        name = names[node.definition]
+        assert columns(scene, index)["zone"] == 0
+        counts[name] = counts.get(name, 0) + node.count
+    return counts
+
+
 def first_main(
     sideboards: tuple[dict[str, int], dict[str, int]],
+    *,
+    deck: dict[str, int] | None = None,
 ) -> tuple[managym.Env, int]:
     env = managym.Env(seed=23, skip_trivial=False)
-    deck = {"Island": 34, "Secret of Bloodbending": 1, "Pop Quiz": 1, "Gray Ogre": 1}
+    if deck is None:
+        deck = {
+            "Island": 34,
+            "Secret of Bloodbending": 1,
+            "Pop Quiz": 1,
+            "Gray Ogre": 1,
+        }
     actor = reset_to_first_main(
         env,
         managym.GameSetup(
@@ -65,12 +89,25 @@ def test_pop_quiz_scores_and_executes_discard_retrieval_and_decline() -> None:
     lessons = {"Combustion Technique", "It'll Quench Ya!"}
     env, seat = first_main(
         (
-            {"Combustion Technique": 1, "It'll Quench Ya!": 1, "Forest": 1},
+            {"Combustion Technique": 2, "It'll Quench Ya!": 1, "Forest": 1},
             {"Accumulate Wisdom": 1},
         )
     )
+    inventory = {"Combustion Technique": 2, "It'll Quench Ya!": 1, "Forest": 1}
+    priority = observe(env)
+    assert sideboard(env, priority) == inventory
+    names = definition_names(env)
+    (combustion,) = [
+        i
+        for i, node in enumerate(priority.nodes)
+        if names.get(node.definition) == "Combustion Technique"
+    ]
+    assert priority.nodes[combustion].count == 2
+    assert columns(priority, combustion)["is_instant"] == 1
+    assert columns(priority, combustion)["mana_value"] == 2
     cast_pop_quiz(env, seat)
     scene = observe(env)
+    assert sideboard(env, scene) == inventory
     names = definition_names(env)
     raw = env.decision_observation()
     assert ask_text(scene)[0] == word("variant", "Effect::Learn")
@@ -85,8 +122,8 @@ def test_pop_quiz_scores_and_executes_discard_retrieval_and_decline() -> None:
         policy = ScenePolicy(32, 4, depth=1).eval()
     position = policy.prepare(scene)
     logits, value = policy(position)
-    assert logits.shape == (5,) and logits.isfinite().all() and value.isfinite()
-    assert logits.unique().numel() == len(logits)
+    assert logits.shape == (len(raw.action_space.actions),)
+    assert logits.isfinite().all() and value.isfinite()
     assert position.actions == tuple(range(len(raw.action_space.actions)))
 
     hand = {
@@ -115,8 +152,9 @@ def test_pop_quiz_scores_and_executes_discard_retrieval_and_decline() -> None:
                 lesson = outside[candidate]
                 focus = focused_target(offer)
                 assert printing(names, scene, focus) == lesson.name
-                assert columns(scene, focus)["zone"] == 0
+                assert columns(scene, focus)["outside"] == 1
                 assert columns(scene, focus)["viewer_owns"] == 1
+                assert scene.nodes[focus].count == 1
                 assert operand.word == word("variant", "Action::LearnTakeLesson")
                 assert operand.text == [
                     (
@@ -131,6 +169,11 @@ def test_pop_quiz_scores_and_executes_discard_retrieval_and_decline() -> None:
                 assert after.agent.zone_counts[managym.ZoneEnum.HAND] == hand_size + 1
                 assert after.agent.zone_counts[managym.ZoneEnum.LIBRARY] == library_size
                 retrieved.add(lesson.name)
+                remaining = inventory.copy()
+                remaining[lesson.name] -= 1
+                assert sideboard(branch, observe(branch)) == {
+                    name: count for name, count in remaining.items() if count
+                }
 
                 choose(branch, "Pass priority")
                 assert branch.decision_observation().agent.player_index == 1 - seat
@@ -208,11 +251,12 @@ def test_bloodbending_learn_can_read_the_hand_but_neither_sideboard() -> None:
         scene = observe(env)
         assert ask_text(scene)[0] == word("variant", "Effect::Learn")
         names = definition_names(env)
-        assert not {hidden, "It'll Quench Ya!"}.intersection(
+        assert hidden not in (
             names[node.definition]
             for node in scene.nodes
             if node.definition is not None
         )
+        assert sideboard(env, scene) == {"It'll Quench Ya!": 1}
         (learner,) = [edge for edge in scene.edges if answer(edge, "from")]
         assert not columns(scene, learner.target)["is_viewer"]
         assert [literal_parts(offer)[0].word for offer in offer_edges(scene)] == [
@@ -236,3 +280,49 @@ def test_bloodbending_learn_can_read_the_hand_but_neither_sideboard() -> None:
         torch.testing.assert_close(
             *(getattr(position, field.name) for position in inputs)
         )
+
+
+def test_extrapolate_reveals_only_the_two_committed_outside_game_choices() -> None:
+    spell = "Extrapolate the Impossible"
+    env, owner = first_main(
+        ({"Gray Ogre": 2, "Bear Cub": 1, "Opt": 1}, {"Forest": 1}),
+        deck={"Swamp": 39, spell: 1},
+    )
+    env.scenario_clear_hand(owner)
+    env.scenario_force_card_in_hand(owner, spell)
+    for _ in range(2):
+        env.scenario_force_battlefield(owner, "Swamp", ready=True)
+    env.scenario_refresh()
+    assert sideboard(env, observe(env)) == {"Gray Ogre": 2, "Bear Cub": 1, "Opt": 1}
+    choose(env, spell)
+    resolve(env)
+    choose(env, "Select Gray Ogre")
+    partial = observe(env)
+    assert sideboard(env, partial) == {"Gray Ogre": 2, "Bear Cub": 1, "Opt": 1}
+    assert {
+        card.name for card in env.observation_for_player(1 - owner).agent_sideboard
+    } == {"Forest"}
+    names = definition_names(env)
+    (selected,) = [edge.target for edge in partial.edges if answer(edge, "selected")]
+    assert printing(names, partial, selected) == "Gray Ogre"
+    assert partial.nodes[selected].count == 1
+    choose(env, "Bear Cub")
+
+    assert env.current_agent_index() == 1 - owner
+    public = observe(env)
+    revealed = {"Gray Ogre": 1, "Bear Cub": 1}
+    # The publicly visible Wish also makes the viewer's own Forest relevant.
+    assert sideboard(env, public) == {**revealed, "Forest": 1}
+    assert {
+        printing(names, public, focused_target(offer)) for offer in offer_edges(public)
+    } == revealed.keys()
+    choose(env, "Bear Cub")
+    after = observe(env)
+    assert sideboard(env, after) == {"Gray Ogre": 2, "Opt": 1}
+    (bear,) = [
+        i
+        for i, node in enumerate(after.nodes)
+        if names.get(node.definition) == "Bear Cub"
+    ]
+    frame = columns(after, bear)
+    assert frame["zone"] == int(managym.ZoneEnum.HAND) + 1 and frame["viewer_owns"]

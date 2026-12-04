@@ -28,7 +28,8 @@ use nodes::{Node, NodeData};
 use self::instructions::Instructions;
 use crate::{
     agent::{
-        continuation::VisibleReference, observation::CastPermissionData, play_grant::PlayGrantTerms,
+        action::Action, continuation::VisibleReference, observation::CastPermissionData,
+        play_grant::PlayGrantTerms,
     },
     cards::{
         content_pack::default_content_pack,
@@ -42,9 +43,12 @@ use crate::{
         ability::Effect,
         card::{CardDefId, SpellProfile},
         effect::{Affected, Modification},
-        game_object::{AttachmentTarget, Object, ObjectId, ObjectKind, PlayerId, Target},
+        game_object::{
+            AttachmentTarget, Object, ObjectId, ObjectKind, ObjectLki, PlayerId, Target,
+        },
         mana::ManaCost,
         payment::{How, PaymentReceipt, Toward},
+        permanent::CounterKind,
         stack_object::StackObject,
         zone::ZoneType,
     },
@@ -491,7 +495,7 @@ impl Projection<'_> {
         Ok(())
     }
 
-    fn board(&mut self) -> Result<(), SceneReadError> {
+    fn board(&mut self, actions: &[Action]) -> Result<(), SceneReadError> {
         let game = self.game;
         let seats = [self.viewer, game.next_player(self.viewer)];
         let decision = game.state.suspended_decision.as_ref().map(|s| &s.decision);
@@ -551,8 +555,7 @@ impl Projection<'_> {
             let node = self.node(
                 NodeData::Object(ObjectNode {
                     zone: ZoneType::Battlefield as i32 + 1,
-                    power: view.power,
-                    toughness: view.toughness,
+                    plus_one_counters: perm.counter_count(CounterKind::PlusOnePlusOne),
                     damage: perm.damage,
                     tapped: perm.tapped.into(),
                     attacking: perm.attacking.into(),
@@ -566,7 +569,13 @@ impl Projection<'_> {
                     .into(),
                     is_token: (object.kind() == ObjectKind::Token).into(),
                     exhausted_abilities: view.exhausted_abilities(perm),
-                    ..ObjectNode::default()
+                    ..ObjectNode::frame(
+                        &view.types,
+                        view.is_legendary,
+                        view.keywords,
+                        view.pt(),
+                        game.object_mana_value(perm.object),
+                    )
                 }),
                 game.observed_permanent_definition(self.viewer, perm),
                 vec![],
@@ -596,6 +605,7 @@ impl Projection<'_> {
             }
             self.targets.insert(item.as_target(), node);
         }
+        self.sideboard(seats, actions);
         for item in game.state.stack_objects.iter() {
             let node = self.targets[&item.as_target()];
             self.stack_links(node, item, &Instructions::stack(game, item, None))?;
@@ -665,6 +675,19 @@ impl Projection<'_> {
         Ok(match item {
             StackObject::Spell(s) => {
                 let card = copy_face.unwrap_or_else(|| &self.game.state[s.object]);
+                let (pt, mana_value, keywords) = if copy_face.is_some() {
+                    (
+                        self.game.printed_pt(card, s.controller),
+                        card.mana_value_with_x(s.x),
+                        card.keywords,
+                    )
+                } else {
+                    (
+                        self.game.object_pt(s.object),
+                        self.game.object_mana_value(s.object),
+                        self.game.spell_keywords(s.object, s.controller),
+                    )
+                };
                 self.spell_node(
                     ObjectNode {
                         viewer_controls,
@@ -675,7 +698,18 @@ impl Projection<'_> {
                         x: s.x.into(),
                         zone: ZoneType::Stack as i32 + 1,
                         viewer_owns: (card.owner == self.viewer).into(),
-                        ..ObjectNode::default()
+                        plus_one_counters: if copy_face.is_none() {
+                            self.card_counters(s.object)
+                        } else {
+                            0
+                        },
+                        ..ObjectNode::frame(
+                            &card.types,
+                            card.is_legendary(),
+                            keywords,
+                            pt,
+                            mana_value,
+                        )
                     },
                     card.definition_id,
                     s.profile,
@@ -767,23 +801,6 @@ impl Projection<'_> {
         }
     }
 
-    fn zone_card(
-        &mut self,
-        zone: ZoneType,
-        owner: PlayerId,
-        definition: Option<CardDefId>,
-    ) -> usize {
-        self.node(
-            NodeData::Object(ObjectNode {
-                zone: zone as i32 + 1,
-                viewer_owns: (owner == self.viewer).into(),
-                ..ObjectNode::default()
-            }),
-            definition,
-            vec![],
-        )
-    }
-
     fn card(&self, object: ObjectId) -> Result<usize, SceneReadError> {
         self.cards.get(&object).copied().ok_or_else(|| {
             SceneReadError::projection("offer names a card outside the viewer's board")
@@ -801,20 +818,65 @@ impl Projection<'_> {
         }
         // A reference can outlast the appearance it names.
         let reference = self.game.target_reference(target, self.viewer);
-        let node = self.reference_node(reference.definition);
+        let data = match target {
+            Target::Permanent(id) if self.game.permanent_object(id).is_none() => self
+                .game
+                .departed_permanent_lki(id)
+                .map(Self::departed_frame),
+            Target::StackSpell(object) | Target::GraveyardCard(object) => {
+                Some(self.reference_frame(object, reference))
+            }
+            _ => None,
+        };
+        let node = self.node(
+            NodeData::Object(data.unwrap_or_default()),
+            reference.definition.map(CardDefId),
+            vec![],
+        );
         self.targets.insert(target, node);
         node
     }
 
-    fn reference_node(&mut self, definition: Option<u32>) -> usize {
+    fn reference_node(&mut self, object: ObjectId, reference: VisibleReference) -> usize {
         self.node(
-            NodeData::Object(ObjectNode {
-                zone: 0,
-                ..ObjectNode::default()
-            }),
-            definition.map(CardDefId),
+            NodeData::Object(self.reference_frame(object, reference)),
+            reference.definition.map(CardDefId),
             vec![],
         )
+    }
+
+    fn reference_frame(&self, object: ObjectId, reference: VisibleReference) -> ObjectNode {
+        if reference == VisibleReference::default() {
+            return ObjectNode::default();
+        }
+        if let Some(lki) = self.game.object_lki(object) {
+            return Self::departed_frame(lki);
+        }
+        if reference.definition.is_some() {
+            if let Some(spell) = self.game.state.spell_lki.get(&object) {
+                return ObjectNode {
+                    mana_value: spell.mana_value.into(),
+                    ..ObjectNode::default()
+                };
+            }
+            if self.game.state.live(object).is_some() {
+                return self.live_frame(object);
+            }
+        }
+        ObjectNode::default()
+    }
+
+    fn departed_frame(lki: &ObjectLki) -> ObjectNode {
+        ObjectNode {
+            plus_one_counters: lki.counters.get(CounterKind::PlusOnePlusOne),
+            ..ObjectNode::frame(
+                &lki.battlefield.types,
+                lki.battlefield.is_legendary,
+                lki.keywords,
+                (lki.power, lki.toughness),
+                lki.battlefield.mana_value,
+            )
+        }
     }
 
     fn edge(&mut self, source: usize, target: usize, (kind, label): Relation) -> &mut Edge {
@@ -948,7 +1010,7 @@ pub(crate) fn project_with_offer_limit(game: &Game, limit: usize) -> Result<Scen
         ask_slot: 0,
         context: Vec::new(),
     };
-    view.board()?;
+    view.board(&space.actions)?;
     view.exile_permissions()?;
     view.delayed_triggers()?;
     let turn = &game.state.turn;

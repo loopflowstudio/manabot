@@ -4206,6 +4206,22 @@ impl Game {
         })
     }
 
+    pub(crate) fn remaining_sideboard(
+        &self,
+        player: PlayerId,
+    ) -> impl Iterator<Item = CardId> + '_ {
+        self.state.players[player.0]
+            .sideboard
+            .iter()
+            .copied()
+            .filter(|&card| {
+                self.state
+                    .zones
+                    .zone_of(self.state.object_of(card))
+                    .is_none()
+            })
+    }
+
     pub(crate) fn outside_game_candidates(
         &self,
         player: PlayerId,
@@ -4215,14 +4231,9 @@ impl Game {
         if self.decision_controller(player) != player {
             return Vec::new();
         }
-        self.state.players[player.0]
-            .sideboard
-            .iter()
-            .map(|&card| self.state.object_of(card))
-            .filter(|&object| {
-                self.state.zones.zone_of(object).is_none()
-                    && self.printing_matches_predicate(object, predicate, asker)
-            })
+        self.remaining_sideboard(player)
+            .map(|card| self.state.object_of(card))
+            .filter(|&object| self.printing_matches_predicate(object, predicate, asker))
             .collect()
     }
 

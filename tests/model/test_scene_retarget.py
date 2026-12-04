@@ -260,7 +260,8 @@ def test_pending_copy_reads_the_face_after_the_original_leaves() -> None:
     pending = observe(env)
     copy = about(pending)
     assert printing(definition_names(env), pending, copy) == "Lightning Bolt"
-    assert columns(pending, copy)["is_copy"] == 1
+    frame = columns(pending, copy)
+    assert frame["is_copy"] == frame["is_instant"] == frame["mana_value"] == 1
     assert not links(pending, copy, "CopiedFrom")
     assert ask_text(pending) == pending.nodes[copy].programs[0]
     choose(env, "(Wind Drake)")

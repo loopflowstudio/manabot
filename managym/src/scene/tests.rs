@@ -9,7 +9,7 @@ use crate::{
     flow::{event::GameEvent, proposed_event::EventCause},
     state::{
         ability::{Effect, EffectValue, ObjectSelector, TargetSpec},
-        card::CardDefId,
+        card::{CardDefId, CardTypes, Keyword, Keywords},
         game_object::{ObjectId, PermanentId},
         mana::{Mana, ManaCost},
         permanent::CounterKind,
@@ -39,11 +39,12 @@ fn concealed_manifest_has_the_same_scene_for_different_printings() {
     use crate::state::player::PlayerConfig;
     use std::collections::BTreeMap;
 
-    let deck = BTreeMap::from([("Forest".into(), 20), ("Youthful Knight".into(), 20)]);
+    let deck = BTreeMap::from([("Forest".into(), 20), ("Pop Quiz".into(), 20)]);
     let mut root = Game::new(
         vec![
             PlayerConfig::new("owner", deck.clone()),
-            PlayerConfig::new("viewer", deck),
+            PlayerConfig::new("viewer", BTreeMap::from([("Island".into(), 40)]))
+                .with_sideboard(BTreeMap::from([("Combustion Technique".into(), 1)])),
         ],
         609,
         false,
@@ -52,7 +53,7 @@ fn concealed_manifest_has_the_same_scene_for_different_printings() {
     let owner = PlayerId(0);
     let viewer = PlayerId(1);
     root.scenario_clear_hand(owner);
-    let views = ["Forest", "Youthful Knight"].map(|name| {
+    let views = ["Forest", "Pop Quiz"].map(|name| {
         let mut game = root.clone();
         let object = game
             .state
@@ -62,7 +63,9 @@ fn concealed_manifest_has_the_same_scene_for_different_printings() {
             .copied()
             .find(|object| game.state[*object].name == name)
             .unwrap();
-        game.manifest(object, owner);
+        let manifest = game.manifest(object, owner);
+        let permanent = game.state.permanent_of(manifest).unwrap();
+        game.change_counters(permanent, CounterKind::PlusOnePlusOne, 1);
         game.publish_action_space(game.priority_action_space(viewer));
         let scene = project(&game).unwrap();
         let [face] = scene
@@ -74,15 +77,46 @@ fn concealed_manifest_has_the_same_scene_for_different_printings() {
             panic!("expected one face-down permanent");
         };
         assert_eq!(face.definition, None);
-        let [characteristics] = face.programs.as_slice() else {
-            panic!("expected the public characteristics program");
+        let NodeData::Object(data) = &face.data else {
+            unreachable!()
         };
+        assert_eq!((data.power, data.toughness), (3, 3));
+        assert_eq!(data.plus_one_counters, 1);
+        assert_eq!(data.mana_value, 0);
+        assert_eq!(data.is_creature, 1);
+        assert!(scene
+            .nodes
+            .iter()
+            .all(|node| { !matches!(&node.data, NodeData::Object(data) if data.outside == 1) }));
+        let characteristics = face.programs.last().unwrap();
         assert!(characteristics.contains(&variant("CardType::Creature")));
         assert!(!characteristics.contains(&variant("CardType::Land")));
-        assert!(!characteristics.contains(&variant("Keyword::first_strike")));
+        assert!(!characteristics.contains(&variant("CardType::Instant")));
         scene
     });
     assert_eq!(views[0], views[1]);
+}
+
+#[test]
+fn object_keyword_columns_follow_the_observation_flags() {
+    use crate::agent::observation::KEYWORD_COUNT;
+    let columns = nodes::NodeKind::Object.columns();
+    assert_eq!(columns.len(), 47);
+    for (index, keyword) in Keyword::ALL[..KEYWORD_COUNT].iter().enumerate() {
+        let node = NodeData::Object(ObjectNode::frame(
+            &CardTypes::default(),
+            false,
+            Keywords::of(&[*keyword]),
+            (0, 0),
+            0,
+        ));
+        let start = columns.len() - KEYWORD_COUNT;
+        assert_eq!(columns[start + index].0, keyword.name());
+        assert_eq!(
+            &node.values()[start..],
+            &std::array::from_fn::<_, KEYWORD_COUNT, _>(|flag| i32::from(flag == index)),
+        );
+    }
 }
 
 pub(crate) fn check_trigger_causes(scene: &Scene, event_depths: &[i32]) {

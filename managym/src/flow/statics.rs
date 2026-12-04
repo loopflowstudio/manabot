@@ -1520,26 +1520,46 @@ impl Game {
             .state
             .object(object_id)
             .unwrap_or_else(|_| self.state.entry_object(object_id));
-        let printed = (object.power.unwrap_or(0), object.toughness.unwrap_or(0));
-        let Some((power, toughness)) = object.pt_cda().filter(|_| {
+        let Some(cda) = object.pt_cda().filter(|_| {
             self.object_ability_functions(
                 object_id,
                 crate::flow::functioning_abilities::FunctionZones::AllZones,
             )
         }) else {
-            return printed;
+            return (object.power.unwrap_or(0), object.toughness.unwrap_or(0));
         };
         let controller = self
             .spell_on_stack(object_id)
             .map(|spell| spell.controller)
             .unwrap_or(object.owner);
+        self.off_battlefield_pt(object, controller, Some(cda))
+    }
+
+    /// Evaluate a known printing without binding it to a physical card.
+    pub(crate) fn printed_pt(
+        &self,
+        printing: &PrintedCharacteristics,
+        you: PlayerId,
+    ) -> (i32, i32) {
+        self.off_battlefield_pt(printing, you, printing.pt_cda())
+    }
+
+    fn off_battlefield_pt(
+        &self,
+        printing: &PrintedCharacteristics,
+        you: PlayerId,
+        cda: Option<(Option<&EffectValue>, Option<&EffectValue>)>,
+    ) -> (i32, i32) {
+        let (power, toughness) = cda.unwrap_or_default();
         (
-            power.map_or(printed.0, |v| {
-                self.off_battlefield_layer_value(v, object, controller)
-            }),
-            toughness.map_or(printed.1, |v| {
-                self.off_battlefield_layer_value(v, object, controller)
-            }),
+            power.map_or_else(
+                || printing.power.unwrap_or(0),
+                |v| self.off_battlefield_layer_value(v, printing, you),
+            ),
+            toughness.map_or_else(
+                || printing.toughness.unwrap_or(0),
+                |v| self.off_battlefield_layer_value(v, printing, you),
+            ),
         )
     }
 

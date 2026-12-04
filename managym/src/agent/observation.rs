@@ -1548,12 +1548,7 @@ impl Observation {
                         .unwrap_or(game.state.cards[card].definition)
                         .0
                 };
-                let outside = p.sideboard.iter().copied().filter(|card| {
-                    game.state
-                        .zones
-                        .zone_of(game.state.object_of(*card))
-                        .is_none()
-                });
+                let outside = game.remaining_sideboard(player);
                 (
                     Some(Self::definition_counts(
                         p.deck.iter().copied().map(roster_definition),
@@ -1724,32 +1719,20 @@ impl Observation {
             .revealed_outside_game()
             .into_iter()
             .filter_map(|object| game.outside_game_card(game.next_player(agent_player), object));
-        for card in game.state.players[agent_player.0]
-            .sideboard
-            .iter()
-            .copied()
-            .chain(revealed)
-        {
-            if game
+        for card in game.remaining_sideboard(agent_player).chain(revealed) {
+            let record = game
                 .state
-                .zones
-                .zone_of(game.state.object_of(card))
-                .is_none()
-            {
-                let record = game
-                    .state
-                    .objects
-                    .retained_base(game.state.object_of(card))
-                    .expect("roster printing")
-                    .1;
-                self.agent_sideboard.push(SideboardCardData {
-                    candidate_id: game.state.cards[card].public_id.0 as i32,
-                    owner_id: game.state.players[game.state.cards[card].owner.0].id.0 as i32,
-                    registry_key: game.state.cards[card].definition.0 as i32,
-                    name: record.name.clone(),
-                    text_box: Arc::clone(&record.text_box),
-                });
-            }
+                .objects
+                .retained_base(game.state.object_of(card))
+                .expect("roster printing")
+                .1;
+            self.agent_sideboard.push(SideboardCardData {
+                candidate_id: game.state.cards[card].public_id.0 as i32,
+                owner_id: game.state.players[game.state.cards[card].owner.0].id.0 as i32,
+                registry_key: game.state.cards[card].definition.0 as i32,
+                name: record.name.clone(),
+                text_box: Arc::clone(&record.text_box),
+            });
         }
 
         let other = PlayerId(1 - agent_player.0);

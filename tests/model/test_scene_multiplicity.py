@@ -12,7 +12,7 @@ from manabot.policy.spans import ObservationSelection
 from manabot.scene.rows import PackedScenes
 from manabot.semantic.learning import TOKEN_KINDS
 from manabot.verify.scene_modes import choose
-from manabot.verify.text_observation import priority_root
+from manabot.verify.text_observation import priority_root, reset_to_first_main
 import managym
 from managym._managym import _scene as observe
 from managym.experience_projection import definition_names
@@ -23,6 +23,7 @@ from tests.fixtures.scene_nodes import (
     object_in,
     printing,
     resolve,
+    word,
 )
 
 
@@ -91,19 +92,42 @@ def test_telepathy_reduces_scene_pool_and_preserves_v11_unseen_counts() -> None:
     assert_counts({"Island": 5, "Telepathy": 2}, {"Island": 15, "Telepathy": 18})
 
 
-def test_native_stacks_expand_to_same_logits_value_and_gradients() -> None:
-    env = priority_root(
-        ("Opt",), ("Island", "Island", "Island", "Hill Giant", "Hare Apparent")
-    )
+@pytest.mark.parametrize("source", ["battlefield", "sideboard"])
+def test_native_stacks_expand_to_same_logits_value_and_gradients(source: str) -> None:
+    if source == "battlefield":
+        env = priority_root(
+            ("Opt",), ("Island", "Island", "Island", "Hill Giant", "Hare Apparent")
+        )
+        printing_name = "Island"
+    else:
+        env = managym.Env(seed=23, skip_trivial=False)
+        printing_name = "Combustion Technique"
+        deck = {"Island": 37, "Pop Quiz": 3}
+        actor = reset_to_first_main(
+            env,
+            managym.GameSetup(
+                [
+                    managym.PlayerConfig("a", deck, {printing_name: 3}),
+                    managym.PlayerConfig("b", deck, {printing_name: 3}),
+                ],
+                decklists="closed",
+            ),
+        )
+        env.scenario_clear_hand(actor)
+        env.scenario_force_card_in_hand(actor, "Pop Quiz")
+        for _ in range(3):
+            env.scenario_force_battlefield(actor, "Island", ready=True)
+        env.scenario_refresh()
     scene = observe(env)
     packed = PackedScenes.from_scenes([scene])
-    island = next(
-        key for key, name in definition_names(env).items() if name == "Island"
+    definition = next(
+        key for key, name in definition_names(env).items() if name == printing_name
     )
+    zone = "permanent" if source == "battlefield" else "card"
     stacks = [
         i
         for i, node in enumerate(scene.nodes)
-        if object_in(node, "permanent") and node.definition == island
+        if object_in(node, zone) and node.definition == definition
     ]
     assert sum(scene.nodes[i].count for i in stacks) == 3
     stack = next(i for i in stacks if scene.nodes[i].count > 1)
@@ -139,13 +163,14 @@ def test_native_stacks_expand_to_same_logits_value_and_gradients() -> None:
     scores = policy.forward_many([stacked, separate])
     torch.testing.assert_close(*scores, atol=2e-6, rtol=1e-5)
     torch.testing.assert_close(policy(stacked), scores[0], atol=2e-6, rtol=1e-5)
+    object_kind = list(dict(scene.columns())).index(word("NodeKind", "Object"))
     weights = (
         policy.blocks[0].qkv.weight,
         policy.blocks[0].forward_message.weight,
         policy.blocks[0].reverse_message.weight,
         policy.value_node.weight,
         policy.value[0].weight,
-        policy.columns[0].projection[0].weight,
+        policy.columns[object_kind].projection[0].weight,
         policy.words.weight,
     )
     grads = [
@@ -153,8 +178,9 @@ def test_native_stacks_expand_to_same_logits_value_and_gradients() -> None:
         for logits, value in scores
     ]
     assert all(grad.count_nonzero() for grad in grads[0])
-    cycle_marker = policy.vocabulary.words[TOKEN_KINDS["definition_ref"], 0]
-    assert grads[0][-1][cycle_marker].count_nonzero()
+    if source == "battlefield":
+        cycle_marker = policy.vocabulary.words[TOKEN_KINDS["definition_ref"], 0]
+        assert grads[0][-1][cycle_marker].count_nonzero()
     torch.testing.assert_close(*grads, atol=4e-6, rtol=1e-4)
 
 
