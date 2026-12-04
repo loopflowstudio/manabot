@@ -5,7 +5,7 @@ import json
 from pathlib import Path
 import sys
 from typing import Any
-from unittest.mock import patch
+from unittest.mock import Mock, patch
 
 from etude.train.state import read_state
 import numpy as np
@@ -270,7 +270,7 @@ def unreadable_slots(
     monkeypatch: pytest.MonkeyPatch,
     reads: dict[int, int],
     *,
-    required_card_frames: bool | None = None,
+    required_card_frames: bool = False,
 ) -> None:
     """Substitute one native result in chosen calls, keeping healthy rows native."""
     native = env.native
@@ -286,9 +286,7 @@ def unreadable_slots(
             nonlocal calls
             calls += 1
             slot = reads.get(calls)
-            if slot is None or (
-                required_card_frames is not None and card_frames != required_card_frames
-            ):
+            if slot is None or card_frames != required_card_frames:
                 return native._scene_rows(mask, capacity, overflow, card_frames)
             assert mask[slot]
             readable = mask.copy()
@@ -307,6 +305,7 @@ def test_scene_replays_unreadable_decision_with_captured_layout(
     space = SceneSpace(card_frames=True)
     errors = GameErrorPolicy()
     ledger, _ = open_ledger(tmp_path / "attempts.jsonl", errors)
+    record = Mock(wraps=partial(append_attempt, ledger, context={}))
     with TorchBackend().runtime.scoped(1, "float32", "cpu"):
         agent = ScenePolicy(16, 2, depth=1, space=space, card_frames=True)
         collector = open_collector(
@@ -318,7 +317,7 @@ def test_scene_replays_unreadable_decision_with_captured_layout(
             opponent_mode="self",
             numerics=CollectionSession(device="cpu", seed=609),
             game_errors=errors,
-            record_attempt=partial(append_attempt, ledger, context={}),
+            record_attempt=record,
         )
         try:
             unreadable_slots(
@@ -343,12 +342,14 @@ def test_scene_replays_unreadable_decision_with_captured_layout(
         return _scene(env, count, card_frames=card_frames)
 
     monkeypatch.setattr(scene_rows, "_scene", reject_word)
+    _, captured = record.call_args.args
+    assert game_errors.replay_attempt(captured)["matches_error"]
     monkeypatch.setattr(
         sys, "argv", ["game_errors", str(ledger.path), "--attempt", "1", "--worker"]
     )
     game_errors.main()
     replay = json.loads(capsys.readouterr().out)
-    assert projected_layouts == [True]
+    assert projected_layouts == [True, True]
     assert replay["status"] == "failed"
     assert replay["matches_runtime"]
     assert replay["at_retained_failure"]
@@ -363,7 +364,7 @@ def test_scene_replays_unreadable_decision_with_captured_layout(
     )
     game_errors.main()
     replay = json.loads(capsys.readouterr().out)
-    assert projected_layouts == [True, False]
+    assert projected_layouts == [True, True, False]
     assert replay["status"] == "advanced"
     assert replay["matches_binding"]
 

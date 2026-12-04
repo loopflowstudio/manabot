@@ -71,7 +71,7 @@ macro_rules! columns {
         #[derive(Clone, Debug, Default, PartialEq, Eq)]
         pub(crate) struct $name {
             $(pub(crate) $field: i32,)+
-            $(pub(crate) $keywords: [i32; KEYWORD_COUNT],)?
+            $(pub(crate) $keywords: [bool; KEYWORD_COUNT],)?
             $(pub(crate) $extra: Option<$extra_type>,)?
         }
         impl $name {
@@ -82,7 +82,7 @@ macro_rules! columns {
             }
             fn values(&self) -> impl Iterator<Item = i32> + '_ {
                 let values = [$(self.$field),+].into_iter();
-                $(let values = values.chain(self.$keywords);)?
+                $(let values = values.chain(self.$keywords.into_iter().map(i32::from));)?
                 $(let values = values.chain(self.$extra.iter().flat_map(<$extra_type>::values));)?
                 values
             }
@@ -168,7 +168,7 @@ impl CardFrame {
             is_kindred: has(CardType::Kindred),
             is_battle: has(CardType::Battle),
             is_legendary: is_legendary.into(),
-            keywords: KeywordData(keywords).flags().map(i32::from),
+            keywords: KeywordData(keywords).flags(),
             ..Self::default()
         }
     }

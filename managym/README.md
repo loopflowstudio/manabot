@@ -294,28 +294,21 @@ by definition. Copy candidates are private to the owner. Python observation
 JSON and validation use the native Rust implementations so new visibility
 fields cannot drift.
 
-In the experimental Scene input, outside-game cards appear in both layouts
-(`card_frames=False` and `card_frames=True`) at `zone = 0` — and with
-`outside = 1` when `card_frames=True` (distinct from departed-target references
-at `zone = 0, outside = 0`) — sharing the engine's remaining-outside-game
-traversal with v11 observations. Publicly revealed outside-game cards (such as
-after the second selection of Extrapolate the Impossible) and cards actively
-offered or selected by a Learn or outside-game decision appear as individual
-object nodes. For each
-seat whose decklist is disclosed to the viewer, when either that seat's
-disclosed main deck or any visible object in the game can access outside the game
-(`Effect::Learn` or `ObjectSelector::OutsideGame`), Scene also projects that
-seat's remaining outside-game copies across all decisions as stacked object
-nodes (`count` per owner and printing) — so a player sees available Lessons at
-priority before casting Pop Quiz and sees the stack decrement on retrieval.
-A Pop Quiz left only in the sideboard leaves the other sideboard copies hidden.
-Learn offers point to the card to discard for a draw or the offered Lesson's
-outside-game node. If another player controls the learner, the controller still
-sees their own disclosed sideboard inventory (with no retrieval offer for the
-controlled player's Learn), never sees the controlled player's closed sideboard,
-and is offered only the controlled player's hand choices and decline. After retrieval,
-both viewers see the minimum known count of the revealed Lesson in hand without
-identifying a hand slot.
+Scene shares the remaining-sideboard traversal with v11. Both Scene layouts
+give each offered, selected or publicly revealed copy its own node. Other
+copies stack by owner and printing when the viewer knows that owner's decklist
+and its main deck or a visible in-game object can access outside the game.
+A main-deck Pop Quiz therefore shows available Lessons before casting. A Pop
+Quiz left in the sideboard cannot disclose that inventory.
+
+Outside-game nodes have `zone = 0`. The expanded layout also sets `outside = 1`
+to distinguish them from departed targets. A Learn offer points to the Lesson
+to retrieve or the hand card to discard. Under turn control the controller
+can see their own disclosed inventory, while the controlled player's closed
+sideboard stays hidden and Learn offers only hand choices and decline.
+After retrieval, both viewers know a minimum count of the revealed Lesson in
+hand without identifying a hand slot.
+[Experimental Scene graph](../docs/engine.md#experimental-scene-graph)
 
 The policy input factors resolved `EffectRecords` through `agent/shared_effects.rs`
 before admission: complete equal payloads share one header and typed detail

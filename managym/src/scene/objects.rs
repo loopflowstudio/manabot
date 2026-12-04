@@ -132,18 +132,11 @@ impl Projection<'_> {
             return node;
         }
         let record = self.game.state.entry_object(object);
-        let mut data = self.live_frame(object, record, || record.keywords);
-        if let Some(frame) = &mut data.frame {
-            frame.outside = zone.is_none().into();
-        }
-        let node = self.node(
-            NodeData::Object(ObjectNode {
-                zone: zone.map_or(0, |zone| zone as i32 + 1),
-                viewer_owns: (record.owner == self.viewer).into(),
-                ..data
-            }),
+        let node = self.zone_card(
+            zone.map_or(0, |zone| zone as i32 + 1),
+            record.owner,
             Some(record.definition_id),
-            Vec::new(),
+            self.live_frame(object, record, || record.keywords),
         );
         self.cards.insert(object, node);
         node
@@ -204,27 +197,34 @@ impl Projection<'_> {
         definition: Option<CardDefId>,
         count: u32,
     ) -> usize {
-        let mut data = ObjectNode::default();
-        if self.card_frames {
-            if let Some(card) = definition.and_then(|id| default_content_pack().definition(id)) {
+        let data = definition
+            .filter(|_| self.card_frames)
+            .and_then(|id| default_content_pack().definition(id))
+            .map_or_else(ObjectNode::default, |card| {
                 let face = &card.printed;
-                data = self.printed_frame(face, seat, || {
+                self.printed_frame(face, seat, || {
                     face.mana_cost.as_ref().map_or(0, |cost| cost.mana_value)
-                });
-                data.frame.as_mut().unwrap().outside = (zone == 0).into();
-            }
-        }
-        let node = self.node(
-            NodeData::Object(ObjectNode {
-                zone,
-                viewer_owns: (seat == self.viewer).into(),
-                ..data
-            }),
-            definition,
-            Vec::new(),
-        );
+                })
+            });
+        let node = self.zone_card(zone, seat, definition, data);
         self.nodes[node].count = count as f32;
         node
+    }
+
+    fn zone_card(
+        &mut self,
+        zone: i32,
+        owner: PlayerId,
+        definition: Option<CardDefId>,
+        mut data: ObjectNode,
+    ) -> usize {
+        data.zone = zone;
+        data.viewer_owns = (owner == self.viewer).into();
+        if let Some(frame) = &mut data.frame {
+            // Outside-game inventory uses zero because it has no game zone.
+            frame.outside = (zone == 0).into();
+        }
+        self.node(NodeData::Object(data), definition, Vec::new())
     }
 
     pub(super) fn sideboard(&mut self, seats: [PlayerId; 2], actions: &[Action]) {

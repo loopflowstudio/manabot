@@ -17,7 +17,12 @@ from manabot.verify.scene_modes import AZULA, announce, choices, choose, pay
 from manabot.verify.text_observation import priority_root
 import managym
 from managym._managym import _scene as observe
-from tests.fixtures.scene_nodes import enable_messages, focused_target, offer_edges
+from tests.fixtures.scene_nodes import (
+    columns,
+    enable_messages,
+    focused_target,
+    offer_edges,
+)
 
 
 @pytest.mark.parametrize("encoder", ["transformer", "gru", "separate-gru"])
@@ -165,12 +170,10 @@ def test_owner_and_controller_columns_reach_the_scorer() -> None:
     node = packed.nodes[target]
     torch.manual_seed(609)
     model = ScenePolicy(32, 4, depth=2).eval()
-    layout = model.vocabulary.column_kinds[node["kind"], node["value"]]
+    names = list(columns(native, target))
     cases = [packed.row(0)]
     for column in ("viewer_owns", "viewer_controls"):
-        index = node["value_start"] + next(
-            i for i, field in enumerate(layout) if field.name == column
-        )
+        index = node["value_start"] + names.index(column)
         values = packed.values.copy()
         values[index] = 1 - values[index]
         cases.append(replace(packed, values=values).row(0))

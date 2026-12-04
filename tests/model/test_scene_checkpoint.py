@@ -24,7 +24,7 @@ from managym._managym import _scene
 def test_scene_layouts_share_printed_programs() -> None:
     base = ScenePolicy(16, 2, depth=1, card_frames=False)
     frames = ScenePolicy(16, 2, depth=1, card_frames=True)
-    assert base.vocabulary.column_kinds != frames.vocabulary.column_kinds
+    assert base.vocabulary.columns != frames.vocabulary.columns
     assert base.vocabulary.catalog is frames.vocabulary.catalog
     assert (
         base.vocabulary.catalog.bound_printed is frames.vocabulary.catalog.bound_printed

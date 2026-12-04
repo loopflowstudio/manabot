@@ -32,6 +32,9 @@ from managym._managym import _Scene
 
 type Word = tuple[int, int]
 type Program = tuple[Word, ...]
+type SceneColumns = tuple[
+    tuple[Word, tuple[tuple[str, str, int | None, int | None], ...]], ...
+]
 _NUMBER_KINDS = (TOKEN_KINDS["integer"], TOKEN_KINDS["boolean"])
 _DEFINITION = TOKEN_KINDS["definition_ref"]
 
@@ -131,17 +134,22 @@ class ProgramCatalog:
 @dataclass(frozen=True)
 class Vocabulary:
     catalog: ProgramCatalog
-    column_kinds: dict[Word, tuple[ColumnKind, ...]]
-    columns: dict[Word, tuple[ColumnReading, ...]]
     card_frames: bool
+
+    @cached_property
+    def columns(self) -> dict[Word, tuple[ColumnReading, ...]]:
+        return {
+            kind: tuple(kind_reading(ColumnKind(*field)) for field in fields)
+            for kind, fields in scene_columns(self.card_frames)
+        }
 
     @cached_property
     def viewer_column(self) -> tuple[Word, int]:
         return next(
             (kind, column)
-            for kind, fields in self.column_kinds.items()
-            for column, field in enumerate(fields)
-            if field.name == "is_viewer"
+            for kind, fields in scene_columns(self.card_frames)
+            for column, (name, *_) in enumerate(fields)
+            if name == "is_viewer"
         )
 
 
@@ -180,17 +188,13 @@ def program_catalog() -> ProgramCatalog:
 
 
 @cache
+def scene_columns(card_frames: bool) -> SceneColumns:
+    return tuple((kind, tuple(fields)) for kind, fields in _Scene.columns(card_frames))
+
+
+@cache
 def program_vocabulary(card_frames: bool = False) -> Vocabulary:
-    columns = {
-        kind: tuple(ColumnKind(*field) for field in fields)
-        for kind, fields in _Scene.columns(card_frames)
-    }
-    return Vocabulary(
-        program_catalog(),
-        columns,
-        {kind: tuple(map(kind_reading, fields)) for kind, fields in columns.items()},
-        card_frames,
-    )
+    return Vocabulary(program_catalog(), card_frames)
 
 
 class ProgramBucket[A](NamedTuple):

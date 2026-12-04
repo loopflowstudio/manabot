@@ -1347,54 +1347,37 @@ Adam and the cumulative counts) and the `game-attempts/` ledgers. Moving files c
 it does not admit an old run under new source or alter its frozen world,
 protocol or cost limits.
 
-The private Torch Scene family in `manabot/scene/` reads viewer-safe decisions
-from `managym/src/scene/`
-([Experimental Scene graph](../docs/engine.md#experimental-scene-graph)). Cards
-are encoded from their public printed programs and rules-derived object
-columns, with no learned card-ID embeddings or identity dropout. By default
-(`card_frames=False`), each object node carries the 20 base columns (zone,
-rank, ownership, control, battlefield `power`/`toughness`, combat state,
-stack/spell state, summoning sickness, token status, and exhausted abilities)
-and skips card-frame extraction and packing. Setting `card_frames=True` expands
-each object node on the same attention token to 47 columns, populating
-all-zone `power`/`toughness` and appending `mana_value`, `plus_one_counters`,
-`outside`, all nine card types, `is_legendary`, and the 14 evergreen keywords.
-Remaining sideboard inventory is projected in both layouts whenever a disclosed
-main deck or visible in-game object accesses outside the game. Scene shares
-action capacity, overflow and seat mana settings with v11. Recipes opt in
-through `SceneConfig`:
+The private Torch Scene policy encodes each visible card from its printed
+program and rules characteristics. Its default 20-column object layout reads
+power and toughness on the battlefield. Set `card_frames=True` to read them
+across visible zones and supply mana value, counters, card types, legendary
+status, evergreen keywords and outside-game status on the same attention
+token. Both layouts include viewer-disclosed sideboard inventory.
+[Scene columns and disclosure](../docs/engine.md#experimental-scene-graph)
 
 ```python
 from manabot.scene.config import SceneConfig
 
-# Default 20-column object layout:
-scene = SceneConfig(width=64, heads=4, depth=2, encoder="gru")
-
-# Opt-in 47-column layout with explicit card-frame stats, types and keywords:
-scene_frames = SceneConfig(
-    width=64, heads=4, depth=2, encoder="gru", card_frames=True
-)
+scene = SceneConfig(width=64, heads=4, depth=2, card_frames=True)
 ```
 
-Scalar and vector evaluation can seat both families — and both Scene layouts —
-in one game. Automatic paired evaluation selects a common Torch device for each
-deal with a Scene seat, and batch results record the device each deal used.
+Scene shares action capacity, overflow and seat mana settings with v11.
+Scalar and vector evaluation can mix v11 and Scene seats or seat two Scene
+checkpoints with different layouts. Paired evaluation chooses a common Torch
+device for each deal with a Scene seat and records it in the batch results. All-Scene game
+receipts record the shared decision settings.
+
 Scene training starts with fresh weights and resumes from its rolling save.
-Scene checkpoints store `policy_input: "scene"`, their decision settings, their
-architecture receipt (including `card_frames`), and their writer's learned word
-keys and node-column layout (with the printed-content digest on training
-saves); collection and learner forwards reproduce the same legal
-log-probabilities and values at fixed weights and precision. Both the
-20-column (`card_frames=False`) and 47-column (`card_frames=True`) layouts load
-through `read_scene_checkpoint`; checkpoints written before `card_frames` was
-recorded infer it from their saved object-node columns. Collection and learning
-pack each execution chunk for one set of node projections and policy and value
-readouts. Each game keeps its own attention sequence and legal action slots.
-All-Scene game receipts store the shared decision settings. Scene training
-records unreadable decisions in the
-[game failure ledger](../docs/training.md#game-failures). Loading a Scene
-checkpoint made with any other architecture or node layout reports its writing
-revision.
+The checkpoint records `policy_input: "scene"`, decision settings, architecture,
+learned word keys and ordered node columns. Older checkpoints identify their
+layout by the saved columns alone. The loader reports the writing revision
+for unsupported layouts. Training saves also bind the printed-content digest.
+
+Collection and learning pack node projections and readouts by execution chunk.
+At fixed weights and precision they reproduce the same legal log-probabilities
+and values. Each game keeps its own attention sequence and legal action slots.
+Unreadable decisions retain their layout for replay.
+[Game failure ledger](../docs/training.md#game-failures)
 
 Reports read Etude runs. Saved regime run records have no reader here
 ([saved regimes](../docs/training.md#saved-regimes)).

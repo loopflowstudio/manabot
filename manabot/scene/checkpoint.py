@@ -17,13 +17,8 @@ from manabot.policy.checkpoint import (
     read_safetensors,
 )
 from manabot.scene.config import SceneConfig
-from manabot.scene.input import Vocabulary, Word
+from manabot.scene.input import SceneColumns, Vocabulary, Word, scene_columns
 from manabot.scene.rows import SceneSpace
-from managym._managym import _Scene
-
-type SceneColumns = tuple[
-    tuple[Word, tuple[tuple[str, str, int | None, int | None], ...]], ...
-]
 
 
 class SceneVocabulary(BaseModel):
@@ -39,16 +34,7 @@ class SceneVocabulary(BaseModel):
         words = vocabulary.catalog.words
         return cls(
             words=tuple(sorted(words, key=words.__getitem__)),
-            columns=tuple(
-                (
-                    kind,
-                    tuple(
-                        (field.name, field.kind, field.scale, field.size)
-                        for field in fields
-                    ),
-                )
-                for kind, fields in vocabulary.column_kinds.items()
-            ),
+            columns=scene_columns(vocabulary.card_frames),
         )
 
 
@@ -96,10 +82,6 @@ def scene_family(record: Mapping[str, Any]) -> bool:
     if "policy_input_version" in record["hypers"]["observation_hypers"]:
         raise UnsupportedPolicy("checkpoint names both Scene and a v11 input version")
     return True
-
-
-def scene_columns(card_frames: bool) -> SceneColumns:
-    return tuple((kind, tuple(fields)) for kind, fields in _Scene.columns(card_frames))
 
 
 def read_scene_checkpoint(path: Path, record: Mapping[str, Any]) -> SceneCheckpoint:

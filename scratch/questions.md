@@ -368,3 +368,18 @@ rebuild and 243 tests with two skips in 98.39 s. Its receipt is
 `.cache/verify-plan.json`. The mixed Scene/v11 scalar replay in
 `tests/eval/test_vector_eval.py` remains CI-owned on this head. No new
 scoring or rentals were needed.
+
+## Scene compression checks
+
+At seed 609 on CPython 3.13 arm64, both seats played 13 Islands and 11 Opts
+(10 opening nodes), then 13 Islands and 11 Pop Quizzes with two Combustion
+Techniques in each sideboard (12 opening nodes). Against the extension at
+`03961598a`, every packed table matched in byte length and SHA-256 for both
+layouts on both openings. Storing the 14 evergreen flags as booleans reduced
+the native node's Python `__basicsize__` from 248 to 200 bytes in both layouts.
+This measures the fixed object allocation. Wall time remains unmeasured.
+
+Four directed Rust Scene tests and 19 focused Python cases passed. They cover
+both checkpoint layouts, historical column inference, sideboard disclosure,
+hidden-printing equality, and replay of the same unreadable decision from a
+live attempt and from disk. The public API snapshot matched.

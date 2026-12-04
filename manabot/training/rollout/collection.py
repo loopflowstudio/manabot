@@ -33,6 +33,7 @@ from collections.abc import Callable, Iterable, Iterator, Mapping, Sequence
 from contextlib import AbstractContextManager, contextmanager, nullcontext
 from copy import deepcopy
 from dataclasses import asdict, dataclass, field, replace
+from functools import partial
 from pathlib import Path
 import time
 from typing import Any, Literal, Protocol, TypedDict
@@ -2765,8 +2766,17 @@ def _settle_attempt(
         != bool(observation and observation.max_decision_records)
         else None
     )
-    attempt_type = UnreadableAttempt if outcome == "unreadable" else GameAttempt
-    attempt = attempt_type(
+    make_attempt: Callable[..., GameAttempt] = GameAttempt
+    if outcome == "unreadable":
+        assert isinstance(collector._input, SceneCollection)
+        scene = collector._input.space
+        make_attempt = partial(
+            UnreadableAttempt,
+            unreadable_site=unreadable_site,
+            scene_settings=scene.settings,
+            card_frames=scene.card_frames,
+        )
+    attempt = make_attempt(
         stream=row,
         seed=seed,
         seat=seat,
@@ -2785,17 +2795,12 @@ def _settle_attempt(
         error=error,
         frame_json=frame_json,
         native_trace=native_trace,
-        unreadable_site=unreadable_site,
-        scene_settings=collector._input.settings if outcome == "unreadable" else None,
         observation=observation,
         discarded_samples=discarded,
         learned_samples=learned,
         valid_samples=valid,
         seconds=time.perf_counter() - collector._game_started[row],
     )
-    if isinstance(attempt, UnreadableAttempt):
-        assert isinstance(collector._input, SceneCollection)
-        attempt.card_frames = collector._input.space.card_frames
     collector.game_error_state = collector._record_attempt(
         collector.game_error_state, attempt
     )
