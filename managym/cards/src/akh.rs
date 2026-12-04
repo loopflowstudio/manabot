@@ -114,7 +114,10 @@ fn vizier_of_the_menagerie() -> CardDefinition {
             toughness: Some(4),
             statics: vec![
                 StaticAbility::LookAtLibraryTop,
-                StaticAbility::CastFromLibraryTop(CardPredicate::creature()),
+                StaticAbility::CastFromLibraryTop {
+                    predicate: CardPredicate::creature(),
+                    once_each_turn: false,
+                },
                 StaticAbility::SpendAnyManaToCast(CardPredicate::creature()),
             ],
             text_box: "You may look at the top card of your library any time.\nYou may cast creature spells from the top of your library.\nYou can spend mana of any type to cast creature spells.".into(),

@@ -1438,6 +1438,39 @@ fn cr_613_source_relative_alternatives_agree_in_layers_and_rule_restrictions() {
 }
 
 #[test]
+fn cr_613_power_modifiers_count_namesakes_of_each_source() {
+    use managym::state::{
+        card::{CardType, StaticScope},
+        predicate::CardPredicate,
+    };
+
+    let (mut s, _) = ogre_scenario();
+    let mut namesake_counter = |name| {
+        let count = ObjectSelector::each_you_control(CardPredicate {
+            any_of: vec![CardPredicate::namesake()],
+            ..Default::default()
+        })
+        .count();
+        let modifier = continuous(
+            StaticScope::This,
+            vec![Modification::ModifyPt {
+                power: count.clone(),
+                toughness: count,
+            }],
+        );
+        layer_fixture(
+            &mut s,
+            "Gray Ogre",
+            witness(name, &[CardType::Creature], "{2}", vec![modifier]),
+        )
+    };
+    let ogre = namesake_counter("Gray Ogre");
+    let bear = namesake_counter("Runeclaw Bear");
+    assert_eq!(s.game().characteristics(ogre).pt(), (2, 2));
+    assert_eq!(s.game().characteristics(bear).pt(), (1, 1));
+}
+
+#[test]
 fn cr_613_keyword_predicate_dependency_overrides_grant_timestamp() {
     use managym::state::{
         card::{CardType, StaticScope},

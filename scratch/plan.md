@@ -247,3 +247,16 @@ The five Academy fixtures replayed main's Command tapes with the same labels.
 The combined catalog's `target-clauses-composed-values` receipts record 14
 semantic cases and 2,810 Commands, plus 174 authored Commands and 1,050 viewer
 checks across live, headless and replay. Main's historical receipts are kept.
+
+## Sync with the VOW card cohort (2026-12-04)
+
+Main at `46012558b` adds cleave and the remaining VOW cards. The combined
+catalog uses zone-set targets and the shared ownership restriction. Wash Away
+checks whether a spell was cast from its owner's hand before admitting it.
+The pinned pilot passed with its existing recording.
+
+All five Academy fixtures replayed main's Commands with the same offer labels.
+The refreshed `target-clauses-composed-values` receipts cover 14 semantic replay
+cases, 2,810 Commands and 15 Phase rows. The authored match retains all 174
+Commands and their selected offers, with 1,050 viewer checks across live,
+headless and replay. Main's VOW receipts retain their recorded revision.

@@ -1064,8 +1064,15 @@ fn accepts_stack(spec: Option<&TargetSpec>, stack: &StackObjectData, agent: i32)
         return false;
     };
     let mana_value = stack.effective_mana_value();
-    spec.spell_predicates(you, controller, PlayerId(spell.owner_id as usize), targets)
-        .any(|rule| observed_predicate(rule, &spell.characteristics, None, mana_value))
+    // The observation does not distinguish spells cast from hand and exile.
+    spec.spell_predicates(
+        you,
+        controller,
+        PlayerId(spell.owner_id as usize),
+        targets,
+        None,
+    )
+    .any(|rule| observed_predicate(rule, &spell.characteristics, None, mana_value))
 }
 
 /// Only read restrictions represented by the visible effective
@@ -1130,7 +1137,7 @@ fn observed_predicate_atoms(
         || !colors_any.is_empty()
         || *no_abilities
         || *no_counters
-        || *with_counter
+        || with_counter.is_some()
         || keyword.is_some_and(|k| k != Keyword::Flying);
     let creature = permanent.map_or(c.card_types.is_creature, value::is_creature);
     let types = types_match(c, rule, creature);

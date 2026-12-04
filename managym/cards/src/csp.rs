@@ -31,11 +31,10 @@ fn dark_depths() -> CardDefinition {
             }],
             activated_abilities: vec![ActivatedAbilityDefinition {
                 mana_cost: ManaCost::parse("{3}"),
-                effects: vec![Effect::RemoveCounters {
-                    from: ObjectSelector::This,
-                    up_to: 1,
-                    chosen: Some(CounterKind::Ice),
-                }],
+                effects: vec![Effect::remove_counter(
+                    ObjectSelector::This,
+                    CounterKind::Ice,
+                )],
                 ..Default::default()
             }],
             abilities: vec![Ability::Triggered {

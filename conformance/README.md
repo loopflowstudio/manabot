@@ -20,9 +20,11 @@ Current-world (w17) corpora with executable consumers:
   (`scripts/verify-public-commitment-parity`).
 
 The active `target-clauses-composed-values` receipts bind zone-set targeting
-clauses and shared ownership restrictions together with composed `EffectValue`
-expressions, Scene mode programs, Sublime Epiphany and the VOW batches. Earlier Scene, VOW and
-state-trigger receipts retain their original evidence.
+and shared ownership restrictions with composed `EffectValue` expressions,
+Scene mode programs, Sublime Epiphany and the VOW batches through cleave,
+Cemetery, planeswalkers and rares. The
+`scene-vow-cleave-cemetery-composed-values` receipts and earlier Scene, VOW
+and state-trigger receipts retain their original evidence.
 Match-state hash version 41 covers day or night and the completed turn's
 active seat, casts and player histories, including +1/+1 counters put on
 creatures in the combined engine. The `fra-rules-examples-vow-combined`,

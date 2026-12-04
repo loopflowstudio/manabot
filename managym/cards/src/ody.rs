@@ -146,8 +146,9 @@ fn recoup() -> CardDefinition {
                 until: PlayWindow::ThisTurn,
                 play_lands: false,
                 flashback: true,
-                face_down: false,
+                spending: None,
                 condition: None,
+                spells: None,
             }],
             statics: vec![StaticAbility::Flashback {
                 mana: ManaCost::parse("{3}{R}"),

@@ -643,6 +643,18 @@ pub const TOKENS: &[(TokenKind, &str, Option<&str>)] = &[
     // an opponent's entry reads `EntersUnder::Opponent`.
     (Variant, "StaticAbility::OpponentsEnterTapped", None),
     (Structure, "/StaticAbility::OpponentsEnterTapped", None),
+    // Exile-counter play permissions state their terms: whose cards, which
+    // turns and how mana may be spent.
+    (
+        Variant,
+        "StaticAbility::PlayUnownedExiledWithCounter",
+        Some("StaticAbility::PlayExiledWithCounter"),
+    ),
+    (
+        Structure,
+        "/StaticAbility::PlayUnownedExiledWithCounter",
+        Some("/StaticAbility::PlayExiledWithCounter"),
+    ),
 ];
 
 pub const RECORDS: &[(&str, &str, Option<&str>)] = &[

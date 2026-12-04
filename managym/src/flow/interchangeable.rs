@@ -461,6 +461,7 @@ impl<'a> ReferenceCensus<'a> {
             used_trigger_grants,
             ability_resolutions_this_turn,
             extra_turns: _,
+            beginning: _,
             resume_with: _,
             additional_combats: _,
             combat_attackers: _,
@@ -535,7 +536,11 @@ impl<'a> ReferenceCensus<'a> {
             grants,
             hand_only: _,
             spent_types,
+            face_down,
         } = perms;
+        for record in face_down {
+            self.mark_object(record.object);
+        }
         for grant in grants {
             let PlayGrant {
                 key: _,
@@ -550,14 +555,14 @@ impl<'a> ReferenceCensus<'a> {
                 own_turn_only: _,
                 waterbend: _,
                 flash: _,
-                any_mana: _,
+                spending: _,
+                spells: _,
                 after_turn: _,
                 foretold: _,
                 on_adventure: _,
                 follows_source_controller: _,
                 flashback: _,
                 prepared: _,
-                face_down: _,
                 condition: _,
             } = grant;
             self.mark_object(*object);
@@ -584,6 +589,9 @@ impl<'a> ReferenceCensus<'a> {
                 permanent_id: _,
                 kind: _,
             } => self.mark_object(source),
+            PlayRoute::LibraryTopOnce(source) | PlayRoute::ExiledWithSource(source) => {
+                self.mark_object(source)
+            }
         }
     }
 
@@ -994,6 +1002,7 @@ impl<'a> ReferenceCensus<'a> {
                 combat: _,
             } => self.mark_object(*object),
             GameEvent::ExiledCardPlayed { player: _, exiled } => self.mark_object(*exiled),
+            GameEvent::LandPlayed { player: _, land } => self.mark_object(*land),
             GameEvent::CombatDamageTotals { dealt } => {
                 for &(object, _) in dealt {
                     self.mark_object(object);
@@ -1349,7 +1358,7 @@ impl<'a> ReferenceCensus<'a> {
         match completion {
             FrameCompletion::Priority
             | FrameCompletion::Continue
-            | FrameCompletion::PlayLand
+            | FrameCompletion::PlayLand(_)
             | FrameCompletion::EndTurn => {}
             FrameCompletion::TurnFaceUp(object) => self.mark_object(*object),
             FrameCompletion::StateBased { next } => self.walk_frame_completion(next),
@@ -1364,9 +1373,10 @@ impl<'a> ReferenceCensus<'a> {
                 self.walk_activated_ability_on_stack(ability);
                 self.mark_opt_object(*source_after_cost);
             }
-            FrameCompletion::Frame(frame) | FrameCompletion::ResolutionPayment(frame) => {
-                self.walk_effect_frame(frame)
-            }
+            FrameCompletion::Frame(frame)
+            | FrameCompletion::Selection(frame)
+            | FrameCompletion::Pass(frame)
+            | FrameCompletion::ResolutionPayment(frame) => self.walk_effect_frame(frame),
             FrameCompletion::Event { event, frame } => {
                 self.walk_game_event(event);
                 self.walk_effect_frame(frame);

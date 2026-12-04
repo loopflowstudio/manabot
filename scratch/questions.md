@@ -68,3 +68,11 @@ ships, and defer one-step cast in Play as its own Game Task. The deferral
 revisits the 2026-12-03 direction that put the Play cast gate in this Task;
 that direction rested on the gate driving Play, which it does not. Details
 under `## Deferred findings` in `scratch/plan.md`.
+
+## 9. VOW sync
+
+Wash Away keeps its cast-origin restriction on the spell target clause. The
+heuristic treats unknown cast origin as possible, and the rules engine checks
+origin when offering or rechecking the target. The catalog uses the current
+Task's receipt filenames for the refreshed evidence. Main's VOW receipts
+retain their recorded revision.

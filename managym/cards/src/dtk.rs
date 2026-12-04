@@ -9,6 +9,7 @@ use managym_state::card::{
 };
 use managym_state::effect::Modification;
 use managym_state::mana::{Color, Mana, ManaCost, ManaExpiry};
+use managym_state::permanent::CounterKind;
 use managym_state::predicate::CardPredicate;
 
 pub(super) fn cards() -> Vec<CardDefinition> {
@@ -164,7 +165,7 @@ fn inspiring_call() -> CardDefinition {
     let countered = || {
         ObjectSelector::each_you_control(CardPredicate {
             card_type: Some(CardType::Creature),
-            with_counter: true,
+            with_counter: Some(CounterKind::PlusOnePlusOne),
             ..Default::default()
         })
     };

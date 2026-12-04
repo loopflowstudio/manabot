@@ -260,12 +260,11 @@ impl<'game> Projection<'game> {
             );
         }
         if let Some((grant, caster)) = permission {
-            let cost = self.game.grant_cast_cost(grant, face);
             append_term(
                 &mut operands,
                 literal(
                     Some(TextTerm::Permission.word()),
-                    self.permission_program(grant, caster, cost)?,
+                    self.permission_program(grant, caster, face)?,
                 ),
             );
         }
@@ -1489,7 +1488,12 @@ impl<'game> Projection<'game> {
                 Decision::ChooseEntryValue {
                     question, scope, ..
                 } => {
-                    return self.entry_value(&suspended.frame, question.kind, *scope, actions);
+                    if suspended.frame.batch.is_some() {
+                        self.event_prompt(&suspended.frame)?;
+                    } else {
+                        self.resolving_choice(&suspended.frame, &suspended.decision)?;
+                    }
+                    return self.entry_value(question.kind, *scope, actions);
                 }
                 Decision::NameCard { .. } => {
                     return self.name_card(&suspended.frame, &suspended.decision, actions);

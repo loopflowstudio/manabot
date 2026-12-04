@@ -648,6 +648,7 @@ impl ReplacementCandidate {
             ReplacementEffect::DiscardedInstead { to, .. } => {
                 format!("Discard into {to:?} instead")
             }
+            ReplacementEffect::DrawInstead { .. } => "Replace the draw".into(),
             ReplacementEffect::ExileIfWouldDie { .. } => "Exile instead of dying".into(),
             ReplacementEffect::AdventureExile => "Exile on Adventure".into(),
             ReplacementEffect::EntersPrepared => "Enter prepared".into(),
@@ -788,6 +789,7 @@ impl EntryQuestion {
             EntryChoiceKind::Color => crate::state::mana::Color::COLORS.len(),
             EntryChoiceKind::Opponent => 1,
             EntryChoiceKind::CreatureType => crate::state::subtype::creature_type_names().len(),
+            EntryChoiceKind::Number { min, max } => usize::from(max.saturating_sub(min)) + 1,
         };
         Decision::ChooseEntryValue {
             player,
@@ -1139,6 +1141,20 @@ impl Game {
                 to: ZoneType::Graveyard,
                 entry: ZoneEntry::default(),
             };
+        }
+        // A resolved "twice that many of those tokens are created instead"
+        // on the creating player (CR 614.1a). Multiplying commutes with every
+        // token replacement, so the order the affected player would choose
+        // (CR 616.1) cannot change the result; each record applies once.
+        if let ProposedEvent::CreateTokens {
+            controller, count, ..
+        } = &mut event
+        {
+            for record in self.player_effects(*controller) {
+                if let Modification::MultiplyTokens(multiplier) = record.modification {
+                    *count = count.saturating_mul(multiplier).max(0);
+                }
+            }
         }
         Some(PendingEvent {
             event,
@@ -2600,7 +2616,27 @@ impl Game {
         })
     }
 
+    /// Replacement and prevention effects for one damage event. While
+    /// damage can't be prevented, prevention effects don't apply and other
+    /// replacements still do (CR 615.12).
     fn damage_replacements(
+        &self,
+        damage_source: Option<ObjectId>,
+        target: ProposedDamageTarget,
+        combat: bool,
+    ) -> Vec<ReplacementCandidate> {
+        let mut candidates = self.damage_replacement_candidates(damage_source, target, combat);
+        if candidates
+            .iter()
+            .any(|candidate| candidate.effect.prevents_damage())
+            && !self.damage_can_be_prevented()
+        {
+            candidates.retain(|candidate| !candidate.effect.prevents_damage());
+        }
+        candidates
+    }
+
+    fn damage_replacement_candidates(
         &self,
         damage_source: Option<ObjectId>,
         target: ProposedDamageTarget,
