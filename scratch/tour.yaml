@@ -1,4 +1,4 @@
-at: f95c41e7a1e1f2d3ec31552e1c3216ec90c4ccba
+at: 55f2f3f3c5acc4549aaa8f590f1ede39c98f7a9d
 first:
   - path: experiments/reports/tla-scene-object-stats.md
     why: FDN and TLA scores plus measured layout costs
@@ -6,12 +6,18 @@ first:
     why: Card frames retained as a private opt-in
   - path: docs/engine.md
     why: Card characteristics and disclosure at a decision
+  - path: docs/training.md
+    why: Layout retained in unreadable decision receipts
   - path: experiments/tla_frontier.py
-    why: Recipe admission requires Scene input for card frames
+    why: Recipe selection and checkpoint decision settings
   - path: managym/src/scene/nodes.rs
     why: Base columns, optional frames and evergreen keyword order
   - path: manabot/scene/checkpoint.py
     why: Exact column admission for both checkpoint layouts
+  - path: manabot/training/rollout/collection.py
+    why: Capture the failed projection's layout before reset
+  - path: manabot/training/state/game_errors.py
+    why: Persist and read the private replay layout
   - path: manabot/scene/input.py
     why: Shared printing catalog and layout-specific column readings
   - path: managym/src/scene/objects.rs
@@ -36,6 +42,10 @@ first:
     why: Frozen TLA deals and ordinary FDN serving
   - path: manabot/eval/vector.py
     why: Failed decisions and checkpoints across concurrent matches
+  - path: tests/eval/test_pairing_play.py
+    why: Both Scene layouts register and enforce the cap
+  - path: tests/training/test_scene_self_play.py
+    why: Replay reproduces a layout-specific projection failure
   - path: tests/model/test_scene_board_facts.py
     why: Characteristic-defining power through scry and casting
   - path: tests/model/test_scene_learn.py

@@ -349,3 +349,22 @@ includes it. Discovery, Disturb and the frozen Scene registration fingerprint
 passed together in 2.05 s. The verifier rerun from `0c1a1bfab` passed all 283
 tests in 28.140 s including the warm wheel build. Evaluation CI owns
 `test_scene_and_v11_share_paired_tla_games` after the earlier local watchdog exits.
+
+## Pass 12 Scene layout ownership
+
+Started at `8e2302882527a2ebbb9a38af629b47490734c626`. The sync brought in
+MTG-671's `.lf/scratch/` files. MTG-698's plan and tour remain in `scratch/`,
+where the plan matches `9ede97d63`.
+
+The unreadable receipt stores the layout in its private context as
+`scene_card_frames`. Older receipts that omit the key use the 20-column layout.
+Both regressions reproduced on the starting code. The focused checks passed
+11 cases in 9.78 s, and the four retained u200 checkpoints for seeds 60903 and
+60904 registered at cap 64 in 2.80 s. The public API snapshot matched in 1.98 s,
+and package boundaries passed 51 tests with one skip in 48.26 s.
+
+The pass-scoped verifier passed in 395.112 s, including the dev extension
+rebuild and 243 tests with two skips in 98.39 s. Its receipt is
+`.cache/verify-plan.json`. The mixed Scene/v11 scalar replay in
+`tests/eval/test_vector_eval.py` remains CI-owned on this head. No new
+scoring or rentals were needed.
