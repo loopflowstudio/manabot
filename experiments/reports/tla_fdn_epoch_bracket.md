@@ -10,7 +10,7 @@ Packing `tla-v3` updates into `minibatch_rows=256` reduces optimizer steps per r
 
 ## Method
 
-All six arms are defined in `experiments/tla_fdn_epoch_bracket.py`, validated at `5786ee7f22` on top of `6e4efc10a`. Every arm trains from scratch (no kickstarting teacher) on shared seed `40902` for 400 updates using the stabilized `tla-v3` stack: `w384l8` (`hidden_dim=384`, 8 attention layers, 6 heads, FFN 1536, `focus_film=True`, `stream_norm=True`, `attention_qk_norm=True`, `value_aggregation="masked_mean"`), `bf16` CUDA precision, observation v11 (`max_facts=2048`), `DampedPolicyLearning` (`tau_scale=0.1`, `advantage_quantile=0.75`, `min_advantage=0.01`, `minibatch_rows=256`, `logit_z_loss=1e-4`, `IterationSchedule(steps=2000, reference_steps=10000)`), `streams=256`, `transitions=64`, `rows=512`, `workers=4`, `threads=2`, and raw checkpoints every 100 updates.
+All six arms are defined in `experiments/tla_fdn_epoch_bracket.py`, validated at `5786ee7f22` on top of `6e4efc10a`. Every arm targeted 400 updates from scratch on shared seed `40902` using the stabilized `tla-v3` stack: `w384l8` (`hidden_dim=384`, 8 attention layers, 6 heads, FFN 1536, `focus_film=True`, `stream_norm=True`, `attention_qk_norm=True`, `value_aggregation="masked_mean"`), `bf16` CUDA precision, observation v11 (`max_facts=2048`), `DampedPolicyLearning` (`tau_scale=0.1`, `advantage_quantile=0.75`, `min_advantage=0.01`, `minibatch_rows=256`, `logit_z_loss=1e-4`, `IterationSchedule(steps=2000, reference_steps=10000)`), `streams=256`, `transitions=64`, `rows=512`, `workers=4`, `threads=2`, and raw checkpoints every 100 updates.
 
 At the baseline learning rate (`0.0001` cap, `0.5` decaying numerator), the screen tests one, two, and four epochs. It pairs those against one epoch at 4× rate and two or four epochs at 3× rate. Each rate multiplier scales both the cap and the decaying numerator proportionally so every arm stays at its target rate through update 400 rather than decaying back toward `0.0001`.
 
@@ -89,8 +89,8 @@ Two epochs improved equal-update head-to-head scores through update 300 on both 
 
 ## Caveats
 
-- **Single-seed design:** once run, all six arms share seed `40902`, so paired-deal intervals describe deal variance on that seed rather than cross-seed replication. Any candidate worth promoting would still need multi-seed confirmation.
-- **Runtime ceiling:** Hitting update 400 within 13 hours requires averaging at most 117 seconds per update, even before setup. The previous six-slot L40S benchmark measured 103.3 seconds per update for the one-epoch recipe. Four-epoch arms may time out before the endpoint. [GPU packing benchmark](gpu_packing_bench.md)
+- All six arms used training seed `40902`. The crossed deals measure variation across held-out games for those trained policies. Variation across training seeds remains unknown.
+- The arms shared one GPU. The one-epoch, 4× rate arm stopped first, and the four-epoch arms continued after the control and two-epoch arms finished. Active training time therefore includes periods with different numbers of competing learners.
 
 ## Appendix
 
@@ -139,4 +139,4 @@ Etude launched these run IDs at commit `4c4535ddb4c5839786d3f7d219eb91be1249de25
 
 **2026-12-04 12:04 UTC — training ended.** Both four-epoch arms reached update 400. Across the six original attempts, 573,044 training games completed. All 58 recovered failures reproduced at the recorded decision with the same error (47 permanent overflows, 11 stack overflows). Etude reported the shared rental deleted at 12:04 UTC, and RunPod inventory confirmed its pod was absent. Held-out scoring continued on the owned mini.
 
-**2026-12-04 14:00 UTC — evaluation delivery interrupted.** The owned mini became unreachable over its LAN and Tailscale addresses during endpoint scoring. R2 retained the run ledger, dealt game outcomes and comparisons through the last delivered blocks. Per-deal coverage and scores, per-game evidence references, and all evaluation run IDs are published under `experiments/data/mtg696/evaluation/`. [Artifact manifest](../data.manifest.json)
+**2026-12-04 14:00 UTC — evaluation delivery interrupted.** The owned mini became unreachable over its LAN and Tailscale addresses during endpoint scoring. R2 retained the run ledger, per-game outcomes and comparisons through the last delivered blocks. Per-deal coverage and scores, per-game evidence references, and all evaluation run IDs are published under `experiments/data/mtg696/evaluation/`. [Artifact manifest](../data.manifest.json)
