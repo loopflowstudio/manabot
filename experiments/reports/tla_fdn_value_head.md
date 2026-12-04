@@ -29,7 +29,7 @@ Each seat independently draws Foundations (FDN) or Avatar (TLA) with equal proba
 
 ### Playing strength and critic calibration (policy-only)
 
-**Inconclusive — no playing-strength or calibration result was verified.** Across the full design, **0 of 5,120 scheduled held-out strength games** and **0 of 2,048 scheduled calibration games** have verified outcomes (100% missing in both denominators). Seed 66901 completed kickstarting and produced both raw update-200 policies, and the owned evaluator started their 1,280 update-200 strength games (reporting 2 Foundations deal matches in progress before disconnecting), but the host went offline before any scores or replay checks reached R2. Neither seed reached update 400, and calibration never started. With zero verified games, the predicted 52% head-to-head score and sub-0.005 Brier improvement are neither confirmed nor refuted.
+**Inconclusive.** Across the full design, **0 of 5,120 planned held-out strength games** and **0 of 2,048 planned calibration games** have verified outcomes. Both arms of seed 66901 delivered raw update-200 policies. The owned evaluator began the u200 strength batch (1,280 games), and its last progress line showed 2 of 160 Foundations deal matches before the host went offline. R2 received no evaluation results or replay checks. Both update-400 endpoints and the second paired seed are missing, and calibration had yet to start.
 
 | Evaluation slice (policy-only, 32 crossed deals per set) | Scheduled games | Verified games | Missing games | Observed effect (95% CI) |
 | --- | ---: | ---: | ---: | --- |
@@ -41,37 +41,24 @@ Each seat independently draws Foundations (FDN) or Avatar (TLA) with equal proba
 
 ### Training exposure, throughput, and stability (seed 66901)
 
-On the one seed that trained through kickstarting (seed 66901, paired on a shared Colab L4), **categorical WDL matched scalar's per-decision speed through update 200 (2.47 ms vs. 2.48 ms per learner decision; +0.2% decisions/s) while playing slightly longer games (156.1 vs. 152.0 decisions per game), which resulted in +2.47% more learner decisions and 2.4% fewer games per hour (9,339 vs. 9,570 games/h).** Both arms finished the initial five-hour rental at update 169 with virtually identical throughput (2.46 vs. 2.47 ms/decision; +1.38% learner decisions for WDL). Once kickstarting ended at update 200 and teacher forwards turned off, both arms accelerated sharply; over the partial post-kickstart window to each arm's last rolling save, scalar averaged **1.60 ms per decision (14,911 games/h)** across updates 200–233 while WDL averaged **1.70 ms per decision (13,898 games/h)** across updates 200–225 (5.5% fewer decisions/s, 6.8% fewer games/h on this single seed). Numerical health was completely clean for both arms through every delivered update (update 235 for scalar, update 228 for WDL), with zero nonfinite values, skipped or rejected optimizer steps, empty actor batches, or legal-probability underflows.
+At update 200 on the shared L4, WDL processed 0.2% more learner decisions per second. It used 156.1 learner decisions per game versus 152.0 for scalar, for 2.47% more learner decisions and 2.4% fewer games per hour. In the post-kickstart window through each arm's last rolling save, WDL processed 5.5% fewer learner decisions per second and 6.8% fewer games per hour.
 
-| Seed 66901 milestone (shared Colab L4) | Arm | ms per decision | Games per hour | Learner decisions | Active hours | Held-out strength |
-| --- | --- | ---: | ---: | ---: | ---: | --- |
-| Before resume (update 169) | Scalar | 2.47 | 9,570 | 7,015,616 | 4.82 | Not scheduled |
-| Before resume (update 169) | WDL | 2.46 | 9,486 | 7,112,591 (+1.38%) | 4.86 | Not scheduled |
-| End of kickstarting (update 200) | Scalar | 2.48 | 9,570 | 8,299,982 | 5.71 | 0 / 1,280 verified |
-| End of kickstarting (update 200) | WDL | 2.47 | 9,339 | 8,505,277 (+2.47%) | 5.84 | 0 / 1,280 verified |
-| Post-kickstart (updates 200–233) | Scalar | 1.60 | 14,911 | 1,352,564 | 0.60 | Not scheduled |
-| Post-kickstart (updates 200–225) | WDL | 1.70 | 13,898 | 1,042,175 | 0.49 | Not scheduled |
-| Last rolling save (update 233) | Scalar | 2.35 | 10,080 | 9,652,546 | 6.31 | Not scheduled |
-| Last rolling save (update 225) | WDL | 2.39 | 9,693 | 9,547,452 | 6.33 | Not scheduled |
+| Seed 66901 milestone (shared Colab L4) | Arm | ms per decision | Games per hour | Learner decisions | Active hours |
+| --- | --- | ---: | ---: | ---: | ---: |
+| Before resume (update 169) | Scalar | 2.47 | 9,570 | 7,015,616 | 4.82 |
+| Before resume (update 169) | WDL | 2.46 | 9,486 | 7,112,591 (+1.38%) | 4.86 |
+| End of kickstarting (update 200) | Scalar | 2.48 | 9,570 | 8,299,982 | 5.71 |
+| End of kickstarting (update 200) | WDL | 2.47 | 9,339 | 8,505,277 (+2.47%) | 5.84 |
+| Post-kickstart (updates 200–233) | Scalar | 1.60 | 14,911 | 1,352,564 | 0.60 |
+| Post-kickstart (updates 200–225) | WDL | 1.70 | 13,898 | 1,042,175 | 0.49 |
+| Last rolling save (update 233) | Scalar | 2.35 | 10,080 | 9,652,546 | 6.31 |
+| Last rolling save (update 225) | WDL | 2.39 | 9,693 | 9,547,452 | 6.33 |
 
-## What the results support
-
-- **Supported:**
-  1. Categorical WDL runs cleanly without numerical instability in the stabilized `tla-v3` `w384l8` 50/50 Foundations+Avatar recipe (zero faults through update 228 on seed 66901).
-  2. During kickstarting (updates 1–200) on one shared Colab L4 seed, WDL's per-decision cost is indistinguishable from scalar (2.47 vs. 2.48 ms/decision), while game length and learner-decision exposure stay within 2.5% of scalar.
-  3. All 44 failed training games across 127,323 attempts (0.035%) were deterministic engine observation-capacity hits (38 exceeding 96 permanents on one side, 6 exceeding 32 stack objects), already tracked in [MTG-548](loopflow://manabot/task/MTG-548) and [MTG-584](loopflow://manabot/task/MTG-584); none were caused by the WDL value head.
-- **Not supported (what the numbers cannot settle):**
-  1. Whether categorical WDL improves held-out playing strength on Foundations or Avatar (0 of 5,120 games verified).
-  2. Whether categorical WDL improves critic Brier score or 20-bin ECE (0 of 2,048 games verified).
-  3. Whether the small post-kickstart throughput gap on seed 66901 (1.70 vs. 1.60 ms/decision across u200→u225/u233) reflects true WDL overhead or single-seed trajectory and host variance.
-  4. Cross-seed repeatability, since seed 66902 never completed paired training.
-  5. **Noise floor:** The predicted +2 percentage point head-to-head advantage (52%) sits close to the single-seed paired deal noise floor for 32 crossed deals per set (128 games per matchup/set), meaning even a scored single seed would not settle a small edge without independent replication on seed 66902.
+The checks found zero numerical faults in the delivered updates. All 44 failed games reproduced as engine observation-capacity errors. The post-kickstart timing uses different end updates and one paired seed, so it cannot isolate the cost of the WDL head from differences in game trajectories or host load.
 
 ## Recommendation
 
 **Retain the incumbent scalar value head.**
-
-Against what runs today, categorical WDL has zero verified playing-strength or calibration evidence, shows no speed advantage (per-decision parity through update 200 and 5.5% fewer decisions/s post-kickstart on the single partial seed), and lacks both update-400 endpoints and the second independent seed. Keeping scalar carries zero regression risk and requires no code or default changes.
 
 **What would change this recommendation:** Bring `mini-r2` and the Etude server back online, reconcile the partial update-200 evaluation and final Colab rental spend against the $6.00 cap, and complete the frozen comparison:
 
@@ -156,7 +143,7 @@ uv run --extra artifacts python -m manabot.data fetch experiments/data/tla_fdn_v
 
 ### Recovery and diagnostic commands
 
-When `mini-r2` recovers, inspect its existing evaluation process and local Etude records under `/var/folders/9y/l3mpfvy16wg4yfxlrv7l72000000gp/T/mtg669-eval.ogTWy41BXd` before retrying matches or launching additional rentals. Fetch the two manifest corpora and set the experiment ceiling before launching with Etude SDK 0.5.3. Submit paired arms to `--rent colab-l4-4x-s3` (or `colab-g4-s8` if quoted within the same ceiling), keeping both arms of a seed on the same hardware class and each run within its $1.50 cumulative allowance.
+When `mini-r2` recovers, inspect its existing evaluation process and local Etude records before retrying matches or launching additional rentals. Fetch the two manifest corpora and set the experiment ceiling before launching with Etude SDK 0.5.3. Submit paired arms to `--rent colab-l4-4x-s3` (or `colab-g4-s8` if quoted within the same ceiling), keeping both arms of a seed on the same hardware class and each run within its $1.50 cumulative allowance.
 
 ```sh
 uv run --extra artifacts python -m manabot.data fetch experiments/data/mtg409/pools-v2/corpus.json experiments/data/mtg540/pools-v1/corpus.json
