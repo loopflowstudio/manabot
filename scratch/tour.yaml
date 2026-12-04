@@ -1,7 +1,7 @@
-at: 48991035c2dd59d0e19af2389289e8699d5126ee
+at: a8a785a3afbea0581ed2faa6eb8d87cf7971752a
 first:
   - path: scratch/plan.md
-    why: Cohort, shared mechanisms M1-M7 and stress shapes
+    why: Guest mechanics, directed checks and measured search cost
   - path: scratch/questions.md
     why: Where the build departed from the plan
   - path: managym/state/src/card.rs
@@ -15,7 +15,11 @@ first:
   - path: managym/src/flow/proposed_event.rs
     why: Owner-scoped graveyard replacement
   - path: managym/src/flow/tick.rs
-    why: Step skipping and hand-size fold
+    why: Turn advancement and priority previews share Game::skipped_step
+  - path: managym/src/flow/step_skip_tests.rs
+    why: Priority previews agree with the steps actually reached
+  - path: managym/src/flow/play.rs
+    why: Spell offers and commits share X legality
   - path: managym/src/flow/effects.rs
     why: Life payment, random discard, counter-removal event
   - path: managym/src/flow/

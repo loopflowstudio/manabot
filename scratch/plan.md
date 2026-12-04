@@ -210,6 +210,26 @@ The four-world CPU profiles captured only 9 samples inside search at replicate c
 
 The replicate-count scan alone accounted for 37% of samples at that checkpoint. After the chooser picks one count, the engine prices counts 1 through the first unaffordable value again to test membership. At N = 16 that means 17 affordability probes for each of 68 simulations, including simulations that chose zero. At original target, payment, turn advancement and handling the resulting triggers account for much of the work. General layer rebuild, payment and fork costs remain topics for `engine-performance`. The profile supports one slice here.
 
+#### Single-value validation
+
+The pass started at `9db1755fb`. With `a8a785a3a`, committing a positive Consign replicate count prices that count once. Zero keeps its existing payment rule. An unaffordable count leaves the announcement pending. Each simulated cast still matches every prowess trigger.
+
+| Instructions per four-world reply | N = 4 | N = 8 | N = 16 |
+|---|---:|---:|---:|
+| Replicate count after the change | 4,504,964 | 7,674,938 | 22,431,922 |
+| Change from the profile above | −8.5% | −23.8% | −38.5% |
+| Original target after the change | 5,655,276 | 7,745,187 | 22,845,365 |
+| Change from the profile above | +2.8% | −2.9% | −0.9% |
+
+The scoped readings used the same macOS instruction counter around the same search call, taking the median of three replies. The stock Consign search retired 752,074,194 instructions before and 739,375,389 after, including setup and all four checkpoints. All 12 rows matched in every deterministic field, including simulations, horizon hits, trigger matches and first payment witnesses. The 384 rows across all five recipes reproduced the digest above.
+
+The default uninstrumented release binaries ran once each on the same M4 Max. The 512-game step digest and all three search score digests matched those above. The two builds agreed at every decision on action count, with the same simulation totals and zero caps.
+
+| Workload | Pass base instructions | Candidate instructions | Change | Base / candidate wall (s) |
+|---|---:|---:|---:|---:|
+| `bench_steps` | 36,740,488,910 | 36,689,271,802 | −0.14% | 3.76 / 3.14 |
+| `bench_search` | 653,359,076,825 | 652,331,561,251 | −0.16% | 43.59 / 40.26 |
+
 ---
 
 ## Build slices (riskiest primitive first)
@@ -224,16 +244,12 @@ The replicate-count scan alone accounted for 37% of samples at that checkpoint. 
 
 ### Slice 5 — Concept-review fixes F2–F4: built in `632148c83`. F2 `EntryChoice::Number(u32)`, no payment cap (`mh3.rs` pays 256 and 300 at 300 life); F3 one `Game::skipped_step` rule read by `skip_steps_if_required` and `step_after_passes` over `turn::position_after` (lib `flow::step_skip_tests`, 2); F4 enumerated `ability_index` for layer `GrantStatic` keyword triggers (`who.rs` `granted_vanishing_triggers_are_distinct_abilities_of_the_grant`), `maximum_hand_size` cites CR 613.11. No finding changes later passes.
 
-### Slice 6 — Validate the chosen replicate count once (planned)
-
-- **Hypothesis.** Validating a single announcement can remove the repeated pricing of every other count from Consign search. The initial decision still needs the full ordered set.
-- **Deletion.** Remove the full `legal_x_values(...).contains(&x)` scan at announcement commit. Share the legality rules with offer generation. Preserve the pending chooser, the existing zero case, affordability, exact-X target bounds, and cast prohibitions that can leave gaps among payable values. Reject illegal direct choices before changing the pending decision. Keep the existing cache and debug checks, observation capacities and native trivial-decision skipping.
-- **Focused check.** Exercise zero, the largest payable count and rejection just above it, Consign and Shattering Spree retargeting, Foggy Swamp Visions' exact-X targets and Void Winnower's filtered X choices in debug. On the stock 4/8/16 search, require the same digest, simulations, cap hits, trigger matches and first payment witnesses. Repeat the scoped instruction reading at N = 16 and keep the change only if replicate-count instructions fall with the redundant scan gone. Check original target as the control and rerun the two uninstrumented release workloads against the recorded digests.
+### Slice 6 — Built in `a8a785a3a`. X offers and commits share one legality check. Committing a replicate count prices only the chosen count. Measurements are under “Consign search profile.”
 
 ## Review targets
 All four post-Slice-5 targets met per the concept review at `c5b2ed4c7` (`.lf/scratch/concept-review.html`): uncapped life payment (300 life pays 256 and 300), one `Game::skipped_step` rule, distinct granted `ability_index`, Slice 1–4 checks unchanged. No open target; the remaining review finding (F1) is deferred below.
 
-Remaining handoff chore (not a target): refresh `scratch/tour.yaml` for the reviewed head, adding `managym/src/flow/step_skip_tests.rs` and `Game::skipped_step`.
+The reading order in `scratch/tour.yaml` covers the shared step-skip rule, its directed tests and the X announcement change.
 
 ## Deferred findings
 - **F1 — fold the six stack-target `TargetSpec` variants** (`Spell`, `SpellMatching`, `Ability`, `AbilityOrSpellMatching`, `SpellOrAbility`, `SpellOrAbilityWithSingleTarget`; `managym/state/src/ability.rs:3290-3320`) into one `StackObject { spells, abilities, single_target }` spec. **File Task.** Separate outcome; it changes catalog program tokens for every counterspell and Stifle-style card and likely needs a declared `pinned_pilot.py` record, which a person decides. `AbilityOrSpellMatching` stays in this branch.
@@ -246,3 +262,5 @@ Remaining handoff chore (not a target): refresh `scratch/tour.yaml` for the revi
 ## Handoff check record
 - Final build slice, tested at `6e5be7603` (+ fixture refresh): card roots h_l 105, m 130, n_r 128, s_z 159, catalog 22 (incl. `scryfall::`), observability 99 (6 s); `conformance_tests` 3 (91 s); engine lib `state_edit` 23; `card_tests.py`; `verify_plan.py run --base 130ed8deb` passed in 60 s (rules_tests 296, vector_env 40); bench_states `spg_stress`, `vow_stress`, `recipes_reach_large_boards`; release extension rebuilt (124 s); pytest `test_text_observation -k "label or every_observed_field"` 14, `test_input_scales` 14, `test_effect_vocabulary`+`test_admission`+`test_pinned_pilot` 21, `test_game_state_edits` 30, `tests/academy/test_choice_navigation.py` 8. Academy fixtures refreshed; `scratch/tour.yaml` rewritten.
 - Slice 5 review fixes, tested at `632148c83`: engine lib `step_skip|layers|tick|entry|state_edit` 54 (89 s build); card roots m + observability + s_z 389 (61 s); `verify_plan.py run --base 670ce72e1` passed in 245 s (conformance_tests, rules_tests, every card root, dev extension build, pytest 224); bench_states `spg_stress` (`--features benchmark`, 46 s). Academy fixtures not refreshed (no offer label or serialized shape changed); `scratch/tour.yaml` still pins `c60153bde`.
+
+- Slice 6, tested at `a8a785a3a`. Catalog check passed in 3.8 s. Nine directed tests across MH3, GPT, TLA and BFZ passed in 0.1 s after a 47 s build. The pass verifier against `9db1755fb` passed in 245 s, covering 3 conformance, 296 rules, 2,215 card, 40 vector and 224 Python tests. The 18 layer-cache and payment checks passed in 0.9 s and all six debug benchmark self-tests passed in 37.5 s including the build. The uninstrumented release and guest recipe results are in “Consign search profile.”
