@@ -143,7 +143,7 @@ In 75 failed attempts one side exceeded 96 permanents. The remaining ten exceede
 
 Across the eight retained windows, 36 of 36,569,664 first-legal decisions exceeded the action limit and dropped 198 actions.
 
-### Published artifacts and checkpoint digests
+### Published artifacts
 
 The published result files under `experiments/data/tla_fdn_value_head/` are uploaded to the artifact store and verified against [`experiments/data.manifest.json`](../data.manifest.json). Fetch them with:
 
@@ -151,25 +151,17 @@ The published result files under `experiments/data/tla_fdn_value_head/` are uplo
 uv run --extra artifacts python -m manabot.data fetch experiments/data/tla_fdn_value_head
 ```
 
-| Artifact | Trainable params / architecture identity | Bytes | SHA-256 |
-| --- | --- | ---: | --- |
-| `scalar@66901/00000200-raw.safetensors` | `25,348,226` / `6cbf5c0078dd...` | 113,208,466 | `8582b54e459a267fa4888f7f5d3a3544a3bc5e434eba28b9c79fd4873a288115` |
-| `wdl@66901/00000200-raw.safetensors` | `25,348,996` / `90c847e32025...` | 113,211,554 | `49f97a20410bb0487e0af5dd5fb43f56f5423ed3e83a794096cbe6a9f56d7c74` |
+The run directories contain the delivered raw milestone policies, training clocks, numerical counters, game-attempt ledgers, and replayed failure Commands. Within each `strength/<seed>/<milestone>/` directory, `deals.json` identifies the Etude run, four leg scores, and replay receipts for every deal. The corresponding calibration directories contain decision rows, bin summaries, and the paired bootstrap results.
 
-### Recovery and diagnostic commands
+### Reproducing the evaluation
 
-Inspect the current evaluation and local Etude records on `mini-r2` before retrying matches or launching additional rentals. Fetch the two manifest corpora and set the experiment ceiling before launching with Etude SDK 0.5.3. Submit paired arms to `--rent colab-l4-4x-s3` (or `colab-g4-s8` if quoted within the same ceiling), keeping both arms of a seed on the same hardware class and each run within its $1.50 cumulative allowance.
+Inspect the four run addresses, the experiment limit, and the published checkpoint inventory before selecting an evaluation. The following commands read the launcher state and run eligible paired checkpoints on the owned Mini.
 
 ```sh
+uv run --with 'etude-sdk==0.5.3' etude status --experiment tla_fdn_value_head scalar@66901 wdl@66901 scalar@66902 wdl@66902
+uv run --with 'etude-sdk==0.5.3' etude limits
 uv run --extra artifacts python -m manabot.data fetch experiments/data/mtg409/pools-v2/corpus.json experiments/data/mtg540/pools-v1/corpus.json
-uv run --extra artifacts --with 'etude-sdk==0.5.3' etude limit set tla_fdn_value_head --max-usd 6
-revision=0c2590dd62201186b45606f6e008ee0dbcfb3ed3
-uv run --extra artifacts --with 'etude-sdk==0.5.3' etude launch experiments/tla_fdn_value_head.py --source r2 --rent colab-l4-4x-s3 --seed "$SEED" --revision "$revision" --hours "$HOURS" --quote
-uv run --extra artifacts --with 'etude-sdk==0.5.3' etude launch experiments/tla_fdn_value_head.py --source r2 --rent colab-l4-4x-s3 --seed "$SEED" --revision "$revision" --hours "$HOURS"
-# Resume an existing run only after the launcher reconciles its cost and state.
-uv run --extra artifacts --with 'etude-sdk==0.5.3' etude queue experiments/tla_fdn_value_head.py --source r2 --rent colab-l4-4x-s3 --job "$ARM" --seed "$SEED" --revision "$revision" --hours 12 --resume
-# From the frozen source on mini-r2, reconcile and play undelivered matches.
-uv run --extra artifacts --extra mlx --extra evaluation --with 'etude-sdk==0.5.3' etude eval experiments/tla_fdn_value_head.py --source r2
+uv run --extra artifacts --extra mlx --extra evaluation --with 'etude-sdk==0.5.3' etude eval experiments/tla_fdn_value_head.py --source r2://manabot/jobs
 ```
 
 On `mini-r2`, fetch the same two corpora and run the calibration diagnostic for each raw u200 and u400 checkpoint and set (`CHECKPOINT`, `SET` in `fdn` or `tla`, and a distinct `OUTPUT` directory):
