@@ -48966,6 +48966,30 @@
    "sha256": "c034325716cff923c330f01685848260f00cbd78c6589f8854a098d35896e305",
    "bytes": 260014
   },
+  "experiments/data/mtg696/ep1-lr1/00000400-raw.safetensors": {
+   "sha256": "6febf8e3f4616fddb71fcbb44db860305b51b87fbae86f3f8f86fbc2335b6fa8",
+   "bytes": 113208474
+  },
+  "experiments/data/mtg696/ep1-lr1/noncompleted-attempts.jsonl": {
+   "sha256": "3a5b8ed370768b17c71187e7bf1922dcbd668f46ce0760946081f7e0665121e9",
+   "bytes": 39142
+  },
+  "experiments/data/mtg696/ep1-lr1/replay-results.jsonl": {
+   "sha256": "2164230247c4b3606e14945531bd111997e404004b5ea02a6a90b94e0358c5e9",
+   "bytes": 1960
+  },
+  "experiments/data/mtg696/ep1-lr1/replayed-commands.jsonl.gz": {
+   "sha256": "d02342cae4a4e762460d1c73994832133d1ed598c75e21b842354ec5d697f8df",
+   "bytes": 9142
+  },
+  "experiments/data/mtg696/ep1-lr1/training-game-counts.json": {
+   "sha256": "75a59eb1e8000a3aeac4de8c7113976ca5f7bdc4177a30e6072de506c6a6aa0f",
+   "bytes": 49
+  },
+  "experiments/data/mtg696/ep1-lr1/training-health.csv": {
+   "sha256": "463ba3fd85c72760e9f3586562ec38294d43eb1365eb943c9e92b9e3246fed95",
+   "bytes": 99938
+  },
   "experiments/data/mtg696/ep1-lr4/00000100-raw.safetensors": {
    "sha256": "aa69a9c424c2a03ae5157eb49f0a4df3165ddcf0047ceab9d0738f1e3e1ac14e",
    "bytes": 113208466
@@ -48981,6 +49005,10 @@
   "experiments/data/mtg696/ep1-lr4/replayed-commands.jsonl.gz": {
    "sha256": "581e86cd22eb736ea2027d567e0128042e4404e11172a3e118bda03a8d14dda4",
    "bytes": 4385
+  },
+  "experiments/data/mtg696/ep1-lr4/training-game-counts.json": {
+   "sha256": "b0aba7a279776699f4610de26cb8676fa5805e3bfb6e78c9e766bcf67c203a5f",
+   "bytes": 48
   },
   "experiments/data/mtg696/ep1-lr4/training-health.csv": {
    "sha256": "fed6c68f5a01072f473fe0a1349ba9f7a39365cfdbbe84831e1c6a1bdaaf6961",
