@@ -68,7 +68,7 @@ A 1-byte `Copy` bitset over `ZoneType` (the `Keywords` idiom in `managym/state/s
 
 ### 2. `TargetSpec` in `managym/state/src/ability.rs`
 
-Replace the 25-variant enum (post-MTG-580) with one struct. The clause carries `Whose` (`ObjectOwnership` until pass 6) beside the zones. Trigger subjects and battlefield scopes use the same restriction. `CardPredicate`, `predicate.rs`, `layers.rs` and the statics matchers are untouched; `Actor` stays in `ability.rs`.
+The clause carries `Whose` beside the zones. Trigger subjects and battlefield scopes use the same restriction. `CardPredicate` stays independent of the source's controller. `Actor` stays in `ability.rs`.
 
 ```rust
 #[derive(Clone, Debug, Default, PartialEq, Eq, serde::Serialize, serde::Deserialize)]
@@ -102,7 +102,7 @@ pub struct TargetSpec {
 
 - `Actor` gains `Default` (`AnyPlayer`) and `is_any()`. `controlled_by` is checked against `permanent.controller` / the spell's controller with the chooser the matcher already holds; a graveyard card has no controller, so a `controlled_by` other than `AnyPlayer` never matches one. `owned_by` restricts graveyard enumeration to the chooser's or the other seat's graveyard and checks owner on permanents and spells.
 - Constructors keep card definitions concise: `objects(zones, predicate)`; battlefield `permanent(p)`, `permanent_you_control(p)`, `permanent_opponent_controls(p)`, `permanent_you_own(p)`, `creature()`, `creature_you_control()`, `creature_opponent_controls()`, `land_you_control()`; graveyard `graveyard_card(p)`, `graveyard_card_you_own(p)`, `graveyard_card_opponent_owns(p)`; players `player()`, `opponent()`, `any_target()`, `player_or_planeswalker()`, `opponent_or_planeswalker()`; stack `spell()`, `spell_matching(p)`, `ability()`, `spell_or_ability()`, `spell_or_ability_with_single_target()`, `spell_or_permanent(p)`, `permanent_or_graveyard_card(p)`, `creature_or_spell()` (the only `any_of` user); `any_of(branches)` asserts flat branches.
-- Queries are flat loops over self plus `any_of` (never recursion): `accepts_players()`, `accepts_zone(zone)`, `accepts_abilities()`, `is_battlefield_only()`.
+- Queries are flat loops over self plus `any_of` (never recursion): `accepts_players()`, `accepts_zone(zone)`, `accepts_abilities()`.
 - `TARGET_PLAYER` (`ability.rs`) becomes a `const` via `const fn` constructor or a `LazyLock`.
 
 ### 3. Candidate order (`target_candidates`, `managym/src/flow/triggers.rs:1084`)
@@ -185,14 +185,9 @@ Each domain is walked at most once across `any_of` branches, so there are no dup
   - Release `bench_steps` matched 512 games, 117,146 steps and the pinned digest in 8.00s. Release `bench_search` matched all three seed digests in 136.55s. The paired Engine Budget timing gate awaits PR CI.
 
 - **Pass 5 done in `63d2a764c`, `f4cb1ca75`, and `cf52a3a82`:** targets, trigger subjects, battlefield scopes and exclusions share `ObjectOwnership`. The directed test checks a stolen creature before control changes, after the change, and through departed-object information. Eleven focused Rust tests passed in 65.24s including build. The diff verifier from `39230c74b` passed in 120.961s with 3 conformance, 295 rules, 2,141 card, 40 vector and 218 Python checks. The focused policy and Academy run passed 36 tests in 13.01s. The semantic corpus checked 14 cases and 2,810 Commands in 16.14s, and authored parity matched all 174 Commands with 1,050 viewer checks in 19.10s. All five Academy fixtures refreshed with identical offer labels. Engine Budget timing remains for CI.
-- **Pass 6 (next): close the gate and name "whose".** Decided headless from the concept review of `53f5c4451` (2026-12-04, its options 1a and 3a); for ship-review below.
-  - Delete the clause-shape condition (`is_any_target() || is_battlefield_only() && ownership.is_any() && any_of.is_empty()`) from `compound_targets_for_action` (`managym/src/agent/decision_surface.rs:1415`); keep the count, X, opponent-chooses, cast-option and mode checks. Delete `TargetSpec::is_battlefield_only` (`ability.rs:3484`), which loses its only caller. The gate feeds `Game::compound_offers`, an experimental projection read only by Rust tests; Academy Play binds the action-aligned `decision_surface()` and never reads it, so no Academy fixture moves and no Play proof is owed.
-  - Directed test in `structured_offers.rs`: "target creature you control" and a counterspell each bind in one compound offer and lower to cast + target. Counterexample to check: a kind the compound path cannot label or price (`subject_and_label` for a stack ability, `target_leaves_cost_payable` for a graveyard card). If one fails, state the limit as one clause query on `TargetSpec` naming the kinds that lower, never as probes of ownership or `any_of`.
-  - Rename `ObjectOwnership` → `Whose`, field `ownership` → `whose` (`whose: Whose::controlled_by(Actor::You)`) on targets, `TriggerSubject::Matching`, `Scope::Permanents` and `Except::Matching`, plus `ownership_description`. The field name is a learning token; rename before the vocabulary ships and re-record the pinned pilot under this Task's one declared break (`scripts/pinned_pilot.py record --reason`), then refresh this Task's `target-clauses-composed-values` receipts and Academy fixtures if their digests move.
-  - Same pass: fold the owner re-check in `resolution.rs:398` and `proposed_event.rs:1999` into one `Whose` helper so `Scope::owned_by()` goes (keep walking only the controller's seats); `fra.rs:4490` writes `Whose::default()` / the any form instead of `controlled_by(Actor::AnyPlayer)`.
-  - Teaches: whether compound lowering covers every target kind, and the cost of the vocabulary rename on stored artifacts.
+- **Pass 6 done in `355fe6a06`, `e5915e5ba` and `1fa304bf1`.** Compound casts use native target legality and reuse the existing stack labels and IDs. Snakeskin Veil, Counterspell, Bolt Bend and Zombify each replay as cast plus target. Targets, trigger subjects, scopes and exclusions share `Whose`, including one owner check for battlefield scope readers. `Chosen` and `Each` retain access to creatures with hexproof or protection from everything. The checkout has no runtime shroud implementation to exercise. See the Pass 6 verification below.
 - **Pass 7 done in `74ba76bee` and `c7219e07b`:** synced MTG-622's shared source-power read for bare and arithmetic bounds, then restored one-sentence instructions on Fiendish Panda, Alesha and Sandbender Scavengers. The four focused tests passed in 37.79s with the build. `verify_plan.py run --base 74ba76bee` passed in 110.864s across conformance, rules, vector and Python checks.
-- **Pinned pilot done in `f4cb1ca75`:** one declared MTG-685 recording covers the final target and ownership vocabulary. The original weights, all 83 choices, offer fingerprints, and probabilities match the previous recording.
+- **Pinned pilot refreshed in `e5915e5ba`.** The MTG-685 break declaration covers the target and `Whose` vocabulary. The weights, all 83 choices, offer fingerprints and probabilities match the preceding recording.
 
 ## Review targets
 
@@ -260,3 +255,22 @@ The refreshed `target-clauses-composed-values` receipts cover 14 semantic replay
 cases, 2,810 Commands and 15 Phase rows. The authored match retains all 174
 Commands and their selected offers, with 1,050 viewer checks across live,
 headless and replay. Main's VOW receipts retain their recorded revision.
+
+## Pass 6 verification
+
+The pass started at `6db005d88`. The 16 structured-offer tests passed in
+78.96s with build, and the Chosen and Each protection regression passed in
+5.71s with build. `cargo check -p managym-cards` passed in 3.74s.
+The diff verifier passed in 100.291s from `6db005d88` with 3 conformance,
+300 rules, 2,189 card, 40 vector and 218 Python checks.
+The semantic corpus verified 14 cases, 2,810 Commands and 15 Phase rows in
+13.08s. The authored receipt retained all 174 Commands and selected offers,
+with 1,050 viewer checks across live, headless and replay in 20.21s.
+All five Academy fixtures agreed on offer labels. The shared owner-scope test
+passed in 0.14s. The 37 focused policy, learning and Academy checks passed
+in 37.17s, and the published API matched its snapshot.
+
+Academy Play still uses the action-aligned surface for casting. The compound
+cast tests exercise experimental native offers, and the Game follow-up owns
+one-step Play. The separate Chosen and Each follow-up (`3fc77a`) stays outside
+this pass. Engine Budget timing remains with PR CI.

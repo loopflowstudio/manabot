@@ -1,7 +1,7 @@
-at: cf52a3a8220786edf1b3713aaa06689f6f9593d9
+at: 1fa304bf13a7326a9a7f00ae51bc9e1cf8fa0612
 first:
   - path: docs/engine.md
-    why: Author cross-zone targets with shared ownership restrictions
+    why: Author cross-zone targets and state whose objects qualify
   - path: managym/state/src/ability.rs
     why: Target clauses, trigger subjects, and battlefield scopes
   - path: managym/state/src/zone.rs
@@ -17,11 +17,17 @@ first:
   - path: managym/cards/src/fdn.rs
     why: Fiendish Panda and Alesha use source-power bounds
   - path: managym/src/agent/ability_description.rs
-    why: Shared ownership wording and one-sentence reanimation
+    why: Whose wording and one-sentence reanimation
   - path: managym/src/agent/heuristic/impact.rs
     why: Score targets from their visible characteristics
   - path: managym/src/agent/heuristic/knowledge.rs
     why: Classify returns from a graveyard
+  - path: managym/src/agent/decision_surface.rs
+    why: Compose casts using native target legality and stack labels
+  - path: managym/tests/rules/structured_offers.rs
+    why: Lower casts with four target kinds into Commands
+  - path: managym/tests/rules/cr_608_resolution.rs
+    why: Chosen and Each honor their own eligibility rules
   - path: managym/src/cards/token_renames.rs
     why: Retire target and scope vocabulary from earlier checkpoints
   - path: managym/src/flow/target_authority_tests.rs
