@@ -18,6 +18,7 @@ import {
   validatePresentationUpdate,
 } from './presentation';
 import { presentationPlayer } from './presentation.svelte';
+import { parseSearchConfig } from './search';
 import type {
   ClientMessage,
   FrameUpdate,
@@ -28,7 +29,7 @@ import type {
 } from './types';
 
 function applyLaunchSetup(setup: LaunchSetup): void {
-  gameStore.searchConfig = setup.mirror ?? null;
+  gameStore.searchConfig = parseSearchConfig(setup.mirror ?? null);
   const decks = sanitizeDeckSelection({ hero: setup.hero_deck, villain: setup.villain_deck });
   if (decks) { gameStore.setHeroDeck(decks.hero); gameStore.setVillainDeck(decks.villain); }
   gameStore.deckImport = setup.deck_import ?? null;
@@ -520,7 +521,7 @@ export class GameSocketController {
     if ('work' in message) gameStore.work = message.work ?? null;
     if ('mirror_retry' in message) gameStore.searchRetry = message.mirror_retry ?? null;
     if ('mirror' in message) {
-      const search = message.mirror ?? null;
+      const search = parseSearchConfig(message.mirror ?? null);
       gameStore.activeSearchConfig = search;
       if (!gameStore.observation || this.pendingResume || message.game !== gameStore.gameId) {
         gameStore.searchConfig = search;

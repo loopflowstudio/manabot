@@ -917,6 +917,21 @@ impl VectorEnv {
             .collect()
     }
 
+    /// Per-slot winning seat, or -1 when there is no terminal winner.
+    pub fn winner_indices(&self) -> Vec<i64> {
+        self.envs
+            .iter()
+            .zip(&self.slots)
+            .map(|(env, state)| {
+                if matches!(state, SlotState::Terminal) {
+                    env.winner_index().map_or(-1, |i| i as i64)
+                } else {
+                    -1
+                }
+            })
+            .collect()
+    }
+
     #[cfg(feature = "python")]
     #[doc(hidden)]
     pub fn acting_player_clocks(&self, slots: &[usize]) -> Result<Vec<[i64; 3]>, AgentError> {

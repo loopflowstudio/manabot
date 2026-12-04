@@ -240,3 +240,14 @@ creates ready PRs and the older `lf pr publish` promotes drafts.
   (2) Dáin Ironfoot + Bard using one reflexive trigger per CR 603.12, and
   (3) leaving the five untested composing HOB 2 cards tracked in `review.jsonl`
   for `MTG-727`.
+
+## MTG-677 sync
+
+CUDA v11 compilation stays scoped to registered checkpoint evaluation. Academy
+and sweep forwards keep the eager execution measured in the search report.
+Main's QA page keeps its path. The search QA source moves to
+`scratch/search-sweep-qa.page.html` beside its screenshots.
+
+Keep both vector readers during the credit-assignment sync. Search reads
+terminal winners through `winner_indices`, and credit assignment reads live
+decision counters through `_acting_player_clocks`.

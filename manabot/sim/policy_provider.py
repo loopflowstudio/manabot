@@ -8,7 +8,7 @@ point; this module imports only the engine's public policy contract.
 from __future__ import annotations
 
 from collections.abc import Sequence
-import copy
+from contextlib import nullcontext
 from dataclasses import dataclass
 import hashlib
 from importlib.metadata import version
@@ -21,10 +21,21 @@ import random
 import tempfile
 import time
 from types import SimpleNamespace
-from typing import TYPE_CHECKING, Any, cast
+from typing import TYPE_CHECKING, Any, Literal, cast
 from urllib.error import URLError
 from urllib.request import Request, urlopen
 
+import numpy as np
+
+from manabot.backends.inference import (
+    EvalTarget,
+    PolicyEvaluator,
+    load_evaluator,
+    resolve_eval_precision,
+    select_device,
+)
+from manabot.infra.profiler import ForwardProfiler
+from manabot.sim.registration import EvalPrecision
 import managym
 from managym.policy import (
     JSONValue,
@@ -32,15 +43,15 @@ from managym.policy import (
     PolicyDecision,
     PolicyDescriptor,
     PolicyDetail,
-    PolicyEvaluation,
     PolicySession,
     PolicySpec,
     PolicyView,
     ValueEstimate,
+    encode_policy_observations,
 )
+from managym.search import policy_probabilities
 
 if TYPE_CHECKING:
-    from manabot.backends.torch.policy import ActorCritic, PolicyInference
     from manabot.backends.torch.scene_policy import SceneInference, ScenePolicy
     from manabot.env.env import Env
     from manabot.model.catalog import CheckpointSummary
@@ -52,14 +63,46 @@ _HOSTED_INDEX_TTL_SECONDS = 300
 _LOGGER = logging.getLogger(__name__)
 
 
-def runner_identity() -> str:
+def runner_identity(
+    device: EvalTarget | None = None,
+    precision: EvalPrecision | Literal["auto"] = "auto",
+    *,
+    bucketed_shapes: bool = True,
+    live_tokens: bool = True,
+) -> str:
     """Bind installed implementation bytes, including encoders and backends."""
     root = Path(__file__).resolve().parents[1]
     digest = hashlib.sha256()
     for path in sorted(root.rglob("*.py")):
         digest.update(str(path.relative_to(root)).encode())
         digest.update(path.read_bytes())
-    return f"manabot/{version('manabot')}:{digest.hexdigest()}:torch/{version('torch')}"
+    source = f"manabot/{version('manabot')}:{digest.hexdigest()}"
+    if device is None:
+        return source
+    backend = "mlx" if device == "mlx" else "torch"
+    runner = f"{source}:{backend}/{version(backend)}:{device}:{precision}"
+    if device == "cuda":
+        if bucketed_shapes and live_tokens:
+            return f"{runner}:compact"
+        if bucketed_shapes:
+            return f"{runner}:bucketed"
+        if live_tokens:
+            return f"{runner}:live-tokens"
+    return runner
+
+
+def checkpoint_runner(summary: CheckpointSummary) -> str:
+    if summary.policy_input == "scene":
+        return runner_identity("cpu", "float32")
+    device = baseline_device()
+    if summary.model_config is None:
+        return runner_identity(device)
+    return runner_identity(device, resolve_eval_precision(device, summary.model_config))
+
+
+def baseline_device() -> EvalTarget:
+    """Use MLX or CUDA for interactive inference, with CPU as the fallback."""
+    return select_device(preferred=("cuda", "mlx", "cpu"))
 
 
 def _deck_name(deck: managym.Deck) -> str:
@@ -129,7 +172,7 @@ class BaselineFactory:
         return PolicyDescriptor(
             displayed.label,
             "manabot",
-            runner_identity(),
+            checkpoint_runner(summary),
             {"actor": hashlib.sha256(summary.path.read_bytes()).hexdigest()},
             self.spec.config,
             group=displayed.run or displayed.run_id,
@@ -182,13 +225,14 @@ class BaselineFactory:
         summary = self._inspect()
         if summary is None:
             return AnchorSession(str(self.spec.config["kind"]))
-        from manabot.backends.torch.checkpoint import TorchBackend
-        from manabot.backends.torch.scene_policy import ScenePolicy
+        if summary.policy_input == "scene":
+            from manabot.backends.torch.checkpoint import TorchBackend
+            from manabot.backends.torch.scene_policy import ScenePolicy
 
-        agent, _ = TorchBackend.load_policy(summary.path)
-        if isinstance(agent, ScenePolicy):
+            agent, _ = TorchBackend.load_policy(summary.path)
+            assert isinstance(agent, ScenePolicy)
             return SceneSession(self.spec, agent, seed=seed)
-        return BaselineSession(self.spec, agent, seed=seed)
+        return BaselineSession(self.spec, seed=seed)
 
 
 class AnchorSession:
@@ -221,17 +265,15 @@ def choose_checkpoint(
     spec: PolicySpec,
     rng: random.Random,
     view: PolicyView,
-    evaluation: PolicyEvaluation,
+    probabilities: tuple[float, ...],
+    value: ValueEstimate,
 ) -> PolicyDecision:
-    probabilities = evaluation.probabilities
     action = (
         max(range(len(view.choices)), key=probabilities.__getitem__)
         if spec.config.get("deterministic", False)
         else rng.choices(range(len(view.choices)), weights=probabilities, k=1)[0]
     )
-    return PolicyDecision(
-        view.choices[action], view.binding, probabilities, evaluation.value
-    )
+    return PolicyDecision(view.choices[action], view.binding, probabilities, value)
 
 
 class SceneSession:
@@ -260,9 +302,7 @@ class SceneSession:
         if not math.isfinite(value):
             raise ValueError("Policy returned a nonfinite value estimate.")
         estimate = ValueEstimate(min(1.0, max(-1.0, value)), view.seat)
-        return choose_checkpoint(
-            self.spec, self._rng, view, PolicyEvaluation(probabilities, estimate)
-        )
+        return choose_checkpoint(self.spec, self._rng, view, probabilities, estimate)
 
     def close(self) -> None:
         if self._scope is not None:
@@ -271,55 +311,75 @@ class SceneSession:
 
 
 class BaselineSession:
-    """A loaded checkpoint; search-capable through evaluate and fork."""
+    """One placed checkpoint with independent decision sampling."""
 
-    def __init__(self, spec: PolicySpec, agent: ActorCritic, *, seed: int) -> None:
+    def __init__(
+        self,
+        spec: PolicySpec,
+        *,
+        seed: int,
+        profiler: ForwardProfiler | None = None,
+        bucketed_shapes: bool | None = None,
+        live_tokens: bool | None = None,
+    ) -> None:
+        from manabot.backends import resolve
+
+        assert spec.artifact is not None
         self.spec = spec
         self._rng = random.Random(seed)
-        self.agent: ActorCritic | None = agent
-        # One inference scope per loaded policy caches the card-program table;
-        # forks share it and only this loading session closes it.
-        self._scope: PolicyInference | None = self.agent.inference_scope()
-        self._owns_scope = True
+        checkpoint = resolve("torch").read_policy(spec.artifact)
+        device = baseline_device()
+        precision = resolve_eval_precision(device, checkpoint.model)
+        use_cuda_compaction = device == "cuda"
+        if bucketed_shapes is None:
+            bucketed_shapes = use_cuda_compaction
+        if live_tokens is None:
+            live_tokens = use_cuda_compaction
+        self.runner_identity = runner_identity(
+            device, precision, bucketed_shapes=bucketed_shapes, live_tokens=live_tokens
+        )
+        self.evaluator: PolicyEvaluator | None = load_evaluator(
+            checkpoint,
+            precision,
+            device=device,
+            profiler=profiler,
+            bucketed_shapes=bucketed_shapes,
+            live_tokens=live_tokens,
+        )
 
     def observe(self, view: PolicyView) -> None:
         pass
 
     def choose(self, view: PolicyView) -> PolicyDecision:
-        return choose_checkpoint(self.spec, self._rng, view, self.evaluate(view))
+        layout = self.observation_layout()
+        assert self.evaluator is not None
+        batch = encode_policy_observations([view.observation], layout)
+        logits, values = self.evaluate(batch)
+        (prior,) = policy_probabilities(logits, [len(view.choices)])
+        probabilities = tuple(float(p) for p in prior)
+        semantic = self.evaluator.policy.value_semantic or "undeclared critic units"
+        value = ValueEstimate(float(values[0]), view.seat, semantic)
+        return choose_checkpoint(self.spec, self._rng, view, probabilities, value)
 
-    def evaluate(self, view: PolicyView) -> PolicyEvaluation:
-        from manabot.backends.torch.bot import evaluate_observation
-
-        if self.agent is None or self._scope is None:
+    def observation_layout(self) -> managym.ObservationLayout:
+        if self.evaluator is None:
             raise ValueError("Policy session is closed.")
-        probabilities, value = evaluate_observation(
-            self._scope, self.agent.observation_space, view.observation
-        )
-        semantic = self.agent.value_semantic or "undeclared critic units"
-        if not math.isfinite(value):
-            raise ValueError("Policy returned a nonfinite value estimate.")
-        if semantic == "signed_outcome":
-            # A scalar head regressed on signed outcomes can overshoot its
-            # targets; an expected outcome lies in [-1, 1], so project the
-            # estimate there. W/D/L expectations are already inside it.
-            value = min(1.0, max(-1.0, value))
-        return PolicyEvaluation(
-            probabilities, ValueEstimate(value, view.seat, semantic)
-        )
+        return self.evaluator.policy.observation_space.layout
 
-    def fork(self, *, seed: int) -> BaselineSession:
-        # Model parameters are read-only; history-free evaluation mutates no model state.
-        branch = copy.copy(self)
-        branch._rng = random.Random(seed)
-        branch._owns_scope = False
-        return branch
+    def evaluate(
+        self, batch: managym.ObservationBatch
+    ) -> tuple[np.ndarray, np.ndarray]:
+        if self.evaluator is None:
+            raise ValueError("Policy session is closed.")
+        profiler = self.evaluator.profiler
+        with profiler.track("prepare") if profiler else nullcontext():
+            prepared = self.evaluator.policy.prepare(batch, inference=True)
+        return self.evaluator.forward(prepared)
 
     def close(self) -> None:
-        if self._owns_scope and self._scope is not None:
-            self._scope.__exit__(None, None, None)
-        self._scope = None
-        self.agent = None
+        if self.evaluator is not None:
+            self.evaluator.policy.clear_cache()
+        self.evaluator = None
 
 
 @dataclass(frozen=True)
@@ -492,7 +552,7 @@ class HostedPolicy:
         return PolicyDescriptor(
             name=name,
             provider="manabot",
-            runner=runner_identity(),
+            runner=runner_identity(baseline_device()),
             artifacts={"actor": sha},
             config={"hosted_id": str(self.entry["id"])},
             group="Hosted default" if self.is_default else "Hosted",
