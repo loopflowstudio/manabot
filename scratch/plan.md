@@ -1225,6 +1225,36 @@ The small instruction reduction appeared in both orders. Host contention varied 
 
 **Verification.** All 18 cache tests, 50 manual-payment tests and four debug `bench_states` self-tests passed (4m 36s build, 6.370s tests). The tests cover a fixed bonus on an animated land and an independent hand threshold that changes an Ogre's power while its resolved bonus remains. After a 1m 43s benchmark-feature build, the 60 payment rows and eight night-entry rows reproduced their recorded combined digests (`f67f90ca…` and `676a0ed5…`). Cold Wolfrider priority built 5/9/17 boards at 4/8/16 Clones. Night entry at size 32 still required one evaluation without the ability-removing static and two with it. The pass verifier against `c566817d2` passed at `8c859dc95` in 379.031s, covering 2,386 Rust tests and 218 Python tests. Full debug Rust, CI Engine Budget and Academy end-to-end remain with CI.
 
+#### Performance review after Slice 25 — decision pass 16
+
+Pass 15 asked which trigger-index work came from the sync and which came from moving a spell at announcement. Slice 25 found 3,943 additional post-root index builds across the sync, then removed the remaining 842 excess cast-interval builds relative to synced main. A resolved power/toughness bonus has a fixed target and integer adjustments. Other abilities can still make the board depend on hand size. The 761 matched rollouts now agree with main on cast-interval index builds individually. Against the preceding engine, Slice 25 saved 0.039–0.059% of full-game and 0.054–0.100% of full-search instructions with unchanged digests. That pass lacked a post-fix instruction comparison on the matched rollouts.
+
+**Costs after the fix.** Clean archives of stack parent `fe619c490`, synced main `88a57c219` and review HEAD `330c1506f` used the same M4 Max, rustc 1.98.1, lockfile, curated decks and workspace-default release build without benchmark instrumentation. The candidate engine tree `1b54d1fcf` matches `8c859dc95`. All three arms used the pass-15 seed exclusions for games and the first four seed-1 decisions for search. Each cell gives billions of instructions in two runs. The first ran parent, main, then candidate. The second reversed that order.
+
+| Workload | Stack parent | Synced main | Candidate |
+|---|---:|---:|---:|
+| 499 games, process total | 35.183 / 35.148 | 34.841 / 34.794 | 35.049 / 35.016 |
+| Four search decisions, process total | 29.992 / 29.895 | 30.225 / 30.191 | 30.442 / 30.409 |
+| 761 identical post-root playouts, calling thread | 29.517 / 29.506 | 29.787 / 29.750 | 29.961 / 29.954 |
+
+All games finished in 114,052 steps with digest `13008220047611024992`. Every search returned 2/2/6/2 offers, 768 simulations, zero caps and score digest `1444c945…4eda4d`. The last row times native random playouts separately. A sibling replay hashed each length-framed serialized action space and selected index, including the root. The 761 pairs agreed across all three arms on trace, length and winner across 180,587 post-root steps. Seven differing trajectories are excluded. Candidate games cost 0.38% less than stack parent and 0.60–0.64% more than synced main. Matched playouts cost 1.50–1.52% more than parent and 0.58–0.69% more than main. The sync explains part of the parent comparison. Equal index-build counts leave a smaller per-playout cost open.
+
+Separate sampling profiles reproduced the digests. On main and candidate respectively, board evaluation appeared in 579/3,025 and 242/1,446 rollout samples, and trigger-index lookup or construction appeared in 240 and 112. In the game profiles board evaluation appeared in 586/5,155 and 343/3,421 step samples. These inclusive counts on a contended host do not assign the residual to either operation. General layer evaluation and trigger indexing remain with `engine-performance`.
+
+**Feed the Cycle.** The stock recipe doubles both Food permanents and graveyard cards. A diagnostic varied them independently and measured the native step selecting the first Food from the payment checkpoint. Each cell is median calling-thread instructions in millions across 41 fresh forks, with setup and forking outside the counter. At each Food count, the measured cells kept the same number and ordered digest of payment witnesses.
+
+| Foods | 16 graveyard cards | 32 graveyard cards | 64 graveyard cards |
+|---:|---:|---:|---:|
+| 16 | 0.807 | 0.886 | 1.016 |
+| 32 | 1.470 | 1.563 | 1.686 |
+| 64 | 3.229 | — | 3.432 |
+
+The 64-Food/32-card fixture did not produce the payment checkpoint. At a fixed 16 graveyard cards, doubling from 32 to 64 Foods still cost 2.20×. Separate profiles at those two sizes placed 47/440 and 160/868 step samples in `joins_graveyard_unreplaced` called from `sacrifice_payment_choices`. For each eligible Food, the die-to-exile and graveyard departure checks each traverse functioning replacement sources on the same board. The 64-Food control kept 66 plan requests and witness digest `10075843468334607680`. Stock selection allocated 334,450 / 665,404 bytes at 32 / 64. Cold Wolfrider priority also remains superlinear. At 16 / 32 ready Clones it still allocated 1,443,140 / 3,934,596 bytes and built 17 / 33 boards. All 15 Wolfrider rows reproduced combined digest `43c5610d…52f623`.
+
+**Iterate on the Food selection.** In `managym/src/flow/mana.rs` and `managym/src/flow/proposed_event.rs`, test enumerating functioning replacement sources once for the immutable sacrifice-choice decision. Apply the existing replacement predicates and departure effects to each physical Food. Keep ownership, token status, finality, ability loss, command-zone sources and per-object redirects effective. Count source scans and compare native instructions on the fixed-graveyard control and the stock `feed-delve` recipe in `managym/examples/bench_states.rs`. Check every offer, alias, ordered witness and replayed receipt and run both curated release controls. The profile supports this experiment on Feed. Its recoverable cost is unmeasured.
+
+This review reran 18 layer-cache tests, 50 manual-payment tests, four benchmark self-tests, three Feed card tests and two Wolfrider card tests in debug. All passed. Full debug Rust, the CI Engine Budget and Academy end-to-end remain deferred to CI.
+
 ## Build Slices (Mechanism-Ordered, Riskiest First)
 
 ### Slice 1 — done (`f0d85ef17`); see Build progress.

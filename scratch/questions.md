@@ -83,3 +83,5 @@
 - Pass 15 measures from a selected cast through the next published priority or terminal state. This includes intervening payment choices and any forced play. It gives both rules versions the same observable endpoint after the stack move changed steps.
 
 - Slice 25 pairs the four seed-1 search decisions by world seed, world index, root action and rollout. Keep the root step separate so post-root cast intervals can be compared with pass 15. Count a prospective entrant evaluation separately from a rebuild of the battlefield.
+
+- Pass 16 uses the synced main revision as a second reference and holds the graveyard at 16 cards to separate the Food count from graveyard size. Only positions reaching the same payment checkpoint supply a selection measurement.
