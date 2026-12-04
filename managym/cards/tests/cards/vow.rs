@@ -8718,3 +8718,313 @@ fn creepy_puppeteer_resets_its_one_co_attacker() {
     assert_eq!(s.game().characteristics(ogre).pt(), (2, 2));
     assert_eq!(s.game().characteristics(other).pt(), (2, 2));
 }
+
+// ---------------------------------------------------------------------------
+// Rares composed from shared rules types
+// ---------------------------------------------------------------------------
+
+/// Thalia's tax applies to the cleaved cost (CR 601.2f), and Manaform
+/// Hellkite's Dragon Illusion counts every mana spent, tax included.
+#[test]
+fn thalia_taxes_cleave_and_manaform_hellkite_counts_the_tax() {
+    let mut s = five_color_setup(&[
+        "Thalia, Guardian of Thraben",
+        "Manaform Hellkite",
+        "Fierce Retribution",
+        "Gray Ogre",
+    ]);
+    s.force_permanent_on_battlefield(1, "Thalia, Guardian of Thraben");
+    s.force_permanent_on_battlefield(0, "Manaform Hellkite");
+    let ogre = s.force_permanent_on_battlefield(1, "Gray Ogre");
+    let spell = force_new_card_in_hand(&mut s, 0, "Fierce Retribution");
+    s.set_player_mana_pool(0, "5W");
+    assert!(cast_profiles(&mut s, spell).is_empty(), "{{5}}{{W}} plus {{1}}");
+    s.set_player_mana_pool(0, "6W");
+    play::cast_profile(&mut s, spell, SpellProfile::Cleaved);
+    assert!(s.choose_target(Target::Permanent(ogre)));
+    settle(&mut s);
+    assert!(s.battlefield_permanents_named(1, "Gray Ogre").is_empty());
+    let dragons = s.battlefield_permanents_named(0, "Dragon Illusion");
+    assert_eq!(dragons.len(), 1);
+    assert_eq!(s.game().characteristics(dragons[0]).pt(), (7, 7));
+    assert!(keywords(&s, dragons[0]).has(Keyword::Haste));
+    s.advance_to_active_step(0, StepKind::End);
+    settle(&mut s);
+    assert!(s.battlefield_permanents_named(0, "Dragon Illusion").is_empty());
+}
+
+/// Wedding Announcement makes a Human without two attackers, draws with
+/// them, and turns into Wedding Festivity at its third invitation.
+#[test]
+fn wedding_announcement_invites_then_becomes_wedding_festivity() {
+    let mut s = five_color_setup(&["Wedding Announcement", "Gray Ogre"]);
+    let announcement = s.force_permanent_on_battlefield(0, "Wedding Announcement");
+    s.advance_to_active_step(0, StepKind::End);
+    settle(&mut s);
+    assert_eq!(counters_of(&s, announcement, CounterKind::Invitation), 1);
+    assert_eq!(s.battlefield_permanents_named(0, "Human").len(), 1);
+
+    set_counters(&mut s, announcement, CounterKind::Invitation, 2);
+    let ogres = [
+        s.force_permanent_on_battlefield(0, "Gray Ogre"),
+        s.force_permanent_on_battlefield(0, "Gray Ogre"),
+    ];
+    for ogre in ogres {
+        clear_summoning_sickness(&mut s, ogre);
+    }
+    s.advance_to_active_step(0, StepKind::DeclareAttackers);
+    attack_with_group(&mut s, &ogres);
+    settle(&mut s);
+    let cards = hand(&s, 0).len();
+    s.advance_to_active_step(0, StepKind::End);
+    settle(&mut s);
+    assert_eq!(hand(&s, 0).len(), cards + 1, "two attackers draw");
+    assert_eq!(s.battlefield_permanents_named(0, "Human").len(), 1);
+    assert_eq!(name(&s, announcement), "Wedding Festivity");
+    let ogre = s.battlefield_permanents_named(0, "Gray Ogre")[0];
+    assert_eq!(s.game().characteristics(ogre).pt(), (3, 3));
+}
+
+/// Dreadfeast Demon sacrifices Biolume Egg and copies itself; the Egg returns
+/// transformed at the next end step, unless it left the graveyard first
+/// (CR 400.7).
+#[test]
+fn biolume_egg_fed_to_dreadfeast_demon_returns_as_biolume_serpent() {
+    for exiled_first in [false, true] {
+        let mut s = five_color_setup(&["Dreadfeast Demon", "Biolume Egg"]);
+        s.force_permanent_on_battlefield(0, "Dreadfeast Demon");
+        let egg = s.force_permanent_on_battlefield(0, "Biolume Egg");
+        let card = card_of(&s, egg);
+        s.advance_to_active_step(0, StepKind::End);
+        settle(&mut s);
+        assert_eq!(s.battlefield_permanents_named(0, "Dreadfeast Demon").len(), 2);
+        assert_eq!(zone_of(&s, card), Some(ZoneType::Graveyard));
+        if exiled_first {
+            move_card(&mut s, now(&s, card), ZoneType::Exile);
+        }
+        s.advance_to_active_step(1, StepKind::End);
+        settle(&mut s);
+        let serpents = s.battlefield_permanents_named(0, "Biolume Serpent");
+        assert_eq!(serpents.len(), usize::from(!exiled_first));
+        if let Some(&serpent) = serpents.first() {
+            assert_eq!(s.game().characteristics(serpent).pt(), (4, 4));
+        }
+    }
+}
+
+/// Discarding Edgar's Awakening to Change of Fortune offers {B} to return a
+/// creature card; Change of Fortune draws for every card discarded this turn,
+/// earlier discards included.
+#[test]
+fn change_of_fortune_discards_edgars_awakening_and_counts_the_turns_discards() {
+    let mut s = five_color_setup(&["Change of Fortune", "Edgar's Awakening", "Gray Ogre"]);
+    let ogre = plant_in_graveyard(&mut s, 0, "Gray Ogre");
+    force_new_card_in_hand(&mut s, 0, "Island");
+    force_new_card_in_hand(&mut s, 0, "Island");
+    cast(&mut s, "Change of Fortune");
+    resolve_top_and_settle(&mut s);
+    assert_eq!(hand(&s, 0).len(), 2, "two discarded, two drawn");
+    force_new_card_in_hand(&mut s, 0, "Edgar's Awakening");
+    cast(&mut s, "Change of Fortune");
+    play::resolve_top(&mut s);
+    assert_eq!(hand(&s, 0).len(), 5, "three discarded now and two before");
+    play::resolve_top(&mut s);
+    eprintln!("{:?} {:?}", s.action_space().kind, offer_labels(&s));
+    s.step_action(0);
+    settle(&mut s);
+    assert_eq!(zone_of(&s, ogre), Some(ZoneType::Hand));
+    assert_eq!(hand(&s, 0).len(), 6);
+}
+
+/// Witness the Future's card targets must belong to its target player
+/// (CR 115.1); they are shuffled in before its caster looks at four.
+#[test]
+fn witness_the_future_shuffles_the_target_players_cards_then_takes_one_of_four() {
+    let mut s = five_color_setup(&["Witness the Future", "Gray Ogre"]);
+    let theirs = plant_in_graveyard(&mut s, 1, "Gray Ogre");
+    let ours = plant_in_graveyard(&mut s, 0, "Gray Ogre");
+    cast(&mut s, "Witness the Future");
+    assert!(s.choose_target(Target::Player(PlayerId(1))));
+    let offered = offered_targets(&s);
+    assert!(!offered.contains(&Target::Card(now(&s, ours))), "{offered:?}");
+    assert!(s.choose_target(Target::Card(now(&s, theirs))));
+    settle(&mut s);
+    assert_eq!(zone_of(&s, theirs), Some(ZoneType::Library));
+    assert_eq!(zone_of(&s, ours), Some(ZoneType::Graveyard));
+    assert_eq!(hand(&s, 0).len(), 1);
+}
+
+/// Sorin's +1 takes the top card at the cost of its mana value; −2 makes a
+/// 2/3 flying, lifelink Vampire.
+#[test]
+fn sorin_the_mirthless_takes_the_top_card_for_its_mana_value() {
+    let mut s = five_color_setup(&["Sorin the Mirthless", "Gray Ogre"]);
+    let sorin = s.force_permanent_on_battlefield(0, "Sorin the Mirthless");
+    let top = pin_top(&mut s, &["Gray Ogre"]);
+    activate(&mut s, sorin, 0);
+    play::resolve_top(&mut s);
+    select_card(&mut s, now(&s, top[0]));
+    settle(&mut s);
+    assert_eq!(zone_of(&s, top[0]), Some(ZoneType::Hand));
+    s.assert_life(0, 17);
+
+    s.advance_to_active_step(1, StepKind::Upkeep);
+    s.advance_to_active_step(0, StepKind::Main);
+    activate(&mut s, sorin, 1);
+    settle(&mut s);
+    let vampires = s.battlefield_permanents_named(0, "Vampire");
+    assert_eq!(vampires.len(), 1);
+    assert_eq!(s.game().characteristics(vampires[0]).pt(), (2, 3));
+    assert!(keywords(&s, vampires[0]).has(Keyword::Lifelink));
+}
+
+/// Stensia Uprising offers its sacrifice only with exactly thirteen
+/// permanents after its Human, then deals 7 damage.
+#[test]
+fn stensia_uprising_deals_seven_at_exactly_thirteen_permanents() {
+    for (lands, fires) in [(11, true), (12, false)] {
+        let mut s = five_color_setup(&["Stensia Uprising"]);
+        let uprising = s.force_permanent_on_battlefield(0, "Stensia Uprising");
+        let card = card_of(&s, uprising);
+        force_lands(&mut s, 0, "Mountain", lands);
+        s.advance_to_active_step(0, StepKind::End);
+        play::pass_until(&mut s, ActionSpaceKind::Priority);
+        while s.game().state.stack_objects.len() + usize::from(s.game().state.suspended_decision.is_some()) > 0 {
+            match s.action_space().kind {
+                ActionSpaceKind::ChooseTarget => target_opponent(&mut s),
+                ActionSpaceKind::Priority => s.pass_priority(),
+                _ => {
+                    let accept = s
+                        .action_space()
+                        .actions
+                        .iter()
+                        .position(|a| !matches!(a, Action::Decline { .. }))
+                        .unwrap();
+                    s.step_action(accept);
+                }
+            }
+        }
+        assert_eq!(s.battlefield_permanents_named(0, "Human").len(), 1);
+        if fires {
+            assert_eq!(zone_of(&s, card), Some(ZoneType::Graveyard));
+            s.assert_life(1, 13);
+        } else {
+            assert_eq!(zone_of(&s, card), Some(ZoneType::Battlefield));
+            s.assert_life(1, 20);
+        }
+    }
+}
+
+/// Glorious Sunrise's land mode grants "{T}: Add {G}{G}{G}" until end of
+/// turn; its draw mode needs a creature with power 3 or greater.
+#[test]
+fn glorious_sunrise_grants_a_land_three_green_until_end_of_turn() {
+    let mut s = five_color_unfunded_setup(&["Glorious Sunrise", "Hill Giant"]);
+    s.force_permanent_on_battlefield(0, "Glorious Sunrise");
+    force_lands(&mut s, 0, "Plains", 1);
+    let plains = s.battlefield_permanents_named(0, "Plains")[0];
+    s.advance_to_active_step(0, StepKind::Combat);
+    choose_mode(&mut s, 1);
+    assert!(s.choose_target(Target::Permanent(plains)));
+    settle(&mut s);
+    assert!(can_activate(&s, plains));
+    s.advance_to_active_step(1, StepKind::Upkeep);
+    s.advance_to_active_step(0, StepKind::Combat);
+    let cards = hand(&s, 0).len();
+    choose_mode(&mut s, 2);
+    settle(&mut s);
+    assert_eq!(hand(&s, 0).len(), cards, "no creature with power 3");
+}
+
+/// Consuming Tide returns every nonland permanent except one each player
+/// keeps, then draws when the opponent holds more cards.
+#[test]
+fn consuming_tide_keeps_one_permanent_each_and_draws_when_behind() {
+    let mut s = five_color_setup(&["Consuming Tide", "Gray Ogre", "Hill Giant"]);
+    let ours = [
+        s.force_permanent_on_battlefield(0, "Gray Ogre"),
+        s.force_permanent_on_battlefield(0, "Hill Giant"),
+    ];
+    let theirs = [
+        s.force_permanent_on_battlefield(1, "Gray Ogre"),
+        s.force_permanent_on_battlefield(1, "Hill Giant"),
+    ];
+    let cards = ours.map(|id| card_of(&s, id));
+    let their_cards = theirs.map(|id| card_of(&s, id));
+    force_lands(&mut s, 0, "Island", 1);
+    cast(&mut s, "Consuming Tide");
+    play::resolve_top(&mut s);
+    for _ in 0..2 {
+        assert_eq!(s.action_space().kind, ActionSpaceKind::LookAndSelect);
+        let player = s.action_space().player.unwrap();
+        let keep = if player == PlayerId(0) { cards[1] } else { their_cards[0] };
+        select_card(&mut s, now(&s, keep));
+    }
+    settle(&mut s);
+    assert_eq!(zone_of(&s, cards[0]), Some(ZoneType::Hand));
+    assert_eq!(zone_of(&s, cards[1]), Some(ZoneType::Battlefield));
+    assert_eq!(zone_of(&s, their_cards[0]), Some(ZoneType::Battlefield));
+    assert_eq!(zone_of(&s, their_cards[1]), Some(ZoneType::Hand));
+    assert_eq!(s.battlefield_permanents_named(0, "Island").len(), 1);
+    assert_eq!(hand(&s, 0).len(), 1, "equal hands: no draw");
+}
+
+/// Ancient Lumberknot's creatures assign combat damage by toughness only
+/// while it exceeds power.
+#[test]
+fn ancient_lumberknot_assigns_toughness_when_greater() {
+    let mut s = five_color_setup(&["Ancient Lumberknot", "Gray Ogre"]);
+    let knot = s.force_permanent_on_battlefield(0, "Ancient Lumberknot");
+    let ogre = s.force_permanent_on_battlefield(0, "Gray Ogre");
+    clear_summoning_sickness(&mut s, knot);
+    clear_summoning_sickness(&mut s, ogre);
+    s.advance_to_active_step(0, StepKind::DeclareAttackers);
+    attack_with_group(&mut s, &[knot, ogre]);
+    s.advance_to_active_step(0, StepKind::End);
+    s.assert_life(1, 20 - 4 - 2);
+}
+
+/// Honeymoon Hearse becomes a creature by tapping two untapped creatures.
+#[test]
+fn honeymoon_hearse_animates_by_tapping_two_creatures() {
+    let mut s = five_color_setup(&["Honeymoon Hearse", "Gray Ogre"]);
+    let hearse = s.force_permanent_on_battlefield(0, "Honeymoon Hearse");
+    let ogre = s.force_permanent_on_battlefield(0, "Gray Ogre");
+    assert!(!can_activate(&s, hearse), "one creature is too few");
+    let other = s.force_permanent_on_battlefield(0, "Gray Ogre");
+    s.game_mut().scenario_refresh_priority().unwrap();
+    assert!(can_activate(&s, hearse));
+    activate(&mut s, hearse, 0);
+    settle(&mut s);
+    assert!(inspect::tapped(&s, ogre) && inspect::tapped(&s, other));
+    let view = s.game().characteristics(hearse);
+    assert!(view.types.is_creature() && view.types.is_artifact());
+    assert!(keywords(&s, hearse).has(Keyword::Trample));
+}
+
+/// Demonic Bargain exiles thirteen cards before its search, and Wandering
+/// Mind takes only a noncreature, nonland card from six.
+#[test]
+fn demonic_bargain_and_wandering_mind_dig_their_libraries() {
+    let mut s = five_color_setup(&["Demonic Bargain", "Wandering Mind", "Lightning Bolt", "Gray Ogre"]);
+    let library = inspect::library(&s, 0).len();
+    cast(&mut s, "Demonic Bargain");
+    play::resolve_top(&mut s);
+    let offered = offered_cards(&s);
+    assert_eq!(offered.len(), library - 13);
+    select_card(&mut s, offered[0]);
+    settle(&mut s);
+    assert_eq!(inspect::library(&s, 0).len(), library - 14);
+    assert_eq!(hand(&s, 0).len(), 1);
+
+    let top = pin_top(&mut s, &["Gray Ogre", "Forest", "Lightning Bolt"]);
+    game::enter_battlefield(&mut s, "Wandering Mind");
+    play::pass_until(&mut s, ActionSpaceKind::LookAndSelect);
+    let offered = offered_cards(&s);
+    assert!(offered.contains(&now(&s, top[2])), "{offered:?}");
+    assert!(!offered.contains(&now(&s, top[0])) && !offered.contains(&now(&s, top[1])));
+    select_card(&mut s, now(&s, top[2]));
+    settle(&mut s);
+    assert_eq!(zone_of(&s, top[2]), Some(ZoneType::Hand));
+    assert_eq!(zone_of(&s, top[0]), Some(ZoneType::Library));
+}

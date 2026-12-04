@@ -23040,5 +23040,276 @@
     "power": "4",
     "toughness": "3",
     "type_line": "Creature — Human Rogue"
+  },
+
+  "Thalia, Guardian of Thraben": {
+    "colors": [
+      "W"
+    ],
+    "keywords": [
+      "First strike"
+    ],
+    "mana_cost": "{1}{W}",
+    "name": "Thalia, Guardian of Thraben",
+    "oracle_text": "First strike\nNoncreature spells cost {1} more to cast.",
+    "power": "2",
+    "toughness": "1",
+    "type_line": "Legendary Creature — Human Soldier"
+  },
+
+  "Splendid Reclamation": {
+    "colors": [
+      "G"
+    ],
+    "keywords": [],
+    "mana_cost": "{3}{G}",
+    "name": "Splendid Reclamation",
+    "oracle_text": "Return all land cards from your graveyard to the battlefield tapped.",
+    "power": null,
+    "toughness": null,
+    "type_line": "Sorcery"
+  },
+
+  "Wedding Announcement": {
+    "colors": [
+      "W"
+    ],
+    "keywords": [
+      "Transform"
+    ],
+    "mana_cost": "{2}{W}",
+    "name": "Wedding Announcement",
+    "oracle_text": "At the beginning of your end step, put an invitation counter on this enchantment. If you attacked with two or more creatures this turn, draw a card. Otherwise, create a 1/1 white Human creature token. Then if this enchantment has three or more invitation counters on it, transform it.",
+    "power": null,
+    "toughness": null,
+    "type_line": "Enchantment"
+  },
+
+  "Wedding Festivity": {
+    "colors": [
+      "W"
+    ],
+    "keywords": [
+      "Transform"
+    ],
+    "mana_cost": "",
+    "name": "Wedding Festivity",
+    "oracle_text": "Creatures you control get +1/+1.",
+    "power": null,
+    "toughness": null,
+    "type_line": "Enchantment"
+  },
+
+  "Biolume Egg": {
+    "colors": [
+      "U"
+    ],
+    "keywords": [
+      "Transform",
+      "Defender",
+      "Scry"
+    ],
+    "mana_cost": "{2}{U}",
+    "name": "Biolume Egg",
+    "oracle_text": "Defender\nWhen this creature enters, scry 2.\nWhen you sacrifice this creature, return it to the battlefield transformed under its owner's control at the beginning of the next end step.",
+    "power": "0",
+    "toughness": "4",
+    "type_line": "Creature — Serpent Egg"
+  },
+
+  "Biolume Serpent": {
+    "colors": [
+      "U"
+    ],
+    "keywords": [
+      "Transform",
+      "Defender",
+      "Scry"
+    ],
+    "mana_cost": "",
+    "name": "Biolume Serpent",
+    "oracle_text": "Sacrifice two Islands: This creature can't be blocked this turn.",
+    "power": "4",
+    "toughness": "4",
+    "type_line": "Creature — Serpent"
+  },
+
+  "Consuming Tide": {
+    "colors": [
+      "U"
+    ],
+    "keywords": [],
+    "mana_cost": "{2}{U}{U}",
+    "name": "Consuming Tide",
+    "oracle_text": "Each player chooses a nonland permanent they control. Return all nonland permanents not chosen this way to their owners' hands. Then you draw a card for each opponent who has more cards in their hand than you.",
+    "power": null,
+    "toughness": null,
+    "type_line": "Sorcery"
+  },
+
+  "Witness the Future": {
+    "colors": [
+      "U"
+    ],
+    "keywords": [],
+    "mana_cost": "{2}{U}",
+    "name": "Witness the Future",
+    "oracle_text": "Target player shuffles up to four target cards from their graveyard into their library. You look at the top four cards of your library, then put one of those cards into your hand and the rest on the bottom of your library in a random order.",
+    "power": null,
+    "toughness": null,
+    "type_line": "Sorcery"
+  },
+
+  "Demonic Bargain": {
+    "colors": [
+      "B"
+    ],
+    "keywords": [],
+    "mana_cost": "{2}{B}",
+    "name": "Demonic Bargain",
+    "oracle_text": "Exile the top thirteen cards of your library, then search your library for a card. Put that card into your hand, then shuffle.",
+    "power": null,
+    "toughness": null,
+    "type_line": "Sorcery"
+  },
+
+  "Dreadfeast Demon": {
+    "colors": [
+      "B"
+    ],
+    "keywords": [
+      "Flying"
+    ],
+    "mana_cost": "{5}{B}{B}",
+    "name": "Dreadfeast Demon",
+    "oracle_text": "Flying\nAt the beginning of your end step, sacrifice a non-Demon creature. If you do, create a token that's a copy of this creature.",
+    "power": "6",
+    "toughness": "6",
+    "type_line": "Creature — Demon"
+  },
+
+  "Edgar's Awakening": {
+    "colors": [
+      "B"
+    ],
+    "keywords": [],
+    "mana_cost": "{3}{B}{B}",
+    "name": "Edgar's Awakening",
+    "oracle_text": "Return target creature card from your graveyard to the battlefield.\nWhen you discard this card, you may pay {B}. When you do, return target creature card from your graveyard to your hand.",
+    "power": null,
+    "toughness": null,
+    "type_line": "Sorcery"
+  },
+
+  "Sorin the Mirthless": {
+    "colors": [
+      "B"
+    ],
+    "keywords": [],
+    "mana_cost": "{2}{B}{B}",
+    "name": "Sorin the Mirthless",
+    "oracle_text": "+1: Look at the top card of your library. You may reveal that card and put it into your hand. If you do, you lose life equal to its mana value.\n−2: Create a 2/3 black Vampire creature token with flying and lifelink.\n−7: Sorin deals 13 damage to any target. You gain 13 life.",
+    "power": null,
+    "toughness": null,
+    "type_line": "Legendary Planeswalker — Sorin"
+  },
+
+  "Change of Fortune": {
+    "colors": [
+      "R"
+    ],
+    "keywords": [],
+    "mana_cost": "{3}{R}",
+    "name": "Change of Fortune",
+    "oracle_text": "Discard your hand, then draw a card for each card you've discarded this turn.",
+    "power": null,
+    "toughness": null,
+    "type_line": "Sorcery"
+  },
+
+  "Honeymoon Hearse": {
+    "colors": [
+      "R"
+    ],
+    "keywords": [
+      "Trample"
+    ],
+    "mana_cost": "{2}{R}",
+    "name": "Honeymoon Hearse",
+    "oracle_text": "Trample\nTap two untapped creatures you control: This Vehicle becomes an artifact creature until end of turn.",
+    "power": "5",
+    "toughness": "5",
+    "type_line": "Artifact — Vehicle"
+  },
+
+  "Manaform Hellkite": {
+    "colors": [
+      "R"
+    ],
+    "keywords": [
+      "Flying"
+    ],
+    "mana_cost": "{2}{R}{R}",
+    "name": "Manaform Hellkite",
+    "oracle_text": "Flying\nWhenever you cast a noncreature spell, create an X/X red Dragon Illusion creature token with flying and haste, where X is the amount of mana spent to cast that spell. Exile that token at the beginning of the next end step.",
+    "power": "4",
+    "toughness": "4",
+    "type_line": "Creature — Dragon"
+  },
+
+  "Stensia Uprising": {
+    "colors": [
+      "R"
+    ],
+    "keywords": [],
+    "mana_cost": "{2}{R}{R}",
+    "name": "Stensia Uprising",
+    "oracle_text": "At the beginning of your end step, create a 1/1 red Human creature token. Then if you control exactly thirteen permanents, you may sacrifice this enchantment. When you do, it deals 7 damage to any target.",
+    "power": null,
+    "toughness": null,
+    "type_line": "Enchantment"
+  },
+
+  "Glorious Sunrise": {
+    "colors": [
+      "G"
+    ],
+    "keywords": [],
+    "mana_cost": "{3}{G}{G}",
+    "name": "Glorious Sunrise",
+    "oracle_text": "At the beginning of combat on your turn, choose one —\n• Creatures you control get +1/+1 and gain trample until end of turn.\n• Target land gains \"{T}: Add {G}{G}{G}\" until end of turn.\n• Draw a card if you control a creature with power 3 or greater.\n• You gain 3 life.",
+    "power": null,
+    "toughness": null,
+    "type_line": "Enchantment"
+  },
+
+  "Ancient Lumberknot": {
+    "colors": [
+      "B",
+      "G"
+    ],
+    "keywords": [],
+    "mana_cost": "{2}{B}{G}",
+    "name": "Ancient Lumberknot",
+    "oracle_text": "Each creature you control with toughness greater than its power assigns combat damage equal to its toughness rather than its power.",
+    "power": "1",
+    "toughness": "4",
+    "type_line": "Creature — Treefolk"
+  },
+
+  "Wandering Mind": {
+    "colors": [
+      "R",
+      "U"
+    ],
+    "keywords": [
+      "Flying"
+    ],
+    "mana_cost": "{1}{U}{R}",
+    "name": "Wandering Mind",
+    "oracle_text": "Flying\nWhen this creature enters, look at the top six cards of your library. You may reveal a noncreature, nonland card from among them and put it into your hand. Put the rest on the bottom of your library in a random order.",
+    "power": "2",
+    "toughness": "1",
+    "type_line": "Creature — Horror"
   }
 }

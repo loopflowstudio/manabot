@@ -147,3 +147,20 @@
   `CreateTokenCopy { of: Paid(Exiled) }` copies the card Dollhouse's cost
   exiled. `BecomeCopy`'s own `Paid` reader is unchanged.
 
+- **Slice 7 split.** Cards, directed tests and printing rows landed in this
+  pass; the six stress recipes and the handoff checks (maturin, Python
+  tests, fixture refresh, verify_plan receipt) are the next pass.
+- **Printing rows by the script's rules (Slice 7).** `refresh_printings.py`
+  needs the rebuilt extension; rows for the 17 new keys were computed from
+  `/tmp/default-cards.jsonl.gz` with the script's booster set types and
+  star bonus sheets (Thalia's `mul` printing → `mom`). Rerun the script at
+  handoff and expect no diff.
+- **Consuming Tide with one opponent (Slice 7).** "A card for each opponent
+  who has more cards" is `If OpponentHasMoreCardsInHand: draw 1`, exact
+  for two players; a multiplayer engine would need a per-opponent count.
+- **"You may" with nothing to pay (Slice 7).** Stensia Uprising's optional
+  sacrifice uses the established `OptionalPayment { Mana(default) }`
+  idiom (Undead Butler): `Sacrifice { optional }` only applies to chosen
+  permanents. Factored as `you_may` in vow.rs.
+- **Red Human token.** `token.human_1_1_r` uses the first red 1/1 Human
+  token printing (tavr), per the token id rule.

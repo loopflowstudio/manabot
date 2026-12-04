@@ -71,6 +71,8 @@ pub enum CounterKind {
     Croak,
     /// No rules meaning of its own; Investigator's Journal removes it to draw.
     Suspect,
+    /// No rules meaning of its own; Wedding Announcement counts it.
+    Invitation,
 }
 
 impl CounterKind {
@@ -110,6 +112,7 @@ impl CounterKind {
             CounterKind::Slime => "slime",
             CounterKind::Croak => "croak",
             CounterKind::Suspect => "suspect",
+            CounterKind::Invitation => "invitation",
         }
     }
 
@@ -121,7 +124,7 @@ impl CounterKind {
         }
     }
 
-    pub const ALL: [CounterKind; 33] = [
+    pub const ALL: [CounterKind; 34] = [
         CounterKind::PlusOnePlusOne,
         CounterKind::Stun,
         CounterKind::Fire,
@@ -155,6 +158,7 @@ impl CounterKind {
         CounterKind::Slime,
         CounterKind::Croak,
         CounterKind::Suspect,
+        CounterKind::Invitation,
     ];
 }
 

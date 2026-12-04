@@ -68,6 +68,9 @@ pub(super) fn tokens() -> Vec<TokenDefinition> {
         faerie_1_1_u_flying(),
         zombie_2_2_b(),
         slug_1_1_b(),
+        vampire_2_3_b_flying_lifelink(),
+        dragon_illusion_x_r_flying_haste(),
+        human_1_1_r(),
         dog_1_1_w(),
         beast_3_3_g(),
         beast_4_4_g(),
@@ -892,6 +895,54 @@ fn slug_1_1_b() -> TokenDefinition {
             1,
             1,
             [Color::Black],
+        ),
+    )
+}
+
+/// Sorin the Mirthless's token.
+fn vampire_2_3_b_flying_lifelink() -> TokenDefinition {
+    token(
+        "token.vampire_2_3_b_flying_lifelink",
+        "ebd12ac1-d1b2-4e22-9a17-8f3964294e35",
+        PrintedCharacteristics {
+            keywords: Keywords::of(&[Keyword::Flying, Keyword::Lifelink]),
+            ..creature(
+                face([CardType::Creature], &["Vampire"], "Flying, lifelink"),
+                2,
+                3,
+                [Color::Black],
+            )
+        },
+    )
+}
+
+/// "an X/X red Dragon Illusion" (Manaform Hellkite): its creator defines
+/// its size, so the definition's 0/0 is only the unset base.
+fn dragon_illusion_x_r_flying_haste() -> TokenDefinition {
+    token(
+        "token.dragon_illusion_x_r_flying_haste",
+        "e04ca01e-d2ff-45ce-bf6f-9f756808c8fb",
+        PrintedCharacteristics {
+            keywords: Keywords::of(&[Keyword::Flying, Keyword::Haste]),
+            ..creature(
+                face([CardType::Creature], &["Dragon", "Illusion"], "Flying, haste"),
+                0,
+                0,
+                [Color::Red],
+            )
+        },
+    )
+}
+
+fn human_1_1_r() -> TokenDefinition {
+    token(
+        "token.human_1_1_r",
+        "5da1ef9d-878a-49d8-afe5-86ad18e30c3d",
+        creature(
+            face([CardType::Creature], &["Human"], ""),
+            1,
+            1,
+            [Color::Red],
         ),
     )
 }

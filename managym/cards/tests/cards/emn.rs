@@ -420,3 +420,27 @@ fn cr_713_8_chittering_host_dies_once_and_puts_two_cards_in_graveyard() {
         assert_eq!(fired.count(), count);
     }
 }
+
+/// Splendid Reclamation returns every land card from its caster's graveyard
+/// tapped, and nothing else.
+#[test]
+fn splendid_reclamation_returns_all_your_lands_tapped() {
+    use crate::support::game::plant_in_graveyard;
+    use crate::support::inspect::{permanent_of, tapped, zone_of};
+    let mut s = crate::support::game::five_color_setup(&["Splendid Reclamation", "Gray Ogre"]);
+    let forests = [
+        plant_in_graveyard(&mut s, 0, "Forest"),
+        plant_in_graveyard(&mut s, 0, "Forest"),
+    ];
+    let ogre = plant_in_graveyard(&mut s, 0, "Gray Ogre");
+    let theirs = plant_in_graveyard(&mut s, 1, "Island");
+    crate::support::play::cast(&mut s, "Splendid Reclamation");
+    crate::support::play::resolve_top(&mut s);
+    crate::support::play::settle(&mut s);
+    for forest in forests {
+        let land = permanent_of(&s, forest).expect("returned");
+        assert!(tapped(&s, land));
+    }
+    assert_eq!(zone_of(&s, ogre), Some(managym::state::zone::ZoneType::Graveyard));
+    assert_eq!(zone_of(&s, theirs), Some(managym::state::zone::ZoneType::Graveyard));
+}
