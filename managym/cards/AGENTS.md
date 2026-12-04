@@ -203,6 +203,18 @@ Activated abilities that function from hand or graveyard set
 `Action::ActivateCardAbility`. An ability's index is its position in
 `activated_abilities`.
 
+Play-from-another-zone permissions share `PlayTerms` (`managym/state/src/permission.rs`):
+non-keyword statics use `StaticAbility::PlayPermission(Box<StaticPlay>)` with a
+required `PlayScope`, while exact-object grants use `Effect::GrantPlay` or
+`Effect::ExileLinked` with a required `PlayDuration`. Keep printed
+`StaticAbility::Flashback`, `StaticAbility::Disturb` and `StaticAbility::Foretell`
+authored by keyword name (`StaticAbility::play_permission()` expands `Flashback`
+and `Disturb` for evaluation) and keep resolution-time casts on
+`Effect::MayCast(CastWindow)` sharing `LeaveStack`. Maximum hand size changes
+use `Modification::MaxHandSize(MaxHandSize::{Set, Adjust, Unlimited})`, authored
+on permanents via `StaticAbility::ControllerHas` and on effects via continuous
+player records rather than separate static or modification variants.
+
 Fixed mana abilities on a card are additive: multiple fixed productions
 produce all listed colors together. A land that produces one chosen color uses
 one activated modal mana ability, not multiple fixed mana abilities. Verify each

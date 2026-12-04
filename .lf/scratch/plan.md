@@ -450,6 +450,33 @@ The next concept review passes when, on the built code:
 None yet. Concept review 1 (2026-12-04) findings 1–5 are all scheduled in
 Pass 1/2; notes 6–8 are recorded under choices.
 
+## Docs written
+
+- `docs/engine.md` (`### Play permissions` under `## Cards as programs`)
+- `docs/observation-and-model.md` (`play_route` / `play_route_code` `1..12` table)
+- `managym/cards/AGENTS.md` (play-permission and max-hand-size authoring contract)
+
+### Open design question exposed by docs
+
+- **Granted flashback (`Effect::GrantPlay` + `CastPermissionData.flashback` vs. `PlayKeyword`).**
+  `ody.recoup`, `fdn.sphinx_of_forgotten_lore` and `fra.stingcaster_mage` grant
+  flashback via `Effect::GrantPlay` and must project `CastPermissionData.flashback = true`
+  (and v11 `PlayGrantTerms.flashback = true`), while Iroh's static graveyard flashback
+  uses `StaticAbility::PlayPermission` with `LeaveStack::Exile` for route code `5` and
+  the `"with granted flashback"` label. Under §1/§2 as written, `Effect::GrantPlay` has
+  no `keyword` field and `PlayGrant.keyword` only names `Foretold | Adventure | Prepared`,
+  which conflicts with Review target 2 requiring `CastPermissionData.flashback` to read
+  `PlayKeyword` rather than field shapes. Settle before Pass 1:
+  - **Option A (semantic `LeaveStack::Exile`):** treat `LeaveStack::Exile` as flashback's
+    CR 702.34a stack-departure rule, so `CastPermissionData.flashback`, route code `5`,
+    and `"with granted flashback"` read `terms.leave_stack == LeaveStack::Exile` (and
+    Review target 2 scopes the `PlayKeyword` rule on `CastPermissionData` to
+    `{foretold, on_adventure, prepared}`).
+  - **Option B (explicit `PlayKeyword::Flashback` on grants):** carry `keyword: Option<PlayKeyword>`
+    (or a dedicated `Effect::GrantFlashback` / constructor enforcing `FrontOnly` +
+    `LeaveStack::Exile`) so `Effect::GrantPlay` sets `PlayGrant.keyword = Some(PlayKeyword::Flashback)`
+    and `CastPermissionData.flashback` reads `PlayKeyword::Flashback` directly.
+
 ## Passes
 
 ### Pass 1 — Terms, bindings and full card migration (risk-first; next)

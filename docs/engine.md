@@ -1613,6 +1613,161 @@ let clause = Effect::TargetClause {
 };
 ```
 
+### Play permissions
+
+Every play-from-another-zone permission — whether a static ability on a
+permanent or card, an effect grant, or a linked-exile grant — describes what may
+be played and how with one [`PlayTerms`](../managym/state/src/permission.rs)
+value. Static abilities and resolving effects each supply their own binding, so
+a static ability always names a `PlayScope` and an effect grant always names a
+`PlayDuration`.
+
+For a static ability (`StaticAbility::PlayPermission(Box<StaticPlay>)`),
+`StaticPlay` combines `from: PlayScope`, `who: Actor`, `limit: PlayLimit` and
+`terms: PlayTerms`. Cemetery Illuminator lets its controller cast one spell a
+turn from the top of their library when it shares a card type with a linked
+exiled card, while Quilled Greatwurm lets its owner cast it from the graveyard
+by paying an additional counter-removal cost:
+
+```rust
+// Cemetery Illuminator: once each turn, cast a spell from the top of your library
+// that shares a card type with a card exiled with this creature.
+StaticAbility::PlayPermission(Box::new(StaticPlay {
+    from: PlayScope::LibraryTop { owner: Actor::You },
+    who: Actor::You,
+    limit: PlayLimit::OnceEachTurn,
+    terms: PlayTerms {
+        predicate: CardPredicate::default()
+            .with_source(SourceRelation::SharesCardTypeWithExiledWithSource),
+        ..Default::default()
+    },
+}))
+
+// Quilled Greatwurm: cast this card from your graveyard by removing six
+// counters of any kind from among creatures you control in addition to paying
+// its other costs.
+StaticAbility::PlayPermission(Box::new(StaticPlay {
+    from: PlayScope::ThisCard(ZoneType::Graveyard),
+    who: Actor::You,
+    limit: PlayLimit::Unlimited,
+    terms: PlayTerms {
+        face: PlayFace::FrontOnly,
+        additional_costs: vec![PaymentCost::RemoveCounters {
+            from: ObjectSelector::each_you_control(CardPredicate::creature()),
+            kind: None,
+            count: 6,
+        }],
+        ..Default::default()
+    },
+}))
+```
+
+For an effect that grants permission to exact objects, `Effect::GrantPlay` and
+`Effect::ExileLinked` pair `until: PlayDuration` with `terms: Box<PlayTerms>`:
+
+```rust
+// Impulse play ("you may play that card this turn"): lands and spells alike.
+Effect::GrantPlay {
+    what: ObjectSelector::Moved,
+    until: PlayDuration::ThisTurn,
+    terms: Box::new(PlayTerms {
+        play_lands: true,
+        ..Default::default()
+    }),
+}
+
+// Azula, Cunning Usurper: cast exiled cards as though they had flash, using
+// mana of any type, for as long as you control Azula.
+Effect::ExileLinked {
+    chooser: LinkedChooser::TargetPlayer,
+    zone: ZoneType::Battlefield,
+    predicate: CardPredicate::creature(),
+    up_to: false,
+    until: PlayDuration::WhileControllingSource,
+    terms: Box::new(PlayTerms {
+        flash: true,
+        spending: Some(ManaSpending::AnyType),
+        ..Default::default()
+    }),
+    target: TargetSpec::opponent(),
+}
+```
+
+- **Shared terms (`PlayTerms`).** `predicate` filters spells (default: any
+  spell) while `play_lands` admits land plays, so setting `play_lands: true`
+  with a spell `predicate` permits both lands and matching spells. Optional
+  fields cover dynamic mana-value caps (`max_mana_value`), face restrictions
+  (`PlayFace::{Any, FrontOnly, TransformedBack}`), timing (`own_turn_only`,
+  `flash`), extra `condition` checks, alternative costs
+  (`PlayCost::{Normal, WithoutPayingManaCost, Mana, WaterbendManaValue, Foretell}`),
+  `additional_costs`, mana-spending freedom (`ManaSpending`), and stack
+  departure replacements
+  (`LeaveStack::{Normal, Exile, ExileInsteadOfGraveyard, AdventureExile}`).
+  `PaymentCost::RemoveCounters.kind` takes `Option<CounterKind>`, with `None`
+  accepting counters of any kind.
+- **Static scopes and limits (`StaticPlay`).** `PlayScope` selects
+  `ThisCard(zone)`, `Zone { zone, owner }`, `LibraryTop { owner }`,
+  `ExiledWithSource` (CR 607.2a), or `ExiledWithCounter { counter, owner }`.
+  `PlayLimit` is `Unlimited`, `OnceEachTurn`, or
+  `OncePerPermanentTypeEachTurn` (Muldrotha). Equal unlimited unlinked statics
+  collapse to one offer (two Omnisciences offer one free hand cast). Limited
+  statics identify their route by exact source object and ability slot, so a
+  spent turn allowance or a pending payment survives another permission's source
+  leaving the battlefield.
+- **Grant lifetimes (`PlayDuration`).** `ThisTurn` and `ThroughYourNextTurn`
+  expire at cleanup, `WhileInZone` lasts while the exact object remains in its
+  zone, `WhileControllingSource` lasts while the grantee controls the exact
+  source permanent, `WhileSourceOnBattlefield` follows the source's current
+  controller while it stays on the battlefield (Prepared), and
+  `WhileSourceFunctions` requires the source to stay phased in with its
+  abilities intact (Null Summoner). Face-down exile visibility stays on
+  `FaceDownExile`, never on a play permission.
+- **Printed keywords and resolution casts.** `StaticAbility::Flashback`,
+  `StaticAbility::Disturb` and `StaticAbility::Foretell` stay authored by name.
+  `StaticAbility::play_permission()` expands `Flashback` and `Disturb` into
+  `StaticPlay` plus `PlayKeyword` for the single evaluator; `Foretell` remains
+  a hand special action that creates an exile grant with `PlayCost::Foretell`.
+  Resolution-time casts stay on `Effect::MayCast(CastWindow)` and share
+  `LeaveStack`.
+- **Rules guards.** `PlayFace::FrontOnly` excludes Adventures, Omens, back
+  faces and cleaved casts; `PlayFace::TransformedBack` admits only transforming
+  back faces; any non-`Normal` `PlayCost` rejects cleaved casts (CR 118.9a); a
+  card with no mana cost is uncastable under `PlayCost::Normal`; and a
+  hand-only restriction (`casts_only_from_hand`) blocks non-hand spells without
+  blocking land plays (CR 305.1). Both
+  `SourceRelation::SharesCardTypeWithExiledWithSource` and
+  `EffectValue::SharedCardTypesWithExiledWithSource` read the same linked-exile
+  card-type query, returning empty / `0` when no cards are exiled with the
+  source.
+
+Maximum hand size modifiers likewise share one `Modification::MaxHandSize`
+value (`MaxHandSize::{Set(u8), Adjust(i32), Unlimited}`), authored on
+permanents through `StaticAbility::ControllerHas` and on resolving effects
+through `Effect::indefinitely` (or `ApplyContinuous`):
+
+```rust
+// Necrodominance: "Your maximum hand size is five."
+StaticAbility::ControllerHas(Box::new(Modification::MaxHandSize(
+    MaxHandSize::Set(5),
+)))
+
+// Proft's Eidetic Memory: "You have no maximum hand size."
+StaticAbility::ControllerHas(Box::new(Modification::MaxHandSize(
+    MaxHandSize::Unlimited,
+)))
+
+// Inspired Idea: "Your maximum hand size is reduced by three for the rest of the game."
+Effect::indefinitely(
+    ObjectSelector::You,
+    Modification::MaxHandSize(MaxHandSize::Adjust(-3)),
+)
+```
+
+`Game::maximum_hand_size` collects active statics and player effects, sorts
+them by timestamp, and folds from `Some(7)`: `Set(n)` sets `Some(n)`,
+`Adjust(d)` shifts a finite limit clamped at `0` (leaving `Unlimited` as
+`None`), and `Unlimited` clears the limit to `None`.
+
 ### Activated abilities in Scene
 
 At priority, an activation offer points to its permanent or card and carries its
