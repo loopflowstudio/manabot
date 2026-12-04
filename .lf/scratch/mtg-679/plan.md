@@ -18,6 +18,17 @@ Sync to main includes the focus-scoring fix `bcc0fba89`, learner milestones by
 default `f522d5796`, and warm-Adam catalog projection `1fa41d4a8`. The old
 plan and verification history remain in `64cd84aee:scratch/plan.md`.
 
+The sync kept main's token table resize path and reconciled credit clocks with
+the current turn schedule. Commit `838d454c2` updated the extra-turn fixtures
+and the timing callback's v11 checkpoint admission. Seven engine schedule tests
+passed in 52.27 seconds including compilation. The Python matrix took 63.17
+seconds with 163 passes, two skips and one timing callback failure. The timing
+callback and the framework-free import passed on the repaired code in 4.49
+seconds. Six declaration and historical play-count checks passed in 1.34
+seconds. The public API check and the offline Etude check passed, and Etude
+accepted all nine arms. The full verifier selection includes all card test
+roots, conformance and rules. Run those through CI.
+
 The published API snapshot includes the optional `RolloutBatch.clock_readings`
 field. PR #708 is still open. If it publishes `own_turn_rounds` before #722
 lands, retain that field as a deprecated compatibility surface and refresh the

@@ -1,0 +1,33 @@
+at: 838d454c22d321aa88e071db10183c2c954dfb22
+first:
+  - path: experiments/reports/credit_assignment_forks.md
+    why: Fork comparison and checkpoint provenance
+  - path: scratch/credit-assignment-probe.md
+    why: Completed paired branch and filter replay measurements
+  - path: docs/learning.md
+    why: Clock semantics and offline probe commands
+  - path: manabot/policy/credit_clock.py
+    why: Counters shared by training and the probe
+  - path: managym/src/flow/turn.rs
+    why: Phase boundaries, extra turns and cleanup
+  - path: manabot/training/rollout/collection.py
+    why: Native clocks follow the sampled rollout rows
+  - path: manabot/training/updates/targets.py
+    why: Policy, value and selection traces
+  - path: manabot/training/updates/selection.py
+    why: Stratified filtering and cast-timing diagnostics
+  - path: manabot/training/loops/self_play.py
+    why: Resume admission for saved learning settings
+  - path: scripts/credit_assignment_probe.py
+    why: Run both offline measurements from a checkpoint
+  - path: manabot/eval/credit_assignment_probe.py
+    why: Paired outcome estimates and filter replay
+  - path: experiments/credit_assignment_forks.py
+    why: Nine arms, milestones and matched evaluations
+  - path: tests/training/test_credit_assignment.py
+    why: Rollout, selection and gradient regression coverage
+  - path: tests/eval/test_credit_assignment_probe.py
+    why: CPU commands, scale calibration and fixed timing rows
+hide:
+  - path: tests/public_api.json
+    why: Generated public API snapshot

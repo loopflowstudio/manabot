@@ -40,12 +40,12 @@ MPS, 16 streams and seed 67901. The retained
 `manabot.h100-training/scratch/phase0c-655-u400/summary.json` has SHA-256
 `d8c62728a7cba5f6fe332706e4b5e70f0817da441aa64c97bb6a411dca3a385e`.
 
-| Timing | Roots | Pairs | Cast minus pass (win percentage points) | Paired SE (pp) |
-| --- | ---: | ---: | ---: | ---: |
-| main1 | 40 | 640 | +0.78 | 2.83 |
-| main2 | 40 | 640 | -1.56 | 1.66 |
-| opponent turn | 40 | 640 | -4.53 | 1.48 |
-| overall | 120 | 1920 | -1.77 | 1.21 |
+| Timing | Roots | Pairs | Q(cast) − Q(pass) | Paired SE | Win delta (pp) | Paired SE (pp) |
+| --- | ---: | ---: | ---: | ---: | ---: | ---: |
+| Main 1 | 40 | 640 | +0.0156 | 0.0566 | +0.78 | 2.83 |
+| Main 2 | 40 | 640 | -0.0313 | 0.0331 | -1.56 | 1.66 |
+| Opponent turn | 40 | 640 | -0.0906 | 0.0297 | -4.53 | 1.48 |
+| Overall | 120 | 1,920 | -0.0354 | 0.0241 | -1.77 | 1.21 |
 
 Estimator errors are in signed outcome units. Bias squared, variance and
 MSE use squared units and pool the cast and pass branches.
