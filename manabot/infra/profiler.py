@@ -25,6 +25,7 @@ Usage example:
 """
 
 from contextlib import contextmanager
+from dataclasses import dataclass
 import random
 import time
 from typing import Dict, List, Optional
@@ -286,3 +287,22 @@ class Profiler:
         """Reset the profiler to its initial state."""
         self.stack = []
         self.node_cache = {}
+
+
+@dataclass
+class ForwardMetrics:
+    """Transfer counts and CUDA event seconds summed across Torch forwards."""
+
+    transfer_bytes: int = 0
+    transfer_copies: int = 0
+    cuda_transfer_seconds: float = 0.0
+    cuda_model_seconds: float = 0.0
+    cuda_total_seconds: float = 0.0
+
+
+class ForwardProfiler(Profiler):
+    """Nested wall clocks with optional device totals for the current rollout."""
+
+    def __init__(self) -> None:
+        super().__init__()
+        self.device_totals: ForwardMetrics | None = None

@@ -174,6 +174,17 @@ The installed Academy smoke test reproduced HTTP 500 with FastAPI 0.165.1
 and OpenTelemetry 1.46. Disable FastAPI's OpenTelemetry log integration in
 Academy while keeping the existing local logging and supported dependency range.
 
+## MTG-677 sync
+
+CUDA v11 compilation stays scoped to registered checkpoint evaluation. Academy
+and sweep forwards keep the eager execution measured in the search report.
+Main's QA page keeps its path. The search QA source moves to
+`scratch/search-sweep-qa.page.html` beside its screenshots.
+
+Keep both vector readers during the credit-assignment sync. Search reads
+terminal winners through `winner_indices`, and credit assignment reads live
+decision counters through `_acting_player_clocks`.
+
 ## MTG-741 assumptions and choices
 
 - **`WHOLE_SET_BOOSTERS = {"fra"}` in `scripts/cards/limited_sheets.py::main_booster`, no promo clause (concept review 1a, taken headless; for ship-review).** Passed over: the planned `UNFLAGGED_BOOSTER_SETS` with a `not promo` clause, whose name collides with "unflagged means no index" and whose clause selects nothing.
