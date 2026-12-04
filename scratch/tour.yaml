@@ -1,25 +1,25 @@
-at: e66e064b3f72c4302063a3e5c49c94fa02d1614f
+at: 4484af260f92c63ded68b53fc54e79700f25d69d
 first:
   - path: experiments/reports/tla_scene_scale.md
-    why: Both Blackwell probes, synced replay and training placement
+    why: Corrected launch, CUDA gate and rental settlement
   - path: scratch/plan.md
-    why: Completed parity work and remaining strength comparison
+    why: Warm-cache counterexample and remaining strength comparison
+  - path: experiments/tla_scene_scale.py
+    why: Fresh cohort, stored readout and wide release
+  - path: experiments/replay_scene_scale_failures.py
+    why: Frozen decision frames and catalog-specific state digests
   - path: manabot/scene/input.py
     why: Offsets for runtime and printing program spans
   - path: manabot/backends/torch/scene_policy.py
     why: Shared program pooling in token order
-  - path: experiments/tla_scene_scale.py
-    why: Four-writer probe and scoped scoring readout
   - path: manabot/eval/tla_control.py
     why: Training configuration and replay-complete endpoint reads
   - path: tests/training/test_scene_self_play.py
-    why: Original forwards, fixed-program control and Adam parity
+    why: Both encoder smokes and warm-printing parity traces
   - path: tests/model/test_scene_programs.py
     why: Span pooling, empty rows and overlapping gradients
   - path: tests/eval/test_tla_scene_scale.py
-    why: Queued and failed launches and shared listing
-  - path: experiments/replay_scene_scale_failures.py
-    why: Frozen frame, branch and next-state evidence
+    why: Cohort isolation, launcher outage and wide release fixtures
   - path: managym/src/scene/tests.rs
     why: Flashback offer, stack exit and private payment checks
 hide:
