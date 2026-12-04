@@ -352,11 +352,6 @@ impl Keywords {
             .filter(move |keyword| self.has(*keyword))
     }
 
-    /// Number of the listed keyword abilities present, counting each once.
-    pub fn count_listed(self, listed: Self) -> i32 {
-        listed.iter().filter(|&keyword| self.has(keyword)).count() as i32
-    }
-
     /// The names of the keywords present (as the learning tokens name them),
     /// in [`Keyword::ALL`] order.
     pub fn names(self) -> Vec<&'static str> {
@@ -1704,23 +1699,10 @@ pub enum StaticAbility {
         what: ProhibitedAction,
         condition: Condition,
     },
-    /// "This spell costs {1} less to cast for each [predicate] you control"
-    /// (CR 601.2f); functions while casting, generic floor 0.
-    CostsLessPerPermanent(CardPredicate),
     /// "This spell can't be countered" (CR 101.2): an effect that would
     /// counter it does nothing to it; it may still be targeted, and still
     /// leaves the stack when all its targets are illegal (CR 608.2b).
     CantBeCountered,
-    /// "This spell costs {1} less to cast for each [predicate] on the
-    /// battlefield", whoever controls them (Blasphemous Act); generic floor 0.
-    CostsLessPerPermanentOnBattlefield(CardPredicate),
-    /// "This spell costs {1} less to cast for each [predicate] card in your
-    /// graveyard"; functions while casting, generic floor 0.
-    CostsLessPerGraveyardCard(CardPredicate),
-    /// "This spell costs {X} less to cast, where X is the greatest power
-    /// among [predicate] you control" (The Great Henge); functions while
-    /// casting, generic floor 0.
-    CostsLessByGreatestPower(CardPredicate),
     /// "This spell costs {amount} less to cast [if condition]" (CR 601.2f):
     /// generic mana only, floor 0, read as total cost is determined, before
     /// targets would change it.
@@ -1909,6 +1891,13 @@ impl StateBasedActions {
 }
 
 impl StaticAbility {
+    pub fn costs_less(amount: impl Into<EffectValue>) -> Self {
+        Self::CostsLess {
+            amount: amount.into(),
+            condition: None,
+        }
+    }
+
     pub fn protects_from(&self, matches: impl Fn(SourceQuality) -> bool) -> bool {
         matches!(self, Self::Protection(quality) if *quality == SourceQuality::Everything || matches(*quality))
     }

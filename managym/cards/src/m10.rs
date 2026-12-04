@@ -1,6 +1,6 @@
 //! Magic 2010.
 use managym_state::ability::{
-    Ability, Actor, Effect, EffectValue, ObjectSelector, PaymentCost, TargetSpec, TriggerCondition,
+    Ability, Actor, Effect, ObjectSelector, PaymentCost, TargetSpec, TriggerCondition,
 };
 use managym_state::card::{
     ActivatedAbilityDefinition, CardDefinition, CardType, CardTypes, PrintedCharacteristics,
@@ -55,7 +55,7 @@ fn elvish_archdruid() -> CardDefinition {
                 costs: vec![PaymentCost::source(How::Tapped)],
                 effects: vec![Effect::AddMana {
                     mana: Mana::parse("G"),
-                    amount: EffectValue::BattlefieldMatching { predicate: elf },
+                    amount: ObjectSelector::each_you_control(elf).count(),
                     until_end_of_combat: false,
                 }],
                 ..Default::default()

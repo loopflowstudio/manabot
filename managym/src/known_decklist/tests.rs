@@ -1,4 +1,6 @@
 use super::*;
+use crate::state::ability::{PlayerQuantity, PlayerSelector};
+use crate::state::zone::ZoneType;
 use crate::{
     agent::action::Action,
     cards::{deck_admission::deck_definition, world_pool},
@@ -440,7 +442,14 @@ fn known_decklist_keeps_a_printing_after_a_conditioned_look_stops_showing_it() {
             ..Default::default()
         },
     );
-    game.let_look_at_face_down(exiled, VIEWER, Some(Condition::LifeAtLeast { amount: 20 }));
+    game.let_look_at_face_down(
+        exiled,
+        VIEWER,
+        Some(Condition::at_least(
+            EffectValue::player(PlayerSelector::You, PlayerQuantity::LifeTotal),
+            20,
+        )),
+    );
     game.refresh_priority_actions(VIEWER);
     assert!(game.state.suspended_decision.is_none());
     assert!(game.sees_printing(exiled, VIEWER));

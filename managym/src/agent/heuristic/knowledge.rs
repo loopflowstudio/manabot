@@ -8,9 +8,9 @@ use crate::{
     cards::content_pack::default_content_pack,
     state::{
         ability::{
-            effect_target_requirements, Ability, Actor, CastFrom, Condition, Effect, EffectValue,
-            KeywordAction, ObjectSelector, PlayerSelector, Scope, TargetRequirement, TargetSpec,
-            TriggerCondition, TriggerSubject,
+            effect_target_requirements, Ability, Actor, ArithmeticOp, CastFrom, Condition, Effect,
+            EffectValue, KeywordAction, ObjectSelector, PlayerSelector, Scope, TargetRequirement,
+            TargetSpec, TriggerCondition, TriggerSubject,
         },
         card::{
             ActivatedAbilityDefinition, ActivationZone, CardDefId, CardType, Keyword, Keywords,
@@ -77,22 +77,39 @@ impl Damage {
         match amount {
             EffectValue::Fixed(n) => self.fixed += n * repeat,
             EffectValue::X | EffectValue::TargetShare => self.x += repeat,
-            EffectValue::BattlefieldMatching { predicate }
-                if predicate.card_type == Some(CardType::Creature) =>
-            {
-                self.creatures += repeat;
+            EffectValue::Arithmetic {
+                op: ArithmeticOp::Add,
+                left,
+                right,
+            } => {
+                self.add(left, repeat);
+                self.add(right, repeat);
             }
-            EffectValue::BattlefieldMatching { predicate }
-                if predicate.card_type == Some(CardType::Land) =>
-            {
-                self.lands += repeat;
-            }
-            EffectValue::GraveyardMatching { base, predicate }
-                if predicate.subtype.as_deref() == Some("Lesson") =>
-            {
-                self.fixed += base * repeat;
-                self.lessons += repeat;
-            }
+            EffectValue::Objects { of, in_zone: None } => match of.as_ref() {
+                ObjectSelector::Each {
+                    of: Scope::YouControl,
+                    predicate,
+                    ..
+                } if predicate.card_type == Some(CardType::Creature) => {
+                    self.creatures += repeat;
+                }
+                ObjectSelector::Each {
+                    of: Scope::YouControl,
+                    predicate,
+                    ..
+                } if predicate.card_type == Some(CardType::Land) => {
+                    self.lands += repeat;
+                }
+                ObjectSelector::ZoneMatching {
+                    zone: ZoneType::Graveyard,
+                    owner: Actor::You,
+                    predicate,
+                    ..
+                } if predicate.subtype.as_deref() == Some("Lesson") => {
+                    self.lessons += repeat;
+                }
+                _ => self.fixed += repeat,
+            },
             _ => self.fixed += repeat,
         }
     }
@@ -682,8 +699,8 @@ impl Profile {
                 for modification in &effect.modifications {
                     match modification {
                         Modification::ModifyPt {
-                            power: crate::state::ability::EffectValue::Fixed(p),
-                            toughness: crate::state::ability::EffectValue::Fixed(t),
+                            power: EffectValue::Fixed(p),
+                            toughness: EffectValue::Fixed(t),
                         } => {
                             profile.attachment.add(*p, *t);
                         }

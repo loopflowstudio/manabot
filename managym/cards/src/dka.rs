@@ -196,7 +196,6 @@ fn afflicted_deserter() -> CardDefinition {
                                     condition: Condition::compare(
                                         EffectValue::Objects {
                                             of: Box::new(ObjectSelector::Moved),
-                                            predicate: None,
                                             in_zone: Some(ZoneType::Graveyard),
                                         },
                                         CompareOp::Gt,

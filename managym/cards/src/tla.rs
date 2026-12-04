@@ -1,15 +1,14 @@
 //! Current TLA cards.
 //! Each card is one function returning its engine `CardDefinition`.
 use managym_state::ability::Modes;
-use managym_state::ability::{CastFrom, CastManaValue, CastWindow};
-use managym_state::subtype::SubtypeCategory;
+use managym_state::ability::{CastFrom, CastManaValue, CastWindow, TurnCount};
 use managym_state::{
     ability::{
         Ability, Actor, Aggregate, AttackSize, Condition, DelayedEvent, DelayedExpiry,
         DelayedFrequency, Effect, EffectValue, Except, KeywordAction, LinkedChooser, LinkedExile,
-        LinkedGrant, ObjectProperty, ObjectSelector, PaymentCost, Per, PlayWindow, PlayerSelector,
-        Scope, SpellTargetFilter, TargetRequirement, TargetSpec, TriggerCondition, TriggerSubject,
-        TurnCount, TurnStep,
+        LinkedGrant, ObjectProperty, ObjectSelector, PaymentCost, Per, PlayWindow, PlayerQuantity,
+        PlayerSelector, Scope, SpellTargetFilter, TargetRequirement, TargetSpec, TriggerCondition,
+        TriggerSubject, TurnStep,
     },
     card::{
         ActivatedAbilityDefinition, ActivationRestrictions, ActivationZone, AdditionalCost,
@@ -25,6 +24,7 @@ use managym_state::{
     payment::How,
     permanent::CounterKind,
     predicate::CardPredicate,
+    subtype::SubtypeCategory,
     zone::ZoneType,
 };
 
@@ -660,21 +660,25 @@ fn abandoned_air_temple() -> CardDefinition {
                 ..Default::default()
             }],
             replacement_effects: vec![ReplacementEffect::EntersTappedUnless(
-                managym_state::card::EntryUnless::Condition(Condition::ControlsAtLeast {
-                    distinct_names: false,
-                    count: 1,
-                    predicate: CardPredicate {
+                managym_state::card::EntryUnless::Condition(Condition::at_least(
+                    ObjectSelector::each_you_control(CardPredicate {
                         supertype: Some("basic".into()),
                         card_type: Some(CardType::Land),
                         ..Default::default()
-                    },
-                }),
+                    })
+                    .count(),
+                    1,
+                )),
             )],
             text_box: text_box.into(),
             ..Default::default()
         },
         ..Default::default()
     }
+}
+
+fn lessons_in_your_graveyard() -> EffectValue {
+    ObjectSelector::graveyard(Actor::You, CardPredicate::subtype("Lesson")).count()
 }
 
 fn accumulate_wisdom() -> CardDefinition {
@@ -689,13 +693,7 @@ fn accumulate_wisdom() -> CardDefinition {
             types: CardTypes::new([CardType::Instant]),
             subtypes: vec!["Lesson".into()],
             spell_effects: vec![Effect::If {
-                condition: Condition::GraveyardAtLeast {
-                    count: 3,
-                    predicate: CardPredicate {
-                        subtype: Some("Lesson".into()),
-                        ..Default::default()
-                    },
-                },
+                condition: Condition::at_least(lessons_in_your_graveyard(), 3),
                 then: vec![Effect::PutTopCardsInHand { count: 3 }],
                 otherwise: vec![Effect::LookAndSelect {
                     max_mana_value: None,
@@ -734,15 +732,15 @@ fn agna_qel_a() -> CardDefinition {
                 ..Default::default()
             }],
             replacement_effects: vec![ReplacementEffect::EntersTappedUnless(
-                managym_state::card::EntryUnless::Condition(Condition::ControlsAtLeast {
-                    distinct_names: false,
-                    count: 1,
-                    predicate: CardPredicate {
+                managym_state::card::EntryUnless::Condition(Condition::at_least(
+                    ObjectSelector::each_you_control(CardPredicate {
                         supertype: Some("basic".into()),
                         card_type: Some(CardType::Land),
                         ..Default::default()
-                    },
-                }),
+                    })
+                    .count(),
+                    1,
+                )),
             )],
             text_box: text_box.into(),
             ..Default::default()
@@ -820,10 +818,11 @@ fn airbender_ascension() -> CardDefinition {
                 },
                 Ability::Triggered {
                     condition: TriggerCondition::beginning_of(TurnStep::End, Actor::You),
-                    intervening_if: Some(Condition::SourceCountersAtLeast {
-                        kind: CounterKind::Quest,
-                        count: 4,
-                    }),
+                    intervening_if: Some(Condition::at_least(
+                        ObjectSelector::This
+                            .property(ObjectProperty::Counters(CounterKind::Quest), Aggregate::Sum),
+                        4,
+                    )),
                     effects: vec![Effect::TargetClause {
                         requirement: TargetRequirement::up_to(1, TargetSpec::CreatureYouControl),
                         effects: vec![
@@ -964,10 +963,9 @@ fn allies_at_last() -> CardDefinition {
                 },
                 TargetRequirement::one(TargetSpec::CreatureOpponentControls),
             ],
-            statics: vec![StaticAbility::CostsLessPerPermanent(CardPredicate {
-                subtype: Some("Ally".into()),
-                ..Default::default()
-            })],
+            statics: vec![StaticAbility::costs_less(
+                ObjectSelector::each_you_control(CardPredicate::subtype("Ally")).count(),
+            )],
             text_box: text_box.into(),
             ..Default::default()
         },
@@ -1206,7 +1204,8 @@ fn avatar_destiny() -> CardDefinition {
                 intervening_if: None,
                 effects: vec![
                     Effect::MillCards {
-                        count: EffectValue::TriggeringPower,
+                        count: ObjectSelector::Triggering
+                            .property(ObjectProperty::Power, Aggregate::Sum),
                         target: None,
                         player: None,
                     },
@@ -1490,15 +1489,15 @@ fn ba_sing_se() -> CardDefinition {
                 ..Default::default()
             }],
             replacement_effects: vec![ReplacementEffect::EntersTappedUnless(
-                managym_state::card::EntryUnless::Condition(Condition::ControlsAtLeast {
-                    distinct_names: false,
-                    count: 1,
-                    predicate: CardPredicate {
+                managym_state::card::EntryUnless::Condition(Condition::at_least(
+                    ObjectSelector::each_you_control(CardPredicate {
                         supertype: Some("basic".into()),
                         card_type: Some(CardType::Land),
                         ..Default::default()
-                    },
-                }),
+                    })
+                    .count(),
+                    1,
+                )),
             )],
             text_box: text_box.into(),
             ..Default::default()
@@ -1679,7 +1678,8 @@ fn beifong_s_bounty_hunters() -> CardDefinition {
                 },
                 intervening_if: None,
                 effects: vec![Effect::Earthbend {
-                    count: EffectValue::TriggeringPower,
+                    count: ObjectSelector::Triggering
+                        .property(ObjectProperty::Power, Aggregate::Sum),
                     what: ObjectSelector::Target(TargetSpec::LandYouControl),
                 }],
             }],
@@ -1938,12 +1938,8 @@ fn bumi_bash() -> CardDefinition {
             types: CardTypes::new([CardType::Sorcery]),
             spell_effects: vec![Effect::choose_one(vec![
                 vec![Effect::deal_damage(
-                    EffectValue::BattlefieldMatching {
-                        predicate: CardPredicate {
-                            card_type: Some(CardType::Land),
-                            ..Default::default()
-                        },
-                    },
+                    ObjectSelector::each_you_control(CardPredicate::card_type(CardType::Land))
+                        .count(),
                     ObjectSelector::Target(TargetSpec::Creature),
                 )],
                 vec![Effect::destroy(ObjectSelector::Target(
@@ -1990,10 +1986,7 @@ fn bumi_king_of_three_trials() -> CardDefinition {
                 intervening_if: None,
                 effects: vec![Effect::TriggerModes(Modes {
                     min: 0,
-                    up_to: Some(EffectValue::GraveyardMatching {
-                        base: 0,
-                        predicate: CardPredicate::subtype("Lesson"),
-                    }),
+                    up_to: Some(lessons_in_your_graveyard()),
                     unchosen: false,
                     modes: vec![
                         vec![Effect::put_counters(
@@ -2226,12 +2219,7 @@ fn cat_gator() -> CardDefinition {
                     subject: TriggerSubject::This,
                 },
                 effects: vec![Effect::deal_damage(
-                    EffectValue::BattlefieldMatching {
-                        predicate: CardPredicate {
-                            subtype: Some("Swamp".into()),
-                            ..Default::default()
-                        },
-                    },
+                    ObjectSelector::each_you_control(CardPredicate::subtype("Swamp")).count(),
                     ObjectSelector::Target(TargetSpec::AnyTarget),
                 )],
             }],
@@ -2304,7 +2292,8 @@ fn combustion_man() -> CardDefinition {
                             if_paid: vec![Effect::DealDamageToPlayer {
                                 by: None,
                                 player: PlayerSelector::You,
-                                amount: EffectValue::SourcePower,
+                                amount: ObjectSelector::This
+                                    .property(ObjectProperty::Power, Aggregate::Sum),
                             }],
                             if_declined: vec![Effect::destroy(ObjectSelector::Target(permanent()))],
                         }],
@@ -2331,13 +2320,7 @@ fn combustion_technique() -> CardDefinition {
             subtypes: vec!["Lesson".into()],
             spell_effects: vec![
                 Effect::deal_damage(
-                    EffectValue::GraveyardMatching {
-                        base: 2,
-                        predicate: CardPredicate {
-                            subtype: Some("Lesson".into()),
-                            ..Default::default()
-                        },
-                    },
+                    lessons_in_your_graveyard().plus(2),
                     ObjectSelector::Target(TargetSpec::Creature),
                 ),
                 Effect::until_end_of_turn(
@@ -2436,12 +2419,7 @@ fn crescent_island_temple() -> CardDefinition {
                     },
                     effects: vec![Effect::create_tokens(
                         "token.monk",
-                        EffectValue::BattlefieldMatching {
-                            predicate: CardPredicate {
-                                subtype: Some("Shrine".into()),
-                                ..Default::default()
-                            },
-                        },
+                        ObjectSelector::each_you_control(CardPredicate::subtype("Shrine")).count(),
                     )],
                 },
                 Ability::Triggered {
@@ -2638,12 +2616,11 @@ fn dai_li_agents() -> CardDefinition {
                     intervening_if: None,
                     condition: TriggerCondition::attacks(TriggerSubject::This, Per::Object),
                     effects: vec![Effect::DrainLife {
-                        amount: EffectValue::BattlefieldMatching {
-                            predicate: CardPredicate {
-                                with_counter: Some(CounterKind::PlusOnePlusOne),
-                                ..CardPredicate::creature()
-                            },
-                        },
+                        amount: ObjectSelector::each_you_control(CardPredicate {
+                            with_counter: Some(CounterKind::PlusOnePlusOne),
+                            ..CardPredicate::creature()
+                        })
+                        .count(),
                     }],
                 },
             ],
@@ -2825,13 +2802,12 @@ fn destined_confrontation() -> CardDefinition {
 
 fn diligent_zookeeper() -> CardDefinition {
     let text_box = "Each non-Human creature you control gets +1/+1 for each of its creature types, to a maximum of 10.";
-    let bonus = EffectValue::Min(vec![
-        ObjectSelector::Affected.property(
+    let bonus = ObjectSelector::Affected
+        .property(
             ObjectProperty::Subtypes(SubtypeCategory::Creature),
-            Aggregate::Sum,
-        ),
-        EffectValue::Fixed(10),
-    ]);
+            Aggregate::Distinct,
+        )
+        .at_most(10);
 
     CardDefinition {
         key: "tla.diligent_zookeeper",
@@ -2877,13 +2853,7 @@ fn dragonfly_swarm() -> CardDefinition {
                 condition: TriggerCondition::Dies {
                     subject: TriggerSubject::This,
                 },
-                intervening_if: Some(Condition::GraveyardAtLeast {
-                    count: 1,
-                    predicate: CardPredicate {
-                        subtype: Some("Lesson".into()),
-                        ..Default::default()
-                    },
-                }),
+                intervening_if: Some(Condition::at_least(lessons_in_your_graveyard(), 1)),
                 effects: vec![Effect::draw_cards(EffectValue::Fixed(1))],
             }],
             statics: vec![
@@ -3170,15 +3140,15 @@ fn earth_rumble_wrestlers() -> CardDefinition {
     let text_box = "Reach\nThis creature gets +1/+0 and has trample as long as you control a land creature or a land entered the battlefield under your control this turn.";
     let condition = || {
         Some(Condition::AnyOf(vec![
-            Condition::ControlsAtLeast {
-                distinct_names: false,
-                count: 1,
-                predicate: CardPredicate {
+            Condition::at_least(
+                ObjectSelector::each_you_control(CardPredicate {
                     card_type: Some(CardType::Land),
                     card_types_any: vec![CardType::Creature],
                     ..Default::default()
-                },
-            },
+                })
+                .count(),
+                1,
+            ),
             Condition::LandEnteredThisTurn,
         ]))
     };
@@ -3283,10 +3253,13 @@ fn earthbender_ascension() -> CardDefinition {
                     effects: vec![
                         Effect::put_counters(ObjectSelector::This, CounterKind::Quest, 1),
                         Effect::If {
-                            condition: Condition::SourceCountersAtLeast {
-                                kind: CounterKind::Quest,
-                                count: 4,
-                            },
+                            condition: Condition::at_least(
+                                ObjectSelector::This.property(
+                                    ObjectProperty::Counters(CounterKind::Quest),
+                                    Aggregate::Sum,
+                                ),
+                                4,
+                            ),
                             then: vec![Effect::WhenYouDo {
                                 x: None,
                                 effects: vec![
@@ -3675,7 +3648,8 @@ fn fire_lord_zuko() -> CardDefinition {
                     intervening_if: None,
                     effects: vec![Effect::AddMana {
                         mana: Mana::parse("R"),
-                        amount: EffectValue::SourcePower,
+                        amount: ObjectSelector::This
+                            .property(ObjectProperty::Power, Aggregate::Sum),
                         until_end_of_combat: true,
                     }],
                 },
@@ -3749,13 +3723,7 @@ fn fire_nation_cadets() -> CardDefinition {
             abilities: vec![Ability::Triggered {
                 intervening_if: None,
                 condition: TriggerCondition::ActiveIf {
-                    active_if: Condition::GraveyardAtLeast {
-                        count: 1,
-                        predicate: CardPredicate {
-                            subtype: Some("Lesson".into()),
-                            ..Default::default()
-                        },
-                    },
+                    active_if: Condition::at_least(lessons_in_your_graveyard(), 1),
                     condition: Box::new(TriggerCondition::attacks(
                         TriggerSubject::This,
                         Per::Object,
@@ -3875,15 +3843,15 @@ fn fire_nation_palace() -> CardDefinition {
                 ..Default::default()
             }],
             replacement_effects: vec![ReplacementEffect::EntersTappedUnless(
-                managym_state::card::EntryUnless::Condition(Condition::ControlsAtLeast {
-                    distinct_names: false,
-                    count: 1,
-                    predicate: CardPredicate {
+                managym_state::card::EntryUnless::Condition(Condition::at_least(
+                    ObjectSelector::each_you_control(CardPredicate {
                         supertype: Some("basic".into()),
                         card_type: Some(CardType::Land),
                         ..Default::default()
-                    },
-                }),
+                    })
+                    .count(),
+                    1,
+                )),
             )],
             text_box: text_box.into(),
             ..Default::default()
@@ -4039,10 +4007,13 @@ fn firebender_ascension() -> CardDefinition {
                     effects: vec![
                         Effect::put_counters(ObjectSelector::This, CounterKind::Quest, 1),
                         Effect::If {
-                            condition: Condition::SourceCountersAtLeast {
-                                kind: CounterKind::Quest,
-                                count: 4,
-                            },
+                            condition: Condition::at_least(
+                                ObjectSelector::This.property(
+                                    ObjectProperty::Counters(CounterKind::Quest),
+                                    Aggregate::Sum,
+                                ),
+                                4,
+                            ),
                             then: vec![Effect::OptionalPayment {
                                 cost: PaymentCost::Mana(ManaCost::default()),
                                 if_paid: vec![Effect::CopyTriggeringObject],
@@ -4111,7 +4082,8 @@ fn firebending_student() -> CardDefinition {
                     condition: TriggerCondition::attacks(TriggerSubject::This, Per::Object),
                     effects: vec![Effect::AddMana {
                         mana: Mana::parse("R"),
-                        amount: EffectValue::SourcePower,
+                        amount: ObjectSelector::This
+                            .property(ObjectProperty::Power, Aggregate::Sum),
                         until_end_of_combat: true,
                     }],
                 },
@@ -4140,13 +4112,7 @@ fn first_time_flyer() -> CardDefinition {
             keywords: Keywords::of(&[Keyword::Flying]),
             statics: vec![StaticAbility::continuous(
                 StaticScope::This,
-                Some(Condition::GraveyardAtLeast {
-                    count: 1,
-                    predicate: CardPredicate {
-                        subtype: Some("Lesson".into()),
-                        ..Default::default()
-                    },
-                }),
+                Some(Condition::at_least(lessons_in_your_graveyard(), 1)),
                 vec![Modification::pump(1, 1)],
             )],
             text_box: text_box.into(),
@@ -4450,12 +4416,7 @@ fn gather_the_white_lotus() -> CardDefinition {
             spell_effects: vec![
                 Effect::create_tokens(
                     "token.ally",
-                    EffectValue::BattlefieldMatching {
-                        predicate: CardPredicate {
-                            subtype: Some("Plains".into()),
-                            ..Default::default()
-                        },
-                    },
+                    ObjectSelector::each_you_control(CardPredicate::subtype("Plains")).count(),
                 ),
                 Effect::Scry { count: 2 },
             ],
@@ -4630,13 +4591,7 @@ fn gran_gran() -> CardDefinition {
             statics: vec![StaticAbility::SpellsCostLess(SpellCostReduction {
                 first_on_own_turn: false,
                 predicate: CardPredicate::noncreature(),
-                condition: Condition::GraveyardAtLeast {
-                    count: 3,
-                    predicate: CardPredicate {
-                        subtype: Some("Lesson".into()),
-                        ..Default::default()
-                    },
-                },
+                condition: Condition::at_least(lessons_in_your_graveyard(), 3),
                 generic: EffectValue::Fixed(1),
             })],
             abilities: vec![Ability::Triggered {
@@ -5396,7 +5351,11 @@ fn iroh_tea_master() -> CardDefinition {
                                             Effect::put_counters(
                                                 ObjectSelector::CreatedThisWay,
                                                 CounterKind::PlusOnePlusOne,
-                                                EffectValue::OwnedPermanentsOpponentsControl,
+                                                ObjectSelector::each(
+                                                    Scope::YouOwnOpponentsControl,
+                                                    CardPredicate::default(),
+                                                )
+                                                .count(),
                                             ),
                                         ],
                                     },
@@ -5565,12 +5524,7 @@ fn jet_freedom_fighter() -> CardDefinition {
                         subject: TriggerSubject::This,
                     },
                     effects: vec![Effect::deal_damage(
-                        EffectValue::BattlefieldMatching {
-                            predicate: CardPredicate {
-                                card_type: Some(CardType::Creature),
-                                ..Default::default()
-                            },
-                        },
+                        ObjectSelector::each_you_control(CardPredicate::creature()).count(),
                         ObjectSelector::Target(TargetSpec::CreatureOpponentControls),
                     )],
                 },
@@ -5985,12 +5939,7 @@ fn kyoshi_island_plaza() -> CardDefinition {
                     },
                     effects: vec![Effect::search_library(
                         CardPredicate::basic_land(),
-                        EffectValue::BattlefieldMatching {
-                            predicate: CardPredicate {
-                                subtype: Some("Shrine".into()),
-                                ..Default::default()
-                            },
-                        },
+                        ObjectSelector::each_you_control(CardPredicate::subtype("Shrine")).count(),
                         vec![Effect::put_onto_battlefield(ObjectSelector::Selected, true)],
                     )],
                 },
@@ -6117,16 +6066,20 @@ fn leaves_from_the_vine() -> CardDefinition {
                 Ability::chapter(
                     3,
                     vec![Effect::If {
-                        condition: Condition::GraveyardAtLeast {
-                            count: 1,
-                            predicate: CardPredicate {
-                                any_of: vec![
-                                    CardPredicate::creature(),
-                                    CardPredicate::subtype("Lesson"),
-                                ],
-                                ..Default::default()
-                            },
-                        },
+                        condition: Condition::at_least(
+                            ObjectSelector::graveyard(
+                                Actor::You,
+                                CardPredicate {
+                                    any_of: vec![
+                                        CardPredicate::creature(),
+                                        CardPredicate::subtype("Lesson"),
+                                    ],
+                                    ..Default::default()
+                                },
+                            )
+                            .count(),
+                            1,
+                        ),
                         then: vec![Effect::draw_cards(EffectValue::Fixed(1))],
                         otherwise: vec![],
                     }],
@@ -6354,13 +6307,7 @@ fn master_pakku() -> CardDefinition {
                         subject: TriggerSubject::This,
                     },
                     effects: vec![Effect::MillCards {
-                        count: EffectValue::GraveyardMatching {
-                            base: 0,
-                            predicate: CardPredicate {
-                                subtype: Some("Lesson".into()),
-                                ..Default::default()
-                            },
-                        },
+                        count: lessons_in_your_graveyard(),
                         target: Some(TargetSpec::Player),
                         player: None,
                     }],
@@ -6805,12 +6752,8 @@ fn northern_air_temple() -> CardDefinition {
                         subject: TriggerSubject::This,
                     },
                     effects: vec![Effect::DrainLife {
-                        amount: EffectValue::BattlefieldMatching {
-                            predicate: CardPredicate {
-                                subtype: Some("Shrine".into()),
-                                ..Default::default()
-                            },
-                        },
+                        amount: ObjectSelector::each_you_control(CardPredicate::subtype("Shrine"))
+                            .count(),
                     }],
                 },
                 Ability::Triggered {
@@ -7223,11 +7166,10 @@ fn phoenix_fleet_airship() -> CardDefinition {
                 scope: StaticScope::This,
                 types: vec![CardType::Creature],
                 subtypes: Vec::new(),
-                condition: Some(Condition::ControlsAtLeast {
-                    distinct_names: false,
-                    count: 8,
-                    predicate: CardPredicate::namesake(),
-                }),
+                condition: Some(Condition::at_least(
+                    ObjectSelector::each_you_control(CardPredicate::namesake()).count(),
+                    8,
+                )),
             })],
             activated_abilities: vec![ActivatedAbilityDefinition {
                 costs: vec![PaymentCost::crew(1)],
@@ -7369,13 +7311,7 @@ fn platypus_bear() -> CardDefinition {
             statics: vec![StaticAbility::CombatRule {
                 scope: StaticScope::This,
                 rule: managym_state::card::CombatRule::AttacksDespiteDefender,
-                condition: Some(Condition::GraveyardAtLeast {
-                    count: 1,
-                    predicate: CardPredicate {
-                        subtype: Some("Lesson".into()),
-                        ..Default::default()
-                    },
-                }),
+                condition: Some(Condition::at_least(lessons_in_your_graveyard(), 1)),
             }],
             text_box: text_box.into(),
             ..Default::default()
@@ -7578,13 +7514,17 @@ fn ran_and_shaw() -> CardDefinition {
                             subject: TriggerSubject::This,
                         }),
                     },
-                    intervening_if: Some(Condition::GraveyardAtLeast {
-                        count: 3,
-                        predicate: CardPredicate {
-                            subtypes_any: vec!["Dragon".into(), "Lesson".into()],
-                            ..Default::default()
-                        },
-                    }),
+                    intervening_if: Some(Condition::at_least(
+                        ObjectSelector::graveyard(
+                            Actor::You,
+                            CardPredicate {
+                                subtypes_any: vec!["Dragon".into(), "Lesson".into()],
+                                ..Default::default()
+                            },
+                        )
+                        .count(),
+                        3,
+                    )),
                     effects: vec![Effect::CreateTokenCopy {
                         count: 1.into(),
                         of: ObjectSelector::This,
@@ -7628,15 +7568,15 @@ fn raucous_audience() -> CardDefinition {
             activated_abilities: vec![ActivatedAbilityDefinition {
                 costs: vec![PaymentCost::source(How::Tapped)],
                 effects: vec![Effect::If {
-                    condition: Condition::ControlsAtLeast {
-                        distinct_names: false,
-                        count: 1,
-                        predicate: CardPredicate {
+                    condition: Condition::at_least(
+                        ObjectSelector::each_you_control(CardPredicate {
                             min_power: Some(4),
                             card_type: Some(CardType::Creature),
                             ..Default::default()
-                        },
-                    },
+                        })
+                        .count(),
+                        1,
+                    ),
                     then: vec![Effect::add_mana(Mana::parse("GG"))],
                     otherwise: vec![Effect::add_mana(Mana::parse("G"))],
                 }],
@@ -7768,15 +7708,15 @@ fn realm_of_koh() -> CardDefinition {
                 ..Default::default()
             }],
             replacement_effects: vec![ReplacementEffect::EntersTappedUnless(
-                managym_state::card::EntryUnless::Condition(Condition::ControlsAtLeast {
-                    distinct_names: false,
-                    count: 1,
-                    predicate: CardPredicate {
+                managym_state::card::EntryUnless::Condition(Condition::at_least(
+                    ObjectSelector::each_you_control(CardPredicate {
                         supertype: Some("basic".into()),
                         card_type: Some(CardType::Land),
                         ..Default::default()
-                    },
-                }),
+                    })
+                    .count(),
+                    1,
+                )),
             )],
             text_box: text_box.into(),
             ..Default::default()
@@ -7858,12 +7798,7 @@ fn rockalanche() -> CardDefinition {
             types: CardTypes::new([CardType::Sorcery]),
             subtypes: vec!["Lesson".into()],
             spell_effects: vec![Effect::Earthbend {
-                count: EffectValue::BattlefieldMatching {
-                    predicate: CardPredicate {
-                        subtype: Some("Forest".into()),
-                        ..Default::default()
-                    },
-                },
+                count: ObjectSelector::each_you_control(CardPredicate::subtype("Forest")).count(),
                 what: ObjectSelector::Target(TargetSpec::LandYouControl),
             }],
             statics: vec![StaticAbility::Flashback {
@@ -8259,12 +8194,8 @@ fn seismic_sense() -> CardDefinition {
                 to_battlefield: false,
                 random_order: true,
                 reveal: true,
-                look: EffectValue::BattlefieldMatching {
-                    predicate: CardPredicate {
-                        card_type: Some(CardType::Land),
-                        ..Default::default()
-                    },
-                },
+                look: ObjectSelector::each_you_control(CardPredicate::card_type(CardType::Land))
+                    .count(),
                 min_select: 0,
                 max_select: 1,
                 predicate: CardPredicate {
@@ -8293,20 +8224,20 @@ fn serpent_of_the_pass() -> CardDefinition {
             power: Some(6),
             toughness: Some(5),
             statics: vec![
-                StaticAbility::FlashIf(Condition::GraveyardAtLeast {
-                    count: 3,
-                    predicate: CardPredicate {
-                        subtype: Some("Lesson".into()),
-                        ..Default::default()
-                    },
-                }),
-                StaticAbility::CostsLessPerGraveyardCard(CardPredicate {
-                    none_of: vec![
-                        CardPredicate::card_type(CardType::Creature),
-                        CardPredicate::card_type(CardType::Land),
-                    ],
-                    ..Default::default()
-                }),
+                StaticAbility::FlashIf(Condition::at_least(lessons_in_your_graveyard(), 3)),
+                StaticAbility::costs_less(
+                    ObjectSelector::graveyard(
+                        Actor::You,
+                        CardPredicate {
+                            none_of: vec![
+                                CardPredicate::card_type(CardType::Creature),
+                                CardPredicate::card_type(CardType::Land),
+                            ],
+                            ..Default::default()
+                        },
+                    )
+                    .count(),
+                ),
             ],
             text_box: text_box.into(),
             ..Default::default()
@@ -8587,12 +8518,9 @@ fn solstice_revelations() -> CardDefinition {
             types: CardTypes::new([CardType::Instant]),
             subtypes: vec!["Lesson".into()],
             spell_effects: vec![Effect::MayCast(CastWindow {
-                mana_value: Some(CastManaValue::Below(EffectValue::BattlefieldMatching {
-                    predicate: CardPredicate {
-                        subtype: Some("Mountain".into()),
-                        ..Default::default()
-                    },
-                })),
+                mana_value: Some(CastManaValue::Below(
+                    ObjectSelector::each_you_control(CardPredicate::subtype("Mountain")).count(),
+                )),
                 ..CastWindow::new(CastFrom::UntilNonland).free()
             })],
             statics: vec![StaticAbility::Flashback {
@@ -8663,12 +8591,7 @@ fn southern_air_temple() -> CardDefinition {
                     effects: vec![Effect::put_counters(
                         ObjectSelector::each_you_control(CardPredicate::creature()),
                         CounterKind::PlusOnePlusOne,
-                        EffectValue::BattlefieldMatching {
-                            predicate: CardPredicate {
-                                subtype: Some("Shrine".into()),
-                                ..Default::default()
-                            },
-                        },
+                        ObjectSelector::each_you_control(CardPredicate::subtype("Shrine")).count(),
                     )],
                 },
                 Ability::Triggered {
@@ -8920,9 +8843,7 @@ fn sun_warriors() -> CardDefinition {
                 condition: TriggerCondition::attacks(TriggerSubject::This, Per::Object),
                 effects: vec![Effect::AddMana {
                     mana: Mana::parse("R"),
-                    amount: EffectValue::BattlefieldMatching {
-                        predicate: CardPredicate::creature(),
-                    },
+                    amount: ObjectSelector::each_you_control(CardPredicate::creature()).count(),
                     until_end_of_combat: true,
                 }],
             }],
@@ -9000,18 +8921,9 @@ fn team_avatar() -> CardDefinition {
                 effects: vec![Effect::until_end_of_turn(
                     ObjectSelector::Triggering,
                     Modification::ModifyPt {
-                        power: EffectValue::BattlefieldMatching {
-                            predicate: CardPredicate {
-                                card_type: Some(CardType::Creature),
-                                ..Default::default()
-                            },
-                        },
-                        toughness: EffectValue::BattlefieldMatching {
-                            predicate: CardPredicate {
-                                card_type: Some(CardType::Creature),
-                                ..Default::default()
-                            },
-                        },
+                        power: ObjectSelector::each_you_control(CardPredicate::creature()).count(),
+                        toughness: ObjectSelector::each_you_control(CardPredicate::creature())
+                            .count(),
                     },
                 )],
             }],
@@ -9020,12 +8932,7 @@ fn team_avatar() -> CardDefinition {
                 costs: vec![PaymentCost::source(How::Discarded)],
                 mana_cost: ManaCost::parse("{2}{W}"),
                 effects: vec![Effect::deal_damage(
-                    EffectValue::BattlefieldMatching {
-                        predicate: CardPredicate {
-                            card_type: Some(CardType::Creature),
-                            ..Default::default()
-                        },
-                    },
+                    ObjectSelector::each_you_control(CardPredicate::creature()).count(),
                     ObjectSelector::Target(TargetSpec::Creature),
                 )],
                 ..Default::default()
@@ -9104,13 +9011,12 @@ fn the_boulder_ready_to_rumble() -> CardDefinition {
                 intervening_if: None,
                 condition: TriggerCondition::attacks(TriggerSubject::This, Per::Object),
                 effects: vec![Effect::Earthbend {
-                    count: EffectValue::BattlefieldMatching {
-                        predicate: CardPredicate {
-                            min_power: Some(4),
-                            card_type: Some(CardType::Creature),
-                            ..Default::default()
-                        },
-                    },
+                    count: ObjectSelector::each_you_control(CardPredicate {
+                        min_power: Some(4),
+                        card_type: Some(CardType::Creature),
+                        ..Default::default()
+                    })
+                    .count(),
                     what: ObjectSelector::Target(TargetSpec::LandYouControl),
                 }],
             }],
@@ -9194,13 +9100,15 @@ fn the_earth_king() -> CardDefinition {
                     ),
                     effects: vec![Effect::search_library(
                         CardPredicate::basic_land(),
-                        EffectValue::AttackingMatching {
-                            predicate: CardPredicate {
+                        ObjectSelector::each_you_control(CardPredicate {
+                            attacking: true,
+                            ..CardPredicate {
                                 card_type: Some(CardType::Creature),
                                 min_power: Some(4),
                                 ..Default::default()
-                            },
-                        },
+                            }
+                        })
+                        .count(),
                         vec![Effect::put_onto_battlefield(ObjectSelector::Selected, true)],
                     )],
                 },
@@ -9382,15 +9290,20 @@ fn the_legend_of_kyoshi() -> CardDefinition {
             abilities: vec![
                 Ability::chapter(
                     1,
-                    vec![Effect::draw_cards(EffectValue::GreatestPowerYouControl {
-                        predicate: CardPredicate::default(),
-                    })],
+                    vec![Effect::draw_cards(
+                        ObjectSelector::each_you_control(CardPredicate::creature())
+                            .property(ObjectProperty::Power, Aggregate::Max)
+                            .non_negative(),
+                    )],
                 ),
                 Ability::chapter(
                     2,
                     vec![
                         Effect::Earthbend {
-                            count: EffectValue::CardsInHand,
+                            count: EffectValue::player(
+                                PlayerSelector::You,
+                                PlayerQuantity::CardsInHand,
+                            ),
                             what: ObjectSelector::Target(TargetSpec::LandYouControl),
                         },
                         Effect::ApplyContinuous {
@@ -9425,9 +9338,9 @@ fn the_legend_of_kyoshi() -> CardDefinition {
                 effects: vec![Effect::AddOneColorManaValue {
                     chosen_color: false,
                     creature_purposes: vec![],
-                    amount: EffectValue::GreatestPowerYouControl {
-                        predicate: CardPredicate::default(),
-                    },
+                    amount: ObjectSelector::each_you_control(CardPredicate::creature())
+                        .property(ObjectProperty::Power, Aggregate::Max)
+                        .non_negative(),
                 }],
                 ..Default::default()
             }],
@@ -9608,13 +9521,7 @@ fn the_lion_turtle() -> CardDefinition {
             statics: vec![StaticAbility::Restriction(StaticRestriction {
                 scope: StaticScope::This,
                 kind: Restriction::CantAttackOrBlock,
-                unless: Some(Condition::GraveyardAtLeast {
-                    count: 3,
-                    predicate: CardPredicate {
-                        subtype: Some("Lesson".into()),
-                        ..Default::default()
-                    },
-                }),
+                unless: Some(Condition::at_least(lessons_in_your_graveyard(), 3)),
             })],
             text_box: text_box.into(),
             ..Default::default()
@@ -9810,12 +9717,9 @@ fn the_spirit_oasis() -> CardDefinition {
                     condition: TriggerCondition::EntersTheBattlefield {
                         subject: TriggerSubject::This,
                     },
-                    effects: vec![Effect::draw_cards(EffectValue::BattlefieldMatching {
-                        predicate: CardPredicate {
-                            subtype: Some("Shrine".into()),
-                            ..Default::default()
-                        },
-                    })],
+                    effects: vec![Effect::draw_cards(
+                        ObjectSelector::each_you_control(CardPredicate::subtype("Shrine")).count(),
+                    )],
                 },
                 Ability::Triggered {
                     intervening_if: None,
@@ -10682,13 +10586,7 @@ fn walltop_sentries() -> CardDefinition {
                 condition: TriggerCondition::Dies {
                     subject: TriggerSubject::This,
                 },
-                intervening_if: Some(Condition::GraveyardAtLeast {
-                    count: 1,
-                    predicate: CardPredicate {
-                        subtype: Some("Lesson".into()),
-                        ..Default::default()
-                    },
-                }),
+                intervening_if: Some(Condition::at_least(lessons_in_your_graveyard(), 1)),
                 effects: vec![Effect::gain_life(2)],
             }],
             text_box: text_box.into(),
@@ -10725,11 +10623,7 @@ fn wan_shi_tong_librarian() -> CardDefinition {
                             CounterKind::PlusOnePlusOne,
                             EffectValue::X,
                         ),
-                        Effect::draw_cards(EffectValue::Scaled {
-                            factor: 1,
-                            divisor: std::num::NonZeroU16::new(2),
-                            value: Box::new(EffectValue::X),
-                        }),
+                        Effect::draw_cards(EffectValue::X.div_down(2)),
                     ],
                 },
                 Ability::Triggered {
@@ -10820,10 +10714,11 @@ fn war_balloon() -> CardDefinition {
                 scope: StaticScope::This,
                 types: vec![CardType::Creature],
                 subtypes: Vec::new(),
-                condition: Some(Condition::SourceCountersAtLeast {
-                    kind: CounterKind::Fire,
-                    count: 3,
-                }),
+                condition: Some(Condition::at_least(
+                    ObjectSelector::This
+                        .property(ObjectProperty::Counters(CounterKind::Fire), Aggregate::Sum),
+                    3,
+                )),
             })],
             text_box: text_box.into(),
             ..Default::default()
@@ -10963,10 +10858,13 @@ fn waterbender_ascension() -> CardDefinition {
                 effects: vec![
                     Effect::put_counters(ObjectSelector::This, CounterKind::Quest, 1),
                     Effect::If {
-                        condition: Condition::SourceCountersAtLeast {
-                            kind: CounterKind::Quest,
-                            count: 4,
-                        },
+                        condition: Condition::at_least(
+                            ObjectSelector::This.property(
+                                ObjectProperty::Counters(CounterKind::Quest),
+                                Aggregate::Sum,
+                            ),
+                            4,
+                        ),
                         then: vec![Effect::draw_cards(EffectValue::Fixed(1))],
                         otherwise: vec![],
                     },
@@ -11150,7 +11048,10 @@ fn white_lotus_tile() -> CardDefinition {
                 effects: vec![Effect::AddOneColorManaValue {
                     chosen_color: false,
                     creature_purposes: vec![],
-                    amount: EffectValue::GreatestSharedCreatureType,
+                    amount: ObjectSelector::each_you_control(CardPredicate::default()).property(
+                        ObjectProperty::Subtypes(SubtypeCategory::Creature),
+                        Aggregate::MostCommon,
+                    ),
                 }],
                 ..Default::default()
             }],
@@ -11380,10 +11281,13 @@ fn zhao_the_moon_slayer() -> CardDefinition {
                 StaticAbility::SetsLandType(StaticLandType {
                     predicate: nonbasic_land(),
                     subtype: "Mountain".into(),
-                    condition: Condition::SourceCountersAtLeast {
-                        kind: CounterKind::Conqueror,
-                        count: 1,
-                    },
+                    condition: Condition::at_least(
+                        ObjectSelector::This.property(
+                            ObjectProperty::Counters(CounterKind::Conqueror),
+                            Aggregate::Sum,
+                        ),
+                        1,
+                    ),
                 }),
             ],
             activated_abilities: vec![ActivatedAbilityDefinition {

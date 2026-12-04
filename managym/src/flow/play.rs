@@ -904,41 +904,13 @@ impl Game {
         }
         for ability in self.functioning_object_statics(object) {
             let count = match ability {
-                StaticAbility::CostsLessPerPermanent(predicate) => {
-                    self.count_battlefield_matching(player, predicate, Asker::Source(object))
-                }
-                StaticAbility::CostsLessPerPermanentOnBattlefield(predicate) => {
-                    [PlayerId(0), PlayerId(1)]
-                        .into_iter()
-                        .map(|controller| {
-                            self.count_battlefield_matching(
-                                controller,
-                                predicate,
-                                Asker::Source(object),
-                            )
-                        })
-                        .sum()
-                }
-                StaticAbility::CostsLessPerGraveyardCard(predicate) => {
-                    self.count_graveyard_matching(player, predicate, Asker::Source(object))
-                }
                 StaticAbility::CostsLess { amount, condition } => {
-                    if condition
-                        .as_ref()
-                        .is_some_and(|condition| !self.check_condition(condition, player, None))
-                    {
+                    if condition.as_ref().is_some_and(|condition| {
+                        !self.check_source_condition(condition, player, object)
+                    }) {
                         continue;
                     }
-                    self.controller_value(amount, player).max(0) as usize
-                }
-                StaticAbility::CostsLessByGreatestPower(predicate) => {
-                    self.controller_value(
-                        &EffectValue::GreatestPowerYouControl {
-                            predicate: predicate.clone(),
-                        },
-                        player,
-                    )
-                    .max(0) as usize
+                    self.bound_value(amount, player, Some(object), None).max(0) as usize
                 }
                 _ => continue,
             };
@@ -1008,7 +980,7 @@ impl Game {
                 object,
                 &reduction.predicate,
                 Asker::Source(source.object),
-            ) && self.check_static_condition(&reduction.condition, player)
+            ) && self.check_source_condition(&reduction.condition, player, source.object)
             {
                 let generic = match &reduction.generic {
                     EffectValue::SharedCardTypesWithExiledWithSource => self
@@ -1016,10 +988,7 @@ impl Game {
                             source.object,
                             cast.spell(&self.state[object]),
                         ),
-                    generic => source.permanent.map_or_else(
-                        || self.controller_value(generic, player),
-                        |permanent| self.static_value(generic, permanent, player),
-                    ),
+                    generic => self.bound_value(generic, player, Some(source.object), None),
                 };
                 cost = cost.reduced_generic(u8::try_from(generic.max(0)).unwrap_or(u8::MAX));
             }

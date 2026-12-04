@@ -200,3 +200,12 @@ For Dollhouse attribution, I used the existing 4/8/16 boards and the first
 cold read at each `constructs` checkpoint for LLVM execution counts.
 The read is shorter than the CPU sampler's 1 ms interval. Scoping counters
 to that read excludes setup without enlarging the board or looping the workload.
+
+### Sync with composed values
+
+Use main's value evaluator for the merged catalog. Spell-cost pricing still
+supplies Cemetery Prowler's cast-specific value, and By Invitation Only reads
+the chosen number from its resolution frame. Rebuild generated fixtures from
+main's recorded setups and Commands. Keep main's composed-value receipts as
+recorded and use `scene-vow-cleave-cemetery-composed-values` for the merged
+catalog.

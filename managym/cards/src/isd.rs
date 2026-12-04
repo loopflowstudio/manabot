@@ -179,8 +179,8 @@ fn blasphemous_act() -> CardDefinition {
             name: "Blasphemous Act".into(),
             mana_cost: Some(ManaCost::parse("{8}{R}")),
             types: CardTypes::new([CardType::Sorcery]),
-            statics: vec![StaticAbility::CostsLessPerPermanentOnBattlefield(
-                CardPredicate::creature(),
+            statics: vec![StaticAbility::costs_less(
+                ObjectSelector::each(Scope::Battlefield, CardPredicate::creature()).count(),
             )],
             spell_effects: vec![Effect::deal_damage(
                 13,
@@ -379,11 +379,9 @@ fn delver_of_secrets() -> CardDefinition {
                         Effect::Reveal { what: top },
                         Effect::If {
                             condition: Condition::compare(
-                                EffectValue::Objects {
-                                    of: Box::new(ObjectSelector::Selected),
-                                    predicate: Some(CardPredicate::instant_or_sorcery()),
-                                    in_zone: None,
-                                },
+                                ObjectSelector::Selected
+                                    .matching(CardPredicate::instant_or_sorcery())
+                                    .count(),
                                 CompareOp::Eq,
                                 1,
                             ),

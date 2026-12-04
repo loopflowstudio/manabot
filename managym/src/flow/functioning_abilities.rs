@@ -114,11 +114,7 @@ fn static_ability_zones(ability: &StaticAbility) -> FunctionZones {
         StaticAbility::Flashback { .. }
         | StaticAbility::CastFromGraveyardRemovingCounters(_)
         | StaticAbility::Disturb(_) => FunctionZones::Graveyard,
-        StaticAbility::CostsLessPerPermanent(_)
-        | StaticAbility::CostsLessPerPermanentOnBattlefield(_)
-        | StaticAbility::CostsLessPerGraveyardCard(_)
-        | StaticAbility::CostsLessByGreatestPower(_)
-        | StaticAbility::CostsLess { .. }
+        StaticAbility::CostsLess { .. }
         | StaticAbility::CostsLessIfTargets(_)
         | StaticAbility::FlashIf(_)
         | StaticAbility::Prohibit {

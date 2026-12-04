@@ -10,7 +10,7 @@ use crate::{
         event::GameEvent,
     },
     state::{
-        ability::{ContextRead, Effect, EffectValue},
+        ability::{Aggregate, ContextRead, Effect, ObjectProperty, ObjectSelector},
         game_object::Target,
         zone::ZoneType,
     },
@@ -148,7 +148,7 @@ impl Projection<'_> {
                     .any(|(_, effects)| read.in_effects(effects))
         };
         if source.is_some() && reads(ContextRead::SourcePower) {
-            let value = EffectValue::SourcePower;
+            let value = ObjectSelector::This.property(ObjectProperty::Power, Aggregate::Sum);
             self.nodes[node]
                 .programs
                 .push(program(&(&value, game.effect_value(&value, frame)))?);

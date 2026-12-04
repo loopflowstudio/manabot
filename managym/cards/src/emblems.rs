@@ -1,6 +1,9 @@
 //! Command-zone abilities granted by planeswalker ultimates (CR 114).
 use managym_state::{
-    ability::{Ability, Actor, Effect, EffectValue, ObjectSelector, TargetSpec, TriggerCondition},
+    ability::{
+        Ability, Actor, Aggregate, Effect, ObjectProperty, ObjectSelector, TargetSpec,
+        TriggerCondition,
+    },
     card::{
         EmblemDefinition, Keyword, Keywords, PrintedCharacteristics, StaticAbility,
         StaticContinuous, StaticScope,
@@ -126,7 +129,7 @@ fn chandra_dressed_to_kill() -> EmblemDefinition {
                 ),
                 intervening_if: None,
                 effects: vec![Effect::deal_damage(
-                    EffectValue::SpellManaSpent(Box::new(ObjectSelector::Triggering)),
+                    ObjectSelector::Triggering.property(ObjectProperty::ManaSpent, Aggregate::Sum),
                     ObjectSelector::Target(TargetSpec::AnyTarget),
                 )],
             }],

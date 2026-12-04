@@ -2901,13 +2901,17 @@ fn olivia_asks_which_defender_the_returned_creature_attacks() {
         .statics
         .push(StaticAbility::Continuous(StaticContinuous {
             scope: StaticScope::This,
-            condition: Some(Condition::GraveyardAtLeast {
-                count: 1,
-                predicate: CardPredicate {
-                    named: Some("Gray Ogre".into()),
-                    ..Default::default()
-                },
-            }),
+            condition: Some(Condition::at_least(
+                ObjectSelector::graveyard(
+                    Actor::You,
+                    CardPredicate {
+                        named: Some("Gray Ogre".into()),
+                        ..Default::default()
+                    },
+                )
+                .count(),
+                1,
+            )),
             modifications: vec![Modification::SetTypes {
                 types: vec![CardType::Artifact],
                 subtypes: Vec::new(),
