@@ -1,8 +1,8 @@
 //! Phyrexia: All Will Be One.
 use managym_state::{
     ability::{
-        Ability, Actor, Effect, EffectValue, ObjectSelector, PaymentCost, PlayWindow, TargetSpec,
-        TriggerCondition,
+        Ability, Actor, Aggregate, Effect, ObjectProperty, ObjectSelector, PaymentCost, PlayWindow,
+        TargetSpec, TriggerCondition,
     },
     card::{
         CardDefinition, CardType, CardTypes, Keyword, Keywords, PrintedCharacteristics,
@@ -45,7 +45,8 @@ fn ovika_enigma_goliath() -> CardDefinition {
                 effects: vec![
                     Effect::create_tokens(
                         "token.phyrexian_goblin_1_1_r",
-                        EffectValue::TriggeringManaValue,
+                        ObjectSelector::Triggering
+                            .property(ObjectProperty::ManaValue, Aggregate::Sum),
                     ),
                     Effect::until_end_of_turn(
                         ObjectSelector::CreatedThisWay,
@@ -70,7 +71,7 @@ fn offer_immortality() -> CardDefinition {
             mana_cost: Some(ManaCost::parse("{1}{B}")),
             types: CardTypes::new([CardType::Instant]),
             spell_effects: vec![Effect::until_end_of_turn(
-                ObjectSelector::Target(TargetSpec::Creature),
+                ObjectSelector::Target(TargetSpec::creature()),
                 Modification::AddKeywords(Keywords::of(&[
                     Keyword::Deathtouch,
                     Keyword::Indestructible,
@@ -85,7 +86,7 @@ fn offer_immortality() -> CardDefinition {
 
 fn blazing_crescendo() -> CardDefinition {
     let mut effects = vec![Effect::until_end_of_turn(
-        ObjectSelector::Target(TargetSpec::Creature),
+        ObjectSelector::Target(TargetSpec::creature()),
         Modification::pump(3, 1),
     )];
     effects.extend(Effect::exile_top_to_play(

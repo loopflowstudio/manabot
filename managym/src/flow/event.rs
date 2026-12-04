@@ -232,6 +232,11 @@ pub enum GameEvent {
         #[serde(skip)]
         trained: bool,
     },
+    /// The last `kind` counter left a permanent that had some (CR 702.63a).
+    LastCounterRemoved {
+        permanent: PermanentId,
+        kind: CounterKind,
+    },
     /// A player bent (waterbend, earthbend, firebend or airbend).
     Bent {
         player: PlayerId,
@@ -284,6 +289,12 @@ pub enum GameEvent {
     ExiledCardPlayed {
         player: PlayerId,
         exiled: ObjectId,
+    },
+    /// A player played a land (CR 305.1); `land` is its battlefield
+    /// appearance. Trigger-only (`Game::emit_trigger_event`).
+    LandPlayed {
+        player: PlayerId,
+        land: ObjectId,
     },
     /// Each permanent that dealt combat damage in one combat damage step,
     /// to any recipients, with its total (CR 510.2): a trailing trample
@@ -364,6 +375,7 @@ pub enum EventKind {
     SourceDealtDamage,
     PermanentDealtDamage,
     ExiledCardPlayed,
+    LandPlayed,
     PermanentUntapped,
     LoyaltyAbilityActivated,
     CardsDiscarded,
@@ -372,6 +384,7 @@ pub enum EventKind {
     PermanentTransformed,
     DayNightChanged,
     Crews,
+    LastCounterRemoved,
 }
 
 impl GameEvent {
@@ -394,6 +407,7 @@ impl GameEvent {
             GameEvent::SourceDealtDamage { .. } => EventKind::SourceDealtDamage,
             GameEvent::PermanentDealtDamage { .. } => EventKind::PermanentDealtDamage,
             GameEvent::ExiledCardPlayed { .. } => EventKind::ExiledCardPlayed,
+            GameEvent::LandPlayed { .. } => EventKind::LandPlayed,
             GameEvent::DamageDealt { .. } => EventKind::DamageDealt,
             GameEvent::LifeChanged { .. } => EventKind::LifeChanged,
             GameEvent::SpellCast { .. } => EventKind::SpellCast,
@@ -415,6 +429,7 @@ impl GameEvent {
             GameEvent::BlockersDeclared { .. } => EventKind::BlockersDeclared,
             GameEvent::CombatDamageDealt { .. } => EventKind::CombatDamageDealt,
             GameEvent::CountersPut { .. } => EventKind::CountersPut,
+            GameEvent::LastCounterRemoved { .. } => EventKind::LastCounterRemoved,
             GameEvent::Bent { .. } => EventKind::Bent,
             GameEvent::Scried { .. } => EventKind::Scried,
             GameEvent::Surveilled { .. } => EventKind::Surveilled,

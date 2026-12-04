@@ -25,7 +25,7 @@ use crate::state::{
     ability::{Ability, PaymentCost},
     card::{
         CardDefId, CardDefinition, CardSets, CastOption, EmblemDefinition, MeldResultDefinition,
-        ObjectDefinition, PrintedCharacteristics, SpellProfile, TokenDefinition,
+        ObjectDefinition, PrintedCharacteristics, SpellProfile, StaticAbility, TokenDefinition,
     },
     game_object::{
         CopiableValues, Object, ObjectKind, ObjectLki, PlayerId, PublicId, TransformingFaces,
@@ -133,13 +133,13 @@ pub(crate) fn spent_mana_read(id: CardDefId) -> Option<SpentManaRead> {
 
 /// The printed face used to announce, pay for or stack `object` under `profile`.
 /// Reads the front or inset face directly without touching the global catalog
-/// unless `profile` selects a modal back face.
+/// unless `profile` selects a back face.
 #[inline]
 pub(crate) fn spell_face(
     object: &Object,
     profile: SpellProfile,
 ) -> Option<&Arc<PrintedCharacteristics>> {
-    if profile == SpellProfile::BackFace && object.modal_back {
+    if profile == SpellProfile::BackFace {
         default_content_pack().spell_definition(object, profile)
     } else {
         object.front_or_inset(profile)
@@ -368,10 +368,15 @@ impl ContentPack {
         self.names.take();
         self.digest.take();
         self.public_definitions.take();
-        if let Some(ward_cost) = definition.ward().cloned() {
+        let keyword_triggers: Vec<Ability> = definition
+            .statics
+            .iter()
+            .flat_map(StaticAbility::keyword_triggers)
+            .collect();
+        if !keyword_triggers.is_empty() {
             Arc::make_mut(&mut definition.printed)
                 .abilities
-                .push(Ability::ward(ward_cost));
+                .extend(keyword_triggers);
         }
         let definition_id = CardDefId(
             self.rows
@@ -415,22 +420,41 @@ impl ContentPack {
         Some((back, &self.rows[back.0 as usize].definition))
     }
 
-    /// Both modes of a double-faced card use their registered face rows.
+    /// Both faces of a double-faced card use their registered face rows. A
+    /// back face is castable from the front of a modal card or a card with
+    /// disturb (CR 702.146a, 712.11); a spell already showing its back face
+    /// on the stack is that face.
     pub fn spell_definition<'a>(
         &'a self,
         object: &'a Object,
         profile: SpellProfile,
     ) -> Option<&'a Arc<PrintedCharacteristics>> {
-        if profile == SpellProfile::BackFace && object.modal_back {
-            return self
-                .back_face_row(object.definition_id)
-                .map(|(_, row)| &row.printed);
+        self.spell_printing(object, profile).map(|(_, face)| face)
+    }
+
+    /// An inset shares its card's catalog row. A back face has its own.
+    pub(crate) fn spell_printing<'a>(
+        &'a self,
+        object: &'a Object,
+        profile: SpellProfile,
+    ) -> Option<(CardDefId, &'a Arc<PrintedCharacteristics>)> {
+        if profile == SpellProfile::BackFace {
+            if object.is_transformed() {
+                return Some((object.definition_id, object.copiable_face()));
+            }
+            return object
+                .casts_back_face()
+                .then(|| self.back_face_row(object.definition_id))
+                .flatten()
+                .map(|(id, row)| (id, &row.printed));
         }
-        object.front_or_inset(profile)
+        object
+            .front_or_inset(profile)
+            .map(|face| (object.definition_id, face))
     }
 
     /// The printed spell a departed card was cast as, from the base it
-    /// retains (`definition`, `printing`): its inset Adventure or Omen, or
+    /// retains (`definition`, `printing`): its inset Adventure, Omen or cleaved text, or
     /// its back face. The base already is that spell when it is the back
     /// face itself or a spell copy's own printing.
     pub fn recorded_spell<'a>(
@@ -441,7 +465,7 @@ impl ContentPack {
     ) -> &'a PrintedCharacteristics {
         match profile {
             SpellProfile::Front => printing,
-            SpellProfile::Adventure | SpellProfile::Omen => printing
+            SpellProfile::Adventure | SpellProfile::Omen | SpellProfile::Cleaved => printing
                 .inset_definition(profile)
                 .map_or(printing, |spell| &**spell),
             SpellProfile::BackFace => self
@@ -494,6 +518,15 @@ impl ContentPack {
 
     pub fn row(&self, id: CardDefId) -> Option<&CatalogRow> {
         self.rows.get(id.0 as usize)
+    }
+
+    /// The card whose face `id` is: a back face's front, registered just
+    /// before it; any other row is its own card.
+    pub fn card_of_face(&self, id: CardDefId) -> CardDefId {
+        match self.row(id) {
+            Some(row) if row.kind == DefinitionKind::BackFace => CardDefId(id.0 - 1),
+            _ => id,
+        }
     }
 
     /// Immutable public characteristics reused by every capture of this content

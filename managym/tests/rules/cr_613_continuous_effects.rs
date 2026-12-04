@@ -3,7 +3,6 @@
 //! (CR 613.7), each duration ends at its boundary (CR 514.2, CR 400.7), and
 //! the records are hashed and forked like the rest of the match state.
 
-use managym::state::ability::{Actor, Aggregate, EffectValue, ObjectProperty, ObjectSelector};
 use managym::state::{ability::PaymentCost, payment::How};
 use std::sync::Arc;
 
@@ -11,6 +10,7 @@ use managym::{
     agent::action::ActionSpaceKind,
     flow::turn::StepKind,
     state::{
+        ability::{Actor, Aggregate, EffectValue, ObjectProperty, ObjectSelector},
         card::{Keyword, Keywords},
         effect::{Affected, EffectDuration, Modification},
         game_object::{PermanentId, PlayerId},
@@ -440,6 +440,54 @@ fn continuous(
 }
 
 #[test]
+fn composed_count_condition_waits_for_another_effect_in_the_type_layer() {
+    use managym::state::{
+        ability::Condition,
+        card::{CardType, StaticAbility, StaticScope},
+        predicate::CardPredicate,
+    };
+
+    let (mut s, _) = ogre_scenario();
+    let condition = Condition::at_least(
+        ObjectSelector::each_you_control(CardPredicate::subtype("Forest")).count(),
+        1,
+    );
+    let reader = layer_fixture(
+        &mut s,
+        "Gray Ogre",
+        witness(
+            "Conditional artifact",
+            &[CardType::Enchantment],
+            "{2}",
+            vec![StaticAbility::continuous(
+                StaticScope::This,
+                Some(condition),
+                vec![Modification::AddTypes(vec![CardType::Artifact])],
+            )],
+        ),
+    );
+    assert!(!s.game().characteristics(reader).types.is_artifact());
+
+    let writer = layer_fixture(
+        &mut s,
+        "Mountain",
+        witness(
+            "Forest maker",
+            &[CardType::Land],
+            "{1}",
+            vec![continuous(
+                StaticScope::This,
+                vec![Modification::AddSubtypes(vec!["Forest".into()])],
+            )],
+        ),
+    );
+    assert!(s.game().characteristics(reader).types.is_artifact());
+    let object = card_of(&s, writer);
+    move_card(&mut s, object, ZoneType::Graveyard);
+    assert!(!s.game().characteristics(reader).types.is_artifact());
+}
+
+#[test]
 fn cr_613_dependency_overrides_timestamps_and_continues_across_layers() {
     use managym::state::{
         ability::Condition,
@@ -692,11 +740,11 @@ fn cr_613_humility_opalescence_and_dress_down_cda_timestamp_orders() {
                         ObjectSelector::graveyard(Actor::AnyPlayer, CardPredicate::default())
                             .property(ObjectProperty::CardTypes, Aggregate::Distinct),
                     ),
-                    toughness: Some(EffectValue::Sum(vec![
+                    toughness: Some(
                         ObjectSelector::graveyard(Actor::AnyPlayer, CardPredicate::default())
-                            .property(ObjectProperty::CardTypes, Aggregate::Distinct),
-                        EffectValue::Fixed(1),
-                    ])),
+                            .property(ObjectProperty::CardTypes, Aggregate::Distinct)
+                            .plus(1),
+                    ),
                 }],
             },
         )],
@@ -794,7 +842,10 @@ fn cr_613_ygra_imprisoned_retains_food_grants_and_painter_retains_color() {
         s.game_mut().state.permanents[a]
             .as_mut()
             .unwrap()
-            .attached_to = s.game().permanent_object(y);
+            .attached_to = s
+            .game()
+            .permanent_object(y)
+            .map(managym::state::game_object::AttachmentTarget::Permanent);
         let view = s.game().characteristics(y);
         assert!(view.is_land() && !view.is_creature() && view.ward.is_none());
         assert_eq!(view.activated_abilities.len(), 1);
@@ -1387,6 +1438,39 @@ fn cr_613_source_relative_alternatives_agree_in_layers_and_rule_restrictions() {
 }
 
 #[test]
+fn cr_613_power_modifiers_count_namesakes_of_each_source() {
+    use managym::state::{
+        card::{CardType, StaticScope},
+        predicate::CardPredicate,
+    };
+
+    let (mut s, _) = ogre_scenario();
+    let mut namesake_counter = |name| {
+        let count = ObjectSelector::each_you_control(CardPredicate {
+            any_of: vec![CardPredicate::namesake()],
+            ..Default::default()
+        })
+        .count();
+        let modifier = continuous(
+            StaticScope::This,
+            vec![Modification::ModifyPt {
+                power: count.clone(),
+                toughness: count,
+            }],
+        );
+        layer_fixture(
+            &mut s,
+            "Gray Ogre",
+            witness(name, &[CardType::Creature], "{2}", vec![modifier]),
+        )
+    };
+    let ogre = namesake_counter("Gray Ogre");
+    let bear = namesake_counter("Runeclaw Bear");
+    assert_eq!(s.game().characteristics(ogre).pt(), (2, 2));
+    assert_eq!(s.game().characteristics(bear).pt(), (1, 1));
+}
+
+#[test]
 fn cr_613_keyword_predicate_dependency_overrides_grant_timestamp() {
     use managym::state::{
         card::{CardType, StaticScope},
@@ -1608,7 +1692,7 @@ fn cr_611_2c_resolved_boost_keeps_the_original_white_creatures() {
     );
     let spell = move_to_hand(&mut s, "Day of Judgment");
     s.game_mut().state[spell].spell_effects = vec![Effect::ApplyContinuous {
-        affected: ObjectSelector::each(Scope::Battlefield, white_creatures()),
+        affected: ObjectSelector::each(Scope::BATTLEFIELD, white_creatures()),
         modification: Modification::pump(1, 1),
         duration: EffectDuration::EndOfTurn,
     }];
@@ -1824,7 +1908,7 @@ fn cr_613_6_base_stats_apply_to_the_artifacts_animated_in_layer_four() {
     let spell = move_to_hand(&mut s, "Day of Judgment");
     s.game_mut().state[spell].spell_effects = vec![Effect::Remember {
         what: ObjectSelector::each(
-            Scope::Battlefield,
+            Scope::BATTLEFIELD,
             CardPredicate::card_type(CardType::Artifact).and_not(CardPredicate::creature()),
         ),
     }];
@@ -1872,7 +1956,7 @@ fn layer_aura(
     s.game_mut().state.permanents[aura]
         .as_mut()
         .unwrap()
-        .attached_to = attached;
+        .attached_to = attached.map(managym::state::game_object::AttachmentTarget::Permanent);
 }
 
 #[test]

@@ -1,6 +1,6 @@
 //! Mirage.
 
-use managym_state::ability::EffectValue;
+use managym_state::ability::{EffectValue, PlayerQuantity, PlayerSelector};
 use managym_state::{
     ability::{Effect, TargetSpec},
     card::{
@@ -66,7 +66,7 @@ fn pacifism() -> CardDefinition {
             mana_cost: Some(ManaCost::parse("{1}{W}")),
             types: CardTypes::new([CardType::Enchantment]),
             subtypes: vec!["Aura".into()],
-            spell_effects: vec![Effect::enchant(TargetSpec::Creature)],
+            spell_effects: vec![Effect::enchant(TargetSpec::creature())],
             statics: vec![StaticAbility::Restriction(StaticRestriction {
                 scope: StaticScope::Attached,
                 kind: Restriction::CantAttackOrBlock,
@@ -93,8 +93,14 @@ fn maro() -> CardDefinition {
             power: Some(0),
             toughness: Some(0),
             statics: vec![StaticAbility::cda(vec![Modification::SetBasePt {
-                power: Some(EffectValue::CardsInHand),
-                toughness: Some(EffectValue::CardsInHand),
+                power: Some(EffectValue::player(
+                    PlayerSelector::You,
+                    PlayerQuantity::CardsInHand,
+                )),
+                toughness: Some(EffectValue::player(
+                    PlayerSelector::You,
+                    PlayerQuantity::CardsInHand,
+                )),
             }])],
             text_box:
                 "Maro's power and toughness are each equal to the number of cards in your hand."

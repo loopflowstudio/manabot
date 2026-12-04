@@ -9,23 +9,30 @@
 // A `HandOnly` restriction ("can't cast spells from anywhere other than
 // their hands") overrides every non-hand casting permission, including
 // graveyard flashback, until the start of its controller's next turn.
-// A card face down in exile (CR 406.3) is hidden by its grant: Foretell
-// (CR 702.143) marks it `foretold`, visible to its owner; Flameshape marks
-// it `face_down`, visible to the grant's player only while the grant's
-// `condition` holds.
+// A card exiled face down (CR 406.3) has a `FaceDownExile` record for that
+// exact appearance, independent of any permission to play it. Its `viewer`
+// may look at it ("you may look at that card for as long as it remains
+// exiled"; a foretold card's owner, CR 702.143), while the record's
+// `condition` holds for them (Flameshape: "if you control a Wizard"). The
+// record alone answers whether an exiled card is face down and who may see
+// it; a play grant never does.
 
 use crate::{
     agent::action::AgentError,
+    cards::content_pack::spell_face,
     flow::{
         decision::{EffectFrame, SpendCompletion},
-        game::Game,
+        game::{CastChoices, Game},
         knowledge::Announcement,
         proposed_event::ZoneEntry,
+        statics::{Asker, PlayerPlayRules},
     },
     state::{
         ability::LinkedGrant,
+        card::{PrintedCharacteristics, SpellProfile},
         game_object::{CardId, ObjectId, PlayerId},
-        mana::ManaCost,
+        mana::{ManaCost, ManaSpending},
+        predicate::CardPredicate,
         zone::ZoneType,
     },
 };
@@ -47,13 +54,22 @@ pub enum PlayRoute {
         permanent_id: crate::state::game_object::PublicId,
         kind: crate::state::card::CardType,
     },
-    /// A card someone else owns, in exile with a counter of this kind, on
-    /// its player's turn (Tinybones's stash counters).
-    ExileCounter(crate::state::permanent::CounterKind),
+    /// A card in exile with a counter that a permanent's terms name
+    /// (Tinybones's stash counters, Grolnok's croak counters).
+    ExileCounter(crate::state::card::CounterExilePlay),
     /// The card's own printed permission to cast it from its owner's
     /// graveyard for an additional cost other than flashback (Quilled
     /// Greatwurm's counters).
     PrintedGraveyard,
+    /// Disturb (CR 702.146a): the card's back face, cast transformed from
+    /// its owner's graveyard for its disturb cost.
+    Disturb,
+    /// This exact permanent's "once each turn, you may cast a spell from the
+    /// top of your library" (Cemetery Illuminator).
+    LibraryTopOnce(#[serde(serialize_with = "crate::state::game_object::exact")] ObjectId),
+    /// This exact permanent's permission to play a card linked-exiled by its
+    /// abilities (CR 607.2a: Hauken's Insight).
+    ExiledWithSource(#[serde(serialize_with = "crate::state::game_object::exact")] ObjectId),
 }
 
 /// The observed code of a route (0 is an ordinary hand play): offers name
@@ -70,6 +86,9 @@ pub fn play_route_code(route: PlayRoute) -> u8 {
         PlayRoute::GraveyardType { .. } => 7,
         PlayRoute::ExileCounter(_) => 8,
         PlayRoute::PrintedGraveyard => 9,
+        PlayRoute::Disturb => 10,
+        PlayRoute::LibraryTopOnce(_) => 11,
+        PlayRoute::ExiledWithSource(_) => 12,
     }
 }
 
@@ -112,9 +131,13 @@ pub struct PlayGrant {
     /// Castable as though it had flash.
     #[serde(skip_serializing_if = "std::ops::Not::not")]
     pub flash: bool,
-    /// Mana of any type can be spent: colored pips may be paid by any mana.
-    #[serde(skip_serializing_if = "std::ops::Not::not")]
-    pub any_mana: bool,
+    /// How freely mana may be spent on the cast (CR 609.4b).
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub spending: Option<ManaSpending>,
+    /// Only a spell matching this may be cast with the grant ("you may cast
+    /// red spells from among them").
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub spells: Option<CardPredicate>,
     /// Usable only on a turn after this one ("cast it on a later turn").
     #[serde(skip_serializing_if = "Option::is_none")]
     pub after_turn: Option<u32>,
@@ -133,13 +156,8 @@ pub struct PlayGrant {
     /// This exact exile copy survives while linked to its battlefield source.
     #[serde(skip_serializing_if = "std::ops::Not::not")]
     pub prepared: bool,
-    /// The card lies face down in exile (CR 406.3), seen by `player` only
-    /// while `condition` holds. A foretold card is face down too, but its
-    /// owner always sees it.
-    #[serde(skip_serializing_if = "std::ops::Not::not")]
-    pub face_down: bool,
-    /// The grant is usable, and a face-down card visible, only while this
-    /// holds for `player` ("if you control a Wizard").
+    /// The grant is usable only while this holds for `player` ("if you
+    /// control a Wizard").
     #[serde(skip_serializing_if = "Option::is_none")]
     pub condition: Option<crate::state::ability::Condition>,
 }
@@ -161,16 +179,42 @@ impl PlayGrant {
             own_turn_only: false,
             waterbend: false,
             flash: false,
-            any_mana: false,
+            spending: None,
+            spells: None,
             after_turn: None,
             foretold: false,
             on_adventure: false,
             prepared: false,
             follows_source_controller: false,
             flashback: false,
-            face_down: false,
             condition: None,
         }
+    }
+
+    /// The grant's own terms, independent of timing and other prohibitions.
+    pub(super) fn permits_face(
+        &self,
+        game: &Game,
+        profile: SpellProfile,
+        face: &PrintedCharacteristics,
+    ) -> bool {
+        if !profile.is_front() && (self.on_adventure || self.foretold || self.flashback) {
+            return false;
+        }
+        // A grant with its own alternative cost cannot also pay cleave (CR 118.9a).
+        if profile == SpellProfile::Cleaved && self.cost.is_some() {
+            return false;
+        }
+        if face.types.is_land() {
+            return self.play_lands && self.spells.is_none();
+        }
+        self.spells.as_ref().is_none_or(|predicate| {
+            CastChoices {
+                profile,
+                ..Default::default()
+            }
+            .matches_spell(game, self.object, predicate, Asker::SourceNotKept)
+        })
     }
 }
 
@@ -179,6 +223,30 @@ impl PlayGrant {
 pub struct HandOnly {
     pub player: PlayerId,
     pub until_turn_of: PlayerId,
+}
+
+/// An exact appearance exiled face down (CR 406.3), and the player who may
+/// look at it for as long as it remains exiled, while `condition` holds for
+/// them ("if you control a Wizard"). The one authority for whether an
+/// exiled card is face down and who may look at it.
+#[derive(Clone, Debug, PartialEq, Eq, serde::Serialize)]
+pub struct FaceDownExile {
+    #[serde(serialize_with = "crate::state::game_object::exact")]
+    pub object: ObjectId,
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub viewer: Option<PlayerId>,
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub condition: Option<crate::state::ability::Condition>,
+}
+
+impl FaceDownExile {
+    pub fn new(object: ObjectId) -> Self {
+        Self {
+            object,
+            viewer: None,
+            condition: None,
+        }
+    }
 }
 
 #[derive(Clone, Debug, Default, PartialEq, Eq, serde::Serialize)]
@@ -190,6 +258,10 @@ pub struct CastPermissions {
     pub hand_only: Vec<HandOnly>,
     #[serde(skip_serializing_if = "Vec::is_empty")]
     pub spent_types: Vec<(PlayerId, PlayRoute)>,
+    /// Face-down exiled appearances; an entry for a card that has left
+    /// exile is stale and pruned at cleanup.
+    #[serde(skip_serializing_if = "Vec::is_empty")]
+    pub face_down: Vec<FaceDownExile>,
 }
 
 impl CastPermissions {
@@ -213,7 +285,10 @@ impl CastPermissions {
     }
 
     pub fn is_empty(&self) -> bool {
-        self.grants.is_empty() && self.hand_only.is_empty() && self.spent_types.is_empty()
+        self.grants.is_empty()
+            && self.hand_only.is_empty()
+            && self.spent_types.is_empty()
+            && self.face_down.is_empty()
     }
 }
 
@@ -270,11 +345,15 @@ impl Game {
             face_down: true,
             ..ZoneEntry::default()
         };
-        self.exile_with_play_grant(self.state.object_of(card), face_down, |object| PlayGrant {
+        let object = self.state.object_of(card);
+        let owner = self.state[object].owner;
+        let exiled = self.move_object_with_entry(object, ZoneType::Exile, face_down);
+        self.grant_if_exiled(exiled, |object| PlayGrant {
             after_turn: Some(turn),
             foretold: true,
             ..PlayGrant::new(object, player)
         });
+        self.let_look_at_face_down(exiled, owner, None);
         self.complete_announcement(Announcement::Foretell);
         self.restart_priority_round();
     }
@@ -285,33 +364,58 @@ impl Game {
         self.grants_naming(object).any(|grant| grant.foretold)
     }
 
+    fn face_down_record(&self, object: ObjectId) -> Option<&FaceDownExile> {
+        if self.state.zones.zone_of(object) != Some(ZoneType::Exile) {
+            return None;
+        }
+        self.state
+            .cast_permissions
+            .face_down
+            .iter()
+            .find(|record| record.object == object)
+    }
+
     /// Whether `object` lies face down in exile (CR 406.3).
     pub(crate) fn is_face_down_in_exile(&self, object: ObjectId) -> bool {
-        self.state.zones.zone_of(object) == Some(ZoneType::Exile)
-            && self
-                .grants_naming(object)
-                .any(|grant| grant.foretold || grant.face_down)
+        self.face_down_record(object).is_some()
     }
 
-    /// Whether `viewer` may look at face-down `object`: a foretold card's
-    /// owner, or a face-down grant's player while its condition holds, and
-    /// whoever shares their information.
-    pub(crate) fn can_view_face_down_exile(&self, object: ObjectId, viewer: PlayerId) -> bool {
-        self.grants_naming(object).any(|grant| {
-            if grant.foretold {
-                return self.shares_information(viewer, self.state[object].owner);
-            }
-            grant.face_down
-                && self.grant_player(grant).is_some_and(|player| {
-                    self.shares_information(viewer, player)
-                        && self.grant_condition_holds(grant, player)
-                })
-        })
+    /// "You may look at that card for as long as it remains exiled": `viewer`
+    /// may look at face-down `object` while this appearance stays in exile
+    /// and `condition`, when given, holds for them.
+    pub(crate) fn let_look_at_face_down(
+        &mut self,
+        object: ObjectId,
+        viewer: PlayerId,
+        condition: Option<crate::state::ability::Condition>,
+    ) {
+        if self.state.zones.zone_of(object) != Some(ZoneType::Exile) {
+            return;
+        }
+        if let Some(record) = self
+            .state
+            .cast_permissions
+            .face_down
+            .iter_mut()
+            .find(|record| record.object == object)
+        {
+            record.viewer = Some(viewer);
+            record.condition = condition;
+        }
     }
 
-    /// Whether `object` is face down in exile and hidden from `viewer`.
+    /// A face-down card is hidden unless the viewer shares the permitted
+    /// player's information and the permission's condition holds.
     pub(crate) fn hides_face_down_exile(&self, object: ObjectId, viewer: PlayerId) -> bool {
-        self.is_face_down_in_exile(object) && !self.can_view_face_down_exile(object, viewer)
+        self.face_down_record(object).is_some_and(|record| {
+            !record.viewer.is_some_and(|player| {
+                self.shares_information(viewer, player)
+                    && record
+                        .condition
+                        .as_ref()
+                        .is_none_or(|condition| self.check_static_condition(condition, player))
+            })
+        })
     }
 
     fn grant_condition_holds(&self, grant: &PlayGrant, player: PlayerId) -> bool {
@@ -362,31 +466,18 @@ impl Game {
                 },
                 LinkedGrant::FlashAnyMana => PlayGrant {
                     flash: true,
-                    any_mana: true,
+                    spending: Some(ManaSpending::AnyType),
                     ..base
                 },
                 LinkedGrant::AnyMana { condition } => PlayGrant {
                     own_turn_only: false,
                     follows_source_controller: true,
-                    any_mana: true,
+                    spending: Some(ManaSpending::AnyType),
                     condition: Some(*condition),
                     ..base
                 },
             }
         });
-    }
-
-    /// Exile `object` with `entry` (face down per CR 406.3) and add the play
-    /// grant `grant` builds for the exiled object. A token, or a card a
-    /// replacement kept out of exile, receives no grant.
-    fn exile_with_play_grant(
-        &mut self,
-        object: ObjectId,
-        entry: ZoneEntry,
-        grant: impl FnOnce(ObjectId) -> PlayGrant,
-    ) {
-        let exiled = self.move_object_with_entry(object, ZoneType::Exile, entry);
-        self.grant_if_exiled(exiled, grant);
     }
 
     /// Add the grant `grant` builds for the exiled `object_id`. A token, or a
@@ -404,9 +495,14 @@ impl Game {
     /// end of your next turn" ones in that of the permitted player's next
     /// turn.
     pub(crate) fn expire_turn_cast_grants(&mut self) {
-        self.state.cast_permissions.spent_types.clear();
         let (active, turn) = (self.active_player(), self.state.turn.turn_number);
-        self.state.cast_permissions.grants.retain(|grant| {
+        let state = &mut *self.state;
+        state.cast_permissions.spent_types.clear();
+        state
+            .cast_permissions
+            .face_down
+            .retain(|record| state.zones.zone_of(record.object) == Some(ZoneType::Exile));
+        state.cast_permissions.grants.retain(|grant| {
             !grant.this_turn
                 && !grant
                     .through_next_turn
@@ -442,7 +538,7 @@ impl Game {
             })
     }
 
-    pub(super) fn grant_by_key(&self, object: ObjectId, key: usize) -> Option<&PlayGrant> {
+    pub(crate) fn grant_by_key(&self, object: ObjectId, key: usize) -> Option<&PlayGrant> {
         self.grants_naming(object).find(|grant| grant.key == key)
     }
 
@@ -461,7 +557,7 @@ impl Game {
 
     /// Resolve the caster independently of timing and payment. Preparation follows
     /// its source, while a fixed-player grant may require continued control.
-    fn grant_player(&self, grant: &PlayGrant) -> Option<PlayerId> {
+    pub(crate) fn grant_player(&self, grant: &PlayGrant) -> Option<PlayerId> {
         let Some(source) = grant.source else {
             return (!grant.follows_source_controller).then_some(grant.player);
         };
@@ -504,31 +600,32 @@ impl Game {
     ) -> Option<ManaCost> {
         let cost = self.grant_base_cost(grant, definition)?;
         // Spending permission changes colors, not the announced X cost.
-        Some(if grant.any_mana {
-            cost.pay_with_any_mana()
-        } else {
-            cost
+        Some(match grant.spending {
+            Some(spending) => cost.spent_as(spending),
+            None => cost,
         })
     }
 
-    /// The price a viewer reads on `grant`'s card: the grant's cost for its
-    /// first spell face, the front unless that is a land and a modal back
-    /// face is a spell (CR 712.8a). A card with no spell face has none.
-    pub(crate) fn grant_card_cast_cost(&self, grant: &PlayGrant) -> Option<ManaCost> {
-        use crate::{cards::content_pack::default_content_pack, state::card::SpellProfile};
-        let object = &self.state[grant.object];
-        let pack = default_content_pack();
-        let face = pack
-            .spell_definition(object, SpellProfile::Front)
-            .filter(|front| !front.types.is_land())
-            .or_else(|| {
-                object
-                    .modal_back
-                    .then(|| pack.spell_definition(object, SpellProfile::BackFace))
-                    .flatten()
-                    .filter(|back| !back.types.is_land())
-            })?;
-        self.grant_cast_cost(grant, face)
+    /// The first spell face the permission can price for a viewer. A grant
+    /// that only plays a land still has visible terms, with no casting cost.
+    pub(crate) fn grant_display_face(&self, grant: &PlayGrant) -> Option<&PrintedCharacteristics> {
+        let card = &self.state[grant.object];
+        let mut land = None;
+        for profile in card.spell_profiles() {
+            if profile == SpellProfile::BackFace && !card.modal_back {
+                continue; // A transforming back face needs disturb.
+            }
+            let Some(face) = spell_face(card, profile) else {
+                continue;
+            };
+            if grant.permits_face(self, profile, face) {
+                if !face.types.is_land() {
+                    return Some(face);
+                }
+                land = Some(face.as_ref());
+            }
+        }
+        land
     }
 
     /// The mana or alternative cost `grant` selects for `definition`: its
@@ -576,20 +673,24 @@ impl Game {
     /// hold grants for, then counter-marked cards while a permanent of theirs
     /// lets them play some. Priority already visits their graveyard, and
     /// `play_routes` decides which routes are open now.
-    pub(crate) fn exile_playable_objects(
-        &self,
+    pub(super) fn exile_playable_objects<'a>(
+        &'a self,
         player: PlayerId,
-    ) -> impl Iterator<Item = ObjectId> + '_ {
+        rules: &'a PlayerPlayRules,
+    ) -> impl Iterator<Item = ObjectId> + 'a {
         let mut seen = std::collections::BTreeSet::new();
-        let counter_plays = self
-            .with_layer_board(|board| !board.play_rules[player.0].exile_counter_plays.is_empty());
+        let linked = rules
+            .exiled_plays
+            .iter()
+            .flat_map(|source| self.state.exiled_with(self.linked_to_printed(*source)));
         let marked = self
             .state
             .object_counters
             .keys()
             .copied()
             .filter(move |object| {
-                counter_plays && self.state.zones.zone_of(*object) == Some(ZoneType::Exile)
+                !rules.exile_counter_plays.is_empty()
+                    && self.state.zones.zone_of(*object) == Some(ZoneType::Exile)
             });
         self.state
             .cast_permissions
@@ -601,6 +702,7 @@ impl Game {
             })
             .map(|grant| grant.object)
             .chain(marked)
+            .chain(linked)
             .filter(move |object| seen.insert(*object))
     }
 }

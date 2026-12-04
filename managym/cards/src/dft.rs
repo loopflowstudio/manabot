@@ -42,28 +42,23 @@ fn caradora_heart_of_alacria() -> CardDefinition {
                     subject: TriggerSubject::This,
                 },
                 intervening_if: None,
-                effects: vec![Effect::Modal {
-                    modes: vec![
-                        vec![
-                            Effect::SelectCards {
-                                may: false,
-                                distinct_names: false,
-                                from: ObjectSelector::Zone(ZoneType::Library),
-                                predicate: CardPredicate {
-                                    subtypes_any: vec!["Mount".into(), "Vehicle".into()],
-                                    ..Default::default()
-                                },
-                                max_mana_value: None,
-                                min: 0,
-                                max: EffectValue::Fixed(1),
-                                effects: vec![Effect::return_to_hand(ObjectSelector::Selected)],
-                                if_declined: vec![],
+                effects: vec![Effect::choose_one(vec![
+                    vec![
+                        Effect::select_cards(
+                            ObjectSelector::Zone(ZoneType::Library),
+                            CardPredicate {
+                                subtypes_any: vec!["Mount".into(), "Vehicle".into()],
+                                ..Default::default()
                             },
-                            Effect::ShuffleLibrary,
-                        ],
-                        vec![],
+                            0,
+                            EffectValue::Fixed(1),
+                            vec![Effect::return_to_hand(ObjectSelector::Selected)],
+                            vec![],
+                        ),
+                        Effect::ShuffleLibrary,
                     ],
-                }],
+                    vec![],
+                ])],
             }],
             replacement_effects: vec![ReplacementEffect::ModifyCounters {
                 effects_only: false,
@@ -180,7 +175,7 @@ fn loot_the_pathfinder() -> CardDefinition {
             activated_abilities: vec![
                 exhaust("G", Effect::mana_choice(["WWW", "UUU", "BBB", "RRR", "GGG"].map(Mana::parse))),
                 exhaust("U", Effect::draw_cards(3.into())),
-                exhaust("R", Effect::deal_damage(3, ObjectSelector::Target(TargetSpec::AnyTarget))),
+                exhaust("R", Effect::deal_damage(3, ObjectSelector::Target(TargetSpec::any_target()))),
             ],
             text_box: "Double strike, vigilance, haste\nExhaust — {G}, {T}: Add three mana of any one color. (Activate each exhaust ability only once.)\nExhaust — {U}, {T}: Draw three cards.\nExhaust — {R}, {T}: Loot deals 3 damage to any target.".into(),
             ..Default::default()

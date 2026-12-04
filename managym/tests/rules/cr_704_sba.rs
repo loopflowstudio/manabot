@@ -9,7 +9,8 @@ use managym::{
     },
     state::{
         ability::{
-            Ability, Effect, ObjectSelector, PlayerSelector, TriggerCondition, TriggerSubject,
+            Ability, Condition, Effect, EffectValue, ObjectSelector, PlayerQuantity,
+            PlayerSelector, TriggerCondition, TriggerSubject,
         },
         card::{Keyword, Keywords},
         effect::Modification,
@@ -330,6 +331,7 @@ fn cr_400_7_stale_delayed_trigger_reference_is_rejected() {
             with_counter: None,
             add_type: None,
             linked: None,
+            attach_to: None,
         }]),
         frequency: managym::state::ability::DelayedFrequency::Once,
         expiry: managym::state::ability::DelayedExpiry::Never,
@@ -464,7 +466,7 @@ fn cr_704_5m_n_p_attachment_legality_reads_layered_characteristics() {
     let attached = |s: &Scenario, id: PermanentId| {
         s.game().state.permanents[id]
             .as_ref()
-            .and_then(|permanent| permanent.attached_to)
+            .and_then(|permanent| permanent.attached_object())
     };
     let (mut s, [ogre, aura, axe]) = enchanted_and_equipped_ogre();
     let ogre_object = s.game().permanent_object(ogre);
@@ -542,9 +544,10 @@ fn maro_discard_then_draw() -> (Scenario, ObjectId) {
         &mut s,
         watcher_card,
         Ability::Triggered {
-            condition: TriggerCondition::State(managym::state::ability::Condition::not(
-                managym::state::ability::Condition::CardsInHandAtLeast { count: 1 },
-            )),
+            condition: TriggerCondition::State(Condition::not(Condition::at_least(
+                EffectValue::player(PlayerSelector::You, PlayerQuantity::CardsInHand),
+                1,
+            ))),
             intervening_if: None,
             effects: vec![Effect::gain_life(1)],
         },

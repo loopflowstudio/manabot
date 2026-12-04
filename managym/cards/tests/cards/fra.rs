@@ -404,9 +404,9 @@ fn minus_x_loyalty_survives_target_selection_payment_and_resolution() {
                 .collect(),
                 effects: vec![
                     Effect::TargetClause {
-                        requirement: TargetRequirement::up_to(1, TargetSpec::Creature),
+                        requirement: TargetRequirement::up_to(1, TargetSpec::creature()),
                         effects: vec![Effect::return_to_hand(ObjectSelector::Target(
-                            TargetSpec::Creature,
+                            TargetSpec::creature(),
                         ))],
                     },
                     Effect::GainLife {
@@ -2618,13 +2618,16 @@ fn craftwork_crusher_etb_choose_two() {
         !has_action(&s, |a| matches!(a, Action::Decline { .. })),
         "cannot decline before choosing two modes"
     );
-    // Pick mode 2 (draw) first, then mode 0 (4 damage); still cannot decline after 1 mode.
-    choose(&mut s, |a| matches!(a, Action::ChooseMode { mode: 2, .. }));
+    assert!(
+        !has_action(&s, |a| matches!(a, Action::ChooseMode { mode: 2, .. })),
+        "picking the last bullet first cannot complete a pair"
+    );
+    choose(&mut s, |a| matches!(a, Action::ChooseMode { mode: 0, .. }));
     assert!(
         !has_action(&s, |a| matches!(a, Action::Decline { .. })),
         "cannot decline with only one mode chosen"
     );
-    choose(&mut s, |a| matches!(a, Action::ChooseMode { mode: 0, .. }));
+    choose(&mut s, |a| matches!(a, Action::ChooseMode { mode: 2, .. }));
     assert!(s.choose_target(Target::Permanent(opp_pw)));
     settle(&mut s);
     assert_eq!(counters_of(&s, opp_pw, CounterKind::Loyalty), 1);
@@ -3323,7 +3326,7 @@ fn face_yourself_projects_the_sacrifice_condition_through_resolution() {
         cards::{content_pack::default_content_pack, tokens::rules_tokens},
         flow::turn::StepKind,
         state::{
-            ability::{Condition, Effect},
+            ability::{Condition, Effect, ObjectSelector},
             card::CardType,
             game_object::PlayerId,
             permanent::CounterKind,
@@ -3352,11 +3355,11 @@ fn face_yourself_projects_the_sacrifice_condition_through_resolution() {
     }
 
     let program = vec![Effect::If {
-        condition: Condition::not(Condition::ControlsAtLeast {
-            distinct_names: false,
-            count: 1,
-            predicate: CardPredicate::card_type(CardType::Planeswalker),
-        }),
+        condition: Condition::not(Condition::at_least(
+            ObjectSelector::each_you_control(CardPredicate::card_type(CardType::Planeswalker))
+                .count(),
+            1,
+        )),
         then: vec![Effect::sacrifice_this()],
         otherwise: Vec::new(),
     }];
@@ -4932,7 +4935,7 @@ fn returned_auras_attach_only_to_permanents_already_on_the_battlefield() {
                 s.game().state.permanents[permanent]
                     .as_ref()
                     .unwrap()
-                    .attached_to,
+                    .attached_object(),
                 s.game().permanent_object(existing)
             );
         } else {
@@ -5138,6 +5141,8 @@ fn curse_marred_demon_tutors_then_discards_identically_in_forks() {
         fork.state.deterministic_hash()
     );
     settle(&mut s);
+    // The random card is discarded (CR 701.9a), not merely moved.
+    assert_eq!(s.game().state.turn.history[0].cards_discarded, 1);
     assert_eq!(hand(&s, 0).len(), 1);
     assert_eq!(
         [known, tutor]
@@ -7442,7 +7447,7 @@ fn danitha_disjunction_counts_overlapping_alternatives_once() {
     s.set_player_mana_pool(0, "3");
     let equipment = move_to_hand(&mut s, "Fireshrieker");
     s.game_mut().state[equipment].targeting =
-        vec![TargetRequirement::one(TargetSpec::CreatureYouControl)];
+        vec![TargetRequirement::one(TargetSpec::creature_you_control())];
     // Check each alternative separately, then their union without the turn limit.
     for condition in conditions {
         let mut branch = s.clone();

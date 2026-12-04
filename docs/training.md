@@ -68,7 +68,7 @@ written under `~/.etude/track` (moved by `ETUDE_HOME`):
         continuation.json live game roots/prefixes, opponent RNG, minibatch and Python/NumPy RNGs
         learner.safetensors  canonical float32 raw and EMA weights, Adam state and per-parameter steps, and integrity manifest
         sampling.safetensors backend sampling RNG state, keyed by sampling domain
-    policies/             raw and EMA policies (plus optional learner files), named by update and never rewritten
+    policies/             raw policies, EMA policies when enabled, and v11 learner milestones by default, named by update and never rewritten
     game-attempts/        append-only ledgers when game-error handling is configured
     failures/             private replay evidence, created when a game fails
 ```
@@ -840,9 +840,8 @@ histories = collect_belief(Path("inputs/producer-ema.safetensors"), run.out / "h
 ```
 
 `load_checkpoint` reads a checkpoint's own model and observation
-configuration and binds its learned rows to the running card catalog, so a
-policy published before cards were added still loads
-([what refuses one](observation-and-model.md#what-a-checkpoint-is-bound-to)).
+configuration and binds its learned rows to the running card catalog. Policies
+with a catalog binding can load after cards are added.
 An EMA policy never loads as raw.
 
 `SelfPlay.pretrained` starts a fresh run from either file below. Updates
@@ -851,7 +850,7 @@ and learner decisions start at zero, and the new seed sets the game streams.
 | Starting file | What the arm inherits |
 | --- | --- |
 | Published raw or EMA policy | Weights and input readings. Adam starts fresh. The arm uses its own row budgets and initializes any EMA from the loaded weights. |
-| Learner milestone | Raw weights, EMA when present, and Adam's moments and step counts. `optimizer_updates` starts at the parent's Adam step. An arm that enables EMA initializes it from raw if the parent had none. |
+| Learner milestone | Raw weights, input readings, EMA when present, and Adam's moments and per-parameter step counts (`param_steps`). `optimizer_updates` starts at the parent's Adam step. An arm that enables EMA initializes it from raw if the parent had none. |
 
 A published policy must match the arm's model, except that a control with a
 decision log can seed a decision-memory encoder. For a weight-only start, set
@@ -860,16 +859,51 @@ accumulate moments before weights move.
 [Starting from a control trunk](observation-and-model.md#starting-from-a-control-trunk) ·
 [Schedules and clocks](#schedules-and-clocks)
 
-To keep warm Adam at a fork point, set `checkpoint_learner=True` on the
-parent. Each milestone then retains an additional
-`out/policies/NNNNNNNN-learner.safetensors` after the rolling save moves on.
-The learner holds four copies of the parameters (raw, EMA and both Adam
-moments), twice the parameter bytes of its raw and EMA siblings combined, but
-none of their lookup buffers; at the local recipe's size it is smaller than
-one policy file. Evaluation, Academy and
-kickstart teachers use the sibling policy files.
-A fork requires matching model and observation settings, input readings and
-lookup-buffer digests. Belief trainers start fresh.
+By default, v11 self-play writes `out/policies/NNNNNNNN-learner.safetensors` at
+each milestone. You can fork from that file after Etude rotates the rolling
+save. Alongside the inherited tensors, the file holds the parent's policy
+record (`world_binding`, `writer_catalog`, `input_columns`, `input_readings`,
+fact kinds) and lookup buffers. Evaluation,
+Academy and kickstart teachers use the sibling raw or EMA policy.
+
+Set `checkpoint_learner=False` on `SelfPlay` to save disk. At `w384l8`, budget
+about 260 MB per positive milestone, including about 11.6 MB for lookup
+buffers at the measured catalog size. The setting affects only exports. A run
+that started without learner milestones can resume with the default. It fills
+in a missing learner file when resuming on the checkpoint grid and writes
+learner files at later milestones. The `learner_digest` stays the same.
+
+At update zero, the fork's raw policy gives the same outputs as its sibling
+raw checkpoint. Both read the parent's saved column prefixes and fact kinds.
+A sized reading that grew (such as `actions.play_route` from `one_hot:10` to `one_hot:11`)
+stays at the parent's width, with values above its saved size setting the
+overflow flag.
+
+For a catalog-bound milestone, the fork keeps the parent's stored programs for
+cards in its saved catalog. New cards use current programs. The fork binds
+learned rows through the same catalog binding as `load_checkpoint`. Retained
+rows keep their weights and Adam moments. New keys start at the mean of the
+table's learned rows (`raw` and `ema`) with zero moments. Rows seeded from a
+renamed name text copy weights with zero moments.
+
+The same input rules apply to milestones that record exact decks (`setups` and
+`content_manifest`). The content manifest, naming vocabulary and other binding
+fields outside the input schema must match. A catalog addition that changes
+any of those fields prevents the fork.
+[Checkpoint binding rules](observation-and-model.md#what-a-checkpoint-is-bound-to)
+
+A learner fork requires matching `ModelConfig` and `ObservationConfig`. It
+refuses removed, renamed or reordered input columns, missing referenced card
+definitions or learned naming rows, unexplained token removals, and catalog
+drift under `record_vocabulary="hashed"`. Belief-input models
+(`belief_count_buckets > 0`) start fresh.
+For a learner milestone written before policy records, start from the sibling
+`NNNNNNNN-raw.safetensors` with `warmup_updates`.
+
+Scene starts with fresh weights and resumes through its rolling save. Scene
+recipes default to `checkpoint_learner=False` and publish raw and EMA policies
+as configured. Admission rejects `checkpoint_learner=True` because Scene has
+no learner milestone fork reader.
 
 For a local fork, pass the milestone path directly to `SelfPlay.pretrained`.
 For a shipped Etude run, declare the same input on each arm's training job
@@ -1182,14 +1216,10 @@ policy at update 0 and the policy at its last update. A run's final checkpoint
 is the last one of a finished run, including after extension.
 Elemental uses a 50-update grid, chosen by the recipe rather than estimated
 from wall time. The grid is absolute: a run taken further from 26,000 with
-`checkpoint_every=1000` publishes 27,000 next. A published policy carries raw
-or EMA weights only; `state/` carries what resuming needs. Setting
-`SelfPlay.checkpoint_learner=True` also writes
-`out/policies/NNNNNNNN-learner.safetensors` beside each milestone for
-warm-optimizer forks without adding it to `run.checkpoints`
-([reuse a published policy](#reuse-a-published-policy)). A failed write
-fails the update rather than leaving a silent gap. `run.checkpoints()` lists
-what a run has published, oldest first, the same records evaluation reads.
+`checkpoint_every=1000` publishes 27,000 next. A failed milestone write
+fails the update. `run.checkpoints()` lists the raw or EMA policies available
+for evaluation, oldest first. Their sibling learner files are
+[available for forks](#reuse-a-published-policy).
 
 ### Checkpoint evaluation
 
@@ -1555,15 +1585,16 @@ at that starting update or later. If a save folder or a positive policy
 milestone survives but `out/state/current.json` is missing, self-play stops
 before writing a new attempt and reports the surviving output.
 
-Published policy milestones (`out/policies/NNNNNNNN-{raw,ema}.safetensors`,
-plus optional `NNNNNNNN-learner.safetensors` when `checkpoint_learner=True`)
-stay separate from `out/state/save-NNNNNNNN/`. Policy milestones are forward-compatible
-evaluation and warm-start artifacts with `world_binding`, `checkpoint_source`
-and catalog rebinding ([what refuses one](observation-and-model.md#what-a-checkpoint-is-bound-to)).
-Before installing the learner tensors, resume validates
-model settings, learning settings (`Counts.learning`, validated through the
-learning schema before comparing so older saves that omitted newer optional
-defaults still match while changed settings are refused), saved column readings,
+Etude rotates `out/state/save-NNNNNNNN/` and retains the milestones in
+`out/policies/`. Raw and EMA policies carry `world_binding` and
+`checkpoint_source` and support catalog rebinding for evaluation and warm
+starts. Learner milestones carry the same policy record and lookup buffers
+for warm-Adam forks.
+[Checkpoint binding rules](observation-and-model.md#what-a-checkpoint-is-bound-to)
+
+Before installing the learner tensors from a rolling save, resume validates
+model settings, learning settings (`Counts.learning`, read through the learning
+schema so older saves receive defaults for omitted fields), saved column readings,
 observation settings (compared semantically through
 `ObservationConfig.from_checkpoint` so older saves that omitted default
 observation fields still match), precision, EMA presence, lookup-buffer
@@ -1689,6 +1720,14 @@ observation-capacity failures during active steps, recorded as `resource_limit`
 separately from engine errors. This option defaults to false and is omitted
 from serialization when false, preserving frozen configurations.
 
+Scene training records an `unreadable` game when the native projection fails
+or returns a word outside the input vocabulary. `unreadable_threshold` sets
+an additional allowance as a fraction of the full window, enforced from the
+first game. At `0.01` with `window=100`, one unreadable game can be replaced
+and a second in that window stops the run with its word or projection site.
+The default zero stops on the first unreadable game. Run state counts these
+receipts by token key or native projection site.
+
 Recovery discards only the affected game's uncommitted samples from both seats;
 earlier completed games, committed updates and other streams survive. Other
 active streams advance once. Replacement uses the native next seed and declared
@@ -1701,7 +1740,8 @@ replacement rows until the batch again holds `streams × transitions`
 ([batch closure](#batch-closure)).
 
 The rolling window counts completed games, engine failures, resource limits,
-truncations and action limits once per settled native game. Run interruptions
+unreadable decisions, truncations and action limits once per settled native
+game. Run interruptions
 are Etude attempts, outside that denominator. Each attempt appends to its own
 ledger under `game-attempts/` and starts by counting every earlier one, so a
 resumed run keeps counting from where it stopped, including games after the
@@ -1713,7 +1753,7 @@ recovery with threshold `0.25`, window `100` and warmup `100`: 25/100 continues,
 26/100 stops. These are pilot settings, not changed global defaults.
 
 Setup/reset, malformed buffers, invalid provenance, numerical and infrastructure
-failures remain fatal. An unencodable replacement root stops the run; process
+failures remain fatal. A v11 replacement root that exceeds its buffers stops the run. Process
 aborts, OOM and hangs belong to the external supervisor. Evaluation retains
 failed/incomplete games in their original scheduled slots, never replacing them
 with successful games. Training replacement biases learning toward games that
@@ -1722,9 +1762,11 @@ fit the declared limits.
 Each `game-attempts/NNNN.jsonl` is a private, append-only, fsynced ledger.
 A failure receipt retains the setup, seed, stream, seat, action prefix through
 the rejected action, native pre-command frame and error. Resource-limit
-receipts also retain the observation configuration. When the ledger opens, it
-binds the engine build and writes it in the top-level `identities` object on
-each subsequent non-completed line.
+receipts also retain the observation configuration. An unreadable receipt
+keeps the Scene decision settings and the pending frame after all retained
+actions. Replay reads that decision again with those settings. Each
+non-completed line writes the engine build bound at ledger open in its
+`identities` object.
 
 Replay a receipt by its one-based line number. Selecting a completed game
 exits with code 2.

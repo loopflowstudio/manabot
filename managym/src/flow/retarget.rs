@@ -15,6 +15,8 @@
 //! targets until the last slot is decided; a pending copy joins the stack only then.
 //! The final assignment and its targeting events are published together.
 
+use std::borrow::Cow;
+
 use crate::{
     cards::content_pack::default_content_pack,
     flow::{decision::Decision, game::Game, resolution::TargetingSource},
@@ -64,7 +66,7 @@ fn serialize_copy_face<S: serde::Serializer>(
 /// A stack object's targets as a change of targets sees them.
 struct TargetChange<'a> {
     stacked: &'a StackObject,
-    requirements: Vec<TargetRequirement>,
+    requirements: Cow<'a, [TargetRequirement]>,
     /// The legal objects each slot could change to, other than its own
     /// target and the stack object itself.
     candidates: Vec<Vec<Target>>,
@@ -73,7 +75,10 @@ struct TargetChange<'a> {
 }
 
 impl Game {
-    fn retargeted_stack_object<'a>(&'a self, object: &'a Retargeted) -> Option<&'a StackObject> {
+    pub(crate) fn retargeted_stack_object<'a>(
+        &'a self,
+        object: &'a Retargeted,
+    ) -> Option<&'a StackObject> {
         match object {
             Retargeted::Stack(target) => {
                 Some(&self.state.stack_objects[self.stack_index_of(*target)?])
@@ -117,7 +122,6 @@ impl Game {
                     .get(stacked.target_clause(slot))
                     .map_or_else(Vec::new, |requirement| {
                         self.target_candidates(&requirement.spec, controller)
-                            .into_iter()
                             .filter(|&target| {
                                 target != *current
                                     && Some(target) != live

@@ -77,33 +77,29 @@ fn hoarding_dragon() -> CardDefinition {
             toughness: Some(4),
             keywords: Keywords::of(&[Keyword::Flying]),
             abilities: vec![
-                Ability::enters(vec![Effect::Modal {
-                    modes: vec![
-                        vec![Effect::search_library(
-                            CardPredicate {
-                                card_type: Some(CardType::Artifact),
-                                ..Default::default()
-                            },
-                            1.into(),
-                            vec![Effect::exile_linked(
-                                ObjectSelector::Selected,
-                                LinkedExile::WithSource,
-                            )],
+                Ability::enters(vec![Effect::choose_one(vec![
+                    vec![Effect::search_library(
+                        CardPredicate {
+                            card_type: Some(CardType::Artifact),
+                            ..Default::default()
+                        },
+                        1.into(),
+                        vec![Effect::exile_linked(
+                            ObjectSelector::Selected,
+                            LinkedExile::WithSource,
                         )],
-                        vec![],
-                    ],
-                }]),
+                    )],
+                    vec![],
+                ])]),
                 Ability::Triggered {
                     condition: TriggerCondition::Dies {
                         subject: TriggerSubject::This,
                     },
                     intervening_if: None,
-                    effects: vec![Effect::Modal {
-                        modes: vec![
-                            vec![Effect::return_to_hand(ObjectSelector::ExiledWithSource)],
-                            vec![],
-                        ],
-                    }],
+                    effects: vec![Effect::choose_one(vec![
+                        vec![Effect::return_to_hand(ObjectSelector::ExiledWithSource)],
+                        vec![],
+                    ])],
                 },
             ],
             text_box: text_box.into(),
@@ -124,7 +120,7 @@ fn redirect() -> CardDefinition {
             mana_cost: Some(ManaCost::parse("{U}{U}")),
             types: CardTypes::new([CardType::Instant]),
             spell_effects: vec![Effect::ChangeTarget {
-                target: TargetSpec::Spell,
+                target: TargetSpec::spell(),
                 may_keep: true,
             }],
             text_box: "You may choose new targets for target spell.".into(),

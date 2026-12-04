@@ -37,7 +37,6 @@ from manabot.training.rollout.snapshots import RandomState
 from manabot.training.state.learner_checkpoint import (
     admit_learner_arrays,
     learner_header,
-    load_learner_arrays,
     write_learner,
 )
 from manabot.training.state.training_setup import (
@@ -370,5 +369,8 @@ def restore_continuation(
     if not reseeded:
         sampling, _ = read_tensors(sampling_path)
         state.validate_sampling(settings.device, sampling)
-    aligned = load_learner_arrays(state, learner, ema, tensors)
+    state.load_policy_arrays(learner.agent, tensors.raw)
+    if ema is not None:
+        state.load_policy_arrays(ema, tensors.ema)
+    aligned = state.load_adam(learner, tensors.adam)
     return RestoredContinuation(folder, host, sampling, reseeded, aligned)

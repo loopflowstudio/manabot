@@ -1,4 +1,5 @@
 use managym_cards_shared::temple;
+use managym_state::ability::{Aggregate, ObjectProperty};
 use managym_state::{
     ability::{
         Ability, Condition, Effect, EffectValue, ObjectSelector, PaymentCost, Per,
@@ -39,7 +40,7 @@ fn lightning_strike() -> CardDefinition {
             types: CardTypes::new([CardType::Instant]),
             spell_effects: vec![Effect::deal_damage(
                 3,
-                ObjectSelector::Target(TargetSpec::AnyTarget),
+                ObjectSelector::Target(TargetSpec::any_target()),
             )],
             text_box: text_box.into(),
             ..Default::default()
@@ -59,9 +60,9 @@ fn ordeal_of_nylea() -> CardDefinition {
             mana_cost: Some(ManaCost::parse("{1}{G}")),
             types: CardTypes::new([CardType::Enchantment]),
             subtypes: vec!["Aura".into()],
-            targeting: vec![TargetRequirement::one(TargetSpec::Creature)],
+            targeting: vec![TargetRequirement::one(TargetSpec::creature())],
             spell_effects: vec![Effect::AttachSourceTo {
-                what: ObjectSelector::Target(TargetSpec::Creature),
+                what: ObjectSelector::Target(TargetSpec::creature()),
             }],
             abilities: vec![
                 Ability::Triggered {
@@ -74,10 +75,13 @@ fn ordeal_of_nylea() -> CardDefinition {
                             1,
                         ),
                         Effect::If {
-                            condition: Condition::AttachedCountersAtLeast {
-                                kind: CounterKind::PlusOnePlusOne,
-                                count: 3,
-                            },
+                            condition: Condition::at_least(
+                                ObjectSelector::Attached.property(
+                                    ObjectProperty::Counters(CounterKind::PlusOnePlusOne),
+                                    Aggregate::Sum,
+                                ),
+                                3,
+                            ),
                             then: vec![Effect::sacrifice_this()],
                             otherwise: Vec::new(),
                         },
@@ -186,9 +190,7 @@ fn heros_downfall() -> CardDefinition {
             mana_cost: Some(ManaCost::parse("{1}{B}{B}")),
             types: CardTypes::new([CardType::Instant]),
             spell_effects: vec![Effect::destroy(ObjectSelector::Target(
-                TargetSpec::Permanent {
-                    predicate: CardPredicate::creature_or_planeswalker(),
-                },
+                TargetSpec::permanent(CardPredicate::creature_or_planeswalker()),
             ))],
             text_box: text_box.into(),
             ..Default::default()

@@ -48,6 +48,8 @@ pub(super) fn tokens() -> Vec<TokenDefinition> {
         monk(),
         plain_spirit(),
         flying_spirit(),
+        spirit_4_4_w_flying(),
+        spirit_cleric(),
         powerstone(),
         rabbit(),
         black_rat(),
@@ -65,6 +67,10 @@ pub(super) fn tokens() -> Vec<TokenDefinition> {
         insect_1_1_bg_flying(),
         faerie_1_1_u_flying(),
         zombie_2_2_b(),
+        slug_1_1_b(),
+        vampire_2_3_b_flying_lifelink(),
+        dragon_illusion_x_r_flying_haste(),
+        human_1_1_r(),
         dog_1_1_w(),
         beast_3_3_g(),
         beast_4_4_g(),
@@ -880,6 +886,71 @@ fn zombie_2_2_b() -> TokenDefinition {
     )
 }
 
+fn slug_1_1_b() -> TokenDefinition {
+    token(
+        "token.slug_1_1_b",
+        "6e2ae34f-4558-46e0-95c5-e00d813fa355",
+        creature(
+            face([CardType::Creature], &["Slug"], ""),
+            1,
+            1,
+            [Color::Black],
+        ),
+    )
+}
+
+/// Sorin the Mirthless's token.
+fn vampire_2_3_b_flying_lifelink() -> TokenDefinition {
+    token(
+        "token.vampire_2_3_b_flying_lifelink",
+        "ebd12ac1-d1b2-4e22-9a17-8f3964294e35",
+        PrintedCharacteristics {
+            keywords: Keywords::of(&[Keyword::Flying, Keyword::Lifelink]),
+            ..creature(
+                face([CardType::Creature], &["Vampire"], "Flying, lifelink"),
+                2,
+                3,
+                [Color::Black],
+            )
+        },
+    )
+}
+
+/// "an X/X red Dragon Illusion" (Manaform Hellkite): its creator defines
+/// its size, so the definition's 0/0 is only the unset base.
+fn dragon_illusion_x_r_flying_haste() -> TokenDefinition {
+    token(
+        "token.dragon_illusion_x_r_flying_haste",
+        "e04ca01e-d2ff-45ce-bf6f-9f756808c8fb",
+        PrintedCharacteristics {
+            keywords: Keywords::of(&[Keyword::Flying, Keyword::Haste]),
+            ..creature(
+                face(
+                    [CardType::Creature],
+                    &["Dragon", "Illusion"],
+                    "Flying, haste",
+                ),
+                0,
+                0,
+                [Color::Red],
+            )
+        },
+    )
+}
+
+fn human_1_1_r() -> TokenDefinition {
+    token(
+        "token.human_1_1_r",
+        "5da1ef9d-878a-49d8-afe5-86ad18e30c3d",
+        creature(
+            face([CardType::Creature], &["Human"], ""),
+            1,
+            1,
+            [Color::Red],
+        ),
+    )
+}
+
 fn dog_1_1_w() -> TokenDefinition {
     token(
         "token.dog_1_1_w",
@@ -970,6 +1041,42 @@ fn flying_spirit() -> TokenDefinition {
         PrintedCharacteristics {
             keywords: Keywords::of(&[Keyword::Flying]),
             ..creature(base, 1, 1, [Color::White])
+        },
+    )
+}
+
+/// Dorothea's Retribution's token (first token printing, VOW).
+fn spirit_4_4_w_flying() -> TokenDefinition {
+    let base = face([CardType::Creature], &["Spirit"], "Flying");
+    token(
+        "token.spirit_4_4_w_flying",
+        "b61e7f44-c112-4501-8850-0565fc857397",
+        PrintedCharacteristics {
+            keywords: Keywords::of(&[Keyword::Flying]),
+            ..creature(base, 4, 4, [Color::White])
+        },
+    )
+}
+
+/// Hallowed Haunting's token (first token printing, VOW): a `*/*` whose
+/// characteristic-defining ability counts the Spirits its controller
+/// controls, itself included (CR 604.3).
+fn spirit_cleric() -> TokenDefinition {
+    let spirits = ObjectSelector::each_you_control(CardPredicate::subtype("Spirit")).count();
+    token(
+        "token.spirit_cleric",
+        "5212bae5-d768-45ab-aba8-94c4f9fabc79",
+        PrintedCharacteristics {
+            color_override: Some(Colors::from_iter([Color::White])),
+            statics: vec![StaticAbility::cda(vec![Modification::SetBasePt {
+                power: Some(spirits.clone()),
+                toughness: Some(spirits),
+            }])],
+            ..face(
+                [CardType::Creature],
+                &["Spirit", "Cleric"],
+                "This creature's power and toughness are each equal to the number of Spirits you control.",
+            )
         },
     )
 }

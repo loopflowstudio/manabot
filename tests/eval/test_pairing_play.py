@@ -24,17 +24,19 @@ import pytest
 import torch
 
 from experiments import tla_frontier
-from manabot.backends.torch.checkpoint import save_checkpoint
+from manabot.backends.torch.checkpoint import save_checkpoint, save_scene_policy
 from manabot.backends.torch.policy import ActorCritic
+from manabot.backends.torch.scene_policy import ScenePolicy
 from manabot.env.match import Match as EnvMatch
 from manabot.env.observation import ObservationSpace
-from manabot.eval import pairing
+from manabot.eval import agent_loader, agents, pairing
 from manabot.eval.agents import ScalarSampler, blank_decision_memory
 from manabot.eval.card_query import CardSelection, audit, card_data, card_db
 from manabot.eval.evaluation import EvaluationRequest
 from manabot.eval.match import derive_seed
 from manabot.infra.config import ModelConfig, ObservationConfig
 from manabot.infra.identity import file_sha256
+from manabot.scene.rows import SceneSpace
 from manabot.sim.heuristic import HEURISTIC_VERSION, heuristic_source_paths
 from manabot.sim.matchup import AuthoredMatchup, DeckMatchup
 import managym
@@ -85,23 +87,86 @@ def fixture_checkpoint(
     )
 
 
+def fixture_scene_checkpoint(
+    directory: Path, observation: ObservationConfig
+) -> CheckpointRef:
+    path = directory / "scene.safetensors"
+    space = SceneSpace.from_config(observation)
+    save_scene_policy(
+        ScenePolicy(16, 2, depth=1, space=space),
+        space,
+        path,
+        player_configs=None,
+        extra=None,
+    )
+    return CheckpointRef(
+        experiment="fixture",
+        job="scene",
+        seed=19,
+        name="fixture-19",
+        artifact=ArtifactRef(
+            uri=path.as_uri(), sha256=file_sha256(path), size_bytes=path.stat().st_size
+        ),
+    )
+
+
+@pytest.mark.parametrize("family", ["scene", "v11"])
 def test_frontier_registers_its_checkpoint_layout(
-    tmp_path: Path, cpu_threads: None
+    tmp_path: Path, cpu_threads: None, family: Literal["scene", "v11"]
 ) -> None:
     fresh = tla_frontier.settings(tla_frontier.FrontierConfig(size="w64")).observation
     assert fresh.policy_input_version == 11
-    space = ObservationSpace(fresh)
     protocol = tla_frontier.PROTOCOL
     matchup = tla_frontier.deck_matchup(
         tla_frontier.corpus(), protocol, protocol.pairs[0]
     )
-    player = checkpoint_player(fixture_checkpoint(tmp_path, 19, space))
-    _, path = tla_frontier._registration(player, "candidate", matchup, fresh)
+    ref = (
+        fixture_scene_checkpoint(tmp_path, fresh)
+        if family == "scene"
+        else fixture_checkpoint(tmp_path, 19, ObservationSpace(fresh))
+    )
+    player = checkpoint_player(ref)
+    read = agents.policy_cache("cpu").read
+    _, path = tla_frontier._registration(player, "candidate", matchup, fresh, read=read)
     assert path == player.checkpoint.path
     with pytest.raises(ValueError, match="observation differs"):
         tla_frontier._registration(
-            player, "candidate", matchup, fresh.model_copy(update={"max_actions": 32})
+            player,
+            "candidate",
+            matchup,
+            fresh.model_copy(update={"max_actions": 32}),
+            read=read,
         )
+
+
+def test_frontier_play_keeps_the_scoring_cache_through_both_registrations(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch, cpu_threads: None
+) -> None:
+    monkeypatch.delenv("MANABOT_EVAL_DEVICE", raising=False)
+    monkeypatch.delenv("ETUDE_EVAL_DEVICE", raising=False)
+    monkeypatch.setenv("ETUDE_OUTPUT_DIR", str(tmp_path))
+    available = {"cuda": False, "mlx": True, "mps": False, "cpu": True}
+    monkeypatch.setattr(agent_loader, "device_available", available.__getitem__)
+    observation = tla_frontier.OBSERVATION
+    scene = fixture_scene_checkpoint(tmp_path, observation)
+    v11 = fixture_checkpoint(tmp_path, 20, ObservationSpace(observation))
+    match = Match(
+        players=(checkpoint_player(scene), checkpoint_player(v11)),
+        config=tla_frontier.PROTOCOL.pairs[0],
+        games=1,
+    )
+    evaluated = Mock(return_value=Mock(rows=[]))
+    monkeypatch.setattr(tla_frontier, "evaluate", evaluated)
+
+    policies = agents.resident_policies("cpu")
+    start_loads = policies.loads
+    tla_frontier.play(match)
+    evaluated.assert_called_once()
+    request = evaluated.call_args.args[0]
+    assert request.candidate.checkpoint_sha256 == scene.artifact.sha256
+    assert request.opponent.checkpoint_sha256 == v11.artifact.sha256
+    assert agents.resident_policies("cpu") is policies
+    assert policies.loads == start_loads + 2
 
 
 @pytest.mark.parametrize(

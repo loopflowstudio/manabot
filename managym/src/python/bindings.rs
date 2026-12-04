@@ -1941,6 +1941,7 @@ impl PyPermanent {
             EntryChoice::CreatureType(s) => format!("creature type {s}"),
             EntryChoice::CardName(s) => format!("card name {s}"),
             EntryChoice::Opponent(player) => format!("opponent (seat {})", player.0 + 1),
+            EntryChoice::Number(number) => format!("number {number}"),
         })
     }
     #[getter]
@@ -2839,6 +2840,17 @@ impl PyDecisionCapture {
         serde_json::to_string(&self.capture)
             .map_err(|error| PyRuntimeError::new_err(error.to_string()))
     }
+}
+
+#[pyfunction]
+#[pyo3(signature = (env, offer_limit=None))]
+fn _scene(env: &PyEnv, offer_limit: Option<usize>) -> PyResult<crate::Scene> {
+    let env = env
+        .inner
+        .lock()
+        .map_err(|_| PyRuntimeError::new_err("env lock poisoned"))?;
+    env.scene(offer_limit.unwrap_or(usize::MAX))
+        .map_err(|error| map_agent_err(AgentError(error.to_string())))
 }
 
 #[pyclass(name = "Env")]
@@ -5188,6 +5200,8 @@ pub fn _managym(py: Python<'_>, m: &Bound<'_, PyModule>) -> PyResult<()> {
     crate::python::vector_env_bindings::register_vector_env_bindings(m)?;
     super::policy_input_bindings::register(m)?;
     // add_function also appends to __all__, which managym re-exports.
+    m.setattr("_Scene", py.get_type_bound::<crate::Scene>())?;
+    m.setattr("_scene", wrap_pyfunction!(_scene, m)?)?;
     m.setattr("_keyword_names", wrap_pyfunction!(_keyword_names, m)?)?;
     Ok(())
 }

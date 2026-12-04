@@ -347,7 +347,7 @@ def _yes(value: bool) -> str:
 
 
 # Native `spell_profile_code`: the printed spell an offer or announcement casts.
-_SPELL_PROFILES = {1: "Adventure", 2: "Omen", 3: "back face"}
+_SPELL_PROFILES = {1: "Adventure", 2: "Omen", 3: "back face", 4: "cleaved text"}
 
 
 def _selectors(mode: int | None, ability: int | None) -> list[str]:
@@ -417,6 +417,8 @@ def _turn_history(player: managym.Player) -> str:
         parts.append("searched their library")
     if amount := history.noncombat_damage_taken:
         parts.append(f"took {amount} noncombat damage")
+    if amount := history.combat_damage_taken:
+        parts.append(f"took {amount} combat damage")
     if amount := history.life_lost:
         parts.append(f"lost {amount} life")
     if amount := history.mana_spent_casting:

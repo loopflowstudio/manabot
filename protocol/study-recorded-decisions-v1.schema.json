@@ -1413,7 +1413,7 @@
           }
         },
         "attached_to": {
-          "description": "The permanent this Aura or Equipment is attached to.",
+          "description": "The permanent or player this Aura or Equipment is attached to (CR 303.4).",
           "type": [
             "integer",
             "null"
@@ -2192,7 +2192,8 @@
         "cant_block",
         "cant_attack_or_block",
         "doesnt_untap",
-        "must_attack"
+        "must_attack",
+        "cant_attack_alone"
       ]
     },
     "PlayerControlView": {
@@ -2258,6 +2259,12 @@
         },
         "cards_from_library_to_graveyard": {
           "description": "Committed library-to-graveyard moves, including moves other than mill.",
+          "type": "integer",
+          "format": "uint32",
+          "minimum": 0
+        },
+        "combat_damage_taken": {
+          "description": "Applied combat damage (CR 510.2), including damage when life totals\ncannot change. With `noncombat_damage_taken`, all damage dealt to\nthis player this turn (CR 120.3).",
           "type": "integer",
           "format": "uint32",
           "minimum": 0

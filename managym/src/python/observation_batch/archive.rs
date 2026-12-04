@@ -123,7 +123,31 @@ fn earlier_archive_layout(
     layout: &ObservationLayout,
     writer_schema: &str,
 ) -> PyResult<ObservationLayout> {
+    // The two VOW batches each appended fields to a different table.
+    let mut before_combat_damage = layout.clone();
+    truncate_columns(
+        &mut before_combat_damage,
+        "player_turn_state",
+        turn_state::COMBAT_DAMAGE_TAKEN,
+    )?;
+    if writer_schema == schema(&before_combat_damage) {
+        return Ok(before_combat_damage);
+    }
     let mut saved = layout.clone();
+    for key in ["agent_permanents", "opponent_permanents"] {
+        truncate_columns(&mut saved, key, permanent::ATTACHED_TO_ME)?;
+    }
+    if writer_schema == schema(&saved) {
+        return Ok(saved);
+    }
+    truncate_columns(
+        &mut saved,
+        "player_turn_state",
+        turn_state::COMBAT_DAMAGE_TAKEN,
+    )?;
+    if writer_schema == schema(&saved) {
+        return Ok(saved);
+    }
     truncate_columns(
         &mut saved,
         "player_turn_state",

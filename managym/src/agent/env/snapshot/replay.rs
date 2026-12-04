@@ -29,46 +29,11 @@ impl GameSnapshot {
     /// Rebuild the position from private inputs and verify its rules digest.
     pub fn from_replay_json(raw: &str) -> Result<Self, AgentError> {
         let replay = SnapshotReplay::from_json(raw)?;
-        let provenance = replay.provenance;
-        let mut remaining_frames = replay.object_candidate_frames;
-
-        let mut env = Env::new(replay.seed, provenance.skip_trivial, false)
-            .with_player_policies(provenance.player_policies)
-            .with_decision_memory(provenance.decision_memory)
-            .with_decision_memory_include_own(provenance.decision_memory_include_own);
-        env.reset(Arc::unwrap_or_clone(provenance.setup))?;
-        let mut interventions = provenance.interventions.iter().peekable();
-        for action_index in 0..=provenance.actions.len() {
-            loop {
-                if !remaining_frames.is_empty() {
-                    env.restore_frame_candidates(|key| Ok(remaining_frames.remove(key)))
-                        .map_err(|e| {
-                            AgentError(format!("snapshot frame at action {action_index}: {e}"))
-                        })?;
-                }
-                let Some(item) = interventions.next_if(|item| item.at_action == action_index)
-                else {
-                    break;
-                };
-                env.apply_intervention(item.op.clone()).map_err(|error| {
-                    AgentError(format!(
-                        "snapshot intervention at action {action_index}: {error}"
-                    ))
-                })?;
-            }
-            if let Some(action) = provenance.actions.get(action_index) {
-                let result = match action {
-                    RecordedAction::Index(i) => env.step(*i).map(|_| ()),
-                    RecordedAction::Command(raw) => serde_json::from_str(raw)
-                        .map_err(|e| AgentError(e.to_string()))
-                        .and_then(|c| env.execute_semantic_command(&c).map(|_| ())),
-                };
-                result.map_err(|e| AgentError(format!("snapshot action {action_index}: {e}")))?;
-            }
-        }
-        if !remaining_frames.is_empty() {
-            return Err(AgentError("snapshot object candidate frame missing".into()));
-        }
+        let env = replay.provenance.replay_prefix(
+            replay.seed,
+            replay.provenance.actions.len(),
+            replay.object_candidate_frames,
+        )?;
         if env.is_game_over() != replay.terminal {
             return Err(AgentError("snapshot terminal status mismatch".into()));
         }

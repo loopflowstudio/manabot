@@ -549,14 +549,25 @@ Read when the change touches training (`manabot/training`, recipes, models, back
   missing learning settings. Verify that the refusal names the save's commit
   and leaves `out/` untouched. For a warm start from its published policy,
   use a fresh experiment name and the checkpoint's model settings.
-- Warm forks and LR warmup (`SelfPlay.pretrained` with a learner file,
-  `checkpoint_learner`, `DampedPolicyLearning.warmup_updates`): copy
-  `manabot/recipes/local.py` into `.runs/` as a parent that `model_copy`s
-  `checkpoint_learner=True` and train `--config '{"updates":4}'` (about 25 s);
-  `out/policies/00000002-learner.safetensors` survives after the rolling save
-  moves to update 4. An arm recipe builds `settings(LocalConfig(updates=4))`,
-  holds the parent's rates with `learning.rates(fork + 1)` and sets
-  `pretrained` to the learner path; give each arm its own `--experiment`.
+- To check warm forks and LR warmup, train `manabot/recipes/local.py` with
+  `--config '{"updates":4}'` (about 25 s). Verify that
+  `out/policies/00000002-learner.safetensors` survives after the parent's
+  rolling save moves to update 4. An arm recipe in `.runs/` subclasses
+  `LocalConfig` with `pretrained: str | None` and
+  `checkpoint_learner: bool | None` fields, builds
+  `settings(LocalConfig(updates=4))` (so the parent's learning schedule and
+  rates carry over), applies `streams=2, transitions=16` and the set fields
+  with `model_copy`, and calls `self_play`; give each arm its own
+  `--experiment`. Etude refuses a changed recipe config on `--resume`
+  (`run_identity_conflict`), so the returning-user check trains the base
+  commit instead: `git archive $(git merge-base main HEAD) | tar -x -C
+  .runs/<dir>`, copy `managym/_managym*.so` in, run
+  `PYTHONPATH=$PWD <checkout>/.venv/bin/etude train manabot/recipes/local.py
+  --config '{"updates":4}' --until updates=2` from that tree, then
+  `--resume --until updates=4` on the branch with the same `ETUDE_HOME`.
+  The `safetensors` package is not installed; read files with
+  `manabot.policy.checkpoint.read_safetensors(Path(...))` and headers with
+  `manabot.training.state.policy_sources.safetensor_header`.
   Check `learning_fork` in `out/runs/<arm>/_training/attempts/0.json`,
   `coordinates/optimizer_updates` starting above the parent's Adam step, and
   compare the arm's `00000000-raw` tensors with the parent's milestone by
@@ -569,3 +580,21 @@ Read when the change touches training (`manabot/training`, recipes, models, back
   that tree with `PYTHONPATH=$PWD` (a `-c` check confirms the import path),
   then `--resume` on the branch. Do not name a helper script `inspect.py`:
   it shadows the stdlib and NumPy fails to import.
+- To fork a learner milestone across a catalog change, write the parent with
+  an older engine: `git archive HEAD | tar -x -C .runs/qa/oldtree`, copy in a
+  sibling checkout's `managym/_managym.cpython-313-darwin.so` from before the
+  card addition (`git -C <dir> merge-base --is-ancestor <card commit> HEAD`
+  fails), and check `len(managym.catalog_tokens()["keys"])` differs. Run the
+  parent from inside that tree with `PYTHONPATH=$PWD`. Only a catalog-bound
+  parent survives card additions: the arm recipe sets
+  `model.world="world"`, `deck_source=experiments.tla_frontier.corpus()` and
+  `match=None` (one source only). The local recipe's `MatchConfig` binds the
+  full content manifest, so any added card refuses raw and learner forks alike
+  (`checkpoint content binding differs`). Compare the arm's `00000000-learner`
+  with the parent milestone by row sets: kept rows equal, new rows equal
+  `parent[1:].mean(axis=0)` in `raw/` and `ema/`, zero `adam/` moments, and
+  `param_steps` unchanged. Corrupt lookup buffers by writing into
+  `buffer/semantic_cards.tokens` at its header offset. For retry, poll
+  `coordinates/optimizer_updates` with `etude.train.read.read`, `killpg` the
+  arm, and `--resume` with `out/inputs/policy-*.safetensors` intact (deleting it
+  is refused by design); tensors match the uninterrupted arm.

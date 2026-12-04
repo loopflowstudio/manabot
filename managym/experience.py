@@ -418,6 +418,7 @@ class PlayerTurnHistoryView(ProtocolModel):
     )
     searched_library: bool = Field(default=False, exclude_if=lambda value: not value)
     noncombat_damage_taken: UInt32 = Field(default=0, exclude_if=lambda value: not value)
+    combat_damage_taken: UInt32 = Field(default=0, exclude_if=lambda value: not value)
     life_lost: UInt32 = Field(default=0, exclude_if=lambda value: not value)
 
 
@@ -501,6 +502,7 @@ class PermanentRestriction(str, Enum):
     CANT_ATTACK_OR_BLOCK = "cant_attack_or_block"
     DOESNT_UNTAP = "doesnt_untap"
     MUST_ATTACK = "must_attack"
+    CANT_ATTACK_ALONE = "cant_attack_alone"
 
 
 class RestrictionView(ProtocolModel):

@@ -1011,7 +1011,7 @@ items in the group.
 | Amount distributions (DistributeCounters, DivideAmongTargets, AssignCombatDamage) | amount per recipient | amounts exhausted | Planned follow-up |
 | OrderTriggers | trigger order | only while no trigger asks a mode or target between picks | Planned follow-up |
 | Retarget, ManaUpfront, ManaSpend, OrderEntryChoices, OrderReplacement | — | — | Stays sequential (later options depend on earlier picks) |
-| LookAndSelect, ManifestDread, ChooseToExile, DiscardFromRevealedHand, OrderMeldedCards, ExileLinked, LegendRule, ChoosePile | — | — | Single step |
+| ManifestDread, ChooseToExile, DiscardFromRevealedHand, OrderMeldedCards, ExileLinked, LegendRule, ChoosePile | — | — | Single step |
 
 ### Swapping sides mid-game
 
@@ -1964,6 +1964,10 @@ uv run --no-project managym academy opponents --policy challenger.json
 uv run --no-project managym academy --policy challenger.json watch \
     --player challenger --player random
 ```
+
+The Manabot provider also opens private Scene `.safetensors` checkpoints in
+Play and Watch. A Scene policy scores every offered action in Academy. Its
+catalog entry shows that search is unavailable.
 
 `opponents` lists the status of built-in, discovered, and explicitly registered
 policies without starting Academy. Add `--json` for the full catalog or

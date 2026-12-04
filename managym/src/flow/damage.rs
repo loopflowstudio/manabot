@@ -67,6 +67,7 @@ impl Game {
 
     fn damage_is_prevented(&self, target: ProposedDamageTarget) -> bool {
         matches!(target, ProposedDamageTarget::Player(player) if self.player_has(player, &crate::state::effect::Modification::ProtectionFromEverything))
+            && self.damage_can_be_prevented()
     }
 
     /// Excess after replacement, measured against each applicable type (CR 120.10).
@@ -133,8 +134,11 @@ impl Game {
                     *life = life.saturating_sub(amount);
                 }
                 let new_life = *life;
-                if !combat {
-                    self.state.turn_history_mut(player).noncombat_damage_taken += amount as u32;
+                let history = self.state.turn_history_mut(player);
+                if combat {
+                    history.combat_damage_taken += amount as u32;
+                } else {
+                    history.noncombat_damage_taken += amount as u32;
                 }
                 if let Some(source) = source.filter(|_| combat) {
                     result.combat_hit = Some(CombatPlayerHit {
@@ -193,12 +197,10 @@ impl Game {
                     self.state.mark_dealt_damage(permanent_id);
                 }
                 if view.types.is_planeswalker() {
-                    self.state
-                        .change_counters(permanent_id, CounterKind::Loyalty, -amount);
+                    self.change_counter_total(permanent_id, CounterKind::Loyalty, -amount);
                 }
                 if view.types.is_battle() {
-                    self.state
-                        .change_counters(permanent_id, CounterKind::Defense, -amount);
+                    self.change_counter_total(permanent_id, CounterKind::Defense, -amount);
                 }
                 self.emit(GameEvent::DamageDealt {
                     source,
@@ -227,7 +229,11 @@ impl Game {
     }
 
     pub(crate) fn change_life(&mut self, player: PlayerId, delta: i32) -> bool {
-        self.apply_immediate_event(ProposedEvent::LifeChange { player, delta })
+        self.apply_immediate_event(ProposedEvent::LifeChange {
+            player,
+            delta,
+            lifelink: None,
+        })
     }
 
     pub(super) fn can_gain_life(&self, player: PlayerId) -> bool {

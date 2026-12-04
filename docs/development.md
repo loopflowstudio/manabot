@@ -1,8 +1,9 @@
 # Development
 
 How to develop in this repository: commands, required checks, CI, releases,
-the clean-machine play proof, and where retained evidence lives. Conventions
-are in [AGENTS.md](../AGENTS.md); test-resource rules in [TESTING.md](../TESTING.md).
+the clean-machine play proof, and where retained evidence lives. Repo-wide
+conventions and links to subsystem guides live in [AGENTS.md](../AGENTS.md).
+Test-resource rules are in [TESTING.md](../TESTING.md).
 
 - [Environment and commands](#environment-and-commands)
 - [Validation by change area](#validation-by-change-area)
@@ -29,7 +30,7 @@ interpreters are outside the supported contract.
 
 Every Python command runs through uv (`uv run ...`). `uv sync` builds the local
 engine extension. After changing Rust, rebuild the wheel from `managym/` and
-replace the `.so` atomically. [Extension rebuild instructions](../AGENTS.md#commands)
+replace the `.so` atomically. [Extension rebuild instructions](../managym/AGENTS.md#rust-commands-and-bindings)
 
 - `./scripts/play` installs the locked play runtime and starts backend and
   frontend; it is the only clean-machine-certified play command.
@@ -136,9 +137,8 @@ uv run --no-project python "$HOOK" status --json  # machine-readable status and 
 ### Verify a diff locally
 
 From the repository root, preview or run the focused checks for the current
-diff. Install `cargo-nextest`, then prepare the checkout once. Python checks
-build and install their own dev extension, so this sync leaves the release
-engine build out:
+diff. Install `cargo-nextest`, then prepare the checkout once. The verifier
+builds the dev extension when needed, so this sync skips the release build.
 
 ```bash
 uv sync --locked --python 3.13 --extra dev --extra artifacts --extra play --no-install-package managym
@@ -187,10 +187,11 @@ example must report a pass. The footprint example and allocation binary must
 pass their named tests. Cargo metadata identifies tested examples and their
 features for both CI and local checks.
 
-**Python checks** follow Rust checks. Even for a Python-only diff, Maturin
-builds a dev wheel from `managym/` with the root uv project so Cargo sees the
-workspace configuration and embedded data. The runner atomically installs the
-extension before starting pytest from the repository root.
+**Python checks** follow Rust checks. The context, CI selection, release and
+verifier tests can run without building the engine. When other Python tests
+are selected, Maturin builds a dev wheel from `managym/` with the root uv
+project so Cargo sees the workspace configuration and embedded data. The runner
+atomically installs the extension before starting pytest from the repository root.
 
 **The receipt** at `.cache/verify-plan.json` records the resolved base and head,
 Git-visible checkout digest, plan, executed commands, result and elapsed time.
@@ -267,7 +268,7 @@ including semantic-kernel conformance, and focused browser interactions. Also:
   (its Learn fixture pins manifest and state digests) and
   `uv run --extra dev pytest tests/model/ -q` (checkpoint loading, the
   [pinned pilots](#pinned-pilots) and refusals by column, key and input
-  version). AGENTS.md lists the arena-admission and monitoring suite for world
+  version). [manabot/AGENTS.md](../manabot/AGENTS.md) lists the arena-admission and monitoring suite for world
   or observation-shape changes.
 - Trigger-order browser cases need the test-only ASGI root in
   `academy/ui/playwright.release.config.ts`. After building the frontend, run
@@ -401,6 +402,20 @@ It uses real compilation/discovery and checks iteration, delivery and experiment
 review boundaries without launching agents, games or training. The
 [work boundaries](workflows.md) document defaults and migration limits.
 
+**Context guides, research and experiment ledger.** Put each rule in the
+deepest guide covering its code. List each scoped guide in the root routing
+table and give every guide a sibling `CLAUDE.md -> AGENTS.md` symlink. Keep
+root within 18,000 bytes and each scoped guide within 23,000 bytes. Split a
+guide by directory as it approaches its limit.
+
+For guide, symlink, ledger and research edits, the diff verifier selects the
+test below. It checks guide sizes, routes, symlinks, linked headings, ledger
+fields and report paths. Release archives exclude the guides, symlinks and ledger.
+
+```bash
+uv run --no-sync python -m pytest tests/infra/test_context_docs.py -q
+```
+
 **New Python test modules.** Basenames must be unique across unpackaged test
 directories. Collect new modules with the existing tests of their CI invocation
 (`uv run pytest --collect-only`); isolated file runs miss name collisions.
@@ -453,7 +468,7 @@ Run the Rust commands in `managym/` so Cargo picks up the workspace configuratio
 
 Rebuild and atomically install the native extension to check the current
 catalog, then run the Python commands from the repository root.
-[Extension rebuild instructions](../AGENTS.md#commands)
+[Extension rebuild instructions](../managym/AGENTS.md#rust-commands-and-bindings)
 
 ```bash
 uv run --extra dev pytest tests/semantic/test_text_observation.py -k "label or every_observed_field" -q
@@ -574,8 +589,9 @@ neither skipped nor succeeded.
 | `scripts/verify_plan.py`, `scripts/card_tests.py` | Rust, Python unit |
 | `scripts/bench_card_rebuild.py` | Python unit |
 | `engine-budget.yml`, `managym/examples/curated/`, `managym/perf/` | Engine budget (`engine-budget.yml` also Python workflow regressions; `scripts/engine_budget.py` also Python unit) |
+| `AGENTS.md`, `CLAUDE.md`, `*/AGENTS.md`, `*/CLAUDE.md`, `experiments/ledger.tsv`, `manabot/RESEARCH.md` | Python unit |
 | `website/`, `tests/infra/`, rules audit | Python unit |
-| Docs, Markdown, `.lf/`, `paper/`, `scratch/`, other workflows | Detection and aggregate only |
+| Other docs and Markdown, `.lf/`, `paper/`, `scratch/`, other workflows | Detection and aggregate only |
 
 Runtime inputs such as experiment Markdown and benchmark data are not prose-only.
 `tests/infra/test_ci_selection.py` covers these boundaries, the aggregate, and the
@@ -624,7 +640,12 @@ using a recorded index. It also checks the winner and the player-column
 prefix the model reads, including columns that were zero throughout this game.
 The save/load regression in `tests/model/test_checkpoint_binding.py` also
 checks that appended card, stack, action, history and decklist columns preserve the
-saved pilot’s logits and value after it is loaded and exported again.
+saved pilot’s logits and value after it is loaded and exported again. The
+champion regression binds the checkpoint's token keys against the running
+catalog and checks that its record-name keys remain live or classified in
+[`managym/src/cards/token_renames.rs`](../managym/src/cards/token_renames.rs).
+When a new champion takes over, add its key tables to the regression alongside the
+[TLA champion u800 fixture](../tests/fixtures/checkpoint-vocabulary-tla-fdn-champion-u800.json).
 
 Probabilities agree within 1e-5 and the chosen action keeps its rank; bit
 equality across Linux and macOS is not claimed.

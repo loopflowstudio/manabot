@@ -4,6 +4,10 @@
 //! JSON lines retain deterministic work beside the median of three timings.
 //! `--allocations` instead counts one operation per row, without timing it;
 //! setup and forks remain outside the counted region.
+#[path = "bench_states/hob.rs"]
+mod hob;
+#[path = "bench_states/spg.rs"]
+mod spg;
 #[path = "bench_states/vow.rs"]
 mod vow;
 
@@ -22,7 +26,7 @@ use managym::{
     cards::content_pack::default_content_pack,
     flow::{event::GameEvent, turn::StepKind},
     state::{
-        game_object::PlayerId,
+        game_object::{AttachmentTarget, PlayerId, Target},
         permanent::CounterKind,
         player::{GameSetup, ManaFloats, PlayerConfig},
         zone::ZoneType,
@@ -33,12 +37,35 @@ use serde_json::{json, Value};
 use std::{collections::BTreeMap, hint::black_box, sync::Mutex, time::Instant};
 
 const STATES: &[(&str, &str)] = &[
+    ("forest-gate", "Through the Forest Gate selects N distinct lands among twenty beside two landfall observers (1..20)"),
+    ("last-light", "Last Light of Durin's Day searches a library with N distinct Dragons, then the hand"),
+    ("getaway-barrel", "Getaway Barrel reveals a library of N cards (1..13), finds a creature and randomly bottoms the rest"),
+    ("part-in-friendship", "Part in Friendship reveals a creature at depth N and randomly bottoms the preceding cards"),
+    ("riddles-piles", "Riddles in the Dark splits four cards each of five ways, determinizing N worlds per split"),
+    ("settle-wreckage", "Settle the Wreckage exiles N attackers and puts N tapped basics onto the battlefield beside two landfall observers"),
+    ("orcrist-treasures", "Orcrist on Gray Ogre hits a player beside N Advisors, Fateful Discovery and Ravenhill Flock"),
+    ("disturb-offers", "N graveyard cards cycling five disturb Auras, eight creatures and mana for each back face"),
+    ("rallier-attack", "N Militia Ralliers, N Gray Ogres and two Flamewake Phoenixes declaring attackers"),
+    ("katilda-protection", "Katilda and her disturbed Aura among N Spirits, facing N Vampires and Changelings plus Olivia Voldaren"),
+    ("comber-aura", "Radiant Grace targets Brine Comber under two Brinebound Gifts, Ghastly Mimicry and N Hallowed Hauntings; resolve a Spirit Cleric trigger beside two Nurturing Presences. Each Haunting grants flying and vigilance to the same five creatures at priority"),
+    ("fleeting-exile", "Fleeting Spirit pays with three sequential picks among N distinct graveyard cards"),
     ("exploit-watchers", "Rot-Tide Gargantua exploits among N Zombies beside Skull Skaab, two Headless Riders and Necroduality"),
     ("training-attack", "Torens, Savior, Cloaked Cadet, a 5/5 and N training Soldiers attack together"),
     ("initiate-payment", "Hopeful Initiate removes two counters from among N creatures"),
     ("crawler-exile", "Patchwork Crawler has the activated abilities of N linked creature cards, distinct through N=16"),
     ("necroduality-copies", "Two Necrodualities copy each of N Wretched Throngs beside Archghoul and Headless Rider"),
     ("pummeler-blockers", "N Gray Ogres under two Gratuitous Violences block a six-counter Magma Pummeler"),
+    ("window-attack", "N Gray Ogres attack into N Boarded Windows, each giving every attacker -1/-0"),
+    ("syncopate-payment", "Syncopate with X = N counters its caster's own Gray Ogre; pay {X} from N Islands and N Honored Heirlooms"),
+    ("survey-selection", "Cartographer's Survey sees min(N, 7) slow and basic lands among its seven cards beside Crawling Infestation"),
+    ("swarm-attack", "Screaming Swarm, Dawnhart Disciple and N Gray Ogres attack beside Crawling Infestation; the Swarm mills that many"),
+    ("cathars-targets", "Arm the Cathars chooses three distinct targets among N Gray Ogres"),
+    ("cleave-hand", "N cleave cards in hand cycling Fierce Retribution, Lantern Flare, Alchemist's Retrieval, Wash Away and Path of Peril, eight lands, four creatures per side and a floating pool; every card offers both profiles"),
+    ("prowler-exile", "The four Cemetery creatures with N exiled cards cycling every card type linked among them, and a hand of each type; spell-cost pricing reads the links"),
+    ("toxrill-slime", "Toxrill facing N opposing creatures with distinct slime counts; the end step adds one to each, kills some and makes a Slug for each"),
+    ("grolnok-croak", "Grolnok and N owned permanent cards in exile with croak counters; every exiled card is a play offer"),
+    ("kaya-tokens", "Kaya's −6 under its −2 doubling record exiles N cards across both graveyards for 2N Spirits"),
+    ("dollhouse-constructs", "Dollhouse of Horrors after N activations, each Construct copying a creature card and counting every Construct, with N creature cards left to exile"),
     ("blood-payment", "Restless Bloodseeker, N Blood, N cards in hand and one graveyard Falkenrath Forebear; reserve two Blood"),
     ("forebear-graveyard", "Same Blood payment with N graveyard Falkenrath Forebears"),
     ("blood-listeners", "Sacrifice a Blood among N Gluttonous Guests beside Blood Hypnotist, Sanguine Statuette, Welcoming Vampire and Voldaren Bloodcaster"),
@@ -128,6 +155,10 @@ const STATES: &[(&str, &str)] = &[
     ("embercleave-wide-attack", "Embercleave discounted by N attackers with Condemn available to the defender"),
     ("tutelage-mill-chain", "Sphinx's Tutelage after a draw, with 2N blue nonlands on top of the opposing library"),
 ];
+fn states() -> impl Iterator<Item = (&'static str, &'static str)> {
+    STATES.iter().chain(spg::STATES).copied()
+}
+
 const LAYERS: &[&str] = &[
     "actions",
     "step:cast",
@@ -249,12 +280,74 @@ struct Recipe {
 fn recipe(name: &str, size: usize) -> Recipe {
     let mut seats = [Seat::default(), Seat::default()];
     match name {
+        name if hob::is_state(name) => hob::seats(name, size, &mut seats),
+        "disturb-offers" => {
+            seats[0].graveyard = [
+                "Lantern Bearer",
+                "Drogskol Infantry",
+                "Kindly Ancestor",
+                "Binding Geist",
+                "Brine Comber",
+            ]
+            .into_iter()
+            .cycle()
+            .take(size)
+            .map(String::from)
+            .collect();
+            seats[0].add("Plains", 3);
+            seats[0].add("Island", 3);
+            seats[0].cycle(&["Gray Ogre", "Hill Giant"], 8);
+        }
+        "rallier-attack" => {
+            seats[0].add("Militia Rallier", size);
+            seats[0].add("Gray Ogre", size);
+            seats[0].add("Flamewake Phoenix", 2);
+        }
+        "katilda-protection" => {
+            seats[0].add("Katilda, Dawnhart Martyr", 2);
+            seats[0].add("Gray Ogre", 1);
+            seats[0].add("Drogskol Infantry", size);
+            seats[1].cycle(&["Vampire Nighthawk", "Taurean Mauler"], size);
+            seats[1].add("Olivia Voldaren", 1);
+            seats[1].add("Mountain", 2);
+        }
+        "comber-aura" => {
+            seats[0].add("Brine Comber", 5); // The last two become Brinebound Gift.
+            seats[0].add("Mirrorhall Mimic", 1);
+            seats[0].add("Stormchaser Drake", 2);
+            seats[0].add("Hallowed Haunting", size);
+            seats[0].add("Nurturing Presence", 2);
+            seats[0].add("Plains", 1);
+            seats[0].hand.push("Radiant Grace".into());
+        }
+        "fleeting-exile" => {
+            seats[0].add("Fleeting Spirit", 1);
+            seats[0].add("Plains", 1);
+            seats[0].graveyard = default_content_pack()
+                .definitions()
+                .filter(|d| d.key.starts_with("fdn."))
+                .take(size)
+                .map(|d| d.printed.name.clone())
+                .collect();
+        }
         "exploit-watchers"
         | "training-attack"
         | "initiate-payment"
         | "crawler-exile"
         | "necroduality-copies"
-        | "pummeler-blockers" => vow::seats(name, size, &mut seats),
+        | "pummeler-blockers"
+        | "window-attack"
+        | "syncopate-payment"
+        | "survey-selection"
+        | "swarm-attack"
+        | "cathars-targets"
+        | "cleave-hand"
+        | "prowler-exile"
+        | "toxrill-slime"
+        | "grolnok-croak"
+        | "kaya-tokens"
+        | "dollhouse-constructs" => vow::seats(name, size, &mut seats),
+        name if spg::contains(name) => spg::seats(name, size, &mut seats),
         "blood-payment" | "forebear-graveyard" => {
             seats[0].add("Restless Bloodseeker", 1);
             seats[0].add("Swamp", 1);
@@ -1061,6 +1154,7 @@ fn recipe(name: &str, size: usize) -> Recipe {
             | "tutelage-mill-chain"
             | "dominating-vampire"
             | "authority-entry"
+            | "comber-aura"
             | "krothuss-attack"
             | "blood-listeners"
             | "olivia-grants"
@@ -1244,7 +1338,8 @@ fn build(recipe: &Recipe) -> Env {
                     if ogre && recipe.state == "attachments" {
                         p.change_counters(CounterKind::PlusOnePlusOne, 1);
                     } else if !ogre && !land {
-                        p.attached_to = Some(targets[index % targets.len()]);
+                        p.attached_to =
+                            Some(AttachmentTarget::Permanent(targets[index % targets.len()]));
                         index += 1;
                     }
                 }
@@ -1272,6 +1367,44 @@ fn build(recipe: &Recipe) -> Env {
             .as_mut()
             .unwrap()
             .change_counters(counter, 1);
+    }
+    if matches!(recipe.state.as_str(), "comber-aura" | "katilda-protection") {
+        let game = env.fixture_game_mut();
+        let (host_name, auras): (&str, &[(&str, usize, bool)]) = if recipe.state == "comber-aura" {
+            // Keep three Combers on their front face. Attach both Gifts to the target.
+            (
+                "Brine Comber",
+                &[
+                    ("Brine Comber", 3, true),
+                    ("Mirrorhall Mimic", 0, true),
+                    ("Nurturing Presence", 0, false),
+                ],
+            )
+        } else {
+            ("Gray Ogre", &[("Katilda, Dawnhart Martyr", 1, true)])
+        };
+        let objects = game.state.zones.battlefield_objects(PlayerId(0)).to_vec();
+        let host = objects
+            .iter()
+            .copied()
+            .find(|&o| game.state[o].name == host_name)
+            .unwrap();
+        let attachment = AttachmentTarget::Permanent(game.state.live(host).unwrap());
+        for &(name, keep, transform) in auras {
+            let auras: Vec<_> = objects
+                .iter()
+                .copied()
+                .filter(|&o| game.state[o].name == name)
+                .skip(keep)
+                .map(|o| game.state.permanent_of(o).unwrap())
+                .collect();
+            for id in auras {
+                if transform {
+                    game.transform_permanent(id, managym::flow::zones::TransformCause::Instruction);
+                }
+                game.state.permanents[id].as_mut().unwrap().attached_to = Some(attachment);
+            }
+        }
     }
     if recipe.state == "olivia-grants" {
         use managym::state::{
@@ -1323,7 +1456,7 @@ fn build(recipe: &Recipe) -> Env {
             game.state.permanents[attachment]
                 .as_mut()
                 .unwrap()
-                .attached_to = game.state.live(squire);
+                .attached_to = game.state.live(squire).map(AttachmentTarget::Permanent);
         }
     }
     if recipe.state == "krothuss-attack" {
@@ -1466,7 +1599,11 @@ fn build(recipe: &Recipe) -> Env {
     if recipe.state.starts_with("kuruk-waterbend") {
         benchmark_payments::prepare_kuruk(env.fixture_game_mut());
     }
+    if hob::is_state(&recipe.state) {
+        hob::prepare(recipe, &mut env);
+    }
     vow::prepare(recipe, &mut env);
+    spg::prepare(recipe, &mut env);
     env.scenario_refresh().unwrap();
     env
 }
@@ -1679,10 +1816,22 @@ fn damage(root: &Env) -> Option<Env> {
 fn reach(root: &Env, label: &str) -> Env {
     use managym::flow::decision::Decision;
     let mut env = root.fork().unwrap();
-    for _ in 0..256 {
+    let start_turn = env.fixture_game_mut().state.turn.turn_number;
+    for _ in 0..1024 {
         let game = env.fixture_game_mut();
         let decision = game.state.suspended_decision.as_ref().map(|p| &p.decision);
         let reached = match label {
+            "end-step-trigger" => {
+                game.state.turn.current_step_kind() == StepKind::End
+                    && !game.state.stack_objects.is_empty()
+                    && env.action_space_kind() == Some(ActionSpaceKind::Priority)
+            }
+            "upkeep-triggers" => {
+                game.state.turn.turn_number > start_turn
+                    && game.active_player() == PlayerId(0)
+                    && game.state.turn.current_step_kind() == StepKind::Upkeep
+                    && !game.state.stack_objects.is_empty()
+            }
             "retarget" => matches!(decision, Some(Decision::Retarget { .. })),
             "name" => matches!(decision, Some(Decision::NameCard { .. })),
             "object" => matches!(decision, Some(Decision::ChooseObject { .. })),
@@ -1692,20 +1841,21 @@ fn reach(root: &Env, label: &str) -> Env {
         if reached {
             return env;
         }
-        let options = actions(&mut env);
-        let index = options
+        let index = actions(&mut env)
             .iter()
-            .position(|a| matches!(a, Action::PassPriority { .. }))
-            .or_else(|| {
-                options
-                    .iter()
-                    .position(|a| matches!(a, Action::DeclareAttacker { attack: None, .. }))
+            .position(|a| {
+                matches!(
+                    a,
+                    Action::PassPriority { .. }
+                        | Action::DeclareAttacker { attack: None, .. }
+                        | Action::DeclareBlocker { attacker: None, .. }
+                )
             })
             .unwrap_or(0);
         env.step(index as i64).unwrap();
         assert!(!env.is_game_over(), "game ended before {label}");
     }
-    panic!("fixture never reached {label} in 256 decisions")
+    panic!("fixture never reached {label} in 1024 decisions")
 }
 
 /// Stop at the real response to a single stack object. In the Connoisseur
@@ -1733,16 +1883,148 @@ fn before_resolution(mut env: Env, after_first: bool) -> Env {
     panic!("never reached the final resolution pass");
 }
 
+// Only pass priority or take the first continuation on this turn. Stop at a
+// witnessed decision so trivial skipping cannot silently move the benchmark.
+fn advance_to(mut env: Env, kind: ActionSpaceKind) -> Env {
+    let turn = env.fixture_game_mut().state.turn.turn_number;
+    for _ in 0..256 {
+        assert!(!env.is_game_over() && env.fixture_game_mut().state.turn.turn_number == turn);
+        if env.action_space_kind() == Some(kind) {
+            return env;
+        }
+        let next = first_action(&mut env, "resolve").unwrap_or(0);
+        env.step(next as i64).unwrap();
+    }
+    panic!("missed the {kind:?} checkpoint");
+}
+
+/// Resolve the stack, taking the first offer of each choice, until priority
+/// returns with nothing on it.
+fn settle(mut env: Env) -> Env {
+    for _ in 0..256 {
+        if env.action_space_kind() == Some(ActionSpaceKind::Priority)
+            && env.fixture_game_mut().state.stack_objects.is_empty()
+        {
+            return env;
+        }
+        let next = first_action(&mut env, "resolve").unwrap_or(0);
+        env.step(next as i64).unwrap();
+    }
+    panic!("fixture never settled");
+}
+
 fn checkpoints(root: &Env, recipe: &Recipe) -> Vec<(String, Env)> {
+    if hob::is_state(&recipe.state) {
+        return hob::checkpoints(recipe, root);
+    }
     let mut result = vec![("priority".into(), root.fork().unwrap())];
     match recipe.state.as_str() {
+        "disturb-offers" => {
+            let targets = follow(root, &[("cast", 0)]);
+            assert_eq!(
+                targets.action_space_kind(),
+                Some(ActionSpaceKind::ChooseTarget)
+            );
+            result.push(("aura-targets".into(), targets));
+            return result;
+        }
+        "rallier-attack" => {
+            let attack = combat(root, false).expect("Militia Rallier declaration");
+            result.push(("attack".into(), attack));
+            return result;
+        }
+        "katilda-protection" => {
+            let response = follow(root, &[("resolve", 0)]);
+            assert_eq!(response.current_agent_index(), Some(1));
+            let targets = follow(&response, &[("activate", 0)]);
+            assert_eq!(
+                targets.action_space_kind(),
+                Some(ActionSpaceKind::ChooseTarget)
+            );
+            result.push(("olivia-priority".into(), response));
+            result.push(("olivia-targets".into(), targets));
+            result.push((
+                "block".into(),
+                combat(root, true).expect("Vampire block declaration"),
+            ));
+            return result;
+        }
+        "comber-aura" => {
+            let mut targets = follow(root, &[("cast", 0)]);
+            let Action::ChooseTarget {
+                target: Target::Permanent(id),
+                ..
+            } = actions(&mut targets)[0]
+            else {
+                panic!("expected the enchanted Comber as the first Aura target");
+            };
+            let game = targets.fixture_game_mut();
+            assert_eq!(
+                game.permanent_object(id),
+                game.state
+                    .zones
+                    .battlefield_objects(PlayerId(0))
+                    .first()
+                    .copied()
+            );
+            result.push(("aura-targets".into(), targets.fork().unwrap()));
+            targets.step(0).unwrap();
+            let mut triggers = reach(&targets, "order");
+            assert_eq!(actions(&mut triggers).len(), recipe.size + 3);
+            result.push(("order".into(), triggers.fork().unwrap()));
+            // Stop on the last pass before a Haunting creates a Spirit Cleric.
+            for _ in 0..(4 * recipe.size + 32) {
+                let game = triggers.fixture_game_mut();
+                if game.state.priority.consecutive_passes == 1
+                    && game.state.stack_objects.last().is_some_and(|top| {
+                        game.state[top.source_object()].name == "Hallowed Haunting"
+                    })
+                    && triggers.action_space_kind() == Some(ActionSpaceKind::Priority)
+                {
+                    result.push(("resolution".into(), triggers));
+                    return result;
+                }
+                let index = first_action(&mut triggers, "resolve").unwrap_or(0);
+                triggers.step(index as i64).unwrap();
+            }
+            panic!("missed the Spirit Cleric trigger");
+        }
+        "fleeting-exile" => {
+            if recipe.size >= 3 {
+                let mut pick = follow(root, &[("activate", 0)]);
+                for n in 0..3 {
+                    if pick.action_space_kind() != Some(ActionSpaceKind::LookAndSelect) {
+                        break; // A forced last pick may be skipped.
+                    }
+                    assert_eq!(actions(&mut pick).len(), recipe.size - n);
+                    result.push((format!("exile-{}", n + 1), pick.fork().unwrap()));
+                    pick = follow(&pick, &[("choice", 0)]);
+                }
+            }
+            return result;
+        }
         "exploit-watchers"
         | "training-attack"
         | "initiate-payment"
         | "crawler-exile"
         | "necroduality-copies"
-        | "pummeler-blockers" => {
+        | "pummeler-blockers"
+        | "window-attack"
+        | "syncopate-payment"
+        | "survey-selection"
+        | "swarm-attack"
+        | "cathars-targets"
+        | "cleave-hand"
+        | "prowler-exile"
+        | "toxrill-slime"
+        | "grolnok-croak"
+        | "kaya-tokens"
+        | "dollhouse-constructs" => {
             result.extend(vow::checkpoints(recipe, root));
+            return result;
+        }
+        name if spg::contains(name) => {
+            result.extend(spg::checkpoints(recipe, root));
             return result;
         }
         "karn-twobrid" => {
@@ -2462,6 +2744,21 @@ fn run(
     let actor = root.current_agent_index().unwrap();
     let obs = root.observation_for_player(actor).unwrap();
     let mut config = config(&obs);
+    if matches!(recipe.state.as_str(), "last-light" | "settle-wreckage") {
+        // The next vector step can expose the searched library.
+        for player in root.player_configs() {
+            let deck_size = player.deck.main.values().sum();
+            config.layout.limits.cards_per_player =
+                config.layout.limits.cards_per_player.max(deck_size);
+        }
+    }
+    if recipe.state == "orcrist-treasures" {
+        config.layout.limits.permanents_per_player = config
+            .layout
+            .limits
+            .permanents_per_player
+            .max(obs.agent_permanents.len() + recipe.size);
+    }
     if recipe.state == "necroduality-copies" {
         // The vector step can put the last copy or the land in hand onto the board.
         config.layout.limits.permanents_per_player += 1;
@@ -2698,7 +2995,7 @@ fn main() {
     while i < args.len() {
         match args[i].as_str() {
             "--list" => {
-                for (name, description) in STATES {
+                for (name, description) in states() {
                     println!("{name}: {description}");
                 }
                 return;
@@ -2732,7 +3029,7 @@ fn main() {
             }
             name => {
                 assert!(
-                    STATES.iter().any(|(n, _)| *n == name),
+                    states().any(|(state, _)| state == name),
                     "unknown state {name}; --list names the states"
                 );
                 names.push(args[i].clone());
@@ -2741,12 +3038,13 @@ fn main() {
         i += 1;
     }
     let mut digest = blake3::Hasher::new();
-    for &(name, _) in STATES {
+    for (name, _) in states() {
         if !names.is_empty() && !names.iter().any(|n| n == name) {
             continue;
         }
         let sizes = match (name, &sizes) {
             (_, Some(given)) => given.clone(),
+            ("getaway-barrel", None) => vec![4, 8, 13],
             ("lathril-elves", None) => vec![10, 11, 12],
             ("kuruk-waterbend-ozai", None) => vec![4, 6, 8],
             ("restricted-filter" | "distinct-restrictions" | "mixed-pools", None) => vec![2, 3, 4],
@@ -2895,9 +3193,41 @@ mod tests {
             );
         }
     }
+    fn assert_choices_at_every_size(name: &str) {
+        for size in [4, 8, 16] {
+            let recipe = recipe(name, size);
+            let points = checkpoints(&build(&recipe), &recipe);
+            assert!(points.len() > 1, "{name} at {size}");
+            for (label, env) in &points {
+                assert!(env.action_count().unwrap() > 1, "{name} {label} at {size}");
+            }
+        }
+    }
+
+    #[test]
+    fn spg_stress_shapes_reach_their_choices_at_every_size() {
+        for &(name, _) in spg::STATES {
+            assert_choices_at_every_size(name);
+        }
+    }
+
+    #[test]
+    fn vow_stress_shapes_reach_their_choices_at_every_size() {
+        for name in [
+            "cleave-hand",
+            "prowler-exile",
+            "toxrill-slime",
+            "grolnok-croak",
+            "kaya-tokens",
+            "dollhouse-constructs",
+        ] {
+            assert_choices_at_every_size(name);
+        }
+    }
+
     #[test]
     fn recipes_reach_large_boards_and_real_combat_choices() {
-        for &(name, _) in STATES {
+        for (name, _) in states() {
             let recipe = recipe(name, 4);
             let root = build(&recipe);
             let mut again = build(&recipe);

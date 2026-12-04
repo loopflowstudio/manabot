@@ -38,7 +38,7 @@ fn watch(s: &mut Scenario, source: PermanentId, condition: TriggerCondition) {
 fn destroy_permanent_types(s: &mut Scenario, card_types_any: Vec<CardType>) {
     let spell = move_to_hand(s, "Day of Judgment");
     s.game_mut().state[spell].spell_effects = vec![Effect::destroy(ObjectSelector::each(
-        Scope::Battlefield,
+        Scope::BATTLEFIELD,
         CardPredicate {
             card_types_any,
             ..Default::default()
@@ -80,7 +80,7 @@ fn cr_603_2c_each_land_destroyed_in_the_batch_triggers() {
 
 fn tap_spell(s: &mut Scenario, name: &str, source: PermanentId, tap: bool) {
     let spell = move_to_hand(s, name);
-    let target = ObjectSelector::Target(TargetSpec::Creature);
+    let target = ObjectSelector::Target(TargetSpec::creature());
     s.game_mut().state[spell].spell_effects = vec![if tap {
         Effect::tap(target)
     } else {
@@ -344,7 +344,9 @@ fn cr_603_10a_dying_artifact_sees_both_creatures_die() {
 #[test]
 fn cr_603_8_empty_hand_triggers_once_and_detects_transient_emptiness() {
     use crate::support::game::force_new_card_in_hand;
-    use managym::state::ability::{CompareOp, Condition, EffectValue};
+    use managym::state::ability::{
+        CompareOp, Condition, EffectValue, PlayerQuantity, PlayerSelector,
+    };
 
     let mut s = five_color_setup(&["Sol Ring", "Day of Judgment"]);
     let artifact = s.force_permanent_on_battlefield(0, "Sol Ring");
@@ -355,7 +357,7 @@ fn cr_603_8_empty_hand_triggers_once_and_detects_transient_emptiness() {
         Ability::Triggered {
             intervening_if: None,
             condition: TriggerCondition::State(Condition::compare(
-                EffectValue::CardsInHand,
+                EffectValue::player(PlayerSelector::You, PlayerQuantity::CardsInHand),
                 CompareOp::Eq,
                 0,
             )),

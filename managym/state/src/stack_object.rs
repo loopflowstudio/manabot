@@ -40,11 +40,27 @@ pub struct SpellOnStack {
     /// on the stack includes it (CR 202.3e).
     #[serde(skip_serializing_if = "crate::is_zero")]
     pub x: u8,
-    pub mode: Option<usize>,
+    #[serde(flatten, serialize_with = "serialize_spell_modes")]
+    pub chosen_modes: Vec<usize>,
     /// The mana actually spent to cast it (CR 601.2h), for "mana spent to
     /// cast" and converge; empty for a spell cast without paying mana.
     #[serde(skip_serializing_if = "PaymentReceipt::is_empty")]
     pub spent: PaymentReceipt,
+}
+
+/// Preserve the v16 scalar field for positions expressible by a single mode.
+pub fn serialize_spell_modes<S: serde::Serializer>(
+    chosen: &[usize],
+    serializer: S,
+) -> Result<S::Ok, S::Error> {
+    use serde::ser::SerializeMap;
+    let mut map = serializer.serialize_map(Some(1))?;
+    if chosen.len() > 1 {
+        map.serialize_entry("chosen_modes", chosen)?;
+    } else {
+        map.serialize_entry("mode", &chosen.first())?;
+    }
+    map.end()
 }
 
 /// The choices and face to copy if the triggering spell has left the stack.
@@ -209,6 +225,16 @@ pub enum StackObject {
 }
 
 impl StackObject {
+    /// Whether this is an activated or triggered ability; `None` for a spell.
+    pub fn ability_kind(&self) -> Option<super::ability::StackAbilityKind> {
+        use super::ability::StackAbilityKind;
+        match self {
+            StackObject::Spell(_) => None,
+            StackObject::ActivatedAbility(_) => Some(StackAbilityKind::Activated),
+            StackObject::TriggeredAbility(_) => Some(StackAbilityKind::Triggered),
+        }
+    }
+
     pub fn id(&self) -> PublicId {
         match self {
             StackObject::Spell(spell) => spell.id,

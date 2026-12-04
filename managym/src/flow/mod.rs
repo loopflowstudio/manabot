@@ -17,6 +17,7 @@ pub mod interchangeable;
 mod knowledge;
 mod layers;
 pub mod mana;
+mod modes;
 pub mod opening;
 pub mod payment;
 pub mod play;
@@ -39,7 +40,10 @@ pub mod tick;
 pub mod trigger;
 pub mod triggers;
 pub mod turn;
+mod value;
 pub mod zones;
 
 #[cfg(test)]
 mod naming_tests;
+#[cfg(test)]
+mod step_skip_tests;

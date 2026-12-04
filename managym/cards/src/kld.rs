@@ -1,12 +1,12 @@
 //! Kaladesh.
 use managym_state::ability::{
-    Ability, Actor, Condition, Effect, EffectValue, ObjectSelector, PaymentCost, Scope,
-    TargetRequirement, TargetSpec, TriggerCondition, TriggerSubject,
+    Ability, Actor, Aggregate, Condition, Effect, ObjectProperty, ObjectSelector, PaymentCost,
+    Scope, TargetRequirement, TargetSpec, TriggerCondition, TriggerSubject,
 };
 use managym_state::ability::{CastFrom, CastWindow};
 use managym_state::card::{
-    ActivatedAbilityDefinition, CardDefinition, CardType, CardTypes, Keyword, Keywords,
-    PrintedCharacteristics, StaticAbility,
+    ActivatedAbilityDefinition, CardDefinition, CardType, CardTypes, EntersUnder, Keyword,
+    Keywords, PrintedCharacteristics, StaticAbility,
 };
 use managym_state::effect::Modification;
 use managym_state::mana::{Mana, ManaCost};
@@ -94,7 +94,7 @@ fn fumigate() -> CardDefinition {
             text_box: text_box.into(),
             spell_effects: vec![
                 Effect::destroy(ObjectSelector::each(
-                    Scope::Battlefield,
+                    Scope::BATTLEFIELD,
                     CardPredicate::creature(),
                 )),
                 Effect::gain_life(ObjectSelector::Moved.count()),
@@ -124,15 +124,18 @@ fn noxious_gearhulk() -> CardDefinition {
                     subject: TriggerSubject::This,
                 },
                 effects: vec![Effect::TargetClause {
-                    requirement: TargetRequirement::another(TargetSpec::Creature),
+                    requirement: TargetRequirement::another(TargetSpec::creature()),
                     effects: vec![Effect::OptionalPayment {
                         cost: PaymentCost::Mana(ManaCost::default()),
                         if_paid: vec![
-                            Effect::destroy(ObjectSelector::Target(TargetSpec::Creature)),
+                            Effect::destroy(ObjectSelector::Target(TargetSpec::creature())),
                             // Its last known toughness, only if it was destroyed.
                             Effect::If {
                                 condition: Condition::Moved,
-                                then: vec![Effect::gain_life(EffectValue::TargetToughness)],
+                                then: vec![Effect::gain_life(
+                                    ObjectSelector::Target(TargetSpec::creature())
+                                        .property(ObjectProperty::Toughness, Aggregate::Sum),
+                                )],
                                 otherwise: vec![],
                             },
                         ],
@@ -155,7 +158,10 @@ fn authority_of_the_consuls() -> CardDefinition {
             name: "Authority of the Consuls".into(),
             mana_cost: Some(ManaCost::parse("{W}")),
             types: CardTypes::new([CardType::Enchantment]),
-            statics: vec![StaticAbility::OpponentsEnterTapped(CardPredicate::creature())],
+            statics: vec![StaticAbility::EntersTapped {
+                under: EntersUnder::Opponent,
+                predicate: CardPredicate::creature(),
+            }],
             abilities: vec![Ability::when_enters(
                 TriggerSubject::matching(Actor::Opponent, CardPredicate::creature(), false),
                 vec![Effect::gain_life(1)],
@@ -246,7 +252,7 @@ fn chandra_torch_of_defiance() -> CardDefinition {
                     -3,
                     vec![Effect::deal_damage(
                         4,
-                        ObjectSelector::Target(TargetSpec::Creature),
+                        ObjectSelector::Target(TargetSpec::creature()),
                     )],
                 ),
                 loyalty(

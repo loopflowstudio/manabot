@@ -19,6 +19,11 @@ Read when the change touches experiment launches or reports (`experiments/`).
   DB (2026-11-17). A quote prints the selected runs and the committed ceiling,
   then refuses or prices; confirm with `etude runs --experiment <name>` that
   nothing launched. `etude report` exits 1 until the experiment has a run.
+  With the locked etude-sdk 0.5.1 a quote against `~/.etude` refuses at once
+  with `launcher.sqlite needs etude >= 0.5.3` (2026-12-04); an empty
+  `ETUDE_HOME` under `.runs/` does not help (the quote hung past five
+  minutes). Check presets with `etude check` and the `ValueError` a
+  mismatched `Config(updates=…)` raises instead.
   An experiment-file edit while runs are launched must keep their resume
   identity: for each `etude.launch.client.default().standing(<experiment>)`
   record, call `read_training_jobs(Path(file), given)` with its
@@ -41,7 +46,7 @@ Read when the change touches experiment launches or reports (`experiments/`).
   eval imports the checkout's `managym/_managym*.so`. If that extension
   predates a merged Rust commit, eval fails in seconds with `unexplained
   record_token key …; it was written at revision <Etude working tree snapshot>`.
-  Rebuild the extension (AGENTS.md "Commands") and rerun. Check
+  Rebuild the extension (`managym/AGENTS.md` "Rust commands and bindings") and rerun. Check
   `out/policies/00000001-raw.safetensors` `hypers` and the
   `logit_z_loss_coefficient` metric to confirm the standing recipe trained.
   Run `uv run python -m pytest tests/eval/test_tla_control.py -k

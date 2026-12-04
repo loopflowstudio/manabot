@@ -13,9 +13,12 @@ import torch
 
 from manabot.backends.torch.learner import Learner, apply_matmul_precision
 from manabot.backends.torch.policy import ActorCritic
+from manabot.backends.torch.scene_policy import ScenePolicy
 from manabot.env.observation import FACT_KINDS, ObservationSpace
 from manabot.infra.config import ModelConfig
 from manabot.policy.checkpoint import memory_parameter, pretrained_memory_branch
+from manabot.scene.config import SceneConfig
+from manabot.scene.rows import SceneSpace
 from manabot.training.learning import Precision
 from manabot.training.mps import mps_torch_error
 
@@ -58,30 +61,38 @@ def create_policy(
         space,
         config,
         readings=pretrained.readings if pretrained is not None else None,
-        fact_kinds=(
-            pretrained.facts.kind.num_embeddings - 1
-            if pretrained is not None
-            else FACT_KINDS
-        ),
         bucketed_shapes=bucketed_shapes,
         live_tokens=live_tokens,
+        fact_kinds=(
+            FACT_KINDS
+            if pretrained is None
+            else pretrained.facts.kind.num_embeddings - 1
+        ),
     )
     if pretrained is not None:
         weights = pretrained.state_dict()
         if any(not torch.isfinite(v).all() for v in weights.values()):
             raise ValueError("pretrained policy contains nonfinite tensors")
-        # Stored card programs may still use tokens that the runtime catalog
-        # retired. The admitted policy already binds those rows to its weights.
-        cards, source_cards = model.semantic_cards, pretrained.semantic_cards
-        if cards is not None and source_cards is not None:
-            cards.allocate_program_tables(
-                source_cards.token_embedding.num_embeddings, source_cards.tokens.shape
+        cards = pretrained.semantic_cards
+        if cards is not None and model.semantic_cards is not None:
+            model.semantic_cards.resize_token_table(
+                cards.token_embedding.num_embeddings, cards.tokens.shape
             )
         load_pretrained(model, weights, pretrained.config)
     return model
 
 
 create_learner = Learner
+
+
+def create_scene_policy(space: SceneSpace, config: SceneConfig) -> ScenePolicy:
+    return ScenePolicy(
+        config.width,
+        config.heads,
+        depth=config.depth,
+        encoder=config.encoder,
+        space=space,
+    )
 
 
 @contextmanager

@@ -19,7 +19,7 @@ from manabot.infra.config import (
     validate_training_model,
 )
 from manabot.recipes.builders import REFERENCE_UPDATES, SelfPlayRecipe
-from manabot.recipes.tla_trophy_cohort import LARGE_40902, MEDIUM, Preset
+from manabot.recipes.tla_trophy_cohort import LARGE, LARGE_40902, MEDIUM, Preset
 from manabot.recipes.tla_trophy_pools import ROOT, corpus_input, deck, playable
 from manabot.training.decks import UniformDecks
 from manabot.training.learning import (
@@ -106,7 +106,7 @@ def settings(config: Config) -> SelfPlay:
     learning = DampedPolicyLearning(
         gradient="damped_policy",
         iteration_schedule=IterationSchedule(
-            steps=2000, reference_steps=REFERENCE_UPDATES
+            steps=LARGE.updates, reference_steps=REFERENCE_UPDATES
         ),
         tau_scale=0.1,
         advantage_quantile=0.75,

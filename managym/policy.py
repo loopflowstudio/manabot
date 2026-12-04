@@ -22,7 +22,7 @@ import os
 from pathlib import Path
 import random
 import sys
-from typing import Protocol, TypeAlias
+from typing import TYPE_CHECKING, Protocol, TypeAlias
 import uuid
 
 import managym
@@ -35,6 +35,9 @@ from managym.search import (
     search_source_identity,
     search_unavailable,
 )
+
+if TYPE_CHECKING:
+    from managym._managym import _Scene
 
 JSONValue: TypeAlias = (
     None | bool | int | float | str | list["JSONValue"] | dict[str, "JSONValue"]
@@ -133,6 +136,7 @@ class PolicyView:
     # Ordered references cover every native choice. A proposal must echo binding.
     choices: tuple[str, ...]
     capture_json: str | None = None
+    _scene: _Scene | None = None
 
 
 @dataclass(frozen=True)
@@ -681,6 +685,10 @@ class PolicyRunner:
         view = replace(
             self.view(obs), capture_json=env.capture_decision(self.seat, 0).to_json()
         )
+        if getattr(self.session, "_uses_scene", False):
+            from managym._managym import _scene
+
+            view = replace(view, _scene=_scene(env))
         decision = self.session.choose(view)
         if decision.binding != view.binding:
             raise ValueError("Policy returned a stale decision binding.")

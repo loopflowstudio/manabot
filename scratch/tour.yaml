@@ -1,59 +1,55 @@
-at: e274480f0cf49e79b3268b1e5a04c900fec32fb3
+at: 503848d7666a9d470f7a9b81b9b9ca6fc656d8d9
 first:
-  - path: scratch/credit-assignment-probe.md
-    why: Full-batch retention evidence and remaining paired measurement
-  - path: experiments/reports/credit_assignment_forks.md
-    why: Fork hypotheses, controls and evaluation schedule
-  - path: docs/learning.md
-    why: Clock semantics and retained-row scale calibration
-  - path: docs/experiment-metrics.md
-    why: Reading cast timing and scaled actor advantage
-  - path: experiments/credit_assignment_forks.py
-    why: Nine arms, their warm starts and matched evaluations
-  - path: manabot/recipes/tla_trophy.py
-    why: Stabilized w384l8 shared with the fork
-  - path: manabot/policy/credit_clock.py
-    why: Trace names and counters for lambda returns
+  - path: scratch/plan.md
+    why: Card cohort, rules decisions, measurements and verification
+  - path: managym/README.md
+    why: How private library selections and ordering work
+  - path: managym/cards/src/vow.rs
+    why: Survey, Window, Swarm and 35 other VOW definitions
+  - path: managym/cards/src/ody.rs
+    why: Syncopate reprint using resolving X counter tax and exile
+  - path: managym/cards/shared/src/lib.rs
+    why: The slow lands share one definition across MID and VOW
+  - path: managym/state/src/ability.rs
+    why: Library instructions, counter costs and damage counts
+  - path: managym/src/flow/decision.rs
+    why: Selection domains, owner choices and random bottom order
+  - path: managym/src/flow/resolution.rs
+    why: Captures selection predicates and resolves Syncopate's announced X
+  - path: managym/src/flow/selection_sampling.rs
+    why: Rebuilds eligible picks after a hidden deal
+  - path: managym/src/flow/zones.rs
+    why: Preserves arrival order at the chosen depth
   - path: managym/src/flow/turn.rs
-    why: Phase boundaries, extra turns and cleanup
-  - path: manabot/training/rollout/collection.py
-    why: Clock readings follow retained decision rows
-  - path: manabot/policy/cast_timing.py
-    why: Packed cast opportunities shared across all timing measurements
-  - path: manabot/eval/behaviour.py
-    why: Replay counts use the same timing buckets
-  - path: scripts/credit_assignment_probe.py
-    why: Run both offline measurements on a frozen checkpoint
-  - path: manabot/eval/credit_assignment_probe.py
-    why: Paired estimates, filter replay and retained-row scale
-  - path: manabot/eval/policy_games.py
-    why: Batched policy decisions and isolated snapshot continuations
-  - path: manabot/eval/timing_drift.py
-    why: Fork divergence on fixed parent decisions
-  - path: manabot/training/updates/targets.py
-    why: Policy, value and selection traces share rollout boundaries
-  - path: manabot/training/updates/selection.py
-    why: Stratified filtering and sampled pass diagnostics
-  - path: manabot/training/updates/objective.py
-    why: Scale applies to the actor surrogate
-  - path: manabot/training/updates/damped_policy.py
-    why: Read back the scaled advantage on retained rows
-  - path: manabot/training/panels.py
-    why: Cast timing and actor advantage in Etude
-  - path: manabot/backends/torch/runtime.py
-    why: Fresh Adam uses the admitted policy weights
-  - path: manabot/training/decks.py
-    why: Each training seat samples its population independently
-  - path: manabot/training/loops/self_play.py
-    why: Resume validates the saved learning model
-  - path: tests/training/test_credit_assignment.py
-    why: Replay agreement and hand-calculated training outcomes
-  - path: tests/eval/test_credit_assignment_probe.py
-    why: CPU commands, scale calibration and fixed timing rows
-  - path: tests/eval/test_experiment_files.py
-    why: Declared waves, paired deals and continuation milestones
+    why: Records combat damage taken alongside noncombat damage
+  - path: managym/src/flow/statics.rs
+    why: Matches creatures attacking a player rather than planeswalkers
+  - path: managym/src/flow/layers.rs
+    why: Shares Boarded Window attacker ranges and defender lookups
+  - path: managym/src/scene/choices.rs
+    why: Shows inspected cards and resolving payment options
+  - path: managym/src/agent/heuristic/knowledge.rs
+    why: Reads library picks and announced counter taxes
+  - path: managym/cards/tests/cards/vow.rs
+    why: Exercises the cards and their interactions
+  - path: managym/src/flow/resolution_tests.rs
+    why: Checks private picks, resampled prefixes and placement knowledge
+  - path: tests/env/test_observation_batch_archive.py
+    why: Restores prior layouts with zero combat damage
+  - path: managym/examples/bench_states/vow.rs
+    why: Reproduces the five measured card positions
 hide:
+  - path: conformance/authored-match-w17-v2/
+    why: Generated authored match recording
+  - path: conformance/authored-match-parity-w17-v2/
+    why: Generated live, headless and replay comparisons
+  - path: conformance/semantic-kernel-w17-v6/
+    why: Generated semantic kernel trace digests
+  - path: managym/academy/fixtures/
+    why: Regenerated opening digests and catalog IDs
+  - path: managym/tests/fixtures/scryfall_cards.json
+    why: Scryfall reference rows for the added cards
   - path: tests/public_api.json
-    why: Generated API snapshot
-  - path: scratch/concept-review.page.html
-    why: Compiled copy of the concept review
+    why: Generated snapshot of the turn-history field
+  - path: managym/Cargo.lock
+    why: Generated shared card crate dependencies

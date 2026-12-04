@@ -289,9 +289,17 @@ absence from game zones. They are not part of the library or a new game zone.
 Viewer observations carry remaining owner copies in `agent_sideboard`, using
 private `candidate_id` values that join Learn action focus. These are outside-game
 descriptors, not `CardData` with a fabricated zone or in-game `ObjectId`.
-Both players expose definition-only initial and remaining sideboard counts;
-only the owner gets copy candidates. Python observation JSON and validation
-use the native Rust implementations so new visibility fields cannot drift.
+Decklists visible to the viewer expose initial and remaining sideboard counts
+by definition. Copy candidates are private to the owner. Python observation
+JSON and validation use the native Rust implementations so new visibility
+fields cannot drift.
+
+In the experimental Scene input, Learn offers identify the card to discard for
+a draw or the Lesson to reveal and put into hand. A Lesson appears as an
+outside-game card only when the native decision offers that retrieval to its
+owner. If another player controls the learner, Scene shows the hand choices
+and the option to decline. After retrieval, both viewers see the minimum known
+count of the revealed Lesson in hand without identifying a hand slot.
 
 The policy input factors resolved `EffectRecords` through `agent/shared_effects.rs`
 before admission: complete equal payloads share one header and typed detail
@@ -319,7 +327,10 @@ input carries name joins, group spans, and the artifact flag in
 `name_candidates[A,5]` at ordinary action capacity.
 See [policy inputs](../docs/observation-and-model.md#catalog-naming-input).
 
-Spell-level modes are announced before targets and payment. Independent target
+Spells and triggered abilities announce their modes in printed order before choosing targets.
+Each offer names one remaining bullet. Once the minimum is met, the player can
+finish choosing modes. Reaching the limit or exhausting the remaining bullets
+starts targeting immediately. Spell payment follows targeting. Independent target
 clauses use `Effect::TargetClause` directly in the spell or ability program,
 or directly in a mode chosen before placement. Effects within a clause share
 its targets. A reflexive or delayed trigger starts its own program and chooses
@@ -444,8 +455,8 @@ New registered real cards also need their Scryfall shell and Oracle text in
 `tests/fixtures/scryfall_cards.json`. The CI suite `conformance_tests`
 checks every registration against that snapshot. For an accepted rules-world
 change, record a new versioned conformance corpus and update the CI/test root
-without rewriting earlier receipts. The current corpus is
-[semantic-kernel-w17-v6](../conformance/semantic-kernel-w17-v6/evidence-cr-effects-announcement.json).
+without rewriting earlier receipts. The
+[conformance fixture index](../conformance/README.md) lists the current corpus.
 
 For an edit limited to `src/python/bindings.rs`, type-check the top crate from
 `managym/` before rebuilding the extension (set `PYO3_PYTHON=../.venv/bin/python`
@@ -458,7 +469,7 @@ cargo check -p managym --features python
 After changing Rust, build the Python wheel from `managym/` with the root uv
 project and install the matching extension atomically. For a 3.12 compatibility
 check, build for that interpreter in a separate environment.
-[Extension rebuild instructions](../AGENTS.md#commands)
+[Extension rebuild instructions](AGENTS.md#rust-commands-and-bindings)
 
 The [pinned Comprehensive Rules audit](https://github.com/loopflowstudio/manabot/blob/cac6fa27d/docs/rules/audit-2026-10/README.md)
 inventories every numbered entry, with explicit unknowns and scoped evidence.
@@ -565,7 +576,7 @@ Native builds use `mimalloc` by default (`default = ["mimalloc"]`). Pass
 `--no-default-features` to Cargo to select the system allocator. Build and
 install the matching extension from `managym/`, then measure native four-thread
 collection from the repository root.
-[Extension rebuild instructions](../AGENTS.md#commands)
+[Extension rebuild instructions](AGENTS.md#rust-commands-and-bindings)
 
 ```bash
 uv run --no-sync python scripts/bench_sharded_collection.py --expect-allocator mimalloc
@@ -741,7 +752,15 @@ field as layered or printed by definition).
 The cached raw layer board tracks discovered reads of mana pools and tapped
 state, including nested predicates and granted statics. Independent pool/tap
 writes retain the board and fixed activations; dynamic activation outputs and
-costs refresh separately. On an unchanged position, Voldaren Estates controlled
+costs refresh separately. While the ability layer reads one unchanged board,
+it remembers the last simple card-type threshold it checked. Copies of
+Hallowed Haunting reuse the seven-enchantment result until a different
+controller, card type or count replaces it.
+Each grant still applies in dependency and timestamp order. During a batch of
+power and toughness modifiers, Dollhouse of Horrors tokens with the same
+controller share one Construct count. The next batch counts from its updated
+board. Source-relative counts use each source separately.
+On an unchanged position, Voldaren Estates controlled
 by the same player share one Vampire count. A discount that reads its source
 checks that source separately. Trigger kinds follow raw layer dependencies. Immutable
 scans use `layer_views` (or `characteristics_many` when activation finalization
@@ -910,8 +929,13 @@ cost or mana output. For those payments, `PaymentModel` tries activations,
 taps, Delve exiles and choices on game forks. Each fork uses its own mana pool
 and can finish with the pure solver once its remaining sources suffice. The
 search remembers failed payment states within the query. Its key includes the
-remaining obligations, board resources and continuation. Ordinary boards use
-the pure solver and its shared `PaymentCache`.
+remaining obligations, board resources and continuation. Each branch tests
+one representative of interchangeable sources or graveyard cards. The
+graveyard and exile reads determine which card characteristics matter. Each
+legal Delve card is still available in the payment decision. Ordinary boards
+use the pure solver and its shared `PaymentCache`. Delve uses the graveyard
+count directly when no payment rule reads the moved cards or their zones.
+Granting Delve sets the spell's payment permissions during announcement.
 
 When Paradise Druids pay for Grim Tutor, each Druid appears in source order.
 The engine tests one Druid's activation by reserving its tap and checking
@@ -1092,13 +1116,18 @@ filters evaluate `CardPredicate` through `object_matches_predicate` with an
 rules operation. Printed-only matching belongs to structural definition
 checks and private layer stages. [Predicates](../docs/engine.md#predicates)
 
-`LookAndSelect` names
-whether the remainder is random; chosen order suspends on native
-`OrderLibrary`, placing cards first-to-draw first through ordinary SelectCard
-Commands. Bottom ordering exposes the remaining inspected cards; Surveil uses
-the same owner to order kept cards on top, retaining the chosen prefix privately
-until ordering finishes. Top ordering has obligation code 27 (mode is the
-committed prefix length); code 23 retains its bottom-order meaning.
+“Look at the top N cards” uses `SelectCards` from `LibraryTop`. Its effects
+move `Selected` and `Unselected` cards to their printed destinations.
+`Effect::look_at_top` covers cards such as Cartographer’s Survey that put
+the remainder back in the library. Scattered Thoughts puts it in the graveyard.
+
+When several cards go to the top or bottom of the same library in a chosen
+order, `OrderLibrary` asks the owner for the first card to draw, then the next.
+`BottomRandom` shuffles the cards onto the bottom. Bottom ordering exposes the
+remaining inspected cards to the chooser. Surveil uses the same decision for
+cards kept on top and keeps the chosen prefix private. The obligation codes
+are 27 for top order and 23 for bottom order. For top order, the mode gives
+the committed prefix length.
 
 `EffectFrame::completion` owns the return destination: the interrupted scope,
 a retained caller decision, a completed-operation event, root spell cleanup,
@@ -1739,6 +1768,12 @@ blocker has been assigned lethal damage. For example, a 5-power trampler
 blocked by an undamaged 2/2 can assign 2, 3, 4 or 5 to it. The defender takes
 the rest. Without trample, that sole blocker takes all 5. The engine deals
 the assignments together after the final choice.
+
+In the experimental Scene input, the attacker holds the amount still to
+assign. Each offer gives the amount for the current blocker. An edge joins each earlier assignment to
+its source and recipient, including a choice of zero. With trample, the last
+split points to the player or planeswalker who will take the remainder.
+Damage marked on permanents changes when the engine deals the assignments.
 
 When a combatant has first strike or double strike (CR 510.4), the first damage
 step is exposed as `StepKind::FirstStrikeCombatDamage` (`COMBAT_FIRST_STRIKE_DAMAGE`,

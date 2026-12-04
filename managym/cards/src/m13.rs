@@ -2,7 +2,10 @@
 use managym_state::ability::PaymentCost;
 use managym_state::payment::How;
 use managym_state::{
-    ability::{Effect, EffectValue, ObjectSelector, PlayerSelector, TargetRequirement, TargetSpec},
+    ability::{
+        Effect, EffectValue, ObjectSelector, PlayerQuantity, PlayerSelector, TargetRequirement,
+        TargetSpec,
+    },
     card::{
         ActivatedAbilityDefinition, CardDefinition, CardType, CardTypes, Keyword, Keywords,
         PrintedCharacteristics, StaticAbility,
@@ -39,9 +42,9 @@ fn ajani_caller_of_the_pride() -> CardDefinition {
                 loyalty(
                     1,
                     vec![Effect::TargetClause {
-                        requirement: TargetRequirement::up_to(1, TargetSpec::Creature),
+                        requirement: TargetRequirement::up_to(1, TargetSpec::creature()),
                         effects: vec![Effect::put_counters(
-                            ObjectSelector::Target(TargetSpec::Creature),
+                            ObjectSelector::Target(TargetSpec::creature()),
                             CounterKind::PlusOnePlusOne,
                             1,
                         )],
@@ -50,7 +53,7 @@ fn ajani_caller_of_the_pride() -> CardDefinition {
                 loyalty(
                     -3,
                     vec![Effect::until_end_of_turn(
-                        ObjectSelector::Target(TargetSpec::Creature),
+                        ObjectSelector::Target(TargetSpec::creature()),
                         Modification::AddKeywords(Keywords::of(&[
                             Keyword::Flying,
                             Keyword::DoubleStrike,
@@ -61,7 +64,7 @@ fn ajani_caller_of_the_pride() -> CardDefinition {
                     -8,
                     vec![Effect::create_tokens(
                         "token.cat_2_2_w",
-                        EffectValue::LifeTotal(PlayerSelector::You),
+                        EffectValue::player(PlayerSelector::You, PlayerQuantity::LifeTotal),
                     )],
                 ),
             ],

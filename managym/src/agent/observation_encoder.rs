@@ -7,7 +7,7 @@ use super::observation_layout::{
     ObservationLayoutConfig,
 };
 use super::observation_rows::{Cell, RowWriter, Table};
-use crate::state::card::Keyword;
+use super::play_grant::PlayGrantTerms;
 use Cell::{Integer, Scalar, Word};
 
 use std::{
@@ -18,14 +18,18 @@ use std::{
 
 use crate::{
     agent::observation::{
-        CardData, CastPermissionData, ContinuousEffectData, EventData, Observation, PermanentData,
-        PlayerData, RestrictedManaData, StackObjectData, StackObjectKindData, TurnData,
+        CardData, ContinuousEffectData, EventData, Observation, PermanentData, PlayerData,
+        RestrictedManaData, StackObjectData, StackObjectKindData, TurnData,
     },
-    cards::{content_pack::default_content_pack, tokens::name_value},
+    cards::{
+        content_pack::default_content_pack,
+        tokens::{name_value, quality_token, TokenKind},
+    },
     flow::turn::{PhaseKind, StepKind},
     state::{
         ability::DayNight,
-        mana::{ManaCost, ManaRestriction},
+        card::{Keyword, SourceQuality},
+        mana::ManaRestriction,
     },
 };
 
@@ -474,6 +478,11 @@ pub fn encode_rows(
             ] = combat_damage_flags(&permanent.combat_damage_to_players);
             row[permanent::ATTACKED_PERMANENT] = link(permanent.attacked_permanent);
             row[permanent::ATTACHED_TO] = link(permanent.attached_to);
+            // Player ids share the object reference space; the flags say
+            // which seat an enchanted player is relative to the viewer.
+            row[permanent::ATTACHED_TO_ME] = flag(permanent.attached_to == Some(obs.agent.id));
+            row[permanent::ATTACHED_TO_OPPONENT] =
+                flag(permanent.attached_to == Some(obs.opponent.id));
             row[permanent::BLOCKING] = link(permanent.blocking);
             row[permanent::TIMESTAMP] = Integer(ranks[&permanent.timestamp()]);
             out.write(permanent_table, 0, slot, &row)?;
@@ -601,6 +610,7 @@ fn turn_state_row(player: &PlayerData, turn: &TurnData) -> [Cell; TURN_STATE_DIM
         Integer(i64::from(history.plus_one_counters_put_on_creatures));
     row[turn_state::SEARCHED_LIBRARY] = flag(history.searched_library);
     row[turn_state::NONCOMBAT_DAMAGE_TAKEN] = Integer(i64::from(history.noncombat_damage_taken));
+    row[turn_state::COMBAT_DAMAGE_TAKEN] = Integer(i64::from(history.combat_damage_taken));
     row[turn_state::NONCOMBAT_DAMAGE_TAKEN_LAST_TURN] =
         Integer(i64::from(player.noncombat_damage_taken_last_turn));
     row[turn_state::LIFE_LOST] = Scalar(player.turn_history.life_lost as f32 / 20.0);
@@ -1091,6 +1101,9 @@ fn facts(obs: &Observation) -> Vec<Fact> {
                 EntryChoice::CardName(s) => default_content_pack()
                     .catalog_name(s)
                     .map(|name| (FactKind::ChosenName, name_value(name))),
+                // A number is chosen only while an instruction resolves
+                // (`Effect::ChooseValue`); no permanent records one.
+                EntryChoice::Number(_) => None,
             };
             if let Some((kind, id)) = fact {
                 push(object, kind, id, 1);
@@ -1223,18 +1236,16 @@ fn facts(obs: &Observation) -> Vec<Fact> {
             ("StaticAbility::Protection", &permanent.protection_from),
         ] {
             for (ordinal, quality) in qualities.iter().enumerate() {
-                let token = crate::state::card::SourceQuality::from_wire_name(quality)
-                    .map(crate::state::card::SourceQuality::token_name);
-                let detail = token.as_deref().unwrap_or(quality.as_str());
+                let leaf = SourceQuality::from_wire_name(quality).map(SourceQuality::token_leaf);
+                let (token_kind, detail) = leaf
+                    .as_ref()
+                    .map_or((TokenKind::Variant, quality.as_str()), quality_token);
                 out.push(Fact {
                     object: permanent.id,
                     kind: FactKind::EffectProgram,
                     id: name_value(ability),
                     detail: name_value(detail),
-                    values: [
-                        crate::cards::tokens::TokenKind::Variant as i64,
-                        ordinal as i64,
-                    ],
+                    values: [token_kind as i64, ordinal as i64],
                     effect: None,
                 });
             }
@@ -1257,122 +1268,6 @@ fn facts(obs: &Observation) -> Vec<Fact> {
         }
     }
     out
-}
-
-/// One play grant's terms as learning tokens. The TLA terms are a fixed
-/// tuple; later terms follow it only when set, in a stable order (adventure,
-/// source-controller, flashback), and the named [`PlayGrantExtension`]
-/// closes the sequence, so a grant without later terms keeps the tokens it
-/// had when those terms did not exist.
-struct PlayGrantTerms<'a> {
-    terms: PlayGrantBase<'a>,
-    on_adventure: bool,
-    follows_source_controller: bool,
-    flashback: bool,
-    extension: Option<PlayGrantExtension<'a>>,
-}
-
-type PlayGrantBase<'a> = (
-    bool,
-    &'a Option<ManaCost>,
-    bool,
-    bool,
-    bool,
-    Option<u32>,
-    bool,
-    bool,
-    bool,
-    bool,
-    bool,
-);
-
-/// Grant terms added after the positional tuple, each omitted when unset.
-#[derive(serde::Serialize)]
-struct PlayGrantExtension<'a> {
-    #[serde(skip_serializing_if = "std::ops::Not::not")]
-    prepared: bool,
-    #[serde(skip_serializing_if = "std::ops::Not::not")]
-    face_down: bool,
-    #[serde(skip_serializing_if = "Option::is_none")]
-    condition: Option<&'a str>,
-    #[serde(skip_serializing_if = "std::ops::Not::not")]
-    play_lands: bool,
-}
-
-impl<'a> PlayGrantTerms<'a> {
-    fn of(grant: &'a CastPermissionData, viewer: i32) -> Self {
-        let extension =
-            (grant.prepared || grant.face_down || grant.condition.is_some() || grant.play_lands)
-                .then_some(PlayGrantExtension {
-                    prepared: grant.prepared,
-                    face_down: grant.face_down,
-                    condition: grant.condition.as_deref(),
-                    play_lands: grant.play_lands,
-                });
-        Self {
-            terms: (
-                grant.player_id == viewer,
-                &grant.cost,
-                grant.this_turn,
-                grant.through_next_turn,
-                grant.own_turn_only,
-                grant.after_turn,
-                grant.source_permanent_id.is_some(),
-                grant.flash,
-                grant.any_mana,
-                grant.waterbend,
-                grant.foretold,
-            ),
-            on_adventure: grant.on_adventure,
-            follows_source_controller: grant.follows_source_controller,
-            flashback: grant.flashback,
-            extension,
-        }
-    }
-
-    /// How many later terms follow the TLA tuple.
-    fn tail(&self) -> usize {
-        if self.extension.is_some() {
-            4
-        } else if self.flashback {
-            3
-        } else if self.follows_source_controller {
-            2
-        } else {
-            usize::from(self.on_adventure)
-        }
-    }
-
-    /// Whether the grant carries terms the card columns do not.
-    fn has_tail(&self) -> bool {
-        self.tail() > 0
-    }
-}
-
-impl serde::Serialize for PlayGrantTerms<'_> {
-    fn serialize<S: serde::Serializer>(&self, serializer: S) -> Result<S::Ok, S::Error> {
-        use serde::ser::SerializeTuple;
-        let tail = self.tail();
-        if tail == 0 {
-            return self.terms.serialize(serializer);
-        }
-        let mut tuple = serializer.serialize_tuple(tail + 1)?;
-        tuple.serialize_element(&self.terms)?;
-        for flag in [
-            self.on_adventure,
-            self.follows_source_controller,
-            self.flashback,
-        ]
-        .into_iter()
-        .take(tail.min(3))
-        {
-            tuple.serialize_element(&flag)?;
-        }
-        if let Some(extension) = &self.extension {
-            tuple.serialize_element(extension)?;
-        }
-        tuple.end()
-    }
 }
 
 fn permission_facts(obs: &Observation, out: &mut Vec<Fact>) {

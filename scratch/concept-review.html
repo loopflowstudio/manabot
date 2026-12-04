@@ -3,7 +3,7 @@
 <head>
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
-<title>Concept review: MTG-679 credit-assignment clocks, probe and forks, fourth pass</title>
+<title>MTG-582 concept review: VOW commons, slow lands and reprints (at 84575fac0)</title>
 <style>
 /* Default review page theme tokens (light and dark).
  * Override per repository in `.lf/theme.css` (CSS custom properties only). */
@@ -848,202 +848,298 @@ button.lf-btn-quiet[aria-pressed="true"] {
 </head>
 <body>
 <main class="lf-page">
-<h1>Concept review: MTG-679 credit-assignment clocks, probe and forks, fourth pass</h1>
+<h1>MTG-582 concept review: VOW commons, slow lands and reprints (at <code>84575fac0</code>)</h1>
 
-<p><strong>Area taken:</strong> how a researcher picks the unit in which an outcome's credit decays
-(the <em>clock</em>), measures it offline on the parent checkpoint, trains a fork arm with it, and reads
-whether cast timing moved. That is the whole branch against its base <code data-no-check>061d013d9</code>
-(MTG-572, PR #708, still open on 2026-12-03): engine counters, the batch field, the learner settings,
-the probe, the drift readout and the nine-arm declaration.</p>
+<p><strong>Area reviewed:</strong> the instruction "look at the top N cards,
+take some and put the rest somewhere", traced from the card author's code
+through the engine, the possible-world sampler, the heuristic and Scene. This
+pass reviews <code>a33fe9e26</code>, which changed the shape of
+<code>Decision::SelectCards</code>. That commit carried out the three fixes
+from the previous concept review (<code>e07b11726</code>). The tests were
+fixed in <code>13e4db6a5</code> and <code>03c6b6a95</code>. The setup this
+serves is one person authoring cards from Oracle text, the policy and
+heuristic pilots that play those cards, and possible-world search over a
+private look. The earlier verdicts on the four mechanisms (damage dealt this
+turn, <code>AttackingYou</code>, <code>LibraryEnd</code> and
+<code>CounterUnlessPays</code>) and on removing <code>LookAndSelect</code> in
+favor of <code>SelectCards</code> still apply. This pass did not reopen
+them.</p>
 
-<p><strong>Setup served:</strong> one researcher; the laptop or <code>mini-r2</code> for the probe; rented GPUs
-for nine short forks of one parent.</p>
+<p><strong>Checks:</strong> since <code>03c6b6a95</code>, only scratch files
+have changed. At that commit, <code>verify_plan.py run --base bfb5ebfb4</code>
+passed in 505 s. It ran 3 conformance tests, 296 rules tests, 2,231 card tests,
+58 engine tests, 40 vector tests and 285 Python tests. The pinned pilot showed
+no drift, and <code>public_api.py check</code> matched. Nothing was rerun in
+this pass. <code>origin/main</code> is one commit ahead
+(<code>469207c16</code>, a Delve payment fix). It adds derives to
+<code>GraveyardArrival</code> and touches none of the APIs reviewed here.</p>
 
-<p><strong>Verdict:</strong> the three review targets hold and no concept finding is left for this branch.
-The advantage scale is now measured (probe), set (experiment) and read back (run metric and ML chart)
-under one meaning: the surrogate's size on the rows the actor trains on. The only open item is the
-landing place of the <code>clock_readings</code> rename against PR #708, which needs a person
-(question 1).</p>
+<p><strong>Verdict:</strong> the person's concepts and the code's concepts now
+match in this area. The selection domain is a single typed value, the
+mana-value bound has one owner, and the resampled-prefix behavior has a test
+that fails if it breaks. I found nothing to change in this Task. One earlier
+note remains a separate outcome (N1).</p>
 
 <h2>Review targets</h2>
+<ul>
+<li><strong>Met. F1: one <code>SelectionDomain</code>.</strong>
+<code>Decision::SelectCards.from</code> is now
+<code>Option&lt;SelectionDomain&gt;</code> with the variants
+<code>Zone</code> and <code>LibraryTop</code>, and <code>inspected</code> is
+gone. Every reader matches on the variant. These readers are resolution,
+<code>finish_card_selection</code>, <code>library_inspection</code>, the
+sampler's re-read and minimums, closed-deck search, visible cards,
+<code>project_decision</code> and Scene. The Scene fallback
+(<code>from.or(inspected.map(|p| (Library, p)))</code>) is gone, and Scene
+reads <code>from.map(SelectionDomain::selection)</code>. A <code>Zone</code>
+serializes as its bare selection, so search digests are unchanged. A
+<code>LibraryTop</code> serializes as <code>{"library_top": …}</code>.</li>
+<li><strong>Met. F2: a directed test for the prefix re-read.</strong>
+<code>hidden_library_top_selection_rereads_candidates_in_a_resampled_prefix</code>
+asserts that the resampled pool equals the new top 3. It also asserts that
+<code>candidates</code> equals the qualifying creatures. When no creature is
+present, it asserts <code>min == 0</code> and that a decline is offered. When a
+creature is present, it asserts <code>min == 1</code> and that the creature is
+offered. If the <code>LibraryTop</code> branch were removed, this test would
+fail.</li>
+<li><strong>Met. F3: one owner for the mana-value bound.</strong> The resolved
+bound now exists only in the captured predicate. A negative bound sets
+<code>admits_none</code>, which produces no candidates.
+<code>selection_mana_value_bound_below_zero_admits_no_card</code> covers it.
+Outside-game candidates skip the second filter, because
+<code>outside_game_candidates</code> already matched them against the
+predicate.</li>
+</ul>
+
+<h2>Domain concepts ↔ code concepts</h2>
 
 <table>
-<thead><tr><th>Target</th><th>Met</th><th>What I saw</th></tr></thead>
+<thead><tr><th>What the author or player knows</th><th>Code</th><th>Aligned?</th><th>Notes</th></tr></thead>
 <tbody>
-<tr><td>1. A run reports the scaled advantage magnitude on the actor's rows</td><td><strong>Yes</strong></td>
-<td><code>update_damped_iteration</code> writes <code>actor_advantage_abs_mean = advantage_scale * mean|A[actor_rows]|</code>
-when any row is retained, for every arm. <code>A</code> is the policy trace's advantage (what
-<code>clipped_surrogate</code> multiplies) and <code>actor_rows</code> is the selection mask, so with a decoupled
-selection trace it still measures the trained rows. The filter test runs with
-<code>advantage_scale=0.5</code> on a known mask, asserts <code>0.5 * (1.4 + 1.2 + 0.7) / 3</code> and that it
-differs from <code>advantage_abs_mean</code>; the empty-filter test asserts the key is absent; the
-self-play loop test reads it back from Etude at both updates.</td></tr>
-<tr><td>2. The ML overview charts it</td><td><strong>Yes</strong></td>
-<td>One <code>Series</code> "Actor advantage magnitude" in <code>ML</code>, two panels after "Retained rows".
-<code>experiments/credit_assignment_forks.py</code> passes <code>ml=ML</code> to its report, so every arm
-draws against <code>fork-control-a</code>.</td></tr>
-<tr><td>3. Docs say the same</td><td><strong>Yes</strong></td>
-<td><code>docs/experiment-metrics.md</code> defines the key, the omission rule, its difference from
-<code>advantage_abs_mean</code>, and what similar values across forks mean.</td></tr>
+<tr><td>"Look at the top N. Put up to K [kind] into your hand or onto the battlefield, and the rest on the bottom."</td>
+<td><code>Effect::look_at_top</code> → <code>SelectCards { from: LibraryTop(n), effects: [take, Move(Unselected, rest)] }</code></td>
+<td>yes</td><td>This is the only form. The take and the rest are ordinary <code>Move</code>s.</td></tr>
+<tr><td>Which cards I'm choosing among: "from the top 6" vs. "search your library"</td>
+<td><code>Decision::SelectCards.from: Option&lt;SelectionDomain&gt;</code>: <code>LibraryTop(sel)</code> / <code>Zone(sel)</code></td>
+<td><strong>yes</strong> (was no)</td><td>Each variant holds one owner, one zone and one predicate. The variant says what a resample re-reads: the looked-at prefix or the whole zone. <code>LibraryTop</code>'s owner is always the resolving player, which matches <code>ObjectSelector::LibraryTop</code> ("the resolving player's library").</td></tr>
+<tr><td>"…with mana value ≤ the number of lands you control"</td>
+<td>The captured predicate's <code>max_mana_value</code>. A negative bound sets <code>admits_none</code>.</td>
+<td><strong>yes</strong> (was partial)</td><td>The bound has one owner. Scene's prompt shows it because it reads the same predicate.</td></tr>
+<tr><td>"Reveal it" vs. taking it privately (Scattered Thoughts)</td>
+<td><code>Move { unrevealed }</code>; <code>frame.selected_library_top</code></td>
+<td>yes</td><td>A revealed take publishes its position only when a look at exactly one top card chose it. <code>selected_library_top</code> is derived once, from <code>LibraryTop</code> with a one-card pool, at <code>finish_card_selection</code>. It is a fact about the frame, not a second domain.</td></tr>
+<tr><td>"The rest on the bottom in any order" / "in a random order"</td>
+<td><code>reorder_library_cards</code> → <code>OrderLibrary</code>; <code>LibraryEnd::BottomRandom</code></td>
+<td>yes</td><td>This was unchanged in this pass.</td></tr>
+<tr><td>Where the selection came from: library, hand, milled cards, outside the game</td>
+<td><code>SelectionOrigin</code> next to <code>from</code></td>
+<td>yes</td><td><code>origin</code> also covers selections that have no domain (costs, milled cards and outside-game cards), where <code>from</code> is <code>None</code>. The two fields overlap only on the library, and they answer different questions there: where cards are still present, and what a resample re-reads.</td></tr>
+<tr><td>The action-space kind a selection is published under</td>
+<td><code>ActionSpaceKind::LookAndSelect</code> (6), <code>PromptKind::LookAndSelect</code></td>
+<td>partial</td><td>The name is older than this branch and is now generic. See N1.</td></tr>
 </tbody>
 </table>
 
-<div class="lf-codeblock" data-path="manabot/training/updates/damped_policy.py"><div class="lf-codeblock-header"><span class="lf-codeblock-path">manabot/training/updates/damped_policy.py:246-252</span><button type="button" class="lf-btn-quiet" data-notes-toggle>Hide line notes</button></div><div class="lf-codeblock-scroll"><table class="lf-code-table"><tbody>
-<tr class="lf-hunk"><td colspan="4">@@ -244,6 +246,10 @@ def update_damped_iteration(</td></tr>
-<tr class="lf-ctx lf-code-row" data-old-line="244" data-line="246"><td class="lf-ln lf-ln-old">244</td><td class="lf-ln lf-ln-new">246</td><td class="lf-sign"> </td><td>        )</td></tr>
-<tr class="lf-ctx lf-code-row" data-old-line="245" data-line="247"><td class="lf-ln lf-ln-old">245</td><td class="lf-ln lf-ln-new">247</td><td class="lf-sign"> </td><td>    with track(&quot;Selection and health diagnostics&quot;):</td></tr>
-<tr class="lf-ctx lf-code-row" data-old-line="246" data-line="248"><td class="lf-ln lf-ln-old">246</td><td class="lf-ln lf-ln-new">248</td><td class="lf-sign"> </td><td>        advantage_rows = to_host(targets.advantages)</td></tr>
-<tr class="lf-add lf-code-row" data-line="249"><td class="lf-ln lf-ln-old"></td><td class="lf-ln lf-ln-new">249</td><td class="lf-sign">+</td><td>        if diagnostics[&quot;retained&quot;]:</td></tr>
-<tr class="lf-line-note" data-notes><td colspan="4">Omitted on an empty filter, like the cast-timing means.</td></tr>
-<tr class="lf-add lf-code-row" data-line="250"><td class="lf-ln lf-ln-old"></td><td class="lf-ln lf-ln-new">250</td><td class="lf-sign">+</td><td>            diagnostics[&quot;actor_advantage_abs_mean&quot;] = learning.advantage_scale * float(</td></tr>
-<tr class="lf-add lf-code-row" data-line="251"><td class="lf-ln lf-ln-old"></td><td class="lf-ln lf-ln-new">251</td><td class="lf-sign">+</td><td>                np.abs(advantage_rows[actor_rows]).mean()</td></tr>
-<tr class="lf-add lf-code-row" data-line="252"><td class="lf-ln lf-ln-old"></td><td class="lf-ln lf-ln-new">252</td><td class="lf-sign">+</td><td>            )</td></tr>
-<tr class="lf-ctx lf-code-row" data-old-line="247" data-line="253"><td class="lf-ln lf-ln-old">247</td><td class="lf-ln lf-ln-new">253</td><td class="lf-sign"> </td><td>        health = batch_health(</td></tr>
-<tr class="lf-ctx lf-code-row" data-old-line="248" data-line="254"><td class="lf-ln lf-ln-old">248</td><td class="lf-ln lf-ln-new">254</td><td class="lf-sign"> </td><td>            batch.action_data,</td></tr>
-<tr class="lf-ctx lf-code-row" data-old-line="249" data-line="255"><td class="lf-ln lf-ln-old">249</td><td class="lf-ln lf-ln-new">255</td><td class="lf-sign"> </td><td>            advantage_rows,</td></tr>
-</tbody></table></div></div>
-
-<div class="lf-codeblock" data-path="manabot/training/panels.py"><div class="lf-codeblock-header"><span class="lf-codeblock-path">manabot/training/panels.py:150-155</span></div><div class="lf-codeblock-scroll"><table class="lf-code-table"><tbody>
-<tr class="lf-hunk"><td colspan="4">@@ -147,6 +147,11 @@ ML: tuple[MetricPanel, ...] = (</td></tr>
-<tr class="lf-add lf-code-row" data-line="150"><td class="lf-ln lf-ln-old"></td><td class="lf-ln lf-ln-new">150</td><td class="lf-sign">+</td><td>    Series(</td></tr>
-<tr class="lf-add lf-code-row" data-line="151"><td class="lf-ln lf-ln-old"></td><td class="lf-ln lf-ln-new">151</td><td class="lf-sign">+</td><td>        title=&quot;Main-1 pass with castable spell&quot;,</td></tr>
-<tr class="lf-add lf-code-row" data-line="152"><td class="lf-ln lf-ln-old"></td><td class="lf-ln lf-ln-new">152</td><td class="lf-sign">+</td><td>        keys=(&quot;cast_timing/main1/advantage_mean&quot;, &quot;cast_timing/main1/retention_rate&quot;),</td></tr>
-<tr class="lf-add lf-code-row" data-line="153"><td class="lf-ln lf-ln-old"></td><td class="lf-ln lf-ln-new">153</td><td class="lf-sign">+</td><td>    ),</td></tr>
-<tr class="lf-add lf-code-row" data-line="154"><td class="lf-ln lf-ln-old"></td><td class="lf-ln lf-ln-new">154</td><td class="lf-sign">+</td><td>    Series(title=&quot;Actor advantage magnitude&quot;, keys=(&quot;actor_advantage_abs_mean&quot;,)),</td></tr>
-<tr class="lf-ctx lf-code-row" data-old-line="150" data-line="155"><td class="lf-ln lf-ln-old">150</td><td class="lf-ln lf-ln-new">155</td><td class="lf-sign"> </td><td>    Series(title=&quot;Clipped steps&quot;, keys=(&quot;numerical/clip_fraction&quot;,), unit=&quot;fraction&quot;),</td></tr>
-<tr class="lf-ctx lf-code-row" data-old-line="151" data-line="156"><td class="lf-ln lf-ln-old">151</td><td class="lf-ln lf-ln-new">156</td><td class="lf-sign"> </td><td>    Series(</td></tr>
-<tr class="lf-ctx lf-code-row" data-old-line="152" data-line="157"><td class="lf-ln lf-ln-old">152</td><td class="lf-ln lf-ln-new">157</td><td class="lf-sign"> </td><td>        title=&quot;Behavior log-ratio&quot;,</td></tr>
-</tbody></table></div></div>
-
-<h2>Do the concepts line up?</h2>
-
-<table>
-<thead><tr><th>What the researcher works with</th><th>What the code has</th><th>Match</th><th>What is wrong</th></tr></thead>
-<tbody>
-<tr><td><strong>Clock</strong>: the unit a trace decays in</td>
-<td><code>Clock</code> literal (5 values), <code>clock_counter</code>, <code>ENGINE_CLOCKS</code>; <code>RolloutBatch.clock_readings [T,E,3]</code>; <code>_acting_player_clocks</code></td>
-<td><strong>Yes</strong></td><td></td></tr>
-<tr><td><strong>Trace</strong>: a clock and a lambda, for a role</td>
-<td><code>policy_lambda(_clock)</code>, <code>value_lambda(_clock)</code>, optional <code>selection_lambda(_clock)</code> set whole; <code>trace_name(clock, lam)</code> names it in probe output and scale keys</td>
-<td><strong>Yes</strong></td><td></td></tr>
-<tr><td><strong>Cast-timing decision</strong>: a priority decision offering a spell and a pass, in Main 1, Main 2 or the opponent's turn</td>
-<td><code>cast_timing</code>, <code>cast_timing_rows</code>, <code>CAST_TIMING_BUCKETS</code></td>
-<td><strong>Yes</strong></td><td></td></tr>
-<tr><td><strong>Row filter</strong>: which rows the actor learns from</td>
-<td><code>filter_kind</code>, <code>filter_scope</code>, <code>filter_stratify</code>, <code>advantage_quantile</code>, <code>min_advantage</code>; <code>select_sources(..., action_types=)</code></td>
-<td><strong>Yes</strong></td><td>The probe repeats the quantile and floor as its own constants (note F).</td></tr>
-<tr><td><strong>Advantage scale</strong>: the factor that keeps the surrogate's size on the trained rows equal across arms</td>
-<td><code>DampedPolicyLearning.advantage_scale</code>; probe <code>advantage_scale</code> per trace; <code>ADVANTAGE_SCALES[trace]</code>; <code>actor_advantage_abs_mean</code> per update</td>
-<td><strong>Yes</strong></td>
-<td>Measured, set and read back: probe <code>advantage_scale</code>, <code>ADVANTAGE_SCALES[trace]</code>, run metric <code>actor_advantage_abs_mean</code>.</td></tr>
-<tr><td><strong>Probe</strong>: before spending, what each trace's bias and variance are and what the filter keeps</td>
-<td><code>scripts/credit_assignment_probe.py</code> (two verbs) over <code>manabot/eval/credit_assignment_probe.py</code></td>
-<td><strong>Yes</strong></td><td></td></tr>
-<tr><td><strong>Drift readout</strong>: how far a fork's cast/pass distribution moved from the parent on fixed rows</td>
-<td><code>manabot/eval/timing_drift.py</code>; an Etude seating of (fork, parent)</td>
-<td>Mostly</td><td>Reads as a match; explained in the docstring and report (dropped in the plan).</td></tr>
-<tr><td><strong>Fork arm</strong>: the parent at update 400, one change, same seed</td>
-<td><code>WAVES</code>; constant parent <code>(lr, tau)</code></td>
-<td><strong>Yes</strong></td><td></td></tr>
-<tr><td><strong>Resume</strong>: a run continues if its learning settings are unchanged</td>
-<td><code>resume_learning</code>, by validated content</td>
-<td><strong>Yes</strong></td><td></td></tr>
-</tbody>
-</table>
-
-<h2>The last mismatch, closed: the scale is read back from the run</h2>
-
-<p>Walked end to end: the researcher runs <code>filter-replay</code> on the parent, copies four numbers
-under their trace names, launches, and a hundred updates later opens the fork report. The first
-confound to rule out, whether the surrogate carried the same weight in a scaled arm as in control,
-is now one chart.</p>
+<h2>What changed: one selection domain</h2>
 
 <div class="lf-before-after">
   <div class="lf-before-after-pane">
     <div class="lf-before-after-label">Before</div>
 
-<p><strong>Third pass</strong></p>
-<pre><code>"advantage_abs_mean": mean|A| over all rows   # unfiltered, unscaled
-"advantage_scale": learning.advantage_scale  # the configured constant</code></pre>
-<p>To check a finished arm: download its checkpoint and run <code>filter-replay</code> on it.</p>
+<pre><code>Decision::SelectCards {
+    from: Option&lt;Arc&lt;ZoneSelection&gt;&gt;,  // search only
+    inspected: Option&lt;CardPredicate&gt;,     // look only: predicate again
+    ...
+}
+// Scene: from.or(inspected.map(|p| (Library, p)))
+// candidates: predicate AND max_mv (twice)</code></pre>
 
   </div>
   <div class="lf-before-after-pane">
     <div class="lf-before-after-label">After</div>
 
-<p><strong>Built</strong></p>
-<pre><code>"advantage_abs_mean": mean|A| over all rows
-"advantage_scale": learning.advantage_scale
-"actor_advantage_abs_mean":
-    advantage_scale * mean|A[actor_rows]|</code></pre>
-<p>"Actor advantage magnitude" in <code>ML</code>: scaled arms sit on the control's line or they do not.</p>
+<pre><code>Decision::SelectCards {
+    from: Option&lt;SelectionDomain&gt;,
+    ...
+}
+enum SelectionDomain {
+    Zone(Arc&lt;ZoneSelection&gt;),
+    LibraryTop(Arc&lt;ZoneSelection&gt;),
+}
+// Scene: from.map(SelectionDomain::selection)
+// candidates: predicate only; bound &lt; 0 admits none</code></pre>
 
   </div>
 </div>
 
 
-<p><strong>Failure walked.</strong> A fork update whose filter keeps nothing trains the critic only and
-omits the key, so the chart shows a gap, not a zero. A resumed run logs it from its first new
-update; nothing is back-filled and nothing needs to be.</p>
+<div class="lf-codeblock" data-path="managym/src/flow/decision.rs"><div class="lf-codeblock-header"><span class="lf-codeblock-path">managym/src/flow/decision.rs:703-746</span></div><div class="lf-codeblock-scroll"><table class="lf-code-table"><tbody>
+<tr class="lf-hunk"><td colspan="4">@@ -683,6 +700,51 @@ pub struct PendingManaBonus {</td></tr>
+<tr class="lf-add lf-code-row" data-line="703"><td class="lf-ln lf-ln-old"></td><td class="lf-ln lf-ln-new">703</td><td class="lf-sign">+</td><td>/// The zone a card selection draws from and the predicate its candidates</td></tr>
+<tr class="lf-add lf-code-row" data-line="704"><td class="lf-ln lf-ln-old"></td><td class="lf-ln lf-ln-new">704</td><td class="lf-sign">+</td><td>/// were read with.</td></tr>
+<tr class="lf-add lf-code-row" data-line="705"><td class="lf-ln lf-ln-old"></td><td class="lf-ln lf-ln-new">705</td><td class="lf-sign">+</td><td>#[derive(Clone, Debug, PartialEq, Eq)]</td></tr>
+<tr class="lf-add lf-code-row" data-line="706"><td class="lf-ln lf-ln-old"></td><td class="lf-ln lf-ln-new">706</td><td class="lf-sign">+</td><td>pub enum SelectionDomain {</td></tr>
+<tr class="lf-add lf-code-row" data-line="707"><td class="lf-ln lf-ln-old"></td><td class="lf-ln lf-ln-new">707</td><td class="lf-sign">+</td><td>    /// The whole zone (&quot;search your library&quot;): a resampled zone is read</td></tr>
+<tr class="lf-add lf-code-row" data-line="708"><td class="lf-ln lf-ln-old"></td><td class="lf-ln lf-ln-new">708</td><td class="lf-sign">+</td><td>    /// again in full.</td></tr>
+<tr class="lf-add lf-code-row" data-line="709"><td class="lf-ln lf-ln-old"></td><td class="lf-ln lf-ln-new">709</td><td class="lf-sign">+</td><td>    Zone(Arc&lt;ZoneSelection&gt;),</td></tr>
+<tr class="lf-add lf-code-row" data-line="710"><td class="lf-ln lf-ln-old"></td><td class="lf-ln lf-ln-new">710</td><td class="lf-sign">+</td><td>    /// A privately looked-at library prefix (`zone` is the library): the</td></tr>
+<tr class="lf-add lf-code-row" data-line="711"><td class="lf-ln lf-ln-old"></td><td class="lf-ln lf-ln-new">711</td><td class="lf-sign">+</td><td>    /// looked-at cards are the selection&#39;s `pool`, and a resampled prefix</td></tr>
+<tr class="lf-add lf-code-row" data-line="712"><td class="lf-ln lf-ln-old"></td><td class="lf-ln lf-ln-new">712</td><td class="lf-sign">+</td><td>    /// re-reads its candidates against the predicate.</td></tr>
+<tr class="lf-add lf-code-row" data-line="713"><td class="lf-ln lf-ln-old"></td><td class="lf-ln lf-ln-new">713</td><td class="lf-sign">+</td><td>    LibraryTop(Arc&lt;ZoneSelection&gt;),</td></tr>
+<tr class="lf-add lf-code-row" data-line="714"><td class="lf-ln lf-ln-old"></td><td class="lf-ln lf-ln-new">714</td><td class="lf-sign">+</td><td>}</td></tr>
+<tr class="lf-add lf-code-row" data-line="715"><td class="lf-ln lf-ln-old"></td><td class="lf-ln lf-ln-new">715</td><td class="lf-sign">+</td><td></td></tr>
+<tr class="lf-add lf-code-row" data-line="716"><td class="lf-ln lf-ln-old"></td><td class="lf-ln lf-ln-new">716</td><td class="lf-sign">+</td><td>impl SelectionDomain {</td></tr>
+<tr class="lf-add lf-code-row" data-line="717"><td class="lf-ln lf-ln-old"></td><td class="lf-ln lf-ln-new">717</td><td class="lf-sign">+</td><td>    pub fn selection(&amp;self) -&gt; &amp;Arc&lt;ZoneSelection&gt; {</td></tr>
+<tr class="lf-add lf-code-row" data-line="718"><td class="lf-ln lf-ln-old"></td><td class="lf-ln lf-ln-new">718</td><td class="lf-sign">+</td><td>        match self {</td></tr>
+<tr class="lf-add lf-code-row" data-line="719"><td class="lf-ln lf-ln-old"></td><td class="lf-ln lf-ln-new">719</td><td class="lf-sign">+</td><td>            Self::Zone(selection) | Self::LibraryTop(selection) =&gt; selection,</td></tr>
+<tr class="lf-add lf-code-row" data-line="720"><td class="lf-ln lf-ln-old"></td><td class="lf-ln lf-ln-new">720</td><td class="lf-sign">+</td><td>        }</td></tr>
+<tr class="lf-add lf-code-row" data-line="721"><td class="lf-ln lf-ln-old"></td><td class="lf-ln lf-ln-new">721</td><td class="lf-sign">+</td><td>    }</td></tr>
+<tr class="lf-add lf-code-row" data-line="722"><td class="lf-ln lf-ln-old"></td><td class="lf-ln lf-ln-new">722</td><td class="lf-sign">+</td><td></td></tr>
+<tr class="lf-add lf-code-row" data-line="723"><td class="lf-ln lf-ln-old"></td><td class="lf-ln lf-ln-new">723</td><td class="lf-sign">+</td><td>    /// The selection when it spans its whole zone.</td></tr>
+<tr class="lf-add lf-code-row" data-line="724"><td class="lf-ln lf-ln-old"></td><td class="lf-ln lf-ln-new">724</td><td class="lf-sign">+</td><td>    pub fn whole_zone(&amp;self) -&gt; Option&lt;&amp;Arc&lt;ZoneSelection&gt;&gt; {</td></tr>
+<tr class="lf-add lf-code-row" data-line="725"><td class="lf-ln lf-ln-old"></td><td class="lf-ln lf-ln-new">725</td><td class="lf-sign">+</td><td>        match self {</td></tr>
+<tr class="lf-add lf-code-row" data-line="726"><td class="lf-ln lf-ln-old"></td><td class="lf-ln lf-ln-new">726</td><td class="lf-sign">+</td><td>            Self::Zone(selection) =&gt; Some(selection),</td></tr>
+<tr class="lf-add lf-code-row" data-line="727"><td class="lf-ln lf-ln-old"></td><td class="lf-ln lf-ln-new">727</td><td class="lf-sign">+</td><td>            Self::LibraryTop(_) =&gt; None,</td></tr>
+<tr class="lf-add lf-code-row" data-line="728"><td class="lf-ln lf-ln-old"></td><td class="lf-ln lf-ln-new">728</td><td class="lf-sign">+</td><td>        }</td></tr>
+<tr class="lf-add lf-code-row" data-line="729"><td class="lf-ln lf-ln-old"></td><td class="lf-ln lf-ln-new">729</td><td class="lf-sign">+</td><td>    }</td></tr>
+<tr class="lf-add lf-code-row" data-line="730"><td class="lf-ln lf-ln-old"></td><td class="lf-ln lf-ln-new">730</td><td class="lf-sign">+</td><td>}</td></tr>
+<tr class="lf-add lf-code-row" data-line="731"><td class="lf-ln lf-ln-old"></td><td class="lf-ln lf-ln-new">731</td><td class="lf-sign">+</td><td></td></tr>
+<tr class="lf-add lf-code-row" data-line="732"><td class="lf-ln lf-ln-old"></td><td class="lf-ln lf-ln-new">732</td><td class="lf-sign">+</td><td>/// A whole-zone domain serializes as its bare selection, the form state</td></tr>
+<tr class="lf-add lf-code-row" data-line="733"><td class="lf-ln lf-ln-old"></td><td class="lf-ln lf-ln-new">733</td><td class="lf-sign">+</td><td>/// digests already record for searches.</td></tr>
+<tr class="lf-add lf-code-row" data-line="734"><td class="lf-ln lf-ln-old"></td><td class="lf-ln lf-ln-new">734</td><td class="lf-sign">+</td><td>impl serde::Serialize for SelectionDomain {</td></tr>
+<tr class="lf-add lf-code-row" data-line="735"><td class="lf-ln lf-ln-old"></td><td class="lf-ln lf-ln-new">735</td><td class="lf-sign">+</td><td>    fn serialize&lt;S: serde::Serializer&gt;(&amp;self, serializer: S) -&gt; Result&lt;S::Ok, S::Error&gt; {</td></tr>
+<tr class="lf-add lf-code-row" data-line="736"><td class="lf-ln lf-ln-old"></td><td class="lf-ln lf-ln-new">736</td><td class="lf-sign">+</td><td>        use serde::ser::SerializeMap;</td></tr>
+<tr class="lf-add lf-code-row" data-line="737"><td class="lf-ln lf-ln-old"></td><td class="lf-ln lf-ln-new">737</td><td class="lf-sign">+</td><td>        match self {</td></tr>
+<tr class="lf-add lf-code-row" data-line="738"><td class="lf-ln lf-ln-old"></td><td class="lf-ln lf-ln-new">738</td><td class="lf-sign">+</td><td>            Self::Zone(selection) =&gt; selection.serialize(serializer),</td></tr>
+<tr class="lf-add lf-code-row" data-line="739"><td class="lf-ln lf-ln-old"></td><td class="lf-ln lf-ln-new">739</td><td class="lf-sign">+</td><td>            Self::LibraryTop(selection) =&gt; {</td></tr>
+<tr class="lf-add lf-code-row" data-line="740"><td class="lf-ln lf-ln-old"></td><td class="lf-ln lf-ln-new">740</td><td class="lf-sign">+</td><td>                let mut map = serializer.serialize_map(Some(1))?;</td></tr>
+<tr class="lf-add lf-code-row" data-line="741"><td class="lf-ln lf-ln-old"></td><td class="lf-ln lf-ln-new">741</td><td class="lf-sign">+</td><td>                map.serialize_entry(&quot;library_top&quot;, selection)?;</td></tr>
+<tr class="lf-add lf-code-row" data-line="742"><td class="lf-ln lf-ln-old"></td><td class="lf-ln lf-ln-new">742</td><td class="lf-sign">+</td><td>                map.end()</td></tr>
+<tr class="lf-add lf-code-row" data-line="743"><td class="lf-ln lf-ln-old"></td><td class="lf-ln lf-ln-new">743</td><td class="lf-sign">+</td><td>            }</td></tr>
+<tr class="lf-add lf-code-row" data-line="744"><td class="lf-ln lf-ln-old"></td><td class="lf-ln lf-ln-new">744</td><td class="lf-sign">+</td><td>        }</td></tr>
+<tr class="lf-add lf-code-row" data-line="745"><td class="lf-ln lf-ln-old"></td><td class="lf-ln lf-ln-new">745</td><td class="lf-sign">+</td><td>    }</td></tr>
+<tr class="lf-add lf-code-row" data-line="746"><td class="lf-ln lf-ln-old"></td><td class="lf-ln lf-ln-new">746</td><td class="lf-sign">+</td><td>}</td></tr>
+</tbody></table></div></div>
+
+<p>The sampler now matches on the domain. A <code>Zone</code> re-reads the
+whole zone. A <code>LibraryTop</code> re-reads its prefix against the same
+predicate and caps <code>min</code> at the number of candidates:</p>
+
+<div class="lf-codeblock" data-path="managym/src/flow/selection_sampling.rs"><div class="lf-codeblock-header"><span class="lf-codeblock-path">managym/src/flow/selection_sampling.rs:1541-1599</span></div><div class="lf-codeblock-scroll"><table class="lf-code-table"><tbody>
+<tr class="lf-code-row" data-line="1541"><td class="lf-ln lf-ln-single">1541</td><td>            Decision::SelectCards {</td></tr>
+<tr class="lf-code-row" data-line="1542"><td class="lf-ln lf-ln-single">1542</td><td>                from,</td></tr>
+<tr class="lf-code-row" data-line="1543"><td class="lf-ln lf-ln-single">1543</td><td>                pool,</td></tr>
+<tr class="lf-code-row" data-line="1544"><td class="lf-ln lf-ln-single">1544</td><td>                candidates,</td></tr>
+<tr class="lf-code-row" data-line="1545"><td class="lf-ln lf-ln-single">1545</td><td>                selected,</td></tr>
+<tr class="lf-code-row" data-line="1546"><td class="lf-ln lf-ln-single">1546</td><td>                min,</td></tr>
+<tr class="lf-code-row" data-line="1547"><td class="lf-ln lf-ln-single">1547</td><td>                ..</td></tr>
+<tr class="lf-code-row" data-line="1548"><td class="lf-ln lf-ln-single">1548</td><td>            } =&gt; {</td></tr>
+<tr class="lf-code-row" data-line="1549"><td class="lf-ln lf-ln-single">1549</td><td>                rebind(selected.iter_mut(), &amp;rebinding.objects);</td></tr>
+<tr class="lf-code-row" data-line="1550"><td class="lf-ln lf-ln-single">1550</td><td>                match from.as_ref() {</td></tr>
+<tr class="lf-code-row" data-line="1551"><td class="lf-ln lf-ln-single">1551</td><td>                    Some(SelectionDomain::Zone(source))</td></tr>
+<tr class="lf-code-row" data-line="1552"><td class="lf-ln lf-ln-single">1552</td><td>                        if hidden_from(self, source, rebinding.commitments.viewer)</td></tr>
+<tr class="lf-code-row" data-line="1553"><td class="lf-ln lf-ln-single">1553</td><td>                            &amp;&amp; self</td></tr>
+<tr class="lf-code-row" data-line="1554"><td class="lf-ln lf-ln-single">1554</td><td>                                .state</td></tr>
+<tr class="lf-code-row" data-line="1555"><td class="lf-ln lf-ln-single">1555</td><td>                                .zones</td></tr>
+<tr class="lf-code-row" data-line="1556"><td class="lf-ln lf-ln-single">1556</td><td>                                .zone_objects(source.zone, source.owner)</td></tr>
+<tr class="lf-code-row" data-line="1557"><td class="lf-ln lf-ln-single">1557</td><td>                                .iter()</td></tr>
+<tr class="lf-code-row" data-line="1558"><td class="lf-ln lf-ln-single">1558</td><td>                                .any(|object| !rebinding.commitments.pins(*object)) =&gt;</td></tr>
+<tr class="lf-code-row" data-line="1559"><td class="lf-ln lf-ln-single">1559</td><td>                    {</td></tr>
+<tr class="lf-code-row" data-line="1560"><td class="lf-ln lf-ln-single">1560</td><td>                        *pool = self</td></tr>
+<tr class="lf-code-row" data-line="1561"><td class="lf-ln lf-ln-single">1561</td><td>                            .selection_zone_objects(source.owner, source.zone)</td></tr>
+<tr class="lf-code-row" data-line="1562"><td class="lf-ln lf-ln-single">1562</td><td>                            .into_iter()</td></tr>
+<tr class="lf-code-row" data-line="1563"><td class="lf-ln lf-ln-single">1563</td><td>                            .filter(|&amp;object| self.state.card_of(object).is_some())</td></tr>
+<tr class="lf-code-row" data-line="1564"><td class="lf-ln lf-ln-single">1564</td><td>                            .collect();</td></tr>
+<tr class="lf-code-row" data-line="1565"><td class="lf-ln lf-ln-single">1565</td><td>                        *candidates = pool</td></tr>
+<tr class="lf-code-row" data-line="1566"><td class="lf-ln lf-ln-single">1566</td><td>                            .iter()</td></tr>
+<tr class="lf-code-row" data-line="1567"><td class="lf-ln lf-ln-single">1567</td><td>                            .copied()</td></tr>
+<tr class="lf-code-row" data-line="1568"><td class="lf-ln lf-ln-single">1568</td><td>                            .filter(|&amp;object| {</td></tr>
+<tr class="lf-code-row" data-line="1569"><td class="lf-ln lf-ln-single">1569</td><td>                                self.object_matches_predicate(</td></tr>
+<tr class="lf-code-row" data-line="1570"><td class="lf-ln lf-ln-single">1570</td><td>                                    object,</td></tr>
+<tr class="lf-code-row" data-line="1571"><td class="lf-ln lf-ln-single">1571</td><td>                                    &amp;source.predicate,</td></tr>
+<tr class="lf-code-row" data-line="1572"><td class="lf-ln lf-ln-single">1572</td><td>                                    Asker::SourceNotKept,</td></tr>
+<tr class="lf-code-row" data-line="1573"><td class="lf-ln lf-ln-single">1573</td><td>                                )</td></tr>
+<tr class="lf-code-row" data-line="1574"><td class="lf-ln lf-ln-single">1574</td><td>                            })</td></tr>
+<tr class="lf-code-row" data-line="1575"><td class="lf-ln lf-ln-single">1575</td><td>                            .collect();</td></tr>
+<tr class="lf-code-row" data-line="1576"><td class="lf-ln lf-ln-single">1576</td><td>                    }</td></tr>
+<tr class="lf-code-row" data-line="1577"><td class="lf-ln lf-ln-single">1577</td><td>                    Some(SelectionDomain::LibraryTop(source)) =&gt; {</td></tr>
+<tr class="lf-code-row" data-line="1578"><td class="lf-ln lf-ln-single">1578</td><td>                        // A resampled inspected prefix holds different cards:</td></tr>
+<tr class="lf-code-row" data-line="1579"><td class="lf-ln lf-ln-single">1579</td><td>                        // re-read which qualify, declining when none does.</td></tr>
+<tr class="lf-code-row" data-line="1580"><td class="lf-ln lf-ln-single">1580</td><td>                        rebind(pool.iter_mut(), &amp;rebinding.objects);</td></tr>
+<tr class="lf-code-row" data-line="1581"><td class="lf-ln lf-ln-single">1581</td><td>                        *candidates = pool</td></tr>
+<tr class="lf-code-row" data-line="1582"><td class="lf-ln lf-ln-single">1582</td><td>                            .iter()</td></tr>
+<tr class="lf-code-row" data-line="1583"><td class="lf-ln lf-ln-single">1583</td><td>                            .copied()</td></tr>
+<tr class="lf-code-row" data-line="1584"><td class="lf-ln lf-ln-single">1584</td><td>                            .filter(|&amp;object| {</td></tr>
+<tr class="lf-code-row" data-line="1585"><td class="lf-ln lf-ln-single">1585</td><td>                                self.object_matches_predicate(</td></tr>
+<tr class="lf-code-row" data-line="1586"><td class="lf-ln lf-ln-single">1586</td><td>                                    object,</td></tr>
+<tr class="lf-code-row" data-line="1587"><td class="lf-ln lf-ln-single">1587</td><td>                                    &amp;source.predicate,</td></tr>
+<tr class="lf-code-row" data-line="1588"><td class="lf-ln lf-ln-single">1588</td><td>                                    Asker::SourceNotKept,</td></tr>
+<tr class="lf-code-row" data-line="1589"><td class="lf-ln lf-ln-single">1589</td><td>                                )</td></tr>
+<tr class="lf-code-row" data-line="1590"><td class="lf-ln lf-ln-single">1590</td><td>                            })</td></tr>
+<tr class="lf-code-row" data-line="1591"><td class="lf-ln lf-ln-single">1591</td><td>                            .collect();</td></tr>
+<tr class="lf-code-row" data-line="1592"><td class="lf-ln lf-ln-single">1592</td><td>                        *min = (*min).min(candidates.len());</td></tr>
+<tr class="lf-code-row" data-line="1593"><td class="lf-ln lf-ln-single">1593</td><td>                    }</td></tr>
+<tr class="lf-code-row" data-line="1594"><td class="lf-ln lf-ln-single">1594</td><td>                    _ =&gt; {</td></tr>
+<tr class="lf-code-row" data-line="1595"><td class="lf-ln lf-ln-single">1595</td><td>                        rebind(pool.iter_mut(), &amp;rebinding.objects);</td></tr>
+<tr class="lf-code-row" data-line="1596"><td class="lf-ln lf-ln-single">1596</td><td>                        rebind(candidates.iter_mut(), &amp;rebinding.objects);</td></tr>
+<tr class="lf-code-row" data-line="1597"><td class="lf-ln lf-ln-single">1597</td><td>                    }</td></tr>
+<tr class="lf-code-row" data-line="1598"><td class="lf-ln lf-ln-single">1598</td><td>                }</td></tr>
+<tr class="lf-code-row" data-line="1599"><td class="lf-ln lf-ln-single">1599</td><td>            }</td></tr>
+</tbody></table></div></div>
+
+<h2>Card-coverage checks</h2>
+<ol>
+<li><strong>Outward contracts.</strong> The serialized decision changed only
+for library looks: <code>inspected</code> was replaced by
+<code>from: {"library_top": …}</code>. <code>inspected</code> had not shipped,
+and no LibraryTop digest receipt failed. Search digests are byte-identical. No
+v11 column, learning token, Command or Academy prompt changed in this pass.
+The rules about viewer privacy are unchanged. The sampler pins the looked-at
+prefix through <code>remember_library_objects</code>, and visible cards show
+the pool only to the looker.</li>
+<li><strong>Inward composability.</strong> Both variants share
+<code>ZoneSelection</code>. The engine has no card-specific dispatch, and no
+option was added that lacks a card using it. Loot, Thirst for Discovery,
+Witness the Future and Wandering Mind all use the same path.</li>
+<li><strong>Borrowed mechanisms.</strong> The design matches XMage's
+<code>LookLibraryAndPickControllerEffect</code> and Phase's
+<code>dig</code>, where the look is a domain and the take and rest are
+ordinary moves. Neither engine re-samples hidden cards, so the
+<code>LibraryTop</code> re-read has no precedent there. Its directed test is
+the evidence for it.</li>
+<li><strong>Simplification.</strong> The pass removed <code>inspected</code>,
+the reader fallbacks and the duplicate <code>max_mv</code> filter, and found
+no leftover scaffolding. N2 (an unreachable branch in
+<code>reorder_library_cards</code>) stays dropped.</li>
+<li><strong>Workspace checks.</strong> These are recorded at
+<code>03c6b6a95</code> (above). None are stale.</li>
+</ol>
 
 <h2>Findings</h2>
 
-<div class="lf-decision" data-decision-id="f1">
-  <div class="lf-decision-head">
-    <span class="lf-decision-title">1. The clock_readings rename still needs its landing place chosen</span>
-    <span class="lf-decision-rec">Recommended: Fix here</span>
-  </div>
-  <div class="lf-decision-body">
-<p>Unchanged from the last three reviews, and not something another build pass can settle. PR #708
-is open and publishes <code>RolloutBatch.own_turn_rounds</code>; this branch renames it to
-<code>clock_readings</code> and records it in <code>tests/public_api.json</code>. The order of merges decides
-whether a published name needs a deprecated alias for a release (question 1). Irreversible once
-#708 ships alone.</p>
-</div>
-  <div data-choice="f1" data-label="1. The clock_readings rename still needs its landing place chosen">
-    <button type="button" data-value="Fix here">Fix here</button>
-    <button type="button" data-value="File Task">File Task</button>
-    <button type="button" data-value="Drop">Drop</button>
-  </div>
-</div>
+<p>None for this Task.</p>
 
-
-<h2>Notes (no change asked)</h2>
-
+<h3>Notes (not this work)</h3>
 <ul>
-<li><strong>F. The probe's filter constants.</strong> <code>FILTER_FRACTION = 0.25</code> and <code>FILTER_FLOOR = 0.01</code>
-in the probe equal <code>1 - advantage_quantile</code> and <code>min_advantage</code> in the arms' learning settings,
-and the docs say so. If an arm ever changes either, the measured scale describes a different kept
-set. No arm does; leave until one does, then pass the arm's learning settings to
-<code>filter_replay</code>.</li>
-<li><strong>G. Which side of 1 the scales fall on.</strong> The four provisional entries (0.35 to 0.55)
-came from the whole-batch noise model. The kept rows are chosen for a large
-<code>decision-0.50</code> magnitude, which pushes the kept-row ratio up; the small Elemental fixture in
-the docs prints 1.47. Measured values above 1 on the parent would not be an error. The comment
-and report already require replacing all four at the launching commit; nothing in the file
-stops a Wave 2 launch with the provisional values, and I would not add a guard for one
-researcher.</li>
-<li><strong>H. Trace names round to two decimals.</strong> <code>trace_name</code> formats lambda as
-<code>.2f</code>; two lambdas closer than 0.01 would share a key. No compared trace is.</li>
-<li><strong>I. One key is scaled, its sibling is not.</strong> <code>actor_advantage_abs_mean</code> includes
-<code>advantage_scale</code>; <code>advantage_abs_mean</code> does not. They differ in rows as well, the doc says
-both, and the chart title names the actor. A <code>scaled_</code> prefix would be more literal; not worth
-a pass, and the key freezes with the first launched run.</li>
-<li>Earlier notes A to E (drift seating, second vector loop, experiments importing experiments,
-engine counter grouping, MLX/bf16 on <code>mini-r2</code> unverified) stand as recorded under the plan's
-deferred findings.</li>
+<li><strong>N1, a separate outcome.</strong> Rename
+<code>ActionSpaceKind::LookAndSelect</code> and
+<code>PromptKind::LookAndSelect</code> to a generic selection name, for
+example <code>SelectObjects</code>, keeping the integer 6. The rename touches
+the prompt string Academy reads, <code>manabot/sim/search/flat_mc.py</code>
+and about 30 card tests. This branch did not change that mechanism. The note
+is recorded in <code>scratch/questions.md</code>.</li>
+<li><strong>N3.</strong> The last full <code>verify_plan</code> receipt is for
+<code>03c6b6a95</code>, and no code has changed since then. Syncing
+<code>469207c16</code> from main before landing does not touch this area.</li>
 </ul>
 
 <h2>Questions</h2>
-
-<div data-choice="q1" data-label="1. Where does the clock_readings rename land">
-<p>1. PR #708 publishes <code>own_turn_rounds</code>; this branch renames it. Recommended: (a).</p>
-<button data-value="a">(a) move the rename into #708 before it merges</button>
-<button data-value="b">(b) hold #708 and merge both together</button>
-<button data-value="c">(c) #708 merges as is; add a deprecated own_turn_rounds property here</button>
-</div>
+<ol>
+<li>N1: should a Task be filed for the generic rename of the
+<code>LookAndSelect</code> kind, or should the historical name stay?</li>
+</ol>
 </main>
-<script type="application/json" id="lf-page">{"work":{"kind":"task","issue":"MTG-679"},"directory":"/Users/jack/src/manabot.mtg-679-add-credit-assignment","base":"061d013d973486ec4c2289351eaf60cbb35d8dc4","head":"9bbbf3700","path":"scratch/concept-review.html","build_id":"497573475aa14934","protocol":{"revision":11,"min_revision":10}}</script>
+<script type="application/json" id="lf-page">{"work":{"kind":"task","issue":"MTG-582"},"directory":"/Users/jack/src/manabot.mtg-582-complete-the-50","base":"e07b11726","head":"84575fac0","path":"scratch/concept-review.html","build_id":"b8428ffc7003e857","protocol":{"revision":14,"min_revision":10}}</script>
 <script>
 (function () {
   "use strict";
@@ -1057,7 +1153,7 @@ deferred findings.</li>
     return;
   }
 
-  const pagePath = String(stamp.path || "scratch/page.html");
+  const pagePath = String(stamp.path || ".lf/scratch/page.html");
   const buildId = String(stamp.build_id || "0");
   const work = stamp.work || { kind: "repository" };
   const directory = String(stamp.directory || "");

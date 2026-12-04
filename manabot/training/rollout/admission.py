@@ -11,6 +11,7 @@ import numpy as np
 from numpy.typing import NDArray
 
 from manabot.policy.spans import ObservationSelection
+from manabot.scene.rows import SceneRows
 
 if TYPE_CHECKING:
     from manabot.policy.prepare import Prepared
@@ -19,13 +20,15 @@ if TYPE_CHECKING:
 
 
 class RowPolicy(Protocol):
-    def check_observation(self, obs: ObservationSelection) -> np.ndarray | None: ...
+    def check_observation(
+        self, obs: ObservationSelection | SceneRows
+    ) -> np.ndarray | None: ...
     def prepare(
-        self, obs: ObservationSelection, *, inference: bool = False
+        self, obs: ObservationSelection | SceneRows, *, inference: bool = False
     ) -> Prepared[np.ndarray]: ...
     def prepare_admitted(
         self,
-        obs: ObservationSelection,
+        obs: ObservationSelection | SceneRows,
         *,
         needs: np.ndarray | None = None,
     ) -> Prepared[np.ndarray]: ...

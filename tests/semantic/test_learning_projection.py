@@ -150,7 +150,9 @@ def test_tokens_are_the_engine_definition_without_identity_or_printed_text() -> 
         )
     bolt = _card_tokens(pack, _row(pack, "Igneous Inspiration"))
     assert _variant("Effect::DealDamage") in bolt
-    assert _variant("TargetSpec::AnyTarget") in bolt
+    assert (TOKEN_KINDS["structure"], token_value("TargetSpec")) in bolt
+    assert (TOKEN_KINDS["field"], token_value("players")) in bolt
+    assert _variant("ZoneType::Battlefield") in bolt
     assert (TOKEN_KINDS["integer"], 3) in bolt
 
 

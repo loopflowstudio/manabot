@@ -10,8 +10,9 @@ use crate::{
         statics::{Asker, Characteristics},
     },
     state::{
-        ability::{Ability, TriggerCondition},
+        ability::{Ability, TargetSpec, TriggerCondition},
         card::{Keyword, StateBasedAction, StaticAbility},
+        effect::Modification,
         game_object::{ObjectId, ObjectKind, PermanentId, PlayerId},
         permanent::CounterKind,
         stack_object::StackObject,
@@ -447,6 +448,19 @@ impl Game {
         })
     }
 
+    /// Whether an Aura with `enchant`, controlled by `controller`, can
+    /// enchant `player` (CR 303.4, 702.5d); protection from everything
+    /// forbids it (CR 702.16j).
+    pub(crate) fn can_enchant_player(
+        &self,
+        player: PlayerId,
+        enchant: &TargetSpec,
+        controller: PlayerId,
+    ) -> bool {
+        !self.player_has(player, &Modification::ProtectionFromEverything)
+            && enchant.matches_player(controller, player)
+    }
+
     /// Whether something that is an Aura now (its layered `view`) is
     /// unattached, attached to itself or to an object its enchant ability
     /// doesn't allow, has lost that ability, or is also a creature
@@ -471,6 +485,9 @@ impl Game {
         let Some(enchant) = enchant else {
             return true;
         };
+        if let Some(player) = permanent.attached_player() {
+            return !self.can_enchant_player(player, enchant, permanent.controller);
+        }
         !self.attached_permanent(aura).is_some_and(|object| {
             object != aura
                 && !self.protected_from_permanent(object, aura)

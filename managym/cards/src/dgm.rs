@@ -39,11 +39,7 @@ fn mazes_end() -> CardDefinition {
                             vec![Effect::put_onto_battlefield(ObjectSelector::Selected, false)],
                         ),
                         Effect::If {
-                            condition: Condition::ControlsAtLeast {
-                                count: 10,
-                                predicate: CardPredicate::subtype("Gate"),
-                                distinct_names: true,
-                            },
+                            condition: Condition::ControlsDistinctNamesAtLeast { count: 10, predicate: CardPredicate::subtype("Gate") },
                             then: vec![Effect::WinGame],
                             otherwise: vec![],
                         },
@@ -72,7 +68,7 @@ fn unflinching_courage() -> CardDefinition {
                     Modification::pump(2, 2),
                 ],
             )],
-            spell_effects: vec![Effect::enchant(TargetSpec::Creature)],
+            spell_effects: vec![Effect::enchant(TargetSpec::creature())],
             name: "Unflinching Courage".into(),
             types: CardTypes::new([CardType::Enchantment]),
             subtypes: vec!["Aura".into()],
@@ -104,7 +100,10 @@ fn melek_izzet_paragon() -> CardDefinition {
             toughness: Some(4),
             statics: vec![
                 StaticAbility::RevealLibraryTop,
-                StaticAbility::CastFromLibraryTop(CardPredicate::instant_or_sorcery()),
+                StaticAbility::CastFromLibraryTop {
+                    predicate: CardPredicate::instant_or_sorcery(),
+                    once_each_turn: false,
+                },
             ],
             abilities: vec![Ability::Triggered {
                 condition: TriggerCondition::FromZone {

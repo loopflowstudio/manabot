@@ -2,7 +2,7 @@
 use managym_state::effect::Modification;
 use managym_state::{
     ability::{
-        Ability, Actor, Condition, Effect, EffectValue, ObjectSelector, PaymentCost,
+        Ability, Actor, CompareOp, Condition, Effect, EffectValue, ObjectSelector, PaymentCost,
         PlayerSelector, TargetSpec, TriggerCondition, TurnCount, TurnStep,
     },
     card::{
@@ -56,7 +56,11 @@ fn bakersbane_duo() -> CardDefinition {
 }
 
 fn lunar_convocation() -> CardDefinition {
-    let you_did = |count| Condition::this_turn_at_least(PlayerSelector::You, count, 1);
+    let you_did = |quantity| Condition::Compare {
+        left: Box::new(EffectValue::this_turn_count(PlayerSelector::You, quantity)),
+        op: CompareOp::Gt,
+        right: Box::new(EffectValue::Fixed(0)),
+    };
     let gained = || you_did(TurnCount::LifeGained);
     let end_step = |condition, effect| Ability::Triggered {
         condition: TriggerCondition::beginning_of(TurnStep::End, Actor::You),
@@ -102,7 +106,7 @@ fn savor() -> CardDefinition {
             types: CardTypes::new([CardType::Instant]),
             spell_effects: vec![
                 Effect::until_end_of_turn(
-                    ObjectSelector::Target(TargetSpec::Creature),
+                    ObjectSelector::Target(TargetSpec::creature()),
                     Modification::pump(-2, -2),
                 ),
                 Effect::create_tokens("token.food", 1),
@@ -152,12 +156,10 @@ fn feed_the_cycle() -> CardDefinition {
                 PaymentCost::Mana(ManaCost::parse("{B}")),
             ]))],
             spell_effects: vec![Effect::destroy(ObjectSelector::Target(
-                TargetSpec::Permanent {
-                    predicate: CardPredicate {
-                        card_types_any: vec![CardType::Creature, CardType::Planeswalker],
-                        ..Default::default()
-                    },
-                },
+                TargetSpec::permanent(CardPredicate {
+                    card_types_any: vec![CardType::Creature, CardType::Planeswalker],
+                    ..Default::default()
+                }),
             ))],
             text_box: text_box.into(),
             ..Default::default()

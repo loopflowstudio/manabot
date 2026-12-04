@@ -18,6 +18,6 @@
             graph: engine-optimization
             description: Branch regressed bench_steps/bench_search or a new card's stress state scales superlinearly
     - compress
-    - pr-publish
+    - review-and-publish
     - interactive: ship-review
 - graph: deliver

@@ -2,7 +2,7 @@ use smallvec::SmallVec;
 
 use super::{
     card::{ActivatedAbilityDefinition, Keyword},
-    game_object::{Object, ObjectId, PlayerId, PublicId},
+    game_object::{AttachmentTarget, Object, ObjectId, PlayerId, PublicId},
 };
 
 /// Counter kinds the engine knows (CR 122). A new kind is one variant here.
@@ -59,6 +59,22 @@ pub enum CounterKind {
     Manifestation,
     /// No rules meaning of its own; cards count it (Edgar Markov's Coffin).
     Bloodline,
+    /// No rules meaning of its own; cards count it (Faithbound Judge,
+    /// Sinner's Judgment).
+    Judgment,
+    /// No rules meaning of its own; cards count it (Soulcipher Board).
+    Omen,
+    /// No rules meaning of its own; Toxrill shrinks creatures by it.
+    Slime,
+    /// No rules meaning of its own; Grolnok lets its controller play the
+    /// exiled cards they own that have one.
+    Croak,
+    /// No rules meaning of its own; Investigator's Journal removes it to draw.
+    Suspect,
+    /// No rules meaning of its own; Wedding Announcement counts it.
+    Invitation,
+    /// Vanishing (CR 702.63a) puts, removes and counts these.
+    Time,
 }
 
 impl CounterKind {
@@ -93,6 +109,13 @@ impl CounterKind {
             CounterKind::Charge => "charge",
             CounterKind::Stash => "stash",
             CounterKind::Bloodline => "bloodline",
+            CounterKind::Judgment => "judgment",
+            CounterKind::Omen => "omen",
+            CounterKind::Slime => "slime",
+            CounterKind::Croak => "croak",
+            CounterKind::Suspect => "suspect",
+            CounterKind::Invitation => "invitation",
+            CounterKind::Time => "time",
         }
     }
 
@@ -104,7 +127,7 @@ impl CounterKind {
         }
     }
 
-    pub const ALL: [CounterKind; 28] = [
+    pub const ALL: [CounterKind; 35] = [
         CounterKind::PlusOnePlusOne,
         CounterKind::Stun,
         CounterKind::Fire,
@@ -133,6 +156,13 @@ impl CounterKind {
         CounterKind::Fellowship,
         CounterKind::Manifestation,
         CounterKind::Bloodline,
+        CounterKind::Judgment,
+        CounterKind::Omen,
+        CounterKind::Slime,
+        CounterKind::Croak,
+        CounterKind::Suspect,
+        CounterKind::Invitation,
+        CounterKind::Time,
     ];
 }
 
@@ -231,6 +261,7 @@ pub enum EntryChoice {
     CreatureType(String),
     CardName(String),
     Opponent(PlayerId),
+    Number(u32),
 }
 
 /// Damage that still matters after marked damage is removed.
@@ -326,11 +357,11 @@ pub struct Permanent {
     /// Present only when a spell resolved into this permanent. Forks share it.
     #[serde(flatten, serialize_with = "serialize_spell_entry")]
     pub spell_entry: Option<std::sync::Arc<SpellEntry>>,
-    /// The exact object this Equipment is attached to (CR 301.5). State-based
-    /// actions clear it once that object is gone or no longer a creature.
+    /// What this Aura or Equipment is attached to (CR 301.5, 303.4).
+    /// State-based actions clear or settle it once that is no longer legal.
     #[serde(skip_serializing_if = "Option::is_none")]
     #[serde(serialize_with = "crate::game_object::exact")]
-    pub attached_to: Option<ObjectId>,
+    pub attached_to: Option<AttachmentTarget>,
     /// Once-per-object abilities (indices into the effective activated
     /// abilities) this object has activated; a new object starts fresh
     /// (CR 400.7).
@@ -345,6 +376,16 @@ pub struct Permanent {
 }
 
 impl Permanent {
+    /// The exact object this Aura or Equipment is attached to, if any.
+    pub fn attached_object(&self) -> Option<ObjectId> {
+        self.attached_to.and_then(AttachmentTarget::object)
+    }
+
+    /// The player this Aura enchants, if any (CR 303.4, 702.5d).
+    pub fn attached_player(&self) -> Option<PlayerId> {
+        self.attached_to.and_then(AttachmentTarget::player)
+    }
+
     pub fn entered_this_turn(&self, turn: u32) -> bool {
         turn != 0 && self.entry_turn == turn
     }

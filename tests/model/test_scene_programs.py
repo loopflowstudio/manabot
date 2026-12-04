@@ -1,0 +1,385 @@
+"""What a target can read from the program containing its instruction."""
+
+from contextlib import closing
+from dataclasses import replace
+from unittest.mock import patch
+
+import pytest
+import torch
+
+from manabot.backends.torch.arrays import on_device
+from manabot.backends.torch.scene_policy import ScenePolicy, message_weights
+from manabot.scene.config import Encoder
+from manabot.scene.input import ProgramRanges, SceneInput
+from manabot.scene.rows import PackedScenes, SceneRows
+from manabot.semantic.learning import TOKEN_KINDS
+from manabot.verify.scene_modes import AZULA, announce, choices, choose, pay
+from manabot.verify.text_observation import priority_root
+import managym
+from managym._managym import _scene as observe
+from tests.fixtures.scene_nodes import enable_messages, focused_target, offer_edges
+
+
+@pytest.mark.parametrize("encoder", ["transformer", "gru", "separate-gru"])
+def test_span_reads_the_preceding_context_only_in_contextual_encoders(
+    encoder: Encoder,
+) -> None:
+    torch.manual_seed(609)
+    model = ScenePolicy(32, 4, depth=3, encoder=encoder).eval()
+    kind = TOKEN_KINDS["integer"]
+    tail = ((kind, 2), (kind, 3), (kind, 4))
+    left, right = ((kind, 1), *tail), ((kind, -1), *tail)
+    text = ProgramRanges(encoder, model.vocabulary)
+    whole = text.reference(left)
+    assert text.reference(left, (0, len(left))) == whole
+    spans = [text.reference(program, (1, 4)) for program in (left, right)]
+    short = text.reference(tail[:2])
+    table = text.table(torch.from_numpy)
+    assert bool(table.buckets) == (encoder == "transformer")
+    assert (table.gru_gather is None) == (encoder == "transformer")
+    result = model.encode_programs(table)
+    if encoder == "separate-gru":
+        assert spans[0] == spans[1]
+    else:
+        assert not torch.allclose(result[spans[0]], result[spans[1]])
+        # The first word is outside the span but influences the pooled state.
+        table = table._replace(numbers=table.numbers.detach().requires_grad_())
+        (grad,) = torch.autograd.grad(
+            model.encode_programs(table)[spans[0]].sum(), table.numbers
+        )
+        assert grad[0] != 0
+    tokens = model.words(table.words) + model.number(table.numbers[:, None])
+    selected = table.pool_tokens[table.pool_rows == short]
+    torch.testing.assert_close(result[short], tokens[selected].sum(0))
+    assert torch.count_nonzero(result[0]) == 0
+
+
+def test_live_target_offers_read_context_from_the_holders_program() -> None:
+    env = priority_root((AZULA.name,), AZULA.lands + ("Gray Ogre", "Hill Giant"))
+    announce(env, AZULA)
+    native = observe(env)
+    with torch.random.fork_rng(devices=[]):
+        torch.manual_seed(609)
+        model = ScenePolicy(32, 4, depth=1).eval()
+    scene = model.prepare(native)
+    assert len(scene.actions) == 2
+    assert scene.edge_source[scene.offer_edges].tolist() == [native.ask.holder] * 2
+    (span,) = scene.edge_span[scene.offer_edges].unique()
+    table = scene.programs
+    span_tokens = table.pool_tokens[table.pool_rows == span]
+    assert len(span_tokens) == native.ask.span.end - native.ask.span.start
+    before_span = span_tokens[0] - 1
+    holder_rows = scene.node_text[scene.text_node == native.ask.holder]
+    assert torch.any(
+        (table.pool_tokens == before_span) & torch.isin(table.pool_rows, holder_rows)
+    )
+    table = table._replace(numbers=table.numbers.detach().requires_grad_())
+    states = model.encode_scenes([scene], model.encode_programs(table))[0]
+    (grad,) = torch.autograd.grad(
+        states.bindings[scene.offer_edges, 0].sum(), table.numbers
+    )
+    assert grad[before_span] != 0
+
+
+def test_definition_references_use_printed_content_in_contextual_spans() -> None:
+    model = ScenePolicy(32, 4, depth=1)
+    vocabulary = model.vocabulary
+    catalog = managym.catalog_tokens()
+    hare = catalog["registry_names"].index("Hare Apparent")
+    hare_reference = (TOKEN_KINDS["definition_ref"], hare)
+    marker = (hare_reference[0], 0)
+    expanded_hare = vocabulary.expand_word(hare_reference)
+    assert hare_reference in {
+        word for text in vocabulary.printed[hare] for word in text
+    }
+    assert expanded_hare.count(marker) == 1 and len(expanded_hare) > 2
+    assert all(kind != marker[0] or value == 0 for kind, value in expanded_hare)
+
+    # Exercise a printing introduced by a runtime instruction, with an
+    # unrelated catalog row inserted before it and its reference remapped.
+    body = tuple((TOKEN_KINDS["integer"], n) for n in (2, 3, 4))
+    prefix, suffix = (TOKEN_KINDS["integer"], 1), (TOKEN_KINDS["integer"], 5)
+    results = []
+    for definitions in (((body,),), (((suffix,),), (body,))):
+        current = replace(vocabulary, printed=definitions)
+        ranges = ProgramRanges("gru", current)
+        runtime = (prefix, (marker[0], len(definitions) - 1), suffix)
+        referenced = ranges.reference(runtime, (1, 2))
+        assert referenced == ranges.reference((prefix, *body, suffix), (1, 4))
+        assert ranges.reference(runtime, (2, 3)) == ranges.reference(
+            (prefix, *body, suffix), (4, 5)
+        )
+        table = ranges.table(torch.from_numpy)
+        results.append(model.encode_programs(table)[referenced])
+        (gradient,) = torch.autograd.grad(results[-1][0], model.number.weight)
+        assert gradient.count_nonzero()
+    torch.testing.assert_close(*results, atol=0, rtol=0)
+
+
+def test_node_normalization_keeps_printed_live_text_and_columns_separate() -> None:
+    env = priority_root(("Opt",), ("Island", "Hill Giant"))
+    policy = ScenePolicy(32, 4, depth=1)
+    scene = policy.prepare(observe(env))
+    programs = policy.encode_programs(scene.programs)
+    empty = replace(scene, node_text=scene.node_text[:0], text_node=scene.text_node[:0])
+    references = scene.printed_text[scene.printed_text != 0].unique()[:2]
+    one = replace(
+        empty,
+        node_text=references[:1],
+        text_node=torch.tensor([scene.turn]),
+    )
+    many = replace(
+        one, node_text=references, text_node=one.text_node.repeat(len(references))
+    )
+
+    def text_stream(scene: SceneInput[torch.Tensor]) -> torch.Tensor:
+        text = programs.new_zeros((len(scene.node_kind), programs.shape[-1]))
+        return policy.text_norm(
+            text.index_add(0, scene.text_node, programs[scene.node_text])
+        )
+
+    baseline = policy.encode_nodes(empty, programs)
+    assert not text_stream(empty).count_nonzero()
+    assert not torch.allclose(text_stream(one), text_stream(many))
+    for supplied in (one, many):
+        torch.testing.assert_close(
+            policy.encode_nodes(supplied, programs) - baseline,
+            text_stream(supplied),
+            atol=5e-7,
+            rtol=1e-5,
+        )
+    printed = replace(empty, printed_text=torch.zeros_like(scene.printed_text))
+    torch.testing.assert_close(
+        baseline - policy.encode_nodes(printed, programs),
+        policy.printed_norm(programs[scene.printed_text]),
+        atol=5e-7,
+        rtol=1e-5,
+    )
+
+
+def test_owner_and_controller_columns_reach_the_scorer() -> None:
+    env = priority_root(
+        ("Unsummon",), ("Island", "Hill Giant"), opponent=("Gray Ogre",)
+    )
+    choose(env, "(Unsummon)")
+    native = observe(env)
+    target = focused_target(offer_edges(native)[0])
+    packed = PackedScenes.from_scenes([native])
+    node = packed.nodes[target]
+    torch.manual_seed(609)
+    model = ScenePolicy(32, 4, depth=2).eval()
+    layout = model.vocabulary.column_kinds[node["kind"], node["value"]]
+    cases = [packed.row(0)]
+    for column in ("viewer_owns", "viewer_controls"):
+        index = node["value_start"] + next(
+            i for i, field in enumerate(layout) if field.name == column
+        )
+        values = packed.values.copy()
+        values[index] = 1 - values[index]
+        cases.append(replace(packed, values=values).row(0))
+    base, owner, controller = model.prepare_many(cases)
+    (logits, value), *alternatives = model.forward_many([base, owner, controller])
+    for alternative_logits, alternative_value in alternatives:
+        assert not torch.allclose(logits, alternative_logits, atol=1e-7, rtol=0)
+        assert not torch.allclose(value, alternative_value, atol=1e-7, rtol=0)
+
+
+def test_card_bank_reuses_inference_states_and_refreshes_after_weight_changes() -> None:
+    env = priority_root(("Unsummon", "Opt"), ("Island", "Hill Giant"))
+    with torch.random.fork_rng(devices=[]):
+        torch.manual_seed(609)
+        model = ScenePolicy(32, 4, depth=1, encoder="transformer").eval()
+    rows = SceneRows.from_scene(observe(env), 64)
+
+    with (
+        closing(model.scene_inference()) as inference,
+        patch.object(
+            model, "encode_program_tokens", wraps=model.encode_program_tokens
+        ) as encode,
+    ):
+        cold = inference.evaluate_rows(rows)
+        assert encode.call_count == 2
+        torch.testing.assert_close(inference.evaluate_rows(rows), cold)
+        assert encode.call_count == 3
+
+    with torch.no_grad():
+        model.transformer[0].linear2.bias[0].add_(2)
+        inputs = on_device(model.prepare(rows, inference=True), "cpu")
+        updated = model.forward_distribution(inputs)
+    assert not torch.allclose(updated[0][inputs.legal], cold[0][inputs.legal])
+
+    differentiated = model.forward_distribution(inputs)
+    torch.testing.assert_close(differentiated, updated, atol=2e-6, rtol=1e-5)
+    (gradient,) = torch.autograd.grad(
+        differentiated[1], model.transformer[0].linear1.weight
+    )
+    assert gradient.count_nonzero()
+
+
+@pytest.mark.parametrize("encoder", ["transformer", "gru"])
+def test_batch_shares_printed_text_and_preserves_logits_and_gradients(
+    encoder: Encoder,
+) -> None:
+    model = ScenePolicy(32, 4, depth=3, encoder=encoder).eval()
+    for block in model.blocks:
+        assert not block.forward_message.weight.count_nonzero()
+        assert not block.reverse_message.weight.count_nonzero()
+    enable_messages(model)
+    env = priority_root(("Unsummon", "Unsummon"), ("Island", "Island", "Hill Giant"))
+    before = observe(env)
+    choose(env, "(Unsummon)")
+    choose(env, "(Hill Giant)")
+    pay(env)
+    # The active priority question joins the pending spell to Turn.
+    # The cast and pass read the same Turn as the reverse message.
+    after = observe(env)
+    choose(env, "(Unsummon)")
+    targeting = observe(env)
+    smaller = observe(priority_root(("Forest",), ()))
+    assert len(smaller.nodes) != len(after.nodes)
+    native = [before, after, targeting, smaller]
+    scalar = [model.prepare(scene) for scene in native]
+    together = model.prepare_many(native)
+    assert together[0].programs is together[1].programs
+    assert len(together[0].programs.words) < sum(
+        len(scene.programs.words) for scene in scalar
+    )
+    separate = [model(scene) for scene in scalar]
+    batched = model.forward_many(together)
+    torch.testing.assert_close(batched, separate, atol=2e-6, rtol=1e-5)
+
+    def derivative(
+        outputs: list[tuple[torch.Tensor, torch.Tensor]],
+    ) -> tuple[torch.Tensor, ...]:
+        objective = torch.stack(
+            [
+                (logits * torch.arange(1, len(logits) + 1)).sum() + value
+                for logits, value in outputs
+            ]
+        ).sum()
+        weights = [model.words.weight]
+        for block in model.blocks:
+            weights.extend(
+                (
+                    block.source.weight,
+                    block.target.weight,
+                    block.binding.weight,
+                    block.forward_message.weight,
+                    block.reverse_message.weight,
+                )
+            )
+        grads = torch.autograd.grad(objective, weights)
+        assert grads[0].count_nonzero()
+        assert all(
+            any(g.count_nonzero() for g in grads[index::5]) for index in range(1, 6)
+        )
+        return grads
+
+    torch.testing.assert_close(
+        derivative(batched), derivative(separate), atol=2e-6, rtol=1e-5
+    )
+
+
+def test_messages_scale_with_the_sending_endpoints_count() -> None:
+    env = priority_root(("Opt",), ("Island",))
+    choose(env, "(Opt)")
+    pay(env)
+    policy = ScenePolicy(32, 4, depth=1).eval()
+    enable_messages(policy)
+    with torch.no_grad():
+        policy.blocks[0].output.weight.zero_()
+    scene = policy.prepare(observe(env))
+    # Isolate the priority question's committed answer to the pending spell.
+    committed = ~scene.edge_offered
+    (source,), (target,) = scene.edge_source[committed], scene.edge_target[committed]
+    counts = scene.node_count.clone()
+    counts[source] = 3
+    counts[target] = 2
+    programs = policy.encode_programs(scene.programs)
+
+    def copies(n: int) -> SceneInput[torch.Tensor]:
+        return replace(
+            scene,
+            edge_source=scene.edge_source[committed].repeat(n),
+            edge_target=scene.edge_target[committed].repeat(n),
+            edge_kind=scene.edge_kind[committed].repeat(n),
+            edge_span=scene.edge_span[committed].repeat(n),
+            edge_label=scene.edge_label[committed].repeat(n),
+            edge_literal=scene.edge_literal[committed].repeat(n),
+            edge_slot=scene.edge_slot[committed].repeat(n),
+            edge_offered=scene.edge_offered[committed].repeat(n),
+            offer_edges=scene.offer_edges[:0],
+            actions=(),
+        )
+
+    weighted, twice, thrice = policy.encode_scenes(
+        [replace(copies(1), node_count=counts), copies(2), copies(3)], programs
+    )
+    torch.testing.assert_close(weighted.nodes[source], twice.nodes[source])
+    torch.testing.assert_close(weighted.nodes[target], thrice.nodes[target])
+    assert not torch.allclose(weighted.nodes[source], thrice.nodes[source])
+    assert not torch.allclose(weighted.nodes[target], twice.nodes[target])
+
+
+def test_wide_offers_have_their_own_incoming_degree() -> None:
+    source = torch.zeros(65, dtype=torch.long)
+    target = torch.ones_like(source)
+    offered = (torch.arange(len(source)) > 0).long()
+    counts = torch.ones(2)
+    expected = torch.tensor([1.0] + [0.125] * 64)[:, None]
+    torch.testing.assert_close(
+        message_weights(target, source, offered, counts), expected
+    )
+    torch.testing.assert_close(
+        message_weights(source, target, offered, counts), expected
+    )
+
+
+def test_priority_pass_self_edge_reaches_the_critic_in_each_block() -> None:
+    env = priority_root(("Opt", "Unsummon"), ("Island", "Hill Giant"))
+    with torch.random.fork_rng(devices=[]):
+        torch.manual_seed(609)
+        model = ScenePolicy(32, 4, depth=3).eval()
+        enable_messages(model)
+    # Isolate the message path from the global attention path.
+    with torch.no_grad():
+        for block in model.blocks:
+            block.output.weight.zero_()
+    scene = model.prepare(observe(env))
+    edge = scene.offer_edges[choices(env).index("Pass priority")]
+    assert scene.edge_source[edge] == scene.edge_target[edge] == scene.turn
+    literals = scene.edge_literal.clone()
+    assert literals[edge] != 0
+    literals[edge] = 0
+    blank = replace(scene, edge_literal=literals)
+    (_, intact), (_, control) = model.forward_many([scene, blank])
+    assert not torch.isclose(intact, control)
+    for grad in torch.autograd.grad(
+        intact - control,
+        [
+            layer.weight
+            for block in model.blocks
+            for layer in (block.forward_message, block.reverse_message)
+        ],
+    ):
+        assert grad.count_nonzero()
+
+
+@pytest.mark.parametrize(("width", "heads"), [(160, 5), (384, 6)])
+def test_scene_trunk_uses_aligned_heads(width: int, heads: int) -> None:
+    policy = ScenePolicy(width, depth=1)
+    assert policy.blocks[0].heads == heads
+
+
+def test_mixed_precision_accumulates_projected_features_at_live_nodes() -> None:
+    env = priority_root(("Opt",), ("Island",))
+    before = observe(env)
+    choose(env, "(Opt)")
+    pay(env)
+    model = ScenePolicy(32, 4, depth=1)
+    batch = model.prepare_many([before, observe(env)])
+    with torch.autocast("cpu", dtype=torch.bfloat16):
+        scores = model.forward_many(batch)
+        loss = sum(logits.sum() + value for logits, value in scores)
+    (grad,) = torch.autograd.grad(loss, model.blocks[0].reverse_message.weight)
+    assert grad.isfinite().all() and grad.count_nonzero()

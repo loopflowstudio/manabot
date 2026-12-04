@@ -4166,7 +4166,8 @@
         "cant_block",
         "cant_attack_or_block",
         "doesnt_untap",
-        "must_attack"
+        "must_attack",
+        "cant_attack_alone"
       ],
       "title": "PermanentRestriction",
       "type": "string"
@@ -4316,6 +4317,13 @@
           "maximum": 4294967295,
           "minimum": 0,
           "title": "Cards From Library To Graveyard",
+          "type": "integer"
+        },
+        "combat_damage_taken": {
+          "default": 0,
+          "maximum": 4294967295,
+          "minimum": 0,
+          "title": "Combat Damage Taken",
           "type": "integer"
         },
         "creatures_died": {

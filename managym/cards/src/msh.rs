@@ -112,7 +112,7 @@ fn construct_a_cosmic_cube() -> CardDefinition {
                         Effect::if_you_do(vec![Effect::WhenYouDo {
                             x: None,
                             effects: vec![Effect::ControlPlayer {
-                                what: ObjectSelector::Target(TargetSpec::Opponent),
+                                what: ObjectSelector::Target(TargetSpec::opponent()),
                                 duration: PlayerControlDuration::NextTurn,
                             }],
                         }]),

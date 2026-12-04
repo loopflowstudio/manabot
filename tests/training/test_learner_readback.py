@@ -339,6 +339,9 @@ def test_rejected_teacher_keeps_its_logits_in_the_incident(
     learning = DampedPolicyLearning(
         gradient="damped_policy",
         filter_scope="actor",
+        # Keep the first chunk eligible regardless of the rollout advantages.
+        advantage_quantile=0,
+        min_advantage=0,
         epochs=2,
         kickstart=Kickstart(policy_weight=0.2, fade_updates=10),
     )
