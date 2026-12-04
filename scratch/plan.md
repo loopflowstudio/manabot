@@ -1447,6 +1447,35 @@ Both Citadel rejection fixtures expanded 207 states and hit 120 memoized failure
 
 **Disposition.** Reverted the trial. Both curated controls used more instructions in both run orders, even though the 32-Clone decision became cheaper. The comparison does not attribute the extra instructions to a particular function. The retained `managym` tree matches the pass start exactly. The pass verifier against `0e4dd93ee` selected no checks for the remaining three scratch files (0.24s). Retained cold priority still takes 2.69× the instructions to double from 16 to 32 ready Clones. Performance review can use the two executables' source revisions and the `bench_steps`, `bench_search` and `bench_states` examples to judge the trade-off before proposing another engine edit. Full debug Rust, the CI Engine Budget and Academy end-to-end remain deferred to CI.
 
+#### Performance review after Slice 29 — decision pass 20
+
+Keep the revert. Pass 19 asked whether smaller payment failure keys paid for themselves over a full decision, including preparing the root. Slice 29 answered that question. At 32 ready Clones the trial saved 2.10% of cold priority instructions and 15.01% of allocated bytes. Both curated drivers retired more instructions in both run orders. All 31 Wolfrider work rows and 19 checkpoint records matched, and both failed Citadel payments kept their 120 memo hits. Pass 19 had only measured an isolated key component.
+
+**Independent release comparison.** Review HEAD `98c8ecdb6` has the exact `managym` tree of pass base `0e4dd93ee` (`abe18c90b`). The rejected trial is `531aefec1`. Both builds used the same archive path, M4 Max, rustc 1.98.1, lockfile and default release features. The following counts cover complete uninstrumented processes.
+
+| Driver | Retained → rejected trial, billion instructions | Wall seconds | Behavior |
+|---|---:|---:|---|
+| `bench_steps`, 512 games | 35.829 → 36.077 (+0.69%) | 2.24 → 2.33 | 116,980 steps, digest `14244426205035033196`, zero caps |
+| `bench_search`, 120 decisions | 672.503 → 676.176 (+0.55%) | 41.09 → 54.79 | Identical ordered action counts and three full score digests, 22,720 simulations, zero caps |
+
+Separate running-main-thread CPU profiles reproduced those outputs. Layer evaluation appeared in 21/353 retained and 48/547 trial game samples, and 1,237/7,020 retained and 2,113/11,952 trial search samples. Neither driver sampled the coupled payment search in either build. These profiles leave the trial’s curated increase unattributed. Pass 16 remains the latest comparison with synced main on the 761 identical playouts (+0.58–0.69%).
+
+**Cold Wolfrider priority.** The retained engine reproduced all 15 stock work rows (digest `43c5610d…52f623`) and all nine observation, continuation and capture records (SHA-256 `ba687ce4…e0bdb`). The last measured two-Swamp doubling, from 16 to 32 ready Clones, cost 2.69× the instructions. This review reproduced the increase from 1,413,316 to 3,822,468 allocated bytes, with 17 → 33 board rebuilds. The stock size-64 fixture gave seat 1 priority and offered only pass. It supplies no larger Wolfrider measurement.
+
+At 32 Clones, a profile over 5,600 fresh forks retained two offers, one plan and ordered witness `5339893095597248240`. Of 1,212 running-main-thread samples, 1,161 included `CoupledSearch::visit`. In 161 samples `ManaProducer::begin` cloned a game. In 58 of those it was copying the ordered map of last-known battlefield records. Each sacrifice along this witness leaves one more departure for the next fork to copy. This is a separate copy from the permanent slots in the reverted failure key.
+
+A release probe used native zone moves on the same 32 Clones to obtain their actual departure records. It compared the existing ordered map’s owned values with individually shared `Arc<ObjectLki>` values. The fork chain starts empty, clones the current map, inserts the next record, and keeps all ancestors until the end. The insertion control builds a single map. Both counts include dropping all maps and values. Each cell is the median of 11 batches of 1,000 operations, in calling-thread retired instructions per chain.
+
+| Departures | Insert only, owned → shared | Fork and insert, owned → shared |
+|---:|---:|---:|
+| 8 | 7,290 → 7,207 | 26,008 → 11,043 |
+| 16 | 16,372 → 15,350 | 98,838 → 28,254 |
+| 32 | 34,155 → 31,524 | 386,161 → 80,106 |
+
+This prices the map component. The index by permanent, native transitions, reads and releasing copiable values during play still need a full-engine comparison. The probe preserved key order and the parent value when it cleared a child’s copiable field. This review also passed all 50 manual-payment and 135 VOW debug tests on the retained engine. Full debug Rust, CI Engine Budget and Academy end-to-end remain deferred to CI.
+
+**Iterate on the records copied by payment forks.** In `managym/state/src/game_object.rs`, test sharing the values in `ObjectLkiLog::by_object` across forks. Keep exact object lookup, permanent lookup, ordered iteration and hashing. Exercise `retain_forms` on one sibling while its parent and another sibling retain the original copiable values. Use `managym/examples/bench_states.rs` for the whole cold Wolfrider decision on both land controls and the failed two-Clone payment. Check physical aliases, ordered witnesses, restored receipts, and both curated release drivers with all insertion and read costs included. Keep the change only if the whole decision improves and the curated controls hold. General layer evaluation and other game-history copying remain with `engine-performance`.
+
 ## Build Slices (Mechanism-Ordered, Riskiest First)
 
 ### Slice 1 — done (`f0d85ef17`); see Build progress.

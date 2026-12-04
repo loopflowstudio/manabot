@@ -99,3 +99,5 @@
 - Pass 19 uses the immutable starting board of one coupled search as the reference for its failure keys. The component measurement prepares that board once outside the counter. The implementation comparison must include preparation in every full priority decision.
 
 - Slice 29 compared borrowing already ordered root slots with normalizing both slots at every visit. The curated controls rejected the faster of those trials. Both full-decision measurements include root preparation.
+
+- Pass 20 uses the 8/16/32-Clone series for cold priority. At size 64 the stock recipe gives the opponent priority. The departure-record probe keeps every ancestor alive through the final sacrifice, as the native search does along its first witness.
