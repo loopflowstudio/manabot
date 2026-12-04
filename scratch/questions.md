@@ -127,3 +127,9 @@ report for the run IDs, metrics, and checkpoint pins. Etude confirms
 all rentals deleted. RunPod has a six-hour last-billing-hour settlement
 delay, so the report records the launcher's provisional total for
 reconciliation at ship review.
+
+## Second concept review (realign, 2026-12-03, headless)
+
+- **Disturb mana value is a native legality fix, not only a Scene column.** Fix the shared `CastChoices` read so Void Winnower stops forbidding odd disturb Auras; call out the legality change at ship. Frozen TLA scores stand on their writing revisions.
+- **Inventory gate:** main deck + visible in-game cards; the sideboard never enables itself. Exact reachability passed over for per-decision cost. For ship-review.
+- **Keep the card frame as the private Scene layout** despite the refuted 55% / 1.05× prediction — ship-review decides.
