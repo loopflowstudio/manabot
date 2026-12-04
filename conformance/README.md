@@ -21,9 +21,9 @@ Current-world (w17) corpora with executable consumers:
 
 The `vow-commons` receipts bind the catalog with the Crimson Vow commons,
 slow lands and reprints, and the engine that records combat damage dealt to
-players. The `scene-vow-training-disturb`, `vow-training-disturb`,
-`vow-training-exploit` and `state-triggers` receipts retain their original
-evidence.
+players. The `scene-vow-training-disturb-composed-values`,
+`scene-vow-training-disturb`, `vow-training-disturb`, `vow-training-exploit`
+and `state-triggers` receipts retain their original evidence.
 Match-state hash version 41 covers day or night and the completed turn's
 active seat, casts and player histories, including +1/+1 counters put on
 creatures in the combined engine. The `fra-rules-examples-vow-combined`,

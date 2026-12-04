@@ -3,8 +3,8 @@ use managym_cards_shared::slow_land;
 use managym_state::{
     ability::{
         Ability, Actor, Condition, Effect, EffectValue, ObjectSelector, PaymentCost,
-        PlayerSelector, TargetRequirement, TargetSpec, TriggerCondition, TriggerSubject, TurnCount,
-        TurnStep,
+        PlayerQuantity, PlayerSelector, TargetRequirement, TargetSpec, TriggerCondition,
+        TriggerSubject, TurnCount, TurnStep,
     },
     card::{
         ActivatedAbilityDefinition, AdditionalCost, CardDefinition, CardType, CardTypes, Keyword,
@@ -286,7 +286,10 @@ fn search_party_captain() -> CardDefinition {
             power: Some(2),
             toughness: Some(2),
             statics: vec![StaticAbility::CostsLess {
-                amount: EffectValue::CreaturesAttackedThisTurn,
+                amount: EffectValue::player(
+                    PlayerSelector::You,
+                    PlayerQuantity::CreaturesAttackedThisTurn,
+                ),
                 condition: None,
             }],
             abilities: vec![Ability::enters(vec![Effect::draw_cards(1.into())])],

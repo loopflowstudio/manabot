@@ -49,11 +49,10 @@ fn leonin_vanguard() -> CardDefinition {
             toughness: Some(1),
             abilities: vec![Ability::Triggered {
                 condition: TriggerCondition::beginning_of(TurnStep::Combat, Actor::You),
-                intervening_if: Some(Condition::ControlsAtLeast {
-                    count: 3,
-                    predicate: CardPredicate::creature(),
-                    distinct_names: false,
-                }),
+                intervening_if: Some(Condition::at_least(
+                    ObjectSelector::each_you_control(CardPredicate::creature()).count(),
+                    3,
+                )),
                 effects: vec![
                     Effect::until_end_of_turn(
                         ObjectSelector::This,
@@ -400,11 +399,10 @@ fn kargan_dragonrider() -> CardDefinition {
             toughness: Some(2),
             statics: vec![StaticAbility::continuous(
                 StaticScope::This,
-                Some(Condition::ControlsAtLeast {
-                    distinct_names: false,
-                    count: 1,
-                    predicate: CardPredicate::subtype("Dragon"),
-                }),
+                Some(Condition::at_least(
+                    ObjectSelector::each_you_control(CardPredicate::subtype("Dragon")).count(),
+                    1,
+                )),
                 vec![Modification::AddKeywords(Keywords::of(&[Keyword::Flying]))],
             )],
             text_box: text_box.into(),
@@ -534,10 +532,9 @@ fn lilianas_contract() -> CardDefinition {
                 ]),
                 Ability::Triggered {
                     condition: TriggerCondition::beginning_of(TurnStep::Upkeep, Actor::You),
-                    intervening_if: Some(Condition::ControlsAtLeast {
+                    intervening_if: Some(Condition::ControlsDistinctNamesAtLeast {
                         count: 4,
                         predicate: CardPredicate::subtype("Demon"),
-                        distinct_names: true,
                     }),
                     effects: vec![Effect::WinGame],
                 },

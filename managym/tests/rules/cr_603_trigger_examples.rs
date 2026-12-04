@@ -344,7 +344,9 @@ fn cr_603_10a_dying_artifact_sees_both_creatures_die() {
 #[test]
 fn cr_603_8_empty_hand_triggers_once_and_detects_transient_emptiness() {
     use crate::support::game::force_new_card_in_hand;
-    use managym::state::ability::{CompareOp, Condition, EffectValue};
+    use managym::state::ability::{
+        CompareOp, Condition, EffectValue, PlayerQuantity, PlayerSelector,
+    };
 
     let mut s = five_color_setup(&["Sol Ring", "Day of Judgment"]);
     let artifact = s.force_permanent_on_battlefield(0, "Sol Ring");
@@ -355,7 +357,7 @@ fn cr_603_8_empty_hand_triggers_once_and_detects_transient_emptiness() {
         Ability::Triggered {
             intervening_if: None,
             condition: TriggerCondition::State(Condition::compare(
-                EffectValue::CardsInHand,
+                EffectValue::player(PlayerSelector::You, PlayerQuantity::CardsInHand),
                 CompareOp::Eq,
                 0,
             )),

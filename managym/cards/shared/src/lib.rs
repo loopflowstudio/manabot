@@ -16,6 +16,14 @@ use managym_state::{
     mana::{Mana, ManaCost},
 };
 
+/// Threshold (CR 207.2c) checks the controller's graveyard.
+pub fn threshold() -> Condition {
+    Condition::at_least(
+        ObjectSelector::graveyard(Actor::You, CardPredicate::default()).count(),
+        7,
+    )
+}
+
 /// A Gate of the ten-card cycle: enters tapped and taps for either of its
 /// guild's two colors. The Gatecrash five are filed in `gtc.rs`.
 pub fn guildgate(
@@ -68,11 +76,11 @@ pub fn slow_land(
             name: name.into(),
             types: CardTypes::new([CardType::Land]),
             replacement_effects: vec![ReplacementEffect::EntersTappedUnless(
-                EntryUnless::Condition(Condition::ControlsAtLeast {
-                    distinct_names: false,
-                    count: 2,
-                    predicate: CardPredicate::card_type(CardType::Land),
-                }),
+                EntryUnless::Condition(Condition::at_least(
+                    ObjectSelector::each_you_control(CardPredicate::card_type(CardType::Land))
+                        .count(),
+                    2,
+                )),
             )],
             activated_abilities: vec![ActivatedAbilityDefinition {
                 costs: vec![PaymentCost::source(How::Tapped)],
@@ -154,7 +162,7 @@ pub fn tarmogoyf_printed() -> PrintedCharacteristics {
         subtypes: vec!["Lhurgoyf".into()],
         statics: vec![StaticAbility::cda(vec![Modification::SetBasePt {
             power: Some(card_types.clone()),
-            toughness: Some(EffectValue::Sum(vec![card_types, EffectValue::Fixed(1)])),
+            toughness: Some(card_types.plus(1)),
         }])],
         text_box: "Tarmogoyf's power is equal to the number of card types among cards in all graveyards and its toughness is equal to that number plus 1.".into(),
         ..Default::default()

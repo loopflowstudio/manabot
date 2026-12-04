@@ -5,8 +5,9 @@ use managym_state::{
         Ability, Actor, Aggregate, AttackSize, AttackedKind, CompareOp, Condition, DamageKind,
         DamageRecipientFilter, DayNight, DelayedEvent, DelayedExpiry, DelayedFrequency, Effect,
         EffectValue, Except, LibraryEnd, LinkedExile, Modes, ObjectProperty, ObjectSelector,
-        PaymentCost, Per, PlayWindow, PlayerSelector, Scope, SpellTargetFilter, TargetRelation,
-        TargetRequirement, TargetSpec, TriggerCondition, TriggerSubject, TurnCount, TurnStep,
+        PaymentCost, Per, PlayWindow, PlayerQuantity, PlayerSelector, Scope, SpellTargetFilter,
+        TargetRelation, TargetRequirement, TargetSpec, TriggerCondition, TriggerSubject, TurnCount,
+        TurnStep,
     },
     card::{
         ActivatedAbilityDefinition, ActivationRestrictions, ActivationZone, AdditionalCost,
@@ -699,11 +700,7 @@ fn wolfkin_outcast() -> CardDefinition {
         PrintedCharacteristics {
             statics: vec![StaticAbility::CostsLess {
                 amount: EffectValue::Fixed(2),
-                condition: Some(Condition::ControlsAtLeast {
-                    count: 1,
-                    distinct_names: false,
-                    predicate: wolf_or_werewolf(),
-                }),
+                condition: Some(you_control_at_least(1, wolf_or_werewolf())),
             }],
             ..day_face(
                 "Wolfkin Outcast",
@@ -848,7 +845,7 @@ fn into_the_night() -> CardDefinition {
                     predicate: CardPredicate::default(),
                     max_mana_value: None,
                     min: 0,
-                    max: EffectValue::CardsInHand,
+                    max: EffectValue::player(PlayerSelector::You, PlayerQuantity::CardsInHand),
                     effects: vec![
                         Effect::move_to(ObjectSelector::Selected, ZoneType::Graveyard),
                         Effect::draw_cards(ObjectSelector::Moved.count()),
@@ -1399,7 +1396,9 @@ fn packsong_pup() -> CardDefinition {
                         subject: TriggerSubject::This,
                     },
                     intervening_if: None,
-                    effects: vec![Effect::gain_life(EffectValue::SourcePower)],
+                    effects: vec![Effect::gain_life(
+                        ObjectSelector::This.property(ObjectProperty::Power, Aggregate::Sum),
+                    )],
                 },
             ],
             ..creature(
@@ -1527,11 +1526,7 @@ fn ascendant_packleader() -> CardDefinition {
                 on: EntryScope::This,
                 kind: CounterKind::PlusOnePlusOne,
                 count: 1.into(),
-                condition: Some(Condition::ControlsAtLeast {
-                    distinct_names: false,
-                    count: 1,
-                    predicate: mana_value_four(CardPredicate::permanent()),
-                }),
+                condition: Some(you_control_at_least(1, mana_value_four(CardPredicate::permanent()))),
             }],
             abilities: vec![Ability::Triggered {
                 condition: TriggerCondition::Casts {
@@ -2389,11 +2384,7 @@ fn chill_of_the_grave() -> CardDefinition {
             types: CardTypes::new([CardType::Instant]),
             statics: vec![StaticAbility::CostsLess {
                 amount: 1.into(),
-                condition: Some(Condition::ControlsAtLeast {
-                    count: 1,
-                    distinct_names: false,
-                    predicate: CardPredicate::subtype("Zombie"),
-                }),
+                condition: Some(you_control_at_least(1, CardPredicate::subtype("Zombie"))),
             }],
             spell_effects: vec![
                 Effect::tap(target.clone()),
@@ -2420,14 +2411,13 @@ fn catapult_fodder() -> CardDefinition {
         printed: PrintedCharacteristics {
             abilities: vec![Ability::Triggered {
                 condition: TriggerCondition::beginning_of(TurnStep::Combat, Actor::You),
-                intervening_if: Some(Condition::ControlsAtLeast {
-                    count: 3,
-                    distinct_names: false,
-                    predicate: CardPredicate {
+                intervening_if: Some(you_control_at_least(
+                    3,
+                    CardPredicate {
                         toughness_greater_than_power: true,
                         ..CardPredicate::creature()
                     },
-                }),
+                )),
                 effects: vec![Effect::TransformSource],
             }],
             ..creature("Catapult Fodder", "{2}{B}", &["Zombie"], 1, 5, front)
@@ -2733,11 +2723,7 @@ fn olivia_crimson_bride() -> CardDefinition {
                             ObjectSelector::Moved,
                             Modification::GrantTriggered(Box::new(Ability::Triggered {
                                 condition: TriggerCondition::State(Condition::Not(Box::new(
-                                    Condition::ControlsAtLeast {
-                                        distinct_names: false,
-                                        count: 1,
-                                        predicate: legendary_vampire,
-                                    },
+                                    you_control_at_least(1, legendary_vampire),
                                 ))),
                                 intervening_if: None,
                                 // That battlefield appearance only: once it
@@ -2978,9 +2964,9 @@ fn dominating_vampire() -> CardDefinition {
             toughness: Some(3),
             abilities: vec![Ability::enters(vec![Effect::TargetClause {
                 requirement: TargetRequirement {
-                    max_mana_value: Some(Box::new(EffectValue::BattlefieldMatching {
-                        predicate: vampire(),
-                    })),
+                    max_mana_value: Some(Box::new(
+                        ObjectSelector::each_you_control(vampire()).count(),
+                    )),
                     ..TargetRequirement::one(TargetSpec::Creature)
                 },
                 effects: Effect::gain_control_untap_and_grant_haste(),
@@ -3087,10 +3073,8 @@ fn odric_blood_cursed() -> CardDefinition {
             toughness: Some(3),
             abilities: vec![Ability::enters(vec![Effect::create_tokens(
                 BLOOD,
-                EffectValue::DistinctKeywords {
-                    of: Box::new(ObjectSelector::each_you_control(CardPredicate::creature())),
-                    listed,
-                },
+                ObjectSelector::each_you_control(CardPredicate::creature())
+                    .property(ObjectProperty::Keywords(Some(listed)), Aggregate::Distinct),
             )])],
             text_box: text_box.into(),
             ..Default::default()
@@ -3154,10 +3138,13 @@ fn edgar_charmed_groom() -> CardDefinition {
                     Effect::create_tokens("token.vampire_1_1_wb_lifelink", 1),
                     Effect::put_counters(ObjectSelector::This, CounterKind::Bloodline, 1),
                     Effect::If {
-                        condition: Condition::SourceCountersAtLeast {
-                            kind: CounterKind::Bloodline,
-                            count: 3,
-                        },
+                        condition: Condition::at_least(
+                            ObjectSelector::This.property(
+                                ObjectProperty::Counters(CounterKind::Bloodline),
+                                Aggregate::Sum,
+                            ),
+                            3,
+                        ),
                         then: vec![
                             Effect::RemoveAllCounters {
                                 from: ObjectSelector::This,
@@ -3292,11 +3279,7 @@ fn bloodvial_purveyor() -> CardDefinition {
     );
     // The game has two players, so the defending player is the attacking
     // player's opponent (CR 506.2).
-    let defenders_blood = EffectValue::Objects {
-        of: Box::new(ObjectSelector::each(Scope::OpponentsControl, blood_token())),
-        predicate: None,
-        in_zone: None,
-    };
+    let defenders_blood = ObjectSelector::each(Scope::OpponentsControl, blood_token()).count();
     CardDefinition {
         key: "vow.bloodvial_purveyor",
         scryfall_id: "4889c58b-8b84-42af-a56c-e886655aa997",
@@ -3486,11 +3469,7 @@ fn voldaren_bloodcaster() -> CardDefinition {
                             subject: TriggerSubject::you_control(blood_token()),
                         }),
                     },
-                    intervening_if: Some(Condition::ControlsAtLeast {
-                        distinct_names: false,
-                        count: 5,
-                        predicate: blood_token(),
-                    }),
+                    intervening_if: Some(you_control_at_least(5, blood_token())),
                     effects: vec![Effect::TransformSource],
                 },
             ],
@@ -3706,7 +3685,7 @@ fn olivias_attendants() -> CardDefinition {
             abilities: vec![Ability::Triggered {
                 condition: TriggerCondition::SourceDealsDamage,
                 intervening_if: None,
-                effects: vec![Effect::create_tokens(BLOOD, EffectValue::TriggerDamage)],
+                effects: vec![Effect::create_tokens(BLOOD, EffectValue::TriggeringAmount)],
             }],
             activated_abilities: vec![ActivatedAbilityDefinition {
                 mana_cost: ManaCost::parse("{2}{R}"),
@@ -3874,10 +3853,10 @@ fn bloodtithe_harvester() -> CardDefinition {
     let text_box = format!(
         "When this creature enters, create a Blood token. {BLOOD_REMINDER}\n{{T}}, Sacrifice this creature: Target creature gets -X/-X until end of turn, where X is twice the number of Blood tokens you control. Activate only as a sorcery."
     );
-    let minus_twice_blood = || EffectValue::Scaled {
-        divisor: None,
-        factor: -2,
-        value: Box::new(ObjectSelector::each_you_control(blood_token()).count()),
+    let minus_twice_blood = || {
+        ObjectSelector::each_you_control(blood_token())
+            .count()
+            .times(-2)
     };
     CardDefinition {
         key: "vow.bloodtithe_harvester",
@@ -4127,10 +4106,10 @@ fn bloodsworn_squire() -> CardDefinition {
             power: Some(3),
             toughness: Some(3),
             activated_abilities: vec![bloodsworn_activation(vec![Effect::If {
-                condition: Condition::GraveyardAtLeast {
-                    count: 4,
-                    predicate: CardPredicate::creature(),
-                },
+                condition: Condition::at_least(
+                    ObjectSelector::graveyard(Actor::You, CardPredicate::creature()).count(),
+                    4,
+                ),
                 then: vec![Effect::TransformSource],
                 otherwise: vec![],
             }])],
@@ -5082,14 +5061,9 @@ fn hamlet_vanguard() -> CardDefinition {
             replacement_effects: vec![ReplacementEffect::EntersWithCounters {
                 on: EntryScope::This,
                 kind: CounterKind::PlusOnePlusOne,
-                count: EffectValue::Scaled {
-                    factor: 2,
-                    divisor: None,
-                    value: Box::new(EffectValue::BattlefieldMatching {
-                        predicate: CardPredicate::subtype("Human")
-                            .and_not(CardPredicate::token()),
-                    }),
-                },
+                count: ObjectSelector::each_you_control(
+                    CardPredicate::subtype("Human").and_not(CardPredicate::token()),
+                ).count().times(2),
                 condition: None,
             }],
             ..creature(
@@ -5149,10 +5123,7 @@ fn moldgraf_millipede() -> CardDefinition {
                 Effect::put_counters(
                     ObjectSelector::This,
                     CounterKind::PlusOnePlusOne,
-                    EffectValue::GraveyardMatching {
-                        base: 0,
-                        predicate: CardPredicate::creature(),
-                    },
+                    ObjectSelector::graveyard(Actor::You, CardPredicate::creature()).count(),
                 ),
             ])],
             ..creature(
@@ -5787,9 +5758,14 @@ fn stormchaser_drake() -> CardDefinition {
 // ---------------------------------------------------------------------------
 
 fn faithbound_judge() -> CardDefinition {
-    let judgment = || Condition::SourceCountersAtLeast {
-        kind: CounterKind::Judgment,
-        count: 3,
+    let judgment = || {
+        Condition::at_least(
+            ObjectSelector::This.property(
+                ObjectProperty::Counters(CounterKind::Judgment),
+                Aggregate::Sum,
+            ),
+            3,
+        )
     };
     let text_box = "Defender, flying, vigilance\nAt the beginning of your upkeep, if this creature has two or fewer judgment counters on it, put a judgment counter on it.\nAs long as this creature has three or more judgment counters on it, it can attack as though it didn't have defender.";
     let sinners_judgment = disturbed_aura(
@@ -5944,10 +5920,7 @@ fn soulcipher_board() -> CardDefinition {
                         chosen: Some(CounterKind::Omen),
                     },
                     Effect::If {
-                        condition: Condition::not(Condition::SourceCountersAtLeast {
-                            kind: CounterKind::Omen,
-                            count: 1,
-                        }),
+                        condition: Condition::not(Condition::at_least(ObjectSelector::This.property(ObjectProperty::Counters(CounterKind::Omen), Aggregate::Sum), 1)),
                         then: vec![Effect::TransformSource],
                         otherwise: vec![],
                     },
@@ -6133,12 +6106,8 @@ fn fleeting_spirit() -> CardDefinition {
 
 /// "if you control a [predicate]" / "you control seven or more
 /// [predicate]s".
-fn you_control_at_least(count: usize, predicate: CardPredicate) -> Condition {
-    Condition::ControlsAtLeast {
-        distinct_names: false,
-        count,
-        predicate,
-    }
+fn you_control_at_least(count: i32, predicate: CardPredicate) -> Condition {
+    Condition::at_least(ObjectSelector::each_you_control(predicate).count(), count)
 }
 
 fn enchantment() -> CardPredicate {
@@ -6340,10 +6309,13 @@ fn supernatural_rescue() -> CardDefinition {
 fn keywords_at_counters(count: i32, keywords: &[Keyword]) -> StaticAbility {
     StaticAbility::KeywordGrant(StaticKeywordGrant {
         scope: StaticScope::This,
-        condition: Some(Condition::SourceCountersAtLeast {
-            kind: CounterKind::PlusOnePlusOne,
+        condition: Some(Condition::at_least(
+            ObjectSelector::This.property(
+                ObjectProperty::Counters(CounterKind::PlusOnePlusOne),
+                Aggregate::Sum,
+            ),
             count,
-        }),
+        )),
         keywords: Keywords::of(keywords),
     })
 }
@@ -6408,14 +6380,9 @@ fn fear_of_death() -> CardDefinition {
                 player: None,
             }])],
             statics: enchanted(vec![Modification::ModifyPt {
-                power: EffectValue::Scaled {
-                    factor: -1,
-                    divisor: None,
-                    value: Box::new(EffectValue::GraveyardMatching {
-                        base: 0,
-                        predicate: CardPredicate::default(),
-                    }),
-                },
+                power: ObjectSelector::graveyard(Actor::You, CardPredicate::default())
+                    .count()
+                    .negated(),
                 toughness: 0.into(),
             }]),
             ..aura("Fear of Death", TargetSpec::Creature, text_box)
@@ -7238,13 +7205,14 @@ fn ancestral_anger() -> CardDefinition {
     let text_box = "Target creature gains trample and gets +X/+0 until end of turn, where X is 1 plus the number of cards named Ancestral Anger in your graveyard.\nDraw a card.";
     let target = || ObjectSelector::Target(TargetSpec::Creature);
     // Counted as it resolves: this spell is on the stack, not in the graveyard.
-    let bonus = EffectValue::GraveyardMatching {
-        base: 1,
-        predicate: CardPredicate {
+    let copies = ObjectSelector::graveyard(
+        Actor::You,
+        CardPredicate {
             named: Some("Ancestral Anger".into()),
             ..Default::default()
         },
-    };
+    )
+    .count();
     single_faced(
         "vow.ancestral_anger",
         "5dee47ab-d603-4346-97f4-a25dc3f47765",
@@ -7260,7 +7228,7 @@ fn ancestral_anger() -> CardDefinition {
                 Effect::until_end_of_turn(
                     target(),
                     Modification::ModifyPt {
-                        power: bonus,
+                        power: EffectValue::Fixed(1).plus(copies),
                         toughness: EffectValue::Fixed(0),
                     },
                 ),
@@ -7533,17 +7501,14 @@ fn massive_might() -> CardDefinition {
 
 fn reclusive_taxidermist() -> CardDefinition {
     let text_box = "This creature gets +3/+2 as long as there are four or more creature cards in your graveyard.\n{T}: Add one mana of any color.";
-    let creature_cards = EffectValue::GraveyardMatching {
-        base: 0,
-        predicate: CardPredicate::creature(),
-    };
+    let creature_cards = ObjectSelector::graveyard(Actor::You, CardPredicate::creature()).count();
     single_faced(
         "vow.reclusive_taxidermist",
         "10edf37a-ee35-491d-b83a-39035f7df65a",
         PrintedCharacteristics {
             statics: vec![StaticAbility::continuous(
                 StaticScope::This,
-                Some(Condition::compare(creature_cards, CompareOp::Ge, 4)),
+                Some(Condition::at_least(creature_cards, 4)),
                 vec![Modification::pump(3, 2)],
             )],
             activated_abilities: vec![ActivatedAbilityDefinition {
@@ -7711,10 +7676,7 @@ fn vilespawn_spider() -> CardDefinition {
                 restrictions: ActivationRestrictions::sorcery(),
                 effects: vec![Effect::create_tokens(
                     "token.insect_1_1_g",
-                    EffectValue::GraveyardMatching {
-                        base: 0,
-                        predicate: CardPredicate::creature(),
-                    },
+                    ObjectSelector::graveyard(Actor::You, CardPredicate::creature()).count(),
                 )],
                 ..Default::default()
             }],

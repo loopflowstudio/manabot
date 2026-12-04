@@ -113,6 +113,20 @@ fn cr_615_prevented_damage_emits_no_committed_damage_or_life_event() {
     )));
 }
 
+#[cfg(debug_assertions)]
+#[test]
+#[should_panic(expected = "unavailable value read: X")]
+fn damage_replacement_amount_has_no_resolution_frame() {
+    use managym::state::ability::EffectValue;
+
+    resolve_bolt_with_drivers(
+        614_007,
+        &[Some(DamageTransform::add(EffectValue::X))],
+        PlayerId(0),
+        None,
+    );
+}
+
 /// CR 616.1: the affected player chooses an order on the same battlefield.
 /// The chosen order is replayable; source insertion does not choose for them.
 #[test]
