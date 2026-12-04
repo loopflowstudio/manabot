@@ -511,6 +511,8 @@ def test_champion_checkpoint_token_vocabulary_binds() -> None:
         managym.WORLD_SETUP, records=True, decision_memory=writer["decision_memory"]
     )
     token_keys = np.array(writer["record_token_keys"], dtype=np.int64)
+    # Definition references require the writer's definition catalog to bind.
+    token_keys = token_keys[(token_keys >> 32) != TOKEN_KINDS["definition_ref"]]
     saved = {
         "record_token_keys": token_keys,
         "record_token_rows": np.arange(1, len(token_keys) + 1, dtype=np.int64),
