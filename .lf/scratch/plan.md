@@ -175,13 +175,13 @@ shows `Limited (main) | fra-boosters | 280 ... Indexed: 280` and
   - `managym/cards/tests/cards/scryfall.rs` — remove `"fra"` from `non_limited_products_and_unflagged_sets_have_no_booster_index`; add `fra_booster_pool_combines_its_set_with_exactly_the_special_guests_sheet` verifying `cards_in_booster("fra") == cards_printed_in("fra") ∪ fra_spg` (285 + 10 = 295, disjoint, every guest in `spg`).
   - `tests/training/test_format_legality.py` — remove `"fra"` from `test_limited_booster_sets_report_missing_indexes`; add `test_fra_booster_format_includes_exactly_the_reality_fracture_special_guests` verifying `Limited.of_boosters(["fra"])` has 295 cards (285 FRA + 10 SPG), accepts an FRA main-set card, basic lands, and a sample FRA SPG card (the Rust test holds the full guest list), and rejects non-FRA cards.
   - `tests/infra/test_card_coverage_audit.py` — update the synthetic unpopulated-flags test fixture from `"fra"` to `"sos"` (genuinely unflagged, keeping `spg` date isolation tested against `2026-04-24` vs `2026-10-02`) and add `"fra"` to the committed `*-boosters` host assertion in `test_committed_coverage_records_validate`.
-- **Docs:**
-  - `managym/README.md` — add `Limited.of_boosters(["fra"])` beside `tla` and `fdn`.
-  - `docs/deck-building.md` — document `["fra"]` (295 cards: 285 main-set + 10 SPG), remove `fra` from the unindexed sets list, and extend line 219 ("uses supported Scryfall booster-flagged printings") with the whole-set clause.
-  - `README.md` — update the FRA summary line to show `285` `fra` + `10` `spg` (`295` in `Limited.of_boosters(["fra"])`).
-  - `docs/engine.md` — add one sentence for `Limited.of_boosters(["fra"])` beside `tla` and `fdn`.
-  - `managym/cards/tests/cards/README.md` — update the `coverage.py report --set fra` example table to show `fra-boosters` (280/280 indexed) and `fra-spg` (10/10 indexed).
-  - `managym/cards/AGENTS.md` — line 60 ("A set with unpopulated flags has no booster index") gains "unless `WHOLE_SET_BOOSTERS` lists it"; note release-date-grouped SPG sheets.
+- **Docs (written in place for next step to read and keep aligned):**
+  - `docs/deck-building.md` — documented `Limited.of_boosters(["fra"])` (295 cards: 285 main-set + 10 SPG) with an example, removed `fra` from the unindexed sets list (listing `sos`, `hob`, `msh`, `tmt`, `trk`), and added the `WHOLE_SET_BOOSTERS` clause.
+  - `managym/README.md` — added `Limited.of_boosters(["fra"])` beside `tla` and `fdn`.
+  - `README.md` — updated the FRA coverage line to `285` `fra` + `10` `spg` (`295` in `Limited.of_boosters(["fra"])`).
+  - `docs/engine.md` — added one sentence for `Limited.of_boosters(["fra"])` (SPG CN 159–168, `2026-10-02`) and `Constructed.of_sets(["fra"])` beside `fdn`.
+  - `managym/cards/tests/cards/README.md` — updated the `coverage.py report --set fra` example table (`fra-boosters` 280/280 indexed, `fra-spg` 10/10 indexed) and added the `WHOLE_SET_BOOSTERS` clause to the Indexed and `targets/<list>.tsv` rules.
+  - `managym/cards/AGENTS.md` — added the `WHOLE_SET_BOOSTERS` clause and release-date-grouped SPG sheets to the printing/booster rules.
 - **Unchanged:** `scripts/refresh_card_fixture.py`, `managym/src/format/`, `managym/src/python/deck_bindings.rs`, `tests/public_api.json`, Academy fixtures, `vow`/`tla`/`fdn` booster pools.
 
 ## Absent and error states
@@ -270,9 +270,11 @@ The next concept review passes when:
    `fra-boosters.tsv` with no unintended drift.
 3. Update tests (`managym/cards/tests/cards/scryfall.rs`,
    `tests/training/test_format_legality.py`,
-   `tests/infra/test_card_coverage_audit.py`) and docs (`managym/README.md`,
-   `docs/deck-building.md`, `README.md`, `docs/engine.md`,
-   `managym/cards/tests/cards/README.md`, `managym/cards/AGENTS.md`).
+   `tests/infra/test_card_coverage_audit.py`) and verify the pre-written docs
+   (`docs/deck-building.md`, `managym/README.md`, `README.md`, `docs/engine.md`,
+   `managym/cards/tests/cards/README.md`, `managym/cards/AGENTS.md`) match the
+   implemented outputs (including exact `Verified` count in `cards/README.md` if
+   changed).
 4. Run validation:
    - Rust formatting (`cargo fmt --manifest-path managym/Cargo.toml --all -- --check`)
      and debug catalog tests (`managym-cards --test catalog`).

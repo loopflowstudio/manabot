@@ -2854,6 +2854,11 @@ collector numbers 74–83). Starter Collection and Beginner Box exclusives are
 outside this pool. `managym.format.Constructed.of_sets(["fdn"])` uses FDN
 printings, so SPG printings alone do not grant membership.
 
+`managym.format.Limited.of_boosters(["fra"])` includes all 285 Reality Fracture
+main-set cards and the 10 Reality Fracture Special Guests (SPG collector
+numbers 159–168, released `2026-10-02`), for a 295-card Play Booster pool;
+`managym.format.Constructed.of_sets(["fra"])` uses only FRA printings.
+
 For unknown names in `DeckImportError`, check spelling and the installed
 engine's definitions. A checkpoint loads when the engine still supplies its recorded input
 contract ([what a checkpoint is bound to](observation-and-model.md#what-a-checkpoint-is-bound-to));

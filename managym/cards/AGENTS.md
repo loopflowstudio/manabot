@@ -54,12 +54,14 @@ without an id.
 
 Set lookups combine each authored printing with the Scryfall reprints in
 `managym/cards/src/reprints.tsv`. Limited booster lookups read `boosters.tsv`,
-generated from Scryfall's booster flags for standalone sets, whole bonus
-sheets and fixtures for printing-specific bonus sheets such as TLE Source
-Material and Foundations Special Guests.
-A set with unpopulated flags has no booster index. Keep printing metadata
-outside card definitions and their digests. After adding cards, rebuild the
-extension and run
+generated from Scryfall's booster flags (plus whole-set Play Booster sets
+listed in `WHOLE_SET_BOOSTERS` in `scripts/cards/limited_sheets.py`) for
+standalone sets, whole bonus sheets, release-date-grouped Special Guests
+sheets (such as Reality Fracture Special Guests on `2026-10-02`), and fixtures
+for printing-specific bonus sheets such as TLE Source Material and Foundations
+Special Guests. A set with unpopulated flags has no booster index unless
+`WHOLE_SET_BOOSTERS` lists it. Keep printing metadata outside card definitions
+and their digests. After adding cards, rebuild the extension and run
 `uv run python scripts/cards/refresh_printings.py <default-cards.jsonl.gz>` with
 a [Scryfall Default Cards download](https://scryfall.com/docs/api/bulk-data).
 
