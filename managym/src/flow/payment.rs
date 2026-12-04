@@ -40,7 +40,11 @@ pub struct AnnouncedSpell {
     pub object: ObjectId,
     #[serde(flatten)]
     pub cast: CastChoices,
-    pub mode: Option<usize>,
+    #[serde(
+        flatten,
+        serialize_with = "crate::state::stack_object::serialize_spell_modes"
+    )]
+    pub chosen_modes: Vec<usize>,
     pub targets: Vec<Target>,
     pub target_req_indices: Vec<usize>,
     #[serde(skip_serializing_if = "Vec::is_empty")]
@@ -50,15 +54,19 @@ pub struct AnnouncedSpell {
 }
 
 impl AnnouncedSpell {
-    /// Each target gets at least one. The last gets the remaining amount.
-    pub fn shares(&self, total: u8) -> std::ops::RangeInclusive<usize> {
-        let remaining = usize::from(total)
+    pub(crate) fn remaining_shares(&self, total: u8) -> usize {
+        usize::from(total)
             - self
                 .target_shares
                 .iter()
                 .copied()
                 .map(usize::from)
-                .sum::<usize>();
+                .sum::<usize>()
+    }
+
+    /// Each target gets at least one. The last gets the remaining amount.
+    pub fn shares(&self, total: u8) -> std::ops::RangeInclusive<usize> {
+        let remaining = self.remaining_shares(total);
         let later = self.targets.len() - self.target_shares.len() - 1;
         let minimum = if later == 0 { remaining } else { 1 };
         minimum..=remaining - later
@@ -2406,14 +2414,7 @@ impl Game {
     pub(crate) fn payment_source_object<A>(&self, operation: &Operation<A>) -> Option<ObjectId> {
         match operation {
             Operation::Spell(AnnouncedSpell { object, .. }) => Some(*object),
-            Operation::Activation { source, .. } => self.activation_source_object(*source),
-        }
-    }
-
-    fn activation_source_object(&self, source: ActivationSource) -> Option<ObjectId> {
-        match source {
-            ActivationSource::Card(card) => Some(self.state.object_of(card)),
-            ActivationSource::Permanent(permanent) => self.permanent_object(permanent),
+            Operation::Activation { source, .. } => self.activation_object(*source),
         }
     }
 
@@ -2454,35 +2455,40 @@ impl Game {
         if !self.help_tap_candidates(player, payment).contains(&tapped) {
             return Vec::new();
         }
+        self.help_tap_payments(player, payment, &[tapped])
+            .pop()
+            .map_or_else(Vec::new, |(_, options)| options)
+    }
+
+    /// Resolve direct payments for eligible permanents with one payment model.
+    pub(crate) fn help_tap_payments(
+        &self,
+        player: PlayerId,
+        payment: &Payment,
+        candidates: &[PermanentId],
+    ) -> Vec<(PermanentId, Vec<TapPayment>)> {
+        if candidates.is_empty() {
+            return Vec::new();
+        }
         let (cost, _) = payment.mana();
         let permissions = payment
             .mana_permissions()
             .with_reserved_tap(payment.tapped_source());
-        self.help_taps(player, cost, permissions, &[tapped])
-            .pop()
-            .map_or_else(Vec::new, |(_, options)| options)
+        self.help_taps(player, cost, permissions, candidates)
     }
 
     /// The taps and exiles that may pay part of the pending mana cost by
     /// convoke, improvise, waterbend or delve, each leaving the rest payable.
     pub(crate) fn help_actions(&self, player: PlayerId) -> Vec<Action> {
-        let Some((payer, payment, CostComponent::Mana { cost, help })) = self.paying() else {
+        let Some((payer, payment, CostComponent::Mana { help, .. })) = self.paying() else {
             return Vec::new();
         };
         if payer != player || *help == Help::default() {
             return Vec::new();
         }
         let _scan = self.board_scan();
-        let permissions = payment
-            .mana_permissions()
-            .with_reserved_tap(payment.tapped_source());
         let mut actions: Vec<Action> = self
-            .help_taps(
-                player,
-                cost,
-                permissions,
-                &self.help_tap_candidates(player, payment),
-            )
+            .help_tap_payments(player, payment, &self.help_tap_candidates(player, payment))
             .into_iter()
             .map(|(permanent, _)| Action::WaterbendTap { player, permanent })
             .collect();

@@ -19,6 +19,7 @@ from manabot.backends.torch.collection import (
 from manabot.backends.torch.learner import Learner
 from manabot.backends.torch.policy import ActorCritic
 from manabot.backends.torch.rl import transition_gae
+from manabot.env.decision_settings import DecisionSettings
 from manabot.env.match import Match, Reward
 from manabot.env.observation import ObservationSpace, step_buffers
 from manabot.infra.config import (
@@ -51,6 +52,7 @@ from manabot.training.state.game_errors import (
     append_attempt,
     open_ledger,
     replay_attempt,
+    settle,
 )
 from manabot.training.updates.ppo import update_iteration
 import managym
@@ -167,6 +169,33 @@ def attempt(failed: bool, seed: int = 0) -> GameAttempt:
         discarded_samples=3 if failed else 0,
         valid_samples=4 if not failed else 0,
     )
+
+
+def test_unreadable_allowance_uses_settled_games_and_expires() -> None:
+    policy = GameErrorPolicy(
+        window=4, warmup=4, threshold=0.8, unreadable_threshold=0.25
+    )
+    failed = GameAttempt(
+        stream=0,
+        seed=609,
+        seat=0,
+        matchup=MatchConfig(),
+        outcome="unreadable",
+        scene_settings=DecisionSettings(),
+        unreadable_site="projection.rs:10",
+    )
+    state = settle(GameErrorState(), failed, policy)
+    interrupted = attempt(False).model_copy(update={"outcome": "abandoned"})
+    for _ in range(3):
+        state = settle(state, attempt(False), policy)
+        state = settle(state, interrupted, policy)
+
+    state = settle(
+        state, failed.model_copy(update={"unreadable_site": "(1, 7)"}), policy
+    )
+    assert state.stop_reason is None
+    assert state.unreadable_counts == {"projection.rs:10": 1, "(1, 7)": 1}
+    assert state.unreadable_recent == [5]
 
 
 def test_historical_capacity_replay_diverges_at_opening_hand() -> None:

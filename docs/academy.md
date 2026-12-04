@@ -1965,6 +1965,10 @@ uv run --no-project managym academy --policy challenger.json watch \
     --player challenger --player random
 ```
 
+The Manabot provider also opens private Scene `.safetensors` checkpoints in
+Play and Watch. A Scene policy scores every offered action in Academy. Its
+catalog entry shows that search is unavailable.
+
 `opponents` lists the status of built-in, discovered, and explicitly registered
 policies without starting Academy. Add `--json` for the full catalog or
 `--no-discover` to skip ambient policy discovery. You can repeat `--policy`

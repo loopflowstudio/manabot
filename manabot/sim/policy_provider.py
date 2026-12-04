@@ -41,8 +41,8 @@ from managym.policy import (
 
 if TYPE_CHECKING:
     from manabot.backends.torch.policy import ActorCritic, PolicyInference
+    from manabot.backends.torch.scene_policy import SceneInference, ScenePolicy
     from manabot.env.env import Env
-    from manabot.env.observation import ObservationSpace
     from manabot.model.catalog import CheckpointSummary
 
 # Scripted reference players: no artifact, selected by `config["kind"]`.
@@ -145,9 +145,10 @@ class BaselineFactory:
         summary = self._inspect()
         if summary is None:
             return
-        ObservationConfig.from_checkpoint(
-            {"policy_input_version": summary.policy_input_version}
-        )
+        if summary.policy_input is None:
+            ObservationConfig.from_checkpoint(
+                {"policy_input_version": summary.policy_input_version}
+            )
         if summary.incompatibility:
             raise ValueError(
                 f"{summary.label} cannot play here: {summary.incompatibility}"
@@ -178,9 +179,16 @@ class BaselineFactory:
             )
 
     def load(self, *, seat: int, seed: int) -> PolicySession:
-        if self.spec.artifact is None:
+        summary = self._inspect()
+        if summary is None:
             return AnchorSession(str(self.spec.config["kind"]))
-        return BaselineSession(self.spec, seed=seed)
+        from manabot.backends.torch.checkpoint import TorchBackend
+        from manabot.backends.torch.scene_policy import ScenePolicy
+
+        agent, _ = TorchBackend.load_policy(summary.path)
+        if isinstance(agent, ScenePolicy):
+            return SceneSession(self.spec, agent, seed=seed)
+        return BaselineSession(self.spec, agent, seed=seed)
 
 
 class AnchorSession:
@@ -209,18 +217,66 @@ class AnchorSession:
         pass
 
 
+def choose_checkpoint(
+    spec: PolicySpec,
+    rng: random.Random,
+    view: PolicyView,
+    evaluation: PolicyEvaluation,
+) -> PolicyDecision:
+    probabilities = evaluation.probabilities
+    action = (
+        max(range(len(view.choices)), key=probabilities.__getitem__)
+        if spec.config.get("deterministic", False)
+        else rng.choices(range(len(view.choices)), weights=probabilities, k=1)[0]
+    )
+    return PolicyDecision(
+        view.choices[action], view.binding, probabilities, evaluation.value
+    )
+
+
+class SceneSession:
+    """Read a live, viewer-safe Scene from Academy's current decision."""
+
+    _uses_scene = True
+
+    def __init__(self, spec: PolicySpec, agent: ScenePolicy, *, seed: int) -> None:
+        self.spec = spec
+        self.space = agent.observation_space
+        self._scope: SceneInference | None = agent.scene_inference()
+        self._rng = random.Random(seed)
+
+    def observe(self, view: PolicyView) -> None:
+        pass
+
+    def choose(self, view: PolicyView) -> PolicyDecision:
+        if self._scope is None or view._scene is None:
+            raise ValueError("Scene policy requires a live decision.")
+        count = len(view.choices)
+        logits, values = self._scope.evaluate_rows(
+            self.space.live_rows(view._scene, count)
+        )
+        probabilities = tuple(logits.softmax(-1)[0, :count].tolist())
+        value = float(values.item())
+        if not math.isfinite(value):
+            raise ValueError("Policy returned a nonfinite value estimate.")
+        estimate = ValueEstimate(min(1.0, max(-1.0, value)), view.seat)
+        return choose_checkpoint(
+            self.spec, self._rng, view, PolicyEvaluation(probabilities, estimate)
+        )
+
+    def close(self) -> None:
+        if self._scope is not None:
+            self._scope.close()
+            self._scope = None
+
+
 class BaselineSession:
     """A loaded checkpoint; search-capable through evaluate and fork."""
 
-    def __init__(self, spec: PolicySpec, *, seed: int) -> None:
-        from manabot.backends.torch.checkpoint import load_checkpoint
-
-        assert spec.artifact is not None
+    def __init__(self, spec: PolicySpec, agent: ActorCritic, *, seed: int) -> None:
         self.spec = spec
         self._rng = random.Random(seed)
-        self.agent: ActorCritic | None
-        self.space: ObservationSpace | None
-        self.agent, self.space = load_checkpoint(spec.artifact)
+        self.agent: ActorCritic | None = agent
         # One inference scope per loaded policy caches the card-program table;
         # forks share it and only this loading session closes it.
         self._scope: PolicyInference | None = self.agent.inference_scope()
@@ -230,26 +286,15 @@ class BaselineSession:
         pass
 
     def choose(self, view: PolicyView) -> PolicyDecision:
-        evaluation = self.evaluate(view)
-        probabilities = evaluation.probabilities
-        action = (
-            max(range(len(view.choices)), key=probabilities.__getitem__)
-            if self.spec.config.get("deterministic", False)
-            else self._rng.choices(
-                range(len(view.choices)), weights=probabilities, k=1
-            )[0]
-        )
-        return PolicyDecision(
-            view.choices[action], view.binding, probabilities, evaluation.value
-        )
+        return choose_checkpoint(self.spec, self._rng, view, self.evaluate(view))
 
     def evaluate(self, view: PolicyView) -> PolicyEvaluation:
         from manabot.backends.torch.bot import evaluate_observation
 
-        if self.agent is None or self.space is None or self._scope is None:
+        if self.agent is None or self._scope is None:
             raise ValueError("Policy session is closed.")
         probabilities, value = evaluate_observation(
-            self._scope, self.space, view.observation
+            self._scope, self.agent.observation_space, view.observation
         )
         semantic = self.agent.value_semantic or "undeclared critic units"
         if not math.isfinite(value):
@@ -275,7 +320,6 @@ class BaselineSession:
             self._scope.__exit__(None, None, None)
         self._scope = None
         self.agent = None
-        self.space = None
 
 
 @dataclass(frozen=True)
@@ -470,7 +514,9 @@ class HostedPolicy:
 
     def load(self, *, seat: int, seed: int) -> PolicySession:
         local = self._resolve_local()
-        return BaselineSession(PolicySpec("manabot", str(local)), seed=seed)
+        return BaselineFactory(PolicySpec("manabot", str(local))).load(
+            seat=seat, seed=seed
+        )
 
 
 class BaselineProvider:

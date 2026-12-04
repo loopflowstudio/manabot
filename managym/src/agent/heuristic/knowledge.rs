@@ -1,5 +1,6 @@
 //! Compile small, typed estimates from the public card programs once per pack.
 
+use crate::state::ability::Modes;
 use std::sync::OnceLock;
 
 use crate::{
@@ -287,7 +288,7 @@ impl Effects {
                         repeat * estimate(count) as i32,
                     );
                 }
-                Effect::Modal { modes } | Effect::TriggerModes { modes, .. } => {
+                Effect::Modal(Modes { modes, .. }) | Effect::TriggerModes(Modes { modes, .. }) => {
                     for mode in modes {
                         let mode = Self::compile(mode, kicked);
                         for part in mode.parts() {
