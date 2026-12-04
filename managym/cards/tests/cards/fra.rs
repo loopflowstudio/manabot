@@ -404,9 +404,9 @@ fn minus_x_loyalty_survives_target_selection_payment_and_resolution() {
                 .collect(),
                 effects: vec![
                     Effect::TargetClause {
-                        requirement: TargetRequirement::up_to(1, TargetSpec::Creature),
+                        requirement: TargetRequirement::up_to(1, TargetSpec::creature()),
                         effects: vec![Effect::return_to_hand(ObjectSelector::Target(
-                            TargetSpec::Creature,
+                            TargetSpec::creature(),
                         ))],
                     },
                     Effect::GainLife {
@@ -7445,7 +7445,7 @@ fn danitha_disjunction_counts_overlapping_alternatives_once() {
     s.set_player_mana_pool(0, "3");
     let equipment = move_to_hand(&mut s, "Fireshrieker");
     s.game_mut().state[equipment].targeting =
-        vec![TargetRequirement::one(TargetSpec::CreatureYouControl)];
+        vec![TargetRequirement::one(TargetSpec::creature_you_control())];
     // Check each alternative separately, then their union without the turn limit.
     for condition in conditions {
         let mut branch = s.clone();

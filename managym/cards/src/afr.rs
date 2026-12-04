@@ -61,18 +61,16 @@ fn power_word_kill() -> CardDefinition {
             mana_cost: Some(ManaCost::parse("{1}{B}")),
             types: CardTypes::new([CardType::Instant]),
             spell_effects: vec![Effect::destroy(ObjectSelector::Target(
-                TargetSpec::Permanent {
-                    predicate: CardPredicate {
-                        none_of: vec![
-                            CardPredicate::subtype("Angel"),
-                            CardPredicate::subtype("Demon"),
-                            CardPredicate::subtype("Devil"),
-                            CardPredicate::subtype("Dragon"),
-                        ],
-                        card_type: Some(CardType::Creature),
-                        ..Default::default()
-                    },
-                },
+                TargetSpec::permanent(CardPredicate {
+                    none_of: vec![
+                        CardPredicate::subtype("Angel"),
+                        CardPredicate::subtype("Demon"),
+                        CardPredicate::subtype("Devil"),
+                        CardPredicate::subtype("Dragon"),
+                    ],
+                    card_type: Some(CardType::Creature),
+                    ..Default::default()
+                }),
             ))],
             text_box: text_box.into(),
             ..Default::default()
@@ -128,14 +126,14 @@ fn minsc_beloved_ranger() -> CardDefinition {
                 },
                 effects: vec![
                     Effect::until_end_of_turn(
-                        ObjectSelector::Target(TargetSpec::CreatureYouControl),
+                        ObjectSelector::Target(TargetSpec::creature_you_control()),
                         Modification::SetBasePt {
                             power: Some(EffectValue::X),
                             toughness: Some(EffectValue::X),
                         },
                     ),
                     Effect::until_end_of_turn(
-                        ObjectSelector::Target(TargetSpec::CreatureYouControl),
+                        ObjectSelector::Target(TargetSpec::creature_you_control()),
                         Modification::AddSubtypes(vec!["Giant".into()]),
                     ),
                 ],

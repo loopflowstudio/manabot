@@ -86,12 +86,10 @@ fn deathmark() -> CardDefinition {
             mana_cost: Some(ManaCost::parse("{B}")),
             types: CardTypes::new([CardType::Sorcery]),
             spell_effects: vec![Effect::destroy(ObjectSelector::Target(
-                TargetSpec::Permanent {
-                    predicate: CardPredicate {
-                        colors_any: vec![Color::Green, Color::White],
-                        ..CardPredicate::creature()
-                    },
-                },
+                TargetSpec::permanent(CardPredicate {
+                    colors_any: vec![Color::Green, Color::White],
+                    ..CardPredicate::creature()
+                }),
             ))],
             text_box: text_box.into(),
             ..Default::default()

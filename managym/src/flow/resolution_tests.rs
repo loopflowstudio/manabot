@@ -165,7 +165,7 @@ fn clause(spec: TargetSpec, effects: Vec<Effect>) -> Effect {
 }
 
 fn damage() -> Effect {
-    Effect::deal_damage(1, ObjectSelector::Target(TargetSpec::Creature))
+    Effect::deal_damage(1, ObjectSelector::Target(TargetSpec::creature()))
 }
 
 fn hexproof_keywords() -> Keywords {
@@ -235,10 +235,10 @@ fn resolution_keeps_eligibility_after_hexproof_and_across_choice_clones() {
                 entry,
                 controller,
                 vec![clause(
-                    TargetSpec::Creature,
+                    TargetSpec::creature(),
                     vec![
                         Effect::until_end_of_turn(
-                            ObjectSelector::Target(TargetSpec::Creature),
+                            ObjectSelector::Target(TargetSpec::creature()),
                             Modification::AddKeywords(hexproof_keywords()),
                         ),
                         pause(),
@@ -307,7 +307,7 @@ fn resolution_all_invalid_suppresses_every_effect_but_mixed_slots_remain_fixed()
                     entry,
                     controller,
                     vec![Effect::TargetClause {
-                        requirement: TargetRequirement::up_to(2, TargetSpec::Creature),
+                        requirement: TargetRequirement::up_to(2, TargetSpec::creature()),
                         effects: vec![
                             pause(),
                             Effect::ForEachTarget {
@@ -358,11 +358,11 @@ fn resolution_same_object_can_be_illegal_for_only_one_clause() {
                 entry,
                 controller,
                 vec![
-                    clause(TargetSpec::CreatureOpponentControls, vec![damage()]),
+                    clause(TargetSpec::creature_opponent_controls(), vec![damage()]),
                     clause(
-                        TargetSpec::Creature,
+                        TargetSpec::creature(),
                         vec![Effect::put_counters(
-                            ObjectSelector::Target(TargetSpec::Creature),
+                            ObjectSelector::Target(TargetSpec::creature()),
                             CounterKind::PlusOnePlusOne,
                             2,
                         )],
@@ -391,9 +391,7 @@ fn resolution_characteristics_changed_by_earlier_instruction_do_not_retarget() {
             let land = game
                 .scenario_force_battlefield(controller, "Mountain", true)
                 .unwrap();
-            let spec = TargetSpec::PermanentYouControl {
-                predicate: CardPredicate::noncreature(),
-            };
+            let spec = TargetSpec::permanent_you_control(CardPredicate::noncreature());
             stack(
                 &mut game,
                 entry,
@@ -435,7 +433,7 @@ fn resolution_zero_optional_targets_and_untargeted_effects_resolve() {
                 let (mut game, _, _) = fixture(controller);
                 let effects = vec![if targeted {
                     Effect::TargetClause {
-                        requirement: TargetRequirement::up_to(1, TargetSpec::Creature),
+                        requirement: TargetRequirement::up_to(1, TargetSpec::creature()),
                         effects: vec![damage(), Effect::gain_life(7)],
                     }
                 } else {
@@ -461,9 +459,9 @@ fn resolution_does_not_follow_departed_permanent_or_graveyard_incarnation() {
                 entry,
                 controller,
                 vec![clause(
-                    TargetSpec::Creature,
+                    TargetSpec::creature(),
                     vec![
-                        Effect::return_to_hand(ObjectSelector::Target(TargetSpec::Creature)),
+                        Effect::return_to_hand(ObjectSelector::Target(TargetSpec::creature())),
                         pause(),
                         damage(),
                     ],
@@ -506,9 +504,7 @@ fn resolution_does_not_follow_departed_permanent_or_graveyard_incarnation() {
                 .0;
             let object_id = game.move_object(object_id, ZoneType::Graveyard);
             let original = game.state.now(object_id);
-            let spec = TargetSpec::GraveyardCardYouOwn {
-                predicate: CardPredicate::default(),
-            };
+            let spec = TargetSpec::graveyard_card_you_own(CardPredicate::default());
             stack(
                 &mut game,
                 entry,
@@ -576,8 +572,8 @@ fn resolution_positional_power_damage_never_substitutes_an_illegal_victim() {
                 _ => unreachable!(),
             };
             game.state[spell_card].targeting = vec![
-                TargetRequirement::up_to(2, TargetSpec::CreatureYouControl),
-                TargetRequirement::one(TargetSpec::CreatureOpponentControls),
+                TargetRequirement::up_to(2, TargetSpec::creature_you_control()),
+                TargetRequirement::one(TargetSpec::creature_opponent_controls()),
             ];
             hexproof(&mut game, victim, invalid_victim);
             if !invalid_victim {
@@ -611,13 +607,13 @@ fn resolution_eligibility_distinguishes_identical_present_observations() {
                 controller,
                 vec![
                     clause(
-                        TargetSpec::Creature,
+                        TargetSpec::creature(),
                         vec![Effect::until_end_of_turn(
-                            ObjectSelector::Target(TargetSpec::Creature),
+                            ObjectSelector::Target(TargetSpec::creature()),
                             Modification::AddKeywords(hexproof_keywords()),
                         )],
                     ),
-                    clause(TargetSpec::Creature, vec![pause(), damage()]),
+                    clause(TargetSpec::creature(), vec![pause(), damage()]),
                 ],
                 vec![Target::Permanent(first), Target::Permanent(second)],
                 vec![0, 1],
@@ -723,7 +719,7 @@ fn counter_spell_cannot_affect_an_ability() {
         chosen_modes: Vec::new(),
         intervening_if: None,
         inline_effects: Some(vec![Effect::Counter {
-            what: ObjectSelector::Target(TargetSpec::Spell),
+            what: ObjectSelector::Target(TargetSpec::spell()),
             exile: false,
         }]),
         acquired: None,
@@ -749,7 +745,7 @@ fn counter_ability_counters_an_ability_and_cannot_target_a_spell() {
         vec![0],
     );
     let ability = game.state.stack_objects[0].id();
-    let spec = TargetSpec::Ability;
+    let spec = TargetSpec::ability();
     assert_eq!(
         game.legal_targets_for_spec(&spec, PlayerId(0)),
         vec![Target::StackAbility(ability)]
@@ -783,7 +779,7 @@ fn counter_ability_counters_an_ability_and_cannot_target_a_spell() {
     )));
 }
 
-/// A spell target spec offers no ability: none is legal for `TargetSpec::Spell`.
+/// A spell target spec offers no ability: none is legal for `TargetSpec::spell()`.
 #[test]
 fn counter_spell_cannot_target_an_ability() {
     let (mut game, first, _) = fixture(PlayerId(0));
@@ -797,13 +793,47 @@ fn counter_spell_cannot_target_an_ability() {
     );
     let ability = game.state.stack_objects[0].id();
     assert!(game
-        .legal_targets_for_spec(&TargetSpec::Spell, PlayerId(0))
+        .legal_targets_for_spec(&TargetSpec::spell(), PlayerId(0))
         .is_empty());
     assert!(!game.test_target_is_legal(
         Target::StackAbility(ability),
-        &TargetSpec::Spell,
+        &TargetSpec::spell(),
         PlayerId(0)
     ));
+}
+
+#[test]
+fn spell_and_ability_target_offers_share_newest_first_order() {
+    let (mut game, first, _) = fixture(PlayerId(0));
+    let target = Target::Permanent(first);
+    for (entry, player) in [
+        (Entry::Spell, PlayerId(0)),
+        (Entry::Triggered, PlayerId(1)),
+        (Entry::Spell, PlayerId(1)),
+    ] {
+        stack(
+            &mut game,
+            entry,
+            player,
+            vec![damage()],
+            vec![target],
+            vec![0],
+        );
+    }
+    let oldest = game.state.stack_objects[0].as_target();
+    let middle = game.state.stack_objects[1].as_target();
+    let newest = game.state.stack_objects[2].as_target();
+    assert_eq!(
+        game.legal_targets_for_spec(&TargetSpec::spell_or_ability(), PlayerId(0)),
+        vec![newest, middle, oldest]
+    );
+    assert_eq!(
+        game.legal_targets_for_spec(
+            &TargetSpec::spell_or_ability_with_single_target(),
+            PlayerId(0)
+        ),
+        vec![newest, middle, oldest]
+    );
 }
 
 /// The selector is evaluated at creation; expiry and a response-time blink
@@ -823,7 +853,7 @@ fn delayed_capture_survives_placement_and_choice_forks_without_following_reentry
                     event: DelayedEvent::EndStep { your_turn: false },
                     frequency: DelayedFrequency::Once,
                     expiry: DelayedExpiry::Never,
-                    remember: Some(ObjectSelector::Target(TargetSpec::Creature)),
+                    remember: Some(ObjectSelector::Target(TargetSpec::creature())),
                     effects: vec![
                         pause(),
                         Effect::Tap {
@@ -928,7 +958,7 @@ fn delayed_capture_keeps_event_context_and_original_controller_after_source_chan
                 event: DelayedEvent::YouCastSpell(Box::default()),
                 frequency: DelayedFrequency::Once,
                 expiry: DelayedExpiry::ThisTurn,
-                remember: Some(ObjectSelector::Target(TargetSpec::Creature)),
+                remember: Some(ObjectSelector::Target(TargetSpec::creature())),
                 effects: vec![
                     pause(),
                     Effect::Tap {
@@ -1004,7 +1034,7 @@ fn delayed_capture_projects_only_viewer_visible_incarnations() {
         Entry::Triggered,
         PlayerId(0),
         vec![
-            Effect::return_to_hand(ObjectSelector::Target(TargetSpec::Creature)),
+            Effect::return_to_hand(ObjectSelector::Target(TargetSpec::creature())),
             Effect::CreateDelayedTrigger {
                 event: DelayedEvent::EndStep { your_turn: false },
                 frequency: DelayedFrequency::Once,
@@ -1584,7 +1614,7 @@ fn delayed_lifetime_countered_first_occurrence_does_not_rearm() {
         Entry::Spell,
         PlayerId(1),
         vec![Effect::Counter {
-            what: ObjectSelector::Target(TargetSpec::Ability),
+            what: ObjectSelector::Target(TargetSpec::ability()),
             exile: false,
         }],
         vec![Target::StackAbility(ability)],
@@ -1644,7 +1674,7 @@ fn delayed_lifetime_death_watchers_retire_on_exact_object_departure() {
                     event: DelayedEvent::Dies,
                     frequency,
                     expiry: DelayedExpiry::Never,
-                    remember: Some(ObjectSelector::Target(TargetSpec::Creature)),
+                    remember: Some(ObjectSelector::Target(TargetSpec::creature())),
                     effects: vec![Effect::gain_life(3)],
                 }],
                 vec![Target::Permanent(subject)],
@@ -1678,7 +1708,7 @@ fn nested_iteration_retains_choices_scopes_and_finalizes_once() {
         let choose_damage = Effect::choose_one(vec![
             vec![damage()],
             vec![Effect::put_counters(
-                ObjectSelector::Target(TargetSpec::Creature),
+                ObjectSelector::Target(TargetSpec::creature()),
                 CounterKind::PlusOnePlusOne,
                 1,
             )],
@@ -1688,7 +1718,7 @@ fn nested_iteration_retains_choices_scopes_and_finalizes_once() {
             Entry::Spell,
             controller,
             vec![Effect::TargetClause {
-                requirement: TargetRequirement::up_to(2, TargetSpec::Creature),
+                requirement: TargetRequirement::up_to(2, TargetSpec::creature()),
                 effects: vec![
                     Effect::ForEachTarget {
                         effects: vec![Effect::ForEachTarget {
@@ -1755,10 +1785,10 @@ fn nested_iteration_defers_state_based_actions_until_root_completion() {
         Entry::Spell,
         controller,
         vec![Effect::TargetClause {
-            requirement: TargetRequirement::up_to(2, TargetSpec::Creature),
+            requirement: TargetRequirement::up_to(2, TargetSpec::creature()),
             effects: vec![Effect::ForEachTarget {
                 effects: vec![
-                    Effect::deal_damage(2, ObjectSelector::Target(TargetSpec::Creature)),
+                    Effect::deal_damage(2, ObjectSelector::Target(TargetSpec::creature())),
                     pause(),
                 ],
             }],
@@ -2621,7 +2651,7 @@ fn hypothesize_decklist_library_only_search_redraws_unseen_hand_and_manifest() {
                 may: false,
                 distinct_names: false,
                 from: ObjectSelector::TargetPlayersZone {
-                    spec: Box::new(TargetSpec::Opponent),
+                    spec: Box::new(TargetSpec::opponent()),
                     zone: ZoneType::Library,
                 },
                 predicate: CardPredicate::default(),
@@ -3259,7 +3289,7 @@ fn destruction_count_survives_a_child_returning_one_of_the_destroyed_creatures()
         player,
         vec![
             Effect::destroy(ObjectSelector::each(
-                Scope::Battlefield,
+                Scope::BATTLEFIELD,
                 CardPredicate::creature(),
             )),
             Effect::SelectCards {
@@ -3509,7 +3539,9 @@ fn retained_batch_counter_order_is_affected_players_choice_and_commits_once() {
             vec![
                 Effect::put_counters(
                     ObjectSelector::Each {
-                        of: crate::state::ability::Scope::OpponentsControl,
+                        of: crate::state::ability::Scope::controlled_by(
+                            crate::state::ability::Actor::Opponent,
+                        ),
                         predicate: CardPredicate {
                             card_type: Some(CardType::Creature),
                             ..Default::default()
@@ -5007,7 +5039,7 @@ fn effect_execution_inputs_separate_results_iteration_and_completion() {
                         }]
                         .into(),
                         effects: vec![Effect::Tap {
-                            what: ObjectSelector::Targets(TargetSpec::Creature),
+                            what: ObjectSelector::Targets(TargetSpec::creature()),
                         }],
                     })
                 }
@@ -7199,7 +7231,7 @@ fn effect_value_keeps_target_lki_and_filters_aggregates_by_source_name() {
     ] {
         assert_eq!(
             game.effect_value(
-                &ObjectSelector::Target(TargetSpec::Creature)
+                &ObjectSelector::Target(TargetSpec::creature())
                     .property(property, Aggregate::Sum)
                     .plus(1),
                 &frame

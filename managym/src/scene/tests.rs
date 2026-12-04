@@ -661,7 +661,7 @@ pub(crate) fn check_execution_choice(
             assert_eq!(
                 resolving.programs[span.text][span.start..span.end],
                 program(&[Effect::Tap {
-                    what: ObjectSelector::Targets(TargetSpec::Creature)
+                    what: ObjectSelector::Targets(TargetSpec::creature())
                 }])
                 .unwrap()
             );

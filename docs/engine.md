@@ -1249,9 +1249,9 @@ fn lightning_bolt() -> CardDefinition {
             types: CardTypes::new([CardType::Instant]),
             spell_effects: vec![Effect::deal_damage(
                 3,
-                ObjectSelector::Target(TargetSpec::AnyTarget),
+                ObjectSelector::Target(TargetSpec::any_target()),
             )],
-            targeting: vec![TargetRequirement::one(TargetSpec::AnyTarget)],
+            targeting: vec![TargetRequirement::one(TargetSpec::any_target())],
             text_box: text_box.into(),
             ..Default::default()
         },
@@ -1316,8 +1316,10 @@ same value. Its program stores only `who` and `count` because `ThisTurn` and
   or bending (`Performs { who, any_of }`), cards reaching a graveyard
   (`PutIntoGraveyard { whose, predicate }`) and putting counters
   (`PutsCounters { who, kind, on }`). Object events name a `TriggerSubject`
-  instead, whose controller is the same kind of `Actor` ("a creature an
-  opponent controls" is `Matching { controlled_by: Actor::Opponent, .. }`):
+  instead. `TriggerSubject::matching(Actor::Opponent, CardPredicate::creature(), false)`
+  matches a creature an opponent controls. The subject uses the same
+  `Whose` restriction as targeting and battlefield selectors.
+  Object events include
   `Dies`, `Sacrificed`, `Attacks { subject, per, attackers }`, `Blocks { subject, per }`,
   `DealsCombatDamage { subject, to, per }` and
   `DealsDamage { kind, source, to }`, where `per` says whether "one or
@@ -1375,8 +1377,9 @@ same value. Its program stores only `who` and `count` because `ThisTurn` and
 
   - **Object reads.** `selector.count()` (`EffectValue::Objects`) counts the
     objects an `ObjectSelector` names (`Each`, `ZoneMatching`, `Zone`,
-    `Matching`, etc., including `Scope::YouOwnOpponentsControl` for permanents
-    you own that an opponent controls). `Moved.count()` counts committed
+    `Matching`, etc.). Use `Scope::Permanents(Whose { owned_by: Actor::You,
+    controlled_by: Actor::Opponent })` for permanents you own that an opponent
+    controls. `Moved.count()` counts committed
     moves. A filtered `Moved` count and a `Moved` property read both consider
     battlefield departures using last known information and other live
     arrivals using their current characteristics. A sacrificed token can
@@ -1539,6 +1542,76 @@ game.object_matches_predicate(candidate, &CardPredicate::creature(), Asker::Rule
 - `CardPredicate::matches` checks the whole predicate, including
   `any_of` and `none_of`, before matching. A missing required source triggers a
   debug assertion and fails the entire predicate in release builds.
+
+### Targets
+
+A [`TargetSpec`](../managym/state/src/ability.rs) selects players, objects in
+a [`ZoneSet`](../managym/state/src/zone.rs), or abilities on the stack. The
+default spec matches nothing. Zones serialize in declaration order. Use a
+constructor for a common wording, such as
+`creature_you_control()`, `opponent()` or `spell_matching(predicate)`.
+
+Use one spec when the same predicate applies across zones. The clause's
+`Whose` specifies the owner and controller relative to the source's
+controller. Both default to `Actor::AnyPlayer`. Trigger subjects and
+`Scope::Permanents` use the same restriction. For example, this clause includes
+a creature you own even after an opponent takes control of it.
+
+```rust
+let owned_creature = TargetSpec {
+    zones: ZoneSet::of(&[ZoneType::Battlefield, ZoneType::Graveyard]),
+    whose: Whose::owned_by(Actor::You),
+    predicate: CardPredicate::creature(),
+    ..Default::default()
+};
+```
+
+Use flat alternatives when the conditions differ. Graveyard cards have no
+controller (CR 109.4), so “target creature you control or creature card in
+your graveyard” needs two branches. The constructor rejects nested alternatives.
+
+```rust
+let controlled_or_graveyard = TargetSpec::any_of(vec![
+    TargetSpec::creature_you_control(),
+    TargetSpec::graveyard_card_you_own(CardPredicate::creature()),
+]);
+```
+
+The engine enumerates three object zones today. Offers visit players and
+graveyards in seat order, then the stack newest first, then permanents in
+battlefield order. An object matching two branches is offered once.
+`ZoneType::Stack` admits spells. Set `abilities` to include activated and
+triggered abilities, which have a controller and no owner.
+`single_target` restricts the clause to stack objects with exactly one target.
+
+Targeting restrictions apply when offering and rechecking targets.
+`ObjectSelector::Chosen` and `ObjectSelector::Each` can still select
+permanents with hexproof or protection from the source.
+
+`TargetRequirement` sets the count, dynamic bounds and relations to earlier
+clauses. A minimum of zero offers a decline. Alesha's reanimation trigger
+bounds mana value by her power. The engine checks the bound at announcement
+and resolution using live power, last known battlefield power for a departed
+source, or printed power for a pending spell. An arithmetic expression in
+the bound uses the same property read. For a single target moved directly from
+a graveyard to the battlefield, the ability description includes the bound in
+the move instruction.
+
+```rust
+let spec = TargetSpec::graveyard_card_you_own(CardPredicate::creature());
+let clause = Effect::TargetClause {
+    requirement: TargetRequirement {
+        max_mana_value: Some(Box::new(
+            ObjectSelector::This.property(ObjectProperty::Power, Aggregate::Sum),
+        )),
+        ..TargetRequirement::one(spec.clone())
+    },
+    effects: vec![Effect::put_onto_battlefield(
+        ObjectSelector::Target(spec),
+        false,
+    )],
+};
+```
 
 ### Activated abilities in Scene
 

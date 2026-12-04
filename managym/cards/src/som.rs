@@ -193,10 +193,10 @@ fn arc_trail() -> CardDefinition {
                 ],
             }],
             targeting: vec![
-                TargetRequirement::one(TargetSpec::AnyTarget),
+                TargetRequirement::one(TargetSpec::any_target()),
                 TargetRequirement {
                     relation: Some(TargetRelation::DistinctFromEarlier),
-                    ..TargetRequirement::one(TargetSpec::AnyTarget)
+                    ..TargetRequirement::one(TargetSpec::any_target())
                 },
             ],
             text_box: "Arc Trail deals 2 damage to any target and 1 damage to any other target."
@@ -292,7 +292,7 @@ fn quicksilver_gargantuan() -> CardDefinition {
             toughness: Some(7),
             replacement_effects: vec![ReplacementEffect::EntersAsCopy {
                 on: managym_state::card::EntryCopyScope::This {
-                    scope: Scope::Battlefield,
+                    scope: Scope::BATTLEFIELD,
                     predicate: CardPredicate::creature(),
                 },
                 exceptions: vec![CopyException::SetBasePt {

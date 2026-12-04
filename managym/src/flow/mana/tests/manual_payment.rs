@@ -237,7 +237,7 @@ fn owned_activation_keeps_its_targets_and_effect_when_mana_ends_the_grant() {
             } else {
                 2.into()
             },
-            ObjectSelector::Target(TargetSpec::Player),
+            ObjectSelector::Target(TargetSpec::player()),
         );
         let scope = StaticScope::YouControl(CardPredicate {
             named: Some("Gray Ogre".into()),
@@ -685,7 +685,13 @@ fn coupled_payment_bounds_rejection_with_ten_forests() {
     assert!(!game.can_pay_with_mana_abilities(player, &ManaCost::parse("15"), None));
     let cache = game.payment_cache.borrow();
     assert_eq!(cache.coupled.searches, 1);
-    assert_eq!(cache.coupled.states, 207);
+    assert!(
+        cache.coupled.states <= 155,
+        "{} states",
+        cache.coupled.states
+    );
+    drop(cache);
+    assert!(game.can_pay_with_mana_abilities(player, &ManaCost::parse("14"), None));
 }
 
 #[test]

@@ -2,7 +2,8 @@
 use managym_state::ability::{CastFrom, CastWindow, TurnCount};
 use managym_state::{
     ability::{
-        Ability, Effect, EffectValue, ObjectSelector, PlayerSelector, Scope, TriggerCondition,
+        Ability, Actor, Effect, EffectValue, ObjectSelector, PlayerSelector, Scope,
+        TriggerCondition,
     },
     card::{
         CardDefinition, CardType, CardTypes, PrintedCharacteristics, ReplacementEffect,
@@ -38,7 +39,7 @@ fn sakashima_of_a_thousand_faces() -> CardDefinition {
             statics: vec![no_legend_rule.clone()],
             replacement_effects: vec![ReplacementEffect::EntersAsCopy {
                 on: managym_state::card::EntryCopyScope::This {
-                    scope: Scope::YouControl,
+                    scope: Scope::controlled_by(Actor::You),
                     predicate: CardPredicate::creature(),
                 },
                 exceptions: vec![CopyException::GrantStatic(Box::new(no_legend_rule))],
@@ -68,7 +69,7 @@ fn volcanic_torrent() -> CardDefinition {
             spell_effects: vec![Effect::deal_damage(
                 EffectValue::this_turn_count(PlayerSelector::You, TurnCount::SpellsCast),
                 ObjectSelector::each(
-                    Scope::OpponentsControl,
+                    Scope::controlled_by(Actor::Opponent),
                     CardPredicate {
                         card_types_any: vec![CardType::Creature, CardType::Planeswalker],
                         ..Default::default()

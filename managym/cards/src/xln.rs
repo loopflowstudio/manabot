@@ -104,7 +104,7 @@ fn dive_down() -> CardDefinition {
             mana_cost: Some(ManaCost::parse("{U}")),
             types: CardTypes::new([CardType::Instant]),
             spell_effects: Effect::pump_and_grant_until_end_of_turn(
-                ObjectSelector::Target(TargetSpec::CreatureYouControl),
+                ObjectSelector::Target(TargetSpec::creature_you_control()),
                 0,
                 3,
                 Keyword::Hexproof,
@@ -132,9 +132,9 @@ fn pirate_s_cutlass() -> CardDefinition {
                     subject: TriggerSubject::This,
                 },
                 effects: vec![Effect::AttachSourceTo {
-                    what: ObjectSelector::Target(TargetSpec::PermanentYouControl {
-                        predicate: CardPredicate::subtype("Pirate"),
-                    }),
+                    what: ObjectSelector::Target(TargetSpec::permanent_you_control(
+                        CardPredicate::subtype("Pirate"),
+                    )),
                 }],
             }],
             activated_abilities: vec![ActivatedAbilityDefinition::equip(ManaCost::parse("{2}"))],
@@ -179,12 +179,10 @@ fn sorcerous_spyglass() -> CardDefinition {
 }
 
 fn new_horizons() -> CardDefinition {
-    let land = TargetSpec::Permanent {
-        predicate: CardPredicate {
-            card_type: Some(CardType::Land),
-            ..Default::default()
-        },
-    };
+    let land = TargetSpec::permanent(CardPredicate {
+        card_type: Some(CardType::Land),
+        ..Default::default()
+    });
     let text_box = "Enchant land\nWhen this Aura enters, put a +1/+1 counter on target creature you control.\nEnchanted land has \"{T}: Add two mana of any one color.\"";
     CardDefinition {
         key: "xln.new_horizons",
@@ -199,7 +197,7 @@ fn new_horizons() -> CardDefinition {
             abilities: vec![Ability::when_enters(
                 TriggerSubject::This,
                 vec![Effect::put_counters(
-                    ObjectSelector::Target(TargetSpec::CreatureYouControl),
+                    ObjectSelector::Target(TargetSpec::creature_you_control()),
                     CounterKind::PlusOnePlusOne,
                     1,
                 )],

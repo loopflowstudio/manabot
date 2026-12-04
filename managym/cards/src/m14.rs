@@ -75,7 +75,7 @@ fn primeval_bounty() -> CardDefinition {
                     condition: TriggerCondition::casts(Actor::You, CardPredicate::noncreature()),
                     intervening_if: None,
                     effects: vec![Effect::put_counters(
-                        ObjectSelector::Target(TargetSpec::CreatureYouControl),
+                        ObjectSelector::Target(TargetSpec::creature_you_control()),
                         CounterKind::PlusOnePlusOne,
                         3,
                     )],
@@ -137,7 +137,7 @@ fn banisher_priest() -> CardDefinition {
             power: Some(2),
             toughness: Some(2),
             abilities: vec![Ability::enters(vec![Effect::exile_until_source_leaves(
-                TargetSpec::CreatureOpponentControls,
+                TargetSpec::creature_opponent_controls(),
                 1,
             )])],
             text_box: text_box.into(),

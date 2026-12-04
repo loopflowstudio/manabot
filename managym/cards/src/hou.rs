@@ -25,15 +25,13 @@ fn abrade() -> CardDefinition {
             spell_effects: vec![Effect::choose_one(vec![
                 vec![Effect::deal_damage(
                     3,
-                    ObjectSelector::Target(TargetSpec::Creature),
+                    ObjectSelector::Target(TargetSpec::creature()),
                 )],
                 vec![Effect::destroy(ObjectSelector::Target(
-                    TargetSpec::Permanent {
-                        predicate: CardPredicate {
-                            card_types_any: vec![CardType::Artifact],
-                            ..Default::default()
-                        },
-                    },
+                    TargetSpec::permanent(CardPredicate {
+                        card_types_any: vec![CardType::Artifact],
+                        ..Default::default()
+                    }),
                 ))],
             ])],
             text_box: text_box.into(),

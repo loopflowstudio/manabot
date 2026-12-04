@@ -3,7 +3,7 @@
 Current-world (w17) corpora with executable consumers:
 
 - `semantic-kernel-w17-v6/` — seeded cases (`manifest.json`) whose regenerated
-  traces must match the per-case `trace_sha256` in `evidence-scene-vow-cleave-cemetery-composed-values.json`.
+  traces must match the per-case `trace_sha256` in `evidence-target-clauses-composed-values.json`.
   Property and Phase-matrix checks run alongside them
   (`managym/tests/semantic_conformance_tests.rs`, CI fuzzing).
   A drifted case is written to `target/semantic-conformance/semantic-kernel-w17-v6/`;
@@ -19,12 +19,12 @@ Current-world (w17) corpora with executable consumers:
 - `public-commitment-parity-w17-v2/` — Academy public-commitment parity
   (`scripts/verify-public-commitment-parity`).
 
-The active `scene-vow-cleave-cemetery-composed-values` receipts bind the
-composed `EffectValue` catalog with Scene mode programs, Sublime Epiphany,
-and the VOW batches through cleave, Cemetery, planeswalkers and rares. The
-earlier `scene-vow-training-disturb-composed-values`,
-`scene-vow-training-disturb`, `vow-training-disturb`,
-`vow-training-exploit` and `state-triggers` receipts retain their original evidence.
+The active `target-clauses-composed-values` receipts bind zone-set targeting
+and shared `Whose` restrictions with composed `EffectValue` expressions,
+Scene mode programs, Sublime Epiphany and the VOW batches through cleave,
+Cemetery, planeswalkers and rares. The
+`scene-vow-cleave-cemetery-composed-values` receipts and earlier Scene, VOW
+and state-trigger receipts retain their original evidence.
 Match-state hash version 41 covers day or night and the completed turn's
 active seat, casts and player histories, including +1/+1 counters put on
 creatures in the combined engine. The `fra-rules-examples-vow-combined`,
