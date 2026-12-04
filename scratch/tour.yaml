@@ -1,9 +1,9 @@
-at: 35aed0864f317476718520b6cbb602825e1053e0
+at: bda9e0d3dfbf3ac58ffc1b196e90275b9df8fc6d
 first:
   - path: scratch/plan.md
-    why: Development results and the remaining validation gate
+    why: Paired results, loss forks and held-out decision
+  - path: scratch/questions.md
+    why: Threshold and forecast choices made for the trial
   - path: scratch/limited-inventory.md
     why: Dispositions for the 25 source ideas
-  - path: scratch/questions.md
-    why: Choices made across the native prototypes
 hide: []

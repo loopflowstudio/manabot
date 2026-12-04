@@ -8,3 +8,5 @@
 - Pass 4 uses the all-player-attack alternative from the earlier search. It reranks the normal declaration, the full swing and holding the remaining attackers through the reply and next attack. It adds fixed single-source bite spells (Bite Down and Rocky Rebuke) from the documented FDN first-main fork and counts their actual reach on both sets.
 - Pass 5 follows the concept review's recommended direction (option a: tiered verdict counted on matched views first; pooled paired development gate). Development speed is read from matched-view selector time; the Task's final games/s bar is unchanged.
 - Open for a person before any ship: whether `native-v4` stays selectable beside v5 in one build or is reproduced from its commit; whether the final speed bar may be restated in selector time.
+- Pass 5 interprets “near +3” as at least +2.5 percentage points for opening held-out. The final +3-point shipping bar stays in force.
+- A future lethal declaration must survive the opponent holding possible blockers back. The v4 reply still prices incoming damage using the same block search.

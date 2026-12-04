@@ -7,33 +7,18 @@ Work from native-v4 at `88a57c219`. All trial source, scripts, decisions and rec
 - Pass 1 passed counter, development and Passage reversals. Over 128 crossed games it scored −0.8 points vs v4 (paired 95% interval −3.1 to +1.6), with 99.8% / 89.9% of v4 throughput on TLA / FDN. Base `88a57c219`, manifest `153d4aed`, receipts in `.runs/mtg687/pass1.md`.
 - Pass 2 fixed menace and combat casualties and passed the engine-trade and protection reversals. The combined arm gained +0.78 points in 384 crossed games (paired 95% interval −0.26 to +2.08) with 109.3% / 87.9% v4 games/s, zero invalids and near-even mean FDN selector time on identical states. Base `88a57c219`, manifest `c4653ca7`, source and receipts in `.runs/mtg687/pass2/`. Keep the forecast and ablations available as controls. The combined trial falls short of both development targets.
 - Pass 3 passed native lethal, development and protection fork reversals. Combined gained +0.52 points in the 384-game screen and 0.00 on 192 disjoint confirmation games, with median throughput 116.0% / 107.3% of v4 (noisy); only one outcome moved from pass 2, a loss. Rules base `88a57c219`, manifest `563ad719`, receipts in `.runs/mtg687/pass3/`.
-
 - Pass 4 verified the full-swing and bite-spell reversals and reproduced the pass 2 and 3 controls. Declaration alone gained +2.60 points in 384 screen games and +1.04 in 192 disjoint confirmation games. The combined arm gained +2.08 and +1.04 points. Base `88a57c219`, manifest `30ed7bf2`, source and receipts in `.runs/mtg687/pass4/`.
+- Pass 5 passed all reversal fixtures and changed 82/7,999 first-main views (1.03%) versus v4. Over 2,304 crossed games it lost 0.95 points (paired 95% interval −1.78 to −0.13), with zero invalids. Held-out stays closed. Rules base `88a57c219`, manifest `bdb665e2`, evidence and source in `.runs/mtg687/pass5/`.
 
 ## Concept review (pass 4 state, `scratch/concept-review.html`)
 
 The shared two-swing forecast (`Clocks`, `Race::new`) is right, but it is spent as small additive bonuses behind five entry points (`development`, `can_allow`, `winning_threat`, `attack_line`, `declaration_rank`), each re-deriving "am I ahead" with its own inequality and constants. Only `declaration_rank` returns an ordered verdict (tier, then material), and only it moved games: 196 of 2,345 matched TLA declarations, versus 13 of 4,376 first-main and 14 of 8,605 other views for every noncombat mechanism together (`pass4/tla-matched.json`). The earlier Python search changed 723/4,246 declarations and 1,249/2,779 precombat views. Explanation, not proof: a 0.3-per-turn bonus cannot overturn v4 impact scores that run to 100; a tier can. The engine profile reads rules types and is sound but inert.
 
-## Pass 5: one verdict
+## Pass 5 review
 
-Delivers a trial (still in `.runs/mtg687/pass5/`, frozen and hashed as before) where:
+The trial used one ordered verdict and priced the reply once per mask with v4's block search. It kept the full swing and hold in the mask loop and folded computed power-scaled damage into ordinary removal. Casting, protection and countering reused the same forecast. On matched views, noncombat ablations accounted for 26/7,999 first-main changes. The counter reversals passed in fixtures and had no eligible matched views. TLA matched mean/p99 was 2.11/80.46 µs against pass 4's 7.17/154.83. Added selector time per game was 0.131 ms of 5.41 ms on TLA and 0.110 ms of 3.89 ms on FDN. Interleaved games/s medians were 104.2% and 99.7% of v4, with wide spread across repetitions.
 
-- `Race::after(board, Change) -> Verdict { tier, material }` replaces the five bonus shapes and their constants. `Change` is Nothing / Add(body, side) / Remove(target, now or second main) / Declare(fights); `Tier` is DeadToReply < Behind < Even < Ahead < LethalNext < LethalNow. Development, the counter hold, removal timing, protection (removing the threat drops a tier) and the declaration all compare `after(X)` against `after(Nothing)` by tier, with v4's score breaking ties inside a tier.
-- The reply is priced once, by v4's `attacks()` `best_blocks` reply. The trial adds the next attack (dead and tapped creatures carried one more swing) to it and enters the full swing and the hold as two more masks in v4's mask loop. The trial's greedy `pressure`/`defense` remain only for main-phase forecasts.
-- The bite arm (`bite_sources`, `combat_bite`, `bite` flag) is deleted. A power-scaled damage spell may return only as computed-amount removal inside `combat_removal`.
-- Order of checks: fixtures (every pass 1–4 reversal) → matched-view change counts per decision kind → games. A mechanism changing under ~1% of the views it applies to does not reach a game screen. If the tiered form still changes only a fraction of a percent of first-main views, the two-swing horizon (`BEYOND_HORIZON = 4`) is the limit; report that a cheap native forecast does not carry noncombat planning rather than tuning further.
-- Development gate: all 96 deals per set from `development_deals.py`, several seeds per deal, four-leg paired deal as the unit, one pooled paired 95% interval across sets. Held-out opens when its lower bound is above zero and the point estimate is near +3. This replaces "point ≥ +3 on the 384 screen and on the 192 confirmation" (half-widths ~2 and ~2.9 pp; both splits are already reused). Marked for review: the alternative was keeping the two-split gate, passed over because a true +3 candidate clears both only about a quarter of the time.
-- Development speed reading: added matched-view selector µs per decision × decisions per game against v4 seconds per game, with laptop games/s reported beside it (pass 4 per-repetition ratios ran 81–282%). The final shipping bar stays as the Task states it (≥95% of optimized v4 native games/s plus mean/p99 selector time); the review's suggestion to restate the final bar in selector time challenges a person-set criterion and is surfaced, not adopted.
-
-Teaches whether an ordered verdict reaches noncombat decisions at all, which decides whether more passes are worthwhile.
-
-## Review targets
-
-- The trial has one forecast entry point returning an ordered verdict; `development`, `can_allow`, `winning_threat`, `attack_line`, `declaration_rank` and their constants are gone, and no bite path remains.
-- The declaration reply is computed once per mask by v4's block search; matched-view TLA mean/p99 selector time is no worse than pass 4 (7.17 / 155 µs) and its added cost per game is reported against v4 seconds per game.
-- All pass 1–4 fixture reversals still hold (wall/Wind Drake counter hold and its flying reversal included).
-- Matched-view counts per decision kind (declaration, first-main, other) on both sets are recorded before any game screen, and each noncombat consumer's change rate is stated.
-- If counts justify games: a pooled paired interval over all 96 development deals per set with multiple seeds, reported with its point estimate and the decision whether held-out opens.
+The ordered verdict reached some noncombat choices, but the combined candidate lost on both sets. In the TLA deal 38 replay, the candidate repeatedly postponed Allies at Last. From the turn 27 position, casting it won immediately and passing lost in the reply. The limited projection also allowed lethal return damage on deal 16. The pass is complete and ready for review. No further implementation pass is planned. See `.runs/mtg687/pass5/report.md` for the full screen, timing and replay forks.
 
 ## Final bar (unchanged)
 
