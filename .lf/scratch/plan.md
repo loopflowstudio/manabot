@@ -249,170 +249,40 @@ For `card-perf` (`managym/examples/bench_states/hob.rs`, registered in Slice 6):
 
 ## Build slices
 
-Ordered riskiest primitive first, each sized for ~30–50 minutes of implementation.
+Finished slices (details in their commits and the commit messages):
 
-### Slice 1 — done in `c0b67a694` (`M1` + `Bard, King of Dale`)
+- Slice 1 — `c0b67a694`: `M1`, Bard. Draws are `ProposedEvent::Draw` in one `EventBatch` per draw bound `EventBinding::Draw { owed, start }`; `DrawInstead` sets `PendingEvent.instead`; `Game::draw`/`draw_replacement` deleted; "first draw in the draw step" reads `TurnState.active_drew_this_step`. No `StaticKinds` fast path was built.
+- Slice 2 — `d31d08609` + `32e9e314f`: `M2` + `M7`, 12 Amass cards. `Effect::Amass` runs in place; `EventBinding::Amass` drops the requeued locked instruction when the token was replaced away; the Army is an ordinary `ChooseObject`; `EffectFrame.amassed` backs `ObjectSelector::Amassed`. Token rename `CardsLeaveYourGraveyard -> LeavesGraveyard`.
+- Slice 3 — `b045c6b0e`: `M3` + `M4`, Head of the Hunt, Old Fat Spider. `ExileIfWouldDie.then` -> `PendingEvent.reflexive`; `PreventDamageDealtBy` is a `ModifyDamage { PreventAll }` candidate; v11 duration category 6 -> 7 (sized reading).
+- Slice 4a — `d1aa39aea`: `M5`, Dáin, `token.axe`. `Effect::Attach { attachment, what }` replaces `AttachSourceTo` (token rename); one `attach_permanent_to`. Dáin grants double strike (Oracle; the sketch's menace was wrong).
+- Slice 4b — `d84cf5232`: `M6`, Eagles, both Gandalfs, Bird Soldier token. `DelayedTrigger.x`, `PlayerSelector::SourceOwner`, triggered division through `DivisionParent::Trigger`. Tests follow Oracle where sketches were wrong.
+- Slice 5 — `8ffb97526`: 22 composing cards, `recruit()`, Dwarf / 6/6 Dragon / Stone Boulder tokens; catalog-only.
+- Slice 6 — `d95755c45` + `e50839b79` + `bcce0e30f`: six stress states in `managym/examples/bench_states/hob.rs`, 41 Scryfall rows, Academy fixtures, receipts `hob-2-scoped-results`; registered the `draw` execution field and `EventBinding::{Draw, Amass}` tokens that Slices 1/2 missed. Debug bench growth (amass-army-choice 16/58/319 ms, gandalf-spark-division 41/214/617 ms at N = 4/8/16) is in the rollout search layer; `card-perf` judges it in release.
 
-Built differently from the M1 sketch; later slices build on what landed:
-draws are `ProposedEvent::Draw { player, draw_step }`, one per `EventBatch`
-bound `EventBinding::Draw { owed, start }`; a `DrawInstead` sets
-`PendingEvent.instead` (the replacement's frame, `draw_applied` = the event's
-applied ids) and the bind runs it before the owed draws. `Game::draw` and
-`draw_replacement` are deleted; the draw step and `Game::draw_cards` use
-`run_draws`. "First draw in the draw step" reads
-`TurnState.active_drew_this_step` (cleared by `reset_step`), not a counter;
-no `StaticKinds` flag. Scene gained `EventWord::Draw`. Two-Bard recursion is
-untestable (legend rule); one Bard drawing exactly two covers CR 614.5.
-Checks (debug): `-p managym-engine --lib` 707 ok (7 s); `rules_tests` 301 ok
-(42 s with build); all 16 card roots incl. `observability`, `catalog` ok
-(74 s). Deferred to CI: Engine Budget (every draw now goes through the batch
-path — unmeasured), Python suites, extension rebuild.
+### Pass 7 — concept-review fixes (next)
 
-### Slice 2 — done in `d31d08609` + `32e9e314f` (`M2` + `M7` + 12 Amass cards)
+Batch findings 1–3 of `.lf/scratch/concept-review.html` (review of `86f05c6b6`) into one pass; no card or schema change beyond them.
 
-Built differently from the M2 sketch: `Effect::Amass` runs in place in
-`resolution.rs`. N is locked into a requeued `Amass { count: Fixed(n) }`;
-with no Army it batches the token under the unit `EventBinding::Amass`,
-whose bind drops the requeued instruction if no Army exists afterwards.
-The Army is an ordinary `ChooseObject` (`CardPredicate::army_creature()`).
-The counters are an unbound `CounterChange` batch, and the subtype is a
-queued `ApplyContinuous { affected: Amassed, AddSubtypes }`, applied only when
-the Army lacks the subtype. `EffectFrame.amassed` backs
-`ObjectSelector::Amassed`. Two identical Bard-doubled Armies fold into one
-aliased offer (interchangeable objects), so tests read
-`offered_cards_with_aliases`. M7 is as planned:
-`GameEvent::CardsLeftGraveyard` now carries the departed graveyard
-appearances (`#[serde(skip)]`), and the token rename is
-`CardsLeaveYourGraveyard -> LeavesGraveyard`. Goblin Plate Mail uses today's
-`AttachSourceTo { what: Amassed }`; Slice 4's `Attach` rename covers it.
-Goblin-town Flunkies' Scryfall id is `ccff7382-…` (the table above says
-`ccff3782`). Down, Down to Goblin-town's chapters have no directed test; the
-generic amass test is its evidence.
+1. **`equipped` has one representation.** Delete `BattlefieldFacts.equipped` (`managym/state/src/game_object.rs`) and its computation in `snapshot_current_permanent` (`managym/src/flow/identity.rs` ~214), which scans every permanent on every snapshot for a field nothing reads. `DerivedStatus::Departed` answers `false` for `equipped`. Then cut the in-layer path (`CharacteristicView.equipped`, `reads_equipped` in `managym/src/flow/layers.rs` ~3180/4152, the `SUBTYPES` `ReadSet` addition) **if** MTG-671's static-classification catalog guard would refuse a future static that reads `equipped` with an incomplete read set; if it would not, keep the in-layer path and cut only the departed field. Record which in the plan. *For review:* recommended (cut both, guard permitting); alternative passed over is keeping the in-layer path unconditionally as a guard with no test that a static depends on it.
+2. **The policy sees the Army.** `managym/src/agent/effect_execution.rs` (~1869) adds `out.objects("amassed", …)` from `EffectFrame.amassed` plus its `EXECUTION_TEXT` entry, like Slice 6's `draw`. Directed test: Goblin Plate Mail amassing with a pending counter `ChooseReplacement` shows the bound Army in the execution view.
+3. **One owner for the divided-clause cap.** `trigger_requirements` in `managym/src/flow/triggers.rs` calls `Game::effective_clause_max` (`managym/src/flow/play.rs` 1826) with the trigger's controller, source, X and kicked; `trigger_division_total` stays only for the total passed to `begin_division`.
 
-Checks (debug): `-p managym-engine --lib` 707 ok (45 s with build);
-`rules_tests` 301 ok (42 s); all `-p managym-cards` roots ok (40 s);
-`cargo check -p managym --features python` clean. Deferred to CI: Engine
-Budget, Python suites, extension rebuild, and `scripts/verify_plan.py` over the whole branch.
+Checks: `--test hob` (incl. `dain_*` with the Aura-only attacker), `observability`, `catalog`, engine lib filters for `equipped`/`division`/`effect_execution`, `record_vocabulary`, `cargo check -p managym --features python`; `test_pinned_pilot.py` / record-coverage tests if the execution vocabulary grows. Teaches: whether the review's three fixes leave the concept table all "yes" except the pre-existing spell division split.
 
-### Slice 3 — done in `b045c6b0e` (`M3` + `M4` + Head of the Hunt, Old Fat Spider Can't See Me)
+## Review targets
 
-Built differently from the M3/M4 sketches: `ReplacementEffect` lives in
-`state/src/card.rs`, and `ExileIfWouldDie.then` is skip-serialized when
-empty, so existing printings tokenize unchanged. `PendingEvent.reflexive` is a single
-`Option<Box<ReflexiveTrigger { source, controller, effects }>>`. Once an
-event has been redirected to exile, no `ExileIfWouldDie` applies to it again,
-so one slot is enough. The controller is captured as the replacement applies
-because the source may die in the same batch. The trigger is queued after
-commit only if an arrival is in exile. Interchangeable-object walks already
-mark it through `applied`. `PreventDamageDealtBy` becomes a
-`ModifyDamage { PreventAll }` candidate identified by
-`(damage source, record timestamp)`, so the existing CR 615.12 filter
-removes it. `EffectDuration::WhileSourceOnBattlefield` reuses
-`ContinuousEffect.source_object` and ends in `end_effects_on`. Control-change
-cleanup ignores it. The v11 effect `duration` category grows from 6 to 7.
-This is a sized reading, so stored models keep their width. The Academy badge
-and the LLM `text_observation` phrases are added. The Old Fat Spider sketch had the
-wrong chapters. The Oracle text is: I gives hexproof to a target creature you
-control, II prevents damage from up to one target creature, and III and IV
-each draw a card.
+For the next `concept-review` pass:
 
-Checks (debug): `--test hob --test observability` 71 + 101 ok;
-`rules_tests -- replacement prevent` 11 ok; `-p managym-engine --lib --
-proposed_event effects shared_effects observation` 39 ok; `--test fra --
-garruk` 2 ok; `cargo check -p managym --features python` clean. Deferred to
-CI: Engine Budget, full Rust and Python suites (including
-`test_pinned_pilot.py` for the appended modification name and grown duration
-category), extension rebuild, and `scripts/verify_plan.py` over the whole branch.
+- `grep -rn "equipped" managym/state/src managym/src/flow/identity.rs` shows no `BattlefieldFacts.equipped`; snapshots do no attachment scan; `hob::dain_*` passes. Either the in-layer path is gone, or the plan records that the MTG-671 guard would not catch an under-read `equipped` static and so it stays.
+- The effect-execution view of a frame with `EffectFrame.amassed` lists the Army under `amassed`, with a directed test, and the vocabulary/text tables cover it.
+- `trigger_requirements` gets its cap from `Game::effective_clause_max`; no second copy of the "each target gets at least one" rule remains.
 
-### Slice 4a — done in `d1aa39aea` (`M5` + Dáin Ironfoot + `token.axe`)
+## Deferred findings
 
-`Effect::Attach { attachment, what }` (attachment defaults to `This`, unserialized)
-replaces `AttachSourceTo`; `token_renames.rs` maps the old Variant and Structure
-names. Aura spells now use `Effect::enchant`. `attach_permanent_to(attachment,
-host)` is the one attach path (protection and self-attach checks); Aura
-spell completion and enchant-player are unchanged. `CardPredicate::equipped`
-matches on three paths: live (`Game::permanent_equipped` over
-`Game::attachments`, layered subtypes), in-layer (`CharacteristicView.equipped`
-from intermediate views, like `statics_present`) and departed
-(`BattlefieldFacts.equipped`, skip-serialized). Its `ReadSet` adds `SUBTYPES`.
-The M5 test sketch was wrong: Dáin grants **double strike** to each equipped
-attacker; Oracle has no menace. Checks (debug): `--test hob dain` 2 ok;
-observability 101, hob 72, and the equip/aura/attach filters over fra, fdn,
-tla, d_g, m and s_z ok; engine lib attach/equip 10 ok; `rules_tests` equip/attach/aura
-1 ok; `cargo check -p managym --features python` clean. Deferred to CI: the
-extension rebuild, `test_pinned_pilot.py` (`AttachSourceTo` → `Attach`
-rename), Engine Budget, the full suites and `verify_plan.py`.
-
-### Slice 4b — done in `d84cf5232` (`M6` + The Eagles Are Coming!, both Gandalfs, `token.bird_soldier_4_4_w_flying`)
-
-`CreateDelayedTrigger.x` → `DelayedTrigger.x` → fired `PendingTrigger.x`
-(delayed-trigger frames show it); `PlayerSelector::SourceOwner` shares
-`Game::object_owner` with the `ExactSource` library shuffle. Triggered
-division reuses `PendingChoice::DivideAmount` through
-`DivisionParent::Trigger { player, requirement, chosen, divisions }`: the
-trigger stays in `TriggerPlacement::placing` (bindings, stage and placement
-frames stay correct) and gets its shares written back; a divided clause caps
-its max targets at the total. Findings: the M6 test sketches were wrong
-against Oracle and rulings — returned **tokens count** for the Eagles, and
-Gandalf, Wandering Wizard is "{6}: owner shuffles him in and draws three"
-(no opponent-cast trigger); the tests follow Oracle. Unification candidate
-for review: spells still divide through two vocabularies, spell-level
-`division` + `target_shares` (`DivideAmongTargets`, before payment) and
-`TargetRequirement.division` + `target_divisions` (`DivideAmount`); triggers
-use only the latter. Checks (debug): `--test hob` 75 ok; observability 101;
-catalog 22 (after listing `token.axe` in `explicit_token_names.json`, a 4a
-miss); `n_r`/`fdn` division/delayed filters ok; `rules_tests` delayed/trigger
-46; engine lib delayed/division/trigger/interchangeable/state_edit/
-continuation 93; `match_state_hash_tests` 12; `cargo check --workspace
---tests` and `-p managym --features python` clean. Deferred to CI: the
-extension rebuild, `test_pinned_pilot.py`, Engine Budget, Scene projection
-of a trigger division (compiled, not exercised), the full suites and
-`verify_plan.py`.
-
-### Slice 5 — done in `8ffb97526` (22 composing cards, `recruit()`, Dwarf / 6/6 Dragon / Stone Boulder tokens)
-
-As planned: catalog-only, no engine or schema change. `recruit()` reads the
-discard's `CardsThisWay` LKI, so a Necrodominance-exiled nonland discard still
-makes the Soldier (tested under Bard: two draws, two Soldiers). Findings
-against the sketches: The Misty Mountains Cold is "If you do" (`if_you_do`
-after `sacrifice_this`), not reflexive; Celebrate is "for each opponent"
-(one up-to-one target in two-player); Great Gilded Boat is "whenever you
-attack". The Black Arrow + Old Fat Spider sketch is moot: chapter II prevents
-damage from a *creature*, and the Arrow is not one — the test covers
-Dragon vs non-Dragon instead. Not exercised: Pinecone/Gnashing vs Head of the
-Hunt ordering, an uncounterable spell under Sound the Trumpets, and directed
-tests for Iron Hills Blacksmith, The Mountain-king's Return, Great Gilded Boat
-and Long Lake Nuisance (pure compositions of tested helpers). New shared
-helpers in `hob.rs`: `recruit`, `enters_or_attacks`, `exile_if_it_dies`,
-`hob_equipment`, `hob_saga`. Checks (debug): `--test hob` 89 ok, `catalog`
-22 ok, `observability` 101 ok. Deferred to CI: extension rebuild,
-`test_pinned_pilot.py`, full suites, `verify_plan.py`.
-
-### Slice 6 — done in `d95755c45` + `e50839b79` + `bcce0e30f` (stress states, Scryfall rows, Academy fixtures, receipts, handoff checks)
-
-The six `## Stress shapes` are `bench_states` recipes in
-`managym/examples/bench_states/hob.rs`, built from catalog cards that reach
-each decision: Prosperity (X = N) for the Bard + Eruth draw chain, Rage into
-the Valley over N Armies with distinct counter counts, Lantern of the Lost for
-the mass graveyard exile, Day of Judgment beside Head of the Hunt, and N
-distinct vanilla creatures for Gandalf and the kicked Eagles (whose
-checkpoint is the next upkeep's delayed trigger under Bard: 2N Birds).
-`hob_stress_shapes_reach_their_choices_at_every_size` covers 4/8/16.
-Finding: reaching the draw chain hit two Slice 1/2 misses that no card
-test projected, the `draw` execution field and the `EventBinding::{Draw,
-Amass}` / `owed` / `start` tokens outside the policy vocabulary (debug
-panic in any observation of a pending draw replacement). Both are now
-registered, and `runtime_only_programs_have_catalog_tokens` witnesses
-the bindings. Debug-profile bench totals at N = 4/8/16 (all layers):
-amass-army-choice 16/58/319 ms, gandalf-spark-division 41/214/617 ms,
-eagles-kicked-bounce 27/68/139 ms; the others stay flat under 33 ms. Growth is
-in the rollout `search` layer (more offers × larger boards). The rules steps
-stay under 4 ms. This is for `card-perf` to judge in release.
-The 41 cards are appended to `scryfall_cards.json` from Scryfall's
-collection endpoint by id. The 14 inset-spell names of HOB 1 need no rows.
-Receipts are re-recorded under the suffix `hob-2-scoped-results`.
-
----
+- **File Task — unify spell division (review finding 4).** Spells divide through two vocabularies: `PrintedCharacteristics.division` -> `PendingChoice::DivideAmongTargets` -> `SpellOnStack.target_shares` -> `EffectValue::TargetShare` (only Biogenic Upgrade, `managym/cards/src/rna.rs` 166), and `TargetRequirement.division` -> `DivideAmount` -> `target_divisions` -> `EffectValue::TargetDivision`, which this branch extended to triggers. Work: move Biogenic Upgrade to `TargetRequirement.division`, rename `TargetShare -> TargetDivision` in `token_renames.rs`, delete `DivideAmongTargets`, `target_shares` and their observation/Scene/continuation/payment arms; needs a pinned-pilot check and fresh Academy fixtures. Reason: pre-existing, unchanged by this diff, and it changes one card's action space. Recommended: file now (`ship-review` decides).
+- **Drop (note) — draw hot path.** Every draw builds a frame and batch; if release `bench_steps` regresses in CI, add a direct commit when no draw replacement applies. Not a finding until Engine Budget measures it.
+- **Drop (note) — Dáin under Bard** attaches both Axes with one reflexive trigger (CR 603.12); Forge queues two. No Oracle ruling checked.
+- **Not verified:** the `WhileSourceOnBattlefield` badge on a rendered Academy board.
 
 ## Handoff check log
 

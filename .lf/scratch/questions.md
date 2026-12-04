@@ -103,3 +103,8 @@ Tarmogoyf landed on main in `4433cd324`. MTG-706 covers the 41 HOB cards.
 - The local venv got the locked `dev` extra through
   `uv sync --extra dev --inexact --no-install-workspace`, so the editable
   engine and its installed release extension stayed in place.
+
+## MTG-706 concept review (pass 7, reversible)
+
+- **`equipped` representations.** Taken: cut the departed field, and the in-layer path too if the MTG-671 catalog guard would refuse an under-read static. Alternative: keep the in-layer path as an untested guard. For `ship-review`.
+- **Spell division unification.** Taken: deferred as a Task to file. Alternative: wait for a second card that needs the spell-only shape.
