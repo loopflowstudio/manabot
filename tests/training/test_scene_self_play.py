@@ -7,6 +7,8 @@ from functools import partial
 from hashlib import sha256
 import json
 from pathlib import Path
+from statistics import median
+from time import perf_counter
 from typing import Any
 from unittest.mock import patch
 
@@ -149,8 +151,30 @@ def test_train_mode_collection_and_learner_agree_before_and_after_update(
         assert model.training
         session = CollectionSession(device=device, seed=609, precision=precision)
         original = model.words.weight.detach().clone()
-        comparisons = []
+        checks: list[Callable[[], None]] = []
         for step in range(2):
+
+            def check(
+                actual: Any,
+                expected: Any,
+                *,
+                label: str,
+                atol: float = 0,
+                rtol: float = 0,
+            ) -> None:
+                checks.append(
+                    partial(
+                        torch.testing.assert_close,
+                        actual,
+                        expected,
+                        atol=atol,
+                        rtol=rtol,
+                        msg=lambda message, step=step: (
+                            f"Adam step {step}, {label}: {message}"
+                        ),
+                    )
+                )
+
             admitted = on_device(model.prepare_admitted(rows), device)
             profile = (
                 torch.profiler.profile(activities=[torch.profiler.ProfilerActivity.CPU])
@@ -235,10 +259,23 @@ def test_train_mode_collection_and_learner_agree_before_and_after_update(
                     f"max legal log-prob error {(policy - reference[0]).abs().max().item():.8g}, "
                     f"max value error {(value - reference[1]).abs().max().item():.8g}"
                 )
+                check(
+                    (policy.detach(), value.detach()),
+                    reference,
+                    label=source,
+                    atol=atol,
+                )
             if device == "cuda" or (scene.width, scene.depth) == (160, 8):
                 assert isinstance(admitted, PreparedScene)
                 print_scene_parity_trace(
-                    model, learner, admitted, step, uncached_trace, learner_trace
+                    model,
+                    learner,
+                    admitted,
+                    step,
+                    uncached_trace,
+                    learner_trace,
+                    check,
+                    atol,
                 )
                 print_printing_trace(
                     model,
@@ -247,12 +284,14 @@ def test_train_mode_collection_and_learner_agree_before_and_after_update(
                     partial_trace,
                     full_trace,
                     learner_trace,
+                    check,
                 )
             if (scene.width, scene.depth) == (160, 8):
                 assert isinstance(admitted, PreparedScene)
                 with learner.forward_precision():
-                    check_printing_gradients(model, admitted.programs.card_definitions)
-            comparisons.append((step, results, reference))
+                    check_printing_gradients(
+                        model, admitted.programs.card_definitions, check, step
+                    )
             if step == 0:
                 actions = torch.from_numpy(sampled.actions).to(device)
                 loss = (
@@ -261,18 +300,16 @@ def test_train_mode_collection_and_learner_agree_before_and_after_update(
                 )
                 learner.step(loss, 1.0)
                 assert not torch.equal(original, model.words.weight)
-        for step, results, reference in comparisons:
-            for source, scores in results.items():
-                torch.testing.assert_close(
-                    scores,
-                    reference,
-                    atol=atol,
-                    rtol=0,
-                    msg=lambda message: f"Adam step {step}, {source}: {message}",
-                )
+        for assertion in checks:
+            assertion()
 
 
-def check_printing_gradients(model: ScenePolicy, definitions: tuple[int, ...]) -> None:
+def check_printing_gradients(
+    model: ScenePolicy,
+    definitions: tuple[int, ...],
+    check: Callable[..., None],
+    step: int,
+) -> None:
     def reference(definition: int) -> torch.Tensor:
         ranges = ProgramRanges(model.config.encoder, model.vocabulary)
         rows = [
@@ -285,9 +322,7 @@ def check_printing_gradients(model: ScenePolicy, definitions: tuple[int, ...]) -
 
     result = model.encode_printings(definitions)
     reversed_vectors = model.encode_printings(tuple(reversed(definitions))).flip(0)
-    torch.testing.assert_close(result, reversed_vectors, atol=0, rtol=0)
     expected = torch.stack([reference(definition) for definition in definitions])
-    torch.testing.assert_close(result, expected, atol=0, rtol=0)
     encoder = model.gru if model.gru is not None else model.transformer
     parameters = (
         *model.words.parameters(),
@@ -297,12 +332,117 @@ def check_printing_gradients(model: ScenePolicy, definitions: tuple[int, ...]) -
     weights = torch.linspace(-1, 1, result.numel(), device=result.device).reshape_as(
         result
     )
-    torch.testing.assert_close(
-        torch.autograd.grad(result, parameters, weights),
-        torch.autograd.grad(expected, parameters, weights),
-        atol=2e-6,
-        rtol=1e-4,
+    gradients = torch.autograd.grad(result, parameters, weights)
+    reference_gradients = torch.autograd.grad(expected, parameters, weights)
+    comparisons = {
+        "printing order": ((result.detach(),), (reversed_vectors.detach(),)),
+        "independent printing vectors": ((result.detach(),), (expected.detach(),)),
+        "independent printing gradients": (gradients, reference_gradients),
+    }
+    print(
+        f"Scene {model.config.encoder} Adam steps {step}, layout deltas",
+        {
+            label: max(
+                (a.float() - b.float()).abs().max().item()
+                for a, b in zip(actual, target, strict=True)
+            )
+            for label, (actual, target) in comparisons.items()
+        },
     )
+    for label, (actual, target) in comparisons.items():
+        check(
+            actual,
+            target,
+            label=label,
+            atol=2e-6 if label.endswith("gradients") else 0,
+            rtol=1e-4 if label.endswith("gradients") else 0,
+        )
+
+
+@pytest.mark.parametrize(
+    "device",
+    (
+        "cpu",
+        pytest.param(
+            "cuda",
+            marks=pytest.mark.skipif(
+                not torch.cuda.is_available(), reason="requires CUDA"
+            ),
+        ),
+    ),
+)
+@pytest.mark.parametrize("encoder", ("gru", "transformer"))
+def test_scene_printing_layout_cost(device: str, encoder: str) -> None:
+    from manabot.eval.tla_trophy_deals import held_out_deal, held_out_pairing
+    from manabot.recipes.tla_trophy_pools import corpus_input
+
+    pairing = held_out_pairing(held_out_deal(0), corpus_path(), corpus_input().sha256)
+    left, right = pairing.matchup.lists
+    catalog = {
+        card["name"]: index
+        for index, card in enumerate(json.loads(managym.card_definitions_json()))
+    }
+    definitions = tuple(sorted({catalog[name] for name in left.main | right.main}))
+    runtime = TorchBackend().runtime
+    precision = "bf16" if device == "cuda" else "float32"
+    with runtime.scoped(1, precision, device), torch.no_grad():
+        torch.manual_seed(609)
+        model = ScenePolicy(160, 5, depth=8, encoder=encoder).to(device)
+        ranges = ProgramRanges(model.config.encoder, model.vocabulary)
+        card_rows = []
+        program_rows = []
+        for index, definition in enumerate(definitions):
+            for program in model.vocabulary.card_bank[definition]:
+                card_rows.append(index)
+                program_rows.append(ranges.expanded_reference(program, 0, len(program)))
+        array = partial(torch.as_tensor, device=device)
+        table = ranges.table(array)
+        card = array(card_rows)
+        program = array(program_rows)
+
+        def grouped() -> torch.Tensor:
+            vectors = model.pool_programs(table, model.encode_program_tokens(table))
+            return vectors.new_zeros((len(definitions), model.config.width)).index_add(
+                0, card, vectors[program]
+            )
+
+        modes = {
+            "grouped": grouped,
+            "per_printing": partial(model.encode_printings, definitions),
+        }
+        samples: dict[str, list[float]] = {name: [] for name in modes}
+        with torch.autocast(device, dtype=torch.bfloat16, enabled=device == "cuda"):
+            for forward in modes.values():
+                forward()
+            for order in (tuple(modes), tuple(reversed(modes))) * 3:
+                for name in order:
+                    runtime.synchronize(device)
+                    start = perf_counter()
+                    output = modes[name]()
+                    runtime.synchronize(device)
+                    samples[name].append((perf_counter() - start) * 1000)
+                    assert torch.isfinite(output).all()
+        print(
+            "Scene printing layout cost "
+            + json.dumps(
+                {
+                    "encoder": encoder,
+                    "device": torch.cuda.get_device_name()
+                    if device == "cuda"
+                    else device,
+                    "precision": precision,
+                    "definitions": len(definitions),
+                    "program_references": len(program_rows),
+                    "prepared_sha256": parity_digest(definitions),
+                    "weights_sha256": parity_digest(tuple(model.state_dict().items())),
+                    "samples_ms": samples,
+                    "medians_ms": {
+                        name: median(times) for name, times in samples.items()
+                    },
+                }
+            ),
+            flush=True,
+        )
 
 
 @dataclass
@@ -435,6 +575,7 @@ def print_printing_trace(
     partial: SceneTrace,
     full: SceneTrace,
     learned: SceneTrace,
+    check: Callable[..., None],
 ) -> None:
     stages = (
         "encode_programs",
@@ -468,7 +609,9 @@ def print_printing_trace(
         }
     print(f"Scene {model.config.encoder} printing trace " + json.dumps(comparisons))
     for definition, printing in warm.items():
-        torch.testing.assert_close(printing, cold.printings[definition], atol=0, rtol=0)
+        check(
+            printing, cold.printings[definition], label=f"cached printing {definition}"
+        )
 
 
 def print_scene_parity_trace(
@@ -478,6 +621,8 @@ def print_scene_parity_trace(
     step: int,
     uncached: SceneTrace,
     learned: SceneTrace,
+    check: Callable[..., None],
+    atol: float,
 ) -> None:
     def capture(
         grad: bool, programs: torch.Tensor | None = None
@@ -502,6 +647,7 @@ def print_scene_parity_trace(
     programs = learned["encode_programs"]
     differences = trace_deltas(uncached, learned)
     row = int((uncached["value"] - learned["value"]).abs().argmax().item())
+    fixed_no_grad, fixed_grad = capture(False, programs), capture(True, programs)
     print(
         "Scene forward trace "
         + json.dumps(
@@ -519,14 +665,18 @@ def print_scene_parity_trace(
                 ),
                 "between_modes": differences,
                 "within_mode": outcomes,
-                "same_programs_between_modes": trace_deltas(
-                    capture(False, programs), capture(True, programs)
-                ),
+                "same_programs_between_modes": trace_deltas(fixed_no_grad, fixed_grad),
             }
         )
     )
     if differences["encode_program_tokens"] == 0:
-        assert differences["pool_programs"] == 0
+        check(uncached["pool_programs"], learned["pool_programs"], label="runtime pool")
+    check(
+        fixed_no_grad["value"],
+        fixed_grad["value"],
+        label="fixed program critic",
+        atol=atol,
+    )
 
 
 def test_tla_scene_scale_bench_declarations() -> None:
@@ -565,8 +715,22 @@ def test_tla_scene_scale_pace_uses_endpoint_recipe() -> None:
 def test_scene_scale_rendezvous_waits_for_all_four_writers(
     tmp_path: Path, monkeypatch: pytest.MonkeyPatch
 ) -> None:
-    peers = tmp_path / "packed"
+    monkeypatch.setenv("ETUDE_TRACK_DIR", str(tmp_path / "track"))
+    monkeypatch.setenv("ETUDE_EXPERIMENT", "tla_scene_scale")
+    monkeypatch.setenv("ETUDE_ATTEMPT", "fixture-attempt")
+    monkeypatch.setenv("ETUDE_COMMIT", "same-commit")
+    shared = tmp_path / "scene-encoders" / "tla_scene_scale"
+    pace, *_ = tla_scene_scale.training_jobs(stage="encoder-pace")
+    endpoint, *_ = tla_scene_scale.training_jobs()
     first = "gru@40901"
+    pace_peers = shared / tla_scene_scale.PACE_COHORT / "same-commit"
+    pace_peers.mkdir(parents=True)
+    for label in tla_scene_scale.ENCODER_COHORT:
+        (pace_peers / label).touch()
+    monkeypatch.setenv("ETUDE_JOB_NAME", pace.name)
+    assert tla_scene_scale.wait_for_encoder_writers(pace.config, 40901) == pace_peers
+
+    peers = shared / tla_scene_scale.ENDPOINT_COHORT / "same-commit"
     outstanding = ["transformer@40901", "gru@40902", "transformer@40902"]
     expected = {first}
 
@@ -578,11 +742,43 @@ def test_scene_scale_rendezvous_waits_for_all_four_writers(
         expected.add(label)
 
     monkeypatch.setattr(tla_scene_scale, "sleep", start_peer)
-    tla_scene_scale.wait_for_encoders(peers, first)
+    monkeypatch.setenv("ETUDE_JOB_NAME", endpoint.name)
+    assert tla_scene_scale.wait_for_encoder_writers(endpoint.config, 40901) == peers
     assert not outstanding
 
     with pytest.raises(TimeoutError, match="Scene writers did not start: gru@40902"):
         tla_scene_scale.wait_for_encoders(tmp_path / "another-commit", first, timeout=0)
+
+
+def test_shared_pace_excludes_warmup_and_updates_straddling_the_window() -> None:
+    pace = tla_scene_scale.PaceUpdate
+    writers = [
+        [
+            pace(
+                label,
+                update,
+                start + (update - 1) * step,
+                start + update * step,
+                16,
+                0.6,
+                0.4,
+            )
+            for update in range(1, 5)
+        ]
+        for label, start, step in (
+            ("gru@40901", 0, 10),
+            ("gru@40902", 5, 10),
+            ("transformer@40901", 15, 20),
+            ("transformer@40902", 16, 18),
+        )
+    ]
+    qualifying = tla_scene_scale.shared_pace_updates([0, 5, 15, 16], writers)
+    assert [(row.writer, row.update) for row in qualifying] == [
+        ("gru@40901", 3),
+        ("gru@40901", 4),
+        ("gru@40902", 3),
+    ]
+    assert not tla_scene_scale.shared_pace_updates([0, 5, 15, 16], writers[:3])
 
 
 @pytest.mark.parametrize(

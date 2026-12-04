@@ -355,20 +355,20 @@ def test_encoder_grid_scores_complete_deals(
     listing = RunListing.read(as_storage(directory), experiments={experiment})
     guards, diagnostics = study.training_readings(grid.arms, experiment, listing)
     assert len(guards) == 4 and not any(guard.failures for guard in guards)
-    choice = study.encoder_choice(scores, timing)
+    choice = study.encoder_choice(scores)
     assert study.wide_encoder(scores, guards, grid, choice).encoder == "gru"
     missing_archive = "screen-ep1-u300-gru@40901-vs-40901"
     missing_heuristic = "native-v4-u300-transformer@40902"
     partial = [
         replace(score, rate=study.RateInterval(mean=0.6, lower=0.51, upper=0.7))
-        if score.label == "encoder-equal-time"
+        if score.label == "encoder-u300"
         else replace(score, rate=None, complete=2, incomplete_deals=(2,))
         if score.label == missing_archive
         else score
         for score in scores
         if score.label != missing_heuristic
     ]
-    provisional = study.encoder_choice(partial, timing)
+    provisional = study.encoder_choice(partial)
     assert provisional.encoder == "transformer"
     pending = study.wide_encoder(partial, guards, grid, provisional)
     assert pending.state == "pending" and pending.encoder is None
@@ -470,9 +470,9 @@ def test_encoder_grid_scores_complete_deals(
     assert row["execution"]["precision"] == ["bf16"]
     assert "combat/block/saturated" in row["missing_readings"]
     assert readout["encoder_for_wide_run"] == {
-        "state": "pending",
-        "encoder": None,
-        "reasons": [unavailable],
+        "state": "selected",
+        "encoder": "gru",
+        "reasons": ["u300 score did not clear the switch bar"],
         "missing_deliveries": [],
     }
 
@@ -492,11 +492,11 @@ def test_encoder_grid_scores_complete_deals(
     assert readout["equal_time_reasons"] == [
         "encoder writers did not share one GPU allocation"
     ]
-    assert readout["encoder_choice"]["encoder"] is None
+    assert readout["encoder_choice"]["encoder"] == "gru"
     assert readout["encoder_for_wide_run"] == {
         "state": "selected",
         "encoder": "gru",
-        "reasons": ["incumbent retained, equal-time endpoint unavailable"],
+        "reasons": ["u300 score did not clear the switch bar"],
         "missing_deliveries": [],
     }
 
@@ -544,7 +544,7 @@ def test_encoder_setup_failure_is_ineligible_while_queue_is_pending(
     timing = grid.timing
     assert "gru@40902: done: lost (setup_failed)" in timing.reasons
     assert sum("cancelled" in reason for reason in timing.reasons) == 3
-    choice = study.encoder_choice([], timing)
+    choice = study.encoder_choice([])
     decision = study.wide_encoder([], [], grid, choice)
     assert decision.state == "ineligible" and decision.reasons == timing.reasons
 
@@ -607,4 +607,10 @@ def test_encoder_scorer_marks_incomplete_deals_retryable(
     study.play_complete_deals([match], retain)
     failure, delivered = results
     assert isinstance(failure, ValueError)
-    assert delivered is complete
+    assert isinstance(delivered, Result)
+    assert delivered.tables == complete.tables
+    assert delivered.execution == {
+        "backend": "torch",
+        "device": "cpu",
+        "precision": "float32",
+    }

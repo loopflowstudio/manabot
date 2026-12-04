@@ -964,8 +964,15 @@ encoders' printing vectors and gradients against individual forwards.
 
 The four-writer `encoder-pace` probe uses the 256-stream recipe for four
 updates per writer, with a USD 1.80 cap. Every worker passes the CUDA gate
-before entering the shared training window. The final three updates measure
-pace after first-update initialization and stay separate from the u300 grid.
+before entering the shared training window. The pace and endpoint cohorts have
+separate readiness directories even at the same revision. Pace uses complete
+intervals after the first update, from the previous logged update boundary to
+the current one. Both boundaries must fall after the last u0 save and no later
+than the first final update across the four writers. A missing sample for
+either encoder leaves the endpoint unpriced. The grouped and per-printing
+forwards use the same printings from held-out deal 0 and the same weights and
+device for each encoder. One writer measures both layouts while its three
+peers wait on the same allocation.
 
 The Reality Fracture sync adds catalog `224bb26ef7cd`. The replay check
 matched the 26 frozen decision frames and all 132 native and 90 Command
@@ -1024,6 +1031,13 @@ stays fixed, and w384l4 remains excluded.
 
 ## Scoring & guards
 
+**Endpoint amendment, 2026-12-04.** The fresh cohort's primary comparison
+uses equal updates at u300. Apply the frozen Pass 3 switch bar to this
+score. Equal active time is a secondary result when the recorded
+allocation contains exactly the four writers and their clocks qualify.
+The shared GPU template can serve additional jobs, so occupancy determines
+whether an equal-time result is available.
+
 All primary evaluations run locally on Torch `float32` (USD 0.00) using
 vectorized paired play (`manabot.eval.tla_trophy_deals.play_batch`) with
 Command replay over all four crossed deck/seat legs per deal:
@@ -1070,10 +1084,16 @@ replay deliveries. The shared launcher database requires Etude SDK 0.5.3.
 Use it for these commands while training keeps the frozen dependency lock.
 
 ```sh
-doppler run -p manabot -c prd -- uv run --no-sync --with 'etude-sdk[eval,s3]==0.5.3' \
+doppler run -p manabot -c prd -- env MANABOT_EVAL_DEVICE=cpu \
+  uv run --no-sync --with 'etude-sdk[eval,s3]==0.5.3' \
   etude eval experiments/tla_scene_scale.py --source r2://manabot/jobs
 doppler run -p manabot -c prd -- uv run --no-sync --with 'etude-sdk[eval,s3]==0.5.3' \
-  python -c 'from experiments.tla_scene_scale import main; main()' --source r2://manabot/jobs
+  python -c 'from experiments.tla_scene_scale import main; main()' \
+  --source r2://manabot/jobs > scene-scores.json
+jq -e '[.scores[] | select(.rate != null)] | length > 0 and all(.[];
+  .configured_precision == ["float32"] and
+  .execution == [{"backend":"torch","device":"cpu","precision":"float32"}] and
+  (.missing_readings | length) == 0)' scene-scores.json
 ```
 
 The JSON readout includes verified checkpoints, active clocks, execution
@@ -1085,12 +1105,10 @@ scores supported by the stored records. `equal_time` distinguishes pending
 evidence from a known ineligible comparison. The [four-writer placement
 rule](#corrected-u300-launch) defines the equal-time window.
 
-`encoder_choice` shows the encoder selected by the equal-time score.
+`encoder_choice` shows the encoder selected by the equal-update u300 score.
 `encoder_for_wide_run` reports readiness after all four training guards pass
 and the u300 head-to-head, native-v4 and archive deliveries are
-replay-complete, including the strength anchors. At that point the dated GRU
-fallback applies if placement records establish that equal time is
-ineligible. The readout lists missing checkpoint pairings and incomplete
+replay-complete, including the strength anchors. The readout lists missing checkpoint pairings and incomplete
 deliveries. The scorer withholds pooled scores until all four seed pairings have all four valid
 legs on every deal. Etude can retry failed deals with `--retry-failed`.
 

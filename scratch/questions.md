@@ -279,3 +279,13 @@ original trace and retain both seed labels.
 - Assumed headless: one bounded encoder-pace probe gates CUDA post-Adam parity
   and then measures pace (review Q2). A second CUDA parity failure blocks for
   a person.
+
+## Pass 2i measurement choices
+
+- The overlap reader treats the last u0 save as a conservative training start
+  and the first final update row as the finish. It prices complete post-warm-up
+  update intervals using wall seconds, including between-update work.
+- The layout timing uses the printings in both main decks from held-out deal 0.
+  It warms both layouts, alternates their order, and synchronizes the GPU at
+  each boundary. One writer runs both tests while the other three retain their
+  slots and wait. The timing covers the printing forward on prepared layouts.

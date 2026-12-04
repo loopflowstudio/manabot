@@ -104,6 +104,8 @@ ENDPOINT = replace(
 ENCODER_PACE = replace(
     ENDPOINT, updates=4, checkpoint_every=4, max_hours=0.40, max_usd=Decimal("0.45")
 )
+PACE_COHORT = "scene-w160l8-pace"
+ENDPOINT_COHORT = "scene-w160l8-printings-u300"
 ENCODER_COHORT = frozenset(
     f"{encoder}@{seed}" for encoder, seed in product(ENCODERS, ENDPOINT.seeds)
 )
@@ -219,18 +221,22 @@ def wait_for_encoders(directory: Path, label: str, *, timeout: float = 300) -> N
         sleep(min(0.25, remaining))
 
 
-def wait_for_encoder_writers(config: Config, seed: int | None) -> None:
+def wait_for_encoder_writers(config: Config, seed: int | None) -> Path | None:
     if config.device == "cuda" and os.environ.get("ETUDE_ATTEMPT"):
+        cohort = os.environ["ETUDE_JOB_NAME"].removesuffix(f"-{config.scene.encoder}")
         # The launched slots share this worker directory. Keep the ready
         # files outside the track store so the courier has nothing to ship.
         peers = (
             Path(os.environ["ETUDE_TRACK_DIR"]).parent
             / "scene-encoders"
             / os.environ["ETUDE_EXPERIMENT"]
+            / cohort
             / os.environ["ETUDE_COMMIT"]
         )
         wait_for_encoders(peers, f"{config.scene.encoder}@{seed}")
         print("All four Scene encoder writers ready", flush=True)
+        return peers
+    return None
 
 
 def train_paired(config: Config) -> None:
@@ -239,7 +245,17 @@ def train_paired(config: Config) -> None:
     resolved = settings(config)
     backend = resolve(config.backend)
     with track(clocks=CLOCKS, config=config) as run:
-        wait_for_encoder_writers(config, run.seed)
+        peers = wait_for_encoder_writers(config, run.seed)
+        if peers is not None and peers.parent.name == PACE_COHORT:
+            # All four slots stay occupied while one worker times both layouts.
+            if (config.scene.encoder, run.seed) == ("gru", ENDPOINT.seeds[0]):
+                subprocess.run(
+                    scene_test_command("scene_printing_layout_cost and cuda"),
+                    check=True,
+                )
+            wait_for_encoders(
+                peers / "layout-measured", f"{config.scene.encoder}@{run.seed}"
+            )
         self_play(resolved, run, updates=config.updates, backend=backend)
 
 
@@ -266,6 +282,12 @@ def bench_job(
 
 def parity_test_command(scene: SceneConfig) -> list[str]:
     case = f"w{scene.width}l{scene.depth}-{scene.encoder}"
+    return scene_test_command(
+        f"train_mode_collection_and_learner_agree and cuda and {case}"
+    )
+
+
+def scene_test_command(selection: str) -> list[str]:
     return [
         "uv",
         "run",
@@ -278,7 +300,7 @@ def parity_test_command(scene: SceneConfig) -> list[str]:
         "-qs",
         "tests/training/test_scene_self_play.py",
         "-k",
-        f"train_mode_collection_and_learner_agree and cuda and {case}",
+        selection,
     ]
 
 
@@ -321,7 +343,7 @@ def training_jobs(
     if stage not in ("encoder-pace", "encoders"):
         return [bench_job(scene, rows, revision) for scene, rows in BENCH_SCENES[stage]]
     preset = ENCODER_PACE if stage == "encoder-pace" else ENDPOINT
-    prefix = "scene-w160l8-pace" if stage == "encoder-pace" else "scene-w160l8-u300"
+    prefix = PACE_COHORT if stage == "encoder-pace" else ENDPOINT_COHORT
     return [
         with_parity_gate(
             tla_trophy.training_job(
@@ -406,10 +428,13 @@ class EncoderRun:
         return f"{self.encoder}@{self.seed}"
 
 
-def encoder_runs(state: ExperimentState) -> tuple[list[EncoderRun], list[str]]:
+def encoder_runs(
+    state: ExperimentState,
+    stage: Literal["encoders", "encoder-pace"] = "encoders",
+) -> tuple[list[EncoderRun], list[str]]:
     runs = []
     missing = []
-    for job in training_jobs():
+    for job in training_jobs(stage=stage):
         roots = training_roots(state, job.model_copy(update={"smoke": None}))
         for seed in job.seeds:
             label = f"{job.name}@{seed}"
@@ -426,7 +451,8 @@ def encoder_runs(state: ExperimentState) -> tuple[list[EncoderRun], list[str]]:
                 continue
             (run,) = writers
             saved: dict[int, CheckpointRecord] = {}
-            for update in range(0, ENDPOINT.updates + 1, ENDPOINT.checkpoint_every):
+            endpoint = job.config.updates
+            for update in range(0, endpoint + 1, job.config.checkpoint_every):
                 raw_name = f"{update:08d}-raw.safetensors"
                 saves = [
                     record
@@ -438,13 +464,13 @@ def encoder_runs(state: ExperimentState) -> tuple[list[EncoderRun], list[str]]:
                 ]
                 if len(saves) == 1:
                     (saved[update],) = saves
-                elif update in (0, 100, 200, ENDPOINT.updates):
+                elif update in (0, 100, 200, endpoint):
                     missing.append(
                         f"{label}: u{update} needs one raw checkpoint with digest and clock"
                     )
             if run.state != "finished":
                 missing.append(f"{label}: training is {run.state}")
-                saved.pop(ENDPOINT.updates, None)
+                saved.pop(endpoint, None)
             runs.append(EncoderRun(job.config.scene.encoder, seed, run, saved))
     return runs, missing
 
@@ -522,6 +548,154 @@ def run_placement(arm: EncoderRun) -> tuple[Status, RunWriter] | EqualTime:
             "ineligible", (f"{arm.label}: writer differs from launcher attempt",)
         )
     return status, writer
+
+
+@dataclass(frozen=True)
+class PaceUpdate:
+    writer: str
+    update: int
+    after_ms: float
+    finished_ms: float
+    rows: int
+    collection_seconds: float
+    learning_seconds: float
+
+
+def shared_pace_updates(
+    starts_ms: Sequence[float], writers: Sequence[Sequence[PaceUpdate]]
+) -> tuple[PaceUpdate, ...]:
+    """Keep full post-warm-up intervals inside the four writers' overlap."""
+    if len(starts_ms) != len(ENCODER_COHORT) or len(writers) != len(starts_ms):
+        return ()
+    expected = list(range(1, ENCODER_PACE.updates + 1))
+    if any([row.update for row in rows] != expected for rows in writers):
+        return ()
+    first, last = max(starts_ms), min(rows[-1].finished_ms for rows in writers)
+    return tuple(
+        row
+        for rows in writers
+        for row in rows
+        if row.update > 1 and first <= row.after_ms < row.finished_ms <= last
+    )
+
+
+@dataclass(frozen=True)
+class EncoderPace:
+    encoder: str
+    updates: int
+    rows: int
+    collection_seconds: float
+    learning_seconds: float
+    wall_seconds: float
+    wall_seconds_per_update: float | None
+
+
+@dataclass(frozen=True)
+class PaceReadout:
+    updates: tuple[PaceUpdate, ...] = ()
+    encoders: tuple[EncoderPace, ...] = ()
+    reasons: tuple[str, ...] = ()
+
+
+def encoder_pace(state: ExperimentState, listing: RunListing) -> PaceReadout:
+    arms, missing = encoder_runs(state, stage="encoder-pace")
+    if missing:
+        return PaceReadout(reasons=tuple(missing))
+    placed = [run_placement(arm) for arm in arms]
+    if findings := [
+        reason
+        for item in placed
+        if isinstance(item, EqualTime)
+        for reason in item.reasons
+    ]:
+        return PaceReadout(reasons=tuple(findings))
+    placements = [item for item in placed if not isinstance(item, EqualTime)]
+    if (
+        len({status.machine for status, _ in placements}) != 1
+        or len({writer.commit for _, writer in placements}) != 1
+        or len({writer.attempt for _, writer in placements}) != len(ENCODER_COHORT)
+    ):
+        return PaceReadout(reasons=("pace writers need one allocation and revision",))
+
+    starts = []
+    intervals = []
+    for arm, (_, writer) in zip(arms, placements, strict=True):
+        origin = arm.saved.get(0)
+        stored = arm.run.stored
+        if (
+            origin is None
+            or origin.wall_ms is None
+            or "hours_since_start" not in origin.at
+            or stored is None
+            or stored.outcome is None
+            or stored.outcome.writer != writer.writer
+        ):
+            return PaceReadout(reasons=(f"{arm.label}: incomplete writer clocks",))
+        starts.append(origin.wall_ms)
+        metrics = {
+            "coordinates/updates",
+            "coordinates/learner_transitions",
+            "time/collection",
+            "time/learning",
+        }
+        (data,) = read_all(
+            listing,
+            state.experiment,
+            declarations=[
+                declared
+                for declared in listing.declarations
+                if stored.file is not None and declared.file.id == stored.file.id
+            ],
+            metrics=frozenset(metrics),
+        )
+        progress = data.points("coordinates/updates")
+        readings = {}
+        for name in metrics - {"coordinates/updates"}:
+            points = data.points(name, "updates")
+            readings[name] = dict(zip(points.x, points.y, strict=True))
+        previous_ms = origin.wall_ms
+        previous_rows = 0
+        updates = []
+        for elapsed, number in zip(progress.x, progress.y, strict=True):
+            if number < 1:
+                continue
+            finished_ms = round(
+                origin.wall_ms + (elapsed - origin.at["hours_since_start"]) * 3_600_000
+            )
+            if any(number not in values for values in readings.values()):
+                return PaceReadout(reasons=(f"{arm.label}: incomplete update metrics",))
+            rows = int(readings["coordinates/learner_transitions"][number])
+            updates.append(
+                PaceUpdate(
+                    arm.label,
+                    int(number),
+                    previous_ms,
+                    finished_ms,
+                    rows - previous_rows,
+                    float(readings["time/collection"][number]),
+                    float(readings["time/learning"][number]),
+                )
+            )
+            previous_ms, previous_rows = finished_ms, rows
+        intervals.append(updates)
+
+    qualifying = shared_pace_updates(starts, intervals)
+    summaries = []
+    for encoder in ENCODERS:
+        rows = [row for row in qualifying if row.writer.startswith(f"{encoder}@")]
+        wall = sum(row.finished_ms - row.after_ms for row in rows) / 1000
+        summaries.append(
+            EncoderPace(
+                encoder,
+                len(rows),
+                sum(row.rows for row in rows),
+                sum(row.collection_seconds for row in rows),
+                sum(row.learning_seconds for row in rows),
+                wall,
+                wall / len(rows) if rows else None,
+            )
+        )
+    return PaceReadout(qualifying, tuple(summaries))
 
 
 def equal_time(runs: Sequence[EncoderRun]) -> EqualTime:
@@ -683,6 +857,10 @@ def play_complete_deals(matches: Sequence[Match[Deal]], emit: Emit[Deal]) -> Non
                     match, ValueError("deal requires four valid Command-replayed legs")
                 )
                 return
+            precision = Deal.model_validate(match.config).precision
+            result = replace(
+                result, execution={**result.execution, "precision": precision}
+            )
         emit(match, result)
 
     play_batch(matches, complete)
@@ -1244,21 +1422,13 @@ class EncoderChoice:
     reasons: tuple[str, ...]
 
 
-def encoder_choice(scores: Sequence[DealScore], timing: EqualTime) -> EncoderChoice:
-    if timing.state != "eligible":
-        return EncoderChoice(None, timing.reasons)
-    rate = next(
-        (score.rate for score in scores if score.label == "encoder-equal-time"), None
-    )
+def encoder_choice(scores: Sequence[DealScore]) -> EncoderChoice:
+    rate = next((score.rate for score in scores if score.label == "encoder-u300"), None)
     if rate is None:
-        return EncoderChoice(
-            None, ("awaiting replay-complete encoder-equal-time grid",)
-        )
+        return EncoderChoice(None, ("awaiting replay-complete encoder-u300 grid",))
     if rate.mean >= 0.55 and rate.lower > 0.5:
-        return EncoderChoice(
-            "transformer", ("equal-time score cleared the switch bar",)
-        )
-    return EncoderChoice("gru", ("equal-time score did not clear the switch bar",))
+        return EncoderChoice("transformer", ("u300 score cleared the switch bar",))
+    return EncoderChoice("gru", ("u300 score did not clear the switch bar",))
 
 
 @dataclass(frozen=True)
@@ -1317,13 +1487,6 @@ def wide_encoder(
             (f"awaiting replay-complete u{ENDPOINT.updates} grid",),
             pending_deliveries,
         )
-    if grid.timing.state == "ineligible":
-        return WideEncoder(
-            "selected",
-            "gru",
-            ("incumbent retained, equal-time endpoint unavailable",),
-            (),
-        )
     if choice.encoder is None:
         return WideEncoder("pending", None, choice.reasons, ())
     return WideEncoder("selected", choice.encoder, choice.reasons, ())
@@ -1348,6 +1511,9 @@ def main() -> None:
         description="Read replay-complete Scene deal scores"
     )
     parser.add_argument("--source", required=True)
+    parser.add_argument(
+        "--pace", action="store_true", help="read the four-writer pace probe"
+    )
     args = parser.parse_args()
     experiment = "tla_scene_scale"
     listing = RunListing.read(as_storage(args.source), experiments={experiment})
@@ -1359,10 +1525,14 @@ def main() -> None:
         standings = ()
     records = read_all(listing, experiment, metrics=frozenset())
     state = state_of(records, experiment, retained=standings)
+    if args.pace:
+        readout = encoder_pace(state, listing)
+        print(TypeAdapter(PaceReadout).dump_json(readout, indent=2).decode())
+        return
     grid = comparisons(state, launcher_unavailable=unavailable)
     scores = endpoint_scores(state, listing, grid)
     guards, diagnostics = training_readings(grid.arms, experiment, listing)
-    choice = encoder_choice(scores, grid.timing)
+    choice = encoder_choice(scores)
     readout = ScoreReadout(
         scores=scores,
         missing=grid.missing,
