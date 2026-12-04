@@ -292,6 +292,23 @@ Both uninstrumented runs matched on the step digest across 512 games and 117,146
 
 The source edits, both directed Window tests (77.84 s including build), four debug `bench_states` self-tests, the `bench_layers` payment test (105.39 s together including build), and paired release measurements survived the store cutover. The resumed pass verified the saved records row by row. `cargo check -p managym-cards` passed in 0.14 s.
 
+### Performance review of Slice 8
+
+Pass 1 isolated repeated defender lookups with one Window, N attackers and N Forests. Pass 2 visited the combat declarations once per recipient range. The reviewed head `c8b67cca0` has the same `managym/` tree as `d39228750`. Repeating the one-Window diagnostic in reversed Forest-seat order at size 64 gave 123,082 instructions with the Forests on the attacking side and 122,380 on the defending side. The 702-instruction difference confirms the earlier 576, down from 20,675 before the change. The attacking-side read costs about 15% less at size 64. At sizes 4 and 8 the temporary slot vector still costs several hundred instructions.
+
+The stock cold read still grew superlinearly at 16, 32 and 64 Windows facing equally many attacking Ogres (124,033, 367,922 and 1,248,401 instructions). Doubling both counts quadruples the modifier applications. The recipe checked power −62 for every attacker at size 64. The shared dependency ordering in `Eval::next_effects` and modifier application in `Eval::apply` are identical to the synced branch base. Further work on those shared costs belongs with engine-performance, alongside the earlier X-payment and target-search findings.
+
+Both Forest placements and the stock Window diagnostic reproduced their respective five-size digests. All 375 stock rows across the five VOW recipes matched the preceding pass on work and output. Both directed Window tests, all four debug stress tests and the layer payment test passed at the reviewed head, including the idle Ogre and planeswalker-defender cases.
+
+The whole-batch comparison below uses the synced branch base `917c2a3c2`. Both revisions used the same M4 Max, Rust 1.98.1, locked release profile, feature set, curated decks and benchmark drivers. Separate three-second CPU samples of search found `evaluate_board` and `priority_action_space` among the five most frequent leaves on both revisions. The candidate steps sample also found priority and mana-trigger work. Host load exceeded 50, so the comparison uses instructions retired per complete process.
+
+| Default workload | Base instructions | Reviewed head instructions | Change | Base / head wall seconds |
+|---|---:|---:|---:|---:|
+| `bench_steps` | 36,861,124,515 | 36,278,830,957 | −1.58% | 12.63 / 15.53 |
+| `bench_search` | 655,412,707,410 | 644,822,385,963 | −1.62% | 128.14 / 336.59 |
+
+Both arms reproduced the step digest `14376018159429316568` over 117,146 steps and 512 games. Every per-decision action count and all three full score digests matched the table above, with 8,640, 7,360 and 6,784 simulations and zero caps. **Advance.** The measurements rule out a net curated instruction regression on these workloads. The one-Window control rules out the repeated defender scan identified in pass 1. The remaining shared costs have no measured card-specific fix in this pass.
+
 ---
 
 ## Cross-card interactions & synergies
