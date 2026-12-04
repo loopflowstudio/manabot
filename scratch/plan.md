@@ -430,10 +430,19 @@ Expected result:
 
 ### Pass 2: `w160l8` encoder pair to u300 (2 seeds), scoring
 
-- Launch both seed pairs on two-slot RunPod L4 under `--max-usd` within the
-  USD 12 allocation at one frozen revision. Score as declared in Pass 1e on
-  Torch float32 locally; milestones u100/u200 on 32 deals. Publish guards
-  beside each score. Apply Design choice 6 to pick the Pass 3 encoder.
+- Launched both pairs from `06dc2acf6d65` in Etude launches `3e2e39e04e1a`
+  and `e80cf52d1a1a` at USD 5.90 quoted per pair. The report records their
+  placements and the Etude 0.5.3 scoring commands.
+- Confirm all four setup fixtures, endpoints and rental deletion. Score on
+  Torch float32 locally using the commands in the report. Milestones u100
+  and u200 use 32 deals. Publish replay coverage and guards beside each
+  score. Apply Design choice 6 to pick the Pass 3 encoder.
+- Launch verification against `06dc2acf6d65`: `verify_plan` passed 218 tests
+  in 20.818 s. The focused CPU parity, recipe smokes and boundary tests
+  passed 55 tests with one skip in 29.45 s. The public API matched its
+  snapshot. The scoring grid passed both fixture tests with Etude 0.5.3 in
+  6.21 s. The JSON reader opened the live store and reported all four
+  absent lines before the launches wrote their training records.
 
 ### Pass 3: `w384l8` and `w160l4` contrast (u300, Pass 2 encoder)
 

@@ -141,13 +141,13 @@ their existing schema with `MLP hidden = heads * width`):
    measures the other width and depth candidates. The
    `bench-encoder-rows` pair measures both `w160l8` encoders at 256 physical
    rows if the wide bench supports the higher limit and the USD 3.00 bench
-   ceiling has room. Measure that pair before pricing its 400-update runs.
+   ceiling has room. Measure that pair before pricing the encoder runs.
 2. **Pass 2 (`w160l8` encoder comparison, cap USD 12.00):** Trains
-   `w160l8-gru@{40901,40902}` and `w160l8-transformer@{40901,40902}` to 400
-   updates on 2-slot Colab L4s.
+   `w160l8-gru@{40901,40902}` and `w160l8-transformer@{40901,40902}` to 300
+   updates. Submit one seed at a time so each RunPod L4 has both encoders.
 3. **Pass 3 (`w384l8` & width/depth contrast, cap USD 9.00):** Trains
    `w384l8` (using the Pass 2 encoder; second seed if budget allows) and the
-   chosen contrast arm to 400 updates on the same placement. Single-seed arms
+   chosen contrast arm to 300 updates on the same placement. Single-seed arms
    are labelled exploratory.
 
 Equal-time comparisons against the archived `v11` runs require matching
@@ -595,6 +595,23 @@ raw u1 checkpoint (`810af9ffea92836215b72d8be7d26dd48e536f12b11c7a2ea6b85944c428
 reopened and delivered four valid Command-replayed legs against the
 pinned screen-ep2 control on Torch CPU. This smoke checks the serving path.
 
+### Two-seed encoder launch on 2026-12-04 UTC
+
+Both seed pairs use frozen revision `06dc2acf6d65`. Etude quoted USD 5.90
+per pair at USD 0.69/hour, including startup, against USD 6.00 in job caps
+per pair. The settled bench used USD 0.64. The shared experiment ledger
+allows USD 13.00 and the four training jobs retain their USD 3.00 caps.
+
+| Seed | Etude launch | Two-slot RunPod L4 |
+| --- | --- | --- |
+| 40901 | `3e2e39e04e1a` | `rp-l4-s2-933bcf91e1e2` |
+| 40902 | `e80cf52d1a1a` | `mtg699-rp-l4-s2-5337d2132820` |
+
+Each launch includes `scene-w160l8-gru` and `scene-w160l8-transformer`
+at its listed seed. The second rental template matches the first in
+GPU, CPU and memory minimums, disk, image, storage and slot count. Each
+attempt must pass its train-mode CUDA BF16 setup fixture before training.
+
 ### Wide critic diagnostic
 
 With a fixed forward mode at w384l4, both printings paths use the same
@@ -648,11 +665,14 @@ Command replay over all four crossed deck/seat legs per deal:
 ### Read scores from one source
 
 Use the same Etude source for training records, launcher placement and
-replay deliveries. From the launcher that holds the RunPod statuses, run:
+replay deliveries. The shared launcher database requires Etude SDK 0.5.3.
+Use it for these commands while training keeps the frozen dependency lock.
 
 ```sh
-doppler run -p manabot -c prd -- uv run --no-sync etude eval experiments/tla_scene_scale.py --source r2://manabot/jobs
-doppler run -p manabot -c prd -- uv run --no-sync python -m experiments.tla_scene_scale --source r2://manabot/jobs
+doppler run -p manabot -c prd -- uv run --no-sync --with 'etude-sdk[eval,s3]==0.5.3' \
+  etude eval experiments/tla_scene_scale.py --source r2://manabot/jobs
+doppler run -p manabot -c prd -- uv run --no-sync --with 'etude-sdk[eval,s3]==0.5.3' \
+  python -c 'from experiments.tla_scene_scale import main; main()' --source r2://manabot/jobs
 ```
 
 The JSON readout includes checkpoint lines, digests, updates and active

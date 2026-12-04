@@ -112,3 +112,17 @@ which excludes its partner's solo tail. Each u0 save must fall inside the
 shared window. The analysis lists absent evidence and withholds the pooled
 estimate until all four pairs have fully replayed deals. This uses the
 standing 15% comparison tolerance.
+
+## Pass 2 placement and scoring
+
+The all-seed quote paired the two GRU jobs on the first L4. Submit each seed
+separately. Use the existing `rp-l4-s2` template for seed 40901 and an exact
+copy, `mtg699-rp-l4-s2`, for seed 40902 so the launches can overlap without
+backfilling the first pair's solo tail. Each job retains its USD 3 cap. The
+shared Etude experiment ceiling is USD 13 for the settled bench and the
+USD 12 training allocation together.
+
+The live launcher database needs SDK 0.5.3. Use it as a local scoring
+override and import the experiment before invoking its JSON readout so Etude
+can identify its training callback by module. The training dependency lock
+stays on the frozen revision.
