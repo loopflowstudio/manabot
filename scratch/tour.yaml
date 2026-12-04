@@ -1,13 +1,15 @@
-at: 863e0e73bad36afa63c09e2d9a9e4f47d1d9ebb9
+at: 148945a4c06a91fa93caed7a4e515abedac32494
 first:
   - path: experiments/reports/tla_scene_throughput.md
     why: Sealed strength, L4 timings, and critic attribution
   - path: experiments/ledger.tsv
     why: Preparation promotion and rejected CUDA trials
   - path: scratch/plan.md
-    why: Remaining fixed-printing critic drift and next probe
+    why: Blackwell compile rerun and L4 parity follow-up
+  - path: experiments/tla_scene_l4_parity.py
+    why: Fixed-printing CUDA control and ordinary parity gate
   - path: tests/training/test_scene_self_play.py
-    why: Fixed native positions and fused Adam parity
+    why: Repeated forwards, captured activations, and fused Adam parity
   - path: manabot/backends/torch/scene_policy.py
     why: Printing cache, message accumulation, and value readout
   - path: docs/experiment-metrics.md
