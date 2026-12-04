@@ -106,17 +106,10 @@ Review findings:
   the published count, was not chosen because it needs a compatibility decision
   about saved policies and serialized-field consumers.
 
-## Review targets (R19)
+## R19 Telepathy regression
 
-1. A committed directed test beside `tests/model/test_scene_multiplicity.py`
-   plays one open-deck Telepathy game through both readers. Before the cast it
-   asserts Island/Telepathy 20/20 for both. After resolution it asserts the
-   seven exact opposing hand cards (5 Island, 2 Telepathy), the packed v11 opponent
-   unseen column at 20/20 and the Scene pool at 15/18. Breaking either reader's
-   Telepathy behavior fails the test.
-2. The existing scry, search, hand-control and concealed-manifest checks still
-   pass. No reader code changes unless the test exposes a defect.
-3. Pinned pilot, public API check and package boundaries still pass.
+R19 (`0e174f492`) verifies both count contracts in one open-deck game before and
+after Telepathy reveals the opposing hand. [Checks](questions.md#r19-verification).
 
 v11 stays the frontier default. CUDA timing of the batched scorer and an
 equal-time training comparison remain deferred.

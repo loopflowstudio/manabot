@@ -1,4 +1,4 @@
-at: 5651d6a4e3570832d3c7c0c836b4b072cf3f2c39
+at: 0e174f492a20f3f238789d32109d42e0ade57255
 first:
   - path: experiments/reports/tla_scene_parity.md
     why: Shows paired strength, training budgets and CPU timings
@@ -32,6 +32,8 @@ first:
     why: Checks scorer identity and recorded execution targets
   - path: docs/engine.md
     why: Describes the viewer graph and legal-offer scoring
+  - path: tests/model/test_scene_multiplicity.py
+    why: Checks both counts before and after Telepathy resolves
   - path: managym/src/scene/mod.rs
     why: Resolves Scene attachments to permanents and players
   - path: managym/src/scene/replacements.rs

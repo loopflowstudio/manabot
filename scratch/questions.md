@@ -1405,3 +1405,24 @@ Review `6dd033cf3` recommended choice A: keep the v11 `unseen_counts` meaning,
 which is 40 after Telepathy, and Scene's unlocated pool, which is 33, then test
 both. The headless run took A. B is a versioned change to the published count
 and needs a compatibility decision for saved policies. Flagged for ship-review.
+
+## R19 verification
+
+Pass base `f65cd7dfcab3be7981302933120cfb16c43e029f`. R18's cross-reader result
+was a local probe. R19 commits it as a regression in `0e174f492`, using the
+seed-23 priority fixture and casting Telepathy through the legal offers. In one
+game the test reads Scene's exact hand and pool nodes and projects the opponent's
+packed v11 `decklists` rows. Both counts start at Island/Telepathy 20/20.
+After resolution the opposing hand is five Islands and two Telepathies, v11
+still gives 20/20, and Scene gives 15/18. The two reader implementations were
+untouched.
+
+| Check | Result | Wall time |
+| --- | --- | ---: |
+| Diff verifier from the pass base, including the dev extension and Scene multiplicity tests | 5 passed | 10.00 s |
+| Gather scry, Bushwhack search, Bloodbending authority and delegated search, Manifest Dread, Telepathy capture/replay, pinned pilot and package boundaries | 63 passed | 45.90 s |
+| Debug Rust concealed-manifest Scene equality | 1 passed | 0.82 s |
+| Public API snapshot | Passed | 2.40 s |
+
+Take the count contracts to ship-review. The Academy deck tracker label, CUDA
+throughput and equal-time training stay under Deferred findings in the plan.
