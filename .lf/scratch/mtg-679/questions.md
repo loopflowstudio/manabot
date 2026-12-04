@@ -13,3 +13,9 @@
   The Phase 0d scales from the 2026-12-03 direction are 7–13% lower. Review
   also decides whether to rename `fork-round-*` to `fork-own-turn-*` before
   launching any arms, and whether to close #708 once #722 lands.
+- Headless ship-review kept the directed Phase 0d scales, the Task's
+  `fork-round-*` names, and the raw u400 policy input unchanged so no pre-launch
+  direction is overridden without Jack Heart; all four pre-launch/post-merge
+  choices (including closing superseded #727 alongside #708) remain open on
+  `ship-review.page.html`. Fixed v11 `cast_timing_diagnostics` crashing
+  `SceneRows` updates.

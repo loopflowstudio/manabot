@@ -1,9 +1,11 @@
-at: 72dfa7c0a0fdd967c5ada9ca3f2d8bb33e7cf6de
+at: 3c9b15d260e9f75451f4a0e23a5ae78ce6cb1371
 first:
   - path: experiments/reports/credit_assignment_forks.md
     why: Fork design, checkpoint provenance and offline probe results
   - path: docs/learning.md
     why: Clock semantics and offline probe commands
+  - path: docs/experiment-metrics.md
+    why: Actor advantage magnitude and cast-timing telemetry keys
   - path: experiments/credit_assignment_forks.py
     why: Nine arms, parent rates and evaluation checkpoints
   - path: manabot/policy/credit_clock.py
@@ -12,10 +14,14 @@ first:
     why: Phase boundaries, extra turns and cleanup
   - path: manabot/training/rollout/collection.py
     why: Native clocks follow the sampled rollout rows
+  - path: manabot/training/learning.py
+    why: De-confounder trace, filter and scale settings
   - path: manabot/training/updates/targets.py
     why: Policy, value and selection traces
   - path: manabot/training/updates/selection.py
     why: Stratified filtering and cast-timing diagnostics
+  - path: manabot/training/updates/damped_policy.py
+    why: Surrogate scaling and v11 cast-timing logging
   - path: manabot/training/loops/self_play.py
     why: Resume admission for saved learning settings
   - path: scripts/credit_assignment_probe.py
