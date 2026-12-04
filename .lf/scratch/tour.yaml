@@ -1,35 +1,29 @@
-at: 714ea51ad464f5524923c0a62bdfe590a97541e3
+at: 60e9acdd20dcbe5d2a41c80e530959ab4711abc9
 first:
-  - path: managym/cards/tests/cards/README.md
-    why: Audit commands, sample reports and release upkeep
-  - path: .lf/wave/coverage/targets.tsv
-    why: Delivery order for sets, cubes and Arena
-  - path: scripts/cards/limited_sheets.py
-    why: Shared printing selectors for each Limited sheet
-  - path: scripts/cards/coverage_records.py
-    why: Read membership and judgment, refresh lists from printings
-  - path: scripts/cards/coverage.py
-    why: Join admission, test evidence, defects and delivery ownership
-  - path: scripts/cards/refresh_printings.py
-    why: Apply sheet selectors to the engine's booster index
-  - path: tests/infra/test_card_coverage_audit.py
-    why: Release scopes, filtered defects and frozen cube parity
-  - path: .lf/skills/card-batch.md
-    why: Plan cohorts from missing cards
-  - path: .lf/skills/card-implement.md
-    why: Retire review obligations once tested
-  - path: .github/ci/select-tests.sh
-    why: Route coverage scripts and records to offline tests
-  - path: tests/infra/test_ci_selection.py
-    why: Verify CI job selection for coverage paths
   - path: docs/deck-building.md
-    why: Link booster-sheet pairings to shared selectors
-  - path: .lf/wave/coverage/research/standard-2026-11/README.md
-    why: Mark November set ledgers as frozen history
-  - path: .lf/qa/card-coverage.md
-    why: QA runbook for live reports and scratch refreshes
-  - path: .lf/wave/coverage/review.jsonl
-    why: Card judgments retained by Oracle identity
+    why: Select a Limited format by host set
+  - path: docs/engine.md
+    why: Document FRA Constructed vs Limited Special Guests
+  - path: scripts/cards/limited_sheets.py
+    why: Whole-set FRA rule and Special Guests release date
+  - path: scripts/cards/refresh_printings.py
+    why: Build boosters.tsv from the shared sheet rules
+  - path: managym/cards/tests/cards/scryfall.rs
+    why: Exact union of 285 FRA printings and ten guests
+  - path: tests/training/test_format_legality.py
+    why: Validate a pool-backed FRA deck in Python
+  - path: tests/infra/test_card_coverage_audit.py
+    why: Check FRA booster target and unflagged-set fallback
+  - path: managym/cards/src/boosters.tsv
+    why: Generated catalog memberships (+295 fra entries)
+  - path: .lf/wave/coverage/targets/fra-boosters.tsv
+    why: Generated coverage targets for 280 non-basic FRA cards
 hide:
-  - path: .lf/wave/coverage/targets/
-    why: Generated memberships checked against the December snapshot
+  - path: .lf/scratch/concept-review.page.html
+    why: Archived concept review
+  - path: .lf/scratch/qa.page.html
+    why: Archived QA report source
+  - path: .lf/scratch/qa.html
+    why: Compiled QA report
+  - path: .lf/scratch/ship-review.page.html
+    why: Ship-review page source

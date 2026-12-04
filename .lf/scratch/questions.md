@@ -184,3 +184,20 @@ Main's QA page keeps its path. The search QA source moves to
 Keep both vector readers during the credit-assignment sync. Search reads
 terminal winners through `winner_indices`, and credit assignment reads live
 decision counters through `_acting_player_clocks`.
+
+## MTG-741 assumptions and choices
+
+- **`WHOLE_SET_BOOSTERS = {"fra"}` in `scripts/cards/limited_sheets.py::main_booster`, no promo clause (concept review 1a, taken headless; for ship-review).** Passed over: the planned `UNFLAGGED_BOOSTER_SETS` with a `not promo` clause, whose name collides with "unflagged means no index" and whose clause selects nothing.
+- **Per-sheet `indexed_in_boosters` switch (concept review 2a, taken headless).** File a separate Task to delete it; folding it in (2b) would change `dft`/`tdm`/`eoe`/`ecl`/`spm` pools, outside this Task.
+- **Select `fra-spg` by `released_at="2026-10-02"` with no new JSONL fixture (reversible, for ship-review).** `set:spg` + `released_at == "2026-10-02"` uniquely matches all 10 FRA Play Booster Special Guests (CN 159–168) on Scryfall and already backs `.lf/wave/coverage/targets/fra-spg.tsv`. Passed over: adding a duplicate `managym/cards/tests/fixtures/fra-spg-bonus-sheet.jsonl`.
+- Scope the printing refresh to the FRA memberships. The December 4 snapshot
+  adds 28 unrelated memberships and changes reprint metadata under both
+  generator versions. Keep those changes for a separate catalog refresh.
+- The Rust catalog test checks exact FRA membership. The Python test uses
+  the public format to count 295 cards, admit a pool-backed deck containing
+  Ajani Resolute and Necrodominance, and reject Force of Negation.
+- Headless ship-review kept `WHOLE_SET_BOOSTERS = {"fra"}`, the `2026-10-02`
+  release-date selector for `fra-spg`, and the FRA-scoped `boosters.tsv` diff
+  unchanged, left `LimitedSheet.indexed_in_boosters` removal and the 28-row
+  Scryfall snapshot drift with MTG-729 (no duplicate Task filed), and advanced
+  to delivery; Questions 1–2 remain open on `ship-review.page.html`.
