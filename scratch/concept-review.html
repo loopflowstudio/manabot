@@ -3,7 +3,7 @@
 <head>
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
-<title>Which run supplies the published Scene score?</title>
+<title>Can a researcher reopen the tournament behind each Scene score?</title>
 <style>
 /* Default review page theme tokens (light and dark).
  * Override per repository in `.lf/theme.css` (CSS custom properties only). */
@@ -848,42 +848,35 @@ button.lf-btn-quiet[aria-pressed="true"] {
 </head>
 <body>
 <main class="lf-page">
-<h1>Which run supplies the published Scene score?</h1>
-<p>This review follows a researcher from declaring the 16-stream TLA comparison on a laptop to citing its L4 throughput and held-out playing strength. It covers <code>44bce2fc4</code> against <code>origin/main</code> at <code>8e31d35e7</code>.</p>
-<p><strong>The published numbers reproduce. One deal’s evidence comes from a different run than the one named in the report.</strong> The R2 command reproduced all four Markdown tables, including 23 scores with intervals. Of 1,536 deals, the renderer reads 1,535 from the sealed tournament and one from a subsequent recovery run. Both attempts on that deal produced the same three valid outcomes. All four replay evidence digests differ.</p>
+<h1>Can a researcher reopen the tournament behind each Scene score?</h1>
+<p>This review covers the 16-stream TLA comparison, from declaring the L4 jobs to reproducing the strength tables on a laptop. A reader needs to know which policies played, how much training time they received, and whether the cited games support an interval. Reviewed <code>51c9c5012d</code> against <code>8e31d35e7</code>.</p>
+<p><strong>All three review targets are met.</strong> The read-only R2 command reproduced every row in the four published tables. All 1,536 distinct match keys have a delivery in the cited tournament. Its 19 checkpoint references identify the played policies. A later delivery of deal 39 remains available to explain the interruption.</p>
 
-<h2>What held from the last review?</h2>
-<table><thead><tr><th>Pass 4 target</th><th>Verdict</th><th>Evidence at HEAD</th></tr></thead><tbody>
-<tr><td>1. One complete-deal strength result from the sealed run</td><td>Unmet on run identity</td><td>The renderer now requires four valid scores and four replay receipts per deal, takes 64 means in frozen order, and bootstraps once per complete point. Etude’s available-leg charts were removed. The query still takes the most recent delivery for the environment and match across runs.</td></tr>
-<tr><td>2. Render complete, missing and interrupted comparisons</td><td>Met</td><td>The two-seed fixture exercises the report entry point. A replayed invalid leg produces 8 attempted, 7 valid, 8 replayed. Removing a receipt produces 8/8/7. Both show one complete deal out of two. A missing partner has its own admission row and zero games.</td></tr>
-<tr><td>3. Distinguish learned width from SDPA input width</td><td>Met</td><td>The diagnostic warmup intercepts the Q/K/V tensors before timing. I read the three CPU receipts. Pre- and post-R14 Scene both record 16 learned and 24 dispatched features per head. v11 records 16 and 16. The historical L4 receipts retain their original format and delivery digests.</td></tr>
-<tr><td>4. Written report matches the rendering and records the incomplete point</td><td>Met</td><td>The admission, head-to-head, heuristic and checkpoint tables from R2 each matched the published table verbatim. Seed 60903 at equal updates shows 63/64 complete deals, 256/255/256 attempted/valid/replayed legs, and no interval.</td></tr>
+<h2>Pass 5 targets</h2>
+<table><thead><tr><th>Target</th><th>Verdict</th><th>What established it</th></tr></thead><tbody>
+<tr><td>1. Bind a score to its tournament and match</td><td>Met</td><td><code>report(source=…)</code> assembles the stored <code>TournamentRun</code>. For played panels it takes both players from the recorded seating. The delivery query takes the named run, environment and match keys. Both play rows and replay references join the selected run and match. The four training records supply the last Scene clocks and the unseated v11 anchor. Live standings retain their latest-delivery query.</td></tr>
+<tr><td>2. Make a later delivery observable in the regression test</td><td>Met</td><td>The fixture replaces a four-win deal with four losses in another run and adds an eligible Scene u405 checkpoint. Live standings show the later loss. The sealed table still shows u400 and 75.0% across the two original deals. Switching the renderer to latest-delivery selection in memory failed the 75.0% assertion at <code>tests/eval/test_tla_scene_throughput.py:394</code>.</td></tr>
+<tr><td>3. Reproduce the written results from the real store</td><td>Met</td><td>The four admission rows, six head-to-head rows, 19 heuristic rows and 19 checkpoint rows matched the published tables byte for byte, including headers. The report identifies both recovery attempts as diagnostics at <code>experiments/reports/tla_scene_throughput.md:329</code>. Reproduction read existing records and consumed no GPU time.</td></tr>
 </tbody></table>
 
-<h2>From the recipe to a citable result</h2>
-<table><thead><tr><th>What the researcher does</th><th>What owns it in code or storage</th><th>Aligned?</th></tr></thead><tbody>
-<tr><td>Check the population and learn what the rental will run</td><td><code>etude check</code>, <code>training_jobs</code>, <code>frontier.settings</code>, <code>corpus_input()</code></td><td>Yes. Both training arms use the small recipe and the same 134-deck roster. The held-out schedule fixes 128 distinct main decks with zero exact overlap.</td></tr>
-<tr><td>Measure cost per collected row on one L4</td><td><code>timing_arms</code>, fresh <code>measure_run</code> processes, <code>timing_summary</code></td><td>Yes. Reversing arm order in the second block gave Scene/v11 ratios of 0.809 and 0.860. The combined warm medians are 3.202 and 3.824 ms/row. The inherited eager scorer clears the 1.15× target. Wider probes change the logical minibatch and support throughput claims only.</td></tr>
-<tr><td>Find opponents that consumed comparable training time</td><td><code>Comparison</code>, raw checkpoint digests and recorded <code>training_seconds</code></td><td>Yes. The one-sided 95–100% window is applied before reading outcomes. For seed 60903, Scene ended at 4,102.43 seconds, below the 4,168.19-second floor for v11 u400. There is no match to play at that anchor.</td></tr>
-<tr><td>Score a fixed pair and understand a failed game</td><td><code>Seating</code>, Torch CPU float32 policy residency keyed by digest and precision, <code>EndpointDeal</code>, per-leg Command evidence</td><td>Yes. The same 64 deals cross both seats and decks. For seed 60904, Scene u480 vs v11 u400 scored 51.6% (46.5%–56.2%). An interrupted but replayable game keeps its evidence and leaves its deal incomplete.</td></tr>
-<tr><td>Reopen the tournament cited beside the result</td><td><code>SCORED_RUN</code>, <code>TournamentRun</code>, <code>read_endpoint_deals</code></td><td><strong>No.</strong> The stored tournament already holds the 1,536 seatings and 19 checkpoint references. The renderer keeps its environment, rebuilds opponents from training listings, and selects each delivery using the arena’s current standings. The cited run stops governing the result at the database boundary.</td></tr>
+<h2>From first use to the published result</h2>
+<table><thead><tr><th>Researcher’s action</th><th>Code and records that own it</th><th>Do they line up?</th></tr></thead><tbody>
+<tr><td>Inspect the recipe and rental before launch</td><td><code>etude check</code>, <code>training_jobs</code>, <code>frontier.settings</code> and the staged corpus</td><td>Yes. The timing stage names one L4. The strength recipe names two seeds for each family with 16 streams and the same 134-deck training roster. Etude estimated USD 2.36 through training, including timing and smoke, against the USD 18 cap.</td></tr>
+<tr><td>Compare the time to collect and learn from a row</td><td><code>timing_arms</code>, <code>measure_run</code>, <code>timing_summary</code> and the CUDA receipts</td><td>Yes. Fresh processes run the three scorers serially on one host, reverse the order and discard each block’s warmup. Median active ms per collected row were 4.431 for pre-R14 Scene, 3.202 for eager Scene and 3.824 for v11. The eager Scene/v11 ratio was 0.837× and cleared 1.15× in both block orders. Wider probes change logical minibatch size and measure a different workload.</td></tr>
+<tr><td>Choose raw checkpoints at comparable training time</td><td><code>Comparison</code>, <code>equal_time_partner</code> and the recorded <code>training_seconds</code></td><td>Yes. The latest raw milestone within 95–100% of a v11 anchor qualifies before outcomes are known. Seed 60903 ended at 4,102.43 Scene seconds against a 4,168.19-second admission floor at v11 u400. Its equal-time row correctly shows zero games.</td></tr>
+<tr><td>Play the pair and estimate its score</td><td><code>Seating</code>, <code>EndpointDeal</code>, Command evidence and <code>score_row</code></td><td>Yes. Each pair plays the same 64 held-out deals on CPU float32 with decks and seats crossed. Four valid legs and four successful replays qualify a deal. All 64 deal means are needed for an interval. The 2,000 resamples describe deal variation within a trained pair.</td></tr>
+<tr><td>Cite the games, then inspect an interrupted leg</td><td><code>TournamentRun</code>, its match keys and <code>read_deal_games</code></td><td>Yes. The cited run owns the scores, checkpoints and replay evidence. Each retry has its own delivery or failure record under the same match key. That preserves both the published evidence and its diagnosis.</td></tr>
 </tbody></table>
 
-<h2>Deal 39 shows where the run identity is lost</h2>
-<p>Seed 60903’s equal-update comparison did have both u400 checkpoints. Leg 2 of deal 39 hit the 120-second limit in the sealed run and in recovery-01. Recovery-02 reached 113 opponent permanent rows against the v11 checkpoint’s capacity of 96. Both timeouts replayed. The failed release-build attempt supplies the diagnosis.</p>
-<table><thead><tr><th>Delivery for the same match key</th><th>DuckDB <code>newest</code></th><th>Seat-zero leg scores, in leg order</th><th>Leg 2 evidence SHA-256 prefix</th></tr></thead><tbody>
-<tr><td>Published tournament ending in 72817fda9529</td><td>2</td><td>0, 1, invalid, 0</td><td><samp>96c4e5eafada</samp></td></tr>
-<tr><td>recovery-01</td><td>1</td><td>0, 1, invalid, 0</td><td><samp>b476f215122c</samp></td></tr>
-<tr><td>recovery-02</td><td>Unranked, failed</td><td>No play rows</td><td>Capacity error in the attempt record</td></tr>
-</tbody></table>
-<p>I compared the sorted match key, leg, validity and score for all 6,144 seat-zero play rows in the named run against the rows selected by <code>newest = 1</code>. They agree today. The different SHA-256 prefixes show why comparing the final rounded score, or even every leg outcome, cannot verify which evidence a report used.</p>
+<h2>The biggest mismatch was the meaning of a retry</h2>
+<p>The live arena credits the latest delivered match. A paper cites a particular delivery. For seed 60903’s equal-update deal 39, the original run and recovery-01 produced identical outcomes but different Command evidence. The real store returns <samp>96c4e5eafada</samp> as the leg-2 evidence digest prefix for the cited run and <samp>b476f215122c</samp> for recovery-01. Matching the rounded score alone could never have caught this.</p>
 <div class="lf-before-after">
   <div class="lf-before-after-pane">
     <div class="lf-before-after-label">Before</div>
-    <h3>Current selection follows the arena</h3>
-<div class="lf-codeblock" data-path="manabot/eval/tla_control.py"><div class="lf-codeblock-header"><span class="lf-codeblock-path">manabot/eval/tla_control.py:471-481</span></div><div class="lf-codeblock-scroll"><table class="lf-code-table"><tbody>
-<tr class="lf-hunk"><td colspan="4">@@ -445,42 +446,40 @@ class EndpointResult:</td></tr>
-<tr class="lf-del lf-code-row" data-old-line="471"><td class="lf-ln lf-ln-old">471</td><td class="lf-ln lf-ln-new"></td><td class="lf-sign">-</td><td>            &quot;&quot;&quot;</td></tr>
+    <h3>When a retry updates the standings</h3>
+<p>The endpoint reader originally used the newest delivery for every request. That rule still answers which result the arena currently credits. The diff adds named-run selection at the same query site.</p>
+<div class="lf-codeblock" data-path="manabot/eval/tla_control.py"><div class="lf-codeblock-header"><span class="lf-codeblock-path">manabot/eval/tla_control.py:472-485</span></div><div class="lf-codeblock-scroll"><table class="lf-code-table"><tbody>
+<tr class="lf-hunk"><td colspan="4">@@ -445,42 +446,44 @@ class EndpointResult:</td></tr>
 <tr class="lf-del lf-code-row" data-old-line="472"><td class="lf-ln lf-ln-old">472</td><td class="lf-ln lf-ln-new"></td><td class="lf-sign">-</td><td>        # `newest` names the delivery Etude credits across tournament families.</td></tr>
 <tr class="lf-del lf-code-row" data-old-line="473"><td class="lf-ln lf-ln-old">473</td><td class="lf-ln lf-ln-new"></td><td class="lf-sign">-</td><td>        rows = db.execute(</td></tr>
 <tr class="lf-del lf-code-row" data-old-line="474"><td class="lf-ln lf-ln-old">474</td><td class="lf-ln lf-ln-new"></td><td class="lf-sign">-</td><td>            f&quot;&quot;&quot;</td></tr>
@@ -894,73 +887,65 @@ button.lf-btn-quiet[aria-pressed="true"] {
 <tr class="lf-del lf-code-row" data-old-line="479"><td class="lf-ln lf-ln-old">479</td><td class="lf-ln lf-ln-new"></td><td class="lf-sign">-</td><td>              and m.match in (select unnest(?::varchar[]))</td></tr>
 <tr class="lf-del lf-code-row" data-old-line="480"><td class="lf-ln lf-ln-old">480</td><td class="lf-ln lf-ln-new"></td><td class="lf-sign">-</td><td>            group by m.match, m.run, m.execution</td></tr>
 <tr class="lf-del lf-code-row" data-old-line="481"><td class="lf-ln lf-ln-old">481</td><td class="lf-ln lf-ln-new"></td><td class="lf-sign">-</td><td>        &quot;&quot;&quot;,</td></tr>
-<tr class="lf-add lf-code-row" data-line="471"><td class="lf-ln lf-ln-old"></td><td class="lf-ln lf-ln-new">471</td><td class="lf-sign">+</td><td>    # `newest` names the delivery Etude credits across tournament families.</td></tr>
-<tr class="lf-add lf-code-row" data-line="472"><td class="lf-ln lf-ln-old"></td><td class="lf-ln lf-ln-new">472</td><td class="lf-sign">+</td><td>    rows = db.execute(</td></tr>
-<tr class="lf-add lf-code-row" data-line="473"><td class="lf-ln lf-ln-old"></td><td class="lf-ln lf-ln-new">473</td><td class="lf-sign">+</td><td>        f&quot;&quot;&quot;</td></tr>
-<tr class="lf-add lf-code-row" data-line="474"><td class="lf-ln lf-ln-old"></td><td class="lf-ln lf-ln-new">474</td><td class="lf-sign">+</td><td>        select m.match, m.run, m.execution, {score}</td></tr>
-<tr class="lf-add lf-code-row" data-line="475"><td class="lf-ln lf-ln-old"></td><td class="lf-ln lf-ln-new">475</td><td class="lf-sign">+</td><td>        from matches m join runs r using (run)</td></tr>
-<tr class="lf-add lf-code-row" data-line="476"><td class="lf-ln lf-ln-old"></td><td class="lf-ln lf-ln-new">476</td><td class="lf-sign">+</td><td>        {join}</td></tr>
-<tr class="lf-add lf-code-row" data-line="477"><td class="lf-ln lf-ln-old"></td><td class="lf-ln lf-ln-new">477</td><td class="lf-sign">+</td><td>        where r.environment = ? and m.newest = 1</td></tr>
-<tr class="lf-add lf-code-row" data-line="478"><td class="lf-ln lf-ln-old"></td><td class="lf-ln lf-ln-new">478</td><td class="lf-sign">+</td><td>          and m.match in (select unnest(?::varchar[]))</td></tr>
-<tr class="lf-add lf-code-row" data-line="479"><td class="lf-ln lf-ln-old"></td><td class="lf-ln lf-ln-new">479</td><td class="lf-sign">+</td><td>        group by m.match, m.run, m.execution</td></tr>
-<tr class="lf-add lf-code-row" data-line="480"><td class="lf-ln lf-ln-old"></td><td class="lf-ln lf-ln-new">480</td><td class="lf-sign">+</td><td>    &quot;&quot;&quot;,</td></tr>
-<tr class="lf-add lf-code-row" data-line="481"><td class="lf-ln lf-ln-old"></td><td class="lf-ln lf-ln-new">481</td><td class="lf-sign">+</td><td>        [environment.identity, keys],</td></tr>
+<tr class="lf-del lf-code-row" data-old-line="482"><td class="lf-ln lf-ln-old">482</td><td class="lf-ln lf-ln-new"></td><td class="lf-sign">-</td><td>            [environment.identity, keys],</td></tr>
+<tr class="lf-del lf-code-row" data-old-line="483"><td class="lf-ln lf-ln-old">483</td><td class="lf-ln lf-ln-new"></td><td class="lf-sign">-</td><td>        ).fetchall()</td></tr>
+<tr class="lf-add lf-code-row" data-line="472"><td class="lf-ln lf-ln-old"></td><td class="lf-ln lf-ln-new">472</td><td class="lf-sign">+</td><td>    delivery = &quot;m.newest = 1&quot; if run is None else &quot;m.run = ? and m.state = &#39;done&#39;&quot;</td></tr>
+<tr class="lf-add lf-code-row" data-line="473"><td class="lf-ln lf-ln-old"></td><td class="lf-ln lf-ln-new">473</td><td class="lf-sign">+</td><td>    parameters = [environment.identity, keys]</td></tr>
+<tr class="lf-add lf-code-row" data-line="474"><td class="lf-ln lf-ln-old"></td><td class="lf-ln lf-ln-new">474</td><td class="lf-sign">+</td><td>    if run is not None:</td></tr>
+<tr class="lf-add lf-code-row" data-line="475"><td class="lf-ln lf-ln-old"></td><td class="lf-ln lf-ln-new">475</td><td class="lf-sign">+</td><td>        parameters.append(run)</td></tr>
+<tr class="lf-add lf-code-row" data-line="476"><td class="lf-ln lf-ln-old"></td><td class="lf-ln lf-ln-new">476</td><td class="lf-sign">+</td><td>    rows = db.execute(</td></tr>
+<tr class="lf-add lf-code-row" data-line="477"><td class="lf-ln lf-ln-old"></td><td class="lf-ln lf-ln-new">477</td><td class="lf-sign">+</td><td>        f&quot;&quot;&quot;</td></tr>
+<tr class="lf-add lf-code-row" data-line="478"><td class="lf-ln lf-ln-old"></td><td class="lf-ln lf-ln-new">478</td><td class="lf-sign">+</td><td>        select m.match, m.run, m.execution, {score}</td></tr>
+<tr class="lf-add lf-code-row" data-line="479"><td class="lf-ln lf-ln-old"></td><td class="lf-ln lf-ln-new">479</td><td class="lf-sign">+</td><td>        from matches m join runs r using (run)</td></tr>
+<tr class="lf-add lf-code-row" data-line="480"><td class="lf-ln lf-ln-old"></td><td class="lf-ln lf-ln-new">480</td><td class="lf-sign">+</td><td>        {join}</td></tr>
+<tr class="lf-add lf-code-row" data-line="481"><td class="lf-ln lf-ln-old"></td><td class="lf-ln lf-ln-new">481</td><td class="lf-sign">+</td><td>        where r.environment = ? and m.match in (select unnest(?::varchar[]))</td></tr>
+<tr class="lf-add lf-code-row" data-line="482"><td class="lf-ln lf-ln-old"></td><td class="lf-ln lf-ln-new">482</td><td class="lf-sign">+</td><td>          and {delivery}</td></tr>
+<tr class="lf-add lf-code-row" data-line="483"><td class="lf-ln lf-ln-old"></td><td class="lf-ln lf-ln-new">483</td><td class="lf-sign">+</td><td>        group by m.match, m.run, m.execution</td></tr>
+<tr class="lf-add lf-code-row" data-line="484"><td class="lf-ln lf-ln-old"></td><td class="lf-ln lf-ln-new">484</td><td class="lf-sign">+</td><td>    &quot;&quot;&quot;,</td></tr>
+<tr class="lf-add lf-code-row" data-line="485"><td class="lf-ln lf-ln-old"></td><td class="lf-ln lf-ln-new">485</td><td class="lf-sign">+</td><td>        parameters,</td></tr>
+<tr class="lf-ctx lf-code-row" data-old-line="484" data-line="487"><td class="lf-ln lf-ln-old">484</td><td class="lf-ln lf-ln-new">487</td><td class="lf-sign"> </td><td></td></tr>
+<tr class="lf-ctx lf-code-row" data-old-line="485" data-line="488"><td class="lf-ln lf-ln-old">485</td><td class="lf-ln lf-ln-new">488</td><td class="lf-sign"> </td><td>    config = TypeAdapter(Config)</td></tr>
 </tbody></table></div></div>
-<p>This rule is appropriate for live endpoint standings. A completed retry can supersede a delivered match in that view. A read-only database snapshot makes one invocation consistent, while successive invocations can see different deliveries.</p>
   </div>
   <div class="lf-before-after-pane">
     <div class="lf-before-after-label">After</div>
-    <h3>Recommended selection follows the cited tournament</h3>
-<div class="lf-codeblock" data-path="experiments/tla_scene_throughput.py"><div class="lf-codeblock-header"><span class="lf-codeblock-path">experiments/tla_scene_throughput.py:600-612</span></div><div class="lf-codeblock-scroll"><table class="lf-code-table"><tbody>
-<tr class="lf-code-row" data-line="600"><td class="lf-ln lf-ln-single">600</td><td>    suffix = f&quot;{SCORED_RUN}/tournament.json&quot;</td></tr>
-<tr class="lf-code-row" data-line="601"><td class="lf-ln lf-ln-single">601</td><td>    held = [key for key in listing.keys if key == suffix or key.endswith(f&quot;/{suffix}&quot;)]</td></tr>
-<tr class="lf-code-row" data-line="602"><td class="lf-ln lf-ln-single">602</td><td>    if len(held) != 1:</td></tr>
-<tr class="lf-code-row" data-line="603"><td class="lf-ln lf-ln-single">603</td><td>        raise ValueError(</td></tr>
-<tr class="lf-code-row" data-line="604"><td class="lf-ln lf-ln-single">604</td><td>            f&quot;expected one stored tournament for {SCORED_RUN}, found {len(held)}&quot;</td></tr>
-<tr class="lf-code-row" data-line="605"><td class="lf-ln lf-ln-single">605</td><td>        )</td></tr>
-<tr class="lf-code-row" data-line="606"><td class="lf-ln lf-ln-single">606</td><td>    environment = TournamentRun.model_validate_json(</td></tr>
-<tr class="lf-code-row" data-line="607"><td class="lf-ln lf-ln-single">607</td><td>        storage.get(held[0])</td></tr>
-<tr class="lf-code-row" data-line="608"><td class="lf-ln lf-ln-single">608</td><td>    ).tournament.environment</td></tr>
-<tr class="lf-code-row" data-line="609"><td class="lf-ln lf-ln-single">609</td><td>    points = list(comparison_schedule(state))</td></tr>
-<tr class="lf-code-row" data-line="610"><td class="lf-ln lf-ln-single">610</td><td>    schedules = [</td></tr>
-<tr class="lf-code-row" data-line="611"><td class="lf-ln lf-ln-single">611</td><td>        [match for seating in point.seatings() for match in seating.matches()]</td></tr>
-<tr class="lf-code-row" data-line="612"><td class="lf-ln lf-ln-single">612</td><td>        for point in points</td></tr>
+    <h3>When a reader reopens the study</h3>
+<p>The report takes matches from the stored schedule and supplies the run ID to the endpoint reader. Scores and replay receipts then share the same deliveries and database snapshot.</p>
+<div class="lf-codeblock" data-path="experiments/tla_scene_throughput.py"><div class="lf-codeblock-header"><span class="lf-codeblock-path">experiments/tla_scene_throughput.py:590-604</span></div><div class="lf-codeblock-scroll"><table class="lf-code-table"><tbody>
+<tr class="lf-code-row" data-line="590"><td class="lf-ln lf-ln-single">590</td><td>    tournament = TournamentRun.model_validate_json(storage.get(held[0]))</td></tr>
+<tr class="lf-code-row" data-line="591"><td class="lf-ln lf-ln-single">591</td><td>    seatings: dict[str, list[Match]] = defaultdict(list)</td></tr>
+<tr class="lf-code-row" data-line="592"><td class="lf-ln lf-ln-single">592</td><td>    for call in assemble([tournament]).schedule():</td></tr>
+<tr class="lf-code-row" data-line="593"><td class="lf-ln lf-ln-single">593</td><td>        assert call.seating is not None</td></tr>
+<tr class="lf-code-row" data-line="594"><td class="lf-ln lf-ln-single">594</td><td>        seatings[call.seating].append(call.match)</td></tr>
+<tr class="lf-code-row" data-line="595"><td class="lf-ln lf-ln-single">595</td><td>    matches = {match.key: match for seating in seatings.values() for match in seating}</td></tr>
+<tr class="lf-code-row" data-line="596"><td class="lf-ln lf-ln-single">596</td><td>    with statsdb(EXPERIMENT, storage) as db:</td></tr>
+<tr class="lf-code-row" data-line="597"><td class="lf-ln lf-ln-single">597</td><td>        deliveries = read_endpoint_deals(</td></tr>
+<tr class="lf-code-row" data-line="598"><td class="lf-ln lf-ln-single">598</td><td>            list(matches.values()),</td></tr>
+<tr class="lf-code-row" data-line="599"><td class="lf-ln lf-ln-single">599</td><td>            db=db,</td></tr>
+<tr class="lf-code-row" data-line="600"><td class="lf-ln lf-ln-single">600</td><td>            environment=tournament.tournament.environment,</td></tr>
+<tr class="lf-code-row" data-line="601"><td class="lf-ln lf-ln-single">601</td><td>            run=SCORED_RUN,</td></tr>
+<tr class="lf-code-row" data-line="602"><td class="lf-ln lf-ln-single">602</td><td>        )</td></tr>
+<tr class="lf-code-row" data-line="603"><td class="lf-ln lf-ln-single">603</td><td>        games = read_deal_games(db, storage, deliveries)</td></tr>
+<tr class="lf-code-row" data-line="604"><td class="lf-ln lf-ln-single">604</td><td>    delivered = {deal.match.key: deal for deal in deliveries}</td></tr>
 </tbody></table></div></div>
-<p>Keep the loaded <code>TournamentRun</code> through reduction. Use its recorded seatings and checkpoint references for played matchups, and bind their delivered rows to the named run and match key. Use the four training runs’ clocks for admission, including the unseated anchor. Keep the existing four-leg mean, receipt checks, bootstrap and live standings behavior.</p>
   </div>
 </div>
 
 
-<h2>What the comparison supports</h2>
-<p>At equal active time, Scene scored 55.5% (50.4%–60.2%) and 52.0% (46.5%–57.4%) at the two u200 anchors, and 51.6% at the sole admitted u400 anchor. At equal updates the one complete seed pair scored 49.2% (44.9%–53.1%). The intervals resample deals within a fixed trained pair. Only the first equal-time interval clears 50%. The four u400 scores against the common heuristic range from 15.6% to 16.4%.</p>
+<h2>What the comparison measures</h2>
+<p>Scene scored 55.5% and 52.0% at the two u200 time anchors and 51.6% at the sole admitted u400 anchor. Only seed 60903 at u200 had a whole-deal interval above 50% (50.4%–60.2%). At equal updates, seed 60904 scored 49.2% (44.9%–53.1%). Both families scored 15.6–16.4% against <code>native-v4</code> at u400. These results support a throughput finding and exploratory strength estimates for the trained pairs.</p>
 <ul>
-<li><strong>Intentional family differences.</strong> v11 projects typed player, card, permanent, stack and action rows. Scene encodes visible objects, public counters, combat and pending instructions as nodes, text and bindings. The acting viewer governs card visibility and remembered library facts. Both families use effective board facts including P/T, summoning sickness and land use. Definition references select printed program content. Open training rosters and closed evaluation rosters apply to both families. The study measures the combined family design.</li>
-<li><strong>Projections and heads.</strong> Both small models use GRU program encoding, per-kind projections, a width-64 two-layer trunk, four heads and a final actor gain of 0.01. v11 scores actions with focus joins and pools valid objects for its critic. Scene separately normalizes printed, text and column streams, scores offer bindings and combines count-weighted node pooling with the viewer and turn. Scene’s 1% unreadable-game allowance is a disclosed family-specific training condition. Evaluation recorded zero Scene unreadables and zero dropped offers.</li>
-<li><strong>On-policy update.</strong> Both arms use current-self play, both seats, complete games and the same learning-rate and damping schedule. Scene caches detached printed encodings for the fixed-weight collection scope and recomputes them for learner gradients. The small GRU path has no train-mode dropout. CPU collection/learner checks before and after fused Adam measured maximum deviations of 2.39e−7 or less. The archived L4 BF16 maximum value deviation was 0.001953125 against a 0.002 limit. CUDA was unavailable on this review host.</li>
-<li><strong>Batch and model boundaries.</strong> Scene’s committed and offered edges normalize their incoming degrees separately. Zero-initialized message projections receive gradients, and a directed stacking check compares logits, value and gradients. Jagged attention caps the sequence bound at the physical token count. The branch adds experiment and analysis code. The policy, observation schema and learner are inherited from main. Public API and package-boundary checks passed locally.</li>
+<li><strong>Intentional family differences.</strong> The incumbent v11 scorer projects typed observations and scores actions using focus joins. Scene encodes the acting viewer’s objects, effective characteristics, public instruction text and legal bindings. Definition references select printed programs. Both models use width 64, two trunk layers, four heads, GRU program encoding and final actor gain 0.01. Scene combines separately scaled input streams and uses multiplicity-weighted pooling for the critic. v11 pools valid objects. These differences jointly define the compared policies.</li>
+<li><strong>Collection and learning.</strong> Both families use the frontier learning schedule, current-self play, both seats and complete games. Scene permits 1% unreadable games during training. Scored games recorded zero unreadables and zero dropped offers. Scene limits detached printed encodings to fixed-weight collection and recomputes them for gradients. The CPU collection/learner parity and stacking checks passed here. The archived L4 before/after fused-Adam check measured a maximum value difference of 0.001953125 against a 0.002 bound. The local CUDA test skipped on this Mac.</li>
+<li><strong>Runtime boundary.</strong> The branch changes measurement and reporting. Policy weights, viewer projection, offer/committed degree normalization and update rules are inherited from main. The timing warmup measures actual SDPA widths of 24 for Scene and 16 for v11 at learned width 16. The public API snapshot and package-boundary checks passed.</li>
 </ul>
 
 <h2>Findings and questions</h2>
-<div class="lf-decision" data-decision-id="frozen-run">
-  <div class="lf-decision-head">
-    <span class="lf-decision-title">Use the named scoring run for every published deal</span>
-    <span class="lf-decision-rec">Recommended: Fix here</span>
-  </div>
-  <div class="lf-decision-body">
-<p>The reproduction command at <code>experiments/tla_scene_throughput.py:606</code> reduces a named tournament to its environment. At <code>manabot/eval/tla_control.py:477</code> the report consequently takes four replay blobs from recovery-01. Bind the result to the named delivery as shown above and leave both retry records available for diagnosis. Extend the renderer fixture with a later delivery of the same match whose outcomes or receipts differ. The sealed rendering must reproduce the original figures after that retry. This correction uses the existing records and needs no rescoring or GPU time.</p>
-<p>A rolling arena result would need to disclose its supplying run per deal and could change after publication. The report already cites one complete tournament with all 1,536 scheduled deals, so pinning that run has a smaller cost and a clear interpretation.</p>
-</div>
-  <div data-choice="frozen-run" data-label="Use the named scoring run for every published deal">
-    <button type="button" data-value="Fix here">Fix here</button>
-    <button type="button" data-value="File Task">File Task</button>
-    <button type="button" data-value="Drop">Drop</button>
-  </div>
-</div>
-
-<p><strong>Separate outcome.</strong> Measuring a larger v11 observation capacity requires a compatible checkpoint decision and a newly identified comparison. For this frozen study the 63/64 result and both recovery attempts are evidence worth keeping. Wider-batch training is already owned by MTG-699.</p>
-<ol><li>Use the cited tournament as the sole source of scored deals and retain recovery-01 and recovery-02 as diagnostic evidence? Recommended. This reads the original cohort and preserves every attempt.</li></ol>
+<p><strong>This work, resolved.</strong> Keep the tournament as the owner of a published result and the arena as the owner of live standings. The run selector at <code>manabot/eval/tla_control.py:472</code> supports both with one score reduction. Publishing rolling standings would require a reader to track a changing source for each deal.</p>
+<p><strong>Separate outcome.</strong> Seed 60903’s equal-update matchup did play. Deal 39 leg 2 timed out in the sealed run and again in recovery-01. Recovery-02 reached 113 opponent permanents against v11’s capacity of 96. The table preserves 256 attempts, 255 valid outcomes and 256 replays, with no interval. Testing a larger capacity would require a compatible checkpoint decision and a new evaluation cohort. Wider-batch training belongs to MTG-699.</p>
+<ol><li>What can ship as the result of the optimization study? Recommend citing the inherited eager scorer’s measured 0.837× ratio at 16 streams and retaining the incomplete strength row. Another scorer change would need a measured bottleneck on the workload it serves.</li></ol>
 </main>
-<script type="application/json" id="lf-page">{"work":{"kind":"task","issue":"MTG-697"},"directory":"/Users/jack/src/manabot.mtg-697-optimize-scene-l4","base":"origin/main","head":"44bce2fc4","path":"scratch/concept-review.html","build_id":"26322d3ae0c840b0","protocol":{"revision":14,"min_revision":10}}</script>
+<script type="application/json" id="lf-page">{"work":{"kind":"task","issue":"MTG-697"},"directory":"/Users/jack/src/manabot.mtg-697-optimize-scene-l4","base":"8e31d35e7","head":"51c9c5012","path":"scratch/concept-review.html","build_id":"33059153b20abab5","protocol":{"revision":14,"min_revision":10}}</script>
 <script>
 (function () {
   "use strict";
