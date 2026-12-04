@@ -52,10 +52,12 @@ Retain scalar pending the paired update-400 comparison. Promotion requires a who
 
 The experiment freeze is commit `0c2590dd62201186b45606f6e008ee0dbcfb3ed3` and the Etude run IDs below. Costs are Etude estimates. The first shared L4 rental ended and its final output was collected by 09:35 UTC.
 
-| Etude run ID | First rental result | First rental cost |
+| Etude run ID | State at 12:53 UTC | First rental cost |
 | --- | --- | ---: |
-| `tla_fdn_value_head/scalar@66901` | Time limit, saved at u169 | ~$0.69 |
-| `tla_fdn_value_head/wdl@66901` | Time limit, saved at u169 | ~$0.69 |
+| `tla_fdn_value_head/scalar@66901` | Resumed from u169 after the first rental timed out | ~$0.69 |
+| `tla_fdn_value_head/wdl@66901` | Resumed from u169 after the first rental timed out | ~$0.69 |
+| `tla_fdn_value_head/scalar@66902` | Queued on L4 | — |
+| `tla_fdn_value_head/wdl@66902` | Queued on L4 | — |
 
 The retained WDL log contains an HTTP 400 during final transfer of the game-attempt ledger. Its R2 object was readable in full and contained 46,107 completed games, matching the saved game counter, plus 15 failures.
 
@@ -65,6 +67,7 @@ The retained WDL log contains an HTTP 400 during final transfer of the game-atte
 - **04:30 UTC.** After HTTP 503 refusals on L4 and G4 (launches `16030c581c7c` and `e1f339d7e9bb`), queued launch `04664203e9b9` obtained L4 `24309869120d` for both seed 66901 arms.
 - **12:43 UTC.** Etude placed both explicit seed 66901 resumes together on L4 `3ea93a3c5d94`. Each retained its run ID, frozen revision, target, and cumulative dollar limit. Increased the job time allowance to 12 hours after both runs reached the first five-hour limit.
 - **12:44 UTC.** G4 refused immediate placement of seed 66902 (launch `ff058a4946e7`, HTTP 503). Neither run started on that placement.
+- **12:53 UTC.** After Etude declined immediate L4 launch `e0a9183fb63c` as busy, it queued both seed 66902 arms on the frozen commit. Both seed 66901 arms reported the restored u169 clock. Etude showed $6.00 committed against the $6.00 cap. A pass of `etude eval` on mini-r2 found zero eligible evaluations.
 
 ### Execution and diagnostic commands
 
