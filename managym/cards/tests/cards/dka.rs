@@ -316,3 +316,23 @@ fn cr_707_8a_afflicted_deserter_token_copies_both_faces_and_orientation() {
         .transform_permanent(token, managym::flow::zones::TransformCause::Instruction);
     assert_eq!(s.game().state[object].name, "Werewolf Ransacker");
 }
+
+/// Thalia taxes every noncreature spell, its controller's included, and no
+/// creature spell.
+#[test]
+fn thalia_taxes_noncreature_spells_of_both_players() {
+    use crate::support::game::force_new_card_in_hand;
+    use crate::support::play::castable;
+    let mut s = five_color_setup(&["Thalia, Guardian of Thraben", "Lightning Bolt", "Gray Ogre"]);
+    s.force_permanent_on_battlefield(1, "Thalia, Guardian of Thraben");
+    let bolt = force_new_card_in_hand(&mut s, 0, "Lightning Bolt");
+    let ogre = force_new_card_in_hand(&mut s, 0, "Gray Ogre");
+    s.set_player_mana_pool(0, "R");
+    assert!(!castable(&mut s, bolt), "{{R}} plus Thalia's {{1}}");
+    s.set_player_mana_pool(0, "1R");
+    assert!(castable(&mut s, bolt));
+    s.set_player_mana_pool(0, "2R");
+    assert!(castable(&mut s, ogre), "creature spells are untaxed");
+    s.set_player_mana_pool(0, "1R");
+    assert!(!castable(&mut s, ogre));
+}

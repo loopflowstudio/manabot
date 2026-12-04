@@ -107,8 +107,10 @@ struct CanonicalTurn<'a> {
     used_trigger_grants: &'a crate::flow::turn::UsedTriggerGrants,
     #[serde(serialize_with = "crate::state::game_object::exact")]
     ability_resolutions_this_turn: Vec<(ObjectId, (CardDefId, usize), u32)>,
-    #[serde(skip_serializing_if = "Vec::is_empty")]
-    extra_turns: Vec<PlayerId>,
+    #[serde(skip_serializing_if = "<[_]>::is_empty")]
+    extra_turns: &'a [crate::flow::turn::ExtraTurn],
+    #[serde(skip_serializing_if = "Option::is_none")]
+    beginning: Option<&'a crate::flow::turn::ExtraTurn>,
     #[serde(skip_serializing_if = "Option::is_none")]
     resume_with: Option<PlayerId>,
     #[serde(skip_serializing_if = "Vec::is_empty")]
@@ -148,7 +150,8 @@ impl<'a> From<&'a TurnState> for CanonicalTurn<'a> {
                 .iter()
                 .map(|(&(object, face, ability), &count)| (object, (face, ability), count))
                 .collect(),
-            extra_turns: turn.extra_turns.clone(),
+            extra_turns: &turn.extra_turns,
+            beginning: turn.beginning.as_deref(),
             resume_with: turn.resume_with,
             additional_combats: turn.additional_combats.clone(),
             combat_attackers: turn.combat_attackers.as_deref().cloned(),

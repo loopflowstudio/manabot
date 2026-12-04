@@ -900,6 +900,14 @@ fn shown_to(
         })
 }
 
+fn face_down_in_exile(game: &managym::Game, object: managym::state::game_object::ObjectId) -> bool {
+    game.state
+        .cast_permissions
+        .face_down
+        .iter()
+        .any(|record| record.object == object)
+}
+
 /// Flameshape exiles the top two cards face down. Without a Wizard nobody,
 /// its caster included, may look at or play them: they stay unseen, and
 /// determinization resamples them. Gandalf shows them to his controller
@@ -972,7 +980,7 @@ fn flameshape_cards_are_hidden_and_locked_without_a_wizard() {
             .cast_permissions
             .grants
             .iter()
-            .filter(|grant| grant.face_down)
+            .filter(|grant| face_down_in_exile(&game, grant.object))
             .map(|grant| grant.object)
             .collect();
         assert_eq!(granted.len(), 2);
@@ -1080,7 +1088,7 @@ fn flameshape_and_foretold_slots_stay_disjoint_when_resampled() {
         let grants = &game.state.cast_permissions.grants;
         let hidden: Vec<_> = grants
             .iter()
-            .filter(|grant| grant.foretold || grant.face_down)
+            .filter(|grant| face_down_in_exile(&game, grant.object))
             .collect();
         assert_eq!(hidden.len(), 3);
         let mut objects: Vec<_> = hidden.iter().map(|grant| grant.object).collect();
