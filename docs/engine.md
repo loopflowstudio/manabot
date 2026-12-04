@@ -1685,6 +1685,7 @@ Effect::ExileLinked {
     up_to: false,
     until: PlayDuration::WhileControllingSource,
     terms: Box::new(PlayTerms {
+        own_turn_only: true,
         flash: true,
         spending: Some(ManaSpending::AnyType),
         ..Default::default()
@@ -1709,14 +1710,14 @@ Effect::ExileLinked {
   `ThisCard(zone)`, `Zone { zone, owner }`, `LibraryTop { owner }`,
   `ExiledWithSource` (CR 607.2a), or `ExiledWithCounter { counter, owner }`.
   `PlayLimit` is `Unlimited`, `OnceEachTurn`, or
-  `OncePerPermanentTypeEachTurn` (Muldrotha). For one face, unlimited routes
-  that would make the same cast (same resolved mana cost, additional costs,
-  spending and stack departure) are one offer, named by the first admitting
-  source: Omnipresence and Omniscience give Lightning Bolt one free offer beside
-  the paid one. Limited
-  statics identify their route by exact source object and ability slot, so a
-  spent turn allowance or a pending payment survives another permission's source
-  leaving the battlefield.
+  `OncePerPermanentTypeEachTurn` (Muldrotha). For one face, unlimited static
+  permissions that produce the same cast share one offer. Equivalence checks
+  the resolved cost, additional costs, timing, spending and stack departure.
+  The first admitting permission supplies the offer's route. With Omnipresence
+  and Omniscience, Lightning Bolt has a paid offer and one free offer. Limited
+  permissions keep separate offers and track use by exact source and ability
+  slot. A cast keeps its priced obligations and stack departure during payment,
+  including when it sacrifices the permission's source.
 - **Grant lifetimes (`PlayDuration`).** `ThisTurn` and `ThroughYourNextTurn`
   expire at cleanup, `WhileInZone` lasts while the exact object remains in its
   zone, `WhileControllingSource` lasts while the grantee controls the exact

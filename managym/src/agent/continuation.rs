@@ -2,6 +2,9 @@
 //! References link only to exact, visible incarnations. Tensor rows and portable
 //! text evidence consume these same facts; no strings or JSON enter encoding.
 
+#[cfg(test)]
+use crate::state::permission::{PlayDuration, PlayTerms};
+
 use super::observation_layout::relation;
 use super::{
     observation_encoder::{check_capacity, ObservationEncodeError},
@@ -1641,10 +1644,7 @@ mod tests {
                 decision::{CastOffer, OfferedCards},
                 payment::PaymentProgress,
             },
-            state::{
-                ability::LinkedGrant, game_object::PermanentId, permanent::CounterKind,
-                predicate::CardPredicate,
-            },
+            state::{game_object::PermanentId, permanent::CounterKind, predicate::CardPredicate},
         };
         let player = PlayerId(0);
         let game = Game::new(
@@ -1903,7 +1903,13 @@ mod tests {
                 zone: ZoneType::Graveyard,
                 predicate,
                 up_to: true,
-                grant: LinkedGrant::FlashAnyMana,
+                until: PlayDuration::WhileControllingSource,
+                terms: Box::new(PlayTerms {
+                    own_turn_only: true,
+                    flash: true,
+                    spending: Some(crate::state::mana::ManaSpending::AnyType),
+                    ..PlayTerms::default()
+                }),
                 grantee: player,
                 source: None,
             },

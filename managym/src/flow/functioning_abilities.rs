@@ -51,8 +51,9 @@ pub(crate) enum FunctionZones {
     /// CR 113.6m, CR 702.143a: functions in hand (`BeginOnBattlefield`, `Foretell`).
     Hand,
     /// CR 113.6k: functions in its owner's graveyard (`Flashback`,
-    /// `CastFromGraveyardRemovingCounters`, `TriggerCondition::InGraveyard`).
+    /// `PlayScope::ThisCard`, `TriggerCondition::InGraveyard`).
     Graveyard,
+    InZone(ZoneType),
     /// CR 113.6f: spell cost modifiers and `FlashIf` function in any zone from
     /// which the spell can be cast and on the stack.
     Casting,
@@ -86,6 +87,7 @@ fn ability_functions_in(
         },
         FunctionZones::Stack => zone == Some(ZoneType::Stack),
         FunctionZones::Hand => zone == Some(ZoneType::Hand),
+        FunctionZones::InZone(expected) => zone == Some(expected),
         FunctionZones::Graveyard => zone == Some(ZoneType::Graveyard),
         FunctionZones::Casting => matches!(
             zone,
@@ -108,12 +110,17 @@ fn static_ability_zones(ability: &StaticAbility) -> FunctionZones {
         StaticAbility::Continuous(effect) if effect.characteristic_defining => {
             FunctionZones::AllZones
         }
+        StaticAbility::PlayPermission(play) => {
+            if let crate::state::permission::PlayScope::ThisCard(zone) = play.from {
+                FunctionZones::InZone(zone)
+            } else {
+                FunctionZones::Default
+            }
+        }
         StaticAbility::CantBeCountered => FunctionZones::Stack,
         StaticAbility::AnyNumberInDeck => FunctionZones::DeckConstruction,
         StaticAbility::BeginOnBattlefield | StaticAbility::Foretell(_) => FunctionZones::Hand,
-        StaticAbility::Flashback { .. }
-        | StaticAbility::CastFromGraveyardRemovingCounters(_)
-        | StaticAbility::Disturb(_) => FunctionZones::Graveyard,
+        StaticAbility::Flashback { .. } | StaticAbility::Disturb(_) => FunctionZones::Graveyard,
         StaticAbility::CostsLess { .. }
         | StaticAbility::CostsLessIfTargets(_)
         | StaticAbility::FlashIf(_)
@@ -126,8 +133,6 @@ fn static_ability_zones(ability: &StaticAbility) -> FunctionZones {
         | StaticAbility::Protection(_)
         | StaticAbility::ControllerHas(_)
         | StaticAbility::SpellsCantBeCountered(_)
-        | StaticAbility::GraveyardSpellsHaveFlashback
-        | StaticAbility::CastFromHandWithoutManaCost { .. }
         | StaticAbility::CastSpellsAsThoughFlash(_)
         | StaticAbility::GrantsAnyColorManaAbility(_)
         | StaticAbility::HasActivatedAbilitiesOfExiled(_)
@@ -153,11 +158,7 @@ fn static_ability_zones(ability: &StaticAbility) -> FunctionZones {
         | StaticAbility::CantCast { .. }
         | StaticAbility::LoyaltyAbilitiesCostAdditional(_)
         | StaticAbility::LookAtLibraryTop
-        | StaticAbility::CastFromLibraryTop { .. }
-        | StaticAbility::PlayExiledWithSource
         | StaticAbility::SpendAnyManaToCast(_)
-        | StaticAbility::PlayGraveyardByPermanentType
-        | StaticAbility::PlayExiledWithCounter(_)
         | StaticAbility::AttachedHas(_)
         | StaticAbility::AttachedSetsCharacteristics(_)
         | StaticAbility::KeywordGrant(_)

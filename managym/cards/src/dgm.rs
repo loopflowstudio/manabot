@@ -1,4 +1,5 @@
 //! Dragon's Maze.
+use managym_state::permission::{PlayScope, PlayTerms, StaticPlay};
 use managym_state::{
     ability::{Condition, Effect, EffectValue, ObjectSelector, PaymentCost, TargetSpec},
     card::{
@@ -100,10 +101,13 @@ fn melek_izzet_paragon() -> CardDefinition {
             toughness: Some(4),
             statics: vec![
                 StaticAbility::RevealLibraryTop,
-                StaticAbility::CastFromLibraryTop {
-                    predicate: CardPredicate::instant_or_sorcery(),
-                    once_each_turn: false,
-                },
+                StaticAbility::PlayPermission(Box::new(StaticPlay::new(
+                    PlayScope::LibraryTop { owner: Actor::You },
+                    PlayTerms {
+                        predicate: CardPredicate::instant_or_sorcery(),
+                        ..PlayTerms::default()
+                    },
+                ))),
             ],
             abilities: vec![Ability::Triggered {
                 condition: TriggerCondition::FromZone {

@@ -2,6 +2,8 @@
 //! offer folding, combat symmetry breaking and normalization, alias storage and
 //! published-decision seam, compound lowering, and a debug-build soundness oracle.
 
+use managym::state::permission::{PlayDuration, PlayTerms};
+
 use std::collections::BTreeMap;
 
 use managym::{
@@ -971,26 +973,15 @@ fn distinguishing_card_and_selection_cases_stay_separate() {
         .to_vec();
     grant_game.state.cast_permissions.grants.push(PlayGrant {
         key: 1,
-        origin: None,
-        object: g_flyers[0],
-        player,
-        play_lands: false,
-        cost: None,
-        this_turn: true,
-        through_next_turn: None,
-        source: None,
-        own_turn_only: false,
-        waterbend: false,
-        flash: true,
-        spending: None,
-        spells: None,
-        after_turn: None,
-        foretold: false,
-        on_adventure: false,
-        follows_source_controller: false,
-        flashback: false,
-        prepared: false,
-        condition: None,
+        ..PlayGrant::new(
+            g_flyers[0],
+            player,
+            PlayDuration::ThisTurn,
+            PlayTerms {
+                flash: true,
+                ..PlayTerms::default()
+            },
+        )
     });
     assert!(!grant_game.interchangeable(g_flyers[0], g_flyers[1]));
 

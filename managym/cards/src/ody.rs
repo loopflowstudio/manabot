@@ -1,10 +1,11 @@
 //! Odyssey.
 use managym_state::ability::PaymentCost;
 use managym_state::payment::How;
+use managym_state::permission::{PlayCost, PlayDuration, PlayTerms};
 use managym_state::{
     ability::{
-        Ability, Actor, Effect, EffectValue, ObjectSelector, PlayWindow, PlayerSelector,
-        TargetSpec, TriggerCondition,
+        Ability, Actor, Effect, EffectValue, ObjectSelector, PlayerSelector, TargetSpec,
+        TriggerCondition,
     },
     card::{
         ActivatedAbilityDefinition, CardDefinition, CardType, CardTypes, ManaAbility,
@@ -143,12 +144,8 @@ fn recoup() -> CardDefinition {
                 what: ObjectSelector::Target(TargetSpec::graveyard_card_you_own(
                     CardPredicate::card_type(CardType::Sorcery),
                 )),
-                until: PlayWindow::ThisTurn,
-                play_lands: false,
-                flashback: true,
-                spending: None,
-                condition: None,
-                spells: None,
+                until: PlayDuration::ThisTurn,
+                terms: Box::new(PlayTerms::flashback(PlayCost::Normal)),
             }],
             statics: vec![StaticAbility::Flashback {
                 mana: ManaCost::parse("{3}{R}"),

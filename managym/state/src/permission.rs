@@ -1,0 +1,135 @@
+//! Terms for playing cards from a zone (CR 601.2a, 305.1). A static ability
+//! supplies a scope and usage limit, while a resolving effect binds exact objects.
+
+use crate::{
+    ability::{Actor, Condition, EffectValue, PaymentCost},
+    mana::{ManaCost, ManaSpending},
+    permanent::CounterKind,
+    predicate::CardPredicate,
+    zone::ZoneType,
+};
+
+#[derive(Clone, Debug, Default, PartialEq, Eq, serde::Serialize)]
+pub struct PlayTerms {
+    #[serde(skip_serializing_if = "CardPredicate::is_default")]
+    pub predicate: CardPredicate,
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub max_mana_value: Option<EffectValue>,
+    #[serde(skip_serializing_if = "std::ops::Not::not")]
+    pub play_lands: bool,
+    #[serde(skip_serializing_if = "crate::is_zero")]
+    pub face: PlayFace,
+    #[serde(skip_serializing_if = "std::ops::Not::not")]
+    pub own_turn_only: bool,
+    #[serde(skip_serializing_if = "std::ops::Not::not")]
+    pub flash: bool,
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub condition: Option<Condition>,
+    #[serde(skip_serializing_if = "crate::is_zero")]
+    pub cost: PlayCost,
+    #[serde(skip_serializing_if = "Vec::is_empty")]
+    pub additional_costs: Vec<PaymentCost>,
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub spending: Option<ManaSpending>,
+    #[serde(skip_serializing_if = "crate::is_zero")]
+    pub leave_stack: LeaveStack,
+}
+
+impl PlayTerms {
+    pub fn flashback(cost: PlayCost) -> Self {
+        Self {
+            face: PlayFace::FrontOnly,
+            cost,
+            leave_stack: LeaveStack::Exile,
+            ..Self::default()
+        }
+    }
+}
+
+#[derive(Clone, Debug, PartialEq, Eq, serde::Serialize)]
+pub struct StaticPlay {
+    pub from: PlayScope,
+    pub who: Actor,
+    #[serde(skip_serializing_if = "crate::is_zero")]
+    pub limit: PlayLimit,
+    pub terms: PlayTerms,
+}
+
+impl StaticPlay {
+    pub fn new(from: PlayScope, terms: PlayTerms) -> Self {
+        Self {
+            from,
+            who: Actor::You,
+            limit: PlayLimit::Unlimited,
+            terms,
+        }
+    }
+}
+
+#[derive(Clone, Copy, Debug, PartialEq, Eq, serde::Serialize)]
+pub enum PlayScope {
+    ThisCard(ZoneType),
+    Zone { zone: ZoneType, owner: Actor },
+    LibraryTop { owner: Actor },
+    ExiledWithSource,
+    ExiledWithCounter { counter: CounterKind, owner: Actor },
+}
+
+#[derive(Clone, Copy, Debug, PartialEq, Eq, serde::Serialize)]
+pub enum PlayDuration {
+    ThisTurn,
+    ThroughYourNextTurn,
+    WhileInZone,
+    WhileControllingSource,
+    WhileSourceOnBattlefield,
+    WhileSourceFunctions,
+}
+
+#[derive(Clone, Copy, Debug, PartialEq, Eq, serde::Serialize)]
+pub enum PlayKeyword {
+    Flashback,
+    Disturb,
+    Foretold,
+    Adventure,
+    Prepared,
+}
+
+#[derive(Clone, Copy, Debug, Default, PartialEq, Eq, serde::Serialize)]
+pub enum PlayFace {
+    #[default]
+    Any,
+    FrontOnly,
+    TransformedBack,
+}
+
+#[derive(Clone, Copy, Debug, Default, PartialEq, Eq, serde::Serialize)]
+pub enum PlayLimit {
+    #[default]
+    Unlimited,
+    OnceEachTurn,
+    OncePerPermanentTypeEachTurn,
+}
+
+#[derive(Clone, Debug, Default, PartialEq, Eq, serde::Serialize)]
+pub enum PlayCost {
+    #[default]
+    Normal,
+    WithoutPayingManaCost,
+    Mana(ManaCost),
+    /// Generic mana equal to mana value, fixed when the grant is created.
+    WaterbendManaValue,
+    /// Read from the printing occupying a face-down foretell slot.
+    Foretell,
+}
+
+#[derive(Clone, Copy, Debug, Default, PartialEq, Eq, serde::Serialize)]
+pub enum LeaveStack {
+    #[default]
+    Normal,
+    /// Exile on any departure from the stack (CR 702.34a).
+    Exile,
+    /// Exile instead of moving from the stack to a graveyard.
+    ExileInsteadOfGraveyard,
+    /// Exile on resolution with permission to cast the permanent (CR 715.3d).
+    AdventureExile,
+}

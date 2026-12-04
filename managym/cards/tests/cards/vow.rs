@@ -9118,3 +9118,30 @@ fn demonic_bargain_and_wandering_mind_dig_their_libraries() {
     assert_eq!(zone_of(&s, top[2]), Some(ZoneType::Hand));
     assert_eq!(zone_of(&s, top[0]), Some(ZoneType::Library));
 }
+
+#[test]
+fn vizier_and_cemetery_illuminator_keep_separate_unlimited_and_once_per_turn_offers() {
+    let mut s = five_color_setup(&[
+        "Cemetery Illuminator",
+        "Vizier of the Menagerie",
+        "Gray Ogre",
+        "Bear Cub",
+    ]);
+    plant_in_graveyard(&mut s, 1, "Gray Ogre");
+    play::enter_and_settle(&mut s, "Cemetery Illuminator");
+    s.force_permanent_on_battlefield(0, "Vizier of the Menagerie");
+    let top = pin_top(&mut s, &["Bear Cub"])[0];
+    s.game_mut().scenario_refresh_priority().unwrap();
+    let observation = managym::agent::observation::Observation::for_player(s.game(), PlayerId(0));
+    let codes: Vec<_> = s
+        .action_space()
+        .actions
+        .iter()
+        .zip(&observation.action_space.actions)
+        .filter_map(|(action, offer)| {
+            matches!(action, Action::CastSpell {object, ..} if *object == top)
+                .then_some(offer.play_route)
+        })
+        .collect();
+    assert_eq!(codes, [Some(3), Some(11)]);
+}

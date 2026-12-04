@@ -12,6 +12,8 @@
 //! an otherwise equal baseline.
 //! Viewer-safety tests check hidden cards change neither.
 
+use managym::state::permission::{PlayDuration, PlayScope, PlayTerms, StaticPlay};
+
 use crate::support::game::move_card;
 use crate::support::inspect::{current_object, zone_of};
 use crate::support::{
@@ -77,17 +79,17 @@ use managym::{
             Ability, Actor, Aggregate, AttackSize, CastFrom, CastManaValue, CastWindow, Condition,
             DamageKind, DamageRecipientFilter, DayNight, DelayedEvent, DelayedExpiry,
             DelayedFrequency, Effect, EffectValue, Except, KeywordAction, LinkedChooser,
-            LinkedExile, LinkedGrant, ObjectProperty, ObjectSelector, PaymentCost, Per, PlayWindow,
-            PlayerQuantity, PlayerSelector, Scope, SpellTargetFilter, SpellTargetQuantifier,
-            TargetRelation, TargetRequirement, TargetSpec, TriggerCondition, TriggerSubject,
-            TurnCount, TurnStep, Whose,
+            LinkedExile, ObjectProperty, ObjectSelector, PaymentCost, Per, PlayerQuantity,
+            PlayerSelector, Scope, SpellTargetFilter, SpellTargetQuantifier, TargetRelation,
+            TargetRequirement, TargetSpec, TriggerCondition, TriggerSubject, TurnCount, TurnStep,
+            Whose,
         },
         card::{
             ActivatedAbilityDefinition, ActivationRestrictions, AdditionalCost, BlockRestriction,
-            CardType, CounterExilePlay, EntersUnder, InsetSpell, Keyword, Keywords,
-            ObjectDefinition, PrintedCharacteristics, Restriction, SacrificeCost,
-            SetCharacteristics, SpellCostReduction, StaticAbility, StaticKeywordGrant,
-            StaticLandType, StaticRestriction, StaticScope, StaticTriggeredGrant, StaticTypeGrant,
+            CardType, EntersUnder, InsetSpell, Keyword, Keywords, ObjectDefinition,
+            PrintedCharacteristics, Restriction, SacrificeCost, SetCharacteristics,
+            SpellCostReduction, StaticAbility, StaticKeywordGrant, StaticLandType,
+            StaticRestriction, StaticScope, StaticTriggeredGrant, StaticTypeGrant,
             TargetCostReduction, TriggeredManaAbility, TriggeredManaOutput,
         },
         mana::{Mana, ManaCost, ManaSpending},
@@ -1208,7 +1210,7 @@ fn effect_witnesses() -> Vec<Effect> {
         }),
         Effect::MayCast(CastWindow::new(CastFrom::Cascade).free()),
         Effect::MayCast(CastWindow {
-            exile_instead_of_graveyard: true,
+            leave_stack: managym::state::permission::LeaveStack::ExileInsteadOfGraveyard,
             ..CastWindow::new(CastFrom::Graveyard)
         }),
         Effect::MayCast(CastWindow {
@@ -1282,15 +1284,16 @@ fn effect_witnesses() -> Vec<Effect> {
         },
         Effect::GrantPlay {
             what: ObjectSelector::Moved,
-            until: PlayWindow::WhileExiled,
-            play_lands: true,
-            flashback: false,
-            spending: Some(ManaSpending::AnyColor),
-            condition: Some(Condition::at_least(
-                ObjectSelector::each_you_control(CardPredicate::subtype("Wizard")).count(),
-                1,
-            )),
-            spells: None,
+            until: PlayDuration::WhileInZone,
+            terms: Box::new(PlayTerms {
+                play_lands: true,
+                spending: Some(ManaSpending::AnyColor),
+                condition: Some(Condition::at_least(
+                    ObjectSelector::each_you_control(CardPredicate::subtype("Wizard")).count(),
+                    1,
+                )),
+                ..PlayTerms::default()
+            }),
         },
         Effect::Remember {
             what: ObjectSelector::chosen(CardPredicate::creature()),
@@ -1304,7 +1307,13 @@ fn effect_witnesses() -> Vec<Effect> {
                 ..Default::default()
             },
             up_to: false,
-            grant: LinkedGrant::FlashAnyMana,
+            until: PlayDuration::WhileControllingSource,
+            terms: Box::new(PlayTerms {
+                own_turn_only: true,
+                flash: true,
+                spending: Some(managym::state::mana::ManaSpending::AnyType),
+                ..PlayTerms::default()
+            }),
             target: TargetSpec::opponent(),
         },
         Effect::CumulativeUpkeep {
@@ -1951,18 +1960,11 @@ fn static_seen(ability: &StaticAbility) -> Witnessed {
             "hob",
             "beorn_adds_bear_and_keeps_trample_after_kellan_replaces_types",
         ),
-        StaticAbility::CastFromHandWithoutManaCost { .. } => witnessed(
-            "StaticAbility::CastFromHandWithoutManaCost", Seen::Actions("paid and free hand casts have distinct prices"), "Omniscience", "fdn", "omniscience_offers_paid_and_free_casts_with_optional_costs",
+        StaticAbility::PlayPermission(_) => witnessed(
+            "StaticAbility::PlayPermission", Seen::Actions("paid and free hand casts have distinct prices"), "Omniscience", "fdn", "omniscience_offers_paid_and_free_casts_with_optional_costs",
         ),
         StaticAbility::CastSpellsAsThoughFlash(_) => witnessed(
             "StaticAbility::CastSpellsAsThoughFlash", Seen::Actions("instant timing still requires permission for the zone"), "High Fae Trickster", "fdn", "high_fae_trickster_changes_timing_after_zone_permission",
-        ),
-        StaticAbility::GraveyardSpellsHaveFlashback => witnessed(
-            "StaticAbility::GraveyardSpellsHaveFlashback",
-            Seen::Actions("graveyard spells are offered as casts"),
-            "Iroh, Grand Lotus",
-            "tla",
-            "flashback_is_exiled_when_countered_after_iroh_leaves",
         ),
         StaticAbility::GrantsAnyColorManaAbility(_) => witnessed(
             "StaticAbility::GrantsAnyColorManaAbility",
@@ -2080,13 +2082,6 @@ fn static_seen(ability: &StaticAbility) -> Witnessed {
             "tla",
             "rockalanche_earthbends_by_forests_you_control_and_flashes_back",
         ),
-        StaticAbility::CastFromGraveyardRemovingCounters(_) => witnessed(
-            "StaticAbility::CastFromGraveyardRemovingCounters",
-            Seen::Actions("the graveyard card is offered as a cast on its own play route"),
-            "Quilled Greatwurm",
-            "fdn",
-            "quilled_greatwurm_casts_from_the_graveyard_by_removing_six_counters",
-        ),
         StaticAbility::Disturb(_) => witnessed(
             "StaticAbility::Disturb",
             Seen::Actions("the graveyard card is offered as a back-face cast on the disturb route"),
@@ -2163,31 +2158,7 @@ fn static_seen(ability: &StaticAbility) -> Witnessed {
             "tla",
             "hakoda_reveals_the_top_card_to_you_and_casts_allies_from_it",
         ),
-        StaticAbility::PlayGraveyardByPermanentType => witnessed(
-            "StaticAbility::PlayGraveyardByPermanentType", Seen::Actions("each remaining permanent type offers a graveyard play"), "Muldrotha, the Gravetide","fdn","muldrotha_and_zul_offer_independent_casts",
-        ),
-        StaticAbility::PlayExiledWithCounter(_) => witnessed(
-            "StaticAbility::PlayExiledWithCounter",
-            Seen::Actions("counter-marked exiled cards are offered as plays under the permission's terms"),
-            "Grolnok, the Omnivore",
-            "vow",
-            "grolnok_casts_owned_croak_exile_on_opponents_turn_without_any_mana",
-        ),
         StaticAbility::SpendAnyManaToCast(_) => witnessed("StaticAbility::SpendAnyManaToCast", Seen::Actions("creature spells can spend any mana"), "Vizier of the Menagerie", "tdm", "vizier_filters_twinmaw_profiles_and_mana"),
-        StaticAbility::PlayExiledWithSource => witnessed(
-            "StaticAbility::PlayExiledWithSource",
-            Seen::Actions("cards exiled with the permanent are offered as free plays on its controller's turn"),
-            "Hauken's Insight",
-            "vow",
-            "jacob_hauken_face_down_exile_stays_private_and_playable_after_transform",
-        ),
-        StaticAbility::CastFromLibraryTop { .. } => witnessed(
-            "StaticAbility::CastFromLibraryTop",
-            Seen::Actions("the library's top card is offered as a cast"),
-            "Hakoda, Selfless Commander",
-            "tla",
-            "hakoda_reveals_the_top_card_to_you_and_casts_allies_from_it",
-        ),
         StaticAbility::AttachedHas(_) => witnessed(
             "StaticAbility::AttachedHas",
             Seen::Actions("the attached creature is offered the granted activation"),
@@ -2425,9 +2396,11 @@ fn static_witnesses() -> Vec<StaticAbility> {
                 toughness: EffectValue::Fixed(2),
             }],
         }),
-        StaticAbility::CastFromHandWithoutManaCost { max_mv: None },
+        StaticAbility::PlayPermission(Box::new(StaticPlay::new(
+            PlayScope::LibraryTop { owner: Actor::You },
+            PlayTerms::default(),
+        ))),
         StaticAbility::CastSpellsAsThoughFlash(CardPredicate::default()),
-        StaticAbility::GraveyardSpellsHaveFlashback,
         StaticAbility::GrantsAnyColorManaAbility(creature()),
         StaticAbility::HasActivatedAbilitiesOfExiled(creature()),
         StaticAbility::CantBeBlockedIf(Condition::YourTurn),
@@ -2459,7 +2432,6 @@ fn static_witnesses() -> Vec<StaticAbility> {
             mana: ManaCost::parse("{2}"),
             extra: Vec::new(),
         },
-        StaticAbility::CastFromGraveyardRemovingCounters(6),
         StaticAbility::Foretell(ManaCost::parse("{2}")),
         StaticAbility::Disturb(ManaCost::parse("{3}{W}")),
         StaticAbility::NoMaximumHandSize,
@@ -2486,18 +2458,6 @@ fn static_witnesses() -> Vec<StaticAbility> {
                 ..Default::default()
             },
         },
-        StaticAbility::PlayGraveyardByPermanentType,
-        StaticAbility::PlayExiledWithCounter(CounterExilePlay {
-            counter: CounterKind::Stash,
-            owner: Actor::Opponent,
-            own_turn_only: true,
-            spending: None,
-        }),
-        StaticAbility::CastFromLibraryTop {
-            predicate: creature(),
-            once_each_turn: true,
-        },
-        StaticAbility::PlayExiledWithSource,
         StaticAbility::SpendAnyManaToCast(creature()),
         StaticAbility::AttachedHas(ActivatedAbilityDefinition::default()),
         StaticAbility::AttachedSetsCharacteristics(SetCharacteristics {

@@ -1,6 +1,12 @@
 //! Derived characteristics and rules questions. `layers::evaluate_board` owns
 //! CR 613 evaluation; this module caches its immutable board and exposes the one
 //! public view. Activation prices and dynamic mana outputs are finalized afterwards.
+#[cfg(test)]
+use crate::state::ability::EffectValue;
+#[cfg(test)]
+use crate::state::permission::{PlayDuration, PlayTerms};
+
+use super::cast_permission::StaticPlaySource;
 use crate::{
     flow::{
         decision::EffectFrame,
@@ -15,8 +21,8 @@ use crate::{
     },
     state::{
         ability::{
-            AbilityOrigin, Condition, EffectValue, EffectiveTrigger, HistoryTurn,
-            LinkedAbilitySource, PaymentCost, ValueNeeds,
+            AbilityOrigin, Condition, EffectiveTrigger, HistoryTurn, LinkedAbilitySource,
+            PaymentCost, ValueNeeds,
         },
         card::{
             ActivatedAbilityDefinition, CardTypes, CombatRule, Keyword, Keywords,
@@ -413,27 +419,12 @@ pub(super) struct PlayerPlayRules {
     reveals_opponents_hands: bool,
     pub cast_prohibitions: Vec<CastProhibition>,
     pub loyalty_adjustment: i32,
-    pub free_from_hand: Vec<Option<EffectValue>>,
     pub cast_only_from_hand: bool,
     has_activated_cost_reduction: bool,
     reuse_exhaust: bool,
     station_rules: Vec<(CardPredicate, ObjectId)>,
-    pub graveyard_flashback: bool,
-    pub library_spells: Vec<(ObjectId, CardPredicate)>,
-    /// Permanents letting this player cast one matching spell from the top
-    /// of their library each turn (Cemetery Illuminator).
-    pub library_once: Vec<(ObjectId, CardPredicate)>,
-    /// Permanents letting this player play cards linked-exiled by their
-    /// abilities once during each of their turns (Hauken's Insight).
-    pub exiled_plays: Vec<ObjectId>,
+    pub play_permissions: Vec<StaticPlaySource>,
     pub flash_spells: Vec<(ObjectId, CardPredicate)>,
-    /// Each permanent letting this player play a permanent spell or land of
-    /// each permanent type from their graveyard once per turn (Muldrotha):
-    /// its object and public id.
-    pub graveyard_type_sources: Vec<(ObjectId, crate::state::game_object::PublicId)>,
-    /// Terms letting this player play exiled cards that carry a counter
-    /// (Tinybones, Grolnok), each once.
-    pub exile_counter_plays: Vec<crate::state::card::CounterExilePlay>,
     /// Land plays beyond the first this turn (CR 305.2) granted by
     /// permanents: the seat's own grants plus each "each player" grant.
     pub extra_land_plays: u32,
@@ -768,87 +759,74 @@ impl Game {
             for effect in self.state.effects.as_slice() {
                 arithmetic.add_effect(&effect.modification);
             }
-            let mut apply_play_static =
-                |ability: &StaticAbility,
-                 controller: PlayerId,
-                 object_id: ObjectId,
-                 public_id: crate::state::game_object::PublicId| {
-                    let permissions = &mut play_rules[controller.0];
-                    match ability {
-                        StaticAbility::ControllerHas(grant) => {
-                            player_modifications[controller.0].push((**grant).clone())
-                        }
-                        StaticAbility::AdditionalLandPlayEachPlayer => land_plays_each_player += 1,
-                        StaticAbility::AdditionalLandPlay => permissions.extra_land_plays += 1,
-                        StaticAbility::PlayExiledWithCounter(terms) => {
-                            if !permissions.exile_counter_plays.contains(terms) {
-                                permissions.exile_counter_plays.push(*terms)
-                            }
-                        }
-                        StaticAbility::PlayGraveyardByPermanentType => permissions
-                            .graveyard_type_sources
-                            .push((object_id, public_id)),
-                        StaticAbility::LookAtLibraryTop => {
-                            permissions.library_top =
-                                permissions.library_top.max(LibraryTopAccess::Controller)
-                        }
-                        StaticAbility::RevealLibraryTop => {
-                            permissions.library_top = LibraryTopAccess::Public;
-                        }
-                        StaticAbility::OpponentsRevealHands => {
-                            permissions.reveals_opponents_hands = true;
-                        }
-                        StaticAbility::CantCast { who, spells } => {
-                            for (seat, rules) in play_rules.iter_mut().enumerate() {
-                                if who.includes(controller, PlayerId(seat)) {
-                                    rules.cast_prohibitions.push(CastProhibition {
-                                        source: object_id,
-                                        spells: spells.clone(),
-                                    });
-                                }
-                            }
-                        }
-                        StaticAbility::LoyaltyAbilitiesCostAdditional(delta) => {
-                            permissions.loyalty_adjustment += delta;
-                        }
-                        StaticAbility::CastFromHandWithoutManaCost { max_mv } => {
-                            permissions.free_from_hand.push(max_mv.clone())
-                        }
-                        StaticAbility::OpponentsCastOnlyFromHand => {
-                            play_rules[1 - controller.0].cast_only_from_hand = true
-                        }
-                        StaticAbility::GraveyardSpellsHaveFlashback => {
-                            permissions.graveyard_flashback = true
-                        }
-                        StaticAbility::CastFromLibraryTop {
-                            predicate,
-                            once_each_turn,
-                        } => if *once_each_turn {
-                            &mut permissions.library_once
-                        } else {
-                            &mut permissions.library_spells
-                        }
-                        .push((object_id, predicate.clone())),
-                        StaticAbility::PlayExiledWithSource => {
-                            permissions.exiled_plays.push(object_id)
-                        }
-                        StaticAbility::CastSpellsAsThoughFlash(predicate) => permissions
-                            .flash_spells
-                            .push((object_id, predicate.clone())),
-                        StaticAbility::ReuseExhaustOnceEachTurn => permissions.reuse_exhaust = true,
-                        StaticAbility::CombatRule {
-                            scope: StaticScope::YouControl(affected),
-                            rule: CombatRule::StationWithToughnessWhenGreater,
-                            condition: None,
-                        } => permissions
-                            .station_rules
-                            .push((affected.clone(), object_id)),
-                        StaticAbility::ActivatedAbilitiesCostLess { .. } => {
-                            permissions.has_activated_cost_reduction = true;
-                        }
-                        _ => {}
+            let mut apply_play_static = |ability: &StaticAbility,
+                                         controller: PlayerId,
+                                         object_id: ObjectId,
+                                         public_id: crate::state::game_object::PublicId,
+                                         slot: usize| {
+                let permissions = &mut play_rules[controller.0];
+                match ability {
+                    StaticAbility::ControllerHas(grant) => {
+                        player_modifications[controller.0].push((**grant).clone())
                     }
-                };
+                    StaticAbility::AdditionalLandPlayEachPlayer => land_plays_each_player += 1,
+                    StaticAbility::AdditionalLandPlay => permissions.extra_land_plays += 1,
+                    StaticAbility::PlayPermission(play) => {
+                        for (seat, rules) in play_rules.iter_mut().enumerate() {
+                            if play.who.includes(controller, PlayerId(seat)) {
+                                rules.play_permissions.push(StaticPlaySource {
+                                    source: object_id,
+                                    permanent_id: public_id,
+                                    controller,
+                                    slot: u8::try_from(slot).expect("static ability slot"),
+                                    ability: (**play).clone(),
+                                });
+                            }
+                        }
+                    }
+                    StaticAbility::LookAtLibraryTop => {
+                        permissions.library_top =
+                            permissions.library_top.max(LibraryTopAccess::Controller)
+                    }
+                    StaticAbility::RevealLibraryTop => {
+                        permissions.library_top = LibraryTopAccess::Public;
+                    }
+                    StaticAbility::OpponentsRevealHands => {
+                        permissions.reveals_opponents_hands = true;
+                    }
+                    StaticAbility::CantCast { who, spells } => {
+                        for (seat, rules) in play_rules.iter_mut().enumerate() {
+                            if who.includes(controller, PlayerId(seat)) {
+                                rules.cast_prohibitions.push(CastProhibition {
+                                    source: object_id,
+                                    spells: spells.clone(),
+                                });
+                            }
+                        }
+                    }
+                    StaticAbility::LoyaltyAbilitiesCostAdditional(delta) => {
+                        permissions.loyalty_adjustment += delta;
+                    }
+                    StaticAbility::OpponentsCastOnlyFromHand => {
+                        play_rules[1 - controller.0].cast_only_from_hand = true
+                    }
+                    StaticAbility::CastSpellsAsThoughFlash(predicate) => permissions
+                        .flash_spells
+                        .push((object_id, predicate.clone())),
+                    StaticAbility::ReuseExhaustOnceEachTurn => permissions.reuse_exhaust = true,
+                    StaticAbility::CombatRule {
+                        scope: StaticScope::YouControl(affected),
+                        rule: CombatRule::StationWithToughnessWhenGreater,
+                        condition: None,
+                    } => permissions
+                        .station_rules
+                        .push((affected.clone(), object_id)),
+                    StaticAbility::ActivatedAbilitiesCostLess { .. } => {
+                        permissions.has_activated_cost_reduction = true;
+                    }
+                    _ => {}
+                }
+            };
             let mut battlefield: [Vec<PermanentId>; 2] = Default::default();
             let mut day_night_bound = Vec::new();
             for slot in 0..evaluated.len() {
@@ -881,7 +859,7 @@ impl Game {
                 if !entry.view.static_abilities.is_empty() {
                     let controller = entry.controller;
                     let mut has_static = false;
-                    for (_, ability) in self.functioning_battlefield_statics(
+                    for (slot, ability) in self.functioning_battlefield_statics(
                         permanent.object,
                         &entry.view.static_abilities,
                     ) {
@@ -890,7 +868,13 @@ impl Game {
                         if let StaticAbility::Restriction(rule) = ability {
                             restrictions.push((id, controller, rule.clone()));
                         } else {
-                            apply_play_static(ability, controller, permanent.object, permanent.id);
+                            apply_play_static(
+                                ability,
+                                controller,
+                                permanent.object,
+                                permanent.id,
+                                slot,
+                            );
                         }
                     }
                     if has_static {
@@ -911,10 +895,10 @@ impl Game {
             };
             for (controller, object) in static_sources.command_objects(None) {
                 let record_id = self.state[object].id;
-                for ability in self.functioning_object_statics(object) {
+                for (slot, ability) in self.functioning_object_statics_indexed(object) {
                     arithmetic.add_static(ability);
                     static_kinds.note(ability);
-                    apply_play_static(ability, controller, object, record_id);
+                    apply_play_static(ability, controller, object, record_id, slot);
                 }
             }
             for (_, object) in self.functioning_command_objects(None) {
@@ -2108,7 +2092,10 @@ impl Game {
         object: ObjectId,
         cast: crate::flow::game::CastChoices,
     ) -> bool {
-        let granted_flash = cast.grant(self, object).is_some_and(|grant| grant.flash);
+        let granted_flash = cast
+            .route
+            .and_then(|route| self.resolve_play_permission(object, route))
+            .is_some_and(|permission| permission.terms.flash);
         let spell = cast.spell(&self.state[object]);
         cast.flash_surcharge
             || granted_flash
@@ -3428,21 +3415,27 @@ mod cache_tests {
             .expect("opening hand card");
         let object = game.state.object_of(card);
         let object = game.move_object(object, ZoneType::Exile);
-        game.state.cast_permissions.grant(PlayGrant {
-            this_turn: true,
-            condition: Some(Condition::compare(
-                ObjectSelector::each_you_control(CardPredicate::creature())
-                    .property(ObjectProperty::Power, Aggregate::Sum),
-                CompareOp::Ge,
-                2,
-            )),
-            ..PlayGrant::new(object, player)
-        });
-        // Warm the layer board so `with_layer_board` takes the `RefCell::borrow()`
-        // fast path; a reentrant `live_grants` inside it would panic with BorrowMutError.
+        game.state.cast_permissions.grant(PlayGrant::new(
+            object,
+            player,
+            PlayDuration::ThisTurn,
+            PlayTerms {
+                condition: Some(Condition::compare(
+                    ObjectSelector::each_you_control(CardPredicate::creature())
+                        .property(ObjectProperty::Power, Aggregate::Sum),
+                    CompareOp::Ge,
+                    2,
+                )),
+                ..PlayTerms::default()
+            },
+        ));
         let _board = game.layer_board();
-        let routes = game.play_routes(player, object);
-        assert!(routes.iter().any(|r| matches!(r, PlayRoute::Grant(_))));
+        let mut casts =
+            game.permitted_priority_casts(player, object, crate::state::card::SpellProfile::Front);
+        assert!(matches!(
+            casts.next().and_then(|cast| cast.route),
+            Some(PlayRoute::Grant(_))
+        ));
     }
 
     #[test]

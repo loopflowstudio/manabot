@@ -1,9 +1,10 @@
+use crate::permission::{LeaveStack, PlayDuration, PlayTerms};
 use std::{borrow::Cow, sync::LazyLock};
 
 use super::card::{CardType, Keyword, Keywords};
 use super::effect::{CopyException, EffectDuration, Modification};
 use super::game_object::{ObjectId, PermanentId, PlayerId, PublicId};
-use super::mana::{Color, Mana, ManaCost, ManaSpending};
+use super::mana::{Color, Mana, ManaCost};
 use super::payment::{How, Toward};
 use super::permanent::CounterKind;
 use super::predicate::CardPredicate;
@@ -1741,7 +1742,8 @@ pub enum PaymentCost {
     Sacrifice(crate::card::SacrificeCost),
     RemoveCounters {
         from: ObjectSelector,
-        kind: CounterKind,
+        #[serde(skip_serializing_if = "Option::is_none")]
+        kind: Option<CounterKind>,
         count: u16,
     },
     Exile {
@@ -1848,7 +1850,7 @@ impl PaymentCost {
     pub const fn remove_counters(kind: CounterKind, count: u16) -> Self {
         Self::RemoveCounters {
             from: ObjectSelector::This,
-            kind,
+            kind: Some(kind),
             count,
         }
     }
@@ -2298,20 +2300,6 @@ pub enum LinkedChooser {
     TargetPlayer,
 }
 
-/// How the effect's controller may cast a card it exiled, during their turn
-/// and while they control its source.
-#[derive(Clone, Debug, PartialEq, Eq, serde::Serialize)]
-pub enum LinkedGrant {
-    /// "by waterbending {X} rather than paying its mana cost, where X is its
-    /// mana value" (Hama, the Bloodbender).
-    WaterbendManaValue,
-    /// "as though they had flash. Mana of any type can be spent" (Azula,
-    /// Cunning Usurper).
-    FlashAnyMana,
-    /// Use any mana while the linked source’s current controller meets the condition.
-    AnyMana { condition: Box<Condition> },
-}
-
 /// The next interval actually taken by a controlled player (CR 720).
 #[derive(Clone, Copy, Debug, PartialEq, Eq, serde::Serialize)]
 pub enum PlayerControlDuration {
@@ -2365,10 +2353,8 @@ pub struct CastWindow {
     /// "Without paying its mana cost" (CR 118.9); otherwise the caster pays.
     #[serde(skip_serializing_if = "std::ops::Not::not")]
     pub free: bool,
-    /// "If an instant or sorcery spell cast this way would be put into your
-    /// graveyard, exile it instead."
-    #[serde(skip_serializing_if = "std::ops::Not::not")]
-    pub exile_instead_of_graveyard: bool,
+    #[serde(skip_serializing_if = "crate::is_zero")]
+    pub leave_stack: LeaveStack,
     /// Instructions that run when the window closes with nothing cast
     /// ("If you don't [cast it], ...").
     #[serde(skip_serializing_if = "Vec::is_empty")]
@@ -2384,7 +2370,7 @@ impl CastWindow {
             mana_value: None,
             any_number: false,
             free: false,
-            exile_instead_of_graveyard: false,
+            leave_stack: LeaveStack::Normal,
             if_none_cast: Vec::new(),
         }
     }
@@ -2811,20 +2797,8 @@ pub enum Effect {
     /// to use it (Flameshape).
     GrantPlay {
         what: ObjectSelector,
-        until: PlayWindow,
-        #[serde(skip_serializing_if = "std::ops::Not::not")]
-        play_lands: bool,
-        #[serde(skip_serializing_if = "std::ops::Not::not")]
-        flashback: bool,
-        /// How freely mana may be spent to cast it (CR 609.4b).
-        #[serde(skip_serializing_if = "Option::is_none")]
-        spending: Option<ManaSpending>,
-        #[serde(skip_serializing_if = "Option::is_none")]
-        condition: Option<Condition>,
-        /// "You may cast [predicate] spells from among them": only a spell
-        /// matching it may be cast this way (CR 601.3), read per face.
-        #[serde(skip_serializing_if = "Option::is_none")]
-        spells: Option<CardPredicate>,
+        until: PlayDuration,
+        terms: Box<PlayTerms>,
     },
     /// "You may look at that card for as long as it remains exiled": the
     /// resolving player may look at each face-down exiled card `what` names
@@ -2845,7 +2819,8 @@ pub enum Effect {
         zone: ZoneType,
         predicate: CardPredicate,
         up_to: bool,
-        grant: LinkedGrant,
+        until: PlayDuration,
+        terms: Box<PlayTerms>,
         target: TargetSpec,
     },
     /// "You may cast ..." while this instruction resolves (CR 608.2g): the
@@ -3220,16 +3195,6 @@ pub enum Effect {
 }
 
 /// How long a player may play cards an effect exiled.
-#[derive(Clone, Copy, Debug, PartialEq, Eq, serde::Serialize)]
-pub enum PlayWindow {
-    /// "this turn".
-    ThisTurn,
-    /// "until the end of your next turn".
-    ThroughYourNextTurn,
-    /// "for as long as they remain exiled".
-    WhileExiled,
-}
-
 /// The event a delayed triggered ability created by
 /// [`Effect::CreateDelayedTrigger`] waits for (CR 603.7).
 #[derive(Clone, Debug, PartialEq, Eq, serde::Serialize)]
@@ -4519,7 +4484,7 @@ impl Effect {
 
     /// "Exile the top `count` cards of your library. You may play them
     /// [`until`]."
-    pub fn exile_top_to_play(count: usize, until: PlayWindow) -> Vec<Self> {
+    pub fn exile_top_to_play(count: usize, until: PlayDuration) -> Vec<Self> {
         vec![
             Self::exile(ObjectSelector::LibraryTop(Box::new(EffectValue::Fixed(
                 count as i32,
@@ -4527,11 +4492,10 @@ impl Effect {
             Self::GrantPlay {
                 what: ObjectSelector::Moved,
                 until,
-                play_lands: true,
-                flashback: false,
-                spending: None,
-                condition: None,
-                spells: None,
+                terms: Box::new(PlayTerms {
+                    play_lands: true,
+                    ..PlayTerms::default()
+                }),
             },
         ]
     }

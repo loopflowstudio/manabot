@@ -105,8 +105,7 @@ impl BoardArithmeticProfile {
             | HexproofFrom(_)
             | Protection(_)
             | SpellsCantBeCountered(_)
-            | GraveyardSpellsHaveFlashback
-            | CastFromHandWithoutManaCost { .. }
+            | PlayPermission(_)
             | CastSpellsAsThoughFlash(_)
             | CantBeBlockedIf(_)
             | CantAttackOrBlockUnlessYouControlAnother(_)
@@ -118,7 +117,6 @@ impl BoardArithmeticProfile {
             | CostsLess { .. }
             | FlashIf(_)
             | Flashback { .. }
-            | CastFromGraveyardRemovingCounters(_)
             | Foretell(_)
             | NoMaximumHandSize
             | SetMaxHandSize(_)
@@ -134,11 +132,7 @@ impl BoardArithmeticProfile {
             | OpponentsRevealHands
             | CantCast { .. }
             | LoyaltyAbilitiesCostAdditional(_)
-            | CastFromLibraryTop { .. }
-            | PlayExiledWithSource
             | SpendAnyManaToCast(_)
-            | PlayGraveyardByPermanentType
-            | PlayExiledWithCounter(_)
             | CostsLessIfTargets(_)
             | Restriction(_)
             | CombatRule { .. }

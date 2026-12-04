@@ -38,7 +38,7 @@ use crate::{
         turn::OnceEachTurnKey,
     },
     state::{
-        ability::{Effect, LibraryEnd, LinkedGrant},
+        ability::{Effect, LibraryEnd},
         card::{ActivatedAbilityDefinition, TapCost},
         effect::CopyException,
         game_object::{CardId, ObjectId, PermanentId, PlayerId, PublicId, Target},
@@ -46,6 +46,7 @@ use crate::{
         mana::ManaCost,
         payment::{How, PaymentReceipt, Toward},
         permanent::{CounterKind, EntryChoice, SpellEntry},
+        permission::{LeaveStack, PlayDuration, PlayTerms},
         predicate::CardPredicate,
         zone::ZoneType,
     },
@@ -606,8 +607,8 @@ pub struct CastOffer {
     pub free: bool,
     /// An instant or sorcery cast this way is exiled instead of going to
     /// its owner's graveyard.
-    #[serde(skip_serializing_if = "std::ops::Not::not")]
-    pub exile_instead_of_graveyard: bool,
+    #[serde(skip_serializing_if = "crate::state::is_zero")]
+    pub leave_stack: LeaveStack,
     /// Instructions that run if the window closes with nothing cast. A
     /// cast clears them.
     #[serde(skip_serializing_if = "Vec::is_empty")]
@@ -654,7 +655,7 @@ impl CastOffer {
             budget: None,
             remaining: Some(1),
             free: false,
-            exile_instead_of_graveyard: false,
+            leave_stack: LeaveStack::Normal,
             if_none_cast: Vec::new(),
             leftover: Leftover::Stay,
         }
@@ -1080,7 +1081,8 @@ pub enum Decision {
         zone: ZoneType,
         predicate: CardPredicate,
         up_to: bool,
-        grant: LinkedGrant,
+        until: PlayDuration,
+        terms: Box<PlayTerms>,
         grantee: PlayerId,
         #[serde(serialize_with = "crate::state::game_object::exact")]
         source: Option<ObjectId>,
@@ -1954,8 +1956,11 @@ impl Game {
                                         ZoneType::Graveyard
                                     },
                                     crate::flow::proposed_event::ZoneEntry {
-                                        resolving_adventure: (profile == SpellProfile::Adventure)
-                                            .then_some(frame.controller),
+                                        resolving_adventure: (profile == SpellProfile::Adventure
+                                            || self.spell_on_stack(object).is_some_and(|spell| {
+                                                spell.leave_stack == LeaveStack::AdventureExile
+                                            }))
+                                        .then_some(frame.controller),
                                         ..Default::default()
                                     },
                                 )
@@ -2155,12 +2160,13 @@ impl Game {
             EventBinding::ExileLinked {
                 grantee,
                 source,
-                ref grant,
+                until,
+                ref terms,
                 ..
             } => {
                 if let Some(source) = source {
                     for object in moved {
-                        self.grant_exile_linked(object, grantee, source, grant.clone());
+                        self.grant_exile_linked(object, grantee, source, until, (**terms).clone());
                     }
                 }
             }
@@ -3913,7 +3919,8 @@ impl Game {
             (
                 Decision::ExileLinked {
                     player,
-                    grant,
+                    until,
+                    terms,
                     grantee,
                     source,
                     ..
@@ -3926,7 +3933,8 @@ impl Game {
                     actor: *player,
                     grantee: *grantee,
                     source: *source,
-                    grant: grant.clone(),
+                    until: *until,
+                    terms: terms.clone(),
                 };
                 if !self
                     .linked_exile_candidates(&suspended.decision, Asker::Frame(&suspended.frame))

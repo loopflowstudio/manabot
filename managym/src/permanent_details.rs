@@ -45,7 +45,8 @@ fn payment_cost_part(cost: &PaymentCost) -> String {
         PaymentCost::Sacrifice(cost) => format!("Sacrifice {} permanents", cost.count),
         PaymentCost::RemoveCounters { count, kind, .. } => format!(
             "Remove {count} {} counters",
-            crate::agent::ability_description::counter_description(*kind)
+            kind.map(crate::agent::ability_description::counter_description)
+                .unwrap_or("any kind of")
         ),
         PaymentCost::Exile { .. } => "Exile a card".into(),
         PaymentCost::Object { what, how } => format!(

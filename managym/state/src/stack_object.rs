@@ -7,10 +7,9 @@ use crate::payment::PaymentReceipt;
 
 #[derive(Clone, Debug, PartialEq, Eq, serde::Serialize)]
 pub struct SpellOnStack {
-    #[serde(skip_serializing_if = "std::ops::Not::not")]
-    pub exile_instead_of_graveyard: bool,
+    #[serde(skip_serializing_if = "crate::is_zero")]
+    pub leave_stack: crate::permission::LeaveStack,
     pub cast_from: super::zone::ZoneType,
-    pub flashback: bool,
     /// Cast from a prepared copy (a "prepared spell"). Copies of it are not.
     #[serde(skip_serializing_if = "std::ops::Not::not")]
     pub from_prepared: bool,

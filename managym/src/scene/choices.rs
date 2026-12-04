@@ -172,7 +172,7 @@ impl<'game> Projection<'game> {
             definition,
             cast.profile,
             &face.spell_effects_for_modes(chosen),
-            cast.exile_instead_of_graveyard,
+            cast.leave_stack == crate::state::permission::LeaveStack::ExileInsteadOfGraveyard,
         )?;
         self.ask_on(node);
         Ok(node)
@@ -360,7 +360,8 @@ impl<'game> Projection<'game> {
                         literal(Some(TextTerm::PayCost.word()), pips(&cost)?),
                     );
                 }
-                if cast.exile_instead_of_graveyard {
+                if cast.leave_stack == crate::state::permission::LeaveStack::ExileInsteadOfGraveyard
+                {
                     append_term(
                         &mut operands,
                         literal(
@@ -611,7 +612,7 @@ impl<'game> Projection<'game> {
         if let Some((kind, count)) = activation.remove_counters {
             costs.push(PaymentCost::RemoveCounters {
                 from: ObjectSelector::This,
-                kind,
+                kind: Some(kind),
                 count,
             });
         }
@@ -1428,13 +1429,14 @@ impl<'game> Projection<'game> {
                     zone,
                     predicate,
                     up_to,
-                    grant,
+                    until,
+                    terms,
                     grantee,
                     ..
                 } => {
                     self.resolving_choice(&suspended.frame, &suspended.decision)?;
                     self.ask_term = Some(AskTerm::ExileLinked);
-                    self.ask_text = program(&(zone, predicate, up_to, grant))?;
+                    self.ask_text = program(&(zone, predicate, up_to, until, terms))?;
                     for (role, player) in [
                         (answer(AnswerLabel::Owner), owner),
                         (answer(AnswerLabel::Grantee), grantee),
@@ -2079,12 +2081,18 @@ impl<'game> Projection<'game> {
                         }
                         let role = if matches!(a, Action::PlayLand { .. }) {
                             Some(TextTerm::PlayLand.word())
-                        } else if grant.is_some_and(|g| g.prepared) {
+                        } else if grant.is_some_and(|g| {
+                            g.is_keyword(crate::state::permission::PlayKeyword::Prepared)
+                        }) {
                             Some(TextTerm::Prepared.word())
                         } else {
                             Some(TextTerm::CastSpell.word())
                         };
-                        let permission = grant.filter(|g| !g.prepared).map(|g| (g, *player));
+                        let permission = grant
+                            .filter(|g| {
+                                !g.is_keyword(crate::state::permission::PlayKeyword::Prepared)
+                            })
+                            .map(|g| (g, *player));
                         view.play_offer(*object, *profile, role, permission)
                     }
                     _ => view.permanent_ability_offer(a),
