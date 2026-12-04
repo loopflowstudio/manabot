@@ -350,9 +350,6 @@ Expected result:
 
 - No existing code, models, tests, or fixtures are deleted (this is an additive
   scaling and encoder-comparison study stacked on MTG-609).
-- Old MTG-609 `scratch/plan.md` content is replaced by this MTG-699 plan; other
-  archived MTG-609 files in `scratch/` remain untouched so rebasing onto `main`
-  after PR #711 merges stays conflict-free.
 
 ## Passes
 
