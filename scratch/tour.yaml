@@ -1,33 +1,31 @@
-at: 5a9f29de99adb249f3067c21e619c67d08fcfc9a
+at: 47221fa57c0bf89e5ea1a00351060c2b6497de82
 first:
   - path: AGENTS.md
-    why: Repository guidance and routes into subsystems
+    why: Routes from the checkout root to each subsystem
   - path: managym/AGENTS.md
-    why: Verbatim engine rules with corrected relative links
+    why: Moved engine rules and the native rebuild procedure
   - path: docs/development.md
-    why: Guide size limits and how changes are verified
-  - path: docs/experiments.md
-    why: Experiment goals and which results belong in the ledger
+    why: Guide limits and focused verification commands
   - path: experiments/README.md
-    why: Entry point for experiment authors
+    why: Where experiment authors find earlier results
+  - path: docs/experiments.md
+    why: Which levers belong and what verdicts mean
   - path: experiments/ledger.tsv
-    why: Current standings and evidence for tested levers
+    why: Measured effects and evidence for each lever
   - path: manabot/RESEARCH.md
-    why: Current research questions grounded in the ledger
-  - path: experiments/AGENTS.md
-    why: Experiment authoring constraints and ledger ownership
+    why: Research questions informed by those results
   - path: .lf/skills/experiment-design.md
-    why: Prior evidence informs the next experiment
+    why: Check existing evidence when choosing a comparison
   - path: .lf/skills/experiment-report.md
-    why: Update the ledger and link the landed report
-  - path: .lf/skills/experiment-performance-review.md
-    why: Performance reviews also record their conclusions
+    why: Record conclusions and integrate verified gains
   - path: .lf/skills/reflect.md
-    why: Where to put new rules and split guides
+    why: Where future rules belong
   - path: .github/ci/select-tests.sh
-    why: Research and guide edits trigger Python unit checks
+    why: CI selection for guide, ledger and research changes
   - path: scripts/verify_plan.py
-    why: Local context checks skip the native build
+    why: Local test selection and native build requirements
+  - path: scripts/release/prepare.py
+    why: Keep repository guides out of release archives
   - path: tests/infra/test_context_docs.py
-    why: Guide routing, linked headings and ledger validation
+    why: Route coverage, size limits, anchor and ledger checks
 hide: []

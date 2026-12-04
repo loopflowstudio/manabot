@@ -130,6 +130,10 @@ Applied concept-review finding 1 (questions 2a) to `experiments/ledger.tsv` rows
 
 ## Acceptance check and demo
 
+The compress pass (`47221fa57`) verified the guide routes, aliases, size limits,
+linked headings and ledger with five passing context tests. All 18 edited
+Markdown link occurrences resolved, including the five direct rebuild links.
+
 ```bash
 uv run --no-default-groups --group play-runtime --extra dev pytest \
   tests/infra/test_context_docs.py tests/infra/test_ci_selection.py \
