@@ -44,10 +44,11 @@ the seeded checkpoint bytes across its comparisons.
 
 ## Trained TLA checkpoints on RunPod L4 (MTG-693)
 
-The padded profile remains the CUDA evaluation default. Compact's median
-paired speedup was 1.020× for width 64, with padded ahead in one pair. The
-champion gained 2.487×, and four leg winners changed across the 512 matched
-games. The padded champion repeats agreed on every Command and outcome.
+Compact's median paired speedup was 1.020× for width 64, with padded ahead
+in one pair. The champion gained 2.487×, and four leg winners changed across
+the 512 matched games. The padded champion repeats agreed on every Command and
+outcome. CUDA evaluation now defaults to the compact layout (bucketed shapes
+and live attention tokens); `--layout padded` reproduces the reference.
 
 One L4 ran both profiles on the same checkpoint bytes and 128 held-out
 deals per invocation. Each deal used its four crossed deck and seat
