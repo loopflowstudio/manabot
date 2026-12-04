@@ -86,8 +86,7 @@ fn tap_payment(paid: TapPayment) -> Result<Program, SceneReadError> {
 }
 
 fn resolution_costs(payment: &PaymentProgress) -> Result<Program, SceneReadError> {
-    // Use the printed payment vocabulary for the parts still owed. Only
-    // these three components can occur during resolution.
+    // Use the printed payment vocabulary for the parts still owed.
     let costs = payment
         .owed
         .iter()
@@ -97,6 +96,9 @@ fn resolution_costs(payment: &PaymentProgress) -> Result<Program, SceneReadError
             }
             CostComponent::Mana { cost, .. } => Ok(PaymentCost::Mana(cost.clone())),
             CostComponent::Discard => Ok(PaymentCost::Discard),
+            CostComponent::DiscardMatching(predicate) => {
+                Ok(PaymentCost::DiscardMatching(predicate.clone()))
+            }
             CostComponent::Life(life) => Ok(PaymentCost::Life(*life)),
             _ => Err(SceneReadError::projection("unknown resolving cost")),
         })
