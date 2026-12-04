@@ -168,3 +168,57 @@ zero failed replays, invalid games, and draws.
 At 07:18 UTC Etude listed an estimated USD 0.41 committed against the
 USD 15 ceiling. RunPod's final bill was pending. All five rentals had
 confirmed deletions, and local evaluation used no rental.
+
+## Exploratory TLA readout at u200
+
+The u200 follow-up seats the raw checkpoints from the same training runs on
+the same frozen 64 TLA deals. For each seed it scores v2 against v1 and each
+layout against `native-v4`, crossing both deck assignments and both seats.
+Each comparison uses 256 games per seed. Scores count draws as half a point
+and use the original 2,000 whole-deal resamples with seed 60992001, sharing
+deal indices across both training seed pairs.
+
+| Arm | Seed | Active L4 training s | u200 SHA-256 |
+| --- | ---: | ---: | --- |
+| v1 | 60903 | 1,820.24 | `a2418618d932500baf6a3a9c6bda83568a6fb622ca2ab5b5c0aa512bca8a1c24` |
+| v1 | 60904 | 1,833.23 | `aae5df075c604b33aa5109cd1e8120302e1a461f4a716b9e8f6999306e493995` |
+| v2 | 60903 | 1,921.26 | `4a90f1b47b9025f742570724e23bd51c96c5695ab1bf562087a374c1154d9a08` |
+| v2 | 60904 | 1,928.67 | `6177ff79b7deed792e1927727189cd30edf2a33e3e71571aba24fc4d3e6197d1` |
+
+Each cell gives the first policy's score and its 95% whole-deal interval.
+
+| First policy vs opponent | Seed 60903 | Seed 60904 | Pooled |
+| --- | ---: | ---: | ---: |
+| v2 u200 vs v1 u200 | 52.7% (48.4–57.0) | 55.9% (50.4–60.9) | 54.3% (50.8–58.2) |
+| v2 u200 vs native-v4 | 13.3% (9.4–17.6) | 15.6% (10.9–20.3) | 14.5% (10.7–18.4) |
+| v1 u200 vs native-v4 | 10.9% (7.4–14.8) | 15.2% (11.3–19.5) | 13.1% (10.0–16.4) |
+
+The expanded layout won 278 of 512 head-to-head games. The head-to-head
+comparison fixes update count, and both v2 checkpoints took more active
+training time to reach u200. The native heuristic won most games against
+both layouts.
+
+Local Etude run `tla-scene-object-stats-u200.98709883e49e` used the scorer at
+`19005e58a` on four Torch CPU workers in float32. It completed 384 deals in
+527 seconds. All 1,536 games were valid and passed Command replay. There
+were zero invalid games, failed replays, unattempted games, or draws. The
+evaluation cost USD 0.
+
+## FDN zero-shot vocabulary coverage at u200 and u400
+
+The FDN coverage check used the first 128 playable held-out pools in
+`experiments/data/mtg540/pools-v1/corpus.json`, paired in corpus order for
+64 deals. The corpus SHA-256 is
+`e82e522fcfb7f11a05d121905b6a578a069e97badf091056ce189d2855748cb2`.
+Across 262 distinct main-deck card names, the expanded Scene printing programs
+required the same nine normalized word keys absent from all eight saved
+vocabularies. The affected main-deck printings were Ajani, Caller of the Pride,
+Elenda, Saint of Dusk, and Nine-Lives Familiar. Including the sideboards added
+Hidetsugu's Second Rite to the affected printings, with the same nine keys. The
+check used both seeds and both layouts at each update, with the SHA-256 pins in
+the checkpoint tables above.
+
+The FDN readout required coverage by stored word keys. Ordinary checkpoint
+loading gives new word keys zero embeddings. The coverage check withheld both
+FDN comparisons before play, so there are no FDN scores or Command replays at
+either update. The check used local CPU and cost USD 0.
