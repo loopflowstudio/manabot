@@ -6,23 +6,18 @@ Selected pools must be playable in the loaded catalog.
 The worker and its playing helpers define the Etude evaluation environment.
 """
 
-from collections import defaultdict
 from collections.abc import Sequence
-from dataclasses import replace
-from functools import cache
 from pathlib import Path
 import subprocess
 
 from etude.eval.records import Code, Environment, Match
-from etude.eval.result import Emit, Result, Tables
+from etude.eval.result import Emit
 from pydantic import Field
 
-from manabot.eval.agent_loader import EvalTarget, checkpoint_uses_scene, select_device
-from manabot.eval.agents import match_uses_scene, resident_policies
-from manabot.eval.batch_play import play_deals, require_distinct_matches
+from manabot.eval.batch_play import play_deals
 from manabot.eval.pairing import PairingSpec
 from manabot.infra.identity import StrictModel
-from manabot.infra.provenance import process_fingerprints, source_bundle_sha256
+from manabot.infra.provenance import source_bundle_sha256
 from manabot.pools import Pool
 from manabot.recipes.tla_trophy_pools import (
     ROOT,
@@ -127,37 +122,11 @@ def play_batch(matches: Sequence[Match[Deal]], emit: Emit[Deal]) -> None:
     path = corpus_path()
     corpus_sha256 = corpus_input().sha256
     read_pools(path, corpus_sha256, "held_out")
-    require_distinct_matches(matches)
-    uses_scene = cache(checkpoint_uses_scene)
-    target_for = cache(select_device)
-    groups: dict[EvalTarget, list[Match[Deal]]] = defaultdict(list)
-    for match in matches:
-        try:
-            target = target_for(scene=match_uses_scene(match, uses_scene))
-        except Exception as error:
-            emit(match, error)
-        else:
-            groups[target].append(match)
 
     def pairing_spec(match: Match[Deal]) -> PairingSpec:
         return held_out_pairing(Deal.model_validate(match.config), path, corpus_sha256)
 
-    fingerprints = process_fingerprints()
-    for target, group in groups.items():
-        execution = {
-            **fingerprints,
-            "backend": "mlx" if target == "mlx" else "torch",
-            "device": "mps" if target == "mlx" else target,
-        }
-
-        def emit_result(
-            match: Match[Deal], result: Tables | Result | Exception
-        ) -> None:
-            if isinstance(result, Result):
-                result = replace(result, execution={**result.execution, **execution})
-            emit(match, result)
-
-        play_deals(group, emit_result, pairing_spec, policies=resident_policies(target))
+    play_deals(matches, emit, pairing_spec)
 
 
 def scoring_sources() -> list[Path]:

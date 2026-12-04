@@ -38,6 +38,7 @@ from manabot.eval import (
     agent_loader,
     agents as agent_module,
     batch_play,
+    benchmark as scalar_benchmark,
     tla_trophy_deals,
     vector as vector_runner,
 )
@@ -270,6 +271,12 @@ def test_scene_and_v11_share_paired_tla_games(
 ) -> None:
     monkeypatch.delenv("MANABOT_EVAL_DEVICE")
     monkeypatch.delenv("ETUDE_EVAL_DEVICE", raising=False)
+    if not agent_loader.mlx_available():
+        monkeypatch.setattr(
+            agent_loader,
+            "mlx_logits",
+            lambda path, precision: agent_loader.torch_logits(path, precision, "cpu"),
+        )
     available = {"cpu": True, "mps": False, "mlx": True, "cuda": False}
     monkeypatch.setattr(agent_loader, "device_available", available.__getitem__)
     agent_module._worker_policies.cache_clear()
@@ -368,19 +375,49 @@ def test_scene_and_v11_share_paired_tla_games(
             else:
                 seen["v11"] = max(seen.get("v11", 0), prepared.batch)
 
-        monkeypatch.setattr(tla_trophy_deals, "held_out_pairing", lambda *_: spec)
         monkeypatch.setattr(
             batch_play, "play_pairings", partial(play_pairings, observe_forward=compare)
         )
         monkeypatch.setenv("ETUDE_OUTPUT_DIR", str(vector_dir))
-        outcomes: list[Tables | Result | Exception] = []
+        v11_only = Match(
+            players=(
+                checkpoint_player(v11),
+                tla_trophy_deals.trophy_heuristic(HEURISTIC_VERSION),
+            ),
+            games=spec.legs,
+        )
+        missing = v11.model_copy(
+            update={
+                "artifact": v11.artifact.model_copy(
+                    update={"uri": (tmp_path / "missing.safetensors").as_uri()}
+                )
+            }
+        )
+        broken = Match(
+            players=(checkpoint_player(missing), v11_only.players[1]),
+            config={"missing": True},
+            games=spec.legs,
+        )
+        outcomes: dict[str, Tables | Result | Exception] = {}
 
         def emit(assigned: Match, result: Tables | Result | Exception) -> None:
-            assert assigned.key == match.key
-            outcomes.append(result)
+            assert assigned.key not in outcomes
+            outcomes[assigned.key] = result
 
-        tla_trophy_deals.play_batch([match], emit)
-        (vector,) = outcomes
+        report = batch_play.play_deals([match, v11_only, broken], emit, lambda _: spec)
+        assert report.matches == 3
+        assert report.seconds == pytest.approx(
+            report.play_seconds + report.load_seconds
+        )
+        assert 0 < report.forward_seconds <= report.play_seconds
+        assert report.process_peak_rss_bytes > 0
+        assert isinstance(outcomes[broken.key], FileNotFoundError)
+        mlx = outcomes[v11_only.key]
+        assert isinstance(mlx, Result), mlx
+        assert mlx.execution["backend"] == "mlx"
+        assert mlx.execution["device"] == "mps"
+        assert len(mlx.blobs) == 4
+        vector = outcomes[match.key]
         assert isinstance(vector, Result), vector
         assert vector.execution["backend"] == "torch"
         assert vector.execution["device"] == "cpu"
@@ -407,11 +444,14 @@ def test_scene_and_v11_share_paired_tla_games(
         with monkeypatch.context() as explicit:
             explicit.setenv("MANABOT_EVAL_DEVICE", "mlx")
             with pytest.raises(ValueError, match="Scene.*MLX"):
-                agent_module.scalar_players(match)
+                play_pairing(match, spec)
+            with pytest.raises(ValueError, match="Scene.*MLX"):
+                scalar_benchmark.play(match)
             outcomes.clear()
-            tla_trophy_deals.play_batch([match], emit)
-            (error,) = outcomes
-            assert isinstance(error, ValueError) and "Scene" in str(error)
+            batch_play.play_deals([match], emit, lambda _: spec)
+            error = outcomes[match.key]
+            assert isinstance(error, ValueError)
+            assert str(error) == "Scene checkpoints require Torch and cannot use MLX"
 
         # The ordinary registered checkpoint path opens both families in a child.
         admitted = admit_pairing(match, spec, output_dir=tmp_path / "child")

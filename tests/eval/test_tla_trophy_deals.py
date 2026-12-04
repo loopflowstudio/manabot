@@ -178,8 +178,8 @@ def test_worker_keeps_corpus_positions_and_records_the_selected_policy_target(
     )
     target: EvalTarget = "cpu"
     caches = {"cpu": agents.policy_cache("cpu"), "mlx": agents.policy_cache("mlx")}
-    monkeypatch.setattr(tla_trophy_deals, "match_uses_scene", lambda *_: False)
-    monkeypatch.setattr(tla_trophy_deals, "select_device", lambda **_: target)
+    monkeypatch.setattr(batch_play, "match_uses_scene", lambda *_: False)
+    monkeypatch.setattr(batch_play, "select_device", lambda **_: target)
     monkeypatch.setattr(agents, "_worker_policies", caches.__getitem__)
     played: list[str] = []
 

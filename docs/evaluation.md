@@ -437,13 +437,14 @@ The two policies must agree on action capacity, overflow and own-decision
 capture. Automatic selection for a Scene seat uses CUDA where available, then
 MPS or CPU. Etude's Metal lane uses MPS or CPU for these deals. V11-only
 deals still prefer MLX on Apple Silicon. An explicit MLX request with Scene
-fails at admission. Standing TLA results record the backend and device used.
+fails at admission. Automatic batch results record the backend and device
+used for each deal.
 
 TLA trophy evaluation sets `play_batch=play_batch` on its `EvalJob` and
 declares precision on each deal's config (`Deal.precision`). `play_deals`
-resolves each deal's `PairingSpec` and emits per-match spec errors. The
-standing worker groups assignments by the selected device and plays each
-group with that device's resident policy cache:
+resolves each deal's `PairingSpec` and emits spec and device errors for the
+affected matches. It groups the remaining deals by their selected device and
+plays each group with that device's resident policy cache.
 
 ```python
 from collections.abc import Sequence
@@ -459,6 +460,7 @@ def play_batch(matches: Sequence[Match[Deal]], emit: Emit[Deal]) -> None:
     play_deals(matches, emit, pairing_spec)
 ```
 
+A caller can supply its own cache to run the entire wave on a chosen device.
 A scalar callback can use the same pairing spec as a vector callback.
 `play_pairing` admits both seats and loads their policies at the precision
 declared by the spec. Both seats share the worker's cache.
@@ -478,9 +480,9 @@ def play(match: Match[Deal]) -> Result:
 Custom scalar arenas can seat their own players with `scalar_players(match)`.
 Code-only matches build their players without initializing a device.
 
-Each worker in `play_batch` opens one vector with a configurable slot ceiling
-(default 64), sized from the remaining legs when a vector opens, and
-backfills finished slots as deals complete. When a seat is the built-in
+Each worker runs one vector at a time with a configurable slot ceiling
+(default 64). It sizes each vector from the remaining legs and backfills
+finished slots as deals complete. When a seat is the built-in
 `heuristic` (an Etude `Code` player with no custom `registration`), the vector
 runner seats it natively with its declared `max_actions` cap (for example
 `("agent", "heuristic:64")` or `("heuristic:64", "agent")`). Every active slot
