@@ -43,10 +43,13 @@ class Summary(TypedDict):
     phase_microseconds_per_decision: dict[str, float]
 
 
+type UpdateRow = dict[str, float]
+
+
 class Measurement(TypedDict):
     recipe_settings: dict[str, object]
     seed: int
-    rows: list[dict[str, object]]
+    rows: list[UpdateRow]
     summary: Summary
 
 
@@ -164,7 +167,7 @@ def measure_run[C: BenchmarkConfig](
             "measurement",
             f"measurement@{seed}",
         )
-        rows: list[dict[str, object]] = [{} for _ in range(updates)]
+        rows: list[UpdateRow] = [{} for _ in range(updates)]
         for metric in recorded.metrics():
             points = recorded.points(metric, "updates")
             # Diagnostics may be sampled on only some updates. Join by clock,
@@ -176,9 +179,9 @@ def measure_run[C: BenchmarkConfig](
         row["updates"] = index
         row["training_seconds"] = row["coordinates/training_seconds"]
     last = rows[-1]
-    decisions = int(cast(int, last["coordinates/environment_decisions"]))
+    decisions = int(last["coordinates/environment_decisions"])
     phases = {
-        key: sum(float(cast(float, row.get(key, 0))) for row in rows)
+        key: sum(row.get(key, 0) for row in rows)
         for key in {key for row in rows for key in row if key.startswith("time/")}
     }
     return {
@@ -186,10 +189,9 @@ def measure_run[C: BenchmarkConfig](
         "seed": seed,
         "rows": rows,
         "summary": {
-            "seconds_per_update": float(cast(float, last["training_seconds"]))
-            / updates,
+            "seconds_per_update": last["training_seconds"] / updates,
             "decisions_per_update": decisions / updates,
-            "games_per_update": int(cast(int, last["coordinates/games"])) / updates,
+            "games_per_update": int(last["coordinates/games"]) / updates,
             "phase_microseconds_per_decision": {
                 key: seconds * 1e6 / decisions
                 for key, seconds in sorted(phases.items())

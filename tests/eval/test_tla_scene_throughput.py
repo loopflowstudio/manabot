@@ -10,7 +10,7 @@ from etude.controller.declarations import read_training_jobs
 from etude.eval.query import statsdb
 from etude.eval.records import Benchmark, Match, assemble
 from etude.eval.result import Result
-from etude.eval.tournament import evaluating, played
+from etude.eval.tournament import evaluating
 from etude.experiment import state_of
 from etude.jobs import Checkpoints, ExperimentState, TrainingRunSummary
 from etude.records import ArtifactRef
@@ -28,9 +28,7 @@ from tests.eval.test_card_evaluation import card_fixture
 from tests.fixtures.training_records import recording
 
 
-def test_strength_ceiling_leaves_the_equal_update_endpoint_and_export_grid_intact() -> (
-    None
-):
+def test_strength_jobs_share_the_raw_export_grid_and_equal_update_endpoint() -> None:
     smoke, scene, v11 = study.training_jobs()
     assert smoke.seeds == (study.SMOKE_SEED,)
     assert scene.seeds == v11.seeds == study.SEEDS
@@ -176,11 +174,19 @@ def test_equal_time_uses_only_the_one_sided_active_seconds_window() -> None:
         checkpoint("scene", 195, 100),
         checkpoint("scene", 200, 100.01),
     )
-    assert study.equal_time_partner(anchor, candidates) == candidates[3]
-    assert study.equal_time_partner(anchor, candidates[:3]) == candidates[2]
-    assert study.equal_time_partner(anchor, candidates[:2]) is None
-    assert study.equal_time_partner(anchor, candidates[-1:]) is None
-    assert study.equal_time_partner(checkpoint("v11", 400, None), candidates) is None
+    for scene, expected in (
+        (candidates, candidates[3]),
+        (candidates[:3], candidates[2]),
+        (candidates[:2], None),
+        (candidates[-1:], None),
+    ):
+        point = study.time_comparison(study.SEEDS[0], 200, anchor, scene, ended=True)
+        assert point.candidate == expected
+    missing_clock = study.time_comparison(
+        study.SEEDS[0], 400, checkpoint("v11", 400, None), candidates, ended=True
+    )
+    assert missing_clock.candidate is None
+    assert missing_clock.missing_reason == "v11 anchor has no active training clock"
 
 
 def test_declares_only_fixed_raw_seed_pairs_on_the_same_64_deals() -> None:
@@ -312,38 +318,27 @@ def test_report_uses_sealed_seatings_and_complete_replayed_deals(
     }
     without_replay = study.seating_name(first, "v11", 400, 1)
     calls = tournament.schedule()
-    wanted = {
-        call.match.key: (
-            scores[call.seating],
-            2 if call.seating == without_replay else None,
-        )
-        for call in calls
-        if call.seating in scores
-    }
+    selected = {call.match.key: call for call in calls if call.seating in scores}
     checkpoints = tuple(point.ref for point in job.checkpoints)
-    pending = played(
-        job.tournament,
-        experiment=experiment,
-        checkpoints=checkpoints,
-        directory=tmp_path,
-    ).new
-    matches = [match for match in pending if match.key in wanted]
-    assert len(matches) == len(wanted)
     with evaluating(
         job.tournament,
         experiment=experiment,
         checkpoints=checkpoints,
         lines=state.lines,
-        matches=matches,
+        matches=[call.match for call in selected.values()],
         directory=tmp_path,
         run=study.SCORED_RUN,
     ) as active:
         for match in active.matches:
-            results, missing_replay = wanted[match.key]
+            seating = selected[match.key].seating
+            assert seating is not None
             active.store(
                 match,
                 deal_result(
-                    match, results, tmp_path / "blobs", missing_replay=missing_replay
+                    match,
+                    scores[seating],
+                    tmp_path / "blobs",
+                    missing_replay=2 if seating == without_replay else None,
                 ),
             )
 

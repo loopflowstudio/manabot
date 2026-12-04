@@ -469,20 +469,17 @@ def read_endpoint_deals(
                 where p.game between 0 and 3 and p.valid and p.score in (0, 0.5, 1)
             ) = 4 then avg(p.score) end
         """
-    delivery = "m.newest = 1" if run is None else "m.run = ? and m.state = 'done'"
-    parameters = [environment.identity, keys]
-    if run is not None:
-        parameters.append(run)
     rows = db.execute(
         f"""
         select m.match, m.run, m.execution, {score}
         from matches m join runs r using (run)
         {join}
-        where r.environment = ? and m.match in (select unnest(?::varchar[]))
-          and {delivery}
+        where r.environment = $environment and m.match in (select unnest($keys::varchar[]))
+          and case when $run is null then m.newest = 1
+                   else m.run = $run and m.state = 'done' end
         group by m.match, m.run, m.execution
     """,
-        parameters,
+        {"environment": environment.identity, "keys": keys, "run": run},
     ).fetchall()
 
     config = TypeAdapter(Config)

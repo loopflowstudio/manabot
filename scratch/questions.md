@@ -88,3 +88,9 @@ Kept the MTG-697 plan, review, and probe notes. The earlier MTG-609 scratch note
 - Read-only rendering from R2 took 17.88 seconds and reproduced all four Markdown tables byte for byte. The scoped query took 28.3 ms on the stored snapshot and selected all 1,536 match keys in the cited run. Deal 39 leg 2 uses evidence SHA prefix `96c4e5eafada`. Recovery-01's separate evidence starts with `b476f215122c`.
 - The renderer regression passed in 1.14 seconds and failed at the original 75% score assertion when switched to the latest delivery. It also keeps the sealed u400 partner after the fixture adds an eligible u405 checkpoint. The endpoint and package-boundary tests passed all 64 checks in 15.32 seconds. The public API snapshot and Ruff passed.
 - `verify_plan.py run --base 64babcefff7d31badfbb7b9e591e5deec8c16ed4` passed 225 checks in 10.446 seconds.
+
+## Compress verification
+
+Kept the previous Scene Task's compress commits as the boundary for runtime code and scoped this pass to the MTG-697 experiment diff against its synced main. The training declaration and report share the fixed panel positions, including unseated partner positions. The sealed tournament still supplies every played pairing. The receipt's `rows` field counts collected rows before advantage filtering, so the result table uses that label. The frozen opener matches its original commit.
+
+All 19 study and endpoint tests passed. A two-stream CPU benchmark update returned 401 collected rows and 69 learner forwards. Rendering the cited R2 run reproduced all four published Markdown tables byte for byte.

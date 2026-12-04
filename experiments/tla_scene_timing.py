@@ -16,7 +16,7 @@ from statistics import median
 import sys
 from tempfile import TemporaryDirectory
 from types import ModuleType
-from typing import TYPE_CHECKING, Literal, TypedDict, cast
+from typing import TYPE_CHECKING, Any, Literal, TypedDict
 from unittest.mock import patch
 from urllib.request import urlopen
 
@@ -29,7 +29,7 @@ from pydantic import BaseModel
 from experiments import tla_frontier as frontier
 from experiments.gpu_packing_bench import probe_hardware
 from manabot.experiment.setup import machine_setup
-from scripts.bench_training_update import BenchmarkConfig, measure_run
+from scripts.bench_training_update import BenchmarkConfig, UpdateRow, measure_run
 
 if TYPE_CHECKING:
     import torch
@@ -45,6 +45,10 @@ HISTORICAL_FILES = {
     "manabot/scene/input.py": "7e8f637f1505116e8be40195669ab118cb4fee6d822a499572b6d19d5cd81744",
     "manabot/backends/torch/scene_policy.py": "72ca2cfd76ef21515a899c4908c9b2a8af7fb25162219ebe4b344572e9b652b1",
 }
+PARITY_CHECK = (
+    "uv run --no-sync --with pytest==9.0.2 python -m pytest -qs "
+    "tests/training/test_scene_self_play.py -k train_mode_collection_and_learner_agree\n"
+)
 FORWARD_PHASE = "Learning/Minibatches/Forward and loss"
 
 type Scorer = Literal["scene", "scene-pre-r14", "v11"]
@@ -378,13 +382,7 @@ def run_reading(config: Reading) -> None:
         collector: execution.Collector,
         counts: execution.Counts,
         rng: np.random.Generator,
-        *,
-        out: Path,
-        backend: execution.SelfPlayBackend | None = None,
-        settings_digest: str | None = None,
-        teacher: execution.BackendPolicy | None = None,
-        deck_belief: object = None,
-        hand_belief: object = None,
+        **options: Any,  # Forward the self-play loop's keyword arguments untouched.
     ) -> dict[str, object]:
         # Read the production profiler's entry count; no new timer or GPU sync.
         node = learner.profiler.node_cache.get(FORWARD_PHASE)
@@ -393,18 +391,7 @@ def run_reading(config: Reading) -> None:
             if config.trace_out is not None and counts.updates + 1 == config.updates:
                 stack.enter_context(trace_learner(config))
             row = original_step(
-                settings,
-                learner,
-                ema,
-                collector,
-                counts,
-                rng,
-                out=out,
-                backend=backend,
-                settings_digest=settings_digest,
-                teacher=teacher,
-                deck_belief=deck_belief,
-                hand_belief=hand_belief,
+                settings, learner, ema, collector, counts, rng, **options
             )
         node = learner.profiler.node_cache.get(FORWARD_PHASE)
         row["learner_forwards"] = (node.count if node else 0) - before
@@ -419,10 +406,6 @@ def run_reading(config: Reading) -> None:
             execution.self_play(config.settings, run, updates=config.updates)
 
 
-def number(row: dict[str, object], key: str) -> float:
-    return float(cast(float, row[key]))
-
-
 class TimingSummary(TypedDict):
     active_ms_per_row: float
     phase_ms_per_row: dict[str, float]
@@ -430,32 +413,24 @@ class TimingSummary(TypedDict):
     learner_rows_per_forward: float | None
 
 
-def timing_summary(rows: Sequence[dict[str, object]]) -> TimingSummary:
+def timing_summary(rows: Sequence[UpdateRow]) -> TimingSummary:
     """Per-update rates over collected rows and independent nested phase medians."""
     active = [
-        1000
-        * (number(row, "time/collection") + number(row, "time/learning"))
-        / number(row, "rows")
+        1000 * (row["time/collection"] + row["time/learning"]) / row["rows"]
         for row in rows
     ]
-    forwards = sum(number(row, "learner_forwards") for row in rows)
+    forwards = sum(row["learner_forwards"] for row in rows)
     return {
         "active_ms_per_row": median(active),
         "phase_ms_per_row": {
-            key: median(
-                1000 * number(row, key) / number(row, "rows")
-                for row in rows
-                if key in row
-            )
+            key: median(1000 * row[key] / row["rows"] for row in rows if key in row)
             for key in sorted(
                 {key for row in rows for key in row if key.startswith("time/")}
             )
         },
-        "optimizer_steps": sum(
-            int(number(row, "numerical/optimizer_steps")) for row in rows
-        ),
+        "optimizer_steps": sum(int(row["numerical/optimizer_steps"]) for row in rows),
         "learner_rows_per_forward": (
-            sum(number(row, "optimizer_exposures") for row in rows) / forwards
+            sum(row["optimizer_exposures"] for row in rows) / forwards
             if forwards
             else None
         ),
@@ -481,7 +456,7 @@ def train_timing(config: TimingConfig) -> None:
         "compilation": "eager",
         "readings": readings,
     }
-    matched: dict[Scorer, list[dict[str, object]]] = {arm: [] for arm in MATCHED}
+    matched: dict[Scorer, list[UpdateRow]] = {arm: [] for arm in MATCHED}
     with (
         track(clocks=["readings"], config=config) as run,
         TemporaryDirectory(prefix="scene-pre-r14-") as historical,
@@ -540,9 +515,7 @@ def timing_job(revision: str) -> TrainingJob[TimingConfig]:
         seeds=(SEED,),
         repo=str(frontier.ROOT),
         revision=revision,
-        setup=machine_setup(" --extra artifacts")
-        + "uv run --no-sync --with pytest==9.0.2 python -m pytest -qs "
-        "tests/training/test_scene_self_play.py -k train_mode_collection_and_learner_agree\n",
+        setup=machine_setup(" --extra artifacts") + PARITY_CHECK,
         max_hours=1,
         max_usd=Decimal("1.50"),
         max_attempts=1,

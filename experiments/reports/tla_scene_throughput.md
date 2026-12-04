@@ -26,19 +26,13 @@ USD 2.00 on `cpu32` if local wall time exceeds about an hour).
 
 ## Timing
 
-[The experiment](../tla_scene_throughput.py) separates three quantities with
-distinct denominators: same-host warm median milliseconds per retained row
-(16 streams) for the ≤ 1.15× target, cumulative `Counts.training_seconds` at
-each raw checkpoint for equal-time strength pairing, and launcher spend
-recorded once against the USD 18 cap.
-
 The timing job runs the pinned pre-R14 Scene scorer, the current Scene scorer,
 and v11 serially on one L4. It reverses their order for the second block. Each
 arm runs five updates per block and contributes updates 2–5 to the warm
 median. `timing.json` keeps every update, the GPU UUID, host hardware, settings,
 completed game counts and row counts. Active time is the sum of the top-level
 collection and learning timers. The denominator is `rows`, the collected
-learning batch size before advantage filtering.
+learning batch size before advantage filtering. [Experiment declaration](../tla_scene_throughput.py)
 
 A separate diagnostic run traces up to 16 admitted learner rows from update 2
 for each family. Both Scene scorers use the same decisions and weights.
@@ -73,17 +67,17 @@ approximately USD 0.20 in launcher spend. The worker delivered every output
 and RunPod confirmed deletion of the dedicated rental.
 
 Each arm contributed eight warm updates and 128 complete games to the
-matched comparison. Timings are warm medians in milliseconds per retained row.
+matched comparison. Timings are warm medians in milliseconds per collected row.
 The phase medians are measured independently. Learner forward includes host
 preparation and transfer.
 
-| Scorer | Retained rows | Active | Collection prep | Collection inference and selection | Learner forward and loss | Learner backward and clipping |
+| Scorer | Collected rows | Active | Collection prep | Collection inference and selection | Learner forward and loss | Learner backward and clipping |
 | --- | ---: | ---: | ---: | ---: | ---: | ---: |
 | Pre-R14 Scene | 29,417 | 4.431 | 0.502 | 1.450 | 1.049 | 1.034 |
 | Post-R14 Scene | 28,520 | 3.202 | 0.389 | 0.767 | 0.878 | 0.871 |
 | v11 | 28,406 | 3.824 | 0.194 | 1.164 | 0.975 | 1.037 |
 
-Eager post-R14 Scene used **0.837×** v11's active time per retained row,
+Eager post-R14 Scene used **0.837×** v11's active time per collected row,
 clearing both the ≤ 1.15× ratio and ≤ 4.5 ms/row targets. The ratios were
 0.809× in the first block and 0.860× in the reversed block. Post-R14 Scene
 used 28% less active time per row than the pinned pre-R14 scorer, with the
