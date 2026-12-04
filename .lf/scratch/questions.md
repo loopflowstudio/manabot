@@ -112,6 +112,11 @@ headless". Open for ship-review:
   Taken: commit `<set>-boosters.tsv` so a set closes for Limited; Vivi
   Ornitier and Cori-Steel Cutter move from Gaelaria to FIN/TDM. Alternative:
   keep bulk-only (1b) or as built (1c/2b). Roadmap silent; for ship-review.
+- When the flags are unpopulated, both report modes show the committed host
+  count with the unpopulated marker. A refresh drops a generated booster list
+  if the supplied snapshot no longer flags its host.
+- The set's `--missing` output prints shared set and main-booster cards once.
+  Selecting the booster list directly still shows all its missing cards.
 - The Standard gap groups each identity under its first paper set. Same-day
   printings use the first set code alphabetically. The cutoff uses Standard
   targets present in the supplied snapshot. With no target dates, the check

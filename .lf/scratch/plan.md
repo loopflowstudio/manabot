@@ -102,14 +102,15 @@ with no network and no Rust build.
    - `targets.tsv`: columns `list`, `kind`, `label` in work order, written
      only by people: `vow`; the 14 Standard sets in roadmap order (`fdn`,
      `tla`, `fra`, `hob`, `msh`, `sos`, `spm`, `tmt`, `ecl`, `trk`, `eoe`,
-     `dft`, `fin`, `tdm`); `elemental`, `crucible`, `gaelaria`; `arena`. Sheet
-     targets are derived from `SHEETS` directly after their host in every mode.
+     `dft`, `fin`, `tdm`); `elemental`, `crucible`, `gaelaria`; `arena`.
+     Each host's main-booster file supplies its first Limited target. Its
+     sheets follow in `SHEETS` order in every mode.
    - `targets/<list>.tsv`: `oracle_id`, `copies`, `name`, sorted by
      `(name.casefold(), oracle_id)`, written only by `refresh`; `report` always
      counts membership from these files (with or without `--bulk`). None for
      `arena`. A `SHEETS` entry without its file fails with "run refresh".
      `<set>-boosters.tsv` exists only for hosts with populated booster flags;
-     its absence means `booster_flags_unpopulated` (Pass 5).
+     its absence means `booster_flags_unpopulated`.
    - `review.jsonl`: one line per `oracle_id`, sorted by it. `oracle_id`,
      `cohort` (unprefixed), `tier`, `dependencies` (primary family first),
      optional `obligation`, `uncertainty`, `defects` (`MTG-<n>`). Rows exist for
@@ -245,7 +246,7 @@ Design questions surfaced while writing the docs:
 ## Absent and error states
 
 - Unpopulated booster flags: `Limited (main)` shows `booster_flags_unpopulated`
-  and the paper nonbasic count, never `0/0`; SPG and bonus rows still report.
+  alongside the committed host list's count. SPG and bonus rows still report.
 - No `--bulk`: membership, ownership, cube additions, admission, tested,
   defects and `--missing` work from committed records; Scryfall-only fields
   print `requires --bulk`.
@@ -285,17 +286,25 @@ editing frozen snapshots.
 - Pass 4 — bulk Standard gap check grouped by first paper set (`dd43bd84d`).
   Concept review 4 (`8bd8fd837`) found all five Pass 4 targets met; zero
   Standard gaps on the 2026-12-04 snapshot, 3.27 s / 116 MiB full run.
-- Pass 5 (next, last planned) — commit each flagged set's main-booster list
-  (concept review 4 finding 1, question 1a/2a). `refresh` writes
-  `targets/<set>-boosters.tsv` (name avoids `-main`, which Ownership uses for
-  "admitted on main"); `read_targets` derives it after its host and before the
-  host's sheets when the file exists; `report` reads it in both modes and the
-  bulk `ReleaseInventory.booster` path for the row goes. About 2,400 generated
-  rows across nine files. Teaches whether every list now has one writer and
-  whether offline card Tasks see every Limited card of their set. If concept
-  review 5 raises another Fix-here membership finding, block for a person:
-  reviews 2–4 each settled their targets and raised a further list-ownership
-  finding.
+- Pass 5 — nine committed main-booster lists drive offline and bulk Limited
+  coverage, missing cards and first ownership (`2783012b3`).
+
+### Evidence (Pass 5)
+
+- The December 4 snapshot reproduced all 42 membership lists byte for byte
+  in a temporary directory (3.32 s, 75 MiB peak RSS). The full bulk report
+  took 3.46 s and 116 MiB peak RSS and found zero Standard gaps. All 45 set
+  and Limited rows agreed with the offline counts.
+- Offline TDM shows 271 main-booster identities and 245 missing. Cori-Steel
+  Cutter and Vivi Ornitier appear in offline `--missing` with Stage 1 owners
+  `tdm-boosters` and `fin-boosters`. TLA's Gran-Gran and Badgermole Cub are
+  admitted and verified. FDN's Demonic Pact and Maze's End are verified,
+  FRA SPG is 10/10 verified, and FIN FCA has 64 identities.
+- Pass verifier from `0c0a150a5` passed 22 Rust catalog tests and 241 Python
+  tests in 139.799 s including the dev build. Frozen December parity,
+  workflow validation, Ruff and Git diff checks passed.
+- If concept review 5 raises another Fix-here membership finding, stop for
+  review. Reviews 2–4 each met their targets and found another ownership gap.
 
 ### Evidence (Passes 1–3, reuse; do not rerun)
 

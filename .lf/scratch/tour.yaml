@@ -1,4 +1,4 @@
-at: dd43bd84d782e4ccbaab711c73c99479d8fb1918
+at: 2783012b376da92c71dad4f06dde605a3a783376
 first:
   - path: managym/cards/tests/cards/README.md
     why: Release audit commands and new release steps
@@ -11,9 +11,9 @@ first:
   - path: scripts/cards/limited_sheets.py
     why: Sheet order, hosts and printing selectors
   - path: scripts/cards/coverage.py
-    why: Audit list coverage, Standard gaps and native definitions
+    why: Refresh booster lists and audit committed membership offline
   - path: tests/infra/test_card_coverage_audit.py
-    why: Grouped Standard gaps, membership drift and frozen cube parity
+    why: Banned booster cards, Standard gaps and frozen cube parity
   - path: .github/ci/select-tests.sh
     why: Run offline checks for coverage record edits
   - path: .lf/wave/coverage/review.jsonl
