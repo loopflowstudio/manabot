@@ -167,3 +167,9 @@
 
 ## Slice 7 handoff: printing refresh drift outside VOW (2026-12-03)
 - `scripts/cards/refresh_printings.py /tmp/default-cards.jsonl.gz` changes no VOW, `dka.thalia_guardian_of_thraben` or `emn.splendid_reclamation` row. It does add ~57 `fra.*` rows and widen some `dom`/`mid`/`one`/`rav` rows that came in from main. Those rows belong to other sets' Tasks, so this branch leaves them out to avoid colliding with them. Assumption: the next printing refresh on main picks them up.
+
+- **Concept review pass 1 (2026-12-03), taken headless — review at ship.**
+  F1: Flameshape's conditioned look becomes a condition on the `FaceDownExile`
+  record viewer rather than a renamed `PlayGrant` field. F2:
+  `PlayExiledWithSource` loses its four terms (only Hauken's Insight uses it);
+  re-add terms when a second card needs another combination.

@@ -142,3 +142,38 @@ Cohort: 51 Innistrad: Crimson Vow cards (49 first-printed in `managym/cards/src/
 - Slice 1 built (`8a5728ea7`), Slice 2 built (`b9a48390d`); handoff checks run after Slice 7.
 - Slice 2 roots at `b9a48390d` (debug, CARGO_BUILD_JOBS=2): vow 196, fra 87/fdn 205/tla 236/a_c 98/observability 504 passed in 71 s (other roots' order as cargo printed). verify_plan receipt for Slices 1–2 not recorded; run it with `--base d4e96339b` at handoff.
 - Slice 7 handoff at `43ea36278` (2026-12-03): card roots vow/d_g/catalog/observability pass; `vow_stress_shapes_reach_their_choices_at_every_size` passes; conformance_tests (after the fixture fix `26bbed280`), catalog `scryfall::` 11, engine `state_edit` 23 pass. Release cp313 extension installed atomically; text observation 14, input scales 14, effect vocabulary/admission/pinned pilot 21, named layout/batch archive 34 pass. `refresh_printings.py` changes no VOW row (other sets' drift left out, see questions.md). Academy fixtures refreshed. Authored-match authority/parity/learn evidence 16 pass after re-recording. `verify_plan.py run --base d4e96339b`: every Rust stage passes (2185 card tests, semantic conformance 20, rules 293, bench_states 6); Python stage 530 passed, 3 failed in `tests/eval/test_experiment_files.py` (trophy job) for want of `duckdb` (the optional `eval` extra) in the local venv — environmental, deferred to CI. Total ≈ 25 min of checks.
+
+## Review pass 1 (concept review at `aa7da96c7`, base `d4e96339b`)
+Concepts line up except three spots in the area this work touched; all four findings are `Fix here` and go in Pass 8. No checks were rerun since the Slice 7 handoff (`43ea36278`).
+- **F1 — face down has two owners.** `CastPermissions::face_down` (`FaceDownExile { object, viewer }`) and `PlayGrant.face_down`/`foretold` both answer "face down?" and "who may look?"; `is_face_down_in_exile` / `can_view_face_down_exile` (`managym/src/flow/cast_permission.rs:345-396`) OR them. A grant with `face_down: true` on a face-up exiled card hides it. Only grant-only engine fixtures keep the fallback alive.
+- **F2 — `ExiledPlay { play_lands, free, once_each_turn, own_turn_only }` is a flag bag with one configuration** (Hauken's Insight sets all four, `managym/cards/src/vow.rs:7462`); each flag has its own branch in `play.rs` (≈332–353, 569–570) and token.
+- **F3 — viewer permission rows ignore `PlayGrant.spells`.** `printed_card_data` (`managym/src/agent/observation.rs:2283-2301`) lists every grant via `play_grants_on` and prices it with `grant_card_cast_cost`; neither reads `spells`, so after Chandra −7 a non-red exiled card shows a cast permission and price with no legal offer (Academy and policy permission columns).
+- **F4 — CLAUDE.md says "`is_face_down_in_exile` reads grants"**; fold into F1.
+
+Choices taken headless (reversible, marked for `ship-review`):
+- F1: Flameshape's Wizard-conditioned look becomes a viewer **condition on the record** (`FaceDownExile { object, viewer, while_: Option<Condition> }` or equivalent), not a renamed narrower `PlayGrant` field. Alternative passed over: keep a "grant player may look while condition" field on `PlayGrant` — leaves a second viewer source. `foretold` stays only to select the foretell cost route.
+- F2: `PlayExiledWithSource` carries no terms (Hauken's text in its doc comment). Alternative passed over: keep named terms for hypothetical Hideaway-like cards — no second caller in this batch. Not shipped, so no rename entry for it.
+
+## Pass 8 — concept fixes F1–F4 (next)
+Delivers one face-down authority, a termless Hauken route and honest viewer permission rows; teaches whether the Flameshape token change stays a compatible rename under the pinned pilot.
+- F1: remove `PlayGrant.face_down` / `GrantPlay.face_down`; readers consult the `FaceDownExile` record only; Flameshape (`managym/cards/src/hob.rs`) moves face down for real and gets its conditioned record viewer; grant-only fixtures exile face down for real. `token_renames.rs` entry for the removed `GrantPlay.face_down` token (compatible), pinned-pilot check, state digest `exile_grants` drops the key (refresh affected receipts/fixtures if their digests move).
+- F2: `StaticAbility::PlayExiledWithSource` with no terms; delete the flag branches in `play.rs` and the per-flag tokens.
+- F3: `grant_card_cast_cost` prices the first spell face passing `grant.spells`; a grant with no passing face (and no land play for a land) is not listed in `CastPermissionData`. Directed test in `managym/cards/tests/cards/vow.rs` reading the controller's Observation after Chandra −7 with a blue instant and a land among the exiled cards.
+- F4: CLAUDE.md line → "the `FaceDownExile` record answers both whether an exiled card is face down and who may look at it."
+- Checks: debug card roots vow/hob/fdn + observability, rules tests touching foretell/face-down, rebuild release cp313 extension, pinned pilot + effect vocabulary + text observation Python tests, Academy fixture refresh only if digests move.
+
+## Review targets
+1. `is_face_down_in_exile` and `can_view_face_down_exile` read only the `FaceDownExile` record; no `face_down` field remains on `PlayGrant` or `Effect::GrantPlay`; a face-up exiled card with a play grant is visible to both players.
+2. Directed tests pass reading the record alone: `jacob_hauken_face_down_exile_stays_private_and_playable_after_transform`, Flameshape's look only while its controller controls a Wizard, a foretold card visible only to its owner.
+3. `StaticAbility::PlayExiledWithSource` has no terms and `play.rs` has no per-flag branches for it; Hauken's Insight behavior tests unchanged and passing.
+4. After Chandra −7, the controller's Observation lists cast permissions (and prices) only for red spell faces among the exiled cards; a blue instant and a land show none.
+5. CLAUDE.md describes the record as the face-down authority; pinned pilot passes with any token change recorded in `token_renames.rs` (no declared break).
+
+## Deferred findings
+- **Draw-replacement order (Drop for now).** `DrawInstead` applies the first replacement in seat/zone order without the CR 616.1 choice; exact while Eruth is the only draw replacement. A second draw replacement needs the choice routed through `proposed_event.rs`.
+- **Cemetery intervening-if recheck (Drop).** Shared-type condition checked at trigger time only, not at resolution (CR 603.4); matches Circle of Confinement's existing behavior.
+- **Consuming Tide (Drop).** "For each opponent who has more cards" is exact for two players only; the engine is two-player.
+- **Continuation draws in Cultivator's loop (File Task if a "for each card drawn this way" card arrives).** Continuation draw frames don't add to the parent's `cards_drawn`; Eruth inside Cultivator Colossus's loop is untested.
+- **Creepy Puppeteer entered-attacking exclusion (Drop).** Correct by construction (never declared), untested.
+- **`DamageCantBePrevented` on a player row (Drop).** Game-wide fact stored on the creator's row to reach shared effects; fine while only Alchemist's Gambit uses it.
+- **`tests/eval/test_experiment_files.py` trophy job** needs `duckdb` (optional `eval` extra); deferred to CI.
