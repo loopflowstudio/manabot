@@ -1,226 +1,226 @@
-<h1>MTG-597 concept review 5: the coverage audit after committed main-booster lists</h1>
+<h1>MTG-683 concept review 1: a resolving ability stays on the stack</h1>
 
-<p><strong>Area taken.</strong> How the coverage Wave knows where a card list stands, with the whole branch in
-it against <code>main</code>: the ordered targets, the committed membership lists (set, main-booster, sheet,
-cube), the per-card judgment in <code>review.jsonl</code>, the <code>report</code> and <code>refresh</code>
-verbs, and the two card skills that read them. The use is two card Tasks of about fifty cards at once, each in
-its own worktree with a built extension and usually no Scryfall download, plus one operator who has the bulk
-file, reports set closures and adds each new release.</p>
+<p><strong>Area taken.</strong> How the engine represents "this spell or ability is resolving": the stack
+(<code>GameState::stack_objects</code>), the root resolution frame and its <code>FrameCompletion</code>, the ways
+an ability leaves the stack, the CR 603.8 state-trigger guard that reads the stack, and what a viewer
+(v11 observation, continuation frames, Scene, Academy) is told. The use is training, search and Academy games
+on <code>managym</code>, where a mid-resolution choice is an ordinary decision a policy or a person answers.
+This is a review of the plan before anything is built; the branch holds only the plan.</p>
 
-<p><strong>Verdict.</strong> The five targets hold, and this review found no further membership gap. Every
-list a person can name now has one committed file, one writer (<code>refresh</code>) and one reader path in
-both report modes. What is left is one small record cleanup that belongs to this branch (finding 1: seven
-cards that <code>main</code> built while this branch was open still carry planning rows) and the deferred
-findings already in the plan. The concept loop can stop here.</p>
+<p><strong>Verdict.</strong> The direction is right and it makes the engine smaller: one rule (CR 608.2) for
+spells and abilities, and <code>resolving_state_trigger</code> deleted because the stack already holds that
+fact. Three things in the plan work against that simplification, and all three are this work:</p>
 
-<h2>Review targets</h2>
+<ol>
+<li>A resolving spell tells viewers which stack object it is; the plan has a resolving ability say nothing,
+for a reason that does not hold (finding 1).</li>
+<li>The plan bundles a rewrite of how spells are read off the stack into the rules change, before any
+measurement asks for it (finding 2).</li>
+<li>An ability would leave the stack through four differently shaped paths; one verb covers them (finding 3).</li>
+</ol>
+
+<p>The plan has no <code>## Review targets</code> section, so there are none to check.</p>
+
+<h2>Do the rules concepts and the code concepts line up?</h2>
 
 <table>
-<thead><tr><th>#</th><th>Target</th><th>Met</th><th>What was seen</th></tr></thead>
+<thead><tr><th>What a player knows</th><th>Code today</th><th>Code under the plan</th><th>Lines up?</th></tr></thead>
 <tbody>
-<tr><td>1</td><td><code>refresh</code> writes <code>&lt;set&gt;-boosters.tsv</code> for the nine flagged hosts,
-none for the six unflagged; a temporary-directory refresh reproduces every file</td><td>yes</td>
-<td>Refreshed into an empty directory from the 2026-12-04 snapshot: the same 42 files, none differing by a
-byte (5.7 s, 75 MiB peak). Booster files: vow, fdn, tla, spm, ecl, eoe, dft, fin, tdm. The snapshot has zero
-flagged printings for fra, hob, msh, sos, tmt and trk.</td></tr>
-<tr><td>2</td><td>Offline <code>Limited (main)</code> has numbers; unflagged hosts keep the marker; offline and
-bulk agree; the bulk-only branch is gone</td><td>yes</td>
-<td>Offline <code>report --set tdm</code>: <code>Limited (main) | tdm-boosters | 271 | … | 26 | 26 | 26 | 245</code>.
-<code>fra</code> prints <code>280 (booster_flags_unpopulated)</code>. All 45 set and Limited rows agree between
-the offline and bulk runs on Total, Admitted, Indexed, Verified and Missing. <code>report</code> has no
-<code>inventory.booster</code> read left; only <code>refresh</code> touches it.</td></tr>
-<tr><td>3</td><td>Cori-Steel Cutter and Vivi Ornitier are in offline <code>--missing</code>, owned by their
-sets; Gran-Gran and Badgermole Cub read admitted</td><td>yes</td>
-<td><code>report --set tdm --set fin --missing</code> prints a one-row <code>Missing: tdm-boosters</code> and
-<code>Missing: fin-boosters</code> section naming each card with its Gaelaria judgment and owner
-<code>tdm-boosters</code> / <code>fin-boosters</code>. Ownership shows one net addition on each.
-<code>report --set tla-boosters --members</code> shows both TLA cards with a definition, tested and
-verified.</td></tr>
-<tr><td>4</td><td>A fixture covers a banned booster card; the committed-records test pins the file set</td>
-<td>yes</td>
-<td>The fixture's Banned Hero is on <code>fin-boosters</code>, off <code>fin</code>, and in the offline
-<code>--missing</code> output. <code>test_committed_coverage_records_validate</code> compares the
-<code>-boosters</code> lists with the nine flagged hosts, so a deleted file fails.</td></tr>
-<tr><td>5</td><td>The guide describes the boosters list beside sheets; earlier behavior holds</td><td>yes</td>
-<td>The guide's Coverage section covers the list in the <code>--missing</code> paragraph, the sample tables and
-the records list. Frozen December parity passes (10 audit tests, 0.05 s). FDN is 512/512 admitted, FRA SPG
-10/10 verified, FIN FCA 64 identities, zero <code>standard_outside_targets</code> lines.</td></tr>
+<tr><td>The stack: every spell and ability not yet finished</td>
+<td><code>stack_objects</code>, minus any ability that is resolving</td>
+<td><code>stack_objects</code>, complete</td>
+<td><strong>Yes</strong> after the plan. No today.</td></tr>
+<tr><td>The object that is resolving right now</td>
+<td>Spell: <code>FrameCompletion::Spell { object }</code>. Ability: nothing; the frame is all that is left of it</td>
+<td>Spell: <code>Spell { object }</code>. Ability: <code>Ability(PublicId)</code></td>
+<td><strong>Yes</strong> in the engine. <strong>No</strong> for viewers: the spell's identity reaches
+<code>effect_execution</code> tokens and the ability's does not (finding 1).</td></tr>
+<tr><td>A state trigger does not trigger again while its last occurrence is waiting, on the stack or
+resolving (CR 603.8)</td>
+<td>Three places: unplaced triggers, <code>stack_objects</code>, and a boxed copy in
+<code>resolving_state_trigger</code> cleared at stabilization</td>
+<td>Two places: unplaced triggers and <code>stack_objects</code></td>
+<td><strong>Yes</strong>. The copy existed only because the stack was wrong.</td></tr>
+<tr><td>An ability leaves the stack: it finishes, all its targets are illegal, its intervening "if" is
+false, it is countered, or the turn ends</td>
+<td><code>pop_stack</code> before resolving; <code>counter_ability</code>; <code>exile_stack</code></td>
+<td><code>remove_stack_ability</code> (with a top-of-stack fast path) at the final step and on a false "if";
+<code>pop_stack</code> on a fizzle; <code>counter_ability</code>'s own index-and-remove; <code>exile_stack</code></td>
+<td><strong>No</strong>: one action, no single owner (finding 3).</td></tr>
+<tr><td>A root frame that restarts the priority round with no stack object behind it</td>
+<td><code>FrameCompletion::Priority</code>, documented as "a completed root ability"</td>
+<td>Kept for <code>EffectFrame::new</code> in tests</td>
+<td><strong>No</strong>: after the plan no production path I read reaches it, and its doc comment describes
+what <code>Ability</code> now does (finding 4).</td></tr>
+<tr><td>Same position, same digest</td>
+<td><code>MATCH_STATE_HASH_VERSION = 41</code>; its comment says to bump on any change to field inclusion</td>
+<td>Stays 41 while a field is removed and a variant added</td>
+<td><strong>Open</strong> (question 2).</td></tr>
 </tbody>
 </table>
 
-<h2>Do the concepts line up?</h2>
+<h2>The biggest mismatch: which stack object is resolving</h2>
 
-<table>
-<thead><tr><th>What a person knows</th><th>What the code has</th><th>Match</th><th>What is wrong</th></tr></thead>
-<tbody>
-<tr><td>The order of the work: VOW, Standard sets, cubes, Arena</td>
-<td><code>targets.tsv</code>, 19 rows, written only by people</td><td>yes</td><td></td></tr>
-<tr><td>Which sheets ride in a set's Play Boosters</td>
-<td><code>SHEETS</code> in <code>limited_sheets.py</code>, read by the audit and by
-<code>refresh_printings.py</code></td><td>yes</td><td></td></tr>
-<tr><td>A set's Standard cards; a sheet's cards; a cube's cards</td>
-<td><code>targets/&lt;list&gt;.tsv</code>, written only by <code>refresh</code>, read in both report modes</td>
-<td>yes</td><td></td></tr>
-<tr><td>The cards in a set's main boosters</td>
-<td><code>targets/&lt;set&gt;-boosters.tsv</code>, same writer and reader; derived as a target after its host
-when the file exists</td><td>yes</td>
-<td>This was the last review's mismatch. It is a real list, not a copy: FDN's boosters hold 271 of the set's
-512 Standard cards and FIN's 294 of 305.</td></tr>
-<tr><td>The main boosters of the six newest sets (fra, hob, msh, sos, tmt, trk)</td>
-<td>No file; the row repeats the Standard list with <code>booster_flags_unpopulated</code></td><td>partly</td>
-<td>Scryfall has no booster flags for any set released since March 2026, so there is nothing to commit. The
-row says so. Today each of those sets' paper cards equals its Standard list, so no card hides (note 1).</td></tr>
-<tr><td>What we judged about an unbuilt card</td>
-<td><code>review.jsonl</code>, keyed by Oracle ID; <code>--missing</code> prints all of it</td>
-<td>yes, with seven stale rows</td>
-<td>Seven cards built on <code>main</code> since the conversion still have planning rows (finding 1).</td></tr>
-<tr><td>Is this card built? Tested? Verified?</td>
-<td>Derived from the catalog, the definition set's test file and <code>defects</code></td><td>mostly</td>
-<td>A test filed with another set's file does not count; 59 of the 85 untested lines are that case (deferred
-finding 2, unchanged).</td></tr>
-<tr><td>"Did the per-set lists miss a Standard card?"</td>
-<td><code>standard_target_problems</code>: one pass over the bulk file</td><td>yes</td><td></td></tr>
-<tr><td>A new set released</td>
-<td>A <code>targets.tsv</code> row, <code>SHEETS</code> if it has sheets, then <code>refresh</code>; a boosters
-file appears on the first refresh after Scryfall flags the set</td><td>yes</td><td></td></tr>
-<tr><td>The engine's booster index</td>
-<td><code>managym/cards/src/boosters.tsv</code>, written by <code>refresh_printings.py</code> with the same
-<code>main_booster</code> rule</td><td>yes</td>
-<td>Two files are now called "boosters". They answer different questions (what the engine can open; what the
-set's boosters contain) and the Indexed column compares them. No change asked.</td></tr>
-</tbody>
-</table>
+<p>Walk one case from the viewer's seat. An activated ability is resolving and reaches "you may cast a spell
+from your hand" (CR 608.2g). The player casts it, the new spell goes on top, and the ability's next
+instruction asks for another choice. The stack now shows the new spell above the ability. Under the plan,
+the policy sees a stack row for each and a <code>RESOLUTION</code> frame, and nothing says the frame belongs
+to the lower row. For a resolving spell in the same position the frame names its spell:</p>
 
-<h2>The biggest mismatch: the record already disagrees with <code>main</code> on seven cards</h2>
+<lf-file path="managym/src/agent/effect_execution.rs" lines="796-805"></lf-file>
 
-<p>This is small, and it is data, not design. <code>review.jsonl</code> was converted before the Crimson Vow
-commons batch landed on <code>main</code>. That batch could not remove its rows because the file exists only on
-this branch. After the merge at <code>0c0a150a5</code> the full report prints seven
-<code>admitted_review</code> lines, so the audit would land already reporting problems of its own making:</p>
+<p>The plan's reason for leaving the ability out is that "raw <code>PublicId</code> must not enter learning
+tokens". The spell arm does not emit a raw id either. It emits a reference slot, and the same writer already
+takes a <code>Target</code>, which covers <code>Target::StackAbility(id)</code>:</p>
 
-<pre>- admitted_review: ody.syncopate (Syncopate) — planning judgment still present
-- admitted_review: vow.ancestral_anger (Ancestral Anger) — planning judgment still present
-- admitted_review: vow.deathcap_glade (Deathcap Glade) — planning judgment still present
-- admitted_review: vow.dreamroot_cascade (Dreamroot Cascade) — planning judgment still present
-- admitted_review: vow.shattered_sanctum (Shattered Sanctum) — planning judgment still present
-- admitted_review: vow.stormcarved_coast (Stormcarved Coast) — planning judgment still present
-- admitted_review: vow.sundown_pass (Sundown Pass) — planning judgment still present</pre>
-
-<p><code>report --set vow --members</code> shows all seven with a definition, tested and verified. The rule in
-the guide ("remove the row in the PR that admits the card and tests its obligation") is the one this branch
-wrote; here this branch is the only PR that can apply it.</p>
+<lf-file path="managym/src/agent/effect_execution.rs" lines="623-629"></lf-file>
 
 <lf-component name="before-after">
 <slot name="before">
-<p><strong>Built</strong> (<code>report --bulk</code>, problems by kind)</p>
-<pre> 85 admitted_untested
- 32 missing_booster_index
-  7 admitted_review
-  2 missing_set_index
-126 lines
-
-review.jsonl: 3,007 rows</pre>
+<p><strong>Plan</strong> (proposed, not built)</p>
+<pre>FrameCompletion::Priority
+| FrameCompletion::Ability(_) =&gt; {}</pre>
+<p>Spell: frame says "finish spell" and which one. Ability: frame says nothing. Scene falls through
+<code>_ =&gt; {}</code>.</p>
 </slot>
 <slot name="after">
 <p><strong>Recommended</strong> (proposed, not built)</p>
-<pre> 85 admitted_untested
- 32 missing_booster_index
-  2 missing_set_index
-119 lines
-
-review.jsonl: 3,000 rows
-(lines 592, 860, 1089, 2330, 2602, 2642, 2900 removed)</pre>
+<pre>FrameCompletion::Priority =&gt; {}
+FrameCompletion::Ability(id) =&gt; {
+    self.field("return", &amp;"finish ability");
+    self.target("ability", Target::StackAbility(*id));
+}</pre>
+<p>Both kinds of resolving object name their stack row the same way. One new hashed name
+(<code>"finish ability"</code>) beside <code>"finish spell"</code> in
+<code>agent/effect_execution.rs</code> and <code>cards/token_renames.rs</code>.</p>
 </slot>
 </lf-component>
 
-<p><strong>Normal path.</strong> A card Task that starts after this lands removes its own rows, and the
-problem line is how it notices a forgotten one. That part works as designed.</p>
-<p><strong>Likely failure.</strong> Any card PR that merges to <code>main</code> between now and this branch
-landing repeats the seam. The fix is the same: after the last sync before landing, run the report and delete
-the rows it names. No tool change is needed and none is asked; a leftover row is a problem line, never a CI
-failure, so a late miss costs one line in the next report.</p>
-<p><strong>What must survive.</strong> The other 3,000 rows, byte for byte. Each of the seven obligations is
-witnessed in the card's own test file, so no judgment is lost.</p>
-
-<h2>What Pass 5 built, read fresh</h2>
-
-<p>The derived target is the whole mechanism. A set row gets a <code>-boosters</code> target when the file
-exists (or, inside <code>refresh</code>, when the snapshot flags the host), then its sheets:</p>
-
-<lf-file path="scripts/cards/coverage.py" lines="104-126"></lf-file>
-
-<p>The report has one branch for the set row and one for every Limited list. The only special case left is the
-stand-in row for a host with no boosters list:</p>
-
-<lf-file path="scripts/cards/coverage.py" lines="895-920"></lf-file>
-
-<p><strong>Counterexample tried.</strong> A card that is Standard-banned and in a set whose flags are
-unpopulated would sit on no list of its set. I compared paper cards with the Standard list for all fifteen
-hosts: the only differences are the four known cards (Gran-Gran and Badgermole Cub in tla, Vivi Ornitier in
-fin, Cori-Steel Cutter in tdm), all in flagged sets and all on a boosters list. No card is in that position
-today, so it stays a note.</p>
+<p><strong>Normal path.</strong> Nothing above the ability: the top row is the resolving one and the fact is
+redundant, as it is for a spell today.</p>
+<p><strong>Likely failure.</strong> Two triggers from the same permanent are both on the stack and the lower
+one is resolving under a spell cast during it. Source references cannot tell the two rows apart; the stack
+reference can.</p>
+<p><strong>What it costs.</strong> A new record-vocabulary name. I did not check whether adding one moves the
+pinned v11 pilot; Pass 1 already rebuilds and runs it, so the answer arrives there. If it does move, that is
+the break to bring to a person, which is why this is question 1 and not a quiet change.</p>
+<p><strong>Passed over.</strong> Pointing the root <code>RESOLUTION</code> frame's <code>parent</code> at the
+stack frame for both spells and abilities. It needs no vocabulary, but it changes spell tensors everywhere
+and <code>parent</code> already means the caller chain.</p>
 
 <h2>Findings</h2>
 
-<lf-component name="decision" id="f1" title="1. Remove the seven planning rows for cards main already built" recommendation="Fix here">
-<p><strong>This work.</strong> Delete the <code>review.jsonl</code> rows for Syncopate, Ancestral Anger,
-Deathcap Glade, Dreamroot Cascade, Shattered Sanctum, Stormcarved Coast and Sundown Pass, and rerun the report
-after the last sync before landing. It is a record edit under the branch's own rule, not a membership or
-ownership change, so it does not reopen the loop the plan asked to stop.</p>
-<p><strong>Passed over: leave them for the next VOW Task.</strong> They would be seven standing problem lines
-on the day the audit lands, in the set the Wave is reporting closed.</p>
+<lf-component name="decision" id="f1" title="1. A resolving ability names its stack row, as a resolving spell does" recommendation="Fix here">
+<p><strong>This work.</strong> Emit <code>return: finish ability</code> plus a stack reference from
+<code>effect_execution</code>, and give Scene's completion match the same arm. The repository rule is that
+new state reaches policy input, LLM text and learning tokens together; the plan applies CR 608.2 to the
+state and stops short on this surface. Turns on question 1.</p>
 </lf-component>
 
-<lf-component name="decision" id="f2" title="2. 59 cards are tested in another set's file" recommendation="File Task">
-<p><strong>Separate outcome, unchanged from the plan.</strong> Move each directed test to its definition set's
-file and write one where the mention was only a prop. It edits Rust card tests across about 42 set files and
-adds no audit concept. Until then a closure report quotes the count with the "also named in" hint.</p>
+<lf-component name="decision" id="f2" title="2. Clone the ability first; make the borrow rewrite earn its place" recommendation="Fix here">
+<p><strong>This work, as a change to Pass 1.</strong> Spells stay on the stack today by cloning the top
+object:</p>
+<lf-file path="managym/src/flow/resolution.rs" lines="1041-1048"></lf-file>
+<p>The rules change is one arm: clone an ability the same way and remove it at the final step. The plan
+instead rewrites <code>resolve_top_of_stack</code> to borrow all three variants, adds a second presentation
+entry point, and removes the existing spell clone. That is a speed change to the spell path inside a rules
+Task, made before a measurement. It also means a moved <code>bench_search</code> timing cannot be attributed
+to either half.</p>
+<p>The extra cost of the plain clone is small where it matters. A triggered ability's effects are already
+copied out of its rule (<code>.into_owned()</code>), and the borrow version still clones an activated
+ability's <code>effects</code>. What the borrow saves is the target and binding vectors and the LKI.</p>
+<p><strong>Recommended order.</strong> Pass 1 builds the clone version and takes the paired release
+measurements. If they stay inside the 10% budget, stop there. If they do not, add the borrow for abilities
+only, measured against the clone version. Removing the spell clone is a separate outcome for the
+<code>engine-performance</code> graph, with its own before and after.</p>
 </lf-component>
 
-<lf-component name="decision" id="f3" title="3. The engine's boosters do not open the sheets the audit counts" recommendation="File Task">
-<p><strong>Separate outcome, unchanged.</strong> 32 <code>missing_booster_index</code> lines, all on sheets
-(none on a <code>-boosters</code> list). Pairing those sheets in <code>refresh_printings.py</code> changes what
-<code>Limited.of_boosters</code> opens, an engine pool change outside this Task.</p>
+<lf-component name="decision" id="f3" title="3. One verb for an ability leaving the stack" recommendation="Fix here">
+<p><strong>This work.</strong> <code>remove_stack_ability(id) -&gt; Option&lt;StackObject&gt;</code> is the
+owner. The final step, the false intervening "if" and the fizzle call it; <code>counter_ability</code> calls
+it and then emits <code>AbilityCountered</code> instead of keeping its own index-and-remove:</p>
+<lf-file path="managym/src/flow/resolution.rs" lines="1118-1130"></lf-file>
+<p>Drop the planned top-of-stack fast path. <code>stack_index_of</code> scans a stack that holds a handful
+of objects; searching from the top (<code>rposition</code>) finds the resolving ability first in the common
+case with no second branch to test.</p>
 </lf-component>
+
+<lf-component name="decision" id="f4" title="4. Say what FrameCompletion::Priority is once Ability exists" recommendation="Fix here">
+<p><strong>This work, one comment.</strong> Its doc comment reads "A completed root ability restarts the
+priority round", which becomes the description of <code>Ability</code>. The production
+<code>EffectFrame::new</code> sites I read either set another completion or are children of a frame that
+has one, so after this change <code>Priority</code> is the completion of a frame with no stack object,
+reached from tests. Say that in the comment. Converting the 62 <code>resolution_tests.rs</code> call sites
+to put a real ability on the stack would be churn with no behavior behind it; not recommended.</p>
+</lf-component>
+
+<lf-component name="decision" id="f5" title="5. Assert the new legal target in the planned CR 608.2g test" recommendation="Fix here">
+<p><strong>This work, one assertion.</strong> With the ability on the stack, a spell cast during its
+resolution can target it (a "counter target activated or triggered ability" effect). That is correct under
+the rules and is how resolving spells already behave, but it is a new entry in an action space and the plan
+does not mention it. Pass 2 test 2 already builds this position; have it also show that the resolving
+ability finishes, and that a spell which targeted it later finds its target gone.</p>
+</lf-component>
+
+<h2>Shared mechanism: stack residency during resolution</h2>
+
+<p>The plan has no <code>## Shared mechanisms</code> note, and it should gain one for this. What I can
+supply:</p>
+<ul>
+<li><strong>In this engine.</strong> Spells already use the mechanism (<code>FrameCompletion::Spell</code>).
+PR #724 added <code>resolving_state_trigger</code> as the workaround for abilities not using it; this Task
+removes the workaround. MTG-625 will reshape <code>TriggeredAbilityOnStack</code> and loses a second copy
+to keep in step.</li>
+<li><strong>Forge and XMage.</strong> From memory, not re-read in this run: Forge's
+<code>MagicStack.resolveStack</code> peeks the top entry and removes it in <code>finishResolving</code>;
+XMage's <code>SpellStack.resolve</code> peeks, and <code>StackAbility.resolve</code> removes itself after
+the ability resolves. Both keep the object on the stack through resolution. The realign step should confirm
+against source.</li>
+<li><strong>Phase.</strong> Not checked.</li>
+<li><strong>Directed test.</strong> None exists yet; Pass 2 items 1 and 2 are the scenario.</li>
+</ul>
 
 <h2>Notes (no fix asked)</h2>
+
 <ul>
-<li><strong>1. Six sets have no main-booster list and may not get one soon.</strong> Secrets of Strixhaven
-(April 2026) is eight months old and still unflagged, so the stand-in row is the usual case for the sets being
-worked now, not a short wait. It is honest and costs nothing today. If one of those sets gets a ban, its
-banned card leaves the set's lists; decide then whether to pin that set's boosters by fixture the way
-<code>tla-tle</code> is pinned.</li>
-<li><strong>2. <code>refresh</code> deletes a boosters file when the snapshot no longer flags its host.</strong>
-About six lines and one assertion for flags that depopulate, which has not happened. Without it the same run
-would stop with "unknown membership lists", which is also a fair answer. Harmless; a candidate to drop if the
-function is touched again.</li>
-<li><strong>3. Ownership grew to 42 rows, and seven of the nine boosters rows read 0 net additions.</strong>
-That is correct (the set list comes first) and matches how sheets read. Nobody acts on the zero rows.</li>
-<li><strong>4. <code>--members</code> for a set prints a booster card twice</strong>, once under the set and
-once under its boosters list, where <code>--missing</code> prints it once. Both are documented and the audit
-view is meant to be complete per list.</li>
-<li><strong>5. Carried from review 4:</strong> Arena buckets is about 200 rows of every full run; a set with no
-<code>targets.tsv</code> row prints every name on one gap line; no row carries a defect yet; 329 unbuilt
-identities have no judgment (294 TRK, 35 VOW); rotation empties a Standard list on the next
-<code>refresh</code>.</li>
+<li>The frame and the stack object now both hold the resolving ability's bindings, as they do for spells.
+The plan notes that <code>selection_sampling::trigger_bindings_mut</code> already rebinds
+<code>remembered</code> in both places. If Pass 1 finds another writer that updates only the frame, that is
+a real divergence and belongs to this Task.</li>
+<li>A resolving ability removed mid-resolution by another effect is covered: the final step's removal finds
+nothing and does nothing. Speculative for current cards.</li>
+<li>Checkpoints trained before this see one more stack row at suspended ability choices. It is the true
+board; no action asked.</li>
+<li>The plan cites <code>token_renames.rs</code> beside <code>record_vocabulary.rs</code>; the file is
+<code>managym/src/cards/token_renames.rs</code>.</li>
 </ul>
 
 <h2>Questions</h2>
 
-<div data-choice="q1" data-label="1. Stale planning rows">
-<p>1. Remove the seven planning rows for cards <code>main</code> already built before this lands (finding
-1)?</p>
-<button data-value="1a">1a. Remove them here and rerun the report after the last sync</button>
-<button data-value="1b">1b. Leave them as problem lines for the next VOW Task</button>
+<div data-choice="q1" data-label="1. Resolving-ability fact in effect_execution">
+<p>1. Should the resolving frame name its ability's stack row (finding 1)? It adds one hashed name and may
+move the pinned pilot; Pass 1 will show whether it does.</p>
+<button data-value="a">1a. Yes, emit "finish ability" with a stack reference (recommended)</button>
+<button data-value="b">1b. No token, as the plan has it</button>
+<button data-value="c">1c. Yes, unless it moves the pinned pilot</button>
 </div>
 
-<div data-choice="q2" data-label="2. Banned booster cards and Stage 1">
-<p>2. Still open from review 4 and taken headless as 2a: does closing a Standard set include the banned cards
-still in its boosters? Vivi Ornitier and Cori-Steel Cutter are now Stage 1 work for fin and tdm.</p>
-<button data-value="2a">2a. Yes, a set closes for Limited as well as Standard (as built)</button>
-<button data-value="2b">2b. No, they wait for the cube or Arena stage that holds them</button>
+<div data-choice="q2" data-label="2. Hash version">
+<p>2. <code>MATCH_STATE_HASH_VERSION</code> stays 41 in the plan. Its comment says to increment before
+changing field inclusion, and a field is removed. The encoding is byte-identical for every state that did
+not hold the removed field, and where a digest differs the position itself differs (the ability is on the
+stack). I recommend keeping 41 and rewording the constant's comment to say that, so the next reader does
+not have to rely on PR #724 as precedent.</p>
+<button data-value="a">2a. Keep 41 and fix the comment (recommended)</button>
+<button data-value="b">2b. Bump to 42 and re-record receipts</button>
 </div>
 
-<div data-question="q3" data-label="3. Anything this review read wrongly">
+<div data-choice="q3" data-label="3. Pass 1 shape">
+<p>3. Pass 1 as clone-then-measure (finding 2), or the plan's borrow rewrite including the spell path?</p>
+<button data-value="a">3a. Clone first; borrow only if the budget asks; spell clone is separate work (recommended)</button>
+<button data-value="b">3b. Keep the plan's borrow rewrite for all three variants</button>
+</div>
+
+<div data-question="q4" data-label="4. Anything this review read wrongly">
 <textarea></textarea>
 </div>
