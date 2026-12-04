@@ -489,26 +489,32 @@ matched. The checkpoint, printing, stacking and package-boundary gates
 passed 56 tests with one skip in 14.87 s. Both CPU smokes completed
 four Command-replayed legs against `screen-ep2@40901` in Torch CPU float32.
 
-### Pass 2j: admit scores by execution receipt, freeze the recipe, score u300
+### Pass 2j: score the frozen u300 cohort
 
-- Record the resolved backend, device and precision where the evaluator plays
-  a pairing (`manabot/eval/batch_play.py:183–197` execution dict), stop the
-  deal callback overwriting it, and admit a deal into any interval only when
-  its receipt matches Torch / CPU / float32. Both selectors (provisional H2H
-  and wide release) read the same admitted set; a non-admitted deal keeps its
-  raw outcome, match key and receipt and is listed for CPU replay.
-- Update the CLI fixture to cover missing precision and a wrong-device
-  delivery (neither selects), then a valid replacement that reproduces
-  today's rates. The report's jq command and the JSON agree.
-- Pin the study's 50-update checkpoint cadence, seeds and 2,000-step schedule
-  at the `tla_scene_scale` declaration, not via `MEDIUM`/`LARGE`. Sync main,
-  assert the four synchronized declarations (and resolved schedule length)
-  equal the ones submitted at `c8e1da94f`.
+- `43ae6465b` admits Torch CPU float32 deals, retains rejected deliveries for
+  replay, and pins the paid study's checkpoint grid, seeds and schedule.
 - When the cohort finishes (projected ≈00:45 UTC Dec 5), read guards and
   final receipts, then score the 64-deal grid on CPU at USD 0. If a writer
   stops short of u300, its u300 comparison stays incomplete; the endpoint is
   not moved. If Transformer advances, replay MTG-701 seed 52493 action 235
   on the chosen revision first.
+
+Started at `710bda65d`, immediately after syncing main at `76532034d`.
+All four `TrainingJob.plain()` declarations and complete resolved `SelfPlay`
+settings matched `c8e1da94f`, including the 2,000-step schedule and 50-update
+cadence. A live R2 read found all four paid writer roots and their initial
+checkpoints, with training receipts for Torch CUDA BF16. The retained
+launcher snapshot at 17:58 UTC showed GRU at u12, Transformer at u9, and
+four writers on `rp-pro6000-s8-5c12f36fe9e7`.
+
+The pass verifier passed 263 tests with 10 CUDA skips in 238.004 s. Package
+boundaries passed 51 tests with one skip. The public API and offline Etude
+check passed. The recovery fixture passed on SDK 0.5.1 and 0.5.3. The report's
+jq filter returned true for a valid u300 receipt and false for a pending u300
+grid with a valid progress score. One mixed calibration deal (Transformer
+u0 vs `screen-ep2@40901` u300) passed four native Command replays with a Torch
+CPU float32 receipt. Peak RSS was 1.28 GiB for this four-slot case. It did
+not enter the study's score store.
 
 ### Pass 3: `w384l8` and `w160l4` contrast (u300, GRU unless the bar switches)
 

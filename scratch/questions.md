@@ -303,3 +303,6 @@ original trace and retain both seed labels.
   schedule and 50-update cadence after main moves to 4,000 / 100 (review Q2,
   recommended). Passed over: adopting main's schedule, which asks a
   different scaling question.
+- The SDK's local eval CLI reads the local launcher by default. The scoring
+  command supplies the shared launcher's standings explicitly so it can score
+  the equal-time grid when eligible without migrating the local launcher.

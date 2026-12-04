@@ -1,19 +1,21 @@
-at: c8e1da94f5add50c09f2caf68e7b6a4d65ea92ac
+at: 43ae6465b40e580bc0d61d9dd5f889cf83bfb9ee
 first:
   - path: experiments/reports/tla_scene_scale.md
-    why: CUDA results, shared pace and u300 price
+    why: CUDA results, frozen recipe and CPU scoring procedure
   - path: scratch/plan.md
     why: Verification receipts and remaining strength comparisons
   - path: experiments/tla_scene_scale.py
-    why: Cohort readiness, shared intervals and primary scoring
+    why: Frozen declaration and deal admission before pooling
+  - path: manabot/eval/batch_play.py
+    why: Execution receipts from the backend and pairing
+  - path: tests/eval/test_tla_scene_scale.py
+    why: Rejected deliveries and CPU replacements through the readout
   - path: manabot/scene/input.py
     why: Independent layouts for each printing's programs
   - path: manabot/backends/torch/scene_policy.py
     why: Differentiable printing forward and collection cache
   - path: tests/training/test_scene_self_play.py
     why: Parity through Adam and matched layout timings
-  - path: tests/eval/test_tla_scene_scale.py
-    why: Replay delivery, execution receipts and encoder selection
   - path: experiments/replay_scene_scale_failures.py
     why: Frozen prefixes for the repaired Scene reads
   - path: managym/src/scene/tests.rs
