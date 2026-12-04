@@ -30,3 +30,41 @@ per-seed and pooled scores with 95% intervals from 2,000 whole-deal resamples
 using seed 60992001 and the same deal indices across seed pairs. Count
 invalid and replay-failed games separately, and withhold the primary score
 if either seed lacks a complete replay-verified panel.
+
+## Run record
+
+Frozen source `8281f35744278ac981767695c5384ecf50edbc00`. A local CPU
+smoke with two streams and two native workers reached u10 in 58.05 active
+seconds. Its raw checkpoint (`091afe037e66526efef7cf093e4fa82def7fd57620573da8f6fe279a879a4abe`)
+reopened and all four crossed games on deal 40900 passed Command replay.
+This run checks the scoring path before the L4 smoke.
+
+2026-12-04 05:56 UTC. Etude refused launch `ef059ab649df` before acquiring
+a machine because its R2 grant token was unavailable to the launcher.
+With the grant credential supplied, Etude admitted the same source at
+05:58 UTC as `tla_scene_object_stats/scene-v2-smoke@60901`, submission
+`2eaca9523cc3`, on rental `mtg344-l4-d5de4ebe2071`.
+
+The CUDA BF16 gate passed. Maximum legal log-probability and value
+differences were 0.00004065 and 0.0009765625 before fused Adam, and
+0.00002038 and zero after the step. The L4 reached u10 in 130.38 active
+seconds, with 160 completed games and 37,144 retained decisions. Its raw
+u10 checkpoint has SHA-256
+`1fdad0481545a4e38f1bb2bc1a3eb82615ede1e15b1aef6cb1bcb1b676595d4c`.
+The stored checkpoint reopened on CPU and passed Command replay on all
+four legs of deal 40900 in Etude's
+`tla-scene-object-stats-smoke-b9565e709d45`. Etude confirmed deletion of
+the smoke rental at 06:03 UTC.
+
+Both retained v11 u400 checkpoints also reopened from their pinned bytes.
+Each played all four legs of deal 40900 against the L4 u10 checkpoint,
+with all eight games passing Command replay.
+
+| Warm phase, updates 2–10 | Median ms per retained row |
+| --- | ---: |
+| Native Scene observation encoding | 0.083 |
+| Collection preparation | 0.445 |
+| Collection forward and action selection | 0.847 |
+| Learner forward and loss | 0.945 |
+| Learner backward and gradient clipping | 0.923 |
+| Active update | 3.614 |

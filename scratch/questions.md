@@ -90,3 +90,31 @@ preview selected the complete card and conformance suites, which are
 deferred to CI under the implementation step's local test scope. This pass
 has no full verifier receipt. The L4 timing and playing-strength result
 remain open.
+
+## Pass 3 experiment choices and local checks
+
+Started at `c5bd7ff8bf7aefa0b330d00d7df7a19aacc84082`. The experiment
+freezes the panel, prediction, and active-time rule at `8281f3574`. It
+uses single-run RunPod L4 rentals through `mtg344-l4`, with 3.5 hours
+per medium arm. The score prediction is a 55% mean across the two
+paired seeds. Each equal-time comparison uses the smaller u400 time as
+the shared budget. The faster arm keeps its u400 checkpoint and the
+other uses its latest checkpoint within that budget.
+
+The scorer resolved all 64 pairs from the real pool corpus. Their 128
+seats had zero native deck identities in the 134-deck training roster
+and 30 main-deck card names absent from its main decks. The verifier
+passed all 221 checks in 59.55 s after rebuilding stale native artifacts.
+The public API check, package boundaries (51 passed, one skipped), and
+targeted training checks (three passed, CUDA skipped) passed. A local
+two-stream CPU smoke reached u10 in 58.05 active seconds and reopened the
+checkpoint. All four legs of deal 40900 passed Command replay. The
+Etude report rendered from the CPU smoke records.
+
+The shared launcher database requires Etude 0.5.3. Launcher operations
+used that client through a temporary uv overlay. Training and the local
+smoke used the locked 0.5.1 environment. The shared SSH launcher needed
+the Doppler provider and storage settings for its individual commands.
+The first admission failed before acquiring a machine because the R2
+grant token was absent from the command environment. Supplying it
+allowed the same frozen smoke to start.
