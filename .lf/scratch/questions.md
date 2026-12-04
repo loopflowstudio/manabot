@@ -71,3 +71,7 @@ managed worker when reporting the selected device.
   `_BenchRuntime`. Preserve that path until realignment decides how the jobs
   keep their fused Adam, compiled-forward, and SDPA receipt behavior. The
   update and save-admission refactor can stand on its own.
+
+## From review 3 (branch at 47ed419561)
+
+- **Aligned-bf16 bench arms stay runnable at HEAD (made for review, reversible).** `experiments/tla_aligned_bf16.py` builds its learner in a `patch.object(self_play_module, "Learner", build)` scope that passes `fused_adam`/`compile_forward` and attaches the SDPA receipt; the backend wrappers go. Alternative: pin the bench stage to `19cf5408d24b` and make `train` a plain `self_play` call.
