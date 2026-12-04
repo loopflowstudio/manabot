@@ -1,52 +1,45 @@
-<h1>MTG-726 concept review 3: the built play permissions</h1>
+<h1>MTG-726 concept review 4: play permissions after Pass 5</h1>
 
 <p><strong>Area taken.</strong> Everything that lets a card be played other than as an ordinary hand play, as it
-stands at <code>261b321b5</code> against <code>main</code>: what a card author writes
-(<code>PlayTerms</code>, <code>StaticPlay</code>, the keyword statics), what the engine keeps
-(<code>PlayGrant</code>, the board's <code>play_permissions</code>), the route an action names, the offer a player
-or policy sees, plus the two small unifications (maximum hand size, linked-exile card types). The use is the
-card-coverage swarm authoring HOB 4 and FIN 6 on it, and self-play and Academy reading the offers. All four
-passes are built, so this is a review of the whole change, not of the last pass.</p>
+stands at <code>62d59acebf</code> against <code>main</code>: what a card author writes (<code>PlayTerms</code>,
+<code>StaticPlay</code>, the keyword statics), what the engine keeps (<code>PlayGrant</code>, the board's
+<code>play_permissions</code>), the route an action names, the offer a player or policy sees, and the two small
+unifications (maximum hand size, linked-exile card types). The use is the card-coverage swarm authoring HOB 4 and
+FIN 6 on it, and self-play and Academy reading the offers. Pass 5 added a rules variant
+(<code>PlayCost::OwnManaCost</code>) and reshaped the evaluator's calls, so this is a fresh pass over the whole
+change, not only that pass.</p>
 
-<p><strong>Verdict.</strong> The concepts line up. All six review targets hold on the code, each with a directed
-test. Two things are left, both small and both in this work: one rules question is still answered by a field that
-means something else (finding 1), and the "one evaluator" resolves the same permission five or more times per
-offer, cloning it each time (finding 2). Review also owns two evidence calls from Pass 4; both are answered
-under <a href="#evidence">Evidence calls</a>.</p>
+<p><strong>Verdict.</strong> The concepts line up, and all three review targets hold on the code. Nothing is left
+that this Task should build. One residue of Pass 5 is on the page as a choice (finding 1, recommended: leave it),
+and the engine budget still waits on CI because the branch has no pull request yet.</p>
 
 <h2>Review targets from the plan</h2>
 
 <table>
 <thead><tr><th>#</th><th>Target</th><th>Status</th><th>What I saw</th></tr></thead>
 <tbody>
-<tr><td>1</td><td>No static without a scope, no grant without a duration</td><td>met</td>
-<td><code>PlayScope</code> and <code>PlayDuration</code> derive no <code>Default</code> and have no
-<code>Exact</code> / <code>WhileActive</code>. <code>StaticPlay::new(from, terms)</code> requires the scope;
-<code>Effect::GrantPlay</code> and <code>Effect::ExileLinked</code> carry <code>until</code> +
-<code>terms</code>.</td></tr>
-<tr><td>2</td><td>Keywords stay authored; <code>play_permission()</code> is the evaluator's only reader; granted
-flashback reads <code>LeaveStack::Exile</code> and is built by <code>PlayTerms::flashback</code></td><td>met</td>
-<td>The only other readers of <code>StaticAbility::Flashback</code> / <code>Disturb</code> are function-zone
-classification (<code>functioning_abilities.rs:123</code>) and a face query (<code>card.rs:2662</code>). No card
-spells <code>LeaveStack::Exile</code> by hand; Recoup, Sphinx, Stingcaster and both Iroh statics call
-<code>PlayTerms::flashback</code>. See finding 1 for where the reading went one step too far.</td></tr>
-<tr><td>3</td><td>Spent record and pending cast survive a source leaving</td><td>met</td>
-<td><code>muldrothas_spent_permission_survives_vizier_leaving</code> (<code>fdn.rs:10348</code>) and
-<code>omniscience_cast_survives_sacrificing_its_permission_source</code> (<code>fra.rs:10551</code>). The route
-names source object + slot; the pending cast copies <code>free</code>, <code>leave_stack</code>,
-<code>limited_route</code>, <code>from_prepared</code>.</td></tr>
-<tr><td>4</td><td>One max-hand-size spelling</td><td>met</td>
-<td><code>Modification::MaxHandSize(Set | Adjust | Unlimited)</code>; the four old variants survive only in
-<code>token_renames.rs</code>. Six cards migrated.</td></tr>
-<tr><td>5</td><td><code>play_route_code</code> by the table, with a catalog-wide test</td><td>met</td>
-<td><code>PlayPermission::code</code> matches §2. <code>catalog_play_route_codes_follow_scope_and_keyword</code>
-panics on any unclassified shape and requires a witness for codes 2–5 and 7–12.</td></tr>
-<tr><td>6</td><td>One offer per distinct cast; no collection-time dedupe</td><td>met</td>
-<td><code>omnipresence_and_omniscience_share_one_free_cast_offer</code>,
-<code>vizier_and_hakoda_share_one_cast_offer_for_the_top_ally</code>,
-<code>iroh_combines_only_equal_flashback_casts</code>,
-<code>vizier_and_cemetery_illuminator_keep_separate_unlimited_and_once_per_turn_offers</code>.
-<code>statics.rs:778</code> pushes every entry.</td></tr>
+<tr><td>1</td><td>Alternative cost is a cost fact</td><td>met</td>
+<td><code>PlayCost::OwnManaCost</code> and <code>is_alternative()</code> exist
+(<code>permission.rs:117-131</code>). Recoup, Sphinx of Forgotten Lore, Stingcaster Mage and Iroh's second static
+author <code>PlayTerms::flashback(PlayCost::OwnManaCost)</code>. The only two alternative-cost reads in
+<code>play.rs</code> (470, 1407) ask <code>terms.cost.is_alternative()</code>; the remaining
+<code>leave_stack</code> reads there copy or compare the departure and decide no legality.
+<code>blasphemous_edict_can_pay_its_alternative_when_exiled_on_departure</code> and
+<code>cleave_is_available_with_normal_cost_and_exile_on_departure</code> cast through an ordinary-cost grant that
+exiles; the second also shows Iroh alone still offers only the front face.
+<code>own_mana_cost_is_a_new_play_permission_token</code> pins the token as new, with no predecessor.</td></tr>
+<tr><td>2</td><td>One resolution per route per offer</td><td>met</td>
+<td><code>permitted_priority_casts</code> resolves once and hands the borrowed permission to
+<code>priority_cast_choices</code>, <code>permits_spell</code>, the mana cost, timing and alternative checks.
+<code>StaticPlaySource.ability</code> and <code>StaticAbility::PlayPermission</code> hold
+<code>Arc&lt;StaticPlay&gt;</code>, so the board shares the definition's allocation.
+<code>StaticAbility::play_scope()</code> answers <code>play_routes</code> without building terms. The
+<code>play-permissions</code> board is in <code>bench_states</code>; the plan records 209.6M instructions against
+222.8M for <code>38e7f5b3a</code>'s shape (−5.9%) and 75 allocations per scan against 322, with parity against
+<code>cae2b0cf2</code> byte-identical. See finding 1 for what the pass left beside it.</td></tr>
+<tr><td>3</td><td><code>RouteCast</code> says how to extend it</td><td>met</td>
+<td><code>play.rs:61</code>: "Include any non-mana part of a new <code>PlayCost</code> variant in this
+signature."</td></tr>
 </tbody>
 </table>
 
@@ -58,185 +51,137 @@ panics on any unclassified shape and requires a witness for codes 2–5 and 7–
 <tr><td>"You may play/cast X from there, like this"</td>
 <td><code>PlayTerms</code></td><td>yes</td><td></td></tr>
 <tr><td>A permanent's standing permission: where, who, how often</td>
-<td><code>StaticAbility::PlayPermission(StaticPlay)</code></td><td>yes</td><td></td></tr>
+<td><code>StaticAbility::PlayPermission(Arc&lt;StaticPlay&gt;)</code></td><td>yes</td><td></td></tr>
 <tr><td>"You may play that card this turn / while you control this"</td>
 <td><code>Effect::GrantPlay</code>, <code>Effect::ExileLinked</code> → <code>PlayGrant</code> on the exact
 object</td><td>yes</td><td></td></tr>
 <tr><td>Flashback, disturb, foretell printed on a card</td>
-<td>Keyword statics, expanded by <code>play_permission()</code></td><td>yes</td><td></td></tr>
-<tr><td>"Which way am I casting this?"</td>
-<td><code>PlayRoute</code> (4 variants), one offer per distinct <code>RouteCast</code></td><td>yes</td>
-<td><code>RouteCast</code> grew from four planned fields to eight by hand. Note 1.</td></tr>
+<td>Keyword statics, expanded by <code>play_permission()</code>; scope alone by <code>play_scope()</code></td>
+<td>yes</td><td></td></tr>
 <tr><td>"This is an alternative cost, so I can't also cleave it or pitch for it" (CR 118.9a)</td>
-<td><code>terms.cost != Normal</code> <em>or</em> <code>leave_stack == Exile</code></td><td><strong>no</strong></td>
-<td>One name for two ideas: where the card goes afterwards also answers what kind of cost was paid.
-Finding 1.</td></tr>
-<tr><td>A cost is locked in once announced (CR 601.2f)</td>
-<td>Four facts copied onto <code>CastChoices</code>; price fixed when payment starts</td><td>yes</td>
-<td>Cost, additional costs and waterbend are still looked up by route until pricing. Holds because pricing
-precedes any payment that can remove the source; the Omniscience test covers it.</td></tr>
+<td><code>PlayCost::is_alternative()</code></td><td>yes</td>
+<td>Was the one "no" of review 3. The cost now says it; the departure only says where the card goes.</td></tr>
+<tr><td>"Flashback cost equal to its mana cost"</td>
+<td><code>PlayCost::OwnManaCost</code> inside <code>PlayTerms::flashback</code></td><td>yes</td>
+<td>Same shape as the reference engines; see below.</td></tr>
+<tr><td>"Which way am I casting this?"</td>
+<td><code>PlayRoute</code> (4 variants), one offer per distinct <code>RouteCast</code></td><td>yes</td><td></td></tr>
+<tr><td>The cast I chose, being priced and paid</td>
+<td><code>CastChoices</code> (copyable facts + route), with terms looked up again by route</td><td>partly</td>
+<td>Four questions now have two names each, one taking the permission and one finding it. Finding 1.</td></tr>
 <tr><td>"Once each turn" from this permanent</td>
-<td><code>PlayLimit</code> + <code>CastPermissions.spent_types</code> keyed by route</td><td>yes</td>
-<td>The field name is from when only Muldrotha's per-type record lived there. Note 3.</td></tr>
+<td><code>PlayLimit</code> + <code>CastPermissions.spent_types</code></td><td>yes</td>
+<td>Field name is from when only Muldrotha's record lived there. Note 2.</td></tr>
 <tr><td>The kind of way, as a policy sees it (<code>play_route</code> 1..12) and as a person reads it</td>
-<td><code>PlayPermission::code</code> and the label match in <code>action.rs:155-205</code></td><td>partly</td>
-<td>Two classifications of the same shapes. Outputs are frozen and both are total. Note 2.</td></tr>
-<tr><td>Casting during resolution ("you may cast it without paying")</td>
+<td><code>PlayPermission::code</code> and the label match in <code>action.rs:145-204</code></td><td>partly</td>
+<td>Two classifications of the same shapes; outputs frozen, both total. Deferred in the plan; unchanged.</td></tr>
+<tr><td>Casting during resolution</td>
 <td><code>Effect::MayCast(CastWindow)</code>, sharing <code>LeaveStack</code></td><td>partly, by decision</td>
-<td><code>CastWindow.free: bool</code> stays until a resolution cast needs another cost (question 2b of review 1).
-HOB 4's resolution-time casts land here, not on <code>PlayTerms</code>.</td></tr>
-<tr><td>Maximum hand size</td><td><code>Modification::MaxHandSize</code>, folded in timestamp order</td><td>yes</td><td></td></tr>
+<td><code>CastWindow.free: bool</code> stays until a resolution cast needs another cost.</td></tr>
+<tr><td>Maximum hand size</td><td><code>Modification::MaxHandSize</code></td><td>yes</td><td></td></tr>
 <tr><td>Card types among the cards exiled with this</td><td><code>Game::linked_exiled_card_types</code></td><td>yes</td><td></td></tr>
 </tbody>
 </table>
 
-<h2>The biggest mismatch: "is this an alternative cost" is asked of the stack departure</h2>
+<h2>The new variant against the reference engines</h2>
 
-<p>Review 2 settled that <em>on the wire</em> a granted "flashback" means its consequence: exiled when it leaves
-the stack. That reading is right for <code>CastPermissionData.flashback</code>, code 5 and the "with granted
-flashback" label. The build also uses it for two legality questions, where it stands in for a different fact.
-Recoup, Sphinx of Forgotten Lore, Stingcaster Mage and Iroh's second static are authored
-<code>PlayTerms::flashback(PlayCost::Normal)</code>. A flashback cost equal to the mana cost is still an
-alternative cost (CR 702.34a), so the engine has to refuse cleave and other alternatives. With the cost spelled
-<code>Normal</code>, the only place left to learn that is the departure:</p>
+<p><code>OwnManaCost</code> is the one rules type Pass 5 added. All three engines hold the same fact in the same
+place, on the cost of a flashback cast rather than on what happens afterwards:</p>
+<ul>
+<li><strong>Phase</strong> grants <code>Keyword::Flashback(FlashbackCost::Mana(ManaCost::SelfManaCost))</code>
+(<code>crates/engine/src/game/casting.rs</code>) and casts it as <code>CastingVariant::Flashback</code>, an
+alternative that closes the other keyword alternatives.</li>
+<li><strong>Forge</strong> scripts Snapcaster Mage as <code>KW$ Flashback</code> with no cost, which
+<code>CardFactoryUtil</code> reads as the card's mana cost paid as the flashback alternative.</li>
+<li><strong>XMage</strong> uses <code>GainFlashbackTargetEffect</code>, which adds a
+<code>FlashbackAbility</code> at the card's mana cost in <code>SpellAbilityCastMode.FLASHBACK</code>.</li>
+</ul>
+<p>None of them has a separate "exiled on departure, ordinary cost" permission to compare with the two new tests;
+that case comes from CR 702.133a (jump-start) and is exercised here through a hand-built grant, which is the
+right size until a card needs it.</p>
 
-<lf-file path="managym/src/flow/play.rs" lines="460-465"></lf-file>
-<lf-file path="managym/src/flow/play.rs" lines="1352-1364"></lf-file>
+<h2>The biggest remaining mismatch: a chosen cast finds its terms again</h2>
 
-<p>The base asked a boolean named <code>flashback</code>; the branch removed the name and kept the question. It
-is right for every card in the catalog today. It is wrong as a model in both directions: a permission that pays
-the ordinary cost and exiles on departure (jump-start, CR 702.133a, which is an additional cost and may be
-combined with an alternative one) would be refused its alternatives, and an at-mana-cost alternative that does
-not exile cannot be written.</p>
+<p>Pass 5 made the offer scan resolve once by splitting each question in two: a private form that takes the
+resolved permission, and the old form that looks it up by route and calls the private one.</p>
+
+<lf-diff path="managym/src/flow/play.rs" lines="684-715"></lf-diff>
+
+<p>The pairs are <code>cast_choices</code> / <code>priority_cast_choices</code>,
+<code>casting_mana_cost</code> / <code>…_with_permission</code>,
+<code>alternative_cost_available</code> / <code>…_with_permission</code> and
+<code>has_instant_timing</code> / <code>…_with_flash</code>. Once an offer is chosen, or priced for
+affordability, the route is looked up again at six sites (<code>play.rs</code> 691, 738, 888, 1396, 1512;
+<code>statics.rs</code> 2142). The lookups are cheap now for a static (a scan and a count bump) and a grant (a
+borrow); a keyword route still builds its terms each time.</p>
 
 <lf-component name="before-after">
 <div slot="before">
-<p><strong>As built.</strong> The cost says "normal"; the departure says "alternative".</p>
-<pre><code>// tla.rs, Iroh (other instants and sorceries)
-..PlayTerms::flashback(PlayCost::Normal)
-
-// play.rs:464
-profile != SpellProfile::Cleaved
-    || terms.cost == PlayCost::Normal
-        &amp;&amp; terms.leave_stack != LeaveStack::Exile
-
-// play.rs:1357
-if cast.free
-    || cast.leave_stack == LeaveStack::Exile
-    || permission.terms.cost != PlayCost::Normal</code></pre>
+<p><strong>As built.</strong> The cast is a copyable record; each question re-reads the route.</p>
+<pre><code>fn casting_mana_cost(&amp;self, object, cast)
+    -> Option&lt;ManaCost&gt; {
+    let permission = cast.route.and_then(|route|
+        self.resolve_play_permission(object, route));
+    self.casting_mana_cost_with_permission(
+        object, cast, permission.as_ref())
+}
+// + the same wrapper for alternatives,
+//   timing and cast_choices</code></pre>
 </div>
 <div slot="after">
-<p><strong>Proposed.</strong> The cost says what it is; the departure only says where the card goes.</p>
-<pre><code>pub enum PlayCost {
-    Normal,                // the spell's own costs; its
-                           // alternatives stay available
-    WithoutPayingManaCost,
-    Mana(ManaCost),
-    /// An alternative cost equal to the card's mana
-    /// cost ("flashback cost equal to its mana cost").
-    OwnManaCost,
-    WaterbendManaValue,
-    Foretell,
+<p><strong>Possible, not recommended now.</strong> One resolved view carried through pricing.</p>
+<pre><code>struct OfferedCast&lt;'a&gt; {
+    choices: CastChoices,
+    permission: Option&lt;PlayPermission&lt;'a&gt;&gt;,
 }
-impl PlayCost {
-    pub fn is_alternative(&amp;self) -> bool {
-        *self != Self::Normal
-    }
-}
-
-// Recoup, Sphinx, Stingcaster, Iroh
-..PlayTerms::flashback(PlayCost::OwnManaCost)
-
-// play.rs:464
-profile != SpellProfile::Cleaved
-    || !terms.cost.is_alternative()
-
-// play.rs:1357
-if cast.free || permission.terms.cost.is_alternative()</code></pre>
+// casting_mana_cost, alternative_cost_available,
+// has_instant_timing, spell_cost_branches and
+// can_pay_cast take &amp;OfferedCast; the four
+// wrappers and six lookups go.</code></pre>
 </div>
 </lf-component>
 
-<p><strong>Normal path.</strong> A <code>{1}{R}</code> flashback sorcery under Iroh: the self-card route resolves
-<code>Mana({1}{R})</code>, Iroh's resolves <code>OwnManaCost</code> to <code>{1}{R}</code>; both are alternatives
-with equal mana, extras and departure, so target 6 still gives one offer. Vizier and Hakoda stay
-<code>Normal</code> and stay one offer. <strong>Likely failure.</strong> A cleave card in the graveyard under
-Iroh: refused cleave today through the departure, refused after through the cost; same answer, one reader.
-<strong>What changes on purpose.</strong> One new program token (<code>OwnManaCost</code>) on four cards, inside
-the pinned-pilot break this Task already declares; no offer, label, route code or wire field moves.
-<code>RouteCast.alternative_cost</code> keeps working unchanged.</p>
+<p><strong>Normal path.</strong> A flashback sorcery under Iroh: one resolution admits both routes and compares
+them; paying the chosen one resolves again per question and gets the same terms, because nothing between offer and
+pricing changes the board. <strong>Likely failure.</strong> The route's source leaves while paying (Omniscience
+sacrificed): price is fixed before payment and the four copied facts cover the rest; the existing test holds.
+<strong>Why it stays.</strong> The view would thread a lifetime through <code>can_pay_cast</code>, the payment
+search, mana preview, Scene and the observation encoder, all of which hold a <code>Copy</code>
+<code>CastChoices</code> today. The measured board already dropped; the change would be justified by a profile,
+not by this page.</p>
 
 <h2>Findings</h2>
 
-<lf-component name="decision" id="f1" title="1. An alternative cost is named by the cost, not by the stack departure" recommendation="Fix here">
-<p>This work. Add <code>PlayCost::OwnManaCost</code> and <code>PlayCost::is_alternative()</code>; author the four
-granted-flashback cards with it; drop the two <code>leave_stack</code> reads in <code>play.rs</code> (464, 1359).
-Classify the token in <code>token_renames.rs</code> with the rest of the declared break. <em>Passed over:</em> a
-<code>keyword</code> on authored grants (review 2's Option B, still deferred: it names the mechanic, where the
-rules only need the cost kind); leaving it until jump-start lands, which leaves the branch having replaced a
-truthful boolean with an inference. Hard to undo once shipped only in that the token joins the vocabulary.</p>
-</lf-component>
-
-<lf-component name="decision" id="f2" title="2. Resolve a route's permission once per offer, without cloning it" recommendation="Fix here">
-<p>This work. <code>resolve_play_permission</code> is the one evaluator, and one offer calls it at least five
-times: <code>cast_choices</code>, <code>permits_spell</code>, the <code>RouteCast</code> signature,
-<code>casting_mana_cost</code> and <code>alternative_cost_available</code>. For a static route each call scans
-both seats' <code>play_permissions</code> and clones the whole <code>StaticPlay</code> (predicate, costs); for a
-keyword route each call builds a fresh <code>StaticPlay</code> from the keyword. <code>play_routes</code> also
-expands every static of every card the player owns in the zone just to compare its scope.</p>
-<lf-file path="managym/src/flow/cast_permission.rs" lines="662-698"></lf-file>
-<lf-diff path="managym/src/flow/play.rs" lines="524-562"></lf-diff>
-<p>Pass 4 measured +0.54% (steps) and +2.15% (search) retired instructions against the synced base on decks with
-few permissions; a board with Omniscience, Vizier and Muldrotha and a full graveyard pays this per card, per
-face, per priority scan. The simpler shape: <code>permitted_priority_casts</code> resolves each route once and
-hands <code>&amp;PlayPermission</code> to <code>cast_choices</code>, <code>permits_spell</code> and the signature;
-<code>StaticPlaySource.ability</code> is an <code>Arc&lt;StaticPlay&gt;</code> (the board is already shared as an
-<code>Arc</code>) so resolution borrows or bumps a count; and a scope-only accessor answers
-<code>play_routes</code>' keyword test without building terms. No behavior changes. I did not attribute the
-measured instructions to these calls; that needs a profile. A <code>bench_states</code> board with several
-permission permanents is the way to see it and keep it.</p>
+<lf-component name="decision" id="f1" title="1. Four questions carry two names so the offer scan resolves once" recommendation="Drop">
+<p>Not this work. The diff added the wrappers, so the plan's rule would normally make it a fix here; the reason to
+leave it is that the fix is a signature change across payment, preview, Scene and observation for a cost the
+<code>play-permissions</code> board no longer shows. Revisit when a non-mana <code>PlayCost</code> lands (HOB 4's
+life equal to mana value): pricing will then read more of the terms than mana, and the resolved view will have a
+second reason to exist. <em>Passed over:</em> collapsing now (question 1b).</p>
 </lf-component>
 
 <h3>Notes (not fixes)</h3>
 <ol>
-<li><strong><code>RouteCast</code> is a hand-kept list.</strong> It compares resolved mana, additional costs,
-spending, departure, waterbend, timing, alternative availability and flash surcharge. A future
-<code>PlayCost</code> that is not mana (HOB 4's life equal to mana value) resolves to <code>{0}</code> and would
-compare equal to a free cast unless the variant also enters the signature. Speculative today: no such static
-shares a scope with Omniscience. Whoever adds the variant adds the field; a comment on the struct saying so is
-enough.</li>
-<li><strong>Codes and labels classify the same shapes twice</strong> (<code>PlayPermission::code</code>,
-<code>action.rs:155-205</code>). Both outputs are frozen and both fall through to a sensible default for a new
-shape (code 7 / 12, "from graveyard"). Not worth a shared enum until a third reader appears.</li>
-<li><strong>Two stale names in <code>CastPermissions</code>.</strong> <code>spent_types</code> now records every
-limited route (Cemetery Illuminator too), and <code>grants</code> is serialized as <code>exile_grants</code> to
-keep a digest that hash version 42 moved anyway. Rename with finding 1 if the files are open; otherwise leave.</li>
-<li><strong>Authoring got longer for the plain cases</strong> (Hakoda: 6 lines to 9; Iroh: 1 line to 26). That is
-the price of one vocabulary and the swarm reads <code>managym/cards/AGENTS.md</code>. No constructor helpers
-until HOB 4 / FIN 6 show which shapes repeat.</li>
+<li><strong>Curated instructions rose 0.37% (steps) and 0.60% (search) from Pass 4 to Pass 5</strong> while the
+permission board fell 5.9%. I did not attribute it; the curated decks have few permissions, so it is not the
+lookups finding 1 describes. Total is +3.38% / +3.62% against the budget reference, inside the 10% gate. The
+branch has no pull request, so the same-runner Engine Budget has not run; it decides.</li>
+<li><strong>Stale names in <code>CastPermissions</code></strong> (<code>spent_types</code>,
+<code>grants</code> serialized as <code>exile_grants</code>). Pass 5 had the file open and left them. Renaming
+<code>spent_types</code> moves state digests and means a third recording of the receipts this Task has already
+recorded twice; leave them.</li>
+<li><strong><code>PlayPermission</code> names two things:</strong> the <code>StaticAbility</code> variant an
+author writes and the engine's private resolved view (<code>cast_permission.rs:136</code>, scope + keyword +
+limit + terms). The view is <code>pub(super)</code> and the variant is a token, so nobody outside
+<code>flow</code> meets both. Rename the view if finding 1 is ever taken up.</li>
+<li><strong><code>origin/main</code> is one commit ahead</strong> (torch compile defaults); it touches nothing
+under <code>managym/src</code> or <code>managym/state</code>, so no parallel API moved.</li>
 </ol>
-
-<h2 id="evidence">Evidence calls Pass 4 left to review</h2>
-<ul>
-<li><strong>Offer labels against the original base.</strong> The "match base <code>b394e5e27</code> on every
-offer label" criterion fails only on <code>SelectCard</code> → <code>Select &lt;card name&gt;</code>, which
-arrived from <code>main</code> in <code>cae2b0cf2</code>; traces against that synced base are byte-identical
-across 600 games and 128,479 decisions. The criterion is met in substance. The plan's "Done when" should name
-the synced base.</li>
-<li><strong>Engine budget.</strong> Digests are exact. Local wall-clock was taken at a host load of 115–182 and
-is not evidence either way; instructions are +3.00% against the budget reference, inside the 10% gate. CI's
-Engine Budget run decides. Finding 2 is the place to recover it if it does not pass.</li>
-</ul>
 
 <h2>Questions</h2>
 
-<div data-choice="q1" data-label="1. Alternative cost on granted flashback">
-<p>1. Finding 1: name the at-mana-cost alternative on <code>PlayCost</code>?</p>
-<button data-value="1a">1a. Yes, <code>PlayCost::OwnManaCost</code> in this Task (recommended)</button>
-<button data-value="1b">1b. No, keep reading <code>LeaveStack::Exile</code>; revisit with jump-start</button>
-</div>
-
-<div data-choice="q2" data-label="2. Resolve once">
-<p>2. Finding 2: resolve each route's permission once in this Task?</p>
-<button data-value="2a">2a. Yes, here (recommended)</button>
-<button data-value="2b">2b. Only if CI's Engine Budget fails</button>
+<div data-choice="q1" data-label="1. Paired pricing queries">
+<p>1. Finding 1: carry one resolved view through pricing, removing the four wrapper pairs?</p>
+<button data-value="1a">1a. Leave it; revisit with the first non-mana <code>PlayCost</code> (recommended)</button>
+<button data-value="1b">1b. Collapse in this Task before publishing</button>
 </div>
