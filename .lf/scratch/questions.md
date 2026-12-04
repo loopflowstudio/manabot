@@ -1,5 +1,18 @@
-The first five-hour rental ended at update 169 for both arms. Use the frozen training declaration's hours argument to allow up to 12 cumulative hours on resume, keeping the same seeds, target, per-run dollar limits, and $6 experiment limit. Prefer a shared L4 for each pair.
+# MTG-671 open questions
 
-Etude filled the third L4 slot with scalar 66902 while WDL 66902 awaited a separate machine. Hold that pair until the first rental ends so that the throughput comparison uses shared hardware and concurrent load.
+- **CR 601.2g/h payment order (needs a person).** The engine offers one interleaved
+  payment decision and withholds a delve exile until a graveyard-reading mana ability
+  is tapped. Following the rules' order (activate mana abilities, then pay) would remove
+  delve-vs-mana coupling but changes the payment action space, replay digests and
+  Academy's payment panel. Taken: leave as is (2a). Alternative: file a Task to study it.
+- **One read set vs. direct/characteristic split (reversible).** Taken: one read set;
+  Teval + Theorix runs a ≤ generic+1 state coupled search. Revisit if `bench_steps` shows it.
 
-The owned evaluator disconnected during Etude's first update-200 pass. Its frozen source and calibration diagnostic were prepared under /var/folders/9y/l3mpfvy16wg4yfxlrv7l72000000gp/T/mtg669-eval.ogTWy41BXd on mini-heart.local (mini-r2). On recovery, inspect the existing eval process and local Etude records before retrying any matches. The last progress line showed 2/160 FDN deal matches. R2 held zero evaluation runs. Reconcile both seed 66901 resumes' final costs and the seed 66902 placement before using the remaining $6 experiment allowance.
+- The shared read slice uses a graveyard-and-exile revision so an exile-only
+  zone move refreshes a layer that counts exiled cards.
+- The catalog guard checks registered definitions and their inset spells.
+  Catalog registration supplies the back faces, meld results, tokens and emblems.
+- The ten-Forest regression treats 155 visited states as an upper bound so a
+  cheaper search can pass. Its payable and unpayable controls cover legality.
+- The classifier returns `None` for settled statics. A retained static may
+  have an empty read set, so the catalog guard still checks it.
