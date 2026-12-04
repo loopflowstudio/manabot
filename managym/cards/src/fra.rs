@@ -8,9 +8,9 @@ use managym_state::{
         Ability, Actor, Aggregate, AttackSize, AttackedKind, CompareOp, Condition, DamageKind,
         DamageRecipientFilter, DelayedEvent, DelayedExpiry, DelayedFrequency, Effect, EffectValue,
         Except, HistoryTurn, KeywordAction, LibraryEnd, LinkedChooser, LinkedExile, LinkedGrant,
-        ObjectOwnership, ObjectProperty, ObjectSelector, PaymentCost, Per, PlayWindow,
-        PlayerQuantity, PlayerSelector, Scope, SpellTargetFilter, SpellTargetQuantifier,
-        TargetRequirement, TargetSpec, TriggerCondition, TriggerSubject, TurnStep,
+        ObjectProperty, ObjectSelector, PaymentCost, Per, PlayWindow, PlayerQuantity,
+        PlayerSelector, Scope, SpellTargetFilter, SpellTargetQuantifier, TargetRequirement,
+        TargetSpec, TriggerCondition, TriggerSubject, TurnStep, Whose,
     },
     card::{
         ActivatedAbilityDefinition, ActivationRestrictions, ActivationZone, AdditionalCost,
@@ -2232,7 +2232,7 @@ fn ajani_unrelenting() -> CardDefinition {
                             of: Scope::BATTLEFIELD,
                             predicate: CardPredicate::creature(),
                             except: Some(Except::Matching {
-                                ownership: ObjectOwnership::controlled_by(Actor::You),
+                                whose: Whose::controlled_by(Actor::You),
                                 predicate: Box::new(CardPredicate {
                                     token: true,
                                     ..Default::default()
@@ -4488,7 +4488,7 @@ fn kindred_judgment() -> CardDefinition {
                         of: Scope::BATTLEFIELD,
                         predicate: CardPredicate::creature(),
                         except: Some(Except::Matching {
-                            ownership: ObjectOwnership::controlled_by(Actor::AnyPlayer),
+                            whose: Whose::ANY,
                             predicate: Box::new(
                                 CardPredicate::default().with_source(SourceRelation::ChosenSubtype),
                             ),

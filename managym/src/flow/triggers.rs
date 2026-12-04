@@ -3458,12 +3458,12 @@ impl Game {
             }
             TriggerSubject::This => is_source,
             TriggerSubject::Matching {
-                ownership,
+                whose,
                 predicate,
                 another,
             } => {
                 source_was_on_battlefield
-                    && ownership.matches(source_controller, moved_controller, || {
+                    && whose.matches(source_controller, moved_controller, || {
                         lki.map(|lki| lki.owner).or_else(|| {
                             self.state
                                 .objects
@@ -3523,7 +3523,7 @@ impl Game {
             }
             TriggerSubject::This => damage_source == source_object,
             TriggerSubject::Matching {
-                ownership,
+                whose,
                 predicate,
                 another,
             } => {
@@ -3531,7 +3531,7 @@ impl Game {
                     && self
                         .source_controller(damage_source)
                         .is_some_and(|controller| {
-                            ownership.matches(source_controller, controller, || {
+                            whose.matches(source_controller, controller, || {
                                 self.object_lki(damage_source)
                                     .map(|lki| lki.owner)
                                     .or_else(|| {
@@ -3595,11 +3595,11 @@ impl Game {
         };
         match subject {
             TriggerSubject::Matching {
-                ownership,
+                whose,
                 predicate,
                 another,
             } => {
-                ownership.matches(source_controller, lki.controller, || Some(lki.owner))
+                whose.matches(source_controller, lki.controller, || Some(lki.owner))
                     && !(*another && lki.object == source_object)
                     && self.lki_matches_predicate(lki, predicate, Asker::Source(source_object))
             }
@@ -3642,11 +3642,11 @@ impl Game {
                     == Some(permanent_id)
             }
             TriggerSubject::Matching {
-                ownership,
+                whose,
                 predicate,
                 another,
             } => {
-                ownership.matches(source_controller, permanent.controller, || {
+                whose.matches(source_controller, permanent.controller, || {
                     Some(self.state[permanent.object].owner)
                 }) && !(*another && permanent.object == source_object)
                     && self.permanent_matches_predicate(

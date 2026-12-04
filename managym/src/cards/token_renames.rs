@@ -14,7 +14,7 @@ pub const TOKENS: &[(TokenKind, &str, Option<&str>)] = &[
     (Variant, "Scene::PlayerFact::KnownLibrary", None),
     // Cleanup is already represented by the Scene Turn step.
     (Variant, "Rule::CleanupDiscard", None),
-    // Permanent scopes now encode their ownership and controller independently.
+    // Permanent scopes encode owner and controller independently with Whose.
     (Variant, "Scope::Battlefield", None),
     (Variant, "Scope::YouControl", None),
     (Variant, "Scope::OpponentsControl", None),

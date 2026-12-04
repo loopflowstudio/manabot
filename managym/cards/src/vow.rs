@@ -3,10 +3,10 @@ use managym_state::{
     ability::{
         Ability, Actor, Aggregate, AttackSize, AttackedKind, CompareOp, Condition, DamageKind,
         DamageRecipientFilter, DayNight, DelayedEvent, DelayedExpiry, DelayedFrequency, Effect,
-        EffectValue, Except, LibraryEnd, LinkedExile, Modes, ObjectOwnership, ObjectProperty,
-        ObjectSelector, PaymentCost, Per, PlayWindow, PlayerQuantity, PlayerSelector, Scope,
-        SpellTargetFilter, TargetRelation, TargetRequirement, TargetSpec, TriggerCondition,
-        TriggerSubject, TurnCount, TurnStep,
+        EffectValue, Except, LibraryEnd, LinkedExile, Modes, ObjectProperty, ObjectSelector,
+        PaymentCost, Per, PlayWindow, PlayerQuantity, PlayerSelector, Scope, SpellTargetFilter,
+        TargetRelation, TargetRequirement, TargetSpec, TriggerCondition, TriggerSubject, TurnCount,
+        TurnStep, Whose,
     },
     card::{
         ActivatedAbilityDefinition, ActivationRestrictions, ActivationZone, AdditionalCost,
@@ -7039,7 +7039,7 @@ fn hullbreaker_horror() -> CardDefinition {
                     unchosen: false,
                     modes: vec![
                         vec![Effect::return_to_hand(ObjectSelector::Target(
-                            TargetSpec { ownership: ObjectOwnership::controlled_by(Actor::Opponent), ..TargetSpec::spell() },
+                            TargetSpec { whose: Whose::controlled_by(Actor::Opponent), ..TargetSpec::spell() },
                         ))],
                         vec![Effect::return_to_hand(ObjectSelector::Target(
                             TargetSpec::permanent(CardPredicate::nonland()),

@@ -13,8 +13,8 @@ use crate::{
     },
     state::{
         ability::{
-            Actor, Aggregate, Effect, EffectValue, ObjectOwnership, ObjectProperty, ObjectSelector,
-            PlayerSelector, Scope, TargetRequirement, TargetSpec, TriggerSubject,
+            Actor, Aggregate, Effect, EffectValue, ObjectProperty, ObjectSelector, PlayerSelector,
+            Scope, TargetRequirement, TargetSpec, TriggerSubject, Whose,
         },
         card::{Keyword, Keywords},
         effect::{EffectDuration, Modification},
@@ -340,11 +340,11 @@ fn cross_zone_targets_distinguish_owner_and_controller_without_duplicate_offers(
 
     let zones = ZoneSet::of(&[ZoneType::Battlefield, ZoneType::Graveyard]);
     let owned = TargetSpec {
-        ownership: ObjectOwnership::owned_by(Actor::You),
+        whose: Whose::owned_by(Actor::You),
         ..TargetSpec::objects(zones, CardPredicate::creature())
     };
     let controlled = TargetSpec {
-        ownership: ObjectOwnership::controlled_by(Actor::You),
+        whose: Whose::controlled_by(Actor::You),
         ..TargetSpec::objects(zones, CardPredicate::creature())
     };
     let shared = TargetSpec::any_of(vec![owned.clone(), controlled.clone()]);
@@ -382,18 +382,18 @@ fn ownership_restrictions_agree_across_targets_scopes_and_trigger_subjects() {
         .unwrap();
     let source = game.permanent_object(source).unwrap();
     let departed = game.permanent_object(stolen).unwrap();
-    let ownership = ObjectOwnership {
+    let whose = Whose {
         owned_by: Actor::You,
         controlled_by: Actor::Opponent,
     };
     let predicate = CardPredicate::creature();
     let target = TargetSpec {
-        ownership,
+        whose,
         ..TargetSpec::permanent(predicate.clone())
     };
-    let count = ObjectSelector::each(Scope::Permanents(ownership), predicate.clone()).count();
+    let count = ObjectSelector::each(Scope::Permanents(whose), predicate.clone()).count();
     let subject = TriggerSubject::Matching {
-        ownership,
+        whose,
         predicate: Box::new(predicate),
         another: false,
     };

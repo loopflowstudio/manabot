@@ -77,10 +77,10 @@ use managym::{
             Ability, Actor, Aggregate, AttackSize, CastFrom, CastManaValue, CastWindow, Condition,
             DamageKind, DamageRecipientFilter, DayNight, DelayedEvent, DelayedExpiry,
             DelayedFrequency, Effect, EffectValue, Except, KeywordAction, LinkedChooser,
-            LinkedExile, LinkedGrant, ObjectOwnership, ObjectProperty, ObjectSelector, PaymentCost,
-            Per, PlayWindow, PlayerQuantity, PlayerSelector, Scope, SpellTargetFilter,
-            SpellTargetQuantifier, TargetRelation, TargetRequirement, TargetSpec, TriggerCondition,
-            TriggerSubject, TurnCount, TurnStep,
+            LinkedExile, LinkedGrant, ObjectProperty, ObjectSelector, PaymentCost, Per, PlayWindow,
+            PlayerQuantity, PlayerSelector, Scope, SpellTargetFilter, SpellTargetQuantifier,
+            TargetRelation, TargetRequirement, TargetSpec, TriggerCondition, TriggerSubject,
+            TurnCount, TurnStep, Whose,
         },
         card::{
             ActivatedAbilityDefinition, ActivationRestrictions, AdditionalCost, BlockRestriction,
@@ -2903,7 +2903,7 @@ fn every_trigger_event_parameter_reaches_the_learning_tokens() {
     }
 
     // Each controller and "another" combination has a distinct token stream.
-    // The unrestricted subject omits its default ownership restriction.
+    // The unrestricted subject omits its default restriction.
     let mut subjects: Vec<Vec<(TokenKind, i32)>> = Vec::new();
     for controlled_by in [Actor::You, Actor::Opponent, Actor::AnyPlayer] {
         for another in [false, true] {
@@ -2924,7 +2924,7 @@ fn every_trigger_event_parameter_reaches_the_learning_tokens() {
             }));
             let restricted = controlled_by != Actor::AnyPlayer;
             for (kind, name) in [
-                (TokenKind::Field, "ownership".to_string()),
+                (TokenKind::Field, "whose".to_string()),
                 (TokenKind::Field, "controlled_by".to_string()),
                 (TokenKind::Variant, format!("Actor::{controlled_by:?}")),
             ] {
@@ -3068,11 +3068,11 @@ fn every_continuous_effect_variant_reaches_the_learning_tokens() {
         Scope::TargetPlayerControls,
         Scope::ChosenPlayerControls,
         Scope::DamagedBySourceInCombat,
-        Scope::Permanents(ObjectOwnership {
+        Scope::Permanents(Whose {
             controlled_by: Actor::Opponent,
             owned_by: Actor::You,
         }),
-        Scope::Permanents(ObjectOwnership {
+        Scope::Permanents(Whose {
             controlled_by: Actor::You,
             owned_by: Actor::Opponent,
         }),
@@ -3086,7 +3086,7 @@ fn every_continuous_effect_variant_reaches_the_learning_tokens() {
         Some(Except::CreatedThisWay),
         Some(Except::Remembered),
         Some(Except::Matching {
-            ownership: ObjectOwnership::controlled_by(Actor::You),
+            whose: Whose::controlled_by(Actor::You),
             predicate: Box::new(CardPredicate {
                 token: true,
                 ..Default::default()

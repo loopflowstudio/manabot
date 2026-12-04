@@ -1318,7 +1318,7 @@ same value. Its program stores only `who` and `count` because `ThisTurn` and
   (`PutsCounters { who, kind, on }`). Object events name a `TriggerSubject`
   instead. `TriggerSubject::matching(Actor::Opponent, CardPredicate::creature(), false)`
   matches a creature an opponent controls. The subject uses the same
-  `ObjectOwnership` restriction as targeting and battlefield selectors.
+  `Whose` restriction as targeting and battlefield selectors.
   Object events include
   `Dies`, `Sacrificed`, `Attacks { subject, per, attackers }`, `Blocks { subject, per }`,
   `DealsCombatDamage { subject, to, per }` and
@@ -1551,7 +1551,7 @@ constructor for a common wording, such as
 `creature_you_control()`, `opponent()` or `spell_matching(predicate)`.
 
 Use one spec when the same predicate applies across zones. The clause's
-`ObjectOwnership` specifies the owner and controller relative to the source's
+`Whose` specifies the owner and controller relative to the source's
 controller. Both default to `Actor::AnyPlayer`. Trigger subjects and
 `Scope::Permanents` use the same restriction. For example, this clause includes
 a creature you own even after an opponent takes control of it.
@@ -1559,7 +1559,7 @@ a creature you own even after an opponent takes control of it.
 ```rust
 let owned_creature = TargetSpec {
     zones: ZoneSet::of(&[ZoneType::Battlefield, ZoneType::Graveyard]),
-    ownership: ObjectOwnership::owned_by(Actor::You),
+    whose: Whose::owned_by(Actor::You),
     predicate: CardPredicate::creature(),
     ..Default::default()
 };

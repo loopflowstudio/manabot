@@ -9,8 +9,8 @@ use crate::{
     state::{
         ability::{
             effect_target_requirements, Ability, Actor, ArithmeticOp, CastFrom, Condition, Effect,
-            EffectValue, KeywordAction, ObjectOwnership, ObjectSelector, PlayerSelector, Scope,
-            TargetRequirement, TargetSpec, TriggerCondition, TriggerSubject,
+            EffectValue, KeywordAction, ObjectSelector, PlayerSelector, Scope, TargetRequirement,
+            TargetSpec, TriggerCondition, TriggerSubject, Whose,
         },
         card::{
             ActivatedAbilityDefinition, ActivationZone, CardDefId, CardType, Keyword, Keywords,
@@ -88,7 +88,7 @@ impl Damage {
             EffectValue::Objects { of, in_zone: None } => match of.as_ref() {
                 ObjectSelector::Each {
                     of:
-                        Scope::Permanents(ObjectOwnership {
+                        Scope::Permanents(Whose {
                             controlled_by: Actor::You,
                             owned_by: Actor::AnyPlayer,
                         }),
@@ -99,7 +99,7 @@ impl Damage {
                 }
                 ObjectSelector::Each {
                     of:
-                        Scope::Permanents(ObjectOwnership {
+                        Scope::Permanents(Whose {
                             controlled_by: Actor::You,
                             owned_by: Actor::AnyPlayer,
                         }),

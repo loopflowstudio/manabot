@@ -69,6 +69,11 @@ revisits the 2026-12-03 direction that put the Play cast gate in this Task;
 that direction rested on the gate driving Play, which it does not. Details
 under `## Deferred findings` in `scratch/plan.md`.
 
+The compound projection already binds stack spells and abilities by exact
+identity. We reused the decision context's stack labels and render IDs for
+their candidates. The cases use Snakeskin Veil, Counterspell, Bolt Bend and
+Zombify to exercise the existing cast and target Commands.
+
 ## 9. VOW sync
 
 Wash Away keeps its cast-origin restriction on the spell target clause. The

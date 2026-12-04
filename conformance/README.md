@@ -20,7 +20,7 @@ Current-world (w17) corpora with executable consumers:
   (`scripts/verify-public-commitment-parity`).
 
 The active `target-clauses-composed-values` receipts bind zone-set targeting
-and shared ownership restrictions with composed `EffectValue` expressions,
+and shared `Whose` restrictions with composed `EffectValue` expressions,
 Scene mode programs, Sublime Epiphany and the VOW batches through cleave,
 Cemetery, planeswalkers and rares. The
 `scene-vow-cleave-cemetery-composed-values` receipts and earlier Scene, VOW

@@ -16,6 +16,7 @@ use serde::{Deserialize, Serialize};
 use crate::{
     agent::action::{Action, ActionSpaceKind},
     cards::content_pack::default_content_pack,
+    experience::StackRenderId,
     flow::{cast_permission::PlayRoute, game::Game, play::CastAuthority},
     state::{
         card::SpellProfile,
@@ -60,6 +61,7 @@ pub struct ObjectRenderId {
 pub enum SubjectRef {
     Object { id: ObjectRenderId },
     Player { id: u8 },
+    Stack { id: StackRenderId },
 }
 
 #[derive(Clone, Copy, Debug, Deserialize, Eq, PartialEq, Serialize)]
@@ -1412,10 +1414,6 @@ impl Game {
             || requirement.max_x
             || requirement.total_mana_value_x
             || requirement.opponent_chooses
-            || !(requirement.spec.is_any_target()
-                || (requirement.spec.is_battlefield_only()
-                    && requirement.spec.ownership.is_any()
-                    && requirement.spec.any_of.is_empty()))
             || spell.cast_option().is_some()
             || spell.spell_modes().is_some()
         {
@@ -2408,10 +2406,27 @@ impl Game {
                     self.state[object].name.clone(),
                 ))
             }
-            BoundTarget::StackSpell(_) | BoundTarget::StackAbility(_) => {
-                Err(DecisionSurfaceError::InvalidCurrentTarget)
+            BoundTarget::StackSpell(object) => {
+                self.stack_subject_and_label(Target::StackSpell(object))
             }
+            BoundTarget::StackAbility(id) => self.stack_subject_and_label(Target::StackAbility(id)),
         }
+    }
+
+    fn stack_subject_and_label(
+        &self,
+        target: Target,
+    ) -> Result<(SubjectRef, String), DecisionSurfaceError> {
+        let index = self
+            .stack_index_of(target)
+            .ok_or(DecisionSurfaceError::InvalidCurrentTarget)?;
+        let stacked = &self.state.stack_objects[index];
+        Ok((
+            SubjectRef::Stack {
+                id: StackRenderId(stacked.id().0.into()),
+            },
+            self.stack_decision_label(stacked),
+        ))
     }
 }
 

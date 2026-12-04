@@ -6,9 +6,9 @@ use managym_state::{
     ability::{
         Ability, Actor, Aggregate, AttackSize, Condition, DelayedEvent, DelayedExpiry,
         DelayedFrequency, Effect, EffectValue, Except, KeywordAction, LinkedChooser, LinkedExile,
-        LinkedGrant, ObjectOwnership, ObjectProperty, ObjectSelector, PaymentCost, Per, PlayWindow,
-        PlayerQuantity, PlayerSelector, Scope, SpellTargetFilter, TargetRequirement, TargetSpec,
-        TriggerCondition, TriggerSubject, TurnStep,
+        LinkedGrant, ObjectProperty, ObjectSelector, PaymentCost, Per, PlayWindow, PlayerQuantity,
+        PlayerSelector, Scope, SpellTargetFilter, TargetRequirement, TargetSpec, TriggerCondition,
+        TriggerSubject, TurnStep, Whose,
     },
     card::{
         ActivatedAbilityDefinition, ActivationRestrictions, ActivationZone, AdditionalCost,
@@ -5320,7 +5320,7 @@ fn iroh_tea_master() -> CardDefinition {
                                                 ObjectSelector::CreatedThisWay,
                                                 CounterKind::PlusOnePlusOne,
                                                 ObjectSelector::each(
-                                                    Scope::Permanents(ObjectOwnership {
+                                                    Scope::Permanents(Whose {
                                                         controlled_by: Actor::Opponent,
                                                         owned_by: Actor::You,
                                                     }),

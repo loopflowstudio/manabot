@@ -416,7 +416,7 @@ impl<'a> GameValueEnv<'a> {
                         )
                     }
                 };
-                let owned_by = of.owned_by();
+                let whose = of.whose();
                 let except = except.as_ref();
                 if frame.is_none()
                     && !matches!(
@@ -451,15 +451,14 @@ impl<'a> GameValueEnv<'a> {
                 for (id, view) in game.layer_views(permanents) {
                     let permanent = game.live_permanent(id);
                     let object = permanent.object;
-                    if (!owned_by.is_any()
-                        && !owned_by.includes(controller, game.state[object].owner))
+                    if !whose.matches_owner(controller, || Some(game.state[object].owner))
                         || excluded_triggering == Some(object)
                         || (matches!(except, Some(Except::This)) && self.source == Some(object))
                         || excluded
                             .as_ref()
                             .is_some_and(|ids| ids.clone().any(|id| id == object))
-                        || matches!(except, Some(Except::Matching { ownership, predicate })
-                                if ownership.matches(controller, permanent.controller, || Some(game.state[object].owner))
+                        || matches!(except, Some(Except::Matching { whose, predicate })
+                                if whose.matches(controller, permanent.controller, || Some(game.state[object].owner))
                                     && self.matches(object, predicate))
                     {
                         continue;
@@ -4534,7 +4533,7 @@ impl Game {
         static SEATS: [PlayerId; 2] = [PlayerId(0), PlayerId(1)];
         let seat = |player: PlayerId| Cow::Borrowed(std::slice::from_ref(&SEATS[player.0]));
         match scope {
-            Scope::Permanents(ownership) => match ownership.controlled_by {
+            Scope::Permanents(whose) => match whose.controlled_by {
                 Actor::You => seat(controller),
                 Actor::Opponent => seat(PlayerId(1 - controller.0)),
                 Actor::AnyPlayer => Cow::Borrowed(&SEATS),

@@ -89,7 +89,7 @@ impl Game {
         }
     }
 
-    fn stack_decision_label(&self, stacked: &StackObject) -> String {
+    pub(crate) fn stack_decision_label(&self, stacked: &StackObject) -> String {
         match stacked {
             StackObject::Spell(spell) => self.state[spell.object].name.clone(),
             ability => format!(

@@ -695,8 +695,8 @@ impl ReadSet {
                 max_mana_value,
                 ..
             } => {
-                if !matches!(of, Scope::Permanents(ownership) if ownership.controlled_by.is_any())
-                    || matches!(except, Some(Except::Matching { ownership, .. }) if !ownership.controlled_by.is_any())
+                if !matches!(of, Scope::Permanents(whose) if whose.controlled_by.is_any())
+                    || matches!(except, Some(Except::Matching { whose, .. }) if !whose.controlled_by.is_any())
                 {
                     self.fields |= CONTROL;
                 }
@@ -2094,9 +2094,8 @@ impl<I: LayerInput> LayerValueEnv<'_, '_, '_, I> {
                     let player = eval.controller(id);
                     let object = eval.input.permanent(id).object;
                     let in_scope = match of {
-                        Scope::Permanents(ownership) => {
-                            ownership
-                                .matches(controller, player, || Some(eval.input.record(id).owner))
+                        Scope::Permanents(whose) => {
+                            whose.matches(controller, player, || Some(eval.input.record(id).owner))
                         }
                         Scope::ChosenPlayerControls => chosen == Some(player),
                         _ => unreachable!(),
@@ -2106,8 +2105,8 @@ impl<I: LayerInput> LayerValueEnv<'_, '_, '_, I> {
                         && !(source == Some(object) && matches!(except, Some(Except::This)))
                         && !matches!(
                             except,
-                            Some(Except::Matching { ownership, predicate: excluded })
-                                if ownership.matches(controller, player, || Some(eval.input.record(id).owner))
+                            Some(Except::Matching { whose, predicate: excluded })
+                                if whose.matches(controller, player, || Some(eval.input.record(id).owner))
                                     && eval.matches(id, excluded, self.source)
                         )
                         && eval.matches(id, predicate, self.source)
