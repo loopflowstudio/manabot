@@ -189,6 +189,7 @@ selection rule as its untested-card and leftover-review problems.
 
 The shared plan, concept review and tour describe HOB 2. The coverage audit's
 versions are in main commit `8936514ea`. The November HOB ledger stays frozen at
-that revision. The live audit removes the 37 HOB 2 judgments backed by directed
-tests and keeps the four that still need them. The slice commits retain the
-original evidence notes.
+that revision. The live audit removes the 36 HOB 2 judgments backed by directed
+tests and keeps the five that still need them. The old ledger cites a
+Goblin-town Flunkies test for Down, Down to Goblin-town, so that Saga's
+obligation remains open.
