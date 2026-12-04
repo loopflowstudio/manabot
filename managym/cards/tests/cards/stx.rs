@@ -818,6 +818,59 @@ fn foundations_stack_copy_retained_ward_target_can_counter_the_copy() {
 }
 
 #[test]
+fn ward_counter_preserves_the_copy_and_groups_later_forest_payments() {
+    use crate::support::{
+        game::five_color_unfunded_setup,
+        play::{choose_mode, resolve_top},
+    };
+    use managym::state::player::ManaPayment;
+
+    let mut s = five_color_unfunded_setup(&[
+        "Teach by Example",
+        "Giant Growth",
+        "Emerald Charm",
+        "Gray Ogre",
+        "Waterfall Aerialist",
+    ]);
+    s.game_mut().mana_payment[0] = ManaPayment::Auto;
+    let aerialist = s.force_permanent_on_battlefield(1, "Waterfall Aerialist");
+    let ogre = s.force_permanent_on_battlefield(0, "Gray Ogre");
+    s.set_player_mana_pool(0, "UU");
+    cast(&mut s, "Teach by Example");
+    settle(&mut s);
+
+    let forests: [_; 3] = std::array::from_fn(|_| s.force_permanent_on_battlefield(0, "Forest"));
+    let growth = cast(&mut s, "Giant Growth");
+    assert!(s.choose_target(Target::Permanent(aerialist)));
+    let paid_forest = forests
+        .into_iter()
+        .find(|&forest| permanent(&s, forest).tapped)
+        .expect("Giant Growth was paid for with a Forest");
+    pass_until(&mut s, ActionSpaceKind::PayOrNot);
+    assert!(s.take_action_by_type(ActionType::DeclineChoice));
+    assert_eq!(zone_of(&s, growth), Some(ZoneType::Graveyard));
+
+    // Untap the original mana source while the first Growth's copy trigger waits.
+    cast(&mut s, "Emerald Charm");
+    choose_mode(&mut s, 0);
+    assert!(s.choose_target(Target::Permanent(paid_forest)));
+    resolve_top(&mut s);
+    assert!(!permanent(&s, paid_forest).tapped);
+    assert_eq!(s.untapped_permanents_named(0, "Forest"), 2);
+
+    s.game_mut().mana_payment[0] = ManaPayment::Manual;
+    cast(&mut s, "Giant Growth");
+    assert!(s.choose_target(Target::Permanent(ogre)));
+    assert_eq!(s.action_space().kind, ActionSpaceKind::Priority);
+    resolve_top(&mut s);
+
+    resolve_top(&mut s);
+    assert!(s.choose_target(Target::Permanent(ogre)));
+    settle(&mut s);
+    assert_eq!(s.game().characteristics(ogre).pt(), (8, 8));
+}
+
+#[test]
 fn foundations_stack_copy_teach_and_storm_do_not_count_their_copies_as_casts() {
     use managym::state::player::ManaPayment;
     let mut s = five_color_setup(&["Teach by Example", "Thousand-Year Storm", "Lightning Bolt"]);

@@ -1276,9 +1276,11 @@ impl Game {
                         StackObject::TriggeredAbility(trigger) if trigger.context == context)
                     })
                 {
+                    let mut copy = spell.clone();
+                    copy.spent = spell.spent.without_mana();
                     lki.copiable = Some(std::sync::Arc::new(
                         crate::state::stack_object::CopiableSpell {
-                            spell: spell.clone(),
+                            spell: copy,
                             values: self.copiable_values(spell.object),
                         },
                     ));
