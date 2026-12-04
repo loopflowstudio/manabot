@@ -20,6 +20,8 @@ from manabot.scene.config import SceneConfig
 from manabot.scene.input import SceneColumns, Vocabulary, Word, scene_columns
 from manabot.scene.rows import SceneSpace
 
+PROGRAM_TRANSFORMER_ARCHITECTURE = "rope_qk_norm"
+
 
 class SceneVocabulary(BaseModel):
     """Learned row keys and the ordered columns of each visible node kind."""
@@ -40,7 +42,7 @@ class SceneVocabulary(BaseModel):
 
 def scene_architecture(model: SceneConfig) -> dict[str, object]:
     """Record the Scene computation as well as its configurable dimensions."""
-    return {
+    architecture: dict[str, object] = {
         **asdict(model),
         "edge_messages": "committed_and_offered",
         "node_attention": "log_count",
@@ -50,6 +52,9 @@ def scene_architecture(model: SceneConfig) -> dict[str, object]:
         "actor": "relu",
         "critic": "count_weighted_relu",
     }
+    if model.encoder == "transformer":
+        architecture["program_encoder"] = PROGRAM_TRANSFORMER_ARCHITECTURE
+    return architecture
 
 
 def training_input(model: SceneConfig, vocabulary: Vocabulary) -> str:
@@ -93,10 +98,17 @@ def read_scene_checkpoint(path: Path, record: Mapping[str, Any]) -> SceneCheckpo
             f"Scene checkpoint predates the printed-program architecture; {written_at(record)}"
         )
     hypers = record["hypers"]
+    model_hypers = hypers["agent_hypers"]
+    if model_hypers.get("encoder") == "transformer" and (
+        not isinstance(architecture, Mapping)
+        or architecture.get("program_encoder") != PROGRAM_TRANSFORMER_ARCHITECTURE
+    ):
+        raise UnsupportedPolicy(
+            f"unsupported Scene program Transformer ({written_at(record)})"
+        )
     if record.keys() & {"belief_schema_identity", "belief_content_manifest_identity"}:
         raise UnsupportedPolicy("this Scene checkpoint requires belief input")
     vocabulary = SceneVocabulary.model_validate(record["writer_catalog"])
-    model_hypers = hypers["agent_hypers"]
     # Earlier writers declared their layout through the column names alone.
     if (
         isinstance(architecture, Mapping)

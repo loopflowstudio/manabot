@@ -197,18 +197,19 @@ def program_vocabulary(card_frames: bool = False) -> Vocabulary:
     return Vocabulary(program_catalog(), card_frames)
 
 
-class ProgramBucket[A](NamedTuple):
-    # Padded gather into the flat token table; live destinations in row order.
-    gather: A
-    padding: A
-    live: A
-    destination: A
+class JaggedPrograms[A](NamedTuple):
+    """Long programs packed in program order, with positions restarting at zero."""
+
+    gather: A  # Indices into the flat token table.
+    offsets: A  # Cumulative program lengths with a leading zero.
+    positions: A
+    lengths: tuple[int, ...]  # Host metadata for attention dispatch.
 
 
 class ProgramTable[A](NamedTuple):
     words: A
     numbers: A
-    buckets: tuple[ProgramBucket[A], ...]
+    jagged: JaggedPrograms[A] | None
     gru_gather: A | None
     gru_sizes: tuple[int, ...]
     pool_tokens: A
@@ -292,7 +293,6 @@ class ProgramRanges:
     ) -> ProgramTable[A]:
         words, numbers = [], []
         offsets = [0]
-        groups: dict[int, list[range]] = {}
         long_tokens: list[int] = []
         lengths: list[int] = []
         printed = self.catalog.bound_printed
@@ -305,28 +305,24 @@ class ProgramRanges:
             numbers.extend(bound.numbers)
             offsets.append(len(words))
             if len(text) > 2:
-                tokens = range(start, len(words))
-                if self.encoder == "transformer":
-                    groups.setdefault((len(text) - 1).bit_length(), []).append(tokens)
-                else:
-                    lengths.append(len(text))
-                    long_tokens.extend(tokens)
+                lengths.append(len(text))
+                long_tokens.extend(range(start, len(words)))
 
-        buckets = []
-        for group in groups.values():
-            width = max(map(len, group))
-            gather = np.zeros((len(group), width), np.int64)
-            padding = np.ones_like(gather, dtype=bool)
-            for i, tokens in enumerate(group):
-                gather[i, : len(tokens)] = tokens
-                padding[i, : len(tokens)] = False
-            live = np.flatnonzero(~padding)
-            buckets.append(
-                ProgramBucket(
-                    array(gather), array(padding), array(live), array(gather.flat[live])
-                )
+        jagged = None
+        schedule = None
+        if lengths and self.encoder == "transformer":
+            starts = np.fromiter(accumulate(lengths, initial=0), dtype=np.int64)
+            positions = np.arange(len(long_tokens), dtype=np.int64) - np.repeat(
+                starts[:-1], lengths
             )
-        schedule = pack(lengths) if lengths else None
+            jagged = JaggedPrograms(
+                array(np.asarray(long_tokens, np.int64)),
+                array(starts),
+                array(positions),
+                tuple(lengths),
+            )
+        elif lengths:
+            schedule = pack(lengths)
         pool_tokens, pool_rows = [], []
         divisor = [1] * (1 + len(self.ranges) + len(self.cards))
         for (program, start, end), row in self.ranges.items():
@@ -339,7 +335,7 @@ class ProgramRanges:
         return ProgramTable(
             array(np.asarray(words, np.int64)),
             array(signed_log(np.asarray(numbers))),
-            tuple(buckets),
+            jagged,
             array(np.asarray(long_tokens, np.int64)[schedule.gather])
             if schedule is not None
             else None,

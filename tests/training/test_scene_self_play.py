@@ -1,5 +1,6 @@
 """Exercise Scene through native self-play, rollout admission and Adam."""
 
+from contextlib import nullcontext
 from functools import partial
 import json
 from pathlib import Path
@@ -12,6 +13,7 @@ import numpy as np
 from pydantic import ValidationError
 import pytest
 import torch
+from torch.nn.attention import SDPBackend, sdpa_kernel
 
 from experiments import tla_frontier
 from manabot.backends.torch import learner as torch_learner
@@ -27,7 +29,7 @@ from manabot.infra.config import RewardConfig
 from manabot.infra.profiler import Profiler
 from manabot.recipes.builders import gray_ogre_self_play
 from manabot.scene import rows as scene_rows
-from manabot.scene.config import SceneConfig
+from manabot.scene.config import Encoder, SceneConfig
 from manabot.scene.rows import PackedScenes, SceneRows, SceneSpace
 from manabot.training.learning import DampedPolicyLearning, Precision
 from manabot.training.loops.self_play import CLOCKS, SelfPlay, root_match, self_play
@@ -53,13 +55,14 @@ ERROR = f"unadmitted Scene program word {WORD}"
 
 
 @pytest.mark.parametrize("card_frames", [False, True])
+@pytest.mark.parametrize("encoder", ["gru", "transformer"])
 def test_scene_publishes_and_resumes_without_learner_milestones(
-    tmp_path: Path, monkeypatch: pytest.MonkeyPatch, card_frames: bool
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch, card_frames: bool, encoder: Encoder
 ) -> None:
     base = gray_ogre_self_play(horizon=4)
     assert base.checkpoint_learner is True
     values = base.model_dump(exclude={"checkpoint_learner"}) | {
-        "scene": SceneConfig(16, 2, depth=1, card_frames=card_frames),
+        "scene": SceneConfig(16, 2, depth=1, encoder=encoder, card_frames=card_frames),
         "learning": DampedPolicyLearning(gradient="damped_policy", ema=0.999),
         "transitions": 4,
         "checkpoint_every": 1,
@@ -85,6 +88,7 @@ def test_scene_publishes_and_resumes_without_learner_milestones(
         raw = policy.with_name(f"{update:08d}-raw.safetensors")
         restored, space = TorchBackend().load_policy(raw)
         assert isinstance(restored, ScenePolicy)
+        assert restored.config.encoder == encoder
         assert isinstance(space, SceneSpace) and space.card_frames is card_frames
         assert not list(policy.parent.glob("*-learner.safetensors"))
         saved = read_state(out / "state")
@@ -107,12 +111,15 @@ def test_scene_publishes_and_resumes_without_learner_milestones(
     ],
 )
 @pytest.mark.parametrize("card_frames", [False, True])
+@pytest.mark.parametrize("encoder", ["gru", "transformer"])
 def test_train_mode_collection_and_learner_agree_before_and_after_update(
     device: str,
     precision: Precision,
     atol: float,
     monkeypatch: pytest.MonkeyPatch,
     card_frames: bool,
+    encoder: Encoder,
+    tmp_path: Path,
 ) -> None:
     if device == "cpu":
         monkeypatch.setattr(torch_learner, "_use_fused_adam", lambda *_: True)
@@ -124,9 +131,20 @@ def test_train_mode_collection_and_learner_agree_before_and_after_update(
     pay(env)
     packed = PackedScenes.from_scenes([before, observe(env)])
     rows = SceneRows((packed.row(0), packed.row(1)) * 8, 64)
-    with TorchBackend().runtime.scoped(1, precision, device):
+    backend = TorchBackend()
+    # Require FlashAttention through the jagged program forward and backward.
+    attention = (
+        sdpa_kernel(SDPBackend.FLASH_ATTENTION) if device == "cuda" else nullcontext()
+    )
+    with backend.runtime.scoped(1, precision, device), attention:
         torch.manual_seed(609)
-        model = ScenePolicy(64, 4, depth=2, card_frames=card_frames)
+        model = ScenePolicy(
+            160 if device == "cuda" else 30,
+            5,
+            depth=2,
+            encoder=encoder,
+            card_frames=card_frames,
+        )
         learner = Learner(
             model, device, minibatch_rows=16, execution_rows=16, precision=precision
         )
@@ -151,6 +169,12 @@ def test_train_mode_collection_and_learner_agree_before_and_after_update(
                 assert missing
                 assert set(warm_definitions).isdisjoint(missing)
             admitted = on_device(model.prepare_admitted(rows), device)
+            if encoder == "transformer":
+                printed = admitted.programs.card_batch
+                assert printed is not None
+                for table in (admitted.programs, printed.programs):
+                    assert table.jagged is not None
+                    assert len(set(table.jagged.lengths)) > 1
             with learner.forward_precision():
                 logits, values = model.forward_distribution(admitted)
             logs = policy_logs(logits.float(), admitted.legal, check_numerics=True)
@@ -162,7 +186,8 @@ def test_train_mode_collection_and_learner_agree_before_and_after_update(
             sampled_values = torch.from_numpy(sampled.values)
             learner_values = values[:, 0].detach().cpu()
             print(
-                f"{device} {precision}, fused Adam steps {step}: "
+                f"{encoder}, card_frames={card_frames}, {device} {precision}, "
+                f"fused Adam steps {step}: "
                 f"max legal log-prob error {(sampled_logs - learner_logs).abs().max().item():.8g}, "
                 f"max value error {(sampled_values - learner_values).abs().max().item():.8g}"
             )
@@ -176,8 +201,27 @@ def test_train_mode_collection_and_learner_agree_before_and_after_update(
                     values.square().mean()
                     - logs[torch.arange(len(rows), device=device), actions].mean()
                 )
-                learner.step(loss, 1.0)
+                assert learner.step(loss, 1.0).isfinite()
+                program_weight = (
+                    model.transformer[0].qkv.weight
+                    if model.gru is None
+                    else model.gru.weight_ih_l0
+                )
+                gradient = program_weight.grad
+                assert gradient is not None
+                assert gradient.isfinite().all() and gradient.count_nonzero()
                 assert not torch.equal(original, model.words.weight)
+        path = tmp_path / "updated.safetensors"
+        backend.save_policy(model, model.observation_space, path, player_configs=None)
+        restored, _ = backend.load_policy(path)
+        assert isinstance(restored, ScenePolicy)
+        restored.to(device).train()
+        with torch.no_grad(), learner.forward_precision():
+            reopened_logits, reopened_values = restored.forward_distribution(admitted)
+        torch.testing.assert_close(reopened_logits, logits.detach(), atol=atol, rtol=0)
+        torch.testing.assert_close(
+            reopened_values.float(), values.detach(), atol=atol, rtol=0
+        )
 
 
 def test_scene_trains_on_complete_tla_games(

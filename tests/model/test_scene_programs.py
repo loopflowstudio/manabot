@@ -40,7 +40,7 @@ def test_span_reads_the_preceding_context_only_in_contextual_encoders(
     spans = [text.reference(program, (1, 4)) for program in (left, right)]
     short = text.reference(tail[:2])
     table = text.table(torch.from_numpy)
-    assert bool(table.buckets) == (encoder == "transformer")
+    assert (table.jagged is not None) == (encoder == "transformer")
     assert (table.gru_gather is None) == (encoder == "transformer")
     result = model.encode_programs(table)
     if encoder == "separate-gru":
@@ -50,7 +50,7 @@ def test_span_reads_the_preceding_context_only_in_contextual_encoders(
         # The first word is outside the span but influences the pooled state.
         table = table._replace(numbers=table.numbers.detach().requires_grad_())
         (grad,) = torch.autograd.grad(
-            model.encode_programs(table)[spans[0]].sum(), table.numbers
+            model.encode_programs(table)[spans[0], 0], table.numbers
         )
         assert grad[0] != 0
     tokens = model.words(table.words) + model.number(table.numbers[:, None])
@@ -59,13 +59,61 @@ def test_span_reads_the_preceding_context_only_in_contextual_encoders(
     assert torch.count_nonzero(result[0]) == 0
 
 
-def test_live_target_offers_read_context_from_the_holders_program() -> None:
+def test_transformer_packs_long_programs_with_independent_rotary_positions() -> None:
+    torch.manual_seed(609)
+    model = ScenePolicy(30, 5, depth=0, encoder="transformer")
+    kind = TOKEN_KINDS["integer"]
+    program = tuple((kind, n) for n in (1, -2, 3, 4))
+    neighbor = tuple((kind, n) for n in (5, 6, 7))
+    reordered = (program[1], program[0], *program[2:])
+    text = ProgramRanges("transformer", model.vocabulary.catalog)
+    first = text.reference(program)
+    text.reference(((kind, -3),))
+    text.reference(neighbor)
+    swapped = text.reference(reordered)
+    table = text.table(torch.from_numpy)
+    jagged = table.jagged
+    assert jagged is not None
+    assert jagged.lengths == (4, 3, 4)
+    assert jagged.gather.tolist() == [*range(4), *range(5, 12)]
+    assert jagged.offsets.tolist() == [0, 4, 7, 11]
+    assert jagged.positions.tolist() == [0, 1, 2, 3, 0, 1, 2, 0, 1, 2, 3]
+    assert [layer.heads for layer in model.transformer] == [5, 5]
+
+    singleton = ProgramRanges("transformer", model.vocabulary.catalog)
+    only = singleton.reference(program)
+    pooled = model.encode_programs(table)
+    torch.testing.assert_close(
+        pooled[first], model.encode_programs(singleton.table(torch.from_numpy))[only]
+    )
+    assert not torch.allclose(pooled[first], pooled[swapped], atol=1e-5, rtol=0)
+    states = model.encode_program_tokens(table)[jagged.gather]
+    torch.testing.assert_close(
+        states.mean(-1), torch.zeros(len(states)), atol=1e-6, rtol=0
+    )
+
+    shorts = ProgramRanges("transformer", model.vocabulary.catalog)
+    shorts.reference(program[:2])
+    table = shorts.table(torch.from_numpy)
+    assert table.jagged is None
+    torch.testing.assert_close(
+        model.encode_program_tokens(table),
+        model.words(table.words) + model.number(table.numbers[:, None]),
+        atol=0,
+        rtol=0,
+    )
+
+
+@pytest.mark.parametrize("encoder", ["gru", "transformer"])
+def test_live_target_offers_read_context_from_the_holders_program(
+    encoder: Encoder,
+) -> None:
     env = priority_root((AZULA.name,), AZULA.lands + ("Gray Ogre", "Hill Giant"))
     announce(env, AZULA)
     native = observe(env)
     with torch.random.fork_rng(devices=[]):
         torch.manual_seed(609)
-        model = ScenePolicy(32, 4, depth=1).eval()
+        model = ScenePolicy(32, 4, depth=1, encoder=encoder).eval()
     scene = model.prepare(native)
     assert len(scene.actions) == 2
     assert scene.edge_source[scene.offer_edges].tolist() == [native.ask.holder] * 2
@@ -86,8 +134,11 @@ def test_live_target_offers_read_context_from_the_holders_program() -> None:
     assert grad[before_span] != 0
 
 
-def test_definition_references_use_printed_content_in_contextual_spans() -> None:
-    model = ScenePolicy(32, 4, depth=1)
+@pytest.mark.parametrize("encoder", ["gru", "transformer"])
+def test_definition_references_use_printed_content_in_contextual_spans(
+    encoder: Encoder,
+) -> None:
+    model = ScenePolicy(32, 4, depth=1, encoder=encoder)
     catalog = model.vocabulary.catalog
     hare = managym.catalog_tokens()["registry_names"].index("Hare Apparent")
     hare_reference = (TOKEN_KINDS["definition_ref"], hare)
@@ -104,7 +155,7 @@ def test_definition_references_use_printed_content_in_contextual_spans() -> None
     results = []
     for definitions in (((body,),), (((suffix,),), (body,))):
         current = replace(catalog, printed=definitions)
-        ranges = ProgramRanges("gru", current)
+        ranges = ProgramRanges(encoder, current)
         runtime = (prefix, (marker[0], len(definitions) - 1), suffix)
         referenced = ranges.reference(runtime, (1, 2))
         assert referenced == ranges.reference((prefix, *body, suffix), (1, 4))
@@ -203,7 +254,7 @@ def test_card_bank_reuses_inference_states_and_refreshes_after_weight_changes() 
         assert encode.call_count == 3
 
     with torch.no_grad():
-        model.transformer[0].linear2.bias[0].add_(2)
+        model.transformer[0].mlp[2].bias[0].add_(2)
         inputs = on_device(model.prepare(rows, inference=True), "cpu")
         updated = model.forward_distribution(inputs)
     assert not torch.allclose(updated[0][inputs.legal], cold[0][inputs.legal])
@@ -211,7 +262,7 @@ def test_card_bank_reuses_inference_states_and_refreshes_after_weight_changes() 
     differentiated = model.forward_distribution(inputs)
     torch.testing.assert_close(differentiated, updated, atol=2e-6, rtol=1e-5)
     (gradient,) = torch.autograd.grad(
-        differentiated[1], model.transformer[0].linear1.weight
+        differentiated[1], model.transformer[0].mlp[0].weight
     )
     assert gradient.count_nonzero()
 
@@ -257,9 +308,9 @@ def test_batch_shares_printed_text_and_preserves_logits_and_gradients(
                 for logits, value in outputs
             ]
         ).sum()
-        weights = [model.words.weight]
+        message_weights = []
         for block in model.blocks:
-            weights.extend(
+            message_weights.extend(
                 (
                     block.source.weight,
                     block.target.weight,
@@ -268,12 +319,19 @@ def test_batch_shares_printed_text_and_preserves_logits_and_gradients(
                     block.reverse_message.weight,
                 )
             )
-        grads = torch.autograd.grad(objective, weights)
-        assert grads[0].count_nonzero()
-        assert all(
-            any(g.count_nonzero() for g in grads[index::5]) for index in range(1, 6)
+        encoder_weight = (
+            model.transformer[0].qkv.weight
+            if model.gru is None
+            else model.gru.weight_ih_l0
         )
-        return grads
+        *messages, embedding, program = torch.autograd.grad(
+            objective, [*message_weights, model.words.weight, encoder_weight]
+        )
+        assert embedding.count_nonzero() and program.count_nonzero()
+        assert all(
+            any(g.count_nonzero() for g in messages[index::5]) for index in range(5)
+        )
+        return (*messages, embedding, program)
 
     torch.testing.assert_close(
         derivative(batched), derivative(separate), atol=2e-6, rtol=1e-5

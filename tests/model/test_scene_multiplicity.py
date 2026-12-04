@@ -9,6 +9,7 @@ import torch
 from manabot.backends.torch.scene_policy import ScenePolicy, multiplicity_keys
 from manabot.env.observation import ObservationSpace, column
 from manabot.policy.spans import ObservationSelection
+from manabot.scene.config import Encoder
 from manabot.scene.rows import PackedScenes
 from manabot.semantic.learning import TOKEN_KINDS
 from manabot.verify.scene_modes import choose
@@ -94,9 +95,11 @@ def test_telepathy_reduces_scene_pool_and_preserves_v11_unseen_counts() -> None:
 
 @pytest.mark.parametrize("source", ["battlefield", "sideboard"])
 @pytest.mark.parametrize("card_frames", [False, True])
+@pytest.mark.parametrize("encoder", ["gru", "transformer"])
 def test_native_stacks_expand_to_same_logits_value_and_gradients(
     source: str,
     card_frames: bool,
+    encoder: Encoder,
 ) -> None:
     if source == "battlefield":
         env = priority_root(
@@ -161,7 +164,9 @@ def test_native_stacks_expand_to_same_logits_value_and_gradients(
     )
 
     torch.manual_seed(609)
-    policy = ScenePolicy(32, 4, depth=2, card_frames=card_frames).eval()
+    policy = ScenePolicy(
+        32, 4, depth=2, encoder=encoder, card_frames=card_frames
+    ).eval()
     enable_messages(policy)
     stacked, separate = policy.prepare_many([packed.row(0), expanded.row(0)])
     scores = policy.forward_many([stacked, separate])
@@ -177,6 +182,9 @@ def test_native_stacks_expand_to_same_logits_value_and_gradients(
         policy.value_node.weight,
         policy.value[0].weight,
         policy.columns[object_kind].projection[0].weight,
+        policy.transformer[0].qkv.weight
+        if policy.gru is None
+        else policy.gru.weight_ih_l0,
         policy.words.weight,
     )
     grads = [
