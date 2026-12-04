@@ -316,8 +316,8 @@ The raw update-8 checkpoint digests are
 and `cd49542a8c76da4abbf6a93ca8ab540de1d2708edfa7ec17a5e29f43b8e7548a`
 (Transformer). Both verified against their Etude receipts, reopened on CPU,
 and produced finite legal scores and critic values on a native decision.
-Etude confirmed rental deletion and recorded an estimated machine cost of
-**USD 0.27** at 06:21 UTC.
+Etude confirmed rental deletion and recorded a machine bill of
+**USD 0.1175** as of 07:54 UTC.
 
 ### Stage B wide GRU row limits on 2026-12-04 UTC
 
@@ -373,8 +373,8 @@ The raw update-8 checkpoint digests are
 `8a46d60a9861a06c02dae3a4ec6deb00cdb329048ba5287af0bcbe88c589f2a0`
 (256 rows). Both verified against their Etude receipts, reopened on CPU,
 and produced finite legal scores and values on a native decision. Etude
-confirmed rental deletion and recorded an estimated machine cost of
-**USD 0.21** at 06:46 UTC.
+confirmed rental deletion and recorded a machine bill of **USD 0.0026**
+as of 07:54 UTC.
 
 ### Paired encoder benchmark at 256 physical rows on 2026-12-04 UTC
 
@@ -437,8 +437,8 @@ The raw update-8 checkpoint digests are
 `c0b37acc0781eee0f9957d57da59aeb0985e381522680d76e725cd8d93228b7e`
 (Transformer). Both verified against their Etude receipts, reopened on
 CPU, and produced finite legal scores and values on a native decision.
-Etude confirmed rental deletion and recorded an estimated machine cost
-of **USD 0.17** at 07:04 UTC.
+Etude confirmed rental deletion and showed **USD 0.0565 billed plus
+USD 0.0364 estimated** at 07:54 UTC.
 
 At 256 rows, the two seed-pair rentals for Pass 2 project to **USD 15.22**
 at 97.01 seconds per update for the slower job, USD 0.69/hour, and 15
@@ -493,6 +493,75 @@ The update-8 raw digests are
 CPU with finite legal scores and values on a native decision.
 Etude confirmed rental deletion and recorded an estimated machine cost
 of **USD 0.21** at 07:25 UTC.
+
+Launch `14f9ad86cc30` placed `w384l4` GRU and `w384l8` Transformer on
+`rp-l4-s2-56174a18c719` under the same settings and quote. The GRU dispatched
+flash SDPA and failed the `0.002` critic tolerance with warm printings before
+its first fused Adam step. The maximum value error was `0.002025843` with
+warm printings, `0.001142263` with cold printings, and `0.001080036` with
+identical preparation across grad modes. The maximum legal log-probability
+error was `3.05e-5`. Program vectors differed by `1.19e-7` across grad modes
+and by `1.75e-5` across cache groupings. With program vectors held fixed the
+trunk's grad-mode delta was zero. Setup stopped the job before any update or
+checkpoint, so its training throughput and memory are unavailable.
+
+The Transformer dispatched flash and memory-efficient SDPA and passed
+CUDA BF16 parity before and after fused Adam, with maximum legal
+log-probability and critic value errors of `8.09e-5` and `0.0013831`.
+It trained after the GRU exited, so its measured updates describe a solo L4.
+
+| Phase | Seconds per update | Milliseconds per rollout row |
+| --- | ---: | ---: |
+| Active training | 124.80 | 2.420 |
+| Collection | 85.66 | 1.661 |
+| Observation preparation | 26.33 | 0.511 |
+| Policy inference and sampling | 50.43 | 0.978 |
+| Learning | 39.15 | 0.759 |
+| Forward and loss | 20.31 | 0.394 |
+
+The six completed updates collected 309,475 rollout rows, finished 1,548
+games, and took 305 optimizer steps. Peak reserved VRAM was 2.080 GiB and
+peak sampled RSS was 2.779 GiB. These updates had zero rejected steps and
+nonfinite values. Maximum selected-action and all-action absolute
+log-ratios were `0.002568` and `0.002957`, and the largest all-action
+per-update p99 and mean were `0.001355` and `0.000187`. The attempt ledger
+recorded one recovered unreadable game with an unsupported
+`PriorityCastSpell` offer.
+
+Collection for update 7 stopped progressing inside
+`step_isolated_into_buffers`. After 600 seconds, the watchdog saved the
+stack and a 256-slot vector snapshot with the step outcome unknown.
+Under `tla_scene_scale/bench-w384l8-transformer-r64-fp32-critic@40901`,
+Etude retained `out/game-journals/{operation.json,escalations.jsonl,stacks.txt,vector-0.snapshot.json}`.
+The launcher showed update 7, while the durable metrics and rolling save
+both end at update 6. The benchmark has its initial raw policy and no
+update-8 milestone. The stall's cause remains open.
+
+The stalled run was cancelled and Etude confirmed rental deletion. The
+launcher estimated **USD 0.32** for the shared machine and showed **USD
+0.80 of USD 3.00 committed** for the experiment at 07:54 UTC.
+
+### Depth contrast and production budget
+
+Use 256 physical rows for the `w160l8` encoder comparison and for the
+`w384l8` GRU candidate. Select `w160l4` for the depth contrast. Its tested
+GRU uses 64 rows and changes depth at the same width as the `w160l8`
+baseline. A `w384l4` run needs a resolved parity gate.
+
+If GRU carries into Pass 3, co-locating one `w384l8` seed at 256 rows and
+one `w160l4` seed at 64 rows projects to **USD 7.01** at the quoted
+RunPod rate. This uses the slower early shared-window pace (89.20
+seconds per update for the shallow arm), 400 updates, and the 15-minute
+startup allowance. The two measured rates came from different co-tenants.
+A repeat pair at the same rate exceeds the USD 9.00 Pass 3 cap. A
+Transformer selection needs a paired timing at the intended row limits
+before pricing. Its solo 64-row run provides parity and six memory readings.
+Investigate the native collection stall before relying on that configuration
+for full training.
+
+The current Pass 2 spending cap, or an archive-compatible placement,
+must be settled before full training. Playing strength and encoder
+selection await held-out games.
 
 ## Scoring & guards
 
