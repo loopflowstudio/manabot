@@ -1,8 +1,8 @@
 //! Gatecrash.
 use managym_cards_shared::guildgate;
 use managym_state::ability::{
-    Ability, Actor, AttackSize, Effect, EffectValue, ObjectSelector, Per, PlayerSelector, Scope,
-    TargetSpec, TriggerCondition, TriggerSubject,
+    Ability, Actor, Aggregate, AttackSize, Effect, ObjectProperty, ObjectSelector, Per,
+    PlayerSelector, Scope, TargetSpec, TriggerCondition, TriggerSubject,
 };
 use managym_state::card::{
     CardDefinition, CardType, CardTypes, EntryScope, Keyword, Keywords, PrintedCharacteristics,
@@ -199,22 +199,20 @@ fn boros_charm() -> CardDefinition {
             name: "Boros Charm".into(),
             mana_cost: Some(ManaCost::parse("{R}{W}")),
             types: CardTypes::new([CardType::Instant]),
-            spell_effects: vec![Effect::Modal {
-                modes: vec![
-                    vec![Effect::deal_damage(
-                        4,
-                        ObjectSelector::Target(TargetSpec::PlayerOrPlaneswalker),
-                    )],
-                    vec![Effect::until_end_of_turn(
-                        ObjectSelector::each_you_control(CardPredicate::permanent()),
-                        Modification::AddKeywords(Keywords::of(&[Keyword::Indestructible])),
-                    )],
-                    vec![Effect::until_end_of_turn(
-                        ObjectSelector::Target(TargetSpec::Creature),
-                        Modification::AddKeywords(Keywords::of(&[Keyword::DoubleStrike])),
-                    )],
-                ],
-            }],
+            spell_effects: vec![Effect::choose_one(vec![
+                vec![Effect::deal_damage(
+                    4,
+                    ObjectSelector::Target(TargetSpec::PlayerOrPlaneswalker),
+                )],
+                vec![Effect::until_end_of_turn(
+                    ObjectSelector::each_you_control(CardPredicate::permanent()),
+                    Modification::AddKeywords(Keywords::of(&[Keyword::Indestructible])),
+                )],
+                vec![Effect::until_end_of_turn(
+                    ObjectSelector::Target(TargetSpec::Creature),
+                    Modification::AddKeywords(Keywords::of(&[Keyword::DoubleStrike])),
+                )],
+            ])],
             text_box: text_box.into(),
             ..Default::default()
         },
@@ -238,14 +236,16 @@ fn prime_speaker_zegana() -> CardDefinition {
             replacement_effects: vec![ReplacementEffect::EntersWithCounters {
                 on: EntryScope::This,
                 kind: CounterKind::PlusOnePlusOne,
-                count: EffectValue::GreatestPowerYouControl {
-                    predicate: CardPredicate::creature(),
-                },
+                count: ObjectSelector::each_you_control(CardPredicate::creature())
+                    .property(ObjectProperty::Power, Aggregate::Max)
+                    .non_negative(),
                 condition: None,
             }],
             abilities: vec![Ability::when_enters(
                 TriggerSubject::This,
-                vec![Effect::draw_cards(EffectValue::SourcePower)],
+                vec![Effect::draw_cards(
+                    ObjectSelector::This.property(ObjectProperty::Power, Aggregate::Sum),
+                )],
             )],
             text_box: text_box.into(),
             ..Default::default()

@@ -112,11 +112,16 @@ DAY_NIGHT = {
     "agent_player": ("is_day", "is_night"),
     "opponent_player": ("is_day", "is_night"),
 }
+ATTACHED_PLAYER = ("attached_to_me", "attached_to_opponent")
+PERMANENT_SUFFIXES = {
+    "agent_permanents": ATTACHED_PLAYER,
+    "opponent_permanents": ATTACHED_PLAYER,
+}
 FRA_TABLE_SUFFIXES = {
     **DAY_NIGHT,
     "name_candidates": ("artifact_only",),
-    "agent_permanents": ("double_faced_orientation",),
-    "opponent_permanents": ("double_faced_orientation",),
+    "agent_permanents": ("double_faced_orientation", *ATTACHED_PLAYER),
+    "opponent_permanents": ("double_faced_orientation", *ATTACHED_PLAYER),
 }
 
 
@@ -137,10 +142,15 @@ FRA_TABLE_SUFFIXES = {
                     "searched_library",
                     *TURN_BEFORE_LAST_TURN_FIELDS,
                 ),
-                "agent_permanents": ("dealt_combat_damage", "double_faced_orientation"),
+                "agent_permanents": (
+                    "dealt_combat_damage",
+                    "double_faced_orientation",
+                    *ATTACHED_PLAYER,
+                ),
                 "opponent_permanents": (
                     "dealt_combat_damage",
                     "double_faced_orientation",
+                    *ATTACHED_PLAYER,
                 ),
             },
             id="pre-fra",
@@ -152,23 +162,36 @@ FRA_TABLE_SUFFIXES = {
         ),
         pytest.param(
             "af9b62781fe2a9588ed776bc070ed2c2225bb8d46c62b4e8fc369024e6b3ed60",
-            {**DAY_NIGHT, "player_turn_state": TURN_BEFORE_PROLIFERATE},
+            {
+                **DAY_NIGHT,
+                **PERMANENT_SUFFIXES,
+                "player_turn_state": TURN_BEFORE_PROLIFERATE,
+            },
             id="pre-vow-and-proliferate",
         ),
         pytest.param(
             "df9ded6e1356188c0b90f4cbde667b44f9cb1854accdccc5664796f5668364df",
-            {"player_turn_state": TURN_BEFORE_PROLIFERATE},
+            {**PERMANENT_SUFFIXES, "player_turn_state": TURN_BEFORE_PROLIFERATE},
             id="pre-proliferate",
         ),
         pytest.param(
             "90bfdfa6122573b6cbaef97a382586207f4a3242170ff9c0fd46e03a3fae6e13",
-            {**DAY_NIGHT, "player_turn_state": TURN_BEFORE_COUNTERS},
+            {
+                **DAY_NIGHT,
+                **PERMANENT_SUFFIXES,
+                "player_turn_state": TURN_BEFORE_COUNTERS,
+            },
             id="pre-vow",
         ),
         pytest.param(
             "e126e507e9dc554e4f121a8563c6fb0394a29e7b03b979fe135a2bfb6a15bf73",
-            {"player_turn_state": TURN_BEFORE_COUNTERS},
+            {**PERMANENT_SUFFIXES, "player_turn_state": TURN_BEFORE_COUNTERS},
             id="pre-counters",
+        ),
+        pytest.param(
+            "c990e2eb9ef1fa7b5562e021e94747b255f529ac73950e980146b094adbcc8aa",
+            PERMANENT_SUFFIXES,
+            id="pre-attached-player",
         ),
     ],
 )

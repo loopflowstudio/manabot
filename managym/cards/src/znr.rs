@@ -1,4 +1,5 @@
 //! Zendikar Rising.
+use managym_state::ability::Modes;
 use managym_state::ability::{
     Ability, Aggregate, Condition, Effect, EffectValue, ObjectProperty, ObjectSelector,
     PlayerSelector, Scope, TargetSpec, TriggerCondition, TriggerSubject,
@@ -60,7 +61,7 @@ fn felidar_retreat() -> CardDefinition {
                     card_type: Some(CardType::Land),
                     ..Default::default()
                 }),
-                vec![Effect::TriggerModes {
+                vec![Effect::TriggerModes(Modes {
                     min: 0,
                     up_to: None,
                     unchosen: false,
@@ -74,7 +75,7 @@ fn felidar_retreat() -> CardDefinition {
                             ),
                         ],
                     ],
-                }],
+                })],
             )],
             text_box: text_box.into(),
             ..Default::default()
@@ -183,25 +184,23 @@ fn crawling_barrens() -> CardDefinition {
                         CounterKind::PlusOnePlusOne,
                         2,
                     ),
-                    Effect::Modal {
-                        modes: vec![
-                            vec![
-                                Effect::until_end_of_turn(
-                                    ObjectSelector::ExactSource,
-                                    Modification::BecomeCreature,
-                                ),
-                                Effect::until_end_of_turn(
-                                    ObjectSelector::ExactSource,
-                                    Modification::AddSubtypes(vec!["Elemental".into()]),
-                                ),
-                                Effect::until_end_of_turn(
-                                    ObjectSelector::ExactSource,
-                                    Modification::base_pt(Some(0), Some(0)),
-                                ),
-                            ],
-                            vec![],
+                    Effect::choose_one(vec![
+                        vec![
+                            Effect::until_end_of_turn(
+                                ObjectSelector::ExactSource,
+                                Modification::BecomeCreature,
+                            ),
+                            Effect::until_end_of_turn(
+                                ObjectSelector::ExactSource,
+                                Modification::AddSubtypes(vec!["Elemental".into()]),
+                            ),
+                            Effect::until_end_of_turn(
+                                ObjectSelector::ExactSource,
+                                Modification::base_pt(Some(0), Some(0)),
+                            ),
                         ],
-                    },
+                        vec![],
+                    ]),
                 ],
                 ..Default::default()
             }],
@@ -292,7 +291,7 @@ toughness: Some(2),
 additional_costs: vec![AdditionalCost::Kicker(ManaCost::parse("{2}{G}"))],
 replacement_effects: vec![ReplacementEffect::EntersWithCounters { on: EntryScope::This, kind: CounterKind::PlusOnePlusOne, count: 2.into(), condition: Some(Condition::Kicked) }],
 statics: vec![StaticAbility::KeywordGrant(StaticKeywordGrant {
-scope: StaticScope::YouControl(CardPredicate { with_counter: true, ..CardPredicate::creature() }),
+scope: StaticScope::YouControl(CardPredicate { with_counter: Some(CounterKind::PlusOnePlusOne), ..CardPredicate::creature() }),
 keywords: Keywords::of(&[Keyword::Trample]), condition: None,
 })],
 text_box: "Kicker {2}{G} (You may pay an additional {2}{G} as you cast this spell.)\nIf this creature was kicked, it enters with two +1/+1 counters on it.\nEach creature you control with a +1/+1 counter on it has trample. (It can deal excess combat damage to the player or planeswalker it's attacking.)".into(),

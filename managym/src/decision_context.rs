@@ -9,7 +9,7 @@
 use crate::state::ability::LibraryEnd;
 use crate::{
     agent::{
-        ability_description::predicate_description,
+        ability_description::{cost_description, predicate_description},
         continuation::ContinuationFrame,
         effect_execution::{contribution_phrase, spent_mana_phrase},
         observation::spell_profile_code,
@@ -20,7 +20,6 @@ use crate::{
         StackRenderId, SubjectRef,
     },
     flow::{
-        action::cost_label,
         decision::Decision,
         game::{Game, PendingChoice},
         payment::{CostComponent, Help},
@@ -528,6 +527,11 @@ impl Game {
                 .collect();
             view.reserved_sacrifice = RequiredNullable(frame.sacrifice.and_then(object));
             view.chosen_mode = RequiredNullable(frame.mode.map(|mode| mode as u32));
+            if frame.kind == 4 && frame.ability.is_none() {
+                if let Some(program) = &frame.program_description {
+                    view.pending.push(format!("Chosen modes: {program}"));
+                }
+            }
             // An announcement frame names the spell or ability being put on the stack.
             if frame.kind == 4 && view.source.0.is_some() {
                 view.announcing = Some(
@@ -607,9 +611,9 @@ impl Game {
         // offers: `KickerChoice` asks bargain and alternative costs too.
         let cast_option = match &self.pending_choice {
             Some(PendingChoice::KickerChoice { object, cast, .. }) => match cast.spell(&self.state[*object]).cast_option() {
-                Some(CastOption::FlashSurcharge(cost)) => format!("Choose whether to pay {} more to cast as though it had flash.", cost_label(cost)),
+                Some(CastOption::FlashSurcharge(cost)) => format!("Choose whether to pay {} more to cast as though it had flash.", cost_description(cost)),
                 Some(CastOption::ExileFromHand) => "Choose whether to exile a card from hand rather than pay the mana cost: paying the cost uses the alternative.".into(),
-                Some(CastOption::AlternativeMana(cost)) => format!("Choose whether to pay {} rather than the mana cost.", cost_label(cost)),
+                Some(CastOption::AlternativeMana(cost)) => format!("Choose whether to pay {} rather than the mana cost.", cost_description(cost)),
                 Some(CastOption::Bargain) => "Choose whether to bargain: sacrifice an artifact, enchantment or token as you cast this spell.".into(),
                 Some(CastOption::Kicker) | None => "Choose whether to pay the kicker cost.".into(),
             },

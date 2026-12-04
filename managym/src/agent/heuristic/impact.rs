@@ -796,7 +796,18 @@ impl EffectContext<'_, '_> {
     ) -> f32 {
         let board = self.board;
         let active = frame.and_then(|f| f.active_clause).unwrap_or(0);
-        let (effects, spec) = if effects.clauses.is_empty() {
+        // For a multi-mode spell, the announced target clauses are the
+        // concatenation of the chosen bullets' clauses in printed order.
+        let selected = frame
+            .filter(|f| !effects.modes.is_empty() && !f.effect_execution.is_empty())
+            .into_iter()
+            .flat_map(crate::agent::effect_execution::chosen_spell_modes)
+            .filter_map(|index| effects.modes.get(index))
+            .flat_map(|mode| &mode.clauses)
+            .nth(active);
+        let (effects, spec) = if let Some(clause) = selected {
+            (clause, clause.target(0))
+        } else if effects.clauses.is_empty() {
             (effects, effects.target(active))
         } else if let Some(clause) = effects.clauses.get(active) {
             (clause, clause.target(0))
@@ -1068,12 +1079,14 @@ fn accepts_stack(spec: Option<&TargetSpec>, stack: &StackObjectData) -> bool {
         Some(TargetSpec::SpellOrPermanent { min_mana_value }) => stack
             .effective_mana_value()
             .is_some_and(|mv| mv >= *min_mana_value),
-        Some(TargetSpec::SpellMatching { predicate }) => stack.spell.as_ref().is_some_and(|card| {
-            predicate_truth(predicate, &|rule| {
-                observed_predicate_atoms(rule, &card.characteristics, None)
+        Some(TargetSpec::SpellMatching { predicate, .. }) => {
+            stack.spell.as_ref().is_some_and(|card| {
+                predicate_truth(predicate, &|rule| {
+                    observed_predicate_atoms(rule, &card.characteristics, None)
+                })
+                .unwrap_or(true)
             })
-            .unwrap_or(true)
-        }),
+        }
         _ => false,
     }
 }
@@ -1130,7 +1143,7 @@ fn observed_predicate_atoms(
         || !colors_any.is_empty()
         || *no_abilities
         || *no_counters
-        || *with_counter
+        || with_counter.is_some()
         || keyword.is_some_and(|k| k != Keyword::Flying);
     let creature = permanent.map_or(c.card_types.is_creature, value::is_creature);
     let types = types_match(c, rule, creature);

@@ -12,7 +12,9 @@ from typing import TYPE_CHECKING, TypedDict
 
 from etude.train.tracking import TrainingRun
 
+from manabot.env.observation import ObservationSpace
 from manabot.model.writer_catalog import writer_catalog
+from manabot.policy.game_input import decision_settings
 from manabot.training.decks import deck_cards
 from manabot.training.update_metrics import (
     DECK_TABLE,
@@ -45,11 +47,11 @@ def log_corpus_setup(
     run.log_table(
         DECK_TABLE, deck_cards((p.deck for p in players), writer_catalog()), **clocks
     )
-    observation = collector.observation_space.config
+    space = collector.observation_space
+    settings = decision_settings(space)
     row: dict[str, object] = {
-        "max_actions": observation.max_actions,
-        "action_overflow": observation.action_overflow,
-        "policy_input_version": observation.policy_input_version,
+        "max_actions": settings.max_actions,
+        "action_overflow": settings.action_overflow,
         "behavior": behavior,
         "opponent_mode": collector.opponent_mode,
         "learning_seats": collector.learning_seats,
@@ -58,6 +60,10 @@ def log_corpus_setup(
         "parent_update": parent["update"] if parent else None,
         "parent_sha256": parent["sha256"] if parent else None,
     }
+    if isinstance(space, ObservationSpace):
+        row["policy_input_version"] = space.config.policy_input_version
+    else:
+        row["policy_input"] = "scene"
     if teacher is not None:
         row.update(
             teacher_run=teacher["run"],

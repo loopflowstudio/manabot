@@ -31,12 +31,10 @@ fn tireless_provisioner() -> CardDefinition {
                         ..Default::default()
                     }),
                 },
-                effects: vec![Effect::Modal {
-                    modes: vec![
-                        vec![Effect::create_tokens("token.food", 1)],
-                        vec![Effect::create_tokens("token.treasure", 1)],
-                    ],
-                }],
+                effects: vec![Effect::choose_one(vec![
+                    vec![Effect::create_tokens("token.food", 1)],
+                    vec![Effect::create_tokens("token.treasure", 1)],
+                ])],
             }],
             text_box: text_box.into(),
             ..Default::default()

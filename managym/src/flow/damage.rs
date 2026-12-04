@@ -67,6 +67,7 @@ impl Game {
 
     fn damage_is_prevented(&self, target: ProposedDamageTarget) -> bool {
         matches!(target, ProposedDamageTarget::Player(player) if self.player_has(player, &crate::state::effect::Modification::ProtectionFromEverything))
+            && self.damage_can_be_prevented()
     }
 
     /// Excess after replacement, measured against each applicable type (CR 120.10).
@@ -227,7 +228,11 @@ impl Game {
     }
 
     pub(crate) fn change_life(&mut self, player: PlayerId, delta: i32) -> bool {
-        self.apply_immediate_event(ProposedEvent::LifeChange { player, delta })
+        self.apply_immediate_event(ProposedEvent::LifeChange {
+            player,
+            delta,
+            lifelink: None,
+        })
     }
 
     pub(super) fn can_gain_life(&self, player: PlayerId) -> bool {

@@ -2,7 +2,7 @@
 
 use super::*;
 use crate::flow::layers::StateReads;
-use crate::state::{ability::EffectValue, card::StaticAbility};
+use crate::state::card::StaticAbility;
 use crate::state::{effect::Modification, predicate::CardPredicate};
 
 #[derive(Clone, Copy, Debug, Default, PartialEq, Eq)]
@@ -81,7 +81,7 @@ impl BoardArithmeticProfile {
             StaticAbility::Ward(_)
             | StaticAbility::HexproofFrom(_)
             | StaticAbility::Protection(_)
-            | StaticAbility::CostsLessByGreatestPower(_)
+            | StaticAbility::CostsLess { .. }
             | StaticAbility::AdditionalLandPlay
             | StaticAbility::AdditionalLandPlayEachPlayer => {}
             _ => {
@@ -101,6 +101,7 @@ impl BoardArithmeticProfile {
             ReplacementEffect::AsEntersChoose { .. }
             | ReplacementEffect::AdventureExile
             | ReplacementEffect::DiscardedInstead { .. }
+            | ReplacementEffect::DrawInstead { .. }
             | ReplacementEffect::EntersPrepared
             | ReplacementEffect::PreventCombatDamage
             | ReplacementEffect::EntersTapped

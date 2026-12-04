@@ -2,7 +2,10 @@
 use managym_state::ability::PaymentCost;
 use managym_state::payment::How;
 use managym_state::{
-    ability::{Effect, EffectValue, ObjectSelector, PlayerSelector, TargetRequirement, TargetSpec},
+    ability::{
+        Effect, EffectValue, ObjectSelector, PlayerQuantity, PlayerSelector, TargetRequirement,
+        TargetSpec,
+    },
     card::{
         ActivatedAbilityDefinition, CardDefinition, CardType, CardTypes, Keyword, Keywords,
         PrintedCharacteristics, StaticAbility,
@@ -61,7 +64,7 @@ fn ajani_caller_of_the_pride() -> CardDefinition {
                     -8,
                     vec![Effect::create_tokens(
                         "token.cat_2_2_w",
-                        EffectValue::LifeTotal(PlayerSelector::You),
+                        EffectValue::player(PlayerSelector::You, PlayerQuantity::LifeTotal),
                     )],
                 ),
             ],

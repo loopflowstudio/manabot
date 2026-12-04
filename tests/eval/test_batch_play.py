@@ -17,7 +17,7 @@ from manabot.env.observation import ObservationSpace
 from manabot.eval import agents
 from manabot.eval.agent_loader import Logits, load_with_precision
 from manabot.eval.agents import ForwardError, PolicyCache
-from manabot.eval.batch_play import play_batch
+from manabot.eval.batch_play import play_batch, play_deals
 from manabot.eval.pairing import PairingSpec, play_pairing
 from manabot.infra.config import ObservationConfig
 from manabot.policy.prepare import Prepared
@@ -70,18 +70,20 @@ def assert_same_games(expected_dir: Path, actual_dir: Path, match: Match) -> Non
 
 
 def test_batch_emits_replay_checked_games_and_reports_forward_rows(
-    tmp_path: Path,
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch
 ) -> None:
+    monkeypatch.setenv("ETUDE_OUTPUT_DIR", str(tmp_path))
+    monkeypatch.setenv("MANABOT_EVAL_DEVICE", "invalid-without-injected-cache")
     checkpoint = _fixture_checkpoint(
         tmp_path, 19, ObservationSpace(ObservationConfig())
     )
     match = Match(players=(checkpoint_player(checkpoint), heuristic()), games=4)
     outcomes: list[Result | Exception] = []
-    report = play_batch(
-        [(match, spec())],
+    report = play_deals(
+        [match],
         lambda _, result: outcomes.append(result),
+        lambda _: spec(),
         policies=PolicyCache(lambda ref, precision: uniform),
-        output_dir=tmp_path,
     )
     [outcome] = outcomes
     assert_replay(tmp_path, match, outcome)
@@ -324,6 +326,9 @@ def test_duplicate_matches_are_refused_before_emitting(tmp_path: Path) -> None:
 
     def emit(_match: Match, _outcome: Result | Exception) -> None:
         pytest.fail("the duplicate batch must be refused as a whole")
+
+    with pytest.raises(ValueError, match=f"duplicate match key: {match.key}"):
+        play_deals([match] * 2, emit, lambda _: pairing)
 
     with pytest.raises(ValueError, match=f"duplicate match key: {match.key}"):
         play_batch(

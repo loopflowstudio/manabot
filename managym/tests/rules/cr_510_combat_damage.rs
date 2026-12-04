@@ -70,54 +70,67 @@ fn cr_510_1c_elvish_regrower_damage_split() {
         },
     };
 
-    let mut s = five_color_setup(&["Elvish Regrower", "Vampire Spawn", "Helpful Hunter"]);
-    let regrower = s.force_permanent_on_battlefield(0, "Elvish Regrower");
-    let spawn = s.force_permanent_on_battlefield(1, "Vampire Spawn");
-    let hunter = s.force_permanent_on_battlefield(1, "Helpful Hunter");
-    clear_summoning_sickness(&mut s, regrower);
-    s.advance_to_active_step(0, StepKind::DeclareAttackers);
-    attack_with(&mut s, regrower);
-    s.advance_until(
-        |s| s.action_space().kind == ActionSpaceKind::DeclareBlocker,
-        "expected blocker declarations".to_string(),
-    );
-    s.declare_block();
-    s.declare_block();
-
-    s.advance_to_step(StepKind::CombatDamage);
-    let Decision::AssignCombatDamage { blocker, .. } =
-        &s.game().state.suspended_decision.as_ref().unwrap().decision
-    else {
-        panic!("expected combat damage choice");
-    };
-    let first_is_spawn = s.game().state.permanent_of(*blocker) == Some(spawn);
-    for to_spawn in 0..=4 {
-        let mut branch = s.clone();
-        choose_mode(
-            &mut branch,
-            if first_is_spawn {
-                to_spawn
-            } else {
-                4 - to_spawn
-            },
-        );
-        let damage = branch.drain_events();
-        let dealt_to = |blocker| {
-            damage
-                .iter()
-                .filter_map(|event| match event {
-                    GameEvent::DamageDealt {
-                        target: DamageTarget::Permanent(target),
-                        amount,
-                        combat: true,
-                        ..
-                    } if *target == blocker => Some(*amount as usize),
-                    _ => None,
-                })
-                .sum::<usize>()
+    let mut first_blockers = Vec::new();
+    for (first, second) in [
+        ("Vampire Spawn", "Helpful Hunter"),
+        ("Helpful Hunter", "Vampire Spawn"),
+    ] {
+        let mut s = five_color_setup(&["Elvish Regrower", "Vampire Spawn", "Helpful Hunter"]);
+        let regrower = s.force_permanent_on_battlefield(0, "Elvish Regrower");
+        let first_id = s.force_permanent_on_battlefield(1, first);
+        let second_id = s.force_permanent_on_battlefield(1, second);
+        let (spawn, hunter) = if first == "Vampire Spawn" {
+            (first_id, second_id)
+        } else {
+            (second_id, first_id)
         };
-        assert_eq!(dealt_to(spawn), to_spawn);
-        assert_eq!(dealt_to(hunter), 4 - to_spawn);
-        branch.assert_life(1, 20);
+        clear_summoning_sickness(&mut s, regrower);
+        s.advance_to_active_step(0, StepKind::DeclareAttackers);
+        attack_with(&mut s, regrower);
+        s.advance_until(
+            |s| s.action_space().kind == ActionSpaceKind::DeclareBlocker,
+            "expected blocker declarations".to_string(),
+        );
+        s.declare_block();
+        s.declare_block();
+
+        s.advance_to_step(StepKind::CombatDamage);
+        let Decision::AssignCombatDamage { blocker, .. } =
+            &s.game().state.suspended_decision.as_ref().unwrap().decision
+        else {
+            panic!("expected combat damage choice");
+        };
+        let first_is_spawn = s.game().state.permanent_of(*blocker) == Some(spawn);
+        first_blockers.push(first_is_spawn);
+        for to_spawn in 0..=4 {
+            let mut branch = s.clone();
+            choose_mode(
+                &mut branch,
+                if first_is_spawn {
+                    to_spawn
+                } else {
+                    4 - to_spawn
+                },
+            );
+            let damage = branch.drain_events();
+            let dealt_to = |blocker| {
+                damage
+                    .iter()
+                    .filter_map(|event| match event {
+                        GameEvent::DamageDealt {
+                            target: DamageTarget::Permanent(target),
+                            amount,
+                            combat: true,
+                            ..
+                        } if *target == blocker => Some(*amount as usize),
+                        _ => None,
+                    })
+                    .sum::<usize>()
+            };
+            assert_eq!(dealt_to(spawn), to_spawn);
+            assert_eq!(dealt_to(hunter), 4 - to_spawn);
+            branch.assert_life(1, 20);
+        }
     }
+    assert_ne!(first_blockers[0], first_blockers[1]);
 }

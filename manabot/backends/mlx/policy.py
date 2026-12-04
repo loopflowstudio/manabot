@@ -66,8 +66,8 @@ from manabot.policy.prepare import (
     EventRows,
     FactLayout,
     PackedAttention,
-    Prepared,
     Tables,
+    V11Prepared as Prepared,
     prepare,
 )
 from manabot.policy.protocol import InferenceResult, Precision

@@ -3,8 +3,8 @@ extends: implement
 ---
 ## Academy
 
-**Preserve the shared decision surface.** Follow `AGENTS.md`'s Academy surface
-rules and the "Sepia Etude" visual language in `academy/ui/DESIGN.md`.
+**Preserve the shared decision surface.** Read `academy/AGENTS.md` before
+planning, and follow the "Sepia Etude" visual language in `academy/ui/DESIGN.md`.
 `managym.academy` never imports `manabot` or Torch—use `managym.bots` /
 `managym.academy.bots` entry points.
 

@@ -289,9 +289,17 @@ absence from game zones. They are not part of the library or a new game zone.
 Viewer observations carry remaining owner copies in `agent_sideboard`, using
 private `candidate_id` values that join Learn action focus. These are outside-game
 descriptors, not `CardData` with a fabricated zone or in-game `ObjectId`.
-Both players expose definition-only initial and remaining sideboard counts;
-only the owner gets copy candidates. Python observation JSON and validation
-use the native Rust implementations so new visibility fields cannot drift.
+Decklists visible to the viewer expose initial and remaining sideboard counts
+by definition. Copy candidates are private to the owner. Python observation
+JSON and validation use the native Rust implementations so new visibility
+fields cannot drift.
+
+In the experimental Scene input, Learn offers identify the card to discard for
+a draw or the Lesson to reveal and put into hand. A Lesson appears as an
+outside-game card only when the native decision offers that retrieval to its
+owner. If another player controls the learner, Scene shows the hand choices
+and the option to decline. After retrieval, both viewers see the minimum known
+count of the revealed Lesson in hand without identifying a hand slot.
 
 The policy input factors resolved `EffectRecords` through `agent/shared_effects.rs`
 before admission: complete equal payloads share one header and typed detail
@@ -319,7 +327,10 @@ input carries name joins, group spans, and the artifact flag in
 `name_candidates[A,5]` at ordinary action capacity.
 See [policy inputs](../docs/observation-and-model.md#catalog-naming-input).
 
-Spell-level modes are announced before targets and payment. Independent target
+Spells and triggered abilities announce their modes in printed order before choosing targets.
+Each offer names one remaining bullet. Once the minimum is met, the player can
+finish choosing modes. Reaching the limit or exhausting the remaining bullets
+starts targeting immediately. Spell payment follows targeting. Independent target
 clauses use `Effect::TargetClause` directly in the spell or ability program,
 or directly in a mode chosen before placement. Effects within a clause share
 its targets. A reflexive or delayed trigger starts its own program and chooses
@@ -458,7 +469,7 @@ cargo check -p managym --features python
 After changing Rust, build the Python wheel from `managym/` with the root uv
 project and install the matching extension atomically. For a 3.12 compatibility
 check, build for that interpreter in a separate environment.
-[Extension rebuild instructions](../AGENTS.md#commands)
+[Extension rebuild instructions](AGENTS.md#rust-commands-and-bindings)
 
 The [pinned Comprehensive Rules audit](https://github.com/loopflowstudio/manabot/blob/cac6fa27d/docs/rules/audit-2026-10/README.md)
 inventories every numbered entry, with explicit unknowns and scoped evidence.
@@ -565,7 +576,7 @@ Native builds use `mimalloc` by default (`default = ["mimalloc"]`). Pass
 `--no-default-features` to Cargo to select the system allocator. Build and
 install the matching extension from `managym/`, then measure native four-thread
 collection from the repository root.
-[Extension rebuild instructions](../AGENTS.md#commands)
+[Extension rebuild instructions](AGENTS.md#rust-commands-and-bindings)
 
 ```bash
 uv run --no-sync python scripts/bench_sharded_collection.py --expect-allocator mimalloc
@@ -745,7 +756,10 @@ costs refresh separately. While the ability layer reads one unchanged board,
 it remembers the last simple card-type threshold it checked. Copies of
 Hallowed Haunting reuse the seven-enchantment result until a different
 controller, card type or count replaces it.
-Each grant still applies in dependency and timestamp order.
+Each grant still applies in dependency and timestamp order. During a batch of
+power and toughness modifiers, Dollhouse of Horrors tokens with the same
+controller share one Construct count. The next batch counts from its updated
+board. Source-relative counts use each source separately.
 On an unchanged position, Voldaren Estates controlled
 by the same player share one Vampire count. A discount that reads its source
 checks that source separately. Trigger kinds follow raw layer dependencies. Immutable
@@ -1744,6 +1758,12 @@ blocker has been assigned lethal damage. For example, a 5-power trampler
 blocked by an undamaged 2/2 can assign 2, 3, 4 or 5 to it. The defender takes
 the rest. Without trample, that sole blocker takes all 5. The engine deals
 the assignments together after the final choice.
+
+In the experimental Scene input, the attacker holds the amount still to
+assign. Each offer gives the amount for the current blocker. An edge joins each earlier assignment to
+its source and recipient, including a choice of zero. With trample, the last
+split points to the player or planeswalker who will take the remainder.
+Damage marked on permanents changes when the engine deals the assignments.
 
 When a combatant has first strike or double strike (CR 510.4), the first damage
 step is exposed as `StepKind::FirstStrikeCombatDamage` (`COMBAT_FIRST_STRIKE_DAMAGE`,

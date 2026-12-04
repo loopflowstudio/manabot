@@ -1,8 +1,9 @@
 //! Tarkir: Dragonstorm.
 use managym_state::{
     ability::{
-        Ability, Actor, Effect, EffectValue, ObjectSelector, PaymentCost, PlayerSelector,
-        TargetRequirement, TargetSpec, TriggerCondition, TriggerSubject, TurnStep,
+        Ability, Actor, Aggregate, Effect, EffectValue, ObjectProperty, ObjectSelector,
+        PaymentCost, PlayerSelector, TargetRequirement, TargetSpec, TriggerCondition,
+        TriggerSubject, TurnStep,
     },
     card::{
         ActivatedAbilityDefinition, AdditionalCost, CardDefinition, CardType, CardTypes,
@@ -49,7 +50,7 @@ fn scavenger_regent() -> CardDefinition {
                 Scope::Battlefield,
                 CardPredicate::creature().and_not(CardPredicate::subtype("Dragon")),
             ),
-            Modification::ModifyPt { power: EffectValue::NegativeX, toughness: EffectValue::NegativeX },
+            Modification::ModifyPt { power: EffectValue::X.negated(), toughness: EffectValue::X.negated() },
         )],
         text_box: "Each non-Dragon creature gets -X/-X until end of turn. (Then shuffle this card into its owner's library.)".into(),
         ..Default::default()
@@ -204,7 +205,8 @@ fn teval_arbiter_of_virtue() -> CardDefinition {
                 condition: TriggerCondition::casts(Actor::You, CardPredicate::default()),
                 effects: vec![Effect::LoseLife {
                     player: PlayerSelector::You,
-                    amount: EffectValue::TriggeringManaValue,
+                    amount: ObjectSelector::Triggering
+                        .property(ObjectProperty::ManaValue, Aggregate::Sum),
                 }],
             }],
             text_box: text_box.into(),
@@ -610,12 +612,10 @@ fn runescale_stormbrood() -> CardDefinition {
         subtypes: vec!["Omen".into()],
         text_box: spell_text.into(),
         spell_effects: vec![Effect::Counter {
-            what: ObjectSelector::Target(TargetSpec::SpellMatching {
-                predicate: CardPredicate {
-                    max_mana_value: Some(2),
-                    ..Default::default()
-                },
-            }),
+            what: ObjectSelector::Target(TargetSpec::spell_matching(CardPredicate {
+                max_mana_value: Some(2),
+                ..Default::default()
+            })),
             exile: false,
         }],
         ..Default::default()

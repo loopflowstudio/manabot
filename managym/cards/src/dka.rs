@@ -1,11 +1,11 @@
 //! Dark Ascension.
 use managym_cards_shared::werewolf_upkeeps;
 use managym_state::ability::{
-    Ability, CompareOp, Condition, Effect, EffectValue, ObjectSelector, Per, PlayerSelector,
+    Ability, Actor, CompareOp, Condition, Effect, EffectValue, ObjectSelector, Per, PlayerSelector,
     TargetRelation, TargetRequirement, TargetSpec, TriggerCondition, TriggerSubject,
 };
 use managym_state::card::{
-    CardDefinition, CardType, CardTypes, Keyword, Keywords, PrintedCharacteristics,
+    CardDefinition, CardType, CardTypes, Keyword, Keywords, PrintedCharacteristics, StaticAbility,
 };
 use managym_state::mana::{Color, ManaCost};
 use managym_state::permanent::CounterKind;
@@ -18,6 +18,7 @@ pub(super) fn cards() -> Vec<CardDefinition> {
         drogskol_reaver(),
         huntmaster_of_the_fells(),
         afflicted_deserter(),
+        thalia_guardian_of_thraben(),
     ]
 }
 
@@ -188,31 +189,28 @@ fn afflicted_deserter() -> CardDefinition {
                     intervening_if: None,
                     effects: vec![Effect::TargetClause {
                         requirement: TargetRequirement::one(artifact.clone()),
-                        effects: vec![Effect::Modal {
-                            modes: vec![
-                                vec![
-                                    Effect::destroy(ObjectSelector::Target(artifact)),
-                                    Effect::If {
-                                        condition: Condition::compare(
-                                            EffectValue::Objects {
-                                                of: Box::new(ObjectSelector::Moved),
-                                                predicate: None,
-                                                in_zone: Some(ZoneType::Graveyard),
-                                            },
-                                            CompareOp::Gt,
-                                            0,
-                                        ),
-                                        then: vec![Effect::DealDamageToPlayer {
-                                            by: None,
-                                            player: PlayerSelector::TargetController,
-                                            amount: 3.into(),
-                                        }],
-                                        otherwise: vec![],
-                                    },
-                                ],
-                                vec![],
+                        effects: vec![Effect::choose_one(vec![
+                            vec![
+                                Effect::destroy(ObjectSelector::Target(artifact)),
+                                Effect::If {
+                                    condition: Condition::compare(
+                                        EffectValue::Objects {
+                                            of: Box::new(ObjectSelector::Moved),
+                                            in_zone: Some(ZoneType::Graveyard),
+                                        },
+                                        CompareOp::Gt,
+                                        0,
+                                    ),
+                                    then: vec![Effect::DealDamageToPlayer {
+                                        by: None,
+                                        player: PlayerSelector::TargetController,
+                                        amount: 3.into(),
+                                    }],
+                                    otherwise: vec![],
+                                },
                             ],
-                        }],
+                            vec![],
+                        ])],
                     }],
                 },
                 back_upkeep,
@@ -220,6 +218,31 @@ fn afflicted_deserter() -> CardDefinition {
             text_box: format!("Whenever this creature transforms into Werewolf Ransacker, you may destroy target artifact. If that artifact is put into a graveyard this way, this creature deals 3 damage to that artifact's controller.\n{back_text}").into(),
             ..Default::default()
         })),
+        ..Default::default()
+    }
+}
+
+fn thalia_guardian_of_thraben() -> CardDefinition {
+    CardDefinition {
+        key: "dka.thalia_guardian_of_thraben",
+        scryfall_id: "824423ff-6441-4be6-b754-810adf9ca6a2",
+        printed: PrintedCharacteristics {
+            name: "Thalia, Guardian of Thraben".into(),
+            mana_cost: Some(ManaCost::parse("{1}{W}")),
+            types: CardTypes::new([CardType::Creature]),
+            supertypes: vec!["Legendary".into()],
+            subtypes: vec!["Human".into(), "Soldier".into()],
+            power: Some(2),
+            toughness: Some(1),
+            keywords: Keywords::of(&[Keyword::FirstStrike]),
+            statics: vec![StaticAbility::SpellsCostMore {
+                who: Actor::AnyPlayer,
+                predicate: CardPredicate::noncreature(),
+                mana: ManaCost::parse("{1}"),
+            }],
+            text_box: "First strike\nNoncreature spells cost {1} more to cast.".into(),
+            ..Default::default()
+        },
         ..Default::default()
     }
 }

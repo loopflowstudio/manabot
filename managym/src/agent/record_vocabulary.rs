@@ -231,6 +231,8 @@ fn register_runtime_tokens(out: &mut Vec<RuntimeToken>) {
     }
     add(TokenKind::Variant, "CostComponent::Discard");
     add(TokenKind::Field, "additional_cost");
+    add(TokenKind::Field, "route");
+    add(TokenKind::Variant, "PlayRoute::Hand");
     // Variable loyalty costs are supported before a printed ability uses one.
     add(TokenKind::Variant, "LoyaltyCost::MinusX");
     // These modifications are record names. Their bodies also emit closing tokens.
@@ -268,13 +270,12 @@ fn register_runtime_tokens(out: &mut Vec<RuntimeToken>) {
             "GameEvent",
             &["Scried", "Surveilled", "LibrarySearched", "Proliferated"][..],
         ),
-        ("SpellProfile", &["Omen", "BackFace"][..]),
+        ("SpellProfile", &["Omen", "BackFace", "Cleaved"][..]),
         ("LibraryEnd", &["Top", "Bottom"][..]),
         // Supported stack-ability targeting has no printed card program yet.
         ("TargetSpec", &["Ability"][..]),
-        // Retained execution can refer to a spell already on the stack;
-        // printed card programs do not supply this zone's token.
-        ("ZoneType", &["Stack"][..]),
+        // Retained zone moves can name zones absent from printed programs.
+        ("ZoneType", &["Stack", "Command"][..]),
         ("DamageTransform", &["Prevent", "PreventAll"][..]),
         ("TriggerCondition", &["TappedForMana", "BecomesBlocked"][..]),
         // Offered only by a resolved shield record, never printed.
@@ -485,14 +486,13 @@ mod tests {
     #[test]
     fn play_grant_conditions_are_found_at_any_depth() {
         use crate::state::{
-            ability::{Condition, Effect, PlayWindow},
+            ability::{Condition, Effect, ObjectSelector, PlayWindow},
             predicate::CardPredicate,
         };
-        let wizard = Condition::ControlsAtLeast {
-            distinct_names: false,
-            count: 1,
-            predicate: CardPredicate::default(),
-        };
+        let wizard = Condition::at_least(
+            ObjectSelector::each_you_control(CardPredicate::default()).count(),
+            1,
+        );
         let nested = Effect::If {
             condition: Condition::YourTurn,
             then: vec![Effect::GrantPlay {
@@ -500,8 +500,9 @@ mod tests {
                 until: PlayWindow::WhileExiled,
                 play_lands: true,
                 flashback: false,
-                face_down: true,
+                spending: None,
                 condition: Some(wizard.clone()),
+                spells: None,
             }],
             otherwise: Effect::exile_top_to_play(1, PlayWindow::ThisTurn),
         };
@@ -522,6 +523,7 @@ mod tests {
         use crate::{
             cards::tokens::rules_tokens,
             flow::{
+                cast_permission::PlayRoute,
                 event::GameEvent,
                 game::{CastChoices, HybridAnnouncement},
                 payment::CostComponent,
@@ -591,18 +593,25 @@ mod tests {
         check(&CastChoices {
             profile: SpellProfile::Adventure,
             exile_instead_of_graveyard: true,
-            route: None,
+            route: Some(PlayRoute::Hand),
             kicked: true,
             flash_surcharge: true,
             flashback: true,
             from_prepared: true,
             x: 1,
             additional_cost: Some(0),
-            hybrid: Some(HybridAnnouncement::default()),
+            hybrid: Some(HybridAnnouncement {
+                count: 1,
+                mana: [1, 0, 0, 0, 0, 0, 0],
+            }),
             free: true,
             resolving: true,
         });
-        for profile in [SpellProfile::Omen, SpellProfile::BackFace] {
+        for profile in [
+            SpellProfile::Omen,
+            SpellProfile::BackFace,
+            SpellProfile::Cleaved,
+        ] {
             check(&CastChoices {
                 profile,
                 ..Default::default()
@@ -628,6 +637,80 @@ mod tests {
             choosing_from: None,
         });
         check(&crate::state::subtype::CreatureTypes::All);
+    }
+
+    #[test]
+    fn seeded_tla_game_encodes_hybrid_payments() {
+        use crate::{
+            agent::{
+                action::Action, observation::Observation,
+                observation_encoder::ObservationEncoderConfig, observation_rows::InputRows,
+            },
+            state::player::{GameSetup, ManaFloats, PlayerConfig},
+            Game,
+        };
+
+        let deck = [
+            ("Island".to_owned(), 12),
+            ("Mountain".to_owned(), 12),
+            ("Abandon Attachments".to_owned(), 8),
+        ]
+        .into_iter()
+        .collect::<std::collections::BTreeMap<_, _>>();
+        let mut setup = GameSetup::from(vec![
+            PlayerConfig::new("first", deck.clone()),
+            PlayerConfig::new("second", deck),
+        ]);
+        setup.mana_floats = [ManaFloats::All; 2];
+        let mut game = Game::new(setup, 609, true);
+        let hybrid = (
+            TokenKind::Structure as u16,
+            name_value("HybridAnnouncement"),
+        );
+        let mut saw_hybrid_payment = false;
+        for _ in 0..2_000 {
+            if game.is_game_over() {
+                break;
+            }
+            let obs = Observation::new(&game, []);
+            InputRows::read(&obs, &ObservationEncoderConfig::default()).unwrap();
+            saw_hybrid_payment |= obs
+                .continuation
+                .iter()
+                .any(|frame| frame.effect_execution.contains(&hybrid));
+            let actions = &game.action_space().unwrap().actions;
+            let slot = if let Some(land) = actions
+                .iter()
+                .position(|action| matches!(action, Action::PlayLand { .. }))
+            {
+                land
+            } else if let Some(cast) = actions
+                .iter()
+                .position(|action| matches!(action, Action::CastSpell { .. }))
+            {
+                // Float extra mana while the spell is legal so generic mana
+                // can be spent from either color after the hybrid choice.
+                if game.pooled_mana(game.agent_player()).total() < 6 {
+                    actions
+                        .iter()
+                        .position(|action| matches!(action, Action::TapForMana { .. }))
+                        .unwrap_or(cast)
+                } else {
+                    cast
+                }
+            } else {
+                actions
+                    .iter()
+                    .position(|action| matches!(action, Action::PayCost { .. }))
+                    .unwrap_or(0)
+            };
+            game.step(slot).unwrap();
+        }
+        assert!(game.is_game_over(), "the seeded game must finish");
+        assert!(
+            saw_hybrid_payment,
+            "v11 must encode a paid hybrid announcement"
+        );
     }
 
     #[test]

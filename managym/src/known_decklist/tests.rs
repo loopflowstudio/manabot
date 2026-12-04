@@ -1,4 +1,6 @@
 use super::*;
+use crate::state::ability::{PlayerQuantity, PlayerSelector};
+use crate::state::zone::ZoneType;
 use crate::{
     agent::action::Action,
     cards::{deck_admission::deck_definition, world_pool},
@@ -427,8 +429,8 @@ fn known_decklist_keeps_a_printing_after_its_capture_expires() {
 }
 
 #[test]
-fn known_decklist_keeps_a_printing_after_a_face_down_grant_stops_showing_it() {
-    use crate::{flow::cast_permission::PlayGrant, state::ability::Condition};
+fn known_decklist_keeps_a_printing_after_a_conditioned_look_stops_showing_it() {
+    use crate::state::ability::Condition;
 
     let mut game = game(&[("Island", 30)], &[]);
     let top = game.library_from_top(OWNER).next().unwrap();
@@ -440,11 +442,14 @@ fn known_decklist_keeps_a_printing_after_a_face_down_grant_stops_showing_it() {
             ..Default::default()
         },
     );
-    game.state.cast_permissions.grants.push(PlayGrant {
-        face_down: true,
-        condition: Some(Condition::LifeAtLeast { amount: 20 }),
-        ..PlayGrant::new(exiled, VIEWER)
-    });
+    game.let_look_at_face_down(
+        exiled,
+        VIEWER,
+        Some(Condition::at_least(
+            EffectValue::player(PlayerSelector::You, PlayerQuantity::LifeTotal),
+            20,
+        )),
+    );
     game.refresh_priority_actions(VIEWER);
     assert!(game.state.suspended_decision.is_none());
     assert!(game.sees_printing(exiled, VIEWER));
@@ -834,11 +839,19 @@ fn hidden_slot_classes_reports_foretold_and_ignores_other_face_down_exile() {
 
     let mut game = game(&[("Sozin's Comet", 15), ("Island", 15)], &[]);
     let top = game.library_from_top(OWNER).next().unwrap();
-    let exiled = game.move_object(top, ZoneType::Exile);
-    game.state.cast_permissions.grants.push(PlayGrant {
-        face_down: true,
-        ..PlayGrant::new(exiled, OWNER)
-    });
+    let exiled = game.move_object_with_entry(
+        top,
+        ZoneType::Exile,
+        ZoneEntry {
+            face_down: true,
+            ..Default::default()
+        },
+    );
+    game.let_look_at_face_down(exiled, OWNER, None);
+    game.state
+        .cast_permissions
+        .grants
+        .push(PlayGrant::new(exiled, OWNER));
     assert!(game.hides_face_down_exile(exiled, VIEWER));
     assert!(!game.is_foretold(exiled));
     assert!(game.hidden_slot_classes(VIEWER).unwrap().is_empty());

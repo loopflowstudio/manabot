@@ -1,18 +1,23 @@
 # Experiments
 
 An experiment here is a module, the runs it launched and one report that stays
-on the record whichever way it goes. Most are exploratory. One that will be
-cited as a finding also commits its question, method and cost cap to git
-before it runs, and decides what the result means after reading it. This
-guide covers how a question becomes a report, what makes a result count, how
-a result becomes a decision, and the tools that declare and execute a
-comparison. The
-[research program](../manabot/RESEARCH.md) says which questions are open; the
-[experiments index](../experiments/README.md) lists every report.
+on the record whichever way it goes. Experiments serve two goals:
+
+1. **Produce knowledge.** Record what will inform future experiments in the
+   report and [experiment ledger](../experiments/ledger.tsv).
+2. **Move the standing recipe forward.** Integrate verified wins into the
+   applicable default as part of completing the experiment.
+
+Most runs are exploratory. One that will be cited as a finding also commits its
+question, method and cost cap to git before it runs, and decides what the result
+means after reading it. The [research program](../manabot/RESEARCH.md) names
+open questions. The [experiment directory](../experiments/README.md) lists
+active modules and data.
 
 - [What an experiment is](#what-an-experiment-is)
 - [How a claim gets made](#how-a-claim-gets-made)
 - [From a result to a decision](#from-a-result-to-a-decision)
+- [Experiment ledger](#experiment-ledger)
 - [A worked example](#a-worked-example)
 - [Failures worth reading](#failures-worth-reading)
 - [Declaring a comparison](#declaring-a-comparison)
@@ -172,17 +177,54 @@ hand. The report's job is to make that easy:
   change it. Adopt, keep as a switch, drop and measure more are all
   legitimate outcomes, and inconclusive is a result.
 
-- **Adopt wins at the deepest default.** When a technique clears the bar, turn
-  it on by default in the core config types (`ModelConfig`,
-  `DampedPolicyLearning`, `ObservationConfig`, `SelfPlay`) so every recipe
-  inherits it—for example, `ModelConfig.attention_qk_norm=True` and
-  `DampedPolicyLearning.logit_z_loss=1e-4` following `l4_depth_stabilizers`.
-  To reproduce an exact historical training recipe with older defaults, check
-  out the commit that ran it rather than keeping stale defaults on `main`.
+- **Adopt wins in the default.** Change the shared configuration when every
+  recipe can inherit the improvement. For a gain specific to a workload or
+  backend, update the default for that regime. To reproduce a historical
+  recipe, check out the commit that ran it.
 
 What stays fixed after the run is the evidence, not the reading of it. Source,
 decks, seeds, bounds and retained data are never changed to fit a conclusion,
 and refutations stay on the record, dated.
+
+## Experiment ledger
+
+Before proposing a trial, check the lever's current verdict and the regime it
+was tested in. To find rejected and deferred levers in the
+[experiment ledger](../experiments/ledger.tsv), run
+
+```sh
+rg '\t(rejected|deferred)\t' experiments/ledger.tsv | cut -f2,4,6
+```
+
+For example, `collection-tail-graphs` records the small-batch L4 CUDA Graphs
+result, and `torch-compile-forward` records a speedup on aligned bf16 with
+64-row minibatches. The latter is deferred pending a wide-minibatch comparison.
+
+Each tab-separated row has seven columns: `date`, `id`, `area`, `verdict`,
+`lever`, `effect`, and `report`.
+
+- **One row per lever.** Could someone propose doing the opposite? Keep
+  standalone measurements and milestones in their reports. Append new levers
+  at the bottom. When later evidence changes a lever's current standing,
+  keep its ID and update the row's date (`YYYY-MM-DD`), verdict, effect, and
+  report. Git history keeps earlier verdicts. Give each distinct lever in a
+  multi-arm report its own row.
+- **`area`** is one of `perf`, `training`, `arch`, `eval`, `belief` or `engine`.
+- **`verdict`:** `promoted` (integrated into the default), `kept` (retained as
+  an opt-in switch), `rejected` (not adopted), `inconclusive` (evidence did not
+  settle the question), or `deferred` (measured win not yet integrated into the
+  default). Never record `exploratory` or `unrun` as verdicts: exploratory is a
+  run class, and an unrun protocol taught nothing.
+- **Name the regime on `rejected` and `inconclusive` rows.** State the model
+  width, precision, hardware, or training stage in `effect` so a later change in
+  regime makes it obvious whether a lever is worth retesting. Fold cost into
+  `effect` where it matters. When a lever is promoted at a measured cost,
+  open `effect` with what the adoption bought.
+- **`report`** points to a repository path (`experiments/reports/...`) or to
+  an open pull request (`PR #<n>`).
+
+For the settings each TLA recipe adopted, its frozen controls and its guards,
+see the [recipe promotion history](../manabot/recipes/tla_trophy.md).
 
 ## A worked example
 
@@ -277,10 +319,10 @@ and one epoch. Training uses `bf16` on Torch CUDA and MLX/MPS, and `float32`
 on Torch CPU and MPS. [Recipe](../manabot/recipes/tla_trophy.py)
 
 The cohort module defines the presets, frozen controls and anchors. The
-promotion ledger links each recipe to its evidence and comparison version.
-Look up that version for the pinned runs, source revisions, heuristic
+recipe promotion history links each recipe to its evidence and comparison
+version. Look up that version for the pinned runs, source revisions, heuristic
 versions and combat saturation ceilings.
-[Cohorts](../manabot/recipes/tla_trophy_cohort.py) · [Promotion ledger](../manabot/recipes/tla_trophy.md)
+[Cohorts](../manabot/recipes/tla_trophy_cohort.py) · [Recipe promotion history](../manabot/recipes/tla_trophy.md)
 
 The trial chooses its comparison. The template selects `tla-v2`, which has
 `MEDIUM` controls (`w160l8`, two epochs, QK-RMSNorm and logit z-loss disabled)
@@ -542,7 +584,7 @@ from one Etude job and policy role.
   - Pre-step `behavior_log_ratio_*` checked on update rows: keep
     `behavior_log_ratio_selected_abs_max` below the `0.2` clip bound and report
     all-action `behavior_log_ratio_abs_max` and `behavior_log_ratio_abs_mean`
-    beside the ledger's reference range.
+    beside the promotion history's reference range.
 
 #### Read and recover endpoint deals
 
@@ -628,7 +670,7 @@ confirm the new supplying run and that all four legs now score.
 - **Direct promotion with retained controls.** A promotion can also proceed
   from exploratory evidence, as `tla-v3` did after the `w384l8` scaling and
   stabilizer studies. The promotion PR bumps `RECIPE_VERSION` and names the
-  retained comparison in the ledger. Record the supporting evidence and the
+  retained comparison in the promotion history. Record the supporting evidence and the
   pending head-to-head and full-run guard measurements alongside the decision.
   Fill in those readings when dedicated runs finish. Cite each supporting
   observation with its metric and workload.
@@ -656,8 +698,8 @@ confirm the new supplying run and that all four legs now score.
 
 - **A promotion PR** updates the settings and `RECIPE_VERSION` in
   `manabot/recipes/tla_trophy.py`. Add the recipe row, guard status and notes
-  to the ledger. When the PR pins new controls, add the new `Cohort` entry
-  and comparison row. [Promotion ledger](../manabot/recipes/tla_trophy.md)
+  to the promotion history. When the PR pins new controls, add the new `Cohort` entry
+  and comparison row. [Recipe promotion history](../manabot/recipes/tla_trophy.md)
 - **Architecture.** `tla-v1` keeps the incumbent's eight 20-wide attention
   heads so its settings equal the pinned controls'. Any trial or promotion that
   chooses a new architecture — including `tla-v2` (`5×32`) and `tla-v3`

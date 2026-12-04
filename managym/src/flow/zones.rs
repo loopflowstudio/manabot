@@ -5,7 +5,8 @@ use crate::{
     cards::content_pack::default_content_pack,
     experience::PresentationRule,
     flow::{
-        decision::Decision,
+        cast_permission::FaceDownExile,
+        decision::{Decision, EffectFrame, FrameCompletion},
         event::GameEvent,
         game::{CastChoices, Game},
         proposed_event::{
@@ -16,7 +17,7 @@ use crate::{
     },
     state::{
         ability::DayNight,
-        card::{CardDefId, Keyword, PrintedCharacteristics, StaticAbility},
+        card::{CardDefId, Keyword, PrintedCharacteristics, ReplacementEffect, StaticAbility},
         effect::{Affected, ContinuousEffect, CopyException, EffectDuration, Modification},
         game_object::{
             CardId, Object, ObjectId, ObjectLki, PermanentId, PlayerId, PublicId, Target,
@@ -473,13 +474,32 @@ impl Game {
         self.state.zones.size(ZoneType::Hand, player) as i32
     }
 
+    /// Draw `amount` cards outside a resolving instruction, running each
+    /// replacement's instructions as its own frame.
     pub fn draw_cards(&mut self, player: PlayerId, amount: usize) {
-        self.draw(player, amount, false);
+        let mut owed = amount;
+        while let Some((replacement, rest)) = self.draw(player, owed, false) {
+            self.run_frame(replacement);
+            owed = rest;
+        }
     }
 
-    pub(super) fn draw(&mut self, player: PlayerId, amount: usize, draw_step: bool) {
+    /// Draw up to `amount` cards one at a time (CR 121.2). When a draw would
+    /// be replaced (CR 614.1a), stop before it and return the replacement's
+    /// frame with the draws still owed after it; the caller runs them in
+    /// that order. A replaced draw draws nothing, so it cannot lose the game
+    /// to an empty library (CR 121.4).
+    pub(super) fn draw(
+        &mut self,
+        player: PlayerId,
+        amount: usize,
+        draw_step: bool,
+    ) -> Option<(EffectFrame, usize)> {
         self.refresh_visible_cards();
-        for _ in 0..amount {
+        for index in 0..amount {
+            if let Some(replacement) = self.draw_replacement(player) {
+                return Some((replacement, amount - index - 1));
+            }
             let Some(object) = self.state.zones.top(ZoneType::Library, player) else {
                 self.state.players[player.0].drew_when_empty = true;
                 break;
@@ -501,6 +521,27 @@ impl Game {
             self.presentation_drawn(player, drawn, draw_step);
             self.refresh_visible_cards();
         }
+        None
+    }
+
+    /// The frame of the functioning "if [who] would draw a card, ...
+    /// instead" replacement for `player`'s next draw, run as the source's
+    /// controller. With several, the first in seat and zone order applies.
+    fn draw_replacement(&self, player: PlayerId) -> Option<EffectFrame> {
+        let (source, controller, effects) =
+            self.functioning_replacements(None)
+                .find_map(|(source, controller, _, effect)| match effect {
+                    ReplacementEffect::DrawInstead { who, effects }
+                        if who.includes(controller, player) =>
+                    {
+                        Some((source, controller, effects.clone()))
+                    }
+                    _ => None,
+                })?;
+        let mut frame = EffectFrame::new(controller, effects);
+        frame.bind_source(Some(source), Some(source));
+        frame.completion = FrameCompletion::Continue;
+        Some(frame)
     }
 
     /// Tap a permanent, emitting a `PermanentTapped` event on the
@@ -853,7 +894,7 @@ impl Game {
                 target_divisions: Vec::new(),
                 kicked: cast.kicked,
                 x: cast.x,
-                mode: None,
+                chosen_modes: Vec::new(),
                 spent: Default::default(),
             }));
         object
@@ -1276,6 +1317,12 @@ impl Game {
             self.state
                 .turn
                 .record_graveyard_arrival(object_id, old_zone == Some(ZoneType::Battlefield));
+        }
+        if to_zone == ZoneType::Exile && entry_face_down {
+            self.state
+                .cast_permissions
+                .face_down
+                .push(FaceDownExile::new(object_id));
         }
         if to_zone == ZoneType::Exile && !entry.counters.is_empty() {
             self.state
