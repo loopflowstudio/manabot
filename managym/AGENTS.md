@@ -132,7 +132,9 @@ the card's object id.
   `action_overflow=first-legal` may truncate policy input. The TLA pilot
   uses it with 64 policy slots and aggregate replay-linked diagnostics.
   Native legality and Academy retain all choices,
-  and an omitted overflow policy means error.
+  and an omitted overflow policy means error. Native priority orders every
+  spell cast before pass, so a sampled pass guarantees its retained action
+  prefix still contains every cast offer.
 - Model and name rules state and observation fields directly after the
   Comprehensive Rules, not derived consequence flags; new state reaches policy
   input, LLM text and learning tokens together. To extend an enum that crosses

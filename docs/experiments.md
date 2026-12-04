@@ -197,8 +197,8 @@ rg '\t(rejected|deferred)\t' experiments/ledger.tsv | cut -f2,4,6
 ```
 
 For example, `collection-tail-graphs` records the small-batch L4 CUDA Graphs
-result, and `torch-compile-forward` records a speedup on aligned bf16 with
-64-row minibatches. The latter is deferred pending a wide-minibatch comparison.
+result, and `torch-compile-forward` records the adoption of Inductor after the
+256-row minibatch comparison.
 
 Each tab-separated row has seven columns: `date`, `id`, `area`, `verdict`,
 `lever`, `effect`, and `report`.

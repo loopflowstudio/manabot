@@ -222,6 +222,8 @@ def load_torch_policy(
     model, _ = TorchBackend.load_policy(path)
     model.to(device).eval()
     if isinstance(model, ActorCritic):
+        # Reuse the local and R2 Inductor caches for CUDA v11 evaluation.
+        model._compile_forward = device.type == "cuda"
         with torch_forward_context(precision, device):
             model.cache_programs()
     return model

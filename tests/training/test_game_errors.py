@@ -105,6 +105,9 @@ class ScriptedFailures:
             ],
         )
 
+    def _acting_player_clocks(self, slots: list[int]) -> list[list[int]]:
+        return [[1, 0, 1] for _ in slots]
+
     def current_agent_indices(self) -> list[int]:
         return [-1 if position == 5 else position % 2 for position in self.positions]
 
