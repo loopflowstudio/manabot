@@ -1,13 +1,13 @@
-at: 0109238b8c2fc92d45f9d176fc82dc025dffec36
+at: 81e5bd4c94238ff36adeab202b6e0e66162c2f22
 first:
   - path: experiments/reports/tla_compile.md
-    why: Timing, replay, and the failed v3 numerical gate
+    why: CUDA decision, matched timings, and fixed-input differences
   - path: experiments/tla_compile.py
-    why: Etude jobs for timing and fixed-input parity
+    why: Cold timing cells and the eager-repeat comparison
   - path: manabot/backends/torch/capture.py
-    why: Bounded capture of real collection and learner inputs
+    why: Sparse input capture with whole-collection timings
   - path: tests/model/test_backend_capture.py
-    why: Parity check detects a changed critic
+    why: Sparse call ordinals and critic drift detection
   - path: tests/training/test_tla_trophy_recipe.py
-    why: Matched settings for both target model sizes
+    why: Matched workloads and courier isolation
 hide: []
