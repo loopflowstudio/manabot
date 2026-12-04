@@ -13,7 +13,7 @@ from pathlib import Path
 from typing import Literal, Mapping
 
 import numpy as np
-from pydantic import BaseModel, ConfigDict, Field, TypeAdapter, model_validator
+from pydantic import BaseModel, ConfigDict, Field, TypeAdapter
 
 from manabot.belief.sampling_types import SamplerInput, sampling_digest
 from manabot.sim.search.rollout_receipt import RolloutReceipt
@@ -24,17 +24,15 @@ from manabot.sim.search.sampling_receipt import (
     validate_hand,
 )
 from managym.decision import Command, Observation
-from managym.search import default_search_worlds, regularized_update
+from managym.search import SearchBudget, regularized_update
 
 
-class LocalSearchConfig(BaseModel):
+class LocalSearchConfig(SearchBudget, BaseModel):
     model_config = ConfigDict(extra="forbid", frozen=True, allow_inf_nan=False)
     rollouts: int | None = Field(
         default=None, ge=1, strict=True, exclude_if=lambda n: n is None
     )
-    worlds: int | None = Field(
-        default_factory=default_search_worlds, ge=1, exclude_if=lambda n: n is None
-    )
+    worlds: int | None = Field(default=1, ge=1, exclude_if=lambda n: n is None)
     depth: int = Field(default=2, ge=1)
     full_probability: float = Field(default=1, ge=0, le=1)
     cheap_worlds: int = Field(default=1, ge=1)
@@ -52,11 +50,14 @@ class LocalSearchConfig(BaseModel):
     # per-Command native witnesses and actor viewer hashes (v3 receipts).
     rollout_evidence: Literal["full", "compact"] = "compact"
 
-    @model_validator(mode="after")
-    def validate_budget(self) -> LocalSearchConfig:
-        if (self.worlds is None) == (self.rollouts is None):
-            raise ValueError("Set exactly one of worlds or rollouts.")
-        return self
+    def allocated_worlds(self, searched_actions: int, seed: int) -> int:
+        worlds = self.world_count(searched_actions)
+        # The allocation draw must be independent of sampled worlds.
+        if self.full_probability < 1:
+            allocation = np.random.default_rng(seed ^ 0x98BCDA)
+            if allocation.random() >= self.full_probability:
+                return min(self.cheap_worlds, worlds)
+        return worlds
 
     @classmethod
     def from_recorded(cls, config: Mapping[str, object]) -> LocalSearchConfig:

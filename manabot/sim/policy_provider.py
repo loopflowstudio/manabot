@@ -8,6 +8,7 @@ point; this module imports only the engine's public policy contract.
 from __future__ import annotations
 
 from collections.abc import Sequence
+from contextlib import nullcontext
 from dataclasses import dataclass
 import hashlib
 from importlib.metadata import version
@@ -326,7 +327,6 @@ class BaselineSession:
         assert spec.artifact is not None
         self.spec = spec
         self._rng = random.Random(seed)
-        self.profiler = profiler
         checkpoint = resolve("torch").read_policy(spec.artifact)
         device = baseline_device()
         precision = resolve_eval_precision(device, checkpoint.model)
@@ -371,10 +371,8 @@ class BaselineSession:
     ) -> tuple[np.ndarray, np.ndarray]:
         if self.evaluator is None:
             raise ValueError("Policy session is closed.")
-        if self.profiler is not None and self.profiler.enabled:
-            with self.profiler.track("prepare"):
-                prepared = self.evaluator.policy.prepare(batch, inference=True)
-        else:
+        profiler = self.evaluator.profiler
+        with profiler.track("prepare") if profiler else nullcontext():
             prepared = self.evaluator.policy.prepare(batch, inference=True)
         return self.evaluator.forward(prepared)
 

@@ -8,7 +8,7 @@ support and records the completed search with the ordinary bound decision.
 
 from __future__ import annotations
 
-from collections.abc import Callable, Iterator, Sequence
+from collections.abc import Callable, Iterator, Mapping, Sequence
 from contextlib import AbstractContextManager, nullcontext
 from dataclasses import asdict, dataclass, replace
 import hashlib
@@ -16,12 +16,13 @@ from itertools import islice
 import json
 from pathlib import Path
 import time
-from typing import TYPE_CHECKING, Literal, Protocol, cast
+from typing import TYPE_CHECKING, Literal, Protocol, Self, cast
 
 import numpy as np
 from numpy.typing import NDArray
 from pydantic import ConfigDict, Field, model_validator
 from pydantic.dataclasses import dataclass as validated_dataclass
+from pydantic_core import ArgsKwargs
 
 import managym
 from managym.bots import BeliefSummary, BotDecision
@@ -111,45 +112,62 @@ NATIVE_PHYSICAL_BELIEF = "managym.determinize/physical-deal/v2"
 MIRROR_METHOD = "regularized-local-update"
 
 
-def default_search_worlds(data: dict[str, object]) -> int | None:
-    return 1 if data.get("rollouts") is None else None
-
-
-def search_world_count(
-    worlds: int | None, rollouts: int | None, searched_actions: int
-) -> int:
-    """Resolve a paired-world budget after determining the searched support."""
-    if rollouts is None:
-        assert worlds is not None
-        return worlds
+def worlds_for_rollouts(rollouts: int, searched_actions: int) -> int:
+    """Round a decision target up so every searched offer gets the same worlds."""
     return (rollouts + searched_actions - 1) // searched_actions
+
+
+class SearchBudget:
+    """Exactly one budget unit is active. Each config owns its wire limits."""
+
+    rollouts: int | None
+    worlds: int | None
+
+    @model_validator(mode="before")
+    @classmethod
+    def select_budget(cls, data: object) -> object:
+        # A decision target replaces the one-world default. Academy's dataclass
+        # also accepts worlds as its third positional argument.
+        if isinstance(data, ArgsKwargs):
+            fields = data.kwargs or {}
+            if fields.get("rollouts") is not None and len(data.args) < 3:
+                return ArgsKwargs(data.args, {"worlds": None, **fields})
+        elif isinstance(data, Mapping) and data.get("rollouts") is not None:
+            return {"worlds": None, **data}
+        return data
+
+    @model_validator(mode="after")
+    def validate_budget(self) -> Self:
+        if (self.worlds is None) == (self.rollouts is None):
+            raise ValueError("Set exactly one of worlds or rollouts.")
+        return self
+
+    def world_count(self, searched_actions: int) -> int:
+        if self.worlds is not None:
+            return self.worlds
+        assert self.rollouts is not None
+        return worlds_for_rollouts(self.rollouts, searched_actions)
 
 
 @validated_dataclass(
     frozen=True,
     config=ConfigDict(extra="forbid", allow_inf_nan=False, validate_default=True),
 )
-class SearchConfig:
+class SearchConfig(SearchBudget):
     """One bot’s explicit Search configuration, shared by all launch paths."""
 
     algorithm: Literal["local_update"] = "local_update"
     belief: Literal["physical_deal"] = "physical_deal"
     # Academy's JSON configuration also has to round-trip through JavaScript.
-    rollouts: int | None = Field(default=None, ge=1, le=2**53 - 1, strict=True)
-    worlds: int | None = Field(
-        default_factory=default_search_worlds, ge=1, le=1024, strict=True
+    rollouts: int | None = Field(
+        default=None, kw_only=True, ge=1, le=2**53 - 1, strict=True
     )
+    worlds: int | None = Field(default=1, ge=1, le=1024, strict=True)
     depth: int = Field(default=1, ge=1, le=40, strict=True)
     decision_seconds: float = Field(default=30, gt=0, le=30, strict=True)
     alpha: float = Field(default=0.02, ge=0, strict=True)
     beta: float = Field(default=1, gt=0, strict=True)
     prior_floor: float = Field(default=0.01, ge=0, le=1, strict=True)
-
-    @model_validator(mode="after")
-    def validate_budget(self) -> SearchConfig:
-        if (self.worlds is None) == (self.rollouts is None):
-            raise ValueError("Set exactly one of worlds or rollouts.")
-        return self
 
 
 class SearchError(RuntimeError):
@@ -307,6 +325,14 @@ class RolloutSlots:
     vector: managym.VectorEnv
     outcomes: dict[str, np.ndarray]
     active: list[bool]
+    native_seconds: tuple[float, float] = (0.0, 0.0)
+
+    def record_native_time(self, profiler: PhaseTimer) -> None:
+        # Native clocks accumulate from snapshot load through the final ply.
+        step, encode = self.vector.buffered_call_timings()
+        profiler.record("step", step - self.native_seconds[0])
+        profiler.record("encode", encode - self.native_seconds[1])
+        self.native_seconds = step, encode
 
 
 class PhaseTimer(Protocol):
@@ -412,11 +438,10 @@ def rollout_values(
             )
             vector.set_observation_layout(outcomes, layout, action_overflow)
             vector.load_slots_into_buffers(loads)
+            pool = RolloutSlots(list(indices), vector, outcomes, [True] * count)
+            pools.append(pool)
             if profiler is not None:
-                stepping, encoding = vector.buffered_call_timings()
-                profiler.record("step", stepping)
-                profiler.record("encode", encoding)
-            pools.append(RolloutSlots(list(indices), vector, outcomes, [True] * count))
+                pool.record_native_time(profiler)
             check()
 
     commands = np.zeros(len(choices), dtype=np.int64)
@@ -430,8 +455,6 @@ def rollout_values(
             if not any(pool.active):
                 continue
             check()
-            if profiler is not None:
-                step_before, encode_before = pool.vector.buffered_call_timings()
             actions = [choices[index] for index in pool.indices]
             if command_trace is not None:
                 command_trace.append(
@@ -442,9 +465,7 @@ def rollout_values(
                 )
             pool.vector.step_into_buffers(actions, pool.active)
             if profiler is not None:
-                step_after, encode_after = pool.vector.buffered_call_timings()
-                profiler.record("step", step_after - step_before)
-                profiler.record("encode", encode_after - encode_before)
+                pool.record_native_time(profiler)
             check()
             if pool.outcomes["truncated"].any():
                 raise SearchError(
@@ -683,7 +704,7 @@ def search_decision_stages(
     if len(actions) == 1:
         stages = [0]
     else:
-        world_count = search_world_count(spec.worlds, spec.rollouts, len(actions))
+        world_count = spec.world_count(len(actions))
         stages = (
             [probe_worlds, world_count] if probe_worlds < world_count else [world_count]
         )

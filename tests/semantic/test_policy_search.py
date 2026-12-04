@@ -116,6 +116,13 @@ def _runner(session: IndependentSession, seat: int) -> PolicyRunner:
     )
 
 
+def test_positional_search_config_keeps_its_world_budget() -> None:
+    config = SearchConfig("local_update", "physical_deal", 16, 12, 30, 0.02, 1)
+    assert config == SearchConfig(worlds=16, depth=12)
+    with pytest.raises(ValueError, match="exactly one"):
+        SearchConfig("local_update", "physical_deal", 16, rollouts=32)
+
+
 def test_independent_search_preserves_live_game_rng_and_zero_support() -> None:
     engine, observation = _game()
     live = IndependentSession()

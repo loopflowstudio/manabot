@@ -3,6 +3,7 @@
 from __future__ import annotations
 
 from collections.abc import Callable
+from contextlib import nullcontext
 from dataclasses import dataclass
 import os
 from pathlib import Path
@@ -173,12 +174,17 @@ class PolicyEvaluator:
     policy: BackendPolicy
     logits: Logits
     evaluate_batch: Evaluation
+    profiler: ForwardProfiler | None = None
 
     def __call__(self, batch: Prepared[np.ndarray]) -> np.ndarray:
         return np.where(batch.legal, self.logits(batch), -np.inf)
 
     def forward(self, batch: Prepared[np.ndarray]) -> tuple[np.ndarray, np.ndarray]:
-        logits, values = self.evaluate_batch(batch)
+        profiler = self.profiler
+        with profiler.track("forward") if profiler else nullcontext():
+            scores, values = self.evaluate_batch(batch)
+            with profiler.track("mask") if profiler else nullcontext():
+                logits = np.where(batch.legal, scores, -np.inf)
         if not np.isfinite(values).all():
             raise ValueError("Policy returned a nonfinite value estimate.")
         if self.policy.value_semantic == "signed_outcome":
@@ -219,14 +225,4 @@ def load_evaluator(
             live_tokens=live_tokens,
         )
 
-    def evaluate(batch: Prepared[np.ndarray]) -> tuple[np.ndarray, np.ndarray]:
-        if profiler is None or not profiler.enabled:
-            scores, values = forward(batch)
-            return np.where(batch.legal, scores, -np.inf), values
-        with profiler.track("forward"):
-            scores, values = forward(batch)
-            with profiler.track("mask"):
-                masked = np.where(batch.legal, scores, -np.inf)
-            return masked, values
-
-    return PolicyEvaluator(model, logits, evaluate)
+    return PolicyEvaluator(model, logits, forward, profiler)

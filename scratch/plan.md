@@ -228,3 +228,12 @@ play, and champion strength remain unmeasured. Carry these limits with
 `experiments/reports/search_sweep.md` into ship-review. The current CUDA
 identity check used a CPU fixture. Wider laptop bf16 and width-160 CUDA
 latency remain deferred.
+
+### Compression after the search configuration changes
+
+The focused CPU checks covered seeded cheap/full world allocation, Academy
+and arena parity, the historical receipt digest, critic clipping and native
+phase totals. All 23 passed. Seven checks then exercised the original
+positional Academy constructor, total budgets in Play and Watch, arena parity
+and receipt registration after making `rollouts` keyword-only. All 17 game
+store tests passed. This pass collected no new latency or strength measurements.

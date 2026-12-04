@@ -84,7 +84,7 @@ from managym.search import (
     sample_search_target,
     search_decision_stages,
     search_source_identity,
-    search_world_count,
+    worlds_for_rollouts,
 )
 
 ARENA = "ataraxos-search-sweep"
@@ -320,13 +320,7 @@ def demo(
     """Time the actual staged Academy path, with cumulative stage timings."""
     runner = PolicyRunner(session, descriptor, position.obs.agent.player_index)
     runner.search_runtime = source
-    spec = SearchConfig(
-        worlds=budget.worlds,
-        depth=budget.depth,
-        alpha=budget.alpha,
-        beta=budget.beta,
-        prior_floor=budget.prior_floor,
-    )
+    spec = SearchConfig(**asdict(budget))
     initial_digest = position.env.state_digest()
     session.reset_timings()
     completed = False
@@ -373,7 +367,7 @@ def ataraxos_budget(
 ) -> Budget:
     """Give every offer the same number of worlds, rounding up to the target."""
     return Budget(
-        search_world_count(None, rollouts, legal_offers),
+        worlds_for_rollouts(rollouts, legal_offers),
         depth,
         0,
         alpha=0.002,

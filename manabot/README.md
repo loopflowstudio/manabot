@@ -383,7 +383,8 @@ Search requires open decklists.
 
 [Academy Search](../docs/academy.md#search) and compact `LocalUpdateTeacher`
 search (v4 receipts) use `managym.search.rollout_values` and
-`managym.search.regularized_update`. Academy accepts up to 1024 worlds. Its
+`managym.search.regularized_update`. Academy accepts up to 1024 explicit
+worlds per offer or a total rollout target per decision. Its
 `SearchPolicySession` supplies the observation layout and evaluates a batch
 of acting-seat observations. The manabot baseline records the selected device,
 precision and CUDA compaction in its runner identity. The hosted width-64 policy uses MLX

@@ -61,29 +61,12 @@ import managym
 import managym._managym as native
 from managym.decision import DecisionFrame, Observation, SemanticTransition
 from managym.possible_worlds import WorldQuery
-from managym.search import (
-    FloatArray,
-    Root,
-    regularized_update,
-    rollout_values,
-    search_world_count,
-)
+from managym.search import FloatArray, Root, regularized_update, rollout_values
 
 
 def local_search_seed(player_seed: int, ordinal: int) -> int:
     """Derive the search seed from the seat and its zero-based decision ordinal."""
     return (player_seed * 1_000_003 + ordinal + 1) % (2**63)
-
-
-def local_world_count(
-    config: LocalSearchConfig, seed: int, searched_actions: int
-) -> int:
-    worlds = search_world_count(config.worlds, config.rollouts, searched_actions)
-    # Allocation must not change the first sampled world.
-    allocation = np.random.default_rng(seed ^ 0x98BCDA)
-    if allocation.random() < config.full_probability:
-        return worlds
-    return min(config.cheap_worlds, worlds)
 
 
 def local_search_source_sha256() -> str:
@@ -366,11 +349,9 @@ class LocalUpdateTeacher:
         if len(frame.offers) != len(base):
             raise ValueError("semantic offers and policy rows differ")
         check()
-        # Independent streams prevent allocation from conditioning the first
-        # sampled world; cheap/full variants still share their sample prefix.
         rng = np.random.default_rng(seed ^ 0x345ABC)
         supported_actions = [int(action) for action in np.flatnonzero(base > 0)]
-        world_count = local_world_count(self.config, seed, len(supported_actions))
+        world_count = self.config.allocated_worlds(len(supported_actions), seed)
         indexes: list[int | None]
         if self.hand_sampler is not None:
             direct = self.hand_sampler.sample(
