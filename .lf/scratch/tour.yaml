@@ -1,4 +1,4 @@
-at: 3c3af5ad483b63af2778939beac3cf450e32c052
+at: c540360ab0b62c74cd54962efd3544165dbdfdd4
 first:
   - path: managym/cards/tests/cards/README.md
     why: How contributors extend the runtime vocabulary
@@ -12,4 +12,6 @@ first:
     why: Observe By Invitation Only during its sacrifice choice
   - path: managym/cards/tests/cards/mh3.rs
     why: Observe Necrodominance through a suspended draw replacement
+  - path: tests/model/test_effect_vocabulary.py
+    why: Prepare the live sacrifice observation with a v11 policy
 hide: []

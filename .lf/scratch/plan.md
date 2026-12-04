@@ -281,11 +281,19 @@ Pass 1 is committed in `3c3af5ad483b63af2778939beac3cf450e32c052` with witness-d
 
 Pass 1 started at `e646510a05f3cf1aea3f56026e2298a1a40453c7`. Directed nextest passed 35 checks in 15.77 seconds of test time and 456.78 seconds including the unoptimized debug build. The comparison against the previous runtime registrations passed and its temporary typed inventory was removed. Formatting and the diff check passed. The Python-feature binding check passed in 57.27 seconds. The diff verifier stopped at preflight because this checkout lacks Maturin and pytest. Its broad card selection is deferred to CI.
 
-### Pass 2 — Rebuild, Python regressions, final validation
+Pass 2 is committed in `c540360ab0`. The live By Invitation Only sacrifice
+decision emits both incident keys in native continuation rows and prepares them
+with a v11 catalog policy. Necrodominance's life payment and suspended draw
+replacement are covered by the Pass 1 Rust regression.
 
-1. Set up the locked Python environment as in [Verify a diff locally](../../docs/development.md#verify-a-diff-locally). Build the dev extension with Maturin and install the matching `.so` atomically.
-2. `tests/model/test_effect_vocabulary.py`: incident-key regression for the
-   two `EntryChoice::Number` keys (values from `name_value`) and live v11
-   preparation on a suspended By Invitation Only game.
-3. `scripts/public_api.py check`; pytest `test_effect_vocabulary.py`,
-   `test_admission.py`, `test_pinned_pilot.py`; `scripts/verify_plan.py plan`.
+Pass 2 started at `326819feea33e6e79466b04034c07c255b1410bb`. The locked Python
+sync supplied Maturin and pytest. The first dev build took 9m 32s and installed
+the CPython 3.13 extension atomically. Identical sacrifice candidates folded to
+a forced choice in the first fixture. With three distinct creatures, the
+pass-scoped verifier passed all 16 effect-vocabulary tests in 7.45s and wrote
+its receipt in 22.831s, including the cached rebuild. The public API check
+passed in 5.691s. Admission, pinned pilot replay and two directed record
+coverage tests passed all 8 checks in 151.03s. The 5 agent guide checks passed
+in 0.71s. Ruff and the diff check passed. The branch-wide verifier preview
+resolved successfully. Its broader card selection and the full record coverage
+sweep are deferred to CI.

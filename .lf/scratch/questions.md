@@ -11,6 +11,9 @@
 - `Game::draw_replacement` uses the first eligible replacement. The Necrodominance fixture changes Eruth's replacement instructions to scry so it can observe the retained number during a real draw-replacement suspension.
 - Resolution payment advances its first component. The projection copies that payment only when it needs to move selected objects into viewer joins.
 - The Python workflow needs the locked dev environment and a dev extension. Debug assertions are useful for the policy admission regression, so use the dev build described by the verifier.
+- The Python incident fixture uses automatic mana payment and three distinct
+  creatures to reach sacrifice through ordinary offers with native
+  forced-decision skipping enabled.
 
 # MTG-725 open questions
 
