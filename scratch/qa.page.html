@@ -1,0 +1,57 @@
+<h1>QA: forking a learner milestone across a catalog change (MTG-695)</h1>
+
+<p>Real <code>etude train</code> runs on CPU, local size, in <code>.runs/qa/home</code>. The parent was written by this branch's Python on an engine built before Crimson Vow (1,559 catalog rows). The arms ran on the current engine (1,726 rows), which also grew <code>actions.play_route</code>.</p>
+
+<h2>1. Main job: fork warm across 167 new catalog rows</h2>
+<p>The parent used a catalog-bound model (<code>world="world"</code>) with the TLA corpus as its deck source and ran 4 updates. One arm forked from <code>00000002-learner.safetensors</code> and a comparison arm from <code>00000002-raw.safetensors</code>. Both started and trained 2 updates.</p>
+<pre>
+coordinates/optimizer_updates
+qa-uparent-old    [73, 177, 254, 333]
+qa-ufork-learner  [241, 338]      # continues from the parent's 177 at update 2
+qa-ufork-raw      [64, 164]       # fresh Adam
+
+learner-arm 00000000-raw vs raw-arm 00000000-raw: 142 tensors, 0 differ
+param_steps in the arm's step-0 learner = the parent's (177)
+
+name_candidates.embedding   raw/ema: 1542 of 1702 rows from parent, 160 at parent[1:].mean
+semantic_cards.token_embedding raw/ema: 5599 of 6014 rows from parent, 415 at parent[1:].mean
+  adam exp_avg: 704 nonzero parent rows, all 704 kept; every new row zero
+  adam exp_avg_sq: 649 nonzero parent rows, all 649 kept; every new row zero
+</pre>
+<p><code>learning_fork</code> in <code>attempts/0.json</code> records the parent's learning settings with <code>changed: []</code>.</p>
+
+<h2>2. Exact-deck parent (the local recipe's <code>MatchConfig</code>)</h2>
+<pre>
+etude: SelfPlay.pretrained learner from run qa-parent-old update 2: checkpoint content binding differs: trained on content 034ddac1b8eb; ...
+etude: checkpoint content binding differs: trained on content 034ddac1b8eb; ...     # raw sibling, same refusal
+</pre>
+<p>This matches the documented design (Q3): an exact-deck binding records the full content manifest, so any added card refuses raw and learner starts alike. Only catalog-bound parents (frontier recipes) can fork across card additions.</p>
+
+<h2>3. Wrong inputs</h2>
+<pre>
+rolling save   : ... has no hypers, world_binding, architecture, source metadata. This learner belongs to a rolling save. To fork, use out/policies/NNNNNNNN-learner.safetensors
+truncated file : SelfPlay.pretrained learner from run qa-uparent-old update 2: invalid safetensors tensor 'adam/exp_avg_sq/perm_embedding.projection.2.weight'
+corrupt buffer : SelfPlay.pretrained learner from run qa-uparent-old update 2: milestone lookup buffers differ from the recorded digests (semantic_cards.tokens)
+missing path   : [Errno 2] No such file or directory: '.../nope.safetensors'
+EMA policy     : trains as an ordinary policy start
+</pre>
+<p>Ten flipped bytes in a raw parameter (finite <code>0x7f7f7f7f</code> values) passed admission and failed at collection with <code>nonfinite_collection_values</code>. Parameters carry no digest in policy or learner files. That is existing behavior and outside this change.</p>
+
+<h2>4. Returning user: a parent written by <code>main</code></h2>
+<p>The parent trained to update 2 from <code>git archive f522d5796</code>, then resumed to update 4 on this branch.</p>
+<pre>
+before (fixed): ... so start from the sibling NNNNNNNN-raw.safetensors with warmup_updates.
+after         : SelfPlay.pretrained learner from run qa-mainparent update 2: this milestone predates policy records and cannot be bound to the current catalog, so start from the sibling 00000002-raw.safetensors with warmup_updates.
+</pre>
+<p>After the resume, <code>00000002-learner</code> stayed byte-identical (still record-less) and <code>00000004-learner</code> carries the policy record. A fork from update 4 trains.</p>
+<p><b>Fixed:</b> the refusal now names the exact sibling from the milestone's recorded update. The admitted path is a content-addressed copy, so the original filename was unavailable. <lf-diff path="manabot/training/state/learner_checkpoint.py"></lf-diff></p>
+
+<h2>5. Retry before the first save</h2>
+<p>The learner fork was killed after its first logged update, with no save, then run with <code>--resume</code>. Optimizer updates were <code>[241, 338]</code>, matching the uninterrupted arm, and all 536 tensors of <code>00000002-learner</code> were equal. Deleting <code>out/inputs/policy-*.safetensors</code> first is refused with <code>cannot stage retained pretrained checkpoint</code>, as designed.</p>
+
+<h2>Outcome</h2>
+<ul>
+<li>Works: warm fork across catalog growth and a grown sized reading, with raw-policy parity at step 0. Refusals name what is wrong, and retry reproduces the uninterrupted run exactly.</li>
+<li>Not reached: MLX (tests cover it) and a recipe-size milestone (~260 MB, rented hardware only).</li>
+<li>Still rough, not in scope: exact-deck parents cannot fork across any card addition (documented design). Record-less update-2 milestones from <code>main</code> stay unforkable after a resume, and only missing files are backfilled.</li>
+</ul>

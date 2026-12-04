@@ -777,7 +777,7 @@ def test_learner_milestone_checks_input_contract_and_stays_out_of_policy_discove
 
     reject(
         "legacy-learner",
-        r"predates policy records.*sibling NNNNNNNN-raw\.safetensors with warmup_updates",
+        r"predates policy records.*sibling \d{8}-raw\.safetensors with warmup_updates",
         tensors={
             key: value
             for key, value in expected.items()

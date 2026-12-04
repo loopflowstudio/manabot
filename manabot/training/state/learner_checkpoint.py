@@ -196,9 +196,11 @@ def read_pretrained_learner(
         if header.get("kind") != LEARNER_KIND or header.get("schema") != "canonical-v1":
             raise ValueError("unsupported learner milestone format")
         if "policy" not in header:
+            update = TypeAdapter(int).validate_json(header["update"])
+            sibling = f"{update:08d}-raw.safetensors"
             raise ValueError(
                 "this milestone predates policy records and cannot be bound to the "
-                "current catalog, so start from the sibling NNNNNNNN-raw.safetensors "
+                f"current catalog, so start from the sibling {sibling} "
                 "with warmup_updates."
             )
         model = ModelConfig.from_checkpoint(mapping.validate_json(header["model"]))
