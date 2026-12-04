@@ -1,6 +1,7 @@
 //! Human descriptions derived from the same ability/effect definitions that resolve.
 //! Offers, public stack inspection and text capture share this projection. It never
 //! evaluates hidden state or predicts an outcome; unbound quantities remain symbolic.
+use crate::state::permission::{LeaveStack, PlayCost, PlayDuration};
 
 use crate::cards::content_pack::default_content_pack;
 use crate::state::ability::Modes;
@@ -9,13 +10,13 @@ use crate::state::{
         Ability, Actor, Aggregate, ArithmeticOp, AttackSize, CastFrom, CastManaValue, CastWindow,
         CompareOp, Condition, CopyTargets, DamageKind, DamageRecipientFilter, DayNight,
         DelayedEvent, DelayedExpiry, DelayedFrequency, Effect, EffectValue, EntryCounters, Except,
-        HistoryTurn, KeywordAction, LibraryEnd, LinkedChooser, LinkedExile, LinkedGrant,
-        ObjectProperty, ObjectSelector, PaymentCost, Per, PlayerQuantity, PlayerSelector, Scope,
-        SpellTargetFilter, SpellTargetQuantifier, StackAbilityKind, TargetRequirement, TargetSpec,
-        TriggerCondition, TriggerRule, TriggerSubject, TurnCount, TurnStep, Whose,
+        HistoryTurn, KeywordAction, LibraryEnd, LinkedChooser, LinkedExile, ObjectProperty,
+        ObjectSelector, PaymentCost, Per, PlayerQuantity, PlayerSelector, Scope, SpellTargetFilter,
+        SpellTargetQuantifier, StackAbilityKind, TargetRequirement, TargetSpec, TriggerCondition,
+        TriggerRule, TriggerSubject, TurnCount, TurnStep, Whose,
     },
     card::{CardType, Keyword, Keywords},
-    effect::{CopyException, EffectDuration, Modification},
+    effect::{CopyException, EffectDuration, MaxHandSize, Modification},
     mana::{Color, Mana, ManaCost, ManaSpending, SpendEffect},
     payment::How,
     permanent::CounterKind,
@@ -467,7 +468,23 @@ fn condition_description(condition: &TriggerCondition, attached: &str) -> String
             },
             except_from.map_or(String::new(), |zone| format!(" other than {}", zone_phrase(zone)))
         ),
-        TriggerCondition::CardsLeaveYourGraveyard => "Whenever one or more cards leave your graveyard".into(),
+        TriggerCondition::LeavesGraveyard { whose, predicate, per } => {
+            let graveyard = match whose {
+                Actor::You => "your graveyard",
+                Actor::Opponent => "an opponent's graveyard",
+                Actor::AnyPlayer => "a graveyard",
+            };
+            match per {
+                Per::Object => format!(
+                    "Whenever a {} leaves {graveyard}",
+                    predicate_description(predicate, "card")
+                ),
+                Per::Batch => format!(
+                    "Whenever one or more {} leave {graveyard}",
+                    predicate_description(predicate, "cards")
+                ),
+            }
+        }
         TriggerCondition::SourceDealsDamage => "this source deals damage".into(),
         TriggerCondition::SourceDealsCombatDamage => {
             "When this creature deals combat damage".into()
@@ -1071,12 +1088,16 @@ pub(crate) fn predicate_description(p: &CardPredicate, noun: &str) -> String {
         max_toughness,
         toughness_greater_than_power,
         attacked_this_turn,
+        equipped,
         min_mana_value,
         max_mana_value,
     } = p;
     let mut terms = Vec::new();
     if *tapped {
         terms.push("tapped".into());
+    }
+    if *equipped {
+        terms.push("equipped".into());
     }
     if !colors_any.is_empty() {
         terms.push(
@@ -1459,6 +1480,7 @@ fn player_description(player: &PlayerSelector) -> String {
         PlayerSelector::Target(target) => target_description(target),
         PlayerSelector::Owner => "its owner".into(),
         PlayerSelector::EnchantedPlayer => "enchanted player".into(),
+        PlayerSelector::SourceOwner => "this object's owner".into(),
     }
 }
 
@@ -1504,6 +1526,7 @@ fn describe_selector(
         ObjectSelector::Triggering => format!("that {}", triggering.noun),
         ObjectSelector::Attached => "the permanent this is attached to".into(),
         ObjectSelector::CreatedThisWay => "that token".into(),
+        ObjectSelector::Amassed => "the amassed Army".into(),
         ObjectSelector::LibraryExceptBottom => "all but the bottom card of your library".into(),
         ObjectSelector::ExiledWithSource => "the cards exiled with this permanent".into(),
         ObjectSelector::Remembered => "the remembered objects".into(),
@@ -2129,7 +2152,10 @@ fn payment_description(cost: &PaymentCost) -> String {
             }),
         PaymentCost::Sacrifice(cost) => format!("{} sacrificed permanents", cost.count),
         PaymentCost::RemoveCounters { kind, count, .. } => {
-            format!("{count} removed {} counters", counter_description(*kind))
+            format!(
+                "{count} removed {} counters",
+                kind.map(counter_description).unwrap_or("any kind of")
+            )
         }
         PaymentCost::Exile { .. } => "an exiled card".into(),
         PaymentCost::Object { what, how } => {
@@ -2337,7 +2363,7 @@ fn cast_window_description(triggering: TriggerText, window: &CastWindow) -> Stri
         (true, true) => " without paying their mana costs",
     };
     let mut text = format!("{found}You may cast {cards}{bound}{free}");
-    if window.exile_instead_of_graveyard {
+    if window.leave_stack == crate::state::permission::LeaveStack::ExileInsteadOfGraveyard {
         text += ". If an instant or sorcery spell cast this way would be put into your graveyard, exile it instead";
     }
     if !window.if_none_cast.is_empty() {
@@ -2483,23 +2509,26 @@ fn effect_description(triggering: TriggerText, effect: &Effect) -> Option<String
         Destroy { what } => format!("Destroy {}",selector_description(triggering, what)),
         Airbend { what: what @ ObjectSelector::Each { .. } } => format!("Airbend {}. Their owners may cast them from exile for {{2}}", selector_description(triggering, what)),
         Airbend { what } => format!("Airbend {}. Its owner may cast it from exile for {{2}}",selector_description(triggering, what)),
-        GrantPlay { what, until, play_lands, flashback, spending, condition, spells } => {
+        GrantPlay { what, until, terms } => {
             let window = match until {
-                crate::state::ability::PlayWindow::ThisTurn => "this turn",
-                crate::state::ability::PlayWindow::ThroughYourNextTurn => "until the end of your next turn",
-                crate::state::ability::PlayWindow::WhileExiled => "for as long as they remain exiled",
+                PlayDuration::ThisTurn => "this turn",
+                PlayDuration::ThroughYourNextTurn => "until the end of your next turn",
+                PlayDuration::WhileInZone => "for as long as they remain exiled",
+                PlayDuration::WhileControllingSource => "for as long as you control this",
+                PlayDuration::WhileSourceOnBattlefield => "for as long as this remains on the battlefield",
+                PlayDuration::WhileSourceFunctions => "for as long as this ability functions",
             };
-            let condition = condition.as_ref().map(|c| format!(" if {}", condition_text_in(triggering, c))).unwrap_or_default();
-            if *flashback {
+            let condition = terms.condition.as_ref().map(|c| format!(" if {}", condition_text_in(triggering, c))).unwrap_or_default();
+            if terms.leave_stack == LeaveStack::Exile {
                 format!("{} gains flashback at its mana cost {window}{condition}", selector_description(triggering, what))
             } else {
-                let verb = if *play_lands { "play" } else { "cast" };
-                let spending = match spending {
+                let verb = if terms.play_lands { "play" } else { "cast" };
+                let spending = match terms.spending {
                     Some(ManaSpending::AnyColor) => ", spending mana as though it were mana of any color",
                     Some(ManaSpending::AnyType) => ", spending mana as though it were mana of any type",
                     None => "",
                 };
-                match spells {
+                match (!terms.predicate.is_default()).then_some(&terms.predicate) {
                     Some(spells) => format!(
                         "You may cast {} from among {} {window}{condition}{spending}",
                         predicate_description(spells, "spells"),
@@ -2516,7 +2545,7 @@ fn effect_description(triggering: TriggerText, effect: &Effect) -> Option<String
             condition.as_ref().map(|condition| format!(" if {}", condition_text_in(triggering, condition))).unwrap_or_default()
         ),
         OpponentsCastOnlyFromHand => "Until your next turn, your opponents can't cast spells from anywhere other than their hands".to_string(),
-        ExileLinked { chooser, zone, predicate, up_to, grant, target } => format!("{} {} {} {} from {}; {}", match chooser { LinkedChooser::Controller => "You exile", LinkedChooser::TargetPlayer => "That player exiles" }, if *up_to { "up to one" } else { "a" }, predicate_description(predicate, "card"), match zone { ZoneType::Battlefield => "they control", ZoneType::Hand => "they reveal from hand", _ => "" }, target_description(target), match grant { LinkedGrant::WaterbendManaValue => "for as long as you control this, you may cast it during your turn by waterbending {X}, where X is its mana value", LinkedGrant::FlashAnyMana => "during your turn, you may cast it as though it had flash, spending mana of any type", LinkedGrant::AnyMana { .. } => "while this permanent’s controller meets its condition, they may cast it spending mana of any type" }),
+        ExileLinked { chooser, zone, predicate, up_to, terms, target, .. } => format!("{} {} {} {} from {}; {}", match chooser { LinkedChooser::Controller => "You exile", LinkedChooser::TargetPlayer => "That player exiles" }, if *up_to { "up to one" } else { "a" }, predicate_description(predicate, "card"), match zone { ZoneType::Battlefield => "they control", ZoneType::Hand => "they reveal from hand", _ => "" }, target_description(target), match &terms.cost { PlayCost::WaterbendManaValue => "for as long as you control this, you may cast it during your turn by waterbending {X}, where X is its mana value", _ if terms.flash => "during your turn, you may cast it as though it had flash, spending mana of any type", _ => "while this permanent’s controller meets its condition, they may cast it spending mana of any type" }),
         CumulativeUpkeep { each } => format!("Sacrifice this unless you pay {} for each age counter on it", cost_description(each)),
         MayCast(window) => cast_window_description(triggering, window),
         TriggerModes(Modes { modes, min, up_to, unchosen }) | Modal(Modes { modes, min, up_to, unchosen }) => format!(
@@ -2532,6 +2561,8 @@ fn effect_description(triggering: TriggerText, effect: &Effect) -> Option<String
             },
             modes.iter().map(|mode| effects_description_in(triggering, mode)).collect::<Vec<_>>().join("; or ")
         ),
+        Amass { subtype, count: EffectValue::Fixed(count), .. } => format!("Amass {subtype}s {count}"),
+        Amass { subtype, count, .. } => format!("Amass {subtype}s X, where X is {}", value_description(triggering, count)),
         ExileMeldPair { partner } => format!("Exile this and {partner}"),
         MeldExiled { result, .. } => format!("Meld them into {result}"),
         TransformSource => "Transform this".into(),
@@ -2610,9 +2641,10 @@ fn effect_description(triggering: TriggerText, effect: &Effect) -> Option<String
             }
         },
         WhenYouDo { effects, .. } => format!("When you do: {}", effects_description_in(triggering, effects)),
-        CreateDelayedTrigger { event, frequency, expiry, remember, effects } => format!(
-            "{}{}{}{} ({}), {}",
+        CreateDelayedTrigger { event, frequency, expiry, remember, x, effects } => format!(
+            "{}{}{}{}{} ({}), {}",
             remember.as_ref().map_or_else(String::new, |what| format!("Remember {}. ", selector_description(triggering, what))),
+            x.as_ref().map_or_else(String::new, |x| format!("X is {}. ", value_description(triggering, x))),
             if matches!(event, DelayedEvent::Whenever(_)) { "" } else { "When " },
             match event {
                 DelayedEvent::Dies => "that creature dies".into(),
@@ -2723,7 +2755,7 @@ fn effect_description(triggering: TriggerText, effect: &Effect) -> Option<String
         AddManaPerColor { predicate } => format!("Add one mana of each color among {} you control", predicate_description(predicate, "permanents")),
         AddMana { mana, amount: EffectValue::Fixed(1), until_end_of_combat } => format!("Add {}{}",mana_description(mana),if *until_end_of_combat { ". This mana lasts until end of combat" } else { "" }),
         AddMana { mana, amount, until_end_of_combat } => format!("Add {} for each of {}{}", mana_description(mana), value_description(triggering, amount), if *until_end_of_combat { ". This mana lasts until end of combat" } else { "" }),
-        AttachSourceTo { what } => format!("Attach this to {}",selector_description(triggering, what)),
+        Attach { attachment, what } => format!("Attach {} to {}",if attachment.is_this() { "this".into() } else { selector_description(triggering, attachment) },selector_description(triggering, what)),
         DistributeCountersToTappedOpponentCreatures { kind, count } => format!("Distribute {count} {} counters among any number of tapped creatures your opponents control",counter_description(*kind)),
         ForEachTarget { effects } => format!("For each chosen target: {}",effects_description_in(triggering, effects)),
         Simultaneously { effects } => format!("At the same time: {}",effects_description_in(triggering, effects)),
@@ -2838,6 +2870,9 @@ fn duration_text(duration: EffectDuration) -> &'static str {
         EffectDuration::UntilYourNextTurn => " until your next turn",
         EffectDuration::UntilSourceCastFromExile => " until the source card is cast from exile",
         EffectDuration::ControllersNextUntapStep => " during its controller's next untap step",
+        EffectDuration::WhileSourceOnBattlefield => {
+            " for as long as this remains on the battlefield"
+        }
     }
 }
 
@@ -2987,6 +3022,10 @@ fn continuous_description_in(
             "Prevent all combat damage that would be dealt to {}{until}",
             subject.to_lowercase()
         ),
+        Modification::PreventDamageDealtBy => format!(
+            "Prevent all damage that would be dealt by {}{until}",
+            subject.to_lowercase()
+        ),
         Modification::ExileIfWouldDie => {
             format!(
                 "If {} would die{until}, exile it instead",
@@ -3006,7 +3045,6 @@ fn continuous_description_in(
             }
         }
         Modification::AdditionalLandPlay => format!("{subject} may play an additional land{until}"),
-        Modification::NoMaximumHandSize => format!("{subject} have no maximum hand size{until}"),
         Modification::CantBeCountered => format!("{subject} can't be countered{until}"),
         Modification::NextCreatureCastFlash => {
             let this_turn = match duration {
@@ -3036,16 +3074,27 @@ fn continuous_description_in(
             format!("{subject} has all activated and triggered abilities of the chosen card")
         }
         Modification::AllCreatureTypes => format!("{subject} has all creature types{until}"),
-        Modification::ModifyMaxHandSize(delta) => {
+        Modification::MaxHandSize(change) => {
             let whose = match affected {
                 ObjectSelector::You => "Your".to_string(),
+                ObjectSelector::This => "The affected player's".to_string(),
                 _ => format!("{subject}'s"),
             };
-            let change = if *delta < 0 { "reduced" } else { "increased" };
-            format!(
-                "{whose} maximum hand size is {change} by {}{until}",
-                delta.abs()
-            )
+            match change {
+                MaxHandSize::Set(size) => format!("{whose} maximum hand size is {size}{until}"),
+                MaxHandSize::Adjust(delta) => {
+                    let verb = if *delta < 0 { "reduced" } else { "increased" };
+                    format!(
+                        "{whose} maximum hand size is {verb} by {}{until}",
+                        delta.unsigned_abs()
+                    )
+                }
+                MaxHandSize::Unlimited => match affected {
+                    ObjectSelector::You => format!("You have no maximum hand size{until}"),
+                    ObjectSelector::This => format!("no maximum hand size{until}"),
+                    _ => format!("{subject} has no maximum hand size{until}"),
+                },
+            }
         }
         Modification::DamageCantBePrevented => format!("Damage can't be prevented{until}"),
         Modification::MultiplyTokens(multiplier) => {

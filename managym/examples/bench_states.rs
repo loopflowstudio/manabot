@@ -44,6 +44,12 @@ const STATES: &[(&str, &str)] = &[
     ("riddles-piles", "Riddles in the Dark splits four cards each of five ways, determinizing N worlds per split"),
     ("settle-wreckage", "Settle the Wreckage exiles N attackers and puts N tapped basics onto the battlefield beside two landfall observers"),
     ("orcrist-treasures", "Orcrist on Gray Ogre hits a player beside N Advisors, Fateful Discovery and Ravenhill Flock"),
+    ("bard-draw-chain", "Prosperity for X = N under Bard, King of Dale and Eruth, Tormented Prophet; every draw, and each draw Bard's replacement makes, chooses between the two replacements"),
+    ("amass-army-choice", "Rage into the Valley amasses Goblins 2 among N Goblin Armies with distinct counter counts"),
+    ("along-crooked-way-mass-exile", "Lantern of the Lost exiles N creature cards from the graveyard under Along the Crooked Way; N leave-graveyard triggers each amass Goblins 1"),
+    ("head-of-hunt-wrath", "Day of Judgment beside Head of the Hunt destroys N distinct opposing creatures; each is exiled instead and makes a reflexive Wolf"),
+    ("gandalf-spark-division", "Gandalf, Spark Starter enters facing N distinct opposing creatures; choose up to three targets, then divide 3 damage"),
+    ("eagles-kicked-bounce", "Kicked The Eagles Are Coming! returns N distinct creatures beside Bard, King of Dale; the next upkeep makes 2N Bird Soldiers"),
     ("disturb-offers", "N graveyard cards cycling five disturb Auras, eight creatures and mana for each back face"),
     ("rallier-attack", "N Militia Ralliers, N Gray Ogres and two Flamewake Phoenixes declaring attackers"),
     ("katilda-protection", "Katilda and her disturbed Aura among N Spirits, facing N Vampires and Changelings plus Olivia Voldaren"),
@@ -139,6 +145,7 @@ const STATES: &[(&str, &str)] = &[
     ("bargain-forage", "Archon's Glory + Feed the Cycle; N artifacts and tokens cycling five kinds and N graveyard cards; bargain's sacrifice and forage's exile are single picks among N, never subsets"),
     ("militant-mill", "Dread Summons mills eight cards from each library with N Dryad Militants on the battlefield"),
     ("graveyard-routes", "Muldrotha and Zul Ashur over N graveyard cards cycling artifact, creature, Zombie and land kinds; the granted checkpoint overlaps Zul's exact-object grant with Muldrotha's type routes on one Zombie"),
+    ("play-permissions", "Omniscience and Omnipresence overlap on hand casts, Vizier admits a creature from the top, and Iroh and Muldrotha admit N mixed graveyard cards including printed flashback"),
     ("profile-hand", "N hand cards cycling Omen and Adventure creatures, N + 6 lands cycling basics and two restricted sources, N opposing Gray Ogres; every card offers two profiles, each inset spell targets every Ogre. Offers stay linear; search grows about N cubed only through the restricted sources' payment search (with basics alone it makes no payment calls), the residual of restricted-filter"),
     ("prepared-copies", "N Emergency Phytomedics entered prepared, each holding its own Seed Suture copy in exile, N Plains and N Gray Ogres per side; one cast offer per copy, each targeting every creature. Size 64 exceeds the harness's 4096 fact rows (5376); 32 is the largest"),
     ("unprepared-copies", "prepared-copies' board with the Phytomedics forced onto the battlefield unprepared; the zero-link control"),
@@ -892,6 +899,34 @@ fn recipe(name: &str, size: usize) -> Recipe {
             ];
             seat.graveyard
                 .extend(kinds.iter().cycle().take(size).map(|name| name.to_string()));
+        }
+        "play-permissions" => {
+            let seat = &mut seats[0];
+            for card in [
+                "Omniscience",
+                "Omnipresence",
+                "Vizier of the Menagerie",
+                "Iroh, Grand Lotus",
+                "Muldrotha, the Gravetide",
+            ] {
+                seat.add(card, 1);
+            }
+            for land in ["Forest", "Island", "Swamp", "Mountain"] {
+                seat.add(land, 2);
+            }
+            seat.hand
+                .extend(["Gray Ogre".into(), "Lightning Bolt".into()]);
+            seat.library_top.push("Gray Ogre".into());
+            let cards = [
+                "Prophetic Prism",
+                "Badgermole Cub",
+                "Forest",
+                "Revenge of the Rats",
+                "Inspiration from Beyond",
+                "Lightning Bolt",
+            ];
+            seat.graveyard
+                .extend(cards.iter().cycle().take(size).map(|name| name.to_string()));
         }
         "profile-hand" => {
             let cards = [
@@ -3207,6 +3242,20 @@ mod tests {
     #[test]
     fn spg_stress_shapes_reach_their_choices_at_every_size() {
         for &(name, _) in spg::STATES {
+            assert_choices_at_every_size(name);
+        }
+    }
+
+    #[test]
+    fn hob_stress_shapes_reach_their_choices_at_every_size() {
+        for name in [
+            "bard-draw-chain",
+            "amass-army-choice",
+            "along-crooked-way-mass-exile",
+            "head-of-hunt-wrath",
+            "gandalf-spark-division",
+            "eagles-kicked-bounce",
+        ] {
             assert_choices_at_every_size(name);
         }
     }

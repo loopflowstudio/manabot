@@ -22,6 +22,12 @@ Read when the change touches deck formats or deck building (`managym/src/format/
   Force of Negation from the TLE Source Material sheet. Verify Aang, Air Nomad
   stays outside the TLA booster pool. Check that unknown set codes, empty set
   lists and bare strings raise errors.
+- `Limited.of_boosters(["fra"])` admits 295 (285 FRA + 10 SPG guests);
+  `Constructed.of_sets(["fra"])` admits the 285 without guests. The FRA
+  trophy corpus (`../manabot.fra-and-vow-training/experiments/data/fra/pools-v1/corpus.json`,
+  5,731 pools) uses exactly those 295 names; every `human_build` passes with
+  `pool=CardPool(row["cards"])` in about 0.5 s. Set codes are lowercase
+  (`["FRA"]` is "unknown booster set").
 - Pools: array methods take `pools=` int32 `[n, cards]`; `issues` and
   `build` take a `managym.CardPool` (`CardPool.from_counts(row)`), not a dict.
   A 0.2.6-style positional `Limited().available(pools, decks)` emits a

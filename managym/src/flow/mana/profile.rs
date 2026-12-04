@@ -105,8 +105,7 @@ impl BoardArithmeticProfile {
             | HexproofFrom(_)
             | Protection(_)
             | SpellsCantBeCountered(_)
-            | GraveyardSpellsHaveFlashback
-            | CastFromHandWithoutManaCost { .. }
+            | PlayPermission(_)
             | CastSpellsAsThoughFlash(_)
             | CantBeBlockedIf(_)
             | CantAttackOrBlockUnlessYouControlAnother(_)
@@ -118,10 +117,7 @@ impl BoardArithmeticProfile {
             | CostsLess { .. }
             | FlashIf(_)
             | Flashback { .. }
-            | CastFromGraveyardRemovingCounters(_)
             | Foretell(_)
-            | NoMaximumHandSize
-            | SetMaxHandSize(_)
             | SkipStep(_)
             | OpponentsCastOnlyFromHand
             | AdditionalLandPlayEachPlayer
@@ -134,11 +130,7 @@ impl BoardArithmeticProfile {
             | OpponentsRevealHands
             | CantCast { .. }
             | LoyaltyAbilitiesCostAdditional(_)
-            | CastFromLibraryTop { .. }
-            | PlayExiledWithSource
             | SpendAnyManaToCast(_)
-            | PlayGraveyardByPermanentType
-            | PlayExiledWithCounter(_)
             | CostsLessIfTargets(_)
             | Restriction(_)
             | CombatRule { .. }
@@ -168,7 +160,10 @@ impl BoardArithmeticProfile {
                 self.writes_non_pt |= keywords.has(Keyword::Haste);
             }
             LifeTotalCantChange => self.life_replacements = true,
-            DamageCantBePrevented | ProtectionFromEverything | PreventCombatDamage => {
+            DamageCantBePrevented
+            | ProtectionFromEverything
+            | PreventCombatDamage
+            | PreventDamageDealtBy => {
                 self.damage_replacements = true;
             }
             ExileIfWouldDie | ExileIfWouldLeave => self.counter_or_zone_replacements = true,
@@ -204,8 +199,7 @@ impl BoardArithmeticProfile {
             | MustBeBlockedByAllAble
             | MustBeBlocked
             | KeepUnspentMana(_)
-            | NoMaximumHandSize
-            | ModifyMaxHandSize(_)
+            | MaxHandSize(_)
             | AdditionalLandPlay
             | LoyaltyAtInstantSpeed(_)
             | NextCreatureCastFlash

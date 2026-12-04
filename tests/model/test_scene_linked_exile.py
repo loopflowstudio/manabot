@@ -3,7 +3,6 @@
 import torch
 
 from manabot.backends.torch.scene_policy import ScenePolicy
-from manabot.semantic.learning import TOKEN_KINDS
 from manabot.verify.scene_modes import choose
 from manabot.verify.text_observation import priority_root
 import managym
@@ -55,10 +54,12 @@ def test_azula_links_both_exiles_and_casts_the_opponents_creature() -> None:
         assert env.current_agent_index() != caster
         assert ask_text(scene)[0] == word("variant", "Effect::ExileLinked")
         assert printing(names, scene, about(scene)) == azula
-        assert (
-            TOKEN_KINDS["variant"],
-            managym.catalog_token_value("LinkedGrant::FlashAnyMana"),
-        ) in ask_terms(scene)
+        assert {
+            word("variant", "PlayDuration::WhileControllingSource"),
+            word("field", "own_turn_only"),
+            word("field", "flash"),
+            word("variant", "ManaSpending::AnyType"),
+        } <= set(ask_terms(scene))
         assert scene.nodes[about(scene)].kind == word("NodeKind", "Effect")
         for role, viewer in [("MayCast", 0), ("ExileFrom", 1)]:
             (seat,) = [
@@ -168,10 +169,11 @@ def test_hama_can_decline_the_graveyard_exile_after_milling() -> None:
     resolve(env)
     scene = observe(env)
     assert ask_text(scene)[0] == word("variant", "Effect::ExileLinked")
-    assert (
-        TOKEN_KINDS["variant"],
-        managym.catalog_token_value("LinkedGrant::WaterbendManaValue"),
-    ) in ask_terms(scene)
+    assert {
+        word("variant", "PlayDuration::WhileControllingSource"),
+        word("field", "own_turn_only"),
+        word("variant", "PlayCost::WaterbendManaValue"),
+    } <= set(ask_terms(scene))
     (grantee,) = [a.target for a in scene.edges if answer(a, "grantee")]
     assert columns(scene, grantee)["is_viewer"]
     take = next(o for o in offer_edges(scene) if o.target != o.source)

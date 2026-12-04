@@ -10,7 +10,7 @@ use managym_state::{
         ActivatedAbilityDefinition, CardDefinition, CardType, CardTypes, Keyword, Keywords,
         PrintedCharacteristics, StaticAbility, StaticKeywordGrant, StaticScope,
     },
-    effect::Modification,
+    effect::{MaxHandSize, Modification},
     mana::{Mana, ManaCost},
     predicate::CardPredicate,
 };
@@ -146,7 +146,10 @@ fn finale_of_revelation() -> CardDefinition {
                             }],
                             vec![],
                         ),
-                        Effect::indefinitely(ObjectSelector::You, Modification::NoMaximumHandSize),
+                        Effect::indefinitely(
+                            ObjectSelector::You,
+                            Modification::MaxHandSize(MaxHandSize::Unlimited),
+                        ),
                     ],
                     otherwise: vec![Effect::draw_cards(EffectValue::X)],
                 },

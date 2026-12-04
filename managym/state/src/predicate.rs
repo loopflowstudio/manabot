@@ -2,7 +2,7 @@
 // Reusable structural predicates over cards, shared by trigger subjects,
 // blocking restrictions, and zone counting (no scattered string compares).
 
-use super::card::{CardType, Keyword, PrintedCharacteristics};
+use super::card::{CardType, CardTypes, Keyword, PrintedCharacteristics};
 use super::game_object::ObjectKind;
 use super::mana::Color;
 use super::permanent::{CounterKind, EntryChoice};
@@ -34,9 +34,10 @@ pub enum SourceRelation {
 pub struct PredicateSource<'a> {
     pub name: &'a str,
     pub chosen: Option<&'a EntryChoice>,
-    /// Whether a card linked-exiled by the asking ability (CR 607.2a)
-    /// satisfies the given test. `None` where no link can be read.
-    pub any_exiled: Option<&'a dyn Fn(&dyn Fn(&PrintedCharacteristics) -> bool) -> bool>,
+    /// Whether a card linked-exiled by the asking ability has the given name.
+    pub exiled_name: Option<&'a dyn Fn(&str) -> bool>,
+    /// The distinct card types linked-exiled by the asking ability (CR 607.2a).
+    pub exiled_card_types: Option<&'a dyn Fn() -> CardTypes>,
 }
 
 impl SourceRelation {
@@ -57,19 +58,11 @@ impl SourceRelation {
                 matches!(source.chosen, Some(EntryChoice::CreatureType(s)) if has_subtype(s))
             }
             Self::ExiledWithSourceName => {
-                !name.is_empty()
-                    && source
-                        .any_exiled
-                        .is_some_and(|any| any(&|card| card.name == name))
+                !name.is_empty() && source.exiled_name.is_some_and(|exiled| exiled(name))
             }
-            Self::SharesCardTypeWithExiledWithSource => source.any_exiled.is_some_and(|any| {
-                any(&|card| {
-                    card.types
-                        .types
-                        .iter()
-                        .any(|card_type| has_type(*card_type))
-                })
-            }),
+            Self::SharesCardTypeWithExiledWithSource => source
+                .exiled_card_types
+                .is_some_and(|exiled| exiled().types.into_iter().any(has_type)),
             Self::SharesNoLandTypeWithYourLands => {
                 debug_assert!(
                     false,
@@ -194,6 +187,10 @@ pub struct CardPredicate {
     pub max_power: Option<i32>,
     #[serde(skip_serializing_if = "std::ops::Not::not")]
     pub attacked_this_turn: bool,
+    /// "Equipped" (CR 301.5c): a battlefield permanent with an Equipment
+    /// attached to it. Only battlefield permanents carry attachments.
+    #[serde(skip_serializing_if = "std::ops::Not::not")]
+    pub equipped: bool,
     /// Card's mana value must be `min_mana_value` or greater ("with mana
     /// value 3 or greater"). Cards without a mana cost have mana value 0.
     pub min_mana_value: Option<u8>,
@@ -240,6 +237,7 @@ impl CardPredicate {
                 subtype: None,
                 max_power: None,
                 attacked_this_turn: false,
+                equipped: false,
                 min_mana_value: None,
                 max_mana_value: None,
             } if subtypes_any.is_empty()
@@ -324,6 +322,14 @@ impl CardPredicate {
         }
     }
 
+    /// An Army creature, the permanents an amass chooses among (CR 701.47a).
+    pub fn army_creature() -> Self {
+        Self {
+            subtype: Some("Army".into()),
+            ..Self::creature()
+        }
+    }
+
     pub fn subtype(subtype: &str) -> Self {
         Self {
             subtype: Some(subtype.to_string()),
@@ -401,6 +407,11 @@ impl CardPredicate {
 
     pub fn reads_abilities(&self) -> bool {
         self.no_abilities || self.children().any(Self::reads_abilities)
+    }
+
+    /// Whether matching reads what is attached to the permanent.
+    pub fn reads_equipped(&self) -> bool {
+        self.equipped || self.children().any(Self::reads_equipped)
     }
 
     pub fn reads_graveyard_arrival(&self) -> bool {
@@ -499,6 +510,7 @@ impl CardPredicate {
             p.with_counter.is_none()
                 && !p.attacking
                 && !p.attacked_this_turn
+                && !p.equipped
                 && !p.tapped
                 && !p.entered_this_turn
                 && (!p.from_battlefield_this_turn || arrival.from_battlefield_this_turn)
@@ -583,7 +595,8 @@ mod tests {
         let source = Some(PredicateSource {
             name: "",
             chosen: None,
-            any_exiled: None,
+            exiled_name: None,
+            exiled_card_types: None,
         });
         let printing = PrintedCharacteristics::default();
         let matches =
@@ -676,7 +689,8 @@ mod tests {
         let source = PredicateSource {
             name: "Asker",
             chosen: None,
-            any_exiled: None,
+            exiled_name: None,
+            exiled_card_types: None,
         };
         CardPredicate::default()
             .with_source(SourceRelation::SharesNoLandTypeWithYourLands)
@@ -691,7 +705,8 @@ mod tests {
         assert!(predicate.source_available(Some(PredicateSource {
             name: "",
             chosen: None,
-            any_exiled: None,
+            exiled_name: None,
+            exiled_card_types: None,
         })));
         if !cfg!(debug_assertions) {
             assert!(!matches(&predicate, ObjectKind::Card, false));
