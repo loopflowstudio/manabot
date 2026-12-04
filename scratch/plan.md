@@ -4,9 +4,22 @@
 
 Scene (`w64l2`, BF16 on NVIDIA L4) closes its per-row training throughput gap against v11 on the same TLA frontier workload through strictly behavior-preserving systems and kernel optimizations (no representation, weight, or checkpoint-format changes, so parallel sibling tasks MTG-698 and MTG-699 merge cleanly):
 
-- **Matched L4 throughput:** Post-R14 Scene is re-timed and kernel-profiled on L4 against v11 on the identical 16-stream TLA workload (and profiled at 64–256-row execution chunks plus a `w160l8` spot check for MTG-699). Optimized Scene reduces active training time per retained row from the pre-R14 `7.84–7.97 ms/row` baseline (`1.58×–1.98×` v11) to **`≤ 1.15×` v11** (targeting **`≤ 4.5 ms/row`** at 16 streams and **`≤ 1.8 ms/row`** at wide chunks).
-- **Equal-time playing-strength readout:** A fresh paired L4 comparison (2 Scene seeds + 2 v11 seeds on matched L4 hosts, tighter `checkpoint_every=25` spacing) scores Scene against v11 at equal active training time, equal updates (`u400`), and against `native-v4` across **64 held-out TLA trophy deals** (256 crossed games per pair, Command-replayed), published in `experiments/reports/tla_scene_throughput.md`.
-- **Zero compatibility or API regressions:** Existing Scene checkpoints load and score identically (within float32/BF16 numerical tolerance), train-mode collection and learner forwards agree before and after fused Adam, and `scripts/public_api.py check` plus package-boundary tests stay green.
+- **Matched L4 throughput:** Post-R14 Scene is re-timed and kernel-profiled on L4 against v11 on the identical 16-stream TLA workload (and probed at 64–256-row execution chunks plus a `w160l8` spot check for MTG-699). Optimized Scene reduces warm median active time per retained row from the pre-R14 rental baseline (`7.971` / `7.835 ms/row` against v11 `3.664` / `4.261`, i.e. **`2.18×` / `1.84×`** per row, different hosts; the `1.98×`/`1.58×` figures are total active seconds to u400, a different quantity) to **`≤ 1.15×` v11 on the same host** (targeting **`≤ 4.5 ms/row`** at 16 streams). Old rental figures are labelled historical; the before/after comparison re-times the old scorer on the same L4.
+- **Equal-time playing-strength readout:** A fresh paired L4 comparison (2 Scene seeds + 2 v11 seeds, the unchanged 16-stream recipe, dense raw milestones) scores Scene against v11 at equal active training time (anchored on v11 `u200`/`u400`), equal updates (`u400`), and against `native-v4` across **64 frozen deck-disjoint held-out TLA deals** (256 crossed games per pair, Command-replayed), published in `experiments/reports/tla_scene_throughput.md`.
+- **Zero compatibility or API regressions:** Existing Scene checkpoints load and score identically (within float32/BF16 numerical tolerance), train-mode collection and learner forwards agree before and after fused Adam, and `scripts/public_api.py check` plus package-boundary tests stay green. The Scene writing layout (node columns) is frozen for this study.
+
+## Review targets
+
+From the concept review at `7ab41bf4e` (`scratch/concept-review.html`). The next pass must make each of these checkably true:
+
+1. **Deck-disjoint deal list is frozen in the experiment before any scoring.** `experiments/tla_scene_throughput.py` declares the 64 held-out pairs as explicit ordered indices `0..73` minus `{5, 6, 8, 15, 26, 27, 30, 35, 38, 49}`, records the corpus digest (prefix `fcf307a50640`), the training roster (`tla_frontier.corpus()`), and stages `corpus_input()` with the evaluation job. A test asserts no selected main deck has the same card counts as any training main deck. Every checkpoint, seed and `native-v4` panel uses this one list with seed-specific seatings; local workers pin Torch CPU float32 for every matchup (never the `eval/batch_play.py:170` auto-selector routing v11 to MLX).
+2. **Three quantities, three denominators.** The report and harness keep (a) same-host warm median ms per retained row (16 streams) for the `≤ 1.15×` target, (b) cumulative `Counts.training_seconds` at each raw checkpoint for strength pairing, (c) launcher spend recorded once against the USD 18 cap.
+3. **Equal-time pairing is predeclared and admissible.** Anchors are v11 `u200` and `u400`; raw milestones export densely (start at every 5 updates, size from the smoke); Scene trains through `u400` and the needed time within cap; a pair is admitted only when `0.95 × budget ≤ partner seconds ≤ budget`; an unreached milestone is reported missing; no weight interpolation or score-based selection.
+4. **The 16-stream learning recipe is the only strength arm.** Strength runs keep `streams=16`, 16-row execution chunks and original logical minibatches (`learning.minibatch_rows=None`). 64–256-row and `w160l8` settings appear only as throughput probes reporting rows per forward, optimizer steps, cold compile and warm ms/row.
+5. **Timing is same-host, serial, alternating.** Each paired timing comparison runs both arms serially on one physical L4, alternating order, recording settings/host/row counts; unprofiled complete updates are timed separately from the CUDA trace; before/after kernel attribution replays identical retained decisions and weights. Nested timers are never summed.
+6. **One production Scene preparer.** If native preparation ships, the same owner prepares selected-row programs *and* printing-only cache misses (`ScenePolicy.encode_printings` → `prepare_card_batch`); definition expansion has one owner preserving original token-span boundaries and the ancestor-cycle marker (`scene/input.py:63,239`); it accepts `SceneRows.select/concatenate` selections including repeated rows from another packed batch; interning scratch is per call.
+7. **Transfer describes storage.** Each private prepared layout names its Python-owned extra arrays (empty for an all-slab Scene batch) and buffer owner in `backends/torch/arrays.py`, with no v11 `memory`/`belief` fields added to Scene; dense leaves stay distinct from CPU metadata (GRU sizes); the copy/byte counters show one copy per occupied slab.
+8. **Kernels shared with v11; compiled scoring bound to actual weights.** The repeated-index gather reuses `SemanticCardEncoder.lookup` (`backends/torch/semantic_cards.py:186`); chunked recurrence shares chunk boundary/state propagation with v11 (v11 keeps completed suffixes, Scene per-token outputs) with a test that a span after step 64 gets gradients to earlier tokens; MPS keeps its single-call path. Compiled scoring takes the module as an explicit argument (or execution state is attached after each clone), never the `__deepcopy__ → None` wrapper from `tla_aligned_bf16.py:401-409`; tests cover EMA (`loops/self_play.py:688`) and reopened raw forwards, eager vs compiled outputs and gradients on the same weights, and the jagged bound clamped to the packed token count including a short last chunk. A contiguous printing bank ships only if measured repeated hits pay for it.
 
 ## De-risking findings (local probes on `50dd3c8fa9`)
 
@@ -47,6 +60,8 @@ Direct inspection and local TLA rollout profiling (`streams=4, 599 rows`, 16-row
   - Because `_ScenePreparer` receives `vocabulary.columns` dynamically at init, MTG-698 adding card-frame columns to `Object` works automatically with zero merge conflicts.
   - **Passed over:** Pure Python/NumPy optimization in `manabot/scene/input.py`. Even vectorized, Python per-node/per-edge interning and `PackedScenes.program()` tuple creation remain ~0.25–0.40 ms/row on RunPod's slow single-thread EPYCs, whereas Rust preparation targets `< 0.05 ms/row` (~20× faster on RunPod) and directly mirrors v11's `managym/src/policy_input/`.
   - Keep `prepare_many` / `SceneInput` (used only by unit tests and directed probes) on the thin Python path so unit tests double as a cross-check oracle against `_ScenePreparer`.
+  - **Review correction (`7ab41bf4e`):** Gate this on the Pass 1 L4 trace — build it only if host prep is a measured bottleneck there. The preparer must also own printing-only cache misses (`ScenePolicy.encode_printings` → `prepare_card_batch`), so there is one production packing path. Do **not** feed it the already-expanded `Vocabulary.card_bank` and re-expand: that reinterprets the ancestor-cycle marker. One owner expands definitions and keeps the original token-span boundaries. It accepts `SceneRows.select/concatenate` selections (repeated rows, mixed owners) because scalar and vector evaluation both go through `SceneSpec.prepare`.
+  - **Transfer (review correction):** Adding only `slab_type` to `PreparedScene` fails (`'PreparedScene' object has no attribute 'memory'`) because `arrays.py:199-207` assumes v11's `(programs, memory, belief)` extras. Let each private prepared layout name its own extras and buffer owner instead of adding v11 fields to Scene.
 
 ### 2. GPU forward/backward kernel optimizations in `manabot/backends/torch/scene_policy.py`
 
@@ -59,22 +74,25 @@ Direct inspection and local TLA rollout profiling (`streams=4, 599 rows`, 16-row
    - Enable `torch.compile(..., backend="inductor", dynamic=True)` on `_score_graph` for CUDA training/collection via an instance-dict wrapper (matching `experiments/tla_aligned_bf16.py:389-409` so `named_parameters()`, `state_dict()`, checkpoints, and `deepcopy(ema)` remain untouched). Gate separate inference vs training compile flags during Pass 3 ablation so if compiled backward regresses or fails parity, compiled inference still ships independently.
    - Verify `multiplicity_keys` under Inductor (or write directly into a single preallocated `[L, H, padded]` tensor if eager/compiled profiling shows `cat`+`pad` overhead) and record a CUDA `sdpa_receipt.json` confirming `_flash_attention_forward` (`bf16`) across all blocks.
 
+**Review corrections to §2 (`7ab41bf4e`):** (1) and (2) share code with v11 rather than adding parallel helpers: `SemanticCardEncoder.lookup` already is the repeated-index gather (row 0 still gets gradients); the chunk boundary/state threading becomes one helper both encoders call. (3) The contiguous bank is conditional on measured hit reuse — a fresh `SceneInference` scope owns new vectors after Adam or restore. (4) The `tla_aligned_bf16.py` `_CompiledBody.__deepcopy__ → None` trick leaves the EMA copy (`deepcopy(agent)` at `loops/self_play.py:688`) with a non-callable attribute (reproduced); compile a function that takes the scoring module explicitly. Head width 24 flash dispatch, host-side degree weights and any residual architectural floor are hypotheses the Pass 1 profile resolves.
+
 ### 3. Keep shared `damped_policy.py` untouched unless Pass 2 shows prep still stalls GPU *(choice made for review)*
 
 - **Chosen:** Do NOT add background prefetching to shared `manabot/training/updates/damped_policy.py` unless Pass 2 L4 profiling shows Scene host prep still exceeds `5%` of active update time.
 - **Rationale:** Rust preparation is expected to drop learner prep from `~1.35 ms/row` to `< 0.05 ms/row` (<2% of update). Keeping `damped_policy.py` untouched avoids the shared-training CUDA+MLX paired benchmarking requirement and keeps v11's update loop byte-for-byte unchanged.
 - **Passed over:** Enabling `AdmittedRollout.minibatches` prefetching in `damped_policy.py` up front.
 
-### 4. Equal-time comparison design (`experiments/tla_scene_throughput.py`) *(choice made for review)*
+### 4. Equal-time comparison design (`experiments/tla_scene_throughput.py`) *(revised after review; marked for review)*
 
-- **Chosen:** Run a fresh paired L4 equal-time comparison of **optimized Scene vs v11** at `w64l2` BF16 on the **134-deck TLA frontier corpus** (`tla_frontier.corpus()`, open decklists — continuous with MTG-609's `tla_scene_parity.py` and exercising Scene's harder open-decklist `pool` nodes):
-  - **2 fresh Scene seeds + 2 fresh v11 seeds** on the same RunPod L4 hardware class, same commit, **`checkpoint_every=25`** (doubling checkpoint density over MTG-609's 50-update grid so equal-time pairs land within `≤ 5%` active time instead of leaving 700–970 s unused!).
-  - **Batch sizing choice (for review):** Default the paired equal-time runs to **`streams=16, collection_rows=16, learner_rows=16, minibatch_rows=None`** so the learning curve and per-row ms compare 1:1 with MTG-609's `tla_scene_parity` baseline; **however**, if Pass 1+3 L4 benchmarking shows that `streams=16` leaves the L4 mostly launch-bound for both families and a matched wider setting (e.g. `streams=64, collection_rows=64, learner_rows=64, minibatch_rows=64`) is clearly faster for both without hurting u100 learning, promote the matched wider setting for BOTH arms in Pass 4 (documented before launching Pass 4).
-  - **Evaluation (64 held-out TLA deals = 256 crossed games per matchup, >50 required):** Score using `manabot/eval/tla_trophy_deals.py` (`held_out_deal(0..63)` over `pools-v2/corpus.json` `held_out` split, closed decklists, Torch float32, Command-replayed):
-    1. **Equal-time H2H:** Each Scene seed's latest checkpoint at or before its matched v11 seed's `u200` and `u400` active training seconds (and vice versa if Scene finishes faster!).
-    2. **Equal-update H2H:** Scene `u400` vs v11 `u400` on each seed.
-    3. **Absolute strength curve:** Both Scene and v11 at `u100`, `u200`, `u300`, `u400` (plus the equal-time partner) vs `native-v4` heuristic (`trophy_heuristic("native-v4")`).
-- **Passed over:** Reusing R11 v11 controls (`40903`/`40904`) without fresh v11 runs. R11 controls only exported every 50 updates (leaving 700–970 s unused in R14's fixed-time readout) and ran on older hosts/commits. Fresh matched v11 runs cost only `~$1.50` total for 2 seeds on L4 and eliminate both confounds.
+- **Training:** `frontier.train_input_comparison` for both arms (BF16 CUDA, live-token v11, current-self play, both seats, complete games, common schedule, open decklists) on `tla_frontier.corpus()`. **2 fresh Scene + 2 fresh v11 seeds**, same commit, same L4 class, **unchanged 16-stream recipe** (`streams=16`, 16-row chunks, `learning.minibatch_rows=None`). Raw milestone exports dense (start every 5 updates; size from the smoke). Scene trains through `u400` and whatever extra time equal-time pairing needs, within cap.
+  - *Passed over:* promoting a matched wider setting (`streams=64`, `minibatch_rows=64`) for both arms. It changes games per iteration, selection groups and the Adam schedule — a different learning question outside the behavior-preserving scope. Wider settings stay throughput probes.
+- **Equal time:** anchors are v11 `u200`/`u400` cumulative `Counts.training_seconds`; the Scene partner is the latest raw checkpoint with `0.95 × budget ≤ seconds ≤ budget`; a missing partner is reported missing. (A 25-update grid can leave 8% unused even at near-equal speed, hence the dense export; `tla_control.comparable_time`'s 15% and `checkpoint_hours`' wall timestamps are not used.) If Scene turns out faster, the anchors still stay on v11.
+- **Evaluation:** 64 frozen deck-disjoint held-out deals — `held_out_deal(i)` for `i in 0..73` minus `{5, 6, 8, 15, 26, 27, 30, 35, 38, 49}` (128 distinct main decks, 0 exact main-deck overlaps with the training roster; the first 64 indices had 11 overlaps across 10 deals). Corpus digest prefix `fcf307a50640`, `corpus_input()` staged with the eval job. Closed decklists, Torch CPU float32 pinned for every matchup, Command-replayed, 256 crossed games per matchup.
+  1. Equal-time H2H at v11 `u200`/`u400` anchors, per seed pair.
+  2. Equal-update H2H: Scene `u400` vs v11 `u400`, per seed pair.
+  3. `native-v4` curve at `u100/u200/u300/u400` and the equal-time partners, seed-specific seatings, same deals.
+- **Reporting:** attempted/valid/replayed/cutoff games per matchup; whole-deal bootstrap (64 deals) per seed pair with both seed outcomes shown — the interval is conditional on the trained pairs, not across training seeds. Raw checkpoint digests recorded.
+- *Passed over:* reusing R11 v11 controls (50-update grid, other hosts) and the plain first-64 split (training-deck overlap).
 
 ## Source of truth
 
@@ -101,7 +119,7 @@ Direct inspection and local TLA rollout profiling (`streams=4, 599 rows`, 16-row
 ## Operational boundary
 
 - **Per-row throughput target (L4, `w64l2`, BF16, 16-stream TLA frontier):**
-  - Baseline (pre-R14, `tla_scene_parity.md`): `7.84–7.97 ms/row` (`1.58×–1.98×` v11).
+  - Baseline (pre-R14 rentals, historical, `tla_scene_parity.md`): `7.835–7.971 ms/row` warm median (`1.84×–2.18×` v11 per row, different hosts).
   - Target: **`≤ 4.5 ms/row`** and **`≤ 1.15×` v11** active time per row on matched L4 hosts (host prep `< 0.08 ms/row`, collection fwd `< 1.0 ms/row`, learner fwd `< 0.8 ms/row`, learner bwd `< 1.1 ms/row`).
 - **Memory:** Peak CUDA VRAM `< 4 GiB` at `w64l2` (`< 10 GiB` at `w160l8` wide-batch spot check); host RSS flat across 400 updates (no growing slab/cache leak).
 - **Numerics:** CPU bitwise/float32 parity `≤ 1e-6` before and after fused Adam; CUDA BF16 collection-vs-learner parity `≤ 2e-3` before and after fused Adam; `behavior_log_ratio_selected_abs_max ≤ 1e-2`; zero nonfinite steps.
@@ -116,6 +134,8 @@ Direct inspection and local TLA rollout profiling (`streams=4, 599 rows`, 16-row
 No authentication, credentials, outbound telemetry, untrusted user input, or deployment surfaces change. `lf security-review` is not required.
 
 ## Exclusions
+
+- Reopening old pilots across a Scene representation change: the writing layout is frozen here (`scene/checkpoint.py:113` checks exact columns); a column-driven preparer accepting wider layouts is MTG-698's compatibility design.
 
 - Adding explicit card stats, types, or evergreen columns to Scene nodes (MTG-698).
 - Scaling Scene to `w160l8+` for full training or comparing Transformer vs GRU program encoders for playing strength (MTG-699) — Pass 3 only runs a cheap 5-update `w160l8` throughput spot check to verify our optimizations transfer to larger models.
@@ -136,41 +156,23 @@ No authentication, credentials, outbound telemetry, untrusted user input, or dep
 
 ## Passes
 
-### Pass 1: Re-time post-R14 Scene vs v11 on L4 and capture CUDA kernel profile *(de-risking pass — could prove assumptions wrong)*
+### Pass 1: Freeze evaluation + same-host L4 re-time and CUDA profile *(next pass)*
 
-- **What it builds:** A compact L4 profiling/timing harness in `experiments/tla_scene_throughput.py` that runs matched 10-update `w64l2` BF16 TLA runs for **post-R14 Scene** and **v11** on the **same L4 pod** (eliminating host variance), records per-row profiler phase medians (updates 2–10), captures a CUDA `torch.profiler` top-op breakdown (collection forward, learner forward, learner backward) plus `sdpa_receipt.json` (verifying FlashAttention dispatch on `multiplicity_keys` padded `head_dim=24`), and logs GPU utilization and peak VRAM.
-- **What it proves/falsifies:**
-  - Exact L4 speedup already achieved by R14 batched heads (`7.9 ms/row → ?`) vs matched v11 on the exact same GPU/CPU.
-  - Exact split of remaining time between host prep (`prepare_rows`), H2D transfer (`on_device`), `packed_gru` forward/backward, `indexing_backward_kernel`, `SceneBlock` attention/message-passing kernels, and Python/CUDA launch overhead.
-  - Confirms whether `multiplicity_keys` (`head_dim=24`) dispatches `_flash_attention_forward` on L4 or falls back to math/mem-efficient SDPA.
-  - Re-ranks Passes 2–3 if the real CUDA flamegraph reveals an unexpected hotspot.
+- **Builds:** `experiments/tla_scene_throughput.py` with (a) the frozen deal list, corpus digest, roster, `corpus_input()` staging, CPU-float32 pinned eval, seed-specific seatings, dense raw-milestone export and predeclared equal-time admission (review targets 1–4), plus an offline test of deck disjointness and pairing admission; (b) the L4 timing harness: post-R14 Scene, pre-R14 Scene (old scorer) and v11 serially on one L4, alternating order, 10 unprofiled updates each at 16 streams, then a separate CUDA `torch.profiler` trace and `sdpa_receipt.json`, then probes at 64–256 rows and a 5-update `w160l8` spot check (target 5). Commit the report's opening paragraph (question, method, confound, cost cap) before scoring.
+- **Teaches:** the real same-host per-row ratio, the split between host prep / H2D / `packed_gru` / indexing backward / attention / launch overhead, and whether head width 24 hits flash. Re-ranks Pass 2: the Rust preparer is built only if host prep is a measured bottleneck.
+- **Cost:** `≤ USD 1.50`.
 
-### Pass 2: Rust-native Scene host preparation + slab transfer + GPU kernel fixes
+### Pass 2: Fix the measured bottlenecks (shared kernels, preparer if justified, transfer)
 
-- **What it builds:**
-  1. `managym/src/scene/prepare.rs` (`_ScenePreparer`) + contiguous dtype slabs (`slab_type` on `PreparedScene`), precomputed `forward_weight` / `reverse_weight` / `log_count`, and pre-bound static `card_bank`.
-  2. Unit tests verifying bitwise/float32 equivalence (`≤ 1e-6`) between Rust `_ScenePreparer` and Python `prepare_many` across TLA rollout rows, empty edge/node/program/card edge cases, and unadmitted token/definition error parity.
-  3. Chunked 64-step `packed_gru` (full BPTT), `F.embedding` CUDA gather helper (`gather_rows`), contiguous `SceneInference.card_bank`, and `max_nodes` bucketed bound (removing `node_lengths` tuple from CUDA `SceneBlock`).
-  4. CPU + CUDA equivalence tests (`test_train_mode_collection_and_learner_agree_before_and_after_update`, `tests/model/test_scene*.py`, `tests/training/test_scene_self_play.py`, `scripts/public_api.py check`, `tests/test_package_boundaries.py`).
-- **What it shows:** Local M4 Max host prep drops `> 10×`, and on L4 (same 10-update harness from Pass 1) host prep drops from `~0.88 ms/row` (coll) + `~1.35 ms/row` (lrn) to `< 0.08 ms/row`, `packed_gru` backward and `indexing_backward_kernel` time collapse, and reopened MTG-609 Scene checkpoints score identically.
+- Chunked recurrence and repeated-index gather shared with v11 (target 8); native preparer as the single production owner if Pass 1 justifies it (target 6); per-layout transfer extras (target 7); contiguous printing bank only if measured. Equivalence tests: Rust vs Python reference math (`≤ 1e-6`), error parity for unadmitted words/definitions, empty tables, post-64-step span gradients, `test_train_mode_collection_and_learner_agree_before_and_after_update`, MTG-609 checkpoint rescoring, public API and boundaries. L4 re-time with the Pass 1 harness.
 
-### Pass 3: `torch.compile` for Scene graph trunk + L4 ablation & scaling bench
+### Pass 3: `torch.compile` for the Scene graph trunk
 
-- **What it builds:**
-  1. Instance-bound `torch.compile(..., backend="inductor", dynamic=True)` wrapper around `ScenePolicy._score_graph` on CUDA (separately toggleable for inference vs training during benching, keeping `state_dict()`, checkpoints, and `deepcopy(ema)` untouched).
-  2. L4 ablation bench in `experiments/tla_scene_throughput.py` on one L4 pod (`≤ USD 3.50`) comparing:
-     - Eager post-Pass-2 Scene vs compiled-inference vs compiled-full Scene on the 16-stream `w64l2` workload (measuring ms/row, compile count, warmup time, `sdpa_receipt.json`, `behavior_log_ratio_selected_abs_max`, and CUDA fused-Adam parity).
-     - Matched wide-batch scaling arms (`streams=64, rows=64, mb=64` and `streams=128/256, rows=128/256, mb=128/256`) for both Scene and v11.
-     - One 5-update `w160l8` Scene spot check (informing MTG-699).
-  3. Promote every verified win (meets parity + zero recompile storm + net wall-time win) to Scene's default CUDA execution path.
+- Compile a function taking the scoring module explicitly (target 8), CUDA only, inference and training separately toggleable; verify EMA and reopened forwards, eager vs compiled outputs and gradients, compile counts, SDPA dispatch, amortized time. Promote only verified net wins. `≤ USD 3.50` with Pass 2's L4 time.
 
-### Pass 4: Equal-time comparison against v11 on L4 (64 held-out TLA deals) + report
+### Pass 4: Equal-time runs, scoring and report
 
-- **What it builds:**
-  1. Commit the opening prediction paragraph in `experiments/reports/tla_scene_throughput.md` before scoring: question, numeric prediction (equal-time H2H score, active-time ratio `≤ 1.15×` v11, and `native-v4` curve on 64 held-out deals), refuting result, and cost cap.
-  2. Launch the paired L4 runs (`2 Scene seeds + 2 v11 seeds`, `w64l2` BF16, `checkpoint_every=25`, `400` updates or matched active-time budget so equal-time checkpoints exist within `≤ 5%` active time for every milestone) via Etude, verify clean rental deletion, and record exact launcher cost once.
-  3. Evaluate all equal-time pairs, equal-update `u400` pairs, and `u100/u200/u300/u400` vs `native-v4` on **64 held-out TLA deals** (`held_out_deal(0..63)`, 256 crossed games per pair, Command-replayed, whole-deal 95% bootstrap intervals).
-  4. Write the complete report in `experiments/reports/tla_scene_throughput.md` (before/after L4 phase table, `torch.compile` and wide-batch ablation table, equal-time and equal-update scores, held-out `native-v4` curves, replay/error/cutoff receipts, and launcher cost).
+- Smoke, then 2+2 seeds per §4; verify rental deletion; record launcher cost once. Score per §4 on the frozen 64 deals. Report: same-host phase table (historical figures labelled), compile/probe table, equal-time/equal-update scores, `native-v4` curves, replay/error/cutoff receipts, cost. `≤ USD 10` training, eval local CPU float32 (or `≤ USD 2` on `cpu32`).
 
 ## Demo and acceptance check
 
@@ -194,7 +196,18 @@ Expected: `etude check` validates the benchmark and equal-time comparison jobs o
 Derived from `ml-research` `GOAL.md` (verified playing strength and faster learning at declared cost) and MTG-697:
 
 1. **Measured post-R14 and optimized L4 throughput against v11:** Matched single-pod L4 phase timings (encode, host prep, collection forward, learner forward, learner backward, whole active update in ms/retained row) and CUDA kernel/SDPA receipts are recorded for post-R14 Scene, optimized Scene, and v11 on the same 16-stream TLA workload, plus wide-batch (`64–256`) and `w160l8` spot-check timings.
-2. **Throughput gap closed:** Optimized Scene achieves **`≤ 1.15×` v11** active training time per retained row on matched L4 hardware (or, if a hard architectural floor remains after closing host prep, `packed_gru`, `F.embedding`, and `torch.compile`, that floor is pinpointed to specific CUDA kernels with measured ms/row).
+2. **Throughput gap closed:** Optimized Scene achieves **`≤ 1.15×` v11** warm median active time per retained row at 16 streams on the same physical L4 (or, if a hard architectural floor remains after closing host prep, `packed_gru`, `F.embedding`, and `torch.compile`, that floor is pinpointed to specific CUDA kernels with measured ms/row).
 3. **Behavior-preserving parity:** Existing Scene checkpoints reopen and score identically within float32/BF16 tolerance; CUDA BF16 collection-vs-learner parity (`atol=2e-3`) holds before and after fused Adam; zero nonfinite steps or unreadable-game regressions.
-4. **Equal-time comparison on 50+ held-out TLA deals:** Fresh paired L4 Scene and v11 runs with `checkpoint_every=25` are scored at equal active training time (`≤ 5%` time gap), equal updates (`u400`), and against `native-v4` across **64 held-out TLA deals** (256 crossed games per pair), with 100% valid Command replays and whole-deal 95% bootstrap intervals in `experiments/reports/tla_scene_throughput.md`.
+4. **Equal-time comparison on 50+ held-out TLA deals:** Fresh paired L4 Scene and v11 runs on the unchanged 16-stream recipe with dense raw milestones are scored at equal active training time (v11 `u200`/`u400` anchors, one-sided 5% window), equal updates (`u400`), and against `native-v4` across **64 frozen deck-disjoint held-out TLA deals** (256 crossed games per pair), with 100% valid Command replays and whole-deal 95% bootstrap intervals in `experiments/reports/tla_scene_throughput.md`.
 5. **Clean integration:** `scripts/public_api.py check`, `tests/test_package_boundaries.py`, and the Scene unit/integration suites pass, with zero representation/schema changes that conflict with MTG-698 or MTG-699, and total rental spend recorded once within the USD 18 cap.
+
+## Deferred findings
+
+None. Every finding from the `7ab41bf4e` review is scheduled as Fix here (review targets 1–8). Review notes resolved by Pass 1 measurement: head-width-24 flash dispatch, value of host-side degree weights, any residual L4 floor.
+
+## Open questions for review (headless choices)
+
+The review asked the experiment owner three questions; this run took the recommended answer for each, reversible until scoring starts:
+1. Adopt the 64 verified deck-disjoint pairs for every strength panel (replaces 10 of the original first-64 pairs before any outcome is scored).
+2. Keep the 16-stream recipe as the only strength comparison; wider settings are throughput probes.
+3. Anchor equal time on v11 `u200`/`u400` with the one-sided 5% window and dense raw milestones, even if Scene becomes faster.

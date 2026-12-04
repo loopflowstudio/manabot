@@ -1467,3 +1467,7 @@ API snapshot matched.
 2. **Leave shared `damped_policy.py` untouched** (no learner-side prefetcher change) unless Pass 2 L4 profiling shows host prep remains >5% of active update time, avoiding a shared-training CUDA+MLX obligation.
 3. **Fresh paired L4 equal-time comparison** (2 Scene + 2 v11 seeds, `checkpoint_every=25`, 134-deck TLA frontier corpus, 64 held-out TLA deals via `tla_trophy_deals` = 256 crossed games/pair) over reusing R11 v11 controls (50-update spacing, cross-host variance). Defaulting matched batching to `streams=16, rows=16` for 1:1 MTG-609 continuity unless Pass 1+3 shows a wider matched setting (`streams=64, mb=64`) is decisively better for both families.
 4. **Budget ceiling:** `≤ USD 18` total across Passes 1–4 (inside the USD 25 autonomous limit).
+
+## MTG-697 realign after concept review `7ab41bf4e` (2026-12-03)
+
+Headless run took the review's recommended answers (reversible until scoring): (1) 64 deck-disjoint held-out pairs (indices 0..73 minus 5, 6, 8, 15, 26, 27, 30, 35, 38, 49) for every panel; (2) 16-stream recipe is the only strength arm, wider settings are throughput probes; (3) equal time anchored on v11 u200/u400, one-sided 5% window, dense raw milestones. Surfaced in plan "Open questions for review".
