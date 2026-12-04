@@ -415,3 +415,38 @@ for the synced catalog at `588583cda`,
 all legal offers, native skipping, observation capacities, the curated step
 digest and all three search score hashes. Keep a slice only if the focused cold-read
 instruction count falls and the default release workloads pass comparison.
+
+#### Performance review, pass 2 — iterate
+
+The previous pass set out to eliminate repeated Construct counts, then measure
+the cost of choosing the order of independent effects. At `c5219dd51`, one
+scan replaced 32 count evaluations at 16 Constructs. The cold read fell from
+339,078 to 143,914 retired instructions (57.6%). Comparing the raw records
+confirmed the same 18 Dollhouse work rows and digest, the 117,146-step digest,
+and identical action counts, score hashes, simulations and cap hits for all
+three search seeds. Only test witnesses and scratch files changed between
+the measured candidate and review head `03cb4ab2f`.
+
+Against mainline `8e31d35e7`, the uninstrumented candidate used 0.86% more
+instructions for default steps and 1.22% more for search on the same M4 Max.
+Against the synced Dollhouse baseline `588583cda`, the changes were −0.028%
+and −0.003%. Fresh Time Profiler captures found `evaluate_board` in 227 of
+2,326 candidate step stacks and 703 of 4,141 search stacks. As in the base
+profiles above, these samples locate layer work. They cannot attribute a
+one-percent difference. The measured gain is specific to the Dollhouse read.
+
+Two results keep the pass open. The cold read still grows 2.17× from 8 to 16
+Constructs. Both independent batches together visit 128 then 512 dependency
+pairs. At 16, selection uses about 50,443 instructions, 35% of the whole
+read. Slice 2 has no implementation or measured result yet. Separately,
+rerunning both value-availability tests reproduced the cast-binding failure
+at `flow/value.rs:191`. The two-controller Dollhouse test and the exact
+Cemetery Prowler discount test both passed. The failure concerns which
+environments may read the discount and predates the count optimization.
+
+After sync, correct the cast-context requirement in `managym/state/src/ability.rs`
+and its use in `managym/src/flow/play.rs`. Require both availability tests
+and the Prowler discount test to pass. Then implement slice 2 in
+`managym/src/flow/layers.rs`. Verify zero release pair checks for the two
+disjoint batches, fewer whole-read instructions, unchanged choices and
+digests, and agreement with the full debug dependency oracle.
