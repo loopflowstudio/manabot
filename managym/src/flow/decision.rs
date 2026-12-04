@@ -3077,6 +3077,17 @@ impl Game {
                             EntryChoiceKind::Number { min, .. } => {
                                 EntryChoice::Number(min + row as u8)
                             }
+                            EntryChoiceKind::LifeToPay => {
+                                let life = row as u32;
+                                if !self.can_pay_life(*player, life) {
+                                    *self.state.suspended_decision_mut() = Some(suspended);
+                                    return Err(AgentError("unpayable life".into()));
+                                }
+                                if life > 0 {
+                                    self.change_life(*player, -(life as i32));
+                                }
+                                EntryChoice::Number(row as u8)
+                            }
                             EntryChoiceKind::CardName => {
                                 unreachable!("card naming has its own vocabulary")
                             }

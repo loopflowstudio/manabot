@@ -770,7 +770,7 @@ pub struct EntryQuestion {
 }
 
 impl EntryQuestion {
-    pub(super) fn decision(self, player: PlayerId) -> Decision {
+    pub(super) fn decision(self, game: &Game, player: PlayerId) -> Decision {
         use crate::{
             cards::{content_pack::default_content_pack, names::NameScope},
             state::card::EntryChoiceKind,
@@ -790,6 +790,10 @@ impl EntryQuestion {
             EntryChoiceKind::Opponent => 1,
             EntryChoiceKind::CreatureType => crate::state::subtype::creature_type_names().len(),
             EntryChoiceKind::Number { min, max } => usize::from(max.saturating_sub(min)) + 1,
+            // `EntryChoice::Number` holds the amount, so payments stop at 255.
+            EntryChoiceKind::LifeToPay => {
+                game.payable_life(player).min(u32::from(u8::MAX)) as usize + 1
+            }
         };
         Decision::ChooseEntryValue {
             player,
@@ -1838,7 +1842,7 @@ impl Game {
                 object: Some(object),
                 kind,
             }
-            .decision(player),
+            .decision(self, player),
             look_at_opponent_hand,
         })
     }
@@ -2454,11 +2458,15 @@ impl Game {
         in_hand: bool,
     ) -> impl Iterator<Item = ReplacementCandidate> + '_ {
         let face = self.state.entry_object(object);
-        self.matching_replacements(None, move |source, _, effect| match effect {
+        self.matching_replacements(None, move |source, controller, effect| match effect {
             ReplacementEffect::GraveyardInstead {
                 what: GraveyardMover::This | GraveyardMover::ThisPermanent,
                 ..
             } => !in_hand && source == object,
+            ReplacementEffect::GraveyardInstead {
+                what: GraveyardMover::OwnedBy(owner),
+                ..
+            } => owner.includes(controller, face.owner),
             ReplacementEffect::GraveyardInstead {
                 what: GraveyardMover::Matching(predicate),
                 ..

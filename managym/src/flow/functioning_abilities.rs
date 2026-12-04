@@ -139,6 +139,8 @@ fn static_ability_zones(ability: &StaticAbility) -> FunctionZones {
         | StaticAbility::SpellsCostMore { .. }
         | StaticAbility::Prohibit { .. }
         | StaticAbility::NoMaximumHandSize
+        | StaticAbility::SetMaxHandSize(_)
+        | StaticAbility::SkipStep(_)
         | StaticAbility::OpponentsCastOnlyFromHand
         | StaticAbility::AdditionalLandPlayEachPlayer
         | StaticAbility::AdditionalLandPlay
@@ -267,7 +269,8 @@ fn replacement_effect_zones(effect: &ReplacementEffect) -> FunctionZones {
         } => FunctionZones::EnteringBattlefield,
         ReplacementEffect::ExileIfWouldDie { .. }
         | ReplacementEffect::GraveyardInstead {
-            what: GraveyardMover::ThisPermanent | GraveyardMover::Matching(_),
+            what:
+                GraveyardMover::ThisPermanent | GraveyardMover::Matching(_) | GraveyardMover::OwnedBy(_),
             ..
         }
         | ReplacementEffect::EntersWithCounters {

@@ -201,6 +201,10 @@ impl Game {
             StepKind::BeginningOfCombat if self.skips_combat_phases(self.active_player()) => {
                 StepKind::PostcombatMain
             }
+            // "Skip your draw step" passes from upkeep to the main phase.
+            StepKind::Draw if self.skips_step(self.active_player(), StepKind::Draw) => {
+                StepKind::Main
+            }
             StepKind::CombatDamage if self.first_strikers().next().is_some() => {
                 StepKind::FirstStrikeCombatDamage
             }
@@ -255,7 +259,7 @@ impl Game {
             self.state.turn.start_cleanup();
         } else {
             self.state.advance_step();
-            self.skip_combat_phases_if_required();
+            self.skip_steps_if_required();
         }
 
         None
@@ -272,14 +276,21 @@ impl Game {
         self.state.turn.start_cleanup();
     }
 
-    /// A player skipping their combat phases passes from the precombat main
-    /// phase to the postcombat one, past any additional combat (CR 500.11).
-    fn skip_combat_phases_if_required(&mut self) {
-        while self.state.turn.current_phase_kind() == PhaseKind::Combat
-            && self.state.turn.current_step == 0
-            && self.skips_combat_phases(self.active_player())
-        {
-            self.state.turn.current_step = PHASE_STEPS[PhaseKind::Combat as usize].len() - 1;
+    /// Pass over the steps the active player skips (CR 614.10): a skipped
+    /// step has no turn-based actions, triggers or priority. A player
+    /// skipping their combat phases passes from the precombat main phase to
+    /// the postcombat one, past any additional combat (CR 500.11).
+    fn skip_steps_if_required(&mut self) {
+        loop {
+            let active = self.active_player();
+            if self.state.turn.current_phase_kind() == PhaseKind::Combat
+                && self.state.turn.current_step == 0
+                && self.skips_combat_phases(active)
+            {
+                self.state.turn.current_step = PHASE_STEPS[PhaseKind::Combat as usize].len() - 1;
+            } else if !self.skips_step(active, self.state.turn.current_step_kind()) {
+                return;
+            }
             self.remember_player_information(false);
             self.state.advance_step();
         }

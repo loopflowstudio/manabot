@@ -3650,7 +3650,7 @@ impl Game {
                         object: None,
                         kind: *kind,
                     }
-                    .decision(frame.controller),
+                    .decision(self, frame.controller),
                 )
             }
             Effect::OpponentChoosesRevealed {

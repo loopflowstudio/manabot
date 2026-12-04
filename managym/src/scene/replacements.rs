@@ -493,6 +493,11 @@ impl Projection<'_> {
                 (EntryChoiceKind::Number { min, .. }, Some(NameOption::Name(row))) => {
                     number(i32::from(min) + row as i32)
                 }
+                (EntryChoiceKind::LifeToPay, Some(NameOption::Name(row))) => number(row as i32),
+                (EntryChoiceKind::LifeToPay, Some(NameOption::Group(group))) => literal(
+                    Some(TextTerm::Group.word()),
+                    [number(group.start as i32), number(group.end as i32 - 1)].concat(),
+                ),
                 _ => return Err(unsupported(action)),
             };
             Ok((operand, None))

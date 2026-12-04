@@ -1,0 +1,45 @@
+use managym_state::{
+    ability::{Ability, Actor, Effect, EffectValue, TriggerCondition, TurnStep},
+    card::{
+        CardDefinition, CardType, CardTypes, EntryChoiceKind, GraveyardMover,
+        PrintedCharacteristics, Redirect, ReplacementEffect, StaticAbility,
+    },
+    mana::ManaCost,
+};
+
+pub(super) fn cards() -> Vec<CardDefinition> {
+    vec![necrodominance()]
+}
+
+fn necrodominance() -> CardDefinition {
+    let text_box = "Skip your draw step.\nAt the beginning of your end step, you may pay any amount of life. If you do, draw that many cards.\nYour maximum hand size is five.\nIf a card or token would be put into your graveyard from anywhere, exile it instead.";
+    CardDefinition {
+        key: "mh3.necrodominance",
+        scryfall_id: "ffc0109c-f939-4424-820e-d6e60cacd794",
+        printed: PrintedCharacteristics {
+            name: "Necrodominance".into(),
+            mana_cost: Some(ManaCost::parse("{B}{B}{B}")),
+            supertypes: vec!["Legendary".into()],
+            types: CardTypes::new([CardType::Enchantment]),
+            statics: vec![
+                StaticAbility::SkipStep(TurnStep::Draw),
+                StaticAbility::SetMaxHandSize(5),
+            ],
+            abilities: vec![Ability::Triggered {
+                intervening_if: None,
+                condition: TriggerCondition::beginning_of(TurnStep::End, Actor::You),
+                effects: vec![Effect::ChooseValue {
+                    kind: EntryChoiceKind::LifeToPay,
+                    effects: vec![Effect::draw_cards(EffectValue::ChosenNumber)],
+                }],
+            }],
+            replacement_effects: vec![ReplacementEffect::GraveyardInstead {
+                what: GraveyardMover::OwnedBy(Actor::You),
+                to: Redirect::Exile,
+            }],
+            text_box: text_box.into(),
+            ..Default::default()
+        },
+        ..Default::default()
+    }
+}

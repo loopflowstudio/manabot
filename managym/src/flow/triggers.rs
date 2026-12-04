@@ -354,7 +354,7 @@ fn performed_action(event: &GameEvent) -> Option<(PlayerId, KeywordAction)> {
 }
 
 /// The trigger step a started step is, if abilities can watch its beginning.
-fn turn_step(step: StepKind) -> Option<TurnStep> {
+pub(super) fn turn_step(step: StepKind) -> Option<TurnStep> {
     match step {
         StepKind::Upkeep => Some(TurnStep::Upkeep),
         StepKind::Draw => Some(TurnStep::Draw),

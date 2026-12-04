@@ -2113,6 +2113,20 @@ fn static_seen(ability: &StaticAbility) -> Witnessed {
             "mkm",
             "proft_hand_limit_only_while_controlled_and_legend_rule_for_both_card_types",
         ),
+        StaticAbility::SetMaxHandSize(_) => witnessed(
+            "StaticAbility::SetMaxHandSize",
+            Seen::Player(player::HAND_COUNT, player::BATTLEFIELD_COUNT),
+            "Necrodominance",
+            "mh3",
+            "necrodominance_sets_maximum_hand_size_five_in_timestamp_order",
+        ),
+        StaticAbility::SkipStep(_) => witnessed(
+            "StaticAbility::SkipStep",
+            Seen::Player(player::HAND_COUNT, player::BATTLEFIELD_COUNT),
+            "Necrodominance",
+            "mh3",
+            "necrodominance_skips_its_controllers_draw_step_while_on_the_battlefield",
+        ),
         StaticAbility::Ward(_) => witnessed(
             "StaticAbility::Ward",
             Seen::Permanent(permanent::WARD_COST),
@@ -2447,6 +2461,8 @@ fn static_witnesses() -> Vec<StaticAbility> {
         StaticAbility::Foretell(ManaCost::parse("{2}")),
         StaticAbility::Disturb(ManaCost::parse("{3}{W}")),
         StaticAbility::NoMaximumHandSize,
+        StaticAbility::SetMaxHandSize(5),
+        StaticAbility::SkipStep(TurnStep::Draw),
         StaticAbility::AdditionalLandPlayEachPlayer,
         StaticAbility::AdditionalLandPlay,
         StaticAbility::CantLoseAndOpponentsCantWin,
@@ -7457,6 +7473,7 @@ fn graveyard_replacements_encode_the_mover_destination_and_reveal_instruction() 
         ("Darksteel Colossus", "This", "OwnerLibrary"),
         ("Gravebane Zombie", "ThisPermanent", "OwnerLibrary"),
         ("Dryad Militant", "Matching", "Exile"),
+        ("Necrodominance", "OwnedBy", "Exile"),
     ] {
         let tokens = tokens_of(&card_definition(name));
         for variant in [
@@ -7518,6 +7535,16 @@ fn foundations_replacement_programs_identify_their_subject_and_amount() {
             ][..],
         ),
         ("Wildwood Scourge", &["EffectValue::X"][..]),
+        (
+            "Necrodominance",
+            &[
+                "StaticAbility::SkipStep",
+                "StaticAbility::SetMaxHandSize",
+                "Effect::ChooseValue",
+                "EntryChoiceKind::LifeToPay",
+                "EffectValue::ChosenNumber",
+            ][..],
+        ),
         (
             "Angel of Vitality",
             &["ReplacementEffect::ModifyLifeGain"][..],

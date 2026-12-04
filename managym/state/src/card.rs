@@ -581,6 +581,10 @@ pub enum GraveyardMover {
     This,
     ThisPermanent,
     Matching(CardPredicate),
+    /// "A card or token [owner] owns": any object put into that player's
+    /// graveyard from anywhere (Necrodominance), relative to the source's
+    /// controller. Ownership, not control, names the graveyard (CR 400.3).
+    OwnedBy(Actor),
 }
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq, serde::Serialize)]
@@ -695,6 +699,10 @@ pub enum EntryChoiceKind {
         min: u8,
         max: u8,
     },
+    /// "Pay any amount of life" (CR 119.4): a number from zero to the life
+    /// the chooser can pay, paid as it is chosen. Positive amounts need a
+    /// life total that can change (CR 119.8).
+    LifeToPay,
 }
 
 #[derive(Clone, Debug, PartialEq, Eq, serde::Serialize)]
@@ -1729,6 +1737,13 @@ pub enum StaticAbility {
     Foretell(ManaCost),
     /// "You have no maximum hand size."
     NoMaximumHandSize,
+    /// "Your maximum hand size is N" (CR 402.2): sets the controller's
+    /// maximum in timestamp order with every other effect that changes it.
+    SetMaxHandSize(u8),
+    /// "Skip your [step]" (CR 614.10, 500.10): the controller's turns pass
+    /// over that step entirely, with no turn-based actions, triggers or
+    /// priority in it.
+    SkipStep(crate::ability::TurnStep),
     /// "Your opponents can't cast spells from anywhere other than their
     /// hands" while this is on the battlefield (Drannith Magistrate).
     OpponentsCastOnlyFromHand,
