@@ -100,9 +100,14 @@ impl NameVocabulary {
     }
 
     pub(crate) fn contains(&self, name: &str) -> bool {
+        self.find(name).is_some()
+    }
+
+    pub(crate) fn find(&self, name: &str) -> Option<&NameCandidate> {
         self.entries
             .binary_search_by(|entry| entry.name.as_str().cmp(name))
-            .is_ok()
+            .ok()
+            .map(|row| &self.entries[row])
     }
 }
 

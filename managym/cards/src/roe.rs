@@ -125,15 +125,13 @@ fn battle_rattle_shaman() -> CardDefinition {
                 intervening_if: None,
                 effects: vec![Effect::TargetClause {
                     requirement: TargetRequirement::one(TargetSpec::Creature),
-                    effects: vec![Effect::Modal {
-                        modes: vec![
-                            vec![Effect::until_end_of_turn(
-                                ObjectSelector::Target(TargetSpec::Creature),
-                                Modification::pump(2, 0),
-                            )],
-                            vec![],
-                        ],
-                    }],
+                    effects: vec![Effect::choose_one(vec![
+                        vec![Effect::until_end_of_turn(
+                            ObjectSelector::Target(TargetSpec::Creature),
+                            Modification::pump(2, 0),
+                        )],
+                        vec![],
+                    ])],
                 }],
             }],
             text_box: text_box.into(),

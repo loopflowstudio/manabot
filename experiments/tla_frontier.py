@@ -61,9 +61,9 @@ import json
 import os
 from pathlib import Path
 from statistics import median
-from typing import TYPE_CHECKING, Any, Literal, TypedDict
+from typing import TYPE_CHECKING, Any, Literal
 
-from etude.checkpoints import CheckpointRecord
+from etude.checkpoints import CheckpointRecord, CheckpointRef
 from etude.eval.records import (
     Benchmark,
     CheckpointPlayer,
@@ -76,6 +76,7 @@ from etude.eval.records import (
 from etude.eval.result import Row, Tables
 from etude.jobs import EvalJob, ExperimentState, TrainingJob, TrainingRunSummary
 from etude.launch import client
+from etude.records import ArtifactRef
 from etude.report import Curve, Matches, Report, Score
 from etude.storage import Storage
 from etude.train.read import RunData
@@ -84,17 +85,32 @@ from pydantic import BaseModel, ConfigDict, Field
 
 from experiments import tla_frontier
 from manabot.eval.agents import (
+    CheckpointReader,
+    policies_for_match,
     registration,
-    resident_policies,
     scalar_players,
 )
 from manabot.eval.evaluation import EvaluationRequest, evaluate
 from manabot.eval.models import EvaluationKey
+from manabot.eval.tla_trophy_deals import HEURISTIC, trophy_heuristic
 from manabot.experiment.setup import machine_setup
 from manabot.infra.config import ModelConfig, ObservationConfig
-from manabot.infra.identity import StrictModel, canonical_sha256, file_sha256
-from manabot.infra.provenance import runtime_fingerprints
+from manabot.infra.identity import StrictModel, canonical_sha256
+from manabot.infra.provenance import runtime_fingerprints, source_bundle_sha256
+from manabot.infra.run_settings import RunSettings
 from manabot.infra.runtime import regime_tag
+from manabot.recipes.tla_trophy_cohort import (
+    MEDIUM as MEDIUM_PRESET,
+    SMALL as SMALL_PRESET,
+    Preset,
+)
+from manabot.scene.config import SceneConfig
+from manabot.scene.rows import SceneSpace
+from manabot.sim.heuristic import (
+    HEURISTIC_COMPUTE_CLASS,
+    HEURISTIC_VERSION,
+    heuristic_source_paths,
+)
 from manabot.sim.matchup import DeckMatchup
 from manabot.sim.registration import ETUDE_COMPUTE_CLASS, PlayerRegistration
 from manabot.training.decks import UniformDecks
@@ -113,6 +129,29 @@ if TYPE_CHECKING:
 ROOT = Path(__file__).resolve().parents[1]
 # Etude names the experiment for this file.
 EXPERIMENT = Path(__file__).stem
+INPUT_COMPARISON = "mtg-609-scene-v11-small"
+MEDIUM_INPUT_COMPARISON = "mtg-609-scene-v11-medium"
+MEDIUM_INPUT_RERUN = "mtg-609-scene-v11-medium-rerun"
+INPUT_COMPARISONS = {
+    INPUT_COMPARISON: SMALL_PRESET,
+    MEDIUM_INPUT_COMPARISON: MEDIUM_PRESET,
+    MEDIUM_INPUT_RERUN: replace(MEDIUM_PRESET, seeds=(40903, 40904)),
+}
+V11_U50_URI = (
+    f"r2://manabot/jobs/{MEDIUM_INPUT_COMPARISON}/"
+    "v11-medium@40902/out/policies/00000050-raw.safetensors"
+)
+V11_U50_ANCHOR = CheckpointPlayer(
+    name="v11-u50@40902",
+    checkpoint=CheckpointRef(
+        address=V11_U50_URI,
+        artifact=ArtifactRef(
+            uri=V11_U50_URI,
+            sha256="4e3ab109c8795a39739ae3b771da7d3ff748cbd60e345a663ddf12ad965fce9b",
+            size_bytes=14_406_906,
+        ),
+    ),
+)
 # The executed w64 run's saved record. Only its `deck_source`, the 134-deck
 # corpus, is read (`corpus`); every other setting is stated in this file.
 CORPUS = ROOT / "experiments/regimes/tla-frontier-c5fba4-w64.json"
@@ -129,18 +168,6 @@ PASS_ATTEMPT = "C5FBA4_PASS_ATTEMPT"
 STEP_PHASE = "time/collection/environment_step_and_encoding"
 HOST_UPDATES = range(2, 7)
 
-
-class HeuristicSpec(TypedDict):
-    kind: Literal["heuristic"]
-    max_actions: int
-    action_overflow: Literal["first-legal"]
-
-
-HEURISTIC: HeuristicSpec = {
-    "kind": "heuristic",
-    "max_actions": 64,
-    "action_overflow": "first-legal",
-}
 
 type SizeLabel = Literal["w64", "w160l8"]
 SMALL: SizeLabel = "w64"
@@ -329,9 +356,19 @@ class FrontierConfig(BaseModel):
     device: Literal["cpu", "mps", "cuda"] = "cuda"
     workers: Literal[1, 2, 4] = 4
     streams: int = Field(default=256, ge=2)
+    policy_input: Literal["v11", "scene"] = "v11"
+    checkpoint_every: int | None = Field(
+        default=None, ge=1, exclude_if=lambda value: value is None
+    )
+    checkpoint_weights: Literal["ema", "raw"] = Field(
+        default="ema", exclude_if=lambda value: value == "ema"
+    )
+    unreadable_threshold: float = Field(
+        default=0, ge=0, lt=1, exclude_if=lambda value: value == 0
+    )
 
 
-def settings(config: FrontierConfig) -> SelfPlay:
+def settings(config: FrontierConfig, *, compare_inputs: bool = False) -> SelfPlay:
     """The size's executed settings on the current self-play loop.
 
     Population, input capacities, model, learning rule with its damping
@@ -344,10 +381,23 @@ def settings(config: FrontierConfig) -> SelfPlay:
         raise ValueError("milestones must fall on the export cadence")
     from manabot.training.loops.self_play import SelfPlay
 
+    network = model(config.size)
+    scene = (
+        SceneConfig(
+            network.hidden_dim,
+            network.num_attention_heads,
+            network.attention_layers,
+            encoder="gru",
+        )
+        if config.policy_input == "scene"
+        else None
+    )
+    capped = scene is not None or compare_inputs
     return SelfPlay(
         deck_source=corpus(),
         observation=OBSERVATION,
-        model=model(config.size),
+        model=network,
+        scene=scene,
         learning=learning(config.size),
         behavior="current-self",
         streams=config.streams,
@@ -360,13 +410,19 @@ def settings(config: FrontierConfig) -> SelfPlay:
             warmup=100,
             max_game_actions=40000,
             recover_capacity=True,
+            unreadable_threshold=config.unreadable_threshold,
         ),
+        run_settings=RunSettings(combat_probe_every=0) if capped else RunSettings(),
         device=config.device,
-        precision="float32",
+        precision="bf16" if capped and config.device == "cuda" else "float32",
         workers=config.workers,
         bucketed_shapes=False,
-        live_tokens=False,
-        checkpoint_every=protocol.export_every,
+        live_tokens=compare_inputs and scene is None and config.device == "cuda",
+        collection_rows=16 if capped else None,
+        learner_rows=16 if capped else None,
+        checkpoint_every=config.checkpoint_every
+        or (SMALL_PRESET.checkpoint_every if capped else protocol.export_every),
+        checkpoint_weights=config.checkpoint_weights,
     )
 
 
@@ -377,8 +433,61 @@ def train(config: FrontierConfig) -> None:
         self_play(settings(config), run, updates=config.updates)
 
 
-def training_jobs(revision: str) -> list[TrainingJob]:
-    """One capped GPU job per size, named for its regime; no automatic retry."""
+def train_input_comparison(config: FrontierConfig) -> None:
+    from manabot.training.loops.self_play import CLOCKS, self_play
+
+    with track(clocks=CLOCKS, config=config) as run:
+        self_play(settings(config, compare_inputs=True), run, updates=config.updates)
+
+
+def training_jobs(
+    revision: str = "HEAD",
+    scene_smoke: bool = False,
+    compare_inputs: bool = False,
+    state: ExperimentState | None = None,
+) -> list[TrainingJob]:
+    """Declare the input comparison, the Scene smoke, or the original frontier."""
+    name = state.experiment if state is not None else EXPERIMENT
+    preset = INPUT_COMPARISONS.get(name)
+    compare_inputs = compare_inputs or preset is not None
+    if scene_smoke or compare_inputs:
+        preset = preset or SMALL_PRESET
+        medium = preset.name == "medium"
+        families: tuple[Literal["scene", "v11"], ...] = (
+            ("scene", "v11") if compare_inputs else ("scene",)
+        )
+        return [
+            TrainingJob(
+                name=f"{config.policy_input}-{preset.name}",
+                train=train_input_comparison if compare_inputs else train,
+                config=config,
+                smoke=config.model_copy(
+                    update={"device": "cpu", "updates": 1, "workers": 2, "streams": 2}
+                ),
+                seeds=preset.seeds,
+                repo=str(ROOT),
+                revision=revision,
+                setup=machine_setup(" --extra artifacts"),
+                # The 16-stream L4 smoke implies about five active hours for Scene.
+                max_hours=6 if medium else 0.5,
+                max_usd=Decimal("4.50") if medium else preset.max_usd,
+                max_attempts=preset.max_attempts,
+            )
+            for family in families
+            for config in (
+                FrontierConfig(
+                    size=SMALL,
+                    updates=preset.updates,
+                    streams=16,
+                    policy_input=family,
+                    checkpoint_every=preset.checkpoint_every if medium else None,
+                    checkpoint_weights="raw" if medium else "ema",
+                    unreadable_threshold=0.01
+                    if name == MEDIUM_INPUT_RERUN and family == "scene"
+                    else 0,
+                ),
+            )
+        ]
     protocol = PROTOCOL
     return [
         TrainingJob(
@@ -397,14 +506,6 @@ def training_jobs(revision: str) -> list[TrainingJob]:
             max_attempts=1,
         )
         for label in SIZES
-    ]
-
-
-def _source() -> list[Path]:
-    return [
-        *sorted((ROOT / "manabot").rglob("*.py")),
-        Path(__file__),
-        CORPUS,
     ]
 
 
@@ -441,16 +542,14 @@ class HostSpeed(StrictModel):
 
 
 class GameErrorCounts(StrictModel):
-    """A run's settled game attempts by outcome, from `TrainingRun.game_errors`.
-
-    `engine_error` and `resource_limit` are the aborted games `recover_capacity`
-    keeps apart; their samples are discarded and training continued.
-    """
+    """A run's settled game attempts by outcome, from `TrainingRun.game_errors`."""
 
     attempted: int
     completed: int
     engine_error: int
     resource_limit: int
+    unreadable: int = 0
+    unreadable_counts: dict[str, int] = Field(default_factory=dict)
     discarded_samples: int
     stop_reason: str | None
 
@@ -468,6 +567,8 @@ def _game_error_counts(found: object) -> GameErrorCounts | None:
         completed=state.completed,
         engine_error=totals["engine_error"],
         resource_limit=totals["resource_limit"],
+        unreadable=totals["unreadable"],
+        unreadable_counts=state.unreadable_counts,
         discarded_samples=state.discarded_samples,
         stop_reason=state.stop_reason,
     )
@@ -541,6 +642,8 @@ def paired_matchup(
     players: tuple[CheckpointPlayer, CheckpointPlayer | Code],
     tag: str,
     protocol: Protocol,
+    *,
+    seeds: Literal["every", "one"] = "every",
 ) -> tuple[Seating, ...]:
     """One indexed Etude match per frozen deck/deal group, four native legs."""
     return tuple(
@@ -550,6 +653,7 @@ def paired_matchup(
             config=pair,
             games=1,
             tags=(tag, name.replace(" ", "-")),
+            seeds=seeds,
         )
         for i, pair in enumerate(protocol.pairs)
     )
@@ -651,9 +755,15 @@ def last_update(run: TrainingRunSummary) -> int | None:
     return checkpoint_update(last) if last else None
 
 
-def one_run(state: ExperimentState, regime: str) -> TrainingRunSummary | None:
+def one_run(
+    state: ExperimentState, regime: str, *, seed: int | None = None
+) -> TrainingRunSummary | None:
     """The regime's one run; a second is a new protocol version, so it raises."""
-    found = [run for run in state.runs if _of_regime(run, regime)]
+    found = [
+        run
+        for run in state.runs
+        if _of_regime(run, regime) and (seed is None or run.seed == seed)
+    ]
     if len(found) > 1:
         raise ValueError(f"{regime} admits one run, found {len(found)}")
     return found[0] if found else None
@@ -730,7 +840,7 @@ def comparison_schedule(
     endpoint is scheduled once, as a milestone. Equal-hours slots need `hours`
     for both sizes' checkpoints; without them they stay unplayable.
     """
-    heuristic = Code(name="heuristic", source=_source(), config=HEURISTIC)
+    heuristic = trophy_heuristic(HEURISTIC_VERSION)
     trained = {label: size_run(state, label) for label in SIZES}
     endpoints = {label: endpoint(run) for label, run in trained.items()}
     saved: dict[SizeLabel, dict[int, CheckpointRecord]] = {
@@ -776,11 +886,11 @@ def comparison_schedule(
     for update in updates:
         for label in SIZES:
             expect(
-                f"heuristic-{label}",
+                f"heuristic-{label}-{HEURISTIC_VERSION}",
                 label,
                 update,
                 heuristic,
-                f"{label} u{update} vs heuristic",
+                f"{label} u{update} vs heuristic {HEURISTIC_VERSION}",
                 unreached=past_endpoint(label, update),
             )
         if update:
@@ -796,11 +906,11 @@ def comparison_schedule(
         end = endpoints[label]
         if end not in updates:
             expect(
-                f"heuristic-{label}",
+                f"heuristic-{label}-{HEURISTIC_VERSION}",
                 label,
                 end,
                 heuristic,
-                f"{label} final u{end} vs heuristic",
+                f"{label} final u{end} vs heuristic {HEURISTIC_VERSION}",
                 unreached=short(label),
             )
         expect(
@@ -921,14 +1031,101 @@ def comparison_schedule(
     return progress + schedule
 
 
+def input_matchups(
+    state: ExperimentState, preset: Preset, protocol: Protocol
+) -> Iterable[Seating]:
+    medium = preset.name == "medium"
+    for seed in preset.seeds:
+        scene = one_run(state, f"scene-{preset.name}", seed=seed if medium else None)
+        v11 = one_run(state, f"v11-{preset.name}", seed=seed if medium else None)
+        if scene is None or v11 is None:
+            continue
+        for update in protocol.milestones if medium else (preset.updates,):
+            candidate = scene.checkpoints.at("updates", update).last
+            opponent = v11.checkpoints.at("updates", update).last
+            if candidate is None or opponent is None:
+                continue
+            name = f"Scene vs v11 at update {update}"
+            if medium:
+                name += f" seed {seed}"
+            yield from paired_matchup(
+                name,
+                (checkpoint_player(candidate.ref), checkpoint_player(opponent.ref)),
+                "mixed-input-comparison" if medium else "mixed-input-smoke",
+                protocol,
+                seeds="one" if medium else "every",
+            )
+
+
+def input_anchor_matchups(
+    state: ExperimentState, preset: Preset, protocol: Protocol
+) -> Iterable[Seating]:
+    """Score each arm as it exports, using the same eight deals as the retained panel."""
+    protocol = protocol.model_copy(update={"pairs": protocol.pairs[:8]})
+    heuristic = trophy_heuristic("native-v4")
+    for family in ("scene", "v11"):
+        for seed in preset.seeds:
+            run = one_run(state, f"{family}-{preset.name}", seed=seed)
+            if run is None:
+                continue
+            first = run.checkpoints.at("updates", preset.checkpoint_every).last
+            for update in range(
+                preset.checkpoint_every, preset.updates + 1, preset.checkpoint_every
+            ):
+                saved = run.checkpoints.at("updates", update).last
+                if saved is None:
+                    continue
+                name = f"{family} u{update} seed {seed}"
+                candidate = checkpoint_player(saved.ref)
+                for label, tag, opponent in (
+                    ("native-v4", "vs-native-v4", heuristic),
+                    ("v11 u50@40902", "vs-retained-v11-u50", V11_U50_ANCHOR),
+                ):
+                    yield from paired_matchup(
+                        f"{name} vs {label}",
+                        (candidate, opponent),
+                        tag,
+                        protocol,
+                        seeds="one",
+                    )
+                if update == preset.updates and first is not None:
+                    yield from paired_matchup(
+                        f"{name} vs own u{preset.checkpoint_every}",
+                        (candidate, checkpoint_player(first.ref)),
+                        "vs-own-u50",
+                        protocol,
+                        seeds="one",
+                    )
+
+
 def eval_jobs(state: ExperimentState) -> list[EvalJob]:
     """Play the available comparisons; Etude owns already-delivered matches."""
+    preset = INPUT_COMPARISONS.get(state.experiment)
+    if preset is not None:
+        medium = preset.name == "medium"
+        protocol = (
+            PROTOCOL.model_copy(update={"milestones": (50, 100, 200, preset.updates)})
+            if medium
+            else PROTOCOL.model_copy(update={"pairs": PROTOCOL.pairs[:2]})
+        )
+        matchups = tuple(input_matchups(state, preset, protocol))
+        if state.experiment == MEDIUM_INPUT_RERUN:
+            matchups += tuple(input_anchor_matchups(state, preset, protocol))
+        return evaluation_jobs(
+            name=state.experiment,
+            env=environment(
+                protocol,
+                name=state.experiment,
+                purpose="mixed-input-comparison" if medium else "mixed-input-smoke",
+            ),
+            matchups=matchups,
+        )
     if state.experiment != EXPERIMENT:
         raise ValueError("frontier evaluation requires this experiment's runs")
     protocol = PROTOCOL
     closed = with_launcher_ends(state)
     return evaluation_jobs(
-        "tla-frontier-c5fba4-paired-v1",
+        f"tla-frontier-c5fba4-paired-{HEURISTIC_VERSION}",
         environment(protocol),
         _distinct(
             seating
@@ -1017,13 +1214,15 @@ def _registration(
     name: Literal["candidate", "opponent"],
     matchup: DeckMatchup,
     observation: ObservationConfig,
+    *,
+    read: CheckpointReader,
 ) -> tuple[PlayerRegistration, Path | None]:
     setup = matchup.match()
     role: Literal["challenger", "anchor"] = (
         "challenger" if name == "candidate" else "anchor"
     )
     if isinstance(player, Code):
-        if player.config != HEURISTIC:
+        if player.config != {**HEURISTIC, "version": HEURISTIC_VERSION}:
             raise ValueError("heuristic support differs from frontier protocol")
         # Code players read no policy input; their ABI fields name the fresh space.
         fingerprints = runtime_fingerprints(match_config=setup)
@@ -1038,17 +1237,20 @@ def _registration(
             action_abi_sha256=fingerprints["action_abi_sha256"],
             matchup_sha256=canonical_sha256(setup.model_dump(mode="json")),
             player_seed_derivation_id="arena-pair-deal-player-v1",
-            compute_class_id="policy-cpu-one-thread-one-pass",
+            compute_class_id=HEURISTIC_COMPUTE_CLASS,
             runner_kind="code",
-            player_spec=dict(HEURISTIC),
-            source_sha256=canonical_sha256(
-                {str(p.relative_to(ROOT)): file_sha256(p) for p in _source()}
-            ),
+            player_spec=player.config,
+            source_sha256=source_bundle_sha256(heuristic_source_paths()),
         ), None
     path = player.checkpoint.path
-    read = resident_policies().read
     checkpoint = read(player.checkpoint)
-    if checkpoint.space.config != observation:
+    space = checkpoint.space
+    matches = (
+        space == SceneSpace.from_config(observation)
+        if isinstance(space, SceneSpace)
+        else space.config == observation
+    )
+    if not matches:
         raise ValueError("checkpoint observation differs from frontier protocol")
     return registration(
         player,
@@ -1062,17 +1264,18 @@ def _registration(
 
 def play(match: Match[Pair]) -> Tables:
     """One sampled pair/deal, four policy/deck/seat legs, with failure denominators."""
-    agents = scalar_players(match)
+    policies = policies_for_match(match)
+    agents = scalar_players(match, policies=policies)
     protocol = PROTOCOL
     pair = Pair.model_validate(match.config)
     if pair not in protocol.pairs:
         raise ValueError("evaluation conditions differ from frozen schedule")
     matchup = deck_matchup(corpus(), protocol, pair)
     candidate, candidate_path = _registration(
-        match.players[0], "candidate", matchup, OBSERVATION
+        match.players[0], "candidate", matchup, OBSERVATION, read=policies.read
     )
     opponent, opponent_path = _registration(
-        match.players[1], "opponent", matchup, OBSERVATION
+        match.players[1], "opponent", matchup, OBSERVATION, read=policies.read
     )
     paths = {
         name: str(path)
@@ -1171,8 +1374,12 @@ def report() -> Report:
                 tags=tuple(f"half-training-{label}" for label in SIZES),
             ),
             against_fixed(
-                "Model vs heuristic",
+                "Model vs recorded heuristic",
                 tags=tuple(f"heuristic-{label}" for label in SIZES),
+            ),
+            against_fixed(
+                f"Model vs {HEURISTIC_VERSION} heuristic",
+                tags=tuple(f"heuristic-{label}-{HEURISTIC_VERSION}" for label in SIZES),
             ),
             Curve(
                 title="Large vs Small at fixed training time",

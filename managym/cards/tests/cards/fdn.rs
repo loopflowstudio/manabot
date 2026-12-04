@@ -8,7 +8,7 @@ use crate::support::play::{
 use managym::flow::priority::MandatoryLoopWatch;
 use managym::flow::turn::StepKind;
 use managym::flow::zones::TransformCause;
-use managym::state::ability::PaymentCost;
+use managym::state::ability::{Modes, PaymentCost};
 use managym::state::card::Keyword;
 use managym::state::effect::Modification;
 use managym::state::game_object::{ObjectId, PlayerId, Target};
@@ -2819,12 +2819,12 @@ fn modal_trigger_rechecks_its_intervening_if_on_resolution() {
                 count: 2,
                 predicate: CardPredicate::creature(),
             }),
-            effects: vec![Effect::TriggerModes {
+            effects: vec![Effect::TriggerModes(Modes {
                 modes: vec![vec![Effect::gain_life(2)], vec![Effect::gain_life(5)]],
                 min: 0,
                 up_to: None,
                 unchosen: false,
-            }],
+            })],
         },
     );
     s.advance_until(
@@ -8646,7 +8646,7 @@ fn source_power_limits_trigger_modes_and_is_rechecked_after_savor() {
     s.game_mut().state[object].abilities = vec![Ability::Triggered {
         condition: TriggerCondition::casts(Actor::You, CardPredicate::creature()),
         intervening_if: None,
-        effects: vec![Effect::TriggerModes {
+        effects: vec![Effect::TriggerModes(Modes {
             modes: vec![
                 vec![return_creature(Some(4))],
                 vec![return_creature(None)],
@@ -8655,7 +8655,7 @@ fn source_power_limits_trigger_modes_and_is_rechecked_after_savor() {
             min: 0,
             up_to: None,
             unchosen: false,
-        }],
+        })],
     }];
     let ogre = move_from_library(&mut s, 0, "Gray Ogre", ZoneType::Graveyard);
     move_from_library(&mut s, 0, "Driver of the Dead", ZoneType::Graveyard);

@@ -1437,6 +1437,48 @@ game.object_matches_predicate(candidate, &CardPredicate::creature(), Asker::Rule
   `any_of` and `none_of`, before matching. A missing required source triggers a
   debug assertion and fails the entire predicate in release builds.
 
+### Activated abilities in Scene
+
+At priority, an activation offer points to its permanent or card and carries its
+effective cost and instructions. For Forecasting Fortune Teller’s Clue, the
+offer uses the same program as the token’s printed “{2}, Sacrifice this token:
+Draw a card.” The Clue leaves the battlefield when its controller pays. The
+draw ability stays on the stack until both players pass. If an ability also
+taps or exiles the permanent that granted it, the offer points to the
+ability, which links its source and grantor.
+
+Canyon Crawler’s Swampcycling offer points to the card in hand and carries
+the mana cost, discard cost and search instructions. Paying puts the Crawler
+in the graveyard. Its ability then offers each eligible Swamp in the library,
+or the choice to finish without finding one.
+
+When Katara, Water Tribe's Hope asks for X, Scene links the prompt to the
+announced ability and its source. Spells and abilities use the same X
+prompt, with one offer for each legal amount. Katara requires a positive X.
+The ability keeps the selected amount through waterbend payment and on the
+stack. On resolution, creatures the activating player controls have base
+power and toughness X/X until end of turn.
+
+When Boiling Rock Rioter asks which Ally to tap, Scene keeps the ability's
+graveyard target in view. Harmonized Trio shows how many creatures still need
+to tap and links each creature that has already paid to the announced ability.
+Each tap commits before the next choice. The stacked ability keeps the links
+to the permanents that paid, and resolving the Trio prepares Brainstorm.
+
+Professor Zei's discard cost offers each card in hand. Solitary Cell's cost
+shows the legendary filter and offers only matching cards. The discard
+commits before any remaining mana payment. While the card stays visible,
+Scene links it to the announced and stacked spell or ability that it paid
+for. Zei and the Cell draw when their abilities resolve.
+
+When Kaito, Cunning Infiltrator activates his +1, Scene shows which Kaito
+is activating and offers each eligible creature plus the choice to finish
+without a target. The stacked ability points to the chosen creature. On
+resolution that creature gains “can't be blocked” until end of turn. With
+either choice, Kaito's controller draws and then chooses a card from their
+hand to discard. For a discard of several cards, Scene marks earlier picks
+and shows how many remain. The cards leave the hand together.
+
 ### Loyalty abilities
 
 The Theorist, Jace Beleren enters with three loyalty counters. Doubling Season
@@ -1521,7 +1563,10 @@ the creature stays attacking and can still deal damage to its blockers.
 Tomik, Orzhov Lawmage limits declarations to one attacker per planeswalker
 its controller controls. A token entering tapped and attacking chooses its
 own defender as it enters. This can include a planeswalker already under
-attack, and multiple tokens entering together choose independently.
+attack, and multiple tokens entering together choose independently. Scene
+points the entry prompt at the token about to enter, shows whether it enters
+tapped, and links each attack offer to its defending player or permanent.
+After entry, the token's attack link points to the chosen defender.
 
 ## Objects and zones
 
@@ -1585,10 +1630,20 @@ left, that card enters face down automatically. With an empty library, the spell
 finishes resolving. Copying the face-down creature creates a face-up, nameless
 2/2. It has no back face, even if the manifested card can transform. Copying
 that token again preserves those characteristics. With priority, the controller can
-show a manifested creature card and pay its mana cost to turn it face up. This
-keeps its counters and public object reference. Spells already targeting it
-still target the same permanent. A subsequent token copy sees the revealed
-creature, including its back face when it can transform.
+show a manifested creature card and pay its mana cost to turn it face up. Both
+players learn the printing while its controller chooses how to pay. Its
+characteristics stay face down until payment completes. Scene's priority offer
+names the permanent and its mana cost, and the payment prompt keeps the link
+to the permanent through mana spending. The permanent keeps its counters and
+public object reference. Spells already targeting it still target the same
+permanent. A subsequent token copy sees the revealed creature, including its
+back face when it can transform.
+
+In the experimental Scene input, the resolving spell links to the inspected
+cards in library order. Each offer points to the card that will enter face down
+and records that the other card goes to the graveyard. The battlefield node
+records the face-down status and effective power and toughness. Only a viewer
+entitled to see the concealed printing gets its definition.
 
 Esper Origins illustrates a zone change with a different face up. Cast it from hand
 to surveil two and gain two life. Cast it from your graveyard for its flashback
@@ -1829,10 +1884,43 @@ Twinmaw Stormbrood asks for its target. Once the cast commits, Etali offers
 the remaining spell before anyone receives priority. The last spell cast
 resolves first.
 
+Scene links each Etali prompt to the resolving trigger and the cards still
+in its exile group. Each cast names its card and spell face. Planetarium's
+prompt links the resolving trigger to the inspected top card for the chooser.
+Passing on that cast keeps the card on top and preserves the use for a later
+scry or surveil that turn. Casting uses it for the turn and makes the spell
+public when it reaches the stack.
+
+When Yue, the Moon Spirit's activated ability resolves, Scene links the
+prompt to Yue and shows the legal free casts from the chooser's hand.
+Declining leaves the hand as it was. Solstice Revelations instead shows the
+public card it exiled and the mana value bound. Its decline offer points to
+that card and gives the hand as its destination. If the chooser casts an
+alternate face such as Charring Bite, that face's instructions carry through
+target selection and onto the stack.
+
+For a paid cast during resolution, Scene shows the spell face and the mana
+price when it is already determined. Chandra, Torch of Defiance's decline
+offer shows the two damage dealt to each opponent. Bilbo, Thief in the Night
+offers Spew Flame at its reduced price and keeps the exile replacement
+visible through targeting, payment, and stacking. Boiling Rock Rioter
+offers only eligible Allies linked to the Rioter whose attack triggered the
+cast, even if another Rioter has exiled its own Allies. Declining Bilbo's or
+the Rioter's offer leaves the card in the zone it would have been cast from.
+
 Volcanic Torrent’s cascade stops at the first nonland card with mana value
 below five. If it finds Scavenger Regent, the chooser can cast Regent, cast
 Exude Toxin at X=0, or decline. The resulting spell must also have mana
 value below five.
+
+In Scene, both cascade casts point to the same card in exile. Each offer
+carries the instructions of the face it casts. A paid Exude Toxin offers
+the legal values of X, and the chosen value follows the spell through payment
+and onto the stack. An Adventure such as Spew Flame keeps its own instructions
+on the target edge. After it resolves, the cast from exile offers Smaug.
+A modal back face has its own catalog entry even when both faces have empty
+spell instructions, as with Monica Rambeau and Photon, Living Light. Playing
+Tidal Haven uses the back land's entry and puts it directly onto the battlefield.
 
 Targeting Scavenger Regent with an opposing spell or ability triggers ward.
 The spell or ability’s controller can discard a card of their choice to keep the spell or ability
@@ -1848,6 +1936,13 @@ A spell cast from a prepared copy is a prepared spell; one cast with flashback
 is exiled as it leaves the stack. Both facts belong to the cast, so a copy of
 the spell has neither. Observations, the v11 stack row (`from_prepared`,
 `flashback`), the text and Academy's stack entries show them to both viewers.
+
+In the experimental Scene input, a prepared Soul Tether in exile carries its
+spell text and links to the permanent that prepared it. Its cast offer focuses
+that exile copy. When Codie's trigger resolves, the original and the new stack
+copy both show the instruction to create a Heartwood token. Only the original
+has `from_prepared`. If the original was countered first, Codie still copies
+the spell as it last existed on the stack.
 
 Entry replacements prepare the new object before it enters. Karn, Argent
 Defender suppresses triggers from artifact and creature entries after the
@@ -2100,6 +2195,86 @@ zone.
   reads "not a card", which is what a viewer can tell. The match-state hash
   likewise records a token's or copy's characteristics with `is_token` set.
 
+## Experimental Scene graph
+
+The chooser sees a graph of players, objects, effects, and the turn.
+Player nodes carry life, zone counts, opening-hand progress, floating mana,
+and how many lands the active player has played this turn (zero for the
+non-active player; lands put onto the battlefield by effects do not count).
+Objects cover visible card occurrences across zones, including cards on the
+stack. Battlefield objects carry a program with their effective types and
+keywords (so an animated or
+earthbent land reads as a creature with its granted keywords such as haste),
+and columns for summoning sickness from the shared engine predicate, token
+status, and spent exhaust abilities. The program describes the public face
+of a concealed permanent. Effects hold text for abilities, continuous
+rules, and resolving instructions. The turn node holds the game clock (turn,
+phase, step, step after passes, and remaining count).
+
+The engine's decision view attaches the current question to a span of its
+holder's text. For example, a modal spell's target offer points to the exact
+creature and the bullet that asks for it. Once chosen, the same binding is
+a committed answer. For an announced payment or combat damage assignment the
+holder carries the current balance. Each offer gives the proposed payment
+or amount. The next decision shows the new balance.
+
+Scene has six edge kinds. Answers bind choices and established context to
+text. Source edges connect a spell copy or ability to its origin. Affects
+edges connect continuous effects to their subjects. Attached edges identify
+the host permanent or player, including when a pending entry specifies its
+attachment. Attacks and blocks link combatants and attack targets.
+
+Every legal action has an answer edge with its native slot. A pass or
+numeric choice can point back to its holder. A pile choice points to a node
+for the pile, with edges to members the chooser can see. Concealed cards
+have no join to their exact occurrence. During priority the turn's question
+points to the top stack item, if any.
+
+The Scene policy encodes each holder's program with a contextual packed GRU
+(the default encoder) and pools the contextual token states inside the edge's
+span. That span, the literal, and the committed or offered status contribute
+to the edge binding. Each node kind projects its columns through a two-layer
+projection and normalizes its printed card content, summed live text, and
+column streams separately before combining them; absent streams remain zero
+and multiplicity stays on the count path. After attention, every block
+exchanges messages in both directions on committed and offered edges. Each
+direction uses separate incoming degree normalization for the two statuses.
+The graph keeps the same attention tokens as the visible position. The output
+projections for messages start at zero and learn with the rest of the policy.
+
+To score an offer, the policy reads its two endpoint states, its binding,
+and the elementwise product of the holder state and binding through a hidden
+ReLU layer to a scalar logit. The value head computes a count-weighted mean
+over live nodes (after a ReLU hidden projection, accumulated in fp32 so
+stacked copies match their unstacked expansion), concatenates it with the
+chooser's player node and the turn node, and maps that through a hidden ReLU
+layer to a scalar value. Private Scene checkpoints with an earlier architecture
+or node layout report their writing revision on load.
+
+Printings have no learned card-ID embedding and no identity dropout: every
+card is encoded solely from its public printed program. When a printed or
+runtime instruction references another definition, host preparation expands
+the reference transitively to that definition's public printed content,
+falling back to the generic reference marker on a cycle (such as Hare
+Apparent). Card-naming prompts and committed name choices keep a public name
+literal so printings with identical rules text (such as Bear Cub and Runeclaw
+Bear) stay distinguishable when named. Vector self-play retains the chooser's
+native decision with the sampled action and its behavior probability. Flat
+tables hold nodes, answer edges, native action metadata, and interned
+programs. Because no stochastic identity dropout runs during forward passes,
+a saved Scene policy reproduces its collection log-probabilities and value in
+both training and evaluation modes at fixed weights and precision. Each
+collection scope, loaded evaluator, scalar player, and Academy session caches
+its own pooled printing vectors at fixed weights, device, and precision.
+Collection discards those vectors before the optimizer updates the policy.
+Cache misses and learner minibatches use the same printed-program encoder
+and pooling, with gradients retained for the learner.
+
+Scene applies the same action capacity as v11. A first-legal prefix keeps
+the engine's original indexes, and the native action kinds determine the
+action-type-uniform learning reference. Step outcomes and replay records use
+the ordinary vector game path.
+
 ## Resolution contracts
 
 **Pre-priority stabilization.** `Game::stabilize_before_priority` is the sole
@@ -2133,23 +2308,6 @@ sacrifice puts a separate targeted control trigger on the stack. Once either
 card’s control effect resolves, the chooser makes decisions during the targeted
 opponent’s next turn using that opponent’s resources.
 
-**Proposed events.** Damage, life change, destruction, counter change and zone
-movement are submitted as a typed `ProposedEvent` before any state mutates.
-The affected player or object's controller chooses among competing applicable
-replacements (CR 616.1). The engine retains the batch and its caller through
-each choice, rechecks applicability, then commits the results together. When
-both players have choices for the same batch, the active player chooses first
-(CR 101.4). If a board wipe also sends a nonactive player's melded permanent to
-the graveyard, that player orders its two cards (CR 713.8a) after the active
-player finishes choosing replacements. Manifest Dread finishes the face-down
-entry and its replacement choices before processing the other card's
-graveyard move.
-Triggers and observations see the committed events. For example, a player
-chooses whether Crystal Barricade prevents a Bolt on another of their creatures
-before a damage doubler applies. Lifelink uses the damage actually dealt by
-each source. Angels of Vitality replace that source's gain before the damage
-batch commits.
-
 **Event boundaries.** `Game::settle_event_boundary` reconciles day and night
 and checks state triggers after a whole event batch commits, before each frame
 instruction, and before frame completion. A wipe that removes Emperor
@@ -2169,6 +2327,162 @@ occurrence until stabilization begins (CR 608.2).
 A single instruction can make several changes between checks. The untap step
 also has no mid-step check.
 
+**Proposed events.** Damage, life change, destruction, counter change and zone
+movement are submitted as a typed `ProposedEvent` before any state mutates.
+The affected player or object's controller chooses among competing applicable
+replacements (CR 616.1). The engine retains the batch and its caller through
+each choice, rechecks applicability, then commits the results together. When
+both players have choices for the same batch, the active player chooses first
+(CR 101.4). If a board wipe also sends a nonactive player's melded permanent to
+the graveyard, that player orders its two cards (CR 713.8a) after the active
+player finishes choosing replacements. Manifest Dread finishes the face-down
+entry and its replacement choices before processing the other card's
+graveyard move.
+Triggers and observations see the committed events. For example, a player
+chooses whether Crystal Barricade prevents a Bolt on another of their creatures
+before a damage doubler applies. Lifelink uses the damage actually dealt by
+each source. Angels of Vitality replace that source's gain before the damage
+batch commits.
+
+At a damage or counter replacement choice, Scene points the prompt at the
+recipient. It shows the proposed amount and the source the chooser can see.
+Damage records whether it is combat damage. Counter placement records the
+counter kind, who places it, its original cause (effect, cost or turn action),
+and whether an earlier replacement has modified it. Each offer points to the
+permanent supplying or carrying the replacement and gives its rule. For
+example, an opponent facing a Lightning Bolt, Twinflame Tyrant and Fated
+Firepower with one fire counter can choose which rule applies first. Doubling
+first deals seven damage. Adding one first deals eight.
+
+For a pending zone move, Scene shows the source and destination zones and
+identifies the moving card when the chooser can see it. When Seize the Spoils
+discards Lightning Bolt as a cost, the prompt points to the Bolt in hand and
+names Seize the Spoils as the source. Each Dryad Militant offers its own exile
+replacement.
+
+For token creation, the prompt points to the player creating the tokens. It
+shows how many they would create, the token printing or copiable values, and
+entry terms such as tapped. With one creature card in the graveyard, Revenge of
+the Rats proposes one tapped Rat. Two Doubling Seasons make that four tapped
+Rats in either order. For a life change, the prompt points to the player whose
+life would change. Each lifelink gain names its own damage source and amount
+after prevention. The damage and all the gains commit once the last player
+has chosen a replacement order.
+
+A mode chosen during resolution carries the instructions that choosing it will
+execute. For example, when Uncharted Voyage targets an opponent’s Gray Ogre,
+the Ogre’s owner chooses the top or bottom of their library. Scene links the
+resolving Voyage to that Ogre and shows the caster’s remaining surveil
+instruction. A resolving effect can also point to a selected object or to
+the next subjects of a repeated instruction. A pending scry or surveil
+completion identifies the event and its player. If a remaining instruction
+uses a departed source’s power, the resolving node carries the power the
+rules will use.
+
+When Bushwhack resolves its search mode, Scene shows the chooser their
+library in printing order. Each basic land has a legal offer pointing to its
+card and carrying the instructions to reveal it, put it into hand and shuffle.
+Declining also shuffles the library. In a search for several cards, such as
+Springbloom Druid’s, the prompt marks the cards
+already chosen and gives the remaining minimum and maximum. Finishing with
+one card runs the selected branch.
+
+For Elemental Teachings, Scene marks earlier search picks and shows how
+many more names the search can take. Each offered land has a new name.
+The opponent's split shows the revealed lands and how many still go to
+the graveyard. The first pick stays revealed and marked until the split
+commits. Then the chosen lands go to the graveyard and the unchosen lands
+enter tapped.
+
+When Yuyan Archers enters, Scene shows that the chooser is selecting from
+their own hand. Each offered card carries the discard and conditional draw
+instructions. Declining leaves their hand and library as they were.
+
+When Dai Li Indoctrination resolves its reveal mode, Scene links the discard
+prompt to the opponent and shows the nonland permanent filter. The reveal
+adds every printing in that hand to the opponent’s known hand counts. Each
+legal offer points to the card the opponent will discard.
+
+When Perforating Artist's raid trigger reaches the sacrifice choice, Scene
+links the prompt to the resolving ability and to the player selecting a
+permanent. Each legal sacrifice offer points to the exact nonland permanent
+and carries the sacrifice instruction. Declining skips that instruction and
+the rest of the resolving ability makes the player lose 3 life.
+
+At a legend-rule choice, each keep offer points to an exact permanent in
+the current group. If another group still needs a choice, the prompt marks
+the permanents already chosen to stay. After the last choice, unchosen
+permanents in those groups move to their owners' graveyards together.
+
+When Clone is about to enter, Scene points the prompt at Clone. Each copy
+offer points to the exact creature and carries the entry replacement rule.
+The copy uses the chosen creature's applicable entry rules, so a copy of
+Wolf Cove Villager enters tapped. Altered Ego's copy offers also carry its
+paid X for the additional counters. Declining leaves the entrant as itself.
+
+Scene links Uncharted Haven's entry prompt to the land and gives each color
+its own offer. Adaptive Automaton's creature-type offers first name the
+bounds of each group. Choosing a group opens its individual types, and only
+choosing a type commits the entry. Choosing Elf gives Llanowar Elves +1/+1.
+An entry choice of opponent points to that player's row.
+
+When Doubling Season makes Rite of Replication create two copies of Voice of
+All, each order offer points to one pending copy. Scene shows the chosen
+copy at its color prompt and marks the earlier copy with its chosen color.
+Both copies enter together after both colors are chosen, and each gains
+protection from its own color.
+
+When Sorcerous Spyglass and Heraldic Banner return together, the hand
+inspection updates Scene's known hand counts when Spyglass's question
+opens. Card naming offers first show the endpoints of each native group,
+then one name per leaf offer. Choosing a group only narrows the prompt.
+The chosen name stays on its entrant through the rest of the draft and on
+the permanent after entry. When Dispossess resolves, the offer groups cover
+only artifact names and Scene links the pending search to the targeted
+player. Choosing a name opens the search, with each exile offer pointing
+to an eligible copy.
+
+For Squad Rallier’s ability, Scene shows the four inspected cards in
+library order to the chooser. Only creatures with power 2 or less get
+selection offers. Taking one reveals it and puts it into hand. Declining
+puts all four on the bottom in a random order. When Accumulate Wisdom
+requires a card to be taken, Scene offers the remaining cards for bottom
+placement and marks the order chosen so far. The other player sees none
+of those private library choices.
+
+When Gather the White Lotus resolves, Scene shows the inspecting player
+the cards in their original library order. Each remaining card has a top
+offer and a bottom offer. A draft marks the destination and draw order of
+each pick. The first top pick stays above later top picks, and the
+first bottom pick goes deepest. The library moves only after the final pick.
+The inspection and draft are private to the chooser.
+
+When Wary Thespian triggers, Scene shows the inspected top card to its
+controller and offers to put it into the graveyard or keep it on top.
+When several cards are inspected, Scene marks the cards already chosen
+for the graveyard while they are still in the library. Finishing commits
+those moves and opens a library ordering choice if several cards remain.
+The resolving node shows who completes the surveil after any ordering.
+
+When several triggers from the same placement group are waiting, Scene gives
+each occurrence its own node with its instructions and a link to its visible
+source. A `TriggeredBy` edge points to the visible event subject when the
+trigger carries one, such as the spell that targeted a warded permanent. The
+edge stays with the occurrence during placement and on the stack. If the
+subject leaves and the engine retains its public printing, Scene uses that
+printing for the departed subject. Each order offer places one occurrence
+next. If that trigger asks for a mode or target, the prompt points to it
+while the others still wait. The first placed trigger sits below the next one
+on the stack.
+
+When Azula, Cunning Usurper enters, the targeted opponent chooses a nontoken
+creature they control to exile and then a nonland card from their graveyard.
+Each prompt identifies the zone, its player and the player who may cast the
+card. In exile, the card shows its casting terms and points to the Azula that
+grants them. On the caster’s turn the offer carries those terms, including
+flash timing and permission to spend mana of any type. If Azula leaves, the
+cards stay in exile and her permission ends.
+
 **Optional payments.** A resolving optional cost is `Effect::OptionalPayment`
 with a `PaymentCost` (mana, waterbend taps against a generic obligation, or
 life) and `if_paid` / `if_declined` effect lists. `PaymentProgress` owns the payer, the
@@ -2185,6 +2499,69 @@ least the amount (CR 119.4) and loses the life at once, under manual and
 automatic payment alike; no mana ability is offered for it. People and policies see the same
 native offers (pay or not, waterbend, modal colors, discard), with no
 human-only payment flow.
+
+Scene shows the casting terms when Burst Lightning asks about kicker.
+The pay and decline offers each give the mana cost preview before targets
+are chosen. With five Mountains and no modifiers these are {4}{R} and {R}.
+The announced spell and the spell on the stack both show whether it was
+kicked, so the responding player can distinguish four damage from two.
+
+While paying for an announced spell or ability, Scene shows the mana still
+owed. A direct payment tap points to the permanent and shows the payment
+method and the pip it can pay. If several pips
+are eligible for the same tap, as with a white creature convoking a spell
+that owes both {W} and {1}, Scene shows each possibility. The next prompt
+keeps the tapped permanent in view and offers the choice of which pip it pays.
+
+Before White Lotus Hideout adds unrestricted mana, Scene points to the
+announced activation and shows its {1} fee. The native offers can pay the
+fee or tap another source. When two pooled colors can pay it, the spending
+prompt keeps the same activation in view. Supportive Parents instead asks
+which creatures to tap. The prompt gives the required kind and number still
+owed, and each offer points to one eligible creature.
+
+When a source asks which mana to add, it holds the question. Each offer
+carries the mana it will add with its spending restrictions or riders.
+A triggered mana choice also links to the permanent that caused it and
+shows the mana that permanent already produced. If the choice interrupts a
+payment, the spell or ability that owes the cost keeps its remaining balance
+in view.
+
+Each Foretell offer points to the card in hand and gives the {2} price.
+While choosing which mana to spend, the player still sees the card in hand.
+After payment, the opponent sees a card back in exile, and the owner sees
+the printing and its permission to cast for the foretell cost on a later
+turn. The later cast offer carries that same permission.
+
+For Deadly Precision, Scene shows the choice of an added {4} or a sacrifice
+before the caster chooses a target. If the caster chooses the sacrifice cost,
+the payment prompt points to each eligible artifact or creature. The chosen
+permanent stays reserved on the battlefield until the casting cost is paid.
+
+For Countersculpt, Scene shows the choice of beholding a Jace or paying
+{1} before targeting. The behold prompt distinguishes choosing a Jace on
+the battlefield from revealing one in hand and shows the mana still owed.
+The paid card stays linked to Countersculpt through payment and on the
+stack. While the spell is on the stack, the opponent sees the exact hand
+card revealed for it. After the spell leaves the stack, the opponent sees
+only the remembered printing and minimum hand count.
+
+During resolution the prompt shows the remaining payment, and each offer
+carries the instructions its branch will execute. For The Fire Nation Drill,
+accepting taps the Drill and creates a reflexive trigger. The controller
+then chooses a creature with power 4 or less, and either player can respond
+to that trigger. Declining leaves the Drill untapped. For a ward payment,
+the decline offer points to the spell or ability that will be countered.
+
+When Wildborn Preserver's trigger resolves, Scene links the resolving ability
+to the Preserver. Each payable value of X carries the instructions for the
+reflexive trigger. Choosing a value opens the payment prompt for that amount.
+After payment, the reflexive trigger on the stack shows the chosen X.
+Declining skips the payment and the reflexive trigger.
+
+Crew and saddle prompts show the power still owed, and the resulting ability
+points to each creature tapped to pay it. A triggered ability on the stack
+points to its source permanent, like an activated one.
 
 ## Worlds
 

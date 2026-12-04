@@ -17,6 +17,7 @@ from manabot.policy.prepare import (
     FactPrograms,
     FactRoutes,
     Prepared,
+    V11Prepared,
     pack,
 )
 
@@ -215,7 +216,7 @@ def concatenate(rows: list[Prepared[np.ndarray]]) -> Prepared[np.ndarray]:
     return cast(
         Prepared[np.ndarray],
         rebuild(
-            Prepared,
+            V11Prepared,
             shifted,
             batch=sum(row.batch for row in rows),
             binding=first.binding,

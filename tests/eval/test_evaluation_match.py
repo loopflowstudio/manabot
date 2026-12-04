@@ -1,3 +1,4 @@
+from functools import partial
 import json
 from multiprocessing.connection import Connection
 from pathlib import Path
@@ -12,6 +13,7 @@ from manabot.eval.evaluate import evaluation_runtime_fingerprints
 from manabot.eval.match import derive_seed, play_cell
 from manabot.eval.models import MatchRow
 from manabot.infra.provenance import engine_source_paths, source_bundle_sha256
+from manabot.policy.game_input import game_input
 from manabot.sim.registration import PlayerRegistration
 from manabot.sim.replay import read_trace, replay_games
 from managym import AgentError
@@ -664,10 +666,8 @@ def test_runner_failure_after_terminal_step_voids_the_view_result(
     from manabot.sim.native_game import execute_game
     from managym.recording import GameRecord
 
-    def cutoff_space() -> ObservationSpace:
-        return ObservationSpace(ObservationConfig(action_overflow="first-legal"))
-
-    monkeypatch.setattr("manabot.sim.native_game.ObservationSpace", cutoff_space)
+    cutoff = ObservationSpace(ObservationConfig(action_overflow="first-legal"))
+    monkeypatch.setattr("manabot.sim.native_game.game_input", partial(game_input, cutoff))
     _, players = selected_players()
     game = dict(
         match_id="late-runner-failure",

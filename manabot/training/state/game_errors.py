@@ -25,9 +25,11 @@ from typing import Literal
 
 from pydantic import BaseModel, ConfigDict, Field, computed_field, model_validator
 
+from manabot.env.decision_settings import DecisionSettings
 from manabot.env.match import Match
 from manabot.env.observation import ObservationSpace, encode_policy_batch
 from manabot.infra.config import MatchConfig, ObservationConfig
+from manabot.scene.rows import SceneSpace
 import managym
 from managym.recording import Intervention, read_record, runtime_identities
 from managym.replay import (
@@ -53,6 +55,7 @@ GameOutcome = Literal[
     "completed",
     "engine_error",
     "resource_limit",
+    "unreadable",
     "truncated",
     "action_limit",
     "deadline",
@@ -71,6 +74,9 @@ class GameErrorPolicy(BaseModel):
     warmup: int = Field(default=100, ge=1)
     max_game_actions: int = Field(default=40_000, ge=1, le=1_000_000)
     recover_capacity: bool = Field(default=False, exclude_if=lambda value: not value)
+    unreadable_threshold: float = Field(
+        default=0, ge=0, lt=1, exclude_if=lambda value: not value
+    )
 
     @model_validator(mode="after")
     def bounded_warmup(self) -> "GameErrorPolicy":
@@ -105,6 +111,12 @@ class GameAttempt(BaseModel):
     observation: ObservationConfig | None = Field(
         default=None, exclude_if=lambda value: value is None
     )
+    scene_settings: DecisionSettings | None = Field(
+        default=None, exclude_if=lambda value: value is None
+    )
+    unreadable_site: str | None = Field(
+        default=None, exclude_if=lambda value: value is None
+    )
     decision_memory: bool | None = Field(
         default=None, exclude_if=lambda value: value is None
     )
@@ -116,9 +128,15 @@ class GameAttempt(BaseModel):
     seconds: float = 0
 
     @model_validator(mode="after")
-    def resource_limit_has_input_contract(self) -> "GameAttempt":
+    def failure_has_input_contract(self) -> "GameAttempt":
         if self.outcome == "resource_limit" and self.observation is None:
             raise ValueError("resource-limit replay requires observation configuration")
+        if self.outcome == "unreadable" and (
+            self.scene_settings is None or self.unreadable_site is None
+        ):
+            raise ValueError(
+                "unreadable replay requires Scene settings and a failure site"
+            )
         return self
 
 
@@ -140,6 +158,13 @@ class GameErrorState(BaseModel):
     learned_samples: int = Field(default=0, exclude_if=lambda value: not value)
     replacement_samples: int = 0
     window: list[bool] = []
+    # One-based settled game ordinals, excluding run interruptions.
+    unreadable_recent: list[int] = Field(
+        default_factory=list, exclude_if=lambda value: not value
+    )
+    unreadable_counts: dict[str, int] = Field(
+        default_factory=dict, exclude_if=lambda value: not value
+    )
     by_cell: dict[str, dict[str, int]] = {}
     stop_reason: str | None = None
 
@@ -193,6 +218,28 @@ def settle(
     exceeded = (
         len(window) >= policy.warmup and sum(window) / len(window) > policy.threshold
     )
+    settled = state.completed + state.crashed + 1
+    recent = [
+        index for index in state.unreadable_recent if index > settled - policy.window
+    ]
+    stop_reason = state.stop_reason
+    if attempt.outcome == "unreadable":
+        site = attempt.unreadable_site
+        assert site is not None
+        recent.append(settled)
+        update["unreadable_counts"] = {
+            **state.unreadable_counts,
+            site: state.unreadable_counts.get(site, 0) + 1,
+        }
+        if (
+            stop_reason is None
+            and len(recent) / policy.window > policy.unreadable_threshold
+        ):
+            stop_reason = (
+                f"unreadable_game_rate_exceeded ({len(recent)}/{policy.window} "
+                f"> {policy.unreadable_threshold:g}): "
+                f"{attempt.error or site}"
+            )
     return state.model_copy(
         update=update
         | {
@@ -202,9 +249,9 @@ def settle(
             "learned_samples": state.learned_samples + attempt.learned_samples,
             "replacement_samples": state.replacement_samples + repaid,
             "window": window,
-            "stop_reason": "game_error_rate_exceeded"
-            if exceeded
-            else state.stop_reason,
+            "unreadable_recent": recent,
+            "stop_reason": stop_reason
+            or ("game_error_rate_exceeded" if exceeded else None),
         }
     )
 
@@ -310,7 +357,7 @@ def replay_attempt(attempt: GameAttempt) -> dict[str, object]:
     remaining_frames = set(attempt.object_candidate_frames)
     for index, action in enumerate(attempt.actions):
         apply_boundary(env, boundaries.get(index, ()), remaining_frames)
-        if index == len(attempt.actions) - 1:
+        if attempt.outcome != "unreadable" and index == len(attempt.actions) - 1:
             frame = env.semantic_decision_frame_json()
             if attempt.frame_json is not None:
                 agreement.matches_binding = frame == attempt.frame_json
@@ -377,6 +424,29 @@ def replay_attempt(attempt: GameAttempt) -> dict[str, object]:
     apply_boundary(env, boundaries.get(len(attempt.actions), ()), remaining_frames)
     if remaining_frames:
         raise ValueError("snapshot object candidate frame missing")
+    if attempt.outcome == "unreadable":
+        settings = attempt.scene_settings
+        assert settings is not None
+        frame = env.semantic_decision_frame_json()
+        agreement.matches_binding = frame == attempt.frame_json
+        agreement.at_retained_failure = agreement.matches_binding
+        if not agreement.matches_binding:
+            return {**asdict(agreement), "status": "binding_mismatch", "frame": frame}
+        try:
+            SceneSpace(settings).decision_rows(
+                env, env.observation_for_player(attempt.seat)
+            )
+        except managym.AgentError as error:
+            agreement.matches_error = matches_retained_error(
+                error, attempt.error_class, attempt.error
+            )
+            return {
+                **asdict(agreement),
+                "status": "failed",
+                "frame": frame,
+                "error_class": type(error).__name__,
+                "error": str(error),
+            }
     return {
         **asdict(agreement),
         "status": "advanced",

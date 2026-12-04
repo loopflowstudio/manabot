@@ -70,27 +70,25 @@ fn deadly_plot() -> CardDefinition {
             name: "Deadly Plot".into(),
             mana_cost: Some(ManaCost::parse("{3}{B}")),
             types: CardTypes::new([CardType::Instant]),
-            spell_effects: vec![Effect::Modal {
-                modes: vec![
-                    vec![Effect::destroy(ObjectSelector::Target(
-                        TargetSpec::Permanent {
-                            predicate: CardPredicate {
-                                card_types_any: vec![CardType::Creature, CardType::Planeswalker],
-                                ..Default::default()
-                            },
+            spell_effects: vec![Effect::choose_one(vec![
+                vec![Effect::destroy(ObjectSelector::Target(
+                    TargetSpec::Permanent {
+                        predicate: CardPredicate {
+                            card_types_any: vec![CardType::Creature, CardType::Planeswalker],
+                            ..Default::default()
                         },
-                    ))],
-                    vec![Effect::put_onto_battlefield(
-                        ObjectSelector::Target(TargetSpec::GraveyardCardYouOwn {
-                            predicate: CardPredicate {
-                                subtype: Some("Zombie".into()),
-                                ..CardPredicate::creature()
-                            },
-                        }),
-                        true,
-                    )],
-                ],
-            }],
+                    },
+                ))],
+                vec![Effect::put_onto_battlefield(
+                    ObjectSelector::Target(TargetSpec::GraveyardCardYouOwn {
+                        predicate: CardPredicate {
+                            subtype: Some("Zombie".into()),
+                            ..CardPredicate::creature()
+                        },
+                    }),
+                    true,
+                )],
+            ])],
             text_box: text_box.into(),
             ..Default::default()
         },
