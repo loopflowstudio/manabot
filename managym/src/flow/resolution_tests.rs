@@ -7963,17 +7963,16 @@ fn effect_value_respects_resolution_and_static_bindings() {
         ValueNeeds::RESOLUTION,
     );
 
-    let cost = GameValueEnv {
-        game: &game,
-        controller,
-        source: Some(source),
-        triggering: None,
-        frame: None,
-        slot: None,
-        asker: Asker::Source(source),
-        affected_printing: None,
-    };
+    let cost = GameValueEnv::bound(&game, controller, Some(source), None);
     assert_read_availability(&cost, ValueNeeds::SOURCE);
+    let pricing = GameValueEnv {
+        cast_spell: Some(&game.state[source]),
+        ..cost
+    };
+    assert_read_availability(&pricing, ValueNeeds::SOURCE.union(ValueNeeds::CAST_SPELL));
+    let discount = EffectValue::SharedCardTypesWithExiledWithSource.plus(1);
+    assert_eq!(read_value(&pricing, &discount), Some(1));
+    assert_eq!(read_value(&cost, &discount), None);
     let intervening = GameValueEnv {
         triggering: Some(TriggeringContext(None)),
         ..cost

@@ -1485,6 +1485,7 @@ pub enum PlayerQuantity {
 /// as when the source has no attachment or the triggering event names no object.
 #[derive(Clone, Copy, Debug, Default, PartialEq, Eq)]
 pub struct ValueNeeds {
+    pub cast_spell: bool,
     pub source: bool,
     pub triggering: bool,
     pub affected: bool,
@@ -1493,6 +1494,7 @@ pub struct ValueNeeds {
 
 impl ValueNeeds {
     const NONE: Self = Self {
+        cast_spell: false,
         source: false,
         triggering: false,
         affected: false,
@@ -1500,6 +1502,10 @@ impl ValueNeeds {
     };
     pub const SOURCE: Self = Self {
         source: true,
+        ..Self::NONE
+    };
+    pub const CAST_SPELL: Self = Self {
+        cast_spell: true,
         ..Self::NONE
     };
     pub const TRIGGERING: Self = Self {
@@ -1518,6 +1524,7 @@ impl ValueNeeds {
 
     pub const fn union(self, other: Self) -> Self {
         Self {
+            cast_spell: self.cast_spell || other.cast_spell,
             source: self.source || other.source,
             triggering: self.triggering || other.triggering,
             affected: self.affected || other.affected,
@@ -1526,7 +1533,8 @@ impl ValueNeeds {
     }
 
     pub const fn fits(self, bindings: Self) -> bool {
-        (!self.source || bindings.source)
+        (!self.cast_spell || bindings.cast_spell)
+            && (!self.source || bindings.source)
             && (!self.triggering || bindings.triggering)
             && (!self.affected || bindings.affected)
             && (!self.frame || bindings.frame)
@@ -4720,7 +4728,7 @@ impl EffectValue {
                 .union(Needs::TRIGGERING)
                 .union(Needs::predicate(predicate)),
             Self::TriggeringAmount => Needs::FRAME.union(Needs::TRIGGERING),
-            Self::SharedCardTypesWithExiledWithSource => Needs::SOURCE,
+            Self::SharedCardTypesWithExiledWithSource => Needs::SOURCE.union(Needs::CAST_SPELL),
             Self::X
             | Self::ChosenNumber
             | Self::TargetShare

@@ -222,8 +222,8 @@ pub(crate) fn stacked_trigger_mode(trigger: &TriggeredAbilityOnStack) -> Option<
     crate::state::ability::single_mode(&trigger.chosen_modes)
 }
 
-/// The live board supplies both static and resolving reads. The optional
-/// frame adds the bindings and instruction results that exist during resolution.
+/// The live board supplies static reads. Spell pricing binds the selected
+/// face, and resolution binds the frame and its instruction results.
 struct GameValueEnv<'a> {
     game: &'a Game,
     controller: PlayerId,
@@ -233,9 +233,29 @@ struct GameValueEnv<'a> {
     slot: Option<ResolutionTarget>,
     asker: Asker<'a>,
     affected_printing: Option<&'a PrintedCharacteristics>,
+    cast_spell: Option<&'a PrintedCharacteristics>,
 }
 
 impl<'a> GameValueEnv<'a> {
+    fn bound(
+        game: &'a Game,
+        controller: PlayerId,
+        source: Option<ObjectId>,
+        triggering: Option<TriggeringContext>,
+    ) -> Self {
+        Self {
+            game,
+            controller,
+            source,
+            triggering,
+            frame: None,
+            slot: None,
+            asker: Asker::if_present(source),
+            affected_printing: None,
+            cast_spell: None,
+        }
+    }
+
     fn resolving(game: &'a Game, frame: &'a EffectFrame) -> Self {
         Self {
             game,
@@ -246,6 +266,7 @@ impl<'a> GameValueEnv<'a> {
             slot: None,
             asker: Asker::Frame(frame),
             affected_printing: None,
+            cast_spell: None,
         }
     }
 
@@ -516,6 +537,7 @@ impl ValueEnv for GameValueEnv<'_> {
             source: self.source.is_some(),
             triggering: self.triggering.is_some(),
             affected: self.affected_printing.is_some(),
+            cast_spell: self.cast_spell.is_some(),
             frame: false,
         }
     }
@@ -672,6 +694,12 @@ impl ValueEnv for GameValueEnv<'_> {
     }
 
     fn atom(&self, value: &EffectValue) -> Option<i32> {
+        if matches!(value, EffectValue::SharedCardTypesWithExiledWithSource) {
+            return Some(
+                self.game
+                    .card_types_shared_with_exiled(self.source?, self.cast_spell?),
+            );
+        }
         let frame = self.frame?;
         Some(match value {
             EffectValue::X => frame.x,
@@ -971,15 +999,22 @@ impl Game {
         triggering: Option<TriggeringContext>,
     ) -> i32 {
         evaluate_value(
+            &GameValueEnv::bound(self, controller, source, triggering),
+            value,
+        )
+    }
+
+    pub(super) fn spell_cost_value(
+        &self,
+        value: &EffectValue,
+        controller: PlayerId,
+        source: ObjectId,
+        spell: &PrintedCharacteristics,
+    ) -> i32 {
+        evaluate_value(
             &GameValueEnv {
-                game: self,
-                controller,
-                source,
-                triggering,
-                frame: None,
-                slot: None,
-                asker: Asker::if_present(source),
-                affected_printing: None,
+                cast_spell: Some(spell),
+                ..GameValueEnv::bound(self, controller, Some(source), None)
             },
             value,
         )
@@ -994,14 +1029,8 @@ impl Game {
     ) -> i32 {
         evaluate_value(
             &GameValueEnv {
-                game: self,
-                controller,
-                source: None,
-                triggering: None,
-                frame: None,
-                slot: None,
-                asker: Asker::SourceNotKept,
                 affected_printing: Some(printing),
+                ..GameValueEnv::bound(self, controller, None, None)
             },
             value,
         )

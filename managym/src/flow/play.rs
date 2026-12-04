@@ -982,14 +982,8 @@ impl Game {
                 Asker::Source(source.object),
             ) && self.check_source_condition(&reduction.condition, player, source.object)
             {
-                let generic = match &reduction.generic {
-                    EffectValue::SharedCardTypesWithExiledWithSource => self
-                        .card_types_shared_with_exiled(
-                            source.object,
-                            cast.spell(&self.state[object]),
-                        ),
-                    generic => self.bound_value(generic, player, Some(source.object), None),
-                };
+                let generic =
+                    self.spell_cost_value(&reduction.generic, player, source.object, card_ref);
                 cost = cost.reduced_generic(u8::try_from(generic.max(0)).unwrap_or(u8::MAX));
             }
         });
