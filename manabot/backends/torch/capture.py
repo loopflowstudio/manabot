@@ -198,6 +198,14 @@ def capture(
         patch.object(MinibatchReadback, "add", add),
     ):
         execution.self_play(settings, run, updates=1)
+    if collection_indices is not None:
+        missing = set(collection_indices).difference(
+            call["source_call"] for call in calls
+        )
+        if missing:
+            raise ValueError(
+                f"capture did not reach collection calls {sorted(missing)}"
+            )
     initial = run.out / "policies" / "00000000-raw.safetensors"
     if not calls or not minibatches:
         raise RuntimeError("capture did not complete one update")
@@ -218,11 +226,3 @@ def capture(
     (out / "minibatches.json").write_text(json.dumps(minibatches, indent=1))
     (out / "capture.json").write_text(json.dumps(meta, indent=2, default=str))
     print(json.dumps(meta, indent=2, default=str))
-    if collection_indices is not None:
-        missing = set(collection_indices).difference(
-            call["source_call"] for call in calls
-        )
-        if missing:
-            raise ValueError(
-                f"capture did not reach collection calls {sorted(missing)}"
-            )

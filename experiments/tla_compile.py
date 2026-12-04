@@ -5,7 +5,7 @@ compiler cache. The parity job compares both forwards on one captured update.
 """
 
 from collections.abc import Callable, Iterator
-from contextlib import AbstractContextManager, contextmanager, nullcontext
+from contextlib import AbstractContextManager, contextmanager, nullcontext, suppress
 from dataclasses import dataclass
 from decimal import Decimal
 from hashlib import sha256
@@ -15,6 +15,7 @@ import os
 from pathlib import Path
 import platform
 import shutil
+import signal
 import subprocess
 import sys
 from tempfile import TemporaryDirectory
@@ -297,13 +298,20 @@ def execute_cell(out: Path, cell: Cell, seed: int) -> None:
                 env=env,
                 stdout=log,
                 stderr=subprocess.STDOUT,
+                start_new_session=True,
             ) as process,
         ):
-            code = (
-                process.wait()
-                if cell.smoke
-                else wait_with_memory_samples(process, out / "memory.jsonl")
-            )
+            try:
+                code = (
+                    process.wait()
+                    if cell.smoke
+                    else wait_with_memory_samples(process, out / "memory.jsonl")
+                )
+            except BaseException:
+                # Stop this cell and its workers before Popen waits on exit.
+                with suppress(ProcessLookupError):
+                    os.killpg(process.pid, signal.SIGKILL)
+                raise
         (out / "elapsed.json").write_text(
             json.dumps(
                 {"started_ns": started, "finished_ns": time.time_ns(), "exit": code}
