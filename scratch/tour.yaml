@@ -1,0 +1,29 @@
+at: 8f62a616a190e8a83a6a9fcf1bd6c698ba69bf86
+first:
+  - path: managym/state/src/ability.rs
+    why: LibraryEnd placements, CounterUnlessPays exile, AttackingYou scope
+  - path: managym/state/src/card.rs
+    why: combat damage taken in turn history
+  - path: managym/src/flow/resolution.rs
+    why: library placement and counter-unless-pays resolution
+  - path: managym/src/flow/payment.rs
+    why: X binding and exile on declined counter tax
+  - path: managym/src/flow/zones.rs
+    why: placing a card at depth or random bottom
+  - path: managym/src/flow/layers.rs
+    why: attacking-you static scope
+  - path: managym/cards/shared/src/lib.rs
+    why: slow_land shared by MID and VOW
+  - path: managym/cards/src/vow.rs
+    why: the VOW cohort's card definitions
+  - path: managym/cards/tests/cards/vow.rs
+    why: directed and cross-card tests
+  - path: managym/examples/bench_states/vow.rs
+    why: five stress boards for the new mechanisms
+hide:
+  - path: managym/academy/fixtures/
+    why: regenerated digests after definition ids shifted
+  - path: managym/tests/fixtures/scryfall_cards.json
+    why: appended Scryfall rows for new cards
+  - path: tests/public_api.json
+    why: recorded additive API snapshot

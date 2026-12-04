@@ -151,7 +151,7 @@ None.
 
 ## Stress shapes
 
-All five boards are in `managym/examples/bench_states/vow.rs` as `window-attack`, `syncopate-payment`, `survey-selection`, `swarm-attack` and `cathars-targets` (built in Slice 6, simplified: no planeswalker defender in `window-attack`; Syncopate counters its caster's own Gray Ogre so one seat acts throughout). Each scales by `size` for `card-perf`:
+All five boards are in `managym/examples/bench_states/vow.rs` as `window-attack`, `syncopate-payment`, `survey-selection`, `swarm-attack` and `cathars-targets` (built in Slice 6, simplified: no planeswalker defender in `window-attack`; Syncopate counters its caster's own Gray Ogre so one seat acts throughout, with checkpoints `announce-x` and `pay-x`; `cathars-targets` checkpoints `target-1..3` offer N, N-1+decline, N-2+decline). Each scales by `size` for `card-perf`:
 
 - `vow6-boarded-window-combat`: `Boarded Window` (N copies, seat 0) + opponent `Gray Ogre` (N attackers, seat 1, split between defending player and a planeswalker) reaching Declare Attackers -> Combat Damage; grows attacker and Boarded Window copy count (tests `LayerBoard` rebuilds and `StaticScope::AttackingYou` defender lookup; `LayerBoard` cache owned by `Game::derived`, invalidated on combat `DerefMut`).
 - `vow6-syncopate-x-payment`: `Syncopate` (`X = N`) targeting an opponent's spell with N `Island`s and N `Honored Heirloom`s reaching `ActionSpaceKind::PayOrNot` / mana payment; grows mana-source count and `X` (tests `CounterUnlessPays` `{X}` resolution and mana-planner payment feasibility; mana-source view cached on `LayerBoard`).
@@ -188,42 +188,7 @@ Record and verify these multi-card interactions in `managym/cards/tests/cards/vo
 
 ### Slice 5 — done (see the commit after 5a3540a05): 18 VOW red/green/multicolor commons in `vow.rs`, Bramble Armor (`mid.rs`), Crushing Canopy (`xln.rs`) and Mulch (`sth.rs`), with reprint/booster rows from Scryfall prints (same set-type rules as `refresh_printings.py`) and fixture rows. No new rules types. Directed tests in `cards/tests/cards/{vow,mid,xln,sth}.rs`; vow, m, s_z and catalog roots pass. Test note: `settle` returns at an empty-stack priority without flushing pending triggers, so a test that moves cards with `move_card` passes priority once first (`settle_triggers` in the vow tests).
 
-### Slice 6 — Slow lands, printing tables, stress states, cross-card interactions, fixtures & handoff checks (5 new cards)
-
-- **Shared helper & slow lands** (5):
-  - Lift `slow_land(...)` from `managym/cards/src/mid.rs` into `managym/cards/shared/src/lib.rs` (beside `guildgate` and `temple`) and call it from both `mid.rs` and `vow.rs`.
-  - Add `deathcap_glade`, `dreamroot_cascade`, `shattered_sanctum`, `stormcarved_coast`, `sundown_pass` to `managym/cards/src/vow.rs`.
-  - Directed tests in `managym/cards/tests/cards/vow.rs`: enters tapped with 0 or 1 other lands, enters untapped with 2+ other lands (including nonbasic lands), taps for either color.
-- **Cross-card interaction tests & stress states**:
-  - Add the 4 cross-card interaction scenarios above to `managym/cards/tests/cards/vow.rs`.
-  - Add the 5 stress states from `## Stress shapes` to `managym/examples/bench_states/vow.rs` (and wire into `managym/examples/bench_states.rs`).
-- **Printing tables, fixtures & conformance receipts**:
-  - Update `managym/cards/src/reprints.tsv` and `managym/cards/src/boosters.tsv` for all 42 new definitions (via `scripts/cards/refresh_printings.py` or verified Scryfall printing metadata).
-  - Rebuild and atomically install the native extension.
-  - Run `uv run scripts/refresh_card_fixture.py` (`managym/tests/fixtures/scryfall_cards.json`).
-  - Run `uv run scripts/refresh_academy_fixtures.py` (catalog name-ordered ids shift).
-  - Refresh conformance receipts if content-pack/state-hash identity changed (`conformance/`), keeping frozen evidence untouched.
-- **Obsolete symbols deleted**:
-  - Private `mid::slow_land` helper in `managym/cards/src/mid.rs` (unified into `managym_cards_shared::slow_land`).
-- **Card test roots & handoff checks** (run from `managym/` and repo root per [docs/development.md#card-batch-handoff-checks](docs/development.md#card-batch-handoff-checks)):
-  ```bash
-  # Catalog guard & Rust card roots (including shared slow_land and all 5 touched set files)
-  uv run --no-project python scripts/card_tests.py
-  (cd managym && CARGO_BUILD_JOBS=2 cargo test -p managym-cards --test vow --test m --test n_r --test s_z --test catalog --test observability)
-
-  # Card-batch handoff checks (Rust)
-  (cd managym && cargo test --test conformance_tests)
-  (cd managym && cargo test -p managym-cards --test catalog scryfall::)
-  (cd managym && cargo test -p managym-engine --lib state_edit)
-
-  # Rebuild & atomically install native extension, then Python handoff & compatibility checks
-  uv run --extra dev pytest tests/semantic/test_text_observation.py -k "label or every_observed_field" -q
-  uv run --extra dev pytest tests/model/test_input_scales.py -q
-  uv run --extra dev pytest tests/model/test_effect_vocabulary.py tests/model/test_admission.py tests/model/test_record_coverage.py tests/model/test_pinned_pilot.py -q
-  uv run --extra dev pytest tests/env/test_named_observation_layout.py tests/env/test_observation_batch_archive.py -q
-  uv run python scripts/public_api.py check
-  uv run --extra dev pytest tests/test_public_api_contract.py tests/infra/test_external_consumer.py -q
-  ```
+### Slice 6 — done (679b7579f slow lands + shared `slow_land` + cross-card tests; ad8add3ea, e10f914c8 stress boards; b66bbadf0 Academy fixtures; 8f62a616a text fix + API snapshot). Findings: Syncopate's lone target is forced under `skip_trivial`, so its board stops at the X announcement (Modal, mode index = X) and the counter tax (PayOrNot), not a target choice; identical Gray Ogres group into one target offer, so `cathars-targets` gives each a distinct charge count (`distinguish` helper, shared with the older VOW boards). Slice 1 had left `manabot/semantic/text_observation.py` unimportable (interleaved damage branches) — fixed.
 
 ---
 
@@ -232,3 +197,9 @@ Record and verify these multi-card interactions in `managym/cards/tests/cards/vo
 *(Populated by `card-implement` and updated on fixes / `compress` with tested commit SHA and command results.)*
 
 - 679b7579f: `CARGO_BUILD_JOBS=2 cargo test -p managym-cards --test vow --test m --test catalog` — catalog 21, m 121, vow 269 passed (7 min build). The bench_states boards (ad8add3ea) have not been compiled yet.
+- 8f62a616a (all handoff checks, extension built from this commit's native sources with `maturin build --profile dev`, installed atomically as `managym/_managym.cpython-313-darwin.so`):
+  - `cargo test --features benchmark --example bench_states` — 4 passed (incl. `recipes_reach_large_boards_and_real_combat_choices` over all five new boards). Note: the example requires `--features benchmark`.
+  - `cargo test -p managym-cards --test vow --test m --test n_r --test s_z --test catalog --test observability` — vow 269, m 121, n_r 126, s_z 154, catalog 21, observability 98 passed; `scripts/card_tests.py` guard passed.
+  - `cargo test --test conformance_tests` — 3 passed (114 s); `-p managym-cards --test catalog scryfall::` — 11 passed; `-p managym-engine --lib state_edit` — 23 passed (187 s).
+  - `scripts/refresh_academy_fixtures.py` — 5 fixtures refreshed, every offer label replayed (75 s; b66bbadf0).
+  - pytest: text_observation label/every_observed_field 14 passed; test_input_scales 14 passed (41 s); effect_vocabulary + admission + record_coverage + pinned_pilot 42 passed (62 s); named_observation_layout + observation_batch_archive 33 passed; public_api contract + external consumer 18 passed. `scripts/public_api.py check` passes after recording the additive `PlayerTurnHistory.combat_damage_taken`.
