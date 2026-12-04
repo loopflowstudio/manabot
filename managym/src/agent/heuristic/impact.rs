@@ -17,6 +17,7 @@ use crate::{
     state::{
         ability::{Actor, EffectValue, Scope, TargetSpec},
         card::{CardType, Keyword, LoyaltyCost},
+        game_object::PlayerId,
         mana::ManaCost,
         payment::Toward,
         predicate::CardPredicate,
@@ -212,9 +213,9 @@ impl EffectContext<'_, '_> {
             .filter_map(|t| self.board.permanent(t.permanent_id?))
             .filter(|p| self.board.own(p))
             .filter(|p| {
-                effects.target(0).is_none_or(|spec| {
-                    accepts(spec, p, true, p.owner_id == self.board.raw.agent.id)
-                })
+                effects
+                    .target(0)
+                    .is_none_or(|spec| accepts(spec, p, self.board.raw.agent.id))
             })
             .map(|p| self.rescue(effects, p, stack))
             .fold(0.0, f32::max)
@@ -250,9 +251,9 @@ impl EffectContext<'_, '_> {
         let savable = effects.pump.keywords.has(Keyword::Hexproof)
             || hostile.is_some_and(|hostile| {
                 hostile.parts().any(|e| {
-                    if e.target(0).is_some_and(|spec| {
-                        !accepts(spec, target, false, target.owner_id == stack.controller_id)
-                    }) {
+                    if e.target(0)
+                        .is_some_and(|spec| !accepts(spec, target, stack.controller_id))
+                    {
                         return false;
                     }
                     let damage = e.damage.amount(
@@ -408,7 +409,7 @@ impl EffectContext<'_, '_> {
                 .permanents(beneficial)
                 .iter()
                 .filter(|p| {
-                    accepts(spec, p, beneficial, p.owner_id == board.raw.agent.id)
+                    accepts(spec, p, board.raw.agent.id)
                         && (beneficial
                             || (!p.keywords.has(Keyword::Hexproof)
                                 && p.ward_life < board.raw.agent.life))
@@ -422,7 +423,8 @@ impl EffectContext<'_, '_> {
                 })
                 .fold(f32::NEG_INFINITY, f32::max);
             let graveyard = if spec.accepts_zone(ZoneType::Graveyard) {
-                let cards = if graveyard_side(spec, true) {
+                let you = PlayerId(board.raw.agent.id as usize);
+                let cards = if spec.graveyard_predicates(you, you).next().is_some() {
                     &board.raw.agent_cards
                 } else {
                     &board.raw.opponent_cards
@@ -815,18 +817,21 @@ impl EffectContext<'_, '_> {
             None
         };
         if spec.is_some_and(|spec| {
+            let you = PlayerId(board.raw.agent.id as usize);
             if let Some(p) = permanent {
-                !spec.branches().any(|branch| {
-                    branch.zones.contains(ZoneType::Battlefield)
-                        && accepts_side(branch.controlled_by, board.own(p))
-                        && accepts_side(branch.owned_by, p.owner_id == board.raw.agent.id)
-                })
-            } else if let Some(own) = player {
-                !spec
-                    .branches()
-                    .any(|branch| branch.players.is_some_and(|actor| accepts_side(actor, own)))
+                spec.permanent_predicates(
+                    you,
+                    PlayerId(p.controller_id as usize),
+                    PlayerId(p.owner_id as usize),
+                )
+                .next()
+                .is_none()
+            } else if player.is_some() {
+                !spec.matches_player(you, PlayerId(id as usize))
             } else if let Some(card) = object.filter(|card| card.zone == ZoneType::Graveyard) {
-                !graveyard_side(spec, card.owner_id == board.raw.agent.id)
+                spec.graveyard_predicates(you, PlayerId(card.owner_id as usize))
+                    .next()
+                    .is_none()
             } else {
                 false
             }
@@ -990,40 +995,8 @@ fn target_player(spec: &TargetSpec) -> bool {
     spec.accepts_players()
 }
 
-fn accepts_side(actor: Actor, own: bool) -> bool {
-    match actor {
-        Actor::You => own,
-        Actor::Opponent => !own,
-        Actor::AnyPlayer => true,
-    }
-}
-
-fn graveyard_side(spec: &TargetSpec, own: bool) -> bool {
-    spec.branches().any(|branch| {
-        branch.zones.contains(ZoneType::Graveyard)
-            && !branch.single_target
-            && branch.controlled_by.is_any()
-            && accepts_side(branch.owned_by, own)
-    })
-}
-
-// A side preference is fixed only when all populated branches agree.
 fn target_side(spec: Option<&TargetSpec>) -> Option<bool> {
-    let mut actors = spec?.branches().flat_map(|branch| {
-        let object_side = if branch.controlled_by.is_any() {
-            branch.owned_by
-        } else {
-            branch.controlled_by
-        };
-        [
-            branch.players,
-            (!branch.zones.is_empty() || branch.abilities).then_some(object_side),
-        ]
-        .into_iter()
-        .flatten()
-    });
-    let actor = actors.next()?;
-    (!actor.is_any() && actors.all(|other| other == actor)).then_some(actor == Actor::You)
+    spec?.preferred_actor().map(|actor| actor == Actor::You)
 }
 
 pub(super) fn uncertain_target(board: &Board<'_>, id: i32, known_side: bool) -> f32 {
@@ -1057,40 +1030,35 @@ pub(super) fn uncertain_target(board: &Board<'_>, id: i32, known_side: bool) -> 
     }
 }
 
-fn accepts(spec: &TargetSpec, permanent: &PermanentData, own: bool, owned: bool) -> bool {
-    spec.branches().any(|branch| {
-        branch.zones.contains(ZoneType::Battlefield)
-            && !branch.single_target
-            && accepts_side(branch.controlled_by, own)
-            && accepts_side(branch.owned_by, owned)
-            && predicate(permanent, &branch.predicate)
-    })
+fn accepts(spec: &TargetSpec, permanent: &PermanentData, agent: i32) -> bool {
+    spec.permanent_predicates(
+        PlayerId(agent as usize),
+        PlayerId(permanent.controller_id as usize),
+        PlayerId(permanent.owner_id as usize),
+    )
+    .any(|rule| predicate(permanent, rule))
 }
 
 fn accepts_stack(spec: Option<&TargetSpec>, stack: &StackObjectData, agent: i32) -> bool {
     spec.is_some_and(|spec| {
-        spec.branches().any(|branch| {
-            let controlled = stack.controller_id == agent;
-            if (branch.single_target && stack.targets.len() != 1)
-                || !accepts_side(branch.controlled_by, controlled)
-            {
-                return false;
-            }
-            if stack.kind != StackObjectKindData::Spell {
-                return branch.abilities && branch.owned_by.is_any();
-            }
-            branch.zones.contains(ZoneType::Stack)
-                && stack.spell.as_ref().is_some_and(|spell| {
-                    accepts_side(branch.owned_by, spell.owner_id == agent)
-                        && predicate_truth(&branch.predicate, &|rule| {
-                            observed_predicate_atoms(
-                                rule,
-                                &spell.characteristics,
-                                None,
-                                stack.effective_mana_value(),
-                            )
-                        })
-                        .unwrap_or(true)
+        let you = PlayerId(agent as usize);
+        let controller = PlayerId(stack.controller_id as usize);
+        let targets = stack.targets.len();
+        if stack.kind != StackObjectKindData::Spell {
+            return spec.admits_ability(you, controller, targets);
+        }
+        stack.spell.as_ref().is_some_and(|spell| {
+            spec.spell_predicates(you, controller, PlayerId(spell.owner_id as usize), targets)
+                .any(|rule| {
+                    predicate_truth(rule, &|rule| {
+                        observed_predicate_atoms(
+                            rule,
+                            &spell.characteristics,
+                            None,
+                            stack.effective_mana_value(),
+                        )
+                    })
+                    .unwrap_or(true)
                 })
         })
     })

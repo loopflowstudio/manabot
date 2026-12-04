@@ -4419,41 +4419,30 @@ impl Game {
             }
             Target::Player(player) => spec.matches_player(controller, player),
             Target::StackSpell(object) => self.spell_on_stack(object).is_some_and(|spell| {
-                spec.branches().any(|branch| {
-                    branch.zones.contains(ZoneType::Stack)
-                        && (!branch.single_target || spell.targets.len() == 1)
-                        && branch.controlled_by.includes(controller, spell.controller)
-                        && branch
-                            .owned_by
-                            .includes(controller, self.state[object].owner)
-                        && (branch.predicate.is_default()
-                            || self.object_matches_predicate(object, &branch.predicate, asker))
+                spec.spell_predicates(
+                    controller,
+                    spell.controller,
+                    self.state[object].owner,
+                    spell.targets.len(),
+                )
+                .any(|predicate| {
+                    predicate.is_default()
+                        || self.object_matches_predicate(object, predicate, asker)
                 })
             }),
             Target::StackAbility(_) => self.stack_index_of(target).is_some_and(|index| {
                 let ability = &self.state.stack_objects[index];
-                spec.branches().any(|branch| {
-                    branch.abilities
-                        && (!branch.single_target || ability.targets().len() == 1)
-                        && branch
-                            .controlled_by
-                            .includes(controller, ability.controller())
-                        && branch.owned_by.is_any()
-                })
+                spec.admits_ability(controller, ability.controller(), ability.targets().len())
             }),
             Target::GraveyardCard(object) => {
                 self.state.card_of(object).is_some()
                     && self.state.zones.zone_of(object) == Some(ZoneType::Graveyard)
-                    && spec.branches().any(|branch| {
-                        branch.zones.contains(ZoneType::Graveyard)
-                            && !branch.single_target
-                            && branch.controlled_by.is_any()
-                            && branch
-                                .owned_by
-                                .includes(controller, self.state[object].owner)
-                            && (branch.predicate.is_default()
-                                || self.object_matches_predicate(object, &branch.predicate, asker))
-                    })
+                    && spec
+                        .graveyard_predicates(controller, self.state[object].owner)
+                        .any(|predicate| {
+                            predicate.is_default()
+                                || self.object_matches_predicate(object, predicate, asker)
+                        })
             }
         }
     }
@@ -4579,17 +4568,13 @@ impl Game {
         let Some(permanent) = self.state.permanents[id].as_ref() else {
             return false;
         };
-        spec.branches().any(|branch| {
-            branch.zones.contains(ZoneType::Battlefield)
-                && !branch.single_target
-                && branch
-                    .controlled_by
-                    .includes(controller, permanent.controller)
-                && branch
-                    .owned_by
-                    .includes(controller, self.state[permanent.object].owner)
-                && (branch.predicate.is_default()
-                    || self.permanent_matches_predicate(id, &branch.predicate, asker))
+        spec.permanent_predicates(
+            controller,
+            permanent.controller,
+            self.state[permanent.object].owner,
+        )
+        .any(|predicate| {
+            predicate.is_default() || self.permanent_matches_predicate(id, predicate, asker)
         })
     }
 

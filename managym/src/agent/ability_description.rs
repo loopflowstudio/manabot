@@ -1254,22 +1254,20 @@ fn target_description(spec: &TargetSpec) -> String {
     }
     let mut choices = Vec::new();
     for branch in spec.branches() {
-        if !branch.single_target {
-            if let Some(actor) = branch.players {
-                choices.push(
-                    match actor {
-                        Actor::You => "you",
-                        Actor::Opponent => "opponent",
-                        Actor::AnyPlayer => "player",
-                    }
-                    .into(),
-                );
-            }
+        if let Some(actor) = branch.player_selector() {
+            choices.push(
+                match actor {
+                    Actor::You => "you",
+                    Actor::Opponent => "opponent",
+                    Actor::AnyPlayer => "player",
+                }
+                .into(),
+            );
         }
-        let spells = branch.zones.contains(ZoneType::Stack);
-        let permanents = branch.zones.contains(ZoneType::Battlefield) && !branch.single_target;
-        let graveyard = branch.zones.contains(ZoneType::Graveyard) && !branch.single_target;
-        let abilities = branch.abilities && branch.owned_by.is_any();
+        let spells = branch.targets_zone(ZoneType::Stack);
+        let permanents = branch.targets_zone(ZoneType::Battlefield);
+        let graveyard = branch.targets_zone(ZoneType::Graveyard);
+        let abilities = branch.targets_abilities();
         let controlled = match branch.controlled_by {
             Actor::You => " you control",
             Actor::Opponent => " an opponent controls",
@@ -1314,7 +1312,7 @@ fn target_description(spec: &TargetSpec) -> String {
             };
             choices.push(format!("{permanent}{controlled}{owned}{zone}"));
         }
-        if graveyard && branch.controlled_by.is_any() {
+        if graveyard {
             let card = predicate_description(&branch.predicate, "card");
             let zone = match branch.owned_by {
                 Actor::You => " in your graveyard",

@@ -3286,28 +3286,114 @@ impl TargetSpec {
         std::iter::once(self).chain(&self.any_of)
     }
 
-    pub fn accepts_players(&self) -> bool {
-        self.branches()
-            .any(|branch| branch.players.is_some() && !branch.single_target)
+    /// The player selector of this branch.
+    pub fn player_selector(&self) -> Option<Actor> {
+        self.players.filter(|_| !self.single_target)
     }
 
-    pub fn matches_player(&self, controller: PlayerId, player: PlayerId) -> bool {
-        self.branches().any(|branch| {
-            !branch.single_target
-                && branch
-                    .players
-                    .is_some_and(|actor| actor.includes(controller, player))
-        })
+    pub fn accepts_players(&self) -> bool {
+        self.branches()
+            .any(|branch| branch.player_selector().is_some())
+    }
+
+    pub fn matches_player(&self, you: PlayerId, player: PlayerId) -> bool {
+        self.branches()
+            .filter_map(Self::player_selector)
+            .any(|actor| actor.includes(you, player))
+    }
+
+    /// Whether this branch can target an object in the zone. Stack names spells.
+    pub fn targets_zone(&self, zone: ZoneType) -> bool {
+        self.zones.contains(zone)
+            && (zone == ZoneType::Stack || !self.single_target)
+            && (zone != ZoneType::Graveyard || self.controlled_by.is_any())
     }
 
     pub fn accepts_zone(&self, zone: ZoneType) -> bool {
-        self.branches().any(|branch| {
-            branch.zones.contains(zone) && (!branch.single_target || zone == ZoneType::Stack)
-        })
+        self.branches().any(|branch| branch.targets_zone(zone))
+    }
+
+    /// Whether this branch can target stack abilities, which have no owner.
+    pub fn targets_abilities(&self) -> bool {
+        self.abilities && self.owned_by.is_any()
     }
 
     pub fn accepts_abilities(&self) -> bool {
-        self.branches().any(|branch| branch.abilities)
+        self.branches().any(Self::targets_abilities)
+    }
+
+    pub fn permanent_predicates(
+        &self,
+        you: PlayerId,
+        controller: PlayerId,
+        owner: PlayerId,
+    ) -> impl Iterator<Item = &CardPredicate> {
+        self.branches()
+            .filter(move |branch| {
+                branch.targets_zone(ZoneType::Battlefield)
+                    && branch.controlled_by.includes(you, controller)
+                    && branch.owned_by.includes(you, owner)
+            })
+            .map(|branch| &branch.predicate)
+    }
+
+    pub fn graveyard_predicates(
+        &self,
+        you: PlayerId,
+        owner: PlayerId,
+    ) -> impl Iterator<Item = &CardPredicate> {
+        self.branches()
+            .filter(move |branch| {
+                branch.targets_zone(ZoneType::Graveyard) && branch.owned_by.includes(you, owner)
+            })
+            .map(|branch| &branch.predicate)
+    }
+
+    pub fn spell_predicates(
+        &self,
+        you: PlayerId,
+        controller: PlayerId,
+        owner: PlayerId,
+        targets: usize,
+    ) -> impl Iterator<Item = &CardPredicate> {
+        self.branches()
+            .filter(move |branch| {
+                branch.targets_zone(ZoneType::Stack)
+                    && branch.matches_stack_target_count(targets)
+                    && branch.controlled_by.includes(you, controller)
+                    && branch.owned_by.includes(you, owner)
+            })
+            .map(|branch| &branch.predicate)
+    }
+
+    pub fn admits_ability(&self, you: PlayerId, controller: PlayerId, targets: usize) -> bool {
+        self.branches().any(|branch| {
+            branch.targets_abilities()
+                && branch.matches_stack_target_count(targets)
+                && branch.controlled_by.includes(you, controller)
+        })
+    }
+
+    fn matches_stack_target_count(&self, targets: usize) -> bool {
+        !self.single_target || targets == 1
+    }
+
+    /// The shared actor across target kinds, preferring control for objects.
+    pub fn preferred_actor(&self) -> Option<Actor> {
+        let mut actors = self.branches().flat_map(|branch| {
+            let object_side = if branch.controlled_by.is_any() {
+                branch.owned_by
+            } else {
+                branch.controlled_by
+            };
+            let has_objects = branch.zones.iter().any(|zone| branch.targets_zone(zone))
+                || branch.targets_abilities();
+            [branch.player_selector(), has_objects.then_some(object_side)]
+                .into_iter()
+                .flatten()
+        });
+        let actor = actors.next()?;
+        (!actor.is_any() && actors.all(|other| other == actor)).then_some(actor)
     }
 
     pub fn is_battlefield_only(&self) -> bool {

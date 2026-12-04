@@ -21,3 +21,10 @@ passes would leave the first pass unable to compile.
 Use the same clause-level player selector for targeting and Aura attachment.
 The Aura keeps its existing attachment protection check when entering or
 already attached.
+
+## 4. Branch descriptions and admission queries
+
+Keep each branch together in the formatter so combined phrases such as
+"spell or permanent" survive. The formatter uses branch-level queries for
+the eligible kinds and reads the target count for wording. The legality
+queries apply the same kind rules to the candidate's observed or live data.

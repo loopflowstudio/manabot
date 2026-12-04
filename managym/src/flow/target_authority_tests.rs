@@ -277,6 +277,23 @@ fn player_and_graveyard_targets_preserve_scope_and_order() {
 }
 
 #[test]
+fn single_target_graveyard_branch_admits_nothing() {
+    let (mut game, _, ogre, _, _) = fixture();
+    let you = PlayerId(0);
+    let target = Target::GraveyardCard(game.move_object(ogre, ZoneType::Graveyard));
+    let graveyard = TargetSpec::graveyard_card(CardPredicate::creature());
+    assert_eq!(game.legal_targets_for_spec(&graveyard, you), vec![target]);
+
+    let spec = TargetSpec {
+        single_target: true,
+        ..graveyard
+    };
+    assert!(game.target_candidates(&spec, you).is_empty());
+    assert!(game.legal_targets_for_spec(&spec, you).is_empty());
+    assert!(!game.test_target_is_legal(target, &spec, you));
+}
+
+#[test]
 fn cross_zone_targets_distinguish_owner_and_controller_without_duplicate_offers() {
     let (mut game, _, buried, permanent, _) = fixture();
     let you = PlayerId(0);

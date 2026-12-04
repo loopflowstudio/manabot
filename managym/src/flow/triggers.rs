@@ -1095,12 +1095,11 @@ impl Game {
             candidates.extend(seats.into_iter().map(Target::Player));
         }
         for owner in seats {
-            if target_spec.branches().any(|branch| {
-                branch.zones.contains(ZoneType::Graveyard)
-                    && !branch.single_target
-                    && branch.controlled_by.is_any()
-                    && branch.owned_by.includes(controller, owner)
-            }) {
+            if target_spec
+                .graveyard_predicates(controller, owner)
+                .next()
+                .is_some()
+            {
                 candidates.extend(
                     self.state
                         .zones
