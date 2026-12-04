@@ -41,3 +41,27 @@ batch through the random selection path used by Curse-Marring Demon and
 Getaway Barrel. The Academy openings retain main's Commands, which match
 the FRA branch's Commands. The active receipts use the combined catalog.
 The FRA review notes are archived in `.lf/scratch/mtg-716-review`.
+
+## MTG-726 kickoff assumptions (reversible)
+
+- **`StaticAbility::Foretell(ManaCost)` stays separate from `PlayPermission`.**
+  Foretell from hand is a special action (`Action::Foretell`), and hidden-slot
+  determinization (`possible_worlds.rs`, `selection_sampling.rs`,
+  `known_decklist.rs`) queries `card.foretell()`. Once foretold, the exile cast
+  permission is a unified `PlayPermission` with `PlayCost::Foretell` so swapped
+  printings keep their own foretell cost.
+- **`Effect::MayCast(CastWindow)` stays as the resolution-time cast verb**,
+  sharing `LeaveStack` with `PlayPermission`.
+- **`Effect::ExileLinked` keeps its exile-choice verb** (`Decision::ExileLinked`
+  and `obligation::EXILE_LINKED`), replacing `LinkedGrant` with
+  `Box<PlayPermission>`.
+- **Iroh, Grand Lotus uses two `StaticAbility::PlayPermission`s** (Lesson `{1}`
+  and non-Lesson normal cost), removing `GraveyardSpellsHaveFlashback` and
+  `granted_flashback_cost` without a one-card conditional cost variant.
+- **`NoMaximumHandSize` stays separate from `Modification::MaxHandSize(Set | Adjust)`**
+  to keep `player::NO_MAXIMUM_HAND_SIZE` intact while unifying
+  `StaticAbility::SetMaxHandSize` and `Modification::ModifyMaxHandSize`.
+- **Wire / public API surfaces stay unchanged** (`CastPermissionData`,
+  `protocol/*.schema.json`, `managym.CastPermission`, Academy UI,
+  `actions.play_route` codes `1..12`), projected from the unified types.
+
