@@ -192,6 +192,19 @@ Record and verify these multi-card interactions in `managym/cards/tests/cards/vo
 
 ---
 
+## Review targets
+
+Concept review at 8ff4dd470 (`scratch/concept-review.html`): all four mechanisms (damage dealt this turn, `AttackingYou`, `LibraryEnd::{FromTop, BottomRandom}`, `CounterUnlessPays { cost, exile }` with `{X}`) match CR and prior art, each with a directed test; the replaced `PlaceTargetInLibrary` path is deleted. All six slices are done and the handoff checks at 8f62a616a are current. Every target is met; no `Fix here` finding.
+
+## Deferred findings
+
+- **F1 — File Task:** collapse `Effect::LookAndSelect` (11 cards) into `SelectCards` + `Move(Unselected, BottomRandom|Bottom)`, deleting the variant, its decision, the `bottom(random_order)` bridge in `flow/decision.rs` and the sequential battlefield loop. Needs a declared pinned-pilot break (`scripts/pinned_pilot.py record --reason`) and a check that `SelectCards` keeps `reveal` hidden-information behavior. It is a simplification, not a bug: the two `to_battlefield` cards place at most one card. Slice 2 kept `random_order` only as staging, not as the settled shape.
+- **F2 — File Task:** the heuristic's `counter_tax` (`agent/heuristic/knowledge.rs`) reads Syncopate's `{X}` as 0, so `impact.rs::stack_target` treats it as a hard counter. Fix: carry the announced X into target scoring and evaluate the tax with `PaymentCost::with_x`. This changes the heuristic's input shape (`ContinuationFrame` has no announced X).
+- **F3 — Drop:** `Decision::OrderLibrary.end` can hold `FromTop`/`BottomRandom` but never does. Narrowing it would change a serialized snapshot spelling.
+- **F4 — Drop:** `PaymentProgress.exiles_countered` beside `counters_on_decline` keeps old suspended payments loading. Merge them only if another decline destination appears.
+- **F5 — Drop:** discover/cascade keep their own random-bottom helper, and the two per-owner grouping loops are near-duplicates. Fold them in with F1.
+- **CI check:** Slice 2 measured the `tla` card root at 422 s wall time locally (build included). CI's per-test 5-minute nextest limit is the check that matters; it was not rerun here.
+
 ## Handoff verification record
 
 *(Populated by `card-implement` and updated on fixes / `compress` with tested commit SHA and command results.)*
