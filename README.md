@@ -421,7 +421,7 @@ support and collector API migrations. The historical
 
 ## Experiment data
 
-Every number above traces to a report in [experiments/](experiments/README.md)
+Every number above traces to a report in [experiments/reports/](experiments/reports/)
 and the files behind it. Reports are in git; the result files are not.
 [`experiments/data.manifest.json`](experiments/data.manifest.json) records
 each file's path, size and SHA-256, and the bytes live once per digest in the

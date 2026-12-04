@@ -46,21 +46,18 @@ def test_guides_are_routed_bounded_and_linked() -> None:
     root = (ROOT / ROOT_GUIDE).read_text()
     assert root.startswith("## Subsystem guides\n\n")
     routing = root.split("\n\n", 2)[1].splitlines()
-    routed: list[Path] = []
-    for instruction in routing:
-        match = re.fullmatch(
-            r"- Before working under `([^`]+/)`, read `\1AGENTS\.md`\.", instruction
-        )
-        assert match, instruction
-        routed.append(Path(match[1]) / ROOT_GUIDE)
-    assert len(routed) == len(set(routed)), "Duplicate guide in the routing table"
-    assert set(routed) == guides - {ROOT_GUIDE}
+    expected = [
+        f"- Before working under `{guide.parent}/`, read `{guide}`."
+        for guide in guides - {ROOT_GUIDE}
+    ]
+    assert sorted(routing) == sorted(expected)
 
 
 @pytest.mark.parametrize(
     ("path", "headings"),
     (
         (ROOT_GUIDE, {"Commands"}),
+        (Path("managym/AGENTS.md"), {"Rust commands and bindings"}),
         (
             Path("manabot/RESEARCH.md"),
             {
@@ -95,8 +92,7 @@ def test_experiment_ledger_schema_and_reports() -> None:
                 f"{line}: empty or padded field"
             )
             recorded, lever_id, area, verdict, _, _, report = cells
-            assert re.fullmatch(r"[0-9]{4}-[0-9]{2}-[0-9]{2}", recorded), line
-            date.fromisoformat(recorded)
+            assert date.fromisoformat(recorded).isoformat() == recorded, line
             assert lever_id not in ids, f"{line}: duplicate id {lever_id}"
             ids.add(lever_id)
             assert area in areas, f"{line}: unknown area {area}"

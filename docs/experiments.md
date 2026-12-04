@@ -10,13 +10,9 @@ on the record whichever way it goes. Experiments serve two goals:
 
 Most runs are exploratory. One that will be cited as a finding also commits its
 question, method and cost cap to git before it runs, and decides what the result
-means after reading it. This guide covers how a question becomes a report, what
-makes a result count, how a result becomes a decision, and the tools that
-declare and execute a comparison. The
-[research program](../manabot/RESEARCH.md) says which questions are open; the
-[experiment ledger](../experiments/ledger.tsv) records where every tested lever
-stands now; and [`experiments/README.md`](../experiments/README.md) lists active
-modules and data.
+means after reading it. The [research program](../manabot/RESEARCH.md) names
+open questions. The [experiment directory](../experiments/README.md) lists
+active modules and data.
 
 - [What an experiment is](#what-an-experiment-is)
 - [How a claim gets made](#how-a-claim-gets-made)
@@ -183,9 +179,8 @@ hand. The report's job is to make that easy:
 
 - **Adopt wins in the default.** Change the shared configuration when every
   recipe can inherit the improvement. For a gain specific to a workload or
-  backend, update the default for that regime. Use the experiment ledger's
-  `deferred` verdict for a measured win still outside the default. To
-  reproduce a historical recipe, check out the commit that ran it.
+  backend, update the default for that regime. To reproduce a historical
+  recipe, check out the commit that ran it.
 
 What stays fixed after the run is the evidence, not the reading of it. Source,
 decks, seeds, bounds and retained data are never changed to fit a conclusion,
@@ -193,10 +188,9 @@ and refutations stay on the record, dated.
 
 ## Experiment ledger
 
-[`experiments/ledger.tsv`](../experiments/ledger.tsv) is the scannable record of
-every tested lever and where it stands now. Check it before proposing a new
-experiment so you do not re-test a lever already refuted in the same regime or
-overlook a measured win that has not yet been integrated:
+Before proposing a trial, check the lever's current verdict and the regime it
+was tested in. To find rejected and deferred levers in the
+[experiment ledger](../experiments/ledger.tsv), run
 
 ```sh
 rg '\t(rejected|deferred)\t' experiments/ledger.tsv | cut -f2,4,6
@@ -229,10 +223,8 @@ Each tab-separated row has seven columns: `date`, `id`, `area`, `verdict`,
 - **`report`** points to a repository path (`experiments/reports/...`) or to
   an open pull request (`PR #<n>`).
 
-Keep the **experiment ledger** (`experiments/ledger.tsv`, one row per tested
-lever across all areas) distinct from the **recipe promotion history**
-([`manabot/recipes/tla_trophy.md`](../manabot/recipes/tla_trophy.md), which
-tracks versioned standing TLA recipes, frozen control cohorts, and guards).
+For the settings each TLA recipe adopted, its frozen controls and its guards,
+see the [recipe promotion history](../manabot/recipes/tla_trophy.md).
 
 ## A worked example
 

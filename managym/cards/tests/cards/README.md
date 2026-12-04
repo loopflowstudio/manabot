@@ -132,7 +132,7 @@ Register genuine runtime-only symbols in `runtime_tokens()`
 (`managym/src/agent/record_vocabulary.rs`).
 Use catalog values for incidental witness data.
 
-After [rebuilding the native extension](../../../../AGENTS.md#commands), run
+After [rebuilding the native extension](../../../AGENTS.md#rust-commands-and-bindings), run
 the admission checks for dense facts, v11 facts and shared effects.
 
 ```sh

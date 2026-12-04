@@ -2,10 +2,8 @@
 
 How to develop in this repository: commands, required checks, CI, releases,
 the clean-machine play proof, and where retained evidence lives. Repo-wide
-conventions and the routing table to directory-scoped guides live in
-[AGENTS.md](../AGENTS.md) (each guide has a sibling `CLAUDE.md -> AGENTS.md`
-symlink; package `README.md` files explain how a subsystem works). Test-resource
-rules are in [TESTING.md](../TESTING.md).
+conventions and links to subsystem guides live in [AGENTS.md](../AGENTS.md).
+Test-resource rules are in [TESTING.md](../TESTING.md).
 
 - [Environment and commands](#environment-and-commands)
 - [Validation by change area](#validation-by-change-area)
@@ -32,7 +30,7 @@ interpreters are outside the supported contract.
 
 Every Python command runs through uv (`uv run ...`). `uv sync` builds the local
 engine extension. After changing Rust, rebuild the wheel from `managym/` and
-replace the `.so` atomically. [Extension rebuild instructions](../AGENTS.md#commands)
+replace the `.so` atomically. [Extension rebuild instructions](../managym/AGENTS.md#rust-commands-and-bindings)
 
 - `./scripts/play` installs the locked play runtime and starts backend and
   frontend; it is the only clean-machine-certified play command.
@@ -139,9 +137,8 @@ uv run --no-project python "$HOOK" status --json  # machine-readable status and 
 ### Verify a diff locally
 
 From the repository root, preview or run the focused checks for the current
-diff. Install `cargo-nextest`, then prepare the checkout once. Python checks
-build and install their own dev extension, so this sync leaves the release
-engine build out:
+diff. Install `cargo-nextest`, then prepare the checkout once. The verifier
+builds the dev extension when needed, so this sync skips the release build.
 
 ```bash
 uv sync --locked --python 3.13 --extra dev --extra artifacts --extra play --no-install-package managym
@@ -190,10 +187,11 @@ example must report a pass. The footprint example and allocation binary must
 pass their named tests. Cargo metadata identifies tested examples and their
 features for both CI and local checks.
 
-**Python checks** follow Rust checks. Even for a Python-only diff, Maturin
-builds a dev wheel from `managym/` with the root uv project so Cargo sees the
-workspace configuration and embedded data. The runner atomically installs the
-extension before starting pytest from the repository root.
+**Python checks** follow Rust checks. The context, CI selection, release and
+verifier tests can run without building the engine. When other Python tests
+are selected, Maturin builds a dev wheel from `managym/` with the root uv
+project so Cargo sees the workspace configuration and embedded data. The runner
+atomically installs the extension before starting pytest from the repository root.
 
 **The receipt** at `.cache/verify-plan.json` records the resolved base and head,
 Git-visible checkout digest, plan, executed commands, result and elapsed time.
@@ -404,26 +402,19 @@ It uses real compilation/discovery and checks iteration, delivery and experiment
 review boundaries without launching agents, games or training. The
 [work boundaries](workflows.md) document defaults and migration limits.
 
-**Context guides, research and experiment ledger.** Subsystem rules belong in
-the deepest `AGENTS.md` guide covering the code they constrain (with a sibling
-`CLAUDE.md -> AGENTS.md` symlink and an entry in root `AGENTS.md`'s routing
-table). After editing any `AGENTS.md`, `CLAUDE.md`, `experiments/ledger.tsv`,
-or `manabot/RESEARCH.md`, verify the diff or run the suite directly.
+**Context guides, research and experiment ledger.** Put each rule in the
+deepest guide covering its code. List each scoped guide in the root routing
+table and give every guide a sibling `CLAUDE.md -> AGENTS.md` symlink. Keep
+root within 18,000 bytes and each scoped guide within 23,000 bytes. Split a
+guide by directory as it approaches its limit.
+
+For guide, symlink, ledger and research edits, the diff verifier selects the
+test below. It checks guide sizes, routes, symlinks, linked headings, ledger
+fields and report paths. Release archives exclude the guides, symlinks and ledger.
 
 ```bash
-uv run --no-sync python scripts/verify_plan.py plan
-uv run --no-default-groups --group play-runtime --extra dev pytest \
-  tests/infra/test_context_docs.py -q
+uv run --no-sync python -m pytest tests/infra/test_context_docs.py -q
 ```
-
-`scripts/verify_plan.py` routes those paths to `tests/infra/test_context_docs.py`
-and CI selects only `Python unit`. The test enforces 18,000 bytes for root
-`AGENTS.md` and 23,000 bytes per scoped guide. Split a scoped guide by
-directory when it nears its limit. The test checks the routing table and
-`CLAUDE.md -> AGENTS.md` symlinks, guards linked headings in root
-`AGENTS.md` and `manabot/RESEARCH.md`, and validates the ledger schema
-and live report paths. Release archives exclude the ledger, `AGENTS.md`
-and `CLAUDE.md` (`tests/infra/test_release.py`).
 
 **New Python test modules.** Basenames must be unique across unpackaged test
 directories. Collect new modules with the existing tests of their CI invocation
@@ -477,7 +468,7 @@ Run the Rust commands in `managym/` so Cargo picks up the workspace configuratio
 
 Rebuild and atomically install the native extension to check the current
 catalog, then run the Python commands from the repository root.
-[Extension rebuild instructions](../AGENTS.md#commands)
+[Extension rebuild instructions](../managym/AGENTS.md#rust-commands-and-bindings)
 
 ```bash
 uv run --extra dev pytest tests/semantic/test_text_observation.py -k "label or every_observed_field" -q

@@ -1,12 +1,7 @@
 # experiments/
 
-One experiment = one module and one report: `<name>.py` here, `reports/<name>.md`
-for what it showed, and one row per tested lever in [`ledger.tsv`](ledger.tsv).
+Each experiment pairs `<name>.py` with [`reports/<name>.md`](reports/).
 Raw data lives in `data/`.
-
-Experiments produce knowledge for future trials and move the standing recipe
-forward. Capture what each trial showed in its report and the ledger. Integrate
-verified wins into the applicable default.
 
 The [Haiku versus MTG-183 evaluation](reports/haiku-mtg183.md) reports a completed
 100-game hosted-model comparison, with full evidence in the experiment cache.
@@ -22,6 +17,15 @@ nothing on main reads one as a regime
 ([saved regimes](../docs/training.md#saved-regimes)). `tla_frontier.py` reads
 the deck corpus (`deck_source`) of its record and states every other setting
 itself.
+
+## Experiment ledger
+
+Check [`ledger.tsv`](ledger.tsv) before designing a trial. Record what future
+experiments can learn in the report and update one ledger row per tested lever.
+Move the standing recipe forward by integrating verified wins into the applicable
+default. The [ledger guide](../docs/experiments.md#experiment-ledger) explains
+the verdicts and how to look up earlier results. The [TLA recipe promotion
+history](../manabot/recipes/tla_trophy.md) records which settings each version adopted.
 
 ## Etude experiment files
 
@@ -206,20 +210,3 @@ at the source each run pinned; ac601834d is the last revision carrying them.
 7. **Protect the instrument.** Engine determinism, throughput, state
    injection, and search primitives are what make experiments cheap —
    changes that break them are failing changes regardless of green tests.
-8. **Close the loop in the ledger and the default.** Every completed experiment
-   records its tested levers in [`ledger.tsv`](ledger.tsv) so later work builds
-   on it. Integrate verified wins into the applicable default and mark any
-   measured win still outside the default as `deferred`.
-
-## Experiment ledger
-
-Check [`ledger.tsv`](ledger.tsv) for earlier results before designing a trial
-or performance pass.
-
-```sh
-rg -n "\t(rejected|deferred)\t" experiments/ledger.tsv
-```
-
-Append new levers and update existing rows in place when their standing
-changes. See the [ledger schema and verdicts](../docs/experiments.md#experiment-ledger)
-and the [TLA recipe promotion history](../manabot/recipes/tla_trophy.md).
