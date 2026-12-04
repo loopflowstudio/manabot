@@ -3222,3 +3222,220 @@ mod storied {
         }
     }
 }
+
+mod attack_tax {
+    use crate::support::{
+        game::{clear_summoning_sickness, five_color_unfunded_setup, set_counters, Scenario},
+        play::pass_until,
+    };
+    use managym::{
+        agent::action::{Action, ActionSpaceKind},
+        flow::combat::AttackTarget,
+        state::{
+            game_object::{PermanentId, PlayerId},
+            permanent::CounterKind,
+        },
+    };
+
+    pub(super) const CHANDRA: &str = "Chandra, Chill of Compliance";
+
+    pub(super) fn setup(dain: &str, story: bool) -> Scenario {
+        let mut s = five_color_unfunded_setup(&[
+            dain,
+            CHANDRA,
+            "Gray Ogre",
+            "Juggernaut",
+            "Llanowar Elves",
+        ]);
+        s.force_permanent_on_battlefield(1, dain);
+        s.game_mut().state.players[1].enduring_story = story;
+        s
+    }
+
+    pub(super) fn attacker(s: &mut Scenario, name: &str) -> PermanentId {
+        let id = s.force_permanent_on_battlefield(0, name);
+        clear_summoning_sickness(s, id);
+        id
+    }
+
+    pub(super) fn walker(s: &mut Scenario) -> PermanentId {
+        let id = s.force_permanent_on_battlefield(1, CHANDRA);
+        set_counters(s, id, CounterKind::Loyalty, 3);
+        id
+    }
+
+    /// The attacks offered to the creature now asked, `None` for declining.
+    pub(super) fn offers(s: &Scenario) -> Vec<Option<AttackTarget>> {
+        s.action_space()
+            .actions
+            .iter()
+            .filter_map(|action| match action {
+                Action::DeclareAttacker { attack, .. } => Some(*attack),
+                _ => None,
+            })
+            .collect()
+    }
+
+    pub(super) fn declare(s: &mut Scenario, attack: Option<AttackTarget>) {
+        let index = offers(s)
+            .iter()
+            .position(|offer| *offer == attack)
+            .expect("offered attack");
+        s.step_action(index);
+    }
+
+    pub(super) fn to_declaration(s: &mut Scenario) {
+        s.game_mut().scenario_refresh_priority().unwrap();
+        pass_until(s, ActionSpaceKind::DeclareAttacker);
+    }
+
+    pub(super) fn attackers(s: &Scenario) -> Vec<PermanentId> {
+        s.game()
+            .state
+            .combat
+            .as_ref()
+            .map(|combat| combat.attackers().collect())
+            .unwrap_or_default()
+    }
+
+    pub(super) const PLAYER: Option<AttackTarget> = Some(AttackTarget::Player(PlayerId(1)));
+}
+
+/// Player 1 controls Dáin, with or without an enduring story.
+fn dain_board(story: bool) -> crate::support::game::Scenario {
+    attack_tax::setup("Dáin, Lord of the Iron Hills", story)
+}
+
+/// Dáin taxes nothing until its controller has an enduring story; then
+/// each creature attacking that player costs {1}, every attack offered
+/// keeps the declaration's total payable, and the total is paid after
+/// the last creature answers (CR 508.1h).
+#[test]
+fn dain_taxes_attacks_on_its_controller_once_storied() {
+    let mut s = dain_board(false);
+    attack_tax::attacker(&mut s, "Gray Ogre");
+    attack_tax::to_declaration(&mut s);
+    assert_eq!(
+        attack_tax::offers(&s),
+        vec![attack_tax::PLAYER, None],
+        "dormant without a story"
+    );
+
+    let mut s = dain_board(true);
+    let ogres = [
+        attack_tax::attacker(&mut s, "Gray Ogre"),
+        attack_tax::attacker(&mut s, "Gray Ogre"),
+    ];
+    let plains = s.force_permanent_on_battlefield(0, "Plains");
+    attack_tax::to_declaration(&mut s);
+    assert_eq!(
+        attack_tax::offers(&s),
+        vec![attack_tax::PLAYER, None],
+        "one {{1}} is payable"
+    );
+    attack_tax::declare(&mut s, attack_tax::PLAYER);
+    assert_eq!(
+        attack_tax::offers(&s),
+        vec![None],
+        "one land can't pay for a second attacker, so the decline is forced"
+    );
+    attack_tax::declare(&mut s, None);
+    assert_eq!(s.action_space().kind, ActionSpaceKind::PayOrNot);
+    assert_eq!(
+        attack_tax::attackers(&s),
+        vec![ogres[1]],
+        "first asked attacks"
+    );
+    assert!(!s
+        .action_space()
+        .actions
+        .iter()
+        .any(|action| matches!(action, managym::agent::action::Action::Decline { .. })));
+
+    let pending = s.game().clone();
+    let mut fork = s.game().clone();
+    fork.step(0).unwrap();
+    s.step_action(0);
+    assert_eq!(
+        fork.action_space().map(|space| space.actions.clone()),
+        s.game().action_space().map(|space| space.actions.clone()),
+        "a fork mid-payment reproduces the next offers"
+    );
+    assert!(
+        crate::support::inspect::tapped(&s, plains),
+        "the tax tapped the Plains"
+    );
+    s.advance_to_active_step(0, StepKind::PostcombatMain);
+    s.assert_life(1, 18);
+    assert!(pending.state.combat.as_ref().unwrap().attack_tax_charged);
+}
+
+/// CR 508.1d: paying is never required by an attack requirement, so a
+/// creature that attacks each combat may stay home rather than pay, but
+/// must still attack an untaxed planeswalker if able (CR 506.2).
+#[test]
+fn dain_exempts_must_attack_but_spares_planeswalkers() {
+    let mut s = dain_board(true);
+    attack_tax::attacker(&mut s, "Juggernaut");
+    s.force_permanent_on_battlefield(0, "Plains");
+    attack_tax::to_declaration(&mut s);
+    assert_eq!(
+        attack_tax::offers(&s),
+        vec![attack_tax::PLAYER, None],
+        "Juggernaut may decline the tax"
+    );
+    attack_tax::declare(&mut s, None);
+    s.advance_to_active_step(0, StepKind::PostcombatMain);
+    s.assert_life(1, 20);
+
+    let mut s = dain_board(true);
+    attack_tax::attacker(&mut s, "Juggernaut");
+    s.force_permanent_on_battlefield(0, "Plains");
+    let chandra = attack_tax::walker(&mut s);
+    let chandra_object = s.game().permanent_object(chandra).unwrap();
+    attack_tax::to_declaration(&mut s);
+    assert_eq!(
+        attack_tax::offers(&s),
+        vec![
+            attack_tax::PLAYER,
+            Some(managym::flow::combat::AttackTarget::Permanent(
+                chandra_object
+            ))
+        ],
+        "the untaxed planeswalker keeps the requirement"
+    );
+}
+
+/// A creature without vigilance taps as it attacks (CR 508.1f), before
+/// the tax is paid, so Llanowar Elves can't pay its own way; a second
+/// Elves can pay for the first.
+#[test]
+fn dain_tax_cant_be_paid_by_the_attacker_tapping_for_mana() {
+    let mut s = dain_board(true);
+    attack_tax::attacker(&mut s, "Llanowar Elves");
+    attack_tax::attacker(&mut s, "Gray Ogre");
+    attack_tax::to_declaration(&mut s);
+    // The Ogre (asked first) can't be paid for by the Elves without the
+    // Elves staying home; the Elves alone can't pay for itself.
+    let first = attack_tax::offers(&s);
+    assert_eq!(first, vec![attack_tax::PLAYER, None]);
+    attack_tax::declare(&mut s, attack_tax::PLAYER);
+    assert_eq!(
+        attack_tax::offers(&s),
+        vec![None],
+        "the Elves must stay home to pay, so its declaration is forced"
+    );
+    attack_tax::declare(&mut s, None);
+    assert_eq!(s.action_space().kind, ActionSpaceKind::PayOrNot);
+    s.step_action(0);
+    assert_eq!(attack_tax::attackers(&s).len(), 1);
+
+    let mut s = dain_board(true);
+    attack_tax::attacker(&mut s, "Llanowar Elves");
+    attack_tax::to_declaration(&mut s);
+    assert_eq!(
+        attack_tax::offers(&s),
+        vec![None],
+        "a lone Elves has no affordable attack"
+    );
+}

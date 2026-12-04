@@ -503,6 +503,7 @@ impl<'a> ReferenceCensus<'a> {
             declined_attackers: _,   // vouched symmetry-breaking list for DeclareAttackers
             declined_blockers: _,    // vouched symmetry-breaking list for DeclareBlockers
             detached_declarers: _,   // already excluded from declaration candidates
+            attack_tax_charged: _,   // the pending payment is the decision itself
         } = combat;
         for &id in first_strikers {
             self.mark_permanent(id);

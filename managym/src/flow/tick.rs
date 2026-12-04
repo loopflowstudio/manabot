@@ -473,8 +473,15 @@ impl Game {
             }
             StepKind::DeclareAttackers => {
                 let active = self.active_player();
+                if self.state.combat.as_ref().is_some_and(|combat| {
+                    combat.attackers_to_declare.is_empty() && !combat.attack_tax_charged
+                }) && self.charge_attack_tax(active)
+                {
+                    return self.suspended_decision_action_space();
+                }
                 let combat = self.state.combat.get_or_insert_default();
                 let Some(attacker) = combat.attackers_to_declare.pop() else {
+                    combat.attack_tax_charged = false;
                     combat.declined_attackers.clear();
                     combat.detached_declarers.clear();
                     // CR 508.1 — Attack triggers fire once the whole batch of
@@ -612,7 +619,9 @@ impl Game {
                 attack: None,
             }]
         } else {
-            let mut targets = self.declaration_targets(active);
+            let mut targets = self
+                .declaration_targets(active)
+                .filter(|&target| self.attack_affordable(attacker, target));
             targets
                 .next()
                 .map(Some)

@@ -2286,6 +2286,13 @@ fn static_seen(ability: &StaticAbility) -> Witnessed {
             "tla",
             "platypus_bear_mills_two_and_attacks_once_a_lesson_is_in_your_graveyard",
         ),
+        StaticAbility::AttackTax { .. } => witnessed(
+            "StaticAbility::AttackTax",
+            Seen::Actions("attacks offered only while the total tax stays payable, then its payment"),
+            "Dáin, Lord of the Iron Hills",
+            "hob",
+            "dain_taxes_attacks_on_its_controller_once_storied",
+        ),
         StaticAbility::TriggersAdditionalTime(_) => witnessed(
             "StaticAbility::TriggersAdditionalTime",
             Seen::Via("each additional occurrence's stack row"),
@@ -2556,6 +2563,10 @@ fn static_witnesses() -> Vec<StaticAbility> {
             scope: StaticScope::This,
             rule: managym::state::card::CombatRule::AttacksDespiteDefender,
             condition: Some(Condition::YourTurn),
+        },
+        StaticAbility::AttackTax {
+            cost: ManaCost::parse("{1}"),
+            condition: Some(Condition::HasEnduringStory),
         },
         StaticAbility::SuppressEntersTriggers(CardPredicate::creature()),
         StaticAbility::TriggersAdditionalTime(AdditionalTriggers::of(CardPredicate::subtype(

@@ -30,6 +30,7 @@ pub(super) fn cards() -> Vec<CardDefinition> {
         thorin_oakenshield(),
         balin_loremaster(),
         bifur_melodic_rider(),
+        dain_lord_of_the_iron_hills(),
         most_decrepit_old_bird(),
         my_precious(),
         thranduil_sindarin_liege(),
@@ -2638,6 +2639,27 @@ fn balin_loremaster() -> CardDefinition {
                     vec![],
                 ])],
             )],
+            ..Default::default()
+        },
+    )
+}
+
+fn dain_lord_of_the_iron_hills() -> CardDefinition {
+    let text = format!("Vigilance\n{STORIED}\nAs long as you have an enduring story, creatures can't attack you unless their controller pays {{1}} for each of those creatures.");
+    storied_dwarf(
+        "hob.dain_lord_of_the_iron_hills",
+        "99d27749-d16c-45e9-accc-6a01351c17f9",
+        "Dáin, Lord of the Iron Hills",
+        "{1}{W}",
+        &["Dwarf", "Noble"],
+        (2, 2),
+        &text,
+        PrintedCharacteristics {
+            keywords: Keywords::of(&[Keyword::Vigilance]),
+            statics: vec![StaticAbility::AttackTax {
+                cost: ManaCost::parse("{1}"),
+                condition: Some(Condition::HasEnduringStory),
+            }],
             ..Default::default()
         },
     )

@@ -81,6 +81,10 @@ pub struct CombatState {
     /// Already answered this step, but an edit detached the declaration.
     #[serde(skip_serializing_if = "BTreeSet::is_empty")]
     pub detached_declarers: BTreeSet<PermanentId>,
+    /// This declaration's attack tax payment has begun (CR 508.1h); cleared
+    /// once the declaration finishes.
+    #[serde(skip_serializing_if = "std::ops::Not::not")]
+    pub attack_tax_charged: bool,
 }
 
 impl CombatState {

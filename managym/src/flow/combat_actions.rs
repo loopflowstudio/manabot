@@ -14,6 +14,7 @@ use crate::{
     state::{
         card::{BlockRestriction, CombatRule, Restriction, StaticAbility},
         game_object::{ObjectId, PermanentId, PlayerId},
+        mana::ManaCost,
     },
 };
 
@@ -255,11 +256,121 @@ impl Game {
                 }
             }
         }
-        if self.must_attack(attacker) {
+        if self.must_attack(attacker) && self.untaxed_attack_exists() {
             AttackObligation::MustAttack
         } else {
             AttackObligation::Free
         }
+    }
+
+    /// The mana that must be paid for one creature to attack `target`: the
+    /// sum of the attack taxes the defending player's permanents impose
+    /// (CR 508.1d), `None` when attacking it is free. Planeswalkers and
+    /// battles are never taxed by "can't attack you" (CR 506.2).
+    pub(crate) fn attack_tax(&self, target: AttackTarget) -> Option<ManaCost> {
+        let AttackTarget::Player(defender) = target else {
+            return None;
+        };
+        if !self.layer_board().static_kinds.attack_tax {
+            return None;
+        }
+        let mut total: Option<ManaCost> = None;
+        let _ = self.try_for_each_functioning_static(Some(defender), |source, ability| {
+            if let StaticAbility::AttackTax { cost, condition } = ability {
+                if condition.as_ref().is_none_or(|condition| {
+                    self.condition_holds(
+                        condition,
+                        source.controller,
+                        None,
+                        Some(source.object),
+                        None,
+                    )
+                }) {
+                    total = Some(
+                        total
+                            .as_ref()
+                            .map_or_else(|| cost.clone(), |t| t.plus(cost)),
+                    );
+                }
+            }
+            std::ops::ControlFlow::Continue(())
+        });
+        total
+    }
+
+    /// CR 508.1d: a requirement never obliges paying a cost to attack, so
+    /// "attacks each combat if able" binds only while a defender can be
+    /// attacked for free.
+    fn untaxed_attack_exists(&self) -> bool {
+        let active = self.active_player();
+        !self.layer_board().static_kinds.attack_tax
+            || self
+                .declaration_targets(active)
+                .any(|target| self.attack_tax(target).is_none())
+    }
+
+    /// The total attack tax owed by the creatures declared in this
+    /// declaration so far (CR 508.1h), `None` when it is free.
+    pub(crate) fn declared_attack_tax(&self) -> Option<ManaCost> {
+        let combat = self.state.combat.as_ref()?;
+        if !self.layer_board().static_kinds.attack_tax {
+            return None;
+        }
+        combat.attack_targets[combat.already_attacking..]
+            .iter()
+            .filter_map(|&(_, target)| self.attack_tax(target?))
+            .reduce(|total, cost| total.plus(&cost))
+    }
+
+    /// Whether the active player could still pay every attack tax if
+    /// `attacker` also attacked `target` (CR 508.1h). A creature without
+    /// vigilance taps as it attacks (CR 508.1f), before costs are paid, so it
+    /// can't tap for mana toward its own tax.
+    pub(crate) fn attack_affordable(&self, attacker: PermanentId, target: AttackTarget) -> bool {
+        let Some(tax) = self.attack_tax(target) else {
+            return true;
+        };
+        let owed = self
+            .declared_attack_tax()
+            .map_or_else(|| tax.clone(), |declared| declared.plus(&tax));
+        let player = self.live_permanent(attacker).controller;
+        let taps = !self
+            .characteristics(attacker)
+            .keywords
+            .has(Keyword::Vigilance);
+        let permissions =
+            crate::flow::payment::CostPermissionContext::from_help(Default::default())
+                .with_reserved_tap(taps.then_some(attacker));
+        self.payable_with_help(player, &self.pooled_mana(player), &owed, permissions)
+    }
+
+    /// CR 508.1h: once every creature has answered, the active player pays
+    /// the declaration's total attack tax through the resolution payment.
+    /// Each declaration was offered only while the total stayed payable, so
+    /// the payment can't be declined.
+    pub(crate) fn charge_attack_tax(&mut self, active: PlayerId) -> bool {
+        let Some(owed) = self.declared_attack_tax() else {
+            return false;
+        };
+        self.state
+            .combat
+            .as_mut()
+            .expect("declaration in progress")
+            .attack_tax_charged = true;
+        let mut payment = crate::flow::payment::PaymentProgress::new(
+            active,
+            vec![crate::flow::payment::CostComponent::mana(owed)],
+            Vec::new(),
+            Vec::new(),
+        );
+        payment.committed = true;
+        let mut frame = EffectFrame::new(active, Vec::new());
+        frame.completion = FrameCompletion::Continue;
+        *self.state.suspended_decision_mut() = Some(SuspendedResolution {
+            frame,
+            decision: payment.decision(),
+        });
+        true
     }
 
     pub(crate) fn declare_attacker(
@@ -290,6 +401,9 @@ impl Game {
             }
             if obligation == AttackObligation::CantAttack {
                 return Err(AgentError("creature can't attack alone".to_string()));
+            }
+            if !self.attack_affordable(permanent_id, target) {
+                return Err(AgentError("can't pay the cost to attack".to_string()));
             }
             self.characteristics(permanent_id)
                 .keywords

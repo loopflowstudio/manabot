@@ -498,6 +498,8 @@ impl StaticSources {
 #[derive(Debug, Default, PartialEq)]
 pub(super) struct StaticKinds {
     pub(super) combat_rules: bool,
+    /// Makes attacking its controller cost mana (CR 508.1d).
+    pub(super) attack_tax: bool,
     pub(super) entry_trigger_suppression: bool,
     /// Forbids casting spells and activating nonmana abilities (CR 101.2).
     pub(super) nonmana_lock: bool,
@@ -511,6 +513,7 @@ impl StaticKinds {
     fn note(&mut self, ability: &StaticAbility) {
         match ability {
             StaticAbility::CombatRule { .. } => self.combat_rules = true,
+            StaticAbility::AttackTax { .. } => self.attack_tax = true,
             StaticAbility::SuppressEntersTriggers(_) => self.entry_trigger_suppression = true,
             StaticAbility::Prohibit {
                 what: crate::state::card::ProhibitedAction::CastOrActivateNonmana,

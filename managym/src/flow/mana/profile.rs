@@ -142,6 +142,7 @@ impl BoardArithmeticProfile {
             | CostsLessIfTargets(_)
             | Restriction(_)
             | CombatRule { .. }
+            | AttackTax { .. }
             | SuppressEntersTriggers(_)
             | EntersTapped { .. }
             | TriggersAdditionalTime(_)
