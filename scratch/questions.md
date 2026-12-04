@@ -56,3 +56,22 @@
 - **Mind Twist's X text (Slice 3)** reads "target player discards the
   announced value of X cards at random", the wording every X spell's
   generated text uses.
+- **Austere Command and exile-until effects (Slice 4).** Banishing Light's
+  "until this enchantment leaves" exile ends as it leaves (CR 610.3c), so a
+  creature it held returns mid-resolution and a later chosen bullet can
+  destroy it; the directed test asserts that. An older "When ... leaves,
+  return" trigger (Oblivion Ring) would return it only after the spell.
+- **Eye of Ugin reveals explicitly (Slice 4)** with `Effect::Reveal` over
+  `Selected` before the hand move, like Loyal Tutor; several older tutors to
+  hand omit the reveal.
+- **Stress states (Slice 4)** live in `examples/bench_states/spg.rs` beside
+  `vow.rs`; `advance_to`, `settle` and `end_step_trigger` moved from the VOW
+  module into the harness for both. Shapes differ from the plan's sketch:
+  `necro-pay-life` sets life to 16N (64/128/256, the last above the 255
+  payment cap); `consign-replicate` builds its stack from Sol Ring and N
+  Swiftspear prowess triggers; `flesh-duplicate-vanishing` copies N opposing
+  Gray Ogres; `mind-twist-necro` discards N of 2N + 1 cards;
+  `splinter-twin-board` untaps the Ogre between N activations.
+- **The cube research ledgers** (`crucible.jsonl`, `gaelaria.jsonl`) are a
+  dated roadmap snapshot and keep `"definition": null` for Consign to Memory
+  and Mind Twist; the cards are now defined.
