@@ -265,19 +265,20 @@ editing frozen snapshots.
   lists each with its Oracle ID and blank judgment. Filling those gaps
   requires card review beyond the conversion.
 
-### Pass 2 — Move the card authoring workflow to the audit
+- Pass 2 moved both authoring skills and CI to the audit, updated the guide,
+  and deleted the old scanner in `9ae9adbce`.
 
-- Switch `.lf/skills/card-batch.md` and `.lf/skills/card-implement.md` from
-  ledger status to `report --missing` and `review.jsonl`. Preserve the
-  November and December records as historical evidence.
-- Delete `managym/cards/tests/cards/coverage.py`. Update that directory's
-  README for the actual CLI, including `--members`, current examples and
-  how to handle an unreviewed identity. Fix the November README if the
-  existing freeze note omits a required instruction.
-- Route `scripts/cards/*` and the three coverage records to Python Unit
-  Tests using `.github/ci/select-tests.sh` and exercise the rules in
-  `tests/infra/test_ci_selection.py`. Run the targeted verifier and the
-  workflow validation for skill changes.
+### Evidence from Pass 2
+
+- The verifier scoped to `ffdda90df86757e63423c0b022f01f42e03c477c` passed
+  22 Rust catalog tests and 102 Python tests in 50.276 s including the dev
+  extension build. Python took 0.68 s. Workflow validation, Ruff and the
+  staged diff check passed.
+- The documented five-set bulk audit and offline Hobbit report matched the
+  command output. Rechecked all 121 unbuilt Hobbit obligations against the
+  November ledger. All 512 FDN target identities appear in its frozen ledger
+  and are admitted, with 484 verified including Demonic Pact and Maze's End.
+  The November ledger data and December snapshot match main byte for byte.
 
 ## Review targets
 

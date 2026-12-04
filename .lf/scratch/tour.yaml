@@ -1,7 +1,11 @@
-at: 5039459c49aea232c91cd8354af63736315698b4
+at: 9ae9adbce8c0f35217c47cb26812d3287d25d998
 first:
   - path: managym/cards/tests/cards/README.md
     why: Release audit commands and coverage definitions
+  - path: .lf/skills/card-batch.md
+    why: Plan cohorts from the offline report
+  - path: .lf/skills/card-implement.md
+    why: Retire review rows after testing their obligations
   - path: .lf/wave/coverage/targets.tsv
     why: Delivery order and separate Limited lists
   - path: scripts/cards/limited_sheets.py
@@ -10,6 +14,8 @@ first:
     why: Membership generation, catalog joins and reports
   - path: tests/infra/test_card_coverage_audit.py
     why: Release fixture and frozen December cube parity
+  - path: .github/ci/select-tests.sh
+    why: Run offline checks for coverage record edits
   - path: .lf/wave/coverage/review.jsonl
     why: Preserved card judgment keyed by Oracle identity
 hide:

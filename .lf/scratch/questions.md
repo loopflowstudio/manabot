@@ -71,3 +71,5 @@ headless". Open for ship-review:
 - When two ledgers reviewed the same identity, the earlier target supplies
   the cohort. Kept each distinct obligation and uncertainty and ordered
   dependencies with the earlier target's entries first.
+- Card authors record cross-Task blockers in the batch plan. The review row
+  keeps rules judgment, and its `defects` field tracks known card bugs.
