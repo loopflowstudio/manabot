@@ -428,6 +428,7 @@ inside the v11 active-time budgets.
 - **R13 ML review** (`e4fb564e3`): verified R12d and set the R14 targets.
 - **R14** (`92d870649`, `daa63df75`): sync, batched Scene scoring and the fixed-time readout; ML review `127c1083e` met all three targets.
 - **R15** (`5ece5d18b`). The standing worker selects and records a shared Torch device for Scene deals, Scene refuses unusable learner milestones, and scorer identity binds Scene inference sources. [Evidence](questions.md#r15-implementation-evidence). Review `a14648cdd`: 3/4 targets met; the shared `play_deals` default still fails mixed matches (G1, R16).
+- **R16** (`22dd305b4`). Automatic batch play now routes and records each deal's device, and both scalar callbacks use the match's scoring cache. The retained mixed and v11-only deals replayed on Torch/MPS and MLX in one wave. [Evidence](questions.md#r16-implementation-evidence)
 
 ## Salvage from `jack/mtg-609-v11-joins-archive` (PR #701, closed)
 

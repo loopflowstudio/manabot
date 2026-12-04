@@ -1274,3 +1274,34 @@ in the parity report at `33a21a0f1`.
   match-selected cache for automatic scalar registration and play.
   Alternative 1b (callers must pass a compatible cache) passed over because
   every recipe would repeat the trophy wrapper. Marked for ship-review.
+
+## R16 implementation evidence
+
+The pass started at `c3b05d547e1d8c64b4b999afbb4628bb87bffbcc` and is in
+`22dd305b4`. Every resolved pairing counts in the combined `BatchReport`,
+including a match that fails device selection. Spec failures follow the
+existing resolver convention. The report sums the sequential vector groups'
+timings, preserves their forward row counts in order and takes the process
+peak RSS. The worker keeps one device cache resident and can release it when
+the next group uses another device.
+
+Reopened and verified the digests of retained Scene seed 50903 u150 and v11
+seeds 40903 and 40904 u400. With the locked MLX 0.32.4 build available on the
+Mac, one automatic wave ran four mixed legs on Torch/MPS and four v11-only
+legs on MLX. Both results recorded their backend and device. All eight
+Command replays passed in a 48.84 s batch. Frontier scalar play on the mixed
+pair passed four Command replays in 33.54 s. The same cache held both scoring
+weights after candidate and opponent registration.
+
+The focused test trained a Scene checkpoint for one CPU update, reopened it,
+matched scalar and vector traces, and rejected explicit MLX in automatic
+batch, paired scalar and benchmark scalar play. The test also played a v11
+deal on MLX while isolating a missing checkpoint in the same wave. It passed
+in 121.56 s with real MLX. The public API check passed in 2.954 s. Package
+boundaries and the two throughput report checks passed 53 tests with one skip
+in 79.92 s. Ruff and diff checks passed.
+
+`uv run --no-sync python scripts/verify_plan.py run --base c3b05d547e1d8c64b4b999afbb4628bb87bffbcc`
+rebuilt the dev extension and passed all 267 selected tests in 498.836 s
+with the locked MLX build available. Full CI suites remain with CI. No
+rental was launched.
