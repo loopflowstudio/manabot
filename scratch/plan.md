@@ -162,3 +162,56 @@ All met at `18155bd43` (concept review pass 2). None open.
 - **`verify_plan.py run --base d4e96339b`** not rerun after Pass 8; left to CI.
 - **Derived `CastPermissionData.face_down` (Drop).** Repeats the card row's `face_down`; kept so stored token streams keep their values.
 - **Split-permission price (Drop).** `grant_card_cast_cost` prices the first permitted face; no card in this batch permits both faces of an MDFC at different costs.
+
+## Card performance check
+
+On an Apple M4 Max with rustc 1.98.1, the release `bench_states` run at
+`6f42f1154` covered all six planned recipes at sizes 4, 8 and 16. The
+Toxrill and Kaya recipes stop at the final priority pass so `step:resolve`
+includes the end-step trigger or loyalty ability. The 342 measured rows had
+combined digest `3c46b3ceccc05a317728597f9b8d0ff2db57fbc36ca0d639ce2ad875af872c29`.
+The focused release test `vow_stress_shapes_reach_their_choices_at_every_size` passed.
+
+| Recipe | Checkpoint and operation | Instructions at 4 | At 8 | At 16 |
+|---|---|---:|---:|---:|
+| `cleave-hand` | Priority, enumerate cast and other offers (7 / 14 / 24 total) | 118,191 | 222,769 | 368,995 |
+| `prowler-exile` | Priority, price and enumerate offers (10 at each size) | 56,577 | 58,745 | 60,916 |
+| `prowler-exile` | Priority, take the first cast to its next choice | 239,791 | 254,852 | 274,453 |
+| `toxrill-slime` | Resolve the end-step trigger (2 / 4 / 8 simultaneous deaths and Slug triggers) | 164,029 | 262,181 | 485,438 |
+| `grolnok-croak` | Priority, enumerate offers (6 / 10 / 18 total) | 24,483 | 40,340 | 72,370 |
+| `kaya-tokens` | Resolve −6 with −2 active (8 / 16 / 32 Spirits) | 214,361 | 362,929 | 646,328 |
+| `dollhouse-constructs` | Constructs in play, enumerate offers | 21,826 | 29,472 | 49,647 |
+| `dollhouse-constructs` | Constructs in play, read cold characteristics (6 / 10 / 18 permanents) | 47,498 | 121,352 | 376,459 |
+
+Payment search recorded zero calls and states on these rows. To count the
+work inside each operation, a temporary copy of the harness linked the same
+release benchmark libraries and read macOS `proc_pid_rusage`
+(`RUSAGE_INFO_V4.ri_instructions`) immediately before and after the operation.
+The table gives the median of the harness's three samples. All 117 work
+records for `--layers actions,step,characteristics` matched the ordinary
+harness. Dollhouse's cold read took 2.55× then 3.10× as the number of
+Constructs doubled. Both the cold read and the offer enumeration exclude
+the activations used to construct the board.
+
+### Curated benchmarks
+
+Built the default release examples from merge base `d33f5d548` and candidate
+engine `85ea021f9` on the same machine. The later recipe edits affect only
+`bench_states`. Each cell is one full binary invocation with default
+arguments, measured with `/usr/bin/time -l` and the `benchmark` feature off.
+
+| Benchmark | Base instructions | Candidate instructions | Change |
+|---|---:|---:|---:|
+| `bench_steps` | 36,290,355,761 | 36,795,728,694 | +1.39% |
+| `bench_search` | 643,087,563,739 | 653,598,025,069 | +1.63% |
+
+Both builds completed 512 games in 117,146 steps with zero capped games
+and digest `14376018159429316568`. Search digests matched for seeds 1–3
+in order (`10922039126271956452`, `8584956419611041454`,
+`2451713630975542384`). The per-decision action counts, full score hashes
+and simulation counts also matched, with zero cap hits.
+
+**Route `optimize`.** Scope `engine-measure` to the cold `characteristics`
+read at the `constructs` checkpoint of `dollhouse-constructs`. Both curated
+benchmarks stayed below the 2% threshold. Pre-existing global costs belong
+in separate `engine-performance` Tasks.

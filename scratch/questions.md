@@ -188,3 +188,10 @@
   existing token streams keep their values. F3: the Scene projection's
   exile permissions take the same `grant_permits_card` filter as the
   Observation, so Scene and v11 agree about Chandra's non-red cards.
+
+## Card performance comparison
+
+Used `d33f5d548`, the merge base with `origin/main` after the Scene sync,
+as the reference for the branch regression check. Used the default curated
+workloads for both revisions. The two example drivers and their curated
+inputs have identical source at both commits.
