@@ -145,7 +145,11 @@ with and without bucketed shapes. Legal logits differed by at most 7e-9 and
 values by at most 4e-7 over 24 collection calls, with four learner
 minibatches and one Adam step. In bfloat16 at width 64, every layout,
 including the current entries, failed only the learner-loss gate. Width 64
-is below the bf16 floor of 160.
+is below the bf16 floor of 160. At width 160 in bfloat16, every layout passed
+the logit and value gates (legal logits within 8.4e-5). The learner loss
+differed by 0.0083 unbucketed and 0.031 with bucketed shapes, against a 0.01
+gate. The current batched entry and bucketed live tokens failed equally, so
+the gap comes from bucketed learner preparation, not from live tokens.
 
 Median host preparation plus MLX forward per call over six interleaved
 repeats, in milliseconds:
