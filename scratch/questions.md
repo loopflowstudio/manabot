@@ -79,3 +79,5 @@
 - Pass 14 chooses the pre-announcement cost check for the next trial because both curated workloads execute it and neither enters the coupled proof. Its share of the 761 matched playouts' excess still needs measurement.
 
 - Slice 24 uses the same seed-1, four-decision search prefix to sample the cast-cost check. The two implementations see the same card and warmed layer board. The full game and search controls price the change in ordinary play.
+
+- Pass 15 measures from a selected cast through the next published priority or terminal state. This includes intervening payment choices and any forced play. It gives both rules versions the same observable endpoint after the stack move changed steps.
