@@ -165,3 +165,21 @@ for this pass.
 ## Third concept review (realign, 2026-12-03, headless)
 
 - **Public spell mana value:** the review's only Fix here. Carry the rules value on the spell observation with an optional JSON field (permanent `front_mana_value` precedent) rather than patching each consumer. Changes what v11 sees on a Disturb stack; for ship-review.
+
+## Pass 5 public stack mana value
+
+Started at `9989e065553922100b5cfd1fc6f78e3005f3e9b1`. In `12a690d72`,
+Drogskol Armaments reads 2 for both seats in the stack getter and rendered
+decision. The v11 effective column reads 0.2 and its printed column reads 0.0.
+Observation JSON writes `effective_mana_value` only when it differs from the
+face cost with X. The field round-trips, and older captures use the recorded
+face cost and X. Exude Toxin with X=1 still reads 3 and omits the optional
+field. The checked-in protocol schemas describe the separate experience
+projection and had no stack field to update.
+
+The pass-scoped verifier passed in 128.504 s with 98 card observability tests,
+58 native observation tests, and 112 Python tests. The pinned pilot, package
+boundaries, and directed stack text test passed with 53 passed and one MLX
+skip in 13.60 s. The public API snapshot, Rust formatting, and targeted Python
+formatting and lint checks passed. Broad card, rules and conformance suites
+are deferred to CI.

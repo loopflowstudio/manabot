@@ -114,7 +114,7 @@ No authentication, credentials, external telemetry, untrusted network parsing, o
 
 1–3. Projection, writer parity, paired experiment — `c70c52f7b`..`f3a22edf5`.
 4. Second concept review's five targets — `a1c08464e`, `edd11456f`. The third review (`969e529f9`, `scratch/concept-review.html`) found all five met.
-5. **Next: one observed mana value per spell.** The public stack observation agrees with the rules value Scene and cast prohibitions already use.
+5. Public stack mana value follows the rules in v11, text and observation JSON — `12a690d72`.
 
 ## Review targets
 

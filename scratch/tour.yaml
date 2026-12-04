@@ -1,4 +1,4 @@
-at: edd11456f3c139dc675422ab79cede8db8f0303a
+at: 12a690d72c7a0bab00b7c4ec0552b3c2b42540c9
 first:
   - path: docs/engine.md
     why: Scene card frames and disclosure in play
@@ -10,6 +10,10 @@ first:
     why: Shared mana value for announcement and prohibitions
   - path: managym/src/flow/resolution.rs
     why: Shared power and toughness evaluation
+  - path: managym/src/agent/observation.rs
+    why: Rules mana value on public stack spells
+  - path: managym/src/agent/observation_json.rs
+    why: Optional spell mana value and historical fallback
   - path: managym/src/scene/choices.rs
     why: Apply the chosen spell's mana value
   - path: managym/src/scene/objects.rs
@@ -25,7 +29,11 @@ first:
   - path: tests/model/test_scene_board_facts.py
     why: Characteristic-defining power through scry and casting
   - path: tests/model/test_scene_faces.py
-    why: Disturb, modal, and Omen mana values
+    why: Disturb mana value in Scene, v11 and text
+  - path: tests/env/test_game_snapshot.py
+    why: Exude Toxin with X and JSON round-trip
+  - path: managym/cards/tests/cards/observability.rs
+    why: Spell mana value owns the existing v11 column
   - path: managym/cards/tests/cards/vow.rs
     why: Disturb legality under Void Winnower
   - path: tests/model/test_scene_learn.py
