@@ -71150,9 +71150,17 @@
    "sha256": "a1f2cf7f15409ccf2da366110e9e6e899e1c014b7815438cda5cfeb528ab77e1",
    "bytes": 11979
   },
+  "experiments/data/search_sweep/l4-w384l8-compact-decisions.json": {
+   "sha256": "ab185f2b93e62ed67a8808181c451d63b19a84cd48cd8f57f48d13c106f41bd6",
+   "bytes": 32282
+  },
   "experiments/data/search_sweep/l4-w384l8-first-compact-decisions.json": {
    "sha256": "fc28a4bd9546c937c31a245cb373d9775fccd6905d44526c1b2116b45d2b8b03",
    "bytes": 32303
+  },
+  "experiments/data/search_sweep/l4-w384l8-matched-comparison.json": {
+   "sha256": "b0dc0969675844ad04fd7ca6e373eb5961f71bf9607a96f70878c785472e9524",
+   "bytes": 41093
   },
   "experiments/data/search_sweep/l4-w64-compact-decisions.json": {
    "sha256": "57c81cdf1cf6513204489d47069a8a1a5bb8513c34d0933ff9e7aed1bdb96756",
