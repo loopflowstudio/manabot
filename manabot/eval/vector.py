@@ -16,7 +16,7 @@ This module is Torch-free (`tests/test_package_boundaries.py`).
 from __future__ import annotations
 
 from collections import defaultdict, deque
-from collections.abc import Callable, Generator, Sequence
+from collections.abc import Callable, Collection, Generator, Sequence
 from concurrent.futures import FIRST_COMPLETED, Future, ThreadPoolExecutor, wait
 from dataclasses import dataclass, field
 from pathlib import Path
@@ -351,8 +351,7 @@ def open_vector(
 class PlayedRound[M: Match]:
     players: dict[int, str]
     seconds_per_slot: float
-    errors: dict[PolicyKey, Exception]
-    input_errors: dict[ActiveMatch[M], UnadmittedPolicyRows]
+    match_errors: dict[ActiveMatch[M], Exception]
     code_errors: dict[int, BaseException]
 
 
@@ -387,6 +386,7 @@ def forward_logits(sampler: Sampler, batch: Prepared[np.ndarray]) -> np.ndarray:
 def step_round[M: Match](
     vector: RecordedVectorEnv,
     states: list[SlotState[M] | None],
+    held: Collection[ActiveMatch[M]],
     space: GamePolicyInput,
     observe_forward: ObserveForward | None,
     timing: ForwardTiming | None,
@@ -418,19 +418,23 @@ def step_round[M: Match](
             code[slot] = chooser
 
     chosen: dict[int, tuple[int, float]] = {}
-    errors: dict[PolicyKey, Exception] = {}
-    input_errors: dict[ActiveMatch[M], UnadmittedPolicyRows] = {}
+    match_errors: dict[ActiveMatch[M], Exception] = {}
+    checkpoint_errors: dict[PolicyKey, Exception] = {}
     if groups:
         decisions = VectorDecisions(vector, len(states), space)
         for key, members in groups.items():
             first, sampler = members[0]
             input = first.leg.active_match.inputs[turns[first.slot].player_id].input
             try:
-                while members := [
-                    (state, seat)
-                    for state, seat in members
-                    if state.leg.active_match not in input_errors
-                ]:
+                while members:
+                    if match_errors:
+                        members = [
+                            (state, seat)
+                            for state, seat in members
+                            if state.leg.active_match not in match_errors
+                        ]
+                        if not members:
+                            break
                     try:
                         prepared, selection = input.vector(
                             vector,
@@ -440,7 +444,7 @@ def step_round[M: Match](
                         )
                     except UnadmittedPolicyRows as error:
                         for row in error.rows:
-                            input_errors[members[row][0].leg.active_match] = error
+                            match_errors[members[row][0].leg.active_match] = error
                     else:
                         break
                 if not members:
@@ -451,7 +455,7 @@ def step_round[M: Match](
                 if observe_forward is not None:
                     observe_forward(prepared, selection, input.forward_spec, logits)
             except Exception as error:
-                errors[key] = error
+                checkpoint_errors[key] = error
                 continue
             if timing is not None:
                 timing.seconds += elapsed
@@ -463,12 +467,15 @@ def step_round[M: Match](
                 chosen[state.slot] = (action, elapsed / len(members))
             del prepared, logits
 
-    if errors or input_errors:
+    # A failed checkpoint also invalidates held matches awaiting a slot.
+    for key, failure in checkpoint_errors.items():
+        for match in held:
+            if key in match.keys:
+                match_errors.setdefault(match, failure)
+    if match_errors:
         for state in states:
-            if state is not None:
-                match = state.leg.active_match
-                if match in input_errors or match.keys.intersection(errors):
-                    active[state.slot] = False
+            if state is not None and state.leg.active_match in match_errors:
+                active[state.slot] = False
     code_errors: dict[int, BaseException] = {}
     code_active = [on and slot in code for slot, on in enumerate(active)]
     if any(code_active):
@@ -494,7 +501,7 @@ def step_round[M: Match](
             chosen[slot] = action, elapsed
     players = {slot: turn.player_id for slot, turn in turns.items() if active[slot]}
     if not players:
-        return PlayedRound(players, 0.0, errors, input_errors, code_errors)
+        return PlayedRound(players, 0.0, match_errors, code_errors)
 
     summaries = (
         vector.current_action_summaries()
@@ -523,8 +530,7 @@ def step_round[M: Match](
     return PlayedRound(
         players,
         (monotonic() - started) / len(players),
-        errors,
-        input_errors,
+        match_errors,
         code_errors,
     )
 
@@ -848,24 +854,19 @@ def play_pairings[M: Match](
             round_result = step_round(
                 vector,
                 slot_states,
+                held.keys(),
                 current_space,
                 observe_forward,
                 timing,
             )
             gameplay_seconds += round_result.seconds_per_slot
-            if round_result.errors or round_result.input_errors:
+            if round_result.match_errors:
                 for match in list(held):
-                    error = round_result.input_errors.get(match) or next(
-                        (
-                            error
-                            for key, error in round_result.errors.items()
-                            if key in match.keys
-                        ),
-                        None,
-                    )
-                    if error is not None:
+                    if match in round_result.match_errors:
                         del held[match]
-                        ready_errors.append((match.match, error))
+                        ready_errors.append(
+                            (match.match, round_result.match_errors[match])
+                        )
                 for slot, state in enumerate(slot_states):
                     if state is not None and state.leg.active_match not in held:
                         slot_states[slot] = None

@@ -216,3 +216,17 @@ The pass verifier passed 221 tests in 10.420 s. The directed text, manifest,
 Scene face, Exude Toxin cold replay, pinned pilot and package-boundary checks
 ran in 57.39 s with 190 passing and one skip for unavailable MLX. The public
 API snapshot matched in 0.78 s. Targeted Ruff and diff checks passed.
+
+## Compress verification
+
+The v1 scorer keeps native value offsets and reads the writer's column prefix.
+Compared with the repacker at `d7d8dc256`, all 35 prepared arrays matched
+exactly on four selected rows from two native batches, including a repeated
+remembered library position and a scry decision. This checks scorer parity
+locally against the pre-compress implementation. The frozen TLA results
+remain attributable to the revisions in the report.
+
+Five native Scene tests and 19 focused Python tests passed with the rebuilt
+extension. The vector checks covered an unsupported v1 deal beside a valid
+deal, a checkpoint failure shared by matches, and draining failures before
+backfill. All three passed again after preserving held-match error order.

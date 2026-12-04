@@ -167,9 +167,10 @@ impl Projection<'_> {
         if let Some(&node) = self.cards.get(&object) {
             return Some(node);
         }
+        let record = self.game.state.entry_object(object);
         let node = self.node(
-            NodeData::Object(self.live_frame(object)),
-            Some(self.game.state.entry_object(object).definition_id),
+            NodeData::Object(self.live_frame(object, record, record.keywords)),
+            Some(record.definition_id),
             Vec::new(),
         );
         self.cards.insert(object, node);

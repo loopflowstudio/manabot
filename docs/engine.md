@@ -2321,72 +2321,42 @@ Player nodes carry life, zone counts, opening-hand progress, floating mana,
 and how many lands the active player has played this turn (zero for the
 non-active player; lands put onto the battlefield by effects do not count).
 
-Objects cover visible card occurrences across all zones, announced and stacked
-spells, known multisets (remembered hand counts, disclosed pools, and gated
-sideboard inventory), and departed-target references. Every visible object node
-exposes explicit rules-derived columns directly on the node alongside its
-printed program, with no learned card-ID inputs:
+Each object node has 47 columns and links to its printing when disclosed.
+Alongside zone, rank, ownership, control and combat state, the node exposes `mana_value`,
+`power`, `toughness`, `plus_one_counters`, `outside`, all nine card types,
+`is_legendary` and v11's 14 evergreen keyword flags in `Keyword::ALL` order.
+These columns share the object's existing attention token.
 
-- **In hand (non-creature with P/T):** a visible Fire Nation Warship in hand
-  reads `mana_value = 3`, `power = 4`, `toughness = 4`, `is_artifact = 1`,
-  `is_creature = 0`, `reach = 1`. Cards without power/toughness read `0`, and
-  lands read `mana_value = 0`.
-- **Characteristic-defining abilities across zones (CR 604.3):** with two
-  creatures on the battlefield, Suki, Kyoshi Warrior reads `power = 2`,
-  `toughness = 4`, `mana_value = 4`, `is_creature = 1`, `is_legendary = 1`
-  during scry, at the next priority stop through her remembered library rank,
-  when announced, and on the stack.
-- **Disturb:** Drogskol Armaments has mana value 2 while choosing its target,
-  while paying, and on the stack. The engine uses the front face's mana cost
-  for both Scene and cast prohibitions, so Void Winnower allows Lanterns'
-  Lift (mana value 1) and forbids Drogskol Armaments.
-- **Concealed face-down permanents:** a face-down manifest on the battlefield
-  with a public `+1/+1` counter reads `face_down = 1`, `power = 3`,
-  `toughness = 3`, `plus_one_counters = 1`, `is_creature = 1`, `mana_value = 0`,
-  and `0` for all other card types, `is_legendary`, and evergreen keywords —
-  producing an identical scene if the concealed printing is swapped.
-- **Outside-game disclosure:** for each seat whose decklist is disclosed to the
-  viewer, when either that seat's disclosed main deck or any visible object in
-  the game can access outside the game (such as Pop Quiz or Extrapolate the
-  Impossible), that seat's remaining sideboard appears as stacked object
-  nodes at `zone = 0` with `outside = 1`, including at priority before
-  casting. Active Learn or outside-game offers and publicly revealed
-  outside-game cards appear as individual nodes (`zone = 0`, `outside = 1`);
-  Learn offers point to that node, and retrieving a copy decrements the
-  remaining stack and moves one copy to hand. A Pop Quiz left only in the
-  sideboard leaves the other sideboard copies hidden.
+The source of the card's characteristics depends on what the viewer can see.
 
-Each `Object` node carries 47 columns in all: zone and rank/ownership/combat
-state, `power`, `toughness`, `damage`, `mana_value`, `plus_one_counters`,
-`outside`, summoning sickness from the shared engine predicate, token status,
-spent exhaust abilities, all nine card types (`is_creature`, `is_instant`,
-`is_sorcery`, `is_planeswalker`, `is_land`, `is_enchantment`, `is_artifact`,
-`is_kindred`, `is_battle`), `is_legendary`, and the 14 evergreen keywords in
-`Keyword::ALL` order (`flying`, `reach`, `haste`, `flash`, `vigilance`,
-`trample`, `first_strike`, `double_strike`, `deathtouch`, `lifelink`,
-`defender`, `menace`, `hexproof`, `indestructible`). Every site reads the same
-authority the rules use for that appearance:
+- **Battlefield permanents** use layered characteristics. A face-down manifest
+  with a public `+1/+1` counter reads as a 3/3 creature with mana value zero
+  whichever card is underneath. The effective-characteristics and counter
+  programs also carry non-evergreen keywords and counters such as loyalty.
+- **Announced and stacked spells** use the chosen face and X. A pending copy
+  uses its copied face, and a stacked spell includes granted keywords.
+  Drogskol Armaments takes mana value 2 from its front face when choosing a
+  target, paying the cost and reading the spell on the stack. Void Winnower
+  therefore forbids it and allows Lanterns' Lift (mana value 1).
+- **Visible cards** use their current appearance, including object counters.
+  Fire Nation Warship in hand is a 4/4 artifact with reach and mana value 3.
+  Cards without power or toughness read zero for the missing stat.
+  With two creatures in play, Suki, Kyoshi Warrior reads as a legendary 2/4
+  with mana value 4 during scry, at her remembered library rank, at
+  announcement and on the stack (CR 604.3).
+- **Known card counts** in hand, the disclosed deck pool or a sideboard use the
+  printing and its owner to evaluate board-dependent stats. Concealed hand
+  and exile cards have zero frame columns. A departed target has
+  `zone = 0, outside = 0` and only the characteristics its last-known record
+  retained.
 
-- **Battlefield permanents** read layered effective characteristics, mana value,
-  and `+1/+1` counters, and keep their `EffectiveCharacteristics` and counter
-  programs (so animated or earthbent lands read as creatures with haste, while
-  non-evergreen keywords such as `changeling` or `split_second` and other
-  counters such as loyalty or lore remain readable). The program describes the
-  public face of a concealed permanent.
-- **Stack spells, pending copies, and announced spells** read the spell or
-  chosen/copy face with `X` (including granted spell keywords on the stack).
-- **Disclosed live objects in other zones** (hand, graveyard, exile, inspected
-  or remembered library positions, and offered/revealed outside-game copies)
-  read their current appearance (`object_mana_value`, `object_pt`, card types,
-  `is_legendary`, keywords, and object counters).
-- **Known multisets with no bound appearance** (known hand counts, disclosed
-  pools, and stacked sideboard inventory) compute board-dependent stats from
-  the printing and its owner through the shared owner-relative reader.
-- **Departed-target references** (`zone = 0`, `outside = 0`) populate only what
-  their last-known-information record supports.
-- **Concealed cards** (closed opponent hand backs, hidden face-down exile,
-  unknown references) keep all stats, card types, `is_legendary`, evergreen
-  keywords, `plus_one_counters`, and `outside` at `0`.
+Outside-game cards have `zone = 0, outside = 1`. An offered, selected or
+publicly revealed copy gets its own node. Scene groups remaining copies by
+owner and printing when the viewer knows that owner's decklist and either
+its main deck or a visible in-game object can access outside the game.
+Pop Quiz in the main deck makes available Lessons visible before casting.
+Taking a Lesson moves one copy to hand and reduces the remaining count.
+A Pop Quiz left in the sideboard cannot disclose that inventory on its own.
 
 Effects hold text for abilities, continuous rules, and resolving instructions.
 The turn node holds the game clock (turn, phase, step, step after passes, and
@@ -2434,8 +2404,7 @@ or node layout report their writing revision on load.
 
 Printings have no learned card-ID embedding and no identity dropout: every
 card is encoded from its public printed program and rules-derived object
-columns. When a printed or
-runtime instruction references another definition, host preparation expands
+columns. When a printed or runtime instruction references another definition, host preparation expands
 the reference transitively to that definition's public printed content,
 falling back to the generic reference marker on a cycle (such as Hare
 Apparent). Card-naming prompts and committed name choices keep a public name

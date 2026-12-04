@@ -642,20 +642,21 @@ class _Renderer:
     ) -> str:
         """State a cost on the occurrence when its definition cannot state it."""
         symbols = _mana(cost)
+        # A zero-filled occurrence also represents an absent cost. Only the
+        # bound printing can establish an explicit {0}.
+        if symbols == "{0}":
+            return ""
         bound = self.capture.definitions.get(str(key))
-        # An inset spell can link to the card's main face.
-        if bound is not None and (spell_name is None or spell_name == bound.name):
-            # The occurrence encodes absent costs as zero. Only newer stack
-            # entries record the number of X symbols in observation JSON.
-            printed = (
-                "{0}"
-                if bound.mana_cost is None
-                else _mana(bound.mana_cost, include_x=cost.x > 0)
-            )
-            if symbols == printed:
-                return ""
-        # Without a matching definition, a zero-filled cost establishes no price.
-        return "" if symbols == "{0}" else f"; cost {symbols}"
+        if (
+            bound is not None
+            and bound.mana_cost is not None
+            # An inset spell can link to the card's main face.
+            and (spell_name is None or spell_name == bound.name)
+            # Older stack entries omitted X symbols from observation JSON.
+            and symbols == _mana(bound.mana_cost, include_x=cost.x > 0)
+        ):
+            return ""
+        return f"; cost {symbols}"
 
     def taken_cost(self, definition: int | None) -> CastOption:
         """The words for a set `kicked` flag on a spell of `definition`.

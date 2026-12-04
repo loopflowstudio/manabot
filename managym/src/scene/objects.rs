@@ -8,8 +8,8 @@ use crate::{
     cards::content_pack::{accesses_outside_game, default_content_pack},
     flow::decision::{Decision, SelectionOrigin},
     state::{
-        card::{CardDefId, PrintedCharacteristics},
-        game_object::{ObjectId, PlayerId},
+        card::{CardDefId, Keywords, PrintedCharacteristics},
+        game_object::{Object, ObjectId, PlayerId},
         permanent::CounterKind,
         zone::ZoneType,
     },
@@ -75,8 +75,9 @@ impl Projection<'_> {
                 let node = if let Some(&node) = self.cards.get(&object) {
                     node
                 } else if game.state[object].definition_id == definition {
-                    self.remembered_library.push(object);
-                    self.live_card(object, Some(ZoneType::Library))
+                    let node = self.live_card(object, Some(ZoneType::Library));
+                    self.remembered_library.push(node);
+                    node
                 } else {
                     self.card_count(ZoneType::Library as i32 + 1, seat, Some(definition), 1)
                 };
@@ -136,7 +137,7 @@ impl Projection<'_> {
                 zone: zone.map_or(0, |zone| zone as i32 + 1),
                 outside: zone.is_none().into(),
                 viewer_owns: (record.owner == self.viewer).into(),
-                ..self.live_frame(object)
+                ..self.live_frame(object, record, record.keywords)
             }),
             Some(record.definition_id),
             Vec::new(),
@@ -145,27 +146,27 @@ impl Projection<'_> {
         node
     }
 
-    pub(super) fn live_frame(&self, object: ObjectId) -> ObjectNode {
+    pub(super) fn live_frame(
+        &self,
+        object: ObjectId,
+        record: &Object,
+        keywords: Keywords,
+    ) -> ObjectNode {
         let game = self.game;
-        let record = game.state.entry_object(object);
         ObjectNode {
-            plus_one_counters: self.card_counters(object),
+            plus_one_counters: game
+                .state
+                .object_counters
+                .get(&object)
+                .map_or(0, |counters| counters.get(CounterKind::PlusOnePlusOne)),
             ..ObjectNode::frame(
                 &record.types,
                 record.is_legendary(),
-                record.keywords,
+                keywords,
                 game.object_pt(object),
                 game.object_mana_value(object),
             )
         }
-    }
-
-    pub(super) fn card_counters(&self, object: ObjectId) -> i32 {
-        self.game
-            .state
-            .object_counters
-            .get(&object)
-            .map_or(0, |counters| counters.get(CounterKind::PlusOnePlusOne))
     }
 
     pub(super) fn printed_frame(

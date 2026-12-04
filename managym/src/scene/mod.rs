@@ -409,7 +409,7 @@ struct Projection<'a> {
     viewer: PlayerId,
     targets: HashMap<Target, usize>,
     cards: HashMap<ObjectId, usize>,
-    remembered_library: Vec<ObjectId>,
+    remembered_library: Vec<usize>,
     nodes: Vec<Node>,
     edges: Vec<Edge>,
     offers: Vec<(Program, Option<usize>)>,
@@ -677,19 +677,16 @@ impl Projection<'_> {
         };
         Ok(match item {
             StackObject::Spell(s) => {
-                let card = copy_face.unwrap_or_else(|| &self.game.state[s.object]);
-                let (pt, mana_value, keywords) = if copy_face.is_some() {
-                    (
-                        self.game.printed_pt(card, s.controller),
-                        card.mana_value_with_x(s.x),
-                        card.keywords,
-                    )
-                } else {
-                    (
-                        self.game.object_pt(s.object),
-                        self.game.object_mana_value(s.object),
-                        self.game.spell_keywords(s.object, s.controller),
-                    )
+                let (card, frame) = match copy_face {
+                    Some(face) => (
+                        face,
+                        self.printed_frame(face, s.controller, face.mana_value_with_x(s.x)),
+                    ),
+                    None => {
+                        let card = &self.game.state[s.object];
+                        let keywords = self.game.spell_keywords(s.object, s.controller);
+                        (card, self.live_frame(s.object, card, keywords))
+                    }
                 };
                 self.spell_node(
                     ObjectNode {
@@ -701,18 +698,7 @@ impl Projection<'_> {
                         x: s.x.into(),
                         zone: ZoneType::Stack as i32 + 1,
                         viewer_owns: (card.owner == self.viewer).into(),
-                        plus_one_counters: if copy_face.is_none() {
-                            self.card_counters(s.object)
-                        } else {
-                            0
-                        },
-                        ..ObjectNode::frame(
-                            &card.types,
-                            card.is_legendary(),
-                            keywords,
-                            pt,
-                            mana_value,
-                        )
+                        ..frame
                     },
                     card.definition_id,
                     s.profile,
@@ -862,8 +848,8 @@ impl Projection<'_> {
                     ..ObjectNode::default()
                 };
             }
-            if self.game.state.live(object).is_some() {
-                return self.live_frame(object);
+            if let Ok(card) = self.game.state.object(object) {
+                return self.live_frame(object, card, card.keywords);
             }
         }
         ObjectNode::default()
@@ -1088,18 +1074,6 @@ pub(crate) fn project_with_offer_limit(game: &Game, limit: usize) -> Result<Scen
             offered: Some(action),
         });
     }
-    // A remembered rank names a particular position, so it must stay out of
-    // the interchangeability pass. Keep its joins in the projected graph.
-    // compatibility: remove in 0.4.0 (scene-v1-layout) for the join check
-    let mut joins_remembered_library = false;
-    for object in view.remembered_library {
-        let row = view.cards.remove(&object).expect("remembered library row");
-        joins_remembered_library |= row == holder
-            || view
-                .edges
-                .iter()
-                .any(|edge| edge.source == row || edge.target == row);
-    }
     let mut scene = Scene {
         viewer,
         nodes: view.nodes,
@@ -1119,20 +1093,31 @@ pub(crate) fn project_with_offer_limit(game: &Game, limit: usize) -> Result<Scen
                 )
             })
             .collect(),
-        joins_remembered_library,
+        joins_remembered_library: false,
     };
-    stack_objects(game, &mut scene, view.cards);
+    stack_objects(game, &mut scene, view.cards, &view.remembered_library);
     Ok(scene)
 }
 
 /// Only fold appearances that have no individual graph bindings. A rules
 /// equivalence class may still have one member named by a published offer.
-fn stack_objects(game: &Game, view: &mut Scene, objects: HashMap<ObjectId, usize>) {
+fn stack_objects(
+    game: &Game,
+    view: &mut Scene,
+    objects: HashMap<ObjectId, usize>,
+    remembered_library: &[usize],
+) {
     let mut bound = vec![false; view.nodes.len()];
     bound[view.ask.holder] = true;
     for edge in &view.edges {
         bound[edge.source] = true;
         bound[edge.target] = true;
+    }
+    // A remembered rank fixes a card's position even when no edge names it.
+    for &row in remembered_library {
+        // compatibility: remove in 0.4.0 (scene-v1-layout)
+        view.joins_remembered_library |= bound[row];
+        bound[row] = true;
     }
     let mut candidates: Vec<_> = objects
         .into_iter()

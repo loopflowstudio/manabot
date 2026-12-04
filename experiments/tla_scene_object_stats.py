@@ -61,6 +61,7 @@ from manabot.scene.checkpoint import (
 from manabot.scene.evaluation import SceneSpec, read_scene_input
 from manabot.scene.input import Vocabulary, Word, prepare_rows, program_vocabulary
 from manabot.scene.rows import PackedScenes, SceneRows
+from manabot.semantic.learning import TOKEN_KINDS
 from manabot.sim.registration import EvalPrecision
 from manabot.training.panels import ML, PERF
 import managym
@@ -321,10 +322,9 @@ def report() -> Report:
 @cache
 def v1_vocabulary() -> tuple[Word, Vocabulary]:
     current = program_vocabulary()
-    object_kind = next(
-        kind
-        for kind, fields in current.column_kinds.items()
-        if fields[0].name == "zone"
+    object_kind = (
+        TOKEN_KINDS["variant"],
+        managym.catalog_token_value("Scene::NodeKind::Object"),
     )
     return object_kind, replace(
         current,
@@ -336,37 +336,31 @@ def v1_vocabulary() -> tuple[Word, Vocabulary]:
 
 # compatibility: remove in 0.4.0 (scene-v1-layout)
 def v1_rows(rows: SceneRows) -> SceneRows:
-    """Reconstruct the writer's columns after checking graph membership and joins."""
-    kind, vocabulary = v1_vocabulary()
-    fields = [column.name for column in vocabulary.column_kinds[kind]]
-    current = [column.name for column in program_vocabulary().column_kinds[kind]]
-    outside = current.index("outside")
-    zone, power, toughness = map(fields.index, ("zone", "power", "toughness"))
+    """Check v1 graph membership and restore the values read by its vocabulary."""
+    kind, _ = v1_vocabulary()
+    fields = [column.name for column in program_vocabulary().column_kinds[kind]]
+    zone, power, toughness, outside = map(
+        fields.index, ("zone", "power", "toughness", "outside")
+    )
     battlefield = int(managym.ZoneEnum.BATTLEFIELD) + 1
 
-    def objects(nodes: np.ndarray) -> np.ndarray:
-        return (nodes["kind"] == kind[0]) & (nodes["value"] == kind[1])
+    def object_starts(nodes: np.ndarray) -> np.ndarray:
+        cards = (nodes["kind"] == kind[0]) & (nodes["value"] == kind[1])
+        return nodes["value_start"][cards]
 
-    def repack(batch: PackedScenes) -> PackedScenes:
-        nodes = batch.nodes.copy()
-        cards = objects(nodes)
-        source = nodes["value_start"].copy()
-        widths = nodes["value_end"] - source
-        widths[cards] = len(fields)
-        ends = np.cumsum(widths, dtype=np.int32)
-        starts = ends - widths
-        values = batch.values[
-            np.arange(widths.sum()) + np.repeat(source - starts, widths)
-        ]
-        off_board = starts[cards & (batch.values[source + zone] != battlefield)]
+    def writer_values(batch: PackedScenes) -> PackedScenes:
+        # The writer's vocabulary reads a prefix at each native offset. Only
+        # off-battlefield power and toughness changed within that prefix.
+        starts = object_starts(batch.nodes)
+        off_board = starts[batch.values[starts + zone] != battlefield]
+        values = batch.values.copy()
         values[off_board + power] = 0
         values[off_board + toughness] = 0
-        nodes["value_start"], nodes["value_end"] = starts, ends
-        return replace(batch, nodes=nodes, values=values)
+        return replace(batch, values=values)
 
     failed = []
     for index, scene in enumerate(rows.scenes):
-        starts = scene.nodes["value_start"][objects(scene.nodes)]
+        starts = object_starts(scene.nodes)
         if (
             scene.bounds["joins_remembered_library"]
             or (scene.batch.values[starts + outside] != 0).any()
@@ -383,7 +377,7 @@ def v1_rows(rows: SceneRows) -> SceneRows:
     for scene in rows.scenes:
         key = id(scene.batch)
         if key not in batches:
-            batches[key] = repack(scene.batch)
+            batches[key] = writer_values(scene.batch)
         selections.append(replace(scene, batch=batches[key]))
     return SceneRows(tuple(selections), rows.action_capacity)
 
