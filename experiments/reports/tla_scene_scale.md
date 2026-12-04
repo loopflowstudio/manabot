@@ -39,35 +39,52 @@ USD 0.00.
 
 ## Validate and inspect
 
-Fetch the TLA trophy pool corpus once per worktree, validate the experiment
-declaration offline, run the Scene parity and recipe smoke tests, and open the
-Etude report from the job store:
+Fetch the TLA trophy pool corpus once per worktree, validate both bench stages
+offline, and run the Scene parity and recipe smoke tests.
 
 ```sh
-uv run --extra artifacts python -m manabot.data fetch experiments/data/mtg409/pools-v2/corpus.json
-uv run --no-sync etude check experiments/tla_scene_scale.py
+doppler run -p manabot -c prd -- uv run --extra artifacts python -m manabot.data fetch experiments/data/mtg409/pools-v2/corpus.json
+ETUDE_HOME=$(mktemp -d) uv run --no-sync etude check experiments/tla_scene_scale.py
+ETUDE_HOME=$(mktemp -d) uv run --no-sync etude check experiments/tla_scene_scale.py --stage bench-b
 uv run --no-sync python -m pytest -qs \
-  tests/training/test_scene_self_play.py \
-  -k "train_mode_collection_and_learner_agree or tla_scene_scale"
-etude report experiments/tla_scene_scale.py --source r2://manabot/jobs --open
+  tests/training/test_scene_self_play.py tests/model/test_scene_checkpoint.py \
+  -k "train_mode_collection_and_learner_agree or tla_scene_scale or scene_checkpoint"
 ```
 
-Expected behavior once [`experiments/tla_scene_scale.py`](../tla_scene_scale.py)
-is in place:
+To reopen the raw checkpoints in the evaluator, run the declared smoke
+configs with the local trainer. The eval step fetches the pinned v11 opponent,
+plays four crossed legs per encoder, and renders a local report.
 
-- `etude check` validates every training and evaluation job declaration offline
-  without touching `~/.etude/launcher.sqlite` (printing each job's seeds,
-  hour/dollar caps, and `etude launch --quote` next step).
-- `pytest` verifies train-mode collection/learner parity for both `gru` and
-  `transformer` encoders at `w160l8` and `w384l8` (warm and cold printings,
-  before and after a fused Adam step), verifies checkpoint round-trip logits
-  and values, and runs a 1-update CPU smoke on the TLA trophy corpus that
-  reopens the saved checkpoint and replays all four legs of one held-out deal
-  against an archived opponent with Command replay.
-- `etude report` opens the HTML report with the `w160l8` encoder head-to-head,
-  `Scene` vs archived `v11` recipe curves (equal-update and equal-time),
-  `w384l8` and contrast scaling curves, `native-v4` progress curves, and the
-  `ML` / `PERF` training panels.
+```sh
+scene_smoke=$(mktemp -d)
+export ETUDE_HOME="$scene_smoke/home" ETUDE_TRACK_DIR="$scene_smoke/track"
+export ETUDE_OUTPUT_DIR="$scene_smoke/eval-out" MANABOT_EVAL_DEVICE=cpu
+mkdir -p "$ETUDE_OUTPUT_DIR"
+for encoder in gru transformer; do
+  job="bench-w160l8-${encoder}-r64"
+  config=$(uv run --no-sync python -c 'import sys; from experiments.tla_scene_scale import training_jobs; print(next(job.smoke.model_dump_json() for job in training_jobs() if job.name == sys.argv[1]))' "$job")
+  uv run --no-sync etude train experiments/tla_scene_scale.py --job "$job" --seed 40901 --config "$config"
+done
+doppler run -p manabot -c prd -- uv run --no-sync etude smoke experiments/tla_scene_scale.py \
+  --step eval --step report --source "$ETUDE_TRACK_DIR" --keep
+```
+
+### Local gate on 2026-12-03
+
+Both w160l8 recipes finished one Torch float32 CPU update at seed 40901.
+Each used 345 collected rows, retained 87, and took one optimizer step with
+zero nonfinite values, rejected steps, unreadable games, and action drops.
+Each checkpoint reopened, and its four legs against the pinned
+`screen-ep2@40901` checkpoint passed Command replay with zero mismatches.
+Etude recorded Torch on CPU for both deals.
+
+| Encoder | Collection s | Learning s | Max selected behavior log-ratio | Raw checkpoint SHA-256 |
+| --- | ---: | ---: | ---: | --- |
+| Packed GRU | 2.45 | 0.87 | 1.19e-7 | `8cca144033032ea0043f8b022fd9743ff960da0bfc09f96021cbf671e4e8f9ce` |
+| Transformer | 2.95 | 0.87 | 5.96e-8 | `b344d1dc6ad42c5956af31f525bbf42e874c9ac458293be126bd5804ae64aa6c` |
+
+These two-stream CPU timings cover the smoke workload. The CUDA parity,
+memory and cost gates use the 256-stream L4 workload below.
 
 ## Training design
 

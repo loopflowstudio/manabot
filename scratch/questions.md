@@ -46,3 +46,9 @@
 Kept the MTG-699 plan, review source and compiled review. Carried forward
 the MTG-699 questions and accepted main's removal of the inherited MTG-609
 scratch notes. The MTG-609 notes remain in Git history.
+
+## MTG-699 local implementation (2026-12-03)
+
+Stage A uses 64 physical rows for both encoders. Stage B compares 64 and 256
+on wide GRU while holding the other arm settings fixed. The benchmark can
+revise both choices when the L4 timings and memory readings are available.

@@ -16,13 +16,22 @@ from manabot.policy.checkpoint import (
     read_safetensors,
     write_safetensors,
 )
+from manabot.scene.config import Encoder
 from manabot.scene.rows import PackedScenes, SceneRows, SceneSpace
 import managym
 from managym._managym import _scene
 
 
 @torch.no_grad()
-def test_scene_checkpoint_reopens_and_rebinds_learned_rows(tmp_path: Path) -> None:
+@pytest.mark.parametrize("encoder", ["gru", "transformer"])
+def test_scene_checkpoint_reopens_and_rebinds_learned_rows(
+    tmp_path: Path, encoder: Encoder
+) -> None:
+    with BACKEND.runtime.scoped(1, "float32", "cpu"):
+        check_scene_checkpoint(tmp_path, encoder)
+
+
+def check_scene_checkpoint(tmp_path: Path, encoder: Encoder) -> None:
     players = [
         managym.PlayerConfig("p0", {"Island": 12, "Octopus Form": 12}),
         managym.PlayerConfig("p1", {"Mountain": 12, "Firebending Lesson": 12}),
@@ -32,7 +41,7 @@ def test_scene_checkpoint_reopens_and_rebinds_learned_rows(tmp_path: Path) -> No
     space = SceneSpace.from_config(
         ObservationConfig(max_actions=64, action_overflow="first-legal")
     )
-    policy = ScenePolicy(16, 2, depth=1, space=space).eval()
+    policy = ScenePolicy(160, 5, depth=8, encoder=encoder, space=space).eval()
     rows = SceneRows(
         (PackedScenes.from_scenes([_scene(env)]).row(0),), space.settings.max_actions
     )

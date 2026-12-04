@@ -1,18 +1,20 @@
 """Exercise Scene through native self-play, rollout admission and Adam."""
 
+from contextlib import closing, nullcontext
 from functools import partial
 import json
 from pathlib import Path
 from typing import Any
 from unittest.mock import patch
 
+from etude.experiment import observe
 from etude.train.state import read_state
 import numpy as np
 from pydantic import ValidationError
 import pytest
 import torch
 
-from experiments import tla_frontier
+from experiments import tla_frontier, tla_scene_scale
 from manabot.backends.torch import learner as torch_learner
 from manabot.backends.torch.arrays import on_device
 from manabot.backends.torch.checkpoint import TorchBackend
@@ -25,8 +27,10 @@ from manabot.env.match import Match, Reward
 from manabot.infra.config import RewardConfig
 from manabot.infra.profiler import Profiler
 from manabot.recipes.builders import gray_ogre_self_play
+from manabot.recipes.tla_trophy_pools import corpus_path
 from manabot.scene import rows as scene_rows
 from manabot.scene.config import SceneConfig
+from manabot.scene.input import PreparedScene
 from manabot.scene.rows import PackedScenes, SceneRows, SceneSpace
 from manabot.training.learning import DampedPolicyLearning, Precision
 from manabot.training.loops.self_play import CLOCKS, SelfPlay, root_match, self_play
@@ -101,8 +105,24 @@ def test_scene_publishes_and_resumes_without_learner_milestones(
         ),
     ],
 )
+@pytest.mark.parametrize(
+    "scene",
+    [
+        pytest.param(SceneConfig(160, 5, 8), id="w160l8-gru"),
+        pytest.param(SceneConfig(160, 5, 8, "transformer"), id="w160l8-transformer"),
+        pytest.param(SceneConfig(160, 5, 4), id="w160l4-gru"),
+        pytest.param(SceneConfig(256, 4, 8), id="w256l8-gru"),
+        pytest.param(SceneConfig(384, 6, 4), id="w384l4-gru"),
+        pytest.param(SceneConfig(384, 6, 8), id="w384l8-gru"),
+        pytest.param(SceneConfig(384, 6, 8, "transformer"), id="w384l8-transformer"),
+    ],
+)
 def test_train_mode_collection_and_learner_agree_before_and_after_update(
-    device: str, precision: Precision, atol: float, monkeypatch: pytest.MonkeyPatch
+    device: str,
+    precision: Precision,
+    atol: float,
+    scene: SceneConfig,
+    monkeypatch: pytest.MonkeyPatch,
 ) -> None:
     if device == "cpu":
         monkeypatch.setattr(torch_learner, "_use_fused_adam", lambda *_: True)
@@ -115,50 +135,96 @@ def test_train_mode_collection_and_learner_agree_before_and_after_update(
     rows = SceneRows((packed.row(0), packed.row(1)) * 8, 64)
     with TorchBackend().runtime.scoped(1, precision, device):
         torch.manual_seed(609)
-        model = ScenePolicy(64, 4, depth=2)
+        model = ScenePolicy(
+            scene.width, scene.heads, depth=scene.depth, encoder=scene.encoder
+        )
         learner = Learner(
             model, device, minibatch_rows=16, execution_rows=16, precision=precision
         )
         assert learner.optimizer.param_groups[0]["fused"]
+        assert model.training
         session = CollectionSession(device=device, seed=609, precision=precision)
         original = model.words.weight.detach().clone()
         for step in range(2):
-            with (
-                session.scope(model) as collection,
-                patch.object(
-                    model, "encode_printings", wraps=model.encode_printings
-                ) as encode,
-            ):
-                collection.sample(warm, Profiler())
-                sampled = collection.sample(rows, Profiler())
-                collection.sample(rows, Profiler())
-                # The fresh scope encodes the warm printing once, then only misses.
-                warm_definitions, missing = [
-                    call.args[0] for call in encode.call_args_list
-                ]
-                assert len(warm_definitions) == 1
-                assert missing
-                assert set(warm_definitions).isdisjoint(missing)
             admitted = on_device(model.prepare_admitted(rows), device)
-            with learner.forward_precision():
-                logits, values = model.forward_distribution(admitted)
+            profile = (
+                torch.profiler.profile(activities=[torch.profiler.ProfilerActivity.CPU])
+                if device == "cuda" and step == 0
+                else None
+            )
+            with profile if profile is not None else nullcontext():
+                with session.scope(model) as collection:
+                    cold = collection.sample(rows, Profiler())
+                with (
+                    session.scope(model) as collection,
+                    patch.object(
+                        model, "encode_printings", wraps=model.encode_printings
+                    ) as encode,
+                ):
+                    collection.sample(warm, Profiler())
+                    sampled = collection.sample(rows, Profiler())
+                    collection.sample(rows, Profiler())
+                    # The fresh scope encodes the warm printing once, then only misses.
+                    warm_definitions, missing = [
+                        call.args[0] for call in encode.call_args_list
+                    ]
+                    assert len(warm_definitions) == 1
+                    assert missing and set(warm_definitions).isdisjoint(missing)
+                with torch.no_grad(), learner.forward_precision():
+                    uncached_logits, uncached_values = model.forward_distribution(
+                        admitted
+                    )
+                with learner.forward_precision():
+                    logits, values = model.forward_distribution(admitted)
+            if profile is not None:
+                dispatch = sorted(
+                    event.key
+                    for event in profile.key_averages()
+                    if event.key.startswith("aten::_scaled_dot_product_")
+                )
+                assert dispatch
+                print(
+                    f"{torch.cuda.get_device_name()}: SDPA dispatch {', '.join(dispatch)}"
+                )
             logs = policy_logs(logits.float(), admitted.legal, check_numerics=True)
             values = values.float()
-            sampled_logs = torch.from_numpy(sampled.log_probabilities)[
-                admitted.legal.cpu()
-            ]
-            learner_logs = logs[admitted.legal].detach().cpu()
-            sampled_values = torch.from_numpy(sampled.values)
-            learner_values = values[:, 0].detach().cpu()
-            print(
-                f"{device} {precision}, fused Adam steps {step}: "
-                f"max legal log-prob error {(sampled_logs - learner_logs).abs().max().item():.8g}, "
-                f"max value error {(sampled_values - learner_values).abs().max().item():.8g}"
-            )
-            torch.testing.assert_close(sampled_logs, learner_logs, atol=atol, rtol=0)
-            torch.testing.assert_close(
-                sampled_values, learner_values, atol=atol, rtol=0
-            )
+            uncached_logs = policy_logs(
+                uncached_logits.float(), admitted.legal, check_numerics=True
+            )[admitted.legal].cpu()
+            legal = admitted.legal.cpu()
+            reference = logs[admitted.legal].detach().cpu(), values[:, 0].detach().cpu()
+            results = {
+                "no grad, same preparation": (
+                    uncached_logs,
+                    uncached_values[:, 0].float().cpu(),
+                ),
+                "collection, cold printings": (
+                    torch.from_numpy(cold.log_probabilities)[legal],
+                    torch.from_numpy(cold.values),
+                ),
+                "collection, warm printings": (
+                    torch.from_numpy(sampled.log_probabilities)[legal],
+                    torch.from_numpy(sampled.values),
+                ),
+            }
+            for source, (policy, value) in results.items():
+                print(
+                    f"{scene} {device} {precision}, fused Adam steps {step}, {source}: "
+                    f"max legal log-prob error {(policy - reference[0]).abs().max().item():.8g}, "
+                    f"max value error {(value - reference[1]).abs().max().item():.8g}"
+                )
+            try:
+                for source, scores in results.items():
+                    torch.testing.assert_close(
+                        scores,
+                        reference,
+                        atol=atol,
+                        rtol=0,
+                        msg=lambda message: f"{source}: {message}",
+                    )
+            except AssertionError:
+                scene_parity_diagnostics(model, learner, admitted, rows, warm, device)
+                raise
             if step == 0:
                 actions = torch.from_numpy(sampled.actions).to(device)
                 loss = (
@@ -167,6 +233,84 @@ def test_train_mode_collection_and_learner_agree_before_and_after_update(
                 )
                 learner.step(loss, 1.0)
                 assert not torch.equal(original, model.words.weight)
+
+
+def scene_parity_diagnostics(
+    model: ScenePolicy,
+    learner: Learner,
+    admitted: PreparedScene[torch.Tensor],
+    rows: SceneRows,
+    warm: SceneRows,
+    device: str,
+) -> None:
+    """Locate differences in the program encoder and trunk at fixed weights."""
+    with learner.forward_precision():
+        programs = model.encode_programs(admitted.programs)
+        nodes = model.encode_batch(admitted.graph, programs).nodes
+    with (
+        torch.no_grad(),
+        learner.forward_precision(),
+        closing(model.scene_inference()) as inference,
+    ):
+        uncached = model.encode_programs(admitted.programs)
+        same_programs = model.encode_batch(admitted.graph, programs).nodes
+        warm_input = on_device(model.prepare(warm, inference=True), device)
+        inference.forward_distribution(warm_input)
+        grouped = on_device(model.prepare(rows, inference=True), device)
+        warmed = model.encode_programs(grouped.programs, inference)
+        print(
+            f"Program encoder grad-mode delta {(uncached - programs).abs().max().item():.8g}, "
+            f"program encoder cache-group delta {(warmed - uncached).abs().max().item():.8g}, "
+            f"trunk grad-mode delta at fixed programs {(same_programs - nodes).abs().max().item():.8g}"
+        )
+
+
+def test_tla_scene_scale_bench_declarations() -> None:
+    stage_a = tla_scene_scale.training_jobs()
+    stage_b = tla_scene_scale.training_jobs(stage="bench-b")
+    assert {job.config.scene.encoder for job in stage_a} == {"gru", "transformer"}
+    arms = stage_a + stage_b
+    assert len({job.name for job in arms}) == 8
+    assert sum(job.max_usd for job in arms if job.max_usd is not None) == 3
+    assert {(job.config.streams, job.config.updates) for job in arms} == {(256, 8)}
+    wide = SceneConfig(384, 6, 8)
+    assert {job.config.rows for job in arms if job.config.scene == wide} == {64, 256}
+    score = tla_scene_scale.report().score
+    assert score is not None and score.table == "plays"
+
+
+@pytest.mark.parametrize("encoder", ["gru", "transformer"])
+def test_tla_scene_scale_cpu_smoke(
+    encoder: str, tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    if not corpus_path().is_file():
+        pytest.skip("fetch the pinned TLA trophy corpus to run the CPU smoke")
+    (job,) = [
+        job
+        for job in tla_scene_scale.training_jobs()
+        if job.config.scene.encoder == encoder
+    ]
+    smoke = job.smoke
+    assert smoke is not None
+    monkeypatch.setenv("ETUDE_HOME", str(tmp_path / "home"))
+    monkeypatch.setenv("ETUDE_TRACK_DIR", str(tmp_path / "track"))
+    monkeypatch.setenv("ETUDE_OUT", str(tmp_path / "out"))
+    monkeypatch.setenv("ETUDE_EXPERIMENT", "tla_scene_scale")
+    monkeypatch.setenv("ETUDE_RUN", f"{job.name}@40901")
+    monkeypatch.setenv("ETUDE_JOB_NAME", job.name)
+    monkeypatch.setenv("ETUDE_SEED", "40901")
+    tla_scene_scale.train(smoke)
+    policy = tmp_path / "out" / "policies" / "00000001-raw.safetensors"
+    loaded, _ = TorchBackend().load_policy(policy)
+    assert isinstance(loaded, ScenePolicy)
+    assert loaded.config == job.config.scene
+    saved = read_state(tmp_path / "out" / "state")
+    assert saved is not None and saved.record.at["updates"] == 1
+    (evaluation,) = tla_scene_scale.eval_jobs(
+        observe(tmp_path / "track", "tla_scene_scale")
+    )
+    assert len(evaluation.tournament.seatings) == 1
+    assert evaluation.checkpoints[0].at["updates"] == 1
 
 
 def test_scene_trains_on_complete_tla_games(
