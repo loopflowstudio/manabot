@@ -1,9 +1,8 @@
 # HOB 2: Scoped results, amass, and replacement events (MTG-706)
 
 - **Base revision:** `d6d668c2f7aa3ae68fef49d2ee8aa8e48ce479fe`
-- **Cohort:** 42 cards (41 HOB cards + `Tarmogoyf` [FRA], moved from HOB 1).
+- **Cohort:** 41 HOB cards.
 - **Status summary:**
-  - **Already defined & tested on `main`:** 1 (`Tarmogoyf` — `fut.tarmogoyf`, reprinted in `fra`).
   - **Compose directly from today's native rules types:** 22 HOB cards.
   - **Waiting on 7 small shared primitives (`M1`–`M7`):** 19 HOB cards.
   - **Waiting on another Task's authority:** 0 cards (no ledger rows deferred).
@@ -18,13 +17,7 @@ Much of the November 2026 audit already landed before `d6d668c2f`: `Effect::ForE
 `[Effect::draw_cards(1), Effect::discard_self(1), Effect::If { condition: Condition::CardsThisWayMatch(CardPredicate::nonland()), then: [Effect::create_tokens("token.human_soldier", 1)], otherwise: [] }]`.
 `Decision::Discard` already runs through `discard_batch(EventBinding::ThisWay, ...)`, so `frame.this_way` survives replacement effects on the discard (e.g. exile instead of graveyard) and `Condition::CardsThisWayMatch` checks the discarded card's LKI/characteristics.
 
-### A. Already defined on `main` (1 card)
-
-| Card | Set / ID | Current status on `d6d668c2f` |
-|---|---|---|
-| **Tarmogoyf** | `fut` (`fut.tarmogoyf`, reprinted in `fra`) | Defined in `managym/cards/src/fut.rs:138` (`managym_cards_shared::tarmogoyf_printed()`), mapped to `fra` in `managym/cards/src/reprints.tsv:240`, marked `"implemented"` in `.lf/wave/coverage/research/standard-2026-11/sets/fra.jsonl:116`, tested in `managym/cards/tests/cards/fut.rs:114` (`tarmogoyf_counts_distinct_types_across_both_graveyards`), `som.rs`, and `m3c.rs`. Verified in Slice 5 (`--test d_g fut::`); no duplicate definition. |
-
-### B. Compose from today's native rules types (22 cards)
+### A. Compose from today's native rules types (22 cards)
 
 | # | Card | Collector / Scryfall ID | Composition |
 |---|---|---|---|
@@ -51,7 +44,7 @@ Much of the November 2026 audit already landed before `d6d668c2f`: `Effect::ForE
 | 21 | **Silvan Reveler** | HOB 163 (`c71b74fb-fb0c-4953-b536-7a3f283c6918`) | ETB draw 1, discard 1, if `Objects { of: CardsThisWay.matching(Land), in_zone: Some(Graveyard) } >= 1` -> move `CardsThisWay.matching(Land)` to battlefield tapped (honors "from your graveyard" if exile-replaced); `InGraveyard(EntersTheBattlefield(you_control(Land)))` -> `OptionalPayment({1}{G}{U})` -> return `ExactSource` to hand. |
 | 22 | **The Black Arrow** | HOB 171 (`ab181190-d53d-4972-8cd5-8e54b45f2276`) | Flash; ETB 1 damage to any target, `Destroy(DamagedThisWay.matching(Dragon))`; equipped +1/+1 and reach; Equip `{1}`. |
 
-### C. Waiting on small shared primitives (19 cards)
+### B. Waiting on small shared primitives (19 cards)
 
 | Mechanism | Cards unlocked (19) |
 |---|---|
@@ -63,7 +56,7 @@ Much of the November 2026 audit already landed before `d6d668c2f`: `Effect::ForE
 | **M5 — Arbitrary-attachment `Effect::Attach` + `CardPredicate::equipped`** | `Dáin Ironfoot` (HOB 91, `7112e460-9160-4535-ad94-93f1f4ac04cf`) (also unifies `AttachSourceTo`) |
 | **M6 — Delayed `x` capture, `PlayerSelector::SourceOwner`, triggered target division** | `The Eagles Are Coming!` (HOB 12, `0bda1b62-47fc-42c2-a841-ccad8ea0db48`), `Gandalf, Wandering Wizard` (HOB 41, `1f8403a2-849c-4a59-b0ed-c8803995028d`), `Gandalf, Spark Starter` (HOB 97, `7c5c6f1c-35cf-4172-b5a1-b73222b0723b`) |
 
-### D. Token catalog (`managym/cards/src/tokens.rs`)
+### C. Token catalog (`managym/cards/src/tokens.rs`)
 
 - **Already present (3):** `token.treasure`, `token.human_soldier` (1/1 W), `token.wolf` (2/2 G).
 - **New tokens (6):**
@@ -374,13 +367,13 @@ Wandering Wizard` and `Gandalf, Spark Starter`, with the
 - **Cache & scaling:** `CardPredicate::equipped` registers attachment & subtype reads in `layers.rs` static read-set so layer cache invalidates cleanly on equip/unequip without polling every step; `DivisionParent::Trigger` allocates only when a triggered ability divides across >= 2 targets.
 - **Obsolete symbols deleted:** `Effect::AttachSourceTo` (`managym/state/src/ability.rs` and all match arms, mapped in `token_renames.rs`).
 
-### Slice 5 — Composing HOB batch (22 cards) + remaining tokens + `Tarmogoyf` verification
+### Slice 5 — Composing HOB batch (22 cards) + remaining tokens
 
-- **Cards unlocked (22 HOB cards + 1 already-landed FRA verification):** All 22 cards in Section 1B (`Long-Bodied Grey Dog`, `Celebrate the Mountain-king`, `Dwarven Shortsword`, `Esgaroth Garrison`, `Iron Hills Blacksmith`, `Lake-town Lookout`, `The Mountain-king's Return`, `Great Gilded Boat`, `Long Lake Nuisance`, `Roll-Roll-Roll-Roll`, `Sound the Trumpets`, `Gnashing of Teeth`, `The Sackville-Bagginses`, `The Misty Mountains Cold`, `Pinecone Strike`, `Ragged Short Spear`, `Stone-Giant of High Pass`, `Bard's Company`, `Mirkwood Nurturer`, `Patient Instructor`, `Silvan Reveler`, `The Black Arrow`) + verify `fut.tarmogoyf` in `--test d_g`.
+- **Cards unlocked (22 HOB cards):** All 22 cards in Section 1A.
 - **Tokens added (3):** `token.dwarf_2_2_r`, `token.dragon_6_6_r_flying`, `token.stone_boulder` (`managym/cards/src/tokens.rs`).
 - **Files:** `managym/cards/src/{tokens,hob}.rs`, `managym/cards/tests/cards/hob.rs` (add shared `recruit()` helper in `hob.rs`).
 - **Card test roots & focused Cargo filters:**
-  - `CARGO_BUILD_JOBS=2 cargo test -p managym-cards --test hob --test d_g --test catalog fut::tarmogoyf`
+  - `CARGO_BUILD_JOBS=2 cargo test -p managym-cards --test hob --test catalog`
 - **Interactions (author synergy suite at end of `hob.rs`):**
   - `Recruit` + `Bard, King of Dale` (draws 2, discards 1 nonland, creates **2** Human Soldiers) + exile-replacement on discard (nonland still triggers token via `CardsThisWayMatch`).
   - `Dwarven Shortsword` + `Bard, King of Dale` (creates two 2/2 Dwarves; player chooses which one to attach to via `SelectCards` from `CreatedThisWay`).
@@ -402,7 +395,7 @@ Wandering Wizard` and `Gandalf, Spark Starter`, with the
   4. Run catalog & observability guards:
      - `uv run --no-project python scripts/card_tests.py`
      - `(cd managym && CARGO_BUILD_JOBS=2 cargo nextest run --profile ci --test-threads 2 -p managym-cards --test observability -E 'test(observability::every_effect_variant_reaches_the_learning_tokens)')`
-     - `(cd managym && CARGO_BUILD_JOBS=2 cargo test -p managym-cards --test hob --test fin --test vow --test d_g --test catalog)`
+     - `(cd managym && CARGO_BUILD_JOBS=2 cargo test -p managym-cards --test hob --test fin --test vow --test catalog)`
      - `(cd managym && cargo test --example bench_states)` (or matching stress-state smoke filter).
   5. Run all **[card-batch handoff checks](../../docs/development.md#card-batch-handoff-checks)** and record results + tested commit in `.lf/scratch/plan.md`:
      - `(cd managym && cargo test --test conformance_tests)`
