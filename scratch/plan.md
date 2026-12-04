@@ -422,6 +422,8 @@ this allocation open (its question 2); `ship-review` surfaces it.
   seven-hour window with startup. The authorized comparison cap is USD 20
   beyond USD 1.30 already committed. Keep Pass 3 within its original cap
   and the remaining study budget.
+- `04b6fe460` enabled four-slot Blackwell and four-run L40S placement. Etude
+  admitted all four jobs on `rp-pro6000-s4-4185bf5438f8` as `6890f1ef6208`.
 - Verify CUDA BF16 parity on the assigned hardware and all four writer starts
   before any u0. The equal-time window ends at the first u300 save of any run.
   Score the u300 grid on `held_out_deal(0..63)` and apply the frozen switch bar.

@@ -774,6 +774,13 @@ Submit the quoted command without `--quote` when it prices one allocation for
 all four jobs. If Blackwell refuses capacity, quote and submit
 `rp-l40s-s6` with the same jobs and revision.
 
+#### Blackwell admission on 2026-12-04 UTC
+
+Etude submission `090ec9c6778e` expired while the client was preparing source.
+It acquired no machine and added USD 0.00. Freezing the shared revision before
+starting the reservation let submission `6890f1ef6208` admit all four runs
+on `rp-pro6000-s4-4185bf5438f8`. The frozen revision is `04b6fe460e74`.
+
 ### Wide critic diagnostic
 
 With a fixed forward mode at w384l4, both printings paths use the same
