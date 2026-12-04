@@ -118,3 +118,9 @@ All 19 study and endpoint tests passed. A two-stream CPU benchmark update return
 
 Kept MTG-697's plan, review page, questions, and tour as this checkout's
 working notes. MTG-581's versions are recorded in the incoming main commit.
+
+## Sync onto `9b7f9d32d` (2026-12-04)
+
+Kept MTG-697's plan, questions, and tour as this checkout's working notes.
+Kept main's subsystem guide split and moved the sealed `TournamentRun`
+reproduction rule into `manabot/eval/AGENTS.md`.
