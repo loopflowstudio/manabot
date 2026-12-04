@@ -3,7 +3,7 @@
 <head>
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
-<title>Does the policy see the card the player sees?</title>
+<title>Does the policy see the card its player sees?</title>
 <style>
 /* Default review page theme tokens (light and dark).
  * Override per repository in `.lf/theme.css` (CSS custom properties only). */
@@ -848,100 +848,78 @@ button.lf-btn-quiet[aria-pressed="true"] {
 </head>
 <body>
 <main class="lf-page">
-<h1>Does the policy see the card the player sees?</h1>
-<p>I reviewed the path from choosing Scene and dealing two decks to reading a spell, choosing an action, and scoring the saved policy. The relevant unit is the card as this viewer knows it at this decision. Both review targets hold at <code>c33d5d7bb5</code> against main <code>8e31d35e76</code>. One assertion introduced on this branch still commits the text reader to an incorrect printed cost.</p>
+<h1>Does the policy see the card its player sees?</h1>
+<p>A researcher selects Scene in the TLA recipe, trains a policy, and reopens it to play a held-out deal. A player inspecting the same decision should be able to distinguish a card’s printing, its current characteristics and what was paid to cast it. I reviewed that path at <code>a81b05062b</code> against <code>8e31d35e76</code>, also the current upstream main. The remaining mismatch is reproducible in the text for Manifest Dread and Clone.</p>
 
 <h2>Review targets</h2>
-<table><thead><tr><th>Target</th><th>Result</th><th>What the downstream caller gets</th></tr></thead><tbody>
-<tr><td>1. Carry the rules mana value from announcement through the public stack observation.</td><td><strong>Met.</strong></td><td>I ran the Disturb fixture through targeting Gray Ogre, payment, and priority. Scene reads 2 at each stop. Both seats read 2 through the stack getter and in the text. V11’s effective column is 0.2 and its printed column is 0.0. Exude Toxin at X=1 still reads 3. Its detached Python observation updates to 4 when X is set to 2.</td></tr>
-<tr><td>2. Round-trip the exception and preserve historical captures and pilot inputs.</td><td><strong>Met.</strong></td><td>The Disturb capture round-trips byte for byte with the exception. A capture missing the field retains its recorded value of 0. Exude Toxin omits the field and round-trips with value 3. The pinned pilot, public API snapshot, and package-boundary checks passed. The JSON schemas under <code>protocol/</code> describe the separate experience projection.</td></tr>
+<table><thead><tr><th>Pass 6 target</th><th>Result</th><th>Observed at the decision</th></tr></thead><tbody>
+<tr><td>1. Disturbed Drogskol Armaments at both priority stops</td><td><strong>Met</strong></td><td>After targeting Gray Ogre and paying four mana, both seats see mana value 2 on the spell and “no mana cost” on the definition. The text fixture checks each line separately. The exceptional effective value survives a JSON round trip.</td></tr>
+<tr><td>2. One printed cost across cards, permanents and spells, with actual symbols for a different face</td><td><strong>Unmet</strong></td><td>Matching card and permanent costs appear on the definition. Exude Toxin at X=1 retains {X}{B}{B} and mana value 3 for both seats before and after restore. A definition with an explicit {0} retains it. A face-down permanent and its face-up Clone still acquire a spurious {0} on their own lines. This pass added no native column or wire field.</td></tr>
+<tr><td>3. Text consumers and compatibility</td><td><strong>Met</strong></td><td>The renderer identifies the new wording as <code>manabot-text-11</code>. The semantic text, LLM native game/replay, pinned pilot and public API checks passed. The package-boundary suite passed its applicable checks and skipped its optional MLX case.</td></tr>
 </tbody></table>
-<div class="lf-codeblock" data-path="managym/src/agent/observation.rs"><div class="lf-codeblock-header"><span class="lf-codeblock-path">managym/src/agent/observation.rs:1775-1779</span></div><div class="lf-codeblock-scroll"><table class="lf-code-table"><tbody>
-<tr class="lf-hunk"><td colspan="4">@@ -1783,6 +1774,7 @@ impl Observation {</td></tr>
-<tr class="lf-ctx lf-code-row" data-old-line="1784" data-line="1775"><td class="lf-ln lf-ln-old">1784</td><td class="lf-ln lf-ln-new">1775</td><td class="lf-sign"> </td><td>            has_announced_x: has_x,</td></tr>
-<tr class="lf-ctx lf-code-row" data-old-line="1785" data-line="1776"><td class="lf-ln lf-ln-old">1785</td><td class="lf-ln lf-ln-new">1776</td><td class="lf-sign"> </td><td>            cast_from_graveyard: object.is_card() &amp;&amp; spell.cast_from == ZoneType::Graveyard,</td></tr>
-<tr class="lf-add lf-code-row" data-line="1777"><td class="lf-ln lf-ln-old"></td><td class="lf-ln lf-ln-new">1777</td><td class="lf-sign">+</td><td>            effective_mana_value: game.object_mana_value(spell.object),</td></tr>
-<tr class="lf-ctx lf-code-row" data-old-line="1786" data-line="1778"><td class="lf-ln lf-ln-old">1786</td><td class="lf-ln lf-ln-new">1778</td><td class="lf-sign"> </td><td>            characteristics: {</td></tr>
-<tr class="lf-ctx lf-code-row" data-old-line="1787" data-line="1779"><td class="lf-ln lf-ln-old">1787</td><td class="lf-ln lf-ln-new">1779</td><td class="lf-sign"> </td><td>                let (power, toughness) = game.object_pt(spell.object);</td></tr>
-</tbody></table></div></div>
-<p><strong>Reader compatibility has a direction.</strong> I passed the new Disturb observation to the earlier reader in the main checkout. It rejected <code>effective_mana_value</code> as an unknown field. Removing the key let that reader load the capture with its historical answer of 0. For a newly written exceptional capture, use the updated reader. Keep the key in the saved evidence. The writer and reader policy belongs in the ship summary.</p>
-<div class="lf-codeblock" data-path="managym/src/agent/observation_json.rs"><div class="lf-codeblock-header"><span class="lf-codeblock-path">managym/src/agent/observation_json.rs:1062-1069</span></div><div class="lf-codeblock-scroll"><table class="lf-code-table"><tbody>
-<tr class="lf-code-row" data-line="1062"><td class="lf-ln lf-ln-single">1062</td><td>#[derive(Clone, Debug, PartialEq, Eq, serde::Deserialize)]</td></tr>
-<tr class="lf-code-row" data-line="1063"><td class="lf-ln lf-ln-single">1063</td><td>#[serde(deny_unknown_fields)]</td></tr>
-<tr class="lf-code-row" data-line="1064"><td class="lf-ln lf-ln-single">1064</td><td>pub(super) struct WireStackObjectData {</td></tr>
-<tr class="lf-code-row" data-line="1065"><td class="lf-ln lf-ln-single">1065</td><td>    #[serde(default)]</td></tr>
-<tr class="lf-code-row" data-line="1066"><td class="lf-ln lf-ln-single">1066</td><td>    pub x_symbols: u8,</td></tr>
-<tr class="lf-code-row" data-line="1067"><td class="lf-ln lf-ln-single">1067</td><td>    /// Present when the rules give the spell a different value from its face cost plus X.</td></tr>
-<tr class="lf-code-row" data-line="1068"><td class="lf-ln lf-ln-single">1068</td><td>    #[serde(default)]</td></tr>
-<tr class="lf-code-row" data-line="1069"><td class="lf-ln lf-ln-single">1069</td><td>    pub effective_mana_value: Option&lt;u8&gt;,</td></tr>
-</tbody></table></div></div>
 
-<h2>One Aura, two descriptions in the same decision</h2>
-<p>Drogskol Armaments has no printed mana cost. Its disturb cost is {3}{W}, and the spell has mana value 2 from its front face. Under rules 118.5–118.6, a zero mana cost can be paid and an absent mana cost cannot. A player reading the stack and its linked definition currently gets different answers about that same face.</p>
+<h2>A manifest and its face-up copy</h2>
+<p>Resolve Manifest Dread, then pass priority. Both seats see the same public 2/2 with mana value 0. Its controller can also inspect the underlying card. Copy that creature with Clone and the copy is a face-up, nameless 2/2 with the same copiable characteristics. Both occurrences have no mana cost. The price to turn the original face up is a separate decision. <a href="https://magic.wizards.com/en/news/feature/duskmourn-house-of-horror-mechanics">Wizards’ Manifest Dread explanation</a></p>
 <div class="lf-before-after">
   <div class="lf-before-after-pane">
     <div class="lf-before-after-label">Before</div>
-    <h3>Current capture, same priority stop</h3>
-<pre>S1 (Drogskol Armaments) … spent 4 mana to cast …
-    cost {0}; mana value 2
-D2 — Drogskol Armaments. Enchantment; cost no mana cost</pre>
-<p>The two lines above are excerpts from the reproduced decision. The new assertions check the cost together with the correct mana value on both priority passes.</p>
-<div class="lf-codeblock" data-path="tests/model/test_scene_faces.py"><div class="lf-codeblock-header"><span class="lf-codeblock-path">tests/model/test_scene_faces.py:99-104</span></div><div class="lf-codeblock-scroll"><table class="lf-code-table"><tbody>
-<tr class="lf-hunk"><td colspan="4">@@ -37,6 +41,69 @@ def programs_about(scene: _Scene) -&gt; list[list[tuple[int, int]]]:</td></tr>
-<tr class="lf-add lf-code-row" data-line="99"><td class="lf-ln lf-ln-old"></td><td class="lf-ln lf-ln-new">99</td><td class="lf-sign">+</td><td>    first = env.current_agent_index()</td></tr>
-<tr class="lf-add lf-code-row" data-line="100"><td class="lf-ln lf-ln-old"></td><td class="lf-ln lf-ln-new">100</td><td class="lf-sign">+</td><td>    assert first is not None</td></tr>
-<tr class="lf-add lf-code-row" data-line="101"><td class="lf-ln lf-ln-old"></td><td class="lf-ln lf-ln-new">101</td><td class="lf-sign">+</td><td>    assert &quot;cost {0}; mana value 2&quot; in capture_text_decision(env).text</td></tr>
-<tr class="lf-add lf-code-row" data-line="102"><td class="lf-ln lf-ln-old"></td><td class="lf-ln lf-ln-new">102</td><td class="lf-sign">+</td><td>    choose(env, &quot;Pass priority&quot;)</td></tr>
-<tr class="lf-add lf-code-row" data-line="103"><td class="lf-ln lf-ln-old"></td><td class="lf-ln lf-ln-new">103</td><td class="lf-sign">+</td><td>    assert env.current_agent_index() == 1 - first</td></tr>
-<tr class="lf-add lf-code-row" data-line="104"><td class="lf-ln lf-ln-old"></td><td class="lf-ln lf-ln-new">104</td><td class="lf-sign">+</td><td>    assert &quot;cost {0}; mana value 2&quot; in capture_text_decision(env).text</td></tr>
+    <h3>Today’s decisions</h3>
+<pre>P4 (face-down permanent) [D4] … cost {0}; mana value 0
+P5 (face-down permanent) … cost {0}; mana value 0
+P8 (nameless permanent) … copy of a nameless permanent … cost {0}; mana value 0</pre>
+<p>The first two excerpts are consecutive priority stops in the two-seat Lightning Bolt fixture. The third comes from casting Clone after Manifest Dread. The renderer passes a missing definition key for the face-down object, including for its controller. Its shared fallback prints the zero-filled mana vector as a price.</p>
+<div class="lf-codeblock" data-path="manabot/semantic/text_observation.py"><div class="lf-codeblock-header"><span class="lf-codeblock-path">manabot/semantic/text_observation.py:1245-1248</span></div><div class="lf-codeblock-scroll"><table class="lf-code-table"><tbody>
+<tr class="lf-hunk"><td colspan="4">@@ -1223,8 +1242,12 @@ class _Renderer:</td></tr>
+<tr class="lf-add lf-code-row" data-line="1245"><td class="lf-ln lf-ln-old"></td><td class="lf-ln lf-ln-new">1245</td><td class="lf-sign">+</td><td>            cost = self._occurrence_cost(</td></tr>
+<tr class="lf-add lf-code-row" data-line="1246"><td class="lf-ln lf-ln-old"></td><td class="lf-ln lf-ln-new">1246</td><td class="lf-sign">+</td><td>                characteristics.mana_cost,</td></tr>
+<tr class="lf-add lf-code-row" data-line="1247"><td class="lf-ln lf-ln-old"></td><td class="lf-ln lf-ln-new">1247</td><td class="lf-sign">+</td><td>                -1 if permanent.face_down else permanent.registry_key,</td></tr>
+<tr class="lf-add lf-code-row" data-line="1248"><td class="lf-ln lf-ln-old"></td><td class="lf-ln lf-ln-new">1248</td><td class="lf-sign">+</td><td>            )</td></tr>
 </tbody></table></div></div>
 
   </div>
   <div class="lf-before-after-pane">
     <div class="lf-before-after-label">After</div>
-    <h3>Use the face’s printed cost once</h3>
-<pre>S1 (Drogskol Armaments) [D2] … spent 4 mana to cast …
-    mana value 2
-D2 — Drogskol Armaments. Enchantment; no mana cost</pre>
-<p>Proposed wording. The stack owns the payment and the effective mana value. Its bound face already owns the optional printed cost. The text formatter already distinguishes an absent cost from a zero cost when given the original value.</p>
-<div class="lf-codeblock" data-path="manabot/semantic/text_observation.py"><div class="lf-codeblock-header"><span class="lf-codeblock-path">manabot/semantic/text_observation.py:448-452</span></div><div class="lf-codeblock-scroll"><table class="lf-code-table"><tbody>
-<tr class="lf-code-row" data-line="448"><td class="lf-ln lf-ln-single">448</td><td>def _mana(cost: ManaCost | managym.ManaCost | None) -&gt; str:</td></tr>
-<tr class="lf-code-row" data-line="449"><td class="lf-ln lf-ln-single">449</td><td>    if cost is None:</td></tr>
-<tr class="lf-code-row" data-line="450"><td class="lf-ln lf-ln-single">450</td><td>        return &quot;no mana cost&quot;</td></tr>
-<tr class="lf-code-row" data-line="451"><td class="lf-ln lf-ln-single">451</td><td>    if len(cost.cost) not in (6, 7) or any(value &lt; 0 for value in cost.cost):</td></tr>
-<tr class="lf-code-row" data-line="452"><td class="lf-ln lf-ln-single">452</td><td>        raise TextEncodingError(&quot;unsupported mana cost&quot;)</td></tr>
+    <h3>State what the occurrence establishes</h3>
+<pre>P4 (face-down permanent) [D4] … mana value 0
+P5 (face-down permanent) … mana value 0
+P8 (nameless permanent) … copy of a nameless permanent … mana value 0</pre>
+<p>Proposed text. Keep the private printing link for the controller. An applicable printed definition can establish {0}. For an unbound occurrence, a nonzero symbol such as {B} is evidence of a price. The all-zero occurrence vector alone cannot establish one. The native permanent projection already shows where the distinction is lost.</p>
+<div class="lf-codeblock" data-path="managym/src/agent/observation.rs"><div class="lf-codeblock-header"><span class="lf-codeblock-path">managym/src/agent/observation.rs:2057-2061</span></div><div class="lf-codeblock-scroll"><table class="lf-code-table"><tbody>
+<tr class="lf-code-row" data-line="2057"><td class="lf-ln lf-ln-single">2057</td><td>                        .unwrap_or(0),</td></tr>
+<tr class="lf-code-row" data-line="2058"><td class="lf-ln lf-ln-single">2058</td><td>                    card_types: CardTypeData::from_types(&amp;characteristics.types),</td></tr>
+<tr class="lf-code-row" data-line="2059"><td class="lf-ln lf-ln-single">2059</td><td>                    keywords: KeywordData::from_keywords(&amp;characteristics.keywords),</td></tr>
+<tr class="lf-code-row" data-line="2060"><td class="lf-ln lf-ln-single">2060</td><td>                    mana_cost: object.mana_cost.clone().unwrap_or_default(),</td></tr>
+<tr class="lf-code-row" data-line="2061"><td class="lf-ln lf-ln-single">2061</td><td>                }</td></tr>
 </tbody></table></div></div>
 
   </div>
 </div>
 
-<p><strong>Fix here.</strong> The numeric observation projects an absent cost to a default mana vector at <code>agent/observation.rs:2151</code>. The text renderer turns that vector back into a printed price at <code>semantic/text_observation.py:1538</code>, alongside the definition’s accurate description at line 1379. Remove the duplicate printed price where the occurrence links to the same printed face. Apply the same presentation rule to the card and permanent lines that use this vector (lines 1121 and 1227). Preserve actual cost symbols when an appearance has a different cost or lacks a matching definition. When the capture cannot distinguish an absent price from a zero price, report only what it establishes. Check the occurrence and its bound definition for both seats, with Exude Toxin as the explicit-cost control. Reinterpreting every zero as absent would lose genuine zero costs. The correction fits the existing text surface without another v11 column or wire field.</p>
+<p><strong>Fix here.</strong> In <code>manabot/semantic/text_observation.py:640–657</code>, omit the price when the fallback has only an ambiguous zero. Apply this once in the shared occurrence formatter. A condition on <code>permanent.face_down</code> alone misses the reproduced Clone. Preserve genuine {0} on its bound definition, the inset spell’s {X}{B}{B}, and a nonzero unbound cost. Extend the existing two-seat manifest text fixture at <code>tests/semantic/test_manifest_text.py:38</code> to check the price alongside the printed link and target alias. Exercise Clone as the face-up control. These are presentation checks on captured public facts.</p>
 
-<h2>From a deck choice to a recorded game</h2>
-<table><thead><tr><th>What the player or researcher does</th><th>Code concept</th><th>Do they line up?</th></tr></thead><tbody>
-<tr><td>Choose Scene and start a game with open or closed lists.</td><td><code>FrontierConfig.policy_input</code>, <code>GameSetup</code>, native viewer and disclosure</td><td>Yes. The recipe chooses the input once. Legal actions and permission to see an object come from the game.</td></tr>
-<tr><td>Read the creature on the board or the card remembered on top.</td><td><code>ObjectNode::frame</code>, layered characteristics, <code>object_pt</code>, <code>printed_pt</code>, last-known information</td><td>Yes. Suki reads 2/4 with two creatures from scry through casting. A concealed manifest with a public +1/+1 counter reads 3/3. A known multiset uses its owner and printing. A departed target carries the facts retained at departure.</td></tr>
-<tr><td>Read the spell and its printed face in one text decision.</td><td><code>SpellData.effective_mana_value</code>, numeric <code>CharacteristicsData.mana_cost</code>, bound printed definition</td><td>No for the printed price. The rules value agrees across seats and inputs. The stack’s text assigns a zero cost to a face whose definition records an absent cost.</td></tr>
-<tr><td>Preview Lessons at priority, take one, and see the remaining copies.</td><td><code>decklist_known</code>, <code>remaining_sideboard</code>, counted inventory and exact native offers</td><td>Yes. Pop Quiz in the main deck enables the preview. A Pop Quiz left only in the sideboard does not. Retrieval decrements the count. The controlled-player fixture preserves identical prepared inputs when the closed sideboard changes. Extrapolate exposes its public reveals.</td></tr>
-<tr><td>Train, reopen a policy, or recover a paused run.</td><td>Rolling save, checkpoint columns and word keys, fixed-weight <code>SceneInference</code></td><td>Yes. The current checkpoint reopens with its learned words rebound. The normal loader identifies the writing revision for an older private layout. The frozen evaluator alone reconstructs the v1 columns and refuses a decision whose membership or joins differ. An unsupported deal is isolated within its batch.</td></tr>
-<tr><td>Compare the two trained policies on unfamiliar decks.</td><td><code>held_out_panel</code>, native deck identities, crossed seatings, active-time checkpoint selection</td><td>Yes. The 64 deals retain their seeds and cross deck assignments and seats. Each of the 128 seat decks is absent from the training roster. Earlier-self curves use 16 deals and are preliminary.</td></tr>
+<h2>From setup to a replayed game</h2>
+<table><thead><tr><th>What the person does</th><th>What owns it in code</th><th>Do they line up?</th></tr></thead><tbody>
+<tr><td>Choose a policy and open or closed decklists.</td><td><code>FrontierConfig.policy_input</code>, <code>GameSetup</code>, native acting viewer</td><td>Yes. One recipe choice selects the private Scene family. Both policies play the engine’s legal offers.</td></tr>
+<tr><td>Read a known card or count known copies.</td><td><code>ObjectNode::frame</code>, layered characteristics, <code>object_pt</code>, <code>printed_pt</code>, last-known information</td><td>Yes. A live object supplies its current stats. A remembered library rank can identify that object. A known multiset uses the owner and printing. Suki reads 2 power with two creatures. A concealed manifest with a public +1/+1 counter reads 3/3 and conceals its printing from the opponent.</td></tr>
+<tr><td>Read a spell and its definition, then inspect the permanent.</td><td><code>SpellData.effective_mana_value</code>, the bound definition, <code>_occurrence_cost</code></td><td>No for the unbound, zero-valued appearance. Disturb and X now retain the correct cost and value through both priority stops. Manifest and Clone expose the formatter’s remaining ambiguity.</td></tr>
+<tr><td>Inspect Lessons before casting Pop Quiz, choose one, and see what remains.</td><td><code>decklist_known</code>, <code>remaining_sideboard</code>, counted nodes and native offer edges</td><td>Yes. Two identical Lessons share an inventory count until an offer needs an individual copy. Taking one consumes it once. Bloodbending grants access to the controlled hand while its sideboard stays hidden. A publicly revealed outside-game card has its own node. Leaving Pop Quiz in a draft sideboard alone adds no inventory rows.</td></tr>
+<tr><td>Resume training or reopen a policy for evaluation.</td><td>Rolling save, checkpoint columns and word keys, <code>SceneInference</code>, evaluator-local <code>v1_rows</code></td><td>Yes. The normal loader diagnoses an older layout with its writing revision. The frozen v1 scorer reconstructs the admitted graph and isolates a deal whose membership or joins differ. Use the updated observation reader for new exceptional Disturb captures. The earlier standalone reader rejects the additional field. Older captures retain their recorded value.</td></tr>
+<tr><td>Compare strength on unfamiliar decks at equal updates and equal time.</td><td><code>held_out_panel</code>, native deck identity, crossed seatings and raw milestones</td><td>Yes. The scoring constructor excludes training decks, keeps original seeds, and crosses assignments and seats. The 64 deals contain 30 main-deck card names absent from training main decks. The 16-deal earlier-self panels are preliminary.</td></tr>
 </tbody></table>
 
-<h2>What the experiment isolates</h2>
-<p><strong>Intentional treatment.</strong> The Scene object row grows from 20 to 47 columns, including nine card types and 14 keyword flags in v11 order. At width 64 that adds 1,728 projection weights and 108 packed bytes per object occurrence. Adding the columns adds zero attention tokens. A Learn game can add nodes for disclosed inventory. The TLA panel has no outside-game access. Native definition coordinates select printing programs and nested definition references expand into words. The model learns shared words. Matching the seed does not reproduce every later initial weight after the projection changes size.</p>
-<p><strong>Matched v1 control.</strong> The two Scene families use the same width-64 GRU, four heads, two attention blocks, per-kind projections, stream normalization, and learning-rate ceiling of 0.0001. Both actors use a ReLU head with final gain 0.01. The critic pools all occurrences by count along with the viewer and turn. Lands played, summoning sickness, combat, counters, target instruction spans and pending choices remain available. The temporary v1 reader restores the old graph and off-battlefield P/T convention within its admitted panel.</p>
-<p><strong>Intentional whole-family benchmark.</strong> V11 joins typed object and action buffers from <code>observation_layout.rs</code>. Its <code>torch/semantic_cards.py</code> builds card and knowledge representations, and <code>torch/policy.py</code> uses focused actions and masked pooling. Scene expresses offers and references as edges and applies its count-weighted graph readout. The v1 comparison tests the frame hypothesis. The v11 matchup measures the whole policy. The text discrepancy is outside both training arms.</p>
-<p><strong>Collection and learning.</strong> Both paths use <code>ScenePolicy.score_batch</code>. The inference owner caches detached printings for fixed weights, then closes before the optimizer steps. Learning encodes them with gradients. The GRU has zero dropout. Offered and committed messages have separate degree denominators, and the zero-initialized message outputs can learn. Attention uses log multiplicity and actual packed lengths. There is no belief encoder in this recipe. CPU train-mode parity passed before and after fused Adam. Counterpart tests checked logits, values and gradients for expanded battlefield and sideboard copies. The recorded L4 BF16 parity gate stayed within 0.000977. CUDA was unavailable for this local review.</p>
+<h2>What the training comparison measures</h2>
+<p><strong>Intentional treatment.</strong> The object row grows from 20 to 47 columns. Nine type flags, legendary status, 14 keyword flags, mana value, +1/+1 counters and the outside-game flag add 108 packed bytes per object occurrence and 1,728 projection weights at width 64. Power and toughness also acquire values outside the battlefield. The columns add zero attention tokens. The optional inventory adds nodes in Learn games and adds none on the TLA panel. Catalog coordinates select programs, and nested definition references expand into shared words.</p>
+<p><strong>Matched Scene control.</strong> Both writers use a width-64 GRU, four heads, two trunk blocks and the same frontier learning settings (peak rate 0.0001). Per-kind projections, normalized printed and runtime streams, a ReLU actor head with output gain 0.01 and a count-weighted critic are common. Lands played, summoning sickness, combat, counter programs, target instructions and pending choices survive. Resizing a projection changes subsequent random initial weights even at a matched seed. Keep the two seed results visible.</p>
+<p><strong>Whole-family comparison.</strong> The retained v11 policy projects typed rows from <code>agent/observation_layout.rs</code>, encodes printed information in <code>torch/semantic_cards.py</code> and gathers focused actions in <code>torch/policy.py</code>. Scene sends messages over offers and committed relations and pools occurrences, the viewer and the turn for value. These are intentional differences in the v11 benchmark. Only the matched Scene comparison isolates the frame treatment to the extent allowed by the two training seeds.</p>
+<p><strong>Rollout and learner.</strong> Both call <code>ScenePolicy.score_batch</code> on prepared rows. The inference owner caches printings for a fixed set of weights and closes before the optimizer step. Learning recomputes printings with gradients. The GRU uses zero dropout. Offered and committed messages have separate fan-in denominators and trainable, zero-initialized output layers. Log multiplicity supplies copy weight to attention, and the packed sequence supplies the length bound. Tests exercised expanded copies against counted nodes for logits, value and gradients, and CPU train-mode parity across an optimizer step. The L4 smoke recorded a maximum difference of 0.000977 at a BF16 tolerance of 0.002. CUDA was unavailable for this review. The recipe has no belief encoder.</p>
 
-<h2>Strength and time on the frozen revisions</h2>
-<table><thead><tr><th>Comparison</th><th>Seed 60903</th><th>Seed 60904</th><th>Pooled score, 95% whole-deal interval</th></tr></thead><tbody>
-<tr><td>v2 u400 vs v1 u400</td><td>137/256</td><td>124/256</td><td>51.0% [47.7, 54.1]</td></tr>
-<tr><td>Equal active-time budget, v2 u350 vs v1 u400</td><td>110/256</td><td>112/256</td><td>43.4% [40.0, 47.3]</td></tr>
-<tr><td>v2 u400 vs native-v4</td><td>44/256</td><td>47/256</td><td>17.8% [14.3, 21.5]</td></tr>
+<h2>Frozen result</h2>
+<table><thead><tr><th>v2 against matched v1</th><th>Seed 60903</th><th>Seed 60904</th><th>Pooled score, 95% whole-deal interval</th></tr></thead><tbody>
+<tr><td>400 updates each</td><td>137/256</td><td>124/256</td><td>51.0% [47.7, 54.1]</td></tr>
+<tr><td>Equal active-time budget, v2 u350 and v1 u400</td><td>110/256</td><td>112/256</td><td>43.4% [40.0, 47.3]</td></tr>
 </tbody></table>
-<p>The writers were <code>8281f35744</code> and <code>50dd3c8fa9</code>. I counted 800 completed deal records and 3,200 distinct valid games in the retained comparison blocks. The report records successful Command replay for all 3,200. At u400, v2 scored 54.1% and v1 scored 54.5% against retained v11. The intervals pair whole deals across the two fixed seeds. Thirty held-out main-deck card names were absent from training main decks. The panel measures play on those decks, with limited evidence about other cards or seeds.</p>
-<p>The measured score missed the 55% prediction. The active-time ratios were 1.0550× and 1.0526× against a ceiling of 1.05×. Warm collection preparation rose from 0.397 to 0.439 and 0.407 to 0.458 ms per retained row. The v2 runs also retained more rows. Checkpoints every 50 updates left 188 and 200 seconds unused in their equal-time arms. These are results for the frozen writers. The subsequent Disturb correction supplies no reason to repeat that experiment.</p>
-
+<p>Both parts of the prediction missed. The predicted score was 55%. Active training took 1.0550× and 1.0526× the matched v1 time, above the 1.05× ceiling. Warm collection preparation rose from 0.397 to 0.439 and from 0.407 to 0.458 ms per retained row. The 50-update milestone spacing left 188 and 200 seconds unused in the v2 equal-time arms. At u400 the scores against retained v11 were 54.1% for v2 and 54.5% for v1. Against native-v4 they were 17.8% and 16.6%.</p>
+<p>The report records successful Command replay for all 3,200 games. Its intervals resample whole deals jointly across the two fixed seed pairs. The inference applies to those seeds and decks. The scored v2 writer was <code>8281f35744</code>, before the later Suki and Disturb corrections. V1 used <code>50dd3c8fa9</code>. Text rendering is outside both training arms. Retain the result with its writing revisions and cost record.</p>
 <h2>Rules precedents</h2>
 <p>XMage’s Disturb regression checks the active back face and a mana value of 2 on the stack. Forge’s card mana-value calculation handles the original face, while Phase’s casting path selects Disturb and switches to the alternative spell face. None of these casting paths establishes a need for a second printed price in the decision text. The native Drogskol and Void Winnower scenarios in <code>cards/tests/cards/vow.rs</code> cover the live stack and the even/odd prohibition respectively. <a href="https://github.com/magefree/mage/blob/master/Mage.Tests/src/test/java/org/mage/test/cards/abilities/keywords/DisturbTest.java">XMage Disturb tests</a> · <a href="https://github.com/Card-Forge/forge/blob/master/forge-game/src/main/java/forge/game/card/Card.java">Forge Card</a> · <a href="https://github.com/phase-rs/phase/blob/main/crates/engine/src/game/casting.rs">Phase casting</a></p>
 <p>The branch shares the off-battlefield printed-stat evaluator with the value machinery on main. The native Suki all-zone test changes the controller on the stack. The native Pop Quiz retrieval test checks ownership and consumes a Lesson once. Those remain separate rules operations. Scene combines their results only when displaying a disclosed outside-game card.</p>
@@ -949,19 +927,20 @@ D2 — Drogskol Armaments. Enchantment; no mana cost</pre>
 <p>For Suki, Forge’s card script counts the controller’s creatures and XMage applies the defining ability in all zones. Phase evaluates characteristic-defining effects in its layers implementation. That supports the shared rules calculation for an identifiable object and the owner-based read for a known printing. <a href="https://github.com/Card-Forge/forge/blob/master/forge-gui/res/cardsfolder/s/suki_kyoshi_warrior.txt">Forge Suki</a> · <a href="https://github.com/magefree/mage/blob/master/Mage.Sets/src/mage/cards/s/SukiKyoshiWarrior.java">XMage Suki</a> · <a href="https://github.com/phase-rs/phase/blob/main/crates/engine/src/game/layers.rs">Phase layers</a></p>
 <p>For Learn, Phase and XMage filter an outside-game search to Lessons. Forge dispatches to the player’s Learn operation. These precedents govern the choice at resolution. Previewing disclosed inventory before the cast is a Scene input decision. <a href="https://github.com/phase-rs/phase/blob/main/crates/engine/src/game/effects/learn.rs">Phase Learn</a> · <a href="https://github.com/magefree/mage/blob/master/Mage/src/main/java/mage/abilities/effects/common/LearnEffect.java">XMage Learn</a> · <a href="https://github.com/Card-Forge/forge/blob/master/forge-game/src/main/java/forge/game/ability/effects/LearnEffect.java">Forge Learn</a></p>
 
+
 <h2>Findings and questions</h2>
 <ol>
-<li><strong>This work.</strong> Correct the duplicate printed price in text and the two assertions that require it. Retain the tested effective mana value, payment and historical-capture behavior.</li>
-<li><strong>Ship decision.</strong> The private frame supplies directly readable characteristics. Its measured time cost and refuted strength prediction belong with that benefit. Record the Void Winnower legality change and the earlier standalone reader’s rejection of the new exceptional field.</li>
-<li><strong>Separate outcomes.</strong> MTG-697 owns preparation and kernel performance. MTG-699 owns encoder scaling. The experiment report records five deleted rentals and a provisional USD 0.41. Final settlement against the USD 15 cap remains with ship review.</li>
+<li><strong>This work.</strong> Finish the shared text formatter’s zero-cost fallback. The live manifest, its face-up Clone, the genuine {0} definition and the inset X spell distinguish the outcomes the reader needs.</li>
+<li><strong>Ship decision.</strong> The wider private layout gives direct access to card characteristics. The frozen comparison refuted the predicted gain and timing ceiling. Document the Void Winnower change to odd-Disturb legality and the direction of compatibility for exceptional v11 captures.</li>
+<li><strong>Separate outcomes.</strong> MTG-697 owns Scene preparation and kernel performance. MTG-699 owns encoder scaling. The experiment records five deleted rentals and USD 0.41 provisionally committed. Final settlement against the USD 15 cap remains unverified.</li>
 </ol>
 <h3>Questions for ship review</h3>
 <ol>
-<li>Keep the private frame for the card facts it exposes, given the measured strength and wall time?</li>
-<li>Keep the disclosed-main-deck or visible-in-game access rule for inventory? It gives Pop Quiz a preview at priority and keeps ordinary draft leftovers out of the graph.</li>
+<li>Keep the expanded private frame for its observable card facts at the measured cost?</li>
+<li>Keep inventory gated by a disclosed main deck or a visible in-game card with outside-game access? It gives Pop Quiz a preview at priority and keeps ordinary draft leftovers out of the policy’s attention.</li>
 </ol>
 </main>
-<script type="application/json" id="lf-page">{"work":{"kind":"task","issue":"MTG-698"},"directory":"/Users/jack/src/manabot.mtg-698-add-explicit-card","base":"8e31d35e76db53d6c31ff469b6ca804cb56f9a00","head":"c33d5d7bb","path":"scratch/concept-review.html","build_id":"30ce1dcc4316078f","protocol":{"revision":14,"min_revision":10}}</script>
+<script type="application/json" id="lf-page">{"work":{"kind":"task","issue":"MTG-698"},"directory":"/Users/jack/src/manabot.mtg-698-add-explicit-card","base":"8e31d35e76","head":"a81b05062","path":"scratch/concept-review.html","build_id":"7994e469343d3659","protocol":{"revision":14,"min_revision":10}}</script>
 <script>
 (function () {
   "use strict";
