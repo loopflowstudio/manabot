@@ -401,31 +401,42 @@ attribution. They leave no separate HOB-specific optimization to schedule.
 Shared board evaluation, game cloning and ordering large trigger queues
 remain follow-ups for `engine-performance` if those workloads warrant them.
 
-### Performance slice 1 — Track a completed draw through its history revision
+### Performance slice 1 — Completed draws advance the history revision
 
-- **Hypothesis.** After the library-to-hand move, `commit_draw` advances
-  the draw count through `turn_history_mut`, then writes
-  `active_drew_this_step` through `TrackedState::deref_mut`. The latter
-  advances every revision before the draw event is matched. The flag's
-  rules reader is draw-replacement eligibility. Narrowing that write
-  should spare the trigger-index and layer rebuild seen in the profile.
-- **Delete.** Replace the two writes in `commit_draw` with one tracked
-  completed-draw operation. Use the existing history revision, update the
-  active player's step flag and return the new per-seat count for
-  `CardDrawn`. Keep the library move's own invalidations, per-draw event
-  boundaries, visibility updates, and the resumable replacement batch.
-- **Focused check.** Exercise Bard's first draw and its ordering with Eruth,
-  Eruth on an empty library, draw-trigger capture and history-dependent
-  characteristics in debug with the existing cache assertions. Repeat both
-  CI-build examples and the six stock HOB recipes with native skipping and
-  full choices and observation capacities. Require the same behavior and
-  witness digests, fewer rebuilds and fewer retired search instructions than
-  the measured candidate. For the rebuild counts, use
-  `cargo run --release --locked --features benchmark --example bench_steps --manifest-path managym/Cargo.toml`
-  and compare `layer_metrics.boards` and `trigger_indexes`. The local
-  examples peaked below 43 MiB (`bench_states`); allow the size-16
-  projection of 167 MiB above. Reprofile any remaining regression before
-  proposing a change to event dispatch.
+Implemented in `1c85601c51` from pass start `1f265358f6`. After the
+library-to-hand move, `TrackedState::record_draw` updates the active
+player's step flag and returns the drawing seat's ordinal for `CardDrawn`.
+The regression test compares a committed active-player draw with the same
+zone move in a fork. Only the draw advances the history revision once more.
+
+| Default workload | Before, retired instructions | After, retired instructions | Change | After vs. Task base | After wall |
+|---|---:|---:|---:|---:|---:|
+| `bench_steps` | 37,378,899,093 | 37,014,632,685 | −0.97% | +0.35% | 2.98 s |
+| `bench_search` | 667,598,853,323 | 655,718,650,284 | −1.78% | +0.41% | 46.94 s |
+
+The prior profile supplies the before and Task-base measurements above.
+The sync at pass start changed no native sources. The candidate used the
+same locked workspace release examples and default arguments on the M4 Max.
+All 512 games completed in 117,146 steps with the recorded digest. All three
+search score digests and simulation counts matched, with zero cap hits.
+
+The counter-enabled step run (3.01 s) returned to the Task base's 238,566
+layer boards and 191,146 trigger indexes, eliminating 15,727 rebuilds of
+each. The six HOB recipes kept both aggregate digests above and every row's
+output and payment witness. Total layer boards in the 105 size-4 rows fell
+from 1,800 to 1,738 (0.70 s), and in the 210 size-8/16 rows from 5,734 to
+5,595 (0.07 s). No row rebuilt more boards. Peak RSS was 43 MiB or less.
+
+The debug layer and payment checks and HOB benchmark self-test passed
+(18 tests, 58.30 s including build and the first regression-test attempt).
+The first fixture had played out its library. The corrected regression
+uses a fresh game and passed in 41.97 s including compilation.
+
+The pass-scoped verifier (`--base 1f265358f6`) passed in 517.41 s with
+2,672 Rust tests and 231 Python tests. The card checks include Bard's
+first draw, Bard and Eruth's replacement order, Eruth on an empty library,
+second-draw trigger ordinals and history-dependent power. The full suites
+and the Engine Budget comparison on the CI runner remain for CI.
 
 ## Build slices
 

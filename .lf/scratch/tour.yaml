@@ -1,4 +1,4 @@
-at: bcce0e30f5c685051b9e48989ad61b780a67dabb
+at: 1c85601c51954c5fc87ca1892fd20a6c3cd2f00d
 first:
   - path: managym/state/src/ability.rs
     why: New rules types for amass, draws, delayed X
@@ -13,7 +13,9 @@ first:
   - path: managym/src/flow/resolution.rs
     why: Amass in place, Attach, triggered division
   - path: managym/src/flow/zones.rs
-    why: Draw pipeline replaces Game::draw
+    why: Draw replacements and committed draws
+  - path: managym/src/flow/game.rs
+    why: Completed draws advance the history revision
   - path: managym/src/flow/triggers.rs
     why: LeavesGraveyard, delayed X, division parent
   - path: managym/src/flow/decision.rs
@@ -31,6 +33,8 @@ first:
   - path: managym/cards/tests/cards/hob.rs
     why: Directed tests per mechanism and card
   - path: managym/cards/tests/cards/observability.rs
+  - path: managym/src/flow/statics.rs
+    why: Draw revision regression test against a plain zone move
   - path: managym/examples/bench_states/hob.rs
     why: Six HOB 2 stress shapes for card-perf
   - path: managym/examples/bench_states.rs
