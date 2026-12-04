@@ -81,45 +81,6 @@ def multiplicity_keys(
     return q, k, F.pad(v, (0, extra + 1))
 
 
-def attend_nodes(
-    q: Tensor,
-    k: Tensor,
-    v: Tensor,
-    offsets: Tensor,
-    lengths: tuple[int, ...],
-    log_count: Tensor,
-) -> Tensor:
-    """Attend within each Scene, weighting keys by node multiplicity."""
-    head_width = v.shape[-1]
-    q, k, v = multiplicity_keys(q, k, v, log_count)
-    if len(lengths) == 1:
-        attention = (
-            F.scaled_dot_product_attention(
-                *(part.transpose(0, 1).unsqueeze(0) for part in (q, k, v))
-            )
-            .squeeze(0)
-            .transpose(0, 1)
-        )
-    elif q.device.type == "mps":
-        # Jagged SDPA is unavailable on MPS.
-        attention = torch.cat(
-            [
-                F.scaled_dot_product_attention(
-                    a.transpose(0, 1), b.transpose(0, 1), c.transpose(0, 1)
-                ).transpose(0, 1)
-                for a, b, c in zip(
-                    q.split(lengths),
-                    k.split(lengths),
-                    v.split(lengths),
-                    strict=True,
-                )
-            ]
-        )
-    else:
-        attention = attend_jagged(q, k, v, offsets, max(lengths))
-    return attention[..., :head_width]
-
-
 class SceneBlock(nn.Module):
     def __init__(self, width: int, heads: int) -> None:
         super().__init__()
@@ -160,8 +121,34 @@ class SceneBlock(nn.Module):
             .unbind(1)
         )
         q, k = qk_rms_norm(q, k, 1.3)
-        attention = attend_nodes(q, k, v, offsets, lengths, log_count)
-        nodes = nodes + self.output(attention.reshape_as(nodes))
+        head_width = v.shape[-1]
+        q, k, v = multiplicity_keys(q, k, v, log_count)
+        if len(lengths) == 1:
+            attention = (
+                F.scaled_dot_product_attention(
+                    *(part.transpose(0, 1).unsqueeze(0) for part in (q, k, v))
+                )
+                .squeeze(0)
+                .transpose(0, 1)
+            )
+        elif nodes.device.type == "mps":
+            # Jagged SDPA is unavailable on MPS.
+            attention = torch.cat(
+                [
+                    F.scaled_dot_product_attention(
+                        a.transpose(0, 1), b.transpose(0, 1), c.transpose(0, 1)
+                    ).transpose(0, 1)
+                    for a, b, c in zip(
+                        q.split(lengths),
+                        k.split(lengths),
+                        v.split(lengths),
+                        strict=True,
+                    )
+                ]
+            )
+        else:
+            attention = attend_jagged(q, k, v, offsets, max(lengths))
+        nodes = nodes + self.output(attention[..., :head_width].reshape_as(nodes))
         return self.update_nodes(nodes, edges)
 
     def update_nodes(self, nodes: Tensor, edges: Edges) -> Tensor:

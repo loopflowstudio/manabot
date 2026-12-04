@@ -1,14 +1,15 @@
 """Project and score Scene stacks through the packed native row contract."""
 
+from collections.abc import Callable
 from dataclasses import replace
 
 import numpy as np
 import pytest
 import torch
 
-from experiments.tla_scene_timing import attend_with_log_bias
+from experiments.tla_scene_timing import pack_multiplicity_keys
 from manabot.backends.torch import scene_policy
-from manabot.backends.torch.scene_policy import ScenePolicy
+from manabot.backends.torch.scene_policy import ScenePolicy, multiplicity_keys
 from manabot.env.observation import ObservationSpace, column
 from manabot.policy.spans import ObservationSelection
 from manabot.scene.rows import PackedScenes
@@ -93,12 +94,12 @@ def test_telepathy_reduces_scene_pool_and_preserves_v11_unseen_counts() -> None:
     assert_counts({"Island": 5, "Telepathy": 2}, {"Island": 15, "Telepathy": 18})
 
 
-@pytest.mark.parametrize("explicit_bias", [False, True])
+@pytest.mark.parametrize("packed_keys", [False, True])
 def test_native_stacks_expand_to_same_logits_value_and_gradients(
-    explicit_bias: bool, monkeypatch: pytest.MonkeyPatch
+    packed_keys: bool, monkeypatch: pytest.MonkeyPatch
 ) -> None:
-    if explicit_bias:
-        monkeypatch.setattr(scene_policy, "attend_nodes", attend_with_log_bias)
+    if packed_keys:
+        monkeypatch.setattr(scene_policy, "multiplicity_keys", pack_multiplicity_keys)
     env = priority_root(
         ("Opt",), ("Island", "Island", "Island", "Hill Giant", "Hare Apparent")
     )
@@ -165,13 +166,25 @@ def test_native_stacks_expand_to_same_logits_value_and_gradients(
     torch.testing.assert_close(*grads, atol=4e-6, rtol=1e-4)
 
 
-@pytest.mark.parametrize("attend", [scene_policy.attend_nodes, attend_with_log_bias])
-def test_fractional_count_adds_log_mass_to_attention(attend) -> None:
+@pytest.mark.parametrize("pack_keys", [multiplicity_keys, pack_multiplicity_keys])
+@pytest.mark.parametrize("width", [16, 20])
+def test_fractional_count_adds_log_mass_to_attention(
+    pack_keys: Callable[
+        [torch.Tensor, torch.Tensor, torch.Tensor, torch.Tensor],
+        tuple[torch.Tensor, torch.Tensor, torch.Tensor],
+    ],
+    width: int,
+) -> None:
     q, k, v = torch.randn(
-        3, 2, 8, generator=torch.Generator().manual_seed(609)
+        3, 2, width, generator=torch.Generator().manual_seed(609)
     ).unbind()
     q, k, v = (part[:, None, :] for part in (q, k, v))
     log_count = torch.tensor([0.25, 3.5]).log()
-    expected = torch.softmax(q[:, 0] @ k[:, 0].T / 8**0.5 + log_count, dim=-1) @ v[:, 0]
-    actual = attend(q, k, v, torch.tensor([0, 2]), (2,), log_count)[:, 0]
+    expected = (
+        torch.softmax(q[:, 0] @ k[:, 0].T / width**0.5 + log_count, dim=-1) @ v[:, 0]
+    )
+    a, b, c = pack_keys(q, k, v, log_count)
+    actual = torch.nn.functional.scaled_dot_product_attention(
+        a.transpose(0, 1), b.transpose(0, 1), c.transpose(0, 1)
+    )[0, :, :width]
     torch.testing.assert_close(actual, expected)

@@ -154,3 +154,13 @@ reproduction rule into `manabot/eval/AGENTS.md`.
 - The scoped `verify_plan.py` run reached the `managym` dev extension build and stopped at 150.10 seconds. Its receipt is deferred to CI.
 - The Blackwell setup gate rejected chunking before any timing. The direct CUDA step-output discrepancy was `2.57909e-4`, and the model failed its own `0.002` bounds at both widths. The Linux CPU w160l8 result also exceeded `1e-6` for one gradient after Adam. The production recurrence stays eager. The trial and its tests are reproducible at the Etude source commit. The report records the launch, spend and deletion.
 - Kept the timing-job entry point's import wrapper for local Etude runs. The declared two-stream preparation smoke at seed 60905 completed both arms with 610 rows, 130 optimizer steps and zero nonfinite values apiece. All six focused timing checks passed in 5.83 seconds after the trial was removed.
+
+## MTG-697 Pass 7c
+
+- Start `3459e8604b28d2ca6ffa7066a83fec1e99409e7e`. The explicit bias trial in
+  `40ac8dbaa` passed isolated fractional and expanded-stack checks. Policy
+  gradient errors exceeded `1e-6` on CPU at both widths, so it never rented a GPU.
+- The follow-up writes the same padded Q and K coordinates with one concatenation
+  each, preserving the scaled Q, bias cast, and original FlashAttention dispatch.
+  It uses the same chunk-wide preparation in both arms. The candidate leaves
+  the head widths at 24 and tests the cost of assembling those coordinates.

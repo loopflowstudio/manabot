@@ -194,6 +194,24 @@ def test_compile_timing_pairs_all_workloads_and_measures_break_even() -> None:
         assert summary["compile_break_even_updates_by_block"] == {1: 12, 2: None}
 
 
+def test_attention_timing_pairs_the_same_settings_in_both_orders() -> None:
+    [request] = read_training_jobs(
+        Path(study.__file__), ("--stage", "timing-attention")
+    )
+    assert request.job.max_usd == Decimal("3.37")
+    config = timing.TimingConfig(compare_attention=True)
+    arms = list(timing.timing_arms(config))
+    assert len(arms) == 24
+    left, right = arms[:12], arms[12:]
+    assert right == [replace(arm, block=2) for arm in reversed(left)]
+    for first, second in zip(left[::2], left[1::2], strict=True):
+        assert first.workload == second.workload
+        assert {first.implementation, second.implementation} == {"eager", "packed-keys"}
+        before, after = timing.reading(config, first), timing.reading(config, second)
+        assert before.settings == after.settings
+        assert before.chunk_numeric and after.chunk_numeric
+
+
 @pytest.mark.parametrize("gpu_name", ["NVIDIA RTX PRO 6000 Blackwell", "NVIDIA L40S"])
 def test_compile_timing_records_cuda_hardware(
     gpu_name: str, tmp_path: Path, monkeypatch: pytest.MonkeyPatch

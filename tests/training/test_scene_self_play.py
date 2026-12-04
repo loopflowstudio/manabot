@@ -212,7 +212,7 @@ def test_train_mode_collection_and_learner_agree_before_and_after_update(
     ("candidate", "device", "precision", "atol"),
     [
         ("compiled", "cpu", "float32", 1e-6),
-        ("log_bias", "cpu", "float32", 1e-6),
+        ("packed_keys", "cpu", "float32", 1e-6),
         pytest.param(
             "compiled",
             "cuda",
@@ -223,7 +223,7 @@ def test_train_mode_collection_and_learner_agree_before_and_after_update(
             ),
         ),
         pytest.param(
-            "log_bias",
+            "packed_keys",
             "cuda",
             "bf16",
             2e-3,
@@ -288,11 +288,13 @@ def test_scene_implementation_matches_train_mode_and_checkpoints(
                 owner, method = scene_policy.SceneBlock, "update_nodes"
                 implementation = scene_policy.SceneBlock.update_nodes
         else:
-            owner, method = scene_policy, "attend_nodes"
-            implementation = tla_scene_timing.attend_with_log_bias
+            owner, method = scene_policy, "multiplicity_keys"
+            implementation = tla_scene_timing.pack_multiplicity_keys
         dispatch: set[bool] = set()
 
-        def record_call(*args: Any) -> torch.Tensor:
+        def record_call(
+            *args: Any,
+        ) -> torch.Tensor | tuple[torch.Tensor, torch.Tensor, torch.Tensor]:
             dispatch.add(torch.is_grad_enabled())
             return implementation(*args)
 
@@ -357,11 +359,16 @@ def test_scene_implementation_matches_train_mode_and_checkpoints(
                 trial_grads = torch.autograd.grad(
                     loss(logs, values), tuple(trial.parameters()), allow_unused=True
                 )
+                max_grad_error = max(
+                    (actual - expected).abs().max().item()
+                    for actual, expected in zip(trial_grads, eager_grads, strict=True)
+                    if actual is not None and expected is not None
+                )
                 print(
                     f"{candidate} {size} {device}, Adam steps {step}: max log-prob error "
                     f"{(logs[prepared.legal] - expected_logs[prepared.legal]).abs().max().item():.8g}, "
                     f"max value error {(values - expected_values).abs().max().item():.8g}, "
-                    f"max gradient error {max((a - b).abs().max().item() for a, b in zip(trial_grads, eager_grads, strict=True) if a is not None and b is not None):.8g}"
+                    f"max gradient error {max_grad_error:.8g}"
                 )
                 torch.testing.assert_close(trial_grads, eager_grads, atol=atol, rtol=0)
                 if step == 0:
