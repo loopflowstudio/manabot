@@ -8,17 +8,40 @@ existing verbs, and self-play and Academy players play them, including with Bard
 draws and tokens. <code>origin/main</code> is one commit ahead (<code>8936514ea</code>, a coverage-audit
 script), so nothing in this area has diverged.</p>
 
-<p><strong>Verdict.</strong> The concepts line up. Each mechanic people know (draw, amass, "when you do",
-"prevent all damage it would deal for as long as…", attach, equipped, a delayed trigger's count, a
-graveyard-departure trigger, a triggered divide) has one owner and one name in the code. Several
-replaced older shapes in the same change: <code>Game::draw_replacement</code>,
-<code>AttachSourceTo</code> and <code>CardsLeaveYourGraveyard</code> are gone. Three small fixes belong
-to this Task. The biggest is <code>equipped</code>: it carries two of its three representations
-for cards that do not exist, and one of those adds a battlefield scan to every permanent snapshot. One larger
-split is older than this branch. Spells still divide through two vocabularies, and this branch now makes one
-of them redundant (finding 4, its own Task).</p>
+<p><strong>Pass 8, at <code>cb46c17b5</code>.</strong> The work since pass 7 applied that pass's three
+fixes (<code>3d7f07f47</code>): one rules field removed, one effect-execution label added, one cap moved onto its owner.
+No new rules type, decision shape, Command or token kind arrived, so this pass checks the review targets and the
+one outward surface that moved (the <code>amassed</code> execution text).</p>
 
-<p>The plan has no <code>## Review targets</code>.</p>
+<p><strong>Verdict.</strong> The concepts line up. Every mechanic people know in this area (draw, amass,
+"when you do", "prevent all damage it would deal for as long as…", attach, equipped, a delayed trigger's count,
+a graveyard-departure trigger, a triggered divide) has one owner and one name in the code. The three review targets hold. Nothing
+is left for this Task. One older split stays a separate outcome: spells divide through two vocabularies (finding 4).</p>
+
+<h2>Review targets</h2>
+<table>
+<thead><tr><th>Target</th><th>Met</th><th>What I saw</th></tr></thead>
+<tbody>
+<tr><td>No <code>BattlefieldFacts.equipped</code>; no snapshot attachment scan; <code>hob::dain_*</code> passes; the in-layer path is gone or its reason recorded</td>
+<td>yes</td>
+<td><code>grep -rn equipped managym/state/src managym/src/flow/identity.rs</code> finds only the predicate
+(<code>predicate.rs</code> 200, 420) and doc comments. <code>DerivedStatus::Departed</code> answers <code>false</code>.
+The plan (line 264) records why the in-layer view stays: the MTG-671 guard checks zone references for payment rather than layer read
+sets, so it would not catch a static that under-reads <code>equipped</code>. <code>--test hob</code>: 90 ok.</td></tr>
+<tr><td>The effect-execution view lists the Army under <code>amassed</code>, with a directed test, and the vocabulary/text tables cover it</td>
+<td>yes</td>
+<td><code>effect_execution.rs</code> 1871 projects <code>amassed</code>, and <code>EXECUTION_TEXT</code> 135 adds the label.
+<code>hob::amass_shows_the_chosen_army_while_a_counter_replacement_is_pending</code> (Doubling Season + Caradora) passes.
+On a freshly rebuilt release extension, <code>test_pinned_pilot.py</code>, <code>test_record_coverage.py</code> and
+<code>test_effect_vocabulary.py</code> pass (39 ok). These were the checks the plan deferred to CI.</td></tr>
+<tr><td><code>trigger_requirements</code> takes its cap from <code>Game::effective_clause_max</code>; no second copy of the "each target gets at least one" rule</td>
+<td>yes</td>
+<td><code>triggers.rs</code> 513 calls <code>effective_clause_max</code>. <code>trigger_division_total</code> remains,
+but only to supply the total to <code>begin_division</code> (line 564). The cap rule now has one owner. Note:
+the total itself is computed twice (inside <code>effective_clause_max</code> and in <code>trigger_division_total</code>)
+over the same <code>announcement_division_total</code>. Both are thin wrappers, so this is not a finding.</td></tr>
+</tbody>
+</table>
 
 <h2>Domain concepts and code concepts</h2>
 
@@ -39,9 +62,8 @@ the Bard check reads the step kind. They are two different facts with similar na
 <tr><td>Amass [subtype] N; "the Army you amassed"</td>
 <td><code>Effect::Amass</code>, <code>ObjectSelector::Amassed</code>, <code>EffectFrame.amassed</code>,
 <code>EventBinding::Amass</code>; the Army is an ordinary <code>ChooseObject</code></td>
-<td><strong>partly</strong></td>
-<td>The policy's effect-execution view lists <code>created</code>, <code>damaged</code> and <code>this way</code>
-for a frame, but not <code>amassed</code> (finding 2).</td></tr>
+<td>yes</td>
+<td>The policy's effect-execution view names the Army under <code>amassed</code>. Fixed in pass 7 (finding 2).</td></tr>
 <tr><td>Recruit</td><td><code>recruit()</code> catalog helper over draw, discard, <code>CardsThisWayMatch</code></td><td>yes</td>
 <td>No card refers to recruiting as an event, so no keyword action is needed.</td></tr>
 <tr><td>"Exile it instead. When you do, …" (Head of the Hunt)</td>
@@ -57,9 +79,9 @@ for a frame, but not <code>amassed</code> (finding 2).</td></tr>
 <tr><td>"Equipped creature"</td>
 <td><code>CardPredicate.equipped</code> with three paths: live, in-layer
 (<code>CharacteristicView.equipped</code>) and departed (<code>BattlefieldFacts.equipped</code>)</td>
-<td><strong>no</strong></td>
-<td>Dáin's trigger is the only reader, and it matches live permanents at resolution. The in-layer and departed
-paths have no card, and the departed one is computed on every snapshot (finding 1).</td></tr>
+<td>yes</td>
+<td>Two paths are left: live (Dáin) and in-layer, which is kept as a guard for a future static. The departed fact and its
+per-snapshot scan are gone (finding 1).</td></tr>
 <tr><td>A delayed trigger's count fixed now (the Eagles' Birds)</td>
 <td><code>CreateDelayedTrigger.x</code> → <code>DelayedTrigger.x</code> → <code>PendingTrigger.x</code></td><td>yes</td>
 <td>Same shape as <code>WhenYouDo.x</code>.</td></tr>
@@ -70,12 +92,14 @@ paths have no card, and the departed one is computed on every snapshot (finding 
 <tr><td>Dividing damage among targets as a trigger goes on the stack (CR 603.3d)</td>
 <td><code>TargetRequirement.division</code> → <code>DivisionParent::Trigger</code> →
 <code>TriggeredAbilityOnStack.target_divisions</code></td><td><strong>partly</strong></td>
-<td>The trigger path repeats the "cap targets at the total" rule that <code>effective_clause_max</code> already
-owns (finding 3). Spells also keep a second, older dividing vocabulary (finding 4).</td></tr>
+<td>Triggers now cap through <code>effective_clause_max</code> (finding 3, fixed). Spells still keep a second, older
+dividing vocabulary (finding 4, separate outcome).</td></tr>
 </tbody>
 </table>
 
-<h2>Biggest mismatch: "equipped" is modelled for cards that don't exist</h2>
+<h2>Biggest mismatch (pass 7, now resolved): "equipped" was modelled for cards that don't exist</h2>
+
+<p>Kept for the record. The departed field and its scan were cut. The in-layer path stays for the reason given under the review targets. The excerpts below show the code as it stands now.</p>
 
 <p><code>CardPredicate.equipped</code> has one reader, Dáin Ironfoot's attack trigger:
 "each equipped attacking creature gains double strike until end of turn". The trigger selects creatures
@@ -86,21 +110,17 @@ fact for a departed object that reads it (none exists). The departed fact is not
 snapshot, search-state capture and observation projection. <code>attachments(host)</code> scans every permanent
 slot, then reads a layered view of each attachment.</p>
 
-<lf-diff path="managym/src/flow/identity.rs" lines="205-218">
-  <lf-note line="214">An O(permanents) scan per snapshot, written into a field nothing reads.</lf-note>
+<lf-diff path="managym/src/flow/layers.rs" lines="4079-4085">
+  <lf-note line="4083">As built now: entering and departed objects answer <code>false</code>, and no snapshot scans attachments.</lf-note>
 </lf-diff>
 
-<lf-diff path="managym/src/flow/layers.rs" lines="4075-4090">
-  <lf-note line="4083">The departed arm: no trigger or replacement matches "equipped" on an object that has left.</lf-note>
-</lf-diff>
-
-<lf-diff path="managym/src/flow/layers.rs" lines="3175-3192">
-  <lf-note line="3180">In-layer path: only a static ability's affected set evaluates here, and no static reads <code>equipped</code>.</lf-note>
+<lf-diff path="managym/src/flow/layers.rs" lines="3176-3190">
+  <lf-note line="3180">Kept: the in-layer path runs only when a predicate reads <code>equipped</code>, and no catalog guard would catch its absence.</lf-note>
 </lf-diff>
 
 <lf-component name="before-after">
   <div slot="before">
-    <p><strong>As built:</strong> three representations of one fact.</p>
+    <p><strong>At pass 7:</strong> three representations of one fact.</p>
     <ul>
       <li>live: <code>Game::permanent_equipped</code> (used by Dáin)</li>
       <li>in-layer: <code>CharacteristicView.equipped</code> + <code>ReadSet</code> <code>SUBTYPES</code> bit</li>
@@ -108,15 +128,12 @@ slot, then reads a layered view of each attachment.</p>
     </ul>
   </div>
   <div slot="after">
-    <p><strong>Recommended:</strong> one representation, the one a card reads.</p>
+    <p><strong>As built after pass 7:</strong> two representations, each with a reason.</p>
     <ul>
-      <li>live: <code>Game::permanent_equipped</code>, matched through <code>DerivedStatus::Live</code></li>
-      <li><code>DerivedStatus::Departed</code> answers <code>false</code>, as it does for
-      other facts no departed reader needs</li>
-      <li>no <code>BattlefieldFacts.equipped</code>, no <code>CharacteristicView.equipped</code></li>
+      <li>live: <code>Game::permanent_equipped</code>, matched through <code>DerivedStatus::Live</code> (Dáin)</li>
+      <li>in-layer: <code>CharacteristicView.equipped</code>, kept because no guard would catch a static that reads <code>equipped</code> without it</li>
+      <li><code>DerivedStatus::Departed</code> answers <code>false</code>, and <code>BattlefieldFacts.equipped</code> is gone</li>
     </ul>
-    <p>The card that first needs a static "equipped creatures you control get…" or a "when an equipped creature dies"
-    trigger adds that path, with its own directed test.</p>
   </div>
 </lf-component>
 
@@ -129,7 +146,7 @@ only the departed field. The departed field is the part with a real cost.</p>
 
 <h2>Findings</h2>
 
-<lf-component name="decision" id="f1" title="1. Cut the unread equipped paths (BattlefieldFacts.equipped, departed and in-layer views)" recommendation="Fix here">
+<lf-component name="decision" id="f1" title="1. Cut the unread equipped paths (BattlefieldFacts.equipped, departed and in-layer views)" recommendation="Done: departed field cut, in-layer kept">
   <p><strong>This work.</strong> <code>managym/state/src/game_object.rs</code> <code>BattlefieldFacts.equipped</code>,
   <code>managym/src/flow/identity.rs</code> line 214, <code>managym/src/flow/layers.rs</code>
   <code>CharacteristicView.equipped</code> / <code>DerivedStatus::equipped</code> departed arm / the
@@ -139,7 +156,7 @@ only the departed field. The departed field is the part with a real cost.</p>
   <code>BattlefieldFacts.equipped</code> is <code>skip_serializing_if</code> false, so no recorded LKI carries it.</p>
 </lf-component>
 
-<lf-component name="decision" id="f2" title="2. Show the amassed Army in the policy's frame view" recommendation="Fix here">
+<lf-component name="decision" id="f2" title="2. Show the amassed Army in the policy's frame view" recommendation="Done">
   <p><strong>This work.</strong> <code>managym/src/agent/effect_execution.rs</code> near line 1869 lists
   <code>this way</code>, <code>damaged</code> and <code>created</code>, but not <code>EffectFrame.amassed</code>
   (<code>managym/src/flow/decision.rs</code> line 349). Scenario: Goblin Plate Mail enters with a counter
@@ -149,7 +166,7 @@ only the departed field. The departed field is the part with a real cost.</p>
   <code>"draw"</code>. The Policy input must show every mechanic, so the frame that names an Army should show which one.</p>
 </lf-component>
 
-<lf-component name="decision" id="f3" title="3. Triggers cap divided targets through effective_clause_max" recommendation="Fix here">
+<lf-component name="decision" id="f3" title="3. Triggers cap divided targets through effective_clause_max" recommendation="Done">
   <p><strong>This work, small.</strong> <code>managym/src/flow/triggers.rs</code> <code>trigger_requirements</code>
   computes <code>requirement.max.min(total)</code> through a new <code>trigger_division_total</code>.
   <code>Game::effective_clause_max</code> (<code>managym/src/flow/play.rs</code> line 1826) is already the owner of
@@ -189,7 +206,7 @@ only the departed field. The departed field is the part with a real cost.</p>
 </ul>
 
 <h2>Cross-consumer checks</h2>
-<p>The handoff check log in the plan was recorded at <code>bcce0e30f</code>. Every commit since then touches only
+<p>Pass 8: the release extension was rebuilt from <code>cb46c17b5</code> and installed atomically. On it, <code>test_pinned_pilot.py</code>, <code>test_record_coverage.py</code> and <code>test_effect_vocabulary.py</code> pass (39 ok), and <code>cargo test -p managym-cards --test hob</code> passes (90 ok). Earlier (pass 7): The handoff check log in the plan was recorded at <code>bcce0e30f</code>. Every commit since then touches only
 scratch notes, so no check is stale and none were rerun. The outward contracts were already appended:
 the v11 duration category grows 6→7 as a sized reading (<code>test_pinned_pilot.py</code> passed in the log),
 and the token renames <code>AttachSourceTo</code>→<code>Attach</code> and
@@ -198,8 +215,6 @@ this pass: the new <code>WhileSourceOnBattlefield</code> badge on a rendered Aca
 
 <h2>Questions</h2>
 <ol>
-  <li>Finding 1: cut both unread <code>equipped</code> paths (recommended), or keep the in-layer path as a
-  guard and cut only <code>BattlefieldFacts.equipped</code>?</li>
   <li>Finding 4: file the division unification as its own Task now (recommended), or leave it until a second
-  card needs the spell-only shape?</li>
+  card needs the spell-only shape? <code>ship-review</code> decides.</li>
 </ol>
