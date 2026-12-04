@@ -7,13 +7,23 @@ import pytest
 import torch
 
 from manabot.backends.torch.scene_policy import ScenePolicy, multiplicity_keys
+from manabot.env.observation import ObservationSpace, column
+from manabot.policy.spans import ObservationSelection
 from manabot.scene.rows import PackedScenes
 from manabot.semantic.learning import TOKEN_KINDS
+from manabot.verify.scene_modes import choose
 from manabot.verify.text_observation import priority_root
 import managym
 from managym._managym import _scene as observe
 from managym.experience_projection import definition_names
-from tests.fixtures.scene_nodes import columns, enable_messages, hand_counts, object_in
+from tests.fixtures.scene_nodes import (
+    columns,
+    enable_messages,
+    hand_counts,
+    object_in,
+    printing,
+    resolve,
+)
 
 
 @pytest.mark.parametrize("disclosure", ["open", "closed"])
@@ -42,6 +52,43 @@ def test_disclosed_pool_counts_uncertain_locations_once(disclosure: str) -> None
     assert pool[True] == {name: count - ours[name] for name, count in deck.items()}
     assert pool[False] == (deck if disclosure == "open" else {})
     assert hand_counts(env, scene) == {None: 7}
+
+
+def test_telepathy_reduces_scene_pool_and_preserves_v11_unseen_counts() -> None:
+    env = priority_root(("Telepathy",), ("Island",))
+    viewer = env.current_agent_index()
+    names = definition_names(env)
+    space = ObservationSpace()
+    definition = column("decklists", "definition")
+    unseen = column("decklists", "unseen")
+
+    def assert_counts(
+        expected_hand: dict[str | None, float], expected_pool: dict[str, float]
+    ) -> None:
+        assert env.current_agent_index() == viewer
+        scene = observe(env)
+        assert hand_counts(env, scene) == expected_hand
+        assert {
+            printing(names, scene, i): node.count
+            for i, node in enumerate(scene.nodes)
+            if object_in(node, "pool") and not columns(scene, i)["viewer_owns"]
+        } == expected_pool
+
+        batch = managym.encode_observation_batch([env], space.layout)
+        selection = ObservationSelection.from_batch(space, batch)
+        opponent = selection.project("decklists")[0, 1]
+        # V11 discounts remembered hand minima. Telepathy reveals exact cards
+        # without adding those minima, so the published count stays the same.
+        assert {
+            names[int(row[definition]) - 1]: int(row[unseen])
+            for row in opponent
+            if row[definition]
+        } == {"Island": 20, "Telepathy": 20}
+
+    assert_counts({None: 7}, {"Island": 20, "Telepathy": 20})
+    choose(env, "(Telepathy)")
+    resolve(env)
+    assert_counts({"Island": 5, "Telepathy": 2}, {"Island": 15, "Telepathy": 18})
 
 
 def test_native_stacks_expand_to_same_logits_value_and_gradients() -> None:
