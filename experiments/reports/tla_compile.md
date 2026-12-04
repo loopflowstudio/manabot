@@ -1,6 +1,6 @@
 # CUDA self-play forward compilation
 
-This timing experiment compares eager Torch with Inductor (`dynamic=True`) on the tensor body of `forward_distribution`. Both arms use 256-row optimizer minibatches, Rust host preparation and one otherwise idle L4. The engine, recipe and lockfile are pinned to the workload at `7b115505fe9ac5df36d0b4a000f2e2976557e2d2`. The experiment commit adds the driver. The approved rental ceiling is USD 10.
+This timing experiment compares eager Torch with Inductor (`dynamic=True`) on the tensor body of `forward_distribution`. Both arms use 256-row optimizer minibatches, Rust host preparation and one dedicated L4. The first launch used the workload at `7b115505fe9ac5df36d0b4a000f2e2976557e2d2`. The comparison reran both arms on the synced engine. The approved rental ceiling is USD 10.
 
 The first pass runs solo `tla-v3` (w384l8, 6×64) before `tla-v2` (w160l8, 5×32), with seeds 40901 and 40902. Each seed runs eager, compiled, compiled, eager in fresh processes with cold caches. It records eight updates per cell, including startup and the u3–8 window. The driver samples finished games at 0.2% and uses two Inductor compilation workers. Each cell retains its settings, original Etude rows, saved state, sampled games, process logs and host memory samples. The host receipt identifies the GPU, CPU, dependency versions and engine and lockfile digests.
 
@@ -18,6 +18,41 @@ Etude completed the first v3 eager cell (seed 40901) on December 3. The cell too
 
 The active second cell appeared under `benchmark-cells/` in the bucket before it finished. Etude's courier scans the whole run directory, including siblings of `out/`. This exposed training files to background uploads during timing and would also expose Inductor's live compiler cache. The run was canceled during the second eager cell. Etude confirmed deletion of the L4 at 23:08 UTC and reported approximately 1.06 CU (USD 0.11) for the rental. No compiled cell ran.
 
-The corrected driver stages cells outside the run directory, under a hidden directory that Etude skips during run discovery. It publishes the receipts after all timed work or when a cell raises an error. The regression test exercises Etude's own discovery and publication logic. The staged CPU smoke passed. The scoped verifier passed 228 tests in 54.737 seconds including the cached extension build. The corrected `solo-timing` job has a USD 9 cap within the existing USD 10 cumulative experiment ceiling. A fresh same-host comparison, same-row parity and packed headroom are pending.
+The corrected driver stages cells outside the run directory, under a hidden directory that Etude skips during run discovery. It publishes the receipts after all timed work or when a cell raises an error. The regression test exercises Etude's own discovery and publication logic. The staged CPU smoke passed. The scoped verifier passed 228 tests in 54.737 seconds including the cached extension build.
+
+## Same-host rerun
+
+Colab refused the corrected launch on December 3 with HTTP 503 and acquired no machine. The shared Etude launcher lacked its RunPod credential. An isolated Etude 0.5.3 launcher used the existing Doppler credential and a USD 9 stored limit, within the cumulative USD 10 approval. It launched `tla_compile/solo-timing@0` at `86765084374102714a740276f7fdec6accaa6d4d` on RunPod L4 `mtg689-l4-8d236262746c`.
+
+Host `1096ba91a054` exposed an AMD EPYC 9254 with 48 schedulable CPUs and one L4 on NVIDIA driver 595.112.07. The worker recorded CPython 3.13.8, Torch 2.15.0+cu132 and Etude 0.5.1. The host receipt pins the engine binary, lockfile and corpus. It has no cgroup CPU quota or memory limit reading. The admission and cell receipts are under `r2://manabot/jobs/tla_compile/solo-timing@0/`.
+
+Fifteen of the sixteen cells completed eight updates. The final v2 eager control recorded six updates in 281.19 active seconds. Its next collection stalled in native isolated stepping. The 600-second watchdog captured the pending operation, vector snapshot and stack. The training process exceeded 36 GiB sampled RSS and was still growing, so the child was stopped. This leaves one v2 pair incomplete.
+
+The driver published the completed cells and the partial control together. The first cell object appeared in R2 at 02:21:32 UTC, four seconds after the last child exited. All 95 fetched timing, settings, tensor, memory and log receipts matched the direct reads from the pod. Etude marked the overall run failed and confirmed deletion at 02:41 UTC on December 4. Its reported rental cost was approximately USD 1.61.
+
+| Model | Seed | Cell | Execution | u1–2 active s | u3–8 active s/update | u3–8 games/active h | u1–8 active s | Elapsed s |
+|---|---:|---:|---|---:|---:|---:|---:|---:|
+| v3 | 40901 | 1 | Eager | 102.9 | 55.79 | 16,563 | 437.6 | 454.9 |
+| v3 | 40901 | 2 | Inductor | 448.7 | 36.06 | 25,691 | 665.1 | 689.9 |
+| v3 | 40901 | 3 | Inductor | 416.7 | 36.90 | 25,042 | 638.1 | 662.1 |
+| v3 | 40901 | 4 | Eager | 98.0 | 58.55 | 15,761 | 449.3 | 466.4 |
+| v3 | 40902 | 1 | Eager | 104.0 | 54.83 | 16,863 | 433.0 | 452.2 |
+| v3 | 40902 | 2 | Inductor | 477.9 | 35.94 | 25,740 | 693.6 | 717.5 |
+| v3 | 40902 | 3 | Inductor | 465.3 | 42.21 | 21,905 | 718.6 | 742.2 |
+| v3 | 40902 | 4 | Eager | 105.1 | 51.46 | 17,909 | 413.8 | 430.0 |
+| v2 | 40901 | 1 | Eager | 85.7 | 42.04 | 22,136 | 337.9 | 349.3 |
+| v2 | 40901 | 2 | Inductor | 414.8 | 121.92 | 7,618 | 1,146.3 | 1,170.9 |
+| v2 | 40901 | 3 | Inductor | 422.5 | 43.56 | 21,309 | 683.9 | 737.8 |
+| v2 | 40901 | 4 | Eager | 84.6 | 40.05 | 23,114 | 324.9 | 335.8 |
+| v2 | 40902 | 1 | Eager | 87.1 | 44.28 | 20,949 | 352.8 | 366.2 |
+| v2 | 40902 | 2 | Inductor | 403.9 | 39.70 | 23,289 | 642.1 | 672.4 |
+| v2 | 40902 | 3 | Inductor | 391.2 | 45.76 | 20,295 | 665.8 | 689.4 |
+| v2 | 40902 | 4 | Eager, stopped | 84.4 |  |  |  | 1,265.2 |
+
+For v3, Inductor saved 19.73 and 21.65 seconds per later update on seed 40901, and 18.89 and 9.25 seconds on seed 40902, pairing cells 1/2 and 4/3. Eager took 1.22–1.59× as long over u3–8. Mean collection inference and action selection went from 21.89 to 9.72 seconds per update, and mean learning from 23.67 to 18.48 seconds. Across those updates, eager averaged 3.68–4.22 million decisions per active hour and 67–92 rows per collection call. Inductor averaged 5.17–5.82 million decisions per active hour and 85–91 rows per call. Peak summed process-tree RSS rose from 3.53 to 6.75 GiB across the arms. Peak allocated/reserved CUDA memory was 6.68/7.79 GiB eager and 6.38/7.45 GiB with Inductor.
+
+The three complete v2 pairs changed later update time by +79.88, +3.51 and −4.58 seconds with Inductor. The 554.86-second update in the first compiled 40901 cell spent 521.42 seconds in native stepping. Every compiled cell hit a Dynamo recompile limit for at least one function. The v3 recompile messages ended within the first two updates. The v2 logs show recompiles beyond u2 in every cell, so its u3–8 timings include compilation. There was no cumulative crossover in any complete pair through u8.
+
+The serialized workload settings matched within each size. All completed cells recorded zero skipped and rejected steps. In each complete eager repeat pair, 781 of 805 saved tensor digests differed and Adam step counts varied. The compiled runs also diverged, so independent self-play training cannot establish same-input parity. The job retained sampled games and settings, and generated no evaluation timing or strength results. Same-row logits, values, gradients, replay checks, packed headroom and equal-update and equal-wall-time strength remain open. Use eager as the default. The v3 later-update gain warrants same-row parity work. The v2 result supplies no steady speedup claim.
 
 See the [comparison plan](../../scratch/plan.md) and the [historical timing receipts](tla_aligned_bf16.md).

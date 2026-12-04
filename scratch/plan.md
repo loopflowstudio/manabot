@@ -1,6 +1,6 @@
 # CUDA self-play forward compilation
 
-**Decision at measurement.** Collection inference is a measured candidate at w160. There are zero production slices ready. The historical compiled arm used narrow minibatches, a different L4 session from its eager control, and an earlier engine. The next comparison is eager versus Inductor on the same L4 with the standing 256-row minibatch. Promotion depends on the result at each model size.
+**Decision after solo timing.** Use eager as the CUDA default. The matched L4 comparison found a v3 later-update gain with a cold-start cost that persisted through update 8. Advance the v3 candidate to same-row parity. The v2 comparison encountered late recompiles and an eager native collection stall, leaving one pair incomplete and no steady speedup claim.
 
 ## What the eight-update runs measured
 
@@ -32,34 +32,21 @@ The biggest observed phase difference is in collection inference. Lower launch o
 
 On December 3 the checkout host was Darwin arm64. Etude listed the two `mtg344-l4` rentals running `tla_scene_parity` seeds 50903/50904 and the Colab L4 running `tla_fdn_champion` seed 65501. The measurement pass started no workers or rentals. The December 3 steer then approved a dedicated L4 under USD 10. Prioritize v3 solo, v2 solo, same-row numerical parity, then packed headroom. The [solo timing protocol](../experiments/reports/tla_compile.md) records the Etude driver and its limits.
 
-Freeze both arms at `7b115505fe9ac5df36d0b4a000f2e2976557e2d2` including Rust preparation from `c20901af44`, one release engine build, locked CPython 3.13 / Torch 2.15.0+cu132 / Etude 0.5.1. Record actual installed versions, engine binary and lock digests, GPU UUID, driver, CPU model, schedulable CPUs, quota and memory limit with every cell (the host fields formerly recorded in TrainingRun.host). Repeat both arms after any source or machine change. Use the pinned pools-v2 corpus SHA-256 `fcf307a506405682936f8310f6eb1059cba23c2ee2ff947e6b137af449004ecb`; retain each run's admitted roster, vocabulary, input readings and lookup digests.
+The first launch used the workload at `7b115505fe9ac5df36d0b4a000f2e2976557e2d2` including Rust preparation from `c20901af44`. The matched rerun froze both arms at `86765084374102714a740276f7fdec6accaa6d4d`, using one release engine build and CPython 3.13 / Torch 2.15.0+cu132 / Etude 0.5.1. Record actual installed versions, engine binary and lock digests, GPU UUID, driver, CPU model, schedulable CPUs, quota and memory limit with every allocation. Repeat both arms after any source or machine change. Use the pinned pools-v2 corpus SHA-256 `fcf307a506405682936f8310f6eb1059cba23c2ee2ff947e6b137af449004ecb` and retain each run's admitted roster, vocabulary, input readings and lookup digests.
 
 * v3 uses the standing builder. v2 uses the pre-v3 model/learning choices from `e1142b3240a2` on this build (w160l8, 5×32, FFN 1280, QK normalization off, z-loss zero, two epochs). v3 is w384l8, 6×64, FFN 1536, QK normalization on, z-loss 1e-4, one epoch. Both use fresh initialization, v11, 2,048 facts, 128 cards and 96 permanents per player, 64 action slots, first-legal overflow, 32 events, complete games, 256 streams, four workers, two threads, transitions 64, learner/bootstrap execution rows 512, BF16, fused Adam, minibatch_rows 256 and Rust host preparation. Compare serialized settings within each size.
 * Primary metric is one seed's active seconds/update. For each size run seeds 40901 and 40902 separately, then as a two-seed pack, on the same otherwise idle host. Interleave eager / compiled / compiled / eager for each arrangement (two repeats per arm). Fresh process and cold compiler cache per run. Include u3–8, report u1–2 and end-to-end elapsed separately. Show all ordinals and paired differences. If u3–8 are still compiling or host drift covers the gain, report inconclusive.
 * For packing, log update wall timestamps. Take fully overlapping post-warmup update intervals and state exactly which ordinals were used. Compare each packed seed to its solo run on those ordinals, and report games and decisions per common wall hour alongside each seed's latency. Require at least three complete overlapping updates per seed. Record compile-worker and training-process RSS, available host RAM, cgroup peak/current versus limit, CUDA allocated and reserved peaks and device free memory including during startup. Standing two-slot limits are 24 GiB RSS and 11 GiB reserved VRAM per process. Stop at capacity failure or memory pressure.
 * Keep original per-update rows, settings, raw/EMA and Adam tensor-content digests (when EMA exists), counts, saved state, and sampled game seeds/actions/endings per run. A byte-identical repeat is the deterministic control. For CUDA compare eager repeats on identical saved Prepared rows and parameters first. Require identical masks, finite legal logits/values/gradients, zero rejected or skipped steps, and no change in replay validity. Predeclare the tolerance on matched logits, values, gradients and selected log-ratios as the maximum same-input eager-repeat difference per metric. Publish absolute differences even on failure. Differences outside that envelope or diverging games require a separate paired-seed learning screen at matched updates and wall time, with held-out paired deals, early and sharp-policy checkpoints and the standing combat guards, before any default decision. Eight updates cannot establish strength.
 
-### First L4 attempt and corrected driver
+### Completed timing passes
 
-The [report](../experiments/reports/tla_compile.md) records the canceled first allocation, its single eager cell, and the corrected driver. Etude uploaded live cell files from the run directory even when they were outside `out/`. Stop timing on that source. The corrected driver stages files outside the courier's discovery tree and exposes them after the timed work. The staged CPU smoke and scoped verifier passed (228 tests, 54.737 seconds). The full roster stays a digest-verified input because the expanded settings exceed Etude's run-config limit.
+- `897930347` corrected staging after the canceled `tla_compile/solo@0` run delivered one v3 eager cell. The staged CPU smoke and scoped verifier passed (228 tests, 54.737 seconds). [First attempt and driver](../experiments/reports/tla_compile.md#first-cuda-attempt).
+- `867650843` is the frozen source for `tla_compile/solo-timing@0`. Fifteen cells delivered all eight updates, including all four v3 pairs. Inductor saved 9.25–21.65 active seconds per v3 update over u3–8, with no cumulative crossover through u8. Recompiles persisted beyond u2 for v2, and its last eager cell stalled after u6. [Same-host results](../experiments/reports/tla_compile.md#same-host-rerun).
 
-The next measurement starts both arms from scratch on one dedicated L4. Use the corrected `solo-timing` job, with its USD 9 job ceiling under the existing USD 10 experiment ceiling. Keep its raw update rows, host sample logs, settings, tensor digests and replays. Read the CUDA host and transfer receipts before making a timing claim.
+### Next measurement
 
-### Performance review, pass 1
-
-Etude lists one completed cell in the canceled `tla_compile/solo@0` run. On host `b4957ea79abd`, v3 eager seed 40901 took 170.10 active seconds through u2. Its u3–8 active seconds were 78.03, 73.93, 112.05, 80.61, 76.43 and 73.67. The six updates contained 1,541 games and 372,562 environment decisions. The stream counters imply 4,103 collection sample calls, averaging 90.8 rows/call.
-
-| v3 eager u3–8 | Mean seconds/update |
-|---|---:|
-| Collection | 55.79 |
-| Environment step and encoding (within collection) | 5.53 |
-| Native stepping / observation encoding (within that step) | 3.88 / 0.92 |
-| Inference and action selection (within collection) | 39.60 |
-| Learning | 26.66 |
-
-All eight eager updates recorded zero skipped or rejected steps. The recorded host, engine and corpus identify this eager run only. The canceled allocation supplies no compiled repeat, between-arm tensor or replay comparison, or packed overlap. The solo job runs training only and has no evaluation `performance.json` from which to report an evaluation share. Neither equal-update nor equal-wall-time playing strength has been measured on paired held-out deals.
-
-The corrected CPU smoke finished with 771 saved tensor digests and zero dropped or incomplete records. Iterate on same-host solo timing using `experiments/tla_compile.py`, beginning with v3 and then v2, retaining both repeats, cold-start totals and compile logs. The earlier w160 blocks identify collection inference as worth measuring, but the narrow-minibatch eager and compiled runs occupied different sessions and compiled took longer cumulatively through u8. Keep eager as the default pending the matched timing and behavior evidence.
+For v3, capture fixed Prepared rows and one fixed set of parameters for collection inference and the learner forward/backward. Repeat eager first to set the metric envelopes, then run the same rows and weights with Inductor. Check masks, finite legal logits, values, gradients and selected log-ratios. Compare recorded actions and terminal outcomes through ordinary replay verification. Run packed headroom after this evidence, subject to the remaining rental ceiling. Keep the v2 native stall receipt with the partial control while investigating its game outside the timed comparison. Neither size has equal-update or equal-wall-time paired playing-strength evidence.
 
 ## Conditional integration and focused checks
 
