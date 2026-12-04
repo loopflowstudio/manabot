@@ -3,7 +3,10 @@ requires: a question and the current integrated source
 produces: the experiment module (`experiments/<name>.py`) and the opening of its report
 action_style: exploratory
 ---
-Design the smallest experiment that answers the question.
+Start with the method prior runs support. When studying one choice, such as
+where to filter moves, vary it within that method. If a different search
+algorithm might help, compare it in its own arm. Give a predicted advantage
+or failure mode an outcome that could refute it.
 
 1. Classify the run as a **finding** or **exploratory**. A finding will be
    cited as a claim about a method or playing strength. When unsure, treat
