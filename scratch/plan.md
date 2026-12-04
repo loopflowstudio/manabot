@@ -161,11 +161,43 @@ No authentication, credentials, outbound telemetry, untrusted user input, or dep
 
 ### Pass 1a: Freeze evaluation — `8b57f7bb9` declares the 64 deck-disjoint deals, raw milestone jobs, equal-time admission, and Torch CPU scoring. The local smoke reopened raw u1 and replayed all four legs of one deal.
 
-### Pass 1b: Same-host timing harness — `4d58d6616` added the single-L4 job, paired retained-row traces, and wide probes. CPU smoke passed. L4 baseline, dispatch and CUDA parity remain pending.
+### Pass 1b: Same-host timing harness — `4d58d6616` added the single-L4 job, paired retained-row traces, and wide probes. CPU smoke passed.
+
+### Pass 1c: Same-host L4 timing — `tla_scene_throughput/timing@60901` on `01c7b73f35e3` delivered all 13 readings and three digest-verified CUDA traces. The L4 fused-Adam parity test and paired Scene trace parity passed. The [experiment report](../experiments/reports/tla_scene_throughput.md) records timings, spend, and rental cleanup.
+
+### Realign before changing the runtime
+
+The ordered optimization passes assumed post-R14 Scene was slower than v11
+at the matched setting. On one L4, eager post-R14 Scene measured **3.202
+ms/row**, versus **4.431** pre-R14 and **3.824** for v11. The post-R14 ratio
+of **0.837×** clears the 1.15× target in both block orders. The historical
+cross-host gap cannot justify optimizing the measured strength recipe.
+
+1. Proceed to review and realign the remaining passes around equal-time
+   strength on the existing 16-stream recipe. Use the 10-update L4 smoke to
+   size Scene's endpoint and raw milestone spacing. Matched active medians
+   of 11.35 and 13.55 seconds per update suggest planning capacity for about
+   478 Scene updates to reach the v11 u400 anchor. The smoke and actual
+   checkpoint times govern seating. No strength runs or strength scores exist.
+2. If review retains an optimization pass, prioritize native preparation.
+   Collection preparation is 0.389 ms/row, and preparation alone took 0.381
+   ms/row in the separate 16-row learner trace. Keep the single-owner and
+   exact parity requirements. Scene already transfers its batch in three
+   copies. Evaluate packing and transfer together with the preparer.
+3. Probe shared chunked GRU next for wider execution chunks. Current cuDNN
+   recurrent backward cost was 1.295 ms exclusive device time per 16-row
+   trace, compared with 0.218 ms in indexed updates. Repeated-index gathers
+   and compiled scoring need a measured end-to-end win before promotion.
+   Keep printing-bank and graph-degree changes conditional on their own
+   measurements. The collected profiles cover the learner, with flash
+   dispatch at width 16. Collection kernel attribution and width-20/24
+   dispatch remain open.
+
+Passes 2 and 3 below are the original implementation order, pending review.
 
 ### Pass 2: Fix the measured bottlenecks (shared kernels, preparer if justified, transfer)
 
-- Begin with the dedicated L4 timing job in `experiments/tla_scene_throughput.py --stage timing` and inspect `timing.json` plus `profiles/*/sdpa_receipt.json`. The direct quote returned no placement and the Etude scheduler reported a stale loop. CPU smoke is wiring evidence. The declared frontier sizes use 16- and 20-wide heads, so read dispatch for those settings and leave the width-24 hypothesis unmeasured.
+- Use `timing.json` and `profiles/*/sdpa_receipt.json` from Pass 1c as the baseline for any optimization retained after review.
 - Chunked recurrence and repeated-index gather shared with v11 (target 8); native preparer as the single production owner if Pass 1 justifies it (target 6); per-layout transfer extras (target 7); contiguous printing bank only if measured. Equivalence tests: Rust vs Python reference math (`≤ 1e-6`), error parity for unadmitted words/definitions, empty tables, post-64-step span gradients, `test_train_mode_collection_and_learner_agree_before_and_after_update`, MTG-609 checkpoint rescoring, public API and boundaries. L4 re-time with the Pass 1 harness.
 
 ### Pass 3: `torch.compile` for the Scene graph trunk
@@ -205,7 +237,9 @@ Derived from `ml-research` `GOAL.md` (verified playing strength and faster learn
 
 ## Deferred findings
 
-None. Every finding from the `7ab41bf4e` review is scheduled as Fix here (review targets 1–8). Review notes resolved by Pass 1 measurement: head-width-24 flash dispatch, value of host-side degree weights, any residual L4 floor.
+Head-width-24 flash dispatch, the value of host-side degree weights, and
+collection printing-cache behavior remain unmeasured. The matched eager run
+cleared the throughput target without isolating those costs.
 
 ## Open questions for review (headless choices)
 

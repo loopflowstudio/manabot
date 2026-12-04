@@ -47,8 +47,8 @@ with the exact head widths, attention operators, transfer bytes and copies,
 and operator times. Earlier rental figures from
 [the parity study](tla_scene_parity.md) (`7.835–7.971 ms/row` Scene vs
 `3.664–4.261 ms/row` v11 across separate hosts) are retained only as historical
-context; the old scorer is re-timed on the same L4 alongside post-R14 Scene,
-optimized Scene, and v11.
+context. The old scorer runs on the current engine alongside post-R14 Scene
+and v11.
 
 Wider execution-chunk probes (64, 128 and 256 rows) hold the logical minibatch
 at 256 and keep 16 collection streams. The five-update `w160l8` Scene probe
@@ -58,8 +58,77 @@ forward and optimizer step counts. These baseline arms run eagerly.
 On December 3, the two-stream CPU smoke completed two games and collected
 374 rows in each timing arm. Both Scene scorers agreed to `1e-6` on legal
 log-probabilities and values for the same two rows and weights. All three
-traces and SDPA receipts were readable. Warm L4 timing and CUDA dispatch
-are pending placement. Spend was USD 0.
+traces and SDPA receipts were readable.
+
+### Same-host L4 results
+
+On December 4 UTC, `tla_scene_throughput/timing@60901` completed all
+13 timing readings at `01c7b73f35e3` on one RunPod L4 with an AMD EPYC 9254
+and 5.1 effective vCPUs, Torch 2.15.0 and CUDA 13.2. Etude reported
+approximately USD 0.20 in launcher spend. The worker delivered every output
+and RunPod confirmed deletion of the dedicated rental.
+
+Each arm contributed eight warm updates and 128 complete games to the
+matched comparison. Timings are warm medians in milliseconds per retained row.
+The phase medians are measured independently. Learner forward includes host
+preparation and transfer.
+
+| Scorer | Retained rows | Active | Collection prep | Collection inference and selection | Learner forward and loss | Learner backward and clipping |
+| --- | ---: | ---: | ---: | ---: | ---: | ---: |
+| Pre-R14 Scene | 29,417 | 4.431 | 0.502 | 1.450 | 1.049 | 1.034 |
+| Post-R14 Scene | 28,520 | 3.202 | 0.389 | 0.767 | 0.878 | 0.871 |
+| v11 | 28,406 | 3.824 | 0.194 | 1.164 | 0.975 | 1.037 |
+
+Eager post-R14 Scene used **0.837×** v11's active time per retained row,
+clearing both the ≤ 1.15× ratio and ≤ 4.5 ms/row targets. The ratios were
+0.809× in the first block and 0.860× in the reversed block. Post-R14 Scene
+used 28% less active time per row than the pinned pre-R14 scorer, with the
+largest timed reduction in collection inference and action selection. Peak
+CUDA allocation was 0.089 GiB for matched Scene and 0.360 GiB for v11.
+
+| Probe | Execution row limit | Learner rows per forward | Adam steps over four warm updates | Active ms/row |
+| --- | ---: | ---: | ---: | ---: |
+| Scene w64l2 | 64 | 62.2 | 15 | 1.729 |
+| Scene w64l2 | 128 | 122.2 | 15 | 1.721 |
+| Scene w64l2 | 256 | 228.1 | 15 | 1.748 |
+| v11 w64l2 | 64 | 62.1 | 16 | 1.922 |
+| v11 w64l2 | 128 | 124.2 | 16 | 1.760 |
+| v11 w64l2 | 256 | 240.7 | 16 | 1.932 |
+| Scene w160l8 | 64 | 61.6 | 16 | 3.750 |
+
+The w160l8 probe peaked at 0.741 GiB. The wider probes also change the
+logical optimizer minibatch, so their gain over the matched recipe measures
+the combined change. The 128-row probe was fastest for both families among
+the three tested execution limits.
+
+The CUDA train-mode collection and learner test passed before and after
+fused Adam. The maximum BF16 legal log-probability error was `1.98e-5`
+and the maximum value error was `0.001953125`. Across warm timing updates,
+the largest selected behavior log-ratio error was `4.91e-4` with zero
+nonfinite steps. The two Scene learner traces also passed the `2e-3`
+comparison on the same 16 retained rows and weights
+(`f593bbd1eb4160af3fd11d62d6e97fcfb4b06c9e7ac00353856a828bb824b995`).
+All three w64l2 traces used 16-wide heads and recorded two flash-attention
+forwards and two backwards. The width-20 probe was timed and has no
+dispatch trace.
+
+Host preparation is the first remaining optimization candidate. It cost
+0.389 ms/row in collection and 0.381 ms/row of CPU time in the retained-learner
+trace. The v11 learner trace measured 0.163 ms/row for preparation. Scene
+already transferred 306,728 bytes in three copies, so the preparation work
+has stronger evidence than reducing copy count. Chunked GRU is the next
+candidate for wider batches. The two cuDNN recurrent backward operators
+accounted for 1.295 ms of exclusive device time across the traced 16 rows,
+while the 19 indexed updates accounted for 0.218 ms. The current traces cover
+learner execution. Collection printing-cache savings and the net effect of
+compilation remain unmeasured.
+
+The Etude run retains `out/timing.json` (SHA-256
+`b1634484b034f5f1133bc1ac9a085a0511d7083188ec6aedece0a4edbcc30e64`)
+and all three `out/profiles/*/sdpa_receipt.json` and `learner.json.gz` pairs.
+All seven output digests matched the delivered `out.json` manifest.
+Equal-time playing strength and retained checkpoint parity across future
+optimizations remain unmeasured.
 
 ## Training
 
@@ -115,7 +184,7 @@ launching rentals, then render the report from Etude's job store:
 ```sh
 uv run etude check experiments/tla_scene_throughput.py
 uv run etude check experiments/tla_scene_throughput.py --stage timing
-uv run etude launch experiments/tla_scene_throughput.py --rent bench-rp-l4 --source r2://manabot/jobs --quote --stage timing
+uv run etude launch experiments/tla_scene_throughput.py --rent bench-rp-l4 --source r2://manabot/jobs --quote --stage timing --job timing
 uv run etude report experiments/tla_scene_throughput.py --source r2://manabot/jobs
 ```
 
