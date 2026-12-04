@@ -37,6 +37,38 @@ def programs_about(scene: _Scene) -> list[list[tuple[int, int]]]:
 policy = pytest.fixture(scope="module")(seeded_policy)
 
 
+def test_disturb_mana_value_at_target_payment_and_stack() -> None:
+    env = priority_root(
+        ("Lightning Bolt",),
+        ("Drogskol Infantry", "Gray Ogre", "Mountain")
+        + ("Plains",) * 2
+        + ("Island",) * 3,
+        mana_floats="all",
+    )
+    choose(env, "Lightning Bolt")
+    choose(env, "Drogskol Infantry")
+    resolve(env)
+
+    for land in ("Plains", "Plains", "Island", "Island", "Island"):
+        choose(env, f"({land})")
+    choose(env, "Drogskol Armaments")
+    targeting = observe(env)
+    choose(env, "Gray Ogre")
+    payment = observe(env)
+    for _ in range(3):
+        choose(env, "Spend {U}")
+    stacked = observe(env)
+
+    names = definition_names(env)
+    for scene, depth in ((targeting, 0), (payment, 0), (stacked, 1)):
+        node = about(scene)
+        assert printing(names, scene, node) == "Drogskol Armaments"
+        frame = columns(scene, node)
+        assert frame["mana_value"] == 2
+        assert frame["stack_depth"] == depth
+        assert frame["is_enchantment"] == 1
+
+
 def test_cascade_offers_both_faces_of_regent_and_declining(policy: ScenePolicy) -> None:
     # Regent is the only nonland in the library cheaper than Torrent.
     env = priority_root(("Volcanic Torrent", "Scavenger Regent"), ("Mountain",) * 5)
@@ -512,10 +544,12 @@ def test_paid_omen_announces_x_and_applies_it_on_resolution(
     assert ask_text(paying)[0] == word("variant", "CostComponent::Mana")
     assert programs_about(paying)[: len(texts)] == texts
     assert columns(paying, about(paying))["x"] == 2
+    assert columns(paying, about(paying))["mana_value"] == 4
     pay(env)
     stacked = observe(env)
     assert programs_about(stacked) == texts
     assert columns(stacked, about(stacked))["x"] == 2
+    assert columns(stacked, about(stacked))["mana_value"] == 4
     resolve(env)
     after = env.observation_for_player(actor)
     assert any(
@@ -636,9 +670,11 @@ def test_modal_creature_faces_with_empty_spell_text_score_differently(
     env.step(position.actions[back.offered])
     paying = observe(env)
     assert paying.nodes[about(paying)].definition == back_id
+    assert columns(paying, about(paying))["mana_value"] == 5
     pay(env)
     stacked = observe(env)
     assert stacked.nodes[about(stacked)].definition == back_id
+    assert columns(stacked, about(stacked))["mana_value"] == 5
     resolve(env)
     actor = env.current_agent_index()
     assert actor is not None

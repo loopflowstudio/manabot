@@ -981,13 +981,44 @@ impl Game {
         )
     }
 
-    /// A characteristic-defining ability reads the retained printing in every zone (CR 604.3).
-    pub(super) fn off_battlefield_layer_value(
+    /// Evaluate a known printing without binding it to a physical card.
+    pub(crate) fn printed_pt(
         &self,
-        value: &EffectValue,
+        printing: &PrintedCharacteristics,
+        you: PlayerId,
+    ) -> (i32, i32) {
+        self.off_battlefield_pt(printing, you, printing.pt_cda())
+    }
+
+    pub(super) fn printed_power(&self, printing: &PrintedCharacteristics, you: PlayerId) -> i32 {
+        let power = printing.pt_cda().and_then(|(power, _)| power);
+        self.printed_stat(printing, you, printing.power, power)
+    }
+
+    pub(super) fn off_battlefield_pt(
+        &self,
+        printing: &PrintedCharacteristics,
+        you: PlayerId,
+        cda: Option<(Option<&EffectValue>, Option<&EffectValue>)>,
+    ) -> (i32, i32) {
+        let (power, toughness) = cda.unwrap_or_default();
+        (
+            self.printed_stat(printing, you, printing.power, power),
+            self.printed_stat(printing, you, printing.toughness, toughness),
+        )
+    }
+
+    /// A characteristic-defining ability reads the retained printing in every zone (CR 604.3).
+    fn printed_stat(
+        &self,
         printing: &PrintedCharacteristics,
         controller: PlayerId,
+        printed: Option<i32>,
+        cda: Option<&EffectValue>,
     ) -> i32 {
+        let Some(value) = cda else {
+            return printed.unwrap_or(0);
+        };
         evaluate_value(
             &GameValueEnv {
                 game: self,

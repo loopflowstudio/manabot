@@ -2,6 +2,7 @@
 
 from dataclasses import fields
 
+import pytest
 import torch
 
 from manabot.backends.torch.scene_policy import ScenePolicy
@@ -68,6 +69,15 @@ def first_main(
     )
     assert actor == 0
     return env, actor
+
+
+@pytest.mark.parametrize("sideboard_card", ["Pop Quiz", "Gray Ogre"])
+def test_sideboard_card_alone_does_not_enable_inventory(sideboard_card: str) -> None:
+    env, _ = first_main(
+        ({"Island": 2, sideboard_card: 1}, {"Forest": 1}),
+        deck={"Plains": 17, "Savannah Lions": 23},
+    )
+    assert sideboard(env, observe(env)) == {}
 
 
 def cast_pop_quiz(env: managym.Env, player: int) -> None:

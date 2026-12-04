@@ -2322,21 +2322,25 @@ printed program, with no learned card-ID inputs:
   `toughness = 4`, `mana_value = 4`, `is_creature = 1`, `is_legendary = 1`
   during scry, at the next priority stop through her remembered library rank,
   when announced, and on the stack.
+- **Disturb:** Drogskol Armaments has mana value 2 while choosing its target,
+  while paying, and on the stack. The engine uses the front face's mana cost
+  for both Scene and cast prohibitions, so Void Winnower allows Lanterns'
+  Lift (mana value 1) and forbids Drogskol Armaments.
 - **Concealed face-down permanents:** a face-down manifest on the battlefield
   with a public `+1/+1` counter reads `face_down = 1`, `power = 3`,
   `toughness = 3`, `plus_one_counters = 1`, `is_creature = 1`, `mana_value = 0`,
   and `0` for all other card types, `is_legendary`, and evergreen keywords —
   producing an identical scene if the concealed printing is swapped.
 - **Outside-game disclosure:** for each seat whose decklist is disclosed to the
-  viewer, when either that seat's disclosed deck or any visible object in the
-  game can access outside the game (such as Pop Quiz or Extrapolate the
-  Impossible), that seat's remaining sideboard appears across all decisions —
-  including priority before casting — as stacked object nodes at `zone = 0`
-  with `outside = 1`. Active Learn or outside-game offers and publicly revealed
+  viewer, when either that seat's disclosed main deck or any visible object in
+  the game can access outside the game (such as Pop Quiz or Extrapolate the
+  Impossible), that seat's remaining sideboard appears as stacked object
+  nodes at `zone = 0` with `outside = 1`, including at priority before
+  casting. Active Learn or outside-game offers and publicly revealed
   outside-game cards appear as individual nodes (`zone = 0`, `outside = 1`);
   Learn offers point to that node, and retrieving a copy decrements the
-  remaining stack and moves one copy to hand. Games with no outside-game access
-  emit zero sideboard nodes.
+  remaining stack and moves one copy to hand. A Pop Quiz left only in the
+  sideboard leaves the other sideboard copies hidden.
 
 Each `Object` node carries 47 columns in all: zone and rank/ownership/combat
 state, `power`, `toughness`, `damage`, `mana_value`, `plus_one_counters`,

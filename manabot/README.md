@@ -1352,10 +1352,10 @@ from `managym/src/scene/`
 visible object node carries explicit rules-derived columns (`mana_value`,
 all-zone `power`/`toughness`, `plus_one_counters`, `outside`, all nine card
 types, `is_legendary`, and the 14 evergreen keywords) alongside its public
-printed program — with no learned card-ID embeddings, no identity dropout, and
-zero extra sideboard nodes when no card in view accesses outside the game. It
-shares action capacity, overflow and seat mana settings with v11. Recipes opt
-in through `SceneConfig`:
+printed program, with no learned card-ID embeddings or identity dropout.
+Remaining sideboard inventory requires outside-game access from a disclosed
+main deck or a visible in-game object. Scene shares action capacity, overflow
+and seat mana settings with v11. Recipes opt in through `SceneConfig`:
 
 ```python
 from manabot.scene.config import SceneConfig

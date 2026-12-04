@@ -172,16 +172,14 @@ impl Projection<'_> {
         &self,
         face: &PrintedCharacteristics,
         player: PlayerId,
-        x: u8,
+        mana_value: u8,
     ) -> ObjectNode {
         ObjectNode::frame(
             &face.types,
             face.is_legendary(),
             face.keywords,
             self.game.printed_pt(face, player),
-            face.mana_cost
-                .as_ref()
-                .map_or(0, |cost| cost.mana_value_at(x)),
+            mana_value,
         )
     }
 
@@ -195,7 +193,9 @@ impl Projection<'_> {
         let frame = definition
             .and_then(|id| default_content_pack().definition(id))
             .map_or_else(ObjectNode::default, |card| {
-                self.printed_frame(&card.printed, seat, 0)
+                let face = &card.printed;
+                let mana_value = face.mana_cost.as_ref().map_or(0, |cost| cost.mana_value);
+                self.printed_frame(face, seat, mana_value)
             });
         let node = self.node(
             NodeData::Object(ObjectNode {
@@ -244,7 +244,7 @@ impl Projection<'_> {
             }
         }
         let visible_access = self.nodes.iter().any(|node| {
-            matches!(&node.data, NodeData::Object(data) if data.zone != POOL_ZONE)
+            matches!(&node.data, NodeData::Object(data) if data.zone != POOL_ZONE && data.outside == 0)
                 && node
                     .definition
                     .is_some_and(|id| accesses_outside_game(CardDefId(id)))
@@ -258,7 +258,6 @@ impl Projection<'_> {
                 player
                     .deck
                     .iter()
-                    .chain(&player.sideboard)
                     .any(|&card| accesses_outside_game(game.state.cards[card].definition))
             };
             if !visible_access && !disclosed_access() {

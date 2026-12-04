@@ -1529,34 +1529,6 @@ impl Game {
         self.off_battlefield_pt(object, controller, Some(cda))
     }
 
-    /// Evaluate a known printing without binding it to a physical card.
-    pub(crate) fn printed_pt(
-        &self,
-        printing: &PrintedCharacteristics,
-        you: PlayerId,
-    ) -> (i32, i32) {
-        self.off_battlefield_pt(printing, you, printing.pt_cda())
-    }
-
-    fn off_battlefield_pt(
-        &self,
-        printing: &PrintedCharacteristics,
-        you: PlayerId,
-        cda: Option<(Option<&EffectValue>, Option<&EffectValue>)>,
-    ) -> (i32, i32) {
-        let (power, toughness) = cda.unwrap_or_default();
-        (
-            power.map_or_else(
-                || printing.power.unwrap_or(0),
-                |v| self.off_battlefield_layer_value(v, printing, you),
-            ),
-            toughness.map_or_else(
-                || printing.toughness.unwrap_or(0),
-                |v| self.off_battlefield_layer_value(v, printing, you),
-            ),
-        )
-    }
-
     /// Contextual predicates must read CDA power rather than a printed star's
     /// placeholder. Layer computation itself uses its explicit board context.
     pub(crate) fn object_matches_predicate(
@@ -1873,15 +1845,6 @@ impl Game {
         self.with_predicate_source(asker, predicate, |source| {
             predicate.matches_printed_spell(spell, kind, source)
         })
-    }
-
-    /// Power as printed, with a characteristic-defining ability evaluated
-    /// for `you` (CR 604.3) instead of the printed star's placeholder.
-    pub(super) fn printed_power(&self, printing: &PrintedCharacteristics, you: PlayerId) -> i32 {
-        printing.pt_cda().and_then(|(power, _)| power).map_or_else(
-            || printing.power.unwrap_or(0),
-            |value| self.off_battlefield_layer_value(value, printing, you),
-        )
     }
 
     pub(crate) fn spell_keywords(&self, object: ObjectId, controller: PlayerId) -> Keywords {

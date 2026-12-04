@@ -167,7 +167,7 @@ impl<'game> Projection<'game> {
                 x: cast.x.into(),
                 zone: ZoneType::Stack as i32 + 1,
                 viewer_owns: (card.owner == self.viewer).into(),
-                ..self.printed_frame(face, player, cast.x)
+                ..self.printed_frame(face, player, cast.mana_value(card, face))
             },
             definition,
             cast.profile,

@@ -301,17 +301,17 @@ observations. Publicly revealed outside-game cards (such as after the second
 selection of Extrapolate the Impossible) and cards actively offered or selected
 by a Learn or outside-game decision appear as individual object nodes. For each
 seat whose decklist is disclosed to the viewer, when either that seat's
-disclosed deck or any visible object in the game can access outside the game
+disclosed main deck or any visible object in the game can access outside the game
 (`Effect::Learn` or `ObjectSelector::OutsideGame`), Scene also projects that
 seat's remaining outside-game copies across all decisions as stacked object
 nodes (`count` per owner and printing) — so a player sees available Lessons at
 priority before casting Pop Quiz and sees the stack decrement on retrieval.
-Games with no outside-game access emit zero sideboard nodes. Learn offers point
-to the card to discard for a draw or the offered Lesson's outside-game node. If
-another player controls the learner, the controller still sees their own
-disclosed sideboard inventory (with no retrieval offer for the controlled
-player's Learn), never sees the controlled player's closed sideboard, and is
-offered only the controlled player's hand choices and decline. After retrieval,
+A Pop Quiz left only in the sideboard leaves the other sideboard copies hidden.
+Learn offers point to the card to discard for a draw or the offered Lesson's
+outside-game node. If another player controls the learner, the controller still
+sees their own disclosed sideboard inventory (with no retrieval offer for the
+controlled player's Learn), never sees the controlled player's closed sideboard,
+and is offered only the controlled player's hand choices and decline. After retrieval,
 both viewers see the minimum known count of the revealed Lesson in hand without
 identifying a hand slot.
 
