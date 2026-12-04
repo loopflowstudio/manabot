@@ -32,7 +32,7 @@ At the baseline learning rate (`0.0001` cap, `0.5` decaying numerator), the scre
 
 ## Results
 
-The six runs share rental `rp-l40s-s6-6e4cb9c80e7d`. Etude began the control’s update-100 evaluation on `mini-r2` with 32 crossed deals each on FDN and TLA.
+The six runs share rental `rp-l40s-s6-6e4cb9c80e7d`. At update 100 the control scored 28.1% against native-v4 on FDN (36 points from 128 replay-verified games, 32/32 crossed deals). TLA coverage is incomplete.
 
 ## Interpretation
 
@@ -79,3 +79,5 @@ Etude launched these run IDs at commit `4c4535ddb4c5839786d3f7d219eb91be1249de25
 **2026-12-04 UTC — first failure replays.** The first ledger read covered updates 8–21, depending on arm. All 18 recovered games replayed to the recorded decision and error using semantic Commands. Four exceeded 32 stack rows and 14 exceeded 96 permanent rows. [Stack capacity](loopflow://manabot/task/MTG-584) · [Permanent capacity](loopflow://manabot/task/MTG-548)
 
 **2026-12-04 03:24 UTC — one-epoch, 4× rate arm stopped.** The learner requested 768 MiB while the shared GPU had 680.69 MiB free in the fact encoder. This limits the arm’s comparison to update 100. The launcher recorded update 107. Delivered metrics through update 106 and all three recovered games in its delivered ledger are available under `experiments/data/mtg696/ep1-lr4/`. The three Command replays matched the original errors (two permanent overflows and one stack overflow).
+
+**2026-12-04 03:30 UTC — evaluation resumed on the owned mini.** Disk exhaustion interrupted the two-worker pass. R2 retained all 32 control FDN deals and 15 of 32 control TLA deals at update 100. Etude resumed outstanding evaluations with one Metal worker from the launch checkout.
