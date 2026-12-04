@@ -157,7 +157,7 @@ fn condemn_puts_an_equipped_attacker_in_its_owners_library_and_pays_its_controll
     settle(&mut s);
     assert_eq!(library(&s, 1)[0], now(&s, creature));
     assert_eq!((s.life(0), s.life(1)), (25, 20));
-    assert_eq!(permanent(&s, equipment).attached_to, None);
+    assert_eq!(permanent(&s, equipment).attached_object(), None);
 }
 
 #[test]

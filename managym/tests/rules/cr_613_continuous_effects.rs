@@ -794,7 +794,10 @@ fn cr_613_ygra_imprisoned_retains_food_grants_and_painter_retains_color() {
         s.game_mut().state.permanents[a]
             .as_mut()
             .unwrap()
-            .attached_to = s.game().permanent_object(y);
+            .attached_to = s
+            .game()
+            .permanent_object(y)
+            .map(managym::state::game_object::AttachmentTarget::Permanent);
         let view = s.game().characteristics(y);
         assert!(view.is_land() && !view.is_creature() && view.ward.is_none());
         assert_eq!(view.activated_abilities.len(), 1);
@@ -1872,7 +1875,7 @@ fn layer_aura(
     s.game_mut().state.permanents[aura]
         .as_mut()
         .unwrap()
-        .attached_to = attached;
+        .attached_to = attached.map(managym::state::game_object::AttachmentTarget::Permanent);
 }
 
 #[test]

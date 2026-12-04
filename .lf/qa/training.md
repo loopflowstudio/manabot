@@ -549,14 +549,25 @@ Read when the change touches training (`manabot/training`, recipes, models, back
   missing learning settings. Verify that the refusal names the save's commit
   and leaves `out/` untouched. For a warm start from its published policy,
   use a fresh experiment name and the checkpoint's model settings.
-- Warm forks and LR warmup (`SelfPlay.pretrained` with a learner file,
-  `checkpoint_learner`, `DampedPolicyLearning.warmup_updates`): copy
-  `manabot/recipes/local.py` into `.runs/` as a parent that `model_copy`s
-  `checkpoint_learner=True` and train `--config '{"updates":4}'` (about 25 s);
-  `out/policies/00000002-learner.safetensors` survives after the rolling save
-  moves to update 4. An arm recipe builds `settings(LocalConfig(updates=4))`,
-  holds the parent's rates with `learning.rates(fork + 1)` and sets
-  `pretrained` to the learner path; give each arm its own `--experiment`.
+- To check warm forks and LR warmup, train `manabot/recipes/local.py` with
+  `--config '{"updates":4}'` (about 25 s). Verify that
+  `out/policies/00000002-learner.safetensors` survives after the parent's
+  rolling save moves to update 4. An arm recipe in `.runs/` subclasses
+  `LocalConfig` with `pretrained: str | None` and
+  `checkpoint_learner: bool | None` fields, builds
+  `settings(LocalConfig(updates=4))` (so the parent's learning schedule and
+  rates carry over), applies `streams=2, transitions=16` and the set fields
+  with `model_copy`, and calls `self_play`; give each arm its own
+  `--experiment`. Etude refuses a changed recipe config on `--resume`
+  (`run_identity_conflict`), so the returning-user check trains the base
+  commit instead: `git archive $(git merge-base main HEAD) | tar -x -C
+  .runs/<dir>`, copy `managym/_managym*.so` in, run
+  `PYTHONPATH=$PWD <checkout>/.venv/bin/etude train manabot/recipes/local.py
+  --config '{"updates":4}' --until updates=2` from that tree, then
+  `--resume --until updates=4` on the branch with the same `ETUDE_HOME`.
+  The `safetensors` package is not installed; read files with
+  `manabot.policy.checkpoint.read_safetensors(Path(...))` and headers with
+  `manabot.training.state.policy_sources.safetensor_header`.
   Check `learning_fork` in `out/runs/<arm>/_training/attempts/0.json`,
   `coordinates/optimizer_updates` starting above the parent's Adam step, and
   compare the arm's `00000000-raw` tensors with the parent's milestone by
