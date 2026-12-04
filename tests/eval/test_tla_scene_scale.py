@@ -42,7 +42,7 @@ def test_encoder_grid_scores_complete_deals(
     assert len(jobs) == 2 and all(job.seeds == (40901, 40902) for job in jobs)
     assert (
         sum(len(job.seeds) * job.max_usd for job in jobs if job.max_usd is not None)
-        == 12
+        == 20
     )
     for job in jobs:
         assert (job.config.updates, job.config.streams, job.config.rows) == (

@@ -99,7 +99,7 @@ BENCH = replace(
 
 ENCODERS = ("gru", "transformer")
 ENDPOINT = replace(
-    MEDIUM, updates=300, max_hours=4.1, max_usd=Decimal("3"), max_attempts=1
+    MEDIUM, updates=300, max_hours=7.0, max_usd=Decimal("5"), max_attempts=1
 )
 ENCODER_PACE = replace(
     ENDPOINT, updates=4, checkpoint_every=4, max_hours=0.40, max_usd=Decimal("0.45")

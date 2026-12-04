@@ -1,11 +1,11 @@
 # Scaling Scene on TLA and comparing Transformer vs packed GRU program encoders
 
-**Current u300 status, 2026-12-04.** The study has zero u300 policies and
-zero scored deals. The printing-independent layout passed both local CPU
-and MPS BF16 checks. A four-writer Blackwell probe stopped on two fixture
-comparisons before training. CUDA parity after Adam and four-writer pace
-remain unmeasured, so the USD 20 u300 window still needs a measured price.
-See [the probe results](#printing-independent-cuda-gate).
+**Current u300 status, 2026-12-04.** The corrected four-writer Blackwell
+probe passed CUDA BF16 parity through Adam. Packed GRU averaged 62.15 s
+per update and Transformer averaged 82.81 s while all four writers trained.
+The slower pace projects 6.90 hours for u300. The study has zero u300
+policies and zero scored endpoint deals.
+See [the four-writer results](#four-writer-pace-probe).
 
 ## Frozen u400 prediction
 
@@ -1014,6 +1014,88 @@ both encoders before and after Adam. The CUDA critic threshold remains
 0.002. The original grouped path's first differing CUDA operation still
 has no direct trace.
 
+### Four-writer pace probe
+
+Submission `c8a567c61719` ran revision `9a01641f0621` with four writers on
+`rp-pro6000-s4-af6ff618db2d`. The joint quote was USD 1.75 under the
+USD 1.80 probe cap. Both replicas per encoder passed the CUDA BF16 gate
+in all cache patterns before and after fused Adam. Legal log-probability,
+printing order, printing vectors and reference-gradient deltas were zero.
+The largest deltas across the two replicas follow.
+
+| Encoder | Critic before Adam | Critic after Adam | After Adam with fixed program vectors | SDPA dispatch |
+| --- | ---: | ---: | ---: | --- |
+| Packed GRU | 0 | `2.38e-7` | `2.38e-7` | Flash |
+| Transformer | 0 | `4.77e-7` | `4.77e-7` | Efficient and Flash |
+
+On Blackwell BF16 the two main decks in held-out deal 0 supplied 45 distinct
+printings and 102 program references. One process timed both layouts with
+three allocated peers waiting. Each median covers six synchronized
+forwards of the prepared printing layouts, with the same weights per encoder
+and the input digest `981f400e4789`. The measurement covers the printing
+encoder forward and pooling.
+
+| Encoder | Grouped median ms | Per-printing median ms | Per-printing / grouped |
+| --- | ---: | ---: | ---: |
+| Packed GRU | 1.406 | 37.213 | 26.5× |
+| Transformer | 4.431 | 70.807 | 16.0× |
+
+Before admission both local CPU smokes saved and reopened u1 policies at the
+probe revision. The archived `screen-ep2@40901` matchup delivered four valid
+Command-replayed legs for each encoder in Torch CPU float32.
+
+The last u0 save and first u4 update bound the shared training window from
+17:31:22.764 to 17:35:46.078 UTC. These are all the complete post-warm-up
+intervals inside that window. A row is a learner transition.
+
+| Writer | Update | Rows | Collection s | Learning s | Wall s |
+| --- | ---: | ---: | ---: | ---: | ---: |
+| Packed GRU 40901 | 2 | 54,389 | 33.82 | 28.65 | 62.50 |
+| Packed GRU 40901 | 3 | 53,056 | 34.82 | 26.89 | 61.74 |
+| Packed GRU 40902 | 2 | 57,051 | 39.22 | 29.52 | 68.77 |
+| Packed GRU 40902 | 3 | 52,372 | 32.53 | 26.05 | 58.61 |
+| Packed GRU 40902 | 4 | 48,999 | 31.08 | 28.04 | 59.14 |
+| Transformer 40901 | 2 | 51,753 | 36.31 | 44.76 | 81.10 |
+| Transformer 40901 | 3 | 48,916 | 37.10 | 43.25 | 80.38 |
+| Transformer 40902 | 2 | 56,951 | 39.76 | 47.18 | 86.97 |
+| Transformer 40902 | 3 | 52,051 | 38.10 | 44.67 | 82.80 |
+
+| Encoder | Updates | Rows | Collection s | Learning s | Wall s | Wall s/update |
+| --- | ---: | ---: | ---: | ---: | ---: | ---: |
+| Packed GRU | 5 | 265,867 | 171.47 | 139.15 | 310.75 | 62.15 |
+| Transformer | 4 | 209,671 | 151.27 | 179.87 | 331.24 | 82.81 |
+
+All four writers completed u4 with zero nonfinite readings and rejected
+steps. Peak selected behavior log-ratio was 0.001527, peak RSS was
+3.19 GiB, and peak allocator-reserved VRAM was 2.00 GiB. Etude confirmed
+deletion at 17:38:52 UTC, with USD 0.39 estimated spend for the allocation.
+
+| Writer | Etude attempt | Raw u4 SHA-256 |
+| --- | --- | --- |
+| Packed GRU 40901 | `9abf677bf45d` | `d8f6943dca02ae7b472f7f06421c6f8d1ae1d1b9062d17668ad9fbd84ba0695b` |
+| Packed GRU 40902 | `8a2832e4d5d9` | `acb74f218c94fd817136d1546e7fcb19f706daada0a4ac5ecd4b59e428001e5e` |
+| Transformer 40901 | `d38fd49c2d0d` | `1608b70662f094b57e284e62e81601ada0f03a57475c3e789b66cf3bf197ed74` |
+| Transformer 40902 | `ac7ebf3beafe` | `dd1e8da510749e0a374989d8b6da69a5b4adeeaf1f42a12d094c0047d7568329` |
+
+The pace readout is available through the score reader's `--pace` option.
+
+### Fresh u300 window
+
+The measured Transformer mean of 82.811 wall seconds per update projects
+6.90 hours for 300 updates. The fresh `scene-w160l8-printings-u300` cohort
+declares seven hours and USD 5 per job. At USD 2.75/hour for one allocation the
+15-minute startup allowance brings the ceiling to USD 19.94. The study cap
+is USD 24.00, with approximately USD 2.19 committed before this comparison.
+The seven-hour window leaves about six minutes over the projection for setup
+and variation. The highest observed shared Transformer interval was 86.97 s.
+Additional load from shared slots can reduce the number of updates completed
+within the window.
+
+Etude quoted USD 19.50 at USD 2.69/hour including startup for the four fresh
+jobs on one shared `rp-pro6000-s8` allocation. The eight-slot template makes
+the other slots available to the research wave. The u300 held-out comparison
+uses all four seed pairings at equal updates.
+
 ### Wide critic diagnostic
 
 With a fixed forward mode at w384l4, both printings paths use the same
@@ -1092,7 +1174,8 @@ doppler run -p manabot -c prd -- uv run --no-sync --with 'etude-sdk[eval,s3]==0.
   --source r2://manabot/jobs > scene-scores.json
 jq -e '[.scores[] | select(.rate != null)] | length > 0 and all(.[];
   .configured_precision == ["float32"] and
-  .execution == [{"backend":"torch","device":"cpu","precision":"float32"}] and
+  (.execution | length > 0 and all(.[];
+    .backend == "torch" and .device == "cpu" and .precision == "float32")) and
   (.missing_readings | length) == 0)' scene-scores.json
 ```
 
@@ -1108,9 +1191,10 @@ rule](#corrected-u300-launch) defines the equal-time window.
 `encoder_choice` shows the encoder selected by the equal-update u300 score.
 `encoder_for_wide_run` reports readiness after all four training guards pass
 and the u300 head-to-head, native-v4 and archive deliveries are
-replay-complete, including the strength anchors. The readout lists missing checkpoint pairings and incomplete
-deliveries. The scorer withholds pooled scores until all four seed pairings have all four valid
-legs on every deal. Etude can retry failed deals with `--retry-failed`.
+replay-complete, including the strength anchors. The readout lists missing
+checkpoint pairings and incomplete deliveries. The scorer withholds pooled
+scores until all four seed pairings have all four valid legs on every deal.
+Etude can retry failed deals with `--retry-failed`.
 
 The scoped read completed against live R2 in 35.5 seconds with the shared
 launcher offline. Local Etude fixtures exercised the same reader with a
