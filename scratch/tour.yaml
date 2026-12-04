@@ -1,7 +1,7 @@
-at: 41013ec423edf1527ff9c05f81226460be22e6b0
+at: 50757ea2ba913fa8fd45a1009a449f3f89e87f72
 first:
   - path: docs/training.md
-    why: How to fork a warm learner
+    why: Warm forks, exact-deck limits and recovery
   - path: manabot/policy/checkpoint.py
     why: Checkpoint admission records the catalog row bindings
   - path: manabot/policy/binding.py
@@ -12,6 +12,8 @@ first:
     why: Starting and recovering a run from a milestone
   - path: manabot/backends/torch/runtime.py
     why: Learner construction at the parent's dimensions
+  - path: manabot/backends/torch/checkpoint.py
+    why: Token table sizing shared by inference and training
   - path: tests/training/test_warm_fork.py
     why: Earlier input widths, catalog growth and retry coverage
 hide: []

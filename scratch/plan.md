@@ -76,13 +76,7 @@ Pass 1 complete in `81ea38c8a`: both entry points retain saved readings and fact
 
 Pass 2 complete in `41013ec42`: the policy binder moves raw, EMA and Adam through the same catalog joins. A reconstructed earlier catalog with one fewer Crimson Vow card, reordered names, and renamed and retired tokens verified both training entry points and retry at update zero on Torch and MLX. Exact-deck bindings, older milestones and rolling saves retain their strict checks. Pass scope `905563719` verified 236 tests in 25.9s. Policy binding and rolling-save checks passed 13 tests in 7.3s, and the public API check passed in 0.9s.
 
-### Pass 3 — docs and acceptance
-- Docs drafted in place in `docs/training.md` (`#reuse-a-published-policy` and
-  `#recovery`): learner fork = parent's model + EMA + Adam; new columns are not
-  read; catalog binds as for policies; rolling saves stay strict. Verify the
-  implementation matches `docs/training.md` (including measured milestone size).
-  Make the exact-deck binding limit explicit beside the catalog-growth behavior.
-- Acceptance command below.
+Pass 3 complete in `50757ea2b`. `docs/training.md` explains the exact-deck limit beside catalog growth and the separate rolling-save checks. The acceptance suite passed 134 tests in 60.44s, including Torch and MLX, and the public API check passed in 1.28s. The pass-scoped verification selected no checks for the docs diff from `a2f23202e`. The exported fixture milestone confirmed 11,621,042 bytes of lookup buffers, including 11,460,640 bytes of card programs.
 
 ## Done when
 
