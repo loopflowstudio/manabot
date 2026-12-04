@@ -1,63 +1,28 @@
-at: 4b8ae9917eff52a39b75129130117173ddcaace5
+at: eab7dd15f5719aa24e77691151a32a8610fd6332
 first:
-  - path: docs/engine.md
-    why: Author targets across zones and restrict ownership or control
-  - path: managym/state/src/ability.rs
-    why: Target clauses, ownership, and explicit versus inferred requirements
-  - path: managym/state/src/zone.rs
-    why: Zone membership and canonical serialization
-  - path: managym/state/src/card.rs
-    why: Borrow explicit spell and activation clauses
-  - path: managym/state/src/predicate.rs
-    why: Identify predicates answered entirely by effective card types
-  - path: managym/cards/src/fdn.rs
-    why: Fiendish Panda and Alesha bound targets by source power
-  - path: managym/src/flow/game.rs
-    why: Read the implicit first clause of activated abilities
-  - path: managym/src/flow/triggers.rs
-    why: Enumerate targets and find legal partners across clauses
-  - path: managym/src/flow/play.rs
-    why: Use related targets when offering casts and activations
-  - path: managym/src/flow/resolution.rs
-    why: Target rechecks, source power, and battlefield scope traversal
-  - path: managym/src/flow/proposed_event.rs
-    why: Copy choices use the same battlefield traversal
+  - path: managym/README.md
+    why: Which Delve choices a player can make
+  - path: managym/src/flow/mana/profile.rs
+    why: Exhaustive static payment classifier and catalog guard
   - path: managym/src/flow/layers.rs
-    why: Apply ownership restrictions during continuous effects
-  - path: managym/src/flow/sba.rs
-    why: Player Aura attachment shares the target selector
-  - path: managym/src/agent/decision_surface.rs
-    why: Build each cast candidate with its exact Command binding
-  - path: managym/src/agent/ability_description.rs
-    why: Describe target restrictions and bounded graveyard returns
-  - path: managym/src/agent/heuristic/impact.rs
-    why: Score eligible targets from their visible characteristics
-  - path: managym/src/agent/heuristic/knowledge.rs
-    why: Recognize graveyard returns and controller-qualified damage counts
-  - path: managym/src/cards/token_renames.rs
-    why: Classify retired target and scope vocabulary
-  - path: managym/src/flow/target_authority_tests.rs
-    why: Layered types, offer order, and departed sources
-  - path: managym/src/flow/resolution_tests.rs
-    why: Spells and abilities interleave newest first
-  - path: managym/tests/rules/cr_602_activated_abilities.rs
-    why: The second activation clause respects the first choice
-  - path: managym/tests/rules/cr_608_resolution.rs
-    why: Choosing and sweeping reach creatures with targeting protection
-  - path: managym/tests/rules/structured_offers.rs
-    why: Replay every offered cast target from the same position
-  - path: managym/cards/tests/cards/observability.rs
-    why: Target restrictions reach the learning vocabulary
-  - path: conformance/README.md
-    why: Semantic corpus and authored replay receipts
-  - path: tests/fixtures/pinned_pilot/v11/game.json
-    why: Declared vocabulary change and retained pilot game
-hide:
-  - path: conformance/semantic-kernel-w17-v6/evidence-target-clauses-composed-values.json
-    why: Generated semantic kernel corpus for the updated catalog
-  - path: conformance/authored-match-w17-v2/release-stack-ur-vs-gw-seed-0-target-clauses-composed-values.json
-    why: Generated receipt for the retained Command tape
-  - path: conformance/authored-match-parity-w17-v2/release-live-headless-replay-seed-0-target-clauses-composed-values.json
-    why: Generated checkpoints and source fingerprints
-  - path: managym/academy/fixtures/
-    why: Refreshed digests for the same offers and Commands
+    why: Graveyard read slice and distinguishable card keys
+  - path: managym/state/src/predicate.rs
+    why: Hashable graveyard arrival facts for card keys
+  - path: managym/src/flow/game.rs
+    why: Graveyard/exile revision counter and DerivedCache ceiling
+  - path: managym/src/flow/statics.rs
+    why: Cache invalidation and reads from suppressed abilities
+  - path: managym/src/flow/interchangeable.rs
+    why: Detecting live rules references to individual candidates
+  - path: managym/src/flow/mana.rs
+    why: Parameterized equivalence matching in SourceClassCache
+  - path: managym/src/flow/mana/coupled.rs
+    why: One representative per class in coupled search
+  - path: managym/src/flow/mana/help.rs
+    why: Caching Delve legality per class while offering every card
+  - path: managym/src/flow/mana/tests/manual_payment/coupled_boards.rs
+    why: Pure Delve, search bounds, payment order, filtered Delve
+  - path: managym/src/flow/mana/tests/manual_payment.rs
+    why: Ten-Forest search bound and payable control
+  - path: .lf/qa/engine.md
+    why: Release ceiling check and Teval payment sweep notes

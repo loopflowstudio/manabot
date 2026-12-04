@@ -768,6 +768,7 @@ pub(crate) struct Revisions {
     pub life: u32,
     pub counters: u32,
     pub history: u32,
+    pub graveyard_and_exile: u32,
 }
 
 /// `GameState` with the `Revisions` its derived caches key on. State can
@@ -1202,6 +1203,10 @@ impl TrackedState {
         if touches(to_zone) || from_zone.is_some_and(touches) {
             self.revisions.characteristics += 1;
         }
+        let reads_delve_zones = |zone| matches!(zone, ZoneType::Graveyard | ZoneType::Exile);
+        if reads_delve_zones(to_zone) || from_zone.is_some_and(reads_delve_zones) {
+            self.revisions.graveyard_and_exile += 1;
+        }
         if to_zone == ZoneType::Battlefield || from_zone == Some(ZoneType::Battlefield) {
             self.revisions.triggers += 1;
         }
@@ -1242,6 +1247,7 @@ impl DerefMut for TrackedState {
         self.revisions.counters += 1;
         self.revisions.history += 1;
         self.revisions.hand += 1;
+        self.revisions.graveyard_and_exile += 1;
         &mut self.state
     }
 }
@@ -1362,8 +1368,8 @@ const _: () = {
     assert!(size_of::<GameState>() <= 4096);
     assert!(size_of::<TrackedState>() <= 4136);
     assert!(size_of::<Game>() <= 5248);
-    let cache_limit = if cfg!(debug_assertions) { 112 } else { 104 };
-    assert!(size_of::<DerivedCache>() <= cache_limit);
+    // Debug's scan count fits in the padding after the nine revisions.
+    assert!(size_of::<DerivedCache>() <= 112);
 };
 
 impl Clone for Game {
