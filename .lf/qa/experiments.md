@@ -73,6 +73,9 @@ Read when the change touches experiment launches or reports (`experiments/`).
   one arm locally instead: `ETUDE_HOME=.runs/<x> doppler run -p manabot -c
   prd -- uv run --no-sync etude train experiments/<file>.py --job <arm>
   --config '<smoke fields JSON, use_pretrained true>'`. Etude fetches the
-  parent from R2. A `fork-segment-070` update with 2 streams and 64 rows took
-  28 s and peaked at 4.6 GB on CPU. Read `learning_rate`, `tau` and
+  parent from R2. One update with `{"device":"cpu","updates":1,
+  "checkpoint_every":1,"streams":2,"workers":1,"threads":1,"rows":64,
+  "use_pretrained":true}` took 25–28 s and peaked at 4.6–5.7 GB on CPU
+  (`fork-segment-070`, `fork-round-010`); reusing an `ETUDE_HOME` whose
+  `cache/` holds the parent skips the fetch. Read `learning_rate`, `tau` and
   `advantage_scale` from the track to check the parent-matched schedule.

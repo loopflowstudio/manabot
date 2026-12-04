@@ -281,7 +281,13 @@ Read when the change touches evaluation, search or simulation (`manabot/eval`, `
   real parent with `doppler run -p etude -c prd -- doppler run -p manabot -c
   prd --preserve-env=RUNPOD_API_KEY -- uv run --no-sync etude fetch
   'tla_fdn_champion/w384l8@65501' policies/00000400-raw.safetensors
-  .runs/<x>` (106 MB, about a minute). On CPU, `filter-replay --streams 4
+  .runs/<x>` (106 MB, about a minute). A world-bound checkpoint such as this
+  parent admits every legal deck, so `--population elemental` runs rather than
+  refusing; pick the population it trained on. To check a refactor, run the
+  same `branch-probe` from a detached worktree of the earlier commit (copy the
+  built `.so`, `PYTHONPATH=$PWD`) and compare `summary.json` without
+  `checkpoint_sha256`: `--roots 6 --rollouts 3` (41 s on CPU) gave identical
+  results across the compress pass. On CPU, `filter-replay --streams 4
   --transitions 16` takes 4 s (1.8 GB) and `branch-probe --roots 12
   --rollouts 4` 78 s (1.8 GB). A `manabot/recipes/local.py` checkpoint is
   bound to its own roster and is refused by every `--population`. A checkout
