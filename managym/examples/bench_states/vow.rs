@@ -4,7 +4,7 @@ use managym::{
         action::{Action, ActionSpaceKind},
         env::Env,
     },
-    flow::trigger::ExileLink,
+    flow::{game::Game, trigger::ExileLink},
     state::{
         ability::AbilitySet, game_object::PlayerId, mana::Mana, permanent::CounterKind,
         zone::ZoneType,
@@ -153,13 +153,17 @@ pub(super) fn prepare(recipe: &Recipe, env: &mut Env) {
         }
         "syncopate-payment" | "survey-selection" | "cathars-targets" => {
             let pool = match recipe.state.as_str() {
-                "syncopate-payment" => format!("2R{}U", recipe.size),
-                "survey-selection" => "3G".into(),
-                _ => "1WW".into(),
+                "syncopate-payment" => "2R",
+                "survey-selection" => "3G",
+                _ => "1WW",
             };
-            env.fixture_game_mut().state.players[0]
+            let game = env.fixture_game_mut();
+            game.state.players[0]
                 .mana_pool
-                .add(&Mana::parse(&pool), None);
+                .add(&Mana::parse(pool), None);
+            if recipe.state == "cathars-targets" {
+                distinguish(game, "Gray Ogre", 0);
+            }
         }
         "necroduality-copies" => {
             env.fixture_game_mut().state.players[0]
@@ -172,18 +176,24 @@ pub(super) fn prepare(recipe: &Recipe, env: &mut Env) {
                 "initiate-payment" => ("Gray Ogre", 1),
                 _ => ("Magma Pummeler", 6),
             };
-            let state = &mut *env.fixture_game_mut().state;
-            let mut distinct = 0;
-            for permanent in state.permanents.iter_mut().flatten() {
-                if state.objects[permanent.object.slot()].name == name {
-                    permanent.change_counters(CounterKind::PlusOnePlusOne, counters);
-                    // Otherwise the engine groups interchangeable sacrifices or payers.
-                    permanent.change_counters(CounterKind::Charge, distinct);
-                    distinct += 1;
-                }
-            }
+            distinguish(env.fixture_game_mut(), name, counters);
         }
         _ => {}
+    }
+}
+
+/// Give each `name` permanent `counters` +1/+1 counters and a distinct
+/// number of charge counters. Otherwise the engine groups interchangeable
+/// targets, sacrifices or payers into one offer.
+fn distinguish(game: &mut Game, name: &str, counters: i32) {
+    let state = &mut *game.state;
+    let mut distinct = 0;
+    for permanent in state.permanents.iter_mut().flatten() {
+        if state.objects[permanent.object.slot()].name == name {
+            permanent.change_counters(CounterKind::PlusOnePlusOne, counters);
+            permanent.change_counters(CounterKind::Charge, distinct);
+            distinct += 1;
+        }
     }
 }
 
@@ -349,14 +359,23 @@ pub(super) fn checkpoints(recipe: &Recipe, root: &Env) -> Vec<(String, Env)> {
             ]
         }
         "syncopate-payment" => {
-            let ogre = follow(root, &[("cast", 0)]);
-            let syncopate = advance_to(follow(&ogre, &[("cast", 0)]), ChooseTarget);
-            let resolving = before_resolution(follow(&syncopate, &[("choice", 0)]), false);
-            let payment = advance_to(follow(&resolving, &[("resolve", 0)]), PayOrNot);
-            vec![
-                ("syncopate-target".into(), syncopate),
-                ("pay-x".into(), payment),
-            ]
+            // Gray Ogre spends the prepared {2}{R}; then float exactly
+            // Syncopate's {X}{U} so only the counter tax reaches the lands.
+            let mut ogre = advance_to(follow(root, &[("cast", 0)]), Priority);
+            ogre.fixture_game_mut().state.players[0]
+                .mana_pool
+                .add(&Mana::parse(&"U".repeat(recipe.size + 1)), None);
+            // Its only target is forced, so X is the cast's one decision.
+            let x = follow(&ogre, &[("cast", 0)]);
+            assert_eq!(x.action_space_kind(), Some(Modal));
+            assert!(x.action_count().unwrap() > recipe.size);
+            // Syncopate resolves at the first pass and asks for {X}.
+            let payment = advance_to(follow(&x, &[("choice", recipe.size)]), PayOrNot);
+            let mut offers = payment.fork().unwrap();
+            assert!(actions(&mut offers)
+                .iter()
+                .any(|action| matches!(action, Action::Decline { .. })));
+            vec![("announce-x".into(), x), ("pay-x".into(), payment)]
         }
         "survey-selection" => {
             let first = advance_to(follow(root, &[("cast", 0)]), LookAndSelect);
@@ -383,6 +402,13 @@ pub(super) fn checkpoints(recipe: &Recipe, root: &Env) -> Vec<(String, Env)> {
             let mut points = Vec::new();
             for n in 1..=3.min(recipe.size) {
                 assert_eq!(clause.action_space_kind(), Some(ChooseTarget));
+                // Each clause offers the creatures not yet chosen; the two
+                // "up to one" clauses also offer to choose none.
+                let declinable = usize::from(n > 1);
+                assert_eq!(
+                    clause.action_count().unwrap(),
+                    recipe.size + 1 - n + declinable
+                );
                 points.push((format!("target-{n}"), clause.fork().unwrap()));
                 clause = follow(&clause, &[("choice", 0)]);
             }
