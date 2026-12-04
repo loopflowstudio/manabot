@@ -1,53 +1,59 @@
-at: 441f35efd9393039b5c578bf1dd3b7ae122dce6b
+at: 1fce560f96e9cd5de8012d3447cabd69ec3d2f17
 first:
   - path: docs/engine.md
-    why: Authoring play permissions and hand-size modifiers
-  - path: .lf/scratch/plan.md
-    why: Paired games, exact digests and instruction counts
-  - path: docs/observation-and-model.md
-    why: Observed route codes and vocabulary compatibility
+    why: How card authors express permissions and hand-size changes
   - path: managym/state/src/permission.rs
-    why: Shared terms and the alternative-cost fact
-  - path: managym/state/src/effect.rs
-    why: One hand-size modifier for static and resolving effects
+    why: Shared terms, static scopes and grant durations
+  - path: managym/state/src/card.rs
+    why: Printed flashback and disturb expand into static permissions
+  - path: managym/src/flow/functioning_abilities.rs
+    why: Where each ability functions
   - path: managym/src/flow/cast_permission.rs
-    why: Exact grants and shared static permission terms
+    why: Exact grants, source lifetimes and permission lookup
   - path: managym/src/flow/play.rs
-    why: Face admission, offer deduplication and announced terms
+    why: Priority routes, overlapping permissions and resolution-time casts
+  - path: managym/src/flow/mana/preview.rs
+    why: Preview uses the cast selected for payment
   - path: managym/src/flow/payment.rs
-    why: Shared counter costs and retained payment obligations
+    why: Announced obligations survive loss of the permission source
+  - path: managym/state/src/effect.rs
+    why: Shared maximum hand size modifier
   - path: managym/src/flow/effects.rs
-    why: Timestamp order and final hand-limit calculation
-  - path: managym/src/agent/play_grant.rs
-    why: Terms projected onto the published observation shape
+    why: Hand-size changes apply in timestamp order
+  - path: docs/observation-and-model.md
+    why: Published play route codes
   - path: managym/src/agent/observation.rs
-    why: Hand-size effect programs and the existing player flag
+    why: Route, cost and quota for each observed action
+  - path: managym/src/agent/play_grant.rs
+    why: Exact grants projected for policy inputs
   - path: managym/src/cards/token_renames.rs
-    why: Learned vectors for renamed and retired program keys
+    why: Vocabulary migration for saved policies
   - path: managym/src/state/hash.rs
-    why: Canonical state hash version for shared permissions
-  - path: conformance/README.md
-    why: Active receipts for the new hash version
+    why: Canonical state hash version
   - path: managym/cards/tests/cards/fra.rs
-    why: Combined free casts and sacrificed permission source
+    why: Overlapping permissions and sacrificing a permission source
   - path: managym/cards/tests/cards/tla.rs
-    why: Overlapping library permissions and flashback costs
+    why: Printed and granted flashback at different costs
   - path: managym/cards/tests/cards/vow.rs
-    why: Cleave with an exile departure replacement
+    why: Cleave with an exile replacement
   - path: managym/cards/tests/cards/fdn.rs
-    why: Alternative mana, flashback and Muldrotha's spent quota
+    why: Alternative costs and per-type quotas
   - path: managym/cards/tests/cards/mh3.rs
     why: Cleanup after earlier and later hand-size changes
   - path: tests/model/test_scene_linked_exile.py
-    why: Scene projects linked-exile duration, costs and mana spending
+    why: Link duration, costs and spending permissions in Scene
+  - path: .lf/scratch/plan.md
+    why: Acceptance results, paired games and performance measurements
   - path: managym/examples/bench_states.rs
-    why: Priority board with overlapping routes across zones
+    why: Benchmark position with overlapping routes across zones
   - path: .lf/scratch/mtg-726-parity/README.md
-    why: Reproduce the paired game comparison
+    why: Reproduce the paired game traces
+  - path: conformance/README.md
+    why: Active replay receipts
 hide:
   - path: conformance/authored-match-w17-v2/release-stack-ur-vs-gw-seed-0-play-permissions.json
     why: Generated authority for the existing Command tape
   - path: conformance/authored-match-parity-w17-v2/release-live-headless-replay-seed-0-play-permissions.json
-    why: Generated comparison of the three replay surfaces
+    why: Generated comparison of three replay surfaces
   - path: conformance/semantic-kernel-w17-v6/evidence-play-permissions.json
-    why: Generated state digests for the existing cases
+    why: Generated state digests for existing cases

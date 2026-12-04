@@ -627,3 +627,17 @@ passed 1,050 viewer checks in 19.97 s. The 14 semantic cases kept their
 1.67 s. The 48 targeted Academy and pinned-pilot tests passed in 149.43 s.
 The release CPython 3.13 extension rebuilt and installed atomically in
 110.61 s, and the pinned pilot passed on that build in 4.49 s.
+
+### Compression
+
+At `1fce560f96`, payment preview and compound target selection reuse the
+selected priority cast. Resolution-time consumers read their `CastOffer`
+directly. Exact grants and static permissions evaluate the turn restriction
+and controller condition in the same face-admission step.
+
+The CI-profile nextest run passed all 77 selected tests. The filter combined
+the acceptance slice with payment preview, functioning abilities, resolution
+casts, Flameshape, transferred preparation, Azula, Hama, graveyard route
+observations and compound target selection. The build took 87 seconds and
+the tests took 1.20 seconds. The 600-game replay and release measurements
+above apply to the Pass 5 candidate.
