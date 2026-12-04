@@ -69,6 +69,10 @@ A paired TLA experiment measures whether these explicit `ObjectNode` columns imp
 - **Engine sharing:** one remaining-outside-game traversal used by `agent/observation.rs` and Scene; one owner-relative printed P/T/mana-value reader in `flow/statics.rs` used by Scene's known-multiset nodes.
 - **Unchanged consumers that must keep working:**
   - `manabot/infra/provenance.py` (`_Scene.columns()` fingerprints automatically), Academy Scene serving (`managym/policy.py`, `manabot/sim/policy_provider.py`), v11 encoding and checkpoints (untouched), `scripts/public_api.py check` (patch-clean; Scene stays private), `tests/test_package_boundaries.py`.
+- **Shipped documentation (updated in `write-docs`):**
+  - `docs/engine.md` (`## Experimental Scene graph` and Manifest Dread in Scene)
+  - `managym/README.md` (Learn and outside-game disclosure in Scene)
+  - `manabot/README.md` (private Torch Scene family summary)
 - **Experiment & report:**
   - `experiments/tla_scene_object_stats.py` and `experiments/reports/tla-scene-object-stats.md`.
 

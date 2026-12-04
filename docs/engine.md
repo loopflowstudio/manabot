@@ -1642,7 +1642,9 @@ back face when it can transform.
 In the experimental Scene input, the resolving spell links to the inspected
 cards in library order. Each offer points to the card that will enter face down
 and records that the other card goes to the graveyard. The battlefield node
-records the face-down status and effective power and toughness. Only a viewer
+records `face_down`, `is_creature`, effective `power` and `toughness`, and
+public `+1/+1` counters from the layered view (`mana_value`, other card types,
+`is_legendary`, and evergreen keywords stay zero while concealed). Only a viewer
 entitled to see the concealed printing gets its definition.
 
 Esper Origins illustrates a zone change with a different face up. Cast it from hand
@@ -2201,15 +2203,73 @@ The chooser sees a graph of players, objects, effects, and the turn.
 Player nodes carry life, zone counts, opening-hand progress, floating mana,
 and how many lands the active player has played this turn (zero for the
 non-active player; lands put onto the battlefield by effects do not count).
-Objects cover visible card occurrences across zones, including cards on the
-stack. Battlefield objects carry a program with their effective types and
-keywords (so an animated or
-earthbent land reads as a creature with its granted keywords such as haste),
-and columns for summoning sickness from the shared engine predicate, token
-status, and spent exhaust abilities. The program describes the public face
-of a concealed permanent. Effects hold text for abilities, continuous
-rules, and resolving instructions. The turn node holds the game clock (turn,
-phase, step, step after passes, and remaining count).
+
+Objects cover visible card occurrences across all zones, announced and stacked
+spells, known multisets (remembered hand counts, disclosed pools, and gated
+sideboard inventory), and departed-target references. Every visible object node
+exposes explicit rules-derived columns directly on the node alongside its
+printed program, with no learned card-ID inputs:
+
+- **In hand (non-creature with P/T):** a visible Fire Nation Warship in hand
+  reads `mana_value = 3`, `power = 4`, `toughness = 4`, `is_artifact = 1`,
+  `is_creature = 0`, `reach = 1`. Cards without power/toughness read `0`, and
+  lands read `mana_value = 0`.
+- **Characteristic-defining abilities across zones (CR 604.3):** with two
+  creatures on the battlefield, Suki, Kyoshi Warrior reads `power = 2`,
+  `toughness = 4`, `mana_value = 4`, `is_creature = 1`, `is_legendary = 1`
+  during scry, at the next priority stop through her remembered library rank,
+  when announced, and on the stack.
+- **Concealed face-down permanents:** a face-down manifest on the battlefield
+  with a public `+1/+1` counter reads `face_down = 1`, `power = 3`,
+  `toughness = 3`, `plus_one_counters = 1`, `is_creature = 1`, `mana_value = 0`,
+  and `0` for all other card types, `is_legendary`, and evergreen keywords —
+  producing an identical scene if the concealed printing is swapped.
+- **Outside-game disclosure:** for each seat whose decklist is disclosed to the
+  viewer, when either that seat's disclosed deck or any visible object in the
+  game can access outside the game (such as Pop Quiz or Extrapolate the
+  Impossible), that seat's remaining sideboard appears across all decisions —
+  including priority before casting — as stacked object nodes at `zone = 0`
+  with `outside = 1`. Active Learn or outside-game offers and publicly revealed
+  outside-game cards appear as individual nodes (`zone = 0`, `outside = 1`);
+  Learn offers point to that node, and retrieving a copy decrements the
+  remaining stack and moves one copy to hand. Games with no outside-game access
+  emit zero sideboard nodes.
+
+Each `Object` node carries 47 columns in all: zone and rank/ownership/combat
+state, `power`, `toughness`, `damage`, `mana_value`, `plus_one_counters`,
+`outside`, summoning sickness from the shared engine predicate, token status,
+spent exhaust abilities, all nine card types (`is_creature`, `is_instant`,
+`is_sorcery`, `is_planeswalker`, `is_land`, `is_enchantment`, `is_artifact`,
+`is_kindred`, `is_battle`), `is_legendary`, and the 14 evergreen keywords in
+`Keyword::ALL` order (`flying`, `reach`, `haste`, `flash`, `vigilance`,
+`trample`, `first_strike`, `double_strike`, `deathtouch`, `lifelink`,
+`defender`, `menace`, `hexproof`, `indestructible`). Every site reads the same
+authority the rules use for that appearance:
+
+- **Battlefield permanents** read layered effective characteristics, mana value,
+  and `+1/+1` counters, and keep their `EffectiveCharacteristics` and counter
+  programs (so animated or earthbent lands read as creatures with haste, while
+  non-evergreen keywords such as `changeling` or `split_second` and other
+  counters such as loyalty or lore remain readable). The program describes the
+  public face of a concealed permanent.
+- **Stack spells, pending copies, and announced spells** read the spell or
+  chosen/copy face with `X` (including granted spell keywords on the stack).
+- **Disclosed live objects in other zones** (hand, graveyard, exile, inspected
+  or remembered library positions, and offered/revealed outside-game copies)
+  read their current appearance (`object_mana_value`, `object_pt`, card types,
+  `is_legendary`, keywords, and object counters).
+- **Known multisets with no bound appearance** (known hand counts, disclosed
+  pools, and stacked sideboard inventory) compute board-dependent stats from
+  the printing and its owner through the shared owner-relative reader.
+- **Departed-target references** (`zone = 0`, `outside = 0`) populate only what
+  their last-known-information record supports.
+- **Concealed cards** (closed opponent hand backs, hidden face-down exile,
+  unknown references) keep all stats, card types, `is_legendary`, evergreen
+  keywords, `plus_one_counters`, and `outside` at `0`.
+
+Effects hold text for abilities, continuous rules, and resolving instructions.
+The turn node holds the game clock (turn, phase, step, step after passes, and
+remaining count).
 
 The engine's decision view attaches the current question to a span of its
 holder's text. For example, a modal spell's target offer points to the exact
@@ -2252,7 +2312,8 @@ layer to a scalar value. Private Scene checkpoints with an earlier architecture
 or node layout report their writing revision on load.
 
 Printings have no learned card-ID embedding and no identity dropout: every
-card is encoded solely from its public printed program. When a printed or
+card is encoded from its public printed program and rules-derived object
+columns. When a printed or
 runtime instruction references another definition, host preparation expands
 the reference transitively to that definition's public printed content,
 falling back to the generic reference marker on a cycle (such as Hare

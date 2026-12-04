@@ -294,12 +294,26 @@ by definition. Copy candidates are private to the owner. Python observation
 JSON and validation use the native Rust implementations so new visibility
 fields cannot drift.
 
-In the experimental Scene input, Learn offers identify the card to discard for
-a draw or the Lesson to reveal and put into hand. A Lesson appears as an
-outside-game card only when the native decision offers that retrieval to its
-owner. If another player controls the learner, Scene shows the hand choices
-and the option to decline. After retrieval, both viewers see the minimum known
-count of the revealed Lesson in hand without identifying a hand slot.
+In the experimental Scene input, outside-game cards sit at `zone = 0` with
+`outside = 1` (distinct from departed-target references at `zone = 0`,
+`outside = 0`) and share the engine's remaining-outside-game traversal with v11
+observations. Publicly revealed outside-game cards (such as after the second
+selection of Extrapolate the Impossible) and cards actively offered or selected
+by a Learn or outside-game decision appear as individual object nodes. For each
+seat whose decklist is disclosed to the viewer, when either that seat's
+disclosed deck or any visible object in the game can access outside the game
+(`Effect::Learn` or `ObjectSelector::OutsideGame`), Scene also projects that
+seat's remaining outside-game copies across all decisions as stacked object
+nodes (`count` per owner and printing) — so a player sees available Lessons at
+priority before casting Pop Quiz and sees the stack decrement on retrieval.
+Games with no outside-game access emit zero sideboard nodes. Learn offers point
+to the card to discard for a draw or the offered Lesson's outside-game node. If
+another player controls the learner, the controller still sees their own
+disclosed sideboard inventory (with no retrieval offer for the controlled
+player's Learn), never sees the controlled player's closed sideboard, and is
+offered only the controlled player's hand choices and decline. After retrieval,
+both viewers see the minimum known count of the revealed Lesson in hand without
+identifying a hand slot.
 
 The policy input factors resolved `EffectRecords` through `agent/shared_effects.rs`
 before admission: complete equal payloads share one header and typed detail

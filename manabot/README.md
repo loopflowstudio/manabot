@@ -1348,10 +1348,14 @@ protocol or cost limits.
 
 The private Torch Scene family in `manabot/scene/` reads viewer-safe decisions
 from `managym/src/scene/`
-([Experimental Scene graph](../docs/engine.md#experimental-scene-graph)). It
-encodes cards solely from their public printed programs (no learned card-ID
-embeddings or identity dropout) and shares action capacity, overflow and seat
-mana settings with v11. Recipes opt in through `SceneConfig`:
+([Experimental Scene graph](../docs/engine.md#experimental-scene-graph)). Each
+visible object node carries explicit rules-derived columns (`mana_value`,
+all-zone `power`/`toughness`, `plus_one_counters`, `outside`, all nine card
+types, `is_legendary`, and the 14 evergreen keywords) alongside its public
+printed program — with no learned card-ID embeddings, no identity dropout, and
+zero extra sideboard nodes when no card in view accesses outside the game. It
+shares action capacity, overflow and seat mana settings with v11. Recipes opt
+in through `SceneConfig`:
 
 ```python
 from manabot.scene.config import SceneConfig
