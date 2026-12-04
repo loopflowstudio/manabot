@@ -84,6 +84,7 @@ fn walk_values(
                         _,
                         "active_if" | "CostsLess" | "SpellsCostLess" | "TypeGrant" | "SetsLandType",
                     ) => Needs::SOURCE,
+                    ("SpellsCostLess", "generic") => Needs::SOURCE.union(Needs::CAST_SPELL),
                     (_, "EntersWithCounters" | "EntersTappedUnless") => Needs::RESOLUTION,
                     (_, "ModifyDamage" | "CantBeBlockedIf") | ("CombatRule", "condition") => {
                         Needs::SOURCE

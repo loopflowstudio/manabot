@@ -258,6 +258,35 @@ impl Game {
             .any(|effect| effect.modification == Modification::NoMaximumHandSize)
     }
 
+    /// `player`'s maximum hand size (CR 402.2): seven, changed by every
+    /// effect that changes it and never below zero, or `None` when an effect
+    /// or static ability says they have none.
+    pub fn maximum_hand_size(&self, player: PlayerId) -> Option<usize> {
+        if self.has_no_maximum_hand_size_effect(player)
+            || self.has_functioning_static(Some(player), |_, ability| {
+                matches!(
+                    ability,
+                    crate::state::card::StaticAbility::NoMaximumHandSize
+                )
+            })
+        {
+            return None;
+        }
+        let delta: i32 = self
+            .player_effects(player)
+            .filter_map(|effect| match effect.modification {
+                Modification::ModifyMaxHandSize(delta) => Some(delta),
+                _ => None,
+            })
+            .sum();
+        Some((7 + delta).max(0) as usize)
+    }
+
+    /// Whether damage can be prevented: no effect says it can't (CR 615.12).
+    pub(crate) fn damage_can_be_prevented(&self) -> bool {
+        !(0..2).any(|seat| self.player_has(PlayerId(seat), &Modification::DamageCantBePrevented))
+    }
+
     /// Whether `player`'s next creature card may be cast with flash timing.
     pub(crate) fn has_next_creature_cast_flash(&self, player: PlayerId) -> bool {
         self.player_effects(player)

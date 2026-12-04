@@ -205,12 +205,10 @@ fn voracious_greatshark() -> CardDefinition {
             abilities: vec![Ability::when_enters(
                 TriggerSubject::This,
                 vec![Effect::Counter {
-                    what: ObjectSelector::Target(TargetSpec::SpellMatching {
-                        predicate: CardPredicate {
-                            card_types_any: vec![CardType::Artifact, CardType::Creature],
-                            ..Default::default()
-                        },
-                    }),
+                    what: ObjectSelector::Target(TargetSpec::spell_matching(CardPredicate {
+                        card_types_any: vec![CardType::Artifact, CardType::Creature],
+                        ..Default::default()
+                    })),
                     exile: false,
                 }],
             )],

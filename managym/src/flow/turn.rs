@@ -2,9 +2,10 @@ use std::{collections::BTreeMap, sync::Arc};
 
 use crate::state::{
     ability::{
-        Actor, DayNight, GrantClock, HistoryTurn, KeywordAction, PlayerControlDuration, TurnCount,
+        Actor, DayNight, Effect, GrantClock, HistoryTurn, KeywordAction, PlayerControlDuration,
+        TurnCount,
     },
-    game_object::{ObjectId, PlayerId},
+    game_object::{AbilitySource, ObjectId, PlayerId},
     predicate::CardPredicate,
 };
 
@@ -100,6 +101,27 @@ pub const PHASE_STEPS: [&[StepKind]; 5] = [
     &[StepKind::PostcombatMain],
     &[StepKind::End, StepKind::Cleanup],
 ];
+
+/// An extra turn still to be taken (CR 500.7). `during` is what its creator
+/// arranged for that turn alone; it runs from `source` as the turn begins.
+#[derive(Clone, Debug, PartialEq, Eq, serde::Serialize)]
+pub struct ExtraTurn {
+    pub player: PlayerId,
+    #[serde(skip_serializing_if = "Vec::is_empty")]
+    pub during: Vec<Effect>,
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub source: Option<AbilitySource>,
+}
+
+impl ExtraTurn {
+    pub fn plain(player: PlayerId) -> Self {
+        Self {
+            player,
+            during: Vec::new(),
+            source: None,
+        }
+    }
+}
 
 /// An additional combat phase this turn (CR 500.8).
 #[derive(Clone, Debug, PartialEq, Eq, serde::Serialize)]
@@ -460,7 +482,11 @@ pub struct TurnState {
     /// Extra turns still to be taken (CR 500.7), the most recently created
     /// last: it is taken first.
     #[serde(skip_serializing_if = "Vec::is_empty")]
-    pub extra_turns: Vec<PlayerId>,
+    pub extra_turns: Vec<ExtraTurn>,
+    /// The extra turn now beginning, until the game runs its `during`
+    /// instructions at the start of its untap step.
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub beginning: Option<Box<ExtraTurn>>,
     /// While extra turns are being taken: the player whose turn follows them,
     /// the one who would have played after the turn they interrupted.
     #[serde(skip_serializing_if = "Option::is_none")]
@@ -589,6 +615,7 @@ impl TurnState {
             ability_triggers_this_turn: BTreeMap::new(),
             used_trigger_grants: UsedTriggerGrants::default(),
             extra_turns: Vec::new(),
+            beginning: None,
             resume_with: None,
             additional_combats: Vec::new(),
             combat_attackers: None,
@@ -648,7 +675,7 @@ impl TurnState {
                 .extra_turns
                 .iter()
                 .rev()
-                .map(|player| player.0 as u32)
+                .map(|turn| turn.player.0 as u32)
                 .collect(),
             resume_with: self.resume_with.map(|player| player.0 as u32),
             current_combat: (self.current_phase_kind() == PhaseKind::Combat)
@@ -775,8 +802,12 @@ impl TurnState {
     fn next_turn_player(&mut self) -> PlayerId {
         let after_this = PlayerId((self.active_player.0 + 1) % 2);
         match self.extra_turns.pop() {
-            Some(player) => {
+            Some(turn) => {
                 self.resume_with.get_or_insert(after_this);
+                let player = turn.player;
+                if !turn.during.is_empty() {
+                    self.beginning = Some(Box::new(turn));
+                }
                 player
             }
             None => self.resume_with.take().unwrap_or(after_this),
@@ -793,7 +824,7 @@ mod schedule_tests {
     fn previous_active_seat_tracks_the_turn_taken() {
         let mut turn = TurnState::new(PlayerId(0));
         assert_eq!(turn.last_turn_player(), None);
-        turn.extra_turns.push(PlayerId(0));
+        turn.extra_turns.push(ExtraTurn::plain(PlayerId(0)));
         for (previous, current) in [(0, 0), (0, 1), (1, 0)] {
             turn.current_phase = PHASE_STEPS.len() - 1;
             turn.current_step = PHASE_STEPS[turn.current_phase].len() - 1;
@@ -807,7 +838,7 @@ mod schedule_tests {
     #[test]
     fn public_schedule_preserves_opposite_queues_and_normal_resume() {
         let mut turn = TurnState::new(PlayerId(0));
-        turn.extra_turns = vec![PlayerId(0), PlayerId(1)];
+        turn.extra_turns = vec![ExtraTurn::plain(PlayerId(0)), ExtraTurn::plain(PlayerId(1))];
         assert_eq!(turn.public_schedule().extra_turns, vec![1, 0]);
         turn.extra_turns.reverse();
         assert_eq!(turn.public_schedule().extra_turns, vec![0, 1]);
@@ -875,7 +906,7 @@ mod schedule_tests {
         let mut turn = TurnState::new(PlayerId(0));
         turn.history[1].noncombat_damage_taken = 3;
         turn.history[0].cards_discarded = 2;
-        turn.extra_turns.push(PlayerId(0));
+        turn.extra_turns.push(ExtraTurn::plain(PlayerId(0)));
 
         finish_turn(&mut turn);
         assert_eq!(turn.active_player, PlayerId(0), "extra turn");

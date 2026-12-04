@@ -113,3 +113,8 @@ All 19 study and endpoint tests passed. A two-stream CPU benchmark update return
 - Etude admitted launch `c115f33c531c`, run `tla_scene_throughput/timing-preparation@60905`, attempt `907784f9966e`, and rental `bench-rp-l4-8f9c506485f3`. The setup passed both train-mode tests in 12.76 seconds. Maximum L4 BF16 discrepancies were `3.07e-5` for legal log-probabilities and `0.001953125` for values across the before/after fused-Adam checks.
 - `uv run --no-sync python scripts/verify_plan.py run --base 7b3d7c03928f68907b9aec7613ebdf61266ae7ed` passed 218 checks in 71.422 seconds. This pass adds experiment evidence to the report and uses the implementation already checked in Pass 6a.
 - The 24 readings completed, all three output digests matched the manifest, and RunPod inventory confirmed the rental was gone. The report records the launcher estimate and per-workload rates. The w160l8 64-row block order reversed, so carried the result as inconclusive under the planned rule. Warm row counts also varied between repeated eager runs in four workloads. The two wider w64l2 workloads matched every per-update row count and warm optimizer exposure, forward and step count.
+
+## Sync onto `46012558b` (2026-12-04)
+
+Kept MTG-697's plan, review page, questions, and tour as this checkout's
+working notes. MTG-581's versions are recorded in the incoming main commit.
