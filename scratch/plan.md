@@ -1188,6 +1188,43 @@ Two Mach CPU profiles per revision reproduced all rollout traces and scores. On 
 
 All 50 manual-payment debug tests passed again. The retained cold Wolfrider priority still grew 2.76× from 16 to 32 ready Clones in Slice 23's base arm. Feed selection last grew 2.22× from 32 to 64 Foods. Both measurements carry forward on the identical engine tree. Full debug Rust, CI Engine Budget and Academy end-to-end remain deferred. General trigger indexing, layer evaluation and history copying belong to `engine-performance` unless a branch-specific excess is isolated.
 
+#### Slice 25 — trigger-index work across the sync
+
+At pass start `c566817d2`, the previous profiles showed more samples in trigger indexing but had no cache counts for the sync. Both `5f0d38ed2` (before sync) and its merge `c6ec227f9` already move the spell at announcement. On one M4 Max with rustc 1.98.1, each archived revision ran the same `bench_search` driver with seed 1, four decisions, 16 worlds, four rollouts and the original 2,000-step cap. Builds used `cargo build --release --locked --example bench_search` with the workspace's default members.
+
+| Uninstrumented process instructions | Before sync | After sync | Change |
+|---|---:|---:|---:|
+| Before sync run first | 30,689,762,810 | 31,125,684,451 | +1.42% |
+| After sync run first | 30,662,212,774 | 31,074,387,832 | +1.34% |
+
+Both orders returned 2/2/6/2 offers, 768 simulations, zero cap hits and score digest `1444c9457215e5632ba1cad00fd27c63018945546abed2bfc9bd9c536c4eda4d`. Separate diagnostic builds paired all 768 rollouts by world seed, world index, root action and rollout. Each pair matched on the BLAKE3 of the length-framed serialized action space and chosen index at every step, including the root, and on its winner. The root steps were counted separately. All 182,016 post-root steps therefore qualify for the sync comparison.
+
+The probe counted cached returns and calls to `build_trigger_index` in `flow/triggers.rs`, and battlefield evaluations at `evaluate_board` in `flow/layers.rs`. Each step from a chosen cast through the next published priority or terminal state belongs to the cast interval. “Event drain” counts only calls nested in `drain_pending_events`. The other rows include all call sites. Each cell gives before → after.
+
+| Post-root scope | Index hits | Index builds | Battlefield evaluations |
+|---|---:|---:|---:|
+| Cast intervals, 51,597 steps | 287,985 → 499,506 | 116,571 → 119,475 | 130,889 → 131,997 |
+| Inside those event drains | 170,605 → 172,410 | 113,974 → 112,169 | 51,740 → 51,310 |
+| Outside cast intervals, 130,419 steps | 560,560 → 801,173 | 183,637 → 184,676 | 234,898 → 235,240 |
+| Inside those event drains | 299,920 → 302,679 | 165,952 → 163,193 | 51,927 → 49,766 |
+
+Across post-root steps the sync added 3,943 index builds. Checks of state triggers gained 8,507 builds and 447,570 hits as the engine began checking at committed event boundaries. Draining pending events saved 4,564 builds, with 2,591 fewer battlefield evaluations inside the index builder. State-trigger checks used a warm board for every index build in both revisions. The merged layer evaluator also ran 173 prospective entry evaluations, counted separately. At the 768 root steps both revisions built 2,368 indexes and evaluated 2,368 battlefields, with 2,368 additional index hits after sync. The process instruction delta covers every change in the merge. The cost of an individual lookup remains unmeasured.
+
+**The branch's remaining misses.** Adding synced main `88a57c219` and retained engine `699797e8c` to the trace comparison left 761 identical rollouts (180,587 post-root steps). Outside cast intervals, all three post-sync engines had identical counts, including 182,990 index builds and 232,969 battlefield evaluations. Inside the 51,138 cast-interval steps, main built 99,321 indexes, the merge built 118,461 and the retained engine built 100,163. All 842 retained excess builds occurred in event draining. The retained engine still used 2,123 fewer battlefield evaluations across these intervals than main (112,605 versus 114,728).
+
+A further diagnostic counted a cached index dropped when only the hand revision changed and the board read the hand. It reproduced every retained rollout's trace and counts. In every matched rollout, this count equalled the excess cast-interval index builds over synced main. All 842 such invalidations had a resolved `ModifyPt` record on the board. Its power and toughness adjustments are already integers, and its affected object is fixed.
+
+**Fixed and measured.** The layer evaluator now treats a resolved `ModifyPt` on its bound permanent like a resolved base-power setting. On all 761 shared rollouts the cast-interval index-build count now equals synced main's, rollout by rollout. The change saved 842 battlefield evaluations and 842 index builds. The hand-only invalidation count fell to zero. All 768 pre-change traces, lengths and winners matched, including the seven that differ from synced main.
+
+| Full release workload | Before / after, base first (billions of instructions) | Before / after, change first | Behavior in both orders |
+|---|---:|---:|---|
+| 512 games | 35.898 / 35.884 (−0.039%) | 35.870 / 35.849 (−0.059%) | 116,980 steps, digest `14244426205035033196`, zero caps |
+| 120 search decisions | 674.047 / 673.376 (−0.100%) | 673.894 / 673.528 (−0.054%) | All ordered action counts and three score digests matched, 22,720 simulations, zero caps |
+
+The small instruction reduction appeared in both orders. Host contention varied the elapsed times. This closes the measured branch-specific excess in index builds. The earlier stack-parent instruction difference includes other work and was not remeasured after the fix. General state-trigger and layer costs remain with engine-performance.
+
+**Verification.** All 18 cache tests, 50 manual-payment tests and four debug `bench_states` self-tests passed (4m 36s build, 6.370s tests). The tests cover a fixed bonus on an animated land and an independent hand threshold that changes an Ogre's power while its resolved bonus remains. After a 1m 43s benchmark-feature build, the 60 payment rows and eight night-entry rows reproduced their recorded combined digests (`f67f90ca…` and `676a0ed5…`). Cold Wolfrider priority built 5/9/17 boards at 4/8/16 Clones. Night entry at size 32 still required one evaluation without the ability-removing static and two with it. The pass verifier against `c566817d2` passed at `8c859dc95` in 379.031s, covering 2,386 Rust tests and 218 Python tests. Full debug Rust, CI Engine Budget and Academy end-to-end remain with CI.
+
 ## Build Slices (Mechanism-Ordered, Riskiest First)
 
 ### Slice 1 — done (`f0d85ef17`); see Build progress.
@@ -1242,6 +1279,8 @@ All 50 manual-payment debug tests passed again. The retained cold Wolfrider prio
 ### Slice 23 — rejected. Skipping forced zero-fee memo keys preserved ordered witnesses and saved 7.29% on 32 ready Clones, but added 1.37% to curated search. See the paired measurements above.
 
 ### Slice 24 — rejected. Borrowing the board flag and skipping empty spell statics added 0.18–0.23% to curated games and 0.06% to full search.
+
+### Slice 25 — done (`8c859dc95`). Reusing resolved power/toughness bonuses removed the remaining 842 cast-interval index builds above synced main.
 
 ---
 

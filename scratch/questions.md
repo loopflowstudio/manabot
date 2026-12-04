@@ -81,3 +81,5 @@
 - Slice 24 uses the same seed-1, four-decision search prefix to sample the cast-cost check. The two implementations see the same card and warmed layer board. The full game and search controls price the change in ordinary play.
 
 - Pass 15 measures from a selected cast through the next published priority or terminal state. This includes intervening payment choices and any forced play. It gives both rules versions the same observable endpoint after the stack move changed steps.
+
+- Slice 25 pairs the four seed-1 search decisions by world seed, world index, root action and rollout. Keep the root step separate so post-root cast intervals can be compared with pass 15. Count a prospective entrant evaluation separately from a rebuild of the battlefield.

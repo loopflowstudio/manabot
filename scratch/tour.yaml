@@ -1,11 +1,11 @@
-at: 35c40776dd6a4e917b9e5d9b3d0a7c5897929111
+at: 8c859dc9514c9d23b70c843a4cf008e20de9ae68
 first:
   - path: managym/README.md
     why: Mana choices for Feed the Cycle and Wolfrider
   - path: scratch/plan.md
-    why: Cast-cost measurements and ordered payment witnesses
+    why: Sync rebuild counts, release costs and payment witnesses
   - path: managym/src/flow/layers.rs
-    why: Which layer expressions can reuse the board across casts
+    why: Resolved bonuses that survive hand changes
   - path: managym/src/flow/statics.rs
     why: Counted-zone changes and indirect hand-size dependencies
   - path: managym/src/flow/zones.rs
