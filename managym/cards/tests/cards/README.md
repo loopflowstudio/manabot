@@ -96,14 +96,130 @@ fill, not a support decision.
 
 ## Coverage
 
+Run `scripts/cards/coverage.py` from the repository root to audit set coverage,
+find unbuilt or untested cards, and refresh the versioned target lists under
+`.lf/wave/coverage/`. Rebuild the [native extension](../../../AGENTS.md#rust-commands-and-bindings)
+after card edits so `managym.content_pool("world")` and `managym.set_cards`
+are current, or pass `--catalog-json <path>` in an unbuilt checkout.
+
+List unbuilt cards for a set offline (no Scryfall download required):
+
 ```sh
-uv run python managym/cards/tests/cards/coverage.py            # every set
-uv run python managym/cards/tests/cards/coverage.py --set tla --untested
+uv run python scripts/cards/coverage.py report --set hob --missing
 ```
 
-The report lists each defined card with the tests in its set file that name it
-(by string literal) and how many other tests mention it. Rebuild the extension
-after card changes so the pool is current.
+```text
+## Missing: hob
+
+| Card | Owner | Cohort | Tier | Dependencies | Obligation |
+|---|---|---|---|---|---|
+| Long-Bodied Grey Dog | hob | scoped-results | — | payment-provenance | Flash/reach body creates a tapped Treasure; creation terms must not tap pre-existing tokens. |
+…
+```
+
+Omit `--missing` to inspect one set's offline counts and its problems list
+(including admitted cards that have no test in their set file):
+
+```sh
+uv run python scripts/cards/coverage.py report --set fdn
+```
+
+For a full release audit — separating Standard from Limited main boosters,
+Special Guests (`spg`) and bonus sheets, and checking adjacent products and
+Arena buckets — download [Scryfall Default Cards](https://scryfall.com/docs/api/bulk-data)
+into gitignored `.cache/scryfall/default-cards.jsonl.gz` with `curl` and pass
+`--bulk`:
+
+```sh
+uv run python scripts/cards/coverage.py report \
+  --bulk .cache/scryfall/default-cards.jsonl.gz \
+  --set fdn --set fra --set fin --set hob --set vow
+```
+
+```text
+## fdn — Foundations
+
+| Scope | List | Total | New | Reprinted | Admitted | Indexed | Verified | Missing |
+|---|---|---:|---:|---:|---:|---:|---:|---:|
+| Standard | fdn | 512 | … | … | 512 | 512 | 511 | 0 |
+| Limited (main) | fdn | 276 | … | … | 276 | 276 | 275 | 0 |
+| Limited (Special Guests) | fdn-spg | 10 | 0 | 10 | 10 | 10 | 10 | 0 |
+
+## fra — Reality Fracture
+
+| Scope | List | Total | New | Reprinted | Admitted | Indexed | Verified | Missing |
+|---|---|---:|---:|---:|---:|---:|---:|---:|
+| Standard | fra | 280 | … | … | … | … | … | … |
+| Limited (main) | fra | 280 (booster_flags_unpopulated) | — | — | … | — | … | … |
+| Limited (Special Guests) | fra-spg | 10 | 0 | 10 | 10 | 0 | 10 | 0 |
+
+## fin — Final Fantasy
+
+| Scope | List | Total | New | Reprinted | Admitted | Indexed | Verified | Missing |
+|---|---|---:|---:|---:|---:|---:|---:|---:|
+| Standard | fin | 305 | … | … | … | … | … | … |
+| Limited (main) | fin | … | … | … | … | … | … | … |
+| Limited (bonus sheet) | fin-fca | 64 | 0 | 64 | … | … | … | … |
+
+## Adjacent products
+…
+## Ownership
+…
+## Problems
+- admitted_untested: fdn.kaito_cunning_infiltrator (Kaito, Cunning Infiltrator) — not named in managym/cards/tests/cards/fdn.rs
+- admitted_untested: hob.large_bear (Large Bear) — not named in managym/cards/tests/cards/hob.rs
+```
+
+- **Admitted** means an eligible definition in `managym.content_pool("world")`.
+- **Indexed** means present in `managym.set_cards([code])` (set rows) or
+  `managym/cards/src/boosters.tsv` (Limited). Sets whose Scryfall `booster`
+  flags are not populated report `booster_flags_unpopulated` with the paper
+  nonbasic count rather than `0/0`; their Special Guests and bonus sheets still
+  report separately.
+- **Tested** means the card's name appears as a string literal in
+  `managym/cards/tests/cards/<definition_set>.rs` with comments stripped, where
+  `definition_set` is the prefix of the definition key before `.`. A filler
+  mention counts as tested; mentions in other sets' test files appear only as a
+  hint and never count as tested.
+- **Verified** means `admitted`, `tested`, and no open defect in `review.jsonl`.
+- Without `--bulk`, membership, ownership, cube additions, admission, tested
+  status, defects and `--missing` run offline from the committed records;
+  Scryfall-only fields report `requires --bulk`.
+- Pass `--tasks-json <path>` (from `lf task list --json > .cache/open-tasks.json`)
+  to flag any defect in `review.jsonl` whose linked Task is no longer open as
+  `stale_defect`.
+
+### Coverage records and refresh
+
+Three versioned files under `.lf/wave/coverage/` hold target ordering,
+membership and card judgment. Build and test status are always derived by
+`report`, never written by hand.
+
+- `targets.tsv` (`list`, `kind`, `host`, `label`): ordered delivery ownership —
+  `vow`, then Standard sets each followed by its Special Guests (`spg`) and
+  bonus sheets (`bonus`), then cubes (`elemental`, `crucible`, `gaelaria`),
+  then `arena`.
+- `targets/<list>.tsv` (`oracle_id`, `copies`, `name`, sorted by
+  `(name.casefold(), oracle_id)`): Oracle membership for each set, sheet and
+  cube list. `arena` has no membership file and is computed from `--bulk`.
+- `review.jsonl` (one JSON object per `oracle_id`, sorted by `oracle_id`):
+  judgment for unbuilt cards (`cohort`, optional `tier`, `dependencies` with
+  primary family first, optional `obligation`, `uncertainty`, `defects` as
+  `MTG-<n>`). Remove a card's row in the PR that builds and tests it, or keep
+  only `oracle_id` and `defects` while a known bug Task stays open. A leftover
+  planning row on an admitted card shows up under `Problems`, not as a CI
+  failure.
+
+Refresh set and sheet membership lists after a release or printing update (and
+optionally pass `--cube <list>=<path>` to update a plain-text cube export):
+
+```sh
+uv run python scripts/cards/coverage.py refresh \
+  --bulk .cache/scryfall/default-cards.jsonl.gz
+uv run python scripts/cards/coverage.py refresh \
+  --bulk .cache/scryfall/default-cards.jsonl.gz \
+  --cube elemental=.cache/cubes/elemental.txt
+```
 
 ## Effect vocabulary checks
 

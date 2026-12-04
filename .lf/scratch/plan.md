@@ -169,6 +169,34 @@ with no network and no Rust build.
   `scripts/check_tle_coverage.py` and `tests/infra/test_tle_allocation.py`;
   managym's public API; `managym/cards/tests/cards/scryfall.rs`.
 
+## User docs written before implementation
+
+Edited in place (read before Pass 1 so the CLI and record schema match):
+- `managym/cards/tests/cards/README.md` (`## Coverage`)
+- `.lf/wave/coverage/research/standard-2026-11/README.md` (frozen-history note)
+
+Design questions surfaced while writing the docs:
+1. **Defect-only rows for admitted cards in `review.jsonl`.** Since `review.jsonl`
+   is the sole home for `defects` and `verified = admitted and tested and no
+   open defect`, an admitted card with an open bug Task must remain in
+   `review.jsonl` with `oracle_id` and `defects` (omitting `cohort`, `tier`,
+   `dependencies`). Only an admitted card whose row still carries planning
+   judgment (`cohort`/`obligation`) or has no `defects` should emit the
+   leftover-review problem line. Should record validation allow defect-only rows
+   (`oracle_id` + `defects`)?
+2. **`refresh` CLI for cubes and future releases.** The docs specify
+   `coverage.py refresh --bulk <path>` (preserving existing cube TSVs and
+   `targets.tsv` ordering while syncing sheet rows from `limited_sheets.py`
+   under their host sets) with optional repeatable `--cube <list>=<path>` for
+   plain-text cube exports. Confirm that `targets.tsv` owns the work order (so
+   future releases need only a `targets.tsv` row + `refresh`) and that `--cube`
+   uses `<list>=<path>`.
+3. **`report --set` on sets outside `targets.tsv` (for example `lea`).**
+   Deleting `managym/cards/tests/cards/coverage.py` removes `--set lea
+   --untested`. Should `report --set <code>` reject non-target sets, or fall
+   back to reporting authored-set admission and `admitted_untested` problems
+   from `managym.content_pool("world")`?
+
 ## Absent and error states
 
 - Unpopulated booster flags: `Limited (main)` shows `booster_flags_unpopulated`
