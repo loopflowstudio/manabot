@@ -1,16 +1,22 @@
-at: f006ecb84e97ecf109ac7baac2e65e26b8892d9a
+at: a9ecb79a892c6c062577eba22ddc98800d2c7d3d
 first:
   - path: managym/README.md
-    why: How Delve affects mana feasibility
+    why: How Delve affects payment feasibility
   - path: managym/src/flow/layers.rs
-    why: Graveyard and exile reads across payment and layers
+    why: Zone reads, graveyard card keys, and catalog guard
   - path: managym/src/flow/mana/profile.rs
-    why: Shared classification of what statics change during payment
+    why: Which statics affect mana payments
   - path: managym/src/flow/mana/coupled.rs
-    why: Both independent tap checks use the classifier
+    why: Representative branches for mana production, taps, and Delve
+  - path: managym/src/flow/mana/help.rs
+    why: Reusing feasibility while preserving every legal Delve card
+  - path: managym/src/flow/interchangeable.rs
+    why: Shared detection of exact object references
   - path: managym/src/flow/game.rs
     why: Zone changes advance the read revision
   - path: managym/src/flow/statics.rs
-    why: The cached board checks the read revision
+    why: Layer cache invalidation and reads from suppressed abilities
   - path: managym/src/flow/mana/tests/manual_payment/coupled_boards.rs
-    why: Teval castability and exile invalidation regressions
+    why: Search bounds, tap order, and filtered Delve legality
+  - path: managym/src/flow/mana/tests/manual_payment.rs
+    why: Equivalent taps reduce the ten-Forest rejection states

@@ -116,11 +116,7 @@ The next concept review passes when:
 ## Passes
 
 1. **Done in `f006ecb84`** — Track graveyard/exile reads and share the static payment classifier.
-2. **Equivalence + guard + verification** — widened `invariant_tried`,
-   `GraveyardCardKey` in `pay_helped` and `delve_payment_objects`, catalog
-   walker test, directed tests above; rebuild the extension and play both
-   seeds to completion. Run `cargo test` for `manual_payment`/`coupled` in
-   debug with `CARGO_BUILD_JOBS=2`, and `cargo check -p managym-cards`.
+2. **Done in `a9ecb79a8`** — Group equivalent coupled branches, check the catalog, and verify both replays.
 
 ## Pass 1 evidence
 
@@ -128,8 +124,8 @@ Started at `46012558b3f76d1b2dfb082df31246014cedd909`. The 46 manual payment
 tests passed, including pure Delve castability with Teval, Spirit Token and
 Ovika, the exile-only cache regression, and the existing tap-before-Delve
 ordering. The suite took 0.05 s after building. The diff verifier passed in
-511.918 s, including 2,528 Rust tests and 218 Python tests. Its receipt is
-`.cache/verify-plan.json`.
+511.918 s, including 2,528 Rust tests and 218 Python tests. The verifier
+writes the latest pass to `.cache/verify-plan.json`.
 
 The debug Python replays produced the same recorded offer and choice
 fingerprints as the pre-change extension through the reported decisions.
@@ -147,11 +143,31 @@ decision 191, so the equivalence pass still has a measurable workload.
 The replay script is at `/tmp/mtg-671.ZgVf3U/replay.py` on this machine.
 In seed 5048's deck, `The Theorist, Jace Beleren` is one card name.
 
-When projecting graveyard classes, reuse the existing off-battlefield
-matcher and its rules for mana value, power and arrival. Distinguish
-cards whose identity or characteristic-defining abilities can affect a
-subsequent read. Apply the equivalence to internal branches while
-using the cached answer for every concrete payment offer.
+## Pass 2 evidence
+
+Started at `3ccdf29914bd3c1d97a1541723cfafa0ef2d6aa7`. All 107 targeted
+payment tests passed in 0.92 s after the debug build, including the
+catalog walker guard. The guard runs against the cards catalog from the
+engine crate so it can call the private walker. The count-only Delve
+fixture searched five states for four generic pips. Both ordering
+regressions and the filtered graveyard regression passed. The
+ten-Forest rejection visited 155 states, down from 207, and its
+14-mana control remained payable. The card crate check passed in 11.91 s.
+
+The pass-scoped diff verifier rebuilt the dev extension and passed in
+337.257 s with 2,527 Rust tests and 224 Python tests. The receipt is
+`.cache/verify-plan.json`.
+
+| Seed | Formerly stuck decision | Step time | Completed game |
+| --- | ---: | ---: | ---: |
+| 5048 | 184 | 8.712 ms | 0.613 s over 240 decisions |
+| 5063 | 250 | 5.552 ms | 0.492 s over 257 decisions |
+
+Both offer-and-choice fingerprints matched pass 1 through the reported
+decisions. Seed 5063 also matched through game completion. The extra
+full-game baseline comparison for seed 5048 reached its 10 s timeout.
+The replay logs are in `/tmp/mtg-671.ZgVf3U/` on this machine. The
+release Engine Budget check runs in CI.
 
 ## Deferred findings
 

@@ -10,3 +10,5 @@
 
 - The shared read slice uses a graveyard-and-exile revision so an exile-only
   zone move refreshes a layer that counts exiled cards.
+- The catalog guard uses the engine's development dependency on the cards
+  crate. This keeps the layer walker private and covers every catalog face.
