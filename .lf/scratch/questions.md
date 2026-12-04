@@ -20,6 +20,11 @@
   creatures to reach sacrifice through ordinary offers with native
   forced-decision skipping enabled.
 
+## MTG-736 sync
+
+Keep the MTG-736 plan, concept review and tour in the shared scratch paths
+for the active Graph. The MTG-741 versions remain in main at `cb74d9db5801`.
+
 # MTG-725 open questions
 
 - **`MEDIUM` cap sizing (reversible).** Taken: `44 h / $6.00 / 8` (exact 2× of
@@ -195,3 +200,31 @@ owns enabling compile in `load_evaluator` and recording it in
 The installed Academy smoke test reproduced HTTP 500 with FastAPI 0.165.1
 and OpenTelemetry 1.46. Disable FastAPI's OpenTelemetry log integration in
 Academy while keeping the existing local logging and supported dependency range.
+
+## MTG-677 sync
+
+CUDA v11 compilation stays scoped to registered checkpoint evaluation. Academy
+and sweep forwards keep the eager execution measured in the search report.
+Main's QA page keeps its path. The search QA source moves to
+`scratch/search-sweep-qa.page.html` beside its screenshots.
+
+Keep both vector readers during the credit-assignment sync. Search reads
+terminal winners through `winner_indices`, and credit assignment reads live
+decision counters through `_acting_player_clocks`.
+
+## MTG-741 assumptions and choices
+
+- **`WHOLE_SET_BOOSTERS = {"fra"}` in `scripts/cards/limited_sheets.py::main_booster`, no promo clause (concept review 1a, taken headless; for ship-review).** Passed over: the planned `UNFLAGGED_BOOSTER_SETS` with a `not promo` clause, whose name collides with "unflagged means no index" and whose clause selects nothing.
+- **Per-sheet `indexed_in_boosters` switch (concept review 2a, taken headless).** File a separate Task to delete it; folding it in (2b) would change `dft`/`tdm`/`eoe`/`ecl`/`spm` pools, outside this Task.
+- **Select `fra-spg` by `released_at="2026-10-02"` with no new JSONL fixture (reversible, for ship-review).** `set:spg` + `released_at == "2026-10-02"` uniquely matches all 10 FRA Play Booster Special Guests (CN 159–168) on Scryfall and already backs `.lf/wave/coverage/targets/fra-spg.tsv`. Passed over: adding a duplicate `managym/cards/tests/fixtures/fra-spg-bonus-sheet.jsonl`.
+- Scope the printing refresh to the FRA memberships. The December 4 snapshot
+  adds 28 unrelated memberships and changes reprint metadata under both
+  generator versions. Keep those changes for a separate catalog refresh.
+- The Rust catalog test checks exact FRA membership. The Python test uses
+  the public format to count 295 cards, admit a pool-backed deck containing
+  Ajani Resolute and Necrodominance, and reject Force of Negation.
+- Headless ship-review kept `WHOLE_SET_BOOSTERS = {"fra"}`, the `2026-10-02`
+  release-date selector for `fra-spg`, and the FRA-scoped `boosters.tsv` diff
+  unchanged, left `LimitedSheet.indexed_in_boosters` removal and the 28-row
+  Scryfall snapshot drift with MTG-729 (no duplicate Task filed), and advanced
+  to delivery; Questions 1–2 remain open on `ship-review.page.html`.

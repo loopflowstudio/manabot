@@ -193,6 +193,12 @@ def test_slot_admission_precedes_publication_and_seed_consumption() -> None:
         (managym.SlotLoad.snapshot(0, other.snapshot()), "memory"),
         (
             managym.SlotLoad.snapshot(
+                0, root, managym.RestoreOptions.exact(enable_decision_memory=True)
+            ),
+            "memory",
+        ),
+        (
+            managym.SlotLoad.snapshot(
                 0, root, managym.RestoreOptions.exact(forced_first_action=999)
             ),
             "forced_first_action",
@@ -828,3 +834,27 @@ def test_changed_outcome_shape_rejects_step_before_a_sibling_advances() -> None:
         vector.step_into_buffers([0, 0])
     assert vector.state_digests() == before
     assert vector.observation_rows() == retained
+
+
+def test_snapshot_only_vector_steps_without_a_fresh_deal() -> None:
+    source = managym.Env(seed=42)
+    source.reset(setup())
+    snapshot = source.snapshot()
+    vector = managym.VectorEnv(2, threads=2)
+    buffers = step_buffers(2)
+    vector.set_observation_layout(buffers, ObservationSpace().layout)
+    assert vector.winner_indices() == [-1, -1]
+    [loaded] = vector.load_slots_into_buffers([managym.SlotLoad.snapshot(1, snapshot)])
+    assert loaded.source_digest == snapshot.state_digest
+    assert vector.next_fresh_seeds() == [0, 1]
+    for _ in range(64):
+        _, _, done, truncated, _ = source.step(0)
+        vector.step_into_buffers([0, 0], [False, True])
+        assert not truncated and not buffers["truncated"][1]
+        assert bool(buffers["terminated"][1]) == done
+        if done:
+            break
+    else:
+        pytest.fail("fixture did not reach terminal")
+    assert vector.winner_indices() == [-1, source.winner_index()]
+    assert vector.state_digests([False, True]) == [None, source.state_digest()]
