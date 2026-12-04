@@ -467,16 +467,12 @@ same-runner Engine Budget in CI once the PR exists (local: +3.38% steps,
 - **Stale `CastPermissions` names** (`spent_types` records every limited
   route; `grants` serialized as `exile_grants`) — Drop: renaming moves state
   digests and forces a third receipt recording (review 4 note 2).
-- **Chosen cast re-resolves its route** (review 4 finding 1): four wrapper
-  pairs (`cast_choices`/`priority_cast_choices`, `casting_mana_cost`,
-  `alternative_cost_available`, `has_instant_timing` and their
-  `_with_permission`/`_with_flash` forms) and six re-lookups (`play.rs` 691,
-  738, 888, 1396, 1512; `statics.rs` 2142). *Choice for review:* left (1a,
-  taken headless). *Passed over:* an `OfferedCast<'a>` view threaded through
-  payment, preview, Scene and observation, which all hold `Copy`
-  `CastChoices`. File Task with the first non-mana `PlayCost` (HOB 4 life
-  equal to mana value); rename the private resolved `PlayPermission` view
-  (`cast_permission.rs:136`) then (review 4 note 3).
+- **Chosen cast re-resolves its route** (review 4 finding 1). Pricing,
+  additional costs, mana spending and timing can still resolve a selected
+  route again. Preview and target selection now reuse the selected
+  `CastChoices`. Threading a borrowed permission through payment, preview,
+  Scene and observation would change how those consumers hold the cast.
+  Revisit with the first non-mana `PlayCost` (HOB 4 life equal to mana value).
 - **Curated +0.37%/+0.60% instructions Pass 4→5** — Drop: unattributed, few
   permissions in curated decks, inside the gate; CI Engine Budget decides.
 

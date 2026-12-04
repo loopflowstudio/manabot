@@ -13,6 +13,7 @@ use crate::{
         ability::{TriggerCondition, TriggerSubject},
         card::{EntryCopyScope, EntryScope, GraveyardMover, ReplacementEffect, StaticAbility},
         game_object::{ObjectId, ObjectKind, PermanentId, PlayerId},
+        permission::PlayScope,
         zone::ZoneType,
     },
 };
@@ -45,14 +46,8 @@ pub(crate) enum FunctionZones {
     /// CR 113.6 default + CR 114.4: battlefield permanents (while phased in)
     /// and emblems in the command zone.
     Default,
-    /// CR 113.6b: functions only while the object is a spell on the stack
-    /// (`CantBeCountered`, `YouCastThis`, stack-resolution replacements).
-    Stack,
-    /// CR 113.6m, CR 702.143a: functions in hand (`BeginOnBattlefield`, `Foretell`).
-    Hand,
-    /// CR 113.6k: functions in its owner's graveyard (`Flashback`,
-    /// `PlayScope::ThisCard`, `TriggerCondition::InGraveyard`).
-    Graveyard,
+    /// CR 113.6: an ability restricted to a single zone, such as foretell
+    /// in hand or flashback in the graveyard.
     InZone(ZoneType),
     /// CR 113.6f: spell cost modifiers and `FlashIf` function in any zone from
     /// which the spell can be cast and on the stack.
@@ -85,10 +80,7 @@ fn ability_functions_in(
             Some(ZoneType::Command) => kind == ObjectKind::Emblem,
             _ => false,
         },
-        FunctionZones::Stack => zone == Some(ZoneType::Stack),
-        FunctionZones::Hand => zone == Some(ZoneType::Hand),
         FunctionZones::InZone(expected) => zone == Some(expected),
-        FunctionZones::Graveyard => zone == Some(ZoneType::Graveyard),
         FunctionZones::Casting => matches!(
             zone,
             Some(
@@ -110,17 +102,17 @@ fn static_ability_zones(ability: &StaticAbility) -> FunctionZones {
         StaticAbility::Continuous(effect) if effect.characteristic_defining => {
             FunctionZones::AllZones
         }
-        StaticAbility::PlayPermission(play) => {
-            if let crate::state::permission::PlayScope::ThisCard(zone) = play.from {
-                FunctionZones::InZone(zone)
-            } else {
-                FunctionZones::Default
-            }
-        }
-        StaticAbility::CantBeCountered => FunctionZones::Stack,
+        StaticAbility::PlayPermission(_)
+        | StaticAbility::Flashback { .. }
+        | StaticAbility::Disturb(_) => match ability.play_scope() {
+            Some(PlayScope::ThisCard(zone)) => FunctionZones::InZone(zone),
+            _ => FunctionZones::Default,
+        },
+        StaticAbility::CantBeCountered => FunctionZones::InZone(ZoneType::Stack),
         StaticAbility::AnyNumberInDeck => FunctionZones::DeckConstruction,
-        StaticAbility::BeginOnBattlefield | StaticAbility::Foretell(_) => FunctionZones::Hand,
-        StaticAbility::Flashback { .. } | StaticAbility::Disturb(_) => FunctionZones::Graveyard,
+        StaticAbility::BeginOnBattlefield | StaticAbility::Foretell(_) => {
+            FunctionZones::InZone(ZoneType::Hand)
+        }
         StaticAbility::CostsLess { .. }
         | StaticAbility::CostsLessIfTargets(_)
         | StaticAbility::FlashIf(_)
@@ -180,18 +172,18 @@ fn static_ability_zones(ability: &StaticAbility) -> FunctionZones {
 
 /// Whether a triggered ability functions while its card is in a hand.
 pub(crate) fn trigger_functions_in_hand(condition: &TriggerCondition) -> bool {
-    trigger_condition_zones(condition) == FunctionZones::Hand
+    trigger_condition_zones(condition) == FunctionZones::InZone(ZoneType::Hand)
 }
 
 /// Exhaustive CR 113.6 zone-of-function classification for triggered abilities.
 fn trigger_condition_zones(condition: &TriggerCondition) -> FunctionZones {
     match condition {
-        TriggerCondition::InGraveyard { .. } => FunctionZones::Graveyard,
-        TriggerCondition::YouCastThis => FunctionZones::Stack,
+        TriggerCondition::InGraveyard { .. } => FunctionZones::InZone(ZoneType::Graveyard),
+        TriggerCondition::YouCastThis => FunctionZones::InZone(ZoneType::Stack),
         TriggerCondition::Discards {
             card: TriggerSubject::This,
             ..
-        } => FunctionZones::Hand,
+        } => FunctionZones::InZone(ZoneType::Hand),
         TriggerCondition::YouCycleThis => FunctionZones::AllZones,
         TriggerCondition::WasCast { condition }
         | TriggerCondition::WasCreated { condition }
@@ -249,12 +241,12 @@ fn trigger_condition_zones(condition: &TriggerCondition) -> FunctionZones {
 /// Exhaustive CR 113.6 / CR 614.12 zone-of-function classification for replacement effects.
 fn replacement_effect_zones(effect: &ReplacementEffect) -> FunctionZones {
     match effect {
-        ReplacementEffect::AdventureExile => FunctionZones::Stack,
+        ReplacementEffect::AdventureExile => FunctionZones::InZone(ZoneType::Stack),
         ReplacementEffect::GraveyardInstead {
             what: GraveyardMover::This,
             ..
         } => FunctionZones::AllZones,
-        ReplacementEffect::DiscardedInstead { .. } => FunctionZones::Hand,
+        ReplacementEffect::DiscardedInstead { .. } => FunctionZones::InZone(ZoneType::Hand),
         ReplacementEffect::DrawInstead { .. } => FunctionZones::Default,
         ReplacementEffect::EntersPrepared
         | ReplacementEffect::AsEntersChoose { .. }

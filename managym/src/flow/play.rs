@@ -22,7 +22,7 @@ use crate::{
     agent::action::{Action, AgentError},
     flow::{
         cast_permission::{PlayPermission, PlayRoute},
-        decision::{CastOffer, Decision, EffectFrame, FrameCompletion},
+        decision::{CastOffer, EffectFrame, FrameCompletion},
         event::GameEvent,
         game::{
             ActivatedTargeting, ActivationSource, CastChoices, DivisionParent, Game,
@@ -172,64 +172,48 @@ impl CastChoices {
     }
 }
 
-/// What permits a cast: a priority play over one route (CR 601.2a), or the
-/// resolving instruction that offers it (CR 608.2g).
-#[derive(Clone, Copy, Debug)]
-pub(crate) enum CastAuthority<'a> {
-    Priority(PlayRoute),
-    Resolution(&'a CastOffer),
-}
-
-impl Decision {
-    /// The authority a `CastDuringResolution` decision grants its casts;
-    /// None for every other decision.
-    pub(crate) fn cast_authority(&self) -> Option<CastAuthority<'_>> {
-        match self {
-            Decision::CastDuringResolution { offer, .. } => Some(CastAuthority::Resolution(offer)),
-            _ => None,
+impl CastOffer {
+    /// The resolving instruction supplies timing, so no flash surcharge is due (CR 608.2g).
+    pub(crate) fn cast_choices(
+        &self,
+        object: &Object,
+        profile: SpellProfile,
+    ) -> Option<CastChoices> {
+        let spell = crate::cards::content_pack::spell_face(object, profile)?;
+        // A free cast already has an alternative cost and cannot be cleaved (CR 118.9a).
+        if self.free && profile == SpellProfile::Cleaved {
+            return None;
         }
+        Some(CastChoices {
+            profile,
+            free: self.free,
+            resolving: true,
+            leave_stack: if self.leave_stack == LeaveStack::ExileInsteadOfGraveyard
+                && !spell.types.is_instant_or_sorcery()
+            {
+                LeaveStack::Normal
+            } else {
+                self.leave_stack
+            },
+            ..Default::default()
+        })
     }
 }
 
 impl Game {
-    /// The one construction of a cast's choices for every way of casting.
-    /// A missing face or a cleave cost combined with a free resolution cast has no choices.
-    pub(crate) fn cast_choices(
+    pub(crate) fn route_mana_value(
         &self,
         player: PlayerId,
         object: ObjectId,
         profile: SpellProfile,
-        authority: CastAuthority<'_>,
-    ) -> Option<CastChoices> {
+        route: PlayRoute,
+    ) -> Option<u8> {
         let spell = crate::cards::content_pack::spell_face(&self.state[object], profile)?;
-        let route = match authority {
-            CastAuthority::Resolution(offer) => {
-                // The instruction supplies timing and zone permission for
-                // every resolution cast, paid or free, so no permission
-                // surcharge (flash) is ever bought here.
-                // CR 118.9a: a free cast pays no alternative cost, so it
-                // can't be cleaved.
-                if offer.free && profile == SpellProfile::Cleaved {
-                    return None;
-                }
-                return Some(CastChoices {
-                    profile,
-                    free: offer.free,
-                    resolving: true,
-                    leave_stack: if offer.leave_stack == LeaveStack::ExileInsteadOfGraveyard
-                        && !spell.types.is_instant_or_sorcery()
-                    {
-                        LeaveStack::Normal
-                    } else {
-                        offer.leave_stack
-                    },
-                    ..Default::default()
-                });
-            }
-            CastAuthority::Priority(route) => route,
-        };
         let permission = self.resolve_play_permission(object, route);
-        Some(self.priority_cast_choices(player, object, profile, route, spell, permission.as_ref()))
+        let cast =
+            self.priority_cast_choices(player, object, profile, route, spell, permission.as_ref());
+        self.casting_mana_cost_with_permission(object, cast, permission.as_ref())
+            .map(|cost| cost.mana_value)
     }
 
     fn priority_cast_choices(
@@ -334,10 +318,17 @@ impl Game {
         if hand {
             routes.push(PlayRoute::Hand);
         }
-        routes.extend(
-            self.live_grants(player, object)
-                .map(|grant| PlayRoute::Grant(grant.key)),
-        );
+        // Foretell opens on a later turn. All routes check the shared timing
+        // and condition in permits_spell once the face has been selected.
+        for (grant, caster) in self.play_grants_on(object) {
+            if caster == player
+                && grant
+                    .after_turn()
+                    .is_none_or(|turn| self.state.turn.turn_number > turn)
+            {
+                routes.push(PlayRoute::Grant(grant.key));
+            }
+        }
         if card.owner == player {
             for (slot, ability) in self.functioning_object_statics_indexed(object) {
                 if ability.play_scope() == Some(PlayScope::ThisCard(zone)) {
@@ -587,17 +578,6 @@ impl Game {
         })
     }
 
-    pub(crate) fn selected_play_route(
-        &self,
-        player: PlayerId,
-        object: ObjectId,
-        profile: SpellProfile,
-        selected: Option<PlayRoute>,
-    ) -> Result<PlayRoute, AgentError> {
-        self.selected_priority_cast(player, object, profile, selected)
-            .map(|cast| cast.route.unwrap_or(PlayRoute::Hand))
-    }
-
     pub(crate) fn selected_priority_cast(
         &self,
         player: PlayerId,
@@ -647,9 +627,9 @@ impl Game {
         {
             return None;
         }
-        self.selected_play_route(*player, *object, *profile, None)
-            .ok()
-            .filter(|route| *route != PlayRoute::Hand)
+        self.selected_priority_cast(*player, *object, *profile, None)
+            .ok()?
+            .route
     }
 
     /// Record a once-each-turn permission's use; a permission is counted

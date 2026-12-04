@@ -116,6 +116,28 @@ impl PlayGrant {
         }
     }
 
+    fn permission(&self) -> PlayPermission<'_> {
+        PlayPermission {
+            terms: PermissionTerms::Borrowed(&self.terms),
+            scope: None,
+            keyword: self.keyword,
+            limit: PlayLimit::Unlimited,
+            fixed_cost: self.fixed_cost.as_ref(),
+        }
+    }
+
+    /// Cost shown for an exact grant, including its spending permission.
+    pub(crate) fn cast_cost(&self, face: &PrintedCharacteristics) -> Option<ManaCost> {
+        if face.types.is_land() {
+            return None;
+        }
+        let cost = self.permission().mana_cost(face)?;
+        Some(match self.terms.spending {
+            Some(spending) => cost.spent_as(spending),
+            None => cost,
+        })
+    }
+
     pub(crate) fn is_keyword(&self, keyword: PlayKeyword) -> bool {
         self.keyword == Some(keyword)
     }
@@ -165,12 +187,10 @@ impl PlayPermission<'_> {
             PlayCost::Normal | PlayCost::OwnManaCost => spell.mana_cost.clone(),
             PlayCost::WithoutPayingManaCost => Some(ManaCost::default()),
             PlayCost::Mana(cost) => Some(cost.clone()),
-            PlayCost::WaterbendManaValue => self.fixed_cost.cloned().or_else(|| {
-                Some(
-                    ManaCost::default()
-                        .with_generic(spell.mana_cost.as_ref().map_or(0, |cost| cost.mana_value)),
-                )
-            }),
+            PlayCost::WaterbendManaValue => Some(self.fixed_cost.cloned().unwrap_or_else(|| {
+                ManaCost::default()
+                    .with_generic(spell.mana_cost.as_ref().map_or(0, |cost| cost.mana_value))
+            })),
             PlayCost::Foretell => spell.foretell().cloned(),
         }
     }
@@ -427,14 +447,6 @@ impl Game {
         })
     }
 
-    fn grant_condition_holds(&self, grant: &PlayGrant, player: PlayerId) -> bool {
-        grant
-            .terms
-            .condition
-            .as_ref()
-            .is_none_or(|condition| self.check_static_condition(condition, player))
-    }
-
     /// `owner`'s face-down exiled cards hidden from `viewer`, in exile
     /// order. The sampler further excludes exact captured subjects.
     pub(crate) fn hidden_face_down_exile(
@@ -592,40 +604,6 @@ impl Game {
         }
     }
 
-    /// The live grant letting `player` play this exact card now.
-    /// Another player's card is castable too; a permanent spell enters
-    /// under its caster's control (CR 110.2).
-    pub(super) fn live_grants(
-        &self,
-        player: PlayerId,
-        object: ObjectId,
-    ) -> impl Iterator<Item = &PlayGrant> {
-        self.grants_naming(object).filter(move |grant| {
-            self.grant_player(grant) == Some(player)
-                && self.grant_condition_holds(grant, player)
-                && (!grant.terms.own_turn_only || self.active_player() == player)
-                && grant
-                    .after_turn()
-                    .is_none_or(|turn| self.state.turn.turn_number > turn)
-        })
-    }
-
-    /// What casting `definition` under `grant` shows as its cost: the base
-    /// cost, spent with any type of mana when the grant allows it. `None`
-    /// when it has no cost to pay (a land is played, not cast).
-    pub(crate) fn grant_cast_cost(
-        &self,
-        grant: &PlayGrant,
-        definition: &crate::state::card::PrintedCharacteristics,
-    ) -> Option<ManaCost> {
-        let cost = self.grant_base_cost(grant, definition)?;
-        // Spending permission changes colors, not the announced X cost.
-        Some(match grant.terms.spending {
-            Some(spending) => cost.spent_as(spending),
-            None => cost,
-        })
-    }
-
     /// The first spell face the permission can price for a viewer. A grant
     /// that only plays a land still has visible terms, with no casting cost.
     pub(crate) fn grant_display_face(&self, grant: &PlayGrant) -> Option<&PrintedCharacteristics> {
@@ -654,31 +632,6 @@ impl Game {
         land
     }
 
-    /// The mana or alternative cost `grant` selects for `definition`: its
-    /// foretell cost, the grant's alternative, or its mana cost. Additional
-    /// costs and reductions apply to these colored pips (CR 601.2f) before
-    /// any-type spending (CR 601.2h, `Game::effective_spell_cost`).
-    pub(super) fn grant_base_cost(
-        &self,
-        grant: &PlayGrant,
-        definition: &crate::state::card::PrintedCharacteristics,
-    ) -> Option<ManaCost> {
-        if definition.types.is_land() {
-            return None;
-        }
-        Self::grant_permission(grant).mana_cost(definition)
-    }
-
-    fn grant_permission(grant: &PlayGrant) -> PlayPermission<'_> {
-        PlayPermission {
-            terms: PermissionTerms::Borrowed(&grant.terms),
-            scope: None,
-            keyword: grant.keyword,
-            limit: PlayLimit::Unlimited,
-            fixed_cost: grant.fixed_cost.as_ref(),
-        }
-    }
-
     pub(super) fn resolve_play_permission(
         &self,
         object: ObjectId,
@@ -687,7 +640,7 @@ impl Game {
         let (terms, scope, keyword, limit) = match route {
             PlayRoute::Hand => return None,
             PlayRoute::Grant(key) => {
-                return self.grant_by_key(object, key).map(Self::grant_permission)
+                return self.grant_by_key(object, key).map(PlayGrant::permission)
             }
             PlayRoute::SelfCard(slot) => {
                 let (play, keyword) = self.state[object]

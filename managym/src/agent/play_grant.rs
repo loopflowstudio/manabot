@@ -20,7 +20,7 @@ impl CastPermissionData {
     ) -> Self {
         Self {
             player_id: game.state.players[caster.0].id.0 as i32,
-            cost: game.grant_cast_cost(grant, face),
+            cost: grant.cast_cost(face),
             this_turn: grant.until == PlayDuration::ThisTurn,
             through_next_turn: grant.until == PlayDuration::ThroughYourNextTurn,
             own_turn_only: grant.terms.own_turn_only,

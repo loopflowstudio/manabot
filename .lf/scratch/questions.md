@@ -266,3 +266,10 @@ conformance receipts.
   four wrapper pairs now at the cost of a lifetime through payment, preview,
   Scene and observation. Recorded under the plan's Deferred findings for
   ship-review.
+
+## MTG-726 compression
+
+Keep the selected priority cast as the value passed to preview and target
+selection. A resolving instruction already owns a `CastOffer` and can build
+its choices directly. This removes `CastAuthority` without carrying a
+borrowed permission through payment.

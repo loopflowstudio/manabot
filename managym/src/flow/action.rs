@@ -119,7 +119,7 @@ impl Game {
                         let price = if action.spell_profile() == SpellProfile::Cleaved {
                             None // The cleave label already names its cost.
                         } else {
-                            self.grant_cast_cost(grant, card)
+                            grant.cast_cost(card)
                         };
                         let route = if grant.is_keyword(PlayKeyword::Foretold) {
                             "using foretell".to_string()
@@ -2135,7 +2135,9 @@ mod identity_tests {
         let arrival = game.move_object(mountain, ZoneType::Exile);
         game.grant_airbend_cast(arrival);
         let exiled = game.state.zones.zone_objects(ZoneType::Exile, player)[0];
-        assert!(game.live_grants(player, exiled).next().is_some());
+        assert!(game
+            .play_grants_on(exiled)
+            .any(|(_, caster)| caster == player));
         game.scenario_refresh_priority().unwrap();
         assert!(!game
             .action_space()
@@ -2278,7 +2280,9 @@ mod identity_tests {
         let arrival = game.move_object(bofur, ZoneType::Exile);
         game.grant_airbend_cast(arrival);
         let exiled = game.state.zones.zone_objects(ZoneType::Exile, player)[0];
-        assert!(game.live_grants(player, exiled).next().is_some());
+        assert!(game
+            .play_grants_on(exiled)
+            .any(|(_, caster)| caster == player));
         let cast = Action::CastSpell {
             player,
             object: exiled,
@@ -2343,7 +2347,7 @@ mod identity_tests {
             panic!("the resolution cast puts Concerted Care on the stack");
         };
         assert_eq!(spell.profile, SpellProfile::Adventure);
-        assert!(game.live_grants(player, spell.object).next().is_none());
+        assert!(game.play_grants_on(spell.object).next().is_none());
     }
 
     /// A resolving mode that creates one token reads "Create a"; one that

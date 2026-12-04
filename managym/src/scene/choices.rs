@@ -327,16 +327,12 @@ impl<'game> Projection<'game> {
         }
         let decline = literal(Some(TextTerm::Decline.word()), decline);
         let game = self.game;
-        let authority = suspended
-            .decision
-            .cast_authority()
-            .expect("resolution cast");
         self.offers(actions, |view, action| match action {
             Action::SelectCard { object, .. } | Action::CastSpell { object, .. } => {
                 let player = action.player();
                 let profile = action.spell_profile();
-                let cast = game
-                    .cast_choices(player, *object, profile, authority)
+                let cast = offer
+                    .cast_choices(&game.state[*object], profile)
                     .ok_or_else(|| unsupported(action))?;
                 let role = if cast.free {
                     Some(TextTerm::Free.word())

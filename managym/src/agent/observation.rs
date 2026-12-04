@@ -11,7 +11,6 @@ use crate::{
         decision::Decision,
         event::{EventEntity, EventSubject, GameEvent},
         game::Game,
-        play::CastAuthority,
         selection_sampling::VisibleObjects,
         statics::{Asker, Characteristics, LibraryTopAccess},
         turn::{PhaseKind, PlayerTurnHistory, StepKind},
@@ -1324,132 +1323,10 @@ impl Observation {
                 action_space_type: space.kind,
                 actions: if expose_actions {
                     space
-                            .actions
-                            .iter()
-                            .map(|action| {
-                                let (
-                                    name_index,
-                                    name_definition,
-                                    name_group,
-                                    name_group_artifact_only,
-                                ) = match (
-                                    action,
-                                    game.state.suspended_decision.as_ref().map(|s| &s.decision),
-                                ) {
-                                    (
-                                        Action::ChooseMode { mode, .. },
-                                        Some(Decision::NameCard { names, scope, .. }),
-                                    ) => match names.option(*scope, *mode) {
-                                        Some(NameOption::Group(group)) => (
-                                            None,
-                                            None,
-                                            Some(names.bounds(group)),
-                                            group.artifact_only,
-                                        ),
-                                        Some(NameOption::Name(row)) => (
-                                            Some(row),
-                                            names
-                                                .get(row)
-                                                .and_then(|candidate| candidate.definition)
-                                                .map(|id| id.0),
-                                            None,
-                                            false,
-                                        ),
-                                        None => (None, None, None, false),
-                                    },
-                                    _ => (None, None, None, false),
-                                };
-                                let profile = action.spell_profile();
-                                let route = game.resolved_play_route(action);
-                                let (play_route, route_mana_value, quota_type) =
-                                    match (action, route) {
-                                        (
-                                            Action::CastSpell { object, .. }
-                                            | Action::PlayLand { object, .. },
-                                            Some(route),
-                                        ) => {
-                                            let cost = game
-                                                .cast_choices(
-                                                    action.player(),
-                                                    *object,
-                                                    profile,
-                                                    CastAuthority::Priority(route),
-                                                )
-                                                .and_then(|cast| {
-                                                    game.casting_mana_cost(*object, cast)
-                                                });
-                                            let quota = match route {
-                                            crate::flow::cast_permission::PlayRoute::Static {
-                                                kind: Some(kind),
-                                                ..
-                                            } => Some(kind as u8 + 1),
-                                            _ => None,
-                                        };
-                                            (
-                                                game.play_route_code(*object, route),
-                                                cost.map(|cost| cost.mana_value),
-                                                quota,
-                                            )
-                                        }
-                                        _ => (None, None, None),
-                                    };
-                                let mode_index = match action {
-                                    Action::ChooseMode { mode, .. } => Some(*mode),
-                                    _ => None,
-                                };
-                                ActionOption {
-                                    spell_profile: spell_profile_code(profile),
-                                    route_mana_value,
-                                    quota_type,
-                                    play_route,
-                                    description: game.action_description(action),
-                                    continuation_index: game
-                                        .trigger_action_frame(action, agent_player),
-                                    action_type: action.action_type(),
-                                    pays_directly: matches!(action, Action::WaterbendTap { .. }),
-                                    is_mana_ability: match action {
-                                        Action::TapForMana { .. } => true,
-                                        Action::ActivateAbility {
-                                            permanent,
-                                            ability_index,
-                                            ..
-                                        } => game
-                                            .characteristics(*permanent)
-                                            .activated_abilities
-                                            .get(*ability_index)
-                                            .is_some_and(|ability| ability.is_mana_ability()),
-                                        _ => false,
-                                    },
-                                    announces_x: mode_index.is_some() && game.announces_x(),
-                                    division_amount: match (mode_index, &game.pending_choice) {
-                                        (
-                                            Some(amount),
-                                            Some(crate::flow::game::PendingChoice::DivideAmount {
-                                                ..
-                                            }),
-                                        ) => i32::try_from(amount).ok(),
-                                        _ => None,
-                                    },
-                                    focus: Self::action_focus(game, action)
-                                        .into_iter()
-                                        .map(|id| id.0 as i32)
-                                        .collect(),
-                                    declared: action.declared(),
-                                    name_index,
-                                    name_definition,
-                                    name_group,
-                                    name_group_artifact_only,
-                                    mode_index,
-                                    ability_index: match action {
-                                        Action::ActivateAbility { ability_index, .. }
-                                        | Action::ActivateCardAbility { ability_index, .. } => {
-                                            Some(*ability_index)
-                                        }
-                                        _ => None,
-                                    },
-                                }
-                            })
-                            .collect()
+                        .actions
+                        .iter()
+                        .map(|action| Self::action_option(game, action, agent_player))
+                        .collect()
                 } else {
                     Vec::new()
                 },
@@ -2688,6 +2565,99 @@ impl Observation {
                 (EventEntityKind::Definition as i32, definition.0 as i32, -1)
             }
             None => (EventEntityKind::None as i32, -1, -1),
+        }
+    }
+
+    fn action_option(game: &Game, action: &Action, agent_player: PlayerId) -> ActionOption {
+        let (name_index, name_definition, name_group, name_group_artifact_only) = match (
+            action,
+            game.state.suspended_decision.as_ref().map(|s| &s.decision),
+        ) {
+            (Action::ChooseMode { mode, .. }, Some(Decision::NameCard { names, scope, .. })) => {
+                match names.option(*scope, *mode) {
+                    Some(NameOption::Group(group)) => {
+                        (None, None, Some(names.bounds(group)), group.artifact_only)
+                    }
+                    Some(NameOption::Name(row)) => (
+                        Some(row),
+                        names
+                            .get(row)
+                            .and_then(|candidate| candidate.definition)
+                            .map(|id| id.0),
+                        None,
+                        false,
+                    ),
+                    None => (None, None, None, false),
+                }
+            }
+            _ => (None, None, None, false),
+        };
+        let profile = action.spell_profile();
+        let route = game.resolved_play_route(action);
+        let (play_route, route_mana_value, quota_type) = match (action, route) {
+            (Action::CastSpell { object, .. } | Action::PlayLand { object, .. }, Some(route)) => {
+                let quota = match route {
+                    crate::flow::cast_permission::PlayRoute::Static {
+                        kind: Some(kind), ..
+                    } => Some(kind as u8 + 1),
+                    _ => None,
+                };
+                (
+                    game.play_route_code(*object, route),
+                    game.route_mana_value(action.player(), *object, profile, route),
+                    quota,
+                )
+            }
+            _ => (None, None, None),
+        };
+        let mode_index = match action {
+            Action::ChooseMode { mode, .. } => Some(*mode),
+            _ => None,
+        };
+        ActionOption {
+            spell_profile: spell_profile_code(profile),
+            route_mana_value,
+            quota_type,
+            play_route,
+            description: game.action_description(action),
+            continuation_index: game.trigger_action_frame(action, agent_player),
+            action_type: action.action_type(),
+            pays_directly: matches!(action, Action::WaterbendTap { .. }),
+            is_mana_ability: match action {
+                Action::TapForMana { .. } => true,
+                Action::ActivateAbility {
+                    permanent,
+                    ability_index,
+                    ..
+                } => game
+                    .characteristics(*permanent)
+                    .activated_abilities
+                    .get(*ability_index)
+                    .is_some_and(|ability| ability.is_mana_ability()),
+                _ => false,
+            },
+            announces_x: mode_index.is_some() && game.announces_x(),
+            division_amount: match (mode_index, &game.pending_choice) {
+                (Some(amount), Some(crate::flow::game::PendingChoice::DivideAmount { .. })) => {
+                    i32::try_from(amount).ok()
+                }
+                _ => None,
+            },
+            focus: Self::action_focus(game, action)
+                .into_iter()
+                .map(|id| id.0 as i32)
+                .collect(),
+            declared: action.declared(),
+            name_index,
+            name_definition,
+            name_group,
+            name_group_artifact_only,
+            mode_index,
+            ability_index: match action {
+                Action::ActivateAbility { ability_index, .. }
+                | Action::ActivateCardAbility { ability_index, .. } => Some(*ability_index),
+                _ => None,
+            },
         }
     }
 

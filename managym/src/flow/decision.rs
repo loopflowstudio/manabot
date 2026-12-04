@@ -27,7 +27,6 @@ use crate::{
         game::{CastChoices, Game},
         knowledge::Announcement,
         payment::{CostComponent, Payment, PaymentProgress},
-        play::CastAuthority,
         proposed_event::{
             BatchProgress, DiscardCause, EntryFace, EventBatch, EventBinding, EventResult,
             ReplacementCandidate, ZoneEntry,
@@ -4350,9 +4349,7 @@ impl Game {
         for object in objects {
             let definition = &self.state[object];
             for profile in definition.spell_profiles() {
-                let Some(cast) =
-                    self.cast_choices(player, object, profile, CastAuthority::Resolution(offer))
-                else {
+                let Some(cast) = offer.cast_choices(definition, profile) else {
                     continue;
                 };
                 let spell = cast.spell(definition);
