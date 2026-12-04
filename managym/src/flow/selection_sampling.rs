@@ -1567,6 +1567,18 @@ impl Game {
                 ..
             } => {
                 rebind(selected.iter_mut(), &rebinding.objects);
+                let eligible = |pool: &[ObjectId], source: &ZoneSelection| {
+                    pool.iter()
+                        .copied()
+                        .filter(|&object| {
+                            self.object_matches_predicate(
+                                object,
+                                &source.predicate,
+                                Asker::SourceNotKept,
+                            )
+                        })
+                        .collect()
+                };
                 match from.as_ref() {
                     Some(SelectionDomain::Zone(source))
                         if hidden_from(self, source, rebinding.commitments.viewer)
@@ -1582,33 +1594,13 @@ impl Game {
                             .into_iter()
                             .filter(|&object| self.state.card_of(object).is_some())
                             .collect();
-                        *candidates = pool
-                            .iter()
-                            .copied()
-                            .filter(|&object| {
-                                self.object_matches_predicate(
-                                    object,
-                                    &source.predicate,
-                                    Asker::SourceNotKept,
-                                )
-                            })
-                            .collect();
+                        *candidates = eligible(pool, source);
                     }
                     Some(SelectionDomain::LibraryTop(source)) => {
                         // A resampled inspected prefix holds different cards:
                         // re-read which qualify, declining when none does.
                         rebind(pool.iter_mut(), &rebinding.objects);
-                        *candidates = pool
-                            .iter()
-                            .copied()
-                            .filter(|&object| {
-                                self.object_matches_predicate(
-                                    object,
-                                    &source.predicate,
-                                    Asker::SourceNotKept,
-                                )
-                            })
-                            .collect();
+                        *candidates = eligible(pool, source);
                         *min = (*min).min(candidates.len());
                     }
                     _ => {

@@ -33,3 +33,7 @@ branch's commands. The combined catalog gets new conformance receipts under
 The Academy openings use main's recorded Commands, which match the VOW branch's
 Commands. The combined receipts use the suffix `hob-batch-1-vow-commons`.
 The branch keeps its VOW plan and tour in `scratch/`.
+
+The MTG-582 compress pass keeps the existing JSON shapes for searches and
+library looks. It uses the Serde attributes on each selection domain. The
+VOW reading order and handoff record stay with its plan under `scratch/`.

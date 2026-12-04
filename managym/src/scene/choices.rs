@@ -1195,14 +1195,12 @@ impl<'game> Projection<'game> {
                     let node = self.resolving_choice(&suspended.frame, &suspended.decision)?;
                     // Looking at the library's top shows those cards in
                     // order; a search shows the whole library as its owner's.
-                    let looked_at = matches!(from, Some(SelectionDomain::LibraryTop(_)));
-                    if looked_at {
+                    if matches!(from, Some(SelectionDomain::LibraryTop(_))) {
                         self.inspected_cards(node, pool)?;
                     }
-                    let is_search = matches!(
-                        from,
-                        Some(SelectionDomain::Zone(from)) if from.zone == ZoneType::Library
-                    );
+                    let whole_zone = from.as_ref().and_then(SelectionDomain::whole_zone);
+                    let is_search =
+                        whole_zone.is_some_and(|source| source.zone == ZoneType::Library);
                     self.ask_term = if *distinct_names {
                         Some(AskTerm::DistinctNames)
                     } else if is_search {
@@ -1219,7 +1217,7 @@ impl<'game> Projection<'game> {
                         min.saturating_sub(selected.len()),
                         max - selected.len(),
                     ))?;
-                    if let Some(from) = from.as_ref().and_then(SelectionDomain::whole_zone) {
+                    if let Some(from) = whole_zone {
                         let owner = self.target(Target::Player(from.owner));
                         let role = if is_search {
                             answer(AnswerLabel::Owner)

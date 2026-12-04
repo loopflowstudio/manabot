@@ -8939,22 +8939,17 @@ fn scattered_thoughts() -> CardDefinition {
             name: "Scattered Thoughts".into(),
             mana_cost: Some(ManaCost::parse("{3}{U}")),
             types: CardTypes::new([CardType::Instant]),
-            // Looking is private, and the two cards go to the hand unrevealed.
-            spell_effects: vec![Effect::SelectCards {
-                may: false,
-                distinct_names: false,
-                random: false,
-                from: ObjectSelector::LibraryTop(Box::new(4.into())),
-                predicate: CardPredicate::default(),
-                max_mana_value: None,
-                min: 2,
-                max: 2.into(),
-                effects: vec![
+            spell_effects: vec![Effect::select_cards(
+                ObjectSelector::LibraryTop(Box::new(4.into())),
+                CardPredicate::default(),
+                2,
+                2.into(),
+                vec![
                     Effect::put_in_hand_unrevealed(ObjectSelector::Selected),
                     rest.clone(),
                 ],
-                if_declined: vec![rest],
-            }],
+                vec![rest],
+            )],
             text_box: text_box.into(),
             ..Default::default()
         },

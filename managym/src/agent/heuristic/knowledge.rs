@@ -160,7 +160,7 @@ pub(super) struct Effects {
     pub(super) counter: bool,
     /// "Unless its controller pays [cost]": the printed price, with any {X}
     /// read at the announced value by [`Effects::counter_tax`].
-    counter_tax: Option<PaymentCost>,
+    counter_tax: Option<&'static PaymentCost>,
     pub(super) attach: bool,
     pub(super) fetch: bool,
     pub(super) animates_source: bool,
@@ -181,7 +181,7 @@ impl Effects {
     /// with X = 0 asks for nothing, which its target's controller always pays.
     pub(super) fn counter_tax(&self, x: i32) -> Option<i32> {
         let x = u8::try_from(x.max(0)).unwrap_or(u8::MAX);
-        let cost = self.counter_tax.as_ref()?.with_x(x).mana()?;
+        let cost = self.counter_tax?.with_x(x).mana()?;
         Some(i32::from(cost.mana_value))
     }
 
@@ -393,7 +393,7 @@ impl Effects {
                 Effect::CounterUnlessPays { cost, .. } => {
                     self.polarity.include(Polarity::Harmful);
                     self.counter = true;
-                    self.counter_tax = Some(cost.clone());
+                    self.counter_tax = Some(cost);
                 }
                 Effect::Destroy { what } => self.remove(what, Removal::Destroy),
                 Effect::Airbend { what } => self.remove(what, Removal::Airbend),

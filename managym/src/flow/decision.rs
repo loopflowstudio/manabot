@@ -733,19 +733,19 @@ pub struct PendingManaBonus {
 
 /// The zone a card selection draws from and the predicate its candidates
 /// were read with.
-#[derive(Clone, Debug, PartialEq, Eq)]
+#[derive(Clone, Debug, PartialEq, Eq, serde::Serialize)]
 pub enum SelectionDomain {
-    /// The whole zone ("search your library"): a resampled zone is read
-    /// again in full.
-    Zone(Arc<ZoneSelection>),
-    /// A privately looked-at library prefix (`zone` is the library): the
-    /// looked-at cards are the selection's `pool`, and a resampled prefix
-    /// re-reads its candidates against the predicate.
+    /// A privately inspected prefix. Resampling only re-reads its pool.
+    #[serde(rename = "library_top")]
     LibraryTop(Arc<ZoneSelection>),
+    /// A search re-reads the whole zone. Its bare selection is the form
+    /// recorded in existing state digests.
+    #[serde(untagged)]
+    Zone(Arc<ZoneSelection>),
 }
 
 impl SelectionDomain {
-    pub fn selection(&self) -> &Arc<ZoneSelection> {
+    pub fn selection(&self) -> &ZoneSelection {
         match self {
             Self::Zone(selection) | Self::LibraryTop(selection) => selection,
         }
@@ -756,22 +756,6 @@ impl SelectionDomain {
         match self {
             Self::Zone(selection) => Some(selection),
             Self::LibraryTop(_) => None,
-        }
-    }
-}
-
-/// A whole-zone domain serializes as its bare selection, the form state
-/// digests already record for searches.
-impl serde::Serialize for SelectionDomain {
-    fn serialize<S: serde::Serializer>(&self, serializer: S) -> Result<S::Ok, S::Error> {
-        use serde::ser::SerializeMap;
-        match self {
-            Self::Zone(selection) => selection.serialize(serializer),
-            Self::LibraryTop(selection) => {
-                let mut map = serializer.serialize_map(Some(1))?;
-                map.serialize_entry("library_top", selection)?;
-                map.end()
-            }
         }
     }
 }
@@ -4405,26 +4389,6 @@ impl Game {
             .collect()
     }
 
-    /// The owner chooses the order of two or more cards put at one end of
-    /// their library; a random order and a single card need no choice.
-    fn library_order_decision(
-        &mut self,
-        player: PlayerId,
-        mut objects: Vec<ObjectId>,
-        end: LibraryEnd,
-    ) -> Option<Decision> {
-        if end != LibraryEnd::BottomRandom && objects.len() > 1 {
-            return Some(Decision::OrderLibrary {
-                player,
-                object_ids: objects,
-                next: 0,
-                end,
-            });
-        }
-        self.place_library_order(player, &mut objects, end);
-        None
-    }
-
     /// Cards already in their owners' libraries go to `end` of them: the
     /// move only reorders each library. Several cards for one end of a
     /// library are ordered together (CR 401.4): shuffled for a random order,
@@ -4439,22 +4403,26 @@ impl Game {
         frame: &EffectFrame,
     ) -> Option<Decision> {
         let mut order = None;
-        for (owner, objects) in self.by_library_owner(objects) {
-            let several = objects.len() > 1;
-            let placed = match end {
-                // A lone card on the bottom keeps a known place there.
-                LibraryEnd::BottomRandom => true,
-                LibraryEnd::Bottom => !several || order.is_none(),
-                LibraryEnd::Top => several && order.is_none(),
-                LibraryEnd::FromTop(_) => false,
-            };
-            if placed {
-                order = order.or(self.library_order_decision(owner, objects, end));
-            } else {
-                for object in objects {
-                    let renewed = self.reorder_in_library(object, end);
-                    if end == LibraryEnd::Top {
-                        self.remember_placed_top(renewed, object, frame);
+        for (owner, mut objects) in self.by_library_owner(objects) {
+            match (end, objects.len()) {
+                (LibraryEnd::Top | LibraryEnd::Bottom, count) if count > 1 && order.is_none() => {
+                    order = Some(Decision::OrderLibrary {
+                        player: owner,
+                        object_ids: objects,
+                        next: 0,
+                        end,
+                    });
+                }
+                // A lone card placed on the bottom keeps a known position.
+                (LibraryEnd::BottomRandom, _) | (LibraryEnd::Bottom, 1) => {
+                    self.place_library_order(owner, &mut objects, end);
+                }
+                _ => {
+                    for object in objects {
+                        let renewed = self.reorder_in_library(object, end);
+                        if end == LibraryEnd::Top {
+                            self.remember_placed_top(renewed, object, frame);
+                        }
                     }
                 }
             }
@@ -4680,23 +4648,19 @@ impl Game {
                     }
                 }
             }
-            Leftover::Bottom(objects) => self.put_exiled_on_bottom_in_random_order(objects),
-        }
-    }
-
-    /// Put each of `objects` still in exile on the bottom of its owner's
-    /// library in a random order (cascade, CR 702.85a). The top insertion
-    /// is temporary; only the shuffled bottom order is placed.
-    fn put_exiled_on_bottom_in_random_order(&mut self, mut objects: Vec<ObjectId>) {
-        objects.retain(|object| self.state.zones.zone_of(*object) == Some(ZoneType::Exile));
-        let arrived: Vec<_> = objects
-            .into_iter()
-            .map(|object| {
-                self.move_object_with_entry(object, ZoneType::Library, ZoneEntry::default())
-            })
-            .collect();
-        for (owner, mut objects) in self.by_library_owner(arrived) {
-            self.place_library_order(owner, &mut objects, LibraryEnd::BottomRandom);
+            Leftover::Bottom(mut objects) => {
+                objects.retain(|object| self.state.zones.zone_of(*object) == Some(ZoneType::Exile));
+                for object in &mut objects {
+                    *object = self.move_object_with_entry(
+                        *object,
+                        ZoneType::Library,
+                        ZoneEntry::default(),
+                    );
+                }
+                for (owner, mut arrivals) in self.by_library_owner(objects) {
+                    self.place_library_order(owner, &mut arrivals, LibraryEnd::BottomRandom);
+                }
+            }
         }
     }
 

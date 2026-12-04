@@ -32,6 +32,7 @@ use crate::{
             ObjectSelector, PlayerSelector, PropertyValue, Scope, TargetRequirement, TargetSpec,
             TriggerCondition, TriggerRule, ValueNeeds,
         },
+        binding::ZoneSelection,
         card::{
             CardDefId, CardType, CardTypes, Keyword, PrintedCharacteristics, SourceQuality,
             StaticAbility,
@@ -2496,6 +2497,13 @@ impl Game {
                     frame.select_scope(chosen, unchosen, None, effects.clone());
                     None
                 } else {
+                    let selection = |owner, zone| {
+                        Arc::new(ZoneSelection {
+                            owner,
+                            zone,
+                            predicate: predicate.into_owned(),
+                        })
+                    };
                     Some(Decision::SelectCards {
                         origin: match from {
                             ObjectSelector::OutsideGame => {
@@ -2519,23 +2527,13 @@ impl Game {
                         },
                         player: frame.controller,
                         from: if library_top {
-                            Some(SelectionDomain::LibraryTop(std::sync::Arc::new(
-                                crate::state::binding::ZoneSelection {
-                                    owner: frame.controller,
-                                    zone: ZoneType::Library,
-                                    predicate: predicate.into_owned(),
-                                },
+                            Some(SelectionDomain::LibraryTop(selection(
+                                frame.controller,
+                                ZoneType::Library,
                             )))
                         } else {
-                            self.selection_zone(from, frame).map(|(owner, zone)| {
-                                SelectionDomain::Zone(std::sync::Arc::new(
-                                    crate::state::binding::ZoneSelection {
-                                        owner,
-                                        zone,
-                                        predicate: predicate.into_owned(),
-                                    },
-                                ))
-                            })
+                            self.selection_zone(from, frame)
+                                .map(|(owner, zone)| SelectionDomain::Zone(selection(owner, zone)))
                         },
                         pool,
                         candidates,
