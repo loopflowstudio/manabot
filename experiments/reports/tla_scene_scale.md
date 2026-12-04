@@ -61,7 +61,7 @@ export ETUDE_HOME="$scene_smoke/home" ETUDE_TRACK_DIR="$scene_smoke/track"
 export ETUDE_OUTPUT_DIR="$scene_smoke/eval-out" MANABOT_EVAL_DEVICE=cpu
 mkdir -p "$ETUDE_OUTPUT_DIR"
 for encoder in gru transformer; do
-  job="bench-w160l8-${encoder}-r64"
+  job="bench-w160l8-${encoder}-r64-fp32-critic"
   config=$(uv run --no-sync python -c 'import sys; from experiments.tla_scene_scale import training_jobs; print(next(job.smoke.model_dump_json() for job in training_jobs() if job.name == sys.argv[1]))' "$job")
   uv run --no-sync etude train experiments/tla_scene_scale.py --job "$job" --seed 40901 --config "$config"
 done
@@ -234,6 +234,10 @@ fixture passed with maximum critic errors of `0.0018878` for GRU and
 `0.0014632` for Transformer across cold and warm printings and before and
 after fused Adam. The fixture asserts float32 critic output and retains the
 `0.002` parity tolerance for both scores.
+
+The bench job names include `fp32-critic` so Etude starts both arms at fresh
+addresses within the existing experiment spending limit. The earlier Stage A
+addresses still identify the original runs.
 
 ## Scoring & guards
 

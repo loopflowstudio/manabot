@@ -81,7 +81,7 @@ def train(config: Config) -> None:
 def bench_job(
     scene: SceneConfig, rows: int, revision: str | None
 ) -> TrainingJob[Config]:
-    name = f"bench-w{scene.width}l{scene.depth}-{scene.encoder}-r{rows}"
+    name = f"bench-w{scene.width}l{scene.depth}-{scene.encoder}-r{rows}-fp32-critic"
     job = tla_trophy.training_job(
         name,
         preset=BENCH,
