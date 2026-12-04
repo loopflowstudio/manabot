@@ -112,6 +112,7 @@ def damped_policy_loss(
     tau: float,
     reference_forward_kl: float = 0.0,
     logit_z_loss: float = 0.0,
+    advantage_scale: float = 1.0,
     teacher_logs: Array | None = None,
     teacher_policy_weight: float = 0.0,
     logs: Array | None = None,
@@ -120,6 +121,7 @@ def damped_policy_loss(
 ) -> Array:
     """The damped policy objective, equation (6), per row [B] over offers [B,A].
 
+    A fixed advantage scale changes only the clipped surrogate's gradient.
     An optional forward KL keeps a restoring gradient on rare legal offers.
     Optional z-loss penalizes the squared log-partition of legal policy logits.
     An optional decaying kickstarting term (`teacher_policy_weight *
@@ -151,6 +153,8 @@ def damped_policy_loss(
         or reference_forward_kl < 0
         or logit_z_loss < 0
         or not math.isfinite(logit_z_loss)
+        or advantage_scale <= 0
+        or not math.isfinite(advantage_scale)
         or teacher_policy_weight < 0
     ):
         raise ValueError("invalid damping coefficients")
@@ -178,6 +182,8 @@ def damped_policy_loss(
         )
     ratio_logs = rl.action_logs(logs, actions) - chosen_behavior
     surrogate = rl.clipped_surrogate(ratio_logs, advantages, clip)
+    if advantage_scale != 1.0:
+        surrogate = advantage_scale * surrogate
     magnet_logs = rl.reference_logs(reference, valid)
     loss = (
         surrogate
@@ -221,6 +227,7 @@ def minibatch_objective(
     tau: float,
     reference_forward_kl: float = 0.0,
     logit_z_loss: float = 0.0,
+    advantage_scale: float = 1.0,
     teacher_logs: Array | None = None,
     teacher_policy_weight: float = 0.0,
     teacher_value_targets: Array | None = None,
@@ -260,6 +267,7 @@ def minibatch_objective(
             tau=tau,
             reference_forward_kl=reference_forward_kl,
             logit_z_loss=logit_z_loss,
+            advantage_scale=advantage_scale,
             teacher_logs=teacher_logs,
             teacher_policy_weight=teacher_policy_weight,
             logs=logs,

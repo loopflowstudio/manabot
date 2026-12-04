@@ -1351,6 +1351,7 @@ _VECTOR_READS = frozenset(
         "buffered_call_timings",
         "current_action_summaries",
         "current_agent_indices",
+        "_acting_player_clocks",
         "current_exposure",
         "current_game_generations",
         "decision_memory_counts",

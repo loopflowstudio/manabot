@@ -273,6 +273,7 @@ def test_actor_only_empty_filter_trains_only_critic() -> None:
     torch.testing.assert_close(trainer.agent.logits, before_policy, rtol=0, atol=0)
     assert not torch.equal(trainer.agent.value, before_value)
     assert diagnostics["actor_exposures"] == 0
+    assert "actor_advantage_abs_mean" not in diagnostics
     assert diagnostics["critic_exposures"] == 4
     assert diagnostics["optimizer_exposures"] == 4
     assert sum(group["rows"] for group in diagnostics["selection_groups"]) == 4
