@@ -128,13 +128,13 @@ fn huntmaster_of_the_fells() -> CardDefinition {
                     intervening_if: None,
                     effects: vec![
                         Effect::TargetClause {
-                            requirement: TargetRequirement::one(TargetSpec::OpponentOrPlaneswalker),
+                            requirement: TargetRequirement::one(TargetSpec::opponent_or_planeswalker()),
                             effects: vec![],
                         },
                         Effect::TargetClause {
                             requirement: TargetRequirement {
                                 relation: Some(TargetRelation::SameControllerAs(0)),
-                                ..TargetRequirement::up_to(1, TargetSpec::Creature)
+                                ..TargetRequirement::up_to(1, TargetSpec::creature())
                             },
                             effects: vec![],
                         },
@@ -152,9 +152,7 @@ fn huntmaster_of_the_fells() -> CardDefinition {
 
 fn afflicted_deserter() -> CardDefinition {
     let [(front_upkeep, front_text), (back_upkeep, back_text)] = werewolf_upkeeps();
-    let artifact = TargetSpec::Permanent {
-        predicate: CardPredicate::card_type(CardType::Artifact),
-    };
+    let artifact = TargetSpec::permanent(CardPredicate::card_type(CardType::Artifact));
     CardDefinition {
         key: "dka.afflicted_deserter",
         scryfall_id: "a2c044c0-3625-4bdf-9445-b462394cecae",

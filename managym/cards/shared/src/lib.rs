@@ -105,9 +105,9 @@ pub fn lightning_bolt_printed() -> PrintedCharacteristics {
         types: CardTypes::new([CardType::Instant]),
         spell_effects: vec![Effect::deal_damage(
             3,
-            ObjectSelector::Target(TargetSpec::AnyTarget),
+            ObjectSelector::Target(TargetSpec::any_target()),
         )],
-        targeting: vec![TargetRequirement::one(TargetSpec::AnyTarget)],
+        targeting: vec![TargetRequirement::one(TargetSpec::any_target())],
         text_box: text_box.into(),
         ..Default::default()
     }

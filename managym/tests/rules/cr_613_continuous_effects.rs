@@ -1692,7 +1692,7 @@ fn cr_611_2c_resolved_boost_keeps_the_original_white_creatures() {
     );
     let spell = move_to_hand(&mut s, "Day of Judgment");
     s.game_mut().state[spell].spell_effects = vec![Effect::ApplyContinuous {
-        affected: ObjectSelector::each(Scope::Battlefield, white_creatures()),
+        affected: ObjectSelector::each(Scope::BATTLEFIELD, white_creatures()),
         modification: Modification::pump(1, 1),
         duration: EffectDuration::EndOfTurn,
     }];
@@ -1908,7 +1908,7 @@ fn cr_613_6_base_stats_apply_to_the_artifacts_animated_in_layer_four() {
     let spell = move_to_hand(&mut s, "Day of Judgment");
     s.game_mut().state[spell].spell_effects = vec![Effect::Remember {
         what: ObjectSelector::each(
-            Scope::Battlefield,
+            Scope::BATTLEFIELD,
             CardPredicate::card_type(CardType::Artifact).and_not(CardPredicate::creature()),
         ),
     }];

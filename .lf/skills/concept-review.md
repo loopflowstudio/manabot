@@ -37,10 +37,9 @@ hypothetical card. Give other deferred findings a concrete reason:
 
 - Another open Task is changing the same type. Name that Task.
 - The diff neither adds to nor edits the mechanism.
-- The fix needs a declared break (`pinned_pilot.py record`,
-  `public_api.py record --allow-break` or `engine_budget.py record`).
-  A person decides whether to declare it. A compatible rename entry
-  (`token_renames.rs`) is not a break.
+- The fix needs a break beyond what a person approved (pilot, public API or
+  engine budget). Fold related token changes covered by an approved pilot
+  break into one recording. Compatible token renames need no break.
 
 **Verify each new or reshaped shared rules mechanism.** Compare how active
 and recently landed card-coverage and engine work represent the same mechanic.

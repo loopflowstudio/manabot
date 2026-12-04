@@ -1692,7 +1692,9 @@ impl Observation {
                 .hand_only_until(player)
                 .map(|until| game.state.players[until.0].id.0 as i32),
             hexproof: game.player_has(player, &Modification::Hexproof),
-            no_maximum_hand_size: game.has_no_maximum_hand_size_effect(player),
+            // A later "maximum hand size is N" overrides an earlier record.
+            no_maximum_hand_size: game.has_no_maximum_hand_size_effect(player)
+                && game.maximum_hand_size(player).is_none(),
             known_library: viewer
                 .into_iter()
                 .flat_map(|viewer| game.library_facts(player, viewer))
@@ -2229,10 +2231,9 @@ impl Observation {
                         }
                         if !spell.target_shares.is_empty() {
                             details.push(super::effect_execution::division_description(
-                                game,
+                                &game.visible_objects(viewer),
                                 &spell.targets,
                                 &spell.target_shares,
-                                viewer,
                             ));
                         }
                         (!details.is_empty())
@@ -2579,6 +2580,7 @@ impl Observation {
             | GameEvent::CombatDamageTotals { .. }
             | GameEvent::LibrarySearched { .. }
             | GameEvent::CountersPut { .. }
+            | GameEvent::LastCounterRemoved { .. }
             | GameEvent::Scried { .. }
             | GameEvent::Proliferated { .. }
             | GameEvent::Surveilled { .. }

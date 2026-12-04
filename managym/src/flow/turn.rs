@@ -102,6 +102,16 @@ pub const PHASE_STEPS: [&[StepKind]; 5] = [
     &[StepKind::End, StepKind::Cleanup],
 ];
 
+/// The step position after `(phase, step)` in the turn structure (CR 500.1),
+/// with no additional combat phase scheduled.
+pub(super) fn position_after(phase: usize, step: usize) -> (usize, usize) {
+    if step + 1 < PHASE_STEPS[phase].len() {
+        (phase, step + 1)
+    } else {
+        ((phase + 1) % PHASE_STEPS.len(), 0)
+    }
+}
+
 /// An extra turn still to be taken (CR 500.7). `during` is what its creator
 /// arranged for that turn alone; it runs from `source` as the turn begins.
 #[derive(Clone, Debug, PartialEq, Eq, serde::Serialize)]
@@ -749,14 +759,13 @@ impl TurnState {
     }
 
     pub(super) fn next_step_position(&self) -> (usize, usize) {
-        if self.current_step + 1 < PHASE_STEPS[self.current_phase].len() {
-            (self.current_phase, self.current_step + 1)
-        } else if self.current_phase_kind() == PhaseKind::Combat
+        if self.current_step + 1 == PHASE_STEPS[self.current_phase].len()
+            && self.current_phase_kind() == PhaseKind::Combat
             && !self.additional_combats.is_empty()
         {
             (self.current_phase, 0)
         } else {
-            ((self.current_phase + 1) % PHASE_STEPS.len(), 0)
+            position_after(self.current_phase, self.current_step)
         }
     }
 

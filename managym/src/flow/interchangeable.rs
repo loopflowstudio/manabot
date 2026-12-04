@@ -957,7 +957,8 @@ impl<'a> ReferenceCensus<'a> {
                 for_mana: _,
             }
             | GameEvent::PermanentUntapped { permanent }
-            | GameEvent::CountersPut { permanent, .. } => self.mark_permanent(*permanent),
+            | GameEvent::CountersPut { permanent, .. }
+            | GameEvent::LastCounterRemoved { permanent, .. } => self.mark_permanent(*permanent),
             GameEvent::PermanentTargeted {
                 permanent,
                 by,
@@ -1330,8 +1331,8 @@ impl<'a> ReferenceCensus<'a> {
         for &object in moved {
             self.mark_object(object);
         }
-        for &object in moved_from {
-            self.mark_object(object);
+        for departure in moved_from.iter() {
+            self.mark_object(departure.object);
         }
         self.mark_opt_object(*chosen);
         for &object in created {
@@ -2253,6 +2254,19 @@ fn decompose_foldable_action(action: &Action) -> Option<(ActionShell, FoldSubjec
 }
 
 impl Game {
+    /// Pair each candidate with whether live rules state names it individually.
+    pub(super) fn object_references<'a>(
+        &'a self,
+        objects: &'a [ObjectId],
+    ) -> impl Iterator<Item = (ObjectId, bool)> + 'a {
+        let census = ReferenceCensus::run(self, objects);
+        objects
+            .iter()
+            .copied()
+            .enumerate()
+            .map(move |(index, object)| (object, census.is_named(index)))
+    }
+
     /// Folded copies for the currently published action space, as
     /// `(surviving_action_index, folded_object)` pairs.
     pub fn action_aliases(&self) -> &[(usize, ObjectId)] {

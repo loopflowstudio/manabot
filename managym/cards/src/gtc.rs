@@ -154,12 +154,10 @@ fn angelic_edict() -> CardDefinition {
             mana_cost: Some(ManaCost::parse("{4}{W}")),
             types: CardTypes::new([CardType::Sorcery]),
             spell_effects: vec![Effect::exile(ObjectSelector::Target(
-                TargetSpec::Permanent {
-                    predicate: CardPredicate {
-                        card_types_any: vec![CardType::Creature, CardType::Enchantment],
-                        ..Default::default()
-                    },
-                },
+                TargetSpec::permanent(CardPredicate {
+                    card_types_any: vec![CardType::Creature, CardType::Enchantment],
+                    ..Default::default()
+                }),
             ))],
             text_box: "Exile target creature or enchantment.".into(),
             ..Default::default()
@@ -177,7 +175,7 @@ fn aetherize() -> CardDefinition {
             mana_cost: Some(ManaCost::parse("{3}{U}")),
             types: CardTypes::new([CardType::Instant]),
             spell_effects: vec![Effect::return_to_hand(ObjectSelector::each(
-                Scope::Battlefield,
+                Scope::BATTLEFIELD,
                 CardPredicate {
                     attacking: true,
                     ..CardPredicate::creature()
@@ -202,14 +200,14 @@ fn boros_charm() -> CardDefinition {
             spell_effects: vec![Effect::choose_one(vec![
                 vec![Effect::deal_damage(
                     4,
-                    ObjectSelector::Target(TargetSpec::PlayerOrPlaneswalker),
+                    ObjectSelector::Target(TargetSpec::player_or_planeswalker()),
                 )],
                 vec![Effect::until_end_of_turn(
                     ObjectSelector::each_you_control(CardPredicate::permanent()),
                     Modification::AddKeywords(Keywords::of(&[Keyword::Indestructible])),
                 )],
                 vec![Effect::until_end_of_turn(
-                    ObjectSelector::Target(TargetSpec::Creature),
+                    ObjectSelector::Target(TargetSpec::creature()),
                     Modification::AddKeywords(Keywords::of(&[Keyword::DoubleStrike])),
                 )],
             ])],

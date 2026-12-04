@@ -634,6 +634,9 @@ impl ReplacementCandidate {
                 let action = match end {
                     Some(LibraryEnd::Top) => "Put on top of owner's library",
                     Some(LibraryEnd::Bottom) => "Put on bottom of owner's library",
+                    Some(LibraryEnd::BottomRandom) => {
+                        "Put on bottom of owner's library in a random order"
+                    }
                     None => "Shuffle into owner's library",
                 };
                 if *reveal && end.is_none() {
@@ -770,7 +773,7 @@ pub struct EntryQuestion {
 }
 
 impl EntryQuestion {
-    pub(super) fn decision(self, player: PlayerId) -> Decision {
+    pub(super) fn decision(self, game: &Game, player: PlayerId) -> Decision {
         use crate::{
             cards::{content_pack::default_content_pack, names::NameScope},
             state::card::EntryChoiceKind,
@@ -790,6 +793,7 @@ impl EntryQuestion {
             EntryChoiceKind::Opponent => 1,
             EntryChoiceKind::CreatureType => crate::state::subtype::creature_type_names().len(),
             EntryChoiceKind::Number { min, max } => usize::from(max.saturating_sub(min)) + 1,
+            EntryChoiceKind::LifeToPay => game.life_budget(player).most_payable() as usize + 1,
         };
         Decision::ChooseEntryValue {
             player,
@@ -1551,9 +1555,12 @@ impl Game {
                     let card = self.state.entry_object(*object_id);
                     let (owner, definition) = (card.owner, card.definition_id);
                     // Graveyard cards and revealed outside-game cards are
-                    // already public. A library card must be revealed before
+                    // already public, as is a library card at a revealed
+                    // position. Another library card must be revealed before
                     // its move into the hand.
-                    if *from == Some(ZoneType::Library) {
+                    if *from == Some(ZoneType::Library)
+                        && !self.library_position_is_public(*object_id)
+                    {
                         self.remember_decklist(owner, &[*object_id]);
                         self.emit(GameEvent::CardRevealed { owner, definition });
                     }
@@ -1626,7 +1633,7 @@ impl Game {
                     EventBinding::Moved { library_end, .. } => library_end,
                     _ => None,
                 });
-                if end == Some(LibraryEnd::Bottom) {
+                if matches!(end, Some(LibraryEnd::Bottom | LibraryEnd::BottomRandom)) {
                     self.place_library_arrivals(&result, false);
                 }
                 if let Some(end) = end {
@@ -1652,6 +1659,14 @@ impl Game {
             }
             results.push(result);
         }
+        // Cards put on the bottom "in a random order" are shuffled there
+        // together once every arrival has been placed (CR 401.4).
+        let random_bottoms = self.by_library_owner(
+            fixed_arrivals
+                .iter()
+                .filter(|(_, end)| *end == LibraryEnd::BottomRandom)
+                .map(|(object, _)| *object),
+        );
         // Keep only the positions and knowledge that survive the shuffle
         // (CR 701.24g). Use the order already chosen for melded arrivals.
         let mut fixed_positions: Vec<_> = fixed_arrivals
@@ -1675,7 +1690,7 @@ impl Game {
             .collect();
         fixed_positions.sort_by_key(|&(_, _, end, position, _, _)| match end {
             LibraryEnd::Top => usize::MAX - position,
-            LibraryEnd::Bottom => position,
+            LibraryEnd::Bottom | LibraryEnd::BottomRandom => position,
         });
         // All simultaneous moves have used the pre-shuffle ordering. Include
         // the replacement's same-zone reveals in the shuffle's retirement.
@@ -1693,7 +1708,7 @@ impl Game {
         for &(object, owner, end, _, _, _) in &fixed_positions {
             let index = match end {
                 LibraryEnd::Top => usize::MAX,
-                LibraryEnd::Bottom => 0,
+                LibraryEnd::Bottom | LibraryEnd::BottomRandom => 0,
             };
             self.place_library_arrival(owner, object, index);
         }
@@ -1704,6 +1719,10 @@ impl Game {
             if own {
                 self.remember_library_objects(owner, &[object]);
             }
+        }
+        for (owner, mut objects) in random_bottoms {
+            objects.retain(|object| self.state.zones.zone_of(*object) == Some(ZoneType::Library));
+            self.place_library_order(owner, &mut objects, LibraryEnd::BottomRandom);
         }
         // Derive control once all simultaneous moves are visible. An Aura
         // departing with its host cannot transfer the departing host back.
@@ -1838,7 +1857,7 @@ impl Game {
                 object: Some(object),
                 kind,
             }
-            .decision(player),
+            .decision(self, player),
             look_at_opponent_hand,
         })
     }
@@ -2013,9 +2032,7 @@ impl Game {
                 } => {
                     let player = self.entry_controller(*object_id, entry);
                     let models: Vec<_> = self
-                        .scope_players(scope, player, Some(*object_id), None)
-                        .into_iter()
-                        .flat_map(|seat| self.iter_battlefield_permanents(seat))
+                        .permanents_in_scope(*scope, player, Some(*object_id), None)
                         .filter(|&id| {
                             self.permanent_matches_predicate(
                                 id,
@@ -2454,11 +2471,15 @@ impl Game {
         in_hand: bool,
     ) -> impl Iterator<Item = ReplacementCandidate> + '_ {
         let face = self.state.entry_object(object);
-        self.matching_replacements(None, move |source, _, effect| match effect {
+        self.matching_replacements(None, move |source, controller, effect| match effect {
             ReplacementEffect::GraveyardInstead {
                 what: GraveyardMover::This | GraveyardMover::ThisPermanent,
                 ..
             } => !in_hand && source == object,
+            ReplacementEffect::GraveyardInstead {
+                what: GraveyardMover::OwnedBy(owner),
+                ..
+            } => owner.includes(controller, face.owner),
             ReplacementEffect::GraveyardInstead {
                 what: GraveyardMover::Matching(predicate),
                 ..
@@ -2782,16 +2803,22 @@ impl Game {
                 Some(candidate)
             })
             .collect();
-        // CR 306.5b and 715.3a look at the face that will enter, including
-        // a face chosen by an earlier copy replacement.
+        // CR 306.5b, 715.3a and 702.63a look at the face that will enter,
+        // including a face chosen by an earlier copy replacement. Each
+        // instance of vanishing adds its own counters (CR 702.63b).
         if let Some(face) = self.battlefield_entry_face(object, entry) {
             let loyalty = face
                 .loyalty
                 .filter(|&n| n > 0 && face.types.is_planeswalker());
             let lore = face.is_saga().then_some(1);
+            let vanishing = face.statics.iter().filter_map(|ability| match ability {
+                StaticAbility::Vanishing(n) if *n > 0 => Some((CounterKind::Time, Some(*n as i32))),
+                _ => None,
+            });
             for (offset, (kind, count)) in
                 [(CounterKind::Loyalty, loyalty), (CounterKind::Lore, lore)]
                     .into_iter()
+                    .chain(vanishing)
                     .enumerate()
             {
                 if let Some(count) = count {
@@ -3193,7 +3220,7 @@ impl Game {
         let Ok(permanent_id) = self.lookup_current_permanent(target) else {
             return false;
         };
-        let Some(total) = self.state.change_counters(permanent_id, kind, delta) else {
+        let Some(total) = self.change_counter_total(permanent_id, kind, delta) else {
             return false;
         };
         if let Some(by) = by.filter(|_| delta > 0) {
@@ -3242,10 +3269,27 @@ impl Game {
             .as_ref()
             .map_or(0, |permanent| permanent.counter_count(kind));
         let after = self
-            .state
-            .change_counters(permanent_id, kind, -amount.max(0))
+            .change_counter_total(permanent_id, kind, -amount.max(0))
             .unwrap_or(before);
         before - after
+    }
+
+    /// Change `kind` counters on a permanent by `delta` and return the new
+    /// total, recording a removal that leaves none (CR 702.63a).
+    pub(crate) fn change_counter_total(
+        &mut self,
+        permanent_id: PermanentId,
+        kind: CounterKind,
+        delta: i32,
+    ) -> Option<i32> {
+        let total = self.state.change_counters(permanent_id, kind, delta)?;
+        if delta < 0 && total == 0 {
+            self.emit(GameEvent::LastCounterRemoved {
+                permanent: permanent_id,
+                kind,
+            });
+        }
+        Some(total)
     }
 
     pub(crate) fn change_counters(
