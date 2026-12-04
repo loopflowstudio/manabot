@@ -868,7 +868,7 @@ mod schedule_tests {
     fn own_turn_clock_counts_extra_turns_and_the_resumed_turn() {
         let mut turn = TurnState::new(PlayerId(1));
         assert_eq!([turn.own_turn_round(0), turn.own_turn_round(1)], [0, 1]);
-        turn.extra_turns.push(PlayerId(1));
+        turn.extra_turns.push(ExtraTurn::plain(PlayerId(1)));
         for expected in [[0, 2], [1, 2], [1, 3]] {
             finish_turn(&mut turn);
             assert_eq!([turn.own_turn_round(0), turn.own_turn_round(1)], expected);
@@ -894,7 +894,7 @@ mod schedule_tests {
     fn phase_segment_clock_counts_extra_turns_and_combats() {
         let mut turn = TurnState::new(PlayerId(0));
         let start = turn.phase_segments_completed;
-        turn.extra_turns.push(PlayerId(0));
+        turn.extra_turns.push(ExtraTurn::plain(PlayerId(0)));
         turn.additional_combats
             .push(AdditionalCombat { attackers: None });
         finish_turn(&mut turn);
