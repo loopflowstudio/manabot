@@ -1,235 +1,219 @@
-# MTG-671: Fix engine hang in coupled Delve mana payment search
+# MTG-737: Modernize Scene program Transformer and run 2×2 encoder × card_frames comparison on Blackwell
 
-## Outcome
+## Outcome ("Done when")
 
-Games with **Teval, Arbiter of Virtue** (or any Delve spell beside a static or
-graveyard-reading effect) no longer hang during priority castability checks.
-Both QA repros — seed 5048 decision 184 (>15 min, ~12 GB) and seed 5063
-decision 250 (>30 s, ~1.2 GB) — finish the step in milliseconds with the same
-legal actions and payment semantics. The hang is in the priority check after
-the declined block, not in combat.
+1. **Modernized Scene program Transformer in `manabot/backends/torch/scene_policy.py`:**
+   - Every `ScenePolicy(..., encoder="transformer")` encodes variable-length card and runtime programs (`len > 2`) with a 2-layer `ProgramBlock` stack using varlen jagged FlashAttention (`attend_jagged`), FP32 per-head `qk_rms_norm`, split-half FP32 RoPE (`theta=10000`), aligned head count matching `SceneConfig.heads`, and a final pre-pool `LayerNorm` (`program_norm`) before `pool_programs`.
+   - Padded length buckets (`ProgramBucket`, `ProgramTable.buckets`), stock `nn.TransformerEncoderLayer`, and additive sinusoidal PE (`ScenePolicy.frequencies`) are deleted.
+   - Existing GRU Scene checkpoints (`encoder="gru"`, including MTG-698 `card_frames=False/True` checkpoints) reopen and produce bit-identical scores; pre-modernization `encoder="transformer"` checkpoints are refused cleanly as `UnsupportedPolicy`.
+   - Collection-vs-learner parity passes before and after fused Adam for both `encoder in ("gru", "transformer")` × `card_frames in (False, True)` on CPU float32 (`atol=2e-6`) and CUDA BF16 (`atol=2e-3`), with zero nonfinite gradients or rejected steps.
+2. **Controlled 2×2 training on one shared Blackwell (`rp-pro6000-s8`, USD 20 cap):**
+   - All 8 runs — `{gru, transformer} × {card_frames=False, card_frames=True} × 2 seeds` — complete on the shared `rp-pro6000-s8` template under USD 20 total paid spend, with verified training health guards (`rejected_steps == 0`, `nonfinite_count == 0`, `behavior_log_ratio_selected_abs_max < 0.2`, `unreadable` rate `< 0.01`) and confirmed rental cleanup.
+3. **Replay-verified TLA + FDN zero-shot scoring (local CPU / `mini-r2`, USD 0):**
+   - All 4 arms (both seeds) are scored with zero failed Command replays across 64 deck-disjoint held-out TLA deals (`u200` early + endpoint equal-update & equal-time, H2H and vs `native-v4`, plus own `u50` sanity) and 64 held-out FDN zero-shot deals (`experiments/data/mtg540/pools-v1/corpus.json`).
+4. **Report, ledger, and architecture recommendation:**
+   - `experiments/reports/tla_scene_encoder_2x2.md` commits its pre-scoring hypothesis before any scored run and records full throughput (`s/upd`, `ms/row`, phase medians), 95% whole-deal bootstrap CIs, per-seed and pooled tables, and a clear architecture recommendation for `SceneConfig.encoder` and `SceneConfig.card_frames`.
+   - `experiments/ledger.tsv` records the resulting verdicts for the modernized program Transformer and `card_frames` interaction at scale. Any clear, guard-clean win updates the Scene default in the same PR; otherwise defaults stay unchanged and the verdict is recorded.
 
-## Root cause (verified by CPU sampling, both seeds 100% in one stack)
+## Acceptance check
 
-```text
-Game::priority_action_space -> castable_mana_value -> payable_spell_cost
-  -> can_pay_priced_spell -> payable_with_help_and_life -> PaymentModel::plan
-  -> CoupledPayment::plan -> CoupledSearch::visit <-> CoupledSearch::after
+**Local code + parity check (Pass 1):**
+```sh
+uv run --extra dev --extra artifacts --extra evaluation pytest \
+  tests/model/test_scene_programs.py \
+  tests/model/test_scene_checkpoint.py \
+  tests/training/test_scene_self_play.py \
+  tests/eval/test_tla_scene_object_stats.py \
+  tests/eval/test_tla_scene_encoder_2x2.py -q
+```
+Expected: all tests pass (including `encoder="transformer"` × `card_frames={False,True}` CPU float32 parity `<= 2e-6`, RoPE position sensitivity, jagged vs single-program equivalence, checkpoint round-trip & legacy GRU compatibility, and offline `etude check experiments/tla_scene_encoder_2x2.py`).
+
+**CUDA BF16 gate (Pass 2, run inside smoke setup on Blackwell):**
+```sh
+uv run --no-sync --with pytest==9.0.2 python -m pytest -qs \
+  tests/training/test_scene_self_play.py \
+  -k 'train_mode_collection_and_learner_agree and cuda'
+```
+Expected: all 4 parametrized cases (`{gru, transformer} × {card_frames=False, True}`) pass before and after fused Adam at `atol=2e-3`, with zero nonfinite values.
+
+**Demo:**
+```sh
+uv run etude check experiments/tla_scene_encoder_2x2.py
+uv run etude report experiments/tla_scene_encoder_2x2.py --source r2://manabot/jobs --open
+```
+Expected: offline check validates the smoke + 4×2 training jobs and evaluation schedule; report displays the 2×2 training curves (`PERF` + `ML` + Scene module norms), TLA held-out scores (`u200`, equal-update, equal-time), and FDN zero-shot scores, matching `experiments/reports/tla_scene_encoder_2x2.md`.
+
+## Source of truth
+
+- **Program token layout:** `JaggedPrograms` and `ProgramTable` in `manabot/scene/input.py`.
+- **Program encoder & attention dispatch:** `ProgramBlock`, `apply_rope`, `attend_packed`, and `ScenePolicy` in `manabot/backends/torch/scene_policy.py` (reusing `qk_rms_norm` from `manabot/backends/torch/object_attention.py` and `attend_jagged` from `manabot/backends/torch/live_tokens.py`).
+- **Config & checkpoint contract:** `SceneConfig` (`manabot/scene/config.py`) and `scene_architecture` / `read_scene_checkpoint` (`manabot/scene/checkpoint.py`).
+- **2×2 experiment & evidence:** `experiments/tla_scene_encoder_2x2.py`, `experiments/reports/tla_scene_encoder_2x2.md`, and `experiments/ledger.tsv`.
+
+## Architecture design (verified against codebase)
+
+### 1. Jagged program preparation (`manabot/scene/input.py`)
+
+Replace `ProgramBucket` and `ProgramTable.buckets` with:
+
+```python
+class JaggedPrograms[A](NamedTuple):
+    # Packed long programs (len > 2) in program order for varlen SDPA + RoPE.
+    gather: A              # int64[N]: indices into flat token table
+    offsets: A             # int64[K + 1]: cumulative token counts [0, L_0, ..., N]
+    positions: A           # int64[N]: per-program token positions [0..L_i-1, ...]
+    lengths: tuple[int, ...]  # host metadata (L_0, ..., L_{K-1}); never on device
 ```
 
-1. `BoardArithmeticProfile::add_static` (`managym/src/flow/mana/profile.rs`)
-   has a wildcard `_ =>` arm setting `stateful_statics` and `writes_non_pt` for
-   every unlisted static (Teval's `SpellsHave`, Spirit Token's
-   `BlockRestriction`, The Lion-Turtle's `Restriction`). `stateful_delve()` is
-   `stateful_abilities || stateful_statics || stateful_triggers` — it never
-   asks whether anything reads the graveyard. `writes_non_pt` makes
-   `sensitive_tap()` true, so every basic land is `Sensitive`.
-2. `CoupledSearch` dedups equivalent sources only for `Invariant` sources while
-   funding (`invariant_tried`, `coupled.rs` ~752), and graveyard cards have no
-   equivalence at all (`pay_helped`). Result: `2^L × Σ C(G, ≤generic)` states,
-   each failed `CoupledMemoKey` cloning permanents/effects/zones.
-   - Seed 5063: 11 lands, 8 graveyard, Southern Air Temple `{3}{W}` → 190,464 states.
-   - Seed 5048: 11–12 lands, 10 graveyard, Felidar Sovereign `{4}{W}{W}` → ~0.8–1.6M states.
+- `ProgramTable.jagged: JaggedPrograms[A] | None` is populated when `encoder == "transformer"` and at least one program has `len(text) > 2`; otherwise `None`.
+- Every long program has `len(text) >= 3 >= 1`, satisfying `attend_jagged`'s `min_seqlen=1` invariant strictly.
+- `max(lengths)` supplies `attend_jagged`'s static `max_length` from host metadata with zero CUDA scalar syncs (matching `manabot/AGENTS.md` jagged attention rule).
+- Verified `manabot/backends/torch/arrays.py` (`array_fields`, `_replace_arrays`, `_transfer_fields`): because `JaggedPrograms` is a `NamedTuple`, `gather`, `offsets`, and `positions` are automatically batched into the single pinned `int64` H2D copy, while `lengths: tuple[int, ...]` remains untouched on host.
+- `ProgramBucket` and `ProgramTable.buckets` are removed completely.
 
-## Design (revised after concept review, `.lf/scratch/concept-review.html`)
+### 2. Shared packed attention, RoPE, and `ProgramBlock` (`manabot/backends/torch/scene_policy.py`)
 
-One read set, one static classifier, one source equivalence.
+- **`attend_packed(q, k, v, offsets, lengths) -> Tensor`**: extracted from `SceneBlock.forward` and shared by `SceneBlock` and `ProgramBlock`:
+  - `len(lengths) == 1`: single-sequence `F.scaled_dot_product_attention` (avoids nested tensor overhead).
+  - `q.device.type == "mps"`: split by `lengths` and concatenate per-sequence `F.scaled_dot_product_attention` (jagged SDPA unavailable on MPS).
+  - Otherwise (CUDA / CPU, `len(lengths) > 1`): `attend_jagged(q, k, v, offsets, max(lengths))`.
+- **FP32 RoPE (`apply_rope(q, k, cos, sin)`)**:
+  - `ScenePolicy` registers non-persistent `rope_frequencies` (`10000.0 ** (-torch.arange(0, head_dim, 2, dtype=torch.float32) / head_dim)`) when `encoder == "transformer"` (head_dim = `width // heads`).
+  - Once per `encode_program_tokens` call: `angles = jagged.positions[:, None].float() * self.rope_frequencies`, `cos, sin = angles.cos()[:, None, :], angles.sin()[:, None, :]` (shape `[N, 1, head_dim // 2]`, float32).
+  - `apply_rope` rotates split-half pairs (`q.float().chunk(2, dim=-1)`) in FP32 and casts back to `q.dtype` (`bfloat16` under BF16 autocast, matching `v.dtype` for fused FlashAttention).
+- **`ProgramBlock(width, heads)`** (2 layers in `self.transformer`):
+  - `self.heads = heads` (aligned to `SceneConfig.heads`, replacing hardcoded `4`).
+  - Pre-norm attention: `self.attention_norm = nn.LayerNorm(width)`, `self.qkv = nn.Linear(width, 3 * width)` (`xavier_uniform_` weight, zero bias), `self.output = nn.Linear(width, width)` (zero bias).
+  - Forward: `q, k, v` -> `qk_rms_norm(q, k, 1.3)` (FP32 RMSNorm from `object_attention.py`) -> `apply_rope(q, k, cos, sin)` -> `attend_packed(q, k, v, offsets, lengths)` -> `x = x + self.output(attn.reshape_as(x))`.
+  - Pre-norm FFN: `self.mlp_norm = nn.LayerNorm(width)`, `self.mlp = nn.Sequential(layer_init(nn.Linear(width, 2 * width)), nn.ReLU(), layer_init(nn.Linear(2 * width, width)))` -> `x = x + self.mlp(self.mlp_norm(x))`.
+  - **Choice made for review:** FFN width `2 * width` (matching prior program Transformer ratio and keeping card-bank encoding latency and parameter count close to GRU; passed over `4 * width` / `heads * width`).
+- **Final pre-pool LayerNorm & BF16 residual stream**:
+  - `self.program_norm = nn.LayerNorm(width) if encoder == "transformer" else None`.
+  - Under BF16 autocast, `tokens = self.words(...) + self.number(...)` is float32, residual stream stays float32 (matching `SceneBlock`), matmuls and `attend_jagged` run in bfloat16, and `states = tokens.index_copy(0, jagged.gather, hidden.to(tokens.dtype))` writes normalized states back before `pool_programs`.
+  - When `encoder == "gru"`, `self.transformer` is empty and `self.program_norm` is `None`, so GRU `state_dict` keys and parameters are unchanged.
 
-1. **Graveyard is a `StateReads` slice** (`managym/src/flow/layers.rs`). Add
-   `GraveyardReads { any, fields: u16, mana_value, arrival }` as
-   `StateReads.graveyard`, filled by the same `ReadSet` walk for mana
-   abilities (including suffix effects) and layer plans: `Zone`/
-   `TargetPlayersZone`/`ZoneMatching`/`Matching` over Graveyard|Exile (merging
-   predicate fields), `EffectValue::Objects{in_zone}`/`Property` over those
-   zones, `Condition::AnyGraveyardAtLeast`, `ObjectsShareColor` over those zones.
-2. **One static classifier** (`profile.rs`). A function from one
-   `StaticAbility` to what it can write for payment — nothing; P/T or
-   non-haste keyword; types/control/abilities/haste; life or damage rules —
-   as an exhaustive match (no wildcard), plus the static's graveyard reads.
-   `add_static` folds it in. `independent_tap_pips` and
-   `fixed_waterbend_sources` (`coupled.rs` 158, 254) keep their own scope (raw
-   printed statics on both seats, inactive included) but ask the same function
-   and delete their private lists; their stricter rules are phrased as
-   "writes nothing a mana ability reads", not a named keyword.
-   - `stateful_delve() = reads.graveyard.any`.
-   - `sensitive_tap() = stateful_triggers || writes_non_pt` (unchanged formula,
-     now fed by the exact classifier).
-   - `stateful_statics` is deleted; `activation_mutates` asks the slices it
-     means (`reads.life`, `reads.graveyard`).
-3. **Interchangeable things are one choice** (`coupled.rs`, `help.rs`).
-   - Widen the existing `invariant_tried` check to every source the search
-     branches on: `PurposeProjection::sources_equivalent` plus facts a reader
-     could tell apart (tapped, summoning sick, counters, attachments, effects
-     naming the object). No parallel equality tuple.
-   - `GraveyardCardKey`: project a graveyard card onto
-     `profile.reads.graveyard` (fields, mana value, arrival); `pay_helped`
-     branches once per class; `delve_payment_objects` caches its answer per class.
-4. **Walker guard** (cards crate test). For every defined card, if a static or
-   mana ability mentions Graveyard or Exile anywhere in its serialized
-   definition, the walker reports `graveyard.any`. Catches new
-   `Condition`/`EffectValue`/`ObjectSelector` variants that fall through
-   `ReadSet`'s silent `_ => {}` arms and would make a coupled board pure.
+### 3. Config validation & checkpoint contract (`manabot/scene/config.py`, `manabot/scene/checkpoint.py`)
 
-### Choices made for review (headless; recommended direction taken)
+- `SceneConfig.__post_init__`: when `self.encoder == "transformer"`, require `(self.width // self.heads) % 2 == 0` (even head width for RoPE). Training jobs additionally call `validate_training_model` to enforce `head_width % 8 == 0` for CUDA BF16 FlashAttention.
+- `scene_architecture(model)`:
+  - When `model.encoder != "transformer"`: unchanged dict (guarantees zero breakage for existing MTG-698 / MTG-609 GRU checkpoints).
+  - When `model.encoder == "transformer"`: adds `"program_encoder": "rope_qk_norm"`.
+- `read_scene_checkpoint`: if `model.encoder == "transformer"` and `architecture.get("program_encoder") != "rope_qk_norm"`, raise `UnsupportedPolicy` with `written_at(record)` before parameter loading.
 
-- **One read set (review Q1 → 1a).** Teval + Theorix Metamage runs a coupled
-  search bounded by generic + 1 states instead of staying on the pure solver.
-  *Passed over:* the earlier plan's `direct_`/`characteristic_graveyard_reads`
-  split with a chain rule — two fields and a soundness argument to save ~5
-  states. Revisit only if `bench_steps` shows the coupled check on the 5048 board.
-- **Dedup over `writes_mana_taps`.** *Passed over:* a hand list of 14
-  modification kinds marking lands invariant; a wrong entry changes legality,
-  while a source wrongly judged distinct only costs a branch.
-- **No node cap / timeout / delve shortfall heuristic** — they risk false
-  negatives or still hang on coupled boards.
-- **CR 601.2g/h payment order (review Q2 → 2a).** Leave the interleaved payment
-  decision alone; changing it moves action spaces, replay digests and
-  Academy's payment panel. Recorded in `questions.md` for a person.
+## 2×2 Experiment design (`experiments/tla_scene_encoder_2x2.py`)
 
-## Review targets
+### Scale and training recipe (choices made for review)
 
-All met. The concept review of `d27617e34` (`.lf/scratch/concept-review.html`)
-confirmed the pass 3 targets: the guard asks `BoardArithmeticProfile::for_static`
-(`None` = settled, skipped), `static_reads` lost its guard-only arms, granted
-statics merge `payment_reads`, and the guard plus pure Delve regression pass on
-HEAD. Nothing is left for this Task to change; the next step is ship review.
+- **Architecture size:** `w160l8` (`width=160, heads=5 (5×32), depth=8`, matching `tla-v2` and `ScenePolicy`'s default width/depth) — exercises non-4 aligned heads (`5×32`, impossible at `w64l2` where `heads=4`) and tests `encoder × card_frames` at real scale. *(Passed over: `w64l2`, which does not exercise non-4 heads and plateaued at ~17% vs `native-v4` in MTG-698.)*
+- **Training population:** `tla_trophy.playable("train")` (7,859 closed-decklist `pools-v2` train pools, matching standing `tla-v3`, staged via `corpus_input()`), strictly disjoint from `pools-v2` `"held_out"`. *(Passed over: 134-deck `frontier.corpus()`, which risks deck memorization at `w160l8`.)*
+- **Learning & rollout settings (identical across all 4 arms):**
+  - `DampedPolicyLearning` with `tla-v3` proven stabilizers: `logit_z_loss=1e-4`, `tau_scale=0.1`, `advantage_quantile=0.75`, `min_advantage=0.01`, `epochs=1`, `IterationSchedule(steps=2000, reference_steps=10_000)`, `ema=0.999`.
+  - Precision: `bf16` on CUDA (`float32` on CPU smoke), fused Adam.
+  - Rollout & chunking: `streams=32`, `transitions=64`, `batch_closure="complete-games"`, `collection_rows=32`, `learner_rows=64`, `minibatch_rows=64`, `workers=2`, `threads=1` (`OMP_NUM_THREADS=1`, `MKL_NUM_THREADS=1` — matches `rp-pro6000-s8`'s 16 vCPUs / 8 slots with zero CPU oversubscription), `unreadable_threshold=0.01`, `combat_probe_every=0`.
+  - Target: `updates=400`, `checkpoint_every=50`, `checkpoint_weights="raw"`, seeds `(73701, 73702)`.
+  - **Smoke-gated budget guard:** Pass 2 runs a 10-update Blackwell smoke (`tf-frames-smoke` + `gru-frames-smoke`, or `tf-frames-smoke` + parity pytest) measuring actual `s/upd`, VRAM, and RSS. If projected 8-run total spend on `rp-pro6000-s8` ($2.69/hr all-in) at `u400` exceeds `$15` (leaving `$5` margin under the `$20` cap), widen `minibatch_rows=128, learner_rows=128` or tighten `streams=16` / `updates=300` (keeping `u200` + endpoint) *before* committing the frozen pre-scoring report and launching the 8-run 2×2.
 
-## Passes
+### 4 arms × 2 seeds = 8 runs on `rp-pro6000-s8`
 
-1. **Done in `f006ecb84`** — Track graveyard/exile reads and share the static payment classifier.
-2. **Done in `a9ecb79a8`** — Group equivalent coupled branches, check the catalog, and verify both replays.
-3. **Done in `d27617e34`** — Route granted statics and the catalog guard through the payment classifier.
+| Job name | `encoder` | `card_frames` | Seeds |
+| --- | --- | --- | --- |
+| `gru-base` | `"gru"` | `False` | `73701, 73702` |
+| `gru-frames` | `"gru"` | `True` | `73701, 73702` |
+| `tf-base` | `"transformer"` | `False` | `73701, 73702` |
+| `tf-frames` | `"transformer"` | `True` | `73701, 73702` |
 
-## Pass 1 evidence
+- Queued onto the existing shared **`rp-pro6000-s8`** template (verified live via `etude ondemands`: NVIDIA RTX PRO 6000 Blackwell, 16 vCPUs, 64 GB RAM, 95 GiB VRAM, 8 slots, `<$2.75/hr`; never create a bespoke per-Task template).
+- Experiment limit set via `uv run etude limit set tla_scene_encoder_2x2 --max-usd 20`.
 
-Started at `46012558b3f76d1b2dfb082df31246014cedd909`. The 46 manual payment
-tests passed, including pure Delve castability with Teval, Spirit Token and
-Ovika, the exile-only cache regression, and the existing tap-before-Delve
-ordering. The suite took 0.05 s after building. The diff verifier passed in
-511.918 s, including 2,528 Rust tests and 218 Python tests. The verifier
-writes the latest pass to `.cache/verify-plan.json`.
+### Scoring matrix (local CPU / `mini-r2`, USD 0, float32, Command replay-verified)
 
-The debug Python replays produced the same recorded offer and choice
-fingerprints as the pre-change extension through the reported decisions.
+- **TLA held-out panel:** 64 deck-disjoint `pools-v2` held-out deals (`tla_scene_object_stats.PANEL`, verified against `corpus_input().sha256`; 4 crossed legs/deal = 256 games/seed, 512 pooled).
+  - **Early (`u200`):** 4 arms vs `native-v4` + 4 primary 2×2 H2H edges (`tf-base vs gru-base`, `tf-frames vs gru-frames`, `gru-frames vs gru-base`, `tf-frames vs tf-base`).
+  - **Endpoint — equal-update:** 4 arms vs `native-v4` + all 6 pairwise H2H matchups among the 4 arms + each arm endpoint vs own `u50` (first 16 deals).
+  - **Endpoint — equal-time:** 4 primary 2×2 H2H edges + diagonal `tf-frames vs gru-base`, pairing checkpoints via `checkpoint_at_time(checkpoints, min(t_a, t_b))` (reusing equal-update matches when both select endpoint; reporting remaining seconds and co-tenancy).
+- **FDN zero-shot panel:** 64 deals from the first 128 playable held-out pools in `experiments/data/mtg540/pools-v1/corpus.json` (`FDN_CORPUS_SHA256 = e82e522f...`), 4 crossed legs/deal = 256 games/seed, 512 pooled.
+  - **Endpoint:** 4 arms vs `native-v4` + 4 primary 2×2 H2H edges + diagonal `tf-frames vs gru-base`.
+  - *(Note: `experiments/data/mtg409/pools-v2/corpus.json` and `experiments/data/mtg540/pools-v1/corpus.json` are absent in this fresh worktree and verified in `experiments/data.manifest.json`; fetch locally with `manabot.data` before local eval.)*
+- **Statistics:** 95% CIs via 2,000 whole-deal bootstrap resamples (`seed=73792001`, shared deal indices across seeds), draws = 0.5, invalid/replay-failed games counted separately.
+- **Training health report (`report()`):** Uses `PERF` + `ML` (putting stability counters, losses, gradient norm, relative parameter change, and behavior log-ratio in the overview) followed by a compact Scene module-norm group (`gru`, `transformer`, `program_norm`, `blocks`, `words`, `score`, `value`) after the core panels so readers can trace any instability to program encoder vs board trunk.
 
-| Seed | Formerly stuck decision | Step time | Completed game |
-| --- | ---: | ---: | ---: |
-| 5048 | 184 | 609 ms | 8.030 s over 240 decisions |
-| 5063 | 250 | 5.5 ms | 0.576 s over 257 decisions |
+### Pre-scoring hypothesis (committed before scoring in `experiments/reports/tla_scene_encoder_2x2.md`)
 
-Seed 5048 also completed in 6.953 s before the projection fields were
-expanded. One repeat after verification reached the 10 s wall timeout.
-The final successful run used 7.110 CPU seconds and took 1.019 s at
-decision 191, so the equivalence pass still has a measurable workload.
+- **Question:** At `w160l8` on Blackwell BF16, how do the modernized program Transformer (`attend_jagged`, `qk_rms_norm`, aligned `5×32` heads, RoPE, final `LayerNorm`) and `card_frames` affect playing strength on held-out TLA (`u200` and endpoint, equal-update and equal-time), zero-shot FDN transfer, and training throughput?
+- **Expectations:** (1) Modernized Transformer matches or approaches GRU throughput (~1.0–1.2× `s/upd` and `ms/row`), removing the stock padded Transformer's ~1.3–1.5× penalty; (2) Modernized Transformer outperforms GRU on held-out TLA and zero-shot FDN via bidirectional RoPE attention over card ASTs; (3) `card_frames=True` accelerates early TLA learning (`u200`), with possible interaction with encoder capacity by endpoint.
+- **Strongest confounds:** Two training seeds per arm (±3–5 pp seed variance); shared 8-slot co-tenancy can vary `training_seconds` if sibling runs finish earlier (mitigated by reporting equal-update, equal-time with unused seconds, and warm per-row phase medians); FDN binds a few unseen normalized word keys to zero embeddings identically across arms.
+- **Cost cap:** USD 20 paid total.
 
-The replay script is at `/tmp/mtg-671.ZgVf3U/replay.py` on this machine.
-In seed 5048's deck, `The Theorist, Jace Beleren` is one card name.
+## Affected surfaces and consumers
 
-## Pass 2 evidence
+- `manabot/scene/input.py` — `ProgramBucket` removed; `JaggedPrograms` added; `ProgramTable` updated.
+- `manabot/scene/config.py` — even head-width validation for `encoder == "transformer"`.
+- `manabot/scene/checkpoint.py` — `scene_architecture` adds `"program_encoder": "rope_qk_norm"` only for `encoder == "transformer"`; `read_scene_checkpoint` rejects pre-modernization transformer checkpoints with `UnsupportedPolicy`.
+- `manabot/backends/torch/scene_policy.py` — `attend_packed`, `apply_rope`, `ProgramBlock`, `program_norm`, `rope_frequencies`; removes `nn.TransformerEncoderLayer`, sinusoidal `frequencies`, and bucket loop.
+- `experiments/scene_mode_binding.py` — consumer of `ScenePolicy(encoder="transformer")`; continues working without API changes (verify with `--fixture`).
+- `experiments/tla_scene_encoder_2x2.py` & `experiments/reports/tla_scene_encoder_2x2.md` — new 2×2 experiment module and report.
+- `experiments/ledger.tsv` — append verdicts after scoring.
+- Tests: `tests/model/test_scene_programs.py`, `tests/model/test_scene_checkpoint.py`, `tests/training/test_scene_self_play.py`, plus new `tests/eval/test_tla_scene_encoder_2x2.py`.
 
-Started at `3ccdf29914bd3c1d97a1541723cfafa0ef2d6aa7`. All 107 targeted
-payment tests passed in 0.92 s after the debug build, including the
-catalog walker guard. The guard runs against the cards catalog from the
-engine crate so it can call the private walker. The count-only Delve
-fixture searched five states for four generic pips. Both ordering
-regressions and the filtered graveyard regression passed. The
-ten-Forest rejection visited 155 states, down from 207, and its
-14-mana control remained payable. The card crate check passed in 11.91 s.
+## Absent and error states
 
-The pass-scoped diff verifier rebuilt the dev extension and passed in
-337.257 s with 2,527 Rust tests and 224 Python tests. The receipt is
-`.cache/verify-plan.json`.
+- **No long programs (`len(text) <= 2` for all programs in batch):** `table.jagged` is `None`; `encode_program_tokens` returns raw `tokens` unchanged (matching `table.gru_gather is None`).
+- **Single long program (`len(jagged.lengths) == 1`):** `attend_packed` uses standard SDPA without jagged nested tensor construction; verified numerically equal to multi-program jagged batch.
+- **MPS device:** `attend_packed` uses per-program split SDPA (since nested jagged SDPA is unavailable on MPS).
+- **Odd head width with `encoder="transformer"`:** `SceneConfig.__post_init__` raises `ValueError`.
+- **Pre-modernization transformer checkpoint:** `read_scene_checkpoint` raises `UnsupportedPolicy` citing the writing revision.
+- **Unadmitted program words on FDN zero-shot:** existing `rebind_embeddings` binds unseen normalized word keys to zero vectors identically across all 4 arms; report counts affected printings and keys.
+- **Incomplete or replay-failed deal:** withheld from primary score and reported separately.
 
-| Seed | Formerly stuck decision | Step time | Completed game |
-| --- | ---: | ---: | ---: |
-| 5048 | 184 | 8.712 ms | 0.613 s over 240 decisions |
-| 5063 | 250 | 5.552 ms | 0.492 s over 257 decisions |
+## Operational boundary
 
-Both offer-and-choice fingerprints matched pass 1 through the reported
-decisions. Seed 5063 also matched through game completion. The extra
-full-game baseline comparison for seed 5048 reached its 10 s timeout.
-The replay logs are in `/tmp/mtg-671.ZgVf3U/` on this machine. The
-release Engine Budget check runs in CI.
+- **Blackwell (`rp-pro6000-s8`, 16 vCPU, 64 GB RAM, 95 GiB VRAM, 8 slots):** per-slot ceiling ≤ 8 GB host RAM, ≤ 11 GiB VRAM, `workers=2, threads=1`.
+- **Paid budget:** strict USD 20 cap across smoke + 8 runs (`etude limit set tla_scene_encoder_2x2 --max-usd 20`).
+- **Local M4 Max / `mini-r2` scoring:** CPU float32 only (`USD 0`), peak RSS bounded well below 1/8 RAM free (~2–4 GiB across 4 eval workers); never run full-size training locally.
+- **Numerical parity:** CPU float32 `atol=2e-6`, CUDA BF16 `atol=2e-3` (accommodating standard BF16 rounding; zero NaN/Inf/rejected steps).
 
-## Pass 3 evidence
+## Security and privacy
 
-Started at `a8968c0233da38f7ac8a2a0443556192478d72a9`. The 51 focused Rust
-tests passed in 0.511 s after the debug build. The catalog guard found every
-graveyard and exile dependency it checks. The pure Delve regression exercised
-both printed and granted graveyard-dependent Flash rules.
-
-The pass-scoped diff verifier rebuilt the dev extension and passed in
-370.295 s with 2,527 Rust tests and 224 Python tests. The receipt is
-`.cache/verify-plan.json`.
-
-| Seed | Formerly stuck decision | Step time | Completed game |
-| --- | ---: | ---: | ---: |
-| 5048 | 184 | 8.587 ms | 0.567 s over 240 decisions |
-| 5063 | 250 | 5.393 ms | 0.471 s over 257 decisions |
-
-Both offer-and-choice fingerprints matched the original prefixes and the
-pass 2 full-game fingerprints. Replay logs are at
-`/tmp/mtg-671.ZgVf3U/pass-3-replay-{5048,5063}.txt`.
-
-## Compression checks
-
-All 52 focused debug tests passed in 0.452 s. The count-only Teval and
-Theorix fixture still visits five states for four generic mana. The manual
-payment tests cover individual Delve offers and payment order. The catalog
-guard now reads registered faces and inset spells. The source-class cache
-test covers the shared comparison for restricted mana.
-
-## Deferred findings
-
-- **CR 601.2g/h payment order** (review Q2) — File Task only if a person picks
-  2b: following rule order removes delve-vs-mana coupling but changes the
-  payment action space, replay digests and Academy. Not this Task.
-- **`CoupledMemoKey` stores whole permanent/zone vectors** — Drop: with
-  branching bounded by classes the memo is small.
-- **Exhaustive `ReadSet` matches** — Drop for now: the catalog guard covers
-  existing cards; making all three walker matches exhaustive is much larger.
-
-- **Theorix-only boards still run a small coupled search** — Drop unless CI's
-  Engine Budget `bench_steps` moves: decision 184 on seed 5048 takes 19 ms in
-  debug against 5 ms for a pure board. The smaller fix then: drop reads for
-  statics that write only P/T or non-haste keywords when no mana ability or tap
-  predicate reads those fields.
-- **`GraveyardCardKey` maps field bits by hand** — Drop: no unmapped bit exists;
-  a card batch adding a `GraveyardReads` field bit adds the key field with it.
-- **`with_card_power_reads` scans graveyards and exiles per state** — Drop:
-  only when a reader inspects power; no catalog board shown to need a cache.
-- **`GraveyardReads::changed` fills only `any`** — Drop: follows from the slice
-  living in `StateReads`, as asked.
-
-- **Grant arms in the layer walker** (review "one walker, two questions") —
-  Drop: `ReadSet::modification`'s `GrantActivated`/`GrantStatic` arms put the
-  granted rule's reads into the granting layer node, so it refreshes on
-  graveyard/exile moves; moving them into `profile.rs` deletes
-  `payment_reads` (~12 lines). Cannot change an offer; take it if layer
-  refresh profiling ever lists grant nodes.
-- **`GrantStatic(_)` always sets `writes_non_pt`** (review note 1) — Drop:
-  even a dismissed granted static makes lands sensitive. Only costs branches
-  that equivalence already shares; does not make a board coupled.
-- **"Settled before payment" is unchecked per variant** (review note 2) — Drop:
-  the guard cannot catch a dismissed kind that affects payment. First suspects
-  if a card makes them graveyard-conditional: `TriggersAdditionalTime`,
-  `SpendAnyManaToCast`. No catalog card does today.
+- No auth, credential, telemetry, untrusted-input, or deployment surface changes. RunPod/R2 credentials stay in Etude's server environment; no secrets in code, configs, or reports. `lf security-review` is not required.
 
 ## Exclusions
 
-- General solver redesign for arbitrary non-Delve coupled boards.
-- `waterbend_shortfall` behavior.
+- No changes to v11 `ActorCritic`, `decision_memory.py` transformer, `separate-gru`, `torch.compile`, or Rust `managym` engine code.
+- No bespoke per-Task Etude on-demand template (uses existing shared `rp-pro6000-s8`).
+- No Scene-vs-v11 recipe promotion in this Task (only Scene's own `encoder` / `card_frames` defaults if clearly warranted).
 
-## QA
+## What goes
 
-The release build failed the `DerivedCache` size ceiling. The ninth `Revisions`
-counter makes it 112 bytes, and the ceiling is now 112 in both profiles. Debug
-replays at HEAD match the pass-3 fingerprints. A 600-game release sweep over
-seeds 5000–5099 had a worst step of 1.8 s on a Teval-centric deck. Main timed
-out after a step longer than 76 s. Unpayable spells on Teval boards still run
-the whole coupled search: see `.lf/scratch/qa.page.html`, "Still wrong".
+- `ProgramBucket` and `ProgramTable.buckets` in `manabot/scene/input.py`, plus the power-of-2 bucketing loop in `ProgramRanges.table`.
+- Stock `nn.TransformerEncoderLayer`, additive sinusoidal `ScenePolicy.frequencies`, and the bucket loop in `manabot/backends/torch/scene_policy.py`.
+- Direct `.linear1` / `.linear2` and `table.buckets` assertions in `tests/model/test_scene_programs.py` (replaced by `ProgramBlock` MLP and `table.jagged` checks).
+- Old MTG-671 scratch plan content replaced by this MTG-737 plan.
+- **Must survive:** all existing GRU checkpoints and tests (`card_frames=False/True`), `SceneInference` printing cache contract, `experiments/tla_scene_object_stats.py` and its tests, `experiments/scene_mode_binding.py`, and all public API snapshots (`scripts/public_api.py check`).
 
-After syncing with main for publication, all 51 focused Rust tests passed on
-`c5255fe3c`, and the CPython 3.13 release wheel built. Both reported decisions
-returned in under 1 ms using that wheel. The replay trace fingerprints match
-the original prefixes and the pass 3 full-game traces.
+## Passes
+
+### Pass 1: Modernized program Transformer, jagged input, checkpoint contract, and local verification
+- *Goal (de-risks core mechanism first):* Implement `JaggedPrograms`, `attend_packed`, `apply_rope`, `ProgramBlock`, `program_norm`, `SceneConfig` validation, and `scene_architecture` versioning; delete `ProgramBucket`, sinusoidal PE, and `nn.TransformerEncoderLayer`.
+- *Tests & checks:*
+  - Update `tests/model/test_scene_programs.py`: verify `table.jagged`, single-program vs multi-program jagged parity, RoPE position sensitivity (swapping token order changes pooled span output even for identical token multisets), `qk_rms_norm` + `program_norm` active gradients, and `SceneInference` cache refresh.
+  - Update `tests/model/test_scene_checkpoint.py`: parametrize over `encoder in ("gru", "transformer")` × `card_frames`, verify legacy GRU checkpoint compatibility and `UnsupportedPolicy` on legacy transformer architecture receipt.
+  - Update `tests/training/test_scene_self_play.py`: parametrize `test_train_mode_collection_and_learner_agree_before_and_after_update` over `encoder in ("gru", "transformer")` × `card_frames in (False, True)` (CPU float32 `atol=2e-6`, CUDA BF16 `atol=2e-3`).
+  - Run `uv run python scripts/public_api.py check`, `experiments/scene_mode_binding.py --arm baseline --seed 609 --fixture`, and measure local CPU `w160l8` 1-deal eval timing to confirm eval wall time on `mini-r2`.
+- *What it proves:* Architecture, RoPE, jagged SDPA, gradient flow, checkpoint compatibility, and CPU float32 parity all work cleanly before spending any GPU dollars.
+
+### Pass 2: Experiment declaration, pre-scoring report, and Blackwell CUDA BF16 parity + throughput smoke
+- *Goal (de-risks GPU parity, FlashAttention dispatch, and $20 budget):* Write `experiments/tla_scene_encoder_2x2.py`, offline schedule/config unit tests (`tests/eval/test_tla_scene_encoder_2x2.py`), and the pre-scoring opening of `experiments/reports/tla_scene_encoder_2x2.md`.
+- Run `uv run etude check experiments/tla_scene_encoder_2x2.py` and local CPU smoke (`etude train` 1 update + 1-deal replay).
+- Commit and run a 10-update CUDA BF16 smoke on Blackwell whose setup runs `tests/training/test_scene_self_play.py -k 'train_mode_collection_and_learner_agree and cuda'` (all 4 encoder × card_frames cases) and logs `s/upd`, `ms/row`, VRAM, and RSS for `tf-frames` and `gru-frames` at `w160l8`.
+- Verify 1-deal Command replay of the CUDA smoke checkpoints; confirm projected 8-run cost fits safely under USD 20 (adjust `updates`/`minibatch_rows`/`streams` if projected > $15 and commit the final frozen pre-scoring hypothesis before Pass 3).
+
+### Pass 3: Controlled 2×2 training on shared `rp-pro6000-s8`
+- Set `etude limit set tla_scene_encoder_2x2 --max-usd 20` and queue all 8 runs (`{gru, transformer} × {False, True} × {73701, 73702}`) onto `rp-pro6000-s8`.
+- Monitor via `etude status` / `etude wait` until all 8 runs finish and rentals are confirmed deleted.
+- Extract active `training_seconds`, warm phase medians (`ms/row`, `s/upd`), peak VRAM/RSS, unreadable counts, numerical guards, and checkpoint SHA-256 pins (`u50`, `u200`, equal-time, endpoint).
+
+### Pass 4: Local CPU / `mini-r2` TLA + FDN scoring, report, ledger, and default decision
+- Fetch `experiments/data/mtg409/pools-v2/corpus.json` and `experiments/data/mtg540/pools-v1/corpus.json` via `manabot.data` if absent locally.
+- Run Etude evaluation on local CPU / `mini-r2` (USD 0, float32, Command replay-verified) for TLA (`u200`, equal-update endpoint, equal-time endpoint, own `u50`) and FDN zero-shot (64 deals).
+- Compute per-seed and pooled scores with 95% whole-deal bootstrap CIs (`2,000` resamples, seed `73792001`), verify zero failed replays, and complete `experiments/reports/tla_scene_encoder_2x2.md` with throughput, strength, and clear architecture recommendations.
+- Update `experiments/ledger.tsv` and, if evidence supports promoting `encoder` or `card_frames` as Scene's default, apply the default change and re-run targeted tests.

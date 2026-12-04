@@ -1,29 +1,7 @@
-# MTG-671 open questions
+# MTG-737 open choices (made for review in headless kickoff)
 
-- **CR 601.2g/h payment order (needs a person).** The engine offers one interleaved
-  payment decision and withholds a delve exile until a graveyard-reading mana ability
-  is tapped. Following the rules' order (activate mana abilities, then pay) would remove
-  delve-vs-mana coupling but changes the payment action space, replay digests and
-  Academy's payment panel. Taken: leave as is (2a). Alternative: file a Task to study it.
-- **One read set vs. direct/characteristic split (reversible).** Taken: one read set;
-  Teval + Theorix runs a ≤ generic+1 state coupled search. Revisit if `bench_steps` shows it.
-
-- The shared read slice uses a graveyard-and-exile revision so an exile-only
-  zone move refreshes a layer that counts exiled cards.
-- The catalog guard checks registered definitions and their inset spells.
-  Catalog registration supplies the back faces, meld results, tokens and emblems.
-- The ten-Forest regression treats 155 visited states as an upper bound so a
-  cheaper search can pass. Its payable and unpayable controls cover legality.
-- The classifier returns `None` for settled statics. A retained static may
-  have an empty read set, so the catalog guard still checks it.
-
-## MTG-685 sync
-
-Main retains the shared scratch paths for MTG-671. The MTG-685 plan and tour
-are archived in `.lf/scratch/mtg-685-review` alongside its earlier reviews.
-
-## MTG-703 sync
-
-The Academy fixtures use main's recorded commands, which match the Hobbit
-branch's commands. The combined catalog gets new conformance receipts under
-`hob-batch-1-target-clauses`. The main-side receipts remain as frozen evidence.
+- **2×2 model scale (`w160l8` vs `w64l2`).** Taken: `w160l8` (`width=160, heads=5 (5×32), depth=8`) with `tla_trophy.playable("train")` (7,859 pools), `streams=32`, `collection_rows=32`, `learner_rows=64`, `minibatch_rows=64`, `workers=2, threads=1`, `updates=400` — exercises non-4 aligned heads (`5×32`), tests `card_frames` at real scale, and avoids 134-deck overfitting. Budget safety is enforced by the Pass 2 10-update Blackwell smoke gate (scales `minibatch_rows=128` or trims to `updates=300` / `streams=16` if projected 8-run cost exceeds `$15` of the `$20` cap). Alternative passed over: `w64l2` (`heads=4`, matching MTG-698), which would not exercise non-4 head counts and previously plateaued near 17% vs `native-v4`.
+- **`ProgramBlock` FFN expansion (`2 * width` vs `4 * width` / `heads * width`).** Taken: `2 * width` with `layer_init` and `nn.ReLU()` — matches the replaced program Transformer's FFN ratio and keeps printed card-bank encoding fast and close to GRU's parameter footprint. Alternative passed over: `4 * width` or `heads * width`, which adds ~50–150% more FFN FLOPs across every unique printed card program on every minibatch.
+- **RoPE precision and placement.** Taken: `qk_rms_norm(q, k, 1.3)` followed by split-half FP32 RoPE (`theta=10000.0`, non-persistent `rope_frequencies` buffer) cast back to `q.dtype` (`bfloat16` under autocast) before `attend_packed`. Keeps exact FP32 rotation precision on long expanded AST programs while dispatching directly to BF16 varlen FlashAttention. Alternative passed over: interleaved RoPE or BF16 trig ops.
+- **Checkpoint architecture versioning.** Taken: add `"program_encoder": "rope_qk_norm"` to `scene_architecture(model)` only when `model.encoder == "transformer"`, leaving GRU's architecture receipt byte-identical so existing MTG-698 / MTG-609 GRU checkpoints continue loading unchanged while pre-modernization transformer checkpoints fail cleanly with `UnsupportedPolicy`.
+- **Shared Blackwell co-tenancy.** All 8 runs queue onto the existing shared `rp-pro6000-s8` template per ml-research wave memory (no bespoke template). Equal-time checkpoints use `min(t_a, t_b)` on `training_seconds` and report remaining seconds plus actual co-tenancy alongside equal-update and per-row phase medians.
