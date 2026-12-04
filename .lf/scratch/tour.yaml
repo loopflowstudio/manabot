@@ -1,35 +1,29 @@
-at: 714ea51ad464f5524923c0a62bdfe590a97541e3
+at: a27edaa12192508a2639a2b9de81e17b756c15b4
 first:
-  - path: managym/cards/tests/cards/README.md
-    why: Audit commands, sample reports and release upkeep
-  - path: .lf/wave/coverage/targets.tsv
-    why: Delivery order for sets, cubes and Arena
-  - path: scripts/cards/limited_sheets.py
-    why: Shared printing selectors for each Limited sheet
-  - path: scripts/cards/coverage_records.py
-    why: Read membership and judgment, refresh lists from printings
-  - path: scripts/cards/coverage.py
-    why: Join admission, test evidence, defects and delivery ownership
-  - path: scripts/cards/refresh_printings.py
-    why: Apply sheet selectors to the engine's booster index
-  - path: tests/infra/test_card_coverage_audit.py
-    why: Release scopes, filtered defects and frozen cube parity
-  - path: .lf/skills/card-batch.md
-    why: Plan cohorts from missing cards
-  - path: .lf/skills/card-implement.md
-    why: Retire review obligations once tested
-  - path: .github/ci/select-tests.sh
-    why: Route coverage scripts and records to offline tests
-  - path: tests/infra/test_ci_selection.py
-    why: Verify CI job selection for coverage paths
-  - path: docs/deck-building.md
-    why: Link booster-sheet pairings to shared selectors
-  - path: .lf/wave/coverage/research/standard-2026-11/README.md
-    why: Mark November set ledgers as frozen history
-  - path: .lf/qa/card-coverage.md
-    why: QA runbook for live reports and scratch refreshes
-  - path: .lf/wave/coverage/review.jsonl
-    why: Card judgments retained by Oracle identity
-hide:
-  - path: .lf/wave/coverage/targets/
-    why: Generated memberships checked against the December snapshot
+  - path: docs/engine.md
+    why: Resolving abilities and state-trigger suppression through choices
+  - path: docs/observation-and-model.md
+    why: Resolving stack entries in v11 and Scene
+  - path: managym/src/flow/decision.rs
+    why: The root frame owns its ability's final step
+  - path: managym/src/flow/resolution.rs
+    why: Resolving abilities retain their stack entry
+  - path: managym/src/flow/zones.rs
+    why: One removal path for the exact ability
+  - path: managym/src/flow/triggers.rs
+    why: The stack suppresses duplicate state triggers
+  - path: managym/src/flow/selection_sampling.rs
+    why: Remembered cards stay aligned across sampled copies
+  - path: managym/src/agent/effect_execution.rs
+    why: Resolution references the exact ability row
+  - path: managym/src/scene/execution.rs
+    why: A suspended choice links to its stack entry
+  - path: managym/src/state/hash.rs
+    why: Canonical state drops the duplicate trigger
+  - path: managym/cards/tests/cards/uds.rs
+    why: A suspended trigger survives exact restore
+  - path: managym/cards/tests/cards/emn.rs
+    why: A resolving trigger leaves below its spell copies
+  - path: managym/src/flow/resolution_tests.rs
+    why: Sampling keeps all aliases of each hidden capture
+hide: []

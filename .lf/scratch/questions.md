@@ -11,7 +11,8 @@ All three concept-review questions were answered headless with the review's reco
 - **Q3 → 3a: clone the resolving ability first, then measure.**
   Add an abilities-only borrow only if the paired measurement is outside the 10% budget. Removing the spell clone is separate `engine-performance` work. Passed over: borrowing for all three variants.
 
-- **Engine Budget baseline / pinned v11 pilot (pending Pass 1).** If any digest, timing or pilot decision moves, bring it to `ship-review` with paired same-host evidence.
+- **Engine Budget baseline and frozen conformance receipts.** Keep the clone candidate for directed rules coverage. The paired abilities-only borrow ran the same workloads and increased worst-reply time. Bring the worst-reply overage and moved digests to `ship-review`. The pinned v11 pilot passed. See the Pass 1 measurements in the plan.
+- **Scene links the choice holder to the ability's stack row.** Read the caller chain for that join so an entry replacement or spell announcement can own the prompt during ability resolution. The stack row retains its separate source link.
 
 ## MTG-683 sync
 
