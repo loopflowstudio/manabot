@@ -1,0 +1,86 @@
+<h1>Does reopening a v11 decision preserve what the player chose?</h1>
+
+<p>This review follows a legal engine offer through its rules, stack occurrence, policy input and capture recovery. It reviews <code>36608f623</code> against <code>origin/main</code> at <code>8a44f87b9</code>. A player who targets an activation with Bolt Bend should see that activation when the decision is reopened, including when two copies of the ability are pending. The policy should score the same choice and receive the same pending context.</p>
+
+<h2>What the player and policy work with</h2>
+
+<table>
+<thead><tr><th>Domain concept</th><th>Code that carries it</th><th>Match</th><th>Behavior</th></tr></thead>
+<tbody>
+<tr><td>Take one offered action</td><td>Native action space, action focus and <code>Prepared</code></td><td>Yes</td><td>The engine owns legality and offer identity. Policy preparation indexes the offered object and, for a printed choice, the rules it selects. Native cast and activation offers carry the evidence for that printed join in packed captures.</td></tr>
+<tr><td>Know the rules and price of that action</td><td>Catalog slices, <code>reads_own_program</code>, retained program tokens and clause positions</td><td>Yes</td><td>A repriced activation keeps the printed program and the payment frame carries the actual price. A prepared spell or a trigger composed from multiple modes carries its effective program. Its clause references gather the chosen objects.</td></tr>
+<tr><td>Distinguish two pending activations</td><td><code>StackObjectData</code>, <code>ContinuationFrame.stack_object_id</code> and the packed header join</td><td>Yes</td><td>Occurrence identity survives a consistent reorder. A header that names the other live Shivan Dragon fails admission. A departed Dragon contributes its recorded definition. Two activations of the same Dragon still have separate stack IDs.</td></tr>
+<tr><td>Reopen the activation chosen as the target</td><td><code>StackObjectData.targets</code>, <code>ClauseTarget.stack_object_id</code> and the packed target relation</td><td>No</td><td>The viewer stack record and its frame both record the chosen activation. They can disagree. Text reads the frame and packing sends its target to the policy.</td></tr>
+<tr><td>Follow the operand of a suspended instruction</td><td><code>effect_execution_stack_targets</code>, kind-10 source slots and <code>facts.reference_stack</code></td><td>No</td><td>A per-token join distinguishes two activations that share one source slot. Recovery validates that the join points to an ability, but accepts an ability whose known source contradicts the token’s recorded source.</td></tr>
+<tr><td>Know which instruction asks and where it will return</td><td><code>ContinuationFrame.asks</code>, frame-owned programs and prepared parent edges</td><td>Yes</td><td>With the live links intact, a resolving spell borrows its own stack program, a popped ability carries its rules on the resolution root, and child scopes inherit context. Both backends add the asking frame to the shared relation mean.</td></tr>
+<tr><td>Recover the same rules or find out the record is incomplete</td><td>Stack profiles, resolution links, archive widths and the all-zero fallback</td><td>No</td><td>Current widths can carry a historical import. Removing an exact link can make a native capture look historical. An omitted Omen profile can read the front spell’s rules.</td></tr>
+<tr><td>Reload a saved v11 policy</td><td><code>ModelConfig.from_checkpoint</code>, saved archive widths and the legacy fact stream</td><td>Yes</td><td>Omission in a saved model configuration selects its original architecture. Old archives keep their recorded widths and legacy policies keep their original feature layout and fact budget. Fresh policies use one shared host preparation for Torch and MLX.</td></tr>
+</tbody>
+</table>
+
+<h2>Give a chosen stack target one owner</h2>
+
+<p>Activate two Wildheart Invokers, cast Bolt Bend and choose the top activation. Reopen the capture at that decision and at the later retarget choice. On both visits the player should see the activation they chose. If the stored records disagree, recovery should report the conflicting link. When the replay is available, replay to the same offer and recapture it. An archive without replay can still report the failed association.</p>
+
+<lf-component name="before-after">
+<slot name="before">
+<h3>Two captured records can name different targets</h3>
+<p>The viewer stack entry already records the public target ID. The continuation adds its clause and a source reference for legacy policies. The association check accepts any live ability ID in the frame, and text and preparation read that ID.</p>
+<lf-file path="managym/src/agent/observation.rs" lines="2317-2326"></lf-file>
+<lf-diff path="managym/src/agent/continuation.rs" lines="1743-1764"></lf-diff>
+</slot>
+<slot name="after">
+<h3>Bind the captured target before projection</h3>
+<p>Use the stack owner’s recorded live target IDs to validate or derive the frame’s exact stack-ability joins. Keep clause, division and eligibility in the frame where the instruction owns them. Compare the ordered live stack-ability targets. The full target lists can have different lengths when a permanent has left play. Text then renders the admitted frame, and the packed relation carries the one exact target.</p>
+<lf-file path="managym/src/agent/continuation.rs" lines="1084-1095"></lf-file>
+<lf-diff path="manabot/semantic/text_observation.py" lines="1419-1432"></lf-diff>
+</slot>
+</lf-component>
+
+<table>
+<thead><tr><th>Bolt Bend probe</th><th>Recorded evidence</th><th>Recovered text and policy</th></tr></thead>
+<tbody>
+<tr><td>Native chosen target</td><td>Viewer and frame both name activation 223 from permanent 203.</td><td>S2 and prepared object row 83.</td></tr>
+<tr><td>Only the clause target join is changed</td><td>Viewer still names 223. The frame names activation 222 and retains source 203.</td><td>S3 and prepared object row 84. Viewer import and packed reopen accept the disagreement.</td></tr>
+<tr><td>Only the suspended execution join is changed</td><td>The reference slot still names permanent 203. The execution token now names activation 222, from permanent 202.</td><td>Text still lists E1 as the second Invoker but renders its token as S3. The prepared gather moves from 83 to 84.</td></tr>
+</tbody>
+</table>
+
+<p>The text probes used recomputed capture digests. The policy probes went through viewer import, encoding and archive reopen. With two activations from one Invoker, the viewer kept target 222 and accepted a frame naming 221. Changing only the equivalent packed target moved the prepared gather from 83 to 84. A packed row can check its source evidence, but the viewer import is where both records of the exact target are available. A departed source can leave less evidence to compare.</p>
+
+<h2>Findings</h2>
+
+<lf-component name="decision" id="f1" title="1. Admit a captured target together with its owner" recommendation="Fix here">
+<p><strong>This work.</strong> Check supplied live stack-ability targets against the corresponding stack owner’s recorded targets wherever both are available. For exact execution operands and packed clause targets, check the existing source joins when both sides carry comparable live identities. Keep the per-token operand authoritative for two activations of the same source. Packed rows already have a single exact target edge and need no second copy of the viewer’s target list. Requiring a source match alone would still admit a swap between two activations of one permanent. Treat an absent or departed source according to the capture evidence.</p>
+<lf-diff path="managym/src/policy_input/projection/records.rs" lines="395-407"></lf-diff>
+<lf-diff path="managym/src/python/observation_batch/archive.rs" lines="533-553"></lf-diff>
+</lf-component>
+
+<lf-component name="decision" id="f2" title="2. Record when recovery owes an exact stack association" recommendation="Fix here">
+<p><strong>This work, pending the ship-review contract decision.</strong> Carry the writer’s promise per observation through packing, gathering and archive reopen. Require complete stack headers and the resolving spell’s root edge for native exact captures. In a reopened two-Opt position, removing only the root link leaves ancestry <code>2 → 3 → 4</code> in place of <code>0 → 2 → 3 → 4</code>. In a reopened Twinmaw Stormbrood Omen position, removing its only header link reads stack slice 0 and omitting its profile reads front spell slice 4 in place of 1378. The native stack has the chosen <code>SpellProfile</code>. Preserve that authority through recovery, with no dependency on display names.</p>
+<p>Keep the documented fallback for historical captures and ordinary viewer imports. Inferring exactness from width or the first link fails when every link is absent or a batch mixes an imported observation with a live capture. A published witness and any new profile field become reader compatibility commitments. Test mixed gathers and verify that legacy policy inputs still read their saved prefixes.</p>
+<lf-diff path="managym/src/agent/continuation.rs" lines="1646-1657"></lf-diff>
+<lf-diff path="managym/src/agent/continuation.rs" lines="1024-1031"></lf-diff>
+<lf-diff path="managym/src/agent/continuation.rs" lines="1282-1290"></lf-diff>
+</lf-component>
+
+<lf-component name="decision" id="f3" title="3. Confirm preparation cost for the fresh default" recommendation="Fix here">
+<p><strong>This work, pending the ship-review default decision.</strong> Rerun the TLA control on the merge revision. The last controlled revision measured preparation at −3.2% on Torch and +6.8% on MLX against a target below 5%. Torch forward rose 4.4% and MLX forward timing was inconclusive. These numbers precede the final stack changes. The focused ObjectEncoder readout checks passed at the existing float32 and bfloat16 tolerances after MLX moved continuation accumulation to float32. That parity result leaves preparation cost open.</p>
+<lf-diff path="manabot/backends/mlx/policy.py" lines="1164-1183"></lf-diff>
+</lf-component>
+
+<p><strong>Separate outcomes.</strong> Measure the learned contribution of retained program tokens before changing their reduction. Audit kind-8 remembered selectors for positional references outside the execution and clause paths.</p>
+
+<h2>Questions for ship review</h2>
+
+<div data-choice="q1" data-label="1. Exact capture contract">
+<p>Should native exact captures promise complete stack headers, a resolving spell’s root edge and an authoritative spell profile? The recommendation is 1a, with the existing fallback for historical evidence and ordinary viewer imports.</p>
+<button data-value="1a">1a. Record and require native exactness</button>
+<button data-value="1b">1b. Keep the fallback for all captures</button>
+</div>
+
+<div data-choice="q2" data-label="2. Fresh model default">
+<p>Should the merge revision meet the preparation target before enabling joins for fresh models? The recommendation is 2a.</p>
+<button data-value="2a">2a. Confirm the budget on the merge revision</button>
+<button data-value="2b">2b. Enable with the measured cost documented</button>
+</div>

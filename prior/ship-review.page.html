@@ -1,0 +1,146 @@
+<h1>MTG-609 ship review: explicit joins in v11 policy input</h1>
+<p><a href="https://github.com/loopflowstudio/manabot/pull/701">PR #701</a> · 89 files, +7,058 / −464 · head <code>7ca823171</code></p>
+
+<h2>Read this first: CI is red for reasons the passes did not see</h2>
+<p>Each pass ran only focused tests and left the full suites to CI. On the published head, CI reports 25 failing tests in four Integration jobs and one failing packaging job. Most of them come from turning the new default on. They are not flaky.</p>
+<pre>
+artifacts   ValueError: managym wheel is missing engine sources: ['managym/src/cards/tokens/printed_programs.rs']
+
+model (18 failed)
+  test_checkpoint_binding::test_setup_policy_keeps_its_pre_x_action_scores[False-*]
+      RuntimeError: addmm: mat1 and mat2 shapes cannot be multiplied (2048x6 and 8x16)
+  test_input_scales::test_power_and_toughness_move_a_whole_object_token[False-True-None]   (same shape error)
+  test_inference::test_training_encodes_only_referenced_definitions_without_changing_learning[*]
+      ValueError: invalid packed continuation stack association
+  test_agent::test_gradient_flow   No gradient for parameter continuation.parent_projection.0.weight
+  test_catalog_naming::test_legal_row_scoring_preserves_mixed_logits_gradients_and_preparation[*] (8)
+      AssertionError: slice_projections.actions.weight
+  test_focus_scoring (2), test_policy_film (1), test_value_aggregation (1)   tensors differ
+
+experiment (2 failed)
+  test_continuation_input::test_same_source_trigger_choices_follow_facts_not_frame_positions[*]
+      ValueError: effect execution token has no matching reference slot
+
+training (4 failed)
+  test_combat_probe::test_prepared_edits_match_reencoding_with_saved_readings[True]   (shape error)
+  test_pretrained::test_warm_start_keeps_the_readings_of_a_policy_that_recorded_none (shape error)
+  test_report_helpers::test_ml_report_plots_every_standing_module_on_log_scale[*]    new modules not plotted
+
+evaluation (1 failed)
+  test_etude_agents::test_loader_batches_prepared_rows_without_sampling   assert 1219 == 0
+</pre>
+<p>These failures fall into three groups:</p>
+<ul>
+<li><b>Small fresh configs without a world.</b> The <code>6 vs 8</code> shape errors happen while building a <i>fresh</i> writer model (<code>test_checkpoint_binding.py:388</code>), and only for the small <code>gray_ogre_self_play</code> config, which leaves <code>world</code> unset. It now picks up the joins, but its fact input arrives 6 wide while the projection expects 8. No saved checkpoint is involved; Elemental passes.</li>
+<li><b>The join checks reject some real inputs.</b> "invalid packed continuation stack association" and "no matching reference slot" are the new join checks refusing inputs that existing tests build. Either those tests build inputs the new checks rightly reject, or the checks are too strict.</li>
+<li><b>Tests that assumed the old architecture.</b> The gradient, report-module and logit-equality tests assume the old architecture or a model built without a card world. Fresh <code>ModelConfig()</code> now has both, so these tests need updating, not the code.</li>
+</ul>
+<p>QA ran every surface by hand on <code>8d585e5c9</code> and found nothing broken: fresh Torch/MLX training, resume, sim, Torch↔MLX parity on 497 live decisions with max |Δp| 6e-8, old checkpoints in every surface, Academy play and replay, and LLM text. The failures above are in test-built inputs and configurations that QA didn't exercise.</p>
+
+<h2>What was built</h2>
+<p>A fresh <code>ModelConfig()</code> now builds a policy that reads pending effects through explicit, host-indexed joins instead of matching raw numbers across encoders:</p>
+<ol>
+<li><b>Reference slots:</b> at each slot in a pending effect's program, the program GRU reads the referenced object's embedding (or the definition of a departed object). Swapping slot numbers <code>1↔2</code> no longer changes anything.</li>
+<li><b>Programs belong to their frame:</b> a frame's program goes into that frame's context, not into the controlling player's row.</li>
+<li><b>Parent propagation:</b> context flows from parent frames to child frames along <code>relation::PARENT</code> edges, one level at a time.</li>
+<li><b>The asking frame:</b> each decision reads the average over all pending frames plus the context of the frame that is asking.</li>
+<li><b>Printed slices:</b> actions, stack entries and frames read the embedding of their own printed ability, mode or targeting clause. When the frame isn't running printed rules (several chosen modes, inline, granted or repriced abilities), the slice reads zero, and clauses join to positions in the frame's own program instead.</li>
+</ol>
+<p>Old v11 checkpoints load with their original architecture. A saved config without the field means <code>explicit_joins=False</code>. QA checked this on live positions:</p>
+<pre>
+fresh (explicit_joins=True): 497 decisions, max |Δp| 5.96e-08, max |Δv| 2.4e-07
+  frames 356 over 224 decisions; asks=1 138; has parent 57; reads_own_program 81;
+  ability slice 41; mode slice 20; reference positions 228; truncated 0
+legacy pinned pilot (False):  222 decisions, max |Δp| 5.96e-08
+warm start legacy → fresh-default recipe: refused
+  etude: pretrained model settings differ from requested arm (explicit_joins: False -> True)
+</pre>
+<p>How to try it: <code>uv run --extra dev --extra mlx pytest tests/model/test_explicit_joins.py tests/model/test_pinned_pilot.py -q</code></p>
+
+<h2>How it works</h2>
+<h3>Choosing the architecture</h3>
+<lf-diff path="manabot/infra/config.py" lines="404-415">
+  <lf-note line="407">New models now default to a card world (<code>WORLD_SETUP</code>), not <code>None</code>. The joins need a catalog, so this is how a plain <code>ModelConfig()</code> gets them.</lf-note>
+  <lf-note line="411">This is the old architecture, marked for removal in 0.4.0. An explicit <code>world=None</code> still builds the old model.</lf-note>
+</lf-diff>
+<lf-diff path="manabot/infra/config.py" lines="488-514">
+  <lf-note line="497">A saved config without the field reads as the old architecture. This is the single place where loading an old checkpoint chooses it.</lf-note>
+</lf-diff>
+<h3>Frame context: programs, then parents</h3>
+<lf-diff path="manabot/backends/torch/continuation.py" lines="44-69">
+  <lf-note line="62">Each program token's output is added into its own frame's slot, located through the host-built <code>joins.frames</code> index.</lf-note>
+  <lf-note line="64">The host precomputes parent levels in dependency order; with no nesting this loop does nothing on the device.</lf-note>
+</lf-diff>
+<h3>What preparation now produces</h3>
+<lf-diff path="manabot/policy/prepare.py" lines="609-625"></lf-diff>
+
+<h2>Key data structures and APIs</h2>
+<p>Once released, these are published and append-only (names and codes can't change):</p>
+<table>
+<tr><th>Surface</th><th>Name</th><th>Meaning</th></tr>
+<tr><td><code>ModelConfig</code></td><td><code>explicit_joins: bool</code></td><td>Written when true. Omitted in a saved config means legacy. Fresh default true when <code>world</code> is set.</td></tr>
+<tr><td>packed <code>facts</code></td><td><code>program_role</code></td><td>0 not a program token · 1 source program · 2 clause start · 3 execution · 4 reference slot · 5 clause reference</td></tr>
+<tr><td>packed <code>relations</code></td><td><code>asks</code></td><td>0 not asking · 1 asking · 2 asking for a printed mode of this frame</td></tr>
+<tr><td>packed <code>relations</code> / <code>actions</code></td><td><code>reads_own_program</code></td><td>The printed join missed. The frame or offer reads its own program and its slice is 0.</td></tr>
+<tr><td>packed <code>facts</code></td><td><code>reference_stack</code></td><td>Which exact stack object an execution token refers to (two activations of one source)</td></tr>
+<tr><td>packed</td><td><code>retained_programs</code> table</td><td>Spell and inline source programs, written only for explicit-join readers so old policies' fact budgets don't move</td></tr>
+<tr><td><code>ContinuationFrame</code></td><td><code>stack_object_id</code>, <code>effect_execution_reference_positions</code>, <code>program_clause_positions</code>, <code>program_clause_reference_positions</code>, <code>resolution_ability</code>, <code>effect_execution_stack_targets</code>, <code>program_requires_joins</code></td><td>Viewer-capture fields that let a JSON capture reproduce the joins. Each is omitted when empty.</td></tr>
+<tr><td><code>ClauseTarget</code></td><td><code>stack_object_id</code></td><td>A target that is an ability on the stack, by its stack identity</td></tr>
+<tr><td>archive header</td><td>per-table column counts</td><td>A missing entry means the first format-1 writer's widths, so 0.3.1 archives still open</td></tr>
+</table>
+<p>Model parameters and buffers new in a fresh checkpoint: <code>continuation.parent_projection.{0,2}</code>, <code>slice_projections.{actions,relations,stack}</code>, and <code>semantic_cards.slice_{keys,rows,tokens,lengths}</code>.</p>
+
+<h2>Trade-offs and invariants going forward</h2>
+<ul>
+<li><b>One flag, not three.</b> The three parts all feed <code>frame_context</code> and depend on each other, so they ship as one field. Ablating one part is done in tests, not through configuration.</li>
+<li><b>Decision context is the average plus the asking frame.</b> Using the asking frame alone (built first in <code>1bdc02428</code>) dropped stack frames outside the asking frame's chain, such as the spell being responded to.</li>
+<li><b>Hold or miss.</b> A frame reads its printed slice only when the engine confirms it is running the printed rules. Otherwise it reads its own program. Activation equality ignores the mana cost, but non-mana costs and grant origin count.</li>
+<li><b>Old policies see unchanged inputs.</b> The new retained-program rows are written only for explicit-join readers. A legacy policy with a nonzero fact head gives bitwise-identical predictions. </li>
+<li><b>Warm-starting needs a matching config.</b> Warm-starting last week's checkpoint from an unchanged recipe is now refused, with a message naming <code>explicit_joins</code> and the fix.</li>
+<li><b>Program weight in frame context.</b> A frame's context is the average of its relations plus the sum of its program tokens, so a long retained program weighs more than a short one. The output layer starts at zero; nobody has measured whether this matters in training.</li>
+<li><b>Cost.</b> TLA 8×8 control (pass 10): preparation −3.2% on Torch and +6.8% on MLX (target <5%), Torch forward +4.4%. QA's single-decision CPU path: +14% median, measured on a shared laptop. The packed batch grows about 2%.</li>
+<li>Nothing here touches authentication, secrets, outbound data or deployment, so no security review is needed.</li>
+</ul>
+
+<h2>Findings left outside the PR</h2>
+
+<lf-component name="decision" id="f1" title="CI failures: old-config shape errors, join checks rejecting test inputs, wheel missing printed_programs.rs" recommendation="Fix here">
+<p>See the top of the page: 25 test failures and the packaging error. The wheel fix is a one-line addition to the engine-source list. The <code>6 vs 8</code> shape errors in old-configuration tests have to be explained before old checkpoints can be called safe. Recommendation: send this back to <code>build</code> with the CI log.</p>
+</lf-component>
+
+<lf-component name="decision" id="f2" title="Exact stack-target ownership (review 167a9710f)" recommendation="Fix here">
+<p>Bolt Bend over two Wildheart Invokers: change the execution token's stack join to an ability of the other Invoker, and recovery still accepts it while the reference slot names the first one. The fix is about one pass in <code>continuation.rs</code> (<code>stack_associations</code>) and <code>archive.rs</code>. The build held it back because every pass since 12 closed one cross-record gap and the next review found another. It belongs with question 1.</p>
+</lf-component>
+
+<lf-component name="decision" id="f3" title="Kind-8 remembered relation rows still carry an ordinal" recommendation="File Task">
+<p>Audit the remaining kind-8 token streams for references by number, and join them the same way if any exist. This is outside this PR's three items.</p>
+</lf-component>
+
+<lf-component name="decision" id="f4" title="Program weight in frame context: mean vs sum" recommendation="File Task">
+<p>Train one short run with joins on, read the fact output weight and context norms on frames that missed the printed join, then choose between an average and a learned scale. This needs a training run, so it doesn't fit in this PR.</p>
+</lf-component>
+
+<lf-component name="decision" id="f5" title="CUDA not exercised (bf16, bucketed_shapes, live_tokens)" recommendation="Drop">
+<p>QA had no GPU. Parity covers these modes on CPU and MLX. The first rented run exercises CUDA anyway, and pass 16's float32 accumulation fix shows bf16 was being watched. Run a short CUDA check if you'd rather not find out on a real run.</p>
+</lf-component>
+
+<lf-component name="decision" id="f6" title="scratch/ is in the PR diff" recommendation="Fix here">
+<p><code>scratch/plan.md</code>, <code>questions.md</code>, the review pages and QA screenshots are tracked in the branch. Delete them in the commit before landing.</p>
+</lf-component>
+
+<h2>Questions</h2>
+<ol>
+<li><b>What does an exact capture promise?</b> (Q1, held since pass 12)
+  <ul>
+    <li><b>1a</b> Native exact captures promise, row by row through packing, gathering and recovery, a complete stack association (including each live spell's resolution link) and an authoritative stack spell profile. This adds one published capture field, and finding f2 is built under it. Older and plain viewer imports keep their documented fallback. <i>The reviews recommend this.</i></li>
+    <li><b>1b</b> Keep the fallback for every capture. A missing link or profile degrades quietly: deleting the Omen's header reads slice 0, and zeroing its profile reads the front spell.</li>
+  </ul></li>
+<li><b>Fresh default and its cost.</b> The default is already on in this PR. MLX preparation measured +6.8% against a 5% target, and QA's single CPU decision path measured +14%.
+  <ul>
+    <li><b>2a</b> Rerun the TLA preparation control on the merge revision, and keep the default on only if it meets the target.</li>
+    <li><b>2b</b> Keep it on, with the cost documented.</li>
+    <li><b>2c</b> Ship with the default off for 0.3.x and turn it on separately.</li>
+  </ul></li>
+<li><b>Published names.</b> Once released these can't change: <code>explicit_joins</code>, <code>program_role</code> codes 0–5, <code>asks</code> 0–2, <code>reads_own_program</code>, and the seven new <code>ContinuationFrame</code> fields. <b>3a</b> Accept them as listed. <b>3b</b> Name what to change.</li>
+<li><b>Size.</b> This PR is +7k lines, 1.9k of them in one test file. <b>4a</b> Land it as one PR after CI is fixed. <b>4b</b> Split the engine-side capture fields from the model side.</li>
+</ol>

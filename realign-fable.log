@@ -1,0 +1,32 @@
+Review read and spot-checked against the code; writing the integrated plan now.The integrated plan is in `scratch/plan.md`, committed as `1b91d897e` with `scratch/questions.md`. No code was written.
+
+## What changed
+
+All eight of Astra's findings are taken; none is rejected outright, and two are adapted.
+
+| # | Finding | Disposition |
+| --- | --- | --- |
+| 1 | Offers lack operands | Taken. Each offer row carries the engine's resolved values (mana unit spent, mode instruction, pile side, amount). I confirmed `flow/action.rs:574` already derives these for display. |
+| 2 | Target arrows carry eligibility, not use | Taken. The arrow carries the instruction span that consumes the target, plus a local operand position. I confirmed the archived `clause_slices` tokenizes a `TargetRequirement`. |
+| 3 | Viewer projection before interning | Taken. |
+| 4 | Pending items need the public state they read | Adapted. Payment colors, event cause, assigned combat damage and delayed-trigger predicates come back in; interpreter registers stay out. The three-link `resumes` cap and the opening-hand row are dropped. |
+| 5 | Share program content, keep storage coordinates private | Taken. |
+| 6 | Choose the reader once, explicit recovery | Adapted. The kickoff's `#[serde(skip)]` field on `Observation` is rejected. |
+| 7 | Encode each seat once in a mixed game | Taken. `shared_space` has four callers; the kickoff covered two. |
+| 8 | Prove the representation before freezing tables | Taken. Pass 1 is now one playable Torch decision with four paired checks; the full schema follows. |
+
+The kickoff's promise of update time within 1.05× of v11 is now a measurement with no target ratio.
+
+## Decisions for you
+
+These are made in the plan so the build has one design; each lists its alternative under "Confirm before build".
+
+1. **Name `scene`, not `arena`.** This one is mine, not Astra's. `arena` already names the evaluation arena (`arena_key`, `arena_version` in `manabot/eval/models.py`) and `format` names deck formats, so I called the concept a "policy input family" with families `v11` and `scene`. Decide before Pass 1 writes a checkpoint.
+2. **The family selector stays private until one family is retired.** The published `ObservationConfig` is untouched; the experiment uses a private `SceneConfig`, and Scene checkpoints record `policy_input: "scene"`.
+3. **The swap test uses a legal Sublime Epiphany-shaped pair.** Real Bumi's two targets (a player and a land) cannot be swapped legally, so Bumi stays as a composition case only. No Sublime Epiphany definition exists in the catalog yet, so the card is defined beside the test.
+4. **Exact Scene re-scoring comes from a packed batch or a replay**, not from viewer JSON.
+5. **Scene checkpoints refuse search rollout pools, `BeliefRows` and `recent_events`** for the comparison.
+
+## What remains
+
+Four passes: one playable decision, every decision, checkpoints with MLX and two-family games, then cost and the experiment. Review targets for Pass 1 are written in the plan.

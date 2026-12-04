@@ -1,0 +1,260 @@
+<h1>Should the policy read pending work the way a player sees it?</h1>
+
+<p><strong>Area.</strong> How a v11 policy learns what is unfinished at a decision: the stack, the thing asking the question, triggers waiting to go on the stack, delayed triggers, and the rules text each of them runs. This is the <code>relations</code> table, the program rows in <code>facts</code>, <code>ContinuationFrame</code>, <code>effect_execution</code> and everything PR #701 adds to them. The use is one acting agent choosing among legal actions in a TLA-sized game, and a person reading the same decision in Academy. The branch reviewed is this checkout against <code>origin/main</code> at <code>8a44f87b9</code>. The plan has no review targets.</p>
+
+<h2>Short answer</h2>
+
+<ul>
+<li><strong>Why frames and programs are in the model.</strong> A decision can arrive halfway through resolving a card. What happens next depends on things that are not on the board: what was already selected, which instruction is next, what an event was changed to. The engine keeps that in its interpreter frames. v11 makes the policy input complete by serializing those frames field by field. That is complete by construction and it is a picture of Rust memory.</li>
+<li><strong>What MTG-609 does.</strong> It keeps that picture and repairs its pointers. Most of the 16 passes reconcile records that describe the same thing twice.</li>
+<li><strong>The Arena view</strong> is three small tables (pending items, arrows, one prompt) plus one table of rules text. Every counterexample that drove passes 4 to 16 is distinguishable in it by construction, because each stack item is one row and each item joins the text it actually runs.</li>
+<li><strong>Recommendation.</strong> Hold #701. Do not build 1a. Land three small pieces of it now, measure joins from the branch, and build the pending-work view as a new policy input in three Tasks.</li>
+</ul>
+
+<h2>What is in the model today</h2>
+
+<p>This is one frame from the frozen fixture <code>tests/fixtures/effect-execution-v8.json</code>, a Scry-like choice with one Gray Ogre already selected. The policy receives the 15 tokens. A person in Academy receives the two summary lines.</p>
+
+<pre>kind 5 (resolution), 15 tokens
+tokens:   [6,1051013090] [5,1] [6,1118020988] [1,1884094343] [3,84452919] [2,1507049938] ...
+as text:  effect execution: true; remaining instructions: [Tap { what: Selected }];
+          selected: 1; selected: 1; selected: E1; execution holder: 2; execution holder: E2
+references: [{definition 141, object 82}, {player 0}]
+summary:  "After this choice: Tap the selected cards"   "selected: Gray Ogre."</pre>
+
+<p>"selected: 1; selected: 1" is a count followed by slot 1 of the reference table. Both are the token <code>(Integer, 1)</code>. That collision is the bug MTG-609 was filed for. "execution holder" exists only because programs are routed to the controlling player's row. The token labels are the engine's field names:</p>
+
+<lf-file path="managym/src/agent/effect_execution.rs" lines="1529-1549"></lf-file>
+
+<p>There are 184 such labels registered as policy vocabulary (<code>EXECUTION_TEXT</code>). Each token then travels as one 14-column fact row attached to a player:</p>
+
+<lf-file path="managym/src/agent/observation_layout.rs" lines="921-921"></lf-file>
+
+<p>The engine's own heuristic player needs a typed fact (which cards were kept on top during this scry) and gets it by scanning the token stream for a label followed by an integer:</p>
+
+<lf-file path="managym/src/agent/effect_execution.rs" lines="64-80"></lf-file>
+
+<p>The repository's own rule for this layer already says what it must not carry (<code>docs/observation-and-model.md</code>, State, records and history): "Raw effect bookkeeping a consumer must replay to learn the current value."</p>
+
+<h3>How often each structure appears</h3>
+
+<p>60 random-play games between TLA frontier decks on this branch's extension, 13,167 decisions. Random play visits odd positions more often than a trained policy does, so read these as upper bounds.</p>
+
+<table>
+<thead><tr><th>At a decision</th><th>Decisions</th><th>Share</th></tr></thead>
+<tbody>
+<tr><td>Any pending frame</td><td>6,970</td><td>53%</td></tr>
+<tr><td>A frame is asking (<code>asks</code>)</td><td>4,219</td><td>32%</td></tr>
+<tr><td>A frame carries its own program tokens (median 24, p90 60, max 133)</td><td>2,545</td><td>19%</td></tr>
+<tr><td>Interpreter tokens present (median 16, p90 78, max 369)</td><td>2,208</td><td>17%</td></tr>
+<tr><td>Nested frames (a parent link)</td><td>1,124</td><td>8.5%</td></tr>
+<tr><td>A retained program added by MTG-609 (<code>program_requires_joins</code>)</td><td>98</td><td>0.7%</td></tr>
+<tr><td>A target that is an ability on the stack (passes 11 to 16)</td><td>0</td><td>0%</td></tr>
+</tbody>
+</table>
+
+<p>Frames by kind: delayed trigger 5,227, announcement 3,172, activated ability 1,620, opening 984, resolution 979, obligation 762, triggered ability 661, spell 576, waiting trigger 385, placement cursor 363, trigger being placed 233. Nearly all own-program frames are delayed triggers such as "at the beginning of the next end step". Of interpreter-token decisions, 1,040 are payments in progress.</p>
+
+<h2>Do the player's concepts and the code's concepts line up?</h2>
+
+<table>
+<thead><tr><th>What a player sees</th><th>What the code has</th><th>Match</th><th>What is wrong</th></tr></thead>
+<tbody>
+<tr><td>A card, permanent or player</td><td>One row of the object table</td><td>Yes</td><td>v11's one row per game thing holds.</td></tr>
+<tr><td>A legal choice, highlighted on the thing it concerns</td><td>An action row with <code>action_focus</code></td><td>Yes</td><td></td></tr>
+<tr><td>An item on the stack</td><td>A <code>stack</code> object row and a kind 1, 2 or 3 <code>ContinuationFrame</code> spread over <code>relations</code> rows</td><td>No</td><td>One thing, two records. Passes 10 to 16 add <code>stack_object_id</code>, <code>relations.stack</code>, <code>StackAssociations</code>, <code>StackOwners</code> and admission checks to tie them together, and the open finding is one more place they can disagree.</td></tr>
+<tr><td>The text an item will carry out</td><td>Printed coordinates (definition, ability, spell profile, mode, clause) when a per-kind equality rule holds; otherwise <code>frame.program</code> tokens, <code>reads_own_program</code>, <code>program_requires_joins</code>, <code>retained_programs</code>, and the same flag on action rows</td><td>No</td><td>One idea under two names with a rule choosing between them, written separately for spells, activations, triggers and offers. Bumi, the prepared spell copy, the Omen profile and the repriced activation each broke it once.</td></tr>
+<tr><td>An arrow from an item to its target</td><td>A kind-2 relation row repeating the 59-column frame header; an ability target named by its source permanent plus <code>ClauseTarget.stack_object_id</code></td><td>No</td><td>An ability on the stack already has an object row. The arrow cannot point at it because saved policies read the source permanent.</td></tr>
+<tr><td>The prompt: what is asked, by which card</td><td><code>asks</code> on a frame, the frame's kind and decision code, <code>active_clause</code>, cost columns, and the interpreter tokens</td><td>No</td><td>No record is the prompt. It is reconstructed from a flag on one of fifteen frame kinds.</td></tr>
+<tr><td>Cards chosen or looked at so far</td><td>Integer slots inside <code>effect_execution</code>, kind-10 relation rows, <code>effect_execution_reference_positions</code>, <code>facts.program_role</code> 4</td><td>No</td><td>A relation between the prompt and an object is stored as a number inside a token stream. MTG-609 adds a side table of positions so the host can find the numbers again.</td></tr>
+<tr><td>Nothing: callers, return points, "0 replacements completed", "execution holder"</td><td>Tokens in <code>effect_execution</code>; parent links; parent propagation</td><td>No</td><td>Concepts the code has and the player never sees.</td></tr>
+<tr><td>A reminder that something will happen later</td><td>Kind-10 delayed-trigger frames, each with a runtime program</td><td>Partly</td><td>Arena shows these poorly. The record is needed. It is an item that is not yet on the stack, stored as a frame.</td></tr>
+<tr><td>"+2/+2 until end of turn" on a creature</td><td><code>effects</code> header owning slices of <code>effect_details</code> and <code>effect_members</code></td><td>Yes</td><td>Header, payload, members. This is the shape pending work should have.</td></tr>
+<tr><td>A counter or added type on a permanent</td><td>A <code>facts</code> row: object, kind, id, value</td><td>Yes</td><td>Facts fit badges. They do not fit token streams, where <code>value</code> is a token kind and <code>value_2</code> a position.</td></tr>
+</tbody>
+</table>
+
+<h2>The biggest mismatch: the policy reads the interpreter, the person reads the game</h2>
+
+<p>Academy's principle is that a person and the agent share one decision surface. Pending work is where they diverge. The engine already computes the player's version (<code>effect_execution_summary</code>) for Academy and sends the policy the dump.</p>
+
+<lf-component name="before-after">
+<slot name="before">
+<h3>MTG-609: keep the dump, add joins into it</h3>
+<p>Six of the ten published fields added to the frame and its targets, each a position list, flag or second identity for something already recorded elsewhere:</p>
+<lf-diff path="managym/src/agent/continuation.rs" lines="167-196"></lf-diff>
+<p>Plus <code>asks</code>, <code>stack_object_id</code>, <code>resolution_ability</code>, <code>ClauseTarget.stack_object_id</code>; nine fact and relation columns; the <code>retained_programs</code> packed table; <code>actions.reads_own_program</code>; and recovery checks in viewer JSON, packed rows and text.</p>
+</slot>
+<slot name="after">
+<h3>Proposed: one view of pending work</h3>
+<p>Not built. Row and column names are a sketch.</p>
+<pre>items [I]        one row per pending thing, stack items first in stack order
+  status         on stack | being cast or activated | resolving |
+                 trigger waiting to be placed | delayed | scheduled
+  controller
+  object         join: its own stack row (stack items), else absent
+  source         join: object row, else definition (departed)
+  text           join: texts row for what it will do
+  numbers        X, kicked, source power, paid amount, triggering amount
+  waits_for      delayed event code, frequency, expiry (delayed only)
+
+arrows [A]       item -> thing
+  item           join: items row
+  role           target | sacrifice | event subject | remembered | lender |
+                 selected | looked at | still to do
+  to             join: object row, else definition, else player
+  text           join: texts row of the targeting clause, when there is one
+  flags          legal at resolution start, divided share
+
+prompt [1]       at most one per decision
+  item           join: the item asking
+  question       decision code
+  text           join: the instruction or mode list being answered
+  cost           remaining mana and hybrid choices
+  numbers        remaining count, division remaining, changed event amount
+  can_decline
+
+texts [T]        rules text as tokens, one encoder
+  rows 1..C      printed catalog texts, per ability, mode and clause (cached)
+  rows C+1..     texts this observation needs that no card prints
+
+actions [K]      as today, plus  text  join for a mode or ability offer</pre>
+<p>A stack item is its <code>stack</code> row. An arrow to an ability on the stack points at that row. An item's text is found by content: the engine tokenizes the effects the item runs and looks them up among catalog texts, and writes a per-observation row on a miss.</p>
+</slot>
+</lf-component>
+
+<h3>What the view covers</h3>
+
+<p>Each counterexample that stopped or extended MTG-609, and the six paired cases in the frozen fixture:</p>
+
+<table>
+<thead><tr><th>Case</th><th>Why it was hard</th><th>In the view</th></tr></thead>
+<tbody>
+<tr><td>Bumi with modes 0+1 or 0+2 (pass 4)</td><td>Same printed coordinates, different composed program</td><td>The trigger's text is the composed text. Two different texts rows.</td></tr>
+<tr><td>Prepared Soul Tether and Codie's copy (pass 6)</td><td>Same definition and profile, different effective rules</td><td>Text by content. No profile, no <code>from_prepared</code>.</td></tr>
+<tr><td>Omen, Adventure, back face (passes 9, 15)</td><td>Zeroed <code>spell_profile</code> silently reads the front spell</td><td>No profile column to zero. The stacked spell joins the text of the face that was cast.</td></tr>
+<tr><td>Bolt Bend over two Wildheart Invoker activations (passes 11 to 16, open finding)</td><td>Two activations share a source slot; frame and stack entry can disagree</td><td>The arrow points at the chosen ability's stack row. There is one record.</td></tr>
+<tr><td>Fixture: selected, iteration</td><td>Which object was selected, which targets remain</td><td>Arrows with role selected and still to do.</td></tr>
+<tr><td>Fixture: completion (Scry or Surveil)</td><td>Same board, different instruction</td><td>The prompt's text join differs.</td></tr>
+<tr><td>Fixture: counter cause, token count</td><td>A replacement changed the event to 2</td><td>The prompt's changed event amount.</td></tr>
+<tr><td>Fixture: departed source with power 2 or 3</td><td>55 tokens of last known characteristics</td><td>The item's source power number, a stack column today.</td></tr>
+</tbody>
+</table>
+
+<h3>What it loses, and what guards that</h3>
+
+<ul>
+<li><strong>Completeness by construction.</strong> The dump cannot omit a field of <code>EffectFrame</code>. The view shows what someone decided to show. Guard: the exhaustive destructuring test that <code>observability.rs</code> already applies to observation fields, applied to <code>EffectFrame</code>, <code>Decision</code> and <code>EventBatch</code>, where each field names the view column that carries it or says why a player has no use for it. The learnability collision search is the empirical check.</li>
+<li><strong>The remaining-instruction queue as data.</strong> The policy reads the item's whole text and the prompt's current instruction, as a player does. A queue that was rewritten at run time and differs from the item's text would need its own texts row. I did not search the card pool for one; it is a note, not a fix.</li>
+<li><strong>Replacement bookkeeping.</strong> Which replacements already applied to a proposed event is dropped. The remaining choices are the action list and the changed amount is on the prompt. Arena shows the same.</li>
+<li><strong>Caller chains.</strong> A payment interrupted by a mana ability keeps its item and its remaining cost. The link from the mana choice back to the payment becomes two items with status, not a parent pointer. If a real position needs "this item is paused for that one", it is one arrow role.</li>
+<li><strong>Hidden information</strong> is unchanged. The same viewer rule decides which references exist, and an opponent's private announcement is not an item.</li>
+<li><strong>Beyond Arena.</strong> Delayed triggers, extra turns and extra combats are items even though Arena barely draws them. The standard is what a complete Academy screen shows, not Arena's omissions.</li>
+</ul>
+
+<p><strong>Identity and position are different ordinals.</strong> MTG-609 is right that "frame 37 of 128" and "slot 3" cannot be matched as numbers. "First target" of a three-clause text is a position a reader uses. The view makes identities joins and leaves no positions, because an arrow joins its clause's own texts row.</p>
+
+<h2>How much of MTG-609 remains under the view</h2>
+
+<table>
+<thead><tr><th>MTG-609 piece</th><th>Under the view</th></tr></thead>
+<tbody>
+<tr><td>Frame owns its program (program facts routed to a frame slot)</td><td>Trivial. An item has a <code>text</code> join. No program rows in <code>facts</code>, no frame index arithmetic.</td></tr>
+<tr><td>Reference slots, <code>ReferenceSlot</code>, <code>effect_execution_reference_positions</code>, <code>program_role</code>, kind-10 rows, host slot mapping</td><td>Gone. Selected and looked-at objects are arrows.</td></tr>
+<tr><td>Parent propagation, cycle admission, depth levels, <code>parent_projection</code></td><td>Gone as a mechanism. The prompt names its item directly.</td></tr>
+<tr><td><code>asks</code> codes and <code>decision_frames</code></td><td>Becomes the prompt row's <code>item</code> join. The "mean plus asking frame" idea survives as "all items plus the prompt".</td></tr>
+<tr><td>Hold-or-miss, <code>reads_own_program</code> on frames and actions, per-kind equality rules, profile masking, mana-price exception</td><td>Gone. Content lookup replaces the rule. A repriced ability's text excludes its price; the price is on the prompt.</td></tr>
+<tr><td>Retained programs, <code>program_requires_joins</code>, the <code>retained_programs</code> table, clause position lists</td><td>Becomes texts rows after the catalog. No second budget, because there is one reader.</td></tr>
+<tr><td>Printed ability, mode and clause slices in the catalog; slice joins on actions, stack and relations</td><td><strong>Kept.</strong> This is the Arena-faithful part. Keys change from five coordinates to content.</td></tr>
+<tr><td>Stack associations, stack target aliases, header binding, source validation (passes 10 to 16)</td><td>Gone. One record per stack item leaves nothing to associate.</td></tr>
+<tr><td>Exact-capture validation in viewer JSON, packed rows and text; ship-review 1a</td><td>Becomes ordinary row admission. Cross-record agreement has no subject.</td></tr>
+<tr><td>Archive header column widths (pass 1)</td><td><strong>Kept.</strong> Independent of the representation.</td></tr>
+<tr><td>Legacy bit-identity for saved v11 policies in the same batch</td><td>Kept as a cost, moved. v11 stays frozen and the view is a separate input.</td></tr>
+</tbody>
+</table>
+
+<h2>Beyond MTG-609</h2>
+
+<ol>
+<li><strong>Token streams stored as fact rows.</strong> <code>ContinuationProgram</code> and <code>EffectProgram</code> facts spend one 14-column row per token, with <code>value</code> meaning token kind and <code>value_2</code> meaning position. Ward prices, pooled-mana riders and protection qualities are stored the same way. Simpler: a fact row joins a texts row. Facts go back to being badges on objects.</li>
+<li><strong>The relations table.</strong> 59 columns, 11 row kinds, 15 frame kinds, the header repeated on every row, and one capacity shared by stack entries, payments, delayed triggers, extra turns, control effects and opening hands. Simpler: items, arrows and one prompt. Schedules (extra turns, extra combat, control) are items with a status.</li>
+<li><strong>The stack twice.</strong> Covered above.</li>
+<li><strong>Triggers in five frame kinds.</strong> Waiting, being placed, placement cursor, on the stack, delayed. To a player they are one thing at different stages. Simpler: one item with a status column.</li>
+<li><strong>The interpreter vocabulary.</strong> 184 field-name labels the catalog must admit, growing with each engine field. Simpler: a closed set of arrow roles and prompt numbers.</li>
+<li><strong>Shared effects</strong> already have the right shape. Their payload tokens could share the texts table later. That is optional and separate.</li>
+<li><strong>Three serializations.</strong> Viewer JSON, packed batch and text each carry frames and each recover them. With a typed view on the observation, text and Academy render from it and the packed batch encodes it. Recovery checks shrink with the records.</li>
+</ol>
+
+<h2>Recommendation</h2>
+
+<p><strong>Hold #701 and do not build 1a.</strong> Reasons, in order of weight:</p>
+
+<ul>
+<li>It publishes about twenty names (frame fields, columns, a packed table, a model flag) that the plan itself marks irreversible, on a representation this review recommends replacing.</li>
+<li>Flipping the fresh default mints a middle format. New checkpoints would be trained on v11 with joins and would have to stay loadable beside legacy v11 and the next input.</li>
+<li>"Playing strength with <code>explicit_joins=True</code> remains unmeasured." The cost is measured: about 2% more packed bytes, and preparation between 3% faster and 8% slower across the controls, against a 5% target.</li>
+<li>Passes 11 to 16 and 1a serve stack-ability targets, seen at 0 of 13,167 random-play TLA decisions.</li>
+<li>The branch runs as it is. An Etude job can train from its commit without merging it.</li>
+</ul>
+
+<p>This revisits two prior choices and one standing constraint. Ship-review 1a (exact captures) loses its subject under one record per item. 4a (one PR) is moot if the PR is held. "Do not bump the input version for a layout change" was written for appended columns; a different representation of pending work is what an input version is for, and a person should confirm that reading.</p>
+
+<lf-component name="decision" id="f1" title="Hold PR #701; land its independent pieces" recommendation="Fix here">
+<p>Three pieces stand without the join architecture and are worth merging from this branch as one small PR: archive headers that record column widths (pass 1, <code>914b9d949</code>); the card and rules regression tests that pin Bumi, the prepared spell copy, the Omen profile and Bolt Bend as engine behavior; and the catalog's printed ability, mode and clause texts as an unpublished native table. Passed over: shipping the whole PR with the default off, which avoids the middle format and still publishes the fields.</p>
+</lf-component>
+
+<lf-component name="decision" id="f2" title="Measure joins from the branch before deciding their priority" recommendation="File Task">
+<p>One TLA frontier comparison, <code>explicit_joins</code> on and off, matched updates and seeds, under USD 25, run from this branch's commit. A clear gain says pending-work structure matters to strength and raises the redesign's priority. No gain says the hold cost nothing. Separate outcome because it is an experiment with its own report. The diff neither adds to nor edits experiment machinery beyond the speed comparison already committed.</p>
+</lf-component>
+
+<lf-component name="decision" id="f3" title="A typed pending-work view on the observation" recommendation="File Task">
+<p>Task A, about 2k lines of Rust and tests, no policy change. <code>Observation.pending</code> with items, arrows and prompt as typed records; the exhaustive field guard over <code>EffectFrame</code>, <code>Decision</code> and <code>EventBatch</code>; Academy's summary, the LLM text and <code>heuristic/choices.rs</code> read it instead of scanning tokens. It has value on its own and it proves the view is complete before any model depends on it. Separate outcome: it is a new observation type, and another open Task changing <code>ContinuationFrame</code> should be checked before it starts.</p>
+</lf-component>
+
+<lf-component name="decision" id="f4" title="A policy input that encodes the view" recommendation="File Task">
+<p>Task B, native tables and layout, about 2.5k lines: items, arrows, prompt, texts, with content lookup into the catalog; the collision search over the fixture pairs and the MTG-609 counterexamples. Task C, host preparation and the Torch and MLX encoders, about 2.5k lines, then a frontier run against the v11 incumbent before any default changes. v11 stays as written and becomes the single compatibility graph removed at 0.4.0. Needs a person: it is a new input version, and the encoder writes both inputs until v11 is removed.</p>
+</lf-component>
+
+<lf-component name="decision" id="f5" title="Programs as fact rows" recommendation="File Task">
+<p>Ward prices, pooled-mana riders and protection qualities as texts joins instead of per-token fact rows. Follows Task B, which introduces the texts table. The diff adds <code>program_role</code> and <code>reference_stack</code> to this mechanism; under the hold those do not land, so nothing here extends the split.</p>
+</lf-component>
+
+<h3>Notes, not findings</h3>
+
+<ul>
+<li>Content lookup tokenizes each pending item's effects when the observation is built. Delayed triggers already cache their projection. If it shows in <code>bench_steps</code>, intern the text when the item is created.</li>
+<li>The census is random play on frontier decks. A trained policy and other sets will shift the shares. Stack-ability targets exist in the card pool even though none appeared.</li>
+<li>Sizes for Tasks B and C assume no bit-identity requirement between the two inputs in one batch. If head-to-head evaluation needs both from one encode call, add about a pass.</li>
+</ul>
+
+<h2>Questions</h2>
+
+<div data-choice="q1" data-label="1. PR #701">
+<p>1. What happens to PR #701?</p>
+<button data-value="1a">1a Hold it; land the three independent pieces (recommended)</button>
+<button data-value="1b">1b Ship it with the fresh default off and no exact-capture work</button>
+<button data-value="1c">1c Ship as planned with exact captures</button>
+</div>
+
+<div data-choice="q2" data-label="2. Input version">
+<p>2. Is a pending-work view a new policy input version, with v11 frozen until 0.4.0?</p>
+<button data-value="2a">2a Yes, a new version (recommended)</button>
+<button data-value="2b">2b No, append to v11 and keep one version</button>
+</div>
+
+<div data-choice="q3" data-label="3. Completeness">
+<p>3. Is completeness by audit acceptable in place of the interpreter dump?</p>
+<button data-value="3a">3a Yes: exhaustive field guard plus the collision search (recommended)</button>
+<button data-value="3b">3b Keep the dump as an optional extra table beside the view</button>
+</div>
+
+<div data-choice="q4" data-label="4. Joins measurement">
+<p>4. Run the joins on/off frontier comparison from the branch (under USD 25)?</p>
+<button data-value="4a">4a Yes, before starting Task B (recommended)</button>
+<button data-value="4b">4b Skip it; go straight to the view</button>
+</div>
+
+<div data-question="q5" data-label="5. Scope of the view">
+<p>5. Should shared effects move onto the same texts table in this cluster, or stay as they are until the view has a training result?</p>
+<textarea></textarea>
+</div>
