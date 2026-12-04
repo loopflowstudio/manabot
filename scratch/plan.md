@@ -156,10 +156,9 @@ Built in `managym/examples/bench_states/spg.rs` (see `--list` for the exact boar
 ### Slice 5 — Concept-review fixes F2–F4: built in `632148c83`. F2 `EntryChoice::Number(u32)`, no payment cap (`mh3.rs` pays 256 and 300 at 300 life); F3 one `Game::skipped_step` rule read by `skip_steps_if_required` and `step_after_passes` over `turn::position_after` (lib `flow::step_skip_tests`, 2); F4 enumerated `ability_index` for layer `GrantStatic` keyword triggers (`who.rs` `granted_vanishing_triggers_are_distinct_abilities_of_the_grant`), `maximum_hand_size` cites CR 613.11. No finding changes later passes.
 
 ## Review targets
-1. A Necrodominance controller at 300 life is offered and can pay every amount 0–300 at the end step, and draws that many (directed test in `mh3.rs`); no `u8::MAX` cap remains on `LifeToPay`.
-2. `step_after_passes` and `skip_steps_if_required` read one skip rule: no `StepKind::Draw` special case remains in `step_after_passes`.
-3. A static granted through layer `GrantStatic` with two keyword triggers (Vanishing) produces triggers with distinct `ability_index` values; `maximum_hand_size` cites CR 613.11.
-4. Slice 1–4 behavior unchanged: the handoff check set above still passes for the touched roots.
+All four post-Slice-5 targets met per the concept review at `c5b2ed4c7` (`.lf/scratch/concept-review.html`): uncapped life payment (300 life pays 256 and 300), one `Game::skipped_step` rule, distinct granted `ability_index`, Slice 1–4 checks unchanged. No open target; the remaining review finding (F1) is deferred below.
+
+Remaining handoff chore (not a target): refresh `scratch/tour.yaml` for the reviewed head, adding `managym/src/flow/step_skip_tests.rs` and `Game::skipped_step`.
 
 ## Deferred findings
 - **F1 — fold the six stack-target `TargetSpec` variants** (`Spell`, `SpellMatching`, `Ability`, `AbilityOrSpellMatching`, `SpellOrAbility`, `SpellOrAbilityWithSingleTarget`; `managym/state/src/ability.rs:3290-3320`) into one `StackObject { spells, abilities, single_target }` spec. **File Task.** Separate outcome; it changes catalog program tokens for every counterspell and Stifle-style card and likely needs a declared `pinned_pilot.py` record, which a person decides. `AbilityOrSpellMatching` stays in this branch.
@@ -167,7 +166,7 @@ Built in `managym/examples/bench_states/spg.rs` (see `--list` for the exact boar
 - **SBA counter annihilation and 0-loyalty paths emit no `LastCounterRemoved`.** **Drop** — no card triggers on those kinds (also in `scratch/questions.md`).
 - **`EntryChoiceKind` naming** now carries a payment (`LifeToPay`). **Drop** — revisit only if `EntryChoiceKind` is renamed for its own reasons.
 
-Note: `.lf/scratch/concept-review.page.html` belongs to MTG-581, not this Task.
+- **`turn::position_after` ignores scheduled additional combats.** Skipping a combat phase while an extra combat is pending skips only the original phase, as before. **Drop** — no card in this batch reaches it.
 
 ## Handoff check record
 - Final build slice, tested at `6e5be7603` (+ fixture refresh): card roots h_l 105, m 130, n_r 128, s_z 159, catalog 22 (incl. `scryfall::`), observability 99 (6 s); `conformance_tests` 3 (91 s); engine lib `state_edit` 23; `card_tests.py`; `verify_plan.py run --base 130ed8deb` passed in 60 s (rules_tests 296, vector_env 40); bench_states `spg_stress`, `vow_stress`, `recipes_reach_large_boards`; release extension rebuilt (124 s); pytest `test_text_observation -k "label or every_observed_field"` 14, `test_input_scales` 14, `test_effect_vocabulary`+`test_admission`+`test_pinned_pilot` 21, `test_game_state_edits` 30, `tests/academy/test_choice_navigation.py` 8. Academy fixtures refreshed; `scratch/tour.yaml` rewritten.
