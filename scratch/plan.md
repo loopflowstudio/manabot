@@ -168,3 +168,12 @@ The reading order in `scratch/tour.yaml` covers the shared step-skip rule, its d
 - Slice 5 review fixes, tested at `632148c83`: engine lib `step_skip|layers|tick|entry|state_edit` 54 (89 s build); card roots m + observability + s_z 389 (61 s); `verify_plan.py run --base 670ce72e1` passed in 245 s (conformance_tests, rules_tests, every card root, dev extension build, pytest 224); bench_states `spg_stress` (`--features benchmark`, 46 s). Academy fixtures not refreshed (no offer label or serialized shape changed); `scratch/tour.yaml` still pins `c60153bde`.
 
 - Slice 6, tested at `a8a785a3a`. Catalog check passed in 3.8 s. Nine directed tests across MH3, GPT, TLA and BFZ passed in 0.1 s after a 47 s build. The pass verifier against `9db1755fb` passed in 245 s, covering 3 conformance, 296 rules, 2,215 card, 40 vector and 224 Python tests. The 18 layer-cache and payment checks passed in 0.9 s and all six debug benchmark self-tests passed in 37.5 s including the build. The uninstrumented release and guest recipe results are in “Consign search profile.”
+
+- Compress handoff at `e0eae4ab4`. The card catalog type-check passed.
+  One two-job debug build passed all 84 selected Rust checks, including
+  3 conformance tests, 11 Scryfall catalog tests, 23 native state-edit tests,
+  the exhaustive effect-token witness and directed tests for all eight guests.
+  All 6 debug benchmark fixture tests passed, including guest checkpoints
+  at sizes 4, 8 and 16. With the CPython 3.13 dev extension rebuilt and
+  atomically installed, 14 text label and field checks and 14 policy input
+  scale checks passed. Release measurements above are from the performance pass.
