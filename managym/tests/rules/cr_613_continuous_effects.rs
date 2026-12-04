@@ -12,7 +12,7 @@ use managym::{
     state::{
         ability::{Actor, Aggregate, EffectValue, ObjectProperty, ObjectSelector},
         card::{Keyword, Keywords},
-        effect::{Affected, EffectDuration, Modification},
+        effect::{Affected, EffectDuration, MaxHandSize, Modification},
         game_object::{PermanentId, PlayerId},
         zone::ZoneType,
     },
@@ -196,7 +196,7 @@ fn equal_records_give_equal_deterministic_hashes() {
             player_effect(
                 &mut s,
                 1,
-                Modification::NoMaximumHandSize,
+                Modification::MaxHandSize(MaxHandSize::Unlimited),
                 EffectDuration::Indefinite,
             );
         }
@@ -218,6 +218,28 @@ fn equal_records_give_equal_deterministic_hashes() {
         .effects
         .iter()
         .any(|effect| effect.affected == Affected::Player(PlayerId(1))));
+}
+
+#[test]
+fn maximum_hand_size_adjustments_add_until_the_next_setting() {
+    let (mut s, _) = ogre_scenario();
+    for (change, expected) in [
+        (MaxHandSize::Adjust(-9), Some(0)),
+        (MaxHandSize::Adjust(3), Some(1)),
+        (MaxHandSize::Unlimited, None),
+        (MaxHandSize::Adjust(5), None),
+        (MaxHandSize::Set(4), Some(4)),
+        (MaxHandSize::Adjust(-3), Some(1)),
+    ] {
+        player_effect(
+            &mut s,
+            0,
+            Modification::MaxHandSize(change),
+            EffectDuration::Indefinite,
+        );
+        assert_eq!(s.game().maximum_hand_size(PlayerId(0)), expected);
+        assert_eq!(s.game().maximum_hand_size(PlayerId(1)), Some(7));
+    }
 }
 
 /// CR 205.4, 704.5j: a permanent that isn't legendary through an effect is

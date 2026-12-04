@@ -143,8 +143,6 @@ fn static_ability_zones(ability: &StaticAbility) -> FunctionZones {
         | StaticAbility::SpellsCostLess(_)
         | StaticAbility::SpellsCostMore { .. }
         | StaticAbility::Prohibit { .. }
-        | StaticAbility::NoMaximumHandSize
-        | StaticAbility::SetMaxHandSize(_)
         | StaticAbility::SkipStep(_)
         | StaticAbility::OpponentsCastOnlyFromHand
         | StaticAbility::AdditionalLandPlayEachPlayer

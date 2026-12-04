@@ -20,7 +20,7 @@ use managym_state::{
         Redirect, ReplacementEffect, Restriction, SacrificeCost, SourceQuality, SpellCostReduction,
         StaticAbility, StaticContinuous, StaticKeywordGrant, StaticRestriction, StaticScope,
     },
-    effect::{CopyException, EffectDuration, Modification},
+    effect::{CopyException, EffectDuration, MaxHandSize, Modification},
     mana::{Color, Colors, Mana, ManaCost, ManaExpiry, ManaRestriction, ManaSpending},
     payment::How,
     permanent::CounterKind,
@@ -7570,7 +7570,10 @@ fn inspired_idea() -> CardDefinition {
         "Draw three cards. [Your maximum hand size is reduced by three for the rest of the game.]",
         vec![
             draw(),
-            Effect::indefinitely(ObjectSelector::You, Modification::ModifyMaxHandSize(-3)),
+            Effect::indefinitely(
+                ObjectSelector::You,
+                Modification::MaxHandSize(MaxHandSize::Adjust(-3)),
+            ),
         ],
         vec![draw()],
     )

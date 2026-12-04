@@ -1736,11 +1736,6 @@ pub enum StaticAbility {
     /// Printed foretell (CR 702.143): during its owner's turn it may be exiled
     /// face down from hand for {2}, then cast on a later turn for this cost.
     Foretell(ManaCost),
-    /// "You have no maximum hand size."
-    NoMaximumHandSize,
-    /// "Your maximum hand size is N" (CR 402.2): sets the controller's
-    /// maximum in timestamp order with every other effect that changes it.
-    SetMaxHandSize(u8),
     /// "Skip your [step]" (CR 614.10, 500.10): the controller's turns pass
     /// over that step entirely, with no turn-based actions, triggers or
     /// priority in it.

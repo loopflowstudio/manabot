@@ -123,3 +123,11 @@ fixtures' entries. The refreshed receipts use the suffix
 The active plan, concept review and tour stay with MTG-726. The MTG-725
 versions are in their main commit. The VOW catalog and behavior tests keep
 the incoming additions alongside the permission definitions and regression.
+
+## MTG-726 Pass 2 decisions
+
+- Hand-size adjustments add before clamping at zero. This preserves the
+  previous result of `7 - 9 + 3 = 1` and the plan's net-adjustment rule.
+- The v11 `no_maximum_hand_size` flag still requires a resolved unlimited
+  effect and an unlimited effective maximum. Printed abilities remain in the
+  card program, as the existing static hand-count witness expects.

@@ -21,7 +21,7 @@ use managym_state::{
         StaticScope, StaticTriggeredGrant, StaticTypeGrant, TargetCostReduction,
         TriggeredManaAbility, TriggeredManaOutput,
     },
-    effect::{CopyException, EffectDuration, Modification},
+    effect::{CopyException, EffectDuration, MaxHandSize, Modification},
     mana::{Color, Colors, Mana, ManaCost, ManaRestriction},
     payment::How,
     permanent::CounterKind,
@@ -8636,7 +8636,10 @@ fn spirit_water_revival() -> CardDefinition {
                     then: vec![
                         Effect::ShuffleGraveyardIntoLibrary,
                         Effect::draw_cards(EffectValue::Fixed(7)),
-                        Effect::indefinitely(ObjectSelector::You, Modification::NoMaximumHandSize),
+                        Effect::indefinitely(
+                            ObjectSelector::You,
+                            Modification::MaxHandSize(MaxHandSize::Unlimited),
+                        ),
                     ],
                     otherwise: vec![Effect::draw_cards(EffectValue::Fixed(2))],
                 },

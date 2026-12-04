@@ -7,6 +7,7 @@ use managym_state::{
         AdditionalCost, CardDefinition, CardType, CardTypes, EntryChoiceKind, GraveyardMover,
         PrintedCharacteristics, Redirect, ReplacementEffect, StaticAbility,
     },
+    effect::{MaxHandSize, Modification},
     mana::ManaCost,
     predicate::CardPredicate,
 };
@@ -51,7 +52,9 @@ fn necrodominance() -> CardDefinition {
             types: CardTypes::new([CardType::Enchantment]),
             statics: vec![
                 StaticAbility::SkipStep(TurnStep::Draw),
-                StaticAbility::SetMaxHandSize(5),
+                StaticAbility::ControllerHas(Box::new(Modification::MaxHandSize(
+                    MaxHandSize::Set(5),
+                ))),
             ],
             abilities: vec![Ability::Triggered {
                 intervening_if: None,

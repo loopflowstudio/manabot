@@ -16,7 +16,7 @@ use crate::state::{
         TriggerRule, TriggerSubject, TurnCount, TurnStep, Whose,
     },
     card::{CardType, Keyword, Keywords},
-    effect::{CopyException, EffectDuration, Modification},
+    effect::{CopyException, EffectDuration, MaxHandSize, Modification},
     mana::{Color, Mana, ManaCost, ManaSpending, SpendEffect},
     payment::How,
     permanent::CounterKind,
@@ -3013,7 +3013,6 @@ fn continuous_description_in(
             }
         }
         Modification::AdditionalLandPlay => format!("{subject} may play an additional land{until}"),
-        Modification::NoMaximumHandSize => format!("{subject} have no maximum hand size{until}"),
         Modification::CantBeCountered => format!("{subject} can't be countered{until}"),
         Modification::NextCreatureCastFlash => {
             let this_turn = match duration {
@@ -3043,16 +3042,27 @@ fn continuous_description_in(
             format!("{subject} has all activated and triggered abilities of the chosen card")
         }
         Modification::AllCreatureTypes => format!("{subject} has all creature types{until}"),
-        Modification::ModifyMaxHandSize(delta) => {
+        Modification::MaxHandSize(change) => {
             let whose = match affected {
                 ObjectSelector::You => "Your".to_string(),
+                ObjectSelector::This => "The affected player's".to_string(),
                 _ => format!("{subject}'s"),
             };
-            let change = if *delta < 0 { "reduced" } else { "increased" };
-            format!(
-                "{whose} maximum hand size is {change} by {}{until}",
-                delta.abs()
-            )
+            match change {
+                MaxHandSize::Set(size) => format!("{whose} maximum hand size is {size}{until}"),
+                MaxHandSize::Adjust(delta) => {
+                    let verb = if *delta < 0 { "reduced" } else { "increased" };
+                    format!(
+                        "{whose} maximum hand size is {verb} by {}{until}",
+                        delta.unsigned_abs()
+                    )
+                }
+                MaxHandSize::Unlimited => match affected {
+                    ObjectSelector::You => format!("You have no maximum hand size{until}"),
+                    ObjectSelector::This => format!("no maximum hand size{until}"),
+                    _ => format!("{subject} has no maximum hand size{until}"),
+                },
+            }
         }
         Modification::DamageCantBePrevented => format!("Damage can't be prevented{until}"),
         Modification::MultiplyTokens(multiplier) => {

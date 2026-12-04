@@ -1772,8 +1772,8 @@ Effect::indefinitely(
 
 `Game::maximum_hand_size` collects active statics and player effects, sorts
 them by timestamp, and folds from `Some(7)`: `Set(n)` sets `Some(n)`,
-`Adjust(d)` shifts a finite limit clamped at `0` (leaving `Unlimited` as
-`None`), and `Unlimited` clears the limit to `None`.
+`Adjust(d)` adds to a finite limit, and `Unlimited` clears the limit to `None`.
+The final finite limit is clamped at zero.
 
 ### Activated abilities in Scene
 

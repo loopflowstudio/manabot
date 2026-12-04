@@ -3051,11 +3051,7 @@ fn niv_mizzet_draws_noncombat_damage_its_controllers_sources_deal_to_an_opponent
     s.advance_to_active_step(0, StepKind::PostcombatMain);
     s.assert_life(1, 8);
     assert_eq!(cards(&s), before, "combat damage");
-    assert!(s
-        .game()
-        .characteristics(niv)
-        .static_abilities
-        .contains(&managym::state::card::StaticAbility::NoMaximumHandSize));
+    assert_eq!(s.game().maximum_hand_size(PlayerId(0)), None);
 }
 
 #[test]

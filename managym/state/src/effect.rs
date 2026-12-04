@@ -29,6 +29,14 @@ use super::{
     mana::{Color, Colors},
 };
 
+/// How a continuous effect changes a player's maximum hand size (CR 402.2).
+#[derive(Clone, Copy, Debug, PartialEq, Eq, serde::Serialize)]
+pub enum MaxHandSize {
+    Set(u8),
+    Adjust(i32),
+    Unlimited,
+}
+
 /// What a continuous effect changes. `N` is the type of its P/T amounts:
 /// `EffectValue` for a static ability (read in its layer, CR 613.4) or a
 /// resolving instruction (locked as it resolves, CR 608.2h), and `i32` for
@@ -122,12 +130,8 @@ pub enum Modification<N = i32> {
     /// Rules effect on a player: unspent mana of this color stays as steps
     /// and phases end (CR 106.4).
     KeepUnspentMana(Color),
-    /// Rules effect on a player: no maximum hand size (CR 402.2).
-    NoMaximumHandSize,
-    /// Rules effect on a player: their maximum hand size changes by this
-    /// much ("is reduced by three", CR 402.2); deltas add, and the result is
-    /// never below zero.
-    ModifyMaxHandSize(i32),
+    /// Rules effect on a player, applied in timestamp order (CR 613.11).
+    MaxHandSize(MaxHandSize),
     /// Rules effect on the game, recorded on the player who created it:
     /// damage can't be prevented (CR 615.12). Prevention effects and
     /// protection's damage prevention don't apply while it lasts; other
@@ -259,8 +263,7 @@ impl<N> Modification<N> {
             Self::KeepUnspentMana(color) => Modification::KeepUnspentMana(*color),
             Self::LoyaltyAtInstantSpeed(p) => Modification::LoyaltyAtInstantSpeed(p.clone()),
             Self::AdditionalLandPlay => Modification::AdditionalLandPlay,
-            Self::NoMaximumHandSize => Modification::NoMaximumHandSize,
-            Self::ModifyMaxHandSize(delta) => Modification::ModifyMaxHandSize(*delta),
+            Self::MaxHandSize(change) => Modification::MaxHandSize(*change),
             Self::DamageCantBePrevented => Modification::DamageCantBePrevented,
             Self::CantBeCountered => Modification::CantBeCountered,
             Self::NextCreatureCastFlash => Modification::NextCreatureCastFlash,

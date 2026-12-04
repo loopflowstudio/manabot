@@ -20,7 +20,7 @@ use managym::{
         ability::{DelayedExpiry, DelayedFrequency},
         binding::ObjectBinding,
         card::StaticAbility,
-        effect::{Affected, ContinuousEffect, EffectDuration, Modification},
+        effect::{Affected, ContinuousEffect, EffectDuration, MaxHandSize, Modification},
         game_object::{AbilitySource, ObjectId, PermanentId, PlayerId, Target},
         mana::Mana,
         permanent::{CounterKind, SpellEntry},
@@ -314,7 +314,9 @@ fn distinguishing_permanent_state_blocks_interchangeability() {
             source: None,
             controller: player,
             affected: Affected::Object(o),
-            modification: Modification::GrantStatic(Box::new(StaticAbility::NoMaximumHandSize)),
+            modification: Modification::GrantStatic(Box::new(StaticAbility::ControllerHas(
+                Box::new(Modification::MaxHandSize(MaxHandSize::Unlimited)),
+            ))),
             duration: EffectDuration::EndOfTurn,
             source_object: None,
         });

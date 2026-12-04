@@ -14,7 +14,7 @@ use managym_state::card::{
     ReplacementEffect, Restriction, SacrificeCost, SourceQuality, SpellCostReduction,
     StaticAbility, StaticKeywordGrant, StaticRestriction, StaticScope, TargetCostReduction,
 };
-use managym_state::effect::{CopyException, Modification};
+use managym_state::effect::{CopyException, MaxHandSize, Modification};
 use managym_state::mana::{Color, Mana, ManaCost, ManaSpending};
 use managym_state::payment::How;
 use managym_state::permanent::CounterKind;
@@ -1970,7 +1970,9 @@ fn niv_mizzet_visionary() -> CardDefinition {
             power: Some(5),
             toughness: Some(5),
             keywords: Keywords::of(&[Keyword::Flying]),
-            statics: vec![StaticAbility::NoMaximumHandSize],
+            statics: vec![StaticAbility::ControllerHas(Box::new(
+                Modification::MaxHandSize(MaxHandSize::Unlimited),
+            ))],
             abilities: vec![Ability::Triggered {
                 condition: TriggerCondition::DealsDamage {
                     kind: DamageKind::Noncombat,

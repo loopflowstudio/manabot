@@ -19,7 +19,7 @@ use crate::{
     state::{
         ability::{ContextRead, DayNight, Effect, PaymentCost},
         card::{CardDefId, CardType, CardTypes},
-        effect::{Affected, ContinuousEffect, CopyEffect, Modification},
+        effect::{Affected, ContinuousEffect, CopyEffect, MaxHandSize, Modification},
         game_object::{AttachmentTarget, ObjectId, PlayerId, PublicId, Target},
         mana::{Color, Mana, ManaCost, ManaRestriction, SpendPredicate},
         permanent::{CounterKind, Permanent},
@@ -694,7 +694,7 @@ impl CopyData {
 /// Every name `ContinuousEffectData::modification` takes, as the fact and
 /// shared-effect encoders hash it (`Modification::{name}`). Debug builds check
 /// each written name against this list.
-pub const MODIFICATION_NAMES: [&str; 50] = [
+pub const MODIFICATION_NAMES: [&str; 49] = [
     "SetCreatureTypes",
     "AddTypes",
     "SetTypes",
@@ -722,7 +722,6 @@ pub const MODIFICATION_NAMES: [&str; 50] = [
     "ExileIfWouldDie",
     "ExileIfWouldLeave",
     "KeepUnspentMana",
-    "NoMaximumHandSize",
     "NextCreatureCastFlash",
     "SkipsCombatPhasesNextTurn",
     "LifeTotalCantChange",
@@ -743,7 +742,7 @@ pub const MODIFICATION_NAMES: [&str; 50] = [
     "Copy",
     "StateBasedActionDoesntApply",
     "MultiplyTokens",
-    "ModifyMaxHandSize",
+    "MaxHandSize",
     "DamageCantBePrevented",
 ];
 
@@ -880,7 +879,6 @@ impl ContinuousEffectData {
                 "KeepUnspentMana"
             }
             Modification::AdditionalLandPlay => "AdditionalLandPlay",
-            Modification::NoMaximumHandSize => "NoMaximumHandSize",
             Modification::CantBeCountered => "CantBeCountered",
             Modification::NextCreatureCastFlash => "NextCreatureCastFlash",
             Modification::SkipsCombatPhasesNextTurn => "SkipsCombatPhasesNextTurn",
@@ -898,9 +896,21 @@ impl ContinuousEffectData {
                 data.amount = Some(*multiplier);
                 "MultiplyTokens"
             }
-            Modification::ModifyMaxHandSize(delta) => {
-                data.amount = Some(*delta);
-                "ModifyMaxHandSize"
+            Modification::MaxHandSize(change) => {
+                data.amount = match change {
+                    MaxHandSize::Set(size) => Some(i32::from(*size)),
+                    MaxHandSize::Adjust(delta) => Some(*delta),
+                    MaxHandSize::Unlimited => None,
+                };
+                data.program =
+                    crate::cards::tokens::rules_tokens(modification, default_content_pack())
+                        .expect("registered hand size modification");
+                data.description = Some(super::ability_description::continuous_description(
+                    &crate::state::ability::ObjectSelector::This,
+                    &modification.map_amount(|n| (*n).into()),
+                    crate::state::effect::EffectDuration::Indefinite,
+                ));
+                "MaxHandSize"
             }
             Modification::DamageCantBePrevented => "DamageCantBePrevented",
         };
@@ -1722,6 +1732,7 @@ impl Observation {
                 .hand_only_until(player)
                 .map(|until| game.state.players[until.0].id.0 as i32),
             hexproof: game.player_has(player, &Modification::Hexproof),
+            // The v11 flag tracks a resolved effect. Printed statics are in the card program.
             // A later "maximum hand size is N" overrides an earlier record.
             no_maximum_hand_size: game.has_no_maximum_hand_size_effect(player)
                 && game.maximum_hand_size(player).is_none(),

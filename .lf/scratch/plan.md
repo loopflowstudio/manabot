@@ -261,8 +261,9 @@ permanents through `StaticAbility::ControllerHas`. Deleted:
   (`mkm`, `fdn`, `war`, `tla`) → `MaxHandSize(Unlimited)`.
 - `Game::maximum_hand_size` collects timestamped `MaxHandSize` entries from
   functioning statics and player effects, stable-sorts by timestamp, and folds
-  from `Some(7)` (`Set(n) => Some(n)`, `Adjust(d) => m.map(|m| (m + d).max(0))`,
-  `Unlimited => None`).
+  from `Some(7)` (`Set(n) => Some(n)`, `Adjust(d) => m.map(|m| m + d)`,
+  `Unlimited => None`). Clamp the final finite limit to preserve additive
+  adjustments across zero.
 - The pinned `player::NO_MAXIMUM_HAND_SIZE` column reads
   `player.no_maximum_hand_size` (`observation_encoder.rs:731`), a game query, so
   it stays; `observability.rs` witnesses move from the deleted variants to
