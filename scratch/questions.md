@@ -213,3 +213,9 @@ catalog.
 For the Dollhouse performance pass, the comparison starts at the synced
 commit `588583cda`. The pre-sync digest remains evidence for its original
 catalog. Both whole-read measurements and catalog identities are in the plan.
+
+For the post-sync review, use mainline parent `8e31d35e7` to measure the
+cost of the card branch on curated decks. Use merge commit `588583cda`
+to measure the cost of optimizing Dollhouse, since it contains both the
+card and the composed value evaluator. The current head changes only tests
+and scratch notes since that merge.

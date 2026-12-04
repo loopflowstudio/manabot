@@ -259,12 +259,14 @@ stock work rows and the characteristics digest
 
 #### Synced baseline requires realignment before either optimization
 
-The exact Dollhouse witness required below already differs at pass start
+The Dollhouse witness from before the sync differs at pass start
 `588583cda`. The release `bench_states dollhouse-constructs --sizes 4,8,16
 --layers actions,step,characteristics` and a separately linked counter probe
 agreed on all 18 work rows and the digest
 `8036b705d9d75cae549c6615f4d997e012eb9e90e61812db199723147d453d68`.
-The preceding profile recorded `774880d9…` before the sync. The recipe and
+The preceding profile recorded
+`774880d9f6c9df240bae3f7071c43240cfc718871103e0a22f0b3352a8252c38`
+before the sync. The recipe and
 harness have identical source across the sync. The harness folds the native
 state digest into its witness, and the native hash includes the catalog.
 The committed semantic-kernel receipts show the catalog digest changed from
@@ -283,29 +285,78 @@ all three recorded seed digests with zero cap hits (158.22 s,
 `c5082b8cf` extends the Dollhouse activation test to two controllers
 with unequal Construct counts and a token leaving play. The directed
 test passed in 0.03 s. Pass-scoped verification passed all 277 VOW
-tests in 4.07 s. Both production optimizations await realignment.
-Review the two catalog-bound witnesses, then profile the composed count
-in `LayerValueEnv::objects` in `managym/src/flow/layers.rs` before setting
-a comparison target for the current revision.
+tests in 4.07 s. Neither production optimization was implemented in that pass.
+
+#### Post-sync performance review — iterate on the Dollhouse cold read
+
+The release comparison uses mainline parent `8e31d35e7` and the retained
+measurements at merge `588583cda` on the same M4 Max. Between the merge
+and review head `d357d2280`, only tests and scratch notes changed. Both
+arms used the same rustc, release profile, default curated decks, benchmark
+drivers and features, with the `benchmark` feature off.
+
+| Default workload | Main instructions | Branch instructions | Change | Main / branch wall time |
+|---|---:|---:|---:|---:|
+| `bench_steps` | 36,611,887,875 | 36,938,880,130 | +0.89% | 12.70 / 7.47 s |
+| `bench_search` | 651,079,466,333 | 659,023,453,739 | +1.22% | 69.66 / 158.22 s |
+
+Both arms completed 512 games in 117,146 steps with digest
+`14376018159429316568`. All 120 search decisions matched on action counts,
+and all three seeds matched on full score hashes and simulation counts.
+Neither workload hit a cap. Host contention limits wall-time comparisons.
+The instruction increases fall below the card branch's 2% regression
+threshold. Neither workload supports a speedup claim.
+
+Separate Time Profiler captures on the stock binaries found
+`evaluate_board` in 214/2,255 main and 282/3,074 branch step stacks, and
+795/4,147 main and 702/4,146 branch search stacks. The short captures
+show layer evaluation in both arms. They do not resolve a one-percent
+instruction difference.
+
+At the `constructs` checkpoint, the synced cold read costs 2.45× then
+2.99× as the board doubles. Time Profiler captured 46 stacks on the
+18-row recipe. Thirteen contained state hashing. One sampled the composed
+object count during setup and one sampled dependency selection inside a
+characteristics read. To isolate the first cold read after invalidation,
+a temporary release harness reset LLVM coverage immediately before it
+and wrote the counters immediately afterward.
+
+| Work in one cold read | 4 Constructs | 8 Constructs | 16 Constructs |
+|---|---:|---:|---:|
+| `LayerValueEnv::objects` count evaluations | 8 | 16 | 32 |
+| `matches_in_layer` calls from those counts | 40 | 144 | 544 |
+| Dependency pairs checked in `Eval::next_effects` | 32 | 128 | 512 |
+
+Both pending batches selected timestamp order at every size. The release
+harness, the retired-instruction probe and the coverage build agreed on
+all 18 work rows and the synced digest. The directed Dollhouse test and
+all 39 CR 613 tests passed with debug assertions enabled. The profile
+establishes repeated scans in the current evaluator. The 68% instruction
+share above applies only to the earlier evaluator.
+
+Implement slice 1 below, then measure the residual dependency cost before
+taking slice 2. Use the synced catalog for both sides of the optimization
+comparison. If another sync changes it, capture a fresh pre-edit witness
+and verify the curated behavior fields and the exact P/T test at that
+revision. State hashing remains a separate engine-performance follow-up.
 
 #### Performance slice 1 — Share the Construct count within a P/T batch
 
 Each Construct independently counts the same controller's Constructs for
-power and again for toughness. With N copies, the scan tests N Constructs
-and Dollhouse itself 2N times. Resolving those amounts accounts for about
-68% of the size-16 read. Compute the source-independent
-`BattlefieldMatching` subtype count once per matching controller and
+power and again for toughness. In `managym/src/flow/layers.rs`,
+compute the source-independent `each_you_control` subtype count in
+`LayerValueEnv::objects` once per matching controller and
 predicate while generating instructions against the same immutable board.
 Reuse the existing layer matcher and discard the answer before any effect
 applies. Source-relative predicates, prospective entries and the independent
 debug recomputation keep their full evaluation. This deletes repeated board
 walks without adding state to a game or fork.
 
-At sizes 4/8/16, expect 5/9/17 predicate checks for this
-amount and lower whole-read instructions. Run the existing Dollhouse card
-test in debug and check exact P/T with Constructs on opposite sides and
-after a Construct leaves. The cold-read digest folds view counts, so it
-cannot by itself check P/T.
+At sizes 4/8/16, expect 5/9/17 predicate checks for this amount. Compare
+the whole cold read to the synced medians of 46,233 / 113,500 / 339,078
+retired instructions. Run the two-controller departure test in
+`managym/cards/tests/cards/vow.rs` in debug. It checks exact P/T, while
+the cold-read work record counts views.
 
 #### Performance slice 2 — Skip disjoint dependency pairs on the Dollhouse board
 
@@ -323,7 +374,8 @@ batches select the same instructions in the same order with zero release
 pair checks. Run affected debug layer and cache-oracle tests. For both slices,
 preserve the 18-row `dollhouse-constructs --sizes 4,8,16 --layers
 actions,step,characteristics` digest
-`774880d9f6c9df240bae3f7071c43240cfc718871103e0a22f0b3352a8252c38`,
+`8036b705d9d75cae549c6615f4d997e012eb9e90e61812db199723147d453d68`
+for the synced catalog at `588583cda`,
 all legal offers, native skipping, observation capacities, the curated step
 digest and all three search score hashes. Keep a slice only if the focused cold-read
 instruction count falls and the default release workloads pass comparison.
