@@ -186,6 +186,9 @@ Every production runtime token emitter in `managym/src/` was audited (excluding
 
 ## Affected surfaces and consumers
 
+- `managym/cards/tests/cards/README.md`: updated `Effect vocabulary checks`
+  contributor guide for witness-derived runtime vocabulary registration,
+  `EXECUTION_TEXT` labels, and the engine/cards/Python verification commands.
 - `managym/src/agent/record_vocabulary.rs`: `register_runtime_tokens` additions
   and compiler-enforced exhaustive witness tests.
 - `managym/src/agent/effect_execution.rs`: add `"cycling"` to `EXECUTION_TEXT`,

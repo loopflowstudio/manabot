@@ -252,31 +252,52 @@ uv run python scripts/cards/coverage.py refresh \
 On the default content pack, debug builds check every stream leaving
 `TokenWriter::into_rules_tokens` against the program-token vocabulary
 (`catalog_tokens()` ∪ `runtime_tokens()`).
-A failure lists each missing `(kind, 0x…)` pair. This covers live effects,
+A failure panics with each missing `(kind, 0x…)` pair, covering live effects,
 suspended frames and last-known characteristics. The exact admission rules
 are in the [engine guide](../../../../docs/engine.md#program-token-vocabulary).
 
-Changes to an effect or runtime projection require the debug Rust suite and
-the exhaustive effect witness. Run the witness from `managym/`.
+Changes to an effect, runtime-serialized engine type or runtime projection
+require both the engine vocabulary tests and the exhaustive effect witness.
+Run them from `managym/`:
 
 ```sh
-CARGO_BUILD_JOBS=2 cargo nextest run --profile ci --test-threads 2 -p managym-cards --test observability -E 'test(observability::every_effect_variant_reaches_the_learning_tokens)'
+CARGO_BUILD_JOBS=2 cargo nextest run --profile ci --ignore-default-filter --test-threads 2 -p managym-engine -E 'test(record_vocabulary) | test(effect_execution)'
+CARGO_BUILD_JOBS=2 cargo nextest run --profile ci --ignore-default-filter --test-threads 2 -p managym-cards --test observability -E 'test(observability::every_effect_variant_reaches_the_learning_tokens)'
 ```
 
-Add each new variant to `effect_witnesses` and its exhaustive variant map in
-`observability.rs`. This test collects missing tokens across all variants
-and reports the spell or runtime serialization path for each one. For example,
-`Effect::HaveAbilitiesOf` needs its variant, its closing structure and its
-`definition` field even when no printed card contains the effect.
+- **Runtime-serialized engine types** (`EntryChoice`, `CostComponent`,
+  `Modification`, `CastChoices`, `PlayGrantExtension` and the other types
+  emitted by runtime projections): `managym/src/agent/record_vocabulary.rs`
+  derives their `runtime_tokens()` entries from exhaustive witnesses (no
+  wildcard match arms; complete struct literals with no `..Default::default()`).
+  Adding a variant or field fails `cargo nextest` at compile time until its
+  witness is added, and adding that witness registers its tokens automatically
+  without editing a separate string list. Mark variants that are never
+  serialized at runtime as omitted rather than registering dead symbols. When
+  projecting a new engine type at runtime, add an exhaustive witness for it in
+  `record_vocabulary.rs` so future variants and fields are checked at compile
+  time. Hand-typed entries remain only for names with no live engine type
+  (historical aliases, single-variant supplements and `Effect`).
+- **Projection labels**: add any new string label written by `Projection` in
+  `managym/src/agent/effect_execution.rs` to `EXECUTION_TEXT`, which
+  `register_runtime_tokens` imports directly and debug builds assert on every
+  projected field name.
+- **`Effect` variants**: add each new variant to `effect_witnesses` and its
+  exhaustive variant map in `observability.rs`. This test collects missing
+  tokens across all variants and reports the spell or runtime serialization
+  path for each one (for example, `Effect::HaveAbilitiesOf` needs its variant,
+  closing structure and `definition` field even when no printed card contains
+  the effect). Register any runtime-only `Effect` names in
+  `record_vocabulary.rs`.
 
-Project storage IDs as viewer-visible references and omit private provenance.
-Register genuine runtime-only symbols in `runtime_tokens()`
-(`managym/src/agent/record_vocabulary.rs`).
-Use catalog values for incidental witness data.
+Use catalog values for incidental witness data. Project storage IDs
+(`ObjectId`) as viewer-visible references or clear them before writing instead
+of serializing raw slot numbers.
 
-After [rebuilding the native extension](../../../AGENTS.md#rust-commands-and-bindings), run
-the admission checks for dense facts, v11 facts and shared effects.
+After [rebuilding the native extension](../../../AGENTS.md#rust-commands-and-bindings),
+run the Python admission and checkpoint-compatibility checks from the
+repository root:
 
 ```sh
-uv run --extra dev pytest tests/model/test_effect_vocabulary.py tests/model/test_admission.py -q
+uv run --extra dev pytest tests/model/test_effect_vocabulary.py tests/model/test_admission.py tests/model/test_pinned_pilot.py -q
 ```
