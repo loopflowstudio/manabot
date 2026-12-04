@@ -76,6 +76,7 @@ def test_held_out_panel_is_disjoint_from_trophy_training() -> None:
     assert [deal.first // 2 for deal in deals] == list(study.PANEL)
 
 
+@pytest.mark.experiment_data(POOLS)
 def test_evaluation_shares_one_time_budget_across_all_comparisons() -> None:
     experiment = "tla_scene_encoder_2x2"
     runs = []
@@ -99,7 +100,7 @@ def test_evaluation_shares_one_time_budget_across_all_comparisons() -> None:
                     ),
                 )
                 for ordinal, update in enumerate(
-                    (50, 200, study.ENDPOINT - 50, study.ENDPOINT)
+                    (50, 200, study.ENDPOINT - 50, study.ENDPOINT), start=1
                 )
             )
             runs.append(
@@ -123,7 +124,8 @@ def test_evaluation_shares_one_time_budget_across_all_comparisons() -> None:
         (match,) = seating.matches()
         for player in match.players:
             assert isinstance(player, CheckpointPlayer)
-            updates.setdefault(player.checkpoint.job, set()).add(
+            assert player.checkpoint.policy is not None
+            updates.setdefault(player.checkpoint.policy.job, set()).add(
                 player.checkpoint.at["updates"]
             )
     assert updates == {
@@ -136,5 +138,15 @@ def test_evaluation_shares_one_time_budget_across_all_comparisons() -> None:
     assert len(study.comparison_seatings(state, "equal-update", deals)) == 2 * 10 * 64
     assert len(study.comparison_seatings(state, "own-u50", deals)) == 2 * 4 * 16
     assert len(study.comparison_seatings(state, "fdn", study.FDN_DEALS)) == 2 * 9 * 64
+    benchmarks = [job.tournament for job in study.eval_jobs(state)]
+    assert [benchmark.name for benchmark in benchmarks] == [
+        f"{study.TLA_ARENA}-{stage}" for stage in study.COMPARISONS
+    ]
+    assert all(
+        benchmark.environment == benchmarks[0].environment
+        for benchmark in benchmarks[:-1]
+    )
+    assert benchmarks[-1].environment.config["pools"] == study.FDN_CORPUS_SHA256
+    assert benchmarks[-1].environment != benchmarks[0].environment
     partial = replace(state, runs=state.runs[:-1])
     assert len(study.comparison_seatings(partial, "equal-time", deals)) == 6 * 64
