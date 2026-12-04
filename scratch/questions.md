@@ -39,3 +39,9 @@
   their projections, so it is its own pass (3b).
 - `AddOneColorManaValue.restriction` sits beside `creature_purposes` rather
   than replacing it, to keep existing learning tokens unchanged.
+
+## Slice 3b (Bolg's Company)
+
+- CR 605.1a guard: no new check was added. `is_mana_suffix_effect` already admits only life, damage-to-player and self-counter instructions, and no `PaymentCost` moves library cards, so a draw, mill, search or library put sends the activation to the stack. The doc comment names the rule; the directed test covers draw and mill.
+- `mana_parts` rejects an activation with both a chosen tap and a chosen sacrifice (no printed card yet). `ManaActivation.chosen` holds one chosen-object cost.
+- Payment search sets `present = false` when it sacrifices a candidate, so it can't tap that candidate for the activation's own fee afterwards. A fee-bearing chosen-sacrifice mana ability whose sacrifice is also a mana source would be under-offered; none exists.

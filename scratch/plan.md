@@ -196,12 +196,13 @@ Findings for later passes:
 - Mana abilities are not offered at an idle priority; floating Treasure mana in tests needs `Scenario::allow_priority_floats`.
 - `AddOneColorManaValue` keeps `creature_purposes` (chosen-type purposes) beside the new fixed `restriction`. Folding both into one `ManaRestriction` with chosen-type spend predicates would retire `creature_purposes` tokens (pinned-pilot drift); left for review.
 
-### Slice 3b — Chosen-sacrifice mana abilities & CR 605.1a library guard (Bolg's Company)
+### Slice 3b — done (`d1fc757be`)
 
-- **Scope:** permit a chosen `SacrificeCost` (`another` included) in `ActivatedAbilityDefinition::mana_parts()`; `ManaActivation` and `ManaUpfrontActivation` carry it; generalize `Obligation::Tap` into a chosen-object obligation over `How::{Tapped, Sacrificed}` (sacrifice clears `PaymentResources.present`, so the Goblin can neither tap for mana nor pay a spell's own sacrifice), `PaymentStep` execution, `coupled.rs`, `Decision::ManaUpfront` (a sacrifice count beside `tap_remaining`, serialized only when nonzero), its continuation/scene/interchangeable projections and the receipt contribution. Guard CR 605.1a: an activation whose cost or effect moves cards to or from a library is not a mana ability.
-- **Card:** **Bolg's Company** (`hob.bolgs_company`, `ea3f5644-f7e3-40de-ada5-cea2e9113cfb`): haste while you control another Goblin; `{T}, Sacrifice another Goblin: Add {B}{R}`.
-- **Directed test:** `hob::bolgs_company_mana_ability_reserves_goblin_jointly_and_library_mover_uses_stack` (see Shared mechanism 3).
-- **Checks:** `CARGO_BUILD_JOBS=2 cargo test -p managym-cards --test hob --test observability`; `cargo test -p managym-engine --lib mana::`.
+`Obligation::Choose { how: Tapped | Sacrificed }`, `ManaSource.owed`, `ManaUpfront.sacrifice_remaining` with chosen objects on `ManaUpfrontActivation.chosen` (sacrificed with the other costs in one event); Bolg's Company. The mana-suffix whitelist is the CR 605.1a guard (tested on constructed draw and mill activations). `verify_plan.py run --base d61a7545e` passed in 286 s; hob (69), observability (101), catalog, merchant counted-tap and engine `mana::` (116) roots passed.
+Findings for later passes:
+- The directed test uses Deadly Dispute for the spell's sacrifice; Stir Up Trouble (Slice 7) should add its `AnyOf` case to the same test.
+- Pure search clears a sacrificed candidate's presence, so it can't tap that Goblin for mana after choosing it; the real rules allow tapping it first. Only a Bolg-like ability with a mana fee could notice (see `scratch/questions.md`).
+- An upfront activation with a chosen sacrifice is always treated as rule-changing, so its payment runs the coupled search. `card-perf` should time `bolgs-company-goblin-payment`.
 
 ### Slice 4 — Equip ability identity, target-dependent equip reduction & first-equip `{0}` alternative cost (2 cards)
 
