@@ -5,3 +5,5 @@ Etude's server requires a 0.5.3 launch client. The project environment stays loc
 ```sh
 PYTHONPATH=. doppler run --project manabot --config prd -- uv run --no-sync --with 'etude-sdk==0.5.3' python -m etude launch experiments/search_filtering.py --pool mini-r2 --source r2://manabot/jobs --quote
 ```
+
+Keep the original screen tournament address. Give each later panel a checkpoint- and pass-specific tournament name under the same experiment spending limit, since Etude requires one definition per named seating within a tournament.

@@ -45,6 +45,10 @@ The screen delivered all 60 blocks (240 games) on Apple M1, MLX float32. Against
 | Calibration pass 1 | Plain depth 12 | Plain depth 24 | Mass 95% depth 12 | Mass 95% depth 24 | Full tree | Filtered tree |
 | --- | ---: | ---: | ---: | ---: | ---: | ---: |
 | Allocated rollouts (flat) or Commands (tree) | 34 | 18 | 34 | 18 | 114 | 107 |
+| Pass 1 mean time / incumbent | 0.974 | 1.361 | 0.978 | 1.380 | 1.019 | 1.036 |
+| Pass 2 allocation | 34 | 13 | 34 | 13 | 114 | 107 |
+
+All 28 first-pass blocks replayed (112 games). Only the two depth-24 flat arms missed the registered timing band. The second pass reduces both rollout targets to 13.
 
 Fetch the run data with `uv run --extra artifacts python -m manabot.data fetch experiments/data/search_filtering`. Each ZIP contains the Etude schedule, recorded players, seats, match outcomes, game scores, decision measurements, blob index and native replays. The accompanying JSON summarizes each matchup, including per-deal skip rates, depth distributions and low-prior opportunities.
 
