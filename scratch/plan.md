@@ -48,3 +48,7 @@ The unmodified local recipe wrote raw, EMA and learner files at updates 0,
 update-2 rolling save rotated away, a one-update fork from the retained
 milestone started with identical tensors and advanced Adam from step 149
 to 203. Parent and fork took 30.69 s together.
+
+After syncing with GitHub `main` at `79bbcdd83`, 136 tests passed across
+warm forks, run records, numerical health, self-play, and the TLA trophy
+recipe. The public API and Loopflow workflow checks passed.
