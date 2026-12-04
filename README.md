@@ -291,7 +291,7 @@ of decisions: about 18M for `small-100k` versus about 575M for the ladder recipe
 All numbers belong to the revision and decks they were measured on
 ([comparing measurements](docs/evaluation.md#comparing-measurements-across-revisions)),
 and most come from one training seed, so they guide the next experiment rather than settle a method.
-Earlier findings are tabulated in the
+Earlier findings are summarized in the
 [research program](manabot/RESEARCH.md#what-we-know).
 
 - **One seed on ten decks kept improving for 331M decisions.** MTG-183 trained
