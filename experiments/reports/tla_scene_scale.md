@@ -705,6 +705,16 @@ or rejected steps. Etude reopened each raw checkpoint and delivered four
 valid Command-replayed legs against the pinned `screen-ep2@40901` control,
 with zero mismatches, then rendered the smoke report.
 
+After syncing the Crimson Vow catalog in `5dfee00ce`, the three directed
+native Scene tests passed. All 26 retained Scene prefixes still read, with
+byte-identical decision frames. The driver exercised 132 native branches and
+90 Command branches. The next-state SHA-256 is now
+`b7601f713389c920273e0487cb6caf1aa17f397290858f7d1330c05c3478adc1`.
+Native state hashes include the whole catalog, whose digest changed from
+`bbbace27406c` to `79289fca66c6`. The replay script's frozen
+`b60121ffc859` assertion remains pinned to the earlier catalog. Later training
+uses a fresh source freeze.
+
 | Encoder | Collection s | Learning s | Max selected behavior log-ratio | Raw u1 SHA-256 |
 | --- | ---: | ---: | ---: | --- |
 | Packed GRU | 5.15 | 1.19 | `1.19e-7` | `8a190fb79e8ef0253174926f2718f9c276a590f2cd11eebab501034f89c62a5e` |
@@ -831,6 +841,28 @@ the first probe. The investigation allows about USD 2.00 across probes.
 etude launch experiments/tla_scene_scale.py --stage encoder-parity \
   --revision COMMIT --rent rp-pro6000-s4 --quote
 ```
+
+Submission `516e95df5ae9` ran `6e97d308e` on
+`rp-pro6000-s4-6bfc07236f50`. The four writers cleared 0.002 on the original
+forwards before and after fused Adam. The largest legal log-probability delta
+was `4.58e-5`. The largest critic delta was `0.0019024` for warm printing
+collection. Etude deleted the rental at 15:23 UTC with an estimated rental
+cost of USD 0.13.
+
+Every original pair first differed in the runtime program pool, where
+`index_add` used CUDA atomic additions on repeated row destinations.
+The largest within-mode critic variation was `0.0016249` with weights and
+prepared inputs held fixed. Supplying the same program vectors to both grad
+modes reduced the critic gap to at most `4.77e-7`. The largest same-preparation
+gap was on row 1 for Transformer 40901 before Adam, `-0.5287869` and
+`-0.5304117`. Its prepared and weight digests begin `d1f89aeee51d` and
+`a334f8a295c2`. The Etude job logs retain the full stage, row and digest
+receipts for every forward pair.
+
+The correction gives runtime and printing program spans explicit offsets
+and pools each span in token order through the same Torch operation. The
+short-program sum, contextual-span mean and empty rows retain their existing
+semantics.
 
 ### Wide critic diagnostic
 

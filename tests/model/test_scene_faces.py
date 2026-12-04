@@ -26,6 +26,7 @@ from tests.fixtures.scene_nodes import (
     relation,
     resolve,
     seeded_policy,
+    tokens_in_program,
     word,
 )
 
@@ -626,7 +627,7 @@ def test_modal_creature_faces_with_empty_spell_text_score_differently(
     # Photon appears only inside the back-face offer. Verify that its expanded
     # printed text is present there and receives gradient through the scorer.
     row = position.edge_literal[position.offer_edges[back.offered]]
-    tokens = table.pool_tokens[table.pool_rows == row]
+    tokens = tokens_in_program(table, int(row))
     printed = policy.vocabulary.expand_word((kind, back_id))
     words = torch.tensor(policy.vocabulary.bind(printed).words)
     starts = (table.words[tokens].unfold(0, len(words), 1) == words).all(1)

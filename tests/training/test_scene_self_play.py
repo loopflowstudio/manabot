@@ -406,6 +406,10 @@ def print_scene_parity_trace(
             }
         )
     )
+    if differences["encode_program_tokens"] == 0:
+        assert differences["pool_programs"] == 0
+    if differences["printing encode_program_tokens"] == 0:
+        assert differences["printing pool_programs"] == 0
 
 
 def test_tla_scene_scale_bench_declarations() -> None:

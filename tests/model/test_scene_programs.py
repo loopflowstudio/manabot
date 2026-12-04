@@ -17,7 +17,12 @@ from manabot.verify.scene_modes import AZULA, announce, choices, choose, pay
 from manabot.verify.text_observation import priority_root
 import managym
 from managym._managym import _scene as observe
-from tests.fixtures.scene_nodes import enable_messages, focused_target, offer_edges
+from tests.fixtures.scene_nodes import (
+    enable_messages,
+    focused_target,
+    offer_edges,
+    tokens_in_program,
+)
 
 
 @pytest.mark.parametrize("encoder", ["transformer", "gru", "separate-gru"])
@@ -49,7 +54,7 @@ def test_span_reads_the_preceding_context_only_in_contextual_encoders(
         )
         assert grad[0] != 0
     tokens = model.words(table.words) + model.number(table.numbers[:, None])
-    selected = table.pool_tokens[table.pool_rows == short]
+    selected = tokens_in_program(table, short)
     torch.testing.assert_close(result[short], tokens[selected].sum(0))
     assert torch.count_nonzero(result[0]) == 0
 
@@ -66,12 +71,12 @@ def test_live_target_offers_read_context_from_the_holders_program() -> None:
     assert scene.edge_source[scene.offer_edges].tolist() == [native.ask.holder] * 2
     (span,) = scene.edge_span[scene.offer_edges].unique()
     table = scene.programs
-    span_tokens = table.pool_tokens[table.pool_rows == span]
+    span_tokens = tokens_in_program(table, int(span))
     assert len(span_tokens) == native.ask.span.end - native.ask.span.start
     before_span = span_tokens[0] - 1
     holder_rows = scene.node_text[scene.text_node == native.ask.holder]
-    assert torch.any(
-        (table.pool_tokens == before_span) & torch.isin(table.pool_rows, holder_rows)
+    assert any(
+        before_span in tokens_in_program(table, row) for row in holder_rows.tolist()
     )
     table = table._replace(numbers=table.numbers.detach().requires_grad_())
     states = model.encode_scenes([scene], model.encode_programs(table))[0]
@@ -79,6 +84,30 @@ def test_live_target_offers_read_context_from_the_holders_program() -> None:
         states.bindings[scene.offer_edges, 0].sum(), table.numbers
     )
     assert grad[before_span] != 0
+
+
+def test_program_pooling_preserves_empty_and_overlapping_rows() -> None:
+    model = ScenePolicy(16, 2, depth=1)
+    text = ProgramRanges("gru", model.vocabulary)
+    kind = TOKEN_KINDS["integer"]
+    program = tuple((kind, number) for number in (1, 2, 3, 4))
+    whole = text.reference(program)
+    printing = text.printing(0)
+    span = text.reference(program, (1, 3))
+    short = text.reference(program[:2])
+    table = text.table(torch.from_numpy)
+    states = torch.tensor(
+        [[2.0], [4.0], [8.0], [10.0], [16.0], [32.0]], requires_grad=True
+    )
+    pooled = model.pool_programs(table, states)
+    torch.testing.assert_close(
+        pooled[[0, whole, printing, span, short], 0],
+        torch.tensor([0.0, 6.0, 0.0, 6.0, 48.0]),
+    )
+    (gradient,) = torch.autograd.grad(pooled.sum(), states)
+    torch.testing.assert_close(
+        gradient[:, 0], torch.tensor([0.25, 0.75, 0.75, 0.25, 1.0, 1.0])
+    )
 
 
 def test_definition_references_use_printed_content_in_contextual_spans() -> None:

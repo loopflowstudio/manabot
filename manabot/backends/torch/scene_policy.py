@@ -324,11 +324,16 @@ class ScenePolicy(nn.Module):
 
     @staticmethod
     def pool_programs(table: ProgramTable[Tensor], states: Tensor) -> Tensor:
-        pooled = states.new_zeros((len(table.divisor), states.shape[-1]))
-        return (
-            pooled.index_add(0, table.pool_rows, states[table.pool_tokens])
-            / table.divisor[:, None]
+        # Reduce each span in token order. Atomic scatter summation can
+        # perturb BF16 trunk projections even when the token states agree.
+        pooled = F.embedding_bag(
+            table.pool_tokens,
+            states,
+            table.pool_offsets,
+            mode="sum",
+            include_last_offset=True,
         )
+        return pooled / table.divisor[:, None]
 
     def encode_printings(
         self, definitions: tuple[int, ...], printed: CardBatch[Tensor] | None = None

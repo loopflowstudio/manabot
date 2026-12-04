@@ -7,7 +7,7 @@ import torch
 from torch import Tensor, nn
 
 from manabot.backends.torch.scene_policy import ScenePolicy
-from manabot.scene.input import SceneInput
+from manabot.scene.input import ProgramTable, SceneInput
 from manabot.semantic.learning import TOKEN_KINDS
 from manabot.verify.scene_modes import choose, pay
 import managym
@@ -15,6 +15,11 @@ from managym._managym import _Scene
 from managym.experience_projection import definition_names
 
 type Word = tuple[int, int]
+
+
+def tokens_in_program(table: ProgramTable[Tensor], row: int) -> Tensor:
+    start, end = table.pool_offsets[row : row + 2].tolist()
+    return table.pool_tokens[start:end]
 
 
 class Span(Protocol):
