@@ -191,7 +191,13 @@ pub const TOKENS: &[(TokenKind, &str, Option<&str>)] = &[
     (Structure, "/EffectValue::BattlefieldMatching", None),
     (Variant, "EffectValue::CardsDrawnMinus", None),
     (Structure, "/EffectValue::CardsDrawnMinus", None),
-    (Variant, "EffectValue::CardsInHand", None),
+    // The last live hand-size token seeds the player quantity. Older layer
+    // programs retain their distinct LayerCount vector.
+    (
+        Variant,
+        "EffectValue::CardsInHand",
+        Some("PlayerQuantity::CardsInHand"),
+    ),
     (Variant, "EffectValue::DistinctKeywords", None),
     (Structure, "/EffectValue::DistinctKeywords", None),
     (Field, "listed", None),
@@ -240,6 +246,7 @@ pub const TOKENS: &[(TokenKind, &str, Option<&str>)] = &[
     (Variant, "EffectValue::TriggeringPower", None),
     (Field, "base", None),
     (Field, "subtract", None),
+    (Field, "value", None),
     (Variant, "EffectValue::Half", None),
     (Structure, "/EffectValue::Half", None),
     (
