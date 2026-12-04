@@ -26,7 +26,6 @@ from manabot.eval.agent_loader import (
     Logits,
     clear_backend_cache,
     load_with_precision,
-    mlx_checkpoint_unavailable_reason,
     select_device,
 )
 from manabot.infra.config import MatchConfig
@@ -304,23 +303,19 @@ def resident_policies(device: EvalTarget | None = None) -> PolicyCache:
     return _worker_policies(device if device is not None else select_device())
 
 
-def match_mlx_unavailable_reason(
-    match: EtudeMatch,
-    checkpoint_reason: Callable[[Path], str | None] = mlx_checkpoint_unavailable_reason,
-) -> str | None:
-    """Find the first assigned checkpoint that requires a Torch device."""
-    for player in match.players:
-        if isinstance(player, CheckpointPlayer):
-            reason = checkpoint_reason(player.checkpoint.path)
-            if reason is not None:
-                return reason
-    return None
+def match_checkpoints(match: EtudeMatch) -> tuple[Path, ...]:
+    """Return the distinct checkpoint paths seated in the match."""
+    return tuple(
+        dict.fromkeys(
+            Path(player.checkpoint.path)
+            for player in match.players
+            if isinstance(player, CheckpointPlayer)
+        )
+    )
 
 
 def policies_for_match(match: EtudeMatch) -> PolicyCache:
-    return resident_policies(
-        select_device(mlx_unavailable_reason=match_mlx_unavailable_reason(match))
-    )
+    return resident_policies(select_device(checkpoints=match_checkpoints(match)))
 
 
 def prepare_batch(batch: PolicyObservation, spec: Spec) -> Prepared[np.ndarray]:

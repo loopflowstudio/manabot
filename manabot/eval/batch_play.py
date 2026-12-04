@@ -16,12 +16,11 @@ from pydantic import BaseModel, JsonValue
 
 from manabot.eval.agent_loader import (
     EvalTarget,
-    mlx_checkpoint_unavailable_reason,
     select_device,
 )
 from manabot.eval.agents import (
     PolicyCache,
-    match_mlx_unavailable_reason,
+    match_checkpoints,
     resident_policies,
 )
 from manabot.eval.pairing import PairingSpec
@@ -175,13 +174,11 @@ def play_deals[C: MatchConfig](
             batch, emit, policies=policies, slots=slots, replay_workers=replay_workers
         )
 
-    checkpoint_reason = cache(mlx_checkpoint_unavailable_reason)
     target_for = cache(select_device)
     groups: dict[EvalTarget, Batch[C]] = defaultdict(list)
     for match, spec in batch:
         try:
-            reason = match_mlx_unavailable_reason(match, checkpoint_reason)
-            target = target_for(mlx_unavailable_reason=reason)
+            target = target_for(checkpoints=match_checkpoints(match))
         except Exception as error:
             emit(match, error)
         else:

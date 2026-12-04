@@ -35,14 +35,13 @@ from manabot.eval.agent_loader import (
     EvalTarget,
     Logits,
     load_with_precision,
-    mlx_checkpoint_unavailable_reason,
     resolve_eval_precision,
     select_device,
     validate_eval_precision,
 )
 from manabot.eval.agents import (
     PolicyCache,
-    match_mlx_unavailable_reason,
+    match_checkpoints,
     scalar_players,
 )
 from manabot.eval.batch_play import BatchReport, combine_reports, play_deals
@@ -177,8 +176,8 @@ def play_sweep(matches: Sequence[Match], emit: Emit) -> None:
     )
     worker = os.environ.get("ETUDE_EVAL_WORKER_INDEX", str(os.getpid()))
     # All deals in the sweep seat the same checkpoint.
-    reason = match_mlx_unavailable_reason(matches[0]) if matches else None
-    wave = ManagedWave(worker, select_device(mlx_unavailable_reason=reason), report)
+    checkpoints = match_checkpoints(matches[0]) if matches else ()
+    wave = ManagedWave(worker, select_device(checkpoints=checkpoints), report)
     path = Path(os.environ["ETUDE_OUTPUT_DIR"]) / "workers" / f"{uuid4().hex}.json"
     path.parent.mkdir(exist_ok=True)
     atomic_json(path, TypeAdapter(ManagedWave).dump_python(wave, mode="json"))
@@ -203,7 +202,7 @@ def managed_reports(out: Path, deals: int) -> tuple[EvalTarget, list[BatchReport
 
 
 def select_managed_device(
-    device: EvalTarget | None, *, mlx_unavailable_reason: str | None = None
+    device: EvalTarget | None, *, checkpoints: tuple[Path, ...] = ()
 ) -> EvalTarget:
     """Resolve precision against the same checkpoint lane Etude will open."""
     detected = detect_accelerator()
@@ -214,9 +213,7 @@ def select_managed_device(
             f"--device {device} is outside Etude's {lane} lane "
             f"(expected {' or '.join(allowed)})"
         )
-    return select_device(
-        device, etude_device=lane, mlx_unavailable_reason=mlx_unavailable_reason
-    )
+    return select_device(device, etude_device=lane, checkpoints=checkpoints)
 
 
 def throughput_environment(corpus_sha256: str, precision: EvalPrecision) -> Environment:
@@ -509,12 +506,8 @@ def main() -> None:
         parser.error(f"--checkpoint {args.checkpoint} is not a file")
     try:
         select = select_managed_device if args.runner == "managed" else select_device
-        reason = (
-            mlx_checkpoint_unavailable_reason(args.checkpoint)
-            if args.checkpoint is not None
-            else None
-        )
-        device = select(args.device, mlx_unavailable_reason=reason)
+        checkpoints = (args.checkpoint,) if args.checkpoint is not None else ()
+        device = select(args.device, checkpoints=checkpoints)
         if args.precision != "auto":
             validate_eval_precision(device, args.precision)
     except ValueError as error:

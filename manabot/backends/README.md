@@ -60,6 +60,7 @@ backend:
 | `learner.py` | `Learner`: Adam optimizer, gradient clipping, guarded step, EMA, precision contexts |
 | `rollout.py` | `AdmittedRollout`: admitted `Prepared` learner batches and one-ahead prefetch |
 | `state.py` | portable continuation tensors (`learner.safetensors`, `sampling.safetensors`) and `IncidentCapture` |
+| `capture.py` | record and read the inputs to a Torch update for compiled-vs-eager checks |
 | `checkpoint.py` | canonical name mapping, `.safetensors` / legacy `.pt` loading and saving, `TorchBackend` / `BACKEND` |
 | `belief.py`, `belief_fit.py` | open-decklist belief sampling (`SamplerCodec` / `BeliefSampling`) and fitting (`BeliefTrainer`) |
 | `deck_hypothesis.py`, `deck_hypothesis_fit.py` | closed-decklist `OpponentDeckHypothesizer` inference/checkpointing and `DeckHypothesisTrainer` co-training |
@@ -74,7 +75,7 @@ backend:
 Model changes land in PyTorch (`manabot/backends/torch/policy.py`); if a new
 `ModelConfig` field should evaluate on Metal, implement it in
 `manabot/backends/mlx/policy.py` as well. A test in
-`tests/model/test_mlx_backend.py` requires every `ModelConfig` field to be
+`tests/eval/test_etude_agents.py` requires every `ModelConfig` field to be
 classified as either MLX-supported or Torch-only (falling back to MPS on Mac
 auto-selection).
 

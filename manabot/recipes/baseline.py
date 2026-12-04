@@ -71,18 +71,16 @@ def report() -> Report:
 
 
 def train(config: BaselineConfig) -> None:
-    from manabot.backends import resolve
+    from manabot.backends.torch.checkpoint import BACKEND
 
-    # Resolve before opening the run: a missing framework leaves no failed run.
-    backend = resolve(config.backend)
     inputs = settings(config)
-    backend.runtime.admit_execution(inputs.device, live_tokens=inputs.live_tokens)
+    BACKEND.runtime.admit_execution(inputs.device, live_tokens=inputs.live_tokens)
     with track(clocks=CLOCKS, config=config) as run:
         self_play(
             inputs,
             run,
             updates=config.updates,
-            backend=backend,
+            backend=BACKEND,
         )
 
 
@@ -90,7 +88,7 @@ def evaluate(
     config: BaselineConfig, directory: Path, *, seed: int, seconds: float = 1680
 ) -> "BaselineReport":
     """Evaluate the initial and endpoint policies on the nightly paired-deal cohort."""
-    from manabot.backends import resolve
+    from manabot.backends.torch.checkpoint import BACKEND
     from manabot.verify.learning_regression import report_recipe
 
     return report_recipe(
@@ -100,5 +98,5 @@ def evaluate(
         updates=config.updates,
         deals=BASELINE_DEALS,
         seconds=seconds,
-        backend=resolve(config.backend, precision="float32"),
+        backend=BACKEND,
     )

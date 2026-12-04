@@ -105,7 +105,7 @@ def select_device(
     device: EvalTarget | None = None,
     *,
     etude_device: str | None = None,
-    mlx_unavailable_reason: str | None = None,
+    checkpoints: tuple[Path, ...] = (),
 ) -> EvalTarget:
     """Honor device overrides and select a backend that can score the checkpoints."""
     source = "--device" if device is not None else "MANABOT_EVAL_DEVICE"
@@ -119,14 +119,13 @@ def select_device(
             return next(
                 target
                 for target in EVAL_DEVICES
-                if (target != "mlx" or mlx_unavailable_reason is None)
-                and device_available(target)
+                if device_available(target)
+                and (target != "mlx" or _mlx_unavailable_reason(checkpoints) is None)
             )
         if requested == "metal":
-            if mlx_unavailable_reason is not None:
-                requested = "mps" if device_available("mps") else "cpu"
-            else:
-                requested = "mlx" if mlx_available() else "mps"
+            if device_available("mlx") and _mlx_unavailable_reason(checkpoints) is None:
+                return "mlx"
+            return "mps" if device_available("mps") else "cpu"
         elif requested not in ("cuda", "cpu"):
             raise ValueError(
                 f"unknown {source} {requested!r}; expected one of: metal, cuda, cpu"
@@ -135,8 +134,10 @@ def select_device(
         accepted = ", ".join(EVAL_DEVICES)
         raise ValueError(f"unknown {source} {requested!r}; expected one of: {accepted}")
     target = cast(EvalTarget, requested)
-    if target == "mlx" and mlx_unavailable_reason is not None:
-        raise ValueError(mlx_unavailable_reason)
+    if target == "mlx":
+        reason = _mlx_unavailable_reason(checkpoints)
+        if reason is not None:
+            raise ValueError(reason)
     if not device_available(target):
         extra = (
             " (requires Apple Silicon and uv sync --extra mlx)"
@@ -209,7 +210,7 @@ def validate_eval_precision(device: EvalTarget, precision: EvalPrecision) -> Non
             raise ValueError(reason)
 
 
-def mlx_checkpoint_unavailable_reason(path: Path) -> str | None:
+def _mlx_checkpoint_unavailable_reason(path: Path) -> str | None:
     """Determine whether MLX implements the checkpoint's model from its header."""
     record = read_metadata(path)
     if scene_family(record):
@@ -223,9 +224,17 @@ def mlx_checkpoint_unavailable_reason(path: Path) -> str | None:
     return None
 
 
+def _mlx_unavailable_reason(checkpoints: tuple[Path, ...]) -> str | None:
+    for path in checkpoints:
+        reason = _mlx_checkpoint_unavailable_reason(path)
+        if reason is not None:
+            return reason
+    return None
+
+
 def mlx_logits(path: Path, precision: EvalPrecision) -> Logits:
     validate_eval_precision("mlx", precision)
-    reason = mlx_checkpoint_unavailable_reason(path)
+    reason = _mlx_checkpoint_unavailable_reason(path)
     if reason is not None:
         raise ValueError(reason)
     backend = resolve("mlx", precision="bfloat16" if precision == "bf16" else "float32")
@@ -307,9 +316,7 @@ def load_with_precision(
 ) -> Logits:
     path = Path(checkpoint.path)
     if device is None:
-        device = select_device(
-            mlx_unavailable_reason=mlx_checkpoint_unavailable_reason(path)
-        )
+        device = select_device(checkpoints=(path,))
     logits = (
         mlx_logits(path, precision)
         if device == "mlx"

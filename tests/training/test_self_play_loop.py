@@ -31,7 +31,7 @@ from manabot.policy.checkpoint import (
     read_safetensors,
     write_safetensors,
 )
-from manabot.policy.protocol import BackendName, BackendPolicy
+from manabot.policy.protocol import BackendPolicy
 from manabot.policy.readings import Reading, fresh_readings, legacy_readings
 from manabot.recipes.builders import SelfPlayRecipe, gray_ogre_self_play
 from manabot.reports.time_sources import load_time_sources
@@ -774,30 +774,6 @@ def test_device_memory_observations(monkeypatch: pytest.MonkeyPatch) -> None:
     reset.assert_called_once_with()
 
 
-@pytest.mark.parametrize("device", ["mps", "gpu"])
-def test_mlx_memory_observations(monkeypatch: pytest.MonkeyPatch, device: str) -> None:
-    mx = pytest.importorskip("mlx.core")
-    backend = resolve("mlx")
-    runtime = backend.runtime
-    monkeypatch.setattr(mx, "get_active_memory", lambda: 123)
-    monkeypatch.setattr(mx, "get_peak_memory", lambda: 456)
-    reset = Mock()
-    monkeypatch.setattr(mx, "reset_peak_memory", reset)
-    assert "coordinates/vram_peak_bytes" not in loop.resource_metrics(runtime, "cpu")
-    runtime.reset_peak_memory("cpu")
-    reset.assert_not_called()
-    gpu = loop.resource_metrics(runtime, device)
-    assert gpu["coordinates/vram_peak_bytes"] == 456
-    assert gpu["memory/active_mlx_bytes"] == 123
-    runtime.reset_peak_memory(device)
-    reset.assert_called_once_with()
-    monkeypatch.setattr(mx, "get_active_memory", lambda: 12)
-    monkeypatch.setattr(mx, "get_peak_memory", lambda: 45)
-    next_window = loop.resource_metrics(backend.runtime, device)
-    assert next_window["coordinates/vram_peak_bytes"] == 123
-    assert next_window["memory/active_mlx_bytes"] == 12
-
-
 def test_self_play_reads_peak_before_resetting_each_update(
     tmp_path: Path, monkeypatch: pytest.MonkeyPatch
 ) -> None:
@@ -861,13 +837,10 @@ def test_damped_forward_floor_records_two_updates(
     )
 
 
-@pytest.mark.parametrize("backend_name", ["torch", "mlx"])
 def test_stabilization_switches_record_one_self_play_update(
-    tmp_path: Path, monkeypatch: pytest.MonkeyPatch, backend_name: BackendName
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch
 ) -> None:
-    if backend_name == "mlx":
-        pytest.importorskip("mlx.core")
-    backend = resolve(backend_name)
+    backend = resolve("torch")
     default = DampedPolicyLearning(gradient="damped_policy")
     assert default.model_dump()["logit_z_loss"] == 1e-4
     with pytest.raises(ValueError):

@@ -66,14 +66,17 @@ def test_elemental_records_games_for_one_update(
     [
         lambda: LocalConfig(backend="mlx", device="cuda"),
         lambda: elemental.ElementalConfig(backend="mlx", device="cuda"),
-        lambda: elemental.ElementalConfig(backend="mlx", validate_numerics=True),
+        lambda: BeliefConfig(backend="mlx"),
     ],
 )
-def test_recipe_refuses_backend_device_before_opening_a_run(
+def test_recipe_refuses_retired_backend_before_opening_a_run(
     config: Callable[[], object],
 ) -> None:
     # A refusal inside `track` would leave a failed run the corrected config cannot reuse.
-    with pytest.raises(ValueError):
+    with pytest.raises(
+        ValueError,
+        match=r"backend.*\n.*Extra inputs",
+    ):
         config()
 
 

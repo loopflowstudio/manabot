@@ -37,7 +37,6 @@ from manabot.infra.identity import canonical_sha256
 from manabot.infra.run_settings import RunSettings
 from manabot.policy.checkpoint import (
     PolicyCheckpoint,
-    canonical_parameters,
     from_torch_state,
 )
 from manabot.policy.decision_memory import retained_memory
@@ -419,28 +418,6 @@ def scalar_checkpoint(agent: ActorCritic) -> PolicyCheckpoint:
         parameter_names=dict(agent.named_parameters()),
         readings=agent.readings,
     )
-
-
-def test_mlx_scalar_cut_and_terminal_targets() -> None:
-    pytest.importorskip("mlx.core")
-    mlx = resolve("mlx")
-    agent = scalar_backend_agent()
-    batch, raw = three_choices(agent)
-    checkpoint = scalar_checkpoint(agent)
-    learner = mlx.learner.Learner(mlx.load(checkpoint)[0], "cpu", minibatch_rows=3)
-    learning = DampedPolicyLearning(
-        gradient="damped_policy", policy_lambda=1, value_lambda=1
-    )
-    for rollout, expected in (
-        (batch, raw.numpy()[[0, 0, 1], 0]),
-        (three_choices(agent, terminal=True)[0], np.array([1, 1, -1])),
-    ):
-        targets = compute_batch_targets(
-            mlx, learner, mlx.rollout.AdmittedRollout(learner.agent, rollout), learning
-        )
-        np.testing.assert_allclose(
-            mlx.arrays.to_numpy(targets.value_targets)[:, 0], expected, atol=1e-5
-        )
 
 
 def test_invalid_packed_boundaries_are_rejected_at_construction() -> None:
@@ -925,11 +902,9 @@ def test_mixed_sources_filter_eligible_rows_independently(
         )
 
 
-@pytest.mark.parametrize("rule", ["ppo", "damped", "mlx"])
+@pytest.mark.parametrize("rule", ["ppo", "damped"])
 def test_weighted_steps_match_hand_weighted_actor_and_critic(rule: str) -> None:
     """One fractional-weight step agrees with an independent full-batch Adam step."""
-    if rule == "mlx":
-        pytest.importorskip("mlx.core")
     agent = scalar_backend_agent()
     batch, _ = three_choices(agent, terminal=True)
     batch = replace(batch, sample_weight=np.array([[0.2], [0.3], [0]], np.float32))
@@ -1001,40 +976,26 @@ def test_weighted_steps_match_hand_weighted_actor_and_critic(rule: str) -> None:
         for a, b in zip(reference.agent.parameters(), agent.parameters(), strict=True)
     )
 
-    if rule == "mlx":
-        mlx = resolve("mlx")
-        checkpoint = scalar_checkpoint(agent)
-        learner = mlx.learner.Learner(mlx.load(checkpoint)[0], "cpu", minibatch_rows=3)
-        result = update_damped_iteration(mlx, learner, batch, learning, 1)
-        expected = mlx.parameter_layout(canonical_parameters(reference.parameters()))
-        for key, actual in learner.parameters().items():
-            np.testing.assert_allclose(
-                actual, expected[key], atol=1e-6, rtol=0, err_msg=key
+    for chunk in (None, 1):
+        learner = Learner(
+            deepcopy(agent), "cpu", minibatch_rows=3, execution_rows=chunk
+        )
+        if isinstance(learning, Learning):
+            result = update_iteration(
+                backend, learner, batch, learning, 0, np.random.default_rng(7)
             )
-    else:
-        for chunk in (None, 1):
-            learner = Learner(
-                deepcopy(agent), "cpu", minibatch_rows=3, execution_rows=chunk
-            )
-            if isinstance(learning, Learning):
-                result = update_iteration(
-                    backend, learner, batch, learning, 0, np.random.default_rng(7)
-                )
-            else:
-                result = update_damped_iteration(backend, learner, batch, learning, 1)
-            for actual, expected_param in zip(
-                learner.agent.parameters(), reference.agent.parameters(), strict=True
-            ):
-                torch.testing.assert_close(actual, expected_param, atol=1e-6, rtol=0)
-            assert result["numerical"]["optimizer_steps"] == 1
+        else:
+            result = update_damped_iteration(backend, learner, batch, learning, 1)
+        for actual, expected_param in zip(
+            learner.agent.parameters(), reference.agent.parameters(), strict=True
+        ):
+            torch.testing.assert_close(actual, expected_param, atol=1e-6, rtol=0)
+        assert result["numerical"]["optimizer_steps"] == 1
     assert result["actor_exposures"] == result["critic_exposures"] == 2
     assert result["loss"] == pytest.approx(expected_loss.item(), abs=1e-6)
 
 
-@pytest.mark.parametrize("framework", ["torch", "mlx"])
-def test_damped_minibatches_preserve_source_and_root_weights(framework: str) -> None:
-    if framework == "mlx":
-        pytest.importorskip("mlx.core")
+def test_damped_minibatches_preserve_source_and_root_weights() -> None:
     agent = scalar_backend_agent()
     recipe, _ = replay_root(agent.observation_space)
     branch = SnapshotBranch(7, recipe, horizon=2)
@@ -1100,7 +1061,7 @@ def test_damped_minibatches_preserve_source_and_root_weights(framework: str) -> 
         )
         reference.step(expected, learning.max_grad_norm)
 
-    runtime = resolve(framework)
+    runtime = resolve("torch")
     checkpoint = scalar_checkpoint(agent)
     learner = runtime.learner.Learner(
         runtime.load(checkpoint)[0], "cpu", minibatch_rows=2
@@ -1111,10 +1072,6 @@ def test_damped_minibatches_preserve_source_and_root_weights(framework: str) -> 
     assert result["collection_kl"] == pytest.approx(collection_kl, abs=1e-6)
     assert result["reference_kl"] == pytest.approx(reference_kl, abs=1e-6)
     expected_params = reference.parameters()
-    if framework == "mlx":
-        expected_params = runtime.parameter_layout(
-            canonical_parameters(expected_params)
-        )
     for name, actual in learner.parameters().items():
         np.testing.assert_allclose(actual, expected_params[name], atol=1e-6, rtol=0)
 
@@ -1213,37 +1170,6 @@ def test_zero_weight_discovery_preserves_live_adam_and_ema(rule: str) -> None:
         not torch.equal(after_ema, ema_before[name])
         for name, after_ema in ema.state_dict().items()
     )
-
-
-def test_mlx_scalar_critic_only_step_and_zero_weight_adam_state() -> None:
-    pytest.importorskip("mlx.core")
-    mlx = resolve("mlx")
-    agent = scalar_backend_agent()
-    batch, _ = three_choices(agent, terminal=True)
-    learner = mlx.learner.Learner(
-        mlx.load(scalar_checkpoint(agent))[0], "cpu", minibatch_rows=3
-    )
-    rule = DampedPolicyLearning(
-        gradient="damped_policy", filter_scope="actor", root_actor_weight=0
-    )
-    before = learner.parameters()
-    weighted = replace(batch, sample_weight=np.array([[0.1], [0], [0]], np.float32))
-    result = update_damped_iteration(mlx, learner, weighted, rule, 1)
-    assert result["actor_exposures"] == 0 and result["critic_exposures"] == 1
-    after = learner.parameters()
-    changed = {k for k in after if not np.array_equal(after[k], before[k])}
-    assert any(k.startswith("value_") for k in changed)
-    assert not any(k.startswith("policy_head.") for k in changed)
-    adam = mlx.arrays.flat_numpy(learner.optimizer.state)
-    discovery = replace(batch, sample_weight=np.zeros_like(batch.rewards))
-    result = update_damped_iteration(mlx, learner, discovery, rule, 2)
-    assert (
-        result["skipped"] == "zero sample weight" and result["optimizer_exposures"] == 0
-    )
-    for key, value in learner.parameters().items():
-        np.testing.assert_array_equal(value, after[key])
-    for key, value in mlx.arrays.flat_numpy(learner.optimizer.state).items():
-        np.testing.assert_array_equal(value, adam[key])
 
 
 def test_saved_positional_bank_keeps_its_identity_and_warms_once() -> None:

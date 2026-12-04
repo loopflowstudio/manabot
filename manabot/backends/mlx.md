@@ -102,7 +102,7 @@ The evaluation loader declares the set of `ModelConfig` fields the MLX forward
 implements. A test in `tests/eval/test_etude_agents.py` checks that each
 `ModelConfig` field has a support decision.
 
-- **Automatic selection (`select_device`):** checks whether MLX can score the
+- **Automatic selection (`select_device(checkpoints=(path,))`):** checks whether MLX can score the
   checkpoint header. Scene checkpoints and any v11 checkpoint with an
   unsupported `ModelConfig` field set off its default automatically fall back
   to Torch MPS (or CPU) instead of crashing.
@@ -160,9 +160,9 @@ the selected compute dtype, and caches the encoded card catalog on Metal.
   float32), and final logits are promoted to `float32` before returning to the
   host.
 
-Verify forward logit parity against PyTorch in both `float32` and `bfloat16`
-(including GRU and transformer decision memory and all supported v11
-architectures) on Apple Silicon with:
+Compare MLX logits with PyTorch on Apple Silicon in `float32` and `bfloat16`.
+The cases include policies with hashed records, a catalog, GRU memory and
+transformer memory.
 
 ```sh
 uv run --extra dev --extra evaluation --extra mlx python -m pytest \

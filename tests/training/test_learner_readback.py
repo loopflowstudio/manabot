@@ -4,7 +4,6 @@ from __future__ import annotations
 
 from collections.abc import Iterator, Sequence
 from dataclasses import replace
-from typing import TYPE_CHECKING
 from unittest.mock import patch
 import warnings
 
@@ -13,7 +12,10 @@ import pytest
 import torch
 
 from manabot.backends import resolve
-from manabot.backends.parity import ParityLearner
+from manabot.backends.torch.arrays import array_fields, on_device
+from manabot.backends.torch.checkpoint import BACKEND, TorchBackend
+from manabot.backends.torch.learner import Learner
+from manabot.backends.torch.rollout import AdmittedRollout as TorchRollout
 from manabot.policy.checkpoint import PolicyCheckpoint
 from manabot.training.learning import DampedPolicyLearning, Kickstart, Learning
 from manabot.training.rollout.admission import AdmittedRows
@@ -26,11 +28,7 @@ from manabot.training.updates.health import CheckSet, MinibatchReadback, Numeric
 from manabot.training.updates.ppo import update_iteration
 from manabot.training.updates.selection import UpdateDiagnostics
 from manabot.training.updates.targets import BatchTargets, compute_batch_targets
-from tests.training.backend_fixtures import installed_backend, legacy_capture
-
-if TYPE_CHECKING:
-    from manabot.backends.mlx.checkpoint import MLXBackend
-    from manabot.backends.torch.checkpoint import TorchBackend
+from tests.fixtures.self_play import legacy_capture
 
 
 @pytest.fixture(scope="module")
@@ -51,17 +49,15 @@ def learning(request: pytest.FixtureRequest) -> DampedPolicyLearning | Learning:
     return Learning(epochs=1, minibatches=1, filter_scope="actor")
 
 
-@pytest.fixture(params=["torch", "mlx"])
-def cpu_backend(request: pytest.FixtureRequest) -> Iterator[TorchBackend | MLXBackend]:
-    backend = installed_backend(request.param)
-    # Metal's gradient scatter can vary by a few float32 bits across runs.
-    with backend.runtime.scoped(1, "float32", "cpu"):
-        yield backend
+@pytest.fixture
+def cpu_backend() -> Iterator[TorchBackend]:
+    with BACKEND.runtime.scoped(1, "float32", "cpu"):
+        yield BACKEND
 
 
 def update(
     backend: UpdateBackend,
-    learner: ParityLearner,
+    learner: Learner,
     batch: RolloutBatch,
     learning: DampedPolicyLearning | Learning,
     *,
@@ -99,7 +95,7 @@ def assert_adam_equal(actual: AdamState, expected: AdamState) -> None:
 
 
 def test_one_readback_keeps_exact_eager_update(
-    cpu_backend: TorchBackend | MLXBackend,
+    cpu_backend: TorchBackend,
     captured: tuple[PolicyCheckpoint, RolloutBatch],
     learning: DampedPolicyLearning | Learning,
     monkeypatch: pytest.MonkeyPatch,
@@ -146,16 +142,14 @@ def test_one_readback_keeps_exact_eager_update(
     )
 
 
-@pytest.mark.parametrize("name", ["torch", "mlx"])
 @pytest.mark.parametrize("invariant", ["nonfinite_legal_logits", "nonfinite_objective"])
 def test_rejected_middle_chunk_preserves_parameters_and_adam(
-    name: str,
     invariant: str,
     captured: tuple[PolicyCheckpoint, RolloutBatch],
     learning: DampedPolicyLearning | Learning,
     monkeypatch: pytest.MonkeyPatch,
 ) -> None:
-    backend = installed_backend(name)
+    backend = BACKEND
     weights, batch = captured
     policy, learner = backend.load(
         weights, minibatch_rows=batch.actions.size, execution_rows=2
@@ -216,10 +210,7 @@ def test_rejected_middle_chunk_preserves_parameters_and_adam(
         assert np.isnan(to_numpy(tensors["value_logits"])).all()
     assert_parameters_equal(learner.parameters(), before)
     assert_adam_equal(backend.state.adam_state(learner, step=steps), adam)
-    if name == "torch":
-        assert learner.optimizer.param_groups[0]["lr"] == 0.01
-    else:
-        assert float(learner.optimizer.learning_rate) == pytest.approx(0.01)
+    assert learner.optimizer.param_groups[0]["lr"] == 0.01
     # Scratch gradients from the rejected step cannot contaminate a retry.
     _, retry = backend.load(
         weights, minibatch_rows=batch.actions.size, execution_rows=2
@@ -234,7 +225,7 @@ def test_rejected_middle_chunk_preserves_parameters_and_adam(
 
 @pytest.mark.parametrize("value_weight", [0.0, 0.4])
 def test_teacher_forwards_only_rows_that_use_its_targets(
-    cpu_backend: TorchBackend | MLXBackend,
+    cpu_backend: TorchBackend,
     captured: tuple[PolicyCheckpoint, RolloutBatch],
     value_weight: float,
     monkeypatch: pytest.MonkeyPatch,
@@ -367,7 +358,7 @@ def test_rejected_teacher_keeps_its_logits_in_the_incident(
 
 @pytest.mark.parametrize("value_weight", [0.0, 0.1])
 def test_teacher_targets_are_reused_across_epochs(
-    cpu_backend: TorchBackend | MLXBackend,
+    cpu_backend: TorchBackend,
     captured: tuple[PolicyCheckpoint, RolloutBatch],
     value_weight: float,
     monkeypatch: pytest.MonkeyPatch,
@@ -481,3 +472,84 @@ def test_cuda_optimizer_boundary_reads_policy_checks_and_metrics_together(
     finally:
         torch.cuda.set_sync_debug_mode(previous)
     assert counts == [1]
+
+
+@pytest.mark.parametrize("grad_enabled", [True, False])
+def test_prefetched_minibatches_preserve_order_and_policy_input(
+    captured: tuple[PolicyCheckpoint, RolloutBatch], grad_enabled: bool
+) -> None:
+    module = resolve("torch")
+    agent = module.load(captured[0])[0]
+    admitted = TorchRollout(agent, captured[1])
+    order = np.array([1, 0, 1], dtype=np.int64)
+    admitted.admit_rows(order, 2)
+    device = torch.device("cpu")
+    with torch.set_grad_enabled(grad_enabled):
+        bootstrap = admitted.next_observation(device)
+        expected_bootstrap = on_device(
+            agent.prepare(captured[1].next_obs, inference=True), device
+        )
+        for name, value in array_fields(bootstrap, torch.Tensor).items():
+            torch.testing.assert_close(
+                value,
+                array_fields(expected_bootstrap, torch.Tensor)[name],
+                rtol=0,
+                atol=0,
+            )
+        with admitted.minibatches(order, 2, device) as batches:
+            for start, (indexes, prepared, rows) in zip((0, 2), batches, strict=True):
+                expected_indexes = order[start : start + 2]
+                np.testing.assert_array_equal(indexes, expected_indexes)
+                expected, expected_rows = admitted.rows(expected_indexes, device)
+                learner = on_device(
+                    agent.prepare(expected_rows.observation, inference=False), device
+                )
+                learner_fields = array_fields(learner, torch.Tensor)
+                actual_fields = array_fields(prepared, torch.Tensor)
+                expected_fields = array_fields(expected, torch.Tensor)
+                assert (
+                    actual_fields.keys()
+                    == expected_fields.keys()
+                    == learner_fields.keys()
+                )
+                for name, value in actual_fields.items():
+                    torch.testing.assert_close(
+                        value, expected_fields[name], rtol=0, atol=0
+                    )
+                    torch.testing.assert_close(
+                        value, learner_fields[name], rtol=0, atol=0
+                    )
+                np.testing.assert_array_equal(
+                    rows.log_probabilities, expected_rows.log_probabilities
+                )
+                assert rows.observation.coordinates == (
+                    expected_rows.observation.coordinates
+                )
+                for actual, wanted in zip(
+                    agent(prepared), agent(expected), strict=True
+                ):
+                    torch.testing.assert_close(actual, wanted, rtol=0, atol=0)
+
+
+def test_prefetch_propagates_admission_failure_and_can_stop_early(
+    captured: tuple[PolicyCheckpoint, RolloutBatch],
+) -> None:
+    agent = resolve("torch").load(captured[0])[0]
+    admitted = TorchRollout(agent, captured[1])
+    admitted.admit_rows(np.array([0], dtype=np.int64), 1)
+    device = torch.device("cpu")
+    order = np.array([0, 1], dtype=np.int64)
+    with admitted.minibatches(order, 1, device) as batches:
+        indexes, _, _ = next(batches)
+        np.testing.assert_array_equal(indexes, [0])
+        with pytest.raises(ValueError, match="not admitted"):
+            next(batches)
+    admitted.admit_rows(order, 1)
+    # Leaving before consuming the queued batch also joins the worker.
+    with admitted.minibatches(order, 1, device) as batches:
+        next(batches)
+    with admitted.minibatches(order[:0], 1, device) as batches:
+        assert list(batches) == []
+    with pytest.raises(ValueError, match="must be positive"):
+        with admitted.minibatches(order, 0, device):
+            pass

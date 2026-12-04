@@ -1,14 +1,12 @@
-"""Capture real Torch policy calls and learner inputs for backend comparisons.
+"""Record and replay the inputs to a real Torch damped-policy update.
 
-`capture` runs one update of supplied self-play settings in an Etude run, retaining
-the initial checkpoint, packed observation batches, selected targets and per-minibatch settings.
-The instrumentation observes the production damped update at its readback
-boundary. Hook frame access is confined here; readers use `backends.parity`.
-Disk serialization is subtracted from the shared engine time, never counted as
-engine work. Captures are execution evidence, not resumable training state.
+The capture retains the initial checkpoint, packed observations, targets and
+coefficients. Instrumentation observes the production forward and readback,
+excluding serialization from measured engine time.
 """
 
-from collections.abc import Callable, Mapping, Sequence
+from collections.abc import Callable, Iterator, Mapping, Sequence
+from dataclasses import dataclass
 import inspect
 import json
 from pathlib import Path
@@ -24,15 +22,44 @@ import torch
 
 from manabot.backends.torch.arrays import to_numpy
 from manabot.backends.torch.policy import ActorCritic, PolicyInference
-from manabot.policy.captured_observations import pack_observation
+from manabot.env.observation import ObservationSpace
+from manabot.infra.config import ObservationConfig
+from manabot.policy.captured_observations import pack_observation, unpack_observation
 from manabot.policy.prepare import Prepared
-from manabot.policy.spans import PolicyObservation
+from manabot.policy.spans import ObservationSelection, PolicyObservation
 from manabot.training.learning import DampedPolicyLearning
 from manabot.training.loops import self_play as execution
 from manabot.training.loops.self_play import SelfPlay
 from manabot.training.rollout.collection import Collector, RolloutBatch
 from manabot.training.updates.health import CheckSet, MinibatchReadback
 from manabot.training.updates.objective import Array
+
+
+@dataclass(frozen=True)
+class Targets:
+    """Constants of one minibatch: sampled actions [B], advantages [B], value
+    targets [B] or loss/draw/win mixtures [B,3], actor-selected rows [B],
+    behavior log-likelihoods [B,A] (-inf off support) and reference probabilities [B,A]."""
+
+    actions: np.ndarray
+    advantages: np.ndarray
+    value_targets: np.ndarray
+    actor_mask: np.ndarray
+    behavior_logs: np.ndarray
+    reference: np.ndarray
+
+
+@dataclass(frozen=True)
+class Settings:
+    """The damped update's coefficients for one minibatch."""
+
+    learning_rate: float
+    clip: float
+    collection_kl: float
+    tau: float
+    max_grad_norm: float
+    reference_forward_kl: float = 0.0
+    logit_z_loss: float = 0.0
 
 
 class CollectionCall(TypedDict):
@@ -226,3 +253,36 @@ def capture(
     (out / "minibatches.json").write_text(json.dumps(minibatches, indent=1))
     (out / "capture.json").write_text(json.dumps(meta, indent=2, default=str))
     print(json.dumps(meta, indent=2, default=str))
+
+
+def minibatches(
+    capture: Path, count: int | None, *, space: ObservationSpace | None = None
+) -> Iterator[tuple[ObservationSelection, Targets, Settings, dict[str, Any]]]:
+    """Captured learner minibatches as (observation, targets, settings, meta)."""
+    if space is None:
+        config = json.loads((capture / "settings.json").read_text())["observation"]
+        space = ObservationSpace(ObservationConfig.from_checkpoint(config))
+    rows = json.loads((capture / "minibatches.json").read_text())
+    for row in rows[:count]:
+        with np.load(
+            capture / "learner" / f"{row['index']:03d}.npz", allow_pickle=False
+        ) as arrays:
+            obs = unpack_observation(arrays, space)
+            targets = Targets(
+                actions=arrays["actions"],
+                advantages=arrays["advantages"],
+                value_targets=arrays["value_targets"],
+                actor_mask=arrays["actor_mask"],
+                behavior_logs=arrays["behavior_logs"],
+                reference=arrays["reference"],
+            )
+        settings = Settings(
+            learning_rate=row["learning_rate"],
+            clip=row["clip"],
+            collection_kl=row["collection_kl"],
+            tau=row["tau"],
+            reference_forward_kl=row.get("reference_forward_kl", 0.0),
+            logit_z_loss=row.get("logit_z_loss", 0.0),
+            max_grad_norm=row["max_grad_norm"],
+        )
+        yield obs, targets, settings, row

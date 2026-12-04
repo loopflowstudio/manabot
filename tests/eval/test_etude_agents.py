@@ -327,25 +327,31 @@ def test_scene_selects_a_common_torch_device(
         "read_metadata",
         lambda _: {"policy_input": "scene", "hypers": {"observation_hypers": {}}},
     )
-    reason = agent_loader.mlx_checkpoint_unavailable_reason(
-        tmp_path / "scene.safetensors"
-    )
+    checkpoints = (tmp_path / "scene.safetensors",)
     assert select_device() == "mlx"
     assert select_device(etude_device="metal") == "mlx"
-    assert select_device(mlx_unavailable_reason=reason) == ("mps" if mps else "cpu")
-    assert select_device(etude_device="metal", mlx_unavailable_reason=reason) == (
+    assert select_device(checkpoints=checkpoints) == ("mps" if mps else "cpu")
+    assert select_device(etude_device="metal", checkpoints=checkpoints) == (
         "mps" if mps else "cpu"
     )
-    assert select_device("cpu", mlx_unavailable_reason=reason) == "cpu"
+    assert select_device("cpu", checkpoints=checkpoints) == "cpu"
     with pytest.raises(ValueError, match="Scene.*MLX"):
-        select_device("mlx", mlx_unavailable_reason=reason)
+        select_device("mlx", checkpoints=checkpoints)
     monkeypatch.setenv("MANABOT_EVAL_DEVICE", "mlx")
     with pytest.raises(ValueError, match="Scene.*MLX"):
-        select_device(mlx_unavailable_reason=reason)
+        select_device(checkpoints=checkpoints)
 
 
 def test_each_model_field_has_an_mlx_support_decision() -> None:
-    assert agent_loader.MLX_MODEL_FIELDS == ModelConfig.model_fields.keys()
+    torch_only_fields: set[str] = set()
+    classified = agent_loader.MLX_MODEL_FIELDS | torch_only_fields
+    unclassified = ModelConfig.model_fields.keys() - classified
+    assert not unclassified, (
+        f"Classify {sorted(unclassified)}: add supported fields to MLX_MODEL_FIELDS "
+        "(implemented in mlx/policy.py) or list them as Torch-only here."
+    )
+    assert classified <= ModelConfig.model_fields.keys()
+    assert not agent_loader.MLX_MODEL_FIELDS & torch_only_fields
 
 
 def test_mlx_selects_torch_for_a_nondefault_unsupported_field(
@@ -364,16 +370,16 @@ def test_mlx_selects_torch_for_a_nondefault_unsupported_field(
     monkeypatch.delenv("ETUDE_EVAL_DEVICE", raising=False)
     available = {"cpu": True, "mps": True, "mlx": True, "cuda": False}
     monkeypatch.setattr(agent_loader, "device_available", available.__getitem__)
-    assert agent_loader.mlx_checkpoint_unavailable_reason(path) is None
+    assert select_device(checkpoints=(path,)) == "mlx"
     payload["torch_only_feature"] = False
-    assert agent_loader.mlx_checkpoint_unavailable_reason(path) is None
+    assert select_device(checkpoints=(path,)) == "mlx"
 
     payload["torch_only_feature"] = True
-    reason = agent_loader.mlx_checkpoint_unavailable_reason(path)
-    assert select_device(mlx_unavailable_reason=reason) == "mps"
-    assert select_device(etude_device="metal", mlx_unavailable_reason=reason) == "mps"
+    checkpoints = (path,)
+    assert select_device(checkpoints=checkpoints) == "mps"
+    assert select_device(etude_device="metal", checkpoints=checkpoints) == "mps"
     with pytest.raises(ValueError, match="torch_only_feature"):
-        select_device("mlx", mlx_unavailable_reason=reason)
+        select_device("mlx", checkpoints=checkpoints)
     with pytest.raises(ValueError, match="torch_only_feature"):
         agent_loader.mlx_logits(path, "float32")
 

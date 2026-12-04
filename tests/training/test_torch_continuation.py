@@ -1,4 +1,4 @@
-"""A tracked self-play run can change numerical backend at a saved update."""
+"""Resume a tracked Torch run on the same or a different device."""
 
 from collections.abc import Callable, Iterator
 from contextlib import contextmanager
@@ -152,72 +152,6 @@ def inspect_first_update(
     assert inspected
 
 
-@pytest.mark.parametrize(("writer", "reader"), [("torch", "mlx"), ("mlx", "torch")])
-def test_cross_backend_safe_stop(
-    tmp_path: Path, settings: loop.SelfPlay, writer: str, reader: str
-) -> None:
-    pytest.importorskip("mlx.core")
-    stop_after(tmp_path, settings, resolve(writer), 2)
-    saved = latest(tmp_path)
-    arrays, header = read_safetensors(saved.path / "learner.safetensors")
-    milestone = tmp_path / "out/policies/00000002-ema.safetensors"
-    digest = file_sha256(milestone)
-    backend = resolve(reader)
-    state = require_continuation(backend)
-
-    def inspect(
-        learner: SelfPlayLearner,
-        ema: BackendPolicy | None,
-        collector: Collector,
-        counts: loop.Counts,
-        rng: np.random.Generator,
-    ) -> None:
-        assert counts.model_dump(mode="json") == saved.record.extra
-        assert counts.updates == 2 and counts.readings is None
-        host = capture_host(collector, rng)
-        assert any(stream.recipe.actions for stream in host.collector.streams)
-        assert (
-            host.model_dump_json().encode()
-            == (saved.path / "continuation.json").read_bytes()
-        )
-        assert ema is not None
-        adam = state.adam_state(learner, step=counts.optimizer_updates)
-        assert adam.step == int(arrays.pop("adam/step")) > 0
-        assert adam.param_steps == json.loads(header["param_steps"])
-        assert adam.exp_avg and any(np.any(v) for v in adam.exp_avg.values())
-        actual = {
-            f"{prefix}/{key}": v
-            for prefix, values in (
-                ("raw", state.policy_arrays(learner.agent)),
-                ("ema", state.policy_arrays(ema)),
-                ("adam/exp_avg", adam.exp_avg),
-                ("adam/exp_avg_sq", adam.exp_avg_sq),
-            )
-            for key, v in values.items()
-        }
-        same_arrays(actual, arrays)
-
-    with inspect_first_update(inspect):
-        final = train(tmp_path, settings, backend, updates=4, resume=True)
-    assert final.name == "00000004-ema.safetensors" and final.is_file()
-    assert file_sha256(milestone) == digest
-    assert (
-        latest(tmp_path).record.extra["optimizer_updates"]
-        > saved.record.extra["optimizer_updates"]
-    )
-    data = read(tmp_path / "track", "test", "portable")
-    points = data.points("run/sampling_reseeded", "updates")
-    assert list(zip(points.x, points.y, strict=True)) == [(3, 1)]
-    if reader == "mlx":
-        lagged = sum(
-            age < saved.record.extra["optimizer_updates"]
-            for age in json.loads(header["param_steps"]).values()
-        )
-        assert lagged > 0
-        points = data.points("run/adam_steps_aligned", "updates")
-        assert list(zip(points.x, points.y, strict=True)) == [(3, lagged)]
-
-
 def test_torch_cuda_sampling_on_cpu(tmp_path: Path, settings: loop.SelfPlay) -> None:
     backend = resolve("torch")
     root = tmp_path
@@ -279,15 +213,6 @@ def test_torch_cuda_sampling_on_cpu(tmp_path: Path, settings: loop.SelfPlay) -> 
     assert cpu.keys() == {"rng.torch.cpu", "rng.collector"}
 
 
-def test_tracked_mlx_continuation_without_torch(tmp_path: Path) -> None:
-    pytest.importorskip("mlx.core")
-    subprocess.run(
-        [sys.executable, "-m", "tests.training.test_mlx_continuation", str(tmp_path)],
-        check=True,
-        timeout=120,
-    )
-
-
 @pytest.fixture
 def legacy_save(tmp_path: Path, settings: loop.SelfPlay) -> RestoredState:
     """Write the former Etude object-registered save without model or readings."""
@@ -314,12 +239,9 @@ def legacy_save(tmp_path: Path, settings: loop.SelfPlay) -> RestoredState:
     return saved
 
 
-@pytest.mark.parametrize("reader", ["torch", "mlx"])
 def test_legacy_torch_save_is_refused(
-    tmp_path: Path, legacy_save: RestoredState, settings: loop.SelfPlay, reader: str
+    tmp_path: Path, legacy_save: RestoredState, settings: loop.SelfPlay
 ) -> None:
-    if reader == "mlx":
-        pytest.importorskip("mlx.core")
     # Early saves also lacked the model settings and input readings.
     record_path = legacy_save.path / "state.json"
     record = json.loads(record_path.read_bytes())
@@ -328,7 +250,7 @@ def test_legacy_torch_save_is_refused(
     pointer = tmp_path / "out/state/current.json"
     original = {p: file_sha256(p) for p in (*legacy_save.path.iterdir(), pointer)}
 
-    backend = resolve(reader)
+    backend = resolve("torch")
     state = require_continuation(backend)
     with (
         patch.dict(os.environ, ETUDE_OUT=str(tmp_path / "out")),

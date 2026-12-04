@@ -1,9 +1,7 @@
 """Framework-independent reads for policy inference and checkpoint admission.
 
 Simulation loads a host-facing policy over Prepared batches. Inspection can
-read checkpoint metadata and tensors without constructing a policy. The
-parity learner exposes host copies of its parameters and gradients for
-one captured minibatch's Targets and Settings.
+read checkpoint metadata and tensors without constructing a policy.
 """
 
 from collections.abc import Callable
@@ -27,33 +25,6 @@ if TYPE_CHECKING:
 
 BackendName = Literal["torch", "mlx"]
 Precision = Literal["float32", "bfloat16"]
-
-
-@dataclass(frozen=True)
-class Targets:
-    """Constants of one minibatch: sampled actions [B], advantages [B], value
-    targets [B] or loss/draw/win mixtures [B,3], actor-selected rows [B],
-    behavior log-likelihoods [B,A] (-inf off support) and reference probabilities [B,A]."""
-
-    actions: np.ndarray
-    advantages: np.ndarray
-    value_targets: np.ndarray
-    actor_mask: np.ndarray
-    behavior_logs: np.ndarray
-    reference: np.ndarray
-
-
-@dataclass(frozen=True)
-class Settings:
-    """The damped update's coefficients for one minibatch."""
-
-    learning_rate: float
-    clip: float
-    collection_kl: float
-    tau: float
-    max_grad_norm: float
-    reference_forward_kl: float = 0.0
-    logit_z_loss: float = 0.0
 
 
 @dataclass(frozen=True)

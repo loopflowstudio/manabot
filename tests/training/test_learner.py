@@ -1,12 +1,14 @@
 """Admitted checkpoints become trainable on the shared optimizer path."""
 
+from dataclasses import replace
 from pathlib import Path
 from typing import Literal
 
+import numpy as np
 import pytest
 import torch
 
-from manabot.backends.torch.checkpoint import load_checkpoint, save_checkpoint
+from manabot.backends.torch.checkpoint import BACKEND, load_checkpoint, save_checkpoint
 from manabot.backends.torch.learner import Learner, validate_precision
 from manabot.backends.torch.policy import ActorCritic
 from manabot.backends.torch.state import adam_state, load_adam
@@ -17,7 +19,16 @@ from manabot.infra.config import (
     ModelConfig,
     cuda_bf16_model_supported,
 )
-from manabot.training.learning import recommended_training_precision
+from manabot.policy.checkpoint import PolicyCheckpoint
+from manabot.training.learning import (
+    DampedPolicyLearning,
+    recommended_training_precision,
+)
+from manabot.training.rollout.collection import RolloutBatch
+from manabot.training.updates.damped_policy import update_damped_iteration
+from manabot.training.updates.objective import damped_policy_loss
+from manabot.training.updates.selection import UpdateDiagnostics
+from tests.fixtures.self_play import legacy_capture
 
 
 def test_checkpoint_admission_restores_training_mode(tmp_path: Path) -> None:
@@ -237,3 +248,90 @@ def test_learner_defaults_fused_adam_by_device() -> None:
         ActorCritic(space, model), "mps", minibatch_rows=2, fused_adam=False
     )
     assert unfused.optimizer.param_groups[0]["fused"] is False
+
+
+LEARNING = DampedPolicyLearning(
+    gradient="damped_policy",
+    advantage_quantile=0.5,
+    reference_forward_kl=0.002,
+    min_advantage=0,
+    max_grad_norm=0.01,
+)
+
+
+@pytest.fixture(scope="module")
+def captured() -> tuple[PolicyCheckpoint, RolloutBatch]:
+    return legacy_capture(seed=7, num_envs=2, decisions=6)
+
+
+def test_nonfinite_advantage_keeps_the_failed_rows_and_legal_support() -> None:
+    backend = BACKEND
+    array = backend.arrays.from_numpy
+    valid = np.array([[True, False], [True, True]])
+    behavior = np.array([[0.0, -np.inf], [-np.log(2), -np.log(2)]], np.float32)
+    advantages = np.array([0.5, np.nan], np.float32)
+    with pytest.raises(
+        backend.rl.NumericalError, match="nonfinite_advantages"
+    ) as caught:
+        damped_policy_loss(
+            backend.rl,
+            array(np.zeros_like(behavior)),
+            array(np.array([0, 1])),
+            array(advantages),
+            array(behavior),
+            array(np.exp(behavior)),
+            array(valid),
+            clip=0.2,
+            collection_kl=0.1,
+            tau=0.05,
+        )
+    evidence = caught.value.tensors
+    for field, expected in {
+        "failed": [False, True],
+        "valid": valid,
+        "advantages": advantages,
+    }.items():
+        np.testing.assert_array_equal(
+            backend.arrays.to_numpy(evidence[field]), expected
+        )
+
+
+# Amplify the nearly zero forward KL so it is measurable in the float32 loss.
+@pytest.mark.parametrize(
+    ("term", "penalty_weight"), [("reference_forward_kl", 100.0), ("logit_z_loss", 1.0)]
+)
+def test_actor_filtered_penalty_matches_its_reported_value(
+    term: Literal["reference_forward_kl", "logit_z_loss"],
+    penalty_weight: float,
+    captured: tuple[PolicyCheckpoint, RolloutBatch],
+) -> None:
+    weights, batch = captured
+    backend = BACKEND
+    # Fresh policy logits are near uniform. Increase their spread so the
+    # comparison exercises a KL penalty above float32 cancellation noise.
+    policy_readout = "policy_head.2.weight"
+    weights = replace(
+        weights,
+        parameters={
+            **weights.parameters,
+            policy_readout: 200 * weights.parameters[policy_readout],
+        },
+    )
+    results: list[UpdateDiagnostics] = []
+    for coefficient in (0.0, penalty_weight):
+        learning = LEARNING.model_copy(
+            update={"filter_scope": "actor", term: coefficient}
+        )
+        _, learner = backend.load(
+            weights,
+            minibatch_rows=batch.actions.size,
+            execution_rows=2,
+            bootstrap_rows=1,
+        )
+        results.append(update_damped_iteration(backend, learner, batch, learning, 1))
+    control, regularized = results
+    assert 0 < regularized["actor_exposures"] < regularized["critic_exposures"]
+    assert regularized[term] == control[term] > 0
+    assert regularized["policy_loss"] - control["policy_loss"] == pytest.approx(
+        penalty_weight * regularized[term], rel=1e-2
+    )
