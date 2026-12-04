@@ -838,6 +838,7 @@ def test_mlx_optimizer_refusal_preserves_last_exports(
     assert {p.name for p in exports} == {
         "00000000-raw.safetensors",
         "00000000-ema.safetensors",
+        "00000000-learner.safetensors",
     }
     if invariant == "nonfinite_gradients":
         gradients = MLXLearner._gradients
