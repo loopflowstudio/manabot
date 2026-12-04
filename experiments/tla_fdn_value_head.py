@@ -90,6 +90,7 @@ def training_jobs(
     revision: str | None = None,
     stage: Literal["train", "evaluate"] = "train",
     hours: float = 5.0,
+    attempts: int = MEDIUM.max_attempts,
 ) -> list[TrainingJob[Config]]:
     if stage == "evaluate":
         return []
@@ -99,6 +100,7 @@ def training_jobs(
         checkpoint_every=100,
         seeds=SEEDS,
         max_hours=hours,
+        max_attempts=attempts,
         max_usd=Decimal("1.50"),
     )
     return [
