@@ -220,3 +220,10 @@ validated all four capped jobs.
   the study as an L4 throughput + Blackwell feasibility result (review
   question 2). Alternative passed over: relaxing the tolerance or scoring
   only the passing seed, which changes the declared comparison.
+
+## Pass 2f probe placement
+
+The shared Etude launcher timed out over both Tailscale and the LAN. An isolated
+Etude launcher quoted one four-slot Blackwell at USD 2.69/hour and USD 0.8967
+for the probe, within the USD 1.00 first-probe cap. It uses the same GPU class
+and seed labels, with its own probe ledger and the study's R2 store.

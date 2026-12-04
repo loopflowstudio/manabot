@@ -14,7 +14,9 @@ from itertools import product
 import json
 import os
 from pathlib import Path
+from shlex import join
 from statistics import fmean
+import subprocess
 from tempfile import TemporaryDirectory
 from time import monotonic, sleep
 from typing import Literal
@@ -43,6 +45,7 @@ from etude.jobs import (
 from etude.launch.records import GPU, Status
 from etude.records import ArtifactRef, RunWriter
 from etude.report import Curve, Matches, Report, Score
+from etude.run import RunListing, as_storage
 from etude.spec import Input
 from etude.train.read import RunData, read_all
 from etude.train.tracking import track
@@ -53,6 +56,7 @@ from manabot.eval.results import RateInterval, bootstrap_mean_interval
 from manabot.eval.tla_control import (
     comparable_time,
     read_endpoint_deals,
+    recorded_training_config,
     training_roots,
 )
 from manabot.eval.tla_trophy_deals import (
@@ -104,8 +108,11 @@ ENCODER_GPUS = frozenset(
 PRIMARY_DEALS = range(64)
 PROGRESS_DEALS = range(32)
 ANCHOR_DEALS = range(160, 192)
-Stage = Literal["bench-a", "bench-b", "bench-encoder-rows", "encoders"]
-BENCH_SCENES: dict[Stage, tuple[tuple[SceneConfig, int], ...]] = {
+BenchStage = Literal["bench-a", "bench-b", "bench-encoder-rows"]
+Stage = Literal[
+    "bench-a", "bench-b", "bench-encoder-rows", "encoder-parity", "encoders"
+]
+BENCH_SCENES: dict[BenchStage, tuple[tuple[SceneConfig, int], ...]] = {
     "bench-a": tuple((SceneConfig(160, 5, 8, encoder), 64) for encoder in ENCODERS),
     "bench-b": (
         (SceneConfig(160, 5, 4), 64),
@@ -202,24 +209,34 @@ def wait_for_encoders(directory: Path, label: str, *, timeout: float = 300) -> N
         sleep(min(0.25, remaining))
 
 
+def wait_for_encoder_writers(config: Config, seed: int | None) -> None:
+    if config.device == "cuda" and os.environ.get("ETUDE_ATTEMPT"):
+        # The launched slots share this worker directory. Keep the ready
+        # files outside the track store so the courier has nothing to ship.
+        peers = (
+            Path(os.environ["ETUDE_TRACK_DIR"]).parent
+            / "scene-encoders"
+            / os.environ["ETUDE_EXPERIMENT"]
+            / os.environ["ETUDE_COMMIT"]
+        )
+        wait_for_encoders(peers, f"{config.scene.encoder}@{seed}")
+        print("All four Scene encoder writers ready", flush=True)
+
+
 def train_paired(config: Config) -> None:
     from manabot.backends import resolve
 
     resolved = settings(config)
     backend = resolve(config.backend)
     with track(clocks=CLOCKS, config=config) as run:
-        if config.device == "cuda" and os.environ.get("ETUDE_ATTEMPT"):
-            # The launched slots share this worker directory. Keep the ready
-            # files outside the track store so the courier has nothing to ship.
-            peers = (
-                Path(os.environ["ETUDE_TRACK_DIR"]).parent
-                / "scene-encoders"
-                / os.environ["ETUDE_EXPERIMENT"]
-                / os.environ["ETUDE_COMMIT"]
-            )
-            wait_for_encoders(peers, f"{config.scene.encoder}@{run.seed}")
-            print("All four Scene encoder writers ready", flush=True)
+        wait_for_encoder_writers(config, run.seed)
         self_play(resolved, run, updates=config.updates, backend=backend)
+
+
+def encoder_parity_probe(config: Config) -> None:
+    with track(clocks=CLOCKS, config=config) as run:
+        wait_for_encoder_writers(config, run.seed)
+        subprocess.run(parity_test_command(config.scene), check=True)
 
 
 def bench_job(
@@ -237,23 +254,60 @@ def bench_job(
     return with_parity_gate(job)
 
 
-def with_parity_gate(job: TrainingJob[Config]) -> TrainingJob[Config]:
-    scene = job.config.scene
+def parity_test_command(scene: SceneConfig) -> list[str]:
     case = f"w{scene.width}l{scene.depth}-{scene.encoder}"
+    return [
+        "uv",
+        "run",
+        "--no-sync",
+        "--with",
+        "pytest==9.0.2",
+        "python",
+        "-m",
+        "pytest",
+        "-qs",
+        "tests/training/test_scene_self_play.py",
+        "-k",
+        f"train_mode_collection_and_learner_agree and cuda and {case}",
+    ]
+
+
+def with_parity_gate(job: TrainingJob[Config]) -> TrainingJob[Config]:
     setup = (
         (job.setup or "")
         + 'uv run --no-sync python -c "import torch; assert torch.cuda.is_available()"\n'
-        + "uv run --no-sync --with pytest==9.0.2 python -m pytest -qs "
-        + "tests/training/test_scene_self_play.py "
-        + f"-k 'train_mode_collection_and_learner_agree and cuda and {case}'\n"
+        + join(parity_test_command(job.config.scene))
+        + "\n"
     )
     return job.model_copy(update={"setup": setup})
+
+
+def encoder_probe_job(scene: SceneConfig, revision: str | None) -> TrainingJob[Config]:
+    return TrainingJob(
+        name=f"encoder-parity-{scene.encoder}",
+        train=encoder_parity_probe,
+        config=tla_trophy.preset_config(ENDPOINT, Config, scene=scene, rows=256),
+        seeds=ENDPOINT.seeds,
+        repo=str(tla_trophy.ROOT),
+        revision=revision,
+        setup=machine_setup(" --extra artifacts")
+        + 'uv run --no-sync python -c "import torch; assert torch.cuda.is_available()"\n',
+        extras=("artifacts",),
+        max_hours=1 / 12,
+        max_usd=Decimal("0.25"),
+        max_attempts=1,
+    )
 
 
 def training_jobs(
     revision: str | None = None,
     stage: Stage = "encoders",
 ) -> list[TrainingJob[Config]]:
+    if stage == "encoder-parity":
+        return [
+            encoder_probe_job(SceneConfig(160, 5, 8, encoder), revision)
+            for encoder in ENCODERS
+        ]
     if stage != "encoders":
         return [bench_job(scene, rows, revision) for scene, rows in BENCH_SCENES[stage]]
     return [
@@ -383,11 +437,33 @@ def encoder_runs(state: ExperimentState) -> tuple[list[EncoderRun], list[str]]:
     return runs, missing
 
 
+def encoder_launch_failures(state: ExperimentState) -> tuple[str, ...]:
+    """Read setup failures even when the launcher never opened a writer."""
+    failures = []
+    for job in training_jobs():
+        config = job.config.model_dump(mode="json")
+        for run in state.runs:
+            status = run.status
+            if (
+                run.launch == job.name
+                and run.seed in job.seeds
+                and run.continues is None
+                and status is not None
+                and status.done
+                and status.outcome not in (None, "succeeded")
+                and recorded_training_config(run) == config
+            ):
+                label = f"{job.config.scene.encoder}@{run.seed}"
+                failures.append(f"{label}: {status.phase_and_clock()}")
+    return tuple(sorted(failures))
+
+
 @dataclass(frozen=True)
 class EqualTime:
     state: Literal["pending", "ineligible", "eligible"]
     reasons: tuple[str, ...]
     checkpoints: dict[str, CheckpointRecord] | None = None
+    launch_failed: bool = False
 
 
 def run_placement(arm: EncoderRun) -> tuple[Status, RunWriter] | EqualTime:
@@ -709,7 +785,12 @@ def comparisons(
         for writer in arm.run.stored.writers
         if writer.commit is not None
     }
-    timing = equal_time(runs)
+    failures = encoder_launch_failures(state)
+    timing = (
+        EqualTime("ineligible", failures, launch_failed=True)
+        if failures
+        else equal_time(runs)
+    )
     if len(revisions) > 1:
         return [], [*missing, "encoder jobs used different source revisions"], timing
     matched = timing.checkpoints
@@ -843,7 +924,7 @@ def execution_receipts(rows: Iterable[EvalConfig | None]) -> tuple[EvalConfig, .
 
 def endpoint_scores(
     state: ExperimentState,
-    source: Path | str,
+    source: RunListing | Path | str,
 ) -> tuple[list[DealScore], list[str], EqualTime]:
     matchups, missing, timing = comparisons(state)
     if not matchups:
@@ -1016,13 +1097,22 @@ def retained_training_counts(run: RunData) -> tuple[int | None, int | None]:
 
 
 def training_readings(
-    state: ExperimentState, source: Path | str
+    state: ExperimentState, listing: RunListing
 ) -> tuple[list[TrainingGuards], list[TrainingDiagnostics]]:
     runs, _ = encoder_runs(state)
     if not runs:
         return [], []
     # Numeric projections drop the text columns that hold execution receipts.
-    data = {run.address: run for run in read_all(source, state.experiment)}
+    admitted = {
+        arm.run.stored.file.id for arm in runs if arm.run.stored and arm.run.stored.file
+    }
+    declarations = [
+        declared for declared in listing.declarations if declared.file.id in admitted
+    ]
+    data = {
+        run.address: run
+        for run in read_all(listing, state.experiment, declarations=declarations)
+    }
     guards = []
     diagnostics = []
     expected = np.arange(1, ENDPOINT.updates + 1)
@@ -1130,6 +1220,8 @@ def wide_encoder(
     scores: Sequence[DealScore], guards: Sequence[TrainingGuards], timing: EqualTime
 ) -> WideEncoder:
     """Apply the frozen switch rule and the dated fallback after replay and guards."""
+    if timing.launch_failed:
+        return WideEncoder("ineligible", None, timing.reasons)
     failures = tuple(
         f"{guard.line}: {reason}" for guard in guards for reason in guard.failures
     )
@@ -1190,9 +1282,11 @@ def main() -> None:
     )
     parser.add_argument("--source", required=True)
     args = parser.parse_args()
-    state = observe(args.source, "tla_scene_scale")
-    scores, missing, timing = endpoint_scores(state, args.source)
-    guards, diagnostics = training_readings(state, args.source)
+    experiment = "tla_scene_scale"
+    listing = RunListing.read(as_storage(args.source), experiments={experiment})
+    state = observe(listing, experiment)
+    scores, missing, timing = endpoint_scores(state, listing)
+    guards, diagnostics = training_readings(state, listing)
     readout = ScoreReadout(
         scores,
         missing,

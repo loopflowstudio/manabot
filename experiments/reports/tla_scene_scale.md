@@ -812,6 +812,26 @@ at 13:20 UTC and reported USD 0.38 estimated for the rental. RunPod reported
 no L40S available at 13:18 UTC. The trial produced no equal-time or
 equal-update scores. Pass 3 awaits a comparison that clears the CUDA gate.
 
+### Four-writer Blackwell parity probe
+
+The `encoder-parity` stage runs the w160l8 CUDA BF16 fixture in four Etude
+writers on one Blackwell at the same two seed labels per encoder. It saves
+no training checkpoints. The gate retains the 0.002 tolerance and the
+fixture's fixed weight initialization. Trace receipts identify the
+prepared inputs, weights, worst critic row and first differing operation
+in the original forwards before and after fused Adam. Repeated forwards
+measure variation within each mode. A control fixes the program vectors
+across grad modes, while separate cold and warm collection passes keep
+exercising the printing cache.
+
+Quote one four-slot allocation with no more than USD 1.00 in job caps for
+the first probe. The investigation allows about USD 2.00 across probes.
+
+```sh
+etude launch experiments/tla_scene_scale.py --stage encoder-parity \
+  --revision COMMIT --rent rp-pro6000-s4 --quote
+```
+
 ### Wide critic diagnostic
 
 With a fixed forward mode at w384l4, both printings paths use the same
@@ -886,16 +906,11 @@ clocks, execution receipts, incomplete deal indices, guard readings and
 the wide-run selection with its reasons. `training_diagnostics` joins to
 the scored Scene checkpoints by line. `equal_time` distinguishes pending
 evidence from a known ineligible comparison. `encoder_for_wide_run` also
-reports terminal training failures and guard failures. Each equal-time seed pair needs
-two started writers on distinct launcher attempts assigned to the same
-RunPod L4 with two occupied slots. Worker records may omit the provider
-pod ID. The launcher identifies the allocation for each attempt. The
-overlap starts at the later writer start and ends at the earlier u300 save.
-The reader checks u0 against the later writer as soon as both are recorded.
-Each eligible checkpoint must follow a u0 save within that overlap. The
-scorer uses the latest common active time with four saved checkpoints
-within 15%. It withholds pooled scores until all four seed pairings have
-all four valid legs on every deal. Etude can retry failed deals with
+reports terminal training failures and guard failures. Launcher status
+can explain a setup failure before a writer or checkpoint appears. The
+[four-run placement amendment](#four-run-placement-amendment-on-2026-12-04-utc)
+defines the equal-time window. The scorer withholds pooled scores until all
+four seed pairings have all four valid legs on every deal. Etude can retry failed deals with
 `--retry-failed`. The fixture exercises all these comparisons with synthetic weights and results in a local Etude store.
 
 ### Archived v11 recipe benchmarks

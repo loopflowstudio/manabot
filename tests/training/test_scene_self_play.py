@@ -1,8 +1,10 @@
 """Exercise Scene through native self-play, rollout admission and Adam."""
 
-from collections.abc import Callable
-from contextlib import ExitStack, closing, nullcontext
+from collections.abc import Callable, Iterator
+from contextlib import ExitStack, contextmanager, nullcontext
+from dataclasses import fields, is_dataclass
 from functools import partial
+from hashlib import sha256
 import json
 from pathlib import Path
 from typing import Any
@@ -172,11 +174,18 @@ def test_train_mode_collection_and_learner_agree_before_and_after_update(
                     ]
                     assert len(warm_definitions) == 1
                     assert missing and set(warm_definitions).isdisjoint(missing)
-                with torch.no_grad(), learner.forward_precision():
+                with (
+                    scene_forward_trace(model) as uncached_trace,
+                    torch.no_grad(),
+                    learner.forward_precision(),
+                ):
                     uncached_logits, uncached_values = model.forward_distribution(
                         admitted
                     )
-                with learner.forward_precision():
+                with (
+                    scene_forward_trace(model) as learner_trace,
+                    learner.forward_precision(),
+                ):
                     logits, values = model.forward_distribution(admitted)
             if profile is not None:
                 dispatch = sorted(
@@ -215,23 +224,19 @@ def test_train_mode_collection_and_learner_agree_before_and_after_update(
                     f"max legal log-prob error {(policy - reference[0]).abs().max().item():.8g}, "
                     f"max value error {(value - reference[1]).abs().max().item():.8g}"
                 )
-            if scene == SceneConfig(384, 6, 4) and step == 0:
-                scene_parity_diagnostics(model, learner, admitted, rows, warm, device)
-            try:
-                for source, scores in results.items():
-                    torch.testing.assert_close(
-                        scores,
-                        reference,
-                        atol=atol,
-                        rtol=0,
-                        msg=lambda message: f"{source}: {message}",
-                    )
-            except AssertionError:
-                if scene != SceneConfig(384, 6, 4) or step != 0:
-                    scene_parity_diagnostics(
-                        model, learner, admitted, rows, warm, device
-                    )
-                raise
+            if device == "cuda" or (scene.width, scene.depth) == (160, 8):
+                assert isinstance(admitted, PreparedScene)
+                print_scene_parity_trace(
+                    model, learner, admitted, step, uncached_trace, learner_trace
+                )
+            for source, scores in results.items():
+                torch.testing.assert_close(
+                    scores,
+                    reference,
+                    atol=atol,
+                    rtol=0,
+                    msg=lambda message: f"{source}: {message}",
+                )
             if step == 0:
                 actions = torch.from_numpy(sampled.actions).to(device)
                 loss = (
@@ -242,63 +247,27 @@ def test_train_mode_collection_and_learner_agree_before_and_after_update(
                 assert not torch.equal(original, model.words.weight)
 
 
-def scene_parity_diagnostics(
-    model: ScenePolicy,
-    learner: Learner,
-    admitted: PreparedScene[torch.Tensor],
-    rows: SceneRows,
-    warm: SceneRows,
-    device: str,
-) -> None:
-    """Locate differences in the program encoder and trunk at fixed weights."""
-    with learner.forward_precision():
-        programs = model.encode_programs(admitted.programs)
-        nodes = model.encode_batch(admitted.graph, programs).nodes
-    with (
-        torch.no_grad(),
-        learner.forward_precision(),
-        closing(model.scene_inference()) as inference,
-    ):
-        uncached = model.encode_programs(admitted.programs)
-        same_programs = model.encode_batch(admitted.graph, programs).nodes
-        warm_input = on_device(model.prepare(warm, inference=True), device)
-        inference.forward_distribution(warm_input)
-        grouped = on_device(model.prepare(rows, inference=True), device)
-        warmed = model.encode_programs(grouped.programs, inference)
-        cold, hot = (
-            critic_stages(model, grouped, programs) for programs in (uncached, warmed)
-        )
-        deltas = {
-            stage: (value - cold[stage]).abs().max().item()
-            for stage, value in hot.items()
-        }
-        print(
-            f"Program encoder grad-mode delta {(uncached - programs).abs().max().item():.8g}, "
-            f"program encoder cache-group delta {(warmed - uncached).abs().max().item():.8g}, "
-            f"trunk grad-mode delta at fixed programs {(same_programs - nodes).abs().max().item():.8g}, "
-            f"warm/cold critic stage deltas {deltas}"
-        )
-        linear = model.value_node.forward
-
-        def float32_value_node(nodes: torch.Tensor) -> torch.Tensor:
-            with torch.autocast(model.device_type, enabled=False):
-                return linear(nodes.float())
-
-        with patch.object(model.value_node, "forward", float32_value_node):
-            cold, hot = (
-                critic_stages(model, grouped, programs)
-                for programs in (uncached, warmed)
-            )
-        print(
-            "warm/cold with fp32 value_node: "
-            f"{(hot['value'] - cold['value']).abs().max().item():.8g}"
-        )
-
-
-def critic_stages(
-    model: ScenePolicy, admitted: PreparedScene[torch.Tensor], programs: torch.Tensor
-) -> dict[str, torch.Tensor]:
+@contextmanager
+def scene_forward_trace(
+    model: ScenePolicy, fixed_programs: torch.Tensor | None = None
+) -> Iterator[dict[str, torch.Tensor]]:
+    """Capture the actual forward without copying tensors or dispatching kernels."""
     outputs: dict[str, torch.Tensor] = {}
+
+    def keep(stage: str, output: torch.Tensor) -> None:
+        # Program tokens and pooling run first for runtime text and then printings.
+        name = f"printing {stage}" if stage in outputs else stage
+        outputs[name] = output.detach()
+
+    def tap[**P](
+        stage: str, operation: Callable[P, torch.Tensor]
+    ) -> Callable[P, torch.Tensor]:
+        def forward(*args: P.args, **kwargs: P.kwargs) -> torch.Tensor:
+            output = operation(*args, **kwargs)
+            keep(stage, output)
+            return output
+
+        return forward
 
     def record(
         stage: str,
@@ -306,29 +275,137 @@ def critic_stages(
         def save(
             _module: torch.nn.Module, _inputs: tuple[object, ...], output: torch.Tensor
         ) -> None:
-            outputs[stage] = output.float()
+            keep(stage, output)
 
         return save
 
     def pooled(_module: torch.nn.Module, inputs: tuple[torch.Tensor, ...]) -> None:
         (value_input,) = inputs
-        outputs["pooled"] = value_input[:, : model.config.width].float()
-        outputs["value_input"] = value_input.float()
+        keep("value_input", value_input)
 
     with ExitStack() as hooks:
+        if fixed_programs is not None:
+            hooks.enter_context(
+                patch.object(model, "encode_programs", return_value=fixed_programs)
+            )
+        for method in (
+            "encode_program_tokens",
+            "pool_programs",
+            "encode_programs",
+            "encode_nodes",
+        ):
+            hooks.enter_context(
+                patch.object(model, method, tap(method, getattr(model, method)))
+            )
+        hooks.callback(
+            model.edge_norm.register_forward_hook(record("edge_norm")).remove
+        )
         for stage, block in enumerate(model.blocks):
+            for name in ("qkv", "output", "mlp"):
+                hooks.callback(
+                    getattr(block, name)
+                    .register_forward_hook(record(f"block {stage + 1} {name}"))
+                    .remove
+                )
             hooks.callback(
                 block.register_forward_hook(record(f"block {stage + 1}")).remove
             )
+        hooks.callback(model.norm.register_forward_hook(record("trunk")).remove)
         hooks.callback(
             model.value_node.register_forward_hook(record("value_node")).remove
         )
         hooks.callback(model.value.register_forward_pre_hook(pooled).remove)
-        encoded = model.encode_batch(admitted.graph, programs)
-        outputs["trunk"] = encoded.nodes.float()
-        _, values = model.readout(admitted.graph, encoded)
-        outputs["value"] = values
-    return outputs
+        hooks.callback(model.value.register_forward_hook(record("value")).remove)
+        yield outputs
+
+
+def parity_digest(value: object) -> str:
+    digest = sha256()
+
+    def add(item: object) -> None:
+        if isinstance(item, torch.Tensor):
+            digest.update(repr((item.dtype, tuple(item.shape))).encode())
+            digest.update(item.detach().cpu().reshape(-1).view(torch.uint8).numpy())
+        elif is_dataclass(item) and not isinstance(item, type):
+            add(
+                tuple((field.name, getattr(item, field.name)) for field in fields(item))
+            )
+        elif isinstance(item, tuple):
+            digest.update(f"({len(item)})".encode())
+            for part in item:
+                add(part)
+        else:
+            digest.update(repr(item).encode() + b"\0")
+
+    add(value)
+    return digest.hexdigest()
+
+
+def trace_deltas(
+    first: dict[str, torch.Tensor], second: dict[str, torch.Tensor]
+) -> dict[str, float]:
+    assert first.keys() == second.keys()
+    return {
+        stage: (value.float() - second[stage].float()).abs().max().item()
+        if value.numel()
+        else 0.0
+        for stage, value in first.items()
+    }
+
+
+def print_scene_parity_trace(
+    model: ScenePolicy,
+    learner: Learner,
+    admitted: PreparedScene[torch.Tensor],
+    step: int,
+    uncached: dict[str, torch.Tensor],
+    learned: dict[str, torch.Tensor],
+) -> None:
+    def capture(
+        grad: bool, programs: torch.Tensor | None = None
+    ) -> dict[str, torch.Tensor]:
+        with (
+            scene_forward_trace(model, programs) as trace,
+            torch.set_grad_enabled(grad),
+            learner.forward_precision(),
+        ):
+            model.forward_distribution(admitted)
+        return trace
+
+    outcomes = {}
+    for mode, grad, original in (("no_grad", False, uncached), ("grad", True, learned)):
+        repeats = [capture(grad) for _ in range(2)]
+        pairs = [(original, repeat) for repeat in repeats] + [tuple(repeats)]
+        repeat_deltas = [trace_deltas(*pair) for pair in pairs]
+        outcomes[mode] = {
+            stage: max(delta[stage] for delta in repeat_deltas) for stage in original
+        }
+    programs = learned["encode_programs"]
+    differences = trace_deltas(uncached, learned)
+    row = int((uncached["value"] - learned["value"]).abs().argmax().item())
+    print(
+        "Scene forward trace "
+        + json.dumps(
+            {
+                "encoder": model.config.encoder,
+                "adam_steps": step,
+                "weights_sha256": parity_digest(tuple(model.state_dict().items())),
+                "prepared_sha256": parity_digest(admitted),
+                "worst_row": row,
+                "worst_row_values": [
+                    trace["value"][row].item() for trace in (uncached, learned)
+                ],
+                "first_difference": next(
+                    (stage for stage, delta in differences.items() if delta), None
+                ),
+                "between_modes": differences,
+                "within_mode": outcomes,
+                "same_programs_between_modes": trace_deltas(
+                    capture(False, programs), capture(True, programs)
+                ),
+            }
+        )
+    )
 
 
 def test_tla_scene_scale_bench_declarations() -> None:

@@ -31,6 +31,7 @@ from etude.eval.records import (
     assemble,
 )
 from etude.report import Curve, Include, Matches, Report, Score
+from etude.run import RunListing
 from etude.storage import Storage
 from pydantic import BaseModel, TypeAdapter
 
@@ -55,7 +56,7 @@ from manabot.sim.heuristic import HEURISTIC_VERSION
 from manabot.sim.registration import EvalPrecision
 
 if TYPE_CHECKING:
-    from etude.jobs import EvalJob, ExperimentState, TrainingJob
+    from etude.jobs import EvalJob, ExperimentState, TrainingJob, TrainingRunSummary
 
 DEALS = 32
 ENDPOINT_DEALS = 160
@@ -167,10 +168,22 @@ class CandidateRoster:
     competing_lines: dict[int, tuple[str, ...]]
 
 
+def recorded_training_config(run: TrainingRunSummary) -> object:
+    record = run.stored.file if run.stored is not None else None
+    if record is None and run.standing is not None:
+        record = run.standing.record
+    if record is not None and record.config_json is not None:
+        try:
+            return json.loads(record.config_json)
+        except json.JSONDecodeError:
+            pass
+    return None
+
+
 def training_roots[C: BaseModel](
     state: ExperimentState, training: TrainingJob[C]
 ) -> dict[int, set[str]]:
-    """Match the declared config, falling back to smoke only in a smoke store."""
+    """Match stored writers, falling back to smoke only in a smoke store."""
     config = training.config.model_dump(mode="json")
     smoke = (
         training.smoke.model_dump(mode="json") if training.smoke is not None else None
@@ -187,13 +200,9 @@ def training_roots[C: BaseModel](
             or run.continues is not None
         ):
             continue
-        record = run.stored.file if run.stored is not None else None
-        if record is None or record.config_json is None:
+        if run.stored is None or run.stored.file is None:
             continue
-        try:
-            recorded = json.loads(record.config_json)
-        except json.JSONDecodeError:
-            continue
+        recorded = recorded_training_config(run)
         if recorded == config:
             full_roots[seed].add(run.line)
         elif smoke is not None and recorded == smoke:
@@ -447,7 +456,7 @@ def read_endpoint_deals(
     *,
     experiment: str,
     environment: Environment,
-    source: Storage | Path | str | None,
+    source: RunListing | Storage | Path | str | None,
 ) -> list[EndpointDeal]:
     """Attach the supplying delivery to each match, preserving schedule order."""
     if not matches:

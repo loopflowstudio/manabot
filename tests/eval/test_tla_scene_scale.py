@@ -14,6 +14,10 @@ from etude.eval.tournament import evaluating
 from etude.experiment import observe
 from etude.launch.records import GPU, Standing, Status
 from etude.out import OutFile, OutFiles
+from etude.records import RunRecord, RunSubmission
+from etude.run import LocatedRun, RunListing, as_storage
+from etude.storage import Storage
+from etude.train.read import RunData
 import pytest
 
 from experiments import tla_scene_scale as study
@@ -310,7 +314,8 @@ def test_encoder_grid_scores_complete_deals(
     )
     assert pair.execution == ({"backend": "torch", "device": "cpu"},)
 
-    guards, diagnostics = study.training_readings(state, directory)
+    listing = RunListing.read(as_storage(directory), experiments={experiment})
+    guards, diagnostics = study.training_readings(state, listing)
     assert len(guards) == 4 and not any(guard.failures for guard in guards)
     assert study.wide_encoder(scores, guards, timing).encoder == "gru"
     failed = study.wide_encoder(
@@ -365,10 +370,44 @@ def test_encoder_grid_scores_complete_deals(
     assert command_scores["encoder-u100"]["rate"] is None
     assert command_readout["equal_time"] == "pending"
 
-    # Read the same store with the fixture's retained launcher placement.
-    monkeypatch.setattr(study, "observe", lambda source, experiment: early_state)
+    # The CLI reuses the observation for scoring and reads metrics only for
+    # admitted writers, including when other experiments share the store.
+    for other in (experiment, "unrelated-experiment"):
+        with recording(
+            experiment=other, run="unrelated-job", clocks=(), directory=directory
+        ):
+            pass
+    observed = []
+    read_listing = RunListing.read
+    read_metrics = study.read_all
+
+    def read_scoped(
+        cls: type[RunListing], storage: Storage, *, experiments: set[str] | None = None
+    ) -> RunListing:
+        assert experiments == {experiment}
+        listing = read_listing(storage, experiments=experiments)
+        observed.append(listing)
+        return listing
+
+    def observe_scoped(source: RunListing, name: str) -> study.ExperimentState:
+        assert source is observed[0] and name == experiment
+        assert {run.file.experiment for run in source.declarations} == {name}
+        return early_state
+
+    def read_admitted(
+        source: RunListing, name: str, *, declarations: list[LocatedRun]
+    ) -> list[RunData]:
+        assert source is observed[0] and name == experiment
+        assert len(declarations) == 4
+        assert all(run.name.startswith("scene-w160l8-paired-") for run in declarations)
+        return read_metrics(source, name, declarations=declarations)
+
+    monkeypatch.setattr(RunListing, "read", classmethod(read_scoped))
+    monkeypatch.setattr(study, "observe", observe_scoped)
+    monkeypatch.setattr(study, "read_all", read_admitted)
     monkeypatch.setattr(sys, "argv", ["-c", "--source", str(directory)])
     study.main()
+    assert len(observed) == 1
     readout = json.loads(capsys.readouterr().out)
     published = {score["label"]: score for score in readout["scores"]}
     assert readout["equal_time"] == "ineligible"
@@ -388,6 +427,71 @@ def test_encoder_grid_scores_complete_deals(
         "reasons": ["incumbent retained, equal-time endpoint unavailable"],
     }
     assert study.wide_encoder([], guards, early).state == "pending"
+
+
+def test_encoder_setup_failure_is_ineligible_while_queue_is_pending(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    experiment = "tla_scene_scale"
+    standings = []
+    for job in study.training_jobs():
+        for seed in job.seeds:
+            address = f"{experiment}/{job.name}@{seed}"
+            failed_setup = job.config.scene.encoder == "gru" and seed == 40902
+            standings.append(
+                Standing(
+                    record=RunRecord(
+                        id=address,
+                        experiment=experiment,
+                        seed=seed,
+                        submission=RunSubmission(spec=job.plain()),
+                    ),
+                    status=Status(
+                        run=address,
+                        phase="done",
+                        reason=None,
+                        outcome="lost" if failed_setup else "cancelled",
+                        cause="setup_failed" if failed_setup else None,
+                        until=None,
+                        clocks={},
+                        attempts=1,
+                        rental_ended=True,
+                        shared=4,
+                        usd=0,
+                    ),
+                )
+            )
+    monkeypatch.setattr(
+        "etude.experiment.client.standing", lambda _experiment: tuple(standings)
+    )
+    listing = RunListing.read(as_storage(tmp_path), experiments={experiment})
+    state = observe(listing, experiment)
+    assert len(state.runs) == 4 and all(not run.checkpoints for run in state.runs)
+    matches, _, timing = study.comparisons(state)
+    assert not matches and timing.state == "ineligible"
+    assert "gru@40902: done: lost (setup_failed)" in timing.reasons
+    assert sum("cancelled" in reason for reason in timing.reasons) == 3
+    assert study.wide_encoder([], [], timing) == study.WideEncoder(
+        "ineligible", None, timing.reasons
+    )
+
+    (failed,) = [item for item in standings if item.status.cause == "setup_failed"]
+    queued = failed.status.model_copy(
+        update={
+            "phase": "queued",
+            "reason": "capacity",
+            "outcome": None,
+            "cause": None,
+            "attempts": 0,
+            "rental_ended": None,
+            "shared": 1,
+        }
+    )
+    standings[:] = [failed.model_copy(update={"status": queued})]
+    state = observe(listing, experiment)
+    assert len(state.runs) == 1 and state.runs[0].state == "queued"
+    matches, _, timing = study.comparisons(state)
+    assert not matches and timing.state == "pending"
 
 
 def test_encoder_scorer_marks_incomplete_deals_retryable(
