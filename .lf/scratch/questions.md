@@ -1,0 +1,1 @@
+The first five-hour rental ended at update 169 for both arms. Use the frozen training declaration's hours argument to allow up to 12 cumulative hours on resume, keeping the same seeds, target, per-run dollar limits, and $6 experiment limit. Prefer a shared L4 for each pair.

@@ -27,103 +27,56 @@ Each seat independently draws Foundations (FDN) or Avatar (TLA) with equal proba
 
 ## Results
 
-### 1. Does categorical WDL beat scalar on held-out Foundations and TLA play?
+At update 169, scalar and WDL had each completed over 46,000 training games on seed 66901. Both raw update-100 policies reached R2. The preregistered scoring milestones are updates 200 and 400. No paired milestone was available for either seed at 12:44 UTC on December 4. All 5,120 strength games and 2,048 calibration games remained unplayed, across both Foundations and TLA. The 52% head-to-head prediction is untested.
 
-**Playing strength is unknown.** None of the 5,120 planned strength games had run as of 04:32 UTC on December 4. The predicted 52% head-to-head score and the refuting result (≤50%) remain untested.
+### Training through the first rental
 
-| Planned benchmark slice (32 crossed deals × 5 pairings each) | Completed / scheduled games | Missing games | WDL vs. scalar H2H | WDL vs. heuristic | Scalar vs. heuristic |
-| --- | ---: | ---: | ---: | ---: | ---: |
-| Seed 66901, Foundations (u200 & u400) | `0 / 1,280` | `1,280` | — (missing) | — (missing) | — (missing) |
-| Seed 66901, TLA (u200 & u400) | `0 / 1,280` | `1,280` | — (missing) | — (missing) | — (missing) |
-| Seed 66902, Foundations (u200 & u400) | `0 / 1,280` | `1,280` | — (missing) | — (missing) | — (missing) |
-| Seed 66902, TLA (u200 & u400) | `0 / 1,280` | `1,280` | — (missing) | — (missing) | — (missing) |
-| **All planned strength evaluations** | **`0 / 5,120`** | **`5,120`** | **— (missing)** | **— (missing)** | **— (missing)** |
+The table uses each run's saved counters at update 169. Decision throughput is learner transitions divided by active training seconds. Both runs shared the same L4 for this interval.
 
-### 2. Does categorical WDL improve critic calibration (Brier score and ECE)?
-
-**Critic calibration is unknown.** Neither arm had a checkpoint to evaluate, leaving all 2,048 planned calibration games missing.
-
-| Planned calibration slice (32 crossed deals vs. `native-v4` per arm) | Completed / scheduled games | Missing games | Brier (WDL vs. scalar) | 20-bin ECE (WDL vs. scalar) |
-| --- | ---: | ---: | ---: | ---: |
-| Seed 66901, Foundations & TLA (u200 & u400) | `0 / 1,024` | `1,024` | — (missing) | — (missing) |
-| Seed 66902, Foundations & TLA (u200 & u400) | `0 / 1,024` | `1,024` | — (missing) | — (missing) |
-| **All planned calibration diagnostics** | **`0 / 2,048`** | **`2,048`** | **— (missing)** | **— (missing)** |
-
-### 3. What did training cost in speed and spend?
-
-**Training throughput is unknown.** After the initial allocation refusals, Colab assigned both seed 66901 runs to one L4 at 04:30 UTC. At 04:32 UTC, the worker was building the frozen source for both runs and had yet to deliver a training update. Seed 66902 was held for a separate placement to keep GPU contention comparable within the first pair.
-
-The table records the earlier 04:22 UTC cost snapshot, when Etude had committed $3.00 of the $6.00 experiment limit and had billed $0.00.
-
-| Training arm & seed | Updates completed | Learner decisions / s | Games / hour | Active training hours | Billed cost | Committed allowance |
+| Seed 66901 | Updates | Learner decisions | Active hours | Decisions/s | Completed games | Failed games |
 | --- | ---: | ---: | ---: | ---: | ---: | ---: |
-| Scalar, seed 66901 | `0 / 400` | — (not started) | — (not started) | `0.00 h` | `$0.00` | `$1.50` |
-| Categorical WDL, seed 66901 | `0 / 400` | — (not started) | — (not started) | `0.00 h` | `$0.00` | `$1.50` |
-| Scalar, seed 66902 | `0 / 400` | — (not started) | — (not started) | `0.00 h` | `$0.00` | `$0.00` |
-| Categorical WDL, seed 66902 | `0 / 400` | — (not started) | — (not started) | `0.00 h` | `$0.00` | `$0.00` |
-| **Total** | **`0 / 1,600`** | — | — | **`0.00 h`** | **`$0.00`** | **`$3.00` of `$6.00`** |
+| Scalar | 169 | 7,015,616 | 4.82 | 404.1 | 46,148 | 17 |
+| WDL | 169 | 7,112,591 | 4.86 | 406.5 | 46,107 | 15 |
 
-## What they support
+WDL accumulated 1.38% more decisions at this interim update. Both arms recorded zero nonfinite counts, rejected or skipped optimizer steps, legal-probability underflows, and empty actor batches on all 169 updates. These observations precede the end of kickstarting.
 
-The comparison is inconclusive. Colab returned HTTP 503 for both eligible machine types while Etude's quota probe showed room for both. A subsequent L4 retry secured the shared machine for the first seed.
+The retained game receipts identify 29 permanent-capacity failures (more than 96 permanents on one side) and three stack-capacity failures (33 stack objects with 32 slots). All 32 reproduced on the frozen source on owned mini-r2 with matching final binding and error. The published receipts retain the seeds, matchups and original action prefixes. Replays also retain the revision-bound Commands reconstructed on that source. The sampled first-legal action cutoffs are separate diagnostics. The previously filed defects are [MTG-548](loopflow://manabot/task/MTG-548) and [MTG-584](loopflow://manabot/task/MTG-584).
 
-## Recommendation
+The eight published files under `experiments/data/tla_fdn_value_head/{scalar,wdl}@66901/` include the failed receipts, reconstructed Commands, action-cutoff samples and numerical counters. Fetch them with `python -m manabot.data fetch experiments/data/tla_fdn_value_head`.
 
-Retain scalar pending evidence that WDL improves the recipe. The missing portion is both paired Colab training runs through update 400 and their strength and calibration evaluations on `mini-r2`. Use seed 66902 on the same hardware class after the first pair, within the existing $6.00 limit.
+## Decision
 
-Promotion requires a whole-deal 95% head-to-head interval above 50%, lower Brier and ECE, and at least scalar's learner decisions per training second on each seed at update 400. Compare within 5% learner-decision exposure and at comparable GPU type and concurrent load. Use deals complete for both arms in the calibration comparison.
+Retain scalar pending the paired update-400 comparison. Promotion requires a whole-deal 95% head-to-head interval above 50%, lower Brier and ECE, and at least scalar's learner decisions per active training second on each seed. Compare within 5% learner-decision exposure and at comparable GPU type and concurrent load. Use deals complete for both arms in the calibration comparison.
 
-## Caveats
+## Runs and costs
 
-- **Strongest design confound remains unmeasured:** Complete-game batches can accumulate different numbers of learner decisions across arms at update 400. Exposure parity (within 5% per seed) and matched concurrent GPU load must be verified once training completes.
-- **Unobserved Colab CU rate while queued:** Before the L4 assignment, Etude warned `CU rate unobserved: max_usd not enforced` alongside the recorded experiment limit. The launcher began estimating charges after assignment. The settled cost is pending.
+The experiment freeze is commit `0c2590dd62201186b45606f6e008ee0dbcfb3ed3` and the Etude run IDs below. Costs are Etude estimates. The first shared L4 rental ended and its final output was collected by 09:35 UTC.
 
----
+| Etude run ID | First rental result | First rental cost |
+| --- | --- | ---: |
+| `tla_fdn_value_head/scalar@66901` | Time limit, saved at u169 | ~$0.69 |
+| `tla_fdn_value_head/wdl@66901` | Time limit, saved at u169 | ~$0.69 |
 
-## Appendix: runs, execution commands, receipts, and dated change log
+The retained WDL log contains an HTTP 400 during final transfer of the game-attempt ledger. Its R2 object was readable in full and contained 46,107 completed games, matching the saved game counter, plus 15 failures.
 
-### Frozen inputs and code identity
+### Execution log
 
-- **Frozen commit:** `0c2590dd62201186b45606f6e008ee0dbcfb3ed3` (`experiments/tla_fdn_value_head.py`, branch `jack/mtg-669-test-categorical-wdl-vs-scalar-value-head-on`, base `fe19db9248e360449ffc257373bfc5feb96bc140`).
-- **Frozen teacher checkpoint:** `r2://manabot/jobs/fdn_vs_fdn_tla/fdn-tla@40902/out/policies/00000800-raw.safetensors` (`33,978,802` bytes, SHA-256 `3a8d8221a500f9232875de9c60bfeb88478a3ca19f7a938e7c9a24eb4001e177`).
-- **Frozen corpora:** `experiments/data/mtg409/pools-v2/corpus.json` (TLA) and `experiments/data/mtg540/pools-v1/corpus.json` (FDN).
-- **Calibration diagnostic pin:** `1a9d996c4eec333ce17bed6cb7974303554e804c`, `experiments/value_calibration.py`.
-- **Experiment limit:** `tla_fdn_value_head` had `$3.00` of `$6.00` committed at 04:32 UTC.
-
-### Run and admission ledger
-
-| Etude run or launch ID | Commit | Target | State at 2026-12-04 04:22 UTC | Work completed | Launcher cost |
-| --- | --- | --- | --- | --- | ---: |
-| `launch 16030c581c7c` | `0c2590dd6220` | `colab-l4-4x-s3` (seed `66901`) | Admission failed (`session 1a25d7e529ea`, HTTP 503) | No run recorded | `$0.00` |
-| `launch e1f339d7e9bb` | `0c2590dd6220` | `colab-g4-s8` (seed `66901`) | Admission failed (`session a0b27a5dfb60`, HTTP 503) | No run recorded | `$0.00` |
-| `tla_fdn_value_head/scalar@66901` (`launch 04664203e9b9`) | `0c2590dd6220` | `colab-l4-4x-s3` | Queued / retrying after 6 HTTP 503 refusals | `0` updates, `0` checkpoints | `$0.00` |
-| `tla_fdn_value_head/wdl@66901` (`launch 04664203e9b9`) | `0c2590dd6220` | `colab-l4-4x-s3` | Queued / retrying after 6 HTTP 503 refusals | `0` updates, `0` checkpoints | `$0.00` |
-| `tla_fdn_value_head/scalar@66902` | — | `colab-l4-4x-s3` | Not submitted (awaits seed `66901` / capacity) | `0` updates, `0` checkpoints | `$0.00` |
-| `tla_fdn_value_head/wdl@66902` | — | `colab-l4-4x-s3` | Not submitted (awaits seed `66901` / capacity) | `0` updates, `0` checkpoints | `$0.00` |
-| `mini-r2` evaluations & calibration | — | `mini-r2` (owned) | Not launched (no checkpoints in R2) | `0 / 5,120` strength, `0 / 2,048` calibration | `$0.00` |
-
-Refused machine-create attempts on admitted launch `04664203e9b9` (all `Refused: Colab has no L4 capacity right now (HTTP 503)`, no machine acquired):
-- `04:15:03 UTC` (`session=67ba3c3c3c40`)
-- `04:15:52 UTC` (`session=e0320d282eaa`)
-- `04:18:18 UTC` (`session=5c5b370532ea`)
-- `04:19:29 UTC` (`session=74fd9808c07f`)
-- `04:20:46 UTC` (`session=caa430b7143d`)
-- `04:21:52 UTC` (`session=0115a48c8899`)
-- Next retry (`session=bf5fe703850a`, `colab-l4-4x-s3-bf5fe703850a`) was in flight at `04:22:44 UTC` with no output received.
-
-At `2026-12-04 04:21 UTC`, `etude availability` reported `colab-l4-4x-s3` as `available, 1 of 4 in use` and `colab-g4-s8` as `available, 0 of 1 in use` (`1580.38 CU balance, 1 active`: `colab-l4-4x-s2-363f41ff6841` running `tla_fdn_champion/w384l8@65501`), confirming the 503s reflect upstream Colab capacity refusal rather than local quota exhaustion.
+- **2026-12-04 03:51 UTC.** Committed the finding design before scoring. The declared teacher is joint `fdn-tla@40902` raw u800. The calibration collector comes from commit `1a9d996c4eec333ce17bed6cb7974303554e804c`.
+- **04:30 UTC.** After HTTP 503 refusals on L4 and G4 (launches `16030c581c7c` and `e1f339d7e9bb`), queued launch `04664203e9b9` obtained L4 `24309869120d` for both seed 66901 arms.
+- **12:43 UTC.** Etude placed both explicit seed 66901 resumes together on L4 `3ea93a3c5d94`. Each retained its run ID, frozen revision, target, and cumulative dollar limit. Increased the job time allowance to 12 hours after both runs reached the first five-hour limit.
+- **12:44 UTC.** G4 refused immediate placement of seed 66902 (launch `ff058a4946e7`, HTTP 503). Neither run started on that placement.
 
 ### Execution and diagnostic commands
 
-Fetch the two manifest corpora and set the experiment ceiling before launching. Use Etude SDK 0.5.3 for the launcher. Submit paired arms to `--rent colab-l4-4x-s3` when a Colab VM slot is available (or `colab-g4-s8` if the quote fits the same ceiling), keeping both arms of a seed on the same hardware class. Each run declares a `$1.50` allowance and a five-hour window. Run first with `SEED=66901`, then with `SEED=66902` when capacity permits:
+Fetch the two manifest corpora and set the experiment ceiling before launching. Use Etude SDK 0.5.3 for the launcher. Submit paired arms to `--rent colab-l4-4x-s3` when a Colab VM slot is available (or `colab-g4-s8` if the quote fits the same ceiling), keeping both arms of a seed on the same hardware class. Each run has a cumulative $1.50 allowance. The first pair used a five-hour window initially. Its explicit resumes use twelve cumulative hours. The second pair requested eleven hours.
 
 ```sh
 uv run --extra artifacts python -m manabot.data fetch experiments/data/mtg409/pools-v2/corpus.json experiments/data/mtg540/pools-v1/corpus.json
-uv run --with 'etude-sdk==0.5.3' etude limit set tla_fdn_value_head --max-usd 6
+uv run --extra artifacts --with 'etude-sdk==0.5.3' etude limit set tla_fdn_value_head --max-usd 6
 revision=0c2590dd62201186b45606f6e008ee0dbcfb3ed3
-uv run --with 'etude-sdk==0.5.3' etude launch experiments/tla_fdn_value_head.py --source r2 --rent colab-l4-4x-s3 --seed "$SEED" --revision "$revision" --quote
-uv run --with 'etude-sdk==0.5.3' etude launch experiments/tla_fdn_value_head.py --source r2 --rent colab-l4-4x-s3 --seed "$SEED" --revision "$revision"
-uv run --with 'etude-sdk==0.5.3' etude launch experiments/tla_fdn_value_head.py --source r2 --stage evaluate --pool mini-r2
+uv run --extra artifacts --with 'etude-sdk==0.5.3' etude launch experiments/tla_fdn_value_head.py --source r2 --rent colab-l4-4x-s3 --seed "$SEED" --revision "$revision" --hours "$HOURS" --quote
+uv run --extra artifacts --with 'etude-sdk==0.5.3' etude launch experiments/tla_fdn_value_head.py --source r2 --rent colab-l4-4x-s3 --seed "$SEED" --revision "$revision" --hours "$HOURS"
+uv run --extra artifacts --with 'etude-sdk==0.5.3' etude launch experiments/tla_fdn_value_head.py --source r2 --stage evaluate --pool mini-r2
 ```
 
 On `mini-r2`, fetch the same two corpora and run the calibration diagnostic for each raw u200 and u400 checkpoint and set (`CHECKPOINT`, `SET` in `fdn` or `tla`, and a distinct `OUTPUT` directory):
@@ -137,11 +90,3 @@ PYTHONDONTWRITEBYTECODE=1 PYTHONPATH="$diagnostic_dir" uv run --extra mlx python
 rm "$diagnostic_dir/value_calibration.py"
 rmdir "$diagnostic_dir"
 ```
-
-### Dated change log
-
-- **2026-12-04 03:51 UTC (`0c2590dd62`):** Committed the finding design, prediction, refuting condition, `$6.00` cap, and `experiments/tla_fdn_value_head.py` before any run.
-- **2026-12-04 UTC (`e2a1131f43`):** Colab refused both immediate placements for seed `66901` with HTTP 503. Etude recorded L4 launch `16030c581c7c` (`03:56 UTC`) and G4 launch `e1f339d7e9bb` (`04:10 UTC`) as failed admissions; neither acquired a machine or started training.
-- **2026-12-04 04:14 UTC (`e2a1131f43`):** Etude admitted launch `04664203e9b9`, queueing `tla_fdn_value_head/scalar@66901` and `tla_fdn_value_head/wdl@66901` on `colab-l4-4x-s3` at commit `0c2590dd62201186b45606f6e008ee0dbcfb3ed3` (`$0.00` billed; `$3.00` of `$6.00` committed). Through `04:18 UTC`, Colab refused three further L4 assignments (`67ba3c3c3c40`, `e0320d282eaa`, `5c5b370532ea`).
-- **2026-12-04 04:22 UTC:** Verified three additional Colab L4 HTTP 503 refusals (`74fd9808c07f`, `caa430b7143d`, `0115a48c8899`), zero checkpoints in R2, `$0.00` billed spend, and zero completed updates or games. Wrote the reader-first inconclusive report retaining the incumbent scalar value head pending GPU capacity and `experiment-review` direction.
-- **2026-12-04 04:30 UTC:** After six further HTTP 503 refusals through session `ff32dcbabe86`, Colab confirmed L4 session `24309869120d` for both seed 66901 arms. Both runs entered setup on the frozen commit. At 04:32 UTC the retained logs showed builds in progress and the launcher estimated about `$0.00482` for the shared allocation. Etude showed `$3.00` committed against the `$6.00` limit.
