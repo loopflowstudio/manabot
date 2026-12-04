@@ -1,42 +1,40 @@
-at: f0069218d45d6e75968ea88e0a029d0a4d17d9c7
+at: 60f281a117c80021f2c6d66d6aac509ab565583a
 first:
   - path: docs/engine.md
-    why: How authors build target clauses
+    why: Author shared restrictions and cross-zone alternatives
   - path: managym/state/src/zone.rs
-    why: Canonical zone membership and serialization
+    why: Zone membership and canonical serialization
   - path: managym/state/src/ability.rs
-    why: Shared admission rules for each target kind
+    why: Clause fields and admission rules for each target kind
   - path: managym/src/flow/triggers.rs
-    why: One ordered scan per candidate domain
+    why: Ordered candidate traversal shared by casting and retargeting
   - path: managym/src/flow/resolution.rs
-    why: Shared legality and source-power bounds
+    why: Target legality and source-power bounds
   - path: managym/src/flow/sba.rs
-    why: Player Aura attachment uses the shared player selector
-  - path: managym/src/agent/ability_description.rs
-    why: How clause structure becomes player-facing text
-  - path: managym/src/agent/heuristic/impact.rs
-    why: How the heuristic applies the shared admission rules
-  - path: managym/src/agent/heuristic/knowledge.rs
-    why: Graveyard returns count as beneficial
+    why: Player Aura attachment uses the same selector
   - path: managym/cards/src/fdn.rs
-    why: Live and departed source power clauses
-  - path: managym/cards/src/tla.rs
-    why: Power bound on a reflexive trigger
-  - path: managym/cards/src/vow.rs
-    why: Target clauses on synced VOW cards and Auras
+    why: Fiendish Panda and Alesha apply source-power bounds
+  - path: managym/src/agent/ability_description.rs
+    why: Turn clause branches into player-facing descriptions
+  - path: managym/src/agent/heuristic/impact.rs
+    why: Score targets from their visible characteristics
+  - path: managym/src/agent/heuristic/knowledge.rs
+    why: Classify returns from a graveyard
   - path: managym/src/cards/token_renames.rs
-    why: Disposition of retired learning tokens
+    why: Retired target tokens from earlier checkpoints
   - path: managym/src/flow/target_authority_tests.rs
-    why: Stack-only clauses, cross-zone ownership and offer order
+    why: Offer order, overlapping branches, ownership and resolution rechecks
+  - path: managym/src/flow/resolution_tests.rs
+    why: Spells and abilities interleave newest first
   - path: managym/cards/tests/cards/observability.rs
-    why: Structural token coverage
+    why: Target fields reach the learning vocabulary
   - path: tests/fixtures/pinned_pilot/v11/game.json
-    why: Declared vocabulary change and retained pilot game
+    why: Recorded vocabulary change and retained pilot game
   - path: conformance/README.md
     why: Current corpus and authored replay receipts
 hide:
   - path: conformance/authored-match-w17-v2/release-stack-ur-vs-gw-seed-0-target-clauses.json
-    why: Generated receipt with the same Command tape
+    why: Generated receipt for the same Command tape
   - path: conformance/authored-match-parity-w17-v2/release-live-headless-replay-seed-0-target-clauses.json
     why: Generated checkpoints and source fingerprints
   - path: managym/academy/fixtures/

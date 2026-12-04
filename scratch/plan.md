@@ -205,3 +205,14 @@ All met per the concept review of `f0069218d` (2026-12-03): readers outside `abi
 - **Retire `TriggerSubject::Matching.controlled_by` and `Scope::{YouControl, OpponentsControl}` onto one "whose" spelling** (File Task). ~235 uses; would start from `Scope`, which also names relations a predicate cannot (`TargetPlayerControls`). Separate outcome from this reshape; a second declared pilot break for a person to decide.
 - **Academy one-step cast gate is the old variant list as shape probes** (`managym/src/agent/decision_surface.rs:1415-1419`, File Task). State it as "a single target among players and permanents" via `is_battlefield_only()` / `accepts_players()`; that widens grouping ("target creature you control" binds in one step), so it needs Academy fixture refresh and a Play proof. Separate outcome.
 - **One evaluation of source power** (fold into MTG-622, which composes `EffectValue`). In a target bound bare `SourcePower` falls back to printed power for a pending spell and to off-battlefield power; elsewhere it is battlefield power or LKI, and `Scaled { SourcePower }` in a bound skips the fallback. No card needs more today; whichever of MTG-622 and this lands second unifies it.
+
+## Compress verification
+
+At `60f281a11`, callers filter a borrowed candidate iterator. The directed
+offer-order test covers players, graveyards, the stack and the battlefield in
+one position, including a creature that matches two branches.
+
+- `CARGO_BUILD_JOBS=2 cargo check -p managym-cards` passed.
+- Focused nextest passed 81 tests across target authority, interleaved stack
+  offers, heuristic evaluation, Desperate Futurescribe and Roiling Canopy.
+  Build time was 3m 35s and the tests ran in 2.46s.
