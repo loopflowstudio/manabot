@@ -35,8 +35,10 @@ defect, admitted cards whose review row is still open.
 - The first-owner function, called with December's target order and the frozen
   ledgers' fields, reproduces the frozen December cube metrics in a test;
   `.lf/wave/coverage/research/coverage-2026-12/` is untouched.
-- `targets.tsv`, `targets/<list>.tsv` (VOW, the 14 Standard sets, every
-  Standard-era SPG and bonus-sheet list, Elemental/Crucible/Gaelaria) and
+- `targets.tsv` (19 hand-written rows: VOW, the 14 Standard sets, the three
+  cubes, Arena; sheets follow their host from `SHEETS`), `targets/<list>.tsv`
+  (VOW, the 14 Standard sets, every Standard-era SPG and bonus-sheet list,
+  Elemental/Crucible/Gaelaria) and
   `review.jsonl` (judgment for every unbuilt VOW, Standard-set and cube
   identity) are committed and checked offline in CI. Arena has a row in
   `targets.tsv` and no membership file.
@@ -94,14 +96,15 @@ with no network and no Rust build.
      `eoe`, `dft`, `fin`, `tdm`; unpopulated on `fra`, `hob`, `msh`, `sos`,
      `tmt`, `trk`.
 4. **Records under `.lf/wave/coverage/`:**
-   - `targets.tsv`: columns `list`, `kind`, `host`, `label` in work order:
-     `vow`; the 14 Standard sets in roadmap order (`fdn`, `tla`, `fra`, `hob`,
-     `msh`, `sos`, `spm`, `tmt`, `ecl`, `trk`, `eoe`, `dft`, `fin`, `tdm`), each
-     followed by its sheets; `elemental`, `crucible`, `gaelaria`; `arena`. The
-     `stage` column is dropped unless implementation finds a list whose stage
-     differs from what `kind` and position give (VOW is first by position).
+   - `targets.tsv`: columns `list`, `kind`, `label` in work order, written
+     only by people: `vow`; the 14 Standard sets in roadmap order (`fdn`,
+     `tla`, `fra`, `hob`, `msh`, `sos`, `spm`, `tmt`, `ecl`, `trk`, `eoe`,
+     `dft`, `fin`, `tdm`); `elemental`, `crucible`, `gaelaria`; `arena`. Sheet
+     targets are derived from `SHEETS` directly after their host in every mode.
    - `targets/<list>.tsv`: `oracle_id`, `copies`, `name`, sorted by
-     `(name.casefold(), oracle_id)`. None for `arena`.
+     `(name.casefold(), oracle_id)`, written only by `refresh`; `report` always
+     counts membership from these files (with or without `--bulk`). None for
+     `arena`. A `SHEETS` entry without its file fails with "run refresh".
    - `review.jsonl`: one line per `oracle_id`, sorted by it. `oracle_id`,
      `cohort` (unprefixed), `tier`, `dependencies` (primary family first),
      optional `obligation`, `uncertainty`, `defects` (`MTG-<n>`). Rows exist for
@@ -145,6 +148,20 @@ with no network and no Rust build.
   `indexed_in_boosters` per pairing so `refresh_printings.py` output stays
   byte-identical; the report's `indexed` column shows the gap.
 - **`fdn.jsonl` is not edited.** The report row confirms MTG-428's two cards.
+- **Committed membership always; sheets derived from `SHEETS`** (concept
+  review 2, questions 1a and 2a). `report --bulk` adds only Scryfall-only
+  columns; `refresh` is the one way lists change, so a membership change
+  arrives as a reviewable diff. `targets.tsv` drops its 15 sheet rows and
+  `host` column; `ADJACENT` drops the sheet codes. This revises the earlier
+  done-when that put sheet rows in `targets.tsv`; sheet membership files stay.
+  *Alternatives:* keep the bulk override (1b) or add a stale-list problem (1c);
+  keep 34 rows (2b) — passed over because each leaves one fact with two
+  writers. Reversible: no batch has edited the records yet.
+- **Companion-product Standard cards: table count, problem only for new
+  cards** (question 3a). `standard_outside_targets` fires only when the
+  identity's `first_paper` is not earlier than the host's release.
+  *Alternative:* keep all 84 lines (3c) — passed over: they are pre-rotation
+  reprints nobody can act on.
 - **Records live in `.lf/wave/coverage/`** beside `GOAL.md`, not in
   `managym/cards/` and not over the December snapshot.
 
@@ -280,19 +297,40 @@ editing frozen snapshots.
   and are admitted, with 484 verified including Demonic Pact and Maze's End.
   The November ledger data and December snapshot match main byte for byte.
 
+- **Pass 3 (next):** settle record ownership from concept review 2 — committed
+  membership in both modes, sheets derived from `SHEETS` (19-row
+  `targets.tsv`, `refresh` stops rewriting it, `ADJACENT` sheet codes gone),
+  `standard_outside_targets` only for new cards, offline `Admitted` cell
+  reads `requires --bulk`, skill wording, `coverage.py` constant cleanup, the
+  guide's new-release steps (`managym/cards/tests/cards/README.md`). Teaches
+  whether the full report's problem list is all actionable.
+
 ## Review targets
 
-1. `report --set fra --set fin` shows `fra-spg` and `fin-fca` on their own
-   Limited rows with correct identity counts, and FRA `Limited (main)` reads
-   `booster_flags_unpopulated`.
-2. No hand-written build or test status remains in any live record or skill:
-   `review.jsonl` has no `implementation`/`confidence`/`fixture` fields, and
-   neither card skill tells authors to edit a set ledger.
-3. `report --set hob --missing` works offline in a fresh worktree and lists each
-   unbuilt HOB card's cohort and obligation as the ledger had them.
-4. The parity test fails if the owner function's ordering rule changes.
-5. CLI has exactly `report` and `refresh`; no `reconcile`,
-   `convert-december` or `--standard-only-stages`; old scanner deleted.
+Pass 1–2 targets (sheet rows, no hand status, offline `--missing`, parity
+test, two verbs) were all met in concept review 2 (`f2be50150`). Pass 3 must
+make these true:
+
+1. `report --set fra` and `report --bulk --set fra` print the same identity
+   counts on every row, read from `targets/*.tsv`; changing a committed list
+   changes both, and only `refresh` writes those files (test).
+2. `targets.tsv` has 19 rows and no `host` column; `fra-spg`, `fin-fca` etc.
+   still print on their own Limited rows right after their host and own cards
+   in that order (parity test still passes). `refresh` does not write
+   `targets.tsv`; `ADJACENT` holds no code that `SHEETS` already carries. A
+   `SHEETS` entry with no committed list fails naming `refresh`.
+3. A full `report --bulk` has zero or near-zero `standard_outside_targets`
+   lines, each a card whose first paper printing is not before its host's
+   release; the Adjacent products table still counts all of them (test with
+   one old reprint and one new card).
+4. Offline Ownership `Admitted` cells print `requires --bulk` rather than a
+   smaller number under the same label.
+5. `card-batch.md` and `card-implement.md` say `--missing` prints the full
+   judgment and the Oracle ID is for editing or removing the row; no second
+   lookup step.
+6. `coverage.py` has one `ROOT` and one records-directory name, and no
+   unused constants. The guide's new-release steps are two hand edits
+   (`targets.tsv` row, `SHEETS`/`ADJACENT` as needed) plus `refresh`.
 
 ## Deferred findings
 
@@ -305,3 +343,10 @@ editing frozen snapshots.
   row: `test_tle_allocation.py` still imports it; revisit when TLE allocation
   fixtures retire.
 - **Drop — ignored tests still count as mentions.** None exist in card tests.
+- **Drop — `off-standard` stage labels itself "VOW".** Only matters when a
+  second off-Standard list is requested; fix then by using the list's code.
+- **Drop — defect fields have no data yet** (review note 1). The roadmap's
+  verified definition needs the field; reshape on the first real defect.
+- **File Task (TRK/VOW card review) — 329 identities without judgment**
+  (294 TRK, 35 VOW). `--missing` shows blank cohorts and `card-batch.md`
+  tells authors to review first; the TRK batch plans absorb it.

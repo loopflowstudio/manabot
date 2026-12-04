@@ -73,3 +73,7 @@ headless". Open for ship-review:
   dependencies with the earlier target's entries first.
 - Card authors record cross-Task blockers in the batch plan. The review row
   keeps rules judgment, and its `defects` field tracks known card bugs.
+- **Sheet rows leave `targets.tsv` (revises the earlier done-when).** Concept
+  review 2 recommended 19 hand-written rows with sheets derived from
+  `SHEETS`, and committed membership in both report modes. Taken (1a, 2a,
+  3a); alternatives in the plan's "Choices taken headless".
