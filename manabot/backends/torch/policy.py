@@ -54,8 +54,8 @@ from manabot.policy.prepare import (
     AttentionLayout,
     FactLayout,
     Layout,
-    Prepared,
     Tables,
+    V11Prepared as Prepared,
     prepare,
 )
 from manabot.policy.protocol import InferenceResult

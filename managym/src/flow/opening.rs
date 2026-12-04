@@ -12,19 +12,28 @@ use crate::{
 };
 
 #[derive(Clone, Copy, Debug, Default, PartialEq, Eq, serde::Serialize)]
-enum Stage {
+pub(crate) enum Stage {
     #[default]
     Declare,
     Bottom,
     Enter,
 }
 
+/// Meaning of one published opening action in its current stage.
+pub(crate) enum OpeningChoice {
+    Keep,
+    Mulligan,
+    Bottom(ObjectId),
+    Enter(ObjectId),
+    Finish,
+}
+
 #[derive(Clone, Copy, Debug, Default, serde::Serialize)]
 pub struct OpeningHands {
-    kept: [bool; 2],
-    mulligans: [u8; 2],
+    pub(crate) kept: [bool; 2],
+    pub(crate) mulligans: [u8; 2],
     seat: u8,
-    stage: Stage,
+    pub(crate) stage: Stage,
     bottomed: u8,
 }
 
@@ -42,21 +51,33 @@ impl OpeningHands {
             ),
         }
     }
+    pub(crate) fn choice(&self, action: &Action) -> Option<OpeningChoice> {
+        Some(match (self.stage, action) {
+            (Stage::Declare, Action::ChooseMode { mode: 0, .. }) => OpeningChoice::Keep,
+            (Stage::Declare, Action::ChooseMode { mode: 1, .. }) => OpeningChoice::Mulligan,
+            (Stage::Bottom, Action::SelectCard { object, .. }) => OpeningChoice::Bottom(*object),
+            (Stage::Enter, Action::SelectCard { object, .. }) => OpeningChoice::Enter(*object),
+            (Stage::Enter, Action::Decline { .. }) => OpeningChoice::Finish,
+            _ => return None,
+        })
+    }
+
     pub(crate) fn action_description(&self, game: &Game, action: &Action) -> Option<String> {
-        match action {
-            Action::ChooseMode { mode: 0, .. } => Some("Keep hand".into()),
-            Action::ChooseMode { mode: 1, .. } => Some("Mulligan".into()),
-            Action::Decline { .. } => Some("Finish opening-hand actions".into()),
-            Action::SelectCard { object, .. } if self.stage == Stage::Enter => Some(format!(
-                "Begin with {} on the battlefield",
-                game.state[*object].name
-            )),
-            Action::SelectCard { object, .. } => Some(format!(
-                "Bottom {} (deepest first)",
-                game.state[*object].name
-            )),
-            _ => None,
-        }
+        Some(match self.choice(action)? {
+            OpeningChoice::Keep => "Keep hand".into(),
+            OpeningChoice::Mulligan => "Mulligan".into(),
+            OpeningChoice::Bottom(object) => {
+                format!("Bottom {} (deepest first)", game.state[object].name)
+            }
+            OpeningChoice::Enter(object) => {
+                format!("Begin with {} on the battlefield", game.state[object].name)
+            }
+            OpeningChoice::Finish => "Finish opening-hand actions".into(),
+        })
+    }
+
+    pub(crate) fn remaining_to_bottom(&self) -> u8 {
+        self.mulligans[usize::from(self.seat)] - self.bottomed
     }
 
     /// Seat-relative projection is applied by the relation encoder. Neither frame contains a private card.
@@ -73,7 +94,7 @@ impl OpeningHands {
                 _ => opening::WAITING,
             },
             active_clause: (self.stage == Stage::Bottom && seat == usize::from(self.seat))
-                .then(|| usize::from(self.mulligans[seat] - self.bottomed)),
+                .then(|| usize::from(self.remaining_to_bottom())),
             ..Default::default()
         })
     }
@@ -176,10 +197,13 @@ impl Game {
         let mut opening = *self.state.opening().expect("opening decision");
         let seat = usize::from(opening.seat);
         let player = PlayerId(seat);
-        match (opening.stage, action) {
-            (Stage::Declare, Action::ChooseMode { mode, .. }) if *mode <= 1 => {
-                opening.kept[seat] = *mode == 0;
-                opening.mulligans[seat] += *mode as u8;
+        let choice = opening
+            .choice(action)
+            .ok_or_else(|| AgentError("invalid opening-hand choice".into()))?;
+        match choice {
+            OpeningChoice::Keep | OpeningChoice::Mulligan => {
+                opening.kept[seat] = matches!(choice, OpeningChoice::Keep);
+                opening.mulligans[seat] += u8::from(!opening.kept[seat]);
                 let choice = if opening.kept[seat] {
                     crate::agent::public_facts::PublicChoice::Kept
                 } else {
@@ -187,8 +211,8 @@ impl Game {
                 };
                 self.record_public_choice(player, choice, u32::from(opening.mulligans[seat]), 0);
             }
-            (Stage::Bottom, Action::SelectCard { object, .. }) => {
-                let object = self.move_object(*object, ZoneType::Library);
+            OpeningChoice::Bottom(object) => {
+                let object = self.move_object(object, ZoneType::Library);
                 self.reposition_library_object(player, object, usize::from(opening.bottomed));
                 opening.bottomed += 1;
                 let bottom: Vec<_> = self
@@ -213,13 +237,10 @@ impl Game {
                     .zone_objects(ZoneType::Hand, player)
                     .is_empty();
             }
-            (Stage::Enter, Action::SelectCard { object, .. }) => {
-                self.move_object(*object, ZoneType::Battlefield);
+            OpeningChoice::Enter(object) => {
+                self.move_object(object, ZoneType::Battlefield);
             }
-            (Stage::Enter, Action::Decline { .. }) => opening.seat += 1,
-            _ => {
-                return Err(AgentError("invalid opening-hand choice".into()));
-            }
+            OpeningChoice::Finish => opening.seat += 1,
         }
         if opening.kept == [true; 2] {
             if opening.stage != Stage::Enter {

@@ -56,9 +56,7 @@ fn cr_704_4_sba_waits_for_suspended_resolution_to_finish() {
                 player: PlayerSelector::You,
                 amount: EffectValue::Fixed(1),
             },
-            Effect::Modal {
-                modes: vec![vec![Effect::gain_life(2)], vec![Effect::gain_life(3)]],
-            },
+            Effect::choose_one(vec![vec![Effect::gain_life(2)], vec![Effect::gain_life(3)]]),
         ],
     );
     s.pass_priority(); // place the trigger
@@ -174,11 +172,7 @@ fn chosen_selector_is_released_after_stopping_counter_removal() {
                 managym::state::permanent::CounterKind::PlusOnePlusOne,
                 1,
             ),
-            Effect::RemoveCounters {
-                from: ObjectSelector::chosen(CardPredicate::creature()),
-                up_to: 1,
-                chosen: None,
-            },
+            Effect::remove_counters(ObjectSelector::chosen(CardPredicate::creature()), 1, true),
             Effect::tap(ObjectSelector::chosen(CardPredicate::creature())),
         ],
     );

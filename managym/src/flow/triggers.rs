@@ -1,6 +1,8 @@
 // triggers.rs
 // Triggered ability processing: event handling, trigger matching, and target selection.
 
+use super::modes::ModeSelection;
+use crate::state::ability::Modes;
 use std::{collections::BTreeSet, sync::Arc};
 
 use crate::{
@@ -134,6 +136,11 @@ struct TriggerOwner {
 enum TriggerMember {
     Event,
     Combatant(PermanentId),
+    /// A declared attacker of an exactly-sized attack, with the others
+    /// declared beside it ("that creature" of "if you attacked with exactly
+    /// one other creature", CR 508.1). A creature put onto the battlefield
+    /// attacking later was never declared (CR 508.4).
+    AttackerWith(PermanentId, Vec<PermanentId>),
     AttackBatch(Vec<PermanentId>),
     Cards(Vec<ObjectId>),
     CombatHit(CombatPlayerHit),
@@ -260,6 +267,7 @@ fn condition_event_kinds(condition: &TriggerCondition) -> EventKinds {
         TriggerCondition::DealsDamage { .. } => EventKinds::of(EventKind::DamageDealt),
         TriggerCondition::IsDealtDamage { .. } => EventKinds::of(EventKind::PermanentDealtDamage),
         TriggerCondition::PlaysExiledWithThis { .. } => EventKinds::of(EventKind::ExiledCardPlayed),
+        TriggerCondition::PlaysLand { .. } => EventKinds::of(EventKind::LandPlayed),
         TriggerCondition::DealsCombatDamage { to: None, .. } => {
             EventKinds::of(EventKind::CombatDamageTotals)
         }
@@ -479,7 +487,7 @@ impl Game {
         }
     }
 
-    fn placing_trigger(&self) -> Option<&PendingTrigger> {
+    pub(super) fn placing_trigger(&self) -> Option<&PendingTrigger> {
         self.state.trigger_placement.as_ref()?.placing.as_ref()
     }
 
@@ -774,43 +782,21 @@ impl Game {
             };
             // CR 700.2b: a modal trigger's mode is chosen first; with no
             // mode that has legal targets it is removed (CR 700.2a).
-            if let Some(Effect::TriggerModes {
-                modes,
-                min,
-                up_to,
-                unchosen,
-            }) = self.pending_mode_rule(&trigger)
-            {
-                let legal = self.legal_trigger_modes(&trigger, modes, *unchosen);
-                let min_required = if up_to.is_some() { *min } else { 1 };
-                let optional = up_to.is_some() && trigger.chosen_modes.len() >= *min;
-                if up_to.as_ref().is_some_and(|limit| {
-                    let limit = usize::try_from(self.controller_value(limit, trigger.controller))
-                        .unwrap_or(0);
-                    trigger.chosen_modes.len() >= limit
-                        || (legal.is_empty() && trigger.chosen_modes.len() >= min_required)
-                }) {
-                    trigger.modes_chosen = true;
-                } else if legal.is_empty()
-                    || trigger.chosen_modes.len() + legal.len() < min_required
-                {
-                    continue;
-                } else {
-                    let controller = trigger.controller;
-                    self.state.trigger_placement_mut().as_mut().unwrap().placing = Some(trigger);
-                    return Some(ActionSpace {
-                        player: Some(controller),
-                        kind: ActionSpaceKind::Modal,
-                        actions: legal
-                            .into_iter()
-                            .map(|mode| Action::ChooseMode {
-                                player: controller,
-                                mode,
-                            })
-                            .chain(optional.then_some(Action::Decline { player: controller }))
-                            .collect(),
-                        focus: Vec::new(),
-                    });
+            if let Some(rule) = self.pending_mode_rule(&trigger) {
+                match self.trigger_mode_selection(&trigger, rule) {
+                    ModeSelection::Impossible => continue,
+                    ModeSelection::Complete => trigger.modes_chosen = true,
+                    ModeSelection::Choose(actions) => {
+                        let controller = trigger.controller;
+                        self.state.trigger_placement_mut().as_mut().unwrap().placing =
+                            Some(trigger);
+                        return Some(ActionSpace {
+                            player: Some(controller),
+                            kind: ActionSpaceKind::Modal,
+                            actions,
+                            focus: Vec::new(),
+                        });
+                    }
                 }
             }
             let Some(requirements) = self.trigger_requirements(&trigger) else {
@@ -860,47 +846,36 @@ impl Game {
     pub(crate) fn pending_mode_rule<'a>(
         &'a self,
         trigger: &'a PendingTrigger,
-    ) -> Option<&'a Effect> {
+    ) -> Option<&'a Modes> {
         if trigger.modes_chosen {
             return None;
         }
         self.pending_trigger_rule(trigger)?.modes()
     }
 
-    /// Modes the placing trigger may choose next: every required target has
-    /// a legal candidate, it is not chosen already, and an "unchosen" rule's
-    /// source has not chosen it before.
-    fn legal_trigger_modes(
-        &self,
-        trigger: &PendingTrigger,
-        modes: &[Vec<Effect>],
-        unchosen: bool,
-    ) -> Vec<usize> {
-        let source = trigger
+    fn trigger_mode_selection(&self, trigger: &PendingTrigger, rule: &Modes) -> ModeSelection {
+        let chosen_before = trigger
             .source_ref()
-            .and_then(|object| self.lookup_current_permanent(object).ok());
-        let chosen_before = source
-            .filter(|_| unchosen)
+            .filter(|_| rule.unchosen)
+            .and_then(|object| self.lookup_current_permanent(object).ok())
             .map(|id| self.chosen_modes(id))
             .unwrap_or_default();
-        (0..modes.len())
-            .filter(|mode| !trigger.chosen_modes.contains(mode) && !chosen_before.contains(mode))
-            .filter(|mode| {
-                effect_target_requirements(&modes[*mode])
+        self.mode_selection(trigger.controller, rule, &trigger.chosen_modes, |index| {
+            !chosen_before.contains(&index)
+                && effect_target_requirements(&rule.modes[index])
                     .iter()
-                    .filter(|requirement| requirement.min > 0)
                     .all(|requirement| {
-                        self.legal_clause_targets(
-                            requirement,
-                            trigger.controller,
-                            trigger.source_identity,
-                        )
-                        .take(requirement.min)
-                        .count()
-                            >= requirement.min
+                        requirement.min == 0
+                            || self
+                                .legal_clause_targets(
+                                    requirement,
+                                    trigger.controller,
+                                    trigger.source_identity,
+                                )
+                                .nth(requirement.min - 1)
+                                .is_some()
                     })
-            })
-            .collect()
+        })
     }
 
     /// Choose the placing modal trigger's mode; its targets follow.
@@ -912,41 +887,28 @@ impl Game {
         let trigger = self
             .placing_trigger()
             .ok_or_else(|| AgentError("no pending trigger mode".into()))?;
-        let Some(Effect::TriggerModes {
-            modes,
-            up_to,
-            unchosen,
-            ..
-        }) = self.pending_mode_rule(trigger)
-        else {
+        let Some(rule) = self.pending_mode_rule(trigger) else {
             return Err(AgentError("no pending trigger mode".into()));
         };
-        if trigger.controller != player
-            || !self
-                .legal_trigger_modes(trigger, modes, *unchosen)
-                .contains(&mode)
+        if !matches!(self.trigger_mode_selection(trigger, rule), ModeSelection::Choose(actions) if actions.contains(&Action::ChooseMode {player, mode}))
         {
             return Err(AgentError("illegal trigger mode".into()));
         }
-        let single = up_to.is_none();
-        let source = trigger.source_ref().filter(|_| *unchosen);
+        let source = trigger.source_ref().filter(|_| rule.unchosen);
         let placing = self.placing_trigger_mut().expect("validated trigger");
         placing.chosen_modes.push(mode);
-        if single {
-            placing.modes_chosen = true;
-            if let Some(permanent) =
-                source.and_then(|object| self.lookup_current_permanent(object).ok())
-            {
-                self.apply_continuous(
-                    source,
-                    player,
-                    self.affected_permanent(permanent),
-                    Modification::ModeChosen {
-                        mode: u8::try_from(mode).unwrap_or(u8::MAX),
-                    },
-                    EffectDuration::Indefinite,
-                );
-            }
+        if let Some(permanent) =
+            source.and_then(|object| self.lookup_current_permanent(object).ok())
+        {
+            self.apply_continuous(
+                source,
+                player,
+                self.affected_permanent(permanent),
+                Modification::ModeChosen {
+                    mode: u8::try_from(mode).unwrap_or(u8::MAX),
+                },
+                EffectDuration::Indefinite,
+            );
         }
         Ok(())
     }
@@ -955,13 +917,9 @@ impl Game {
         let trigger = self
             .placing_trigger()
             .ok_or_else(|| AgentError("no pending trigger".into()))?;
-        if let Some(Effect::TriggerModes {
-            up_to: Some(_),
-            min,
-            ..
-        }) = self.pending_mode_rule(trigger)
-        {
-            if trigger.controller != player || trigger.chosen_modes.len() < *min {
+        if let Some(rule) = self.pending_mode_rule(trigger) {
+            if !matches!(self.trigger_mode_selection(trigger, rule), ModeSelection::Choose(actions) if actions.contains(&Action::Decline {player}))
+            {
                 return Err(AgentError("trigger cannot decline mode".into()));
             }
             self.placing_trigger_mut()
@@ -1423,10 +1381,10 @@ impl Game {
                 // CR 607.2a, 607.5: the set this trigger was printed in or
                 // acquired with, which a linked exile must share.
                 let set = match origin {
-                    TriggerAbility::Printed(_) => AbilitySet::Printed(source.definition),
+                    TriggerAbility::Printed(_) => Self::printed_set(source.definition),
                     TriggerAbility::Granted(slot) => granted[slot]
                         .acquired
-                        .map_or(AbilitySet::Printed(source.definition), AbilitySet::Acquired),
+                        .map_or(Self::printed_set(source.definition), AbilitySet::Acquired),
                 };
                 self.collect_occurrences(
                     leaf,
@@ -1699,6 +1657,12 @@ impl Game {
                         )
                 });
                 match per {
+                    Per::Object if matches!(size, AttackSize::Exact(_)) => {
+                        for id in matching {
+                            let others = attackers.iter().copied().filter(|&o| o != id).collect();
+                            emit(condition, TriggerMember::AttackerWith(id, others));
+                        }
+                    }
                     Per::Object => {
                         for id in matching {
                             emit(condition, TriggerMember::Combatant(id));
@@ -1847,10 +1811,12 @@ impl Game {
             return Vec::new();
         }
         let objects: Vec<ObjectId> = match member {
-            TriggerMember::AttackBatch(matching) => matching
-                .iter()
-                .filter_map(|&id| self.permanent_object(id))
-                .collect(),
+            TriggerMember::AttackBatch(matching) | TriggerMember::AttackerWith(_, matching) => {
+                matching
+                    .iter()
+                    .filter_map(|&id| self.permanent_object(id))
+                    .collect()
+            }
             TriggerMember::Cards(cards) => cards.clone(),
             _ => return Vec::new(),
         };
@@ -1881,7 +1847,9 @@ impl Game {
         event: &GameEvent,
     ) -> Option<Target> {
         match member {
-            TriggerMember::Combatant(id) => return Some(Target::Permanent(*id)),
+            TriggerMember::Combatant(id) | TriggerMember::AttackerWith(id, _) => {
+                return Some(Target::Permanent(*id))
+            }
             TriggerMember::CombatHit(hit) if reads_triggering => {
                 return self.permanent_or_lki(hit.source).map(Target::Permanent);
             }
@@ -1913,6 +1881,10 @@ impl Game {
             } => Some(Target::StackAbility(*ability)),
             _ if !reads_triggering => None,
             GameEvent::SpellCast { object_id, .. } => Some(Target::StackSpell(*object_id)),
+            GameEvent::LandPlayed { land, .. } => self
+                .lookup_current_permanent(*land)
+                .ok()
+                .map(Target::Permanent),
             // "Destroy that creature" after "deals damage to a Vampire": the
             // damaged permanent, live or as it last existed.
             GameEvent::DamageDealt {
@@ -2000,6 +1972,7 @@ impl Game {
             },
             GameEvent::SpellCast { caster, .. } => Some(*caster),
             GameEvent::CardDrawn { player, .. } => Some(*player),
+            GameEvent::LandPlayed { player, .. } => Some(*player),
             GameEvent::CardsDiscarded { player, .. } => Some(*player),
             GameEvent::LoyaltyAbilityActivated { player, .. }
             | GameEvent::CardCycled { player, .. } => Some(*player),
@@ -2307,9 +2280,13 @@ impl Game {
                     TriggerCondition::NoCounters { kind } => {
                         counters.is_none_or(|counters| counters.get(*kind) == 0)
                     }
-                    TriggerCondition::State(condition) => {
-                        self.condition_holds(condition, controller, None, object, None)
-                    }
+                    TriggerCondition::State(condition) => self.condition_holds(
+                        condition,
+                        controller,
+                        None,
+                        object,
+                        Some(super::value::TriggeringContext(None)),
+                    ),
                     _ => unreachable!("non-state condition passed the state trigger check"),
                 };
                 if holds && !self.state_trigger_waiting(source.object, origin, granted) {
@@ -2517,7 +2494,7 @@ impl Game {
                             object,
                             controller: owner,
                             present: source_present,
-                            set: Some(AbilitySet::Printed(self.state[object].definition_id)),
+                            set: Some(Self::printed_set(self.state[object].definition_id)),
                         },
                         training_attackers,
                         &mut |_, _| matched = true,
@@ -2796,7 +2773,7 @@ impl Game {
                     condition,
                 } => (
                     condition,
-                    self.check_intervening_if(active_if, controller, object, None),
+                    self.check_source_condition(active_if, controller, object),
                 ),
                 TriggerCondition::OnceEachTurn { condition } => {
                     once = true;
@@ -2943,6 +2920,21 @@ impl Game {
                             *exiled,
                         )
                     })
+            }
+            (
+                TriggerCondition::PlaysLand { who, predicate },
+                GameEvent::LandPlayed { player, land },
+            ) => {
+                let linked = set.map(|set| LinkedAbilitySource {
+                    creator: source_object,
+                    set,
+                });
+                who.includes(source_controller, *player)
+                    && self.object_matches_predicate(
+                        *land,
+                        predicate,
+                        linked.map_or(Asker::Source(source_object), Asker::Linked),
+                    )
             }
             (TriggerCondition::SourceDealsDamage, GameEvent::SourceDealtDamage { source, .. }) => {
                 *source == source_object
@@ -3277,6 +3269,9 @@ impl Game {
                         (DamageRecipientFilter::Any, _) => true,
                         (DamageRecipientFilter::Player(actor), DamageTarget::Player(player)) => {
                             actor.includes(source_controller, *player)
+                        }
+                        (DamageRecipientFilter::EnchantedPlayer, DamageTarget::Player(player)) => {
+                            self.enchanted_player(source_object) == Some(*player)
                         }
                         (
                             DamageRecipientFilter::Permanent(recipient),

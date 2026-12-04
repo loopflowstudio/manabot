@@ -77,7 +77,10 @@ fn tolarian_terror() -> CardDefinition {
             power: Some(5),
             toughness: Some(5),
             statics: vec![
-                StaticAbility::CostsLessPerGraveyardCard(CardPredicate::instant_or_sorcery()),
+                StaticAbility::costs_less(
+                    ObjectSelector::graveyard(Actor::You, CardPredicate::instant_or_sorcery())
+                        .count(),
+                ),
                 StaticAbility::Ward(PaymentCost::Mana(ManaCost::parse("{2}"))),
             ],
             text_box: text_box.into(),
@@ -227,20 +230,18 @@ fn micromancer() -> CardDefinition {
             toughness: Some(3),
             abilities: vec![Ability::when_enters(
                 TriggerSubject::This,
-                vec![Effect::Modal {
-                    modes: vec![
-                        vec![Effect::search_library(
-                            CardPredicate {
-                                min_mana_value: Some(1),
-                                max_mana_value: Some(1),
-                                ..CardPredicate::instant_or_sorcery()
-                            },
-                            1.into(),
-                            vec![Effect::return_to_hand(ObjectSelector::Selected)],
-                        )],
-                        vec![],
-                    ],
-                }],
+                vec![Effect::choose_one(vec![
+                    vec![Effect::search_library(
+                        CardPredicate {
+                            min_mana_value: Some(1),
+                            max_mana_value: Some(1),
+                            ..CardPredicate::instant_or_sorcery()
+                        },
+                        1.into(),
+                        vec![Effect::return_to_hand(ObjectSelector::Selected)],
+                    )],
+                    vec![],
+                ])],
             )],
             text_box: text_box.into(),
             ..Default::default()

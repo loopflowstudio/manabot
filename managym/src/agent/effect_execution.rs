@@ -28,7 +28,7 @@ use crate::{
             SpendCompletion,
         },
         event::GameEvent,
-        game::{ActivationSource, CastChoices, Game, PendingChoice},
+        game::{ActivationSource, CastChoices, DivisionParent, Game, PendingChoice},
         payment::{AnnouncedSpell, CostComponent, Operation, Payment},
         proposed_event::{
             EntryFace, EventBatch, EventBinding, ProposedDamageTarget, ProposedEvent, TokenSource,
@@ -50,6 +50,35 @@ use crate::{
 
 const KEPT_ON_TOP: &str = "kept on top";
 const CHOSEN_INSTRUCTION: &str = "chosen instruction";
+
+const CHOSEN_MODES: &str = "chosen modes";
+
+/// Printed indices in the selected spell program. A single mode already has
+/// a catalog join in the frame header.
+pub(crate) fn chosen_spell_modes(frame: &ContinuationFrame) -> impl Iterator<Item = usize> + '_ {
+    let label = (TokenKind::Text as u16, name_value(CHOSEN_MODES));
+    let tokens = &frame.effect_execution;
+    let list = (TokenKind::Structure as u16, name_value("["));
+    tokens
+        .windows(2)
+        .position(|prefix| prefix == [label, list])
+        .into_iter()
+        .flat_map(|start| &tokens[start + 2..])
+        .take_while(|(kind, _)| *kind == TokenKind::Integer as u16)
+        .filter_map(|&(_, value)| usize::try_from(value).ok())
+}
+
+#[cfg(test)]
+pub(super) fn project_target_modes(
+    game: &Game,
+    viewer: PlayerId,
+    frame: &mut ContinuationFrame,
+    chosen: &[usize],
+) {
+    let mut out = Projection::new(game, viewer, false);
+    out.spell_modes(chosen);
+    out.finish(frame);
+}
 
 /// Visible cards already kept during this scry, in selection order.
 pub(crate) fn scry_kept_on_top(frame: &ContinuationFrame) -> impl Iterator<Item = i32> + '_ {
@@ -237,6 +266,7 @@ pub(crate) const EXECUTION_TEXT: &[&str] = &[
     "cost sacrifice",
     "maximum total power",
     "may copy",
+    CHOSEN_MODES,
     "mode",
     "moved",
     "moving object",
@@ -474,7 +504,7 @@ impl<'a> Projection<'a> {
         if let Some(copy) = &spell.copiable {
             self.field("X", &copy.spell.x);
             self.field("last known kicker", &copy.spell.kicked);
-            self.field("mode", &copy.spell.mode);
+            self.spell_modes(&copy.spell.chosen_modes);
             self.division(&copy.spell.targets, &copy.spell.target_shares);
             self.field("target clauses", &copy.spell.target_req_indices);
             for target in &copy.spell.targets {
@@ -638,7 +668,7 @@ impl<'a> Projection<'a> {
         match completion {
             FrameCompletion::Priority => {}
             FrameCompletion::TurnFaceUp(object) => self.object_id("turn face up", *object),
-            FrameCompletion::Continue | FrameCompletion::PlayLand => {
+            FrameCompletion::Continue | FrameCompletion::PlayLand(_) => {
                 self.field("return", &"turn action")
             }
             FrameCompletion::EndTurn => {
@@ -652,9 +682,10 @@ impl<'a> Projection<'a> {
                 self.field("return", &"finish state-based actions");
                 self.completion(next);
             }
-            FrameCompletion::Frame(_) | FrameCompletion::ResolutionPayment(_) => {
-                self.field("return", &"caller frame")
-            }
+            FrameCompletion::Frame(_)
+            | FrameCompletion::Selection(_)
+            | FrameCompletion::Pass(_)
+            | FrameCompletion::ResolutionPayment(_) => self.field("return", &"caller frame"),
             FrameCompletion::Decision(_) => self.field("return", &"saved decision"),
             FrameCompletion::ManaOutput(output) => {
                 self.summary(|| "Produce the mana after the remaining costs.".into());
@@ -748,6 +779,14 @@ impl<'a> Projection<'a> {
         }
     }
 
+    fn spell_modes(&mut self, chosen: &[usize]) {
+        if chosen.len() > 1 {
+            self.field(CHOSEN_MODES, &chosen);
+        } else {
+            self.field("mode", &chosen.first());
+        }
+    }
+
     fn division(&mut self, targets: &[Target], shares: &[u8]) {
         if shares.is_empty() {
             return;
@@ -763,7 +802,7 @@ impl<'a> Projection<'a> {
             Operation::Spell(AnnouncedSpell {
                 object,
                 cast,
-                mode,
+                chosen_modes,
                 targets,
                 target_req_indices,
                 target_divisions,
@@ -789,7 +828,7 @@ impl<'a> Projection<'a> {
                     self.object("grantor", source);
                     self.field("quota type", &kind);
                 }
-                self.field("mode", mode);
+                self.spell_modes(chosen_modes);
                 self.division(targets, target_shares);
                 self.field("target clauses", target_req_indices);
                 if !target_divisions.is_empty() {
@@ -877,7 +916,8 @@ impl<'a> Projection<'a> {
         self.receipt(&payment.receipt, None, || match &payment.operation {
             Operation::Spell(spell) => spell_face(&game.state[spell.object], spell.cast.profile)
                 .is_some_and(|face| {
-                    ContextRead::PaidCost.in_effects(face.spell_effects_in_mode(spell.mode))
+                    ContextRead::PaidCost
+                        .in_effects(face.spell_effects_in_modes(&spell.chosen_modes))
                 }),
             Operation::Activation { ability, .. } => {
                 ContextRead::PaidCost.in_effects(&ability.effects)
@@ -1096,17 +1136,15 @@ impl<'a> Projection<'a> {
             });
         }
         if let Some(cause) = entry.discard {
-            use crate::flow::proposed_event::{DiscardCause, EventCause};
-            let (kind, controller) = match cause {
-                DiscardCause::Effect { controller, source } => {
-                    if let Some(source) = source {
-                        self.object("discard source", source);
-                    }
-                    (EventCause::Effect, Some(controller))
-                }
-                DiscardCause::Cost(player) => (EventCause::Cost, Some(player)),
-                DiscardCause::Cleanup => (EventCause::TurnAction, None),
-            };
+            use crate::flow::proposed_event::DiscardCause;
+            let (kind, controller) = cause.cause_and_player();
+            if let DiscardCause::Effect {
+                source: Some(source),
+                ..
+            } = cause
+            {
+                self.object("discard source", source);
+            }
             self.field("discard cause", &kind);
             if let Some(player) = controller {
                 self.field("discard controller", &player);
@@ -1201,7 +1239,7 @@ impl<'a> Projection<'a> {
                     self.field("player counter placement", &(player, kind, delta));
                     self.note(|| format!("Player {} receives {delta} {kind:?} counters", player.0));
                 }
-                ProposedEvent::LifeChange { player, delta } => {
+                ProposedEvent::LifeChange { player, delta, .. } => {
                     self.field("life change", &(player, delta));
                     self.note(|| format!("Player {} life change {delta}", player.0));
                 }
@@ -1263,12 +1301,9 @@ impl<'a> Projection<'a> {
                 } => {
                     self.field("create tokens", &(controller, count));
                     self.entry(entry);
-                    // CR 508.4: the defender is chosen as each token enters, so
-                    // before then only the creation binding says it will attack.
-                    let attacking = entry.attack_target.is_some()
-                        || (matches!(batch.binding, EventBinding::Created { attacking: true })
-                            && self.game.state.combat.is_some()
-                            && *controller == self.game.active_player());
+                    let attacking =
+                        self.game
+                            .tokens_enter_attacking(&batch.binding, *controller, entry);
                     match definition.as_ref() {
                         TokenSource::Registered { key, .. } => {
                             let content = default_content_pack();
@@ -1595,6 +1630,17 @@ impl Game {
                     project_stack_object(&mut out, object);
                 }
                 kind::ANNOUNCEMENT => match &self.pending_choice {
+                    Some(PendingChoice::ChooseTargets { targeting, .. })
+                        if targeting.chosen_modes.len() > 1 =>
+                    {
+                        out.spell_modes(&targeting.chosen_modes);
+                    }
+                    Some(PendingChoice::DivideAmount { parent, .. }) => match parent.as_ref() {
+                        DivisionParent::Spell(targeting) if targeting.chosen_modes.len() > 1 => {
+                            out.spell_modes(&targeting.chosen_modes);
+                        }
+                        _ => {}
+                    },
                     Some(PendingChoice::DivideAmongTargets { spell, .. }) => {
                         out.division(&spell.targets, &spell.target_shares);
                     }
@@ -1633,9 +1679,8 @@ impl Game {
             StackObject::TriggeredAbility(ability) => {
                 crate::flow::resolution::stacked_trigger_rule(ability).reads(read)
             }
-            StackObject::Spell(spell) => {
-                read.in_effects(self.state[spell.object].spell_effects_in_mode(spell.mode))
-            }
+            StackObject::Spell(spell) => read
+                .in_effects(self.state[spell.object].spell_effects_in_modes(&spell.chosen_modes)),
         }
     }
 }
@@ -2681,7 +2726,7 @@ mod tests {
                 operation: Operation::Spell(AnnouncedSpell {
                     object: spell,
                     cast: CastChoices::default(),
-                    mode: None,
+                    chosen_modes: Vec::new(),
                     targets: Vec::new(),
                     target_req_indices: Vec::new(),
                     target_divisions: Vec::new(),

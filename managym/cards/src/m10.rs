@@ -1,6 +1,6 @@
 //! Magic 2010.
 use managym_state::ability::{
-    Ability, Actor, Effect, EffectValue, ObjectSelector, PaymentCost, TargetSpec, TriggerCondition,
+    Ability, Actor, Effect, ObjectSelector, PaymentCost, TargetSpec, TriggerCondition,
 };
 use managym_state::card::{
     ActivatedAbilityDefinition, CardDefinition, CardType, CardTypes, PrintedCharacteristics,
@@ -55,7 +55,7 @@ fn elvish_archdruid() -> CardDefinition {
                 costs: vec![PaymentCost::source(How::Tapped)],
                 effects: vec![Effect::AddMana {
                     mana: Mana::parse("G"),
-                    amount: EffectValue::BattlefieldMatching { predicate: elf },
+                    amount: ObjectSelector::each_you_control(elf).count(),
                     until_end_of_combat: false,
                 }],
                 ..Default::default()
@@ -114,9 +114,7 @@ fn essence_scatter() -> CardDefinition {
             mana_cost: Some(ManaCost::parse("{1}{U}")),
             types: CardTypes::new([CardType::Instant]),
             spell_effects: vec![Effect::Counter {
-                what: ObjectSelector::Target(TargetSpec::SpellMatching {
-                    predicate: CardPredicate::creature(),
-                }),
+                what: ObjectSelector::Target(TargetSpec::spell_matching(CardPredicate::creature())),
                 exile: false,
             }],
             text_box: "Counter target creature spell.".into(),

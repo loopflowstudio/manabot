@@ -580,3 +580,21 @@ Read when the change touches training (`manabot/training`, recipes, models, back
   that tree with `PYTHONPATH=$PWD` (a `-c` check confirms the import path),
   then `--resume` on the branch. Do not name a helper script `inspect.py`:
   it shadows the stdlib and NumPy fails to import.
+- To fork a learner milestone across a catalog change, write the parent with
+  an older engine: `git archive HEAD | tar -x -C .runs/qa/oldtree`, copy in a
+  sibling checkout's `managym/_managym.cpython-313-darwin.so` from before the
+  card addition (`git -C <dir> merge-base --is-ancestor <card commit> HEAD`
+  fails), and check `len(managym.catalog_tokens()["keys"])` differs. Run the
+  parent from inside that tree with `PYTHONPATH=$PWD`. Only a catalog-bound
+  parent survives card additions: the arm recipe sets
+  `model.world="world"`, `deck_source=experiments.tla_frontier.corpus()` and
+  `match=None` (one source only). The local recipe's `MatchConfig` binds the
+  full content manifest, so any added card refuses raw and learner forks alike
+  (`checkpoint content binding differs`). Compare the arm's `00000000-learner`
+  with the parent milestone by row sets: kept rows equal, new rows equal
+  `parent[1:].mean(axis=0)` in `raw/` and `ema/`, zero `adam/` moments, and
+  `param_steps` unchanged. Corrupt lookup buffers by writing into
+  `buffer/semantic_cards.tokens` at its header offset. For retry, poll
+  `coordinates/optimizer_updates` with `etude.train.read.read`, `killpg` the
+  arm, and `--resume` with `out/inputs/policy-*.safetensors` intact (deleting it
+  is refused by design); tensors match the uninterrupted arm.

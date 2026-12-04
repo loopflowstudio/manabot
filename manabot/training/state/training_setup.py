@@ -16,9 +16,13 @@ from pydantic import BaseModel, TypeAdapter
 from pydantic_core import to_jsonable_python
 
 from manabot.env.decision_memory import MEMORY_FIELDS
+from manabot.env.observation import ObservationSpace
 from manabot.infra.config import MatchConfig
 from manabot.model.world import input_columns
 from manabot.policy.readings import Readings, legacy_readings
+from manabot.scene.checkpoint import training_input
+from manabot.scene.input import program_vocabulary
+from manabot.scene.rows import SceneSpace
 from manabot.training.decks import UniformDecks
 from manabot.training.learning import BatchClosure
 from manabot.training.rollout.matchups import Curriculum
@@ -26,7 +30,6 @@ from manabot.training.state.policy_sources import PolicyReferences
 from managym.disclosure import DecklistSampling
 
 if TYPE_CHECKING:
-    from manabot.env.observation import ObservationSpace
     from manabot.policy.protocol import BackendPolicy
     from manabot.training.loops.self_play import SelfPlay
     from manabot.training.state.backend import PolicyBuffers
@@ -53,6 +56,7 @@ class TrainingInputs(PolicyReferences):
 class PolicyInput(TypedDict):
     readings: dict[str, list[str]]
     buffers: dict[str, list[object]]
+    scene: NotRequired[str]
 
 
 class CollectionSettings(TypedDict):
@@ -125,14 +129,17 @@ def admitted_setup(
         else settings.match
     )
     assert decks is not None
+    policy_input = PolicyInput(
+        readings=named_readings(agent.readings) if settings.scene is None else {},
+        buffers=buffer_digests(state.policy_buffers(agent)),
+    )
+    if settings.scene is not None:
+        policy_input["scene"] = training_input(settings.scene, program_vocabulary())
     return AdmittedSetup(
         decks=decks,
         behavior=settings.behavior,
         collection=collection_settings(settings),
-        policy_input=PolicyInput(
-            readings=named_readings(agent.readings),
-            buffers=buffer_digests(state.policy_buffers(agent)),
-        ),
+        policy_input=policy_input,
         pretrained=references["pretrained"] if references is not None else None,
         teacher=references["teacher"] if references is not None else None,
     )
@@ -153,13 +160,18 @@ def decode_inputs(value: dict[str, object]) -> AdmittedSetup | TrainingInputs:
     return TypeAdapter(TrainingInputs).validate_python(value)
 
 
+def differing_keys(
+    saved: Mapping[str, object], current: Mapping[str, object]
+) -> list[str]:
+    changed = {
+        key for key in saved.keys() & current.keys() if saved[key] != current[key]
+    }
+    return sorted(changed | (saved.keys() ^ current.keys()))
+
+
 def resume_buffers(saved: Mapping[str, object], built: Mapping[str, object]) -> None:
     """Refuse a resume whose lookup buffers (card and name tables) changed."""
-    differ = [
-        key
-        for key in sorted(saved.keys() | built.keys())
-        if key not in built or saved.get(key) != built[key]
-    ]
+    differ = differing_keys(saved, built)
     if differ:
         raise ValueError(
             f"learner.safetensors: incompatible buffer {', '.join(differ)}; "
@@ -171,7 +183,7 @@ def resume_buffers(saved: Mapping[str, object], built: Mapping[str, object]) -> 
 def resume_setup(
     saved: AdmittedSetup | TrainingInputs,
     current: AdmittedSetup,
-    space: ObservationSpace,
+    space: ObservationSpace | SceneSpace,
     *,
     # compatibility: remove in 0.4.0 (implicit training saves)
     legacy_match: MatchConfig | None = None,
@@ -201,11 +213,20 @@ def resume_setup(
                 raise ValueError(
                     f"resumed collection setting {name} differs from the saved run"
                 )
+    current_input = current["policy_input"]
     if "policy_input" in saved:
         previous_input = saved["policy_input"]
-        current_input = current["policy_input"]
-        resume_readings(previous_input["readings"], current_input["readings"], space)
+        if previous_input.get("scene") != current_input.get("scene"):
+            raise ValueError(
+                "resumed Scene architecture or input differs from the saved run"
+            )
+        if isinstance(space, ObservationSpace):
+            resume_readings(
+                previous_input["readings"], current_input["readings"], space
+            )
         resume_buffers(previous_input["buffers"], current_input["buffers"])
+    elif isinstance(space, SceneSpace):
+        raise ValueError("resumed run carries no Scene input binding")
 
 
 def resume_readings(

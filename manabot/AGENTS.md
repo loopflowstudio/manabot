@@ -43,9 +43,9 @@
   not add a forward that reads an observation dictionary or a second
   preparation for one framework.
 
-A policy reads observations only as native `ObservationBatch` rows (or an
-`ObservationSelection` over them); there is no dense observation dictionary
-transport or dict admission. V11 `ObservationBatch` offsets certify live rows
+A v11 policy reads native `ObservationBatch` rows or an `ObservationSelection`
+over them. The private Torch Scene family reads native `SceneRows` and prepares
+them through the shared `Prepared` handle. V11 `ObservationBatch` offsets certify live rows
 and native joins; keep model layout and vocabulary admission on that path,
 read packed fields from `layout.csr_fields` and fact units from
 `layout.csr_fact_divisors`, and use full int32 words for lookups with saved

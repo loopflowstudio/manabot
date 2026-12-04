@@ -2,9 +2,9 @@
 use managym_state::ability::{CastFrom, CastWindow};
 use managym_state::{
     ability::{
-        Ability, Actor, Condition, Effect, EffectValue, ObjectSelector, PaymentCost, PlayWindow,
-        PlayerSelector, Scope, TargetRequirement, TargetSpec, TriggerCondition, TriggerSubject,
-        TurnStep,
+        Ability, Actor, Aggregate, Condition, Effect, EffectValue, ObjectProperty, ObjectSelector,
+        PaymentCost, PlayWindow, PlayerSelector, Scope, TargetRequirement, TargetSpec,
+        TriggerCondition, TriggerSubject, TurnStep,
     },
     card::{
         CardDefinition, CardType, CardTypes, InsetSpell, Keyword, Keywords, PrintedCharacteristics,
@@ -77,11 +77,11 @@ fn beorn_the_fierce() -> CardDefinition {
                             Modification::AddSubtypes(vec!["Bear".into()]),
                         ),
                         Effect::If {
-                            condition: Condition::ControlsAtLeast {
-                                distinct_names: false,
-                                count: 3,
-                                predicate: CardPredicate::subtype("Bear"),
-                            },
+                            condition: Condition::at_least(
+                                ObjectSelector::each_you_control(CardPredicate::subtype("Bear"))
+                                    .count(),
+                                3,
+                            ),
                             then: vec![Effect::draw_cards(EffectValue::Fixed(2))],
                             otherwise: vec![],
                         },
@@ -561,10 +561,10 @@ fn most_decrepit_old_bird() -> CardDefinition {
             keywords: Keywords::of(&[Keyword::Flying]),
             statics: vec![StaticAbility::Continuous(StaticContinuous {
                 scope: StaticScope::This,
-                condition: Some(Condition::GraveyardAtLeast {
-                    count: 7,
-                    predicate: CardPredicate::default(),
-                }),
+                condition: Some(Condition::at_least(
+                    ObjectSelector::graveyard(Actor::You, CardPredicate::default()).count(),
+                    7,
+                )),
                 characteristic_defining: false,
                 modifications: vec![Modification::ModifyPt {
                     power: EffectValue::Fixed(1),
@@ -677,7 +677,10 @@ fn glamdring_foe_hammer() -> CardDefinition {
                     first_on_own_turn: false,
                     predicate: spells(),
                     condition: Condition::Always,
-                    generic: EffectValue::AttachedCreaturePower,
+                    generic: ObjectSelector::Attached
+                        .matching(CardPredicate::creature())
+                        .property(ObjectProperty::Power, Aggregate::Sum)
+                        .non_negative(),
                 },
             )],
             activated_abilities: vec![managym_state::card::ActivatedAbilityDefinition {
@@ -753,6 +756,13 @@ fn my_precious() -> CardDefinition {
     }
 }
 
+fn controls_a_wizard() -> Condition {
+    Condition::at_least(
+        ObjectSelector::each_you_control(CardPredicate::subtype("Wizard")).count(),
+        1,
+    )
+}
+
 fn gandalf_goblins_bane() -> CardDefinition {
     let text = "Whenever you cast a noncreature spell, Gandalf gets +1/+1 until end of turn and deals 1 damage to each opponent.";
     let adventure_text = "Look at the top two cards of your library and exile them face down. For as long as they remain exiled, you may play them if you control a Wizard. (Then exile this card. You may cast the creature later from exile.)";
@@ -782,12 +792,13 @@ fn gandalf_goblins_bane() -> CardDefinition {
                 until: PlayWindow::WhileExiled,
                 play_lands: true,
                 flashback: false,
-                face_down: true,
-                condition: Some(Condition::ControlsAtLeast {
-                    distinct_names: false,
-                    count: 1,
-                    predicate: CardPredicate::subtype("Wizard"),
-                }),
+                spending: None,
+                condition: Some(controls_a_wizard()),
+                spells: None,
+            },
+            Effect::MayLookAtWhileExiled {
+                what: ObjectSelector::Moved,
+                condition: Some(controls_a_wizard()),
             },
         ],
         text_box: adventure_text.into(),

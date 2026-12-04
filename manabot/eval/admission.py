@@ -12,12 +12,13 @@ from typing import Literal
 from pydantic import JsonValue
 
 from manabot.env.match import Match
-from manabot.env.observation import ObservationSpace
 from manabot.infra.config import MatchConfig
 from manabot.infra.identity import file_sha256
 from manabot.infra.provenance import runtime_fingerprints, source_bundle_sha256
 from manabot.model.world import validate_agent_setup
+from manabot.policy.game_input import PolicySpace
 from manabot.policy.protocol import Backend
+from manabot.scene.checkpoint import scene_family
 from manabot.sim import anchors
 from manabot.sim.heuristic import (
     HEURISTIC_COMPUTE_CLASS,
@@ -39,7 +40,7 @@ class CheckpointAdmission:
     registration: PlayerRegistration
     identities: dict[str, JsonValue]
     # The checkpoint's own space, which both registered ABI hashes describe.
-    space: ObservationSpace
+    space: PolicySpace
 
 
 def register_checkpoint(
@@ -68,8 +69,18 @@ def register_checkpoint(
         expected_bytes is not None and size != expected_bytes
     ):
         raise ValueError("checkpoint differs from recorded artifact")
-    checkpoint = backend.read_policy(str(path))
-    agent, space = backend.load_policy(checkpoint)
+    record = backend.metadata(str(path))
+    if scene_family(record):
+        if blank_decision_memory:
+            raise ValueError("Scene does not support decision-memory ablation")
+        agent, space = backend.load_policy(path)
+        writer_revision = (record.get("source") or {}).get("commit")
+        stored_programs = 0
+    else:
+        checkpoint = backend.read_policy(str(path))
+        agent, space = backend.load_policy(checkpoint)
+        writer_revision = checkpoint.writer_revision
+        stored_programs = checkpoint.stored_programs
     validate_agent_setup(
         agent, Match(match).to_rust(), allow_deck_repetition=allow_deck_repetition
     )
@@ -98,8 +109,8 @@ def register_checkpoint(
         },
         compute_class_id="policy-cpu-one-thread-one-pass",
         checkpoint_sha256=digest,
-        writer_revision=checkpoint.writer_revision,
-        stored_programs=checkpoint.stored_programs,
+        writer_revision=writer_revision,
+        stored_programs=stored_programs,
         checkpoint_bytes=size,
         parameter_count=agent.parameter_count,
         training_seed=training_seed,

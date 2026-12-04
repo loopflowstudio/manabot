@@ -5,6 +5,7 @@ use crate::{
     agent::action::{Action, ActionSpace, ActionSpaceKind, AgentError},
     flow::{
         combat_actions::AttackObligation,
+        decision::{EffectFrame, FrameCompletion},
         event::GameEvent,
         game::{Game, GameOutcome, GameProcedure},
         priority::LoopSample,
@@ -12,7 +13,6 @@ use crate::{
         turn::{PhaseKind, StepKind, TurnState, PHASE_STEPS},
     },
     state::{
-        card::StaticAbility,
         game_object::{PermanentId, PlayerId},
         permanent::CounterKind,
         zone::ZoneType,
@@ -171,6 +171,43 @@ impl Game {
         }
     }
 
+    pub(crate) fn visible_step(&self) -> StepKind {
+        let step = self.state.turn.current_step_kind();
+        if step == StepKind::CombatDamage
+            && self
+                .state
+                .combat
+                .as_ref()
+                .is_some_and(|c| c.in_first_strike_damage_step())
+        {
+            StepKind::FirstStrikeCombatDamage
+        } else {
+            step
+        }
+    }
+
+    /// The step the players enter if everyone passes on an empty stack.
+    #[cfg(any(feature = "python", test))]
+    pub(crate) fn step_after_passes(&self) -> StepKind {
+        let turn = &self.state.turn;
+        if turn.cleanup_priority {
+            return StepKind::Cleanup;
+        }
+        if self.visible_step() == StepKind::FirstStrikeCombatDamage {
+            return StepKind::CombatDamage;
+        }
+        let (phase, step) = turn.next_step_position();
+        match PHASE_STEPS[phase][step] {
+            StepKind::BeginningOfCombat if self.skips_combat_phases(self.active_player()) => {
+                StepKind::PostcombatMain
+            }
+            StepKind::CombatDamage if self.first_strikers().next().is_some() => {
+                StepKind::FirstStrikeCombatDamage
+            }
+            next => next,
+        }
+    }
+
     fn turn_tick(&mut self) -> Option<ActionSpace> {
         let step = self.state.turn.current_step_kind();
 
@@ -207,13 +244,7 @@ impl Game {
         self.on_step_end(step);
         // Read before writing: a mutable borrow of `state` advances every
         // derived-cache revision, and most damage steps have no second pass.
-        if step == StepKind::CombatDamage
-            && self
-                .state
-                .combat
-                .as_ref()
-                .is_some_and(|combat| combat.in_first_strike_damage_step())
-        {
+        if self.visible_step() == StepKind::FirstStrikeCombatDamage {
             self.state.combat.as_mut().unwrap().regular_damage_step = true;
             self.state.turn.step_initialized = false;
             self.state.turn.turn_based_actions_complete = false;
@@ -281,6 +312,14 @@ impl Game {
             };
             self.state.events_mut().push(event.clone());
             self.emit_observation_event(event);
+            // What an extra turn's creator arranged "during that turn" starts
+            // with it (CR 500.7), before anything in the turn can happen.
+            if let Some(turn) = self.state.turn.beginning.take() {
+                let mut frame = EffectFrame::new(turn.player, turn.during);
+                frame.source_identity = turn.source;
+                frame.completion = FrameCompletion::Continue;
+                self.run_frame(frame);
+            }
         }
         // Emitted (not just logged) so step-based triggers such as
         // "at the beginning of your upkeep" can see it.
@@ -332,9 +371,9 @@ impl Game {
             || self
                 .state
                 .cast_permissions
-                .grants
+                .face_down
                 .iter()
-                .any(|grant| grant.face_down)
+                .any(|record| record.viewer.is_some())
             || self.captured_bindings().any(|binding| {
                 binding.known_to.contains(&true)
                     && self.state.live(binding.object) == Some(binding.object)
@@ -408,7 +447,9 @@ impl Game {
                 let is_first_player_first_turn =
                     self.state.turn.turn_number == 1 && active == PlayerId(0);
                 if !is_first_player_first_turn {
-                    self.draw(active, 1, true);
+                    if let Some((replacement, _)) = self.draw(active, 1, true) {
+                        self.run_frame(replacement);
+                    }
                 }
                 None
             }
@@ -512,16 +553,17 @@ impl Game {
                 None
             }
             StepKind::Cleanup => {
+                // CR 514.1 — The active player discards down to their
+                // maximum hand size.
                 let player = self.active_player();
-                let unlimited = self.has_no_maximum_hand_size_effect(player)
-                    || self.has_functioning_static(Some(player), |_, ability| {
-                        matches!(ability, StaticAbility::NoMaximumHandSize)
-                    });
                 let hand_size = self.state.zones.size(ZoneType::Hand, player);
-                if !unlimited && hand_size > 7 {
+                let excess = self
+                    .maximum_hand_size(player)
+                    .map_or(0, |maximum| hand_size.saturating_sub(maximum));
+                if excess > 0 {
                     self.suspend_rule_decision(crate::flow::decision::Decision::Discard {
                         player,
-                        remaining: hand_size - 7,
+                        remaining: excess,
                         selected: Vec::new(),
                     });
                     return self.suspended_decision_action_space();

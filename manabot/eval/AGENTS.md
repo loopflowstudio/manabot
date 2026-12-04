@@ -53,9 +53,11 @@ In fixtures for this filter, set `ETUDE_JOB_NAME` on the training declarations
 to populate the same `job_name` field as the launcher.
 
 Each worker owns checkpoint loading and residency through
-`manabot.eval.agents.PolicyCache` (`resident_policies()` for
-batched deals via `manabot.eval.batch_play.play_deals`, `scalar_players(match)`
-for scalar deals). `eval.agent_loader.select_device()` chooses the framework
+`manabot.eval.agents.PolicyCache`. Automatic `manabot.eval.batch_play.play_deals`
+groups matches by device after checking their seated checkpoint families.
+Scalar callbacks that both register and play a match use `policies_for_match`
+once and pass the same cache to both operations.
+`eval.agent_loader.select_device()` chooses the framework
 and device (`--device`, `MANABOT_EVAL_DEVICE`, `ETUDE_EVAL_DEVICE`, then first
 available); `load_with_precision` returns a synchronous `Logits` forward
 (`Prepared[np.ndarray] -> np.ndarray`). Keep the NumPy arrays inside `Prepared`

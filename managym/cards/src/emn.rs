@@ -24,6 +24,7 @@ pub(super) fn cards() -> Vec<CardDefinition> {
         mirrorwing_dragon(),
         midnight_scavengers(),
         graf_rats(),
+        splendid_reclamation(),
     ]
 }
 
@@ -156,11 +157,9 @@ fn cemetery_recruitment() -> CardDefinition {
                 Effect::If {
                     condition: Condition::compare(
                         EffectValue::Objects {
-                            of: Box::new(ObjectSelector::Moved),
-                            predicate: Some(CardPredicate {
-                                subtype: Some("Zombie".into()),
-                                ..Default::default()
-                            }),
+                            of: Box::new(
+                                ObjectSelector::Moved.matching(CardPredicate::subtype("Zombie")),
+                            ),
                             in_zone: Some(ZoneType::Hand),
                         },
                         CompareOp::Ge,
@@ -274,5 +273,24 @@ pub fn chittering_host() -> MeldResultDefinition {
             text_box: text_box.into(),
             ..Default::default()
         },
+    }
+}
+
+fn splendid_reclamation() -> CardDefinition {
+    CardDefinition {
+        key: "emn.splendid_reclamation",
+        scryfall_id: "7e17e172-3a46-4957-b711-edc53f70a284",
+        printed: PrintedCharacteristics {
+            name: "Splendid Reclamation".into(),
+            mana_cost: Some(ManaCost::parse("{3}{G}")),
+            types: CardTypes::new([CardType::Sorcery]),
+            spell_effects: vec![Effect::put_onto_battlefield(
+                ObjectSelector::graveyard(Actor::You, CardPredicate::card_type(CardType::Land)),
+                true,
+            )],
+            text_box: "Return all land cards from your graveyard to the battlefield tapped.".into(),
+            ..Default::default()
+        },
+        ..Default::default()
     }
 }

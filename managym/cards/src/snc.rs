@@ -74,9 +74,9 @@ fn an_offer_you_cant_refuse() -> CardDefinition {
             types: CardTypes::new([CardType::Instant]),
             spell_effects: vec![
                 Effect::Counter {
-                    what: ObjectSelector::Target(TargetSpec::SpellMatching {
-                        predicate: CardPredicate::noncreature(),
-                    }),
+                    what: ObjectSelector::Target(TargetSpec::spell_matching(
+                        CardPredicate::noncreature(),
+                    )),
                     exile: false,
                 },
                 // Its controller as it is or last existed, whether or not

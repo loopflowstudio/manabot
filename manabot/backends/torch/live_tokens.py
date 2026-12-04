@@ -60,16 +60,27 @@ class LiveTokens:
         self, q: torch.Tensor, k: torch.Tensor, v: torch.Tensor
     ) -> torch.Tensor:
         """Attend within each observation, preserving packed [L,H,d] coordinates."""
-        # View each [L,H,d] projection as [B,H,{j},d].
-        jagged = (
-            torch.nested.nested_tensor_from_jagged(
-                part.contiguous(),
-                self.offsets,
-                # Player rows keep sequences nonempty. CUDA backward also
-                # requires the upper bound to fit in the entire packed batch.
-                min_seqlen=1,
-                max_seqlen=min(self.slots, q.shape[0]),
-            ).transpose(1, 2)
-            for part in (q, k, v)
-        )
-        return F.scaled_dot_product_attention(*jagged).transpose(1, 2).values()
+        return attend_jagged(q, k, v, self.offsets, self.slots)
+
+
+def attend_jagged(
+    q: torch.Tensor,
+    k: torch.Tensor,
+    v: torch.Tensor,
+    offsets: torch.Tensor,
+    max_length: int,
+) -> torch.Tensor:
+    """Self-attention on consecutive sequences with a host-known length bound."""
+    # View each [L,H,d] projection as [B,H,{j},d].
+    jagged = (
+        torch.nested.nested_tensor_from_jagged(
+            part.contiguous(),
+            offsets,
+            # Player rows keep sequences nonempty. CUDA backward also
+            # requires the upper bound to fit in the entire packed batch.
+            min_seqlen=1,
+            max_seqlen=min(max_length, q.shape[0]),
+        ).transpose(1, 2)
+        for part in (q, k, v)
+    )
+    return F.scaled_dot_product_attention(*jagged).transpose(1, 2).values()

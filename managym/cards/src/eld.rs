@@ -1,8 +1,10 @@
 //! Throne of Eldraine.
+use managym_state::ability::Modes;
 use managym_state::{
     ability::{
-        Ability, Condition, Effect, EffectValue, ObjectSelector, PaymentCost, Per, TargetRelation,
-        TargetRequirement, TargetSpec, TriggerCondition, TriggerSubject,
+        Ability, Aggregate, Condition, Effect, EffectValue, ObjectProperty, ObjectSelector,
+        PaymentCost, Per, TargetRelation, TargetRequirement, TargetSpec, TriggerCondition,
+        TriggerSubject,
     },
     card::{
         ActivatedAbilityDefinition, ActivationRestrictions, AdditionalCost, CardDefinition,
@@ -51,10 +53,13 @@ fn embercleave() -> CardDefinition {
             subtypes: vec!["Equipment".into()],
             keywords: Keywords::of(&[Keyword::Flash]),
             statics: vec![
-                StaticAbility::CostsLessPerPermanent(CardPredicate {
-                    attacking: true,
-                    ..CardPredicate::creature()
-                }),
+                StaticAbility::costs_less(
+                    ObjectSelector::each_you_control(CardPredicate {
+                        attacking: true,
+                        ..CardPredicate::creature()
+                    })
+                    .count(),
+                ),
                 StaticAbility::continuous(
                     StaticScope::Attached,
                     None,
@@ -136,14 +141,13 @@ fn fabled_passage() -> CardDefinition {
                         Effect::put_onto_battlefield(ObjectSelector::Selected, true),
                         Effect::ShuffleLibrary,
                         Effect::If {
-                            condition: Condition::ControlsAtLeast {
-                                distinct_names: false,
-                                count: 4,
-                                predicate: CardPredicate {
-                                    card_type: Some(CardType::Land),
-                                    ..Default::default()
-                                },
-                            },
+                            condition: Condition::at_least(
+                                ObjectSelector::each_you_control(CardPredicate::card_type(
+                                    CardType::Land,
+                                ))
+                                .count(),
+                                4,
+                            ),
                             then: vec![Effect::Untap {
                                 what: ObjectSelector::Moved,
                             }],
@@ -171,17 +175,17 @@ fn return_of_the_wildspeaker() -> CardDefinition {
             name: "Return of the Wildspeaker".into(),
             mana_cost: Some(ManaCost::parse("{4}{G}")),
             types: CardTypes::new([CardType::Instant]),
-            spell_effects: vec![Effect::Modal {
-                modes: vec![
-                    vec![Effect::draw_cards(EffectValue::GreatestPowerYouControl {
-                        predicate: non_human(),
-                    })],
-                    vec![Effect::until_end_of_turn(
-                        ObjectSelector::each_you_control(non_human()),
-                        Modification::pump(3, 3),
-                    )],
-                ],
-            }],
+            spell_effects: vec![Effect::choose_one(vec![
+                vec![Effect::draw_cards(
+                    ObjectSelector::each_you_control(non_human())
+                        .property(ObjectProperty::Power, Aggregate::Max)
+                        .non_negative(),
+                )],
+                vec![Effect::until_end_of_turn(
+                    ObjectSelector::each_you_control(non_human()),
+                    Modification::pump(3, 3),
+                )],
+            ])],
             text_box: text_box.into(),
             ..Default::default()
         },
@@ -203,7 +207,11 @@ fn the_great_henge() -> CardDefinition {
             mana_cost: Some(ManaCost::parse("{7}{G}{G}")),
             types: CardTypes::new([CardType::Artifact]),
             supertypes: vec!["Legendary".into()],
-            statics: vec![StaticAbility::CostsLessByGreatestPower(creature())],
+            statics: vec![StaticAbility::costs_less(
+                ObjectSelector::each_you_control(creature())
+                    .property(ObjectProperty::Power, Aggregate::Max)
+                    .non_negative(),
+            )],
             activated_abilities: vec![ActivatedAbilityDefinition {
                 costs: vec![PaymentCost::source(How::Tapped)],
                 effects: vec![Effect::add_mana(Mana::parse("GG")), Effect::gain_life(2)],
@@ -443,7 +451,7 @@ fn charming_prince() -> CardDefinition {
                     subject: TriggerSubject::This,
                 },
                 intervening_if: None,
-                effects: vec![Effect::TriggerModes {
+                effects: vec![Effect::TriggerModes(Modes {
                     min: 0,
                     unchosen: false,
                     up_to: None,
@@ -468,7 +476,7 @@ fn charming_prince() -> CardDefinition {
                             },
                         )],
                     ],
-                }],
+                })],
             }],
             text_box: text_box.into(),
             ..Default::default()

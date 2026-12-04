@@ -87,7 +87,7 @@ the card's object id.
 
 ## Observations and policy input
 
-- From 0.3.0 onward, v11 is the only supported policy input
+- From 0.3.0 onward, v11 is the published policy input
   (`ObservationConfig.policy_input_version`, always serialized): one row per
   game thing. Card rows hold cards outside the battlefield and stack;
   permanents own one effective `CharacteristicsData` projection plus object
@@ -100,6 +100,23 @@ the card's object id.
   version in saved input means v1. Raise `UnsupportedPolicyInput` naming
   `v0.2.6` as the last release supporting v9-v10 and `ac601834d` as the
   last revision supporting v1-v8.
+- Private Scene self-play writes Torch checkpoint containers with
+  `policy_input: "scene"`, its model and decision settings, and the writer's
+  learned word keys. Catalog definition coordinates select printed programs
+  during host preparation. Scene names cards in naming decisions with public
+  text tokens. Reopen the checkpoints through the Torch backend.
+  Scene owns its native projection in `managym/src/scene/`. Its edge labels,
+  prompt terms and constructed text declare their words in `scene/words.rs`.
+  Scene admits its vocabulary after projection, while each decision still owns
+  its text. Its token writers use the unchecked serializers so the debug v11
+  vocabulary assertion cannot turn an unreadable Scene slot into a process error.
+  Keep encoded printing vectors on the fixed inference owner and close the
+  collection scope before stepping the optimizer. Fused Adam can update
+  weights without advancing PyTorch version counters.
+  Scene collects complete games with both seats learning. Its rolling save
+  owns recovery, and its milestones publish raw and EMA policies.
+  For an earlier Scene checkpoint, use its writing revision. The public
+  library continues to use v11 configuration and checkpoint admission.
 - Open-ended vocabularies (counter kinds, added subtypes, set names, used
   abilities, continuous-effect records, copy effects and their exceptions) are
   fact rows, never columns. Active effects are shared records: `effects`
@@ -108,7 +125,9 @@ the card's object id.
   rows carry learning-token kinds and exact signed i32 values in two 16-bit
   halves; raw storage identities never enter these tokens. A stacked activation
   owns its chosen effects; catalog joins are observation provenance, never
-  resolution lookup authority.
+  resolution lookup authority. Project an effective activated ability with
+  `cards::tokens::public_activation` before encoding its text. Its pricing
+  context belongs to payment, and a grantor paying a cost is an object join.
 - Fact, relation and capacity overflow raise typed capacity errors. Only
   `action_overflow=first-legal` may truncate policy input. The TLA pilot
   uses it with 64 policy slots and aggregate replay-linked diagnostics.
@@ -142,9 +161,10 @@ the card's object id.
   library, face-down exile and manifests jointly from the remaining deck copies,
   respecting each slot's constraints. Unexposed pending moves keep their source
   zones and draw their printings from that deal.
-- Face-down exile can emit `CardMoved` before the caller attaches its
-  concealed play grant. Public board capture must honor the event's
-  `face_down` marker or wait for the grant. `is_face_down_in_exile` reads grants.
+- Face-down exile can emit `CardMoved` before the effect that lets a player
+  look at the card resolves. Public board capture must honor the event's
+  `face_down` marker. The `FaceDownExile` record answers both whether an
+  exiled card is face down and who may look at it; play grants never do.
 - Naming is ordinary native decisions: `Decision::NameCard` holds a
   `NameScope`; scopes over `NAME_BRANCHING` (64) names offer balanced groups of
   eligible names, and only a name choice commits. `name_candidates[A,5]` at

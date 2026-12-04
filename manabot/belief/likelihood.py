@@ -14,6 +14,7 @@ from numpy.typing import NDArray
 from manabot.belief.range import BeliefState
 from manabot.env.observation import encode_policy_batch
 from manabot.infra.identity import file_sha256
+from manabot.policy.game_input import require_search_space
 from manabot.policy.protocol import PolicyLoader
 import managym
 from managym.decision import DecisionFrame, PublicCommitment, SemanticContractError
@@ -110,7 +111,8 @@ class FrozenPolicyLikelihood:
         self.device = device
         self.counterfactual_seed = counterfactual_seed
         self.batch_observer = batch_observer
-        self.agent, self.obs_space = backend.load_policy(str(path))
+        self.agent, space = backend.load_policy(str(path))
+        self.obs_space = require_search_space(space)
         self.agent.to(self.device)
         self.agent.eval()
 
