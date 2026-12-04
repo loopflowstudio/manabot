@@ -146,18 +146,7 @@ Ledger note: `fra.jsonl` covers the 285 main-set FRA cards only (not SPG). Two c
 
 ### Slice 2 — Flesh Duplicate (M5): built in `b384199c6`. 4 directed tests in `cards/tests/cards/who.rs`; observability (99), catalog (22), s_z (156), `rules_tests` (296), engine lib `state_edit|counter|ward|copy` (74), `card_tests.py` pass. Vanishing is `StaticAbility::Vanishing(u8)` (0 = bare); entry counters read the entering face like loyalty/lore; `StaticAbility::keyword_triggers` is the one Ward/Vanishing trigger expansion; `GameEvent::LastCounterRemoved` comes from `Game::change_counter_total`. See `scratch/questions.md`. Deferred: Python suites (no built extension), stress recipe `fra-spg-flesh-duplicate-vanishing` (Slice 4), possible Engine Budget digest move from the new event.
 
-### Slice 3 — Consign to Memory & Mind Twist: Stack Targeting & Multi-Card Random Discard (M6–M7)
-- **Cards (2):** `mh3.consign_to_memory` (`managym/cards/src/mh3.rs` + `tests/cards/mh3.rs`, bucket `m`), `lea.mind_twist` (`managym/cards/src/lea.rs` + `tests/cards/lea.rs`, bucket `h_l`).
-- **Engine & state changes:**
-  - `managym/state/src/predicate.rs`: pure constructor `CardPredicate::colorless()`.
-  - `managym/state/src/ability.rs`: `StackAbilityKind`, `TargetSpec::StackAbilityOrSpell { ability, spell }`; reshape `Effect::DiscardAtRandom` to `{ who: PlayerSelector, count: EffectValue }` (update `fra.curse_marred_demon` in `managym/cards/src/fra.rs:4568`).
-  - `managym/src/flow/{resolution.rs, triggers.rs}`: `TargetSpec::StackAbilityOrSpell` legality + enumeration; multi-card `choose_multiple` random discard batch.
-  - Observation / text / token / heuristic / Scene surfaces: `agent/{ability_description.rs, heuristic/impact.rs}`, `scene/`, `cards/tests/cards/observability.rs`.
-- **Obsolete symbols deleted:** Unit variant form of `Effect::DiscardAtRandom` (replaced in place by its `{ who, count }` struct form; zero external or checkpoint references).
-- **Test roots & focused filters:**
-  - Card roots: `CARGO_BUILD_JOBS=2 cargo test -p managym-cards --test m mh3:: --test h_l lea:: --test fra curse_marred --test observability`
-  - Engine/rules filters: `CARGO_BUILD_JOBS=2 cargo test --test rules_tests replicate`
-- **Key interactions verified:** Consign to Memory counters triggered abilities and colorless spells, rejects activated abilities and colored spells, replicates for `{1}` with retargeting across triggers and colorless spells, and can counter another Consign's replicate trigger; Mind Twist discards X distinct random cards (0, partial, clamped to hand size, deterministic seed replay) and composes with Necrodominance's graveyard-to-exile replacement (discarded cards exiled, discard count preserved).
+### Slice 3 — Consign to Memory & Mind Twist (M6–M7): built in `d068e1612`. 3 directed tests in `cards/tests/cards/mh3.rs` (targets, replicate retarget, countering the replicate trigger), 3 in `lea.rs` (X clamp/zero, seed replay, Necrodominance exile batch), 1 text test in `ability_description.rs`; roots m (130), h_l (103), observability (99), catalog (22), fra `curse_marred`, engine lib `target|impact|ability_description` (71), `rules_tests` (296) pass. M6 shipped as `TargetSpec::AbilityOrSpellMatching { ability: StackAbilityKind, spell: CardPredicate }` (no `Option`, no `ActivatedOrTriggered`); `StackObject::ability_kind()` is the one kind read. M7 shipped as planned (`DiscardAtRandom { who, count }`, one `choose_multiple` batch). Replicate copies' new-target offers omit the current target (existing behavior). Deferred: Python suites, stress recipes `fra-spg-consign-replicate` / `fra-spg-mind-twist-necro` (Slice 4).
 
 ### Slice 4 — Composing Guests, Printing Tables, Scryfall Fixtures, Stress Recipes, & Handoff Checks
 - **Cards (4):**

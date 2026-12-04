@@ -46,3 +46,13 @@
   already has vanishing still shows the exception's vanishing 3 while its
   copiable values keep the original's. Its LLM text adds "if the copied
   object has no such ability".
+- **`TargetSpec::AbilityOrSpellMatching` (Slice 3).** The plan's
+  `StackAbilityOrSpell { ability, spell: Option<CardPredicate> }` with a
+  three-way `StackAbilityKind` is `AbilityOrSpellMatching { ability:
+  StackAbilityKind, spell: CardPredicate }` with `Activated | Triggered`
+  only: no card needs "no spells" or "activated or triggered" (that is
+  `TargetSpec::Ability`). Named beside `SpellMatching`. Folding `Ability`,
+  `SpellOrAbility` and `Spell` into it would churn pinned-pilot tokens.
+- **Mind Twist's X text (Slice 3)** reads "target player discards the
+  announced value of X cards at random", the wording every X spell's
+  generated text uses.
