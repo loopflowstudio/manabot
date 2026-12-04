@@ -25,17 +25,27 @@ Each seat independently draws Foundations (FDN) or Avatar (TLA) with equal proba
 - **Critic calibration:** A separate policy-only diagnostic plays each update-200 and update-400 checkpoint against `native-v4` on the same 32 crossed deals per set (2,048 scheduled games across 8 checkpoints × 2 sets × 128 games). At each acting decision, it compares the expected game score—scalar `(1 + V)/2` clipped to `[0, 1]`, or WDL `P(win) + P(draw)/2`—against the realized game score (`1` win, `½` draw, `0` loss), reporting Brier score and 20-bin equal-width ECE separately for Foundations and Avatar on each policy's own play.
 - **Replication, uncertainty, and missing games:** Independent training seeds (`66901` and `66902`) are the unit of replication. Within each seed, whole-deal paired bootstrap resampling (carrying all four legs, decision rows, and both arms together) produces 95% intervals averaged equally over Foundations and Avatar. Missing games remain in the denominator as missing—never zero, never dropped.
 
-## Interim results through 20:10 UTC on December 4
+## Interim results through 23:36 UTC on December 4
 
-**Retain scalar pending the replicated u400 comparison.** At u200 on seed 66901, WDL's Brier score was 0.0221 higher than scalar's averaged equally over Foundations and Avatar (95% whole-deal interval −0.0002 to +0.0445). Higher Brier means less accurate outcome probabilities. WDL's largest error increase was on Avatar. Only WDL has delivered u400, and seed 66902 has yet to deliver either scoring checkpoint.
+**Retain scalar.** At u200 on seed 66901, WDL scored 52.3% against scalar (95% whole-deal interval 46.9–57.4%). Its Brier score was 0.0221 higher, indicating worse calibration (95% interval −0.0002 to +0.0445). Only WDL on seed 66901 delivered u400. Seed 66902 stopped for budget before u200 in both arms. The registered u400 prediction and its replication remain untested.
 
 ### Playing strength
 
-Etude sealed 136 of 320 scheduled four-leg deals for seed 66901 at u200. Of their 544 games, 543 produced a score and all 544 replayed successfully. One game timed out during an evaluator pause. The completed scalar–heuristic matchup scored 46.9% on Foundations and 38.3% on Avatar, or **42.6%** averaged equally (95% whole-deal interval 37.5–47.7%). The WDL–scalar head-to-head had yet to return a score. Across the full design, 543 of 5,120 games had a verified score, one timed out, and 4,576 awaited scoring.
+All 1,280 scheduled u200 games on seed 66901 scored and passed replay. Each row comprises 32 four-leg deals per set. WDL won 68 of 128 head-to-head games on Foundations and 66 of 128 on Avatar. All 1,280 games ended in a win or loss. The other 3,840 games in the 5,120-game design require raw checkpoint pairs that have yet to arrive.
+
+| Seed 66901, u200 | Foundations score | Avatar score | Equal-set score (95% whole-deal CI) |
+| --- | ---: | ---: | ---: |
+| WDL vs. scalar | 53.1% | 51.6% | 52.3% (46.9–57.4%) |
+| Scalar vs. native-v4 | 46.9% | 38.3% | 42.6% (37.5–47.7%) |
+| WDL vs. native-v4 | 50.8% | 40.6% | 45.7% (39.8–51.6%) |
+| Scalar vs. joint teacher | 30.5% | 34.4% | 32.4% (28.5–36.3%) |
+| WDL vs. joint teacher | 39.1% | 35.2% | 37.1% (32.4–41.8%) |
+
+On the same deals, WDL gained 3.1 percentage points against native-v4 (paired 95% interval −2.7 to +9.0) and 4.7 against the teacher (−0.4 to +10.2). These intervals reflect the 64 held-out deals on one training seed.
 
 ### Critic calibration
 
-The six available checkpoint-by-set panels attempted 768 games. Of those, 766 completed and two hit observation capacity. The other 1,280 of 2,048 planned games await checkpoints. Both failures were leg 1 of Foundations seed 54008 at u200. The Commands reproduce the permanent limit at decision 109 for scalar (114 permanents) and decision 72 for WDL (139). The other three legs of that deal remain in the decision files. The paired analysis covers 31 of 32 Foundations deals and all 32 Avatar deals. [Permanent capacity defect (MTG-548)](loopflow://manabot/task/MTG-548)
+The six available checkpoint-by-set panels attempted 768 games. Of those, 766 completed and two hit observation capacity. The other 1,280 of 2,048 planned games require unavailable checkpoints. Both failures were leg 1 of Foundations seed 54008 at u200. The Commands reproduce the permanent limit at decision 109 for scalar (114 permanents) and decision 72 for WDL (139). The other three legs of that deal remain in the decision files. The paired analysis covers 31 of 32 Foundations deals and all 32 Avatar deals. [Permanent capacity defect (MTG-548)](loopflow://manabot/task/MTG-548)
 
 | Seed 66901 | Paired deals | Scalar Brier | WDL Brier | WDL − scalar Brier (95% CI) | Scalar / WDL ECE | WDL − scalar ECE (95% CI, pp) |
 | --- | ---: | ---: | ---: | --- | --- | --- |
@@ -55,25 +65,27 @@ At u200 the paired estimates use 9,504 scalar and 8,685 WDL decision rows on Fou
 | 66901 | WDL | 200 | 8,505,277 | 54,501 | 5.836 | 2.470 | 9,339 |
 | 66901 | Scalar | 393 | 16,934,494 | 106,806 | 9.825 | 2.089 | 10,871 |
 | 66901 | WDL | 400 | 16,955,871 | 109,015 | 9.766 | 2.074 | 11,162 |
-| 66902 | Scalar | 21 | 864,870 | 5,706 | 0.410 | 1.709 | 13,901 |
-| 66902 | WDL | 24 | 950,089 | 6,530 | 0.443 | 1.679 | 14,736 |
+| 66902 | Scalar | 152 | 6,403,506 | 41,660 | 1.965 | 1.105 | 21,205 |
+| 66902 | WDL | 166 | 7,004,268 | 45,377 | 2.117 | 1.088 | 21,437 |
 
-At the matched u200 checkpoint, WDL processed 2.47% more learner decisions and 0.2% more decisions per second on the shared L4. Complete-game batches gave WDL 156.1 decisions per game and scalar 152.0. Their u393 and u400 readings are at different updates. A third run briefly shared the L4 during kickstarting, and shared Blackwell occupancy varied on seed 66902. The promotion criterion requires head-to-head and calibration gains on both independent u400 seeds at comparable exposure (about 5%) and without a material throughput penalty.
+At the matched u200 checkpoint, WDL processed 2.47% more learner decisions and 0.2% more decisions per second on the shared L4. Complete-game batches gave WDL 156.1 decisions per game and scalar 152.0. Their u393 and u400 readings are at different updates. A third run briefly shared the L4 during kickstarting, and seed 66902 combines shared Blackwell and G4 time. Its two endpoint rates cover different update ranges. The promotion criterion requires head-to-head and calibration gains on both independent u400 seeds at comparable exposure (about 5%) and without a material throughput penalty.
 
 ## Appendix: Runs, costs, ledgers, and receipts
 
 ### Run inventory and costs
 
-Etude reported the following states and cumulative costs at 19:54 UTC on December 4. Every training attempt used commit `0c2590dd62201186b45606f6e008ee0dbcfb3ed3`.
+Etude reported the following states and cumulative costs at 23:36 UTC on December 4. Every training attempt used commit `0c2590dd62201186b45606f6e008ee0dbcfb3ed3`.
 
 | Etude run ID | Released updates in R2 metrics | Latest rolling save | Raw updates in R2 | Launcher cost |
 | --- | ---: | ---: | --- | ---: |
 | `tla_fdn_value_head/scalar@66901` | 393 | 393 | 0, 100, 200, 300 | ~$1.43 |
 | `tla_fdn_value_head/wdl@66901` | 400 | 400 | 0, 100, 200, 300, 400 | ~$1.42 |
-| `tla_fdn_value_head/scalar@66902` | 21 | 21 | 0 | ~$0.57 |
-| `tla_fdn_value_head/wdl@66902` | 24 | 20 | 0 | ~$0.18 |
+| `tla_fdn_value_head/scalar@66902` | 152 | 150 | 0, 100 | ~$1.58 |
+| `tla_fdn_value_head/wdl@66902` | 166 | 166 | 0, 100 | ~$1.32 |
 
-WDL on seed 66901 succeeded. The L4 used for its final attempt was released. The other three runs were queued after Colab declined capacity. Both seed 66902 workers on Blackwell stopped. Other experiments still occupy their shared rental. Evaluation uses owned `mini-r2` at $0.00 rental cost.
+The launcher showed **~$5.76 committed against $6.00**. WDL on seed 66901 succeeded. Both seed 66902 runs finished with Etude outcome `over_budget`. The launcher reported u153 for scalar, R2 delivered numerical telemetry through u152, and its recoverable save is u150. The launcher charged scalar on seed 66902 above its $1.50 per-run setting. The unpriced L4 queue for scalar on seed 66901 was withdrawn with four attempts used and about $0.07 left. Fresh Colab requests report an unknown price until assignment. A RunPod quote refused the requested time at the remaining dollars. Owned evaluation on `mini-r2` cost $0 in rentals. [Cumulative budget enforcement (EXP-63)](loopflow://etude/task/EXP-63)
+
+Etude confirmed deletion of all three study L4 allocations and the G4. The Blackwell workers for this study also stopped. The pre-existing Blackwell rental still served other experiments at the time of this snapshot.
 
 ### Dated change log
 
@@ -96,20 +108,25 @@ WDL on seed 66901 succeeded. The L4 used for its final attempt was released. The
 - **2026-12-04 20:07 UTC.** During the first u400 calibration pass, a slot switch paused live strength deal 54005 (FDN, seed 66901 u200, WDL versus teacher). Leg 0 exhausted its 120-second game clock. Its 269-Command prefix passed replay. The original trace is in `strength-interruption/`. Subsequent diagnostics take a slot between strength passes. The same four legs are scheduled for one uninterrupted recovery on the owned Mini.
 - **2026-12-04 20:10 UTC.** On Foundations deal 54008 the archived calibration collector retried healthy games after an observation-capacity error. In the reproducer a healthy sibling advanced from revision 1 to 3 in the raising call, then to 6 on retry. Replayed both affected u200 panels with native per-slot recovery, preserving the original results in `calibration-recovery/`. The same game remained missing in both arms, and both failure Commands reproduced on the frozen engine. [Calibration collector defect (MTG-742)](loopflow://manabot/task/MTG-742)
 
+- **2026-12-04 20:49 UTC.** Etude reran all four legs of Foundations deal 54005 in `value-head-fdn-66901-u200-interrupted`. All scored and replayed, including the interrupted leg, which completed in 21.2 seconds. The recovery supersedes that deal's first attempt for scoring.
+- **2026-12-04 22:40 UTC.** Etude confirmed deletion of G4 `colab-g4-s8-874ed3c5c0bd`, which ran the paired seed 66902 resumes. Both jobs stopped for budget with only u0 and u100 raw policies. No further seed 66902 run was requested.
+- **2026-12-04 23:07 UTC.** After SSH disconnected, the evaluator resumed the remaining 53 Foundations and 64 Avatar deals from durable Etude records. All 320 u200 deal matches are accounted for across `value-head-fdn-66901-u200-{60f1732c60dc,079697022c24,1136ffcf477b,interrupted}` and `value-head-tla-66901-u200-{be44e525cf17,21fd556cbacf}`.
+- **2026-12-04 23:36 UTC.** With the seed 66902 scalar cost above its configured limit, withdrew the seed 66901 scalar queue before it acquired an unpriced fifth rental. Both slots on each priced L4 were occupied.
+
 ### Training ledgers, numerical health, failed-game replays, and action cutoffs
 
-All five numerical health counters were zero on every delivered update for each arm. Coverage was 393 and 400 rows for scalar and WDL on seed 66901, and 21 and 24 rows on seed 66902. The counters cover nonfinite values, rejected steps, skipped steps, legal-action underflow, and empty actor batches.
+All five numerical health counters were zero on every delivered update for each arm. Coverage was 393 and 400 rows for scalar and WDL on seed 66901, and 152 and 166 rows on seed 66902. The counters cover nonfinite values, rejected steps, skipped steps, legal-action underflow, and empty actor batches.
 
-Across nine training ledger segments, 230,564 game attempts completed and 52 hit an observation capacity (0.023% of 230,616 attempts). All 52 failed attempts replayed on the frozen source with matching action binding, failure decision, and error. The artifact store holds the seed, matchup, original action prefix, final frame, and reconstructed Commands. Attempt counts include a scalar seed 66902 game that recurred after training restarted from initialization.
+Across 11 training ledger segments, 306,588 game attempts completed and 85 hit an observation capacity (0.028% of 306,673 attempts). All 85 failed attempts replayed on the frozen source with matching action binding, failure decision, and error. The artifact store holds the seed, matchup, original action prefix, final frame, and reconstructed Commands. Attempt counts include a scalar seed 66902 game that recurred after training restarted from initialization.
 
 | Run | Completed attempts by segment | Capacity failures by segment | Failures reproduced |
 | --- | --- | --- | ---: |
 | `scalar@66901` | 46,148 / 18,465 / 43,213 | 17 / 6 / 1 | 24 |
 | `wdl@66901` | 46,107 / 16,301 / 47,691 | 15 / 5 / 2 | 22 |
-| `scalar@66902` | 258 / 5,706 | 1 / 2 | 3 |
-| `wdl@66902` | 6,675 | 3 | 3 |
+| `scalar@66902` | 258 / 5,706 / 36,080 | 1 / 2 / 15 | 18 |
+| `wdl@66902` | 6,675 / 39,944 | 3 / 18 | 21 |
 
-In 44 failed attempts one side exceeded 96 permanents. The remaining eight exceeded 32 stack objects. The original WDL segment on seed 66901 logged an HTTP 400 during final transfer, but the R2 ledger included all 46,107 completed games plus the 15 failures. [Permanent limit (MTG-548)](loopflow://manabot/task/MTG-548) · [Stack limit (MTG-584)](loopflow://manabot/task/MTG-584)
+In 75 failed attempts one side exceeded 96 permanents. The remaining ten exceeded 32 stack objects. The original WDL segment on seed 66901 logged an HTTP 400 during final transfer, but the R2 ledger included all 46,107 completed games plus the 15 failures. [Permanent limit (MTG-548)](loopflow://manabot/task/MTG-548) · [Stack limit (MTG-584)](loopflow://manabot/task/MTG-584)
 
 **First-legal action cutoffs:**
 
@@ -121,6 +138,10 @@ In 44 failed attempts one side exceeded 96 permanents. The remaining eight excee
 | `scalar@66901` | `action-cutoff-0d6ab3e21164465e9b70bf2c89439d13.json` | 12,819.8 | 7,282,360 | 0 | 0 | — |
 | `wdl@66901` | `action-cutoff-d804d0a6d71e452a9606f436b724eebf.json` | 12,551.4 | 7,408,766 | 0 | 0 | — |
 | `scalar@66902` | `action-cutoff-81e1376c6b884847a9e3b1fe0444431a.json` | 1,491.7 | 865,751 | 0 | 0 | — |
+| `scalar@66902` | `action-cutoff-b1197fa67a1b434da54023ce590de176.json` | 588.0 | 618,586 | 1 | 62 | Modal (1) |
+| `wdl@66902` | `action-cutoff-d201fa8eeb9743189a6ab005d71b6bd3.json` | 6,305.0 | 6,215,983 | 0 | 0 | — |
+
+Across the eight retained windows, 36 of 36,569,664 first-legal decisions exceeded the action limit and dropped 198 actions.
 
 ### Published artifacts and checkpoint digests
 
