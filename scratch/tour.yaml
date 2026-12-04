@@ -1,9 +1,11 @@
-at: c70ed0d4106902b79948d0603d7f84b5e08f632b
+at: a55b276e2864bf216c8fa3f3d9c3a2517702bab2
 first:
   - path: experiments/reports/search_sweep.md
-    why: Depth-40 latency, paired beta scores and measurement limits
+    why: Matched CUDA timings, Command traces and paired beta scores
   - path: experiments/search_sweep.py
-    why: Per-position timing, offline prefixes and paired beta schedule
+    why: Checkpoint jobs, matched profiling and paired beta schedule
+  - path: experiments/data.manifest.json
+    why: Digests for the six published CUDA receipts
   - path: docs/academy.md
     why: Quick and Thorough budgets and deadlines
   - path: academy/ui/src/lib/components/SearchControl.svelte
@@ -20,8 +22,12 @@ first:
     why: Loading snapshots before the first deal
   - path: manabot/backends/inference.py
     why: Device, precision and frozen policy forwards
+  - path: manabot/backends/torch/placement.py
+    why: CUDA transfer, model and synchronization timings
   - path: manabot/sim/policy_provider.py
-    why: Admission, inference and recorded evaluator identity
+    why: Checkpoint admission and compact CUDA defaults
+  - path: manabot/infra/profiler.py
+    why: Nested wall timers and CUDA event counters
   - path: manabot/sim/search/local_update_receipt.py
     why: Serialized search budgets and evidence
   - path: manabot/sim/search/local_update.py
@@ -39,11 +45,11 @@ first:
   - path: managym/academy/analysis.py
     why: Offer estimates from each next chooser's view
   - path: tests/eval/test_search_sweep.py
-    why: Paired deals, registered budgets and prefix uncertainty
+    why: Benchmark declarations, Flame timers and paired deals
   - path: tests/eval/test_vector_eval.py
     why: Registered Quick parity and pooled replay
   - path: tests/sim/test_rollout_values.py
-    why: Weighted worlds, thread parity and budget prefixes
+    why: Weighted worlds and parity across threads and chunks
   - path: tests/semantic/test_policy_search.py
     why: Evaluation errors, deadlines and live authority
   - path: tests/sim/test_local_update.py
