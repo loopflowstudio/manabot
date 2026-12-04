@@ -383,6 +383,55 @@ the forward phase. The separate w160l8 trace captures the actual SDPA width
 and attention dispatch outside the timed blocks. The job ceiling is USD 1.50
 within the existing study budget. [Experiment metrics](../../docs/experiment-metrics.md#costs)
 
+Etude admitted `tla_scene_throughput/timing-preparation@60905` on
+December 4 UTC from `7b3d7c03928f`. The setup passed the train-mode parity
+checks on CPU float32 and L4 BF16 before and after a fused Adam step. On the
+L4, the largest legal log-probability error was `3.07e-5` and the largest
+value error was `0.001953125`, both within `2e-3`. The CPU maxima were zero
+and `2.38e-7`. The frozen `scene@60904` raw u500 checkpoint reopened with
+chunk-wide preparation on CPU. The eager reader reopened the candidate's
+resave with identical logits, values, parameter keys, and architecture metadata.
+
+All 24 readings completed on the same NVIDIA L4 with an AMD EPYC 7542,
+13.6 effective vCPUs, Torch 2.15.0 and CUDA 13.2. The eight warm updates
+per arm contributed 329,012 collected rows across 1,544 complete games.
+Warm self-play row counts differed even between repetitions of the same
+implementation in four workloads. The two wider w64l2 workloads collected
+identical counts in every paired update. Timings below are medians in
+milliseconds per collected row. Each pair gives eager followed by chunk-wide
+preparation, and the two ratios compare candidate to eager within each block.
+
+| Model | Execution rows | Active ms/row | Block ratios | Collection prep ms/row | Learner prep and transfer ms/row |
+| --- | ---: | ---: | ---: | ---: | ---: |
+| w64l2 | 16 | 6.501 → 6.323 | 0.967 / 0.952 | 0.699 → 0.540 | 0.501 → 0.472 |
+| w64l2 | 64 | 3.127 → 2.729 | 0.804 / 0.890 | 0.715 → 0.523 | 0.170 → 0.121 |
+| w64l2 | 128 | 2.894 → 2.650 | 0.898 / 0.950 | 0.709 → 0.543 | 0.157 → 0.110 |
+| w160l8 | 16 | 11.756 → 11.405 | 0.971 / 0.955 | 0.697 → 0.520 | 0.445 → 0.411 |
+| w160l8 | 64 | 5.607 → 5.442 | 0.934 / 1.006 | 0.706 → 0.527 | 0.166 → 0.114 |
+| w160l8 | 128 | 5.154 → 5.121 | 0.968 / 0.980 | 0.681 → 0.516 | 0.150 → 0.102 |
+
+Collection preparation fell 23–27% in all six workloads. Active time fell
+in both blocks in five workloads, with the largest gain at w64l2 and 64
+rows. The w160l8 64-row comparison reversed with block order, so its
+end-to-end result is inconclusive. The warm updates recorded zero nonfinite
+values and a maximum selected behavior log-ratio error of `1.35e-3`.
+
+The separate w160l8 trace used 64 retained rows. The model learned 20-wide
+heads and dispatched 24-wide inputs, with eight flash attention forwards
+and eight backwards. Two cuDNN recurrent backward calls used 3.045 ms of
+exclusive device time. The trace recorded 971,438 observation bytes
+transferred in three copies.
+
+Etude estimated USD 0.55 in launcher spend and RunPod confirmed deletion of
+the dedicated rental. Etude verified the three delivered files against its
+manifest. The GPU UUID was `d20638f0-59a6-b84b-d14c-0b5e6e56ee04`.
+
+| Output | SHA-256 |
+| --- | --- |
+| `timing.json` | `871280469f16913ef72ec81ebc02f57cf8ca3a17dc04c132438d16e2c3e27cab` |
+| `profiles/scene/sdpa_receipt.json` | `eab9089c1d5808a76f788df24c3a2ac48d6c571454da2b94820e6c4cc20ac8f5` |
+| `profiles/scene/learner.json.gz` | `88b8b1edbdbf5388da58df7e6173ed57e20c3005866500ee9601915edf9e7a9d` |
+
 ```sh
 uv run etude check experiments/tla_scene_throughput.py --stage timing-preparation
 ETUDE_HOME="$(mktemp -d)" uv run etude train experiments/tla_scene_timing.py \
