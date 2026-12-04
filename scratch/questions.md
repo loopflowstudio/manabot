@@ -19,3 +19,13 @@
 4. **Concept review at e07b11726 — `SelectCards` selection domain**: took the recommended single `SelectionDomain { Zone, LibraryTop }` over renaming `inspected` (keeps a duplicate predicate and reader fallback). Reversible until main records snapshots with it.
 
 5. **N1 (open, separate Task)**: rename `ActionSpaceKind::LookAndSelect` / `PromptKind::LookAndSelect` to a generic selection name (keep integer 6), or keep the historical name? Touches Academy's prompt string; not done here.
+
+## MTG-705 Slice 2 (attack tax)
+
+- Attack-tax offers keep each prefix payable, but the CR 506.5 "can't attack
+  alone" partner rule can still force the last creature to attack a taxed
+  player it can't afford. Taken: no special case (no current card combines
+  them). Revisit if a Ghostly Prison-style card meets a "can't attack alone" one.
+- Two taxes summing is covered by the code path (`attack_tax` folds every
+  functioning `AttackTax` of the defender), not by a test: a second Dáin dies to
+  the legend rule. Add the test when a nonlegendary taxing card lands.

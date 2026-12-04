@@ -179,18 +179,13 @@ Findings for later passes:
 - The v11 player width is now 79 (`ENDURING_STORY` = 78). The archive reader first truncates that column for every earlier writer. `tests/env/test_observation_batch_archive.py` still lacks a "pre-storied" parameter carrying main's current schema hash; add it at the final handoff, when that hash can be read from a main-built extension.
 - Token names render as "Dwarf Token".
 
-### Slice 2 — Attack-tax static restriction & joint combat payment (1 card)
+### Slice 2 — done (`3c70dd99c`, ledger `a17a66cea`)
 
-- **Scope:**
-  - Engine/state: `StaticAbility::AttackTax { cost, condition }`, `LayerBoard.static_kinds.attack_tax`, sequential attacker affordability probe in `combat_actions.rs` (excluding non-vigilant attacker from paying its own tax), CR 508.1d `AttackObligation` optionality override, `PaymentTarget::AttackTax` settlement in `payment.rs`/`tick.rs`, grouped attack declaration parity in `flow/decision_group/`, `ability_description.rs`, `observability.rs`.
-  - Card (1): **Dáin, Lord of the Iron Hills**.
-- **Obsolete symbols deleted:** None (pure addition).
-- **Surfaces changed:** Native state/flow, `decision_group` grouped combat API, LLM text, learning tokens, `observability.rs` (reuses `ActionSpaceKind::PayCost`; no frozen observation/schema break).
-- **Interactions verified:** Dáin dormant until storied; when storied, taxes attacks against defender player (`{1}` per attacker, summing across multiple Dáins) but NOT planeswalkers; overrides `AttacksEachCombat` when attacking player requires paying tax; excludes tapping non-vigilant mana dork to pay its own tax while allowing a vigilant mana dork to do so; replay/fork mid-tax-payment reproduces exact offers and outcomes.
-- **Checks:**
-  - `CARGO_BUILD_JOBS=2 cargo test -p managym-cards --test hob --test observability`
-  - `CARGO_BUILD_JOBS=2 cargo test -p managym-engine --test rules_tests attack_tax`
-  - `CARGO_BUILD_JOBS=2 cargo test -p managym-engine --lib decision_group`
+`StaticAbility::AttackTax { cost, condition }`, `StaticKinds.attack_tax`, joint per-declaration affordability, CR 508.1d requirement exemption, tax payment before `AttackersDeclared`, grouped declaration parity and Dáin, Lord of the Iron Hills; ledger updated. `verify_plan.py run --base 842a3bb7e` passed in 237 s.
+Findings for later passes:
+- There is no `PaymentTarget`; the tax is a committed `Decision::Payment` (a resolution payment with no source, offered as `PayOrNot`) suspended from the DeclareAttackers turn-based action. `CombatState.attack_tax_charged` (in the canonical combat hash) marks it begun and clears when the declaration finishes. Grouped declarations read the declared attackers from combat state while that payment waits.
+- `Game::attack_affordable` runs one `payable_with_help` search per taxed target offered, reserving a non-vigilant attacker's tap. `card-perf` should time it on `dain-attack-tax`.
+- Untested edges (see `scratch/questions.md`): two attack taxes summing (Dáin is legendary; needs a second taxing card), a vigilant mana creature paying its own tax, and "can't attack alone" partners under a tax.
 
 ### Slice 3 — Mana provenance on `SpellLki`, restricted dynamic mana & chosen-sacrifice mana abilities (3 cards)
 
