@@ -380,6 +380,15 @@ Expected result:
   updates unaffordable, record the broken budget assumption for realignment
   before full training launches. Keep the experience budget at 256 streams.
 
+The wide GRU row comparison (`ca93b4060`) selected 256 rows for its measured
+32% reduction in active time per rollout row within the VRAM limit. The
+encoder retest (`4ca7fd57f`) still projects USD 15.22 for two RunPod seed
+pairs at 400 updates, above the USD 12.00 cap. Even its first four shared
+updates project USD 13.41. Colab refused the paired allocation. This breaks
+the Pass 2 budget assumption at the verified placement. Review and realign
+the endpoints, spending split or eligible placement before launching full
+training.
+
 ### Pass 2: Frozen finding paragraph, `w160l8` encoder pair (400 updates, 2 seeds), scoring
 
 - Commit the report's opening paragraph and decision rule (Design choice 6)

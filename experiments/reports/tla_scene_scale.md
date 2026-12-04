@@ -450,6 +450,50 @@ current price could cover about 313 updates per seed. These projections
 use early updates and include startup. Colab capacity for the
 archive-compatible placement is unverified.
 
+### Stage B width and depth candidates on 2026-12-04 UTC
+
+Launch `c48a59287c8a` placed the `w160l4` and `w256l8` GRU jobs on
+`rp-l4-s2-7e790c07551a`. Both used 64 physical rows, seed 40901, 256 streams,
+and revision `5111efa74963`. Etude quoted USD 0.72 for one shared L4 at
+USD 0.69/hour.
+
+Both fixtures dispatched flash SDPA and passed CUDA BF16 parity before and
+after fused Adam. The maximum legal log-probability and value errors were
+`2.03e-5` and `0.0006903` for `w160l4`, and `2.03e-5` and
+`0.0011654` for `w256l8`.
+
+The first six updates of each job ran while both shared the L4. Each cell
+shows seconds per update and milliseconds per rollout row. The shallow job
+finished during update 7 of `w256l8`, whose last update ran solo.
+
+| GRU job | Rollout rows | Active | Collection | Prep | Inference and sampling | Learning | Forward and loss |
+| --- | ---: | ---: | ---: | ---: | ---: | ---: | ---: |
+| `w160l4` | 323,277 | 89.20 / 1.656 | 61.36 / 1.139 | 27.92 / 0.518 | 25.39 / 0.471 | 27.84 / 0.517 | 15.34 / 0.285 |
+| `w256l8` | 305,266 | 107.66 / 2.116 | 76.26 / 1.499 | 26.66 / 0.524 | 41.59 / 0.818 | 31.40 / 0.617 | 17.55 / 0.345 |
+
+| Complete run | `w160l4` | `w256l8` |
+| --- | ---: | ---: |
+| Active s/update | 87.58 | 103.34 |
+| Rollout rows | 419,779 | 389,117 |
+| Completed games | 2,056 | 2,073 |
+| Optimizer steps | 414 | 384 |
+| Peak reserved VRAM (GiB) | 0.480 | 1.078 |
+| Peak sampled RSS (GiB) | 2.764 | 2.748 |
+| Rejected steps and nonfinite values | 0 | 0 |
+| Max selected-action absolute log-ratio | 0.001499 | 0.003494 |
+| Max all-action absolute log-ratio | 0.001900 | 0.007980 |
+| Largest per-update all-action p99 | 0.001319 | 0.003412 |
+| Largest per-update all-action mean | 0.000141 | 0.000425 |
+
+The update-8 raw digests are
+`273fb585d2e58dc17073555cfee642ad40832e9235e94530d68195ae40223603`
+(`w160l4`) and
+`0c9bb07f19f5d2da34538f6d0f249ad2e58eabf65bb2b122a02e0d7671a809c9`
+(`w256l8`). Both verified against their Etude receipts and reopened on
+CPU with finite legal scores and values on a native decision.
+Etude confirmed rental deletion and recorded an estimated machine cost
+of **USD 0.21** at 07:25 UTC.
+
 ## Scoring & guards
 
 All primary evaluations run locally on Torch `float32` (USD 0.00) using
