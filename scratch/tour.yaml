@@ -1,9 +1,9 @@
-at: b23bb223db63a1c142545dae6c042b7fb27f689a
+at: 45e0373655e5987723ae3e3b03e40830f8499fd1
 first:
   - path: docs/engine.md
     why: Card characteristics and disclosure at a decision
   - path: experiments/reports/tla-scene-object-stats.md
-    why: Held-out strength, timing and the refuted prediction
+    why: TLA strength, training timing and FDN vocabulary coverage
   - path: managym/src/scene/nodes.rs
     why: Base columns, optional frames and evergreen keyword order
   - path: manabot/scene/checkpoint.py

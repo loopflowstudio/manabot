@@ -287,3 +287,20 @@ verified by digest and size. The local references are staged in
 `.runs/tla-scene-object-stats/u200/checkpoints.json`. The training job declaration
 check confirmed that the expanded job requests card frames and the historical
 job submits the config fields its writing revision accepts.
+
+## Pass 9 checkpoint readouts
+
+Started at `19005e58a6fedf166872b356c540e545472f8036`. Local Etude took 527 s
+to score the four staged u200 checkpoints in float32 on four CPU workers.
+The 1,536 valid first-seat scores in Etude's sealed blocks matched the arena
+rows by deal and leg. All games passed Command replay. The frozen u400
+head-to-head intervals also reproduced from the original arena rows with
+the same bootstrap code. The FDN scan verified the pinned corpus and all
+eight checkpoint digests and reproduced the nine missing keys in 1.46 s
+with the bytes already local. The readouts cost USD 0.
+
+The score and replay evidence is under `.runs/tla-scene-object-stats/u200/`,
+with Etude's sealed run in `receipts/` and arena diagnostics in `outputs/`.
+The report preserves the previous u400 evidence byte for byte. The verifier
+preview selected integration. The prose-only pass used the scoring and
+coverage checks above, and the integration build is deferred to CI.
