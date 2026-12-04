@@ -111,9 +111,9 @@ uv run python scripts/cards/coverage.py report --set hob --missing
 ```text
 ## Missing: hob
 
-| Card | Owner | Cohort | Tier | Dependencies | Obligation | Uncertainty | Oracle ID |
-|---|---|---|---|---|---|---|---|
-| Long-Bodied Grey Dog | hob | scoped-results | — | payment-provenance | Flash/reach body creates a tapped Treasure; creation terms must not tap pre-existing tokens. | — | 6f83da19-fd89-44ec-88f3-0c3fddfbd1b2 |
+| Card | Owner | Cohort | Tier | Dependencies | Obligation | Uncertainty | Defects | Oracle ID |
+|---|---|---|---|---|---|---|---|---|
+| Long-Bodied Grey Dog | hob | scoped-results | — | payment-provenance | Flash/reach body creates a tapped Treasure; creation terms must not tap pre-existing tokens. | — | — | 6f83da19-fd89-44ec-88f3-0c3fddfbd1b2 |
 …
 ```
 
@@ -188,9 +188,14 @@ uv run python scripts/cards/coverage.py report \
   mention counts as tested; mentions in other sets' test files appear only as a
   hint and never count as tested.
 - **Verified** means `admitted`, `tested`, and no open defect in `review.jsonl`.
-- Without `--bulk`, membership, ownership, cube additions, admission, tested
-  status, defects and `--missing` run offline from the committed records;
-  Scryfall-only fields report `requires --bulk`.
+- Both report modes count the committed set, sheet and cube lists. Bulk data
+  supplies printing dates, Limited main membership, adjacent products, paper
+  Arena membership and the total of all admitted Oracle identities in
+  Ownership. These fields show `requires --bulk` offline. New and Reprinted
+  show `dates unavailable` when bulk data lacks the host or a member date.
+  The Adjacent products table counts all Standard-legal identities outside
+  the Standard targets. The problems list flags those first printed in paper
+  on or after the host release.
 - Pass `--tasks-json <path>` (from `lf task list --json > .cache/open-tasks.json`)
   to flag any defect in `review.jsonl` whose linked Task is no longer open as
   `stale_defect`.
@@ -201,10 +206,10 @@ The records under `.lf/wave/coverage/` hold target ordering, membership and
 card judgment. `report` derives build and test status from the catalog and
 tests.
 
-- `targets.tsv` (`list`, `kind`, `host`, `label`): ordered delivery ownership —
-  `vow`, then Standard sets each followed by its Special Guests (`spg`) and
-  bonus sheets (`bonus`), then cubes (`elemental`, `crucible`, `gaelaria`),
-  then `arena`.
+- `targets.tsv` (`list`, `kind`, `label`) gives the delivery order for
+  `vow`, the Standard sets, the cubes (`elemental`, `crucible`, `gaelaria`),
+  and `arena`. Each host's Special Guests and bonus sheets follow it in the
+  order defined in `scripts/cards/limited_sheets.py`.
 - `targets/<list>.tsv` (`oracle_id`, `copies`, `name`, sorted by
   `(name.casefold(), oracle_id)`): Oracle membership for each set, sheet and
   cube list. `arena` has no membership file and is computed from `--bulk`.
@@ -219,10 +224,13 @@ tests.
   a known bug Task stays open. Planning rows for admitted cards appear under
   `Problems`.
 
-Add a new release to `targets.tsv` in delivery order, then refresh its
-membership and the sheets listed for it in `scripts/cards/limited_sheets.py`.
-Run the same refresh after a printing update. Pass `--cube <list>=<path>` to
-replace a cube's membership from a plain-text export.
+For a new release, add its row to `targets.tsv` in delivery order. Add its
+Special Guests and bonus sheets to `SHEETS` in `scripts/cards/limited_sheets.py`
+and any other companion products to `ADJACENT` in
+`scripts/cards/coverage.py`. Run `refresh` to generate the membership files,
+and commit them with the edits. Run the same refresh after a printing update.
+Pass `--cube <list>=<path>` to replace a cube's membership from a plain-text
+export.
 
 ```sh
 uv run python scripts/cards/coverage.py refresh \

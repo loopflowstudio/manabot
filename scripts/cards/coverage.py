@@ -15,21 +15,17 @@ from tempfile import NamedTemporaryFile
 from uuid import UUID
 
 if __package__:
-    from .limited_sheets import SHEETS, main_booster, printings
+    from .limited_sheets import SHEETS, LimitedSheet, main_booster, printings
 else:
-    from limited_sheets import SHEETS, main_booster, printings
+    from limited_sheets import SHEETS, LimitedSheet, main_booster, printings
 
 ROOT = Path(__file__).resolve().parents[2]
 RECORDS = ROOT / ".lf/wave/coverage"
-CARD_TESTS = ROOT / "managym/cards/tests/cards"
-BOOSTERS = ROOT / "managym/cards/src/boosters.tsv"
-TARGET_FIELDS = ("list", "kind", "host", "label")
+TARGET_FIELDS = ("list", "kind", "label")
 MEMBER_FIELDS = ("oracle_id", "copies", "name")
-ROOT = Path(__file__).resolve().parents[2]
-WAVE = ROOT / ".lf/wave/coverage"
 SET_KINDS = {"off-standard", "standard"}
 SHEET_KINDS = {"spg", "bonus"}
-KINDS = SET_KINDS | SHEET_KINDS | {"cube", "arena"}
+TARGET_KINDS = SET_KINDS | {"cube", "arena"}
 NONDECK = {
     "art_series",
     "double_faced_token",
@@ -44,18 +40,18 @@ NONDECK = {
 ADJACENT = {
     "vow": ("pvow", "voc"),
     "fdn": ("fdc", "j25", "pfdn"),
-    "tla": ("ptla", "tle"),
+    "tla": ("ptla",),
     "fra": ("frc", "pfra"),
     "hob": ("hoc",),
     "msh": ("msc",),
-    "sos": ("psos", "soc", "soa"),
+    "sos": ("psos", "soc"),
     "spm": ("pspm", "spe"),
-    "tmt": ("pza", "tmc"),
+    "tmt": ("tmc",),
     "ecl": ("ecc", "pecl"),
-    "trk": ("sds", "trc"),
-    "eoe": ("eoc", "eos", "peoe"),
+    "trk": ("trc",),
+    "eoe": ("eoc", "peoe"),
     "dft": ("drc", "pdft"),
-    "fin": ("fca", "fic", "pfin", "pss5", "rfin"),
+    "fin": ("fic", "pfin", "pss5", "rfin"),
     "tdm": ("ptdm", "tdc"),
 }
 REVIEW_FIELDS = {
@@ -73,8 +69,8 @@ REVIEW_FIELDS = {
 class Target:
     slug: str
     kind: str
-    host: str
     label: str
+    host: str = ""
 
     @property
     def stage(self) -> str:
@@ -108,24 +104,26 @@ def read_tsv(path: Path, fields: tuple[str, ...]) -> Iterable[dict[str, str]]:
 
 def read_targets(path: Path) -> list[Target]:
     targets: list[Target] = []
-    by_slug: dict[str, Target] = {}
+    seen: set[str] = set()
     for row in read_tsv(path, TARGET_FIELDS):
-        slug, kind, host, label = (row[field] for field in TARGET_FIELDS)
+        slug, kind, label = (row[field] for field in TARGET_FIELDS)
         if (
-            slug in by_slug
+            slug in seen
             or not re.fullmatch(r"[a-z0-9]+(?:-[a-z0-9]+)*", slug)
-            or kind not in KINDS
+            or kind not in TARGET_KINDS
             or not label.strip()
         ):
             raise ValueError(f"{path}: invalid or duplicate target {row}")
-        if kind in SHEET_KINDS:
-            if host not in by_slug or by_slug[host].kind not in SET_KINDS:
-                raise ValueError(f"{path}: {slug} must follow its host {host}")
-        elif host:
-            raise ValueError(f"{path}: {slug} cannot have a host")
-        target = Target(slug, kind, host, label)
-        by_slug[slug] = target
-        targets.append(target)
+        seen.add(slug)
+        targets.append(Target(slug, kind, label))
+        if kind in SET_KINDS:
+            for sheet in SHEETS:
+                if sheet.host != slug:
+                    continue
+                if sheet.slug in seen:
+                    raise ValueError(f"{path}: duplicate sheet target {sheet.slug}")
+                seen.add(sheet.slug)
+                targets.append(Target(sheet.slug, sheet.kind, sheet.label, slug))
     return targets
 
 
@@ -191,14 +189,24 @@ def read_review(path: Path) -> dict[str, dict]:
 
 def read_records(directory: Path) -> Records:
     targets = read_targets(directory / "targets.tsv")
-    paths = {target.slug for target in targets if target.kind != "arena"}
-    if orphan := {path.stem for path in (directory / "targets").glob("*.tsv")} - paths:
+    paths = {
+        target.slug: directory / "targets" / f"{target.slug}.tsv"
+        for target in targets
+        if target.kind != "arena"
+    }
+    if (
+        orphan := {path.stem for path in (directory / "targets").glob("*.tsv")}
+        - paths.keys()
+    ):
         raise ValueError(
             f"{directory}: unknown membership lists: {', '.join(sorted(orphan))}"
         )
-    members = {
-        slug: read_members(directory / "targets" / f"{slug}.tsv") for slug in paths
-    }
+    members = {}
+    for slug, path in paths.items():
+        try:
+            members[slug] = read_members(path)
+        except FileNotFoundError as error:
+            raise ValueError(f"{path}: missing membership list; run refresh") from error
     return Records(targets, members, read_review(directory / "review.jsonl"))
 
 
@@ -243,11 +251,18 @@ class ReleaseInventory:
     basic: set[str] = field(default_factory=set)
 
     @classmethod
-    def load(cls, bulk: Path, as_of: str, printing_ids: set[str]) -> ReleaseInventory:
+    def load(
+        cls,
+        bulk: Path,
+        as_of: str,
+        printing_ids: set[str],
+        *,
+        sheets: tuple[LimitedSheet, ...] = (),
+    ) -> ReleaseInventory:
         data = cls()
         sheets_by_code = defaultdict(list)
         fixtures_found: set[str] = set()
-        for sheet in SHEETS:
+        for sheet in sheets:
             sheets_by_code[sheet.code].append(sheet)
 
         for card in printings(bulk):
@@ -293,7 +308,7 @@ class ReleaseInventory:
         data.arena = {
             oid: entry for oid, entry in data.arena.items() if oid in data.first_paper
         }
-        for sheet in SHEETS:
+        for sheet in sheets:
             if sheet.host in data.paper and (
                 missing := sheet.printing_ids() - fixtures_found
             ):
@@ -309,42 +324,7 @@ class ReleaseInventory:
             return self.paper.get(target.slug, set())
         if target.kind in SHEET_KINDS:
             return self.sheets.get(target.slug, set())
-        if target.kind == "arena":
-            return set(self.arena)
         raise ValueError(f"No bulk membership for {target.slug}")
-
-
-def all_members(
-    targets: list[Target],
-    committed: dict[str, dict[str, str]],
-    inventory: ReleaseInventory | None,
-) -> dict[str, dict[str, str]]:
-    if inventory is None:
-        return committed
-    return {
-        target.slug: (
-            committed[target.slug]
-            if target.kind == "cube"
-            else {oid: inventory.names[oid] for oid in inventory.members(target)}
-        )
-        for target in targets
-    }
-
-
-def sheet_targets(targets: list[Target]) -> list[Target]:
-    return [
-        row
-        for target in targets
-        if target.kind not in SHEET_KINDS
-        for row in (
-            target,
-            *(
-                Target(sheet.slug, sheet.kind, sheet.host, sheet.label)
-                for sheet in SHEETS
-                if sheet.host == target.slug
-            ),
-        )
-    ]
 
 
 def write_tsv(path: Path, header: tuple[str, ...], rows: Iterable[tuple]) -> None:
@@ -369,8 +349,7 @@ def write_tsv(path: Path, header: tuple[str, ...], rows: Iterable[tuple]) -> Non
 
 
 def refresh(directory: Path, inventory: ReleaseInventory, cubes: list[str]) -> None:
-    previous = read_targets(directory / "targets.tsv")
-    targets = sheet_targets(previous)
+    targets = read_targets(directory / "targets.tsv")
     cube_paths: dict[str, Path] = {}
     for value in cubes:
         slug, sep, path = value.partition("=")
@@ -417,20 +396,13 @@ def refresh(directory: Path, inventory: ReleaseInventory, cubes: list[str]) -> N
                 copies, key=lambda oid: (inventory.names[oid].casefold(), oid)
             )
         ]
-    known = {target.slug for target in (*previous, *targets) if target.kind != "arena"}
+    known = {target.slug for target in targets if target.kind != "arena"}
     if orphan := {path.stem for path in (directory / "targets").glob("*.tsv")} - known:
         raise ValueError(
             f"{directory}: unknown membership lists: {', '.join(sorted(orphan))}"
         )
     for path, rows in outputs.items():
         write_tsv(path, MEMBER_FIELDS, rows)
-    write_tsv(
-        directory / "targets.tsv",
-        TARGET_FIELDS,
-        ((target.slug, target.kind, target.host, target.label) for target in targets),
-    )
-    for slug in known - {target.slug for target in targets}:
-        (directory / "targets" / f"{slug}.tsv").unlink(missing_ok=True)
 
 
 @dataclass
@@ -613,9 +585,11 @@ def coverage_row(
     new = reprinted = "—" if unpopulated else "requires --bulk"
     if inventory is not None and not unpopulated:
         release = inventory.set_release.get(host)
-        if release is not None:
+        if release is not None and ids <= inventory.first_paper.keys():
             reprinted = sum(inventory.first_paper[oid] < release[0] for oid in ids)
             new = len(ids) - reprinted
+        else:
+            new = reprinted = "dates unavailable"
     indexed = (
         "—" if index is None else sum(admitted[oid]["key"] in index for oid in present)
     )
@@ -643,8 +617,13 @@ def report(
     *,
     list_members: bool = False,
 ) -> None:
-    targets = sheet_targets(records.targets) if inventory else records.targets
-    members = all_members(targets, records.members, inventory)
+    targets = records.targets
+    members = records.members
+    arena = next((target for target in targets if target.kind == "arena"), None)
+    if inventory is not None and arena is not None:
+        members = members | {
+            arena.slug: {oid: inventory.names[oid] for oid in inventory.arena}
+        }
     admitted = catalog.join(members, inventory)
     owners = first_owners(
         (target.slug for target in targets if target.slug in members), members, admitted
@@ -661,7 +640,7 @@ def report(
             ]
             if not external[code]:
                 raise ValueError(f"Unknown target or authored set {code!r}")
-    if "arena" in selected and inventory is None:
+    if inventory is None and arena is not None and arena.slug in selected:
         raise ValueError("Arena membership requires --bulk")
     visible = [
         target
@@ -692,6 +671,7 @@ def report(
                         ", ".join(review.get("dependencies", ())) or "—",
                         review.get("obligation", "—"),
                         review.get("uncertainty", "—"),
+                        ", ".join(review.get("defects", ())) or "—",
                         oid,
                     )
                 )
@@ -704,6 +684,7 @@ def report(
                     "Dependencies",
                     "Obligation",
                     "Uncertainty",
+                    "Defects",
                     "Oracle ID",
                 ),
                 rows,
@@ -904,6 +885,7 @@ def report(
         )
         adjacent_rows = []
         for host in by_host:
+            release = inventory.set_release.get(host)
             products = dict.fromkeys(
                 (
                     *ADJACENT.get(host, ()),
@@ -930,10 +912,12 @@ def report(
                         len(outside - admitted.keys()),
                     )
                 )
-                for oid in sorted(outside, key=inventory.names.__getitem__):
-                    problems.add(
-                        f"standard_outside_targets: {code} — {inventory.names[oid]}"
-                    )
+                if release is not None:
+                    for oid in outside:
+                        if inventory.first_paper[oid] >= release[0]:
+                            problems.add(
+                                f"standard_outside_targets: {code} — {inventory.names[oid]}"
+                            )
         table(
             (
                 "Host",
@@ -953,7 +937,7 @@ def report(
         stages[target.slug] = stages[target.host] if target.host else target.stage
     table(
         ("Stage", "First owner", "Identities", "Net additions"),
-        [("Admitted", "main", len(admitted), "—")]
+        [("Admitted", "main", len(admitted) if inventory else "requires --bulk", "—")]
         + [
             (
                 stages[target.slug],
@@ -968,7 +952,7 @@ def report(
     title("Arena buckets")
     if inventory is None:
         print("requires --bulk")
-    elif "arena" in members:
+    elif arena is not None:
         buckets: dict[str, Counter[str]] = defaultdict(Counter)
         for oid, (_, code) in inventory.arena.items():
             buckets[code][stages[owners[oid]]] += 1
@@ -1057,12 +1041,14 @@ def main() -> None:
     try:
         if args.command == "refresh":
             refresh(
-                WAVE,
-                ReleaseInventory.load(args.bulk, args.as_of.isoformat(), set()),
+                RECORDS,
+                ReleaseInventory.load(
+                    args.bulk, args.as_of.isoformat(), set(), sheets=SHEETS
+                ),
                 args.cube,
             )
         else:
-            records = read_records(WAVE)
+            records = read_records(RECORDS)
             codes = {
                 target.slug for target in records.targets if target.kind in SET_KINDS
             } | set(args.set)

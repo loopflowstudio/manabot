@@ -33,16 +33,23 @@ def printing(index, oracle, name, code, released, **changes):
 def test_report_and_refresh_join_release_scopes(tmp_path, capsys):
     wave = tmp_path / "wave"
     wave.mkdir()
-    (wave / "targets.tsv").write_text(
-        "list\tkind\thost\tlabel\n"
-        "fra\tstandard\t\tReality Fracture\nfin\tstandard\t\tFinal Fantasy\n"
-        "example\tcube\t\tExample\narena\tarena\t\tPaper Arena\n"
+    target_order = wave / "targets.tsv"
+    target_order.write_bytes(
+        b"list\tkind\tlabel\r\n"
+        b"fra\tstandard\tReality Fracture\r\nfin\tstandard\tFinal Fantasy\r\n"
+        b"example\tcube\tExample\r\narena\tarena\tPaper Arena\r\n"
     )
+    order_bytes = target_order.read_bytes()
     (wave / "review.jsonl").write_text(
         json.dumps({"oracle_id": identity(1), "defects": ["MTG-42"]})
         + "\n"
         + json.dumps(
-            {"oracle_id": identity(3), "cohort": "costs", "obligation": "Pay X"}
+            {
+                "oracle_id": identity(3),
+                "cohort": "costs",
+                "obligation": "Pay X",
+                "defects": ["MTG-43"],
+            }
         )
         + "\n"
     )
@@ -62,6 +69,8 @@ def test_report_and_refresh_join_release_scopes(tmp_path, capsys):
             printing(16, 4, "Guest", "old", earlier, games=["paper", "arena"]),
             printing(17, 5, "Another Guest", "spg", "2026-04-24"),
             printing(18, 6, "Companion", "fic", final, **legal),
+            printing(23, 10, "Old Companion", "old", earlier, **legal),
+            printing(24, 10, "Old Companion", "fic", final, **legal),
             printing(19, 7, "Unreleased", "fra", "2027-02-01", **legal),
             printing(22, 9, "Cube Card", "old", earlier),
             printing(
@@ -70,7 +79,9 @@ def test_report_and_refresh_join_release_scopes(tmp_path, capsys):
         ):
             target.write(json.dumps(row) + "\n")
 
-    inventory = coverage.ReleaseInventory.load(bulk, fracture, {identity(15)})
+    inventory = coverage.ReleaseInventory.load(
+        bulk, fracture, {identity(15)}, sheets=coverage.SHEETS
+    )
     cube = tmp_path / "cube.txt"
     cube.write_text("Hero\nHero // Mask\nRelic\nCube Card\n")
     coverage.refresh(wave, inventory, [f"example={cube}"])
@@ -86,6 +97,7 @@ def test_report_and_refresh_join_release_scopes(tmp_path, capsys):
     before = (wave / "targets/example.tsv").read_bytes()
     coverage.refresh(wave, inventory, [])
     assert (wave / "targets/example.tsv").read_bytes() == before
+    assert target_order.read_bytes() == order_bytes
     assert not (wave / "targets/arena.tsv").exists()
 
     cards_dir = tmp_path / "cards"
@@ -112,7 +124,10 @@ def test_report_and_refresh_join_release_scopes(tmp_path, capsys):
         "| Limited (Special Guests) | fra-spg | 1 | 0 | 1 | 1 | 0 | 1 | 0 |" in result
     )
     assert "| Limited (bonus sheet) | fin-fca | 1 | 0 | 1 | 0 | 0 | 0 | 1 |" in result
-    assert "| fin | fic | 1 | 1 | 1 | 1 |" in result
+    assert "| fin | fic | 2 | 2 | 2 | 2 |" in result
+    assert [
+        line for line in result.splitlines() if "standard_outside_targets:" in line
+    ] == ["- standard_outside_targets: fic — Companion"]
     assert "| Stage 2 | example | 3 | 1 |" in result
     assert "| old | 1 | 1 | 0 | 0 | 0 |" in result
     assert "open_defect: Hero — MTG-42" in result
@@ -125,13 +140,13 @@ def test_report_and_refresh_join_release_scopes(tmp_path, capsys):
 
     coverage.report(records, catalog, None, ["fra"], True, None, cards_dir)
     assert (
-        f"| Future Duel | fra | costs | — | — | Pay X | — | {identity(3)} |"
+        f"| Future Duel | fra | costs | — | — | Pay X | — | MTG-43 | {identity(3)} |"
         in capsys.readouterr().out
     )
 
     coverage.report(records, catalog, None, ["fin"], True, None, cards_dir)
     result = capsys.readouterr().out
-    assert f"| Relic | fin-fca | — | — | — | — | — | {identity(2)} |" in result
+    assert f"| Relic | fin-fca | — | — | — | — | — | — | {identity(2)} |" in result
     assert "Hero // Mask" not in result
 
     coverage.report(
@@ -148,6 +163,47 @@ def test_report_and_refresh_join_release_scopes(tmp_path, capsys):
         f"| Guest | {identity(4)} | main | old.guest | yes | yes |"
         in capsys.readouterr().out
     )
+
+    sheet = wave / "targets/fra-spg.tsv"
+    sheet.unlink()
+    with pytest.raises(
+        ValueError, match=r"fra-spg\.tsv: missing membership list; run refresh"
+    ):
+        coverage.read_records(wave)
+    # A newer committed snapshot can have a member absent from the supplied bulk.
+    sheet.write_text(f"oracle_id\tcopies\tname\n{identity(99)}\t1\tNew Guest\n")
+    (wave / "targets/fra.tsv").write_text(
+        f"oracle_id\tcopies\tname\n{identity(6)}\t1\tCompanion\n"
+        f"{identity(3)}\t1\tFuture Duel\n"
+    )
+    records = coverage.read_records(wave)
+    for bulk_data in (None, inventory):
+        coverage.report(records, catalog, bulk_data, ["fra"], False, None, cards_dir)
+        result = capsys.readouterr().out
+        dates = "requires --bulk | requires --bulk" if bulk_data is None else "1 | 1"
+        assert f"| Standard | fra | 2 | {dates} | 0 | 0 | 0 | 2 |" in result
+        sheet_dates = (
+            dates if bulk_data is None else "dates unavailable | dates unavailable"
+        )
+        assert (
+            f"| Limited (Special Guests) | fra-spg | 1 | {sheet_dates} | 0 | 0 | 0 | 1 |"
+            in result
+        )
+        admitted = "requires --bulk" if bulk_data is None else "2"
+        assert f"| Admitted | main | {admitted} | — |" in result
+        assert "| Stage 1 | fra | 2 | 2 |\n| Stage 1 | fra-spg | 1 | 1 |" in result
+
+
+def test_bulk_report_loads_dates_without_rebuilding_pinned_sheets(tmp_path):
+    bulk = tmp_path / "cards.jsonl.gz"
+    released = "2024-11-15"
+    with gzip.open(bulk, "wt") as target:
+        target.write(json.dumps(printing(11, 1, "Example", "fdn", released)) + "\n")
+
+    inventory = coverage.ReleaseInventory.load(bulk, released, set())
+    assert inventory.first_paper == {identity(1): released}
+    with pytest.raises(ValueError, match="fdn-spg missing printing IDs"):
+        coverage.ReleaseInventory.load(bulk, released, set(), sheets=coverage.SHEETS)
 
 
 def test_rust_strings_count_helper_literals_and_ignore_comments():
@@ -197,9 +253,21 @@ def test_invalid_members_fail_validation(tmp_path, body):
 
 
 def test_committed_coverage_records_validate():
-    records = coverage.read_records(coverage.WAVE)
-    assert records.targets[0].slug == "vow"
-    assert records.targets[-1].slug == "arena"
+    records = coverage.read_records(coverage.RECORDS)
+    order = [target.slug for target in records.targets if not target.host]
+    assert order[0] == "vow"
+    assert order[-1] == "arena"
+    assert len(order) == 19
+    assert [target.slug for target in records.targets] == [
+        slug
+        for host in order
+        for slug in (
+            host,
+            *(sheet.slug for sheet in coverage.SHEETS if sheet.host == host),
+        )
+    ]
+    for sheet in coverage.SHEETS:
+        assert sheet.code not in coverage.ADJACENT.get(sheet.host, ())
     assert "arena" not in records.members
     assert len(records.members["fra-spg"]) == 10
     assert len(records.members["fin-fca"]) == 64
@@ -207,7 +275,7 @@ def test_committed_coverage_records_validate():
 
 
 def test_first_owner_reproduces_december_cube_metrics():
-    wave = coverage.WAVE
+    wave = coverage.RECORDS
     frozen = wave / "research/coverage-2026-12/cubes"
     cubes = ("elemental", "crucible", "gaelaria")
     rows_by_cube = {

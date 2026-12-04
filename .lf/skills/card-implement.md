@@ -8,8 +8,9 @@ Read `managym/AGENTS.md` and `managym/cards/AGENTS.md` before planning.
 **Build one planned slice per session.** Complete the next 30–50 minute
 cohort slice or the batched review fixes. Return `iterate` if slices remain.
 For work on a coverage target, check the planned cohort against
-`uv run python scripts/cards/coverage.py report --set <list> --missing` and
-the matching Oracle ID rows in `.lf/wave/coverage/review.jsonl`.
+`uv run python scripts/cards/coverage.py report --set <list> --missing`,
+which prints the full card judgment. Use the reported Oracle ID when editing
+or removing the row in `.lf/wave/coverage/review.jsonl`.
 Build faithful cards and leave each touched rules owner clearer and simpler.
 Engine elegance and performance are goals of every slice. Claim a speedup
 only after measuring it.
