@@ -1,0 +1,19 @@
+at: bb48877074fe8449ea9c74ab94cbc7020b320624
+first:
+  - path: docs/engine.md
+    why: Scene card frames and disclosure in play
+  - path: managym/src/scene/nodes.rs
+    why: Object columns and evergreen keyword order
+  - path: managym/src/scene/objects.rs
+    why: Visible appearances, remembered ranks, and sideboard inventory
+  - path: managym/src/flow/decision.rs
+    why: Shared remaining sideboard traversal
+  - path: managym/src/scene/mod.rs
+    why: Battlefield, stack, and last-known characteristics
+  - path: tests/model/test_scene_board_facts.py
+    why: Characteristic-defining power through scry and casting
+  - path: tests/model/test_scene_learn.py
+    why: Retrieval, public reveals, and controlled-player privacy
+  - path: scratch/questions.md
+    why: CPU measurements and directed checks
+hide: []

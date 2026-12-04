@@ -125,16 +125,11 @@ None. All four review findings are `Fix here` and scheduled below.
 
 ## Passes
 
-### Pass 1: Native `ObjectNode` columns, shared inventory, viewer safety (targets 1–2)
-
-- Add the 27 columns to `managym/src/scene/nodes.rs` (keywords named from `KeywordData::flags` order with a unit assertion).
-- Fill every `ObjectNode` site from the authorities in *Source of truth*: layered view for permanents (face-down included), selected face + caster for announced spells, copy face for pending copies, current appearance for disclosed live objects including remembered library ranks and outside-game copies, owner-relative printed reader (`printed_power` plus a toughness/mana-value twin in `flow/statics.rs`) for known multisets, LKI only for departed references, zeros for concealed backs.
-- Extract the remaining-outside-game traversal from `agent/observation.rs` (~1551, ~1734) and use it in Scene; add IR-driven `accesses_outside_game(CardDefId)` gate on viewer-known printings; point `LearnTakeLesson` at the inventory node; aggregate remaining identical copies by owner and printing.
-- Directed tests for every case in target 1 and target 2, plus stacked vs. expanded logits/value/gradients, and 0 outside-game nodes on TLA decks. Time native projection through backward on TLA decisions and on a sideboard-capable workload (packed bytes, nodes, offers, warm time per phase).
+**Pass 1 complete in `bb4887707`** — native card frames, shared sideboard traversal, viewer isolation, and multiplicity verified. TLA node and offer counts stayed identical in the CPU probe. [Checks and timings](questions.md#pass-1-projection-evidence)
 
 ### Pass 2: Evaluator-local v1 reader and local parity (target 3)
 
-- Build the v1 reader inside the TLA scoring path only; verify against `50dd3c8fa9` outputs on identical states (scalar and vector): rows, counts, joins, offer slots, logits, values; a membership-change fixture fails the match.
+- Build the v1 reader inside the TLA scoring path only; verify against `50dd3c8fa9` outputs on identical states (scalar and vector): rows, counts, joins, offer slots, logits, values; a membership-change fixture fails the match. Include remembered library ranks in the join comparison because the current projection binds those occurrences by object.
 - Verify v2 checkpoint save/reopen/word-rebind, scalar/mixed-vector parity, Academy serving of v2, CPU fused-Adam collection vs. learner parity, `scripts/public_api.py check`, `tests/test_package_boundaries.py`; the ordinary loader still refuses v1.
 
 ### Pass 3: Paired TLA L4 training and deck-disjoint evaluation (target 4)

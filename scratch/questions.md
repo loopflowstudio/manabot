@@ -16,3 +16,41 @@
 ## Sync onto main
 
 Kept the MTG-698 plan, both review pages, and this task's notes. Accepted main's cleanup of the inherited MTG-609 scratch files and notes.
+
+## Pass 1 projection evidence
+
+Started at `c70c52f7b1097f2fe3e840d25277b083b3b55c9d`. Scene binds the exact
+outside-game copies in the published action space and the selected or publicly
+revealed copies. An identical copy without a published slot stays in inventory.
+A remembered rank reads the exact object when the known definition still
+matches. A remembered fact without that match reads its disclosed printing.
+
+The matched CPU timing used dev builds of the pass-start revision and the
+completed slice, one Torch thread, `ScenePolicy(64, 4, depth=2)` in train mode,
+and chunks of 16 decisions. TLA sampled the 13th and 34th published decisions
+with the native heuristic from eight neighboring pairs among the first eight
+frontier entries, wrapping the final pair. The sideboard workload used eight
+Pop Quiz fixture pairs at priority and Learn. The figures are medians over
+30 chunks after five warmups. Peak process RSS was 528 MiB.
+
+| Workload | Packed bytes before → after | Nodes before → after | Offers | Project ms | Pack ms | Prepare ms | Forward ms | Backward ms | Total ms |
+| --- | ---: | ---: | ---: | ---: | ---: | ---: | ---: | ---: | ---: |
+| TLA open | 107884 → 195580 | 862 → 862 | 54 | 2.599 → 2.751 | 0.244 → 0.352 | 5.414 → 5.773 | 20.180 → 19.517 | 84.672 → 82.887 | 112.942 → 111.323 |
+| TLA closed | 71932 → 124960 | 541 → 541 | 54 | 2.468 → 2.534 | 0.191 → 0.259 | 5.205 → 5.375 | 18.322 → 17.783 | 79.585 → 78.137 | 105.682 → 104.432 |
+| Pop Quiz | 24744 → 50856 | 200 → 248 | 56 | 0.283 → 0.327 | 0.087 → 0.123 | 2.093 → 2.373 | 5.190 → 5.349 | 7.792 → 7.953 | 15.393 → 15.993 |
+
+Open opening decisions covering all 134 frontier decks emitted zero
+outside-game rows. The timing shows unchanged TLA node and offer counts and
+similar CPU time on this fixture. L4 timing remains open.
+
+The directed Scene and Learn Python checks plus package boundaries passed
+`109 passed, 1 skipped` in 15.65 s. The final projection, checkpoint reopen,
+vector replay, and train-mode CPU fused-Adam checks passed
+`20 passed, 1 skipped` in 2.49 s. The latter skip was CUDA BF16.
+All five directed native Scene tests passed in 38.18 s including the
+build, and the native Learn sideboard test passed in 0.06 s. The two-stream
+CPU collection and learner smoke completed in 3.53 s.
+`scripts/public_api.py check`, Rust formatting, and Python lint passed.
+The verifier preflight found Maturin missing. The dev wheel was built using
+the cached Maturin executable. The generated full Rust and card checks are
+deferred to CI, so there is no `verify_plan.py` receipt for this pass.
