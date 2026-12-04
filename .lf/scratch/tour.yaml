@@ -1,9 +1,9 @@
-at: c540360ab0b62c74cd54962efd3544165dbdfdd4
+at: 840219e10f436e1d2be024b35b187219144dc5dd
 first:
   - path: managym/cards/tests/cards/README.md
     why: How contributors extend the runtime vocabulary
   - path: managym/src/agent/record_vocabulary.rs
-    why: Exhaustive rules witnesses and retained checkpoint keys
+    why: Exhaustive witnesses, live rule tokens and retained checkpoint keys
   - path: managym/src/cards/tokens.rs
     why: Record names through the production token serializer
   - path: managym/src/agent/effect_execution.rs

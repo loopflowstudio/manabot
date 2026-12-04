@@ -303,7 +303,14 @@ The next concept review passes when:
   v11 catalog policy; 16 effect-vocabulary, 8 admission/pinned-pilot/record
   tests and `public_api.py check` passed. Broad card selection and full record
   coverage sweep deferred to CI.
-- Pass 3 (next, ~30 min): the three concept-review-2 fixes above in
-  `record_vocabulary.rs`, then the `record_vocabulary | effect_execution`
-  nextest selection and a before/after `runtime_tokens()` set comparison. No
-  Python rebuild needed unless the set changes.
+- Pass 3 `840219e10f` (base `04c32ac55a`): rejected stale omit bindings,
+  registered the four projected completion events directly, and grouped live
+  `Effect` keys with their fields. The temporary stale `ExileFromHand` edit
+  failed compilation with unused-variable and unreachable-pattern errors.
+  The focused nextest selection passed 22 tests in 204.1 seconds including the
+  temporary comparison, which matched all 3,195 sorted `runtime_tokens()`
+  triples. Both temporary edits were reverted. The diff verifier passed 101
+  card observability tests, 60 engine tests, a dev extension rebuild and 62
+  Python tests in 750.958 seconds. The public API check passed in 18.3 seconds.
+  The edited file passed rustfmt. The workspace format check reported a
+  pre-existing difference in `snapshot.rs`.

@@ -7,7 +7,8 @@
   bindings/unreachable arms in `witnesses!` (alt: type-qualified patterns);
   `GameEvent` as four plain values (alt: keep one omit shape for all subset
   types); live `Effect` names split out of `register_retained_tokens` (alt:
-  leave as built).
+  leave as built). The split includes the `index` field that
+  `Effect::SelectTargetRequirement` still serializes.
 
 - **Register all 7 missing resolving `CostComponent` variants + `Field("exiled")` now (reversible, for review).** Taken: register `Forage`, `ExileFromGraveyard`, `Reveal`, `Tap`, `TapPower`, `AddCounters`, `Source` and `Field("exiled")` alongside `EntryChoice::Number` and `EXECUTION_TEXT` `"cycling"`, so every variant emitted by `CostComponent::resolving` is admitted. Alternative: register only variants currently used on printed `MayPay`/`Ward`/`EntryUnless::Pay` cards.
 - **Expose `ManaSpent` and `PlayGrantExtension` as `pub(crate)` for struct-literal exhaustiveness (reversible, for review).** Taken: `pub(crate)` struct + fields so `record_vocabulary::tests` constructs complete literals without `..Default::default()`. Alternative: `#[cfg(test)]` constructor helpers in their defining modules.
