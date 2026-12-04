@@ -1,7 +1,7 @@
-at: 45bbedcc0b73f7f9c15540c01c62e862cac23520
+at: 0f091828739e8dd481c9e8559e4956a70ce55378
 first:
   - path: docs/training.md
-    why: Warm forks, exact-deck limits and recovery
+    why: Default milestone exports, warm forks and exact-deck limits
   - path: manabot/policy/checkpoint.py
     why: Checkpoint admission records the catalog row bindings
   - path: manabot/policy/binding.py
@@ -15,7 +15,7 @@ first:
   - path: manabot/backends/torch/checkpoint.py
     why: Token table sizing shared by inference and training
   - path: tests/training/test_warm_fork.py
-    why: Warm start parity, catalog growth and milestone refusal
+    why: Warm start parity, catalog growth and resume backfill
   - path: tests/training/test_training_run_record.py
     why: Retry and admitted input snapshot coverage
 hide: []

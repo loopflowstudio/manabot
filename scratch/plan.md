@@ -74,13 +74,7 @@ Pass 3 complete in `50757ea2b`. `docs/training.md` explains the exact-deck limit
 
 Pass 4 complete in `45bbedcc0`. The milestone requires its policy record and identifies corrupt lookup buffers. The public API check passed in 1.24s, acceptance passed 134 tests in 54.54s on Torch and MLX, and verification scoped to `da5de4e68` passed 256 tests in 43.77s including the training run record tests.
 
-Pass 5 (next): sync `origin/main` and make the default path record its policy.
-`f522d5796` (MTG-694, after the last review) set `checkpoint_learner=True` by
-default, so record-less milestones are what every run from `main` writes until
-this lands. Resolve conflicts in `docs/training.md` and
-`tests/training/test_warm_fork.py`; rewrite the refused-file message; prove the
-resume backfill writes a recorded milestone. Teaches whether MTG-694's forks
-pass unchanged through the recorded reader.
+Pass 5 complete in `0f0918287` after sync `babfe3af9b` brought in MTG-694 (`f522d5796`). The default exporter includes the policy record and the guide budgets about 260 MB per `w384l8` milestone. Resuming at update two backfilled the missing file with the sibling raw policy record and the selected save's tensors. A fork from that file reproduced raw, EMA, Adam moments and step counts at update zero. The older-file refusal names the raw sibling and `warmup_updates`. The public API check passed in 0.80s, acceptance with MTG-694's tests passed 139 on Torch and MLX in 61.36s, and verification scoped to `babfe3af9b` passed 237 tests in 25.18s including the dev extension build.
 
 ## Done when
 
