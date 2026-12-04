@@ -1,29 +1,17 @@
-# MTG-671 open questions
+# MTG-725 open questions
 
-- **CR 601.2g/h payment order (needs a person).** The engine offers one interleaved
-  payment decision and withholds a delve exile until a graveyard-reading mana ability
-  is tapped. Following the rules' order (activate mana abilities, then pay) would remove
-  delve-vs-mana coupling but changes the payment action space, replay digests and
-  Academy's payment panel. Taken: leave as is (2a). Alternative: file a Task to study it.
-- **One read set vs. direct/characteristic split (reversible).** Taken: one read set;
-  Teval + Theorix runs a ≤ generic+1 state coupled search. Revisit if `bench_steps` shows it.
-
-- The shared read slice uses a graveyard-and-exile revision so an exile-only
-  zone move refreshes a layer that counts exiled cards.
-- The catalog guard checks registered definitions and their inset spells.
-  Catalog registration supplies the back faces, meld results, tokens and emblems.
-- The ten-Forest regression treats 155 visited states as an upper bound so a
-  cheaper search can pass. Its payable and unpayable controls cover legality.
-- The classifier returns `None` for settled statics. A retained static may
-  have an empty read set, so the catalog guard still checks it.
-
-## MTG-685 sync
-
-Main retains the shared scratch paths for MTG-671. The MTG-685 plan and tour
-are archived in `.lf/scratch/mtg-685-review` alongside its earlier reviews.
-
-## MTG-703 sync
-
-The Academy fixtures use main's recorded commands, which match the Hobbit
-branch's commands. The combined catalog gets new conformance receipts under
-`hob-batch-1-target-clauses`. The main-side receipts remain as frozen evidence.
+- **`MEDIUM` cap sizing (reversible).** Taken: `max_hours=44, max_usd=Decimal("6.00"), max_attempts=8`
+  (exact 2× of the prior `400/50` preset's `22 h / $3.00 / 4`). This gives
+  comfortable headroom on both 2-slot Colab L4 (~26 h, ~$3.50/seed) and
+  4–6-slot RunPod L40S (~16–23 h, ~$4.20–$4.50/seed) while keeping a 2-seed
+  control-speed `MEDIUM` trial + evaluations at `$24.35` (< `$25`).
+  Alternative: `40 h / $5.50 / 6` (~1.8× matching `LARGE`'s 1.75×–1.80× ratio).
+- **Equal-updates endpoint against shorter frozen cohorts (reversible).**
+  Taken: `equal_update_target(preset, control)` selects the highest update on
+  the standing preset's checkpoint grid that the control holds (`u400` for
+  frozen `tla-v1`/`tla-v2` `MEDIUM`, `u2000` for `LARGE`, or `preset.updates`
+  when a cohort covers the full grid), so `endpoint_results(..., family="equal-updates")`
+  still returns a 160-deal readout instead of raising `ValueError` or dropping
+  equal-updates endpoints. Heuristic top-up and anchors still use `preset.updates`
+  (`u800` / `u4000`). Alternative: mark equal-updates endpoint missing when the
+  frozen control ends before `preset.updates`.
