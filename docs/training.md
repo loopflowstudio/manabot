@@ -894,10 +894,8 @@ refuses removed, renamed or reordered input columns, missing referenced card
 definitions or learned naming rows, unexplained token removals, and catalog
 drift under `record_vocabulary="hashed"`. Belief-input models
 (`belief_count_buckets > 0`) start fresh.
-Older learner milestones written before the policy record and lookup buffers
-were included still require exact-match input readings and lookup-buffer
-digests. If the learner file fails those checks and the sibling raw policy
-loads, start from that policy with `warmup_updates`.
+For an older learner milestone without a policy record, start from the sibling
+raw policy with `warmup_updates`.
 
 For a local fork, pass the milestone path directly to `SelfPlay.pretrained`.
 For a shipped Etude run, declare the same input on each arm's training job

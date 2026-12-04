@@ -33,10 +33,8 @@ from manabot.training.state.backend import require_continuation
 from manabot.training.state.optimizer import AdamState, admit_adam, admit_policy_arrays
 from manabot.training.state.training_setup import (
     AdmittedSetup,
-    PolicyInput,
     buffer_digests,
     named_readings,
-    resume_buffers,
     setup_payload,
 )
 
@@ -137,7 +135,7 @@ class LearnerArrays:
 def admit_learner_arrays(
     arrays: dict[str, np.ndarray],
     header: Mapping[str, str],
-    shapes: Mapping[str, tuple[int, ...]] | None,
+    shapes: Mapping[str, tuple[int, ...]],
     *,
     ema_shapes: Mapping[str, tuple[int, ...]] | None,
     optimizer_updates: int | None = None,
@@ -161,8 +159,6 @@ def admit_learner_arrays(
     adam = AdamState(int(step), steps, take("adam/exp_avg/"), take("adam/exp_avg_sq/"))
     if arrays:
         raise ValueError(f"unexpected tensor keys {sorted(arrays)}")
-    if shapes is None:
-        shapes = {name: value.shape for name, value in raw.items()}
     admit_policy_arrays(raw, shapes)
     admit_policy_arrays(averaged, shapes if ema_shapes is None else ema_shapes)
     admit_adam(
@@ -209,11 +205,10 @@ class LearningFork(TypedDict):
 
 
 @dataclass(frozen=True)
-class LearnerFork:
+class AdmittedLearner:
     source: AdmittedPolicy
     tensors: LearnerArrays
-    checkpoint: PolicyCheckpoint | None
-    inputs: PolicyInput
+    checkpoint: PolicyCheckpoint
     learning: LearningFork
 
 
@@ -221,7 +216,7 @@ def read_pretrained_learner(
     pretrained: AdmittedPolicy | None,
     *,
     settings: SelfPlay,
-) -> LearnerFork | None:
+) -> AdmittedLearner | None:
     """Admit the parent before constructing the arm's policy and optimizer."""
     if pretrained is None or not pretrained.is_learner:
         return None
@@ -230,6 +225,10 @@ def read_pretrained_learner(
         arrays, header = read_safetensors(pretrained.path)
         if header.get("kind") != LEARNER_KIND or header.get("schema") != "canonical-v1":
             raise ValueError("unsupported learner milestone format")
+        if "policy" not in header:
+            raise ValueError(
+                "missing policy record. Start from the sibling raw policy with warmup_updates"
+            )
         model = ModelConfig.from_checkpoint(mapping.validate_json(header["model"]))
         if model != settings.model:
             parent_model = model.model_dump(mode="json")
@@ -253,22 +252,34 @@ def read_pretrained_learner(
         parent_learning = mapping.validate_json(header["learning"])
         has_ema = TypeAdapter(bool).validate_json(header["has_ema"], strict=True)
         buffers = take_checkpoint_buffers(arrays)
-        tensors = admit_learner_arrays(
-            arrays, header, None, ema_shapes=None if has_ema else {}
+        recorded = inputs["buffers"]
+        actual = buffer_digests(buffers)
+        differing = sorted(
+            key
+            for key in recorded.keys() | actual.keys()
+            if recorded.get(key) != actual.get(key)
         )
-        checkpoint = None
-        if "policy" in header:
-            policy_record = TypeAdapter(dict[str, str]).validate_json(header["policy"])
-            written = policy_from_arrays(tensors.raw, buffers, policy_record)
-            if written.model != model or written.space.config != observation:
-                raise ValueError("policy record differs from the learner settings")
-            if named_readings(written.readings) != inputs["readings"]:
-                raise ValueError("input readings differ from the learner record")
-            resume_buffers(inputs["buffers"], buffer_digests(buffers))
-            checkpoint = admit_checkpoint(written)
-            tensors = bind_learner_arrays(tensors, checkpoint)
-        elif buffers:
-            raise ValueError("learner lookup buffers require a policy record")
+        if differing:
+            raise ValueError(
+                "milestone lookup buffers differ from the recorded digests "
+                f"({', '.join(differing)})"
+            )
+        shapes = {
+            key.removeprefix("raw/"): value.shape
+            for key, value in arrays.items()
+            if key.startswith("raw/")
+        }
+        tensors = admit_learner_arrays(
+            arrays, header, shapes, ema_shapes=None if has_ema else {}
+        )
+        policy_record = TypeAdapter(dict[str, str]).validate_json(header["policy"])
+        written = policy_from_arrays(tensors.raw, buffers, policy_record)
+        if written.model != model or written.space.config != observation:
+            raise ValueError("policy record differs from the learner settings")
+        if named_readings(written.readings) != inputs["readings"]:
+            raise ValueError("input readings differ from the learner record")
+        checkpoint = admit_checkpoint(written)
+        tensors = bind_learner_arrays(tensors, checkpoint)
     except (OSError, KeyError, TypeError, ValueError) as error:
         raise learner_fork_error(pretrained, error) from error
     current = settings.learning.model_dump(mode="json")
@@ -282,16 +293,15 @@ def read_pretrained_learner(
             or parent_learning[key] != current[key]
         ),
     )
-    return LearnerFork(pretrained, tensors, checkpoint, inputs, learning)
+    return AdmittedLearner(pretrained, tensors, checkpoint, learning)
 
 
 def restore_pretrained_learner(
-    fork: LearnerFork | None,
+    fork: AdmittedLearner | None,
     *,
     backend: SelfPlayBackend,
     learner: SelfPlayLearner,
     ema: BackendPolicy | None,
-    setup: AdmittedSetup,
     counts: Counts,
 ) -> LearningFork | None:
     """Install the admitted parent state, carrying only the optimizer clock."""
@@ -300,11 +310,6 @@ def restore_pretrained_learner(
     state = require_continuation(backend)
     tensors = fork.tensors
     try:
-        # Older milestones carry only the digests. They must match the arm.
-        if fork.checkpoint is None:
-            if fork.inputs["readings"] != setup["policy_input"]["readings"]:
-                raise ValueError("input readings differ from the requested fork")
-            resume_buffers(fork.inputs["buffers"], setup["policy_input"]["buffers"])
         shapes = state.parameter_shapes(learner.agent)
         admit_policy_arrays(tensors.raw, shapes)
         if tensors.ema:

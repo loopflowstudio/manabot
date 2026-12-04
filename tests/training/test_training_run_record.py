@@ -36,6 +36,7 @@ from manabot.infra.identity import canonical_json, canonical_sha256, file_sha256
 from manabot.infra.run_settings import RunSettings
 from manabot.infra.source import source_commit, source_dirty
 from manabot.policy.checkpoint import (
+    PolicyCheckpoint,
     read_safetensor_metadata,
     read_safetensors,
     write_safetensors,
@@ -765,8 +766,11 @@ def test_retry_uses_the_first_committed_warm_start(
         *,
         seed: int,
         backend: SelfPlayBackend | None = None,
+        checkpoint: PolicyCheckpoint | None = None,
     ) -> tuple[SelfPlayLearner, BackendPolicy | None]:
-        learner, ema = create(settings, seed=seed, backend=backend)
+        learner, ema = create(
+            settings, seed=seed, backend=backend, checkpoint=checkpoint
+        )
         assert isinstance(learner.agent, ActorCritic)
         torch.testing.assert_close(
             learner.agent.state_dict(), published, rtol=0, atol=0
@@ -1080,6 +1084,7 @@ def test_run_record_retains_the_exact_raw_and_ema_inputs(
         backend: SelfPlayBackend,
         *,
         role: Literal["pretrained", "teacher"],
+        checkpoint: PolicyCheckpoint | None = None,
     ) -> BackendPolicy:
         # Replace the caller's path after admission but before either load.
         new_file = staging / f"{role}-replacement"
@@ -1088,7 +1093,7 @@ def test_run_record_retains_the_exact_raw_and_ema_inputs(
         path = settings.pretrained if role == "pretrained" else settings.teacher
         assert path is not None
         loaded[role] = file_sha256(path)
-        return load_policy(settings, space, backend, role=role)
+        return load_policy(settings, space, backend, role=role, checkpoint=checkpoint)
 
     monkeypatch.setenv("ETUDE_RUN", "consumer")
     with monkeypatch.context() as patch, track(clocks=CLOCKS, strict=True) as run:

@@ -631,12 +631,10 @@ def create(
     backend = backend or default_backend()
     space = ObservationSpace(settings.observation)
     published = None
-    if checkpoint is not None:
+    if checkpoint is not None or settings.pretrained is not None:
         published = load_published_policy(
             settings, space, backend, role="pretrained", checkpoint=checkpoint
         )
-    elif settings.pretrained is not None:
-        published = load_published_policy(settings, space, backend, role="pretrained")
     backend.seed(seed)
     agent = backend.runtime.create_policy(
         space,
@@ -1334,7 +1332,7 @@ def self_play(
             loading,
             seed=run.seed,
             backend=backend,
-            **({"checkpoint": fork.checkpoint} if fork is not None else {}),
+            checkpoint=fork.checkpoint if fork is not None else None,
         )
         setup = admitted_setup(settings, learner.agent, state, policies.references())
         belief_trainer = deck_trainer(settings, backend, seed=run.seed)
@@ -1365,7 +1363,6 @@ def self_play(
                 backend=backend,
                 learner=learner,
                 ema=ema,
-                setup=setup,
                 counts=counts,
             )
         del fork
@@ -1552,7 +1549,7 @@ def fresh_iteration(
             loading,
             seed=seed,
             backend=backend,
-            **({"checkpoint": fork.checkpoint} if fork is not None else {}),
+            checkpoint=fork.checkpoint if fork is not None else None,
         )
         setup = admitted_setup(
             settings, learner.agent, backend.state, policies.references()
@@ -1562,7 +1559,6 @@ def fresh_iteration(
             backend=backend,
             learner=learner,
             ema=ema,
-            setup=setup,
             counts=counts,
         )
         del fork

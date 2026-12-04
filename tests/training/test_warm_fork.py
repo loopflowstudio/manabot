@@ -658,24 +658,33 @@ def test_learner_milestone_checks_input_contract_and_stays_out_of_policy_discove
         )
     assert str(refused.value).startswith(f"SelfPlay.pretrained: {save} ")
 
-    policy_input = json.loads(header["inputs"])
-    for field, message in (
-        ("readings", "input readings differ"),
-        ("buffers", "incompatible buffer"),
+    inputs = json.loads(header["inputs"])
+    inputs["policy_input"]["readings"] = {}
+    damaged = tmp_path / "readings.safetensors"
+    write_safetensors(damaged, expected, {**header, "inputs": json.dumps(inputs)})
+    with pytest.raises(ValueError, match="input readings differ"):
+        loop.fresh_iteration(
+            arm.model_copy(update={"pretrained": damaged}),
+            backend=backend,
+            seed=92,
+            out=tmp_path / "readings",
+        )
+
+    buffer_key = "buffer/name_candidates.definitions"
+    definitions = expected[buffer_key].copy()
+    definitions[0] ^= 1
+    damaged = tmp_path / "buffers.safetensors"
+    write_safetensors(damaged, {**expected, buffer_key: definitions}, header)
+    with pytest.raises(
+        ValueError,
+        match=r"milestone lookup buffers differ from the recorded digests.*name_candidates\.definitions",
     ):
-        bad = {
-            **policy_input,
-            "policy_input": {**policy_input["policy_input"], field: {}},
-        }
-        damaged = tmp_path / f"{field}.safetensors"
-        write_safetensors(damaged, expected, {**header, "inputs": json.dumps(bad)})
-        with pytest.raises(ValueError, match=message):
-            loop.fresh_iteration(
-                arm.model_copy(update={"pretrained": damaged}),
-                backend=backend,
-                seed=92,
-                out=tmp_path / field,
-            )
+        loop.fresh_iteration(
+            arm.model_copy(update={"pretrained": damaged}),
+            backend=backend,
+            seed=92,
+            out=tmp_path / "buffers",
+        )
 
     policy_record = json.loads(header["policy"])
     columns = json.loads(policy_record["input_columns"])
@@ -714,16 +723,17 @@ def test_learner_milestone_checks_input_contract_and_stays_out_of_policy_discove
         key: value for key, value in expected.items() if not key.startswith("buffer/")
     }
     legacy_header = {key: value for key, value in header.items() if key != "policy"}
-    policy_input["policy_input"]["buffers"] = {}
-    legacy_header["inputs"] = json.dumps(policy_input)
     legacy = tmp_path / "legacy-learner.safetensors"
     write_safetensors(legacy, legacy_tensors, legacy_header)
-    with pytest.raises(ValueError, match="incompatible buffer"):
+    with pytest.raises(
+        ValueError,
+        match=r"missing policy record\. Start from the sibling raw policy with warmup_updates",
+    ):
         loop.fresh_iteration(
             arm.model_copy(update={"pretrained": legacy}),
             backend=backend,
             seed=92,
-            out=tmp_path / "legacy-buffers",
+            out=tmp_path / "legacy",
         )
 
     second_moment = next(key for key in expected if key.startswith("adam/exp_avg_sq/"))
@@ -782,7 +792,7 @@ def test_fresh_iteration_forks_without_an_ema(
             parent, backend=backend, seed=42, out=tmp_path / "parent"
         )
     source = result.checkpoint.with_name("00000001-learner.safetensors")
-    expected, header = read_safetensors(source)
+    expected, _ = read_safetensors(source)
     raw = {
         key.removeprefix("raw/"): value
         for key, value in expected.items()
@@ -810,22 +820,3 @@ def test_fresh_iteration_forks_without_an_ema(
     assert raw["facts.kind.weight"].shape[0] == FACT_KINDS
     same_decisions(published, fork.raw, arm)
     same_decisions(published, cold.agent, arm)
-
-    legacy = tmp_path / "legacy-learner.safetensors"
-    header.pop("policy")
-    write_safetensors(
-        legacy,
-        {
-            key: value
-            for key, value in expected.items()
-            if not key.startswith("buffer/")
-        },
-        header,
-    )
-    with pytest.raises(ValueError, match="input readings differ"):
-        loop.fresh_iteration(
-            arm.model_copy(update={"pretrained": legacy}),
-            backend=backend,
-            seed=92,
-            out=tmp_path / "legacy",
-        )
