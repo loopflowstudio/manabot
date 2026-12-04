@@ -1,0 +1,1099 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Why Manabot Self-Play Locks Into 100% Attacking — Full Analysis</title>
+<style>
+  :root {
+    --paper: #f7f3eb;
+    --paper-card: #efe9dc;
+    --paper-inset: #faf7f1;
+    --ink: #1d1a16;
+    --ink-muted: #5b5347;
+    --ink-faint: #877d6e;
+    --rule: #d8cfc0;
+    --rust: #9e3b24;
+    --rust-soft: rgba(158, 59, 36, 0.11);
+    --teal: #1f5c65;
+    --teal-soft: rgba(31, 92, 101, 0.10);
+    --ochre: #9a6514;
+    --ochre-soft: rgba(154, 101, 20, 0.12);
+    --sage: #386144;
+    --sage-soft: rgba(56, 97, 68, 0.12);
+  }
+
+  * { box-sizing: border-box; }
+
+  html {
+    background: var(--paper);
+    color: var(--ink);
+    font-family: "Iowan Old Style", "Palatino Linotype", Palatino, Charter, Georgia, serif;
+    font-size: 17px;
+    line-height: 1.64;
+    -webkit-font-smoothing: antialiased;
+    scroll-behavior: smooth;
+  }
+
+  body {
+    max-width: 880px;
+    margin: 0 auto;
+    padding: 3rem 1.75rem 5.5rem;
+  }
+
+  header {
+    border-bottom: 1.5px solid var(--ink);
+    padding-bottom: 1.5rem;
+    margin-bottom: 1.8rem;
+  }
+
+  .kicker {
+    font-family: ui-monospace, "SF Mono", Menlo, Consolas, monospace;
+    font-size: 0.74rem;
+    letter-spacing: 0.08em;
+    text-transform: uppercase;
+    color: var(--rust);
+    margin-bottom: 0.45rem;
+  }
+
+  h1 {
+    font-size: 2.15rem;
+    line-height: 1.16;
+    font-weight: 700;
+    letter-spacing: -0.015em;
+    margin: 0 0 0.65rem;
+  }
+
+  .subtitle {
+    font-size: 1.06rem;
+    color: var(--ink-muted);
+    margin: 0;
+  }
+
+  nav.toc {
+    background: var(--paper-inset);
+    border: 1px solid var(--rule);
+    border-radius: 4px;
+    padding: 0.9rem 1.15rem;
+    margin-bottom: 2.3rem;
+    font-size: 0.9rem;
+  }
+
+  nav.toc .toc-title {
+    font-family: ui-monospace, "SF Mono", Menlo, monospace;
+    font-size: 0.72rem;
+    text-transform: uppercase;
+    letter-spacing: 0.07em;
+    color: var(--ink-muted);
+    margin-bottom: 0.45rem;
+  }
+
+  nav.toc ol {
+    margin: 0;
+    padding-left: 1.25rem;
+    display: grid;
+    grid-template-columns: 1fr 1fr;
+    gap: 0.25rem 1.5rem;
+  }
+
+  nav.toc a {
+    color: var(--ink);
+    text-decoration: none;
+    border-bottom: 1px dotted var(--ink-faint);
+  }
+
+  nav.toc a:hover {
+    color: var(--rust);
+    border-bottom-color: var(--rust);
+  }
+
+  h2 {
+    font-size: 1.38rem;
+    line-height: 1.26;
+    margin: 2.8rem 0 0.85rem;
+    padding-top: 0.55rem;
+    border-top: 1px solid var(--ink);
+  }
+
+  h3 {
+    font-size: 1.08rem;
+    line-height: 1.35;
+    margin: 1.7rem 0 0.45rem;
+  }
+
+  p { margin: 0 0 1rem; }
+  ul, ol { margin: 0 0 1.1rem; padding-left: 1.35rem; }
+  li { margin-bottom: 0.45rem; }
+
+  code, .mono {
+    font-family: ui-monospace, "SF Mono", Menlo, Consolas, monospace;
+    font-size: 0.85em;
+    background: var(--paper-card);
+    padding: 0.12em 0.36em;
+    border-radius: 3px;
+  }
+
+  .callout {
+    background: var(--paper-card);
+    border-left: 3px solid var(--rust);
+    padding: 1rem 1.2rem;
+    margin: 1.3rem 0;
+    border-radius: 0 4px 4px 0;
+  }
+
+  .callout.teal { border-left-color: var(--teal); }
+  .callout.sage { border-left-color: var(--sage); }
+  .callout p:last-child, .callout ul:last-child { margin-bottom: 0; }
+
+  .eq {
+    background: var(--paper-inset);
+    border: 1px solid var(--rule);
+    border-radius: 4px;
+    padding: 0.9rem 1.1rem;
+    margin: 1rem 0 1.2rem;
+    overflow-x: auto;
+    text-align: center;
+  }
+
+  math { font-size: 1.05rem; }
+
+  .scale-strip {
+    display: grid;
+    grid-template-columns: repeat(6, 1fr);
+    gap: 0.45rem;
+    margin: 1.1rem 0 1.5rem;
+  }
+
+  .scale-cell {
+    background: var(--paper-inset);
+    border: 1px solid var(--rule);
+    border-radius: 4px;
+    padding: 0.5rem 0.55rem;
+    text-align: center;
+    font-family: ui-monospace, "SF Mono", Menlo, monospace;
+    font-size: 0.78rem;
+  }
+
+  .scale-cell strong {
+    display: block;
+    font-size: 0.92rem;
+    color: var(--ink);
+    margin-bottom: 0.12rem;
+  }
+
+  .scale-cell.warn {
+    border-color: var(--rust);
+    background: var(--rust-soft);
+  }
+
+  table {
+    width: 100%;
+    border-collapse: collapse;
+    margin: 1.1rem 0 1.5rem;
+    font-size: 0.88rem;
+    font-variant-numeric: tabular-nums;
+  }
+
+  th, td {
+    padding: 0.48rem 0.6rem;
+    border-bottom: 1px solid var(--rule);
+    text-align: right;
+    vertical-align: top;
+  }
+
+  th:first-child, td:first-child { text-align: left; }
+  table.left-all th, table.left-all td { text-align: left; }
+
+  th {
+    font-family: ui-monospace, "SF Mono", Menlo, monospace;
+    font-size: 0.73rem;
+    text-transform: uppercase;
+    letter-spacing: 0.04em;
+    color: var(--ink-muted);
+    border-bottom: 1.5px solid var(--ink);
+  }
+
+  tr.highlight td { background: var(--rust-soft); font-weight: 600; }
+  tr.peak td { background: var(--ochre-soft); }
+  tr.good td { background: var(--sage-soft); font-weight: 600; }
+
+  /* Norm bar visual */
+  .norm-bars {
+    background: var(--paper-inset);
+    border: 1px solid var(--rule);
+    border-radius: 4px;
+    padding: 1rem 1.2rem;
+    margin: 1.2rem 0 1.5rem;
+  }
+
+  .norm-row {
+    display: grid;
+    grid-template-columns: 280px 1fr 110px;
+    align-items: center;
+    gap: 0.75rem;
+    margin-bottom: 0.52rem;
+    font-family: ui-monospace, "SF Mono", Menlo, monospace;
+    font-size: 0.78rem;
+  }
+
+  .norm-row:last-child { margin-bottom: 0; }
+
+  .norm-track {
+    height: 12px;
+    background: var(--paper-card);
+    border-radius: 2px;
+    overflow: hidden;
+  }
+
+  .norm-fill {
+    height: 100%;
+    border-radius: 2px;
+  }
+
+  .norm-val {
+    text-align: right;
+    color: var(--ink-muted);
+  }
+
+  /* Interactive figure */
+  .figure-box {
+    background: var(--paper-inset);
+    border: 1px solid var(--ink);
+    border-radius: 5px;
+    padding: 1.2rem 1.25rem 1.1rem;
+    margin: 1.5rem 0 1.8rem;
+  }
+
+  .figure-title {
+    font-weight: 700;
+    font-size: 1rem;
+    margin-bottom: 0.75rem;
+  }
+
+  .presets {
+    display: flex;
+    flex-wrap: wrap;
+    gap: 0.35rem;
+    margin-bottom: 0.9rem;
+  }
+
+  .presets button {
+    font-family: ui-monospace, "SF Mono", Menlo, monospace;
+    font-size: 0.73rem;
+    background: var(--paper-card);
+    color: var(--ink);
+    border: 1px solid var(--rule);
+    border-radius: 3px;
+    padding: 0.28rem 0.55rem;
+    cursor: pointer;
+  }
+
+  .presets button:hover, .presets button.active {
+    border-color: var(--ink);
+    background: var(--ink);
+    color: var(--paper);
+  }
+
+  .controls {
+    display: grid;
+    grid-template-columns: 1fr 1fr;
+    gap: 1rem;
+    margin-bottom: 0.9rem;
+    font-family: ui-monospace, "SF Mono", Menlo, monospace;
+    font-size: 0.78rem;
+  }
+
+  .control label {
+    display: flex;
+    justify-content: space-between;
+    margin-bottom: 0.25rem;
+    color: var(--ink-muted);
+  }
+
+  .control label span.val { color: var(--ink); font-weight: 600; }
+  input[type="range"] { width: 100%; accent-color: var(--rust); }
+
+  .readout-row {
+    display: grid;
+    grid-template-columns: repeat(4, 1fr);
+    gap: 0.5rem;
+    margin: 0.75rem 0 0.3rem;
+    font-family: ui-monospace, "SF Mono", Menlo, monospace;
+    font-size: 0.76rem;
+  }
+
+  .readout {
+    background: var(--paper-card);
+    padding: 0.45rem 0.6rem;
+    border-radius: 3px;
+  }
+
+  .readout .lbl {
+    color: var(--ink-muted);
+    font-size: 0.68rem;
+    text-transform: uppercase;
+    letter-spacing: 0.04em;
+  }
+
+  .readout .num {
+    font-size: 0.95rem;
+    font-weight: 700;
+    margin-top: 0.1rem;
+  }
+
+  .legend {
+    display: flex;
+    flex-wrap: wrap;
+    gap: 1.1rem;
+    font-family: ui-monospace, "SF Mono", Menlo, monospace;
+    font-size: 0.74rem;
+    color: var(--ink-muted);
+    margin-top: 0.55rem;
+  }
+
+  .swatch {
+    display: inline-block;
+    width: 14px;
+    height: 3px;
+    vertical-align: middle;
+    margin-right: 0.35rem;
+  }
+
+  .reasons {
+    counter-reset: reason;
+    list-style: none;
+    padding: 0;
+    margin: 1rem 0;
+  }
+
+  .reasons > li {
+    counter-increment: reason;
+    position: relative;
+    padding-left: 2.3rem;
+    margin-bottom: 1.35rem;
+  }
+
+  .reasons > li::before {
+    content: counter(reason);
+    position: absolute;
+    left: 0;
+    top: 0.12rem;
+    width: 1.6rem;
+    height: 1.6rem;
+    line-height: 1.6rem;
+    text-align: center;
+    font-family: ui-monospace, "SF Mono", Menlo, monospace;
+    font-size: 0.8rem;
+    font-weight: 700;
+    border-radius: 50%;
+    background: var(--ink);
+    color: var(--paper);
+  }
+
+  .two-col {
+    display: grid;
+    grid-template-columns: 1fr 1fr;
+    gap: 1rem;
+    margin: 1rem 0 1.4rem;
+  }
+
+  .panel {
+    background: var(--paper-inset);
+    border: 1px solid var(--rule);
+    border-radius: 4px;
+    padding: 0.9rem 1.05rem;
+  }
+
+  .panel h4 {
+    margin: 0 0 0.45rem;
+    font-size: 0.95rem;
+  }
+
+  footer {
+    margin-top: 3.2rem;
+    padding-top: 1rem;
+    border-top: 1px solid var(--rule);
+    font-family: ui-monospace, "SF Mono", Menlo, monospace;
+    font-size: 0.75rem;
+    color: var(--ink-faint);
+  }
+
+  @media (max-width: 700px) {
+    nav.toc ol, .two-col, .controls { grid-template-columns: 1fr; }
+    .scale-strip { grid-template-columns: repeat(3, 1fr); }
+    .readout-row { grid-template-columns: repeat(2, 1fr); }
+    .norm-row { grid-template-columns: 1fr; gap: 0.2rem; }
+  }
+</style>
+</head>
+<body>
+
+<header>
+  <div class="kicker">Manabot · Self-Play &amp; Observation Investigation · 2026-11-19</div>
+  <h1>Why Self-Play Locks Into 100% Attacking — Full Code, History &amp; Math Analysis</h1>
+  <p class="subtitle">
+    What the experiments actually showed, what changed between October's Elemental runs and November's Avatar (TLA) runs, the exact math behind <code>gap ≈ advantage ÷ τ</code>, and why spot-fixing timestamps is only part of a broader representation problem.
+  </p>
+</header>
+
+<nav class="toc" aria-label="Table of contents">
+  <div class="toc-title">Contents</div>
+  <ol>
+    <li><a href="#executive">Executive Summary</a></li>
+    <li><a href="#missed">What the Existing Writeups Missed</a></li>
+    <li><a href="#history">Git Timeline: Oct 25 → Nov 8 → Nov 14</a></li>
+    <li><a href="#tla">Why Avatar (TLA) Made It Worse</a></li>
+    <li><a href="#math">Math of <code>gap ≈ advantage ÷ τ</code></a></li>
+    <li><a href="#breakdown">Why That Formula Breaks at Large Gaps</a></li>
+    <li><a href="#audit">Full Observation Column Audit</a></li>
+    <li><a href="#plan">Spot Fix vs. Clean Architecture Pass</a></li>
+  </ol>
+</nav>
+
+<!-- ===================================================================== -->
+<section id="executive">
+  <h2>1. Executive Summary</h2>
+  <div class="callout">
+    <p>
+      <strong>The lock is a race between early representation lag and a one-way reverse-KL cliff.</strong>
+      Early in self-play, attacking has genuine positive payoff (~64% win rate vs. coin-flip attacking), pushing a global bias toward <code>declared = 1</code>. Under <code>damped_policy_loss</code>, the reverse-KL restoring force toward uniform peaks at a logit gap of <strong>Δ ≈ 2.4 (91.7% attack)</strong> and then <strong>decays exponentially toward zero</strong>.
+    </p>
+    <p>
+      If the policy learns creature P/T and board evaluation <em>before</em> Δ crosses ~7–8 (as Oct 25 <code>MTG-183</code> did), bad attacks get punished while declines are still sampled, pulling the attack rate back to ~70%. If representation noise drowns out creature stats until Δ crosses ~8, declines stop being sampled and reverse-KL vanishes — locking the run permanently at <code>1.000</code>.
+    </p>
+  </div>
+
+  <p>Two stacked changes in git history caused permanent stats to get drowned out:</p>
+  <ol>
+    <li><strong>Oct 30 (<code>f122d515bd</code>, input v5):</strong> Added <code>permanent::TIMESTAMP</code> (col 35) as a raw rank <code>1..50+</code> without the documented <code>÷ 128</code> normalization (<code>L2 = 8.29</code> vs. <code>1.61</code>).</li>
+    <li><strong>Nov 5 (<code>8e5d152ab3</code>, input v9):</strong> <code>NameCandidateEncoder.public_definitions</code> added a standard-normal <math><mi mathvariant="script">N</mi><mo>(</mo><mn>0</mn><mo>,</mo><mn>1</mn><mo>)</mo></math> per-card-name embedding (<code>L2 = 6.33</code> on cards, <code>0.0</code> on tokens) directly onto <code>SemanticCardEncoder</code>'s compositional rules GRU (<code>L2 = 2.42</code>), summed with <code>perm_embedding</code> with <strong>zero LayerNorms</strong> until post-norm attention divides everything by the largest stream's norm.</li>
+  </ol>
+</section>
+
+<!-- ===================================================================== -->
+<section id="missed">
+  <h2>2. Three Critical Things Missed in the Experiment Writeups</h2>
+
+  <h3>A. The <code>bare</code> arm did NOT climb blindly like control — it learned strong combat evaluation</h3>
+  <p>
+    <code>scratch/attack-lock.md</code> marked <code>bare</code>'s board sensitivity as <em>"not measured"</em> and wrote <em>"Refuted: the bare arm climbs like the control."</em> In fact, <code>scratch/attack-lock-probe/final.out</code> (lines 1–45) already measured <code>bare-recover</code>, and combining it with a fixed-board check across all checkpoints shows the exact opposite:
+  </p>
+
+  <table>
+    <thead>
+      <tr>
+        <th>Arm (u140, 10-deck Elemental)</th>
+        <th>Mean ATK gap</th>
+        <th>ATK Δ: my 0/1</th>
+        <th>ATK Δ: my 9/9</th>
+        <th>ATK Δ: opp 9/9</th>
+        <th>BLK declared</th>
+        <th>BLK Δ: opp 9/9</th>
+      </tr>
+    </thead>
+    <tbody>
+      <tr class="highlight">
+        <td><code>none</code> (control)</td>
+        <td>6.60</td>
+        <td>+0.09</td>
+        <td>−0.04</td>
+        <td>+0.23</td>
+        <td>20 / 24 (83%)</td>
+        <td>−0.62</td>
+      </tr>
+      <tr>
+        <td><code>timestamp</code> (<code>÷ 128</code> only)</td>
+        <td>3.28</td>
+        <td>−0.21</td>
+        <td>+0.77</td>
+        <td>−0.13</td>
+        <td>16 / 37 (43%)</td>
+        <td>−0.76</td>
+      </tr>
+      <tr class="good">
+        <td><code>names</code> (<code>÷ 128</code> + no per-name vector on objects)</td>
+        <td>3.88</td>
+        <td>−0.68</td>
+        <td>+2.73</td>
+        <td>−0.63</td>
+        <td>15 / 25 (60%)</td>
+        <td>−2.56</td>
+      </tr>
+      <tr class="good">
+        <td><code>bare</code> (<code>÷ 128</code> + no defs/facts/effects/shared)</td>
+        <td>5.80</td>
+        <td>−1.80</td>
+        <td>+1.86</td>
+        <td>−0.30</td>
+        <td>10 / 24 (42%)</td>
+        <td>−2.81</td>
+      </tr>
+    </tbody>
+  </table>
+
+  <p>
+    <code>bare</code> had a high mean gap (<code>5.80</code>) only because attacking with normal creatures against an early u140 opponent genuinely has positive EV at <code>tau_scale = 0.05</code> — <em>not</em> because it failed to read the board. Its P/T sensitivity at u140 is <strong>2.5–8× stronger than <code>timestamp ÷ 128</code> alone</strong>, proving another additive stream in <code>keep * permanent_definitions</code> is still drowning out permanent stats.
+  </p>
+
+  <h3>B. Measured L2 norms of an attacker's pre-attention token at step 0</h3>
+  <p>
+    Decomposing the additive pieces of an attacker permanent's vector in <code>ActorCritic._gather_object_embeddings</code> (<code>manabot/backends/torch/policy.py:1010–1045</code>, <code>hidden_dim = 64</code>) over 64 sampled combat states explains why <code>timestamp ÷ 128</code> only lifted initial P/T token sensitivity from <strong>5% → 9%</strong> (versus <strong>32%</strong> in Oct 25 <code>MTG-183</code>):
+  </p>
+
+  <div class="norm-bars">
+    <div class="norm-row">
+      <span><code>perm_embedding</code> (unscaled ts)</span>
+      <div class="norm-track"><div class="norm-fill" style="width: 100%; background: var(--rust);"></div></div>
+      <span class="norm-val">L2 = 8.29 (15.5)</span>
+    </div>
+    <div class="norm-row">
+      <span><code>NameCandidateEncoder</code> N(0,1) ID</span>
+      <div class="norm-track"><div class="norm-fill" style="width: 76.4%; background: var(--rust);"></div></div>
+      <span class="norm-val">L2 = 6.33 (9.8)</span>
+    </div>
+    <div class="norm-row">
+      <span><code>SemanticCardEncoder</code> rules GRU</span>
+      <div class="norm-track"><div class="norm-fill" style="width: 29.2%; background: var(--teal);"></div></div>
+      <span class="norm-val">L2 = 2.42 (2.7)</span>
+    </div>
+    <div class="norm-row">
+      <span><code>perm_embedding</code> (<code>timestamp ÷ 128</code>)</span>
+      <div class="norm-track"><div class="norm-fill" style="width: 19.4%; background: var(--sage);"></div></div>
+      <span class="norm-val">L2 = 1.61 (2.1)</span>
+    </div>
+    <div class="norm-row">
+      <span>P/T contribution inside <code>perm_embedding</code></span>
+      <div class="norm-track"><div class="norm-fill" style="width: 3.4%; background: var(--ochre);"></div></div>
+      <span class="norm-val">L2 ≈ 0.28</span>
+    </div>
+  </div>
+
+  <h3>C. Two confounders in the comparison runs</h3>
+  <ul>
+    <li>
+      <strong><code>4218e16c4678</code> was trained on 900 TLA draft decks, not 10 Elemental decks:</strong>
+      <code>experiments/reports/combat-attack-block-rates.md</code> evaluated <code>4218e16c4678</code> on Elemental and called it an Elemental control, but its training config was <code>decision-shapes-w64.json</code> (326 TLA cards, 900 draft pools, and 20× compressed <code>IterationSchedule(steps=500, reference_steps=10000)</code>).
+    </li>
+    <li>
+      <strong>Silent critic regression in <code>elemental_self_play()</code> (Nov 17, <code>e1f5bb94ed</code>):</strong>
+      <code>manabot/recipes/builders.py:119</code> omitted <code>value_aggregation="masked_mean"</code>, silently reverting <code>elemental.py</code> (and all <code>attack_lock*</code> experiments) to <code>"historical_mean"</code>, which averages the critic across all 234 padded object slots instead of valid objects (<code>MTG-183</code>, <code>MTG-252</code>, <code>tla_frontier</code>, and <code>MTG-344</code> all used <code>"masked_mean"</code>). In addition, <code>attack_lock*</code> ran on <code>2ae692a</code> (<code>#559</code>, Nov 19, floating mana at priority), which explains why <code>bare</code> hit relation-capacity overflow before <code>recover_capacity=True</code>.
+    </li>
+  </ul>
+</section>
+
+<!-- ===================================================================== -->
+<section id="history">
+  <h2>3. Git Timeline: Why Oct 25 Escaped, Nov 8 Bent Down, and Nov 14 Locked</h2>
+
+  <table class="left-all">
+    <thead>
+      <tr>
+        <th>Run / Commit</th>
+        <th>Date</th>
+        <th>Unscaled timestamp?</th>
+        <th>N(0,1) Name table?</th>
+        <th>Observed combat trajectory</th>
+      </tr>
+    </thead>
+    <tbody>
+      <tr class="good">
+        <td><code>MTG-183</code> (<code>5d676d6df2</code>, v1)</td>
+        <td>Oct 25</td>
+        <td>No</td>
+        <td>No (pure rules GRU)</td>
+        <td>Init P/T sensitivity <strong>32%</strong>. Gap peaks 5.5 → drops to <strong>1.3</strong> (~71% atk).</td>
+      </tr>
+      <tr class="peak">
+        <td><code>MTG-252</code> (<code>fe25e6e18b</code>, v6)</td>
+        <td>Nov 5–8</td>
+        <td><strong>Yes</strong> (Oct 30 <code>f122d515bd</code>)</td>
+        <td>No (pre-v9)</td>
+        <td>Slower, higher peak (4.4–6.7), <strong>still turns back down</strong> (6.7 → 4.6 d2; 4.36 → 2.15 d4).</td>
+      </tr>
+      <tr class="highlight">
+        <td><code>tla_frontier</code> (<code>ab2b757d96</code>, v9)</td>
+        <td>Nov 9</td>
+        <td><strong>Yes</strong></td>
+        <td><strong>Yes</strong> (Nov 5 <code>8e5d152ab3</code>)</td>
+        <td>134 TLA decks + <code>steps=2474</code> schedule. Blocks escape after u800; attacks stay <strong>1.000</strong> to u1952.</td>
+      </tr>
+      <tr class="highlight">
+        <td><code>MTG-344</code> (<code>eb604cc29e</code>, v10/v11)</td>
+        <td>Nov 14</td>
+        <td><strong>Yes</strong></td>
+        <td><strong>Yes</strong></td>
+        <td>10 Elemental decks. Init P/T sensitivity <strong>5%</strong>. Gap climbs 3.0 → 6.5 → 8.2 → <strong>10.5+</strong> and locks.</td>
+      </tr>
+    </tbody>
+  </table>
+
+  <div class="two-col">
+    <div class="panel">
+      <h4>Why <code>DECLARE_ATTACKER</code> locks harder than <code>DECLARE_BLOCKER</code></h4>
+      <p style="font-size:0.9rem; margin-bottom:0;">
+        In <code>_gather_informed_actions</code> (<code>policy.py:983–995</code>), <strong>both</strong> <code>DECLARE_ATTACKER</code> offers share the exact same <code>action_focus = [idx(attacker), -1]</code>. They enter <code>action_layer</code> (<code>Linear(3D, D) → ReLU → Linear(D, D)</code>) differing <em>only</em> in bit 17 (<code>declared</code>) of <code>action_features</code>. Without focus-multiplicative conditioning, early positive advantage shifts the additive bias on <math><msub><mi>a</mi><mtext>atk</mtext></msub><mo>−</mo><msub><mi>a</mi><mtext>no</mtext></msub></math> into a creature-blind constant.
+      </p>
+    </div>
+    <div class="panel">
+      <h4>Why <code>DECLARE_BLOCKER</code> eventually escapes</h4>
+      <p style="font-size:0.9rem; margin-bottom:0;">
+        Blocking attacker <math><msub><mi>a</mi><mi>i</mi></msub></math> has <code>focus = [idx(blocker), idx(a_i)]</code> while declining has <code>focus = [idx(blocker), -1]</code> (zeros in slot 1) — a full <code>L2 = 8.0</code> post-LayerNorm vector difference in focus slot 1, plus multi-attacker block assignments keep sampling alternatives even at 100% block rate.
+      </p>
+    </div>
+  </div>
+</section>
+
+<!-- ===================================================================== -->
+<section id="tla">
+  <h2>4. Why Expanding From 10-Deck Elemental to Full Avatar (TLA) Made It Much Worse</h2>
+  <ol class="reasons">
+    <li>
+      <strong>Compressed <code>IterationSchedule</code> cut τ by 1.5–2.5× in the danger window (u25–u200).</strong>
+      <p>
+        Elemental ran with <code>iteration_schedule = None</code> (<math><mtext>position</mtext><mo>=</mo><mtext>update</mtext></math>), giving <math><mi>τ</mi><mo>=</mo><mn>0.0155</mn></math> at u50. <code>sampled_self_play</code> maps short TLA runs onto <code>REFERENCE_UPDATES = 10,000</code>, cutting <math><mi>τ</mi></math> at u50 to <strong>0.0102</strong> (<code>tla_frontier</code>, <code>steps=2474</code>) or <strong>0.0063</strong> (<code>decision_shapes</code>, <code>steps=500</code>) — pushing the early balance point straight over the reverse-KL cliff.
+      </p>
+    </li>
+    <li>
+      <strong>Card sparsity × <math><mi mathvariant="script">N</mi><mo>(</mo><mn>0</mn><mo>,</mo><mn>1</mn><mo>)</mo></math> per-card <code>NameCandidate</code> embeddings.</strong>
+      <p>
+        10-deck Elemental has 94 cards across 100 deck pairs (nearly every card seen every update). TLA has 262–326 cards across 18,000 to 810,000 draft-deck pairs. Washing out <code>L2 = 6.33</code> random per-card embeddings takes 4–10× more updates, giving the global attack bias plenty of time to lock. Meanwhile, token creatures aren't in <code>naming_catalog()</code>, creating a 3× norm cliff between tokens (<code>2.42</code>) and non-token creatures (<code>7.00</code>).
+      </p>
+    </li>
+    <li>
+      <strong>Wider TLA boards amplify the homogeneous ReLU + post-LayerNorm collapse.</strong>
+      <p>
+        Clues, Spirits, Allies, and bending continuous effects push timestamp ranks into <code>25–60+</code>. Because <code>ProjectionLayer</code>'s ReLU is degree-1 homogeneous while <code>GameObjectAttention</code>'s post-norm <code>LayerNorm</code> is degree-0 homogeneous, <math><mi mathvariant="normal">LayerNorm</mi><mo>(</mo><mi>r</mi><mo>⋅</mo><msub><mi>u</mi><mtext>ts</mtext></msub><mo>+</mo><msub><mi>v</mi><mtext>stats+def</mtext></msub><mo>)</mo></math> divides P/T, keywords, and card identity down by <math><mo>∝</mo><mn>1</mn><mo>/</mo><mi>r</mi></math>.
+      </p>
+    </li>
+    <li>
+      <strong>TLA mechanics reward early aggression &amp; keep the critic noisy longer.</strong>
+      <p>
+        Firebending adds mana <em>for attacking</em>, Ally triggers reward attacking, Exhaust/Waterbend tap potential blockers, and 810k draft matchups keep value predictions noisy much longer.
+      </p>
+    </li>
+  </ol>
+</section>
+
+<!-- ===================================================================== -->
+<section id="math">
+  <h2>5. The Math of <code>gap ≈ advantage ÷ τ</code></h2>
+  <p>
+    On a two-offer <code>DECLARE_ATTACKER</code> decision, define the <strong>attack gap</strong> <math><mi>Δ</mi><mo>=</mo><msub><mi>z</mi><mn>1</mn></msub><mo>−</mo><msub><mi>z</mi><mn>0</mn></msub><mo>=</mo><mi>ln</mi><mo>(</mo><msub><mi>π</mi><mn>1</mn></msub><mo>/</mo><msub><mi>π</mi><mn>0</mn></msub><mo>)</mo></math>:
+  </p>
+
+  <div class="eq">
+    <math display="block">
+      <msub><mi>π</mi><mn>1</mn></msub><mo>=</mo><mfrac><msup><mi>e</mi><mi>Δ</mi></msup><mrow><mn>1</mn><mo>+</mo><msup><mi>e</mi><mi>Δ</mi></msup></mrow></mfrac>
+      <mspace width="1.8em"/>
+      <msub><mi>π</mi><mn>0</mn></msub><mo>=</mo><mn>1</mn><mo>−</mo><msub><mi>π</mi><mn>1</mn></msub><mo>=</mo><mfrac><mn>1</mn><mrow><mn>1</mn><mo>+</mo><msup><mi>e</mi><mi>Δ</mi></msup></mrow></mfrac>
+      <mspace width="1.8em"/>
+      <mfrac><mrow><mo>∂</mo><msub><mi>π</mi><mn>1</mn></msub></mrow><mrow><mo>∂</mo><mi>Δ</mi></mrow></mfrac><mo>=</mo><msub><mi>π</mi><mn>1</mn></msub><msub><mi>π</mi><mn>0</mn></msub>
+      <mspace width="1.8em"/>
+      <mfrac><mrow><mo>∂</mo><mi>ln</mi><msub><mi>π</mi><mn>1</mn></msub></mrow><mrow><mo>∂</mo><mi>Δ</mi></mrow></mfrac><mo>=</mo><msub><mi>π</mi><mn>0</mn></msub>
+    </math>
+  </div>
+
+  <div class="scale-strip">
+    <div class="scale-cell"><strong>Δ = 0.0</strong>50.0% atk</div>
+    <div class="scale-cell"><strong>Δ = 1.4</strong>80.2% atk</div>
+    <div class="scale-cell"><strong>Δ = 2.4</strong>91.7% (KL peak)</div>
+    <div class="scale-cell"><strong>Δ = 6.6</strong>99.86% atk</div>
+    <div class="scale-cell warn"><strong>Δ = 9.2</strong>99.99% (locked)</div>
+    <div class="scale-cell warn"><strong>Δ ≥ 16.7</strong>100% in float32</div>
+  </div>
+
+  <p>
+    <code>damped_policy_loss</code> (<code>manabot/backends/torch/rl.py:398–446</code>, Equation 6 in <code>docs/learning.md</code>, from Magnetic Mirror Descent / Ataraxos) minimizes per retained row:
+  </p>
+
+  <div class="eq">
+    <math display="block">
+      <msub><mi>L</mi><mi>π</mi></msub>
+      <mo>=</mo>
+      <mo>−</mo><mi>r</mi><mspace width="0.15em"/><mi>A</mi>
+      <mo>+</mo>
+      <mn>0.1</mn><mspace width="0.15em"/><mi mathvariant="normal">KL</mi><mo>(</mo><mi>π</mi><mo>∥</mo><msub><mi>π</mi><mtext>behavior</mtext></msub><mo>)</mo>
+      <mo>+</mo>
+      <mi>τ</mi><mspace width="0.15em"/><mi mathvariant="normal">KL</mi><mo>(</mo><mi>π</mi><mo>∥</mo><mi>q</mi><mo>)</mo>
+    </math>
+  </div>
+
+  <p>
+    With uniform magnet <math><mi>q</mi><mo>=</mo><mo>(</mo><mfrac><mn>1</mn><mn>2</mn></mfrac><mo>,</mo><mfrac><mn>1</mn><mn>2</mn></mfrac><mo>)</mo></math> and steady state <math><mi>π</mi><mo>≈</mo><msub><mi>π</mi><mtext>behavior</mtext></msub></math> (<math><mi>r</mi><mo>=</mo><mn>1</mn></math>), differentiating with respect to <math><mi>Δ</mi></math> gives:
+  </p>
+
+  <ul>
+    <li>
+      <strong>Reverse-KL pull toward uniform:</strong>
+      <math><mfrac><mo>∂</mo><mrow><mo>∂</mo><mi>Δ</mi></mrow></mfrac><mo>[</mo><mi>τ</mi><mspace width="0.15em"/><mi mathvariant="normal">KL</mi><mo>(</mo><mi>π</mi><mo>∥</mo><mi>q</mi><mo>)</mo><mo>]</mo><mo>=</mo><mo>+</mo><mi>τ</mi><mspace width="0.15em"/><msub><mi>π</mi><mn>1</mn></msub><msub><mi>π</mi><mn>0</mn></msub><mspace width="0.15em"/><mi>Δ</mi></math>.
+    </li>
+    <li>
+      <strong>Policy-gradient push (true payoff difference <math><mi>Δ</mi><mi>Q</mi><mo>=</mo><msub><mi>Q</mi><mtext>atk</mtext></msub><mo>−</mo><msub><mi>Q</mi><mtext>no</mtext></msub></math>):</strong>
+      <math><mo>−</mo><msub><mi>π</mi><mn>1</mn></msub><msub><mi>π</mi><mn>0</mn></msub><mspace width="0.15em"/><mi>Δ</mi><mi>Q</mi></math>. Canceling <math><msub><mi>π</mi><mn>1</mn></msub><msub><mi>π</mi><mn>0</mn></msub></math> gives <math><msup><mi>Δ</mi><mo>*</mo></msup><mo>=</mo><mi>Δ</mi><mi>Q</mi><mo>/</mo><mi>τ</mi></math>.
+    </li>
+    <li>
+      <strong>Policy-gradient push on sampled <math><mi>a</mi><mo>=</mo><mn>1</mn></math> rows with retained mean <math><msub><mover><mi>A</mi><mo>¯</mo></mover><mn>1</mn></msub><mo>&gt;</mo><mn>0</mn></math>:</strong>
+      <math><mo>−</mo><msub><mi>π</mi><mn>0</mn></msub><msub><mover><mi>A</mi><mo>¯</mo></mover><mn>1</mn></msub></math>. Canceling <math><msub><mi>π</mi><mn>0</mn></msub></math> gives <math><msup><mi>Δ</mi><mo>*</mo></msup><mo>=</mo><msub><mover><mi>A</mi><mo>¯</mo></mover><mn>1</mn></msub><mo>/</mo><mo>(</mo><mi>τ</mi><msub><mi>π</mi><mn>1</mn></msub><mo>)</mo><mo>≈</mo><msub><mover><mi>A</mi><mo>¯</mo></mover><mn>1</mn></msub><mo>/</mo><mi>τ</mi></math>.
+    </li>
+  </ul>
+
+  <table>
+    <thead>
+      <tr>
+        <th>KL weight arm</th>
+        <th>τ at u50</th>
+        <th>Measured gap Δ</th>
+        <th>Gap × multiplier</th>
+        <th>Attacks declared</th>
+        <th>Regime</th>
+      </tr>
+    </thead>
+    <tbody>
+      <tr><td><code>×1000</code></td><td>15.49</td><td>0.00</td><td>~0</td><td>92 / 210 (44%)</td><td>Pinned at uniform</td></tr>
+      <tr><td><code>×100</code></td><td>1.55</td><td>0.07</td><td>7.0</td><td>116 / 230 (50%)</td><td>Linear spring</td></tr>
+      <tr><td><code>×16</code></td><td>0.248</td><td>0.37–0.44</td><td>5.9–7.0</td><td>109 / 176 (62%)</td><td>Linear spring</td></tr>
+      <tr><td><code>×4</code></td><td>0.062</td><td>1.28–1.48</td><td>5.1–5.9</td><td>125 / 165 (76%)</td><td>Linear spring</td></tr>
+      <tr class="peak"><td><code>×2</code> (u140)</td><td>0.023</td><td>2.38</td><td>4.8</td><td>120 / 133 (90%)</td><td>Right at Reverse-KL peak (Δ = 2.4)</td></tr>
+      <tr class="highlight"><td><code>×1</code> (default, Nov 14)</td><td>0.012</td><td>6.5 → 10.5+</td><td>diverges</td><td>127 / 128 → 100%</td><td>Past peak → irreversible lock</td></tr>
+      <tr class="highlight"><td><code>4218e16c4678</code> (TLA S=500)</td><td>0.0032</td><td>40.1</td><td>diverges</td><td>1466 / 1466 (100%)</td><td>Float32 gradient = 0.0</td></tr>
+    </tbody>
+  </table>
+
+  <div class="figure-box">
+    <div class="figure-title">Interactive Force Balance: Per-Row Gradient Magnitude vs. Attack Gap Δ</div>
+    <div class="presets" id="presets">
+      <button data-tau="0.062" data-adv="0.040">KL ×4 (u50, τ=0.062)</button>
+      <button data-tau="0.023" data-adv="0.040">KL ×2 (u140, τ=0.023)</button>
+      <button data-tau="0.0155" data-adv="0.033">MTG-183 (u50, τ=0.0155)</button>
+      <button data-tau="0.0102" data-adv="0.045" class="active">TLA Frontier (u50, τ=0.0102)</button>
+      <button data-tau="0.0032" data-adv="0.048">Decision-Shapes (u500, τ=0.0032)</button>
+    </div>
+
+    <div class="controls">
+      <div class="control">
+        <label><span>Magnet weight τ</span><span class="val" id="tauVal">0.0102</span></label>
+        <input type="range" id="tauSlider" min="-2.6" max="-0.9" step="0.01" value="-1.991">
+      </div>
+      <div class="control">
+        <label><span>Mean attack advantage Ā₁</span><span class="val" id="advVal">+0.045</span></label>
+        <input type="range" id="advSlider" min="0.005" max="0.080" step="0.001" value="0.045">
+      </div>
+    </div>
+
+    <svg id="chart" viewBox="0 0 740 300" width="100%" height="auto" role="img" aria-label="Gradient forces versus attack gap"></svg>
+
+    <div class="legend">
+      <span><i class="swatch" style="background: var(--rust);"></i>Reverse-KL pull: τ · π₁π₀ · Δ (peaks at Δ=2.4, then → 0)</span>
+      <span><i class="swatch" style="background: var(--ochre);"></i>Attack push on a=1 row: π₀ · Ā₁</span>
+      <span><i class="swatch" style="background: var(--teal); border-top: 2px dashed var(--teal); height:0;"></i>Forward-KL pull: τ · (π₁ − ½) (holds at τ/2)</span>
+    </div>
+
+    <div class="readout-row">
+      <div class="readout"><div class="lbl">Balance point Δ*</div><div class="num" id="eqGap">—</div></div>
+      <div class="readout"><div class="lbl">Attack rate π₁(Δ*)</div><div class="num" id="eqProb">—</div></div>
+      <div class="readout"><div class="lbl">Declines / 1,500 offers</div><div class="num" id="eqDeclines">—</div></div>
+      <div class="readout"><div class="lbl">Max Reverse-KL pull</div><div class="num" id="maxPull">—</div></div>
+    </div>
+  </div>
+</section>
+
+<!-- ===================================================================== -->
+<section id="breakdown">
+  <h2>6. Four Reasons That Formula Breaks Down at Large Gaps (Δ ≫ 2.4)</h2>
+
+  <ol class="reasons">
+    <li>
+      <strong>Kinetic freeze &amp; <code>float32</code> zeroing (<math><msub><mi>π</mi><mn>0</mn></msub><mo>≈</mo><msup><mi>e</mi><mrow><mo>−</mo><mi>Δ</mi></mrow></msup><mo>→</mo><mn>0</mn></math>).</strong>
+      <p>
+        Although <math><msub><mi>π</mi><mn>0</mn></msub></math> cancels in the algebraic ratio, <strong>every actual SGD gradient flowing out of a <code>DECLARE_ATTACKER</code> row is multiplied by <math><msub><mi>π</mi><mn>0</mn></msub><mo>≈</mo><msup><mi>e</mi><mrow><mo>−</mo><mi>Δ</mi></mrow></msup></math></strong>. At <math><mi>Δ</mi><mo>=</mo><mn>10</mn></math>, even a catastrophic blunder (<math><mi>A</mi><mo>=</mo><mo>−</mo><mn>1</mn></math>) produces a gradient <math><mn>10</mn><mn>,</mn><mn>000</mn><mo>×</mo></math> smaller than spell or target choices in the same minibatch. Past <math><mi>Δ</mi><mo>≈</mo><mn>16.64</mn></math>, <code>policy_logs</code> (computed in <code>float32</code> in <code>rl.py:438</code>) rounds <math><mi>ln</mi><msub><mi>π</mi><mn>1</mn></msub></math> to literal <code>0.0f32</code>, freezing <code>DECLARE_ATTACKER</code> while shared <code>policy_head</code> weights keep scaling up from other action types — drifting raw logits to <math><mo>+</mo><mn>45.9</mn></math> vs <math><mo>+</mo><mn>5.8</mn></math> (<math><mi>Δ</mi><mo>=</mo><mn>40.1</mn></math>).
+      </p>
+      <table>
+        <thead>
+          <tr>
+            <th>Gap Δ</th>
+            <th>Attack π₁</th>
+            <th>Decline π₀</th>
+            <th>Reverse-KL grad (÷ τ)</th>
+            <th>Forward-KL grad (÷ τ)</th>
+            <th>Grad on bad attack (A = −1)</th>
+          </tr>
+        </thead>
+        <tbody>
+          <tr><td>0.0</td><td>50.0%</td><td>0.500</td><td>0.000</td><td>0.000</td><td>+0.500</td></tr>
+          <tr class="peak"><td>2.4</td><td>91.7%</td><td>0.083</td><td>0.184 (max)</td><td>0.417</td><td>+0.083</td></tr>
+          <tr><td>6.6</td><td>99.86%</td><td>0.0014</td><td>0.0090</td><td>0.499</td><td>+0.0014</td></tr>
+          <tr><td>10.0</td><td>99.995%</td><td>0.000045</td><td>0.00045</td><td>0.500</td><td>+0.000045</td></tr>
+          <tr class="highlight"><td>16.7+</td><td>100% (f32)</td><td>&lt; 6e−8</td><td>~0 (f32 cliff)</td><td>0.500</td><td>0.0 (log π₁ == 0f32)</td></tr>
+        </tbody>
+      </table>
+    </li>
+
+    <li>
+      <strong>Finite batches lose the unattenuated minority-action update (<math><mi>a</mi><mo>=</mo><mn>0</mn></math>).</strong>
+      <p>
+        Sampling the majority action (<math><mi>a</mi><mo>=</mo><mn>1</mn></math>) gives gradient <math><mo>−</mo><msub><mi>π</mi><mn>0</mn></msub><mi>A</mi><mo>(</mo><mn>1</mn><mo>)</mo><mo>∝</mo><msup><mi>e</mi><mrow><mo>−</mo><mi>Δ</mi></mrow></msup></math>, whereas sampling the minority action (<math><mi>a</mi><mo>=</mo><mn>0</mn></math>) gives gradient <math><mo>+</mo><msub><mi>π</mi><mn>1</mn></msub><mi>A</mi><mo>(</mo><mn>0</mn><mo>)</mo><mo>≈</mo><mo>+</mo><mi>A</mi><mo>(</mo><mn>0</mn><mo>)</mo></math> — full <math><mi>O</mi><mo>(</mo><mn>1</mn><mo>)</mo></math> strength! Once <math><mi>Δ</mi><mo>&gt;</mo><mn>8</mn></math> (<math><msub><mi>π</mi><mn>0</mn></msub><mo>&lt;</mo><mn>0.0003</mn></math>), a 1,500-offer update samples <code>a = 0</code> <strong>zero times</strong>, losing all <math><mi>O</mi><mo>(</mo><mn>1</mn><mo>)</mo></math> corrective updates.
+      </p>
+    </li>
+
+    <li>
+      <strong>Measured <math><msub><mover><mi>A</mi><mo>¯</mo></mover><mn>1</mn></msub><mo>&gt;</mo><mn>0</mn></math> at 100% attack is critic state-value error + top-25% filtering.</strong>
+      <p>
+        True action advantage <math><mi>A</mi><mo>(</mo><mn>1</mn><mo>)</mo><mo>=</mo><mo>(</mo><mn>1</mn><mo>−</mo><msub><mi>π</mi><mn>1</mn></msub><mo>)</mo><mi>Δ</mi><mi>Q</mi></math> must vanish as <math><msub><mi>π</mi><mn>1</mn></msub><mo>→</mo><mn>1</mn></math>. Retained attack rows stay at <math><mo>+</mo><mn>0.048</mn></math> because <code>DECLARE_ATTACKER</code> only occurs when you control untapped creatures: while the critic under-estimates creature boards, <math><msub><mi>G</mi><mi>t</mi></msub><mo>−</mo><mi>V</mi><mo>(</mo><msub><mi>s</mi><mi>t</mi></msub><mo>)</mo><mo>&gt;</mo><mn>0</mn></math> on attack states, and the 0.75 <math><mo>|</mo><mi>A</mi><mo>|</mo></math> quantile filter drops the 75% of quiet rows along with their <math><mi>τ</mi><mspace width="0.15em"/><mi mathvariant="normal">KL</mi></math> penalty.
+      </p>
+    </li>
+
+    <li>
+      <strong>Reverse KL vs. Forward KL near 0 and at ∞.</strong>
+      <p>
+        Near <math><mi>Δ</mi><mo>=</mo><mn>0</mn></math>, both KLs share the exact Taylor expansion <math><mfrac><mi>τ</mi><mn>8</mn></mfrac><msup><mi>Δ</mi><mn>2</mn></msup><mo>+</mo><mi>O</mi><mo>(</mo><msup><mi>Δ</mi><mn>4</mn></msup><mo>)</mo></math> (linear slope <math><mfrac><mi>τ</mi><mn>4</mn></mfrac><mi>Δ</mi></math>). Far from zero, Reverse KL's restoring gradient <math><mi>τ</mi><msub><mi>π</mi><mn>1</mn></msub><msub><mi>π</mi><mn>0</mn></msub><mi>Δ</mi><mo>→</mo><mn>0</mn></math> snaps, whereas Forward KL <math><mi>τ</mi><mspace width="0.15em"/><mi mathvariant="normal">KL</mi><mo>(</mo><mi>q</mi><mo>∥</mo><mi>π</mi><mo>)</mo></math> pulls back with constant gradient <math><mi>τ</mi><mo>(</mo><msub><mi>π</mi><mn>1</mn></msub><mo>−</mo><mfrac><mn>1</mn><mn>2</mn></mfrac><mo>)</mo><mo>→</mo><mo>+</mo><mfrac><mi>τ</mi><mn>2</mn></mfrac></math> at any gap without ever underflowing <code>float32</code>.
+      </p>
+    </li>
+  </ol>
+</section>
+
+<!-- ===================================================================== -->
+<section id="audit">
+  <h2>7. Full Observation Column Audit: Not Just <code>permanent::TIMESTAMP</code></h2>
+  <p>
+    Auditing all 13 observation buffers across <code>managym/src/agent/</code> and <code>manabot/policy/prepare.py</code> shows that while the newest module (<code>decision_memory.py</code>) systematically normalizes every field, older buffers still pass raw integers, categorical enum IDs, and inconsistent scales into linear layers:
+  </p>
+
+  <table class="left-all">
+    <thead>
+      <tr>
+        <th>Buffer</th>
+        <th>Columns</th>
+        <th>Current input to network</th>
+        <th>Problem</th>
+      </tr>
+    </thead>
+    <tbody>
+      <tr class="highlight">
+        <td><code>permanents</code></td>
+        <td><code>35</code> (<code>timestamp</code>)</td>
+        <td>Raw rank <code>1..60+</code> (<code>prepare.py:565</code>)</td>
+        <td>Missing <code>÷ 128</code> (99% of numeric permanent L2 energy).</td>
+      </tr>
+      <tr>
+        <td><code>permanents</code></td>
+        <td><code>28</code> (<code>exhausted_abilities</code>), <code>29</code> (<code>once_each_turn_used</code>)</td>
+        <td>Raw ints <code>0, 1, 2…</code></td>
+        <td>Unscaled counts (unlike <code>÷ 10</code> on counters/firebending).</td>
+      </tr>
+      <tr class="highlight">
+        <td><code>actions</code></td>
+        <td><code>18</code> (<code>mode</code>), <code>19</code> (<code>ability</code>)</td>
+        <td>Raw <code>index + 1</code> (<code>0..2²⁴</code>) into <code>action_embedding</code></td>
+        <td>X-costs reuse <code>ChooseMode { mode: X }</code> (<code>X=12</code> puts <code>13.0</code> next to <code>{0,1}</code> bits); bitpacked modes are categorical.</td>
+      </tr>
+      <tr>
+        <td><code>stack</code> (v11)</td>
+        <td><code>6</code> (<code>ability</code>), <code>7</code> (<code>mode</code>)</td>
+        <td>Raw <code>index + 1</code> into <code>stack_embedding</code></td>
+        <td>Categorical selectors treated as linear magnitudes.</td>
+      </tr>
+      <tr>
+        <td><code>player</code></td>
+        <td><code>71</code> (<code>extra_turns</code>), <code>72</code> (<code>additional_combats</code>)</td>
+        <td>Raw ints <code>0, 1, 2…</code></td>
+        <td>Unscaled integers.</td>
+      </tr>
+      <tr class="highlight">
+        <td><code>relations</code></td>
+        <td>44 float cols into <code>ContinuationEncoder</code> (<code>prepare.py:585–610</code>)</td>
+        <td>Raw <code>decision</code> enum (<code>0..31</code>), <code>frame</code>/<code>parent</code> (<code>0..64</code>), <code>frame_kind</code> (<code>1..14</code>), raw <code>x</code> (<code>0..255</code>), raw mana (<code>cols 12..18</code>)</td>
+        <td>Enums passed as scalars + counts missing <code>÷ 10</code>, averaged into <code>shared_context</code> and added to <em>every</em> object &amp; action.</td>
+      </tr>
+      <tr class="peak">
+        <td><code>facts</code> &amp; <code>effects</code></td>
+        <td><code>duration</code> (<code>col 8</code>); program <code>cols 6..7</code></td>
+        <td><code>facts</code> checks only <code>d==1, 2</code>; <code>effects</code> passes <code>1..4</code> float; raw <code>[token_kind 1..9, ordinal 0..100+]</code></td>
+        <td>Durations <code>3</code> (<code>WhileYouControlSource</code>) &amp; <code>4</code> (<code>UntilYourNextTurn</code>) map to <code>[0,0]</code> (same as absent <code>0</code>) in <code>facts</code>!</td>
+      </tr>
+      <tr>
+        <td><code>known_library</code></td>
+        <td><code>prepare.py:673</code> + <code>_semantic_cards.py:173</code></td>
+        <td><code>(1 / position) / 60.0</code></td>
+        <td>Double-attenuated: known top card of library gets weight <code>0.0167</code>.</td>
+      </tr>
+      <tr>
+        <td><code>permanents</code> / <code>cards</code></td>
+        <td><code>power</code>, <code>toughness</code>, <code>damage</code> (<code>÷ 10</code>)</td>
+        <td><code>2/2 → 0.2</code>, <code>3/3 → 0.3</code></td>
+        <td><code>2/2 vs 3/3</code> is ~0.3% of numeric permanent energy alongside 6–8 binary flags.</td>
+      </tr>
+    </tbody>
+  </table>
+</section>
+
+<!-- ===================================================================== -->
+<section id="plan">
+  <h2>8. Spot Fix vs. Broader Architecture Pass (How Work Is Split)</h2>
+
+  <div class="callout sage">
+    <p><strong>Active Tasks in Loopflow:</strong></p>
+    <ul>
+      <li>
+        <strong><code>MTG-404</code> (Surgical v11 &amp; RL guardrails — running):</strong>
+        Declares column kinds in <code>checkpoint.py</code> / <code>prepare.py</code>, divides <code>permanent::TIMESTAMP ÷ 128</code>, fixes <code>fact</code> durations <code>1..4</code>, curbs <code>NameCandidateEncoder.public_definitions</code> step-0 dominance, restores <code>value_aggregation="masked_mean"</code> in <code>builders.py</code>, and adds a non-vanishing KL/τ floor against the reverse-KL trap.
+      </li>
+      <li>
+        <strong><code>e87584</code> (Clean model-architecture &amp; feature-prep pass — running, opened in Rex):</strong>
+        <ol style="margin-top:0.35rem; margin-bottom:0;">
+          <li><strong>Host feature preparation (<code>prepare.py</code>):</strong> Standardizes on <code>decision_memory.py</code>'s rule — no categorical codes as linear floats (one-hot/embeddings for <code>decision</code>, <code>frame_kind</code>, <code>duration</code>, <code>token_kind</code>, mode/ability selectors), <code>sign(v)·log1p(|v|)/10</code> for unbounded counts/X/mana, and stronger combat-stat representation.</li>
+          <li><strong>Per-stream <code>LayerNorm</code> + pre-norm attention (<code>policy.py</code>):</strong> Matches numeric projection and definition stream scales before summing and switches <code>GameObjectAttention</code> from post-norm to pre-norm so no feature stream can drown out another.</li>
+          <li><strong>Focus-conditioned action scoring (<code>_gather_informed_actions</code>):</strong> Modulates <code>action_embedding</code> multiplicatively by the focused object (<code>z_attacker</code>), not just the whole-board mean (<code>policy_film</code>), giving <code>declared=1 vs 0</code> an immediate gradient wrt creature stats from step 0.</li>
+        </ol>
+      </li>
+    </ul>
+  </div>
+</section>
+
+<footer>
+  Manabot checkout <code>/Users/jack/src/manabot.graphy</code> · Sources: <code>manabot/backends/torch/policy.py</code>, <code>manabot/backends/torch/rl.py</code>, <code>manabot/policy/prepare.py</code>, <code>docs/learning.md</code>, <code>scratch/attack-lock.md</code>, <code>scratch/attack-lock-probe/final.out</code>.
+</footer>
+
+<script>
+(function () {
+  const svg = document.getElementById("chart");
+  const tauSlider = document.getElementById("tauSlider");
+  const advSlider = document.getElementById("advSlider");
+  const tauVal = document.getElementById("tauVal");
+  const advVal = document.getElementById("advVal");
+  const eqGap = document.getElementById("eqGap");
+  const eqProb = document.getElementById("eqProb");
+  const eqDeclines = document.getElementById("eqDeclines");
+  const maxPull = document.getElementById("maxPull");
+  const presetBtns = document.querySelectorAll("#presets button");
+
+  const W = 740, H = 300;
+  const pad = { l: 58, r: 22, t: 22, b: 40 };
+  const pw = W - pad.l - pad.r;
+  const ph = H - pad.t - pad.b;
+  const maxX = 18.0;
+
+  function sigmoid(d) { return 1 / (1 + Math.exp(-d)); }
+
+  function render() {
+    const tau = Math.pow(10, parseFloat(tauSlider.value));
+    const adv = parseFloat(advSlider.value);
+
+    tauVal.textContent = tau.toFixed(4);
+    advVal.textContent = "+" + adv.toFixed(3);
+
+    let lo = 0, hi = 200;
+    for (let i = 0; i < 60; i++) {
+      const mid = 0.5 * (lo + hi);
+      if (tau * sigmoid(mid) * mid < adv) lo = mid; else hi = mid;
+    }
+    const dStar = 0.5 * (lo + hi);
+    const p1Star = sigmoid(dStar);
+    const p0Star = 1 - p1Star;
+    const declines = 1500 * p0Star;
+    const peakRev = 0.18394 * tau;
+
+    eqGap.textContent = dStar > 16.64 ? dStar.toFixed(1) + " (f32 lock)" : dStar.toFixed(2);
+    eqGap.style.color = dStar > 7.5 ? "var(--rust)" : "var(--ink)";
+    eqProb.textContent = (100 * p1Star).toFixed(p1Star > 0.999 ? 3 : 1) + "%";
+    eqDeclines.textContent = declines < 0.5 ? "0 (starved)" : declines.toFixed(1);
+    eqDeclines.style.color = declines < 1.0 ? "var(--rust)" : "var(--ink)";
+    maxPull.textContent = peakRev.toFixed(5);
+
+    const yMax = Math.max(0.032, Math.min(0.06, Math.max(0.5 * adv * 1.15, 0.52 * tau * 1.15)));
+    const sx = d => pad.l + (d / maxX) * pw;
+    const sy = y => pad.t + ph - Math.min(1.04, y / yMax) * ph;
+
+    let revPts = [], pushPts = [], fwdPts = [];
+    const N = 240;
+    for (let i = 0; i <= N; i++) {
+      const d = (i / N) * maxX;
+      const p1 = sigmoid(d);
+      const p0 = 1 - p1;
+      revPts.push(`${sx(d).toFixed(1)},${sy(tau * p1 * p0 * d).toFixed(1)}`);
+      pushPts.push(`${sx(d).toFixed(1)},${sy(p0 * adv).toFixed(1)}`);
+      fwdPts.push(`${sx(d).toFixed(1)},${sy(tau * (p1 - 0.5)).toFixed(1)}`);
+    }
+
+    let grid = "";
+    for (let d = 0; d <= 18; d += 2) {
+      const x = sx(d);
+      grid += `<line x1="${x}" y1="${pad.t}" x2="${x}" y2="${pad.t + ph}" stroke="#e3dbcd" stroke-width="1"/>`;
+      grid += `<text x="${x}" y="${H - 14}" text-anchor="middle" font-family="ui-monospace, monospace" font-size="11" fill="#5b5347">${d}</text>`;
+    }
+    grid += `<text x="${pad.l + pw / 2}" y="${H - 1}" text-anchor="middle" font-family="ui-monospace, monospace" font-size="11" fill="#5b5347">Attack logit gap Δ = z₁ − z₀</text>`;
+
+    for (let k = 0; k <= 4; k++) {
+      const val = (k / 4) * yMax;
+      const y = sy(val);
+      grid += `<line x1="${pad.l}" y1="${y}" x2="${pad.l + pw}" y2="${y}" stroke="#e3dbcd" stroke-width="1"/>`;
+      grid += `<text x="${pad.l - 7}" y="${y + 4}" text-anchor="end" font-family="ui-monospace, monospace" font-size="10.5" fill="#5b5347">${val.toFixed(3)}</text>`;
+    }
+
+    const xLock = sx(8.0);
+    const xF32 = sx(16.64);
+    const xPeak = sx(2.40);
+
+    let eqMarker = "";
+    if (dStar <= maxX) {
+      const cx = sx(dStar);
+      const p1 = sigmoid(dStar);
+      const cy = sy(tau * p1 * (1 - p1) * dStar);
+      eqMarker = `
+        <line x1="${cx}" y1="${pad.t}" x2="${cx}" y2="${pad.t + ph}" stroke="#1d1a16" stroke-width="1.2" stroke-dasharray="3,3"/>
+        <circle cx="${cx}" cy="${cy}" r="5" fill="#1d1a16" stroke="#faf7f1" stroke-width="1.5"/>
+        <text x="${Math.min(cx + 7, pad.l + pw - 78)}" y="${Math.max(pad.t + 14, cy - 8)}" font-family="ui-monospace, monospace" font-size="11" font-weight="700" fill="#1d1a16">Δ* = ${dStar.toFixed(2)}</text>
+      `;
+    } else {
+      eqMarker = `
+        <text x="${pad.l + pw - 10}" y="${pad.t + 36}" text-anchor="end" font-family="ui-monospace, monospace" font-size="11" font-weight="700" fill="#9e3b24">Δ* = ${dStar.toFixed(1)} → off-scale lock</text>
+      `;
+    }
+
+    svg.innerHTML = `
+      <rect x="${xLock}" y="${pad.t}" width="${pad.l + pw - xLock}" height="${ph}" fill="rgba(158, 59, 36, 0.06)"/>
+      <rect x="${xF32}" y="${pad.t}" width="${pad.l + pw - xF32}" height="${ph}" fill="rgba(158, 59, 36, 0.13)"/>
+      ${grid}
+      <line x1="${xPeak}" y1="${pad.t}" x2="${xPeak}" y2="${pad.t + ph}" stroke="#9a6514" stroke-width="1" stroke-dasharray="4,3"/>
+      <text x="${xPeak + 4}" y="${pad.t + 13}" font-family="ui-monospace, monospace" font-size="10" fill="#9a6514">KL peak (2.4)</text>
+
+      <line x1="${xLock}" y1="${pad.t}" x2="${xLock}" y2="${pad.t + ph}" stroke="#9e3b24" stroke-width="1" stroke-dasharray="2,3"/>
+      <text x="${xLock + 5}" y="${pad.t + 13}" font-family="ui-monospace, monospace" font-size="10" fill="#9e3b24">0 declines / batch (Δ &gt; 8)</text>
+
+      <line x1="${xF32}" y1="${pad.t}" x2="${xF32}" y2="${pad.t + ph}" stroke="#9e3b24" stroke-width="1.2"/>
+      <text x="${xF32 - 4}" y="${pad.t + ph - 8}" text-anchor="end" font-family="ui-monospace, monospace" font-size="10" fill="#9e3b24">f32 cliff (16.6)</text>
+
+      <polyline fill="none" stroke="#1f5c65" stroke-width="2" stroke-dasharray="6,4" points="${fwdPts.join(" ")}"/>
+      <polyline fill="none" stroke="#9a6514" stroke-width="2.2" points="${pushPts.join(" ")}"/>
+      <polyline fill="none" stroke="#9e3b24" stroke-width="2.6" points="${revPts.join(" ")}"/>
+
+      <line x1="${pad.l}" y1="${pad.t + ph}" x2="${pad.l + pw}" y2="${pad.t + ph}" stroke="#1d1a16" stroke-width="1.2"/>
+      <line x1="${pad.l}" y1="${pad.t}" x2="${pad.l}" y2="${pad.t + ph}" stroke="#1d1a16" stroke-width="1.2"/>
+      ${eqMarker}
+    `;
+  }
+
+  presetBtns.forEach(btn => {
+    btn.addEventListener("click", () => {
+      presetBtns.forEach(b => b.classList.remove("active"));
+      btn.classList.add("active");
+      tauSlider.value = Math.log10(parseFloat(btn.dataset.tau)).toFixed(3);
+      advSlider.value = btn.dataset.adv;
+      render();
+    });
+  });
+
+  tauSlider.addEventListener("input", () => {
+    presetBtns.forEach(b => b.classList.remove("active"));
+    render();
+  });
+  advSlider.addEventListener("input", () => {
+    presetBtns.forEach(b => b.classList.remove("active"));
+    render();
+  });
+
+  render();
+})();
+</script>
+
+</body>
+</html>

@@ -1,0 +1,56 @@
+== scratch/attack-lock-probe/ckpt/attack-lock-names-raw-u50
+ATK n=128 declared=127/128 (opp has creatures in 91)
+   base                         gap mean=  4.17 sd= 0.83 | delta mean=  0.00 sd= 0.00
+   opp creatures 0/1 tapped     gap mean=  4.16 sd= 0.83 | delta mean= -0.01 sd= 0.04
+   opp creatures 9/9 untapped   gap mean=  4.14 sd= 0.79 | delta mean= -0.04 sd= 0.15
+   my creatures 0/1             gap mean=  4.07 sd= 0.79 | delta mean= -0.11 sd= 0.23
+   my creatures 9/9             gap mean=  4.95 sd= 0.50 | delta mean=  0.78 sd= 0.57
+   base gap when opp has no creatures: mean=3.74 (n=37)
+BLK n=27 declared=24/27 (opp has creatures in 27)
+   base                         gap mean=  2.31 sd= 1.35 | delta mean=  0.00 sd= 0.00
+   opp creatures 0/1 tapped     gap mean=  2.57 sd= 1.33 | delta mean=  0.26 sd= 0.31
+   opp creatures 9/9 untapped   gap mean=  1.67 sd= 1.14 | delta mean= -0.64 sd= 0.43
+   my creatures 0/1             gap mean=  2.04 sd= 1.36 | delta mean= -0.28 sd= 0.28
+   my creatures 9/9             gap mean=  3.17 sd= 1.27 | delta mean=  0.85 sd= 0.66
+== scratch/attack-lock-probe/ckpt/attack-lock-names-raw-u100
+ATK n=150 declared=142/150 (opp has creatures in 100)
+   base                         gap mean=  2.92 sd= 1.12 | delta mean=  0.00 sd= 0.00
+   opp creatures 0/1 tapped     gap mean=  2.91 sd= 1.09 | delta mean= -0.01 sd= 0.17
+   opp creatures 9/9 untapped   gap mean=  3.04 sd= 1.28 | delta mean=  0.12 sd= 0.39
+   my creatures 0/1             gap mean=  2.46 sd= 0.87 | delta mean= -0.46 sd= 0.53
+   my creatures 9/9             gap mean=  4.82 sd= 0.87 | delta mean=  1.89 sd= 0.68
+   base gap when opp has no creatures: mean=2.74 (n=50)
+BLK n=27 declared=20/27 (opp has creatures in 27)
+   base                         gap mean=  1.64 sd= 2.37 | delta mean=  0.00 sd= 0.00
+   opp creatures 0/1 tapped     gap mean=  2.34 sd= 2.32 | delta mean=  0.70 sd= 0.68
+   opp creatures 9/9 untapped   gap mean=  0.16 sd= 1.81 | delta mean= -1.48 sd= 0.98
+   my creatures 0/1             gap mean=  1.03 sd= 2.00 | delta mean= -0.61 sd= 0.64
+   my creatures 9/9             gap mean=  3.61 sd= 2.23 | delta mean=  1.97 sd= 1.35
+== scratch/attack-lock-probe/ckpt/attack-lock-names-raw-u140
+ATK n=135 declared=130/135 (opp has creatures in 93)
+   base                         gap mean=  3.88 sd= 1.51 | delta mean=  0.00 sd= 0.00
+   opp creatures 0/1 tapped     gap mean=  4.07 sd= 1.49 | delta mean=  0.20 sd= 0.21
+   opp creatures 9/9 untapped   gap mean=  3.25 sd= 1.47 | delta mean= -0.63 sd= 0.64
+   my creatures 0/1             gap mean=  3.19 sd= 1.31 | delta mean= -0.68 sd= 0.95
+   my creatures 9/9             gap mean=  6.60 sd= 1.03 | delta mean=  2.73 sd= 1.09
+   base gap when opp has no creatures: mean=4.57 (n=42)
+BLK n=25 declared=15/25 (opp has creatures in 25)
+   base                         gap mean=  1.13 sd= 3.23 | delta mean=  0.00 sd= 0.00
+   opp creatures 0/1 tapped     gap mean=  1.74 sd= 3.16 | delta mean=  0.62 sd= 0.65
+   opp creatures 9/9 untapped   gap mean= -1.43 sd= 2.27 | delta mean= -2.56 sd= 1.54
+   my creatures 0/1             gap mean=  0.32 sd= 2.79 | delta mean= -0.80 sd= 0.86
+   my creatures 9/9             gap mean=  2.62 sd= 2.64 | delta mean=  1.49 sd= 2.32
+== /private/tmp/claude-501/-Users-jack-src-manabot-graphy/7a213edf-fd66-497a-b28f-510f9d28060f/scratchpad/probe/ckpt/attack-lock-timestamp-raw-u140
+ATK n=157 declared=151/157 (opp has creatures in 130)
+   base                         gap mean=  3.10 sd= 1.17 | delta mean=  0.00 sd= 0.00
+   opp creatures 0/1 tapped     gap mean=  3.15 sd= 1.15 | delta mean=  0.05 sd= 0.09
+   opp creatures 9/9 untapped   gap mean=  2.99 sd= 1.24 | delta mean= -0.11 sd= 0.25
+   my creatures 0/1             gap mean=  2.96 sd= 1.21 | delta mean= -0.15 sd= 0.21
+   my creatures 9/9             gap mean=  3.76 sd= 1.05 | delta mean=  0.65 sd= 0.46
+   base gap when opp has no creatures: mean=3.83 (n=27)
+BLK n=37 declared=16/37 (opp has creatures in 37)
+   base                         gap mean= -0.39 sd= 2.60 | delta mean=  0.00 sd= 0.00
+   opp creatures 0/1 tapped     gap mean= -0.28 sd= 2.56 | delta mean=  0.11 sd= 0.29
+   opp creatures 9/9 untapped   gap mean= -1.12 sd= 2.47 | delta mean= -0.73 sd= 0.61
+   my creatures 0/1             gap mean= -0.19 sd= 2.58 | delta mean=  0.20 sd= 0.30
+   my creatures 9/9             gap mean= -0.21 sd= 2.27 | delta mean=  0.18 sd= 0.83

@@ -1,0 +1,467 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Damped policy learning</title>
+<style>
+:root{
+  --bg:#f6f3ec;--panel:#fffdf8;--ink:#23201b;--muted:#6d665a;--line:#ddd5c5;
+  --a:#a6532a;--b:#2f6f8f;--c:#5d7a2e;--d:#8a4f9e;--warn:#b3261e;--soft:#efe9dc;
+}
+@media (prefers-color-scheme: dark){
+  :root:not([data-theme="light"]){
+    --bg:#191714;--panel:#211e1a;--ink:#ece6d9;--muted:#a59c8c;--line:#3a352d;
+    --a:#e08a5b;--b:#6fb3d6;--c:#a3c468;--d:#c79bdc;--warn:#f2796f;--soft:#2a2620;
+  }
+}
+*{box-sizing:border-box}
+body{margin:0;background:var(--bg);color:var(--ink);font:16px/1.6 Georgia,"Iowan Old Style",serif}
+.wrap{display:grid;grid-template-columns:220px minmax(0,780px);gap:40px;max-width:1080px;margin:0 auto;padding:32px 16px 96px}
+nav{position:sticky;top:24px;align-self:start;font:13px/1.5 system-ui,sans-serif}
+nav a{display:block;color:var(--muted);text-decoration:none;padding:3px 0 3px 10px;border-left:2px solid var(--line)}
+nav a:hover{color:var(--ink);border-color:var(--a)}
+nav b{display:block;margin-bottom:8px;color:var(--ink)}
+h1{font-size:34px;line-height:1.15;margin:0 0 8px}
+h2{font-size:24px;margin:56px 0 8px;padding-top:8px;border-top:1px solid var(--line)}
+h3{font-size:18px;margin:28px 0 6px}
+p,li{max-width:68ch}
+.lede{font-size:18px;color:var(--muted)}
+code,.m{font:14px/1.4 ui-monospace,Menlo,monospace}
+code{background:var(--soft);padding:1px 4px;border-radius:3px}
+.eq{font:16px/1.7 ui-monospace,Menlo,monospace;background:var(--panel);border:1px solid var(--line);border-radius:6px;padding:12px 14px;margin:14px 0;overflow-x:auto}
+.card{background:var(--panel);border:1px solid var(--line);border-radius:8px;padding:16px;margin:18px 0}
+.card h4{margin:0 0 10px;font:600 13px system-ui,sans-serif;letter-spacing:.06em;text-transform:uppercase;color:var(--muted)}
+.ctl{display:grid;grid-template-columns:minmax(150px,230px) 1fr 76px;gap:10px;align-items:center;font:13px system-ui,sans-serif;margin:6px 0}
+.ctl output{font:13px ui-monospace,Menlo,monospace;text-align:right}
+input[type=range]{width:100%;accent-color:var(--a)}
+.btns{display:flex;flex-wrap:wrap;gap:6px;margin:8px 0}
+button{font:13px system-ui,sans-serif;background:var(--soft);color:var(--ink);border:1px solid var(--line);border-radius:5px;padding:5px 10px;cursor:pointer}
+button:hover,button.on{border-color:var(--a);color:var(--a)}
+table{border-collapse:collapse;width:100%;font:14px system-ui,sans-serif;margin:12px 0}
+th,td{border-bottom:1px solid var(--line);padding:6px 8px;text-align:left;vertical-align:top}
+th{color:var(--muted);font-weight:600}
+td.n,th.n{text-align:right;font-family:ui-monospace,Menlo,monospace}
+.stats{display:grid;grid-template-columns:repeat(auto-fit,minmax(130px,1fr));gap:10px;margin-top:12px}
+.stat{background:var(--soft);border-radius:6px;padding:8px 10px;font:12px system-ui,sans-serif;color:var(--muted)}
+.stat b{display:block;font:600 18px ui-monospace,Menlo,monospace;color:var(--ink)}
+.note{border-left:3px solid var(--a);padding:6px 12px;background:var(--soft);margin:14px 0;font-size:15px}
+.warnnote{border-left-color:var(--warn)}
+svg{width:100%;height:auto;display:block}
+svg text{font:11px system-ui,sans-serif;fill:var(--muted)}
+.legend{display:flex;flex-wrap:wrap;gap:14px;font:12px system-ui,sans-serif;color:var(--muted);margin-top:6px}
+.legend i{display:inline-block;width:14px;height:3px;margin-right:5px;vertical-align:middle}
+.kept{color:var(--c);font-weight:600}
+.steps{display:grid;grid-template-columns:repeat(4,1fr);gap:8px}
+.step{border:1px solid var(--line);border-radius:6px;padding:10px;background:var(--panel);cursor:pointer;font:13px system-ui,sans-serif}
+.step.on{border-color:var(--a);box-shadow:inset 0 3px 0 var(--a)}
+.step b{display:block;font-size:14px;color:var(--ink)}
+@media (max-width:820px){.wrap{grid-template-columns:1fr}nav{position:static}.steps{grid-template-columns:1fr 1fr}.ctl{grid-template-columns:1fr 70px}.ctl input{grid-column:1/-1}}
+</style>
+</head>
+<body>
+<div class="wrap">
+<nav>
+  <b>Damped policy learning</b>
+  <a href="#why">1. Why damp at all</a>
+  <a href="#loop">2. One iteration</a>
+  <a href="#credit">3. Credit and the filter</a>
+  <a href="#loss">4. The three-term loss</a>
+  <a href="#magnet">5. The magnet as a spring</a>
+  <a href="#sched">6. Schedules</a>
+  <a href="#theory">7. Mirror descent and the paper</a>
+  <a href="#ours">8. Ataraxos and our version</a>
+  <a href="#attack">9. The attack decision</a>
+  <a href="#race">10. The race that locks</a>
+  <a href="#evidence">11. What we measured</a>
+  <a href="#fixes">12. Fixes and what is open</a>
+</nav>
+<main>
+<h1>Damped policy learning, and how it let self-play lock into always attacking</h1>
+<p class="lede">A working lecture on the update rule manabot trains with: what each piece does, where it comes from, how our version differs from the source, and why one of its terms sat at the centre of the attack-lock investigation. Every chart is live; move the sliders.</p>
+<div class="note">Sources: <code>docs/learning.md</code>, <code>manabot/backends/torch/rl.py</code> (<code>damped_policy_loss</code>), <code>manabot/training/learning.py</code> (<code>DampedPolicyLearning</code>) and the measurements in <code>scratch/attack-lock.md</code>. Statements about the Ataraxos paper are as recorded in our own fidelity table; that paper was not re-read for this page. Section 7 draws on the magnetic mirror descent paper (arXiv 2206.05825): main text and the appendix passages on schedules.</div>
+
+<h2 id="why">1. Why damp at all</h2>
+<p>Plain policy gradient asks one question of every decision: did things go better than expected after this action? If yes, make the action more likely. In a single-player task that climbs steadily. In two-player self-play it has two bad habits.</p>
+<ul>
+<li><b>It overreacts.</b> A handful of lucky games can swing the policy far in one update, and the next batch is then played by a different opponent, so the evidence that caused the swing no longer applies.</li>
+<li><b>It collapses.</b> Once an action's probability is near zero it is no longer sampled, so nothing is learned about it again. A self-play pair can agree on a strategy that is only good against itself.</li>
+</ul>
+<p>"Damped" learning adds brakes. The update still follows the advantage, but three things hold it back: a clip on how far one action's probability may move, a penalty for moving the whole distribution away from the policy that played the batch, and a standing pull toward a fixed, deliberately bland reference policy called the <b>magnet</b>. The last comes from magnetic mirror descent, a method built for two-player zero-sum games; Ataraxos is the system whose combination of these pieces we follow.</p>
+
+<h2 id="loop">2. One iteration</h2>
+<p>An iteration is one collect-and-learn cycle. Click a step.</p>
+<div class="steps" id="steps"></div>
+<div class="card" id="stepbody"></div>
+
+<h2 id="credit">3. Credit and the filter</h2>
+<p>The only reward is the result: +1 for a win, −1 for a loss, on the last decision of a game. Credit is spread backwards with generalized advantage estimation, with no discounting:</p>
+<div class="eq">δ<sub>t</sub> = r<sub>t</sub> + V<sub>t+1</sub> − V<sub>t</sub> &nbsp;&nbsp;&nbsp; A<sub>t</sub> = δ<sub>t</sub> + λ · A<sub>t+1</sub></div>
+<p>λ sets how far back a surprise travels. At λ = 0 each decision is judged only by how the value estimate moved on the next decision. At λ = 1 every decision in a lost game shares the whole loss. Advantages use λ = 0.5.</p>
+<p>The table is the last five decisions of a real lost game from <code>docs/learning.md</code>. The filter then keeps only rows whose |advantage| reaches the batch's 0.75 quantile (and at least 0.01), about a quarter of all rows.</p>
+<div class="card">
+<h4>Credit on a lost game</h4>
+<div class="ctl"><label>λ for advantages</label><input type="range" id="lam" min="0" max="1" step="0.05" value="0.5"><output id="lamv"></output></div>
+<div class="ctl"><label>Filter cut-off on |A| (this batch's 0.75 quantile)</label><input type="range" id="cut" min="0.01" max="0.6" step="0.01" value="0.1"><output id="cutv"></output></div>
+<table id="gae"></table>
+<div id="gaebars"></div>
+</div>
+<p>Two consequences matter later. Advantages are never normalized, so they stay in outcome units and a number like +0.045 means "4.5 points of win-minus-loss". And a dropped row leaves the policy loss entirely, including its pull toward the magnet: quiet decisions get no regularization at all.</p>
+
+<h2 id="loss">4. The three-term loss</h2>
+<p>For each retained row, with <i>r</i> the ratio of the current probability of the chosen action to its probability when the batch was played:</p>
+<div class="eq">L = −min( r·A , clip(r, 0.8, 1.2)·A ) &nbsp;+&nbsp; 0.1 · KL(π ‖ π<sub>behavior</sub>) &nbsp;+&nbsp; τ · KL(π ‖ π<sub>magnet</sub>)</div>
+<table>
+<tr><th>Term</th><th>Job</th><th>Acts on</th></tr>
+<tr><td>Clipped ratio</td><td>Follow the advantage, and stop once the chosen action has moved 20%</td><td>The chosen action only</td></tr>
+<tr><td>KL to behavior</td><td>Limit how far one iteration moves the whole distribution</td><td>Every legal action</td></tr>
+<tr><td>KL to magnet</td><td>Keep a standing pull toward a fixed reference, with weight τ that decays</td><td>Every legal action</td></tr>
+</table>
+<p>Below is one two-action decision, attack or decline. The curve is the loss as a function of the attack gap Δ (attack logit minus decline logit); the dot is where the policy currently sits; gradient descent rolls it downhill.</p>
+<div class="card">
+<h4>One row's loss</h4>
+<div class="btns"><button id="actA" class="on">Sampled: attack</button><button id="actD">Sampled: decline</button></div>
+<div class="ctl"><label>Advantage of the sampled action</label><input type="range" id="lA" min="-0.5" max="0.5" step="0.01" value="0.2"><output id="lAv"></output></div>
+<div class="ctl"><label>Behavior gap (when the batch was played)</label><input type="range" id="lB" min="-4" max="8" step="0.1" value="1"><output id="lBv"></output></div>
+<div class="ctl"><label>Current gap Δ</label><input type="range" id="lD" min="-4" max="8" step="0.05" value="1"><output id="lDv"></output></div>
+<div class="ctl"><label>τ (magnet weight)</label><input type="range" id="lT" min="0" max="0.3" step="0.002" value="0.05"><output id="lTv"></output></div>
+<div id="losschart"></div>
+<div class="legend"><span><i style="background:var(--ink)"></i>Total</span><span><i style="background:var(--a)"></i>Clipped ratio</span><span><i style="background:var(--b)"></i>0.1·KL to behavior</span><span><i style="background:var(--c)"></i>τ·KL to magnet</span></div>
+<div class="stats" id="lossstats"></div>
+</div>
+<p>Try a positive advantage with the behavior gap at 1: the clipped-ratio line flattens once the ratio reaches 1.2, so within one batch the policy can only move a short way. That is the damping. Then raise the behavior gap to 6 and watch the green magnet curve: it barely slopes any more. Section 5 is about that flat part.</p>
+
+<h2 id="magnet">5. The magnet as a spring, and why it is called "reverse" KL</h2>
+<p>The magnet is built per decision from the legal actions: every action type present gets equal mass, split evenly inside the type. For an attack decision there are two offers of the same type, so the magnet is 50/50.</p>
+<p>KL divergence is not symmetric, and the order of its arguments decides how it behaves far from the reference.</p>
+<div class="eq">reverse: KL(π ‖ q) = Σ π(a) · ln( π(a) / q(a) ) &nbsp;&nbsp;&nbsp; forward: KL(q ‖ π) = Σ q(a) · ln( q(a) / π(a) )</div>
+<p>In the reverse form, which is what we use, each action's penalty is weighted by the policy's own probability of that action. An action the policy has almost abandoned contributes almost nothing. So the penalty saturates: for two actions it can never exceed ln 2 ≈ 0.69, however extreme the policy gets. The forward form weights by the reference, so abandoning an action costs without limit.</p>
+<p>The <b>restoring force</b> is the gradient of that penalty with respect to the gap, the strength of the pull back toward 50/50:</p>
+<div class="eq">reverse pull = τ · π<sub>attack</sub> · π<sub>decline</sub> · Δ &nbsp;&nbsp;&nbsp;&nbsp; forward pull = τ · ( π<sub>attack</sub> − ½ )</div>
+<div class="card">
+<h4>Penalty and pull versus the gap (τ = 1)</h4>
+<div id="klchart"></div>
+<div class="legend"><span><i style="background:var(--c)"></i>Reverse KL pull</span><span><i style="background:var(--d)"></i>Forward KL pull</span><span><i style="background:var(--muted)"></i>Reverse KL penalty (dashed)</span></div>
+<div class="ctl"><label>Gap Δ</label><input type="range" id="kD" min="0" max="14" step="0.1" value="1.5"><output id="kDv"></output></div>
+<div class="stats" id="klstats"></div>
+</div>
+<p>Near zero both behave like the same spring: pull ≈ τΔ/4. The reverse pull peaks at a gap of about 1.5 (82% attack) and then fades roughly as Δ·e<sup>−Δ</sup>. By a gap of 10 it is about 500 times weaker than at its peak. The forward pull levels off at τ/2 and never fades.</p>
+<div class="note">A standard entropy bonus has the same shape. For two actions, entropy = ln 2 − KL(π ‖ uniform), so an entropy-regularized trainer feels exactly the reverse-KL pull. This is why an independent trainer on the same engine can show the same lock.</div>
+
+<h2 id="sched">6. Schedules</h2>
+<p>Both step sizes depend on a position <i>i</i>:</p>
+<div class="eq">lr<sub>i</sub> = clip( 0.5 / i<sup>1.1</sup> , 5·10<sup>−6</sup> , 10<sup>−4</sup> ) &nbsp;&nbsp;&nbsp; τ<sub>i</sub> = 0.05 / i<sup>0.3</sup></div>
+<p>By default <i>i</i> is the update number. A recipe may instead declare a horizon <i>S</i> and map its updates onto a 10,000-step reference curve: <i>i</i> = 1 + 9,999·(u − 1)/(S − 1). A short run then travels the whole curve, which also means τ falls much faster per update.</p>
+<div class="card">
+<h4>Magnet weight over a run</h4>
+<div class="ctl"><label>Declared horizon S (updates)</label><input type="range" id="sS" min="200" max="10000" step="50" value="500"><output id="sSv"></output></div>
+<div class="ctl"><label>Read τ at update</label><input type="range" id="sU" min="1" max="1000" step="1" value="50"><output id="sUv"></output></div>
+<div id="schedchart"></div>
+<div class="legend"><span><i style="background:var(--b)"></i>No schedule (Elemental runs)</span><span><i style="background:var(--a)"></i>Compressed onto horizon S</span></div>
+<div class="stats" id="schedstats"></div>
+</div>
+<p>The last tile previews section 9: for a decision with a steady advantage Ā for one action, the policy settles near a gap of Ā/τ. Halving τ doubles that gap. The TLA runs used horizons of 2,474 and 500.</p>
+
+<h2 id="theory">7. Where this comes from: mirror descent, the Bregman divergence and the 2022 paper</h2>
+<p>The magnet and the choice of reverse KL come from one paper: Sokota and co-authors, "A Unified Approach to Reinforcement Learning, Quantal Response Equilibria, and Two-Player Zero-Sum Games" (arXiv 2206.05825), which introduces <b>magnetic mirror descent</b>. This section follows its argument. Statements marked "our reading" are not in the paper.</p>
+
+<h3>The Bregman divergence</h3>
+<p>Gradient descent takes a step and, implicitly, pays for the length of that step in ordinary squared distance. Mirror descent lets you choose a different notion of distance, one suited to the space you are moving in. You choose it by picking a convex function ψ, the <b>mirror map</b>. The distance it induces is the Bregman divergence:</p>
+<div class="eq">B<sub>ψ</sub>(x ; y) = ψ(x) − ψ(y) − ⟨∇ψ(y), x − y⟩</div>
+<p>In words: draw the tangent to ψ at y, follow it to x, and measure how far ψ itself sits above that tangent. It is zero when x = y, positive otherwise because ψ is convex, and generally not symmetric: the tangent is drawn at the second argument.</p>
+<div class="card">
+<h4>The gap between a convex function and its tangent</h4>
+<div class="btns"><button id="bE">ψ = ½x² (Euclidean)</button><button id="bH" class="on">ψ = negative entropy (two actions)</button></div>
+<div class="ctl"><label>x (the new point; for entropy, P(attack))</label><input type="range" id="bx" min="0.01" max="0.99" step="0.01" value="0.9"><output id="bxv"></output></div>
+<div class="ctl"><label>y (where the tangent is drawn)</label><input type="range" id="by" min="0.01" max="0.99" step="0.01" value="0.5"><output id="byv"></output></div>
+<div id="bregchart"></div>
+<div class="legend"><span><i style="background:var(--ink)"></i>ψ</span><span><i style="background:var(--b)"></i>Tangent at y</span><span><i style="background:var(--a)"></i>B(x ; y)</span></div>
+<div class="stats" id="bregstats"></div>
+</div>
+<p>Two mirror maps matter here.</p>
+<ul>
+<li><b>ψ = ½‖x‖².</b> The divergence is ½‖x − y‖², symmetric, and mirror descent is plain gradient descent.</li>
+<li><b>ψ = negative entropy, Σ p ln p.</b> The divergence is exactly KL(x ‖ y), with the moving point first. Mirror descent with this map multiplies probabilities instead of adding to them, so they stay positive and sum to one without any projection.</li>
+</ul>
+<p>Switch the chart to entropy, put y at 0.5 and slide x toward 1. The curve flattens into a finite value at the edge: the divergence from uniform can never exceed ln 2. That bounded shape is the saturating penalty of section 5, seen from its source.</p>
+
+<h3>Magnetic mirror descent</h3>
+<p>Each step maximizes three things at once: the expected action value, closeness to a fixed magnet ρ, and closeness to the previous policy.</p>
+<div class="eq">π<sub>t+1</sub> = argmax<sub>π</sub> &nbsp; E<sub>a∼π</sub> q<sub>t</sub>(a) &nbsp;−&nbsp; α · KL(π ‖ ρ) &nbsp;−&nbsp; (1/η) · KL(π ‖ π<sub>t</sub>)</div>
+<p>α is the regularization temperature (our τ) and η the step size. For a discrete choice the solution has a closed form, a geometric blend of the old policy, the magnet and the exponentiated values:</p>
+<div class="eq">π<sub>t+1</sub> ∝ [ π<sub>t</sub> · ρ<sup>αη</sup> · e<sup>η·q</sup> ]<sup>1/(1+αη)</sup></div>
+<p>Our loss is the deep-learning form of the same thing: the clipped ratio stands in for E[q], the 0.1·KL to behavior for the 1/η term, and τ·KL to the magnet for the α term.</p>
+
+<h3>Why reverse KL</h3>
+<p>The paper does not argue for the direction; it is forced by the construction.</p>
+<ul>
+<li><b>It is the Bregman divergence of the mirror map.</b> Both penalties are B<sub>ψ</sub> with the policy as the first argument. With negative entropy that is KL(π ‖ ·).</li>
+<li><b>The proof needs it.</b> The convergence theorem assumes the regularizer is "1-strongly convex relative to ψ". A Bregman divergence of ψ satisfies this automatically. Forward KL does not (our reading: its curvature drops below entropy's wherever π exceeds ρ), and the paper never analyses it.</li>
+<li><b>It gives the closed form above</b>, and with a uniform magnet it equals an entropy bonus, so the fixed point is a quantal response equilibrium, a softened Nash equilibrium.</li>
+</ul>
+<p>In its deep experiments the paper's only stated change to PPO is "changing the adaptive forward KL regularization to a constant reverse KL regularization". Its related-work appendix notes that others found the two directions performed similarly in single-agent MuJoCo.</p>
+
+<h3>What is proven</h3>
+<p>With constant α and η, and η ≤ α/L² (L measures how sharply payoffs change with the policy), the iterates converge linearly to the regularized equilibrium:</p>
+<div class="eq">B<sub>ψ</sub>(z* ; z<sub>t+1</sub>) ≤ ( 1 / (1 + ηα) )<sup>t</sup> · B<sub>ψ</sub>(z* ; z<sub>1</sub>)</div>
+<p>Three things follow, and each matters for the lock.</p>
+<ul>
+<li><b>α &gt; 0 is necessary.</b> With no magnet the method is plain simultaneous gradient play, which the paper notes is "known to diverge or cycle for any positive stepsize". The magnet is what makes self-play settle.</li>
+<li><b>It converges to the regularized equilibrium, not to Nash.</b> On a two-action choice that equilibrium is a gap of ΔQ/α. Our "gap ≈ advantage ÷ τ" is the method doing what it was designed to do.</li>
+<li><b>The guarantee assumes exact values for every action.</b> Nothing in it says a rarely chosen action stays sampled, which is where our trouble was.</li>
+</ul>
+<div class="card">
+<h4>Self-play on a 2×2 zero-sum game (exact closed-form updates)</h4>
+<div class="btns" id="mmode"><button data-m="0" class="on">Constant α</button><button data-m="1">Annealed α ∝ 1/√t</button><button data-m="2">Moving magnet</button></div>
+<div class="ctl"><label>α (magnet weight)</label><input type="range" id="mA" min="0" max="2" step="0.02" value="0.5"><output id="mAv"></output></div>
+<div class="ctl"><label>η (step size)</label><input type="range" id="mE" min="0.01" max="0.5" step="0.01" value="0.1"><output id="mEv"></output></div>
+<div id="mmdchart"></div>
+<div class="legend"><span><i style="background:var(--a)"></i>Row player, P(first action)</span><span><i style="background:var(--b)"></i>Column player, P(first action)</span><span><i style="background:var(--muted)"></i>Nash equilibrium (0.4 for both)</span></div>
+<div class="stats" id="mmdstats"></div>
+</div>
+<p>Set α to 0: the two players chase each other in a widening cycle. Any α above 0 makes them settle, but at a point pulled toward 50/50, away from the Nash value of 0.4. Larger α settles faster and further from Nash. The other two modes are the paper's two ways to close that distance. In this small game the moving magnet settles on 0.4 at any α; annealing gets there only if α starts large enough (try α = 2, η = 0.3) and otherwise is still swinging after 600 iterations, a small picture of how much an annealing schedule depends on tuning.</p>
+
+<h3>The schedules</h3>
+<p>To reach Nash the paper tries two things, both presented as experiments. It lists "convergence with annealing regularization" and "convergence with moving magnets" as future work.</p>
+<table>
+<tr><th>Approach</th><th>What the paper used</th></tr>
+<tr><td>Anneal α, full-feedback Diplomacy</td><td>η = 1/10, α<sub>t</sub> = 1/(5√t)</td></tr>
+<tr><td>Anneal α and η, deep self-play (Dark Hex, Phantom Tic-Tac-Toe)</td><td>η<sub>t</sub> = α<sub>t</sub> = 0.05·√(10 million / t), t in environment steps; described as tuned</td></tr>
+<tr><td>Moving magnet</td><td>α = 1, η = 0.1 constant; the magnet trails the policy at rate 0.05. Reported as possibly "a much faster rate" than annealing</td></tr>
+</table>
+<p>The step size shrinks along with α in the annealed runs, which fits the theorem's η ≤ α/L² condition. Why 1/√t in particular is not derived.</p>
+<div class="note">Compare with section 6. In the paper's deep schedule α <i>ends</i> at 0.05 after ten million steps and is larger the whole way there. Ours, taken from Ataraxos, <i>starts</i> at 0.05 and falls. Reward units and batch structure differ, so the numbers are not directly comparable, but it is a reason to check whether our τ is simply small for runs of a few hundred updates.</div>
+<p>The moving magnet is also worth noting for our problem: it needs no decay schedule, so the question "when is it safe to lower τ" does not arise. It does not by itself keep a rare action sampled, though, since the magnet follows the policy into the corner.</p>
+
+<h2 id="ours">8. Ataraxos and our version</h2>
+<p>Our fidelity table in <code>docs/learning.md</code> records what is taken unchanged and what is adapted.</p>
+<table>
+<tr><th>Piece</th><th>As recorded from the source</th><th>In manabot</th></tr>
+<tr><td>Policy loss</td><td>Clipped surrogate plus both reverse KLs (S3.4, eq. 6)</td><td>Same loss; clip 0.2, behavior KL 0.1</td></tr>
+<tr><td>Magnet</td><td>Uniform over piece-then-move groups</td><td>Uniform over Magic action types, then over offers of a type</td></tr>
+<tr><td>Advantage</td><td>GAE, γ = 1, λ = 0.5</td><td>Same, with a step being one decision by the same seat</td></tr>
+<tr><td>Value</td><td>Categorical loss/draw/win, λ = 0.8 targets</td><td>Same; scalar head kept as an ablation</td></tr>
+<tr><td>Filter</td><td>Keep |A| at the 0.75 quantile and above 0.01</td><td>Same; ties kept</td></tr>
+<tr><td>Schedules</td><td>lr 0.5/i<sup>1.1</sup> clipped, τ 0.05/i<sup>0.3</sup></td><td>Same curves; optional compression onto a declared horizon</td></tr>
+<tr><td>Batch use</td><td>One epoch, no shuffle</td><td>Same</td></tr>
+<tr><td>Averaging</td><td>EMA 0.999 of weights</td><td>Same; the EMA is the evaluation output</td></tr>
+<tr><td>Network</td><td>8 layers, width 384, pre-normalized attention</td><td>2 layers, width 64, post-normalized attention at the time of the lock</td></tr>
+<tr><td>Not implemented</td><td>Learned setup, belief model, search</td><td>Outside this trainer</td></tr>
+</table>
+<p>Three of these differences bear on the lock.</p>
+<ul>
+<li><b>Scale.</b> The τ schedule was written for runs of many thousands of iterations by a much larger network. Our runs spend their first few hundred updates with a tiny network that cannot yet read the board, while τ is already falling.</li>
+<li><b>Horizon compression</b> is ours. It makes τ fall faster still in short runs.</li>
+<li><b>Binary decisions.</b> Magic has many two-offer decisions (attack with this creature or not). On those the magnet is a plain coin flip and the reverse-KL pull has the fading shape of section 5, with nothing else to keep the rare option alive.</li>
+</ul>
+
+<h2 id="attack">9. The attack decision as a balance of forces</h2>
+<p>Take one attack decision and suppose attacking is better by ΔQ in outcome units. Averaged over sampled actions, the policy-gradient push on the gap is π<sub>attack</sub>·π<sub>decline</sub>·ΔQ. The magnet pulls back with τ·π<sub>attack</sub>·π<sub>decline</sub>·Δ. They balance at:</p>
+<div class="eq">Δ* = ΔQ / τ</div>
+<p>The KL sweep measured this directly: gap × τ-multiplier stayed between 5 and 7 across a thousandfold range of τ. So τ sets the level the attack rate settles at.</p>
+<p>Notice both forces carry the same factor π<sub>attack</sub>·π<sub>decline</sub>. It cancels in the balance point, but it does not cancel in the <i>speed</i>. Every gradient leaving this decision, in either direction, is scaled by it. At a gap of 8 that factor is 0.0003: the decision has almost stopped listening.</p>
+<div class="card">
+<h4>Force balance on one attack decision</h4>
+<div class="btns" id="presets"></div>
+<div class="ctl"><label>τ</label><input type="range" id="fT" min="0.002" max="0.08" step="0.0005" value="0.0155"><output id="fTv"></output></div>
+<div class="ctl"><label>Advantage of attacking, ΔQ</label><input type="range" id="fQ" min="0" max="0.2" step="0.005" value="0.045"><output id="fQv"></output></div>
+<div class="ctl"><label>Forward-KL floor ε (0 = off)</label><input type="range" id="fE" min="0" max="0.02" step="0.0005" value="0"><output id="fEv"></output></div>
+<div id="forcechart"></div>
+<div class="legend"><span><i style="background:var(--a)"></i>Push toward attacking</span><span><i style="background:var(--c)"></i>Reverse-KL pull</span><span><i style="background:var(--d)"></i>Pull with the floor added</span></div>
+<div class="stats" id="forcestats"></div>
+</div>
+<p>Set τ to the TLA values and the balance point slides out to where the curves are both flat against the axis. The policy does get there, slowly, and once there almost nothing can move it: with 1,500 attack offers in a batch, declines are sampled a handful of times or not at all. Add the floor and the pull stays visible at any gap.</p>
+
+<h2 id="race">10. The race that locks</h2>
+<p>A high average attack rate is not itself a failure; attacking usually is right early in self-play. The failure is never learning <i>when not to</i>. That needs the network to tell a good attack from a bad one, which depends on how quickly it can read creature stats from its input.</p>
+<p>The toy below has two kinds of board: one where attacking is right and one where it is wrong. The policy has a shared bias (attack in general) and one feature that separates the boards. "Reading speed" is how fast that feature can be learned relative to the bias. It stands in for the input problems found in the investigation: a raw timestamp column and a unit-variance per-name vector that swamped power and toughness in each creature's token.</p>
+<div class="card">
+<h4>Toy model: bias versus board reading</h4>
+<div class="ctl"><label>Reading speed (1 = as fast as the bias)</label><input type="range" id="rS" min="0.01" max="1" step="0.01" value="0.02"><output id="rSv"></output></div>
+<div class="ctl"><label>τ multiplier</label><input type="range" id="rM" min="0.2" max="8" step="0.1" value="1"><output id="rMv"></output></div>
+<div class="ctl"><label>Share of boards where attacking is wrong</label><input type="range" id="rP" min="0.05" max="0.5" step="0.05" value="0.3"><output id="rPv"></output></div>
+<div class="ctl"><label>Forward-KL floor ε</label><input type="range" id="rE" min="0" max="0.02" step="0.001" value="0"><output id="rEv"></output></div>
+<div class="btns"><button data-r="0.02,1,0">Slow reading (locks)</button><button data-r="0.3,1,0">Fast reading (escapes)</button><button data-r="0.02,4,0">Slow reading, τ×4</button><button data-r="0.02,1,0.01">Slow reading, floor</button></div>
+<div id="racechart"></div>
+<div class="legend"><span><i style="background:var(--c)"></i>Gap on boards where attacking is right</span><span><i style="background:var(--warn)"></i>Gap on boards where attacking is wrong</span><span><i style="background:var(--muted)"></i>Declines sampled per 1,500 offers (right axis)</span></div>
+<div class="stats" id="racestats"></div>
+</div>
+<div class="note warnnote">This is an illustration, not a fit. It assumes the +0.045 average advantage measured on retained attack rows persists as a constant push, uses plain gradient steps where training uses Adam, and has a perfect critic for the board-specific part. It shows the mechanism's shape; it predicts no numbers.</div>
+<p>With slow reading both lines rise together: the policy attacks on bad boards too, and sampled declines dwindle. With fast reading the red line turns negative within a few dozen updates, while declines are still plentiful. Raising τ or adding the floor keeps declines sampled, which buys time, but with slow reading the red line still takes hundreds of updates to come down. That matches the runs: more KL alone prevented the lock without teaching the policy when to attack.</p>
+
+<h2 id="evidence">11. What we measured</h2>
+<h3>τ sets the level</h3>
+<div class="card"><h4>KL sweep, 60 updates (×2 at update 140)</h4><div id="sweepchart"></div>
+<div class="legend"><span><i style="background:var(--a)"></i>Measured attack gap</span><span><i style="background:var(--muted)"></i>6 ÷ multiplier</span></div></div>
+<h3>The input sets whether the board is read</h3>
+<p>Each bar is how much the attack gap moves at update 140 when the attacker's own creatures are edited to 9/9. A policy that reads the board should attack more readily with 9/9s.</p>
+<div class="card"><h4>Shift in attack gap, own creatures made 9/9 (seed 41901, default τ)</h4><div id="armchart"></div></div>
+<table>
+<tr><th>Arm at update 140</th><th class="n">Attack gap</th><th class="n">Own 9/9</th><th class="n">Opponent's 9/9</th><th class="n">Block: attackers 9/9</th></tr>
+<tr><td>Control</td><td class="n">6.59</td><td class="n">−0.04</td><td class="n">+0.23</td><td class="n">−0.62</td></tr>
+<tr><td>Timestamp ÷ 128</td><td class="n">3.10</td><td class="n">+0.65</td><td class="n">−0.11</td><td class="n">−0.73</td></tr>
+<tr><td>Timestamp ÷ 128, no name vector</td><td class="n">3.88</td><td class="n">+2.73</td><td class="n">−0.63</td><td class="n">−2.56</td></tr>
+<tr><td>Bare object tokens</td><td class="n">5.80</td><td class="n">+1.86</td><td class="n">−0.30</td><td class="n">−2.81</td></tr>
+<tr><td>τ × 4, update 250</td><td class="n">1.62</td><td class="n">+0.42</td><td class="n">−0.13</td><td class="n">−0.55</td></tr>
+</table>
+<p>Each arm is one training seed, measured on eight sampled games. Read the ordering, not the decimals.</p>
+
+<h2 id="fixes">12. Fixes and what is still open</h2>
+<table>
+<tr><th>Side of the race</th><th>Change</th><th>Status</th></tr>
+<tr><td>Reading speed</td><td>Column kinds, timestamp ÷ 128, name vectors off object tokens, critic averaging restored</td><td>Merged (PR 567)</td></tr>
+<tr><td>Reading speed</td><td>Per-stream normalization, pre-normalized attention, offers scored by their focused object</td><td>Merged (PR 568)</td></tr>
+<tr><td>Detection</td><td>Combat log-odds and board-sensitivity charts during self-play</td><td>Open (PR 570)</td></tr>
+<tr><td>Bias</td><td>A pull that does not vanish: forward-KL floor or a τ floor</td><td>In progress (MTG-408)</td></tr>
+</table>
+<p>What nobody has shown yet:</p>
+<ul>
+<li>No run has trained on the merged fixes, so the lock being gone is a prediction.</li>
+<li>Why retained attack rows keep a positive average advantage at 100% attack is unexplained. A true advantage should shrink to zero as the action becomes certain. Critic error on creature-heavy boards combined with the filter is the working guess.</li>
+<li>How large τ should be, and when it may safely fall. A defensible rule is to lower it only while board sensitivity is still rising and no decision type has a dead option.</li>
+</ul>
+</main>
+</div>
+<script>
+"use strict";
+const $=id=>document.getElementById(id);
+const css=n=>getComputedStyle(document.documentElement).getPropertyValue(n).trim();
+const sig=x=>1/(1+Math.exp(-x));
+const fmt=(x,d=2)=>(x>=0?"+":"−")+Math.abs(x).toFixed(d);
+function chart(el,{w=720,h=260,x0,x1,y0,y1,xl="",yl="",series=[],marks=[],xt=6,yt=5,bars=null,y2=null}){
+  const m={l:58,r:y2?44:14,t:10,b:34},W=w-m.l-m.r,H=h-m.t-m.b;
+  const X=v=>m.l+(v-x0)/(x1-x0)*W,Y=v=>m.t+H-(v-y0)/(y1-y0)*H;
+  let s=`<svg viewBox="0 0 ${w} ${h}" role="img">`;
+  for(let i=0;i<=yt;i++){const v=y0+(y1-y0)*i/yt;s+=`<line x1="${m.l}" x2="${m.l+W}" y1="${Y(v)}" y2="${Y(v)}" stroke="${css('--line')}"/><text x="${m.l-6}" y="${Y(v)+4}" text-anchor="end">${Math.abs(v)<1e-9?0:+v.toPrecision(2)}</text>`}
+  if(!bars)for(let i=0;i<=xt;i++){const v=x0+(x1-x0)*i/xt;s+=`<text x="${X(v)}" y="${h-14}" text-anchor="middle">${+v.toPrecision(3)}</text>`}
+  if(y0<0&&y1>0)s+=`<line x1="${m.l}" x2="${m.l+W}" y1="${Y(0)}" y2="${Y(0)}" stroke="${css('--muted')}"/>`;
+  s+=`<text x="${m.l+W/2}" y="${h-1}" text-anchor="middle">${xl}</text><text x="11" y="${m.t+H/2}" transform="rotate(-90 11 ${m.t+H/2})" text-anchor="middle">${yl}</text>`;
+  if(bars){const bw=W/bars.length;bars.forEach((b,i)=>{const yy=Y(Math.max(0,b.v)),hh=Math.abs(Y(b.v)-Y(0));
+    s+=`<rect x="${m.l+i*bw+bw*.2}" y="${yy}" width="${bw*.6}" height="${hh}" fill="${b.c}"/><text x="${m.l+i*bw+bw/2}" y="${(b.v>=0?yy-5:yy+hh+13)}" text-anchor="middle" style="fill:${css('--ink')}">${b.t}</text><text x="${m.l+i*bw+bw/2}" y="${h-14}" text-anchor="middle">${b.l}</text>`})}
+  for(const se of series){const sy=se.y2?(v=>m.t+H-(v-y2[0])/(y2[1]-y2[0])*H):Y;let d="";se.pts.forEach((p,i)=>{const yy=Math.max(m.t-2,Math.min(m.t+H+2,sy(p[1])));d+=(i?"L":"M")+X(p[0]).toFixed(1)+" "+yy.toFixed(1)});
+    s+=`<path d="${d}" fill="none" stroke="${se.c}" stroke-width="${se.w||2}" ${se.dash?'stroke-dasharray="5 4"':''}/>`;
+    if(se.dots)se.pts.forEach(p=>s+=`<circle cx="${X(p[0])}" cy="${sy(p[1])}" r="4" fill="${se.c}"/>`)}
+  if(y2)for(let i=0;i<=yt;i++){const v=y2[0]+(y2[1]-y2[0])*i/yt;s+=`<text x="${m.l+W+6}" y="${Y(y0+(y1-y0)*i/yt)+4}">${Math.round(v)}</text>`}
+  for(const k of marks){if(k.x!==undefined&&k.y===undefined)s+=`<line x1="${X(k.x)}" x2="${X(k.x)}" y1="${m.t}" y2="${m.t+H}" stroke="${k.c||css('--muted')}" stroke-dasharray="3 3"/><text x="${X(k.x)+4}" y="${m.t+11}">${k.t||""}</text>`;
+    else s+=`<circle cx="${X(k.x)}" cy="${Y(k.y)}" r="5" fill="${k.c}" stroke="${css('--panel')}" stroke-width="2"/>`}
+  el.innerHTML=s+"</svg>"}
+const stats=(el,a)=>el.innerHTML=a.map(([k,v])=>`<div class="stat"><b>${v}</b>${k}</div>`).join("");
+const range=(a,b,n)=>Array.from({length:n+1},(_,i)=>a+(b-a)*i/n);
+
+// 2. steps
+const STEPS=[["Play","256 streams play games with frozen weights. Every non-forced decision by a learning seat is recorded as a row: observation, chosen action, the log-probability of <i>every</i> legal action, and the value estimate. Both seats learn."],
+["Assign credit","Once, for the whole batch, before any weight changes: advantages by GAE with λ = 0.5 and value targets with λ = 0.8. The only reward is the game result."],
+["Filter","Keep rows whose |advantage| is at or above the batch's 0.75 quantile and 0.01. About a quarter survive. Dropped rows leave the policy and value losses entirely."],
+["Update","One pass in batch order, no shuffling. Each retained row contributes the three-term loss plus the value loss. Gradient norm is clipped to 0.267, then one Adam step per minibatch. An averaged copy of the weights (EMA 0.999) is kept for evaluation."]];
+function steps(k){$("steps").innerHTML=STEPS.map((s,i)=>`<div class="step ${i==k?'on':''}" data-i="${i}"><b>${i+1}. ${s[0]}</b></div>`).join("");$("stepbody").innerHTML=`<h4>${STEPS[k][0]}</h4><p>${STEPS[k][1]}</p>`;
+  document.querySelectorAll(".step").forEach(e=>e.onclick=()=>steps(+e.dataset.i))}
+
+// 3. GAE
+const V=[-.132,-.155,-.160,-.056,.003];
+function gae(){const lam=+$("lam").value,cut=+$("cut").value;$("lamv").value=lam.toFixed(2);$("cutv").value=cut.toFixed(2);
+  const A=[];let tail=0,next=0;for(let t=V.length-1;t>=0;t--){const r=t==V.length-1?-1:0,d=r+next-V[t];tail=d+lam*tail;A[t]=tail;next=V[t]}
+  $("gae").innerHTML=`<tr><th class="n">Decisions to end</th><th class="n">Value estimate</th><th class="n">Advantage</th><th>Kept</th></tr>`+V.map((v,t)=>`<tr><td class="n">${V.length-1-t}</td><td class="n">${v.toFixed(3)}</td><td class="n">${fmt(A[t],3)}</td><td class="${Math.abs(A[t])>=cut?'kept':''}">${Math.abs(A[t])>=cut?'Yes':'dropped'}</td></tr>`).join("");
+  chart($("gaebars"),{h:190,x0:0,x1:1,y0:-1.1,y1:.1,yt:4,yl:"advantage",bars:A.map((a,t)=>({v:a,t:fmt(a,2),l:(V.length-1-t)+" to end",c:Math.abs(a)>=cut?css('--a'):css('--line')}))})}
+
+// 4. loss
+let sampled=1;
+function lossParts(D,B,A,tau,a){const p=sig(D),pb=sig(B),pa=a?p:1-p,pba=a?pb:1-pb,r=pa/pba;
+  const sur=-Math.min(r*A,Math.min(1.2,Math.max(.8,r))*A);
+  const kl=(x,y)=>(x>0?x*Math.log(x/y):0)+(x<1?(1-x)*Math.log((1-x)/(1-y)):0);
+  return {r,sur,kb:.1*kl(p,pb),km:tau*kl(p,.5),p}}
+function loss(){const A=+$("lA").value,B=+$("lB").value,D=+$("lD").value,T=+$("lT").value;
+  $("lAv").value=fmt(A);$("lBv").value=B.toFixed(1);$("lDv").value=D.toFixed(2);$("lTv").value=T.toFixed(3);
+  const xs=range(-4,8,240),P=xs.map(x=>lossParts(x,B,A,T,sampled));
+  const tot=P.map(q=>q.sur+q.kb+q.km),lo=Math.min(...tot,...P.map(q=>q.sur)),hi=Math.max(...tot);
+  const pad=(hi-lo)*.1||.1,cur=lossParts(D,B,A,T,sampled);
+  chart($("losschart"),{x0:-4,x1:8,y0:lo-pad,y1:hi+pad,xl:"attack gap Δ",yl:"loss",series:[
+    {pts:xs.map((x,i)=>[x,P[i].sur]),c:css('--a'),w:1.5},{pts:xs.map((x,i)=>[x,P[i].kb]),c:css('--b'),w:1.5},
+    {pts:xs.map((x,i)=>[x,P[i].km]),c:css('--c'),w:1.5},{pts:xs.map((x,i)=>[x,tot[i]]),c:css('--ink'),w:2.5}],
+    marks:[{x:B,t:"behavior"},{x:D,y:cur.sur+cur.kb+cur.km,c:css('--ink')}]});
+  stats($("lossstats"),[["P(attack) now",(cur.p*100).toFixed(1)+"%"],["Ratio r of sampled action",cur.r.toFixed(3)+(cur.r>1.2||cur.r<.8?" (clipped)":"")],["Clipped-ratio term",fmt(cur.sur,4)],["0.1·KL to behavior",cur.kb.toFixed(4)],["τ·KL to magnet",cur.km.toFixed(4)]])}
+
+// 5. KL shapes
+function kl(){const D=+$("kD").value;$("kDv").value=D.toFixed(1);const xs=range(0,14,280);
+  const rev=x=>sig(x)*(1-sig(x))*x,fwd=x=>sig(x)-.5,pen=x=>{const p=sig(x);return p*Math.log(2*p)+(1-p)*Math.log(2*(1-p))};
+  chart($("klchart"),{x0:0,x1:14,y0:0,y1:.7,xt:7,yt:7,xl:"attack gap Δ",yl:"per unit τ",series:[
+    {pts:xs.map(x=>[x,pen(x)]),c:css('--muted'),dash:1,w:1.5},{pts:xs.map(x=>[x,fwd(x)]),c:css('--d')},{pts:xs.map(x=>[x,rev(x)]),c:css('--c'),w:2.5}],
+    marks:[{x:1.54,t:"peak 1.54"},{x:D,y:rev(D),c:css('--c')},{x:D,y:fwd(D),c:css('--d')}]});
+  stats($("klstats"),[["P(attack)",(sig(D)*100).toFixed(sig(D)>.999?3:1)+"%"],["Reverse pull ÷ τ",rev(D).toPrecision(3)],["Share of its peak",(rev(D)/.2239*100).toFixed(rev(D)/.2239<.01?2:0)+"%"],["Forward pull ÷ τ",fwd(D).toFixed(3)],["Reverse penalty (max 0.693)",pen(D).toFixed(3)]])}
+
+// 6. schedule
+function sched(){const S=+$("sS").value,U=+$("sU").value;$("sSv").value=S;$("sUv").value=U;
+  const t0=u=>.05/Math.pow(u,.3),pos=u=>1+9999*Math.min(1,(u-1)/(S-1)),t1=u=>.05/Math.pow(pos(u),.3),us=range(1,1000,250);
+  chart($("schedchart"),{x0:0,x1:1000,y0:0,y1:.05,xt:5,xl:"update",yl:"τ",series:[{pts:us.map(u=>[u,t0(u)]),c:css('--b')},{pts:us.map(u=>[u,t1(u)]),c:css('--a')}],
+    marks:[{x:U,t:"u"+U},{x:U,y:t0(U),c:css('--b')},{x:U,y:t1(U),c:css('--a')}]});
+  stats($("schedstats"),[["τ, no schedule",t0(U).toFixed(4)],["τ, horizon "+S,t1(U).toFixed(4)],["Ratio",(t0(U)/t1(U)).toFixed(2)+"×"],["Balance gap at Ā = 0.045, no schedule",(.045/t0(U)).toFixed(1)],["Balance gap, horizon "+S,(.045/t1(U)).toFixed(1)]])}
+
+
+// 7. Bregman and MMD
+let bmode=1,mmode=0;
+function breg(){const x=+$("bx").value,y=+$("by").value;$("bxv").value=x.toFixed(2);$("byv").value=y.toFixed(2);
+  const psi=bmode?(p=>p*Math.log(p)+(1-p)*Math.log(1-p)):(p=>.5*p*p),dpsi=bmode?(p=>Math.log(p/(1-p))):(p=>p);
+  const B=(a,b)=>psi(a)-psi(b)-dpsi(b)*(a-b),xs=range(.005,.995,200),tan=v=>psi(y)+dpsi(y)*(v-y);
+  const lo=bmode?-.75:-.05,hi=bmode?.05:.55;
+  chart($("bregchart"),{h:250,x0:0,x1:1,y0:lo,y1:hi,xt:5,yt:4,xl:bmode?"P(attack)":"x",yl:"ψ",series:[{pts:xs.map(v=>[v,psi(v)]),c:css('--ink'),w:2.5},{pts:[[0,tan(0)],[1,tan(1)]],c:css('--b'),w:1.5},{pts:[[x,tan(x)],[x,psi(x)]],c:css('--a'),w:4}],
+    marks:[{x:y,y:psi(y),c:css('--b')},{x:x,y:psi(x),c:css('--a')}]});
+  stats($("bregstats"),[["B(x ; y)",B(x,y).toFixed(4)],["B(y ; x)",B(y,x).toFixed(4)],[bmode?"KL(x ‖ y), for comparison":"½(x − y)², for comparison",(bmode?x*Math.log(x/y)+(1-x)*Math.log((1-x)/(1-y)):.5*(x-y)*(x-y)).toFixed(4)],["Largest possible from y = 0.5",bmode?"0.693 (ln 2)":"0.125"]])}
+function mmd(){const a0=+$("mA").value,e0=+$("mE").value;$("mAv").value=a0.toFixed(2);$("mEv").value=e0.toFixed(2);
+  let lp=1.5,lq=-1,mp=0,mq=0;const P=[],Q=[],T=600;
+  for(let t=1;t<=T;t++){const al=mmode==1?a0/Math.sqrt(t):a0,et=mmode==1?e0/Math.sqrt(t):e0,p=sig(lp),q=sig(lq);P.push([t,p]);Q.push([t,q]);
+    const np=(lp+al*et*mp+et*(5*q-2))/(1+al*et),nq=(lq+al*et*mq-et*(5*p-2))/(1+al*et);lp=Math.max(-30,Math.min(30,np));lq=Math.max(-30,Math.min(30,nq));
+    if(mmode==2){mp=.95*mp+.05*lp;mq=.95*mq+.05*lq}}
+  chart($("mmdchart"),{h:250,x0:0,x1:T,y0:0,y1:1,xt:6,yt:5,xl:"iteration",yl:"probability",series:[{pts:[[0,.4],[T,.4]],c:css('--muted'),dash:1,w:1.5},{pts:P,c:css('--a')},{pts:Q,c:css('--b')}]});
+  const tail=P.slice(-100).map(v=>v[1]),sw=Math.max(...tail)-Math.min(...tail),end=P[T-1][1];
+  stats($("mmdstats"),[["Row player at the end",end.toFixed(3)],["Distance from Nash",Math.abs(end-.4).toFixed(3)],["Swing over the last 100 iterations",sw.toFixed(3)],["Behaviour",sw>.05?"still cycling":Math.abs(end-.4)<.02?"settled at Nash":"settled away from Nash"]])}
+
+// 8. forces
+const PRE=[["KL ×4, u50",.062],["KL ×2, u140",.0227],["Elemental, u50",.0155],["Elemental, u500",.0078],["TLA frontier, u50",.0102],["TLA S=500, u500",.0032]];
+function force(){const T=+$("fT").value,Q=+$("fQ").value,E=+$("fE").value;$("fTv").value=T.toFixed(4);$("fQv").value=fmt(Q,3);$("fEv").value=E.toFixed(4);
+  const xs=range(0,16,320),pp=x=>sig(x)*(1-sig(x)),push=x=>pp(x)*Q,rev=x=>T*pp(x)*x,fl=x=>rev(x)+E*(sig(x)-.5);
+  let star=16;for(const x of range(0.01,40,8000)){if((E?fl(x):rev(x))>=push(x)){star=x;break}}
+  const ymax=Math.max(.25*Q,...xs.map(rev),...xs.map(fl))*1.1||.01;
+  chart($("forcechart"),{x0:0,x1:16,y0:0,y1:ymax,xt:8,xl:"attack gap Δ",yl:"gradient on Δ",series:[{pts:xs.map(x=>[x,push(x)]),c:css('--a')},{pts:xs.map(x=>[x,rev(x)]),c:css('--c')}].concat(E?[{pts:xs.map(x=>[x,fl(x)]),c:css('--d')}]:[]),
+    marks:star<16?[{x:star,t:"balance"}]:[]});
+  const p0=1-sig(star);
+  stats($("forcestats"),[["Balance gap Δ*",star>=40?"> 40":star.toFixed(1)],["Attack rate there",(sig(star)*100).toFixed(sig(star)>.999?3:1)+"%"],["Declines per 1,500 offers",(1500*p0).toFixed(p0*1500<10?1:0)],["Learning speed vs. a 50/50 decision",(pp(star)/.25*100).toPrecision(2)+"%"]])}
+
+// 9. race
+function rng(a){return()=>{a|=0;a=a+0x6D2B79F5|0;let t=Math.imul(a^a>>>15,1|a);t=t+Math.imul(t^t>>>7,61|t)^t;return((t^t>>>14)>>>0)/4294967296}}
+function race(){const s=+$("rS").value,M=+$("rM").value,P=+$("rP").value,E=+$("rE").value;$("rSv").value=s.toFixed(2);$("rMv").value="×"+M.toFixed(1);$("rPv").value=(P*100).toFixed(0)+"%";$("rEv").value=E.toFixed(3);
+  const r=rng(7),N=1500,U=600,eta=8,dq=.1,abar=.045;let b=0,w=0;const g=[],bd=[],dc=[];let firstNeg=null,minDec=N;
+  for(let u=1;u<=U;u++){const tau=M*.05/Math.pow(u,.3);let gb=0,gw=0,dec=0;
+    for(let n=0;n<N;n++){const bad=r()<P,x=bad?-1:1,D=b+w*x,p1=sig(D),a=r()<p1?1:0;if(!a)dec++;
+      const A=(a-p1)*(bad?-dq:dq),gr=A*(a-p1)+(a?abar*(1-p1):0)-tau*p1*(1-p1)*D-E*(p1-.5);gb+=gr;gw+=gr*x}
+    b+=eta*gb/N;w+=eta*s*gw/N;g.push([u,b+w]);bd.push([u,b-w]);dc.push([u,dec]);minDec=Math.min(minDec,dec);if(firstNeg===null&&b-w<0)firstNeg=u}
+  const all=g.concat(bd).map(p=>p[1]),lo=Math.min(-1,Math.floor(Math.min(...all))),hi=Math.max(2,Math.ceil(Math.max(...all)));
+  chart($("racechart"),{h:300,x0:0,x1:U,y0:lo,y1:hi,yt:hi-lo>8?(hi-lo)/2:hi-lo,xl:"update",yl:"attack gap",y2:[0,750],series:[{pts:dc,c:css('--muted'),w:1,y2:1},{pts:g,c:css('--c'),w:2.5},{pts:bd,c:css('--warn'),w:2.5}]});
+  const last=bd[U-1][1];
+  stats($("racestats"),[["Gap on wrong-to-attack boards, update 600",fmt(last,1)],["Attack rate on those boards",(sig(last)*100).toFixed(1)+"%"],["First update it holds back there",firstNeg===null?"never":firstNeg],["Fewest declines in a batch",minDec+" of 1,500"]])}
+
+// 10. evidence
+function evidence(){const d=[[1,6.6],[2,2.38],[4,1.38],[16,.40],[100,.07],[1000,.004]],lx=v=>Math.log10(v),ly=v=>Math.log10(v);
+  chart($("sweepchart"),{h:230,x0:0,x1:3,y0:-2.5,y1:1,xt:3,yt:7,xl:"log10 of τ multiplier (0 = default, 3 = ×1000)",yl:"log10 of attack gap",series:[{pts:[[0,ly(6)],[3,ly(.006)]],c:css('--muted'),dash:1,w:1.5},{pts:d.map(p=>[lx(p[0]),ly(p[1])]),c:css('--a'),dots:1}]});
+  chart($("armchart"),{h:220,x0:0,x1:1,y0:-.5,y1:3,yt:7,yl:"shift in gap",bars:[["Control",-.04,'--muted'],["Timestamp ÷128",.65,'--b'],["÷128, no names",2.73,'--a'],["Bare tokens",1.86,'--c'],["τ×4, u250",.42,'--d']].map(([l,v,c])=>({l,v,t:fmt(v),c:css(c)}))})}
+
+function wire(ids,fn){ids.forEach(i=>$(i).addEventListener("input",fn));fn()}
+try{
+  steps(0);wire(["lam","cut"],gae);
+  $("actA").onclick=()=>{sampled=1;$("actA").className="on";$("actD").className="";loss()};
+  $("actD").onclick=()=>{sampled=0;$("actD").className="on";$("actA").className="";loss()};
+  wire(["lA","lB","lD","lT"],loss);wire(["kD"],kl);wire(["sS","sU"],sched);
+  $("bE").onclick=()=>{bmode=0;$("bE").className="on";$("bH").className="";breg()};
+  $("bH").onclick=()=>{bmode=1;$("bH").className="on";$("bE").className="";breg()};
+  wire(["bx","by"],breg);
+  document.querySelectorAll("#mmode button").forEach(b=>b.onclick=()=>{mmode=+b.dataset.m;document.querySelectorAll("#mmode button").forEach(o=>o.className=o===b?"on":"");mmd()});
+  wire(["mA","mE"],mmd);
+  $("presets").innerHTML=PRE.map(p=>`<button data-t="${p[1]}">${p[0]}</button>`).join("");
+  document.querySelectorAll("#presets button").forEach(b=>b.onclick=()=>{$("fT").value=b.dataset.t;force()});
+  wire(["fT","fQ","fE"],force);
+  document.querySelectorAll("button[data-r]").forEach(b=>b.onclick=()=>{const[a,c,e]=b.dataset.r.split(",");$("rS").value=a;$("rM").value=c;$("rE").value=e;race()});
+  ["rS","rM","rP","rE"].forEach(i=>$(i).addEventListener("change",race));["rS","rM","rP","rE"].forEach(i=>$(i).addEventListener("input",()=>{$("rSv").value=(+$("rS").value).toFixed(2);$("rMv").value="×"+(+$("rM").value).toFixed(1);$("rPv").value=(+$("rP").value*100).toFixed(0)+"%";$("rEv").value=(+$("rE").value).toFixed(3)}));
+  race();evidence();
+  matchMedia("(prefers-color-scheme: dark)").addEventListener("change",()=>{gae();loss();kl();sched();breg();mmd();force();race();evidence()});
+}catch(e){document.title="ERROR: "+e.message;console.error(e)}
+</script>
+</body>
+</html>
