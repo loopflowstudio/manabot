@@ -171,6 +171,11 @@ FRA_TABLE_SUFFIXES = {
             {"player_turn_state": TURN_BEFORE_COUNTERS},
             id="pre-counters",
         ),
+        pytest.param(
+            "c990e2eb9ef1fa7b5562e021e94747b255f529ac73950e980146b094adbcc8aa",
+            {"player_turn_state": TURN_BEFORE_COMBAT_DAMAGE},
+            id="pre-combat-damage",
+        ),
     ],
 )
 def test_archive_reads_historical_v11_rows(

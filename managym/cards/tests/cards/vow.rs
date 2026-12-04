@@ -8389,8 +8389,7 @@ fn mulch_feeds_crawling_infestation_once_and_grows_reclusive_taxidermist() {
     pin_top(&mut s, &["Gray Ogre", "Hill Giant", "Gray Ogre", "Forest"]);
     cast_paid(&mut s, "Mulch");
     settle(&mut s);
-    settle_triggers(&mut s);
-    settle(&mut s);
+
     assert_eq!(
         tokens_named(&s, 0, "Insect Token"),
         1,
@@ -8420,29 +8419,20 @@ fn ancestral_anger_feeds_devils_flamebreather_and_the_next_anger() {
 /// Armor's +2/+1 (layer 7c) applies on top in either casting order.
 #[test]
 fn serpentine_ambush_and_bramble_armor_make_a_seven_six_serpent() {
-    for ambush_first in [true, false] {
+    for spells in [
+        ["Serpentine Ambush", "Bramble Armor"],
+        ["Bramble Armor", "Serpentine Ambush"],
+    ] {
         let mut s = five_color_setup(&["Serpentine Ambush", "Bramble Armor", "Gray Ogre"]);
         let ogre = s.force_permanent_on_battlefield(0, "Gray Ogre");
-        let ambush = |s: &mut Scenario| {
-            cast_paid(s, "Serpentine Ambush");
+        for spell in spells {
+            cast_paid(&mut s, spell);
+            pass_until(&mut s, ActionSpaceKind::ChooseTarget);
             assert!(s.choose_target(Target::Permanent(ogre)));
-            settle(s);
-        };
-        let armor = |s: &mut Scenario| {
-            cast_paid(s, "Bramble Armor");
-            pass_until(s, ActionSpaceKind::ChooseTarget);
-            assert!(s.choose_target(Target::Permanent(ogre)));
-            settle(s);
-        };
-        if ambush_first {
-            ambush(&mut s);
-            armor(&mut s);
-        } else {
-            armor(&mut s);
-            ambush(&mut s);
+            settle(&mut s);
         }
         let view = s.game().characteristics(ogre);
-        assert_eq!(view.pt(), (7, 6), "ambush first: {ambush_first}");
+        assert_eq!(view.pt(), (7, 6), "{spells:?}");
         assert_eq!(view.subtypes, vec!["Serpent".to_string()]);
     }
 }

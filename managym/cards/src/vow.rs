@@ -6779,15 +6779,11 @@ fn boarded_window() -> CardDefinition {
             name: "Boarded Window".into(),
             mana_cost: Some(ManaCost::parse("{3}")),
             types: CardTypes::new([CardType::Artifact]),
-            statics: vec![StaticAbility::Continuous(StaticContinuous {
-                scope: StaticScope::AttackingYou(CardPredicate::creature()),
-                condition: None,
-                characteristic_defining: false,
-                modifications: vec![Modification::ModifyPt {
-                    power: (-1).into(),
-                    toughness: 0.into(),
-                }],
-            })],
+            statics: vec![StaticAbility::continuous(
+                StaticScope::AttackingYou(CardPredicate::creature()),
+                None,
+                vec![Modification::pump(-1, 0)],
+            )],
             abilities: vec![Ability::Triggered {
                 intervening_if: Some(Condition::this_turn_at_least(
                     PlayerSelector::You,
@@ -6809,12 +6805,6 @@ fn screaming_swarm() -> CardDefinition {
         "vow.screaming_swarm",
         "3c9faf98-11bb-4407-aec9-d0d43dbaba34",
         PrintedCharacteristics {
-            name: "Screaming Swarm".into(),
-            mana_cost: Some(ManaCost::parse("{5}{U}")),
-            types: CardTypes::new([CardType::Creature]),
-            subtypes: vec!["Bird".into(), "Horror".into()],
-            power: Some(4),
-            toughness: Some(4),
             keywords: Keywords::of(&[Keyword::Flying]),
             abilities: vec![Ability::Triggered {
                 condition: TriggerCondition::attacks(
@@ -6837,8 +6827,7 @@ fn screaming_swarm() -> CardDefinition {
                 )],
                 ..Default::default()
             }],
-            text_box: text_box.into(),
-            ..Default::default()
+            ..creature("Screaming Swarm", "{5}{U}", &["Bird", "Horror"], 4, 4, text_box)
         },
     )
 }

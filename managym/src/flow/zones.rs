@@ -941,22 +941,20 @@ impl Game {
     /// Place the surviving arrivals of one event in draw order. The owner
     /// knows the relative order they chose for two constituent cards.
     pub(super) fn place_library_arrivals(&mut self, result: &EventResult, end: LibraryEnd) {
-        let arrivals: Vec<_> = result
+        let mut arrivals = result
             .arrivals()
-            .filter(|object| self.state.zones.zone_of(*object) == Some(ZoneType::Library))
-            .collect();
-        let Some(&first) = arrivals.first() else {
+            .filter(|object| self.state.zones.zone_of(*object) == Some(ZoneType::Library));
+        let Some(first) = arrivals.next() else {
             return;
         };
+        let second = arrivals.next(); // A melded permanent has two physical cards.
         let owner = self.state[first].owner;
-        // The arrivals entered above the previous top. Insert each at the
-        // same index so the first chosen is drawn first.
-        let index = self.library_index(owner, end, arrivals.len());
-        for &object in &arrivals {
-            self.place_library_arrival(owner, object, index);
-        }
-        if arrivals.len() > 1 {
-            self.arrange_library_objects(owner, &arrivals);
+        let index = self.library_index(owner, end, 1 + usize::from(second.is_some()));
+        self.place_library_arrival(owner, first, index);
+        if let Some(second) = second {
+            // Inserting both at the same index leaves the first chosen on top.
+            self.place_library_arrival(owner, second, index);
+            self.arrange_library_objects(owner, &[first, second]);
         }
     }
 

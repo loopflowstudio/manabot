@@ -3733,41 +3733,6 @@ fn intrinsic_mana_ability(gained: impl Fn(&str) -> bool) -> Option<ActivatedAbil
     }
 }
 
-/// `defender` is what `target` is attacking, if anything (CR 508.1b).
-#[allow(clippy::too_many_arguments)]
-pub(super) fn matches_static_scope(
-    scope: &StaticScope,
-    source: Option<PermanentId>,
-    source_controller: PlayerId,
-    attached: Option<PermanentId>,
-    target: PermanentId,
-    target_controller: PlayerId,
-    defender: Option<AttackTarget>,
-    matches: impl FnOnce(&CardPredicate) -> bool,
-) -> bool {
-    let predicate = match scope {
-        StaticScope::This => return source == Some(target),
-        StaticScope::Attached => return attached == Some(target),
-        StaticScope::SpellsYouControl(_) => return false,
-        StaticScope::OtherYouControl(p)
-            if source != Some(target) && source_controller == target_controller =>
-        {
-            p
-        }
-        StaticScope::YouControl(p) if source_controller == target_controller => p,
-        StaticScope::OpponentsControl(p) if source_controller != target_controller => p,
-        StaticScope::AttackingYou(p)
-            if defender == Some(AttackTarget::Player(source_controller)) =>
-        {
-            p
-        }
-        StaticScope::Other(p) if source != Some(target) => p,
-        StaticScope::All(p) => p,
-        _ => return false,
-    };
-    matches(predicate)
-}
-
 /// A live permanent under `view` (an intermediate layer context or its
 /// final view).
 pub(super) fn matches_view(

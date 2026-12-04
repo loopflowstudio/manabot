@@ -66,14 +66,12 @@ impl Game {
             } = ability
             {
                 if *rule == wanted
-                    && super::layers::matches_static_scope(
+                    && self.matches_static_scope(
                         scope,
                         source.permanent,
                         source.controller,
-                        source.permanent.and_then(|id| self.attached_permanent(id)),
                         id,
                         controller,
-                        self.state.combat.as_ref().and_then(|c| c.defender(id)),
                         |predicate| super::layers::matches_view(self, id, predicate, view, None),
                     )
                     && condition.as_ref().is_none_or(|condition| {

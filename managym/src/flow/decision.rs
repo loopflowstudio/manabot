@@ -4484,18 +4484,18 @@ impl Game {
     ) {
         match end {
             LibraryEnd::Top => self.put_on_top_of_library(player, objects),
-            LibraryEnd::Bottom => {
+            LibraryEnd::Bottom | LibraryEnd::BottomRandom => {
+                if end == LibraryEnd::BottomRandom {
+                    objects.shuffle(self.state.rng_mut());
+                }
                 for object in objects.iter_mut() {
                     *object = self.put_on_bottom_of_library(*object);
                 }
-                self.remember_library_objects(player, objects);
-            }
-            LibraryEnd::BottomRandom => {
-                objects.shuffle(self.state.rng_mut());
-                for object in objects.iter_mut() {
-                    *object = self.put_on_bottom_of_library(*object);
+                if end == LibraryEnd::BottomRandom {
+                    self.forget_library_order(player);
+                } else {
+                    self.remember_library_objects(player, objects);
                 }
-                self.forget_library_order(player);
             }
             LibraryEnd::FromTop(_) => unreachable!("ordered cards go to an end of the library"),
         }
@@ -6187,6 +6187,11 @@ mod event_result_tests {
                 [&library[2..], &pair].concat()
             );
             check_order_knowledge(&game, library.len() - 2);
+
+            // Only surviving arrivals occupy slots at the requested depth.
+            game.move_object(pair[0], ZoneType::Graveyard);
+            game.place_library_arrivals(&results[0], LibraryEnd::FromTop(2));
+            assert_eq!(game.library_top_objects(player, 2), [library[2], pair[1]]);
         }
     }
 }

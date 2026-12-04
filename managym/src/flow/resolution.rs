@@ -25,7 +25,7 @@ use crate::{
     },
     state::{
         ability::{
-            effect_target_requirements, CastFrom, CastManaValue, CastWindow, Condition,
+            effect_target_requirements, CastFrom, CastManaValue, CastWindow, CompareOp, Condition,
             CopyTargets, DelayedEvent, DelayedExpiry, DelayedFrequency, Effect, EffectValue,
             Except, LibraryEnd, LinkedChooser, LinkedExile, ObjectProperty, ObjectSelector,
             PlayerSelector, PropertyValue, Scope, TargetRequirement, TargetSpec, TriggerCondition,
@@ -2572,55 +2572,37 @@ impl Game {
                     return None;
                 };
                 let object_id = self.state.permanents[id].as_ref()?.object;
-                let modes = if *top && !if_top.is_empty() {
-                    let target = ObjectSelector::Target(target.clone());
-                    vec![
-                        vec![
-                            Effect::put_in_library(target.clone(), LibraryEnd::Top),
-                            Effect::If {
-                                condition: Condition::Compare {
-                                    left: Box::new(EffectValue::Objects {
-                                        of: Box::new(ObjectSelector::Moved),
-                                        predicate: None,
-                                        in_zone: Some(ZoneType::Library),
-                                    }),
-                                    op: crate::state::ability::CompareOp::Gt,
-                                    right: Box::new(0.into()),
-                                },
-                                then: if_top.clone(),
-                                otherwise: vec![
-                                    Effect::put_in_library(
-                                        ObjectSelector::Moved,
-                                        LibraryEnd::Bottom,
-                                    ),
-                                    Effect::put_in_library(target.clone(), LibraryEnd::Bottom),
-                                ],
-                            },
-                        ],
-                        vec![Effect::put_in_library(target, LibraryEnd::Bottom)],
-                    ]
-                } else if *top {
-                    [LibraryEnd::Top, LibraryEnd::Bottom]
-                        .map(|end| {
-                            vec![Effect::put_in_library(
-                                ObjectSelector::Target(target.clone()),
-                                end,
-                            )]
-                        })
-                        .to_vec()
+                let target = ObjectSelector::Target(target.clone());
+                let first_end = if *top {
+                    LibraryEnd::Top
                 } else {
-                    [LibraryEnd::FromTop(2), LibraryEnd::Bottom]
-                        .map(|end| {
-                            vec![Effect::put_in_library(
-                                ObjectSelector::Target(target.clone()),
-                                end,
-                            )]
-                        })
-                        .to_vec()
+                    LibraryEnd::FromTop(2)
                 };
+                let mut first = vec![Effect::put_in_library(target.clone(), first_end)];
+                let bottom = Effect::put_in_library(target, LibraryEnd::Bottom);
+                if *top && !if_top.is_empty() {
+                    // A replacement can prevent the chosen top placement. Only
+                    // the cards that reached the library earn its follow-up.
+                    first.push(Effect::If {
+                        condition: Condition::compare(
+                            EffectValue::Objects {
+                                of: Box::new(ObjectSelector::Moved),
+                                predicate: None,
+                                in_zone: Some(ZoneType::Library),
+                            },
+                            CompareOp::Gt,
+                            0,
+                        ),
+                        then: if_top.clone(),
+                        otherwise: vec![
+                            Effect::put_in_library(ObjectSelector::Moved, LibraryEnd::Bottom),
+                            bottom.clone(),
+                        ],
+                    });
+                }
                 Some(Decision::Modal {
                     player: self.state[object_id].owner,
-                    modes,
+                    modes: vec![first, vec![bottom]],
                 })
             }
             Effect::Remember { what } => {
