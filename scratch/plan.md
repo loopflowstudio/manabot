@@ -244,6 +244,33 @@ The stock release `bench_states` reproduced the Window characteristics digest `0
 
 The curated runs matched on all 117,146 steps across 512 games, every per-seed action count, simulation count and full search score digest, with zero caps. The gain is specific to the measured Window boards. Both curated instruction counts remain below the original pre-batch comparison at `cf973bfd1`. Shared X payment and playout costs retain their engine-performance disposition above.
 
+### Performance review of Slice 7
+
+The source at `ce2e2df6f` matches `0ebc460c9` throughout `managym/`. The five stock boards reproduced the 375-row digest above. Sharing the range delivered the planned 54.3% reduction at 16 Windows and 16 attackers. With both counts growing, the stock cold read still took 123,188, 369,032 and 1,261,848 retired instructions at sizes 16, 32 and 64. That board also applies N separate modifiers to N attackers, so its total alone cannot establish how much of the residual cost is avoidable.
+
+The review repeated the default curated workloads on the same M4 Max with Rust 1.98.1 and the locked release build. The example sources and build features matched across revisions, with benchmark instrumentation disabled. Both runs reproduced the step digest and all three full search score digests above, including the per-decision action counts, simulation totals and zero caps. The two directed Boarded Window tests and all four debug `bench_states` tests passed at the reviewed revision.
+
+| Workload | Start `37a647b63` instructions | Reviewed `ce2e2df6f` instructions | Change | Start / reviewed wall seconds |
+|---|---:|---:|---:|---:|
+| `bench_steps` | 36,199,921,930 | 36,445,246,253 | +0.68% | 5.33 / 26.39 |
+| `bench_search` | 641,099,488,857 | 648,238,427,717 | +1.11% | 140.85 / 230.61 |
+
+Both instruction increases repeated relative to the immediate optimization baseline. Both totals were still below the recorded pre-batch baseline. Host load exceeded 60 during the review, so the elapsed times do not establish a speed change. Three-second CPU samples of both search binaries put `evaluate_board` first by leaf count. A separate two-second sample of candidate steps put memory moves, permanent observations and layer evaluation among the busiest leaves. Those samples do not isolate the cause of the small curated increases. Carry this comparison into the next pass.
+
+A temporary diagnostic kept **one Boarded Window** and declared all N Gray Ogres against its controller. It placed N additional Forests on either the attacking or defending side. Both positions rebuild one board, have the same number of views, and assert that every Ogre has power 1. The forest controller changes the position identity. Compare each position with itself across revisions. The figures below count retired instructions at the stock `characteristics` stopwatch boundaries, median of three, after the last attacker committed.
+
+| Ogres and Forests | Forests with attackers | Forests with defender | Extra instructions | Extra on reversed run order |
+|---:|---:|---:|---:|---:|
+| 16 each | 39,523 | 38,347 | 1,176 | 1,412 |
+| 32 each | 71,111 | 65,843 | 5,268 | 5,340 |
+| 64 each | 145,095 | 124,420 | 20,675 | 20,848 |
+
+For sizes 4, 8, 16, 32 and 64 together, the one-Window diagnostic digest was `aca08d3c86d1e8ae5bdf15af5768cbf9e7e0b3c4f0792ec2b22e43106a3493fe` with attacking-seat Forests and `26e35f9ab44cb5be5116c9a40bc788b7f977e2f34f2f9ab7f6c8a60a46e604f2` with defending-seat Forests.
+
+At size 64, switching the Forests' controller before combat changed the one-Window reading by 206 instructions in the opposite direction. Removing the Window reduced the post-declaration difference to 63 instructions (108 in reverse order). The zero-Window control at size 32 had a 4.5–4.7k difference, so the intermediate point alone gives weak attribution. The size-64 result and the code identify a branch-specific cost. `Eval::instruction_range` in `managym/src/flow/layers.rs` calls `CombatState::defender` before checking the creature predicate. That method in `managym/src/flow/combat.rs` searches the attack list from the start. Each attacking-side Forest therefore adds N unsuccessful comparisons. Even with only attackers, their individual lookups revisit earlier entries.
+
+**Iterate on recipient discovery.** Walk the declared attacker/defender pairs once for `StaticScope::AttackingYou`. Preserve the current target order, effective controllers, predicates and layer dependencies, including the exclusion of planeswalker attacks. Start with `Eval::instruction_range` and the `window-attack` fixture in `managym/examples/bench_states/vow.rs`. Keep the existing per-source modifier applications and debug oracle. Remeasure the one-Window control and stock cold reads, verify the per-position digests and rerun the default release steps and search. The supported gain from Slice 7 is range reuse. The new target is the remaining repeated defender lookup. Shared search, X payment and generic layer ordering remain engine-performance follow-ups.
+
 ---
 
 ## Cross-card interactions & synergies
