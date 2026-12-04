@@ -2612,8 +2612,15 @@ pub enum Effect {
         #[serde(skip_serializing_if = "is_one")]
         count: usize,
     },
-    /// Discard one uniformly selected card from the resolving player's hand.
-    DiscardAtRandom,
+    /// The selected players each discard `count` distinct cards chosen
+    /// uniformly at random from their hands, as one simultaneous event
+    /// (CR 701.9a-b); a smaller hand discards all of it.
+    DiscardAtRandom {
+        #[serde(skip_serializing_if = "PlayerSelector::is_you")]
+        who: PlayerSelector,
+        #[serde(skip_serializing_if = "is_fixed_one")]
+        count: EffectValue,
+    },
     /// Discard the selected hands as one simultaneous event.
     DiscardHand {
         who: PlayerSelector,
@@ -3231,6 +3238,13 @@ impl Modification<EffectValue> {
 /// The target spec of [`Scope::TargetPlayerControls`].
 static TARGET_PLAYER: TargetSpec = TargetSpec::Player;
 
+/// Which kind of ability on the stack a target names (CR 113.3b-c).
+#[derive(Clone, Copy, Debug, PartialEq, Eq, Hash, serde::Serialize, serde::Deserialize)]
+pub enum StackAbilityKind {
+    Activated,
+    Triggered,
+}
+
 #[derive(Clone, Debug, PartialEq, Eq, serde::Serialize, serde::Deserialize)]
 pub enum TargetSpec {
     PermanentYouOwn {
@@ -3278,6 +3292,12 @@ pub enum TargetSpec {
     SpellOrAbilityWithSingleTarget,
     /// "target activated or triggered ability" on the stack.
     Ability,
+    /// "target [ability] ability or [spell] spell" (Consign to Memory:
+    /// "triggered ability or colorless spell").
+    AbilityOrSpellMatching {
+        ability: StackAbilityKind,
+        spell: CardPredicate,
+    },
     /// "target spell, activated ability, or triggered ability".
     SpellOrAbility,
     /// "target spell or permanent with mana value `min_mana_value` or
@@ -3710,6 +3730,7 @@ impl Effect {
             | Self::GainLife { amount }
             | Self::PutCounters { amount, .. }
             | Self::DrawCards { count: amount, .. }
+            | Self::DiscardAtRandom { count: amount, .. }
             | Self::MillCards { count: amount, .. }
             | Self::Earthbend { count: amount, .. }
             | Self::DrainLife { amount }
@@ -3967,6 +3988,7 @@ impl Effect {
         }
         match self {
             Effect::DiscardHand { who: player }
+            | Effect::DiscardAtRandom { who: player, .. }
             | Effect::DrawCards { who: player, .. }
             | Effect::GivePlayerCounters { player, .. }
             | Effect::LoseLife { player, .. }
@@ -4042,7 +4064,6 @@ impl Effect {
             | Effect::Counter { .. }
             | Effect::Earthbend { .. }
             | Effect::Discard { .. }
-            | Effect::DiscardAtRandom
             | Effect::Reveal { .. }
             | Effect::RevealUntil { .. }
             | Effect::DrainLife { .. }

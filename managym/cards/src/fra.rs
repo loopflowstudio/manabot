@@ -4565,7 +4565,10 @@ fn curse_marred_demon() -> CardDefinition {
             keywords: Keywords::of(&[Keyword::Flying, Keyword::Trample]),
             abilities: vec![Ability::enters(vec![
                 Effect::search_for_card(ZoneType::Hand),
-                Effect::DiscardAtRandom,
+                Effect::DiscardAtRandom {
+                    who: PlayerSelector::You,
+                    count: EffectValue::Fixed(1),
+                },
             ])],
             ..Default::default()
         },

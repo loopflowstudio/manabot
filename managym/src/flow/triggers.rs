@@ -1092,7 +1092,9 @@ impl Game {
                     _ => None,
                 })
                 .collect(),
-            TargetSpec::SpellOrAbilityWithSingleTarget | TargetSpec::SpellOrAbility => self
+            TargetSpec::SpellOrAbilityWithSingleTarget
+            | TargetSpec::SpellOrAbility
+            | TargetSpec::AbilityOrSpellMatching { .. } => self
                 .state
                 .stack_objects
                 .iter()

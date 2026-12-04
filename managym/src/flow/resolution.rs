@@ -2533,14 +2533,18 @@ impl Game {
             }
             Effect::TargetClause { .. } => unreachable!("clauses are bound before resolution"),
 
-            Effect::DiscardAtRandom => {
-                let player = frame.controller;
-                let hand: Vec<_> = self
-                    .state
-                    .zone_cards(ZoneType::Hand, player)
-                    .map(|card| self.state.object_of(card))
-                    .collect();
-                let chosen = hand.choose(self.state.rng_mut()).copied();
+            Effect::DiscardAtRandom { who, count } => {
+                let count = usize::try_from(self.effect_value(count, frame)).unwrap_or(0);
+                let players: Vec<_> = self.selected_players(who, frame).collect();
+                let mut chosen = Vec::new();
+                for player in players {
+                    let hand: Vec<_> = self
+                        .state
+                        .zone_cards(ZoneType::Hand, player)
+                        .map(|card| self.state.object_of(card))
+                        .collect();
+                    chosen.extend(hand.choose_multiple(self.state.rng_mut(), count).copied());
+                }
                 frame.batch = Some(self.discard_batch(
                     EventBinding::ThisWay,
                     DiscardCause::effect(frame),
@@ -4855,12 +4859,18 @@ impl Game {
                         }
                         TargetSpec::SpellOrAbilityWithSingleTarget => spell.targets.len() == 1,
                         TargetSpec::SpellOrAbility => true,
+                        TargetSpec::AbilityOrSpellMatching {
+                            spell: predicate, ..
+                        } => self.object_matches_predicate(object_id, predicate, asker),
                         _ => false,
                     })
             }
             Target::StackAbility(_) => {
                 self.stack_index_of(target).is_some_and(|index| match spec {
                     TargetSpec::Ability | TargetSpec::SpellOrAbility => true,
+                    TargetSpec::AbilityOrSpellMatching { ability, .. } => {
+                        self.state.stack_objects[index].ability_kind() == Some(*ability)
+                    }
                     TargetSpec::SpellOrAbilityWithSingleTarget => {
                         self.state.stack_objects[index].targets().len() == 1
                     }

@@ -988,7 +988,7 @@ fn effect_token(effect: &Effect) -> &'static str {
         Effect::ManifestDread => "Effect::ManifestDread",
         Effect::SeparatePiles { .. } => "Effect::SeparatePiles",
         Effect::Proliferate => "Effect::Proliferate",
-        Effect::DiscardAtRandom => "Effect::DiscardAtRandom",
+        Effect::DiscardAtRandom { .. } => "Effect::DiscardAtRandom",
         Effect::Surveil { .. } => "Effect::Surveil",
         Effect::LookAndSelect { .. } => "Effect::LookAndSelect",
         Effect::RevealLibraryTop => "Effect::RevealLibraryTop",
@@ -1249,7 +1249,10 @@ fn effect_witnesses() -> Vec<Effect> {
         },
         Effect::Surveil { count: 1 },
         Effect::Proliferate,
-        Effect::DiscardAtRandom,
+        Effect::DiscardAtRandom {
+            who: PlayerSelector::Target(Box::new(TargetSpec::Player)),
+            count: EffectValue::X,
+        },
         Effect::LookAndSelect {
             max_mana_value: None,
             to_battlefield: true,

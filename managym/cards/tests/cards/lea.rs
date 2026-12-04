@@ -786,3 +786,84 @@ fn unsummon_returns_a_creature_to_its_owners_hand() {
     assert_eq!(zone_of(&s, back), Some(ZoneType::Hand));
     assert_eq!(current_object(&s, back).owner, PlayerId(1));
 }
+
+/// Give the opponent `count` creature cards in hand, cast Mind Twist at
+/// them for `x` and resolve it. Returns the hand before and the cards
+/// discarded.
+fn mind_twist_at_opponent(
+    s: &mut Scenario,
+    count: usize,
+    x: usize,
+) -> (
+    Vec<managym::state::game_object::ObjectId>,
+    Vec<managym::state::game_object::ObjectId>,
+) {
+    use crate::support::{game::force_new_card_in_hand, inspect::hand, play::choose_mode};
+    let before: Vec<_> = ["Gray Ogre", "Hill Giant"]
+        .iter()
+        .cycle()
+        .take(count)
+        .map(|name| force_new_card_in_hand(s, 1, name))
+        .collect();
+    cast(s, "Mind Twist");
+    choose_mode(s, x);
+    assert!(s.choose_target(Target::Player(PlayerId(1))));
+    settle(s);
+    let after = hand(s, 1);
+    let discarded = before
+        .iter()
+        .copied()
+        .filter(|card| !after.contains(card))
+        .collect();
+    (before, discarded)
+}
+
+/// "Target player discards X cards at random" (CR 701.9b): X distinct
+/// cards leave the hand together, a smaller hand is discarded whole, and
+/// X = 0 discards nothing.
+#[test]
+fn mind_twist_discards_x_distinct_random_cards_clamped_to_hand_size() {
+    for (count, x, expected) in [(4, 2, 2), (2, 5, 2), (3, 0, 0)] {
+        let mut s = five_color_setup(&["Mind Twist", "Gray Ogre", "Hill Giant"]);
+        let (before, discarded) = mind_twist_at_opponent(&mut s, count, x);
+        assert_eq!(discarded.len(), expected, "{count} cards, X = {x}");
+        assert_eq!(
+            crate::support::inspect::hand(&s, 1).len(),
+            before.len() - expected
+        );
+        assert_eq!(
+            s.game().state.zones.size(ZoneType::Graveyard, PlayerId(1)),
+            expected
+        );
+    }
+}
+
+/// The random choice comes from the game's seeded generator, so replaying
+/// the same game discards the same cards.
+#[test]
+fn mind_twist_random_discard_replays_from_the_seed() {
+    let run = || {
+        let mut s = five_color_setup(&["Mind Twist", "Gray Ogre", "Hill Giant"]);
+        mind_twist_at_opponent(&mut s, 6, 3).1
+    };
+    let first = run();
+    assert_eq!(first.len(), 3);
+    assert_eq!(first, run());
+}
+
+/// The discards are one simultaneous event through the opponent's
+/// Necrodominance: each discarded card is exiled instead.
+#[test]
+fn mind_twist_discards_through_necrodominance_into_exile() {
+    let mut s = five_color_setup(&["Mind Twist", "Gray Ogre", "Hill Giant", "Necrodominance"]);
+    s.force_permanent_on_battlefield(1, "Necrodominance");
+    let (_, discarded) = mind_twist_at_opponent(&mut s, 4, 3);
+    assert_eq!(discarded.len(), 3);
+    for card in discarded {
+        assert_eq!(zone_of(&s, card), Some(ZoneType::Exile));
+    }
+    assert_eq!(
+        s.game().state.zones.size(ZoneType::Graveyard, PlayerId(1)),
+        0
+    );
+}

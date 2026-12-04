@@ -1,14 +1,42 @@
 use managym_state::{
-    ability::{Ability, Actor, Effect, EffectValue, TriggerCondition, TurnStep},
+    ability::{
+        Ability, Actor, Effect, EffectValue, ObjectSelector, StackAbilityKind, TargetSpec,
+        TriggerCondition, TurnStep,
+    },
     card::{
-        CardDefinition, CardType, CardTypes, EntryChoiceKind, GraveyardMover,
+        AdditionalCost, CardDefinition, CardType, CardTypes, EntryChoiceKind, GraveyardMover,
         PrintedCharacteristics, Redirect, ReplacementEffect, StaticAbility,
     },
     mana::ManaCost,
+    predicate::CardPredicate,
 };
 
 pub(super) fn cards() -> Vec<CardDefinition> {
-    vec![necrodominance()]
+    vec![necrodominance(), consign_to_memory()]
+}
+
+fn consign_to_memory() -> CardDefinition {
+    let text_box = "Replicate {1} (When you cast this spell, copy it for each time you paid its replicate cost. You may choose new targets for the copies.)\nCounter target triggered ability or colorless spell.";
+    CardDefinition {
+        key: "mh3.consign_to_memory",
+        scryfall_id: "bc95af55-d1dd-4fe6-adb0-3ad6db20d986",
+        printed: PrintedCharacteristics {
+            name: "Consign to Memory".into(),
+            mana_cost: Some(ManaCost::parse("{U}")),
+            types: CardTypes::new([CardType::Instant]),
+            additional_costs: vec![AdditionalCost::Replicate(ManaCost::parse("{1}"))],
+            spell_effects: vec![Effect::Counter {
+                what: ObjectSelector::Target(TargetSpec::AbilityOrSpellMatching {
+                    ability: StackAbilityKind::Triggered,
+                    spell: CardPredicate::colorless(),
+                }),
+                exile: false,
+            }],
+            text_box: text_box.into(),
+            ..Default::default()
+        },
+        ..Default::default()
+    }
 }
 
 fn necrodominance() -> CardDefinition {

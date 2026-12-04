@@ -11,8 +11,8 @@ use crate::state::{
         DelayedEvent, DelayedExpiry, DelayedFrequency, Effect, EffectValue, EntryCounters, Except,
         HistoryTurn, KeywordAction, LinkedChooser, LinkedExile, LinkedGrant, ObjectProperty,
         ObjectSelector, PaymentCost, Per, PlayerQuantity, PlayerSelector, Scope, SpellTargetFilter,
-        SpellTargetQuantifier, TargetSpec, TriggerCondition, TriggerRule, TriggerSubject,
-        TurnCount, TurnStep,
+        SpellTargetQuantifier, StackAbilityKind, TargetSpec, TriggerCondition, TriggerRule,
+        TriggerSubject, TurnCount, TurnStep,
     },
     card::{CardType, Keyword, Keywords},
     effect::{CopyException, EffectDuration, Modification},
@@ -1200,6 +1200,9 @@ pub(crate) fn predicate_description(p: &CardPredicate, noun: &str) -> String {
 }
 
 fn exclusion_description(excluded: &CardPredicate) -> String {
+    if CardPredicate::excluding(excluded.clone()) == CardPredicate::colorless() {
+        return "colorless".into();
+    }
     if let [color] = excluded.colors_any.as_slice() {
         if *excluded
             == (CardPredicate {
@@ -1332,6 +1335,14 @@ fn target_description(t: &TargetSpec) -> String {
             "spell or ability with a single target".into()
         }
         TargetSpec::Ability => "activated or triggered ability".into(),
+        TargetSpec::AbilityOrSpellMatching { ability, spell } => format!(
+            "{} ability or {}",
+            match ability {
+                StackAbilityKind::Activated => "activated",
+                StackAbilityKind::Triggered => "triggered",
+            },
+            predicate_description(spell, "spell")
+        ),
         TargetSpec::SpellOrAbility => "spell, activated ability, or triggered ability".into(),
         TargetSpec::SpellOrPermanent { min_mana_value } => {
             format!("spell or permanent with mana value at least {min_mana_value}")
@@ -2362,7 +2373,8 @@ fn effect_description(triggering: TriggerText, effect: &Effect) -> Option<String
         ChooseValue { kind, effects } => format!("Choose a {kind:?}. {}", effects_description_in(triggering, effects)),
         OpponentChoosesRevealed { from, count, effects } => format!("Reveal {}. An opponent chooses {count} of them: {}", selector_description(triggering, from), effects_description_in(triggering, effects)),
         EachPlayerMay { effects } => format!("Each player may: {}", effects_description_in(triggering, effects)),
-        DiscardAtRandom => "Discard a card at random".into(),
+        DiscardAtRandom { who: PlayerSelector::You, count: EffectValue::Fixed(1) } => "Discard a card at random".into(),
+        DiscardAtRandom { who, count } => format!("{} discards {} cards at random", player_description(who), value_description(triggering, count)),
         DiscardHand { who } => format!("Discard the entire hand of {}", player_description(who)),
         Discard { what: ObjectSelector::You, count: 1 } => "Discard a card".into(),
         Discard { what, count } => format!("{} discards {count} card{}", selector_subject(triggering, what), if *count == 1 { "" } else { "s" }),
@@ -3007,6 +3019,40 @@ mod tests {
             predicate_description(&unrelated, "permanent"),
             "not (flying creature) permanent"
         );
+    }
+
+    /// Consign to Memory and Mind Twist read as printed, with X in the
+    /// announced-value wording every X spell uses.
+    #[test]
+    fn stack_kind_targets_and_random_discard_read_as_printed() {
+        let consign = Effect::Counter {
+            what: ObjectSelector::Target(TargetSpec::AbilityOrSpellMatching {
+                ability: StackAbilityKind::Triggered,
+                spell: CardPredicate::colorless(),
+            }),
+            exile: false,
+        };
+        let mind_twist = Effect::DiscardAtRandom {
+            who: PlayerSelector::Target(Box::new(TargetSpec::Player)),
+            count: EffectValue::X,
+        };
+        let demon = Effect::DiscardAtRandom {
+            who: PlayerSelector::You,
+            count: EffectValue::Fixed(1),
+        };
+        for (effect, text) in [
+            (
+                consign,
+                "Counter target triggered ability or colorless spell",
+            ),
+            (
+                mind_twist,
+                "target player discards the announced value of X cards at random",
+            ),
+            (demon, "Discard a card at random"),
+        ] {
+            assert_eq!(effects_description(&[effect]), text);
+        }
     }
 
     #[test]

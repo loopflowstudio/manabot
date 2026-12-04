@@ -15,7 +15,7 @@ use crate::{
     },
     flow::turn::StepKind,
     state::{
-        ability::{EffectValue, Scope, TargetSpec},
+        ability::{EffectValue, Scope, StackAbilityKind, TargetSpec},
         card::{CardType, Keyword, LoyaltyCost},
         mana::ManaCost,
         payment::Toward,
@@ -1079,16 +1079,26 @@ fn accepts_stack(spec: Option<&TargetSpec>, stack: &StackObjectData) -> bool {
         Some(TargetSpec::SpellOrPermanent { min_mana_value }) => stack
             .effective_mana_value()
             .is_some_and(|mv| mv >= *min_mana_value),
-        Some(TargetSpec::SpellMatching { predicate, .. }) => {
-            stack.spell.as_ref().is_some_and(|card| {
-                predicate_truth(predicate, &|rule| {
-                    observed_predicate_atoms(rule, &card.characteristics, None)
-                })
-                .unwrap_or(true)
-            })
-        }
+        Some(TargetSpec::AbilityOrSpellMatching {
+            ability,
+            spell: predicate,
+        }) => match stack.kind {
+            StackObjectKindData::ActivatedAbility => *ability == StackAbilityKind::Activated,
+            StackObjectKindData::TriggeredAbility => *ability == StackAbilityKind::Triggered,
+            StackObjectKindData::Spell => spell_matches(predicate, stack),
+        },
+        Some(TargetSpec::SpellMatching { predicate, .. }) => spell_matches(predicate, stack),
         _ => false,
     }
+}
+
+fn spell_matches(predicate: &CardPredicate, stack: &StackObjectData) -> bool {
+    stack.spell.as_ref().is_some_and(|card| {
+        predicate_truth(predicate, &|rule| {
+            observed_predicate_atoms(rule, &card.characteristics, None)
+        })
+        .unwrap_or(true)
+    })
 }
 
 /// Only read restrictions represented by the visible effective

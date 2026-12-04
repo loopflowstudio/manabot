@@ -2,15 +2,19 @@
 
 use crate::support::{
     game::{five_color_setup, force_new_card_in_hand, move_card, player_effect, Scenario},
-    inspect::{hand, library, offer_labels, zone_of},
-    play::{bolt, cast_card, resolve_top, settle, spend_colorless},
+    inspect::{hand, library, offer_labels, offered_targets, stack_spell_card, zone_of},
+    play::{
+        activate, bolt, cast, cast_card, choose_mode, resolve_top, settle, spend_colorless,
+        target_opponent,
+    },
 };
 use managym::{
     agent::{action::ActionSpaceKind, observation::Observation},
     flow::turn::StepKind,
     state::{
         effect::{EffectDuration, Modification},
-        game_object::PlayerId,
+        game_object::{ObjectId, PlayerId, Target},
+        stack_object::StackObject,
         zone::ZoneType,
     },
 };
@@ -284,4 +288,147 @@ fn necrodominance_life_payment_respects_locked_and_large_life_totals() {
     rich.step_action(leaf);
     settle(&mut rich);
     assert_eq!((rich.life(0), hand(&rich, 0).len()), (25, cards + 75));
+}
+
+fn consign_setup() -> Scenario {
+    five_color_setup(&[
+        "Consign to Memory",
+        "Monastery Swiftspear",
+        "Shivan Dragon",
+        "Sol Ring",
+        "Lightning Bolt",
+    ])
+}
+
+/// Build a stack, bottom to top: Sol Ring (a colorless spell), Monastery
+/// Swiftspear's prowess trigger, Shivan Dragon's firebreathing activation,
+/// Lightning Bolt (a red spell) at the opponent and its prowess trigger.
+fn consign_stack(s: &mut Scenario) -> ObjectId {
+    s.force_permanent_on_battlefield(0, "Monastery Swiftspear");
+    let dragon = s.force_permanent_on_battlefield(0, "Shivan Dragon");
+    cast(s, "Sol Ring");
+    spend_colorless(s);
+    activate(s, dragon, 0);
+    cast(s, "Lightning Bolt");
+    target_opponent(s);
+    stack_spell_card(s, "Sol Ring")
+}
+
+/// The ids of the stacked triggered abilities, newest first.
+fn stacked_triggers(s: &Scenario) -> Vec<Target> {
+    s.game()
+        .state
+        .stack_objects
+        .iter()
+        .rev()
+        .filter(|object| matches!(object, StackObject::TriggeredAbility(_)))
+        .map(|object| Target::StackAbility(object.id()))
+        .collect()
+}
+
+/// Take the offer whose label contains `text`.
+fn choose_labeled(s: &mut Scenario, text: &str) {
+    let labels = offer_labels(s);
+    let index = labels
+        .iter()
+        .position(|label| label.contains(text))
+        .unwrap_or_else(|| panic!("no offer with {text:?}: {labels:?}"));
+    s.step_action(index);
+}
+
+/// Pay a pending {U} from blue when the payment is still open.
+fn spend_blue(s: &mut Scenario) {
+    if offer_labels(s)
+        .iter()
+        .any(|label| label.starts_with("Spend {U}"))
+    {
+        choose_labeled(s, "Spend {U}");
+    }
+}
+
+fn swiftspear_power(s: &Scenario) -> i32 {
+    let swiftspear = s.battlefield_permanents_named(0, "Monastery Swiftspear")[0];
+    s.game().characteristics(swiftspear).power
+}
+
+/// "Counter target triggered ability or colorless spell" (CR 113.3c,
+/// 105.2c): both prowess triggers and Sol Ring are offered; Shivan Dragon's
+/// activated ability and the red Lightning Bolt are not. Countering Sol
+/// Ring leaves the rest of the stack to resolve.
+#[test]
+fn consign_to_memory_targets_triggered_abilities_and_colorless_spells() {
+    let mut s = consign_setup();
+    let sol_ring = consign_stack(&mut s);
+    let triggers = stacked_triggers(&s);
+    cast(&mut s, "Consign to Memory");
+    choose_mode(&mut s, 0);
+    let mut expected = triggers.clone();
+    expected.push(Target::StackSpell(sol_ring));
+    assert_eq!(offered_targets(&s), expected);
+    assert!(s.choose_target(Target::StackSpell(sol_ring)));
+    spend_blue(&mut s);
+    settle(&mut s);
+    assert_eq!(zone_of(&s, sol_ring), Some(ZoneType::Graveyard));
+    assert!(s.battlefield_permanents_named(0, "Sol Ring").is_empty());
+    assert_eq!(
+        s.game().state.players[1].life,
+        17,
+        "Lightning Bolt resolved"
+    );
+    assert_eq!(swiftspear_power(&s), 4, "three prowess triggers resolved");
+}
+
+/// Replicate {1} copies Consign to Memory once; the copy takes a new
+/// target, Lightning Bolt's prowess trigger, while the original counters
+/// Sol Ring.
+#[test]
+fn consign_to_memory_replicate_copy_retargets_a_triggered_ability() {
+    let mut s = consign_setup();
+    let sol_ring = consign_stack(&mut s);
+    let bolt_prowess = stacked_triggers(&s)[0];
+    cast(&mut s, "Consign to Memory");
+    choose_mode(&mut s, 1);
+    assert!(s.choose_target(Target::StackSpell(sol_ring)));
+    spend_blue(&mut s);
+    choose_labeled(&mut s, "Whenever you cast");
+    resolve_top(&mut s);
+    assert_eq!(s.action_space().kind, ActionSpaceKind::ChooseTarget);
+    assert!(s.choose_target(bolt_prowess));
+    settle(&mut s);
+    assert_eq!(zone_of(&s, sol_ring), Some(ZoneType::Graveyard));
+    assert_eq!(
+        swiftspear_power(&s),
+        3,
+        "Sol Ring's and Consign's prowess resolved; Bolt's was countered"
+    );
+}
+
+/// Replicate is a triggered ability (CR 702.56a), so the opponent's own
+/// Consign to Memory can counter it: no copy is made and the original
+/// still counters Sol Ring.
+#[test]
+fn consign_to_memory_counters_another_consigns_replicate_trigger() {
+    let mut s = consign_setup();
+    let sol_ring = consign_stack(&mut s);
+    let theirs = force_new_card_in_hand(&mut s, 1, "Consign to Memory");
+    cast(&mut s, "Consign to Memory");
+    choose_mode(&mut s, 1);
+    assert!(s.choose_target(Target::StackSpell(sol_ring)));
+    spend_blue(&mut s);
+    choose_labeled(&mut s, "Whenever you cast");
+    let replicate = stacked_triggers(&s)[0];
+    s.pass_priority();
+    cast_card(&mut s, theirs);
+    choose_mode(&mut s, 0);
+    assert!(s.choose_target(replicate));
+    spend_blue(&mut s);
+    resolve_top(&mut s);
+    assert!(!stacked_triggers(&s).contains(&replicate));
+    settle(&mut s);
+    assert_eq!(zone_of(&s, sol_ring), Some(ZoneType::Graveyard));
+    assert_eq!(
+        swiftspear_power(&s),
+        4,
+        "all three prowess triggers resolved"
+    );
 }

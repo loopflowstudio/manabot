@@ -44,7 +44,27 @@ pub(super) fn cards() -> Vec<CardDefinition> {
         howling_mine(),
         fork(),
         copy_artifact(),
+        mind_twist(),
     ]
+}
+
+fn mind_twist() -> CardDefinition {
+    CardDefinition {
+        key: "lea.mind_twist",
+        scryfall_id: "eee9e106-a248-49d2-b8c8-6bbcd56ce739",
+        printed: PrintedCharacteristics {
+            name: "Mind Twist".into(),
+            mana_cost: Some(ManaCost::parse("{X}{B}")),
+            types: CardTypes::new([CardType::Sorcery]),
+            spell_effects: vec![Effect::DiscardAtRandom {
+                who: PlayerSelector::Target(Box::new(TargetSpec::Player)),
+                count: EffectValue::X,
+            }],
+            text_box: "Target player discards X cards at random.".into(),
+            ..Default::default()
+        },
+        ..Default::default()
+    }
 }
 
 fn fork() -> CardDefinition {
