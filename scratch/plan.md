@@ -133,7 +133,7 @@ MTG-689 (PR #738, open) compiles `ActorCritic._forward_distribution_body` with I
 
 ## Pass 6: MLX bf16 bucketed loss gap (direction 2026-12-04)
 
-**Built · see commit "Gate parity on loss arithmetic".** The gap was not a bug. Over 48 w160 minibatches the bf16 padded layout misses the old 0.01 gate by more (0.154) than the batched entry does (0.052). All of the difference is in the critic term (bf16 outputs within the value gate); the policy term agrees to 1e-4. Loss arithmetic (MLX's loss against the float32 objective on MLX's own outputs) is ≤1.8e-5. Parity now divides loss differences by |policy|+|critic| and gates loss arithmetic at 0.1% in both dtypes. Bf16 reports the end-to-end loss. Finding outside this pass: the bf16 full-gradient cosine fails on near-zero-gradient minibatches for every layout (see questions). Report: `eval_throughput.md#mlx-bfloat16-learner-loss-mtg-693`; receipts `.runs/mtg693/mlx-bf16-loss/`.
+**Built · `aab60a701`.** Verifier from `2c4666368`: 242 passed in 33.7 s. The gap was not a bug. Over 48 w160 minibatches the bf16 padded layout misses the old 0.01 gate by more (0.154) than the batched entry does (0.052). All of the difference is in the critic term (bf16 outputs within the value gate); the policy term agrees to 1e-4. Loss arithmetic (MLX's loss against the float32 objective on MLX's own outputs) is ≤1.8e-5. Parity now divides loss differences by |policy|+|critic| and gates loss arithmetic at 0.1% in both dtypes. Bf16 reports the end-to-end loss. Finding outside this pass: the bf16 full-gradient cosine fails on near-zero-gradient minibatches for every layout (see questions). Report: `eval_throughput.md#mlx-bfloat16-learner-loss-mtg-693`; receipts `.runs/mtg693/mlx-bf16-loss/`.
 
 ## Delete — do not maintain
 
