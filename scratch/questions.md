@@ -32,3 +32,8 @@
    chosen above. Both backends construct the learner from the admitted raw
    policy and initialize EMA from it, so restore installs only the parent's
    recorded EMA and Adam state.
+
+7. Publication uses GitHub's `main` as the PR base. The local `main` used
+   by `lf sync` also carried unpublished ML research workflow changes. The
+   Task branch restores those paths to the GitHub base to keep them out of
+   the PR diff.
