@@ -19,9 +19,9 @@ Fetch the two manifest corpora and set the experiment ceiling before launching. 
 ```sh
 uv run --extra artifacts python -m manabot.data fetch experiments/data/mtg409/pools-v2/corpus.json experiments/data/mtg540/pools-v1/corpus.json
 uv run --with 'etude-sdk==0.5.3' etude limit set tla_fdn_value_head --max-usd 6
-uv run --with 'etude-sdk==0.5.3' etude launch experiments/tla_fdn_value_head.py --rent colab-l4-4x-s3 --seed "$SEED" --quote
-uv run --with 'etude-sdk==0.5.3' etude launch experiments/tla_fdn_value_head.py --rent colab-l4-4x-s3 --seed "$SEED"
-uv run --with 'etude-sdk==0.5.3' etude launch experiments/tla_fdn_value_head.py --stage evaluate --pool mini-r2
+uv run --with 'etude-sdk==0.5.3' etude launch experiments/tla_fdn_value_head.py --source r2 --rent colab-l4-4x-s3 --seed "$SEED" --quote
+uv run --with 'etude-sdk==0.5.3' etude launch experiments/tla_fdn_value_head.py --source r2 --rent colab-l4-4x-s3 --seed "$SEED"
+uv run --with 'etude-sdk==0.5.3' etude launch experiments/tla_fdn_value_head.py --source r2 --stage evaluate --pool mini-r2
 ```
 
 On `mini-r2`, fetch the same two corpora. Run the following for each raw u200 and u400 checkpoint and set, setting `CHECKPOINT`, `SET` (`fdn` or `tla`) and a distinct `OUTPUT` directory. The diagnostic at commit `1a9d996c4e` supplies the game collector and reliability calculation. The experiment supplies the held-out deals for each set.
@@ -31,3 +31,9 @@ diagnostic_dir=$(mktemp -d)
 git show 1a9d996c4e:experiments/value_calibration.py > "$diagnostic_dir/value_calibration.py"
 PYTHONPATH="$diagnostic_dir" uv run --extra mlx python -m experiments.tla_fdn_value_head "$CHECKPOINT" "$SET" "$OUTPUT"
 ```
+
+## Run record
+
+- 2026-12-04 UTC. Colab refused both immediate placements for seed 66901 with HTTP 503. Etude recorded L4 launch `16030c581c7c` and G4 launch `e1f339d7e9bb` as failed admissions. Neither acquired a machine or started training.
+- 2026-12-04 04:14 UTC. Etude queued `tla_fdn_value_head/scalar@66901` and `tla_fdn_value_head/wdl@66901` on `colab-l4-4x-s3` at commit `0c2590dd62201186b45606f6e008ee0dbcfb3ed3`. Each run showed $0.00 at queue time. The experiment limit showed $3.00 committed against the $6.00 ceiling.
+- As of 04:18 UTC, Colab had refused three further L4 assignments for the queued pair. Etude confirmed no machine acquired on each attempt. R2 contained no checkpoints for the experiment. Seed 66902 awaits capacity. Neither seed has a scored deal or training health measurement.
