@@ -6,7 +6,7 @@ so that a stored program can still read every vector it was trained with.
 
 from __future__ import annotations
 
-from collections.abc import Callable, Sequence
+from collections.abc import Mapping, Sequence
 from dataclasses import dataclass, replace
 from typing import TYPE_CHECKING
 
@@ -123,6 +123,16 @@ def named_rows(
     return RowBinding(np.array([0, *(indices.get(n, -1) for n in current)]))
 
 
+def catalog_program_rows(
+    stored: Sequence[str], current: Sequence[str], program_count: int
+) -> dict[int, int]:
+    """Join stored card programs to running rows by definition key."""
+    if len(stored) != program_count or len(set(stored)) != len(stored):
+        raise ValueError("writer catalog does not identify each stored program")
+    now = {key: i for i, key in enumerate(current)}
+    return {i: now[key] for i, key in enumerate(stored) if key in now}
+
+
 def bind_catalog(
     checkpoint: PolicyCheckpoint, writer: WriterCatalog, current: WriterCatalog
 ) -> tuple[PolicyCheckpoint, BindingReport]:
@@ -134,19 +144,12 @@ def bind_catalog(
         records=True,
         decision_memory=bool(checkpoint.space.config.max_decision_records),
     )
-    definitions = writer["definition_keys"]
-    now = {key: i for i, key in enumerate(current["definition_keys"])}
-    stored = checkpoint.buffers["semantic_cards.tokens"]
-    if len(definitions) != len(stored) or len(set(definitions)) != len(definitions):
-        raise ValueError("writer catalog does not identify each stored program")
-
-    def reference(value: int) -> int:
-        if value >= len(definitions) or definitions[value] not in now:
-            raise ValueError(f"missing referenced definition for writer row {value}")
-        return now[definitions[value]]
-
-    programs = [(i, now[key]) for i, key in enumerate(definitions) if key in now]
-    bound, report = rebind(checkpoint, catalog, programs, reference)
+    programs = catalog_program_rows(
+        writer["definition_keys"],
+        current["definition_keys"],
+        len(checkpoint.buffers["semantic_cards.tokens"]),
+    )
+    bound, report = rebind(checkpoint, catalog, programs)
     name_param = "name_candidates.embedding.weight"
     if name_param not in bound.parameters:
         return bound, report
@@ -199,20 +202,18 @@ def bind_records(
             raise ValueError(
                 f"stored card programs differ from the running pack ({name})"
             )
-    programs = [(i, i) for i in range(len(catalog.buffers["lengths"]))]
-    return rebind(checkpoint, catalog, programs, lambda value: value)
+    return rebind(checkpoint, catalog, None)
 
 
 def rebind(
     checkpoint: PolicyCheckpoint,
     catalog: CatalogTables,
-    programs: Sequence[tuple[int, int]],
-    reference: Callable[[int], int],
+    programs: Mapping[int, int] | None,
 ) -> tuple[PolicyCheckpoint, BindingReport]:
     """Move learned token rows onto the running catalog's record and token keys.
 
-    `programs` pairs each stored program row with its running row; `reference`
-    maps a writer definition id in a `definition_ref` token to the running one.
+    `programs` maps stored definition rows to running rows. Exact decks
+    keep their definition ids and program order.
     Retired rows follow the running vocabulary so stored programs keep them."""
     buffers = catalog.buffers.copy()
     prefix = "semantic_cards."
@@ -224,9 +225,10 @@ def rebind(
     params = dict(checkpoint.parameters)
     token_param = prefix + "token_embedding.weight"
     weights = params[token_param]
-    params[token_param], binding = rebind_program_tokens(
-        weights, old, buffers, catalog.embedding_rows, programs, reference
+    rows, report = rebind_program_tokens(
+        len(weights), old, buffers, catalog.embedding_rows, programs
     )
+    params[token_param] = rows.weights(weights)
     result = dict(checkpoint.buffers)
     result.update({prefix + name: value for name, value in buffers.items()})
     return (
@@ -234,44 +236,27 @@ def rebind(
             checkpoint,
             parameters=params,
             buffers=result,
-            row_bindings={token_param: binding.rows},
+            row_bindings={token_param: rows},
         ),
-        BindingReport(
-            stored_programs=len(programs),
-            changed_programs=binding.changed_programs,
-            new_tokens=binding.new_tokens,
-            new_names=0,
-            retired_keys=binding.retired_keys,
-            renamed_keys=binding.renamed_keys,
-        ),
+        report,
     )
 
 
-@dataclass(frozen=True)
-class TokenBinding:
-    rows: RowBinding
-    changed_programs: int
-    new_tokens: int
-    retired_keys: int
-    renamed_keys: int
-
-
 def rebind_program_tokens(
-    weights: np.ndarray,
+    writer_rows: int,
     old: dict[str, np.ndarray],
     buffers: dict[str, np.ndarray],
     embedding_rows: int,
-    programs: Sequence[tuple[int, int]],
-    reference: Callable[[int], int],
-) -> tuple[np.ndarray, TokenBinding]:
-    """Update runtime buffers and bind weights for the given writer programs."""
+    programs: Mapping[int, int] | None,
+) -> tuple[RowBinding, BindingReport]:
+    """Update the program buffers in place and return the shared token row map."""
     # Index by runtime embedding row. Distinct token and record keys can
     # deliberately address the same embedding; both joins must agree.
     move = np.full(embedding_rows, -1, dtype=np.int64)
     move[0] = 0
 
     def assign(target: int, source: int) -> None:
-        if not 0 < source < len(weights) or move[target] not in (-1, source):
+        if not 0 < source < writer_rows or move[target] not in (-1, source):
             raise ValueError(
                 f"ambiguous or invalid learned token row {source} for runtime row {target}"
             )
@@ -285,11 +270,16 @@ def rebind_program_tokens(
         if keys not in buffers:
             continue
         runtime = dict(zip(buffers[keys].tolist(), buffers[rows].tolist(), strict=True))
-        writer_keys, writer_rows = old[keys].tolist(), old[rows].tolist()
-        for key, row in zip(writer_keys, writer_rows, strict=True):
+        writer_keys, learned_rows = old[keys].tolist(), old[rows].tolist()
+        for key, row in zip(writer_keys, learned_rows, strict=True):
             kind, value = divmod(key, 1 << 32)
             if family == "record_token" and kind == TOKEN_KINDS["definition_ref"]:
-                key = packed(kind, reference(value))
+                if programs is not None:
+                    if value not in programs:
+                        raise ValueError(
+                            f"missing referenced definition for writer row {value}"
+                        )
+                    key = packed(kind, programs[value])
                 if key not in runtime:
                     # The definition still exists but no running card references it.
                     continue
@@ -307,7 +297,7 @@ def rebind_program_tokens(
                     raise ValueError(f"missing successor {family} key {key}")
             assign(runtime[key], row)
         if family == "record_token":
-            learned = dict(zip(writer_keys, writer_rows, strict=True))
+            learned = dict(zip(writer_keys, learned_rows, strict=True))
             seeds = {
                 runtime[after]: learned[before]
                 for before, after in renamed_name_texts()
@@ -321,7 +311,7 @@ def rebind_program_tokens(
         if target:
             assign(target, source)
     retained = np.flatnonzero(move != -1)
-    writer_to_bound = np.full(len(weights), -1, dtype=np.int64)
+    writer_to_bound = np.full(writer_rows, -1, dtype=np.int64)
     writer_to_bound[move[retained]] = retained
     retired_rows = np.flatnonzero(writer_to_bound < 0)
     writer_to_bound[retired_rows] = np.arange(len(move), len(move) + len(retired_rows))
@@ -336,11 +326,13 @@ def rebind_program_tokens(
     width = max(tokens.shape[1], old["tokens"].shape[1])
     tokens = np.pad(tokens, ((0, 0), (0, width - tokens.shape[1])))
     changed = 0
-    for index, row in programs:
+    if programs is None:
+        programs = {i: i for i in range(len(lengths))}
+    for index, row in programs.items():
         length = int(old["lengths"][index])
         stored = old["tokens"][index, :length]
         if not 0 < length <= old["tokens"].shape[1] or np.any(
-            (stored < 1) | (stored >= len(weights))
+            (stored < 1) | (stored >= writer_rows)
         ):
             raise ValueError(f"invalid stored card program at row {index}")
         stored = writer_to_bound[stored]
@@ -350,7 +342,11 @@ def rebind_program_tokens(
         tokens[row, :length] = stored
         lengths[row] = length
     buffers.update(tokens=tokens, lengths=lengths)
-    new_tokens = embedding_rows - len(retained) - len(weight_seeds)
-    return rows.weights(weights), TokenBinding(
-        rows, changed, new_tokens, retired, renamed
+    return rows, BindingReport(
+        stored_programs=len(programs),
+        changed_programs=changed,
+        new_tokens=embedding_rows - len(retained) - len(weight_seeds),
+        new_names=0,
+        retired_keys=retired,
+        renamed_keys=renamed,
     )

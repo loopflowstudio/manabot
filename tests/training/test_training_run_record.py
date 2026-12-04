@@ -1085,16 +1085,15 @@ def test_run_record_retains_the_exact_raw_and_ema_inputs(
         backend: SelfPlayBackend,
         *,
         role: Literal["pretrained", "teacher"],
-        checkpoint: PolicyCheckpoint | None = None,
+        source: Path | PolicyCheckpoint,
     ) -> BackendPolicy:
         # Replace the caller's path after admission but before either load.
         new_file = staging / f"{role}-replacement"
         copyfile(replacement, new_file)
         new_file.replace(staging / ("start" if role == "pretrained" else "teacher"))
-        path = settings.pretrained if role == "pretrained" else settings.teacher
-        assert path is not None
-        loaded[role] = file_sha256(path)
-        return load_policy(settings, space, backend, role=role, checkpoint=checkpoint)
+        assert isinstance(source, Path)
+        loaded[role] = file_sha256(source)
+        return load_policy(settings, space, backend, role=role, source=source)
 
     monkeypatch.setenv("ETUDE_RUN", "consumer")
     with monkeypatch.context() as patch, track(clocks=CLOCKS, strict=True) as run:

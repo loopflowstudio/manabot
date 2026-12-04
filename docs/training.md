@@ -850,7 +850,7 @@ and learner decisions start at zero, and the new seed sets the game streams.
 | Starting file | What the arm inherits |
 | --- | --- |
 | Published raw or EMA policy | Weights and input readings. Adam starts fresh. The arm uses its own row budgets and initializes any EMA from the loaded weights. |
-| Learner milestone | Raw weights, input readings, EMA when present, and Adam's moments and step counts. `optimizer_updates` starts at the parent's Adam step. An arm that enables EMA initializes it from raw if the parent had none. |
+| Learner milestone | Raw weights, input readings, EMA when present, and Adam's moments and per-parameter step counts (`param_steps`). `optimizer_updates` starts at the parent's Adam step. An arm that enables EMA initializes it from raw if the parent had none. |
 
 A published policy must match the arm's model, except that a control with a
 decision log can seed a decision-memory encoder. For a weight-only start, set
@@ -861,9 +861,9 @@ accumulate moments before weights move.
 
 By default, self-play writes `out/policies/NNNNNNNN-learner.safetensors` at
 each milestone. You can fork from that file after Etude rotates the rolling
-save. It holds the raw weights, EMA when enabled, and both Adam moments
-alongside the parent's policy record (`world_binding`, `writer_catalog`,
-`input_columns`, `input_readings`, fact kinds) and lookup buffers. Evaluation,
+save. Alongside the inherited tensors, the file holds the parent's policy
+record (`world_binding`, `writer_catalog`, `input_columns`, `input_readings`,
+fact kinds) and lookup buffers. Evaluation,
 Academy and kickstart teachers use the sibling raw or EMA policy.
 
 Set `checkpoint_learner=False` on `SelfPlay` to save disk. At `w384l8`, budget
@@ -873,10 +873,9 @@ that started without learner milestones can resume with the default. It fills
 in a missing learner file when resuming on the checkpoint grid and writes
 learner files at later milestones. The `learner_digest` stays the same.
 
-A learner fork matches a start from the sibling raw policy at update zero
-and also carries EMA, Adam moments, `optimizer_updates` and `param_steps`.
-Both read the parent's saved column prefixes and fact kinds. A sized reading
-that grew (such as `actions.play_route` from `one_hot:10` to `one_hot:11`)
+At update zero, the fork's raw policy gives the same outputs as its sibling
+raw checkpoint. Both read the parent's saved column prefixes and fact kinds.
+A sized reading that grew (such as `actions.play_route` from `one_hot:10` to `one_hot:11`)
 stays at the parent's width, with values above its saved size setting the
 overflow flag.
 

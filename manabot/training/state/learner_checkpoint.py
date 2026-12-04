@@ -7,7 +7,7 @@ check its policy inputs and record which learning settings it changed.
 from __future__ import annotations
 
 from collections.abc import Mapping
-from dataclasses import dataclass, replace
+from dataclasses import dataclass
 import json
 from pathlib import Path
 from typing import TYPE_CHECKING, TypedDict
@@ -34,6 +34,7 @@ from manabot.training.state.optimizer import AdamState, admit_adam, admit_policy
 from manabot.training.state.training_setup import (
     AdmittedSetup,
     buffer_digests,
+    differing_keys,
     named_readings,
     setup_payload,
 )
@@ -127,7 +128,7 @@ def export_learner_milestone(
 
 @dataclass(frozen=True)
 class LearnerArrays:
-    raw: Mapping[str, np.ndarray]
+    raw: dict[str, np.ndarray]
     ema: dict[str, np.ndarray]
     adam: AdamState
 
@@ -137,7 +138,7 @@ def admit_learner_arrays(
     header: Mapping[str, str],
     shapes: Mapping[str, tuple[int, ...]],
     *,
-    ema_shapes: Mapping[str, tuple[int, ...]] | None,
+    ema_shapes: Mapping[str, tuple[int, ...]],
     optimizer_updates: int | None = None,
 ) -> LearnerArrays:
     """Consume the decoded tensor map and validate it before any live mutation."""
@@ -160,43 +161,11 @@ def admit_learner_arrays(
     if arrays:
         raise ValueError(f"unexpected tensor keys {sorted(arrays)}")
     admit_policy_arrays(raw, shapes)
-    admit_policy_arrays(averaged, shapes if ema_shapes is None else ema_shapes)
+    admit_policy_arrays(averaged, ema_shapes)
     admit_adam(
         adam, shapes, step=adam.step if optimizer_updates is None else optimizer_updates
     )
     return LearnerArrays(raw, averaged, adam)
-
-
-def load_learner_arrays(
-    state: Continuation,
-    learner: SelfPlayLearner,
-    ema: BackendPolicy | None,
-    arrays: LearnerArrays,
-) -> int:
-    """Install admitted weights and optimizer history in place."""
-    state.load_policy_arrays(learner.agent, arrays.raw)
-    if ema is not None:
-        state.load_policy_arrays(ema, arrays.ema or arrays.raw)
-    return state.load_adam(learner, arrays.adam)
-
-
-def bind_learner_arrays(
-    tensors: LearnerArrays, checkpoint: PolicyCheckpoint
-) -> LearnerArrays:
-    """Carry EMA and Adam through the raw policy's admitted catalog joins."""
-    ema = tensors.ema.copy()
-    adam = replace(
-        tensors.adam,
-        exp_avg=tensors.adam.exp_avg.copy(),
-        exp_avg_sq=tensors.adam.exp_avg_sq.copy(),
-    )
-    for name, rows in checkpoint.row_bindings.items():
-        if name in ema:
-            ema[name] = rows.weights(ema[name])
-        if name in adam.exp_avg:
-            adam.exp_avg[name] = rows.moments(adam.exp_avg[name])
-            adam.exp_avg_sq[name] = rows.moments(adam.exp_avg_sq[name])
-    return LearnerArrays(checkpoint.parameters, ema, adam)
 
 
 class LearningFork(TypedDict):
@@ -207,8 +176,9 @@ class LearningFork(TypedDict):
 @dataclass(frozen=True)
 class AdmittedLearner:
     source: AdmittedPolicy
-    tensors: LearnerArrays
     checkpoint: PolicyCheckpoint
+    ema: dict[str, np.ndarray]
+    adam: AdamState
     learning: LearningFork
 
 
@@ -233,12 +203,8 @@ def read_pretrained_learner(
             )
         model = ModelConfig.from_checkpoint(mapping.validate_json(header["model"]))
         if model != settings.model:
-            parent_model = model.model_dump(mode="json")
-            arm_model = settings.model.model_dump(mode="json")
-            differing = sorted(
-                key
-                for key in parent_model.keys() | arm_model.keys()
-                if parent_model.get(key) != arm_model.get(key)
+            differing = differing_keys(
+                model.model_dump(mode="json"), settings.model.model_dump(mode="json")
             )
             raise ValueError(
                 f"model settings differ from the requested fork ({', '.join(differing)})"
@@ -254,14 +220,7 @@ def read_pretrained_learner(
         parent_learning = mapping.validate_json(header["learning"])
         has_ema = TypeAdapter(bool).validate_json(header["has_ema"], strict=True)
         buffers = take_checkpoint_buffers(arrays)
-        recorded = inputs["buffers"]
-        actual = buffer_digests(buffers)
-        differing = sorted(
-            key
-            for key in recorded.keys() | actual.keys()
-            if recorded.get(key) != actual.get(key)
-        )
-        if differing:
+        if differing := differing_keys(inputs["buffers"], buffer_digests(buffers)):
             raise ValueError(
                 "milestone lookup buffers differ from the recorded digests "
                 f"({', '.join(differing)})"
@@ -272,7 +231,7 @@ def read_pretrained_learner(
             if key.startswith("raw/")
         }
         tensors = admit_learner_arrays(
-            arrays, header, shapes, ema_shapes=None if has_ema else {}
+            arrays, header, shapes, ema_shapes=shapes if has_ema else {}
         )
         policy_record = TypeAdapter(dict[str, str]).validate_json(header["policy"])
         written = policy_from_arrays(tensors.raw, buffers, policy_record)
@@ -281,21 +240,24 @@ def read_pretrained_learner(
         if named_readings(written.readings) != inputs["readings"]:
             raise ValueError("input readings differ from the learner record")
         checkpoint = admit_checkpoint(written)
-        tensors = bind_learner_arrays(tensors, checkpoint)
+        # Only this fork owns the decoded EMA and moments. Move them through
+        # the raw policy's catalog joins before handing them to the backend.
+        adam = tensors.adam
+        for name, rows in checkpoint.row_bindings.items():
+            if name in tensors.ema:
+                tensors.ema[name] = rows.weights(tensors.ema[name])
+            if name in adam.exp_avg:
+                adam.exp_avg[name] = rows.moments(adam.exp_avg[name])
+                adam.exp_avg_sq[name] = rows.moments(adam.exp_avg_sq[name])
     except (OSError, KeyError, TypeError, ValueError) as error:
         raise learner_fork_error(pretrained, error) from error
-    current = settings.learning.model_dump(mode="json")
     learning = LearningFork(
         parent_learning=parent_learning,
-        changed=sorted(
-            key
-            for key in parent_learning.keys() | current.keys()
-            if key not in parent_learning
-            or key not in current
-            or parent_learning[key] != current[key]
+        changed=differing_keys(
+            parent_learning, settings.learning.model_dump(mode="json")
         ),
     )
-    return AdmittedLearner(pretrained, tensors, checkpoint, learning)
+    return AdmittedLearner(pretrained, checkpoint, tensors.ema, adam, learning)
 
 
 def restore_pretrained_learner(
@@ -310,17 +272,19 @@ def restore_pretrained_learner(
     if fork is None:
         return None
     state = require_continuation(backend)
-    tensors = fork.tensors
+    # create() already installed the bound raw policy and copied it into EMA.
+    # A parent without EMA therefore needs only its optimizer restored.
     try:
         shapes = state.parameter_shapes(learner.agent)
-        admit_policy_arrays(tensors.raw, shapes)
-        if tensors.ema:
-            admit_policy_arrays(tensors.ema, shapes)
-        admit_adam(tensors.adam, shapes, step=tensors.adam.step)
+        if fork.ema:
+            admit_policy_arrays(fork.ema, shapes)
+        admit_adam(fork.adam, shapes, step=fork.adam.step)
+        if ema is not None and fork.ema:
+            state.load_policy_arrays(ema, fork.ema)
+        state.load_adam(learner, fork.adam)
     except (KeyError, ValueError) as error:
         raise learner_fork_error(fork.source, error) from error
-    load_learner_arrays(state, learner, ema, tensors)
-    counts.optimizer_updates = tensors.adam.step
+    counts.optimizer_updates = fork.adam.step
     return fork.learning
 
 

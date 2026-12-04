@@ -544,13 +544,9 @@ def load_published_policy(
     backend: SelfPlayBackend,
     *,
     role: Literal["pretrained", "teacher"],
-    checkpoint: PolicyCheckpoint | None = None,
+    source: Path | PolicyCheckpoint,
 ) -> BackendPolicy:
     """Load a checkpoint that can read the run's observations and decks."""
-    source = checkpoint or (
-        settings.pretrained if role == "pretrained" else settings.teacher
-    )
-    assert source is not None
     with backend.runtime.preserve_rng(settings.device):
         policy, published_space = backend.load_policy(
             source,
@@ -570,7 +566,10 @@ def teacher_policy(
     settings: SelfPlay, space: ObservationSpace, backend: SelfPlayBackend
 ) -> BackendPolicy:
     """The frozen teacher can use its own architecture for distillation."""
-    teacher = load_published_policy(settings, space, backend, role="teacher")
+    assert settings.teacher is not None
+    teacher = load_published_policy(
+        settings, space, backend, role="teacher", source=settings.teacher
+    )
     kickstart = (
         settings.learning.kickstart
         if isinstance(settings.learning, DampedPolicyLearning)
@@ -632,9 +631,10 @@ def create(
     backend = backend or default_backend()
     space = ObservationSpace(settings.observation)
     published = None
-    if checkpoint is not None or settings.pretrained is not None:
+    source = checkpoint or settings.pretrained
+    if source is not None:
         published = load_published_policy(
-            settings, space, backend, role="pretrained", checkpoint=checkpoint
+            settings, space, backend, role="pretrained", source=source
         )
     backend.seed(seed)
     agent = backend.runtime.create_policy(

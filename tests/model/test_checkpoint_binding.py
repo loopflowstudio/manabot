@@ -439,11 +439,9 @@ def test_new_token_name_text_starts_from_its_old_spelling() -> None:
             "lengths": np.array([1], dtype=np.int64),
         }
         running = buffers.copy()
-        table, binding = rebind_program_tokens(
-            weights, old, running, 4, [(0, 0)], lambda value: value
-        )
+        rows, report = rebind_program_tokens(len(weights), old, running, 4, {0: 0})
         assert running["tokens"][0, 0] == 1
-        return table, binding.new_tokens
+        return rows.weights(weights), report.new_tokens
 
     # Historical writer: bare `Ally`, and `Elf Warrior` before its text rename.
     table, new = bind(["Ally", "Elf Warrior"])

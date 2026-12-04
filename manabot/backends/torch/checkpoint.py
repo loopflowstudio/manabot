@@ -231,8 +231,8 @@ def assemble(
     cards = agent.semantic_cards
     if cards is not None and checkpoint.report is not None:
         weight = checkpoint.parameters["semantic_cards.token_embedding.weight"]
-        match_token_table(
-            agent, weight.shape[0], checkpoint.buffers["semantic_cards.tokens"].shape
+        cards.resize_token_table(
+            weight.shape[0], checkpoint.buffers["semantic_cards.tokens"].shape
         )
     torch_names = {canonical_name(name): name for name in agent.state_dict()}
     arrays = {**checkpoint.parameters, **checkpoint.buffers}
@@ -246,18 +246,6 @@ def assemble(
         }
     )
     return agent
-
-
-def match_token_table(
-    agent: ActorCritic, token_rows: int, program_shape: tuple[int, ...]
-) -> None:
-    """Allocate space for stored programs and retained token rows before loading."""
-    cards = agent.semantic_cards
-    assert cards is not None
-    if cards.token_embedding.num_embeddings != token_rows:
-        cards.token_embedding = torch.nn.Embedding(token_rows, agent.config.hidden_dim)
-    if cards.tokens.shape != program_shape:
-        cards.tokens = torch.empty(program_shape, dtype=torch.long)
 
 
 def policy_arrays(agent: ActorCritic) -> dict[str, np.ndarray]:

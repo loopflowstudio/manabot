@@ -721,100 +721,76 @@ def test_learner_milestone_checks_input_contract_and_stays_out_of_policy_discove
         )
     assert str(refused.value).startswith(f"SelfPlay.pretrained: {save} ")
 
+    def reject(
+        name: str,
+        reason: str,
+        *,
+        tensors: dict[str, np.ndarray] = expected,
+        metadata: dict[str, str] = header,
+    ) -> None:
+        path = tmp_path / f"{name}.safetensors"
+        write_safetensors(path, tensors, metadata)
+        with pytest.raises(ValueError, match=reason):
+            loop.fresh_iteration(
+                arm.model_copy(update={"pretrained": path}),
+                backend=backend,
+                seed=92,
+                out=tmp_path / name,
+            )
+
     inputs = json.loads(header["inputs"])
     inputs["policy_input"]["readings"] = {}
-    damaged = tmp_path / "readings.safetensors"
-    write_safetensors(damaged, expected, {**header, "inputs": json.dumps(inputs)})
-    with pytest.raises(ValueError, match="input readings differ"):
-        loop.fresh_iteration(
-            arm.model_copy(update={"pretrained": damaged}),
-            backend=backend,
-            seed=92,
-            out=tmp_path / "readings",
-        )
+    reject(
+        "readings",
+        "input readings differ",
+        metadata={**header, "inputs": json.dumps(inputs)},
+    )
 
     buffer_key = "buffer/name_candidates.definitions"
     definitions = expected[buffer_key].copy()
     definitions[0] ^= 1
-    damaged = tmp_path / "buffers.safetensors"
-    write_safetensors(damaged, {**expected, buffer_key: definitions}, header)
-    with pytest.raises(
-        ValueError,
-        match=r"milestone lookup buffers differ from the recorded digests.*name_candidates\.definitions",
-    ):
-        loop.fresh_iteration(
-            arm.model_copy(update={"pretrained": damaged}),
-            backend=backend,
-            seed=92,
-            out=tmp_path / "buffers",
-        )
-
-    policy_record = json.loads(header["policy"])
-    columns = json.loads(policy_record["input_columns"])
-    columns["actions"][:2] = reversed(columns["actions"][:2])
-    policy_record["input_columns"] = json.dumps(columns)
-    reordered = tmp_path / "reordered.safetensors"
-    write_safetensors(
-        reordered, expected, {**header, "policy": json.dumps(policy_record)}
+    reject(
+        "buffers",
+        r"milestone lookup buffers differ from the recorded digests.*name_candidates\.definitions",
+        tensors={**expected, buffer_key: definitions},
     )
-    with pytest.raises(ValueError, match="incompatible actions columns"):
-        loop.fresh_iteration(
-            arm.model_copy(update={"pretrained": reordered}),
-            backend=backend,
-            seed=92,
-            out=tmp_path / "reordered",
-        )
 
-    exact = json.loads(header["policy"])
-    binding = json.loads(exact["world_binding"])
+    policy = json.loads(header["policy"])
+    columns = json.loads(policy["input_columns"])
+    columns["actions"][:2] = reversed(columns["actions"][:2])
+    reordered = {**policy, "input_columns": json.dumps(columns)}
+    reject(
+        "reordered",
+        "incompatible actions columns",
+        metadata={**header, "policy": json.dumps(reordered)},
+    )
+
+    binding = json.loads(policy["world_binding"])
     assert binding["setups"]
     binding["naming_vocabulary"] = "0" * 64
-    exact["world_binding"] = json.dumps(binding)
-    different = tmp_path / "different-names.safetensors"
-    write_safetensors(different, expected, {**header, "policy": json.dumps(exact)})
-    with pytest.raises(
-        ValueError, match="world/setup/input binding differs.*naming_vocabulary"
-    ):
-        loop.fresh_iteration(
-            arm.model_copy(update={"pretrained": different}),
-            backend=backend,
-            seed=92,
-            out=tmp_path / "different-names",
-        )
+    different = {**policy, "world_binding": json.dumps(binding)}
+    reject(
+        "different-names",
+        "world/setup/input binding differs.*naming_vocabulary",
+        metadata={**header, "policy": json.dumps(different)},
+    )
 
-    legacy_tensors = {
-        key: value for key, value in expected.items() if not key.startswith("buffer/")
-    }
-    legacy_header = {key: value for key, value in header.items() if key != "policy"}
-    legacy = tmp_path / "legacy-learner.safetensors"
-    write_safetensors(legacy, legacy_tensors, legacy_header)
-    with pytest.raises(
-        ValueError,
-        match=(
-            r"predates policy records and cannot be bound to the current catalog, "
-            r"so start from the sibling NNNNNNNN-raw\.safetensors with warmup_updates"
-        ),
-    ):
-        loop.fresh_iteration(
-            arm.model_copy(update={"pretrained": legacy}),
-            backend=backend,
-            seed=92,
-            out=tmp_path / "legacy",
-        )
+    reject(
+        "legacy-learner",
+        r"predates policy records.*sibling NNNNNNNN-raw\.safetensors with warmup_updates",
+        tensors={
+            key: value
+            for key, value in expected.items()
+            if not key.startswith("buffer/")
+        },
+        metadata={key: value for key, value in header.items() if key != "policy"},
+    )
 
     second_moment = next(key for key in expected if key.startswith("adam/exp_avg_sq/"))
     for value, reason in ((-1, "negative second moment"), (np.nan, "nonfinite moment")):
-        damaged = tmp_path / f"{reason}.safetensors"
         corrupt = expected[second_moment].copy()
         corrupt.flat[0] = value
-        write_safetensors(damaged, {**expected, second_moment: corrupt}, header)
-        with pytest.raises(ValueError, match=reason):
-            loop.fresh_iteration(
-                arm.model_copy(update={"pretrained": damaged}),
-                backend=backend,
-                seed=92,
-                out=tmp_path / reason,
-            )
+        reject(reason, reason, tensors={**expected, second_moment: corrupt})
 
 
 def test_learner_fork_refuses_catalog_drift_with_hashed_records(tmp_path: Path) -> None:

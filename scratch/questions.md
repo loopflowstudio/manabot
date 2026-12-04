@@ -27,3 +27,8 @@
    likely: `f522d5796` made milestones default. Assumed **no** (refuse, land
    before next launch); yes restores the exact-match path with a removal marker.
    Q3 cost note: buffers add ~5% to a 250 MB recipe-size milestone.
+
+6. The compression pass keeps the milestone format and the fork semantics
+   chosen above. Both backends construct the learner from the admitted raw
+   policy and initialize EMA from it, so restore installs only the parent's
+   recorded EMA and Adam state.
