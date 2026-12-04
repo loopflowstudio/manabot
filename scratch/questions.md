@@ -74,3 +74,10 @@ Kept the MTG-697 plan, review, and probe notes. The earlier MTG-609 scratch note
 
 - Headless: accepted seed 60903's incomplete equal-update point (63/64, v11 capacity 96 vs 113) as a limit of the frozen study; capacity change passed over as a separate outcome. Surface in `ship-review`.
 - Headless: whole-deal result is the authoritative strength view everywhere; any available-leg chart stays only as a labelled diagnostic.
+
+## Pass 4 verification
+
+- Started from `5ff4d32be056`. Chose a Markdown report command using the same table layout as the written report. Etude's declarative report keeps the training panels. The whole-deal renderer reads the frozen tournament environment and joins the supplying play and replay records in one stats database snapshot.
+- Read-only rendering from R2 reproduced all 23 published score and interval pairs, the admission table, and the scored checkpoint ledger. Seed 60903's equal-update row shows 63/64 deals and 256/255/256 attempted, valid, and replayed legs. The frozen opening paragraph still matches byte for byte. The Etude HTML rendered the training data with zero evaluation chart panels. Query plans for the 1,536 supplying deals took 18.5 ms for play rows and 21.4 ms for replay references on the local snapshot.
+- The local two-stream timing smoke wrote three valid traces. Both Scene scorers recorded learned/SDPA widths of 16/24 and v11 recorded 16/16. Re-read all seven archived L4 files from R2 and verified their lengths and SHA-256 digests against the original delivery manifest.
+- `verify_plan.py run --base 5ff4d32be056f1178e49e43a09674c23966b01cf` passed 237 checks in 16.490 seconds. All 52 package-boundary checks passed in 20.03 seconds. Ruff, both Etude declarations, and the public API snapshot passed.

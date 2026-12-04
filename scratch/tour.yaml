@@ -1,14 +1,16 @@
-at: e4dad1580693ceccf2fad4b338aa965d85ebbab7
+at: 54e1b46fd36ea05814a28928ce74b9573592e259
 first:
   - path: experiments/reports/tla_scene_throughput.md
     why: Matched L4 results, strength scores, and replay receipts
   - path: scratch/plan.md
     why: Review decision on the incomplete equal-update point
   - path: experiments/tla_scene_throughput.py
-    why: Training ceilings, fixed seatings, and missing-anchor reasons
+    why: Fixed seatings, replay evidence, and whole-deal strength tables
+  - path: manabot/eval/tla_control.py
+    why: Supplying deliveries and valid four-leg deal means
   - path: tests/eval/test_tla_scene_throughput.py
-    why: Renderer evidence and unique match scheduling across panels
+    why: Complete, missing, and incomplete results in the report
   - path: experiments/tla_scene_timing.py
-    why: Serial timing arms and paired retained-minibatch traces
+    why: Serial timing arms, paired traces, and observed attention widths
   - path: scripts/bench_training_update.py
     why: Isolated Etude update execution and metric readback

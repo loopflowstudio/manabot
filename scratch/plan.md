@@ -3,7 +3,7 @@
 ## Outcome
 
 - **Matched L4 throughput (met, `01c7b73f35`):** on one L4, serial and alternating, warm median active ms per collected row at the 16-stream TLA recipe: pre-R14 Scene **4.431**, post-R14 eager Scene **3.202**, v11 **3.824** (ratio **0.837×**; 0.809/0.860 by block order). The `≤ 1.15×` target is met by the scorer inherited from main. The old `2.18×`/`1.84×` rental figures are historical, cross-host. Wide probes (64/128/256 execution rows, logical minibatch 256) are throughput-only. Receipts: `timing.json`, three CUDA traces, L4 fused-Adam parity (max value error `0.001953125`), launcher spend ≈ USD 0.20, all in `experiments/reports/tla_scene_throughput.md`.
-- **Playing-strength readout:** on the frozen 64-deal schedule, all three admitted time anchors, seed 60904 at equal updates, and all 19 `native-v4` points have full scores and whole-deal intervals. Seed 60903 lacks a u400 time partner and its equal-update panel lacks one valid leg. The report records the two distinct causes, checkpoints, and replay receipts.
+- **Playing-strength readout:** the sealed records reproduce scores and whole-deal intervals for all three admitted time anchors, seed 60904 at equal updates, and all 19 `native-v4` points. Seed 60903 lacks a u400 time partner and its equal-update panel lacks one valid leg. The report records the two distinct causes, checkpoints, and replay receipts.
 - **No compatibility or API regressions:** no runtime, representation, checkpoint or update-rule change ships. Public API and package-boundary checks stay green.
 
 ## Direction recorded for review (headless choices)
@@ -12,14 +12,11 @@
 - Earlier reversible choices stay (from review `7ab41bf4e`): 64 deck-disjoint deals for every panel; the 16-stream recipe as the only strength arm; equal time anchored on v11 `u200`/`u400` with the one-sided 5% window even if Scene is faster; strength framed as exploratory.
 - **Report opener stays frozen.** It predicted "optimized Scene"; the result is that the unoptimized post-R14 scorer meets the prediction. Record this as a dated line in the report, not a new protocol.
 
-## Review targets
+## Pass 4 review results
 
-From the concept review of `6bfb9d7c8` (`scratch/concept-review.html`; targets 1–3 and 5 of the previous review met). Pass 4 must make each checkably true:
-
-1. **One strength answer from the sealed run.** `report()` in `experiments/tla_scene_throughput.py:431` derives every scientific strength point (equal time, equal updates, `native-v4`) from complete four-leg deals: `read_endpoint_deals` means in frozen deal order, 64 required with replay evidence, then `bootstrap_mean_interval` once (seed 6510, 2,000 resamples, reproducing the 23 published pairs). An incomplete point renders "incomplete (63/64 deals)" with no score; a missing partner renders its admission row. The generic available-leg chart, if kept, is labelled diagnostic. The checkout-local `.runs/` reduction is replaced by this reproducible path and the report names the command.
-2. **Renderer test covers completeness.** `tests/eval/test_tla_scene_throughput.py` (beside `:220`) checks a complete pair, an absent partner, and a delivered deal with one invalid but replayed leg through the rendered view; the last must show no score (today the chart shows the available-leg average, 45.9%). No GPU.
-3. **Head widths in new receipts.** `experiments/tla_scene_timing.py:249` writes the learned head width and the SDPA input width captured from the diagnostic forward (Scene 16/24, v11 16/16 on a CPU receipt). Delivered L4 receipt bytes and digests unchanged.
-4. **Report consistent.** `experiments/reports/tla_scene_throughput.md` tables match the rendered view; the incomplete 60903 equal-update point is stated as a limit of the frozen study.
+- The documented report command reproduces all 23 published points, the admission table, and checkpoint ledger from the sealed Etude records. It takes means over four-leg deals in frozen order and runs the 2,000-resample bootstrap with seed 6510 once per complete point. The available-leg charts were removed.
+- The renderer fixture covers complete time and update pairs, missing admission, an invalid replayed leg, and a scored leg without replay evidence.
+- New timing receipts record the learned and observed SDPA widths. CPU diagnostic traces measured both Scene scorers at 16/24 and v11 at 16/16. The seven archived L4 files still match their delivery manifest.
 
 ## Passes
 
@@ -29,7 +26,7 @@ From the concept review of `6bfb9d7c8` (`scratch/concept-review.html`; targets 1
 - **Realign** `8b9e7e81f`: retired runtime passes; corrected `manabot/backends/README.md` and the report's head-width sentence.
 - **2** `25f1c26f5` fixes the Scene ceiling at u500, shares identical matches across fixed-seating curves, and writes every equal-time anchor's admission row. The synced L4 smoke and all four strength runs delivered, and RunPod confirmed rental deletion. The two u200 anchors and seed 60904's u400 anchor admitted partners. Seed 60903's u400 anchor is missing a partner because Scene u500 reached 93.5% of its budget. Training receipts and active clocks are in the report.
 - **3** `e4dad1580` records scoring. Etude sealed 1,536 deals in `tla-scene-throughput-agents-v1-72817fda9529`. The report gives 6,143 valid outcomes and 6,144 Command replays, three admitted time scores, one complete equal-update score, and all 19 `native-v4` scores. Review `63361beb5` found the generated chart averages available legs (60903 equal-update shows 45.9%, 40.4–51.2%) while the Markdown says incomplete, and the written table came from an untracked `.runs/` script.
-- **4 (next, ~40 min, local CPU, USD 0):** review targets 1–4. Teaches whether `report()` over the sealed records reproduces all 23 published points. No new training or scoring.
+- **4** `3233bb233` adds measured SDPA widths and `54e1b46fd` renders complete-deal tables from the sealed run. All four review targets met, with local CPU receipt validation and no new strength scoring or rental.
 
 ### Incomplete point accepted (headless, for `ship-review`)
 
@@ -56,7 +53,7 @@ Whole Task `≤ USD 18`. The launcher estimate for timing and training is in the
 1. Matched single-L4 timings for pre-R14 Scene, post-R14 Scene and v11 plus wide probes, with CUDA receipts — **met** (`01c7b73f35`).
 2. Scene `≤ 1.15×` v11 warm median ms/row at 16 streams on the same L4 — **met** (0.837×).
 3. Parity: CUDA BF16 collection-vs-learner `≤ 2e-3` before and after fused Adam, zero nonfinite steps — **met**; no runtime change, so checkpoints are unchanged.
-4. Score the frozen 64-deal comparisons with complete valid Command replays and per-seed whole-deal 95% intervals — **met in the written report for 23 points**; seed 60903 has an explicit missing time anchor and an accepted incomplete equal-update point. Pass 4 makes the generated view give the same answer.
+4. Score the frozen 64-deal comparisons with complete valid Command replays and per-seed whole-deal 95% intervals — **met for 23 points in the sealed-run rendering and written report**. Seed 60903 has an explicit missing time anchor and an accepted incomplete equal-update point.
 5. Public API, package boundaries and focused Scene checks pass, and spend is recorded in the report within USD 18 — **met**. The L4 smoke supplies the CUDA parity check.
 
 ## Deferred findings
