@@ -16,3 +16,8 @@
    can read an additive input prefix, and catalog drift that changes the binding
    stays subject to the same refusal as its sibling policy. Earlier milestones
    still use their original readings and buffer checks.
+4. **Must any parent with record-less learner milestones (written between
+   `7b115505f` and this change, unreleased) fork with warm Adam?** Assumed
+   **no** (concept review recommendation): refuse them and point at the
+   sibling raw policy with `warmup_updates`. If yes, keep the exact-match path
+   tagged `# compatibility: remove in 0.4.0`.

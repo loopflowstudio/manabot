@@ -103,16 +103,48 @@ uv run --extra dev pytest \
 
 ## Review targets
 
-The next concept review passes when:
+Concept review of `ce31ae19c` (`scratch/concept-review.html`, 2026-12-03):
+the four earlier targets hold (one construction path via `policy_from_arrays`
+→ `create_policy`; `RowBinding` moves EMA and moments; `resume_buffers` and
+rolling saves untouched; the `play_route` test compares against
+`backend.load_policy` of the sibling raw file). It raised four `Fix here`
+findings, scheduled as pass 4. The next review passes when:
 
-1. A learner start and a policy start of the same parent build the same model
-   (same readings, fact kinds, token rows, programs) through one construction
-   path; no column projection, one-hot remapping or `link_*` creation exists.
-2. EMA and both Adam moments move through the binder's own row map; no second
-   implementation of renames, definition refs or name admission.
-3. `resume_buffers` and rolling-save restore are unchanged and strict.
-4. The `play_route` `one_hot:10` fork test compares against `load_checkpoint`
-   of the sibling raw policy, not a hand-built expectation.
+1. **A learner milestone always carries its policy record.** A milestone
+   without `policy` in its header is refused in `read_pretrained_learner`
+   with the docs' advice (start from the sibling raw policy with
+   `warmup_updates`). `LearnerFork.checkpoint` is required, `inputs` and the
+   exact-match branch in `restore_pretrained_learner`
+   (`learner_checkpoint.py:300-312`) go, `admit_learner_arrays` no longer
+   takes `shapes=None` for that path, `create()` builds a learner arm one way,
+   and the "older learner milestones" paragraph in `docs/training.md` (~line
+   897) becomes one sentence. A test writes a record-less milestone and
+   checks the refusal text.
+   **Marked for review:** record-less milestones exist only from `7b115505f`
+   (2026-12-03, in no release; newest tag v0.3.1). Passed over: keeping the
+   path with `# compatibility: remove in 0.4.0`, which is the answer if a
+   parent run with such milestones must fork with warm Adam (Q4).
+2. **`LearnerFork` is renamed `AdmittedLearner`** (it is the admitted parent,
+   like `AdmittedPolicy`); `LearningFork` keeps its name (serialized
+   `learning_fork`).
+3. **A milestone whose stored buffers disagree with its own digests** is
+   refused with a message saying the milestone's buffers differ from its
+   record, not the rolling-save "card catalog changed" advice; a test tampers
+   the buffers without fixing the digests.
+4. **Both entry points pass `checkpoint=fork.checkpoint` plainly**
+   (`self_play.py:1337`, `:1555`); the `create` double in
+   `tests/training/test_training_run_record.py` takes the parameter.
+
+Not fixed (review notes): the milestone states model/observation/readings/
+digests in both the shared header and the nested policy record, reconciled by
+three comparisons — kept so `write_learner` stays one function. Torch reads
+fact kinds from a module shape where MLX reads recorded dims — correct, local.
+
+## Passes (remaining)
+
+Pass 4 (~30 min): the four targets above, then the acceptance command under
+`## Done when`. Teaches nothing new about the model; it removes the second
+milestone kind before parents are published in this format.
 
 ## Deferred findings
 
