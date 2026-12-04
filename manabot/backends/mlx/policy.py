@@ -60,7 +60,7 @@ from manabot.policy.buckets import (
 )
 from manabot.policy.checkpoint import Dimensions
 from manabot.policy.collection_memory import CollectionMemory
-from manabot.policy.inference import HostForward, device_layout
+from manabot.policy.inference import HostForward, InferenceLayout
 from manabot.policy.prepare import (
     AttentionLayout,
     CatalogPrograms,
@@ -361,8 +361,6 @@ class MLXActorCritic(nn.Module):
         space: ObservationSpace,
         *,
         precision: Precision | None = None,
-        bucketed_shapes: bool = False,
-        live_tokens: bool = False,
     ) -> None:
         super().__init__()
         admission.history_config(config, space)
@@ -375,8 +373,6 @@ class MLXActorCritic(nn.Module):
         # The model configuration the weights were trained under, as the
         # torch policy carries it; the updates read its `value_kind`.
         self.config = config
-        self.bucketed_shapes = bucketed_shapes
-        self.live_tokens = live_tokens
         self.value_semantic: Literal["signed_outcome", "win_logit"] | None = (
             "signed_outcome" if config.value_kind == "categorical_wdl" else None
         )
@@ -573,8 +569,13 @@ class MLXActorCritic(nn.Module):
     def has_programs(self) -> bool:
         return self.semantic_cards is not None
 
-    def inference_scope(self, *, cache_catalog: bool = True) -> "PolicyInference":
-        return PolicyInference(self, cache_catalog=cache_catalog)
+    def inference_scope(
+        self,
+        *,
+        cache_catalog: bool = True,
+        layout: InferenceLayout | None = None,
+    ) -> "PolicyInference":
+        return PolicyInference(self, cache_catalog=cache_catalog, layout=layout)
 
     @staticmethod
     def sample_rows(
@@ -731,33 +732,56 @@ class MLXActorCritic(nn.Module):
         obs: PolicyObservation,
         *,
         inference: bool = False,
+        layout: InferenceLayout | None = None,
         belief: BeliefRows[np.ndarray] | None = None,
         memory_roots: Mapping[str, int] | None = None,
         program_definitions: np.ndarray | None = None,
     ) -> Prepared[np.ndarray]:
-        """Admit and index host observations and optional extra transport IDs."""
+        """Admit and index host observations and optional extra transport IDs.
+
+        `layout` is the caller's execution choice; omitted, it is the one-row
+        MLX layout.
+        """
         return self._prepare_observation(
-            obs, inference, belief, memory_roots, program_definitions
+            obs,
+            inference,
+            self._execution_layout(layout),
+            belief,
+            memory_roots,
+            program_definitions,
         )
+
+    def _execution_layout(self, layout: InferenceLayout | None) -> InferenceLayout:
+        if layout is not None:
+            return layout
+        return InferenceLayout.fastest("mlx", self.config.attention_on, rows=1)
 
     def prepare_admitted(
         self,
         obs: PolicyObservation,
         *,
         inference: bool = False,
+        layout: InferenceLayout | None = None,
         belief: BeliefRows[np.ndarray] | None = None,
         needs: np.ndarray | None = None,
         memory_roots: Mapping[str, int] | None = None,
     ) -> Prepared[np.ndarray]:
         """Index unchanged rows previously checked for this policy's configuration."""
         return self._prepare_observation(
-            obs, inference, belief, memory_roots, admit=False, needs=needs
+            obs,
+            inference,
+            self._execution_layout(layout),
+            belief,
+            memory_roots,
+            admit=False,
+            needs=needs,
         )
 
     def _prepare_observation(
         self,
         obs: PolicyObservation,
         inference: bool,
+        layout: InferenceLayout,
         belief: BeliefRows[np.ndarray] | None,
         memory_roots: Mapping[str, int] | None,
         program_definitions: np.ndarray | None = None,
@@ -769,27 +793,19 @@ class MLXActorCritic(nn.Module):
         rows = admission.native_rows(
             obs,
             spec,
-            bucketed=self.bucketed_shapes,
+            bucketed=layout.bucketed_shapes,
             admit=admit,
             belief=belief,
             minimum_needs=needs,
         )
-        # Learner compaction requires inert object padding.
-        compact_learner = (
-            not inference and self.bucketed_shapes and self.object_trimming()
-        )
-        attention: AttentionLayout = "padded"
-        facts: FactLayout = "padded"
-        if inference:
-            attention, facts = device_layout(
-                "mlx",
-                self.device_type,
-                attention_on=self.config.attention_on,
-                bucketed=self.bucketed_shapes,
-                live_tokens=self.live_tokens,
-            )
-        else:
-            if self.live_tokens and self.config.attention_on:
+        attention: AttentionLayout = layout.attention
+        facts: FactLayout = layout.facts
+        if not inference:
+            # Learner compaction requires inert object padding.
+            compact_learner = layout.bucketed_shapes and self.object_trimming()
+            attention = "padded"
+            facts = "padded"
+            if self.config.attention_on and layout.attention == "live_tokens":
                 attention = "live_tokens"
             elif compact_learner:
                 attention = "packed_groups"
@@ -816,11 +832,18 @@ class MLXActorCritic(nn.Module):
         )
 
     def check_observation(
-        self, obs: PolicyObservation, *, belief: BeliefRows[np.ndarray] | None = None
+        self,
+        obs: PolicyObservation,
+        *,
+        layout: InferenceLayout | None = None,
+        belief: BeliefRows[np.ndarray] | None = None,
     ) -> np.ndarray | None:
         """The shared admission checks on raw rows, before booleans or lookups."""
         return admission.admit(
-            obs, self._admission_spec(), bucketed=self.bucketed_shapes, belief=belief
+            obs,
+            self._admission_spec(),
+            bucketed=self._execution_layout(layout).bucketed_shapes,
+            belief=belief,
         ).needs
 
     def _admission_spec(self) -> admission.Spec:
@@ -1576,11 +1599,18 @@ def forward_inference(
 class PolicyInference:
     """An unchanged inference policy and its optional weight-only program cache."""
 
-    def __init__(self, agent: MLXActorCritic, *, cache_catalog: bool = True) -> None:
+    def __init__(
+        self,
+        agent: MLXActorCritic,
+        *,
+        cache_catalog: bool = True,
+        layout: InferenceLayout | None = None,
+    ) -> None:
         if agent.compute_dtype != mx.float32:
             raise RuntimeError("open inference scopes on float32 master weights")
         self.agent = agent
         self.cache_catalog = cache_catalog
+        self.layout = agent._execution_layout(layout)
         self._closed = False
         self._weights = agent._master_parameters()
         self._device = agent.inference_device
@@ -1632,9 +1662,11 @@ class PolicyInference:
     def prepare(self, obs: PolicyObservation) -> Prepared[np.ndarray]:
         self._check()
         if self.agent.config.decision_memory != "gru":
-            return self.agent.prepare(obs, inference=True)
+            return self.agent.prepare(obs, inference=True, layout=self.layout)
         roots = self.memory.roots(obs)
-        batch = self.agent.prepare(obs, inference=True, memory_roots=roots)
+        batch = self.agent.prepare(
+            obs, inference=True, layout=self.layout, memory_roots=roots
+        )
         # Routes stay NumPy. Only the optional serving states, references and
         # result sink on the fold use the backend array type.
         bound = self.memory.bind(cast(Prepared[mx.array], batch), obs, roots)

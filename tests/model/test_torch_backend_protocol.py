@@ -16,6 +16,7 @@ from manabot.policy.checkpoint import canonical_parameters, from_torch_state
 from manabot.policy.prepare import reference_distribution
 from manabot.policy.protocol import Settings, Targets
 import managym
+from tests.fixtures.layouts import layout
 from tests.model.prepared_routes import device_input
 
 
@@ -160,13 +161,13 @@ def test_preparation_purpose_is_independent_of_grad_mode(
     model = ActorCritic(
         ObservationSpace(),
         ModelConfig(hidden_dim=8, world=managym.WORLD_SETUP),
-        bucketed_shapes=bucketed,
     ).eval()
     obs = _batch(model.observation_space, 3)
+    rows = layout(bucketed=bucketed)
     with torch.enable_grad():
-        learner = model.prepare(obs, inference=inference)
+        learner = model.prepare(obs, inference=inference, layout=rows)
     with torch.no_grad():
-        frozen = model.prepare(obs, inference=inference)
+        frozen = model.prepare(obs, inference=inference, layout=rows)
     expected = array_fields(learner, np.ndarray)
     actual = array_fields(frozen, np.ndarray)
     assert expected.keys() == actual.keys()
@@ -193,14 +194,16 @@ def test_bucketed_learner_catalog_coverage(
     model = ActorCritic(
         ObservationSpace(),
         ModelConfig(hidden_dim=8, world=managym.WORLD_SETUP),
-        bucketed_shapes=True,
     )
     obs = _batch(model.observation_space, 3)
-    needs = model.check_observation(obs)
+    rows = layout(bucketed=True, device=device)
+    needs = model.check_observation(obs, layout=rows)
     # Catalog scheduling runs entirely on the host, including for a GPU learner.
     monkeypatch.setattr(ActorCritic, "device_type", device)
-    learner = model.prepare_admitted(obs, needs=needs).programs
-    inference = model.prepare_admitted(obs, needs=needs, inference=True).programs
+    learner = model.prepare_admitted(obs, layout=rows, needs=needs).programs
+    inference = model.prepare_admitted(
+        obs, layout=rows, needs=needs, inference=True
+    ).programs
     assert model.semantic_cards is not None
     assert learner is not None and inference is not None
     total = model.semantic_cards.catalog_shape.definitions

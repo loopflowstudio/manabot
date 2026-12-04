@@ -23,6 +23,7 @@ from manabot.backends.mlx.rl import (
 )
 from manabot.backends.mlx.rollout import check_packed, observation_arrays, packing_mask
 from manabot.infra.profiler import Profiler
+from manabot.policy.inference import InferenceLayout
 from manabot.policy.prepare import Prepared
 from manabot.policy.protocol import BackendPolicy
 from manabot.policy.spans import ObservationSelection, PolicyObservation
@@ -36,11 +37,18 @@ class CollectionSession:
     check_packed = staticmethod(check_packed)
 
     def __init__(
-        self, *, device: str, seed: int, precision: Precision = "float32"
+        self,
+        *,
+        device: str,
+        seed: int,
+        precision: Precision = "float32",
+        layout: InferenceLayout | None = None,
     ) -> None:
         self.device_name = device
         self.device = mlx_device(device)
         self.precision = precision
+        # Rows this session collects are prepared, and later learned, under it.
+        self.layout = layout
         self._key = mx.random.key(seed + 1)
 
     def snapshot_rng(self) -> np.ndarray:
@@ -63,7 +71,7 @@ class CollectionSession:
             )
         # All draws in this collection use the same frozen weights and catalog.
         with (
-            PolicyInference(mlx_agent) as inference,
+            PolicyInference(mlx_agent, layout=self.layout) as inference,
             mx.stream(self.device),
             mlx_agent.forward_precision(),
         ):
@@ -192,7 +200,9 @@ class CollectionScope:
     ) -> None:
         # A rejected forward may have retained invalid GRU states.
         self.inference.memory.clear()
-        obs = self.inference.agent.prepare(rows, inference=True)
+        obs = self.inference.agent.prepare(
+            rows, inference=True, layout=self.inference.layout
+        )
         self._forward_rows(obs, profiler, check_numerics=True)
         raise NumericalError(
             "nonfinite_collection_outputs",

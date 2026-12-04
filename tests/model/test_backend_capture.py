@@ -25,6 +25,7 @@ from manabot.policy.prepare import Prepared
 from manabot.training.learning import DampedPolicyLearning
 from manabot.training.loops.self_play import CLOCKS, SelfPlay
 import managym
+from tests.fixtures.layouts import layout
 from tests.fixtures.training_records import recording
 
 
@@ -121,7 +122,7 @@ def test_capture_replays_both_seat_update(captured: Path) -> None:
 
 
 def assert_recorded_losses(out: Path) -> None:
-    agent, space = load_checkpoint(str(out / "initial.pt"), bucketed_shapes=True)
+    agent, space = load_checkpoint(str(out / "initial.pt"))
     weights = from_torch_state(
         agent.config,
         space.config,
@@ -230,7 +231,8 @@ def test_nonfinite_collection_output_cannot_pass(
         self: ActorCritic, batch: Prepared[torch.Tensor]
     ) -> tuple[torch.Tensor, torch.Tensor]:
         logits, values = forward(self, batch)
-        if self.bucketed_shapes and not self.training:
+        # Only the tested policy's rows are bucketed; the reference runs PADDED.
+        if batch.bucket_needs is not None and not self.training:
             values = torch.full_like(values, float("nan"))
         return logits, values
 
@@ -241,7 +243,7 @@ def test_nonfinite_collection_output_cannot_pass(
         1,
         1,
         backend_name="torch",
-        bucketed_shapes=True,
+        layout=layout(bucketed=True),
         threads=1,
     )
     assert "nonfinite collection value" in str(report.execution_error)

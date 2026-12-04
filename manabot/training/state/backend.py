@@ -14,6 +14,7 @@ from typing import TYPE_CHECKING, Any, BinaryIO, Protocol, runtime_checkable
 import numpy as np
 
 from manabot.env.observation import ObservationSpace
+from manabot.policy.inference import InferenceLayout
 from manabot.policy.protocol import Backend, BackendName, BackendPolicy, PolicyLoader
 from manabot.scene.config import SceneConfig
 from manabot.scene.rows import SceneSpace
@@ -68,9 +69,6 @@ class PolicyFactory(Protocol):
         self,
         space: ObservationSpace,
         config: ModelConfig,
-        *,
-        bucketed_shapes: bool = False,
-        live_tokens: bool = False,
     ) -> BackendPolicy: ...
 
 
@@ -82,7 +80,12 @@ class FreshPolicies(Protocol):
 
 class CollectionSessions(Protocol):
     def CollectionSession(
-        self, *, device: str, seed: int, precision: Precision = "float32"
+        self,
+        *,
+        device: str,
+        seed: int,
+        precision: Precision = "float32",
+        layout: InferenceLayout | None = None,
     ) -> CollectionSession: ...
 
 
@@ -142,8 +145,6 @@ class SelfPlayRuntime(ExecutionScope, Protocol):
         space: ObservationSpace,
         config: ModelConfig,
         *,
-        bucketed_shapes: bool = False,
-        live_tokens: bool = False,
         pretrained: BackendPolicy | None = None,
         precision: Precision | None = None,
     ) -> SelfPlayPolicy: ...
@@ -189,9 +190,6 @@ class SelfPlayBackend(UpdateBackend, Protocol):
     def load_policy(
         self,
         path: str | Path | PolicyCheckpoint,
-        *,
-        bucketed_shapes: bool = False,
-        live_tokens: bool = False,
     ) -> tuple[BackendPolicy, ObservationSpace | SceneSpace]: ...
     def save_policy(
         self,

@@ -33,29 +33,25 @@ class InferenceLayout:
     PADDED: ClassVar["InferenceLayout"]
 
     @classmethod
-    def fastest(cls, device: EvalTarget, attention_on: bool) -> "InferenceLayout":
-        bucketed = device == "cuda"
+    def fastest(
+        cls, device: EvalTarget, attention_on: bool, *, rows: int
+    ) -> "InferenceLayout":
+        """The measured fastest layout for `rows` expected rows per forward.
+
+        `device` names the MLX backend as "mlx" and a Torch device otherwise.
+        CUDA buckets batches and attends live tokens through the jagged kernel
+        at every size (MTG-677 search, MTG-693 L4 evaluation). Elsewhere,
+        batched forwards (collection, learning, search, vector evaluation) pad
+        to bucketed extents, as self-play has collected since before this
+        table, while one-row interactive play prepares faster unbucketed.
+        """
+        bucketed = device == "cuda" or rows > 1
         attention, facts = device_layout(
             "mlx" if device == "mlx" else "torch",
             device,
             attention_on=attention_on,
             bucketed=bucketed,
-            live_tokens=bucketed,
-        )
-        return cls(bucketed, attention, facts)
-
-    @classmethod
-    def self_play(
-        cls, backend: BackendName, device: str, *, attention_on: bool
-    ) -> "InferenceLayout":
-        """The layout a self-play model collects with on this backend and device."""
-        bucketed, live_tokens = self_play_shapes(device)
-        attention, facts = device_layout(
-            backend,
-            device,
-            attention_on=attention_on,
-            bucketed=bucketed,
-            live_tokens=live_tokens,
+            live_tokens=device == "cuda",
         )
         return cls(bucketed, attention, facts)
 
@@ -69,17 +65,6 @@ class InferenceExecution:
     device: EvalTarget
     precision: EvalPrecision
     layout: InferenceLayout | None
-
-
-def self_play_shapes(device: str) -> tuple[bool, bool]:
-    """`(bucketed_shapes, live_tokens)` for a self-play model on `device`.
-
-    Training batches always pad to bucketed extents. Live-token attention needs
-    the jagged CUDA kernel. These were the recipes' proven settings before the
-    loop owned them; `InferenceLayout.fastest` differs because single-row
-    evaluation on a CPU prepares faster without bucketing.
-    """
-    return True, device == "cuda"
 
 
 def device_layout(

@@ -134,18 +134,20 @@ def test_loader_batches_prepared_rows_without_sampling(
 
 
 @pytest.mark.parametrize(
-    ("device", "expected"),
+    ("device", "rows", "expected"),
     (
-        ("cuda", InferenceLayout(True, "live_tokens", "padded")),
-        ("cpu", InferenceLayout(False, "used_columns", "used_columns")),
-        ("mlx", InferenceLayout(False, "used_columns", "used_columns")),
-        ("mps", InferenceLayout(False, "bucketed_columns", "bucketed_live_rows")),
+        ("cuda", 1, InferenceLayout(True, "live_tokens", "padded")),
+        ("cuda", 256, InferenceLayout(True, "live_tokens", "padded")),
+        ("cpu", 1, InferenceLayout(False, "used_columns", "used_columns")),
+        ("cpu", 256, InferenceLayout(True, "used_columns", "padded")),
+        ("mlx", 1, InferenceLayout(False, "used_columns", "used_columns")),
+        ("mlx", 256, InferenceLayout(True, "used_columns", "padded")),
+        ("mps", 1, InferenceLayout(False, "bucketed_columns", "bucketed_live_rows")),
+        ("mps", 256, InferenceLayout(True, "bucketed_columns", "bucketed_live_rows")),
     ),
 )
-def test_checkpoint_layout_defaults(
-    device: EvalTarget, expected: InferenceLayout
-) -> None:
-    assert InferenceLayout.fastest(device, attention_on=True) == expected
+def test_layout_table(device: EvalTarget, rows: int, expected: InferenceLayout) -> None:
+    assert InferenceLayout.fastest(device, attention_on=True, rows=rows) == expected
 
 
 def test_evaluator_projects_layout_and_clips_signed_critic(
@@ -176,7 +178,7 @@ def test_evaluator_projects_layout_and_clips_signed_critic(
         checkpoint,
         "float32",
         device="cpu",
-        layout=InferenceLayout.fastest("cuda", attention_on=True),
+        layout=InferenceLayout.fastest("cuda", attention_on=True, rows=1),
     )
     env = Env(match, space, Reward(RewardConfig()), seed=71)
     try:
@@ -191,7 +193,7 @@ def test_evaluator_projects_layout_and_clips_signed_critic(
             and compact_rows.bucket_needs is not None
         )
         assert fast.execution.layout == InferenceLayout.fastest(
-            "cpu", attention_on=True
+            "cpu", attention_on=True, rows=1
         )
         assert reference.execution.layout == InferenceLayout.PADDED
         assert isinstance(fast_rows, V11Prepared) and isinstance(full_rows, V11Prepared)

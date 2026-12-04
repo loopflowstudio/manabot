@@ -238,11 +238,11 @@ objective, decks, warm-start and teacher policies, policy input contract, and
 rollout behavior even before the first save. `inputs.collection` binds the
 learning seats, batch closure, games per stream and matchup curriculum.
 Live training weights use `CollectionScope` for collection. It shares the
-backend's `forward_inference` and device layout rules with the
+backend's `forward_inference` and the `InferenceLayout.fastest` table with the
 `PolicyEvaluator` that serves fixed weights. For v11, `collection_inference`
-records the attempt's effective layout (`InferenceLayout.self_play`, derived
-from the backend and device), precision, backend and device alongside the
-recipe settings.
+records the attempt's layout (the table's batched entry for the backend and
+device, which learners also prepare the rollout's rows under), precision,
+backend and device alongside the recipe settings.
 `inputs.decks` binds their deck source. The policy input contract records the
 named readings and lookup-buffer digests. The attempt and portable save carry
 the same setup. The transition quota, target and compatible execution settings

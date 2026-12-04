@@ -17,6 +17,7 @@ from dataclasses import dataclass, replace
 from functools import partial
 from types import TracebackType
 from typing import TYPE_CHECKING, ClassVar, Literal, Optional, Tuple
+import warnings
 
 import numpy as np
 import torch
@@ -49,7 +50,7 @@ from manabot.policy.buckets import (
 from manabot.policy.catalog import fresh_policy_tables, name_buffers
 from manabot.policy.checkpoint import Dimensions
 from manabot.policy.collection_memory import CollectionMemory
-from manabot.policy.inference import device_layout
+from manabot.policy.inference import InferenceLayout
 from manabot.policy.prepare import (
     AttentionLayout,
     FactLayout,
@@ -136,6 +137,20 @@ def evaluation_mode(model: nn.Module) -> Iterator[None]:
             module.training = training
 
 
+# compatibility: remove in 0.4.0 (model execution shapes)
+def warn_execution_shapes(
+    bucketed_shapes: bool | None, live_tokens: bool | None
+) -> None:
+    """Models carry no execution layout; callers pass one when preparing rows."""
+    if bucketed_shapes is not None or live_tokens is not None:
+        warnings.warn(
+            "bucketed_shapes and live_tokens are ignored and will be removed in "
+            "0.4.0; pass an InferenceLayout when preparing rows",
+            DeprecationWarning,
+            stacklevel=3,
+        )
+
+
 class ActorCritic(nn.Module):
     """
     Shared actor/critic network that:
@@ -157,10 +172,12 @@ class ActorCritic(nn.Module):
         *,
         readings: Readings | None = None,
         fact_kinds: int = FACT_KINDS,
-        bucketed_shapes: bool = False,
-        live_tokens: bool = False,
+        bucketed_shapes: bool | None = None,
+        live_tokens: bool | None = None,
     ) -> None:
         super().__init__()
+        # compatibility: remove in 0.4.0 (model execution shapes)
+        warn_execution_shapes(bucketed_shapes, live_tokens)
         self.belief_binding: BeliefCheckpointBinding | None = None
         self.observation_space = observation_space
         self.config = config
@@ -389,11 +406,6 @@ class ActorCritic(nn.Module):
                 onto_definitions=config.definition_names,
             )
 
-        # An execution choice of the training stage, never model state: no
-        # parameter, buffer or configuration field records it.
-        self.bucketed_shapes = bucketed_shapes
-        self.live_tokens = live_tokens
-
         # Spells and abilities read the definition's program. A zero-initialized
         # source projection adds the source object's pre-attention embedding.
         self.stack_embedding = ProjectionLayer(dims.stack, embed_dim)
@@ -500,30 +512,48 @@ class ActorCritic(nn.Module):
         obs: PolicyObservation,
         *,
         inference: bool = False,
+        layout: InferenceLayout | None = None,
         belief: BeliefRows[np.ndarray] | None = None,
         memory_roots: Mapping[str, int] | None = None,
         program_definitions: np.ndarray | None = None,
     ) -> Prepared[np.ndarray]:
         """Validate host buffers and build the shared policy input exactly once.
 
-        `program_definitions` supplies extra one-based transport definition IDs
-        for a consumer that scores cards outside the observation.
+        `layout` is the caller's execution choice; omitted, it is this
+        device's one-row layout. `program_definitions` supplies extra one-based
+        transport definition IDs for a consumer that scores cards outside the
+        observation.
         """
         return self._prepare_observation(
             obs,
             self._admission_spec(),
             inference,
+            self._execution_layout(layout),
             belief,
             memory_roots,
             program_definitions,
         )
 
+    def _execution_layout(self, layout: InferenceLayout | None) -> InferenceLayout:
+        if layout is not None:
+            return layout
+        device = self.device_type
+        assert device in ("cpu", "cuda", "mps")
+        return InferenceLayout.fastest(device, self.config.attention_on, rows=1)
+
     def check_observation(
-        self, obs: PolicyObservation, *, belief: BeliefRows[np.ndarray] | None = None
+        self,
+        obs: PolicyObservation,
+        *,
+        layout: InferenceLayout | None = None,
+        belief: BeliefRows[np.ndarray] | None = None,
     ) -> np.ndarray | None:
         """Validate the rows and return their measured extents when bucketed."""
         return admission.admit(
-            obs, self._admission_spec(), bucketed=self.bucketed_shapes, belief=belief
+            obs,
+            self._admission_spec(),
+            bucketed=self._execution_layout(layout).bucketed_shapes,
+            belief=belief,
         ).needs
 
     def prepare_admitted(
@@ -531,21 +561,22 @@ class ActorCritic(nn.Module):
         obs: PolicyObservation,
         *,
         inference: bool = False,
+        layout: InferenceLayout | None = None,
         belief: BeliefRows[np.ndarray] | None = None,
         needs: np.ndarray | None = None,
         memory_roots: Mapping[str, int] | None = None,
     ) -> Prepared[np.ndarray]:
         """Prepare unchanged admitted rows for learning or inference.
 
-        `inference` selects compaction and catalog coverage independently of
-        autograd mode. Bucketed CUDA learners keep a fixed catalog schedule.
-        MPS uses bucketed object columns for inference and bucketed live fact
-        routes for both inference and learning.
+        Inference prepares the layout's own routes. Learning keeps its row
+        extents and live-token attention; bucketed CUDA learners keep a fixed
+        catalog schedule, and MPS learners use bucketed live fact routes.
         """
         return self._prepare_observation(
             obs,
             self._admission_spec(),
             inference,
+            self._execution_layout(layout),
             belief,
             memory_roots,
             admit=False,
@@ -557,6 +588,7 @@ class ActorCritic(nn.Module):
         obs: PolicyObservation,
         spec: admission.Spec,
         inference: bool,
+        layout: InferenceLayout,
         belief: BeliefRows[np.ndarray] | None,
         memory_roots: Mapping[str, int] | None,
         program_definitions: np.ndarray | None = None,
@@ -568,33 +600,25 @@ class ActorCritic(nn.Module):
         rows = admission.native_rows(
             obs,
             spec,
-            bucketed=self.bucketed_shapes,
+            bucketed=layout.bucketed_shapes,
             admit=admit,
             belief=belief,
             minimum_needs=needs,
         )
         device = self.device_type
-        attention: AttentionLayout
-        facts: FactLayout
-        if inference:
-            attention, facts = device_layout(
-                "torch",
-                device,
-                attention_on=self.config.attention_on,
-                bucketed=self.bucketed_shapes,
-                live_tokens=self.live_tokens,
-            )
-        else:
+        attention: AttentionLayout = layout.attention
+        facts: FactLayout = layout.facts
+        if not inference:
             attention = (
                 "live_tokens"
-                if self.config.attention_on and self.live_tokens
+                if self.config.attention_on and layout.attention == "live_tokens"
                 else "padded"
             )
             facts = "bucketed_live_rows" if device == "mps" else "padded"
         if inference and self._program_cache is not None:
             program_definitions = None
         full_catalog = program_definitions is None and (
-            inference or (self.bucketed_shapes and device == "cuda")
+            inference or (layout.bucketed_shapes and device == "cuda")
         )
         return prepare(
             rows,
@@ -657,8 +681,13 @@ class ActorCritic(nn.Module):
     def has_programs(self) -> bool:
         return self.semantic_cards is not None
 
-    def inference_scope(self, *, cache_catalog: bool = True) -> "PolicyInference":
-        return PolicyInference(self, cache_catalog=cache_catalog)
+    def inference_scope(
+        self,
+        *,
+        cache_catalog: bool = True,
+        layout: InferenceLayout | None = None,
+    ) -> "PolicyInference":
+        return PolicyInference(self, cache_catalog=cache_catalog, layout=layout)
 
     sample_rows = staticmethod(sample_rows)
 
@@ -1325,9 +1354,16 @@ class PolicyInference:
     The policy owns its catalog cache; neither cache nor guard is serialized.
     """
 
-    def __init__(self, agent: ActorCritic, *, cache_catalog: bool = True) -> None:
+    def __init__(
+        self,
+        agent: ActorCritic,
+        *,
+        cache_catalog: bool = True,
+        layout: InferenceLayout | None = None,
+    ) -> None:
         self.agent = agent
         self.cache_catalog = cache_catalog
+        self.layout = agent._execution_layout(layout)
         self.device = device_of(agent)
         self._closed = False
         self._modes = tuple((module, module.training) for module in agent.modules())
@@ -1446,6 +1482,7 @@ def prepare_inference(
         obs,
         inference._spec,
         inference=True,
+        layout=inference.layout,
         belief=None,
         memory_roots=roots,
         include_programs=not inference.cache_catalog,

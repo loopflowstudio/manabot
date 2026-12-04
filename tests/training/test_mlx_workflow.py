@@ -32,13 +32,8 @@ def check_policy_loads() -> None:
     def checked_load(
         backend: "MLXBackend",
         path: "str | Path | PolicyCheckpoint",
-        *,
-        bucketed_shapes: bool = False,
-        live_tokens: bool = False,
     ) -> "tuple[MLXActorCritic, ObservationSpace]":
-        policy, space = load(
-            backend, path, bucketed_shapes=bucketed_shapes, live_tokens=live_tokens
-        )
+        policy, space = load(backend, path)
         assert (policy.device_type, policy.precision) == ("cpu", "float32")
         return policy, space
 

@@ -18,6 +18,7 @@ from manabot.env.observation import ObservationSpace, encode_policy_batch, share
 from manabot.eval.agents import PolicyCache, Sampler
 from manabot.infra.config import ModelConfig, RewardConfig
 from manabot.infra.identity import file_sha256
+from manabot.policy.inference import InferenceLayout
 from manabot.policy.prepare import Prepared
 from manabot.policy.protocol import BackendPolicy
 from manabot.sim.player import ModelPlayer
@@ -32,6 +33,7 @@ from manabot.training.state.game_errors import GameAttempt, replay_attempt
 from manabot.verify.text_observation import keep_opening_hands
 import managym
 from tests.eval.policy_fixture import stub_evaluator
+from tests.fixtures.layouts import layout
 from tests.training.backend_fixtures import installed_backend
 
 MODEL = ModelConfig(world=managym.WORLD_SETUP, hidden_dim=16, num_attention_heads=2)
@@ -147,8 +149,12 @@ def test_recorded_fdn_fact_capacity_failure(receipts: dict[int, GameAttempt]) ->
     assert report["error"] == "observation capacity exceeded: facts 599 > 512"
 
 
-def score(policy: BackendPolicy, batch: managym.ObservationBatch) -> np.ndarray:
-    prepared = policy.prepare(batch)
+def score(
+    policy: BackendPolicy,
+    batch: managym.ObservationBatch,
+    rows: InferenceLayout | None = None,
+) -> np.ndarray:
+    prepared = policy.prepare(batch, layout=rows)
     probabilities, value = policy.evaluate_probabilities(prepared)
     assert prepared.legal.any()
     assert np.isfinite(probabilities).all() and np.isfinite(value).all()
@@ -166,10 +172,11 @@ def test_sized_fdn_batch_scores(
     backend.seed(42)
     padded = backend.runtime.create_policy(space, MODEL).to("cpu")
     backend.seed(42)
-    bucketed = backend.runtime.create_policy(
-        space, MODEL, bucketed_shapes=True, live_tokens=True
-    ).to("cpu")
-    np.testing.assert_allclose(score(bucketed, batch), score(padded, batch), atol=1e-6)
+    bucketed = backend.runtime.create_policy(space, MODEL).to("cpu")
+    rows = layout(backend=backend_name, bucketed=True, live_tokens=True)
+    np.testing.assert_allclose(
+        score(bucketed, batch, rows), score(padded, batch), atol=1e-6
+    )
 
 
 @pytest.mark.parametrize("backend_name", ["torch", "mlx"])

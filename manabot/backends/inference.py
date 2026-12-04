@@ -208,7 +208,9 @@ def load_evaluator(
         )
 
     if layout is None:
-        layout = InferenceLayout.fastest(device, model.config.attention_on)
+        # Evaluators bind the one-row entry; no measurement yet favors
+        # bucketed rows for batched evaluation off CUDA.
+        layout = InferenceLayout.fastest(device, model.config.attention_on, rows=1)
     execution = InferenceExecution(
         "mlx" if device == "mlx" else "torch", device, precision, layout
     )

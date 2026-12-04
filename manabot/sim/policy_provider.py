@@ -94,7 +94,7 @@ def checkpoint_runner(summary: CheckpointSummary) -> str:
     return runner_identity(
         device,
         resolve_eval_precision(device, summary.model_config),
-        InferenceLayout.fastest(device, summary.model_config.attention_on),
+        InferenceLayout.fastest(device, summary.model_config.attention_on, rows=1),
     )
 
 

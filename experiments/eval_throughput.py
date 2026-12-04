@@ -614,7 +614,7 @@ def main() -> None:
         "layout": asdict(
             InferenceLayout.PADDED
             if args.layout
-            else InferenceLayout.fastest(device, config.attention_on)
+            else InferenceLayout.fastest(device, config.attention_on, rows=1)
         ),
         "runner": args.runner,
         "slots": 1 if args.runner == "scalar" else slots,

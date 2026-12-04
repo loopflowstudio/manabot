@@ -56,8 +56,8 @@ from manabot.model.world import (
     validate_agent_setup,
 )
 from manabot.policy.checkpoint import PolicyCheckpoint
-from manabot.policy.inference import self_play_shapes
-from manabot.policy.protocol import BackendPolicy
+from manabot.policy.inference import InferenceLayout
+from manabot.policy.protocol import BackendName, BackendPolicy
 from manabot.scene.config import SceneConfig
 from manabot.scene.rows import SceneSpace
 from manabot.training.combat_probe import combat_probe
@@ -412,6 +412,22 @@ def default_backend() -> SelfPlayBackend:
     return resolve("torch")
 
 
+def collection_layout(
+    settings: SelfPlay, backend: BackendName
+) -> InferenceLayout | None:
+    """The table's batched layout; the run collects and learns its rows under it.
+
+    Scene rows have their own layout.
+    """
+    if settings.scene is not None:
+        return None
+    return InferenceLayout.fastest(
+        "mlx" if backend == "mlx" else settings.device,
+        settings.model.attention_on,
+        rows=settings.streams,
+    )
+
+
 def self_play_collector(
     settings: SelfPlay,
     *,
@@ -487,6 +503,7 @@ def self_play_collector(
             device=settings.device,
             seed=seed + COLLECTION_SEED + start,
             precision=settings.precision,
+            layout=collection_layout(settings, backend.name),
         ),
         **collection_settings(settings),
     )
@@ -578,10 +595,7 @@ def load_published_policy(
 ) -> BackendPolicy:
     """Load a checkpoint that can read the run's observations and decks."""
     with backend.runtime.preserve_rng(settings.device):
-        bucketed_shapes, live_tokens = self_play_shapes(settings.device)
-        policy, published_space = backend.load_policy(
-            source, bucketed_shapes=bucketed_shapes, live_tokens=live_tokens
-        )
+        policy, published_space = backend.load_policy(source)
     if isinstance(published_space, SceneSpace):
         raise ValueError(f"{role} checkpoint uses Scene; this run requires v11")
     if mismatch := policy_input_mismatch(published_space, space):
@@ -679,14 +693,11 @@ def create(
             else None
         )
         backend.seed(seed)
-        bucketed_shapes, live_tokens = self_play_shapes(settings.device)
         agent = backend.runtime.create_policy(
             space,
             settings.model,
             pretrained=published,
             precision=settings.precision,
-            bucketed_shapes=bucketed_shapes,
-            live_tokens=live_tokens,
         )
     agent = agent.to(settings.device)
     learner = backend.runtime.create_learner(

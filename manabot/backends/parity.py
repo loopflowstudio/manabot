@@ -47,6 +47,7 @@ from manabot.policy.checkpoint import (
     PolicyCheckpoint,
     canonical_parameters,
 )
+from manabot.policy.inference import EvalTarget, InferenceLayout
 from manabot.policy.prepare import Prepared
 from manabot.policy.protocol import (
     BackendLearner,
@@ -66,8 +67,6 @@ if TYPE_CHECKING:
 class ParityPolicy(BackendPolicy, Policy, Protocol):
     """One policy for both host inference and differentiable parity checks."""
 
-    bucketed_shapes: bool
-
 
 class ParityLearner(Learner, BackendLearner, Protocol):
     """An update learner whose parameters and gradients can be compared on the host."""
@@ -82,7 +81,6 @@ class ParityBackend(UpdateBackend, Protocol):
         *,
         device: str | None = None,
         precision: Precision | None = None,
-        bucketed_shapes: bool = False,
         minibatch_rows: int = 1,
         execution_rows: int | None = None,
         bootstrap_rows: int | None = None,
@@ -207,6 +205,9 @@ class Report:
     actual_device: str | None = None
     observed_forward_dtype: str | None = None
     bucketed_shapes: bool | None = None
+    # The tested backend's routes; the reference always runs PADDED.
+    attention: str = "padded"
+    facts: str = "padded"
     threads: int = 0
     capture: str = ""
     checkpoint_sha256: str = ""
@@ -477,10 +478,13 @@ def check(
     backend_name: str,
     precision: Precision = "float32",
     device: str | None = None,
-    bucketed_shapes: bool = False,
+    layout: InferenceLayout | None = None,
     threads: int | None = None,
 ) -> Report:
-    """Compare this execution target with the padded CPU float32 reference."""
+    """Compare this execution target with the padded CPU float32 reference.
+
+    `layout` is the tested backend's (default: its one-row table entry).
+    """
     port = resolve(backend_name)
     if device is None:
         device = "cpu" if backend_name == "torch" else "mps"
@@ -505,7 +509,6 @@ def check(
     report = Report(
         backend=backend_name,
         requested_device=device,
-        requested_bucketed_shapes=bucketed_shapes,
         precision=precision,
         capture=str(capture),
         checkpoint_sha256=file_sha256(checkpoint),
@@ -520,8 +523,24 @@ def check(
             )
         )
         weights = read_policy(str(checkpoint))
+        if layout is None:
+            layout = InferenceLayout.fastest(
+                "mlx" if backend_name == "mlx" else cast(EvalTarget, device),
+                weights.model.attention_on,
+                rows=1,
+            )
+        report.requested_bucketed_shapes = layout.bucketed_shapes
+        report.attention, report.facts = layout.attention, layout.facts
         try:
-            compare(port, weights, capture, minibatch_count, collection_count, report)
+            compare(
+                port,
+                weights,
+                capture,
+                minibatch_count,
+                collection_count,
+                report,
+                layout,
+            )
         except (
             ParityMismatch,
             torch_backend.rl.NumericalError,
@@ -538,6 +557,7 @@ def compare(
     minibatch_count: int | None,
     collection_count: int,
     report: Report,
+    layout: InferenceLayout,
 ) -> None:
     def load_pair() -> tuple[
         torch_backend.learner.Learner, ParityPolicy, ParityLearner
@@ -549,14 +569,12 @@ def compare(
             weights,
             device=report.requested_device,
             precision=report.precision,
-            bucketed_shapes=report.requested_bucketed_shapes,
         )
         report.actual_device = policy.device_type
-        report.bucketed_shapes = policy.bucketed_shapes
+        report.bucketed_shapes = layout.bucketed_shapes
         if not report.placement_matches:
             raise ParityMismatch(
-                f"loaded {policy.device_type}, bucketed={policy.bucketed_shapes}; "
-                f"requested {report.requested_device}, bucketed={report.requested_bucketed_shapes}"
+                f"loaded {policy.device_type}; requested {report.requested_device}"
             )
         return reference, policy, learner
 
@@ -567,7 +585,7 @@ def compare(
         )
     ):
         reference_policy = reference_learner.agent
-        reference_batch = reference_policy.prepare(obs)
+        reference_batch = reference_policy.prepare(obs, layout=InferenceLayout.PADDED)
         valid = reference_batch.legal
         with torch.no_grad():
             logits, values = reference_policy(on_device(reference_batch, "cpu"))
@@ -584,7 +602,7 @@ def compare(
             canonical_parameters(reference_learner.gradients(loss))
         )
 
-        batch = policy.prepare(obs)
+        batch = policy.prepare(obs, layout=layout)
         port_logits, port_values = evaluate(port, policy, learner, batch, report)
         port_loss = minibatch_loss(port, policy, learner, batch, targets, settings)
         loss_value = float(port.arrays.to_numpy(port_loss))
@@ -667,6 +685,7 @@ def compare(
         capture,
         collection_count,
         report,
+        layout,
     )
 
 
@@ -725,6 +744,7 @@ def _collection(
     capture: Path,
     count: int,
     report: Report,
+    layout: InferenceLayout,
 ) -> None:
     """Inference parity on distinct spread-out captured collection calls."""
     calls = sorted((capture / "collection").glob("*.npz"))
@@ -741,13 +761,15 @@ def _collection(
                 path = calls[index]
                 with np.load(path, allow_pickle=False) as arrays:
                     obs = unpack_observation(arrays, agent.observation_space)
-                prepared = agent.prepare(obs, inference=True)
+                prepared = agent.prepare(
+                    obs, inference=True, layout=InferenceLayout.PADDED
+                )
                 logits, values = agent.evaluate(prepared)
                 port_logits, port_values = evaluate(
                     backend,
                     policy,
                     learner,
-                    policy.prepare(obs, inference=True),
+                    policy.prepare(obs, inference=True, layout=layout),
                     report,
                 )
                 absolute, _ = _legal_difference(port_logits, logits, prepared.legal)
@@ -773,6 +795,18 @@ def _print(name: str, report: Report) -> None:
     )
 
 
+def batched_layout(
+    checkpoint: Path, backend_name: str, device: str | None
+) -> InferenceLayout:
+    """The table's batched entry for this checkpoint on the tested target."""
+    target = "mlx" if backend_name == "mlx" else device or "cpu"
+    return InferenceLayout.fastest(
+        cast(EvalTarget, target),
+        read_policy(str(checkpoint)).model.attention_on,
+        rows=2,
+    )
+
+
 def main(argv: list[str] | None = None) -> int:
     parser = argparse.ArgumentParser(
         description=__doc__, formatter_class=argparse.RawDescriptionHelpFormatter
@@ -785,7 +819,11 @@ def main(argv: list[str] | None = None) -> int:
     parser.add_argument("--backend", choices=tuple(BACKENDS))
     parser.add_argument("--precision", choices=tuple(TOLERANCES), default="float32")
     parser.add_argument("--device", choices=("cpu", "mps", "gpu", "cuda"))
-    parser.add_argument("--bucketed", action="store_true")
+    parser.add_argument(
+        "--bucketed",
+        action="store_true",
+        help="test the layout table's batched entry instead of its one-row entry",
+    )
     parser.add_argument("--threads", type=int)
     args = parser.parse_args(argv)
     installed = installed_backends()
@@ -805,7 +843,9 @@ def main(argv: list[str] | None = None) -> int:
                 backend_name=name,
                 precision=args.precision,
                 device=args.device,
-                bucketed_shapes=args.bucketed,
+                layout=batched_layout(args.checkpoint, name, args.device)
+                if args.bucketed
+                else None,
                 threads=args.threads,
             )
     except (FileNotFoundError, ValueError) as error:

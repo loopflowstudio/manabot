@@ -52,8 +52,6 @@ def create_policy(
     space: ObservationSpace,
     config: ModelConfig,
     *,
-    bucketed_shapes: bool = False,
-    live_tokens: bool = False,
     pretrained: ActorCritic | None = None,
     precision: Precision | None = None,
 ) -> ActorCritic:
@@ -62,8 +60,6 @@ def create_policy(
         space,
         config,
         readings=pretrained.readings if pretrained is not None else None,
-        bucketed_shapes=bucketed_shapes,
-        live_tokens=live_tokens,
         fact_kinds=(
             FACT_KINDS
             if pretrained is None

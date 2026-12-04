@@ -202,7 +202,9 @@ def test_cuda_benchmark_binds_compaction_in_the_policy_and_evaluator(
     with open_session(checkpoint) as (compact, compact_session):
         assert compact.runner == compact_session.runner_identity
         assert compact.runner == policy_provider.runner_identity(
-            "cuda", "float32", InferenceLayout.fastest("cuda", attention_on=True)
+            "cuda",
+            "float32",
+            InferenceLayout.fastest("cuda", attention_on=True, rows=1),
         )
     with open_session(checkpoint, layout=InferenceLayout.PADDED) as (
         padded,

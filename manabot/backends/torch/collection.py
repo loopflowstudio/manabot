@@ -38,6 +38,7 @@ from manabot.backends.torch.rl import (
 from manabot.backends.torch.rollout import check_packed, packing_mask
 from manabot.backends.torch.scene_policy import SceneInference, ScenePolicy
 from manabot.infra.profiler import Profiler
+from manabot.policy.inference import InferenceLayout
 from manabot.policy.prepare import Prepared
 from manabot.policy.protocol import BackendPolicy
 from manabot.policy.spans import ObservationSelection, PolicyObservation
@@ -59,10 +60,17 @@ class CollectionSession:
     check_packed = staticmethod(check_packed)
 
     def __init__(
-        self, *, device: str, seed: int, precision: Precision = "float32"
+        self,
+        *,
+        device: str,
+        seed: int,
+        precision: Precision = "float32",
+        layout: InferenceLayout | None = None,
     ) -> None:
         self.device = torch.device(device)
         self.precision = precision
+        # Rows this session collects are prepared, and later learned, under it.
+        self.layout = layout
         self.rng = torch.Generator(device=self.device).manual_seed(seed + 1)
 
     @property
@@ -91,7 +99,9 @@ class CollectionSession:
             else:
                 # Cache the catalog in the same precision as collection forwards.
                 with forward_precision(self.precision, self.device):
-                    inference = stack.enter_context(PolicyInference(policy))
+                    inference = stack.enter_context(
+                        PolicyInference(policy, layout=self.layout)
+                    )
             yield CollectionScope(self, policy, inference)
 
 

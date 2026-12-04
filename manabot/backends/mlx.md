@@ -74,7 +74,7 @@ policy FiLM,
 `pretrained_memory_branch` warm starts). Policy input v11 uses the same
 saved column readings as Torch. Collection and learning support both updates
 (`damped_policy` and `ppo`), bucketed shapes, bounded execution chunks, and
-`live_tokens=True` on both `mps` and `cpu`. All five shipped recipes (`local`,
+live-token layouts on both `mps` and `cpu`. All five shipped recipes (`local`,
 `baseline`, `elemental`, `belief_policy` and `belief_sampler`) accept
 `backend="mlx"`.
 
@@ -290,7 +290,7 @@ parameter path names the corresponding component in the Torch state dict.
   and shared-effect encoders;
 - optional `recent_events` and `decision_memory` (`gru` or `transformer`)
   encoders;
-- the optional attention stack. With `live_tokens=True`, projections, norms,
+- the optional attention stack. Under a live-token layout, projections, norms,
   memory gating and the MLP operate on `[L, D]` packed objects. Fused
   `mx.fast.scaled_dot_product_attention` uses `[B, H, max_live, d]` Q/K/V.
   Each forward reuses the compact batch and slot coordinates and additive
@@ -510,8 +510,8 @@ uv run --extra mlx python -m manabot.backends.parity capture/initial.pt --captur
 |---|---:|---:|---:|---:|
 | bfloat16 | 0.001 | 0.01 | 1% | ≥ 0.99 |
 
-`MLXBackend.load` accepts optional `device`, `precision` and `bucketed_shapes`
-(defaulting to `mps`, the backend's configured precision and padded) and places
+`MLXBackend.load` accepts optional `device` and `precision` (defaulting to
+`mps` and the backend's configured precision) and places
 the policy on that device with no silent fallback.
 
 The bound was calibrated on the retained real-input w384/w768 checks in

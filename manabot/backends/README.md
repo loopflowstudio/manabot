@@ -390,10 +390,9 @@ still differs between the two backends:
 
 - MLX has no float64 on the GPU, so its surrogate ratio and loss sum are
   float32; torch's are float64.
-- Self-play derives its shapes from the device
-  (`manabot.policy.inference.self_play_shapes`): bucketed batches everywhere
-  and live-token attention on CUDA. MLX trains on `mps` or `cpu` without live
-  tokens. The packed MLX layers share the host offsets for all attention
+- Self-play prepares with the batched entry of the one layout table
+  (`InferenceLayout.fastest`): bucketed batches everywhere and live-token
+  attention on CUDA. MLX trains on `mps` or `cpu` without live tokens. The packed MLX layers share the host offsets for all attention
   heads and layers in a forward.
 
 ## The torch backend
@@ -443,28 +442,29 @@ another model or observation configuration. A batch belongs to a
 configuration, not to one instance: a restored, target or averaged copy of
 the model reads it.
 
-`prepare` trims a batch's variable axes to bucket sizes when the policy was
-built with `bucketed_shapes=True`, and packs live tokens with
-`live_tokens=True`. Both are execution options passed to `ActorCritic(...)`
-or `load_checkpoint(...)`, not checkpoint fields. Every lookup a batch needs
-is measured on the host, so the device forward reads nothing back.
+`prepare(obs, layout=...)` trims a batch's variable axes to bucket sizes when
+its `InferenceLayout` is bucketed, and packs live tokens when the layout's
+attention is `"live_tokens"`. The model holds no layout: callers pass one,
+and an omitted layout is the device's one-row entry of
+`InferenceLayout.fastest`. Every lookup a batch needs is measured on the host,
+so the device forward reads nothing back.
 
 `prepare(obs, inference=True)` prepares inference rows with the complete
-catalog program schedule and selects the device's inference layout
+catalog program schedule and the layout's routes
 ([inference column compaction](../../docs/observation-and-model.md#inference-column-compaction)):
 
-- **CPU:** drops unused object columns (`attention="used_columns"`) and, unless
-  `bucketed_shapes=True`, unused fact columns (`facts="used_columns"`).
+- **CPU:** drops unused object columns (`attention="used_columns"`) and, when
+  unbucketed, unused fact columns (`facts="used_columns"`).
 - **MPS:** pads used object columns with empty columns to a power of two
   (`attention="bucketed_columns"`), bounding distinct Metal attention shapes.
-- **CUDA:** keeps padded object and fact columns.
+- **CUDA:** packs live tokens over bucketed rows.
 
-When `attention_on` is false, object column compaction is skipped; when
-`live_tokens=True` and `attention_on` is true, packed live-token attention takes
+When `attention_on` is false, object column compaction is skipped; under a
+live-token layout with `attention_on` true, packed live-token attention takes
 precedence over column compaction. Simulation, search and rollout bootstrapping
 prepare with `inference=True`. Column compaction changes floating-point
 summation order, so learner rows use the default `inference=False`: they retain
-padded object columns (unless `live_tokens=True`) and select only referenced
+padded object columns (unless their layout packs live tokens) and select only referenced
 catalog programs. Bucketed CUDA learners use the full schedule to keep the
 catalog encoder's shape fixed across batches.
 The argument chooses preparation purpose independently of autograd mode;
@@ -503,8 +503,8 @@ avoiding MPS `nn.GRU`'s roughly twenty dispatched ops per step over a
 `Learner` and `forward_precision` accept `"float32"`, `"tf32"` and `"bf16"`,
 refusing unknown precision names and `"bf16"` on CPU with `ValueError` rather
 than silently falling back to float32. For parity, Torch’s `BACKEND.load`
-accepts optional `device`, `precision` and `bucketed_shapes` (defaulting to
-CPU, float32 and padded; `"bfloat16"` translates to `"bf16"` for `Learner`)
+accepts optional `device` and `precision` (defaulting to CPU and float32;
+`"bfloat16"` translates to `"bf16"` for `Learner`)
 and returns an `ActorCritic` and a `Learner`, whose parameters and gradients
 keep torch's names (`torch_name` in `manabot.policy.checkpoint` maps canonical
 names back).
@@ -566,8 +566,7 @@ files `.safetensors`.
 revision, telling them apart by their first bytes, never by name. Both give
 the same policy: world binding, architecture receipt, `value_semantic` and
 belief binding are validated the same way and fail with the same errors, and
-a refusal names the revision that wrote the file. Both honor the
-`bucketed_shapes` and `live_tokens` options. A file that is neither (a
+a refusal names the revision that wrote the file. A file that is neither (a
 truncated download, an older non-ZIP PyTorch serialization) raises
 `NotAContainer`.
 
@@ -670,7 +669,7 @@ was 3.63% against the 1% tolerance, so the command exited 1 and wrote
 | `--backend` | all installed | Select `torch` or `mlx`. |
 | `--device` | `cpu` (Torch), `mps` (MLX) | Torch accepts `cpu`, `mps`, or `cuda`. MLX accepts `cpu`, `mps`, or its alias `gpu`. |
 | `--precision` | `float32` | Use `float32` or `bfloat16` for the forward. The loss takes float32 logits and values. Torch bfloat16 requires MPS or CUDA. |
-| `--bucketed` | off (padded) | Trim candidate inputs to bucketed shapes. |
+| `--bucketed` | off (one-row entry) | Prepare candidate rows with the layout table's batched entry; the reference stays padded. |
 | `--threads` | current Torch thread count | Set Torch threads during the check. MLX manages its own thread pool. |
 
 The JSON records the checkpoint digest, sample indices, actual device,

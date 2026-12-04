@@ -158,7 +158,7 @@ class BenchConfig(BaseModel):
     def layout(self) -> InferenceLayout | None:
         if self.bucketed_shapes is None and self.live_tokens is None:
             return None
-        default = InferenceLayout.fastest(self.device, attention_on=True)
+        default = InferenceLayout.fastest(self.device, attention_on=True, rows=1)
         return InferenceLayout(
             default.bucketed_shapes
             if self.bucketed_shapes is None

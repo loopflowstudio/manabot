@@ -122,8 +122,6 @@ class Runtime:
         *,
         pretrained: MLXActorCritic | None = None,
         precision: Precision | None = None,
-        bucketed_shapes: bool = False,
-        live_tokens: bool = False,
         object_encoder: bool = False,
     ) -> MLXActorCritic:
         requested = training_precision(precision) if precision is not None else None
@@ -168,8 +166,6 @@ class Runtime:
                 config,
                 space,
                 precision=effective,
-                bucketed_shapes=bucketed_shapes,
-                live_tokens=live_tokens,
             )
         if pretrained is not None:
             if not same_model:
