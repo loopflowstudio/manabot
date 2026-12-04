@@ -1,4 +1,4 @@
-at: a27edaa12192508a2639a2b9de81e17b756c15b4
+at: 02eb129d86aecc58ab423aee92b1663993a23c04
 first:
   - path: docs/engine.md
     why: Resolving abilities and state-trigger suppression through choices
@@ -20,6 +20,16 @@ first:
     why: A suspended choice links to its stack entry
   - path: managym/src/state/hash.rs
     why: Canonical state drops the duplicate trigger
+  - path: managym/src/agent/env/snapshot.rs
+    why: Exact restore, v11 rows and nested casting
+  - path: managym/src/scene/tests.rs
+    why: The prompt links to the exact stack entry
+  - path: managym/tests/rules/cr_608_resolution.rs
+    why: Suspended resolution and activated turn ending
+  - path: managym/tests/rules/cr_603_triggers.rs
+    why: A failed intervening condition removes its trigger
+  - path: managym/cards/tests/cards/vow.rs
+    why: Olivia's grant triggers again only after completion
   - path: managym/cards/tests/cards/uds.rs
     why: A suspended trigger survives exact restore
   - path: managym/cards/tests/cards/emn.rs

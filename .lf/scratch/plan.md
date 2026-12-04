@@ -131,17 +131,15 @@ Completed in `6f6049dbb6` with the clone implementation, one exact stack removal
 - The base reproduced all 14 frozen semantic traces. The candidate changed only the state hash at 64 suspended choice checkpoints across 11 traces. All commands, legal action and pending choice digests, event counts, and initial and final checkpoints matched. Pass 3 should reconcile the versioned conformance evidence. The per-case differences are in `.cache/mtg683/receipts/conformance-diff.json`.
 
 ### Pass 2 — Directed rules, observability, exact-restore, and CR 603.8 tests
-Add focused tests in `managym/tests/rules/cr_608_resolution.rs`, `managym/src/flow/resolution_tests.rs`, `managym/src/agent/env/snapshot.rs` (or `managym/tests/`), `managym/cards/tests/cards/uds.rs`, and `managym/cards/tests/cards/vow.rs`:
-1. **Activated ability suspending for a choice:** verify it stays on `stack_objects`, appears in `Observation.stack_objects`, `Observation.continuation`, encoded v11 `stack`/`relations`/`facts` tensors, and `Scene`; verify `GameSnapshot` exact restore resumes the same instruction and removes the ability at its final step.
-2. **Triggered ability suspending for a choice:** verify the same visibility, v11/Scene encoding (including the `"finish ability"` stack reference naming the resolving row), exact restore, and final-step removal; also test a CR 608.2g spell cast during a resolving ability's resolution: the resolving ability is removed from beneath the newly cast spell when its final step finishes, and a spell cast then that targets the resolving ability later finds its target gone.
-   Exercise remembered bindings on the ability and its saved caller during a nested cast. The Scene choice holder can belong to the cast or entry event, so check that its edge names the resolving ability's exact stack row.
-3. **All stack exit paths:** verify CR 608.2b fizzle, CR 603.4 intervening-if failure, CR 701.6b counter, and CR 725.1b `EndTheTurn` from an activated ability leave `stack_objects` clean.
-4. **CR 603.8 state triggers:** verify printed (Emperor Crocodile and empty hand) and Olivia-granted duplicate suppression during suspended resolution and across exact restore, plus re-triggering at stabilization if the condition still holds after the ability leaves the stack.
-5. **Exact replay digest & v11 policy-input diff:** verify digests and v11 tensors are identical outside ability resolution and reflect only the documented resolving-ability stack/continuation/fact additions during suspended ability choices.
+
+Completed in `02eb129d86` with directed tests for stack exits, v11 and Scene links, exact restore, nested-cast rebinding and fizzle, and printed and granted state-trigger recurrence.
+
+The directed debug selection passed all 33 tests in 0.836 s, or 176.37 s including compilation. The verifier against pass start `e3813b2af9` passed 2,640 Rust and 268 Python checks in 676.734 s including the dev extension build. The log is in `.cache/mtg683/receipts/verify-plan-pass-2.log`. The new tests check the v11 rows during resolution. The pinned pilot and paired semantic traces from Pass 1 cover the earlier boundary evidence. The wider reference-to-candidate v11 tensor comparison remains open.
 
 ### Pass 3 — Documentation verification, evidence reconciliation, and full verification
 1. Re-read `docs/engine.md` and `docs/observation-and-model.md` against the implemented code and adjust if any token name or detail changed.
 2. If Pass 1 found any moved semantic conformance receipt, Engine Budget digest, or pinned-pilot recording, prepare the exact diff and before/after evidence (recording only what is justified and explicitly flagging any baseline or pilot decision for `ship-review`).
+   Reconcile the 64 changed checkpoints using `.cache/mtg683/receipts/conformance-diff.json` and the current corpus under `conformance/semantic-kernel-w17-v6/`. Check paired v11 rows at representative unchanged and suspended boundaries.
 3. Run `cargo fmt --manifest-path managym/Cargo.toml --all`, `cargo check -p managym --features python`, affected debug nextest suites, `uv run python -m pytest tests/model/test_pinned_pilot.py`, affected Academy/replay Python tests, and `uv run python scripts/public_api.py check`.
 
 ## Review targets
