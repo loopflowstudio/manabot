@@ -69,7 +69,7 @@ def arguments(argv: Sequence[str] | None) -> argparse.Namespace:
             "--population",
             choices=("tla-fdn", "tla", "fdn", "elemental"),
             default="tla-fdn",
-            help="held-out decks; must match the checkpoint's training decks",
+            help="deck population admitted by the checkpoint",
         )
         sub.add_argument(
             "--backend", choices=("torch", "mlx"), default="torch", help="framework"
@@ -140,7 +140,7 @@ def deck_populations(population: str) -> list[tuple[managym.Deck, ...]]:
 
 
 def probe_games(
-    groups: list[tuple[managym.PlayerConfig, ...]],
+    groups: list[tuple[managym.Deck, ...]],
     policy: BackendPolicy,
     rng: np.random.Generator,
     count: int,
@@ -150,8 +150,8 @@ def probe_games(
         group = groups[index % len(groups)]
         a, b = rng.choice(len(group), size=2, replace=False)
         match = MatchConfig.from_players(
-            group[a],
-            group[b],
+            group[a].player(),
+            group[b].player(),
             decklists="closed",
             mana_floats=(config.mana_floats,) * 2,
             mana_payment=(config.mana_payment,) * 2,
@@ -215,7 +215,7 @@ def replay_batch(
 
 def measure_branches(
     policy: BackendPolicy,
-    groups: list[tuple[managym.PlayerConfig, ...]],
+    groups: list[tuple[managym.Deck, ...]],
     args: argparse.Namespace,
 ) -> tuple[dict[str, BranchSummary], dict[str, object]]:
     deal_rng, rollout_rng = (
@@ -307,10 +307,7 @@ def main(argv: Sequence[str] | None = None) -> None:
     try:
         validate_agent_decks(agent, source.players())
     except ValueError as error:
-        raise SystemExit(
-            f"--population {args.population}: {error}; "
-            "choose the population the checkpoint was trained on"
-        ) from error
+        raise SystemExit(f"--population {args.population}: {error}") from error
     metadata: dict[str, object] = {
         "probe": args.verb,
         "checkpoint_sha256": file_sha256(args.checkpoint),
@@ -362,11 +359,7 @@ def main(argv: Sequence[str] | None = None) -> None:
         }
     else:
         with precision_scope, agent.inference_scope():
-            results, counts = measure_branches(
-                agent,
-                [tuple(deck.player() for deck in group) for group in groups],
-                args,
-            )
+            results, counts = measure_branches(agent, groups, args)
         table(
             [
                 "phase",

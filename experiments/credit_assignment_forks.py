@@ -32,7 +32,7 @@ from manabot.experiment.setup import machine_setup
 from manabot.infra.provenance import source_bundle_sha256
 from manabot.policy.credit_clock import Clock, trace_name
 from manabot.recipes import tla_trophy
-from manabot.recipes.builders import REFERENCE_UPDATES, move_learning
+from manabot.recipes.builders import REFERENCE_UPDATES
 from manabot.recipes.tla_trophy_pools import deck, read_playable_pools
 from manabot.training.decks import UniformDecks
 from manabot.training.learning import DampedPolicyLearning, IterationSchedule
@@ -78,21 +78,24 @@ ADVANTAGE_SCALES = {
 
 # Match the frozen champion recipe at the last parent update. Keeping the
 # rates constant preserves damping when the fork starts its own update clock.
-PARENT_LEARNING = move_learning(
-    IterationSchedule(steps=2_000, reference_steps=REFERENCE_UPDATES)
-).model_copy(update={"tau_scale": 0.1})
+PARENT_LEARNING = DampedPolicyLearning(
+    gradient="damped_policy",
+    iteration_schedule=IterationSchedule(
+        steps=2_000, reference_steps=REFERENCE_UPDATES
+    ),
+    tau_scale=0.1,
+)
 PARENT_LR, PARENT_TAU = PARENT_LEARNING.rates(PARENT_UPDATE)
-BASE_LEARNING = move_learning().model_copy(
-    update={
-        "learning_rate_scale": PARENT_LR,
-        "learning_rate_power": 0.0,
-        "tau_scale": PARENT_TAU,
-        "tau_power": 0.0,
-        "filter_scope": "actor_critic",
-        "logit_z_loss": 1e-4,
-        "epochs": 1,
-        "minibatch_rows": 256,
-    }
+BASE_LEARNING = DampedPolicyLearning(
+    gradient="damped_policy",
+    learning_rate_scale=PARENT_LR,
+    learning_rate_power=0.0,
+    tau_scale=PARENT_TAU,
+    tau_power=0.0,
+    filter_scope="actor_critic",
+    logit_z_loss=1e-4,
+    epochs=1,
+    minibatch_rows=256,
 )
 
 
@@ -330,13 +333,14 @@ def eval_jobs(state: ExperimentState) -> list[EvalJob]:
     for run in state.runs:
         if run.launch not in arms:
             continue
-        for checkpoint in trained_checkpoints(run):
-            if checkpoint.role != "policy":
-                continue
+        policies = [c for c in trained_checkpoints(run) if c.role == "policy"]
+        for checkpoint in policies:
             update = int(checkpoint.at["updates"])
             if run.launch == CONTROL:
                 controls.setdefault(update, checkpoint)
-            if update in MILESTONES or checkpoint == run.final:
+            if update in MILESTONES or (
+                run.state == "finished" and checkpoint is policies[-1]
+            ):
                 checkpoints.append(checkpoint)
                 if run.launch != CONTROL:
                     challengers[update].append(checkpoint)

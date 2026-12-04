@@ -461,10 +461,16 @@ def test_credit_forks_schedule_balanced_deals_and_matched_updates(
     aa = _finished_run(
         tmp_path, (0, 25, 50, 100), name="aa", job="fork-control-b", seed=67902
     )
+    extended = _finished_run(
+        tmp_path, (100, 125, 200, 225), name="continued", job="fork-round-000"
+    )
+    # A learner checkpoint can follow the final policy at the same update.
+    learner = extended.checkpoints[-1].model_copy(
+        update={"role": "learner", "ordinal": 5}
+    )
     extended = replace(
-        _finished_run(
-            tmp_path, (100, 125, 200, 225), name="continued", job="fork-round-000"
-        ),
+        extended,
+        checkpoints=Checkpoints((*extended.checkpoints, learner)),
         continues=Continuation(
             parent=SourceKey(
                 namespace="etude", kind="run", source_id="fixture/original"
@@ -490,6 +496,7 @@ def test_credit_forks_schedule_balanced_deals_and_matched_updates(
         anchors = next(job for job in jobs if job.name == f"{pop}-native-v4")
         assert anchors.play_batch is fdn_vs_fdn_tla.play_batch
         assert {(c.run, c.at["updates"]) for c in anchors.checkpoints} == expected
+        assert all(c.role == "policy" for c in anchors.checkpoints)
         tournament = Tournament(
             definition=anchors.tournament, checkpoints=anchors.recorded().checkpoints
         )

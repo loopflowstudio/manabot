@@ -62,6 +62,14 @@ conclusion to the synced head ahead of landing.
   `ENGINE_CLOCKS` as the last axis, and `resume_learning` has no marker. No
   targets remain; ship-review decides scales, arm names and #708.
 
+## Compress verification
+
+All nine serialized training job declarations matched `60b9c5b27` after
+constructing the parent and fork learning settings directly. Ten focused
+probe and declaration tests passed in 11.72 seconds, including a continuation
+whose final policy precedes a learner checkpoint. Ruff passed on the five
+changed Python files.
+
 ## Deferred findings
 
 - Note B: per-root incremental output for long branch probes. File Task only if

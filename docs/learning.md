@@ -320,8 +320,8 @@ within the round, and cast timing across four filter variants (global, decoupled
 `decision-0.50` selection, action-type stratified, and stratified by position
 within a round). Each filter keeps ties at the 75th percentile and applies
 the training floor of 0.01. Rounds at a batch boundary can be partial.
-The [credit-assignment fork experiment](../experiments/reports/credit_assignment_forks.md)
-uses these ratios to match the actor surrogate's scale across traces.
+The fork report compares the declared Phase 0d scales with those measured
+in the 16,384-row replay. [Advantage scales](../experiments/reports/credit_assignment_forks.md#advantage-scales)
 
 ```sh
 # 2. Measure paired cast-vs-pass Q and unbiased per-clock bias/variance/MSE

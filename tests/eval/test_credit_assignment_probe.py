@@ -1,6 +1,6 @@
 """Check the offline estimators and exercise both probes and the Etude worker."""
 
-from collections.abc import Callable, Sequence
+from collections.abc import Callable, Iterator, Sequence
 import json
 from pathlib import Path
 
@@ -194,18 +194,25 @@ def test_directional_kl_and_cast_probability_use_only_legal_offers() -> None:
     assert result.cast_probability_delta == pytest.approx([0.4])
 
 
-@pytest.fixture
-def checkpoint(tmp_path: Path) -> Path:
-    torch.set_num_threads(1)
-    torch.manual_seed(679)
+def save_test_policy(path: Path, seed: int) -> Path:
+    torch.manual_seed(seed)
     space = ObservationSpace()
     agent = ActorCritic(
         space,
         ModelConfig(hidden_dim=8, num_attention_heads=2, world=managym.WORLD_SETUP),
     )
-    path = tmp_path / "policy.safetensors"
     save_checkpoint(agent, space, path, player_configs=None)
     return path
+
+
+@pytest.fixture
+def checkpoint(tmp_path: Path) -> Iterator[Path]:
+    threads = torch.get_num_threads()
+    try:
+        torch.set_num_threads(1)
+        yield save_test_policy(tmp_path / "policy.safetensors", 679)
+    finally:
+        torch.set_num_threads(threads)
 
 
 @pytest.mark.parametrize(
@@ -325,14 +332,7 @@ def test_timing_callback_keeps_parent_rows_fixed_across_forks(
     )
 
     # Use two checkpoint receipts with real input bindings and controlled logits.
-    other = tmp_path / "fork.safetensors"
-    torch.manual_seed(680)
-    space = ObservationSpace()
-    agent = ActorCritic(
-        space,
-        ModelConfig(hidden_dim=8, num_attention_heads=2, world=managym.WORLD_SETUP),
-    )
-    save_checkpoint(agent, space, other, player_configs=None)
+    other = save_test_policy(tmp_path / "fork.safetensors", 680)
 
     def ref(path: Path) -> CheckpointRef:
         return CheckpointRef(

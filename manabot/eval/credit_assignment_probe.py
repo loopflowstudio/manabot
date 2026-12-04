@@ -8,6 +8,7 @@ from collections import Counter
 from collections.abc import Iterable, Sequence
 from dataclasses import dataclass
 from functools import partial
+from itertools import batched
 from typing import Literal, TypedDict
 
 import numpy as np
@@ -242,19 +243,17 @@ def branch_credit(
         outcome.failure for outcome in settled if outcome.failure
     )
     pairs = [
-        i
-        for i in range(len(seeds))
-        if not (settled[2 * i].failure or settled[2 * i + 1].failure)
+        (cast, passing)
+        for cast, passing in batched(range(len(settled)), 2)
+        if not (settled[cast].failure or settled[passing].failure)
     ]
     failures["dropped_pairs"] = len(seeds) - len(pairs)
     if not pairs:
         return None, failures
-    valid = [slot for pair in pairs for slot in (2 * pair, 2 * pair + 1)]
-    wins = np.asarray([settled[i].winner == seat for i in valid]).reshape(-1, 2)
-    outcomes = wins.astype(float) - np.asarray(
-        [settled[i].winner == 1 - seat for i in valid]
-    ).reshape(-1, 2)
-    selected = [traces[i] for i in valid]
+    winners = np.asarray([[settled[slot].winner for slot in pair] for pair in pairs])
+    wins = winners == seat
+    outcomes = wins.astype(float) - (winners == 1 - seat)
+    selected = [traces[slot] for pair in pairs for slot in pair]
     offsets = np.cumsum([0, *(len(trace) for trace in selected)])
     values, readings, action_types = zip(
         *(entry for trace in selected for entry in trace), strict=True
