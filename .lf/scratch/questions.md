@@ -159,3 +159,7 @@ selection rule as its untested-card and leftover-review problems.
   identities outside the targets. Reconciliation found all 517 FDN ledger
   identities admitted and all obligations retained for the 121 unbuilt HOB
   entries. Each live set list omits the five basic lands in its ledger.
+
+## MTG-740 design choices
+
+Use a three-ply tree, an eight-Command tail, normalized entropy 0.5 and four direct duels. Use the retained opponent policy prior as the likelihood of an observed action so forward belief weights are defined before bottom-up mirror backups. Restrict strength conclusions to the tested frozen checkpoint. The MTG-720 filter and calibrated widths require upstream evidence.
