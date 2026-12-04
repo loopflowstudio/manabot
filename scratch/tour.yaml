@@ -1,21 +1,21 @@
-at: 2af87d09eb7511e6e0987b8cbc2d7549e3d5193b
+at: 3c06791d3aeb9302b1a666b0522fd05b0b1f6122
 first:
   - path: experiments/reports/tla_scene_scale.md
-    why: CUDA gates, launch receipts, and equal-time eligibility
+    why: Launch evidence, endpoint rules, and both seed 40902 failures
   - path: experiments/tla_scene_scale.py
-    why: Training jobs, checkpoint eligibility, and deal-based scoring
-  - path: manabot/training/state/run_record.py
-    why: Architecture persisted with each admitted training attempt
+    why: Job declarations, placement eligibility, and scoring readout
+  - path: manabot/recipes/tla_trophy.py
+    why: Shared roster and schedule for Scene and v11
   - path: manabot/training/loops/self_play.py
-    why: Scene architecture checks and metrics on training resume
+    why: Admission of Scene and v11 training rosters
   - path: manabot/backends/torch/scene_policy.py
     why: Scene trunk dimensions and float32 critic readout
+  - path: manabot/training/state/run_record.py
+    why: Architecture recorded with each admitted training attempt
   - path: tests/eval/test_tla_scene_scale.py
-    why: Offline training records, scoring grid, and retry behavior
+    why: Populated scoring command, replay coverage, and archive identity
   - path: tests/training/test_scene_self_play.py
-    why: Architecture gates, critic diagnostics, and checkpoint smoke
-  - path: scratch/plan.md
-    why: Benchmark findings and next production pass
+    why: Parity, training receipts, and wide checkpoint smoke
 hide:
   - path: scratch/concept-review.page.html
     why: Compiled copy of the concept review source

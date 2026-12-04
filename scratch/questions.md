@@ -137,3 +137,14 @@ stays on the frozen revision.
    switch bar unchanged. For ship-review.
 2. **New synchronized two-seed comparison** for an equal-time strength
    claim: not in this allocation; a separate budget question.
+
+## Seed 40902 failures
+
+Both encoders stopped on routed spell offers and exhausted their attempts.
+Treated this as a counterexample to the planned Pass 2c grid. Kept the
+40901 launches under their existing caps and handed the failed grid back
+to review and realignment before any recovery launch.
+
+The live Etude writers omit the provider pod ID. Matched their attempt IDs
+to distinct launcher attempts on the same two-slot L4 allocation. A recorded
+pod-ID disagreement still invalidates equal time. The u0 boundary is fixed.

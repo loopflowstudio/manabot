@@ -398,42 +398,20 @@ separate budget question, not this allocation.
   `e80cf52d1a1a`, USD 5.90 quoted per pair). At 2026-12-04 08:47 UTC: GRU/T
   40901 at u21/u18 on `rp-l4-s2`, 40902 at u10/u9 on `mtg699-rp-l4-s2`,
   ~USD 0.17 spent. Endpoints expected several hours out.
-- **Pass 2b (next, offline, while runs train; ~45 min).** Fix the review's
-  six findings in `experiments/tla_scene_scale.py` and its fixture tests:
-  1. Scoring readout serializes (`DealScore.rate` is a Pydantic
-     `RateInterval`; `dataclasses.asdict` + `json.dumps` raises at
-     `tla_scene_scale.py:890`). Use a typed adapter; the fixture runs the
-     real command, parses stdout, asserts a numeric interval and a pending
-     result.
-  2. Eligibility reads immutable writer starts and u0 records as soon as
-     they exist (`run_placement`, line 359, currently requires a finished
-     endpoint). Results distinguish `pending` / `ineligible` /
-     `guard failed` with reasons; `wide_encoder` (lines 860–874) returns the
-     dated incumbent rule above instead of `None` on ineligible timing.
-     Fixture: one arm's u0 early → four u300 seatings kept, equal-time pool
-     suppressed, GRU carried with the label.
-  3. Scene settings admit the roster without the inherited v11 w384 model:
-     the v11 world-vocabulary check (`self_play.py:298`) applies to v11 only;
-     Scene uses its own catalog. Verify by validating the smoke's
-     `resolved_settings` + original deck source as `SelfPlay`. Historic
-     readers and public v11 config unchanged.
-  4. Smoke seatings derive from the declared jobs (`tla_scene_scale.py:177`
-     vs discovery at 243), sharing one job enumeration with the stage
-     selector; a `w384l8` GRU bench smoke seats its own u1 player.
-  5. Archive pin seated and reported from one carried `ControlRun` +
-     milestone (`tla_scene_scale.py:665`); digest/size from the seated
-     artifact, clock from the milestone; fixture checks the reported identity
-     equals the scheduled opponent.
-  6. Score output carries all-action log-ratio max/mean, unreadable games,
-     first-64 drops, configured vs measured precision and backend/device,
-     with missing readings (incl. combat saturation) labelled, separate from
-     the five numerical gates.
-  Then record the decision above in the report as a dated line before
-  scoring. Checks: the scoring/smoke fixtures, `etude check`, public API,
-  package boundaries.
-- **Pass 2c (after endpoints).** Confirm four u300 endpoints and rental
-  deletion; score on Torch float32 locally with the report's commands (u300
-  at 64 deals, u100/u200 at 32); publish replay coverage and guards.
+- Pass 2b `bf5ddc778`, `3c06791d3`: typed JSON readout, startup eligibility and selection reasons, Scene roster admission, declared bench smoke seating, single archive pin and descriptive receipts. Verified against stored fixture runs, CPU checkpoints, and retained RunPod writer starts.
+  `verify_plan.py run --base 68dc88d33` passed in 47.0 seconds (237 passed,
+  8 skipped). All four Etude stages validated, the public API matched, and
+  package boundaries had 51 passes and one skip. The live SDK 0.5.3 readout
+  reported the 13.339-second early u0 and both terminal training failures.
+- **Pass 2c needs realignment.** On 2026-12-04 the frozen 40902 GRU and
+  Transformer used their sole attempts and failed at u11 and u19. Both hit
+  `unreadable_game_rate_exceeded (2/100 > 0.01)` on `PriorityCastSpell` at
+  `managym/src/scene/choices.rs:2074`. The retained ledger coordinates and
+  cutoff counts are in `experiments/reports/tla_scene_scale.md`. Etude
+  confirmed the 40902 rental ended. At the last check the 40901 pair was
+  still running at u39 and u37. The current allocation cannot deliver the
+  four-run u300 grid or satisfy Pass 3's replay-complete gate. Realign
+  before choosing a recovery or spending. This pass was read-only in Etude.
 
 ### Pass 3: `w384l8` and `w160l4` contrast (u300, GRU unless guards fail)
 
