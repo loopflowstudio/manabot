@@ -1,226 +1,226 @@
-<h1>MTG-683 concept review 1: a resolving ability stays on the stack</h1>
+<h1>MTG-683 concept review 2: a resolving ability stays on the stack (built)</h1>
 
-<p><strong>Area taken.</strong> How the engine represents "this spell or ability is resolving": the stack
-(<code>GameState::stack_objects</code>), the root resolution frame and its <code>FrameCompletion</code>, the ways
-an ability leaves the stack, the CR 603.8 state-trigger guard that reads the stack, and what a viewer
-(v11 observation, continuation frames, Scene, Academy) is told. The use is training, search and Academy games
-on <code>managym</code>, where a mid-resolution choice is an ordinary decision a policy or a person answers.
-This is a review of the plan before anything is built; the branch holds only the plan.</p>
+<p><strong>Area taken.</strong> How the engine represents "this spell or ability is resolving", with the
+whole branch in it against its base: the stack (<code>GameState::stack_objects</code>), the root frame's
+<code>FrameCompletion</code>, the ways an ability leaves the stack, the CR 603.8 state-trigger guard, every
+other reader of the stack that used to see it without the resolving ability, and what a viewer (v11, Scene,
+Academy) is told. The use is training, search and Academy games on <code>managym</code>, where a
+mid-resolution choice is an ordinary decision.</p>
 
-<p><strong>Verdict.</strong> The direction is right and it makes the engine smaller: one rule (CR 608.2) for
-spells and abilities, and <code>resolving_state_trigger</code> deleted because the stack already holds that
-fact. Three things in the plan work against that simplification, and all three are this work:</p>
+<p><strong>Verdict.</strong> The concept is right and the code now matches it: one rule (CR 608.2m/n) for
+spells and abilities, one verb for an ability leaving the stack, and <code>resolving_state_trigger</code>
+gone. All six review targets hold. One mismatch remains, and the branch's own evidence found it: a reader of
+the stack that keeps a countered spell's copy data now fires during every ward resolution, and that retained
+copy changes which payment actions are offered. It is the reason the Academy receipts and, probably, the
+Engine Budget workloads moved. It is this work (finding 1), and the timing overage should not be judged
+until it is fixed (finding 2).</p>
 
-<ol>
-<li>A resolving spell tells viewers which stack object it is; the plan has a resolving ability say nothing,
-for a reason that does not hold (finding 1).</li>
-<li>The plan bundles a rewrite of how spells are read off the stack into the rules change, before any
-measurement asks for it (finding 2).</li>
-<li>An ability would leave the stack through four differently shaped paths; one verb covers them (finding 3).</li>
-</ol>
+<h2>Review targets</h2>
 
-<p>The plan has no <code>## Review targets</code> section, so there are none to check.</p>
+<table>
+<thead><tr><th>Target</th><th>Met?</th><th>What I saw</th></tr></thead>
+<tbody>
+<tr><td>1. The root frame names its stack row in v11 and Scene; a test with a CR 608.2g spell above shows
+the lower row is picked</td>
+<td><strong>Yes</strong>, Scene in a different shape</td>
+<td><code>effect_execution</code> emits <code>return: finish ability</code> plus a
+<code>Target::StackAbility</code> reference. Scene has no arm in its completion match; it walks the caller
+chain and links the prompt's holder to the ability's stack node (<code>link_resolving_ability</code>). The
+reason holds: an entry replacement or a spell announcement can own the prompt while the ability resolves,
+and a spell's source is already its stack node while an ability's source is a permanent.
+<code>cr_608_nested_cast_targets_the_resolving_trigger_before_its_final_step</code> checks both projections
+at stack slot 1 under the cast spell.</td></tr>
+<tr><td>2. Every ability exit except <code>exile_stack</code> goes through
+<code>remove_stack_ability</code></td>
+<td><strong>Yes</strong></td>
+<td>Final step, false "if", fizzle and <code>counter_ability</code> call it. <code>pop_stack</code> is
+deleted. The one other <code>remove(index)</code> on the stack is a spell's zone move. No fast path.</td></tr>
+<tr><td>3. Clone the ability as a spell is cloned; borrow only if measured</td>
+<td><strong>Yes</strong></td>
+<td>One line for all three kinds; the borrow patch was measured, lost and left out.</td></tr>
+<tr><td>4. <code>Priority</code> and hash-version comments</td>
+<td><strong>Yes</strong></td>
+<td>Both reworded.</td></tr>
+<tr><td>5. <code>resolving_state_trigger</code> gone; CR 603.8 tests pass through suspension and restore</td>
+<td><strong>Yes</strong></td>
+<td>Field, accessor and all wiring removed. Printed (Emperor Crocodile) and granted (Olivia) tests exist.
+I did not rerun them; the plan records them passing at <code>02eb129d86</code>.</td></tr>
+<tr><td>6. A spell cast during an ability's resolution can target it, and the target is gone afterward</td>
+<td><strong>Yes</strong></td>
+<td>Same test: Sublime Epiphany targets the resolving trigger, the trigger finishes, the spell is
+countered on resolution for having no legal target.</td></tr>
+</tbody>
+</table>
 
 <h2>Do the rules concepts and the code concepts line up?</h2>
 
 <table>
-<thead><tr><th>What a player knows</th><th>Code today</th><th>Code under the plan</th><th>Lines up?</th></tr></thead>
+<thead><tr><th>What a player knows</th><th>Code on this branch</th><th>Lines up?</th></tr></thead>
 <tbody>
 <tr><td>The stack: every spell and ability not yet finished</td>
-<td><code>stack_objects</code>, minus any ability that is resolving</td>
 <td><code>stack_objects</code>, complete</td>
-<td><strong>Yes</strong> after the plan. No today.</td></tr>
+<td><strong>Yes</strong></td></tr>
 <tr><td>The object that is resolving right now</td>
-<td>Spell: <code>FrameCompletion::Spell { object }</code>. Ability: nothing; the frame is all that is left of it</td>
-<td>Spell: <code>Spell { object }</code>. Ability: <code>Ability(PublicId)</code></td>
-<td><strong>Yes</strong> in the engine. <strong>No</strong> for viewers: the spell's identity reaches
-<code>effect_execution</code> tokens and the ability's does not (finding 1).</td></tr>
-<tr><td>A state trigger does not trigger again while its last occurrence is waiting, on the stack or
-resolving (CR 603.8)</td>
-<td>Three places: unplaced triggers, <code>stack_objects</code>, and a boxed copy in
-<code>resolving_state_trigger</code> cleared at stabilization</td>
-<td>Two places: unplaced triggers and <code>stack_objects</code></td>
-<td><strong>Yes</strong>. The copy existed only because the stack was wrong.</td></tr>
-<tr><td>An ability leaves the stack: it finishes, all its targets are illegal, its intervening "if" is
-false, it is countered, or the turn ends</td>
-<td><code>pop_stack</code> before resolving; <code>counter_ability</code>; <code>exile_stack</code></td>
-<td><code>remove_stack_ability</code> (with a top-of-stack fast path) at the final step and on a false "if";
-<code>pop_stack</code> on a fizzle; <code>counter_ability</code>'s own index-and-remove; <code>exile_stack</code></td>
-<td><strong>No</strong>: one action, no single owner (finding 3).</td></tr>
-<tr><td>A root frame that restarts the priority round with no stack object behind it</td>
-<td><code>FrameCompletion::Priority</code>, documented as "a completed root ability"</td>
-<td>Kept for <code>EffectFrame::new</code> in tests</td>
-<td><strong>No</strong>: after the plan no production path I read reaches it, and its doc comment describes
-what <code>Ability</code> now does (finding 4).</td></tr>
+<td>The root frame's completion: <code>Spell { object }</code> or <code>Ability(PublicId)</code></td>
+<td><strong>Yes</strong>. Derived from the frame; no separate "resolving" field.</td></tr>
+<tr><td>An ability leaves the stack</td>
+<td><code>remove_stack_ability</code>; <code>exile_stack</code> for CR 725.1b</td>
+<td><strong>Yes</strong></td></tr>
+<tr><td>A state trigger does not trigger again while its occurrence is waiting or on the stack (CR 603.8)</td>
+<td>Unplaced triggers and <code>stack_objects</code></td>
+<td><strong>Yes</strong></td></tr>
+<tr><td>A viewer can tell which stack row is resolving</td>
+<td>v11: <code>finish ability</code> + stack reference. Scene: holder → ability edge
+(<code>AnswerLabel::Ability</code>)</td>
+<td><strong>Yes</strong></td></tr>
+<tr><td>A trigger that says "copy that spell" can still copy it after the spell has left the stack</td>
+<td><code>SpellLki.copiable</code>: a full <code>SpellOnStack</code> kept whenever any trigger on the stack
+names the departing spell, with the mana receipt that paid for it</td>
+<td><strong>No</strong>. The player's concept is "what a copy needs". The record keeps more, and the extra
+part (which lands paid) reaches the action space (finding 1).</td></tr>
+<tr><td>Two untapped Forests are the same choice when paying</td>
+<td><code>interchangeable.rs</code> treats a land as distinct if anything in state refers to it, including a
+retained copy's payment receipt</td>
+<td><strong>No</strong>, for the same reason.</td></tr>
 <tr><td>Same position, same digest</td>
-<td><code>MATCH_STATE_HASH_VERSION = 41</code>; its comment says to bump on any change to field inclusion</td>
-<td>Stays 41 while a field is removed and a variant added</td>
-<td><strong>Open</strong> (question 2).</td></tr>
+<td>Version stays 41; only suspended ability choices hash differently</td>
+<td><strong>Yes</strong> for the 64 semantic checkpoints. <strong>Not yet</strong> for Academy, which
+diverges after a ward counter (finding 1).</td></tr>
 </tbody>
 </table>
 
-<h2>The biggest mismatch: which stack object is resolving</h2>
+<h2>The biggest mismatch: a kept copy of a countered spell changes payment offers</h2>
 
-<p>Walk one case from the viewer's seat. An activated ability is resolving and reaches "you may cast a spell
-from your hand" (CR 608.2g). The player casts it, the new spell goes on top, and the ability's next
-instruction asks for another choice. The stack now shows the new spell above the ability. Under the plan,
-the policy sees a stack row for each and a <code>RESOLUTION</code> frame, and nothing says the frame belongs
-to the lower row. For a resolving spell in the same position the frame names its spell:</p>
+<p>Walk it. Dragonfly Swarm's ward trigger resolves and counters Allies at Last. Before this branch the ward
+trigger had been popped, so nothing on the stack named the spell. Now the ward trigger is on the stack while
+it counters, and this condition is true:</p>
 
-<lf-file path="managym/src/agent/effect_execution.rs" lines="796-805"></lf-file>
+<lf-file path="managym/src/flow/zones.rs" lines="1266-1286"></lf-file>
 
-<p>The plan's reason for leaving the ability out is that "raw <code>PublicId</code> must not enter learning
-tokens". The spell arm does not emit a raw id either. It emits a reference slot, and the same writer already
-takes a <code>Target</code>, which covers <code>Target::StackAbility(id)</code>:</p>
+<p>That part is correct under the rules: the trigger is on the stack and refers to that spell. The kept
+record is a whole <code>SpellOnStack</code>, including <code>spent</code>, the receipt naming the lands that
+paid. The interchangeability census then marks those lands as referred to:</p>
 
-<lf-file path="managym/src/agent/effect_execution.rs" lines="623-629"></lf-file>
+<lf-file path="managym/src/flow/interchangeable.rs" lines="358-362"></lf-file>
+
+<p>So a Forest that paid for a countered spell is offered as its own tap action later, where the base
+offered one action for all equal Forests. The plan's Pass 3 traced this to a separate Forest offer at
+revision 138 and an extra payment Command at 147 in the Academy authority receipt (174 → 175 Commands).
+Nothing reads that mana back out of the kept copy. The copy path strips it, and the totals a later effect
+may ask about live beside it on <code>SpellLki</code>:</p>
+
+<lf-file path="managym/src/flow/retarget.rs" lines="417-424"></lf-file>
+
+<p>This coupling existed before the branch whenever a waiting copy trigger outlived its spell. The branch
+makes it reachable from every ward counter, which is common.</p>
 
 <lf-component name="before-after">
 <slot name="before">
-<p><strong>Plan</strong> (proposed, not built)</p>
-<pre>FrameCompletion::Priority
-| FrameCompletion::Ability(_) =&gt; {}</pre>
-<p>Spell: frame says "finish spell" and which one. Ability: frame says nothing. Scene falls through
-<code>_ =&gt; {}</code>.</p>
+<p><strong>Built</strong></p>
+<pre>lki.copiable = Some(Arc::new(CopiableSpell {
+    spell: spell.clone(),
+    values: self.copiable_values(spell.object),
+}));</pre>
+<p>The kept copy holds the mana receipt. Lands in it stop being interchangeable until the record is
+released at an empty stack.</p>
 </slot>
 <slot name="after">
 <p><strong>Recommended</strong> (proposed, not built)</p>
-<pre>FrameCompletion::Priority =&gt; {}
-FrameCompletion::Ability(id) =&gt; {
-    self.field("return", &amp;"finish ability");
-    self.target("ability", Target::StackAbility(*id));
-}</pre>
-<p>Both kinds of resolving object name their stack row the same way. One new hashed name
-(<code>"finish ability"</code>) beside <code>"finish spell"</code> in
-<code>agent/effect_execution.rs</code> and <code>cards/token_renames.rs</code>.</p>
+<pre>let mut kept = spell.clone();
+kept.spent = kept.spent.without_mana();
+lki.copiable = Some(Arc::new(CopiableSpell {
+    spell: kept,
+    values: self.copiable_values(spell.object),
+}));</pre>
+<p>The kept copy holds what a copy uses (CR 707.10). <code>retarget.rs</code> keeps its own strip for a
+spell still on the stack. No new condition anywhere.</p>
 </slot>
 </lf-component>
 
-<p><strong>Normal path.</strong> Nothing above the ability: the top row is the resolving one and the fact is
-redundant, as it is for a spell today.</p>
-<p><strong>Likely failure.</strong> Two triggers from the same permanent are both on the stack and the lower
-one is resolving under a spell cast during it. Source references cannot tell the two rows apart; the stack
-reference can.</p>
-<p><strong>What it costs.</strong> A new record-vocabulary name. I did not check whether adding one moves the
-pinned v11 pilot; Pass 1 already rebuilds and runs it, so the answer arrives there. If it does move, that is
-the break to bring to a person, which is why this is question 1 and not a quiet change.</p>
-<p><strong>Passed over.</strong> Pointing the root <code>RESOLUTION</code> frame's <code>parent</code> at the
-stack frame for both spells and abilities. It needs no vocabulary, but it changes spell tensors everywhere
-and <code>parent</code> already means the caller chain.</p>
+<p><strong>Normal path.</strong> A copy trigger resolves after its spell left: the copy is built from the
+kept record exactly as now, since the copy path already dropped the mana.</p>
+<p><strong>Likely failure, and the test to add.</strong> Ward counters a spell while a second trigger that
+can still copy that spell waits beneath it (the case Pass 3 names). The copy must still be made, and the
+payment offers after it must equal the base's.</p>
+<p><strong>What must be checked, not assumed.</strong> I expect the Academy authority receipt to return to
+174 Commands and its terminal digest, because the kept record is released at the next empty-stack priority.
+I did not run it. State hashes between the counter and that release will still differ from the base where a
+record is kept that the base did not keep; if the frozen receipts pin such a point, that is a real,
+explainable difference to bring forward.</p>
+<p><strong>Passed over.</strong> (a) Excluding the resolving ability from the capture condition. It puts
+back a "resolving, so not really on the stack" exception, which is the thing this Task deletes, and it is
+wrong for a trigger that counters and then copies. (b) Capturing only when a trigger's effects can copy the
+spell. Truer to the comment and it would also keep the extra last-known-spell facts out of v11, but it adds
+an effect scan; worth it only if the extra facts turn out to matter.</p>
 
 <h2>Findings</h2>
 
-<lf-component name="decision" id="f1" title="1. A resolving ability names its stack row, as a resolving spell does" recommendation="Fix here">
-<p><strong>This work.</strong> Emit <code>return: finish ability</code> plus a stack reference from
-<code>effect_execution</code>, and give Scene's completion match the same arm. The repository rule is that
-new state reaches policy input, LLM text and learning tokens together; the plan applies CR 608.2 to the
-state and stops short on this surface. Turns on question 1.</p>
+<lf-component name="decision" id="f1" title="1. Keep only what a copy needs when a spell leaves the stack" recommendation="Fix here">
+<p><strong>This work.</strong> Drop the mana from the kept spell at capture, add the ward-plus-waiting-copy
+test, then replay the two frozen Academy checks. The rule this Task applies is "the resolving ability is on
+the stack for every reader"; this reader is the one where that changed what players are offered, and the
+plan already holds the Academy receipts frozen until it is realigned.</p>
 </lf-component>
 
-<lf-component name="decision" id="f2" title="2. Clone the ability first; make the borrow rewrite earn its place" recommendation="Fix here">
-<p><strong>This work, as a change to Pass 1.</strong> Spells stay on the stack today by cloning the top
-object:</p>
-<lf-file path="managym/src/flow/resolution.rs" lines="1041-1048"></lf-file>
-<p>The rules change is one arm: clone an ability the same way and remove it at the final step. The plan
-instead rewrites <code>resolve_top_of_stack</code> to borrow all three variants, adds a second presentation
-entry point, and removes the existing spell clone. That is a speed change to the spell path inside a rules
-Task, made before a measurement. It also means a moved <code>bench_search</code> timing cannot be attributed
-to either half.</p>
-<p>The extra cost of the plain clone is small where it matters. A triggered ability's effects are already
-copied out of its rule (<code>.into_owned()</code>), and the borrow version still clones an activated
-ability's <code>effects</code>. What the borrow saves is the target and binding vectors and the LKI.</p>
-<p><strong>Recommended order.</strong> Pass 1 builds the clone version and takes the paired release
-measurements. If they stay inside the 10% budget, stop there. If they do not, add the borrow for abilities
-only, measured against the clone version. Removing the spell clone is a separate outcome for the
-<code>engine-performance</code> graph, with its own before and after.</p>
+<lf-component name="decision" id="f2" title="2. Attribute the moved workloads before judging the worst-reply overage" recommendation="Fix here">
+<p><strong>This work, measurement only.</strong> The step count moved 117,146 → 116,219 and three search
+digests moved, so the candidate and the reference play different games. The +20.7% worst reply compares
+those different games, and the borrow version (same digests, slower) already showed the clone is not the
+cause. The plan sends both to ship review without saying which behavior moved the games. After finding 1,
+rerun the paired benchmarks once. If the digests return to the baseline, the timing comparison is valid and
+likely inside budget. If they still move, name the behavior before adopting a baseline. The candidates I can
+see from the readers of the stack are the resolving ability as a legal "target ability" for a spell cast
+during it, and the CR 714.4 Saga check now seeing a resolving chapter ability; both are correct rules
+changes.</p>
 </lf-component>
 
-<lf-component name="decision" id="f3" title="3. One verb for an ability leaving the stack" recommendation="Fix here">
-<p><strong>This work.</strong> <code>remove_stack_ability(id) -&gt; Option&lt;StackObject&gt;</code> is the
-owner. The final step, the false intervening "if" and the fizzle call it; <code>counter_ability</code> calls
-it and then emits <code>AbilityCountered</code> instead of keeping its own index-and-remove:</p>
-<lf-file path="managym/src/flow/resolution.rs" lines="1118-1130"></lf-file>
-<p>Drop the planned top-of-stack fast path. <code>stack_index_of</code> scans a stack that holds a handful
-of objects; searching from the top (<code>rposition</code>) finds the resolving ability first in the common
-case with no second branch to test.</p>
-</lf-component>
-
-<lf-component name="decision" id="f4" title="4. Say what FrameCompletion::Priority is once Ability exists" recommendation="Fix here">
-<p><strong>This work, one comment.</strong> Its doc comment reads "A completed root ability restarts the
-priority round", which becomes the description of <code>Ability</code>. The production
-<code>EffectFrame::new</code> sites I read either set another completion or are children of a frame that
-has one, so after this change <code>Priority</code> is the completion of a frame with no stack object,
-reached from tests. Say that in the comment. Converting the 62 <code>resolution_tests.rs</code> call sites
-to put a real ability on the stack would be churn with no behavior behind it; not recommended.</p>
-</lf-component>
-
-<lf-component name="decision" id="f5" title="5. Assert the new legal target in the planned CR 608.2g test" recommendation="Fix here">
-<p><strong>This work, one assertion.</strong> With the ability on the stack, a spell cast during its
-resolution can target it (a "counter target activated or triggered ability" effect). That is correct under
-the rules and is how resolving spells already behave, but it is a new entry in an action space and the plan
-does not mention it. Pass 2 test 2 already builds this position; have it also show that the resolving
-ability finishes, and that a spell which targeted it later finds its target gone.</p>
-</lf-component>
-
-<h2>Shared mechanism: stack residency during resolution</h2>
-
-<p>The plan has no <code>## Shared mechanisms</code> note, and it should gain one for this. What I can
-supply:</p>
+<lf-component name="decision" id="f3" title="3. Record the checked prior art in the Shared mechanisms note" recommendation="Fix here">
+<p><strong>This work, one paragraph in the plan.</strong> The note says the Forge and XMage reading was from
+memory and Phase unchecked. Read from source in this run:</p>
 <ul>
-<li><strong>In this engine.</strong> Spells already use the mechanism (<code>FrameCompletion::Spell</code>).
-PR #724 added <code>resolving_state_trigger</code> as the workaround for abilities not using it; this Task
-removes the workaround. MTG-625 will reshape <code>TriggeredAbilityOnStack</code> and loses a second copy
-to keep in step.</li>
-<li><strong>Forge and XMage.</strong> From memory, not re-read in this run: Forge's
-<code>MagicStack.resolveStack</code> peeks the top entry and removes it in <code>finishResolving</code>;
-XMage's <code>SpellStack.resolve</code> peeks, and <code>StackAbility.resolve</code> removes itself after
-the ability resolves. Both keep the object on the stack through resolution. The realign step should confirm
-against source.</li>
-<li><strong>Phase.</strong> Not checked.</li>
-<li><strong>Directed test.</strong> None exists yet; Pass 2 items 1 and 2 are the scenario.</li>
+<li><strong>Forge</strong> <code>MagicStack.resolveStack</code> takes the top with <code>peekAbility()</code>
+and removes it in <code>finishResolving</code>. Same as this branch.</li>
+<li><strong>XMage</strong> <code>SpellStack.resolve</code> peeks; <code>StackAbility.resolve</code> removes
+itself after <code>ability.resolve</code>, and on a fizzle. Same.</li>
+<li><strong>Phase</strong> <code>crates/engine/src/game/stack.rs</code> pops the entry into
+<code>resolving_stack_entry</code> and carries a family of side fields
+(<code>resolving_stack_object</code>, <code>resolving_trigger_firing</code>,
+<code>resolving_spell_final_part</code>, …) cleared in <code>finish_resolving_stack_entry</code>. That is the
+shape <code>resolving_state_trigger</code> was the start of, and a reason to prefer this branch's.</li>
 </ul>
+<p>The directed test for the mechanism is the nested-cast test above plus
+<code>cr_608_activated_ability_stays_visible_through_scry_and_exact_restore</code>; both exercise the cited
+scenario.</p>
+</lf-component>
 
 <h2>Notes (no fix asked)</h2>
 
 <ul>
-<li>The frame and the stack object now both hold the resolving ability's bindings, as they do for spells.
-The plan notes that <code>selection_sampling::trigger_bindings_mut</code> already rebinds
-<code>remembered</code> in both places. If Pass 1 finds another writer that updates only the frame, that is
-a real divergence and belongs to this Task.</li>
-<li>A resolving ability removed mid-resolution by another effect is covered: the final step's removal finds
-nothing and does nothing. Speculative for current cards.</li>
-<li>Checkpoints trained before this see one more stack row at suspended ability choices. It is the true
-board; no action asked.</li>
-<li>The plan cites <code>token_renames.rs</code> beside <code>record_vocabulary.rs</code>; the file is
-<code>managym/src/cards/token_renames.rs</code>.</li>
+<li>Scene finds the resolving ability with its own walk over the caller chain, separate from the frame
+projection that v11 uses. Two readers of one fact; small, and the reason is recorded. If a third reader
+appears, give <code>Game</code> one "resolving stack object" query and move both onto it.</li>
+<li>With a ward counter, viewers now also get last-known facts for the countered spell (X, kicker, modes,
+targets) until the record is released. True and harmless; passed-over option (b) would remove them.</li>
+<li>Removing the spell clone in <code>resolve_top_of_stack</code> stays a separate
+<code>engine-performance</code> outcome, as the plan has it.</li>
+<li>I read the code and receipts in the plan; I ran no tests or benchmarks in this review.</li>
 </ul>
 
 <h2>Questions</h2>
 
-<div data-choice="q1" data-label="1. Resolving-ability fact in effect_execution">
-<p>1. Should the resolving frame name its ability's stack row (finding 1)? It adds one hashed name and may
-move the pinned pilot; Pass 1 will show whether it does.</p>
-<button data-value="a">1a. Yes, emit "finish ability" with a stack reference (recommended)</button>
-<button data-value="b">1b. No token, as the plan has it</button>
-<button data-value="c">1c. Yes, unless it moves the pinned pilot</button>
+<div data-choice="q1" data-label="1. Kept copy of a departed spell">
+<p>1. How should the retained copy stop changing payment offers (finding 1)?</p>
+<button data-value="a">1a. Drop the mana receipt at capture (recommended)</button>
+<button data-value="b">1b. Capture only when a waiting trigger's effects can copy the spell</button>
+<button data-value="c">1c. Leave it; re-record the Academy receipts with the extra Command</button>
 </div>
 
-<div data-choice="q2" data-label="2. Hash version">
-<p>2. <code>MATCH_STATE_HASH_VERSION</code> stays 41 in the plan. Its comment says to increment before
-changing field inclusion, and a field is removed. The encoding is byte-identical for every state that did
-not hold the removed field, and where a digest differs the position itself differs (the ability is on the
-stack). I recommend keeping 41 and rewording the constant's comment to say that, so the next reader does
-not have to rely on PR #724 as precedent.</p>
-<button data-value="a">2a. Keep 41 and fix the comment (recommended)</button>
-<button data-value="b">2b. Bump to 42 and re-record receipts</button>
+<div data-choice="q2" data-label="2. Engine Budget">
+<p>2. When should the worst-reply overage and moved digests be judged (finding 2)?</p>
+<button data-value="a">2a. After finding 1, from one fresh paired run with the moved games attributed (recommended)</button>
+<button data-value="b">2b. Now, at ship review, from the Pass 1 numbers</button>
 </div>
 
-<div data-choice="q3" data-label="3. Pass 1 shape">
-<p>3. Pass 1 as clone-then-measure (finding 2), or the plan's borrow rewrite including the spell path?</p>
-<button data-value="a">3a. Clone first; borrow only if the budget asks; spell clone is separate work (recommended)</button>
-<button data-value="b">3b. Keep the plan's borrow rewrite for all three variants</button>
-</div>
-
-<div data-question="q4" data-label="4. Anything this review read wrongly">
+<div data-question="q3" data-label="3. Anything this review read wrongly">
 <textarea></textarea>
 </div>
