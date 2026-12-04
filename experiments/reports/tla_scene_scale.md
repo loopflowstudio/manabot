@@ -838,7 +838,8 @@ Quote one four-slot allocation with no more than USD 1.00 in job caps for
 the first probe. The investigation allows about USD 2.00 across probes.
 
 ```sh
-etude launch experiments/tla_scene_scale.py --stage encoder-parity \
+uv run --no-sync --with 'etude-sdk[eval,s3]==0.5.3' \
+  etude launch experiments/tla_scene_scale.py --stage encoder-parity \
   --revision COMMIT --rent rp-pro6000-s4 --quote
 ```
 
@@ -863,6 +864,25 @@ The correction gives runtime and printing program spans explicit offsets
 and pools each span in token order through the same Torch operation. The
 short-program sum, contextual-span mean and empty rows retain their existing
 semantics.
+
+Submission `40b1fd6a2e7c` repeated the probe on `6bc44f390` under
+`tla_scene_scale_parity_ordered`, preserving the first probe's run addresses.
+Both replicas per encoder passed before and after fused Adam on
+`rp-pro6000-s4-d6f24972d241`. The runtime and printing pools agreed exactly
+on the same token states. The maximum same-preparation critic delta was
+`2.38e-7`, first observed in block 1 after Adam. The within-mode and
+fixed-program controls each stayed within that bound. The post-Adam weights
+also matched between replicas of each encoder.
+
+| Encoder | Warm collection critic delta before Adam | Warm collection critic delta after Adam |
+| --- | ---: | ---: |
+| Packed GRU | `0.00064582` | `0.00125790` |
+| Transformer | `0.00124294` | `0.00177455` |
+
+The largest legal log-probability delta across all paths was `8.11e-5`.
+Etude deleted the second rental at 15:35 UTC with an estimated rental cost
+of USD 0.14. Both probe stages exercised the parity fixture and produced
+zero w160l8 u300 policies. The strength comparison remains open.
 
 ### Wide critic diagnostic
 
@@ -942,8 +962,13 @@ reports terminal training failures and guard failures. Launcher status
 can explain a setup failure before a writer or checkpoint appears. The
 [four-run placement amendment](#four-run-placement-amendment-on-2026-12-04-utc)
 defines the equal-time window. The scorer withholds pooled scores until all
-four seed pairings have all four valid legs on every deal. Etude can retry failed deals with
-`--retry-failed`. The fixture exercises all these comparisons with synthetic weights and results in a local Etude store.
+four seed pairings have all four valid legs on every deal. Etude can retry
+failed deals with `--retry-failed`.
+
+The scoped read completed against live R2 in 35.5 seconds with the shared
+launcher offline. Local Etude fixtures exercised the same reader with a
+terminal setup failure and three cancelled peers, a queued job, and
+replay-complete scoring.
 
 ### Archived v11 recipe benchmarks
 

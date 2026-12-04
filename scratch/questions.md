@@ -227,3 +227,6 @@ The shared Etude launcher timed out over both Tailscale and the LAN. An isolated
 Etude launcher quoted one four-slot Blackwell at USD 2.69/hour and USD 0.8967
 for the probe, within the USD 1.00 first-probe cap. It uses the same GPU class
 and seed labels, with its own probe ledger and the study's R2 store.
+
+The corrected probe used its own Etude experiment address to preserve the
+original trace and retain both seed labels.

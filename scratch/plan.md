@@ -410,49 +410,30 @@ recomputes rather than tracing the original pair of forwards.
 
 ### Pass 2f: localize the CUDA critic gap and make failed launches legible
 
-One pass, no paid training until its parity gate holds:
-1. **Trace the original forwards** (`tests/training/test_scene_self_play.py:175`,
-   diagnostic at :230–279): hook the existing stage probes onto the original
-   uncached no-grad and learner forwards on the same prepared rows; record the
-   worst row, weight/input digests and first differing stage; repeat each mode
-   on identical tensors for within-mode variation; feed identical program
-   vectors through both modes as control. Keep cold/warm collection as
-   separate end-to-end checks. Run on a short rented Blackwell probe (not a
-   cohort) under the deployed precision and 4-process packing. Fix only at
-   the first operation shown to matter, inside the shared policy op; keep the
-   0.002 tolerance, both seeds and the hardware. Then show repeated pre/post
-   fused-Adam passes for both encoders.
-2. **Explain terminal launches** (`manabot/eval/tla_control.py:190`,
-   `experiments/tla_scene_scale.py:444`): for diagnostics, read the four
-   expected job/seed attempts and terminal statuses from Etude so a finished
-   allocation with a setup failure reads ineligible with its cause, not
-   `pending · awaiting gru@40902`. Keep digest/writer/clock admission for
-   scoring. Fixtures: one failed setup + three cancelled peers + zero saves;
-   a genuinely queued job.
-3. **Read one study** (`experiments/tla_scene_scale.py:1193`, `:1025`): one
-   experiment-scoped `RunListing.read(storage, experiments={"tla_scene_scale"})`
-   reused by `observe` and `training_readings`; metric reads restricted to
-   admitted lines; original artifact source kept for ledgers and replays.
-4. **One placement rule** (`experiments/reports/tla_scene_scale.md:889`):
-   point the operational scoring instructions to the dated four-writer rule
-   (line ~756); leave frozen prediction, L4 measurements and failed attempts
-   in their dated sections.
-5. **After sync with `origin/main`** (≥`9b7f9d32d`: granted spell terms route
-   through the printed face, cleaved spell profile): carry flashback offer
-   and stack markers through that implementation; rerun the three directed
-   Scene tests and the 26-prefix replay digest. A changed catalog means a new
-   freeze for any later training.
-
-If the corrected forward cannot meet 0.002 on both encoders pre/post Adam
-within ≈USD 2 of probe rentals, close the study with the L4 throughput bench
-and Blackwell feasibility result (review question 2) and leave the strength
-question for a future trial; a person may instead approve a different
-contract. Spent so far ≈USD 1.31 (bench + frozen trial) + ≈USD 0.38
-(Blackwell) of the USD 24 ceiling.
+- `106ea580e`, `6e97d308e`, `6bc44f390`: trace the real forwards, replace
+  atomic span sums with ordered pooling, diagnose queued and failed launches,
+  share one scoped listing, and use the dated four-writer placement rule.
+- Blackwell submissions `516e95df5ae9` and `40b1fd6a2e7c` localized the first
+  variation to program pooling and verified the fix with four writers. The
+  corrected same-input critic gap peaked at `2.38e-7` and the warm-printing
+  gap at `0.00177455`, within 0.002 before and after Adam for each encoder.
+  Etude deleted both rentals. The study still needs its u300 comparison.
+- The synced catalog invalidates cross-revision digest equality. All 26
+  Scene frames, 132 native branches, 90 Command branches and three directed
+  tests passed their structural checks. The frozen replay assertion fails
+  at the final hash because it binds the earlier catalog. The report keeps
+  both digests. Re-freeze the catalog before training and review replay
+  evidence against the revision that produced it.
+- Verification from pass start `5dfee00ce` passed 339 Rust and 271 Python
+  tests in 402.739 s. The three directed native Scene tests took 84.39 s
+  including the build. Fourteen focused CPU tests passed in 68.01 s, and
+  the public API, package boundaries and MPS forward/gradient checks passed.
+  The scoped R2 read took 35.49 s with the shared launcher offline.
 
 ### Pass 3: `w384l8` and `w160l4` contrast (u300, GRU unless the bar switches)
 
-- Gate: a passing Pass 2f cohort completes its guards and grid. Price `w160l4`@256 and
+- Gate: the fresh u300 comparison on the corrected revision completes its guards
+  and grid after review. Price `w160l4`@256 and
   `w384l8`@256 under the intended shared load; USD 9 minus overrun; an
   unaffordable pair stays unrun. Score vs `scene-w160l8`, `w384l8-qk`,
   `screen-ep2`, `native-v4`, anchor. Wide Transformer needs MTG-701.
@@ -482,8 +463,9 @@ The next concept review passes when:
 4. The documented report command reads only `tla_scene_scale` records through
    one listing and finishes on the live R2 store.
 5. The report has one current placement rule for scoring.
-6. After sync, the Scene flashback/payment tests and the 26-prefix replay
-   digest pass on top of main's printed-face spell routing.
+6. After sync, review the directed Scene flashback and payment tests and
+   the 26-prefix replay receipt. The two next-state digests bind different
+   catalogs. Exact frame and branch coverage is retained after the sync.
 
 ## Docs written
 
