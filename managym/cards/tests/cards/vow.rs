@@ -6773,7 +6773,7 @@ fn hiveheart_shaman_excludes_controlled_land_types_including_duals() {
     assert_eq!(offered, ["Island", "Swamp"]);
     // Sampling reads the land types captured as the search began.
     let Some(managym::flow::decision::Decision::SelectCards {
-        from: Some(from), ..
+        from: Some(managym::flow::decision::SelectionDomain::Zone(from)), ..
     }) = s
         .game()
         .state
