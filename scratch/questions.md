@@ -304,3 +304,8 @@ with Etude's sealed run in `receipts/` and arena diagnostics in `outputs/`.
 The report preserves the previous u400 evidence byte for byte. The verifier
 preview selected integration. The prose-only pass used the scoring and
 coverage checks above, and the integration build is deferred to CI.
+
+## Seventh concept review (06df9d117) — open for ship review
+
+- FDN zero-shot is now scored through ordinary serving (unseen word keys get zero embeddings) with the nine-key gap published beside the scores. The Pass 9 coverage gate was a second admission rule, not the reader's contract. Alternative — requiring a trained row for every word — passed over: it answers a different question and would exclude the unseen cards of interest.
+- Default-layout cost: object value buffers are byte-identical to the writer; packets carry +104 bytes per chunk shared by both layouts. CPU wall time is unresolved on this host. Ship review decides whether a quiet-host paired timing is a ship condition.
