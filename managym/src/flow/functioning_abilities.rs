@@ -155,7 +155,7 @@ fn static_ability_zones(ability: &StaticAbility) -> FunctionZones {
         | StaticAbility::LoyaltyAbilitiesCostAdditional(_)
         | StaticAbility::LookAtLibraryTop
         | StaticAbility::CastFromLibraryTop { .. }
-        | StaticAbility::PlayExiledWithSource(_)
+        | StaticAbility::PlayExiledWithSource
         | StaticAbility::SpendAnyManaToCast(_)
         | StaticAbility::PlayGraveyardByPermanentType
         | StaticAbility::PlayExiledWithCounter(_)

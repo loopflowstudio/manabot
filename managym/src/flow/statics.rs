@@ -429,8 +429,8 @@ pub(super) struct PlayerPlayRules {
     /// of their library each turn (Cemetery Illuminator).
     pub library_once: Vec<(ObjectId, CardPredicate)>,
     /// Permanents letting this player play cards linked-exiled by their
-    /// abilities, with the permission's terms (Hauken's Insight).
-    pub exiled_plays: Vec<(ObjectId, crate::state::card::ExiledPlay)>,
+    /// abilities once during each of their turns (Hauken's Insight).
+    pub exiled_plays: Vec<ObjectId>,
     pub flash_spells: Vec<(ObjectId, CardPredicate)>,
     /// Each permanent letting this player play a permanent spell or land of
     /// each permanent type from their graveyard once per turn (Muldrotha):
@@ -831,8 +831,8 @@ impl Game {
                             &mut permissions.library_spells
                         }
                         .push((object_id, predicate.clone())),
-                        StaticAbility::PlayExiledWithSource(terms) => {
-                            permissions.exiled_plays.push((object_id, *terms))
+                        StaticAbility::PlayExiledWithSource => {
+                            permissions.exiled_plays.push(object_id)
                         }
                         StaticAbility::CastSpellsAsThoughFlash(predicate) => permissions
                             .flash_spells

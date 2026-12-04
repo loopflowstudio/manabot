@@ -8600,7 +8600,7 @@ fn brides_gown_and_grooms_finery_complete_each_other_on_your_creatures() {
 
 /// Chandra's −7 exiles five cards she lets her controller cast only as red
 /// spells this turn, and the emblem deals the mana spent on each red spell
-/// to any target.
+/// to any target. Only the red spell shows a permission to viewers.
 #[test]
 fn chandra_ultimate_casts_red_spells_and_emblem_deals_mana_spent() {
     let mut s = five_color_setup(&["Chandra, Dressed to Kill", "Lightning Bolt", "Divination"]);
@@ -8614,6 +8614,35 @@ fn chandra_ultimate_casts_red_spells_and_emblem_deals_mana_spent() {
     settle(&mut s);
     for card in &top {
         assert_eq!(zone_of(&s, *card), Some(ZoneType::Exile));
+    }
+    for viewer in [PlayerId(0), PlayerId(1)] {
+        let observation = managym::agent::observation::Observation::for_player(s.game(), viewer);
+        let exiled = |card: ObjectId| {
+            let id = s.game().state[now(&s, card)].id.0 as i32;
+            observation
+                .agent_cards
+                .iter()
+                .chain(&observation.opponent_cards)
+                .find(|listed| listed.id == id)
+                .expect("Chandra's exile is public")
+        };
+        let bolt = exiled(top[0]).cast_permissions.as_slice();
+        let [permission] = bolt else {
+            panic!("the Bolt has one permission, got {bolt:?}")
+        };
+        assert_eq!(
+            permission.cost.as_ref().map(|cost| cost.mana_value),
+            Some(1)
+        );
+        assert!(permission.this_turn);
+        for other in &top[1..] {
+            let listed = exiled(*other);
+            assert!(
+                listed.cast_permissions.is_empty(),
+                "{} is no red spell",
+                listed.characteristics.name
+            );
+        }
     }
     s.set_player_mana_pool(0, "2U");
     let divination = now(&s, top[1]);

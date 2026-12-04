@@ -83,7 +83,7 @@ use managym::{
         },
         card::{
             ActivatedAbilityDefinition, ActivationRestrictions, AdditionalCost, BlockRestriction,
-            CardType, CounterExilePlay, EntersUnder, ExiledPlay, InsetSpell, Keyword, Keywords,
+            CardType, CounterExilePlay, EntersUnder, InsetSpell, Keyword, Keywords,
             ObjectDefinition, PrintedCharacteristics, Restriction, SacrificeCost,
             SetCharacteristics, SpellCostReduction, StaticAbility, StaticKeywordGrant,
             StaticLandType, StaticRestriction, StaticScope, StaticTriggeredGrant, StaticTypeGrant,
@@ -1094,6 +1094,7 @@ fn effect_witnesses() -> Vec<Effect> {
         },
         Effect::MayLookAtWhileExiled {
             what: ObjectSelector::Moved,
+            condition: None,
         },
         Effect::OptionalPayment {
             cost: PaymentCost::waterbend(2),
@@ -1282,7 +1283,6 @@ fn effect_witnesses() -> Vec<Effect> {
             until: PlayWindow::WhileExiled,
             play_lands: true,
             flashback: false,
-            face_down: true,
             spending: Some(ManaSpending::AnyColor),
             condition: Some(Condition::ControlsAtLeast {
                 distinct_names: false,
@@ -2203,7 +2203,7 @@ fn static_seen(ability: &StaticAbility) -> Witnessed {
             "grolnok_casts_owned_croak_exile_on_opponents_turn_without_any_mana",
         ),
         StaticAbility::SpendAnyManaToCast(_) => witnessed("StaticAbility::SpendAnyManaToCast", Seen::Actions("creature spells can spend any mana"), "Vizier of the Menagerie", "tdm", "vizier_filters_twinmaw_profiles_and_mana"),
-        StaticAbility::PlayExiledWithSource(_) => witnessed(
+        StaticAbility::PlayExiledWithSource => witnessed(
             "StaticAbility::PlayExiledWithSource",
             Seen::Actions("cards exiled with the permanent are offered as free plays on its controller's turn"),
             "Hauken's Insight",
@@ -2527,12 +2527,7 @@ fn static_witnesses() -> Vec<StaticAbility> {
             predicate: creature(),
             once_each_turn: true,
         },
-        StaticAbility::PlayExiledWithSource(ExiledPlay {
-            play_lands: true,
-            free: true,
-            once_each_turn: true,
-            own_turn_only: true,
-        }),
+        StaticAbility::PlayExiledWithSource,
         StaticAbility::SpendAnyManaToCast(creature()),
         StaticAbility::AttachedHas(ActivatedAbilityDefinition::default()),
         StaticAbility::AttachedSetsCharacteristics(SetCharacteristics {

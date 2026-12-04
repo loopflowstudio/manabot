@@ -273,7 +273,7 @@ pub struct CastPermissionData {
     /// This exact exiled copy stays prepared while linked to its source.
     #[serde(default)]
     pub prepared: bool,
-    /// Face down in exile without Foretell: seen only by whoever may play it.
+    /// Its card lies face down in exile without Foretell (CR 406.3).
     #[serde(default)]
     pub face_down: bool,
     /// "You may play": a land face may be played. Otherwise only spells are cast.
@@ -2118,6 +2118,7 @@ impl Observation {
             face_down: game.is_face_down_in_exile(object_id),
             cast_permissions: game
                 .play_grants_on(object_id)
+                .filter(|(grant, _)| game.grant_permits_card(grant))
                 .map(|(grant, caster)| {
                     CastPermissionData::from_grant(
                         game,

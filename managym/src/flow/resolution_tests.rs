@@ -2849,7 +2849,6 @@ fn hypothesize_decklist_and_determinize_refuse_an_unseen_discard_replacement() {
 fn hypothesize_decklist_and_determinize_refuse_retained_hidden_payments() {
     use crate::{
         flow::{
-            cast_permission::PlayGrant,
             decision::{
                 Decision, EffectFrame, FrameCompletion, ManaProduction, SpendCompletion,
                 SuspendedResolution,
@@ -3031,10 +3030,7 @@ fn hypothesize_decklist_and_determinize_refuse_retained_hidden_payments() {
     check(nested);
 
     let exiled = source.move_object(spell, ZoneType::Exile);
-    source.state.cast_permissions.grants.push(PlayGrant {
-        foretold: true,
-        ..PlayGrant::new(exiled, owner)
-    });
+    record_foretold(&mut source, exiled, owner, None);
     assert!(source.hides_face_down_exile(exiled, viewer));
     for saved_caller in [false, true] {
         let mut game = source.clone();
@@ -4539,10 +4535,7 @@ fn hidden_selection_public_entry_is_pinned_through_both_samplers() {
 #[test]
 fn hidden_selection_foretold_measure_preserves_every_committed_slot() {
     use crate::{
-        flow::{
-            cast_permission::PlayGrant,
-            decision::{Decision, EffectFrame},
-        },
+        flow::decision::{Decision, EffectFrame},
         possible_worlds::{MaterializeMode, PossibleWorldSpace},
         state::{card::StaticAbility, mana::ManaCost},
     };
@@ -4597,10 +4590,7 @@ fn hidden_selection_foretold_measure_preserves_every_committed_slot() {
     let (bolts, ogres) = (current(&bolts), current(&ogres));
     for object_id in &ogres {
         let object = root.state.live(*object_id).unwrap();
-        root.state.cast_permissions.grants.push(PlayGrant {
-            foretold: true,
-            ..PlayGrant::new(object, player)
-        });
+        record_foretold(&mut root, object, player, None);
     }
     // The constructed root starts with unknown library positions. The
     // visible setup moves above would otherwise disclose all three Bolts.
@@ -6327,10 +6317,7 @@ fn a_manifested_forest_slot_is_a_library_land() {
 /// half the time, never the two thirds a shared shuffled prefix gives it.
 #[test]
 fn foretold_and_manifest_slots_fill_without_prefix_bias() {
-    use crate::{
-        flow::cast_permission::PlayGrant,
-        state::{card::StaticAbility, mana::ManaCost},
-    };
+    use crate::state::{card::StaticAbility, mana::ManaCost};
     let player = PlayerId(0);
     let viewer = PlayerId(1);
     let (mut root, objects) = emptied_root(player);
@@ -6343,10 +6330,7 @@ fn foretold_and_manifest_slots_fill_without_prefix_bias() {
     }
     let foretold = root.state.now(bolts[0]);
     let foretold = root.state.live(foretold).unwrap();
-    root.state.cast_permissions.grants.push(PlayGrant {
-        foretold: true,
-        ..PlayGrant::new(foretold, player)
-    });
+    record_foretold(&mut root, foretold, player, None);
     let ogre = named(&root, &objects, "Gray Ogre", 1)[0];
     let ogre = root.move_object(ogre, ZoneType::Library);
     root.manifest(ogre, player);
@@ -6394,11 +6378,25 @@ fn foretold_deals(bearers: usize, cards: usize, slots: usize) -> Vec<Vec<usize>>
 }
 
 /// Test printings with foretell are Bolts; unrestricted non-bearers are Ogres.
+/// Constructed-position foretell of an exiled appearance, as
+/// `complete_foretell` leaves it: face down, seen by its owner, castable by
+/// `player` for its foretell cost.
+fn record_foretold(game: &mut Game, exiled: ObjectId, player: PlayerId, after_turn: Option<u32>) {
+    use crate::flow::cast_permission::{FaceDownExile, PlayGrant};
+    let owner = game.state[exiled].owner;
+    game.state.cast_permissions.face_down.push(FaceDownExile {
+        viewer: Some(owner),
+        ..FaceDownExile::new(exiled)
+    });
+    game.state.cast_permissions.grants.push(PlayGrant {
+        after_turn,
+        foretold: true,
+        ..PlayGrant::new(exiled, player)
+    });
+}
+
 fn foretold_deal_root(slots: usize, bearers: usize, others: usize, hand: bool) -> Game {
-    use crate::{
-        flow::cast_permission::PlayGrant,
-        state::{card::StaticAbility, mana::ManaCost},
-    };
+    use crate::state::{card::StaticAbility, mana::ManaCost};
     let owner = PlayerId(0);
     let (mut root, objects) = emptied_root(owner);
     let bolts = named(&root, &objects, "Lightning Bolt", bearers);
@@ -6409,11 +6407,7 @@ fn foretold_deal_root(slots: usize, bearers: usize, others: usize, hand: bool) -
             .push(StaticAbility::Foretell(ManaCost::parse("{1}")));
         if i < slots {
             let exiled = root.move_object(bolt, ZoneType::Exile);
-            root.state.cast_permissions.grants.push(PlayGrant {
-                after_turn: Some(i as u32),
-                foretold: true,
-                ..PlayGrant::new(exiled, owner)
-            });
+            record_foretold(&mut root, exiled, owner, Some(i as u32));
         } else {
             root.move_object(bolt, ZoneType::Library);
         }
@@ -6690,11 +6684,19 @@ fn sampled_foretold_and_unrestricted_slots_share_the_same_deal() {
             .unwrap()
     });
     root.manifest(bearer, owner);
-    let exiled = root.move_object(other, ZoneType::Exile);
-    root.state.cast_permissions.grants.push(PlayGrant {
-        face_down: true,
-        ..PlayGrant::new(exiled, owner)
-    });
+    let exiled = root.move_object_with_entry(
+        other,
+        ZoneType::Exile,
+        crate::flow::proposed_event::ZoneEntry {
+            face_down: true,
+            ..Default::default()
+        },
+    );
+    root.let_look_at_face_down(exiled, owner, None);
+    root.state
+        .cast_permissions
+        .grants
+        .push(PlayGrant::new(exiled, owner));
     let mut bolt_fills = [0; 4];
     for seed in 0..HIDDEN_DEAL_DRAWS {
         let mut branch = root.clone();
@@ -7032,10 +7034,11 @@ fn hypothesize_decklist_reads_a_face_up_pending_entry_from_face_down_exile() {
             ..Default::default()
         },
     );
-    game.state.cast_permissions.grants.push(PlayGrant {
-        face_down: true,
-        ..PlayGrant::new(exiled, owner)
-    });
+    game.let_look_at_face_down(exiled, owner, None);
+    game.state
+        .cast_permissions
+        .grants
+        .push(PlayGrant::new(exiled, owner));
     assert!(game.hides_face_down_exile(exiled, viewer));
     assert!(!game.sees_printing(exiled, viewer));
     for face in [EntryFace::Front, EntryFace::Manifested] {

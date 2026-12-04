@@ -177,3 +177,14 @@
 - **Sync with Scene.** Academy fixtures on both sides use the same setups and
   Commands. Replay main's fixture inputs against the combined catalog and
   record conformance under `scene-vow-cleave-cemetery`, keeping main's receipts.
+
+- **Pass 8 choices (2026-12-03), taken headless — review at ship.**
+  F1: Flameshape's conditioned look is `MayLookAtWhileExiled { what,
+  condition }` writing `FaceDownExile.condition`; `GrantPlay` keeps its
+  `condition` for using the grant. The wire field
+  `CastPermissionData.face_down` stays (published, `deny_unknown_fields`
+  readers, learning-token extension) and is now derived: the grant's card
+  is face down in exile per its record and the grant is not foretold, so
+  existing token streams keep their values. F3: the Scene projection's
+  exile permissions take the same `grant_permits_card` filter as the
+  Observation, so Scene and v11 agree about Chandra's non-red cards.

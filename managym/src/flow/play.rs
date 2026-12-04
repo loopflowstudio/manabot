@@ -232,9 +232,7 @@ impl Game {
         let mut cast = CastChoices {
             profile,
             free: route == PlayRoute::FreeFromHand
-                || self
-                    .exiled_play_terms(player, object, route)
-                    .is_some_and(|terms| terms.free),
+                || self.exiled_with_source_permits(player, object, route),
             route: (route != PlayRoute::Hand).then_some(route),
             flashback: matches!(
                 route,
@@ -343,19 +341,15 @@ impl Game {
                             permissions
                                 .exiled_plays
                                 .iter()
-                                .filter(|(source, terms)| {
-                                    (active || !terms.own_turn_only)
-                                        && self
-                                            .state
-                                            .exiled_with(self.linked_to_printed(*source))
-                                            .any(|exiled| exiled == object)
-                                        && !(terms.once_each_turn
-                                            && self.play_route_spent(
-                                                player,
-                                                PlayRoute::ExiledWithSource(*source),
-                                            ))
+                                .filter(|source| {
+                                    active
+                                        && self.is_exiled_with(object, **source)
+                                        && !self.play_route_spent(
+                                            player,
+                                            PlayRoute::ExiledWithSource(**source),
+                                        )
                                 })
-                                .map(|(source, _)| PlayRoute::ExiledWithSource(*source)),
+                                .map(|source| PlayRoute::ExiledWithSource(*source)),
                         );
                     }
                     if zone == ZoneType::Exile {
@@ -578,12 +572,10 @@ impl Game {
             }
             // Playing without paying the mana cost is an alternative cost,
             // so it can't be combined with cleave (CR 118.9a).
-            PlayRoute::ExiledWithSource(_) => self
-                .exiled_play_terms(player, object, route)
-                .is_some_and(|terms| {
-                    (if land { terms.play_lands } else { true })
-                        && !(terms.free && cast.profile == SpellProfile::Cleaved)
-                }),
+            PlayRoute::ExiledWithSource(_) => {
+                self.exiled_with_source_permits(player, object, route)
+                    && cast.profile != SpellProfile::Cleaved
+            }
             PlayRoute::GraveyardType { kind, .. } => {
                 (kind == crate::state::card::CardType::Land) == land
                     && face.types.types.contains(&kind)
@@ -724,27 +716,25 @@ impl Game {
             .contains(&(player, route))
     }
 
-    /// The terms under which `route`'s permanent lets `player` play `object`.
-    pub(crate) fn exiled_play_terms(
+    /// Whether `route` is a permanent's permission letting `player` play
+    /// `object`, a card linked-exiled by it, without paying its mana cost.
+    pub(crate) fn exiled_with_source_permits(
         &self,
         player: PlayerId,
         object: ObjectId,
         route: PlayRoute,
-    ) -> Option<crate::state::card::ExiledPlay> {
+    ) -> bool {
         let PlayRoute::ExiledWithSource(source) = route else {
-            return None;
+            return false;
         };
-        let terms = self.with_layer_board(|board| {
-            board.play_rules[player.0]
-                .exiled_plays
-                .iter()
-                .find(|(permitting, _)| *permitting == source)
-                .map(|(_, terms)| *terms)
-        })?;
+        self.with_layer_board(|board| board.play_rules[player.0].exiled_plays.contains(&source))
+            && self.is_exiled_with(object, source)
+    }
+
+    fn is_exiled_with(&self, object: ObjectId, source: ObjectId) -> bool {
         self.state
             .exiled_with(self.linked_to_printed(source))
             .any(|exiled| exiled == object)
-            .then_some(terms)
     }
 
     /// The selected mana or alternative cost, before announcing X or applying

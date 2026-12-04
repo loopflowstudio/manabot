@@ -2467,7 +2467,6 @@ impl Game {
                 until,
                 play_lands,
                 flashback,
-                face_down,
                 spending,
                 condition,
                 spells,
@@ -2481,7 +2480,7 @@ impl Game {
                         continue;
                     }
                     let zone = self.state.zones.zone_of(object);
-                    if (*face_down || *until == crate::state::ability::PlayWindow::WhileExiled)
+                    if *until == crate::state::ability::PlayWindow::WhileExiled
                         && zone != Some(ZoneType::Exile)
                     {
                         continue;
@@ -2497,7 +2496,6 @@ impl Game {
                             == crate::state::ability::PlayWindow::ThroughYourNextTurn)
                             .then_some(turn),
                         flashback: *flashback,
-                        face_down: *face_down,
                         spending: *spending,
                         condition: condition.clone(),
                         spells: spells.clone(),
@@ -2687,9 +2685,9 @@ impl Game {
                 ));
                 None
             }
-            Effect::MayLookAtWhileExiled { what } => {
+            Effect::MayLookAtWhileExiled { what, condition } => {
                 for object in self.select(what, frame) {
-                    self.let_look_at_face_down(object, frame.controller);
+                    self.let_look_at_face_down(object, frame.controller, condition.clone());
                 }
                 None
             }

@@ -37,7 +37,7 @@ impl CastPermissionData {
             flashback: grant.flashback,
             on_adventure: grant.on_adventure,
             prepared: grant.prepared,
-            face_down: grant.face_down,
+            face_down: !grant.foretold && game.is_face_down_in_exile(grant.object),
             play_lands: grant.play_lands,
             condition: grant.condition.as_ref().map(|condition| {
                 crate::agent::ability_description::condition_text("permanent", condition)

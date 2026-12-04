@@ -2683,8 +2683,8 @@ pub enum Effect {
     /// Grant the resolving player permission to cast — or with `play_lands`,
     /// play — each card `what` names for `until`. `flashback` exiles the
     /// spell when it leaves the stack (CR 702.34); `spending` relaxes the
-    /// mana it takes (CR 609.4b); `face_down` and
-    /// `condition` match cards exiled face down (CR 406.3, Flameshape).
+    /// mana it takes (CR 609.4b); `condition` must hold for the player
+    /// to use it (Flameshape).
     GrantPlay {
         what: ObjectSelector,
         until: PlayWindow,
@@ -2692,8 +2692,6 @@ pub enum Effect {
         play_lands: bool,
         #[serde(skip_serializing_if = "std::ops::Not::not")]
         flashback: bool,
-        #[serde(skip_serializing_if = "std::ops::Not::not")]
-        face_down: bool,
         /// How freely mana may be spent to cast it (CR 609.4b).
         #[serde(skip_serializing_if = "Option::is_none")]
         spending: Option<ManaSpending>,
@@ -2706,9 +2704,11 @@ pub enum Effect {
     },
     /// "You may look at that card for as long as it remains exiled": the
     /// resolving player may look at each face-down exiled card `what` names
-    /// (CR 406.3), until it leaves exile.
+    /// (CR 406.3), until it leaves exile, while `condition` holds for them.
     MayLookAtWhileExiled {
         what: ObjectSelector,
+        #[serde(skip_serializing_if = "Option::is_none")]
+        condition: Option<Condition>,
     },
     /// Append the live objects `what` names to this frame's `remembered`
     /// bindings (deduplicated by exact object), for later exclusion or use.
@@ -3724,7 +3724,7 @@ impl Effect {
             | Effect::Discard { what: selector, .. }
             | Effect::Reveal { what: selector }
             | Effect::Remember { what: selector }
-            | Effect::MayLookAtWhileExiled { what: selector }
+            | Effect::MayLookAtWhileExiled { what: selector, .. }
             | Effect::RemoveCounters { from: selector, .. }
             | Effect::RemoveAllCounters { from: selector, .. } => f(selector),
             _ => None,
@@ -4125,7 +4125,6 @@ impl Effect {
                 until,
                 play_lands: true,
                 flashback: false,
-                face_down: false,
                 spending: None,
                 condition: None,
                 spells: None,

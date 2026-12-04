@@ -563,7 +563,6 @@ impl<'a> ReferenceCensus<'a> {
                 follows_source_controller: _,
                 flashback: _,
                 prepared: _,
-                face_down: _,
                 condition: _,
             } = grant;
             self.mark_object(*object);

@@ -370,7 +370,7 @@ fn airbenders_reversal_destroys_an_attacker_or_airbends_your_creature() {
 /// An earthbent land is a creature, so Airbender's Reversal may airbend it.
 /// Airbend grants "you may cast", and a land can't be cast (CR 305.9): while
 /// earthbend's return trigger waits, the Mountain in exile carries a
-/// cast-only grant, which never plays a land
+/// cast-only grant that viewers don't list and that never plays a land
 /// (`flow::action::identity_tests::an_airbent_land_cannot_be_played`).
 #[test]
 fn airbending_an_earthbent_land_grants_no_land_play() {
@@ -406,8 +406,8 @@ fn airbending_an_earthbent_land_grants_no_land_play() {
         .iter()
         .find(|card| card.id == s.game().state[exiled].id.0 as i32)
         .unwrap();
-    let permission = &card.cast_permissions[0];
-    assert!(!permission.play_lands && permission.cost.is_none());
+    // A land can't be cast, so the airbend grant permits nothing to list.
+    assert!(card.cast_permissions.is_empty());
     // Earthbend returns it to the battlefield, ending the grant.
     settle(&mut s);
     assert_eq!(zone_of(&s, land), Some(ZoneType::Battlefield));

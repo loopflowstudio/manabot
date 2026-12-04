@@ -1474,23 +1474,6 @@ impl ActivationRestrictions {
     }
 }
 
-/// The terms of a permission to play cards linked-exiled by its permanent
-/// (CR 607.2a): `play_lands` ("play" rather than "cast"), `free` ("without
-/// paying its mana cost", an alternative cost, CR 118.9), `once_each_turn`
-/// counted per exact permanent, and `own_turn_only` ("during each of your
-/// turns").
-#[derive(Clone, Copy, Debug, PartialEq, Eq, serde::Serialize)]
-pub struct ExiledPlay {
-    #[serde(skip_serializing_if = "std::ops::Not::not")]
-    pub play_lands: bool,
-    #[serde(skip_serializing_if = "std::ops::Not::not")]
-    pub free: bool,
-    #[serde(skip_serializing_if = "std::ops::Not::not")]
-    pub once_each_turn: bool,
-    #[serde(skip_serializing_if = "std::ops::Not::not")]
-    pub own_turn_only: bool,
-}
-
 /// The terms of a permission to play exiled cards that carry a counter
 /// (CR 122.1): whose cards (`owner`, relative to the permission's
 /// controller), "during your turn" (`own_turn_only`), and how freely mana
@@ -1810,8 +1793,10 @@ pub enum StaticAbility {
     },
     /// "Once during each of your turns, you may play a land or cast a spell
     /// from among the cards exiled with this permanent without paying its
-    /// mana cost" (CR 607.2a).
-    PlayExiledWithSource(ExiledPlay),
+    /// mana cost" (CR 607.2a, Hauken's Insight). Casting without paying the
+    /// mana cost is an alternative cost (CR 118.9); the once is counted per
+    /// exact permanent.
+    PlayExiledWithSource,
     SpendAnyManaToCast(CardPredicate),
     PlayGraveyardByPermanentType,
     /// "You may play [owner's] cards in exile with [kind] counters on them"

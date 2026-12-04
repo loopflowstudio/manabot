@@ -990,7 +990,6 @@ fn distinguishing_card_and_selection_cases_stay_separate() {
         follows_source_controller: false,
         flashback: false,
         prepared: false,
-        face_down: false,
         condition: None,
     });
     assert!(!grant_game.interchangeable(g_flyers[0], g_flyers[1]));

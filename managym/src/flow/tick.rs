@@ -371,12 +371,6 @@ impl Game {
             || self
                 .state
                 .cast_permissions
-                .grants
-                .iter()
-                .any(|grant| grant.face_down)
-            || self
-                .state
-                .cast_permissions
                 .face_down
                 .iter()
                 .any(|record| record.viewer.is_some())

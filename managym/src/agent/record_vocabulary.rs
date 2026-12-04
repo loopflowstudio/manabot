@@ -501,7 +501,6 @@ mod tests {
                 until: PlayWindow::WhileExiled,
                 play_lands: true,
                 flashback: false,
-                face_down: true,
                 spending: None,
                 condition: Some(wizard.clone()),
                 spells: None,

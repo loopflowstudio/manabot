@@ -471,7 +471,10 @@ impl Projection<'_> {
     fn exile_permissions(&mut self) -> Result<(), SceneReadError> {
         let game = self.game;
         for grant in &game.state.cast_permissions.grants {
-            if grant.prepared || game.state.zones.zone_of(grant.object) != Some(ZoneType::Exile) {
+            if grant.prepared
+                || game.state.zones.zone_of(grant.object) != Some(ZoneType::Exile)
+                || !game.grant_permits_card(grant)
+            {
                 continue;
             }
             let (Some(&card), Some(caster)) =
