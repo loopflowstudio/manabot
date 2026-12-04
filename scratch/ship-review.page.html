@@ -1,0 +1,101 @@
+<h1>MTG-685 ship review: one target clause over a set of zones</h1>
+
+<p><strong>Where it stands:</strong> passes 1–4 are built, reviewed, simplified and QA'd on the branch.
+No PR is open yet. Your direction on 2026-12-03 moved three refactors into this Task as passes 5–7,
+so this review ends in <em>build more</em>, not delivery. The page records what exists now and what
+those passes must change.</p>
+
+<h2>1. What was built</h2>
+
+<p>A card author now writes any targeting clause, single-zone or cross-zone, as one
+<code>TargetSpec</code> value instead of picking (or adding) one of 25 enum variants. "Target creature
+card in your graveyard or creature you control" is a clause with two branches, not a new variant plus
+new arms in legality, candidate walks, descriptions and the heuristic.</p>
+
+<p>Players see no difference. QA ran 2,000 seeded games on this branch and its base. Step counts and
+outcomes matched, and 1,989 games had identical decision JSON throughout. The other 11 differ only in
+the rule text of the three power-capped cards (finding F3). In Academy Play, Lightning Bolt still offers
+both players and then every creature, and the history still reads "Cast Abrade, targeting Llanowar Elves".</p>
+
+<p><strong>How to try it:</strong> <code>CARGO_BUILD_JOBS=2 cargo nextest run --manifest-path managym/Cargo.toml -p managym-engine -E 'test(target_authority)' --test-threads 2</code></p>
+
+<h2>2. How it works</h2>
+
+<h3>The clause</h3>
+<lf-diff path="managym/state/src/ability.rs" lines="3089-3118">
+  <lf-note line="3096">Zones say <em>where</em>; <code>Stack</code> means spells. Stack abilities are a separate flag because a characteristics predicate does not apply to them.</lf-note>
+  <lf-note line="3100">"Whose" sits on the clause beside the zones, as you settled on 2026-12-03, not in <code>CardPredicate</code>. A graveyard card has no controller (CR 109.4), so <code>controlled_by</code> never admits one.</lf-note>
+  <lf-note line="3115">Branches are flat: the <code>any_of</code> constructor asserts that no branch nests another.</lf-note>
+</lf-diff>
+
+<h3>Zones as a one-byte set</h3>
+<lf-diff path="managym/state/src/zone.rs" lines="22-108">
+  <lf-note line="40">A <code>Copy</code> bitset in the <code>Keywords</code> style. It serializes as a list of <code>ZoneType::*</code> in declaration order, so learning tokens reuse the existing zone names.</lf-note>
+</lf-diff>
+
+<h3>One candidate walk, same offer order</h3>
+<lf-diff path="managym/src/flow/triggers.rs" lines="1087-1141">
+  <lf-note line="1118">Spells and abilities still come out of one newest-first stack walk, interleaved, as <code>SpellOrAbility</code> did. Each domain is walked once across all branches, so a creature that matches two branches is offered once.</lf-note>
+</lf-diff>
+
+<h3>A card that used a special variant</h3>
+<lf-diff path="managym/cards/src/fdn.rs" lines="935-975">
+  <lf-note line="970">The power cap is now the existing <code>TargetRequirement.max_mana_value</code> bound, not a dedicated <code>GraveyardCardYouOwnWithinSourcePower</code> variant. Live power and the departed source's last known information behave as before.</lf-note>
+</lf-diff>
+
+<h2>3. Key data structures and APIs</h2>
+<ul>
+  <li><code>ZoneSet</code> (<code>managym/state/src/zone.rs</code>): <code>EMPTY</code>, <code>single</code>, <code>of</code>, <code>contains</code>, <code>union</code>, <code>iter</code>. Wire form: <code>["Battlefield","Graveyard"]</code>.</li>
+  <li><code>TargetSpec</code> fields: <code>players: Option&lt;Actor&gt;</code>, <code>zones</code>, <code>controlled_by</code>, <code>owned_by</code>, <code>abilities</code>, <code>single_target</code>, <code>predicate</code>, <code>any_of</code>. Fields at their default are omitted from serialization, and so from the learning tokens.</li>
+  <li>Constructors that card code uses: <code>any_target()</code>, <code>creature()</code>, <code>creature_you_control()</code>, <code>graveyard_card_you_own(p)</code>, <code>spell_or_ability()</code>, <code>permanent_or_graveyard_card(p)</code>, <code>creature_or_spell()</code> and the rest in <code>docs/engine.md</code> under <em>Targets</em>.</li>
+  <li>The admission queries that legality, candidate walks, descriptions and the heuristic share: <code>matches_player</code>, <code>permanent_predicates</code>, <code>graveyard_predicates</code>, <code>spell_predicates</code>, <code>admits_ability</code>, <code>accepts_zone</code>, <code>accepts_players</code>, <code>is_battlefield_only</code>.</li>
+  <li>Tokens: every retired <code>TargetSpec::*</code> and <code>/TargetSpec::*</code> name is classified in <code>managym/src/cards/token_renames.rs</code>, so stored v11 checkpoints still load. The pinned pilot break is declared once in <code>tests/fixtures/pinned_pilot/v11/game.json</code>.</li>
+</ul>
+
+<h2>4. Trade-offs and invariants going forward</h2>
+<ul>
+  <li><strong>Departs from the brief's wording on purpose.</strong> The brief said owner and controller go in a <code>CardPredicate</code>. They sit on the clause instead, as you settled on 2026-12-03.</li>
+  <li><strong>The flat struct can describe meaningless combinations</strong>, such as <code>single_target</code> over a graveyard. Those admit nothing, and <code>single_target_graveyard_branch_admits_nothing</code> guards that.</li>
+  <li><strong>The heuristic changed on purpose.</strong> Graveyard-return polarity now covers any clause that accepts the graveyard, and clauses over an opponent's graveyard are now valued: <code>tla.the_rise_of_sozin</code> reanimation scores as beneficial. The bench digests don't reach these cards, so the PR body has to say so.</li>
+  <li><strong>Hand, exile and library</strong> are admitted by <code>targets_zone</code> but not walked by <code>target_candidates</code>. The first card that targets one of them adds that walk.</li>
+  <li><strong>Hot path to watch:</strong> <code>predicate.is_default()</code> builds and compares a predicate for every candidate on each admitted branch, at four places in <code>resolution.rs</code>. If CI Engine Budget timing moves, look here first. The paired timing run needs a PR.</li>
+  <li><strong>Invariant:</strong> a new cross-zone or "whose"-restricted target needs no new variant and no new arm in any consumer. Nothing in this diff touches security-relevant code.</li>
+</ul>
+
+<h2>5. Findings</h2>
+
+<lf-component name="decision" id="f1" title="Pass 5: one spelling of &quot;whose&quot; across triggers and Scope (~235 uses)" recommendation="Fix here">
+  <p><code>TriggerSubject::Matching.controlled_by</code> and <code>Scope::{YouControl, OpponentsControl}</code> still spell "whose" their own way. You directed on 2026-12-03 that they move onto the clause-level form here, keeping relations a predicate cannot name (<code>TargetPlayerControls</code>, <code>ChosenPlayerControls</code>, <code>DamagedBySourceInCombat</code>). Already in the plan as pass 5.</p>
+</lf-component>
+
+<lf-component name="decision" id="f2" title="Pass 6: Academy one-step cast gate still allows only unrestricted battlefield targets" recommendation="Fix here">
+  <p><code>decision_surface.rs</code> near line 1415 lets a spell bind in one step only when its clause is any-target, or battlefield-only with no <code>controlled_by</code> or <code>owned_by</code>. "Target creature you control" therefore still takes two steps. Already in the plan as pass 6: widen the gate to any single target among players and permanents, refresh Academy fixtures, and prove it in Play.</p>
+</lf-component>
+
+<lf-component name="decision" id="f3" title="Pass 7: source power in target bounds; MTG-622 has now merged" recommendation="Fix here">
+  <p>Bare <code>SourcePower</code> and <code>Scaled { SourcePower }</code> read source power differently in target bounds. Fiendish Panda, Alesha and Sandbender Scavengers now read "Choose 1–1 target … for this clause: Put target …" where the base had one sentence. <strong>New since your direction:</strong> MTG-622 (PR #715, "Compose card numbers from reads and arithmetic") merged into <code>main</code> on 2026-12-04, so pass 7 begins with <code>lf sync main</code> and builds on its <code>EffectValue</code> composition. Expect conflicts wherever MTG-622 wrote targets with the old enum names.</p>
+</lf-component>
+
+<lf-component name="decision" id="f4" title="Land early: five open Tasks author targets in the retired enum spelling" recommendation="Drop">
+  <p>MTG-577, 579, 581, 582 and 611 won't compile after syncing with this branch. The rename is mechanical, since the constructors mirror the old variants. Each Task fixes this when it syncs, so nothing to file. Passes 5–7 add about 235 more changed sites, which widens the conflict area. The sooner this lands, the cheaper it is for them.</p>
+</lf-component>
+
+<h2>6. Questions</h2>
+<ol>
+  <li>
+    <div data-choice="q1" data-label="Pass order">
+      <p>Pass 7 now has to sync onto MTG-622, and that sync will touch many of the same card files as pass 5. Which order?</p>
+      <button data-value="a">a. Sync main first, then 7, 5, 6 (recommended: conflicts happen once, before the large rename)</button>
+      <button data-value="b">b. Keep the plan's order: 5, 6, then sync and 7</button>
+    </div>
+  </li>
+  <li>
+    <div data-choice="q2" data-label="PR timing">
+      <p>The paired Engine Budget timing and CI matrix only run once a PR exists. Publish a draft PR now?</p>
+      <button data-value="a">a. Publish a draft now, so CI timing covers passes 1–4 before the larger diff (recommended)</button>
+      <button data-value="b">b. Publish once, after pass 7</button>
+    </div>
+  </li>
+</ol>
+
+<p><strong>Outcome:</strong> build more. Passes 5–7 are written into <code>scratch/plan.md</code> in your words. The next run is <code>lf task run MTG-685 --from implement</code>.</p>

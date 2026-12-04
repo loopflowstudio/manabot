@@ -81,3 +81,7 @@ heuristic treats unknown cast origin as possible, and the rules engine checks
 origin when offering or rechecking the target. The catalog uses the current
 Task's receipt filenames for the refreshed evidence. Main's VOW receipts
 retain their recorded revision.
+
+## 6. Ship-review dispositions (Jack Heart, 2026-12-04)
+
+Findings answered on the ship-review page: (1) pass 5 one spelling of "whose" — Fix here; (2) pass 6 Academy one-step cast gate — Fix here; (3) pass 7 source power in target bounds, now after MTG-622 merged — Fix here; (4) five open Tasks using the retired enum spelling — Drop. Questions 1 (pass order) and 2 (draft PR timing) not yet answered.
