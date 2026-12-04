@@ -24,12 +24,15 @@ from manabot.sim.search.sampling_receipt import (
     validate_hand,
 )
 from managym.decision import Command, Observation
-from managym.search import regularized_update
+from managym.search import SearchBudget, regularized_update
 
 
-class LocalSearchConfig(BaseModel):
+class LocalSearchConfig(SearchBudget, BaseModel):
     model_config = ConfigDict(extra="forbid", frozen=True, allow_inf_nan=False)
-    worlds: int = Field(default=1, ge=1)
+    rollouts: int | None = Field(
+        default=None, ge=1, strict=True, exclude_if=lambda n: n is None
+    )
+    worlds: int | None = Field(default=1, ge=1, exclude_if=lambda n: n is None)
     depth: int = Field(default=2, ge=1)
     full_probability: float = Field(default=1, ge=0, le=1)
     cheap_worlds: int = Field(default=1, ge=1)
@@ -46,6 +49,15 @@ class LocalSearchConfig(BaseModel):
     # Compact counts successful vector steps (v4 receipts); full keeps
     # per-Command native witnesses and actor viewer hashes (v3 receipts).
     rollout_evidence: Literal["full", "compact"] = "compact"
+
+    def allocated_worlds(self, searched_actions: int, seed: int) -> int:
+        worlds = self.world_count(searched_actions)
+        # The allocation draw must be independent of sampled worlds.
+        if self.full_probability < 1:
+            allocation = np.random.default_rng(seed ^ 0x98BCDA)
+            if allocation.random() >= self.full_probability:
+                return min(self.cheap_worlds, worlds)
+        return worlds
 
     @classmethod
     def from_recorded(cls, config: Mapping[str, object]) -> LocalSearchConfig:

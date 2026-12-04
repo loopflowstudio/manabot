@@ -10,7 +10,6 @@ import numpy as np
 
 from manabot.eval.agents import ForwardError, ResidentPolicy, checked_logits
 from manabot.policy.game_input import require_search_space
-from manabot.sim.search.local_update import local_world_count
 from manabot.sim.search.local_update_receipt import LocalSearchConfig
 import managym
 from managym.decision import DecisionFrame
@@ -54,7 +53,7 @@ def prepare_search(request: SearchRequest, snapshot: managym.GameSnapshot) -> Ro
     engine = snapshot.restore()
     frame = DecisionFrame.from_json(engine.semantic_decision_frame_json())
     viewer = frame.actor
-    count = local_world_count(request.config, request.seed)
+    count = request.config.allocated_worlds(len(request.actions), request.seed)
     samples = list(
         islice(
             physical_search_worlds(

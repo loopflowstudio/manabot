@@ -2,6 +2,7 @@
 
 from dataclasses import replace
 from pathlib import Path
+from typing import Literal
 
 import numpy as np
 import pytest
@@ -21,6 +22,13 @@ from experiments.search_sweep import (
     seatings,
     training_jobs,
 )
+from manabot.backends.torch import placement
+from manabot.backends.torch.policy import ActorCritic
+from manabot.infra.profiler import ForwardMetrics, Profiler
+from manabot.policy.checkpoint import PolicyCheckpoint
+from manabot.policy.inference import HostForward, InferenceLayout
+from manabot.sim import policy_provider
+from manabot.sim.registration import EvalPrecision
 from managym.search import regularized_update
 from tests.fixtures.search_checkpoint import write_search_checkpoint
 
@@ -144,6 +152,12 @@ def test_cpu_benchmark_times_the_real_rollout(
         phases = row.phases
         rollout = "time/search/rollout"
         assert row.forward_seconds == pytest.approx(phases[f"{rollout}/forward"])
+        assert row.stepping_seconds == pytest.approx(
+            phases[f"{rollout}/step"] + phases[f"{rollout}/load/step"]
+        )
+        assert row.encoding_seconds == pytest.approx(
+            phases[f"{rollout}/encode"] + phases[f"{rollout}/load/encode"]
+        )
         for phase in (
             "load",
             "step",
@@ -163,3 +177,39 @@ def test_cpu_benchmark_times_the_real_rollout(
             if name.rpartition("/")[0] == rollout
         )
         assert children <= phases[rollout] <= phases["time/search"] <= row.seconds
+
+
+def test_cuda_benchmark_binds_compaction_in_the_policy_and_evaluator(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    checkpoint = tmp_path / "search.safetensors"
+    write_search_checkpoint(checkpoint)
+    load_forward = placement.load_forward
+
+    def load_on_cpu(
+        path: Path | PolicyCheckpoint,
+        precision: EvalPrecision,
+        device_name: Literal["cpu", "cuda", "mps"],
+        *,
+        profiler: Profiler,
+        metrics: ForwardMetrics | None,
+    ) -> tuple[ActorCritic, HostForward]:
+        assert device_name == "cuda"
+        return load_forward(path, precision, "cpu", profiler=profiler, metrics=metrics)
+
+    monkeypatch.setattr(policy_provider, "baseline_device", lambda: "cuda")
+    monkeypatch.setattr(placement, "load_forward", load_on_cpu)
+    with open_session(checkpoint) as (compact, compact_session):
+        assert compact.runner == compact_session.runner_identity
+        assert compact.runner == policy_provider.runner_identity(
+            "cuda", "float32", InferenceLayout.fastest("cuda", attention_on=True)
+        )
+    with open_session(checkpoint, layout=InferenceLayout.PADDED) as (
+        padded,
+        padded_session,
+    ):
+        assert padded.runner == padded_session.runner_identity
+        assert padded.runner == policy_provider.runner_identity(
+            "cuda", "float32", InferenceLayout.PADDED
+        )
+    assert padded.id != compact.id

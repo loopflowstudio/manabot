@@ -15,7 +15,6 @@ from decimal import Decimal
 import hashlib
 from itertools import islice, product
 import json
-from math import ceil
 import os
 from pathlib import Path
 import resource
@@ -75,7 +74,6 @@ from managym.search import (
     FORWARD_ROWS,
     FloatArray,
     PhysicalSearchWorld,
-    RolloutTimings,
     Root,
     SearchConfig,
     SearchError,
@@ -87,6 +85,7 @@ from managym.search import (
     sample_search_target,
     search_decision_stages,
     search_source_identity,
+    worlds_for_rollouts,
 )
 
 ARENA = "ataraxos-search-sweep"
@@ -194,6 +193,13 @@ class TimedSession(BaselineSession):
         )
         self.reset_timings()
 
+    def phase_seconds(self, label: str) -> float:
+        return sum(
+            node.running_total()
+            for node in self.profiler.node_cache.values()
+            if node.label == label
+        )
+
     def reset_rollout_counters(self) -> None:
         self.rows: list[int] = []
         self.evaluation_seconds = 0.0
@@ -268,7 +274,7 @@ def open_session(
             descriptor.search_reason or "Checkpoint does not support search."
         )
     with closing(TimedSession(spec, seed=0, layout=layout)) as session:
-        yield descriptor, session
+        yield replace(descriptor, runner=session.runner_identity), session
 
 
 def positions(seeds: Sequence[int], turns: Sequence[int]) -> Iterator[Position]:
@@ -315,9 +321,7 @@ def demo(
     """Time the actual staged Academy path, with cumulative stage timings."""
     runner = PolicyRunner(session, descriptor, position.obs.agent.player_index)
     runner.search_runtime = source
-    spec = SearchConfig(
-        worlds=budget.worlds, depth=budget.depth, alpha=budget.alpha, beta=budget.beta
-    )
+    spec = SearchConfig(**asdict(budget))
     initial_digest = position.env.state_digest()
     session.reset_timings()
     completed = False
@@ -330,7 +334,6 @@ def demo(
             seed=position.seed,
             probe_worlds=probe_worlds,
             threads=threads,
-            prior_floor=budget.prior_floor,
         ):
             summary = decision.mirror
             assert summary is not None
@@ -364,7 +367,13 @@ def ataraxos_budget(
     legal_offers: int, *, rollouts: int = ATARAXOS_ROLLOUTS, depth: int = 40
 ) -> Budget:
     """Give every offer the same number of worlds, rounding up to the target."""
-    return Budget(ceil(rollouts / legal_offers), depth, 0, alpha=0.002, beta=0.02)
+    return Budget(
+        worlds_for_rollouts(rollouts, legal_offers),
+        depth,
+        0,
+        alpha=0.002,
+        beta=0.02,
+    )
 
 
 def draw_worlds(
@@ -374,14 +383,6 @@ def draw_worlds(
         position.env, frame, viewer_hash, seed=position.seed, check=lambda: None
     )
     return list(islice(draws, worlds))
-
-
-def rollout_forward_seconds(profiler: Profiler) -> float:
-    return sum(
-        node.running_total()
-        for path, node in profiler.node_cache.items()
-        if path.endswith("rollout/forward")
-    )
 
 
 def record_position(
@@ -414,8 +415,8 @@ def record_position(
     root = Root.from_physical_worlds(viewer, samples, range(len(prior)))
     # The rollout counters exclude the root policy read and physical draws.
     session.reset_rollout_counters()
-    forward_before = rollout_forward_seconds(session.profiler)
-    timings = RolloutTimings()
+    phases = ("step", "encode", "forward")
+    phase_before = {label: session.phase_seconds(label) for label in phases}
     started = perf_counter()
     with session.profiler.track("rollout"):
         (result,) = rollout_values(
@@ -427,10 +428,12 @@ def record_position(
             forward_rows=forward_rows,
             command_trace=command_trace,
             check=lambda: None,
-            timings=timings,
             profiler=session.profiler,
         )
     rollout_seconds = perf_counter() - started
+    phase_elapsed = {
+        label: session.phase_seconds(label) - phase_before[label] for label in phases
+    }
     if env.state_digest() != initial_digest:
         raise RuntimeError("Recording changed the live game position.")
     metrics = session.forward_metrics
@@ -446,9 +449,9 @@ def record_position(
             evaluation_seconds=session.evaluation_seconds,
             evaluation_rows=session.rows,
             simulated_commands=int(result.commands.sum()),
-            stepping_seconds=timings.stepping_seconds,
-            encoding_seconds=timings.encoding_seconds,
-            forward_seconds=rollout_forward_seconds(session.profiler) - forward_before,
+            stepping_seconds=phase_elapsed["step"],
+            encoding_seconds=phase_elapsed["encode"],
+            forward_seconds=phase_elapsed["forward"],
             transfer_bytes=metrics.transfer_bytes if metrics.calls else None,
             transfer_copies=metrics.transfer_copies if metrics.calls else None,
             cuda_transfer_seconds=metrics.cuda_transfer_seconds
@@ -814,7 +817,9 @@ def play(matches: Sequence[Match[Deal]], emit: Emit[Deal]) -> None:
         player = matches[0].players[0]
         assert isinstance(player, CheckpointPlayer)
         with open_session(player.checkpoint.path) as (descriptor, session):
-            if not session.runner_identity.endswith(f":cuda:{GPU_PRECISION}"):
+            assert session.evaluator is not None
+            execution = session.evaluator.execution
+            if execution.device != "cuda" or execution.precision != GPU_PRECISION:
                 raise ValueError(
                     f"Unexpected CUDA evaluator: {session.runner_identity}"
                 )

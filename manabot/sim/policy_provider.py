@@ -327,8 +327,9 @@ class BaselineSession:
             profiler=profiler,
             metrics=metrics,
         )
+        execution = self.evaluator.execution
         self.runner_identity = runner_identity(
-            device, self.evaluator.execution.precision, self.evaluator.execution.layout
+            execution.device, execution.precision, execution.layout
         )
 
     def observe(self, view: PolicyView) -> None:
@@ -355,10 +356,7 @@ class BaselineSession:
     ) -> tuple[np.ndarray, np.ndarray]:
         if self.evaluator is None:
             raise ValueError("Policy session is closed.")
-        logits, values = self.evaluator.forward(self.evaluator.prepare(batch))
-        if not np.isfinite(values).all():
-            raise ValueError("Policy returned a nonfinite value estimate.")
-        return logits, values
+        return self.evaluator.forward(self.evaluator.prepare(batch))
 
     def close(self) -> None:
         if self.evaluator is not None:

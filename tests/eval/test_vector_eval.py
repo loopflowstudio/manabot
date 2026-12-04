@@ -456,8 +456,12 @@ def test_pooled_search_requires_physical_deal(
         PlayerRegistration.model_validate(registered)
 
 
+@pytest.mark.parametrize("total_rollouts", [None, 31])
 def test_quick_search_matches_academy_on_cpu(
-    tmp_path: Path, monkeypatch: pytest.MonkeyPatch, cpu_eval: None
+    tmp_path: Path,
+    monkeypatch: pytest.MonkeyPatch,
+    cpu_eval: None,
+    total_rollouts: int | None,
 ) -> None:
     ref = _fixture_checkpoint(tmp_path, 83, ObservationSpace(), signed_values=True)
     quick = LocalSearchConfig(
@@ -474,6 +478,11 @@ def test_quick_search_matches_academy_on_cpu(
         for panel in seatings(ref, deals=1)
     )
     (config,) = (arm for arm in registered if arm == quick)
+    budget = {"worlds": 16} if total_rollouts is None else {"rollouts": total_rollouts}
+    if total_rollouts is not None:
+        config = LocalSearchConfig.model_validate(
+            {**config.model_dump(), "worlds": None, **budget}
+        )
     policy = BaselineSession(PolicySpec("manabot", str(ref.path)), seed=0)
     with closing(policy):
         engine = managym.Env(seed=42)
@@ -515,6 +524,7 @@ def test_quick_search_matches_academy_on_cpu(
             config, resident, ref.key, prior, actions, seed, monotonic()
         )
         root = search_seat.prepare_search(request, snapshot)
+        assert len(root.worlds) == 16
 
         def world_digests(root: Root) -> list[str]:
             return [
@@ -544,7 +554,7 @@ def test_quick_search_matches_academy_on_cpu(
             viewer,
         )
         academy = search.search_decision(
-            runner, engine, obs, search.SearchConfig(worlds=16, depth=12), seed=seed
+            runner, engine, obs, search.SearchConfig(depth=12, **budget), seed=seed
         )
 
         arena_targets: list[np.ndarray] = []

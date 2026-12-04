@@ -289,13 +289,15 @@ are separate from policy loading.
 An optional `SearchConfig` per bot composes an admitted policy with the
 framework-free `managym.search` owner in Play, Watch and launch APIs
 ([Search](../../docs/academy.md#search)). Its default budget is one world at
-depth one, with a 30-second ceiling; explicit budgets up to 1024 worlds and
-depth 40 are retained. Native physical-deal sampling, parallel `VectorEnv`
+depth one, with a 30-second ceiling. Configure up to 1024 `worlds` per
+searched offer or a `rollouts` target per decision, with depth up to 40.
+The target rounds up to whole worlds after pruning. Native physical-deal sampling, parallel `VectorEnv`
 rollouts (`managym.search.rollout_values`) and bound Commands remain
 authoritative; the two-KL numerical update (`regularized_update`) lives beside
 them in `managym.search`. Full legal probabilities, compatible signed values and
 a batched current-view `ObservationBatch` evaluator (`observation_layout()` and
-`evaluate(batch)`) are mandatory. Actions below the prior floor are pruned with
+`evaluate(batch)`) are mandatory. Actions below the configured prior floor
+(0.01 by default) are pruned with
 exact zero target weight (playing immediately without rollouts if only one
 clears the floor), and receipts retain the searched action set so Watch labels
 pruned actions as **not searched**. Larger budgets run in two stages (a probe

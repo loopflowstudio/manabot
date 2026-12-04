@@ -246,9 +246,12 @@ MTG-693 covers shared inference in the paired arena.
 
 ### High-budget GPU preset
 
-For offline search on an L4, use the measured full-support budget of
-`ceil(1000 / legal_offers)` worlds, depth 40, alpha 0.002, beta 0.02, and
-prior floor 0 with CUDA compaction. At this budget the width-64 checkpoint
+For offline search on an L4, use `SearchConfig(rollouts=1000, depth=40,
+alpha=0.002, beta=0.02, prior_floor=0)` with CUDA compaction. For paired
+arena play, use those settings in `LocalSearchConfig` with
+`sampling="physical_deal"` and `decision_seconds=30`. The target rounds up to
+whole worlds after restricting the prior, giving each searched offer the same
+number of rollouts. At this budget the width-64 checkpoint
 took 3.77–4.18 s and the bf16 champion took 6.99–8.48 s across the three
 position medians, about 3.0–3.3× and 5.5–6.7× the paper's 1.26 s,
 respectively. This preset has latency measurements. The paired strength

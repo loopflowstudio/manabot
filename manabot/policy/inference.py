@@ -172,8 +172,9 @@ class PolicyEvaluator[P: CriticPolicy]:
     def forward(self, batch: Prepared[np.ndarray]) -> tuple[np.ndarray, np.ndarray]:
         logits, critic = self._forward(batch, values=True)
         assert critic is not None
+        if not np.isfinite(critic).all():
+            raise ValueError("Policy returned a nonfinite value estimate.")
         if self.policy.value_semantic == "signed_outcome":
-            if not np.isfinite(critic).all():
-                raise ValueError("Policy returned a nonfinite value estimate.")
+            # Regression can overshoot the signed outcome targets.
             critic = critic.clip(-1, 1)
         return logits, critic

@@ -52,6 +52,7 @@ def test_zero_prior_floor_preserves_receipt_config_digest() -> None:
         "dd02531499e43fdda64beb96a76194ae7c630a9da047343fef5964dbbc021a72"
     )
     assert "prior_floor" not in config.model_dump()
+    assert "rollouts" not in config.model_dump()
     assert LocalSearchConfig(prior_floor=0.01).model_dump()["prior_floor"] == 0.01
 
 
@@ -541,6 +542,11 @@ def test_compact_registration_declares_no_branch_audit() -> None:
     register(full, True)
     compact = LocalSearchConfig().model_dump()
     register(compact, False)
+    total = LocalSearchConfig(rollouts=1000, depth=40).model_dump()
+    assert "worlds" not in total
+    assert register(total, False).player_spec["config"] == total
+    with pytest.raises(ValueError, match="exactly one"):
+        LocalSearchConfig(worlds=2, rollouts=1000)
     with pytest.raises(ValueError, match="search and seed semantics"):
         register(compact, True)
     with pytest.raises(ValueError, match="search and seed semantics"):

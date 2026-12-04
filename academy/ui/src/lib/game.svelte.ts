@@ -1,4 +1,4 @@
-import { parseSearchConfigs, type SearchConfig, type PendingSearch } from './search';
+import { parseSearchConfig, type SearchConfig, type PendingSearch } from './search';
 import {
   loadStoredDeckSelection,
   sanitizeDeckSelection,
@@ -122,7 +122,7 @@ export class GameStore {
     if (named) { this.setHeroDeck(named.hero); this.setVillainDeck(named.villain); }
     this.decklists = draft.decklists === 'closed' ? 'closed' : 'open';
     this.openHands = draft.open_hands === true;
-    this.searchConfig = parseSearchConfigs([draft.mirror ?? null, null])[0];
+    this.searchConfig = parseSearchConfig(draft.mirror ?? null);
     const stops = sanitizeStops({...((draft.stops ?? {}) as Record<string, unknown>), stop_on_stack:draft.stop_on_stack, auto_pass:draft.auto_pass});
     if (stops) this.stops = stops;
     if (draft.villain_type === 'policy' && typeof draft.opponent_sha256 === 'string') this.opponentChoice = policyChoice(draft.opponent_sha256);

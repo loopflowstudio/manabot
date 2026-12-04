@@ -24,3 +24,7 @@ I split the layout work at the fixed-weight boundary so the live policy and
 learner migration can be verified as one training trajectory. Precision
 capture keeps an explicit padded layout because it joins separately prepared
 rows when replaying a different grid size.
+
+For the `13cf89d42` sync I kept this task's plan and reading order. The
+search task's working notes remain in its own revision. Search benchmark
+arms use the shared layout and record the session's resolved identity.

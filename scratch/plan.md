@@ -110,6 +110,12 @@ MLX compaction is unavailable, retain the current MLX layout. Update the
 training docs and PR #736 to describe the shared fixed and live inference
 paths.
 
+The MTG-677 sync at `13cf89d42` brings in per-decision rollout targets,
+budget rounding after pruning and native step and encode timings from the
+rollout profiler. Benchmark receipts bind the actual session layout and use
+the same evaluator as regular Academy search. The parent report retains
+search evidence and the parent's scratch plan remains at that revision.
+
 ## Delete — do not maintain
 
 - The arena-only padded projection in `manabot/eval/agents.py` and per-caller reconstruction of an already admitted policy's execution settings.

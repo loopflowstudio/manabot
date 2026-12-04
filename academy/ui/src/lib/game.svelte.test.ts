@@ -217,7 +217,7 @@ describe('GameStore', () => {
 
   it('drops policy search when decklists close, since search reads the opponent list', () => {
     const store = createGameStore();
-    const mirror = {algorithm:'local_update', belief:'physical_deal', worlds:16, depth:12, decision_seconds:30, alpha:0.02, beta:1} as const;
+    const mirror = {algorithm:'local_update', belief:'physical_deal', worlds:16, depth:12, decision_seconds:30, alpha:0.02, beta:1, prior_floor:0.01} as const;
     store.setDecklists('open');
     store.searchConfig = mirror;
     store.watchSearchConfig = mirror;

@@ -69,14 +69,6 @@ def local_search_seed(player_seed: int, ordinal: int) -> int:
     return (player_seed * 1_000_003 + ordinal + 1) % (2**63)
 
 
-def local_world_count(config: LocalSearchConfig, seed: int) -> int:
-    # Allocation must not change the first sampled world.
-    allocation = np.random.default_rng(seed ^ 0x98BCDA)
-    if allocation.random() < config.full_probability:
-        return config.worlds
-    return min(config.cheap_worlds, config.worlds)
-
-
 def local_search_source_sha256() -> str:
     """Bind the search and sampling implementation owners for arena admission."""
     root = Path(__file__).resolve().parents[3]
@@ -357,10 +349,9 @@ class LocalUpdateTeacher:
         if len(frame.offers) != len(base):
             raise ValueError("semantic offers and policy rows differ")
         check()
-        # Independent streams prevent allocation from conditioning the first
-        # sampled world; cheap/full variants still share their sample prefix.
         rng = np.random.default_rng(seed ^ 0x345ABC)
-        world_count = local_world_count(self.config, seed)
+        supported_actions = [int(action) for action in np.flatnonzero(base > 0)]
+        world_count = self.config.allocated_worlds(len(supported_actions), seed)
         indexes: list[int | None]
         if self.hand_sampler is not None:
             direct = self.hand_sampler.sample(
@@ -391,7 +382,6 @@ class LocalUpdateTeacher:
         else:
             assert isinstance(belief, BeliefState)
             indexes = list(belief.sample_indexes(world_count, seed=seed))
-        supported_actions = [int(action) for action in np.flatnonzero(base > 0)]
         full_evidence = self.config.rollout_evidence == "full"
         rollouts: list[Rollout] = []
         worlds: list[managym.GameSnapshot] = []
