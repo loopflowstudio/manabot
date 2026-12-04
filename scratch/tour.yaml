@@ -1,4 +1,4 @@
-at: 93f99a668589e01ad7e5aa5a1a681b82348544c7
+at: 64af853887d3f4df155daea7b8a3f1d2bfe46339
 first:
   - path: docs/evaluation.md
     why: Device defaults and the padded benchmark option
@@ -7,9 +7,9 @@ first:
   - path: docs/training.md
     why: How fixed and live weights share inference
   - path: manabot/policy/inference.py
-    why: Layout, host projection, and evaluator contract
+    why: The one per-device layout table, host projection, and evaluator contract
   - path: manabot/training/loops/self_play.py
-    why: Self-play derives its shapes from the device; saved shape keys load ignored
+    why: Self-play collects and learns under the table's batched entry; saved shape keys load ignored
   - path: manabot/backends/inference.py
     why: Device placement and fixed evaluator construction
   - path: manabot/backends/torch/placement.py
@@ -19,7 +19,9 @@ first:
   - path: manabot/sim/policy_provider.py
     why: Academy policy sessions bind their execution layout
   - path: tests/eval/test_etude_agents.py
-    why: Prepared layout parity and signed critic clipping
+    why: The layout table, prepared layout parity and signed critic clipping
+  - path: tests/fixtures/layouts.py
+    why: Explicit layouts tests pin outside the table
   - path: tests/test_package_boundaries.py
     why: Checkpoint and collection forward ownership
   - path: scratch/plan.md
