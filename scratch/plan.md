@@ -1044,6 +1044,41 @@ A live payment probe opened Wolfrider on the 32-ready board, forked before each 
 
 **Behavior.** All 60 payment, eight night-entry, 20 Feed and 15 Wolfrider benchmark rows reproduced their combined digests (`f67f90ca…`, `676a0ed5…`, `3f64fdb0…`, `43c5610d…`). The 51 observation, continuation and capture records matched SHA-256 `bce8f560…d13628`, and the nine stock Wolfrider records matched `ba687ce4…e0bdb`. Feed selection allocated 334,450 / 665,404 bytes and rebuilt once at 32 / 64 Foods. Its last measured instruction ratio remains 2.22×. Directed debug checks passed for 32 coupled-payment, memoization and snapshot tests, 24 Wolfrider/daybound/night tests, 11 spell-payment tests and four benchmark self-tests. Full debug Rust, CI Engine Budget and Academy end-to-end remain deferred to CI. General priority enumeration, layer evaluation and game-history cloning remain engine-performance follow-ups.
 
+#### Slice 22 — reject proof-local reuse of ordered mana outputs
+
+Pass base `21d2d4dfd`. Slice 21 saved 13.25% of cold Wolfrider priority instructions at 32 ready Clones. Its follow-up observed stable abilities in 496 surviving Clone comparisons during live play. This pass counted output construction inside the cold proof itself. The 32-Clone witness built 528 ordered lists, including 496 repeats.
+
+Both experiments kept one entry per permanent and finalized ability slot for the lifetime of a graveyard-shortfall proof. Each entry held the immutable ability list and the existing ordered `ManaChoices`. Eligibility, costs, reservations and tap bonuses were checked on the current game. The first version consulted an optional cache in the shared source scan. The second specialized the scan, consulting the cache only for activated taps on boards without mana triggers. Both versions were reverted after the curated workloads regressed.
+
+Cold priority on the M4 Max with rustc 1.98.1. A temporary benchmark-feature driver counted constructions within the proof and read retired instructions around 80 native enumerations per board. Root forking, payment-cache reset and result serialization were outside the instruction counter. The table compares the base with the specialized version.
+
+| Lands | Total / ready Clones | Lists built, base → trial | Instructions, base → trial | Change |
+|---|---:|---:|---:|---:|
+| Two Swamps | 8 / 8 | 36 → 8 | 1,347,577 → 1,310,916 | −2.72% |
+| Two Swamps | 16 / 8 | 36 → 8 | 1,680,813 → 1,642,261 | −2.29% |
+| Two Swamps | 32 / 8 | 36 → 8 | 2,326,944 → 2,296,831 | −1.29% |
+| Two Swamps | 16 / 16 | 136 → 16 | 3,142,854 → 2,999,767 | −4.55% |
+| Two Swamps | 32 / 16 | 136 → 16 | 4,185,040 → 4,022,551 | −3.88% |
+| Two Swamps | 32 / 32 | 528 → 32 | 8,610,885 → 7,931,619 | −7.89% |
+| Swamp and Mountain | 8 / 8 | 15 → 8 | 290,922 → 282,474 | −2.90% |
+| Swamp and Mountain | 16 / 16 | 31 → 16 | 449,193 → 429,542 | −4.37% |
+| Swamp and Mountain | 32 / 32 | 63 → 32 | 751,703 → 717,945 | −4.49% |
+
+Both trials eliminated the same repeats. The first saved 7.13% of instructions on the 32-ready stock board. The specialized trial's last doubling still cost 2.64× versus 2.74× at base. On that 32-ready board, both trials reduced cold priority allocation traffic from 3,934,596 to 3,819,688 bytes. Opening payment and taking its first choice grew by 1,648 and 4,956 bytes respectively. Each trial preserved the two ordered priority offers, one plan, board counts and ordered witness digest in every row. The 15 stock Wolfrider rows and 60 payment rows reproduced their workload digests (`43c5610d…` and `f67f90ca…`). All 27 priority, payment and exile records of observations, continuations and captures across the nine boards matched their base hashes.
+
+**Release controls.** Separate default-feature builds of the unchanged CI drivers ran on the same machine and lockfile. Instructions are for the whole process via `/usr/bin/time -l`. Both trials reproduced 116,980 steps, zero caps and digest `14244426205035033196` over 512 games. All 120 search decisions matched on ordered action counts, the three score digests, 22,720 simulations and zero caps.
+
+| Workload | Base, billion instructions | Optional lookup | Specialized scan |
+|---|---:|---:|---:|
+| 512 games, base first | 35.983 | 36.255 (+0.76%) | 36.271 (+0.80%) |
+| 120 search decisions, base first | 674.740 | 684.233 (+1.41%) | 684.028 (+1.38%) |
+
+Running the 512 games in reverse order reproduced both increases (+0.84% and +0.88%). The release controls reject both implementations despite the cold saving. They do not identify the cause of the extra instructions in the curated runs. The earlier 1.62–1.78% excess on 761 matched stack-parent rollouts remains a separate result from decision pass 12.
+
+The optional-lookup trial passed 49 directed debug payment and layer tests (2m 02s build, 2.53s tests) and four benchmark self-tests (2m 26s build, 4.35s tests). The specialized trial passed the same 53 checks (1m 26s build, 2.76s tests). A temporary test covered repeated restricted modes, a green tap bonus on a sibling fork and a different effective ability in the same slot. Both Wolfrider card tests passed on the specialized trial (1m 09s build, 0.03s tests), including five colors, redirected sacrifice and exact snapshot replay through the three-card exile receipt. The engine witness test checked the final retry for red. After reverting both trials, the managym tree matched the pass base. The pass verifier against `21d2d4dfd` selected no checks for the three scratch files (0.16s). Full debug Rust, CI Engine Budget and Academy end-to-end checks remain deferred to CI.
+
+The retained engine is Slice 21. Performance review can return to the remaining board rebuilds and producing-game forks in `managym/src/flow/mana/coupled.rs` using the ready/tapped and Mountain controls in `managym/examples/bench_states.rs`. Repeating this output-cache experiment alone would leave the long witness and its per-sacrifice rebuilds in place.
+
 ## Build Slices (Mechanism-Ordered, Riskiest First)
 
 ### Slice 1 — done (`f0d85ef17`); see Build progress.
@@ -1092,6 +1127,8 @@ A live payment probe opened Wolfrider on the 32-ready board, forked before each 
 ### Slice 20 — done (`8847141d6`). Complete zero-fee mana activations on the owned search game. See the three-size comparison above.
 
 ### Slice 21 — done (`699797e8c`). Reuse the first output fork for graveyard shortfalls and rebuild the native choice once on failure.
+
+### Slice 22 — rejected. Two proof-local output caches removed all 496 repeated constructions at 32 Clones. Both regressed the release controls.
 
 ---
 
