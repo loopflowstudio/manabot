@@ -68,6 +68,35 @@ impl Ability {
         }
     }
 
+    /// Vanishing's two triggered abilities (CR 702.63a): "At the beginning of
+    /// your upkeep, if this permanent has a time counter on it, remove a time
+    /// counter from it" and "When the last time counter is removed from this
+    /// permanent, sacrifice it." Its entry counters are an entry replacement.
+    pub fn vanishing() -> [Self; 2] {
+        [
+            Self::Triggered {
+                intervening_if: Some(Condition::at_least(
+                    ObjectSelector::This
+                        .property(ObjectProperty::Counters(CounterKind::Time), Aggregate::Sum),
+                    1,
+                )),
+                condition: TriggerCondition::beginning_of(TurnStep::Upkeep, Actor::You),
+                effects: vec![Effect::remove_counter(
+                    ObjectSelector::This,
+                    CounterKind::Time,
+                )],
+            },
+            Self::Triggered {
+                intervening_if: None,
+                condition: TriggerCondition::LastCounterRemoved {
+                    subject: TriggerSubject::This,
+                    kind: CounterKind::Time,
+                },
+                effects: vec![Effect::sacrifice_this()],
+            },
+        ]
+    }
+
     /// Prowess (CR 702.108) is the same triggered ability on a card, token or grant.
     pub fn prowess() -> Self {
         Self::Triggered {
@@ -417,6 +446,12 @@ pub enum TriggerCondition {
     NthCounter {
         kind: CounterKind,
         nth: u8,
+    },
+    /// "When the last [kind] counter is removed from [subject]": a removal
+    /// that leaves none of a kind that had some (CR 702.63a).
+    LastCounterRemoved {
+        subject: TriggerSubject,
+        kind: CounterKind,
     },
     /// "Whenever [who] puts one or more [kind] counters on a [on]
     /// permanent": once per permanent an instruction that player controls
@@ -1914,6 +1949,9 @@ impl serde::Serialize for EntryCounters {
 pub enum LibraryEnd {
     Top,
     Bottom,
+    /// "On the bottom of your library in a random order": nobody chooses or
+    /// learns the order (CR 401.4).
+    BottomRandom,
 }
 
 /// Which objects a verb acts on, read as the instruction resolves
@@ -2586,6 +2624,9 @@ pub enum Effect {
     /// a child scope where `Selected` names them and `Unselected` names the
     /// remaining live objects of `from`. An empty selection runs
     /// `if_declined`; the caller retains its earlier results and suffix.
+    /// With `random`, nobody chooses: the engine draws `max` of the eligible
+    /// cards uniformly ("discard a card at random", "a random creature card
+    /// from among them"; CR 701.9a).
     SelectCards {
         from: ObjectSelector,
         predicate: CardPredicate,
@@ -2597,6 +2638,8 @@ pub enum Effect {
         may: bool,
         #[serde(skip_serializing_if = "std::ops::Not::not")]
         distinct_names: bool,
+        #[serde(skip_serializing_if = "std::ops::Not::not")]
+        random: bool,
         effects: Vec<Effect>,
         if_declined: Vec<Effect>,
     },
@@ -2617,8 +2660,6 @@ pub enum Effect {
         #[serde(skip_serializing_if = "is_one")]
         count: usize,
     },
-    /// Discard one uniformly selected card from the resolving player's hand.
-    DiscardAtRandom,
     /// Discard the selected hands as one simultaneous event.
     DiscardHand {
         who: PlayerSelector,
@@ -2836,13 +2877,15 @@ pub enum Effect {
         what: ObjectSelector,
     },
     /// "Reveal cards from the top of your library until you reveal a
-    /// [predicate] card. Put that card into `to` (hand or battlefield) and the
-    /// rest on the bottom of your library in a random order." The cards stay in
-    /// the library while revealed; with no match, every card is revealed and
-    /// the library is put back in a random order.
+    /// [predicate] card" (CR 701.20a), then run `effects` with the matching
+    /// card bound as `Selected` and the cards revealed before it as
+    /// `Unselected`. The cards stay in the library while revealed, at public
+    /// positions; with no match, every card is revealed and `Selected` is
+    /// empty. `Effect::reveal_until_to` writes the common "put that card
+    /// [there] and the rest on the bottom in a random order".
     RevealUntil {
         predicate: CardPredicate,
-        to: ZoneType,
+        effects: Vec<Effect>,
     },
     /// The target player reveals their hand (it becomes public knowledge);
     /// the effect's controller chooses a matching card and that player
@@ -3236,6 +3279,13 @@ impl Modification<EffectValue> {
 /// The target spec of [`Scope::TargetPlayerControls`].
 static TARGET_PLAYER: LazyLock<TargetSpec> = LazyLock::new(TargetSpec::player);
 
+/// Which kind of ability on the stack a target names (CR 113.3b-c).
+#[derive(Clone, Copy, Debug, PartialEq, Eq, Hash, serde::Serialize, serde::Deserialize)]
+pub enum StackAbilityKind {
+    Activated,
+    Triggered,
+}
+
 /// The admissible players, objects and stack abilities of one targeting clause.
 #[derive(Clone, Debug, Default, PartialEq, Eq, serde::Serialize, serde::Deserialize)]
 #[serde(default)]
@@ -3252,6 +3302,9 @@ pub struct TargetSpec {
     /// Include activated and triggered abilities on the stack.
     #[serde(skip_serializing_if = "std::ops::Not::not")]
     pub abilities: bool,
+    /// Restrict the abilities in this clause to one kind.
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub ability_kind: Option<StackAbilityKind>,
     /// Require a stack object with exactly one target.
     #[serde(skip_serializing_if = "std::ops::Not::not")]
     pub single_target: bool,
@@ -3388,6 +3441,13 @@ impl TargetSpec {
         }
     }
 
+    pub fn ability_matching(kind: StackAbilityKind) -> Self {
+        Self {
+            ability_kind: Some(kind),
+            ..Self::ability()
+        }
+    }
+
     pub fn spell_or_ability() -> Self {
         Self {
             abilities: true,
@@ -3516,9 +3576,16 @@ impl TargetSpec {
             .map(|branch| &branch.predicate)
     }
 
-    pub fn admits_ability(&self, you: PlayerId, controller: PlayerId, targets: usize) -> bool {
+    pub fn admits_ability(
+        &self,
+        you: PlayerId,
+        controller: PlayerId,
+        kind: StackAbilityKind,
+        targets: usize,
+    ) -> bool {
         self.branches().any(|branch| {
             branch.targets_abilities()
+                && branch.ability_kind.is_none_or(|required| required == kind)
                 && branch.matches_stack_target_count(targets)
                 && branch.whose.controlled_by.includes(you, controller)
         })
@@ -4000,6 +4067,7 @@ impl Effect {
             | Self::EachPlayerMay { effects }
             | Self::EachPlayerChooses { effects, .. }
             | Self::OpponentChoosesRevealed { effects, .. }
+            | Self::RevealUntil { effects, .. }
             | Self::ChooseValue { effects, .. }
             | Self::MayOnceEachTurn { effects } => effects.iter().any(test),
             Self::Modal(Modes { modes, .. }) | Self::TriggerModes(Modes { modes, .. }) => {
@@ -4229,6 +4297,7 @@ impl Effect {
             | Effect::EachPlayerMay { effects }
             | Effect::EachPlayerChooses { effects, .. }
             | Effect::OpponentChoosesRevealed { effects, .. }
+            | Effect::RevealUntil { effects, .. }
             | Effect::ChooseValue { effects, .. }
             | Effect::RepeatWhile { effects, .. } => effects.iter().find_map(Effect::target_spec),
             Effect::BecomeCopy { .. }
@@ -4251,9 +4320,7 @@ impl Effect {
             | Effect::Counter { .. }
             | Effect::Earthbend { .. }
             | Effect::Discard { .. }
-            | Effect::DiscardAtRandom
             | Effect::Reveal { .. }
-            | Effect::RevealUntil { .. }
             | Effect::DrainLife { .. }
             | Effect::SelectTargetRequirement { .. }
             | Effect::ApplyContinuous { .. }
@@ -4495,6 +4562,30 @@ impl Effect {
         }
     }
 
+    /// Choose a subset, then run its selected or empty branch with the rest
+    /// of the pool bound to `Unselected`.
+    pub fn select_cards(
+        from: ObjectSelector,
+        predicate: CardPredicate,
+        min: usize,
+        max: EffectValue,
+        effects: Vec<Effect>,
+        if_declined: Vec<Effect>,
+    ) -> Self {
+        Self::SelectCards {
+            from,
+            predicate,
+            min,
+            max,
+            effects,
+            if_declined,
+            may: false,
+            distinct_names: false,
+            random: false,
+            max_mana_value: None,
+        }
+    }
+
     /// Search a library subset, run its selected branch, then shuffle even
     /// on failure to find. The runtime announces completion after that scope.
     pub fn search_library(
@@ -4540,17 +4631,14 @@ impl Effect {
         mut effects: Vec<Effect>,
     ) -> Self {
         effects.push(Effect::ShuffleLibrary);
-        Effect::SelectCards {
-            may: false,
-            distinct_names: false,
-            from: ObjectSelector::Zone(ZoneType::Library),
+        Effect::select_cards(
+            ObjectSelector::Zone(ZoneType::Library),
             predicate,
-            max_mana_value: None,
             min,
             max,
             effects,
-            if_declined: vec![Effect::ShuffleLibrary],
-        }
+            vec![Effect::ShuffleLibrary],
+        )
     }
 
     /// Select private hand cards as one subset, then discard them together.
@@ -4558,17 +4646,55 @@ impl Effect {
     pub fn may_discard(up_to: usize, then: Vec<Effect>) -> Self {
         let mut effects = vec![Self::move_to(ObjectSelector::Selected, ZoneType::Graveyard)];
         effects.push(Self::if_you_do(then));
+        Effect::select_cards(
+            ObjectSelector::Zone(ZoneType::Hand),
+            CardPredicate::default(),
+            0,
+            EffectValue::Fixed(up_to as i32),
+            effects,
+            Vec::new(),
+        )
+    }
+
+    /// Discard up to `count` distinct cards at random from the given hand
+    /// in one batch (CR 701.9a–b).
+    pub fn discard_at_random(from: ObjectSelector, count: impl Into<EffectValue>) -> Self {
         Effect::SelectCards {
             may: false,
             distinct_names: false,
-            from: ObjectSelector::Zone(ZoneType::Hand),
+            random: true,
+            from,
             predicate: CardPredicate::default(),
             max_mana_value: None,
-            min: 0,
-            max: EffectValue::Fixed(up_to as i32),
-            effects,
+            min: 1,
+            max: count.into(),
+            effects: vec![Self::move_to(ObjectSelector::Selected, ZoneType::Graveyard)],
             if_declined: Vec::new(),
         }
+    }
+
+    /// "Look at the top `look` cards of your library. [take] up to `max`
+    /// [predicate] cards from among them. Put the rest [rest] of your
+    /// library": a selection from the library's top whose unchosen cards
+    /// move to `rest` whether or not any card is chosen. `min` makes the
+    /// choice mandatory while a card qualifies.
+    pub fn look_at_top(
+        look: impl Into<EffectValue>,
+        predicate: CardPredicate,
+        min: usize,
+        max: usize,
+        take: Effect,
+        rest: LibraryEnd,
+    ) -> Self {
+        let rest = Self::put_in_library(ObjectSelector::Unselected, rest);
+        Effect::select_cards(
+            ObjectSelector::LibraryTop(Box::new(look.into())),
+            predicate,
+            min,
+            EffectValue::Fixed(max as i32),
+            vec![take, rest.clone()],
+            vec![rest],
+        )
     }
 
     /// "Discard up to N cards, then draw for each card discarded this way."
@@ -4678,6 +4804,36 @@ impl Effect {
             add_type: None,
             linked: None,
             attach_to: None,
+        }
+    }
+
+    /// "Put one onto the battlefield tapped and the other into your hand",
+    /// inside a search: the found cards are chosen between once both are
+    /// known, and "the other" is whichever of them is still in the library.
+    pub fn one_tapped_other_to_hand() -> Vec<Effect> {
+        vec![
+            Effect::select_cards(
+                ObjectSelector::Selected,
+                CardPredicate::default(),
+                1,
+                EffectValue::Fixed(1),
+                vec![Effect::put_onto_battlefield(ObjectSelector::Selected, true)],
+                vec![],
+            ),
+            Effect::return_to_hand(ObjectSelector::Selected),
+        ]
+    }
+
+    /// "Reveal cards from the top of your library until you reveal a
+    /// [predicate] card. Put that card [into `to`] and the rest on the bottom
+    /// of your library in a random order."
+    pub fn reveal_until_to(predicate: CardPredicate, to: ZoneType) -> Self {
+        Effect::RevealUntil {
+            predicate,
+            effects: vec![
+                Self::move_to(ObjectSelector::Selected, to),
+                Self::put_in_library(ObjectSelector::Unselected, LibraryEnd::BottomRandom),
+            ],
         }
     }
 
@@ -5183,6 +5339,7 @@ impl TriggerCondition {
             | Self::YourAttackingCreatureTriggers
             | Self::Chapter { .. }
             | Self::NthCounter { .. }
+            | Self::LastCounterRemoved { .. }
             | Self::PutsCounters { .. }
             | Self::PutsCountersOn { .. }
             | Self::Casts { .. }

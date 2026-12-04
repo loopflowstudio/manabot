@@ -271,11 +271,16 @@ fn register_runtime_tokens(out: &mut Vec<RuntimeToken>) {
             &["Scried", "Surveilled", "LibrarySearched", "Proliferated"][..],
         ),
         ("SpellProfile", &["Omen", "BackFace", "Cleaved"][..]),
-        ("LibraryEnd", &["Top", "Bottom"][..]),
+        ("LibraryEnd", &["Top", "Bottom", "BottomRandom"][..]),
         // Retained zone moves can name zones absent from printed programs.
         ("ZoneType", &["Stack", "Command"][..]),
         ("DamageTransform", &["Prevent", "PreventAll"][..]),
-        ("TriggerCondition", &["TappedForMana", "BecomesBlocked"][..]),
+        // Vanishing's last-counter trigger is expanded from the static, which
+        // Flesh Duplicate grants only through a copy exception.
+        (
+            "TriggerCondition",
+            &["TappedForMana", "BecomesBlocked", "LastCounterRemoved"][..],
+        ),
         // Offered only by a resolved shield record, never printed.
         (
             "ReplacementEffect",
@@ -622,7 +627,11 @@ mod tests {
             training: true,
             ..CounterProvenance::new(EventCause::Effect)
         });
-        check(&[LibraryEnd::Top, LibraryEnd::Bottom]);
+        check(&[
+            LibraryEnd::Top,
+            LibraryEnd::Bottom,
+            LibraryEnd::BottomRandom,
+        ]);
         check(&CostComponent::Discard);
         check(&CostComponent::DiscardMatching(Box::new(CardPredicate {
             supertype: Some("legendary".into()),

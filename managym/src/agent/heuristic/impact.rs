@@ -15,7 +15,7 @@ use crate::{
     },
     flow::turn::StepKind,
     state::{
-        ability::{Actor, EffectValue, Scope, TargetSpec},
+        ability::{Actor, EffectValue, Scope, StackAbilityKind, TargetSpec},
         card::{CardType, Keyword, LoyaltyCost},
         game_object::PlayerId,
         mana::ManaCost,
@@ -1055,8 +1055,13 @@ fn accepts_stack(spec: Option<&TargetSpec>, stack: &StackObjectData, agent: i32)
     let you = PlayerId(agent as usize);
     let controller = PlayerId(stack.controller_id as usize);
     let targets = stack.targets.len();
-    if stack.kind != StackObjectKindData::Spell {
-        return spec.admits_ability(you, controller, targets);
+    let ability_kind = match stack.kind {
+        StackObjectKindData::ActivatedAbility => Some(StackAbilityKind::Activated),
+        StackObjectKindData::TriggeredAbility => Some(StackAbilityKind::Triggered),
+        StackObjectKindData::Spell => None,
+    };
+    if let Some(kind) = ability_kind {
+        return spec.admits_ability(you, controller, kind, targets);
     }
     let Some(spell) = &stack.spell else {
         return false;

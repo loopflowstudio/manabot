@@ -584,15 +584,12 @@ fn chandra_flameshaper() -> CardDefinition {
                     vec![
                         Effect::add_mana(Mana::parse("RRR")),
                         Effect::exile(ObjectSelector::LibraryTop(Box::new(3.into()))),
-                        Effect::SelectCards {
-                            may: false,
-                            distinct_names: false,
-                            from: ObjectSelector::Moved,
-                            predicate: CardPredicate::default(),
-                            max_mana_value: None,
-                            min: 1,
-                            max: 1.into(),
-                            effects: vec![Effect::GrantPlay {
+                        Effect::select_cards(
+                            ObjectSelector::Moved,
+                            CardPredicate::default(),
+                            1,
+                            1.into(),
+                            vec![Effect::GrantPlay {
                                 what: ObjectSelector::Selected,
                                 until: PlayWindow::ThisTurn,
                                 play_lands: true,
@@ -601,8 +598,8 @@ fn chandra_flameshaper() -> CardDefinition {
                                 condition: None,
                                 spells: None,
                             }],
-                            if_declined: Vec::new(),
-                        },
+                            Vec::new(),
+                        ),
                     ],
                 ),
                 loyalty(
@@ -3395,10 +3392,10 @@ fn spinner_of_souls() -> CardDefinition {
                     ),
                 },
                 effects: vec![Effect::choose_one(vec![
-                    vec![Effect::RevealUntil {
-                        predicate: CardPredicate::creature(),
-                        to: ZoneType::Hand,
-                    }],
+                    vec![Effect::reveal_until_to(
+                        CardPredicate::creature(),
+                        ZoneType::Hand,
+                    )],
                     vec![],
                 ])],
             }],
@@ -4407,23 +4404,20 @@ fn gutless_plunderer() -> CardDefinition {
                     subject: TriggerSubject::This,
                 },
                 intervening_if: Some(Condition::AttackedThisTurn),
-                effects: vec![Effect::SelectCards {
-                    may: false,
-                    distinct_names: false,
-                    from: ObjectSelector::LibraryTop(Box::new(EffectValue::Fixed(3))),
-                    predicate: CardPredicate::default(),
-                    max_mana_value: None,
-                    min: 0,
-                    max: EffectValue::Fixed(1),
-                    effects: vec![
+                effects: vec![Effect::select_cards(
+                    ObjectSelector::LibraryTop(Box::new(EffectValue::Fixed(3))),
+                    CardPredicate::default(),
+                    0,
+                    EffectValue::Fixed(1),
+                    vec![
                         Effect::put_in_library(ObjectSelector::Selected, LibraryEnd::Top),
                         Effect::move_to(ObjectSelector::Unselected, ZoneType::Graveyard),
                     ],
-                    if_declined: vec![Effect::move_to(
+                    vec![Effect::move_to(
                         ObjectSelector::Unselected,
                         ZoneType::Graveyard,
                     )],
-                }],
+                )],
             }],
             text_box: text_box.into(),
             ..Default::default()
@@ -4451,15 +4445,12 @@ fn strongbox_raider() -> CardDefinition {
                 intervening_if: Some(Condition::AttackedThisTurn),
                 effects: vec![
                     Effect::exile(ObjectSelector::LibraryTop(Box::new(EffectValue::Fixed(2)))),
-                    Effect::SelectCards {
-                        may: false,
-                        distinct_names: false,
-                        from: ObjectSelector::Moved,
-                        predicate: CardPredicate::default(),
-                        max_mana_value: None,
-                        min: 1,
-                        max: EffectValue::Fixed(1),
-                        effects: vec![Effect::GrantPlay {
+                    Effect::select_cards(
+                        ObjectSelector::Moved,
+                        CardPredicate::default(),
+                        1,
+                        EffectValue::Fixed(1),
+                        vec![Effect::GrantPlay {
                             what: ObjectSelector::Selected,
                             until: PlayWindow::ThroughYourNextTurn,
                             play_lands: true,
@@ -4468,8 +4459,8 @@ fn strongbox_raider() -> CardDefinition {
                             condition: None,
                             spells: None,
                         }],
-                        if_declined: Vec::new(),
-                    },
+                        Vec::new(),
+                    ),
                 ],
             }],
             text_box: text_box.into(),
@@ -4653,17 +4644,14 @@ fn inspiration_from_beyond() -> CardDefinition {
                     target: None,
                     player: None,
                 },
-                Effect::SelectCards {
-                    may: false,
-                    distinct_names: false,
-                    from: ObjectSelector::Zone(ZoneType::Graveyard),
-                    predicate: CardPredicate::instant_or_sorcery(),
-                    max_mana_value: None,
-                    min: 1,
-                    max: 1.into(),
-                    effects: vec![Effect::return_to_hand(ObjectSelector::Selected)],
-                    if_declined: vec![],
-                },
+                Effect::select_cards(
+                    ObjectSelector::Zone(ZoneType::Graveyard),
+                    CardPredicate::instant_or_sorcery(),
+                    1,
+                    1.into(),
+                    vec![Effect::return_to_hand(ObjectSelector::Selected)],
+                    vec![],
+                ),
             ],
             text_box: text_box.into(),
             ..Default::default()

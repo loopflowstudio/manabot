@@ -3553,14 +3553,18 @@ impl<I: LayerInput> Eval<'_, '_, I> {
                 }
                 Modification::GrantStatic(ability) => {
                     self.object_mut(id).dirty |= DIRTY_STATICS;
+                    let details = self.view_mut(id).details_mut();
                     if let StaticAbility::Ward(cost) = ability.as_ref() {
-                        let details = self.view_mut(id).details_mut();
                         details.ward = Some(cost.clone());
+                    }
+                    for (ability_index, trigger) in
+                        ability.keyword_triggers().into_iter().enumerate()
+                    {
                         details.triggered_abilities.push(EffectiveTrigger {
                             origin,
                             acquired,
-                            ability_index: 0,
-                            ability: Ability::ward(cost.clone()),
+                            ability_index,
+                            ability: trigger,
                             program: true,
                         });
                     }

@@ -984,7 +984,6 @@ fn effect_token(effect: &Effect) -> &'static str {
         Effect::ManifestDread => "Effect::ManifestDread",
         Effect::SeparatePiles { .. } => "Effect::SeparatePiles",
         Effect::Proliferate => "Effect::Proliferate",
-        Effect::DiscardAtRandom => "Effect::DiscardAtRandom",
         Effect::Surveil { .. } => "Effect::Surveil",
         Effect::LookAndSelect { .. } => "Effect::LookAndSelect",
         Effect::RevealLibraryTop => "Effect::RevealLibraryTop",
@@ -1035,7 +1034,7 @@ fn effect_token(effect: &Effect) -> &'static str {
 }
 
 /// Number of `Effect` variants named in [`effect_token`].
-const EFFECT_VARIANTS: usize = 106;
+const EFFECT_VARIANTS: usize = 105;
 
 /// One value of every `Effect` variant.
 fn effect_witnesses() -> Vec<Effect> {
@@ -1127,6 +1126,7 @@ fn effect_witnesses() -> Vec<Effect> {
         Effect::SelectCards {
             may: false,
             distinct_names: false,
+            random: false,
             from: ObjectSelector::CardsThisWay,
             predicate: creature(),
             max_mana_value: None,
@@ -1152,10 +1152,7 @@ fn effect_witnesses() -> Vec<Effect> {
         Effect::Reveal {
             what: ObjectSelector::Selected,
         },
-        Effect::RevealUntil {
-            predicate: CardPredicate::creature(),
-            to: ZoneType::Hand,
-        },
+        Effect::reveal_until_to(CardPredicate::creature(), ZoneType::Hand),
         Effect::If {
             condition: Condition::YourTurn,
             then: draw(),
@@ -1245,7 +1242,6 @@ fn effect_witnesses() -> Vec<Effect> {
         },
         Effect::Surveil { count: 1 },
         Effect::Proliferate,
-        Effect::DiscardAtRandom,
         Effect::LookAndSelect {
             max_mana_value: None,
             to_battlefield: true,
@@ -1509,6 +1505,7 @@ fn trigger_token(condition: &TriggerCondition) -> &'static str {
             "TriggerCondition::YourAttackingCreatureTriggers"
         }
         TriggerCondition::NthCounter { .. } => "TriggerCondition::NthCounter",
+        TriggerCondition::LastCounterRemoved { .. } => "TriggerCondition::LastCounterRemoved",
         TriggerCondition::Chapter { .. } => "TriggerCondition::Chapter",
         TriggerCondition::Casts { .. } => "TriggerCondition::Casts",
         TriggerCondition::Draws { .. } => "TriggerCondition::Draws",
@@ -1748,6 +1745,10 @@ fn trigger_witnesses() -> Vec<TriggerCondition> {
         TriggerCondition::NthCounter {
             kind: CounterKind::Plan,
             nth: 7,
+        },
+        TriggerCondition::LastCounterRemoved {
+            subject: TriggerSubject::This,
+            kind: CounterKind::Time,
         },
         TriggerCondition::Chapter { chapter: 2 },
         TriggerCondition::YouCastThis,
@@ -2107,6 +2108,27 @@ fn static_seen(ability: &StaticAbility) -> Witnessed {
             "mkm",
             "proft_hand_limit_only_while_controlled_and_legend_rule_for_both_card_types",
         ),
+        StaticAbility::SetMaxHandSize(_) => witnessed(
+            "StaticAbility::SetMaxHandSize",
+            Seen::Player(player::HAND_COUNT, player::BATTLEFIELD_COUNT),
+            "Necrodominance",
+            "mh3",
+            "necrodominance_sets_maximum_hand_size_five_in_timestamp_order",
+        ),
+        StaticAbility::SkipStep(_) => witnessed(
+            "StaticAbility::SkipStep",
+            Seen::Player(player::HAND_COUNT, player::BATTLEFIELD_COUNT),
+            "Necrodominance",
+            "mh3",
+            "necrodominance_skips_its_controllers_draw_step_while_on_the_battlefield",
+        ),
+        StaticAbility::Vanishing(_) => witnessed(
+            "StaticAbility::Vanishing",
+            Seen::Fact(FactKind::Counter),
+            "Flesh Duplicate",
+            "who",
+            "flesh_duplicate_vanishes_after_three_of_its_controllers_upkeeps",
+        ),
         StaticAbility::Ward(_) => witnessed(
             "StaticAbility::Ward",
             Seen::Permanent(permanent::WARD_COST),
@@ -2441,6 +2463,8 @@ fn static_witnesses() -> Vec<StaticAbility> {
         StaticAbility::Foretell(ManaCost::parse("{2}")),
         StaticAbility::Disturb(ManaCost::parse("{3}{W}")),
         StaticAbility::NoMaximumHandSize,
+        StaticAbility::SetMaxHandSize(5),
+        StaticAbility::SkipStep(TurnStep::Draw),
         StaticAbility::AdditionalLandPlayEachPlayer,
         StaticAbility::AdditionalLandPlay,
         StaticAbility::CantLoseAndOpponentsCantWin,
@@ -2450,6 +2474,7 @@ fn static_witnesses() -> Vec<StaticAbility> {
         },
         StaticAbility::OpponentsCastOnlyFromHand,
         StaticAbility::Ward(PaymentCost::waterbend(4)),
+        StaticAbility::Vanishing(3),
         StaticAbility::LookAtLibraryTop,
         StaticAbility::RevealLibraryTop,
         StaticAbility::OpponentsRevealHands,
@@ -3533,15 +3558,38 @@ fn granted_cost(ability: &StaticAbility) -> Option<&AdditionalCost> {
     }
 }
 
+/// The statics an entry copy grants through its exceptions (CR 707.9b).
+fn copy_exception_statics(
+    effect: &managym::state::card::ReplacementEffect,
+) -> impl Iterator<Item = &StaticAbility> {
+    let exceptions = match effect {
+        managym::state::card::ReplacementEffect::EntersAsCopy { exceptions, .. } => &exceptions[..],
+        _ => &[],
+    };
+    exceptions.iter().filter_map(|exception| match exception {
+        CopyException::GrantStatic(granted) | CopyException::GrantStaticIfAbsent(granted) => {
+            Some(&**granted)
+        }
+        _ => None,
+    })
+}
+
 /// Every variant is witnessed by a real card that prints it, and that card's
 /// named directed test exists in its card test file and names the card.
 #[test]
 fn every_static_and_cost_variant_names_a_real_card_and_its_behavior_test() {
     let statics = static_witnesses().into_iter().map(|ability| {
         let row = static_seen(&ability);
-        let printed = card_definition(row.card)
+        let card = card_definition(row.card);
+        // A copy exception's grant (Flesh Duplicate's vanishing) prints it too.
+        let printed = card
             .statics
             .iter()
+            .chain(
+                card.replacement_effects
+                    .iter()
+                    .flat_map(copy_exception_statics),
+            )
             .any(|candidate| std::mem::discriminant(candidate) == std::mem::discriminant(&ability));
         (row, printed)
     });
@@ -3613,6 +3661,7 @@ fn every_static_and_cost_variant_reaches_the_learning_tokens() {
             {
                 exceptions.retain(|exception| {
                     !matches!(exception, CopyException::GrantStatic(granted)
+                        | CopyException::GrantStaticIfAbsent(granted)
                         if std::mem::discriminant(&**granted) == std::mem::discriminant(&ability))
                 });
             }
@@ -6816,6 +6865,41 @@ fn target_clause_fields_reach_the_learning_vocabulary() {
     }
 }
 
+/// A random pick (Getaway Barrel, Curse-Marred Demon) and a random bottom
+/// order are rules the policy reads, distinct from a chosen pick and order.
+#[test]
+fn random_selection_and_random_bottom_order_are_distinct_learning_rules() {
+    use managym::state::ability::{LibraryEnd, ObjectSelector};
+    let look = |rest| {
+        Effect::look_at_top(
+            3,
+            CardPredicate::default(),
+            0,
+            1,
+            Effect::move_to(
+                ObjectSelector::Selected,
+                managym::state::zone::ZoneType::Hand,
+            ),
+            rest,
+        )
+    };
+    assert_ne!(
+        tokens_of(&spell(vec![look(LibraryEnd::Bottom)])),
+        tokens_of(&spell(vec![look(LibraryEnd::BottomRandom)]))
+    );
+    let mut random = look(LibraryEnd::Bottom);
+    if let Effect::SelectCards { random: flag, .. } = &mut random {
+        *flag = true;
+    }
+    assert_ne!(
+        tokens_of(&spell(vec![look(LibraryEnd::Bottom)])),
+        tokens_of(&spell(vec![random]))
+    );
+    let barrel = tokens_of(&card_definition("Getaway Barrel"));
+    assert!(barrel.contains(&(TokenKind::Field, name_value("random"))));
+    assert!(barrel.contains(&(TokenKind::Variant, name_value("LibraryEnd::BottomRandom"))));
+}
+
 /// Secret of Bloodbending's scheduled/active authority is public state;
 /// the paid and unpaid durations have distinct rule tokens and tensor rows.
 #[test]
@@ -7490,6 +7574,7 @@ fn graveyard_replacements_encode_the_mover_destination_and_reveal_instruction() 
         ("Darksteel Colossus", "This", "OwnerLibrary"),
         ("Gravebane Zombie", "ThisPermanent", "OwnerLibrary"),
         ("Dryad Militant", "Matching", "Exile"),
+        ("Necrodominance", "OwnedBy", "Exile"),
     ] {
         let tokens = tokens_of(&card_definition(name));
         for variant in [
@@ -7551,6 +7636,16 @@ fn foundations_replacement_programs_identify_their_subject_and_amount() {
             ][..],
         ),
         ("Wildwood Scourge", &["EffectValue::X"][..]),
+        (
+            "Necrodominance",
+            &[
+                "StaticAbility::SkipStep",
+                "StaticAbility::SetMaxHandSize",
+                "Effect::ChooseValue",
+                "EntryChoiceKind::LifeToPay",
+                "EffectValue::ChosenNumber",
+            ][..],
+        ),
         (
             "Angel of Vitality",
             &["ReplacementEffect::ModifyLifeGain"][..],

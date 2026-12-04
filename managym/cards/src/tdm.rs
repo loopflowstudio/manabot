@@ -85,25 +85,10 @@ fn claim_territory() -> PrintedCharacteristics {
         mana_cost: Some(ManaCost::parse("{2}{G}")),
         types: CardTypes::new([CardType::Sorcery]),
         subtypes: vec!["Omen".into()],
-        // The found cards are chosen between once both are known: one enters
-        // tapped, and "the other" is whichever of them is still in the library.
         spell_effects: vec![Effect::search_library(
             basic_forest,
             EffectValue::Fixed(2),
-            vec![
-                Effect::SelectCards {
-                    may: false,
-                    distinct_names: false,
-                    from: ObjectSelector::Selected,
-                    predicate: CardPredicate::default(),
-                    max_mana_value: None,
-                    min: 1,
-                    max: EffectValue::Fixed(1),
-                    effects: vec![Effect::put_onto_battlefield(ObjectSelector::Selected, true)],
-                    if_declined: vec![],
-                },
-                Effect::return_to_hand(ObjectSelector::Selected),
-            ],
+            Effect::one_tapped_other_to_hand(),
         )],
         text_box: "Search your library for up to two basic Forest cards, reveal them, put one onto the battlefield tapped and the other into your hand, then shuffle. (Also shuffle this card.)".into(),
         ..Default::default()
