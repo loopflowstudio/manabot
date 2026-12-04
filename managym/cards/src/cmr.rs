@@ -1,9 +1,8 @@
 //! Commander Legends.
-use managym_state::ability::{CastFrom, CastWindow};
+use managym_state::ability::{CastFrom, CastWindow, TurnCount};
 use managym_state::{
     ability::{
-        Ability, Aggregate, Effect, EffectValue, HistoryTurn, ObjectSelector, PlayerSelector,
-        Scope, TriggerCondition, TurnCount,
+        Ability, Effect, EffectValue, ObjectSelector, PlayerSelector, Scope, TriggerCondition,
     },
     card::{
         CardDefinition, CardType, CardTypes, PrintedCharacteristics, ReplacementEffect,
@@ -67,12 +66,7 @@ fn volcanic_torrent() -> CardDefinition {
                 effects: vec![Effect::MayCast(CastWindow::new(CastFrom::Cascade).free())],
             }],
             spell_effects: vec![Effect::deal_damage(
-                EffectValue::TurnHistory {
-                    who: PlayerSelector::You,
-                    count: TurnCount::SpellsCast,
-                    turn: HistoryTurn::ThisTurn,
-                    aggregate: Aggregate::Sum,
-                },
+                EffectValue::this_turn_count(PlayerSelector::You, TurnCount::SpellsCast),
                 ObjectSelector::each(
                     Scope::OpponentsControl,
                     CardPredicate {

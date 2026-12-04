@@ -1,10 +1,12 @@
 //! Foundations cards, expressed in the engine's shared rules vocabulary.
+use managym_cards_shared::threshold;
 use managym_state::ability::Modes;
 use managym_state::ability::{
     Ability, Actor, Aggregate, AttackSize, CompareOp, Condition, DamageKind, DamageRecipientFilter,
     Effect, EffectValue, EntryCounters, Except, KeywordAction, LibraryEnd, ObjectProperty,
-    ObjectSelector, PaymentCost, Per, PlayWindow, PlayerSelector, Scope, TargetRelation,
-    TargetRequirement, TargetSpec, TriggerCondition, TriggerSubject, TurnCount, TurnStep,
+    ObjectSelector, PaymentCost, Per, PlayWindow, PlayerQuantity, PlayerSelector, Scope,
+    TargetRelation, TargetRequirement, TargetSpec, TriggerCondition, TriggerSubject, TurnCount,
+    TurnStep,
 };
 use managym_state::card::{
     ActivatedAbilityDefinition, ActivationRestrictions, ActivationZone, AdditionalCost,
@@ -170,16 +172,6 @@ pub(super) fn cards() -> Vec<CardDefinition> {
     ]
 }
 
-/// Threshold (ability word, CR 207.2c): "if there are seven or more cards in your
-/// graveyard", checked as the trigger would trigger and again as it
-/// resolves (CR 603.4).
-fn threshold() -> Condition {
-    Condition::GraveyardAtLeast {
-        count: 7,
-        predicate: CardPredicate::default(),
-    }
-}
-
 fn kiora_the_rising_tide() -> CardDefinition {
     let text_box = "When Kiora enters, draw two cards, then discard two cards.\nThreshold — Whenever Kiora attacks, if there are seven or more cards in your graveyard, you may create Scion of the Deep, a legendary 8/8 blue Octopus creature token.";
     CardDefinition {
@@ -269,10 +261,7 @@ fn revenge_of_the_rats() -> CardDefinition {
             // the stack and not among the creature cards (CR 702.34a).
             spell_effects: vec![Effect::CreateToken {
                 token: "token.black_rat".into(),
-                count: EffectValue::GraveyardMatching {
-                    base: 0,
-                    predicate: CardPredicate::creature(),
-                },
+                count: ObjectSelector::graveyard(Actor::You, CardPredicate::creature()).count(),
                 tapped_and_attacking: false,
                 tapped: true,
                 base_pt: None,
@@ -699,10 +688,11 @@ fn fishing_pole() -> CardDefinition {
                     subject: TriggerSubject::Attached,
                 },
                 effects: vec![Effect::If {
-                    condition: Condition::SourceCountersAtLeast {
-                        kind: CounterKind::Bait,
-                        count: 1,
-                    },
+                    condition: Condition::at_least(
+                        ObjectSelector::This
+                            .property(ObjectProperty::Counters(CounterKind::Bait), Aggregate::Sum),
+                        1,
+                    ),
                     then: vec![
                         Effect::RemoveCounters {
                             from: ObjectSelector::This,
@@ -859,10 +849,10 @@ fn blasphemous_edict() -> CardDefinition {
             types: CardTypes::new([CardType::Sorcery]),
             additional_costs: vec![AdditionalCost::AlternativeMana {
                 cost: ManaCost::parse("{B}"),
-                condition: Condition::BattlefieldAtLeast {
-                    count: 13,
-                    predicate: CardPredicate::creature(),
-                },
+                condition: Condition::at_least(
+                    ObjectSelector::each(Scope::Battlefield, CardPredicate::creature()).count(),
+                    13,
+                ),
             }],
             spell_effects: vec![Effect::each_player_sacrifices(
                 CardPredicate::creature(),
@@ -885,8 +875,8 @@ fn claws_out() -> CardDefinition {
             name: "Claws Out".into(),
             mana_cost: Some(ManaCost::parse("{3}{W}{W}")),
             types: CardTypes::new([CardType::Instant]),
-            statics: vec![StaticAbility::CostsLessPerPermanent(
-                CardPredicate::subtype("Cat"),
+            statics: vec![StaticAbility::costs_less(
+                ObjectSelector::each_you_control(CardPredicate::subtype("Cat")).count(),
             )],
             spell_effects: vec![Effect::until_end_of_turn(
                 ObjectSelector::each_you_control(CardPredicate::creature()),
@@ -1542,8 +1532,10 @@ fn ashroot_animist() -> CardDefinition {
                         Effect::until_end_of_turn(
                             ObjectSelector::Target(TargetSpec::CreatureYouControl),
                             Modification::ModifyPt {
-                                power: EffectValue::SourcePower,
-                                toughness: EffectValue::SourcePower,
+                                power: ObjectSelector::This
+                                    .property(ObjectProperty::Power, Aggregate::Sum),
+                                toughness: ObjectSelector::This
+                                    .property(ObjectProperty::Power, Aggregate::Sum),
                             },
                         ),
                     ],
@@ -2640,10 +2632,7 @@ fn billowing_shriekmass() -> CardDefinition {
             )],
             statics: vec![StaticAbility::continuous(
                 StaticScope::This,
-                Some(Condition::GraveyardAtLeast {
-                    count: 7,
-                    predicate: CardPredicate::default(),
-                }),
+                Some(threshold()),
                 vec![Modification::pump(2, 1)],
             )],
             text_box: text_box.into(),
@@ -2713,10 +2702,13 @@ fn skyknight_squire() -> CardDefinition {
             )],
             statics: vec![StaticAbility::continuous(
                 StaticScope::This,
-                Some(Condition::SourceCountersAtLeast {
-                    kind: CounterKind::PlusOnePlusOne,
-                    count: 3,
-                }),
+                Some(Condition::at_least(
+                    ObjectSelector::This.property(
+                        ObjectProperty::Counters(CounterKind::PlusOnePlusOne),
+                        Aggregate::Sum,
+                    ),
+                    3,
+                )),
                 vec![
                     Modification::AddSubtypes(vec!["Knight".into()]),
                     Modification::AddKeywords(Keywords::of(&[Keyword::Flying])),
@@ -3606,12 +3598,10 @@ fn loot_exuberant_explorer() -> CardDefinition {
                     min_select: 0,
                     max_select: 1,
                     predicate: CardPredicate::creature(),
-                    max_mana_value: Some(Box::new(EffectValue::BattlefieldMatching {
-                        predicate: CardPredicate {
-                            card_type: Some(CardType::Land),
-                            ..Default::default()
-                        },
-                    })),
+                    max_mana_value: Some(Box::new(
+                        ObjectSelector::each_you_control(CardPredicate::card_type(CardType::Land))
+                            .count(),
+                    )),
                 }],
                 ..Default::default()
             }],
@@ -3645,7 +3635,6 @@ fn tinybones_bauble_burglar() -> CardDefinition {
                     condition: Condition::compare(
                         EffectValue::Objects {
                             of: Box::new(ObjectSelector::Triggering),
-                            predicate: None,
                             in_zone: Some(ZoneType::Graveyard),
                         },
                         CompareOp::Gt,
@@ -3960,10 +3949,13 @@ fn nine_lives_familiar() -> CardDefinition {
                 condition: TriggerCondition::Dies {
                     subject: TriggerSubject::This,
                 },
-                intervening_if: Some(Condition::SourceCountersAtLeast {
-                    kind: CounterKind::Revival,
-                    count: 1,
-                }),
+                intervening_if: Some(Condition::at_least(
+                    ObjectSelector::This.property(
+                        ObjectProperty::Counters(CounterKind::Revival),
+                        Aggregate::Sum,
+                    ),
+                    1,
+                )),
                 effects: vec![Effect::at_next_end_step(
                     ObjectSelector::This,
                     vec![Effect::Move {
@@ -3977,10 +3969,13 @@ fn nine_lives_familiar() -> CardDefinition {
                         under: None,
                         with_counter: Some(EntryCounters {
                             kind: CounterKind::Revival,
-                            count: EffectValue::DeathCountersMinus {
-                                kind: CounterKind::Revival,
-                                subtract: 1,
-                            },
+                            count: ObjectSelector::This
+                                .property(
+                                    ObjectProperty::Counters(CounterKind::Revival),
+                                    Aggregate::Sum,
+                                )
+                                .minus(1)
+                                .non_negative(),
                         }),
                         add_type: None,
                         linked: None,
@@ -4359,7 +4354,9 @@ fn elenda_saint_of_dusk() -> CardDefinition {
                 StaticAbility::continuous(
                     StaticScope::This,
                     Some(Condition::compare(
-                        EffectValue::LifeAboveStarting(PlayerSelector::You),
+                        EffectValue::player(PlayerSelector::You, PlayerQuantity::LifeTotal).minus(
+                            EffectValue::player(PlayerSelector::You, PlayerQuantity::StartingLife),
+                        ),
                         CompareOp::Gt,
                         0,
                     )),
@@ -4371,7 +4368,9 @@ fn elenda_saint_of_dusk() -> CardDefinition {
                 StaticAbility::continuous(
                     StaticScope::This,
                     Some(Condition::compare(
-                        EffectValue::LifeAboveStarting(PlayerSelector::You),
+                        EffectValue::player(PlayerSelector::You, PlayerQuantity::LifeTotal).minus(
+                            EffectValue::player(PlayerSelector::You, PlayerQuantity::StartingLife),
+                        ),
                         CompareOp::Ge,
                         10,
                     )),
@@ -4552,8 +4551,9 @@ fn soul_shackled_zombie() -> CardDefinition {
                         Effect::If {
                             condition: Condition::compare(
                                 EffectValue::Objects {
-                                    of: Box::new(ObjectSelector::Moved),
-                                    predicate: Some(CardPredicate::creature()),
+                                    of: Box::new(
+                                        ObjectSelector::Moved.matching(CardPredicate::creature()),
+                                    ),
                                     in_zone: Some(ZoneType::Exile),
                                 },
                                 CompareOp::Ge,
@@ -4693,14 +4693,14 @@ fn sylvan_scavenging() -> CardDefinition {
                             1,
                         )],
                         vec![Effect::If {
-                            condition: Condition::ControlsAtLeast {
-                                count: 1,
-                                distinct_names: false,
-                                predicate: CardPredicate {
+                            condition: Condition::at_least(
+                                ObjectSelector::each_you_control(CardPredicate {
                                     min_power: Some(4),
                                     ..CardPredicate::creature()
-                                },
-                            },
+                                })
+                                .count(),
+                                1,
+                            ),
                             then: vec![Effect::create_tokens("token.raccoon_3_3_g", 1)],
                             otherwise: vec![],
                         }],
@@ -4916,11 +4916,10 @@ fn arcane_epiphany() -> CardDefinition {
             types: CardTypes::new([CardType::Instant]),
             statics: vec![StaticAbility::CostsLess {
                 amount: 1.into(),
-                condition: Some(Condition::ControlsAtLeast {
-                    count: 1,
-                    distinct_names: false,
-                    predicate: CardPredicate::subtype("Wizard"),
-                }),
+                condition: Some(Condition::at_least(
+                    ObjectSelector::each_you_control(CardPredicate::subtype("Wizard")).count(),
+                    1,
+                )),
             }],
             spell_effects: vec![Effect::draw_cards(3.into())],
             text_box: text_box.into(),
@@ -5076,9 +5075,7 @@ fn banner_of_kinship() -> CardDefinition {
                 ReplacementEffect::EntersWithCounters {
                     on: EntryScope::This,
                     kind: CounterKind::Fellowship,
-                    count: EffectValue::BattlefieldMatching {
-                        predicate: chosen.clone(),
-                    },
+                    count: ObjectSelector::each_you_control(chosen.clone()).count(),
                     condition: None,
                 },
             ],
