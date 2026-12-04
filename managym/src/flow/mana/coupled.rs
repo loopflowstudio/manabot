@@ -5,6 +5,7 @@ use crate::flow::payment::{GraveyardExile, TapPayment};
 use crate::state::card::{Keyword, Keywords, PrintedCharacteristics, StaticAbility};
 use crate::state::effect::Modification;
 use crate::state::payment::Toward;
+use crate::state::permanent::Permanent;
 use std::borrow::Cow;
 
 #[derive(Clone)]
@@ -464,6 +465,7 @@ impl<'a> CoupledPayment<'a> {
         let mut search = CoupledSearch {
             payment: self,
             output_order,
+            root: normalized_root(&self.game.state.permanents.0),
             policy: if automatic_prefix {
                 SourcePolicy::All
             } else {
@@ -520,12 +522,84 @@ fn upfront_mutates(
             .is_none()
 }
 
+/// Every failed state in one search shares the same immutable battlefield root.
+#[derive(Debug, PartialEq, Eq)]
+struct PermanentChanges {
+    len: usize,
+    removed: Vec<usize>,
+    changed: Vec<(usize, Permanent)>,
+}
+
+fn sort_ability_uses(p: &mut Permanent) {
+    p.activated_this_turn.sort_unstable();
+    p.spent_abilities.sort_unstable();
+}
+
+fn ordered_ability_uses(p: &Permanent) -> bool {
+    p.activated_this_turn.is_sorted() && p.spent_abilities.is_sorted()
+}
+
+fn normalized_root(slots: &[Option<Permanent>]) -> Cow<'_, [Option<Permanent>]> {
+    if slots.iter().flatten().all(ordered_ability_uses) {
+        return Cow::Borrowed(slots);
+    }
+    let mut sorted = slots.to_vec();
+    sorted.iter_mut().flatten().for_each(sort_ability_uses);
+    Cow::Owned(sorted)
+}
+
+impl PermanentChanges {
+    fn between(root: &[Option<Permanent>], current: &[Option<Permanent>]) -> Self {
+        let mut changes = Self {
+            len: current.len(),
+            removed: Vec::new(),
+            changed: Vec::new(),
+        };
+        for (slot, permanent) in current.iter().enumerate() {
+            let original = root.get(slot).and_then(Option::as_ref);
+            if permanent.as_ref() == original {
+                continue;
+            }
+            if let Some(p) = permanent {
+                let mut value = p.clone();
+                if !ordered_ability_uses(p) {
+                    sort_ability_uses(&mut value);
+                    if Some(&value) == original {
+                        continue;
+                    }
+                }
+                changes.changed.push((slot, value));
+            } else {
+                changes.removed.push(slot);
+            }
+        }
+        #[cfg(debug_assertions)]
+        {
+            let mut restored = root.to_vec();
+            restored.resize_with(current.len(), || None);
+            for &slot in &changes.removed {
+                restored[slot] = None;
+            }
+            for (slot, p) in &changes.changed {
+                restored[*slot] = Some(p.clone());
+            }
+            let mut full = current.to_vec();
+            for p in full.iter_mut().flatten() {
+                p.activated_this_turn.sort_unstable();
+                p.spent_abilities.sort_unstable();
+            }
+            debug_assert_eq!(restored, full);
+        }
+        changes
+    }
+}
+
 /// Between native transitions, rules can read these payment resources. Keep
 /// the continuation for equality, but hash the structural board and pool so
 /// fork ids and event order never enter the memo hash.
 #[derive(PartialEq, Eq)]
 struct CoupledMemoKey {
-    permanents: Vec<Option<crate::state::permanent::Permanent>>,
+    permanents: PermanentChanges,
     life: [i32; 2],
     history: [crate::flow::turn::PlayerTurnHistory; 2],
     arrivals: Vec<(ObjectId, bool)>,
@@ -540,6 +614,7 @@ struct CoupledMemoKey {
 
 impl CoupledMemoKey {
     fn new(
+        root: &[Option<Permanent>],
         game: &Game,
         player: PlayerId,
         obligations: &[Obligation],
@@ -560,13 +635,8 @@ impl CoupledMemoKey {
         });
         let mut arrivals = state.turn.graveyard_arrivals.clone();
         arrivals.sort_unstable();
-        let mut permanents = state.permanents.0.clone();
-        for permanent in permanents.iter_mut().flatten() {
-            permanent.activated_this_turn.sort_unstable();
-            permanent.spent_abilities.sort_unstable();
-        }
         Self {
-            permanents,
+            permanents: PermanentChanges::between(root, &state.permanents.0),
             life: [state.players[0].life, state.players[1].life],
             history: state.turn.history,
             arrivals,
@@ -583,17 +653,17 @@ impl CoupledMemoKey {
 
 impl std::hash::Hash for CoupledMemoKey {
     fn hash<H: std::hash::Hasher>(&self, hash: &mut H) {
-        self.permanents.len().hash(hash);
-        for permanent in &self.permanents {
-            if let Some(p) = permanent {
-                p.object.hash(hash);
-                p.tapped.hash(hash);
-                for counter in p.counters.iter() {
-                    counter.hash(hash);
-                }
-                p.spent_abilities.hash(hash);
-                p.activated_this_turn.hash(hash);
+        self.permanents.len.hash(hash);
+        self.permanents.removed.hash(hash);
+        for (slot, p) in &self.permanents.changed {
+            slot.hash(hash);
+            p.object.hash(hash);
+            p.tapped.hash(hash);
+            for counter in p.counters.iter() {
+                counter.hash(hash);
             }
+            p.spent_abilities.hash(hash);
+            p.activated_this_turn.hash(hash);
         }
         self.life.hash(hash);
         self.history.hash(hash);
@@ -640,6 +710,7 @@ impl ManaProducer<'_> {
 struct CoupledSearch<'a, 'game> {
     output_order: OutputOrder,
     payment: &'a CoupledPayment<'game>,
+    root: Cow<'game, [Option<Permanent>]>,
     policy: SourcePolicy,
     /// Remaining exact taps before the initial fee. Its callers may use
     /// any legal production once that fee is spent.
@@ -770,7 +841,13 @@ impl CoupledSearch<'_, '_> {
         ) {
             *game.state.suspended_decision_mut() = None;
         }
-        let key = CoupledMemoKey::new(&game, self.payment.player, obligations, self.prefix_taps);
+        let key = CoupledMemoKey::new(
+            &self.root,
+            &game,
+            self.payment.player,
+            obligations,
+            self.prefix_taps,
+        );
         if self.failed.contains(&key) {
             #[cfg(test)]
             {
@@ -1358,4 +1435,45 @@ fn complete_upfront(game: &mut Game, caller: SuspendedResolution) -> Option<()> 
 fn prepend(step: PaymentStep, mut path: Vec<PaymentStep>) -> Vec<PaymentStep> {
     path.insert(0, step);
     path
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    use crate::state::player::PlayerConfig;
+
+    #[test]
+    fn failure_keys_preserve_slot_identity_and_ignore_ability_use_order() {
+        let seat = PlayerConfig::new("payer", [("Forest".into(), 40)].into());
+        let mut game = Game::new(vec![seat.clone(), seat], 349, false);
+        game.keep_opening_hands();
+        let id = game
+            .scenario_force_battlefield(PlayerId(0), "Forest", true)
+            .unwrap();
+        let mut forest = game.state.permanents[id].clone().unwrap();
+        forest.spent_abilities = Box::new([2, 1]);
+        forest.activated_this_turn = vec![4, 3];
+
+        let original = [Some(forest.clone()), None];
+        let root = normalized_root(&original);
+        let key = |slots: &[Option<Permanent>]| PermanentChanges::between(&root, slots);
+        let unchanged = key(&original);
+        assert!(unchanged.changed.is_empty());
+        forest.spent_abilities.reverse();
+        forest.activated_this_turn.reverse();
+        assert_eq!(key(&[Some(forest.clone()), None]), unchanged);
+
+        forest.tapped = !forest.tapped;
+        let tapped = key(&[Some(forest.clone()), None]);
+        assert_ne!(tapped, unchanged);
+        let mut reordered = forest.clone();
+        reordered.spent_abilities.reverse();
+        reordered.activated_this_turn.reverse();
+        assert_eq!(key(&[Some(reordered), None]), tapped);
+        let moved = key(&[None, Some(forest.clone()), None]);
+        assert_eq!(moved.removed, [0]);
+        assert_eq!(moved.changed, [(1, forest.clone())]);
+        assert_ne!(moved, key(&[None, Some(forest.clone())]));
+        assert_ne!(moved, key(&[None, None, Some(forest)]));
+    }
 }

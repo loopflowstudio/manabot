@@ -920,8 +920,10 @@ cost or mana output. For those payments, `PaymentModel` tries activations,
 taps, Delve exiles and choices on game forks. Each fork uses its own mana pool
 and can finish with the pure solver once its remaining sources suffice. The
 search remembers failed payment states within the query. Its key includes the
-remaining obligations, board resources and continuation. Ordinary boards use
-the pure solver and its shared `PaymentCache`.
+remaining obligations, board resources and continuation. Each key stores the
+battlefield length and the slots that changed since the query began. Ability-use
+lists compare in sorted order. Ordinary boards use the pure solver and its shared
+`PaymentCache`.
 
 For Feed the Cycle under Teval, a sacrificed Food can pay one generic mana
 with delve if its card reaches the caster's graveyard. On a board with fixed
