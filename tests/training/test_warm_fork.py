@@ -235,10 +235,13 @@ def test_resume_with_default_learner_milestones_after_opt_out(
     )
     with record() as run:
         disabled = settings.model_copy(update={"checkpoint_learner": False})
-        policy = self_play(disabled, run, updates=1)
+        policy = self_play(disabled, run, updates=2)
     assert policy.is_file()
     policies = out / "policies"
     assert not list(policies.glob("*-learner.safetensors"))
+    selected = read_state(out / "state")
+    assert selected is not None and selected.record.at["updates"] == 2
+    saved, _ = read_safetensors(selected.path / "learner.safetensors")
 
     records = out / "runs/test/milestones/_training"
     config_path = records / "config.json"
@@ -246,15 +249,34 @@ def test_resume_with_default_learner_milestones_after_opt_out(
     first = json.loads(original_config)
     assert first["settings"]["checkpoint_learner"] is False
     with record(resume=True) as run:
-        self_play(settings, run, updates=2)
+        self_play(settings, run, updates=3)
 
-    assert list(policies.glob("*-learner.safetensors")) == [
-        policies / "00000002-learner.safetensors"
+    backfilled = policies / "00000002-learner.safetensors"
+    assert sorted(policies.glob("*-learner.safetensors")) == [
+        backfilled,
+        policies / "00000003-learner.safetensors",
     ]
-    resumed = json.loads((records / "attempts/1.json").read_bytes())
+    resumed = json.loads((records / "attempts/2.json").read_bytes())
     assert resumed["settings"]["checkpoint_learner"] is True
     assert resumed["learner_digest"] == first["learner_digest"]
     assert config_path.read_bytes() == original_config
+
+    expected, header = read_safetensors(backfilled)
+    _, raw_header = read_safetensors(policies / "00000002-raw.safetensors")
+    assert json.loads(header["policy"]) == raw_header
+    same_arrays({key: expected[key] for key in saved}, saved)
+    assert int(expected["adam/step"]) > 0
+
+    arm_out = tmp_path / "arm"
+    monkeypatch.setenv("ETUDE_OUT", str(arm_out))
+    with record(run="arm") as run:
+        arm = settings.model_copy(update={"pretrained": backfilled})
+        self_play(arm, run, updates=1)
+    initial, initial_header = read_safetensors(
+        arm_out / "policies/00000000-learner.safetensors"
+    )
+    same_arrays(initial, expected)
+    assert initial_header["param_steps"] == header["param_steps"]
 
 
 @pytest.mark.parametrize(
@@ -768,7 +790,10 @@ def test_learner_milestone_checks_input_contract_and_stays_out_of_policy_discove
     write_safetensors(legacy, legacy_tensors, legacy_header)
     with pytest.raises(
         ValueError,
-        match=r"missing policy record\. Start from the sibling raw policy with warmup_updates",
+        match=(
+            r"predates policy records and cannot be bound to the current catalog, "
+            r"so start from the sibling NNNNNNNN-raw\.safetensors with warmup_updates"
+        ),
     ):
         loop.fresh_iteration(
             arm.model_copy(update={"pretrained": legacy}),

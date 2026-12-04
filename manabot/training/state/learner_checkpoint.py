@@ -227,7 +227,9 @@ def read_pretrained_learner(
             raise ValueError("unsupported learner milestone format")
         if "policy" not in header:
             raise ValueError(
-                "missing policy record. Start from the sibling raw policy with warmup_updates"
+                "this milestone predates policy records and cannot be bound to the "
+                "current catalog, so start from the sibling NNNNNNNN-raw.safetensors "
+                "with warmup_updates."
             )
         model = ModelConfig.from_checkpoint(mapping.validate_json(header["model"]))
         if model != settings.model:
