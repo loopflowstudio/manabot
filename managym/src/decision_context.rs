@@ -6,7 +6,7 @@
 //! typed continuation projection is shared with tensor and text inputs; the
 //! frozen semantic observation/digest contract stays intact.
 
-use crate::state::ability::LibraryEnd;
+use crate::flow::decision_group::LibraryEnd as OrderedEnd;
 use crate::{
     agent::{
         ability_description::{cost_description, predicate_description},
@@ -717,10 +717,11 @@ impl Game {
                 Decision::ManaChoice { .. } => ("mana_color", "Choose the mana to add. The mana ability's activation costs have already committed; this does not open priority."),
                 Decision::ChooseObject { .. } => ("resolution_choice", "Choose a permanent you control for the resolving instruction (sacrifice, tap, ...), not as an announcement cost."),
                 Decision::Learn { .. } => ("learn", "Take a Lesson, discard and draw, or decline Learn. Navigation does not commit a choice."),
-                Decision::LookAndSelect { .. } => ("private_inspection", "Choose from the inspected cards using the complete legal offers."),
                 Decision::Scry { .. } => ("scry", "Choose the placement of the inspected cards."),
-                Decision::OrderLibrary { end: LibraryEnd::Bottom | LibraryEnd::BottomRandom, .. } => ("order_library_bottom", "Choose which remaining card to draw first among these cards. The whole order goes on the bottom after the final choice."),
-                Decision::OrderLibrary { end: LibraryEnd::Top, .. } => ("order_library_top", "Choose which remaining card to draw next. Earlier choices stay above later choices; the last card is placed automatically."),
+                Decision::OrderLibrary { end, .. } => match OrderedEnd::from(*end) {
+                    OrderedEnd::Bottom => ("order_library_bottom", "Choose which remaining card to draw first among these cards. The whole order goes on the bottom after the final choice."),
+                    OrderedEnd::Top => ("order_library_top", "Choose which remaining card to draw next. Earlier choices stay above later choices; the last card is placed automatically."),
+                },
                 Decision::OrderSpellCopies { recipients, next, .. } => {
                     view.copy_order = recipients[..*next].iter().filter_map(|&recipient| {
                         self.visible_reference(recipient, viewer).object?;
@@ -746,7 +747,7 @@ impl Game {
                 Decision::NameCard { .. } => ("name_card", "Choose a card name from this group of the installed naming vocabulary."),
                 Decision::Modal { .. } => ("resolution_mode", "Choose a mode for the resolving effect."),
                 Decision::Discard { .. } => ("discard", "Choose a card to discard, or decline when offered."),
-                Decision::SelectCards { inspected: true, .. } => ("private_inspection", "Choose from the library cards you looked at, or decline. Only you have seen them; a later instruction says whether a chosen card is revealed."),
+                Decision::SelectCards { from: Some(crate::flow::decision::SelectionDomain::LibraryTop(_)), .. } => ("private_inspection", "Choose from the library cards you looked at, or decline. Only you have seen them; a later instruction says whether a chosen card is revealed."),
                 Decision::SelectCards { walk: Some(_), .. } => ("each_player_chooses", "Choose from the eligible objects for yourself. Each player chooses in turn, then the resolving effect acts on every player's choices together."),
                 Decision::SelectCards { origin: crate::flow::decision::SelectionOrigin::Library, .. } => ("private_search", "Inspect the permitted library candidates. Choose a card, then finish searching when offered."),
                 Decision::SelectCards { .. } => ("select_cards", "Choose from the eligible cards, then finish selection when offered."),

@@ -24,7 +24,10 @@ from experiments import tla_trial_template
 from manabot.eval import tla_control
 from manabot.recipes import tla_trophy
 from manabot.recipes.tla_trophy_cohort import (
+    COHORTS,
+    LARGE,
     MEDIUM,
+    Preset,
     cohort,
 )
 from tests.eval.tla_trial_fixture import (
@@ -37,6 +40,7 @@ from tests.eval.tla_trial_fixture import (
     record_candidate,
     recorded_state,
     schedule,
+    trial_cohort,
     trial_records_fixture as trial_records_fixture,
     trial_state,
     trial_training,
@@ -80,6 +84,148 @@ def endpoint_deal_result(
     )
 
 
+@pytest.mark.parametrize("preset", [MEDIUM, LARGE], ids=lambda preset: preset.name)
+@pytest.mark.parametrize("comparison", ["tla-v1", "tla-v2", "full-grid"])
+def test_equal_update_endpoint_uses_the_shared_grid(
+    trial_records: Path,
+    monkeypatch: pytest.MonkeyPatch,
+    preset: Preset,
+    comparison: str,
+) -> None:
+    controls = trial_cohort(comparison, preset, monkeypatch).controls(preset)
+    target = (
+        preset.updates
+        if comparison == "full-grid"
+        else controls[0].checkpoints[-1].updates
+    )
+    run = candidate(controls[0], preset=preset)
+    state = trial_state(run, preset=preset)
+    training = trial_training(preset, seeds=(controls[0].seed,))
+    jobs = tla_control.control_evaluations(
+        state, training=training, preset=preset, version=comparison
+    )
+    prefix = f"{comparison}-{preset.name}-{NAME}"
+    matches = [
+        call.match
+        for job in family_jobs(jobs, "equal-updates", prefix=prefix)
+        if job.name.endswith(f"-u{target}")
+        for call in schedule(job, state)
+    ]
+    assert len(matches) == len(controls) * tla_control.ENDPOINT_DEALS
+    with evaluating(
+        jobs[0].tournament.environment,
+        experiment=EXPERIMENT,
+        matches=matches,
+        directory=trial_records,
+        run="shared-update",
+    ) as active:
+        for match in matches:
+            active.store(match, endpoint_deal_result((1, 1, 0, 1)))
+    rows = tla_control.endpoint_results(
+        state,
+        training=training,
+        preset=preset,
+        version=comparison,
+        family="equal-updates",
+        source=trial_records,
+    )
+    assert [row.control_pin for row in rows] == [
+        control.player(target) for control in controls
+    ]
+    (checkpoint,) = run.checkpoints.at("updates", target)
+    for row in rows:
+        assert row.candidate == checkpoint.ref
+        assert (row.missing, row.complete, row.score) == (
+            None,
+            tla_control.ENDPOINT_DEALS,
+            0.75,
+        )
+
+
+def test_running_candidate_releases_equal_time_after_passing_control_end(
+    trial_records: Path,
+) -> None:
+    control = cohort(COMPARISON).medium[0]
+    run = candidate(control, preset=MEDIUM, end=400, state="running")
+    run = replace(
+        run,
+        checkpoints=Checkpoints(
+            c.model_copy(
+                update={"at": {**c.at, "training_seconds": c.at["updates"] * 116.7}}
+            )
+            for c in run.checkpoints
+        ),
+    )
+    before = replace(run, checkpoints=Checkpoints(run.checkpoints[:2]))
+    training = trial_training(seeds=(control.seed,))
+    pending = trial_endpoints(
+        trial_records, trial_state(before), training, "equal-time"
+    )
+    assert all(row.missing == "training-in-progress" for row in pending)
+
+    state = trial_state(run)
+    jobs = tla_control.control_evaluations(
+        state, training=training, preset=MEDIUM, version=COMPARISON
+    )
+    equal_time = family_jobs(jobs, "equal-time")
+    checkpoint = run.checkpoints[-2]
+    assert checkpoint.at["updates"] == 300
+    matches = [
+        call.match
+        for job in equal_time
+        for call in schedule(job, state)
+        if call.checkpoint == checkpoint.key
+    ]
+    assert len(matches) == 2 * tla_control.ENDPOINT_DEALS
+    with evaluating(
+        jobs[0].tournament.environment,
+        experiment=EXPERIMENT,
+        matches=matches,
+        directory=trial_records,
+        run="early-time-endpoint",
+    ) as active:
+        for match in matches:
+            active.store(match, endpoint_deal_result((1, 0, 0, 1)))
+    for row in trial_endpoints(trial_records, state, training, "equal-time"):
+        assert row.candidate == checkpoint.ref
+        assert row.control_pin == row.control.player(400)
+        assert (row.missing, row.complete, row.score) == (
+            None,
+            tla_control.ENDPOINT_DEALS,
+            0.5,
+        )
+
+
+def test_equal_update_target_is_per_control(
+    trial_records: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    selected = cohort(COMPARISON)
+    first, second = selected.medium
+    short = replace(first, checkpoints=first.checkpoints[:6])
+    off_grid = replace(second, checkpoints=second.checkpoints[:1])
+    monkeypatch.setitem(
+        COHORTS, COMPARISON, replace(selected, medium=(short, off_grid))
+    )
+    run = candidate(first, preset=MEDIUM, end=400)
+    state = trial_state(run)
+    rows = trial_endpoints(
+        trial_records, state, trial_training(seeds=(first.seed,)), "equal-updates"
+    )
+    (shared, missing) = rows
+    (checkpoint,) = run.checkpoints.at("updates", 300)
+    assert (shared.candidate, shared.control_pin, shared.scheduled) == (
+        checkpoint.ref,
+        short.player(300),
+        tla_control.ENDPOINT_DEALS,
+    )
+    assert (
+        missing.candidate,
+        missing.control_pin,
+        missing.scheduled,
+        missing.missing,
+    ) == (None, None, 0, "no-final-update")
+
+
 @pytest.mark.parametrize("family", ["equal-time", "equal-updates"])
 def test_endpoint_readout_keeps_absent_and_checkpointless_seeds(
     trial_records: Path, family: tla_control.EndpointFamily
@@ -114,9 +260,9 @@ def test_endpoint_readout_scores_the_declared_verification_roster(
 ) -> None:
     first, second = cohort(COMPARISON).medium
     training = trial_training(name="verification-rc", seeds=(first.seed, 40903, 40904))
-    admitted = candidate(first, job=training.name)
+    admitted = candidate(first, job=training.name, preset=MEDIUM)
     verification = candidate(first, seed=40903, job=training.name)
-    omitted = candidate(second, job=training.name)
+    omitted = candidate(second, job=training.name, preset=MEDIUM)
     other_job = candidate(first, seed=40904)
     state = trial_state(admitted, verification, omitted, other_job)
     jobs = tla_control.control_evaluations(
@@ -174,7 +320,7 @@ def test_endpoint_readout_scores_the_declared_verification_roster(
     ]
     for row in rows[2:4]:
         assert row.candidate == checkpoint
-        assert row.control_pin == row.control.player(MEDIUM.updates)
+        assert row.control_pin == row.control.player(400)
         assert (row.scheduled, row.delivered, row.complete, row.score) == (
             4,
             4,
@@ -193,13 +339,13 @@ def test_endpoint_readout_scores_the_declared_verification_roster(
 def test_same_launch_name_requires_matching_config(trial_records: Path) -> None:
     first, _ = cohort(COMPARISON).medium
     (training,) = tla_trial_template.training_jobs()
-    intended = candidate(first)
+    intended = candidate(first, preset=MEDIUM)
     wrong = replace(intended, name=f"{intended.name}-older")
     record_candidate(
         trial_records,
         wrong,
         MEDIUM,
-        (400,),
+        (400, 800),
         config=training.config.model_copy(update={"epochs": 1}),
     )
     wrong_only = recorded_state(trial_records)
@@ -207,7 +353,7 @@ def test_same_launch_name_requires_matching_config(trial_records: Path) -> None:
     rows = trial_endpoints(trial_records, wrong_only, training, "equal-updates")
     assert all(row.missing == "no-training-line" and not row.deals for row in rows)
 
-    record_candidate(trial_records, intended, MEDIUM, (400,))
+    record_candidate(trial_records, intended, MEDIUM, (400, 800))
     records = read_all(trial_records, EXPERIMENT)
     intended_only = state_of(
         [record for record in records if record.name == intended.name],
@@ -274,50 +420,53 @@ def test_declared_smoke_config_schedules_heuristic_in_smoke_store(
     assert {c.run for job in jobs for c in job.checkpoints} == {full.name}
 
 
-def test_final_update_families_schedule_the_last_save(trial_records: Path) -> None:
+def test_endpoint_families_schedule_the_last_save_at_their_own_target(
+    trial_records: Path,
+) -> None:
     control = cohort(COMPARISON).medium[0]
-    run = candidate(control)
-    first = run.checkpoints[-1]
-    last = first.model_copy(
-        update={
-            "ordinal": first.ordinal + 1,
-            "artifact": first.artifact.model_copy(
-                update={
-                    "uri": first.artifact.uri.replace("u400", "u400-last"),
-                    "sha256": "2" * 64,
-                }
-            ),
-        }
-    )
+    run = candidate(control, preset=MEDIUM)
+    saves = []
+    for first in run.checkpoints.at("updates", 400, 800):
+        last = first.model_copy(
+            update={
+                "artifact": first.artifact.model_copy(
+                    update={
+                        "uri": first.artifact.uri.replace(
+                            ".safetensors", "-last.safetensors"
+                        ),
+                        "sha256": "2" * 64,
+                    }
+                ),
+            }
+        )
+        saves.extend((first, last))
     record_candidate(
-        trial_records,
-        replace(run, checkpoints=Checkpoints((first, last))),
-        MEDIUM,
-        (400,),
+        trial_records, replace(run, checkpoints=Checkpoints(saves)), MEDIUM, (400, 800)
     )
     state = recorded_state(trial_records)
-    assert tuple(c.key for c in state.run(run.name).checkpoints) == (
-        first.key,
-        last.key,
+    assert tuple(c.key for c in state.run(run.name).checkpoints) == tuple(
+        c.key for c in saves
     )
     jobs = tla_trial_template.eval_jobs(state)
     heuristic, top_up = family_jobs(jobs, "heuristic")
     assert heuristic.name == f"{PREFIX}-heuristic"
     assert {call.checkpoint for call in schedule(heuristic, state)} == {
-        first.key,
-        last.key,
+        c.key for c in saves
     }
     equal_updates = family_jobs(jobs, "equal-updates")
     anchors = family_jobs(jobs, "anchors")
     assert len(equal_updates) == 2 and len(anchors) == 1
-    for job in [top_up, *equal_updates, *anchors]:
-        assert {call.checkpoint for call in schedule(job, state)} == {last.key}
+    for job in [top_up, *anchors]:
+        assert {call.checkpoint for call in schedule(job, state)} == {saves[-1].key}
+    for job in equal_updates:
+        assert {call.checkpoint for call in schedule(job, state)} == {saves[1].key}
 
     (training,) = tla_trial_template.training_jobs()
     rows = trial_endpoints(trial_records, state, training, "equal-updates")
     admitted = [row for row in rows if row.seed == control.seed]
     assert all(
-        row.candidate is not None and row.candidate.key == last.key for row in admitted
+        row.candidate is not None and row.candidate.key == saves[1].key
+        for row in admitted
     )
     assert {deal.match.key for row in admitted for deal in row.deals} == {
         call.match.key for job in equal_updates for call in schedule(job, state)
@@ -444,7 +593,7 @@ def test_endpoint_readout_keeps_seed_without_equal_time_endpoint(
                 assert row.control_pin is None
             else:
                 assert row.candidate is not None
-                assert row.control_pin == row.control.player(MEDIUM.updates)
+                assert row.control_pin == row.control.player(400)
                 assert (row.missing, row.scheduled) == (None, 4)
 
 
@@ -492,7 +641,7 @@ def test_endpoint_readout_counts_complete_deals_after_same_target_continuation(
     ]
     for row in filled:
         assert (row.missing, row.scheduled) == (None, 4)
-        assert row.control_pin == row.control.player(preset.updates)
+        assert row.control_pin == row.control.player(400)
         assert row.candidate is not None
         assert row.candidate.key.endswith(f"{child.name}/checkpoints/u400.safetensors")
     left, right = trial_endpoints(trial_records, state, training, "equal-time")

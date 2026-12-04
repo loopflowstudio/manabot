@@ -1,3 +1,26 @@
+# MTG-725 open questions
+
+- **`MEDIUM` cap sizing (reversible).** Taken: `44 h / $6.00 / 8` (exact 2× of
+  `22 h / $3.00 / 4`). Alternative: `40 h / $5.50 / 6`.
+- **Equal-updates endpoint against shorter frozen cohorts (reversible).** Taken:
+  `equal_update_target` reads the highest shared update (`u400` / `u2000`).
+  Alternative: mark equal-updates missing when the control ends early.
+- **Keep `tla-v3` for the 4,000-step schedule (hard to undo once `tla-v3`
+  control pins exist).** Taken: keep the version, dated ledger amendment.
+  Alternative: bump to `tla-v4`. For `ship-review`. Note: MTG-655's 2,000-step
+  TLA+FDN champion is also titled `tla-v3` but never used the standing `settings()`.
+- **Equal-time endpoint release (changes a documented rule for future trials).**
+  Taken: read once the candidate is past the control end. Alternative: wait for
+  run end (~13 h later on L4). For `ship-review`.
+
+- **`tla-v3` cohort owner (outward).** Recommended: steer MTG-662 to also pin
+  the `tla-v3` `MEDIUM` cohort. Alternative: a separate Task. For `ship-review`.
+
+- The evaluator uses Etude’s saved checkpoint order for the last save at each
+  update, including saves on a continuation.
+- Draft publication uses `gh pr create --draft` with the installed Loopflow
+  version. Its `lf publish` command marks PRs ready.
+
 # MTG-671 open questions
 
 - **CR 601.2g/h payment order (needs a person).** The engine offers one interleaved
@@ -69,3 +92,22 @@ free slot on an existing three-slot Colab L4. The check compares scores and
 can share the GPU because it does not measure speed. Keep the probe declaration
 at its exact source revision and the review order in the Task's existing
 `scratch/tour.yaml`.
+
+## MTG-582 sync
+
+The Academy openings use main's recorded Commands, which match the VOW branch's
+Commands. The Hobbit and VOW receipts use the suffix `hob-batch-1-vow-commons`.
+The branch keeps its VOW plan and tour in `scratch/`.
+
+The MTG-582 compress pass keeps the existing JSON shapes for searches and
+library looks. It uses the Serde attributes on each selection domain. The
+VOW reading order and handoff record stay with its plan under `scratch/`.
+
+The FRA sync uses the shared benchmark advance helper and keeps both catalog
+fixtures' entries. The refreshed receipts use the suffix
+`fra-special-guests-hob-batch-1-vow-commons`.
+
+## MTG-697 sync onto `cae2b0cf2e`
+
+The Scene plan, review, questions and tour stay at the active `scratch/`
+paths. The incoming MTG-582 versions are recorded in the main commit.

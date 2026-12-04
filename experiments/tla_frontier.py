@@ -100,7 +100,6 @@ from manabot.infra.provenance import runtime_fingerprints, source_bundle_sha256
 from manabot.infra.run_settings import RunSettings
 from manabot.infra.runtime import regime_tag
 from manabot.recipes.tla_trophy_cohort import (
-    MEDIUM as MEDIUM_PRESET,
     SMALL as SMALL_PRESET,
     Preset,
 )
@@ -132,6 +131,7 @@ EXPERIMENT = Path(__file__).stem
 INPUT_COMPARISON = "mtg-609-scene-v11-small"
 MEDIUM_INPUT_COMPARISON = "mtg-609-scene-v11-medium"
 MEDIUM_INPUT_RERUN = "mtg-609-scene-v11-medium-rerun"
+MEDIUM_PRESET = Preset("medium", 400, 50, (40901, 40902), 22, Decimal("3.00"), 4)
 INPUT_COMPARISONS = {
     INPUT_COMPARISON: SMALL_PRESET,
     MEDIUM_INPUT_COMPARISON: MEDIUM_PRESET,

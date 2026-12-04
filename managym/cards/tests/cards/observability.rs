@@ -710,7 +710,7 @@ fn player_selector_witnesses() -> [PlayerSelector; 13] {
 }
 
 /// Turn-scoped state. Per-player turn history reaches each player's row.
-fn turn_fields(turn: &TurnState) -> [(&'static str, Seen); 47] {
+fn turn_fields(turn: &TurnState) -> [(&'static str, Seen); 48] {
     let TurnState {
         player_controls: _,
         active_player: _,
@@ -770,6 +770,7 @@ fn turn_fields(turn: &TurnState) -> [(&'static str, Seen); 47] {
         plus_one_counters_put_on_creatures: _,
         searched_library: _,
         noncombat_damage_taken: _,
+        combat_damage_taken: _,
         life_lost: _,
     } = history[0];
     [
@@ -858,6 +859,9 @@ fn turn_fields(turn: &TurnState) -> [(&'static str, Seen); 47] {
         ),
         (
             "history.noncombat_damage_taken", Seen::Via("player turn state"),
+        ),
+        (
+            "history.combat_damage_taken", Seen::Via("player turn state"),
         ),
         (
             "casts.previous.history", Seen::Via("preceding turn's noncombat damage in player turn state"),
@@ -985,7 +989,6 @@ fn effect_token(effect: &Effect) -> &'static str {
         Effect::SeparatePiles { .. } => "Effect::SeparatePiles",
         Effect::Proliferate => "Effect::Proliferate",
         Effect::Surveil { .. } => "Effect::Surveil",
-        Effect::LookAndSelect { .. } => "Effect::LookAndSelect",
         Effect::RevealLibraryTop => "Effect::RevealLibraryTop",
         Effect::PutTopCardsInHand { .. } => "Effect::PutTopCardsInHand",
         Effect::Learn => "Effect::Learn",
@@ -1008,7 +1011,6 @@ fn effect_token(effect: &Effect) -> &'static str {
         Effect::ShuffleGraveyardIntoLibrary => "Effect::ShuffleGraveyardIntoLibrary",
         Effect::OwnerPutsIntoLibrary { .. } => "Effect::OwnerPutsIntoLibrary",
         Effect::RevealHandDiscardChosen { .. } => "Effect::RevealHandDiscardChosen",
-        Effect::PlaceTargetInLibrary { .. } => "Effect::PlaceTargetInLibrary",
         Effect::MayOnceEachTurn { .. } => "Effect::MayOnceEachTurn",
         Effect::WhenYouDo { .. } => "Effect::WhenYouDo",
         Effect::TriggerModes(_) => "Effect::TriggerModes",
@@ -1034,7 +1036,7 @@ fn effect_token(effect: &Effect) -> &'static str {
 }
 
 /// Number of `Effect` variants named in [`effect_token`].
-const EFFECT_VARIANTS: usize = 105;
+const EFFECT_VARIANTS: usize = 103;
 
 /// One value of every `Effect` variant.
 fn effect_witnesses() -> Vec<Effect> {
@@ -1242,22 +1244,13 @@ fn effect_witnesses() -> Vec<Effect> {
         },
         Effect::Surveil { count: 1 },
         Effect::Proliferate,
-        Effect::LookAndSelect {
-            max_mana_value: None,
-            to_battlefield: true,
-            random_order: true,
-            reveal: false,
-            look: EffectValue::Fixed(3),
-            min_select: 0,
-            max_select: 1,
-            predicate: creature(),
-        },
         Effect::RevealLibraryTop,
         Effect::PutTopCardsInHand { count: 1 },
         Effect::Learn,
         Effect::choose_one(vec![draw(), vec![Effect::discard()]]),
         Effect::CounterUnlessPays {
             cost: PaymentCost::Mana(ManaCost::parse("{2}")),
+            exile: true,
         },
         Effect::TargetCreaturesDealPowerDamageToLastTarget,
         Effect::Earthbend {
@@ -1335,9 +1328,6 @@ fn effect_witnesses() -> Vec<Effect> {
                 ..Default::default()
             },
             optional: true,
-        },
-        Effect::PlaceTargetInLibrary {
-            second_from_top: true,
         },
         Effect::MayOnceEachTurn { effects: draw() },
         Effect::WhenYouDo {
@@ -4109,6 +4099,7 @@ fn guard() -> Vec<(&'static str, Vec<Encoded>)> {
         plus_one_counters_put_on_creatures => [column(PlayerTurnState, turn_state::PLUS_ONE_COUNTERS_PUT_ON_CREATURES)],
         searched_library => [column(PlayerTurnState, turn_state::SEARCHED_LIBRARY)],
         noncombat_damage_taken => [column(PlayerTurnState, turn_state::NONCOMBAT_DAMAGE_TAKEN)],
+        combat_damage_taken => [column(PlayerTurnState, turn_state::COMBAT_DAMAGE_TAKEN)],
 
         life_lost => [column(PlayerTurnState, turn_state::LIFE_LOST)],
     }));
@@ -6819,19 +6810,23 @@ fn off_battlefield_cda_power_reaches_card_tensor_and_learning_tokens() {
 
 #[test]
 fn library_order_and_any_target_are_distinct_learning_rules() {
-    let effect = |random_order| Effect::LookAndSelect {
-        max_mana_value: None,
-        random_order,
-        to_battlefield: false,
-        reveal: false,
-        look: EffectValue::Fixed(3),
-        min_select: 1,
-        max_select: 1,
-        predicate: CardPredicate::default(),
+    let effect = |rest| {
+        Effect::look_at_top(
+            3,
+            CardPredicate::default(),
+            1,
+            1,
+            Effect::put_in_hand_unrevealed(ObjectSelector::Selected),
+            rest,
+        )
     };
     assert_ne!(
-        tokens_of(&spell(vec![effect(false)])),
-        tokens_of(&spell(vec![effect(true)]))
+        tokens_of(&spell(vec![effect(
+            managym::state::ability::LibraryEnd::Bottom
+        )])),
+        tokens_of(&spell(vec![effect(
+            managym::state::ability::LibraryEnd::BottomRandom
+        )]))
     );
     let tokens = tokens_of(&card_definition("Lightning Strike"));
     assert!(tokens.contains(&(TokenKind::Structure, name_value("TargetSpec"))));

@@ -8,6 +8,7 @@ use super::{
     observation_rows::{Cell, RowWriter, Table},
 };
 
+use crate::flow::decision_group::LibraryEnd as OrderedEnd;
 use crate::state::ability::LibraryEnd;
 use serde::{Deserialize, Serialize};
 
@@ -1355,7 +1356,6 @@ pub fn decision_code(decision: &Decision) -> u8 {
         Decision::SelectCards { walk: Some(_), .. } => obligation::EACH_PLAYER_CHOOSES,
         Decision::SelectCards { .. } => 28,
         Decision::Scry { .. } => obligation::SCRY,
-        Decision::LookAndSelect { .. } => 9,
         Decision::Modal { .. } | Decision::NameCard { .. } => 10,
         Decision::Learn { .. } => 11,
         Decision::Discard { .. } => 12,
@@ -1368,14 +1368,10 @@ pub fn decision_code(decision: &Decision) -> u8 {
         Decision::Retarget { .. } => 21,
         Decision::ManifestDread { .. } => 33,
         Decision::Surveil { .. } => obligation::SURVEIL,
-        Decision::OrderLibrary {
-            end: LibraryEnd::Bottom | LibraryEnd::BottomRandom,
-            ..
-        } => obligation::ORDER_LIBRARY_BOTTOM,
-        Decision::OrderLibrary {
-            end: LibraryEnd::Top,
-            ..
-        } => obligation::ORDER_LIBRARY_TOP,
+        Decision::OrderLibrary { end, .. } => match OrderedEnd::from(*end) {
+            OrderedEnd::Bottom => obligation::ORDER_LIBRARY_BOTTOM,
+            OrderedEnd::Top => obligation::ORDER_LIBRARY_TOP,
+        },
         Decision::OrderSpellCopies { .. } => obligation::ORDER_SPELL_COPIES,
     }
 }
@@ -1780,7 +1776,6 @@ mod tests {
                 player,
                 from: None,
                 pool: vec![],
-                inspected: false,
                 candidates: vec![],
                 selected: vec![],
                 min: 0,
@@ -1796,7 +1791,6 @@ mod tests {
                 player,
                 from: None,
                 pool: vec![],
-                inspected: false,
                 candidates: vec![],
                 selected: vec![],
                 min: 0,
@@ -1848,17 +1842,6 @@ mod tests {
                 exceptions: vec![],
                 recipients: vec![],
                 next: 0,
-            },
-            Decision::LookAndSelect {
-                to_battlefield: false,
-                random_order: true,
-                reveal: false,
-                player,
-                looked: vec![],
-                predicate: predicate.clone(),
-                selected: 0,
-                min_select: 0,
-                max_select: 1,
             },
             Decision::DiscardFromRevealedHand {
                 player,
