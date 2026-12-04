@@ -332,3 +332,7 @@ rebuilt the native dev extension in 15 min 02 s, then reached the five-minute
 watchdog in `test_scene_and_v11_share_paired_tla_games` during scalar replay.
 The isolated retry also reached the watchdog during training-input hashing.
 The full integration check is deferred to CI.
+
+## Pass 11 (realign after eighth review)
+
+- `FrontierConfig` v11 + `card_frames=True`: chose a configuration error over inferring `policy_input="scene"` from the flag (headless, reversible). Inference would silently switch trunk, input and heads together.
