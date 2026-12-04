@@ -357,137 +357,124 @@ Expected result:
 - Pass 1b `c592d4035`: Stage A colocated gates; Transformer pre-Adam BF16 critic failure; eight solo GRU updates.
 - Pass 1c `a65a875bc`, `2f1316248`: float32 final critic MLP; both `w160l8` encoders pass CUDA BF16 parity and finish eight shared updates.
 - Pass 1d `ca93b4060`..`cc994277a`: Stage B and row limits. 256 rows for the `w160l8` pair and `w384l8` GRU. Measured shared pace 68.25 (GRU) / 97.01 (Transformer) active s/update. `w384l4` GRU failed warm-printing critic parity (0.002026 vs 0.002 tolerance). `w384l8` Transformer passed parity, logged six solo updates, then stalled in native collection (stack, 256-slot snapshot and u6 rolling save in R2). About USD 0.80 of USD 3.00 bench committed.
-- Pass 1e `3e8c63053` (started at `1b1ffb65f`): four u300 jobs, pinned archive and fixture-scored replay grid, exact smoke selectors, Scene-owned settings, w384l4 critic diagnostic and retained mana-planning stall filed as MTG-701. No paid run.
+- Pass 1e `3e8c63053`: four u300 jobs, pinned archive and fixture-scored replay grid, exact smoke selectors, Scene-owned settings, w384l4 critic diagnostic and retained mana-planning stall filed as MTG-701. No paid run.
 
 
-### What Pass 1 taught (realign 2026-12-04, from `scratch/concept-review.html` at `5dc6ef531`)
+### Settled by review 2 (`scratch/concept-review.html` at `1fea69640`)
 
-- The u400 Pass 2 objective does not fit its USD 12 allocation on any
-  placement we can get: 256 rows on RunPod L4 projects USD 15.22; Colab
-  refused allocation. The plan's own rule is that an unaffordable arm is
-  shortened, never run with fewer streams.
-- The experiment has no production path from training to an encoder
-  decision: `experiments/tla_scene_scale.py` declares only 8-update bench
-  stages and a smoke-tag `report()`; no u-endpoint jobs, no seating of saved
-  raw players by line/update/digest/clock, no deal-level estimate.
-- The old `tla_scene_parity` smoke's pytest selector now matches fourteen wide
-  cases and zero `w64l2` cases, so it can fail on `w384l4` before testing its
-  own model (regression on this branch).
-- The recipe copies width/heads/depth into a v11 `ModelConfig` for shape
-  validation and precision (`tla_scene_scale.py:49–64`), which records a v11
-  FFN of 1,536 beside Scene's actual 800. One attempt, two model descriptions.
-- The `w384l4` warm/cold critic gap comes from program vectors differing by
-  1.75e-5 propagating through trunk and readout; the trunk itself is
-  grad-mode-invariant. Not yet bounded at its source.
-- Native stall: locally, stream 56 of the snapshot takes ~50.5 s on
-  `DeclineChoice` at turn 33 upkeep (action 235); the other 20 suspect streams
-  replay in < 7 s. Cause (Rust function) unknown.
-- Depth contrast as proposed (`w160l4`@64 rows vs `w160l8`@256 rows) changes
-  two things; row limits alone moved eight-update game counts (2,067 vs 2,058).
+Prior review targets 2–6 are met: per-job parity selectors (one case each;
+all four launch setups passed L4 parity, worst critic delta 0.0019941 of
+0.002); Scene-only model record (FFN 800, 5,043,202 params on the GRU
+smoke); `w384l4` excluded with its block-2/`value_node` diagnosis; stream-56
+stall attributed to `CoupledPayment::plan` → recursive `CoupledSearch::visit`
+(MTG-701 owns it); u300 amendment and void Colab equal time dated in
+`213d08847`, ep1/ep2 u300 pins verified. Target 1 fails at publication: the
+documented JSON scoring command crashes on a populated store.
 
-### Decisions taken headless (for review)
+Headless decisions still standing: u300 endpoint, two seeds, USD 12 kept
+(u400 recorded as unmet); `w384l4` excluded; depth contrast `w160l4` vs
+`w160l8` at equal 256-row limits; equal time vs the Colab archives void.
 
-1. **Pass 2 endpoint u300, two seeds, both encoders, USD 12 allocation kept**
-   (review recommendation; ~USD 11.50 for two paired RunPod L4 windows incl.
-   startup). Done-when 2 and 3 read `u300` for the equal-update endpoint; the
-   original u400 objective is recorded as unmet in the report, before scoring.
-   Schedule stays 2,000 steps, 256 streams, 50-update raw milestones, 64
-   primary deals. Passed over: keep u400 and move USD 3.22 from Pass 3 (total
-   ≈ USD 23.0 of 24 with < USD 1 margin on variable game lengths, and no price
-   yet for a Transformer-selected Pass 3). Archived equal-update opponents
-   need verified u300 pins; their u400 policies stay as named strength anchors.
-2. **Equal-time vs the Colab archives is void on RunPod** (already the plan's
-   rule); within-Scene equal time uses the common eligible time all four
-   players reach with comparable occupancy, else "primary endpoint unavailable".
-3. **`w384l4` is diagnosed and excluded** from the scaling set; Done-when 1's
-   all-candidate requirement is met by the selected models plus a recorded
-   diagnosis. Passed over: requiring it to clear the gate and finish eight
-   updates (spends bench budget on an arm no pass uses; `w160l4` is the depth
-   contrast).
-4. **Depth contrast at equal row limits:** `w160l4` and `w160l8` both at 256
-   physical rows, priced before Pass 3. Passed over: each at its tested limit,
-   which would publish a configuration comparison, not depth.
+### Decision taken headless 2026-12-04, before any score (for review)
 
-### Pass 1e receipts
-
-- Scoped verifier against `1b1ffb65f` passed 236 tests with eight CUDA
-  skips in 35.178 s. The public API matched its snapshot. The package
-  boundaries passed 51 tests with one skip in 10.96 s.
-- Etude checked four jobs under USD 12.00. The old smoke and both encoder
-  selectors each resolved to one case. The local GRU smoke ran through
-  Etude training, four valid Torch CPU Command replays and report rendering.
-  The fixture scored every family and withheld a pooled result with one
-  missing leg. All four u300 archive files matched their Etude digest,
-  byte count and clock and reopened as Torch policies.
-- The w384l4 MPS BF16 probe showed a critic gap amplified at trunk block 2
-  and the BF16 `value_node` projection. Float32 at that projection
-  did not improve the local final delta. The arm stays excluded after the
-  recorded L4 failure. The shared forward math is unchanged. New CUDA
-  measurements are deferred to launch setup for the w160l8 pair.
-- The 47.44 s stream-56 replay sampled recursive coupled payment search in
-  `Game::priority_action_space`. MTG-701 owns the native fix before any
-  long wide-Transformer rental.
+**Pooled within-Scene equal time is unavailable** (40901 Transformer u0
+13.339 s before its GRU partner's writer started; immutable). The frozen
+switch bar (≥ 55%, 95% lower bound > 50%) is kept and is not relaxed. Taken
+(review's recommendation): if all four u300 runs finish, pass the five
+numerical guards and deliver a replay-complete u300 grid, **carry the
+incumbent GRU into a separately priced Pass 3**, labelled "incumbent
+retained, equal-time endpoint unavailable". A failed guard, an incomplete
+grid or an unaffordable 256-row pair stops spending. The encoder strength
+claim stays open; no Transformer switch from training progress or a single
+eligible seed. Passed over: withholding Pass 3 entirely (the prior handoff
+rule — leaves the USD 9 scaling question unanswered with no extra evidence
+to gain) and relaxing/shifting the u0 rule (would make an ineligible trial
+primary after the fact). A new synchronized two-seed comparison is a
+separate budget question, not this allocation.
 
 ### Pass 2: `w160l8` encoder pair to u300 (2 seeds), scoring
 
-- Launch receipt `8c625cf6a`: both pairs use `06dc2acf6d65` in Etude launches
-  `3e2e39e04e1a` and `e80cf52d1a1a` at USD 5.90 quoted per pair. The report
-  records placement, four passing CUDA BF16 setup gates, and the Etude 0.5.3
-  scoring commands.
-- The first seed pair breaks the frozen equal-time admission rule. Its
-  Transformer u0 is 13.339 s earlier than the GRU writer's start on the
-  same pod. This startup ordering is immutable. Preserve the u300 grid and
-  bring the equal-time rule to review before interpreting any scores or
-  choosing a Pass 3 encoder.
-- At review handoff all four attempts are still training under Etude's
-  rental deadlines. No paid endpoint or final numerical history is available.
-  Confirm the four endpoints and rental deletion. Score on Torch float32
-  locally using the commands in the report. Milestones u100 and u200 use 32
-  deals. Publish replay coverage and guards beside each score. The current
-  design withholds the Pass 3 encoder choice when equal time is ineligible.
-- Launch verification against `06dc2acf6d65`: `verify_plan` passed 218 tests
-  in 9.860 s. The focused CPU parity, recipe smokes and boundary tests
-  passed 55 tests with one skip in 29.45 s. The public API matched its
-  snapshot. The scoring grid passed both fixture tests with Etude 0.5.3 in
-  6.21 s. The JSON reader opened the live store and reported all four
-  absent lines before the launches wrote their training records.
+- Launched `8c625cf6a` on `06dc2acf6d65` (Etude `3e2e39e04e1a`,
+  `e80cf52d1a1a`, USD 5.90 quoted per pair). At 2026-12-04 08:47 UTC: GRU/T
+  40901 at u21/u18 on `rp-l4-s2`, 40902 at u10/u9 on `mtg699-rp-l4-s2`,
+  ~USD 0.17 spent. Endpoints expected several hours out.
+- **Pass 2b (next, offline, while runs train; ~45 min).** Fix the review's
+  six findings in `experiments/tla_scene_scale.py` and its fixture tests:
+  1. Scoring readout serializes (`DealScore.rate` is a Pydantic
+     `RateInterval`; `dataclasses.asdict` + `json.dumps` raises at
+     `tla_scene_scale.py:890`). Use a typed adapter; the fixture runs the
+     real command, parses stdout, asserts a numeric interval and a pending
+     result.
+  2. Eligibility reads immutable writer starts and u0 records as soon as
+     they exist (`run_placement`, line 359, currently requires a finished
+     endpoint). Results distinguish `pending` / `ineligible` /
+     `guard failed` with reasons; `wide_encoder` (lines 860–874) returns the
+     dated incumbent rule above instead of `None` on ineligible timing.
+     Fixture: one arm's u0 early → four u300 seatings kept, equal-time pool
+     suppressed, GRU carried with the label.
+  3. Scene settings admit the roster without the inherited v11 w384 model:
+     the v11 world-vocabulary check (`self_play.py:298`) applies to v11 only;
+     Scene uses its own catalog. Verify by validating the smoke's
+     `resolved_settings` + original deck source as `SelfPlay`. Historic
+     readers and public v11 config unchanged.
+  4. Smoke seatings derive from the declared jobs (`tla_scene_scale.py:177`
+     vs discovery at 243), sharing one job enumeration with the stage
+     selector; a `w384l8` GRU bench smoke seats its own u1 player.
+  5. Archive pin seated and reported from one carried `ControlRun` +
+     milestone (`tla_scene_scale.py:665`); digest/size from the seated
+     artifact, clock from the milestone; fixture checks the reported identity
+     equals the scheduled opponent.
+  6. Score output carries all-action log-ratio max/mean, unreadable games,
+     first-64 drops, configured vs measured precision and backend/device,
+     with missing readings (incl. combat saturation) labelled, separate from
+     the five numerical gates.
+  Then record the decision above in the report as a dated line before
+  scoring. Checks: the scoring/smoke fixtures, `etude check`, public API,
+  package boundaries.
+- **Pass 2c (after endpoints).** Confirm four u300 endpoints and rental
+  deletion; score on Torch float32 locally with the report's commands (u300
+  at 64 deals, u100/u200 at 32); publish replay coverage and guards.
 
-### Pass 3: `w384l8` and `w160l4` contrast (u300, Pass 2 encoder)
+### Pass 3: `w384l8` and `w160l4` contrast (u300, GRU unless guards fail)
 
-- Price `w160l4`@256 rows (and the wide Transformer only if selected and the
-  stall is resolved) under shared load before launch; train on the same
-  placement within USD 9 minus overrun. Score vs `scene-w160l8`, archived
-  `w384l8-qk`, `screen-ep2`, `native-v4`, anchor. Single-seed is exploratory.
+- Gate: Pass 2c guards and grid complete. Price `w160l4`@256 and
+  `w384l8`@256 GRU under the intended shared load before launch; train on
+  the same placement within USD 9 minus overrun; an unaffordable pair stays
+  unrun. Score vs `scene-w160l8`, archived `w384l8-qk`, `screen-ep2`,
+  `native-v4`, anchor. Single-seed is exploratory. Wide Transformer needs
+  MTG-701 first.
 
 ### Pass 4: Report, verification, cleanup
 
 - Complete the report (answer, one chart per question, deal bootstrap,
   digests, receipts, launcher costs once, guards incl. combat guard
-  unmeasured, recommendation on scale and encoder). Confirm rentals
-  terminated, run acceptance tests and `scripts/public_api.py check`, render
-  `etude report`, delete `scratch/`.
+  unmeasured, recommendation on scale and encoder with the encoder claim
+  marked open). Confirm rentals terminated, run acceptance tests and
+  `scripts/public_api.py check`, render `etude report`, delete `scratch/`.
 
 ## Review targets
 
 The next concept review passes when:
 
-1. `experiments/tla_scene_scale.py` declares the u300 `w160l8` pair (two
-   seeds) and an `eval_jobs`/`report` path that seats each saved raw player
-   by line, update, digest and clock; an offline fixture run of that grid
-   produces a 64-deal (or fixture-sized) deal-bootstrap estimate and lists
-   eligibility failures.
-2. The `tla_scene_parity` smoke selector collects exactly its `w64l2` case,
-   and a scale job's selector collects exactly its declared architecture.
-3. Training records one model description: precision/alignment and the
-   reported FFN/parameter count derive from the Scene model, not a v11
-   `ModelConfig` copy.
-4. The `w384l4` critic gap is attributed to a named stage with a test, and
-   either a precision fix passes at 0.002 (with the `w160l8` pair rechecked)
-   or the arm stays excluded with the diagnosis in the report.
-5. The stream-56 slow step is attributed to a named native function with a
-   reproduction, fixed or filed.
-6. The report records the u300 endpoint amendment and void Colab equal-time
-   before any Pass 2 score; u300 archive pins are verified.
+1. The documented JSON scoring command runs on a populated fixture store and
+   prints parseable deal-bootstrap estimates (numeric interval) and pending
+   results; the fixture invokes the command itself.
+2. Eligibility is reported from writer starts and u0 records before
+   endpoints exist, with `pending` / `ineligible` / `guard failed` reasons;
+   on the observed early-u0 shape the fixture keeps all four u300 seatings,
+   suppresses the equal-time pool and returns "incumbent retained,
+   equal-time endpoint unavailable" (GRU); the report dates this rule before
+   any score.
+3. A Scene run's recorded settings plus its original deck source validate as
+   `SelfPlay` with no v11 model in the Scene path; v11 world admission is
+   unchanged.
+4. Every job that declares a smoke has a derived seating (one enumeration
+   shared with the stage selector); a `w384l8` bench smoke seats its own u1
+   player.
+5. The seated archive pin and the reported archive identity come from one
+   object; the fixture asserts they match.
+6. Each scored player/matchup reports the promised descriptive diagnostics
+   with missing readings labelled, separate from the five gates.
 
 ## Docs written
 

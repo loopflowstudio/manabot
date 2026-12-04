@@ -126,3 +126,14 @@ The live launcher database needs SDK 0.5.3. Use it as a local scoring
 override and import the experiment before invoking its JSON readout so Etude
 can identify its training callback by module. The training dependency lock
 stays on the frozen revision.
+
+## Realign after review 2 (2026-12-04, before any score)
+
+1. **Pass 3 encoder when pooled equal time is unavailable:** chose to carry
+   the incumbent GRU into a separately priced Pass 3 if all four u300 runs
+   pass guards and deliver a replay-complete grid, labelled "incumbent
+   retained, equal-time endpoint unavailable". Passed over: withholding
+   Pass 3 (prior handoff rule) and relaxing the u0 admission rule. Frozen
+   switch bar unchanged. For ship-review.
+2. **New synchronized two-seed comparison** for an equal-time strength
+   claim: not in this allocation; a separate budget question.
