@@ -1364,8 +1364,8 @@ const _: () = {
     assert!(size_of::<GameState>() <= 4096);
     assert!(size_of::<TrackedState>() <= 4136);
     assert!(size_of::<Game>() <= 5248);
-    let cache_limit = if cfg!(debug_assertions) { 112 } else { 104 };
-    assert!(size_of::<DerivedCache>() <= cache_limit);
+    // Debug's scan count fits in the padding after the nine revisions.
+    assert!(size_of::<DerivedCache>() <= 112);
 };
 
 impl Clone for Game {

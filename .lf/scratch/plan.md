@@ -219,3 +219,12 @@ test covers the shared comparison for restricted mana.
 
 - General solver redesign for arbitrary non-Delve coupled boards.
 - `waterbend_shortfall` behavior.
+
+## QA
+
+The release build failed the `DerivedCache` size ceiling. The ninth `Revisions`
+counter makes it 112 bytes, and the ceiling is now 112 in both profiles. Debug
+replays at HEAD match the pass-3 fingerprints. A 600-game release sweep over
+seeds 5000–5099 had a worst step of 1.8 s on a Teval-centric deck. Main timed
+out after a step longer than 76 s. Unpayable spells on Teval boards still run
+the whole coupled search: see `.lf/scratch/qa.page.html`, "Still wrong".
