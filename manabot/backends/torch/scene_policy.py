@@ -149,6 +149,9 @@ class SceneBlock(nn.Module):
         else:
             attention = attend_jagged(q, k, v, offsets, max(lengths))
         nodes = nodes + self.output(attention[..., :head_width].reshape_as(nodes))
+        return self.update_nodes(nodes, edges)
+
+    def update_nodes(self, nodes: Tensor, edges: Edges) -> Tensor:
         state = self.message_norm(nodes)
         message = F.gelu(
             self.source(state[edges.source])

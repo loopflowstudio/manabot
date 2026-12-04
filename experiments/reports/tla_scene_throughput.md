@@ -643,6 +643,15 @@ ETUDE_HOME="$(mktemp -d)" uv run etude train experiments/tla_scene_timing.py \
   --config '{"device":"cpu","compare_compile":true}'
 ```
 
+December 4, 2026 follow-up. The rerun keeps the six paired workloads,
+seed 60906, and two block orders. The new Etude address is
+`tla_scene_throughput/timing-compile-bf16@60906`. Use `rtol=0.02` and
+`atol=0.01` for compiled-versus-eager CUDA BF16 gradients to allow the
+observed one-ULP rounding difference. CPU float32 still uses `1e-6`.
+The CUDA BF16 forward and independent on-policy gates keep the `0.002`
+absolute bound before and after fused Adam. The USD 6.06 single-attempt cap
+covers the two-hour maximum plus startup within the USD 18 study cap.
+
 ### Chunked Scene GRU backward
 
 Exploratory. Can 64-step packed GRU chunks reduce warm active milliseconds

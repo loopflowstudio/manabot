@@ -2,6 +2,7 @@
 
 from collections.abc import Iterator
 from contextlib import ExitStack, contextmanager
+from copy import deepcopy
 from dataclasses import replace
 from functools import partial
 from hashlib import sha256
@@ -18,7 +19,7 @@ import torch
 
 from experiments import tla_frontier, tla_scene_timing
 import manabot.backends.torch as torch_backend
-from manabot.backends.torch import learner as torch_learner
+from manabot.backends.torch import learner as torch_learner, scene_policy
 from manabot.backends.torch.arrays import array_fields, on_device
 from manabot.backends.torch.checkpoint import TorchBackend
 from manabot.backends.torch.collection import CollectionSession
@@ -30,6 +31,7 @@ from manabot.env.failures import CaptureScope, RecordedVectorEnv, capture_scope
 from manabot.env.match import Match, Reward
 from manabot.infra.config import RewardConfig
 from manabot.infra.profiler import Profiler
+from manabot.policy.checkpoint import read_metadata, read_safetensors
 from manabot.recipes.builders import gray_ogre_self_play
 from manabot.scene import rows as scene_rows
 from manabot.scene.config import SceneConfig
@@ -214,6 +216,160 @@ def test_train_mode_collection_and_learner_agree_before_and_after_update(
                 )
                 learner.step(loss, 1.0)
                 assert not torch.equal(original, model.words.weight)
+
+
+@pytest.mark.parametrize("size", tla_frontier.SIZES)
+@pytest.mark.parametrize(
+    ("device", "precision", "compiler", "atol"),
+    [
+        ("cpu", "float32", "aot_eager", 1e-6),
+        pytest.param(
+            "cuda",
+            "bf16",
+            "inductor",
+            2e-3,
+            marks=pytest.mark.skipif(
+                not torch.cuda.is_available(), reason="requires CUDA"
+            ),
+        ),
+    ],
+)
+def test_compiled_scene_block_matches_train_mode_and_checkpoints(
+    size: tla_frontier.SizeLabel,
+    device: str,
+    precision: Precision,
+    compiler: str,
+    atol: float,
+    tmp_path: Path,
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    backend = TorchBackend()
+    if device == "cpu":
+        monkeypatch.setattr(torch_learner, "_use_fused_adam", lambda *_: True)
+    warm, rows = _parity_rows()
+
+    with backend.runtime.scoped(1, precision, device):
+        eager = _parity_policy(size).to(device).train()
+        space = eager.observation_space
+        compiled = deepcopy(eager)
+        original_path = tmp_path / "eager.safetensors"
+        updated_path = tmp_path / "compiled.safetensors"
+        backend.save_policy(eager, space, original_path, player_configs=None)
+        learner = Learner(
+            compiled, device, minibatch_rows=16, execution_rows=16, precision=precision
+        )
+        assert learner.optimizer.param_groups[0]["fused"]
+        session = CollectionSession(device=device, seed=609, precision=precision)
+        prepared = on_device(compiled.prepare_admitted(rows), device)
+        with tla_scene_timing.compile_scene_blocks(compiler):
+            update_nodes = scene_policy.SceneBlock.update_nodes
+        dispatch: set[bool] = set()
+
+        def record_call(
+            block: scene_policy.SceneBlock,
+            nodes: torch.Tensor,
+            edges: scene_policy.Edges,
+        ) -> torch.Tensor:
+            dispatch.add(torch.is_grad_enabled())
+            return update_nodes(block, nodes, edges)
+
+        def scores(agent: ScenePolicy) -> tuple[torch.Tensor, torch.Tensor]:
+            with learner.forward_precision():
+                logits, values = agent.forward_distribution(prepared)
+            return policy_logs(
+                logits.float(), prepared.legal, check_numerics=True
+            ), values.float()
+
+        def loss(logs: torch.Tensor, values: torch.Tensor) -> torch.Tensor:
+            legal = logs.masked_fill(~prepared.legal, 0)
+            return values.square().mean() + legal.square().sum() / len(rows)
+
+        prior_graphs = tla_scene_timing.compilation_metrics()["compile/graphs"]
+        for step in range(2):
+            eager.load_state_dict(compiled.state_dict(), strict=True)
+            expected_logs, expected_values = scores(eager)
+            with patch.object(scene_policy.SceneBlock, "update_nodes", record_call):
+                if step == 0:
+                    restored, _ = backend.load_policy(original_path)
+                    assert isinstance(restored, ScenePolicy)
+                    load_scores = scores(restored.to(device).train())
+                    torch.testing.assert_close(
+                        load_scores, (expected_logs, expected_values), atol=atol, rtol=0
+                    )
+                with session.scope(compiled) as collection:
+                    collection.sample(warm, Profiler())
+                    sampled = collection.sample(rows, Profiler())
+                logs, values = scores(compiled)
+                torch.testing.assert_close(logs, expected_logs, atol=atol, rtol=0)
+                torch.testing.assert_close(values, expected_values, atol=atol, rtol=0)
+                legal = prepared.legal.cpu()
+                torch.testing.assert_close(
+                    logs.detach().cpu()[legal],
+                    torch.from_numpy(sampled.log_probabilities)[legal],
+                    atol=atol,
+                    rtol=0,
+                )
+                torch.testing.assert_close(
+                    values[:, 0].detach().cpu(),
+                    torch.from_numpy(sampled.values),
+                    atol=atol,
+                    rtol=0,
+                )
+                eager_grads = torch.autograd.grad(
+                    loss(expected_logs, expected_values),
+                    tuple(eager.parameters()),
+                    allow_unused=True,
+                )
+                compiled_grads = torch.autograd.grad(
+                    loss(logs, values), tuple(compiled.parameters()), allow_unused=True
+                )
+                max_gradient_error = max(
+                    (candidate - reference).abs().max().item()
+                    for candidate, reference in zip(
+                        compiled_grads, eager_grads, strict=True
+                    )
+                    if candidate is not None and reference is not None
+                )
+                print(
+                    f"{size} {device}, Adam steps {step}: max log-prob error "
+                    f"{(logs[prepared.legal] - expected_logs[prepared.legal]).abs().max().item():.8g}, "
+                    f"max value error {(values - expected_values).abs().max().item():.8g}, "
+                    f"max gradient error {max_gradient_error:.8g}"
+                )
+                torch.testing.assert_close(
+                    compiled_grads,
+                    eager_grads,
+                    atol=1e-2 if device == "cuda" else atol,
+                    rtol=2e-2 if device == "cuda" else 0,
+                )
+                if step == 0:
+                    logs, values = scores(compiled)
+                    learner.step(loss(logs, values), 1.0)
+                    assert not torch.equal(eager.words.weight, compiled.words.weight)
+                    backend.save_policy(
+                        compiled, space, updated_path, player_configs=None
+                    )
+        assert dispatch == {True, False}
+        assert tla_scene_timing.compilation_metrics()["compile/graphs"] > prior_graphs
+        assert (
+            read_safetensors(original_path)[0].keys()
+            == read_safetensors(updated_path)[0].keys()
+        )
+        assert (
+            read_metadata(original_path)["architecture"]
+            == read_metadata(updated_path)["architecture"]
+        )
+        reopened, _ = backend.load_policy(updated_path)
+        assert isinstance(reopened, ScenePolicy)
+        torch.testing.assert_close(
+            reopened.state_dict(), eager.cpu().state_dict(), atol=0, rtol=0
+        )
+        torch.testing.assert_close(
+            scores(reopened.to(device).train()),
+            scores(eager.to(device)),
+            atol=atol,
+            rtol=0,
+        )
 
 
 @contextmanager

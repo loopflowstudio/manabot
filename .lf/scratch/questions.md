@@ -212,3 +212,11 @@ only the compiled CUDA BF16 gradient tolerance.
 
 Keep the card coverage plan and review at `.lf/scratch/` and the Scene plan
 and review at `scratch/`. The shared questions retain both Tasks' notes.
+
+
+## MTG-697 Blackwell compile rerun
+
+Use a fresh Etude job address with the original seed because the first
+attempt at that seed already owns its run address. Recover the compiler
+region and paired order on the current engine and preparer. Preserve the
+current ordinary on-policy fixture and use it in the worker setup.
