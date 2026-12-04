@@ -482,6 +482,14 @@ the learner at both widths. A larger difference with fixed vectors
 refutes that prediction. The job is capped at USD 1.50 on one L4 slot
 and produces no throughput estimate.
 
+On Colab L4 at `54409a2f9cdb`, the cached Island printing differed from
+joint encoding by 1.30e-5 at w64l2 and 1.32e-5 at w160l8. Supplying
+joint vectors removed the score differences. The first block's BF16 QKV
+projection amplified the printing difference to 0.0078125 at each width.
+The repair probe compares the packed GRU with TF32 enabled and disabled
+on identical token inputs. It then applies the original gate to a
+candidate that uses full recurrent precision for CUDA printing programs.
+
 ### Scene block compilation
 
 Exploratory. Can Torch Inductor cut warm active milliseconds per collected

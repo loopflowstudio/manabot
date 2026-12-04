@@ -6,6 +6,7 @@ offered edges and the critic reads the board, viewer, and turn.
 """
 
 from collections.abc import Sequence
+from contextlib import nullcontext
 from typing import NamedTuple, overload
 
 import numpy as np
@@ -341,7 +342,24 @@ class ScenePolicy(nn.Module):
                 self.config.encoder,
             )
         table = printed.programs
-        programs = self.pool_programs(table, self.encode_program_tokens(table))
+        # A cached printing can enter the GRU alone or next to other programs.
+        # Use full recurrent precision across those different cuDNN batch shapes.
+        precision = (
+            torch.backends.cudnn.flags(
+                enabled=None,
+                benchmark=None,
+                benchmark_limit=None,
+                deterministic=None,
+                allow_tf32=False,
+                fp32_precision=None,
+                depthwise_kernel=None,
+            )
+            if self.device_type == "cuda" and table.gru_gather is not None
+            else nullcontext()
+        )
+        with precision:
+            states = self.encode_program_tokens(table)
+        programs = self.pool_programs(table, states)
         cards = programs.new_zeros((len(definitions), self.config.width))
         return cards.index_add(0, printed.card, programs[printed.text])
 

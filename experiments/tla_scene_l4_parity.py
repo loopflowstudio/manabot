@@ -45,7 +45,9 @@ def train(config: ParityConfig) -> None:
             text=True,
             timeout=120,
         )
-        receipt = f"{hardware}, Torch {torch.__version__}\n{result.stdout}{result.stderr}"
+        receipt = (
+            f"{hardware}, Torch {torch.__version__}\n{result.stdout}{result.stderr}"
+        )
         print(receipt, flush=True)
         (run.out / "bf16-parity.txt").write_text(receipt)
         result.check_returncode()
@@ -55,7 +57,7 @@ def train(config: ParityConfig) -> None:
 def training_jobs(revision: str = "HEAD") -> list[TrainingJob[ParityConfig]]:
     return [
         TrainingJob(
-            name="bf16-attribution",
+            name="bf16-ieee-printings",
             train=train,
             config=ParityConfig(),
             smoke=ParityConfig(cuda=False),

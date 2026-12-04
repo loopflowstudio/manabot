@@ -23,6 +23,7 @@ from manabot.backends.torch.arrays import array_fields, on_device
 from manabot.backends.torch.checkpoint import TorchBackend
 from manabot.backends.torch.collection import CollectionSession
 from manabot.backends.torch.learner import Learner
+from manabot.backends.torch.packed_gru import packed_gru
 from manabot.backends.torch.rl import policy_logs
 from manabot.backends.torch.rollout import AdmittedRollout
 from manabot.backends.torch.scene_policy import ScenePolicy
@@ -33,7 +34,7 @@ from manabot.infra.profiler import Profiler
 from manabot.recipes.builders import gray_ogre_self_play
 from manabot.scene import rows as scene_rows
 from manabot.scene.config import SceneConfig
-from manabot.scene.input import PreparedScene
+from manabot.scene.input import PreparedScene, ProgramTable
 from manabot.scene.rows import PackedScenes, SceneRows, SceneSpace
 from manabot.training.learning import DampedPolicyLearning, Precision
 from manabot.training.loops.self_play import CLOCKS, SelfPlay, root_match, self_play
@@ -250,6 +251,44 @@ def _parity_trace(
     return trace
 
 
+def _printing_gru_errors(
+    model: ScenePolicy,
+    warm: ProgramTable[torch.Tensor],
+    joint: ProgramTable[torch.Tensor],
+) -> None:
+    gru = model.gru
+    assert gru is not None
+    assert warm.gru_gather is not None and joint.gru_gather is not None
+    warm_tokens, joint_tokens = (
+        model.words(table.words) + model.number(table.numbers.unsqueeze(-1))
+        for table in (warm, joint)
+    )
+    count = len(warm_tokens)
+    torch.testing.assert_close(warm_tokens, joint_tokens[:count], atol=0, rtol=0)
+    for allow_tf32 in (True, False):
+        with torch.backends.cudnn.flags(
+            enabled=None,
+            benchmark=None,
+            benchmark_limit=None,
+            deterministic=None,
+            allow_tf32=allow_tf32,
+            fp32_precision=None,
+            depthwise_kernel=None,
+        ):
+            warm_states, joint_states = (
+                tokens.index_copy(0, gather, packed_gru(gru, tokens[gather], sizes)[0])
+                for tokens, gather, sizes in (
+                    (warm_tokens, warm.gru_gather, warm.gru_sizes),
+                    (joint_tokens, joint.gru_gather, joint.gru_sizes),
+                )
+            )
+        print(
+            f"cuDNN TF32 {allow_tf32}: max printing token input error 0, "
+            f"max packed GRU state error "
+            f"{(warm_states - joint_states[:count]).abs().max().item():.8g}"
+        )
+
+
 @pytest.mark.parametrize("size", tla_frontier.SIZES)
 @pytest.mark.parametrize(
     ("device", "precision", "atol"),
@@ -290,6 +329,13 @@ def test_scene_critic_attribution(
         table = admitted.programs
         assert table.card_batch is not None
         definitions = table.card_definitions
+        if device == "cuda":
+            warm_table = on_device(model.prepare_admitted(warm), device).programs
+            assert warm_table.card_batch is not None
+            with torch.no_grad(), learner.forward_precision():
+                _printing_gru_errors(
+                    model, warm_table.card_batch.programs, table.card_batch.programs
+                )
         with learner.forward_precision():
             joint = model.encode_printings(definitions, table.card_batch)
         assert model.training and joint.requires_grad
