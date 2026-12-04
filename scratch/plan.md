@@ -14,7 +14,10 @@ so recipes inherit it, including local training and the TLA trophy smoke.
   `fresh_iteration`. The setting leaves training and `learner_digest` unchanged.
 - A run whose first attempt omitted the setting or recorded false resumes
   under the default. It retains its initial config, records true in the new
-  attempt and writes learner files at subsequent milestones.
+  attempt and writes learner files at subsequent milestones. A resume on the
+  checkpoint grid also fills in a missing learner file at the starting
+  update. Existing learner files include milestones written before the default
+  changed by runs that opted in.
 - A fork from a retained milestone inherits the parent's weights and Adam
   steps. Passing the learner inside a rolling save to `SelfPlay.pretrained`
   directs the caller to the milestone file.
@@ -29,8 +32,9 @@ catalog reader already distinguishes them by checkpoint kind.
 
 Keep the disk opt-out. The local recipe adds about 14 MB per positive
 milestone (7 MB at update 0), just under one 15.5 MB policy file. At `w384l8`, the initial file is about 125 MB and each positive
-milestone about 250 MB. The PR should report approximately 2.1 GB of extra
-uploads per MEDIUM run and 5.1 GB per LARGE run.
+milestone about 250 MB. Estimated extra uploads from file size and checkpoint
+cadence are 2.1 GB per MEDIUM run and 5.1 GB per LARGE run. Laptop QA measured
+the local recipe's files.
 
 Use the existing atomic milestone writer, digest exclusions and resume
 admission. Keep the learner format, public API, trophy configuration and

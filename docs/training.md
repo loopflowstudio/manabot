@@ -871,8 +871,10 @@ omits lookup buffers and is smaller than a policy file in the local recipe.
 At `w384l8`, each positive milestone takes about 250 MB (about 2.1 GB per
 MEDIUM run or 5.1 GB per LARGE run in total). The setting affects only
 exports. An older run without learner milestones can resume with the default.
-It writes a learner file at the milestone it resumes from, if it has none,
-and at every later milestone, with the same `learner_digest`.
+It fills in a missing learner file when resuming on the checkpoint grid and
+writes learner files at later milestones. Older milestones with a learner file
+from an explicit opt-in are already available for forks. The `learner_digest`
+stays the same.
 
 For a local fork, pass the milestone path directly to `SelfPlay.pretrained`.
 For a shipped Etude run, declare the same input on each arm's training job
