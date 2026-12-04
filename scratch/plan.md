@@ -328,3 +328,5 @@ and the MLX attention-off fixture sets `attention_qk_norm=False`; the five files
 alone hit its 240 s deadline again at load average ~30 (it printed its score before the
 deadline); deferred to CI rather than raising the deadline. PR #738 is still open, so the
 compiled-evaluation bit (item 5) waits for whichever PR lands second.
+
+**Decision pass 1 (after pass 7) — advance.** Pass 7 set out to gate bf16 gradients, wire the compiled bit if trivial, then deliver. The error-norm gate landed (`7aaf24010`) and was checked against clean (worst 0.090 < 0.15) and injected-bug runs (0.8 gradient scale fails 26 of 45 minibatches); `tests/training/test_update_backends.py` passes (16 in 54.5 s). PR #738 is still open, so the compiled-evaluation bit stays with whichever PR lands second. No profile names another local bottleneck. Deferred: matched CUDA training updates, recipe-size MLX, paired-seed strength, and the narrow bf16 gradient margin (questions.md).
