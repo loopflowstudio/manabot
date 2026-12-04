@@ -80,39 +80,30 @@ Review `31eaa5ed2` (page `scratch/concept-review.html`) met all three R17
 targets: ledger integrated and extension rebuilt, champion vocabulary binds,
 pinned pilot / mixed replay / public contract pass.
 
-## R18 disclosed unseen counts: reviewed (`6dd033cf3`)
+## R18/R19 disclosed unseen counts: settled
 
-R18 (`0c7c21c64`) kept the readers separate. A Telepathy cast with open
-decklists disproved the proposed behavior-preserving move to one tally in
-`VisibleObjects`. Before the cast both readers give Island/Telepathy 20/20.
-After resolution the v11 unseen column still gives 20/20, which is 40 total
-(`agent/observation.rs:1487-1502`: physical candidates including the hand,
-minus `known_hand`, which Telepathy leaves empty). Scene gives 15/18
-(`scene/objects.rs:77-103`), excluding the seven exact visible hand cards.
-Restoring the resolved position reproduces both results.
-[Reproduction](questions.md#r18-verification)
+R18 (`0c7c21c64`, review `6dd033cf3`) showed one shared tally cannot serve both
+readers: after Telepathy resolves with open decklists, v11's published
+`unseen_counts` stays Island/Telepathy 20/20 (`agent/observation.rs:1487-1502`
+discounts only remembered hand minima), while Scene's pool gives 15/18
+(`scene/objects.rs:77-103`, excluding the seven exact visible hand cards).
+**Choice A, for ship-review:** keep both readings and lock each with a test.
+B (versioned change to the published count) was passed over: it needs a
+compatibility decision for saved v11 policies and serialized-field consumers.
+R19 (`0e174f492`) is that test
+(`tests/model/test_scene_multiplicity.py::test_telepathy_reduces_scene_pool_and_preserves_v11_unseen_counts`):
+it asserts 20/20 for both before the cast and 20/20 (v11) vs 15/18 (Scene) after,
+so it fails if either reading changes. Shared evidence (disclosure, Bushwhack
+94, Manifest Dread 55, Bloodbending 29, pilot, hidden-world sampling) passed
+unchanged. [Checks](questions.md#r19-verification).
 
-Review findings:
-- **Single-tally target withdrawn.** Choosing either result for both readers
-  changes a policy input. A family flag in `VisibleObjects` would make the engine
-  choose a policy reading.
-- **Shared evidence preserved.** Disclosure, empty searches (Bushwhack: 94),
-  pool order, concealed manifests (Manifest Dread: 55) and hand minima
-  (Bloodbending: 29) match the prior output.
-- **Count contracts (Fix here, choice A, recommended; for review).** Keep both
-  readings and lock each down with a committed test. Scene counts copies whose
-  location is still unknown. v11 keeps the published `unseen_counts` meaning,
-  so existing checkpoints receive unchanged values. B, a versioned change to
-  the published count, was not chosen because it needs a compatibility decision
-  about saved policies and serialized-field consumers.
+## Review targets
 
-## R19 Telepathy regression
-
-R19 (`0e174f492`) verifies both count contracts in one open-deck game before and
-after Telepathy reveals the opposing hand. [Checks](questions.md#r19-verification).
-
-v11 stays the frontier default. CUDA timing of the batched scorer and an
-equal-time training comparison remain deferred.
+All R18 targets are met or withdrawn (single tally withdrawn; shared evidence
+preserved; committed cross-reader test in R19). No open target. v11 stays the
+frontier default. Next: compress, pr-publish, ship-review. Ship-review decides
+choice A above, the `HybridAnnouncement` split question (F2), and the
+`File Task` items under Deferred findings.
 
 ## Outcome
 
