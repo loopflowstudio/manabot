@@ -1231,7 +1231,6 @@ impl VectorEnv {
 
     fn validate_step(&self, actions: &[i64], active: Option<&[bool]>) -> Result<(), AgentError> {
         self.validate_actions_len(actions.len())?;
-        self.validate_ready_for_step()?;
         if let Some(mask) = active {
             self.validate_actions_len(mask.len())?;
         }
