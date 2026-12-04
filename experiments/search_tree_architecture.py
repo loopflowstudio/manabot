@@ -506,7 +506,7 @@ def eval_jobs(state: ExperimentState) -> list[EvalJob]:
             setup=machine_setup(" --extra artifacts --extra evaluation --extra mlx"),
             extras=("artifacts", "evaluation", "mlx"),
             max_hours=8,
-            max_usd=Decimal("15"),
+            max_usd=max(Decimal(0), Decimal(15) - state.committed_usd),
             max_attempts=1,
         )
     ]
