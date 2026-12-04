@@ -306,8 +306,11 @@ def test_scene_and_v11_share_paired_tla_games(
     space = SceneSpace.from_config(settings.observation)
     resume_setup(inputs, inputs, space)
     vocabulary = program_vocabulary()
-    printing, *other_printings = vocabulary.printed
-    changed = replace(vocabulary, printed=(printing * 2, *other_printings))
+    catalog = vocabulary.catalog
+    printing, *other_printings = catalog.printed
+    changed = replace(
+        vocabulary, catalog=replace(catalog, printed=(printing * 2, *other_printings))
+    )
     with pytest.raises(ValueError, match="resumed Scene architecture or input"):
         resume_setup(
             inputs,

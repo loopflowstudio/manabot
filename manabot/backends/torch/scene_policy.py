@@ -184,7 +184,7 @@ class ScenePolicy(nn.Module):
         self.world_binding: dict | None = None
         self.value_semantic = "signed_outcome"
         self.vocabulary = program_vocabulary(card_frames)
-        self.words = nn.Embedding(len(self.vocabulary.words), width)
+        self.words = nn.Embedding(len(self.vocabulary.catalog.words), width)
         self.number = nn.Linear(1, width, bias=False)
         self.gru = (
             None if encoder == "transformer" else nn.GRU(width, width, batch_first=True)
@@ -339,7 +339,7 @@ class ScenePolicy(nn.Module):
             device = self.words.weight.device
             printed = prepare_card_batch(
                 definitions,
-                self.vocabulary,
+                self.vocabulary.catalog,
                 lambda array: from_numpy(array, device),
                 self.config.encoder,
             )

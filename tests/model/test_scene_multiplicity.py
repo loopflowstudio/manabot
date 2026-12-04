@@ -185,7 +185,7 @@ def test_native_stacks_expand_to_same_logits_value_and_gradients(
     ]
     assert all(grad.count_nonzero() for grad in grads[0])
     if source == "battlefield":
-        cycle_marker = policy.vocabulary.words[TOKEN_KINDS["definition_ref"], 0]
+        cycle_marker = policy.vocabulary.catalog.words[TOKEN_KINDS["definition_ref"], 0]
         assert grads[0][-1][cycle_marker].count_nonzero()
     torch.testing.assert_close(*grads, atol=4e-6, rtol=1e-4)
 

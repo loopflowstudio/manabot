@@ -42,12 +42,11 @@ class BoundProgram(NamedTuple):
 
 
 @dataclass(frozen=True)
-class Vocabulary:
+class ProgramCatalog:
+    """The installed word rows and printing programs shared by all Scene layouts."""
+
     words: dict[Word, int]
     printed: tuple[tuple[Program, ...], ...]
-    column_kinds: dict[Word, tuple[ColumnKind, ...]]
-    columns: dict[Word, tuple[ColumnReading, ...]]
-    card_frames: bool = False
 
     @cached_property
     def card_bank(self) -> tuple[tuple[Program, ...], ...]:
@@ -128,6 +127,14 @@ class Vocabulary:
             numbers.append(value if numeric else 0)
         return BoundProgram(tuple(words), tuple(numbers))
 
+
+@dataclass(frozen=True)
+class Vocabulary:
+    catalog: ProgramCatalog
+    column_kinds: dict[Word, tuple[ColumnKind, ...]]
+    columns: dict[Word, tuple[ColumnReading, ...]]
+    card_frames: bool
+
     @cached_property
     def viewer_column(self) -> tuple[Word, int]:
         return next(
@@ -139,7 +146,7 @@ class Vocabulary:
 
 
 @cache
-def program_catalog() -> tuple[dict[Word, int], tuple[tuple[Program, ...], ...]]:
+def program_catalog() -> ProgramCatalog:
     catalog = managym.catalog_tokens()
     tokens = tuple(zip(catalog["token_kind"], catalog["token_value"], strict=True))
     words = set(tokens)
@@ -157,7 +164,7 @@ def program_catalog() -> tuple[dict[Word, int], tuple[tuple[Program, ...], ...]]
     abilities = spans(catalog["program_offsets"])
     offsets = catalog["definition_program_offsets"]
     abilities_by_card = catalog["definition_program_rows"]
-    return (
+    return ProgramCatalog(
         {word: row for row, word in enumerate(sorted(categories))},
         tuple(
             (
@@ -174,14 +181,12 @@ def program_catalog() -> tuple[dict[Word, int], tuple[tuple[Program, ...], ...]]
 
 @cache
 def program_vocabulary(card_frames: bool = False) -> Vocabulary:
-    words, card_bank = program_catalog()
     columns = {
         kind: tuple(ColumnKind(*field) for field in fields)
         for kind, fields in _Scene.columns(card_frames)
     }
     return Vocabulary(
-        words,
-        card_bank,
+        program_catalog(),
         columns,
         {kind: tuple(map(kind_reading, fields)) for kind, fields in columns.items()},
         card_frames,
@@ -219,9 +224,9 @@ class CardBatch[A](NamedTuple):
 class ProgramRanges:
     """A reference identifies one range of one content-interned program."""
 
-    def __init__(self, encoder: Encoder, vocabulary: Vocabulary) -> None:
+    def __init__(self, encoder: Encoder, catalog: ProgramCatalog) -> None:
         self.encoder = encoder
-        self.vocabulary = vocabulary
+        self.catalog = catalog
         self.programs: dict[Program, int] = {}
         self.ranges: dict[tuple[int, int, int], int] = {}
         self.cards: dict[int, int] = {}
@@ -257,7 +262,7 @@ class ProgramRanges:
             expanded: list[Word] = []
             offsets = [0]
             for word in text:
-                expanded.extend(self.vocabulary.expand_word(word))
+                expanded.extend(self.catalog.expand_word(word))
                 offsets.append(len(expanded))
             self.expansions[text] = (tuple(expanded), offsets)
         if text in self.expansions:
@@ -286,12 +291,12 @@ class ProgramRanges:
         groups: dict[int, list[range]] = {}
         long_tokens: list[int] = []
         lengths: list[int] = []
-        printed = self.vocabulary.bound_printed
+        printed = self.catalog.bound_printed
         for text in self.programs:
             start = len(words)
             bound = printed.get(text)
             if bound is None:
-                bound = self.vocabulary.bind(text)
+                bound = self.catalog.bind(text)
             words.extend(bound.words)
             numbers.extend(bound.numbers)
             offsets.append(len(words))
@@ -342,7 +347,7 @@ class ProgramRanges:
             array(
                 np.fromiter(self.cards.values(), dtype=np.int64, count=len(self.cards))
             ),
-            prepare_card_batch(tuple(self.cards), self.vocabulary, array, self.encoder)
+            prepare_card_batch(tuple(self.cards), self.catalog, array, self.encoder)
             if prepare_cards and self.cards
             else None,
         )
@@ -350,14 +355,14 @@ class ProgramRanges:
 
 def prepare_card_batch[A](
     definitions: tuple[int, ...],
-    vocabulary: Vocabulary,
+    catalog: ProgramCatalog,
     array: Callable[[np.ndarray], A],
     encoder: Encoder,
 ) -> CardBatch[A]:
-    ranges = ProgramRanges(encoder, vocabulary)
+    ranges = ProgramRanges(encoder, catalog)
     text, card = [], []
     for row, definition in enumerate(definitions):
-        for program in vocabulary.card_bank[definition]:
+        for program in catalog.card_bank[definition]:
             text.append(ranges.expanded_reference(program, 0, len(program)))
             card.append(row)
     return CardBatch(
@@ -480,6 +485,7 @@ def prepare_nodes[A](
             features = np.empty((0, sum(map(input_width, readings))), dtype=np.float32)
         values.append(array(features))
     player_kind, viewer_column = vocabulary.viewer_column
+    words = vocabulary.catalog.words
     viewer_player = next(
         row
         for row in by_kind[player_kind]
@@ -488,7 +494,7 @@ def prepare_nodes[A](
     return SceneNodes(
         node_text=indices(node_text),
         text_node=indices(text_node),
-        node_kind=indices([vocabulary.words[kind] for kind in node_kinds]),
+        node_kind=indices([words[kind] for kind in node_kinds]),
         node_count=array(nodes["count"].copy()),
         printed_text=indices(printed_text),
         value_nodes=tuple(indices(selected) for selected in by_kind.values()),
@@ -506,10 +512,7 @@ def prepare_nodes[A](
         ),
         edge_literal=indices(edge_literal),
         edge_kind=indices(
-            [
-                vocabulary.words[k, v]
-                for k, v in zip(edges["kind"], edges["value"], strict=True)
-            ]
+            [words[k, v] for k, v in zip(edges["kind"], edges["value"], strict=True)]
         ),
         edge_slot=array(edges["slot"].astype(np.float32) / 128),
         edge_offered=array(offered),
@@ -617,7 +620,7 @@ def bind_rows[A](
 ) -> tuple[tuple[SceneNodes[A], ...], ProgramTable[A]]:
     if any(scene.card_frames != vocabulary.card_frames for scene in scenes):
         raise ValueError("Scene rows and vocabulary have different card frame layouts")
-    ranges = ProgramRanges(encoder, vocabulary)
+    ranges = ProgramRanges(encoder, vocabulary.catalog)
     nodes = tuple(prepare_nodes(scene, vocabulary, ranges, array) for scene in scenes)
     return nodes, ranges.table(array, prepare_cards=prepare_cards)
 

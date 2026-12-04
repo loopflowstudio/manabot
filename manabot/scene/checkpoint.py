@@ -36,8 +36,9 @@ class SceneVocabulary(BaseModel):
 
     @classmethod
     def from_vocabulary(cls, vocabulary: Vocabulary) -> "SceneVocabulary":
+        words = vocabulary.catalog.words
         return cls(
-            words=tuple(sorted(vocabulary.words, key=vocabulary.words.__getitem__)),
+            words=tuple(sorted(words, key=words.__getitem__)),
             columns=tuple(
                 (
                     kind,
@@ -71,7 +72,7 @@ def training_input(model: SceneConfig, vocabulary: Vocabulary) -> str:
         {
             "architecture": scene_architecture(model),
             "vocabulary": SceneVocabulary.from_vocabulary(vocabulary).model_dump(),
-            "printed": vocabulary.card_bank,
+            "printed": vocabulary.catalog.card_bank,
         }
     )
 

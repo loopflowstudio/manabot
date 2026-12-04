@@ -1,4 +1,4 @@
-"""Train matched Scene policies and replay their deck-disjoint TLA comparisons."""
+"""Train matched Scene policies and replay their TLA and FDN comparisons."""
 
 from collections.abc import Mapping, Sequence
 from decimal import Decimal
@@ -37,6 +37,7 @@ from manabot.eval.batch_play import play_deals
 from manabot.eval.pairing import PairingSpec
 from manabot.eval.tla_trophy_deals import (
     Deal,
+    filtered_pool_pairing,
     held_out_deal,
     held_out_pairing,
     scoring_sources,
@@ -46,7 +47,14 @@ from manabot.experiment.setup import machine_setup
 from manabot.infra.config import validate_training_model
 from manabot.infra.provenance import source_bundle_sha256
 from manabot.policy.prepare import Prepared
-from manabot.recipes.tla_trophy_pools import corpus_input, corpus_path, deck, read_pools
+from manabot.pools import Pool
+from manabot.recipes.tla_trophy_pools import (
+    corpus_input,
+    corpus_path,
+    deck,
+    read_playable_pools,
+    read_pools,
+)
 from manabot.scene.checkpoint import SceneCheckpoint
 from manabot.scene.evaluation import SceneSpec, read_scene_input
 from manabot.scene.rows import SceneRows
@@ -54,6 +62,10 @@ from manabot.training.panels import ML, PERF
 import managym
 
 ARENA = "tla-scene-object-stats"
+FDN_ARENA = f"{ARENA}-fdn"
+FDN_CORPUS = frontier.ROOT / "experiments/data/mtg540/pools-v1/corpus.json"
+FDN_CORPUS_SHA256 = "e82e522fcfb7f11a05d121905b6a578a069e97badf091056ce189d2855748cb2"
+FDN_DEALS = tuple(held_out_deal(index) for index in range(64))
 V1_REVISION = "50dd3c8fa900ed19ac9eb83c36eefa7c19950498"
 SMOKE = "scene-v2-smoke"
 V1 = "scene-v1-medium"
@@ -359,3 +371,25 @@ def pairing_spec(match: Match[Deal]) -> PairingSpec:
 
 def play_batch(matches: Sequence[Match[Deal]], emit: Emit[Deal]) -> None:
     play_deals(matches, emit, pairing_spec, policies_for=scoring_policies)
+
+
+@cache
+def fdn_pools() -> tuple[Pool, ...]:
+    pools = read_playable_pools(FDN_CORPUS, FDN_CORPUS_SHA256, "held_out")[:128]
+    if len(pools) != 128:
+        raise ValueError(f"FDN requires 128 playable held-out pools, got {len(pools)}")
+    return pools
+
+
+def fdn_pairing_spec(match: Match[Deal]) -> PairingSpec:
+    return filtered_pool_pairing(
+        Deal.model_validate(match.config),
+        fdn_pools(),
+        FDN_CORPUS_SHA256,
+        arena=FDN_ARENA,
+    )
+
+
+def play_fdn_batch(matches: Sequence[Match[Deal]], emit: Emit[Deal]) -> None:
+    """Play zero-shot deals with the ordinary serving vocabulary binding."""
+    play_deals(matches, emit, fdn_pairing_spec)

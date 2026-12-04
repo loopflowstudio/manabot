@@ -21,6 +21,16 @@ import managym
 from managym._managym import _scene
 
 
+def test_scene_layouts_share_printed_programs() -> None:
+    base = ScenePolicy(16, 2, depth=1, card_frames=False)
+    frames = ScenePolicy(16, 2, depth=1, card_frames=True)
+    assert base.vocabulary.column_kinds != frames.vocabulary.column_kinds
+    assert base.vocabulary.catalog is frames.vocabulary.catalog
+    assert (
+        base.vocabulary.catalog.bound_printed is frames.vocabulary.catalog.bound_printed
+    )
+
+
 @torch.no_grad()
 @pytest.mark.parametrize("card_frames", [False, True])
 def test_scene_checkpoint_reopens_and_rebinds_learned_rows(
