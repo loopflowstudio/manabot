@@ -159,3 +159,11 @@ selection rule as its untested-card and leftover-review problems.
   identities outside the targets. Reconciliation found all 517 FDN ledger
   identities admitted and all obligations retained for the 121 unbuilt HOB
   entries. Each live set list omits the five basic lands in its ledger.
+
+## MTG-739 design choices
+
+Use the existing width-64 checkpoint and a one-public-pass importance weight for
+the behavioral contrast. The published belief recipe trains on Gray Ogre and
+the hand-prediction study used closed TLA. Averaging two conditional orders at
+an interior tree node tests whether the chooser benefits from a frozen future.
+Choose a single contrast on the screen and reserve fresh deals for confirmation.
