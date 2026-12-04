@@ -142,6 +142,125 @@ fn links(scene: &Scene, kind: (u16, i32)) -> Vec<(usize, usize)> {
     pairs
 }
 
+#[test]
+fn radiant_restraints_scene_links_the_chosen_player() {
+    use crate::{
+        flow::{
+            decision::EffectFrame,
+            proposed_event::{EntryFace, EventBinding, ZoneEntry},
+        },
+        state::player::PlayerConfig,
+    };
+    use std::collections::BTreeMap;
+
+    let owner = PlayerId(0);
+    let enchanted = PlayerId(1);
+    let deck = BTreeMap::from([
+        ("Plains".into(), 37),
+        ("Radiant Grace".into(), 2),
+        ("Gray Ogre".into(), 1),
+    ]);
+    let mut game = Game::new(
+        vec![
+            PlayerConfig::new("owner", deck.clone()),
+            PlayerConfig::new("opponent", deck),
+        ],
+        609,
+        false,
+    );
+    game.keep_opening_hands();
+    let host = game
+        .scenario_force_battlefield(owner, "Gray Ogre", true)
+        .unwrap();
+    let host = game.permanent_object(host).unwrap();
+    let grace = game
+        .state
+        .latest_objects()
+        .find(|(_, card)| card.owner == owner && card.name == "Radiant Grace")
+        .unwrap()
+        .0;
+    let front = game.move_object_with_entry(
+        grace,
+        ZoneType::Battlefield,
+        ZoneEntry {
+            attached_to: Some(AttachmentTarget::Permanent(host)),
+            ..ZoneEntry::default()
+        },
+    );
+    let attachment = EdgeKind::Attached.word();
+    game.refresh_priority_actions(owner);
+    let scene = project(&game).unwrap();
+    let [(aura, creature)] = links(&scene, attachment)[..] else {
+        panic!("expected one attachment to a creature");
+    };
+    assert_eq!(
+        scene.nodes[aura].definition,
+        Some(game.state[front].definition_id.0)
+    );
+    assert_eq!(
+        scene.nodes[creature].definition,
+        Some(game.state[host].definition_id.0)
+    );
+
+    let grave = game.move_object(front, ZoneType::Graveyard);
+    let restraints = default_content_pack()
+        .definition_id("Radiant Restraints")
+        .unwrap();
+    let entry = game.zone_move_proposal(
+        grave,
+        ZoneType::Battlefield,
+        ZoneEntry {
+            face: EntryFace::Transformed,
+            ..ZoneEntry::default()
+        },
+    );
+    let mut frame = EffectFrame::new(owner, vec![]);
+    frame.batch = Some(game.event_batch(EventBinding::None, [entry]));
+    game.run_frame(frame);
+    game.publish_action_space(game.suspended_decision_action_space().unwrap());
+    let scene = project(&game).unwrap().admit().unwrap();
+    assert_eq!(offers(&scene).count(), 2);
+    let mut selected = None;
+    for offer in offers(&scene) {
+        let slot = offer.offered.unwrap();
+        let Action::ChooseTarget {
+            target: Target::Player(seat),
+            ..
+        } = game.action_space().unwrap().actions[slot]
+        else {
+            panic!("expected an offer to enchant a player");
+        };
+        assert!(
+            matches!(&scene.nodes[offer.target].data, NodeData::Player(player)
+            if player.is_viewer == i32::from(seat == owner))
+        );
+        if seat == enchanted {
+            selected = Some(slot);
+        }
+    }
+    game.step(selected.unwrap()).unwrap();
+    let scene = project(&game).unwrap().admit().unwrap();
+    let [(aura, player)] = links(&scene, attachment)[..] else {
+        panic!("expected one attachment to a player");
+    };
+    assert_eq!(scene.nodes[aura].definition, Some(restraints.0));
+    let viewer = game.action_space().unwrap().player.unwrap();
+    assert!(matches!(&scene.nodes[player].data, NodeData::Player(data)
+        if data.is_viewer == i32::from(enchanted == viewer)));
+
+    let object = game
+        .state
+        .zones
+        .zone_objects(ZoneType::Battlefield, owner)
+        .iter()
+        .copied()
+        .find(|&object| game.state[object].definition_id == restraints)
+        .unwrap();
+    game.move_object(object, ZoneType::Graveyard);
+    game.refresh_priority_actions(owner);
+    assert!(links(&project(&game).unwrap(), attachment).is_empty());
+}
+
 pub(crate) fn check_bonus_mana_choice(
     game: &Game,
     source: ObjectId,

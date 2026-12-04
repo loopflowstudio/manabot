@@ -641,7 +641,10 @@ load normally. Setup and deck validation still reject invalid requests.
 snapshot and writes it immediately when the game is selected for file recording.
 Isolated step receipts from
 `step_isolated_into_buffers` report `game_error_seat` the same way, naming the
-acting seat when a mid-game built-in turn fails.
+acting seat when a mid-game built-in turn fails. For a gameplay failure or a
+recoverable observation overflow, `game_error_frame` contains the scalar
+decision frame JSON immediately before the attempted action, even when that
+action finished the game. Successful isolated steps skip this diagnostic read.
 
 Mask parked slots out of steps until you reset or reload them. A forced action
 can finish a restored game during the load itself. Its result then has

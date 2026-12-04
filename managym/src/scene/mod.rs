@@ -42,7 +42,7 @@ use crate::{
         ability::Effect,
         card::{CardDefId, SpellProfile},
         effect::{Affected, Modification},
-        game_object::{Object, ObjectId, ObjectKind, PlayerId, Target},
+        game_object::{AttachmentTarget, Object, ObjectId, ObjectKind, PlayerId, Target},
         mana::ManaCost,
         payment::{How, PaymentReceipt, Toward},
         stack_object::StackObject,
@@ -728,14 +728,27 @@ impl Projection<'_> {
         for seat in [self.viewer, game.next_player(self.viewer)] {
             for id in game.iter_battlefield_including_phased_out(seat) {
                 let permanent = game.state.permanents[id].as_ref().unwrap();
-                if let Some(host) = permanent.attached_to {
-                    self.object_edge(
+                if let Some(host) = permanent
+                    .attached_to
+                    .and_then(|host| self.attachment_node(host))
+                {
+                    self.edge(
                         self.cards[&permanent.object],
                         host,
                         (EdgeKind::Attached, None),
                     );
                 }
             }
+        }
+    }
+
+    fn attachment_node(&mut self, host: AttachmentTarget) -> Option<usize> {
+        match host {
+            AttachmentTarget::Permanent(object) => self.replacement_object(object),
+            AttachmentTarget::Player(seat) => self
+                .targets
+                .get(&Target::Player(PlayerId(seat as usize)))
+                .copied(),
         }
     }
 

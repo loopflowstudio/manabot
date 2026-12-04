@@ -28,6 +28,27 @@ pub enum ObservationWriteError {
     Buffer(AgentError),
 }
 
+impl ObservationWriteError {
+    fn into_slot_failure(self, recover_capacity: bool) -> Result<InfoDict, Self> {
+        match self {
+            Self::Encoding(error @ ObservationEncodeError::Capacity { .. }) if recover_capacity => {
+                Ok(InfoDict::from([
+                    ("game_error".into(), InfoValue::String(error.to_string())),
+                    (
+                        "game_error_class".into(),
+                        InfoValue::String("ObservationCapacity".into()),
+                    ),
+                    (
+                        "game_error_kind".into(),
+                        InfoValue::String("resource_limit".into()),
+                    ),
+                ]))
+            }
+            error => Err(error),
+        }
+    }
+}
+
 impl From<AgentError> for ObservationWriteError {
     fn from(error: AgentError) -> Self {
         Self::Buffer(error)
@@ -116,33 +137,39 @@ enum SlotState {
     Poisoned,
 }
 
-fn isolate_gameplay<T>(call: impl FnOnce() -> Result<T, AgentError>) -> Result<T, InfoDict> {
-    let (class, message) = match std::panic::catch_unwind(std::panic::AssertUnwindSafe(call)) {
-        Ok(Ok(result)) => return Ok(result),
-        Ok(Err(error)) => ("AgentError", error.to_string()),
-        Err(payload) => (
-            "NativePanic",
-            payload
-                .downcast_ref::<String>()
-                .cloned()
-                .or_else(|| payload.downcast_ref::<&str>().map(|s| s.to_string()))
-                .unwrap_or_else(|| "native gameplay panic".into()),
-        ),
-    };
-    Err(InfoDict::from([
+fn isolate_gameplay<T>(
+    env: &mut Env,
+    play: impl FnOnce(&mut Env) -> Result<T, AgentError>,
+) -> Result<T, InfoDict> {
+    let (class, message) =
+        match std::panic::catch_unwind(std::panic::AssertUnwindSafe(|| play(env))) {
+            Ok(Ok(result)) => return Ok(result),
+            Ok(Err(error)) => ("AgentError", error.to_string()),
+            Err(payload) => (
+                "NativePanic",
+                payload
+                    .downcast_ref::<String>()
+                    .cloned()
+                    .or_else(|| payload.downcast_ref::<&str>().map(|s| s.to_string()))
+                    .unwrap_or_else(|| "native gameplay panic".into()),
+            ),
+        };
+    let mut info = InfoDict::from([
         ("game_error".into(), InfoValue::String(message)),
         ("game_error_class".into(), InfoValue::String(class.into())),
         (
             "game_error_trace".into(),
             InfoValue::String(std::backtrace::Backtrace::force_capture().to_string()),
         ),
-    ]))
-}
-
-fn record_failure_seat(info: &mut InfoDict, env: &Env) {
+    ]);
     if let Some(seat) = env.gameplay_seat {
         info.insert("game_error_seat".into(), InfoValue::Int(seat as i64));
     }
+    Err(info)
+}
+
+fn decision_frame_json(env: &Env) -> Result<String, AgentError> {
+    serde_json::to_string(&env.semantic_decision_frame()?).map_err(|e| AgentError(e.to_string()))
 }
 
 impl SlotState {
@@ -832,9 +859,7 @@ impl VectorEnv {
                 if active.is_some_and(|mask| !mask[index]) {
                     return Ok(None);
                 }
-                serde_json::to_string(&env.semantic_decision_frame()?)
-                    .map(Some)
-                    .map_err(|error| AgentError(error.to_string()))
+                decision_frame_json(env).map(Some)
             })
             .collect()
     }
@@ -1153,40 +1178,26 @@ impl VectorEnv {
     {
         self.validate_step(actions, Some(active))?;
         self.map_active_slots(Some(active), InfoDict::new, |index, env, state| {
-            let frame = serde_json::to_string(&env.semantic_decision_frame()?)
-                .map_err(|error| AgentError(error.to_string()))?;
-            // A Rust unwind is contained only around gameplay of a disposable
-            // stream. Buffer errors and invalid setup must never be tolerated.
-            let out = match isolate_gameplay(|| Self::step_slot(env, state, actions[index])) {
-                Ok(out) => out,
-                Err(mut info) => {
-                    *state = SlotState::Poisoned;
-                    record_failure_seat(&mut info, env);
-                    info.insert("game_error_frame".into(), InfoValue::String(frame));
-                    return Ok(info);
+            let boundary = env.isolated_step_boundary()?;
+            // Only gameplay of a disposable slot is unwind-safe. Buffer integrity
+            // errors still fail the batch and its caller owns the output.
+            let step = isolate_gameplay(env, |env| Self::step_slot(env, state, actions[index]));
+            let mut info = match step {
+                Ok(out) => {
+                    match write(index, &out.obs, out.reward, out.terminated, out.truncated) {
+                        Ok(()) => return Ok(out.info),
+                        Err(error) => error.into_slot_failure(recover_capacity)?,
+                    }
                 }
+                Err(info) => info,
             };
-            match write(index, &out.obs, out.reward, out.terminated, out.truncated) {
-                Ok(()) => Ok(out.info),
-                Err(ObservationWriteError::Encoding(
-                    error @ ObservationEncodeError::Capacity { .. },
-                )) if recover_capacity => {
-                    *state = SlotState::Poisoned;
-                    Ok(InfoDict::from([
-                        ("game_error".into(), InfoValue::String(error.to_string())),
-                        (
-                            "game_error_class".into(),
-                            InfoValue::String("ObservationCapacity".into()),
-                        ),
-                        (
-                            "game_error_kind".into(),
-                            InfoValue::String("resource_limit".into()),
-                        ),
-                        ("game_error_frame".into(), InfoValue::String(frame)),
-                    ]))
-                }
-                Err(error) => Err(error),
-            }
+            *state = SlotState::Poisoned;
+            let before = env.replay_before_step(boundary)?;
+            info.insert(
+                "game_error_frame".into(),
+                InfoValue::String(decision_frame_json(&before)?),
+            );
+            Ok(info)
         })
     }
 
@@ -1301,12 +1312,9 @@ impl VectorEnv {
         if !isolated {
             return env.open_game().map(|(obs, info)| (Some(obs), info));
         }
-        Ok(match isolate_gameplay(|| env.open_game()) {
+        Ok(match isolate_gameplay(env, Env::open_game) {
             Ok((obs, info)) => (Some(obs), info),
-            Err(mut info) => {
-                record_failure_seat(&mut info, env);
-                (None, info)
-            }
+            Err(info) => (None, info),
         })
     }
 }
@@ -1339,6 +1347,10 @@ mod tests {
             player::{GameSetup, PlayerConfig},
         },
     };
+
+    fn frame_json(env: &Env) -> InfoValue {
+        InfoValue::String(serde_json::to_string(&env.semantic_decision_frame().unwrap()).unwrap())
+    }
 
     fn load_fresh(vector: &mut VectorEnv, slot: usize, setup: Option<GameSetup>) {
         vector
@@ -2369,6 +2381,117 @@ mod tests {
     }
 
     #[test]
+    fn isolated_panic_after_gameplay_recovers_only_the_attempted_frame() {
+        use crate::agent::env::{FRAME_PROJECTIONS, PANIC_AFTER_GAME_STEP};
+
+        let policies = [PlayerPolicy::Agent, PlayerPolicy::Random];
+        let mut vector = VectorEnv::new(2, 37, true, policies);
+        vector.reset_all(sample_player_configs()).unwrap();
+        let mut oracle = Env::new(37, true, false).with_player_policies(policies);
+        oracle.reset(sample_player_configs()).unwrap();
+        for _ in 0..4 {
+            vector
+                .step_isolated_into(&[0; 2], &[true; 2], false, |_, _, _, _, _| Ok(()))
+                .unwrap();
+            oracle.step(0).unwrap();
+        }
+        assert_eq!(FRAME_PROJECTIONS.get(), 0);
+        let expected = frame_json(&oracle);
+        PANIC_AFTER_GAME_STEP.set(true);
+        let info = vector
+            .step_isolated_into(&[0; 2], &[true; 2], false, |slot, _, _, _, _| {
+                assert_eq!(slot, 1);
+                Ok(())
+            })
+            .unwrap();
+        assert_eq!(
+            info[0]["game_error_class"],
+            InfoValue::String("NativePanic".into())
+        );
+        assert_eq!(info[0]["game_error_frame"], expected);
+        assert_ne!(
+            vector.envs[0].state_digest().unwrap(),
+            oracle.state_digest().unwrap()
+        );
+        assert_eq!(FRAME_PROJECTIONS.get(), 2);
+    }
+
+    #[test]
+    fn snapshot_slot_recovers_object_candidates_after_a_committed_suffix() {
+        use crate::agent::env::RestoreOptions;
+
+        let mut source = Env::new(7, true, false);
+        source
+            .reset(
+                ["a", "b"]
+                    .map(|name| {
+                        PlayerConfig::new(
+                            name,
+                            BTreeMap::from([
+                                ("Mountain".into(), 20),
+                                ("Lightning Bolt".into(), 10),
+                                ("Gray Ogre".into(), 10),
+                            ]),
+                        )
+                    })
+                    .to_vec(),
+            )
+            .unwrap();
+        let game = source.fixture_game_mut();
+        game.keep_opening_hands();
+        for seat in [PlayerId(0), PlayerId(1)] {
+            game.scenario_clear_hand(seat);
+            game.scenario_force_card_in_hand(seat, "Lightning Bolt")
+                .unwrap();
+            game.scenario_force_battlefield(seat, "Mountain", true)
+                .unwrap();
+            game.scenario_force_battlefield(seat, "Gray Ogre", true)
+                .unwrap();
+        }
+        game.scenario_refresh_priority().unwrap();
+        let issued = source.semantic_decision_frame().unwrap();
+        assert!(!issued.object_candidates.is_empty());
+        let root = std::sync::Arc::new(source.snapshot().unwrap());
+        let options = RestoreOptions::exact(Some(81));
+        let mut oracle = root.restore(options.clone()).unwrap();
+        let mut vector = VectorEnv::new(1, 71, true, [PlayerPolicy::Agent; 2]);
+        vector.reset_all(sample_player_configs()).unwrap();
+        vector
+            .load_slots_into(
+                &[SlotLoad::Snapshot(0, root, options)],
+                |_, _| Ok(()),
+                |_, _, _| Ok(()),
+            )
+            .unwrap();
+        let pass = issued
+            .offers
+            .iter()
+            .find(|offer| offer.verb == crate::agent::decision_surface::DecisionVerb::PassPriority)
+            .unwrap()
+            .id
+            .0 as i64;
+        oracle.step(pass).unwrap();
+        vector.step(&[pass]).unwrap();
+        let expected = oracle.semantic_decision_frame().unwrap();
+        assert!(!expected.object_candidates.is_empty());
+        assert_ne!(expected.fingerprint, issued.fingerprint);
+        let info = vector
+            .step_isolated_into(&[0], &[true], true, |_, _, _, _, _| {
+                Err(ObservationEncodeError::Capacity {
+                    field: "facts",
+                    capacity: 2,
+                    actual: 3,
+                }
+                .into())
+            })
+            .unwrap();
+        assert_eq!(
+            info[0]["game_error_frame"],
+            InfoValue::String(serde_json::to_string(&expected).unwrap())
+        );
+    }
+
+    #[test]
     fn isolated_encoding_recovers_only_opted_in_capacity_errors() {
         for recover in [false, true] {
             for kind in 0..3 {
@@ -2400,7 +2523,7 @@ mod tests {
                 assert!(
                     matches!(info[1].get("game_error_kind"), Some(InfoValue::String(kind)) if kind == "resource_limit")
                 );
-                assert!(info[1].contains_key("game_error_frame"));
+                assert_eq!(info[1]["game_error_frame"], frame_json(&control.envs[1]));
                 assert!(!info[0].contains_key("game_error"));
                 assert!(!info[2].contains_key("game_error"));
                 control.step(&[0; 3]).unwrap();
@@ -2420,8 +2543,26 @@ mod tests {
     fn isolated_encoding_recovers_capacity_error_on_terminal_step() {
         let mut vector = VectorEnv::new(1, 7, true, [PlayerPolicy::Agent; 2]);
         vector.reset_all(sample_player_configs()).unwrap();
-        let mut saw_terminal = false;
+        let mut oracle = Env::new(7, true, false);
+        oracle.reset(sample_player_configs()).unwrap();
+        // A loaded journal already includes the action forced during restore.
+        oracle.step(0).unwrap();
+        let root = std::sync::Arc::new(oracle.snapshot().unwrap());
+        let options = crate::agent::env::RestoreOptions {
+            forced_first_action: Some(0),
+            ..Default::default()
+        };
+        vector
+            .load_slots_into(
+                &[SlotLoad::Snapshot(0, root, options)],
+                |_, _| Ok(()),
+                |_, _, _| Ok(()),
+            )
+            .unwrap();
+        oracle.step(0).unwrap();
         for _ in 0..500 {
+            let expected = frame_json(&oracle);
+            let (_, _, terminal, _, _) = oracle.step(0).unwrap();
             let infos = vector
                 .step_isolated_into(
                     &[0],
@@ -2441,18 +2582,20 @@ mod tests {
                     },
                 )
                 .unwrap();
-            if matches!(
-                infos[0].get("game_error_class"),
-                Some(InfoValue::String(class)) if class == "ObservationCapacity"
-            ) {
-                saw_terminal = true;
-                assert_eq!(vector.slots[0], super::SlotState::Poisoned);
+            if terminal {
+                assert_eq!(
+                    infos[0]["game_error_class"],
+                    InfoValue::String("ObservationCapacity".into())
+                );
+                assert_eq!(infos[0]["game_error_frame"], expected);
+                assert_eq!(vector.slots[0], SlotState::Poisoned);
                 load_fresh(&mut vector, 0, None);
-                assert_ne!(vector.slots[0], super::SlotState::Poisoned);
-                break;
+                assert_ne!(vector.slots[0], SlotState::Poisoned);
+                return;
             }
+            assert!(!infos[0].contains_key("game_error"));
         }
-        assert!(saw_terminal, "expected to reach a terminal step");
+        panic!("expected to reach a terminal step");
     }
 
     #[test]
@@ -2481,6 +2624,7 @@ mod tests {
 
             let expected = "empty non-terminal action space: Modal";
             let mut strict = prepared_vector();
+            let pre_step_frame = frame_json(&strict.envs[0]);
             let error = strict
                 .step_into(&[0, 0], None, |_, _, _, _, _| {
                     panic!("strict step must return the first slot error")
@@ -2500,6 +2644,7 @@ mod tests {
                 })
                 .unwrap();
             assert_eq!(*writes.lock().unwrap(), [1]);
+            assert_eq!(outcomes[0]["game_error_frame"], pre_step_frame);
             assert_eq!(
                 outcomes[0]["game_error_class"],
                 InfoValue::String("AgentError".into())

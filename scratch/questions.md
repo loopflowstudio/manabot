@@ -1142,6 +1142,15 @@ ability bullets with the shared counter effect. Scene reads the engine's
 eligible counter kinds and carries the captured base power and toughness of
 pending token creations.
 
+## Sync with VOW disturb and player Auras
+
+The five Academy fixture setups and Commands agree across both parents.
+Replay main's fixture inputs and record `scene-vow-training-disturb` evidence
+for the combined catalog. Keep main's frozen receipts and retire the three
+superseded `scene-vow-training-exploit` receipts. Use the engine's back-face
+casting predicate for the Scene printing lookup and the same attachment
+endpoint lookup for entry proposals and standing Auras.
+
 ## R12d verification
 
 Pass started at `6f6cf913ff8ca4ff12cddd1ee240fc03aace3c93`.

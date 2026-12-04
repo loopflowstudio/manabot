@@ -16,8 +16,8 @@ use super::{
 use crate::state::{
     ability::{Actor, EffectValue, LibraryEnd},
     card::{
-        CardType, DamageRecipient, DamageSource, DamageTransform, EntryCopyScope, EntryScope,
-        EntryUnless, GraveyardMover, Redirect, SpellProfile,
+        CardType, DamageRecipient, DamageSource, DamageTransform, EntersUnder, EntryCopyScope,
+        EntryScope, EntryUnless, GraveyardMover, Redirect, SpellProfile,
     },
 };
 use crate::{
@@ -27,7 +27,8 @@ use crate::{
         card::{CardDefId, Keyword, ReplacementEffect, StaticAbility},
         effect::{ContinuousEffect, Modification},
         game_object::{
-            AbilitySource, CardId, ObjectId, ObjectKind, ObjectLki, PermanentId, PlayerId, PublicId,
+            AbilitySource, CardId, ObjectId, ObjectKind, ObjectLki, PermanentId, PlayerId,
+            PublicId, Target,
         },
         permanent::{CounterKind, Counters, SpellEntry},
         predicate::{CardPredicate, PredicateSource},
@@ -129,7 +130,7 @@ pub(crate) struct ZoneEntry {
         skip_serializing_if = "Option::is_none",
         serialize_with = "crate::state::game_object::exact"
     )]
-    pub attached_to: Option<ObjectId>,
+    pub attached_to: Option<crate::state::game_object::AttachmentTarget>,
     /// The instruction removes the publicly identified top position.
     #[serde(skip_serializing_if = "std::ops::Not::not")]
     pub library_top_departure: bool,
@@ -167,12 +168,16 @@ pub(crate) enum EntryFace {
 
 impl EntryFace {
     /// The face a permanent spell or land shows when it resolves or is played
-    /// as `profile`: only a modal back face differs from the front.
-    pub(crate) fn played_as(profile: SpellProfile) -> Self {
-        if profile == SpellProfile::BackFace {
-            Self::ModalBack
-        } else {
-            Self::Front
+    /// as `profile`. A back face is a modal card's back face, or the
+    /// transformed face of a card cast with disturb (CR 702.146b, 712.14).
+    pub(crate) fn played_as(
+        profile: SpellProfile,
+        card: &crate::state::game_object::Object,
+    ) -> Self {
+        match profile {
+            SpellProfile::BackFace if card.retained_base().1.modal_back => Self::ModalBack,
+            SpellProfile::BackFace => Self::Transformed,
+            _ => Self::Front,
         }
     }
 }
@@ -1907,7 +1912,9 @@ impl Game {
     }
 
     /// CR 303.4f–g: an Aura put onto the battlefield without a specified
-    /// attachment chooses among existing legal permanents as it enters.
+    /// attachment chooses among the legal permanents or players as it
+    /// enters. It isn't cast, so hexproof and shroud don't apply; protection
+    /// does (CR 303.4d, 702.16c).
     fn enter_attached_choice(&self, pending: &mut PendingEvent) -> Option<Decision> {
         let ProposedEvent::ZoneMove {
             object_id,
@@ -1918,30 +1925,42 @@ impl Game {
         else {
             return None;
         };
-        if entry.attached_to.is_some() {
-            return None;
-        }
         let face = self.battlefield_entry_face(object_id, entry)?;
         if !face.has_subtype("Aura") {
             return None;
         }
         let player = self.entry_controller(object_id, entry);
-        let candidates: Vec<_> = face
-            .enchant()
-            .filter(|_| !face.types.is_creature())
-            .into_iter()
-            .flat_map(|enchant| {
-                [self.active_player(), self.non_active_player()]
+        let enchant = face.enchant().filter(|_| !face.types.is_creature());
+        if let Some(attachment) = entry.attached_to {
+            // CR 303.4g: an Aura that can't enchant the stated player stays put.
+            if let Some(seat) = attachment.player() {
+                if !enchant.is_some_and(|spec| self.can_enchant_player(seat, spec, player)) {
+                    pending.prevented = true;
+                }
+            }
+            return None;
+        }
+        let mut candidates = Vec::new();
+        if let Some(spec) = enchant {
+            let seats = [self.active_player(), self.non_active_player()];
+            candidates.extend(
+                seats
+                    .into_iter()
+                    .filter(|&seat| self.can_enchant_player(seat, spec, player))
+                    .map(Target::Player),
+            );
+            let aura = super::resolution::TargetingSource::printed(player, face);
+            candidates.extend(
+                seats
                     .into_iter()
                     .flat_map(|seat| self.iter_battlefield_permanents(seat))
                     .filter(|&id| {
-                        self.permanent_matches_spec(id, enchant, player, Asker::Source(object_id))
-                            && !self.protected_from(id, |quality| {
-                                quality.matches(&face.colors(), &face.types)
-                            })
+                        self.permanent_matches_spec(id, spec, player, Asker::Source(object_id))
+                            && !self.protected_from(id, |quality| aura.matches(quality))
                     })
-            })
-            .collect();
+                    .map(Target::Permanent),
+            );
+        }
         if candidates.is_empty() {
             pending.prevented = true;
             return None;
@@ -2787,16 +2806,21 @@ impl Game {
             },
         ));
         self.for_each_functioning_static(None, |source, ability| {
-            let predicate = match ability {
-                StaticAbility::EntersTapped(predicate) => predicate,
-                StaticAbility::OpponentsEnterTapped(predicate)
-                    if source.controller != entering_controller =>
-                {
-                    predicate
-                }
-                _ => return,
+            let StaticAbility::EntersTapped { under, predicate } = ability else {
+                return;
             };
-            if entering.matches(predicate, source.object) {
+            let applies = match under {
+                EntersUnder::AnyPlayer => true,
+                EntersUnder::Opponent => source.controller != entering_controller,
+                EntersUnder::EnchantedPlayer => {
+                    source
+                        .permanent
+                        .and_then(|aura| self.state.permanents[aura].as_ref())
+                        .and_then(|aura| aura.attached_player())
+                        == Some(entering_controller)
+                }
+            };
+            if applies && entering.matches(predicate, source.object) {
                 entries.push(ReplacementCandidate::printed_static(
                     source.object,
                     source.index,
@@ -3227,7 +3251,8 @@ mod tests {
     };
 
     use super::{
-        CounterKind, CounterProvenance, EventBinding, EventCause, ProposedEvent, ZoneEntry,
+        CounterKind, CounterProvenance, EventBinding, EventCause, ProposedDamageTarget,
+        ProposedEvent, ZoneEntry,
     };
 
     fn game_with_ogre() -> (Game, crate::state::game_object::PermanentId) {
@@ -3600,8 +3625,57 @@ mod tests {
     }
 
     #[test]
+    fn protection_prevents_damage_from_a_departed_changeling() {
+        let controller = PlayerId(0);
+        let opponent = PlayerId(1);
+        let mut game = Game::new(
+            vec![
+                PlayerConfig::new(
+                    "p0",
+                    BTreeMap::from([
+                        ("Gray Ogre".into(), 1),
+                        ("Taurean Mauler".into(), 1),
+                        ("Mountain".into(), 38),
+                    ]),
+                ),
+                PlayerConfig::new(
+                    "p1",
+                    BTreeMap::from([
+                        ("Katilda, Dawnhart Martyr".into(), 1),
+                        ("Plains".into(), 39),
+                    ]),
+                ),
+            ],
+            614_902,
+            false,
+        );
+        let katilda = game
+            .scenario_force_battlefield(opponent, "Katilda, Dawnhart Martyr", true)
+            .unwrap();
+        let target = game.permanent_object(katilda).unwrap();
+        for (name, expected_damage) in [("Taurean Mauler", 0), ("Gray Ogre", 1)] {
+            let permanent = game
+                .scenario_force_battlefield(controller, name, true)
+                .unwrap();
+            let source = game.permanent_object(permanent).unwrap();
+            assert!(game.apply_immediate_event(ProposedEvent::Destroy { target: source }));
+            game.apply_immediate_event(ProposedEvent::Damage {
+                source: Some(source),
+                target: ProposedDamageTarget::Object(target),
+                combat: false,
+                amount: 1,
+            });
+            assert_eq!(
+                game.state.permanents[katilda].as_ref().unwrap().damage,
+                expected_damage,
+                "{name}"
+            );
+        }
+    }
+
+    #[test]
     fn fog_bank_prevents_only_combat_damage_at_its_own_endpoints() {
-        use super::{BatchProgress, ProposedDamageTarget};
+        use super::BatchProgress;
         let deck = BTreeMap::from([("Fog Bank".into(), 20), ("Twinflame Tyrant".into(), 20)]);
         let mut game = Game::new(
             vec![

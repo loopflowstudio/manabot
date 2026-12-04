@@ -27,7 +27,10 @@ use super::ContentError;
 use crate::cards::content_pack::ContentPack;
 use crate::state::{
     ability::{Effect, TargetRequirement},
-    card::{ActivatedAbilityDefinition, CardDefId, ObjectDefinition, PrintedCharacteristics},
+    card::{
+        ActivatedAbilityDefinition, CardDefId, ObjectDefinition, PrintedCharacteristics,
+        QualityLeaf,
+    },
     mana::SpendingContext,
 };
 
@@ -47,6 +50,13 @@ pub enum TokenKind {
     DefinitionRef = 7,
     Null = 8,
     ProgramKind = 9,
+}
+
+pub(crate) fn quality_token(leaf: &QualityLeaf) -> (TokenKind, &str) {
+    match leaf {
+        QualityLeaf::Variant(name) => (TokenKind::Variant, name),
+        QualityLeaf::Text(name) => (TokenKind::Text, name),
+    }
 }
 
 impl TokenKind {

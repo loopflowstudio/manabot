@@ -5753,7 +5753,7 @@ fn meteor_sword_destroys_a_permanent_and_stays_when_its_creature_dies() {
     s.pass_priority();
     assert!(s.game().state.permanents[ours].is_none(), "lethal damage");
     let sword = s.game().state.permanents[sword].as_ref().expect("stays");
-    assert_eq!(sword.attached_to, None);
+    assert_eq!(sword.attached_object(), None);
 }
 
 #[test]
@@ -5836,7 +5836,7 @@ fn enchant(s: &mut Scenario, name: &str, mana: &str, creature: PermanentId) -> P
         s.game().state.permanents[aura]
             .as_ref()
             .unwrap()
-            .attached_to,
+            .attached_object(),
         s.game().permanent_object(creature),
         "CR 303.4f: the Aura enters attached to its target"
     );
@@ -5978,7 +5978,9 @@ fn watery_grasp_shuffles_the_creature_it_enchants_at_resolution() {
     s.game_mut().state.permanents[grasp]
         .as_mut()
         .unwrap()
-        .attached_to = Some(second_object);
+        .attached_to = Some(managym::state::game_object::AttachmentTarget::Permanent(
+        second_object,
+    ));
     settle(&mut s);
     assert_eq!(zone_of(&s, second_card), Some(ZoneType::Library));
     assert_eq!(zone_of(&s, first_card), Some(ZoneType::Battlefield));
@@ -7144,7 +7146,7 @@ fn honest_work_turns_the_creature_into_a_humble_merchant() {
     game.state.permanents[boomerang]
         .as_mut()
         .unwrap()
-        .attached_to = attached;
+        .attached_to = attached.map(managym::state::game_object::AttachmentTarget::Permanent);
     let permanent = game.state.permanents[drake].as_mut().unwrap();
     permanent.change_counters(CounterKind::PlusOnePlusOne, 2);
     permanent.change_counters(CounterKind::Stun, 1);
@@ -17894,7 +17896,7 @@ fn doubled_battle_fan_tokens_offer_either_attachment_without_an_implicit_choice(
     let fan = permanent_of(&s, fan_card).unwrap();
     let allies = s.battlefield_permanents_named(0, "Ally Token");
     assert_eq!(allies.len(), 2);
-    assert_eq!(permanent(&s, fan).attached_to, None);
+    assert_eq!(permanent(&s, fan).attached_object(), None);
     let root = s.game().clone();
     for ally in allies {
         let mut branch = root.clone();
@@ -17912,7 +17914,10 @@ fn doubled_battle_fan_tokens_offer_either_attachment_without_an_implicit_choice(
         };
         branch.execute_semantic_command(&command).unwrap();
         assert_eq!(
-            branch.state.permanents[fan].as_ref().unwrap().attached_to,
+            branch.state.permanents[fan]
+                .as_ref()
+                .unwrap()
+                .attached_object(),
             branch.permanent_object(ally)
         );
         assert_eq!(branch.characteristics(ally).pt(), (2, 1));

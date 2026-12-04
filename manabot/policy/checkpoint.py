@@ -84,6 +84,7 @@ _OPTIONAL_METADATA_KEYS = (
     "belief_content_manifest_identity",
 )
 _BUFFER = "buffer/"
+LEARNER_KIND = "learner"
 
 
 class NotAContainer(ValueError):
@@ -506,17 +507,27 @@ def read_metadata(path: str | Path) -> dict[str, Any]:
     path = Path(path)
     try:
         metadata = read_safetensor_metadata(path)
-        missing = [key for key in _METADATA_KEYS if key not in metadata]
-        if missing:
-            raise NotAContainer(f"{path} has no {', '.join(missing)} metadata")
+    except (struct.error, ValueError) as error:
+        raise NotAContainer(f"{path} is not a policy checkpoint container") from error
+    require_policy_kind(path, metadata)
+    missing = [key for key in _METADATA_KEYS if key not in metadata]
+    if missing:
+        raise NotAContainer(f"{path} has no {', '.join(missing)} metadata")
+    try:
         return {
             key: value if key == "converted_from" else json.loads(value)
             for key, value in metadata.items()
         }
-    except (struct.error, ValueError, KeyError, TypeError) as error:
-        if isinstance(error, NotAContainer):
-            raise
+    except (ValueError, TypeError) as error:
         raise NotAContainer(f"{path} is not a policy checkpoint container") from error
+
+
+def require_policy_kind(path: Path, metadata: Mapping[str, str]) -> None:
+    if metadata.get("kind") == LEARNER_KIND:
+        raise ValueError(
+            f"{path} is a learner file. Use SelfPlay.pretrained to fork training, "
+            "or its raw or EMA policy for inference"
+        )
 
 
 def read_container(path: str | Path) -> PolicyCheckpoint:
@@ -536,6 +547,7 @@ def read_saved_container(path: str | Path) -> PolicyCheckpoint:
         arrays, metadata = read_safetensors(path)
     except ValueError as error:
         raise NotAContainer(f"{path} is not a safetensors file; {remedy}") from error
+    require_policy_kind(path, metadata)
     missing = [key for key in _METADATA_KEYS if key not in metadata]
     if missing:
         raise NotAContainer(

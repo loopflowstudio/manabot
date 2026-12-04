@@ -58,7 +58,10 @@ fn token_program(source: &TokenSource) -> Result<Program, SceneReadError> {
                 .ok_or_else(|| SceneReadError::projection(format!("unknown token {key}")))?;
             let mut text = vec![word(definition)];
             if let Some((power, toughness)) = *base_pt {
-                text.extend(program(&Modification::base_pt(Some(power), Some(toughness)))?);
+                text.extend(program(&Modification::base_pt(
+                    Some(power),
+                    Some(toughness),
+                ))?);
             }
             Ok(text)
         }
@@ -210,7 +213,10 @@ impl Projection<'_> {
             let node = self.target(defender);
             self.context.push(((EdgeKind::Attacks, None), node));
         }
-        if let Some(node) = entry.attached_to.and_then(|id| self.replacement_object(id)) {
+        if let Some(node) = entry
+            .attached_to
+            .and_then(|host| self.attachment_node(host))
+        {
             self.context.push(((EdgeKind::Attached, None), node));
         }
         Ok(())

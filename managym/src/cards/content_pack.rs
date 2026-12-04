@@ -133,13 +133,13 @@ pub(crate) fn spent_mana_read(id: CardDefId) -> Option<SpentManaRead> {
 
 /// The printed face used to announce, pay for or stack `object` under `profile`.
 /// Reads the front or inset face directly without touching the global catalog
-/// unless `profile` selects a modal back face.
+/// unless `profile` selects a back face.
 #[inline]
 pub(crate) fn spell_face(
     object: &Object,
     profile: SpellProfile,
 ) -> Option<&Arc<PrintedCharacteristics>> {
-    if profile == SpellProfile::BackFace && object.modal_back {
+    if profile == SpellProfile::BackFace {
         default_content_pack().spell_definition(object, profile)
     } else {
         object.front_or_inset(profile)
@@ -415,7 +415,10 @@ impl ContentPack {
         Some((back, &self.rows[back.0 as usize].definition))
     }
 
-    /// Both modes of a double-faced card use their registered face rows.
+    /// Both faces of a double-faced card use their registered face rows. A
+    /// back face is castable from the front of a modal card or a card with
+    /// disturb (CR 702.146a, 712.11); a spell already showing its back face
+    /// on the stack is that face.
     pub fn spell_definition<'a>(
         &'a self,
         object: &'a Object,
@@ -424,15 +427,20 @@ impl ContentPack {
         self.spell_printing(object, profile).map(|(_, face)| face)
     }
 
-    /// An inset shares its card's catalog row. A modal back has its own.
+    /// An inset shares its card's catalog row. A back face has its own.
     pub(crate) fn spell_printing<'a>(
         &'a self,
         object: &'a Object,
         profile: SpellProfile,
     ) -> Option<(CardDefId, &'a Arc<PrintedCharacteristics>)> {
-        if profile == SpellProfile::BackFace && object.modal_back {
-            return self
-                .back_face_row(object.definition_id)
+        if profile == SpellProfile::BackFace {
+            if object.is_transformed() {
+                return Some((object.definition_id, object.copiable_face()));
+            }
+            return object
+                .casts_back_face()
+                .then(|| self.back_face_row(object.definition_id))
+                .flatten()
                 .map(|(id, row)| (id, &row.printed));
         }
         object

@@ -50,7 +50,10 @@ use crate::{
             StaticAbility,
         },
         effect::{Affected, ContinuousEffect, Modification},
-        game_object::{CardId, ObjectId, ObjectKind, ObjectLki, PermanentId, PlayerId, Target},
+        game_object::{
+            AttachmentTarget, CardId, ObjectId, ObjectKind, ObjectLki, PermanentId, PlayerId,
+            Target,
+        },
         permanent::{Permanent, SpellEntry},
         player::Player,
         stack_object::{
@@ -319,7 +322,7 @@ impl<'a> ReferenceCensus<'a> {
                     activated_this_turn: _,
                     loyalty_activated_this_turn: _,
                 } = permanent;
-                self.mark_opt_object(*attached_to);
+                self.mark_opt_object(attached_to.and_then(AttachmentTarget::object));
             }
             if self.all_named() {
                 return;
@@ -574,7 +577,8 @@ impl<'a> ReferenceCensus<'a> {
             | PlayRoute::GrantedFlashback
             | PlayRoute::Grant(_)
             | PlayRoute::ExileCounter(_)
-            | PlayRoute::PrintedGraveyard => {}
+            | PlayRoute::PrintedGraveyard
+            | PlayRoute::Disturb => {}
             PlayRoute::GraveyardType {
                 source,
                 permanent_id: _,
@@ -644,7 +648,7 @@ impl<'a> ReferenceCensus<'a> {
             presentation_id: _,
         } = lki;
         self.mark_permanent(*permanent);
-        self.mark_opt_object(*attached_to);
+        self.mark_opt_object(attached_to.and_then(AttachmentTarget::object));
         self.mark_opt_object(*meld_partner);
         self.mark_object(*object);
     }
@@ -1377,7 +1381,7 @@ impl<'a> ReferenceCensus<'a> {
             }
             FrameCompletion::Spell { object, attach_to } => {
                 self.mark_object(*object);
-                self.mark_opt_object(*attach_to);
+                self.mark_opt_object(attach_to.and_then(AttachmentTarget::object));
             }
         }
     }
@@ -1524,7 +1528,7 @@ impl<'a> ReferenceCensus<'a> {
             | EntryFace::Manifested => {}
             EntryFace::Melded { partner, result: _ } => self.mark_card(*partner),
         }
-        self.mark_opt_object(*attached_to);
+        self.mark_opt_object(attached_to.and_then(AttachmentTarget::object));
         self.mark_opt_attack_target(*attack_target);
     }
 
@@ -1601,8 +1605,8 @@ impl<'a> ReferenceCensus<'a> {
                 aura, candidates, ..
             } => {
                 self.mark_object(*aura);
-                for &id in candidates {
-                    self.mark_permanent(id);
+                for &target in candidates {
+                    self.mark_target(target);
                 }
             }
             Decision::EachPlayerMay { .. } => {}

@@ -21,9 +21,16 @@ use crate::{
         CardData, ContinuousEffectData, EventData, Observation, PermanentData, PlayerData,
         RestrictedManaData, StackObjectData, StackObjectKindData, TurnData,
     },
-    cards::{content_pack::default_content_pack, tokens::name_value},
+    cards::{
+        content_pack::default_content_pack,
+        tokens::{name_value, quality_token, TokenKind},
+    },
     flow::turn::{PhaseKind, StepKind},
-    state::{ability::DayNight, card::Keyword, mana::ManaRestriction},
+    state::{
+        ability::DayNight,
+        card::{Keyword, SourceQuality},
+        mana::ManaRestriction,
+    },
 };
 
 // Feature widths. Column indices, names and value encodings live in
@@ -1220,18 +1227,16 @@ fn facts(obs: &Observation) -> Vec<Fact> {
             ("StaticAbility::Protection", &permanent.protection_from),
         ] {
             for (ordinal, quality) in qualities.iter().enumerate() {
-                let token = crate::state::card::SourceQuality::from_wire_name(quality)
-                    .map(crate::state::card::SourceQuality::token_name);
-                let detail = token.as_deref().unwrap_or(quality.as_str());
+                let leaf = SourceQuality::from_wire_name(quality).map(SourceQuality::token_leaf);
+                let (token_kind, detail) = leaf
+                    .as_ref()
+                    .map_or((TokenKind::Variant, quality.as_str()), quality_token);
                 out.push(Fact {
                     object: permanent.id,
                     kind: FactKind::EffectProgram,
                     id: name_value(ability),
                     detail: name_value(detail),
-                    values: [
-                        crate::cards::tokens::TokenKind::Variant as i64,
-                        ordinal as i64,
-                    ],
+                    values: [token_kind as i64, ordinal as i64],
                     effect: None,
                 });
             }

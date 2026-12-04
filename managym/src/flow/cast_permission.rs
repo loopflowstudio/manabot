@@ -54,6 +54,9 @@ pub enum PlayRoute {
     /// graveyard for an additional cost other than flashback (Quilled
     /// Greatwurm's counters).
     PrintedGraveyard,
+    /// Disturb (CR 702.146a): the card's back face, cast transformed from
+    /// its owner's graveyard for its disturb cost.
+    Disturb,
 }
 
 /// The observed code of a route (0 is an ordinary hand play): offers name
@@ -70,6 +73,7 @@ pub fn play_route_code(route: PlayRoute) -> u8 {
         PlayRoute::GraveyardType { .. } => 7,
         PlayRoute::ExileCounter(_) => 8,
         PlayRoute::PrintedGraveyard => 9,
+        PlayRoute::Disturb => 10,
     }
 }
 
