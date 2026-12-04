@@ -1,0 +1,97 @@
+<h1>MTG-582 · Crimson Vow commons, slow lands and reprints</h1>
+<p>PR <a href="https://github.com/loopflowstudio/manabot/pull/740">#740</a>. About 3,200 handwritten lines added and 350 removed. Another ~68k lines are generated: conformance recordings, Academy fixtures and Scryfall rows.</p>
+
+<h2>1. What was built</h2>
+<p>All 50 cards in the batch can now go in a deck and be played, in Academy and in training:</p>
+<ul>
+  <li><b>8 already existed</b> and already had their VOW printing rows: Adamant Will, Valorous Stance, Hero's Downfall, Undying Malice, Abrade, Sure Strike, Halana and Alena, Evolving Wilds. Nothing was duplicated.</li>
+  <li><b>35 new definitions in <code>vow.rs</code></b>, including the slow-land cycle (Deathcap Glade, Dreamroot Cascade, Shattered Sanctum, Stormcarved Coast, Sundown Pass).</li>
+  <li><b>4 reprints in the set files of their first printings</b>: Syncopate (<code>ody.rs</code>), Bramble Armor (<code>mid.rs</code>), Crushing Canopy (<code>xln.rs</code>) and Mulch (<code>sth.rs</code>), each with VOW reprint and booster rows. The catalog's first-printing rule requires this placement.</li>
+  <li><b>A VOW commons authored match</b> was added to the conformance corpus. Live, headless and replay play agree on all 175 checkpoints.</li>
+</ul>
+<p>How to try it: <code>./scripts/play</code>, then build a deck with Boarded Window, Syncopate or a slow land.</p>
+
+<h2>2. How it works</h2>
+<p>Four cards needed small additions to existing rules types. Everything else is composed from what the engine already had.</p>
+
+<h3>Boarded Window: damage dealt this turn, and creatures attacking you</h3>
+<lf-diff path="managym/cards/src/vow.rs" lines="6740-6767">
+  <lf-note line="6750">A creature attacking a planeswalker you control is not attacking you (CR 506.3), so this new scope checks the creature's actual defender.</lf-note>
+  <lf-note line="6757">Counts damage dealt, not life lost (CR 120.3).</lf-note>
+</lf-diff>
+<lf-diff path="managym/src/flow/turn.rs" lines="200-226">
+  <lf-note line="209">The engine already counted noncombat damage taken. This adds combat damage taken, and <code>DamageTaken</code> is the sum of the two, so no damage is stored twice. It also becomes v11 <code>player_turn_state</code> column 28. Archives from before this column restore it as zero.</lf-note>
+</lf-diff>
+<lf-diff path="managym/src/flow/statics.rs" lines="1896-1930"></lf-diff>
+
+<h3>Screaming Swarm and Cartographer's Survey: general library placement</h3>
+<lf-diff path="managym/state/src/ability.rs" lines="1838-1850">
+  <lf-note line="1846">This replaces <code>Effect::PlaceTargetInLibrary</code> and <code>EventBinding::PlaceInLibrary</code>, both deleted. Card ordering follows CR 401.4/401.5. <code>FromTop(2)</code> on a one-card library puts the card on the bottom.</lf-note>
+</lf-diff>
+<lf-diff path="managym/src/flow/zones.rs" lines="941-979"></lf-diff>
+<lf-diff path="managym/cards/src/vow.rs" lines="6769-6830"></lf-diff>
+
+<h3>Syncopate: counter unless {X} is paid, and exile it</h3>
+<lf-diff path="managym/state/src/ability.rs" lines="1670-1685">
+  <lf-note line="1675">The X announced when Syncopate was cast becomes the amount owed (CR 107.3a).</lf-note>
+</lf-diff>
+<lf-diff path="managym/cards/src/ody.rs" lines="164-182">
+  <lf-note line="174"><code>exile</code> is left out of serialization when false, so every existing CounterUnlessPays digest stays the same.</lf-note>
+</lf-diff>
+
+<h3>One slow-land constructor for both cycles</h3>
+<lf-diff path="managym/cards/shared/src/lib.rs" lines="59-95">
+  <lf-note line="62">The Midnight Hunt five and the Crimson Vow five now share this one definition.</lf-note>
+</lf-diff>
+
+<h2>3. Key data structures and APIs</h2>
+<ul>
+  <li><code>LibraryEnd</code> gains <code>FromTop(u8)</code> (counted from 1) and <code>BottomRandom</code>. Card code writes <code>Effect::put_in_library(what, end)</code>. <code>Decision::OrderLibrary.end</code> keeps its old serialized spelling and maps each placement to its nearest end.</li>
+  <li><code>TurnCount::DamageTaken</code> and <code>PlayerTurnHistory.combat_damage_taken</code>. The latter is on the published surface: an additive <code>tests/public_api.json</code> entry and v11 <code>player_turn_state</code> column 28.</li>
+  <li><code>StaticScope::AttackingYou(CardPredicate)</code>, evaluated by <code>Game::matches_static_scope</code>, which moved from <code>layers.rs</code> to <code>statics.rs</code>.</li>
+  <li><code>Effect::CounterUnlessPays { cost, exile }</code>, <code>PaymentCost::with_x</code>, and <code>PaymentProgress.exiles_countered</code>.</li>
+  <li>The <code>slow_land(key, scryfall_id, name, [c1, c2])</code> constructor in <code>managym-cards-shared</code>, and the new <code>Effect::put_in_hand_unrevealed</code> constructor.</li>
+</ul>
+
+<h2>4. Trade-offs and invariants</h2>
+<ul>
+  <li><b>The task said "existing engine features only"</b>, and four cards needed small additions to existing enums. The run kept them in this PR instead of splitting them off. It also deleted two redundant symbols.</li>
+  <li><b>A new policy input column</b> (combat damage taken) changes what stored pilots see on that row. The pinned-pilot and archive tests pass: old saves read it as zero.</li>
+  <li><b>Thirst for Discovery</b>: its optional "discard a basic land" payment, and the decline, now show up in Scene and the text observation.</li>
+  <li>The kickstart test now accepts −1e-6 instead of requiring <code>&gt;= 0</code> for a float32 KL of about zero. It failed on this branch only because the new cards change the seeded games.</li>
+  <li>Nothing here touches security.</li>
+</ul>
+
+<h2>5. Findings left outside the PR</h2>
+<lf-component name="decision" id="f1" title="Collapse Effect::LookAndSelect into SelectCards + Move(BottomRandom)" recommendation="Fix here">
+  <p>Now that <code>BottomRandom</code> exists, the 11 <code>LookAndSelect</code> cards could be written as <code>SelectCards</code> plus a move to the bottom. That would delete the variant, its decision, the <code>bottom(random_order)</code> bridge in <code>flow/decision.rs</code> and the sequential battlefield loop. It needs a declared pinned-pilot break, and a check that <code>reveal</code> keeps its hidden-information behavior. This is a simplification, not a bug fix. Settled direction is to build refactors a Task surfaces inside that Task.</p>
+</lf-component>
+<lf-component name="decision" id="f5" title="Fold discover/cascade's own random-bottom helper into BottomRandom" recommendation="Fix here">
+  <p>Discover and cascade keep their own random-bottom helper, and two per-owner grouping loops are near-duplicates. This goes naturally with f1.</p>
+</lf-component>
+<lf-component name="decision" id="f2" title="Heuristic treats Syncopate as a hard counter" recommendation="Fix here">
+  <p>The heuristic's <code>counter_tax</code> (in <code>agent/heuristic/knowledge.rs</code>) reads a printed {X} as 0, so <code>impact.rs::stack_target</code> scores Syncopate as an unconditional counter. The fix is to carry the announced X into target scoring and price the tax with <code>PaymentCost::with_x</code>. That needs an announced X on <code>ContinuationFrame</code>.</p>
+</lf-component>
+<lf-component name="decision" id="f3" title="Narrow Decision::OrderLibrary.end to Top/Bottom" recommendation="Drop">
+  <p>The field can hold <code>FromTop</code> or <code>BottomRandom</code> but never does. Narrowing it would change a serialized snapshot spelling for no behavior gain.</p>
+</lf-component>
+<lf-component name="decision" id="f4" title="Merge exiles_countered with counters_on_decline" recommendation="Drop">
+  <p>Keeping them separate lets old suspended payments load. Merge them only if another decline destination appears.</p>
+</lf-component>
+
+<h2>6. Questions</h2>
+<ol>
+  <li><b>f1, f2 and f5 are all marked Fix here.</b> That sends the work back to <code>build</code> before delivery and adds a declared pinned-pilot break. Is that what you want?
+    <div data-choice="q1" data-label="1. Fold f1/f2/f5">
+      <button data-value="a">a: fold all three into this PR</button>
+      <button data-value="b">b: ship now; f1+f5 and f2 become one follow-up Task</button>
+      <button data-value="c">c: fold f2 only (small); file f1+f5</button>
+    </div>
+  </li>
+  <li><b>The new v11 column (combat damage taken)</b> widens <code>player_turn_state</code> for every checkpoint going forward. Keep it?
+    <div data-choice="q2" data-label="2. Damage column">
+      <button data-value="a">a: keep</button>
+      <button data-value="b">b: rework</button>
+    </div>
+  </li>
+</ol>

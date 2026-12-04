@@ -1,4 +1,4 @@
-at: 82b190d19e0d30f4492586a01073bb6a1858bc13
+at: 66ea3d07bb31560f8460681fc32b5ae480e2e31e
 first:
   - path: scratch/plan.md
     why: Cohort, rules decisions, performance measurements and verification
@@ -26,7 +26,15 @@ first:
     why: Historical turn rows restore with zero combat damage
   - path: managym/examples/bench_states/vow.rs
     why: Five playable stress boards with witnessed decision counts
+  - path: managym/src/scene/choices.rs
+    why: Thirst for Discovery's land payment and decline in Scene
+  - path: conformance/authored_match_receipt.py
+    why: VOW commons authored match joins the conformance corpus
 hide:
+  - path: conformance/authored-match-w17-v2/
+    why: Generated VOW authored-match recording
+  - path: conformance/authored-match-parity-w17-v2/
+    why: Generated live/headless/replay parity receipt
   - path: managym/academy/fixtures/
     why: Regenerated replay digests and catalog IDs
   - path: managym/tests/fixtures/scryfall_cards.json

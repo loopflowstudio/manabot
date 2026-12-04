@@ -348,6 +348,9 @@ Concept review at 8ff4dd470 (`scratch/concept-review.html`): all four mechanisms
 
 ## Deferred findings
 
+**Ship-review decision (2026-12-04, see `scratch/ship-review-direction.md`): build F1, F2 and F5 in this Task now; drop F3 and F4; then deliver with auto-merge.**
+
+
 - **F1 — File Task:** collapse `Effect::LookAndSelect` (11 cards) into `SelectCards` + `Move(Unselected, BottomRandom|Bottom)`, deleting the variant, its decision, the `bottom(random_order)` bridge in `flow/decision.rs` and the sequential battlefield loop. Needs a declared pinned-pilot break (`scripts/pinned_pilot.py record --reason`) and a check that `SelectCards` keeps `reveal` hidden-information behavior. It is a simplification, not a bug: the two `to_battlefield` cards place at most one card. Slice 2 kept `random_order` only as staging, not as the settled shape.
 - **F2 — File Task:** the heuristic's `counter_tax` (`agent/heuristic/knowledge.rs`) reads Syncopate's `{X}` as 0, so `impact.rs::stack_target` treats it as a hard counter. Fix: carry the announced X into target scoring and evaluate the tax with `PaymentCost::with_x`. This changes the heuristic's input shape (`ContinuationFrame` has no announced X).
 - **F3 — Drop:** `Decision::OrderLibrary.end` can hold `FromTop`/`BottomRandom` but never does. Narrowing it would change a serialized snapshot spelling.
