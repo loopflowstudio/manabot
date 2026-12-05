@@ -697,3 +697,22 @@ resolving ability. Baseline adoption remains a ship-review decision.
   Left moving `Arc<CopiableSpell>` onto triggers with `MTG-625`.
 - Questions 1–4 remain open for confirmation or reversal on
   `.lf/scratch/ship-review.page.html`.
+
+
+## MTG-660 kickoff (headless)
+
+Choices made for review (details in `.lf/scratch/plan.md`):
+
+- Track `had_attackers: bool` on `CombatState` (set on nonempty attacker
+  declaration commit and when a creature enters attacking, preserved across
+  `remove_from_combat`) rather than testing `attack_targets.is_empty()` alone,
+  so removing all declared attackers from combat during `DeclareAttackers`
+  priority still enters `DeclareBlockers` and `CombatDamage` per CR 508.8.
+- Keep `MATCH_STATE_HASH_VERSION = 42` by emitting `had_attackers_removed` in
+  `CanonicalCombat` only when `had_attackers && attack_targets.is_empty()`.
+- Add `TrackedState::advance_step_from(step)` so `skip_steps_if_required` avoids
+  a `DerefMut` cache invalidation on every empty combat.
+- Keep `DeclareAttackers` priority (CR 508.2), `record_public_attackers`, and
+  Academy's `ACTIVE_COMBAT_STOP_STEPS` behavior unchanged; skipping
+  `DeclareBlockers` removes the empty `BlockersDeclared` public fact groups
+  directly.
