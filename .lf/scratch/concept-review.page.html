@@ -1,226 +1,220 @@
-<h1>MTG-597 concept review 5: the coverage audit after committed main-booster lists</h1>
+<h1>MTG-706 concept review: HOB 2 as built</h1>
 
-<p><strong>Area taken.</strong> How the coverage Wave knows where a card list stands, with the whole branch in
-it against <code>main</code>: the ordered targets, the committed membership lists (set, main-booster, sheet,
-cube), the per-card judgment in <code>review.jsonl</code>, the <code>report</code> and <code>refresh</code>
-verbs, and the two card skills that read them. The use is two card Tasks of about fifty cards at once, each in
-its own worktree with a built extension and usually no Scryfall download, plus one operator who has the bulk
-file, reports set closures and adds each new release.</p>
+<p><strong>Area taken.</strong> The whole branch against its base <code>cae2b0cf2</code>: the 41 Hobbit cards and
+the seven shared mechanisms under them (<code>M1</code>–<code>M7</code>), followed from the card author's
+definitions through <code>managym/state</code> rules types, the engine's event pipeline, triggers, layers,
+and the policy, LLM text and Academy surfaces. The use: a card author composes HOB-style cards from
+existing verbs, and self-play and Academy players play them, including with Bard, King of Dale doubling
+draws and tokens. <code>origin/main</code> is one commit ahead (<code>8936514ea</code>, a coverage-audit
+script), so nothing in this area has diverged.</p>
 
-<p><strong>Verdict.</strong> The five targets hold, and this review found no further membership gap. Every
-list a person can name now has one committed file, one writer (<code>refresh</code>) and one reader path in
-both report modes. What is left is one small record cleanup that belongs to this branch (finding 1: seven
-cards that <code>main</code> built while this branch was open still carry planning rows) and the deferred
-findings already in the plan. The concept loop can stop here.</p>
+<p><strong>Pass 8, at <code>cb46c17b5</code>.</strong> The work since pass 7 applied that pass's three
+fixes (<code>3d7f07f47</code>): one rules field removed, one effect-execution label added, one cap moved onto its owner.
+No new rules type, decision shape, Command or token kind arrived, so this pass checks the review targets and the
+one outward surface that moved (the <code>amassed</code> execution text).</p>
+
+<p><strong>Verdict.</strong> The concepts line up. Every mechanic people know in this area (draw, amass,
+"when you do", "prevent all damage it would deal for as long as…", attach, equipped, a delayed trigger's count,
+a graveyard-departure trigger, a triggered divide) has one owner and one name in the code. The three review targets hold. Nothing
+is left for this Task. One older split stays a separate outcome: spells divide through two vocabularies (finding 4).</p>
 
 <h2>Review targets</h2>
-
 <table>
-<thead><tr><th>#</th><th>Target</th><th>Met</th><th>What was seen</th></tr></thead>
+<thead><tr><th>Target</th><th>Met</th><th>What I saw</th></tr></thead>
 <tbody>
-<tr><td>1</td><td><code>refresh</code> writes <code>&lt;set&gt;-boosters.tsv</code> for the nine flagged hosts,
-none for the six unflagged; a temporary-directory refresh reproduces every file</td><td>yes</td>
-<td>Refreshed into an empty directory from the 2026-12-04 snapshot: the same 42 files, none differing by a
-byte (5.7 s, 75 MiB peak). Booster files: vow, fdn, tla, spm, ecl, eoe, dft, fin, tdm. The snapshot has zero
-flagged printings for fra, hob, msh, sos, tmt and trk.</td></tr>
-<tr><td>2</td><td>Offline <code>Limited (main)</code> has numbers; unflagged hosts keep the marker; offline and
-bulk agree; the bulk-only branch is gone</td><td>yes</td>
-<td>Offline <code>report --set tdm</code>: <code>Limited (main) | tdm-boosters | 271 | … | 26 | 26 | 26 | 245</code>.
-<code>fra</code> prints <code>280 (booster_flags_unpopulated)</code>. All 45 set and Limited rows agree between
-the offline and bulk runs on Total, Admitted, Indexed, Verified and Missing. <code>report</code> has no
-<code>inventory.booster</code> read left; only <code>refresh</code> touches it.</td></tr>
-<tr><td>3</td><td>Cori-Steel Cutter and Vivi Ornitier are in offline <code>--missing</code>, owned by their
-sets; Gran-Gran and Badgermole Cub read admitted</td><td>yes</td>
-<td><code>report --set tdm --set fin --missing</code> prints a one-row <code>Missing: tdm-boosters</code> and
-<code>Missing: fin-boosters</code> section naming each card with its Gaelaria judgment and owner
-<code>tdm-boosters</code> / <code>fin-boosters</code>. Ownership shows one net addition on each.
-<code>report --set tla-boosters --members</code> shows both TLA cards with a definition, tested and
-verified.</td></tr>
-<tr><td>4</td><td>A fixture covers a banned booster card; the committed-records test pins the file set</td>
+<tr><td>No <code>BattlefieldFacts.equipped</code>; no snapshot attachment scan; <code>hob::dain_*</code> passes; the in-layer path is gone or its reason recorded</td>
 <td>yes</td>
-<td>The fixture's Banned Hero is on <code>fin-boosters</code>, off <code>fin</code>, and in the offline
-<code>--missing</code> output. <code>test_committed_coverage_records_validate</code> compares the
-<code>-boosters</code> lists with the nine flagged hosts, so a deleted file fails.</td></tr>
-<tr><td>5</td><td>The guide describes the boosters list beside sheets; earlier behavior holds</td><td>yes</td>
-<td>The guide's Coverage section covers the list in the <code>--missing</code> paragraph, the sample tables and
-the records list. Frozen December parity passes (10 audit tests, 0.05 s). FDN is 512/512 admitted, FRA SPG
-10/10 verified, FIN FCA 64 identities, zero <code>standard_outside_targets</code> lines.</td></tr>
+<td><code>grep -rn equipped managym/state/src managym/src/flow/identity.rs</code> finds only the predicate
+(<code>predicate.rs</code> 200, 420) and doc comments. <code>DerivedStatus::Departed</code> answers <code>false</code>.
+The plan (line 264) records why the in-layer view stays: the MTG-671 guard checks zone references for payment rather than layer read
+sets, so it would not catch a static that under-reads <code>equipped</code>. <code>--test hob</code>: 90 ok.</td></tr>
+<tr><td>The effect-execution view lists the Army under <code>amassed</code>, with a directed test, and the vocabulary/text tables cover it</td>
+<td>yes</td>
+<td><code>effect_execution.rs</code> 1871 projects <code>amassed</code>, and <code>EXECUTION_TEXT</code> 135 adds the label.
+<code>hob::amass_shows_the_chosen_army_while_a_counter_replacement_is_pending</code> (Doubling Season + Caradora) passes.
+On a freshly rebuilt release extension, <code>test_pinned_pilot.py</code>, <code>test_record_coverage.py</code> and
+<code>test_effect_vocabulary.py</code> pass (39 ok). These were the checks the plan deferred to CI.</td></tr>
+<tr><td><code>trigger_requirements</code> takes its cap from <code>Game::effective_clause_max</code>; no second copy of the "each target gets at least one" rule</td>
+<td>yes</td>
+<td><code>triggers.rs</code> 513 calls <code>effective_clause_max</code>. <code>trigger_division_total</code> remains,
+but only to supply the total to <code>begin_division</code> (line 564). The cap rule now has one owner. Note:
+the total itself is computed twice (inside <code>effective_clause_max</code> and in <code>trigger_division_total</code>)
+over the same <code>announcement_division_total</code>. Both are thin wrappers, so this is not a finding.</td></tr>
 </tbody>
 </table>
 
-<h2>Do the concepts line up?</h2>
+<h2>Domain concepts and code concepts</h2>
 
 <table>
-<thead><tr><th>What a person knows</th><th>What the code has</th><th>Match</th><th>What is wrong</th></tr></thead>
+<thead><tr><th>What a person knows</th><th>Code concept</th><th>Lines up</th><th>Where it doesn't</th></tr></thead>
 <tbody>
-<tr><td>The order of the work: VOW, Standard sets, cubes, Arena</td>
-<td><code>targets.tsv</code>, 19 rows, written only by people</td><td>yes</td><td></td></tr>
-<tr><td>Which sheets ride in a set's Play Boosters</td>
-<td><code>SHEETS</code> in <code>limited_sheets.py</code>, read by the audit and by
-<code>refresh_printings.py</code></td><td>yes</td><td></td></tr>
-<tr><td>A set's Standard cards; a sheet's cards; a cube's cards</td>
-<td><code>targets/&lt;list&gt;.tsv</code>, written only by <code>refresh</code>, read in both report modes</td>
-<td>yes</td><td></td></tr>
-<tr><td>The cards in a set's main boosters</td>
-<td><code>targets/&lt;set&gt;-boosters.tsv</code>, same writer and reader; derived as a target after its host
-when the file exists</td><td>yes</td>
-<td>This was the last review's mismatch. It is a real list, not a copy: FDN's boosters hold 271 of the set's
-512 Standard cards and FIN's 294 of 305.</td></tr>
-<tr><td>The main boosters of the six newest sets (fra, hob, msh, sos, tmt, trk)</td>
-<td>No file; the row repeats the Standard list with <code>booster_flags_unpopulated</code></td><td>partly</td>
-<td>Scryfall has no booster flags for any set released since March 2026, so there is nothing to commit. The
-row says so. Today each of those sets' paper cards equals its Standard list, so no card hides (note 1).</td></tr>
-<tr><td>What we judged about an unbuilt card</td>
-<td><code>review.jsonl</code>, keyed by Oracle ID; <code>--missing</code> prints all of it</td>
-<td>yes, with seven stale rows</td>
-<td>Seven cards built on <code>main</code> since the conversion still have planning rows (finding 1).</td></tr>
-<tr><td>Is this card built? Tested? Verified?</td>
-<td>Derived from the catalog, the definition set's test file and <code>defects</code></td><td>mostly</td>
-<td>A test filed with another set's file does not count; 59 of the 85 untested lines are that case (deferred
-finding 2, unchanged).</td></tr>
-<tr><td>"Did the per-set lists miss a Standard card?"</td>
-<td><code>standard_target_problems</code>: one pass over the bulk file</td><td>yes</td><td></td></tr>
-<tr><td>A new set released</td>
-<td>A <code>targets.tsv</code> row, <code>SHEETS</code> if it has sheets, then <code>refresh</code>; a boosters
-file appears on the first refresh after Scryfall flags the set</td><td>yes</td><td></td></tr>
-<tr><td>The engine's booster index</td>
-<td><code>managym/cards/src/boosters.tsv</code>, written by <code>refresh_printings.py</code> with the same
-<code>main_booster</code> rule</td><td>yes</td>
-<td>Two files are now called "boosters". They answer different questions (what the engine can open; what the
-set's boosters contain) and the Indexed column compares them. No change asked.</td></tr>
+<tr><td>Drawing cards, one at a time; a draw can be replaced (CR 121.2, 614)</td>
+<td><code>ProposedEvent::Draw</code> through the same <code>EventBatch</code> as every other event;
+<code>EventBinding::Draw { owed, start }</code> chains the rest; <code>PendingEvent.instead</code> holds the
+replacement's instructions</td><td>yes</td>
+<td>The separate draw path and its first-match shortcut are deleted. Bard and Eruth now get a real CR 616.1 order.</td></tr>
+<tr><td>"Except the first card you draw in each of your draw steps"</td>
+<td><code>DrawInstead.except_first_in_draw_step</code> + <code>TurnState.active_drew_this_step</code></td><td>yes</td>
+<td>Note: <code>ProposedEvent::Draw.draw_step</code> means "the turn-based draw" (presentation only), while
+the Bard check reads the step kind. They are two different facts with similar names. That is correct but easy to misread.</td></tr>
+<tr><td>Draws a replacement makes can't be replaced by it again (CR 614.5)</td>
+<td><code>EffectFrame.draw_applied</code>, inherited by child frames</td><td>yes</td><td></td></tr>
+<tr><td>Amass [subtype] N; "the Army you amassed"</td>
+<td><code>Effect::Amass</code>, <code>ObjectSelector::Amassed</code>, <code>EffectFrame.amassed</code>,
+<code>EventBinding::Amass</code>; the Army is an ordinary <code>ChooseObject</code></td>
+<td>yes</td>
+<td>The policy's effect-execution view names the Army under <code>amassed</code>. Fixed in pass 7 (finding 2).</td></tr>
+<tr><td>Recruit</td><td><code>recruit()</code> catalog helper over draw, discard, <code>CardsThisWayMatch</code></td><td>yes</td>
+<td>No card refers to recruiting as an event, so no keyword action is needed.</td></tr>
+<tr><td>"Exile it instead. When you do, …" (Head of the Hunt)</td>
+<td><code>ExileIfWouldDie.then</code> → <code>PendingEvent.reflexive</code> → the same
+<code>enqueue_inline_trigger</code> as <code>Effect::WhenYouDo</code></td><td>yes</td>
+<td>One reflexive execution path for both the resolution and replacement forms.</td></tr>
+<tr><td>"Prevent all damage it would deal for as long as this Saga remains"</td>
+<td><code>Modification::PreventDamageDealtBy</code> raised as a <code>ModifyDamage { PreventAll }</code> candidate;
+<code>EffectDuration::WhileSourceOnBattlefield</code></td><td>yes</td>
+<td>Reuses the damage-replacement pipeline, so CR 615.12 and ordering come for free.</td></tr>
+<tr><td>Attach A to B</td><td><code>Effect::Attach { attachment, what }</code>, one <code>attach_permanent_to</code></td><td>yes</td>
+<td>One verb for Equipment, Auras, Dáin's Axe and Goblin Plate Mail.</td></tr>
+<tr><td>"Equipped creature"</td>
+<td><code>CardPredicate.equipped</code> with three paths: live, in-layer
+(<code>CharacteristicView.equipped</code>) and departed (<code>BattlefieldFacts.equipped</code>)</td>
+<td>yes</td>
+<td>Two paths are left: live (Dáin) and in-layer, which is kept as a guard for a future static. The departed fact and its
+per-snapshot scan are gone (finding 1).</td></tr>
+<tr><td>A delayed trigger's count fixed now (the Eagles' Birds)</td>
+<td><code>CreateDelayedTrigger.x</code> → <code>DelayedTrigger.x</code> → <code>PendingTrigger.x</code></td><td>yes</td>
+<td>Same shape as <code>WhenYouDo.x</code>.</td></tr>
+<tr><td>"Gandalf's owner"</td><td><code>PlayerSelector::SourceOwner</code>, sharing <code>object_owner</code> with library placement</td><td>yes</td><td></td></tr>
+<tr><td>"Whenever a creature card leaves your graveyard"</td>
+<td><code>TriggerCondition::LeavesGraveyard { whose, predicate, per }</code></td><td>yes</td>
+<td>It replaced a single-card condition and has the same shape as <code>Attacks</code>/<code>EntersTheBattlefield</code>.</td></tr>
+<tr><td>Dividing damage among targets as a trigger goes on the stack (CR 603.3d)</td>
+<td><code>TargetRequirement.division</code> → <code>DivisionParent::Trigger</code> →
+<code>TriggeredAbilityOnStack.target_divisions</code></td><td><strong>partly</strong></td>
+<td>Triggers now cap through <code>effective_clause_max</code> (finding 3, fixed). Spells still keep a second, older
+dividing vocabulary (finding 4, separate outcome).</td></tr>
 </tbody>
 </table>
 
-<h2>The biggest mismatch: the record already disagrees with <code>main</code> on seven cards</h2>
+<h2>Biggest mismatch (pass 7, now resolved): "equipped" was modelled for cards that don't exist</h2>
 
-<p>This is small, and it is data, not design. <code>review.jsonl</code> was converted before the Crimson Vow
-commons batch landed on <code>main</code>. That batch could not remove its rows because the file exists only on
-this branch. After the merge at <code>0c0a150a5</code> the full report prints seven
-<code>admitted_review</code> lines, so the audit would land already reporting problems of its own making:</p>
+<p>Kept for the record. The departed field and its scan were cut. The in-layer path stays for the reason given under the review targets. The excerpts below show the code as it stands now.</p>
 
-<pre>- admitted_review: ody.syncopate (Syncopate) — planning judgment still present
-- admitted_review: vow.ancestral_anger (Ancestral Anger) — planning judgment still present
-- admitted_review: vow.deathcap_glade (Deathcap Glade) — planning judgment still present
-- admitted_review: vow.dreamroot_cascade (Dreamroot Cascade) — planning judgment still present
-- admitted_review: vow.shattered_sanctum (Shattered Sanctum) — planning judgment still present
-- admitted_review: vow.stormcarved_coast (Stormcarved Coast) — planning judgment still present
-- admitted_review: vow.sundown_pass (Sundown Pass) — planning judgment still present</pre>
+<p><code>CardPredicate.equipped</code> has one reader, Dáin Ironfoot's attack trigger:
+"each equipped attacking creature gains double strike until end of turn". The trigger selects creatures
+on the battlefield as it resolves, so only the live path runs. The branch also added an in-layer path
+for a static ability that reads "equipped" (none exists) and a last-known-information
+fact for a departed object that reads it (none exists). The departed fact is not free. It is computed in
+<code>snapshot_current_permanent</code>, which runs on every zone move out of the battlefield, every trigger
+snapshot, search-state capture and observation projection. <code>attachments(host)</code> scans every permanent
+slot, then reads a layered view of each attachment.</p>
 
-<p><code>report --set vow --members</code> shows all seven with a definition, tested and verified. The rule in
-the guide ("remove the row in the PR that admits the card and tests its obligation") is the one this branch
-wrote; here this branch is the only PR that can apply it.</p>
+<lf-diff path="managym/src/flow/layers.rs" lines="4079-4085">
+  <lf-note line="4083">As built now: entering and departed objects answer <code>false</code>, and no snapshot scans attachments.</lf-note>
+</lf-diff>
+
+<lf-diff path="managym/src/flow/layers.rs" lines="3176-3190">
+  <lf-note line="3180">Kept: the in-layer path runs only when a predicate reads <code>equipped</code>, and no catalog guard would catch its absence.</lf-note>
+</lf-diff>
 
 <lf-component name="before-after">
-<slot name="before">
-<p><strong>Built</strong> (<code>report --bulk</code>, problems by kind)</p>
-<pre> 85 admitted_untested
- 32 missing_booster_index
-  7 admitted_review
-  2 missing_set_index
-126 lines
-
-review.jsonl: 3,007 rows</pre>
-</slot>
-<slot name="after">
-<p><strong>Recommended</strong> (proposed, not built)</p>
-<pre> 85 admitted_untested
- 32 missing_booster_index
-  2 missing_set_index
-119 lines
-
-review.jsonl: 3,000 rows
-(lines 592, 860, 1089, 2330, 2602, 2642, 2900 removed)</pre>
-</slot>
+  <div slot="before">
+    <p><strong>At pass 7:</strong> three representations of one fact.</p>
+    <ul>
+      <li>live: <code>Game::permanent_equipped</code> (used by Dáin)</li>
+      <li>in-layer: <code>CharacteristicView.equipped</code> + <code>ReadSet</code> <code>SUBTYPES</code> bit</li>
+      <li>departed: <code>BattlefieldFacts.equipped</code>, set on every snapshot</li>
+    </ul>
+  </div>
+  <div slot="after">
+    <p><strong>As built after pass 7:</strong> two representations, each with a reason.</p>
+    <ul>
+      <li>live: <code>Game::permanent_equipped</code>, matched through <code>DerivedStatus::Live</code> (Dáin)</li>
+      <li>in-layer: <code>CharacteristicView.equipped</code>, kept because no guard would catch a static that reads <code>equipped</code> without it</li>
+      <li><code>DerivedStatus::Departed</code> answers <code>false</code>, and <code>BattlefieldFacts.equipped</code> is gone</li>
+    </ul>
+  </div>
 </lf-component>
 
-<p><strong>Normal path.</strong> A card Task that starts after this lands removes its own rows, and the
-problem line is how it notices a forgotten one. That part works as designed.</p>
-<p><strong>Likely failure.</strong> Any card PR that merges to <code>main</code> between now and this branch
-landing repeats the seam. The fix is the same: after the last sync before landing, run the report and delete
-the rows it names. No tool change is needed and none is asked; a leftover row is a problem line, never a CI
-failure, so a late miss costs one line in the next report.</p>
-<p><strong>What must survive.</strong> The other 3,000 rows, byte for byte. Each of the seven obligations is
-witnessed in the card's own test file, so no judgment is lost.</p>
-
-<h2>What Pass 5 built, read fresh</h2>
-
-<p>The derived target is the whole mechanism. A set row gets a <code>-boosters</code> target when the file
-exists (or, inside <code>refresh</code>, when the snapshot flags the host), then its sheets:</p>
-
-<lf-file path="scripts/cards/coverage.py" lines="104-126"></lf-file>
-
-<p>The report has one branch for the set row and one for every Limited list. The only special case left is the
-stand-in row for a host with no boosters list:</p>
-
-<lf-file path="scripts/cards/coverage.py" lines="895-920"></lf-file>
-
-<p><strong>Counterexample tried.</strong> A card that is Standard-banned and in a set whose flags are
-unpopulated would sit on no list of its set. I compared paper cards with the Standard list for all fifteen
-hosts: the only differences are the four known cards (Gran-Gran and Badgermole Cub in tla, Vivi Ornitier in
-fin, Cori-Steel Cutter in tdm), all in flagged sets and all on a boosters list. No card is in that position
-today, so it stays a note.</p>
+<p>What was passed over: keeping the in-layer path as a guard. It is cheap, since it runs only when a
+predicate reads <code>equipped</code>. But it has no test that a static depends on it, and the
+<code>ReadSet</code> bit only matters for a static that doesn't exist. Before cutting it, check
+whether the static-classification catalog guard from MTG-671 would refuse a future
+<code>equipped</code> static whose read set is incomplete. If it would, cutting is safe. If not, keep the in-layer path and cut
+only the departed field. The departed field is the part with a real cost.</p>
 
 <h2>Findings</h2>
 
-<lf-component name="decision" id="f1" title="1. Remove the seven planning rows for cards main already built" recommendation="Fix here">
-<p><strong>This work.</strong> Delete the <code>review.jsonl</code> rows for Syncopate, Ancestral Anger,
-Deathcap Glade, Dreamroot Cascade, Shattered Sanctum, Stormcarved Coast and Sundown Pass, and rerun the report
-after the last sync before landing. It is a record edit under the branch's own rule, not a membership or
-ownership change, so it does not reopen the loop the plan asked to stop.</p>
-<p><strong>Passed over: leave them for the next VOW Task.</strong> They would be seven standing problem lines
-on the day the audit lands, in the set the Wave is reporting closed.</p>
+<lf-component name="decision" id="f1" title="1. Cut the unread equipped paths (BattlefieldFacts.equipped, departed and in-layer views)" recommendation="Done: departed field cut, in-layer kept">
+  <p><strong>This work.</strong> <code>managym/state/src/game_object.rs</code> <code>BattlefieldFacts.equipped</code>,
+  <code>managym/src/flow/identity.rs</code> line 214, <code>managym/src/flow/layers.rs</code>
+  <code>CharacteristicView.equipped</code> / <code>DerivedStatus::equipped</code> departed arm / the
+  <code>ReadSet</code> <code>SUBTYPES</code> addition. Narrow reproduction: <code>grep -rn "equipped: true" managym/cards/src</code>
+  returns only Dáin's trigger, which resolves against live permanents. Keep
+  <code>hob::dain_*</code> as the evidence. It must still pass, including the Aura-only attacker that stays without double strike.
+  <code>BattlefieldFacts.equipped</code> is <code>skip_serializing_if</code> false, so no recorded LKI carries it.</p>
 </lf-component>
 
-<lf-component name="decision" id="f2" title="2. 59 cards are tested in another set's file" recommendation="File Task">
-<p><strong>Separate outcome, unchanged from the plan.</strong> Move each directed test to its definition set's
-file and write one where the mention was only a prop. It edits Rust card tests across about 42 set files and
-adds no audit concept. Until then a closure report quotes the count with the "also named in" hint.</p>
+<lf-component name="decision" id="f2" title="2. Show the amassed Army in the policy's frame view" recommendation="Done">
+  <p><strong>This work.</strong> <code>managym/src/agent/effect_execution.rs</code> near line 1869 lists
+  <code>this way</code>, <code>damaged</code> and <code>created</code>, but not <code>EffectFrame.amassed</code>
+  (<code>managym/src/flow/decision.rs</code> line 349). Scenario: Goblin Plate Mail enters with a counter
+  replacement on the board. Amass binds the Army, then a <code>ChooseReplacement</code> for its counters
+  shows the remaining <code>Attach(This, Amassed)</code> but not which Army it names. The fix is one
+  <code>out.objects("amassed", …)</code> plus an <code>EXECUTION_TEXT</code> entry. This is the same kind of append Slice 6 made for
+  <code>"draw"</code>. The Policy input must show every mechanic, so the frame that names an Army should show which one.</p>
 </lf-component>
 
-<lf-component name="decision" id="f3" title="3. The engine's boosters do not open the sheets the audit counts" recommendation="File Task">
-<p><strong>Separate outcome, unchanged.</strong> 32 <code>missing_booster_index</code> lines, all on sheets
-(none on a <code>-boosters</code> list). Pairing those sheets in <code>refresh_printings.py</code> changes what
-<code>Limited.of_boosters</code> opens, an engine pool change outside this Task.</p>
+<lf-component name="decision" id="f3" title="3. Triggers cap divided targets through effective_clause_max" recommendation="Done">
+  <p><strong>This work, small.</strong> <code>managym/src/flow/triggers.rs</code> <code>trigger_requirements</code>
+  computes <code>requirement.max.min(total)</code> through a new <code>trigger_division_total</code>.
+  <code>Game::effective_clause_max</code> (<code>managym/src/flow/play.rs</code> line 1826) is already the owner of
+  "each target of a divided clause gets at least one". Call it with the trigger's controller, source, X and
+  kicked, and keep <code>trigger_division_total</code> only for the total passed to <code>begin_division</code>.
+  This leaves one rule with one owner across spells, activations and triggers.</p>
 </lf-component>
 
-<h2>Notes (no fix asked)</h2>
+<lf-component name="decision" id="f4" title="4. Retire the spell-only division vocabulary (PrintedCharacteristics.division / target_shares)" recommendation="File Task">
+  <p><strong>Separate outcome.</strong> The diff doesn't change this mechanism. Spells divide through
+  <code>PrintedCharacteristics.division: u8</code> → <code>PendingChoice::DivideAmongTargets</code> →
+  <code>SpellOnStack.target_shares</code> → <code>EffectValue::TargetShare</code>, and also through
+  <code>TargetRequirement.division</code> → <code>DivideAmount</code> → <code>target_divisions</code> →
+  <code>EffectValue::TargetDivision</code>. Only Biogenic Upgrade (<code>managym/cards/src/rna.rs</code>
+  line 166) uses the first. This branch made the second cover spells, activations and triggers, so the first is now
+  redundant. The work would move Biogenic Upgrade to <code>TargetRequirement.division</code>, rename
+  <code>EffectValue::TargetShare</code> → <code>TargetDivision</code> in <code>token_renames.rs</code> (a
+  compatible rename) and delete <code>DivideAmongTargets</code>, <code>target_shares</code> and their
+  observation, Scene, continuation and payment arms. The removed decision changes the action space for one card, so it needs
+  a pinned-pilot check and fresh Academy fixtures.</p>
+  <button data-lf='{"kind":"task.create","title":"Divide spells through one vocabulary: retire PrintedCharacteristics.division and target_shares"}'>File the Task</button>
+</lf-component>
+
+<h3>Notes (not findings)</h3>
 <ul>
-<li><strong>1. Six sets have no main-booster list and may not get one soon.</strong> Secrets of Strixhaven
-(April 2026) is eight months old and still unflagged, so the stand-in row is the usual case for the sets being
-worked now, not a short wait. It is honest and costs nothing today. If one of those sets gets a ban, its
-banned card leaves the set's lists; decide then whether to pin that set's boosters by fixture the way
-<code>tla-tle</code> is pinned.</li>
-<li><strong>2. <code>refresh</code> deletes a boosters file when the snapshot no longer flags its host.</strong>
-About six lines and one assertion for flags that depopulate, which has not happened. Without it the same run
-would stop with "unknown membership lists", which is also a fair answer. Harmless; a candidate to drop if the
-function is touched again.</li>
-<li><strong>3. Ownership grew to 42 rows, and seven of the nine boosters rows read 0 net additions.</strong>
-That is correct (the set list comes first) and matches how sheets read. Nobody acts on the zero rows.</li>
-<li><strong>4. <code>--members</code> for a set prints a booster card twice</strong>, once under the set and
-once under its boosters list, where <code>--missing</code> prints it once. Both are documented and the audit
-view is meant to be complete per list.</li>
-<li><strong>5. Carried from review 4:</strong> Arena buckets is about 200 rows of every full run; a set with no
-<code>targets.tsv</code> row prints every name on one gap line; no row carries a defect yet; 329 unbuilt
-identities have no judgment (294 TRK, 35 VOW); rotation empties a Standard list on the next
-<code>refresh</code>.</li>
+  <li><strong>Draw hot path.</strong> Every draw now builds an <code>EffectFrame</code> and an
+  <code>EventBatch</code> and runs a frame, including the turn-based draw. The plan's <code>StaticKinds</code> fast
+  path was not built. Release Engine Budget is deferred to CI. If <code>bench_steps</code> regresses,
+  the fix is a direct commit when no draw replacement functions, not a new concept.</li>
+  <li><strong><code>EventBinding::Amass</code></strong> exists only to drop the requeued, locked Amass when the
+  Army token was replaced away. Otherwise the requeued instruction would create another token. That is correct and
+  small. A marker on the locked instruction would be no simpler.</li>
+  <li><strong>Head of the Hunt's "when you do"</strong> fires if any arrival of the event is in exile at
+  commit. A later replacement redirecting the exiled creature again is not reachable with today's cards.</li>
+  <li><strong>Dáin under Bard</strong> attaches both Axes with one reflexive trigger (CR 603.12, plan M5).
+  Forge queues two. The plan reads this from the rules. No Oracle ruling was checked in this pass.</li>
 </ul>
 
+<h2>Cross-consumer checks</h2>
+<p>Pass 8: the release extension was rebuilt from <code>cb46c17b5</code> and installed atomically. On it, <code>test_pinned_pilot.py</code>, <code>test_record_coverage.py</code> and <code>test_effect_vocabulary.py</code> pass (39 ok), and <code>cargo test -p managym-cards --test hob</code> passes (90 ok). Earlier (pass 7): The handoff check log in the plan was recorded at <code>bcce0e30f</code>. Every commit since then touches only
+scratch notes, so no check is stale and none were rerun. The outward contracts were already appended:
+the v11 duration category grows 6→7 as a sized reading (<code>test_pinned_pilot.py</code> passed in the log),
+and the token renames <code>AttachSourceTo</code>→<code>Attach</code> and
+<code>CardsLeaveYourGraveyard</code>→<code>LeavesGraveyard</code> are in <code>token_renames.rs</code>. Not verified in
+this pass: the new <code>WhileSourceOnBattlefield</code> badge on a rendered Academy board.</p>
+
 <h2>Questions</h2>
-
-<div data-choice="q1" data-label="1. Stale planning rows">
-<p>1. Remove the seven planning rows for cards <code>main</code> already built before this lands (finding
-1)?</p>
-<button data-value="1a">1a. Remove them here and rerun the report after the last sync</button>
-<button data-value="1b">1b. Leave them as problem lines for the next VOW Task</button>
-</div>
-
-<div data-choice="q2" data-label="2. Banned booster cards and Stage 1">
-<p>2. Still open from review 4 and taken headless as 2a: does closing a Standard set include the banned cards
-still in its boosters? Vivi Ornitier and Cori-Steel Cutter are now Stage 1 work for fin and tdm.</p>
-<button data-value="2a">2a. Yes, a set closes for Limited as well as Standard (as built)</button>
-<button data-value="2b">2b. No, they wait for the cube or Arena stage that holds them</button>
-</div>
-
-<div data-question="q3" data-label="3. Anything this review read wrongly">
-<textarea></textarea>
-</div>
+<ol>
+  <li>Finding 4: file the division unification as its own Task now (recommended), or leave it until a second
+  card needs the spell-only shape? <code>ship-review</code> decides.</li>
+</ol>

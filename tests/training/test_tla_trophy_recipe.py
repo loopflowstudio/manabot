@@ -1,11 +1,15 @@
 """The standing TLA recipe trains stabilized w384l8 with one epoch."""
 
 from decimal import Decimal
+from pathlib import Path
 
+from etude.carriage import publication
+from etude.run import run_directories
 import pytest
 
 from experiments import (
     tla_aligned_bf16,
+    tla_compile,
     tla_learning_utilization,
     tla_trial_template,
     tla_trophies,
@@ -113,6 +117,58 @@ def test_retained_control_experiments_keep_their_training_settings(
     v1_large = tla_trophies_colab.settings(v1_large_config)
     assert v1_large.model.num_attention_heads == 8
     assert v1_large.precision == "float32"
+
+
+def test_compile_benchmark_uses_the_same_workload_at_both_sizes(
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    monkeypatch.setattr(tla_trophy, "playable", fixture_pools)
+    large = tla_compile.settings("v3")
+    small = tla_compile.settings("v2")
+    assert small.model == large.model.model_copy(
+        update={
+            "hidden_dim": 160,
+            "num_attention_heads": 5,
+            "attention_feedforward_dim": 1280,
+            "attention_qk_norm": False,
+        }
+    )
+    assert small.learning == large.learning.model_copy(
+        update={"epochs": 2, "logit_z_loss": 0.0}
+    )
+    assert small.model_dump(exclude={"model", "learning"}) == large.model_dump(
+        exclude={"model", "learning"}
+    )
+    assert large.device == "cuda"
+    assert large.precision == "bf16"
+    assert large.streams == 256
+    assert large.learning.minibatch_rows == 256
+    assert large.learning.iteration_schedule == IterationSchedule(
+        steps=2000, reference_steps=10_000
+    )
+    assert large.run_settings.record_games == 0.002
+
+
+def test_compile_benchmark_keeps_timed_files_out_of_the_courier(tmp_path: Path) -> None:
+    run = tmp_path / "experiment" / "solo@0"
+    out = run / "out"
+    out.mkdir(parents=True)
+    (run / "run.json").touch()
+
+    with pytest.raises(RuntimeError, match="measurement failed"):
+        with tla_compile.staged_cells(out) as staging:
+            nested_run = staging / "cell" / "track" / "measurement@40901"
+            nested_run.mkdir(parents=True)
+            (nested_run / "run.json").touch()
+            assert publication(run, tail_seconds=0).keys == ("run.json",)
+            assert list(run_directories(tmp_path)) == [run]
+            raise RuntimeError("measurement failed")
+
+    assert (
+        "out/cell/track/measurement@40901/run.json"
+        in publication(run, tail_seconds=0).keys
+    )
+    assert not staging.exists()
 
 
 def test_kickstart_and_teacher_input_bind_standing_teacher() -> None:

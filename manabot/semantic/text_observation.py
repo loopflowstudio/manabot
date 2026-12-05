@@ -543,6 +543,7 @@ def effect_phrase(effect: managym.ContinuousEffect) -> str:
         "MustBeBlockedByAllAble": "all creatures able to block it do so",
         "ExileIfWouldDie": "exiled instead if it would die",
         "PreventCombatDamage": "combat damage dealt to it is prevented",
+        "PreventDamageDealtBy": "damage it would deal is prevented",
         "ExileIfWouldLeave": "exiled instead if it would leave the battlefield",
         "KeepUnspentMana": f"keeps unspent {(effect.color or '').lower()} mana",
         "NoMaximumHandSize": "no maximum hand size",
@@ -1342,6 +1343,7 @@ class _Renderer:
             "UntilYourNextTurn": "until its controller's next turn: ",
             "UntilSourceCastFromExile": "until its source card is cast from exile: ",
             "ControllersNextUntapStep": "through its controller's next untap step: ",
+            "WhileSourceOnBattlefield": "while its source remains on the battlefield: ",
         }.get(effect.duration, "")
         source = (
             f" (from {self.definition(effect.source_registry_key)})"

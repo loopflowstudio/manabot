@@ -12,6 +12,9 @@ FIXTURES = Path(__file__).resolve().parents[2] / "managym/cards/tests/fixtures"
 BOOSTER_SET_TYPES = {"core", "expansion", "draft_innovation", "masters"}
 # The List is a bonus slot; Assassin's Creed was sold in Beyond Boosters.
 NON_LIMITED_BOOSTERS = {"acr", "plst"}
+# Sets whose every card is in Play Boosters, checked by hand while Scryfall's
+# booster flags are unpopulated.
+WHOLE_SET_BOOSTERS = {"fra"}
 
 
 @dataclass(frozen=True)
@@ -65,7 +68,7 @@ SHEETS = (
     LimitedSheet("eoe", "spg", "Special Guests", released_at="2025-08-01"),
     LimitedSheet("ecl", "spg", "Special Guests", released_at="2026-01-23"),
     LimitedSheet("sos", "spg", "Special Guests", released_at="2026-04-24"),
-    LimitedSheet("fra", "spg", "Special Guests", released_at="2026-10-02"),
+    LimitedSheet("fra", "spg", "Special Guests", True, released_at="2026-10-02"),
     LimitedSheet("fin", "fca", "Through the Ages", True),
     LimitedSheet("eoe", "eos", "Stellar Sights"),
     LimitedSheet("spm", "mar", "Marvel Universe", released_at="2025-09-26"),
@@ -93,7 +96,7 @@ def printings(path: Path) -> Iterator[dict]:
 
 def main_booster(printing: dict) -> bool:
     return (
-        printing["booster"]
+        (printing["booster"] or printing["set"] in WHOLE_SET_BOOSTERS)
         and printing["set_type"] in BOOSTER_SET_TYPES
         and printing["set"] not in NON_LIMITED_BOOSTERS
     )

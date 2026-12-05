@@ -857,7 +857,7 @@
         "members": {
           "__init__": {
             "kind": "method",
-            "signature": "(self, observation_selection, actions, logprobs, rewards, dones, values, next_obs, next_done, action_data, outcome_probabilities=..., assignments=..., target_residuals=..., trajectories=..., episode_source=..., snapshot_id=..., branch_group_id=..., is_root_decision=..., sample_weight=..., observation_needs=...)"
+            "signature": "(self, observation_selection, actions, logprobs, rewards, dones, values, next_obs, next_done, action_data, outcome_probabilities=..., assignments=..., target_residuals=..., trajectories=..., episode_source=..., snapshot_id=..., branch_group_id=..., is_root_decision=..., sample_weight=..., observation_needs=..., clock_readings=...)"
           },
           "action_columns": {
             "kind": "method",
@@ -894,6 +894,10 @@
           "check_behavior": {
             "kind": "method",
             "signature": "(self, validator)"
+          },
+          "clock_readings": {
+            "kind": "field",
+            "required": false
           },
           "concatenate": {
             "kind": "classmethod",
@@ -2497,6 +2501,12 @@
           "acting_player": {
             "kind": "property"
           },
+          "decision_memory_enabled": {
+            "kind": "property"
+          },
+          "decision_memory_include_own": {
+            "kind": "property"
+          },
           "from_replay_json": {
             "kind": "staticmethod",
             "signature": "(raw)"
@@ -2510,6 +2520,9 @@
             "signature": "(self, options=...)"
           },
           "seed": {
+            "kind": "property"
+          },
+          "skip_trivial": {
             "kind": "property"
           },
           "state_digest": {
@@ -4321,6 +4334,10 @@
             "signature": "(self)"
           },
           "take_statistics": {
+            "kind": "method",
+            "signature": "(self)"
+          },
+          "winner_indices": {
             "kind": "method",
             "signature": "(self)"
           }

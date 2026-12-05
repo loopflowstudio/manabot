@@ -174,7 +174,7 @@ impl<'game> Projection<'game> {
             definition,
             cast.profile,
             &face.spell_effects_for_modes(chosen),
-            cast.exile_instead_of_graveyard,
+            cast.leave_stack == crate::state::permission::LeaveStack::ExileInsteadOfGraveyard,
         )?;
         self.ask_on(node);
         Ok(node)
@@ -233,6 +233,34 @@ impl<'game> Projection<'game> {
             &t.chosen,
             &t.target_req_indices,
             TargetAmounts::divisions(&t.target_divisions),
+        )?;
+        Ok(text)
+    }
+
+    /// The placing trigger whose announced amounts are being divided.
+    fn trigger_targeting(
+        &mut self,
+        divisions: &[i32],
+    ) -> Result<Instructions<'game>, SceneReadError> {
+        let game = self.game;
+        let trigger = game
+            .state
+            .trigger_placement
+            .as_ref()
+            .and_then(|placement| placement.placing.as_ref())
+            .ok_or_else(|| SceneReadError::projection("division without a placing trigger"))?;
+        let rule = game
+            .pending_trigger_rule(trigger)
+            .ok_or_else(|| SceneReadError::projection("missing trigger rule"))?;
+        let node = self.pending_trigger(trigger, rule)?;
+        self.ask_on(node);
+        let text = Instructions::new(rule.effects, &trigger.chosen_modes);
+        self.bind(
+            node,
+            &text,
+            &trigger.targets,
+            &trigger.target_req_indices,
+            TargetAmounts::divisions(divisions),
         )?;
         Ok(text)
     }
@@ -327,16 +355,12 @@ impl<'game> Projection<'game> {
         }
         let decline = literal(Some(TextTerm::Decline.word()), decline);
         let game = self.game;
-        let authority = suspended
-            .decision
-            .cast_authority()
-            .expect("resolution cast");
         self.offers(actions, |view, action| match action {
             Action::SelectCard { object, .. } | Action::CastSpell { object, .. } => {
                 let player = action.player();
                 let profile = action.spell_profile();
-                let cast = game
-                    .cast_choices(player, *object, profile, authority)
+                let cast = offer
+                    .cast_choices(&game.state[*object], profile)
                     .ok_or_else(|| unsupported(action))?;
                 let role = if cast.free {
                     Some(TextTerm::Free.word())
@@ -362,7 +386,8 @@ impl<'game> Projection<'game> {
                         literal(Some(TextTerm::PayCost.word()), pips(&cost)?),
                     );
                 }
-                if cast.exile_instead_of_graveyard {
+                if cast.leave_stack == crate::state::permission::LeaveStack::ExileInsteadOfGraveyard
+                {
                     append_term(
                         &mut operands,
                         literal(
@@ -613,7 +638,7 @@ impl<'game> Projection<'game> {
         if let Some((kind, count)) = activation.remove_counters {
             costs.push(PaymentCost::RemoveCounters {
                 from: ObjectSelector::This,
-                kind,
+                kind: Some(kind),
                 count,
             });
         }
@@ -1401,13 +1426,14 @@ impl<'game> Projection<'game> {
                     zone,
                     predicate,
                     up_to,
-                    grant,
+                    until,
+                    terms,
                     grantee,
                     ..
                 } => {
                     self.resolving_choice(&suspended.frame, &suspended.decision)?;
                     self.ask_term = Some(AskTerm::ExileLinked);
-                    self.ask_text = program(&(zone, predicate, up_to, grant))?;
+                    self.ask_text = program(&(zone, predicate, up_to, until, terms))?;
                     for (role, player) in [
                         (answer(AnswerLabel::Owner), owner),
                         (answer(AnswerLabel::Grantee), grantee),
@@ -1932,6 +1958,11 @@ impl<'game> Projection<'game> {
                 let (text, requirement) = match parent.as_ref() {
                     DivisionParent::Spell(t) => (self.spell_targeting(t)?, t.requirement_index),
                     DivisionParent::Activation(t) => (self.activation_targeting(t)?, t.requirement),
+                    DivisionParent::Trigger {
+                        requirement,
+                        divisions,
+                        ..
+                    } => (self.trigger_targeting(divisions)?, *requirement),
                 };
                 self.divide_targets(
                     actions,
@@ -2052,12 +2083,18 @@ impl<'game> Projection<'game> {
                         }
                         let role = if matches!(a, Action::PlayLand { .. }) {
                             Some(TextTerm::PlayLand.word())
-                        } else if grant.is_some_and(|g| g.prepared) {
+                        } else if grant.is_some_and(|g| {
+                            g.is_keyword(crate::state::permission::PlayKeyword::Prepared)
+                        }) {
                             Some(TextTerm::Prepared.word())
                         } else {
                             Some(TextTerm::CastSpell.word())
                         };
-                        let permission = grant.filter(|g| !g.prepared).map(|g| (g, *player));
+                        let permission = grant
+                            .filter(|g| {
+                                !g.is_keyword(crate::state::permission::PlayKeyword::Prepared)
+                            })
+                            .map(|g| (g, *player));
                         view.play_offer(*object, *profile, role, permission)
                     }
                     _ => view.permanent_ability_offer(a),

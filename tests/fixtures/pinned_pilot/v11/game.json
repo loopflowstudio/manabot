@@ -791,6 +791,6 @@
     "seed": 353,
     "winner": 1
   },
-  "reason": "MTG-685 gives target clauses a zone set and shares ownership and control restrictions with trigger subjects and battlefield scopes.",
-  "revision": "355fe6a0640070fa2b178cc174ee2462bc857d8f"
+  "reason": "MTG-726 consolidates play permissions and hand-size modifiers, changing the catalog and runtime program vocabulary for v11 policies.",
+  "revision": "12707d3559012c32397e5eed95230b7a1a89447f"
 }

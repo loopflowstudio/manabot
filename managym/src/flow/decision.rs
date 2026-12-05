@@ -27,7 +27,6 @@ use crate::{
         game::{CastChoices, Game},
         knowledge::Announcement,
         payment::{CostComponent, Payment, PaymentProgress},
-        play::CastAuthority,
         proposed_event::{
             BatchProgress, DiscardCause, EntryFace, EventBatch, EventBinding, EventResult,
             ReplacementCandidate, ZoneEntry,
@@ -38,7 +37,7 @@ use crate::{
         turn::OnceEachTurnKey,
     },
     state::{
-        ability::{Effect, LibraryEnd, LinkedGrant},
+        ability::{Effect, LibraryEnd},
         card::{ActivatedAbilityDefinition, TapCost},
         effect::CopyException,
         game_object::{CardId, ObjectId, PermanentId, PlayerId, PublicId, Target},
@@ -46,6 +45,7 @@ use crate::{
         mana::ManaCost,
         payment::{How, PaymentReceipt, Toward},
         permanent::{CounterKind, EntryChoice, SpellEntry},
+        permission::{LeaveStack, PlayDuration, PlayTerms},
         predicate::CardPredicate,
         zone::ZoneType,
     },
@@ -284,6 +284,11 @@ pub struct EffectFrame {
     pub life_lost: i32,
     #[serde(skip_serializing_if = "crate::state::is_zero")]
     pub cards_drawn: i32,
+    /// Inside a draw replacement's instructions: the replacements already
+    /// applied to the draw they replace, which never apply to the draws
+    /// those instructions make (CR 614.5).
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub(crate) draw_applied: Option<Box<Vec<crate::flow::proposed_event::ReplacementId>>>,
     #[serde(skip_serializing_if = "Option::is_none")]
     pub(crate) chosen_value: Option<Box<EntryChoice>>,
     #[serde(skip_serializing_if = "is_no_acceptance")]
@@ -338,6 +343,10 @@ pub struct EffectFrame {
     #[serde(skip_serializing_if = "Vec::is_empty")]
     #[serde(serialize_with = "crate::state::game_object::exact")]
     pub created: Vec<ObjectId>,
+    /// The Army the scope's latest amass chose (CR 701.47c).
+    #[serde(skip_serializing_if = "Option::is_none")]
+    #[serde(serialize_with = "crate::state::game_object::exact")]
+    pub amassed: Option<ObjectId>,
     /// Chosen slots, with eligibility retained across instructions and choices.
     pub targets: Vec<ResolutionTarget>,
     pub active_requirement: usize,
@@ -437,6 +446,7 @@ impl EffectFrame {
             excess_damage: 0,
             life_lost: 0,
             cards_drawn: 0,
+            draw_applied: None,
             chosen_value: None,
             accepting: [false; 2],
             this_way: Vec::new(),
@@ -450,6 +460,7 @@ impl EffectFrame {
             moved_from: Arc::default(),
             chosen: None,
             created: Vec::new(),
+            amassed: None,
             targets: Vec::new(),
             active_requirement: 0,
             context: None,
@@ -494,6 +505,7 @@ impl EffectFrame {
             ability: self.ability,
             ability_face: self.ability_face,
             acquired: self.acquired,
+            draw_applied: self.draw_applied.clone(),
             ..Self::new(self.controller, effects)
         }
     }
@@ -606,8 +618,8 @@ pub struct CastOffer {
     pub free: bool,
     /// An instant or sorcery cast this way is exiled instead of going to
     /// its owner's graveyard.
-    #[serde(skip_serializing_if = "std::ops::Not::not")]
-    pub exile_instead_of_graveyard: bool,
+    #[serde(skip_serializing_if = "crate::state::is_zero")]
+    pub leave_stack: LeaveStack,
     /// Instructions that run if the window closes with nothing cast. A
     /// cast clears them.
     #[serde(skip_serializing_if = "Vec::is_empty")]
@@ -654,7 +666,7 @@ impl CastOffer {
             budget: None,
             remaining: Some(1),
             free: false,
-            exile_instead_of_graveyard: false,
+            leave_stack: LeaveStack::Normal,
             if_none_cast: Vec::new(),
             leftover: Leftover::Stay,
         }
@@ -1089,7 +1101,8 @@ pub enum Decision {
         zone: ZoneType,
         predicate: CardPredicate,
         up_to: bool,
-        grant: LinkedGrant,
+        until: PlayDuration,
+        terms: Box<PlayTerms>,
         grantee: PlayerId,
         #[serde(serialize_with = "crate::state::game_object::exact")]
         source: Option<ObjectId>,
@@ -1578,6 +1591,12 @@ impl Game {
             .collect()
     }
 
+    pub(super) fn controls_army(&self, frame: &EffectFrame) -> bool {
+        let army = CardPredicate::army_creature();
+        self.iter_battlefield_permanents(frame.controller)
+            .any(|id| self.permanent_matches_predicate(id, &army, Asker::Frame(frame)))
+    }
+
     /// Temporary native permission to inspect another player's hidden zones.
     /// It ends with the search instruction and never depends on deck disclosure.
     pub(crate) fn searches_private_zones(&self, viewer: PlayerId, owner: PlayerId) -> bool {
@@ -1726,7 +1745,7 @@ impl Game {
                         return Ok(());
                     }
                     BatchProgress::Complete { results, followups } => {
-                        self.bind_event_results(&mut frame, &batch, &results);
+                        self.bind_event_results(&mut frame, batch, &results);
                         self.refresh_visible_cards();
                         // Cards returning as a linked exile ends are the
                         // instruction's next simultaneous event; its bound
@@ -1950,8 +1969,11 @@ impl Game {
                                         ZoneType::Graveyard
                                     },
                                     crate::flow::proposed_event::ZoneEntry {
-                                        resolving_adventure: (profile == SpellProfile::Adventure)
-                                            .then_some(frame.controller),
+                                        resolving_adventure: (profile == SpellProfile::Adventure
+                                            || self.spell_on_stack(object).is_some_and(|spell| {
+                                                spell.leave_stack == LeaveStack::AdventureExile
+                                            }))
+                                        .then_some(frame.controller),
                                         ..Default::default()
                                     },
                                 )
@@ -2020,7 +2042,7 @@ impl Game {
     fn bind_event_results(
         &mut self,
         frame: &mut EffectFrame,
-        batch: &EventBatch,
+        batch: EventBatch,
         results: &[EventResult],
     ) {
         let moved = results.iter().flat_map(|result| result.arrivals());
@@ -2087,6 +2109,14 @@ impl Game {
             }
             EventBinding::Shuffle { player } => self.shuffle_library(player),
             EventBinding::Created { .. } => frame.created = moved.collect(),
+            // The Army creation may have been replaced by something else
+            // (CR 701.47a): without an Army there is nothing to choose.
+            EventBinding::Amass => {
+                if !self.controls_army(frame) {
+                    debug_assert!(matches!(frame.queue.front(), Some(Effect::Amass { .. })));
+                    frame.queue.pop_front();
+                }
+            }
             EventBinding::Damage { result: measured } => {
                 // Each damage instruction measures its own excess: prevented
                 // or redirected damage leaves none, never an earlier one's.
@@ -2143,15 +2173,36 @@ impl Game {
                     })
                     .collect();
             }
+            EventBinding::Draw { owed, start } => {
+                let drawn = self.cards_drawn_by_seat();
+                frame.cards_drawn = (0..2)
+                    .map(|seat| drawn[seat].saturating_sub(start[seat]))
+                    .sum::<u32>() as i32;
+                let instead = batch
+                    .events
+                    .into_iter()
+                    .next()
+                    .and_then(|draw| draw.instead);
+                // A replaced draw runs its replacement's instructions first
+                // (CR 614.6), then the draws still owed; the batch after them
+                // recounts the cards drawn this way, those instructions' included.
+                if instead.is_some() || !owed.is_empty() {
+                    frame.batch = Some(self.draw_batch(frame, owed, start, false));
+                }
+                if let Some(instead) = instead {
+                    frame.enter_child(*instead);
+                }
+            }
             EventBinding::ExileLinked {
                 grantee,
                 source,
-                ref grant,
+                until,
+                ref terms,
                 ..
             } => {
                 if let Some(source) = source {
                     for object in moved {
-                        self.grant_exile_linked(object, grantee, source, grant.clone());
+                        self.grant_exile_linked(object, grantee, source, until, (**terms).clone());
                     }
                 }
             }
@@ -3785,7 +3836,8 @@ impl Game {
             (
                 Decision::ExileLinked {
                     player,
-                    grant,
+                    until,
+                    terms,
                     grantee,
                     source,
                     ..
@@ -3798,7 +3850,8 @@ impl Game {
                     actor: *player,
                     grantee: *grantee,
                     source: *source,
-                    grant: grant.clone(),
+                    until: *until,
+                    terms: terms.clone(),
                 };
                 if !self
                     .linked_exile_candidates(&suspended.decision, Asker::Frame(&suspended.frame))
@@ -4342,9 +4395,7 @@ impl Game {
         for object in objects {
             let definition = &self.state[object];
             for profile in definition.spell_profiles() {
-                let Some(cast) =
-                    self.cast_choices(player, object, profile, CastAuthority::Resolution(offer))
-                else {
+                let Some(cast) = offer.cast_choices(definition, profile) else {
                     continue;
                 };
                 let spell = cast.spell(definition);
@@ -6087,7 +6138,7 @@ mod event_result_tests {
                 reveal: false,
                 attacking: false,
             };
-            game.bind_event_results(&mut frame, &batch, &results);
+            game.bind_event_results(&mut frame, batch, &results);
             assert_eq!(frame.this_way, [discarded]);
             assert_eq!(frame.moved, [pair[0], pair[1], discarded]);
             let mut second_from_top = game.clone();

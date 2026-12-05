@@ -44,6 +44,7 @@ STANDARD_GAPS = [
 @pytest.fixture
 def inventory(tmp_path):
     earlier, final, fracture = "2024-01-01", "2025-06-13", "2026-10-02"
+    strixhaven = "2026-04-24"
     legal = {"legalities": {"standard": "legal"}}
     main = printing(11, 1, "Hero // Mask", "fin", final, booster=True, **legal)
     main["card_faces"] = [{"name": "Hero"}, {"name": "Mask"}]
@@ -66,7 +67,9 @@ def inventory(tmp_path):
             printing(14, 3, "Future Duel", "fra", fracture, **legal),
             printing(15, 4, "Guest", "spg", fracture),
             printing(16, 4, "Guest", "old", earlier, games=["paper", "arena"]),
-            printing(17, 5, "Another Guest", "spg", "2026-04-24"),
+            printing(17, 5, "Another Guest", "spg", strixhaven),
+            printing(30, 14, "Campus Card", "sos", strixhaven, **legal),
+            printing(31, 15, "Archive Card", "soa", strixhaven),
             printing(18, 6, "Companion", "fic", final, **legal),
             printing(23, 10, "Old Companion", "old", earlier, **legal),
             printing(24, 10, "Old Companion", "fic", final, **legal),
@@ -95,6 +98,7 @@ def wave(tmp_path, inventory):
     order = (
         b"list\tkind\tlabel\r\n"
         b"fra\tstandard\tReality Fracture\r\nfin\tstandard\tFinal Fantasy\r\n"
+        b"sos\tstandard\tSecrets of Strixhaven\r\n"
         b"example\tcube\tExample\r\narena\tarena\tPaper Arena\r\n"
     )
     target_order.write_bytes(order)
@@ -154,7 +158,9 @@ def render(tmp_path, wave, inventory, capsys):
 def test_refresh_memberships_and_preserve_target_order(wave, inventory):
     records = coverage_records.read_records(wave)
     assert records.members["fra"] == {identity(3): "Future Duel"}
+    assert records.members["fra-boosters"] == {identity(3): "Future Duel"}
     assert records.members["fra-spg"] == {identity(4): "Guest"}
+    assert records.members["sos-spg"] == {identity(5): "Another Guest"}
     assert records.members["fin"] == {identity(1): "Hero // Mask"}
     assert records.members["fin-boosters"] == {
         identity(1): "Hero // Mask",
@@ -174,7 +180,7 @@ def test_refresh_memberships_and_preserve_target_order(wave, inventory):
     } == before
     assert (wave / "targets.tsv").read_bytes() == order
     assert not (wave / "targets/arena.tsv").exists()
-    assert not (wave / "targets/fra-boosters.tsv").exists()
+    assert not (wave / "targets/sos-boosters.tsv").exists()
 
     coverage_records.refresh(wave, replace(inventory, booster={}), [])
     assert not (wave / "targets/fin-boosters.tsv").exists()
@@ -184,7 +190,8 @@ def test_release_coverage_and_ownership(render, inventory):
     result = render(bulk=replace(inventory, booster={}))
     assert "| Standard | fin | 1 | 1 | 0 | 1 | 1 | 0 | 0 |" in result
     assert "| Limited (main) | fin-boosters | 2 | 2 | 0 | 1 | 1 | 0 | 1 |" in result
-    assert "| Limited (main) | fra | 1 (booster_flags_unpopulated)" in result
+    assert "| Limited (main) | fra-boosters | 1 | 1 | 0 | 0 | 0 | 0 | 1 |" in result
+    assert "| Limited (main) | sos | 1 (booster_flags_unpopulated)" in result
     assert (
         "| Limited (Special Guests) | fra-spg | 1 | 0 | 1 | 1 | 0 | 1 | 0 |" in result
     )
@@ -196,12 +203,12 @@ def test_release_coverage_and_ownership(render, inventory):
     assert "open_defect: Hero — MTG-42" in result
     assert "missing_booster_index: fra-spg — old.guest" in result
 
-    result = render("fin", "fra", bulk=None)
+    result = render("fin", "sos", bulk=None)
     assert (
         "| Limited (main) | fin-boosters | 2 | requires --bulk | requires --bulk | 1 | 1 | 0 | 1 |"
         in result
     )
-    assert "| Limited (main) | fra | 1 (booster_flags_unpopulated)" in result
+    assert "| Limited (main) | sos | 1 (booster_flags_unpopulated)" in result
 
 
 def test_defects_and_standard_gaps_in_filtered_reports(render):
@@ -278,7 +285,11 @@ def test_committed_members_drive_reports_even_with_an_older_snapshot(
         )
         admitted = "requires --bulk" if bulk_data is None else "2"
         assert f"| Admitted | main | {admitted} | — |" in result
-        assert "| Stage 1 | fra | 2 | 2 |\n| Stage 1 | fra-spg | 1 | 1 |" in result
+        assert (
+            "| Stage 1 | fra | 2 | 2 |\n"
+            "| Stage 1 | fra-boosters | 1 | 0 |\n"
+            "| Stage 1 | fra-spg | 1 | 1 |" in result
+        )
         expected_gaps = [] if bulk_data is None else STANDARD_GAPS[1:]
         assert standard_problems(result) == expected_gaps
 
@@ -364,11 +375,12 @@ def test_committed_coverage_records_validate():
     assert order[0] == "vow"
     assert order[-1] == "arena"
     slugs = [target.slug for target in records.targets]
-    for host in ("vow", "fdn", "tla", "spm", "ecl", "eoe", "dft", "fin", "tdm"):
+    for host in ("vow", "fdn", "tla", "spm", "ecl", "eoe", "dft", "fin", "tdm", "fra"):
         assert slugs[slugs.index(host) + 1] == f"{host}-boosters"
     fin = slugs.index("fin")
     assert slugs[fin : fin + 3] == ["fin", "fin-boosters", "fin-fca"]
     assert "arena" not in records.members
+    assert len(records.members["fra-boosters"]) == 280
     assert len(records.members["fra-spg"]) == 10
     assert len(records.members["fin-fca"]) == 64
     assert records.review

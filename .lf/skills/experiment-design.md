@@ -13,6 +13,11 @@ question and use the current default as the incumbent. Experiments produce
 knowledge for later work in the report and ledger, and move the standing
 recipe forward by integrating verified wins into its defaults.
 
+Start with the method prior runs support. When studying one choice, such as
+where to filter moves, vary it within that method. If a different search
+algorithm might help, compare it in its own arm. Give a predicted advantage
+or failure mode an outcome that could refute it.
+
 1. Classify the run as a **finding** or **exploratory**. A finding will be
    cited as a claim about a method or playing strength. When unsure, treat
    the run as exploratory. A finding that grows out of it gets its own run.

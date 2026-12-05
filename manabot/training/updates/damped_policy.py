@@ -24,6 +24,7 @@ import numpy as np
 
 from manabot.env.observation import ACTION_TYPE_DIM
 from manabot.policy.prepare import reference_distribution
+from manabot.policy.spans import ObservationSelection
 from manabot.training.learning import DampedPolicyLearning
 from manabot.training.rollout.collection import RolloutBatch
 from manabot.training.updates.backend import (
@@ -53,6 +54,7 @@ from manabot.training.updates.health import (
 from manabot.training.updates.objective import check_damped_inputs, minibatch_objective
 from manabot.training.updates.selection import (
     UpdateDiagnostics,
+    cast_timing_diagnostics,
     selection_diagnostics,
     value_scale,
 )
@@ -232,6 +234,7 @@ def update_damped_iteration(
         ),
         "reference": learning.reference,
         "advantage_abs_mean": advantage_abs_mean,
+        "advantage_scale": learning.advantage_scale,
         "bootstrapped_tail_fraction": batch.bootstrapped_tail_fraction(),
     }
     if learning.kickstart is not None:
@@ -244,6 +247,10 @@ def update_damped_iteration(
         )
     with track("Selection and health diagnostics"):
         advantage_rows = to_host(targets.advantages)
+        if diagnostics["retained"]:
+            diagnostics["actor_advantage_abs_mean"] = learning.advantage_scale * float(
+                np.abs(advantage_rows[actor_rows]).mean()
+            )
         health = batch_health(
             batch.action_data,
             advantage_rows,
@@ -256,14 +263,19 @@ def update_damped_iteration(
         residuals = to_host(targets.residuals)
         if batch.assignments is not None:
             batch.target_residuals = residuals
+        action_types = batch.selected_action_types(ACTION_TYPE_DIM)
         diagnostics["selection_groups"] = selection_diagnostics(
             advantage_rows,
             residuals,
             actor_rows,
             batch.dones,
-            batch.selected_action_types(ACTION_TYPE_DIM),
+            action_types,
             batch.segment_ends(),
         )
+        if isinstance(batch.observation_selection, ObservationSelection):
+            diagnostics["cast_timing"] = cast_timing_diagnostics(
+                batch.observation_selection, advantage_rows, actor_rows, action_types
+            )
         diagnostics["value_scale"] = value_scale(
             batch.values,
             expected_rows,
@@ -440,6 +452,7 @@ def update_damped_iteration(
                                     tau=tau,
                                     reference_forward_kl=learning.reference_forward_kl,
                                     logit_z_loss=learning.logit_z_loss,
+                                    advantage_scale=learning.advantage_scale,
                                     teacher_logs=teacher_logs,
                                     teacher_policy_weight=teacher_policy_weight,
                                     teacher_value_targets=teacher_value_targets,

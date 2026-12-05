@@ -1,5 +1,9 @@
 //! Dominaria.
+use std::sync::Arc;
+
 use managym_state::ability::{Actor, EffectValue, Scope};
+use managym_state::permission::{PlayLimit, PlayScope, PlayTerms, StaticPlay};
+use managym_state::zone::ZoneType;
 use managym_state::{
     ability::{
         Ability, Condition, Effect, ObjectSelector, TargetRequirement, TargetSpec, TriggerSubject,
@@ -215,7 +219,22 @@ fn muldrotha() -> CardDefinition {
             subtypes: vec!["Elemental".into(), "Avatar".into()],
             power: Some(6),
             toughness: Some(6),
-            statics: vec![managym_state::card::StaticAbility::PlayGraveyardByPermanentType],
+            statics: vec![managym_state::card::StaticAbility::PlayPermission(
+                Arc::new(StaticPlay {
+                    limit: PlayLimit::OncePerPermanentTypeEachTurn,
+                    ..StaticPlay::new(
+                        PlayScope::Zone {
+                            zone: ZoneType::Graveyard,
+                            owner: Actor::You,
+                        },
+                        PlayTerms {
+                            play_lands: true,
+                            own_turn_only: true,
+                            ..PlayTerms::default()
+                        },
+                    )
+                }),
+            )],
             text_box: text_box.into(),
             ..Default::default()
         },

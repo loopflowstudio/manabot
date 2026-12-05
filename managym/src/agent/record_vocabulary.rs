@@ -7,6 +7,9 @@
 //! including those aliases. Together with printed [`catalog_tokens`] they
 //! form the policy's program vocabulary.
 
+#[cfg(test)]
+use crate::state::permission::{LeaveStack, PlayDuration, PlayTerms};
+
 use std::{
     collections::{BTreeSet, HashSet},
     sync::LazyLock,
@@ -309,6 +312,8 @@ fn register_runtime_tokens(out: &mut Vec<RuntimeToken>) {
                 "SacrificedBy",
                 "ExileLinked",
                 "Milled",
+                "Amass",
+                "Draw",
             ][..],
         ),
         ("Bending", &["Water", "Earth", "Fire", "Air"][..]),
@@ -359,6 +364,10 @@ fn register_runtime_tokens(out: &mut Vec<RuntimeToken>) {
             "EntryChoice",
             &["Color", "CreatureType", "CardName", "Opponent"][..],
         ),
+        (
+            "LeaveStack",
+            &["Exile", "ExileInsteadOfGraveyard", "AdventureExile"][..],
+        ),
         ("ManaExpiry", &["Step", "EndOfCombat", "EndOfTurn"][..]),
         (
             "SpendPredicate",
@@ -397,9 +406,11 @@ fn register_runtime_tokens(out: &mut Vec<RuntimeToken>) {
         "attacking",
         "kicked",
         "flash_surcharge",
-        "flashback",
         "from_prepared",
-        "exile_instead_of_graveyard",
+        "leave_stack",
+        "limited_route",
+        "terms",
+        "until",
         "x",
         "free",
         "resolving",
@@ -424,6 +435,8 @@ fn register_runtime_tokens(out: &mut Vec<RuntimeToken>) {
         "condition",
         "choosing_from",
         "training",
+        "owed",
+        "start",
     ] {
         add(TokenKind::Field, field);
     }
@@ -447,13 +460,9 @@ fn register_definition_rules(definition: &serde_json::Value, out: &mut Vocabular
                 }
                 if let Some(condition) = map
                     .get("GrantPlay")
-                    .and_then(|grant| grant.get("condition"))
-                    .or_else(|| {
-                        map.get("ExileLinked")?
-                            .get("grant")?
-                            .get("AnyMana")?
-                            .get("condition")
-                    })
+                    .or_else(|| map.get("ExileLinked"))
+                    .and_then(|grant| grant.get("terms"))
+                    .and_then(|terms| terms.get("condition"))
                 {
                     let condition =
                         serde_json::from_value(condition.clone()).expect("serialized condition");
@@ -489,7 +498,7 @@ mod tests {
     #[test]
     fn play_grant_conditions_are_found_at_any_depth() {
         use crate::state::{
-            ability::{Condition, Effect, ObjectSelector, PlayWindow},
+            ability::{Condition, Effect, ObjectSelector},
             predicate::CardPredicate,
         };
         let wizard = Condition::at_least(
@@ -500,14 +509,14 @@ mod tests {
             condition: Condition::YourTurn,
             then: vec![Effect::GrantPlay {
                 what: crate::state::ability::ObjectSelector::Moved,
-                until: PlayWindow::WhileExiled,
-                play_lands: true,
-                flashback: false,
-                spending: None,
-                condition: Some(wizard.clone()),
-                spells: None,
+                until: PlayDuration::WhileInZone,
+                terms: Box::new(PlayTerms {
+                    play_lands: true,
+                    condition: Some(wizard.clone()),
+                    ..PlayTerms::default()
+                }),
             }],
-            otherwise: Effect::exile_top_to_play(1, PlayWindow::ThisTurn),
+            otherwise: Effect::exile_top_to_play(1, PlayDuration::ThisTurn),
         };
         let json = serde_json::json!({ "abilities": [{ "effects": [nested] }] });
         let mut out = Vocabulary::default();
@@ -583,20 +592,31 @@ mod tests {
                 kind: Bending::Earth,
             },
             EventBinding::Created { attacking: true },
+            EventBinding::Amass,
+            EventBinding::Draw {
+                owed: [PlayerId(0)].into(),
+                start: [0, 1],
+            },
             EventBinding::ExileLinked {
                 actor: PlayerId(0),
                 grantee: PlayerId(1),
                 source: None,
-                grant: crate::state::ability::LinkedGrant::FlashAnyMana,
+                until: PlayDuration::WhileControllingSource,
+                terms: Box::new(PlayTerms {
+                    own_turn_only: true,
+                    flash: true,
+                    spending: Some(crate::state::mana::ManaSpending::AnyType),
+                    ..PlayTerms::default()
+                }),
             },
         ]);
         check(&CastChoices {
             profile: SpellProfile::Adventure,
-            exile_instead_of_graveyard: true,
+            leave_stack: LeaveStack::ExileInsteadOfGraveyard,
             route: Some(PlayRoute::Hand),
+            limited_route: true,
             kicked: true,
             flash_surcharge: true,
-            flashback: true,
             from_prepared: true,
             x: 1,
             additional_cost: Some(0),

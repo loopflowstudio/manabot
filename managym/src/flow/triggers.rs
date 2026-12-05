@@ -257,7 +257,7 @@ fn condition_event_kinds(condition: &TriggerCondition) -> EventKinds {
             })
         }
         TriggerCondition::PutIntoGraveyard { .. } => EventKinds::of(EventKind::CardMoved),
-        TriggerCondition::CardsLeaveYourGraveyard => EventKinds::of(EventKind::CardsLeftGraveyard),
+        TriggerCondition::LeavesGraveyard { .. } => EventKinds::of(EventKind::CardsLeftGraveyard),
         TriggerCondition::SourceDealsDamage | TriggerCondition::SourceDealsCombatDamage => {
             EventKinds::of(EventKind::SourceDealtDamage)
         }
@@ -510,9 +510,74 @@ impl Game {
         let mut requirements = rule.target_requirements(trigger.final_modes()).into_owned();
         for requirement in &mut requirements {
             requirement.min = requirement.min_for(trigger.x, trigger.kicked);
-            requirement.max = requirement.max_for(trigger.x, trigger.kicked);
+            requirement.max = self.effective_clause_max(
+                requirement,
+                trigger.controller,
+                Some(trigger.source_object()),
+                trigger.x,
+                trigger.kicked,
+            );
         }
         Some(requirements)
+    }
+
+    fn trigger_division_total(
+        &self,
+        trigger: &PendingTrigger,
+        requirement: &TargetRequirement,
+    ) -> Option<i32> {
+        let value = requirement.division.as_ref()?;
+        Some(
+            self.announcement_division_total(
+                value,
+                trigger.controller,
+                Some(trigger.source_object()),
+                trigger.x,
+            )
+            .max(0),
+        )
+    }
+
+    /// Begin dividing the placing trigger's next divided clause at or after
+    /// `start` (CR 603.3d); with none left, write the shares to the trigger.
+    pub(super) fn next_trigger_division(
+        &mut self,
+        start: usize,
+        chosen: Vec<Target>,
+        divisions: Vec<i32>,
+    ) {
+        let trigger = self.placing_trigger().expect("dividing a placing trigger");
+        let requirements = self
+            .trigger_requirements(trigger)
+            .expect("placing trigger has a rule");
+        let next = requirements
+            .iter()
+            .enumerate()
+            .skip(start)
+            .find_map(|(index, requirement)| {
+                let total = self.trigger_division_total(trigger, requirement)?;
+                let slots: Vec<usize> = trigger
+                    .target_req_indices
+                    .iter()
+                    .enumerate()
+                    .filter_map(|(slot, &clause)| (clause == index).then_some(slot))
+                    .collect();
+                (!slots.is_empty()).then_some((index, slots, total))
+            });
+        let Some((requirement, slots, total)) = next else {
+            self.placing_trigger_mut()
+                .expect("dividing a placing trigger")
+                .target_divisions = divisions;
+            return;
+        };
+        let parent = crate::flow::game::DivisionParent::Trigger {
+            player: trigger.controller,
+            requirement,
+            chosen,
+            divisions,
+        };
+        self.begin_division(slots, total, parent)
+            .expect("a trigger division begins without validation");
     }
 
     /// Distinctness, the announced X budget and "that share a creature
@@ -839,6 +904,19 @@ impl Game {
                     focus: Vec::new(),
                 });
             }
+            // CR 603.3d: divide announced amounts once the targets are chosen.
+            if trigger.target_divisions.len() < trigger.targets.len()
+                && requirements.iter().any(|req| req.division.is_some())
+            {
+                let chosen = trigger.targets.clone();
+                let divisions = vec![0; chosen.len()];
+                self.state.trigger_placement_mut().as_mut().unwrap().placing = Some(trigger);
+                self.next_trigger_division(0, chosen, divisions);
+                if let Some(space) = self.pending_choice_action_space() {
+                    return Some(space);
+                }
+                continue;
+            }
             self.place_triggered_ability_on_stack(trigger);
         }
     }
@@ -1002,6 +1080,7 @@ impl Game {
             ability_index: trigger.ability_index,
             targets,
             target_req_indices: trigger.target_req_indices,
+            target_divisions: trigger.target_divisions,
             context: trigger.context,
             player: trigger.player,
             kicked: trigger.kicked,
@@ -1146,10 +1225,13 @@ impl Game {
             self.check_source_damage_triggers(&events);
             self.check_recipient_damage_triggers(&events);
             if !graveyard_sources.is_empty() {
-                let mut departed = [false; 2];
+                // Each owner's cards that left their graveyard in this batch,
+                // as they were there (CR 603.10a).
+                let mut departed: [Vec<ObjectId>; 2] = Default::default();
                 for event in &events {
                     if let GameEvent::CardMoved {
                         object_id,
+                        departed: before,
                         from: Some(ZoneType::Graveyard),
                         ..
                     } = event
@@ -1157,17 +1239,20 @@ impl Game {
                         if let Some((_, owner, ObjectKind::Card)) =
                             self.state.objects.provenance(*object_id)
                         {
-                            departed[owner.0] = true;
+                            departed[owner.0].push(before.unwrap_or(*object_id));
                         }
                     }
                 }
-                for (seat, _) in departed.into_iter().enumerate().filter(|(_, left)| *left) {
-                    self.check_triggers_for_event(
-                        &GameEvent::CardsLeftGraveyard {
-                            owner: PlayerId(seat),
-                        },
-                        graveyard_sources,
-                    );
+                for (seat, cards) in departed.into_iter().enumerate() {
+                    if !cards.is_empty() {
+                        self.check_triggers_for_event(
+                            &GameEvent::CardsLeftGraveyard {
+                                owner: PlayerId(seat),
+                                cards,
+                            },
+                            graveyard_sources,
+                        );
+                    }
                 }
             }
             for event in events {
@@ -1720,6 +1805,38 @@ impl Game {
                 }
             }
             (
+                TriggerCondition::LeavesGraveyard {
+                    whose,
+                    predicate,
+                    per,
+                },
+                GameEvent::CardsLeftGraveyard { owner, cards },
+            ) => {
+                if !whose.includes(source_controller, *owner) {
+                    return;
+                }
+                let matching = cards.iter().copied().filter(|&card| {
+                    self.recorded_object_matches_predicate(
+                        card,
+                        predicate,
+                        Asker::Source(source_object),
+                    )
+                });
+                match per {
+                    Per::Object => {
+                        for card in matching {
+                            emit(condition, TriggerMember::Cards(vec![card]));
+                        }
+                    }
+                    Per::Batch => {
+                        let matching: Vec<_> = matching.collect();
+                        if !matching.is_empty() {
+                            emit(condition, TriggerMember::Cards(matching));
+                        }
+                    }
+                }
+            }
+            (
                 TriggerCondition::DealsCombatDamage {
                     subject,
                     to: Some(to),
@@ -2156,6 +2273,7 @@ impl Game {
         );
         pending.player = player;
         pending.remembered = trigger.remembered.clone();
+        pending.x = trigger.x;
         pending.program = true;
         pending
     }
@@ -2848,10 +2966,6 @@ impl Game {
                         event,
                     )
             }
-            (
-                TriggerCondition::CardsLeaveYourGraveyard,
-                GameEvent::CardsLeftGraveyard { owner },
-            ) => source_controller == *owner,
             (
                 TriggerCondition::IsDealtDamage { subject, kind },
                 GameEvent::PermanentDealtDamage { object, combat, .. },

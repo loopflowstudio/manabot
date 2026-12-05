@@ -231,7 +231,9 @@ before its optimizer step. Positions and legal offers vary by minibatch, so the
 values describe that minibatch alone.
 Empty actor/critic filters skip optimization and retain no loss or entropy.
 
-`policy_loss` is the clipped surrogate **plus** weighted collection/reference
+`policy_loss` is the clipped surrogate (scaled by `advantage_scale` when set;
+logged per update as `advantage_scale`, leaving `value_scale/advantage_std` and
+filter thresholds in unscaled outcome units) **plus** weighted collection/reference
 reverse KL, the weighted forward-KL floor when `reference_forward_kl_coefficient`
 is nonzero, the weighted policy-logit z-loss when `logit_z_loss_coefficient` is
 nonzero, and the weighted teacher forward KL when `teacher_policy_weight` is
@@ -251,6 +253,15 @@ The report totals these only where both are present, names the record count, and
 separately counts explicit skips and records without a loss. Missing retention is
 unavailable, never zero. Optimizer exposures can differ from selected rows because
 recipes can reuse rows or select actor and critic samples differently.
+
+`actor_advantage_abs_mean` records the mean absolute policy advantage on the
+rows retained for the actor, multiplied by `advantage_scale`. Damped updates
+record it at every scale, including `1.0`, and omit it when no actor rows are
+retained. `advantage_abs_mean` still records the unscaled mean absolute
+advantage over the collection batch. In the `ML` overview, compare the
+**Actor advantage magnitude** curves near **Retained rows**. Similar values
+across forks at matched updates show that their actor rows carry similar mean
+advantage magnitude after scaling.
 
 Entropy is `−sum(p log p)` over legal offers, in nats. A uniform binary distribution
 has entropy ln(2), about 0.6931, but that value alone cannot establish two legal
@@ -397,6 +408,54 @@ sample with no creature on an edited side omits that side's shifts and
 One Elemental CPU probe took 4.4 seconds for 256 attack and 237 block
 decisions. In the three-seed L4 run, 80 probes per seed took 0.28–0.31%
 of active wall time. [TLA trophies report](../experiments/reports/tla_trophies.md#three-seed-training-run)
+
+## Cast-timing telemetry
+
+Every v11 damped-policy update slices sampled priority passes
+(`PRIORITY_PASS_PRIORITY`) on rows where at least one spell cast
+(`PRIORITY_CAST_SPELL`) was also legal, and logs per-bucket diagnostics under
+`cast_timing/<bucket>/*`. Read them directly from Etude update rows:
+
+```python
+from etude.train.read import read
+from manabot.reports.update_metrics import updates_from_run
+
+updates = updates_from_run(read(runs_dir, experiment, run_id))
+for update, row in list(updates.items())[:2]:
+    print(
+        update,
+        row.get("cast_timing/main1/rows"),
+        row.get("cast_timing/main1/retention_rate"),
+        row.get("cast_timing/main1/advantage_mean"),
+    )
+```
+
+Rows are classified into three buckets by the same `cast_timing` rule
+`manabot.eval.behaviour.Play` uses in evaluation: `main1` (active seat in
+Precombat Main), `main2` (active seat in Postcombat Main), and `opponent_turn`
+(non-active seat in any phase). Active-seat passes in Beginning, Combat, or
+Ending are outside these three buckets.
+
+Each bucket logs:
+
+- `cast_timing/<bucket>/rows` — sampled pass rows in that bucket where a spell
+  was castable.
+- `cast_timing/<bucket>/retained` — how many of those rows survived the actor
+  filter.
+- `cast_timing/<bucket>/retention_rate` — `retained / rows`.
+- `cast_timing/<bucket>/advantage_mean` — mean signed policy advantage over all
+  qualifying pass rows in the bucket.
+- `cast_timing/<bucket>/retained_advantage_mean` — mean signed policy advantage
+  over the retained qualifying pass rows in the bucket.
+
+An empty bucket records only the two counts. When the bucket contains passes
+and the actor filter retains none, the retention rate is zero and the update
+omits the retained advantage mean.
+
+The `ML` overview panels (`manabot.training.panels`) plot **Main-1 pass with
+castable spell** (`cast_timing/main1/advantage_mean` and
+`cast_timing/main1/retention_rate`) immediately after **Retained rows** and
+ahead of the per-module norm charts.
 
 ## Checkpoint behaviour against the heuristic
 

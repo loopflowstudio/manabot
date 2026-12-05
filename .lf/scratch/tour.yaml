@@ -1,35 +1,62 @@
-at: 714ea51ad464f5524923c0a62bdfe590a97541e3
+at: 3dbcafa3aa10ca7bd3fd084f17f2630c9afd2c4c
 first:
-  - path: managym/cards/tests/cards/README.md
-    why: Audit commands, sample reports and release upkeep
-  - path: .lf/wave/coverage/targets.tsv
-    why: Delivery order for sets, cubes and Arena
-  - path: scripts/cards/limited_sheets.py
-    why: Shared printing selectors for each Limited sheet
-  - path: scripts/cards/coverage_records.py
-    why: Read membership and judgment, refresh lists from printings
-  - path: scripts/cards/coverage.py
-    why: Join admission, test evidence, defects and delivery ownership
-  - path: scripts/cards/refresh_printings.py
-    why: Apply sheet selectors to the engine's booster index
-  - path: tests/infra/test_card_coverage_audit.py
-    why: Release scopes, filtered defects and frozen cube parity
-  - path: .lf/skills/card-batch.md
-    why: Plan cohorts from missing cards
-  - path: .lf/skills/card-implement.md
-    why: Retire review obligations once tested
-  - path: .github/ci/select-tests.sh
-    why: Route coverage scripts and records to offline tests
-  - path: tests/infra/test_ci_selection.py
-    why: Verify CI job selection for coverage paths
-  - path: docs/deck-building.md
-    why: Link booster-sheet pairings to shared selectors
-  - path: .lf/wave/coverage/research/standard-2026-11/README.md
-    why: Mark November set ledgers as frozen history
-  - path: .lf/qa/card-coverage.md
-    why: QA runbook for live reports and scratch refreshes
-  - path: .lf/wave/coverage/review.jsonl
-    why: Card judgments retained by Oracle identity
+  - path: managym/cards/src/hob.rs
+    why: Bard, Goblin Plate Mail and Gandalf use the rules
+  - path: managym/state/src/ability.rs
+    why: Amass, Army selection, attachment and delayed counts
+  - path: managym/state/src/card.rs
+    why: Draw and graveyard replacements
+  - path: managym/state/src/effect.rs
+    why: Source-bound duration and damage prevention
+  - path: managym/state/src/predicate.rs
+    why: Equipped and Army predicates
+  - path: managym/src/flow/proposed_event.rs
+    why: One proposal per draw and its replacement
+  - path: managym/src/flow/zones.rs
+    why: Proposes the next owed draw and commits completed draws
+  - path: managym/src/flow/decision.rs
+    why: Transfers remaining draws and binds Army results
+  - path: managym/src/flow/resolution.rs
+    why: Resolves amass, attachments and delayed counts
+  - path: managym/src/flow/game.rs
+    why: Completed draws advance turn history
+  - path: managym/src/flow/triggers.rs
+    why: Graveyard departures and triggered target division
+  - path: managym/src/flow/layers.rs
+    why: Equipment predicates during layer evaluation
+  - path: managym/src/cards/token_renames.rs
+    why: Maps historical attachment and graveyard trigger names
+  - path: managym/src/agent/effect_execution.rs
+    why: Exposes pending draws and the chosen Army
+  - path: managym/src/agent/record_vocabulary.rs
+  - path: managym/src/agent/observation_layout.rs
+    why: Extends effect duration category for source-bound prevention
+  - path: academy/ui/src/lib/board/badges.ts
+    why: Renders source-bound damage prevention and duration in Academy
+  - path: academy/ui/src/lib/board/inspect.ts
+  - path: manabot/semantic/text_observation.py
+    why: Renders source-bound damage prevention in LLM text
+  - path: managym/cards/src/tokens.rs
+    why: Army, Axe, Bird Soldier, Dwarf, Dragon and Boulder
+  - path: managym/cards/tests/cards/hob.rs
+    why: Card choices and outcomes
+  - path: managym/src/flow/resolution_tests.rs
+    why: Nested draws preserve player order and total
+  - path: managym/src/flow/statics.rs
+    why: Draw history and layer cache regression
+  - path: managym/cards/tests/cards/observability.rs
+  - path: academy/ui/src/lib/board/badges.test.ts
+  - path: managym/examples/bench_states/hob.rs
+    why: Six HOB measurement scenarios
+  - path: managym/examples/bench_states.rs
 hide:
-  - path: .lf/wave/coverage/targets/
-    why: Generated memberships checked against the December snapshot
+  - path: managym/academy/fixtures/
+    why: Regenerated openings after definition IDs shifted
+  - path: conformance/authored-match-w17-v2/
+    why: Regenerated receipt for the same 174 Commands
+  - path: conformance/authored-match-parity-w17-v2/
+    why: Regenerated parity receipt
+  - path: conformance/semantic-kernel-w17-v6/
+    why: Regenerated trace hashes for the catalog
+  - path: managym/tests/fixtures/scryfall_cards.json
+    why: Oracle rows checked by conformance tests
