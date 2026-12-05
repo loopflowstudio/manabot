@@ -11,8 +11,8 @@ use managym_state::{
         Ability, Actor, Aggregate, AttackSize, Condition, DelayedEvent, DelayedExpiry,
         DelayedFrequency, Effect, EffectValue, Except, KeywordAction, LibraryEnd, LinkedChooser,
         LinkedExile, ObjectProperty, ObjectSelector, PaymentCost, Per, PlayerQuantity,
-        PlayerSelector, Scope, SpellTargetFilter, TargetRequirement, TargetSpec, TriggerCondition,
-        TriggerSubject, TurnStep, Whose,
+        PlayerSelector, Scope, SpellTargetFilter, TargetRequirement, TargetSpec, TargetsTogether,
+        TriggerCondition, TriggerSubject, TurnStep, Whose,
     },
     card::{
         ActivatedAbilityDefinition, ActivationRestrictions, ActivationZone, AdditionalCost,
@@ -8107,7 +8107,7 @@ fn secret_tunnel() -> CardDefinition {
                 mana_cost: ManaCost::parse("{4}"),
                 effects: vec![Effect::TargetClause {
                     requirement: TargetRequirement {
-                        shares_creature_type: true,
+                        together: Some(TargetsTogether::ShareCreatureType),
                         min: 2,
                         max: 2,
                         ..TargetRequirement::one(TargetSpec::creature_you_control())

@@ -7,7 +7,8 @@ use managym_state::ability::{
     Ability, Actor, Aggregate, AttackSize, CompareOp, Condition, DamageKind, DamageRecipientFilter,
     Effect, EffectValue, EntryCounters, Except, KeywordAction, LibraryEnd, ObjectProperty,
     ObjectSelector, PaymentCost, Per, PlayerQuantity, PlayerSelector, Scope, TargetRelation,
-    TargetRequirement, TargetSpec, TriggerCondition, TriggerSubject, TurnCount, TurnStep,
+    TargetRequirement, TargetSpec, TargetsTogether, TriggerCondition, TriggerSubject, TurnCount,
+    TurnStep,
 };
 use managym_state::card::{
     ActivatedAbilityDefinition, ActivationRestrictions, ActivationZone, AdditionalCost,
@@ -4558,7 +4559,7 @@ fn soul_shackled_zombie() -> CardDefinition {
                 TriggerSubject::This,
                 vec![Effect::TargetClause {
                     requirement: TargetRequirement {
-                        same_graveyard: true,
+                        together: Some(TargetsTogether::SameGraveyard),
                         ..TargetRequirement::up_to(2, grave_card.clone())
                     },
                     effects: vec![

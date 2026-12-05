@@ -116,6 +116,10 @@ pub const TOKENS: &[(TokenKind, &str, Option<&str>)] = &[
     (Field, "add_type", Some("entry_modifications")),
     // A countered spell's exile names which spells it exiles (CR 614.1a).
     (Field, "exile", Some("exile_if")),
+    // How a clause's targets stand to each other is one `together` relation.
+    (Field, "shares_creature_type", Some("together")),
+    (Field, "distinct_card_types", None),
+    (Field, "same_graveyard", None),
     // Every library placement is an `Effect::Move` to a `LibraryEnd`;
     // "second from the top" is `LibraryEnd::FromTop(2)`.
     (Variant, "Effect::PlaceTargetInLibrary", None),

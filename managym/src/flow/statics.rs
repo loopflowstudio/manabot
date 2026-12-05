@@ -1975,8 +1975,12 @@ impl Game {
     ) -> bool {
         let predicate = match scope {
             StaticScope::This => return source == Some(target),
+            // An attachment still names a host that has just left, until
+            // state-based actions unattach it (CR 603.10a); departed
+            // permanent ids are never reused.
             StaticScope::Attached => {
-                return source.and_then(|id| self.attached_permanent(id)) == Some(target)
+                return source.and_then(|id| self.attached_permanent_or_departed(id))
+                    == Some(target)
             }
             StaticScope::AttackingEnchantedPlayer => {
                 return source
@@ -2071,6 +2075,15 @@ impl Game {
     pub(crate) fn attached_permanent(&self, source: PermanentId) -> Option<PermanentId> {
         let attached = self.state.permanents[source].as_ref()?.attached_object()?;
         self.lookup_current_permanent(attached).ok()
+    }
+
+    /// The permanent `source` is attached to, or the one it stays attached
+    /// to after that permanent has left the battlefield.
+    fn attached_permanent_or_departed(&self, source: PermanentId) -> Option<PermanentId> {
+        let attached = self.state.permanents[source].as_ref()?.attached_object()?;
+        self.lookup_current_permanent(attached)
+            .ok()
+            .or_else(|| self.object_lki(attached).map(|lki| lki.permanent))
     }
 
     /// The phased-in permanents attached to `host` (CR 301.5, 303.4).

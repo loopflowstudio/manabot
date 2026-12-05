@@ -6,7 +6,7 @@ use managym_state::{
         Ability, Actor, Aggregate, AttachHost, CompareOp, Condition, DelayedEvent, DelayedExpiry,
         DelayedFrequency, Effect, EffectValue, Except, LibraryEnd, LinkedExile, Modes,
         ObjectProperty, ObjectSelector, PaymentCost, Per, PlayerSelector, Scope, TargetRequirement,
-        TargetSpec, TriggerCondition, TriggerSubject, TurnStep,
+        TargetSpec, TargetsTogether, TriggerCondition, TriggerSubject, TurnStep,
     },
     card::{
         ActivatedAbilityDefinition, ActivationRestrictions, ActivationZone, AdditionalCost,
@@ -562,7 +562,7 @@ fn bilbo_luckwearer() -> CardDefinition {
         subtypes: vec!["Adventure".into()],
         spell_effects: vec![Effect::TargetClause {
             requirement: TargetRequirement {
-                shares_card_type: true,
+                together: Some(TargetsTogether::ShareCardType),
                 min: 2,
                 max: 2,
                 ..TargetRequirement::one(pair.clone())

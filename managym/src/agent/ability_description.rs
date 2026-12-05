@@ -12,8 +12,8 @@ use crate::state::{
         DelayedEvent, DelayedExpiry, DelayedFrequency, Effect, EffectValue, EntryCounters, Except,
         HistoryTurn, KeywordAction, LibraryEnd, LinkedChooser, LinkedExile, ObjectProperty,
         ObjectSelector, PaymentCost, Per, PlayerQuantity, PlayerSelector, Scope, SpellTargetFilter,
-        SpellTargetQuantifier, StackAbilityKind, TargetRequirement, TargetSpec, TriggerCondition,
-        TriggerRule, TriggerSubject, TurnCount, TurnStep, Whose,
+        SpellTargetQuantifier, StackAbilityKind, TargetRequirement, TargetSpec, TargetsTogether,
+        TriggerCondition, TriggerRule, TriggerSubject, TurnCount, TurnStep, Whose,
     },
     card::{CardType, Keyword, Keywords},
     effect::{CopyException, EffectDuration, MaxHandSize, Modification},
@@ -1302,6 +1302,16 @@ pub(crate) fn counter_description(kind: CounterKind) -> &'static str {
     }
 }
 
+/// How a clause's targets stand to each other, as a suffix of the clause.
+fn together_description(together: TargetsTogether) -> &'static str {
+    match together {
+        TargetsTogether::ShareCreatureType => " that share a creature type",
+        TargetsTogether::ShareCardType => " that share a card type",
+        TargetsTogether::DistinctCardTypes => " that each have a different card type",
+        TargetsTogether::SameGraveyard => " from a single graveyard",
+    }
+}
+
 fn relation_description(relation: Option<crate::state::ability::TargetRelation>) -> String {
     use crate::state::ability::TargetRelation;
     match relation {
@@ -1341,13 +1351,10 @@ fn bounded_return_description(
         max: 1,
         another,
         max_mana_value: Some(max),
-        shares_creature_type: false,
-        shares_card_type: false,
-        distinct_card_types: false,
+        together: None,
         max_x: false,
         up_to_if_kicked: None,
         total_mana_value_x: false,
-        same_graveyard: false,
         opponent_chooses: false,
         division: None,
         relation: None,
@@ -2499,11 +2506,7 @@ fn effect_description(triggering: TriggerText, effect: &Effect) -> Option<String
                 requirement.max.to_string()
             },
             target_description(&requirement.spec),
-            if requirement.same_graveyard {
-                " from a single graveyard"
-            } else {
-                ""
-            },
+            requirement.together.map_or("", together_description),
             relation_description(requirement.relation),
             requirement
                 .max_mana_value

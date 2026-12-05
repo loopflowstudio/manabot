@@ -590,19 +590,7 @@ impl Game {
         chosen: impl Iterator<Item = Target> + Clone,
         target: Target,
     ) -> bool {
-        // A graveyard card's owner fixes which graveyard it was targeted in,
-        // even if that appearance has left before a copied spell is retargeted.
-        let graveyard = |target| match target {
-            Target::GraveyardCard(id) => {
-                self.state.objects.get(id.slot()).map(|object| object.owner)
-            }
-            _ => None,
-        };
-        let same_graveyard = !requirement.same_graveyard
-            || graveyard(target)
-                .is_some_and(|owner| chosen.clone().all(|other| graveyard(other) == Some(owner)));
-        same_graveyard
-            && !chosen.clone().any(|previous| previous == target)
+        !chosen.clone().any(|previous| previous == target)
             && (!requirement.total_mana_value_x
                 || self.target_mana_value(target)
                     + chosen
@@ -610,12 +598,9 @@ impl Game {
                         .map(|target| self.target_mana_value(target))
                         .sum::<u32>()
                     <= x as u32)
-            && (!requirement.distinct_card_types
-                || self.targets_have_distinct_card_types(chosen.clone().chain([target])))
-            && (!requirement.shares_creature_type
-                || self.targets_share_creature_type(chosen.clone().chain([target])))
-            && (!requirement.shares_card_type
-                || self.targets_share_card_type(chosen.chain([target])))
+            && requirement
+                .together
+                .is_none_or(|together| self.targets_hold_together(together, chosen.chain([target])))
     }
 
     /// Whether `target`, in clause `clause`, keeps the clause's relation to
@@ -2086,44 +2071,31 @@ impl Game {
     /// that creature leaves, until state-based actions unattach it (CR
     /// 603.10a).
     fn additional_trigger_times(&self, source: &TriggerSourceSnapshot) -> usize {
-        use crate::state::card::{StaticAbility, StaticScope};
+        use crate::state::card::StaticAbility;
+        let Some(permanent) = self
+            .lookup_current_permanent(source.object)
+            .ok()
+            .or_else(|| source.lki.as_ref().map(|lki| lki.permanent))
+        else {
+            return 0;
+        };
         let mut extra = 0usize;
         self.for_each_functioning_static(None, |grantor, ability| {
             let StaticAbility::TriggersAdditionalTime(scope) = ability else {
                 return;
             };
-            let covers = match scope {
-                StaticScope::YouControl(predicate) => {
-                    grantor.controller == source.controller
-                        && source.lki.as_ref().map_or_else(
-                            || {
-                                self.object_matches_predicate(
-                                    source.object,
-                                    predicate,
-                                    Asker::Source(grantor.object),
-                                )
-                            },
-                            |lki| {
-                                self.lki_matches_predicate(
-                                    lki,
-                                    predicate,
-                                    Asker::Source(grantor.object),
-                                )
-                            },
-                        )
-                }
-                StaticScope::Attached => {
-                    grantor
-                        .permanent
-                        .and_then(|id| self.state.permanents[id].as_ref())
-                        .and_then(|permanent| permanent.attached_object())
-                        == Some(source.object)
-                }
-                _ => {
-                    unreachable!("TriggersAdditionalTime covers YouControl or Attached: {scope:?}")
-                }
-            };
-            if covers {
+            let asker = Asker::Source(grantor.object);
+            if self.matches_static_scope(
+                scope,
+                grantor.permanent,
+                grantor.controller,
+                permanent,
+                source.controller,
+                |predicate| match &source.lki {
+                    Some(lki) => self.lki_matches_predicate(lki, predicate, asker),
+                    None => self.object_matches_predicate(source.object, predicate, asker),
+                },
+            ) {
                 extra += 1;
             }
         });

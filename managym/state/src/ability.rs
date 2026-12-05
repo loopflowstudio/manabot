@@ -3654,21 +3654,38 @@ impl AttachHost {
     }
 }
 
+/// How the targets of one clause must stand to each other as a group
+/// (CR 115.1, 608.2b). Each kind is checked as targets are announced and
+/// again, against the clause as a whole, on resolution.
+#[derive(Clone, Copy, Debug, PartialEq, Eq, serde::Serialize)]
+pub enum TargetsTogether {
+    /// "[N] target creatures that share a creature type": one creature type
+    /// common to every target.
+    ShareCreatureType,
+    /// "[N] target permanents that share a card type": one card type common
+    /// to every target.
+    ShareCardType,
+    /// Each targeted card is assigned a different card type it has.
+    DistinctCardTypes,
+    /// All targeted graveyard cards come from a single graveyard.
+    SameGraveyard,
+}
+
+impl TargetsTogether {
+    /// Whether one target alone cannot satisfy the relation, so a first
+    /// target with no possible partner is not a legal start.
+    pub fn needs_partner(self) -> bool {
+        matches!(self, Self::ShareCreatureType | Self::ShareCardType)
+    }
+}
+
 /// One targeting clause of a spell: "[up to] N target [spec]".
 /// `min == 0` encodes "up to"; `max` bounds how many may be chosen.
 #[derive(Clone, Debug, PartialEq, Eq, serde::Serialize)]
 pub struct TargetRequirement {
-    /// "[N] target creatures that share a creature type" (CR 115.1, 608.2b):
-    /// every chosen target must share one creature type with the others.
-    #[serde(skip_serializing_if = "std::ops::Not::not")]
-    pub shares_creature_type: bool,
-    /// "[N] target permanents that share a card type" (CR 115.1, 608.2b):
-    /// every chosen target must share a card type with each other target.
-    #[serde(skip_serializing_if = "std::ops::Not::not")]
-    pub shares_card_type: bool,
-    /// Each targeted card must be assignable to a different card type it has.
-    #[serde(skip_serializing_if = "std::ops::Not::not")]
-    pub distinct_card_types: bool,
+    /// How this clause's chosen targets must stand to each other.
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub together: Option<TargetsTogether>,
     pub spec: TargetSpec,
     pub min: usize,
     pub max: usize,
@@ -3685,9 +3702,6 @@ pub struct TargetRequirement {
     /// The targets in this clause have total mana value at most X.
     #[serde(skip_serializing_if = "std::ops::Not::not")]
     pub total_mana_value_x: bool,
-    /// All graveyard cards in this clause come from a single graveyard.
-    #[serde(skip_serializing_if = "std::ops::Not::not")]
-    pub same_graveyard: bool,
     /// "Target creature of an opponent's choice": the controller's opponent
     /// chooses this clause's targets as the ability is activated; legality
     /// is still from the controller's side (CR 115.4).
@@ -3859,9 +3873,7 @@ impl TargetRequirement {
 
     pub fn one(spec: TargetSpec) -> Self {
         Self {
-            shares_creature_type: false,
-            shares_card_type: false,
-            distinct_card_types: false,
+            together: None,
             spec,
             min: 1,
             max: 1,
@@ -3869,7 +3881,6 @@ impl TargetRequirement {
             max_x: false,
             up_to_if_kicked: None,
             total_mana_value_x: false,
-            same_graveyard: false,
             opponent_chooses: false,
             division: None,
             relation: None,
@@ -3888,7 +3899,7 @@ impl TargetRequirement {
     /// Whether each target must share a trait with every other one, so a
     /// first target with no possible partner is not a legal start.
     pub fn needs_partner(&self) -> bool {
-        self.shares_creature_type || self.shares_card_type
+        self.together.is_some_and(TargetsTogether::needs_partner)
     }
 
     /// Whether X must equal the number of targets ("X targets").

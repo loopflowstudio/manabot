@@ -2,8 +2,8 @@
 use managym_state::{
     ability::{
         Ability, Actor, Aggregate, Effect, EffectValue, ObjectProperty, ObjectSelector,
-        PaymentCost, PlayerSelector, TargetRequirement, TargetSpec, TriggerCondition,
-        TriggerSubject, TurnStep,
+        PaymentCost, PlayerSelector, TargetRequirement, TargetSpec, TargetsTogether,
+        TriggerCondition, TriggerSubject, TurnStep,
     },
     card::{
         ActivatedAbilityDefinition, AdditionalCost, CardDefinition, CardType, CardTypes,
@@ -670,7 +670,7 @@ fn feral_deathgorger() -> CardDefinition {
                 intervening_if: None,
                 effects: vec![Effect::TargetClause {
                     requirement: TargetRequirement {
-                        same_graveyard: true,
+                        together: Some(TargetsTogether::SameGraveyard),
                         ..TargetRequirement::up_to(2, grave_card.clone())
                     },
                     effects: vec![Effect::exile(ObjectSelector::Targets(grave_card))],

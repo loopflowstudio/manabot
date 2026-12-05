@@ -31,7 +31,8 @@ use crate::{
             CompareOp, Condition, CopyTargets, DelayedEvent, DelayedExpiry, DelayedFrequency,
             Effect, EffectValue, Except, LibraryEnd, LinkedChooser, LinkedExile, Modes,
             ObjectProperty, ObjectSelector, PlayerSelector, PropertyValue, Scope,
-            TargetRequirement, TargetSpec, TriggerCondition, TriggerRule, ValueNeeds,
+            TargetRequirement, TargetSpec, TargetsTogether, TriggerCondition, TriggerRule,
+            ValueNeeds,
         },
         binding::ZoneSelection,
         card::{
@@ -1520,20 +1521,16 @@ impl Game {
             })
             .collect();
         for (index, requirement) in requirements.iter().enumerate() {
-            if requirement.shares_creature_type {
-                self.require_shared_creature_type(&mut slots, index);
-            }
-            if requirement.shares_card_type {
-                self.require_shared_card_type(&mut slots, index);
-            }
-            if requirement.distinct_card_types
-                && !self.targets_have_distinct_card_types(
-                    slots
-                        .iter()
-                        .filter(|slot| slot.requirement == index && slot.legal)
-                        .map(|slot| slot.target),
-                )
-            {
+            let Some(together) = requirement.together else {
+                continue;
+            };
+            let clause = || {
+                slots
+                    .iter()
+                    .filter(move |slot| slot.requirement == index)
+                    .map(|slot| slot.target)
+            };
+            if !self.targets_hold_together(together, clause()) {
                 for slot in slots.iter_mut().filter(|slot| slot.requirement == index) {
                     slot.legal = false;
                 }
@@ -1541,35 +1538,6 @@ impl Game {
         }
         self.require_target_relations(&mut slots, &requirements);
         slots.iter().any(|slot| slot.legal).then_some(slots)
-    }
-
-    /// Match each card to a distinct one of its types. A multitype card may
-    /// move to a different assignment as more targets are announced.
-    pub(super) fn targets_have_distinct_card_types(
-        &self,
-        targets: impl Iterator<Item = Target>,
-    ) -> bool {
-        let mut assignments = vec![0_u16];
-        for target in targets {
-            let Some(object) = self.target_object(target) else {
-                return false;
-            };
-            let types = &self.state[object].types.types;
-            let mut next = Vec::new();
-            for assignment in assignments {
-                next.extend(types.iter().filter_map(|&kind| {
-                    let bit = card_type_bit(kind);
-                    (assignment & bit == 0).then_some(assignment | bit)
-                }));
-            }
-            if next.is_empty() {
-                return false;
-            }
-            next.sort_unstable();
-            next.dedup();
-            assignments = next;
-        }
-        true
     }
 
     /// Clause relations at resolution (CR 608.2b). "Attached to that
@@ -1614,68 +1582,89 @@ impl Game {
         }
     }
 
-    /// "That share a creature type" (CR 608.2b): a target stays legal only
-    /// while it shares a creature type with each other target of its clause.
-    /// A departed target counts with its creature types as it last existed
-    /// on the battlefield (CR 608.2h), and is itself illegal.
-    fn require_shared_creature_type(&self, slots: &mut [ResolutionTarget], requirement: usize) {
-        let members: Vec<usize> = (0..slots.len())
-            .filter(|&index| slots[index].requirement == requirement)
-            .collect();
-        let types: Vec<CreatureTypes> = members
-            .iter()
-            .map(|&index| self.last_known_creature_types(slots[index].target))
-            .collect();
-        for (member, &index) in members.iter().enumerate() {
-            let own = &types[member];
-            slots[index].legal &= types
-                .iter()
-                .enumerate()
-                .all(|(other, theirs)| other == member || theirs.shares(own));
-        }
-    }
-
-    /// "That share a card type" (CR 608.2b), read like
-    /// [`Self::require_shared_creature_type`]: a departed target counts with
-    /// its card types as it last existed on the battlefield (CR 608.2h).
-    fn require_shared_card_type(&self, slots: &mut [ResolutionTarget], requirement: usize) {
-        let members: Vec<usize> = (0..slots.len())
-            .filter(|&index| slots[index].requirement == requirement)
-            .collect();
-        let types: Vec<_> = members
-            .iter()
-            .map(|&index| match slots[index].target {
-                Target::Permanent(id) => self
-                    .with_permanent_or_lki(
-                        id,
-                        |_| self.layer_view(id).types.types.clone(),
-                        |lki| lki.battlefield.types.types.clone(),
-                    )
-                    .unwrap_or_default(),
-                _ => Default::default(),
-            })
-            .collect();
-        for (member, &index) in members.iter().enumerate() {
-            let own = &types[member];
-            slots[index].legal &= types
-                .iter()
-                .enumerate()
-                .all(|(other, theirs)| other == member || !theirs.is_disjoint(own));
+    /// Whether a clause's targets stand to each other as `together` asks
+    /// (CR 115.1). The same reading serves announcement and resolution
+    /// (CR 608.2b): each target is read as it is now, a departed permanent
+    /// as it last existed on the battlefield (CR 608.2h), and a target with
+    /// neither reading drops out of the comparison. A graveyard card's owner
+    /// fixes its graveyard even after it leaves.
+    pub(crate) fn targets_hold_together(
+        &self,
+        together: TargetsTogether,
+        targets: impl Iterator<Item = Target>,
+    ) -> bool {
+        match together {
+            TargetsTogether::ShareCreatureType => targets
+                .filter_map(|target| self.last_known_creature_types(target))
+                .reduce(|common, types| common.intersection(&types))
+                .is_some_and(|common| !common.is_empty()),
+            TargetsTogether::ShareCardType => targets
+                .filter_map(|target| self.last_known_card_types(target))
+                .reduce(|common, types| common & types)
+                .is_some_and(|common| common != 0),
+            TargetsTogether::DistinctCardTypes => {
+                let mut assignments = vec![0_u16];
+                for types in targets.filter_map(|target| self.last_known_card_types(target)) {
+                    let mut next: Vec<u16> = assignments
+                        .iter()
+                        .flat_map(|&assignment| {
+                            (0..u16::BITS)
+                                .map(|bit| 1 << bit)
+                                .filter(move |&bit| types & bit != 0 && assignment & bit == 0)
+                                .map(move |bit| assignment | bit)
+                        })
+                        .collect();
+                    if next.is_empty() {
+                        return false;
+                    }
+                    next.sort_unstable();
+                    next.dedup();
+                    assignments = next;
+                }
+                true
+            }
+            TargetsTogether::SameGraveyard => {
+                let mut owners = targets.map(|target| match target {
+                    Target::GraveyardCard(id) => {
+                        self.state.objects.get(id.slot()).map(|object| object.owner)
+                    }
+                    _ => None,
+                });
+                let first = owners.next().flatten();
+                first.is_some() && owners.all(|owner| owner == first)
+            }
         }
     }
 
     /// A permanent target's creature types: current ones while it remains,
     /// else as it last existed on the battlefield (CR 608.2h).
-    fn last_known_creature_types(&self, target: Target) -> CreatureTypes {
+    fn last_known_creature_types(&self, target: Target) -> Option<CreatureTypes> {
+        let Target::Permanent(id) = target else {
+            return None;
+        };
+        self.with_permanent_or_lki(
+            id,
+            |_| self.layer_view(id).creature_types.clone(),
+            |lki| lki.creature_types.clone(),
+        )
+    }
+
+    /// A target's card types as a [`card_type_bit`] mask: a permanent's
+    /// current ones, else as it last existed on the battlefield (CR 608.2h);
+    /// a graveyard card's while it remains there.
+    fn last_known_card_types(&self, target: Target) -> Option<u16> {
         match target {
-            Target::Permanent(id) => self
-                .with_permanent_or_lki(
-                    id,
-                    |_| self.layer_view(id).creature_types.clone(),
-                    |lki| lki.creature_types.clone(),
-                )
-                .unwrap_or_default(),
-            _ => CreatureTypes::default(),
+            Target::Permanent(id) => self.with_permanent_or_lki(
+                id,
+                |_| types_mask(&self.layer_view(id).types),
+                |lki| types_mask(&lki.battlefield.types),
+            ),
+            Target::GraveyardCard(object) => self
+                .state
+                .object(object)
+                .ok()
+                .map(|card| types_mask(&card.types)),
+            _ => None,
         }
     }
 

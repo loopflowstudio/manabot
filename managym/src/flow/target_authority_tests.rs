@@ -14,7 +14,7 @@ use crate::{
     state::{
         ability::{
             Actor, Aggregate, Effect, EffectValue, ObjectProperty, ObjectSelector, PlayerSelector,
-            Scope, TargetRequirement, TargetSpec, TriggerSubject, Whose,
+            Scope, TargetRequirement, TargetSpec, TargetsTogether, TriggerSubject, Whose,
         },
         card::{CardType, Keyword, Keywords},
         effect::{EffectDuration, Modification},
@@ -1272,6 +1272,37 @@ fn retained_departure_predicate_uses_departing_copy_after_reentry() {
     );
 }
 
+/// "Other permanents you control" doubles another permanent's triggers and
+/// not the grantor's own, through the shared static scope matcher.
+#[test]
+fn other_you_control_doubles_another_permanents_trigger_not_its_own() {
+    use crate::flow::triggers::TriggerSourceSnapshot;
+    use crate::state::card::{StaticAbility, StaticScope};
+    let (mut game, _, _, Target::Permanent(ogre), Target::Permanent(land)) = fixture() else {
+        unreachable!()
+    };
+    let grantor = game.state.permanents[ogre].as_ref().unwrap().object;
+    let other = game.state.permanents[land].as_ref().unwrap().object;
+    game.state[grantor]
+        .statics
+        .push(StaticAbility::TriggersAdditionalTime(
+            StaticScope::OtherYouControl(CardPredicate::default()),
+        ));
+    let snapshot = |game: &Game, object| {
+        TriggerSourceSnapshot::from(game.snapshot_current_permanent(object).unwrap())
+    };
+    assert_eq!(game.additional_trigger_times(&snapshot(&game, other)), 1);
+    assert_eq!(game.additional_trigger_times(&snapshot(&game, grantor)), 0);
+    let opponents = game
+        .scenario_force_battlefield(PlayerId(1), "Mountain", true)
+        .unwrap();
+    let opponents = game.state.permanents[opponents].as_ref().unwrap().object;
+    assert_eq!(
+        game.additional_trigger_times(&snapshot(&game, opponents)),
+        0
+    );
+}
+
 #[test]
 fn retained_departure_modes_targets_and_description_use_source_face() {
     use crate::agent::observation::Observation;
@@ -1490,7 +1521,7 @@ fn shared_creature_type_clause_binds_trigger_targets_and_retargeting() {
         vec![
             Effect::TargetClause {
                 requirement: TargetRequirement {
-                    shares_creature_type: true,
+                    together: Some(TargetsTogether::ShareCreatureType),
                     min: 2,
                     max: 2,
                     ..TargetRequirement::one(TargetSpec::creature())

@@ -13,8 +13,8 @@ use managym_state::{
         DamageRecipientFilter, DelayedEvent, DelayedExpiry, DelayedFrequency, Effect, EffectValue,
         Except, HistoryTurn, KeywordAction, LibraryEnd, LinkedChooser, LinkedExile, ObjectProperty,
         ObjectSelector, PaymentCost, Per, PlayerQuantity, PlayerSelector, Scope, SpellTargetFilter,
-        SpellTargetQuantifier, TargetRequirement, TargetSpec, TriggerCondition, TriggerSubject,
-        TurnStep, Whose,
+        SpellTargetQuantifier, TargetRequirement, TargetSpec, TargetsTogether, TriggerCondition,
+        TriggerSubject, TurnStep, Whose,
     },
     card::{
         ActivatedAbilityDefinition, ActivationRestrictions, ActivationZone, AdditionalCost,
@@ -4072,7 +4072,7 @@ fn uldaros_theorix() -> CardDefinition {
                 intervening_if: None,
                 effects: vec![Effect::TargetClause {
                     requirement: TargetRequirement {
-                        distinct_card_types: true,
+                        together: Some(TargetsTogether::DistinctCardTypes),
                         ..TargetRequirement::up_to(8, nonland.clone())
                     },
                     effects: vec![

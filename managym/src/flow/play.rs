@@ -52,7 +52,6 @@ use crate::{
         },
         predicate::{CardPredicate, GraveyardArrival},
         stack_object::ActivatedAbilityOnStack,
-        subtype::CreatureTypes,
         zone::ZoneType,
     },
 };
@@ -2993,39 +2992,6 @@ impl Game {
             .collect()
     }
 
-    /// Whether the permanents among `targets` have a creature type in common
-    /// ("that share a creature type").
-    pub(super) fn targets_share_creature_type(
-        &self,
-        targets: impl Iterator<Item = Target>,
-    ) -> bool {
-        let mut common: Option<CreatureTypes> = None;
-        for target in targets {
-            let Target::Permanent(id) = target else {
-                return false;
-            };
-            let types = self.characteristics(id).creature_types.clone();
-            common = Some(match common {
-                None => types,
-                Some(common) => common.intersection(&types),
-            });
-        }
-        common.is_some_and(|common| !common.is_empty())
-    }
-
-    /// Whether the permanents among `targets` have a card type in common
-    /// ("that share a card type").
-    pub(super) fn targets_share_card_type(&self, targets: impl Iterator<Item = Target>) -> bool {
-        let types: Vec<_> = targets
-            .map(|target| match target {
-                Target::Permanent(id) => Some(self.characteristics(id).types.types.clone()),
-                _ => None,
-            })
-            .collect::<Option<_>>()
-            .unwrap_or_default();
-        share_a_card_type(&types)
-    }
-
     /// The pending activation targeting.
     fn pending_activated_target(&self) -> Result<&ActivatedTargeting, AgentError> {
         match &self.pending_choice {
@@ -3282,14 +3248,4 @@ impl Game {
         )
         .filter(move |target| *target != Target::StackSpell(object))
     }
-}
-
-/// Whether the card-type sets have one type in common ("share a card type").
-pub(super) fn share_a_card_type(types: &[std::collections::BTreeSet<CardType>]) -> bool {
-    let Some((first, rest)) = types.split_first() else {
-        return false;
-    };
-    first
-        .iter()
-        .any(|kind| rest.iter().all(|other| other.contains(kind)))
 }

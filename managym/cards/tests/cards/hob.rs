@@ -5786,6 +5786,26 @@ fn gollum_the_abandoned_exiles_drains_and_returns_by_sacrifice() {
     assert_eq!(zone_of(&s, now(&s, card)), Some(ZoneType::Hand));
 }
 
+/// With its only target gone, Gollum's enter trigger does not resolve at
+/// all (CR 608.2b): no card is exiled and no opponent loses life.
+#[test]
+fn gollum_the_abandoned_enter_trigger_fizzles_when_its_target_leaves() {
+    use crate::support::{
+        game::plant_in_graveyard,
+        inspect::{now, zone_of},
+        play::enter_until_target,
+    };
+    use managym::state::zone::ZoneType;
+    let mut s = five_color_setup(&["Gollum the Abandoned", "Gray Ogre", "Lightning Bolt"]);
+    let bolt = plant_in_graveyard(&mut s, 1, "Lightning Bolt");
+    enter_until_target(&mut s, "Gollum the Abandoned");
+    assert!(s.choose_target(Target::GraveyardCard(bolt)));
+    let hand = s.game_mut().move_object(bolt, ZoneType::Hand);
+    settle(&mut s);
+    assert_eq!(zone_of(&s, now(&s, hand)), Some(ZoneType::Hand));
+    assert_eq!(s.life(1), 20, "the drain is part of the fizzled ability");
+}
+
 /// Gundabad Opportunist and Snowslope Hunter exile the top card playable
 /// through your next turn; the Hunter sacrifices another creature or
 /// artifact once each turn, only on your turn.
