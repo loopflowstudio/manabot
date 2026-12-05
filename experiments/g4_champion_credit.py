@@ -236,7 +236,7 @@ def training_jobs(
                 setup=machine_setup(" --extra artifacts"),
                 extras=("artifacts",),
                 max_hours=10,
-                max_usd=Decimal("2.50"),
+                max_usd=Decimal("2.00"),
                 max_attempts=4,
             )
         )
