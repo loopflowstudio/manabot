@@ -214,6 +214,8 @@ pub struct TriggeredAbilityOnStack {
     /// The complete rule when this is not a slot on the source's face.
     #[serde(rename = "inline_effects")]
     pub inline: Option<Box<super::ability::InlineTrigger>>,
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub inherited_from: Option<CardDefId>,
     /// CR 607.5: the Layer-6 acquiring effect that granted or inherited this
     /// triggered ability, or `None` for printed / Layer-1 copied abilities.
     #[serde(skip_serializing_if = "Option::is_none")]
@@ -365,6 +367,20 @@ impl StackObject {
 }
 
 impl TriggeredAbilityOnStack {
+    pub fn ability_key(&self) -> Option<crate::ability::AbilityKey> {
+        use crate::ability::{AbilityKey, AbilitySet, TriggerEvent};
+        let set = match self.inline.as_deref().map(|inline| &inline.event) {
+            None => AbilitySet::Printed(self.source_definition_id),
+            Some(TriggerEvent::Condition(_)) => AbilitySet::Acquired(self.acquired?),
+            Some(TriggerEvent::Delayed | TriggerEvent::Reflexive) => return None,
+        };
+        Some(AbilityKey {
+            source: self.source_object(),
+            set,
+            index: self.ability_index,
+        })
+    }
+
     pub fn source_object(&self) -> ObjectId {
         self.source_identity.object()
     }

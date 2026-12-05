@@ -2123,6 +2123,7 @@ fn build_seed(
                 .cloned()
                 .enumerate()
                 .map(|(ability_index, ability)| EffectiveTrigger {
+                    inherited_from: None,
                     origin: AbilityOrigin::Own,
                     acquired: None,
                     ability_index,
@@ -3442,35 +3443,42 @@ impl<I: LayerInput> Eval<'_, '_, I> {
                 self.object_mut(id).dirty |= DIRTY_TYPES | DIRTY_ACTIVATIONS;
             }
             Operation::Inherit => {
-                if let Some(definition) = self.input.game().inherited_definition(id) {
-                    let has_activated = !definition.activated_abilities.is_empty();
-                    let details = self.view_mut(id).details_mut();
-                    if has_activated {
-                        details.activated_abilities.extend(
-                            definition
-                                .activated_abilities
-                                .iter()
-                                .cloned()
-                                .map(|mut ability| {
-                                    ability.acquired = acquired;
-                                    ability
-                                }),
-                        );
-                    }
-                    details.triggered_abilities.extend(
-                        definition.abilities.iter().cloned().enumerate().map(
-                            |(ability_index, ability)| EffectiveTrigger {
-                                origin,
-                                acquired,
-                                ability_index,
-                                ability,
-                                program: false,
-                            },
-                        ),
+                let Some(donor) = self.input.game().inherited_definition_id(id) else {
+                    return;
+                };
+                let Some(definition) =
+                    crate::cards::content_pack::default_content_pack().definition(donor)
+                else {
+                    return;
+                };
+                let has_activated = !definition.activated_abilities.is_empty();
+                let details = self.view_mut(id).details_mut();
+                if has_activated {
+                    details.activated_abilities.extend(
+                        definition
+                            .activated_abilities
+                            .iter()
+                            .cloned()
+                            .map(|mut ability| {
+                                ability.acquired = acquired;
+                                ability
+                            }),
                     );
-                    if has_activated {
-                        self.object_mut(id).dirty |= DIRTY_ACTIVATIONS;
-                    }
+                }
+                details.triggered_abilities.extend(
+                    definition.abilities.iter().cloned().enumerate().map(
+                        |(ability_index, ability)| EffectiveTrigger {
+                            inherited_from: Some(donor),
+                            origin,
+                            acquired,
+                            ability_index,
+                            ability,
+                            program: false,
+                        },
+                    ),
+                );
+                if has_activated {
+                    self.object_mut(id).dirty |= DIRTY_ACTIVATIONS;
                 }
             }
             Operation::InheritedActivated { source, predicate } => {
@@ -3526,6 +3534,7 @@ impl<I: LayerInput> Eval<'_, '_, I> {
                     .details_mut()
                     .triggered_abilities
                     .push(EffectiveTrigger {
+                        inherited_from: None,
                         origin,
                         acquired,
                         ability_index: 0,
@@ -3725,6 +3734,7 @@ impl<I: LayerInput> Eval<'_, '_, I> {
                     view.details_mut()
                         .triggered_abilities
                         .push(EffectiveTrigger {
+                            inherited_from: None,
                             origin,
                             acquired,
                             ability_index: 0,
@@ -3746,6 +3756,7 @@ impl<I: LayerInput> Eval<'_, '_, I> {
                         .details_mut()
                         .triggered_abilities
                         .push(EffectiveTrigger {
+                            inherited_from: None,
                             origin,
                             acquired,
                             ability_index: 0,
@@ -3763,6 +3774,7 @@ impl<I: LayerInput> Eval<'_, '_, I> {
                         ability.keyword_triggers().into_iter().enumerate()
                     {
                         details.triggered_abilities.push(EffectiveTrigger {
+                            inherited_from: None,
                             origin,
                             acquired,
                             ability_index,

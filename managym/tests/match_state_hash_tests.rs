@@ -413,6 +413,7 @@ fn printed_ability_carriers_omit_acquired_and_effective_trigger_derives_clock() 
         .is_some());
 
     let mut triggered = TriggeredAbilityOnStack {
+        inherited_from: None,
         source_face: None,
         program: false,
         triggering_amount: 0,
@@ -472,6 +473,7 @@ fn printed_ability_carriers_omit_acquired_and_effective_trigger_derives_clock() 
         program: Vec::new().into(),
     };
     let printed_eff = EffectiveTrigger {
+        inherited_from: None,
         origin: AbilityOrigin::Own,
         acquired: None,
         ability_index: 2,
@@ -480,6 +482,7 @@ fn printed_ability_carriers_omit_acquired_and_effective_trigger_derives_clock() 
     };
     assert_eq!(printed_eff.clock(), None);
     let acquired_eff = EffectiveTrigger {
+        inherited_from: None,
         origin: AbilityOrigin::Permanent(PermanentId(2)),
         acquired: Some(key),
         ability_index: 3,

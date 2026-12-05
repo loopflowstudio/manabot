@@ -55,7 +55,7 @@ impl TriggerPlacement {
 
 #[derive(Clone, Debug, PartialEq, Eq)]
 pub struct PendingTrigger {
-    /// An inline program granted by a continuous effect, without catalog identity.
+    /// An inline program without a catalog join.
     pub program: bool,
     pub triggering_amount: i32,
     /// Exact subjects captured at delayed-trigger creation, independent of event context.
@@ -93,6 +93,7 @@ pub struct PendingTrigger {
     pub modes_chosen: bool,
     /// The complete rule when this is not a slot on the source's face.
     pub inline: Option<Box<InlineTrigger>>,
+    pub inherited_from: Option<crate::state::card::CardDefId>,
     /// CR 607.5: the Layer-6 acquiring effect that granted or inherited this
     /// trigger, or `None` for printed / Layer-1 copied triggers.
     pub acquired: Option<crate::state::ability::GrantKey>,
@@ -237,6 +238,7 @@ impl PendingTrigger {
             source_lki: None,
             ordering_class: TriggerOrderingClass::Ordinary,
             inline: None,
+            inherited_from: None,
             acquired: None,
             program: false,
             remembered: Vec::new(),
@@ -322,6 +324,9 @@ impl serde::Serialize for PendingTrigger {
             map.serialize_entry("modes_chosen", &true)?;
         }
         map.serialize_entry("inline_effects", &self.inline)?;
+        if let Some(donor) = self.inherited_from {
+            map.serialize_entry("inherited_from", &donor)?;
+        }
         if self.acquired.is_some() {
             map.serialize_entry("acquired", &self.acquired)?;
         }

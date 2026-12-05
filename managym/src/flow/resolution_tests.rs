@@ -19,9 +19,9 @@ use crate::{
     flow::{event::GameEvent, game::Game, statics::Asker, turn::StepKind},
     state::{
         ability::{
-            Aggregate, DelayedEvent, DelayedExpiry, DelayedFrequency, Effect, EffectValue,
-            InlineTrigger, LibraryEnd, ObjectProperty, ObjectSelector, TargetRequirement,
-            TargetSpec, TriggerEvent, TriggerProgram, ValueNeeds,
+            AbilityKey, Aggregate, DelayedEvent, DelayedExpiry, DelayedFrequency, Effect,
+            EffectValue, InlineTrigger, LibraryEnd, ObjectProperty, ObjectSelector,
+            TargetRequirement, TargetSpec, TriggerEvent, TriggerProgram, ValueNeeds,
         },
         card::{ActivatedAbilityDefinition, CardType, EntryScope, Keyword, Keywords},
         effect::{CopyException, EffectDuration, Modification},
@@ -130,6 +130,7 @@ fn stack(
             })
         }
         Entry::Triggered => StackObject::TriggeredAbility(TriggeredAbilityOnStack {
+            inherited_from: None,
             source_face: Some(game.state[source_object].copiable_definition()),
             kicked: false,
             triggering_amount: 0,
@@ -701,6 +702,7 @@ fn counter_spell_cannot_affect_an_ability() {
     let source_object = game.state.permanents[source].as_ref().unwrap().object;
     let id = game.state.id_gen.next_id();
     game.push_to_stack(StackObject::TriggeredAbility(TriggeredAbilityOnStack {
+        inherited_from: None,
         source_face: Some(game.state[source_object].copiable_definition()),
         kicked: false,
         triggering_amount: 0,
@@ -5825,7 +5827,7 @@ fn venom_connoisseur_only_resolved_triggers_advance_their_source() {
     let counts = &game.state.turn.ability_resolutions_this_turn;
     assert_eq!(counts.len(), 1);
     assert_eq!(
-        counts[&(original, game.state[returned].definition_id, 0)],
+        counts[&AbilityKey::printed(original, game.state[returned].definition_id, 0)],
         1
     );
     trigger(&mut game);
@@ -5844,8 +5846,9 @@ fn venom_connoisseur_only_resolved_triggers_advance_their_source() {
     );
     game.resolve_top_of_stack();
     let ability = game.state[returned].definition_id;
-    let count =
-        |game: &Game, source| game.state.turn.ability_resolutions_this_turn[&(source, ability, 0)];
+    let count = |game: &Game, source| {
+        game.state.turn.ability_resolutions_this_turn[&AbilityKey::printed(source, ability, 0)]
+    };
     assert_eq!((count(&game, original), count(&game, returned)), (1, 1));
     let ally = game
         .iter_battlefield_permanents(player)
@@ -5855,6 +5858,31 @@ fn venom_connoisseur_only_resolved_triggers_advance_their_source() {
     game.resolve_top_of_stack();
     assert_eq!((count(&game, original), count(&game, returned)), (2, 1));
     assert!(game.characteristics(ally).keywords.has(Keyword::Deathtouch));
+}
+
+#[test]
+fn delayed_trigger_does_not_report_its_sources_printed_slot_zero_count() {
+    use crate::agent::observation::Observation;
+    use crate::state::game_object::AbilitySource;
+
+    let (mut game, source) = history_game("Venom Connoisseur");
+    let player = PlayerId(0);
+    let object = game.permanent_object(source).unwrap();
+    game.create_token("token.ally", player);
+    game.process_game_events();
+    assert!(game.flush_triggers().is_none());
+    game.resolve_top_of_stack();
+    assert_eq!(game.state.turn.ability_resolutions_this_turn.len(), 1);
+
+    game.enqueue_inline_trigger(
+        AbilitySource::exact(object),
+        player,
+        InlineTrigger::new(TriggerEvent::Delayed, vec![Effect::gain_life(1)]),
+        None,
+    );
+    assert!(game.flush_triggers().is_none());
+    let obs = Observation::for_player(&game, player);
+    assert_eq!(obs.stack_objects[0].ability_resolutions, 0);
 }
 
 #[test]
@@ -5876,8 +5904,8 @@ fn separate_printed_abilities_on_one_source_each_resolve_for_the_first_time() {
     }
     let face = game.state[source].definition_id;
     let counts = &game.state.turn.ability_resolutions_this_turn;
-    assert_eq!(counts.get(&(source, face, 0)), Some(&1));
-    assert_eq!(counts.get(&(source, face, 1)), Some(&1));
+    assert_eq!(counts.get(&AbilityKey::printed(source, face, 0)), Some(&1));
+    assert_eq!(counts.get(&AbilityKey::printed(source, face, 1)), Some(&1));
 }
 
 /// CR 725.1a-f. A loss-of-toughness or lethal-damage SBA must happen
@@ -7950,7 +7978,7 @@ fn preparation_resolution_upkeep_checks_each_sources_live_link_twice() {
         assert_eq!(prepared.state.cast_permissions.grants, grants);
         // Idempotent preparation alone would also preserve the grant. The
         // rules count a resolution only on the branch passing the second check.
-        let ability = (source, game.state[source].definition_id, 0);
+        let ability = AbilityKey::printed(source, game.state[source].definition_id, 0);
         assert!(!prepared
             .state
             .turn

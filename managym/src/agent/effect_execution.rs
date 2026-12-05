@@ -35,7 +35,6 @@ use crate::{
             ZoneEntry,
         },
         selection_sampling::VisibleObjects,
-        turn::OnceEachTurnKey,
     },
     state::{
         ability::{ContextRead, Effect},
@@ -525,10 +524,10 @@ impl<'a> Projection<'a> {
         self.retained_object(object);
     }
 
-    fn once_each_turn(&mut self, key: Option<OnceEachTurnKey>) {
-        if let Some((source, _, ability)) = key {
-            self.object("once each turn source", source);
-            self.field("once each turn ability", &ability);
+    fn once_each_turn(&mut self, key: Option<crate::state::ability::AbilityKey>) {
+        if let Some(key) = key {
+            self.object("once each turn source", key.source);
+            self.field("once each turn ability", &key.index);
         }
     }
 
@@ -1911,8 +1910,8 @@ fn project_frame(out: &mut Projection<'_>, effect: &EffectFrame, following: &[Re
     if let Some(player) = effect.triggering_player {
         out.field("triggering player", &player);
     }
-    if let Some(ability) = effect.ability {
-        out.field("ability", &ability);
+    if let Some(key) = effect.ability_key {
+        out.field("ability", &key.index);
     }
     if let Some(object) = effect.chosen {
         out.object("chosen object", object);
@@ -3135,6 +3134,7 @@ mod tests {
         game.state
             .stack_objects_mut()
             .push(StackObject::TriggeredAbility(TriggeredAbilityOnStack {
+                inherited_from: None,
                 id,
                 controller: viewer,
                 source_identity: AbilitySource::exact(object),

@@ -657,6 +657,7 @@ fn register_runtime_tokens(out: &mut Vec<RuntimeToken>) {
     register_rules(
         out,
         &EffectiveTrigger {
+            inherited_from: None,
             origin: AbilityOrigin::Own,
             acquired: None,
             ability_index: 0,

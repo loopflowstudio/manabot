@@ -743,8 +743,8 @@ in its execution references. A departed appearance has no live row join.
 Triggered ability continuation frames (`WAITING_TRIGGER`, `PLACING_TRIGGER`,
 `TRIGGERED_ABILITY` and `RESOLUTION`) populate `inherited_from` from the
 trigger or frame's own donor definition (never from `source_lki`, so a source's
-own printed triggers stay `None`), and project `trigger_damage` from the
-trigger's own event condition. `Permanent.ability_resolutions` reports per-turn
+own printed triggers stay `None`). Waiting, placing and stacked frames
+project `trigger_damage` from the trigger's own event condition. `Permanent.ability_resolutions` reports per-turn
 counts for printed ability slots on that permanent's face, while
 `StackObject.ability_resolutions` reports the count for that stack entry's
 `AbilityKey` (printed face or acquired grant plus slot) and `0` for delayed or

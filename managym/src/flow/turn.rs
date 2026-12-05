@@ -9,8 +9,7 @@ use crate::state::{
     predicate::CardPredicate,
 };
 
-/// A once-each-turn use, keyed by exact source, printed face and ability index.
-pub type OnceEachTurnKey = (ObjectId, crate::state::card::CardDefId, usize);
+use crate::state::ability::AbilityKey;
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq, PartialOrd, Ord, serde::Serialize)]
 #[repr(i32)]
@@ -499,17 +498,16 @@ pub struct TurnState {
         serialize_with = "crate::state::game_object::exact"
     )]
     pub attacks_this_turn: Vec<(ObjectId, u32)>,
-    /// Once-each-turn uses by `(exact source, printed face, ability index)`: a
+    /// Once-each-turn uses by exact source, ability set and slot. A
     /// `TriggerCondition::OnceEachTurn` is recorded as it fires, an
     /// `Effect::MayOnceEachTurn` option as it is taken.
     #[serde(skip_serializing_if = "BTreeMap::is_empty")]
-    pub ability_triggers_this_turn: BTreeMap<OnceEachTurnKey, u32>,
+    pub ability_triggers_this_turn: BTreeMap<AbilityKey, u32>,
     #[serde(skip_serializing_if = "UsedTriggerGrants::is_empty")]
     pub used_trigger_grants: UsedTriggerGrants,
-    /// Times each triggered ability `(exact source, printed face, ability index)` has
-    /// resolved this turn (for "the Nth time this ability has resolved this
-    /// turn" gating). Resets every turn.
-    pub ability_resolutions_this_turn: BTreeMap<OnceEachTurnKey, u32>,
+    /// Resolution counts for rules that check the Nth resolution this turn.
+    /// Resets every turn.
+    pub ability_resolutions_this_turn: BTreeMap<AbilityKey, u32>,
     /// Extra turns still to be taken (CR 500.7), the most recently created
     /// last: it is taken first.
     #[serde(skip_serializing_if = "Vec::is_empty")]

@@ -296,7 +296,7 @@ pub enum TriggerEvent {
     Reflexive,
 }
 
-#[derive(Clone, Copy)]
+#[derive(Clone, Copy, PartialEq, Eq)]
 pub enum TriggerRuleEvent<'a> {
     Condition(&'a TriggerCondition),
     Delayed,
@@ -331,7 +331,7 @@ impl InlineTrigger {
 }
 
 /// The rules a trigger occurrence follows, whichever way it is carried.
-#[derive(Clone, Copy)]
+#[derive(Clone, Copy, PartialEq, Eq)]
 pub struct TriggerRule<'a> {
     pub event: TriggerRuleEvent<'a>,
     pub program: &'a TriggerProgram,
@@ -5549,12 +5549,41 @@ impl serde::Serialize for GrantKey {
 /// Layer-1 copied abilities); `AbilitySet` is derived once in
 /// `Game::linked_ability_source` and stored on [`LinkedAbilitySource`] and
 /// `ExileLink`.
-#[derive(Clone, Copy, Debug, PartialEq, Eq, serde::Serialize)]
+#[derive(Clone, Copy, Debug, PartialEq, Eq, PartialOrd, Ord, serde::Serialize)]
 pub enum AbilitySet {
     /// CR 607.1, 607.1a–b; Layer-1 copies establish a new printed set.
     Printed(crate::card::CardDefId),
     /// CR 607.5: abilities acquired together through one Layer-6 effect.
     Acquired(GrantKey),
+}
+
+/// Per-turn identity of a triggered ability: source incarnation, set and slot.
+#[derive(Clone, Copy, Debug, PartialEq, Eq, PartialOrd, Ord)]
+pub struct AbilityKey {
+    pub source: ObjectId,
+    pub set: AbilitySet,
+    pub index: usize,
+}
+
+impl AbilityKey {
+    pub fn printed(source: ObjectId, face: crate::card::CardDefId, index: usize) -> Self {
+        Self {
+            source,
+            set: AbilitySet::Printed(face),
+            index,
+        }
+    }
+}
+
+impl serde::Serialize for AbilityKey {
+    fn serialize<S: serde::Serializer>(&self, serializer: S) -> Result<S::Ok, S::Error> {
+        let source = crate::game_object::Exact(&self.source);
+        match self.set {
+            // Preserve the printed tuple recorded on suspended once-per-turn offers.
+            AbilitySet::Printed(face) => (source, face, self.index).serialize(serializer),
+            AbilitySet::Acquired(grant) => (source, grant, self.index).serialize(serializer),
+        }
+    }
 }
 
 /// CR 607.1a, 607.5: the exact creating object and ability set latched onto a
@@ -5575,6 +5604,8 @@ pub struct EffectiveTrigger {
     /// Battlefield inspection uses the live origin before this trigger leaves play.
     #[serde(skip)]
     pub origin: AbilityOrigin,
+    #[serde(skip)]
+    pub inherited_from: Option<crate::card::CardDefId>,
     /// CR 607.5: the Layer-6 acquiring effect that granted or inherited this
     /// trigger, or `None` for printed / Layer-1 copied triggers.
     #[serde(skip)]

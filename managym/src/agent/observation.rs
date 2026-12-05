@@ -16,7 +16,7 @@ use crate::{
         turn::{PhaseKind, PlayerTurnHistory, StepKind},
     },
     state::{
-        ability::{ContextRead, DayNight, Effect, PaymentCost},
+        ability::{AbilityKey, AbilitySet, ContextRead, DayNight, Effect, PaymentCost},
         card::{CardDefId, CardType, CardTypes},
         effect::{Affected, ContinuousEffect, CopyEffect, MaxHandSize, Modification},
         game_object::{AttachmentTarget, ObjectId, PlayerId, PublicId, Target},
@@ -1781,7 +1781,8 @@ impl Observation {
         let face_down = game.state[permanent.object].is_face_down();
         let (object, copy_timestamp) = game.copiable_object_with_timestamp(permanent.object);
         let face = object.definition_id;
-        let printed_abilities = (permanent.object, face, 0)..=(permanent.object, face, usize::MAX);
+        let printed_abilities = AbilityKey::printed(permanent.object, face, 0)
+            ..=AbilityKey::printed(permanent.object, face, usize::MAX);
         let pdat = PermanentData {
             chosen: permanent.chosen.as_deref().cloned(),
             back_face_up: default_content_pack()
@@ -1841,7 +1842,12 @@ impl Observation {
                     game.state
                         .turn
                         .ability_triggers_this_turn
-                        .range(printed_abilities.clone())
+                        .range(AbilityKey::printed(permanent.object, CardDefId(0), 0)..)
+                        .take_while(|(key, _)| key.source == permanent.object)
+                        .filter(|(key, _)| match key.set {
+                            AbilitySet::Printed(printed) => printed == face,
+                            AbilitySet::Acquired(_) => true,
+                        })
                         .count()
                 }) as i32,
             granted_firebending: i32::from(characteristics.firebending),
@@ -1956,7 +1962,7 @@ impl Observation {
                     .turn
                     .ability_resolutions_this_turn
                     .range(printed_abilities)
-                    .map(|((_, _, index), count)| (*index, *count))
+                    .map(|(key, count)| (key.index, *count))
                     .collect()
             },
             used_abilities: characteristics
@@ -2129,11 +2135,9 @@ impl Observation {
             },
             source_power,
             ability_resolutions: match stack_object {
-                StackObject::TriggeredAbility(a) => game
-                    .state
-                    .turn
-                    .ability_resolutions_this_turn
-                    .get(&(a.source_object(), a.source_definition_id, a.ability_index))
+                StackObject::TriggeredAbility(a) => a
+                    .ability_key()
+                    .and_then(|key| game.state.turn.ability_resolutions_this_turn.get(&key))
                     .copied()
                     .unwrap_or(0),
                 _ => 0,

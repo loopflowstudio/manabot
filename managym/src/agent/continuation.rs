@@ -322,6 +322,13 @@ impl ProgramProjection {
 }
 
 impl ContinuationFrame {
+    pub(super) fn ability_definition(&self) -> Option<i32> {
+        self.inherited_from
+            .and_then(|donor| donor.definition)
+            .or(self.source.definition)
+            .map(|definition| definition as i32)
+    }
+
     /// v11 can join one printed mode by index. Several modes need their selected program.
     fn spell_modes(
         &mut self,
@@ -360,19 +367,17 @@ impl ContinuationFrame {
 
 /// The damage that fired a "whenever this deals damage" trigger, or zero for
 /// any other trigger.
-fn trigger_damage(
-    face: Option<&crate::state::card::PrintedCharacteristics>,
-    index: usize,
-    amount: i32,
-) -> i32 {
-    use crate::state::ability::{Ability, TriggerCondition};
-    let Some(Ability::Triggered { condition, .. }) =
-        face.and_then(|face| face.abilities.get(index))
-    else {
-        return 0;
-    };
-    match condition.leaf() {
-        TriggerCondition::SourceDealsDamage | TriggerCondition::SourceDealsCombatDamage => amount,
+fn trigger_damage(event: crate::state::ability::TriggerRuleEvent<'_>, amount: i32) -> i32 {
+    use crate::state::ability::{TriggerCondition, TriggerRuleEvent};
+    match event {
+        TriggerRuleEvent::Condition(condition)
+            if matches!(
+                condition.leaf(),
+                TriggerCondition::SourceDealsDamage | TriggerCondition::SourceDealsCombatDamage
+            ) =>
+        {
+            amount
+        }
         _ => 0,
     }
 }
@@ -848,11 +853,13 @@ impl Game {
                     kicked: trigger.kicked,
                     x: trigger.x,
                     triggering_amount: trigger.triggering_amount,
-                    trigger_damage: trigger_damage(
-                        self.pending_trigger_face(trigger),
-                        trigger.ability_index,
-                        trigger.triggering_amount,
-                    ),
+                    inherited_from: trigger.inherited_from.map(|id| VisibleReference {
+                        definition: Some(id.0),
+                        ..Default::default()
+                    }),
+                    trigger_damage: self.pending_trigger_rule(trigger).map_or(0, |rule| {
+                        trigger_damage(rule.event, trigger.triggering_amount)
+                    }),
                     source_transforms: trigger.source_lki.as_ref().map_or(0, |lki| lki.transforms),
                     active_clause: Some(active_clause),
                     targets: self.clause_targets(
@@ -938,18 +945,13 @@ impl Game {
                 frame.mode = crate::flow::resolution::stacked_trigger_mode(ability);
                 frame.triggering_amount = ability.triggering_amount;
                 frame.trigger_damage = trigger_damage(
-                    Some(crate::flow::resolution::stacked_trigger_face(ability)),
-                    ability.ability_index,
+                    crate::flow::resolution::stacked_trigger_rule(ability).event,
                     ability.triggering_amount,
                 );
-                frame.inherited_from = ability
-                    .source_lki
-                    .as_ref()
-                    .and_then(|lki| lki.inherited_from)
-                    .map(|id| VisibleReference {
-                        definition: Some(id.0),
-                        ..Default::default()
-                    });
+                frame.inherited_from = ability.inherited_from.map(|id| VisibleReference {
+                    definition: Some(id.0),
+                    ..Default::default()
+                });
                 frame.source_transforms = ability.source_transforms;
                 frame.source = ability
                     .source_ref()
@@ -1183,6 +1185,10 @@ impl Game {
                         .unwrap_or_default()
                 }),
             kicked: effect.kicked,
+            ability: effect
+                .inherited_from
+                .and(effect.ability_key)
+                .map(|key| key.index),
             inherited_from: effect.inherited_from.map(|id| VisibleReference {
                 definition: Some(id.0),
                 ..Default::default()

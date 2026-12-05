@@ -49,7 +49,7 @@ use managym::{
     possible_worlds::{viewer_observation, PossibleWorldSpace},
     search_state::witness,
     state::{
-        ability::{Effect, ObjectSelector},
+        ability::{AbilitySet, Effect, ObjectSelector},
         card::{
             ActivatedAbilityDefinition, CardType, Keyword, Keywords, SpellProfile, StaticAbility,
         },
@@ -13695,6 +13695,16 @@ fn ty_lee_artful_acrobat_pays_one_so_a_creature_cant_block() {
         pass_until(&mut s, ActionSpaceKind::ChooseTarget);
         assert!(offered_targets(&s).contains(&Target::Permanent(ty_lee)));
         assert!(s.choose_target(Target::Permanent(blocker)));
+        let obs = Observation::for_player(s.game(), PlayerId(0));
+        let text = obs
+            .stack_objects
+            .last()
+            .unwrap()
+            .description
+            .as_deref()
+            .unwrap();
+        assert!(text.starts_with("Ty Lee, Artful Acrobat — "), "{text}");
+        assert!(!text.contains("delayed ability"), "{text}");
         settle(&mut s);
         assert!(s.game().cant_block(blocker));
         s.advance_to_active_step(0, StepKind::DeclareBlockers);
@@ -16460,6 +16470,210 @@ fn koh_the_face_stealer_has_the_chosen_cards_triggered_abilities() {
     );
 }
 
+#[test]
+fn koh_the_face_stealer_keeps_the_donor_slot_through_a_stack_copy_and_resolution() {
+    let mut s = five_color_setup(&[
+        "Koh, the Face Stealer",
+        "Hei Bai, Spirit of Balance",
+        "Firebender Ascension",
+        "Gray Ogre",
+    ]);
+    let donor = find_owned_card(&s, 1, "Hei Bai, Spirit of Balance");
+    let donor = s.game().state[donor].definition_id;
+    let koh = koh_inherits(&mut s, "Hei Bai, Spirit of Balance");
+    let koh_object = card_of(&s, koh);
+    let koh_definition = s.game().state[koh_object].definition_id;
+    let ogre = s.force_permanent_on_battlefield(0, "Gray Ogre");
+    let ascension = s.force_permanent_on_battlefield(0, "Firebender Ascension");
+    set_counters(&mut s, ascension, CounterKind::Quest, 3);
+
+    attack_until_decision(&mut s, &[koh]);
+    assert_eq!(s.action_space().kind, ActionSpaceKind::PayOrNot);
+    assert!(s.take_action_by_type(ActionType::PayCost));
+    let entries = &s.game().state.stack_objects;
+    let pair = entries
+        .iter()
+        .filter_map(|entry| match entry {
+            StackObject::TriggeredAbility(t) if t.source_object() == koh_object => Some(t),
+            _ => None,
+        })
+        .collect::<Vec<_>>();
+    let [original, copy] = pair.as_slice() else {
+        panic!("expected Koh's inherited ability and a copy");
+    };
+    assert_ne!(original.id, copy.id);
+    assert_eq!(original.ability_key(), copy.ability_key());
+    for t in pair {
+        assert_eq!(t.source_definition_id, koh_definition);
+        assert_eq!(t.controller, PlayerId(0));
+        assert_eq!(t.ability_index, 1);
+        assert_eq!(t.inherited_from, Some(donor));
+    }
+
+    for viewer in [PlayerId(0), PlayerId(1)] {
+        let obs = Observation::for_player(s.game(), viewer);
+        for (row, frame) in obs
+            .stack_objects
+            .iter()
+            .zip(&obs.continuation)
+            .filter(|(_, f)| f.source.definition == Some(koh_definition.0))
+        {
+            assert!(
+                row.description
+                    .as_deref()
+                    .unwrap()
+                    .starts_with("Koh, the Face Stealer — Whenever this attacks"),
+                "{:?}",
+                row.description
+            );
+            assert_eq!(frame.ability, Some(1));
+            assert_eq!(frame.inherited_from.unwrap().definition, Some(donor.0));
+            assert!(frame.program.is_empty(), "single catalog slot is enough");
+        }
+    }
+
+    pass_until(&mut s, ActionSpaceKind::LookAndSelect);
+    let obs = Observation::for_player(s.game(), PlayerId(0));
+    let frame = obs.continuation.iter().find(|f| f.kind == 5).unwrap();
+    assert_eq!(frame.ability, Some(1));
+    assert_eq!(frame.inherited_from.unwrap().definition, Some(donor.0));
+    let ogre = card_of(&s, ogre);
+    select_card(&mut s, ogre);
+    settle(&mut s);
+    assert_eq!(counters(&s, koh), 2);
+}
+
+#[test]
+fn koh_the_face_stealer_keeps_independent_resolution_counts_for_each_grant() {
+    let mut s = five_color_setup(&[
+        "Koh, the Face Stealer",
+        "South Pole Voyager",
+        "Venom Connoisseur",
+    ]);
+    let koh = koh_inherits(&mut s, "South Pole Voyager");
+    let venom = s.force_permanent_on_battlefield(1, "Venom Connoisseur");
+    let venom = card_of(&s, venom);
+    let ally_trigger = |s: &mut Scenario, count| {
+        s.game_mut()
+            .create_token("token.ally", PlayerId(0))
+            .unwrap();
+        s.advance_until(
+            |s| !s.game().state.stack_objects.is_empty(),
+            "Koh's inherited trigger on the stack".into(),
+        );
+        let obs = Observation::for_player(s.game(), PlayerId(0));
+        assert_eq!(
+            obs.stack_objects.first().unwrap().ability_resolutions,
+            count
+        );
+        settle(s);
+    };
+
+    let hand_before = s.zone_size(0, ZoneType::Hand);
+    ally_trigger(&mut s, 0);
+    assert_eq!(s.zone_size(0, ZoneType::Hand), hand_before);
+    ally_trigger(&mut s, 1);
+    assert_eq!(s.zone_size(0, ZoneType::Hand), hand_before + 1);
+
+    let venom = move_card(&mut s, venom, ZoneType::Graveyard);
+    s.advance_until(
+        |s| !s.game().state.stack_objects.is_empty(),
+        "Koh's death trigger on the stack".into(),
+    );
+    let obs = Observation::for_player(s.game(), PlayerId(0));
+    let printed = obs.continuation.iter().find(|f| f.kind == 3).unwrap();
+    assert_eq!(printed.inherited_from, None, "Koh's own death trigger");
+    pass_until(&mut s, ActionSpaceKind::Modal);
+    choose_mode(&mut s, 0);
+    settle(&mut s);
+    assert_eq!(zone_of(&s, venom), Some(ZoneType::Exile));
+
+    activate(&mut s, koh, 0);
+    pass_until(&mut s, ActionSpaceKind::Modal);
+    choose_mode(&mut s, 1);
+    settle(&mut s);
+    ally_trigger(&mut s, 0);
+    let allies = s.battlefield_permanents_named(0, "Ally Token");
+    assert!(!keywords(&s, allies[0]).has(Keyword::Deathtouch));
+    ally_trigger(&mut s, 1);
+    assert!(keywords(&s, allies[0]).has(Keyword::Deathtouch));
+    assert!(observed(&s, koh).ability_resolutions.is_empty());
+    let counts = &s.game().state.turn.ability_resolutions_this_turn;
+    assert_eq!(counts.len(), 2);
+    assert!(counts
+        .iter()
+        .all(|(key, &count)| matches!(key.set, AbilitySet::Acquired(_)) && count == 2));
+}
+
+#[test]
+fn koh_the_face_stealer_projects_inherited_damage_from_olivias_attendants() {
+    let mut s = five_color_setup(&["Koh, the Face Stealer", "Olivia's Attendants"]);
+    let koh = koh_inherits(&mut s, "Olivia's Attendants");
+    s.set_player_mana_pool(0, "2R");
+    activate(&mut s, koh, 1);
+    assert!(s.choose_target(Target::Player(PlayerId(1))));
+    spend_colorless(&mut s);
+    resolve_top(&mut s);
+    let obs = Observation::for_player(s.game(), PlayerId(1));
+    let frame = obs.continuation.iter().find(|f| f.kind == 3).unwrap();
+    assert_eq!(frame.trigger_damage, 1);
+    assert!(frame.inherited_from.is_some());
+    settle(&mut s);
+    assert_eq!(s.battlefield_permanents_named(0, "Blood Token").len(), 1);
+}
+
+#[test]
+fn koh_the_face_stealer_spends_earth_kingdom_generals_allowance_per_grant() {
+    let mut s = five_color_setup(&[
+        "Koh, the Face Stealer",
+        "Earth Kingdom General",
+        "Guru Pathik",
+        "Gray Ogre",
+        "Seismic Sense",
+    ]);
+    let koh = koh_inherits(&mut s, "Earth Kingdom General");
+    s.force_permanent_on_battlefield(0, "Guru Pathik");
+    let ogre = s.force_permanent_on_battlefield(0, "Gray Ogre");
+    let count_event = |s: &mut Scenario| {
+        s.set_player_mana_pool(0, "G");
+        cast(s, "Seismic Sense");
+        assert!(s.choose_target(Target::Permanent(ogre)));
+        resolve_top(s); // Pathik puts a counter and General's trigger is stacked.
+        assert!(matches!(s.game().state.stack_objects.last(),
+            Some(StackObject::TriggeredAbility(t)) if t.ability_index == 1 && t.inherited_from.is_some()
+        ));
+    };
+
+    let life = s.life(0);
+    count_event(&mut s);
+    pass_until(&mut s, ActionSpaceKind::PayOrNot);
+    assert!(s.take_action_by_type(ActionType::PayCost));
+    settle(&mut s);
+    s.assert_life(0, life + 1);
+    assert_eq!(observed(&s, koh).once_each_turn_used, 1);
+
+    count_event(&mut s);
+    resolve_top(&mut s); // General has triggered, but the first grant is spent.
+    assert_ne!(s.action_space().kind, ActionSpaceKind::PayOrNot);
+    settle(&mut s);
+    s.assert_life(0, life + 1);
+
+    activate(&mut s, koh, 0);
+    pass_until(&mut s, ActionSpaceKind::Modal);
+    choose_mode(&mut s, 0);
+    settle(&mut s);
+    count_event(&mut s);
+    pass_until(&mut s, ActionSpaceKind::PayOrNot);
+    assert!(s.take_action_by_type(ActionType::PayCost));
+    settle(&mut s);
+    s.assert_life(0, life + 1); // Paid one life to re-choose, gained one life.
+    let used = &s.game().state.turn.ability_triggers_this_turn;
+    assert_eq!(used.len(), 2);
+    assert!(used
+        .keys()
+        .all(|key| matches!(key.set, AbilitySet::Acquired(_)) && key.index == 1));
+}
+
 fn assert_koh_stacked_mode(s: &Scenario, mode: usize) {
     for viewer in [PlayerId(0), PlayerId(1)] {
         let obs = Observation::for_player(s.game(), viewer);
@@ -16491,6 +16705,23 @@ fn koh_the_face_stealer_resolves_inherited_modal_triggers() {
     attack_until_decision(&mut s, &[koh]);
     assert_eq!(s.action_space().kind, ActionSpaceKind::Modal);
     assert!(s.game().state.stack_objects.is_empty());
+
+    let obs = Observation::for_player(s.game(), PlayerId(0));
+    let placing = obs
+        .continuation
+        .iter()
+        .find(|frame| frame.kind == 8)
+        .unwrap();
+    let donor = find_owned_card_off_battlefield(&s, 1, "Appa, Loyal Sky Bison");
+    assert_eq!(
+        placing.inherited_from.unwrap().definition,
+        Some(s.game().state[donor].definition_id.0)
+    );
+    assert_eq!(placing.ability, Some(1));
+    assert!(
+        placing.program.is_empty(),
+        "unchosen modes remain readable in the donor catalog"
+    );
 
     let mut flying = s.clone();
     choose_mode(&mut flying, 0);

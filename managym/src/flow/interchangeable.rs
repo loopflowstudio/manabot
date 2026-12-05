@@ -504,13 +504,18 @@ impl<'a> ReferenceCensus<'a> {
             }
         }
         damage_pairs.visit_objects(|obj| self.mark_object(obj));
-        for &(object, _, _) in ability_triggers_this_turn.keys() {
-            self.mark_object(object);
+        for &key in ability_triggers_this_turn
+            .keys()
+            .chain(ability_resolutions_this_turn.keys())
+        {
+            self.mark_ability_key(key);
         }
         used_trigger_grants.visit_objects(|obj| self.mark_object(obj));
-        for &(object, _, _) in ability_resolutions_this_turn.keys() {
-            self.mark_object(object);
-        }
+    }
+
+    fn mark_ability_key(&mut self, key: crate::state::ability::AbilityKey) {
+        self.mark_object(key.source);
+        self.mark_ability_set(key.set);
     }
 
     fn walk_combat_state(&mut self, combat: &CombatState) {
@@ -741,6 +746,7 @@ impl<'a> ReferenceCensus<'a> {
             spent,
             chosen_modes: _,
             inline: _,
+            inherited_from: _,
             acquired,
         } = trigger;
         for binding in remembered {
@@ -819,6 +825,7 @@ impl<'a> ReferenceCensus<'a> {
             chosen_modes: _,
             modes_chosen: _,
             inline: _,
+            inherited_from: _,
             acquired,
         } = trigger;
         for binding in remembered {
@@ -1280,8 +1287,8 @@ impl<'a> ReferenceCensus<'a> {
             self.walk_cost_component(component);
         }
         receipt.visit_referenced_objects(|obj| self.mark_object(obj));
-        if let Some((object, _, _)) = spends {
-            self.mark_object(*object);
+        if let Some(key) = spends {
+            self.mark_ability_key(*key);
         }
         self.mark_opt_target(*counters_on_decline);
     }
@@ -1333,13 +1340,16 @@ impl<'a> ReferenceCensus<'a> {
             attached,
             triggering_player: _,
             grantor,
-            ability: _,
+            ability_key,
             ability_face: _,
             acquired,
             queue: _,
             completion,
         } = frame;
 
+        if let Some(key) = ability_key {
+            self.mark_ability_key(*key);
+        }
         if let Some(batch) = batch {
             self.walk_event_batch(batch);
         }
@@ -1917,8 +1927,8 @@ impl<'a> ReferenceCensus<'a> {
                         self.mark_object(item);
                     }
                 }
-                if let Some((object, _, _)) = spends {
-                    self.mark_object(*object);
+                if let Some(key) = spends {
+                    self.mark_ability_key(*key);
                 }
             }
             Decision::ExileLinked {

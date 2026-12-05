@@ -18,7 +18,6 @@ use crate::{
             CounterProvenance, DiscardCause, EventBatch, EventBinding, EventCause, ProposedEvent,
         },
         statics::Asker,
-        turn::OnceEachTurnKey,
     },
     state::{
         ability::{Effect, ObjectSelector, PaymentCost},
@@ -642,11 +641,10 @@ pub struct PaymentProgress {
     pub entry: Option<ObjectId>,
     pub if_paid: Vec<Effect>,
     pub if_declined: Vec<Effect>,
-    /// The once-each-turn option `(exact source, printed face, ability index)` paying
+    /// The once-each-turn ability key paying
     /// spends ("Do this only once each turn").
     #[serde(skip_serializing_if = "Option::is_none")]
-    #[serde(serialize_with = "crate::state::game_object::exact")]
-    pub spends: Option<OnceEachTurnKey>,
+    pub spends: Option<crate::state::ability::AbilityKey>,
     /// The spell or ability declining counters ("counter it unless that
     /// player pays"): ward answers both.
     #[serde(skip_serializing_if = "Option::is_none")]

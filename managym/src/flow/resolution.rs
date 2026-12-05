@@ -28,11 +28,12 @@ use crate::{
     },
     state::{
         ability::{
-            effect_target_requirements, Aggregate, AttachHost, CastFrom, CastManaValue, CastWindow,
-            CompareOp, Condition, CopyTargets, DelayedEvent, DelayedExpiry, DelayedFrequency,
-            Effect, EffectValue, Except, LibraryEnd, LinkedChooser, LinkedExile, Modes,
-            ObjectProperty, ObjectSelector, PlayerSelector, PropertyValue, Scope,
-            TargetRequirement, TargetSpec, TargetsTogether, TriggerRule, ValueNeeds,
+            effect_target_requirements, Ability, Aggregate, AttachHost, CastFrom, CastManaValue,
+            CastWindow, CompareOp, Condition, CopyTargets, DelayedEvent, DelayedExpiry,
+            DelayedFrequency, Effect, EffectValue, Except, LibraryEnd, LinkedChooser, LinkedExile,
+            Modes, ObjectProperty, ObjectSelector, PlayerSelector, PropertyValue, Scope,
+            TargetRequirement, TargetSpec, TargetsTogether, TriggerRule, TriggerRuleEvent,
+            ValueNeeds,
         },
         binding::ZoneSelection,
         card::{
@@ -171,47 +172,48 @@ pub(crate) fn stacked_trigger_rule(trigger: &TriggeredAbilityOnStack) -> Trigger
     }
 }
 
-/// The program a catalog join and the projected mode cannot recover for a
-/// viewer or a suspended frame: an unrecoverable inline program, or a printed
-/// ability `catalog_join_misses`.
+/// The program a catalog join and the projected mode cannot recover.
 pub(crate) fn stacked_trigger_program(
     trigger: &TriggeredAbilityOnStack,
 ) -> Option<crate::state::ability::TriggerRuleBody> {
-    stacked_trigger_needs_program(trigger)
-        .then(|| stacked_trigger_rule(trigger).shown(Some(&trigger.chosen_modes)))
+    let rule = stacked_trigger_rule(trigger);
+    let modes = Some(trigger.chosen_modes.as_slice());
+    stacked_trigger_needs_program(trigger, rule).then(|| rule.shown(modes))
 }
 
-fn stacked_trigger_needs_program(trigger: &TriggeredAbilityOnStack) -> bool {
-    if trigger.inline.is_some() {
-        trigger.program
-    } else {
-        catalog_join_misses(
-            stacked_trigger_face(trigger),
-            trigger.source_definition_id,
+fn stacked_trigger_needs_program(trigger: &TriggeredAbilityOnStack, rule: TriggerRule<'_>) -> bool {
+    trigger.program
+        || catalog_join_misses(
+            rule,
+            trigger.inherited_from.or_else(|| {
+                trigger
+                    .inline
+                    .is_none()
+                    .then_some(trigger.source_definition_id)
+            }),
             trigger.ability_index,
             Some(&trigger.chosen_modes),
         )
-    }
 }
 
-/// Whether a viewer joining `definition`'s catalog row at `index` (and the
-/// single projected mode) misses what `face` runs there: the face is a
-/// snapshot whose ability differs from the catalog (a copy exception's
-/// grant), or a modal rule's chosen modes are other than exactly one.
-/// `chosen_modes` is `None` while modes are unchosen, when the viewer reads
-/// the whole modal rule.
+/// An inherited trigger joins its donor's slot, while a printed trigger joins
+/// its source's slot. A catalog grant without either uses its existing grant
+/// projection. When modes are unchosen, the whole catalog rule is visible.
 pub(crate) fn catalog_join_misses(
-    face: &PrintedCharacteristics,
-    definition: CardDefId,
+    rule: TriggerRule<'_>,
+    definition: Option<CardDefId>,
     index: usize,
     chosen_modes: Option<&[usize]>,
 ) -> bool {
-    let ability = face.abilities.get(index);
-    let catalog = default_content_pack()
-        .definition(definition)
-        .and_then(|row| row.abilities.get(index));
-    let modal = ability.is_some_and(|ability| ability.trigger_rule().modes().is_some());
-    catalog != ability || (modal && chosen_modes.is_some_and(|modes| modes.len() != 1))
+    if rule.modes().is_some() && chosen_modes.is_some_and(|modes| modes.len() != 1) {
+        return true;
+    }
+    definition.is_some_and(|definition| {
+        default_content_pack()
+            .definition(definition)
+            .and_then(|row| row.abilities.get(index))
+            .is_none_or(|ability| ability.trigger_rule() != rule)
+    })
 }
 
 /// The single chosen mode of a modal trigger, which a viewer joins to the
@@ -1374,27 +1376,31 @@ impl Game {
         triggered: TriggeredAbilityOnStack,
         targets: Vec<ResolutionTarget>,
     ) {
-        let project_program = stacked_trigger_needs_program(&triggered);
         let source_controller = triggered
             .source_lki
             .as_ref()
             .map(|lki| lki.controller)
             .unwrap_or(triggered.controller);
         let rule = stacked_trigger_rule(&triggered);
+        let project_program = stacked_trigger_needs_program(&triggered, rule);
         let effects = rule.program.selected(&triggered.chosen_modes).into_owned();
         let intervening_if = rule.intervening_if.cloned();
         let reads_resolution_count = effects.iter().any(Effect::reads_resolution_count);
-        let ability = triggered
-            .inline
-            .is_none()
-            .then_some(triggered.ability_index);
-        let copiable_ability = ability
-            .filter(|_| effects.iter().any(Effect::retains_copy_ability))
-            .map(|index| {
-                Arc::new(CopyException::GrantTriggered(Box::new(
-                    stacked_trigger_face(&triggered).abilities[index].clone(),
-                )))
-            });
+        let ability_key = triggered.ability_key();
+        let copiable_ability = match rule.event {
+            TriggerRuleEvent::Condition(condition)
+                if effects.iter().any(Effect::retains_copy_ability) =>
+            {
+                Some(Arc::new(CopyException::GrantTriggered(Box::new(
+                    Ability::Triggered {
+                        condition: condition.clone(),
+                        intervening_if: intervening_if.clone(),
+                        program: rule.program.clone(),
+                    },
+                ))))
+            }
+            _ => None,
+        };
 
         let mut frame = EffectFrame {
             program: if project_program {
@@ -1405,10 +1411,7 @@ impl Game {
             copiable_ability,
             remembered: triggered.remembered,
             source_identity: Some(triggered.source_identity),
-            inherited_from: triggered
-                .source_lki
-                .as_ref()
-                .and_then(|lki| lki.inherited_from),
+            inherited_from: triggered.inherited_from,
             source_transforms: triggered.source_transforms,
             kicked: triggered.kicked,
             triggering_amount: triggered.triggering_amount,
@@ -1416,8 +1419,8 @@ impl Game {
             spent: triggered.spent,
             context: triggered.context,
             triggering_player: triggered.player,
-            ability,
-            ability_face: ability.map(|_| triggered.source_definition_id),
+            ability_key,
+            ability_face: ability_key.map(|_| triggered.source_definition_id),
             acquired: triggered.acquired,
             completion: FrameCompletion::Ability(triggered.id),
             ..EffectFrame::for_stack(triggered.controller, effects, targets)
@@ -1431,12 +1434,7 @@ impl Game {
             return;
         }
 
-        frame.resolutions_this_turn = if reads_resolution_count {
-            let key = (
-                triggered.source_identity.object(),
-                triggered.source_definition_id,
-                triggered.ability_index,
-            );
+        if let Some(key) = ability_key.filter(|_| reads_resolution_count) {
             let count = self
                 .state
                 .turn
@@ -1444,10 +1442,8 @@ impl Game {
                 .entry(key)
                 .or_default();
             *count += 1;
-            *count
-        } else {
-            0
-        };
+            frame.resolutions_this_turn = *count;
+        }
 
         self.run_frame(frame);
     }
@@ -3440,7 +3436,7 @@ impl Game {
                 None
             }
             Effect::MayOnceEachTurn { effects } => {
-                let key = (frame.source_ref()?, frame.ability_face?, frame.ability?);
+                let key = frame.ability_key?;
                 if self
                     .state
                     .turn

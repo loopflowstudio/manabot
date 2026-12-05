@@ -384,6 +384,7 @@ mod tests {
         });
         let id = game.state.id_gen_mut().next_id();
         game.push_to_stack(StackObject::TriggeredAbility(TriggeredAbilityOnStack {
+            inherited_from: None,
             id,
             controller: player,
             source_identity: AbilitySource::exact(source),
@@ -442,6 +443,7 @@ mod tests {
             });
             let id = game.state.id_gen_mut().next_id();
             game.push_to_stack(StackObject::TriggeredAbility(TriggeredAbilityOnStack {
+                inherited_from: None,
                 id,
                 controller: player,
                 source_identity: AbilitySource::exact(source),
