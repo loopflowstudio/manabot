@@ -54,7 +54,6 @@ fn thunderscape_familiar() -> CardDefinition {
                 },
                 condition: Condition::Always,
                 generic: 1.into(),
-                first_on_own_turn: false,
             })],
             text_box: "First strike\nBlack spells and green spells you cast cost {1} less to cast."
                 .into(),

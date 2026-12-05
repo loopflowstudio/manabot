@@ -4,7 +4,7 @@ Current-world (w17) corpora with executable consumers:
 
 - `semantic-kernel-w17-v6/` — seeded cases (`manifest.json`) whose regenerated
   traces must match the per-case `trace_sha256` in
-  `evidence-hob-2-play-permissions-ability-resolution.json`.
+  `evidence-hob-4-adventures.json`.
   Property and Phase-matrix checks run alongside them
   (`managym/tests/semantic_conformance_tests.rs`, CI fuzzing).
   A drifted case is written to `target/semantic-conformance/semantic-kernel-w17-v6/`;
@@ -24,6 +24,12 @@ recorded them, with no active verifier script):
 
 - `public-commitment-parity-w17-v1/` and `public-commitment-parity-w17-v2/` —
   historical Academy public-commitment parity receipts.
+
+The `hob-4-adventures` receipts bind the catalog with 32 additional Hobbit
+cards. All 14 semantic traces retain their command counts (2,810 total) and
+outcomes, with new trace and terminal state digests. The authored Academy
+match retains its 174 commands, offers, presentation events and winner.
+Its semantic events use the current catalog's definition IDs.
 
 The `hob-2-play-permissions` receipts cover the second Hobbit batch
 (amass, recruit, draw replacements and replacement-triggered reflexive

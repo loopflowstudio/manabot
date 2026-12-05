@@ -2,8 +2,8 @@
 use managym_state::{
     ability::{
         Ability, Actor, Aggregate, Effect, EffectValue, ObjectProperty, ObjectSelector,
-        PaymentCost, PlayerSelector, TargetRequirement, TargetSpec, TriggerCondition,
-        TriggerSubject, TurnStep,
+        PaymentCost, PlayerSelector, TargetRequirement, TargetSpec, TargetsTogether,
+        TriggerCondition, TriggerSubject, TurnStep,
     },
     card::{
         ActivatedAbilityDefinition, AdditionalCost, CardDefinition, CardType, CardTypes,
@@ -421,7 +421,7 @@ fn whirlwing_stormbrood() -> CardDefinition {
             power: Some(4),
             toughness: Some(3),
             keywords: Keywords::of(&[Keyword::Flying, Keyword::Flash]),
-            statics: vec![StaticAbility::CastSpellsAsThoughFlash(CardPredicate {
+            statics: vec![StaticAbility::cast_as_though_flash(CardPredicate {
                 any_of: vec![
                     CardPredicate {
                         card_type: Some(CardType::Sorcery),
@@ -595,7 +595,7 @@ fn runescale_stormbrood() -> CardDefinition {
                 max_mana_value: Some(2),
                 ..Default::default()
             })),
-            exile: false,
+            exile_if: None,
         }],
         ..Default::default()
     };
@@ -670,7 +670,7 @@ fn feral_deathgorger() -> CardDefinition {
                 intervening_if: None,
                 effects: vec![Effect::TargetClause {
                     requirement: TargetRequirement {
-                        same_graveyard: true,
+                        together: Some(TargetsTogether::SameGraveyard),
                         ..TargetRequirement::up_to(2, grave_card.clone())
                     },
                     effects: vec![Effect::exile(ObjectSelector::Targets(grave_card))],

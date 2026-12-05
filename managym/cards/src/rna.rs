@@ -65,7 +65,7 @@ fn gate_colossus() -> CardDefinition {
                         attacking: false,
                         under: None,
                         with_counter: None,
-                        add_type: None,
+                        entry_modifications: Vec::new(),
                         linked: None,
                         attach_to: None,
                     }],

@@ -705,7 +705,7 @@ fn granted_triggers_of_a_dead_manifest_stack_and_counter_without_its_printing() 
             .push(ActivatedAbilityDefinition {
                 effects: vec![Effect::Counter {
                     what: ObjectSelector::Target(TargetSpec::ability()),
-                    exile: false,
+                    exile_if: None,
                 }],
                 ..Default::default()
             });

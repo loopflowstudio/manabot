@@ -329,6 +329,9 @@ impl Serialize for CastPermissionJson<'_> {
         if value.own_turn_only {
             map.serialize_entry("own_turn_only", &true)?;
         }
+        if value.pay_life {
+            map.serialize_entry("pay_life", &true)?;
+        }
         if value.play_lands {
             map.serialize_entry("play_lands", &true)?;
         }

@@ -210,7 +210,7 @@ fn voracious_greatshark() -> CardDefinition {
                         card_types_any: vec![CardType::Artifact, CardType::Creature],
                         ..Default::default()
                     })),
-                    exile: false,
+                    exile_if: None,
                 }],
             )],
             text_box: text_box.into(),

@@ -84,7 +84,7 @@ fn force_of_negation() -> CardDefinition {
                 what: ObjectSelector::Target(TargetSpec::spell_matching(
                     CardPredicate::noncreature(),
                 )),
-                exile: true,
+                exile_if: Some(CardPredicate::default()),
             }],
             text_box: text_box.into(),
             ..Default::default()

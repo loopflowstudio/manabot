@@ -180,7 +180,7 @@ pub struct TriggeredAbilityOnStack {
     pub controller: PlayerId,
     #[serde(flatten)]
     pub source_identity: AbilitySource,
-    pub source_lki: Option<ObjectLki>,
+    pub source_lki: Option<std::sync::Arc<ObjectLki>>,
     #[serde(rename = "source_card_registry_key")]
     pub source_definition_id: CardDefId,
     pub ability_index: usize,

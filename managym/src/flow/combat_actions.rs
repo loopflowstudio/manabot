@@ -620,6 +620,7 @@ impl Game {
             && self.permanent_can_tap(permanent_id)
             && !defender_applies
             && !self.cant_attack_or_block(permanent_id, &view, permanent.controller)
+            && !self.has_restriction(permanent_id, Restriction::CantAttack)
             && self
                 .state
                 .turn

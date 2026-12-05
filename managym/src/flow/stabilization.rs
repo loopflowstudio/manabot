@@ -69,9 +69,45 @@ impl Game {
                 continue;
             }
             self.state.release_resolved_forms();
+            self.release_lost_acquired_links();
             self.state.priority_mut().sba_done = true;
             self.presentation_settled();
             return None;
+        }
+    }
+
+    /// CR 607.5: abilities acquired as a linked set stay linked only while
+    /// their object keeps that set. Once the set is lost, a regained set is
+    /// new, so the cards its first instance exiled are no longer "exiled with"
+    /// it. Normal boards hold no acquired links and return at once.
+    fn release_lost_acquired_links(&mut self) {
+        use crate::state::ability::AbilitySet;
+        let lost = |game: &Game, link: &crate::flow::trigger::ExileLink| {
+            let AbilitySet::Acquired(key) = link.ability_set else {
+                return false;
+            };
+            let Some(id) = game.state.permanent_of(link.source) else {
+                return false;
+            };
+            let view = game.characteristics(id);
+            !view
+                .activated_abilities
+                .iter()
+                .any(|ability| ability.acquired == Some(key))
+                && !view
+                    .triggered_abilities
+                    .iter()
+                    .any(|trigger| trigger.acquired == Some(key))
+        };
+        if self.state.exile_links.iter().any(|link| lost(self, link)) {
+            let kept = self
+                .state
+                .exile_links
+                .iter()
+                .filter(|link| !lost(self, link))
+                .cloned()
+                .collect();
+            self.state.exile_links = kept;
         }
     }
 }

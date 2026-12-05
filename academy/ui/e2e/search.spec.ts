@@ -71,12 +71,13 @@ for (const theme of ['light', 'dark'] as const) {
     await expect(cardPolicy).toBeVisible();
 
     await page.goto(addresses.saved);
-    // The bot's first searched decision, reached with the transport's next-decision control.
+    // Wait for each replay seek to finish before looking for the bot's first decision.
     const perspective = page.getByTestId('replay-perspective');
-    await expect(page.getByTestId('position-counter')).toBeVisible();
+    await expect(counter).toBeVisible();
     for (let step = 0; step < 20 && !(await perspective.textContent())?.includes('chooser seat 2'); step += 1) {
+      const beforePosition = (await counter.textContent())!;
       await page.getByRole('button', { name: 'Next decision', exact: true }).click();
-      await page.waitForTimeout(150);
+      await expect(counter).not.toHaveText(beforePosition);
     }
     await expect(perspective).toContainText('chooser seat 2');
     await page.getByTestId('search-detail').locator('summary').click();
