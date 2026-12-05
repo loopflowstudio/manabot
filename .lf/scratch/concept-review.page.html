@@ -1,249 +1,280 @@
-<h1>MTG-605 concept review (plan, nothing built): one fuzzer and one receipt, two counts instead of seven outcomes</h1>
+<h1>MTG-605 concept review (built): the smaller plan landed; a coverage case is still an index, and a slow step still costs the whole sweep</h1>
 
-<p><strong>Area taken.</strong> Bounded rules fuzzing in <code>managym</code> as it would stand with this plan in it:
-the <code>semantic_conformance</code> binary (<code>check</code>, <code>record</code>, <code>fuzz</code>,
-<code>replay</code>), its failure receipt, the engine's optional sinks on <code>Game</code>, the position-building
-verbs (<code>scenario_*</code>, <code>GameStateEdit</code>) and the CI job. The branch holds only the plan
-(<code data-no-check>c3ddd0d337</code>), so this reviews what the plan builds and whether its first slice is the right one.
-The use it serves: one engine developer or the card-coverage operator on a laptop, and one CI job, asking two
-things: which printed abilities has the engine ever resolved, and does anything crash, hang or break an invariant
-on the way, with a command that reproduces it.</p>
+<p><strong>Area taken.</strong> Bounded rules fuzzing in <code>managym</code> with the whole branch in it, against
+its base: the <code>semantic_conformance</code> binary (<code>check</code>, <code>record</code>, <code>fuzz</code>,
+<code>coverage</code>, <code>replay</code>), the shared case loop and <code>FailureReceipt</code>
+(<code>conformance/bounded.rs</code>), the report (<code>conformance/coverage.rs</code>), the opt-in
+<code>AbilityCoverageSink</code> and its hooks in the engine, the two new <code>GameStateEdit</code> destinations,
+and the CI step. The use it serves: one engine developer or the card-coverage operator on a laptop, and one CI
+job, asking which printed abilities the engine has ever resolved and whether anything panics, stalls or breaks
+an invariant on the way, with a file that reproduces it.</p>
 
-<p><strong>Verdict.</strong> The plan answers the Task, and its central engine choice (an opt-in sink outside
-<code>GameState</code>) is right. Around that it builds about twice what the Task asks: a second fuzzer beside the
-existing one, a second receipt, a seven-way outcome taxonomy the generator must then be taught to hit, a
-minimizer, two hang detectors, two position tiers, two policy modes and a hand-picked cohort. The Task's sentence
-is: "reports, per card in the catalog, which abilities ever resolve (and which never do), plus every engine panic,
-hang or invariant break it hits, each with a replayable seed." The recommendation is a smaller plan that says
-exactly that, and a first slice that runs the whole catalog on day one. No review targets exist in the plan yet.</p>
+<p><strong>Verdict.</strong> The branch built what the plan review asked for: one case loop, one receipt, two
+counts plus <code>applied</code>, a watchdog, no taxonomy, minimizer, cohort or tick cap. The full sweep ran
+(1,843 games, zero failures, 1,444 of 2,305 rated abilities resolved) and already paid for itself with the Krenko
+layer-read fix. Two things the sweeps themselves ran into are still in the design: a card's game is chosen by
+where the card sits in the run, and a step that runs past the time limit discards everything measured so far.
+Four smaller mismatches follow. None changes the engine's rules behaviour.</p>
+
+<h2>Review targets from the plan</h2>
+
+<table>
+<thead><tr><th>#</th><th>Target</th><th>Held?</th><th>What I saw</th></tr></thead>
+<tbody>
+<tr><td>1</td><td><code>coverage --sets all</code> completes in debug, lists every non-fixture row, repeat runs identical.</td>
+<td>met</td><td>Pass 3 sweep: 1,843 front faces, 66 back faces, 2 meld results. Repeat-run identity was checked at one command per game, not at 128.</td></tr>
+<tr><td>2</td><td>Intervening "if" shows stacked without resolved; no outcome taxonomy in code.</td>
+<td>met</td><td><code>an_intervening_if_can_stack_without_resolving</code>; no <code>AbilityOutcome</code>, fizzle, counter or decline hook exists.</td></tr>
+<tr><td>3</td><td>One case function, one <code>FailureReceipt</code> with a <code>Start</code>; <code>fuzz</code> flags and behaviour unchanged.</td>
+<td>mostly</td><td>One loop and one receipt, yes. Behaviour changed in one way: <code>fuzz</code> now runs under a 5-second wall-clock watchdog that exits the process (finding 2).</td></tr>
+<tr><td>4</td><td>Injected panic, invariant break and hang each replay; the hang exits non-zero with its receipt.</td>
+<td>met</td><td>Three directed tests in <code>bounded.rs</code>, faults injected by wrapping the step in the harness.</td></tr>
+<tr><td>5</td><td><code>size_of::&lt;Game&gt;() &lt;= 5248</code>, hash and digests unchanged, no tick cap, fault hook, minimizer or cohort.</td>
+<td>met</td><td>Ceiling assertion unchanged at <code>game.rs:1382</code>; none of the dropped machinery is present. One harness field did enter a rules record (note under finding 5).</td></tr>
+<tr><td>6</td><td>Measured baseline in scratch.</td><td>met</td><td><code>coverage-baseline.md</code>, four passes.</td></tr>
+</tbody>
+</table>
 
 <h2>Do the concepts line up?</h2>
 
 <table>
-<thead><tr><th>What a person knows</th><th>What the plan's code has</th><th>Match</th><th>What is wrong</th></tr></thead>
+<thead><tr><th>What a person knows</th><th>What the code has</th><th>Match</th><th>What is wrong</th></tr></thead>
 <tbody>
 <tr><td>Fuzz the engine: random legal play from a start, bounded.</td>
-<td><code>fuzz()</code> (MTG-50) and a separate <code>ability_fuzz.rs</code> orchestrator with its own loop, policy and failure handling.</td>
-<td>no</td><td>One idea, two loops. They differ only in where the game starts and whether the reference executor runs beside it.</td></tr>
-<tr><td>A failure comes with a file; <code>replay &lt;file&gt;</code> reproduces it.</td>
-<td><code>FailureReceipt</code> and a new <code>AbilityFailureReceipt</code>, dispatched by an untagged enum.</td>
-<td>no</td><td>One idea, two records. Both are "start + seeds + action tape + error".</td></tr>
-<tr><td>Where a fuzz game starts.</td>
-<td><code>Orientation</code> (six deck pairings), <code>PositionSpec</code> Tier 1 (decks plus injected cards), Tier 2 (set-pool turn-1 games).</td>
-<td>no</td><td>Three start kinds. Tier 2 is what <code>Orientation</code> already is: a legal game from turn 1. A start is decks plus zero or more edits.</td></tr>
-<tr><td>Putting a card where the test needs it.</td>
-<td><code>scenario_force_*</code>, the journaled <code>GameStateEdit</code>, and a new "sparring kit" generator vocabulary.</td>
-<td>no</td><td>The engine already has a serializable edit verb. The plan adds a third way to say it.</td></tr>
-<tr><td>A printed ability on a card.</td>
-<td><code>AbilityKey</code>, <code>AbilitySlot</code> (<code>front</code>, <code>back</code>, <code>adventure</code>…), families (<code>trigger:etb</code>, <code>back_face:nightbound</code>).</td>
-<td>no</td><td>"Slot" names a face, not an ability, and families mix face with kind. The key is (definition, face, kind, printed index).</td></tr>
-<tr><td>"Did it ever resolve?"</td>
-<td><code>AbilityOutcome</code>: resolved, legally declined, countered, fizzled, intervening-if failed, never resolved, non-resolving, unreachable.</td>
-<td>no</td><td>One name for three ideas: what happened to one stack object, a choice made during a resolution, and a classification of a catalog row. See the biggest mismatch.</td></tr>
-<tr><td>A card resolved (training statistics).</td>
-<td><code>capture_resolution</code> → <code>Statistics::resolution</code>, per physical copy.</td>
-<td>yes</td><td>Stays separate on purpose: it counts copies, not printed programs. The new count belongs at the same call sites.</td></tr>
+<td><code>run_case_with</code>, shared by <code>fuzz</code>, <code>coverage</code> and <code>replay</code>.</td>
+<td>yes</td><td></td></tr>
+<tr><td>Where a game starts.</td>
+<td><code>Start { decks, edits }</code>; an <code>Orientation</code> is a start with no edits.</td>
+<td>yes</td><td></td></tr>
+<tr><td>"The game for this card at this seed."</td>
+<td><code>mix_seed(seed, case_index * 2)</code>, where <code>case_index</code> counts front faces in the current scope.</td>
+<td>no</td><td>The game depends on which other cards are in the run. Biggest mismatch, below.</td></tr>
+<tr><td>A case, and what went wrong in it.</td>
+<td><code>FailureReceipt</code> for both; <code>FailureReceipt::new</code> describes a case that has not failed.</td>
+<td>no</td><td>One name for two ideas (finding 3).</td></tr>
 <tr><td>The engine hung.</td>
-<td>A 50,000-iteration cap in <code>Game::tick()</code> and a per-case watchdog thread.</td>
-<td>no</td><td>Two detectors. The cap changes every consumer's engine for a hang class nobody has seen; the one cited hang (payment search) is outside <code>tick</code>.</td></tr>
+<td>A wall-clock limit per step; error <code>hang: case made no progress</code>; process exit.</td>
+<td>no</td><td>Both real firings were slow steps, not loops. The name misleads triage and the exit discards the sweep (finding 2).</td></tr>
+<tr><td>A printed ability on a card.</td>
+<td><code>AbilityKey(definition, kind, printed_index)</code>.</td>
+<td>yes</td><td>Recovering the key from a live ability is done three different ways (finding 5).</td></tr>
+<tr><td>Did it ever resolve.</td>
+<td><code>AbilityCounts { stacked, resolved, applied }</code>, status derived in the report.</td>
+<td>yes</td><td></td></tr>
+<tr><td>Which rows are rated at all.</td>
+<td>By kind, except statics: a two-variant list for <code>applied</code>, and "whether a count happened" for grants.</td>
+<td>no</td><td>The denominator moves with the run and unused grants hide in <code>listed</code> (finding 4).</td></tr>
+<tr><td>The headline: resolved over rated, by ability kind.</td>
+<td>Not in the report. CI derives it with <code>jq</code>; the baseline tables were built by hand each pass.</td>
+<td>no</td><td>The number people quote has no owner (finding 6).</td></tr>
+<tr><td>Putting a card where the test needs it.</td>
+<td><code>GameStateEdit::MoveToBattlefield</code> and the new <code>MoveCard { to: Hand | Graveyard }</code>.</td>
+<td>mostly</td><td>Shared edit verb, as asked. Two card-move verbs, and the new one has no Python constructor (question 2).</td></tr>
+<tr><td>Coverage is off in training and search.</td>
+<td><code>Option&lt;Box&lt;AbilityCoverageSink&gt;&gt;</code> on <code>Game</code>, <code>None</code> on clone, kept across rollback.</td>
+<td>yes</td><td></td></tr>
 <tr><td>A quick run for CI.</td>
-<td><code>--cohort smoke</code>, about 64 chosen cards.</td>
-<td>no</td><td>Contradicts the plan's own "never a hand-maintained card list". <code>--sets &lt;one set&gt;</code> is the same thing with no list.</td></tr>
-<tr><td>A smaller repro.</td>
-<td><code>minimizer.rs</code>: signatures, delta minimization, 64 trials.</td>
-<td>—</td><td>A concept the person never asked for. A case is at most 128 actions and its tape already stops at the failing step.</td></tr>
-<tr><td>Coverage sink is off in training and search.</td>
-<td><code>Option&lt;Box&lt;AbilityCoverageSink&gt;&gt;</code>, <code>None</code> on clone, not hashed.</td>
-<td>yes</td><td>Mirrors <code>statistics</code> and <code>presentation</code>. Keep.</td></tr>
+<td><code>coverage --sets jou</code>, gate on exit status, report and receipts uploaded.</td>
+<td>yes</td><td></td></tr>
 </tbody>
 </table>
 
-<h2>Biggest mismatch: "resolved" carries seven outcomes</h2>
+<h2>Biggest mismatch: a coverage case is a card, the code's case is a position in the run</h2>
 
-<p>The question is binary per ability: did it ever resolve. When the answer is no, the next question is where
-to look: did the generator never get the ability onto the stack (a generator gap), or did the engine stack it and
-never finish it (worth a look). Two counts answer both. Countered, fizzled (CR 608.2b) and intervening-if
-(CR 603.4) are all "stacked, did not resolve"; nobody triaging the report needs them told apart, and the plan's
-acceptance check then requires the generator to produce each of them, which is why it grows a
-<code>SeekDeclineAndCounter</code> policy and counterspell choreography. "Legally declined" is not an outcome at
-all: an ability whose controller declines a "may" has resolved (CR 608.2d).</p>
+<p><code>fuzz</code> has anonymous cases, so numbering them is right. <code>coverage</code> has one case per card,
+and it inherited the numbering. The index is a counter over the front faces in scope:</p>
 
-<lf-component name="before-after">
-<slot name="before">
-<p>Planned: seven states per ability, four engine files hooked for the non-resolved ones.</p>
-<pre><code>enum AbilityOutcome {
-    Resolved, LegallyDeclined, Countered, Fizzled,
-    InterveningIfFailed, NeverResolved,
-    NonResolving, UnreachableKnown,
-}
-// hooks: resolve_top_of_stack (fizzle), resolve_triggered_ability (603.4),
-// counter_ability, SpellCountered, Action::Decline, May decline,
-// run_frame completions, mana.rs x4, apply_replacement</code></pre>
-</slot>
-<slot name="after">
-<p>Proposed: one key, two counts, status derived by the report.</p>
-<pre><code>struct AbilityKey { definition: CardDefId, face: Face, kind: AbilityKind, index: u16 }
-struct AbilityCounts { stacked: u32, resolved: u32 }
-// hooks: where an object is put on the stack (stacked),
-// beside capture_resolution (resolved), mana abilities (both at once).
-// report: resolved > 0            -> resolved
-//         stacked > 0             -> stacked, never resolved
-//         otherwise               -> never reached
-//         statics, keywords       -> listed, not counted</code></pre>
-</slot>
-</lf-component>
+<lf-file path="managym/src/conformance/coverage.rs" lines="337-352"></lf-file>
+<lf-file path="managym/src/conformance/bounded.rs" lines="107-117"></lf-file>
 
-<p>The resolved hook has an owner already. Every completed resolution passes through the four
-<code>capture_resolution</code> calls; the new count sits beside them instead of finding its own boundaries.</p>
-<lf-file path="managym/src/flow/card_capture.rs" lines="361-372"></lf-file>
-
-<p>Tested on a likely case: a triggered ability with an intervening "if" that the random policy never satisfies
-shows <code>stacked 14, resolved 0</code>. That is the row a person wants at the top of the list, and it needs no
-603.4 hook. Counterexample kept: replacement effects never use the stack, so the two counts read 0/0 for them
-forever. They are a third verb ("applied") and need one count at <code>apply_replacement</code> or an honest
-"not measured" in the report; see question 2.</p>
-
-<h2>Second mismatch: two fuzzers, two receipts</h2>
-
-<p>The existing receipt is already "where the game started, the seeds, the tape, the error". Only the start is
-specific to MTG-50.</p>
-<lf-file path="managym/src/conformance.rs" lines="232-246"></lf-file>
+<p>Three things follow, and the Task's own notes met two of them:</p>
+<ul>
+<li><code>coverage --cards lea.lightning_bolt --seed 24301</code> plays a different game for Lightning Bolt than
+<code>--sets all --seed 24301</code> did, so a person cannot rerun one card to look at its row. Only a failure
+receipt, which stores the mixed seeds, gets the same game back.</li>
+<li>CI's <code>--sets jou</code> rows are not the JOU rows of the full sweep.</li>
+<li>Adding one card to the catalog gives every later card a new game. The baseline says so: "The builds use
+different catalog revisions, so their measured difference includes the intervening sync", and the four-set
+comparison had five rows lose a resolution for no reason connected to the change being measured.</li>
+</ul>
 
 <lf-component name="before-after">
 <slot name="before">
-<pre><code>fuzz --root … --seed --cases --max-commands --failure-dir
-    -> fail fast, FailureReceipt { orientation, … }
-ability-fuzz --sets|--cohort|--cards --cases-per-card --case-timeout-ms
-             --check-reference --allow-failures --report --failure-dir
-    -> continue, dedupe, minimize, AbilityFailureReceipt { PositionSpec, … }</code></pre>
+<pre><code>// coverage.rs
+let index = cases;            // position among front faces in scope
+FailureReceipt::new(start_for(name), seed, index, …)
+// bounded.rs
+game_seed:   mix_seed(seed, case_index * 2)
+choice_seed: mix_seed(seed, case_index * 2 + 1)</code></pre>
+<p>A card's row is a function of (seed, scope, catalog order).</p>
 </slot>
 <slot name="after">
-<pre><code>struct Start { decks: Decks, edits: Vec&lt;GameStateEdit&gt; }   // Orientation = named decks, no edits
-struct FailureReceipt { start: Start, game_seed, choice_seed, max_commands,
-                        failing_step, action_tape, error, content_digest, … }
+<pre><code>// coverage.rs: the case is the card
+let case = stable_hash(definition.key);      // e.g. FNV-1a of "lea.lightning_bolt"
+game_seed:   mix_seed(seed, case * 2)
+choice_seed: mix_seed(seed, case * 2 + 1)
+// receipt file: &lt;key&gt;-game-…-choice-….json
 
-fuzz     --root … (unchanged flags)       // lockstep pair, curated decks
-coverage --sets all|&lt;csv&gt; | --cards &lt;csv&gt; --seed --max-commands
-         --report … --failure-dir …      // same case loop, sink on, invariants on
-replay   &lt;receipt.json&gt;                   // one receipt type</code></pre>
+// fuzz keeps its numbered cases unchanged</code></pre>
+<p>A card's row is a function of (seed, card). <code>--cards</code>, <code>--sets jou</code> and
+<code>--sets all</code> agree on it.</p>
 </slot>
 </lf-component>
 
-<p>Both commands run one case function: build the start, play seeded legal actions, check after each step, catch
-panics, write a receipt. <code>fuzz</code> adds the reference executor; <code>coverage</code> turns the sink on
-and aggregates. Continue-on-failure with one receipt per distinct error string serves both; MTG-50's fail-fast
-was a default, not a principle. Receipts live under <code>target/</code> and in CI artifacts, so reshaping
-<code>FailureReceipt</code> touches no frozen evidence; the 14 frozen cases are <code>ReplayCase</code>, which is
-untouched.</p>
+<p>Tested on the normal path: rerun one never-reached card with the sweep's seed and get the sweep's game.
+Tested on the likely change: sync main with 40 new cards, rerun, and every row that moved did so because the
+engine or the start changed. What changes on purpose: every recorded number in <code>coverage-baseline.md</code>
+moves once, since each card gets a different game than it had; the sweep needs one rerun. Counterexample kept:
+keyless meld results have no catalog key, but they are never case subjects (only front faces are), so the hash
+input always exists. Existing receipts are unaffected because they store the mixed seeds.</p>
 
-<h2>First slice</h2>
+<h2>Second mismatch: a slow step is called a hang and costs the run</h2>
 
-<p>Pass 1 as planned builds every module, then proves it on 64 cards, and the catalog-wide number arrives in
-Pass 2. Nothing about the full catalog is harder than a cohort: it is the same loop over more rows. Run it first
-with the dumbest start (the card in hand, its lands on the battlefield, random legal play) and the real number
-and the real failures say which generator work matters. The 75% floor, the 15 s and 90 s budgets and the outcome
-mix are all fixed in the plan before one measurement exists; record what the first sweep measures and set the CI
-gate on failures only.</p>
+<p>The watchdog measures wall time since the last chosen action. It fired twice in Pass 2. The Garruk case at
+5 s did not reproduce (replay finished in 0.44 s: a loaded host). The Krenko case at 30 s was a step that would
+have finished, only slowly, and led to a real fix. Neither was a loop. Both times the process exited before any
+report was written: 590 s and 1,389 s of sweep gone, with one receipt to show for each.</p>
+
+<lf-file path="managym/src/conformance/bounded.rs" lines="232-246"></lf-file>
+
+<lf-component name="before-after">
+<slot name="before">
+<pre><code>DEFAULT_CASE_TIMEOUT_MS = 5_000          // every documented command passes 30000
+fuzz(…) -> run_case(…, DEFAULT_CASE_TIMEOUT_MS, …)   // new, no flag, exits the process
+error: "hang: case made no progress"
+on timeout: write the one receipt, exit(1); the report is never written</code></pre>
+</slot>
+<slot name="after">
+<pre><code>DEFAULT_CASE_TIMEOUT_MS = 30_000         // the value that was measured to work
+error: "timeout: step exceeded 30000 ms"
+on timeout: caller-supplied closure runs on the watchdog thread
+  coverage: write the receipt, write the report so far with
+            "stopped_at": "&lt;card key&gt;", exit(1)
+  fuzz:     write the receipt, exit(1)
+  replay:   compare, exit</code></pre>
+</slot>
+</lf-component>
+
+<p>The closure replaces the <code>CaseHandoff</code> enum, so this is not more machinery: three callers each say
+what a timeout means for them. <code>coverage</code> merges a case's counts after the case returns, so the
+aggregate is not being written while a case runs and can be read from the watchdog thread. Passed over:
+continuing the sweep past a timeout (Rust cannot stop the stuck thread, and the plan was right to refuse a
+spinning core), and a child process per case (real isolation, but a process model this use has not asked for).
+The 5-second default matters most for <code>fuzz</code>: the existing CI gate plays 32 paired debug games on a
+shared runner and can now fail on runner load alone, with a receipt that will not reproduce.</p>
 
 <h2>Findings</h2>
 
-<lf-component name="decision" id="f1" title="1. Two counts per ability (stacked, resolved), not an outcome taxonomy" recommendation="Fix here">
-<p>This work. Drops the fizzle, 603.4, counter and decline hooks, the <code>SeekDeclineAndCounter</code> policy
-and the acceptance clause requiring each outcome. Passed over: keeping the taxonomy as optional detail. It is
-what drives the generator's size, and no reader of the report acts on the difference.</p>
+<lf-component name="decision" id="f1" title="1. Seed each coverage case from the card, not its position in the run" recommendation="Fix here">
+<p>This work. Described above. A stable hash of the catalog key replaces the counter for <code>coverage</code>
+only; receipt files are named for the card. Costs one full-sweep rerun to restate the baseline, about 23 minutes
+at under 100 MiB. Passed over: keeping the index and documenting it. That leaves the report unusable for the
+thing it is for, comparing two runs.</p>
 </lf-component>
 
-<lf-component name="decision" id="f2" title="2. One case loop and one FailureReceipt with a general start" recommendation="Fix here">
-<p>This work: the plan as written duplicates a representation the existing caller can share. A start is decks
-plus <code>Vec&lt;GameStateEdit&gt;</code>; <code>Orientation</code> becomes a named start with no edits and
-Tier 2 disappears into it. <code>GameStateEdit</code> has battlefield moves only today; a hand and a graveyard
-destination are the additions the generator needs, and Academy gets them too. Passed over: a private
-<code>PositionSpec</code> vocabulary, which would be a third way to place a card.</p>
-<lf-file path="managym/src/flow/state_edit.rs" lines="67-72"></lf-file>
+<lf-component name="decision" id="f2" title="2. Call it a timeout, default it to 30 s, and keep the report when it fires" recommendation="Fix here">
+<p>This work. Described above. It also restores review target 3: <code>fuzz</code> keeps the watchdog, at a
+limit that has not false-fired.</p>
 </lf-component>
 
-<lf-component name="decision" id="f3" title="3. Name the command for its product: coverage" recommendation="Fix here">
-<p>This work, and hard to change once CI and docs cite it. <code>ability-fuzz</code> beside <code>fuzz</code>
-asks a person to learn which fuzzer finds which bugs. <code>coverage</code> says what comes out. Staying in the
-<code>semantic_conformance</code> binary is right for the shared <code>replay</code>.</p>
+<lf-component name="decision" id="f3" title="3. Split the case from the receipt" recommendation="Fix here">
+<p>This work, small. <code>FailureReceipt::new</code> makes a receipt for a case that has not failed,
+<code>run_case</code> takes it as its input, and <code>replay</code> clones the receipt and blanks four fields to
+turn it back into a case. The <code>measure</code> flag is also redundant: all three callers pass
+<code>reference.is_none()</code>.</p>
+<lf-file path="managym/src/conformance/bounded.rs" lines="410-424"></lf-file>
+<pre><code>struct Case { start, game_seed, choice_seed, max_commands, case_timeout_ms, reference }
+struct FailureReceipt { #[serde(flatten)] case: Case, failing_step, action_tape,
+                        last_matching_checkpoint, error, schema_version, contract_id, … }
+fn run_case(case: &amp;Case, on_timeout: impl Fn(&amp;FailureReceipt) -> !) -> CaseOutcome</code></pre>
+<p>With <code>flatten</code> the JSON is unchanged, so no schema bump.</p>
 </lf-component>
 
-<lf-component name="decision" id="f4" title="4. No minimizer" recommendation="Drop">
-<p>The Task asks for a replayable seed. A tape of at most 128 actions that ends at the failing step is already
-short, and without rewritten tapes a receipt replays from its seeds exactly as MTG-50's does. Deduplicate by
-error string, keep the shortest tape per error. If receipts prove hard to read in triage, minimization is a
-separate outcome: tape-driven replay plus delta reduction.</p>
+<lf-component name="decision" id="f4" title="4. Decide which statics are rated from the definition, not from what happened" recommendation="Fix here">
+<p>This work. Every other kind is rated by what it is. A static is rated three ways:</p>
+<lf-file path="managym/src/conformance/coverage.rs" lines="201-221"></lf-file>
+<ul>
+<li>The <code>EntersTapped | Protection</code> list mirrors the two <code>ReplacementCandidate::printed_static</code>
+call sites in <code>proposed_event.rs</code>. A third static replacement would be counted by the sink and then read
+<code>listed</code>, with its counts dropped from the report.</li>
+<li>A static that grants an ability is rated only if the grant was used (<code>stacked &gt; 0</code>). Eight were;
+the unused ones are somewhere in the 475 <code>listed</code>. So the 2,305-row denominator depends on the run,
+and "this Equipment's granted ability was never activated" cannot be read from the report.</li>
+<li>Not run, read from the code: the protection site indexes the creature's <em>layer view</em> statics and the
+count is keyed to the creature's own printed face. Protection granted by another permanent would land on the
+wrong row or on none. Under the plan's rule it belongs to the grantor.</li>
+</ul>
+<p>Proposed: one function beside <code>StaticAbility</code> answering "applied-rated, resolution-rated or listed"
+from the variant, used by the report and by the two <code>printed_static</code> sites. Unused grants then read
+<code>never_reached</code>. The rate's denominator grows by the number of granting statics, once.</p>
 </lf-component>
 
-<lf-component name="decision" id="f5" title="5. One hang detector: watchdog, fail fast, no tick cap" recommendation="Fix here">
-<p>This work. Write the chosen action before each step; a watchdog that sees no progress for the timeout writes
-the receipt and exits the process non-zero. Rust cannot stop the stuck thread, so "continue the sweep" would
-leave a core spinning on a shared machine. A hang is rare and severe enough to end the run. Drop
-<code>MAX_TICKS_WITHOUT_DECISION</code>: it puts a new error path in every training and search step for a loop
-nobody has observed, and misses the hang the plan cites. Speculative note: a tick-loop hang would still be
-caught by the watchdog.</p>
+<lf-component name="decision" id="f5" title="5. One join from a live activated ability to its printed index" recommendation="Fix here">
+<p>This work, small. The same question is answered three ways in <code>ability_coverage.rs</code>:
+<code>coverage_activation</code> compares effects and costs, the stacked branch compares effects only, and the
+attached-grant branch counts <code>AttachedHas</code> statics. Two printed abilities with the same effect and
+different costs can be told apart on the mana path and not on the stack path.</p>
+<lf-file path="managym/src/flow/ability_coverage.rs" lines="130-156"></lf-file>
+<lf-file path="managym/src/flow/ability_coverage.rs" lines="203-224"></lf-file>
+<p>Use <code>coverage_activation</code> for both. Passed over: carrying a printed index on every ability in
+<code>Characteristics</code> so no structural comparison is needed. That is the true fix and it touches the hot
+layer types for a diagnostic; not worth an engine-budget conversation here.</p>
+<p>Note: <code>PendingManaBonus.printed_index</code> (<code>#[serde(skip)]</code>) is the one place a harness
+field entered a rules record. It is harmless today (digests held) and exists because triggered mana abilities,
+unlike the others, are not recovered by comparison. If the join above is shared it can use the same recovery
+and the field can go; 2 catalog rows depend on it.</p>
 </lf-component>
 
-<lf-component name="decision" id="f6" title="6. Selection is --sets and --cards; no cohort, no coverage floor" recommendation="Fix here">
-<p>This work. CI runs <code>coverage --sets &lt;one small set&gt;</code> and gates on failures. The resolution
-rate is reported and recorded, not asserted; a floor chosen before measuring fails for reasons unrelated to the
-change under test (a new card in the set).</p>
-</lf-component>
-
-<lf-component name="decision" id="f7" title="7. First slice sweeps the whole catalog with the simplest start" recommendation="Fix here">
-<p>This work. Pass 1: sink with two counts, catalog keys, general start, one case loop with panic capture and
-watchdog, <code>coverage --sets all</code>, and the measured rate and failure list written to scratch. Pass 2:
-generator work ranked by that list. Pass 3: triage, fixes, Tasks. Pass 4: CI.</p>
-</lf-component>
-
-<lf-component name="decision" id="f8" title="8. Invariant checker: state what debug_assert does not already cover" recommendation="Fix here">
-<p>This work, small. The run is a debug build, where the engine already recomputes cached views and asserts its
-invariants on read. <code>invariants.rs</code> should hold only checks the engine lacks (zone and stack
-bijections, <code>Observation::for_player</code> for both seats), and a check that proves generally useful
-belongs in the engine as a <code>debug_assert!</code>, not in the harness.</p>
+<lf-component name="decision" id="f6" title="6. Put the table people read in the report" recommendation="Fix here">
+<p>This work, small. The report has per-card rows and two rankings. The kind-by-status table that heads every
+section of the baseline is not in it, and CI recomputes the rate with a <code>jq</code> program:</p>
+<lf-diff path=".github/workflows/ci.yml" lines="254-264"></lf-diff>
+<p>Add <code>totals: { &lt;kind&gt;: { &lt;status&gt;: n } }</code> to the report and print
+<code>resolved 1444/2305 rated</code> from the CLI summary. CI drops the <code>jq</code> step and the two
+rankings can be derived from the same map.</p>
 </lf-component>
 
 <h3>Notes (speculative, no fix asked)</h3>
 <ul>
-<li>Injected starts can be positions no game reaches, and a panic there is not necessarily an engine bug.
-Building starts only from the player's own deck through <code>GameStateEdit</code> keeps this small; triage
-should still say for each receipt whether its start had edits.</li>
-<li>Positive-control tests need a fault to inject. Wrap the step function in the harness; do not add a fault
-hook to the engine.</li>
-<li>The report lands in <code>target/</code>. If the coverage operator wants a tracked per-set list of
-never-resolved abilities, that is a separate outcome.</li>
+<li>One game per card per seed. A <code>never_reached</code> row is a statement about one 128-command random
+game. With finding 1 in, running a second seed and unioning the reports is a shell loop; an in-tool
+<code>--seeds</code> is a separate outcome if the operator wants a stable list.</li>
+<li>An ability whose resolution ends the game can read <code>stacked_never_resolved</code>, because rules
+processing stops before the frame completes (the baseline notes this). Felidar Sovereign is one of the two such
+rows today. Worth a line in the README beside the status definitions, not a hook.</li>
+<li><code>Start::build</code> keeps opening hands by looking for <code>ChooseMode { mode: 0 }</code> or
+<code>Decline</code>. It works for today's opening decisions and would stall with a clear error on a new one.</li>
+<li>Repeat-run identity was verified at one command per game. Two <code>--sets jou</code> runs compared in the
+existing integration test would check it at depth for a few seconds.</li>
 </ul>
 
 <h2>Questions</h2>
 
-<div data-choice="q1" data-label="1. Outcome detail">
-<p>1. Is the split of non-resolutions (countered / fizzled / intervening-if / declined) wanted in the report,
-or are <code>stacked</code> and <code>resolved</code> enough?</p>
-<button data-value="a">a. Two counts (recommended)</button>
-<button data-value="b">b. Keep the full taxonomy</button>
+<div data-choice="q1" data-label="1. Restate the baseline">
+<p>1. Finding 1 gives every card a different game than the recorded sweep used, so the 62.65% figure and the
+per-kind table move once. Take it now, before anyone cites the number?</p>
+<button data-value="a">a. Yes, reseed by card and rerun the sweep (recommended)</button>
+<button data-value="b">b. Keep index seeding; document that rows depend on scope</button>
 </div>
 
-<div data-choice="q2" data-label="2. Replacement effects">
-<p>2. Replacement and prevention effects never use the stack. Count them?</p>
-<button data-value="a">a. One "applied" count at apply_replacement (recommended)</button>
-<button data-value="b">b. List them as not measured</button>
+<div data-choice="q2" data-label="2. MoveCard on the Python surface">
+<p>2. <code>GameStateEdit::MoveCard</code> is native-only: the published Python class has constructors for every
+other variant and a JSON <code>repr</code> fallback for this one. Publishing it adds to
+<code>managym/__init__.pyi</code>, which the plan excluded.</p>
+<button data-value="a">a. Keep it native-only until Academy needs hand or graveyard edits (recommended)</button>
+<button data-value="b">b. Add <code>GameStateEdit.move_card</code> and the stub now</button>
+<button data-value="c">c. Fold battlefield into one <code>MoveCard</code> verb (changes the edit journal's wire format)</button>
 </div>
 
-<div data-choice="q3" data-label="3. Granted abilities">
-<p>3. An Equipment grants "T: deal 1 damage" and the creature uses it. Which key gets the count?</p>
-<button data-value="a">a. The grantor's static ability that printed the grant (recommended)</button>
-<button data-value="b">b. Nothing: only printed-in-place abilities count</button>
+<div data-choice="q3" data-label="3. Unused grants in the rate">
+<p>3. Finding 4 moves statics that grant an ability from <code>listed</code> into the rated rows, which lowers
+the headline rate by adding never-reached rows. Wanted?</p>
+<button data-value="a">a. Yes, a grant nobody used is a gap the report should show (recommended)</button>
+<button data-value="b">b. No, keep grants out of the rate; only fix the hand list and the dropped counts</button>
 </div>
 
-<div data-choice="q4" data-label="4. Reshape FailureReceipt">
-<p>4. Reshaping MTG-50's <code>FailureReceipt</code> (general start, schema bump) makes older receipt files in
-CI artifacts unreadable. Acceptable?</p>
-<button data-value="a">a. Yes, one receipt (recommended)</button>
-<button data-value="b">b. No, keep it and add a second type</button>
-</div>
-
-<div data-choice="q5" data-label="5. Minimizer">
-<p>5. Drop the minimizer from this Task?</p>
-<button data-value="a">a. Drop (recommended)</button>
-<button data-value="b">b. Keep</button>
+<div data-choice="q4" data-label="4. Timeout in fuzz">
+<p>4. <code>fuzz</code> had no time limit before this branch. Keep the watchdog there?</p>
+<button data-value="a">a. Yes, at the shared 30 s default (recommended)</button>
+<button data-value="b">b. No, <code>fuzz</code> runs without a watchdog as before</button>
 </div>
