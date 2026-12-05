@@ -285,8 +285,9 @@ packs live facts into one `[1,R]` route and adds unlinked rows so `R` is a power
 of two of at least 64. Captured 64-board calls had at most 1.3% of their fact
 rows live. CPU and CUDA use `[B,F]` fact routes.
 
-Every packed GRU in the Torch backend (catalog programs, fact programs, record
-reducers, and GRU decision memory) goes through `packed_gru`
+Every packed GRU in the Torch backend (v11 catalog programs, fact programs,
+record reducers, GRU decision memory, and Scene printed and runtime programs)
+goes through `packed_gru`
 (`torch/packed_gru.py`); `tests/model/test_packed_gru.py` enforces that no other
 module under `manabot/backends/torch/` constructs `PackedSequence`:
 
@@ -304,18 +305,24 @@ their float32 weights instead of letting CUDA's fused GRU return `float16` or
 `bfloat16` into float32 join tables. CPU and CUDA call `nn.GRU`; MPS projects
 all packed rows once and runs a hand-written backward that carries only the
 state gradient through the reverse step loop, avoiding MPS `nn.GRU`'s roughly
-twenty dispatched ops per step over a `PackedSequence`.
+twenty dispatched ops per step over a `PackedSequence`. The v11 catalog
+encoder splits long programs into 64-step chunks (`semantic_cards.py`) to
+avoid cuDNN's per-step packed-backward slice copy. Scene calls `packed_gru`
+once per program table.
 
 `Learner` and `forward_precision` accept `"float32"`, `"tf32"`, and `"bf16"`,
 refusing unknown precision names and `"bf16"` on CPU with `ValueError` rather
 than silently falling back to float32.
 
-Read card-program rows through `SemanticCardEncoder.lookup`
+Read v11 card-program rows through `SemanticCardEncoder.lookup`
 (`manabot/backends/torch/semantic_cards.py`), never `table[rows]`. Card and fact
 IDs repeat heavily in a batch; under CUDA autograd `lookup` uses embedding
 backward, which groups repeated rows, where advanced indexing accumulates each
 row separately and made PPO updates 2.17× slower on an L4
 (`experiments/reports/ppo_cuda.md`). CPU results are identical either way.
+Scene indexes its program, node and edge tables directly. In the matched L4
+timing, eager w64l2 Scene used 0.837× the active time per collected row of eager
+w64l2 v11. [Scene throughput report](../../experiments/reports/tla_scene_throughput.md#timing)
 
 The reusable pieces in `rl.py`, `learner.py`, and `arrays.py` depend only on
 PyTorch, the shared host returns, and the profiler at runtime; they load neither

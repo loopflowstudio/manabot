@@ -1096,12 +1096,33 @@ Keep the saved Replay browser proof and use its position counter to wait for
 each seek. The failed run reached the following human decision while capturing
 the bot's search table. Both themes pass with each seek awaited.
 
+## MTG-697 publish sync
+
+Main owns the shared `scratch/` paths. The Scene publication plan and tour
+are in `.lf/scratch/mtg-697-review/`, with their original versions in
+`589be020fc`. Use the recorded v1 layout for timing and exercise both
+layouts in the packed preparation and self-play tests.
+
+The sync with `145eab78b0` keeps the MTG-707 plan at the shared path and
+retains both Tasks' decisions here.
+
+The sync with `467329fd19` keeps main's shared review files and combined
+conformance receipts alongside the Scene publication notes.
+
 ## MTG-660 sync with MTG-707
 
 Keep MTG-660's plan and reviews at the active scratch paths and both sets of
 decisions in this log. Main at `145eab78b0` retains the HOB 4 review files.
 Reuse the shortened Academy Command sequences and regenerate their witnesses
 and the conformance receipts against the combined engine and catalog.
+
+The MTG-697 sync with `df32d944ee` keeps MTG-660's plan and reviews at the
+shared paths and preserves both Tasks' decision notes here.
+
+## MTG-754 sync with MTG-697
+
+Keep the MTG-754 working notes and merge the MTG-697 publication notes from
+main at `5660c4d58a`. The earlier HOB 3 notes remain in main's history.
 
 ## MTG-754 realign after concept review (headless)
 

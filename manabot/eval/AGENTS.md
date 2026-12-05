@@ -100,6 +100,8 @@ historical `player`/`seat` column rename; never rewrite retained tables for it.
 For endpoint scores, Etude's `matches.newest = 1` identifies the supplying
 delivery in the matching `runs.environment`. Join plays and receipts on
 `(run, match)` and count a standing TLA deal only after all four legs score.
+To reproduce a cited tournament run, assemble its stored `TournamentRun`
+alone and select matching `done` deliveries from that run by `(run, match)`.
 An explicit `evaluating(environment, matches=...)` in a fresh run can replay
 a delivered partial deal under its original match key and environment.
 Every Etude result row names a participant `seat` or a declared `group`; use
