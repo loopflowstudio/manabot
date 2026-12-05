@@ -1,126 +1,201 @@
-<h1>MTG-228 ship review: Pin earthbend returns to the land they were watching (CR 400.7e, 603.6, 603.7c)</h1>
+<h1>MTG-240 ship review: Apply keyword grants and removals in layer timestamp order</h1>
 
-<p><strong>Status (headless ship-review).</strong> Implemented across <code>20f3130580</code> and <code>2c3e94446e</code>, concept-reviewed at <code>80303ed195</code> (verdict <strong>advance</strong>), compressed in <code>bab379436c</code>, QA-verified through <code>managym.Env</code> in <code>f1d9af9e82</code>, synced with <code>main</code> (<code>617131ca72</code>), and published in <a href="https://github.com/loopflowstudio/manabot/pull/796">PR #796</a> at <code>43ae86a4a8</code>. Excluding <code>.lf/</code>, the diff touches five files under <code>managym/</code> (+250/&minus;39): six active rules tests, one shared helper, removal of one ignored audit probe, and a one-line CR citation correction in a doc comment. No engine runtime behavior changes. One deferred finding (borrowed-land controller under CR 701.66a) was filed as Task <code data-no-check>0e5eac</code> in wave <code>engine</code> (pending Linear sync).</p>
+<p><strong>Status (headless ship-review).</strong> Implemented across <code>7798d1545d</code>, <code>3411731691</code>, and <code>958e5a94ca</code> (the last fixing the granted-static copy-timestamp mismatch found in concept review), compressed in <code>9cce2bdb9c</code>, QA-verified across 200 paired games and Academy replay in <code>f246dfe16a</code>, and published in <a href="https://github.com/loopflowstudio/manabot/pull/797">PR #797</a> at <code>8efcee3491</code> against merge base <code>0ceae02f9d</code>. All CI checks — including <code>Engine Budget</code>, <code>Rust Tests</code>, <code>Python Unit Tests</code>, and <code>Protocol v1 Conformance</code> — passed. The three related outside findings are bundled into one follow-up Task <code data-no-check>b8dfab</code> in wave <code>engine</code> (pending Linear sync).</p>
 
 <h2>What changes for the person</h2>
 
-<p>Earthbend's delayed return already followed CR 400.7e, 603.6, 603.7c, and 700.4 in <code>managym</code>, but its only second-move coverage was an <code>#[ignore]</code>d audit probe in <code>cr_608_resolution.rs</code>. This PR replaces that ignored probe with six active regressions using real catalog cards (Badgermole Cub, Scavenging Ooze, Banisher Priest, Imprisoned in the Moon, Meteor Sword, Unsummon, and Honest Work) and fixes the doc comment on <code>Game::animate_permanent</code> from <code>CR 702.182a</code> to <code>CR 701.66a</code>.</p>
+<p><strong>Layer 6</strong> is the stage of Magic's continuous-effect pipeline (CR 613.1f) where permanents gain or lose abilities and keywords. Within a layer, independent effects apply in <strong>timestamp order</strong> (CR 613.7): newer effects overwrite older ones. When an Equipment or Aura reattaches to a new permanent, it gets a new timestamp (CR 613.7e), moving its printed and granted static abilities forward together while keeping the order in which it acquired them (CR 613.7a).</p>
 
-<p>Live QA through <code>managym.Env</code> (Boiling Rock Rioter exiling the dead Forest in response to the pending earthbend trigger) confirms what a player or policy sees on the stack before the return fizzles:</p>
+<p>Commit <code>423dd2fcde</code> (MTG-244) already moved Layer 6 evaluation into <code>managym/src/flow/layers.rs</code>, resolving the original <code>statics.rs</code> keyword-coalescing bug. MTG-240 fixes three residual timestamp-order defects found during verification and pins cross-projection parity:</p>
 
-<pre><code>Stack (top to bottom):
-S1: triggered ability [D6]; controller You; Forest — delayed ability:
-    Return this card to the battlefield tapped — event: Forest
-A0 — Target C7 (Badgermole Cub).
-A1 — Target C6 (Forest).        &larr; Rioter exiles the dead Forest from the graveyard</code></pre>
+<ul>
+  <li><strong>Attachment renewal tie-breaks by acquisition order, not storage slot.</strong> Previously, when Colossus Hammer re-equipped after Rune of Flight enchanted it, both statics shared the Hammer's renewed timestamp and fell back to <code>NodeKey</code> (which starts with the grantor's slot index). A Rune in a lower permanent slot sorted ahead of the Hammer's printed removal and silently failed to restore flying.</li>
+  <li><strong>Live copy effects and granted statics do not bleed timestamps into each other.</strong> A temporary copy of Colossus Hammer now renews its copied statics when it equips (<code>max(host.timestamp, copy_timestamp)</code>), while a granted static (like Rune of Flight on an Equipment that temporarily becomes a copy of Goldvein Pick) stays anchored to the host permanent's own timestamp rather than jumping to the copy's timestamp.</li>
+  <li><strong>Entry keyword counters keep their entry timestamp across reattachment.</strong> A keyword counter placed at entry uses <code>Permanent.id</code> rather than <code>Permanent.timestamp</code>, so reattaching does not make an older counter supersede a later removal.</li>
+  <li><strong>Every projection agrees across cleanup.</strong> <code>Observation</code>, v11 policy arrays (the published tensor format), Scene (the graph policy view), LLM text, permanent details, and the Academy experience projection all drop flying when Emerald Charm's end-of-turn removal resolves and restore it at cleanup while leaving the Hammer and Rune active.</li>
+</ul>
 
-<p>Run the six earthbend regressions in debug (with <code>debug_assert!</code> active):</p>
+<p>Real QA output from seed 20001 after Colossus Hammer re-equipped onto Gray Ogre while carrying Rune of Flight (<code>capture_text_decision</code> and <code>managym academy replay</code>):</p>
 
-<pre><code>cd managym &amp;&amp; CARGO_BUILD_JOBS=2 cargo nextest run --locked --profile ci --ignore-default-filter -p managym --test rules_tests --test-threads 2 -E 'test(cr_400_7e_earthbend) | test(cr_603_7c_earthbend)'</code></pre>
+<pre><code>P10 (Gray Ogre) … power/toughness 13/13 … effective keywords flying</code></pre>
+
+<img src="qa-academy-ogre.png" alt="Academy replay showing Gray Ogre at 13/13 with Flying badge and Rune-less Hammer Wind Drake at 12/12 without Flying" style="max-width:100%">
+
+<p>Try the targeted Layer 6 regressions in debug (with <code>debug_assert!</code> active) and the cross-projection Python parity check:</p>
+
+<pre><code>cd managym &amp;&amp; CARGO_BUILD_JOBS=2 cargo nextest run --locked --profile ci --ignore-default-filter --test-threads 2 -E 'test(cr_613_7) | test(scene_shows_intervening_flying_grant)'
+uv run python -m pytest tests/verify/test_shared_effect_transport.py -k test_flying_loss_and_cleanup_agree_across_projections</code></pre>
 
 <h2>How it works</h2>
 
-<p>In <code>managym</code>, an <code>ObjectId</code> identifies one appearance of a card in one zone (a slot plus a generation counter) and becomes stale on any zone change (CR 400.7). When earthbend animates a land, it registers a one-shot <code>DelayedTriggerEvent::Leaves { watched, or_exiled: true }</code> bound to that battlefield <code>ObjectId</code>. On any departure, <code>handle_leaves_battlefield</code> consumes the watcher and fires it if the land went to the graveyard or exile (checking the destination zone alone, per CR 700.4, regardless of whether the permanent is still a creature). When the trigger resolves, <code>departure_arrivals</code> calls <code>ZoneManager::successor</code>, which looks up exactly <code>generation + 1</code> while that appearance still occupies a graveyard or exile zone. Any second zone change bumps the generation again and breaks the link, even if the physical card later re-enters the same graveyard.</p>
+<p>A private <code>EffectTimestamp</code> value pairs an ability's <strong>effective timestamp</strong> (<code>object.max(acquired)</code>, used to order against unrelated effects and passed downstream to <code>NodeContext</code> and <code>GrantKey</code>) with its <strong>acquisition timestamp</strong> (<code>acquired</code>, used to break ties when an object's timestamp renews, ahead of <code>NodeKey</code>). Definition-derived statics on one permanent share the timestamp stored on their cached <code>SourceSeed</code> (the per-permanent layer plan); granted statics, emblems, counters, and resolved records hold theirs on <code>DynamicNode</code>.</p>
 
-<p>The engine code implementing these three invariants is unchanged by this PR:</p>
+<lf-diff path="managym/src/flow/layers.rs" lines="205-227">
+  <lf-note line="208">Derived <code>Ord</code> compares <code>effective</code> first, then <code>acquired</code>. Keeping this separate from <code>NodeKey</code> preserves inline key storage and <code>coverage_static_source</code> attribution.</lf-note>
+</lf-diff>
 
-<lf-file path="managym/state/src/zone.rs" lines="350-356"></lf-file>
-<lf-file path="managym/src/flow/zones.rs" lines="1677-1701"></lf-file>
-<lf-file path="managym/src/flow/resolution.rs" lines="4794-4806"></lf-file>
+<lf-diff path="managym/src/flow/layers.rs" lines="1332-1346">
+  <lf-note line="1342">Definition-derived statics read <code>seed.timestamp</code> once from the owning <code>SourceSeed</code>; <code>SeedNode</code> no longer duplicates <code>origin</code> or <code>timestamp</code>.</lf-note>
+</lf-diff>
 
-<h3>Regression matrix added</h3>
+<lf-diff path="managym/src/flow/layers.rs" lines="1740-1803">
+  <lf-note line="1744">Live copy statics take <code>max(p.timestamp, copy_timestamp)</code> so re-equipping a temporary Hammer copy renews its copied removal without mutating the layer-1 copy record's own timestamp.</lf-note>
+  <lf-note line="1798">Entry keyword counters have no entry in <code>keyword_counter_timestamps</code>; falling back to <code>p.id</code> prevents reattachment from jumping them past later removals.</lf-note>
+</lf-diff>
+
+<lf-diff path="managym/src/flow/layers.rs" lines="3794-3815">
+  <lf-note line="3809">Granted statics pass <code>host.timestamp</code> (the permanent's own timestamp), not the host seed's copy-clamped effective timestamp, so a later copy effect on the host cannot push an older grant past an intervening removal.</lf-note>
+</lf-diff>
+
+<h3>Documented timestamp contract</h3>
+
+<p>Future Layer 6 and timestamp-renewal work builds on the table added to <code>docs/engine.md</code>:</p>
+
+<lf-diff path="docs/engine.md" lines="1884-1915"></lf-diff>
+
+<h3>Regression coverage added</h3>
 
 <table>
   <thead>
-    <tr><th>Test</th><th>File</th><th>Rule invariant pinned</th></tr>
+    <tr><th>Test</th><th>File</th><th>What it pins</th></tr>
   </thead>
   <tbody>
     <tr>
-      <td><code>cr_400_7e_earthbend_return_does_not_follow_graveyard_exile</code></td>
-      <td><code>cr_400_identity.rs</code></td>
-      <td>Scavenging Ooze exiles the dead Forest before earthbend's return resolves; the trigger loses the graveyard appearance and the land stays in exile.</td>
+      <td><code>cr_613_7a_rune_keeps_its_flying_grant_in_a_lower_slot</code></td>
+      <td><code>managym/cards/tests/cards/khm.rs</code></td>
+      <td>Real Colossus Hammer + Rune of Flight with inverted permanent slots; flying survives re-equip.</td>
     </tr>
     <tr>
-      <td><code>cr_400_7e_earthbend_and_banisher_priest_each_return_only_the_exiled_object</code></td>
-      <td><code>cr_400_identity.rs</code></td>
-      <td>Forks with both returns pending on one exiled Forest: Priest-first returns it untapped and earthbend does nothing; earthbend-first returns a fresh tapped, unanimated permanent with 0 counters and stale prior <code>ObjectId</code>s, leaving Priest's return with nothing.</td>
+      <td><code>cr_613_7a_hammer_renewal_preserves_older_and_newer_granted_statics</code></td>
+      <td><code>managym/tests/rules/cr_613_continuous_effects.rs</code></td>
+      <td>Grants older and newer than the Hammer keep acquisition order across renewal even in reversed slots.</td>
     </tr>
     <tr>
-      <td><code>cr_400_7e_earthbend_return_ignores_later_appearance_in_same_graveyard</code></td>
-      <td><code>cr_400_identity.rs</code></td>
-      <td>Moving the Forest graveyard &rarr; battlefield &rarr; graveyard while the trigger waits creates a higher generation in the same graveyard; earthbend does not return it.</td>
+      <td><code>cr_613_7a_granted_static_keeps_its_timestamp_when_host_becomes_a_copy</code></td>
+      <td><code>managym/tests/rules/cr_613_continuous_effects.rs</code></td>
+      <td>Hammer + Rune + Emerald Charm + temporary Goldvein Pick copy keeps flying off until cleanup.</td>
     </tr>
     <tr>
-      <td><code>cr_603_7c_earthbend_returns_land_that_stopped_being_a_creature</code></td>
-      <td><code>cr_603_triggers.rs</code></td>
-      <td>Imprisoned in the Moon turns the earthbent Forest into a noncreature land before Meteor Sword destroys it; CR 700.4 still counts the move as dying and earthbend returns it tapped.</td>
+      <td><code>cr_613_7e_a_live_copy_renews_the_copied_hammers_statics_on_attach</code></td>
+      <td><code>managym/tests/rules/cr_613_continuous_effects.rs</code></td>
+      <td>Temporary Hammer copy renews copied removal on equip while copy record keeps its acquisition timestamp.</td>
     </tr>
     <tr>
-      <td><code>cr_603_7c_earthbend_watcher_expires_when_the_land_returns_to_hand</code></td>
-      <td><code>cr_603_triggers.rs</code></td>
-      <td>Unsummon bounces the Forest, consuming the watcher without firing; replaying the land and moving it to the graveyard leaves the stack empty.</td>
+      <td><code>cr_613_7c_entry_keyword_counter_keeps_its_timestamp_on_attach</code></td>
+      <td><code>managym/tests/rules/cr_613_continuous_effects.rs</code></td>
+      <td>Implicit entry Trample counter stays behind an indefinite removal after equip renewal.</td>
     </tr>
     <tr>
-      <td><code>cr_603_7c_earthbend_returns_land_that_lost_its_abilities</code></td>
-      <td><code>cr_603_triggers.rs</code></td>
-      <td>Honest Work strips abilities and counters (turning the Forest into a Humble Merchant); the delayed trigger lives independently of the permanent's abilities and returns the Forest tapped after Lightning Bolt kills it.</td>
+      <td><code>cr_613_7_hexproof_grant_does_not_restore_the_lost_source_restriction</code></td>
+      <td><code>managym/tests/rules/cr_613_continuous_effects.rs</code></td>
+      <td>Losing hexproof strips Knight of Malice's hexproof-from-white permanently; later plain hexproof does not revive it.</td>
+    </tr>
+    <tr>
+      <td><code>cr_613_7_keyword_loss_expires_without_hiding_the_intervening_grant</code></td>
+      <td><code>managym/tests/rules/cr_613_continuous_effects.rs</code></td>
+      <td>Indefinite loss → indefinite grant → EOT loss restores flying at cleanup in <code>Observation</code>, JSON round-trip, v11, and <code>permanent_details</code>.</td>
+    </tr>
+    <tr>
+      <td><code>scene_shows_intervening_flying_grant_when_the_later_removal_expires</code></td>
+      <td><code>managym/src/scene/tests.rs</code></td>
+      <td>Scene node frame keywords, effective-characteristics program, and effect edges match across cleanup.</td>
+    </tr>
+    <tr>
+      <td><code>test_flying_loss_and_cleanup_agree_across_projections</code></td>
+      <td><code>tests/verify/test_shared_effect_transport.py</code></td>
+      <td>Real Hammer / Rune / Emerald Charm with native trivial skipping on; both viewers agree across <code>Observation</code>, v11, text, and experience projection.</td>
     </tr>
   </tbody>
 </table>
 
-<h3>Code changes</h3>
+<h2>Engine performance impact (<code>Engine Budget</code>)</h2>
 
-<lf-diff path="managym/src/flow/effects.rs" lines="129-135">
-  <lf-note line="132">Only edit under <code>managym/src/</code>: corrects the doc comment from CR 702.182a to CR 701.66a (earthbend keyword action). Zero runtime impact.</lf-note>
-</lf-diff>
+<p><strong>Verdict: <code>PASS: within the recorded budget</code>, zero digest changes, and ~0.0% net delta attributable to this PR.</strong></p>
 
-<lf-diff path="managym/tests/support/play.rs" lines="559-574">
-  <lf-note line="562">Shared fixture used by all six regressions: casts Badgermole Cub, targets the Forest with its earthbend trigger, settles, and asserts animation plus one delayed trigger.</lf-note>
-</lf-diff>
+<p>In CI (<a href="https://github.com/loopflowstudio/manabot/actions/runs/47557522938/job/145791119476">run 47557522938</a>, artifact <code>engine-budget</code> ID 15948474466), the candidate (<code>8efcee3491</code>) is paired against baseline reference <code>142f2748d</code> on the same runner. Because 23 commits touching <code>managym/</code> landed on <code>main</code> between <code>142f2748d</code> and our merge base <code>0ceae02f9d</code> (including catalog additions tracked separately in MTG-776), comparing against merge base <code>0ceae02f9d</code>'s own paired CI run (<a href="https://github.com/loopflowstudio/manabot/actions/runs/47551997277/job/145773637552">run 47551997277</a>) isolates this PR's contribution:</p>
 
-<lf-diff path="managym/tests/rules/cr_400_identity.rs" lines="19-128">
-  <lf-note line="42">Checks the exact exile <code>ObjectId</code> via <code>zones.zone_of(exile)</code> rather than the card-following test helper <code>zone_of</code>.</lf-note>
-  <lf-note line="68">Forks the scenario at the exact decision where both Banisher Priest's exile link and earthbend's pending return reference the same exiled appearance.</lf-note>
-  <lf-note line="120">Isolates CR 400.7e in the same zone: two moves later the physical card is back in the graveyard, but <code>later_graveyard != graveyard</code>.</lf-note>
-</lf-diff>
+<table>
+  <thead>
+    <tr>
+      <th>Metric</th>
+      <th>Merge base <code>0ceae02f9d</code> vs <code>142f2748d</code></th>
+      <th>PR #797 <code>8efcee3491</code> vs <code>142f2748d</code></th>
+      <th>Net PR delta</th>
+    </tr>
+  </thead>
+  <tbody>
+    <tr>
+      <td><code>steps throughput</code> (512 games, 115,897 steps)</td>
+      <td>24,051.3/s &rarr; 23,370.6/s (&minus;2.83%)</td>
+      <td>30,005.8/s &rarr; 29,108.8/s (&minus;2.99%)</td>
+      <td>&minus;0.16% (noise)</td>
+    </tr>
+    <tr>
+      <td><code>search total</code> (3 seeds, 22,272 sims)</td>
+      <td>89.921 s &rarr; 93.662 s (+4.16%)</td>
+      <td>71.964 s &rarr; 74.906 s (+4.09%)</td>
+      <td>&minus;0.07% (noise)</td>
+    </tr>
+    <tr>
+      <td><code>search worst reply</code></td>
+      <td>2.154 s &rarr; 2.206 s (+2.41%)</td>
+      <td>1.709 s &rarr; 1.753 s (+2.57%)</td>
+      <td>+0.16% (noise)</td>
+    </tr>
+    <tr>
+      <td>Digests (search seeds 1–3 &amp; steps)</td>
+      <td>All 4 identical</td>
+      <td>All 4 identical</td>
+      <td>0 trajectory shifts</td>
+    </tr>
+  </tbody>
+</table>
 
-<lf-diff path="managym/tests/rules/cr_603_triggers.rs" lines="21-110">
-  <lf-note line="32">Pins the CR 700.4 rule confirmed during Pass 2: losing the creature type does not prevent a permanent from dying when moved from battlefield to graveyard.</lf-note>
-  <lf-note line="61">Confirms Unsummon consumes the delayed trigger on departure to hand; replaying the land creates a fresh unwatched permanent.</lf-note>
-  <lf-note line="95">Honest Work removes abilities and counters from the permanent, confirming the delayed watcher is independent of the land's abilities.</lf-note>
-</lf-diff>
+<p><strong>Per-seed breakdown from CI artifact <code>engine-budget</code> (run 47557522938):</strong></p>
 
-<lf-diff path="managym/tests/rules/cr_608_resolution.rs" lines="385-395">
-  <lf-note old-line="394">Retires the last <code>#[ignore]</code>d audit probe under <code>managym/tests/rules/</code>, replaced by the six active tests above.</lf-note>
-</lf-diff>
+<table>
+  <thead>
+    <tr><th>Seed</th><th>Simulations</th><th>Ref total / worst</th><th>Cand total / worst</th><th>Delta (vs <code>142f2748d</code>)</th><th>Digest</th></tr>
+  </thead>
+  <tbody>
+    <tr><td>Seed 1</td><td>8,448</td><td>31.354 s / 1.709 s</td><td>32.572 s / 1.753 s</td><td>+3.88% / +2.54%</td><td><code>16887867001761502607</code> (unchanged)</td></tr>
+    <tr><td>Seed 2</td><td>7,168</td><td>18.789 s / 1.018 s</td><td>19.576 s / 1.050 s</td><td>+4.19% / +3.16%</td><td><code>4762082723140902459</code> (unchanged)</td></tr>
+    <tr><td>Seed 3</td><td>6,656</td><td>21.821 s / 1.188 s</td><td>22.758 s / 1.251 s</td><td>+4.29% / +5.37%</td><td><code>5016026495055840944</code> (unchanged)</td></tr>
+  </tbody>
+</table>
 
-<h2>Engine performance &amp; Engine Budget</h2>
-
+<p><strong>Hot-path and allocation analysis:</strong></p>
 <ul>
-  <li><strong>Hot-path and allocation impact:</strong> None. The only diff in <code>managym/src/</code> is a single doc comment line in <code>managym/src/flow/effects.rs</code>. Compiled release code, struct sizes, cache revisions, and serialized state layouts are identical to <code>main</code> (<code>617131ca72</code>).</li>
-  <li><strong>Replay digests:</strong> All 14 frozen semantic replay digests and the frozen-case inventory passed locally with no baseline changes.</li>
-  <li><strong>CI Engine Budget status:</strong> Deferred to CI/deliver. On <a href="https://github.com/loopflowstudio/manabot/pull/796">PR #796</a> (<code>43ae86a4a8</code>), <code>Engine Budget</code> and <code>Rust Tests</code> are still running in CI at the time of this review (<code>Semantic Kernel Conformance</code>, <code>Python Unit Tests</code>, <code>Clean-machine Play</code>, and <code>Academy Integration</code> have passed). Because release code is unchanged, zero throughput regression or digest shift is expected; the <code>deliver</code>/<code>land</code> gate will observe the completed CI numbers.</li>
+  <li><strong>Zero trajectory shift and zero extra work:</strong> all four Engine Budget digests match, local release <code>bench_states</code> matched merge base <code>0ceae02f9d</code> on the closing digest and all 54 work rows (peak RSS 44 MiB), and 200 paired QA games (31,658 decisions) matched merge base byte-for-byte.</li>
+  <li><strong>Struct layout and allocations:</strong> <code>EffectTimestamp</code> adds 4 bytes to <code>SourceSeed</code> and <code>DynamicNode</code>, while compression removed both <code>origin</code> and <code>timestamp</code> from every inline <code>SeedNode</code> inside <code>SourceSeed.nodes</code> and removed <code>timestamp</code> from temporary <code>StaticEntry</code>. <code>GameState</code> size is untouched, no new heap allocations or <code>NodeKey::Heap</code> spills were introduced, and <code>GrantStatic</code> now fetches <code>self.input.permanent(id)</code> once instead of three times.</li>
+  <li><strong>Tie-break cost:</strong> <code>EvalNode::timestamp_key</code> compares <code>acquired</code> only when two nodes share an identical <code>effective</code> timestamp (rare outside renewed attachments).</li>
 </ul>
 
 <h2>Trade-offs &amp; security</h2>
 
 <ul>
-  <li><strong>Keep <code>to_zone == ZoneType::Graveyard</code> without a creature-type gate.</strong> Pass 1 of concept review initially suggested gating on <code>lki.was_creature()</code>, but Pass 2 verified CR 700.4 ("dies" means put into a graveyard from the battlefield regardless of types) against Imprisoned in the Moon + Meteor Sword and left <code>zones.rs</code> untouched.</li>
-  <li><strong>Test organization and direct zone moves.</strong> The six cases stay split across <code>cr_400_identity.rs</code> (appearance identity and competing returns) and <code>cr_603_triggers.rs</code> (watcher lifecycle across characteristic changes and bounce). Direct <code>move_object</code> is used only for the same-graveyard round trip and killing the replayed plain Forest after Unsummon; every other interaction uses real card casts and activations.</li>
-  <li><strong>Leave CR 701.66a borrowed-land controller out of this PR.</strong> Changing <code>under: Some(PlayerSelector::Owner)</code> to the earthbend controller modifies serialized <code>DelayedTrigger</code> bytes in every earthbend game and requires separate conformance and Engine Budget re-recording. Keeping this PR test-only avoids entangling a digest shift with the incarnation-tracking audit closure.</li>
-  <li><strong>Security:</strong> No security-relevant surface is touched (rules tests and one doc comment; no serialization, network, credential, or untrusted input paths). <code>lf security-review</code> is not needed.</li>
+  <li><strong>Repair residual defects instead of closing MTG-240 as superseded by MTG-244 (<code>423dd2fcde</code>).</strong> Closing with tests alone would have left the CR 613.7a slot-order inversion live on Colossus Hammer + Rune of Flight.</li>
+  <li><strong>Separate <code>EffectTimestamp</code> rather than prefixing <code>NodeKey</code>.</strong> Keeps <code>coverage_static_source</code> decoding intact and avoids forcing <code>NodeKey::Heap</code> allocations on ordinary seed statics. Private to <code>layers.rs</code>; reversible.</li>
+  <li><strong>Keep entry keyword counters implicit (<code>unwrap_or(p.id)</code>) instead of populating <code>Permanent.keyword_counter_timestamps</code> at entry.</strong> Avoids changing v11 <code>FactKind::KeywordCounterTimestamp</code> fact counts on existing catalog cards while fixing reattachment drift.</li>
+  <li><strong>Older grantor precedes host's printed statics on renewal.</strong> CR 613.7a leaves the tie between a grant acquired from an older source and the host's own printed statics open; Phase and Forge give no precedent. Reversible by flipping one comparison in <code>EffectTimestamp</code>.</li>
+  <li><strong>Real catalog cards for Python parity instead of a test-only binding.</strong> Uses Colossus Hammer, Rune of Flight, and Emerald Charm so <code>managym/__init__.pyi</code> and <code>tests/public_api.json</code> stay untouched on the <code>0.3.x</code> patch line.</li>
+  <li><strong>Security &amp; privacy:</strong> Pure rules-layer ordering inside <code>layers.rs</code> plus tests and docs. No public API, wire schema, network surface, or hidden-information boundary changed; both viewers observe identical effective keywords across all projections. <code>lf security-review</code> is not needed.</li>
 </ul>
 
 <h2>Outside findings</h2>
 
-<lf-component name="decision" id="f1" title="1. Return earthbent lands under their earthbend controller (CR 701.66a)" recommendation="File Task">
-  <p><strong>Filed as Task <code data-no-check>0e5eac</code> in wave <code>engine</code></strong> (saved locally; Linear sync pending via <code>lf task sync 0e5eac</code>). <code>Effect::Earthbend</code> in <code>managym/src/flow/resolution.rs:4227</code> builds its delayed return with <code>under: Some(PlayerSelector::Owner)</code>, whereas CR 701.66a returns the land tapped "under your control". That diverges whenever a player earthbends a land they control but do not own. Left out of MTG-228 because changing the delayed trigger payload moves serialized state digests across all earthbend games and needs its own conformance and Engine Budget review.</p>
+<p>The three deferred items from <code>plan.md</code> and concept review all belong to the same timestamp-renewal boundary. Rather than filing three small tickets, they are bundled into one follow-up Task in wave <code>engine</code>: <code data-no-check>b8dfab</code> — <em>"Renew Permanent.timestamp on face changes and transforms (CR 613.7f/g) and align observation timestamps"</em> (saved locally; pending Linear sync).</p>
+
+<lf-component name="decision" id="f1" title="1. Face-up, face-down, and transform timestamp renewals (CR 613.7f/g)" recommendation="File Task">
+  <p><strong>Filed in grouped Task <code data-no-check>b8dfab</code> (wave <code>engine</code>).</strong> <code>Game::attach</code> in <code>managym/src/flow/resolution.rs</code> is currently the only writer of <code>Permanent.timestamp</code>. Turning a permanent face up or face down (CR 613.7f) and transforming a double-faced permanent (CR 613.7g, <code>managym/src/flow/zones.rs::commit_transforms</code>) affect live catalog cards (manifested permanents and Innistrad Werewolves) and are outside MTG-240's Layer 6 attachment scope. <code>docs/engine.md</code> states the current limit.</p>
 </lf-component>
 
-<lf-component name="decision" id="f2" title="2. Two ways to reference a watched object in delayed triggers" recommendation="Drop">
-  <p><strong>Dropped.</strong> Earthbend sets the land as the delayed trigger's <code>source_identity</code> so <code>ObjectSelector::This</code> walks <code>departure_arrivals</code>, whereas <code>CreateDelayedTrigger</code> stores its subject in <code>remembered</code> (live objects only). No implemented card needs a death-return via <code>remembered</code>, and unifying the two changes serialized trigger bytes with no rules benefit.</p>
+<lf-component name="decision" id="f2" title="2. v11 cannot rank an entry keyword counter after its permanent's timestamp renews" recommendation="File Task">
+  <p><strong>Bundled into Task <code data-no-check>b8dfab</code>.</strong> <code>layers.rs</code> falls back to <code>Permanent.id</code> for implicit entry keyword counters, while <code>managym/src/agent/observation_encoder.rs</code> only ranks <code>Permanent.timestamp</code> and explicit <code>Permanent.keyword_counter_timestamps</code> entries. No catalog card enters as an attachment with a keyword counter today, but renewing <code>Permanent.timestamp</code> on face changes or transforms will make creatures entering with keyword counters hit this path — preserving implicit entry timestamps in <code>keyword_counter_timestamps</code> on renewal solves both together.</p>
 </lf-component>
 
-<lf-component name="decision" id="f3" title="3. Creature-only dies check on DelayedTriggerEvent::Leaves" recommendation="Drop">
-  <p><strong>Dropped (withdrawn in concept review).</strong> CR 700.4 defines "dies" by moving from the battlefield to the graveyard without a creature-type requirement. Both earthbend and <code>DelayedEvent::Dies</code> ("when that creature dies this turn") watch a specific permanent and correctly stay type-agnostic.</p>
+<lf-component name="decision" id="f3" title="3. CopyData observation timestamp falls back to permanent.timestamp instead of permanent.id" recommendation="File Task">
+  <p><strong>Bundled into Task <code data-no-check>b8dfab</code>.</strong> <code>managym/src/agent/observation.rs</code> line 1976 builds <code>CopyData</code> with <code>copy_timestamp.unwrap_or(permanent.timestamp)</code> while <code>layers.rs</code> line 1744 uses <code>copy_timestamp.unwrap_or(p.id)</code> for the same ability-acquisition fact. Leaving it untouched kept observed values unchanged in MTG-240; aligning it belongs with the CR 613.7f/g renewal follow-up.</p>
 </lf-component>
+
+<p><strong>Open questions:</strong> None blocking. All choices are reversible and private to <code>layers.rs</code>; the one design tie (older grantor vs host printed statics on renewal) is documented in <code>docs/engine.md</code> and flips in one comparison if a ruling ever calls for it.</p>

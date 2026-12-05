@@ -1,148 +1,87 @@
-<h1>MTG-228 concept review: which object an earthbend return finds, and when it fires</h1>
+<h1>MTG-240 concept review: the built change</h1>
 
-<p><strong>Area:</strong> managym's delayed "when it dies or is exiled" watcher: object identity
-(<code>state/src/zone.rs</code>), the leave-the-battlefield hook (<code>flow/zones.rs</code>) and earthbend's
-resolution (<code>flow/resolution.rs</code>), as every game runner, search fork and Academy session plays it on one
-engine build. <strong>Stage:</strong> built review of two passes; the branch changes tests and one comment.</p>
+<p>Area: how one permanent's printed, copied and granted static abilities and its keyword counters are ordered in layer 6, in <code>managym/src/flow/layers.rs</code>, for one engine whose every observation path reads the same <code>Characteristics</code>. Reviewed at <code data-no-check>dd28471853</code> against base <code data-no-check>0ceae02f9d</code>.</p>
 
-<p><strong>Verdict: advance.</strong> The domain and code concepts line up on every row this Task touches, and all
-four review targets hold. The one mismatch the plan review claimed was this review's own error: it read CR 700.4 as
-"a creature dies". Pass 2 tested that reading with real cards, watched it break the rules, and left the engine
-alone.</p>
+<p><strong>Result: the new type matches the rule, and one of its five call sites feeds it the wrong object timestamp. Iterate once to fix that site, pin it with a test, and correct one table cell in <code>docs/engine.md</code>.</strong> No public API, wire format, policy input or catalog token moves.</p>
 
-<h2>Domain concepts against code concepts</h2>
+<h2>Domain vs code concepts</h2>
 
 <table>
-  <thead><tr><th>Rules concept</th><th>Code concept</th><th>Match</th></tr></thead>
-  <tbody>
-    <tr>
-      <td>An object that changes zones is a new object (CR 400.7)</td>
-      <td><code>ObjectId</code> = slot + generation; every move mints generation + 1</td>
-      <td>Yes</td>
-    </tr>
-    <tr>
-      <td>A zone-change trigger finds the object it became, and nothing later (CR 400.7e, 603.6)</td>
-      <td><code>ZoneManager::successor</code>: exactly generation + 1, only while that appearance is still in a
-        zone; <code>departure_arrivals</code> narrows to graveyard or exile</td>
-      <td>Yes, now pinned by three active tests</td>
-    </tr>
-    <tr>
-      <td>The watcher belongs to one battlefield stint and follows that permanent through characteristic changes
-        (CR 603.7c)</td>
-      <td><code>DelayedTriggerEvent::Leaves { watched }</code>, removed on any departure, with no type check</td>
-      <td>Yes, now pinned by three active tests</td>
-    </tr>
-    <tr>
-      <td>"Dies": put into a graveyard from the battlefield (CR 700.4), whatever its types</td>
-      <td><code>to_zone == Graveyard</code></td>
-      <td>Yes (the plan review said no, wrongly)</td>
-    </tr>
-    <tr>
-      <td>"It" in "return it"</td>
-      <td>The land stands in as the trigger's source and the effect moves <code>ObjectSelector::This</code></td>
-      <td>Works; an overloaded name (note 3)</td>
-    </tr>
-    <tr>
-      <td>Returns "under your control" (CR 701.66a)</td>
-      <td><code>under: Some(PlayerSelector::Owner)</code></td>
-      <td>Differs only for a land its controller does not own (finding 2)</td>
-    </tr>
-  </tbody>
+<tr><th>Rules concept</th><th>Code concept</th><th>State</th></tr>
+<tr><td><strong>Timestamp of a static ability's effect</strong> (CR 613.7a, first sentence): the later of the object's timestamp and the timestamp of the effect that created the ability.</td><td><code>EffectTimestamp::new(object, acquired).effective</code></td><td><strong>Matches</strong> for printed statics, copied statics, records, counters and emblems. <strong>Mismatch for granted statics</strong>: the <code>object</code> argument is the host seed's <em>effective</em> timestamp, which already folds in a live copy effect that did not create the granted ability.</td></tr>
+<tr><td><strong>Relative order kept across a renewal</strong> (CR 613.7a, second sentence)</td><td><code>EffectTimestamp.acquired</code>, second in the derived <code>Ord</code>, ahead of <code>NodeKey</code></td><td><strong>Matches.</strong> Storage slot no longer decides order between a host's printed statics and its grants.</td></tr>
+<tr><td><strong>Timestamp of a counter</strong> (CR 613.7c)</td><td><code>Permanent.keyword_counter_timestamps</code>, else <code>Permanent.id</code></td><td><strong>Matches</strong> in the engine. v11 cannot rank an entry counter on a renewed attachment; no catalog card reaches it (deferred).</td></tr>
+<tr><td><strong>When an object acquired an ability</strong> (CR 607.5)</td><td><code>GrantKey.timestamp</code> on triggers, <code>EffectTimestamp.acquired</code> on statics</td><td><strong>Matches.</strong> Same fact, same word, both private to <code>layers.rs</code>.</td></tr>
 </table>
 
-<p>The whole mechanism is still these two excerpts, unchanged by the branch:</p>
+<h2>Review targets from the plan review</h2>
 
-<lf-file path="managym/state/src/zone.rs" lines="353-356"></lf-file>
-<lf-file path="managym/src/flow/resolution.rs" lines="4796-4806"></lf-file>
+<table>
+<tr><th>Target</th><th>State</th><th>Evidence</th></tr>
+<tr><td>Second sort key named <code>acquired</code></td><td>Met</td><td><code>EffectTimestamp { effective, acquired }</code></td></tr>
+<tr><td>Copied-static renewal is a named defect with a test that fails on the base</td><td>Met, with a changed witness</td><td>Copy Artifact rewrites the definition and passed on the base; <code>cr_613_7e_a_live_copy_renews_the_copied_hammers_statics_on_attach</code> uses an end-of-turn <code>Effect::BecomeCopy</code> record instead.</td></tr>
+<tr><td>Entry keyword counter stays one token</td><td>Met</td><td><code>.unwrap_or(p.id)</code> plus <code>cr_613_7c_entry_keyword_counter_keeps_its_timestamp_on_attach</code></td></tr>
+<tr><td>Each defect's test seen red first</td><td>Met as recorded</td><td><code>plan.md</code> pass 1 and <code>questions.md</code> "Implementation probes". Not re-run on the base in this review.</td></tr>
+<tr><td>Older-grantor tie stated and asserted</td><td>Met</td><td><code>cr_613_7a_hammer_renewal_preserves_older_and_newer_granted_statics</code>; <code>docs/engine.md</code> table</td></tr>
+<tr><td>Same keywords on every projection</td><td>Met</td><td><code>tests/verify/test_shared_effect_transport.py</code>, Hammer / Rune / Charm with trivial skipping on</td></tr>
+</table>
 
-<h2>Biggest mismatch: the review's, not the engine's</h2>
+<h2>Biggest mismatch and recommendation</h2>
 
-<p>The plan review proposed gating the graveyard branch on <code>lki.was_creature()</code>, borrowing the spelling
-<code>zones.rs</code> uses for "whenever a <em>creature</em> dies" abilities. Those abilities name a creature in their
-own text. Earthbend's trigger names "it", one specific permanent, and CR 603.7c keeps that reference when the
-permanent stops being a creature. Two questions that look alike and are not.</p>
+<p><code>EffectTimestamp::new</code> takes "the object's timestamp" and "when it acquired the ability". Four call sites pass exactly that. The grant site passes the host seed's <code>effective</code>, which for a host under a live copy effect is <code>max(Permanent.timestamp, copy timestamp)</code>. The copy effect created the copied abilities; it did not create the granted one, and it did not give the object a new timestamp.</p>
+
+<lf-diff path="managym/src/flow/layers.rs" lines="3788-3800"></lf-diff>
 
 <lf-component name="before-after">
-  <div slot="before">
-    <p>Proposed by the plan review, tried in Pass 2 and reverted. With it, a Forest earthbent by Badgermole Cub,
-    turned into a plain land by Imprisoned in the Moon and destroyed by Meteor Sword stays in the graveyard: the
-    new test fails at its stack assertion.</p>
-    <pre><code>if (to_zone == ZoneType::Graveyard
-        &amp;&amp; lki.is_some_and(|lki| lki.was_creature()))
-    || (or_exiled &amp;&amp; to_zone == ZoneType::Exile)</code></pre>
-  </div>
-  <div slot="after">
-    <p>What the engine does and keeps doing: the zone alone decides.</p>
-    <lf-file path="managym/src/flow/zones.rs" lines="1693-1700"></lf-file>
-  </div>
+<slot name="before">
+<p><strong>Now</strong></p>
+<pre>EffectTimestamp::new(
+    self.seeds[id.0].as_ref().unwrap().timestamp.effective,
+    ctx.timestamp,
+)</pre>
+<p>A granted static's timestamp jumps forward when its host becomes a copy. The base had this half right: <code>ctx.timestamp.max(permanent.timestamp)</code>.</p>
+</slot>
+<slot name="after">
+<p><strong>Proposed, not built</strong></p>
+<pre>EffectTimestamp::new(
+    self.input.permanent(id).timestamp,
+    ctx.timestamp,
+)</pre>
+<p>Every call site passes the object's own timestamp. The <code>unwrap()</code> on the seed goes away with it.</p>
+</slot>
 </lf-component>
 
-<p>The test that holds the line, using only catalog cards and real casts:</p>
+<p><strong>Witness.</strong> Hammer equips a creature, Rune of Flight enchants the Hammer (T2), an end-of-turn <code>LoseKeywords(Flying)</code> resolves on the creature (T3), then an end-of-turn <code>BecomeCopy</code> makes the Hammer a copy of an Equipment with no flying removal (T4). The Rune's grant belongs at T2, so the creature has no flying until cleanup. The code puts the grant at T4, after the removal, and the creature flies. A copy of another Hammer does not show it: the copied removal lands at T4 too and hides the difference.</p>
 
-<lf-diff path="managym/tests/rules/cr_603_triggers.rs" lines="20-49"></lf-diff>
+<p><strong>Reach.</strong> Hall of Echoes is the one catalog card that makes a live copy record, and it is a land that becomes a creature, so any lord-style <code>GrantStatic</code> reaches it. Seeing a wrong keyword also needs a third order-sensitive effect between the grant and the copy, which is narrow. The reason to fix it now is that this diff introduced it, the fix is one argument, and the published table states the wrong rule.</p>
 
-<h2>Review targets</h2>
+<p><strong>Probe.</strong> I swapped the argument locally, ran <code>cargo test --test rules_tests cr_613</code> (53 passed), and reverted. Nothing in the suite pins either choice, so the fix needs the witness above as its test.</p>
 
-<table>
-  <thead><tr><th>Target</th><th>State</th><th>Evidence</th></tr></thead>
-  <tbody>
-    <tr>
-      <td>Every new test's name prefix matches its rule file</td>
-      <td>Met</td>
-      <td>Three <code>cr_400_7e_earthbend_*</code> in <code>cr_400_identity.rs</code>, three
-        <code>cr_603_7c_earthbend_*</code> in <code>cr_603_triggers.rs</code></td>
-    </tr>
-    <tr>
-      <td>The Unsummon branch never claims to kill a non-creature land</td>
-      <td>Met</td>
-      <td>It asserts the watcher list is empty in hand, replays the Forest with <code>Action::PlayLand</code>, then
-        moves it with <code>move_object</code> and asserts an empty stack</td>
-    </tr>
-    <tr>
-      <td>Watcher survives loss of the creature type; exile still returns; a second zone change still breaks the
-        link</td>
-      <td>Met</td>
-      <td>Meteor Sword test; Banisher Priest test; Scavenging Ooze and same-graveyard tests</td>
-    </tr>
-    <tr>
-      <td><code>managym/tests/rules/</code> has zero <code>#[ignore]</code> attributes</td>
-      <td>Met</td>
-      <td><code>grep '#\[ignore'</code> finds only the format string in <code>ledger_guard.rs</code></td>
-    </tr>
-  </tbody>
-</table>
+<lf-file path="docs/engine.md" lines="1917-1917"></lf-file>
 
-<p>At the original review, the plan's nextest filter ran five tests, all passing. After compression split
-the hand and ability-loss cases, the full debug rules suite ran all six regressions and passed after sync.</p>
+<h2>Shared mechanism: <code>EffectTimestamp</code></h2>
+
+<p>One private type holds both halves of CR 613.7a, and the derived ordering is the rule. Applying an effect still hands only <code>effective</code> to <code>NodeContext</code> and <code>GrantKey</code>, so nothing downstream learned a second timestamp. <code>NodeKey</code> is unchanged, which keeps <code>coverage_static_source</code> and the inline key allocation as they were.</p>
+
+<p>Reference engines, carried from the plan review: Phase clamps the same way and breaks ties by <code>(timestamp, controller, source_id)</code>, the storage dependence this Task removes. Forge reads the host card's layer timestamp for every static on it, so it has no second key either. XMage was not checked. Neither engine has precedent for the older-grantor tie; the choice here is recorded in <code>questions.md</code> item 8 and flips with one comparison.</p>
 
 <h2>Findings</h2>
 
-<lf-component name="decision" id="f1" title="1. A creature-only dies check (withdrawn)" recommendation="Drop">
-  <p><strong>This work, closed.</strong> The earlier finding was wrong about CR 700.4. The same condition serves
-  <code>DelayedEvent::Dies</code> ("when that creature dies this turn"), which is right for the same reason: "that
-  creature" names a permanent, not a type requirement.</p>
+<lf-component name="decision" id="f1" title="1. Granted statics take a copy effect's timestamp from their host" recommendation="Fix here">
+<p><em>This work.</em> One argument at the <code>GrantStatic</code> site, one directed Rust test using the witness above, and the "Granted static ability" row in <code>docs/engine.md</code> changed from "the host permanent's effective timestamp" to the host permanent's timestamp. Recorded under <code>## Review targets</code> in <code>plan.md</code>.</p>
 </lf-component>
 
-<lf-component name="decision" id="f2" title="2. The return uses the owner, the rules say &quot;your control&quot; (CR 701.66a)" recommendation="File Task">
-  <p><strong>Separate outcome.</strong> Changing <code>under</code> moves serialized <code>DelayedTrigger</code> bytes
-  in every Badgermole Cub game, an Engine Budget and conformance re-recording nobody has approved. It differs from
-  the rules only when a player earthbends a land they control and do not own. Cost: one field, one re-recording.
-  The branch neither adds to nor edits that field.</p>
+<lf-component name="decision" id="f2" title="2. v11 cannot rank an entry keyword counter after its attachment renews" recommendation="Defer">
+<p><em>Separate outcome, small; note.</em> The engine reads <code>Permanent.id</code>; v11 sees only the renewed timestamp and explicit entries. No catalog card enters as an attachment with a keyword counter. The first one should record the counter's timestamp when <code>Game::attach</code> renews the permanent's.</p>
 </lf-component>
 
-<lf-component name="decision" id="f3" title="3. Two ways to say &quot;the watched object&quot; in a delayed trigger" recommendation="Drop">
-  <p><strong>Note.</strong> Earthbend makes the land the trigger's source so <code>This</code> walks departure to
-  arrival; <code>CreateDelayedTrigger</code> keeps its object in <code>remembered</code>, whose selector reads live
-  objects only. No implemented card needs "when that creature dies, return it", and unifying them moves trigger
-  bytes.</p>
+<lf-component name="decision" id="f3" title="3. Face-up, face-down and transform renewals are not modelled" recommendation="Defer">
+<p><em>Separate outcome, small.</em> <code>Game::attach</code> is the only writer of <code>Permanent.timestamp</code>; CR 613.7f/g name three more. The diff neither adds to nor edits that mechanism, and <code>docs/engine.md</code> states the limit.</p>
 </lf-component>
 
-<lf-component name="decision" id="f4" title="4. Shared earthbend fixture" recommendation="Resolved">
-  <p><code>earthbend_forest</code> lives in <code>support/play.rs</code>, shared by the CR 400 and CR 603 tests.</p>
+<lf-component name="decision" id="f4" title="4. The observation's copy timestamp falls back to the renewable timestamp" recommendation="Defer">
+<p><em>Note.</em> <code>CopyData</code> in <code>managym/src/agent/observation.rs</code> reports <code>copy_timestamp.unwrap_or(permanent.timestamp)</code> where layers now reads <code>unwrap_or(p.id)</code> for the same "when did it get these abilities" fact. The diff does not touch it and changing it moves an observed value, so it waits for a Task that owns that field.</p>
 </lf-component>
 
-<h2>Not checked</h2>
-
-<p>No comparison against Phase, Forge or XMage: the branch adds and reshapes no shared mechanism. Engine Budget and
-the broader semantic fuzz run in CI; the plan records the local <code>verify_plan.py</code> run and the fourteen
-frozen replay digests as passing with no baseline regenerated.</p>
+<h2>Open questions</h2>
+<p>None that block. Nothing is irreversible: the change is private to <code>layers.rs</code> plus tests and docs. Unrestricted Rust suites, the release build and Engine Budget remain for CI.</p>

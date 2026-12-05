@@ -1,32 +1,23 @@
-# MTG-228 — Earthbend return identity
+# MTG-240: Apply keyword grants and removals in layer timestamp order
 
-Earthbend watches one battlefield appearance of a land. When it dies or is exiled, the delayed trigger can return the object created by that move (CR 400.7e, 603.6, 603.7c). A second move breaks the reference, even if the physical card comes back to the same graveyard.
+## Outcome
 
-The engine already implements this. `handle_leaves_battlefield` consumes the watcher when the land leaves. `departure_arrivals` uses `ZoneManager::successor` at resolution to find the immediate graveyard or exile appearance. CR 700.4 defines “dies” by the move from the battlefield to the graveyard. Losing the creature type before that move still lets the watcher fire.
+Keep Layer 6 keyword grants and removals in dependency and timestamp order, preserve attachment ability acquisition order across renewal, and show the same effective keywords across every projection. Do not coalesce `EffectRecords` or change published APIs, schemas, card definitions, catalog tokens, frozen evidence, or performance baselines.
 
-## Regression coverage
+## Passes
 
-Six active tests replace the ignored CR 608 audit. They share Badgermole Cub's cast and target choice in `managym/tests/support/play.rs`.
+1. **Done in `7798d1545d` (start `e3d4eab139`).** The base failed after reattachment for inverted Rune/Hammer slots, a live Hammer copy, and an entry keyword counter. Slot reuse is not modeled and Copy Artifact is an entry replacement, so the witnesses use a storage permutation and an expiring copy record. Debug rules/KHM passed 66 tests in 40.0 s, Scene passed 9 in 47.3 s, and Rust format and whitespace checks passed. The diff verifier preview selects all 17 card roots plus other suites, so the unrestricted verifier run and CI-scale gates were deferred under the implement step's narrow-only instruction. See `questions.md` for details.
+2. **Done in `3411731691` (start `77c69976d4`).** A real Hammer/Rune/Charm sequence in `tests/verify/test_shared_effect_transport.py` checks that Observation, v11 rows, captured text, and the experience projection lose flying with the temporary record and restore it at cleanup, with trivial skipping on. The pass verifier passed 13 tests in 2.986 s on the rebuilt dev extension, and the public API snapshot matched. Unrestricted Rust suites, release build and Engine Budget remain for CI.
 
-| Rule file | Cases |
-| --- | --- |
-| `cr_400_identity.rs` | Scavenging Ooze exiles the land in response. A graveyard round trip puts a different appearance in the same zone. Banisher Priest and earthbend can return the exiled land in either order. The first return determines its battlefield appearance and whether it enters tapped. |
-| `cr_603_triggers.rs` | Honest Work removes abilities. Imprisoned in the Moon removes the creature type before Meteor Sword destroys the land. Both lands return tapped. Unsummon consumes the watcher, so replaying the Forest and moving it to the graveyard leaves it there. |
+3. **Done in `958e5a94ca` (start `e4584c1763`).** Granted statics use the host permanent's own timestamp even while a copy is active, as documented in `docs/engine.md`. The Hammer/Rune/Charm regression failed before the fix and now holds flying off until cleanup. Seven directed timestamp tests and both KHM Rune reattachment tests passed. The full verifier and CI-scale gates remain deferred. See `questions.md` for commands and elapsed times.
 
-## Verification
+## Deferred findings
 
-After syncing with `main`, the debug rules suite passed all 364 tests, including the six earthbend regressions. The preceding focused run passed all six in 0.174s.
+- An entry keyword counter retains `Permanent.id` after its attachment renews. The v11 timestamp rank only sees the renewed timestamp and explicit placement entries. No catalog card currently enters as an attachment with a keyword counter. The first such card should preserve the implicit timestamp in `keyword_counter_timestamps` when `Game::attach` renews the permanent timestamp.
+- `CopyData` in `managym/src/agent/observation.rs` reports `copy_timestamp.unwrap_or(permanent.timestamp)` while layers reads `unwrap_or(p.id)` for the same fact. The diff does not edit it and changing it moves an observed value.
+- Only `Game::attach` renews `Permanent.timestamp` today. Face changes and transforms (CR 613.7f/g) are outside this diff.
 
-```bash
-CARGO_BUILD_JOBS=2 cargo nextest run --locked --profile ci --ignore-default-filter \
-  -p managym --test rules_tests --test-threads 2 \
-  -E 'test(cr_400_7e_earthbend) | test(cr_603_7c_earthbend)'
-```
+## User docs
 
-At `20f3130580`, following the physical card broke both second-move cases. Removing arrival lookup broke the Priest and Honest Work cases. At `2c3e94446e`, a creature-only death check broke the Meteor Sword case. Each mutation was reverted.
-
-Before compression, `uv run --no-sync python scripts/verify_plan.py run --base e87f21eaa7` passed in 277.618s (363 rules, 2,560 card, 3 card-shell conformance, 40 vector and 235 Python tests). All 14 frozen semantic replay digests and the frozen-case inventory passed in separate runs. Engine Budget and broader semantic fuzz and coverage run in CI.
-
-## Deferred finding
-
-`Effect::Earthbend` returns the land under its owner's control. CR 701.66a specifies the earthbend controller, which matters for a borrowed land. Correcting the controller changes serialized delayed triggers and needs a separate conformance and Engine Budget review.
+- `docs/engine.md` under “Layer 6 keyword timestamps”
+- `managym/README.md` under “Types and abilities during entry”
