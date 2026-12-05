@@ -1856,7 +1856,6 @@ fn bound_command(game: &Game, action: Action) -> Command {
         command_id: format!("choice-{}", frame.revision),
         expected_revision: frame.revision,
         offer_id: frame.offers[index].id.0,
-        answers: vec![],
         object_preconditions: vec![],
     }
 }

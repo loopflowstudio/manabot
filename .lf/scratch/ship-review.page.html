@@ -1,159 +1,195 @@
-<h1>MTG-754 ship review: XMage, Forge and Phase rules scenario ledger</h1>
+<h1>MTG-734 ship review: Retire Academy's superseded Advice, Study-v1, Compound-Offer, and duplicate Trace/WS protocols</h1>
 
-<p><strong>Status.</strong> Built and published in PR #771 against <code>7bd946a171</code>. Headless ship-review replaced one stale <code>needs</code> slug in <code>719712559e</code> (<code>attack-costs</code> &rarr; <code>player-must-attack</code> on Forge's two <code>PlayerMustAttackTest</code> rows and the README example, because <code>StaticAbility::AttackTax</code> landed in <code>467329fd19</code> after pass 1), confirmed zero engine/state/card changes (so <strong>Engine Budget</strong> is unaffected), kept all settled defaults, filed zero new Tasks (all left-outside items are either drops or already tracked by <code>MTG-227</code> and <code>MTG-228</code>), and advanced to delivery. Questions 1&ndash;2 remain open for your confirmation or reversal.</p>
+<p><strong>Status.</strong> Built across four passes and published in <a href="https://github.com/loopflowstudio/manabot/pull/772">PR #772</a> against <code>762d196508</code> (net <strong>&minus;98,803 lines</strong> across 220 files: &minus;10,626 in <code>managym/</code>, &minus;2,770 in <code>academy/ui/</code>, &minus;82,916 in <code>protocol/</code>, &minus;2,877 across <code>conformance/</code>, <code>scripts/</code>, and <code>tests/</code>). Headless ship-review fixed two small items inline in <code>95c206753f</code> (the stale <code>update["frame"]</code> read in <code>tests/semantic/test_elemental_world.py</code> caught by CI, and Replay's <code>"Finished &middot; You wins"</code> copy bug in <code>academy/ui/src/routes/replay/+page.svelte</code>), verified <strong>Engine Budget</strong> numbers within runner noise with zero digest shifts, filed three follow-up Tasks in the <code>academy</code> Wave (<code>d760b6</code>, <code>671270</code>, <code>fe8e76</code>), named <code>d760b6</code> in PR #772's description, and advanced to delivery. Questions 1&ndash;4 remain open for confirmation or reversal before merge.</p>
 
 <h2>1. What was built</h2>
 
-<p>You can now track rules scenarios mined from three pinned external engines &mdash; <a href="https://github.com/magefree/mage/tree/2fa03deedc0950efa2a41563ea01c86823962524">XMage</a> (<code data-no-check>2fa03deedc09</code>), <a href="https://github.com/Card-Forge/forge/tree/068513f95dba4820cd02d9c7c96581559f364fda">Forge</a> (<code data-no-check>068513f95dba</code>), and <a href="https://github.com/phase-rs/phase/tree/9afbeabdbb819761a01ea3b4b3267247befe4f8d">Phase</a> (<code data-no-check>9afbeabdbb81</code>) &mdash; beside the Comprehensive Rules examples ledger, check every witness offline with one shared guard, and query waiting scenarios across both ledgers when authoring a new mechanic.</p>
+<p>Academy and <code>managym</code> now run on one decision projection, one grouped-decision compiler, one stored recording shape after load, one WebSocket frame per Play reply, and one protocol schema &mdash; with an automated CI drift gate that fails whenever browser paths, WebSocket requests, schemas, or fixtures diverge from the server.</p>
 
-<p><strong>How to try it:</strong> <code>CARGO_BUILD_JOBS=2 cargo nextest run --manifest-path managym/Cargo.toml --test rules_tests -E 'test(external_scenarios)' --test-threads 2</code></p>
+<p><strong>How to try it:</strong> <code>uv run --no-sync python -m pytest tests/academy/test_academy_drift_gates.py -v &amp;&amp; ./scripts/play</code></p>
 
-<p>The ledger (<a href="managym/tests/fixtures/external_scenarios.jsonl">external_scenarios.jsonl</a>) maps <strong>83 tested scenarios to 71 witnesses</strong> (43 new rules tests filed by CR section plus 28 reused rules/card tests) and records <strong>9 waiting scenarios</strong> (<code>needs</code>). XMage contributes 43 tested / 1 needs, Forge 19 / 5, and Phase 21 / 3. None of the 83 runnable scenarios diverged from the <a href="https://media.wizards.com/2026/downloads/MagicCompRules%2020261106.txt">2026-11-06 Comprehensive Rules</a>, so the branch adds zero engine workarounds and zero <code>MTG-</code> ignores.</p>
+<ul>
+  <li><strong>Live Play wire (<code>/ws/play</code>):</strong> <code>observation</code> and <code>game_over</code> messages send one <code>ExperienceFrame</code> inside <code>recovery.frame</code> (dropping top-level <code>data</code>, <code>frame</code>, <code>actions</code>, <code>action_space</code>, <code>stops</code>, <code>deck_names</code>, <code>asset_pack</code>, <code>log</code>, and <code>winner</code>). Accepted <code>command</code> replies send <code>update.frame</code>; duplicate and rejected commands carry <code>recovery</code>. Legacy indexed <code>{"type": "action"}</code> requests return <code>control_error</code> (<code>unsupported_message</code>).</li>
+  <li><strong>Persisted SQLite recordings (<code>attempts.trace_json</code>):</strong> Each trace stores one board observation per event, compact <code>event["decision"]</code> metadata without duplicating the projection, and top-level <code>presentation_tracks</code> per seat (dropping <code>canonical_replay</code> and per-event <code>presentation</code>). Existing pre-change SQLite rows upgrade in memory at load without rewriting on read, and rewrite once into the compact shape on the first save after resume.</li>
+  <li><strong>Replay, Watch, and forks:</strong> Advice (<code>/api/advice</code>), Study-v1 Evidence (<code>reveal</code>/<code>preview</code>, which always returned HTTP 409 in production), single-step Study Retry (<strong>Try another line</strong> and its per-decision <code>env.clone_env()</code> roots in live RAM), standalone canonical replay, and four unreferenced Trace/Watch routes (<code>GET /api/traces/{id}</code>, <code>GET /api/traces/{id}/decisions*</code>, <code>GET /api/watch/{id}/decisions/{ordinal}</code>, <code>POST /api/watch</code>) are gone. <strong>Play on from here</strong> (for your deliberate decisions in saved played games) and <strong>See its line</strong> (for saved analyses) remain. Watched games, imported games, and opponent decisions have no fork until Task <code>d760b6</code> widens <code>played_from</code>.</li>
+  <li><strong>Native Rust engine:</strong> <code>managym/src/agent/decision_surface.rs</code> drops ~2,100 lines of unused compound-offer lowering, while <code>Game::object_candidate_bindings()</code> preserves byte-identical <code>object_candidates</code> (opaque candidate addresses bound to a decision frame's fingerprint) and <code>decision_fingerprint</code> (the SHA-256 hash of revision plus projected offers). <code>managym/src/study.rs</code>, <code>managym/src/canonical_replay.rs</code>, and four exporter examples are deleted.</li>
+  <li><strong>CI drift gate:</strong> <a href="tests/academy/test_academy_drift_gates.py">test_academy_drift_gates.py</a> enforces two-way HTTP route-to-UI path matching (24 HTTP routes + <code>/ws/play</code>, empty allowlist), exact WebSocket request-type matching (11 inbound types), and schema/fixture consumer checks across Rust, Python, and TypeScript.</li>
+</ul>
 
-<table>
-  <thead>
-    <tr><th>Mechanic family (catalog-frequency order)</th><th>Tested</th><th>Rows by rule section</th></tr>
-  </thead>
-  <tbody>
-    <tr><td>Combat and keywords</td><td>18</td><td>119 (1), 508 (5), 509 (1), 510 (2), 702 (9)</td></tr>
-    <tr><td>Triggers, last known information (LKI), state-based actions (SBA) and priority</td><td>18</td><td>117 (1), 400 (2), 603 (9), 608 (2), 704 (1), 725 (3)</td></tr>
-    <tr><td>Continuous effects, copying and attachments</td><td>16</td><td>303 (5), 611 (2), 613 (3), 702 (1), 704 (1), 707 (4)</td></tr>
-    <tr><td>Casting, costs and targeting</td><td>16</td><td>106 (1), 601 (6), 608 (1), 702 (4), 716 (4)</td></tr>
-    <tr><td>Replacements and simultaneous entry</td><td>15</td><td>122 (1), 614 (13), 615 (1)</td></tr>
-  </tbody>
-</table>
+<p>Real output from the drift gate, seeded wire/storage comparisons, and live browser QA (<a href=".lf/scratch/qa.html">qa.html</a>):</p>
 
-<p>Real output from the README queries (documented in <a href="managym/README.md">managym/README.md</a> under <em>External-engine rules scenarios ledger</em>):</p>
+<pre><code>$ uv run --no-sync python -m pytest tests/academy/test_academy_drift_gates.py -v
+tests/academy/test_academy_drift_gates.py::test_http_routes_match_ui_callers PASSED [ 33%]
+tests/academy/test_academy_drift_gates.py::test_ws_play_request_types_have_ui_senders PASSED [ 66%]
+tests/academy/test_academy_drift_gates.py::test_protocol_schemas_and_fixtures_are_consumed PASSED [100%]
 
-<pre><code>$ jq -r 'select(.needs|index("multi-blocking")?)|.rule' \
-    managym/tests/fixtures/{cr_examples,external_scenarios}.jsonl
-702.19b
-509.3a
-509.3b
+Seeded comparison (UR Lessons vs GW Allies, same native engine):
+  /ws/play first observation:  173,724 -&gt;  58,866 UTF-8 bytes (-66.12%)
+  152-step trace_json:      22,885,829 -&gt; 10,851,724 bytes    (-52.58%, same 228 Replay positions)
 
-$ jq -r 'select(.status == "needs") | [.rule, .engine, (.needs|join(","))] | @tsv' \
-    managym/tests/fixtures/external_scenarios.jsonl
-502.4	forge	cast-during-library-search,panglacial-wurm
-502.4	forge	cast-during-library-search,panglacial-wurm
-508.1d	forge	player-must-attack
-508.1d	forge	player-must-attack
-509.3a	phase	multi-blocking
-509.3b	phase	multi-blocking
-509.3c	xmage	effects-that-make-attackers-blocked
-614.1a	phase	optional-draw-replacement
-614.17d	forge	counter-placement-prohibitions</code></pre>
+Live browser QA on base-saved SQLite rows (from .lf/scratch/qa.page.html):
+  id                      status     events  bytes      canonical_replay  presentation_tracks
+  daJPHi7vzEtt1N6fOWiVSw  completed  31      3,628,206  True              False  (read-only, untouched)
+  dUtfLGIj_ojckPEhXm7REw  active     17        135,614  False             True   (was 143,523 / 11 events; upgraded on save)
+  fresh Lightning Bolt    completed  30        255,544  False             True   (compact from start)
 
-<p>QA audited all 92 upstream citations against the 48 distinct pinned files via <code>gh api</code> (<code>rows=92 missing=0 files=48</code>), exercised 13 failure modes on the offline guard (bad test path, swapped rows, duplicate source, invalid slug, unknown field, <code>out-of-scope</code>, trailing blank line, zero-padded rule, missing engine, bare/malformed <code>#[ignore]</code>, missing <code>#[test]</code>), and recorded the procedure in <a href=".lf/qa/engine.md">.lf/qa/engine.md</a>.</p>
+Retired surfaces verified live:
+  GET/POST /api/advice, POST /api/watch, GET /api/traces/x{,/decisions},
+  POST /api/study-attempts/x/reveal, GET /api/watch/x/decisions/0  -&gt; HTTP 404
+  /ws/play {"type": "action"}                                      -&gt; control_error unsupported_message</code></pre>
 
 <h2>2. How it works</h2>
 
-<p><strong>External ledger guard.</strong> <a href="managym/tests/rules/external_scenarios_ledger.rs">external_scenarios_ledger.rs</a> validates each JSONL row's repository-relative path, source test name, <code>(engine, source_file, source_test)</code> uniqueness, numeric rule sort order, one-line summary, status (rejecting <code>out-of-scope</code>), and representation from all three engines:</p>
+<p><strong>Direct candidate bindings and frozen decision schema v8 spellings.</strong> <a href="managym/src/agent/decision_surface.rs">decision_surface.rs</a> keeps <code>DecisionOption</code> free of dead <code>source</code>/<code>help</code>/<code>choices</code> fields while serializing their frozen empty v8 spellings via a hand-written <code>Serialize</code> impl so <code>decision_fingerprint</code> stays byte-identical, and computes <code>object_candidate_bindings()</code> directly without building compound <code>ChoiceStep</code> trees:</p>
 
-<lf-diff path="managym/tests/rules/external_scenarios_ledger.rs" lines="17-91">
-  <lf-note line="56">Uniqueness and ordering both key on <code>(engine, source_file, source_test)</code> after numeric <code>rule_number</code>, so two engines testing the same CR subrule stay distinct and deterministic.</lf-note>
-  <lf-note line="78">External rows allow only <code>tested</code> or <code>needs</code>; omitted upstream tests are simply not chosen.</lf-note>
-  <lf-note line="85">Checks per-engine representation rather than a hardcoded row count so future scenarios can be added without bumping a constant.</lf-note>
+<lf-diff path="managym/src/agent/decision_surface.rs" lines="88-118">
+  <lf-note line="110">Keeps <code>decision_fingerprint</code> (SHA-256 of revision + serialized <code>DecisionProjection</code>) byte-identical for Snapshot v1 cold replay without keeping dead struct fields.</lf-note>
 </lf-diff>
 
-<p><strong>Shared offline AST guard.</strong> <a href="managym/tests/rules/ledger_guard.rs">ledger_guard.rs</a> extracts the ~120 lines of <code>syn</code>-based witness validation formerly private to <code>cr_examples_ledger.rs</code> so both ledgers share one rule parser, one <code>Status</code> enum, one module discovery pass over <code>tests/rules/mod.rs</code> and <code>cards/tests/*.rs</code>, and one <code>#[ignore = "MTG-&lt;n&gt;: &lt;reason&gt;"]</code> rule:</p>
-
-<lf-diff path="managym/tests/rules/ledger_guard.rs" lines="12-32"></lf-diff>
-
-<lf-diff path="managym/tests/rules/ledger_guard.rs" lines="115-171">
-  <lf-note line="132">A witness may be ignored only with <code>#[ignore = "MTG-&lt;number&gt;: &lt;reason&gt;"]</code>, keeping filed bugs on the test itself rather than duplicating bug state in JSONL.</lf-note>
+<lf-diff path="managym/src/agent/decision_surface.rs" lines="208-268">
+  <lf-note line="210">Verified against the retired compound-offer projection across all 113,837 decisions in the first 500 <code>bench_steps</code> seeds (37,275 bindings) plus multi-defender planeswalker fixtures before deletion.</lf-note>
 </lf-diff>
 
-<p>With the shared helper extracted, <a href="managym/tests/rules/cr_examples_ledger.rs">cr_examples_ledger.rs</a> drops to 51 lines covering only the 278-row CR edition check and per-rule ordinals:</p>
+<p><strong><code>Command</code> drops <code>answers</code> in memory while still rejecting non-empty wire arrays.</strong> <a href="managym/src/decision.rs">decision.rs</a> parses incoming <code>answers</code> through <code>CommandFields</code>, refuses any non-empty array with <code>SemanticError::IllegalCommand</code>, serializes <code>"answers": []</code> for schema v8 compatibility, and wires <code>bind_frame_candidates()</code> straight to <code>object_candidate_bindings()</code>:</p>
 
-<lf-diff path="managym/tests/rules/cr_examples_ledger.rs" lines="39-51"></lf-diff>
+<lf-diff path="managym/src/decision.rs" lines="70-119"></lf-diff>
 
-<p><strong>Priority setups under native trivial-decision skipping.</strong> <code>skip_trivial</code> (the engine's native skipping of single-legal-action decisions) stays on in the new rules witnesses. Two shared helpers in <a href="managym/tests/support/game.rs">support/game.rs</a> keep combat and response priority windows open by placing an untapped Mountain with mana floats enabled (also documented in <a href="managym/AGENTS.md">managym/AGENTS.md</a>), and <a href="managym/tests/support/play.rs">support/play.rs</a> adds <code>flicker_permanent</code> for exile-and-return LKI scenarios:</p>
+<lf-diff path="managym/src/decision.rs" lines="314-330"></lf-diff>
 
-<lf-diff path="managym/tests/support/game.rs" lines="268-284"></lf-diff>
+<p><strong>One stored trace shape after load.</strong> <a href="managym/academy/attempts.py">attempts.py</a> upgrades pre-MTG-734 SQLite rows containing <code>canonical_replay</code> in memory inside <code>load_attempt</code> (tagged for removal in <code>0.4.0</code>). <a href="managym/academy/trace.py">trace.py</a> strips shared trace identity and the duplicated board from each stored decision frame, and <a href="managym/academy/recording.py">recording.py</a> reads decisions and per-seat presentation tracks directly from the trace:</p>
 
-<p><strong>Rule-filed witnesses shared across engines.</strong> One witness can satisfy rows from multiple suites. For example, <a href="managym/tests/rules/cr_303_enchantments.rs">cr_303_enchantments.rs</a> covers both Phase's CR 303.4f sole-host entry and XMage's CR 303.4g no-legal-host graveyard retention in one test, and <a href="managym/tests/fixtures/external_scenarios.jsonl">external_scenarios.jsonl</a> lines 19&ndash;23 show the updated <code>player-must-attack</code> and shared <code>multi-blocking</code> waiting rows beside a <code>tested</code> row:</p>
-
-<lf-diff path="managym/tests/rules/cr_303_enchantments.rs" lines="17-51"></lf-diff>
-
-<lf-diff path="managym/tests/fixtures/external_scenarios.jsonl" lines="19-23">
-  <lf-note line="19">Updated in <code>719712559e</code> from stale <code>attack-costs</code>: HOB 3 (<code>467329fd19</code>) added <code>StaticAbility::AttackTax</code>, leaving only player-level must-attack requirements (<em>Trove of Temptation</em>) unmodeled.</lf-note>
+<lf-diff path="managym/academy/attempts.py" lines="147-178">
+  <lf-note line="147">Tracked by <code>test_compatibility_removal_deadlines</code>; reading never mutates SQLite, and resuming an older game rewrites the row once in the compact shape on its first save.</lf-note>
 </lf-diff>
+
+<lf-diff path="managym/academy/trace.py" lines="355-363"></lf-diff>
+
+<lf-diff path="managym/academy/recording.py" lines="437-486"></lf-diff>
+
+<p><strong>Single-frame <code>/ws/play</code> wire and checkout-only conformance hook.</strong> <a href="managym/academy/server.py">server.py</a> emits only <code>recovery</code> on observations and reconnects, <a href="academy/ui/src/lib/socket.svelte.ts">socket.svelte.ts</a> validates <code>recovery</code> on every <code>observation</code>/<code>game_over</code> and drops the legacy top-level fallback, and <a href="conformance/authority_probe.py">authority_probe.py</a> isolates <code>AuthorityTransition</code> and per-decision checkpoints to a checkout-only subclass overriding <code>GameSession._observe_step</code>:</p>
+
+<lf-diff path="managym/academy/server.py" lines="2539-2556"></lf-diff>
+
+<lf-diff path="academy/ui/src/lib/socket.svelte.ts" lines="155-169"></lf-diff>
+
+<lf-diff path="academy/ui/src/lib/socket.svelte.ts" lines="566-598"></lf-diff>
+
+<p><strong>CI drift gate and ship-review inline fixes.</strong> <a href="tests/academy/test_academy_drift_gates.py">test_academy_drift_gates.py</a> checks HTTP routes, WebSocket request discriminators, and <code>protocol/</code> files without booting a server. Commit <code>95c206753f</code> fixed the last stale <code>update["frame"]</code> read in <a href="tests/semantic/test_elemental_world.py">test_elemental_world.py</a> and Replay's <code>"Finished &middot; You win"</code> wording in <a href="academy/ui/src/routes/replay/+page.svelte">replay/+page.svelte</a>:</p>
+
+<lf-diff path="tests/academy/test_academy_drift_gates.py" lines="88-140">
+  <lf-note line="116">Zero allowlist today: every server route has a non-test UI caller and every UI <code>/api/</code> or <code>/ws/</code> path literal matches a server route.</lf-note>
+</lf-diff>
+
+<lf-diff path="academy/ui/src/routes/replay/+page.svelte" lines="273-278"></lf-diff>
+
+<lf-diff path="tests/semantic/test_elemental_world.py" lines="252-258"></lf-diff>
 
 <h2>3. Key data structures and APIs</h2>
 
 <ul>
-  <li><strong><code>managym/tests/fixtures/external_scenarios.jsonl</code></strong> &mdash; one JSON object per line, sorted by <code>(rule_number(rule), engine, source_file, source_test)</code>:
+  <li><strong>Live <code>/ws/play</code> requests (<a href="managym/academy/play_protocol.py">play_protocol.py</a>, <code>PlayRequest</code>):</strong> 11 discriminated message types &mdash; <code>resume</code>, <code>new_game</code>, <code>rematch</code>, <code>swap_sides</code>, <code>command</code>, <code>decision_group_command</code>, <code>pass_turn</code>, <code>retry_mirror</code>, <code>set_stops</code>, <code>show_analysis</code>, <code>set_open_hands</code>. <code>ActionMessage</code> is removed.</li>
+  <li><strong>Live <code>/ws/play</code> replies (<a href="managym/academy/server.py">server.py</a>, <a href="academy/ui/src/lib/types.ts">types.ts</a>):</strong>
     <ul>
-      <li><code>engine</code>: <code>"forge" | "phase" | "xmage"</code> (lowercase)</li>
-      <li><code>source_file</code>: repository-relative path at the pinned commit (no leading slash, backslashes, or <code>..</code>)</li>
-      <li><code>source_test</code>: verbatim upstream test method/function name (non-empty, no whitespace)</li>
-      <li><code>rule</code>: canonical CR subrule (<code>section &gt;= 100</code>, <code>number &gt; 0</code>, optional single lowercase letter, no leading zeros)</li>
-      <li><code>summary</code>: one-line behavior paraphrase (describes the rule, never the external card name)</li>
-      <li><code>status</code>: tagged union &mdash; <code>{"status":"tested","test":"rules::&lt;mod&gt;::&lt;fn&gt;" | "cards::&lt;set&gt;::&lt;fn&gt;"}</code> or <code>{"status":"needs","needs":["&lt;kebab-slug&gt;", ...]}</code></li>
+      <li><code>observation</code> / <code>game_over</code>: <code>{ type, recovery: RecoveryEnvelope, work, mirror, game, opponent, opponent_label, setup, decision_group, open_hand, mirror_retry, analysis?, auto_passed?, boards? }</code>. The board and offers live solely in <code>recovery.frame</code>.</li>
+      <li><code>command_outcome</code>: <code>status: "accepted"</code> carries <code>update.frame</code>; <code>status: "duplicate" | "rejected"</code> carries <code>recovery</code>.</li>
     </ul>
   </li>
-  <li><strong><code>managym/tests/rules/ledger_guard.rs</code></strong> (test-crate internal API): <code>Status::{Tested, Needs, OutOfScope}</code>, <code>rule_number(&amp;str) -&gt; Option&lt;(u16, u16, Option&lt;u8&gt;)&gt;</code>, <code>registered_modules() -&gt; HashMap&lt;String, TestModule&gt;</code>, <code>valid_summary(&amp;str) -&gt; bool</code>, and <code>Status::validate(&amp;self, &amp;HashMap&lt;String, TestModule&gt;) -&gt; Result&lt;(), String&gt;</code>.</li>
-  <li><strong><code>managym/tests/support/</code></strong> (test-support helpers): <code>game::combat_priority_setup</code>, <code>game::response_priority_setup</code>, and <code>play::flicker_permanent</code>.</li>
-  <li><strong>Unchanged surfaces:</strong> zero changes to <code>managym/src/</code>, <code>managym/state/</code>, <code>managym/cards/</code>, observation schemas, protocol files, <code>manabot/</code>, or Academy.</li>
+  <li><strong>SQLite <code>attempts.trace_json</code> (<a href="managym/academy/trace.py">trace.py</a>, <a href="managym/academy/recording.py">recording.py</a>):</strong>
+    <ul>
+      <li>Top-level: <code>config</code>, <code>events</code>, <code>final_observation</code>, <code>frame_identity</code> (<code>match_id</code>, <code>content_hash</code>, <code>asset_manifest_hash</code>), <code>presentation_tracks: {"0": [...], "1": [...]}</code>, <code>mana_floats</code>, <code>mana_payment</code>, <code>timestamp</code>, <code>end_reason</code>, <code>winner</code>. No <code>canonical_replay</code>.</li>
+      <li>Per event: <code>observation</code> (acting viewer only), <code>revision</code>, <code>decision?: { source, presentation_cursor, command, frame, native_command? }</code> (where <code>frame</code> omits <code>projection</code>, <code>revision</code>, and trace-shared identity fields), <code>opponent_hand?</code> (Watch only). No per-event <code>presentation</code>.</li>
+      <li>Replay position keys: <code>choice:{event_index}</code>, <code>after:{event_index}</code>, <code>latest</code> (plus read-only <code>legacy-choice:{i}</code> for pre-SQLite JSON files).</li>
+      <li><code>RecordedDecision</code> (<a href="academy/ui/src/lib/recording.ts">recording.ts</a>): <code>{ viewer, revision, offer_id, frame }</code>.</li>
+    </ul>
+  </li>
+  <li><strong>Protocol &amp; public API surfaces (unchanged on <code>0.3.x</code>):</strong> <a href="protocol/experience-v1.schema.json">experience-v1.schema.json</a> and <a href="protocol/fixtures/bolt-target.json">bolt-target.json</a> are the sole live schema and fixture. Unused compound-choice definitions in <a href="managym/src/experience.rs">experience.rs</a>, <a href="managym/experience.py">experience.py</a>, and <a href="academy/ui/src/lib/types.ts">types.ts</a> are tagged <code>compatibility: remove in 0.4.0 (experience-v1 compound choice fields)</code>. <code>managym/__init__.pyi</code>, <code>tests/public_api.json</code>, <code>SEMANTIC_DECISION_VERSION = 8</code>, <code>etude.*</code> browser storage keys, <code>X-Etude-Next-Cursor</code>, and the <code>managym.academy.bots</code> entry point (<code>verify_arena</code>) are preserved.</li>
+  <li><strong>Checkout-only conformance seam (<a href="conformance/authority_probe.py">authority_probe.py</a>):</strong> <code>ConformanceGameSession(GameSession)</code> overrides <code>_observe_step(env_before, context)</code> to capture <code>AuthorityTransition</code> records and per-decision <code>checkpoints</code> for frozen parity receipts without keeping clones or transition types in production <code>server.py</code>.</li>
 </ul>
 
 <h2>4. Trade-offs and invariants going forward</h2>
 
 <ul>
-  <li><strong>Engine performance impact (<code>Engine Budget</code>):</strong> This branch modifies only <code>managym/tests/</code>, <code>managym/README.md</code>, <code>managym/AGENTS.md</code>, and <code>.lf/</code> scratch/QA notes. Zero files under <code>managym/src/</code>, <code>managym/state/</code>, or <code>managym/cards/</code> changed, so CI <code>Detect Changes</code> skipped <code>Engine Budget</code>; there is zero hot-path, allocation, or digest impact.</li>
-  <li><strong>Security surface:</strong> No auth, credentials, telemetry, untrusted input, or deployment paths changed. The ledger guard is strictly offline (reads only checked-in test files); upstream provenance verification runs manually via <code>gh api</code>.</li>
-  <li><strong>Settled defaults taken headless (from concept review, reversible before merge):</strong>
+  <li><strong>Engine performance impact (<code>Engine Budget</code>):</strong> Measured by CI <a href="https://github.com/loopflowstudio/manabot/actions/runs/47495899172">run 47495899172</a> on candidate <code>b454d9f480</code> against reference <code data-no-check>142f2748d</code> (GitHub-hosted <code>ubuntu-24.04</code>, Intel Xeon 6975P-C 4 vCPU, release, 10% tolerance) &mdash; <strong>PASS</strong>, zero digest or trajectory changes:
+    <table>
+      <thead><tr><th>Metric</th><th>Reference (<code data-no-check>142f2748d</code>)</th><th>Candidate (<code>b454d9f480</code>)</th><th>Delta</th><th>Result</th></tr></thead>
+      <tbody>
+        <tr><td><code>bench_steps</code> throughput (512 games, 115,897 steps)</td><td>29,986.8 steps/s</td><td>29,608.0 steps/s</td><td>&minus;1.26%</td><td>ok (digest <code>3012881727928954212</code> identical)</td></tr>
+        <tr><td><code>bench_search</code> total (seeds 1&ndash;3)</td><td>72.589 s</td><td>73.396 s</td><td>+1.11%</td><td>ok (all 3 seed digests identical)</td></tr>
+        <tr><td><code>bench_search</code> worst reply</td><td>1.711 s</td><td>1.735 s</td><td>+1.40%</td><td>ok (seed 1: <code>16887867001761502607</code>)</td></tr>
+      </tbody>
+    </table>
+    <em>Hot-path and allocation check:</em> Zero files in engine rules execution, game state, card effects, or search loops changed (<code>managym/src/</code> changes are restricted to deleting unused compound-offer lowering in <code>decision_surface.rs</code>, updating <code>decision.rs</code>, adding <code>0.4.0</code> tags in <code>experience.rs</code>, tightening private visibility in <code>flow/decision_group/combat.rs</code>, and dropping <code>study.rs</code>/<code>canonical_replay.rs</code>). The ~1.1&ndash;1.4% deltas on bit-identical trajectories are ordinary runner variance. Commit <code>95c206753f</code> touches only a Svelte template and a Python test, so engine performance is unchanged from <code>b454d9f480</code>.
+  </li>
+  <li><strong>Security and privacy surface:</strong> No auth, credentials, telemetry, or deployment paths changed. Viewer-safe redaction is preserved: <code>TraceEvent.observation</code> stores only the acting viewer's view (<code>decision_surface_view</code>), closed opponent decklists and unseen hands never enter <code>ExperienceFrame</code> or <code>TraceEvent</code>, and Watch's <code>opponent_hand</code> is served only through <code>Recording.read(..., reveal=True)</code> on Watch or completed Play games. <code>lf security-review</code> is not needed.</li>
+  <li><strong>Settled defaults taken headless (reversible before merge):</strong>
     <ul>
-      <li><em>Statuses <code>tested</code> / <code>needs</code> only; failures live on <code>#[ignore = "MTG-&lt;n&gt;: &lt;reason&gt;"]</code>.</em> Passed over: adding <code>fail</code>, <code>task</code>, and <code>why</code> fields to JSONL rows, which splits bug state across two files and requires editing the ledger on every future bug fix.</li>
-      <li><em>Witnesses filed by rule in <code>cr_NNN_*.rs</code> (or reused from <code>cards::*</code>).</em> Passed over: origin-named <code>external_*.rs</code> modules, which split one rule across two homes and cannot share a witness across engines.</li>
-      <li><em>No <code>mechanic</code> column or 3&times;5 family quota; sorted by rule and summarized by rule section.</em> Keeps one sort order matching <code>cr_examples.jsonl</code> without a closed taxonomy enum.</li>
-      <li><em><code>MTG-&lt;n&gt;</code> bug IDs only.</em> Sync a new Task via <code>lf task sync</code> before committing an ignore; passed over accepting six-hex Loopflow IDs.</li>
-      <li><em>Upstream pins live only as tree links in <code>managym/README.md</code>.</em> No per-row revision column; citations stay valid against the pinned commit.</li>
-      <li><em>Headless ship-review fix (<code>719712559e</code>):</em> replaced <code>attack-costs</code> with <code>player-must-attack</code> on Forge's two <code>PlayerMustAttackTest</code> rows (lines 19&ndash;20) and the README example, because <code>StaticAbility::AttackTax</code> landed in HOB 3 (<code>467329fd19</code>) after pass 1; only the player-level requirement (<em>Trove of Temptation</em>) is still missing.</li>
+      <li><em>Retire single-step Study Retry (<strong>Try another line</strong>) now and widen <strong>Play on from here</strong> in Task <code>d760b6</code>.</em> Practical effect: deletes ~1,100 source lines, removes per-decision <code>env.clone_env()</code> RAM growth in live Play/Watch/resume, and collapses Replay onto one model (<code>Recording</code> + <code>RecordWalker</code>, the deterministic native replay stepper). Cost: watched games, imported games, and opponent decisions have no fork until <code>d760b6</code> lands (narrowing Academy Wave measure 4 for one release).</li>
+      <li><em>Retire unreferenced <code>POST /api/watch</code> alongside the three legacy Trace/Watch read routes.</em> Practical effect: lets the CI route drift gate start with an empty allowlist (UI uses <code>POST /api/watch/setups/{handle}</code>).</li>
+      <li><em>Keep <code>ChoiceStep</code>/<code>CandidateSource</code>/<code>ChoiceAnswer</code> additive in <code>experience-v1.schema.json</code> until <code>0.4.0</code> (tagged) while leaving decision schema v8's empty <code>source</code>/<code>help</code>/<code>choices</code>/<code>answers</code> untagged.</em> Practical effect: keeps <code>0.3.x</code> patch-clean and avoids forcing a <code>decision_fingerprint</code> / Snapshot v1 break at <code>0.4.0</code> unless <code>SEMANTIC_DECISION_VERSION</code> deliberately moves.</li>
+      <li><em>Update <a href=".lf/wave/academy/GOAL.md">GOAL.md</a> "Start from" wording</em> to name <strong>Play on from here</strong>, <strong>See its line</strong>, and saved analyses instead of Study forks and fixture advice (measure 4's heading "Try another line" waits for <code>d760b6</code>).</li>
+      <li><em>Keep legacy Elemental and Allies-Lessons curated packs</em> (actively used by <code>DeckSelector.svelte</code> and release validation; deferred to <code>MTG-388</code>) and keep frozen historical conformance receipts untouched while retiring the un-run <code>conformance/public_commitment_parity.py</code> verifier.</li>
     </ul>
   </li>
-  <li><strong>Invariants that must hold:</strong>
+  <li><strong>Invariants that must hold going forward:</strong>
     <ul>
-      <li><em>One rules authority:</em> the pinned Comprehensive Rules (<code>2026-11-06</code>) and Oracle rulings override an upstream test when they disagree (for example CR 510.1c free combat damage distribution over older blocker-order tests).</li>
-      <li><em>No weakened assertions:</em> fix a localized bug in <code>managym/src/flow/</code> or keep the faithful failing test behind <code>#[ignore = "MTG-&lt;n&gt;: &lt;reason&gt;"]</code>.</li>
-      <li><em>Shared <code>needs</code> vocabulary:</em> reuse slugs across <code>cr_examples.jsonl</code> and <code>external_scenarios.jsonl</code> so one <code>jq</code> query surfaces every unlocked rule.</li>
-      <li><em>Verbatim upstream citations:</em> always copy <code>source_file</code> and <code>source_test</code> from the pinned commit (the offline guard checks format, not remote existence).</li>
+      <li>Every live Academy HTTP route and <code>/ws/play</code> request type has a matching non-test caller in <code>academy/ui/src/</code> (enforced by <code>test_academy_drift_gates.py</code> with zero allowlist).</li>
+      <li>Every <code>protocol/*.schema.json</code> has a non-test production consumer and every <code>protocol/fixtures/*.json</code> has Rust, Python, and TypeScript conformance tests.</li>
+      <li><code>DecisionOption</code> and <code>Command</code> keep their frozen schema v8 JSON keys and <code>Game::object_candidate_bindings()</code> numbering until <code>SEMANTIC_DECISION_VERSION</code> moves.</li>
+      <li><code>skip_trivial</code> (native single-legal-action skipping) remains on across Play, Watch, Replay, and benchmarks; resuming a saved game creates zero Python engine clones.</li>
     </ul>
   </li>
 </ul>
 
 <h2>5. Findings</h2>
 
-<p>Everything left outside PR #771. Headless ship-review fixed the stale <code>attack-costs</code> slug inline in <code>719712559e</code> and left zero new Tasks to file.</p>
+<p>Everything left outside PR #772 after headless ship-review fixed the two small items inline in <code>95c206753f</code> (<code>test_elemental_world.py</code> <code>recovery.frame</code> read and Replay's <code>"Finished &middot; You win"</code> status). Three follow-up Tasks were filed in the <code>academy</code> Wave (saved locally; Linear sync pending via <code>lf task sync &lt;id&gt;</code> because headless <code>mini-heart</code> has no Linear credential).</p>
 
-<lf-component name="decision" id="f1" title="1. Stale draw-replacement slug on two rows of cr_examples.jsonl" recommendation="Drop">
-  <p>CR examples 118.11 (<code>["draw-replacement", "non-mana-cumulative-upkeep"]</code>) and 616.2 (<code>["draw-replacement", "life-gain-replacement"]</code>) in <code>managym/tests/fixtures/cr_examples.jsonl</code> still list <code>draw-replacement</code> even though mandatory <code>ReplacementEffect::DrawInstead</code> landed before this branch's base. Neither row unlocks because both still wait on their other slug; whoever authors cumulative upkeep or life-gain replacement will land on them via the README query. Not worth a Task for a two-word no-op edit.</p>
+<lf-component name="decision" id="f1" title="1. Watched/imported games and opponent decisions have no fork until played_from widens" recommendation="File Task">
+  <p><strong>Filed in <code>academy</code> Wave as Task <code>d760b6</code></strong> (<em>Play on from any recorded decision: watched and imported games, either seat</em>) and named in PR #772's description. Widens <code>played_from</code> to <code>{trace_id, event, seat}</code>, replays both seats from the record, adds a seat and opponent picker at fork setup, enables <strong>Play on from here</strong> at every <code>choice:{i}</code> position, and aligns <code>GOAL.md</code> measure 4's heading.</p>
 </lf-component>
 
-<lf-component name="decision" id="f2" title="2. Pre-existing ignored audits in cr_608_resolution.rs (MTG-227 and MTG-228)" recommendation="Drop">
-  <p>Running <code>cargo nextest run --test rules_tests --run-ignored only</code> surfaces two pre-existing audits in <a href="managym/tests/rules/cr_608_resolution.rs">cr_608_resolution.rs</a> (lines 394 and 428) that are not witnesses in either ledger: <code>audit_deathtouch_does_not_reapply_after_surviving_an_sba_check</code> still fails (already tracked by <code>MTG-227</code>), while <code>audit_earthbend_return_does_not_follow_a_second_zone_change</code> now passes (already tracked by <code>MTG-228</code>). Both have open Tasks, so no new Task is needed; <code>MTG-228</code> can verify and un-ignore the earthbend audit when picked up.</p>
+<lf-component name="decision" id="f2" title="2. Pre-SQLite JSON trace reading is untagged, and recovery names ordinary observations" recommendation="File Task">
+  <p><strong>Filed in <code>academy</code> Wave as Task <code>671270</code></strong> (<em>Tag pre-SQLite JSON trace reading for 0.4.0 and track 0.4.0 Academy wire cleanup</em>). Groups Concept review Finding 3 (tagging <code>load_legacy_trace</code>, <code>*.json</code> listing in <code>trace.py</code>, <code>legacy-choice:{i}</code>, and per-event <code>presentation</code> fallback in <code>recording.py</code> for <code>0.4.0</code> beside <code>_upgrade_trace</code>) with Note 1 (deciding at <code>0.4.0</code> whether to rename <code>recovery</code> on ordinary <code>observation</code>/<code>game_over</code> replies alongside the compound-choice schema removal).</p>
 </lf-component>
 
-<lf-component name="decision" id="f3" title="3. Deferred ledger and guard extras" recommendation="Drop">
-  <p>Deferred during planning and concept review: (a) printing a per-engine pass/fail summary table from the Rust guard (already served by the README <code>jq</code> command), (b) optional per-row <code>rev</code> overrides (unneeded while commits stay pinned in the README), (c) audited-file records with method counts (completeness machinery nobody consumes), and (d) splitting <code>Status</code> to remove <code>OutOfScope</code> from external rows (<code>external_scenarios_ledger.rs:78</code> already panics with a clear message).</p>
+<lf-component name="decision" id="f3" title="3. Open-decklist observations dump the ~55 KB full catalog into definition_names" recommendation="File Task">
+  <p><strong>Filed in <code>academy</code> Wave as Task <code>fe8e76</code></strong> (<em>Narrow open-decklist observation definition_names to cards in the match</em>). Surfaced in QA: whenever <code>observation.opponent.main_counts</code> is present (open-decklist Play, Watch, and <strong>Play on from here</strong> forks), <a href="managym/experience_projection.py">experience_projection.py</a> lines 592&ndash;597 copy <code>names.keys()</code> (the entire catalog manifest, ~55 KB) into every observation, inflating a 9-event fork to 584 KB (pre-existing on <code>main</code> at 1.18 MB). Narrowing to both decks' definitions plus visible objects is patch-compatible and cuts open-decklist trace and wire sizes substantially.</p>
 </lf-component>
 
-<lf-component name="decision" id="f4" title="4. QA depth on witness parity and the live MTG- ignore path" recommendation="Drop">
-  <p>QA verified all 92 upstream test names across 48 pinned files and all 20 cited <code>cards::</code> witnesses, and tested the <code>MTG-</code> ignore path via a mutation check, while re-reading 2 of the 83 witnesses line-by-line against upstream (the other 81 rely on passes 1&ndash;5 and concept reviews) and seeing zero live <code>MTG-</code> ignores because zero runnable scenarios diverged. Normal consequence of zero divergences; no follow-up needed.</p>
+<lf-component name="decision" id="f4" title="4. Decision schema v8 frozen keys and compound-tree object_candidates numbering" recommendation="Drop">
+  <p><code>DecisionOption</code> still serializes empty <code>source</code>/<code>help</code>/<code>choices</code>, <code>Command</code> still serializes empty <code>answers</code>, and <code>object_candidate_bindings()</code> preserves compound-tree numbering so <code>decision_fingerprint</code> and Snapshot v1 cold replay stay intact on <code>SEMANTIC_DECISION_VERSION = 8</code>. Left untagged until <code>SEMANTIC_DECISION_VERSION</code> next moves; file an <code>engine</code> Wave Task now only if you want it queued ahead of a v9 bump.</p>
+  <p><button data-lf='{"kind":"task.create","title":"Drop frozen decision schema v8 fields and compound candidate numbering on SEMANTIC_DECISION_VERSION v9"}'>File engine v9 Task</button></p>
+</lf-component>
+
+<lf-component name="decision" id="f5" title="5. Route drift gate matches paths without HTTP methods, and old ed2. bookmarks open latest" recommendation="Drop">
+  <p>Dropped per concept review and plan: matching HTTP methods out of every browser <code>fetch</code> helper costs more parser than the two GET+POST sibling paths (<code>/api/watch/setups/{handle}</code>, <code>/api/traces/{trace_id}/analyses</code>) are worth, and old <code>ed2.</code> Replay links degrade cleanly to the recording's latest position without crashing.</p>
 </lf-component>
 
 <h2>6. Questions</h2>
 
-<p>Both choices were settled headless to advance to delivery; reply with e.g. <code>1a</code> or <code>2b</code> if you want to reverse either before merge.</p>
+<p>All four choices were settled headless to advance PR #772 to delivery; each remains yours to confirm or reverse before merge (reply e.g. <code>1a 2a 3a 4a</code>).</p>
 
-<div data-choice="q1" data-label="1. Ledger status model and rule-filed witness layout">
-  <p><strong>1.</strong> Keep <code>tested</code>/<code>needs</code> statuses only (with bugs on <code>#[ignore = "MTG-&lt;n&gt;: ..."]</code>) and file witnesses in <code>cr_NNN_*.rs</code> alongside <code>cr_examples.jsonl</code>?</p>
-  <button data-value="1a">1a &mdash; Keep as shipped (headless default; one status model and one home per rule; future bug fixes edit only the test)</button>
-  <button data-value="1b">1b &mdash; Add <code>fail</code>/<code>task</code>/<code>why</code> fields to <code>external_scenarios.jsonl</code> or move mined tests to <code>external_*.rs</code> (cost: follow-up PR and two conventions in <code>tests/rules/</code>)</button>
+<div data-choice="q1" data-label="1. Fork gap on watched/imported games and opponent decisions">
+  <p><strong>1.</strong> Ship the retirement of single-step Study Retry now with the gap stated in PR #772 and tracked in Task <code>d760b6</code>?</p>
+  <button data-value="1a">1a &mdash; Ship now with Task <code>d760b6</code> filed (headless default; keeps ~1,100 lines and per-decision clones deleted)</button>
+  <button data-value="1b">1b &mdash; Hold PR #772 until <code>d760b6</code> widens <strong>Play on from here</strong> to watched/imported games and opponent decisions</button>
 </div>
 
-<div data-choice="q2" data-label="2. Stale slug fix and disposition of f1-f4">
-  <p><strong>2.</strong> Keep the headless fix replacing <code>attack-costs</code> with <code>player-must-attack</code> (<code>719712559e</code>) and drop findings <code>f1</code>&ndash;<code>f4</code> without filing new Tasks?</p>
-  <button data-value="2a">2a &mdash; Keep as shipped (headless default; matches <code>StaticAbility::AttackTax</code> on <code>main</code>; <code>f2</code> is already covered by <code>MTG-227</code>/<code>MTG-228</code>)</button>
-  <button data-value="2b">2b &mdash; File a follow-up <code>coverage</code> Task for <code>f1</code> (<code>cr_examples.jsonl</code> <code>draw-replacement</code>) or un-ignore the passing earthbend audit under <code>MTG-228</code> now</button>
+<div data-choice="q2" data-label="2. Pre-SQLite JSON trace reading (Task 671270)">
+  <p><strong>2.</strong> How should pre-SQLite JSON trace reading (<code>load_legacy_trace</code>, <code>legacy-choice:{i}</code>) be handled?</p>
+  <button data-value="2a">2a &mdash; Keep read-only here and tag/retire for <code>0.4.0</code> in Task <code>671270</code> beside <code>_upgrade_trace</code> (headless default)</button>
+  <button data-value="2b">2b &mdash; Delete pre-SQLite JSON trace reading now</button>
+  <button data-value="2c">2c &mdash; Keep pre-SQLite JSON trace reading indefinitely and close that part of <code>671270</code></button>
+</div>
+
+<div data-choice="q3" data-label="3. Naming of recovery on ordinary /ws/play observations at 0.4.0">
+  <p><strong>3.</strong> At <code>0.4.0</code> (when <code>experience-v1</code> drops the tagged compound-choice types), rename <code>recovery</code> on ordinary <code>observation</code>/<code>game_over</code> replies?</p>
+  <button data-value="3a">3a &mdash; Rename at <code>0.4.0</code> as part of Task <code>671270</code> (headless default)</button>
+  <button data-value="3b">3b &mdash; Keep the released <code>recovery</code> field name permanently</button>
+</div>
+
+<div data-choice="q4" data-label="4. Decision schema v8 frozen empty keys and GOAL.md wording">
+  <p><strong>4.</strong> Keep decision schema v8's empty <code>source</code>/<code>help</code>/<code>choices</code>/<code>answers</code> untagged until <code>SEMANTIC_DECISION_VERSION</code> next moves, and keep <a href=".lf/wave/academy/GOAL.md">GOAL.md</a>'s updated "Start from" wording?</p>
+  <button data-value="4a">4a &mdash; Keep both as shipped (headless default; no forced fingerprint/snapshot break at <code>0.4.0</code>)</button>
+  <button data-value="4b">4b &mdash; Tag the frozen v8 keys for <code>0.4.0</code> (cost: forces <code>decision_fingerprint</code> and Snapshot v1 bump at <code>0.4.0</code>) or revert the <code>GOAL.md</code> edit</button>
 </div>

@@ -1,256 +1,364 @@
-# Mine XMage, Forge and Phase tests for rules scenarios (MTG-754 / 8cfbd7)
+# MTG-734: Retire Academy's superseded Advice, Study-v1, Compound-Offer, and duplicate Trace/WS protocols and gate drift in CI
 
-- **Base revision:** `145eab78b01072ed184797bfd0dc5500199b0e67`
-- **Wave:** `coverage` (Verification slot 2; replaces deleted MTG-591)
-- **External engine pins (checked accessible via `gh api` on 2026-12-04):**
-  - **XMage** (`magefree/mage`): `2fa03deedc0950efa2a41563ea01c86823962524`
-  - **Forge** (`Card-Forge/forge`): `068513f95dba4820cd02d9c7c96581559f364fda`
-  - **Phase** (`phase-rs/phase`): `9afbeabdbb819761a01ea3b4b3267247befe4f8d`
-- **Rules authority:** Wizards Comprehensive Rules effective `2026-11-06` (the
-  edition `cr_examples_ledger.rs` pins) and Oracle rulings. External suites
-  supply scenarios; the Comprehensive Rules decide every expected outcome
-  (for example CR 510.1c free damage distribution supersedes older
-  blocker-order tests).
+Direction: Retire the superseded Advice, Study-v1, single-step Study Retry, `CanonicalReplayV1`, Rust compound-offer lowering, legacy Trace/Watch routes, `/ws/play` 3x wire duplication, legacy WS `action`, and embedded `AuthorityTransition` scaffolding across `managym/`, `academy/ui/`, and `protocol/`, then enforce route, WS, schema, fixture, and compatibility-tag drift gates in CI.
 
-## Done when
+## Publication review
 
-From `.lf/wave/coverage/GOAL.md` ("Play the intended rules", "Keep one exact
-authority") and the brief:
+The browser walkthrough ran against a real Academy server with fresh games and
+games saved before the change. History opened their Replay, **See its line**
+played out a saved analysis, and **Play on from here** opened a new game at the
+same decision. The old unfinished game resumed at its pending decision. SQLite
+rows containing `canonical_replay` upgrade in memory on read and persist the
+compact form on the first save. Pre-SQLite JSON keeps its read-only path.
+Standalone Study and canonical replay payloads leave with their endpoints.
 
-1. `managym/tests/fixtures/external_scenarios.jsonl`, checked by
-   `rules::external_scenarios_ledger::external_scenarios_ledger_is_valid`,
-   records 60–85 **tested** scenarios mined from XMage, Forge and Phase, with
-   every engine represented, started from the mechanics the catalog uses most.
-2. Each tested row names a rules test filed in the `cr_NNN_*.rs` module of its
-   rule and named for rule and behavior, like its neighbours. When managym
-   already tests the scenario, the row names the existing test; several rows
-   may name one test.
-3. Every real divergence found is either fixed here (cheap, localized
-   `managym/src/flow/` fix, no schema/API/catalog churn; listed in the PR body)
-   or filed as a `coverage` Task and kept as a faithful failing test carrying
-   `#[ignore = "MTG-<n>: <reason>"]`. No scenario is weakened to pass.
-4. A wanted scenario blocked by an unmodeled mechanic or unauthored card is a
-   `needs` row with kebab-case slugs. No row means "not chosen"; that is not a
-   claim of coverage.
-5. `managym/README.md` documents the ledger beside the CR example ledger: row
-   schema, pinned revisions as tree links, and the commands below.
+Play observations went from 173,724 to 58,866 UTF-8 bytes in the seeded comparison.
+The paired 152-step game stored 52.58% fewer trace bytes with the same 228 Replay
+positions. Advice, Study Retry and compound-offer lowering served distinct
+roles. The retired compound-offer code projected native choices and the
+grouped-decision compiler continues to validate them.
+
+Protocol v1 Conformance and Academy UI explicitly run the drift and compatibility
+deadline checks. Academy Integration collects the drift checks with its existing
+Academy tests. Route matching compares URL paths in both directions, request
+matching compares the WebSocket discriminators, schemas require a production
+consumer, and fixtures require conformance tests in Rust, Python and TypeScript.
+The Experience v1 schema, the shared `bolt-target.json` fixture and frozen
+conformance receipts match the current `main` base.
+
+The retirement removes forks from watched and imported games and opponent
+decisions. A played game's own deliberate decisions still offer
+**Play on from here**. The delivery plan records the wider fork as a follow-up.
+
+## Decisions made for review
+
+Headless kickoff committed to one design across the open decisions; each choice is reversible and flagged for `ship-review`:
+
+1. **Retire single-step Study Retry ("Try another line", `study_branch.py`) alongside Study-v1 Evidence.**
+   - *Why:* **Play on from here** (`new_game {"played_from": {"trace_id", "event"}}`) and **See its line** (`POST /api/traces/{id}/analyses/{analysis}/line`) already deliver multi-step forks from SQLite via `RecordWalker` without holding `env.clone_env()` roots in server RAM. Keeping single-step Study Retry would force retaining `study_branch.py`, `StudyPanel.svelte`, `study.svelte.ts`, `self._study_roots` (per-decision `env.clone_env()` on every live Play/Watch game and every `resume()`), 3 `/api/traces/{id}/decisions/*` + `/api/study-attempts/*` endpoints, and most of `replay_index.py`/`replay-index.ts`. Retiring it deletes ~1,100 additional net source lines and collapses Replay onto one model (`Recording` + `RecordWalker`).
+   - *Passed over:* Keeping single-step Study Retry for Watch (bot-vs-bot games currently lack a "Play on from here" button; if Watch forks are wanted later, they belong on `played_from` + `RecordWalker`, not volatile RAM roots).
+   - *Cost, stated plainly (concept review finding 1):* Study Retry is the only fork that works on a **watched or imported game** or on the **opponent's decision**; it works whenever the game is still in server memory (only "Reveal plans" always refuses, because production has no evidence provider). After this Task, watched games and opponent decisions have **no fork** until `played_from` widens. The PR message says so. The widening ("Play on from any recorded decision": `played_from {trace_id, event, seat}`, `_play_recorded_prefix` replaying both seats from the record, opponent chosen at the fork) is a separate `academy`-wave Task filed with this delivery.
+   - **Needs a person (ship-review):** this narrows Wave measure 4 for a release. Headless run took the review's recommendation (retire now, file the Task). Alternative: hold Pass 2's Study Retry deletion until the wider fork lands — passed over because it keeps ~1,100 lines, per-decision clones and the second replay model, and blocks Pass 3.
+2. **Retire unreferenced `POST /api/watch` alongside the 3 legacy Trace/Watch read routes.**
+   - *Why:* Audit of all 34 HTTP routes in `managym/academy/server.py` found `POST /api/watch` has zero callers in `academy/ui/src/` (UI uses `POST /api/watch/setups/{handle}` and `GET /api/watch/setups/{handle}` via `watch-start.svelte.ts:34`; only `e2e/input-recovery.spec.ts` and `tests/academy/test_game_memory.py` hit `POST /api/watch`). Retiring `POST /api/watch` (while keeping internal `watch.create_watch()` called by `start_setup`) lets the CI route-reachability gate start with an **empty** allowlist.
+   - *Passed over:* Allowlisting `POST /api/watch` as test-only.
+3. **Keep `ChoiceStep` / `CandidateSource` / `ChoiceAnswer` additive in `protocol/experience-v1.schema.json` (`experience.rs`, `experience.py`, `types.ts`) until `0.4.0`, while deleting all ~1,850L of compound-offer lowering and duplicate types in `managym/src/agent/decision_surface.rs` now.**
+   - *Why:* `decision_surface.rs` defines its own separate copies of `ChoiceStep`/`CandidateSource`/`ChoiceAnswer` and is completely independent of `experience.rs`. Meanwhile `protocol/experience-v1.schema.json` is packaged in `0.3.x` release wheels, hashed into `manabot/infra/provenance.py:experience_protocol_sha256`, and `InteractionOffer.choices: []` / `Command.answers: []` are required keys under `#[serde(deny_unknown_fields)]` on `bolt-target.json` and `manabot/sim/frames.py:frame_hash`. Tagging the unused `experience.rs` / `experience.py` / `types.ts` compound-choice definitions with `# compatibility: remove in 0.4.0 (experience-v1 compound choice fields)` keeps `0.3.x` patch-clean while guaranteeing automatic CI enforcement at `0.4.0` via `tests/infra/test_release.py::test_compatibility_removal_deadlines`.
+   - *Passed over:* Mutating `protocol/experience-v1.schema.json` mid-`0.3.x` (breaking schema-level `$defs` for external v1 consumers).
+   - *Distinct from the frozen decision keys (concept review finding 5, question 3a):* `DecisionOption`'s always-empty `"source": null`, `"help": null`, `"choices": []`, `Command.answers`, and the `object_candidates` numbering feed `decision_fingerprint` and snapshots. They stay as **untagged frozen spellings of decision schema version 8** until `SEMANTIC_DECISION_VERSION` next moves; a 0.4.0 tag would force a fingerprint/snapshot break at that release. Ship-review may choose 3b (tag for 0.4.0).
+4. **Exclude sunsetting legacy Elemental / Allies-Lessons curated packs (`managym/academy/packs/{elemental-world,tla-gw-allies-jeong-vs-ur-lessons}`).**
+   - *Why:* Both manifests are actively imported by `academy/ui/src/lib/components/DeckSelector.svelte`, `decks.ts`, `curated-pack.ts`, `scripts/release/validate.py:38`, and `e2e/{elemental-world,deck-browser,configured-launch}.spec.ts`. Their retirement depends on `MTG-388`'s setup/matchup picker work.
+   - *Passed over:* Ripping out live deck-selector packs without `MTG-388`'s replacement default.
+5. **Delete `protocol/fixtures/advice-belief-conditioned-v1.json` with the other 3 Advice fixtures and retire un-run historical `conformance/public_commitment_parity.py`? Keep frozen receipts untouched.**
+   - *Finding:* `conformance/public_commitment_parity.py:540` hashes `protocol/fixtures/advice-belief-conditioned-v1.json` (`INT12_FIXTURE_SHA256`), and also imports `CanonicalReplayV1` and reads `session.authority_transitions`. It has **no test in `tests/`** and is **not run in CI** (`conformance/README.md:59` notes earlier public-commitment evidence remains bound to the revision that recorded it).
+   - *Choice:* Delete all 4 `protocol/fixtures/advice-*.json` files plus `conformance/public_commitment_parity.py` and `scripts/verify-public-commitment-parity` (keeping the frozen historical JSON receipts under `conformance/public-commitment-parity-w17-{v1,v2}/` untouched).
+   - *Passed over:* Keeping a dead 940-line Advice fixture and broken non-CI script alive solely for a historical revision's verifier.
+
+## User-visible outcome
+
+- **Academy researchers and players** keep Play, Watch, Replay, Review analysis + **See its line**, **Play on from here**, History resume, Arena/game-file import, Search, Open hands, Swap sides, grouped decisions and trained-checkpoint loading, with **faster live play** (~65% smaller `/ws/play` observation frames), **half the SQLite trace storage** (>50% smaller `attempts.trace_json`), and **zero per-decision `env.clone_env()` RAM accumulation** in long games. They lose single-step **Try another line** (Study Retry) and the "Reveal plans" panel (which always refused in production). Until the follow-up widens **Play on from here**, watched/imported games and the opponent's decisions cannot be forked (decision 1).
+- **Engine and Academy contributors** work against one decision-surface projection (`Game::decision_surface()`), one grouped-decision compiler (`flow/decision_group/`), one replay model (`Recording` + `RecordWalker`), one frame per `/ws/play` message (`recovery.frame` on observation/game_over/refusals, `update.frame` on accepted commands — both experience-v1 types), and one protocol schema (`protocol/experience-v1.schema.json`).
+- **PR authors and CI** get an automatic drift gate (`tests/academy/test_academy_drift_gates.py`) that fails any PR where the UI's calls and the server's surface differ: an HTTP route with no UI caller or a UI path with no route, a `/ws/play` message type the UI never sends, or a `protocol/` schema/fixture with no consumer. Undated compatibility tags stay covered by the existing `tests/infra/test_release.py::test_compatibility_removal_deadlines`.
 
 ## Acceptance check
 
+Run end-to-end across Rust, Python, TypeScript, release smoke, and the new CI drift gate:
+
 ```bash
-CARGO_BUILD_JOBS=2 cargo nextest run --manifest-path managym/Cargo.toml \
-  --test rules_tests --test-threads 2
-jq -r '[(.rule|split(".")[0]), .engine, .status] | @tsv' \
-  managym/tests/fixtures/external_scenarios.jsonl | sort | uniq -c
-git grep -n 'ignore = "MTG-' -- managym/tests/rules
-CARGO_BUILD_JOBS=2 cargo nextest run --manifest-path managym/Cargo.toml \
-  --test rules_tests --run-ignored only --test-threads 2
+# 1. Rust debug suite for decision surface, experience protocol, and snapshot/rules consumers
+(cd managym && CARGO_BUILD_JOBS=2 cargo nextest run --profile ci --ignore-default-filter --test-threads 2 \
+  -E 'binary(experience_protocol_tests) | binary(rules_tests) | binary(conformance_tests) | binary(interchangeable)')
+
+# 2. Rebuild and atomically install native extension, then verify public API & Python contracts
+uv run --no-sync python scripts/public_api.py check
+uv run --no-sync python -m pytest \
+  tests/academy/test_academy_drift_gates.py \
+  tests/academy/test_experience_protocol.py \
+  tests/academy/test_authored_match_authority.py \
+  tests/academy/test_authored_match_parity.py \
+  tests/academy/test_learn_evidence.py \
+  tests/academy/test_loyalty.py \
+  tests/academy/test_server.py \
+  tests/academy/test_watch.py \
+  tests/academy/test_played_replay.py \
+  tests/academy/test_played_analysis.py \
+  tests/academy/test_played_on.py \
+  tests/academy/test_resume.py \
+  tests/academy/test_swap_sides.py \
+  tests/env/test_decision_group.py \
+  tests/env/test_game_snapshot.py \
+  tests/infra/test_ci_selection.py \
+  tests/infra/test_release.py -q
+
+# 3. Frontend typecheck, unit tests, static build, and Playwright suites
+npm --prefix academy/ui test
+npm --prefix academy/ui run check
+ACADEMY_STATIC_BUILD=1 npm --prefix academy/ui run build
+npm --prefix academy/ui run test:e2e:release
+npm --prefix academy/ui run test:e2e:launch
+npm --prefix academy/ui run test:e2e:policy
+npm --prefix academy/ui run test:e2e:search
 ```
 
-- `rules_tests` passes whole (`0 failed`), including both ledger guards.
-- Every engine has tested rows; the PR body reports counts by rule section in
-  catalog-frequency order.
-- Each `MTG-` ignore names a filed `coverage` Task and fails under
-  `--run-ignored only` for the stated reason.
-- `uv run --no-sync python scripts/verify_plan.py run` and
-  `cargo fmt --manifest-path managym/Cargo.toml --all -- --check` pass.
+Expected result:
+- Every command exits 0.
+- `tests/academy/test_academy_drift_gates.py` reports 24/24 HTTP routes with a UI caller and every UI path literal with a route, 11/11 `/ws/play` inbound message types sent by `academy/ui/src/`, and 1/1 schema (`protocol/experience-v1.schema.json`) + 1/1 fixture (`protocol/fixtures/bolt-target.json`) consumed.
+- Net diff removes >= 7,500 source lines (Rust + Python + TS) and >= 75,000 schema/fixture lines.
+- Measured `/ws/play` `observation` payload shrinks by >= 60% and seeded complete-game SQLite `trace_json` shrinks by >= 50%.
 
-## Ledger
+## Demo
 
-One JSON object per line, sorted by `(rule, engine, source_file,
-source_test)` with numeric rule order (`rule_number`).
+1. Run `uv run --no-sync python -m pytest tests/academy/test_academy_drift_gates.py -v` — shows every live Academy HTTP route, `/ws/play` message type, protocol schema, and fixture verified with zero dead surfaces.
+2. Run a headless measurement snippet comparing a seeded UR-vs-GW game's `/ws/play` `observation` JSON bytes (single `recovery.frame` vs previous 3x `data`+`frame`+`recovery.frame`) and SQLite `attempts.trace_json` bytes (single `TraceEvent.observation` + slim `decision` + `presentation_tracks` vs previous `events`+`canonical_replay`).
+3. Run `./scripts/play` (or `ACADEMY_STATIC_BUILD=1 npm --prefix academy/ui run build` + `academy_smoke.py` + `academy_replay_smoke.py`): play a game, open **History** (`/games`), inspect Replay + Review analysis (**See its line**), and click **Play on from here** to fork into a fresh game.
 
-```json
-{"engine":"xmage","source_file":"Mage.Tests/src/test/java/org/mage/test/combat/FirstStrikeTest.java","source_test":"firstStrikeLostMidCombat","rule":"702.7c","status":"tested","test":"rules::cr_702_keywords::cr_702_7c_losing_first_strike_after_first_damage_step_skips_regular_damage","summary":"A creature that loses first strike after dealing first-strike damage deals no regular combat damage."}
-{"engine":"forge","source_file":"forge-gui-desktop/src/test/java/forge/gamesimulationtests/priority/CastDuringResolutionPriorityTest.java","source_test":"<method name copied from the fetched file>","rule":"608.2g","status":"needs","needs":["storm"],"summary":"Storm copies placed during resolution still hand priority to the active player first."}
-```
+## Source of truth
 
-- `engine` ∈ `xmage | forge | phase`; `(engine, source_file, source_test)`
-  unique. Copy `source_test` from the fetched file at the pin, never from
-  memory (the guard cannot check it offline).
-- `status`: `tested { test }` or `needs { needs }`, the CR ledger's enum
-  minus `out-of-scope`. Known bugs live only on the test's `#[ignore]`.
-- `summary` describes the rule behavior, not the external card, so a
-  scenario-local stand-in never reads as coverage of that card.
-- Pins live only in the README section, as links to each tree at the commit.
+- **Engine decision surface (`managym/src/agent/decision_surface.rs`, `managym/src/decision.rs`):** `Game::decision_surface()` produces action-aligned `DecisionProjection` (hashed into `decision_fingerprint()`). `Game::object_candidate_bindings()` directly produces `(offer_id, role, candidate_id, ObjectId)` bindings for `Game::bind_frame_candidates()` without constructing compound `ChoiceStep` trees.
+- **Grouped human input (`managym/src/flow/decision_group/`):** Sole grouped-decision compiler (`decision_group_command`), completely decoupled from `decision_surface.rs` compound lowering (imports only `DecisionVerb`).
+- **Live `/ws/play` wire envelope (`managym/academy/server.py`, `managym/academy/play_protocol.py`):** `RecoveryEnvelope` (`msg["recovery"]`) carries the frame on `observation` and `game_over` replies (`msg["recovery"]["frame"]`; the released name `recovery` stays even though it now names the ordinary observation); `command_outcome` continues to carry `update.frame` on accepted commands and `recovery` on duplicate/rejected commands. The `PlayRequest` union supplies the 11 live inbound message types.
+- **Persisted trace & replay (`managym/academy/trace.py`, `attempts.py`, `recording.py`, `managym/replay.py`):**
+  - One load-time upgrade in `attempts.py` turns an older row (`canonical_replay` present) into the new shape in memory, tagged `# compatibility: remove in 0.4.0 (legacy canonical replay records)`. `Recording` and `GameSession.resume()` read only the new shape. Reading never rewrites the row; the first save after resuming an older game rewrites the whole row once in the new shape, then appends as usual. Legacy JSON traces (no decisions) keep their read-only path.
+  - SQLite `attempts.trace_json` stores `events` (each with `observation` once and, for deliberate steps, slim `decision` metadata *without* duplicating `projection` or chosen `offer`) plus top-level `presentation_tracks: {"0": [...], "1": [...]}` (incrementally encoded via `append_json.py`, dropping per-event `TraceEvent.presentation` writes and the `canonical_replay` blob).
+  - `Recording` (`recording.py`) + `ReplayedViews` (`RecordWalker`) is the sole replay/review/watch reader, serving `/api/traces/{id}/recording` and `/api/traces/{id}/positions/{key}` with deterministic keys `choice:{i}`, `after:{i}`, and `latest`.
+  - `Recording.read()` reassembles `position["decision"]["frame"]` from `event["decision"]` + `projection = event["observation"]` + trace-level metadata (`match_id`, `deck_names`, `asset_pack`), exposing a compact `RecordedDecision` (`viewer`, `revision`, `offer_id`, `frame`) to `academy/ui/src/lib/recording.ts`.
+- **Protocol schema (`protocol/experience-v1.schema.json`):** Sole live schema, derived from `managym/src/experience.rs` and verified across Rust, Python, and TypeScript via `protocol/fixtures/bolt-target.json`.
 
-## Shared mechanisms
+## Affected surfaces and consumers
 
-- **One ledger-guard helper** (`managym/tests/rules/ledger_guard.rs` or
-  similar, not a duplicate basename): `rule_number`, `text_attribute`,
-  `is_bug_reason`, `unconditional`, `registered_modules`, `referenced_test`,
-  the slug check and the shared `Status` enum move out of
-  `cr_examples_ledger.rs` (~120 of its 207 lines). Each guard keeps only its
-  row type, ordering and count checks. The bug-ID grammar stays `MTG-<n>`;
-  run `lf task sync` before committing an ignore that cites a new Task.
-- **Rules tests by rule:** existing modules (`cr_510_combat_damage.rs`,
-  `cr_702_keywords.rs`, `cr_603_triggers.rs`, `cr_704_sba.rs`,
-  `cr_613_continuous_effects.rs`, `cr_614_replacement.rs`, `cr_601_casting.rs`
-  …). Add a `cr_NNN_*.rs` module only for a section with none (for example
-  707 copying, 115 targets), mounted in `rules/mod.rs`. 615–616 go in
-  `cr_614_replacement.rs`.
-- **Before writing a test, read the module where it would live**; point the
-  row at an existing test when it already covers the scenario.
-- **Stand-ins:** use the catalog card when it exists (Doubling Season, Clone);
-  otherwise scenario-local mutations as `cr_614_replacement.rs` does. No
-  `managym/cards/src/` additions, no state/schema/observation changes.
-- **Cheap-fix bar:** localized single-owner `managym/src/flow/` fix (~≤100
-  LOC), no `managym-state`, schema, API or catalog change; otherwise file a
-  `coverage` Task (`lf task create --wave coverage`). If a fix moves curated
-  outcomes, check `bench_steps`/`bench_search` digests via
-  `scripts/engine_budget.py`.
+### Rust (`managym/`)
+- `managym/src/agent/decision_surface.rs` (2,585L -> ~480L): retain `DecisionOptionId`, `DecisionBinding`, `PromptKind`, `DecisionVerb` (drop unused compound-only variants `DeclareAttackers`, `DeclareBlockers`, `PayWaterbend` after verifying no external match), `PublicCommitment`, `DecisionOption`, `DecisionProjection`, `DecisionSubmission`, `AtomicCommand::SearchAction`, `InternalOffer::SearchAction`, `DecisionSurface`, live `DecisionSurfaceError` variants, `Game::decision_surface()`, `Game::apply_offer_submission()`, `Game::apply_atomic_command()`, `apply_search_action()`, and add direct `Game::object_candidate_bindings()`.
+  - **Fingerprint invariant (`managym/src/decision.rs:195-202`):** `DecisionOption` must serialize `"source": null`, `"help": null`, `"choices": []` byte-identically so `decision_fingerprint()` (pinned by `tests/academy/test_loyalty.py:159` and Snapshot v1 cold replay) does not move. Write them from one hand-written `Serialize` impl for `DecisionOption` (no fields for them), commented as frozen spellings of decision schema version 8; untagged (decision 3).
+  - **Exact `Game::object_candidate_bindings()` semantics (`decision.rs:273-291`):**
+    - Only `ActionSpaceKind::Priority` and `ActionSpaceKind::DeclareAttacker` emit bindings; all other 12 kinds and any error return `Vec::new()`.
+    - *Priority:* compact `offer_id` counter incremented only on `Action::PassPriority` and qualifying `Action::CastSpell` (`SpellProfile::Front`, single `TargetRequirement` with `is_any_target()`, `min == 1`, `max == 1`, `optional_cost().is_none()`). For each qualifying cast, deduplicate via `deduplicate_interchangeable_targets(legal_spell_targets(...))`, validate `state.live(*object)` and every target's render ref, advance `candidate_id` on every legal target, emit `(offer_id, role = 1, candidate_id, permanent_object)` only for `Target::Permanent`.
+    - *DeclareAttacker:* guard `attacker_declaration_is_constrained()` and `current_attacker_declaration()`. Collect `defenders = declaration_targets(player)`.
+      - `defenders.len() <= 1`: partition `declaration_order` via `partition_interchangeable_permanents`, split `(singletons, multi_classes)` preserving order. `offer_id = 0`; if `!singletons.is_empty()`, `role = 1` emits `(0, 1, idx, object_ref)` for each singleton; then each `multi_class` gets next 1-based `role` and emits `(0, role, count - 1, class_objects[count - 1])` for `count in 1..=class.len()`.
+      - `defenders.len() > 1`: `offer_id = 0`, `role = attacker_idx as u16` (0-based), partition defender permanents with `partition_interchangeable_permanents`, symmetry-cap `limit = class.len().min(attacker_idx + 1)` skipping over-cap without incrementing `candidate_id`, increment `candidate_id` on `AttackTarget::Player`, emit `(0, role, candidate_id, defender_object)` on `AttackTarget::Permanent`.
+- `managym/src/decision.rs`: drop the `Command.answers` field; deserialization still accepts the `answers` key and refuses a non-empty value with `SemanticError::IllegalCommand("offer received unexpected answers")` (frozen spelling, untagged); update `bind_frame_candidates()` to call `self.object_candidate_bindings()`.
+- `managym/src/flow/decision_group/mod.rs`: tighten `AttackPlanNormalizer`/`BlockPlanNormalizer` visibility once `decision_surface.rs` no longer imports them.
+- `managym/src/lib.rs`: remove `pub mod canonical_replay;` and `pub mod study;`.
+- `managym/src/experience.rs`: tag unused `ChoiceStep` / `CandidateSource` / `ChoiceAnswer` / `Candidate` / `CandidateValue` with `// compatibility: remove in 0.4.0 (experience-v1 compound choice fields)`.
+- `managym/__init__.pyi`, `managym/format.pyi`, `tests/public_api.json`: **zero changes** (`managym.DecisionSurface` and `Env.decision_surface()` remain untouched on `0.3.x`).
 
-## Catalog mechanic frequency (base `145eab78b0`, all 148 files in `managym/cards/src/`)
+### Python (`managym/academy/`, `manabot/`, `conformance/`, `scripts/`)
+- `managym/academy/server.py` (~5,271L -> ~3,700L):
+  - Remove 11 HTTP routes (`GET/POST /api/advice`, `POST /api/study-attempts/{id}/{reveal,preview,return}`, `GET /api/traces/{id}/decisions`, `GET /api/traces/{id}/decisions/{address}`, `POST /api/traces/{id}/decisions/{address}/retry`, `GET /api/traces/{id}`, `GET /api/watch/{id}/decisions/{ordinal}`, `POST /api/watch`).
+  - Remove `Advice*`, `study_runtime`, `study_branch`, `replay_index` imports; remove `StudyAttempt`, `_study_roots`, `_study_provider`, `_study_attempts`, `fork_study`/`retry_study`/`reveal_study`/`preview_study_plan`/`return_from_study`, `hero_action`, `PublishedPrompt`, `AuthorityTransition`, `_definition_ids_by_object`, `_semantic_event_payload`, `_encountered_definition_ids`, `capture_authority_evidence`, `authority_transitions`, `authority_fallback_counters`, `historical_evidence_provider`, `allow_fixture_study_evidence`.
+  - Keep `PendingCanonicalDecision` (rename to `PendingDecision`) and its single current-decision `root` — still used by live `hero_decision_group`, `payment-preview`, and `decision-group-preview`.
+  - Slim `_wire_message` and `_cache_recovery` to emit only `type`, `recovery`, plus live extras (`analysis`, `auto_passed`, `boards`, `mirror_retry`) and `_reply()` fields (`work`, `mirror`, `game`, `opponent`, `opponent_label`, `setup`, `decision_group`, `open_hand`).
+  - Persist `TraceEvent.decision` + top-level `presentation_tracks` (via `append_json.py`), stop writing `"canonical_replay"` and per-event `TraceEvent.presentation`. `resume()` reads only the new shape (the `attempts.py` load upgrade handles older rows) and clones no per-decision roots.
+  - Expose one no-op hook `_observe_step(env_before, step)` on `GameSession`, receiving the engine before the step and the committed step, overridden only by `conformance/authority_probe.py` (which then owns both `AuthorityTransition` and the per-decision clones).
+- `managym/academy/play_protocol.py`: delete `ActionMessage`.
+- `managym/academy/trace.py`: add optional `decision: dict[str, Any] | None = None` on `TraceEvent` and `presentation_tracks: dict[str, list[dict[str, Any]]] | None = None` on `Trace`; drop `canonical_replay` write path; keep `prepare_trace_payload` only if needed or remove if zero non-test callers (audit shows zero production callers after deleting `GET /api/traces/{id}` — check `attempts.py`/`recording.py` and delete if unused).
+- `managym/academy/recording.py`: remove `replay_index` imports, `study_sources`, and `study_source()`; read decisions from `event["decision"]` + `presentation_tracks` only (older rows arrive upgraded from `attempts.py`) plus the existing legacy JSON path; emit `choice:{i}` keys and compact `RecordedDecision` dicts.
+- `managym/academy/watch.py`: delete `inspect_watch()` and `replay_index` import; keep `create_watch` (called by `start_setup`), `step_watch`, `import_game`, `import_record`.
+- `managym/academy/opponent.py`: remove `from . import advice` and `"advice_available"`.
+- `managym/academy/extensions.py` + `manabot/sim/table_bots.py` + `managym/bots.py`: remove `CheckpointRegistration`, `BotExtension.checkpoint_registration`, `TrainingBots.checkpoint_registration`, and `BotArtifactError`; preserve `BotExtension.verify_arena` and the `managym.academy.bots` entry point.
+- `conformance/authority_probe.py` (new, checkout-only): `ConformanceGameSession(GameSession)` capturing `AuthorityTransition` and per-decision `checkpoints` for `conformance/authored_match_receipt.py`, `conformance/authored_match_parity.py`, and `conformance/learn_lesson_evidence.py`, keeping all frozen receipts under `conformance/` byte-identical.
+- `scripts/release/academy_smoke.py`: read `payload["recovery"]["frame"]` (lines 138, 154) and verify `GET /api/traces/{trace_id}/recording` + first `choice:` position via `/api/traces/{trace_id}/positions/{key}` (line 182).
+- `scripts/release/academy_replay_smoke.py`: read `GET /api/traces/{trace_id}/recording` and `GET /api/traces/{trace_id}/positions/{first_choice_key}` (line 54).
 
-| Rank | Family | Usage | Rule sections |
-|---|---|---|---|
-| 1 | Combat & keywords | 939 keyword uses + BlockRestriction 14, CombatRule 9, Protection 5 | 506–511, 702 |
-| 2 | Triggers, LKI, SBAs, priority | 776 `TriggerCondition` uses | 117, 603, 608, 704 |
-| 3 | Continuous effects, layers, copy, attachments | 616 `Modification` + 443 `StaticAbility` + EntersAsCopy 9 | 613, 301/303, 707 |
-| 4 | Casting, costs, targeting, modes, ward, permissions | TargetClause 210, Modal 64, AdditionalCost 52, OptionalPayment 41, cost changes 37, PlayPermission 34, Ward 25 | 115, 601–602, 700.2 |
-| 5 | Replacements & simultaneous entry | 104 `ReplacementEffect` uses | 614–616 |
+### Frontend (`academy/ui/src/`)
+- `academy/ui/src/lib/socket.svelte.ts`: require `message.recovery` on `observation`/`game_over`; delete dead legacy fallback branch (`lines 590-605`).
+- `academy/ui/src/lib/types.ts`: remove `data`, `actions`, `winner`, `frame`, `action_space`, `stops`, `deck_names`, `asset_pack`, `log` from `ServerMessage` (`observation`/`game_over`), require `recovery: RecoveryEnvelope`; remove `| { type: 'action'; index: number }` from `ClientMessage`; remove unused `advice_available`, `Trace`, `TraceEvent`; tag `ChoiceStep`/`CandidateSource`/`ChoiceAnswer` for `0.4.0`.
+- `academy/ui/src/lib/recording.ts`: define compact `RecordedDecision` (`viewer`, `revision`, `offer_id`, `frame`), remove `replay-index` import and `can_study`.
+- `academy/ui/src/routes/replay/+page.svelte`: remove `StudyPanel`, `studyStore`, `openStudyDecision`, `retryStudyOffer`, `revealStudy`, `previewStudyPlan`, `returnToScore`, and **Try another line** button; keep Replay, Watch, Review analysis, **See its line**, and **Play on from here**.
+- `academy/ui/src/lib/board/Board.svelte`: narrow `interaction: 'play' | 'read-only'` (keep unrelated `walkPace = 'study' | 'quick' | 'off'` intact).
+- `academy/ui/src/lib/projection.ts`: delete if zero remaining callers after `replay-index.ts` and `study-protocol.ts` are removed (verify at Pass 2).
+- `academy/ui/package.json`: remove `test:e2e:study` script.
 
-## Passes (in catalog-frequency order)
+### CI & Docs
+- `tests/academy/test_academy_drift_gates.py` (new): fast (<0.2s) AST + filesystem drift gate. Rule: the UI's calls and the server's surface are the same set. Three checks, no allowlist (add one only when a route first needs it), no hand-kept list of retired names, no compatibility-tag check (`test_compatibility_removal_deadlines` already covers the repo):
+  1. **HTTP routes, both directions:** turn each `@app.{get,post,put,delete,patch,websocket}(...)` path in `managym/academy/server.py` into a pattern and each UI path literal/template in non-test `academy/ui/src/` into a pattern (`${…}` → segment wildcard); require every route to have a caller and every UI path to have a route. Must handle the shared template caller of `payment-preview` and `decision-group-preview` (plain string search fails there).
+  2. **WS inbound message types:** the `PlayRequest` discriminators in `play_protocol.py` match the types sent by non-test `academy/ui/src/`.
+  3. **Protocol files:** every `protocol/*.schema.json` is referenced by non-test production code (`managym/`, `manabot/`, `academy/ui/src/`, `scripts/release/`); every `protocol/fixtures/*.json` is consumed by Rust + Python + TS conformance tests.
+- `.github/workflows/ci.yml`: run `tests/academy/test_academy_drift_gates.py` in `protocol-v1` and `frontend` jobs (in addition to automatic collection in `academy-integration`).
+- `.github/workflows/academy-integration.yml`: remove deleted `test_replay_index.py`, `test_study_branch.py`, `test_study_runtime.py` from `contracts` and `play --ignore` lists.
+- `tests/infra/test_ci_selection.py`: replace deleted path examples (`study_runtime.py`, `export_study_index.rs`) with live equivalents (`recording.py`, `bench_footprint.rs` or `export_experience_protocol.rs`).
+- Update `protocol/README.md`, `managym/academy/README.md` (drop "History resume rebuilds Study roots" with the feature), `docs/development.md`, `AGENTS.md` (preserving guide byte limits and `tests/infra/test_context_docs.py`).
+- `.lf/wave/academy/GOAL.md`: rewrite "Start from … Study forks, and fixture advice" to name **Play on from here**, **See its line** and saved analyses (question 2a; flagged for ship-review).
 
-Each pass: fetch the listed files at the pin, choose scenarios, check the
-target module for existing coverage, write tests or rows, triage divergences
-(fix cheap / file Task + ignore), run `rules_tests`. Targets count tested rows.
+## Absent and error states
 
-1. **Shared guard and combat complete** in `9415321ffc`. 18 tested rows (XMage 12, Forge 5, Phase 1), five needs, seven new tests and no engine divergences among the tested scenarios.
-2. **Triggers, LKI, SBAs and priority complete** in `4b564176e1`. 18 tested rows (Forge 7, XMage 6, Phase 5), two needs for casting during a library search in untap, ten new tests and five reused card tests. The tested scenarios exposed no engine divergences.
-3. **Layers, copying and attachments complete** in `9e1b410cd2`. 16 tested rows (XMage 9, Phase 6, Forge 1), ten new rules tests and three reused card tests. The ledger now has 52 tested rows. All selected scenarios matched the Comprehensive Rules.
-4. **Casting, costs and targeting complete** in `2ae3fafadc`. 16 tested rows (XMage 7, Phase 6, Forge 3), seven new rules tests and four reused card tests. The ledger now has 68 tested rows. All selected scenarios matched the Comprehensive Rules.
-5. **Replacements and simultaneous entry complete** in `f35474320d`. Added 15 tested rows (XMage 9, Forge 3, Phase 3) and two needs, backed by eight new rules tests and five reused card witnesses. The selected scenarios exposed no engine divergences.
-6. **Review fixes complete** in `48a820b67f`. Both ledgers share `multi-blocking`, the README documents the query and slug reuse, and the three scenario helpers live in shared test support.
+- **Retired HTTP endpoints** (`GET/POST /api/advice`, `/api/study-attempts/*`, `/api/traces/{id}`, `/api/traces/{id}/decisions*`, `/api/watch/{id}/decisions/{ordinal}`, `POST /api/watch`): FastAPI returns HTTP 404 / 405 automatically.
+- **Retired WS `{"type": "action", "index": 0}`:** `_parse_request` replies `{"type": "control_error", "code": "unsupported_message", ...}` and leaves the game at the same revision.
+- **Non-empty `Command.answers` in Rust:** `decision.rs` still rejects with `SemanticError::IllegalCommand("offer received unexpected answers")`.
+- **Older SQLite traces (`canonical_replay` present, no `event["decision"]` or `presentation_tracks`):**
+  - `attempts.py` upgrades the row to the new shape in memory at load; Replay, Review, **See its line**, **Play on from here** and resume all read that one shape.
+  - The first save after resuming an older game rewrites the whole row once in the new shape (no mixed old-prefix/new-suffix row), then appends via `append_json` as usual.
+- **Legacy JSON traces (no `decision`, no `canonical_replay`):** `Recording` keeps its existing `legacy-choice:{i}` + `event.get("presentation", [])` read-only fallback; `resume()` refuses with `game_stopped` (unchanged).
+- **Unknown `?position=` URL (e.g. old `ed2.` bookmark):** `replay.svelte.ts` falls back to the recording's default/latest position cleanly without crashing.
+- **Watch `reveal=True` on older traces lacking `final_opponent_hand`:** returns `can_reveal: false` at `latest` and `spectator_view_unavailable` if requested (unchanged).
+- **Malformed/missing `recovery` on `/ws/play`:** `parseServerMessage` in `socket.svelte.ts` rejects the message as invalid rather than falling back to legacy `data`/`actions`.
 
-## Final ledger and verification
+## Operational boundary
 
-83 tested rows reference 71 tests. XMage has 43 tested and one needs, Forge
-19 tested and five needs, and Phase 21 tested and three needs.
+- **`/ws/play` frame payload:** shrinks by ~65% (1 serialized frame in `recovery.frame` instead of 3 across `data` + `frame` + `recovery.frame`).
+- **SQLite `attempts.trace_json` size:** shrinks by >= 50% (1 board observation per step instead of 2–3; 1 copy of presentation events instead of 2).
+- **Server live-game RAM:** zero `env.clone_env()` roots accumulated per decision (previously $O(N)$ cloned Rust `Env` instances per live game and per `resume()`, growing linearly with game length).
+- **Engine performance budget (`bench_search`, `bench_steps`):** unaffected (hot rules/search loops untouched; `decision_surface.rs` shrinks in code size).
+- **CI job budget:** `test_academy_drift_gates.py` runs in < 0.2s (pure AST/file inspection, zero server startup); overall `academy-integration`, `protocol-v1`, `rust`, and `frontend` jobs get strictly faster as ~4,500 lines of dead tests and 3 Cargo examples disappear.
+- **Local testing limits:** follow `TESTING.md` and `managym/AGENTS.md` (`CARGO_BUILD_JOBS=2`, `--test-threads 2`, debug nextest with `--profile ci --ignore-default-filter`).
 
-| Family in catalog-frequency order | Tested | Rows by rule section |
-|---|---:|---|
-| Combat and keywords | 18 | 119 (1), 508 (5), 509 (1), 510 (2), 702 (9) |
-| Triggers, LKI, SBAs and priority | 18 | 117 (1), 400 (2), 603 (9), 608 (2), 704 (1), 725 (3) |
-| Continuous effects, copying and attachments | 16 | 303 (5), 611 (2), 613 (3), 702 (1), 704 (1), 707 (4) |
-| Casting, costs and targeting | 16 | 106 (1), 601 (6), 608 (1), 702 (4), 716 (4) |
-| Replacements and simultaneous entry | 15 | 122 (1), 614 (13), 615 (1) |
+## Security and privacy
 
-On source `3ece03cdd2`, the pass-start diff verifier passed in 27.276 seconds
-with 351 active rules tests, including both ledger guards, 3 conformance tests
-and 40 vector tests. Formatting, strict Clippy on `rules_tests` with
-`--no-deps`, the public API snapshot, five card witnesses and five context-doc
-tests passed. Dependency-inclusive strict Clippy stopped at seven existing
-warnings in `managym-state`.
-
-The pass 6 verifier ran from `8f9ebad1d2` to `48a820b67f` and passed in
-88.476 seconds with 351 rules tests (including both ledger guards), 2,412
-card tests across 17 binaries, 3 conformance tests and 40 vector tests.
-The standalone rules run passed all 351 active tests in 9.487 seconds.
-Workspace formatting passed. The README query returned `702.19b`,
-`509.3a` and `509.3b`.
-
-There are no `MTG-` ignores in the rules suite. The ignored-only run
-reproduced the pre-existing deathtouch audit failure and passed the
-pre-existing earthbend audit. Neither is a witness in the external ledger.
-
-### Compress handoff
-
-Source `09a86edfe8` replaces synthetic card programs with printed abilities
-where they cover the same rule. All eight new replacement and prevention
-tests use native trivial-decision skipping. The ledger still has 83 tested
-rows and nine needs. Both README examples match their rows.
-
-| Check | Result |
-|---|---:|
-| Rules, including both ledger guards | 351 passed, two pre-existing ignores skipped |
-| Conformance | 3 passed |
-| Catalog `scryfall::` | 12 passed |
-| Engine library `state_edit` | 23 passed |
-| Text observation labels and every observed field | 14 passed |
-| Model input scales | 14 passed |
-| Context docs | 5 passed |
-
-The Python checks used the atomically installed CPython 3.13 dev wheel
-from this checkout. Formatting passed for every changed Rust file.
+- **Viewer-safe redaction preserved:** `TraceEvent.observation` remains acting-viewer-only (`decision_surface_view(env, actor)`); closed opponent decklists, unseen hands, and `open_hand` side-channel stay completely out of `ExperienceFrame`, `frame_hash`, `TraceEvent`, and bot observations.
+- **Watch `analysis_observation` / `final_opponent_hand`:** still stored only on Watch traces and exposed only through `Recording.read(..., reveal=True)` for Watch or completed Play games (`end_reason == "game_over"`).
+- **No auth/secrets/outbound/deployment changes:** `lf security-review` is not required for this task.
 
 ## Exclusions
 
-- No new cards, definition-ID shifts, Academy fixture churn, `managym-state`
-  variants, observation columns or protocol changes.
-- No building or running XMage, Forge or Phase; read sources via `gh api` at
-  the pins. No network at test time.
-- No bulk translation; no multiplayer/Commander-only scenarios.
-- `cr_examples.jsonl` keeps its schema; frozen
-  `conformance/semantic-kernel-w17-v*/phase-overlap.json` and
-  `PHASE_REVISION` in `managym/src/conformance.rs` stay as they are.
-- Native `skip_trivial`, constructed positions only, each test < 1s debug.
+- **Curated packs (`managym/academy/packs/{elemental-world,tla-gw-allies-jeong-vs-ur-lessons}`):** actively used by `DeckSelector.svelte` and `scripts/release/validate.py`; deferred to `MTG-388`.
+- **`manabot/sim/action/structured.py` & `tests/sim/test_structured_policy.py`:** self-contained synthetic-JSON prototype outside Academy/`managym`; left untouched.
+- **`manabot/sim/search/runtime.py` (`retained_int7_policy_only_checkpoint`):** tested by `tests/sim/test_search_runtime.py`; only `TrainingBots.checkpoint_registration()` bridge in `manabot/sim/table_bots.py` is removed.
+- **`protocol/experience-v1.schema.json` additive `ChoiceStep` / `CandidateSource` / `ChoiceAnswer` types:** kept until `0.4.0` with explicit `# compatibility: remove in 0.4.0` tags.
+- **Frozen historical conformance JSON receipts (`conformance/authored-match-*`, `conformance/public-commitment-parity-w17-*`):** never edited or renamed.
+- **PR #712 (`MTG-666`, Arena logs in Academy) & PR #723 (`MTG-677`):** not merged into base; retiring `CanonicalReplayV1` and simplifying `server.py`/`recording.py`/`replay/+page.svelte` leaves a cleaner single-model base for them.
 
-## Design choices made for review
+## What goes
 
-Taken headless from the concept review's recommendations (2026-12-04,
-`.lf/scratch/concept-review.page.html`); each is reversible until shipped.
+### Files removed
+- **Rust engine, examples & tests (~5,500 lines):**
+  - `managym/src/study.rs` (690L)
+  - `managym/src/canonical_replay.rs` (429L)
+  - `managym/examples/export_canonical_replay.rs`
+  - `managym/examples/export_study_protocol.rs`
+  - `managym/examples/export_study_index.rs`
+  - `managym/examples/export_study_recorded_decisions.rs`
+  - `managym/tests/rules/structured_offers.rs` (1,342L)
+  - `managym/tests/rules/structured_attacker_offers.rs` (840L)
+  - `managym/tests/fixtures/structured_priority_bolt_offer.json`
+  - `managym/tests/fixtures/structured_declare_attackers_offer.json`
+  - `managym/tests/canonical_replay_tests.rs` (187L)
+  - `managym/tests/study_protocol_tests.rs` (122L)
+  - `managym/tests/study_index_protocol_tests.rs` (163L)
+  - ~1,850L deleted in place from `managym/src/agent/decision_surface.rs`
+- **Python Academy, scripts & tests (~4,800 lines):**
+  - `managym/academy/advice.py` (1,169L)
+  - `managym/academy/advice_identity.py` (123L)
+  - `managym/academy/study_protocol.py` (481L)
+  - `managym/academy/study_runtime.py` (190L)
+  - `managym/academy/study_branch.py` (301L)
+  - `managym/academy/replay_index.py` (812L)
+  - `scripts/generate_advice_fixture.py` (540L)
+  - `scripts/generate_replay_fixtures.py` (~220L)
+  - `conformance/public_commitment_parity.py` (705L) & `scripts/verify-public-commitment-parity`
+  - `tests/academy/test_advice.py` (466L)
+  - `tests/academy/test_study_protocol.py` (265L)
+  - `tests/academy/test_study_runtime.py` (456L)
+  - `tests/academy/test_study_branch.py` (312L)
+  - `tests/academy/test_replay_index.py` (~420L)
+  - ~1,200–1,500L deleted in place from `managym/academy/server.py`, `recording.py`, `watch.py`, `play_protocol.py`, `opponent.py`, `extensions.py`, `managym/bots.py`, `manabot/sim/table_bots.py`
+- **Frontend TypeScript, Svelte & Playwright (~2,200 lines):**
+  - `academy/ui/src/lib/study-protocol.ts` (538L) & `study-protocol.test.ts` (339L)
+  - `academy/ui/src/lib/study-runtime.ts` (227L) & `study-runtime.test.ts` (96L)
+  - `academy/ui/src/lib/study.svelte.ts` (146L)
+  - `academy/ui/src/lib/components/StudyPanel.svelte` (200L)
+  - `academy/ui/src/lib/replay-index.ts` (332L) & `replay-index.test.ts` (~300L)
+  - `academy/ui/src/lib/projection.ts` (if zero callers remain)
+  - `academy/ui/playwright.study.config.ts` (34L)
+  - `academy/ui/e2e/study_server.py` (131L)
+  - `academy/ui/e2e/study.spec.ts` (101L)
+  - `academy/ui/e2e/study-unavailable.spec.ts` (44L)
+  - `academy/ui/e2e/study-helpers.ts` (109L)
+- **Schemas & fixtures (~81,745 lines):**
+  - `protocol/advice-v1.schema.json` (5,347L)
+  - `protocol/canonical-replay-v1.schema.json` (3,886L)
+  - `protocol/study-v1.schema.json` (3,292L)
+  - `protocol/study-index-v1.schema.json` (3,143L)
+  - `protocol/study-recorded-decisions-v1.schema.json` (3,826L)
+  - `protocol/fixtures/advice-belief-conditioned-flip-v1.json` (845L)
+  - `protocol/fixtures/advice-belief-conditioned-v1.json` (940L)
+  - `protocol/fixtures/advice-checkpoint-policy-v1.json` (693L)
+  - `protocol/fixtures/advice-curated-decision.json` (916L)
+  - `protocol/fixtures/canonical-replay-authority-metadata.json` (827L)
+  - `protocol/fixtures/canonical-replay-player-0.json` (31,999L)
+  - `protocol/fixtures/canonical-replay-player-1.json` (23,311L)
+  - `protocol/fixtures/recorded-match-decisions-curated.json` (1,151L)
+  - `protocol/fixtures/study-curated-decision.json` (463L)
+  - `protocol/fixtures/study-decision-index-curated.json` (1,106L)
 
-1. **Statuses `tested`/`needs`; bugs only on `#[ignore]`.** Passed over:
-   `fail` + `task` + `why` (+ `repaired`) in rows, which makes every later bug
-   fix a second edit and two vocabularies in one directory. "Which fail and
-   why" = `git grep 'ignore = "MTG-'` plus `--run-ignored only`.
-2. **Tests filed by rule in `cr_NNN_*.rs`, no `external_*` modules or engine
-   name prefixes.** Passed over: origin-named modules, which split one rule
-   across two homes and cannot express two engines testing one scenario.
-3. **One shared guard helper for both ledgers.** Passed over: a mirrored copy.
-4. **No `mechanic` field; sort and summarize by rule section.** Passed over:
-   a closed five-slug enum and the 3-engines × 5-families quota. (Question 1.)
-5. **`MTG-<n>` only; sync before committing an ignore.** Passed over:
-   accepting six-hex Loopflow IDs. (Question 3.)
-6. **60–85 counts tested rows only.** (Question 4.)
-7. **Pins only in the README, as tree links.**
-8. **Passes in catalog-frequency order**, combat first, so a cut-short run
-   leaves the top family done.
+### Behavior and data that must survive
+- `managym/__init__.pyi`, `PUBLIC_MODULES`, `tests/public_api.json`, `SEMANTIC_DECISION_VERSION = 8`, `DecisionFrame.object_candidates` exact numbering, `decision_fingerprint` exact SHA-256, Snapshot v1 cold replay.
+- `etude.*` browser storage keys, `X-Etude-Next-Cursor` header, `managym.academy.bots` entry point (`verify_arena`), `protocol/experience-v1.schema.json`, `protocol/fixtures/bolt-target.json`.
+- Play, Watch, Replay, Review analysis (**See its line**), **Play on from here**, Live analysis, Open hands, Swap sides, Priority stops, Grouped decisions (`decision_group_command` + previews), History resume (new + older SQLite traces), legacy JSON read-only replay, Arena/game-record import, and released wheel smokes.
+- Frozen conformance receipts (`conformance/authored-match-w17-v2/`, `conformance/authored-match-parity-w17-v2/`, `conformance/semantic-kernel-w17-v6/`).
+
+## Passes
+
+**Pass 1 complete (`7d1dc3c963`).** Direct native candidate bindings replaced compound lowering, and the Rust Study and canonical replay modules were retired. Before deletion, the projections matched at all 113,837 decisions across the first 500 `bench_steps` seeds, with 37,275 matched bindings and no capped games (258 s). Both bindings on a constructed planeswalker position matched. The retained rules fixture pins the addresses for ten attackers and six planeswalkers. The diff verifier against `c8c63c5e34` passed in 113.85 s with 2,702 Rust and 271 Python tests and an atomically installed dev extension. Rust schema and Command tests, Python decision and cold-replay checks, two Academy WebSocket workflows, the public API check, formatting, card type-check and compatibility deadline check passed. Workspace-wide Clippy is deferred to review. Browser and release checks remain in the later passes.
+
+**Pass 2 complete (`eb93127ca2`).** Retired Advice, Study-v1 Evidence and single-step Study Retry, including accumulated engine clones in play, Watch and resume, and removed 81,745 protocol fixture and schema lines. Conformance captures its checkpoints through `authority_probe.py`. The pass repaired the manifest's stale reference to the Rust test removed in Pass 1 and verified the frozen parity and Learn evidence. The diff verifier against `c31aeb7d86` passed in 243.362 s (323 Rust and 397 Python tests). The focused Academy tests (168), public API and package boundaries, 518 Vitest tests, Svelte checks and three focused browser tests passed. The full browser matrix and release smoke remain for later passes.
+
+**Pass 3 complete (`99603f7664`).** One compact trace now serves Replay, Watch and resume through event-indexed choices. Four legacy routes are retired. A paired complete curated game (152 steps, same native engine) stored 22,885,829 → 10,851,724 bytes (52.58% less) with all 228 Replay positions identical. The old SQLite row resumed at the same engine digest and upgraded on its first save. Play on from here reopened event 11 with an identical board and kept the source row intact. The diff verifier against `664ac7adc4` passed in 276.994 s. Frozen Academy parity and the Learn cohort check, 49 frontend unit tests, Svelte checks, two focused Watch browser tests, the checkout Python/CLI replay smoke, the public API check and the compatibility deadline check passed. Release-wheel smokes and the full browser matrix remain for CI.
+
+**Pass 4 complete (`296c4d9032`).** Play and reconnect carry one frame in `recovery.frame`. Accepted Commands carry `update.frame`. Indexed action requests are rejected, and transition evidence lives in checkout conformance. CI checks 24 HTTP routes, the WebSocket path, 11 request types, the shared schema and fixture, and compatibility deadlines. Temporary mutations verified that the gates reject unmatched routes, browser paths, requests, schemas and fixtures. The first observation in the seed-0 UR Lessons vs GW Allies game fell from 173,724 to 58,866 UTF-8 bytes (66.12%) with identical recovery content. The branch removes 8,870 net production source lines across the planned directories and 81,770 net protocol JSON lines against `df32d944ee`. The diff verifier against `f93f3d15ed` passed in 1,741.768 s with 326 Rust and 582 Python tests and one Python skip. The 73 supplemental Python checks, public API snapshot, Ruff, 55 frontend tests, Svelte checks, static build, three browser recovery checks and checkout Python/CLI replay smoke passed. CI retains the full browser matrix and isolated release-wheel smokes. Delivery files the follow-up for forks from watched and imported games and opponent decisions.
+
+## Done when
+
+- Codebase is smaller by >= 7,500 net source lines (Rust + Python + TS) and >= 75,000 schema/fixture lines across `managym/`, `academy/ui/`, and `protocol/`.
+- Play, Watch, Replay, Review analysis (**See its line**), **Play on from here**, History resume (new and pre-MTG-734 SQLite rows), Arena/game-record import, and released Academy smoke checks (`academy_smoke.py`, `academy_replay_smoke.py`) pass cleanly.
+- Academy Wave measures 1–3 hold; measure 4 holds for the hero's decisions in played games (**Play on from here** / **See its line**), and its watched-game/opponent-decision gap is stated in the PR and filed as a Task.
+- `DecisionFrame.object_candidates`, `decision_fingerprint`, Snapshot v1 cold replay, frozen conformance receipts, and `scripts/public_api.py check` remain byte-compatible and green.
+- `/ws/play` `observation` payloads shrink by >= 60% and SQLite `attempts.trace_json` shrinks by >= 50%, with zero per-decision `env.clone_env()` roots held in live RAM.
+- CI drift gates (`tests/academy/test_academy_drift_gates.py`) pass and enforce two-way route matching, `/ws/play` message types and `protocol/` schema/fixture consumption on every Academy/protocol PR.
 
 ## Review targets
 
-All met. The concept review of `5708818557` (`.lf/scratch/concept-review.page.html`,
-commit `efbd2ab229`) confirmed the three pass-6 targets (`multi-blocking` shared
-across both ledgers and found by the README query; Abundance keeps
-`optional-draw-replacement`; scenario setups live in `support/`) and raised no
-findings for this work. Nothing remains for another pass.
+The built review (`ebc05649d2`, against `df32d944ee`) met every target: direct
+object addresses matched the old surface before deletion and fixtures still
+pin them; `DecisionOption`/`Command` carry no `source`/`help`/`choices`/`answers`
+fields with unchanged bytes; every SQLite read goes through `load_attempt` →
+`_upgrade_trace`; the drift gate is three two-way checks with no allowlist;
+README and `GOAL.md` no longer name Study roots, Study forks or fixture advice.
+
+Remaining for delivery (ship-review / PR, not another implementation pass):
+
+1. The PR message states that watched and imported games and opponent
+   decisions have no fork in this release.
+2. The "Play on from any recorded decision" Task is filed in the `academy`
+   Wave and named in the PR.
+
+## Concept review (built, `ebc05649d2`)
+
+Verdict: nothing to rebuild. One frame per reply, one stored shape after load,
+one replay reader, one decision projection, one schema. Findings by substance:
+
+- **Fork narrowed to the hero's decisions in played games** (finding 1) —
+  decision 1, chosen headless twice; follow-up Task still unfiled. Delivery
+  target above. Question 1a/1b open for ship-review.
+- **Drift gate matches routes by path, not method** (finding 2) — a retired
+  POST beside a live GET would pass; two such paths exist today. Drop (see
+  Deferred findings).
+- **Pre-SQLite JSON traces are an untagged second shape** (finding 3) —
+  `load_legacy_trace`, `legacy-choice:{i}`, per-event `presentation`; predates
+  this branch. File Task (see Deferred findings).
+- Notes, no action: `recovery` names the ordinary board (released name, can
+  change at 0.4.0 with the compound-choice removal); a stored step holds its
+  options twice but they are <2% of the row, the per-step board is 67–87%;
+  `GOAL.md` measure 4 is still headed "Try another line" — rename when the
+  wider fork lands.
+
+## Docs written
+
+Updated in place before implementation (read these in subsequent passes to keep tests, CLI/wire contracts, and drift-gate test names aligned):
+
+- `docs/academy.md` — removed retired Study (**Try another line**) and `/api/advice` references across Play, Resume, Grouped decisions, Swap sides, Payment preview, History, Replay, Shared decision surface, Choice navigation, Presentation runtime, and Watch setup (`POST /api/watch/setups/{handle}`); stated plainly that **Play on from here** covers your deliberate decisions in saved played games while watched/imported games and opponent decisions are read-only in Replay; documented transparent load-time handling of older `canonical_replay` SQLite traces under `#### Older recordings`.
+- `managym/academy/README.md` — updated module list (`server.py` single `recovery.frame`/`update.frame`, 11 live `play_protocol.py` request types without `action`, removed `study_protocol.py`/`study_branch.py`, slim `trace.py`/`attempts.py` with load-time upgrade, `recording.py` as sole replay/review/watch reader), removed Study roots from resume and Watch/Replay descriptions, updated `managym.academy.bots` scope and isolated validation notes.
+- `protocol/README.md` — centered on `protocol/experience-v1.schema.json` and `protocol/fixtures/bolt-target.json` as the sole live schema/fixture with runnable Rust/Python/TS + drift-gate verification commands, removed retired canonical-replay/study/advice sections and generators, and noted `0.4.0` additive compatibility for unused compound-choice types.
+- `protocol/experience-protocol-v1.md` — removed the `POST /api/watch` synchronous-caller note.
+- `conformance/README.md` — moved `public-commitment-parity-w17-v2/` into frozen historical receipts with no active verifier script.
+- `docs/development.md` — documented `tests/academy/test_academy_drift_gates.py` (`test_http_routes_match_ui_callers`, `test_ws_play_request_types_have_ui_senders`, `test_protocol_schemas_and_fixtures_are_consumed`), updated CI job descriptions, and replaced retired advice-fixture wording with frozen conformance receipts.
+- `docs/engine.md` — replaced the `canonical_replay.rs` link in `Where the code lives` with `managym/recording.py` and `managym/replay.py`.
+- `AGENTS.md` — updated `managym.academy.bots` description from `replay/advice` to `replay verification`.
+- `academy/AGENTS.md` — removed `and Study` from the shared decision surface guidance.
+- `.lf/wave/academy/GOAL.md` — rewrote "Start from" to name **Play on from here**, **See its line**, and saved analyses instead of Study forks and fixture advice (question 2a, open for ship-review).
 
 ## Deferred findings
 
-- **Drop — per-engine pass/fail table printed by the guard.** Can be added
-  from the attributes the guard already parses if someone asks.
-- **Drop — optional per-row `rev`.** Only needed if a later pass re-pins.
-- **Drop — audited-file records with method counts.** Machinery for a
-  completeness claim nobody uses.
-- **Drop — concept-review notes A–E.** CR 611/615 tests share neighbour
-  modules with true-rule names; `Status::OutOfScope` is representable but the
-  external guard rejects it with a clear message; seven older witnesses carry
-  section-only names; the `MTG-` ignore path is unexercised because no scenario
-  diverged; upstream re-pins need no machinery while pins are commits.
-- **Drop — CR-ledger `draw-replacement` slug on 118.11 and 616.2.** Mandatory
-  `DrawInstead` may make the slug stale, but each row still waits on its other
-  slug, so no test unlocks; whoever authors those mechanics re-triages via the
-  README query. Not worth a Task.
-- **Outside this work — existing audits in `cr_608_resolution.rs`.** Under
-  `--run-ignored only`, the deathtouch audit still fails and the earthbend
-  audit now passes.
-
-## Docs
-
-- `managym/README.md` (`### External-engine rules scenarios ledger`):
-  written before implementation with the pinned tree links, row schema, guard
-  invocation, coverage/ignored-witness commands, and contributor
-  rules. Settled while writing:
-  - `(rule, engine, source_file, source_test)` sorts numerically on `rule` and
-    lexically on `engine` (`forge`, `phase`, `xmage`), `source_file`, and
-    `source_test`.
-  - The guard checks engine representation (each engine has at least one tested
-    row) rather than a hardcoded total row count so future scenarios can be
-    added without bumping a constant.
-  - `tested` rows may reference an existing `cards::<set>::<fn>` test via the
-    shared `referenced_test` helper when a card test already covers the
-    scenario; new tests for mined scenarios still go in
-    `tests/rules/cr_<section>_*.rs`.
-  - Pass 5 verified the README examples against the ledger and removed the
-    example's fixed skip count.
+- **Drop:** an old `ed2.` bookmark opens the latest position, not the decision it named — rare on one laptop; existing fallback suffices.
+- **File Task (at delivery):** "Play on from any recorded decision" — `played_from {trace_id, event, seat}`, both seats replayed from the record, opponent chosen at the fork. New behaviour with a seat picker; does not belong in a retirement.
+- **File Task (when `SEMANTIC_DECISION_VERSION` next moves):** address objects by their place in the frame's own offers and drop the frozen empty `source`/`help`/`choices`/`answers` keys — a snapshot/published-value break a person approves.
+- **Drop:** drift gate matches HTTP callers by path, not method (`/api/watch/setups/{handle}`, `/api/traces/{trace_id}/analyses` have GET+POST). Reading methods out of every fetch shape costs more parser than two paths are worth.
+- **File Task (at delivery):** tag pre-SQLite JSON trace reading (`load_legacy_trace`, the `*.json` listing in `trace.py`, `legacy-choice`, per-event `presentation` fallback) `# compatibility: remove in 0.4.0` beside the `canonical_replay` upgrade, so both older shapes leave in one release. Removing a reader is a person's call; the diff does not touch it.

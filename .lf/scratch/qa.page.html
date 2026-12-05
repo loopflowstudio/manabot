@@ -1,59 +1,98 @@
-<h1>MTG-754 QA: the external rules scenario ledger</h1>
+<h1>MTG-734 QA: Academy after the protocol retirements</h1>
 
-<p>This change is for contributors who add, check or triage mined XMage, Forge and Phase scenarios. They read
-<code>managym/README.md</code>, run its commands and edit <code>external_scenarios.jsonl</code>.
-QA started from <code data-no-check>6df73f681a</code>, ran each README command as written, made the common editing
-mistakes one at a time, checked the upstream citations against the pinned sources, and read two witnesses beside
-their upstream tests. Nothing broke, so this run changed no code. It added the working steps to <code>.lf/qa/engine.md</code>.</p>
+<p>The people this is for: Academy players and researchers who play, watch, replay and analyse games, including
+everyone with games saved before this change. QA rebuilt the release extension from HEAD
+(<code data-no-check>778bce4829</code>; compress had changed <code>decision_surface.rs</code> and
+<code>decision.rs</code> after the last build), installed it atomically, built the static SPA, and drove the real
+server (<code>.venv/bin/python -m uvicorn managym.academy.server:app</code> + <code>npm run preview</code>) in
+Chromium with Playwright. The base engine (<code data-no-check>df32d944ee</code>) was built in a detached worktree
+to record games in the old trace format. Nothing broke within the change's scope; no product code was changed.</p>
 
-<h2>1. README commands, as written</h2>
-<pre>external guard alone              1 passed, 352 skipped        (5 s with a warm build)
-all rules witnesses               351 passed, 2 skipped        (9.5 s; test profile has debug assertions)
-count by section/engine/status    37 rows of counts; every engine has tested rows
-multi-blocking query              702.19b  509.3a  509.3b      (matches the README comment)
-git grep 'ignore = "MTG-'         no matches (no scenario diverged)
---run-ignored only                audit_deathtouch… FAIL, audit_earthbend… PASS (pre-existing, not ledger witnesses)
-cargo fmt --all -- --check        clean</pre>
+<h2>1. Fresh player: Deal &amp; Play, leave, come back, finish</h2>
+<p>Fresh profile, <code>/?setup=1</code>, imported <code>20 Mountain / 40 Lightning Bolt</code> against
+<code>40 Plains</code>, Passive, automatic payment, <b>Deal &amp; Play</b>. Eight decisions, close the browser, reopen
+<code>/</code> in the same profile: it returned to the pending decision and played on to game over (the driver
+Bolted its own face, so You lost, 21 damage taken; the game record is honest about it).</p>
+<img src="qa/play-start.png" alt="Opening decisions of the fresh game" />
+<p>What the browser saw on <code>/ws/play</code> (real frames captured by Playwright):</p>
+<pre>observation keys: decision_group, game, mirror, mirror_retry, open_hand, opponent, opponent_label,
+                  recovery, setup, type, work          (no top-level data / frame / actions)
+command_outcome.update keys: base_revision, frame, presentation, receipt[, boards, auto_passed]
+sent: new_game ×1, command ×8 (then resume ×1, command ×10) — never "action"</pre>
+<p>Each Command gets two <code>command_outcome</code> messages with the same receipt: the early commitment
+(<code>work.state: running</code>) and the settled reply (<code>complete</code>). That is the documented envelope,
+not a duplicate.</p>
+<p>The saved row (<code>attempts.trace_json</code>, 30 events, 255,544 bytes):</p>
+<pre>keys: config, end_reason, events, final_observation, frame_identity, mana_floats, mana_payment,
+      presentation_tracks, timestamp, winner        (no canonical_replay)
+event keys: action, …, decision, observation, …    (no per-event presentation)
+decision keys: command, frame, presentation_cursor, source
+decision.frame: protocol, frame_hash, status, prompt, offers, winner, action_space, stops, deck_names
+               (no projection — it is the event's observation)
+presentation_tracks: {"0": 59, "1": 59}</pre>
 
-<h2>2. Mistakes a contributor makes, one at a time</h2>
-<p>Each mutation was applied to a backup-restored ledger or test file, followed by <code>-E 'test(external_scenarios)'</code>.
-Every one failed and named its line.</p>
-<pre>typo in a test path       line 1: missing test cards::bro::powerstone_…_typo
-two rows swapped          line 2: scenario is out of order
-last row duplicated       line 93: duplicate source test
-"Multi_Blocking" slug     line 21: expected one or more mechanic slugs
-extra "why" field         line 1: unknown field `why`, expected `test`
-out-of-scope status       line 1: expected status tested or needs
-trailing blank line       line 93: EOF while parsing a value
-rule "106.06" (padded)    line 1: invalid rule number
-all Phase tested rows cut missing tested scenario from Phase
-witness bare #[ignore]    line 90: … needs #[ignore = "MTG-&lt;number&gt;: &lt;reason&gt;"]
-witness MTG-9999 ignore   passes (the filed-bug path is accepted)
-witness "MTG-abc" ignore  line 90: … needs #[ignore = "MTG-&lt;number&gt;: &lt;reason&gt;"]
-witness #[test] removed   line 90: … must be an unconditional #[test]</pre>
-<p>Afterwards, <code>git status</code> was clean.</p>
-
-<h2>3. Do the citations exist upstream?</h2>
-<p>The guard cannot check this offline, so QA fetched each of the 48 distinct <code>source_file</code>s at the README's pinned
-commits with <code>gh api</code> and searched for <code>(void|fn) &lt;source_test&gt;(</code>.</p>
-<pre>rows=92 missing=0 files=48</pre>
-
-<h2>4. Do witnesses test what the row says?</h2>
-<p><b>XMage <code>LifelinkInCombatTest.testTwoBlockersTrample</code> (119.9)</b> → <code>cards::fdn::exemplar_of_light_counts_one_gain_per_lifelink_source</code>.
-Upstream, a trample and lifelink attacker is double-blocked by two 1/1s and assigns one damage to each. Heliod's
-"whenever you gain life" fires once. The witness double-blocks Sire of Seven Deaths with two Savannah Lions, assigns one
-damage to each and checks one Exemplar gain trigger. Life totals are 27 and 15. The two tests match.</p>
-<p><b>Forge <code>cloneCannotCopyAForestAnimatedByLifeAndLimbEnteringWithIt</code> (614.12)</b> →
-<code>rules::cr_614_replacement::cr_614_12_clone_cannot_copy_a_land_animated_by_a_simultaneous_entrant</code>.
-Upstream returns Life and Limb and Clone together and asserts that Clone copied nothing. The witness returns a stand-in
-that animates Forests together with Clone. It asserts that no copy choice is offered and that the uncopied 0/0 Clone goes
-to the graveyard, while the Forest is a 1/1 creature afterwards. The two tests match.</p>
-<p>All 20 cited <code>cards::</code> witnesses pass: <code>20 tests run: 20 passed</code>.</p>
-
-<h2>What works, what wasn't reached, what's wrong</h2>
+<h2>2. Returning player: games saved by the base build</h2>
+<p>On the base build: one finished game (31 events) and one left mid-game after 6 decisions. Their rows hold
+<code>canonical_replay</code> and per-event presentation; the finished one is <b>3,628,206 bytes</b> for 31
+events (this branch: 255,544 bytes for 30). This branch then served the same traces directory.</p>
 <ul>
-<li><b>Works:</b> every README command, every guard message tried, all 92 upstream citations at their pins, and every cited witness.</li>
-<li><b>Not reached:</b> QA read two of the 83 tested rows' witnesses against upstream; the rest rely on the earlier passes' reviews.
-The <code>MTG-</code> ignore path was tested only with a fake ID, because no scenario diverged and no Task was cited.</li>
-<li><b>Still wrong:</b> nothing found in this change. The pre-existing deathtouch audit in <code>cr_608_resolution.rs</code> still fails when run ignored.</li>
+  <li><b>History</b> lists both; the unfinished one is resumable.</li>
+  <li><b>Replay</b> of the finished legacy game opens and steps (status "Finished · You wins"); no
+  "Try another line" or "Reveal plans" anywhere.</li>
+  <li><b>Analyse with…</b> the hosted policy (Manabot · TLA Trophies u1000), then <b>See its line</b>: one
+  play-out to the end of the next turn, then <b>Return to the game</b>.</li>
+  <li><b>Play on from here</b> (<code>/?played_from=…&amp;event=9</code> → <b>Start</b>) opens a new game at the
+  same position: Turn 3 main, Passive at 17, Cast Lightning Bolt / Pass offered.</li>
+  <li><b>Resume</b> the unfinished legacy game (<code>/?game=…</code>, fresh browser): its old history is shown,
+  three more decisions play.</li>
 </ul>
+<lf-component name="before-after">
+  <img slot="before" src="qa/legacy-line.png" alt="See its line on a legacy game" />
+  <img slot="after" src="qa/legacy-playon.png" alt="Play on from here on a legacy game" />
+</lf-component>
+<img src="qa/legacy-resume.png" alt="Legacy game resumed on the branch with its old history" />
+<p>What the rows did:</p>
+<pre>id                       status     events  bytes      canonical_replay  presentation_tracks
+daJPHi7vzEtt1N6fOWiVSw   completed  31      3,628,206  True              False   ← read only, untouched
+dUtfLGIj_ojckPEhXm7REw   active     17        135,614  False             True    ← was 143,523 / 11 events
+A9CYgQkxSe9Afu5zIr3kjA   active      9        584,173  False             True    ← Play on from here</pre>
+<p>Reading never rewrote a row; the first save after resuming rewrote the old row once in the new shape.</p>
+
+<h2>3. Watch</h2>
+<p><code>/?watch=1</code> → <b>Start watching</b> (Heuristic UR Lessons vs Manabot GW Allies), 25 presses of
+Next. Only <code>GET/POST /api/watch/setups/{handle}</code>, <code>POST /api/watch/{id}/step</code> and
+<code>/api/traces/{id}/positions/{key}</code> were called, all 200, no page errors.</p>
+<img src="qa/watch.png" alt="Watch at position 17 of 19" />
+
+<h2>4. The wire and the retired routes</h2>
+<pre>GET /api/advice → 404        POST /api/advice → 404       POST /api/watch → 404
+GET /api/traces/x → 404      GET /api/traces/x/decisions → 404
+POST /api/study-attempts/x/reveal → 404                   GET /api/watch/x/decisions/0 → 404
+@app routes remaining: 24 HTTP + /ws/play
+
+/ws/play {"type":"action"}             → control_error unsupported_message
+command, expected_revision + 7         → rejected stale_revision, recovery.frame present
+command with answers [{"x":1}]         → control_error invalid_message
+command                                 → accepted
+same command again                      → duplicate, recovery.frame present</pre>
+<p>The drift gate (<code>tests/academy/test_academy_drift_gates.py</code>) passes, and fails as it should when a
+throwaway <code>@app.get("/api/qa-orphan")</code> is appended:
+<code>AssertionError: Server routes without UI paths: [('get', '/api/qa-orphan')]</code> (reverted).</p>
+
+<h2>What works, what wasn't reached, what's still wrong</h2>
+<p><b>Works:</b> fresh Play, leave-and-return, game over, History, Replay, analysis, See its line, Play on from
+here, Watch, and every one of those on games saved before this change. Live frames come once, under
+<code>recovery.frame</code> / <code>update.frame</code>.</p>
+<p><b>Not reached:</b> imported Arena/game files, Swap sides, Search opponents and grouped combat drafts were not
+driven this round (the change does not touch their code paths beyond the shared frame envelope, which every
+game above exercised). Watched games and opponent decisions have no fork now, as the plan states.</p>
+<p><b>Still wrong, worst first (both predate this branch):</b></p>
+<ol>
+  <li>Every Play on from here observation stores a ~55 KB <code>definition_names</code> map, so a 9-event forked
+  game is 584 KB (ordinary game: ~6 KB per observation). The base build does the same, at 1,179,056 bytes for
+  the same fork. Worth its own small Task.</li>
+  <li>Replay's status reads "Finished · You wins" (<code>academy/ui/src/routes/replay/+page.svelte:276</code>).</li>
+</ol>
+<p>A fresh browser opening an imported-deck game shows the opponent as "Closed decklist" while the tab that
+started it shows "Imported deck". That is the closed-decklist rule (<code>_deck_names_for</code>, unchanged here)
+seen without the starting tab's setup; noted, not a regression.</p>

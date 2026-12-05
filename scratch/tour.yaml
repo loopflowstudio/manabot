@@ -1,23 +1,67 @@
-at: 66a5f1c9d80521a94baa9eb34d54f596e5d1f5ab
+at: fbccf1956f68721dc54b02ebc16246734b265b56
 first:
-  - path: experiments/reports/tla_scene_scale.md
-    why: Encoder decision, guard failure and unfinished comparisons
-  - path: experiments/tla_scene_scale.py
-    why: Job declarations, writer placement and deal-level scoring
-  - path: experiments/recover_scene_scale_deals.py
-    why: Frozen schedule and engine checks for recovery
-  - path: manabot/scene/input.py
-    why: Token spans and independent printing layouts
-  - path: manabot/backends/torch/scene_policy.py
-    why: Differentiable printing vectors and fixed-weight cache
-  - path: managym/src/scene/choices.rs
-    why: Flashback costs and private payment choices
-  - path: tests/eval/test_tla_scene_scale.py
-    why: Crossed deals, execution receipts and pooled intervals
-  - path: tests/training/test_scene_self_play.py
-    why: Cache parity across Adam and checkpoint resume
-  - path: managym/src/scene/tests.rs
-    why: Printed and granted flashback prices on separate offers
+  - path: scratch/plan.md
+    why: Scope, payment examples and handoff checks
+  - path: managym/README.md
+    why: When mana sources share a payment offer
+  - path: managym/cards/src/hob.rs
+    why: The 48 cards that use these rules
+  - path: managym/state/src/card.rs
+    why: Attack taxes, equip pricing and entry choices
+  - path: managym/state/src/ability.rs
+    why: Which trigger modes read the spell’s mana sources
+  - path: managym/state/src/stack_object.rs
+    why: The payment receipt a departed spell retains
+  - path: managym/state/src/predicate.rs
+    why: Namesake and chosen-parity predicates
+  - path: managym/src/flow/mana.rs
+    why: How taps and sacrifices reserve and consume permanents
+  - path: managym/src/flow/mana/coupled.rs
+    why: Try each distinct payment and fund the remaining fee
+  - path: managym/src/flow/interchangeable.rs
+    why: Which triggers can distinguish departed mana sources
+  - path: managym/src/flow/enduring_story.rs
+    why: When a controller earns an enduring story
+  - path: managym/src/flow/statics.rs
+    why: Read equip costs and namesakes from the layered board
+  - path: managym/src/flow/combat_actions.rs
+    why: Price attackers and keep remaining declarations payable
+  - path: managym/src/flow/tick.rs
+  - path: managym/src/flow/payment.rs
+  - path: managym/src/flow/play.rs
+    why: Which activation targets leave a payable cost
+  - path: managym/src/flow/event.rs
+  - path: managym/src/flow/triggers.rs
+    why: Match activations, simultaneous deaths and counter placements
+  - path: docs/observation-and-model.md
+    why: How policies see public choices and history
+  - path: managym/src/agent/observation_layout.rs
+  - path: managym/src/agent/observation_encoder.rs
+  - path: managym/src/python/observation_batch/archive.rs
+    why: Read archives from earlier observation layouts
+  - path: managym/src/flow/mana/tests/manual_payment.rs
+    why: Reject stale selections and reserved sacrifices
+  - path: managym/src/flow/mana/tests/manual_payment/coupled_boards.rs
+    why: Preserve green for the enclosing payment
+  - path: managym/cards/tests/cards/stx.rs
+    why: Ward counters the original and preserves the copy
+  - path: managym/cards/tests/cards/hob.rs
+    why: Card behavior and cross-card interactions
+  - path: managym/cards/tests/cards/observability.rs
+  - path: managym/examples/bench_states/hob_history.rs
+    why: Reproduce the six measured HOB positions
 hide:
-  - path: scratch/concept-review.page.html
-    why: Alternate rendering of the recorded review
+  - path: conformance/semantic-kernel-w17-v6/evidence-hob-3-4-skip-empty-combat.json
+    why: Regenerated trace digests
+  - path: conformance/authored-match-w17-v2/
+    why: Regenerated authored-match receipts
+  - path: conformance/authored-match-parity-w17-v2/
+    why: Regenerated parity receipts
+  - path: managym/academy/fixtures/
+    why: Regenerated opening digests and catalog IDs
+  - path: managym/tests/fixtures/scryfall_cards.json
+    why: Scryfall reference rows
+  - path: protocol/
+    why: Generated schema rows for turn history
+  - path: tests/public_api.json
+    why: Generated public API snapshot

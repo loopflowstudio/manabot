@@ -473,12 +473,14 @@ export const OFFER_VERBS = [
 
 export type OfferVerb = (typeof OFFER_VERBS)[number];
 
+// compatibility: remove in 0.4.0 (experience-v1 compound choice fields)
 export type CandidateValue =
   | { kind: 'subject'; subject: SubjectRef }
   | { kind: 'mode'; key: string }
   | { kind: 'payment_plan'; id: string }
   | { kind: 'boolean'; value: boolean };
 
+// compatibility: remove in 0.4.0 (experience-v1 compound choice fields)
 export interface Candidate {
   id: number;
   value: CandidateValue;
@@ -487,12 +489,14 @@ export interface Candidate {
   preview: string | null;
 }
 
+// compatibility: remove in 0.4.0 (experience-v1 compound choice fields)
 export interface CandidateSource {
   id: number;
   depends_on: number[];
   initial: Candidate[] | null;
 }
 
+// compatibility: remove in 0.4.0 (experience-v1 compound choice fields)
 export type ChoiceStep =
   | {
       kind: 'select';
@@ -523,6 +527,7 @@ export type ChoiceStep =
       allow_auto: boolean;
     };
 
+// compatibility: remove in 0.4.0 (experience-v1 compound choice fields)
 export type ChoiceAnswer =
   | { kind: 'candidates'; role: number; candidates: number[] }
   | { kind: 'number'; role: number; value: number }
@@ -987,7 +992,6 @@ export interface SettingsFitReport {
 }
 
 export interface OpponentCatalog {
-  advice_available?: boolean;
   extension?: string | null;
   watch_players?: string[];
   default_opponent?: string;
@@ -1118,37 +1122,14 @@ export type WorkStatus = {
 export type ServerMessage = (
   | { type: 'work_status'; game: string | null; work: WorkStatus }
 
-  | {
-      type: 'observation';
-      data: Observation;
-      actions: ActionOption[];
-      // ActionSpaceEnum name (PRIORITY, SCRY, PAY_OR_NOT, MODAL, ...) — what
-      // kind of decision the hero is being asked to make.
-      action_space?: string;
-      log?: LogLine[];
-      stops?: StopsConfig;
-      deck_names?: DeckNames;
-      asset_pack?: AssetPackReference | null;
+  | ({
+      recovery: RecoveryEnvelope;
       auto_passed?: number;
       boards?: StepBoardPatch[];
-      frame?: ExperienceFrame;
-      recovery?: RecoveryEnvelope;
-      /** Present while a live analysis is shown in this game. */
-      analysis?: { policy: import('./analysis').AnalysisPolicy };
-    }
-  | {
-      type: 'game_over';
-      data: Observation;
-      winner: number | null;
-      log?: LogLine[];
-      stops?: StopsConfig;
-      deck_names?: DeckNames;
-      asset_pack?: AssetPackReference | null;
-      auto_passed?: number;
-      boards?: StepBoardPatch[];
-      frame?: ExperienceFrame;
-      recovery?: RecoveryEnvelope;
-    }
+    } & (
+      | { type: 'observation'; analysis?: { policy: import('./analysis').AnalysisPolicy } }
+      | { type: 'game_over' }
+    ))
   | ({ type: 'command_outcome' } & (
       | { status: 'accepted'; update: FrameUpdate }
       | {
@@ -1208,7 +1189,6 @@ export type ClientMessage =
   | { type: 'swap_sides'; request_id: string; match_id: string; expected_revision: number }
   | { type: 'command'; command: Command }
   | { type: 'decision_group_command'; command: import('./decision-group').DecisionGroupCommand }
-  | { type: 'action'; index: number }
   | { type: 'pass_turn' }
   | { type: 'retry_mirror'; match_id: string; expected_revision: number }
   | { type: 'set_stops'; stops?: Record<string, string[]> | null; stop_on_stack?: boolean | null; auto_pass?: boolean | null }

@@ -1,23 +1,51 @@
-at: 66a5f1c9d80521a94baa9eb34d54f596e5d1f5ab
+at: 95c206753fbbf0ba54ad2c6abc4fccfb0ea539f7
 first:
-  - path: experiments/reports/tla_scene_scale.md
-    why: Encoder decision, guard failure and unfinished comparisons
-  - path: experiments/tla_scene_scale.py
-    why: Job declarations, writer placement and deal-level scoring
-  - path: experiments/recover_scene_scale_deals.py
-    why: Frozen schedule and engine checks for recovery
-  - path: manabot/scene/input.py
-    why: Token spans and independent printing layouts
-  - path: manabot/backends/torch/scene_policy.py
-    why: Differentiable printing vectors and fixed-weight cache
-  - path: managym/src/scene/choices.rs
-    why: Flashback costs and private payment choices
-  - path: tests/eval/test_tla_scene_scale.py
-    why: Crossed deals, execution receipts and pooled intervals
-  - path: tests/training/test_scene_self_play.py
-    why: Cache parity across Adam and checkpoint resume
-  - path: managym/src/scene/tests.rs
-    why: Printed and granted flashback prices on separate offers
+  - path: docs/academy.md
+    why: Replay, resume and which decisions a player can fork
+  - path: protocol/experience-protocol-v1.md
+    why: One submitted offer through acceptance and recovery
+  - path: managym/src/agent/decision_surface.rs
+    why: Action order and frozen object candidate addresses
+  - path: managym/src/decision.rs
+    why: Fingerprints and revision-bound command execution
+  - path: managym/academy/trace.py
+    why: One board per event and two viewer tracks
+  - path: managym/academy/attempts.py
+    why: Older SQLite rows upgrade during reads
+  - path: managym/academy/recording.py
+    why: Reconstruct recorded positions from the acting seat
+  - path: managym/academy/play_protocol.py
+    why: The eleven-type WebSocket request union
+  - path: managym/academy/server.py
+    why: Single recovery frame, previews, commands and trace writes
+  - path: academy/ui/src/lib/socket.svelte.ts
+    why: Require recovery envelope and reconcile pending command
+  - path: academy/ui/src/routes/replay/+page.svelte
+    why: Replay without Study Retry and fixed You win status
+  - path: conformance/authority_probe.py
+    why: Checkpoint capture for frozen parity receipts
+  - path: tests/academy/test_academy_drift_gates.py
+    why: Two-way browser-to-server route, WS and protocol checks
+  - path: tests/semantic/test_elemental_world.py
+    why: Elemental pack Academy session reads recovery.frame
+  - path: .github/workflows/ci.yml
+    why: Run drift checks on Academy and protocol changes
 hide:
-  - path: scratch/concept-review.page.html
-    why: Alternate rendering of the recorded review
+  - path: protocol/fixtures/
+    why: Retired Advice, Study-v1 and canonical-replay JSON fixtures removed
+  - path: protocol/advice-v1.schema.json
+    why: Retired Advice schema removed
+  - path: protocol/canonical-replay-v1.schema.json
+    why: Retired canonical-replay schema removed
+  - path: protocol/study-v1.schema.json
+    why: Retired Study-v1 schema removed
+  - path: protocol/study-index-v1.schema.json
+    why: Retired Study-index schema removed
+  - path: protocol/study-recorded-decisions-v1.schema.json
+    why: Retired Study recorded-decisions schema removed
+  - path: managym/cards/tests/
+    why: Mechanical Command.answers field removal across card tests
+  - path: managym/tests/rules/structured_offers.rs
+    why: Retired compound-offer lowering tests removed
+  - path: managym/tests/rules/structured_attacker_offers.rs
+    why: Retired compound-offer attacker tests removed
