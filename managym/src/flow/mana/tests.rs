@@ -1598,6 +1598,36 @@ fn modal_source(index: usize, outputs: &[&str], cost: &str) -> ManaSource {
 }
 
 #[test]
+fn per_cost_bound_needs_both_usable_units_and_matching_colors() {
+    let model = PaymentModel {
+        coupled: None,
+        cache: None,
+        sources: Arc::new(vec![
+            modal_source(0, &["U", "R"], ""),
+            source(1, Some("G"), vec![]),
+            source(2, Some("B"), vec![]),
+        ]),
+        life: life_budget(20),
+    };
+    let coverable = |cost: &str, present: usize| {
+        let cost = ManaCost::parse(cost);
+        let mut state = search_state(&model, vec![Obligation::mana(cost.clone())]);
+        state.resources.present[present..].fill(false);
+        model.cost_coverable(
+            &state,
+            &cost,
+            Taps::None,
+            &mut super::PurposeSupply::build(&model, &cost.purpose),
+        )
+    };
+    // The modal source contributes both colors to the bound, but only one unit.
+    assert!(!coverable("UR", 1));
+    // The second source supplies the total. Only the third supplies black.
+    assert!(!coverable("1B", 2));
+    assert!(coverable("1B", 3));
+}
+
+#[test]
 fn free_taps_preserve_the_full_payment_witness() {
     let model = PaymentModel {
         coupled: None,

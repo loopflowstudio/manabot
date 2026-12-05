@@ -2522,7 +2522,7 @@ impl PaymentModel<'_> {
         None
     }
 
-    /// Optimistic color/restriction supply for the current cost. Shared
+    /// Optimistic supply for a cost the current pool cannot pay. Shared
     /// resources are relaxed and every output mode contributes its colors;
     /// the whole-payment and color-set bounds handle competing obligations.
     fn cost_coverable(
@@ -2570,12 +2570,16 @@ impl PaymentModel<'_> {
                 }
                 usable += uses as u64 * ab.max_usable;
             }
+            // Later sources can only increase both bounds.
+            let optimistic = Mana {
+                mana: upper,
+                classes: None,
+            };
+            if usable >= u64::from(cost.mana_value) && optimistic.can_pay(cost) {
+                return true;
+            }
         }
-        let optimistic = Mana {
-            mana: upper,
-            classes: None,
-        };
-        usable >= u64::from(cost.mana_value) && optimistic.can_pay(cost)
+        false
     }
 
     /// Hall's condition over the colors owed: for every set S of the mana
