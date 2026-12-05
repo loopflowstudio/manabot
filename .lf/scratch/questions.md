@@ -1408,3 +1408,12 @@ eventual stats. The existing CR 611.3c test separately checks entry-trigger timi
   optional guard/ledger extras) are drops.
 - Built `.lf/scratch/ship-review.html` and advanced to delivery; questions 1–2
   remain open on the page for confirmation or reversal.
+
+
+## MTG-758 kickoff choices (headless, 2026-12-04)
+
+- **Keep #771's `external_scenarios.jsonl` schema unchanged** (no new `card` field or `fail` status). Passed over: adding an optional `card` key to the JSONL rows. Single-card witnesses live in `managym/cards/tests/cards/<set>.rs` (`cards::<set>::<fn>`), which `ledger_guard.rs` already validates, and failures stay on `#[ignore = "MTG-<n>: <reason>"]` with filed `coverage` Tasks.
+- **Scope upstream tests to substantive rules tests of catalog cards (462 scenarios / 436 new across 135 unique non-basic catalog cards, 7.3% of 1,838).** Passed over: porting Forge `forge/ai/` heuristic tests (103 files), Forge card-DB/deck/UI tests (21 files), Forge `.pzl` puzzles (0/383 self-contained in catalog; closest has 3 unauthored cards and puzzles encode no rule assertions), or ~900 XMage files that test unauthored cards using catalog filler creatures/removal.
+- **Allow pure vanilla/removal dummy substitution (`Grizzly Bears` → `Runeclaw Bear`, `Terminate` → `Murder`) inside dedicated catalog-card tests, while recording substantive unauthored interactions (`fuse`, `splice`, `mutate`, `commander`, `multiplayer`, `miracle`) as `needs`.** Passed over: marking every dedicated test that uses `Grizzly Bears` as `needs` (which would have blocked 17 of 71 dedicated files needlessly).
+- **Start Pass 1 with recent sets (`hob`, `fra`, `vow`, `tla`, `sos`, `fin`, `tdm`) and their mechanic suites (`Prepare`, `Disturb`, `Waterbend`, `Empower`, `Omen`, `Earthbend`)** rather than alphabetical order, because managym's newest mechanics carry the highest divergence risk and validate the porting workflow first.
+- **Pin local upstream reads to gitignored `.cache/external/{xmage,forge}` sparse checkouts at #771's exact commits** (`2fa03deedc0950efa2a41563ea01c86823962524` and `068513f95dba4820cd02d9c7c96581559f364fda`). Passed over: fetching 137+ files over `gh api` or committing any external test files.

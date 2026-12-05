@@ -1,256 +1,143 @@
-# Mine XMage, Forge and Phase tests for rules scenarios (MTG-754 / 8cfbd7)
+# Run every XMage and Forge test for cards in our catalog (MTG-758 / ba5c84)
 
-- **Base revision:** `145eab78b01072ed184797bfd0dc5500199b0e67`
-- **Wave:** `coverage` (Verification slot 2; replaces deleted MTG-591)
-- **External engine pins (checked accessible via `gh api` on 2026-12-04):**
+- **Base revision:** `762d1965088090c15ce2c55c34f2b179ea9c7c8e` (#771 / MTG-754)
+- **Wave:** `coverage` (Verification slot — scales #771's 83-scenario sample to every catalog card)
+- **External engine pins** (same commits pinned in `managym/README.md`, checked out locally via gitignored sparse checkout in `.cache/external/`):
   - **XMage** (`magefree/mage`): `2fa03deedc0950efa2a41563ea01c86823962524`
   - **Forge** (`Card-Forge/forge`): `068513f95dba4820cd02d9c7c96581559f364fda`
-  - **Phase** (`phase-rs/phase`): `9afbeabdbb819761a01ea3b4b3267247befe4f8d`
-- **Rules authority:** Wizards Comprehensive Rules effective `2026-11-06` (the
-  edition `cr_examples_ledger.rs` pins) and Oracle rulings. External suites
-  supply scenarios; the Comprehensive Rules decide every expected outcome
-  (for example CR 510.1c free damage distribution supersedes older
-  blocker-order tests).
+- **Rules authority:** Wizards Comprehensive Rules effective `2026-11-06` and Oracle rulings. Upstream suites supply scenarios; the Comprehensive Rules decide every expected outcome (for example CR 510.1c free combat damage assignment supersedes older blocker-order tests).
 
-## Done when
+## Outcome & demo
 
-From `.lf/wave/coverage/GOAL.md` ("Play the intended rules", "Keep one exact
-authority") and the brief:
+### Outcome
 
-1. `managym/tests/fixtures/external_scenarios.jsonl`, checked by
-   `rules::external_scenarios_ledger::external_scenarios_ledger_is_valid`,
-   records 60–85 **tested** scenarios mined from XMage, Forge and Phase, with
-   every engine represented, started from the mechanics the catalog uses most.
-2. Each tested row names a rules test filed in the `cr_NNN_*.rs` module of its
-   rule and named for rule and behavior, like its neighbours. When managym
-   already tests the scenario, the row names the existing test; several rows
-   may name one test.
-3. Every real divergence found is either fixed here (cheap, localized
-   `managym/src/flow/` fix, no schema/API/catalog churn; listed in the PR body)
-   or filed as a `coverage` Task and kept as a faithful failing test carrying
-   `#[ignore = "MTG-<n>: <reason>"]`. No scenario is weakened to pass.
-4. A wanted scenario blocked by an unmodeled mechanic or unauthored card is a
-   `needs` row with kebab-case slugs. No row means "not chosen"; that is not a
-   claim of coverage.
-5. `managym/README.md` documents the ledger beside the CR example ledger: row
-   schema, pinned revisions as tree links, and the commands below.
+Exhaustively census every XMage and Forge rules test targeting any of managym's **1,838 non-basic catalog cards** (`1,843` total authored cards including 5 basics across 144 set files), port every runnable scenario into managym debug tests, and record every triaged scenario in `managym/tests/fixtures/external_scenarios.jsonl` as:
 
-## Acceptance check
+- **Passing:** `"status":"tested"` pointing to an active passing `cards::<set>::<fn>` or `rules::<module>::<fn>` test.
+- **Failing (real divergence):** either fixed here if it meets the cheap-fix bar, or kept as a faithful failing test marked `#[ignore = "MTG-<n>: <reason>"]` with a filed `coverage` Task (scenario attached) and `"status":"tested"` in the ledger.
+- **Blocked by missing mechanic or substantive unauthored card:** `"status":"needs"` with reusable lowercase kebab-case slugs.
+
+Report the exact hit rate (catalog cards with upstream tests, scenarios ported, passed, fixed, failed/filed, needs, and why the per-card hit rate is 7.3% rather than padding).
+
+### First-slice demo (end of Pass 1)
+
+Run after Pass 1 lands the 171 recent-set XMage scenarios (`hob`, `fra`, `vow`, `tla`, `sos`, `fin`, `tdm`) and updates `managym/README.md`:
 
 ```bash
 CARGO_BUILD_JOBS=2 cargo nextest run --manifest-path managym/Cargo.toml \
   --test rules_tests --test-threads 2
+CARGO_BUILD_JOBS=2 cargo nextest run --manifest-path managym/Cargo.toml \
+  -p managym-cards --test hob --test fra --test vow --test tla --test sos --test fin --test tdm \
+  --test-threads 2
+jq -r '[.engine, .status] | @tsv' \
+  managym/tests/fixtures/external_scenarios.jsonl | sort | uniq -c
+git grep -n 'ignore = "MTG-' -- managym/tests/rules managym/cards/tests/cards || true
+```
+
+### Final acceptance check (end of Pass 4)
+
+```bash
+CARGO_BUILD_JOBS=2 cargo nextest run --manifest-path managym/Cargo.toml \
+  --test rules_tests --test-threads 2
+uv run --no-project python scripts/card_tests.py
+uv run --no-sync python scripts/verify_plan.py run --base origin/main
+cargo fmt --manifest-path managym/Cargo.toml --all -- --check
 jq -r '[(.rule|split(".")[0]), .engine, .status] | @tsv' \
   managym/tests/fixtures/external_scenarios.jsonl | sort | uniq -c
-git grep -n 'ignore = "MTG-' -- managym/tests/rules
-CARGO_BUILD_JOBS=2 cargo nextest run --manifest-path managym/Cargo.toml \
-  --test rules_tests --run-ignored only --test-threads 2
+git grep -n 'ignore = "MTG-' -- managym/tests/rules managym/cards/tests/cards || true
 ```
 
-- `rules_tests` passes whole (`0 failed`), including both ledger guards.
-- Every engine has tested rows; the PR body reports counts by rule section in
-  catalog-frequency order.
-- Each `MTG-` ignore names a filed `coverage` Task and fails under
-  `--run-ignored only` for the stated reason.
-- `uv run --no-sync python scripts/verify_plan.py run` and
-  `cargo fmt --manifest-path managym/Cargo.toml --all -- --check` pass.
+- `rules_tests` (including `external_scenarios_ledger_is_valid` and `cr_examples_ledger`), `scripts/card_tests.py`, `scripts/verify_plan.py run`, and `cargo fmt --check` all pass with zero failures.
+- Every `#[ignore = "MTG-<n>: <reason>"]` added in `managym/tests/rules/` or `managym/cards/tests/cards/` cites a synced `coverage` Task and reproduces its stated failure under `--run-ignored only`.
+- Every dedicated XMage catalog-card test file (71/71), recent-set mechanic suite (6/6), non-filler card-subject topic test, and Forge rules/simulation test file naming a catalog card (15/15) is accounted for.
 
-## Ledger
+## Upstream census (probed at the pinned commits)
 
-One JSON object per line, sorted by `(rule, engine, source_file,
-source_test)` with numeric rule order (`rule_number`).
+Probed locally against all `1,843` cards from `managym_cards::catalog()` (`1,838` non-basic + 5 basics `Plains`/`Island`/`Swamp`/`Mountain`/`Forest`) and sparse checkouts of both upstream test suites:
 
-```json
-{"engine":"xmage","source_file":"Mage.Tests/src/test/java/org/mage/test/combat/FirstStrikeTest.java","source_test":"firstStrikeLostMidCombat","rule":"702.7c","status":"tested","test":"rules::cr_702_keywords::cr_702_7c_losing_first_strike_after_first_damage_step_skips_regular_damage","summary":"A creature that loses first strike after dealing first-strike damage deals no regular combat damage."}
-{"engine":"forge","source_file":"forge-gui-desktop/src/test/java/forge/gamesimulationtests/priority/CastDuringResolutionPriorityTest.java","source_test":"<method name copied from the fetched file>","rule":"608.2g","status":"needs","needs":["storm"],"summary":"Storm copies placed during resolution still hand priority to the active player first."}
-```
+| Source class | Upstream files | `@Test` / puzzles | Already in ledger | New in scope | Unique non-basic catalog cards | Disposition |
+|---|---:|---:|---:|---:|---:|---|
+| XMage dedicated catalog-card files (`cards/single/` 46, `cards/<topic>/` 23, other 2) | 71 | 237 | 7 | 230 | 71 | **Port all** (Passes 1–3; 2 XMage UI rollback methods in `DemonicPactTest` excluded as non-rules) |
+| XMage recent-set mechanic suites (`PrepareTest`, `DisturbTest`, `WaterbendTest`, `EmpowerJaceEffectTest`, `OmenCardsTest`, `EarthbendTest`) | 6 | 64 | 0 | 64 | 23 | **Port all** (Pass 1) |
+| XMage non-dedicated `cards/<topic>/` card-subject methods (non-filler catalog card in file & method name, excl. 6 suites above) | 45 | 71 | 4 | 67 | 38 | **Port all** (Passes 1 & 3) |
+| Forge rules/game/simulation tests naming a catalog card (`forge/game/`, `forge/gamesimulationtests/`) | 15 | 90 | 15 | 75 | 17 | **Port all rules scenarios** (Pass 4; exclude pure Forge internal cache/serialization unit assertions if non-rules) |
+| **In-scope subtotal** | **137** | **462** | **26** | **436** | **135 / 1,838 (7.3%)** | Every scenario recorded in `external_scenarios.jsonl` |
+| XMage filler/incidental mentions (`cards/single/<other>Test.java` or vanilla/staple dummies like `Hill Giant`, `Llanowar Elves`, `Counterspell`, `Lightning Bolt`) | ~900 | ~2,400+ | — | 0 | — | Excluded: tests an unauthored card using a catalog card as filler |
+| Forge `forge/ai/` heuristic & FlatMC tests | 103 | 1,689 | — | 0 | — | Excluded: tests Forge AI play-choice heuristics, not Magic rules |
+| Forge `forge/card/`, `forge/deck/`, `forge/gamemodes/`, `forge/gui/` | 21 | 314 | — | 0 | — | Excluded: tests Forge card DB, deck format, Rogue mode, and UI |
+| Forge `.pzl` puzzles (`forge-gui/res/puzzle/`) | 383 (71 hit catalog) | 383 | — | 0 | 115 (0 pure) | Excluded: 1-turn lethal puzzles with no rule assertion or scripted solution; **0/383** use only catalog cards (closest is `PS_TLA4.pzl` with 7 in-catalog, 3 unauthored) |
 
-- `engine` ∈ `xmage | forge | phase`; `(engine, source_file, source_test)`
-  unique. Copy `source_test` from the fetched file at the pin, never from
-  memory (the guard cannot check it offline).
-- `status`: `tested { test }` or `needs { needs }`, the CR ledger's enum
-  minus `out-of-scope`. Known bugs live only on the test's `#[ignore]`.
-- `summary` describes the rule behavior, not the external card, so a
-  scenario-local stand-in never reads as coverage of that card.
-- Pins live only in the README section, as links to each tree at the commit.
+**Why the per-card hit rate is 7.3% (135 / 1,838):**
 
-## Shared mechanisms
+1. **Recent/primary sets have very few upstream per-card tests.** Our seven largest sets — `tla` (278 cards), `fra` (268), `vow` (254), `hob` (186), `fdn` (145), `tle` (36), `sos` (30) — represent **1,197 of 1,838 non-basic cards (65.1%)**, yet XMage only writes per-card regression tests for a handful of tricky cards per set (`hob` 9, `fra` 7, `vow` 5, `tla` 4, `sos` 1, `fdn` 0, `tle` 0).
+2. **Forge has no per-card unit test suite** (`forge-game/src/test` + `forge-gui-desktop/src/test/java/forge/{game,gamesimulationtests}` has only 35 test files total across all of Magic, and 0 of 383 `.pzl` puzzles are self-contained in our catalog).
+3. **Inset-spell name collisions are filtered out.** Strixhaven `sos.*` Prepared cards carry inset spells named `Lightning Bolt`, `Swords to Plowshares`, `Brainstorm`, `Rampant Growth`, etc.; matching only front/back faces and `"Front // Inset"` avoids 383 false hits on `Emeritus of Conflict`.
 
-- **One ledger-guard helper** (`managym/tests/rules/ledger_guard.rs` or
-  similar, not a duplicate basename): `rule_number`, `text_attribute`,
-  `is_bug_reason`, `unconditional`, `registered_modules`, `referenced_test`,
-  the slug check and the shared `Status` enum move out of
-  `cr_examples_ledger.rs` (~120 of its 207 lines). Each guard keeps only its
-  row type, ordering and count checks. The bug-ID grammar stays `MTG-<n>`;
-  run `lf task sync` before committing an ignore that cites a new Task.
-- **Rules tests by rule:** existing modules (`cr_510_combat_damage.rs`,
-  `cr_702_keywords.rs`, `cr_603_triggers.rs`, `cr_704_sba.rs`,
-  `cr_613_continuous_effects.rs`, `cr_614_replacement.rs`, `cr_601_casting.rs`
-  …). Add a `cr_NNN_*.rs` module only for a section with none (for example
-  707 copying, 115 targets), mounted in `rules/mod.rs`. 615–616 go in
-  `cr_614_replacement.rs`.
-- **Before writing a test, read the module where it would live**; point the
-  row at an existing test when it already covers the scenario.
-- **Stand-ins:** use the catalog card when it exists (Doubling Season, Clone);
-  otherwise scenario-local mutations as `cr_614_replacement.rs` does. No
-  `managym/cards/src/` additions, no state/schema/observation changes.
-- **Cheap-fix bar:** localized single-owner `managym/src/flow/` fix (~≤100
-  LOC), no `managym-state`, schema, API or catalog change; otherwise file a
-  `coverage` Task (`lf task create --wave coverage`). If a fix moves curated
-  outcomes, check `bench_steps`/`bench_search` digests via
-  `scripts/engine_budget.py`.
+## Source of truth & affected surfaces
 
-## Catalog mechanic frequency (base `145eab78b0`, all 148 files in `managym/cards/src/`)
+- **Canonical ledger:** `managym/tests/fixtures/external_scenarios.jsonl` — keep #771's exact JSONL schema (`engine`, `source_file`, `source_test`, `rule`, `summary`, and `status: "tested" { test } | "needs" { needs }`), sorted by `(rule_number(rule), engine, source_file, source_test)` with unique `(engine, source_file, source_test)`. No new JSON fields or status variants.
+- **Offline guard:** `managym/tests/rules/external_scenarios_ledger.rs` + `managym/tests/rules/ledger_guard.rs` — already validates both `rules::<module>::<fn>` and `cards::<set>::<fn>` (across all 15 card test roots) plus `#[ignore = "MTG-<n>: <reason>"]`. No guard changes needed.
+- **Test homes:**
+  - Single-card ported tests go in `managym/cards/tests/cards/<set>.rs` (referenced as `cards::<set>::<fn>`), matching `managym/cards/tests/cards/README.md` and `cr_examples.jsonl`. All 53 affected set test files already exist and are mounted in their Cargo test roots.
+  - Multi-card or general rules scenarios (especially Forge `forge/game/` and `forge/gamesimulationtests/`) go in `managym/tests/rules/cr_<section>_*.rs` (referenced as `rules::<module>::<fn>`).
+  - Always check the target file first and reuse an existing test when it already proves the exact scenario and assertions; write a new test whenever the upstream scenario checks an uncovered branch or edge case.
+- **Documentation:** Update `managym/README.md` (`### External-engine rules scenarios ledger`) in Pass 1 so single-card witnesses are documented in `cards/tests/cards/<set>.rs` (matching the CR ledger rule directly above it) and the `git grep 'ignore = "MTG-'` command covers both `managym/tests/rules` and `managym/cards/tests/cards`.
+- **Companion-card substitution rule:**
+  - *Allowed:* Substitute an unauthored vanilla dummy (`Grizzly Bears` → `Runeclaw Bear` / `Bear Cub`, `Silvercoat Lion` → white 2/2, `Balduvian Bears` → `Runeclaw Bear`, generic `Terminate` → `Murder`) when its specific card text is irrelevant to the tested card's rule.
+  - *Forbidden:* Never weaken a test whose point is an interaction with an unauthored card's unique mechanic (`fuse`, `splice`, `mutate`, `commander`, `multiplayer`, `miracle`, etc.); record `status: "needs"` with reusable lowercase kebab-case slugs.
+- **Cheap-fix bar & divergence triage:**
+  - Fix here if it is a localized bug in `managym/src/flow/` or a single card definition in `managym/cards/src/<set>.rs` (~≤100 LOC) with **no** `managym-state` enum/field additions, **no** observation/schema/API changes, **no** new cards, and **no** curated-fixture digest churn (verify `rules_tests`, `conformance_tests`, `catalog`, `observability`, and `scripts/engine_budget.py` if `src/flow/` changed).
+  - Otherwise file a `coverage` Task (`lf task create --wave coverage` with the upstream `(engine, source_file, source_test)`, repro, and CR citation; run `lf task sync` for its `MTG-<n>`), commit the faithful failing test with `#[ignore = "MTG-<n>: <reason>"]`, and record `"status":"tested"` in `external_scenarios.jsonl`.
+- **Reproducible local cache (gitignored):** `.cache/external/xmage` and `.cache/external/forge` are sparse checkouts at the two pinned commits (`git init`, `git sparse-checkout set ...`, `git fetch --depth 1 --filter=blob:none origin <pin>`). Tests remain 100% offline with zero network calls or external-repo dependencies.
 
-| Rank | Family | Usage | Rule sections |
-|---|---|---|---|
-| 1 | Combat & keywords | 939 keyword uses + BlockRestriction 14, CombatRule 9, Protection 5 | 506–511, 702 |
-| 2 | Triggers, LKI, SBAs, priority | 776 `TriggerCondition` uses | 117, 603, 608, 704 |
-| 3 | Continuous effects, layers, copy, attachments | 616 `Modification` + 443 `StaticAbility` + EntersAsCopy 9 | 613, 301/303, 707 |
-| 4 | Casting, costs, targeting, modes, ward, permissions | TargetClause 210, Modal 64, AdditionalCost 52, OptionalPayment 41, cost changes 37, PlayPermission 34, Ward 25 | 115, 601–602, 700.2 |
-| 5 | Replacements & simultaneous entry | 104 `ReplacementEffect` uses | 614–616 |
+## Boundaries & security
 
-## Passes (in catalog-frequency order)
+- **Latency & CI budget:** Every ported test uses constructed positions with native `skip_trivial` enabled and runs in `< 1s` in debug (`cargo nextest --profile ci` caps any test at 5 minutes; `CARGO_BUILD_JOBS=2 --test-threads 2` locally).
+- **Build scope:** Batch affected card test roots in a single `cargo nextest run -p managym-cards --test ...` invocation per pass; leave full workspace runs to `scripts/verify_plan.py run`.
+- **Security:** No auth, secrets, outbound runtime data, or untrusted input. `lf security-review` is not needed.
 
-Each pass: fetch the listed files at the pin, choose scenarios, check the
-target module for existing coverage, write tests or rows, triage divergences
-(fix cheap / file Task + ignore), run `rules_tests`. Targets count tested rows.
+## What goes
 
-1. **Shared guard and combat complete** in `9415321ffc`. 18 tested rows (XMage 12, Forge 5, Phase 1), five needs, seven new tests and no engine divergences among the tested scenarios.
-2. **Triggers, LKI, SBAs and priority complete** in `4b564176e1`. 18 tested rows (Forge 7, XMage 6, Phase 5), two needs for casting during a library search in untap, ten new tests and five reused card tests. The tested scenarios exposed no engine divergences.
-3. **Layers, copying and attachments complete** in `9e1b410cd2`. 16 tested rows (XMage 9, Phase 6, Forge 1), ten new rules tests and three reused card tests. The ledger now has 52 tested rows. All selected scenarios matched the Comprehensive Rules.
-4. **Casting, costs and targeting complete** in `2ae3fafadc`. 16 tested rows (XMage 7, Phase 6, Forge 3), seven new rules tests and four reused card tests. The ledger now has 68 tested rows. All selected scenarios matched the Comprehensive Rules.
-5. **Replacements and simultaneous entry complete** in `f35474320d`. Added 15 tested rows (XMage 9, Forge 3, Phase 3) and two needs, backed by eight new rules tests and five reused card witnesses. The selected scenarios exposed no engine divergences.
-6. **Review fixes complete** in `48a820b67f`. Both ledgers share `multi-blocking`, the README documents the query and slug reuse, and the three scenario helpers live in shared test support.
+- Nothing deleted from engine, state, cards, or existing ledger rows; all 92 rows from #771 are preserved intact.
+- **Exclusions:**
+  - No new cards (`managym/cards/src/` additions), definition-ID shifts, `managym-state` variants, observation columns, or protocol/public-API changes.
+  - No building or running Java XMage or Forge; read pinned sources from `.cache/external/`.
+  - No bulk translation of Forge AI heuristic tests, Forge card-DB/UI tests, Forge `.pzl` puzzles (0/383 in-catalog), or XMage tests of unauthored cards that merely use catalog filler cards.
+  - No Phase additions (covered in #771; this Task's scope is XMage and Forge catalog coverage).
 
-## Final ledger and verification
+## Passes
 
-83 tested rows reference 71 tests. XMage has 43 tested and one needs, Forge
-19 tested and five needs, and Phase 21 tested and three needs.
+Each pass: read the pinned upstream files in `.cache/external/`, check existing tests in the target module, port uncovered scenarios (substituting only pure vanilla/removal dummies, never weakening assertions), triage every divergence (cheap fix vs filed `coverage` Task + `#[ignore = "MTG-<n>: ..."]`), record every triaged scenario in `managym/tests/fixtures/external_scenarios.jsonl` in sorted order, and run debug `rules_tests` plus all touched card test roots.
 
-| Family in catalog-frequency order | Tested | Rows by rule section |
-|---|---:|---|
-| Combat and keywords | 18 | 119 (1), 508 (5), 509 (1), 510 (2), 702 (9) |
-| Triggers, LKI, SBAs and priority | 18 | 117 (1), 400 (2), 603 (9), 608 (2), 704 (1), 725 (3) |
-| Continuous effects, copying and attachments | 16 | 303 (5), 611 (2), 613 (3), 702 (1), 704 (1), 707 (4) |
-| Casting, costs and targeting | 16 | 106 (1), 601 (6), 608 (1), 702 (4), 716 (4) |
-| Replacements and simultaneous entry | 15 | 122 (1), 614 (13), 615 (1) |
+### Pass 1 — Recent-set XMage card & mechanic suites (171 new scenarios; highest bug-finding risk)
 
-On source `3ece03cdd2`, the pass-start diff verifier passed in 27.276 seconds
-with 351 active rules tests, including both ledger guards, 3 conformance tests
-and 40 vector tests. Formatting, strict Clippy on `rules_tests` with
-`--no-deps`, the public API snapshot, five card witnesses and five context-doc
-tests passed. Dependency-inclusive strict Clippy stopped at seven existing
-warnings in `managym-state`.
+Exercises managym's newest sets and mechanics first (`Waterbend`, `Earthbend`, `Prepare`, `Disturb`, `Omen`, `Empower`, `Daybound/Nightbound`, `Adventures`, firebending, transforming Auras):
 
-The pass 6 verifier ran from `8f9ebad1d2` to `48a820b67f` and passed in
-88.476 seconds with 351 rules tests (including both ledger guards), 2,412
-card tests across 17 binaries, 3 conformance tests and 40 vector tests.
-The standalone rules run passed all 351 active tests in 9.487 seconds.
-Workspace formatting passed. The README query returned `702.19b`,
-`509.3a` and `509.3b`.
+- **27 dedicated XMage files (90 `@Test`, 0 existing):**
+  - `hob` (9 files, 38): `AzogMoriasRuinTest` (8), `BolgOfTheNorthTest` (6), `BolgsCompanyTest` (2), `ElrondMoonReaderTest` (9), `GandalfGoblinsBaneTest` (2), `StingBilbosSwordTest` (2), `TheEaglesAreComingTest` (1), `WizardsStaffTest` (6), `WoodlandWeavemasterTest` (2)
+  - `fra` (7 files, 28): `GarrukVeiledButcherTest` (1), `IdentityEchoTest` (1), `JacesMachinationsTest` (5), `JiangYangguAloneTest` (2), `MasterOfBarbsTest` (7), `SanctumLurkerTest` (6), `UldarosTheorixTest` (6)
+  - `vow` (5 files, 14): `VolatileArsonistTest` (2), `BrineComberTest` (4), `CemeteryIlluminatorTest` (3), `SaviorOfOllenbockTest` (4), `VoltaicVisionaryTest` (1)
+  - `tla` (4 files, 7): `BoilingRockRioterTest` (1), `DestinedConfrontationTest` (1), `SouthPoleVoyagerTest` (1), `TheLastAgniKaiTest` (4)
+  - `sos` (1 file, 2): `JoinedResearchersTest` (2); `fin` (1 file, 1): `EsperOriginsTest` (1)
+- **6 recent-set mechanic suites (64 `@Test`, 0 existing):** `PrepareTest` (32), `DisturbTest` (13), `WaterbendTest` (8), `EmpowerJaceEffectTest` (5), `OmenCardsTest` (4), `EarthbendTest` (2).
+- **17 recent-set card-subject topic methods (0 existing):** `Magma Pummeler` (4), `The Mechanist, Aerial Artisan` (2), `Radiant Grace` (2), `Serpentine Ambush` (2), `Eagle's Rescue` (1), `Tetsuko Umezawa, Pursuer` (1), `Geistlight Snare` (1), `Wolfkin Outcast` (1), `Esper Origins` (1), `Elrond, Moon-Reader` (1), plus `Scavenger Regent` / `Deathcap Glade` / `Howlpack Piper` catalog-card cases.
+- Update `managym/README.md` ledger docs for single-card witness placement and `cards/tests/cards` bug grep.
+- Verify with the First-slice demo commands above.
 
-There are no `MTG-` ignores in the rules suite. The ignored-only run
-reproduced the pre-existing deathtouch audit failure and passed the
-pre-existing earthbend audit. Neither is a witness in the external ledger.
+### Pass 2 — High-complexity older dedicated XMage card files (84 new scenarios across 13 files)
 
-### Compress handoff
+Covers the densest, gnarliest rules-interaction cards in the older catalog:
 
-Source `09a86edfe8` replaces synthetic card programs with printed abilities
-where they cover the same rule. All eight new replacement and prevention
-tests use native trivial-decision skipping. The ledger still has 83 tested
-rows and nine needs. Both README examples match their rows.
+- `DoublingSeasonTest` (10 new / 12), `MuldrothaTheGravetideTest` (11), `MuragandaPetroglyphsTest` (10), `ThousandYearStormTest` (9), `VizierOfTheMenagerieTest` (8), `DryadMilitantTest` (7), `ValakutTheMoltenPinnacleTest` (7), `CloneTest` (4 new / 7), `LightningBoltTest` (6), `CounterspellTest` (4), `HuntmasterOfTheFellsTest` (4), `WerewolfRansackerTest` (3), `ThaliaGuardianOfThrabenTest` (1 new / 2).
+- Verify `rules_tests` and the affected card test roots (`a_c`, `d_g`, `h_l`, `m`, `n_r`, `s_z`).
 
-| Check | Result |
-|---|---:|
-| Rules, including both ledger guards | 351 passed, two pre-existing ignores skipped |
-| Conformance | 3 passed |
-| Catalog `scryfall::` | 12 passed |
-| Engine library `state_edit` | 23 passed |
-| Text observation labels and every observed field | 14 passed |
-| Model input scales | 14 passed |
-| Context docs | 5 passed |
+### Pass 3 — Remaining 31 dedicated XMage card files + older topic card-subject methods (106 new scenarios)
 
-The Python checks used the atomically installed CPython 3.13 dev wheel
-from this checkout. Formatting passed for every changed Rust file.
+- **31 remaining dedicated files (56 new / 57 `@Test`, 1–3 tests each):** `AngelicDestinyTest`, `MasterThiefTest`, `TirelessTrackerTest`, `AlteredEgoTest`, `EssenceOfTheWildTest`, `BanisherPriestTest`, `GratuitousViolenceTest`, `DemonicPactTest` (rules method `testModes`; 2 rollback-UI methods documented as non-rules), `MimicVatTest`, `StrokeOfMidnightTest`, `PowerWordKillTest`, `DeathBaronTest`, `CondemnTest`, `LathrilBladeOfTheElvesTest`, `RuneOfFlightTest`, `OmniscienceTest`, `DisaTheRestlessTest`, `OrbOfDreamsTest`, `HeartbeatOfSpringTest`, `ElvishRefuelerTest`, `MelekIzzetParagonTest`, `ImprisonedInTheMoonTest`, `CrashThroughTest`, `EatenByPiranhasTest`, `ElvishArchdruidTest`, `NecrodominanceTest`, `SplinterTwinTest`, `CancelTest`, `GoblinBushwhackerTest`, `BloodchiefAscensionTest` (multiplayer methods recorded as `needs: ["multiplayer"]`), `GatekeeperOfMalakirTest` (already in ledger).
+- **50 new older-set card-subject topic methods** across 27 catalog cards (`Etali, Primal Storm`, `Void Winnower`, `Witness Protection`, `Glasspool Mimic`, `Black Sun's Zenith`, `Sundial of the Infinite`, `Joraga Invocation`, `Viridian Joiner`, `Bribery`, `Chandra, Torch of Defiance`, `Arbiter of the Ideal`, `Time Stop`, `Steel Hellkite`, `Wall of Omens`, `Omniscience`, `Garruk's Horde`, `Croaking Counterpart`, `Ajani's Pridemate` / `Arc Trail`, `Angel of Vitality`, `Gnarlid Colony`, `Felidar Cub`, etc.).
+- Verify `rules_tests` and all touched card test roots.
 
-## Exclusions
+### Pass 4 — All 15 Forge rules/simulation test files naming catalog cards (75 new scenarios) + final hit-rate report & full verification
 
-- No new cards, definition-ID shifts, Academy fixture churn, `managym-state`
-  variants, observation columns or protocol changes.
-- No building or running XMage, Forge or Phase; read sources via `gh api` at
-  the pins. No network at test time.
-- No bulk translation; no multiplayer/Commander-only scenarios.
-- `cr_examples.jsonl` keeps its schema; frozen
-  `conformance/semantic-kernel-w17-v*/phase-overlap.json` and
-  `PHASE_REVISION` in `managym/src/conformance.rs` stay as they are.
-- Native `skip_trivial`, constructed positions only, each test < 1s debug.
-
-## Design choices made for review
-
-Taken headless from the concept review's recommendations (2026-12-04,
-`.lf/scratch/concept-review.page.html`); each is reversible until shipped.
-
-1. **Statuses `tested`/`needs`; bugs only on `#[ignore]`.** Passed over:
-   `fail` + `task` + `why` (+ `repaired`) in rows, which makes every later bug
-   fix a second edit and two vocabularies in one directory. "Which fail and
-   why" = `git grep 'ignore = "MTG-'` plus `--run-ignored only`.
-2. **Tests filed by rule in `cr_NNN_*.rs`, no `external_*` modules or engine
-   name prefixes.** Passed over: origin-named modules, which split one rule
-   across two homes and cannot express two engines testing one scenario.
-3. **One shared guard helper for both ledgers.** Passed over: a mirrored copy.
-4. **No `mechanic` field; sort and summarize by rule section.** Passed over:
-   a closed five-slug enum and the 3-engines × 5-families quota. (Question 1.)
-5. **`MTG-<n>` only; sync before committing an ignore.** Passed over:
-   accepting six-hex Loopflow IDs. (Question 3.)
-6. **60–85 counts tested rows only.** (Question 4.)
-7. **Pins only in the README, as tree links.**
-8. **Passes in catalog-frequency order**, combat first, so a cut-short run
-   leaves the top family done.
-
-## Review targets
-
-All met. The concept review of `5708818557` (`.lf/scratch/concept-review.page.html`,
-commit `efbd2ab229`) confirmed the three pass-6 targets (`multi-blocking` shared
-across both ledgers and found by the README query; Abundance keeps
-`optional-draw-replacement`; scenario setups live in `support/`) and raised no
-findings for this work. Nothing remains for another pass.
-
-## Deferred findings
-
-- **Drop — per-engine pass/fail table printed by the guard.** Can be added
-  from the attributes the guard already parses if someone asks.
-- **Drop — optional per-row `rev`.** Only needed if a later pass re-pins.
-- **Drop — audited-file records with method counts.** Machinery for a
-  completeness claim nobody uses.
-- **Drop — concept-review notes A–E.** CR 611/615 tests share neighbour
-  modules with true-rule names; `Status::OutOfScope` is representable but the
-  external guard rejects it with a clear message; seven older witnesses carry
-  section-only names; the `MTG-` ignore path is unexercised because no scenario
-  diverged; upstream re-pins need no machinery while pins are commits.
-- **Drop — CR-ledger `draw-replacement` slug on 118.11 and 616.2.** Mandatory
-  `DrawInstead` may make the slug stale, but each row still waits on its other
-  slug, so no test unlocks; whoever authors those mechanics re-triages via the
-  README query. Not worth a Task.
-- **Outside this work — existing audits in `cr_608_resolution.rs`.** Under
-  `--run-ignored only`, the deathtouch audit still fails and the earthbend
-  audit now passes.
-
-## Docs
-
-- `managym/README.md` (`### External-engine rules scenarios ledger`):
-  written before implementation with the pinned tree links, row schema, guard
-  invocation, coverage/ignored-witness commands, and contributor
-  rules. Settled while writing:
-  - `(rule, engine, source_file, source_test)` sorts numerically on `rule` and
-    lexically on `engine` (`forge`, `phase`, `xmage`), `source_file`, and
-    `source_test`.
-  - The guard checks engine representation (each engine has at least one tested
-    row) rather than a hardcoded total row count so future scenarios can be
-    added without bumping a constant.
-  - `tested` rows may reference an existing `cards::<set>::<fn>` test via the
-    shared `referenced_test` helper when a card test already covers the
-    scenario; new tests for mined scenarios still go in
-    `tests/rules/cr_<section>_*.rs`.
-  - Pass 5 verified the README examples against the ledger and removed the
-    example's fixed skip count.
+- Port/triage all remaining rules scenarios across the 15 Forge files (`PerfPatchRulesTest` 24, `PerfPatchFollowUpRulesTest` 8, `ComprehensiveRulesSection104` 12, `EndTurnCleanupPriorityTest` 5 new, `CastDuringResolutionPriorityTest` 4 new, `CombatExplainerTest` 4 new, `GrantedCastTest` 4 new, `BeamMeUpTest` 5, `CopyOrderOnStackTest` 2, `ManaRefundServiceTest` 2, `SimultaneousEntryTriggerTest` 1 new, `ReplacementHandlerTest` 1, `CancelledCastDuringResolutionTest` 1, `TurnBasedActionCastPriorityTest` 1, `UntapStepCastTest` 1 new). Pure Forge internal cache-implementation assertions (if any have no Magic rules content) are documented in the census rather than padded.
+- Run the full Final acceptance check (`rules_tests`, `scripts/card_tests.py`, `scripts/verify_plan.py run`, `cargo fmt --check`, `--run-ignored only` for every filed `MTG-` witness) and write the final hit-rate & divergence report in `.lf/scratch/plan.md` for PR delivery.
