@@ -1,209 +1,174 @@
-<h1>MTG-683 concept review 4: the concepts line up; two held receipts have one cause each</h1>
+<h1>MTG-736 concept review 3: the runtime program vocabulary, after the review-2 fixes</h1>
 
-<p><strong>Area taken.</strong> How the engine represents "this spell or ability is resolving", and every
-reader of the stack, with the whole branch in it against its base. This pass looks hardest at what Pass 5
-built (the end of a departed spell's copy data) and at the two comparisons Pass 5 held back: the frozen
-Academy receipts and the Engine Budget baseline. The use is training, search and Academy games on
-<code>managym</code>, where a ward counter and a mid-resolution choice are ordinary events.</p>
+<p><strong>Area taken.</strong> How a name the engine writes into a policy program at runtime becomes a row the
+v11 policy admits: the <code>witnesses!</code> macro and <code>register_runtime_tokens</code>, the token writer's
+name sink, <code>EXECUTION_TEXT</code>, the <code>Decision::Payment</code> projection, and the Python admission
+that reads <code>managym.runtime_tokens()</code>. The use is an engine or card author who adds a variant, a field
+or a projection label, and a rented training run that must not stop on
+<code>policy received a program token outside the vocabulary</code>. Reviewed as the whole branch stands at
+<code>3afb729638</code> against <code>origin/main</code>.</p>
 
-<p><strong>Verdict.</strong> The rules concepts and the code concepts now line up. Pass 5 gave the copy data
-the lifetime the rules give it. The two held comparisons are not open design problems. Each was held because
-a review target was worded narrower than what the change does:</p>
-<ul>
-<li>Academy: a fifth reader of the stack, whole-game decision memory, was never on the plan's list. It
-records the stack at each choice, so it now names the resolving ability, exactly as it already names a
-resolving spell (finding 1).</li>
-<li>Engine Budget: every moved digest is reproduced on the base by ignoring expired copy records. That is
-one cause. The target named only its mana half (finding 2).</li>
-</ul>
+<p><strong>Verdict.</strong> Nothing to change. All four review targets hold, and the concepts a person works
+with match the code's. The three fixes from review 2 landed as recommended in <code>840219e10f</code>. One hand
+list remains (five runtime-only <code>Effect</code> names); I recommend leaving it, with the reason below.</p>
 
-<p>I read code, the plan and the receipts under <code>.cache/mtg683/receipts/</code>. I ran no tests or
-benchmarks; test results quoted here are the plan's records.</p>
+<h2>The common interaction</h2>
+
+<ol>
+<li>An author adds a variant to <code>EntryChoice</code>. The engine crate stops compiling at the
+<code>witnesses!(out, EntryChoice { … })</code> block.</li>
+<li>They add one line, <code>Number(_) =&gt; Number(1),</code>. The names the serializer writes for that value
+are registered; no string is typed.</li>
+<li>If the variant is never written at runtime, they add it to that type's <code>omit</code> list. A name there
+that is not a variant is now a compile error.</li>
+<li>If they add a projection label, the debug assertion in <code>Projection::field_name</code> names the missing
+string and they add it to <code>EXECUTION_TEXT</code>.</li>
+<li>If they add a <code>GameEvent</code> variant, the vocabulary file is not involved. It matters only if the
+frame-completion projection starts writing it, and that match is closed.</li>
+<li>If a type is written at runtime with no witness at all, a debug card test that reaches the state panics in
+<code>into_rules_tokens</code> with the hex keys. This stays an audit, as decided in review 1.</li>
+</ol>
+
+<h2>Do the concepts line up?</h2>
+
+<table>
+<thead><tr><th>What a person works with</th><th>What the code has</th><th>Match</th><th>Note</th></tr></thead>
+<tbody>
+<tr><td>The names printed cards teach the policy</td>
+<td><code>catalog_tokens(pack)</code></td><td>yes</td><td></td></tr>
+<tr><td>The names runtime programs teach the policy</td>
+<td><code>witnesses!</code> values serialized through the same Serde path as the live writer</td><td>yes</td>
+<td></td></tr>
+<tr><td>"Every variant of this type has a row or is marked unwritten"</td>
+<td>The macro's no-wildcard <code>match</code>, with unused bindings and unreachable arms denied</td><td>yes</td>
+<td>Was "mostly" in review 2; closed.</td></tr>
+<tr><td>"Only these variants of this type are ever written"</td>
+<td><code>; omit</code> where the writer serializes a group of variants whole (<code>Modification</code>,
+<code>CostComponent</code>, <code>EventBinding</code>); plain <code>register_rules</code> values where a
+projection's own closed match picks them (<code>GameEvent</code>, <code>TriggerCondition</code>,
+<code>ObjectSelector</code>)</td><td>yes</td>
+<td>Two spellings remain, but each now follows from who owns the subset. Was "no" in review 2.</td></tr>
+<tr><td>A label the suspended-resolution projection writes</td>
+<td><code>EXECUTION_TEXT</code>, asserted beside its one writer</td><td>yes</td><td></td></tr>
+<tr><td>An object a half-paid cost has already chosen</td>
+<td>A viewer join; the component is written with the field emptied</td><td>yes</td><td></td></tr>
+<tr><td>A key a stored checkpoint learned that nothing writes any more</td>
+<td><code>register_retained_tokens</code></td><td>yes</td>
+<td>Was "mostly" in review 2; the live <code>Effect</code> names moved out.</td></tr>
+<tr><td>An <code>Effect</code> the engine creates that no printed card contains</td>
+<td>Five variant names and three field names typed as strings in <code>register_runtime_tokens</code>; the
+exhaustive witnesses are in the cards crate</td><td>mostly</td>
+<td>The one place a name is still typed for a live type. See the note below; recommended to leave.</td></tr>
+<tr><td>A token the policy has never seen</td>
+<td>Debug Rust panics; Python admission raises</td><td>yes</td><td>Kept fatal on purpose.</td></tr>
+</tbody>
+</table>
 
 <h2>Review targets</h2>
 
 <table>
-<thead><tr><th>Target</th><th>Met?</th><th>What I saw</th></tr></thead>
+<thead><tr><th>Target</th><th>Met</th><th>What I saw</th></tr></thead>
 <tbody>
-<tr><td>1. <code>SpellLki.copiable</code> is <code>None</code> once no waiting or stacked trigger names the
-departed spell; one predicate for capture and release; <code>remove_stack_ability</code> and
-<code>exile_stack</code> are the only release sites; both directed tests</td>
-<td><strong>Yes</strong></td>
-<td><code>trigger_names_spell</code> is the one predicate (below). The ward-only test ends with
-<code>copiable.is_none()</code>; the ward-plus-Teach test asserts it is present after ward, cleared by
-Sundial of the Infinite, and gone after Teach's copy resolves with Gray Ogre 8/8. One path does not release,
-a trigger dropped at placement; no known card reaches it (note 1).</td></tr>
-<tr><td>2. The Academy comparison differs only at the four suspended choices and two inventory rows;
-receipts re-recorded or held</td>
-<td><strong>Held, correctly; the scope was incomplete</strong></td>
-<td>Rules state, Commands, offers, events, viewer 1 and the terminal witness differ only as expected. Live
-viewer 0 digests differ at all 122 checkpoints from revision 53 on, because four decision-memory records
-gained a reference to the resolving ability. Removing those four references reproduces the frozen digests
-at all 118 non-suspended revisions. Finding 1.</td></tr>
-<tr><td>3. One paired run attributes every moved workload digest to the base's dead-receipt land splitting;
-baseline updated; worst reply within 10%</td>
-<td><strong>Attributed, to a wider cause; baseline not updated</strong></td>
-<td>Timings are within 10% (worst reply 0.993 → 1.029 s). The <code>dead-copy</code> control on the base
-reproduces all 512 step games and all three search digests. Mana receipts alone explain step seed 30 and
-search seed 1; seeds 2 and 3 also need the expired record's nonland targets. Finding 2.</td></tr>
-<tr><td>4. Prior targets stay met</td>
-<td><strong>Yes</strong></td>
-<td>After the sync with main: <code>finish ability</code> is still emitted and registered, the four exits
-still call <code>remove_stack_ability</code>, and <code>resolving_state_trigger</code> appears nowhere in
-<code>managym/</code> or <code>docs/</code>.</td></tr>
+<tr><td>1. An omit list holding a name that is not a variant fails to compile</td><td>yes</td>
+<td>I compiled a standalone copy of the macro's match with a stale omitted <code>B</code> and an uncovered
+<code>D</code>: <code>error: unused variable: `B`</code>, build aborted. In review 2 the same input compiled and
+ran. The plan's pass 3 records the same result in the real crate with a temporary stale
+<code>ExileFromHand</code>; I did not repeat that build.</td></tr>
+<tr><td>2. <code>GameEvent</code> is four plain values with no omit list</td><td>yes</td>
+<td>Read from the file. The only <code>GameEvent</code> mentions in <code>record_vocabulary.rs</code> are the
+import and the four <code>register_rules</code> calls.</td></tr>
+<tr><td>3. <code>register_retained_tokens</code> registers no name the engine still writes</td><td>yes</td>
+<td>What remains is <code>EventBinding::SacrificedBy</code> (no such variant), field <code>mode</code> and
+<code>/Modification::ModeChosen</code>, and the closing keys for unit variants. <code>ModeChosen</code> is a
+live variant, but nothing serializes it into a program: it is in the <code>Modification</code> omit list and the
+cards crate's coverage map says it is seen through the offered actions. The projection's <code>"mode"</code>
+label is a separate text key in <code>EXECUTION_TEXT</code>.</td></tr>
+<tr><td>4. <code>runtime_tokens()</code> is the same set; the focused tests pass</td><td>yes, by the record</td>
+<td>The diff only moves registrations: the four events go through the same <code>register_rules</code>, and
+<code>index</code> moved with the <code>Effect</code> fields it belongs to. The plan records a match on all 3,195
+sorted triples and the focused selection passing. I did not rerun them.</td></tr>
 </tbody>
 </table>
 
-<h2>Do the rules concepts and the code concepts line up?</h2>
+<h2>What changed since review 2</h2>
 
-<table>
-<thead><tr><th>What a player knows</th><th>Code on this branch</th><th>Lines up?</th></tr></thead>
-<tbody>
-<tr><td>The stack: every spell and ability not yet finished</td>
-<td><code>stack_objects</code>, complete</td><td><strong>Yes</strong></td></tr>
-<tr><td>The object resolving right now</td>
-<td>Root frame completion, <code>Spell { object }</code> or <code>Ability(PublicId)</code></td>
-<td><strong>Yes</strong></td></tr>
-<tr><td>An ability leaves the stack</td>
-<td><code>remove_stack_ability</code>; <code>exile_stack</code> for CR 725.1b</td><td><strong>Yes</strong></td></tr>
-<tr><td>A state trigger does not repeat while waiting or on the stack (CR 603.8)</td>
-<td>Unplaced triggers and <code>stack_objects</code></td><td><strong>Yes</strong></td></tr>
-<tr><td>A viewer can tell which stack row is resolving</td>
-<td>v11 <code>finish ability</code> + stack reference; Scene holder → ability edge</td><td><strong>Yes</strong></td></tr>
-<tr><td>What a departed spell was (CR 608.2h)</td>
-<td><code>SpellLki</code>, kept for the game</td><td><strong>Yes</strong></td></tr>
-<tr><td>"Copy that spell" works after the spell left, while a trigger that says so exists</td>
-<td><code>SpellLki.copiable</code>, captured and released by <code>trigger_names_spell</code></td>
-<td><strong>Yes</strong> (was No in review 3)</td></tr>
-<tr><td>Two equal untapped lands are the same choice when paying</td>
-<td><code>interchangeable.rs</code> walks live copy data only, because only live copy data exists</td>
-<td><strong>Yes</strong> (was Mostly)</td></tr>
-<tr><td>What was on the stack when the opponent made a choice</td>
-<td><code>DecisionRecord.response</code>: every stack object's source and targets at the choice</td>
-<td><strong>Yes in code, missing from the plan and docs.</strong> It now includes the resolving ability.
-Nothing in the plan's surface table, the Done-when list or <code>docs/observation-and-model.md</code> says
-so (finding 1).</td></tr>
-</tbody>
-</table>
-
-<h2>What Pass 5 built</h2>
-
-<p>The exit verb releases the copy data with the last trigger that names the spell, and capture uses the
-same predicate:</p>
-
-<lf-diff path="managym/src/flow/zones.rs" lines="910-942"></lf-diff>
-
-<p>Normal path: ward counters a spell with nothing else waiting; the data lasts through ward's own
-resolution and goes at its final step. Copy path: Teach by Example's trigger still names the spell after
-ward leaves, so the data stays until Teach's trigger leaves. End the turn: no trigger survives, so
-<code>exile_stack</code> clears every entry. All three are in the directed tests.</p>
-
-<h2>The biggest mismatch: a reader of the stack the plan never listed</h2>
-
-<p>Decision memory records, for each committed opponent choice, what was on the stack:</p>
-
-<lf-file path="managym/src/agent/decision_memory.rs" lines="1076-1090"></lf-file>
-
-<p>Walk two choices from viewer 0's seat. The opponent's Water Tribe Rallier ability resolves and asks them
-to look at cards and pick one. On the base, the record of that pick had an empty <code>response</code>: the
-ability had been popped, so the viewer's history said "the opponent picked a card" with no cause. On this
-branch the record names Water Tribe Rallier. If the same pick came from a resolving sorcery, both builds
-already named the sorcery. So this is the Task's rule reaching one more reader, and the new record is the
-truer one. It is permanent history, which is why viewer 0's digest differs at every later checkpoint, not
-only at the four suspended ones.</p>
+<p>The biggest mismatch last time was that a stale name turned the guard off without an error. It is closed
+with one attribute:</p>
+<lf-file path="managym/src/agent/record_vocabulary.rs" lines="223-241"></lf-file>
 
 <lf-component name="before-after">
 <slot name="before">
-<p><strong>Accepted difference list in the plan</strong></p>
-<ul>
-<li>Rules state at 4 suspended choices (revisions 53, 66, 71, 90)</li>
-<li>2 authority inventory rows (Rallier at 66, Healer at 71)</li>
-</ul>
-<p>The comparison found more than this, so the frozen receipts were held.</p>
+<pre><code>witnesses!(out, GameEvent {
+    Scried { .. } =&gt; Scried { player },
+    Proliferated { .. } =&gt; Proliferated { player },
+    Surveilled { .. } =&gt; Surveilled { player },
+    LibrarySearched { .. } =&gt; LibrarySearched { player },
+    ; omit PermanentSacrificed { .. }, CardRevealed { .. },
+        … 36 more names …
+});</code></pre>
+<p>Every new event variant broke this file and was fixed by appending a name that decided nothing.</p>
 </slot>
 <slot name="after">
-<p><strong>Recommended list</strong> (proposed)</p>
-<ul>
-<li>Rules state at 4 suspended choices</li>
-<li>2 authority inventory rows</li>
-<li>4 decision-memory records (23, 27, 32, 39) each gain the resolving ability as response context;
-viewer 0's live digest therefore differs from revision 53 to terminal</li>
-</ul>
-<p>Nothing else differs. Re-record both receipts against this list.</p>
+<pre><code>// Frame completion projects only these operation events.
+register_rules(out, &amp;GameEvent::Scried { player });
+register_rules(out, &amp;GameEvent::Proliferated { player });
+register_rules(out, &amp;GameEvent::Surveilled { player });
+register_rules(out, &amp;GameEvent::LibrarySearched { player });</code></pre>
+<p>Built. The projection's closed match owns the subset; a fifth event there is caught by the debug check in
+any test that completes the operation.</p>
 </slot>
 </lf-component>
 
-<p><strong>Passed over.</strong> Leaving the resolving object out of <code>response</code>, on the reading
-that a choice inside a resolution is not a "response" to it. That would need a "which entry is resolving"
-filter in decision memory, would make abilities differ from spells again, and would delete the one fact
-that says why the opponent was choosing. The field name is a little loose for this case; it was already
-loose for spells and is a serialized key, so it stays.</p>
+<p>The live <code>Effect</code> names now sit apart from the retired keys:</p>
+<lf-file path="managym/src/agent/record_vocabulary.rs" lines="782-812"></lf-file>
 
 <h2>Findings</h2>
 
-<lf-component name="decision" id="f1" title="1. Decision memory is a stack reader: say so, test it, re-record Academy" recommendation="Fix here">
-<p><strong>This work.</strong> Three small things, no engine change:</p>
-<ul>
-<li>Add decision memory to the plan's affected surfaces and to the stack-residency paragraph in
-<code>docs/observation-and-model.md</code>: a record of a choice made while an ability resolves names that
-ability, as it does a spell.</li>
-<li>Add one assertion to an existing directed suspended-choice test with decision memory on: the committed
-record's <code>response</code> holds the resolving ability's source. Today only the frozen Academy replay
-would notice this reader breaking.</li>
-<li>Re-record the Academy authority and parity receipts with the three-part list above in the PR. The
-staged receipts already pass against the new engine. Re-recording frozen evidence is a person's call at
-ship review; the recommendation is to do it.</li>
-</ul>
+<p>No finding asks for a change.</p>
+
+<lf-component name="decision" id="f1" title="1. The runtime-only Effect names are still typed strings" recommendation="Drop">
+<p>The largest remaining mismatch, and a small one. Everywhere else a value is the registration; here five
+<code>Effect</code> variants and three fields are named by hand. They could become five
+<code>register_rules(out, &amp;Effect::…)</code> values in the shape <code>GameEvent</code> now has.</p>
+<p>Recommended: leave it. The guard for <code>Effect</code> is already exhaustive and already tells the author
+what to add: <code>every_effect_variant_reaches_the_learning_tokens</code> in the cards crate has a no-wildcard
+map over every variant and reports each missing key with the path that writes it. Building the values in the
+engine crate would mean a second set of <code>Effect</code> examples to keep beside the cards crate's, and
+<code>GrantPlay</code> alone has seven fields. The list has five entries and grows only when the engine invents
+an effect no card prints.</p>
+<p>What would change the answer: the list reaching a size where typed names drift from the serializer, or the
+<code>Effect</code> witnesses moving into the engine crate for another reason.</p>
 </lf-component>
 
-<lf-component name="decision" id="f2" title="2. Adopt the Engine Budget baseline: the cause is expired copy records, not only their mana" recommendation="Fix here">
-<p><strong>This work, evidence only.</strong> On the base, a departed spell's copy record stayed forever and
-the payment census treated everything it referred to as distinguished: the lands that paid and the
-permanents it targeted. The branch ends the record, so both stop. The <code>dead-copy</code> control (base
-plus "ignore expired copy records in the census") matches the candidate on all 512 step games and all three
-search digests, so nothing else moved the games. The target said "dead-receipt land splitting", which is
-half of that one cause; the plan held the baseline for that reason alone. Record the new baseline from the
-PR's CI run with the reason "expired spell copy records no longer distinguish their payments and targets",
-and state both halves in the plan. Timing is within 10% on the paired run. Adopting a baseline is a
-person's call at ship review; the recommendation is to do it.</p>
-</lf-component>
-
-<lf-component name="decision" id="f3" title="3. Let the trigger own its copy data" recommendation="File Task">
-<p><strong>Separate outcome, already in MTG-625's brief.</strong> Unchanged from review 3. Note 1 below is
-one more reason: with the data on the trigger there is no release to miss.</p>
-</lf-component>
-
-<h2>Notes (no fix asked)</h2>
+<h2>Notes</h2>
 
 <ul>
-<li><strong>1. Speculative: a trigger dropped at placement.</strong> A waiting trigger with no legal target
-or mode is discarded in <code>flush_triggers</code> without reaching the stack, so it never passes through
-<code>remove_stack_ability</code>. If it named a spell that left the stack while it waited, that spell's
-copy data would stay for the game, as on the base. It needs a targeted or modal trigger naming a spell that
-departs before the trigger is placed. I know of no card in the pool that does this, and the cost is the old
-behavior for one record. Not worth a third release site; finding 3 removes it by construction.</li>
-<li>Scene and v11 still find the resolving ability by two different walks. Give <code>Game</code> one query
-if a third reader appears.</li>
-<li><code>spell_lki</code> grows by one small entry per spell for the game. An
-<code>engine-performance</code> question if a footprint run points at it.</li>
+<li><strong>A complete literal is not a complete registration.</strong> A new field with
+<code>skip_serializing_if</code> can be satisfied in a witness with its skipped value, which registers nothing.
+The existing witnesses use written values where the engine can produce them. Speculative; the debug check is
+the backstop.</li>
+<li><strong>The deny attribute covers bare names only because the other shapes already fail.</strong> A stale
+<code>Name(_)</code> or <code>Name { .. }</code> pattern does not resolve, and a stale witness arm fails at its
+value expression. A stale bare name that happens to be the last arm is still an unused binding, so it is caught
+too.</li>
+<li><strong>Missing tokens are still reported as hex.</strong> The name sink could let the debug panic print
+<code>EntryChoice::Number</code> beside <code>0x08c00736</code>. Not needed now that the compile error arrives
+first.</li>
+<li><strong>The closing-key list in <code>register_retained_tokens</code></strong> (about 60 keys for unit
+variants) is frozen history. Removing it is the checkpoint-retirement question the plan excludes.</li>
+<li><strong>Which types need a witness is still an audit.</strong> Carried from review 1 and dropped there: the
+debug check in <code>into_rules_tokens</code> plus the card tests find an unwitnessed type when a test reaches
+it.</li>
 </ul>
 
 <h2>Questions</h2>
 
-<div data-choice="q1" data-label="1. Academy receipts">
-<p>1. Re-record the frozen Academy authority and parity receipts against the three-part list (finding 1)?</p>
-<button data-value="a">1a. Yes, in this PR, with the list in the PR body (recommended)</button>
-<button data-value="b">1b. Keep the resolving object out of decision memory and re-record the two-part list</button>
-<button data-value="c">1c. Hold the PR and decide separately</button>
+<div data-choice="q1" data-label="1. Runtime-only Effect names">
+<p>1. Leave the five <code>Effect</code> names as typed strings?</p>
+<button data-value="1a">1a. Yes, leave them; the cards crate guards them (recommended)</button>
+<button data-value="1b">1b. Register them from values in the engine crate</button>
 </div>
 
-<div data-choice="q2" data-label="2. Engine Budget baseline">
-<p>2. Adopt the new baseline from the PR's CI run with expired copy records as the recorded cause
-(finding 2)?</p>
-<button data-value="a">2a. Yes (recommended)</button>
-<button data-value="b">2b. Bring the CI comparison to a person before recording</button>
-</div>
-
-<div data-question="q3" data-label="3. Anything this review read wrongly">
+<div data-question="q2" data-label="2. Anything this review read wrongly">
 <textarea></textarea>
 </div>

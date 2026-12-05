@@ -1,373 +1,307 @@
-<h1>MTG-683 ship review: keep resolving abilities on the stack until their final step (CR 608.2)</h1>
+<h1>MTG-736 ship review: Register <code>EntryChoice::Number</code> and enforce exhaustive runtime program vocabulary checks</h1>
 
 <p><strong>Headless review note.</strong> No one was available at <code>ship-review</code>, so this page is the
-post-hoc record and <a href="https://github.com/loopflowstudio/manabot/pull/761">PR #761</a> is advancing to delivery.
-Standing in for you, this pass adopted the Engine Budget baseline from paired CI run
-<a href="https://github.com/loopflowstudio/manabot/actions/runs/47462060668">47462060668</a>
-(<code>a4cecfce85</code>, recorded in <code>46e8146261</code>), kept the settled headless defaults (v11
-<code>"finish ability"</code> token, Academy receipt re-recording including decision memory, unchanged hash version
-42, and cloning resolving abilities), and filed two untracked follow-up Tasks locally:
-<code>c37618</code> (<code>academy</code> wave: History/stack-rail wording during open choices) and
-<code>85e835</code> (<code>engine</code> wave: borrowing <code>StackObject</code> in
-<code>resolve_top_of_stack</code>). Both Tasks await Linear sync (<code>lf task sync c37618</code>,
-<code>lf task sync 85e835</code>). Questions 1–4 below remain yours to confirm or reverse.</p>
+post-hoc record and <a href="https://github.com/loopflowstudio/manabot/pull/763">PR #763</a> is advancing to delivery as
+built at <code>72df4be79c</code> (base <code>8dff6fcdab</code>; 10 non-scratch files changed, 718 insertions / 365
+deletions outside <code>.lf/scratch/</code>). Every promised behavior holds across concept review 3
+(<code>3afb729638</code>), compression (<code>61bf2c1d3c</code>), QA (<code>e5d358f769</code>), and the final
+publication sync (<code>72df4be79c</code>). No follow-up Tasks were filed: all five deferred findings below stay
+dropped. Questions 1–4 remain yours to confirm or reverse.</p>
 
 <h2>1. What was built</h2>
 
-<p>Activated and triggered abilities now stay on the stack (<em>stack residency</em>, CR 608.2m/n) through every
-instruction and mid-resolution pause (<em>suspended resolution</em>, such as scry, choosing a card/target/mode,
-choosing what a Clone enters as, or casting a spell during resolution under CR 608.2g) until their final step,
-matching how spells already behave. Because the stack itself now identifies a resolving triggered ability, the
-side-channel workaround <code>GameState::resolving_state_trigger</code> from PR #724 is gone, and printed or
-granted <em>state triggers</em> (abilities that trigger whenever a game condition holds and cannot repeat while an
-occurrence is waiting or on the stack, CR 603.8) read <code>stack_objects</code> directly.</p>
+<p>Training runs using v11 catalog policies (<code>SemanticCardEncoder</code> + <code>ActorCritic</code>) no longer
+crash with <code>ValueError: policy received a program token outside the vocabulary</code> when a spell or ability
+suspends mid-resolution after storing a chosen number, cycling, or entering a resolving payment. Adding a variant or
+field to any covered runtime-serialized rules type now fails <code>cargo test</code> / <code>cargo check</code> at
+compile time until it is witnessed or explicitly omitted:</p>
 
-<p><strong>What you will see differently:</strong></p>
 <ul>
-  <li><strong>Academy play &amp; replay:</strong> When a triggered or activated ability opens a mid-resolution
-  prompt (for example, Veteran Motorist's <em>Scry 2</em> or Mazemind Tome's <em>Scry 1</em>), the resolving ability
-  stays visible at the top of the stack rail through live play, browser reload, and History Replay, and leaves only
-  after the choice finishes.</li>
-  <li><strong>Rules interactions:</strong> A spell cast during an ability's resolution (CR 608.2g) can now target the
-  resolving ability beneath it. Countering an ability (CR 701.6b), fizzling on illegal targets (CR 608.2b), failing
-  an intervening "if" (CR 603.4), and ending the turn (CR 725.1b) all remove the right entries. When a countered or
-  departed spell is still referenced by a trigger (such as Ward or Teach by Example), its copyable characteristics
-  are kept as <em>LKI</em> (last known information, CR 608.2h) only until the last trigger naming it leaves the
-  stack—without keeping original mana receipts that used to split equal lands in later payments.</li>
-  <li><strong>Observations, Scene, decision memory, and snapshots:</strong> At choices during ability resolution,
-  <code>Observation.stack_objects</code>, <code>Observation.continuation</code>, v11 encoded
-  <code>stack</code>/<code>relations</code>/<code>facts</code> tensors, Scene graphs,
-  <code>DecisionRecord.response</code>, and exact <code>GameSnapshot</code> metadata/digests all reflect the
-  resolving ability. Outside suspended ability resolution, observations and the pinned v11 pilot are unchanged.</li>
+  <li><strong>Production crash fixed (<code>EntryChoice::Number</code>):</strong> When <em>By Invitation Only</em> or
+  <em>Necrodominance</em> suspends after a player chooses a number, the suspended-resolution serializer writes
+  <code>EntryChoice::Number</code> (variant key <code data-no-check>(3, 0x08c00736)</code>) and its closing delimiter
+  <code>/EntryChoice::Number</code> (structure key <code data-no-check>(1, 0x6317e6a4)</code>) into the continuation
+  program. Both now ship in <code>managym.runtime_tokens()</code> (the engine's list of runtime-only program symbols
+  unioned with printed <code>catalog_tokens()</code> to form <code>PROGRAM_VOCABULARY</code>).</li>
+  <li><strong>Two adjacent runtime gaps closed in the same audit:</strong> Added the missing <code>"cycling"</code>
+  label (<code data-no-check>(6, 0x7e695746)</code>) to <code>EXECUTION_TEXT</code> (the checked table of text labels
+  written by <code>Projection</code>), and registered all seven resolving <code>CostComponent</code> variants previously
+  absent from <code>runtime_tokens()</code> (<code>Forage</code> plus <code>Field("exiled")</code>,
+  <code>ExileFromGraveyard</code>, <code>Reveal</code>, <code>Tap</code>, <code>TapPower</code>,
+  <code>AddCounters</code>, <code>Source</code>).</li>
+  <li><strong>Witness-derived, compile-time exhaustive registration:</strong> Instead of maintaining hand-typed string
+  lists beside runtime serializers, <code>managym/src/agent/record_vocabulary.rs</code> defines a
+  <code>witnesses!</code> macro that turns each variant constructor into both a type-qualified exhaustive
+  <code>match</code> arm (with <code>#[deny(unreachable_patterns)]</code>) and a value passed through the real Serde
+  serializer (<code>TokenWriter</code> via <code>rules_token_names</code>). Covered structs use complete literals with
+  no <code>..Default::default()</code>. Adding a variant, adding a struct field, duplicating an entry, or leaving a stale
+  name under <code>omit</code> fails to compile.</li>
+  <li><strong>Viewer-safe payment joins:</strong> In <code>Decision::Payment</code> / <code>Decision::Behold</code>
+  (resolving payments such as ward or "unless you pay", where <code>progress.owed</code> is serialized), objects already
+  chosen for <code>CostComponent::TapPower.selected</code> or <code>CostComponent::RemoveCounters.choosing_from</code>
+  are now projected through viewer-visible object references (<em>viewer joins</em> in
+  <code>effect_execution_references</code>, using <code>"creatures chosen to tap"</code> and
+  <code>"permanent chosen for counter removal"</code>) and cleared before serializing <code>progress.owed</code>,
+  keeping raw storage <code>ObjectId</code>s out of policy tokens.</li>
+  <li><strong>End-to-end regressions and contributor docs:</strong> Directed debug Rust tests cover <em>By Invitation
+  Only</em> (before and after choosing a number), <em>Necrodominance</em> (life payment and a live Bard vs. Eruth draw
+  replacement choice while retaining paid life), cycling completion, and payment joins; Python tests prepare a live
+  suspended <em>By Invitation Only</em> sacrifice through a v11 <code>ActorCritic</code>.</li>
 </ul>
 
 <p><strong>How to try it:</strong>
-<code>./scripts/play</code> (import a deck with Veteran Motorist or Mazemind Tome, let its ETB or scry ability
-resolve, and inspect the stack rail while the Scry prompt is open).</p>
+<code>uv run --no-sync python -m pytest tests/model/test_effect_vocabulary.py tests/model/test_admission.py tests/model/test_pinned_pilot.py -q</code></p>
 
-<p><strong>Real QA output</strong> (debug build at <code>2794fb3d0c</code>, 8 seeded games of Mazemind Tome + Veteran
-Motorist vs. Gray Ogres through the Python API and Academy browser table):</p>
+<p>Real output from the rebuilt debug extension at <code>72df4be79c</code> and live QA games (<code>e5d358f769</code>,
+debug guard in <code>TokenWriter::into_rules_tokens</code> active, native forced-decision skipping
+<code>skip_trivial</code> enabled):</p>
 
-<pre>274 suspended ability choices   (237 Scry, 37 PayOrNot)
-stack at the choice: 1 ability ×227, 2 ×31, 3 ×11, 4 ×4, 5 ×1
-  TriggeredAbility alone ×114 (Veteran Motorist — When this enters the battlefield: Scry 2)
-  ActivatedAbility alone ×113 (Scry 1)
-actor stack == opponent stack           True
-snapshot().metadata().stack_len == rows True  (all 274)
-exact restore digest == live, before and after the same choice   True (all 274)
-choices that ended a resolution: 166; resolving ability gone at the next priority in every one</pre>
+<pre># Live runtime_tokens() inspection at 72df4be79c:
+runtime_tokens count: 3283 (2665 runtime-only beyond 1827 unique catalog tokens)
+  EntryChoice::Number: key=(3, 0x08c00736) -&gt; 'EntryChoice::Number'
+  /EntryChoice::Number: key=(1, 0x6317e6a4) -&gt; '/EntryChoice::Number'
+  cycling: key=(6, 0x7e695746) -&gt; 'cycling'
+  permanent chosen for counter removal: key=(6, 0x60765782) -&gt; 'permanent chosen for counter removal'
+  CostComponent::Forage: key=(3, 0x12432253) -&gt; 'CostComponent::Forage'
+  Field(exiled): key=(2, 0x38cd2621) -&gt; 'exiled'
 
-<img src="qa/motorist-scry2.png" alt="Academy Scry 2 arrange panel with Veteran Motorist's trigger visible on the stack" width="900">
+# QA live v11 prepare/evaluate games (debug build):
+by_invitation_only auto   7000 60 decisions  EntryChoice::Number in 2  number [2]     no error
+by_invitation_only auto   7001 60 decisions  EntryChoice::Number in 3  number [3, 3]  no error
+by_invitation_only auto   7002 60 decisions  EntryChoice::Number in 1  number [1, 1]  no error
+by_invitation_only manual 7000 60 decisions  EntryChoice::Number in 2  number [2]     no error
+by_invitation_only manual 7001 60 decisions  EntryChoice::Number in 3  number [3, 3]  no error
+by_invitation_only manual 7002 60 decisions  EntryChoice::Number in 1  number [1, 1]  no error
 
-<img src="qa/tome-stack.png" alt="Academy stack rail showing six stacked Mazemind Tome abilities during a Scry 1 choice" width="900">
+# Resolving payments (Painful Quandary + Perforating Artist triggers):
+auto   7000 37 decisions  CostComponent::Discard in 1  no error
+manual 7000 39 decisions  CostComponent::Discard in 1  no error
+
+# 20-game world sweep (debug wheel):
+uv run --no-sync python -m manabot.verify.record_coverage --games 20 --seed 501
+20 games, 3907 decisions (55560 fact rows, 3043 effect rows; 0 games ended at a capacity limit),
+480/1717 eligible cards dealt: every id has a catalog row          44.5 s</pre>
+
+<h3>Engine performance and <code>managym/</code> impact</h3>
+
+<p>Four production Rust files under <code>managym/src/</code> changed: <code>agent/record_vocabulary.rs</code>,
+<code>cards/tokens.rs</code>, <code>agent/effect_execution.rs</code>, and <code>agent/play_grant.rs</code>. None of
+these changes touch stepping, legality, layers, or flat-MC search hot paths:</p>
+
+<ul>
+  <li><strong><code>record_vocabulary.rs</code>:</strong> <code>register_runtime_tokens</code> runs once per process
+  inside <code>LazyLock&lt;Vocabulary&gt;</code>; release builds never run <code>missing_program_tokens</code> (the guard
+  in <code>TokenWriter::into_rules_tokens</code> is a <code>debug_assert!</code>).</li>
+  <li><strong><code>cards/tokens.rs</code>:</strong> <code>TokenWriter&lt;'p, N = ()&gt;</code> defaults its
+  <code>TokenNames</code> sink to zero-sized <code>()</code> whose <code>#[inline] fn record</code> is a no-op, so
+  ordinary observation/catalog serialization adds zero allocations and zero instructions. Only
+  <code>rules_token_names</code> (called inside one-time <code>LazyLock</code> init) instantiates
+  <code>Vec&lt;(TokenKind, String)&gt;</code>.</li>
+  <li><strong><code>effect_execution.rs</code>:</strong> <code>project_decision</code> for
+  <code>Decision::Payment</code> / <code>Decision::Behold</code> wraps <code>progress.owed</code> in
+  <code>Cow::Borrowed</code>; the common case allocates nothing, cloning the small <code>owed</code> vector only when
+  mid-selection on <code>TapPower.selected</code> or <code>RemoveCounters.choosing_from</code>. It runs only during
+  observation projection (the 120 top-level replies in <code>bench_search</code>, never inside the 22,784
+  <code>flat_mc_scores</code> playouts or <code>bench_steps</code>).</li>
+  <li><strong><code>play_grant.rs</code>:</strong> Visibility-only change (<code>pub(crate)</code> on
+  <code>PlayGrantExtension</code> and its fields); zero runtime effect.</li>
+</ul>
+
+<p><strong>CI <code>Engine Budget</code> status:</strong> Still running at the time of this headless review on
+<a href="https://github.com/loopflowstudio/manabot/actions/runs/47465095750/job/145499854658">CI run 47465095750 /
+Engine Budget</a> (building release benchmarks against baseline <code>7b6a7834c4</code>:
+<code>bench_steps</code> 35,910 steps/s, <code>bench_search</code> total 59.151 s / worst reply 1.484 s, 10% tolerance,
+exact digests). Because no stepping, search, or digest-affecting code changed, digests are expected unchanged and
+per-step/search cost unaffected; <code>land</code>/delivery remains gated on the completed CI result.</p>
 
 <h2>2. How it works</h2>
 
-<p><strong>1. Keep the top ability on the stack and remove it on completion or early exit.</strong>
-<code>resolve_top_of_stack</code> now clones any top <code>StackObject</code> (matching spells) instead of popping
-abilities up front. Fizzles, false intervening-if checks, and ability counters all exit through one helper,
-<code>remove_stack_ability</code>; <code>EndTheTurn</code> keeps <code>exile_stack</code> and clears all retained
-spell copy data in one sweep.</p>
+<p><strong>One constructor drives both exhaustiveness and token registration.</strong> Each <code>witnesses!</code>
+invocation generates a type-qualified exhaustive <code>match</code> (so missing variants, stale omitted names, and
+duplicate entries fail to compile) and passes the same constructor values to <code>register_rules</code>:</p>
 
-<lf-diff path="managym/src/flow/resolution.rs" lines="1074-1102">
-  <lf-note line="1077">Clones spells and abilities identically so the entry stays on <code>stack_objects</code> until its final step.</lf-note>
-  <lf-note line="1091">CR 608.2b fizzle removes the ability through the single exit verb before emitting the fizzle event.</lf-note>
+<lf-diff path="managym/src/agent/record_vocabulary.rs" lines="223-239">
+  <lf-note line="230">Type-qualified <code>$ty::$omitted { .. }</code> rejects stale omit names as unresolved variants, while <code>#[deny(unreachable_patterns)]</code> rejects duplicates.</lf-note>
 </lf-diff>
 
-<lf-diff path="managym/src/flow/resolution.rs" lines="1130-1162">
-  <lf-note line="1136">CR 725.1b clears every retained <code>copiable</code> entry after waiting and stacked triggers cease to exist.</lf-note>
+<lf-diff path="managym/src/agent/record_vocabulary.rs" lines="321-336">
+  <lf-note line="326">This single constructor registers both <code>(3, "EntryChoice::Number", 0x08c00736)</code> and <code>(1, "/EntryChoice::Number", 0x6317e6a4)</code>.</lf-note>
 </lf-diff>
 
-<p><strong>2. Final-step removal via <code>FrameCompletion::Ability(PublicId)</code> and shared continuation walk.</strong>
-Activated and triggered root frames set <code>completion: FrameCompletion::Ability(id)</code>. When the frame's
-last instruction finishes (after <code>settle_event_boundary()</code> has seen the ability still on the stack),
-<code>run_payment_frame</code> removes that exact ID and restarts priority. <code>Game::resolution_continuation</code>
-unifies the outermost-first walk across v11, Scene, and hidden-card sampling, including callers saved during a
-CR 608.2g nested spell cast.</p>
+<p><strong>Zero-cost name collection through the live Serde serializer.</strong> <code>TokenWriter</code> records names
+into a generic <code>TokenNames</code> sink—<code>()</code> on the hot path, <code>Vec&lt;(TokenKind, String)&gt;</code>
+during <code>rules_token_names</code>:</p>
 
-<lf-diff path="managym/src/flow/decision.rs" lines="101-118"></lf-diff>
-
-<lf-diff path="managym/src/flow/decision.rs" lines="1482-1497"></lf-diff>
-
-<lf-diff path="managym/src/flow/decision.rs" lines="2040-2051">
-  <lf-note line="2044">Removes by <code>PublicId</code> from the top (<code>rposition</code>), so a CR 608.2g spell cast above the ability stays on the stack.</lf-note>
+<lf-diff path="managym/src/cards/tokens.rs" lines="311-360">
+  <lf-note line="337">Ordinary callers use <code>TokenWriter::new(pack)</code> with <code>N = ()</code>; closures passed to <code>record</code> optimize away completely.</lf-note>
 </lf-diff>
 
-<p><strong>3. Single ability exit and bounded spell copy lifetime.</strong>
-While a spell leaves the stack, <code>move_object_with_context</code> captures <code>SpellLki.copiable</code>
-(stripping mana receipts via <code>spent.without_mana()</code>) only if <code>trigger_names_spell</code> is true.
-When the last waiting or stacked trigger referring to that spell leaves via <code>remove_stack_ability</code>, the
-same predicate releases <code>copiable</code>—preventing expired copy records from keeping lands or targets
-distinguished in the interchangeable-object <em>reference census</em> (<code>interchangeable.rs</code>, which merges
-equivalent untapped lands during payment).</p>
+<p><strong>Viewer-safe payment projection.</strong> Before serializing <code>progress.owed</code>,
+<code>project_decision</code> inspects the active front component, projects any already-selected objects as viewer
+references, and clears those <code>ObjectId</code> fields on a copy-on-write slice:</p>
 
-<lf-diff path="managym/src/flow/zones.rs" lines="915-937">
-  <lf-note line="930">Uses the same <code>trigger_names_spell</code> predicate for capture and release.</lf-note>
+<lf-diff path="managym/src/agent/effect_execution.rs" lines="2135-2170">
+  <lf-note line="2138"><code>Cow::Borrowed</code> avoids any allocation when neither <code>TapPower.selected</code> nor <code>RemoveCounters.choosing_from</code> is populated.</lf-note>
 </lf-diff>
 
-<lf-diff path="managym/src/flow/zones.rs" lines="1286-1300">
-  <lf-note line="1293"><code>spent.without_mana()</code> keeps copied-spell choices without preserving original land-payment provenance; full mana spent remains in <code>SpellLki.spent</code>.</lf-note>
+<p><strong>How vocabulary admission connects (unchanged context).</strong> <code>VOCABULARY</code> sorts and deduplicates
+<code>runtime_tokens()</code> once, and <code>PROGRAM_VOCABULARY</code> unions them with printed
+<code>catalog_tokens()</code> for debug <code>missing_program_tokens</code> checks and Python v11 admission:</p>
+
+<lf-file path="managym/src/agent/record_vocabulary.rs" lines="186-221"></lf-file>
+
+<p><strong>Live Python v11 policy preparation regression.</strong> Drives <em>By Invitation Only</em> from cast through
+choosing 2 to the suspended sacrifice, asserts the incident keys appear in <code>FACT_CONTINUATION_PROGRAM</code>, and
+runs <code>ActorCritic.prepare(batch)</code>:</p>
+
+<lf-diff path="tests/model/test_effect_vocabulary.py" lines="95-143">
+  <lf-note line="97">Uses three distinct creatures so native <code>skip_trivial</code> cannot fold interchangeable sacrifice offers into a forced decision.</lf-note>
 </lf-diff>
-
-<p><strong>4. CR 603.8 state triggers without <code>resolving_state_trigger</code>.</strong>
-Because the resolving triggered ability remains in <code>stack_objects</code> until its final step,
-<code>state_trigger_waiting</code> checks only <code>unplaced_triggers()</code> and
-<code>stacked_triggers()</code>—removing the side field from <code>GameState</code>, <code>setup.rs</code>,
-<code>stabilization.rs</code>, <code>interchangeable.rs</code>, and <code>state/hash.rs</code>.</p>
-
-<lf-diff path="managym/src/flow/triggers.rs" lines="428-455"></lf-diff>
-
-<lf-diff path="managym/src/flow/triggers.rs" lines="2448-2466"></lf-diff>
-
-<p><strong>5. Policy, Scene, and decision-memory readers.</strong>
-v11 <code>effect_execution</code> emits <code>return: "finish ability"</code> plus a stack target reference on the
-root resolution frame (beside <code>"finish spell"</code>), and Scene links the prompt holder to the resolving
-ability's stack node with <code>AnswerLabel::Ability</code>. Decision memory already walked <code>stack_objects</code>
-unchanged, so committed choices during ability resolution now record the resolving ability's source in
-<code>DecisionRecord.response</code> just as they already did for resolving spells.</p>
-
-<lf-diff path="managym/src/agent/effect_execution.rs" lines="798-812"></lf-diff>
-
-<lf-diff path="managym/src/scene/execution.rs" lines="24-40"></lf-diff>
-
-<lf-file path="managym/src/agent/decision_memory.rs" lines="1076-1090"></lf-file>
 
 <h2>3. Key data structures and APIs</h2>
 
 <ul>
-  <li><strong><code>FrameCompletion::Ability(PublicId)</code></strong> (<code>managym/src/flow/decision.rs</code>):
-  Root completion variant for resolving activated and triggered abilities. Adds 0 bytes to
-  <code>size_of::&lt;FrameCompletion&gt;()</code>. <code>FrameCompletion::Priority</code> remains for standalone root
-  frames not backed by a stack entry.</li>
-  <li><strong><code>GameState</code> inline footprint</strong> (<code>managym/src/flow/game.rs</code>):
-  Deleting <code>resolving_state_trigger: Option&lt;Box&lt;TriggeredAbilityOnStack&gt;&gt;</code> shrinks
-  <code>GameState</code> by 8 bytes (<code>3,536 → 3,528 B</code>, well under the 4,096 B ceiling).</li>
-  <li><strong><code>SpellLki.copiable: Option&lt;Arc&lt;CopiableSpell&gt;&gt;</code></strong>
-  (<code>managym/state/src/stack_object.rs</code>): Holds a departed spell's copiable face and choices (with
-  <code>spent.without_mana()</code>) only while <code>GameState::trigger_names_spell</code> is true; released by
-  <code>remove_stack_ability</code> and <code>exile_stack</code>. Original mana spent stays in
-  <code>SpellLki.spent</code>.</li>
-  <li><strong>v11 &amp; Scene token contracts:</strong> Adds one hashed execution string, <code>"finish ability"</code>
-  (<code>managym/src/agent/effect_execution.rs</code>, <code>managym/src/cards/token_renames.rs</code>), and one Scene
-  answer edge label, <code>AnswerLabel::Ability</code> (<code>managym/src/scene/words.rs</code>). No public Python
-  API or column layout changes; <code>scripts/public_api.py check</code> and <code>test_pinned_pilot.py</code>
-  both pass without re-recording the pilot.</li>
-  <li><strong>Canonical hash contract</strong> (<code>managym/src/state/hash.rs</code>):
-  <code>MATCH_STATE_HASH_VERSION</code> stays at <code>42</code>; removing an omitted-when-<code>None</code> field
-  leaves every non-suspended state hash byte-identical. Only suspended ability-resolution checkpoints change.</li>
-  <li><strong>Conformance &amp; performance receipts:</strong>
-    <ul>
-      <li><code>conformance/semantic-kernel-w17-v6/evidence-hob-2-play-permissions-ability-resolution.json</code>:
-      11 of 14 trace digests move at suspended ability choices; all 2,810 commands, outcomes, and terminal hashes match
-      <code>main</code>.</li>
-      <li><code>conformance/authored-match-w17-v2/release-stack-ur-vs-gw-seed-0-hob-2-play-permissions.json</code> and
-      <code>conformance/authored-match-parity-w17-v2/release-live-headless-replay-seed-0-hob-2-play-permissions.json</code>:
-      All 174 Commands, offers, events, viewer 1 digests, and terminal rules witness
-      (<code data-no-check>da49eebd…26b9f</code>) match <code>main</code>. Differs at 4 suspended choices (revisions 53, 66,
-      71, 90), 2 program inventory rows (Water Tribe Rallier at 66, Compassionate Healer at 71), and 4 decision-memory
-      records (23, 27, 32, 39) naming the resolving ability, which shifts viewer 0's live digests from revision 53 to
-      terminal.</li>
-      <li><code>managym/perf/baseline.json</code>: Updated in <code>46e8146261</code> from CI run
-      <a href="https://github.com/loopflowstudio/manabot/actions/runs/47462060668">47462060668</a>
-      (<code>a4cecfce85</code>).</li>
-    </ul>
-  </li>
+  <li><strong><code>managym.runtime_tokens() -&gt; list[tuple[int, str, int]]</code></strong> (Python) /
+  <strong><code>record_vocabulary::runtime_tokens() -&gt; Vec&lt;RuntimeToken&gt;</code></strong> (Rust): unchanged
+  published signature; now returns 3,283 sorted, deduplicated <code>(kind, name, value)</code> triples on the synced
+  catalog. Every pre-existing explicit key from the synced base (471 entries) keeps its exact hash; stored checkpoints
+  bind by saved <code>(kind, value)</code> key and remain compatible (<code>test_pinned_pilot.py</code> unchanged).</li>
+  <li><strong><code>TokenWriter&lt;'p, N = ()&gt;</code>, <code>TokenNames</code>, <code>rules_token_names</code></strong>
+  (<code>pub(crate)</code> in <code>managym/src/cards/tokens.rs</code>): internal serializer extension that extracts
+  <code>(TokenKind, String)</code> pairs without duplicating Serde formatting logic.</li>
+  <li><strong><code>witnesses!</code></strong> (internal macro in <code>managym/src/agent/record_vocabulary.rs</code>):
+  enforces exhaustive enum variant registration or explicit <code>; omit ...</code> exclusion for 26 audited engine enums,
+  paired with 8 complete struct-literal witnesses and 9 closed-subset <code>register_rules</code> calls (4
+  <code>GameEvent</code> operation completions, 1 <code>ObjectSelector</code>, 4 <code>TriggerCondition</code>s).</li>
+  <li><strong><code>EXECUTION_TEXT</code></strong> (<code>pub(crate) const</code> in
+  <code>managym/src/agent/effect_execution.rs</code>): adds <code>"cycling"</code> and
+  <code>"permanent chosen for counter removal"</code>; debug <code>Projection::field_name</code> asserts every emitted
+  label is listed here.</li>
+  <li><strong><code>ManaSpent</code></strong> (<code>effect_execution.rs</code>) and
+  <strong><code>PlayGrantExtension</code></strong> (<code>play_grant.rs</code>): widened from private to
+  <code>pub(crate)</code> (fields included) solely so <code>record_vocabulary.rs</code> can construct complete struct
+  literals.</li>
+  <li><strong><code>inspect::assert_execution_tokens(&amp;Scenario, &amp;[(TokenKind, &amp;str)])</code></strong>
+  (<code>managym/tests/support/inspect.rs</code>): test helper checking debug <code>Observation::new</code>,
+  <code>InputRows::read</code>, expected token presence in a suspended frame, and empty
+  <code>missing_program_tokens</code>.</li>
+  <li><strong>Published library API:</strong> Zero changes to <code>PUBLIC_MODULES</code> or
+  <code>managym/__init__.pyi</code>; <code>scripts/public_api.py check</code> passes against
+  <code>tests/public_api.json</code>.</li>
 </ul>
 
-<h2>4. Engine performance diagnosis</h2>
-
-<p>CI <a href="https://github.com/loopflowstudio/manabot/actions/runs/47462060668/job/145489803302">Engine Budget
-run 47462060668</a> compared candidate <code>a4cecfce85</code> (byte-for-byte identical engine to PR HEAD; later
-commits touch only tests, baseline, and scratch notes) against the committed Dec 3 reference
-<code>7b6a7834c</code> on <code>ubuntu-24.04</code> (AMD EPYC 9V45, 4 vCPU, C/R/R/C median):</p>
-
-<table>
-  <thead>
-    <tr>
-      <th>Metric</th>
-      <th>Ref <code>7b6a7834c</code></th>
-      <th>Main <code>31a2adc5c</code> (run 47459917320)</th>
-      <th>MTG-683 <code>a4cecfce85</code> (run 47462060668)</th>
-      <th>vs. Ref (10% budget)</th>
-      <th>Est. MTG-683 vs. Main</th>
-    </tr>
-  </thead>
-  <tbody>
-    <tr>
-      <td><code>bench_steps</code> throughput</td>
-      <td>35,609.4/s</td>
-      <td>-5.00% (30,619.8 → 29,087.4/s)</td>
-      <td>33,423.9/s</td>
-      <td><strong>-6.14%</strong> (ok)</td>
-      <td>~-1.1%</td>
-    </tr>
-    <tr>
-      <td><code>bench_search</code> total</td>
-      <td>60.171 s</td>
-      <td>+4.38% (69.537 → 72.581 s)</td>
-      <td>64.086 s</td>
-      <td><strong>+6.51%</strong> (ok)</td>
-      <td>~+2.1%</td>
-    </tr>
-    <tr>
-      <td><code>bench_search</code> worst reply</td>
-      <td>1.524 s</td>
-      <td>+4.66% (1.694 → 1.773 s)</td>
-      <td>1.562 s</td>
-      <td><strong>+2.48%</strong> (ok)</td>
-      <td>-2.2%</td>
-    </tr>
-    <tr>
-      <td><code>bench_steps</code> count / digest</td>
-      <td>117,146 / <code>14376018159429316568</code></td>
-      <td>unchanged</td>
-      <td>117,147 / <code>1676816197134017414</code></td>
-      <td>moved (+1 step)</td>
-      <td>moved (+1 step)</td>
-    </tr>
-  </tbody>
-</table>
-
-<p><strong>Separating inherited <code>main</code> overhead from MTG-683 and trajectory shifts:</strong></p>
-<ul>
-  <li><strong>Most of the -6.14% / +6.51% delta was already on <code>main</code>.</strong> Because
-  <code>baseline.json</code> still pointed to Dec 3's <code>7b6a7834c</code>, <code>main</code> at our base commit
-  <code>31a2adc5c3</code> (<a href="https://github.com/loopflowstudio/manabot/actions/runs/47459917320">run
-  47459917320</a>, after play permissions <code>bb1a42a139</code> and HOB 2 <code>196824659b</code>) already ran at
-  -5.00% steps/s and +4.38% search total against <code>7b6a7834c</code>. MTG-683's incremental cost on top of
-  <code>main</code> is ~-1.1% steps/s and ~+2.1% search total, matching Pass 5's same-host M4 Max paired run
-  against <code>8936514ea</code> (+0.18% steps/s <code>48,677 → 48,767</code>, +1.99% search total
-  <code>40.870 → 41.685 s</code>, +3.6% worst reply <code>0.993 → 1.029 s</code>, peak RSS 35.9 MiB).</li>
-  <li><strong>Per-seed / per-sim breakdown in run 47462060668:</strong>
-    <ul>
-      <li><em>Seed 1</em> (digest <code>10922039126271956452 → 5672197869059552103</code>): <code>8,640 → 8,640</code>
-      simulations with <strong>0/40</strong> action-count changes; total <code>28.052 → 29.539 s</code> (+5.30%),
-      <code>3.247 → 3.419 ms/sim</code> (+5.30%), worst <code>1.524 → 1.562 s</code> (+2.48%). Pure per-sim cost
-      (mostly inherited from <code>main</code>, plus ~+0.9% from cloning abilities in
-      <code>resolve_top_of_stack</code> and <code>remove_stack_ability</code>).</li>
-      <li><em>Seed 2</em> (digest <code>8584956419611041454 → 18223045793411486107</code>): identical prefix
-      decisions <code>[0..30)</code> are +6.88% (<code>14.084 → 15.053 s</code>). Decisions 30, 31, 35, 36, and 38
-      shift action counts after expired <code>SpellLki.copiable</code> stops splitting interchangeable lands/targets;
-      total simulations <em>drop</em> -1.74% (<code>7,360 → 7,232</code>), while total time rises +7.65%
-      (<code>16.749 → 18.030 s</code>, <code>2.276 → 2.493 ms/sim</code>, +9.55%).</li>
-      <li><em>Seed 3</em> (digest <code>2451713630975542384 → 9481023092729342986</code>): identical prefix
-      decisions <code>[0..33)</code> are +4.27% (<code>13.412 → 13.984 s</code>). Decisions 33, 38, and 39 diverge
-      (decision 39 widens 2 → 4 actions, <code>0.204 → 0.616 s</code>); simulations drop -0.94%
-      (<code>6,784 → 6,720</code>), total +7.47% (<code>15.369 → 16.517 s</code>, <code>2.265 → 2.458 ms/sim</code>,
-      +8.49%).</li>
-    </ul>
-  </li>
-  <li><strong>100% digest attribution:</strong> Pass 5's <code>dead-copy</code> control (base + ignoring expired
-  <code>SpellLki.copiable</code> in the payment census) reproduced all 512 step games (117,147 steps, digest
-  <code>1676816197134017414</code>) and all three search digests. Dropping dead mana receipts alone explains step
-  seed 30 and search seed 1; search seeds 2–3 also depend on nonland targets held in expired copy records.</li>
-  <li><strong>Hot-path &amp; allocation changes:</strong> <code>GameState</code> shrinks 8 bytes; non-suspended
-  <code>bench_footprint exact</code> clones show zero extra allocations or bytes; suspended ability clones
-  (Mazemind Tome scry) add +2 allocations / +1,416 bytes per clone because the ability stays on
-  <code>stack_objects</code>. Pass 1 tested an abilities-only borrow in <code>resolve_top_of_stack</code> and saw
-  worst-reply regress on M4 Max (<code>1.265 → 1.458 s</code>), so the clone was kept and full-variant borrowing was
-  filed separately as <code>85e835</code>.</li>
-</ul>
-
-<h2>5. Trade-offs and invariants going forward</h2>
+<h2>4. Trade-offs and invariants going forward</h2>
 
 <ul>
-  <li><strong>Settled defaults kept on this branch:</strong>
+  <li><strong>Incidental witness tokens in fresh models:</strong> Serializing real witness values adds a few incidental
+  predicate/subtype names to <code>runtime_tokens()</code>. Python skips any key already in <code>catalog_tokens()</code>;
+  freshly initialized models gain a handful of embedding rows; stored checkpoints and the pinned pilot keep every
+  existing key and hash unchanged.</li>
+  <li><strong>Unknown tokens stay fatal in release:</strong> Kept as an intentional fail-fast invariant rather than
+  silently mapping unknown keys to an unknown embedding row, because compile-time witnesses and debug card tests now
+  catch drift before training runs start.</li>
+  <li><strong>Two subset spellings by ownership:</strong> Types serialized whole across many variants
+  (<code>EventBinding</code>, <code>CostComponent</code>, <code>Modification</code>) use <code>witnesses! ... ; omit</code>
+  so new variants require an explicit decision; types whose projected subset is owned by a small closed match in
+  <code>effect_execution.rs</code> (<code>GameEvent</code>'s 4 operation completions, <code>ObjectSelector</code>,
+  <code>TriggerCondition</code>) use plain <code>register_rules</code> calls so unrelated new events do not create noisy
+  omit lists.</li>
+  <li><strong>Historical keys retained in <code>register_retained_tokens</code>:</strong> Keeps
+  <code>EventBinding::SacrificedBy</code>, <code>Field("mode")</code>, <code>/Modification::ModeChosen</code>, and ~60
+  closing keys for unit variants so older checkpoints remain readable without a retirement migration.</li>
+  <li><strong>Invariants to preserve:</strong>
     <ul>
-      <li><em><code>"finish ability"</code> token + Scene edge:</em> Names which stack row owns the root resolution
-      frame when a CR 608.2g spell sits above it or two triggers share a source, matching <code>"finish spell"</code>.
-      Cost: one hashed name in <code>effect_execution</code>; pinned v11 pilot stayed green without re-recording.</li>
-      <li><em>No hash version bump:</em> Kept <code>MATCH_STATE_HASH_VERSION = 42</code> and clarified
-      <code>state/hash.rs</code>'s comment because removing an <code>Option</code> omitted when <code>None</code> leaves
-      all non-suspended hashes byte-identical.</li>
-      <li><em>Clone resolving abilities:</em> Matches spells and avoids premature spell-path churn; an
-      abilities-only borrow regressed worst-reply in Pass 1.</li>
-      <li><em>Copy lifetime via <code>trigger_names_spell</code> + mana-free <code>SpellLki.copiable</code>:</em>
-      Avoids reshaping <code>TriggeredAbilityOnStack</code> ahead of MTG-625 while keeping Ward + Teach by Example
-      and equal-Forest payment collapsing accurate.</li>
-      <li><em>Adopted Academy receipts &amp; Engine Budget baseline:</em> Decision memory recording the resolving
-      ability matches spells and gives truthful history; adopting <code>a4cecfce85</code> in <code>46e8146261</code>
-      unblocks CI with all timings inside 10% and every digest change attributed.</li>
+      <li>Populate optional or <code>#[serde(skip_serializing_if = ...)]</code> fields in witnesses with non-skipped
+      values whenever a runtime projection can emit them (a skipped default satisfies the compiler without registering
+      the field).</li>
+      <li>Never serialize raw storage <code>ObjectId</code>s into runtime program tokens; project them via
+      <code>out.object_id</code> / <code>out.object_ids</code> and clear them before writing the struct, as
+      <code>Decision::Payment</code> and <code>EventBinding::{Countered, ExileLinked}</code> now do.</li>
+      <li>Do not remove keys from <code>register_retained_tokens</code> or <code>EXECUTION_TEXT</code> without
+      classifying checkpoint retirements in <code>managym/src/cards/token_renames.rs</code>.</li>
     </ul>
   </li>
-  <li><strong>Invariants going forward:</strong>
-    <ul>
-      <li><code>GameState::stack_objects</code> is the sole authority for resolving spells and abilities; every ability
-      exit except <code>exile_stack</code> goes through <code>remove_stack_ability</code>.</li>
-      <li><code>GameState::trigger_names_spell</code> is the sole capture and release predicate for
-      <code>SpellLki.copiable</code> until MTG-625 moves copy data onto triggers.</li>
-      <li>Every stack reader (v11, Scene, decision memory, Academy, snapshots) observes the resolving ability during
-      suspended choices.</li>
-    </ul>
-  </li>
-  <li><strong>Security surface:</strong> None touched (rules engine, observation encoders, conformance receipts, and
-  tests only; no auth, credentials, outbound telemetry, untrusted input, or deployment changes).</li>
+  <li><strong>Security &amp; privacy:</strong> No auth, credentials, secrets, telemetry, outbound network, or deployment
+  paths changed. Viewer privacy improves on <code>Decision::Payment</code> by keeping raw storage IDs out of policy
+  tokens. <code>lf security-review</code> is not needed.</li>
 </ul>
 
-<h2>6. Findings left outside this PR</h2>
+<h2>5. Findings</h2>
 
-<lf-component name="decision" id="f1" title="1. Academy History says 'resolved' and stack rail says 'resolves next' while a mid-resolution choice is open" recommendation="File Task">
-  <p><strong>Filed locally as <code>c37618</code> (<code>academy</code> wave; sync with
-  <code>lf task sync c37618</code>).</strong> During Veteran Motorist's Scry 2 and Mazemind Tome's Scry 1, History
-  already displays past-tense <em>"Veteran Motorist's trigger resolved"</em> (emitted by
-  <code>presentation_resolving</code> when resolution starts) directly above <em>"On the stack · 1 — … resolves
-  next"</em>. Spells already had this contradiction; CR 608.2 ability stack residency exposes it on every pausing
-  ability. Changing it alters History presentation and rail copy across spells and abilities, so it belongs in its
-  own Academy Task.</p>
+<p>Everything left outside this PR was reviewed across concept reviews 1–3 and QA. None clears the bar for filing a
+follow-up Task; all five are dropped below.</p>
+
+<lf-component name="decision" id="f1" title="1. Five runtime-only Effect names stay as typed strings in register_runtime_tokens" recommendation="Drop">
+<p><code>RestoreController</code>, <code>SelectTargetRequirement</code>, <code>HaveAbilitiesOf</code>,
+<code>ExileNamed</code>, and <code>GrantPlay</code> (plus fields <code>"definition"</code>, <code>"index"</code>,
+<code>"name"</code>) are still typed strings in <code>managym/src/agent/record_vocabulary.rs</code> instead of five
+<code>register_rules(out, &amp;Effect::…)</code> values.</p>
+<p><strong>Why Drop:</strong> The cards crate's <code>every_effect_variant_reaches_the_learning_tokens</code> already
+guards every <code>Effect</code> variant exhaustively and reports missing keys with their serialization path.
+Constructing five <code>Effect</code> values in the engine crate would duplicate the cards crate's examples
+(<code>GrantPlay</code> alone has seven fields). Revisit only if the list grows substantially or <code>Effect</code>
+witnesses move into the engine crate.</p>
 </lf-component>
 
-<lf-component name="decision" id="f2" title="2. Borrow instead of cloning StackObject across all three variants in resolve_top_of_stack" recommendation="File Task">
-  <p><strong>Filed locally as <code>85e835</code> (<code>engine</code> wave, run with
-  <code>--graph engine-performance</code>; sync with <code>lf task sync 85e835</code>).</strong>
-  <code>resolve_top_of_stack</code> clones spells and abilities so they stay on <code>stack_objects</code> during
-  resolution. Pass 1's abilities-only borrow regressed worst-reply on M4 Max (1.265 → 1.458 s), so removing the clone
-  needs a dedicated before/after measurement across spells and abilities together.</p>
+<lf-component name="decision" id="f2" title="2. No marker trait forcing new Projection::field types into record_vocabulary.rs" recommendation="Drop">
+<p><code>witnesses!</code> catches new variants/fields on types already registered, but discovering that a brand-new
+Rust type began being passed to <code>Projection::field</code> remains an audit backed by debug
+<code>TokenWriter::into_rules_tokens</code> panics and card tests rather than a compile-time marker trait.</p>
+<p><strong>Why Drop:</strong> A marker trait would touch every serialized rules type and nested field type for little
+benefit over the debug <code>into_rules_tokens</code> backstop, which fires immediately in any debug card or QA test
+that reaches the new projection.</p>
 </lf-component>
 
-<lf-component name="decision" id="f3" title="3. Move Arc&lt;CopiableSpell&gt; onto TriggeredAbilityOnStack / PendingTrigger" recommendation="Drop">
-  <p><strong>Already tracked in <code>MTG-625</code>'s brief (no duplicate Task filed).</strong> Carrying copy data on
-  the trigger makes its lifetime match the trigger by construction—deleting <code>SpellLki.copiable</code>, the
-  capture/release scans, and the speculative edge case where a targeted/modal trigger discarded in
-  <code>flush_triggers</code> never passes <code>remove_stack_ability</code>.</p>
+<lf-component name="decision" id="f3" title="3. Unknown program tokens remain fatal in release instead of mapping to an unknown row" recommendation="Drop">
+<p>In release training runs, an unregistered token still raises <code>ValueError</code> at policy admission instead of
+falling back to a reserved unknown embedding row and counting the miss.</p>
+<p><strong>Why Drop:</strong> Silent fallback masks rules/vocabulary drift during expensive runs. With compile-time
+witnesses plus debug admission checks in place, failing fast stays the safer contract.</p>
 </lf-component>
 
-<lf-component name="decision" id="f4" title="4. Minor deferred cleanups (62 unit-test sites, narrow capture, spell_lki growth, semantic labels, third reader)" recommendation="Drop">
-  <p>Dropped cleanly: converting the 62 standalone <code>EffectFrame::new</code> sites in
-  <code>resolution_tests.rs</code> is churn without behavior; narrowing copy capture to copy-capable triggers still
-  needs release and saves only one <code>Arc</code> during ward resolution; <code>spell_lki</code> growth has no
-  footprint evidence pointing at it; <code>ScryKeep</code>/<code>ScryBottom</code> raw semantic labels predate this
-  change (Academy renders readable copy); and v11/Scene already share <code>Game::resolution_continuation()</code>
-  (add a dedicated <code>Game</code> query only if a third resolving-ability reader appears).</p>
+<lf-component name="decision" id="f4" title="4. Historical unused keys in register_retained_tokens (~60 closing keys and retired names)" recommendation="Drop">
+<p><code>register_retained_tokens</code> preserves <code>EventBinding::SacrificedBy</code>, <code>Field("mode")</code>,
+<code>/Modification::ModeChosen</code>, and ~60 unit-variant closing keys that nothing emits anymore.</p>
+<p><strong>Why Drop:</strong> Explicitly out of scope for MTG-736; removing them requires
+<code>token_renames.rs</code> retirement entries and checkpoint compatibility review, with negligible memory cost
+today.</p>
 </lf-component>
 
-<h2>7. Questions</h2>
+<lf-component name="decision" id="f5" title="5. Skipped-value witness fields and hex-only missing-token diagnostics" recommendation="Drop">
+<p>A struct/enum witness can still satisfy the compiler using a <code>skip_serializing_if</code> default (registering
+nothing for that field), and <code>missing_program_tokens</code> reports missing keys as hex pairs without reversing
+them to names.</p>
+<p><strong>Why Drop:</strong> All current witnesses populate non-skipped values where the engine can emit them, and
+debug <code>into_rules_tokens</code> catches any omission before shipping. Reversing hex keys is unnecessary now that
+compile-time checks arrive first.</p>
+</lf-component>
 
-<div data-choice="q1" data-label="1. Engine Budget baseline adoption (46e8146261)">
-  <p>1. Keep the adopted Engine Budget baseline (<code>managym/perf/baseline.json</code> at <code>a4cecfce85</code>,
-  CI run 47462060668: -6.14% steps/s and +6.51% search total vs. Dec 3's <code>7b6a7834c</code>, of which -5.00% /
-  +4.38% came from <code>main</code> before MTG-683)?</p>
-  <button data-value="a">1a. Keep adopted baseline (taken headless)</button>
-  <button data-value="b">1b. Revert baseline and optimize before merging (~-1.1% steps / ~+2.1% search delta)</button>
+<h2>6. Questions</h2>
+
+<div data-choice="q1" data-label="1. Witness-derived runtime registration vs. typed string lists">
+<p>1. Keep witness-derived registration (<code>witnesses!</code> serializing real constructors through
+<code>rules_token_names</code>)?</p>
+<button data-value="1a">1a. Keep witness-derived registration as built (recommended) — one source of truth; fresh models add a handful of incidental rows while stored checkpoints bind unchanged</button>
+<button data-value="1b">1b. Switch back to typed string lists plus a <code>#[cfg(test)]</code> exhaustive match — keeps <code>runtime_tokens()</code> minimal at the cost of maintaining names twice</button>
 </div>
 
-<div data-choice="q2" data-label="2. Decision memory &amp; Academy receipts">
-  <p>2. Keep the re-recorded Academy authority and parity receipts where <code>DecisionRecord.response</code> records
-  the resolving ability (matching spells; shifts viewer 0's live digest from revision 53 to terminal)?</p>
-  <button data-value="a">2a. Keep three-part re-recording (taken headless)</button>
-  <button data-value="b">2b. Filter resolving abilities/spells out of DecisionRecord.response</button>
+<div data-choice="q2" data-label="2. Viewer-safe payment joins for TapPower.selected and RemoveCounters.choosing_from">
+<p>2. Keep projecting mid-payment object selections as viewer joins and clearing those fields in
+<code>progress.owed</code>?</p>
+<button data-value="2a">2a. Keep viewer joins and cleared fields as built (recommended) — keeps raw storage <code>ObjectId</code>s out of policy tokens, matching announced payment projection</button>
+<button data-value="2b">2b. Serialize <code>progress.owed</code> verbatim and witness empty fields — simpler projection, but exposes raw storage IDs when <code>choosing_from</code> or <code>selected</code> is populated</button>
 </div>
 
-<div data-choice="q3" data-label="3. v11 finish-ability token">
-  <p>3. Keep the new v11 hashed execution name <code>"finish ability"</code> + stack target reference (matching
-  <code>"finish spell"</code>; pinned v11 pilot stayed green)?</p>
-  <button data-value="a">3a. Keep "finish ability" and Scene Ability link (taken headless)</button>
-  <button data-value="b">3b. Omit the completion token so resolving abilities emit no return fact</button>
+<div data-choice="q3" data-label="3. Five runtime-only Effect names as typed strings">
+<p>3. Leave the five runtime-only <code>Effect</code> variants and three fields as typed strings in
+<code>register_runtime_tokens</code>?</p>
+<button data-value="3a">3a. Leave them as strings (recommended) — cards crate's exhaustive <code>Effect</code> observability test already guards them with serialization paths</button>
+<button data-value="3b">3b. Replace them with five <code>register_rules(out, &amp;Effect::…)</code> values in the engine crate</button>
 </div>
 
-<div data-choice="q4" data-label="4. Follow-up Tasks filed headless">
-  <p>4. Keep both follow-up Tasks filed locally (<code>c37618</code> for Academy History/stack-rail wording and
-  <code>85e835</code> for measuring <code>resolve_top_of_stack</code> borrowing)?</p>
-  <button data-value="a">4a. Keep both and sync to Linear (taken headless)</button>
-  <button data-value="b">4b. Keep c37618 only, drop 85e835</button>
-  <button data-value="c">4c. Drop both</button>
+<div data-choice="q4" data-label="4. Register all seven resolving CostComponent variants now">
+<p>4. Keep all seven newly added resolving <code>CostComponent</code> variants plus <code>Field("exiled")</code>
+registered upfront?</p>
+<button data-value="4a">4a. Keep all seven registered (recommended) — covers everything <code>CostComponent::resolving</code> can emit before future cards use them in <code>MayPay</code>/<code>Ward</code>/<code>EntryUnless::Pay</code></button>
+<button data-value="4b">4b. Register only variants currently reachable on printed cards and add the rest to <code>omit</code></button>
 </div>
