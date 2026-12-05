@@ -267,3 +267,24 @@ All met (review 5, `.lf/scratch/concept-review.page.html`, at `b289129706`): `To
   Ruff, changed Rust formatting and `git diff --check` passed. Workspace
   Rust formatting flags `managym/src/agent/env/snapshot.rs` on the base.
   Real CUDA execution and compiled-versus-eager parity remain unverified.
+
+## MTG-520 EMA export
+
+Self-play warmup is opt-in. The shared loop uses completed outer updates, and
+Etude saves the flag in the learning record. The prerequisite landed as
+`8348fa79f1` in [PR #762](https://github.com/loopflowstudio/manabot/pull/762). Main retired
+MLX training in `8dff6fcdab` during review. Torch/MLX continuation checks
+passed at `3d96b7b1d2`. All ten selected Torch resume tests passed after sync.
+
+The design and scoring plan are in `experiments/reports/tla_ema_warmup.md`.
+One local two-stream smoke with the pinned teacher took a single CPU update,
+peaked at 4.94 GiB RSS and wrote distinct raw and EMA records with matching
+clocks (269 learner decisions). Both loaded for bf16 MLX evaluation.
+Both holdouts resolved all 384 four-leg deals
+per seed against the local pair in a declaration check.
+
+The run step launches both MEDIUM seeds within the aggregate USD 12 limit,
+then scores the completed pairs on mini-r2 and verifies all scheduled
+outcomes. Neither Colab quote rented a machine. The launcher 0.5.3 here
+required an explicit source for the quote, scoped to the experiment.
+Production scoring and the export decision are pending.

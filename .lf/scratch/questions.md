@@ -590,3 +590,10 @@ repeated before abandoned local records were recovered (Etude Task a3689f).
 
 Keep the MTG-698 review files in `scratch/`. Append the Scene result after
 main's new ledger rows, preserving the existing row order.
+
+## MTG-520 experiment design
+
+The compute steer leaves the numeric budget blank. Use the two MEDIUM job caps
+as an aggregate USD 12 ceiling, including retries. The G4 and two-slot L4
+quotes admitted the declarations. Prefer the explicit w160l8 teacher route
+because the joint champion has no learner milestones through u1400.
