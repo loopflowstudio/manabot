@@ -57,7 +57,8 @@ The `BlocksAssigned` doc comment drops "nonempty list of blockers from one compl
 - No combat, declaration not yet complete, attacker departed or not attacking (CR 400.7): verbs return `false`, entries enter non-blocking, and nothing is emitted.
 - A creature assigned as a blocker must have the attacker's live defender as its controller. A noncreature entry, wrong controller, or departed planeswalker permits entry without a block (CR 506.3a, 506.3e).
 - Pair already formed: `make_creature_block` returns `false`.
-- Blocker already blocking another attacker, orphan included: the block is added with `newly_blocking: []`. 509.3b/d fire, and 509.3c fires if the attacker was unblocked.
+- Blocker already blocking a different attacker that is still in combat: `make_creature_block` returns `false` (review 2 choice 1a, headless, mark for ship-review). The engine's model is one attacker per blocker: the declaration, CR 510.1d damage and `PermanentData.blocking: Option<id>` all assume it. *Passed over:* 1b, fixing damage with a per-combatant budget and a defending-player split decision plus a wider Observation field (a new decision shape with no card behind it); 1c, keeping the silent illegal damage for the first card. Multi-block (702.19b or by effect) is one later outcome carrying all three.
+- Blocker whose attacker died (retained row) or left combat (orphan): the block is added with `newly_blocking: []`. 509.3b/d fire, and 509.3c fires if the attacker was unblocked. Printed effect blocks (False Orders, Balduvian Warlord) remove the creature from combat first, so they reach the ordinary newly-blocking path.
 - Attacker already blocked: `make_attacker_blocked` returns `false`. The other routes omit the attacker from `became_blocked` and still fire 509.3d (plus 509.3a–b except when entering blocking).
 
 ## Exclusions
@@ -75,32 +76,34 @@ native board projections. Academy's `decision_surface_view` reads the same
 native fields. See the review checkpoint for the remaining damage and
 state-hash decisions.
 
-### Review checkpoint
+### Review checkpoint (concept review 2, against `98dfbfa870`)
 
-The many-to-many block relationship reaches damage assignment. A directed probe
-used the two attackers and Gray Ogre from `effect_block_fixture`, disabled the
-observer's abilities, declined the normal block, and called `make_creature_block`
-for both attackers before combat damage. Summing the Ogre's combat `DamageDealt`
-events gives **4**, against the CR 510.1d budget of **2**. The trigger occurrences
-are correct. `visit_combat_damage` visits each attacker row independently and
-assigns the blocker its entire power in each row. The current damage prompt also
-assumes the active player chooses. Before exposing this route through a card,
-realign the plan around one outgoing damage budget per combatant and a defending
-player decision for the blocker's split. Keep the trigger witnesses for both
-pairs. [Comprehensive Rules 510.1d](https://media.wizards.com/2026/downloads/MagicCompRules%2020261106.pdf)
+Five of six review-1 targets met; the triggers and the payload hold. The
+damage counterexample (Gray Ogre made to block two live attackers deals 4
+against a CR 510.1d budget of 2) comes from the verb admitting a many-to-many
+block, which nothing else in the engine models. Review findings, all fixed in
+pass 2:
+1. `make_creature_block` (`combat_actions.rs:615`) accepts a blocker already blocking a different live attacker. Refuse it.
+2. `agent/decision_memory.rs:386` scans `attacker_to_blockers` instead of `combat.is_blocking(id)`, so an orphan reads blocking in Scene and not in decision memory (review-1 target 2).
+3. `zones.rs:1625` `retire_permanent` retains `orphaned_blockers` on battlefield departure, a second writer the map beside it does not have (dead ids are never reused; readers filter liveness). Remove it.
 
-Ordinary battlefield departures retain their combat rows. Actual detachment
-via phasing, control change, or a state edit drops a row and needs the orphan
-field. Effect verbs check that the attacker is still live even when the row
-survives. Observation selects a surviving attacker if the blocker has both a
-retained dead-attacker row and a live assignment. The phased-out-attacker
-fixture isolates the added canonical hash field. Replay states with that field
-need a compatibility decision. The frozen `ur-vs-gw-5eed` trace passed on the
-final implementation run.
+Considered and passed over by review: retaining the row on `remove_from_combat` instead of the orphan list (breaks "every map key is still attacking"). Notes only: `first_strikers` chains the map and skips an orphan with first strike (only the step's existence differs; orphans deal no damage).
 
-### Pass 2: release check after realignment
+### Pass 2: concept fixes (next)
 
-Run `concept-review` against the targets, then Engine Budget digests (`bench_steps`, `bench_search` identical) and `uv run python scripts/public_api.py check`.
+- `make_creature_block`: return `false` when `blocker` is in another attacker's row whose attacker is still attacking. The four-forms test asserts the second live-attacker call returns `false` and emits nothing; the 509.3a already-blocking witness lives only on the orphan and dead-attacker tests.
+- `decision_memory.rs`: blocking bit from `combat.is_blocking(id)`.
+- Drop the `orphaned_blockers.retain` in `retire_permanent` and the orphan test's last assertion.
+- `docs/engine.md` no-op list gains the second-live-attacker case; drop the unqualified "effect-added blockers deal combat damage".
+- Rerun the pass-1 nextest filter plus `frozen_ur_vs_gw_5eed`, `cargo fmt --check`.
+
+Teaches: whether anything besides the four-forms test leaned on the many-to-many state.
+
+### Pass 3: release check
+
+Engine Budget digests (`bench_steps`, `bench_search` identical), `uv run python scripts/public_api.py check` (needs `pydantic`; sync the env first), `scripts/verify_plan.py run` once `maturin`/`pytest` are installed.
+
+**Hash version (review 2 question 2, headless choice 2a, mark for ship-review):** keep `MATCH_STATE_HASH_VERSION = 42`; `orphaned_blockers` is skip-if-empty, so ordinary games hash identically and only states with an attacker removed from combat while blocked change. Pass 3's identical digests confirm it; if they differ, bump the version instead (2b). Not undoable once replays record against it.
 
 ## Verification
 
@@ -123,19 +126,20 @@ checks, and Engine Budget are deferred.
 
 ## Review targets
 
-From concept review 1 (plan only). The next review checks:
-- `CombatState` gains exactly one field, `orphaned_blockers`. There is no `already_blocked` / `already_blocking`, `can_block` / `eligible_blockers` / `declared_blocks` / `on_step_start` are unchanged, and `CanonicalCombat` has one new skip-if-empty field.
-- Every "is this a blocking creature" read goes through `CombatState::is_blocking`. `declare_blocker` writes no extra state.
-- Each effect route is a no-op before the blocker declaration completes, pinned by a test.
-- The entry field is `ZoneEntry.blocked_attacker`. `BlockAssignment.newly_blocking` is empty whenever `entered_blocking`, with a doc comment and a debug assert. The `BlocksAssigned` doc comment describes every route.
-- Of the speculative helpers, only `create_token_blocking` is public on `Game`, unless a test needs another.
-- The directed tests and frozen trace pass. Review replay compatibility for
-  states where explicit removal populates `orphaned_blockers`.
+From concept review 2. The next review checks:
+- `make_creature_block` returns `false` and emits nothing for a blocker already blocking a different attacker still in combat, pinned by a test; a blocker whose attacker died or left combat can still be made to block, with `newly_blocking: []`.
+- Every blocking read, decision memory included, goes through `CombatState::is_blocking`; Scene, Observation and decision memory agree on an orphan.
+- `orphaned_blockers` has writers only in `CombatState` (`remove_from_combat` and the clear on a blocker leaving combat).
+- `docs/engine.md` states the one-attacker-per-blocker precondition.
+- Directed tests and frozen trace pass; Engine Budget digests identical (hash version stays 42).
 
 ## Deferred findings
 
 - Effect-made blocks write no public fact and no `BlockersDeclared`. The board still shows them through `PermanentData.blocked` / `blocking`. Drop: nothing disappears from a seat's view.
 - Pre-declaration block tracking. File a Task only when a card needs it (see Scope).
+- Multi-block (a creature blocking several attackers): CR 510.1d split decision, wider `PermanentData.blocking`, declaration support. File Task when a card needs it.
+- `first_strikers` reads the map directly and skips a first-strike orphan; only whether a first-strike damage step occurs differs. Drop.
+- `BlockAssignment` allows `entered_blocking` with non-empty `newly_blocking`; debug assert guards it, a two-variant payload costs the flat matcher. Drop.
 
 ## Docs
 

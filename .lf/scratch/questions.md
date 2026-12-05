@@ -1287,3 +1287,8 @@ The MTG-660 plan and HOB 3 concept review remain in `467329fd19`.
 - Use the current CR 506.3e citation for defending-player restrictions on
   entrants. The existing-creature verb keeps the planned live-defender scope.
   Blockerless effects test whether a creature is still attacking and unblocked.
+
+## MTG-652 concept review 2 (realign, headless)
+
+- Q1 make_creature_block on a creature already blocking a different live attacker: took 1a (return false). Alternatives 1b (fix 510.1d damage split + Observation here) and 1c (keep, note for first card) passed over. Ship-review decides.
+- Q2 orphaned_blockers in the match-state hash: took 2a (keep version 42, skip-if-empty) conditional on identical Engine Budget digests; otherwise bump (2b). Ship-review decides; irreversible once replays record against it.
