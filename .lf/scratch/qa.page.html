@@ -1,37 +1,33 @@
-<h1>MTG-732 QA: TLA comparison planning, driven as a trial author</h1>
+<h1>MTG-763 QA: prepared permanents across phasing</h1>
 
-<p>Copied <code>experiments/tla_trial_template.py</code> to a throwaway trial and ran the documented
-trial-author commands on the M4 Max: <code>etude check</code>, <code>etude smoke</code>,
-<code>etude eval</code> rerun, <code>etude report</code>, and the
-<code>docs/experiments.md</code> endpoint-readout snippet. Each scheduling and readout result was
-also compared with the merge-base (<code>89052b7c38</code>) on the same stored runs. No rentals; one
-smoke update (the documented ~3.5 min fixture size).</p>
+<p>Debug wheel of the branch, real <code>managym.Env</code> games: both seats play prepared creatures plus Teferi's Protection, with uniform-random choices biased 70% toward casting. Every decision checked the copy invariant for both viewers, encoded v11 through a tiny catalog <code>ActorCritic</code>, built Scene rows and rendered the LLM text decision.</p>
 
-<h2>Nothing broke</h2>
-<p>No fixes were needed. Nothing is known broken.</p>
-
-<h2>Scenarios</h2>
+<h2>Result</h2>
 <table>
-<tr><th>Scenario</th><th>Result</th></tr>
-<tr><td>First arrival: <code>etude check</code> on the copy</td><td>ok, 2 runs, $12.00 cap, same text as the docs</td></tr>
-<tr><td><code>etude smoke --keep</code></td><td>train passed in 176.9 s (2 checkpoints); eval scheduled <code>tla-v2-medium-epochs-2-heuristic</code>, 32 matches played in 12.2 s; report drawn. 3 min 11 s total.</td></tr>
-<tr><td>Returning author: <code>etude eval --source &lt;store&gt;</code> rerun</td><td><code>eval tla-v2-medium-epochs-2-heuristic: nothing to play</code> (2.2 s)</td></tr>
-<tr><td><code>etude report --source &lt;store&gt;</code></td><td>Page renders. 322 "which nothing holds" notes for unplayed control seatings, as documented ("about 320"). Visible text identical to the merge-base's page.</td></tr>
-<tr><td>Endpoint-readout snippet from the docs</td><td>8 rows: seed 40901 <code>no-comparable-time</code> (equal-time) / <code>no-final-update</code> (equal-updates); seed 40902 <code>no-training-line</code> (smoke trains one seed).</td></tr>
-<tr><td>Scheduler jobs + readout, branch vs merge-base, same store</td><td>Identical JSON except the heuristic <code>Code</code>'s recorded <code>commit</code> (it records git HEAD).</td></tr>
-<tr><td>Bad input: <code>SMALL</code> preset, unknown <code>tla-v9</code></td><td>Both entry points raise the same <code>ValueError</code> messages as the merge-base.</td></tr>
+<tr><th>Run</th><th>Games</th><th>Decisions</th><th>Prepared phase-ins</th><th>Recreated copy cast</th><th>Failures</th></tr>
+<tr><td>Engine + v11 + Scene, seeds 1000–1599</td><td>600</td><td>112,452</td><td>1,090</td><td>—</td><td>0</td></tr>
+<tr><td>+ LLM text, before fixes, seeds 1000–1299</td><td>300</td><td>37,852 (stopped)</td><td>412</td><td>263</td><td><b>182 games</b></td></tr>
+<tr><td>+ LLM text, after fixes, seeds 1000–1299</td><td>300</td><td>55,963</td><td>556</td><td>363</td><td>0</td></tr>
 </table>
 
-<h2>What this could not reach</h2>
+<p>Invariant: a prepared, phased-in permanent has exactly one exile card with a prepared cast permission naming it; a phased-out or unprepared one has none; no copy outlives its source. A live transcript showed the copy vanishing at Teferi's Protection and a fresh copy (new object id, same source) appearing at the controller's next untap.</p>
+
+<h2>Broken, now fixed</h2>
+<ol>
+<li><b>Every game with a prepared permanent crashed the LLM text agent.</b> <code>effect_phrase</code> has a closed table of modification names and raised <code>TextEncodingError: unknown modification Prepared</code>. The prepared record has no native description, so it reaches that table. Added <code>"Prepared": "prepared"</code>; text now reads <code>Effect 1: prepared; … affects P3 (Goblin Glasswright)</code>. <code>test_prepared_designation_reaches_text</code> fails without the fix.
+<lf-diff path="manabot/semantic/text_observation.py"></lf-diff></li>
+<li><b>Pyre Rhymer's prepared spell broke text capture (pre-existing since <code>ac7e2ee22c</code>).</b> Molten Tide's waiting "whenever you tap a Mountain for mana" trigger projects delayed-event code 9, but capture admission bounded codes at <code>MAX_DELAYED_EVENT_CODE = 8</code> and rejected the frame (<code>invalid continuation frame relationship</code>). Raised the bound to 9. Its text also read "Whenever you tap Mountain land a permanent for mana"; it now reads "Whenever you tap a Mountain land for mana". <code>test_waiting_mana_trigger_reaches_text</code> covers both.
+<lf-diff path="managym/src/agent/continuation.rs"></lf-diff></li>
+</ol>
+
+<h2>Checks</h2>
 <ul>
-<li><b>Control families with real games.</b> Smoke checkpoints (u0, u1) sit on no control grid and have no comparable active time, so the equal-time, equal-updates and anchor families plan nothing. Those paths stay covered by the fixture parity (13 + 36 offline states, 268 + 385 jobs) and the 50 scheduler/endpoint tests, not by a live run. Reaching them for real needs a trained MEDIUM candidate (≥100 updates on an L4), which is a rented run.</li>
-<li><b>Stored trials.</b> No experiment in R2 was scheduled through <code>control_evaluations</code>: the one copy that existed (<code>tla_w384l8_promotion</code>) never got a machine and was deleted.</li>
+<li><code>tests/semantic/test_text_observation.py</code>: 126 passed.</li>
+<li>Rust filter <code>continuation|delayed|pyre|molten|prepar|glasswright|description</code> across fra, sos, observability and engine lib: 76 passed (debug).</li>
 </ul>
 
-<h2>Rough edges (pre-existing, unchanged by this branch)</h2>
+<h2>Not reached</h2>
 <ul>
-<li>The docs' endpoint-readout snippet fails against the shared <code>~/.etude</code> with the locked SDK: <code>launcher.sqlite needs etude &gt;= 0.5.3</code>. Setting <code>ETUDE_HOME</code> to the smoke store works. Recorded in <code>.lf/qa/experiments.md</code>.</li>
-<li>An unplayed trial's report is ~320 warning cards before any curve. Documented behavior, but it buries the page.</li>
+<li>Academy in a browser. The change adds no UI; Scene rows and v11 encoding of the designation were exercised every decision.</li>
+<li>Control-changing phase-in and a prepared permanent copying an inset-less object: no catalog card reaches them in play; the SOS unit tests cover the first, the second is the deferred finding in the plan.</li>
 </ul>
-
-<p>Drivers and outputs: <code>.runs/qa732/</code> (ignored).</p>

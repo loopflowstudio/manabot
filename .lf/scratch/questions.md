@@ -34,3 +34,10 @@ Headless kickoff choices (reversible):
 7. A prepared copy belongs to the exact source named by its grant. The
    two-Glasswright test checks that link for each source independently of
    the order in which the grants are stored.
+
+QA (headless):
+
+8. Fixed `MAX_DELAYED_EVENT_CODE` (8 → 9) and Molten Tide's waiting-trigger
+   text in this Task rather than a separate one: Pyre Rhymer is a prepared
+   card, the sweep reached it in 182 of 300 games, and the fix is one bound
+   plus one phrase. Pre-existing on main since `ac7e2ee22c`.

@@ -3,7 +3,7 @@
 <head>
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
-<title>MTG-732 QA: TLA comparison planning, driven as a trial author</title>
+<title>MTG-763 QA: prepared permanents across phasing</title>
 <style>
 /* Default review page theme tokens (light and dark).
  * Override per repository in `.lf/theme.css` (CSS custom properties only). */
@@ -848,45 +848,79 @@ button.lf-btn-quiet[aria-pressed="true"] {
 </head>
 <body>
 <main class="lf-page">
-<h1>MTG-732 QA: TLA comparison planning, driven as a trial author</h1>
+<h1>MTG-763 QA: prepared permanents across phasing</h1>
 
-<p>Copied <code>experiments/tla_trial_template.py</code> to a throwaway trial and ran the documented
-trial-author commands on the M4 Max: <code>etude check</code>, <code>etude smoke</code>,
-<code>etude eval</code> rerun, <code>etude report</code>, and the
-<code>docs/experiments.md</code> endpoint-readout snippet. Each scheduling and readout result was
-also compared with the merge-base (<code>89052b7c38</code>) on the same stored runs. No rentals; one
-smoke update (the documented ~3.5 min fixture size).</p>
+<p>Debug wheel of the branch, real <code>managym.Env</code> games: both seats play prepared creatures plus Teferi's Protection, with uniform-random choices biased 70% toward casting. Every decision checked the copy invariant for both viewers, encoded v11 through a tiny catalog <code>ActorCritic</code>, built Scene rows and rendered the LLM text decision.</p>
 
-<h2>Nothing broke</h2>
-<p>No fixes were needed. Nothing is known broken.</p>
-
-<h2>Scenarios</h2>
+<h2>Result</h2>
 <table>
-<tr><th>Scenario</th><th>Result</th></tr>
-<tr><td>First arrival: <code>etude check</code> on the copy</td><td>ok, 2 runs, $12.00 cap, same text as the docs</td></tr>
-<tr><td><code>etude smoke --keep</code></td><td>train passed in 176.9 s (2 checkpoints); eval scheduled <code>tla-v2-medium-epochs-2-heuristic</code>, 32 matches played in 12.2 s; report drawn. 3 min 11 s total.</td></tr>
-<tr><td>Returning author: <code>etude eval --source &lt;store&gt;</code> rerun</td><td><code>eval tla-v2-medium-epochs-2-heuristic: nothing to play</code> (2.2 s)</td></tr>
-<tr><td><code>etude report --source &lt;store&gt;</code></td><td>Page renders. 322 "which nothing holds" notes for unplayed control seatings, as documented ("about 320"). Visible text identical to the merge-base's page.</td></tr>
-<tr><td>Endpoint-readout snippet from the docs</td><td>8 rows: seed 40901 <code>no-comparable-time</code> (equal-time) / <code>no-final-update</code> (equal-updates); seed 40902 <code>no-training-line</code> (smoke trains one seed).</td></tr>
-<tr><td>Scheduler jobs + readout, branch vs merge-base, same store</td><td>Identical JSON except the heuristic <code>Code</code>'s recorded <code>commit</code> (it records git HEAD).</td></tr>
-<tr><td>Bad input: <code>SMALL</code> preset, unknown <code>tla-v9</code></td><td>Both entry points raise the same <code>ValueError</code> messages as the merge-base.</td></tr>
+<tr><th>Run</th><th>Games</th><th>Decisions</th><th>Prepared phase-ins</th><th>Recreated copy cast</th><th>Failures</th></tr>
+<tr><td>Engine + v11 + Scene, seeds 1000–1599</td><td>600</td><td>112,452</td><td>1,090</td><td>—</td><td>0</td></tr>
+<tr><td>+ LLM text, before fixes, seeds 1000–1299</td><td>300</td><td>37,852 (stopped)</td><td>412</td><td>263</td><td><b>182 games</b></td></tr>
+<tr><td>+ LLM text, after fixes, seeds 1000–1299</td><td>300</td><td>55,963</td><td>556</td><td>363</td><td>0</td></tr>
 </table>
 
-<h2>What this could not reach</h2>
+<p>Invariant: a prepared, phased-in permanent has exactly one exile card with a prepared cast permission naming it; a phased-out or unprepared one has none; no copy outlives its source. A live transcript showed the copy vanishing at Teferi's Protection and a fresh copy (new object id, same source) appearing at the controller's next untap.</p>
+
+<h2>Broken, now fixed</h2>
+<ol>
+<li><b>Every game with a prepared permanent crashed the LLM text agent.</b> <code>effect_phrase</code> has a closed table of modification names and raised <code>TextEncodingError: unknown modification Prepared</code>. The prepared record has no native description, so it reaches that table. Added <code>"Prepared": "prepared"</code>; text now reads <code>Effect 1: prepared; … affects P3 (Goblin Glasswright)</code>. <code>test_prepared_designation_reaches_text</code> fails without the fix.
+<div class="lf-codeblock" data-path="manabot/semantic/text_observation.py"><div class="lf-codeblock-header"><span class="lf-codeblock-path">manabot/semantic/text_observation.py</span></div><div class="lf-codeblock-scroll"><table class="lf-code-table"><tbody>
+<tr class="lf-hunk"><td colspan="4">@@ -540,6 +540,7 @@ def effect_phrase(effect: managym.ContinuousEffect) -&gt; str:</td></tr>
+<tr class="lf-ctx lf-code-row" data-old-line="540" data-line="540"><td class="lf-ln lf-ln-old">540</td><td class="lf-ln lf-ln-new">540</td><td class="lf-sign"> </td><td>        &quot;CantBlock&quot;: &quot;can&#39;t block&quot;,</td></tr>
+<tr class="lf-ctx lf-code-row" data-old-line="541" data-line="541"><td class="lf-ln lf-ln-old">541</td><td class="lf-ln lf-ln-new">541</td><td class="lf-sign"> </td><td>        &quot;DoesntUntap&quot;: &quot;doesn&#39;t untap during its controller&#39;s untap step&quot;,</td></tr>
+<tr class="lf-ctx lf-code-row" data-old-line="542" data-line="542"><td class="lf-ln lf-ln-old">542</td><td class="lf-ln lf-ln-new">542</td><td class="lf-sign"> </td><td>        &quot;Saddled&quot;: &quot;saddled&quot;,</td></tr>
+<tr class="lf-add lf-code-row" data-line="543"><td class="lf-ln lf-ln-old"></td><td class="lf-ln lf-ln-new">543</td><td class="lf-sign">+</td><td>        &quot;Prepared&quot;: &quot;prepared&quot;,</td></tr>
+<tr class="lf-ctx lf-code-row" data-old-line="543" data-line="544"><td class="lf-ln lf-ln-old">543</td><td class="lf-ln lf-ln-new">544</td><td class="lf-sign"> </td><td>        &quot;CantActivateAbilities&quot;: &quot;its activated abilities can&#39;t be activated&quot;,</td></tr>
+<tr class="lf-ctx lf-code-row" data-old-line="544" data-line="545"><td class="lf-ln lf-ln-old">544</td><td class="lf-ln lf-ln-new">545</td><td class="lf-sign"> </td><td>        &quot;MustBeBlocked&quot;: &quot;must be blocked if able&quot;,</td></tr>
+<tr class="lf-ctx lf-code-row" data-old-line="545" data-line="546"><td class="lf-ln lf-ln-old">545</td><td class="lf-ln lf-ln-new">546</td><td class="lf-sign"> </td><td>        &quot;MustBeBlockedByAllAble&quot;: &quot;all creatures able to block it do so&quot;,</td></tr>
+</tbody></table></div></div></li>
+<li><b>Pyre Rhymer's prepared spell broke text capture (pre-existing since <code>ac7e2ee22c</code>).</b> Molten Tide's waiting "whenever you tap a Mountain for mana" trigger projects delayed-event code 9, but capture admission bounded codes at <code>MAX_DELAYED_EVENT_CODE = 8</code> and rejected the frame (<code>invalid continuation frame relationship</code>). Raised the bound to 9. Its text also read "Whenever you tap Mountain land a permanent for mana"; it now reads "Whenever you tap a Mountain land for mana". <code>test_waiting_mana_trigger_reaches_text</code> covers both.
+<div class="lf-codeblock" data-path="managym/src/agent/continuation.rs"><div class="lf-codeblock-header"><span class="lf-codeblock-path">managym/src/agent/continuation.rs</span></div><div class="lf-codeblock-scroll"><table class="lf-code-table"><tbody>
+<tr class="lf-hunk"><td colspan="4">@@ -251,12 +251,13 @@ pub struct ContinuationFrame {</td></tr>
+<tr class="lf-ctx lf-code-row" data-old-line="251" data-line="251"><td class="lf-ln lf-ln-old">251</td><td class="lf-ln lf-ln-new">251</td><td class="lf-sign"> </td><td>    pub until_next_turn: bool,</td></tr>
+<tr class="lf-ctx lf-code-row" data-old-line="252" data-line="252"><td class="lf-ln lf-ln-old">252</td><td class="lf-ln lf-ln-new">252</td><td class="lf-sign"> </td><td>}</td></tr>
+<tr class="lf-ctx lf-code-row" data-old-line="253" data-line="253"><td class="lf-ln lf-ln-old">253</td><td class="lf-ln lf-ln-new">253</td><td class="lf-sign"> </td><td></td></tr>
+<tr class="lf-del lf-code-row" data-old-line="254"><td class="lf-ln lf-ln-old">254</td><td class="lf-ln lf-ln-new"></td><td class="lf-sign">-</td><td>pub const MAX_DELAYED_EVENT_CODE: u8 = 8;</td></tr>
+<tr class="lf-add lf-code-row" data-line="254"><td class="lf-ln lf-ln-old"></td><td class="lf-ln lf-ln-new">254</td><td class="lf-sign">+</td><td>pub const MAX_DELAYED_EVENT_CODE: u8 = 9;</td></tr>
+<tr class="lf-ctx lf-code-row" data-old-line="255" data-line="255"><td class="lf-ln lf-ln-old">255</td><td class="lf-ln lf-ln-new">255</td><td class="lf-sign"> </td><td></td></tr>
+<tr class="lf-ctx lf-code-row" data-old-line="256" data-line="256"><td class="lf-ln lf-ln-old">256</td><td class="lf-ln lf-ln-new">256</td><td class="lf-sign"> </td><td>/// A waiting delayed trigger&#39;s event as its frame&#39;s `decision`: 1 the watched</td></tr>
+<tr class="lf-ctx lf-code-row" data-old-line="257" data-line="257"><td class="lf-ln lf-ln-old">257</td><td class="lf-ln lf-ln-new">257</td><td class="lf-sign"> </td><td>/// object dies, 2 it dies or is exiled, 3 any creature dies, 4 the end</td></tr>
+<tr class="lf-ctx lf-code-row" data-old-line="258" data-line="258"><td class="lf-ln lf-ln-old">258</td><td class="lf-ln lf-ln-new">258</td><td class="lf-sign"> </td><td>/// step, 5 its controller casts a matching spell, 6 upkeep,</td></tr>
+<tr class="lf-del lf-code-row" data-old-line="259"><td class="lf-ln lf-ln-old">259</td><td class="lf-ln lf-ln-new"></td><td class="lf-sign">-</td><td>/// 7 its controller&#39;s end step, 8 a `TriggerCondition` watcher. Frequency is projected separately.</td></tr>
+<tr class="lf-add lf-code-row" data-line="259"><td class="lf-ln lf-ln-old"></td><td class="lf-ln lf-ln-new">259</td><td class="lf-sign">+</td><td>/// 7 its controller&#39;s end step, 8 a `TriggerCondition` watcher, 9 its controller</td></tr>
+<tr class="lf-add lf-code-row" data-line="260"><td class="lf-ln lf-ln-old"></td><td class="lf-ln lf-ln-new">260</td><td class="lf-sign">+</td><td>/// taps a matching permanent for mana. Frequency is projected separately.</td></tr>
+<tr class="lf-ctx lf-code-row" data-old-line="260" data-line="261"><td class="lf-ln lf-ln-old">260</td><td class="lf-ln lf-ln-new">261</td><td class="lf-sign"> </td><td>pub fn delayed_event_code(event: &amp;DelayedTriggerEvent) -&gt; u8 {</td></tr>
+<tr class="lf-ctx lf-code-row" data-old-line="261" data-line="262"><td class="lf-ln lf-ln-old">261</td><td class="lf-ln lf-ln-new">262</td><td class="lf-sign"> </td><td>    match event {</td></tr>
+<tr class="lf-ctx lf-code-row" data-old-line="262" data-line="263"><td class="lf-ln lf-ln-old">262</td><td class="lf-ln lf-ln-new">263</td><td class="lf-sign"> </td><td>        DelayedTriggerEvent::Leaves {</td></tr>
+<tr class="lf-hunk"><td colspan="4">@@ -734,8 +735,9 @@ impl Game {</td></tr>
+<tr class="lf-ctx lf-code-row" data-old-line="734" data-line="735"><td class="lf-ln lf-ln-old">734</td><td class="lf-ln lf-ln-new">735</td><td class="lf-sign"> </td><td>            predicate_program.append(&amp;mut frame.program);</td></tr>
+<tr class="lf-ctx lf-code-row" data-old-line="735" data-line="736"><td class="lf-ln lf-ln-old">735</td><td class="lf-ln lf-ln-new">736</td><td class="lf-sign"> </td><td>            frame.program = predicate_program;</td></tr>
+<tr class="lf-ctx lf-code-row" data-old-line="736" data-line="737"><td class="lf-ln lf-ln-old">736</td><td class="lf-ln lf-ln-new">737</td><td class="lf-sign"> </td><td>            if let Some(description) = &amp;mut frame.program_description {</td></tr>
+<tr class="lf-del lf-code-row" data-old-line="737"><td class="lf-ln lf-ln-old">737</td><td class="lf-ln lf-ln-new"></td><td class="lf-sign">-</td><td>                let permanent =</td></tr>
+<tr class="lf-del lf-code-row" data-old-line="738"><td class="lf-ln lf-ln-old">738</td><td class="lf-ln lf-ln-new"></td><td class="lf-sign">-</td><td>                    super::ability_description::predicate_description(predicate, &quot;a permanent&quot;);</td></tr>
+<tr class="lf-add lf-code-row" data-line="738"><td class="lf-ln lf-ln-old"></td><td class="lf-ln lf-ln-new">738</td><td class="lf-sign">+</td><td>                let permanent = super::ability_description::with_indefinite_article(</td></tr>
+<tr class="lf-add lf-code-row" data-line="739"><td class="lf-ln lf-ln-old"></td><td class="lf-ln lf-ln-new">739</td><td class="lf-sign">+</td><td>                    &amp;super::ability_description::predicate_description(predicate, &quot;permanent&quot;),</td></tr>
+<tr class="lf-add lf-code-row" data-line="740"><td class="lf-ln lf-ln-old"></td><td class="lf-ln lf-ln-new">740</td><td class="lf-sign">+</td><td>                );</td></tr>
+<tr class="lf-ctx lf-code-row" data-old-line="739" data-line="741"><td class="lf-ln lf-ln-old">739</td><td class="lf-ln lf-ln-new">741</td><td class="lf-sign"> </td><td>                *description = format!(&quot;Whenever you tap {permanent} for mana, {description}&quot;);</td></tr>
+<tr class="lf-ctx lf-code-row" data-old-line="740" data-line="742"><td class="lf-ln lf-ln-old">740</td><td class="lf-ln lf-ln-new">742</td><td class="lf-sign"> </td><td>            }</td></tr>
+<tr class="lf-ctx lf-code-row" data-old-line="741" data-line="743"><td class="lf-ln lf-ln-old">741</td><td class="lf-ln lf-ln-new">743</td><td class="lf-sign"> </td><td>        }</td></tr>
+</tbody></table></div></div></li>
+</ol>
+
+<h2>Checks</h2>
 <ul>
-<li><b>Control families with real games.</b> Smoke checkpoints (u0, u1) sit on no control grid and have no comparable active time, so the equal-time, equal-updates and anchor families plan nothing. Those paths stay covered by the fixture parity (13 + 36 offline states, 268 + 385 jobs) and the 50 scheduler/endpoint tests, not by a live run. Reaching them for real needs a trained MEDIUM candidate (≥100 updates on an L4), which is a rented run.</li>
-<li><b>Stored trials.</b> No experiment in R2 was scheduled through <code>control_evaluations</code>: the one copy that existed (<code>tla_w384l8_promotion</code>) never got a machine and was deleted.</li>
+<li><code>tests/semantic/test_text_observation.py</code>: 126 passed.</li>
+<li>Rust filter <code>continuation|delayed|pyre|molten|prepar|glasswright|description</code> across fra, sos, observability and engine lib: 76 passed (debug).</li>
 </ul>
 
-<h2>Rough edges (pre-existing, unchanged by this branch)</h2>
+<h2>Not reached</h2>
 <ul>
-<li>The docs' endpoint-readout snippet fails against the shared <code>~/.etude</code> with the locked SDK: <code>launcher.sqlite needs etude &gt;= 0.5.3</code>. Setting <code>ETUDE_HOME</code> to the smoke store works. Recorded in <code>.lf/qa/experiments.md</code>.</li>
-<li>An unplayed trial's report is ~320 warning cards before any curve. Documented behavior, but it buries the page.</li>
+<li>Academy in a browser. The change adds no UI; Scene rows and v11 encoding of the designation were exercised every decision.</li>
+<li>Control-changing phase-in and a prepared permanent copying an inset-less object: no catalog card reaches them in play; the SOS unit tests cover the first, the second is the deferred finding in the plan.</li>
 </ul>
-
-<p>Drivers and outputs: <code>.runs/qa732/</code> (ignored).</p>
 </main>
-<script type="application/json" id="lf-page">{"work":{"kind":"task","issue":"MTG-732"},"directory":"/Users/jack/src/manabot.mtg-732-plan-tla-checkpoint","base":"89052b7c386b5370d523bbc3791e2ad47ce5652a","head":"4f53b93e53","path":".lf/scratch/qa.html","build_id":"669df92f64f15a76","protocol":{"revision":15,"min_revision":10}}</script>
+<script type="application/json" id="lf-page">{"work":{"kind":"task","issue":"MTG-763"},"directory":"/Users/jack/src/manabot.mtg-763-recreate-prepared-insets","base":"64e7b6478a8e0ed91a903671edbf5a909191a189","head":"56a885939b","path":".lf/scratch/qa.html","build_id":"b1f057ad4222e8ba","protocol":{"revision":15,"min_revision":10}}</script>
 <script>
 (function () {
   "use strict";

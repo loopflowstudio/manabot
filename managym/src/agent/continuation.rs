@@ -251,12 +251,13 @@ pub struct ContinuationFrame {
     pub until_next_turn: bool,
 }
 
-pub const MAX_DELAYED_EVENT_CODE: u8 = 8;
+pub const MAX_DELAYED_EVENT_CODE: u8 = 9;
 
 /// A waiting delayed trigger's event as its frame's `decision`: 1 the watched
 /// object dies, 2 it dies or is exiled, 3 any creature dies, 4 the end
 /// step, 5 its controller casts a matching spell, 6 upkeep,
-/// 7 its controller's end step, 8 a `TriggerCondition` watcher. Frequency is projected separately.
+/// 7 its controller's end step, 8 a `TriggerCondition` watcher, 9 its controller
+/// taps a matching permanent for mana. Frequency is projected separately.
 pub fn delayed_event_code(event: &DelayedTriggerEvent) -> u8 {
     match event {
         DelayedTriggerEvent::Leaves {
@@ -734,8 +735,9 @@ impl Game {
             predicate_program.append(&mut frame.program);
             frame.program = predicate_program;
             if let Some(description) = &mut frame.program_description {
-                let permanent =
-                    super::ability_description::predicate_description(predicate, "a permanent");
+                let permanent = super::ability_description::with_indefinite_article(
+                    &super::ability_description::predicate_description(predicate, "permanent"),
+                );
                 *description = format!("Whenever you tap {permanent} for mana, {description}");
             }
         }

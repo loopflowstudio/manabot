@@ -1074,7 +1074,7 @@ fn color_word(color: Color) -> &'static str {
     }
 }
 
-fn with_indefinite_article(phrase: &str) -> String {
+pub(crate) fn with_indefinite_article(phrase: &str) -> String {
     let article = if phrase.starts_with(['a', 'e', 'i', 'o', 'u']) {
         "an"
     } else {
