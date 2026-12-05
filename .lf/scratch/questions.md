@@ -35,3 +35,9 @@
   Use the two saved PR scopes to compare the reports before and after the cut.
   The active graph is `code` and the slice changes only the conformance harness
   and its documentation, so the card-batch handoff does not apply.
+
+- **Sync onto Layer 6 keyword timestamps:** Keep the root review pages, tour
+  and planning notes scoped to MTG-780. The separate MTG-240 versions remain
+  in main at `61d16faed1`, and its engine changes, shared QA notes and
+  screenshot merge unchanged. Neither side changes the catalog or checked-in
+  conformance receipts.
