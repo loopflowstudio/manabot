@@ -113,6 +113,8 @@ Etude confirmed deletion of all three study L4 allocations and the G4. The Black
 - **2026-12-04 23:07 UTC.** After SSH disconnected, the evaluator resumed the remaining 53 Foundations and 64 Avatar deals from durable Etude records. All 320 u200 deal matches are accounted for across `value-head-fdn-66901-u200-{60f1732c60dc,079697022c24,1136ffcf477b,interrupted}` and `value-head-tla-66901-u200-{be44e525cf17,21fd556cbacf}`.
 - **2026-12-04 23:36 UTC.** With the seed 66902 scalar cost above its configured limit, withdrew the seed 66901 scalar queue before it acquired an unpriced fifth rental. Both slots on each priced L4 were occupied.
 
+- **2026-12-05 00:04 UTC.** Etude resumed scalar seed 66901 from the u393 save on an existing two-slot L4, `colab-l4-4x-s2-04298059f100`. Two direct admissions encountered a busy supply lock before starting a worker. The fifth attempt used the original spending limits and an 11.88-hour cumulative time limit.
+
 ### Training ledgers, numerical health, failed-game replays, and action cutoffs
 
 All five numerical health counters were zero on every delivered update for each arm. Coverage was 393 and 400 rows for scalar and WDL on seed 66901, and 152 and 166 rows on seed 66902. The counters cover nonfinite values, rejected steps, skipped steps, legal-action underflow, and empty actor batches.
