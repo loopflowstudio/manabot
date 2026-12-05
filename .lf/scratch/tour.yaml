@@ -1,17 +1,44 @@
-at: 3c5dca30d256309c26c753c12f5039118ad2e459
+at: 3b51607082106519eefdc5c9c058c074b670a487
 first:
-  - path: managym/src/flow/triggers.rs
-    why: look-back snapshot freezes the doubler count
-  - path: managym/src/flow/statics.rs
-    why: doubler flag; Equipment reconstruction deleted
-  - path: managym/tests/rules/cr_603_trigger_examples.rs
-    why: directed CR 603.10a doubler tests
-  - path: managym/cards/tests/cards/hob.rs
-    why: Wizard's Staff witness un-ignored
-  - path: managym/src/flow/target_authority_tests.rs
-    why: re-entry test now sourced from a snapshot
-  - path: .lf/qa/engine.md
-    why: real-play QA recipe for doublers
+  - path: docs/engine.md
+    why: CR 701.20d / 701.24b behavior, with examples
+  - path: managym/state/src/ability.rs
+    why: Effect::ShuffleAndPlace compound instruction
+  - path: managym/state/src/zone.rs
+    why: shuffle_library_excluding keeps selected ranks
+  - path: managym/src/state/knowledge.rs
+    why: instruction reveal set beside standing exposure
+  - path: managym/src/flow/knowledge.rs
+    why: one record verb, one predicate, one expiry
+  - path: managym/src/flow/zones.rs
+    why: excluded shuffle and revealed retirement
+  - path: managym/src/flow/decision.rs
+    why: root-frame expiry and whole-op bottom reorder
+  - path: managym/src/flow/resolution.rs
+    why: ShuffleAndPlace execution and reveal sites
+  - path: managym/src/flow/interchangeable.rs
+    why: keep revealed library copies distinct
+  - path: managym/src/flow/tick.rs
+    why: priority assert that reveals ended
+  - path: managym/cards/src/por.rs
+    why: four tutors migrate to ShuffleAndPlace
+  - path: managym/cards/src/stx.rs
+  - path: managym/cards/src/fra.rs
+  - path: managym/cards/src/hob.rs
+  - path: managym/src/flow/resolution_tests.rs
+    why: directed CR 701.20d / 701.24b engine tests
+  - path: managym/cards/tests/cards/por.rs
+    why: Cruel Tutor with Melek, snapshot replay
+  - path: managym/cards/tests/cards/fdn.rs
+    why: Spinner of Souls retirement and snapshot witness
+  - path: managym/cards/tests/cards/stx.rs
+    why: Campus Guide with Melek
 hide:
-  - path: .lf/scratch/
-    why: task notes and review pages
+  - path: conformance/semantic-kernel-w17-v6/evidence-library-reveal-shuffle-boundaries.json
+    why: new frozen receipts; outcomes unchanged
+  - path: conformance/authored-match-w17-v2/release-stack-ur-vs-gw-seed-0-library-reveal-shuffle-boundaries.json
+  - path: conformance/authored-match-parity-w17-v2/release-live-headless-replay-seed-0-library-reveal-shuffle-boundaries.json
+  - path: managym/academy/fixtures/
+    why: regenerated opening fixtures, digests only
+  - path: .lf/
+    why: Task scratch and QA notes

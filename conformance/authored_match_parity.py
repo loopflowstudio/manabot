@@ -30,8 +30,8 @@ RECEIPT_PATH = (
     ROOT
     / "conformance/authored-match-parity-w17-v2/release-live-headless-replay-seed-0-valakut-other-mountains.json"
 )
-AUTHORITY_SHA256 = "e27615aec7455627abe6db2543e4b7eea5c0505b5e995b341cbbf7bc21cd8607"
-TERMINAL_STATE = "76fe4968142caddd4c11fdcc129e96f7a810c730b903b81527e836aa2a8da023"
+AUTHORITY_SHA256 = "31f5962bb0ced98696a217381be6647c2f304ab4fb7c12b920170e8f1726b0c2"
+TERMINAL_STATE = "6625994f504a333a11ff8a26d481d32ca0cfeeda73a7b0381a2160a743504898"
 
 COMMAND_COUNT = 174
 

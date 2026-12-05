@@ -1427,8 +1427,18 @@ the original snapshot restores the actual printing.
 `Effect::Move.library_end` states top/bottom placement without a shuffle; its
 placement commits before linked returns can pause. `put_in_library` authors that
 operation, and `ShuffleLibrary` can follow after all child work. Ordinary `move_to`
-retains shuffle-into-library behavior. Shared selection has obligation code 28;
-retired codes 5, 6 and 7 keep their historical meanings.
+retains shuffle-into-library behavior. Search instructions that shuffle and put a
+selected card at a library end (CR 701.24b — `Cruel Tutor`, `Campus Guide`,
+`Loyal Tutor`, `Old Thrush`) use `Effect::ShuffleAndPlace`
+(`Effect::shuffle_and_place(what, end)`) instead of sequencing `ShuffleLibrary`
+before `put_in_library`: it excludes the selected card from the shuffle and
+places it at `end` before standing top-of-library visibility refreshes, so
+continuous top-reveal effects such as `Melek, Izzet Paragon` never observe an
+intermediate random card beneath the placed card and an already-on-top card
+keeps its appearance live (an empty selection shuffles the whole library). See
+[Zones](../docs/engine.md#zones) for library reveal and shuffle appearance
+boundaries (CR 701.20a, 701.20d, 701.24b). Shared selection has obligation code
+28; retired codes 5, 6 and 7 keep their historical meanings.
 
 `SuspendedResolution::continuation` walks retained frames and decisions root first;
 observation projection and hidden-world sampling share that chain for caller
@@ -1461,9 +1471,9 @@ policies, search, Python callers and Academy — sees the shorter action space:
   with the same defender and no blockers yet fold to one `DeclareBlocker`
   target.
 - **Distinguishing state stays separate.** If one of two Forests is enchanted,
-  targeted on the stack or carries a counter, or if one of two identical hand
-  cards is pinned by a reveal (`ObjectBinding.known_to`), it stays in its own
-  class and keeps its own offer.
+  targeted on the stack or carries a counter, or if one of two identical cards
+  in hand or library is pinned by a reveal (`ObjectBinding.known_to` or an
+  active library reveal), it stays in its own class and keeps its own offer.
 
 Two objects in the same zone (or outside-game sideboard entries for
 `LearnTakeLesson`) are interchangeable when all of the following hold:

@@ -32,11 +32,22 @@ recorded them, with no active verifier script):
 
 The active `valakut-other-mountains` receipts bind the catalog after Valakut,
 the Molten Pinnacle counts five Mountains other than the entering one
-(CR 603.4). Only the catalog digest and the state and trace hashes that
+(CR 603.4), on top of the `library-reveal-shuffle-boundaries`
+engine. Only the catalog digest and the state and trace hashes that
 include it moved. The 14 semantic cases retain their 2,810 commands and
 outcomes. The authored Academy match retains its 174 Commands, offers,
 presentation events and winner, and live, headless and persisted replay
 agree across 1,050 viewer comparisons.
+
+The `library-reveal-shuffle-boundaries` receipts bind the engine after
+library cards revealed during a resolving instruction became new objects when
+reordered or shuffled (CR 701.20d), and after Cruel Tutor, Campus Guide, Loyal
+Tutor and Old Thrush moved to the excluded-card `Effect::ShuffleAndPlace`
+(CR 701.24b). The 14 semantic cases retain their 2,810 commands and outcomes;
+their trace and terminal state digests move. The authored Academy match
+retains all 174 Commands, offers, presentation events, viewer observation
+digests and its winner; only the rules-state witnesses move. Live, headless
+and persisted replay agree across 1,050 viewer comparisons.
 
 The `unified-cost-modifications` receipts bind the catalog after spell
 and activation costs moved to `CostModification`, on top of the

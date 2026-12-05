@@ -187,6 +187,32 @@ pub enum FrameCompletion {
 }
 
 impl FrameCompletion {
+    /// Whether this completion finishes a whole spell, ability or rule
+    /// batch rather than returning to a caller inside the same resolution.
+    fn ends_instruction(&self) -> bool {
+        match self {
+            Self::Priority
+            | Self::Ability(_)
+            | Self::TurnFaceUp(_)
+            | Self::Continue
+            | Self::PlayLand(_)
+            | Self::EndTurn
+            | Self::Spell { .. } => true,
+            Self::StateBased { .. }
+            | Self::DiscardPayment(_)
+            | Self::DiscardDuringResolution(_)
+            | Self::Paid { .. }
+            | Self::Activated { .. }
+            | Self::ManaOutput(_)
+            | Self::Frame(_)
+            | Self::Selection(_)
+            | Self::Pass(_)
+            | Self::ResolutionPayment(_)
+            | Self::Event { .. }
+            | Self::Decision(_) => false,
+        }
+    }
+
     fn then(&mut self, completion: FrameCompletion) {
         match self {
             Self::Continue => *self = completion,
@@ -1804,6 +1830,9 @@ impl Game {
             }
             self.settle_event_boundary();
             let Some(effect) = frame.queue.pop_front() else {
+                if frame.completion.ends_instruction() {
+                    self.end_instruction_reveals();
+                }
                 match frame.completion {
                     FrameCompletion::Event {
                         event,
@@ -3661,9 +3690,7 @@ impl Game {
                     top.push(*object_id);
                 }
                 if remaining.is_empty() {
-                    for object in bottom.iter_mut().rev() {
-                        *object = self.reposition_library_object(*player, *object, 0);
-                    }
+                    self.put_on_bottom_of_library_in_order(*player, bottom, true, false);
                     self.put_on_top_of_library(*player, top);
                     self.remember_library_objects(*player, bottom);
                     self.record_public_choice(
@@ -4599,9 +4626,8 @@ impl Game {
                 unreachable!("ordered cards go to an end of the library")
             }
         }
-        for object in objects.iter_mut() {
-            *object = self.put_on_bottom_of_library(*object);
-        }
+        let random = end == LibraryEnd::BottomRandom && objects.len() > 1;
+        self.put_on_bottom_of_library_in_order(player, objects, false, random);
         if end == LibraryEnd::Bottom {
             self.remember_library_objects(player, objects);
         } else if objects.len() > 1 {
@@ -4804,9 +4830,49 @@ impl Game {
         }
     }
 
-    /// Move a library card to the bottom of its owner's library.
-    pub(crate) fn put_on_bottom_of_library(&mut self, object: ObjectId) -> ObjectId {
-        self.reorder_in_library(object, LibraryEnd::Bottom)
+    /// Put library cards on the bottom of `player`'s library, the last of
+    /// `placed` lowest (the first when `first_at_bottom`), then renew the
+    /// revealed ones (CR 701.20d): those the whole operation moved, or all
+    /// of them when it put them in a random order. A revealed card the
+    /// operation shifts without placing keeps its appearance.
+    fn put_on_bottom_of_library_in_order(
+        &mut self,
+        player: PlayerId,
+        placed: &mut [ObjectId],
+        first_at_bottom: bool,
+        random: bool,
+    ) {
+        self.forget_library_order(player);
+        let index_of = |game: &Self, object: ObjectId| {
+            game.state
+                .zones
+                .zone_objects(ZoneType::Library, player)
+                .iter()
+                .position(|card| *card == object)
+        };
+        let before: Vec<_> = placed
+            .iter()
+            .map(|&object| index_of(self, object))
+            .collect();
+        let mut order = placed.to_vec();
+        if first_at_bottom {
+            order.reverse();
+        }
+        for object in order {
+            self.state
+                .zones
+                .reposition(ZoneType::Library, player, object, 0);
+        }
+        for (object, before) in placed.iter_mut().zip(before) {
+            if self.was_revealed_in_library(player, *object)
+                && (random || index_of(self, *object) != before)
+            {
+                *object = self.state.renew_library_appearance(player, *object);
+            }
+        }
+        self.state
+            .library_order_pins_mut(player)
+            .extend(placed.iter().copied());
     }
 
     /// Put a card already in its owner's library at one end: a reorder
