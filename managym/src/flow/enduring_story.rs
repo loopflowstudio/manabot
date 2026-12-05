@@ -23,28 +23,26 @@ fn tells_story(view: &Characteristics) -> bool {
 
 impl Game {
     /// Grant the designation to each storied controller that now qualifies.
-    /// Returns whether any player gained it.
-    pub(crate) fn sync_enduring_story(&mut self) -> bool {
-        let earned: Vec<PlayerId> = self.with_layer_board(|board| {
-            self.state
-                .players
-                .iter()
-                .map(|player| PlayerId(player.index))
-                .filter(|&player| {
-                    board.storied[player.0]
-                        && !self.state.players[player.0].enduring_story
-                        && self
-                            .iter_battlefield_permanents(player)
-                            .filter(|&id| tells_story(board.view(id)))
-                            .nth(STORY_PERMANENTS - 1)
-                            .is_some()
-                })
-                .collect()
+    pub(crate) fn sync_enduring_story(&mut self) {
+        let earned = self.with_layer_board(|board| {
+            if board.storied == [false; 2] {
+                return [false; 2];
+            }
+            std::array::from_fn(|seat| {
+                board.storied[seat]
+                    && !self.state.players[seat].enduring_story
+                    && self
+                        .iter_battlefield_permanents(PlayerId(seat))
+                        .filter(|&id| tells_story(board.view(id)))
+                        .nth(STORY_PERMANENTS - 1)
+                        .is_some()
+            })
         });
-        for player in &earned {
-            self.state.players[player.0].enduring_story = true;
+        for (seat, qualifies) in earned.into_iter().enumerate() {
+            if qualifies {
+                self.state.players[seat].enduring_story = true;
+            }
         }
-        !earned.is_empty()
     }
 }
 

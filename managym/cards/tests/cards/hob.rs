@@ -4436,6 +4436,25 @@ mod storied {
         s.game().characteristics(id).pt()
     }
 
+    #[test]
+    fn storied_counts_each_controllers_permanents_at_the_same_boundary() {
+        for expected in [[false, true], [true, true]] {
+            let mut s = five_color_setup(&STORY_DWARVES);
+            for (seat, qualifies) in expected.into_iter().enumerate() {
+                s.force_permanent_on_battlefield(seat, "Thorin Oakenshield");
+                s.force_permanent_on_battlefield(seat, "Ori, Keeper of Songs");
+                if qualifies {
+                    s.force_permanent_on_battlefield(seat, "Óin the Brave");
+                }
+            }
+            s.game_mut().scenario_refresh_priority().unwrap();
+            assert_eq!(
+                s.game().state.players.each_ref().map(|p| p.enduring_story),
+                expected
+            );
+        }
+    }
+
     /// CR 702.195a: the third legendary latches the designation before the
     /// legend rule removes a duplicate, the designation outlives every
     /// permanent that earned it, and Bifur's own entry trigger is doubled.
