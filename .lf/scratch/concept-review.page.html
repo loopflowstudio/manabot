@@ -1,156 +1,150 @@
-<h1>MTG-758 concept review: the plan, before any code</h1>
+<h1>MTG-758 concept review: the built census, at <code>c8bd886379</code></h1>
 
 <p><strong>Area taken.</strong> The external-engine scenario ledger
-(<code>managym/tests/fixtures/external_scenarios.jsonl</code>), its guard, the README section that teaches it, and
-the plan to grow it from 92 hand-picked rows to every XMage and Forge test of a catalog card (436 new scenarios,
-four passes). The use: one maintainer or a headless run on one checkout, offline at test time, who ports a
-scenario, later fixes a divergence, or lands a card batch and asks which upstream tests that batch brought into
-scope. No rules mechanism, observation, Command or decision shape is planned, so there is nothing to compare
-against Phase, Forge and XMage implementations.</p>
+(<code>managym/tests/fixtures/external_scenarios.jsonl</code>, 92 rows grown to 529), its offline guard,
+<code>scripts/external_census.py</code>, the ported witnesses in 37 card test files and five
+<code>tests/rules</code> modules, and the README section that teaches all of it. The use: one maintainer or a
+headless run on one checkout, offline at test time, who ports a scenario, later fixes a filed divergence, or
+lands a card batch and asks which upstream tests that batch brought into scope.</p>
 
-<p><strong>Verdict.</strong> The plan reuses the right ledger, guard and test homes. It was wrong in one place:
-the work changes what the ledger <em>is</em>, from a selection to a census, and a census has two things a
-selection never needed. Both are now in <code>.lf/scratch/plan.md</code>. No <code>## Review targets</code>
-section existed; none is added, because the fixes are plan text and Pass 1 can act on them directly.</p>
+<p><strong>Verdict.</strong> Domain and code concepts line up. The branch touches no engine, state, card
+definition, observation, Command or decision shape (47 files, all tests, ledger, one script and two READMEs),
+so there is no rules mechanism to compare against Phase, Forge and XMage. The plan has no
+<code>## Review targets</code>; none is added. Three small findings wait for ship-review.</p>
+
+<h2>What this pass checked, and what it saw</h2>
+
+<table>
+<thead><tr><th>Check</th><th>Result</th></tr></thead>
+<tbody>
+<tr><td><code>uv run --no-project python scripts/external_census.py</code></td>
+<td>Exit 0. 92 files, 391 tests (XMage 301, Forge 90), 0 missing rows; 281 tested, 59 needs, 51 out of
+scope.</td></tr>
+<tr><td>Every XMage and Forge row (508) names a file and an <code>@Test</code> method that exist at the
+pins</td>
+<td>0 bad rows, checked with the script's own parser. This includes the 114 curated topic rows in 59 files
+that the census does not enumerate.</td></tr>
+<tr><td>No <code>needs</code> slug names a card the catalog already has</td>
+<td>0 hits across 63 distinct slugs.</td></tr>
+<tr><td>Out-of-scope reasons</td>
+<td>Exactly two values: <code>multiplayer</code> (16) and <code>upstream engine internals</code> (37).</td></tr>
+<tr><td>A witness shared by five upstream methods is a faithful port, not a loose reuse</td>
+<td><code>hob::bolg_counts_damage_actually_dealt_over_lethal</code> is a five-case table matching XMage's
+<code>BolgOfTheNorthTest</code> case for case (excess 3, boosted 6, indestructible 4, prevented 0, exact
+lethal 0), with the sixth method in its own test.</td></tr>
+<tr><td>Forge rules scenarios about unauthored cards (Humility, Blood Moon)</td>
+<td>Use the rules suite's existing <code>witness</code>/<code>layer_fixture</code> pattern and assert the
+layer result before, during and after. That is a rules witness, not a weakened card test.</td></tr>
+</tbody>
+</table>
 
 <h2>Domain concepts against the code</h2>
 
 <table>
 <thead><tr><th>Domain concept</th><th>Where it lives</th><th>Fit</th></tr></thead>
 <tbody>
-<tr><td>An upstream test, identified by engine, file and method</td>
-<td>One JSONL row, unique on those three fields</td><td>Matches. Keep.</td></tr>
+<tr><td>An upstream test</td><td>One JSONL row, unique on engine, file and method</td><td>Matches.</td></tr>
 <tr><td>The managym test that proves it</td>
-<td><code>rules::&lt;module&gt;::&lt;fn&gt;</code> or <code>cards::&lt;set&gt;::&lt;fn&gt;</code>, checked by
-<code>ledger_guard.rs</code> across every card test root</td>
-<td>Matches. Single-card ports go to the card's set file, as the CR ledger already does.</td></tr>
+<td><code>cards::&lt;set&gt;::&lt;fn&gt;</code> or <code>rules::&lt;module&gt;::&lt;fn&gt;</code>, resolved by
+<code>ledger_guard.rs</code></td><td>Matches. Several rows may share a table-driven test.</td></tr>
 <tr><td>A known divergence</td>
-<td><code>#[ignore = "MTG-&lt;n&gt;: …"]</code> on a faithful failing test, row still <code>tested</code></td>
-<td>Matches. Plan now says one Task per root cause, so twelve scenarios broken by one bug cite one
-<code>MTG-&lt;n&gt;</code>.</td></tr>
-<tr><td>Blocked until someone authors a mechanic or card</td>
-<td><code>needs</code> with slugs shared across both ledgers</td>
-<td>Matches, once multiplayer is taken out of it (below).</td></tr>
-<tr><td>An upstream test that is not a two-player rules scenario</td>
-<td>Nowhere. The guard panics on the status.</td>
-<td><strong>Mismatch 1.</strong></td></tr>
+<td>Faithful failing test with <code>#[ignore = "MTG-&lt;n&gt;: …"]</code>; five of them, one Task per root
+cause (MTG-763, 764, 766, 767, 768)</td><td>Matches.</td></tr>
+<tr><td>Not a two-player rules scenario</td>
+<td><code>out-of-scope</code> with the CR ledger's reason vocabulary; the panic arm is gone</td>
+<td>Matches. This was the plan review's first mismatch.</td></tr>
 <tr><td>"Every" test of a catalog card</td>
-<td>A table of hand counts in scratch, deleted before landing</td>
-<td><strong>Mismatch 2.</strong></td></tr>
+<td><code>scripts/external_census.py</code>, which exits nonzero on any unrecorded method</td>
+<td>Matches for the direction it checks. See the finding below for the other direction.</td></tr>
+<tr><td>Blocked until someone authors a mechanic or card</td>
+<td><code>needs</code> slugs</td>
+<td>Matches today. Nothing notices when the blocker lands.</td></tr>
 </tbody>
 </table>
 
-<h2>Biggest mismatch: a census needs a place for what it excludes</h2>
+<h2>Biggest remaining mismatch: the census looks one way</h2>
 
-<p>The two ledgers already share one status type with three variants. The CR ledger uses the third 56 times,
-36 of them for <code>multiplayer</code>.</p>
+<p>The census answers "which upstream tests have no row". A ledger kept across card batches also goes stale
+the other way, and the script already holds everything needed to say so: the catalog's card names, the pinned
+sources and the rows.</p>
 
-<lf-file path="managym/tests/rules/ledger_guard.rs" lines="12-18"></lf-file>
-
-<p>#771's external guard refuses it, which was right for a hand selection: nobody selects a test in order to
-exclude it.</p>
-
-<lf-file path="managym/tests/rules/external_scenarios_ledger.rs" lines="74-80"></lf-file>
-
-<p>The plan kept that refusal ("no status variants, no guard changes") and then needed the concept three times
-anyway. <code>multiplayer/BloodchiefAscensionTest.java</code> is three four-player
-<code>CardTestMultiPlayerBase</code> tests, one of them about Jace's Archivist discarding around the table.
-<code>rollback/DemonicPactTest.java</code> has one rules method and two that test XMage's turn-rollback feature.
-Forge's files may hold cache assertions with no rules content.</p>
+<lf-file path="scripts/external_census.py" lines="232-247"></lf-file>
 
 <lf-component name="before-after">
 <div slot="before">
-<p><strong>Plan as kicked off</strong></p>
+<p><strong>At HEAD</strong></p>
 <ul>
-<li>Bloodchief's multiplayer methods: <code>"status":"needs","needs":["multiplayer"]</code>. A need nobody will
-fill, sitting beside 36 CR rows that call the same thing out of scope. Searching the slug across both ledgers,
-as the README tells you to, returns nonsense.</li>
-<li>Rollback and Forge-internal methods: "documented in the census", which is <code>plan.md</code>, which is
-removed before the PR lands.</li>
-<li>Guard: unchanged.</li>
+<li>A batch authors Phantasmal Image. Its row still says
+<code>"needs":["phantasmal-image"]</code>; the census prints <code>missing ledger rows: 0</code> and exits
+0. The scenario stays unported until someone greps for it.</li>
+<li>A row's <code>source_test</code> is mistyped, or the pin moves and a method is renamed. The census
+reports the real method as missing and leaves the dead row in place. For a curated topic row it reports
+nothing.</li>
 </ul>
 </div>
 <div slot="after">
-<p><strong>Plan now</strong></p>
+<p><strong>Recommended</strong></p>
 <ul>
-<li>All three Bloodchief methods:
-<code>"status":"out-of-scope","reason":"multiplayer"</code>, the CR ledger's own reason.</li>
-<li>Rollback and Forge-internal methods:
-<code>"status":"out-of-scope","reason":"upstream engine internals"</code>.</li>
-<li>Guard: delete the one panic arm in Pass 1, before any porting.</li>
-<li><code>needs</code> means only work someone could author.</li>
+<li>Print each <code>needs</code> row whose slug is now a catalog card name, under the same nonzero exit.
+One set lookup through the existing <code>name_key</code>.</li>
+<li>Print each XMage or Forge row whose file or method is absent at the pin. One call to the existing
+<code>java_tests</code> per file.</li>
+<li>Both lists are empty today, so nothing else changes.</li>
 </ul>
 </div>
 </lf-component>
 
-<p><strong>Clash with the earlier design, stated plainly.</strong> This reverses a deliberate line in #771's
-guard and a recorded kickoff choice. I applied it because it is a row-level, reversible choice and the
-alternative leaves the Task's headline word unprovable. If the refusal should stand, the fallback is to leave
-those methods unrecorded and list them in the README; say so and the plan reverts in four lines.</p>
-
-<h2>Second mismatch: "every" was a hand count</h2>
-
-<p>The plan's census (137 files, 462 methods, 135 cards) came from an uncommitted probe. #771 did the same with
-its provenance check and reported the result in the PR body. That worked for 92 rows chosen once. It does not
-work here: card batches land about a hundred cards at a time, each one pulls more upstream files into scope,
-and nothing would notice.</p>
-
-<p>The plan now commits the probe as <code>scripts/external_census.py</code>: stdlib only, reads the pinned
-checkouts as text, treats as whole-file scope every XMage test file named for a catalog card plus a short
-explicit list (six mechanic suites, fifteen Forge files), prints each <code>@Test</code> method with no ledger
-row and exits nonzero if there are any. It also creates the sparse checkouts, so that recipe stops living in
-prose. It is not a CI test (it needs the network once); the offline guard stays the CI check. The 67 topic
-methods chosen by method name stay a judged selection, like #771's rows.</p>
-
-<p>With out-of-scope rows and this script, each pass ends on a number that shrinks, and the final acceptance
-check is "the script prints nothing".</p>
+<p>Roughly twenty lines of Python and two test cases. It does not block the outcome (the ledger is correct at
+HEAD), so it is a deferred finding with a "fix here" recommendation.</p>
 
 <h2>Findings</h2>
 
-<lf-component name="decision" id="f1" title="External ledger accepts out-of-scope; multiplayer leaves needs" recommendation="Fix here">
-<p><em>This work.</em> Applied to the plan. One deleted match arm, a README sentence, about seven rows.
-Reverses a #771 guard decision; see the clash note above.</p>
+<lf-component name="decision" id="b1" title="Census also reports rows that have gone stale" recommendation="Fix here">
+<p><em>This work, deferred to ship-review.</em> About twenty lines in <code>scripts/external_census.py</code>
+plus tests in <code>tests/infra/test_external_census.py</code>. Closes the loop the README promises ("after
+adding a card batch, run the census"): today that run finds new upstream files but not rows the batch
+unblocked.</p>
 </lf-component>
 
-<lf-component name="decision" id="f2" title="Commit the census probe as scripts/external_census.py" recommendation="Fix here">
-<p><em>This work.</em> Applied to the plan as the first step of Pass 1. Roughly a hundred lines of Python.
-Without it the hit-rate report and the "71/71, 6/6, 15/15" acceptance line are assertions.</p>
+<lf-component name="decision" id="b2" title="Report and README show the numbers the script prints" recommendation="Fix here">
+<p><em>This work, deferred to ship-review.</em> Three small gaps between prose and output.</p>
+<ul>
+<li>The headline "135 / 1,838 (7.3%)" is the kickoff's hand count including topic methods. The script
+prints 71 dedicated-file cards (3.9%) and cannot derive 135. The PR should lead with the checked number and
+label the other as an estimate.</li>
+<li>The script prints "dedicated XMage subjects with only out-of-scope rows: 4". The final report omits it,
+though the plan asked for that line.</li>
+<li>The report never says how many divergences were fixed here. The answer is zero: no file under
+<code>managym/src</code> or <code>managym/cards/src</code> changed.</li>
+<li>The README's sample output shows three of the script's six lines.</li>
+</ul>
 </lf-component>
 
-<lf-component name="decision" id="f3" title="One coverage Task per root cause" recommendation="Fix here">
-<p><em>This work.</em> Applied. The plan's wording filed a Task per divergent scenario; the newest mechanics
-(Prepare alone has 32 upstream tests) could turn one engine gap into thirty Tasks. The guard already lets many
-witnesses cite one <code>MTG-&lt;n&gt;</code>.</p>
+<lf-component name="decision" id="b3" title="Three needs slugs overlap a neighbour" recommendation="Note">
+<p><em>Note.</em> <code>optional-draw-replacement</code> sits beside the CR ledger's
+<code>draw-replacement</code>; <code>player-must-attack</code> beside <code>goad</code>;
+<code>poison-counters</code> beside the CR ledger's <code>toxic</code> and <code>infect</code>. Each pair
+names a different rule, so merging would lose information. Worth one look when the first of them is
+authored.</p>
 </lf-component>
 
-<lf-component name="decision" id="f4" title="Hit rate separates cards whose only upstream tests are out of scope" recommendation="Fix here">
-<p><em>This work.</em> Applied to the report line. Bloodchief Ascension counts among the 135 cards "with
-upstream tests" and will have zero runnable scenarios; the report should say so instead of letting 7.3% imply
-135 cards checked.</p>
-</lf-component>
-
-<lf-component name="decision" id="f5" title="A needs slug is a mechanic, or a card name when only the card is missing" recommendation="Fix here">
-<p><em>This work.</em> Applied; matches the README and the existing <code>panglacial-wurm</code> rows. The plan
-only said "reusable slugs".</p>
-</lf-component>
-
-<h2>Open question</h2>
+<h2>Open question, carried from the plan review</h2>
 
 <div data-choice="q1" data-label="1. How MTG-758 lands">
-<p>1. 436 ported scenarios will pass the 5k-line ceiling several times over. Every pass leaves the ledger valid,
-so each can publish alone. The plan keeps both doors open and defers the choice to ship-review.</p>
-<button data-value="a">1a. One PR per pass (recommended)</button>
-<button data-value="b">1b. One PR for the Task</button>
+<p>1. The diff outside scratch is 47 files, +6,078 / −132, past the 5k line where a PR is called bad. It is
+all test code and ledger rows, with no production change, and every pass left the ledger valid. Ship-review
+decides.</p>
+<button data-value="a">1a. One PR (recommended: nothing in it can break a caller, and a split would publish a census that fails until the last part lands)</button>
+<button data-value="b">1b. Split by upstream source (XMage, then Forge)</button>
 </div>
 
-<h2>Notes, not fixes</h2>
+<h2>Notes</h2>
 
 <ul>
-<li>Single-card rows still sort by CR subrule, so one card's scenarios scatter through the file. Finding them by
-<code>source_file</code> is one <code>jq</code> filter; a <code>card</code> field would duplicate what the path
-says. Left alone.</li>
-<li>The guard's "a tested row from every engine" assertion keeps Phase in the ledger though this Task adds no
-Phase rows. Still true, still cheap.</li>
-<li>The census counts were not re-derived in this review. I checked the three files the plan treats specially
-and they are as described, except that Bloodchief's file is wholly multiplayer rather than partly.</li>
+<li>Topic card-subject rows remain a judged selection, as the README says. The census proves "every" for 92
+whole files and for nothing else; the report should keep that sentence.</li>
+<li>Two expected outcomes follow the Comprehensive Rules over XMage (Altered Ego under CR 107.3m, Muldrotha's
+choice at casting). Both are recorded in the plan and belong in the PR body.</li>
+<li>Not re-run in this pass: the Rust suites. The final acceptance at <code>8fa5f00669</code> ran them and
+only scratch changed after it.</li>
 </ul>

@@ -3,7 +3,7 @@
 <head>
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
-<title>MTG-730 concept review (built, pass 2): one announcement, one progression, and availability that agrees with targeting</title>
+<title>MTG-758 concept review: the built census, at c8bd886379</title>
 <style>
 /* Default review page theme tokens (light and dark).
  * Override per repository in `.lf/theme.css` (CSS custom properties only). */
@@ -848,136 +848,143 @@ button.lf-btn-quiet[aria-pressed="true"] {
 </head>
 <body>
 <main class="lf-page">
-<h1>MTG-730 concept review (built, pass 2): one announcement, one progression, and availability that agrees with targeting</h1>
+<h1>MTG-758 concept review: the built census, at <code>c8bd886379</code></h1>
 
-<p><strong>Area taken.</strong> Target announcement in <code>managym</code>: how a spell (CR 601.2c–d), an activated
-ability (602.2b) and a triggered ability (603.3d) walk their <code>TargetRequirement</code> clauses, offer candidates,
-take a choice or a decline, divide an amount and hand the result to payment or the stack. Reviewed at
-<code>fecd0ec724</code> against <code>origin/main</code>. It serves every game the engine plays for training, search
-and Academy, where an offered action that returns an error ends the game.</p>
+<p><strong>Area taken.</strong> The external-engine scenario ledger
+(<code>managym/tests/fixtures/external_scenarios.jsonl</code>, 92 rows grown to 529), its offline guard,
+<code>scripts/external_census.py</code>, the ported witnesses in 37 card test files and five
+<code>tests/rules</code> modules, and the README section that teaches all of it. The use: one maintainer or a
+headless run on one checkout, offline at test time, who ports a scenario, later fixes a filed divergence, or
+lands a card batch and asks which upstream tests that batch brought into scope.</p>
 
-<p><strong>Verdict: advance.</strong> Pass 1 of this review set one target: stop offering Burglar's Plot when no
-two nonland permanents share a card type. <code>17641ce587</code> removed the spell exemption from
-<code>clause_candidates</code> and added <code>hob::burglars_plot_requires_a_shared_card_type_to_cast</code>, which I
-ran at HEAD with the Diaochan, Gandalf, Chandra and exchange fixtures (5 passed). The merge of <code>main</code> since
-then touched block triggers in <code>triggers.rs</code>, not announcement. Nothing new meets the bar.</p>
+<p><strong>Verdict.</strong> Domain and code concepts line up. The branch touches no engine, state, card
+definition, observation, Command or decision shape (47 files, all tests, ledger, one script and two READMEs),
+so there is no rules mechanism to compare against Phase, Forge and XMage. The plan has no
+<code>## Review targets</code>; none is added. Three small findings wait for ship-review.</p>
+
+<h2>What this pass checked, and what it saw</h2>
+
+<table>
+<thead><tr><th>Check</th><th>Result</th></tr></thead>
+<tbody>
+<tr><td><code>uv run --no-project python scripts/external_census.py</code></td>
+<td>Exit 0. 92 files, 391 tests (XMage 301, Forge 90), 0 missing rows; 281 tested, 59 needs, 51 out of
+scope.</td></tr>
+<tr><td>Every XMage and Forge row (508) names a file and an <code>@Test</code> method that exist at the
+pins</td>
+<td>0 bad rows, checked with the script's own parser. This includes the 114 curated topic rows in 59 files
+that the census does not enumerate.</td></tr>
+<tr><td>No <code>needs</code> slug names a card the catalog already has</td>
+<td>0 hits across 63 distinct slugs.</td></tr>
+<tr><td>Out-of-scope reasons</td>
+<td>Exactly two values: <code>multiplayer</code> (16) and <code>upstream engine internals</code> (37).</td></tr>
+<tr><td>A witness shared by five upstream methods is a faithful port, not a loose reuse</td>
+<td><code>hob::bolg_counts_damage_actually_dealt_over_lethal</code> is a five-case table matching XMage's
+<code>BolgOfTheNorthTest</code> case for case (excess 3, boosted 6, indestructible 4, prevented 0, exact
+lethal 0), with the sixth method in its own test.</td></tr>
+<tr><td>Forge rules scenarios about unauthored cards (Humility, Blood Moon)</td>
+<td>Use the rules suite's existing <code>witness</code>/<code>layer_fixture</code> pattern and assert the
+layer result before, during and after. That is a rules witness, not a weakened card test.</td></tr>
+</tbody>
+</table>
 
 <h2>Domain concepts against the code</h2>
 
 <table>
-<thead><tr><th>Domain concept</th><th>Code at HEAD</th><th>Aligned?</th></tr></thead>
+<thead><tr><th>Domain concept</th><th>Where it lives</th><th>Fit</th></tr></thead>
 <tbody>
-<tr><td>An announcement in progress: ordered targets, a clause per target, optional shares</td>
-<td><code>TargetAnnouncement</code> on <code>SpellTargeting</code>, <code>ActivatedTargeting</code> and
-<code>PendingTrigger</code>; v16 spellings live in <code>serialize_spell</code>, <code>serialize_activation</code>
-and <code>PendingTrigger::serialize</code></td><td>Yes</td></tr>
-<tr><td>Who is announcing</td>
-<td><code>TargetContext</code> (controller, source identity, X, kicked) plus <code>TargetProducer</code> for the
-three inputs that differ: spell self-exclusion and payable prefix, activation pricing and opposing chooser, nothing
-for triggers</td><td>Yes. The trigger's normalised requirement copy is gone.</td></tr>
-<tr><td>The next step: offer, divide, impossible, complete</td>
-<td><code>advance_target_announcement</code> returning <code>TargetStep</code>; <code>select_clause_target</code>
-handles both a target and a decline</td><td>Yes</td></tr>
-<tr><td>Can this announcement be completed at all</td>
-<td><code>clause_available</code> behind <code>clause_has_targets</code>, <code>activation_targets_available</code>
-and <code>trigger_mode_targets_available</code>, all reading <code>clause_candidates</code></td>
-<td>Yes for every printed card. The <code>availability</code> flag still skips the relation and payable-prefix filters for spells; neither changes an answer in the catalog (notes below).</td></tr>
-<tr><td>Dividing a clause's amount</td>
-<td>Per clause for all three producers; <code>DivisionParent::Trigger</code> still copies the trigger's targets</td>
-<td>Yes in behaviour; the copy is a deferred schema item.</td></tr>
-<tr><td>Retargeting (115.7) and resolution legality (608.2b)</td>
-<td><code>retarget.rs</code>, <code>resolution.rs</code>, untouched</td><td>Yes</td></tr>
+<tr><td>An upstream test</td><td>One JSONL row, unique on engine, file and method</td><td>Matches.</td></tr>
+<tr><td>The managym test that proves it</td>
+<td><code>cards::&lt;set&gt;::&lt;fn&gt;</code> or <code>rules::&lt;module&gt;::&lt;fn&gt;</code>, resolved by
+<code>ledger_guard.rs</code></td><td>Matches. Several rows may share a table-driven test.</td></tr>
+<tr><td>A known divergence</td>
+<td>Faithful failing test with <code>#[ignore = "MTG-&lt;n&gt;: …"]</code>; five of them, one Task per root
+cause (MTG-763, 764, 766, 767, 768)</td><td>Matches.</td></tr>
+<tr><td>Not a two-player rules scenario</td>
+<td><code>out-of-scope</code> with the CR ledger's reason vocabulary; the panic arm is gone</td>
+<td>Matches. This was the plan review's first mismatch.</td></tr>
+<tr><td>"Every" test of a catalog card</td>
+<td><code>scripts/external_census.py</code>, which exits nonzero on any unrecorded method</td>
+<td>Matches for the direction it checks. See the finding below for the other direction.</td></tr>
+<tr><td>Blocked until someone authors a mechanic or card</td>
+<td><code>needs</code> slugs</td>
+<td>Matches today. Nothing notices when the blocker lands.</td></tr>
 </tbody>
 </table>
 
-<h2>Review targets from the plan</h2>
+<h2>Biggest remaining mismatch: the census looks one way</h2>
 
-<table>
-<thead><tr><th>Target</th><th>Status</th><th>Evidence</th></tr></thead>
-<tbody>
-<tr><td>Items 1–5 each have a directed test or a recorded scan</td><td>Met</td>
-<td>Item 1: catalog scan in questions.md item 11 (no priced spell has a multi-target clause). Item 2:
-<code>debug_assert!</code> in the progression, exercised by the whole debug suite. Item 3:
-<code>gandalf_division_replays_with_the_v16_cursor_on_the_divided_clause</code>. Item 4: the three wrappers share
-<code>clause_available</code>. Item 5: <code>trigger_requirements</code> no longer exists.</td></tr>
-<tr><td>No path returns <code>Err</code> from an offered <code>ChooseTarget</code> or <code>Decline</code></td>
-<td>Met for the catalog</td>
-<td>A later required clause that turns out empty still returns <code>Err</code> for spells and activations
-(<code>resume_spell_targets</code>, <code>resume_activation_targets</code>). Relation lookahead and the one-target
-pricing scan keep it unreachable today. Noted below.</td></tr>
-<tr><td>The three availability checks do no filtering of their own</td><td>Met</td>
-<td>All three delegate to <code>clause_available</code>, and partner lookahead now runs for spells as it does for
-activations and triggers.</td></tr>
-<tr><td>Pass 2: no Adventure offer for Bilbo with only Gray Ogre and Dwarven Shortsword; cast and both picks once Runeclaw Bear arrives</td>
-<td>Met</td><td><code>hob::burglars_plot_requires_a_shared_card_type_to_cast</code> passes at HEAD; the plan records it failing before the fix.</td></tr>
-<tr><td>Pass 2: <code>bench_steps</code> and <code>bench_search</code> digests unchanged</td>
-<td>Deferred to CI</td><td>Engine Budget compares both with <code>managym/perf/baseline.json</code> on the PR. A removed offer whose only outcome was an error cannot appear in a retained game.</td></tr>
-<tr><td>Serialization tests name the Gandalf cursor exception only</td><td>Met</td>
-<td><code>target_authority_tests</code> pins the v16 field order for all three producers and the cursor value 0.</td></tr>
-</tbody>
-</table>
+<p>The census answers "which upstream tests have no row". A ledger kept across card batches also goes stale
+the other way, and the script already holds everything needed to say so: the catalog's card names, the pinned
+sources and the rows.</p>
 
-<h2>Biggest mismatch (closed this pass): availability and targeting disagreed for Burglar's Plot</h2>
-
-<p>Burglar's Plot (the Adventure on <code>hob.bilbo_luckwearer</code>) needs two target nonland permanents that share
-a card type. With a Gray Ogre and a Dwarven Shortsword as the only nonland permanents, the engine at <code>0cc8bb9d54</code> offered the cast and
-then refused it. A probe test added to <code>managym/cards/tests/cards/hob.rs</code> and removed again printed:</p>
-
-<pre>thread 'hob::zz_probe_burglars_plot_unrelated_types' panicked at tests/support/play.rs:48:31:
-scenario step should succeed: AgentError("no legal targets")</pre>
-
-<p>The same happens on <code>origin/main</code>; the old <code>clause_has_targets</code> never looked for a partner.
-The branch did not introduce it. It did meet it, record it as "the historical cast offer" and write the exception
-into the shared reader to keep it.</p>
+<div class="lf-codeblock" data-path="scripts/external_census.py"><div class="lf-codeblock-header"><span class="lf-codeblock-path">scripts/external_census.py:232-247</span></div><div class="lf-codeblock-scroll"><table class="lf-code-table"><tbody>
+<tr class="lf-code-row" data-line="232"><td class="lf-ln lf-ln-single">232</td><td>            raise ValueError(f&quot;Duplicate ledger row: {&#39; &#39;.join(key)}&quot;)</td></tr>
+<tr class="lf-code-row" data-line="233"><td class="lf-ln lf-ln-single">233</td><td>        rows[key] = row[&quot;status&quot;]</td></tr>
+<tr class="lf-code-row" data-line="234"><td class="lf-ln lf-ln-single">234</td><td></td></tr>
+<tr class="lf-code-row" data-line="235"><td class="lf-ln lf-ln-single">235</td><td>    files = {(engine, path) for engine, path, _ in tests}</td></tr>
+<tr class="lf-code-row" data-line="236"><td class="lf-ln lf-ln-single">236</td><td>    counts = Counter(engine for engine, _, _ in tests)</td></tr>
+<tr class="lf-code-row" data-line="237"><td class="lf-ln lf-ln-single">237</td><td>    missing = tests - rows.keys()</td></tr>
+<tr class="lf-code-row" data-line="238"><td class="lf-ln lf-ln-single">238</td><td>    statuses = Counter(rows[key] for key in tests &amp; rows.keys())</td></tr>
+<tr class="lf-code-row" data-line="239"><td class="lf-ln lf-ln-single">239</td><td>    dedicated = set(subjects.values())</td></tr>
+<tr class="lf-code-row" data-line="240"><td class="lf-ln lf-ln-single">240</td><td>    playable_or_missing = {</td></tr>
+<tr class="lf-code-row" data-line="241"><td class="lf-ln lf-ln-single">241</td><td>        subjects[key[1]]</td></tr>
+<tr class="lf-code-row" data-line="242"><td class="lf-ln lf-ln-single">242</td><td>        for key in tests</td></tr>
+<tr class="lf-code-row" data-line="243"><td class="lf-ln lf-ln-single">243</td><td>        if key[1] in subjects and rows.get(key) != &quot;out-of-scope&quot;</td></tr>
+<tr class="lf-code-row" data-line="244"><td class="lf-ln lf-ln-single">244</td><td>    }</td></tr>
+<tr class="lf-code-row" data-line="245"><td class="lf-ln lf-ln-single">245</td><td>    print(f&quot;catalog: {len(owners)} non-basic cards&quot;)</td></tr>
+<tr class="lf-code-row" data-line="246"><td class="lf-ln lf-ln-single">246</td><td>    print(</td></tr>
+<tr class="lf-code-row" data-line="247"><td class="lf-ln lf-ln-single">247</td><td>        f&quot;whole-file scope: {len(files)} files, {len(tests)} tests&quot;</td></tr>
+</tbody></table></div></div>
 
 <div class="lf-before-after">
   <div class="lf-before-after-pane">
     <div class="lf-before-after-label">Before</div>
     
-<p><strong><code>0cc8bb9d54</code>.</strong> The cast-stage check counted raw candidates; the targeting step that followed required a
-partner. Two answers to one question, and the offer between them errored (CR 601.2c).</p>
-<pre>let look_for_partner = clause.needs_partner() &amp;&amp; !(availability &amp;&amp; spell.is_some());</pre>
+<p><strong>At HEAD</strong></p>
+<ul>
+<li>A batch authors Phantasmal Image. Its row still says
+<code>"needs":["phantasmal-image"]</code>; the census prints <code>missing ledger rows: 0</code> and exits
+0. The scenario stays unported until someone greps for it.</li>
+<li>A row's <code>source_test</code> is mistyped, or the pin moves and a method is renamed. The census
+reports the real method as missing and leaves the dead row in place. For a curated topic row it reports
+nothing.</li>
+</ul>
 
   </div>
   <div class="lf-before-after-pane">
     <div class="lf-before-after-label">After</div>
     
-<p><strong>HEAD.</strong> Availability looks for a partner the way activations already did (Secret Tunnel) and the way
-targeting itself does. The cast offer is gone exactly where stepping it failed.</p>
-<div class="lf-codeblock" data-path="managym/src/flow/targeting.rs"><div class="lf-codeblock-header"><span class="lf-codeblock-path">managym/src/flow/targeting.rs:355-369</span></div><div class="lf-codeblock-scroll"><table class="lf-code-table"><tbody>
-<tr class="lf-code-row" data-line="355"><td class="lf-ln lf-ln-single">355</td><td>        let look_for_partner = clause.needs_partner();</td></tr>
-<tr class="lf-code-row" data-line="356"><td class="lf-ln lf-ln-single">356</td><td>        if !look_for_partner || targets.current_count() + 1 &gt;= context.minimum(clause) {</td></tr>
-<tr class="lf-code-row" data-line="357"><td class="lf-ln lf-ln-single">357</td><td>            return read(&amp;mut eligible);</td></tr>
-<tr class="lf-code-row" data-line="358"><td class="lf-ln lf-ln-single">358</td><td>        }</td></tr>
-<tr class="lf-code-row" data-line="359"><td class="lf-ln lf-ln-single">359</td><td>        let eligible: Vec&lt;_&gt; = eligible.collect();</td></tr>
-<tr class="lf-code-row" data-line="360"><td class="lf-ln lf-ln-single">360</td><td>        read(&amp;mut eligible.iter().copied().filter(|&amp;target| {</td></tr>
-<tr class="lf-code-row" data-line="361"><td class="lf-ln lf-ln-single">361</td><td>            eligible.iter().any(|&amp;partner| {</td></tr>
-<tr class="lf-code-row" data-line="362"><td class="lf-ln lf-ln-single">362</td><td>                self.can_add_clause_target(</td></tr>
-<tr class="lf-code-row" data-line="363"><td class="lf-ln lf-ln-single">363</td><td>                    clause,</td></tr>
-<tr class="lf-code-row" data-line="364"><td class="lf-ln lf-ln-single">364</td><td>                    context.x,</td></tr>
-<tr class="lf-code-row" data-line="365"><td class="lf-ln lf-ln-single">365</td><td>                    chosen.clone().chain([target]),</td></tr>
-<tr class="lf-code-row" data-line="366"><td class="lf-ln lf-ln-single">366</td><td>                    partner,</td></tr>
-<tr class="lf-code-row" data-line="367"><td class="lf-ln lf-ln-single">367</td><td>                )</td></tr>
-<tr class="lf-code-row" data-line="368"><td class="lf-ln lf-ln-single">368</td><td>            })</td></tr>
-<tr class="lf-code-row" data-line="369"><td class="lf-ln lf-ln-single">369</td><td>        }))</td></tr>
-</tbody></table></div></div>
+<p><strong>Recommended</strong></p>
+<ul>
+<li>Print each <code>needs</code> row whose slug is now a catalog card name, under the same nonzero exit.
+One set lookup through the existing <code>name_key</code>.</li>
+<li>Print each XMage or Forge row whose file or method is absent at the pin. One call to the existing
+<code>java_tests</code> per file.</li>
+<li>Both lists are empty today, so nothing else changes.</li>
+</ul>
 
   </div>
 </div>
 
+
+<p>Roughly twenty lines of Python and two test cases. It does not block the outcome (the ledger is correct at
+HEAD), so it is a deferred finding with a "fix here" recommendation.</p>
 
 <h2>Findings</h2>
 
-<div class="lf-decision" data-decision-id="f1">
+<div class="lf-decision" data-decision-id="b1">
   <div class="lf-decision-head">
-    <span class="lf-decision-title">1. Burglar&#39;s Plot is offered when no two permanents share a card type</span>
+    <span class="lf-decision-title">Census also reports rows that have gone stale</span>
     <span class="lf-decision-rec">Recommended: Fix here</span>
   </div>
   <div class="lf-decision-body">
-<p><em>This work, done in <code>17641ce587</code>.</em> The exemption and its doc sentence are removed; the hob test
-covers the board with no shared type and the board with one.</p>
+<p><em>This work, deferred to ship-review.</em> About twenty lines in <code>scripts/external_census.py</code>
+plus tests in <code>tests/infra/test_external_census.py</code>. Closes the loop the README promises ("after
+adding a card batch, run the census"): today that run finds new upstream files but not rows the batch
+unblocked.</p>
 </div>
-  <div data-choice="f1" data-label="1. Burglar&#39;s Plot is offered when no two permanents share a card type">
+  <div data-choice="b1" data-label="Census also reports rows that have gone stale">
     <button type="button" data-value="Fix here">Fix here</button>
     <button type="button" data-value="File Task">File Task</button>
     <button type="button" data-value="Drop">Drop</button>
@@ -985,41 +992,25 @@ covers the board with no shared type and the board with one.</p>
 </div>
 
 
-<div class="lf-decision" data-decision-id="f2">
+<div class="lf-decision" data-decision-id="b2">
   <div class="lf-decision-head">
-    <span class="lf-decision-title">2. The placing-trigger frame reports clause 1 while the state says 0 during division</span>
-    <span class="lf-decision-rec">Recommended: Drop</span>
+    <span class="lf-decision-title">Report and README show the numbers the script prints</span>
+    <span class="lf-decision-rec">Recommended: Fix here</span>
   </div>
   <div class="lf-decision-body">
-<p><em>Deferred, with reason.</em> <code>continuation.rs</code> rewrites <code>active_clause</code> to the
-end-of-clauses marker while a trigger divides, so Gandalf's v11 observation stays as it was. The honest value needs a
-policy-input change nobody approved. Left for ship-review with the two schema items already deferred.</p>
-</div>
-  <div data-choice="f2" data-label="2. The placing-trigger frame reports clause 1 while the state says 0 during division">
-    <button type="button" data-value="Fix here">Fix here</button>
-    <button type="button" data-value="File Task">File Task</button>
-    <button type="button" data-value="Drop">Drop</button>
-  </div>
-</div>
-
-
-<div class="lf-decision" data-decision-id="f3">
-  <div class="lf-decision-head">
-    <span class="lf-decision-title">3. Notes (speculative, no card reaches them)</span>
-    <span class="lf-decision-rec">Recommended: Drop</span>
-  </div>
-  <div class="lf-decision-body">
+<p><em>This work, deferred to ship-review.</em> Three small gaps between prose and output.</p>
 <ul>
-<li>A clause with <code>together</code> and a minimum of three or more looks one partner ahead only; a third pick
-could dead-end and trip the <code>debug_assert!</code>. No printed clause has that shape.</li>
-<li>Spell availability also skips the payable-prefix filter. A priced spell whose only legal target leaves the cost
-unpayable would be offered and then return <code>Err</code>. The four reduced-cost spells only get cheaper by
-targeting, so none reaches it.</li>
-<li>A spell or activation whose later required clause empties after an earlier pick returns <code>Err</code> and
-leaves no pending choice. Relation lookahead covers every printed case.</li>
+<li>The headline "135 / 1,838 (7.3%)" is the kickoff's hand count including topic methods. The script
+prints 71 dedicated-file cards (3.9%) and cannot derive 135. The PR should lead with the checked number and
+label the other as an estimate.</li>
+<li>The script prints "dedicated XMage subjects with only out-of-scope rows: 4". The final report omits it,
+though the plan asked for that line.</li>
+<li>The report never says how many divergences were fixed here. The answer is zero: no file under
+<code>managym/src</code> or <code>managym/cards/src</code> changed.</li>
+<li>The README's sample output shows three of the script's six lines.</li>
 </ul>
 </div>
-  <div data-choice="f3" data-label="3. Notes (speculative, no card reaches them)">
+  <div data-choice="b2" data-label="Report and README show the numbers the script prints">
     <button type="button" data-value="Fix here">Fix here</button>
     <button type="button" data-value="File Task">File Task</button>
     <button type="button" data-value="Drop">Drop</button>
@@ -1027,10 +1018,48 @@ leaves no pending choice. Relation lookahead covers every printed case.</li>
 </div>
 
 
-<h2>Open questions</h2>
-<p>None that need a person. The three deferred items (the <code>DivisionParent::Trigger</code> copy, stored spell offers, the placing-trigger frame cursor) wait for ship-review; each needs a state-schema or policy-input break nobody approved.</p>
+<div class="lf-decision" data-decision-id="b3">
+  <div class="lf-decision-head">
+    <span class="lf-decision-title">Three needs slugs overlap a neighbour</span>
+    <span class="lf-decision-rec">Recommended: Note</span>
+  </div>
+  <div class="lf-decision-body">
+<p><em>Note.</em> <code>optional-draw-replacement</code> sits beside the CR ledger's
+<code>draw-replacement</code>; <code>player-must-attack</code> beside <code>goad</code>;
+<code>poison-counters</code> beside the CR ledger's <code>toxic</code> and <code>infect</code>. Each pair
+names a different rule, so merging would lose information. Worth one look when the first of them is
+authored.</p>
+</div>
+  <div data-choice="b3" data-label="Three needs slugs overlap a neighbour">
+    <button type="button" data-value="Fix here">Fix here</button>
+    <button type="button" data-value="File Task">File Task</button>
+    <button type="button" data-value="Drop">Drop</button>
+  </div>
+</div>
+
+
+<h2>Open question, carried from the plan review</h2>
+
+<div data-choice="q1" data-label="1. How MTG-758 lands">
+<p>1. The diff outside scratch is 47 files, +6,078 / −132, past the 5k line where a PR is called bad. It is
+all test code and ledger rows, with no production change, and every pass left the ledger valid. Ship-review
+decides.</p>
+<button data-value="a">1a. One PR (recommended: nothing in it can break a caller, and a split would publish a census that fails until the last part lands)</button>
+<button data-value="b">1b. Split by upstream source (XMage, then Forge)</button>
+</div>
+
+<h2>Notes</h2>
+
+<ul>
+<li>Topic card-subject rows remain a judged selection, as the README says. The census proves "every" for 92
+whole files and for nothing else; the report should keep that sentence.</li>
+<li>Two expected outcomes follow the Comprehensive Rules over XMage (Altered Ego under CR 107.3m, Muldrotha's
+choice at casting). Both are recorded in the plan and belong in the PR body.</li>
+<li>Not re-run in this pass: the Rust suites. The final acceptance at <code>8fa5f00669</code> ran them and
+only scratch changed after it.</li>
+</ul>
 </main>
-<script type="application/json" id="lf-page">{"work":{"kind":"task","issue":"MTG-730"},"directory":"/Users/jack/src/manabot.mtg-730-use-one-target","base":"0f43790005e81cdb842220b99c3eb52a53315fb1","head":"fecd0ec724","path":".lf/scratch/concept-review.html","build_id":"d4a952f498818dbb","protocol":{"revision":15,"min_revision":10}}</script>
+<script type="application/json" id="lf-page">{"work":{"kind":"task","issue":"MTG-758"},"directory":"/Users/jack/src/manabot.ba5c84-run-every-xmage","base":"9e8e89dcc336ad9f519f174ffff8990ca700b72e","head":"c8bd886379","path":".lf/scratch/concept-review.html","build_id":"6f750daad499c083","protocol":{"revision":15,"min_revision":10}}</script>
 <script>
 (function () {
   "use strict";

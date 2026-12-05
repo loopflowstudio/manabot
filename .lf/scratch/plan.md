@@ -206,3 +206,12 @@ Covers the densest, gnarliest rules-interaction cards in the older catalog:
 - Two places where the CR and rulings win over upstream expectations: Altered Ego `copyXCreature` follows CR 107.3m (6 counters, where XMage gives 3), and Muldrotha's artifact-or-creature choice is made at casting, per Wizards rulings, where XMage defers it.
 - Every other upstream scenario agreed with managym, or is recorded as `needs` for an unauthored mechanic or card. Recurring slugs include `morph`, `split-cards`/`fuse`/`splice`, `storm`, `goad`, `madness`, `poison-counters`, `bestow` and `mutate`.
 - Delivery size: the diff passes the ~5k-line ceiling, mostly from test lines and ledger rows. Ship-review decides whether to split it (questions.md).
+
+## Deferred findings
+
+From the built concept review at `c8bd886379` (`.lf/scratch/concept-review.page.html`). None blocks the outcome; `ship-review` decides each.
+
+- **Census reports stale rows too (fix here, ~20 lines).** `scripts/external_census.py` only prints upstream methods with no row. Also print, under the same nonzero exit, (a) each `needs` row whose slug is now a catalog card name (`name_key(slug) in faces`) and (b) each XMage/Forge row whose `source_file` or `source_test` is absent at the pin (`java_tests`). Both lists are empty at HEAD (checked: 0 of 63 slugs, 0 of 508 rows). Add cases to `tests/infra/test_external_census.py`.
+- **Report and README match the script output.** Lead the PR with the checked 71 / 1,838 (3.9%) dedicated-file cards and label 135 (7.3%) as the kickoff estimate including topic methods; state the 4 dedicated subjects with only out-of-scope rows; state that zero divergences were fixed here (no `managym/src` or `managym/cards/src` change); show all six script lines in the `managym/README.md` sample output.
+- **Note:** `optional-draw-replacement`/`draw-replacement`, `player-must-attack`/`goad` and `poison-counters`/`toxic`/`infect` are neighbouring slugs for different rules. Leave them; revisit when one is authored.
+- **Delivery:** 47 files, +6,078 / −132 outside scratch, all tests and ledger rows. Recommendation: one PR, since a split would publish a census that fails until the last part lands.
