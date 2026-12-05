@@ -322,3 +322,18 @@ fn cr_608_2i_search_party_captain_counts_attacker_that_lost_creature_type() {
     spend_colorless(&mut s);
     assert_eq!(top_spell(&s).spent.total(), 3);
 }
+
+/// Bramble Armor attaches itself to a creature as it enters: +2/+1.
+#[test]
+fn bramble_armor_attaches_as_it_enters() {
+    use crate::support::play::{pass_until, spend_colorless};
+    use managym::{agent::action::ActionSpaceKind, state::game_object::Target};
+    let mut s = five_color_setup(&["Bramble Armor", "Gray Ogre"]);
+    let ogre = s.force_permanent_on_battlefield(0, "Gray Ogre");
+    cast(&mut s, "Bramble Armor");
+    spend_colorless(&mut s);
+    pass_until(&mut s, ActionSpaceKind::ChooseTarget);
+    assert!(s.choose_target(Target::Permanent(ogre)));
+    settle(&mut s);
+    assert_eq!(s.game().characteristics(ogre).pt(), (4, 3));
+}

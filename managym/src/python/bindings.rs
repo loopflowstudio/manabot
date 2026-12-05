@@ -3862,6 +3862,14 @@ impl PyEnv {
         Ok(env.current_agent_index())
     }
 
+    fn _acting_player_clocks(&self) -> PyResult<Option<[i64; 3]>> {
+        let env = self
+            .inner
+            .lock()
+            .map_err(|_| PyRuntimeError::new_err("env lock poisoned"))?;
+        Ok(env.acting_player_clocks())
+    }
+
     /// Detached authoritative hand contents, including hidden information.
     fn hand_snapshot(&self, player: usize) -> PyResult<HandSnapshot> {
         let env = self

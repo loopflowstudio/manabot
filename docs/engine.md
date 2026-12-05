@@ -1627,6 +1627,87 @@ let clause = Effect::TargetClause {
 };
 ```
 
+### Play permissions
+
+A static ability selects cards by scope. A resolving effect grants permission
+to exact zone appearances (CR 400.7). Both use `PlayTerms` to describe which
+faces qualify and how they can be played. [Permission types](../managym/state/src/permission.rs)
+
+Cemetery Illuminator lets its controller cast one spell each turn from the
+top of their library if it shares a card type with a card exiled with the
+Illuminator (CR 607.2a).
+
+```rust
+StaticAbility::PlayPermission(Arc::new(StaticPlay {
+    from: PlayScope::LibraryTop { owner: Actor::You },
+    who: Actor::You,
+    limit: PlayLimit::OnceEachTurn,
+    terms: PlayTerms {
+        predicate: CardPredicate::default()
+            .with_source(SourceRelation::SharesCardTypeWithExiledWithSource),
+        ..Default::default()
+    },
+}))
+```
+
+For “you may play that card this turn”, grant permission to the moved object.
+The predicate filters spells. Setting `play_lands` also admits land faces.
+
+```rust
+Effect::GrantPlay {
+    what: ObjectSelector::Moved,
+    until: PlayDuration::ThisTurn,
+    terms: Box::new(PlayTerms {
+        play_lands: true,
+        ..Default::default()
+    }),
+}
+```
+
+- **Selecting cards.** A static can select a zone by owner, the top card,
+  cards exiled with a source or counter, or the card itself in a specific
+  zone. Quilled Greatwurm uses `ThisCard(Graveyard)` and an additional cost
+  of removing six counters from creatures its caster controls.
+  `PaymentCost::RemoveCounters { kind: None, .. }` accepts any kind. The
+  linked-exile predicate and shared-card-type count both read the distinct
+  card types among the linked cards. Use `max_mana_value` for a dynamic
+  mana-value cap and `condition` for a condition on the controller.
+- **Overlapping permissions.** For one face, unlimited statics that grant the
+  same cost, timing, mana spending and stack departure share an offer. The
+  first qualifying static supplies the route. Omnipresence and Omniscience
+  together give Lightning Bolt one paid offer and one free offer. Limited
+  permissions keep separate offers and track use by source appearance and
+  ability slot, including the chosen permanent type for Muldrotha. Announced
+  terms still apply if a payment sacrifices the permission's source.
+- **Grant duration.** Turn-based grants expire at the applicable cleanup.
+  Other grants last while the card remains in its zone or depend on a source
+  permanent. Azula uses `ExileLinked` with `WhileControllingSource` to let
+  its controller cast the exiled card during their turn with flash and mana
+  of any type. Prepared follows the source's current controller.
+  `WhileSourceFunctions` also requires a phased-in source with its abilities.
+  `FaceDownExile` controls who can see a face-down card.
+- **Faces and costs.** `FrontOnly` excludes Adventures, Omens, back faces and
+  cleaved casts. `TransformedBack` admits the back face of a transforming
+  card. Only `PlayCost::Normal` allows another alternative cost, including
+  cleave (CR 118.9a). A card without a mana cost needs a payable alternative.
+  A hand-only casting restriction still permits non-hand land plays.
+- **Keywords.** Author flashback, disturb and foretell by name. Flashback and
+  disturb expand to a static permission. Foretell is a hand special action
+  that grants a later cast from exile. Use
+  `PlayTerms::flashback(PlayCost::OwnManaCost)` to grant flashback at the
+  spell's mana cost. The public `flashback` flag on a grant or stack spell
+  records exile on leaving the stack. Resolution-time casting uses
+  `Effect::MayCast(CastWindow)` with its own timing and `LeaveStack`.
+
+### Maximum hand size
+
+Use `Modification::MaxHandSize` in `StaticAbility::ControllerHas` on a
+permanent, or in a continuous effect on a player. The engine applies both
+in timestamp order starting at seven. Necrodominance sets the limit to five,
+Inspired Idea adjusts a finite limit by −3, and Proft's Eidetic Memory makes
+it unlimited. A later setting establishes a new finite limit. The engine
+clamps the final finite result at zero.
+
 ### Activated abilities in Scene
 
 At priority, an activation offer points to its permanent or card and carries its
@@ -2927,6 +3008,10 @@ Foundations Play Booster printings and the 10 Foundations Special Guests (SPG
 collector numbers 74–83). Starter Collection and Beginner Box exclusives are
 outside this pool. `managym.format.Constructed.of_sets(["fdn"])` uses FDN
 printings, so SPG printings alone do not grant membership.
+
+`managym.format.Constructed.of_sets(["fra"])` includes all 285 Reality Fracture
+main-set cards. `managym.format.Limited.of_boosters(["fra"])` adds the 10
+Special Guests (SPG collector numbers 159–168, released `2026-10-02`).
 
 For unknown names in `DeckImportError`, check spelling and the installed
 engine's definitions. A checkpoint loads when the engine still supplies its recorded input

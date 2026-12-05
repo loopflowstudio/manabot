@@ -1747,6 +1747,18 @@ impl Env {
         Ok(action_space.actions.len())
     }
 
+    #[cfg(feature = "python")]
+    #[doc(hidden)]
+    pub fn acting_player_clocks(&self) -> Option<[i64; 3]> {
+        let turn = &self.game.as_ref()?.state.turn;
+        let seat = self.current_agent_index()?;
+        Some([
+            i64::from(turn.own_turn_round(seat)),
+            i64::from(turn.phase_segments_completed[seat]),
+            i64::from(turn.turn_number),
+        ])
+    }
+
     /// Player index holding the current decision, if any.
     pub fn current_agent_index(&self) -> Option<usize> {
         self.game

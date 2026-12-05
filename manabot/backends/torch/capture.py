@@ -15,7 +15,7 @@ from pathlib import Path
 import platform
 import shutil
 import time
-from typing import Any
+from typing import Any, TypedDict
 from unittest.mock import patch
 
 from etude.train.tracking import TrainingRun
@@ -35,8 +35,23 @@ from manabot.training.updates.health import CheckSet, MinibatchReadback
 from manabot.training.updates.objective import Array
 
 
-def capture(out: Path, settings: SelfPlay, run: TrainingRun) -> None:
-    """Record one real damped update; restore hooks even when execution fails."""
+class CollectionCall(TypedDict):
+    index: int
+    source_call: int
+    B: int
+    prepare: float
+    forward: float
+
+
+def capture(
+    out: Path,
+    settings: SelfPlay,
+    run: TrainingRun,
+    *,
+    collection_indices: tuple[int, ...] | None = None,
+    learner_count: int | None = None,
+) -> None:
+    """Record selected inputs from one damped update and time the entire collection."""
     learning = settings.learning
     if not isinstance(learning, DampedPolicyLearning):
         raise ValueError("backend capture requires damped-policy learning")
@@ -45,12 +60,14 @@ def capture(out: Path, settings: SelfPlay, run: TrainingRun) -> None:
     (out / "learner").mkdir()
     (out / "settings.json").write_text(settings.model_dump_json(indent=2))
 
-    calls: list[dict[str, Any]] = []
+    calls: list[CollectionCall] = []
     minibatches: list[dict[str, Any]] = []
     collection_seconds = 0.0
+    collection_policy = 0.0
     learner_decisions = 0
     recording_seconds = 0.0
     in_collection = False
+    collection_index = -1
     original_prepare = PolicyInference.prepare
     original_forward = ActorCritic.forward_distribution
     original_collect = execution.collect
@@ -59,22 +76,32 @@ def capture(out: Path, settings: SelfPlay, run: TrainingRun) -> None:
     def prepare(
         self: PolicyInference, obs: PolicyObservation
     ) -> Prepared[torch.Tensor]:
-        nonlocal recording_seconds
+        nonlocal recording_seconds, collection_policy, collection_index
         if not in_collection:
             return original_prepare(self, obs)
+        collection_index += 1
         tick = time.perf_counter()
         prepared = original_prepare(self, obs)
+        elapsed = time.perf_counter() - tick
+        collection_policy += elapsed
+        if (
+            collection_indices is not None
+            and collection_index not in collection_indices
+        ):
+            return prepared
+        index = len(calls)
         calls.append(
             {
-                "index": len(calls),
+                "index": index,
+                "source_call": collection_index,
                 "B": prepared.batch,
-                "prepare": time.perf_counter() - tick,
+                "prepare": elapsed,
                 "forward": 0.0,
             }
         )
         recording_start = time.perf_counter()
         np.savez(
-            out / "collection" / f"{len(calls) - 1:05d}.npz",
+            out / "collection" / f"{index:05d}.npz",
             **pack_observation(obs),
         )
         recording_seconds += time.perf_counter() - recording_start
@@ -83,10 +110,14 @@ def capture(out: Path, settings: SelfPlay, run: TrainingRun) -> None:
     def forward(
         self: ActorCritic, obs: Prepared[torch.Tensor]
     ) -> tuple[torch.Tensor, torch.Tensor]:
+        nonlocal collection_policy
         tick = time.perf_counter()
         result = original_forward(self, obs)
-        if in_collection and calls:
-            calls[-1]["forward"] += time.perf_counter() - tick
+        if in_collection:
+            elapsed = time.perf_counter() - tick
+            collection_policy += elapsed
+            if calls and calls[-1]["source_call"] == collection_index:
+                calls[-1]["forward"] += elapsed
         return result
 
     def collect(self: Collector, *args: Any, **kwargs: Any) -> RolloutBatch:
@@ -118,6 +149,8 @@ def capture(out: Path, settings: SelfPlay, run: TrainingRun) -> None:
             row_metrics=row_metrics,
             row_weight=row_weight,
         )
+        if learner_count is not None and len(minibatches) >= learner_count:
+            return
         frame = inspect.currentframe()
         assert frame is not None and frame.f_back is not None
         local = frame.f_back.f_locals
@@ -165,17 +198,24 @@ def capture(out: Path, settings: SelfPlay, run: TrainingRun) -> None:
         patch.object(MinibatchReadback, "add", add),
     ):
         execution.self_play(settings, run, updates=1)
+    if collection_indices is not None:
+        missing = set(collection_indices).difference(
+            call["source_call"] for call in calls
+        )
+        if missing:
+            raise ValueError(
+                f"capture did not reach collection calls {sorted(missing)}"
+            )
     initial = run.out / "policies" / "00000000-raw.safetensors"
     if not calls or not minibatches:
         raise RuntimeError("capture did not complete one update")
     shutil.copyfile(initial, out / "initial.pt")
-    policy = sum(c["prepare"] + c["forward"] for c in calls)
     meta.update(
         status="completed",
         wall=time.perf_counter() - started,
         collection_wall=collection_seconds,
-        collection_policy=policy,
-        engine=collection_seconds - policy - recording_seconds,
+        collection_policy=collection_policy,
+        engine=collection_seconds - collection_policy - recording_seconds,
         recording_seconds=recording_seconds,
         learner_decisions=learner_decisions,
         calls=len(calls),

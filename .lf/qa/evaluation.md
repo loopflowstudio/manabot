@@ -11,16 +11,26 @@ Read when the change touches evaluation, search or simulation (`manabot/eval`, `
   `experiments.eval_throughput --deals 4` on that debug build took 4 min
   end to end (22 s measured) and played 16 games with 1,585 checkpoint rows.
 
+- Batched neural search (`managym.search.rollout_values`, staged
+  `search_decision`): `uv run --extra mlx python -m experiments.search_sweep
+  demo --checkpoint ~/.cache/manabot/sha256/e99899b9….safetensors` (the hosted
+  w64) prints one JSON line per stage (probe 16, then refined) with timings,
+  searched actions, evaluator identity and peak RSS in about 2 s. Receipt digests
+  differ between runs and thread counts on MLX; for exact thread parity set
+  `MANABOT_EVAL_DEVICE=cpu` and compare `--threads 1` with `--threads 8`
+  (identical digests in MTG-677 QA). `--prior-floor 0.5` or `1.0` exercises
+  the one-offer skip (`worlds: 0`, `searched_actions: []`).
 - Local-update search changes: `uv run --extra dev python
-  scripts/bench_local_update.py --reference main --worlds 4 16` checks in
-  seconds that receipts still equal main's, field for field. `--reference`
+  scripts/bench_local_update.py --reference main --worlds 4 16` compares
+  rollout evidence and predictions with main. Compact vector receipts omit
+  scalar session audits, so comparisons check the audit when both recorded
+  it. `--reference`
   executes the reference's modules against this checkout's imports, so it
   fails with `ImportError` across a change that removes a name they import
   (MTG-433's dense transport), and at `3be5a0cfb2` even its default reference
   failed on `manabot.belief.sampling`; then run the default mode on each tree
-  and compare its `parity` blocks; the
-  `--rollout-evidence`/`--native-encoder` arms check that full evidence and
-  per-row encoding still match the compact, batched defaults. To play
+  and compare its `parity` blocks. The `--rollout-evidence` arms check that
+  full and compact rollouts agree on their shared evidence and predictions. To play
   games, build two players per arm with `make_player` and drive `act`,
   `prepare_step`, `env.step_semantic` and `observe_step` as
   `manabot/sim/native_game.py` does; the default `decision_seconds=1` times
@@ -276,3 +286,28 @@ Read when the change touches evaluation, search or simulation (`manabot/eval`, `
   two deals took about 2.7 min on CPU. `manabot sim` with the two checkpoints
   in either seat order is the scalar check (authored-deck files written from
   `managym.authored_deck_setup`).
+- Credit-assignment probe (`scripts/credit_assignment_probe.py`,
+  `manabot/eval/credit_assignment_probe.py`, `timing_drift.py`): fetch the
+  real parent with `doppler run -p etude -c prd -- doppler run -p manabot -c
+  prd --preserve-env=RUNPOD_API_KEY -- uv run --no-sync etude fetch
+  'tla_fdn_champion/w384l8@65501' policies/00000400-raw.safetensors
+  .runs/<x>` (106 MB, about a minute). A world-bound checkpoint such as this
+  parent admits every legal deck, so `--population elemental` runs rather than
+  refusing; pick the population it trained on. To check a refactor, run the
+  same `branch-probe` from a detached worktree of the earlier commit (copy the
+  built `.so`, `PYTHONPATH=$PWD`) and compare `summary.json` without
+  `checkpoint_sha256`: `--roots 6 --rollouts 3` (41 s on CPU) gave identical
+  results across the compress pass. On CPU, `filter-replay --streams 4
+  --transitions 16` takes 4 s (1.8 GB) and `branch-probe --roots 12
+  --rollouts 4` 78 s (1.8 GB). A `manabot/recipes/local.py` checkpoint is
+  bound to its own roster and is refused by every `--population`. A checkout
+  venv may lack MLX. Add the locked wheels with `uv pip install --python
+  .venv/bin/python mlx==<uv.lock version> mlx-metal==<same>`, then pass
+  `--backend mlx --precision bf16`. For the drift callback, build
+  `checkpoint_player(CheckpointRef(address=..., artifact=ArtifactRef(uri=
+  file://..., sha256, size_bytes)))` for parent and fork and call
+  `timing_drift.play(Match[TimingDeal](...))` with
+  `MANABOT_EVAL_DEVICE=mlx|cpu`. Driver:
+  `.runs/qa679/drivers/drift.py PARENT FORK bf16|float32`. One TLA deal takes
+  6 s on MLX and 43 s on CPU. The parent compared with itself gives exactly
+  zero on CPU and about 1e-5 KL per row on MLX bf16.

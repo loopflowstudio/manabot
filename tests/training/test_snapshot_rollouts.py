@@ -791,6 +791,16 @@ def test_sibling_roots_use_empirical_returns_and_leave_descendants_unchanged(
     else:
         assert signals.wdl_entropy is None
     assert ordinary.signals.action_value_spread is None
+    selection = learning.model_copy(
+        update={
+            "selection_lambda_clock": "decision",
+            "selection_lambda": 0.0,
+            "advantage_quantile": 0.0,
+            "min_advantage": 1.25,
+        }
+    )
+    decoupled = torch_targets(learner, batch, selection)
+    assert decoupled.selected[roots, 0].tolist() == [True, False, True]
     # Supplying frozen targets must not run the bootstrap or either estimator again.
     with patch.object(backend.rl, "transition_gae", side_effect=AssertionError):
         result = update_damped_iteration(

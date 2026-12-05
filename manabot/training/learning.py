@@ -11,6 +11,7 @@ from manabot.infra.config import (
     cuda_bf16_model_supported,
 )
 from manabot.infra.schema import Strict
+from manabot.policy.credit_clock import Clock
 
 BatchClosure = Literal["exact-quota", "complete-games"]
 
@@ -156,8 +157,14 @@ class DampedPolicyLearning(Strict):
     gradient: Literal["damped_policy"]
     policy_lambda: float = Field(default=0.5, ge=0, le=1)
     value_lambda: float = Field(default=0.8, ge=0, le=1)
+    policy_lambda_clock: Clock = "decision"
+    value_lambda_clock: Clock = "decision"
+    selection_lambda: float | None = Field(default=None, ge=0, le=1)
+    selection_lambda_clock: Clock | None = None
+    advantage_scale: float = Field(default=1.0, gt=0, allow_inf_nan=False)
     filter_kind: Literal["quantile", "top_count"] = "quantile"
     filter_scope: Literal["actor_critic", "actor"] = "actor_critic"
+    filter_stratify: Literal["none", "action_type"] = "none"
     advantage_quantile: float = Field(default=0.75, ge=0, le=1)
     root_actor_weight: float = Field(default=1.0, ge=0)
     min_advantage: float = Field(default=0.01, ge=0)
@@ -182,6 +189,12 @@ class DampedPolicyLearning(Strict):
     ema: float | None = Field(default=0.999, ge=0, lt=1)
     iteration_schedule: IterationSchedule | None = None
     decision_schedule: LearnerDecisionSchedule | None = None
+
+    @model_validator(mode="after")
+    def valid_selection_trace(self) -> "DampedPolicyLearning":
+        if (self.selection_lambda is None) != (self.selection_lambda_clock is None):
+            raise ValueError("set selection_lambda and selection_lambda_clock together")
+        return self
 
     @model_validator(mode="after")
     def valid_learning_rate_bounds(self) -> "DampedPolicyLearning":

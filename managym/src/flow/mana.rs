@@ -620,8 +620,16 @@ pub(super) struct LifeBudget {
 
 impl LifeBudget {
     pub(super) fn can_pay(self, amount: u32) -> bool {
-        amount == 0
-            || !self.cant_change && i32::try_from(amount).is_ok_and(|amount| self.life >= amount)
+        amount <= self.most_payable()
+    }
+
+    /// The most life this budget can pay (CR 119.4, 119.8).
+    pub(super) fn most_payable(self) -> u32 {
+        if self.cant_change {
+            0
+        } else {
+            self.life.max(0) as u32
+        }
     }
 
     fn pay(self, amount: u32) -> Option<Self> {

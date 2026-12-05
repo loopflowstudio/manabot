@@ -7,10 +7,9 @@ use crate::payment::PaymentReceipt;
 
 #[derive(Clone, Debug, PartialEq, Eq, serde::Serialize)]
 pub struct SpellOnStack {
-    #[serde(skip_serializing_if = "std::ops::Not::not")]
-    pub exile_instead_of_graveyard: bool,
+    #[serde(skip_serializing_if = "crate::is_zero")]
+    pub leave_stack: crate::permission::LeaveStack,
     pub cast_from: super::zone::ZoneType,
-    pub flashback: bool,
     /// Cast from a prepared copy (a "prepared spell"). Copies of it are not.
     #[serde(skip_serializing_if = "std::ops::Not::not")]
     pub from_prepared: bool,
@@ -186,6 +185,10 @@ pub struct TriggeredAbilityOnStack {
     pub ability_index: usize,
     pub targets: Vec<Target>,
     pub target_req_indices: Vec<usize>,
+    /// Divided amounts announced as the ability was put on the stack
+    /// (CR 603.3d); empty while undivided.
+    #[serde(skip_serializing_if = "Vec::is_empty")]
+    pub target_divisions: Vec<i32>,
     /// Object from the triggering event that the ability's effects
     /// reference (e.g. the spell that targeted a warded permanent).
     pub context: Option<Target>,
@@ -225,6 +228,16 @@ pub enum StackObject {
 }
 
 impl StackObject {
+    /// Whether this is an activated or triggered ability; `None` for a spell.
+    pub fn ability_kind(&self) -> Option<super::ability::StackAbilityKind> {
+        use super::ability::StackAbilityKind;
+        match self {
+            StackObject::Spell(_) => None,
+            StackObject::ActivatedAbility(_) => Some(StackAbilityKind::Activated),
+            StackObject::TriggeredAbility(_) => Some(StackAbilityKind::Triggered),
+        }
+    }
+
     pub fn id(&self) -> PublicId {
         match self {
             StackObject::Spell(spell) => spell.id,
@@ -330,7 +343,7 @@ impl StackObject {
         match self {
             Self::Spell(spell) => &spell.target_divisions,
             Self::ActivatedAbility(ability) => &ability.target_divisions,
-            Self::TriggeredAbility(_) => &[],
+            Self::TriggeredAbility(ability) => &ability.target_divisions,
         }
     }
 

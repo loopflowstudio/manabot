@@ -326,6 +326,10 @@ def test_pairing_plays_a_checkpoint_against_the_heuristic(
         deck = matchup.decks(leg)[leg % 2]
         opponent_deck = matchup.decks(leg)[1 - leg % 2]
         expected = dict(expected)
+        timing = expected.pop("cast_timing")
+        expected.update(
+            timing, main_phase_casts=timing["main1_casts"] + timing["main2_casts"]
+        )
         expected["chump_attacks"] = expected.pop("attackers_lost_for_nothing")
         expected["chump_blocks"] = expected.pop("blockers_lost_for_nothing")
         assert row == {

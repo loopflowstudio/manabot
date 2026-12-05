@@ -38,7 +38,8 @@ pub(crate) use combat::{
 };
 use library::{OrderLibraryGroup, PartitionPilesGroup, ScryGroup, SurveilGroup};
 
-/// Which end of a library receives ordered cards (`snake_case` wire spelling).
+/// Which end of a library receives ordered cards (`snake_case` wire spelling):
+/// the end a placement is nearest. Only whole ends are ever ordered.
 #[derive(Clone, Copy, Debug, Deserialize, Eq, PartialEq, Serialize)]
 #[serde(rename_all = "snake_case")]
 pub enum LibraryEnd {
@@ -49,7 +50,7 @@ pub enum LibraryEnd {
 impl From<StateLibraryEnd> for LibraryEnd {
     fn from(end: StateLibraryEnd) -> Self {
         match end {
-            StateLibraryEnd::Top => Self::Top,
+            StateLibraryEnd::Top | StateLibraryEnd::FromTop(_) => Self::Top,
             StateLibraryEnd::Bottom | StateLibraryEnd::BottomRandom => Self::Bottom,
         }
     }
