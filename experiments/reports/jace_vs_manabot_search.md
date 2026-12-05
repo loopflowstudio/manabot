@@ -44,7 +44,21 @@ Before scoring, a one-world width-64 check on the seed-42 turn-three fixture gav
 |---|---|---|---|---|
 | Width-64 common-position timing | `807d5bde42b0e77f2a976056ec52d57a9725aa58` | `jace_vs_manabot_search/evals-2e687ef85508` | owned mini-r2, MLX fp32 | 4 deals scheduled (seeds 40928–40931), 4 crossed games each |
 | Width-384 common-position timing | `807d5bde42b0e77f2a976056ec52d57a9725aa58` | `jace_vs_manabot_search/evals-84291e8ae0f5` | shared RunPod L40S, CUDA bf16 | Same 4 deals and seatings |
+| Width-384 searches against raw | `807d5bde42b0e77f2a976056ec52d57a9725aa58` | `jace_vs_manabot_search/evals-9ca1f024ea80` | shared RunPod L40S, CUDA bf16 | 4 search arms × 4 deals × 4 games scheduled |
 
 2026-12-05 05:55 UTC — Etude admitted the timing run under the stored USD 20 experiment limit. The launcher reported it queued for mini-r2. Both checkpoint objects were present in R2 at their declared sizes before submission.
 
 2026-12-05 06:17 UTC — Etude admitted width-384 timing on `rp-l40s-s6-83c21c387e3f` while the Mini was occupied. The worker verified the 106,746,778-byte update-800 checkpoint and the 17,321,701-byte pool corpus before setup.
+
+### Width-384 common-position timing
+
+The four scheduled deals produced 16 replay-verified raw-versus-raw games and 190 common timing roots on the L40S. Vector S2 took 95.3% of serial S2's mean decision time. They agreed on every selected offer, probe size, split count and simulated Command count. All 278 paired offer values agreed exactly. Default vector S2 took 3.08 times Quick's mean time and 7.09 times the full tree's. These roots measure decision cost. The games against raw measure strength and throughput separately.
+
+| Search | Mean s | Median s | p95 s | Skipped / 190 | Simulated Commands/s | Forward rows/call |
+|---|---:|---:|---:|---:|---:|---:|
+| Serial S2 | 0.665 | 0.030 | 2.281 | 118 | 1,201 | 45.5 |
+| Vector S2 | 0.633 | 0.030 | 1.986 | 118 | 1,260 | 45.5 |
+| Quick flat | 0.206 | 0.030 | 0.502 | 112 | 1,072 | 38.1 |
+| Full mirror | 0.089 | 0.030 | 0.232 | 118 | 470 | 17.7 |
+
+All 760 timed choices and 2,876 played decisions had finite latency and prior readings. The 16 retained replay digests match both seats' result rows and the archived game bytes. Etude reported **approximately USD 0.16** for the run and confirmed deletion of its rental at 06:26 UTC. Fetch the measurements, schedule and native replays with `uv run --extra artifacts python -m manabot.data fetch experiments/data/jace_vs_manabot_search/evals-84291e8ae0f5.zip`.

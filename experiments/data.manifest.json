@@ -4814,6 +4814,10 @@
    "sha256": "af7557764779326ca1a218c273e09e5823674b1a9817ad5f09e7aec40db54f5d",
    "bytes": 1492
   },
+  "experiments/data/jace_vs_manabot_search/evals-84291e8ae0f5.zip": {
+   "sha256": "7a4944d2a0307e0acc6c86b38fe612f09b3d6b2b384e39589b0651c8f3623230",
+   "bytes": 951915
+  },
   "experiments/data/jev-encoding/REPORT.md": {
    "sha256": "d35388e88140bbb577f07f0cc6f3810000f47fdf60c37391b5e8156ac297cae4",
    "bytes": 7837
