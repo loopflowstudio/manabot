@@ -1,68 +1,82 @@
-<h1>MTG-736 QA: runtime program vocabulary in live games</h1>
+<h1>MTG-660 QA: empty combats skip blockers and damage (CR 508.8)</h1>
 
-<p>The users of this change are training runs whose v11 catalog policy meets By Invitation Only,
-Necrodominance or a resolving payment mid-game. Before the change, the first such decision stopped
-collection with <code>ValueError: policy received a program token outside the vocabulary</code>.
-QA played those games through a debug build of HEAD (<code data-no-check>61d99df2f3</code>) with
-<code>TokenWriter::into_rules_tokens</code>'s guard live. Every decision was encoded at the default policy
-input and run through <code>prepare</code> and <code>evaluate</code> on a tiny catalog <code>ActorCritic</code>, as collection does.</p>
+<p>The people this is for: Academy players holding instants (especially with Full control on), and every runner
+(training, search, conformance) that used to get priority windows in Declare blockers and Combat damage after nobody attacked.
+QA rebuilt the release extension from HEAD (<code data-no-check>ee9e16d942</code>, after compress changed <code>tick.rs</code>),
+installed it atomically, and drove the real Python API and the real Academy server in Chromium. The base engine
+(<code data-no-check>23f3098b02</code>) was built in a detached worktree for the before/after and returning-user checks.
+Nothing broke within the change's scope; no code was changed.</p>
 
-<h2>Build</h2>
-<pre>cd managym &amp;&amp; .venv/bin/maturin build --profile dev -i ../.venv/bin/python -m Cargo.toml -o ../.runs/qa736/wheels
-strings site/managym/_managym*.so | grep -c "assertion failed"   # 77 → debug guard live
-runtime_tokens(): 3195 triples; (3,0x08c00736) (1,0x6317e6a4) (6,0x7e695746) all present</pre>
-<p>Main's last built extension had none of <code>0x08c00736</code>. It is too old to import the branch's Python,
-so it could not serve as a live control. Any decision below that carries the token would have been refused on main.</p>
+<h2>1. The demo through the Python API</h2>
+<pre>Env(seed=1, skip_trivial=False), Mountain vs Island, turn 1 steps:
+['BeginningUntap', 'BeginningUpkeep', 'BeginningDraw', 'PrecombatMainStep', 'CombatBegin',
+ 'CombatDeclareAttackers', 'CombatEnd', 'PostcombatMainStep', 'EndingEnd']</pre>
+<p>No <code>CombatDeclareBlockers</code>, no <code>CombatDamage</code>.</p>
 
-<h2>1. By Invitation Only: number retained during the sacrifice</h2>
-<p>Hero: five Plains, two Gray Ogres and a Hill Giant, with By Invitation Only in hand. Villain: two Gray Ogres. The script casts the spell,
-picks 1, 2 or 3 in the 14-offer number <code>Modal</code>, then plays on to 60 decisions.</p>
-<pre>by_invitation_only auto   7000 60 decisions  EntryChoice::Number in 2  number [2]     no error
-by_invitation_only auto   7001 60 decisions  EntryChoice::Number in 3  number [3, 3]  no error
-by_invitation_only auto   7002 60 decisions  EntryChoice::Number in 1  number [1, 1]  no error
-by_invitation_only manual 7000 60 decisions  EntryChoice::Number in 2  number [2]     no error
-by_invitation_only manual 7001 60 decisions  EntryChoice::Number in 3  number [3, 3]  no error
-by_invitation_only manual 7002 60 decisions  EntryChoice::Number in 1  number [1, 1]  no error</pre>
-<p>The sacrifice <code>LookAndSelect</code> carries both <code>EntryChoice::Number</code> and <code>/EntryChoice::Number</code>, which are exactly the incident keys. The policy prepared every one.</p>
+<h2>2. 120 random games with instants, both <code>skip_trivial</code> modes</h2>
+<p>60 seeds of Mountain/Savannah Lions/Lightning Bolt against Plains/Savannah Lions/Razor Rings, random actions. At every decision
+the script read the step and whether any permanent was attacking.</p>
+<pre>decisions in blockers/damage with no attacker seen: [] 0
+skip=False attacked=False reached_blk_or_dmg=False turns=2338
+skip=False attacked=True  reached_blk_or_dmg=True  turns=432
+skip=True  attacked=False reached_blk_or_dmg=False turns=2402
+skip=True  attacked=True  reached_blk_or_dmg=False turns=204   # forced passes skipped as before
+skip=True  attacked=True  reached_blk_or_dmg=True  turns=182</pre>
+<p>Every turn without an attacker skipped both steps; every combat with an attacker still reached them when a choice existed.</p>
 
-<h2>2. Necrodominance</h2>
-<p>Necrodominance and three Swamps on the battlefield, playing through end steps: six games (9–52 decisions each, auto and manual) ran without error.
-The Rust card test covers the life-payment choice and the post-choice draw replacement directly.</p>
+<h2>3. Academy, Full control, nobody attacks</h2>
+<p>Configured launch, hero holding four Lightning Bolts against Passive, auto-pass off. Each priority window has a real choice
+(Cast Lightning Bolt), so Full control stops in every window the engine opens. Six turns, both players' combats:</p>
+<pre>t1 you COMBAT_BEGIN              | To attackers
+t1 you COMBAT_DECLARE_ATTACKERS  | To end of combat
+t1 you COMBAT_END                | To main 2
+t2 opponent COMBAT_BEGIN         | To attackers
+t2 opponent COMBAT_DECLARE_ATTACKERS | To end of combat
+t2 opponent COMBAT_END           | To main 2
+… identical on turns 3–16</pre>
+<lf-component name="before-after">
+  <div slot="before"><p>Base engine, turn 5: the button promised “To end of combat”, then play stopped in Blockers (“To damage”) and again in Damage with nobody attacking.</p><img src="qa/660-base-phantom-blockers.png" alt="Base engine stopping in Declare blockers during an empty combat" width="100%"></div>
+  <div slot="after"><p>Branch, turn 1: Declare attackers → End of combat. The button's “To end of combat” is now true.</p><img src="qa/660-empty-end.png" alt="Branch engine going from Declare attackers to End of combat" width="100%"></div>
+</lf-component>
 
-<h2>3. Resolving payments (<code>Decision::Payment</code> writes <code>progress.owed</code>)</h2>
-<p>Painful Quandary and Perforating Artist on the hero's side; the villain casts Gray Ogres and must discard or lose life while the trigger resolves.</p>
-<pre>auto   7000 37  CostComponent::Discard in 1   no error
-auto   7001 53  CostComponent::Discard in 2   no error
-auto   7002 60  CostComponent::Discard in 1   no error
-auto   7003 48  (no payment reached)          no error
-manual 7000 39  CostComponent::Discard in 1   no error
-manual 7001 55  CostComponent::Discard in 1   no error
-manual 7002 60  CostComponent::Discard in 1   no error
-manual 7003 60  (no payment reached)          no error</pre>
-<p>These decisions also exercise the viewer-safe payment joins (object ids are no longer serialized inside <code>owed</code>).</p>
+<h2>4. Academy, real combats still run</h2>
+<p>MTG-475's Plains/Savannah Lions/Razor Rings mirror against Heuristic, seed 3. Hero attacked on turns 5, 7 and 11 through the board
+draft (“Attack with 3/2/1”); Heuristic attacked on turns 10–16. Every attacked combat reached Declare blockers, the block draft
+(“No blocks”), Combat damage and End of combat, and the hero cast Razor Rings in Declare attackers with an attacker.</p>
+<pre>t10 opponent COMBAT_DECLARE_ATTACKERS | To blockers
+t10 opponent COMBAT_DECLARE_BLOCKERS  | draft: No blocks
+t10 opponent COMBAT_DECLARE_BLOCKERS  | To damage
+t10 opponent COMBAT_DAMAGE            | To end of combat
+t10 opponent COMBAT_END               | To main 2</pre>
+<img src="qa/660-real-blockers.png" alt="Declare blockers during a real attack" width="70%">
 
-<h2>4. Cycling and announced costs</h2>
-<p>Giant Koi, Rabaroo Troop and Canyon Crawler with cycling preferred, plus Feed the Cycle (forage), Silvergill Adept (reveal) and
-Mazemind Tome (add counters), under auto and manual payment: 12 games and 710 decisions, no errors. None of them carried
-<code>"cycling"</code> or a <code>CostComponent</code> token. A cast or activation payment is announced, and <code>project_pending_payment</code> never writes
-<code>owed</code>. The <code>"cycling"</code> label exists only on the <code>Activated</code> frame while its cost batch runs, so a live game reaches it only when
-discarding the source asks a question. No world card in these decks does that.</p>
+<h2>5. Returning player: a game saved before the change</h2>
+<p>Played a game on the base engine to turn 6 and left it parked in an empty-combat Declare blockers window (a position that no
+longer exists). Restarted the server on the branch engine with the same traces directory and opened <code>/?game=&lt;id&gt;</code>.</p>
+<pre>{"type":"error","message":"record_diverged: This game no longer plays as recorded at step 23."}</pre>
+<img src="qa/660-resume-refused.png" alt="Resume refused with a link to the replay" width="70%">
+<p>“Open its Replay” opens the recording: positions verified through the first changed window, later boards as recorded,
+“Stopped · saved recording only”. That is the existing handling for any rules change. Games recorded on the branch replay
+<code>complete</code> through the same reader. Older databases copied from other checkouts stop at step 0 with
+<code>ValueError</code>; they were recorded under other rule revisions, so they say nothing about this change.</p>
+<img src="qa/660-replay-old.png" alt="Replay of the pre-change game" width="70%">
 
-<h2>5. Broad sweep and acceptance tests</h2>
-<pre>python -m manabot.verify.record_coverage --games 20 --seed 501   (debug wheel)
-20 games, 3907 decisions (55560 fact rows, 3043 effect rows; 0 games ended at a capacity limit),
-480/1717 eligible cards dealt: every id has a catalog row          44.5 s
-
-pytest tests/model/test_effect_vocabulary.py test_admission.py test_pinned_pilot.py   22 passed in 50.84s
-scripts/public_api.py check   public API matches tests/public_api.json</pre>
-
-<h2>Fixed during QA</h2>
-<p>No product defects. My first harness compared <code>str(action.action_type)</code> with <code>PRIORITY_CAST_SPELL</code>, but it prints
-<code>PriorityCastSpell</code>, so the first two passes played uniformly at random. The tables above come from the corrected harness.</p>
-
-<h2>Outcome</h2>
+<h2>What works now</h2>
 <ul>
-<li><b>Works:</b> v11 catalog preparation through By Invitation Only's retained number, Necrodominance and resolving payments in live games, with the debug guard on; a 20-game world sweep is clean.</li>
-<li><b>Not reached live:</b> the <code>"cycling"</code> label and the seven newly registered resolving <code>CostComponent</code> variants (Forage, ExileFromGraveyard, Reveal, Tap, TapPower, AddCounters, Source). No world card in these decks makes those a resolving payment. The constructed Rust regression and the compile-time exhaustive witnesses cover them.</li>
-<li><b>Still wrong:</b> nothing found.</li>
+  <li>Empty combats go Declare attackers → End of combat in the engine, the Python API and Academy, with and without <code>skip_trivial</code> and with Full control.</li>
+  <li>Combats with attackers still run blockers and damage, including the board drafts and instant windows.</li>
+  <li>A game saved before the change refuses to resume with a clear message and still replays.</li>
 </ul>
+
+<h2>Not reached</h2>
+<ul>
+  <li>An attacker removed from combat during Declare attackers priority (blockers and damage must still run) was not reached in a live game; the directed Rust test covers it.</li>
+  <li>Full Rust debug suite, Academy e2e suites and the Engine Budget run are left to CI, as the plan says.</li>
+</ul>
+
+<h2>Still wrong, worst first (outside this change)</h2>
+<ol>
+  <li><strong>Academy predicts the next step itself.</strong> <code>academy/ui/src/lib/board/prompt.ts</code> labels the Declare attackers button “To end of combat” whenever no permanent is attacking. After an attacker is removed from combat, the engine now enters Declare blockers while the button still says “To end of combat”. The engine has the right answer (<code>Game::step_after_passes</code>); exposing it in the frame would be a protocol change, so it is noted, not fixed.</li>
+  <li><strong>The primary button truncates “To end of combat”</strong> to “To end of co…” at 1440×900 beside its Space key. It was already shown in empty combats before this change.<br><img src="qa/660-empty-attackers.png" alt="Truncated primary button in Declare attackers" width="70%"></li>
+  <li>The resume refusal counts “step 23” while the replay says “through step 17” for the same game: two different counters for one divergence.</li>
+</ol>

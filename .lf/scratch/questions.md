@@ -834,3 +834,11 @@ revision. The current authored authority and parity use their own new
 Ordinary and skipped steps use the same tracked advancement. The CR 508.8
 check stays beside whole-phase and single-step skips so both prediction and
 play consume it. The existing receipts remain the replay reference.
+
+## QA (MTG-660)
+
+- Academy's `prompt.ts` labels the Declare attackers primary "To end of combat"
+  from `permanent.attacking`; after an attacker is removed from combat the
+  engine enters Declare blockers instead. The engine's `step_after_passes`
+  would be the single source, but exposing it in the frame is a protocol
+  change outside this Task. Noted on `qa.page.html`, not fixed.

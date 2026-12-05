@@ -604,3 +604,11 @@ Read when the change touches the rules engine (`managym/src`, `managym/state`, `
   it one. Eight games give about 270 such decisions in 7 s on a debug wheel.
   Encode every decision with `managym.encode_observation_batch(views,
   ObservationSpace().layout)` on the debug wheel to exercise the token guards.
+- Step progression changes (which steps hold priority): play random seeded
+  games with `skip_trivial` both on and off and, at every decision, read
+  `int(obs.turn.step)` (`StepEnum` values are unhashable) and whether any
+  `obs.agent_permanents`/`opponent_permanents` row is `attacking`. For CR 508.8,
+  60 seeds of `Mountain/Savannah Lions/Lightning Bolt` against
+  `Plains/Savannah Lions/Razor Rings` take seconds in release and cover both
+  empty and real combats.
+

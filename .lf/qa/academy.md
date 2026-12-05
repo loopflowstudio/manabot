@@ -699,3 +699,26 @@ Read when the change touches Academy (`managym/academy`, `academy/ui`): the tabl
   Several Tomes activated in response stack up to five abilities, and each
   scry removes one. Saved games' `Replay` links (`/replay?trace=<id>`) step
   with the "Next decision" button.
+- Scripted Full control play (MTG-660): open Settings (`[data-testid=game-menu]`),
+  uncheck `[data-testid=auto-pass-toggle]` (it sits under the open Stops
+  disclosure). Wait for a decision with `:visible` on every alternative
+  (`[data-testid=action-option]:enabled:not([aria-disabled]):visible,
+  [data-testid=primary-action]:enabled:visible, [data-testid=combat-draft]:visible`):
+  combat offers stay in the DOM hidden, so a selector without `:visible`
+  resolves to them and waits forever. Attack by clicking
+  `.board [data-testid=board-card]` cards while `combat-draft` has
+  `data-kind=attackers`, then the `primary-action` ("Attack with N"); blocks
+  confirm "No blocks" the same way. A Mountain deck cannot cast Savannah Lions
+  ({W}); Razor Rings is castable only with an attacking or blocking creature, so
+  Lightning Bolt in hand is what opens an empty-combat priority window.
+- A rules change against a game saved before it: build the base engine in a
+  detached worktree (APFS-clone `managym/target/release`, then the checkout's
+  `.venv/bin/maturin build --release` on the base `Cargo.toml`, about 3 min),
+  drop its `.so` into the worktree's `managym/`, and serve with a script that
+  inserts the chosen root at `sys.path[0]` before importing `managym.cli`
+  (run from `/private/tmp`; pass absolute paths). Record a game on the base
+  server, stop it mid-game, restart the branch server on the same
+  `--traces-dir` and open `/?game=<id>`: a changed rule shows "This game no
+  longer plays as recorded at step N" with "Open its Replay", whose last
+  position reads "Stopped · saved recording only".
+
