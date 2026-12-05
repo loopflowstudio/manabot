@@ -125,21 +125,9 @@ Reshape the existing `conformance/bounded.rs` and `conformance/coverage.rs` path
 
 `a415c5c096` (base `2b60e5427d`): repeated Pass 3's full report apart from timing, matched both PR scopes, and passed all 39 targeted tests and the PR fuzz run. See [final verification and residuals](ability-sweep-report.md#mtg-780-pass-4--final-verification). The broader verifier remains deferred to CI.
 
-## Review targets
+### Pass 5 — review fix built
 
-- **Replay reaches the checks that run before the next action.** `run_case`
-  checks game over, a missing action space and an empty one before it records
-  an action, so a stuck game writes a receipt with N actions and a failure at
-  decision N. Replay iterates `0..tape.len()` and reports "no longer
-  reproduces" (probed at `9fe1b484e9`: clear the published action space in
-  `after_step`, record, replay with the same fault). Before this branch a
-  `fuzz` receipt regenerated its choices and reproduced. When a tape runs out,
-  run the same pre-action checks once at the following decision without
-  taking an action. Checkable: a directed test in `conformance/bounded.rs`
-  records `game has no active action space` and `replay_failure_with` returns
-  `reproduced failure`; existing replay tests and the timeout messages are
-  unchanged; receipt schema stays v3. Update the replay paragraph in
-  `managym/README.md#ability-coverage-fuzzing` if its wording changes.
+`e893d290db` (base `0112300370`): replay checks the decision after the last recorded action, within the original cap. Missing and empty action spaces reproduce under schema v3. See [the directed checks](ability-sweep-report.md#mtg-780-pass-5--stuck-game-replay).
 
 ## Deferred findings
 

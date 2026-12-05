@@ -1,5 +1,22 @@
 # Ability coverage sweep report
 
+## MTG-780 Pass 5 — stuck-game replay
+
+- On base `0112300370`, the new `stuck_game_replays_after_the_last_recorded_action`
+  test failed with `stuck.json no longer reproduces: game has no active action space`
+  (54.36 s wall including build).
+- At `e893d290db`, `cargo nextest run` with the `ci` profile, filtered to
+  `conformance::bounded::tests::` and
+  `conformance::coverage::tests::coverage_receipts_replay_even_with_different_choices`,
+  passed all 8 selected tests in 1.115 s (63.70 s including build). Both stuck
+  variants round-trip a one-action schema-v3 receipt and reproduce without
+  taking another action. Existing timeout messages are unchanged.
+- `cargo fmt --manifest-path managym/Cargo.toml --all -- --check` and
+  `git diff --check` passed.
+- `uv run --no-sync python scripts/verify_plan.py run --base 01123003702b084e91465b585618576974b4ae05`
+  stopped at preflight in 0.18 s because the checkout lacks `maturin` and
+  `pytest`. No verifier receipt. Broader checks remain deferred to CI.
+
 ## MTG-780 Pass 4 — final verification
 
 At `2b60e5427d` (Pass 4 start), the full debug sweep at seed 24301 with a
