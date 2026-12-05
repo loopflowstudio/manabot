@@ -21,5 +21,19 @@ All three review targets are met at `982a55e035`: the two phasing hooks are the 
 ## Deferred findings
 
 - Note, speculative: the copy is refreshed only at prepare and at phase-in. A prepared permanent that phases in while copying an object with no prepare spell keeps its designation with no copy, and gets none if that copy effect later ends. No catalog card reaches it; XMage refreshes at the same moments; the diff does not edit the copy-effect path.
-- Optional rename in this work: `prepare_inset` / `unprepare_inset` act on the designation, not the inset. `prepare` / `unprepare` beside `create_prepared_copy` / `remove_prepared_copy`; all are `pub(super)`.
 - Separate outcome, small: engine tests phase permanents out with `EndOfTurn` as a shortcut, which expires without `phase_in`. Convert them to `Indefinite` and the untap step. The diff neither adds to nor edits those tests.
+
+## Compress
+
+Preparation takes the live permanent selected by resolution or installed on
+entry. Cast commit uses the existing exact-copy lookup before moving the spell.
+The Teferi’s Protection scenario checks both sources across phasing by identity.
+
+From `managym/`, `CARGO_BUILD_JOBS=2 cargo check -p managym-cards` passed.
+The focused command passed all 24 selected tests, including SOS, v11 and Scene.
+
+```sh
+CARGO_BUILD_JOBS=2 cargo nextest run --profile ci --ignore-default-filter \
+  -p managym-cards --test sos --test observability -p managym-engine --lib \
+  -E 'test(/prepar|glasswright|emeritus_of_truce|changing_copiable_values/)' --test-threads 2
+```

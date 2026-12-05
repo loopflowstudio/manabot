@@ -5,7 +5,7 @@ use crate::support::{
         enter_battlefield, five_color_setup, inject_ability, move_from_library,
         response_priority_setup, Scenario,
     },
-    inspect::{card_of, zone_of},
+    inspect::{card_of, permanent, zone_of},
     play::{cast_card, castable, settle},
 };
 use managym::{
@@ -653,10 +653,10 @@ fn blinking_glasswright_replaces_its_prepared_copy() {
     assert_eq!(s.battlefield_permanents_named(0, "Treasure Token").len(), 1);
 }
 
-fn copy_permanent(
+fn copy_permanent<const N: usize>(
     s: &mut Scenario,
     original: PermanentId,
-    targets: &[PermanentId],
+    targets: [PermanentId; N],
     duration: EffectDuration,
 ) {
     use managym::cards::content_pack::default_content_pack;
@@ -668,16 +668,14 @@ fn copy_permanent(
         copy_overrides_faces: false,
         copy: None,
     });
-    for &target in targets {
-        let affected = s.game().affected_permanent(target).unwrap();
-        s.game_mut().apply_continuous(
-            None,
-            PlayerId(0),
-            [affected],
-            Modification::Copy(values.clone()),
-            duration,
-        );
-    }
+    let affected = targets.map(|target| s.game().affected_permanent(target).unwrap());
+    s.game_mut().apply_continuous(
+        None,
+        PlayerId(0),
+        affected,
+        Modification::Copy(values),
+        duration,
+    );
 }
 
 fn glasswright_with_a_different_inset() -> (Scenario, PermanentId) {
@@ -690,7 +688,7 @@ fn glasswright_with_a_different_inset() -> (Scenario, PermanentId) {
     copy_permanent(
         &mut s,
         laureate,
-        &[glasswright, ogre],
+        [glasswright, ogre],
         EffectDuration::Indefinite,
     );
     assert_eq!(
@@ -736,8 +734,7 @@ fn prepared_designation_remakes_the_current_inset_when_phasing_in() {
     assert_ne!(copy, original);
     s.set_player_mana_pool(0, "CW");
     cast_card(&mut s, copy);
-    // There is no cancel action at this prompt. Until choice and payment
-    // commit the cast, the same copy is still in exile.
+    // Target selection precedes payment. The announced copy is still in exile.
     assert_eq!(only_exiled(&s, "Twofold Intent"), copy);
     assert!(s.choose_target(Target::Permanent(glasswright)));
     assert!(crate::support::inspect::top_spell(&s).from_prepared);
@@ -759,7 +756,7 @@ fn prepared_permanent_without_an_inset_keeps_its_designation_on_phase_in() {
     let ogre = root.force_permanent_on_battlefield(1, "Gray Ogre");
     for duration in [EffectDuration::Indefinite, EffectDuration::EndOfTurn] {
         let mut s = root.clone();
-        copy_permanent(&mut s, ogre, &[glasswright], duration);
+        copy_permanent(&mut s, ogre, [glasswright], duration);
         assert_eq!(s.game().characteristics(glasswright).name, "Gray Ogre");
         phase_out(&mut s, glasswright);
         s.advance_to_active_step(1, StepKind::Main);
@@ -767,9 +764,7 @@ fn prepared_permanent_without_an_inset_keeps_its_designation_on_phase_in() {
         assert!(!s.game().is_phased_out(glasswright));
         assert!(s
             .game()
-            .state
-            .effects
-            .on(card_of(&s, glasswright))
+            .effects_on(glasswright)
             .any(|effect| effect.modification == Modification::Prepared));
         if duration == EffectDuration::EndOfTurn {
             assert_ne!(only_exiled(&s, "Craft with Pride"), original);
@@ -789,35 +784,31 @@ fn teferis_protection_remakes_each_prepared_copy_for_its_own_source() {
         let permanent = enter_battlefield(&mut s, "Goblin Glasswright");
         card_of(&s, permanent)
     });
-    let links = |s: &Scenario| {
-        s.game()
-            .state
-            .cast_permissions
-            .grants
-            .iter()
-            .filter(|grant| grant.keyword == Some(PlayKeyword::Prepared))
-            .map(|grant| (grant.source.unwrap(), grant.object))
-            .collect::<Vec<_>>()
+    let copies = |s: &Scenario| {
+        sources.map(|source| {
+            s.game()
+                .state
+                .cast_permissions
+                .grants
+                .iter()
+                .find(|grant| {
+                    grant.keyword == Some(PlayKeyword::Prepared) && grant.source == Some(source)
+                })
+                .map(|grant| grant.object)
+        })
     };
-    let before = links(&s);
-    assert_eq!(
-        before.iter().map(|(source, _)| *source).collect::<Vec<_>>(),
-        sources
-    );
+    let before = copies(&s).map(Option::unwrap);
 
     cast(&mut s, "Teferi's Protection");
     settle(&mut s);
-    assert!(links(&s).is_empty());
+    assert_eq!(copies(&s), [None; 2]);
     s.assert_zone_size(0, ZoneType::Exile, 1);
     s.advance_to_active_step(1, StepKind::Main);
     s.advance_to_active_step(0, StepKind::Main);
-    let after = links(&s);
-    assert_eq!(
-        after.iter().map(|(source, _)| *source).collect::<Vec<_>>(),
-        sources
-    );
-    assert_ne!(after[0].1, after[1].1);
-    for ((_, old), (_, new)) in before.into_iter().zip(after) {
+    let after = copies(&s).map(Option::unwrap);
+    assert_ne!(after[0], after[1]);
+    s.assert_zone_size(0, ZoneType::Exile, 3); // Teferi's Protection and both fresh copies.
+    for (old, new) in before.into_iter().zip(after) {
         assert_eq!(s.game().state.zones.zone_of(old), None);
         assert_eq!(s.game().state.zones.zone_of(new), Some(ZoneType::Exile));
         assert_eq!(s.game().state[new].name, "Craft with Pride");
@@ -830,12 +821,6 @@ fn prepared_copy_is_recreated_under_the_controller_after_phasing_in() {
     let glasswright = enter_battlefield(&mut root, "Goblin Glasswright");
     let original = only_exiled(&root, "Craft with Pride");
     let affected = root.game().affected_permanent(glasswright).unwrap();
-    let controller = |s: &Scenario| {
-        s.game().state.permanents[glasswright]
-            .as_ref()
-            .unwrap()
-            .controller
-    };
     for (duration, caster) in [
         (EffectDuration::EndOfTurn, 0),
         (EffectDuration::Indefinite, 1),
@@ -848,13 +833,13 @@ fn prepared_copy_is_recreated_under_the_controller_after_phasing_in() {
             Modification::Control,
             duration,
         );
-        assert_eq!(controller(&s), PlayerId(1));
+        assert_eq!(permanent(&s, glasswright).controller, PlayerId(1));
         phase_out(&mut s, glasswright);
         // Both branches phase in on player 1's untap. Only the expired
         // control effect returns the permanent to player 0 on phase-in.
         s.advance_to_active_step(1, StepKind::Main);
         assert!(!s.game().is_phased_out(glasswright));
-        assert_eq!(controller(&s), PlayerId(caster));
+        assert_eq!(permanent(&s, glasswright).controller, PlayerId(caster));
         s.assert_zone_size(1 - caster, ZoneType::Exile, 0);
         let copies = s
             .game()

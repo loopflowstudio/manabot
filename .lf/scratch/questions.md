@@ -30,3 +30,7 @@ Headless kickoff choices (reversible):
      `commit_spell_payment` moves the copy and unprepares its source. The
      Twofold Intent scenario checks the same copy remains in exile at the
      target prompt. No synthetic rollback path was added.
+
+7. A prepared copy belongs to the exact source named by its grant. The
+   two-Glasswright test checks that link for each source independently of
+   the order in which the grants are stored.

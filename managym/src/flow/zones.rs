@@ -765,27 +765,26 @@ impl Game {
         });
     }
 
-    pub(super) fn unprepare_inset(&mut self, source: ObjectId) {
+    pub(super) fn unprepare(&mut self, source: ObjectId) {
         self.end_effects(|effect| {
             effect.modification == Modification::Prepared && effect.affects_object(source)
         });
         self.remove_prepared_copy(source);
     }
 
-    pub(super) fn prepare_inset(&mut self, source: ObjectId) {
+    pub(super) fn prepare(&mut self, id: PermanentId) {
         use crate::state::card::InsetSpell;
-        let Ok(id) = self.lookup_current_permanent(source) else {
-            return;
-        };
+        let permanent = self.live_permanent(id);
+        let source = permanent.object;
+        let controller = permanent.controller;
         if self.is_prepared(source)
             || !matches!(
-                self.copiable_object(source).inset,
+                self.copiable_printed(source).inset,
                 Some(InsetSpell::Prepared(_))
             )
         {
             return;
         }
-        let controller = self.live_permanent(id).controller;
         self.apply_continuous(
             None,
             controller,
@@ -927,11 +926,7 @@ impl Game {
     ) -> ObjectId {
         self.spend_play_route(controller, cast);
         let cast_from = self.state.zones.zone_of(object).expect("cast source zone");
-        let prepared_source = if cast_from == ZoneType::Exile {
-            self.preparation_source(object)
-        } else {
-            None
-        };
+        let prepared_source = self.preparation_source(object);
         // CR 400.7g, h: the spell is the object the card became on the stack.
         let object = self.move_object_with_entry(
             object,
@@ -945,7 +940,7 @@ impl Game {
         // CR 723.3: casting the associated copy ends preparation, even
         // if the spell is later countered. Leave its stack appearance alone.
         if let Some(source) = prepared_source {
-            self.unprepare_inset(source);
+            self.unprepare(source);
         }
         let id = self.state.id_gen_mut().next_id();
         let source_definition_id = self.state[object].definition_id;
@@ -1464,7 +1459,7 @@ impl Game {
                 self.state.turn_history_mut(holder).land_entered = true;
             }
             if prepared {
-                self.prepare_inset(object_id);
+                self.prepare(permanent_id);
             }
             permanent_id
         });

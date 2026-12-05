@@ -6654,12 +6654,12 @@ fn phased_out_prepared_designation_reaches_observation_and_v11() {
     for viewer in [0, 1] {
         let observation = Observation::for_player(s.game(), PlayerId(viewer));
         for id in [prepared, unprepared] {
-            let (side, row) = permanent_row_of(&s, viewer, id);
-            let permanent = [
-                &observation.agent_permanents,
-                &observation.opponent_permanents,
-            ][side]
-                .get(row)
+            let observed_id = crate::support::inspect::permanent(&s, id).id.0 as i32;
+            let permanent = observation
+                .agent_permanents
+                .iter()
+                .chain(&observation.opponent_permanents)
+                .find(|row| row.id == observed_id)
                 .unwrap();
             assert!(permanent
                 .effects
