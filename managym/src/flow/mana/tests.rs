@@ -1327,6 +1327,30 @@ fn funded_final_payment_needs_no_unit_search() {
     }
 }
 
+#[test]
+fn whole_payment_can_draw_usable_and_net_mana_from_different_sources() {
+    // Only the filter makes usable blue. Only its restricted fuel adds net mana.
+    let mut fuel = source(0, None, vec![]);
+    fuel.fixed = Some(Mana::restricted_to(
+        ManaRestriction::only([], ["Ally"]),
+        [0, 0, 0, 0, 1, 0],
+    ));
+    let mut filter = tapping_ability(vec![Mana::parse("U")]);
+    filter.cost = ManaCost {
+        purpose: SpendingContext::ability(["Ally"]),
+        ..ManaCost::parse("1")
+    };
+    let filter = source(1, None, vec![filter]);
+    for sources in [vec![fuel.clone(), filter.clone()], vec![filter, fuel]] {
+        let model = PaymentModel {
+            sources: Arc::new(sources),
+            ..forests(0)
+        };
+        let state = search_state(&model, vec![pay("U")]);
+        assert!(bounded_search(&model, state, SourcePolicy::All, 32, true).is_some());
+    }
+}
+
 /// Restricted mana can finance a future activation even when it cannot
 /// pay the current debt. That activation's output covers the debt instead.
 #[test]

@@ -1986,6 +1986,8 @@ impl PaymentModel<'_> {
     }
 
     /// Gross usable output and net new units. Each tap can choose one mode.
+    /// A witness needs only enough supply to cover its debt. Capture needs
+    /// the entire board's net supply and always continues.
     fn source_bounds(
         &self,
         resources: &PaymentResources,
@@ -1993,10 +1995,14 @@ impl PaymentModel<'_> {
         mut fixed_supply: impl FnMut(usize, &Mana) -> (u64, u64),
         mut ability_supply: impl FnMut(usize, usize, &ManaActivation) -> (u64, u64),
         pays_by_tap: impl Fn(&ManaSource) -> bool,
+        enough: impl Fn(u64, u64) -> bool,
     ) -> (u64, u64) {
         let mut net_total = 0;
         let mut total = 0;
-        for (index, source) in self.sources.iter().enumerate() {
+        for (index, source) in self.sources.iter().enumerate().rev() {
+            if enough(total, net_total) {
+                break;
+            }
             if !resources.present[index] {
                 continue;
             }
@@ -2193,11 +2199,43 @@ impl PaymentModel<'_> {
         // earlier one.
         let purpose_indices = visited.pay_purposes(self, &state.obligations);
         let mut convoke_pips = ManaTypeSet::EMPTY;
+        let mut owed = 0_u64;
+        let mut usable_on_hand = visited.usable_total(&purpose_indices, &state.pool);
+        let mut total_on_hand = u64::from(state.pool.total());
         for obligation in &state.obligations {
-            if let Obligation::Pay { cost, taps } = obligation {
-                convoke_pips.insert(taps.convoke_pips(cost));
+            match obligation {
+                Obligation::Pay { cost, taps } => {
+                    owed += u64::from(cost.mana_value);
+                    convoke_pips.insert(taps.convoke_pips(cost));
+                }
+                // Saved outputs add their full supply. Their activation fees
+                // are already included in the outstanding Pay obligations.
+                Obligation::Output { choices, .. } => {
+                    usable_on_hand += choices
+                        .iter()
+                        .map(|mana| visited.usable_total(&purpose_indices, mana))
+                        .max()
+                        .unwrap_or(0);
+                    total_on_hand += choices
+                        .iter()
+                        .map(|mana| u64::from(mana.total()))
+                        .max()
+                        .unwrap_or(0);
+                }
+                _ => {}
             }
         }
+        let usable_needed = owed.saturating_sub(usable_on_hand);
+        // Restricted pool classes can fund filters. Count all of them against
+        // the net requirement, and count only new units from the sources.
+        let net_needed = owed.saturating_sub(total_on_hand);
+        #[cfg(test)]
+        let net_needed = if visited.gross_bound_only {
+            0
+        } else {
+            net_needed
+        };
+        let enough = |usable, net| usable >= usable_needed && net >= net_needed;
         // Whether some pending cost lets tapping `source` pay one of its pips.
         let pays_by_tap = |source: &ManaSource| {
             !source.convoke_colors.intersection(convoke_pips).is_empty()
@@ -2205,11 +2243,6 @@ impl PaymentModel<'_> {
                     matches!(obligation, Obligation::Pay { taps, .. } if source.pays_by_tap(*taps))
                 })
         };
-        // A second conservation bound counts *all* pool classes, even those
-        // unusable by pending costs, and only the net gain of future
-        // activations. Restricted seeds can fund filters without being lost
-        // from this accounting. Already saved outputs remain gross supply;
-        // their upfront fees are explicit pending Pay obligations.
         let (gross, net) = if let [only] = purpose_indices.as_slice() {
             let supply = &visited.purposes[*only];
             self.source_bounds(
@@ -2221,6 +2254,7 @@ impl PaymentModel<'_> {
                     (ab.max_usable, ab.max_net)
                 },
                 pays_by_tap,
+                enough,
             )
         } else {
             self.source_bounds(
@@ -2242,39 +2276,11 @@ impl PaymentModel<'_> {
                     (max_usable, ability.max_net())
                 },
                 pays_by_tap,
+                enough,
             )
         };
-        let mut total = visited.usable_total(&purpose_indices, &state.pool) + gross;
-        let mut net_total = u64::from(state.pool.total()) + net;
-        for obligation in &state.obligations {
-            if let Obligation::Output { choices, .. } = obligation {
-                total += choices
-                    .iter()
-                    .map(|mana| visited.usable_total(&purpose_indices, mana))
-                    .max()
-                    .unwrap_or(0);
-                net_total += choices
-                    .iter()
-                    .map(|output| u64::from(output.total()))
-                    .max()
-                    .unwrap_or(0);
-            }
-        }
-        let owed = state
-            .obligations
-            .iter()
-            .filter_map(|obligation| match obligation {
-                Obligation::Pay { cost, .. } => Some(u64::from(cost.mana_value)),
-                _ => None,
-            })
-            .sum::<u64>();
-        #[cfg(test)]
-        if visited.gross_bound_only {
-            net_total = u64::MAX;
-        }
         // Only states that need exploration need an owned visited key.
-        if total < owed
-            || net_total < owed
+        if !enough(gross, net)
             || (visited.bounds_colors()
                 && !self.colors_coverable(&state, &purpose_indices, convoke_pips, visited))
         {
@@ -3517,6 +3523,7 @@ impl Game {
             |_, output| (0, u64::from(output.total())),
             |_, _, ability| (0, ability.max_net()),
             |_| false,
+            |_, _| false,
         );
         let supply = net + u64::from(self.pooled_mana(player).total());
         if let Some(turn) = self
