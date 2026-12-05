@@ -17,14 +17,16 @@ uv run --no-project python $R/scripts/external_census.py   # first run fetches b
 ```
 
 The first run makes both sparse checkouts in about 5 s (38 MiB). Later runs
-take 0.2 s offline. The output must match the six lines in
+take 0.2 s offline. The output must match the seven lines in
 `managym/README.md#external-engine-rules-scenarios-ledger`.
 
 ## Break it
 
 - Edit the scratch ledger: drop a whole-file row (exit 1 naming the method),
   duplicate a row, append a broken or blank line (exit 1 with
-  `external_scenarios.jsonl:<line>:`).
+  `external_scenarios.jsonl:<line>:`), or add a stale row (an absent upstream
+  method or a `needs` slug matching a catalog card; exit 1 under `stale ledger
+  rows:`).
 - Append a line to an upstream test file, or make an empty commit in the
   cached checkout: each exits 1 naming the cache path and saying to delete it.
 - Move `.cache/external` aside and run with
