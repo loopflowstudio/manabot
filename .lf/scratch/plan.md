@@ -221,6 +221,90 @@ For `card-perf` — potentially expensive boards introduced or exercised by this
 - **`S5` (Any-number Equipment attach — `M11`):** `Thorin, Mountain-king` ETB on a board with 8–16 controlled Equipment and 6–8 controlled creatures at sequential target selection — grows distinct target-selection decisions for clause 0 (`0..=N` Equipment).
 - **`S6` (Graveyard Elf toolbox — `M12`):** `Thranduil, the Elvenking` on the battlefield with 10–20 Elf cards in your graveyard (including activated mana abilities and non-mana activations) across graveyard churn + priority enumeration — grows `LayerBoard` rebuild work on graveyard moves and `action.rs` activation payability scans per acquired ability.
 
+### MTG-707 card-perf measurements
+
+The synced branch base is `8dff6fcdab`; the measured engine is `c596edada9`.
+Both used workspace-default `cargo build -j2 --release --locked` with
+`--example bench_steps --example bench_search` on the same Apple M4 Max
+(rustc 1.98.1). Each default workload ran once, serially, under
+`/usr/bin/time -l`, with the benchmark feature disabled.
+
+| Workload | Base retired instructions | Branch retired instructions | Change | Behavior on both revisions |
+|---|---:|---:|---:|---|
+| `bench_steps` | 36,733,071,740 | 36,962,835,652 | +0.63% | 512 games, 117,146 steps, zero capped, digest `14376018159429316568` |
+| `bench_search` | 654,022,394,944 | 656,504,218,368 | +0.38% | 40 decisions per seed, 8,640 / 7,360 / 6,784 simulations, zero cap hits |
+
+All 120 search action counts and all three full-score BLAKE3 digests matched.
+
+| Seed | Search digest |
+|---|---|
+| 1 | `e4955bc8b7e09297bcc86f3a6f9f391cfd81fe7333f1e1d431b4110d4c88fe8a` |
+| 2 | `ae1e20eb60e423777d2105a57cc675bf4449fb3c791e428a69d4a62b38c8e087` |
+| 3 | `70c447c18e3c0622f63a2b85a784b155b01e49eab6472a7e98e6d3478300cc64` |
+
+The six recipes in `df01862c37` passed all seven debug example tests and
+ran through every applicable layer. Sizes were 4, 8, 16
+except for Staff at 1, 2, 4. The full run had 357 rows and digest
+`be118ac37387d0cff9f066784d1a65be5e52b0fadb11b61e9518fb000c1c2571`.
+A temporary copy of the release harness read macOS
+`proc_pid_rusage(RUSAGE_INFO_V4).ri_instructions` immediately before and
+after each layer operation. The table gives the median of the harness's
+three samples, excluding fixture setup, the outer fork and digesting. All deterministic
+rows matched the stock harness. Peak RSS was 42 MiB across the six boards.
+
+| Shape and operation | Small | Medium | Large | Work observed |
+|---|---:|---:|---:|---|
+| S1 hone, cold priority characteristics | 21,334 | 33,379 | 56,888 | 11 / 19 / 35 views |
+| S1 hone, priority actions | 66,582 | 167,599 | 484,528 | Two offers at each size |
+| S1 hone, declare one attacker | 77,123 | 112,053 | 183,757 | One step at each size |
+| S2 Inside Information, priority actions after resolution | 39,353 | 63,585 | 115,188 | 5 / 8 / 14 offers, six payment calls at each size |
+| S3 Burglar's Plot, cast Adventure to first target | 65,723 | 101,628 | 174,584 | 3 / 5 / 7 first-target offers on the mixed board |
+| S4 Staff, cast Crash Through | 158,654 | 253,176 | 424,747 | 4 / 8 / 16 triggers to order |
+| S4 Staff, order one trigger | 98,570 | 156,527 | 270,266 | One ordering choice |
+| S5 Thorin, select one Equipment | 90,100 | 110,314 | 150,011 | 5 / 9 / 17 initial offers including decline |
+| S6 Thranduil, priority actions | 34,799 | 52,719 | 94,350 | 5 / 7 / 11 offers |
+| S6 Thranduil, resolve Lantern's exile trigger | 152,921 | 205,740 | 323,366 | One graveyard Elf leaves |
+
+The constructed search uses four worlds, one rollout per offer per world
+and a four-step horizon. The instruction counts below include all rollouts
+for one reply.
+
+| Search checkpoint | Small | Medium | Large | Simulations |
+|---|---:|---:|---:|---|
+| S2 Inside Information, grants | 4,265,613 | 8,365,683 | 19,014,408 | 20 / 32 / 56 |
+| S4 Staff, trigger ordering | 3,491,414 | 6,479,792 | 21,046,270 | 16 / 32 / 64 |
+| S5 Thorin, first Equipment | 6,991,501 | 12,907,883 | 35,210,918 | 20 / 36 / 68 |
+| S5 Thorin, next Equipment | 6,632,762 | 11,589,894 | 27,058,218 | 16 / 32 / 64 |
+| S6 Thranduil, priority | 17,265,490 | 40,049,961 | 94,309,115 | 20 / 28 / 44 |
+| S6 Thranduil, after donor exile | 25,188,044 | 55,442,491 | 131,997,476 | 24 / 32 / 48 |
+
+For S2, 7 / 18 / 30 rollouts reached the horizon. For S4–S6 every rollout
+in the table reached it. On S3, casting into the first target decision
+scaled approximately linearly over these boards. Its first-target search
+cost 9.39 / 12.18 / 24.06 million instructions with 12 / 20 / 28 rollouts.
+
+The S1 control retained the N equipped Ogres and replaced Dwalin with Bear
+Cub, Sting with another Dwarven Shortsword, and the hone count with zero.
+Its two-offer priority scan retired 66,420 / 161,530 / 477,448 instructions
+on the base and 67,023 / 168,466 / 486,868 on the branch. The steep scan
+already occurs with ordinary Equipment on the base.
+
+**Route to optimize.** Scope `engine-measure` to the `search` layer at
+`staff-prowess/order`, `thorin-equipment/first-equipment` and
+`next-target`, `thranduil-elves/priority` and `after-exile`, and
+`inside-information/grants`. Doubling from the middle to the largest size raised reply
+work by 3.25×, 2.73× / 2.33×, 2.35× / 2.38× and 2.27× respectively.
+The ordinary Equipment action scan and other shared, pre-existing costs
+belong with `engine-performance`. Both curated benchmarks passed the 2% gate.
+
+Reproduce the card boards with their default sizes from the repository root.
+
+```sh
+cargo run -j2 --release --locked --features benchmark --example bench_states \
+  --manifest-path managym/Cargo.toml -- hone-equipment inside-information \
+  burglars-plot staff-prowess thorin-equipment thranduil-elves
+```
+
 ---
 
 ## Build slices

@@ -629,3 +629,8 @@ main's new ledger rows, preserving the existing row order.
 Keep the HOB 4 plan and concept review at their working paths for the next
 card implementation step. The Torch-only training versions are in main
 commit `8dff6fcdab`.
+
+For MTG-707 card-perf, use the synced merge base 8dff6fcdab and the default
+curated step/search workloads. The six planned boards have no slice recipe.
+Use 1, 2, 4 independently equipped Staff holders and 4, 8, 16 for the other
+boards. Keep Thorin's creature targets fixed so only the Equipment pool grows.
