@@ -8,7 +8,7 @@ import subprocess
 import sys
 from tempfile import TemporaryDirectory
 
-from etude.eval.records import assemble, relocate_match
+from etude.eval.records import assemble
 from etude.eval.tournament import evaluating
 from etude.experiment import state_of
 from etude.jobs import fetch_checkpoints
@@ -34,7 +34,9 @@ FAMILIES = {
 
 
 def main() -> None:
-    parser = argparse.ArgumentParser(description=__doc__)
+    parser = argparse.ArgumentParser(
+        description=__doc__, epilog="Use Etude SDK 0.5.3 for the frozen store."
+    )
     parser.add_argument("--source", required=True)
     parser.add_argument("--run", help="write deliveries under a fresh tournament name")
     parser.add_argument(
@@ -102,6 +104,8 @@ def main() -> None:
         print(f"{family}: {count} outstanding", file=sys.stderr)
 
     if args.run and outstanding:
+        from etude.eval.records import relocate_match
+
         directory = args.directory.resolve()
         directory.mkdir(parents=True, exist_ok=True)
         os.environ["MANABOT_EVAL_DEVICE"] = "cpu"
