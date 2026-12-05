@@ -3,7 +3,7 @@
 <head>
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
-<title>MTG-768 ship review: Count Valakut&#39;s five other Mountains after the entering Mountain leaves</title>
+<title>MTG-296 ship review: Pin activated-ability self-targeting rules with tests and docs</title>
 <style>
 /* Default review page theme tokens (light and dark).
  * Override per repository in `.lf/theme.css` (CSS custom properties only). */
@@ -848,372 +848,494 @@ button.lf-btn-quiet[aria-pressed="true"] {
 </head>
 <body>
 <main class="lf-page">
-<h1>MTG-768 ship review: Count Valakut's five other Mountains after the entering Mountain leaves</h1>
+<h1>MTG-296 ship review: Pin activated-ability self-targeting rules with tests and docs</h1>
 
-<p><strong>Status (headless ship-review).</strong> Built in two passes (<code>bf84ec7de5</code>, <code>2a5beba843</code>,
-<code>f1091f5962</code>), concept-reviewed on the plan (<code>bb4f33074c</code>), compressed (<code>71b4c0e74d</code>),
-QA-verified through real <code>managym.Env</code> play and 1,000 random games (<code>1ec6406929</code>), synced with
-<code>main</code> at <code>6819b1f63e</code> (<code>5279b49e37</code>), and published in
-<a href="https://github.com/loopflowstudio/manabot/pull/782">PR #782</a>. In CI
-(<a href="https://github.com/loopflowstudio/manabot/actions/runs/47523218864">run 47523218864</a>),
-<strong>Engine Budget</strong> passed with all four deterministic digests identical (zero trajectory shift;
-+0.27 pp steps / +0.89 pp search total vs merge-base <code>main</code> &mdash; pure runner jitter), alongside 25
-passing checks (Rust Tests, Semantic Kernel Conformance, Protocol v1 Conformance, Academy UI/Integration, Python Unit
-Tests, Clean-machine Play, Release packaging). One unrelated test failed in
-<code>Integration (ubuntu-latest, model)</code>
-(<a href="https://github.com/loopflowstudio/manabot/actions/runs/47523218864/job/145683962161">job 145683962161</a>):
-<code>test_decision_memory_distinguishes_previously_colliding_bindings[numeric_binding]</code> hit a pre-existing
-<code>float32</code> rounding cliff at <code>atol=1e-7</code> (filed as <code>infra</code> Task <code>198217</code>;
-see Outside findings <code>f1</code>; left to CI rerun / <code>ci-fix</code> during delivery). No MTG-768 code edits
-were needed; one small confirmation question remains below.</p>
+<p><strong>Summary (headless ship-review).</strong> Earlier commits on <code>main</code>
+(<code>a2931b6b2f</code>, <code>45ddf3bca7</code>, <code>9e8e89dcc3</code>) already landed the
+engine rule and all 13 <code>"another target"</code> / <code>"other target"</code> catalog flags
+described in MTG-296's brief. This branch (<a href="https://github.com/loopflowstudio/manabot/pull/784">PR #784</a>,
+base <code>6819b1f63e</code>) closes MTG-296 with the missing contract: engine documentation in
+<code>docs/engine.md</code>, the directed <em>Diaochan, Artful Beauty</em> self-target and sole-creature
+tests in <code>managym/cards/tests/cards/ptk.rs</code>, three engine-level regression tests in
+<code>managym/src/flow/target_authority_tests.rs</code>, and a reusable QA recipe in
+<code>.lf/qa/engine.md</code>. One deferred finding (generic <code>TargetClause</code> text omitting
+<code>"another"</code> in <code>managym/src/agent/ability_description.rs</code>) was filed in wave
+<code>engine</code> as Task <code>0b8f4b</code> (saved locally, pending Linear sync); the remaining
+speculative/pre-existing notes are dropped below.</p>
 
-<h2>1. What changes</h2>
+<h2>1. What changes for the person</h2>
 
-<p><em>Valakut, the Molten Pinnacle</em>'s triggered ability has an <strong>intervening &ldquo;if&rdquo; clause</strong>
-(CR 603.4 &mdash; checked once when the trigger would go on the stack, and checked again when it resolves):
-<em>&ldquo;Whenever a Mountain you control enters, if you control at least five other Mountains, you may have this land
-deal 3 damage to any target.&rdquo;</em></p>
+<p>Nothing in gameplay or card definitions shifts on this branch relative to <code>main</code>
+(<code>6819b1f63e</code>); instead, the Comprehensive Rules behavior for activated abilities targeting
+their own source (CR 115, 602.2b, 608.2b, 115.7) is now documented for card authors and pinned by
+regression tests so it cannot silently regress:</p>
 
 <ul>
-  <li><strong>Counts five other Mountains, not six total.</strong> Previously,
-  <a href="managym/cards/src/zen.rs">managym/cards/src/zen.rs</a> encoded the condition as at least 6 controlled
-  Mountains. If a sixth Mountain entered and left the battlefield before the trigger resolved, only 5 Mountains remained
-  and the trigger fizzled. It now uses <code>Except::Triggering</code> (an existing selector exclusion that skips only
-  the exact entering permanent) with threshold <code>&gt;= 5</code>. Because a departed permanent's
-  <code>PermanentId</code> is no longer on the battlefield (and any re-entered copy is a new object under CR 400.7),
-  five remaining Mountains still satisfy the condition and Valakut deals 3 damage; if one of the <em>other</em> five
-  leaves instead, four others remain and the trigger does nothing.</li>
-  <li><strong>Trigger subject widened to Oracle wording.</strong> The trigger subject moves from
-  <code>TriggerSubject::another_you_control</code> to <code>TriggerSubject::you_control</code>, matching Oracle text,
-  <em>Roiling Canopy</em> (<a href="managym/cards/src/fra.rs">managym/cards/src/fra.rs</a>), XMage, and Forge. This has
-  no reachable difference in today's catalog (see Outside findings).</li>
-  <li><strong>Response-target unfolding.</strong> Because the trigger's <code>context</code> (the entering permanent's
-  identity carried on the pending/stacked trigger) is now read by the condition, the engine's
-  <strong>interchangeability</strong> folder (<a href="managym/src/flow/interchangeable.rs">interchangeable.rs</a>, which
-  collapses identical game objects into one choice) keeps the entering Mountain distinct from the other five Mountains
-  while the trigger is on the stack, so a player can specifically remove or bounce the entering Mountain vs another one.</li>
-  <li><strong>Catalog digest &amp; receipts.</strong> Editing <code>zen.rs</code> moves
-  <code>default_content_pack().content_digest()</code> (the catalog fingerprint included in match-state hash v42), so
-  five Academy opening fixtures and the active conformance receipt trio were updated to
-  <code>valakut-other-mountains</code> while prior receipts stay frozen.</li>
+  <li><strong>Card authors</strong> have the exact contract under <em>Targets</em> in
+  <code>docs/engine.md</code>: an activated ability's <code>TargetClause</code> admits its own source
+  whenever the source matches <code>TargetSpec</code> (the target filter for types, zones, and
+  controllers) and <code>TargetRequirement.another</code> is <code>false</code> (the default); use
+  <code>TargetRequirement::another(spec)</code> or <code>Effect::another_target</code> when rules text
+  says <code>"another target"</code> or <code>"other target"</code>.</li>
+  <li><strong>Engine &amp; rules regression coverage</strong> now proves both polarities
+  (<code>another: false</code> vs <code>another: true</code>) across priority availability, target offers,
+  illegal-choice rejection, resolution, stack retargeting (CR 115.7), graveyard activations, and
+  independent multi-clause self-targeting (CR 115.3 on <em>Diaochan, Artful Beauty</em>).</li>
 </ul>
 
-<p><strong>Try it</strong> (runs all 6 Valakut card tests including the formerly ignored repro, inverse departure,
-simultaneous-entry partial departure, and <em>Energybending</em> witnesses):</p>
-<pre><code data-no-check>CARGO_BUILD_JOBS=2 cargo nextest run --profile ci --ignore-default-filter --test-threads 2 \
-  --manifest-path managym/Cargo.toml -p managym-cards --test s_z -E 'test(zen::valakut_)'</code></pre>
+<p><strong>Try it locally (debug nextest, one line):</strong></p>
 
-<p><strong>Real QA output</strong> (from <a href=".lf/scratch/qa.page.html">QA</a>: hero controls Valakut + N other
-Mountains, plays a Mountain, targets opponent, and optionally activates <em>Goblin Firebomb</em> while the trigger is on
-the stack):</p>
+<pre><code>CARGO_BUILD_JOBS=2 cargo nextest run --manifest-path managym/Cargo.toml --profile ci --ignore-default-filter --test n_r -E 'test(diaochan)' --test-threads 2 &amp;&amp; CARGO_BUILD_JOBS=2 cargo nextest run --manifest-path managym/Cargo.toml --profile ci --ignore-default-filter -p managym-engine --lib -E 'test(activated_ability_source_targeting)' --test-threads 2</code></pre>
 
-<table>
-  <thead>
-    <tr><th>Board</th><th>Firebomb destroys</th><th>Base: opp life</th><th>Branch: opp life</th><th>Effect</th></tr>
-  </thead>
-  <tbody>
-    <tr><td>5 others</td><td><strong>the entering Mountain</strong></td><td>20 (fizzled)</td><td><strong>17</strong></td><td><strong>Fixed:</strong> five others remain; Firebomb target list now unfolds <code>[Valakut, Mountain, Firebomb, entering Mountain]</code></td></tr>
-    <tr><td>5 others</td><td>another Mountain</td><td>20</td><td>20 (no &ldquo;you may&rdquo; prompt)</td><td>Four others remain; intervening-if fails on resolution</td></tr>
-    <tr><td>6 others</td><td>either Mountain</td><td>17</td><td>17</td><td>Unchanged</td></tr>
-  </tbody>
-</table>
+<p><strong>Live debug-wheel QA output (<code>.lf/scratch/source_targeting.py</code> and
+<code>.lf/scratch/random_games.py</code>):</strong> with native trivial-decision skipping
+(<code>skip_trivial</code>, which auto-takes any 1-action decision) on, a lone <em>Diaochan, Artful
+Beauty</em> destroys herself while a lone <em>Goblin Smuggler</em> (<code>another: true</code>) offers
+only Pass; alongside two <em>Gray Ogres</em>, both players are offered Diaochan while Smuggler never
+offers itself. Across 60 biased random games (Diaochan &times;10, Smuggler &times;14, Ogre &times;14,
+Mountain &times;22 per seat), all 60 completed cleanly with 5,068 target choices offering Diaochan and
+1,334 random picks choosing her.</p>
 
-<p>Updated player-facing stack text (QA):</p>
-<pre><code data-no-check>Valakut, the Molten Pinnacle — When a Mountain permanent you control enters the battlefield,
-if the number of other Mountain permanents you control is at least 5: Choose 1–1 target any target
-for this clause: You may pay {0}. If paid: Deal 3 damage to target any target. Otherwise: Do nothing
-— event: Mountain (object 89)</code></pre>
+<pre>### Diaochan, Artful Beauty: hero extra [], villain extra []
+before: hero creatures ['Diaochan, Artful Beauty']; villain []
+priority offers 2; activations 1
+no ChooseTarget shown (single legal target each: skipped as trivial)
+after resolution: hero creatures []; villain []
 
-<h3>Engine Budget &amp; hot-path performance diagnosis</h3>
+### Diaochan, Artful Beauty: hero extra ['Gray Ogre'], villain extra ['Gray Ogre']
+hero offered [['own Diaochan, Artful Beauty'], ['own Gray Ogre'], ['opp Gray Ogre']] -&gt; picks ['own Gray Ogre']
+villain offered [['own Diaochan, Artful Beauty'], ['own Gray Ogre'], ['opp Gray Ogre']] -&gt; picks ['own Diaochan, Artful Beauty']
+after resolution: hero creatures []; villain ['Gray Ogre']
 
-<p>Because the diff touches <code>managym/</code>, CI ran paired release <strong>Engine Budget</strong> benchmarks
-(<a href="https://github.com/loopflowstudio/manabot/actions/runs/47523218864/job/145683962186">PR #782 run 47523218864</a>,
-candidate <code>85bc791c2c</code> vs reference <code>142f2748d</code>, ABBA 2-sample median, tolerance 10%):
-<strong>PASS</strong>, with all four deterministic digests identical (<strong>zero trajectory shift</strong>). Comparing
-against our exact merge-base on <code>main</code>
-(<a href="https://github.com/loopflowstudio/manabot/actions/runs/47521577125/job/145678943126">run 47521577125</a>,
-<code>6819b1f63e</code> &mdash; identical runner class: GitHub-hosted <code>ubuntu-24.04</code>, Intel Xeon 6975P-C 4 vCPU)
-separates MTG-768 from inherited <code>main</code> drift:</p>
+### Goblin Smuggler: hero extra [], villain extra []
+priority offers 1; activations 0
 
-<table>
-  <thead>
-    <tr><th>Metric</th><th>Ref <code>142f2748d</code> &rarr; <code>main</code> <code>6819b1f63e</code></th><th>Ref <code>142f2748d</code> &rarr; PR #782 <code>85bc791c2c</code></th><th>Implied MTG-768 vs <code>main</code></th><th>Digest</th></tr>
-  </thead>
-  <tbody>
-    <tr><td><code>bench_steps</code> throughput (512 games, 115,897 steps)</td><td>29,926.8 &rarr; 28,937.2/s (&minus;3.31%)</td><td>30,159.1 &rarr; 29,243.3/s (&minus;3.04%)</td><td><strong>+0.27 pp</strong> (noise)</td><td><code data-no-check>3012881727928954212</code> (match)</td></tr>
-    <tr><td><code>bench_search</code> total (seeds 1&ndash;3)</td><td>72.729 &rarr; 75.673 s (+4.05%)</td><td>72.320 &rarr; 75.895 s (+4.94%)</td><td><strong>+0.89 pp</strong> (noise)</td><td>All 3 match</td></tr>
-    <tr><td><code>bench_search</code> worst reply</td><td>1.723 &rarr; 1.770 s (+2.72%)</td><td>1.713 &rarr; 1.783 s (+4.07%)</td><td><strong>+1.35 pp</strong> (noise)</td><td>All 3 match</td></tr>
-    <tr><td>Per-seed breakdown (PR #782 artifact)</td><td colspan="3">Seed 1: 31.476 &rarr; 32.972 s (+4.75%, worst 1.713 &rarr; 1.783 s, +4.07%) &middot; Seed 2: 18.908 &rarr; 19.856 s (+5.01%, worst 1.022 &rarr; 1.064 s, +4.09%) &middot; Seed 3: 21.936 &rarr; 23.068 s (+5.16%, worst 1.194 &rarr; 1.269 s, +6.30%)</td><td><code data-no-check>16887867...</code>, <code data-no-check>47620827...</code>, <code data-no-check>50160264...</code></td></tr>
-  </tbody>
-</table>
-
-<ul>
-  <li><strong>Attribution:</strong> Virtually all of the &minus;3.04% / +4.94% delta vs reference <code>142f2748d</code>
-  is already present on <code>main</code> at <code>6819b1f63e</code> (&minus;3.31% / +4.05%). The residual +0.89 pp
-  search-total difference sits inside within-runner ABBA sample variance (PR #782's two candidate search samples were
-  76.157 s vs 75.633 s, a 0.69% spread; <code>main</code>'s were 75.407 s vs 75.939 s, a 0.70% spread).</li>
-  <li><strong>Hot-path &amp; allocation impact:</strong> Zero edits to <code>managym/src/</code> or
-  <code>managym/state/</code>. No struct sizes, hot loops, or allocations changed. <em>Valakut, the Molten Pinnacle</em>
-  is not in the curated UR Lessons vs GW Allies benchmark decks, and catalog card count and definition ordering are
-  unchanged.</li>
-</ul>
+### Goblin Smuggler: hero extra ['Gray Ogre'], villain extra ['Gray Ogre']
+hero offered [['own Gray Ogre'], ['opp Gray Ogre']] -&gt; picks ['own Gray Ogre']
+can't be blocked this turn: ['own Gray Ogre']</pre>
 
 <h2>2. How it works</h2>
 
-<p>No engine or <code>managym-state</code> change was required: <code>Except::Triggering</code> already existed and was
-already wired through trigger collection, trigger-time and resolution-time intervening-if evaluation, interchangeability,
-ability descriptions, and learning catalog tokens for <em>Roiling Canopy</em>
-(<a href="managym/cards/src/fra.rs">fra.rs</a>). Valakut adopts the same selector and subject in
-<a href="managym/cards/src/zen.rs">managym/cards/src/zen.rs</a>:</p>
-
-<div class="lf-codeblock" data-path="managym/cards/src/zen.rs"><div class="lf-codeblock-header"><span class="lf-codeblock-path">managym/cards/src/zen.rs:202-230</span><button type="button" class="lf-btn-quiet" data-notes-toggle>Hide line notes</button></div><div class="lf-codeblock-scroll"><table class="lf-code-table"><tbody>
-<tr class="lf-hunk"><td colspan="4">@@ -201,6 +201,14 @@ fn bloodchief_ascension() -&gt; CardDefinition {</td></tr>
-<tr class="lf-ctx lf-code-row" data-old-line="202" data-line="202"><td class="lf-ln lf-ln-old">202</td><td class="lf-ln lf-ln-new">202</td><td class="lf-sign"> </td><td>fn valakut_the_molten_pinnacle() -&gt; CardDefinition {</td></tr>
-<tr class="lf-ctx lf-code-row" data-old-line="203" data-line="203"><td class="lf-ln lf-ln-old">203</td><td class="lf-ln lf-ln-new">203</td><td class="lf-sign"> </td><td>    let text_box = &quot;This land enters tapped.\nWhenever a Mountain you control enters, if you control at least five other Mountains, you may have this land deal 3 damage to any target.\n{T}: Add {R}.&quot;;</td></tr>
-<tr class="lf-add lf-code-row" data-line="204"><td class="lf-ln lf-ln-old"></td><td class="lf-ln lf-ln-new">204</td><td class="lf-sign">+</td><td>    let mountain = CardPredicate::subtype(&quot;Mountain&quot;);</td></tr>
-<tr class="lf-add lf-code-row" data-line="205"><td class="lf-ln lf-ln-old"></td><td class="lf-ln lf-ln-new">205</td><td class="lf-sign">+</td><td>    let other_mountains = ObjectSelector::Each {</td></tr>
-<tr class="lf-add lf-code-row" data-line="206"><td class="lf-ln lf-ln-old"></td><td class="lf-ln lf-ln-new">206</td><td class="lf-sign">+</td><td>        of: Scope::controlled_by(Actor::You),</td></tr>
-<tr class="lf-add lf-code-row" data-line="207"><td class="lf-ln lf-ln-old"></td><td class="lf-ln lf-ln-new">207</td><td class="lf-sign">+</td><td>        predicate: mountain.clone(),</td></tr>
-<tr class="lf-add lf-code-row" data-line="208"><td class="lf-ln lf-ln-old"></td><td class="lf-ln lf-ln-new">208</td><td class="lf-sign">+</td><td>        except: Some(Except::Triggering),</td></tr>
-<tr class="lf-line-note" data-notes><td colspan="4">Reuses existing <code>Except::Triggering</code>. At trigger time (<code>frame.is_none()</code>), <code>GameValueEnv::visit_selector</code> excludes the entering permanent; on resolution, <code>excluded_objects</code> resolves <code>frame.context</code> through <code>permanent_object</code>, which returns <code>None</code> once that permanent has left the battlefield.</td></tr>
-<tr class="lf-add lf-code-row" data-line="209"><td class="lf-ln lf-ln-old"></td><td class="lf-ln lf-ln-new">209</td><td class="lf-sign">+</td><td>        max_mana_value: None,</td></tr>
-<tr class="lf-add lf-code-row" data-line="210"><td class="lf-ln lf-ln-old"></td><td class="lf-ln lf-ln-new">210</td><td class="lf-sign">+</td><td>        exact_mana_value: None,</td></tr>
-<tr class="lf-add lf-code-row" data-line="211"><td class="lf-ln lf-ln-old"></td><td class="lf-ln lf-ln-new">211</td><td class="lf-sign">+</td><td>    };</td></tr>
-<tr class="lf-ctx lf-code-row" data-old-line="204" data-line="212"><td class="lf-ln lf-ln-old">204</td><td class="lf-ln lf-ln-new">212</td><td class="lf-sign"> </td><td>    CardDefinition {</td></tr>
-<tr class="lf-ctx lf-code-row" data-old-line="205" data-line="213"><td class="lf-ln lf-ln-old">205</td><td class="lf-ln lf-ln-new">213</td><td class="lf-sign"> </td><td>        key: &quot;zen.valakut_the_molten_pinnacle&quot;,</td></tr>
-<tr class="lf-ctx lf-code-row" data-old-line="206" data-line="214"><td class="lf-ln lf-ln-old">206</td><td class="lf-ln lf-ln-new">214</td><td class="lf-sign"> </td><td>        scryfall_id: &quot;37bce60d-2cb0-4772-9f5c-122a7ed426a0&quot;,</td></tr>
-<tr class="lf-hunk"><td colspan="4">@@ -212,15 +220,9 @@ fn valakut_the_molten_pinnacle() -&gt; CardDefinition {</td></tr>
-<tr class="lf-ctx lf-code-row" data-old-line="212" data-line="220"><td class="lf-ln lf-ln-old">212</td><td class="lf-ln lf-ln-new">220</td><td class="lf-sign"> </td><td>                mana: Mana::parse(&quot;R&quot;),</td></tr>
-<tr class="lf-ctx lf-code-row" data-old-line="213" data-line="221"><td class="lf-ln lf-ln-old">213</td><td class="lf-ln lf-ln-new">221</td><td class="lf-sign"> </td><td>            }],</td></tr>
-<tr class="lf-ctx lf-code-row" data-old-line="214" data-line="222"><td class="lf-ln lf-ln-old">214</td><td class="lf-ln lf-ln-new">222</td><td class="lf-sign"> </td><td>            abilities: vec![Ability::Triggered {</td></tr>
-<tr class="lf-del lf-code-row" data-old-line="215"><td class="lf-ln lf-ln-old">215</td><td class="lf-ln lf-ln-new"></td><td class="lf-sign">-</td><td>                // The entering Mountain and at least five others.</td></tr>
-<tr class="lf-del lf-code-row" data-old-line="216"><td class="lf-ln lf-ln-old">216</td><td class="lf-ln lf-ln-new"></td><td class="lf-sign">-</td><td>                intervening_if: Some(Condition::at_least(</td></tr>
-<tr class="lf-del lf-code-row" data-old-line="217"><td class="lf-ln lf-ln-old">217</td><td class="lf-ln lf-ln-new"></td><td class="lf-sign">-</td><td>                    ObjectSelector::each_you_control(CardPredicate::subtype(&quot;Mountain&quot;)).count(),</td></tr>
-<tr class="lf-del lf-code-row" data-old-line="218"><td class="lf-ln lf-ln-old">218</td><td class="lf-ln lf-ln-new"></td><td class="lf-sign">-</td><td>                    6,</td></tr>
-<tr class="lf-del lf-code-row" data-old-line="219"><td class="lf-ln lf-ln-old">219</td><td class="lf-ln lf-ln-new"></td><td class="lf-sign">-</td><td>                )),</td></tr>
-<tr class="lf-add lf-code-row" data-line="223"><td class="lf-ln lf-ln-old"></td><td class="lf-ln lf-ln-new">223</td><td class="lf-sign">+</td><td>                intervening_if: Some(Condition::at_least(other_mountains.count(), 5)),</td></tr>
-<tr class="lf-ctx lf-code-row" data-old-line="220" data-line="224"><td class="lf-ln lf-ln-old">220</td><td class="lf-ln lf-ln-new">224</td><td class="lf-sign"> </td><td>                condition: TriggerCondition::EntersTheBattlefield {</td></tr>
-<tr class="lf-del lf-code-row" data-old-line="221"><td class="lf-ln lf-ln-old">221</td><td class="lf-ln lf-ln-new"></td><td class="lf-sign">-</td><td>                    subject: TriggerSubject::another_you_control(CardPredicate::subtype(</td></tr>
-<tr class="lf-del lf-code-row" data-old-line="222"><td class="lf-ln lf-ln-old">222</td><td class="lf-ln lf-ln-new"></td><td class="lf-sign">-</td><td>                        &quot;Mountain&quot;,</td></tr>
-<tr class="lf-del lf-code-row" data-old-line="223"><td class="lf-ln lf-ln-old">223</td><td class="lf-ln lf-ln-new"></td><td class="lf-sign">-</td><td>                    )),</td></tr>
-<tr class="lf-add lf-code-row" data-line="225"><td class="lf-ln lf-ln-old"></td><td class="lf-ln lf-ln-new">225</td><td class="lf-sign">+</td><td>                    subject: TriggerSubject::you_control(mountain),</td></tr>
-<tr class="lf-line-note" data-notes><td colspan="4">Widened from <code>another_you_control</code> to <code>you_control</code> to match Oracle text, <em>Roiling Canopy</em>, XMage, and Forge.</td></tr>
-<tr class="lf-ctx lf-code-row" data-old-line="224" data-line="226"><td class="lf-ln lf-ln-old">224</td><td class="lf-ln lf-ln-new">226</td><td class="lf-sign"> </td><td>                },</td></tr>
-<tr class="lf-ctx lf-code-row" data-old-line="225" data-line="227"><td class="lf-ln lf-ln-old">225</td><td class="lf-ln lf-ln-new">227</td><td class="lf-sign"> </td><td>                effects: vec![Effect::TargetClause {</td></tr>
-<tr class="lf-ctx lf-code-row" data-old-line="226" data-line="228"><td class="lf-ln lf-ln-old">226</td><td class="lf-ln lf-ln-new">228</td><td class="lf-sign"> </td><td>                    requirement: TargetRequirement::one(TargetSpec::any_target()),</td></tr>
-</tbody></table></div></div>
-
-<p>The existing engine path this card relies on (unchanged):</p>
-<div class="lf-codeblock" data-path="managym/src/flow/resolution.rs"><div class="lf-codeblock-header"><span class="lf-codeblock-path">managym/src/flow/resolution.rs:4722-4728</span></div><div class="lf-codeblock-scroll"><table class="lf-code-table"><tbody>
-<tr class="lf-code-row" data-line="4722"><td class="lf-ln lf-ln-single">4722</td><td>        };</td></tr>
-<tr class="lf-code-row" data-line="4723"><td class="lf-ln lf-ln-single">4723</td><td>        let one = match except {</td></tr>
-<tr class="lf-code-row" data-line="4724"><td class="lf-ln lf-ln-single">4724</td><td>            Some(Except::This) =&gt; frame.source_ref(),</td></tr>
-<tr class="lf-code-row" data-line="4725"><td class="lf-ln lf-ln-single">4725</td><td>            Some(Except::Triggering) =&gt; frame.context.and_then(|target| self.target_object(target)),</td></tr>
-<tr class="lf-code-row" data-line="4726"><td class="lf-ln lf-ln-single">4726</td><td>            Some(Except::Target) =&gt; self</td></tr>
-<tr class="lf-code-row" data-line="4727"><td class="lf-ln lf-ln-single">4727</td><td>                .present_primary_target(frame)</td></tr>
-<tr class="lf-code-row" data-line="4728"><td class="lf-ln lf-ln-single">4728</td><td>                .and_then(|target| self.target_object(target)),</td></tr>
-</tbody></table></div></div>
-<div class="lf-codeblock" data-path="managym/cards/src/fra.rs"><div class="lf-codeblock-header"><span class="lf-codeblock-path">managym/cards/src/fra.rs:6364-6392</span></div><div class="lf-codeblock-scroll"><table class="lf-code-table"><tbody>
-<tr class="lf-code-row" data-line="6364"><td class="lf-ln lf-ln-single">6364</td><td>fn roiling_canopy() -&gt; CardDefinition {</td></tr>
-<tr class="lf-code-row" data-line="6365"><td class="lf-ln lf-ln-single">6365</td><td>    let text_box = &quot;This land enters tapped.\nWhenever a Forest you control enters, if you control at least five other Forests, target creature you control gets +3/+3 until end of turn.\n{T}: Add {G}.&quot;;</td></tr>
-<tr class="lf-code-row" data-line="6366"><td class="lf-ln lf-ln-single">6366</td><td>    let forest = CardPredicate::subtype(&quot;Forest&quot;);</td></tr>
-<tr class="lf-code-row" data-line="6367"><td class="lf-ln lf-ln-single">6367</td><td>    let other_forests = ObjectSelector::Each {</td></tr>
-<tr class="lf-code-row" data-line="6368"><td class="lf-ln lf-ln-single">6368</td><td>        of: Scope::controlled_by(Actor::You),</td></tr>
-<tr class="lf-code-row" data-line="6369"><td class="lf-ln lf-ln-single">6369</td><td>        predicate: forest.clone(),</td></tr>
-<tr class="lf-code-row" data-line="6370"><td class="lf-ln lf-ln-single">6370</td><td>        except: Some(Except::Triggering),</td></tr>
-<tr class="lf-code-row" data-line="6371"><td class="lf-ln lf-ln-single">6371</td><td>        max_mana_value: None,</td></tr>
-<tr class="lf-code-row" data-line="6372"><td class="lf-ln lf-ln-single">6372</td><td>        exact_mana_value: None,</td></tr>
-<tr class="lf-code-row" data-line="6373"><td class="lf-ln lf-ln-single">6373</td><td>    };</td></tr>
-<tr class="lf-code-row" data-line="6374"><td class="lf-ln lf-ln-single">6374</td><td>    CardDefinition {</td></tr>
-<tr class="lf-code-row" data-line="6375"><td class="lf-ln lf-ln-single">6375</td><td>        key: &quot;fra.roiling_canopy&quot;,</td></tr>
-<tr class="lf-code-row" data-line="6376"><td class="lf-ln lf-ln-single">6376</td><td>        scryfall_id: &quot;db61361b-bd12-453e-abc2-bbe09b66e3d9&quot;,</td></tr>
-<tr class="lf-code-row" data-line="6377"><td class="lf-ln lf-ln-single">6377</td><td>        printed: PrintedCharacteristics {</td></tr>
-<tr class="lf-code-row" data-line="6378"><td class="lf-ln lf-ln-single">6378</td><td>            name: &quot;Roiling Canopy&quot;.into(),</td></tr>
-<tr class="lf-code-row" data-line="6379"><td class="lf-ln lf-ln-single">6379</td><td>            types: CardTypes::new([CardType::Land]),</td></tr>
-<tr class="lf-code-row" data-line="6380"><td class="lf-ln lf-ln-single">6380</td><td>            replacement_effects: vec![ReplacementEffect::EntersTapped],</td></tr>
-<tr class="lf-code-row" data-line="6381"><td class="lf-ln lf-ln-single">6381</td><td>            mana_abilities: vec![ManaAbility {</td></tr>
-<tr class="lf-code-row" data-line="6382"><td class="lf-ln lf-ln-single">6382</td><td>                mana: Mana::parse(&quot;G&quot;),</td></tr>
-<tr class="lf-code-row" data-line="6383"><td class="lf-ln lf-ln-single">6383</td><td>            }],</td></tr>
-<tr class="lf-code-row" data-line="6384"><td class="lf-ln lf-ln-single">6384</td><td>            text_box: text_box.into(),</td></tr>
-<tr class="lf-code-row" data-line="6385"><td class="lf-ln lf-ln-single">6385</td><td>            abilities: vec![Ability::Triggered {</td></tr>
-<tr class="lf-code-row" data-line="6386"><td class="lf-ln lf-ln-single">6386</td><td>                condition: TriggerCondition::EntersTheBattlefield {</td></tr>
-<tr class="lf-code-row" data-line="6387"><td class="lf-ln lf-ln-single">6387</td><td>                    subject: TriggerSubject::you_control(forest),</td></tr>
-<tr class="lf-code-row" data-line="6388"><td class="lf-ln lf-ln-single">6388</td><td>                },</td></tr>
-<tr class="lf-code-row" data-line="6389"><td class="lf-ln lf-ln-single">6389</td><td>                intervening_if: Some(Condition::compare(other_forests.count(), CompareOp::Ge, 5)),</td></tr>
-<tr class="lf-code-row" data-line="6390"><td class="lf-ln lf-ln-single">6390</td><td>                effects: vec![Effect::until_end_of_turn(</td></tr>
-<tr class="lf-code-row" data-line="6391"><td class="lf-ln lf-ln-single">6391</td><td>                    ObjectSelector::Target(TargetSpec::creature_you_control()),</td></tr>
-<tr class="lf-code-row" data-line="6392"><td class="lf-ln lf-ln-single">6392</td><td>                    Modification::pump(3, 3),</td></tr>
-</tbody></table></div></div>
-
-<p><strong>Directed witnesses</strong> in <a href="managym/cards/tests/cards/zen.rs">managym/cards/tests/cards/zen.rs</a>
-un-ignore the upstream XMage repro (<code>ValakutTheMoltenPinnacleTest::enteringMountainLeavesBeforeResolution</code>,
-already mapped in <a href="managym/tests/fixtures/external_scenarios.jsonl">external_scenarios.jsonl</a> line 204) and
-add three guards: the inverse departure (one of the other five leaves &rarr; no damage), simultaneous entry with partial
-departure (<em>Splendid Reclamation</em> returns 6 Mountains, 1 returns to hand &rarr; only the departed Mountain's trigger
-still sees 5 others and deals 3), and Valakut counting itself as a Mountain via <em>Energybending</em>:</p>
-
-<div class="lf-codeblock" data-path="managym/cards/tests/cards/zen.rs"><div class="lf-codeblock-header"><span class="lf-codeblock-path">managym/cards/tests/cards/zen.rs:247-334</span><button type="button" class="lf-btn-quiet" data-notes-toggle>Hide line notes</button></div><div class="lf-codeblock-scroll"><table class="lf-code-table"><tbody>
-<tr class="lf-hunk"><td colspan="4">@@ -237,15 +241,97 @@ fn valakut_resolves_after_the_entering_mountain_leaves() {</td></tr>
-<tr class="lf-add lf-code-row" data-line="247"><td class="lf-ln lf-ln-old"></td><td class="lf-ln lf-ln-new">247</td><td class="lf-sign">+</td><td>/// The intervening &quot;if&quot; counts Mountains other than the one that entered, so</td></tr>
-<tr class="lf-add lf-code-row" data-line="248"><td class="lf-ln lf-ln-old"></td><td class="lf-ln lf-ln-new">248</td><td class="lf-sign">+</td><td>/// it still holds on resolution after that Mountain has left the battlefield.</td></tr>
-<tr class="lf-add lf-code-row" data-line="249"><td class="lf-ln lf-ln-old"></td><td class="lf-ln lf-ln-new">249</td><td class="lf-sign">+</td><td>#[test]</td></tr>
-<tr class="lf-add lf-code-row" data-line="250"><td class="lf-ln lf-ln-old"></td><td class="lf-ln lf-ln-new">250</td><td class="lf-sign">+</td><td>fn valakut_resolves_after_the_entering_mountain_leaves() {</td></tr>
-<tr class="lf-line-note" data-notes><td colspan="4">Formerly <code>#[ignore = "MTG-768: ..."]</code>; satisfies ledger row <code>enteringMountainLeavesBeforeResolution</code>.</td></tr>
-<tr class="lf-add lf-code-row" data-line="251"><td class="lf-ln lf-ln-old"></td><td class="lf-ln lf-ln-new">251</td><td class="lf-sign">+</td><td>    let (mut s, entering, _) = valakut_trigger_waiting();</td></tr>
-<tr class="lf-add lf-code-row" data-line="252"><td class="lf-ln lf-ln-old"></td><td class="lf-ln lf-ln-new">252</td><td class="lf-sign">+</td><td>    let entering = move_card(&amp;mut s, entering, ZoneType::Hand);</td></tr>
-<tr class="lf-ctx lf-code-row" data-old-line="241" data-line="253"><td class="lf-ln lf-ln-old">241</td><td class="lf-ln lf-ln-new">253</td><td class="lf-sign"> </td><td>    settle_valakut(&amp;mut s);</td></tr>
-<tr class="lf-ctx lf-code-row" data-old-line="242" data-line="254"><td class="lf-ln lf-ln-old">242</td><td class="lf-ln lf-ln-new">254</td><td class="lf-sign"> </td><td>    assert_eq!(</td></tr>
-<tr class="lf-add lf-code-row" data-line="255"><td class="lf-ln lf-ln-old"></td><td class="lf-ln lf-ln-new">255</td><td class="lf-sign">+</td><td>        crate::support::inspect::zone_of(&amp;s, entering),</td></tr>
-<tr class="lf-ctx lf-code-row" data-old-line="244" data-line="256"><td class="lf-ln lf-ln-old">244</td><td class="lf-ln lf-ln-new">256</td><td class="lf-sign"> </td><td>        Some(ZoneType::Hand)</td></tr>
-<tr class="lf-ctx lf-code-row" data-old-line="245" data-line="257"><td class="lf-ln lf-ln-old">245</td><td class="lf-ln lf-ln-new">257</td><td class="lf-sign"> </td><td>    );</td></tr>
-<tr class="lf-ctx lf-code-row" data-old-line="246" data-line="258"><td class="lf-ln lf-ln-old">246</td><td class="lf-ln lf-ln-new">258</td><td class="lf-sign"> </td><td>    s.assert_life(1, 17);</td></tr>
-<tr class="lf-ctx lf-code-row" data-old-line="247" data-line="259"><td class="lf-ln lf-ln-old">247</td><td class="lf-ln lf-ln-new">259</td><td class="lf-sign"> </td><td>}</td></tr>
-<tr class="lf-ctx lf-code-row" data-old-line="248" data-line="260"><td class="lf-ln lf-ln-old">248</td><td class="lf-ln lf-ln-new">260</td><td class="lf-sign"> </td><td></td></tr>
-<tr class="lf-add lf-code-row" data-line="261"><td class="lf-ln lf-ln-old"></td><td class="lf-ln lf-ln-new">261</td><td class="lf-sign">+</td><td>/// The intervening &quot;if&quot; is checked again on resolution: when one of the five</td></tr>
-<tr class="lf-add lf-code-row" data-line="262"><td class="lf-ln lf-ln-old"></td><td class="lf-ln lf-ln-new">262</td><td class="lf-sign">+</td><td>/// other Mountains leaves, four others remain and the trigger does nothing.</td></tr>
-<tr class="lf-add lf-code-row" data-line="263"><td class="lf-ln lf-ln-old"></td><td class="lf-ln lf-ln-new">263</td><td class="lf-sign">+</td><td>#[test]</td></tr>
-<tr class="lf-add lf-code-row" data-line="264"><td class="lf-ln lf-ln-old"></td><td class="lf-ln lf-ln-new">264</td><td class="lf-sign">+</td><td>fn valakut_does_nothing_after_another_mountain_leaves() {</td></tr>
-<tr class="lf-add lf-code-row" data-line="265"><td class="lf-ln lf-ln-old"></td><td class="lf-ln lf-ln-new">265</td><td class="lf-sign">+</td><td>    let (mut s, _, others) = valakut_trigger_waiting();</td></tr>
-<tr class="lf-add lf-code-row" data-line="266"><td class="lf-ln lf-ln-old"></td><td class="lf-ln lf-ln-new">266</td><td class="lf-sign">+</td><td>    move_card(&amp;mut s, others[0], ZoneType::Hand);</td></tr>
-<tr class="lf-add lf-code-row" data-line="267"><td class="lf-ln lf-ln-old"></td><td class="lf-ln lf-ln-new">267</td><td class="lf-sign">+</td><td>    settle_valakut(&amp;mut s);</td></tr>
-<tr class="lf-add lf-code-row" data-line="268"><td class="lf-ln lf-ln-old"></td><td class="lf-ln lf-ln-new">268</td><td class="lf-sign">+</td><td>    assert_eq!(s.battlefield_permanents_named(0, &quot;Mountain&quot;).len(), 5);</td></tr>
-<tr class="lf-add lf-code-row" data-line="269"><td class="lf-ln lf-ln-old"></td><td class="lf-ln lf-ln-new">269</td><td class="lf-sign">+</td><td>    s.assert_life(1, 20);</td></tr>
-<tr class="lf-add lf-code-row" data-line="270"><td class="lf-ln lf-ln-old"></td><td class="lf-ln lf-ln-new">270</td><td class="lf-sign">+</td><td>}</td></tr>
-<tr class="lf-add lf-code-row" data-line="271"><td class="lf-ln lf-ln-old"></td><td class="lf-ln lf-ln-new">271</td><td class="lf-sign">+</td><td></td></tr>
-<tr class="lf-add lf-code-row" data-line="272"><td class="lf-ln lf-ln-old"></td><td class="lf-ln lf-ln-new">272</td><td class="lf-sign">+</td><td>/// Six Mountains enter together and one returns to hand before the triggers</td></tr>
-<tr class="lf-add lf-code-row" data-line="273"><td class="lf-ln lf-ln-old"></td><td class="lf-ln lf-ln-new">273</td><td class="lf-sign">+</td><td>/// resolve. Only the departed Mountain&#39;s trigger still sees five others; each</td></tr>
-<tr class="lf-add lf-code-row" data-line="274"><td class="lf-ln lf-ln-old"></td><td class="lf-ln lf-ln-new">274</td><td class="lf-sign">+</td><td>/// remaining trigger excludes its own Mountain and sees four.</td></tr>
-<tr class="lf-add lf-code-row" data-line="275"><td class="lf-ln lf-ln-old"></td><td class="lf-ln lf-ln-new">275</td><td class="lf-sign">+</td><td>#[test]</td></tr>
-<tr class="lf-add lf-code-row" data-line="276"><td class="lf-ln lf-ln-old"></td><td class="lf-ln lf-ln-new">276</td><td class="lf-sign">+</td><td>fn valakut_counts_five_others_for_only_the_departed_mountain() {</td></tr>
-<tr class="lf-line-note" data-notes><td colspan="4">Verifies each of the six simultaneous triggers binds its own <code>PermanentId</code> context: removing one Mountain leaves 5 others for that trigger alone and 4 for the remaining five.</td></tr>
-<tr class="lf-add lf-code-row" data-line="277"><td class="lf-ln lf-ln-old"></td><td class="lf-ln lf-ln-new">277</td><td class="lf-sign">+</td><td>    use crate::support::{game::plant_in_graveyard, play::cast};</td></tr>
-<tr class="lf-add lf-code-row" data-line="278"><td class="lf-ln lf-ln-old"></td><td class="lf-ln lf-ln-new">278</td><td class="lf-sign">+</td><td>    use managym::state::game_object::Target;</td></tr>
-<tr class="lf-add lf-code-row" data-line="279"><td class="lf-ln lf-ln-old"></td><td class="lf-ln lf-ln-new">279</td><td class="lf-sign">+</td><td>    let valakut = &quot;Valakut, the Molten Pinnacle&quot;;</td></tr>
-<tr class="lf-add lf-code-row" data-line="280"><td class="lf-ln lf-ln-old"></td><td class="lf-ln lf-ln-new">280</td><td class="lf-sign">+</td><td>    let mut s = five_color_setup(&amp;[valakut, &quot;Splendid Reclamation&quot;]);</td></tr>
-<tr class="lf-add lf-code-row" data-line="281"><td class="lf-ln lf-ln-old"></td><td class="lf-ln lf-ln-new">281</td><td class="lf-sign">+</td><td>    for _ in 0..6 {</td></tr>
-<tr class="lf-add lf-code-row" data-line="282"><td class="lf-ln lf-ln-old"></td><td class="lf-ln lf-ln-new">282</td><td class="lf-sign">+</td><td>        plant_in_graveyard(&amp;mut s, 0, &quot;Mountain&quot;);</td></tr>
-<tr class="lf-add lf-code-row" data-line="283"><td class="lf-ln lf-ln-old"></td><td class="lf-ln lf-ln-new">283</td><td class="lf-sign">+</td><td>    }</td></tr>
-<tr class="lf-add lf-code-row" data-line="284"><td class="lf-ln lf-ln-old"></td><td class="lf-ln lf-ln-new">284</td><td class="lf-sign">+</td><td>    s.force_permanent_on_battlefield(0, valakut);</td></tr>
-<tr class="lf-add lf-code-row" data-line="285"><td class="lf-ln lf-ln-old"></td><td class="lf-ln lf-ln-new">285</td><td class="lf-sign">+</td><td>    cast(&amp;mut s, &quot;Splendid Reclamation&quot;);</td></tr>
-<tr class="lf-add lf-code-row" data-line="286"><td class="lf-ln lf-ln-old"></td><td class="lf-ln lf-ln-new">286</td><td class="lf-sign">+</td><td>    spend_colorless(&amp;mut s);</td></tr>
-<tr class="lf-add lf-code-row" data-line="287"><td class="lf-ln lf-ln-old"></td><td class="lf-ln lf-ln-new">287</td><td class="lf-sign">+</td><td>    for _ in 0..80 {</td></tr>
-<tr class="lf-add lf-code-row" data-line="288"><td class="lf-ln lf-ln-old"></td><td class="lf-ln lf-ln-new">288</td><td class="lf-sign">+</td><td>        let space = s.action_space();</td></tr>
-<tr class="lf-add lf-code-row" data-line="289"><td class="lf-ln lf-ln-old"></td><td class="lf-ln lf-ln-new">289</td><td class="lf-sign">+</td><td>        if space</td></tr>
-<tr class="lf-add lf-code-row" data-line="290"><td class="lf-ln lf-ln-old"></td><td class="lf-ln lf-ln-new">290</td><td class="lf-sign">+</td><td>            .actions</td></tr>
-<tr class="lf-add lf-code-row" data-line="291"><td class="lf-ln lf-ln-old"></td><td class="lf-ln lf-ln-new">291</td><td class="lf-sign">+</td><td>            .iter()</td></tr>
-<tr class="lf-add lf-code-row" data-line="292"><td class="lf-ln lf-ln-old"></td><td class="lf-ln lf-ln-new">292</td><td class="lf-sign">+</td><td>            .any(|a| matches!(a, Action::ChooseTarget { .. }))</td></tr>
-<tr class="lf-add lf-code-row" data-line="293"><td class="lf-ln lf-ln-old"></td><td class="lf-ln lf-ln-new">293</td><td class="lf-sign">+</td><td>        {</td></tr>
-<tr class="lf-add lf-code-row" data-line="294"><td class="lf-ln lf-ln-old"></td><td class="lf-ln lf-ln-new">294</td><td class="lf-sign">+</td><td>            assert!(s.choose_target(Target::Player(PlayerId(1))));</td></tr>
-<tr class="lf-add lf-code-row" data-line="295"><td class="lf-ln lf-ln-old"></td><td class="lf-ln lf-ln-new">295</td><td class="lf-sign">+</td><td>        } else if space.kind == ActionSpaceKind::OrderTriggers {</td></tr>
-<tr class="lf-add lf-code-row" data-line="296"><td class="lf-ln lf-ln-old"></td><td class="lf-ln lf-ln-new">296</td><td class="lf-sign">+</td><td>            s.step_action(0);</td></tr>
-<tr class="lf-add lf-code-row" data-line="297"><td class="lf-ln lf-ln-old"></td><td class="lf-ln lf-ln-new">297</td><td class="lf-sign">+</td><td>        } else if s.game().state.stack_objects.len() == 6</td></tr>
-<tr class="lf-add lf-code-row" data-line="298"><td class="lf-ln lf-ln-old"></td><td class="lf-ln lf-ln-new">298</td><td class="lf-sign">+</td><td>            &amp;&amp; s.game().state.pending_triggers.is_empty()</td></tr>
-<tr class="lf-add lf-code-row" data-line="299"><td class="lf-ln lf-ln-old"></td><td class="lf-ln lf-ln-new">299</td><td class="lf-sign">+</td><td>        {</td></tr>
-<tr class="lf-add lf-code-row" data-line="300"><td class="lf-ln lf-ln-old"></td><td class="lf-ln lf-ln-new">300</td><td class="lf-sign">+</td><td>            break;</td></tr>
-<tr class="lf-add lf-code-row" data-line="301"><td class="lf-ln lf-ln-old"></td><td class="lf-ln lf-ln-new">301</td><td class="lf-sign">+</td><td>        } else {</td></tr>
-<tr class="lf-add lf-code-row" data-line="302"><td class="lf-ln lf-ln-old"></td><td class="lf-ln lf-ln-new">302</td><td class="lf-sign">+</td><td>            s.pass_priority();</td></tr>
-<tr class="lf-add lf-code-row" data-line="303"><td class="lf-ln lf-ln-old"></td><td class="lf-ln lf-ln-new">303</td><td class="lf-sign">+</td><td>        }</td></tr>
-<tr class="lf-add lf-code-row" data-line="304"><td class="lf-ln lf-ln-old"></td><td class="lf-ln lf-ln-new">304</td><td class="lf-sign">+</td><td>    }</td></tr>
-<tr class="lf-add lf-code-row" data-line="305"><td class="lf-ln lf-ln-old"></td><td class="lf-ln lf-ln-new">305</td><td class="lf-sign">+</td><td>    assert_eq!(s.game().state.stack_objects.len(), 6);</td></tr>
-<tr class="lf-add lf-code-row" data-line="306"><td class="lf-ln lf-ln-old"></td><td class="lf-ln lf-ln-new">306</td><td class="lf-sign">+</td><td>    let departed = s.battlefield_permanents_named(0, &quot;Mountain&quot;)[0];</td></tr>
-<tr class="lf-add lf-code-row" data-line="307"><td class="lf-ln lf-ln-old"></td><td class="lf-ln lf-ln-new">307</td><td class="lf-sign">+</td><td>    let departed = card_of(&amp;s, departed);</td></tr>
-<tr class="lf-add lf-code-row" data-line="308"><td class="lf-ln lf-ln-old"></td><td class="lf-ln lf-ln-new">308</td><td class="lf-sign">+</td><td>    move_card(&amp;mut s, departed, ZoneType::Hand);</td></tr>
-<tr class="lf-add lf-code-row" data-line="309"><td class="lf-ln lf-ln-old"></td><td class="lf-ln lf-ln-new">309</td><td class="lf-sign">+</td><td>    settle_valakut(&amp;mut s);</td></tr>
-<tr class="lf-add lf-code-row" data-line="310"><td class="lf-ln lf-ln-old"></td><td class="lf-ln lf-ln-new">310</td><td class="lf-sign">+</td><td>    assert_eq!(s.battlefield_permanents_named(0, &quot;Mountain&quot;).len(), 5);</td></tr>
-<tr class="lf-add lf-code-row" data-line="311"><td class="lf-ln lf-ln-old"></td><td class="lf-ln lf-ln-new">311</td><td class="lf-sign">+</td><td>    s.assert_life(1, 17);</td></tr>
-<tr class="lf-add lf-code-row" data-line="312"><td class="lf-ln lf-ln-old"></td><td class="lf-ln lf-ln-new">312</td><td class="lf-sign">+</td><td>}</td></tr>
-<tr class="lf-add lf-code-row" data-line="313"><td class="lf-ln lf-ln-old"></td><td class="lf-ln lf-ln-new">313</td><td class="lf-sign">+</td><td></td></tr>
-<tr class="lf-add lf-code-row" data-line="314"><td class="lf-ln lf-ln-old"></td><td class="lf-ln lf-ln-new">314</td><td class="lf-sign">+</td><td>/// Energybending makes Valakut a Mountain, so with four Mountains beside it a</td></tr>
-<tr class="lf-add lf-code-row" data-line="315"><td class="lf-ln lf-ln-old"></td><td class="lf-ln lf-ln-new">315</td><td class="lf-sign">+</td><td>/// fifth entering sees five others.</td></tr>
-<tr class="lf-add lf-code-row" data-line="316"><td class="lf-ln lf-ln-old"></td><td class="lf-ln lf-ln-new">316</td><td class="lf-sign">+</td><td>#[test]</td></tr>
-<tr class="lf-add lf-code-row" data-line="317"><td class="lf-ln lf-ln-old"></td><td class="lf-ln lf-ln-new">317</td><td class="lf-sign">+</td><td>fn valakut_counts_itself_when_it_is_a_mountain() {</td></tr>
-<tr class="lf-line-note" data-notes><td colspan="4">Uses real TLA card <em>Energybending</em> instead of a synthetic modification (concept-review finding <code>f1</code>).</td></tr>
-<tr class="lf-add lf-code-row" data-line="318"><td class="lf-ln lf-ln-old"></td><td class="lf-ln lf-ln-new">318</td><td class="lf-sign">+</td><td>    use crate::support::{game::five_color_unfunded_setup, play::cast};</td></tr>
-<tr class="lf-add lf-code-row" data-line="319"><td class="lf-ln lf-ln-old"></td><td class="lf-ln lf-ln-new">319</td><td class="lf-sign">+</td><td>    let valakut = &quot;Valakut, the Molten Pinnacle&quot;;</td></tr>
-<tr class="lf-add lf-code-row" data-line="320"><td class="lf-ln lf-ln-old"></td><td class="lf-ln lf-ln-new">320</td><td class="lf-sign">+</td><td>    let mut s = five_color_unfunded_setup(&amp;[valakut, &quot;Energybending&quot;]);</td></tr>
-<tr class="lf-add lf-code-row" data-line="321"><td class="lf-ln lf-ln-old"></td><td class="lf-ln lf-ln-new">321</td><td class="lf-sign">+</td><td>    s.force_permanent_on_battlefield(0, valakut);</td></tr>
-<tr class="lf-add lf-code-row" data-line="322"><td class="lf-ln lf-ln-old"></td><td class="lf-ln lf-ln-new">322</td><td class="lf-sign">+</td><td>    for _ in 0..4 {</td></tr>
-<tr class="lf-add lf-code-row" data-line="323"><td class="lf-ln lf-ln-old"></td><td class="lf-ln lf-ln-new">323</td><td class="lf-sign">+</td><td>        s.force_permanent_on_battlefield(0, &quot;Mountain&quot;);</td></tr>
-<tr class="lf-add lf-code-row" data-line="324"><td class="lf-ln lf-ln-old"></td><td class="lf-ln lf-ln-new">324</td><td class="lf-sign">+</td><td>    }</td></tr>
-<tr class="lf-add lf-code-row" data-line="325"><td class="lf-ln lf-ln-old"></td><td class="lf-ln lf-ln-new">325</td><td class="lf-sign">+</td><td>    s.set_player_mana_pool(0, &quot;2&quot;);</td></tr>
-<tr class="lf-add lf-code-row" data-line="326"><td class="lf-ln lf-ln-old"></td><td class="lf-ln lf-ln-new">326</td><td class="lf-sign">+</td><td>    cast(&amp;mut s, &quot;Energybending&quot;);</td></tr>
-<tr class="lf-add lf-code-row" data-line="327"><td class="lf-ln lf-ln-old"></td><td class="lf-ln lf-ln-new">327</td><td class="lf-sign">+</td><td>    settle(&amp;mut s);</td></tr>
-<tr class="lf-add lf-code-row" data-line="328"><td class="lf-ln lf-ln-old"></td><td class="lf-ln lf-ln-new">328</td><td class="lf-sign">+</td><td>    let mountain = library_card(&amp;s, 0, &quot;Mountain&quot;);</td></tr>
-<tr class="lf-add lf-code-row" data-line="329"><td class="lf-ln lf-ln-old"></td><td class="lf-ln lf-ln-new">329</td><td class="lf-sign">+</td><td>    move_card(&amp;mut s, mountain, ZoneType::Battlefield);</td></tr>
-<tr class="lf-add lf-code-row" data-line="330"><td class="lf-ln lf-ln-old"></td><td class="lf-ln lf-ln-new">330</td><td class="lf-sign">+</td><td>    s.game_mut().scenario_refresh_priority().unwrap();</td></tr>
-<tr class="lf-add lf-code-row" data-line="331"><td class="lf-ln lf-ln-old"></td><td class="lf-ln lf-ln-new">331</td><td class="lf-sign">+</td><td>    settle_valakut(&amp;mut s);</td></tr>
-<tr class="lf-add lf-code-row" data-line="332"><td class="lf-ln lf-ln-old"></td><td class="lf-ln lf-ln-new">332</td><td class="lf-sign">+</td><td>    s.assert_life(1, 17);</td></tr>
-<tr class="lf-add lf-code-row" data-line="333"><td class="lf-ln lf-ln-old"></td><td class="lf-ln lf-ln-new">333</td><td class="lf-sign">+</td><td>}</td></tr>
-<tr class="lf-add lf-code-row" data-line="334"><td class="lf-ln lf-ln-old"></td><td class="lf-ln lf-ln-new">334</td><td class="lf-sign">+</td><td></td></tr>
-<tr class="lf-ctx lf-code-row" data-old-line="249" data-line="335"><td class="lf-ln lf-ln-old">249</td><td class="lf-ln lf-ln-new">335</td><td class="lf-sign"> </td><td>/// Six Mountains entering at once each see the other five, so each of the</td></tr>
-<tr class="lf-ctx lf-code-row" data-old-line="250" data-line="336"><td class="lf-ln lf-ln-old">250</td><td class="lf-ln lf-ln-new">336</td><td class="lf-sign"> </td><td>/// six Valakut triggers deals 3. A Valakut entering with them sees them</td></tr>
-<tr class="lf-ctx lf-code-row" data-old-line="251" data-line="337"><td class="lf-ln lf-ln-old">251</td><td class="lf-ln lf-ln-new">337</td><td class="lf-sign"> </td><td>/// enter, and nonbasic Mountains count like basic ones.</td></tr>
-</tbody></table></div></div>
-
-<h3>Affected surfaces &amp; contracts</h3>
+<p>One boolean flag (<code>TargetRequirement.another</code>, default <code>false</code>) and one filter
+function (<code>Game::target_clause_filter</code> calling <code>Game::target_is_source</code>) govern
+every targeting phase. An <code>AbilitySource</code> identifies the permanent or card whose ability is
+being announced or resolved, using its exact <code>ObjectId</code> (one appearance of an object in one
+zone; goes stale on zone changes under CR 400.7) rather than a reusable slot number.</p>
 
 <table>
   <thead>
-    <tr><th>Surface</th><th>Change</th><th>Notes</th></tr>
+    <tr><th>Layer</th><th>Authority / Consumer</th><th>Behavior pinned</th></tr>
   </thead>
   <tbody>
-    <tr><td>Card &amp; tests</td><td><a href="managym/cards/src/zen.rs">managym/cards/src/zen.rs</a>, <a href="managym/cards/tests/cards/zen.rs">managym/cards/tests/cards/zen.rs</a></td><td>1 card definition updated; 1 test un-ignored + 3 witnesses added; shared setup helper extracted in compress (<code>71b4c0e74d</code>).</td></tr>
-    <tr><td>Public API &amp; learning tokens</td><td>Unchanged</td><td><code>scripts/public_api.py check</code> passes; <code>Except::Triggering</code> was already in <code>catalog_tokens()</code> via <code>fra.roiling_canopy</code> (no vocabulary or checkpoint change).</td></tr>
-    <tr><td>Academy opening fixtures</td><td>5 JSON fixtures under <code>managym/academy/fixtures/</code></td><td>Digests and match IDs updated for the moved <code>content_digest</code>; offers and decision revisions unchanged.</td></tr>
-    <tr><td>Conformance receipts</td><td>New <code>valakut-other-mountains</code> trio; wired in <a href="managym/tests/semantic_conformance_tests.rs">semantic_conformance_tests.rs</a>, <a href="conformance/authored_match_receipt.py">authored_match_receipt.py</a>, <a href="conformance/authored_match_parity.py">authored_match_parity.py</a>, <a href="conformance/README.md">conformance/README.md</a></td><td>14 semantic cases (2,810 commands, same outcomes); authored match authority <code data-no-check>31f5962b...</code> / terminal <code data-no-check>6625994f...</code> (174 commands, 1,050 viewer comparisons agree). Prior <code>library-reveal-shuffle-boundaries</code> receipts stay frozen.</td></tr>
-    <tr><td>QA guide</td><td><a href=".lf/qa/engine.md">.lf/qa/engine.md</a></td><td>Records the <em>Goblin Firebomb</em> recipe for driving <code>Except::Triggering</code> intervening-if departures through real play.</td></tr>
+    <tr>
+      <td>Data model</td>
+      <td><code>TargetRequirement.another</code> (<code>managym/state/src/ability.rs</code>)</td>
+      <td>Defaults <code>false</code>; constructors <code>TargetRequirement::another</code> and <code>Effect::another_target</code> set <code>true</code>.</td>
+    </tr>
+    <tr>
+      <td>Single filter</td>
+      <td><code>Game::target_clause_filter</code> &amp; <code>Game::target_is_source</code> (<code>managym/src/flow/resolution.rs</code>)</td>
+      <td>Excludes the source permanent, graveyard card, or departed source's graveyard arrival iff <code>requirement.another</code> is <code>true</code>.</td>
+    </tr>
+    <tr>
+      <td>Announcement &amp; priority</td>
+      <td><code>Game::clause_candidates</code> (<code>managym/src/flow/targeting.rs</code>)</td>
+      <td>Shared by availability checks, target offers, and choice validation for battlefield and non-battlefield activations.</td>
+    </tr>
+    <tr>
+      <td>Resolution &amp; retargeting</td>
+      <td><code>Game::resolution_targets</code> (<code>resolution.rs</code>), <code>Game::target_change</code> / <code>retarget_offer</code> (<code>retarget.rs</code>)</td>
+      <td>Re-validates <code>target_fits_clause</code> on resolution (CR 608.2b) and target-change offers (CR 115.7; CR 115.5 separately prevents a stack object from targeting itself).</td>
+    </tr>
+    <tr>
+      <td>Catalog audit (161 definitions)</td>
+      <td>All 13 <code>"another/other target"</code> activated abilities in <code>managym/cards/src/</code></td>
+      <td>Verified on <code>main</code>: <em>Deserter's Disciple</em>, <em>Earth Kingdom Protectors</em>, <em>North Pole Patrol</em> (<code>tla.rs</code>); <em>Ingenious Leonin</em>, <em>Dropkick Bomber</em> (<code>fdn.rs</code>); <em>Liliana the Faultless</em>, <em>Theoretical Necromancer</em>, <em>Eardrum Rattler</em>, <em>Rescue Girl, First Responder</em> (<code>fra.rs</code>); <em>Elrond, Moon Reader</em> (<code>hob.rs</code>); <em>Olivia Voldaren</em> (<code>isd.rs</code>); <em>Goblin Smuggler</em> (<code>m20.rs</code>); <em>Alluring Suitor</em> / <em>Deadly Dancer</em> (<code>vow.rs</code>).</td>
+    </tr>
   </tbody>
 </table>
 
-<h2>3. Trade-offs &amp; security</h2>
+<h3>Existing single filter on <code>main</code> (unchanged)</h3>
+
+<div class="lf-codeblock" data-path="managym/src/flow/resolution.rs"><div class="lf-codeblock-header"><span class="lf-codeblock-path">managym/src/flow/resolution.rs:5074-5090</span></div><div class="lf-codeblock-scroll"><table class="lf-code-table"><tbody>
+<tr class="lf-code-row" data-line="5074"><td class="lf-ln lf-ln-single">5074</td><td>    fn target_clause_filter&lt;&#39;a&gt;(</td></tr>
+<tr class="lf-code-row" data-line="5075"><td class="lf-ln lf-ln-single">5075</td><td>        &amp;&#39;a self,</td></tr>
+<tr class="lf-code-row" data-line="5076"><td class="lf-ln lf-ln-single">5076</td><td>        requirement: &amp;&#39;a TargetRequirement,</td></tr>
+<tr class="lf-code-row" data-line="5077"><td class="lf-ln lf-ln-single">5077</td><td>        targeting: TargetingSource,</td></tr>
+<tr class="lf-code-row" data-line="5078"><td class="lf-ln lf-ln-single">5078</td><td>        asker: Asker&lt;&#39;a&gt;,</td></tr>
+<tr class="lf-code-row" data-line="5079"><td class="lf-ln lf-ln-single">5079</td><td>        source: Option&lt;AbilitySource&gt;,</td></tr>
+<tr class="lf-code-row" data-line="5080"><td class="lf-ln lf-ln-single">5080</td><td>    ) -&gt; impl FnMut(&amp;Target) -&gt; bool + &#39;a {</td></tr>
+<tr class="lf-code-row" data-line="5081"><td class="lf-ln lf-ln-single">5081</td><td>        // Every candidate sees the same board. A later target choice or resolution</td></tr>
+<tr class="lf-code-row" data-line="5082"><td class="lf-ln lf-ln-single">5082</td><td>        // creates its own filter and reads the limit from that position.</td></tr>
+<tr class="lf-code-row" data-line="5083"><td class="lf-ln lf-ln-single">5083</td><td>        let mut mana_value_limit = None;</td></tr>
+<tr class="lf-code-row" data-line="5084"><td class="lf-ln lf-ln-single">5084</td><td>        move |&amp;target| {</td></tr>
+<tr class="lf-code-row" data-line="5085"><td class="lf-ln lf-ln-single">5085</td><td>            if !self.target_is_legal(target, &amp;requirement.spec, &amp;targeting, asker)</td></tr>
+<tr class="lf-code-row" data-line="5086"><td class="lf-ln lf-ln-single">5086</td><td>                || (requirement.another</td></tr>
+<tr class="lf-code-row" data-line="5087"><td class="lf-ln lf-ln-single">5087</td><td>                    &amp;&amp; source.is_some_and(|source| self.target_is_source(target, source)))</td></tr>
+<tr class="lf-code-row" data-line="5088"><td class="lf-ln lf-ln-single">5088</td><td>            {</td></tr>
+<tr class="lf-code-row" data-line="5089"><td class="lf-ln lf-ln-single">5089</td><td>                return false;</td></tr>
+<tr class="lf-code-row" data-line="5090"><td class="lf-ln lf-ln-single">5090</td><td>            }</td></tr>
+</tbody></table></div></div>
+<div class="lf-codeblock" data-path="managym/src/flow/resolution.rs"><div class="lf-codeblock-header"><span class="lf-codeblock-path">managym/src/flow/resolution.rs:5111-5125</span></div><div class="lf-codeblock-scroll"><table class="lf-code-table"><tbody>
+<tr class="lf-code-row" data-line="5111"><td class="lf-ln lf-ln-single">5111</td><td>    fn target_is_source(&amp;self, target: Target, source: AbilitySource) -&gt; bool {</td></tr>
+<tr class="lf-code-row" data-line="5112"><td class="lf-ln lf-ln-single">5112</td><td>        match target {</td></tr>
+<tr class="lf-code-row" data-line="5113"><td class="lf-ln lf-ln-single">5113</td><td>            Target::Permanent(id) =&gt; self.permanent_object(id) == Some(source.object()),</td></tr>
+<tr class="lf-code-row" data-line="5114"><td class="lf-ln lf-ln-single">5114</td><td>            Target::GraveyardCard(card) =&gt; {</td></tr>
+<tr class="lf-code-row" data-line="5115"><td class="lf-ln lf-ln-single">5115</td><td>                card == source.object()</td></tr>
+<tr class="lf-code-row" data-line="5116"><td class="lf-ln lf-ln-single">5116</td><td>                    || source.reference().is_some_and(|object| {</td></tr>
+<tr class="lf-code-row" data-line="5117"><td class="lf-ln lf-ln-single">5117</td><td>                        self.object_lki(object).is_some()</td></tr>
+<tr class="lf-code-row" data-line="5118"><td class="lf-ln lf-ln-single">5118</td><td>                            &amp;&amp; self</td></tr>
+<tr class="lf-code-row" data-line="5119"><td class="lf-ln lf-ln-single">5119</td><td>                                .departure_arrivals(object)</td></tr>
+<tr class="lf-code-row" data-line="5120"><td class="lf-ln lf-ln-single">5120</td><td>                                .any(|arrival| arrival == card)</td></tr>
+<tr class="lf-code-row" data-line="5121"><td class="lf-ln lf-ln-single">5121</td><td>                    })</td></tr>
+<tr class="lf-code-row" data-line="5122"><td class="lf-ln lf-ln-single">5122</td><td>            }</td></tr>
+<tr class="lf-code-row" data-line="5123"><td class="lf-ln lf-ln-single">5123</td><td>            _ =&gt; false,</td></tr>
+<tr class="lf-code-row" data-line="5124"><td class="lf-ln lf-ln-single">5124</td><td>        }</td></tr>
+<tr class="lf-code-row" data-line="5125"><td class="lf-ln lf-ln-single">5125</td><td>    }</td></tr>
+</tbody></table></div></div>
+
+<h3>Authoring contract added in <code>docs/engine.md</code></h3>
+
+<div class="lf-codeblock" data-path="docs/engine.md"><div class="lf-codeblock-header"><span class="lf-codeblock-path">docs/engine.md:1675-1698</span><button type="button" class="lf-btn-quiet" data-notes-toggle>Hide line notes</button></div><div class="lf-codeblock-scroll"><table class="lf-code-table"><tbody>
+<tr class="lf-hunk"><td colspan="4">@@ -1672,6 +1672,31 @@ let clause = Effect::TargetClause {</td></tr>
+<tr class="lf-add lf-code-row" data-line="1675"><td class="lf-ln lf-ln-old"></td><td class="lf-ln lf-ln-new">1675</td><td class="lf-sign">+</td><td>An ability&#39;s target clause admits its own source whenever the source matches</td></tr>
+<tr class="lf-add lf-code-row" data-line="1676"><td class="lf-ln lf-ln-old"></td><td class="lf-ln lf-ln-new">1676</td><td class="lf-sign">+</td><td>`TargetSpec` and `TargetRequirement.another` is `false` (the default; CR 115,</td></tr>
+<tr class="lf-line-note" data-notes><td colspan="4">Documents the CR 115 / 602.2b default explicitly so card authors only set <code>another: true</code> when printed text says "another" or "other".</td></tr>
+<tr class="lf-add lf-code-row" data-line="1677"><td class="lf-ln lf-ln-old"></td><td class="lf-ln lf-ln-new">1677</td><td class="lf-sign">+</td><td>602.2b). Use `TargetRequirement::another(spec)` or `Effect::another_target`</td></tr>
+<tr class="lf-add lf-code-row" data-line="1678"><td class="lf-ln lf-ln-old"></td><td class="lf-ln lf-ln-new">1678</td><td class="lf-sign">+</td><td>(setting `another: true`) when the rules text says &quot;another target&quot; or &quot;other</td></tr>
+<tr class="lf-add lf-code-row" data-line="1679"><td class="lf-ln lf-ln-old"></td><td class="lf-ln lf-ln-new">1679</td><td class="lf-sign">+</td><td>target&quot;. The flag excludes the source permanent or card—and its immediate</td></tr>
+<tr class="lf-add lf-code-row" data-line="1680"><td class="lf-ln lf-ln-old"></td><td class="lf-ln lf-ln-new">1680</td><td class="lf-sign">+</td><td>graveyard successor when a source leaves the battlefield—from priority</td></tr>
+<tr class="lf-add lf-code-row" data-line="1681"><td class="lf-ln lf-ln-old"></td><td class="lf-ln lf-ln-new">1681</td><td class="lf-sign">+</td><td>availability, target offers, retargeting (CR 115.7), and resolution</td></tr>
+<tr class="lf-add lf-code-row" data-line="1682"><td class="lf-ln lf-ln-old"></td><td class="lf-ln lf-ln-new">1682</td><td class="lf-sign">+</td><td>re-validation (CR 608.2b).</td></tr>
+<tr class="lf-add lf-code-row" data-line="1683"><td class="lf-ln lf-ln-old"></td><td class="lf-ln lf-ln-new">1683</td><td class="lf-sign">+</td><td></td></tr>
+<tr class="lf-add lf-code-row" data-line="1684"><td class="lf-ln lf-ln-old"></td><td class="lf-ln lf-ln-new">1684</td><td class="lf-sign">+</td><td>```rust</td></tr>
+<tr class="lf-add lf-code-row" data-line="1685"><td class="lf-ln lf-ln-old"></td><td class="lf-ln lf-ln-new">1685</td><td class="lf-sign">+</td><td>// Deserter&#39;s Disciple: &quot;Another target creature you control with power 2 or</td></tr>
+<tr class="lf-add lf-code-row" data-line="1686"><td class="lf-ln lf-ln-old"></td><td class="lf-ln lf-ln-new">1686</td><td class="lf-sign">+</td><td>// less can&#39;t be blocked this turn.&quot;</td></tr>
+<tr class="lf-add lf-code-row" data-line="1687"><td class="lf-ln lf-ln-old"></td><td class="lf-ln lf-ln-new">1687</td><td class="lf-sign">+</td><td>let target = TargetSpec::permanent_you_control(CardPredicate {</td></tr>
+<tr class="lf-add lf-code-row" data-line="1688"><td class="lf-ln lf-ln-old"></td><td class="lf-ln lf-ln-new">1688</td><td class="lf-sign">+</td><td>    card_type: Some(CardType::Creature),</td></tr>
+<tr class="lf-add lf-code-row" data-line="1689"><td class="lf-ln lf-ln-old"></td><td class="lf-ln lf-ln-new">1689</td><td class="lf-sign">+</td><td>    max_power: Some(2),</td></tr>
+<tr class="lf-add lf-code-row" data-line="1690"><td class="lf-ln lf-ln-old"></td><td class="lf-ln lf-ln-new">1690</td><td class="lf-sign">+</td><td>    ..Default::default()</td></tr>
+<tr class="lf-add lf-code-row" data-line="1691"><td class="lf-ln lf-ln-old"></td><td class="lf-ln lf-ln-new">1691</td><td class="lf-sign">+</td><td>});</td></tr>
+<tr class="lf-add lf-code-row" data-line="1692"><td class="lf-ln lf-ln-old"></td><td class="lf-ln lf-ln-new">1692</td><td class="lf-sign">+</td><td>let clause = Effect::another_target(target, |spec| {</td></tr>
+<tr class="lf-line-note" data-notes><td colspan="4">Uses <em>Deserter's Disciple</em> (<code>managym/cards/src/tla.rs</code>) as the concise <code>Effect::another_target</code> pattern.</td></tr>
+<tr class="lf-add lf-code-row" data-line="1693"><td class="lf-ln lf-ln-old"></td><td class="lf-ln lf-ln-new">1693</td><td class="lf-sign">+</td><td>    vec![Effect::until_end_of_turn(</td></tr>
+<tr class="lf-add lf-code-row" data-line="1694"><td class="lf-ln lf-ln-old"></td><td class="lf-ln lf-ln-new">1694</td><td class="lf-sign">+</td><td>        ObjectSelector::Target(spec),</td></tr>
+<tr class="lf-add lf-code-row" data-line="1695"><td class="lf-ln lf-ln-old"></td><td class="lf-ln lf-ln-new">1695</td><td class="lf-sign">+</td><td>        Modification::CantBeBlocked,</td></tr>
+<tr class="lf-add lf-code-row" data-line="1696"><td class="lf-ln lf-ln-old"></td><td class="lf-ln lf-ln-new">1696</td><td class="lf-sign">+</td><td>    )]</td></tr>
+<tr class="lf-add lf-code-row" data-line="1697"><td class="lf-ln lf-ln-old"></td><td class="lf-ln lf-ln-new">1697</td><td class="lf-sign">+</td><td>});</td></tr>
+<tr class="lf-add lf-code-row" data-line="1698"><td class="lf-ln lf-ln-old"></td><td class="lf-ln lf-ln-new">1698</td><td class="lf-sign">+</td><td>```</td></tr>
+<tr class="lf-ctx lf-code-row" data-old-line="1675" data-line="1700"><td class="lf-ln lf-ln-old">1675</td><td class="lf-ln lf-ln-new">1700</td><td class="lf-sign"> </td><td>### Play permissions</td></tr>
+<tr class="lf-ctx lf-code-row" data-old-line="1676" data-line="1701"><td class="lf-ln lf-ln-old">1676</td><td class="lf-ln lf-ln-new">1701</td><td class="lf-sign"> </td><td></td></tr>
+<tr class="lf-ctx lf-code-row" data-old-line="1677" data-line="1702"><td class="lf-ln lf-ln-old">1677</td><td class="lf-ln lf-ln-new">1702</td><td class="lf-sign"> </td><td>A static ability selects cards by scope. A resolving effect grants permission</td></tr>
+</tbody></table></div></div>
+
+<h3>Directed Diaochan test in <code>managym/cards/tests/cards/ptk.rs</code></h3>
+
+<div class="lf-codeblock" data-path="managym/cards/tests/cards/ptk.rs"><div class="lf-codeblock-header"><span class="lf-codeblock-path">managym/cards/tests/cards/ptk.rs:56-89</span><button type="button" class="lf-btn-quiet" data-notes-toggle>Hide line notes</button></div><div class="lf-codeblock-scroll"><table class="lf-code-table"><tbody>
+<tr class="lf-hunk"><td colspan="4">@@ -53,6 +53,41 @@ fn diaochan_destroys_a_creature_of_each_players_choice() {</td></tr>
+<tr class="lf-add lf-code-row" data-line="56"><td class="lf-ln lf-ln-old"></td><td class="lf-ln lf-ln-new">56</td><td class="lf-sign">+</td><td>/// CR 115.3: each &quot;target&quot; is chosen independently and neither clause says</td></tr>
+<tr class="lf-add lf-code-row" data-line="57"><td class="lf-ln lf-ln-old"></td><td class="lf-ln lf-ln-new">57</td><td class="lf-sign">+</td><td>/// &quot;another&quot;, so either player may choose Diaochan itself, even both of them</td></tr>
+<tr class="lf-add lf-code-row" data-line="58"><td class="lf-ln lf-ln-old"></td><td class="lf-ln lf-ln-new">58</td><td class="lf-sign">+</td><td>/// when she is the only creature.</td></tr>
+<tr class="lf-add lf-code-row" data-line="59"><td class="lf-ln lf-ln-old"></td><td class="lf-ln lf-ln-new">59</td><td class="lf-sign">+</td><td>#[test]</td></tr>
+<tr class="lf-add lf-code-row" data-line="60"><td class="lf-ln lf-ln-old"></td><td class="lf-ln lf-ln-new">60</td><td class="lf-sign">+</td><td>fn diaochan_allows_opponent_or_sole_source_to_choose_diaochan() {</td></tr>
+<tr class="lf-add lf-code-row" data-line="61"><td class="lf-ln lf-ln-old"></td><td class="lf-ln lf-ln-new">61</td><td class="lf-sign">+</td><td>    let mut s = five_color_setup(&amp;[&quot;Diaochan, Artful Beauty&quot;, &quot;Gray Ogre&quot;, &quot;Hill Giant&quot;]);</td></tr>
+<tr class="lf-add lf-code-row" data-line="62"><td class="lf-ln lf-ln-old"></td><td class="lf-ln lf-ln-new">62</td><td class="lf-sign">+</td><td>    let diaochan = s.force_permanent_on_battlefield(0, &quot;Diaochan, Artful Beauty&quot;);</td></tr>
+<tr class="lf-add lf-code-row" data-line="63"><td class="lf-ln lf-ln-old"></td><td class="lf-ln lf-ln-new">63</td><td class="lf-sign">+</td><td>    let giant = s.force_permanent_on_battlefield(0, &quot;Hill Giant&quot;);</td></tr>
+<tr class="lf-add lf-code-row" data-line="64"><td class="lf-ln lf-ln-old"></td><td class="lf-ln lf-ln-new">64</td><td class="lf-sign">+</td><td>    let theirs = s.force_permanent_on_battlefield(1, &quot;Gray Ogre&quot;);</td></tr>
+<tr class="lf-add lf-code-row" data-line="65"><td class="lf-ln lf-ln-old"></td><td class="lf-ln lf-ln-new">65</td><td class="lf-sign">+</td><td>    clear_summoning_sickness(&amp;mut s, diaochan);</td></tr>
+<tr class="lf-add lf-code-row" data-line="66"><td class="lf-ln lf-ln-old"></td><td class="lf-ln lf-ln-new">66</td><td class="lf-sign">+</td><td>    activate(&amp;mut s, diaochan, 0);</td></tr>
+<tr class="lf-add lf-code-row" data-line="67"><td class="lf-ln lf-ln-old"></td><td class="lf-ln lf-ln-new">67</td><td class="lf-sign">+</td><td>    assert!(s.choose_target(Target::Permanent(theirs)));</td></tr>
+<tr class="lf-add lf-code-row" data-line="68"><td class="lf-ln lf-ln-old"></td><td class="lf-ln lf-ln-new">68</td><td class="lf-sign">+</td><td>    assert_eq!(s.action_space().player, Some(PlayerId(1)));</td></tr>
+<tr class="lf-add lf-code-row" data-line="69"><td class="lf-ln lf-ln-old"></td><td class="lf-ln lf-ln-new">69</td><td class="lf-sign">+</td><td>    assert!(s.choose_target(Target::Permanent(diaochan)));</td></tr>
+<tr class="lf-line-note" data-notes><td colspan="4">Opponent (<code>PlayerId(1)</code>) chooses Diaochan herself; resolution destroys both their Gray Ogre and Diaochan while Hill Giant survives.</td></tr>
+<tr class="lf-add lf-code-row" data-line="70"><td class="lf-ln lf-ln-old"></td><td class="lf-ln lf-ln-new">70</td><td class="lf-sign">+</td><td>    settle(&amp;mut s);</td></tr>
+<tr class="lf-add lf-code-row" data-line="71"><td class="lf-ln lf-ln-old"></td><td class="lf-ln lf-ln-new">71</td><td class="lf-sign">+</td><td>    assert!(s.game().state.permanents[theirs].is_none());</td></tr>
+<tr class="lf-add lf-code-row" data-line="72"><td class="lf-ln lf-ln-old"></td><td class="lf-ln lf-ln-new">72</td><td class="lf-sign">+</td><td>    assert!(s.game().state.permanents[diaochan].is_none());</td></tr>
+<tr class="lf-add lf-code-row" data-line="73"><td class="lf-ln lf-ln-old"></td><td class="lf-ln lf-ln-new">73</td><td class="lf-sign">+</td><td>    assert!(s.game().state.permanents[giant].is_some());</td></tr>
+<tr class="lf-add lf-code-row" data-line="74"><td class="lf-ln lf-ln-old"></td><td class="lf-ln lf-ln-new">74</td><td class="lf-sign">+</td><td></td></tr>
+<tr class="lf-add lf-code-row" data-line="75"><td class="lf-ln lf-ln-old"></td><td class="lf-ln lf-ln-new">75</td><td class="lf-sign">+</td><td>    let mut s = five_color_setup(&amp;[&quot;Diaochan, Artful Beauty&quot;]);</td></tr>
+<tr class="lf-add lf-code-row" data-line="76"><td class="lf-ln lf-ln-old"></td><td class="lf-ln lf-ln-new">76</td><td class="lf-sign">+</td><td>    let diaochan = s.force_permanent_on_battlefield(0, &quot;Diaochan, Artful Beauty&quot;);</td></tr>
+<tr class="lf-add lf-code-row" data-line="77"><td class="lf-ln lf-ln-old"></td><td class="lf-ln lf-ln-new">77</td><td class="lf-sign">+</td><td>    clear_summoning_sickness(&amp;mut s, diaochan);</td></tr>
+<tr class="lf-add lf-code-row" data-line="78"><td class="lf-ln lf-ln-old"></td><td class="lf-ln lf-ln-new">78</td><td class="lf-sign">+</td><td>    assert!(</td></tr>
+<tr class="lf-add lf-code-row" data-line="79"><td class="lf-ln lf-ln-old"></td><td class="lf-ln lf-ln-new">79</td><td class="lf-sign">+</td><td>        offers_ability(&amp;mut s, diaochan, 0),</td></tr>
+<tr class="lf-add lf-code-row" data-line="80"><td class="lf-ln lf-ln-old"></td><td class="lf-ln lf-ln-new">80</td><td class="lf-sign">+</td><td>        &quot;alone on the battlefield&quot;</td></tr>
+<tr class="lf-add lf-code-row" data-line="81"><td class="lf-ln lf-ln-old"></td><td class="lf-ln lf-ln-new">81</td><td class="lf-sign">+</td><td>    );</td></tr>
+<tr class="lf-add lf-code-row" data-line="82"><td class="lf-ln lf-ln-old"></td><td class="lf-ln lf-ln-new">82</td><td class="lf-sign">+</td><td>    activate(&amp;mut s, diaochan, 0);</td></tr>
+<tr class="lf-add lf-code-row" data-line="83"><td class="lf-ln lf-ln-old"></td><td class="lf-ln lf-ln-new">83</td><td class="lf-sign">+</td><td>    assert_eq!(s.action_space().player, Some(PlayerId(0)));</td></tr>
+<tr class="lf-add lf-code-row" data-line="84"><td class="lf-ln lf-ln-old"></td><td class="lf-ln lf-ln-new">84</td><td class="lf-sign">+</td><td>    assert!(s.choose_target(Target::Permanent(diaochan)));</td></tr>
+<tr class="lf-line-note" data-notes><td colspan="4">CR 115.3 sole-creature probe: Diaochan is offered alone on the board and both players legally target her in independent clauses.</td></tr>
+<tr class="lf-add lf-code-row" data-line="85"><td class="lf-ln lf-ln-old"></td><td class="lf-ln lf-ln-new">85</td><td class="lf-sign">+</td><td>    assert_eq!(s.action_space().player, Some(PlayerId(1)));</td></tr>
+<tr class="lf-add lf-code-row" data-line="86"><td class="lf-ln lf-ln-old"></td><td class="lf-ln lf-ln-new">86</td><td class="lf-sign">+</td><td>    assert!(s.choose_target(Target::Permanent(diaochan)));</td></tr>
+<tr class="lf-add lf-code-row" data-line="87"><td class="lf-ln lf-ln-old"></td><td class="lf-ln lf-ln-new">87</td><td class="lf-sign">+</td><td>    settle(&amp;mut s);</td></tr>
+<tr class="lf-add lf-code-row" data-line="88"><td class="lf-ln lf-ln-old"></td><td class="lf-ln lf-ln-new">88</td><td class="lf-sign">+</td><td>    assert!(s.game().state.permanents[diaochan].is_none());</td></tr>
+<tr class="lf-add lf-code-row" data-line="89"><td class="lf-ln lf-ln-old"></td><td class="lf-ln lf-ln-new">89</td><td class="lf-sign">+</td><td>}</td></tr>
+<tr class="lf-ctx lf-code-row" data-old-line="56" data-line="91"><td class="lf-ln lf-ln-old">56</td><td class="lf-ln lf-ln-new">91</td><td class="lf-sign"> </td><td>/// The opponent&#39;s whole next turn has no combat phase; the record then ends,</td></tr>
+<tr class="lf-ctx lf-code-row" data-old-line="57" data-line="92"><td class="lf-ln lf-ln-old">57</td><td class="lf-ln lf-ln-new">92</td><td class="lf-sign"> </td><td>/// so the turn after it has combat again.</td></tr>
+<tr class="lf-ctx lf-code-row" data-old-line="58" data-line="93"><td class="lf-ln lf-ln-old">58</td><td class="lf-ln lf-ln-new">93</td><td class="lf-sign"> </td><td>#[test]</td></tr>
+</tbody></table></div></div>
+
+<h3>Engine polarity tests in <code>managym/src/flow/target_authority_tests.rs</code></h3>
+
+<p>Inverters checked during implementation: flipping <code>requirement.another</code> inside
+<code>Game::target_clause_filter</code> fails all three tests below.</p>
+
+<div class="lf-codeblock" data-path="managym/src/flow/target_authority_tests.rs"><div class="lf-codeblock-header"><span class="lf-codeblock-path">managym/src/flow/target_authority_tests.rs:2985-3029</span><button type="button" class="lf-btn-quiet" data-notes-toggle>Hide line notes</button></div><div class="lf-codeblock-scroll"><table class="lf-code-table"><tbody>
+<tr class="lf-hunk"><td colspan="4">@@ -2930,3 +2946,192 @@ fn nth_cast_predicate_with_source_counts_departed_casts() {</td></tr>
+<tr class="lf-add lf-code-row" data-line="2985"><td class="lf-ln lf-ln-old"></td><td class="lf-ln lf-ln-new">2985</td><td class="lf-sign">+</td><td>/// CR 115 / 602.2b / 608.2b: an activated ability may target its own source</td></tr>
+<tr class="lf-add lf-code-row" data-line="2986"><td class="lf-ln lf-ln-old"></td><td class="lf-ln lf-ln-new">2986</td><td class="lf-sign">+</td><td>/// unless its clause says &quot;another&quot;; then the source is never a candidate.</td></tr>
+<tr class="lf-add lf-code-row" data-line="2987"><td class="lf-ln lf-ln-old"></td><td class="lf-ln lf-ln-new">2987</td><td class="lf-sign">+</td><td>#[test]</td></tr>
+<tr class="lf-add lf-code-row" data-line="2988"><td class="lf-ln lf-ln-old"></td><td class="lf-ln lf-ln-new">2988</td><td class="lf-sign">+</td><td>fn activated_ability_source_targeting_honors_another_flag_for_availability_offers_and_resolution() {</td></tr>
+<tr class="lf-add lf-code-row" data-line="2989"><td class="lf-ln lf-ln-old"></td><td class="lf-ln lf-ln-new">2989</td><td class="lf-sign">+</td><td>    use crate::agent::action::Action;</td></tr>
+<tr class="lf-add lf-code-row" data-line="2990"><td class="lf-ln lf-ln-old"></td><td class="lf-ln lf-ln-new">2990</td><td class="lf-sign">+</td><td></td></tr>
+<tr class="lf-add lf-code-row" data-line="2991"><td class="lf-ln lf-ln-old"></td><td class="lf-ln lf-ln-new">2991</td><td class="lf-sign">+</td><td>    let player = PlayerId(0);</td></tr>
+<tr class="lf-add lf-code-row" data-line="2992"><td class="lf-ln lf-ln-old"></td><td class="lf-ln lf-ln-new">2992</td><td class="lf-sign">+</td><td>    let choose = |target: PermanentId| Action::ChooseTarget {</td></tr>
+<tr class="lf-add lf-code-row" data-line="2993"><td class="lf-ln lf-ln-old"></td><td class="lf-ln lf-ln-new">2993</td><td class="lf-sign">+</td><td>        player,</td></tr>
+<tr class="lf-add lf-code-row" data-line="2994"><td class="lf-ln lf-ln-old"></td><td class="lf-ln lf-ln-new">2994</td><td class="lf-sign">+</td><td>        target: Target::Permanent(target),</td></tr>
+<tr class="lf-add lf-code-row" data-line="2995"><td class="lf-ln lf-ln-old"></td><td class="lf-ln lf-ln-new">2995</td><td class="lf-sign">+</td><td>    };</td></tr>
+<tr class="lf-add lf-code-row" data-line="2996"><td class="lf-ln lf-ln-old"></td><td class="lf-ln lf-ln-new">2996</td><td class="lf-sign">+</td><td></td></tr>
+<tr class="lf-add lf-code-row" data-line="2997"><td class="lf-ln lf-ln-old"></td><td class="lf-ln lf-ln-new">2997</td><td class="lf-sign">+</td><td>    let (mut game, ogre) = ogre_with_granted_ability(tap_target_creature(false));</td></tr>
+<tr class="lf-add lf-code-row" data-line="2998"><td class="lf-ln lf-ln-old"></td><td class="lf-ln lf-ln-new">2998</td><td class="lf-sign">+</td><td>    let activate = Action::ActivateAbility {</td></tr>
+<tr class="lf-add lf-code-row" data-line="2999"><td class="lf-ln lf-ln-old"></td><td class="lf-ln lf-ln-new">2999</td><td class="lf-sign">+</td><td>        player,</td></tr>
+<tr class="lf-add lf-code-row" data-line="3000"><td class="lf-ln lf-ln-old"></td><td class="lf-ln lf-ln-new">3000</td><td class="lf-sign">+</td><td>        permanent: ogre,</td></tr>
+<tr class="lf-add lf-code-row" data-line="3001"><td class="lf-ln lf-ln-old"></td><td class="lf-ln lf-ln-new">3001</td><td class="lf-sign">+</td><td>        ability_index: 0,</td></tr>
+<tr class="lf-add lf-code-row" data-line="3002"><td class="lf-ln lf-ln-old"></td><td class="lf-ln lf-ln-new">3002</td><td class="lf-sign">+</td><td>    };</td></tr>
+<tr class="lf-add lf-code-row" data-line="3003"><td class="lf-ln lf-ln-old"></td><td class="lf-ln lf-ln-new">3003</td><td class="lf-sign">+</td><td>    step_action(&amp;mut game, &amp;activate);</td></tr>
+<tr class="lf-add lf-code-row" data-line="3004"><td class="lf-ln lf-ln-old"></td><td class="lf-ln lf-ln-new">3004</td><td class="lf-sign">+</td><td>    assert_eq!(game.action_space().unwrap().actions, [choose(ogre)]);</td></tr>
+<tr class="lf-line-note" data-notes><td colspan="4">With <code>another: false</code> and only its source on the battlefield, priority offers the activation, offers the source, and resolution taps it.</td></tr>
+<tr class="lf-add lf-code-row" data-line="3005"><td class="lf-ln lf-ln-old"></td><td class="lf-ln lf-ln-new">3005</td><td class="lf-sign">+</td><td>    step_action(&amp;mut game, &amp;choose(ogre));</td></tr>
+<tr class="lf-add lf-code-row" data-line="3006"><td class="lf-ln lf-ln-old"></td><td class="lf-ln lf-ln-new">3006</td><td class="lf-sign">+</td><td>    resolve_stack(&amp;mut game);</td></tr>
+<tr class="lf-add lf-code-row" data-line="3007"><td class="lf-ln lf-ln-old"></td><td class="lf-ln lf-ln-new">3007</td><td class="lf-sign">+</td><td>    assert!(is_tapped(&amp;game, ogre), &quot;the ability tapped its own source&quot;);</td></tr>
+<tr class="lf-add lf-code-row" data-line="3008"><td class="lf-ln lf-ln-old"></td><td class="lf-ln lf-ln-new">3008</td><td class="lf-sign">+</td><td></td></tr>
+<tr class="lf-add lf-code-row" data-line="3009"><td class="lf-ln lf-ln-old"></td><td class="lf-ln lf-ln-new">3009</td><td class="lf-sign">+</td><td>    let (mut game, ogre) = ogre_with_granted_ability(tap_target_creature(true));</td></tr>
+<tr class="lf-add lf-code-row" data-line="3010"><td class="lf-ln lf-ln-old"></td><td class="lf-ln lf-ln-new">3010</td><td class="lf-sign">+</td><td>    let activate = Action::ActivateAbility {</td></tr>
+<tr class="lf-add lf-code-row" data-line="3011"><td class="lf-ln lf-ln-old"></td><td class="lf-ln lf-ln-new">3011</td><td class="lf-sign">+</td><td>        player,</td></tr>
+<tr class="lf-add lf-code-row" data-line="3012"><td class="lf-ln lf-ln-old"></td><td class="lf-ln lf-ln-new">3012</td><td class="lf-sign">+</td><td>        permanent: ogre,</td></tr>
+<tr class="lf-add lf-code-row" data-line="3013"><td class="lf-ln lf-ln-old"></td><td class="lf-ln lf-ln-new">3013</td><td class="lf-sign">+</td><td>        ability_index: 0,</td></tr>
+<tr class="lf-add lf-code-row" data-line="3014"><td class="lf-ln lf-ln-old"></td><td class="lf-ln lf-ln-new">3014</td><td class="lf-sign">+</td><td>    };</td></tr>
+<tr class="lf-add lf-code-row" data-line="3015"><td class="lf-ln lf-ln-old"></td><td class="lf-ln lf-ln-new">3015</td><td class="lf-sign">+</td><td>    assert!(</td></tr>
+<tr class="lf-add lf-code-row" data-line="3016"><td class="lf-ln lf-ln-old"></td><td class="lf-ln lf-ln-new">3016</td><td class="lf-sign">+</td><td>        !game.action_space().unwrap().actions.contains(&amp;activate),</td></tr>
+<tr class="lf-add lf-code-row" data-line="3017"><td class="lf-ln lf-ln-old"></td><td class="lf-ln lf-ln-new">3017</td><td class="lf-sign">+</td><td>        &quot;with only its source to target, an \&quot;another target\&quot; ability is not offered&quot;</td></tr>
+<tr class="lf-add lf-code-row" data-line="3018"><td class="lf-ln lf-ln-old"></td><td class="lf-ln lf-ln-new">3018</td><td class="lf-sign">+</td><td>    );</td></tr>
+<tr class="lf-add lf-code-row" data-line="3019"><td class="lf-ln lf-ln-old"></td><td class="lf-ln lf-ln-new">3019</td><td class="lf-sign">+</td><td>    let goblin = game.create_token(&quot;token.goblin_1_1_r&quot;, player).unwrap();</td></tr>
+<tr class="lf-add lf-code-row" data-line="3020"><td class="lf-ln lf-ln-old"></td><td class="lf-ln lf-ln-new">3020</td><td class="lf-sign">+</td><td>    game.scenario_refresh_priority().unwrap();</td></tr>
+<tr class="lf-add lf-code-row" data-line="3021"><td class="lf-ln lf-ln-old"></td><td class="lf-ln lf-ln-new">3021</td><td class="lf-sign">+</td><td>    step_action(&amp;mut game, &amp;activate);</td></tr>
+<tr class="lf-add lf-code-row" data-line="3022"><td class="lf-ln lf-ln-old"></td><td class="lf-ln lf-ln-new">3022</td><td class="lf-sign">+</td><td>    assert_eq!(game.action_space().unwrap().actions, [choose(goblin)]);</td></tr>
+<tr class="lf-add lf-code-row" data-line="3023"><td class="lf-ln lf-ln-old"></td><td class="lf-ln lf-ln-new">3023</td><td class="lf-sign">+</td><td>    let mut rejected = game.clone();</td></tr>
+<tr class="lf-add lf-code-row" data-line="3024"><td class="lf-ln lf-ln-old"></td><td class="lf-ln lf-ln-new">3024</td><td class="lf-sign">+</td><td>    assert!(rejected.execute_action(&amp;choose(ogre)).is_err());</td></tr>
+<tr class="lf-line-note" data-notes><td colspan="4">With <code>another: true</code>, priority omits the activation until another creature exists, target offers omit the source, and direct execution of <code>ChooseTarget(source)</code> errors.</td></tr>
+<tr class="lf-add lf-code-row" data-line="3025"><td class="lf-ln lf-ln-old"></td><td class="lf-ln lf-ln-new">3025</td><td class="lf-sign">+</td><td>    step_action(&amp;mut game, &amp;choose(goblin));</td></tr>
+<tr class="lf-add lf-code-row" data-line="3026"><td class="lf-ln lf-ln-old"></td><td class="lf-ln lf-ln-new">3026</td><td class="lf-sign">+</td><td>    resolve_stack(&amp;mut game);</td></tr>
+<tr class="lf-add lf-code-row" data-line="3027"><td class="lf-ln lf-ln-old"></td><td class="lf-ln lf-ln-new">3027</td><td class="lf-sign">+</td><td>    assert!(is_tapped(&amp;game, goblin));</td></tr>
+<tr class="lf-add lf-code-row" data-line="3028"><td class="lf-ln lf-ln-old"></td><td class="lf-ln lf-ln-new">3028</td><td class="lf-sign">+</td><td>    assert!(!is_tapped(&amp;game, ogre));</td></tr>
+<tr class="lf-add lf-code-row" data-line="3029"><td class="lf-ln lf-ln-old"></td><td class="lf-ln lf-ln-new">3029</td><td class="lf-sign">+</td><td>}</td></tr>
+</tbody></table></div></div>
+
+<div class="lf-codeblock" data-path="managym/src/flow/target_authority_tests.rs"><div class="lf-codeblock-header"><span class="lf-codeblock-path">managym/src/flow/target_authority_tests.rs:3031-3137</span><button type="button" class="lf-btn-quiet" data-notes-toggle>Hide line notes</button></div><div class="lf-codeblock-scroll"><table class="lf-code-table"><tbody>
+<tr class="lf-hunk"><td colspan="4">@@ -2930,3 +2946,192 @@ fn nth_cast_predicate_with_source_counts_departed_casts() {</td></tr>
+<tr class="lf-add lf-code-row" data-line="3031"><td class="lf-ln lf-ln-old"></td><td class="lf-ln lf-ln-new">3031</td><td class="lf-sign">+</td><td>/// CR 115.7: changing an activated ability&#39;s target admits its source only</td></tr>
+<tr class="lf-add lf-code-row" data-line="3032"><td class="lf-ln lf-ln-old"></td><td class="lf-ln lf-ln-new">3032</td><td class="lf-sign">+</td><td>/// when the clause does not say &quot;another&quot;.</td></tr>
+<tr class="lf-add lf-code-row" data-line="3033"><td class="lf-ln lf-ln-old"></td><td class="lf-ln lf-ln-new">3033</td><td class="lf-sign">+</td><td>#[test]</td></tr>
+<tr class="lf-add lf-code-row" data-line="3034"><td class="lf-ln lf-ln-old"></td><td class="lf-ln lf-ln-new">3034</td><td class="lf-sign">+</td><td>fn activated_ability_source_targeting_honors_another_flag_on_retarget() {</td></tr>
+<tr class="lf-add lf-code-row" data-line="3035"><td class="lf-ln lf-ln-old"></td><td class="lf-ln lf-ln-new">3035</td><td class="lf-sign">+</td><td>    use crate::agent::action::Action;</td></tr>
+<tr class="lf-add lf-code-row" data-line="3036"><td class="lf-ln lf-ln-old"></td><td class="lf-ln lf-ln-new">3036</td><td class="lf-sign">+</td><td></td></tr>
+<tr class="lf-add lf-code-row" data-line="3037"><td class="lf-ln lf-ln-old"></td><td class="lf-ln lf-ln-new">3037</td><td class="lf-sign">+</td><td>    let player = PlayerId(0);</td></tr>
+<tr class="lf-add lf-code-row" data-line="3038"><td class="lf-ln lf-ln-old"></td><td class="lf-ln lf-ln-new">3038</td><td class="lf-sign">+</td><td>    for another in [false, true] {</td></tr>
+<tr class="lf-add lf-code-row" data-line="3039"><td class="lf-ln lf-ln-old"></td><td class="lf-ln lf-ln-new">3039</td><td class="lf-sign">+</td><td>        let (mut game, ogre) = ogre_with_granted_ability(tap_target_creature(another));</td></tr>
+<tr class="lf-add lf-code-row" data-line="3040"><td class="lf-ln lf-ln-old"></td><td class="lf-ln lf-ln-new">3040</td><td class="lf-sign">+</td><td>        let goblin = game.create_token(&quot;token.goblin_1_1_r&quot;, player).unwrap();</td></tr>
+<tr class="lf-add lf-code-row" data-line="3041"><td class="lf-ln lf-ln-old"></td><td class="lf-ln lf-ln-new">3041</td><td class="lf-sign">+</td><td>        let dwarf = game.create_token(&quot;token.dwarf_2_2_r&quot;, player).unwrap();</td></tr>
+<tr class="lf-add lf-code-row" data-line="3042"><td class="lf-ln lf-ln-old"></td><td class="lf-ln lf-ln-new">3042</td><td class="lf-sign">+</td><td>        game.scenario_refresh_priority().unwrap();</td></tr>
+<tr class="lf-add lf-code-row" data-line="3043"><td class="lf-ln lf-ln-old"></td><td class="lf-ln lf-ln-new">3043</td><td class="lf-sign">+</td><td>        step_action(</td></tr>
+<tr class="lf-add lf-code-row" data-line="3044"><td class="lf-ln lf-ln-old"></td><td class="lf-ln lf-ln-new">3044</td><td class="lf-sign">+</td><td>            &amp;mut game,</td></tr>
+<tr class="lf-add lf-code-row" data-line="3045"><td class="lf-ln lf-ln-old"></td><td class="lf-ln lf-ln-new">3045</td><td class="lf-sign">+</td><td>            &amp;Action::ActivateAbility {</td></tr>
+<tr class="lf-add lf-code-row" data-line="3046"><td class="lf-ln lf-ln-old"></td><td class="lf-ln lf-ln-new">3046</td><td class="lf-sign">+</td><td>                player,</td></tr>
+<tr class="lf-add lf-code-row" data-line="3047"><td class="lf-ln lf-ln-old"></td><td class="lf-ln lf-ln-new">3047</td><td class="lf-sign">+</td><td>                permanent: ogre,</td></tr>
+<tr class="lf-add lf-code-row" data-line="3048"><td class="lf-ln lf-ln-old"></td><td class="lf-ln lf-ln-new">3048</td><td class="lf-sign">+</td><td>                ability_index: 0,</td></tr>
+<tr class="lf-add lf-code-row" data-line="3049"><td class="lf-ln lf-ln-old"></td><td class="lf-ln lf-ln-new">3049</td><td class="lf-sign">+</td><td>            },</td></tr>
+<tr class="lf-add lf-code-row" data-line="3050"><td class="lf-ln lf-ln-old"></td><td class="lf-ln lf-ln-new">3050</td><td class="lf-sign">+</td><td>        );</td></tr>
+<tr class="lf-add lf-code-row" data-line="3051"><td class="lf-ln lf-ln-old"></td><td class="lf-ln lf-ln-new">3051</td><td class="lf-sign">+</td><td>        step_action(</td></tr>
+<tr class="lf-add lf-code-row" data-line="3052"><td class="lf-ln lf-ln-old"></td><td class="lf-ln lf-ln-new">3052</td><td class="lf-sign">+</td><td>            &amp;mut game,</td></tr>
+<tr class="lf-add lf-code-row" data-line="3053"><td class="lf-ln lf-ln-old"></td><td class="lf-ln lf-ln-new">3053</td><td class="lf-sign">+</td><td>            &amp;Action::ChooseTarget {</td></tr>
+<tr class="lf-add lf-code-row" data-line="3054"><td class="lf-ln lf-ln-old"></td><td class="lf-ln lf-ln-new">3054</td><td class="lf-sign">+</td><td>                player,</td></tr>
+<tr class="lf-add lf-code-row" data-line="3055"><td class="lf-ln lf-ln-old"></td><td class="lf-ln lf-ln-new">3055</td><td class="lf-sign">+</td><td>                target: Target::Permanent(goblin),</td></tr>
+<tr class="lf-add lf-code-row" data-line="3056"><td class="lf-ln lf-ln-old"></td><td class="lf-ln lf-ln-new">3056</td><td class="lf-sign">+</td><td>            },</td></tr>
+<tr class="lf-add lf-code-row" data-line="3057"><td class="lf-ln lf-ln-old"></td><td class="lf-ln lf-ln-new">3057</td><td class="lf-sign">+</td><td>        );</td></tr>
+<tr class="lf-add lf-code-row" data-line="3058"><td class="lf-ln lf-ln-old"></td><td class="lf-ln lf-ln-new">3058</td><td class="lf-sign">+</td><td>        let stack = game.state.stack_objects.last().unwrap().as_target();</td></tr>
+<tr class="lf-add lf-code-row" data-line="3059"><td class="lf-ln lf-ln-old"></td><td class="lf-ln lf-ln-new">3059</td><td class="lf-sign">+</td><td>        let (offered, _) = game.retarget_offer(&amp;Retargeted::Stack(stack), &amp;[], true);</td></tr>
+<tr class="lf-line-note" data-notes><td colspan="4"><code>retarget_offer</code> (the engine helper that lists legal replacement targets for a stack object under CR 115.7) includes the source iff <code>!another</code>.</td></tr>
+<tr class="lf-add lf-code-row" data-line="3060"><td class="lf-ln lf-ln-old"></td><td class="lf-ln lf-ln-new">3060</td><td class="lf-sign">+</td><td>        let expected = if another {</td></tr>
+<tr class="lf-add lf-code-row" data-line="3061"><td class="lf-ln lf-ln-old"></td><td class="lf-ln lf-ln-new">3061</td><td class="lf-sign">+</td><td>            vec![Target::Permanent(dwarf)]</td></tr>
+<tr class="lf-add lf-code-row" data-line="3062"><td class="lf-ln lf-ln-old"></td><td class="lf-ln lf-ln-new">3062</td><td class="lf-sign">+</td><td>        } else {</td></tr>
+<tr class="lf-add lf-code-row" data-line="3063"><td class="lf-ln lf-ln-old"></td><td class="lf-ln lf-ln-new">3063</td><td class="lf-sign">+</td><td>            vec![Target::Permanent(ogre), Target::Permanent(dwarf)]</td></tr>
+<tr class="lf-add lf-code-row" data-line="3064"><td class="lf-ln lf-ln-old"></td><td class="lf-ln lf-ln-new">3064</td><td class="lf-sign">+</td><td>        };</td></tr>
+<tr class="lf-add lf-code-row" data-line="3065"><td class="lf-ln lf-ln-old"></td><td class="lf-ln lf-ln-new">3065</td><td class="lf-sign">+</td><td>        assert_eq!(offered, expected, &quot;another: {another}&quot;);</td></tr>
+<tr class="lf-add lf-code-row" data-line="3066"><td class="lf-ln lf-ln-old"></td><td class="lf-ln lf-ln-new">3066</td><td class="lf-sign">+</td><td>    }</td></tr>
+<tr class="lf-add lf-code-row" data-line="3067"><td class="lf-ln lf-ln-old"></td><td class="lf-ln lf-ln-new">3067</td><td class="lf-sign">+</td><td>}</td></tr>
+<tr class="lf-add lf-code-row" data-line="3068"><td class="lf-ln lf-ln-old"></td><td class="lf-ln lf-ln-new">3068</td><td class="lf-sign">+</td><td></td></tr>
+<tr class="lf-add lf-code-row" data-line="3069"><td class="lf-ln lf-ln-old"></td><td class="lf-ln lf-ln-new">3069</td><td class="lf-sign">+</td><td>/// An ability that functions from the graveyard may target its own card</td></tr>
+<tr class="lf-add lf-code-row" data-line="3070"><td class="lf-ln lf-ln-old"></td><td class="lf-ln lf-ln-new">3070</td><td class="lf-sign">+</td><td>/// there unless the clause says &quot;another&quot;.</td></tr>
+<tr class="lf-add lf-code-row" data-line="3071"><td class="lf-ln lf-ln-old"></td><td class="lf-ln lf-ln-new">3071</td><td class="lf-sign">+</td><td>#[test]</td></tr>
+<tr class="lf-add lf-code-row" data-line="3072"><td class="lf-ln lf-ln-old"></td><td class="lf-ln lf-ln-new">3072</td><td class="lf-sign">+</td><td>fn activated_ability_source_targeting_honors_another_flag_in_graveyard() {</td></tr>
+<tr class="lf-line-note" data-notes><td colspan="4">Pins graveyard-zone activations (<code>ActivationZone::Graveyard</code>) for both polarities, complementing <em>Theoretical Necromancer</em> (<code>fra.rs</code>), which only tests <code>another: true</code>.</td></tr>
+<tr class="lf-add lf-code-row" data-line="3073"><td class="lf-ln lf-ln-old"></td><td class="lf-ln lf-ln-new">3073</td><td class="lf-sign">+</td><td>    use crate::{</td></tr>
+<tr class="lf-add lf-code-row" data-line="3074"><td class="lf-ln lf-ln-old"></td><td class="lf-ln lf-ln-new">3074</td><td class="lf-sign">+</td><td>        agent::action::Action,</td></tr>
+<tr class="lf-add lf-code-row" data-line="3075"><td class="lf-ln lf-ln-old"></td><td class="lf-ln lf-ln-new">3075</td><td class="lf-sign">+</td><td>        state::card::{ActivatedAbilityDefinition, ActivationZone},</td></tr>
+<tr class="lf-add lf-code-row" data-line="3076"><td class="lf-ln lf-ln-old"></td><td class="lf-ln lf-ln-new">3076</td><td class="lf-sign">+</td><td>    };</td></tr>
+<tr class="lf-add lf-code-row" data-line="3077"><td class="lf-ln lf-ln-old"></td><td class="lf-ln lf-ln-new">3077</td><td class="lf-sign">+</td><td></td></tr>
+<tr class="lf-add lf-code-row" data-line="3078"><td class="lf-ln lf-ln-old"></td><td class="lf-ln lf-ln-new">3078</td><td class="lf-sign">+</td><td>    let player = PlayerId(0);</td></tr>
+<tr class="lf-add lf-code-row" data-line="3079"><td class="lf-ln lf-ln-old"></td><td class="lf-ln lf-ln-new">3079</td><td class="lf-sign">+</td><td>    let spec = TargetSpec::graveyard_card_you_own(CardPredicate::creature());</td></tr>
+<tr class="lf-add lf-code-row" data-line="3080"><td class="lf-ln lf-ln-old"></td><td class="lf-ln lf-ln-new">3080</td><td class="lf-sign">+</td><td>    let ability = |another: bool| ActivatedAbilityDefinition {</td></tr>
+<tr class="lf-add lf-code-row" data-line="3081"><td class="lf-ln lf-ln-old"></td><td class="lf-ln lf-ln-new">3081</td><td class="lf-sign">+</td><td>        zone: ActivationZone::Graveyard,</td></tr>
+<tr class="lf-add lf-code-row" data-line="3082"><td class="lf-ln lf-ln-old"></td><td class="lf-ln lf-ln-new">3082</td><td class="lf-sign">+</td><td>        effects: vec![Effect::TargetClause {</td></tr>
+<tr class="lf-add lf-code-row" data-line="3083"><td class="lf-ln lf-ln-old"></td><td class="lf-ln lf-ln-new">3083</td><td class="lf-sign">+</td><td>            requirement: TargetRequirement {</td></tr>
+<tr class="lf-add lf-code-row" data-line="3084"><td class="lf-ln lf-ln-old"></td><td class="lf-ln lf-ln-new">3084</td><td class="lf-sign">+</td><td>                another,</td></tr>
+<tr class="lf-add lf-code-row" data-line="3085"><td class="lf-ln lf-ln-old"></td><td class="lf-ln lf-ln-new">3085</td><td class="lf-sign">+</td><td>                ..TargetRequirement::one(spec.clone())</td></tr>
+<tr class="lf-add lf-code-row" data-line="3086"><td class="lf-ln lf-ln-old"></td><td class="lf-ln lf-ln-new">3086</td><td class="lf-sign">+</td><td>            },</td></tr>
+<tr class="lf-add lf-code-row" data-line="3087"><td class="lf-ln lf-ln-old"></td><td class="lf-ln lf-ln-new">3087</td><td class="lf-sign">+</td><td>            effects: vec![Effect::put_onto_battlefield(</td></tr>
+<tr class="lf-add lf-code-row" data-line="3088"><td class="lf-ln lf-ln-old"></td><td class="lf-ln lf-ln-new">3088</td><td class="lf-sign">+</td><td>                ObjectSelector::Target(spec.clone()),</td></tr>
+<tr class="lf-add lf-code-row" data-line="3089"><td class="lf-ln lf-ln-old"></td><td class="lf-ln lf-ln-new">3089</td><td class="lf-sign">+</td><td>                false,</td></tr>
+<tr class="lf-add lf-code-row" data-line="3090"><td class="lf-ln lf-ln-old"></td><td class="lf-ln lf-ln-new">3090</td><td class="lf-sign">+</td><td>            )],</td></tr>
+<tr class="lf-add lf-code-row" data-line="3091"><td class="lf-ln lf-ln-old"></td><td class="lf-ln lf-ln-new">3091</td><td class="lf-sign">+</td><td>        }],</td></tr>
+<tr class="lf-add lf-code-row" data-line="3092"><td class="lf-ln lf-ln-old"></td><td class="lf-ln lf-ln-new">3092</td><td class="lf-sign">+</td><td>        ..Default::default()</td></tr>
+<tr class="lf-add lf-code-row" data-line="3093"><td class="lf-ln lf-ln-old"></td><td class="lf-ln lf-ln-new">3093</td><td class="lf-sign">+</td><td>    };</td></tr>
+<tr class="lf-add lf-code-row" data-line="3094"><td class="lf-ln lf-ln-old"></td><td class="lf-ln lf-ln-new">3094</td><td class="lf-sign">+</td><td>    let bury = |game: &amp;mut Game, name: &amp;str| {</td></tr>
+<tr class="lf-add lf-code-row" data-line="3095"><td class="lf-ln lf-ln-old"></td><td class="lf-ln lf-ln-new">3095</td><td class="lf-sign">+</td><td>        let id = game.scenario_force_battlefield(player, name, true).unwrap();</td></tr>
+<tr class="lf-add lf-code-row" data-line="3096"><td class="lf-ln lf-ln-old"></td><td class="lf-ln lf-ln-new">3096</td><td class="lf-sign">+</td><td>        game.move_object(game.permanent_object(id).unwrap(), ZoneType::Graveyard)</td></tr>
+<tr class="lf-add lf-code-row" data-line="3097"><td class="lf-ln lf-ln-old"></td><td class="lf-ln lf-ln-new">3097</td><td class="lf-sign">+</td><td>    };</td></tr>
+<tr class="lf-add lf-code-row" data-line="3098"><td class="lf-ln lf-ln-old"></td><td class="lf-ln lf-ln-new">3098</td><td class="lf-sign">+</td><td>    for another in [false, true] {</td></tr>
+<tr class="lf-add lf-code-row" data-line="3099"><td class="lf-ln lf-ln-old"></td><td class="lf-ln lf-ln-new">3099</td><td class="lf-sign">+</td><td>        let (mut game, _) = ogre_with_granted_ability(tap_target_creature(false));</td></tr>
+<tr class="lf-add lf-code-row" data-line="3100"><td class="lf-ln lf-ln-old"></td><td class="lf-ln lf-ln-new">3100</td><td class="lf-sign">+</td><td>        let source = bury(&amp;mut game, &quot;Gray Ogre&quot;);</td></tr>
+<tr class="lf-add lf-code-row" data-line="3101"><td class="lf-ln lf-ln-old"></td><td class="lf-ln lf-ln-new">3101</td><td class="lf-sign">+</td><td>        game.state[source].activated_abilities = vec![ability(another)];</td></tr>
+<tr class="lf-add lf-code-row" data-line="3102"><td class="lf-ln lf-ln-old"></td><td class="lf-ln lf-ln-new">3102</td><td class="lf-sign">+</td><td>        game.scenario_refresh_priority().unwrap();</td></tr>
+<tr class="lf-add lf-code-row" data-line="3103"><td class="lf-ln lf-ln-old"></td><td class="lf-ln lf-ln-new">3103</td><td class="lf-sign">+</td><td>        let activate = Action::ActivateCardAbility {</td></tr>
+<tr class="lf-add lf-code-row" data-line="3104"><td class="lf-ln lf-ln-old"></td><td class="lf-ln lf-ln-new">3104</td><td class="lf-sign">+</td><td>            player,</td></tr>
+<tr class="lf-add lf-code-row" data-line="3105"><td class="lf-ln lf-ln-old"></td><td class="lf-ln lf-ln-new">3105</td><td class="lf-sign">+</td><td>            object: source,</td></tr>
+<tr class="lf-add lf-code-row" data-line="3106"><td class="lf-ln lf-ln-old"></td><td class="lf-ln lf-ln-new">3106</td><td class="lf-sign">+</td><td>            ability_index: 0,</td></tr>
+<tr class="lf-add lf-code-row" data-line="3107"><td class="lf-ln lf-ln-old"></td><td class="lf-ln lf-ln-new">3107</td><td class="lf-sign">+</td><td>        };</td></tr>
+<tr class="lf-add lf-code-row" data-line="3108"><td class="lf-ln lf-ln-old"></td><td class="lf-ln lf-ln-new">3108</td><td class="lf-sign">+</td><td>        let choose = |object: ObjectId| Action::ChooseTarget {</td></tr>
+<tr class="lf-add lf-code-row" data-line="3109"><td class="lf-ln lf-ln-old"></td><td class="lf-ln lf-ln-new">3109</td><td class="lf-sign">+</td><td>            player,</td></tr>
+<tr class="lf-add lf-code-row" data-line="3110"><td class="lf-ln lf-ln-old"></td><td class="lf-ln lf-ln-new">3110</td><td class="lf-sign">+</td><td>            target: Target::GraveyardCard(object),</td></tr>
+<tr class="lf-add lf-code-row" data-line="3111"><td class="lf-ln lf-ln-old"></td><td class="lf-ln lf-ln-new">3111</td><td class="lf-sign">+</td><td>        };</td></tr>
+<tr class="lf-add lf-code-row" data-line="3112"><td class="lf-ln lf-ln-old"></td><td class="lf-ln lf-ln-new">3112</td><td class="lf-sign">+</td><td>        assert_eq!(</td></tr>
+<tr class="lf-add lf-code-row" data-line="3113"><td class="lf-ln lf-ln-old"></td><td class="lf-ln lf-ln-new">3113</td><td class="lf-sign">+</td><td>            game.action_space().unwrap().actions.contains(&amp;activate),</td></tr>
+<tr class="lf-add lf-code-row" data-line="3114"><td class="lf-ln lf-ln-old"></td><td class="lf-ln lf-ln-new">3114</td><td class="lf-sign">+</td><td>            !another,</td></tr>
+<tr class="lf-add lf-code-row" data-line="3115"><td class="lf-ln lf-ln-old"></td><td class="lf-ln lf-ln-new">3115</td><td class="lf-sign">+</td><td>            &quot;alone in the graveyard, another: {another}&quot;</td></tr>
+<tr class="lf-add lf-code-row" data-line="3116"><td class="lf-ln lf-ln-old"></td><td class="lf-ln lf-ln-new">3116</td><td class="lf-sign">+</td><td>        );</td></tr>
+<tr class="lf-add lf-code-row" data-line="3117"><td class="lf-ln lf-ln-old"></td><td class="lf-ln lf-ln-new">3117</td><td class="lf-sign">+</td><td>        let giant = bury(&amp;mut game, &quot;Hill Giant&quot;);</td></tr>
+<tr class="lf-add lf-code-row" data-line="3118"><td class="lf-ln lf-ln-old"></td><td class="lf-ln lf-ln-new">3118</td><td class="lf-sign">+</td><td>        game.scenario_refresh_priority().unwrap();</td></tr>
+<tr class="lf-add lf-code-row" data-line="3119"><td class="lf-ln lf-ln-old"></td><td class="lf-ln lf-ln-new">3119</td><td class="lf-sign">+</td><td>        step_action(&amp;mut game, &amp;activate);</td></tr>
+<tr class="lf-add lf-code-row" data-line="3120"><td class="lf-ln lf-ln-old"></td><td class="lf-ln lf-ln-new">3120</td><td class="lf-sign">+</td><td>        let expected = if another {</td></tr>
+<tr class="lf-add lf-code-row" data-line="3121"><td class="lf-ln lf-ln-old"></td><td class="lf-ln lf-ln-new">3121</td><td class="lf-sign">+</td><td>            vec![choose(giant)]</td></tr>
+<tr class="lf-add lf-code-row" data-line="3122"><td class="lf-ln lf-ln-old"></td><td class="lf-ln lf-ln-new">3122</td><td class="lf-sign">+</td><td>        } else {</td></tr>
+<tr class="lf-add lf-code-row" data-line="3123"><td class="lf-ln lf-ln-old"></td><td class="lf-ln lf-ln-new">3123</td><td class="lf-sign">+</td><td>            vec![choose(source), choose(giant)]</td></tr>
+<tr class="lf-add lf-code-row" data-line="3124"><td class="lf-ln lf-ln-old"></td><td class="lf-ln lf-ln-new">3124</td><td class="lf-sign">+</td><td>        };</td></tr>
+<tr class="lf-add lf-code-row" data-line="3125"><td class="lf-ln lf-ln-old"></td><td class="lf-ln lf-ln-new">3125</td><td class="lf-sign">+</td><td>        assert_eq!(</td></tr>
+<tr class="lf-add lf-code-row" data-line="3126"><td class="lf-ln lf-ln-old"></td><td class="lf-ln lf-ln-new">3126</td><td class="lf-sign">+</td><td>            game.action_space().unwrap().actions,</td></tr>
+<tr class="lf-add lf-code-row" data-line="3127"><td class="lf-ln lf-ln-old"></td><td class="lf-ln lf-ln-new">3127</td><td class="lf-sign">+</td><td>            expected,</td></tr>
+<tr class="lf-add lf-code-row" data-line="3128"><td class="lf-ln lf-ln-old"></td><td class="lf-ln lf-ln-new">3128</td><td class="lf-sign">+</td><td>            &quot;another: {another}&quot;</td></tr>
+<tr class="lf-add lf-code-row" data-line="3129"><td class="lf-ln lf-ln-old"></td><td class="lf-ln lf-ln-new">3129</td><td class="lf-sign">+</td><td>        );</td></tr>
+<tr class="lf-add lf-code-row" data-line="3130"><td class="lf-ln lf-ln-old"></td><td class="lf-ln lf-ln-new">3130</td><td class="lf-sign">+</td><td>        if !another {</td></tr>
+<tr class="lf-add lf-code-row" data-line="3131"><td class="lf-ln lf-ln-old"></td><td class="lf-ln lf-ln-new">3131</td><td class="lf-sign">+</td><td>            step_action(&amp;mut game, &amp;choose(source));</td></tr>
+<tr class="lf-add lf-code-row" data-line="3132"><td class="lf-ln lf-ln-old"></td><td class="lf-ln lf-ln-new">3132</td><td class="lf-sign">+</td><td>            resolve_stack(&amp;mut game);</td></tr>
+<tr class="lf-add lf-code-row" data-line="3133"><td class="lf-ln lf-ln-old"></td><td class="lf-ln lf-ln-new">3133</td><td class="lf-sign">+</td><td>            assert_eq!(game.state.zones.zone_of(source), None);</td></tr>
+<tr class="lf-add lf-code-row" data-line="3134"><td class="lf-ln lf-ln-old"></td><td class="lf-ln lf-ln-new">3134</td><td class="lf-sign">+</td><td>            assert_eq!(game.state.zones.zone_of(giant), Some(ZoneType::Graveyard));</td></tr>
+<tr class="lf-add lf-code-row" data-line="3135"><td class="lf-ln lf-ln-old"></td><td class="lf-ln lf-ln-new">3135</td><td class="lf-sign">+</td><td>        }</td></tr>
+<tr class="lf-add lf-code-row" data-line="3136"><td class="lf-ln lf-ln-old"></td><td class="lf-ln lf-ln-new">3136</td><td class="lf-sign">+</td><td>    }</td></tr>
+<tr class="lf-add lf-code-row" data-line="3137"><td class="lf-ln lf-ln-old"></td><td class="lf-ln lf-ln-new">3137</td><td class="lf-sign">+</td><td>}</td></tr>
+</tbody></table></div></div>
+
+<h2>3. Engine performance &amp; budget</h2>
+
+<p><strong>Zero production code impact.</strong> Although this diff touches two paths under
+<code>managym/</code> (<code>managym/cards/tests/cards/ptk.rs</code> and
+<code>managym/src/flow/target_authority_tests.rs</code>), both compile exclusively under
+<code>#[cfg(test)]</code> (<code>target_authority_tests.rs</code> is mounted behind
+<code>#[cfg(test)]</code> at <code>managym/src/flow/triggers.rs:3556</code>). Zero non-test engine,
+state, card-catalog, observation-layout, or release-binary lines changed; there are zero hot-path,
+inline <code>size_of</code>, or allocation changes, and zero deterministic digest shifts.</p>
+
+<table>
+  <thead>
+    <tr><th>Metric</th><th>Reference (<code>142f2748d6</code>)</th><th>Base <code>main</code> (<code>6819b1f63e</code>, run 47521577125)</th><th>PR #784 (<code>ef9fad122e</code>, run 47524504970)</th></tr>
+  </thead>
+  <tbody>
+    <tr><td><code>bench_steps</code> throughput</td><td>29,926.8/s</td><td>28,937.2/s (ok)</td><td>In progress (deferred to CI; identical release binary)</td></tr>
+    <tr><td><code>bench_search</code> total</td><td>72.729 s</td><td>75.673 s (ok)</td><td>In progress (deferred to CI)</td></tr>
+    <tr><td><code>bench_search</code> worst reply</td><td>1.723 s</td><td>1.770 s (ok)</td><td>In progress (deferred to CI)</td></tr>
+    <tr><td>Digests (steps + 3 search seeds)</td><td>4/4 baseline</td><td>4/4 identical (<code>3012881727928954212</code>, <code>16887867001761502607</code>, <code>4762082723140902459</code>, <code>5016026495055840944</code>)</td><td>In progress (deferred to CI)</td></tr>
+  </tbody>
+</table>
+
+<p>On PR #784, <code>CI / Detect Changes</code>, <code>Release packages / preflight</code>, and
+<code>CI / Semantic Kernel Conformance</code> have passed; <code>Rust Tests</code>,
+<code>Engine Budget</code> (job <code>145687881383</code>), and the remaining integration jobs are
+running in CI and deferred to CI completion.</p>
+
+<h2>4. Trade-offs &amp; security</h2>
 
 <ul>
-  <li><strong>Settled &mdash; reuse <code>Except::Triggering</code> struct literal vs adding a state helper.</strong>
-  Catalog cards write <code>except: Some(Except::&hellip;)</code> literals across 12 sites / 6 variants, and the sole
-  named &ldquo;other&rdquo; helper (<code>each_other_you_control</code>) means <code>Except::This</code>. Keeping the
-  explicit literal matches <em>Roiling Canopy</em> and avoids putting two meanings behind one word.</li>
-  <li><strong>Settled &mdash; one selector checked twice vs Forge's split encoding.</strong> XMage uses one
-  <code>OtherThanEnteringPredicate</code> (&ge; 5) at both trigger and resolution; Forge uses <code>GE6</code> at
-  trigger time and <code>!TriggeredCard GE5</code> on resolution. Both yield identical rules outcomes; managym follows
-  XMage with one selector checked twice.</li>
-  <li><strong>Settled (open to confirm as Question 1) &mdash; widen trigger subject to <code>TriggerSubject::you_control</code>.</strong>
-  Matches Oracle text, <em>Roiling Canopy</em>, XMage, and Forge, but is unreachable until a static land-type granter
-  (e.g. <em>Prismatic Omen</em>) enters the catalog. Practical effect: zero behavior change today; reverting would be
-  one line in <code>zen.rs</code> plus another receipt refresh.</li>
-  <li><strong>Intentional behavior change &mdash; response unfolding on mana taps.</strong> Reading
-  <code>trigger.context</code> causes <code>interchangeable.rs</code> to keep the entering Mountain unfolded while
-  Valakut's trigger is on the stack. This is required for removal/bounce targeting; as a side effect of the generic
-  <code>ReferenceCensus</code> walk, it also splits mana-tap choices while the trigger is pending (36 of 300 paired
-  random games in QA; 3 auto-paid costs became explicit decisions), matching <em>Roiling Canopy</em>.</li>
-  <li><strong>Security.</strong> No auth, secrets, network I/O, or untrusted input paths touched.
-  <code>lf security-review</code> is not needed.</li>
+  <li><strong>Docs + tests only (settled default):</strong> Because <code>a2931b6b2f</code>,
+  <code>45ddf3bca7</code>, and <code>9e8e89dcc3</code> already shipped the engine filter and all 13
+  catalog flags (and the replay fixtures named in the original brief,
+  <code>test_controlled_drill_prefix_admits_shared_effects</code> and
+  <code>test_native_and_python_encoders_agree_on_t3_games</code>, already absorbed that change),
+  this PR keeps zero churn on production code and recorded fixtures.</li>
+  <li><strong>Defer <code>ability_description.rs</code> wording to Task <code>0b8f4b</code> (settled default):</strong>
+  Rewording generic <code>TargetClause</code> text to include <code>"another"</code> changes recorded
+  offer/ability strings and requires refreshing Academy fixtures
+  (<code>scripts/refresh_academy_fixtures.py</code>). Keeping it in its own Task keeps MTG-296's
+  PR zero-risk for digests and snapshots.</li>
+  <li><strong>No Oracle-text heuristic test:</strong> Passed over adding a prose-scraping catalog guard
+  in <code>definitions.rs</code>; natural-language regexes over Oracle text are brittle, and the
+  161-definition audit confirmed zero missing flags and zero false positives.</li>
+  <li><strong>Security:</strong> Docs and test-only diff; no authentication, secrets, network, or
+  untrusted-input boundaries are touched. <code>lf security-review</code> is not needed.</li>
 </ul>
 
-<h2>4. Outside findings &amp; open questions</h2>
-
-<p>One unrelated CI precision flake cleared the bar for a standalone <code>infra</code> Task (filed as
-<code>198217</code>); the remaining five items stay dropped:</p>
+<h2>5. Outside findings</h2>
 
 <div class="lf-decision" data-decision-id="f1">
   <div class="lf-decision-head">
-    <span class="lf-decision-title">1. Unrelated CI failure: decision_memory numeric_binding float32 precision cliff</span>
+    <span class="lf-decision-title">1. Generic TargetClause ability text omits &quot;another&quot; (filed as Task 0b8f4b)</span>
     <span class="lf-decision-rec">Recommended: File Task</span>
   </div>
   <div class="lf-decision-body">
-  <p><strong>Filed as <code>infra</code> Task <code>198217</code>.</strong>
-  <a href="https://github.com/loopflowstudio/manabot/actions/runs/47523218864/job/145683962161">Integration (ubuntu-latest, model)</a>
-  failed 1 of 1,557 tests:
-  <a href="tests/model/test_decision_memory.py">tests/model/test_decision_memory.py</a>::<code>test_decision_memory_distinguishes_previously_colliding_bindings[numeric_binding]</code>.
-  Confirmed unrelated to Valakut: <code>catalog_tables</code> builds its token vocabulary from
-  <code>sorted(set(pairs))</code>, which is bit-for-bit identical between <code>main</code> (<code>6819b1f63e</code>)
-  and PR #782 (6,738 embedding rows; Valakut added no new token pairs). On <code>6819b1f63e</code>,
-  <code>numeric_binding</code> swaps two identical-field tokens at positions <code>0/128</code> and <code>1/128</code>,
-  yielding a <code>2.384e-7</code> output delta on macOS ARM64 (vs <code>6.90e-5</code> to <code>9.79e-2</code> on the
-  other three cases), just 2 ULP above <code>atol=1e-7</code>; on the Linux <code>westus2</code> runner, float32
-  rounding dipped below <code>1e-7</code>. Handled by CI rerun / <code>ci-fix</code> for PR #782 and tracked in
-  Task <code>198217</code> for a durable fix.</p>
+  <p><strong>Filed in wave <code>engine</code> as Task <code>0b8f4b</code></strong> (saved locally;
+  Linear sync pending credential read on <code>mini-heart</code>). In
+  <code>managym/src/agent/ability_description.rs</code>, the generic <code>TargetClause</code> arm
+  formats <code>target_description(&amp;requirement.spec)</code> without reading
+  <code>requirement.another</code>, whereas <code>bounded_return_description</code> (line 1417) does.
+  Legality and offered targets already exclude the source, so no game plays wrong, but Academy tooltips
+  and LLM/policy text print <code>"target creature"</code> where the card says
+  <code>"another target creature"</code> (affecting <em>Deserter's Disciple</em>, <em>Goblin
+  Smuggler</em>, and the other <code>another: true</code> abilities). Keeping this in <code>0b8f4b</code>
+  avoids churning Academy fixtures inside MTG-296.</p>
+  <div class="lf-codeblock" data-path="managym/src/agent/ability_description.rs"><div class="lf-codeblock-header"><span class="lf-codeblock-path">managym/src/agent/ability_description.rs:2569-2591</span></div><div class="lf-codeblock-scroll"><table class="lf-code-table"><tbody>
+<tr class="lf-code-row" data-line="2569"><td class="lf-ln lf-ln-single">2569</td><td>        TargetClause { requirement, effects } =&gt; bounded_return_description(triggering, requirement, effects).unwrap_or_else(|| format!(</td></tr>
+<tr class="lf-code-row" data-line="2570"><td class="lf-ln lf-ln-single">2570</td><td>            &quot;Choose {}–{} {}{}{}{}{} for this clause: {}&quot;,</td></tr>
+<tr class="lf-code-row" data-line="2571"><td class="lf-ln lf-ln-single">2571</td><td>            requirement.min,</td></tr>
+<tr class="lf-code-row" data-line="2572"><td class="lf-ln lf-ln-single">2572</td><td>            if requirement.max_x {</td></tr>
+<tr class="lf-code-row" data-line="2573"><td class="lf-ln lf-ln-single">2573</td><td>                &quot;X&quot;.to_string()</td></tr>
+<tr class="lf-code-row" data-line="2574"><td class="lf-ln lf-ln-single">2574</td><td>            } else {</td></tr>
+<tr class="lf-code-row" data-line="2575"><td class="lf-ln lf-ln-single">2575</td><td>                requirement.max.to_string()</td></tr>
+<tr class="lf-code-row" data-line="2576"><td class="lf-ln lf-ln-single">2576</td><td>            },</td></tr>
+<tr class="lf-code-row" data-line="2577"><td class="lf-ln lf-ln-single">2577</td><td>            target_description(&amp;requirement.spec),</td></tr>
+<tr class="lf-code-row" data-line="2578"><td class="lf-ln lf-ln-single">2578</td><td>            requirement.together.map_or(&quot;&quot;, together_description),</td></tr>
+<tr class="lf-code-row" data-line="2579"><td class="lf-ln lf-ln-single">2579</td><td>            relation_description(requirement.relation),</td></tr>
+<tr class="lf-code-row" data-line="2580"><td class="lf-ln lf-ln-single">2580</td><td>            requirement</td></tr>
+<tr class="lf-code-row" data-line="2581"><td class="lf-ln lf-ln-single">2581</td><td>                .max_mana_value</td></tr>
+<tr class="lf-code-row" data-line="2582"><td class="lf-ln lf-ln-single">2582</td><td>                .as_ref()</td></tr>
+<tr class="lf-code-row" data-line="2583"><td class="lf-ln lf-ln-single">2583</td><td>                .map(|max| format!(&quot; with mana value at most {}&quot;, value_description(triggering, max)))</td></tr>
+<tr class="lf-code-row" data-line="2584"><td class="lf-ln lf-ln-single">2584</td><td>                .unwrap_or_default(),</td></tr>
+<tr class="lf-code-row" data-line="2585"><td class="lf-ln lf-ln-single">2585</td><td>            requirement</td></tr>
+<tr class="lf-code-row" data-line="2586"><td class="lf-ln lf-ln-single">2586</td><td>                .division</td></tr>
+<tr class="lf-code-row" data-line="2587"><td class="lf-ln lf-ln-single">2587</td><td>                .as_ref()</td></tr>
+<tr class="lf-code-row" data-line="2588"><td class="lf-ln lf-ln-single">2588</td><td>                .map(|total| format!(&quot; dividing {}&quot;, value_description(triggering, total)))</td></tr>
+<tr class="lf-code-row" data-line="2589"><td class="lf-ln lf-ln-single">2589</td><td>                .unwrap_or_default(),</td></tr>
+<tr class="lf-code-row" data-line="2590"><td class="lf-ln lf-ln-single">2590</td><td>            effects_description_in(triggering, effects)</td></tr>
+<tr class="lf-code-row" data-line="2591"><td class="lf-ln lf-ln-single">2591</td><td>        )),</td></tr>
+</tbody></table></div></div>
 </div>
-  <div data-choice="f1" data-label="1. Unrelated CI failure: decision_memory numeric_binding float32 precision cliff">
+  <div data-choice="f1" data-label="1. Generic TargetClause ability text omits &quot;another&quot; (filed as Task 0b8f4b)">
     <button type="button" data-value="Fix here">Fix here</button>
     <button type="button" data-value="File Task">File Task</button>
     <button type="button" data-value="Drop">Drop</button>
@@ -1223,15 +1345,18 @@ still sees 5 others and deals 3), and Valakut counting itself as a Mountain via 
 
 <div class="lf-decision" data-decision-id="f2">
   <div class="lf-decision-head">
-    <span class="lf-decision-title">2. Manual conformance receipt chain grows by hand on every catalog digest move</span>
+    <span class="lf-decision-title">2. Game::target_is_source returns false for stack and player targets</span>
     <span class="lf-decision-rec">Recommended: Drop</span>
   </div>
   <div class="lf-decision-body">
-  <p>Each catalog <code>content_digest</code> edit adds three named receipt files alongside ~40 predecessors and
-  repoints three constants by hand. Already tracked by existing Task <strong>MTG-753</strong> (<em>Retire broken
-  public-commitment verifier and keep one current receipt per conformance corpus</em>), so no duplicate Task is filed.</p>
+  <p><strong>Dropped.</strong> In <code>managym/src/flow/resolution.rs:5111-5125</code>,
+  <code>target_is_source</code> handles <code>Target::Permanent</code> and
+  <code>Target::GraveyardCard</code> and returns <code>false</code> for other variants. A hypothetical
+  <code>"another target spell"</code> ability whose source is itself a spell on the stack already relies
+  on CR 115.5 (<code>Some(target) != live</code> preventing a stack object from targeting itself), and
+  no catalog card reaches this case.</p>
 </div>
-  <div data-choice="f2" data-label="2. Manual conformance receipt chain grows by hand on every catalog digest move">
+  <div data-choice="f2" data-label="2. Game::target_is_source returns false for stack and player targets">
     <button type="button" data-value="Fix here">Fix here</button>
     <button type="button" data-value="File Task">File Task</button>
     <button type="button" data-value="Drop">Drop</button>
@@ -1241,92 +1366,24 @@ still sees 5 others and deals 3), and Valakut counting itself as a Mountain via 
 
 <div class="lf-decision" data-decision-id="f3">
   <div class="lf-decision-head">
-    <span class="lf-decision-title">3. TriggerSubject::you_control is unreachable and untested in today&#39;s catalog</span>
+    <span class="lf-decision-title">3. Pre-existing QA harness rough edges (bare ChooseTarget label; slot int return)</span>
     <span class="lf-decision-rec">Recommended: Drop</span>
   </div>
   <div class="lf-decision-body">
-  <p>Valakut triggering on its own entry requires a static land-type granter that makes it a Mountain <em>as it enters</em>
-  (<em>Energybending</em> only modifies lands already on the battlefield per CR 611.2c). Already tracked on external
-  ledger row <code>ValakutTheMoltenPinnacleTest::withPrismaticOmen</code>
-  (<a href="managym/tests/fixtures/external_scenarios.jsonl">external_scenarios.jsonl</a> line 284,
-  <code>needs: ["prismatic-omen"]</code>), which brings the test when that card lands.</p>
+  <p><strong>Dropped.</strong> QA noted that <code>semantic_decision_frame_json</code> labels target
+  offers as bare <code>ChooseTarget</code> (requiring <code>decision_offer_subjects_json</code> for
+  names) and <code>Env.scenario_force_battlefield</code> returns an internal permanent slot
+  <code>int</code> rather than the observation id. Both are pre-existing, unrelated to MTG-296, and
+  already documented in <code>.lf/qa/engine.md</code>.</p>
 </div>
-  <div data-choice="f3" data-label="3. TriggerSubject::you_control is unreachable and untested in today&#39;s catalog">
+  <div data-choice="f3" data-label="3. Pre-existing QA harness rough edges (bare ChooseTarget label; slot int return)">
     <button type="button" data-value="Fix here">Fix here</button>
     <button type="button" data-value="File Task">File Task</button>
     <button type="button" data-value="Drop">Drop</button>
   </div>
-</div>
-
-
-<div class="lf-decision" data-decision-id="f4">
-  <div class="lf-decision-head">
-    <span class="lf-decision-title">4. Generic ReferenceCensus unfolds mana-tap choices while Valakut&#39;s trigger is on the stack</span>
-    <span class="lf-decision-rec">Recommended: Drop</span>
-  </div>
-  <div class="lf-decision-body">
-  <p>Worth knowing, not broken (from <a href=".lf/scratch/qa.page.html">QA</a>). Because <code>interchangeable.rs</code>
-  marks every permanent referenced by a pending/stacked trigger's <code>context</code>, tapping the entering Mountain
-  versus tapping another Mountain is offered separately while Valakut's trigger waits, even though tapped Mountains
-  still count. Matches <em>Roiling Canopy</em>; teaching <code>ReferenceCensus</code> tap-insensitivity per predicate is
-  speculative complexity not justified by this change.</p>
-</div>
-  <div data-choice="f4" data-label="4. Generic ReferenceCensus unfolds mana-tap choices while Valakut&#39;s trigger is on the stack">
-    <button type="button" data-value="Fix here">Fix here</button>
-    <button type="button" data-value="File Task">File Task</button>
-    <button type="button" data-value="Drop">Drop</button>
-  </div>
-</div>
-
-
-<div class="lf-decision" data-decision-id="f5">
-  <div class="lf-decision-head">
-    <span class="lf-decision-title">5. Rust card tests move Mountains directly instead of witnessing response-target unfolding</span>
-    <span class="lf-decision-rec">Recommended: Drop</span>
-  </div>
-  <div class="lf-decision-body">
-  <p>The four departure tests in <a href="managym/cards/tests/cards/zen.rs">zen.rs</a> call <code>move_card</code>
-  directly. QA verified live target unfolding through <em>Goblin Firebomb</em> in <code>managym.Env</code>, and
-  <code>interchangeable.rs</code> was untouched by this diff.</p>
-</div>
-  <div data-choice="f5" data-label="5. Rust card tests move Mountains directly instead of witnessing response-target unfolding">
-    <button type="button" data-value="Fix here">Fix here</button>
-    <button type="button" data-value="File Task">File Task</button>
-    <button type="button" data-value="Drop">Drop</button>
-  </div>
-</div>
-
-
-<div class="lf-decision" data-decision-id="f6">
-  <div class="lf-decision-head">
-    <span class="lf-decision-title">6. Academy browser table not exercised manually</span>
-    <span class="lf-decision-rec">Recommended: Drop</span>
-  </div>
-  <div class="lf-decision-body">
-  <p>Valakut appears in no Academy demo deck and no Academy code changed; all five refreshed opening fixtures pass
-  <code>test_choice_navigation.py</code>, <code>test_learn_setup.py</code>, and CI's Academy UI and Integration
-  checks.</p>
-</div>
-  <div data-choice="f6" data-label="6. Academy browser table not exercised manually">
-    <button type="button" data-value="Fix here">Fix here</button>
-    <button type="button" data-value="File Task">File Task</button>
-    <button type="button" data-value="Drop">Drop</button>
-  </div>
-</div>
-
-
-<h3>Open questions (for confirmation before merge)</h3>
-
-<div data-choice="q1" data-label="Q1: Keep TriggerSubject::you_control now">
-  <p><strong>1. Keep <code>TriggerSubject::you_control</code> on Valakut now, even though no catalog card can make Valakut enter as a Mountain yet?</strong>
-  Practical effect: <code>1a</code> matches Oracle text, <em>Roiling Canopy</em>, XMage, and Forge immediately with no
-  behavioral change in today's catalog; <code>1b</code> reverts one line in <code>zen.rs</code> and requires refreshing
-  the five fixtures and three receipts again.</p>
-  <button data-value="1a">1a — Keep TriggerSubject::you_control (shipped default)</button>
-  <button data-value="1b">1b — Revert to another_you_control until a static land-type granter lands</button>
 </div>
 </main>
-<script type="application/json" id="lf-page">{"work":{"kind":"task","issue":"MTG-768"},"directory":"/Users/jack/src/manabot.mtg-768-count-valakut-s","base":"6819b1f63e276aabde23dd344063ed66fa6ecc45","head":"85bc791c2c","path":".lf/scratch/ship-review.html","build_id":"2da76d37963c6ea1","protocol":{"revision":15,"min_revision":10}}</script>
+<script type="application/json" id="lf-page">{"work":{"kind":"task","issue":"MTG-296"},"directory":"/Users/jack/src/manabot.mtg-296-activated-abilities-may","base":"6819b1f63e276aabde23dd344063ed66fa6ecc45","head":"ef9fad122e","path":".lf/scratch/ship-review.html","build_id":"59d13ee0de6a5880","protocol":{"revision":15,"min_revision":10}}</script>
 <script>
 (function () {
   "use strict";

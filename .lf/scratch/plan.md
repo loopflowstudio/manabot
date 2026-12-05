@@ -1,84 +1,73 @@
-# Count Valakut's five other Mountains after the entering Mountain leaves (MTG-768)
-
-- **Base revision:** `24015d7cc967b1fe5d25d52d46b671a59e805af7`
-- **Wave:** `coverage` (Verification slot — witnessed divergence from #778 / MTG-758)
-- **Rules authority:** CR 603.4 (intervening-if checked on trigger and resolution), CR 603.6a (enters-the-battlefield triggers), CR 400.7 (zone-changed object is a new object)
+# MTG-296: Activated abilities may target their own source unless the clause says another
 
 ## Outcome & demo
 
-*Valakut, the Molten Pinnacle* counts Mountains you control **other than the triggering Mountain** at both trigger time and resolution (`>= 5`), rather than counting `>= 6` total Mountains. When a sixth Mountain enters and leaves the battlefield before Valakut's trigger resolves, the five remaining Mountains still satisfy "at least five other Mountains" and Valakut deals 3 damage; conversely, if one of the *other* five Mountains leaves while the entering Mountain remains, only four other Mountains remain and the trigger does nothing on resolution. Valakut also triggers on `"Whenever a Mountain you control enters"` (`TriggerSubject::you_control`), matching its Oracle text, `fra::roiling_canopy`, XMage and Forge. That subject change has no reachable difference in today's catalog (see Deferred findings).
+Activated abilities may legally target their own source whenever it matches the clause's `TargetSpec` and `TargetRequirement.another` is `false`, and exclude their own source (at priority availability, target offers, retargeting, and resolution) only when `TargetRequirement.another` is `true` (CR 115, 602.2b, 608.2b, 115.7).
 
-**Headless acceptance check:**
+**Probe finding on `main` (`6819b1f63e`):** The engine fix and card-flag updates described in the original brief already landed in earlier PRs (`a2931b6b2f` removed the unconditional source exclusion and marked `Deserter's Disciple`, `Earth Kingdom Protectors`, and `North Pole Patrol` with `another: true`; `45ddf3bca7` unified `AbilitySource` and added an offer-only check on Diaochan; `9e8e89dcc3` unified spell, ability, and trigger target announcement into `managym/src/flow/targeting.rs`). A full audit of all 161 catalog definitions with targeted `ActivatedAbilityDefinition` (plus all `Modification::GrantActivated` grants, tokens, and emblems) found all 13 `"another target"` / `"other target"` activated abilities already carry `another: true`, with zero missing flags and zero false positives.
+
+What remains to close MTG-296 cleanly is the directed Diaochan test where the opponent actually chooses Diaochan (currently `ptk.rs` only checks that Diaochan is offered and then picks a Gray Ogre) plus engine-level regression tests in `managym/src/flow/target_authority_tests.rs` pinning availability, offers, resolution, graveyard activations, and retargeting for `another: false` vs `another: true`.
+
+**Demo (headless acceptance check):**
+
 ```sh
-CARGO_BUILD_JOBS=2 cargo nextest run --profile ci --ignore-default-filter --test-threads 2 \
-  --manifest-path managym/Cargo.toml -p managym-cards --test s_z -E 'test(zen::valakut_)'
+CARGO_BUILD_JOBS=2 cargo nextest run --manifest-path managym/Cargo.toml --profile ci --ignore-default-filter \
+  --test n_r -E 'test(diaochan)' --test-threads 2
+CARGO_BUILD_JOBS=2 cargo nextest run --manifest-path managym/Cargo.toml --profile ci --ignore-default-filter \
+  -p managym-engine --lib -E 'test(activated_ability_source_targeting)' --test-threads 2
 ```
-`zen::valakut_resolves_after_the_entering_mountain_leaves` is no longer `#[ignore]` and passes (player 1 life goes from 20 to 17), alongside the existing Valakut tests and new inverse, Energybending and simultaneous-departure witnesses, while `rules_tests -E 'test(external_scenarios)'` keeps the `ValakutTheMoltenPinnacleTest::enteringMountainLeavesBeforeResolution` row green.
+
+Both suites pass in debug:
+1. In `managym/cards/tests/cards/ptk.rs`, Diaochan's opponent chooses Diaochan itself and resolution destroys Diaochan (alongside the controller's chosen creature), and when Diaochan is the sole creature on the battlefield her ability is still offered and both players may choose her to destroy her.
+2. In `managym/src/flow/target_authority_tests.rs`, activated abilities with `another: false` vs `another: true` prove exact CR 115 / 602.2b / 608.2b / 115.7 polarity across battlefield priority availability, target offers, retargeting, and graveyard activations.
 
 ## Source of truth & affected surfaces
 
-**Key probe finding:** No new `managym-state` variant or engine change is required. `Except::Triggering` (`managym/state/src/ability.rs:2223`) already exists and is already wired end-to-end across trigger collection, intervening-if evaluation, resolution, interchangeability folding, ability descriptions, and catalog tokens—and is already used by `fra::roiling_canopy` (`managym/cards/src/fra.rs:6365-6400`), whose green Forest trigger has the exact same template.
-
-Verified engine path for `ObjectSelector::Each { of: Scope::controlled_by(Actor::You), predicate: mountain, except: Some(Except::Triggering), max_mana_value: None, exact_mana_value: None }`:
-
-1. **Context binding (`managym/state/src/ability.rs`, `managym/src/flow/triggers.rs`):**
-   - `ObjectSelector::needs()` (`ability.rs:3823`) returns `ValueNeeds::TRIGGERING`, satisfying `check_intervening_if`'s `ValueNeeds::SOURCE | ValueNeeds::TRIGGERING` assertion (`managym/src/flow/statics.rs:2288`).
-   - `ObjectSelector::reads()` (`ability.rs:3910-3911`) returns `true` for `ContextRead::TriggeringObject`, propagating through `EffectValue::reads` (`ability.rs:5270`) -> `Condition::reads` (`ability.rs:991`) -> `TriggerRule::reads` (`ability.rs:261-262`).
-   - `Game::trigger_context()` (`triggers.rs:1726-1733`) binds `GameEvent::CardMoved { object_id, to: ZoneType::Battlefield, .. }` to `Some(Target::Permanent(perm_id))` when `reads_triggering` is true.
-2. **Trigger-time and resolution-time counting (`managym/src/flow/resolution.rs:415-456`):**
-   - At trigger time (`frame.is_none()`), `GameValueEnv::visit_selector` resolves `self.triggering` via `game.target_object(target)` (`game.permanent_object(perm_id)`) and skips that exact entering object while counting controlled Mountains.
-   - At resolution time (`frame.is_some()`), `game.excluded_objects(Some(&Except::Triggering), frame)` (`resolution.rs:4718`) resolves `frame.context` via `game.target_object(target)` -> `game.permanent_object(perm_id)`.
-   - **Absent / departed state:** Once the entering Mountain leaves the battlefield, `game.permanent_object(perm_id)` returns `None`, so no live battlefield permanent is excluded and all remaining controlled Mountains count. Because `PermanentId` is monotonically allocated (`zones.rs:1227`), a flickered Mountain gets a fresh `PermanentId` / `ObjectId` (CR 400.7) and is rightly not excluded by the old trigger's `context`.
-3. **Interchangeability (`managym/src/flow/interchangeable.rs:744,818`):**
-   - `walk_triggered_ability_on_stack` and `walk_pending_trigger` walk `trigger.context`, keeping the entering Mountain distinct from the other five Mountains in response choices (e.g., bouncing the entering Mountain vs. bouncing one of the other five).
-4. **Descriptions & learning tokens (`managym/src/agent/ability_description.rs:1635`, `managym/cards/tests/cards/observability.rs:680,3069`):**
-   - `Except::Triggering` already renders as `"other Mountains you control"` and is already in `catalog_tokens()` via `fra.roiling_canopy`. No vocabulary change, no `token_renames.rs` entry, and no checkpoint shim are needed.
-5. **Catalog audit:**
-   - Audited all `intervening_if: Some(` definitions and `"other <Subtypes>"` cards under `managym/cards/src/`. `fra.roiling_canopy` already uses `Except::Triggering` (`>= 5`) with `TriggerSubject::you_control`. Other `"another"` cards (`ori`, `vow`, `hob`) exclude `This` via `each_other_you_control` as their text requires. No other catalog card shares Valakut's bug.
-
-**Affected files:**
-- **Card definition:** `managym/cards/src/zen.rs` (`valakut_the_molten_pinnacle`) — replace `Condition::at_least(ObjectSelector::each_you_control(...).count(), 6)` with `Condition::at_least(other_mountains.count(), 5)` using `Except::Triggering`, and switch `TriggerSubject::another_you_control` to `TriggerSubject::you_control`.
-- **Card tests:** `managym/cards/tests/cards/zen.rs` — un-ignore `valakut_resolves_after_the_entering_mountain_leaves` and add directed tests for the inverse departure, Valakut-as-Mountain, and simultaneous-entry partial departure cases.
-- **External scenario ledger:** `managym/tests/fixtures/external_scenarios.jsonl` line 204 already maps `ValakutTheMoltenPinnacleTest::enteringMountainLeavesBeforeResolution` to `cards::zen::valakut_resolves_after_the_entering_mountain_leaves` with `"status":"tested"` — no ledger edit required; verify with `external_scenarios_ledger`.
-- **Downstream content-digest artifacts:** Editing `managym/cards/src/zen.rs` changes `default_content_pack().content_digest()`, which match-state hash v42 includes (and does not shift definition IDs or policy vocabulary):
-  - Native extension rebuilt and atomically installed into `managym/` (`_managym.cpython-313-darwin.so`).
-  - Five Academy opening fixtures refreshed via `uv run --extra dev python scripts/refresh_academy_fixtures.py` (offer labels verified unchanged, digests updated only):
-    - `managym/academy/fixtures/choice-navigation-opening-v1.json`
-    - `managym/academy/fixtures/convoke-demo-opening-v1.json`
-    - `managym/academy/fixtures/learn-demo-opening-v1.json`
-    - `managym/academy/fixtures/precision-demo-opening-v1.json`
-    - `managym/academy/fixtures/precision-mana-demo-opening-v1.json`
-  - New semantic conformance evidence recorded at `conformance/semantic-kernel-w17-v6/evidence-valakut-other-mountains.json` (prior receipts stay frozen) and wired into `managym/tests/semantic_conformance_tests.rs`.
-  - New authored-match authority and parity receipts recorded with the `valakut-other-mountains` suffix (`conformance/authored-match-w17-v2/release-stack-ur-vs-gw-seed-0-valakut-other-mountains.json` and `conformance/authored-match-parity-w17-v2/release-live-headless-replay-seed-0-valakut-other-mountains.json`), wired into `conformance/authored_match_receipt.py`, `conformance/authored_match_parity.py`, and documented in `conformance/README.md`.
+- **Canonical rule & single authority:**
+  - `TargetRequirement.another` (`managym/state/src/ability.rs`) — defaults to `false`; set via `TargetRequirement::another(...)`, `Effect::another_target(...)`, or explicit struct field.
+  - `Game::target_clause_filter` and `Game::target_is_source` (`managym/src/flow/resolution.rs`) — the sole source-exclusion filter shared by every targeting path.
+- **Verified consumers (all already clean on `main`):**
+  - Target announcement & priority availability: `Game::clause_candidates` (`managym/src/flow/targeting.rs`) called by `activation_targets_available`, `activation_target_action_space`, `advance_activation_targets`, and `announcement_target_action` for both `ActivationSource::Permanent` and `ActivationSource::Card` (as well as spells and triggers).
+  - Resolution re-validation (CR 608.2b): `Game::resolution_targets` → `Game::target_fits_clause` (`managym/src/flow/resolution.rs`).
+  - Stack retargeting and copied abilities (CR 115.7): `Game::target_change` → `Game::target_fits_clause` (`managym/src/flow/retarget.rs`), plus `Some(target) != live` preventing a stack object from targeting itself (CR 115.5).
+  - Interchangeable object folding: `walk_activated_targeting` (`managym/src/flow/interchangeable.rs`) marks the activation source distinct so targeting self vs an identical copy are not collapsed.
+  - Self-attachment safety (CR 301.5c): `Game::attach_permanent_to` (`managym/src/flow/resolution.rs`) returns `false` when `attachment == host`, so an animated Equipment targeting itself with `Equip` resolves cleanly without attaching to itself.
+  - Card catalog (`managym/cards/src/`): all 13 `"another/other target"` activated abilities already set `another: true`:
+    - `tla.rs`: `Deserter's Disciple`, `Earth Kingdom Protectors`, `North Pole Patrol` (all three have existing source-exclusion assertions in `managym/cards/tests/cards/tla.rs`).
+    - `fdn.rs`: `Ingenious Leonin`, `Dropkick Bomber`.
+    - `fra.rs`: `Liliana the Faultless`, `Theoretical Necromancer` (graveyard activation), `Eardrum Rattler`, `Rescue Girl, First Responder`.
+    - `hob.rs`: `Elrond, Moon Reader`.
+    - `isd.rs`: `Olivia Voldaren`.
+    - `m20.rs`: `Goblin Smuggler`.
+    - `vow.rs`: `Alluring Suitor` / `Deadly Dancer`.
+- **Absent/error states:**
+  - When `another: true` and no non-source candidate exists, `activation_targets_available` returns `false` and priority omits the activation; `begin_activation_targets` returns `Err(AgentError("no legal ability targets"))`; `announcement_target_action` rejects choosing the source with `Err(AgentError("illegal target choice"))`.
+  - When `another: false` and only the source matches, `activation_targets_available` returns `true` and choosing the source succeeds.
+- **Files modified in this change (docs & tests):**
+  - `docs/engine.md` — document `TargetRequirement.another` default (`false`) and source exclusion (`TargetRequirement::another` / `Effect::another_target`) under `### Targets`.
+  - `managym/cards/tests/cards/ptk.rs` — add directed Diaochan self-target tests (opponent chooses Diaochan; sole-creature Diaochan activation).
+  - `managym/src/flow/target_authority_tests.rs` — add engine rules regression tests for activated-ability source targeting (`another: false` vs `another: true` across availability, offers, resolution, graveyard activations, and retargeting).
 
 ## Boundaries & security
 
-- **Performance / footprint:** Zero changes to `managym/state/` or `managym/src/`. Valakut is not in any `bench_steps` / `bench_search` fixture deck, and card count/ordering are unchanged, so `managym/perf/baseline.json` digests and timings stay untouched.
-- **Public API & vocabulary:** No published `manabot` or `managym` API change, no protocol schema change, and no catalog token vocabulary change (`Except::Triggering` is already emitted by `fra.roiling_canopy`).
-- **Security:** No auth, secrets, network, or untrusted input paths touched. `lf security-review` is not needed.
+- **Performance, digests, and compatibility:** Docs and test-only change; zero runtime code, catalog definition, observation layout, serialized state, conformance receipt, Python replay fixture, or `managym/perf/baseline.json` changes.
+- **Replay fixtures noted in the original brief:** `test_retained_drill_prefix_admits_shared_effects` (now `test_controlled_drill_prefix_admits_shared_effects` in `tests/verify/test_shared_effect_transport.py`) and `test_native_and_python_encoders_agree_on_t3_games` already absorbed the behavior change when `a2931b6b2f` landed; no fixture regeneration is needed.
+- **Security:** No auth, secrets, outbound data, or untrusted input boundaries touched; `lf security-review` is not needed.
 
 ## What goes
 
-- Delete the `#[ignore = "MTG-768: Valakut counts six Mountains, not five others"]` attribute on `valakut_resolves_after_the_entering_mountain_leaves` and the stale `// The entering Mountain and at least five others.` comment in `managym/cards/src/zen.rs`.
-- **Exclusions:** Do not add a new `Condition` variant or `ObjectSelector` helper in `managym/state/`. Catalog cards write `except: Some(Except::…)` literals for every variant, and the one named helper (`each_other_you_control`) means `Except::This`; a second "other" helper for `Triggering` would put two meanings behind one word. do not touch `managym/src/`; do not edit or delete frozen historical conformance receipts.
+- **Deleted:** Nothing.
+- **Explicitly excluded / passed over:**
+  - `managym/src/agent/ability_description.rs` omits `"another"` in the generic `TargetClause` description formatter (line 2570, unlike `bounded_return_description` at line 1417). Left untouched because `effects_description` feeds action labels and observation descriptions across recorded fixtures without affecting rules legality; if human-readable `TargetClause` wording is desired later, track it separately from CR 115 legality.
+  - No prose-scraping catalog test in `definitions.rs`; natural-language heuristics on Oracle text are brittle and the 161-card audit is already verified.
 
 ## Passes
 
-### Pass 1: done (see commit "Count Valakut's five other Mountains")
+### Pass 1: built in `40c4fd7779`
 
-Card uses `Except::Triggering` `>= 5` and `TriggerSubject::you_control`; repro un-ignored; three witnesses added. The repro and the simultaneous-departure test fail on the old card; the inverse and Energybending tests pass on both (they guard the new selector). zen::, catalog, observability and external_scenarios are green.
-
-### Pass 2: done (commits "Refresh Academy opening fixtures…", "Record conformance receipts…")
-
-Extension rebuilt and installed; 5 Academy fixtures moved digests and match ids only; `evidence-valakut-other-mountains.json` keeps all 14 cases' 2,810 commands and outcomes (only trace/final-state hashes moved); authored-match authority `e27615ae…` (terminal `76fe4968…`) changes only state/content digests, parity OK over 174 commands and 1,050 viewer comparisons; README updated. `cargo fmt --check`, `scripts/card_tests.py` and `verify_plan.py run --base bb4f33074c` (194 s: conformance 3, rules 354, semantic 23, zen 24, vector_env 40, pytest 235) pass.
-
-## Reference engines
-
-- **XMage** `ValakutTheMoltenPinnacle.java`: one `OtherThanEnteringPredicate` filter, `OR_GREATER 5`, as the intervening "if" at both checks; trigger filter is "a Mountain" you control. Same model as this plan.
-- **Forge** `valakut_the_molten_pinnacle.txt`: `Mountain.YouCtrl GE6` at trigger time with `NoResolvingCheck`, then `Mountain.YouCtrl+!TriggeredCard GE5` on resolution. Same outcomes from two encodings; managym evaluates one selector twice instead.
+Diaochan self-target test (`ptk.rs`) and three `activated_ability_source_targeting_*` engine tests passed in debug; no engine defect (CR 115.3 double self-target works). Inverting `requirement.another` in `target_clause_filter` fails all three engine tests. `target_authority_tests` (51) and the TLA `another` card tests (4; filter needs `-p managym-cards --test tla`) pass. `verify_plan.py` needs a synced dev venv (not here); local clippy 1.98 fails on untouched `managym-state`/engine lib lints, so lint is deferred to CI.
 
 ## Deferred findings
 
-- **Subject change is untested by design.** `TriggerSubject::you_control` differs from `another_you_control` only when Valakut is a Mountain as it enters, which needs a static land-type granter (Prismatic Omen) the catalog lacks. The ledger row above owns the test.
-- **Receipt chain grows by hand.** Each content-digest change adds a named evidence file and two authored-match receipts and repoints three constants. This diff follows the mechanism without editing it; simplifying it is a separate outcome.
-- **Note:** the departure tests move cards directly, so they do not witness that response targets "entering Mountain" and "another Mountain" stay unfolded in `interchangeable.rs`.
+- **Ability text omits "another" for a generic targeting clause** (`managym/src/agent/ability_description.rs`, the `TargetClause` arm; `bounded_return_description` is the only template that reads `requirement.another`). Legality and offers are correct. Deferred because this diff neither adds to nor edits the description mechanism and rewording moves recorded offer labels. Worth its own Task (about half a day plus `scripts/refresh_academy_fixtures.py`): one helper that words a requirement's target, called by both templates. Confirmed by reading the formatter; no specific card's sentence was rendered.
+- **Note:** `Game::target_is_source` is `false` for stack and player targets, so an "another target spell" ability whose source is a spell on the stack would rely on CR 115.5 alone. No catalog card reaches it.

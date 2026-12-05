@@ -1,243 +1,221 @@
-<h1>MTG-768 ship review: Count Valakut's five other Mountains after the entering Mountain leaves</h1>
+<h1>MTG-296 ship review: Pin activated-ability self-targeting rules with tests and docs</h1>
 
-<p><strong>Status (headless ship-review).</strong> Built in two passes (<code>bf84ec7de5</code>, <code>2a5beba843</code>,
-<code>f1091f5962</code>), concept-reviewed on the plan (<code>bb4f33074c</code>), compressed (<code>71b4c0e74d</code>),
-QA-verified through real <code>managym.Env</code> play and 1,000 random games (<code>1ec6406929</code>), synced with
-<code>main</code> at <code>6819b1f63e</code> (<code>5279b49e37</code>), and published in
-<a href="https://github.com/loopflowstudio/manabot/pull/782">PR #782</a>. In CI
-(<a href="https://github.com/loopflowstudio/manabot/actions/runs/47523218864">run 47523218864</a>),
-<strong>Engine Budget</strong> passed with all four deterministic digests identical (zero trajectory shift;
-+0.27 pp steps / +0.89 pp search total vs merge-base <code>main</code> &mdash; pure runner jitter), alongside 25
-passing checks (Rust Tests, Semantic Kernel Conformance, Protocol v1 Conformance, Academy UI/Integration, Python Unit
-Tests, Clean-machine Play, Release packaging). One unrelated test failed in
-<code>Integration (ubuntu-latest, model)</code>
-(<a href="https://github.com/loopflowstudio/manabot/actions/runs/47523218864/job/145683962161">job 145683962161</a>):
-<code>test_decision_memory_distinguishes_previously_colliding_bindings[numeric_binding]</code> hit a pre-existing
-<code>float32</code> rounding cliff at <code>atol=1e-7</code> (filed as <code>infra</code> Task <code>198217</code>;
-see Outside findings <code>f1</code>; left to CI rerun / <code>ci-fix</code> during delivery). No MTG-768 code edits
-were needed; one small confirmation question remains below.</p>
+<p><strong>Summary (headless ship-review).</strong> Earlier commits on <code>main</code>
+(<code>a2931b6b2f</code>, <code>45ddf3bca7</code>, <code>9e8e89dcc3</code>) already landed the
+engine rule and all 13 <code>"another target"</code> / <code>"other target"</code> catalog flags
+described in MTG-296's brief. This branch (<a href="https://github.com/loopflowstudio/manabot/pull/784">PR #784</a>,
+base <code>6819b1f63e</code>) closes MTG-296 with the missing contract: engine documentation in
+<code>docs/engine.md</code>, the directed <em>Diaochan, Artful Beauty</em> self-target and sole-creature
+tests in <code>managym/cards/tests/cards/ptk.rs</code>, three engine-level regression tests in
+<code>managym/src/flow/target_authority_tests.rs</code>, and a reusable QA recipe in
+<code>.lf/qa/engine.md</code>. One deferred finding (generic <code>TargetClause</code> text omitting
+<code>"another"</code> in <code>managym/src/agent/ability_description.rs</code>) was filed in wave
+<code>engine</code> as Task <code>0b8f4b</code> (saved locally, pending Linear sync); the remaining
+speculative/pre-existing notes are dropped below.</p>
 
-<h2>1. What changes</h2>
+<h2>1. What changes for the person</h2>
 
-<p><em>Valakut, the Molten Pinnacle</em>'s triggered ability has an <strong>intervening &ldquo;if&rdquo; clause</strong>
-(CR 603.4 &mdash; checked once when the trigger would go on the stack, and checked again when it resolves):
-<em>&ldquo;Whenever a Mountain you control enters, if you control at least five other Mountains, you may have this land
-deal 3 damage to any target.&rdquo;</em></p>
+<p>Nothing in gameplay or card definitions shifts on this branch relative to <code>main</code>
+(<code>6819b1f63e</code>); instead, the Comprehensive Rules behavior for activated abilities targeting
+their own source (CR 115, 602.2b, 608.2b, 115.7) is now documented for card authors and pinned by
+regression tests so it cannot silently regress:</p>
 
 <ul>
-  <li><strong>Counts five other Mountains, not six total.</strong> Previously,
-  <a href="managym/cards/src/zen.rs">managym/cards/src/zen.rs</a> encoded the condition as at least 6 controlled
-  Mountains. If a sixth Mountain entered and left the battlefield before the trigger resolved, only 5 Mountains remained
-  and the trigger fizzled. It now uses <code>Except::Triggering</code> (an existing selector exclusion that skips only
-  the exact entering permanent) with threshold <code>&gt;= 5</code>. Because a departed permanent's
-  <code>PermanentId</code> is no longer on the battlefield (and any re-entered copy is a new object under CR 400.7),
-  five remaining Mountains still satisfy the condition and Valakut deals 3 damage; if one of the <em>other</em> five
-  leaves instead, four others remain and the trigger does nothing.</li>
-  <li><strong>Trigger subject widened to Oracle wording.</strong> The trigger subject moves from
-  <code>TriggerSubject::another_you_control</code> to <code>TriggerSubject::you_control</code>, matching Oracle text,
-  <em>Roiling Canopy</em> (<a href="managym/cards/src/fra.rs">managym/cards/src/fra.rs</a>), XMage, and Forge. This has
-  no reachable difference in today's catalog (see Outside findings).</li>
-  <li><strong>Response-target unfolding.</strong> Because the trigger's <code>context</code> (the entering permanent's
-  identity carried on the pending/stacked trigger) is now read by the condition, the engine's
-  <strong>interchangeability</strong> folder (<a href="managym/src/flow/interchangeable.rs">interchangeable.rs</a>, which
-  collapses identical game objects into one choice) keeps the entering Mountain distinct from the other five Mountains
-  while the trigger is on the stack, so a player can specifically remove or bounce the entering Mountain vs another one.</li>
-  <li><strong>Catalog digest &amp; receipts.</strong> Editing <code>zen.rs</code> moves
-  <code>default_content_pack().content_digest()</code> (the catalog fingerprint included in match-state hash v42), so
-  five Academy opening fixtures and the active conformance receipt trio were updated to
-  <code>valakut-other-mountains</code> while prior receipts stay frozen.</li>
+  <li><strong>Card authors</strong> have the exact contract under <em>Targets</em> in
+  <code>docs/engine.md</code>: an activated ability's <code>TargetClause</code> admits its own source
+  whenever the source matches <code>TargetSpec</code> (the target filter for types, zones, and
+  controllers) and <code>TargetRequirement.another</code> is <code>false</code> (the default); use
+  <code>TargetRequirement::another(spec)</code> or <code>Effect::another_target</code> when rules text
+  says <code>"another target"</code> or <code>"other target"</code>.</li>
+  <li><strong>Engine &amp; rules regression coverage</strong> now proves both polarities
+  (<code>another: false</code> vs <code>another: true</code>) across priority availability, target offers,
+  illegal-choice rejection, resolution, stack retargeting (CR 115.7), graveyard activations, and
+  independent multi-clause self-targeting (CR 115.3 on <em>Diaochan, Artful Beauty</em>).</li>
 </ul>
 
-<p><strong>Try it</strong> (runs all 6 Valakut card tests including the formerly ignored repro, inverse departure,
-simultaneous-entry partial departure, and <em>Energybending</em> witnesses):</p>
-<pre><code data-no-check>CARGO_BUILD_JOBS=2 cargo nextest run --profile ci --ignore-default-filter --test-threads 2 \
-  --manifest-path managym/Cargo.toml -p managym-cards --test s_z -E 'test(zen::valakut_)'</code></pre>
+<p><strong>Try it locally (debug nextest, one line):</strong></p>
 
-<p><strong>Real QA output</strong> (from <a href=".lf/scratch/qa.page.html">QA</a>: hero controls Valakut + N other
-Mountains, plays a Mountain, targets opponent, and optionally activates <em>Goblin Firebomb</em> while the trigger is on
-the stack):</p>
+<pre><code>CARGO_BUILD_JOBS=2 cargo nextest run --manifest-path managym/Cargo.toml --profile ci --ignore-default-filter --test n_r -E 'test(diaochan)' --test-threads 2 &amp;&amp; CARGO_BUILD_JOBS=2 cargo nextest run --manifest-path managym/Cargo.toml --profile ci --ignore-default-filter -p managym-engine --lib -E 'test(activated_ability_source_targeting)' --test-threads 2</code></pre>
 
-<table>
-  <thead>
-    <tr><th>Board</th><th>Firebomb destroys</th><th>Base: opp life</th><th>Branch: opp life</th><th>Effect</th></tr>
-  </thead>
-  <tbody>
-    <tr><td>5 others</td><td><strong>the entering Mountain</strong></td><td>20 (fizzled)</td><td><strong>17</strong></td><td><strong>Fixed:</strong> five others remain; Firebomb target list now unfolds <code>[Valakut, Mountain, Firebomb, entering Mountain]</code></td></tr>
-    <tr><td>5 others</td><td>another Mountain</td><td>20</td><td>20 (no &ldquo;you may&rdquo; prompt)</td><td>Four others remain; intervening-if fails on resolution</td></tr>
-    <tr><td>6 others</td><td>either Mountain</td><td>17</td><td>17</td><td>Unchanged</td></tr>
-  </tbody>
-</table>
+<p><strong>Live debug-wheel QA output (<code>.lf/scratch/source_targeting.py</code> and
+<code>.lf/scratch/random_games.py</code>):</strong> with native trivial-decision skipping
+(<code>skip_trivial</code>, which auto-takes any 1-action decision) on, a lone <em>Diaochan, Artful
+Beauty</em> destroys herself while a lone <em>Goblin Smuggler</em> (<code>another: true</code>) offers
+only Pass; alongside two <em>Gray Ogres</em>, both players are offered Diaochan while Smuggler never
+offers itself. Across 60 biased random games (Diaochan &times;10, Smuggler &times;14, Ogre &times;14,
+Mountain &times;22 per seat), all 60 completed cleanly with 5,068 target choices offering Diaochan and
+1,334 random picks choosing her.</p>
 
-<p>Updated player-facing stack text (QA):</p>
-<pre><code data-no-check>Valakut, the Molten Pinnacle — When a Mountain permanent you control enters the battlefield,
-if the number of other Mountain permanents you control is at least 5: Choose 1–1 target any target
-for this clause: You may pay {0}. If paid: Deal 3 damage to target any target. Otherwise: Do nothing
-— event: Mountain (object 89)</code></pre>
+<pre>### Diaochan, Artful Beauty: hero extra [], villain extra []
+before: hero creatures ['Diaochan, Artful Beauty']; villain []
+priority offers 2; activations 1
+no ChooseTarget shown (single legal target each: skipped as trivial)
+after resolution: hero creatures []; villain []
 
-<h3>Engine Budget &amp; hot-path performance diagnosis</h3>
+### Diaochan, Artful Beauty: hero extra ['Gray Ogre'], villain extra ['Gray Ogre']
+hero offered [['own Diaochan, Artful Beauty'], ['own Gray Ogre'], ['opp Gray Ogre']] -&gt; picks ['own Gray Ogre']
+villain offered [['own Diaochan, Artful Beauty'], ['own Gray Ogre'], ['opp Gray Ogre']] -&gt; picks ['own Diaochan, Artful Beauty']
+after resolution: hero creatures []; villain ['Gray Ogre']
 
-<p>Because the diff touches <code>managym/</code>, CI ran paired release <strong>Engine Budget</strong> benchmarks
-(<a href="https://github.com/loopflowstudio/manabot/actions/runs/47523218864/job/145683962186">PR #782 run 47523218864</a>,
-candidate <code>85bc791c2c</code> vs reference <code>142f2748d</code>, ABBA 2-sample median, tolerance 10%):
-<strong>PASS</strong>, with all four deterministic digests identical (<strong>zero trajectory shift</strong>). Comparing
-against our exact merge-base on <code>main</code>
-(<a href="https://github.com/loopflowstudio/manabot/actions/runs/47521577125/job/145678943126">run 47521577125</a>,
-<code>6819b1f63e</code> &mdash; identical runner class: GitHub-hosted <code>ubuntu-24.04</code>, Intel Xeon 6975P-C 4 vCPU)
-separates MTG-768 from inherited <code>main</code> drift:</p>
+### Goblin Smuggler: hero extra [], villain extra []
+priority offers 1; activations 0
 
-<table>
-  <thead>
-    <tr><th>Metric</th><th>Ref <code>142f2748d</code> &rarr; <code>main</code> <code>6819b1f63e</code></th><th>Ref <code>142f2748d</code> &rarr; PR #782 <code>85bc791c2c</code></th><th>Implied MTG-768 vs <code>main</code></th><th>Digest</th></tr>
-  </thead>
-  <tbody>
-    <tr><td><code>bench_steps</code> throughput (512 games, 115,897 steps)</td><td>29,926.8 &rarr; 28,937.2/s (&minus;3.31%)</td><td>30,159.1 &rarr; 29,243.3/s (&minus;3.04%)</td><td><strong>+0.27 pp</strong> (noise)</td><td><code data-no-check>3012881727928954212</code> (match)</td></tr>
-    <tr><td><code>bench_search</code> total (seeds 1&ndash;3)</td><td>72.729 &rarr; 75.673 s (+4.05%)</td><td>72.320 &rarr; 75.895 s (+4.94%)</td><td><strong>+0.89 pp</strong> (noise)</td><td>All 3 match</td></tr>
-    <tr><td><code>bench_search</code> worst reply</td><td>1.723 &rarr; 1.770 s (+2.72%)</td><td>1.713 &rarr; 1.783 s (+4.07%)</td><td><strong>+1.35 pp</strong> (noise)</td><td>All 3 match</td></tr>
-    <tr><td>Per-seed breakdown (PR #782 artifact)</td><td colspan="3">Seed 1: 31.476 &rarr; 32.972 s (+4.75%, worst 1.713 &rarr; 1.783 s, +4.07%) &middot; Seed 2: 18.908 &rarr; 19.856 s (+5.01%, worst 1.022 &rarr; 1.064 s, +4.09%) &middot; Seed 3: 21.936 &rarr; 23.068 s (+5.16%, worst 1.194 &rarr; 1.269 s, +6.30%)</td><td><code data-no-check>16887867...</code>, <code data-no-check>47620827...</code>, <code data-no-check>50160264...</code></td></tr>
-  </tbody>
-</table>
-
-<ul>
-  <li><strong>Attribution:</strong> Virtually all of the &minus;3.04% / +4.94% delta vs reference <code>142f2748d</code>
-  is already present on <code>main</code> at <code>6819b1f63e</code> (&minus;3.31% / +4.05%). The residual +0.89 pp
-  search-total difference sits inside within-runner ABBA sample variance (PR #782's two candidate search samples were
-  76.157 s vs 75.633 s, a 0.69% spread; <code>main</code>'s were 75.407 s vs 75.939 s, a 0.70% spread).</li>
-  <li><strong>Hot-path &amp; allocation impact:</strong> Zero edits to <code>managym/src/</code> or
-  <code>managym/state/</code>. No struct sizes, hot loops, or allocations changed. <em>Valakut, the Molten Pinnacle</em>
-  is not in the curated UR Lessons vs GW Allies benchmark decks, and catalog card count and definition ordering are
-  unchanged.</li>
-</ul>
+### Goblin Smuggler: hero extra ['Gray Ogre'], villain extra ['Gray Ogre']
+hero offered [['own Gray Ogre'], ['opp Gray Ogre']] -&gt; picks ['own Gray Ogre']
+can't be blocked this turn: ['own Gray Ogre']</pre>
 
 <h2>2. How it works</h2>
 
-<p>No engine or <code>managym-state</code> change was required: <code>Except::Triggering</code> already existed and was
-already wired through trigger collection, trigger-time and resolution-time intervening-if evaluation, interchangeability,
-ability descriptions, and learning catalog tokens for <em>Roiling Canopy</em>
-(<a href="managym/cards/src/fra.rs">fra.rs</a>). Valakut adopts the same selector and subject in
-<a href="managym/cards/src/zen.rs">managym/cards/src/zen.rs</a>:</p>
-
-<lf-diff path="managym/cards/src/zen.rs" lines="202-230">
-  <lf-note line="208">Reuses existing <code>Except::Triggering</code>. At trigger time (<code>frame.is_none()</code>), <code>GameValueEnv::visit_selector</code> excludes the entering permanent; on resolution, <code>excluded_objects</code> resolves <code>frame.context</code> through <code>permanent_object</code>, which returns <code>None</code> once that permanent has left the battlefield.</lf-note>
-  <lf-note line="225">Widened from <code>another_you_control</code> to <code>you_control</code> to match Oracle text, <em>Roiling Canopy</em>, XMage, and Forge.</lf-note>
-</lf-diff>
-
-<p>The existing engine path this card relies on (unchanged):</p>
-<lf-file path="managym/src/flow/resolution.rs" lines="4722-4728"></lf-file>
-<lf-file path="managym/cards/src/fra.rs" lines="6364-6392"></lf-file>
-
-<p><strong>Directed witnesses</strong> in <a href="managym/cards/tests/cards/zen.rs">managym/cards/tests/cards/zen.rs</a>
-un-ignore the upstream XMage repro (<code>ValakutTheMoltenPinnacleTest::enteringMountainLeavesBeforeResolution</code>,
-already mapped in <a href="managym/tests/fixtures/external_scenarios.jsonl">external_scenarios.jsonl</a> line 204) and
-add three guards: the inverse departure (one of the other five leaves &rarr; no damage), simultaneous entry with partial
-departure (<em>Splendid Reclamation</em> returns 6 Mountains, 1 returns to hand &rarr; only the departed Mountain's trigger
-still sees 5 others and deals 3), and Valakut counting itself as a Mountain via <em>Energybending</em>:</p>
-
-<lf-diff path="managym/cards/tests/cards/zen.rs" lines="247-334">
-  <lf-note line="250">Formerly <code>#[ignore = "MTG-768: ..."]</code>; satisfies ledger row <code>enteringMountainLeavesBeforeResolution</code>.</lf-note>
-  <lf-note line="276">Verifies each of the six simultaneous triggers binds its own <code>PermanentId</code> context: removing one Mountain leaves 5 others for that trigger alone and 4 for the remaining five.</lf-note>
-  <lf-note line="317">Uses real TLA card <em>Energybending</em> instead of a synthetic modification (concept-review finding <code>f1</code>).</lf-note>
-</lf-diff>
-
-<h3>Affected surfaces &amp; contracts</h3>
+<p>One boolean flag (<code>TargetRequirement.another</code>, default <code>false</code>) and one filter
+function (<code>Game::target_clause_filter</code> calling <code>Game::target_is_source</code>) govern
+every targeting phase. An <code>AbilitySource</code> identifies the permanent or card whose ability is
+being announced or resolved, using its exact <code>ObjectId</code> (one appearance of an object in one
+zone; goes stale on zone changes under CR 400.7) rather than a reusable slot number.</p>
 
 <table>
   <thead>
-    <tr><th>Surface</th><th>Change</th><th>Notes</th></tr>
+    <tr><th>Layer</th><th>Authority / Consumer</th><th>Behavior pinned</th></tr>
   </thead>
   <tbody>
-    <tr><td>Card &amp; tests</td><td><a href="managym/cards/src/zen.rs">managym/cards/src/zen.rs</a>, <a href="managym/cards/tests/cards/zen.rs">managym/cards/tests/cards/zen.rs</a></td><td>1 card definition updated; 1 test un-ignored + 3 witnesses added; shared setup helper extracted in compress (<code>71b4c0e74d</code>).</td></tr>
-    <tr><td>Public API &amp; learning tokens</td><td>Unchanged</td><td><code>scripts/public_api.py check</code> passes; <code>Except::Triggering</code> was already in <code>catalog_tokens()</code> via <code>fra.roiling_canopy</code> (no vocabulary or checkpoint change).</td></tr>
-    <tr><td>Academy opening fixtures</td><td>5 JSON fixtures under <code>managym/academy/fixtures/</code></td><td>Digests and match IDs updated for the moved <code>content_digest</code>; offers and decision revisions unchanged.</td></tr>
-    <tr><td>Conformance receipts</td><td>New <code>valakut-other-mountains</code> trio; wired in <a href="managym/tests/semantic_conformance_tests.rs">semantic_conformance_tests.rs</a>, <a href="conformance/authored_match_receipt.py">authored_match_receipt.py</a>, <a href="conformance/authored_match_parity.py">authored_match_parity.py</a>, <a href="conformance/README.md">conformance/README.md</a></td><td>14 semantic cases (2,810 commands, same outcomes); authored match authority <code data-no-check>31f5962b...</code> / terminal <code data-no-check>6625994f...</code> (174 commands, 1,050 viewer comparisons agree). Prior <code>library-reveal-shuffle-boundaries</code> receipts stay frozen.</td></tr>
-    <tr><td>QA guide</td><td><a href=".lf/qa/engine.md">.lf/qa/engine.md</a></td><td>Records the <em>Goblin Firebomb</em> recipe for driving <code>Except::Triggering</code> intervening-if departures through real play.</td></tr>
+    <tr>
+      <td>Data model</td>
+      <td><code>TargetRequirement.another</code> (<code>managym/state/src/ability.rs</code>)</td>
+      <td>Defaults <code>false</code>; constructors <code>TargetRequirement::another</code> and <code>Effect::another_target</code> set <code>true</code>.</td>
+    </tr>
+    <tr>
+      <td>Single filter</td>
+      <td><code>Game::target_clause_filter</code> &amp; <code>Game::target_is_source</code> (<code>managym/src/flow/resolution.rs</code>)</td>
+      <td>Excludes the source permanent, graveyard card, or departed source's graveyard arrival iff <code>requirement.another</code> is <code>true</code>.</td>
+    </tr>
+    <tr>
+      <td>Announcement &amp; priority</td>
+      <td><code>Game::clause_candidates</code> (<code>managym/src/flow/targeting.rs</code>)</td>
+      <td>Shared by availability checks, target offers, and choice validation for battlefield and non-battlefield activations.</td>
+    </tr>
+    <tr>
+      <td>Resolution &amp; retargeting</td>
+      <td><code>Game::resolution_targets</code> (<code>resolution.rs</code>), <code>Game::target_change</code> / <code>retarget_offer</code> (<code>retarget.rs</code>)</td>
+      <td>Re-validates <code>target_fits_clause</code> on resolution (CR 608.2b) and target-change offers (CR 115.7; CR 115.5 separately prevents a stack object from targeting itself).</td>
+    </tr>
+    <tr>
+      <td>Catalog audit (161 definitions)</td>
+      <td>All 13 <code>"another/other target"</code> activated abilities in <code>managym/cards/src/</code></td>
+      <td>Verified on <code>main</code>: <em>Deserter's Disciple</em>, <em>Earth Kingdom Protectors</em>, <em>North Pole Patrol</em> (<code>tla.rs</code>); <em>Ingenious Leonin</em>, <em>Dropkick Bomber</em> (<code>fdn.rs</code>); <em>Liliana the Faultless</em>, <em>Theoretical Necromancer</em>, <em>Eardrum Rattler</em>, <em>Rescue Girl, First Responder</em> (<code>fra.rs</code>); <em>Elrond, Moon Reader</em> (<code>hob.rs</code>); <em>Olivia Voldaren</em> (<code>isd.rs</code>); <em>Goblin Smuggler</em> (<code>m20.rs</code>); <em>Alluring Suitor</em> / <em>Deadly Dancer</em> (<code>vow.rs</code>).</td>
+    </tr>
   </tbody>
 </table>
 
-<h2>3. Trade-offs &amp; security</h2>
+<h3>Existing single filter on <code>main</code> (unchanged)</h3>
+
+<lf-file path="managym/src/flow/resolution.rs" lines="5074-5090"></lf-file>
+<lf-file path="managym/src/flow/resolution.rs" lines="5111-5125"></lf-file>
+
+<h3>Authoring contract added in <code>docs/engine.md</code></h3>
+
+<lf-diff path="docs/engine.md" lines="1675-1698">
+  <lf-note line="1676">Documents the CR 115 / 602.2b default explicitly so card authors only set <code>another: true</code> when printed text says "another" or "other".</lf-note>
+  <lf-note line="1692">Uses <em>Deserter's Disciple</em> (<code>managym/cards/src/tla.rs</code>) as the concise <code>Effect::another_target</code> pattern.</lf-note>
+</lf-diff>
+
+<h3>Directed Diaochan test in <code>managym/cards/tests/cards/ptk.rs</code></h3>
+
+<lf-diff path="managym/cards/tests/cards/ptk.rs" lines="56-89">
+  <lf-note line="69">Opponent (<code>PlayerId(1)</code>) chooses Diaochan herself; resolution destroys both their Gray Ogre and Diaochan while Hill Giant survives.</lf-note>
+  <lf-note line="84">CR 115.3 sole-creature probe: Diaochan is offered alone on the board and both players legally target her in independent clauses.</lf-note>
+</lf-diff>
+
+<h3>Engine polarity tests in <code>managym/src/flow/target_authority_tests.rs</code></h3>
+
+<p>Inverters checked during implementation: flipping <code>requirement.another</code> inside
+<code>Game::target_clause_filter</code> fails all three tests below.</p>
+
+<lf-diff path="managym/src/flow/target_authority_tests.rs" lines="2985-3029">
+  <lf-note line="3004">With <code>another: false</code> and only its source on the battlefield, priority offers the activation, offers the source, and resolution taps it.</lf-note>
+  <lf-note line="3024">With <code>another: true</code>, priority omits the activation until another creature exists, target offers omit the source, and direct execution of <code>ChooseTarget(source)</code> errors.</lf-note>
+</lf-diff>
+
+<lf-diff path="managym/src/flow/target_authority_tests.rs" lines="3031-3137">
+  <lf-note line="3059"><code>retarget_offer</code> (the engine helper that lists legal replacement targets for a stack object under CR 115.7) includes the source iff <code>!another</code>.</lf-note>
+  <lf-note line="3072">Pins graveyard-zone activations (<code>ActivationZone::Graveyard</code>) for both polarities, complementing <em>Theoretical Necromancer</em> (<code>fra.rs</code>), which only tests <code>another: true</code>.</lf-note>
+</lf-diff>
+
+<h2>3. Engine performance &amp; budget</h2>
+
+<p><strong>Zero production code impact.</strong> Although this diff touches two paths under
+<code>managym/</code> (<code>managym/cards/tests/cards/ptk.rs</code> and
+<code>managym/src/flow/target_authority_tests.rs</code>), both compile exclusively under
+<code>#[cfg(test)]</code> (<code>target_authority_tests.rs</code> is mounted behind
+<code>#[cfg(test)]</code> at <code>managym/src/flow/triggers.rs:3556</code>). Zero non-test engine,
+state, card-catalog, observation-layout, or release-binary lines changed; there are zero hot-path,
+inline <code>size_of</code>, or allocation changes, and zero deterministic digest shifts.</p>
+
+<table>
+  <thead>
+    <tr><th>Metric</th><th>Reference (<code>142f2748d6</code>)</th><th>Base <code>main</code> (<code>6819b1f63e</code>, run 47521577125)</th><th>PR #784 (<code>ef9fad122e</code>, run 47524504970)</th></tr>
+  </thead>
+  <tbody>
+    <tr><td><code>bench_steps</code> throughput</td><td>29,926.8/s</td><td>28,937.2/s (ok)</td><td>In progress (deferred to CI; identical release binary)</td></tr>
+    <tr><td><code>bench_search</code> total</td><td>72.729 s</td><td>75.673 s (ok)</td><td>In progress (deferred to CI)</td></tr>
+    <tr><td><code>bench_search</code> worst reply</td><td>1.723 s</td><td>1.770 s (ok)</td><td>In progress (deferred to CI)</td></tr>
+    <tr><td>Digests (steps + 3 search seeds)</td><td>4/4 baseline</td><td>4/4 identical (<code>3012881727928954212</code>, <code>16887867001761502607</code>, <code>4762082723140902459</code>, <code>5016026495055840944</code>)</td><td>In progress (deferred to CI)</td></tr>
+  </tbody>
+</table>
+
+<p>On PR #784, <code>CI / Detect Changes</code>, <code>Release packages / preflight</code>, and
+<code>CI / Semantic Kernel Conformance</code> have passed; <code>Rust Tests</code>,
+<code>Engine Budget</code> (job <code>145687881383</code>), and the remaining integration jobs are
+running in CI and deferred to CI completion.</p>
+
+<h2>4. Trade-offs &amp; security</h2>
 
 <ul>
-  <li><strong>Settled &mdash; reuse <code>Except::Triggering</code> struct literal vs adding a state helper.</strong>
-  Catalog cards write <code>except: Some(Except::&hellip;)</code> literals across 12 sites / 6 variants, and the sole
-  named &ldquo;other&rdquo; helper (<code>each_other_you_control</code>) means <code>Except::This</code>. Keeping the
-  explicit literal matches <em>Roiling Canopy</em> and avoids putting two meanings behind one word.</li>
-  <li><strong>Settled &mdash; one selector checked twice vs Forge's split encoding.</strong> XMage uses one
-  <code>OtherThanEnteringPredicate</code> (&ge; 5) at both trigger and resolution; Forge uses <code>GE6</code> at
-  trigger time and <code>!TriggeredCard GE5</code> on resolution. Both yield identical rules outcomes; managym follows
-  XMage with one selector checked twice.</li>
-  <li><strong>Settled (open to confirm as Question 1) &mdash; widen trigger subject to <code>TriggerSubject::you_control</code>.</strong>
-  Matches Oracle text, <em>Roiling Canopy</em>, XMage, and Forge, but is unreachable until a static land-type granter
-  (e.g. <em>Prismatic Omen</em>) enters the catalog. Practical effect: zero behavior change today; reverting would be
-  one line in <code>zen.rs</code> plus another receipt refresh.</li>
-  <li><strong>Intentional behavior change &mdash; response unfolding on mana taps.</strong> Reading
-  <code>trigger.context</code> causes <code>interchangeable.rs</code> to keep the entering Mountain unfolded while
-  Valakut's trigger is on the stack. This is required for removal/bounce targeting; as a side effect of the generic
-  <code>ReferenceCensus</code> walk, it also splits mana-tap choices while the trigger is pending (36 of 300 paired
-  random games in QA; 3 auto-paid costs became explicit decisions), matching <em>Roiling Canopy</em>.</li>
-  <li><strong>Security.</strong> No auth, secrets, network I/O, or untrusted input paths touched.
-  <code>lf security-review</code> is not needed.</li>
+  <li><strong>Docs + tests only (settled default):</strong> Because <code>a2931b6b2f</code>,
+  <code>45ddf3bca7</code>, and <code>9e8e89dcc3</code> already shipped the engine filter and all 13
+  catalog flags (and the replay fixtures named in the original brief,
+  <code>test_controlled_drill_prefix_admits_shared_effects</code> and
+  <code>test_native_and_python_encoders_agree_on_t3_games</code>, already absorbed that change),
+  this PR keeps zero churn on production code and recorded fixtures.</li>
+  <li><strong>Defer <code>ability_description.rs</code> wording to Task <code>0b8f4b</code> (settled default):</strong>
+  Rewording generic <code>TargetClause</code> text to include <code>"another"</code> changes recorded
+  offer/ability strings and requires refreshing Academy fixtures
+  (<code>scripts/refresh_academy_fixtures.py</code>). Keeping it in its own Task keeps MTG-296's
+  PR zero-risk for digests and snapshots.</li>
+  <li><strong>No Oracle-text heuristic test:</strong> Passed over adding a prose-scraping catalog guard
+  in <code>definitions.rs</code>; natural-language regexes over Oracle text are brittle, and the
+  161-definition audit confirmed zero missing flags and zero false positives.</li>
+  <li><strong>Security:</strong> Docs and test-only diff; no authentication, secrets, network, or
+  untrusted-input boundaries are touched. <code>lf security-review</code> is not needed.</li>
 </ul>
 
-<h2>4. Outside findings &amp; open questions</h2>
+<h2>5. Outside findings</h2>
 
-<p>One unrelated CI precision flake cleared the bar for a standalone <code>infra</code> Task (filed as
-<code>198217</code>); the remaining five items stay dropped:</p>
-
-<lf-component name="decision" id="f1" title="1. Unrelated CI failure: decision_memory numeric_binding float32 precision cliff" recommendation="File Task">
-  <p><strong>Filed as <code>infra</code> Task <code>198217</code>.</strong>
-  <a href="https://github.com/loopflowstudio/manabot/actions/runs/47523218864/job/145683962161">Integration (ubuntu-latest, model)</a>
-  failed 1 of 1,557 tests:
-  <a href="tests/model/test_decision_memory.py">tests/model/test_decision_memory.py</a>::<code>test_decision_memory_distinguishes_previously_colliding_bindings[numeric_binding]</code>.
-  Confirmed unrelated to Valakut: <code>catalog_tables</code> builds its token vocabulary from
-  <code>sorted(set(pairs))</code>, which is bit-for-bit identical between <code>main</code> (<code>6819b1f63e</code>)
-  and PR #782 (6,738 embedding rows; Valakut added no new token pairs). On <code>6819b1f63e</code>,
-  <code>numeric_binding</code> swaps two identical-field tokens at positions <code>0/128</code> and <code>1/128</code>,
-  yielding a <code>2.384e-7</code> output delta on macOS ARM64 (vs <code>6.90e-5</code> to <code>9.79e-2</code> on the
-  other three cases), just 2 ULP above <code>atol=1e-7</code>; on the Linux <code>westus2</code> runner, float32
-  rounding dipped below <code>1e-7</code>. Handled by CI rerun / <code>ci-fix</code> for PR #782 and tracked in
-  Task <code>198217</code> for a durable fix.</p>
+<lf-component name="decision" id="f1" title="1. Generic TargetClause ability text omits &quot;another&quot; (filed as Task 0b8f4b)" recommendation="File Task">
+  <p><strong>Filed in wave <code>engine</code> as Task <code>0b8f4b</code></strong> (saved locally;
+  Linear sync pending credential read on <code>mini-heart</code>). In
+  <code>managym/src/agent/ability_description.rs</code>, the generic <code>TargetClause</code> arm
+  formats <code>target_description(&amp;requirement.spec)</code> without reading
+  <code>requirement.another</code>, whereas <code>bounded_return_description</code> (line 1417) does.
+  Legality and offered targets already exclude the source, so no game plays wrong, but Academy tooltips
+  and LLM/policy text print <code>"target creature"</code> where the card says
+  <code>"another target creature"</code> (affecting <em>Deserter's Disciple</em>, <em>Goblin
+  Smuggler</em>, and the other <code>another: true</code> abilities). Keeping this in <code>0b8f4b</code>
+  avoids churning Academy fixtures inside MTG-296.</p>
+  <lf-file path="managym/src/agent/ability_description.rs" lines="2569-2591"></lf-file>
 </lf-component>
 
-<lf-component name="decision" id="f2" title="2. Manual conformance receipt chain grows by hand on every catalog digest move" recommendation="Drop">
-  <p>Each catalog <code>content_digest</code> edit adds three named receipt files alongside ~40 predecessors and
-  repoints three constants by hand. Already tracked by existing Task <strong>MTG-753</strong> (<em>Retire broken
-  public-commitment verifier and keep one current receipt per conformance corpus</em>), so no duplicate Task is filed.</p>
+<lf-component name="decision" id="f2" title="2. Game::target_is_source returns false for stack and player targets" recommendation="Drop">
+  <p><strong>Dropped.</strong> In <code>managym/src/flow/resolution.rs:5111-5125</code>,
+  <code>target_is_source</code> handles <code>Target::Permanent</code> and
+  <code>Target::GraveyardCard</code> and returns <code>false</code> for other variants. A hypothetical
+  <code>"another target spell"</code> ability whose source is itself a spell on the stack already relies
+  on CR 115.5 (<code>Some(target) != live</code> preventing a stack object from targeting itself), and
+  no catalog card reaches this case.</p>
 </lf-component>
 
-<lf-component name="decision" id="f3" title="3. TriggerSubject::you_control is unreachable and untested in today's catalog" recommendation="Drop">
-  <p>Valakut triggering on its own entry requires a static land-type granter that makes it a Mountain <em>as it enters</em>
-  (<em>Energybending</em> only modifies lands already on the battlefield per CR 611.2c). Already tracked on external
-  ledger row <code>ValakutTheMoltenPinnacleTest::withPrismaticOmen</code>
-  (<a href="managym/tests/fixtures/external_scenarios.jsonl">external_scenarios.jsonl</a> line 284,
-  <code>needs: ["prismatic-omen"]</code>), which brings the test when that card lands.</p>
+<lf-component name="decision" id="f3" title="3. Pre-existing QA harness rough edges (bare ChooseTarget label; slot int return)" recommendation="Drop">
+  <p><strong>Dropped.</strong> QA noted that <code>semantic_decision_frame_json</code> labels target
+  offers as bare <code>ChooseTarget</code> (requiring <code>decision_offer_subjects_json</code> for
+  names) and <code>Env.scenario_force_battlefield</code> returns an internal permanent slot
+  <code>int</code> rather than the observation id. Both are pre-existing, unrelated to MTG-296, and
+  already documented in <code>.lf/qa/engine.md</code>.</p>
 </lf-component>
-
-<lf-component name="decision" id="f4" title="4. Generic ReferenceCensus unfolds mana-tap choices while Valakut's trigger is on the stack" recommendation="Drop">
-  <p>Worth knowing, not broken (from <a href=".lf/scratch/qa.page.html">QA</a>). Because <code>interchangeable.rs</code>
-  marks every permanent referenced by a pending/stacked trigger's <code>context</code>, tapping the entering Mountain
-  versus tapping another Mountain is offered separately while Valakut's trigger waits, even though tapped Mountains
-  still count. Matches <em>Roiling Canopy</em>; teaching <code>ReferenceCensus</code> tap-insensitivity per predicate is
-  speculative complexity not justified by this change.</p>
-</lf-component>
-
-<lf-component name="decision" id="f5" title="5. Rust card tests move Mountains directly instead of witnessing response-target unfolding" recommendation="Drop">
-  <p>The four departure tests in <a href="managym/cards/tests/cards/zen.rs">zen.rs</a> call <code>move_card</code>
-  directly. QA verified live target unfolding through <em>Goblin Firebomb</em> in <code>managym.Env</code>, and
-  <code>interchangeable.rs</code> was untouched by this diff.</p>
-</lf-component>
-
-<lf-component name="decision" id="f6" title="6. Academy browser table not exercised manually" recommendation="Drop">
-  <p>Valakut appears in no Academy demo deck and no Academy code changed; all five refreshed opening fixtures pass
-  <code>test_choice_navigation.py</code>, <code>test_learn_setup.py</code>, and CI's Academy UI and Integration
-  checks.</p>
-</lf-component>
-
-<h3>Open questions (for confirmation before merge)</h3>
-
-<div data-choice="q1" data-label="Q1: Keep TriggerSubject::you_control now">
-  <p><strong>1. Keep <code>TriggerSubject::you_control</code> on Valakut now, even though no catalog card can make Valakut enter as a Mountain yet?</strong>
-  Practical effect: <code>1a</code> matches Oracle text, <em>Roiling Canopy</em>, XMage, and Forge immediately with no
-  behavioral change in today's catalog; <code>1b</code> reverts one line in <code>zen.rs</code> and requires refreshing
-  the five fixtures and three receipts again.</p>
-  <button data-value="1a">1a — Keep TriggerSubject::you_control (shipped default)</button>
-  <button data-value="1b">1b — Revert to another_you_control until a static land-type granter lands</button>
-</div>
