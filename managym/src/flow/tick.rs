@@ -443,11 +443,10 @@ impl Game {
                 // player puts a lore counter on each Saga they control.
                 let active = self.active_player();
                 let events = self
-                    .battlefield_permanents(active)
-                    .into_iter()
-                    .filter(|&id| self.characteristics(id).final_chapter().is_some())
+                    .layer_views(self.iter_battlefield_permanents(active))
+                    .filter(|(_, view)| view.final_chapter().is_some())
                     .map(
-                        |id| crate::flow::proposed_event::ProposedEvent::CounterChange {
+                        |(id, _)| crate::flow::proposed_event::ProposedEvent::CounterChange {
                             provenance: crate::flow::proposed_event::CounterProvenance::new(
                                 crate::flow::proposed_event::EventCause::TurnAction,
                             ),

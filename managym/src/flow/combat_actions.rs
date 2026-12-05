@@ -777,6 +777,7 @@ impl Game {
     }
 
     pub(crate) fn eligible_attackers(&self, player: PlayerId) -> Vec<PermanentId> {
+        let _scan = self.board_scan();
         self.iter_battlefield_permanents(player)
             .filter(|&permanent_id| self.permanent_can_attack(permanent_id))
             .collect()
