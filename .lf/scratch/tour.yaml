@@ -1,13 +1,17 @@
-at: 8824f16c3f1a751b537a3ecb54db4ef50d44fa9b
+at: 2c5847b63f4cac48a6dd50ab130d10479b40bcc4
 first:
-  - path: experiments/reports/jace_vs_manabot_search.md
-    why: Measured speed, screening results, and missing confirmation
-  - path: experiments/jace_vs_manabot_search.py
-    why: Shared S2 algorithm, two executors, and crossed duels
-  - path: tests/eval/test_experiment_files.py
-    why: Discovery check for the new Etude declaration
-  - path: experiments/ledger.tsv
-    why: Four decisions from the experiment
-  - path: experiments/data.manifest.json
-    why: Digests for replay evidence and the retained failure
-hide: []
+  - path: manabot/eval/tla_control.py
+    why: One comparison plan feeds scheduling and endpoint readout
+  - path: tests/eval/test_tla_endpoints.py
+    why: Same match keys, separate boundaries, retained deliveries
+  - path: tests/eval/test_tla_control.py
+    why: Reject mixed checkpoint roles in both projections
+  - path: .lf/qa/experiments.md
+    why: Reuse an isolated smoke store for trial QA
+hide:
+  - path: .lf/scratch/concept-review.html
+    why: Compiled copy of the concept review page
+  - path: .lf/scratch/qa.html
+    why: Compiled copy of the trial QA page
+  - path: .lf/scratch/ship-review.html
+    why: Compiled copy of the ship review page

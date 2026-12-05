@@ -104,7 +104,7 @@ synchronizations. It requires real CUDA and changes timing; its whole-run counts
 are not phase-specific counts. `scripts/diagnose_training_transfers.py` provides
 bounded retained-input probes for recording and transfers, not whole-update speed
 evidence. For evaluation, use the predeclared plan and receipt guidance in
-[performance evidence and calibration](evaluation.md#performance-evidence-and-calibration).
+[performance evidence](evaluation.md#performance-evidence).
 
 Compare baseline and candidate on the same machine with matched workloads and
 behavior digests. A GPU label alone does not identify a comparable host; the

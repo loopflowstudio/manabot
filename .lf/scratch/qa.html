@@ -3,7 +3,7 @@
 <head>
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
-<title>MTG-296 QA: activated abilities targeting their own source</title>
+<title>MTG-732 QA: TLA comparison planning, driven as a trial author</title>
 <style>
 /* Default review page theme tokens (light and dark).
  * Override per repository in `.lf/theme.css` (CSS custom properties only). */
@@ -848,74 +848,45 @@ button.lf-btn-quiet[aria-pressed="true"] {
 </head>
 <body>
 <main class="lf-page">
-<h1>MTG-296 QA: activated abilities targeting their own source</h1>
-<p>The branch changes only docs and tests, so QA drove the engine that ships on it: a debug wheel built from this checkout (<code>maturin build</code> into <code>.runs/wheels</code>, installed into <code>.runs/venv</code>). It played constructed boards and random games through <code>managym.Env</code>. Nothing was mocked.</p>
+<h1>MTG-732 QA: TLA comparison planning, driven as a trial author</h1>
 
-<h2>What works</h2>
+<p>Copied <code>experiments/tla_trial_template.py</code> to a throwaway trial and ran the documented
+trial-author commands on the M4 Max: <code>etude check</code>, <code>etude smoke</code>,
+<code>etude eval</code> rerun, <code>etude report</code>, and the
+<code>docs/experiments.md</code> endpoint-readout snippet. Each scheduling and readout result was
+also compared with the merge-base (<code>89052b7c38</code>) on the same stored runs. No rentals; one
+smoke update (the documented ~3.5 min fixture size).</p>
+
+<h2>Nothing broke</h2>
+<p>No fixes were needed. Nothing is known broken.</p>
+
+<h2>Scenarios</h2>
+<table>
+<tr><th>Scenario</th><th>Result</th></tr>
+<tr><td>First arrival: <code>etude check</code> on the copy</td><td>ok, 2 runs, $12.00 cap, same text as the docs</td></tr>
+<tr><td><code>etude smoke --keep</code></td><td>train passed in 176.9 s (2 checkpoints); eval scheduled <code>tla-v2-medium-epochs-2-heuristic</code>, 32 matches played in 12.2 s; report drawn. 3 min 11 s total.</td></tr>
+<tr><td>Returning author: <code>etude eval --source &lt;store&gt;</code> rerun</td><td><code>eval tla-v2-medium-epochs-2-heuristic: nothing to play</code> (2.2 s)</td></tr>
+<tr><td><code>etude report --source &lt;store&gt;</code></td><td>Page renders. 322 "which nothing holds" notes for unplayed control seatings, as documented ("about 320"). Visible text identical to the merge-base's page.</td></tr>
+<tr><td>Endpoint-readout snippet from the docs</td><td>8 rows: seed 40901 <code>no-comparable-time</code> (equal-time) / <code>no-final-update</code> (equal-updates); seed 40902 <code>no-training-line</code> (smoke trains one seed).</td></tr>
+<tr><td>Scheduler jobs + readout, branch vs merge-base, same store</td><td>Identical JSON except the heuristic <code>Code</code>'s recorded <code>commit</code> (it records git HEAD).</td></tr>
+<tr><td>Bad input: <code>SMALL</code> preset, unknown <code>tla-v9</code></td><td>Both entry points raise the same <code>ValueError</code> messages as the merge-base.</td></tr>
+</table>
+
+<h2>What this could not reach</h2>
 <ul>
-<li><b>Diaochan alone</b> (no "another"): the activation is offered. Each player's only legal target is Diaochan, so both choices are skipped as trivial, and Diaochan destroys herself. The plan's sole-creature case holds.</li>
-<li><b>Diaochan beside two Gray Ogres</b>: both choosers are offered Diaochan, the hero's Ogre and the villain's Ogre. When the hero picks its Ogre and the opponent picks Diaochan, both die. When both pick Diaochan, Diaochan alone dies (CR 115.3: the same object targeted twice).</li>
-<li><b>Goblin Smuggler alone</b> (<code>another: true</code>): priority shows only Pass.</li>
-<li><b>Smuggler beside Ogres</b>: target offers list only the two Ogres and never Smuggler. The chosen Ogre gets <code>cant_be_blocked_this_turn</code>.</li>
-<li><b>60 biased random games</b> (Diaochan ×10, Smuggler ×14, Ogre ×14, Mountain ×22 on each side): all 60 finished with no engine errors. 5,068 target choices offered Diaochan, and 1,334 random picks named her. The run took 30 s on the debug wheel.</li>
-<li>Acceptance tests from the plan: <code>ptk::diaochan_*</code> (2) and <code>activated_ability_source_targeting_*</code> (3) pass.</li>
+<li><b>Control families with real games.</b> Smoke checkpoints (u0, u1) sit on no control grid and have no comparable active time, so the equal-time, equal-updates and anchor families plan nothing. Those paths stay covered by the fixture parity (13 + 36 offline states, 268 + 385 jobs) and the 50 scheduler/endpoint tests, not by a live run. Reaching them for real needs a trained MEDIUM candidate (≥100 updates on an L4), which is a rented run.</li>
+<li><b>Stored trials.</b> No experiment in R2 was scheduled through <code>control_evaluations</code>: the one copy that existed (<code>tla_w384l8_promotion</code>) never got a machine and was deleted.</li>
 </ul>
 
-<h2>Transcript (constructed boards)</h2>
-<p>Names are from the hero's viewpoint: "own Diaochan" in the villain's line is still the hero's Diaochan.</p>
-<pre>### Diaochan, Artful Beauty: hero extra [], villain extra []
-before: hero creatures ['Diaochan, Artful Beauty']; villain []
-priority offers 2; activations 1
-no ChooseTarget shown (single legal target each: skipped as trivial)
-stack after targeting: []
-after resolution: hero creatures []; villain []
-
-### Diaochan, Artful Beauty: hero extra ['Gray Ogre'], villain extra ['Gray Ogre']
-before: hero creatures ['Diaochan, Artful Beauty', 'Gray Ogre']; villain ['Gray Ogre']
-priority offers 2; activations 1
-hero offered [['own Diaochan, Artful Beauty'], ['own Gray Ogre'], ['opp Gray Ogre']] -> picks ['own Gray Ogre']
-villain offered [['own Diaochan, Artful Beauty'], ['own Gray Ogre'], ['opp Gray Ogre']] -> picks ['own Diaochan, Artful Beauty']
-stack after targeting: []
-after resolution: hero creatures []; villain ['Gray Ogre']
-
-### Diaochan, Artful Beauty: hero extra ['Gray Ogre'], villain extra ['Gray Ogre']
-before: hero creatures ['Diaochan, Artful Beauty', 'Gray Ogre']; villain ['Gray Ogre']
-priority offers 2; activations 1
-hero offered [['own Diaochan, Artful Beauty'], ['own Gray Ogre'], ['opp Gray Ogre']] -> picks ['own Diaochan, Artful Beauty']
-villain offered [['own Diaochan, Artful Beauty'], ['own Gray Ogre'], ['opp Gray Ogre']] -> picks ['own Diaochan, Artful Beauty']
-stack after targeting: []
-after resolution: hero creatures ['Gray Ogre']; villain ['Gray Ogre']
-
-### Goblin Smuggler: hero extra [], villain extra []
-before: hero creatures ['Goblin Smuggler']; villain []
-priority offers 1; activations 0
-can't be blocked this turn: []
-
-### Goblin Smuggler: hero extra ['Gray Ogre'], villain extra ['Gray Ogre']
-before: hero creatures ['Goblin Smuggler', 'Gray Ogre']; villain ['Gray Ogre']
-priority offers 2; activations 1
-hero offered [['own Gray Ogre'], ['opp Gray Ogre']] -> picks ['own Gray Ogre']
-stack after targeting: []
-after resolution: hero creatures ['Goblin Smuggler', 'Gray Ogre']; villain ['Gray Ogre']
-can't be blocked this turn: ['own Gray Ogre']</pre>
-
-<h2>Rough edges seen (not fixed, outside this scope)</h2>
+<h2>Rough edges (pre-existing, unchanged by this branch)</h2>
 <ul>
-<li>The semantic frame labels every target offer with a bare <code>ChooseTarget</code>. A person can tell the targets apart only through <code>decision_offer_subjects_json</code>, where the labels read "Diaochan, Artful Beauty" and "Gray Ogre". This was already documented and does not come from this branch.</li>
-<li><code>Env.scenario_force_battlefield</code> returns an internal permanent slot (<code>0</code>), not the observation id (<code>122</code>) that target <code>focus</code> uses. <code>__init__.pyi</code> types it only as <code>int</code>, so a QA script that maps focus ids through the return value matches nothing. The engine QA guide already says to read ids from <code>agent_permanents</code>. The binding is a pre-existing scenario harness, so it was left alone.</li>
-<li>The deferred finding in the plan still applies: generic ability text omits "another". Legality is correct.</li>
+<li>The docs' endpoint-readout snippet fails against the shared <code>~/.etude</code> with the locked SDK: <code>launcher.sqlite needs etude &gt;= 0.5.3</code>. Setting <code>ETUDE_HOME</code> to the smoke store works. Recorded in <code>.lf/qa/experiments.md</code>.</li>
+<li>An unplayed trial's report is ~320 warning cards before any curve. Documented behavior, but it buries the page.</li>
 </ul>
 
-<h2>Not reached</h2>
-<ul>
-<li>The Academy browser table was not checked. The branch has no UI or runtime change, and the offers it would render are the ones checked above.</li>
-<li>The other eleven cards with <code>another: true</code> were covered by the catalog audit and engine tests, not by live boards.</li>
-</ul>
-
-<h2>Recorded</h2>
-<p>A reusable recipe for this check was added to <code>.lf/qa/engine.md</code> under "Activated-ability source targeting". The scripts are in <code>.lf/scratch/source_targeting.py</code> and <code>.lf/scratch/random_games.py</code>.</p>
+<p>Drivers and outputs: <code>.runs/qa732/</code> (ignored).</p>
 </main>
-<script type="application/json" id="lf-page">{"work":{"kind":"task","issue":"MTG-296"},"directory":"/Users/jack/src/manabot.mtg-296-activated-abilities-may","base":"6819b1f63e276aabde23dd344063ed66fa6ecc45","head":"3cf9a77026","path":".lf/scratch/qa.html","build_id":"1eabfb06f212fd30","protocol":{"revision":15,"min_revision":10}}</script>
+<script type="application/json" id="lf-page">{"work":{"kind":"task","issue":"MTG-732"},"directory":"/Users/jack/src/manabot.mtg-732-plan-tla-checkpoint","base":"89052b7c386b5370d523bbc3791e2ad47ce5652a","head":"4f53b93e53","path":".lf/scratch/qa.html","build_id":"669df92f64f15a76","protocol":{"revision":15,"min_revision":10}}</script>
 <script>
 (function () {
   "use strict";

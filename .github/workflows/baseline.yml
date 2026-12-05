@@ -35,7 +35,7 @@ jobs:
           workspaces: managym -> target
       - name: Install CPU runtime
         run: |
-          uv sync --frozen --extra dev --extra play --no-default-groups --group play-runtime
+          uv sync --frozen --extra dev --extra play --extra evaluation --no-default-groups --group play-runtime
           uv run --no-sync maturin develop --release --manifest-path managym/Cargo.toml --features python
       - name: Recipe and evidence contracts
         run: uv run --no-sync pytest tests/training/test_recipe_etude.py tests/verify/test_learning_regression.py -q
@@ -108,7 +108,7 @@ jobs:
           path: .runs/cohort
       - name: Install analysis runtime
         run: |
-          uv sync --frozen --extra dev --extra play --no-default-groups --group play-runtime
+          uv sync --frozen --extra dev --extra play --extra evaluation --no-default-groups --group play-runtime
           uv run --no-sync maturin develop --release --manifest-path managym/Cargo.toml --features python
       - name: Paired learning evidence
         run: uv run --no-sync python -m manabot.verify.learning_regression .runs/cohort/baseline-*/learning.json --seeds 197 281 419 --out .runs/result

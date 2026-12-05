@@ -360,6 +360,61 @@ mod tests {
     }
 
     #[test]
+    fn a_game_ending_instruction_counts_as_a_resolution() {
+        let decks = ["one", "two"]
+            .into_iter()
+            .map(|name| PlayerConfig::new(name, [("Forest".into(), 24)].into()))
+            .collect::<Vec<_>>();
+        let mut game = Game::new(decks, 24301, true);
+        game.ability_coverage = Some(Box::default());
+        let player = PlayerId(0);
+        let source = game.state.zones.zone_objects(ZoneType::Hand, player)[0];
+        let face = game.state[source].definition_id;
+        let key = AbilityKey(face, AbilityKind::Triggered, 0);
+        let mut printing = default_content_pack()
+            .definition(face)
+            .unwrap()
+            .printed
+            .as_ref()
+            .clone();
+        printing.abilities.push(Ability::Triggered {
+            condition: TriggerCondition::beginning_of(TurnStep::Upkeep, Actor::You),
+            intervening_if: None,
+            effects: vec![Effect::WinGame],
+        });
+        let id = game.state.id_gen_mut().next_id();
+        game.push_to_stack(StackObject::TriggeredAbility(TriggeredAbilityOnStack {
+            id,
+            controller: player,
+            source_identity: AbilitySource::exact(source),
+            source_definition_id: face,
+            source_face: Some(Arc::new(printing)),
+            source_lki: None,
+            program: true,
+            triggering_amount: 0,
+            remembered: Vec::new(),
+            source_transforms: 0,
+            ability_index: 0,
+            targets: Vec::new(),
+            target_req_indices: Vec::new(),
+            target_divisions: Vec::new(),
+            context: None,
+            player: None,
+            kicked: false,
+            x: 0,
+            spent: Default::default(),
+            chosen_modes: Vec::new(),
+            inline_effects: None,
+            intervening_if: None,
+            acquired: None,
+        }));
+        game.resolve_top_of_stack();
+        assert!(game.is_game_over());
+        let counts = game.ability_coverage.as_ref().unwrap().counts[&key];
+        assert_eq!((counts.stacked, counts.resolved), (1, 1));
+    }
+
+    #[test]
     fn an_intervening_if_can_stack_without_resolving() {
         let decks = ["one", "two"]
             .into_iter()

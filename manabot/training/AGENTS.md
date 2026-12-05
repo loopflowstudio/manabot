@@ -7,9 +7,8 @@
   `SelfPlay` (except retired `world`) serialize explicitly—do not hide active
   model or training fields with `exclude_if`. Keep `exclude_if` only on stored
   eval/replay/wire identity models (`MatchConfig`, `UniformDecks`, `Deal`,
-  `AuthoredMatchup`/`DeckMatchup`, `EvaluationKey`/`PlayerRegistration`/
-  `MonitorProtocol`, `Counts`, `GameErrorPolicy`/`GameAttempt`/
-  `GameErrorState`, `GameInputs`) and Etude declaration models (`RunSettings`,
+  `AuthoredMatchup`/`DeckMatchup`, `PlayerRegistration`,
+  `Counts`, `GameErrorPolicy`/`GameAttempt`/`GameErrorState`) and Etude declaration models (`RunSettings`,
   `SelfPlayRecipe`). Preserve historical `architecture_identity` hashes in
   `manabot/model/architecture.py` through its historical-omission projection,
   and fill legacy omissions in `ModelConfig.from_checkpoint`. Every

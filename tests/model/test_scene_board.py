@@ -5,12 +5,12 @@ import torch
 
 from manabot.backends.torch.scene_policy import ScenePolicy
 from manabot.scene.input import SceneInput
-from manabot.verify.representation import advance_to_next_turn
 from manabot.verify.scene_modes import choices, choose
 from manabot.verify.text_observation import priority_root
 import managym
 from managym._managym import _scene as observe
 from managym.experience_projection import definition_names
+from tests.fixtures.representation import advance_to_next_turn
 from tests.fixtures.scene_nodes import (
     about,
     answer,

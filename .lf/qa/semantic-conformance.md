@@ -8,14 +8,15 @@ Read when the change touches the `semantic_conformance` CLI (`coverage`, `fuzz`,
   directly from a directory under `.runs/`. `semantic_conformance --help` lists
   every command's options.
 - Quick journeys: `coverage --cards tla.water_tribe_rallier,lea.lightning_bolt`
-  (0.5 s), `--sets jou` (about 1 s, CI's gate) and `--sets tla` (278 cases,
-  about 60 s, 55 MB peak RSS). Run the same command twice and compare reports
+  (0.5 s), `--sets jou` plus CI's four-card canary (about 1 s each) and `--sets tla` (278 cases,
+  about 60 s, 55 MB peak RSS) and `--sets all` (1,843 cases, about 85 s,
+  55 MB). `--sets` includes reprints. Run the same command twice and compare reports
   without `elapsed_ms` to check determinism. Compare a card's row from `--cards`
   with the same row from `--sets` to check scope stability.
 - Force a failure without load: `--case-timeout-ms 1` makes the first card time
   out during setup. That writes a receipt, a partial report with `stopped_at`
   and `not_run`, and exits 1. `replay <receipt>` prints `reproduced timeout at
-  setup`. Resume with `--cards "$(jq -r '.not_run | join(",")' r.json)"`; the
+  step 0`. Resume with `--cards "$(jq -r '.not_run | join(",")' r.json)"`; the
   resumed rows equal the full run's.
 - A reused `--failure-dir` keeps receipts from earlier runs. Trust the report's
   `failures` list, not the directory listing.

@@ -1,73 +1,37 @@
-# MTG-296: Activated abilities may target their own source unless the clause says another
+# MTG-732: Plan TLA checkpoint comparisons once for scheduling and reporting
 
-## Outcome & demo
-
-Activated abilities may legally target their own source whenever it matches the clause's `TargetSpec` and `TargetRequirement.another` is `false`, and exclude their own source (at priority availability, target offers, retargeting, and resolution) only when `TargetRequirement.another` is `true` (CR 115, 602.2b, 608.2b, 115.7).
-
-**Probe finding on `main` (`6819b1f63e`):** The engine fix and card-flag updates described in the original brief already landed in earlier PRs (`a2931b6b2f` removed the unconditional source exclusion and marked `Deserter's Disciple`, `Earth Kingdom Protectors`, and `North Pole Patrol` with `another: true`; `45ddf3bca7` unified `AbilitySource` and added an offer-only check on Diaochan; `9e8e89dcc3` unified spell, ability, and trigger target announcement into `managym/src/flow/targeting.rs`). A full audit of all 161 catalog definitions with targeted `ActivatedAbilityDefinition` (plus all `Modification::GrantActivated` grants, tokens, and emblems) found all 13 `"another target"` / `"other target"` activated abilities already carry `another: true`, with zero missing flags and zero false positives.
-
-What remains to close MTG-296 cleanly is the directed Diaochan test where the opponent actually chooses Diaochan (currently `ptk.rs` only checks that Diaochan is offered and then picks a Gray Ogre) plus engine-level regression tests in `managym/src/flow/target_authority_tests.rs` pinning availability, offers, resolution, graveyard activations, and retargeting for `another: false` vs `another: true`.
-
-**Demo (headless acceptance check):**
-
-```sh
-CARGO_BUILD_JOBS=2 cargo nextest run --manifest-path managym/Cargo.toml --profile ci --ignore-default-filter \
-  --test n_r -E 'test(diaochan)' --test-threads 2
-CARGO_BUILD_JOBS=2 cargo nextest run --manifest-path managym/Cargo.toml --profile ci --ignore-default-filter \
-  -p managym-engine --lib -E 'test(activated_ability_source_targeting)' --test-threads 2
-```
-
-Both suites pass in debug:
-1. In `managym/cards/tests/cards/ptk.rs`, Diaochan's opponent chooses Diaochan itself and resolution destroys Diaochan (alongside the controller's chosen creature), and when Diaochan is the sole creature on the battlefield her ability is still offered and both players may choose her to destroy her.
-2. In `managym/src/flow/target_authority_tests.rs`, activated abilities with `another: false` vs `another: true` prove exact CR 115 / 602.2b / 608.2b / 115.7 polarity across battlefield priority availability, target offers, retargeting, and graveyard activations.
-
-## Source of truth & affected surfaces
-
-- **Canonical rule & single authority:**
-  - `TargetRequirement.another` (`managym/state/src/ability.rs`) — defaults to `false`; set via `TargetRequirement::another(...)`, `Effect::another_target(...)`, or explicit struct field.
-  - `Game::target_clause_filter` and `Game::target_is_source` (`managym/src/flow/resolution.rs`) — the sole source-exclusion filter shared by every targeting path.
-- **Verified consumers (all already clean on `main`):**
-  - Target announcement & priority availability: `Game::clause_candidates` (`managym/src/flow/targeting.rs`) called by `activation_targets_available`, `activation_target_action_space`, `advance_activation_targets`, and `announcement_target_action` for both `ActivationSource::Permanent` and `ActivationSource::Card` (as well as spells and triggers).
-  - Resolution re-validation (CR 608.2b): `Game::resolution_targets` → `Game::target_fits_clause` (`managym/src/flow/resolution.rs`).
-  - Stack retargeting and copied abilities (CR 115.7): `Game::target_change` → `Game::target_fits_clause` (`managym/src/flow/retarget.rs`), plus `Some(target) != live` preventing a stack object from targeting itself (CR 115.5).
-  - Interchangeable object folding: `walk_activated_targeting` (`managym/src/flow/interchangeable.rs`) marks the activation source distinct so targeting self vs an identical copy are not collapsed.
-  - Self-attachment safety (CR 301.5c): `Game::attach_permanent_to` (`managym/src/flow/resolution.rs`) returns `false` when `attachment == host`, so an animated Equipment targeting itself with `Equip` resolves cleanly without attaching to itself.
-  - Card catalog (`managym/cards/src/`): all 13 `"another/other target"` activated abilities already set `another: true`:
-    - `tla.rs`: `Deserter's Disciple`, `Earth Kingdom Protectors`, `North Pole Patrol` (all three have existing source-exclusion assertions in `managym/cards/tests/cards/tla.rs`).
-    - `fdn.rs`: `Ingenious Leonin`, `Dropkick Bomber`.
-    - `fra.rs`: `Liliana the Faultless`, `Theoretical Necromancer` (graveyard activation), `Eardrum Rattler`, `Rescue Girl, First Responder`.
-    - `hob.rs`: `Elrond, Moon Reader`.
-    - `isd.rs`: `Olivia Voldaren`.
-    - `m20.rs`: `Goblin Smuggler`.
-    - `vow.rs`: `Alluring Suitor` / `Deadly Dancer`.
-- **Absent/error states:**
-  - When `another: true` and no non-source candidate exists, `activation_targets_available` returns `false` and priority omits the activation; `begin_activation_targets` returns `Err(AgentError("no legal ability targets"))`; `announcement_target_action` rejects choosing the source with `Err(AgentError("illegal target choice"))`.
-  - When `another: false` and only the source matches, `activation_targets_available` returns `true` and choosing the source succeeds.
-- **Files modified in this change (docs & tests):**
-  - `docs/engine.md` — document `TargetRequirement.another` default (`false`) and source exclusion (`TargetRequirement::another` / `Effect::another_target`) under `### Targets`.
-  - `managym/cards/tests/cards/ptk.rs` — add directed Diaochan self-target tests (opponent chooses Diaochan; sole-creature Diaochan activation).
-  - `managym/src/flow/target_authority_tests.rs` — add engine rules regression tests for activated-ability source targeting (`another: false` vs `another: true` across availability, offers, resolution, graveyard activations, and retargeting).
-
-## Boundaries & security
-
-- **Performance, digests, and compatibility:** Docs and test-only change; zero runtime code, catalog definition, observation layout, serialized state, conformance receipt, Python replay fixture, or `managym/perf/baseline.json` changes.
-- **Replay fixtures noted in the original brief:** `test_retained_drill_prefix_admits_shared_effects` (now `test_controlled_drill_prefix_admits_shared_effects` in `tests/verify/test_shared_effect_transport.py`) and `test_native_and_python_encoders_agree_on_t3_games` already absorbed the behavior change when `a2931b6b2f` landed; no fixture regeneration is needed.
-- **Security:** No auth, secrets, outbound data, or untrusted input boundaries touched; `lf security-review` is not needed.
-
-## What goes
-
-- **Deleted:** Nothing.
-- **Explicitly excluded / passed over:**
-  - `managym/src/agent/ability_description.rs` omits `"another"` in the generic `TargetClause` description formatter (line 2570, unlike `bounded_return_description` at line 1417). Left untouched because `effects_description` feeds action labels and observation descriptions across recorded fixtures without affecting rules legality; if human-readable `TargetClause` wording is desired later, track it separately from CR 115 legality.
-  - No prose-scraping catalog test in `definitions.rs`; natural-language heuristics on Oracle text are brittle and the 161-card audit is already verified.
+One pure `plan_comparisons` selects the playable pairs and endpoint rows from the declared training job, admitted learner lines, saved checkpoints, preset and cohort. The scheduler projects its comparisons into Etude jobs. The readout projects its endpoint rows directly into match keys and reads the latest deliveries in one query. `read_endpoint_deals(..., run=...)` remains the separate query for reproducing a named sealed run.
 
 ## Passes
 
-### Pass 1: built in `40c4fd7779`
+1. Built both projections in `96cc0c2463`, removing the mode-specific roster, duplicate endpoint picker and Etude reverse join. `tla_control.py` shrank from 743 to 716 lines.
+2. Added contract coverage in `96cc0c2463` for frozen short and full-grid cohorts, opposite roster and line orders, first claim, all three boundaries and mixed-role rejection.
+3. Compressed the scheduler to build jobs directly from the plan and its existing declaration arguments. One index of saves by update serves both progress and endpoint selection. Endpoint rows use their planned deal counts to partition deliveries.
 
-Diaochan self-target test (`ptk.rs`) and three `activated_ability_source_targeting_*` engine tests passed in debug; no engine defect (CR 115.3 double self-target works). Inverting `requirement.another` in `target_clause_filter` fails all three engine tests. `target_authority_tests` (51) and the TLA `another` card tests (4; filter needs `-p managym-cards --test tla`) pass. `verify_plan.py` needs a synced dev venv (not here); local clippy 1.98 fails on untouched `managym-state`/engine lib lints, so lint is deferred to CI.
+## Review targets
+
+- A playable `Comparison` has a candidate, opponent and whole deal range. It has no endpoint flag or nullable fields. An `Endpoint` is a declared seed/control row that points to that same comparison or records why it is missing. Compare the final candidate save, last shared update and comparable active-time boundary separately.
+- The heuristic choice stays symbolic until the Etude job projection because `trophy_heuristic` hashes source files. That projection alone splits heuristic and equal-time top-ups. Off-grid final saves keep the heuristic top-up only. The two projections do not need to agree on row ordering. Jobs hold checkpoints in `state.lines` order and endpoints follow `training.seeds`.
+- Full ordered `EvalJob` equality against the pass base was verified for 13 offline states and 268 jobs, including both presets, three cohorts, running/finished candidates in reversed seed order and an off-grid final save. This covers budget caps, labels, tags, checkpoint order and game quotas. Equal-time keeps first claim on shared matches.
+- Endpoint matches equal the jobs' resolved matches by key and contents. The endpoint view orders its deals by deal index, and keeps the supplying run and four-leg score rule. `endpoint_results` does not build jobs, import `assemble` or accept a run name.
+- Public API, scoring environment identity, report declarations, evidence schemas and user docs are unchanged. Implementation and parity checks ran offline. QA later ran a one-update trial smoke with no campaign or rentals.
+
+## Verification
+
+- Pass start was `1bf486baab3308139a3095cc8ea01b8a97184c2a`.
+- `uv run --no-sync python scripts/public_api.py check`, changed-file Ruff check and format check, and `git diff --check` passed.
+- Scoped TLA acceptance passed 143 tests in 42.29 s. This covered `test_tla_control.py`, `test_tla_endpoints.py`, `test_tla_report.py`, `test_tla_trophy_deals.py`, `test_tla_scene_throughput.py`, `test_teacher_actor_rows.py`, `test_tla_trophy_cohort.py`, `test_package_boundaries.py` and `test_module_hygiene.py`.
+- `uv run --no-sync python scripts/verify_plan.py run --base 1bf486baab3308139a3095cc8ea01b8a97184c2a` passed 285 tests. Final receipt at `.cache/verify-plan.json` records 22.856 s after a cold run at 71.016 s. The checkout was missing Maturin, so the locked 1.14.1 wheel was installed from the local uv cache before running the verifier.
+- Concept review at `2a5bb0d6a7` reproduced the job parity independently: the `1bf486baab` module loaded beside HEAD gave equal ordered `EvalJob` lists for 36 fixture states and 385 jobs. All review targets hold.
+- After compression, the two focused scheduler and endpoint test modules passed all 50 tests in 11.69 s.
+- After `lf sync --manual` onto `89052b7c38`, the scoped TLA acceptance passed all 143 tests in 41.85 s. Ruff and the public API snapshot check passed.
+- Full CI is deferred to the PR.
 
 ## Deferred findings
 
-- **Ability text omits "another" for a generic targeting clause** (`managym/src/agent/ability_description.rs`, the `TargetClause` arm; `bounded_return_description` is the only template that reads `requirement.another`). Legality and offers are correct. Deferred because this diff neither adds to nor edits the description mechanism and rewording moves recorded offer labels. Worth its own Task (about half a day plus `scripts/refresh_academy_fixtures.py`): one helper that words a requirement's target, called by both templates. Confirmed by reading the formatter; no specific card's sentence was rendered.
-- **Note:** `Game::target_is_source` is `false` for stack and player targets, so an "another target spell" ability whose source is a spell on the stack would rely on CR 115.5 alone. No catalog card reaches it.
+Notes for `ship-review`. None blocks the outcome.
+
+- An off-grid final save's heuristic `Comparison` records `range(DEALS, ENDPOINT_DEALS)`, a tournament slice, where every other comparison records the pair's whole deal set. No preset in use ends off its grid. Recording the whole set would change that preset's schedule.
+- `Endpoint.comparison` and `Endpoint.missing` are both optional and exactly one is set. `EndpointResult` has the same shape and is read by experiments and `docs/experiments.md`, so a union belongs with a reshaping of that record (about 20 lines plus its readers).
+- `ComparisonPlan.games` is Etude's per-slot quota and only `control_evaluations` reads it. It stays in the plan because it comes from the same admitted lines and scope check.
+- `TimeComparison.endpoint` remains inside `time_comparisons`, where it means only the save nearest the time overlap.

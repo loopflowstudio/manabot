@@ -62,7 +62,7 @@ RUNTIME_IMPORTS = (
     "managym.academy.server",
     "manabot.model.world",
     "manabot.sim.search.flat_mc",
-    "manabot.verify.util",
+    "manabot.sim.policy_provider",
     "numpy",
     "torch",
 )

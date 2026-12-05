@@ -13,7 +13,7 @@
 //! destructure every live rules struct without `..`, so adding a new
 //! id-bearing field fails to compile until it is explicitly classified.
 
-use std::sync::Arc;
+use std::{collections::BTreeMap, sync::Arc};
 
 use crate::{
     agent::action::{Action, ActionSpace, ActionSpaceKind},
@@ -74,6 +74,9 @@ pub(crate) type ActionAliases = Option<Box<[(usize, ObjectId)]>>;
 struct ReferenceCensus<'a> {
     game: &'a Game,
     watch: &'a [ObjectId],
+    /// `watch` positions sorted by object, so each walked reference costs a
+    /// binary search rather than a scan of the watch list.
+    by_object: Vec<(ObjectId, usize)>,
     has_perm_watch: bool,
     named_mask: u64,
     overflow: Vec<bool>,
@@ -88,9 +91,16 @@ impl<'a> ReferenceCensus<'a> {
     }
 
     fn run_with_perm_flag(game: &'a Game, watch: &'a [ObjectId], has_perm_watch: bool) -> Self {
+        let mut by_object: Vec<(ObjectId, usize)> = watch
+            .iter()
+            .enumerate()
+            .map(|(slot, &object)| (object, slot))
+            .collect();
+        by_object.sort_unstable();
         let mut census = Self {
             game,
             watch,
+            by_object,
             has_perm_watch,
             named_mask: 0,
             overflow: if watch.len() > 64 {
@@ -131,13 +141,17 @@ impl<'a> ReferenceCensus<'a> {
 
     #[inline]
     fn mark_object(&mut self, object: ObjectId) {
-        for (i, &watched) in self.watch.iter().enumerate() {
-            if watched == object {
-                if i < 64 {
-                    self.named_mask |= 1u64 << i;
-                } else {
-                    self.overflow[i - 64] = true;
-                }
+        let start = self
+            .by_object
+            .partition_point(|&(watched, _)| watched < object);
+        for &(watched, i) in &self.by_object[start..] {
+            if watched != object {
+                break;
+            }
+            if i < 64 {
+                self.named_mask |= 1u64 << i;
+            } else {
+                self.overflow[i - 64] = true;
             }
         }
     }
@@ -2084,13 +2098,20 @@ fn can_become_creature(view: &Characteristics) -> bool {
         })
 }
 
-fn push_unique(watch: &mut Vec<ObjectId>, object: ObjectId) -> usize {
-    if let Some(pos) = watch.iter().position(|&w| w == object) {
-        pos
-    } else {
-        let pos = watch.len();
-        watch.push(object);
-        pos
+/// Objects for one `ReferenceCensus`, each listed once in first-seen order.
+#[derive(Default)]
+struct WatchList {
+    objects: Vec<ObjectId>,
+    slots: BTreeMap<ObjectId, usize>,
+}
+
+impl WatchList {
+    /// The object's census slot, adding it on first sight.
+    fn slot(&mut self, object: ObjectId) -> usize {
+        *self.slots.entry(object).or_insert_with(|| {
+            self.objects.push(object);
+            self.objects.len() - 1
+        })
     }
 }
 
@@ -2332,7 +2353,7 @@ impl Game {
     }
 
     /// Whether every object in `objects` belongs to one interchangeable class,
-    /// running the reference census and `board_scan` at most once.
+    /// running the reference census at most once.
     pub(crate) fn all_interchangeable(&self, objects: &[ObjectId]) -> bool {
         let Some((&first, rest)) = objects.split_first() else {
             return true;
@@ -2355,7 +2376,6 @@ impl Game {
             return false;
         }
         if zone == Some(ZoneType::Battlefield) {
-            let _scan = self.board_scan();
             let Some(first_perm) = self.state.permanent_of(first) else {
                 return false;
             };
@@ -2406,7 +2426,7 @@ impl Game {
     /// For each permanent in `candidates`, whether it is currently
     /// interchangeable with at least one distinct permanent in `anchors`.
     /// Filters pairs by cheap identity and permanent state before running at
-    /// most one `ReferenceCensus` and one `board_scan`.
+    /// most one `ReferenceCensus`.
     pub(crate) fn interchangeable_with_any_permanent(
         &self,
         anchors: &[PermanentId],
@@ -2428,17 +2448,18 @@ impl Game {
             return matched;
         }
 
-        let mut pairs: Vec<(usize, PermanentId, ObjectId, PermanentId, ObjectId)> = Vec::new();
+        // (candidate index, anchor index into `anchor_info`, candidate object)
+        let mut pairs: Vec<(usize, usize, PermanentId, ObjectId)> = Vec::new();
         for (ci, &cand) in candidates.iter().enumerate() {
             let Some((cand_bucket, cand_object)) = self.permanent_bucket(cand) else {
                 continue;
             };
-            for &(anchor, anchor_bucket, anchor_object) in &anchor_info {
+            for (ai, &(anchor, anchor_bucket, anchor_object)) in anchor_info.iter().enumerate() {
                 if anchor == cand || anchor_bucket != cand_bucket {
                     continue;
                 }
                 if self.same_object_pair_cheap(true, anchor_object, cand_object) {
-                    pairs.push((ci, anchor, anchor_object, cand, cand_object));
+                    pairs.push((ci, ai, cand, cand_object));
                 }
             }
         }
@@ -2446,34 +2467,29 @@ impl Game {
             return matched;
         }
 
-        let mut watch: Vec<ObjectId> = Vec::new();
-        let mut pair_slots: Vec<(usize, usize)> = Vec::with_capacity(pairs.len());
-        for &(_, _, anchor_object, _, cand_object) in &pairs {
-            pair_slots.push((
-                push_unique(&mut watch, anchor_object),
-                push_unique(&mut watch, cand_object),
-            ));
-        }
+        let mut watch = WatchList::default();
+        let pair_slots: Vec<(usize, usize)> = pairs
+            .iter()
+            .map(|&(_, ai, _, cand_object)| {
+                (watch.slot(anchor_info[ai].2), watch.slot(cand_object))
+            })
+            .collect();
 
-        let census = ReferenceCensus::run(self, &watch);
+        let census = ReferenceCensus::run(self, &watch.objects);
         if census.all_named() {
             return matched;
         }
 
-        let _scan = self.board_scan();
-        let mut anchor_views: Vec<(PermanentId, Option<Arc<Characteristics>>)> = Vec::new();
-        for (&(ci, anchor, _, cand, _), &(a_slot, c_slot)) in pairs.iter().zip(&pair_slots) {
+        let mut anchor_views: Vec<Option<Option<Arc<Characteristics>>>> =
+            vec![None; anchor_info.len()];
+        for (&(ci, ai, cand, _), &(a_slot, c_slot)) in pairs.iter().zip(&pair_slots) {
             if matched[ci] || census.is_named(a_slot) || census.is_named(c_slot) {
                 continue;
             }
-            let view = if let Some((_, cached)) = anchor_views.iter().find(|&&(id, _)| id == anchor)
-            {
-                cached.as_ref()
-            } else {
-                let computed = self.foldable_permanent_view(anchor);
-                anchor_views.push((anchor, computed));
-                anchor_views.last().unwrap().1.as_ref()
-            };
+            let anchor = anchor_info[ai].0;
+            let view = anchor_views[ai]
+                .get_or_insert_with(|| self.foldable_permanent_view(anchor))
+                .as_ref();
             if let Some(anchor_view) = view {
                 if self.post_census_permanents_equivalent(anchor, anchor_view, cand) {
                     matched[ci] = true;
@@ -2612,8 +2628,7 @@ impl Game {
 
     /// Layered characteristics for a battlefield permanent eligible to fold.
     /// Permanents with any layered (printed or granted) static ability have
-    /// layer-ordering timestamps (CR 613.7) and never fold. Caller holds a
-    /// `board_scan()`.
+    /// layer-ordering timestamps (CR 613.7) and never fold.
     fn foldable_permanent_view(&self, id: PermanentId) -> Option<Arc<Characteristics>> {
         let view = self.characteristics(id);
         view.static_abilities.is_empty().then_some(view)
@@ -2621,8 +2636,7 @@ impl Game {
 
     /// Post-census layered characteristics, timestamp/static rule, summoning
     /// sickness, and `power_up` turn-of-entry check for two unnamed battlefield
-    /// permanents that already passed `same_object_pair_cheap`. Caller holds a
-    /// `board_scan()`.
+    /// permanents that already passed `same_object_pair_cheap`.
     fn post_census_permanents_equivalent(
         &self,
         left_id: PermanentId,
@@ -3068,15 +3082,15 @@ impl Game {
 
     /// Shared three-stage equivalence pass: cheap key + record grouping,
     /// fail-closed `ReferenceCensus`, then post-census layered permanent
-    /// comparison under one `board_scan()`. Returns `None` when no item folds
-    /// into an earlier representative.
+    /// comparison. Returns `None` when no item folds into an earlier
+    /// representative.
     fn find_interchangeable_reps<K: Copy + Eq>(
         &self,
         len: usize,
         item: impl Fn(usize) -> Option<(K, bool, ObjectId)>,
     ) -> Option<Vec<Option<usize>>> {
         let mut cheap_group = vec![usize::MAX; len];
-        let mut watch = Vec::new();
+        let mut watch = WatchList::default();
         let mut watch_slot = vec![usize::MAX; len];
         let mut has_perm_dup = false;
         let mut next_group = 0usize;
@@ -3104,23 +3118,22 @@ impl Game {
                     next_group += 1;
                     has_perm_dup |= is_perm;
                     cheap_group[i] = group;
-                    watch_slot[i] = push_unique(&mut watch, obj_i);
+                    watch_slot[i] = watch.slot(obj_i);
                 }
                 cheap_group[j] = group;
-                watch_slot[j] = push_unique(&mut watch, obj_j);
+                watch_slot[j] = watch.slot(obj_j);
             }
         }
 
-        if watch.is_empty() {
+        if watch.objects.is_empty() {
             return None;
         }
 
-        let census = ReferenceCensus::run_with_perm_flag(self, &watch, has_perm_dup);
+        let census = ReferenceCensus::run_with_perm_flag(self, &watch.objects, has_perm_dup);
         if census.all_named() {
             return None;
         }
 
-        let _scan = has_perm_dup.then(|| self.board_scan());
         let mut rep_of = vec![None; len];
         let mut any_folded = false;
         let mut perm_reps: Vec<(usize, usize, PermanentId, Arc<Characteristics>)> = Vec::new();

@@ -1,104 +1,83 @@
-<h1>MTG-296 concept review 1 (plan): "another" is one flag read by one filter; the plan's tests are the remaining work</h1>
+<h1>MTG-732 concept review: the built plan</h1>
 
-<p><strong>Area taken.</strong> How <code>managym</code> decides whether an activated ability may target its own
-source (CR 115, 602.2b, 608.2b, 115.7): <code>TargetRequirement.another</code> in <code>state/src/ability.rs</code>,
-the clause filter in <code>flow/resolution.rs</code>, its callers in <code>flow/targeting.rs</code> and
-<code>flow/retarget.rs</code>, and the catalog cards that print "another target". The use is ordinary training,
-search and Academy games on one laptop plus rented collectors. The branch holds only the plan; no code exists yet.</p>
+<p>Area: how a standing TLA trial decides which checkpoint plays which opponent on which deals, in <code>manabot/eval/tla_control.py</code>. One researcher's laptop declares the trial and reads endpoints from it; rented Etude workers play the tournaments the same declaration schedules. Reviewed at <code>2a5bb0d6a7</code>, the first pass with code.</p>
 
-<p><strong>Verdict: advance to implement.</strong> The domain and code concepts line up on <code>main</code>, and a
-test-only pass is the right size. Three small corrections went into <code>plan.md</code>. One below-bar finding
-(ability text never says "another") is deferred with a reason.</p>
+<p><strong>Verdict: advance.</strong> The code now has the concepts the plan review asked for, each once. All five review targets hold. Four below-bar notes wait for ship-review; none needs a person.</p>
 
-<h2>Domain vs code concepts</h2>
+<h2>Domain versus code</h2>
 
 <table>
-<thead><tr><th>Domain (CR)</th><th>Code on this branch</th><th>Aligned?</th></tr></thead>
+<thead><tr><th>Domain concept</th><th>Before this pass</th><th>At HEAD</th><th>Match</th></tr></thead>
 <tbody>
-<tr><td>"target X" may be the ability's own source; "another target X" may not (115.1, 602.2b)</td>
-<td><code>TargetRequirement.another</code>, default <code>false</code></td><td>Yes: one flag, no second spelling on <code>TargetSpec</code></td></tr>
-<tr><td>The same legality question at announcement, at resolution (608.2b) and on a target change (115.7)</td>
-<td><code>target_clause_filter</code> is the only reader of the flag. Announcement reaches it through <code>clause_candidates</code>, resolution and retargeting through <code>target_fits_clause</code></td><td>Yes</td></tr>
-<tr><td>"The source" after it changes zones</td>
-<td><code>target_is_source</code>: the permanent's object, the graveyard card itself, or the graveyard arrival of a departed source</td><td>Yes</td></tr>
-<tr><td>A pending spell has no source object that could be its own target</td>
-<td><code>target_fits_pending_spell_clause</code> passes <code>None</code>; CR 115.5 is a separate stack-object check</td><td>Yes</td></tr>
-<tr><td>Each "target" instance is chosen independently (115.3)</td>
-<td>Diaochan's two <code>TargetClause</code>s, the second with <code>opponent_chooses</code></td><td>Unproven for the same object in both clauses; the planned sole-creature test is the first check</td></tr>
-<tr><td>The printed word "another" in what a player or model reads</td>
-<td>Generic ability text ignores the flag</td><td>No (finding 2, deferred)</td></tr>
+<tr><td>A comparison: one saved checkpoint against one opponent on a set of deals, in one family</td><td>Implicit in each <code>job(...)</code> call</td><td><code>Comparison</code>, four fields, none nullable</td><td>Yes</td></tr>
+<tr><td>An endpoint: the row a researcher cites for one declared seed and one control run</td><td>Chosen a second time by <code>seed_endpoint</code>; deals recovered by <code>assemble().resolve()</code> and a checkpoint-key join</td><td><code>Endpoint</code>, pointing at the same <code>Comparison</code> object the scheduler plays, or giving <code>missing</code></td><td>Yes</td></tr>
+<tr><td>The deal set a pair plays</td><td>Only as tournament slices</td><td>The whole set on the <code>Comparison</code>; <code>comparison_jobs</code> alone cuts at <code>DEALS</code></td><td>Yes, with one exception (note 1)</td></tr>
+<tr><td>A tournament: Etude's packing of comparisons sharing an opponent and a deal slice</td><td>Built beside the selection logic, twice</td><td>One projection, <code>comparison_jobs(plan)</code></td><td>Yes</td></tr>
+<tr><td>A delivery: which run supplied a deal's result</td><td><code>read_endpoint_deals</code></td><td>Unchanged; <code>endpoint_results</code> takes no run name</td><td>Yes</td></tr>
 </tbody>
 </table>
 
-<lf-file path="managym/src/flow/resolution.rs" lines="5074-5088"></lf-file>
-<lf-file path="managym/src/flow/resolution.rs" lines="5111-5125"></lf-file>
+<h2>Review targets</h2>
 
-<h2>What I checked</h2>
-<ul>
-<li><code>requirement.another</code> has exactly one rules reader (grep over <code>managym/src</code>, <code>managym/state/src</code>). The other <code>.another</code> hits are cost predicates.</li>
-<li>No production caller reaches <code>target_is_legal</code> without the clause filter; the one bypass, <code>legal_targets_for_spec</code>, is <code>#[cfg(test)]</code>.</li>
-<li>Existing card tests already pin the <code>another: true</code> side for three TLA cards and for a graveyard activation (<code>theoretical_necromancer_exiles_itself_and_recovers_another_card</code> asserts the offer is only the other card).</li>
-<li>I did not re-run the plan's 161-definition audit or build anything.</li>
-</ul>
+<table>
+<thead><tr><th>Target</th><th>Status</th><th>Evidence</th></tr></thead>
+<tbody>
+<tr><td>1. <code>Comparison</code> is always playable; <code>Endpoint</code> is the declared row; the three boundaries are told apart</td><td>Met</td><td>Types below. <code>test_plan_distinguishes_final_save_shared_update_and_active_time</code> pins final save 800, shared update 400 and active-time 300 as three different checkpoints of one run.</td></tr>
+<tr><td>2. The heuristic stays symbolic until the job projection; that projection alone cuts base from top-up</td><td>Met</td><td><code>plan_comparisons</code> runs with <code>corpus_input</code>, <code>trophy_environment</code>, <code>trophy_heuristic</code> and <code>statsdb</code> patched to fail. The cut is one branch in <code>comparison_jobs</code>.</td></tr>
+<tr><td>3. Ordered <code>EvalJob</code> equality against the pass base</td><td>Met, reproduced</td><td>Re-run independently in this review: the module at <code>1bf486baab</code> loaded beside HEAD, 36 fixture states (two presets, three cohorts, both seed orders, three speeds, running and finished, a checkpointless line), 385 jobs, lists equal.</td></tr>
+<tr><td>4. Endpoint matches equal the jobs' resolved matches; the readout builds no jobs</td><td>Met</td><td><code>test_comparison_plan_projects_the_same_pairs_to_jobs_and_reports</code> compares key and contents over six preset and cohort cells. <code>assemble</code> is no longer imported.</td></tr>
+<tr><td>5. Public API, environment identity, report declarations, evidence and docs unchanged</td><td>Met</td><td>The diff touches one internal module and two test files. <code>docs/experiments.md</code> calls <code>endpoint_results</code> with the same arguments.</td></tr>
+</tbody>
+</table>
 
-<h2>Biggest mismatch and recommendation</h2>
-
-<p>The rules read the flag; the engine-written sentence for a targeting clause does not. Only the bounded-return
-template reads it.</p>
+<h2>Biggest mismatch, now closed: the endpoint was picked twice</h2>
 
 <lf-component name="before-after">
 <slot name="before">
-<p><strong>Today.</strong> The generic <code>TargetClause</code> sentence prints the spec, togetherness, relation,
-mana-value bound and division, and skips <code>another</code>.</p>
-<lf-file path="managym/src/agent/ability_description.rs" lines="2570-2581"></lf-file>
+<p>At <code>1bf486baab</code>, the scheduler and the readout each chose the endpoint. The readout then rebuilt every job, resolved its schedule and joined matches back to seeds by checkpoint key.</p>
+<pre><code>candidate_roster(...)        # mode-specific roster
+comparison_jobs(roster, ...) # picks endpoints while building jobs
+seed_endpoint(...)           # picks them again for the readout
+assemble([job.recorded()]).resolve(...)  # reverse join</code></pre>
 </slot>
 <slot name="after">
-<p><strong>Proposed, separate outcome.</strong> One helper words a requirement's target ("another target creature")
-and both templates call it, as the bounded-return template already does on its own.</p>
-<lf-file path="managym/src/agent/ability_description.rs" lines="1417-1423"></lf-file>
+<p>At HEAD, one pure function picks; two projections read it.</p>
+<pre><code>plan = plan_comparisons(state, training=, preset=, version=)
+comparison_jobs(plan)        # plan.comparisons -> EvalJob
+planned_matches(endpoint.comparison)  # plan.endpoints -> Match keys</code></pre>
 </slot>
 </lf-component>
+
+<lf-file path="manabot/eval/tla_control.py" lines="169-198"></lf-file>
+
+<p>The readout's projection is five lines, and the test proves it yields the same <code>Match</code> objects Etude resolves from the jobs:</p>
+
+<lf-file path="manabot/eval/tla_control.py" lines="556-561"></lf-file>
 
 <h2>Findings</h2>
 
-<lf-component name="decision" id="f1" title="1. Sole-creature Diaochan is a real rules probe, not a formality" recommendation="Fix here">
-<p><em>This work.</em> The plan asserts that with only Diaochan on the battlefield her ability is offered and both
-players choose her. That holds only if announcement lets a second clause pick an object the first clause already
-picked (CR 115.3). Nothing on <code>main</code> tests that. If the assertion fails, the failure is an engine defect
-inside this Task's rule, and the plan stops being test-only. <code>plan.md</code> now says so and forbids weakening
-the test.</p>
+<p>All four are below the bar for another pass. They are recorded under <code>## Deferred findings</code> in the plan.</p>
+
+<lf-component name="decision" id="n1" title="1. An off-grid final save records a tournament slice" recommendation="Drop">
+<p><em>Note.</em> A <code>Comparison</code>'s deals are the pair's whole set everywhere except here: a final save off the progress grid gets <code>range(DEALS, ENDPOINT_DEALS)</code>, because that is all the old schedule played for it.</p>
+<lf-file path="manabot/eval/tla_control.py" lines="279-288"></lf-file>
+<p>All four presets in use end on their grid, so the branch is reached only by a synthetic fixture. Changing it would change what such a preset schedules, which is new behavior and not this Task.</p>
 </lf-component>
 
-<lf-component name="decision" id="f2" title="2. Ability text never says &quot;another&quot; for a generic targeting clause" recommendation="File Task">
-<p><em>Separate outcome, about half a day plus fixture refresh.</em> Legality is correct, and offers already omit
-the source, so no game goes wrong. The text that Academy labels and LLM prompts show can read "target creature"
-where the card prints "another target creature". The plan already excludes this. I agree with deferring: this diff
-neither adds to nor edits the description mechanism, and changing those sentences moves recorded offer labels. It
-is worth a Task because every mechanic is meant to be visible in model-facing text. I confirmed the formatter
-ignores the flag by reading it; I did not render a specific card's sentence.</p>
+<lf-component name="decision" id="n2" title="2. Endpoint holds two optional fields where exactly one is set" recommendation="Drop">
+<p><em>Note.</em> <code>comparison</code> is set exactly when <code>missing</code> is not; the planner guarantees it, the type does not. <code>EndpointResult</code>, which experiments and the docs already read, has the same shape (<code>candidate</code>, <code>control_pin</code>, <code>missing</code>). A union here would not reach the callers without reshaping that record. Cost if wanted later: about 20 lines plus every reader of <code>EndpointResult.missing</code>.</p>
 </lf-component>
 
-<lf-component name="decision" id="f3" title="3. The graveyard engine test should add only what Theoretical Necromancer does not" recommendation="Fix here">
-<p><em>This work.</em> The <code>another: true</code> graveyard case is already pinned by a catalog card. The new
-engine test needs the <code>another: false</code> polarity (the source card is offered and chosen) with one
-<code>another: true</code> contrast on the same fixture. No catalog card prints the permissive graveyard form, so
-a granted synthetic ability is the right fixture there. <code>plan.md</code> updated.</p>
+<lf-component name="decision" id="n3" title="3. ComparisonPlan.games is an Etude quota" recommendation="Drop">
+<p><em>Note.</em> <code>games</code> exists because Etude divides a slot's games across every line of the job and role. It is a scheduling fact that only <code>comparison_jobs</code> reads. It stays in the plan because it is derived from the same admitted lines and scope check, and moving it would pass <code>state</code> to the projection again.</p>
 </lf-component>
 
-<lf-component name="decision" id="f4" title="4. Reuse the in-file activation fixtures" recommendation="Fix here">
-<p><em>This work.</em> <code>target_authority_tests.rs</code> already grants activated abilities with
-<code>Modification::GrantActivated</code> (<code>chandra_with_granted_ability</code>) and reads retarget offers with
-<code>retarget_offer(&amp;Retargeted::Stack(..), &amp;[], true)</code>. The plan now names both so the pass does
-not grow a second fixture family.</p>
+<lf-component name="decision" id="n4" title="4. TimeComparison keeps an endpoint flag" recommendation="Drop">
+<p><em>Note.</em> <code>time_comparisons</code> still returns its own record with <code>endpoint: bool</code>. There it means one thing, the save nearest the time overlap, and <code>plan_comparisons</code> turns it into a deal range straight away. Its tests call it directly. Unchanged by the diff.</p>
 </lf-component>
 
-<h2>Notes (speculative, no action)</h2>
-<ul>
-<li><code>target_is_source</code> returns <code>false</code> for stack and player targets. An "another target spell"
-ability whose source is itself a spell on the stack would rely on CR 115.5 alone. No catalog card reaches it.</li>
-<li>The departed-source graveyard branch serves dies-triggers ("return another target creature card"), not
-activated abilities; it is outside this Task and already has its own tests.</li>
-</ul>
+<p>Carried from the plan review and still true: <code>EndpointResult.deals</code> is now in deal order (1, 2, 3) where it was in seating-name order (1, 10, 100). The test that reads <code>deals[1]</code> passes unedited, and no experiment reads positions.</p>
 
 <h2>Open questions</h2>
-<p>None that block. Nothing here is irreversible: no schema, wire, public API or digest moves in a test-only pass.</p>
+
+<p>None. <code>manabot.eval.tla_control</code> is internal, match keys and tournament names are unchanged, and no stored evidence is rewritten. Full CI is deferred to the PR.</p>

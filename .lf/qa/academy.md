@@ -42,10 +42,9 @@ Read when the change touches Academy (`managym/academy`, `academy/ui`): the tabl
   the game. To compare UI revisions, build each into its own directory and
   point a separate CLI server at each build. Use the same decks, `--opponent
   search --sims 16`, `--seed` and human choices to compare the same game.
-  Open each launch in its own browser context. For a multi-game evaluation
-  trace, call `manabot.eval.match.play_cell` with
-  `tests.eval.arena_fixture.arena_fixture()` anchors, several `deal_seeds` and
-  `legs=(0, 1)` (six games took about 80 s under load). To test Ctrl-C, start the
+  Open each launch in its own browser context. For an evaluation record, call
+  `tests.fixtures.evaluation_record.evaluation_record(<dir>)` (one kept
+  `play_pairings` leg). To test Ctrl-C, start the
   CLI with `start_new_session=True` and SIGINT restored, as below; with `nohup … &`
   SIGINT is ignored and the server looks hung (SIGTERM the Python child then).
   The dev `.venv` serves it with `uv run --extra play managym academy play …`.
@@ -106,8 +105,8 @@ Read when the change touches Academy (`managym/academy`, `academy/ui`): the tabl
   manabot/recipes/elemental.py --config '{"updates": 2, "streams": 4,
   "record_games": 1, "statistics": true}' --until updates=1` records eight
   Elemental games and statistics in about 9 s on CPU; a changed key on
-  `--resume` must refuse with `run_identity_conflict`. `play_cell` with two legs
-  writes `games/<cell>.jsonl`. Count `read_records(<dir>)` against the games
+  `--resume` must refuse with `run_identity_conflict`. `evaluation_record` writes
+  `arena/<match>/failures/<deal>.<leg>.jsonl`. Count `read_records(<dir>)` against the games
   played: duplicates mean a second file in that directory. A different-world
   record can be made by editing `identities.world`/`card_digest` in a copy.
   Stall checks: `"stall_seconds": 0.3` in the local recipe config and
