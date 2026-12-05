@@ -1,13 +1,17 @@
-at: 4c894a316500aaf6460628d141d815277a481b4d
+at: e7331024079b1396926cd88c4fed652bc11171ec
 first:
   - path: docs/engine.md
     why: Target slots, divided amounts, and resolution contracts
+  - path: managym/README.md
+    why: Architecture notes for target slots and divided clauses
   - path: .lf/scratch/plan.md
     why: Retained failure diagnosis and validation evidence
   - path: managym/src/flow/decision.rs
     why: Legal announced slots in their original clause order
   - path: managym/src/flow/targeting.rs
     why: Bind division totals and target bounds at announcement
+  - path: managym/src/flow/play.rs
+    why: Pass announced X when checking cast target availability
   - path: managym/src/flow/resolution.rs
     why: Read slot legality, presence, and amounts separately
   - path: managym/src/flow/retarget.rs
@@ -30,3 +34,5 @@ hide:
     why: Compiled from the concept review source beside it
   - path: .lf/scratch/qa.html
     why: Compiled from the QA source beside it
+  - path: .lf/scratch/ship-review.html
+    why: Compiled from the ship review source beside it
