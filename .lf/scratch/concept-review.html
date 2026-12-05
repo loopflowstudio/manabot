@@ -852,117 +852,123 @@ button.lf-btn-quiet[aria-pressed="true"] {
 
 <p><strong>Area:</strong> managym's bounded conformance runner (<code>conformance/bounded.rs</code>,
 <code>conformance/coverage.rs</code>, the <code>flow/ability_coverage.rs</code> sink) as the nightly
-<code>semantic_conformance coverage --sets all</code> job and a developer replaying one of its receipts on a laptop use it.
-<strong>Stage:</strong> plan review; no code exists on the branch yet.</p>
+<code>semantic_conformance coverage --sets all</code> job, the PR <code>fuzz</code> gate, and a developer replaying one
+of their receipts on a laptop use it. <strong>Stage:</strong> built review of the branch at
+<code>9fe1b484e9</code>, after four passes (91.6% overall, 91.7% Standard, zero failures).</p>
 
-<p><strong>Verdict:</strong> the direction holds (prefer unreached abilities, keep the first start lean, add follow-up
-games only for cards that need them). Three concepts in the plan were split or misplaced. They are fixed in
-<code>.lf/scratch/plan.md</code>; nothing needs a person's decision before <code>implement</code>.</p>
+<p><strong>Verdict: iterate once.</strong> The built code follows the reviewed model: one wanted set, three origins,
+one offer-to-ability mapping, a closure for the choice and tape replay for every receipt. One part of the tape rule is
+unfinished. A receipt whose failure is found <em>before</em> the next action is chosen no longer replays, for
+<code>fuzz</code> as well as coverage. That was measured, not inferred (below). Everything else is deferred or a note.
+<code>plan.md</code> had no <code>## Review targets</code> before this pass; it has one now.</p>
 
 <h2>Domain vs code concepts</h2>
 
 <table>
-<thead><tr><th>Domain concept</th><th>Code today</th><th>Plan as written</th><th>Verdict</th></tr></thead>
+<thead><tr><th>Domain concept</th><th>Built code</th><th>Verdict</th></tr></thead>
 <tbody>
-<tr><td>A case: one start, one seed, a bounded number of commands</td><td><code>Case</code></td><td><code>Case</code> + <code>ChoicePolicy</code> + <code>CoverageFocus</code></td><td>Mismatch: how actions were chosen is not part of what was played. Fixed (below).</td></tr>
-<tr><td>A failure receipt: enough to reproduce the failing step</td><td><code>FailureReceipt</code> holds the tape, but only timeouts replay it</td><td>Receipt serializes the policy so choices regenerate</td><td>Biggest mismatch. Fixed.</td></tr>
-<tr><td>What the sweep still wants from a card</td><td>Implicit: <code>Status::NeverReached</code> rows computed at report time</td><td>Three encodings: <code>target: String</code>, a <code>CoverageFocus</code> mode, and a seven-variant scenario list</td><td>Split concept. One <code>BTreeSet&lt;AbilityKey&gt;</code> now drives selector, starts and stop.</td></tr>
-<tr><td>Which ability an action exercises</td><td>The sink decides when the object reaches the stack (<code>coverage_stack</code>)</td><td>The selector decides again from the offered action</td><td>Two owners of one mapping. Plan now has one function and an agreement test.</td></tr>
-<tr><td>Where the card under test starts</td><td>Always hand</td><td>Seven named scenarios</td><td>The real axis is the origin zone: hand, battlefield, graveyard. Collapsed to three.</td></tr>
-<tr><td>Counters on a permanent the start placed</td><td>Impossible in one edit batch</td><td><code>Start.post_counters</code></td><td>Matches. The engine forces the second batch (shown below).</td></tr>
-<tr><td>Coverage counts belong to the card whose game produced them</td><td><code>card_of_face(ability.0) == id</code> filter</td><td>Unchanged</td><td>Matches; scope invariance survives follow-up games because they depend only on the card's own counts.</td></tr>
+<tr><td>A case: one start, one seed, a bounded number of commands</td><td><code>Case</code> is unchanged; <code>run_case</code> takes <code>choose</code> returning <code>Option&lt;usize&gt;</code>, where <code>None</code> ends the game</td><td>Matches. The stop rule lives in the closure, not in <code>Case</code>.</td></tr>
+<tr><td>A failure receipt: enough to reproduce the failing check</td><td>Replay walks <code>action_tape</code> and stops at its end</td><td><strong>Mismatch.</strong> Three checks run before an action is recorded; a failure there sits one decision past the tape. Finding 1.</td></tr>
+<tr><td>What the sweep still wants from a card</td><td><code>wanted: BTreeSet&lt;AbilityKey&gt;</code> in <code>coverage_with</code>, shrunk from each game's counts; the selector narrows it by the live game's counts</td><td>Matches. One owner, front, back and meld faces together.</td></tr>
+<tr><td>Which ability an offered action exercises</td><td><code>Game::coverage_offer_matches</code> beside the sink, sharing <code>spell_key</code>, <code>coverage_activation</code> and <code>coverage_fixed_mana</code> with the counting code</td><td>Matches. The sink and the selector call the same three functions, so they cannot name different keys for casts, activations or fixed mana.</td></tr>
+<tr><td>Where the card under test starts</td><td><code>followup_origin</code> maps each wanted key to exactly one of hand, battlefield, graveyard; at most one follow-up per origin</td><td>Matches. No scenario enum was added.</td></tr>
+<tr><td>What a wanted ability needs from the board and from play</td><td>Read off the printed trigger in three places: <code>followup_origin</code> (zone), <code>start_for</code> (fixtures, counters, life), <code>choose</code> (about twenty per-decision booleans)</td><td>Holds for now. They share the predicates (<code>fodder_event</code>, <code>targeted_by</code>, <code>discard_this</code>, <code>defending_event</code>). Deferred note 2.</td></tr>
+<tr><td>Counters on a permanent the start placed</td><td><code>Start.post_counters</code>, applied by name as a second edit batch; rejected on reference receipts</td><td>Matches. <code>GameStateEdit</code> and the published API are untouched.</td></tr>
+<tr><td>Coverage counts belong to the card whose game produced them</td><td><code>card_of_face(ability.0) == id</code> filter kept; follow-ups depend only on that card's counts</td><td>Matches. Scoped runs equal full-sweep rows in all four passes.</td></tr>
 </tbody>
 </table>
 
-<h2>Biggest mismatch: a receipt is its tape, not its policy</h2>
+<h2>Biggest mismatch: a receipt is its tape <em>plus the check at the next decision</em></h2>
 
-<p>The receipt already records every action. Replay ignores that for everything except timeouts and regenerates the
-choices from <code>choice_seed</code>:</p>
+<p>The loop checks the decision surface before it records an action:</p>
 
-<div class="lf-codeblock" data-path="managym/src/conformance/bounded.rs"><div class="lf-codeblock-header"><span class="lf-codeblock-path">managym/src/conformance/bounded.rs:461-465</span></div><div class="lf-codeblock-scroll"><table class="lf-code-table"><tbody>
-<tr class="lf-code-row" data-line="461"><td class="lf-ln lf-ln-single">461</td><td>    let timeout = receipt.error == timeout_error(case.case_timeout_ms);</td></tr>
-<tr class="lf-code-row" data-line="462"><td class="lf-ln lf-ln-single">462</td><td>    let outcome = run_case(</td></tr>
-<tr class="lf-code-row" data-line="463"><td class="lf-ln lf-ln-single">463</td><td>        case.clone(),</td></tr>
-<tr class="lf-code-row" data-line="464"><td class="lf-ln lf-ln-single">464</td><td>        timeout.then_some(receipt.action_tape.as_slice()),</td></tr>
-<tr class="lf-code-row" data-line="465"><td class="lf-ln lf-ln-single">465</td><td>        clock,</td></tr>
+<div class="lf-codeblock" data-path="managym/src/conformance/bounded.rs"><div class="lf-codeblock-header"><span class="lf-codeblock-path">managym/src/conformance/bounded.rs:338-363</span></div><div class="lf-codeblock-scroll"><table class="lf-code-table"><tbody>
+<tr class="lf-code-row" data-line="338"><td class="lf-ln lf-ln-single">338</td><td>            for step in 0..tape.map_or(case.max_commands, &lt;[Value]&gt;::len) {</td></tr>
+<tr class="lf-code-row" data-line="339"><td class="lf-ln lf-ln-single">339</td><td>                let game = execution.game();</td></tr>
+<tr class="lf-code-row" data-line="340"><td class="lf-ln lf-ln-single">340</td><td>                if game.is_game_over() {</td></tr>
+<tr class="lf-code-row" data-line="341"><td class="lf-ln lf-ln-single">341</td><td>                    if tape.is_some() {</td></tr>
+<tr class="lf-code-row" data-line="342"><td class="lf-ln lf-ln-single">342</td><td>                        return Err(format!(&quot;game ended before recorded action at step {step}&quot;));</td></tr>
+<tr class="lf-code-row" data-line="343"><td class="lf-ln lf-ln-single">343</td><td>                    }</td></tr>
+<tr class="lf-code-row" data-line="344"><td class="lf-ln lf-ln-single">344</td><td>                    break;</td></tr>
+<tr class="lf-code-row" data-line="345"><td class="lf-ln lf-ln-single">345</td><td>                }</td></tr>
+<tr class="lf-code-row" data-line="346"><td class="lf-ln lf-ln-single">346</td><td>                let space = game</td></tr>
+<tr class="lf-code-row" data-line="347"><td class="lf-ln lf-ln-single">347</td><td>                    .action_space()</td></tr>
+<tr class="lf-code-row" data-line="348"><td class="lf-ln lf-ln-single">348</td><td>                    .ok_or(&quot;game has no active action space&quot;)?;</td></tr>
+<tr class="lf-code-row" data-line="349"><td class="lf-ln lf-ln-single">349</td><td>                if space.actions.is_empty() {</td></tr>
+<tr class="lf-code-row" data-line="350"><td class="lf-ln lf-ln-single">350</td><td>                    return Err(&quot;game reached a nonterminal empty action space&quot;.into());</td></tr>
+<tr class="lf-code-row" data-line="351"><td class="lf-ln lf-ln-single">351</td><td>                }</td></tr>
+<tr class="lf-code-row" data-line="352"><td class="lf-ln lf-ln-single">352</td><td>                let (index, action) = match tape {</td></tr>
+<tr class="lf-code-row" data-line="353"><td class="lf-ln lf-ln-single">353</td><td>                    Some(tape) =&gt; {</td></tr>
+<tr class="lf-code-row" data-line="354"><td class="lf-ln lf-ln-single">354</td><td>                        let action = &amp;tape[step];</td></tr>
+<tr class="lf-code-row" data-line="355"><td class="lf-ln lf-ln-single">355</td><td>                        (semantic_action_index(game, action)?, action.clone())</td></tr>
+<tr class="lf-code-row" data-line="356"><td class="lf-ln lf-ln-single">356</td><td>                    }</td></tr>
+<tr class="lf-code-row" data-line="357"><td class="lf-ln lf-ln-single">357</td><td>                    None =&gt; {</td></tr>
+<tr class="lf-code-row" data-line="358"><td class="lf-ln lf-ln-single">358</td><td>                        let Some(index) = choose(game, space, &amp;mut rng) else {</td></tr>
+<tr class="lf-code-row" data-line="359"><td class="lf-ln lf-ln-single">359</td><td>                            break;</td></tr>
+<tr class="lf-code-row" data-line="360"><td class="lf-ln lf-ln-single">360</td><td>                        };</td></tr>
+<tr class="lf-code-row" data-line="361"><td class="lf-ln lf-ln-single">361</td><td>                        (index, selected_action(game, index)?.2)</td></tr>
+<tr class="lf-code-row" data-line="362"><td class="lf-ln lf-ln-single">362</td><td>                    }</td></tr>
+<tr class="lf-code-row" data-line="363"><td class="lf-ln lf-ln-single">363</td><td>                };</td></tr>
 </tbody></table></div></div>
-<div class="lf-codeblock" data-path="managym/src/conformance/bounded.rs"><div class="lf-codeblock-header"><span class="lf-codeblock-path">managym/src/conformance/bounded.rs:317-326</span></div><div class="lf-codeblock-scroll"><table class="lf-code-table"><tbody>
-<tr class="lf-code-row" data-line="317"><td class="lf-ln lf-ln-single">317</td><td>                let (index, action) = match tape {</td></tr>
-<tr class="lf-code-row" data-line="318"><td class="lf-ln lf-ln-single">318</td><td>                    Some(tape) =&gt; {</td></tr>
-<tr class="lf-code-row" data-line="319"><td class="lf-ln lf-ln-single">319</td><td>                        let action = &amp;tape[step];</td></tr>
-<tr class="lf-code-row" data-line="320"><td class="lf-ln lf-ln-single">320</td><td>                        (semantic_action_index(game, action)?, action.clone())</td></tr>
-<tr class="lf-code-row" data-line="321"><td class="lf-ln lf-ln-single">321</td><td>                    }</td></tr>
-<tr class="lf-code-row" data-line="322"><td class="lf-ln lf-ln-single">322</td><td>                    None =&gt; {</td></tr>
-<tr class="lf-code-row" data-line="323"><td class="lf-ln lf-ln-single">323</td><td>                        let index = rng.gen_range(0..space.actions.len());</td></tr>
-<tr class="lf-code-row" data-line="324"><td class="lf-ln lf-ln-single">324</td><td>                        (index, selected_action(game, index)?.2)</td></tr>
-<tr class="lf-code-row" data-line="325"><td class="lf-ln lf-ln-single">325</td><td>                    }</td></tr>
-<tr class="lf-code-row" data-line="326"><td class="lf-ln lf-ln-single">326</td><td>                };</td></tr>
-</tbody></table></div></div>
 
-<p>That works today because the choice function is <code>rng.gen_range</code>, which never changes. The plan replaces it
-with a selector whose tiers Pass 3 is expected to tune, and whose preferences depend on card ASTs and fixture names.
-The receipt guards against drift with <code>content_digest</code>, which covers the content pack and not the selector.
-So after any selector tweak, a nightly receipt for a real engine bug would answer
-<em>"failure reproduction drifted"</em> while the bug is still there. Serializing <code>ChoicePolicy</code> into the
-receipt records the name of the function, not its behavior.</p>
+<p>A game that ends a step with no published decision passes <code>invariants::check</code> (it does not look at the
+action space) and fails at the top of the next iteration with <code>game has no active action space</code>. The
+receipt then holds N actions and a failure found at decision N. Before this branch, a non-timeout replay regenerated
+choices over <code>0..max_commands</code> and reached that check again. Now replay runs <code>0..tape.len()</code>,
+never looks at decision N, and reports the bug gone.</p>
+
+<p>Probe (temporary test in <code>bounded.rs</code>, removed again; the tree is clean): clear the published action
+space after the first step, record, then replay the receipt with the same fault.</p>
+
+<pre>PROBE recorded: step=0 tape=1 error=game has no active action space
+PROBE replay: Err("probe.json no longer reproduces: game has no active action space")</pre>
+
+<p>A stuck game is exactly the kind of engine bug a fuzzer exists to find, and it is the one this replay now loses.
+The same gap covers <code>game reached a nonterminal empty action space</code>, a <code>selected_action</code> error,
+and a panic inside the coverage selector itself.</p>
 
 <div class="lf-before-after">
   <div class="lf-before-after-pane">
     <div class="lf-before-after-label">Before</div>
     
-<p><strong>Plan as written</strong></p>
-<pre>pub struct Case {
-    pub start: Start,
-    ...
-    #[serde(default, skip_serializing_if = "ChoicePolicy::is_uniform")]
-    pub policy: ChoicePolicy,      // Uniform | Coverage { target, focus }
+<p><strong>Built</strong></p>
+<pre>for step in 0..tape.map_or(case.max_commands, &lt;[Value]&gt;::len) {
+    // game over? action space present and nonempty?
+    // then: tape[step] or choose(...)
 }
-pub enum CoverageFocus { .., CombatDamage, DayNight }
-
-// replay: rebuild the selector from the receipt, re-derive each choice,
-// compare the regenerated tape with the recorded one</pre>
-<p>Two new serialized types, a schema that must stay byte-identical for fuzz, and receipts that break when the
-selector improves.</p>
+// replay ends here: decision tape.len() is never inspected</pre>
+<p>Receipts for pre-action failures answer "no longer reproduces" while the bug is still there.</p>
 
   </div>
   <div class="lf-before-after-pane">
     <div class="lf-before-after-label">After</div>
     
-<p><strong>Plan now</strong></p>
-<pre>pub(super) fn run_case(
-    case: Case,
-    tape: Option&lt;&amp;[Value]&gt;,
-    choose: impl FnMut(&amp;Game, &amp;ActionSpace, &amp;mut ChaCha8Rng) -> usize,
-    ...
-)
-
-// fuzz:      choose = uniform
-// coverage:  choose = prefer wanted abilities
-// replay:    tape = Some(&amp;receipt.action_tape), always</pre>
-<p><code>Case</code> gains no field. The selector is ordinary code that can change freely. Existing v3 receipts
-replay unchanged because their tapes are complete.</p>
+<p><strong>Proposed (not built)</strong></p>
+<pre>// replaying a tape of N actions:
+//   steps 0..N   take tape[step]
+//   decision N   run the same pre-action checks once, take no action
+// "game ended before recorded action" still guards steps 0..N only</pre>
+<p>Every failure the recorder can write is one the replayer can reach. Receipt schema v3 and existing receipts are
+unchanged; a receipt whose failure was in step N-1 still fails there and never reaches decision N.</p>
 
   </div>
 </div>
 
-
-<p>What this gives up: non-timeout replay no longer proves the uniform stream regenerates identically. The sweep's own
-determinism test (same seed, same report) already covers that. Recorded as an assumption in
-<code>.lf/scratch/questions.md</code>; it is internal and reversible.</p>
 
 <h2>Findings</h2>
 
 <div class="lf-decision" data-decision-id="f1">
   <div class="lf-decision-head">
-    <span class="lf-decision-title">1. Replay every receipt from its action tape; pass the selector as a closure</span>
+    <span class="lf-decision-title">1. Replay must reach the checks that run before the next action</span>
     <span class="lf-decision-rec">Recommended: Fix here</span>
   </div>
   <div class="lf-decision-body">
-<p><em>This work.</em> Applied to the plan (Design 1, Pass 1). Adds one test: a receipt recorded under the coverage
-selector still reproduces when replayed with a different <code>choose</code>. Removes <code>ChoicePolicy</code>,
-<code>CoverageFocus</code> and the <code>policy</code> receipt field before they exist.</p>
+<p><em>This work.</em> The branch's own rule ("every receipt replays from its tape") is unapplied on a failure class
+callers still reach, and it regresses <code>fuzz</code> receipts, which reproduced these before. Small: one extra
+pass over the pre-action checks when a tape runs out, plus a directed test built like the probe above. Recorded as
+the single review target in <code>plan.md</code>. Nothing irreversible: no schema, wire or published API change.</p>
 </div>
-  <div data-choice="f1" data-label="1. Replay every receipt from its action tape; pass the selector as a closure">
+  <div data-choice="f1" data-label="1. Replay must reach the checks that run before the next action">
     <button type="button" data-value="Fix here">Fix here</button>
     <button type="button" data-value="File Task">File Task</button>
     <button type="button" data-value="Drop">Drop</button>
@@ -972,17 +978,17 @@ selector still reproduces when replayed with a different <code>choose</code>. Re
 
 <div class="lf-decision" data-decision-id="f2">
   <div class="lf-decision-head">
-    <span class="lf-decision-title">2. One wanted set instead of target + focus + scenario</span>
-    <span class="lf-decision-rec">Recommended: Fix here</span>
+    <span class="lf-decision-title">2. A selector panic gets a receipt that cannot replay</span>
+    <span class="lf-decision-rec">Recommended: Drop</span>
   </div>
   <div class="lf-decision-body">
-<p><em>This work.</em> The plan had the selector read the game's own counts. In a follow-up game those start at
-zero, so it would chase abilities the first game already resolved. The sweep owns the truth
-(<code>Sweep.counts</code>); the wanted set is computed from it before each game and handed to the selector. Combat
-and day/night behavior are read off which abilities are wanted, so no mode enum is needed, and a follow-up game stops
-the moment its wanted set empties, which is where most of the runtime budget comes back.</p>
+<p><em>Note, deferred to ship-review.</em> <code>choose</code> runs inside the same <code>catch_unwind</code> as the
+engine, so a selector bug (an index into <code>activated_abilities</code> that no longer exists, say) is filed
+against the card as an engine failure, and replay never calls the selector. No such failure has occurred in four full
+sweeps. If finding 1 is fixed by re-running pre-action checks, this case will report "no longer reproduces", which is
+at least true of the engine. Cost to do better: label selector panics distinctly, about ten lines.</p>
 </div>
-  <div data-choice="f2" data-label="2. One wanted set instead of target + focus + scenario">
+  <div data-choice="f2" data-label="2. A selector panic gets a receipt that cannot replay">
     <button type="button" data-value="Fix here">Fix here</button>
     <button type="button" data-value="File Task">File Task</button>
     <button type="button" data-value="Drop">Drop</button>
@@ -992,18 +998,18 @@ the moment its wanted set empties, which is where most of the runtime budget com
 
 <div class="lf-decision" data-decision-id="f3">
   <div class="lf-decision-head">
-    <span class="lf-decision-title">3. Three origins, not seven scenarios</span>
-    <span class="lf-decision-rec">Recommended: Fix here</span>
+    <span class="lf-decision-title">3. Three readers of &#39;what a wanted ability needs&#39;</span>
+    <span class="lf-decision-rec">Recommended: Drop</span>
   </div>
   <div class="lf-decision-body">
-<p><em>This work.</em> <code>BoardBoosted</code>, <code>DayNight</code>, <code>CombatDamage</code> and
-<code>MeldPair</code> all start the card on Player 0's battlefield and their extras do not conflict (counters,
-fodder, tapped opposing creatures, the meld partner). <code>StackAndTargets</code> and <code>AlternateFace</code> both
-start it in hand. Composing by origin caps a card at four games instead of eight and removes a hand-grown variant
-family. Counts accumulate across a card's games, so follow-ups can only add resolved rows; the 92-row churn #785
-measured from reseeding does not apply to them.</p>
+<p><em>Note, deferred to ship-review.</em> <code>followup_origin</code>, <code>start_for</code> and
+<code>choose</code> each walk the printed trigger with their own closures, and <code>choose</code> recomputes about
+twenty booleans per decision (79.9 s for 245,005 commands, so cost is not the issue). They already share the event
+predicates, and the one visible divergence is coherent: a <code>BecomesTargeted { by: Any }</code> trigger starts in
+hand and is aimed at by both seats. A single derived "needs" value would be tidier, but the selector's inputs also
+change as keys resolve mid-game, so it would not remove the per-decision reads. Not a split worth a pass.</p>
 </div>
-  <div data-choice="f3" data-label="3. Three origins, not seven scenarios">
+  <div data-choice="f3" data-label="3. Three readers of &#39;what a wanted ability needs&#39;">
     <button type="button" data-value="Fix here">Fix here</button>
     <button type="button" data-value="File Task">File Task</button>
     <button type="button" data-value="Drop">Drop</button>
@@ -1013,41 +1019,17 @@ measured from reseeding does not apply to them.</p>
 
 <div class="lf-decision" data-decision-id="f4">
   <div class="lf-decision-head">
-    <span class="lf-decision-title">4. One mapping from offered action to AbilityKey</span>
-    <span class="lf-decision-rec">Recommended: Fix here</span>
+    <span class="lf-decision-title">4. The offer-to-key agreement test covers mana only</span>
+    <span class="lf-decision-rec">Recommended: Drop</span>
   </div>
   <div class="lf-decision-body">
-<p><em>This work.</em> The sink names an ability's key when it reaches the stack:</p>
-<div class="lf-codeblock" data-path="managym/src/flow/ability_coverage.rs"><div class="lf-codeblock-header"><span class="lf-codeblock-path">managym/src/flow/ability_coverage.rs:241-262</span></div><div class="lf-codeblock-scroll"><table class="lf-code-table"><tbody>
-<tr class="lf-code-row" data-line="241"><td class="lf-ln lf-ln-single">241</td><td>        let key = match stack {</td></tr>
-<tr class="lf-code-row" data-line="242"><td class="lf-ln lf-ln-single">242</td><td>            StackObject::Spell(spell) =&gt; {</td></tr>
-<tr class="lf-code-row" data-line="243"><td class="lf-ln lf-ln-single">243</td><td>                let kind = match spell.profile {</td></tr>
-<tr class="lf-code-row" data-line="244"><td class="lf-ln lf-ln-single">244</td><td>                    SpellProfile::Adventure =&gt; AbilityKind::Adventure,</td></tr>
-<tr class="lf-code-row" data-line="245"><td class="lf-ln lf-ln-single">245</td><td>                    SpellProfile::Omen =&gt; AbilityKind::Omen,</td></tr>
-<tr class="lf-code-row" data-line="246"><td class="lf-ln lf-ln-single">246</td><td>                    _ if spell.from_prepared =&gt; AbilityKind::Prepared,</td></tr>
-<tr class="lf-code-row" data-line="247"><td class="lf-ln lf-ln-single">247</td><td>                    _ =&gt; AbilityKind::Spell,</td></tr>
-<tr class="lf-code-row" data-line="248"><td class="lf-ln lf-ln-single">248</td><td>                };</td></tr>
-<tr class="lf-code-row" data-line="249"><td class="lf-ln lf-ln-single">249</td><td>                let definition = spell.source_definition_id;</td></tr>
-<tr class="lf-code-row" data-line="250"><td class="lf-ln lf-ln-single">250</td><td>                if kind == AbilityKind::Spell</td></tr>
-<tr class="lf-code-row" data-line="251"><td class="lf-ln lf-ln-single">251</td><td>                    &amp;&amp; !default_content_pack()</td></tr>
-<tr class="lf-code-row" data-line="252"><td class="lf-ln lf-ln-single">252</td><td>                        .definition(definition)</td></tr>
-<tr class="lf-code-row" data-line="253"><td class="lf-ln lf-ln-single">253</td><td>                        .is_some_and(|face| has_spell_program(face))</td></tr>
-<tr class="lf-code-row" data-line="254"><td class="lf-ln lf-ln-single">254</td><td>                {</td></tr>
-<tr class="lf-code-row" data-line="255"><td class="lf-ln lf-ln-single">255</td><td>                    return;</td></tr>
-<tr class="lf-code-row" data-line="256"><td class="lf-ln lf-ln-single">256</td><td>                }</td></tr>
-<tr class="lf-code-row" data-line="257"><td class="lf-ln lf-ln-single">257</td><td>                let key = AbilityKey(definition, kind, 0);</td></tr>
-<tr class="lf-code-row" data-line="258"><td class="lf-ln lf-ln-single">258</td><td>                let sink = self.coverage_sink();</td></tr>
-<tr class="lf-code-row" data-line="259"><td class="lf-ln lf-ln-single">259</td><td>                sink.spells.insert(spell.object, key);</td></tr>
-<tr class="lf-code-row" data-line="260"><td class="lf-ln lf-ln-single">260</td><td>                sink.count(key).stacked += 1;</td></tr>
-<tr class="lf-code-row" data-line="261"><td class="lf-ln lf-ln-single">261</td><td>                return;</td></tr>
-<tr class="lf-code-row" data-line="262"><td class="lf-ln lf-ln-single">262</td><td>            }</td></tr>
-</tbody></table></div></div>
-<p>The selector needs the same answer one step earlier, from the offer. If it guesses differently (Adventure vs
-Spell profile, keyword-trigger slots, layer-ordered activated indices), it will prefer actions that never clear a
-wanted row and the sweep quietly plateaus. The plan now puts that function beside the sink with a test that taking
-the preferred offer raises <code>stacked</code> for the same key.</p>
+<p><em>Note, deferred to ship-review.</em> The plan asked for a test that taking the preferred offer raises
+<code>stacked</code> for the same key. It exists for <code>TapForMana</code> (Sol Ring). Casts and activations are
+covered indirectly: eleven origin witnesses assert <code>resolved &gt; 0</code> for the wanted key, and both paths
+call the same functions as the sink. The one place the selector derives its own input is the cast face
+(<code>spell_printing</code> against the sink's <code>source_definition_id</code>).</p>
 </div>
-  <div data-choice="f4" data-label="4. One mapping from offered action to AbilityKey">
+  <div data-choice="f4" data-label="4. The offer-to-key agreement test covers mana only">
     <button type="button" data-value="Fix here">Fix here</button>
     <button type="button" data-value="File Task">File Task</button>
     <button type="button" data-value="Drop">Drop</button>
@@ -1055,79 +1037,20 @@ the preferred offer raises <code>stacked</code> for the same key.</p>
 </div>
 
 
-<div class="lf-decision" data-decision-id="f5">
-  <div class="lf-decision-head">
-    <span class="lf-decision-title">5. Keep Start.post_counters; the engine requires the second batch</span>
-    <span class="lf-decision-rec">Recommended: Fix here</span>
-  </div>
-  <div class="lf-decision-body">
-<p><em>This work, as planned.</em> An edit batch resolves permanent ids against the game before the batch:</p>
-<div class="lf-codeblock" data-path="managym/src/flow/state_edit.rs"><div class="lf-codeblock-header"><span class="lf-codeblock-path">managym/src/flow/state_edit.rs:305-314</span></div><div class="lf-codeblock-scroll"><table class="lf-code-table"><tbody>
-<tr class="lf-code-row" data-line="305"><td class="lf-ln lf-ln-single">305</td><td>        let live_permanent = |permanent| {</td></tr>
-<tr class="lf-code-row" data-line="306"><td class="lf-ln lf-ln-single">306</td><td>            let id = original.edit_permanent(permanent)?;</td></tr>
-<tr class="lf-code-row" data-line="307"><td class="lf-ln lf-ln-single">307</td><td>            if self.state.permanents[id].is_none() {</td></tr>
-<tr class="lf-code-row" data-line="308"><td class="lf-ln lf-ln-single">308</td><td>                return Err(AgentError(format!(</td></tr>
-<tr class="lf-code-row" data-line="309"><td class="lf-ln lf-ln-single">309</td><td>                    &quot;game state edits: permanent {permanent} already moved in this batch&quot;</td></tr>
-<tr class="lf-code-row" data-line="310"><td class="lf-ln lf-ln-single">310</td><td>                )));</td></tr>
-<tr class="lf-code-row" data-line="311"><td class="lf-ln lf-ln-single">311</td><td>            }</td></tr>
-<tr class="lf-code-row" data-line="312"><td class="lf-ln lf-ln-single">312</td><td>            Ok(id)</td></tr>
-<tr class="lf-code-row" data-line="313"><td class="lf-ln lf-ln-single">313</td><td>        };</td></tr>
-<tr class="lf-code-row" data-line="314"><td class="lf-ln lf-ln-single">314</td><td>        match *edit {</td></tr>
-</tbody></table></div></div>
-<p>so <code>SetCounters</code> cannot address a permanent the same batch placed, and the planner cannot know its id
-without building the game. A name-addressed second batch on the internal <code>Start</code> is the smallest thing
-that works and leaves the published <code>GameStateEdit</code> alone. One clarification added: it applies to every
-permanent of that name the player controls, so a card that is also a fixture raises no ambiguity error.</p>
-</div>
-  <div data-choice="f5" data-label="5. Keep Start.post_counters; the engine requires the second batch">
-    <button type="button" data-value="Fix here">Fix here</button>
-    <button type="button" data-value="File Task">File Task</button>
-    <button type="button" data-value="Drop">Drop</button>
-  </div>
-</div>
-
-
-<div class="lf-decision" data-decision-id="f6">
-  <div class="lf-decision-head">
-    <span class="lf-decision-title">6. Every acting fixture is paid for in 1,843 games</span>
-    <span class="lf-decision-rec">Recommended: Fix here</span>
-  </div>
-  <div class="lf-decision-body">
-<p><em>This work, measurement only.</em> The current start's comment argues its fixtures are inert:</p>
-<div class="lf-codeblock" data-path="managym/src/conformance/coverage.rs"><div class="lf-codeblock-header"><span class="lf-codeblock-path">managym/src/conformance/coverage.rs:161-165</span></div><div class="lf-codeblock-scroll"><table class="lf-code-table"><tbody>
-<tr class="lf-code-row" data-line="161"><td class="lf-ln lf-ln-single">161</td><td>    // A ready Hill Giant gives the card under test a creature to equip,</td></tr>
-<tr class="lf-code-row" data-line="162"><td class="lf-ln lf-ln-single">162</td><td>    // sacrifice, tap or attack beside. The opponent&#39;s Waterbending Scroll and</td></tr>
-<tr class="lf-code-row" data-line="163"><td class="lf-ln lf-ln-single">163</td><td>    // Honor of the Pure are an artifact and an enchantment to target; they</td></tr>
-<tr class="lf-code-row" data-line="164"><td class="lf-ln lf-ln-single">164</td><td>    // barely act, since the Scroll only draws and Honor pumps only white</td></tr>
-<tr class="lf-code-row" data-line="165"><td class="lf-ln lf-ln-single">165</td><td>    // creatures.</td></tr>
-</tbody></table></div></div>
-<p>The planned start breaks that argument twice: the opponent gains a white <code>Savannah Lions</code> that
-<code>Honor of the Pure</code> pumps, and <code>Chameleon Colossus</code> can double its own power. #785 already
-learned this with Colossus Hammer. The plan now asks Pass 1 to measure each addition's gain and drop the ones that
-buy nothing.</p>
-</div>
-  <div data-choice="f6" data-label="6. Every acting fixture is paid for in 1,843 games">
-    <button type="button" data-value="Fix here">Fix here</button>
-    <button type="button" data-value="File Task">File Task</button>
-    <button type="button" data-value="Drop">Drop</button>
-  </div>
-</div>
-
-
-<h2>Notes (speculative, no action)</h2>
+<h2>Notes (no action)</h2>
 <ul>
-<li>The report does not say which start resolved a row. If the residual audit in Pass 3 needs it, add it then;
-<code>cases</code> stays the front-face count, as the tests assert, while <code>commands</code> grows.</li>
-<li>A guided selector is a weaker random fuzzer than uniform play. The first game's fourth tier is still uniform and
-<code>fuzz</code> is untouched, so no change is proposed.</li>
-<li>Timeout receipts from follow-up games get distinct filenames through their salted seeds; no label change needed.</li>
+<li>"A follow-up can only add resolved rows" holds within one sweep. Across selector changes it does not: Pass 3
+lost nine Pass 2 resolutions while gaining 98. The report says so; the nightly trend should be read with that in
+mind.</li>
+<li>Kaito's ultimate and Koth's Plains trigger stack without resolving at 128 commands and resolve at 192. That is
+budget, not a concept.</li>
+<li>The report still does not say which start resolved a row. Nothing in the residual audit needed it.</li>
 </ul>
 
 <h2>Open questions</h2>
-<p>None that block. No published API, wire format or frozen evidence is touched: <code>GameStateEdit</code>,
-<code>tests/public_api.json</code> and receipt schema v3 stay as they are.</p>
+<p>None for a person. No published API, wire format or frozen evidence is touched.</p>
 </main>
-<script type="application/json" id="lf-page">{"work":{"kind":"task","issue":"MTG-780"},"directory":"/Users/jack/src/manabot.mtg-780-exercise-the-abilities","base":"77792236406bc8e29b42075ebfc51866cb63ddf5","head":"345257b061","path":".lf/scratch/concept-review.html","build_id":"0105962da8f5c4d9","protocol":{"revision":15,"min_revision":10}}</script>
+<script type="application/json" id="lf-page">{"work":{"kind":"task","issue":"MTG-780"},"directory":"/Users/jack/src/manabot.mtg-780-exercise-the-abilities","base":"0ceae02f9dfd257fbf1172bfbbb8853ce7c01e18","head":"9fe1b484e9","path":".lf/scratch/concept-review.html","build_id":"6e26215ef463d6b9","protocol":{"revision":15,"min_revision":10}}</script>
 <script>
 (function () {
   "use strict";

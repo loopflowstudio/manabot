@@ -125,6 +125,36 @@ Reshape the existing `conformance/bounded.rs` and `conformance/coverage.rs` path
 
 `a415c5c096` (base `2b60e5427d`): repeated Pass 3's full report apart from timing, matched both PR scopes, and passed all 39 targeted tests and the PR fuzz run. See [final verification and residuals](ability-sweep-report.md#mtg-780-pass-4--final-verification). The broader verifier remains deferred to CI.
 
+## Review targets
+
+- **Replay reaches the checks that run before the next action.** `run_case`
+  checks game over, a missing action space and an empty one before it records
+  an action, so a stuck game writes a receipt with N actions and a failure at
+  decision N. Replay iterates `0..tape.len()` and reports "no longer
+  reproduces" (probed at `9fe1b484e9`: clear the published action space in
+  `after_step`, record, replay with the same fault). Before this branch a
+  `fuzz` receipt regenerated its choices and reproduced. When a tape runs out,
+  run the same pre-action checks once at the following decision without
+  taking an action. Checkable: a directed test in `conformance/bounded.rs`
+  records `game has no active action space` and `replay_failure_with` returns
+  `reproduced failure`; existing replay tests and the timeout messages are
+  unchanged; receipt schema stays v3. Update the replay paragraph in
+  `managym/README.md#ability-coverage-fuzzing` if its wording changes.
+
+## Deferred findings
+
+- A panic inside the coverage selector is caught as a card failure and its
+  receipt cannot replay, since replay never calls the selector. None occurred
+  in four sweeps. Labeling selector panics apart is about ten lines.
+- `followup_origin`, `start_for` and `choose` each read the printed trigger
+  for what a wanted ability needs. They share the event predicates and agree
+  today; a single derived value would not remove the per-decision reads.
+- The offer-to-key agreement test covers `TapForMana` only. Casts and
+  activations share the sink's functions and are covered by the origin
+  witnesses' `resolved > 0` assertions.
+- Resolved rows only accumulate within one sweep. Pass 3 lost nine Pass 2
+  resolutions across a selector change.
+
 ## Docs updated
 
 - `managym/README.md` (`### Ability coverage fuzzing`): updated first start, wanted-ability selector, follow-up starts by origin (`Battlefield`, `Graveyard`, `Hand`), `cases`/`commands` accounting, `start.post_counters` in v3 `FailureReceipt`, and tape-based `replay` for every receipt. No open design questions surfaced.
