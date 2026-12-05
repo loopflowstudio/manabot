@@ -357,7 +357,7 @@ fn register_runtime_tokens(out: &mut Vec<RuntimeToken>) {
     witnesses!(out, Restriction;
         CantActivateNonmanaAbilities, CantAttackOrBlock, DoesntUntap, CantBeBlocked,
         CantBeBlockedByMoreThanOne, CantBeAttackedByMoreThanOne, AttacksEachCombat,
-        CantBlock, BlocksEachCombat, CantAttackAlone,
+        CantBlock, BlocksEachCombat, CantAttackAlone, CantAttack,
     );
 
     witnesses!(out, LibraryEnd;
@@ -408,7 +408,7 @@ fn register_runtime_tokens(out: &mut Vec<RuntimeToken>) {
     witnesses!(out, PlayFace; Any, FrontOnly, TransformedBack);
     witnesses!(out, PlayCost;
         Normal, OwnManaCost, WithoutPayingManaCost, Mana(ManaCost::parse("{1}")),
-        WaterbendManaValue, Foretell,
+        WaterbendManaValue, Foretell, PayLifeManaValue,
     );
     witnesses!(out, LeaveStack; Normal, Exile, ExileInsteadOfGraveyard, AdventureExile);
     witnesses!(out, ManaSpending; AnyColor, AnyType);
@@ -425,7 +425,7 @@ fn register_runtime_tokens(out: &mut Vec<RuntimeToken>) {
         None,
         ThisWay,
         Surveil,
-        Countered { by: None },
+        Countered { by: None, exiled: Vec::new() },
         Destroyed,
         OwnSacrifices,
         LifeLost,
@@ -531,6 +531,7 @@ fn register_runtime_tokens(out: &mut Vec<RuntimeToken>) {
         GrantTriggered(triggered()),
         GrantStatic(static_ability()),
         LoyaltyAtInstantSpeed(predicate()),
+        CantCast(predicate()),
         // Other modifications are projected as fact rows or their own fields.
         ; omit Copy, StateBasedActionDoesntApply, SetCreatureTypes, SwitchPt, AddSubtypes,
             BecomeCreature, Nonlegendary, AddKeywords, LoseAllAbilities, LoseNonManaAbilities,
@@ -632,6 +633,7 @@ fn register_runtime_tokens(out: &mut Vec<RuntimeToken>) {
             face_down: true,
             condition: Some(&condition_text("permanent", &Condition::YourTurn)),
             play_lands: true,
+            pay_life: true,
         },
     );
     register_rules(
@@ -716,6 +718,7 @@ fn register_retained_tokens(out: &mut Vec<RuntimeToken>) {
     add(TokenKind::Variant, "EventBinding::SacrificedBy");
     add(TokenKind::Field, "mode");
     add(TokenKind::Structure, "/Modification::ModeChosen");
+    add(TokenKind::Text, "entry type");
     // Older catalogs included closing keys even for unit variants.
     for (owner, variants) in [
         ("SpellProfile", &["Omen", "BackFace", "Cleaved"][..]),

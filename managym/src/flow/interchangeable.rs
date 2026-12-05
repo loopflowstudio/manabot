@@ -1459,7 +1459,12 @@ impl<'a> ReferenceCensus<'a> {
             | EventBinding::Created { .. }
             | EventBinding::Amass
             | EventBinding::Draw { .. } => {}
-            EventBinding::Countered { by } => self.mark_opt_object(*by),
+            EventBinding::Countered { by, exiled } => {
+                self.mark_opt_object(*by);
+                for object in exiled {
+                    self.mark_object(*object);
+                }
+            }
             EventBinding::Exploit { exploiter } => self.mark_object(*exploiter),
             EventBinding::Moved {
                 linked,
@@ -1494,7 +1499,7 @@ impl<'a> ReferenceCensus<'a> {
             shuffle_library: _,
             library_end: _,
             tapped: _,
-            type_grant: _,
+            entry_modifications: _,
             counters: _,
             spell,
             controller: _,
