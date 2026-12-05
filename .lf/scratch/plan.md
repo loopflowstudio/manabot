@@ -4,7 +4,7 @@ Direction: Give target announcement one ordered slot and clause representation (
 
 ## Outcome & demo
 
-Spells, activated abilities, and triggered abilities all announce targets and per-clause divisions through one `TargetAnnouncement` representation and one `Game` progression operation in `managym/src/flow/targeting.rs`. Duplicate slot-prefix cursors, optional-clause skip loops, candidate-filtering loops, `ActionSpace` offer builders, and per-clause division hooks in `game.rs`, `play.rs`, `trigger.rs`, `triggers.rs`, and `action.rs` are deleted, shrinking the net production diff under `managym/src/` while preserving offered choices, ordered offers, `Command`s, `Observation` / `Scene` projections, and state/replay digests.
+Spells, activated abilities, and triggered abilities all announce targets and per-clause divisions through one `TargetAnnouncement` representation and one `Game` progression operation in `managym/src/flow/targeting.rs`. Duplicate slot-prefix cursors, optional-clause skip loops, candidate-filtering loops, `ActionSpace` offer builders, and per-clause division hooks in `game.rs`, `play.rs`, `trigger.rs`, `triggers.rs`, and `action.rs` are deleted, shrinking the net production diff under `managym/src/` while preserving offered choices, ordered offers, `Command`s, `Observation` / `Scene` projections, and state/replay digests. The places where the three paths differ today, and the one accepted digest exception, are listed under `## Behaviour differences to settle`.
 
 Headless acceptance check (run from the repo root):
 
@@ -36,7 +36,7 @@ The first two commands pass in debug (with all `debug_assert!` invariants active
   - `Complete`
 - **Unified `Game` operations in `managym/src/flow/targeting.rs`**:
   - `clause_candidates` — applies within-clause rules (`can_add_clause_target`), cross-clause lookahead (`relations_admit`), producer-specific payable-prefix predicate, and partner lookahead (`with_partners`).
-  - `advance_target_announcement` — skips optional clauses (`min == 0`) with no legal candidates or `effective_clause_max == 0`, detects impossible required clauses (`count < min`), triggers `clause_division_step` when a clause finishes with `requirement.division.is_some()`, and returns `TargetStep`.
+  - `advance_target_announcement` — skips optional clauses (`min == 0`) with no legal candidates or `effective_clause_max == 0`, returns `Impossible` for a required clause with no candidate on entry, triggers `clause_division_step` when a clause finishes with `requirement.division.is_some()`, and returns `TargetStep`.
   - `select_clause_target` — validates actor == chooser and target legality (reusing cached `legal_targets` when available for spells), pushes `(target, clause)`, and advances via `advance_target_announcement`.
   - `decline_clause_target` — validates actor == chooser, `count >= min`, and `effective_max > min`, checks `clause_division_step`, then advances via `advance_target_announcement`.
   - `target_action_space` — constructs `ActionSpace { player: Some(chooser), kind: ActionSpaceKind::ChooseTarget, actions, focus }` with `Action::ChooseTarget` offers followed by `Action::Decline` iff `can_decline`.
@@ -69,6 +69,29 @@ The first two commands pass in debug (with all `debug_assert!` invariants active
 - **Absent / error states**:
   - Submitting `ChooseTarget` or `Decline` when no matching announcement is active, by the wrong actor (including the non-chooser on an `opponent_chooses` clause), with an illegal target, or before `min` is met returns `Err(AgentError)` and leaves `pending_choice` / `trigger_placement.placing` restored with prior progress intact.
   - `PendingTrigger` targeting runs on a `.take()`'d local trigger and restores `placement.placing` on both `Err` and `Ok` before entering `begin_division`, so `finish_division_parent` can write divisions back immediately on auto-assign.
+
+## Behaviour differences to settle
+
+The three existing progressions are not the same rule three times. The shared one uses the rule below; each line names who changes and what proves it inert.
+
+1. **Payable prefix applies to every candidate.** Today a spell filters by `target_leaves_cost_payable` only on entering a clause (`advance_target_selection`); `choose_target_action` re-offers the same clause unfiltered. Activations filter every candidate. `clause_candidates` filters every candidate for all producers. Spells get stricter from a clause's second target. Prove inert: list catalog spells with `cost_reduction_if_targets` or an `additional_cost` branch and a clause with `max > 1`; for any found, compare ordered offers before and after and record the result. An offer that changes is kept only with its CR 601.2h justification written in the PR.
+2. **`Impossible` is returned only on entering a clause.** When a clause runs out of candidates after a selection, every producer does `debug_assert!(count >= min)` and finishes the clause. This replaces the spell/activation silent under-minimum finish, the trigger's drop after a partial choice, and the activation path that leaves a later required clause pending with nothing to offer (`next_activation_clause`, `min > 0 ||`). Never return `Err` for an action the engine offered. If the assertion fires in the suite, fix the candidate lookahead.
+3. **Trigger cursor during division is a digest change.** With per-clause division `PendingTrigger.targets.clause` serializes as the divided clause (`0` for `hob.gandalf_spark_starter`), where today `requirement_index` is `1`. This is the one exception to byte-identical state: pin the new value in `target_authority_tests`, and confirm no retained replay or snapshot fixture stops at a trigger `DivideAmount`.
+4. **One availability check.** `clause_has_targets` (spell), `activation_targets_available` and the per-clause closure in `trigger_mode_selection` all ask whether an empty announcement can fill each required clause. Route all three through `clause_candidates` on an empty `TargetAnnouncement` with a streaming `nth(min - 1)` consumer. Where a check would gain a lookahead it lacks today (spells: partners, own-relation clauses; trigger modes: relations, partners) and a cast, activation or mode offer would change, keep today's answer as a named producer input and list the card that needs it.
+5. **Printed requirements, evaluated at use.** Delete the normalised copy made by `trigger_requirements`; pass printed requirements with `x` and `kicked`, and evaluate `min_for` / `effective_clause_max` in the progression. Check `relations_admit` (`later.min > 0`) and `with_partners` (`clause.min`) against the evaluated minimum triggers gave them.
+6. **The spell's cached `legal_targets` is a memo of the shared read**, stored because it is serialized. It is filled only from the function the other producers call.
+
+## Review targets
+
+- Each of items 1–5 above has a directed test or a recorded catalog scan showing the stated outcome.
+- No path returns `Err` from a `ChooseTarget` or `Decline` the current action space contains.
+- `trigger_mode_selection`, `clause_has_targets` and `activation_targets_available` contain no candidate filtering of their own.
+- The state serialization tests name the Gandalf cursor exception and nothing else differs.
+
+## Deferred findings
+
+- `DivisionParent::Trigger { chosen, divisions }` duplicates the placing trigger's announcement. Removing it changes the serialized `PendingChoice` for every division decision; merge at the next deliberate state schema break (about 40 lines).
+- Spell offers are stored in state while activation and trigger offers are derived. Same reason to wait.
 
 ## Boundaries & security
 
