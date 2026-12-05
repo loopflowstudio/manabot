@@ -108,6 +108,10 @@ FORK_ARMS: dict[str, DampedPolicyLearning] = {
     "fork-round-000": scaled_trace("own-turn", 0.0),
     "fork-round-010": scaled_trace("own-turn", 0.1),
     "fork-segment-070": scaled_trace("phase-segment", 0.7),
+    "fork-strat": BASE_LEARNING.model_copy(
+        update={"filter_stratify": "action_type"}
+    ),
+    "fork-v095": BASE_LEARNING.model_copy(update={"value_lambda": 0.95}),
 }
 
 
