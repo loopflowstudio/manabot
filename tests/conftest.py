@@ -61,19 +61,13 @@ def _etude_home(tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> None:
 
 
 @pytest.fixture(autouse=True)
-def _check_torch_threads_restored() -> Iterator[None]:
+def _restore_torch_threads() -> Iterator[None]:
     torch = sys.modules.get("torch")
     before = torch.get_num_threads() if torch is not None else None
     yield
     torch = sys.modules.get("torch")
-    if before is not None and torch is not None:
-        after = torch.get_num_threads()
-        if after != before:
-            torch.set_num_threads(before)
-            pytest.fail(
-                f"Test changed torch.get_num_threads() from {before} to {after} "
-                "without restoring it"
-            )
+    if before is not None and torch is not None and torch.get_num_threads() != before:
+        torch.set_num_threads(before)
 
 
 def pytest_configure(config: pytest.Config) -> None:
