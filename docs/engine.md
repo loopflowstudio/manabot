@@ -1698,88 +1698,48 @@ let clause = Effect::another_target(target, |spec| {
 });
 ```
 
-Use `TargetRequirement.division` with `EffectValue::TargetDivision` when a
-clause announces a divided amount (CR 601.2d, 602.2b). Shares are
-assigned (at least 1 per chosen target) during announcement before targeting
-moves to the next clause or costs are paid, retained on the stack in slot
-order, kept when a copy changes targets, and read per legal slot on resolution
-without redistributing an illegal target's share.
+Use `TargetRequirement.division` to announce a divided amount (CR 601.2d,
+602.2b). Assign at least one to each chosen target before advancing to the
+next clause or paying costs. Copies retain the allocations in slot order.
+At resolution, `EffectValue::TargetDivision` reads each legal recipient's
+allocation. An illegal target loses its share. Biogenic Upgrade uses the
+spell-level `division` and `TargetShare` for its first instruction, then
+reads each creature's current counter count for doubling.
+[Biogenic Upgrade definition](../managym/cards/src/rna.rs)
 
-Biogenic Upgrade uses the printed spell's `division` and
-`EffectValue::TargetShare`. That pair preserves the existing catalog program.
-The assigned amounts follow the same slot order through copies and resolution.
+| Object selector | Legal announced slots it reads |
+| --- | --- |
+| `Target` | First in the active clause |
+| `Targets` | All in the active clause |
+| `ClauseTarget(i)` | All in clause `i` |
+| `AllTargets` | All across clauses |
 
-```rust
-// Biogenic Upgrade: distribute three +1/+1 counters among 1–3 target
-// creatures, then double the +1/+1 counters on each of those creatures.
-let counters = CounterKind::PlusOnePlusOne;
-let targets = ObjectSelector::Targets(TargetSpec::creature());
-let counters_on_target = ObjectSelector::Target(TargetSpec::creature())
-    .property(ObjectProperty::Counters(counters), Aggregate::Sum);
-let printed = PrintedCharacteristics {
-    division: 3,
-    targeting: vec![TargetRequirement {
-        max: 3,
-        ..TargetRequirement::one(TargetSpec::creature())
-    }],
-    spell_effects: vec![
-        Effect::put_counters(targets.clone(), counters, EffectValue::TargetShare),
-        Effect::put_counters(targets, counters, counters_on_target),
-    ],
-    ..Default::default()
-};
-```
+A declined or wholly illegal clause selects nothing. `Except::Target`
+excludes every present target of the active clause. Damage and counter
+instructions evaluate their amounts per recipient. In those amounts, a
+singular `Target` property reads the recipient when it belongs to the active
+clause and the clause's first legal slot otherwise.
 
-During resolution, every target reader reads the frame's legal announced slots
-for the selector it names: `ObjectSelector::Target` takes the first legal slot
-of the active clause, `ObjectSelector::Targets` takes every legal slot of the
-active clause, `ObjectSelector::ClauseTarget(i)` takes clause `i`, and
-`ObjectSelector::AllTargets` takes every legal slot across clauses. `select`,
-continuous-effect targets, property and LKI reads, `Effect::Counter`,
-`Except::Target`, and per-slot amounts on `Effect::DealDamage` and
-`Effect::PutCounters` all read those exact slots. When an optional clause is
-declined or every slot in a clause becomes illegal, target selectors yield
-empty / `false` / `0` and never fall back to the source, triggering context,
-or another clause.
+The `AttachedToEarlier` and `OwnedByEarlier` relations require a legal host
+at resolution (CR 608.2b). If Fiery Annihilation's target creature gains
+hexproof, its attached Equipment also becomes illegal. Witness the Future
+applies the same rule to a player's graveyard cards. Retargeting emits
+`PermanentTargeted` once for each permanent newly targeted by the whole
+spell or ability (CR 115.7d).
 
-In a damage or counter amount evaluated per recipient, a singular `Target`
-property reads the recipient if it belongs to the active clause. Otherwise,
-the property still reads the first legal slot of the active clause.
-`TargetDivision` and `TargetShare` read the recipient's announced allocation.
+The catalog checks these authoring rules. [Catalog audit](../managym/cards/tests/cards/definitions.rs)
 
-Clauses linked to an earlier clause via `TargetRelation` recheck both the
-dependent target and its earlier host at resolution (CR 608.2b). For example,
-*Fiery Annihilation* links its optional Equipment clause with
-`TargetRelation::AttachedToEarlier(0)` and refers to the two clauses with
-`ClauseTarget(0)` and `ClauseTarget(1)`: if the target creature gains hexproof
-before resolution, both the creature and the attached Equipment become illegal
-and the spell fails to resolve (likewise `OwnedByEarlier` on *Witness the
-Future* when the target player gains hexproof). When a retargeting effect
-changes targets on the stack (CR 115.7d), `PermanentTargeted` fires only for
-permanents newly targeted by that spell or ability; moving one clause onto a
-permanent another clause already targets emits no new target event.
-
-The [Catalog audit](../managym/cards/tests/cards/definitions.rs) enforces the
-target-provenance shape across every authored definition:
-
-- Place `Effect::TargetClause` directly in the spell or ability program (or
-  top-level mode), never inside another `TargetClause` or non-stack-boundary
-  control flow (`If`, `ForPlayer`, `OptionalPayment`, `Repeat`, `RepeatWhile`,
-  `ForEachTarget`, `SelectCards`, `Simultaneously`, `ChooseValue`,
-  `OpponentChoosesRevealed`, `EachPlayerChooses`, `EachPlayerMay`).
-- Keep `ObjectSelector::ClauseTarget(i)` and `PlayerSelector::TargetClause(i)`
-  in range (`i < requirements.len()`) and outside `ForEachTarget`.
-- Separate per-mode targets on multi-mode (`max > 1` / `up_to > 1`) spells and
-  triggers with `Effect::TargetClause`.
-- Do not reference `Target`-family selectors, conditions, or values in an
-  untargeted spell or ability, and do not use `Effect::CounterUnlessPays` on a
-  targeted triggered ability (its triggering-context fallback is reserved for
-  Ward).
-- Give `Effect::TargetCreaturesDealPowerDamageToLastTarget` exactly two
-  requirements with the second `min == max == 1`.
-- Keep related multi-clause requirement lists within one-clause lookahead: at
-  most one mandatory later clause carries a `TargetRelation`, and no clause
-  with `min > 1` precedes a mandatory `DistinctFromEarlier` clause.
+- Place `Effect::TargetClause` at the top level of a spell, ability or selected
+  mode. Use explicit clauses for independent targets across selected modes.
+- Use target reads only in programs with target requirements. Keep indexed
+  reads within the placed clauses and outside `ForEachTarget`.
+- Reserve the triggering-context fallback in `CounterUnlessPays` for Ward.
+  A spell or activation using it needs one mandatory stack target.
+- Give `TargetCreaturesDealPowerDamageToLastTarget` two requirements with
+  exactly one target in the second.
+- At most one mandatory later clause may depend on an earlier one.
+  A mandatory `DistinctFromEarlier` clause requires every earlier clause
+  to have a minimum of at most one.
 
 ### Play permissions
 
@@ -3065,12 +3025,10 @@ visible in Academy while the player chooses what to copy. An exact snapshot
 counts the trigger in `stack_len` and resumes at that choice.
 
 A spell cast during resolution can target the resolving spell or ability
-beneath it (CR 608.2g). For example, when Solstice Revelations casts It'll
-Quench Ya! onto an otherwise empty stack targeting Solstice Revelations,
-Solstice Revelations finishes leaving the stack and It'll Quench Ya! then fails
-to resolve cleanly (CR 608.2b, 608.2m). Finishing the resolving spell or
-ability removes its exact entry, leaving the cast spell on the stack with a
-departed target. An ability leaves without resolving if all its targets are
+(CR 608.2g). It'll Quench Ya! can target the Solstice Revelations that cast it.
+Solstice Revelations finishes resolving first. The counterspell
+then has no legal target and leaves the stack (CR 608.2b, 608.2m).
+An ability leaves without resolving if all its targets are
 illegal (CR 608.2b), its intervening “if” is false (CR 603.4), or it is
 countered (CR 701.6b). Ending the turn clears even the resolving ability
 (CR 725.1b).

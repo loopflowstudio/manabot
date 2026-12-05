@@ -3286,16 +3286,15 @@ impl Game {
             Effect::Counter { what, exile_if } => {
                 let by = frame.source();
                 let spells = if let Some(slots) = frame.slots(what) {
-                    slots
-                        .filter_map(|slot| match slot.target {
-                            Target::StackAbility(ability) => {
-                                self.counter_ability(ability, by);
-                                None
-                            }
-                            Target::StackSpell(object) => Some(object),
-                            _ => None,
-                        })
-                        .collect()
+                    let mut spells = Vec::new();
+                    for slot in slots {
+                        match slot.target {
+                            Target::StackAbility(ability) => self.counter_ability(ability, by),
+                            Target::StackSpell(object) => spells.push(object),
+                            _ => {}
+                        }
+                    }
+                    spells
                 } else {
                     self.select(what, frame)
                 };

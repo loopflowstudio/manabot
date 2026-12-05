@@ -2769,37 +2769,51 @@ fn solstice_revelations_casts_cheap_spells_free_and_keeps_the_rest() {
 
 #[test]
 fn solstice_revelations_free_cast_can_target_the_resolving_spell() {
-    solstice_revelations_free_counterspell(false, ZoneType::Graveyard);
+    solstice_revelations_free_counterspell(ZoneType::Hand, ZoneType::Graveyard);
 }
 
 #[test]
 fn solstice_revelations_flashback_free_cast_can_target_the_resolving_spell() {
-    solstice_revelations_free_counterspell(true, ZoneType::Exile);
+    solstice_revelations_free_counterspell(ZoneType::Graveyard, ZoneType::Exile);
 }
 
-fn solstice_revelations_free_counterspell(flashback: bool, destination: ZoneType) {
+#[test]
+fn solstice_revelations_from_exile_stays_targetable_until_the_free_cast_commits() {
+    solstice_revelations_free_counterspell(ZoneType::Exile, ZoneType::Graveyard);
+}
+
+fn solstice_revelations_free_counterspell(origin: ZoneType, destination: ZoneType) {
+    use managym::{flow::cast_permission::PlayGrant, state::permission::PlayDuration};
+
     let mut s = five_color_setup(&["Solstice Revelations", "It'll Quench Ya!"]);
     force_lands(&mut s, 0, "Mountain", 3);
     let quench = library_card(&s, 0, "It'll Quench Ya!");
     put_on_top(&mut s, quench);
-    let solstice = if flashback {
-        s.set_player_mana_pool(0, "6R");
-        plant_in_graveyard(&mut s, 0, "Solstice Revelations")
-    } else {
-        s.set_player_mana_pool(0, "2R");
-        move_to_hand(&mut s, "Solstice Revelations")
-    };
+    let solstice = move_from_library(&mut s, 0, "Solstice Revelations", origin);
+    if origin == ZoneType::Exile {
+        s.game_mut().state.cast_permissions.grant(PlayGrant::new(
+            solstice,
+            PlayerId(0),
+            PlayDuration::ThisTurn,
+            Default::default(),
+        ));
+    }
+    s.set_player_mana_pool(
+        0,
+        if origin == ZoneType::Graveyard {
+            "6R"
+        } else {
+            "2R"
+        },
+    );
     cast_card(&mut s, solstice);
     spend_colorless(&mut s);
+    assert_eq!(top_spell(&s).cast_from, origin);
     let resolving = top_spell(&s).object;
     assert_eq!(s.game().state.stack_objects.len(), 1);
 
     resolve_top(&mut s);
-    let exiled = now(&s, quench);
-    choose(
-        &mut s,
-        |a| matches!(a, Action::SelectCard { object, .. } if *object == exiled),
-    );
+    select_card(&mut s, quench);
     // CR 608.2m: the only target is the spell that opened the cast window.
     let target = Target::StackSpell(resolving);
     assert_eq!(offered_targets(&s), [target]);

@@ -436,10 +436,9 @@ impl Game {
         let division = clause.division.as_ref().map(|amount| {
             let frame = EffectFrame::at_announcement(
                 context.controller,
-                context.identity.map(|source| {
-                    let object = source.object();
-                    AbilitySource::new(object, Some(object))
-                }),
+                context
+                    .identity
+                    .map(|source| AbilitySource::exact(source.object())),
                 context.x,
             );
             self.effect_value(amount, &frame).max(0)

@@ -408,6 +408,7 @@ enum Placement {
     Activation,
 }
 
+#[derive(Clone, Copy)]
 struct TargetScope<'a> {
     clauses: &'a [TargetRequirement],
     placement: Placement,
@@ -512,12 +513,7 @@ impl TargetAudit {
             Placement::Activation => None,
         };
         let Some((modes, index)) = modal else {
-            return self.placement(
-                &effects.iter().collect::<Vec<_>>(),
-                explicit,
-                placement,
-                path,
-            );
+            return self.placement(effects.iter(), explicit, placement, path);
         };
         let Modes {
             modes: bullets,
@@ -557,25 +553,21 @@ impl TargetAudit {
         // Check the placed program, not the unchosen Modal/TriggerModes node.
         let mut choices = vec![Vec::new()];
         for i in 0..bullets.len() {
-            let with_bullet: Vec<_> = choices
-                .iter()
-                .filter(|modes| modes.len() < max)
-                .cloned()
-                .map(|mut modes| {
-                    modes.push(i);
-                    modes
-                })
-                .collect();
-            choices.extend(with_bullet);
+            for j in 0..choices.len() {
+                if choices[j].len() < max {
+                    let mut chosen = choices[j].clone();
+                    chosen.push(i);
+                    choices.push(chosen);
+                }
+            }
         }
         for chosen in choices.into_iter().filter(|modes| modes.len() >= min) {
-            let program: Vec<_> = effects[..index]
+            let program = effects[..index]
                 .iter()
-                .chain(chosen.iter().flat_map(|&i| &bullets[i]))
-                .chain(&effects[index + 1..])
-                .collect();
+                .chain(modes.selected(&chosen))
+                .chain(&effects[index + 1..]);
             self.placement(
-                &program,
+                program,
                 explicit,
                 placement,
                 &format!("{path}/modes/{chosen:?}"),
@@ -583,18 +575,17 @@ impl TargetAudit {
         }
     }
 
-    fn placement(
+    fn placement<'a>(
         &mut self,
-        effects: &[&Effect],
+        effects: impl Iterator<Item = &'a Effect> + Clone,
         explicit: &[TargetRequirement],
         placement: Placement,
         path: &str,
     ) {
-        let inferred = effect_target_requirements(effects.iter().copied());
         let clauses = if explicit.is_empty() {
-            &inferred
+            effect_target_requirements(effects.clone())
         } else {
-            explicit
+            explicit.into()
         };
         let mut mandatory_related = 0;
         for (i, clause) in clauses.iter().enumerate().skip(1) {
@@ -617,16 +608,16 @@ impl TargetAudit {
             );
         }
         let scope = TargetScope {
-            clauses,
+            clauses: &clauses,
             placement,
             per_target: false,
         };
-        for (i, effect) in effects.iter().enumerate() {
-            self.effect(effect, &scope, true, &format!("{path}/effects/{i}"));
+        for (i, effect) in effects.enumerate() {
+            self.effect(effect, scope, true, &format!("{path}/effects/{i}"));
         }
     }
 
-    fn effect(&mut self, effect: &Effect, scope: &TargetScope<'_>, top: bool, path: &str) {
+    fn effect(&mut self, effect: &Effect, scope: TargetScope<'_>, top: bool, path: &str) {
         // Inspect values, selectors, and conditions through their tagged
         // definitions. Pull out child instructions before inspecting these
         // operands so a new stack object does not borrow its caller's slots.
@@ -636,10 +627,14 @@ impl TargetAudit {
             .and_then(|node| node.iter_mut().next())
         {
             let path = format!("{path}/{tag}");
+            let child_scope = TargetScope {
+                per_target: scope.per_target || matches!(effect, Effect::ForEachTarget { .. }),
+                ..scope
+            };
             let mut children = |field: &str, effects: &[Effect]| {
                 body.as_object_mut().unwrap().remove(field);
                 for (i, child) in effects.iter().enumerate() {
-                    self.effect(child, scope, false, &format!("{path}/{field}/{i}"));
+                    self.effect(child, child_scope, false, &format!("{path}/{field}/{i}"));
                 }
             };
             match effect {
@@ -647,16 +642,6 @@ impl TargetAudit {
                 | Effect::CreateDelayedTrigger { effects, .. } => {
                     body.as_object_mut().unwrap().remove("effects");
                     self.program(effects, &[], Placement::Trigger, &path);
-                }
-                Effect::ForEachTarget { effects } => {
-                    body.as_object_mut().unwrap().remove("effects");
-                    let child_scope = TargetScope {
-                        per_target: true,
-                        ..*scope
-                    };
-                    for (i, child) in effects.iter().enumerate() {
-                        self.effect(child, &child_scope, false, &format!("{path}/effects/{i}"));
-                    }
                 }
                 Effect::TargetClause { effects, .. } => {
                     children("effects", effects);
@@ -686,7 +671,8 @@ impl TargetAudit {
                     children("effects", effects);
                     children("if_declined", if_declined);
                 }
-                Effect::ForPlayer { effects, .. }
+                Effect::ForEachTarget { effects }
+                | Effect::ForPlayer { effects, .. }
                 | Effect::RepeatWhile { effects, .. }
                 | Effect::Simultaneously { effects }
                 | Effect::ChooseValue { effects, .. }
@@ -761,7 +747,7 @@ impl TargetAudit {
         }
     }
 
-    fn reads(&mut self, value: &Value, scope: &TargetScope<'_>, path: &str) {
+    fn reads(&mut self, value: &Value, scope: TargetScope<'_>, path: &str) {
         match value {
             Value::Object(fields) => {
                 for (tag, body) in fields {
@@ -800,7 +786,7 @@ impl TargetAudit {
         }
     }
 
-    fn read_name(&mut self, tag: &str, scope: &TargetScope<'_>, path: &str) {
+    fn read_name(&mut self, tag: &str, scope: TargetScope<'_>, path: &str) {
         if scope.clauses.is_empty()
             && matches!(
                 tag,
