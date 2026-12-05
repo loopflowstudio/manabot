@@ -1,44 +1,37 @@
-<h1>MTG-757 concept review 2: the built branch</h1>
+<h1>MTG-757 concept review 3: the branch with its authoring builders</h1>
 
 <p><strong>Area taken.</strong> Everything that changes what a spell or activated ability costs in
 <code>managym</code>, with the whole branch in it against <code>main</code>: the
-<code>CostModification</code> value, its two carriers (<code>StaticAbility::CostModification</code> and
+<code>CostModification</code> value and its builders, its two carriers
+(<code>StaticAbility::CostModification</code> and
 <code>ActivatedAbilityDefinition::cost_modifications</code>), the pricing owner
-<code>managym/src/flow/cost_modification.rs</code>, the 56 catalog call sites and the catalog guard. The use:
-a card author writing the next set's cost text (FIN 2 is next), and self-play and Academy games that price
-those cards. <code>origin/main</code> is one commit ahead and does not touch this area.</p>
+<code>managym/src/flow/cost_modification.rs</code>, the catalog call sites, the catalog guard and the authoring
+docs. The use: a card author writing the next set's cost text (FIN 2 is next), and self-play and Academy games
+that price those cards. <code>origin/main</code> is one commit ahead and does not touch this area.</p>
 
-<p><strong>Verdict.</strong> The concepts line up. All six review targets hold. Ten static variants, one
-helper struct and three ability fields are one value with one arithmetic owner, and the five orderings real
-cards reach are pinned and pass. One thing is left at the front door: the value is one concept, but writing it
-is not yet as short as the card text it stands for. That is finding 1. Nothing else on this page asks for a
-change.</p>
+<p><strong>Verdict.</strong> The concepts line up, and the front door now does too. The one target review 2
+set is met: no five-field literal and no hand-written <code>Arc</code> remains anywhere in the catalog, tests or
+docs. One small leftover is on the page as finding 1: "this spell costs less" still has two spellings. Nothing
+else asks for a change.</p>
 
 <h2>Review targets</h2>
 
 <table>
 <thead><tr><th>#</th><th>Target</th><th>Met</th><th>What I saw</th></tr></thead>
 <tbody>
-<tr><td>1</td><td>No cost shape outside <code>CostModification</code></td><td>yes</td>
-<td><code>cost_reduction_per</code>, <code>reduce_by_source_power</code>, <code>target_cost_reduction</code>
-and <code>TargetCostReduction</code> appear only as retired tokens in
-<code>managym/src/cards/token_renames.rs</code>. The five rider sites use <code>cost_modifications</code>
-with <code>CostSubject::This</code>.</td></tr>
-<tr><td>2</td><td>No <code>CostChange</code> variant without a card; no spending variant</td><td>yes</td>
-<td><code>Increase</code>, <code>Reduce</code>, <code>Alternative</code>, <code>Loyalty</code>.
-<code>SpendAnyManaToCast</code> is unchanged and merged after the fold with <code>PlayTerms.spending</code>.</td></tr>
-<tr><td>3</td><td>No <code>CostTiming</code>, no <code>ActivationKind</code></td><td>yes</td>
-<td>Neither exists. <code>Activated { source, equip }</code>.</td></tr>
-<tr><td>4</td><td><code>definitions</code> fails on a modifier the fold ignores</td><td>yes</td>
-<td><code>rejects_cost_modification_at_the_wrong_pricing_stage</code> holds two negatives: a target-dependent
-spell tax and a non-<code>This</code> subject on an ability's own list.</td></tr>
-<tr><td>5</td><td>Training Grounds + own reduction priced as on <code>main</code>, pinned</td><td>yes</td>
-<td><code>cr_601_2f_own_reduction_precedes_training_grounds_floor</code> passes here in debug, with the other
-four <code>cr_601_2f</code> tests. The recorded release run matched bench digest
-<code>3012881727928954212</code>; I did not rerun release.</td></tr>
-<tr><td>6</td><td>One fold owns increase → reduce for spells and activations</td><td>yes</td>
-<td><code>fold_mana_cost</code> has four callers and no pricing arithmetic lives outside it. The order of the
-reduction stages is the order each caller chains them in; see the note below.</td></tr>
+<tr><td>1–6</td><td>The six targets from review 1 (one shape, four changes, no timing or kind types, the
+guard's negatives, Training Grounds order pinned, one fold)</td><td>yes</td>
+<td>Unchanged since review 2. The six <code>cr_601_2f</code> tests pass at this commit in debug; I ran them.
+I did not rerun the release bench; the pass 3 record has digest <code>3012881727928954212</code>.</td></tr>
+<tr><td>7</td><td>An authoring API that handles defaults and allocates the shared static</td><td>yes</td>
+<td><code>CostModification::{increase, reduce, reduce_with_floor, alternative, loyalty}</code>,
+<code>CostSubject::{spells, activated, equip}</code>, <code>.who</code> / <code>.when</code> /
+<code>.if_targets</code>, and <code>From&lt;CostModification&gt; for StaticAbility</code>. A search of
+<code>managym/</code> finds no <code>CostModification { .. }</code> literal outside the type's own file and no
+<code>StaticAbility::CostModification(</code> constructor call. The catalog names
+<code>CostChange</code> and <code>ManaAmount</code> zero times.
+<code>cost_modification_builder_preserves_serialized_defaults_and_restrictions</code> pins that the builders
+serialize exactly as the literals did.</td></tr>
 </tbody>
 </table>
 
@@ -48,172 +41,128 @@ reduction stages is the order each caller chains them in; see the note below.</t
 <thead><tr><th>What a card author or player knows</th><th>Code concept</th><th>Match</th><th>What is wrong</th></tr></thead>
 <tbody>
 <tr><td>"[Spells / abilities] cost N more or less" on a permanent</td>
-<td><code>StaticAbility::CostModification</code> with <code>Spells</code> or <code>Activated</code></td>
-<td>yes</td><td></td></tr>
-<tr><td>"This spell costs N less"</td>
-<td><code>CostSubject::This</code> in the card's statics; functions in casting zones</td>
+<td><code>CostModification::increase</code> / <code>reduce</code> over <code>CostSubject::spells</code> or
+<code>activated</code>, then <code>.into()</code></td><td>yes</td><td></td></tr>
+<tr><td>"…your opponents cast", "…as long as", "…if it targets"</td>
+<td><code>.who(actor)</code>, <code>.when(condition)</code>, <code>.if_targets(target)</code></td>
 <td>yes</td><td></td></tr>
 <tr><td>"This ability costs N less" (per permanent, by power, if it targets)</td>
-<td><code>cost_modifications</code> with <code>CostSubject::This</code></td>
-<td>yes</td><td>Was the biggest mismatch in review 1; closed.</td></tr>
-<tr><td>"Costs less if it targets X"</td>
-<td><code>target: Option&lt;CostTarget&gt;</code></td><td>yes</td><td></td></tr>
+<td><code>cost_modifications</code> with <code>CostSubject::This</code></td><td>yes</td><td></td></tr>
+<tr><td>"This spell costs N less"</td>
+<td><code>StaticAbility::costs_less(n)</code> when unconditional (14 cards);
+<code>CostModification::reduce(CostSubject::This, n).when(..).into()</code> otherwise (13 cards)</td>
+<td><strong>no</strong></td><td>One idea, two spellings, chosen by whether a condition follows. Finding 1.</td></tr>
+<tr><td>"Can't reduce the mana in that cost to less than one" (Training Grounds)</td>
+<td><code>reduce_with_floor(subject, 2, 1)</code></td><td>yes</td>
+<td>Two bare numbers side by side. Note 1.</td></tr>
+<tr><td>Spells cast from anywhere but your hand (Bilbo)</td>
+<td>The one remaining struct literal, <code>CostSubject::Spells { predicate, origin: CastOrigin::OutsideHand }</code></td>
+<td>yes</td><td>One card; the plan keeps it explicit. Right.</td></tr>
 <tr><td>More first, then less, each floor limiting its own reduction</td>
 <td><code>fold_mana_cost</code></td><td>yes</td><td></td></tr>
 <tr><td>"You may pay {0} rather than pay the equip cost"</td>
-<td><code>CostChange::Alternative(ManaCost)</code></td><td>partly</td>
-<td>The payload admits any cost; the engine offers only a free one, because affordability checks ask
-<code>activation_has_free_alternative</code>. The guard rejects a nonzero alternative. Note 2.</td></tr>
+<td><code>CostModification::alternative(CostSubject::equip(), ManaCost::default())</code></td><td>partly</td>
+<td>Any cost can be written; only a free one is offered. The guard rejects the rest. Carried note.</td></tr>
 <tr><td>"Loyalty abilities cost an additional [+1]"</td>
-<td><code>CostChange::Loyalty(i32)</code> on <code>Activated { source: planeswalker }</code></td>
-<td>yes</td><td>Not mana and not folded; summed in <code>loyalty_cost_adjustment</code>. Same owner file.</td></tr>
+<td><code>CostModification::loyalty(CostSubject::activated(planeswalker), 1)</code></td><td>yes</td><td></td></tr>
 <tr><td>"Any type of mana", attack taxes, power-up</td>
-<td>Their own variants, outside the shape</td><td>yes</td><td>CR 601.2h, 508.1d and a keyword. Right to exclude.</td></tr>
+<td>Their own variants, outside the shape</td><td>yes</td><td>CR 601.2h, 508.1d and a keyword.</td></tr>
 <tr><td>Which combinations of the parts do something</td>
 <td><code>unsupported_cost_modifications</code> in <code>cards/tests/cards/definitions.rs</code></td>
-<td>yes</td><td>A person never sees this until they author an unread combination; then the test names the path.
-It fails closed on a new variant. Note 1.</td></tr>
-<tr><td><strong>Writing one down</strong></td>
-<td>A five-field literal inside <code>StaticAbility::CostModification(std::sync::Arc::new(..))</code></td>
-<td><strong>no</strong></td>
-<td>Storage and defaults show at every call site. Finding 1.</td></tr>
+<td>yes</td><td>The builders can still write a combination the fold ignores (an activation tax, say); the
+test names it. Acceptable, as in review 2.</td></tr>
 </tbody>
 </table>
 
-<h2>The biggest mismatch: the card says one line, the definition says twelve</h2>
+<h2>What the front door looks like now</h2>
 
-<p>The Task's first promise is to card authors: compose the parts. The parts are right. Composing them is
-still clerical. Thalia's text is "Noncreature spells your opponents cast cost {1} more to cast":</p>
+<p>Thalia, Training Grounds and Bilbo as they stand:</p>
 
-<lf-file path="managym/cards/src/fra.rs" lines="3794-3805"></lf-file>
+<lf-file path="managym/cards/src/fra.rs" lines="3787-3794"></lf-file>
+<lf-file path="managym/cards/src/roe.rs" lines="73-78"></lf-file>
+<lf-file path="managym/cards/src/hob.rs" lines="322-328"></lf-file>
 
-<p>Three things in that literal are not about the card:</p>
-<ul>
-<li><code>std::sync::Arc::new</code> is there so <code>size_of::&lt;StaticAbility&gt;()</code> stays under its
-ceiling. All 37 static sites write it.</li>
-<li><code>origin: CastOrigin::Any</code> is written at 19 of the 20 <code>Spells</code> sites. Only Bilbo
-means anything else.</li>
-<li><code>target: None, condition: None</code> appear because the one constructor, <code>reduce</code>,
-covers reductions only; every tax, loyalty change and alternative spells out all five fields.</li>
-</ul>
+<p>The whole authoring surface is 60 lines beside the type:</p>
 
-<p>The repository's idiom for this already exists (<code>StaticAbility::costs_less</code>,
-<code>Condition::at_least</code>, <code>ObjectSelector::each_you_control(..).count()</code>). Extend it to the
-other parts so a call site reads like the text:</p>
+<lf-file path="managym/state/src/cost_modification.rs" lines="25-88"></lf-file>
+
+<h2>The remaining mismatch: two ways to say "this spell costs less"</h2>
+
+<p><code>StaticAbility::costs_less</code> predates the shape. It was the shorthand worth having when the
+alternative was a twelve-line literal. With the builders it saves one argument and one <code>.into()</code>,
+and it stops working the moment the card adds "if…": the author switches vocabulary mid-thought, and the guide
+has to carry a sentence saying which to use when.</p>
+
+<lf-file path="managym/state/src/card.rs" lines="1990-1992"></lf-file>
 
 <lf-component name="before-after">
-<div slot="before"><pre>// today
-StaticAbility::CostModification(std::sync::Arc::new(
-    CostModification {
-        subject: CostSubject::Spells {
-            predicate: CardPredicate::noncreature(),
-            origin: CastOrigin::Any,
-        },
-        who: Actor::Opponent,
-        target: None,
-        condition: None,
-        change: CostChange::Increase(
-            ManaAmount::Mana(ManaCost::parse("{1}"))),
-    },
-))
+<div slot="before"><pre>// unconditional: one vocabulary
+statics: vec![StaticAbility::costs_less(
+    ObjectSelector::each_you_control(elf()).count(),
+)],
 
-// Kíli
-StaticAbility::CostModification(std::sync::Arc::new(
-    CostModification {
-        subject: CostSubject::Activated {
-            source: CardPredicate::default(),
-            equip: true,
-        },
-        who: Actor::You,
-        target: None,
-        condition: Some(first_equip_this_turn),
-        change: CostChange::Alternative(ManaCost::default()),
-    },
-))</pre></div>
-<div slot="after"><pre>// proposed: same values, same serialization
-CostModification::increase(
-    CostSubject::spells(CardPredicate::noncreature()),
-    ManaCost::parse("{1}"),
+// conditional: another
+statics: vec![CostModification::reduce(CostSubject::This, 3)
+    .when(Condition::this_turn_at_least(
+        PlayerSelector::You, TurnCount::LifeGained, 3))
+    .into()],
+
+// managym/cards/AGENTS.md
+// "Use StaticAbility::costs_less(amount) for an
+//  unconditional generic reduction on a spell itself."</pre></div>
+<div slot="after"><pre>// proposed: one vocabulary for both
+statics: vec![CostModification::reduce(
+    CostSubject::This,
+    ObjectSelector::each_you_control(elf()).count(),
 )
-.who(Actor::Opponent)
-.into()
+.into()],
 
-// Kíli
-CostModification::alternative(
-    CostSubject::equip(),
-    ManaCost::default(),
-)
-.when(first_equip_this_turn)
-.into()
+statics: vec![CostModification::reduce(CostSubject::This, 3)
+    .when(Condition::this_turn_at_least(
+        PlayerSelector::You, TurnCount::LifeGained, 3))
+    .into()],
 
-// pieces
-impl From&lt;CostModification&gt; for StaticAbility   // owns the Arc
-CostSubject::spells(predicate)                  // origin: Any
-CostSubject::equip()                            // any source, equip
-CostModification::{increase, alternative, loyalty}
-    .who(actor) .when(condition) .if_targets(target)</pre></div>
+// StaticAbility::costs_less deleted; the guide loses
+// its sentence in AGENTS.md and docs/engine.md.</pre></div>
 </lf-component>
 
-<p>Nothing serialized changes, so no token recording, digest or receipt moves. The struct stays public for the
-rare literal. Ability lists take the same builders without the <code>into()</code>.</p>
+<p>Same values and serialization, so no token recording, digest or receipt moves. Fourteen catalog sites and
+eleven in tests and docs.</p>
 
 <h2>Findings</h2>
 
-<lf-component name="decision" id="f1" title="1. Give the shape constructors that read like the card" recommendation="Fix here">
-<p>As above: <code>From&lt;CostModification&gt; for StaticAbility</code>, <code>CostSubject::spells</code> and
-<code>CostSubject::equip</code>, constructors for the three other changes, and <code>who</code> /
-<code>when</code> / <code>if_targets</code> setters; move the 37 static sites and the examples in
-<code>docs/engine.md</code> and <code>managym/cards/AGENTS.md</code> onto them. This is this Task's work because
-the front door is what FIN 2 meets first, and it costs no recording. Passed over: leaving the literals (works,
-but every new card copies the <code>Arc</code> and two <code>None</code>s), and a macro (hides the type the
-guard names in its error path). Reversible at any time.</p>
+<lf-component name="decision" id="f1" title="1. Delete StaticAbility::costs_less" recommendation="Fix here">
+<p>This work: the Task's promise is one shape, and this is the last place an author picks between two.
+Mechanical, reversible, nothing serialized changes. Passed over: keeping it (shorter at 14 sites, but the
+shortness is one argument, and the cost is a rule in the guide), and adding a second shorthand for the
+conditional case (more surface for the same idea). It is small enough that shipping without it is not wrong;
+it is cheaper to do before FIN 2 copies the pattern than after.</p>
 </lf-component>
 
 <h2>Notes</h2>
 <ul>
-<li><strong>1. The guard is a second description of the fold, and that is acceptable.</strong>
-<lf-file path="managym/cards/tests/cards/definitions.rs" lines="743-776"></lf-file>
-It reads serialized JSON because that is the only way to reach modifiers nested in grants, other faces and
-installed programs. I checked each admitted cell against the fold and found none the fold drops, and an
-unknown change or subject falls through to "unsupported". A typed <code>is_priced()</code> beside the type
-would be tidier but needs a typed walk of every nesting site; not worth it for nine cells.</li>
-<li><strong>2. <code>Alternative(ManaCost)</code> means "free" today.</strong> Payment passes the cost
-through as written; castability and the auto-pay shortcut only recognise a zero one. The guard holds the
-line. The first card with a nonzero alternative on an activation extends affordability, not the shape.
-Speculative; no change.</li>
-<li><strong>3. Stage order lives in three chains.</strong> <code>fold_mana_cost</code> owns "increases, then
-reductions, each floor its own". The order own → battlefield → target is the <code>.chain</code> order in
-<code>price_spell_cost</code> and <code>price_activation_cost</code>, and for activations the target stage is
-a second fold over the finalized cost in <code>price_activation_targets</code>.
-<lf-file path="managym/src/flow/cost_modification.rs" lines="62-84"></lf-file>
-All catalog reductions that meet are generic, so the stages commute except across Training Grounds' floor,
-and both crossings are pinned by tests. A type that names the three stages would add code to say what three
-comments say. No change.</li>
-<li><strong>4. One count takes a cache route.</strong> <code>own_activation_reductions</code> recognises
-<code>EffectValue::Objects</code> over "each you control" and reads the existing
-<code>activation_discount</code> cache; any other value goes through <code>bound_value</code>.
-<lf-file path="managym/src/flow/cost_modification.rs" lines="268-290"></lf-file>
-Inherited from <code>main</code>'s <code>price_activation</code> and the same count either way. If the engine
-budget does not need it, deleting the branch and the cache is a small separate cleanup; I did not measure.</li>
-<li><strong>5. Two matchers for <code>Activated</code>.</strong> <code>price_activation_cost</code> matches
-against the layer view it is finalizing; <code>activation_modifier_matches</code> matches the live object.
-The first runs inside board finalization and cannot re-enter the public view. Required distinction.</li>
-<li><strong>6. Shared mechanism check.</strong> The plan has no <code>## Shared mechanisms</code> heading; its
-"Runtime pricing owner" paragraph carries the note (Forge <code>CostAdjustment.adjust</code>: raise, reduce,
-set, own before statics; XMage <code>ContinuousEffects.costModification</code>). The directed tests exercise
-the cited scenarios: Thalia + Geist, Thalia + Aang with colored spill, own reduction before Training Grounds,
-Training Grounds before Mauler's target reduction, Kíli's first equip only. No other open coverage work
-represents cost changes differently; <code>origin/main</code> has no remaining user of the retired
-variants.</li>
-<li><strong>Carried from review 1, still open for ship-review:</strong> reduction order (plan choice 6) kept
-as on <code>main</code>; caster-optimal remains a behavior change that needs a cited ruling.</li>
+<li><strong>1. <code>reduce_with_floor(subject, 2, 1)</code> reads as two anonymous numbers.</strong> Swapped,
+it still compiles. One catalog card uses it and its two floor crossings are pinned by rules tests, so a swap
+there fails. A <code>.floor(1)</code> setter would read better but has to decide what it means on a tax or an
+alternative; not worth it for one card. Revisit at the second floored reduction. No change.</li>
+<li><strong>2. Carried from review 2, all still true and still no change:</strong> the JSON guard is a second
+description of the fold; <code>Alternative(ManaCost)</code> means free until a nonzero activation alternative
+arrives; stage order lives in the callers' <code>.chain</code> order with both floor crossings pinned;
+<code>own_activation_reductions</code> keeps <code>main</code>'s count cache; two <code>Activated</code>
+matchers are required because finalization cannot re-enter the public view.</li>
+<li><strong>3. Shared mechanism check.</strong> Pass 3 changed no rules mechanism, only how a value is
+written. The Forge and XMage reasoning recorded for the fold stands, and the directed tests still exercise the
+cited scenarios (Thalia + Geist, Thalia + Aang with spill, own reduction before Training Grounds, Training
+Grounds before Mauler, Kíli's first equip).</li>
+<li><strong>Carried for ship-review:</strong> reduction order (plan choice 6) kept as on <code>main</code>;
+caster-optimal is a behavior change that needs a cited ruling.</li>
 </ul>
 
 <h2>Questions</h2>
 
-<div data-choice="q1" data-label="1. Authoring constructors">
-<p>1. Add the constructors and move the catalog onto them in this Task (finding 1)? About 40 call sites
-shrink; nothing serialized changes.</p>
+<div data-choice="q1" data-label="1. costs_less">
+<p>1. Delete <code>StaticAbility::costs_less</code> and move its 14 cards onto
+<code>CostModification::reduce(CostSubject::This, ..)</code> in this Task (finding 1)?</p>
 <button data-value="a">a. Yes, in this Task (recommended)</button>
-<button data-value="b">b. Ship as built; FIN 2 adds them when it writes its first modifier</button>
+<button data-value="b">b. Keep it; ship as built</button>
 </div>
