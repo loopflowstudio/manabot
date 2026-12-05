@@ -3,7 +3,7 @@
 <head>
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
-<title>Can you reopen the same Scene comparison after another checkpoint arrives?</title>
+<title>Can the Scene study reproduce the comparison it scored?</title>
 <style>
 /* Default review page theme tokens (light and dark).
  * Override per repository in `.lf/theme.css` (CSS custom properties only). */
@@ -848,84 +848,109 @@ button.lf-btn-quiet[aria-pressed="true"] {
 </head>
 <body>
 <main class="lf-page">
-<h1>Can you reopen the same Scene comparison after another checkpoint arrives?</h1>
-<p>This review follows a researcher choosing a TLA recipe, measuring one L4, then reopening the raw policies on CPU to compare play. The measured preparation gain and the three equal-time scores have identifiable owners in code. One part of the published result can still change after scoring. A later checkpoint can rewrite the explanation for a missing matchup. Reviewed <code>38d9803430</code> against <code>5f44ebdc48</code>.</p>
+<h1>Can the Scene study reproduce the comparison it scored?</h1>
+<p>Yes. A researcher can reopen the three equal-time scores and recover why the fourth matchup was missing, even after training resumes. The study now reads checkpoint history through the updates each family reached when scoring closed. Its remaining numerical question concerns the w160l8 critic during training. Reviewed <code>a23f510afc</code> against <code>aed6729703</code>.</p>
 
-<h2>Publication targets</h2>
-<table><thead><tr><th>Target</th><th>Finding at this revision</th></tr></thead><tbody>
-<tr><td>Preserve the eager timing control after the CUDA default changed.</td><td><strong>Met.</strong> <code>run_reading</code> enters <code>eager_forward()</code> in the child that actually runs self-play. The diagnostic uses the same entry point. Each new reading records the mode. The dispatch fixture exercises v11 with CUDA compilation enabled outside the scope.</td></tr>
-<tr><td>Retain per-control update selection, latest endpoint delivery and the sealed score reader.</td><td><strong>Met for scores.</strong> The default endpoint follows the latest delivery. A named run supplies the four legs and Command replays for a sealed deal. The superseding-delivery fixture gives the same match different outcomes and reads both correctly. <strong>Unmet for the admission table</strong> when the training archive receives a later checkpoint.</td></tr>
-<tr><td>Qualify the preparation gain and preserve the numerical requirement.</td><td><strong>Met for publication.</strong> The report, ledger and library docs describe the original w64l2 pass and the open w160l8 critic discrepancy. The two-width BF16 criterion remains <strong>unmet</strong>. MTG-744 carries it under the original 0.002 absolute bound.</td></tr>
+<h2>Review targets</h2>
+<table><thead><tr><th>Target</th><th>Result</th></tr></thead><tbody>
+<tr><td>Freeze admissions at Scene u500 and v11 u400 for both seeds.</td><td><strong>Met.</strong> The report supplies both final updates to the same schedule used for live evaluation. In the regression, a resumed Scene run writes u505 at 199 seconds against a 200-second anchor. The live scheduler selects it. The complete historical admission section remains identical, including the 183-second final clock and the reason the seat was empty.</td></tr>
+<tr><td>Reproduce the published tables.</td><td><strong>Met.</strong> The saved Pass 13 Etude render and the earlier render agree byte for byte across 5,694 bytes. All four Markdown tables occur verbatim in the published report. The named tournament still supplies the games and Command replays after a later delivery of the same match.</td></tr>
+</tbody></table>
+<div class="lf-codeblock" data-path="experiments/tla_scene_throughput.py"><div class="lf-codeblock-header"><span class="lf-codeblock-path">experiments/tla_scene_throughput.py:552-564</span></div><div class="lf-codeblock-scroll"><table class="lf-code-table"><tbody>
+<tr class="lf-hunk"><td colspan="4">@@ -0,0 +1,683 @@</td></tr>
+<tr class="lf-add lf-code-row" data-line="552"><td class="lf-ln lf-ln-old"></td><td class="lf-ln lf-ln-new">552</td><td class="lf-sign">+</td><td>    with statsdb(EXPERIMENT, storage) as db:</td></tr>
+<tr class="lf-add lf-code-row" data-line="553"><td class="lf-ln lf-ln-old"></td><td class="lf-ln lf-ln-new">553</td><td class="lf-sign">+</td><td>        deliveries = read_endpoint_deals(</td></tr>
+<tr class="lf-add lf-code-row" data-line="554"><td class="lf-ln lf-ln-old"></td><td class="lf-ln lf-ln-new">554</td><td class="lf-sign">+</td><td>            list(matches.values()),</td></tr>
+<tr class="lf-add lf-code-row" data-line="555"><td class="lf-ln lf-ln-old"></td><td class="lf-ln lf-ln-new">555</td><td class="lf-sign">+</td><td>            db=db,</td></tr>
+<tr class="lf-add lf-code-row" data-line="556"><td class="lf-ln lf-ln-old"></td><td class="lf-ln lf-ln-new">556</td><td class="lf-sign">+</td><td>            environment=tournament.tournament.environment,</td></tr>
+<tr class="lf-add lf-code-row" data-line="557"><td class="lf-ln lf-ln-old"></td><td class="lf-ln lf-ln-new">557</td><td class="lf-sign">+</td><td>            run=SCORED_RUN,</td></tr>
+<tr class="lf-add lf-code-row" data-line="558"><td class="lf-ln lf-ln-old"></td><td class="lf-ln lf-ln-new">558</td><td class="lf-sign">+</td><td>        )</td></tr>
+<tr class="lf-add lf-code-row" data-line="559"><td class="lf-ln lf-ln-old"></td><td class="lf-ln lf-ln-new">559</td><td class="lf-sign">+</td><td>        games = read_deal_games(db, storage, deliveries)</td></tr>
+<tr class="lf-add lf-code-row" data-line="560"><td class="lf-ln lf-ln-old"></td><td class="lf-ln lf-ln-new">560</td><td class="lf-sign">+</td><td></td></tr>
+<tr class="lf-add lf-code-row" data-line="561"><td class="lf-ln lf-ln-old"></td><td class="lf-ln lf-ln-new">561</td><td class="lf-sign">+</td><td>    comparisons = comparison_schedule(</td></tr>
+<tr class="lf-add lf-code-row" data-line="562"><td class="lf-ln lf-ln-old"></td><td class="lf-ln lf-ln-new">562</td><td class="lf-sign">+</td><td>        state, final_updates={&quot;scene&quot;: SCENE_CEILING, &quot;v11&quot;: ENDPOINT}</td></tr>
+<tr class="lf-add lf-code-row" data-line="563"><td class="lf-ln lf-ln-old"></td><td class="lf-ln lf-ln-new">563</td><td class="lf-sign">+</td><td>    )</td></tr>
+<tr class="lf-add lf-code-row" data-line="564"><td class="lf-ln lf-ln-old"></td><td class="lf-ln lf-ln-new">564</td><td class="lf-sign">+</td><td>    return strength_tables(comparisons, seatings, games)</td></tr>
+</tbody></table></div></div>
+
+<h2>From a frontier recipe to a playing-strength result</h2>
+<table><thead><tr><th>What the researcher needs</th><th>What owns it in code</th><th>Aligned?</th></tr></thead><tbody>
+<tr><td>Choose Scene or v11 under one training recipe.</td><td><code>recipe</code> and <code>frontier.settings</code> select the same TLA corpus, both learning seats, complete games, width, depth and learning schedule. The strength runs have 16 streams and raw saves every five updates. The documented allowance for unreadable games is 1% for Scene and zero for v11.</td><td>Yes</td></tr>
+<tr><td>Recover each decision when learning from a batch.</td><td><code>SceneRows</code> holds the native buffers and selections. <code>prepare_rows</code> packs in selection order and applies each kind’s numeric readings to the chunk. The scry, priority, repeated-scry fixture spans buffers and checks offer slots. Temporary arrays belong to the preparation call. Detached printing vectors belong to a single collection scope and expire before an optimizer step.</td><td>Yes for the inputs</td></tr>
+<tr><td>Use the collected policy and values in the update.</td><td><code>SceneInference</code> reuses encoded printings. The learner recomputes printings with gradients. Collected critic values enter generalized advantage estimation.</td><td><strong>No at w160l8 in CUDA BF16.</strong> Identical weights and rows can yield different values.</td></tr>
+<tr><td>Measure the active cost of one update.</td><td><code>train_timing</code> alternates the matched arms on one GPU. Each child enters <code>eager_forward()</code> and records its mode. The warm median uses collection and learning time per collected row. Learner preparation and transfer are nested in learner forward time. The wider probes name the logical minibatch separately from the execution chunk.</td><td>Yes</td></tr>
+<tr><td>Select opponents on time and recover the games actually played.</td><td><code>time_comparison</code> selects a raw Scene save within 95–100% of the v11 active clock. <code>eval_jobs</code> uses live history. The historical report uses the four runs’ final update numbers. <code>TournamentRun</code> supplies the seated checkpoints. <code>read_endpoint_deals</code> and <code>read_deal_games</code> join outcomes and replays by run and match. Other endpoint consumers can still follow the latest delivery.</td><td>Yes</td></tr>
 </tbody></table>
 
-<h2>From recipe to result</h2>
-<table><thead><tr><th>What you do</th><th>What the code owns</th><th>Aligned?</th></tr></thead><tbody>
-<tr><td>Select an input representation and a size.</td><td><code>frontier.settings</code> supplies the corpus, depth, heads, learning rate, both seats, current-self play and complete-game closure. The strength runs use 16 streams and 16-row chunks. A wide timing arm declares its 256-row logical minibatch separately because that changes the optimizer schedule.</td><td>Yes</td></tr>
-<tr><td>Train on the same decisions you collected.</td><td>Native <code>SceneRows</code> retain the source buffer and offer slots for each selection. <code>prepare_rows</code> packs in selection order and applies the saved numeric readings once per kind across the chunk. Its temporary arrays belong to that call. Selecting scry, priority, then the same scry row again tests ordering across buffers.</td><td>Yes for input identity. No for BF16 critic parity at both widths.</td></tr>
-<tr><td>Measure the cost of an update on one GPU.</td><td><code>train_timing</code> alternates matched arms in fresh workers. Warm medians use collection plus learning time per collected row. Preparation and transfer sit inside the learner forward timer. Counting that timer again would inflate the update cost.</td><td>Yes</td></tr>
-<tr><td>Pick opponents before seeing scores.</td><td><code>time_comparison</code> admits the latest raw Scene save within 95–100% of the v11 anchor’s active training seconds. An ongoing Scene run can still produce a later eligible save. Training ended for all four published arms.</td><td>Yes</td></tr>
-<tr><td>Recover the outcome and the reason a pairing is absent.</td><td><code>TournamentRun</code> supplies played checkpoint identities. <code>read_endpoint_deals</code> and <code>read_deal_games</code> join by run and match. <code>report(source=…)</code> separately reads the current experiment listing for the last Scene clock, unseated anchor and missing reason.</td><td><strong>No.</strong> A new milestone can rewrite one part of a historical answer.</td></tr>
+<h2>What the two comparisons measured</h2>
+<p>At w64l2 with 16 streams, eager Scene used <strong>3.202 ms per collected row</strong> on the matched L4. Eager v11 used 3.824 ms, a Scene/v11 ratio of 0.837. A second L4 with a different host CPU allocation measured the preparation change separately. Chunk-wide collection preparation fell 23–27% in all six workloads. Five had lower active time in both block orders. At w160l8 with 64 rows the ratios were 0.934 and 1.006, leaving the end-to-end effect inconclusive. A frozen u500 checkpoint reopened in both directions with the same parameter keys, architecture metadata and scores.</p>
+<table><thead><tr><th>v11 active-time anchor</th><th>Seed 60903 · Scene score (95% interval)</th><th>Seed 60904 · Scene score (95% interval)</th></tr></thead><tbody>
+<tr><td>u200</td><td>55.5% (50.4–60.2%) · Scene u250</td><td>52.0% (46.5–57.4%) · Scene u235</td></tr>
+<tr><td>u400</td><td>Missing · Scene ended at 93.5% of the budget</td><td>51.6% (46.5–56.2%) · Scene u480</td></tr>
 </tbody></table>
+<p>Each interval resamples 64 deck-disjoint deals with all four crossed legs valid and replayed. It describes deal variation for one trained pair. Only the first u200 interval clears 50%. The checkpoints predate chunk-wide preparation. At equal updates, seed 60904 scored 49.2%. Seed 60903 completed 63 of 64 deals because one leg timed out. A diagnostic retry exposed 113 opposing permanents against v11 capacity 96. Against native-v4 both families scored 15.6–16.4% at u400.</p>
 
-<h2>The missing matchup needs the same cutoff as the played ones</h2>
+<h2>Which model differences explain the comparison?</h2>
+<p><strong>Intentional representation hypothesis.</strong> The frontier recipe pairs a GRU program encoder, matched trunk sizes and one learning-rate rule. v11 projects typed objects and joins actions to their focus. Scene projects public nodes, scores offered edges and attaches program spans to instructions. Native layouts carry summoning sickness, lands played, effective power and toughness, combat, counters and pending targets. Definition references resolve to shared printing programs. Scene uses the contextual tokens within each program as well as its representation. Both policies use typed projections and a final actor gain of 0.01. Scene normalizes its input streams and reads a count-weighted node mean, viewer and turn through its critic MLP. v11 pools object representations for its critic. These are properties of the trained families. The preparation change moves where numeric readings run and reuses the existing policy parameters.</p>
+<p><strong>On-policy controls.</strong> The GRU path has no dropout. Scene’s zero-initialized message outputs can learn on the first step, and each direction normalizes offered and committed edges separately. The stack-expansion fixture compares logits, value and gradients. The Telepathy fixture checks viewer-visible hidden-card counts. The retained SDPA path pads head widths 16 and 20 to 24. This branch changes neither the native observation layout nor belief inputs. The public API snapshot matches the checkout.</p>
+
+<h2>One critic value for the same row and weights</h2>
 <div class="lf-before-after">
   <div class="lf-before-after-pane">
     <div class="lf-before-after-label">Before</div>
-    <h3>Two dates in one admission row</h3>
-<p>The existing fixture already resumes a Scene run after scoring. The played-checkpoint assertions catch substitution of u405 for u400. The last Scene clock comes from the current run summary even for rows whose players are sealed.</p>
-<div class="lf-codeblock" data-path="experiments/tla_scene_throughput.py"><div class="lf-codeblock-header"><span class="lf-codeblock-path">experiments/tla_scene_throughput.py:602-615</span></div><div class="lf-codeblock-scroll"><table class="lf-code-table"><tbody>
-<tr class="lf-hunk"><td colspan="4">@@ -0,0 +1,666 @@</td></tr>
-<tr class="lf-add lf-code-row" data-line="602"><td class="lf-ln lf-ln-old"></td><td class="lf-ln lf-ln-new">602</td><td class="lf-sign">+</td><td>        if panel == &quot;time&quot;:</td></tr>
-<tr class="lf-add lf-code-row" data-line="603"><td class="lf-ln lf-ln-old"></td><td class="lf-ln lf-ln-new">603</td><td class="lf-sign">+</td><td>            if not schedule:</td></tr>
-<tr class="lf-add lf-code-row" data-line="604"><td class="lf-ln lf-ln-old"></td><td class="lf-ln lf-ln-new">604</td><td class="lf-sign">+</td><td>                assert not isinstance(point.opponent, Code)</td></tr>
-<tr class="lf-add lf-code-row" data-line="605"><td class="lf-ln lf-ln-old"></td><td class="lf-ln lf-ln-new">605</td><td class="lf-sign">+</td><td>                opponent = point.opponent.ref if point.opponent else None</td></tr>
-<tr class="lf-add lf-code-row" data-line="606"><td class="lf-ln lf-ln-old"></td><td class="lf-ln lf-ln-new">606</td><td class="lf-sign">+</td><td>            status = (</td></tr>
-<tr class="lf-add lf-code-row" data-line="607"><td class="lf-ln lf-ln-old"></td><td class="lf-ln lf-ln-new">607</td><td class="lf-sign">+</td><td>                &quot;Admitted&quot;</td></tr>
-<tr class="lf-add lf-code-row" data-line="608"><td class="lf-ln lf-ln-old"></td><td class="lf-ln lf-ln-new">608</td><td class="lf-sign">+</td><td>                if schedule</td></tr>
-<tr class="lf-add lf-code-row" data-line="609"><td class="lf-ln lf-ln-old"></td><td class="lf-ln lf-ln-new">609</td><td class="lf-sign">+</td><td>                else point.missing_reason or &quot;No recorded seating&quot;</td></tr>
-<tr class="lf-add lf-code-row" data-line="610"><td class="lf-ln lf-ln-old"></td><td class="lf-ln lf-ln-new">610</td><td class="lf-sign">+</td><td>            )</td></tr>
-<tr class="lf-add lf-code-row" data-line="611"><td class="lf-ln lf-ln-old"></td><td class="lf-ln lf-ln-new">611</td><td class="lf-sign">+</td><td>            admission.append(</td></tr>
-<tr class="lf-add lf-code-row" data-line="612"><td class="lf-ln lf-ln-old"></td><td class="lf-ln lf-ln-new">612</td><td class="lf-sign">+</td><td>                f&quot;| {seed} | u{update} | {checkpoint_label(opponent)} &quot;</td></tr>
-<tr class="lf-add lf-code-row" data-line="613"><td class="lf-ln lf-ln-old"></td><td class="lf-ln lf-ln-new">613</td><td class="lf-sign">+</td><td>                f&quot;| {checkpoint_label(candidate)} | {clock_label(point.last_scene_seconds)} &quot;</td></tr>
-<tr class="lf-add lf-code-row" data-line="614"><td class="lf-ln lf-ln-old"></td><td class="lf-ln lf-ln-new">614</td><td class="lf-sign">+</td><td>                f&quot;| {status} |&quot;</td></tr>
-<tr class="lf-add lf-code-row" data-line="615"><td class="lf-ln lf-ln-old"></td><td class="lf-ln lf-ln-new">615</td><td class="lf-sign">+</td><td>            )</td></tr>
+    <h3>What the learner receives today</h3>
+<p><strong>Accidental execution difference.</strong> In the isolated Blackwell eager check, eight of 16 w160l8 rows exceeded the 0.002 value bound after fused Adam. The largest difference was 0.015625. The two value paths feed the learning rule, so agreement on legal action scores alone leaves a real training discrepancy.</p>
+<div class="lf-codeblock" data-path="manabot/training/updates/targets.py"><div class="lf-codeblock-header"><span class="lf-codeblock-path">manabot/training/updates/targets.py:208-226</span></div><div class="lf-codeblock-scroll"><table class="lf-code-table"><tbody>
+<tr class="lf-code-row" data-line="208"><td class="lf-ln lf-ln-single">208</td><td>        rewards = to_device(batch.rewards, device)</td></tr>
+<tr class="lf-code-row" data-line="209"><td class="lf-ln lf-ln-single">209</td><td>        ends = to_device(batch.dones, device)</td></tr>
+<tr class="lf-code-row" data-line="210"><td class="lf-ln lf-ln-single">210</td><td>        values = to_device(batch.values, device)</td></tr>
+<tr class="lf-code-row" data-line="211"><td class="lf-ln lf-ln-single">211</td><td>        rl.require_finite(&quot;nonfinite_collection_values&quot;, values=values)</td></tr>
+<tr class="lf-code-row" data-line="212"><td class="lf-ln lf-ln-single">212</td><td>        rl.require_finite(&quot;nonfinite_rewards&quot;, rewards=rewards)</td></tr>
+<tr class="lf-code-row" data-line="213"><td class="lf-ln lf-ln-single">213</td><td>        raw = bootstrap_predictions(</td></tr>
+<tr class="lf-code-row" data-line="214"><td class="lf-ln lf-ln-single">214</td><td>            backend, learner, admitted, bootstrap_agent or learner.agent</td></tr>
+<tr class="lf-code-row" data-line="215"><td class="lf-ln lf-ln-single">215</td><td>        )</td></tr>
+<tr class="lf-code-row" data-line="216"><td class="lf-ln lf-ln-single">216</td><td>        rl.require_finite(&quot;nonfinite_bootstrap&quot;, values=raw)</td></tr>
+<tr class="lf-code-row" data-line="217"><td class="lf-ln lf-ln-single">217</td><td>        categorical = (</td></tr>
+<tr class="lf-code-row" data-line="218"><td class="lf-ln lf-ln-single">218</td><td>            isinstance(learning, DampedPolicyLearning)</td></tr>
+<tr class="lf-code-row" data-line="219"><td class="lf-ln lf-ln-single">219</td><td>            and learner.agent.config.value_kind == &quot;categorical_wdl&quot;</td></tr>
+<tr class="lf-code-row" data-line="220"><td class="lf-ln lf-ln-single">220</td><td>        )</td></tr>
+<tr class="lf-code-row" data-line="221"><td class="lf-ln lf-ln-single">221</td><td>        if raw.shape[-1] != (3 if categorical else 1):</td></tr>
+<tr class="lf-code-row" data-line="222"><td class="lf-ln lf-ln-single">222</td><td>            raise ValueError(&quot;bootstrap critic width differs from the learning rule&quot;)</td></tr>
+<tr class="lf-code-row" data-line="223"><td class="lf-ln lf-ln-single">223</td><td></td></tr>
+<tr class="lf-code-row" data-line="224"><td class="lf-ln lf-ln-single">224</td><td>        def gae(lam: float, counter: np.ndarray | None) -&gt; tuple[Array, Array]:</td></tr>
+<tr class="lf-code-row" data-line="225"><td class="lf-ln lf-ln-single">225</td><td>            return rl.transition_gae(</td></tr>
+<tr class="lf-code-row" data-line="226"><td class="lf-ln lf-ln-single">226</td><td>                rewards, values, ends, next_value, gamma, lam, cuts, counter</td></tr>
 </tbody></table></div></div>
-
   </div>
   <div class="lf-before-after-pane">
     <div class="lf-before-after-label">After</div>
-    <h3>Read admission at the recorded end of training</h3>
-<p><strong>Proposed.</strong> Reuse the four final raw checkpoint identities already recorded for this study. For the historical report, take each named run’s raw history through that checkpoint and apply the existing admission rule as of that endpoint. The tournament keeps ownership of played seats, outcomes and replays. Live scheduling can keep using the full current history.</p>
-<div class="lf-codeblock" data-path="experiments/reports/tla_scene_throughput.md"><div class="lf-codeblock-header"><span class="lf-codeblock-path">experiments/reports/tla_scene_throughput.md:184-189</span></div><div class="lf-codeblock-scroll"><table class="lf-code-table"><tbody>
-<tr class="lf-code-row" data-line="184"><td class="lf-ln lf-ln-single">184</td><td>| Run | Final raw checkpoint | Active seconds | Learner transitions | Raw SHA-256 |</td></tr>
-<tr class="lf-code-row" data-line="185"><td class="lf-ln lf-ln-single">185</td><td>| --- | ---: | ---: | ---: | --- |</td></tr>
-<tr class="lf-code-row" data-line="186"><td class="lf-ln lf-ln-single">186</td><td>| `scene@60903` | u500 | 4,102.43 | 1,296,233 | `4493bd592d9f58ba7d1bff3785103402493903033078ad8f4c37fb8aabe36b21` |</td></tr>
-<tr class="lf-code-row" data-line="187"><td class="lf-ln lf-ln-single">187</td><td>| `scene@60904` | u500 | 4,692.12 | 1,295,095 | `1d02babb89b0b1ede8c3d3ed6f7adbea3432f83f832e8005185172f8da129a9c` |</td></tr>
-<tr class="lf-code-row" data-line="188"><td class="lf-ln lf-ln-single">188</td><td>| `v11@60903` | u400 | 4,387.57 | 1,104,687 | `1075de83d16c38a851947cef700c302fc311fbe0817f302c3347c7a6a094f12a` |</td></tr>
-<tr class="lf-code-row" data-line="189"><td class="lf-ln lf-ln-single">189</td><td>| `v11@60904` | u400 | 4,555.33 | 1,120,892 | `2aa13d8208f6860d413afce0ffb8184aba1d6c89530aebf2cd31809bc072129a` |</td></tr>
+    <h3>What would establish a repair in MTG-744</h3>
+<p>Replay the same warmed collection and learner rows at fixed weights. Identify the first differing operation, change it in isolation, and show both paths meet the existing bound before and after Adam. The current fixture supplies that endpoint check. A w64l2 printing-GRU precision intervention helped on L4. A separate fixed-printing program-pool difference of 1.19e-7 disappeared by the readout, so it cannot establish the w160l8 cause.</p>
+<div class="lf-codeblock" data-path="tests/training/test_scene_self_play.py"><div class="lf-codeblock-header"><span class="lf-codeblock-path">tests/training/test_scene_self_play.py:205-215</span></div><div class="lf-codeblock-scroll"><table class="lf-code-table"><tbody>
+<tr class="lf-code-row" data-line="205"><td class="lf-ln lf-ln-single">205</td><td>            torch.testing.assert_close(sampled_logs, learner_logs, atol=atol, rtol=0)</td></tr>
+<tr class="lf-code-row" data-line="206"><td class="lf-ln lf-ln-single">206</td><td>            torch.testing.assert_close(</td></tr>
+<tr class="lf-code-row" data-line="207"><td class="lf-ln lf-ln-single">207</td><td>                sampled_values, learner_values, atol=atol, rtol=0</td></tr>
+<tr class="lf-code-row" data-line="208"><td class="lf-ln lf-ln-single">208</td><td>            )</td></tr>
+<tr class="lf-code-row" data-line="209"><td class="lf-ln lf-ln-single">209</td><td>            if step == 0:</td></tr>
+<tr class="lf-code-row" data-line="210"><td class="lf-ln lf-ln-single">210</td><td>                actions = torch.from_numpy(sampled.actions).to(device)</td></tr>
+<tr class="lf-code-row" data-line="211"><td class="lf-ln lf-ln-single">211</td><td>                loss = (</td></tr>
+<tr class="lf-code-row" data-line="212"><td class="lf-ln lf-ln-single">212</td><td>                    values.square().mean()</td></tr>
+<tr class="lf-code-row" data-line="213"><td class="lf-ln lf-ln-single">213</td><td>                    - logs[torch.arange(len(rows), device=device), actions].mean()</td></tr>
+<tr class="lf-code-row" data-line="214"><td class="lf-ln lf-ln-single">214</td><td>                )</td></tr>
+<tr class="lf-code-row" data-line="215"><td class="lf-ln lf-ln-single">215</td><td>                learner.step(loss, 1.0)</td></tr>
 </tbody></table></div></div>
-
   </div>
 </div>
 
-<p>The local two-deal fixture has a 200-second v11 anchor and a Scene run that ends at 183 seconds. Appending a 199-second raw checkpoint after sealing leaves the seat empty. In the local replay, the renderer displayed “Missing | 199.00 s | No recorded seating” where the same tournament previously showed “Missing | 183.00 s | No Scene raw milestone in the 5% window”. The distinction matters for real seed 60903: the published reason is that its last Scene checkpoint reached only 93.5% of the u400 budget.</p>
 
-<h2>What the measurements support</h2>
-<p><strong>Throughput.</strong> On the original matched L4, eager w64l2 Scene took 3.202 ms per collected row and eager v11 took 3.824 (ratio 0.837). On a separate L4, chunk-wide collection preparation fell 23–27% across six cells. Five improved total active time in both orders. For w160l8 at 64 rows the block ratios were 0.934 and 1.006. Differences in host CPU allocations prevent combining the two studies into one speedup. The frozen u500 checkpoint round-trip covered keys, architecture metadata and scores in both directions.</p>
-<p><strong>Strength.</strong> Each complete point uses 64 deck-disjoint deals, crossed over both seats and decks. At equal time, Scene scored 55.5% (50.4–60.2%) and 52.0% (46.5–57.4%) at u200, and 51.6% (46.5–56.2%) for seed 60904 at u400. These whole-deal intervals are conditional on the individual trained pairs. Against native-v4, both families scored 15.6–16.4% at u400. The one complete equal-update pair scored 49.2%. Seed 60903 had 63 complete equal-update deals. One leg timed out, then a diagnostic retry encountered 113 opposing permanents against capacity 96. Its missing equal-time partner has a separate cause. All strength checkpoints predate the preparation change and the production v11 compile default.</p>
-<p><strong>Intentional architecture differences.</strong> v11 joins typed object and action projections by focus. Scene uses public nodes, relations and instruction spans. The native layouts carry board facts including sickness, land allowance, effective characteristics, combat, counters and pending targets. Scene resolves definition references through shared printing programs. v11 uses the final catalog GRU state. Scene also uses contextual token spans. Both use typed projection layers and actor output gain 0.01. Scene normalizes its input streams, learns directed messages and pools count-weighted nodes plus viewer and turn for its critic. The v11 critic uses the object representation. The recipe matches width, heads, depth, GRU choice and learning rate by size. The different unreadable-game allowances (1% Scene, zero v11) are explicit. This is a comparison of the two policies as trained.</p>
-<p><strong>On-policy checks.</strong> The GRU recipe has no dropout. Scene separates offered and committed fan-in by direction. Zero-initialized message outputs can receive gradients on the first update. Its stack-expansion fixture checks logits, values and gradients, and its Telepathy fixture checks hidden identity. Multiplicity-aware attention pads learned heads of 16 or 20 to 24. The branch adds no observations, belief inputs or published model parameters. The public API snapshot matches.</p>
-<p><strong>Accidental execution difference.</strong> Collection caches detached printing vectors for its scope. Learning encodes them with gradients. The original RunPod L4 passed the small-model gate, but a later Colab L4 ordinary check differed by 0.00390625 before Adam at both widths. On Blackwell, the w160l8 eager critic differed by 0.015625 after Adam in eight of 16 rows. Collected values feed GAE at <code>manabot/training/updates/targets.py:224</code>. A small legal log-probability error cannot certify the values. Fixing printing-GRU precision helped the small model. An internal program-pool difference of 1.19e-7 produced identical final values in the captured fixed-printing run. Neither observation establishes a repair for w160l8. The isolated compiled w160l8 gradient also exceeded tolerance. The rejected compile, recurrence and attention trials provide no six-cell timing comparison.</p>
-
-<h2>Findings and questions</h2>
+<h2>Findings and question</h2>
 <ol>
-<li><strong>Fix here — freeze the training cutoff used by the admission table.</strong> At <code>experiments/tla_scene_throughput.py:520</code> and line 613, use the recorded terminal checkpoints when rendering the sealed study. Extend the resumed-checkpoint fixture to compare the complete admission section before and after a previously missing partner becomes eligible. Preserve the archived table bytes and the latest-delivery endpoint. A second tournament format would duplicate information the study already retained.</li>
-<li><strong>Separate outcome — MTG-744 owns eager BF16 critic parity.</strong> Keep the chunk-wide preparer. The follow-up needs a reproduced same-row, same-weight critic failure and a paired intervention that removes it before and after Adam. A new strength cohort or looser tolerance would leave that numerical question unanswered.</li>
+<li><strong>Resolved here · historical admission.</strong> The live schedule and historical report now share one admission rule with an explicit history cutoff. The resumed-checkpoint regression at <code>tests/eval/test_tla_scene_throughput.py:423</code> exercises both readings. A second stored admission format would duplicate the retained training history.</li>
+<li><strong>Separate outcome · MTG-744.</strong> Retain the measured chunk-wide preparer and the qualified w64l2 parity claim. The w160l8 eager critic discrepancy above remains open. Compile, recurrence and attention candidates stopped at their numerical gates. Their warm six-workload rates and compile break-even remain unmeasured.</li>
 </ol>
-<div data-question="q1" data-label="1. Historical admission"><p>1. Should the sealed report reproduce the reason for every missing opponent after training resumes? Recommend pinning its training endpoints and asserting the whole admission table remains identical.</p><textarea></textarea></div>
-<p><strong>Scope note.</strong> A comparison against production compiled v11 would need fresh matched training clocks and raw checkpoints. The current work supplies an eager comparison.</p>
+<div data-question="q1" data-label="1. Future baseline"><p>1. Would a decision about the current production v11 default justify a separate comparison? It would require matched training clocks and raw checkpoints for compiled v11. The published scores answer the eager comparison.</p><textarea></textarea></div>
 </main>
-<script type="application/json" id="lf-page">{"work":{"kind":"task","issue":"MTG-697"},"directory":"/Users/jack/src/manabot.mtg-697-optimize-scene-l4","base":"5f44ebdc48","head":"38d9803430","path":"scratch/concept-review.html","build_id":"fd14ed8401f44ccd","protocol":{"revision":15,"min_revision":10}}</script>
+<script type="application/json" id="lf-page">{"work":{"kind":"task","issue":"MTG-697"},"directory":"/Users/jack/src/manabot.mtg-697-optimize-scene-l4","base":"aed6729703","head":"a23f510afc","path":"scratch/concept-review.html","build_id":"d717bbc210d7dcff","protocol":{"revision":15,"min_revision":10}}</script>
 <script>
 (function () {
   "use strict";
