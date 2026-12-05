@@ -11,8 +11,8 @@ Absorbs child Tasks `MTG-359`, `MTG-354`, and `MTG-387` as one contract: once a 
 - **Demo (concrete headless acceptance check):**
   ```bash
   CARGO_BUILD_JOBS=2 cargo test --manifest-path managym/Cargo.toml -p managym-engine --lib \
-    'sacrificed_food|departed_copy_with_exception|heuristic_sweep_focus' && \
-  CARGO_BUILD_JOBS=2 cargo test --manifest-path managym/Cargo.toml -p managym-cards-tla \
+    -- --test-threads=2 pending_ability_focus departed_copy_with_exception heuristic_builtin_steps_retain_live_event_parity && \
+  CARGO_BUILD_JOBS=2 cargo test --manifest-path managym/Cargo.toml -p managym-cards --test tla \
     boiling_rock_rioter_departed_graveyard_target
   ```
   Each directed witness passes in debug with `debug_assert!` active: (a) a sacrificed Food token’s resolving `ChooseMode` focuses its live stack ability row (resolving to a valid index in v11 `action_focus`, never `-1`), and the Elemental heuristic-play sweep records zero unmatched focus IDs; (b) Gray Ogre copies with and without `AddSubtypes(["Lesson"])` produce distinct `ObjectLki` and `deterministic_hash()` values, keep `source_face` / predicate / `object_mana_value` fidelity after re-entry, and preserve pre-batch copy facts in simultaneous sweeps; and (c) two Boiling Rock Rioter activations targeting the same graveyard card observe cleanly across `Observation`, v11, and Scene after the top activation exiles the target, then fizzle the second under CR 608.2b.
@@ -65,12 +65,7 @@ Absorbs child Tasks `MTG-359`, `MTG-354`, and `MTG-387` as one contract: once a 
 
 ## Passes
 
-1. **Pass 1 — Visible focus for pending abilities and departed/hidden/entry sources (`MTG-359`):**
-   - Implement `Game::resolving_abilities()` (`managym/src/flow/decision.rs`) and move Scene's `link_resolving_ability` onto it; implement `visible_focus_id` and `decision_source_focus` in `managym/src/flow/identity.rs`, viewer always `decision_controller(decision.player())`.
-   - Route `suspended_decision_action_space` (`managym/src/flow/decision.rs`) and `Observation::action_focus` (`managym/src/agent/observation.rs`) — including entry-choice and `pending_choice` paths — through the shared helpers.
-   - Add directed tests in `managym/src/agent/observation_encoder.rs` (or `managym/src/agent/observation.rs`): sacrificed Food token resolving `ChooseMode` (both `OrderReplacement` on life gain and `Decision::Modal` from a sacrificed Food/token source) whose space focus is the live stack ability row (each `OrderReplacement` option keeps its own candidate source or empty focus), a decision controlled by the opponent (`player_controls`) whose focus is judged from the controller's seat, departed manifest, source moved to hidden zone, off-stack sacrificed mana ability (empty focus), and token entrant (`EnterAsCopy`/`ChooseEntryValue`).
-   - Add an Elemental heuristic-play sweep test asserting zero unmatched `action.focus` or `action_space.focus` IDs across `object_coordinates`.
-   - Verify existing `observation`, `observation_encoder`, `heuristic`, `scene`, `snapshot`, and `semantic_conformance_tests` suites remain green with zero unintended digest drift.
+1. **Pass 1 complete (`54652bccee`, MTG-359).** Chooser-visible focus, shared stack fallback, and debug witnesses for Food, player control, hidden and departed sources, unplaced entrants, and Elemental heuristic play. Public IDs can outlive exact appearances, so test visibility of the source before looking up its ID (receipt in `questions.md`).
 
 2. **Pass 2 — Departed-source LKI hardening, pre-batch copy capture, and `MTG-354` witnesses:**
    - Add `snapshot_departing_permanent` in `managym/src/flow/identity.rs`, wire `proposed_event.rs:1515` and `state_edit.rs:699`, and drop the duplicate mid-batch `retain_copiable_values` write in `zones.rs:1660`.
@@ -81,7 +76,7 @@ Absorbs child Tasks `MTG-359`, `MTG-354`, and `MTG-387` as one contract: once a 
 
 3. **Pass 3 — Departed graveyard target witness (`MTG-387`) & cross-suite verification:**
    - Add the directed Boiling Rock Rioter test in `managym/cards/tests/cards/tla.rs` (two activations targeting the same graveyard card; top resolves and exiles it; `Observation::for_player` for both seats, v11 encoding, and Scene projection omit the departed target without panicking; second activation fizzles under CR 608.2b).
-   - Run debug Rust checks (`managym-engine`, `managym-cards-tla`, `rules`, `match_state_hash_tests`, `semantic_conformance_tests`), `cargo fmt --manifest-path managym/Cargo.toml --all -- --check`, rebuild extension if Python tests are exercised, and run `uv run python scripts/public_api.py check` + `uv run python -m pytest tests/env/test_observation.py`.
+   - Run affected debug Rust checks (`managym-engine` lib, `managym-cards --test tla`, and focused `rules_tests`, `match_state_hash_tests`, `semantic_conformance_tests`), `cargo fmt --manifest-path managym/Cargo.toml --all -- --check`, rebuild extension if Python tests are exercised, and run `uv run python scripts/public_api.py check` + `uv run python -m pytest tests/env/test_observation.py`.
    - Compare `bench_search` and `bench_steps` digests with `managym/perf/baseline.json`. A departed-source focus is part of the action space the state digest covers; if a digest moves, confirm the moved step is a departed-source decision and adopt it with `scripts/engine_budget.py record --reason`.
 
 ## Docs
