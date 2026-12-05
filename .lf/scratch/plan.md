@@ -287,4 +287,8 @@ The run step launches both MEDIUM seeds within the aggregate USD 12 limit,
 then scores the completed pairs on mini-r2 and verifies all scheduled
 outcomes. Neither Colab quote rented a machine. The launcher 0.5.3 here
 required an explicit source for the quote, scoped to the experiment.
-Production scoring and the export decision are pending.
+Etude admitted both seeds at `68f6cc57a634b62614b0996185b5650548e8f5ae`.
+Colab refused G4 and L4 allocation. The shared Etude scheduler retains both
+run IDs in the L4 queue. Resume from those IDs in the report. When an update-800
+pair arrives, run Etude evaluation on mini-r2 and check all 6,144 games across
+both seeds before publication. Production scoring and the export decision are pending.

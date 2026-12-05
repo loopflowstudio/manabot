@@ -28,3 +28,5 @@ The two MEDIUM jobs have USD 6 per seed. Use `colab-g4-s8` if available, with `c
 | --- | --- |
 | 40901 | `tla_ema_warmup/w384l8@40901` |
 | 40902 | `tla_ema_warmup/w384l8@40902` |
+
+2026-12-05 02:22 UTC. Colab refused queued L4 allocations at 02:20 and 02:22, citing active sessions or capacity. Etude confirmed neither acquired a machine and kept both run IDs queued. Neither worker started. The USD 12.00 shown by `etude limits` is the experiment commitment. Final run costs, numerical health and both update-800 checkpoint pairs are pending. Coverage is 0 of 6,144 scheduled games.
