@@ -273,7 +273,7 @@
   const status = $derived(!index ? ''
     : replayStore.busy ? 'Reading saved recording…'
       : index.record_stop?.status === 'diverged' ? `Stopped at decision ${index.record_stop.index} · saved recording only`
-        : index.status === 'completed' ? `Finished · ${index.winner === null ? 'Draw' : `${saidOf(index.winner)} wins`}`
+        : index.status === 'completed' ? `Finished · ${index.winner === null ? 'Draw' : saidOf(index.winner) === 'You' ? 'You win' : `${saidOf(index.winner)} wins`}`
           : index.status === 'active' ? index.watch ? atLiveEdge ? 'Waiting at the live edge' : 'Live Watch · reading saved recording' : 'In progress · the moves so far'
             : 'Stopped · saved recording only');
   const sourceLabel = $derived(index?.source_kind === 'play' ? 'Recorded Play game' : index?.source_kind === 'training' ? 'Training game'
