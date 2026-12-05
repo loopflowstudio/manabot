@@ -1,4 +1,4 @@
-at: 21e6fbdae47f8b10ad7ed85ccaf720e87344ca9f
+at: e87ec9acafffa1d04df41180b0cbd54258d192fa
 first:
   - path: .lf/scratch/plan.md
     why: Rule, scope, verification, and deferred browser work
@@ -31,3 +31,5 @@ hide:
     why: Compiled duplicate of the review page
   - path: .lf/scratch/qa.html
     why: Compiled duplicate of the QA page
+  - path: .lf/scratch/ship-review.html
+    why: Compiled duplicate of the ship-review page
