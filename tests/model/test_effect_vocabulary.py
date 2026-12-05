@@ -9,28 +9,33 @@ from dataclasses import replace
 import numpy as np
 import pytest
 
+from manabot.backends.torch.policy import ActorCritic
 from manabot.backends.torch.semantic_cards import SemanticCardEncoder
 from manabot.env.observation import (
     FACT_CONTINUATION_PROGRAM,
     ObservationSpace,
 )
 from manabot.env.shared_effects import DETAIL_KIND_NAMES
-from manabot.infra.config import ObservationConfig
+from manabot.infra.config import ModelConfig, ObservationConfig
 from manabot.policy.admission import Spec
 from manabot.policy.prepare import (
     RecordNamespace,
     record_key,
 )
 from manabot.policy.spans import batch_layout
+from manabot.verify.text_observation import reset_to_first_main
 import managym
 from tests.model.prepared_routes import admit_record_rows, record_spec
 
-# Incident keys from diagnostic run 13bb90d47e30, not a second effect inventory.
+# Incident keys from diagnostic run 13bb90d47e30.
 _KOH_KEYS: list[tuple[int, int]] = [
     (1, 0x31DDFF0E),
     (2, 0x3DECD349),
     (3, 0x193062FF),
 ]
+
+# Closing structure and variant emitted when By Invitation Only retains its number.
+_ENTRY_NUMBER_KEYS = {(1, 0x6317E6A4), (3, 0x08C00736)}
 
 
 @pytest.fixture(scope="module")
@@ -85,6 +90,56 @@ def _admit_program(spec: Spec, pairs: list[tuple[int, int]]) -> None:
 
 def test_facts_admit_printed_and_registered_program_tokens(spec: Spec) -> None:
     _admit_program(spec, sorted(_program_token_pairs()))
+
+
+def test_by_invitation_only_prepares_the_suspended_sacrifice() -> None:
+    spell = "By Invitation Only"
+    creatures = ("Gray Ogre", "Hill Giant", "Youthful Knight")
+    deck = {"Plains": 32, spell: 2, **dict.fromkeys(creatures, 2)}
+    setup = managym.GameSetup(
+        [managym.PlayerConfig(seat, deck) for seat in ("a", "b")],
+        mana_payment=("auto", "auto"),
+    )
+    env = managym.Env(seed=17)
+    actor = reset_to_first_main(env, setup)
+    env.scenario_clear_hand(actor)
+    env.scenario_force_card_in_hand(actor, spell)
+    for _ in range(5):
+        env.scenario_force_battlefield(actor, "Plains")
+    for creature in creatures:
+        env.scenario_force_battlefield(actor, creature)
+    ready = env.scenario_refresh()
+    (cast,) = [
+        index
+        for index, action in enumerate(ready.action_space.actions)
+        if action.action_type == managym.ActionEnum.PRIORITY_CAST_SPELL
+    ]
+    choose_number, *_ = env.step(cast)
+    assert choose_number.action_space.action_space_type == managym.ActionSpaceEnum.MODAL
+    assert len(choose_number.action_space.actions) == 14
+    (choose_two,) = [
+        index
+        for index, action in enumerate(choose_number.action_space.actions)
+        if action.mode_index == 2
+    ]
+    sacrifice, *_ = env.step(choose_two)
+    assert len(sacrifice.action_space.actions) == 3
+
+    assert _ENTRY_NUMBER_KEYS <= {
+        (kind, value) for kind, _, value in managym.runtime_tokens()
+    }
+    space = ObservationSpace()
+    batch = managym.encode_observation_batch([env], space.layout)
+    facts = np.frombuffer(
+        batch.tables()["facts"][2],
+        dtype=batch_layout(space.layout).records["facts"].dtype,
+    )
+    program = facts[facts["kind"] == FACT_CONTINUATION_PROGRAM]
+    assert _ENTRY_NUMBER_KEYS <= set(
+        zip(program["value"], program["detail"], strict=True)
+    )
+    policy = ActorCritic(space, ModelConfig(world="world", hidden_dim=8))
+    policy.prepare(batch)
 
 
 @pytest.mark.parametrize(

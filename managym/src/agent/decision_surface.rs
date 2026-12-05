@@ -17,7 +17,7 @@ use crate::{
     agent::action::{Action, ActionSpaceKind},
     cards::content_pack::default_content_pack,
     experience::StackRenderId,
-    flow::{cast_permission::PlayRoute, game::Game, play::CastAuthority},
+    flow::{cast_permission::PlayRoute, game::Game},
     state::{
         card::SpellProfile,
         game_object::{ObjectId, PermanentId, PlayerId, PublicId, Target},
@@ -1428,15 +1428,9 @@ impl Game {
         {
             return None;
         }
-        let cast = self.cast_choices(
-            player,
-            object,
-            profile,
-            CastAuthority::Priority(
-                self.selected_play_route(player, object, profile, route)
-                    .ok()?,
-            ),
-        )?;
+        let cast = self
+            .selected_priority_cast(player, object, profile, route)
+            .ok()?;
         if self.cast_needs_x_announcement(object, cast) {
             return None;
         }

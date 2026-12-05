@@ -1,6 +1,6 @@
 """Censored rollout diagnostics of the player's advantage selection.
 
-Each source applies the backend's magnitude filter to its eligible rows.
+Each source applies the magnitude filter to its eligible rows.
 Host diagnostics group the result by source, action type, terminal distance and
 the timing of passes with a castable spell.
 
@@ -9,21 +9,24 @@ Unfinished tails are unknown, never labeled distant or terminal. Residuals are
 lambda-target minus collection prediction, not independent ground-truth error.
 """
 
+from __future__ import annotations
+
 from dataclasses import dataclass
 from typing import Literal, NotRequired, TypedDict
 
 import numpy as np
 from numpy.typing import ArrayLike
+from torch import Tensor
 
+from manabot.backends.torch import arrays, rl
 from manabot.policy.cast_timing import (
     CAST_TIMING_BUCKETS,
     CastTimingBucket,
     sampled_pass_timing,
 )
-from manabot.policy.returns import magnitude_quantile, quantile, terminal_distances
+from manabot.policy.returns import TrajectoryBoundaries, magnitude_quantile, quantile
 from manabot.policy.spans import ObservationSelection
 from manabot.training.rollout.adaptive import AdaptiveDiagnostics
-from manabot.training.updates.backend import Array, Device, UpdateBackend
 from manabot.training.updates.health import NumericalHealth
 
 _QUARTILES = (0.0, 0.25, 0.5, 0.75, 1.0)
@@ -54,9 +57,7 @@ class SourceSelection:
 
 
 def select_sources(
-    backend: UpdateBackend,
-    device: Device,
-    advantages: Array,
+    advantages: Tensor,
     eligible: np.ndarray,
     sources: np.ndarray | None,
     kind: Literal["top_count", "quantile"],
@@ -88,14 +89,12 @@ def select_sources(
             values = (
                 flat
                 if len(group) == eligible.size
-                else flat[backend.arrays.from_numpy(group, device)]
+                else flat[arrays.from_numpy(group, flat.device)]
             )
-            indexes, empirical = backend.rl.selected_magnitudes(
-                values, kind, fraction, minimum
-            )
+            indexes, empirical = rl.selected_magnitudes(values, kind, fraction, minimum)
             if types is None:
                 cutoff = empirical
-            kept = group[backend.arrays.to_numpy(indexes)]
+            kept = group[arrays.to_numpy(indexes)]
             retained += len(kept)
             parts.append(kept)
         summaries.append(
@@ -114,7 +113,7 @@ def select_sources(
         order = np.sort(np.concatenate(parts))
         if types is None and kind == "top_count":
             order = order[
-                np.argsort(-np.abs(backend.arrays.to_numpy(flat)[order]), kind="stable")
+                np.argsort(-np.abs(arrays.to_numpy(flat)[order]), kind="stable")
             ]
     return order, tuple(summaries)
 
@@ -134,13 +133,12 @@ def selection_diagnostics(
     advantages: ArrayLike,
     residuals: ArrayLike,
     selected: ArrayLike,
-    ends: ArrayLike,
+    boundaries: TrajectoryBoundaries,
     action_types: ArrayLike,
-    segment_ends: np.ndarray | None = None,
 ) -> list[SelectionGroup]:
     """Raw/retained signed quartiles and residual magnitudes per type/distance.
 
-    Every argument is [T,E] host rows. Fixed descriptive bins are not a
+    Every argument follows [T,E] host rows. Fixed descriptive bins are not a
     scientific short/long horizon definition. Cross-stratification permits
     comparisons within distance and action type; selection-correlated
     residuals alone cannot establish critic error causality.
@@ -149,7 +147,7 @@ def selection_diagnostics(
     residuals = np.asarray(residuals, np.float32)
     selected = np.asarray(selected, bool)
     action_types = np.asarray(action_types)
-    distances = terminal_distances(np.asarray(ends, bool), segment_ends)
+    distances = boundaries.terminal_distances()
     result: list[SelectionGroup] = []
     bins = {
         "terminal": distances == 0,

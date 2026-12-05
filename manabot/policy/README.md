@@ -19,7 +19,7 @@ Every backend's forward reads a `Prepared` batch produced from a native
 `managym.ObservationBatch` or an `ObservationSelection` (with optional
 `RetainedMemory`). Belief-enabled policies pass explicit
 `belief=belief_view.rows()` alongside `obs_batch`. With bucketed shapes, Torch
-and MLX read exact per-axis counts from the batch's CSR offsets before
+reads exact per-axis counts from the batch's CSR offsets before
 admission. Host preparation uses those extents to translate object joins and
 restore the full action width.
 
@@ -34,12 +34,12 @@ restore the full action width.
 - `buckets.py` sizes variable axes from CSR offsets. `object_map` translates
   joins into the trimmed object table.
 - `prepare.py` admits and prepares packed game rows in one Rust call without
-  holding the GIL. Rust writes four contiguous slabs (`float32`, `int64`,
-  `int32`, and `bool`) and `Prepared` exposes NumPy views over them. Torch
+  holding the GIL. Rust writes three contiguous slabs (`float32`, `int64`,
+  and `bool`) and `Prepared` exposes NumPy views over them. Torch
   copies each occupied slab once and rebuilds the views on the device.
   Python-owned catalog programs, decision-memory features and belief rows
   use one additional grouped copy per occupied dtype. Definition selection
-  and MLX's compact-attention metadata stay outside the transfer slabs.
+  stays outside the transfer slabs.
   Each native float view starts at a 64-byte boundary, with padding included
   in the float slab's transfer size. Torch CPU shares the writable slab views
   and copies misaligned external float arrays into aligned storage during
@@ -66,18 +66,21 @@ restore the full action width.
   batch.attention_columns  # sorted column indices of power-of-two length (>= 8), or None if dense
   ```
 
-  - `attention: AttentionLayout`: `"padded"` (default, full object table),
-    `"used_columns"` (columns valid in at least one row; Torch CPU and MLX
-    inference), `"bucketed_columns"` (used columns padded with empty columns
+  - `attention: AttentionLayout`: `"padded"` (default, full object table; also
+    used by MLX Metal evaluation),
+    `"used_columns"` (columns valid in at least one row; Torch CPU inference
+    and direct MLX policy preparation with `inference=True`),
+    `"bucketed_columns"` (used columns padded with empty columns
     via `buckets.bucket` to a power of two; Torch MPS inference),
-    `"packed_groups"` (rows sorted by live count in `packed_attention`, falling
-    back to `used_columns`), or `"live_tokens"` (flat `live_index` /
-    `live_offsets`, plus MLX's `compact_attention`). When `belief` is present,
+    or `"live_tokens"` (flat `live_index` / `live_offsets` for Torch CUDA).
+    When `belief` is present,
     all attention-compaction modes include belief rows and the belief global
     token.
-  - `facts: FactLayout`: `"padded"` (default), `"used_columns"` (columns valid
-    in at least one row for unbucketed CPU and MLX inference), `"live_rows"`
-    (live fact rows for MLX learner compaction), or `"bucketed_live_rows"`
+  - `facts: FactLayout`: `"padded"` (default; also used by MLX Metal
+    evaluation), `"used_columns"` (columns valid
+    in at least one row for unbucketed Torch CPU inference and direct MLX
+    policy preparation with `inference=True`), or
+    `"bucketed_live_rows"`
     (live facts padded to a power of two of at least 64 for Torch MPS).
 
   Unknown layouts raise `ValueError`. See [inference column compaction](../../docs/observation-and-model.md#inference-column-compaction).
@@ -116,14 +119,46 @@ restore the full action width.
   refuses files that are not containers (`NotAContainer`); `read_metadata`
   reads only the header. `UnsupportedPolicy` is what a backend raises for a
   configuration it does not implement.
-- `returns.py` holds the returns and advantage-selection recursions over host
-  NumPy rows (`transition_gae`, `selection_mask`, `quantile`,
-  `terminal_distances`). The update diagnostics read them and every backend's
-  `transition_gae` wraps them; torch's device-side selection matches them bit
-  for bit.
+- `returns.py` holds `TrajectoryBoundaries`, the return estimators
+  (`transition_gae`, `categorical_lambda_returns`) and advantage-selection
+  helpers (`selection_mask`, `quantile`) over host NumPy `[T, E]` rows.
+
+  ```python
+  import numpy as np
+  from manabot.policy.returns import TrajectoryBoundaries, transition_gae
+
+  # One packed column: a two-row win followed by a one-row horizon cut.
+  boundaries = TrajectoryBoundaries(
+      terminals=np.array([[False], [True], [False]]),
+      bootstrap_indexes=np.array([[-1], [-1], [0]]),
+  )
+  rewards = np.array([[0.0], [1.0], [0.0]], np.float32)
+  values = np.array([[0.125], [0.5], [0.25]], np.float32)
+  next_value = np.array([0.5], np.float32)
+
+  advantages, returns = transition_gae(
+      rewards, values, boundaries, next_value, gamma=1.0, lam=0.5
+  )
+  # advantages: [[0.625], [0.5], [0.25]], returns: [[0.75], [1.0], [0.5]]
+  # boundaries.terminal_distances(): [[1], [0], [-1]]
+  # boundaries.bootstrapped_tail_fraction: 0.5
+  ```
+
+  Each trajectory ends at a terminal reward or at a cut. At a cut,
+  `bootstrap_indexes` identifies the frozen observation of the same viewer.
+  It is `-1` elsewhere. For column-wise rollouts, `of_columns(terminals)`
+  assigns each open column its own bootstrap index. Both estimators accept a
+  `counter` from `credit_clock.clock_counter` to decay the trace on another clock.
+
+  For a collected rollout, `trajectory_boundaries(batch)` in
+  `manabot.training.rollout.collection` resolves endpoints in decision order.
+  The learner shares `BatchTargets.boundaries` across estimators, snapshot
+  sibling credit and diagnostics. Each categorical endpoint holds its one-hot
+  outcome or exact frozen distribution. A batch containing only completed
+  trajectories skips the bootstrap critic forward pass.
 - `protocol.py` defines host policy inference, checkpoint readers and loaders,
-  and one captured minibatch's constants and
-  coefficients (`Targets`, `Settings`). Values are `[B]`.
+  and backend contracts (`Backend`, `BackendPolicy`, `PolicyLoader`,
+  `CheckpointReader`, `SimulationBackend`, `SeededPolicyLoader`). Values are `[B]`.
 
 Two type aliases name the host inputs and parameter mappings that cross this
 boundary: `PolicyObservation` (`manabot.policy.spans`, a native

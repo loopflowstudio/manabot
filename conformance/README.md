@@ -3,7 +3,8 @@
 Current-world (w17) corpora with executable consumers:
 
 - `semantic-kernel-w17-v6/` — seeded cases (`manifest.json`) whose regenerated
-  traces must match the per-case `trace_sha256` in `evidence-fra-special-guests-hob-batch-1-vow-commons.json`.
+  traces must match the per-case `trace_sha256` in
+  `evidence-hob-3-4-skip-empty-combat.json`.
   Property and Phase-matrix checks run alongside them
   (`managym/tests/semantic_conformance_tests.rs`, CI fuzzing).
   A drifted case is written to `target/semantic-conformance/semantic-kernel-w17-v6/`;
@@ -16,13 +17,48 @@ Current-world (w17) corpora with executable consumers:
   automatic payment at source-only decisions; directed payment tests cover manual taps.
 - `authored-match-parity-w17-v2/` — Academy live/headless replay parity
   (`scripts/verify-authored-match-parity`).
-- `public-commitment-parity-w17-v2/` — Academy public-commitment parity
-  (`scripts/verify-public-commitment-parity`).
+- `public-commitment-parity-w17-v2/` — retained Academy public-commitment
+  evidence (`scripts/verify-public-commitment-parity` at its recording revision).
 
-The active `fra-special-guests-hob-batch-1-vow-commons` receipts bind the first Hobbit
-batch, the eight additional FRA Special Guests and the Crimson Vow commons,
-slow lands and reprints in one catalog. The preceding catalog receipts retain
-their original evidence.
+The active `hob-3-4-skip-empty-combat` receipts cover both Hobbit batches and
+CR 508.8. All 14 semantic cases retain their command counts (2,810 total)
+and outcomes from `hob-4-adventures-skip-empty-combat`. The authored Academy
+match retains its 174 Commands, offers, viewer presentation events and winner.
+Live, headless and persisted replay agree across 1,050 viewer comparisons.
+
+The `hob-4-adventures` receipts bind the catalog with 32 additional Hobbit
+cards. All 14 semantic traces retain their command counts (2,810 total) and
+outcomes, with new trace and terminal state digests. The authored Academy
+match retains its 174 commands, offers, presentation events and winner.
+Its semantic events use the current catalog's definition IDs.
+
+The `hob-4-adventures-skip-empty-combat` receipts capture CR 508.8 on the
+expanded catalog. The authored Academy match preserves its 174 commands,
+chosen offers, presentation events and terminal board. The live, headless
+and persisted replay surfaces agree.
+
+The `hob-2-play-permissions` receipts cover the second Hobbit batch
+(amass, recruit, draw replacements and replacement-triggered reflexive
+abilities) and the shared play permission and hand size programs.
+Match-state hash version 42 encodes the shared terms, exact permission
+routes and announced stack departure. The `play-permissions` and
+`fra-special-guests-hob-batch-1-vow-commons` receipts retain their original
+catalog evidence.
+
+The `hob-2-play-permissions-ability-resolution` semantic receipt records
+abilities on the stack during suspended resolution. Eleven of its 14 trace
+digests differ from `hob-2-play-permissions`. Command counts, outcomes and
+terminal state hashes match for every case.
+
+The authored Academy authority and parity receipts for `hob-2-play-permissions`
+also capture stack residency. Rules state changes at four suspended choices
+(revisions 53, 66, 71 and 90). The program inventory adds Water Tribe
+Rallier's activation at revision 66 and Compassionate Healer's trigger at
+revision 71. Decision-memory records 23, 27, 32 and 39 retain the resolving
+ability's source, changing viewer 0's live digests from revision 53 through
+the terminal checkpoint. The 174 Commands, offers, events and terminal rules
+witness match the original recording.
+
 Match-state hash version 41 covers day or night and the completed turn's
 active seat, casts and player histories, including combat damage dealt to
 players and +1/+1 counters put on creatures. The `fra-rules-examples-vow-combined`,

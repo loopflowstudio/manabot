@@ -67,7 +67,7 @@ fn flashfreeze() -> CardDefinition {
                     colors_any: vec![Color::Red, Color::Green],
                     ..Default::default()
                 })),
-                exile: false,
+                exile_if: None,
             }],
             text_box: "Counter target red or green spell.".into(),
             ..Default::default()

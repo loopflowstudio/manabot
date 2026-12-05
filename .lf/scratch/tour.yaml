@@ -1,35 +1,67 @@
-at: 714ea51ad464f5524923c0a62bdfe590a97541e3
+at: fbccf1956f68721dc54b02ebc16246734b265b56
 first:
-  - path: managym/cards/tests/cards/README.md
-    why: Audit commands, sample reports and release upkeep
-  - path: .lf/wave/coverage/targets.tsv
-    why: Delivery order for sets, cubes and Arena
-  - path: scripts/cards/limited_sheets.py
-    why: Shared printing selectors for each Limited sheet
-  - path: scripts/cards/coverage_records.py
-    why: Read membership and judgment, refresh lists from printings
-  - path: scripts/cards/coverage.py
-    why: Join admission, test evidence, defects and delivery ownership
-  - path: scripts/cards/refresh_printings.py
-    why: Apply sheet selectors to the engine's booster index
-  - path: tests/infra/test_card_coverage_audit.py
-    why: Release scopes, filtered defects and frozen cube parity
-  - path: .lf/skills/card-batch.md
-    why: Plan cohorts from missing cards
-  - path: .lf/skills/card-implement.md
-    why: Retire review obligations once tested
-  - path: .github/ci/select-tests.sh
-    why: Route coverage scripts and records to offline tests
-  - path: tests/infra/test_ci_selection.py
-    why: Verify CI job selection for coverage paths
-  - path: docs/deck-building.md
-    why: Link booster-sheet pairings to shared selectors
-  - path: .lf/wave/coverage/research/standard-2026-11/README.md
-    why: Mark November set ledgers as frozen history
-  - path: .lf/qa/card-coverage.md
-    why: QA runbook for live reports and scratch refreshes
-  - path: .lf/wave/coverage/review.jsonl
-    why: Card judgments retained by Oracle identity
+  - path: scratch/plan.md
+    why: Scope, payment examples and handoff checks
+  - path: managym/README.md
+    why: When mana sources share a payment offer
+  - path: managym/cards/src/hob.rs
+    why: The 48 cards that use these rules
+  - path: managym/state/src/card.rs
+    why: Attack taxes, equip pricing and entry choices
+  - path: managym/state/src/ability.rs
+    why: Which trigger modes read the spell’s mana sources
+  - path: managym/state/src/stack_object.rs
+    why: The payment receipt a departed spell retains
+  - path: managym/state/src/predicate.rs
+    why: Namesake and chosen-parity predicates
+  - path: managym/src/flow/mana.rs
+    why: How taps and sacrifices reserve and consume permanents
+  - path: managym/src/flow/mana/coupled.rs
+    why: Try each distinct payment and fund the remaining fee
+  - path: managym/src/flow/interchangeable.rs
+    why: Which triggers can distinguish departed mana sources
+  - path: managym/src/flow/enduring_story.rs
+    why: When a controller earns an enduring story
+  - path: managym/src/flow/statics.rs
+    why: Read equip costs and namesakes from the layered board
+  - path: managym/src/flow/combat_actions.rs
+    why: Price attackers and keep remaining declarations payable
+  - path: managym/src/flow/tick.rs
+  - path: managym/src/flow/payment.rs
+  - path: managym/src/flow/play.rs
+    why: Which activation targets leave a payable cost
+  - path: managym/src/flow/event.rs
+  - path: managym/src/flow/triggers.rs
+    why: Match activations, simultaneous deaths and counter placements
+  - path: docs/observation-and-model.md
+    why: How policies see public choices and history
+  - path: managym/src/agent/observation_layout.rs
+  - path: managym/src/agent/observation_encoder.rs
+  - path: managym/src/python/observation_batch/archive.rs
+    why: Read archives from earlier observation layouts
+  - path: managym/src/flow/mana/tests/manual_payment.rs
+    why: Reject stale selections and reserved sacrifices
+  - path: managym/src/flow/mana/tests/manual_payment/coupled_boards.rs
+    why: Preserve green for the enclosing payment
+  - path: managym/cards/tests/cards/stx.rs
+    why: Ward counters the original and preserves the copy
+  - path: managym/cards/tests/cards/hob.rs
+    why: Card behavior and cross-card interactions
+  - path: managym/cards/tests/cards/observability.rs
+  - path: managym/examples/bench_states/hob_history.rs
+    why: Reproduce the six measured HOB positions
 hide:
-  - path: .lf/wave/coverage/targets/
-    why: Generated memberships checked against the December snapshot
+  - path: conformance/semantic-kernel-w17-v6/evidence-hob-3-4-skip-empty-combat.json
+    why: Regenerated trace digests
+  - path: conformance/authored-match-w17-v2/
+    why: Regenerated authored-match receipts
+  - path: conformance/authored-match-parity-w17-v2/
+    why: Regenerated parity receipts
+  - path: managym/academy/fixtures/
+    why: Regenerated opening digests and catalog IDs
+  - path: managym/tests/fixtures/scryfall_cards.json
+    why: Scryfall reference rows
+  - path: protocol/
+    why: Generated schema rows for turn history
+  - path: tests/public_api.json
+    why: Generated public API snapshot

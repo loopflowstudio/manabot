@@ -214,9 +214,11 @@ fn mimic_vat() -> CardDefinition {
     let text_box = "Imprint — Whenever a nontoken creature dies, you may exile that card. If you do, return each other card exiled with this artifact to its owner's graveyard.\n{3}, {T}: Create a token that's a copy of a card exiled with this artifact. It gains haste. Exile it at the beginning of the next end step.";
     let nontoken_creature = CardPredicate::creature().and_not(CardPredicate::token());
     let imprint = Ability::Triggered {
-        condition: TriggerCondition::Dies {
-            subject: TriggerSubject::matching(Actor::AnyPlayer, nontoken_creature, false),
-        },
+        condition: TriggerCondition::dies(TriggerSubject::matching(
+            Actor::AnyPlayer,
+            nontoken_creature,
+            false,
+        )),
         intervening_if: None,
         effects: vec![
             Effect::Remember {

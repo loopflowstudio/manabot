@@ -288,19 +288,29 @@ are separate from policy loading.
 
 An optional `SearchConfig` per bot composes an admitted policy with the
 framework-free `managym.search` owner in Play, Watch and launch APIs
-([Search](../../docs/academy.md#search)). Its initial budget is one
-world at depth one, with a 30-second ceiling; explicit larger budgets are retained.
-Native physical-deal sampling and bound Commands remain authoritative; the two-KL numerical update
-lives beside it in `managym.search`. Full legal probabilities, compatible
-signed values and isolated current-view forks are mandatory. Deadline failure
-retains the live decision for an explicit, match/revision-bound pilot retry.
-Budget checks bracket synchronous provider calls; an in-flight call returns
-before its overdue result is rejected, and no overdue action is accepted.
-The searched decision, a `BotDecision` subclass in `managym.search`, carries a
-`SearchSummary` with prior probabilities, budget, timing, hexadecimal seed
-and receipt digest; model outputs stay out of an opponent's live/viewer export.
-Completed Play games expose retained actor-view evidence through Replay's
-**Inspect bot search** link without loading a provider.
+([Search](../../docs/academy.md#search)). Its default budget is one world at
+depth one, with a 30-second ceiling. Configure up to 1024 `worlds` per
+searched offer or a `rollouts` target per decision, with depth up to 40.
+The target rounds up to whole worlds after pruning. Native physical-deal sampling, parallel `VectorEnv`
+rollouts (`managym.search.rollout_values`) and bound Commands remain
+authoritative; the two-KL numerical update (`regularized_update`) lives beside
+them in `managym.search`. Full legal probabilities, compatible signed values and
+a batched current-view `ObservationBatch` evaluator (`observation_layout()` and
+`evaluate(batch)`) are mandatory. Actions below the configured prior floor
+(0.01 by default) are pruned with
+exact zero target weight (playing immediately without rollouts if only one
+clears the floor), and receipts retain the searched action set so Watch labels
+pruned actions as **not searched**. Larger budgets run in two stages (a probe
+stage followed by refinement): a deadline after the probe finishes returns the
+last completed stage, while a deadline before the first stage finishes retains
+the live decision for an explicit, match/revision-bound pilot retry. Budget
+checks bracket synchronous provider calls; an in-flight call returns before its
+overdue result is checked. The searched decision, a `BotDecision` subclass in
+`managym.search`, carries a `SearchSummary` with prior probabilities, budget,
+timing, hexadecimal seed and receipt digest; model outputs stay out of an
+opponent's live/viewer export. Completed Play games expose retained actor-view
+evidence through Replay's **Inspect bot search** link without loading a
+provider.
 
 Replacement admission must keep the old GameSession authority intact until the
 new environment resets successfully. Invalid native deck setup can raise
@@ -428,12 +438,11 @@ At each of the seat's deliberate decisions (automation is skipped) the runner
 is called on the walk's observation and Env, its `BotDecision` kept as a
 `DecisionAnnotation` plus the value semantic, its sampled action discarded.
 The walk checks each step's actor and action description, not whole boards.
-Each offer's estimate after it is read through the session's history-free
-`evaluate` at the next decision on a clone: the seat's own value when it
-chooses next, else the opponent's negated, in a world `determinize`d from the
-seat's perspective. Closed decklists cannot be re-dealt, so those estimates
-are absent. A manabot value belongs to the chooser, so no value is read from
-a seat that is not choosing.
+Analysis steps each offer on a clone. One history-free `evaluate(batch)`
+call reads the next choosers' observations together. Opponent estimates use a
+world `determinize`d from the analysed seat's view and are converted back to
+that seat's perspective. With closed decklists, opponent estimates are absent.
+Terminal offers take the actual game result from the clone.
 
 A runner error or divergence stops the analysis with its reason; saved
 decisions stay. A `running` row whose process is gone reads as stopped.

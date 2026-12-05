@@ -1,11 +1,18 @@
 //! Visible cards, remembered zone facts and the remaining disclosed deck pool.
 use super::{
-    answer, nodes::POOL_ZONE, program, AnswerLabel, EdgeKind, NodeData, ObjectNode, Projection,
-    SceneReadError,
+    answer, nodes::POOL_ZONE, program, AnswerLabel, CardFrame, EdgeKind, NodeData, ObjectNode,
+    Projection, SceneReadError,
 };
 use crate::{
-    agent::observation::visit_visible_cards,
-    state::{card::CardDefId, game_object::PlayerId, zone::ZoneType},
+    agent::{action::Action, observation::visit_visible_cards},
+    cards::content_pack::{accesses_outside_game, default_content_pack},
+    flow::decision::{Decision, SelectionOrigin},
+    state::{
+        card::{CardDefId, Keywords, PrintedCharacteristics},
+        game_object::{Object, ObjectId, PlayerId},
+        permanent::CounterKind,
+        zone::ZoneType,
+    },
 };
 use std::collections::{BTreeMap, HashSet};
 
@@ -34,8 +41,7 @@ impl Projection<'_> {
                 ZoneType::Exile => concealed[other][1] -= 1,
                 _ => {}
             }
-            let node = self.zone_card(zone, record.owner, Some(record.definition_id));
-            self.cards.insert(object, node);
+            let node = self.live_card(object, Some(zone));
             if let Some(source) = game.preparation_source(object) {
                 preparations.push((node, object, source));
             }
@@ -66,10 +72,15 @@ impl Projection<'_> {
                     .find(|&(i, _)| i == position)
                     .expect("known library position");
                 ranked.insert(object);
-                let node =
-                    self.cards.get(&object).copied().unwrap_or_else(|| {
-                        self.zone_card(ZoneType::Library, seat, Some(definition))
-                    });
+                let node = if let Some(&node) = self.cards.get(&object) {
+                    node
+                } else if game.state[object].definition_id == definition {
+                    let node = self.live_card(object, Some(ZoneType::Library));
+                    self.remembered_library.push(node);
+                    node
+                } else {
+                    self.card_count(ZoneType::Library as i32 + 1, seat, Some(definition), 1)
+                };
                 if let NodeData::Object(data) = &mut self.nodes[node].data {
                     data.rank = position as i32 + 1;
                 }
@@ -96,8 +107,7 @@ impl Projection<'_> {
                         continue;
                     }
                     hand -= count as usize;
-                    let node = self.zone_card(ZoneType::Hand, seat, Some(definition));
-                    self.nodes[node].count = count as f32;
+                    self.card_count(ZoneType::Hand as i32 + 1, seat, Some(definition), count);
                     if let Some(total) = pool.get_mut(&definition) {
                         *total = total.saturating_sub(count);
                     }
@@ -105,23 +115,181 @@ impl Projection<'_> {
             }
             for (zone, count) in [(ZoneType::Hand, hand), (ZoneType::Exile, exile)] {
                 if count > 0 {
-                    let node = self.zone_card(zone, seat, None);
-                    self.nodes[node].count = count as f32;
+                    self.card_count(zone as i32 + 1, seat, None, count as u32);
                 }
             }
             for (definition, count) in pool.into_iter().filter(|&(_, count)| count > 0) {
-                let node = self.node(
-                    NodeData::Object(ObjectNode {
-                        zone: POOL_ZONE,
-                        viewer_owns: (seat == self.viewer).into(),
-                        ..ObjectNode::default()
-                    }),
-                    Some(definition),
-                    Vec::new(),
-                );
-                self.nodes[node].count = count as f32;
+                self.card_count(POOL_ZONE, seat, Some(definition), count);
             }
         }
         Ok(())
+    }
+
+    /// The caller has disclosed this exact appearance through a zone,
+    /// inspection, reveal, or the viewer's published outside-game decision.
+    pub(super) fn live_card(&mut self, object: ObjectId, zone: Option<ZoneType>) -> usize {
+        if let Some(&node) = self.cards.get(&object) {
+            return node;
+        }
+        let record = self.game.state.entry_object(object);
+        let node = self.zone_card(
+            zone.map_or(0, |zone| zone as i32 + 1),
+            record.owner,
+            Some(record.definition_id),
+            self.live_frame(object, record, || record.keywords),
+        );
+        self.cards.insert(object, node);
+        node
+    }
+
+    pub(super) fn live_frame(
+        &self,
+        object: ObjectId,
+        record: &Object,
+        keywords: impl FnOnce() -> Keywords,
+    ) -> ObjectNode {
+        if !self.card_frames {
+            return ObjectNode::default();
+        }
+        let game = self.game;
+        ObjectNode::with_frame(
+            game.object_pt(object),
+            CardFrame {
+                plus_one_counters: game
+                    .state
+                    .object_counters
+                    .get(&object)
+                    .map_or(0, |counters| counters.get(CounterKind::PlusOnePlusOne)),
+                ..CardFrame::new(
+                    &record.types,
+                    record.is_legendary(),
+                    keywords(),
+                    game.object_mana_value(object),
+                )
+            },
+        )
+    }
+
+    pub(super) fn printed_frame(
+        &self,
+        face: &PrintedCharacteristics,
+        player: PlayerId,
+        mana_value: impl FnOnce() -> u8,
+    ) -> ObjectNode {
+        if !self.card_frames {
+            return ObjectNode::default();
+        }
+        ObjectNode::with_frame(
+            self.game.printed_pt(face, player),
+            CardFrame::new(
+                &face.types,
+                face.is_legendary(),
+                face.keywords,
+                mana_value(),
+            ),
+        )
+    }
+
+    fn card_count(
+        &mut self,
+        zone: i32,
+        seat: PlayerId,
+        definition: Option<CardDefId>,
+        count: u32,
+    ) -> usize {
+        let data = definition
+            .filter(|_| self.card_frames)
+            .and_then(|id| default_content_pack().definition(id))
+            .map_or_else(ObjectNode::default, |card| {
+                let face = &card.printed;
+                self.printed_frame(face, seat, || {
+                    face.mana_cost.as_ref().map_or(0, |cost| cost.mana_value)
+                })
+            });
+        let node = self.zone_card(zone, seat, definition, data);
+        self.nodes[node].count = count as f32;
+        node
+    }
+
+    fn zone_card(
+        &mut self,
+        zone: i32,
+        owner: PlayerId,
+        definition: Option<CardDefId>,
+        mut data: ObjectNode,
+    ) -> usize {
+        data.zone = zone;
+        data.viewer_owns = (owner == self.viewer).into();
+        if let Some(frame) = &mut data.frame {
+            // Outside-game inventory uses zero because it has no game zone.
+            frame.outside = (zone == 0).into();
+        }
+        self.node(NodeData::Object(data), definition, Vec::new())
+    }
+
+    pub(super) fn sideboard(&mut self, seats: [PlayerId; 2], actions: &[Action]) {
+        let game = self.game;
+        let in_game = self.nodes.len();
+        for object in game.revealed_outside_game() {
+            self.live_card(object, None);
+        }
+        if let Some(suspended) = &game.state.suspended_decision {
+            match &suspended.decision {
+                Decision::Learn { .. } => {
+                    for action in actions {
+                        if let Action::LearnTakeLesson { object, .. } = action {
+                            self.live_card(*object, None);
+                        }
+                    }
+                }
+                Decision::SelectCards {
+                    origin: SelectionOrigin::OutsideGame,
+                    selected,
+                    player,
+                    ..
+                } if *player == self.viewer => {
+                    for &object in selected {
+                        self.live_card(object, None);
+                    }
+                    for action in actions {
+                        if let Action::SelectCard { object, .. } = action {
+                            self.live_card(*object, None);
+                        }
+                    }
+                }
+                _ => {}
+            }
+        }
+        let visible_access = self.nodes[..in_game].iter().any(|node| {
+            matches!(&node.data, NodeData::Object(data) if data.zone != POOL_ZONE)
+                && node
+                    .definition
+                    .is_some_and(|id| accesses_outside_game(CardDefId(id)))
+        });
+        for seat in seats {
+            let player = &game.state.players[seat.0];
+            if player.sideboard.is_empty() || !game.decklist_known(seat, self.viewer) {
+                continue;
+            }
+            let disclosed_access = || {
+                player
+                    .deck
+                    .iter()
+                    .any(|&card| accesses_outside_game(game.state.cards[card].definition))
+            };
+            if !visible_access && !disclosed_access() {
+                continue;
+            }
+            let mut counts = BTreeMap::<CardDefId, u32>::new();
+            for card in game.remaining_sideboard(seat) {
+                if !self.cards.contains_key(&game.state.object_of(card)) {
+                    *counts.entry(game.state.cards[card].definition).or_default() += 1;
+                }
+            }
+            for (definition, count) in counts {
+                self.card_count(0, seat, Some(definition), count);
+            }
+        }
+        self.has_outside_game = self.nodes.len() > in_game;
     }
 }

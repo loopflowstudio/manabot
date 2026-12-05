@@ -37,9 +37,9 @@ fn kalastria_highborn() -> CardDefinition {
             power: Some(2),
             toughness: Some(2),
             abilities: vec![Ability::Triggered {
-                condition: TriggerCondition::Dies {
-                    subject: TriggerSubject::you_control(CardPredicate::subtype("Vampire")),
-                },
+                condition: TriggerCondition::dies(TriggerSubject::you_control(
+                    CardPredicate::subtype("Vampire"),
+                )),
                 intervening_if: None,
                 // The target is chosen as the ability is put on the stack
                 // (CR 603.3d); the payment is offered as it resolves.
@@ -156,7 +156,6 @@ fn eye_of_ugin() -> CardDefinition {
             supertypes: vec!["Legendary".into()],
             types: CardTypes::new([CardType::Land]),
             statics: vec![StaticAbility::SpellsCostLess(SpellCostReduction {
-                first_on_own_turn: false,
                 predicate: CardPredicate {
                     subtype: Some("Eldrazi".into()),
                     ..CardPredicate::colorless()

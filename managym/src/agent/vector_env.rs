@@ -825,6 +825,7 @@ impl VectorEnv {
         active: &[bool],
         capacity: usize,
         overflow: crate::agent::observation_encoder::ActionOverflow,
+        card_frames: bool,
     ) -> Result<Vec<Option<Result<crate::Scene, crate::SceneReadError>>>, ObservationWriteError>
     {
         self.validate_actions_len(active.len())?;
@@ -838,7 +839,7 @@ impl VectorEnv {
                     capacity,
                     overflow,
                 )?;
-                Ok(Some(env.scene(count)))
+                Ok(Some(env.scene(count, card_frames)))
             },
         )
     }
@@ -913,6 +914,21 @@ impl VectorEnv {
                     env.current_agent_index().map_or(-1, |i| i as i64)
                 }
                 _ => -1,
+            })
+            .collect()
+    }
+
+    /// Per-slot winning seat, or -1 when there is no terminal winner.
+    pub fn winner_indices(&self) -> Vec<i64> {
+        self.envs
+            .iter()
+            .zip(&self.slots)
+            .map(|(env, state)| {
+                if matches!(state, SlotState::Terminal) {
+                    env.winner_index().map_or(-1, |i| i as i64)
+                } else {
+                    -1
+                }
             })
             .collect()
     }
