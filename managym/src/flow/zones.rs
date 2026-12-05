@@ -607,6 +607,24 @@ impl Game {
         )
     }
 
+    /// Create a token blocking the attacker if the entry can legally block it.
+    pub fn create_token_blocking(
+        &mut self,
+        key: &str,
+        controller: PlayerId,
+        attacker: PermanentId,
+    ) -> Option<PermanentId> {
+        let blocked_attacker = self.permanent_object(attacker);
+        self.create_token_with_entry(
+            key,
+            controller,
+            ZoneEntry {
+                blocked_attacker,
+                ..Default::default()
+            },
+        )
+    }
+
     fn create_token_with_entry(
         &mut self,
         key: &str,

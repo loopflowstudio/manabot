@@ -1672,3 +1672,96 @@ witness for Forge's `testMustAttackRequirement` and all 71 new MTG-758 rows.
   Changing the card program moves the content digest used by Academy demo
   manifests. Linear assigned the issue and Loopflow queued its ordering
   writeback when the local credential read failed.
+
+## MTG-652 kickoff assumptions (made for review)
+
+- **Engine rules producers vs. card-language `Effect` variants**: Expose the
+  three CR 509.3a–d effect routes as `Game` / `ZoneEntry` rules producers
+  (`make_creature_block`, `make_attacker_blocked`, `ZoneEntry.blocking` with
+  `create_token_blocking` / `create_tokens_blocking` /
+  `move_onto_battlefield_blocking`, mirroring `create_token_attacking`), rather
+  than adding speculative unused `Effect` variants to `managym-state` before
+  authored cards require them.
+- **State hash version**: Keep `MATCH_STATE_HASH_VERSION = 42` by omitting
+  empty `orphaned_blockers`, `already_blocked`, and `already_blocking` in
+  `CanonicalCombat` and `None` `ZoneEntry.blocking`, so ordinary games retain
+  byte-identical digests across conformance receipts, Academy fixtures, and
+  `Engine Budget`.
+
+## MTG-652 concept review 1 choices (headless, for ship-review)
+
+- Q1 → 1a: effect-added blocks act only after the blocker declaration
+  completes. The plan's pre-declaration tracking (`already_blocked`,
+  `already_blocking`, offer and Academy slice changes) is dropped. Alternative:
+  keep it for symmetry with `already_attacking`. It was passed over because the
+  CR leaves the case undefined and no card needs it, and adding fields later
+  needs no migration.
+- Q2 → 2a: engine verbs plus directed tests, no authored card. Alternative:
+  one card per route.
+- The kickoff's hash note now covers one field: only `orphaned_blockers` is
+  hashed (skip-if-empty), and the version stays 42.
+
+## MTG-652 sync with main
+
+Keep the MTG-652 plan and concept review at their active scratch paths.
+The MTG-660 plan and HOB 3 concept review remain in `467329fd19`.
+
+## MTG-652 implementation choices
+
+- Capture effect-created block triggers at the mutation. `process_game_events`
+  records predicate matches and counterpart controllers while the event is
+  current. Priority setup retains stack placement and target choices.
+- Keep `create_token_blocking` as the single new public entry helper. Use
+  `PermanentId` at the method boundary and resolve it to an exact `ObjectId`
+  in the pending `ZoneEntry`. Engine unit tests use the private batch path for
+  cards and multiple tokens. Validate entering pairs on the completed batch
+  after control refresh so simultaneous departures have the same outcome in
+  either proposal order.
+- Use the current CR 506.3e citation for defending-player restrictions on
+  entrants. The existing-creature verb keeps the planned live-defender scope.
+  Blockerless effects test whether a creature is still attacking and unblocked.
+
+## MTG-652 concept review 2 (realign, headless)
+
+- Q1 make_creature_block on a creature already blocking a different live attacker: took 1a (return false). Alternatives 1b (fix 510.1d damage split + Observation here) and 1c (keep, note for first card) passed over. Ship-review decides.
+- Q2 orphaned_blockers in the match-state hash: took 2a (keep version 42, skip-if-empty) conditional on identical Engine Budget digests; otherwise bump (2b). Ship-review decides; irreversible once replays record against it.
+
+## MTG-652 compression
+
+The declaration gives each blocker one attacker. Keep the existing attacker order and each attacker’s blocker order. Its first blocker carries the blocked transition. The existing one-live-attacker limit and version 42 hash decision still apply.
+
+## MTG-652 publication sync
+
+Keep the block-trigger plan, QA and tour at the active scratch paths. Main
+at `60c5947856` retains the Academy retirement versions. Keep both Tasks’
+decision notes.
+
+
+## MTG-652 ship-review (headless)
+
+- All 27 PR #773 CI checks passed on `076ce28c45`.
+- Verified paired CI `Engine Budget` (run `47499510211`, job `145610182162`,
+  candidate `076ce28c45` vs reference `142f2748d`): PASS, all 4 digests
+  identical (`bench_steps` 27,006.5 → 26,184.2/s [-3.04%], `bench_search` total
+  80.996 → 83.186 s [+2.70%], worst reply 1.914 → 1.960 s [+2.41%]). Per-seed
+  deltas are uniform (+2.63% / +2.84% / +2.69%) with zero trajectory shifts,
+  reflecting cumulative `main` drift since `142f2748d` (PR #772 already
+  measured -1.26% / +1.11%) plus small combat/entry additions; MTG-652 adds 0
+  bytes to `GameState` (`CombatState` is boxed), removes nested `Vec`
+  allocations from `BlocksAssigned`, and deletes Scene's temporary blocker
+  `HashSet`.
+- No code or copy issues found to fix inline; no deferred findings cleared the
+  bar for speculative backlog Tasks (multi-block kept as a one-click `data-lf`
+  action on the page).
+- Kept the three headless defaults (Q1 → 1a single live attacker per blocker,
+  Q2 → 2a `MATCH_STATE_HASH_VERSION = 42` with skip-if-empty
+  `orphaned_blockers`, Q3 → 3a post-declaration effect routes), all marked open
+  for Jack Heart on `.lf/scratch/ship-review.page.html`.
+- Refreshed `.lf/scratch/tour.yaml` at `076ce28c45`, compiled
+  `.lf/scratch/ship-review.html`, and advanced to delivery.
+
+## MTG-758 sync with MTG-652
+
+Keep the catalog census plan and concept review at their active scratch paths.
+Keep both sets of decision notes. The MTG-652 plan and concept review remain
+in main at `0f43790005`.
