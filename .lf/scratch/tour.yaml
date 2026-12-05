@@ -1,7 +1,9 @@
-at: 0755e95b5dff5cb93f8d8d1862b68bef7f1b2a35
+at: 5dc776d01e42ff8d70c003a2fea452289106c5c0
 first:
   - path: experiments/reports/tla_scene_encoder_2x2.md
-    why: Frozen scoring rule, training receipts, and held-out scores
+    why: Settled spend, paired scores, and reproducible endpoint timeout
+  - path: experiments/ledger.tsv
+    why: Current standing of both architecture levers
   - path: docs/engine.md
     why: What the caster sees for a selected route
   - path: managym/src/flow/play.rs
