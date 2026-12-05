@@ -1272,3 +1272,158 @@ Reused the verified original `5470f623411d` extension in a fresh
 inputs verified by Etude. Keep the eight diverging historical native prefixes
 on their original engine; the current Scene fixtures exercise the corresponding
 rules on main. See the active `scratch/plan.md` for the remaining CPU keys.
+
+The sync onto `762d196508` keeps both the MTG-699 recovery notes and the
+MTG-754 rules ledger notes. The active Scene plan remains in `scratch/plan.md`.
+
+---
+
+# MTG-754 (8cfbd7) decisions and assumptions
+
+Headless kickoff choices, marked for review in `.lf/scratch/plan.md`:
+
+1. **JSONL ledger + `syn` AST guard in `rules_tests`** (`managym/tests/fixtures/external_scenarios.jsonl` + `managym/tests/rules/external_scenarios_ledger.rs`), mirroring `cr_examples_ledger.rs` rather than a Markdown report or separate Cargo test binary.
+2. **No new card definitions in `managym/cards/src/`.** Mined engine rules scenarios live in `managym/tests/rules/external_*.rs` and use existing catalog cards plus scenario-local COW mutations on `s.game_mut().state[object]` so definition IDs and Academy fixtures stay untouched.
+3. **Three timeless ledger statuses (`pass` with optional `repaired`, `fail` with `task` + `why`, and `needs`)**, keeping the ledger durable as filed bug Tasks later land and un-ignore tests.
+4. **Cheap-fix bar:** fix localized single-owner `managym/src/flow/` bugs inline (~≤100 LOC, zero `managym-state`/schema/API changes); file broader divergences as Wave `coverage` Tasks with faithful `#[ignore = "<TASK-ID>: <reason>"]` tests.
+5. **Pinned source commits (2026-12-04 HEAD):** XMage `2fa03deedc0950efa2a41563ea01c86823962524`, Forge `068513f95dba4820cd02d9c7c96581559f364fda`, Phase `9afbeabdbb819761a01ea3b4b3267247befe4f8d`; expected outcomes strictly follow Wizards Comprehensive Rules `2026-11-06` and Oracle rulings.
+
+## MTG-754 pass 3
+
+Used scenario-local stand-ins for unavailable cards and reused the Adaptive
+Automaton, legend-rule and Radiant Grace card tests. The mined Phase Aura
+tests contribute entry and attachment behavior. The projection-build count
+concerns Phase's implementation. The Forge witness casts an enchantment copy
+from exile and checks that both newly exiled cards can be cast through the
+token's own permission.
+
+Pass start `4d97e1ad09`. Formatting, both ledger guards, ten new rules tests
+and all three referenced card tests passed. The diff verifier passed in
+97.837 seconds, including 336 active rules tests.
+
+## MTG-754 pass 4
+
+Use the pinned CR 716.3a for Adventures. The My Precious test exercises both
+cast faces at upkeep and main phase, with and without a payable sacrifice.
+Use Omniscience for Forge's hand-cost scenario and a fixture spell for its
+graveyard exile and cast permission. The other stand-ins isolate the upstream
+single-target X spell, optional modal instruction, and targeted discard.
+Reuse the convoke, Powerstone, library Adventure and kicker tests.
+
+Pass start `a23afe1507`. Formatting, both ledger guards and all four
+referenced card tests passed. The diff verifier passed in 28.569 seconds
+with 343 active rules tests, 3 conformance tests and 40 vector tests.
+Two pre-existing rules ignores remain. Pass 5 covers replacements and final
+checks against the complete ledger.
+
+## MTG-754 pass 5
+
+Use a land with a scenario-local Island check, an enchantment that sets
+nonbasic lands to Mountains or animates Forests, and one spell to return both
+graveyard permanents together. Use Pyroclasm with a scenario-local death
+replacement for the Phase mass-damage cases. Reuse Wilt-Leaf Liege, Wolfbat,
+Combustion Technique and the Doubling Season loyalty check. Record Forge's
+Solemnity and Phase's optional Abundance draw as needs.
+
+Pass start `59c8d12362`. The scenario commit is `f35474320d`.
+Clippy found redundant conversions in the earlier first-strike fixture, fixed
+in `3ece03cdd2`. The final verifier receipt covered the pass-start diff in
+27.276 seconds. Strict Clippy with dependencies stops at pre-existing
+`managym-state` warnings. Strict Clippy on the rules target passes with
+`--no-deps`. The deathtouch audit remains a failing pre-existing ignore,
+and the earthbend audit passes when explicitly run.
+
+## MTG-754 sync with MTG-697
+
+Keep the MTG-754 working notes and merge the MTG-697 publication notes from
+main at `5660c4d58a`. The earlier HOB 3 notes remain in main's history.
+
+## MTG-754 realign after concept review (headless)
+
+Adopted every recommended answer from `concept-review.page.html` before any
+code: (1) drop the `mechanic` field, group by rule section; (2) ignored tests
+are the record of failures; (3) `MTG-<n>` only, sync before committing an
+ignore; (4) 60–85 counts tested rows. Also: tests filed in `cr_NNN_*.rs`,
+one shared guard helper, pins only in the README, passes in catalog order.
+All reversible; listed under "Design choices made for review" in the plan.
+
+## MTG-754 sync with MTG-660
+
+Keep MTG-754's plan and concept review at the active scratch paths and preserve
+both Tasks' decision notes. The MTG-660 plan and concept review are available
+at `df32d944ee`. Check the incoming CR 508.8 witnesses when selecting combat
+scenarios so the ledger can reuse tests where they cover the same behavior.
+
+## MTG-754 combat pass
+
+Forge's `PlayerMustAttackTest.java` requires attack costs for both scenarios.
+Those rows use `needs`. Its pinned `CombatExplainerTest.java` supplies five
+testable attack-legality scenarios. Reuse the native structured attacker test
+that enumerates both legal Juggernaut declarations with both declaration orders.
+The Phase engine paths at the pin start with `crates/engine/`.
+
+The seven new fixtures use catalog creatures and put keyword and power changes
+directly at the first-strike priority window. A legal mana float keeps that
+window observable with native trivial-decision skipping enabled.
+
+Pass start `87a2b9798b`. The diff verifier passed in 28.815 seconds with 314
+rules tests (two pre-existing ignores), 3 conformance tests, 40 vector tests
+and 5 context-doc tests. Rust formatting passed. All three referenced card tests
+passed in a single nextest run (45.95 seconds to build, 0.043 seconds to run).
+
+## MTG-754 trigger, last known information, state-based action and priority pass
+
+Pass start `42f8ecf207`. The new rows use catalog cards where they already
+express the scenario. The resolution, batch-entry and cleanup tests use
+scenario-local effects where the upstream card is absent. One fixture can
+witness both branches when the same response changes the outcome, as with
+live versus last known toughness and a pump's live versus returned source.
+The two untested Forge untap scenarios require casting during a library
+search and Panglacial Wurm. All selected runnable scenarios passed.
+
+The diff verifier passed in 30.918 seconds with 324 rules tests including
+both guards (two pre-existing ignores), 3 conformance tests, and 40 vector
+tests. Formatting and all five reused card tests passed. The card checks
+built in 8.23 seconds and ran in 0.104 seconds.
+
+## MTG-754 realign after the built-ledger concept review (2026-12-04)
+
+- Kept `optional-draw-replacement`: managym already has mandatory draw
+  replacement (`ReplacementEffect::DrawInstead`), so only the optional form is
+  missing. Renamed only `blocking-additional-creatures` → `multi-blocking`.
+- Took review option 2a: move the three scenario helpers from `rules/mod.rs`
+  into `tests/support/` in this PR.
+
+## MTG-754 compression
+
+Use a catalog card when its printed ability exercises the rule named by the
+ledger row. Maro supplies the hand-size characteristic and Shivan Dragon
+supplies the self-pump. For effects absent from the catalog, change only
+the relevant ability. Fund both copies of An Unexpected Party with eight
+white mana so either payment can cover the second spell's white requirement.
+
+## MTG-754 publication review
+
+Keep the shared decisions from main and the Task's own review notes in this
+checkout. The earlier HOB 3 plans and reviews remain at `467329fd19`.
+Cite CR 611.3a for the Phase scenario where a static type penalty reaches
+later entrants. Its upstream and managym tests both check the entrants'
+eventual stats. The existing CR 611.3c test separately checks entry-trigger timing.
+
+## MTG-754 ship-review (headless)
+
+- Fixed one stale `needs` slug in `719712559e`: replaced `attack-costs` with
+  `player-must-attack` on Forge's two `PlayerMustAttackTest` rows in
+  `managym/tests/fixtures/external_scenarios.jsonl` and the matching example in
+  `managym/README.md`, because `StaticAbility::AttackTax` (CR 508.1d/h/i)
+  landed in `467329fd19` (HOB 3) after pass 1; only the player-level
+  must-attack requirement (*Trove of Temptation*) remains unmodeled.
+- Confirmed zero edits under `managym/src/`, `managym/state/`, or
+  `managym/cards/` (CI `Detect Changes` skipped `Engine Budget`; zero hot-path,
+  allocation, or digest impact).
+- Filed zero new Tasks: `cr_608_resolution.rs` audits are already tracked by
+  `MTG-227` (failing deathtouch) and `MTG-228` (passing earthbend), and the
+  remaining deferred items (`cr_examples.jsonl` `draw-replacement` slug and
+  optional guard/ledger extras) are drops.
+- Built `.lf/scratch/ship-review.html` and advanced to delivery; questions 1–2
+  remain open on the page for confirmation or reversal.
