@@ -113758,9 +113758,17 @@
    "sha256": "342f7b113b952307feb7c547d4e569eda831956f462f0f5e5ccbe14f4c03cbb8",
    "bytes": 2559
   },
+  "experiments/data/tla_fdn_value_head/calibration/66901/u400/paired-scores.json": {
+   "sha256": "f209a01e61a3b40e5931eb593e95b97fbb908f018f86d2f16d3327c6117dd795",
+   "bytes": 2526
+  },
   "experiments/data/tla_fdn_value_head/scalar@66901/00000200-raw.safetensors": {
    "sha256": "8582b54e459a267fa4888f7f5d3a3544a3bc5e434eba28b9c79fd4873a288115",
    "bytes": 113208466
+  },
+  "experiments/data/tla_fdn_value_head/scalar@66901/00000400-raw.safetensors": {
+   "sha256": "c214d65b948f2e6dbf6177a70a8eb348134b056a7845a8eaa19b2991f3f216ed",
+   "bytes": 113208474
   },
   "experiments/data/tla_fdn_value_head/scalar@66901/action-cutoff-0d6ab3e21164465e9b70bf2c89439d13.json": {
    "sha256": "4d46d16fe6063596407f7876fdbece8cacea332636b5770fd589db98440db92c",
@@ -113774,6 +113782,14 @@
    "sha256": "8d41b9d205fc73b56bfca6cb2203d12ed4e29bc5cf9422e0562205120f68b329",
    "bytes": 919571
   },
+  "experiments/data/tla_fdn_value_head/scalar@66901/action-cutoff-667836093c7b4c48902e59483182bb27.json": {
+   "sha256": "bee2617f482bf0fdc073761183f17ca0ca3ba21726c1882e6a582ad8cc9fe5b7",
+   "bytes": 913956
+  },
+  "experiments/data/tla_fdn_value_head/scalar@66901/attempts-0000.json": {
+   "sha256": "4214294137ea7912517d8433ef8e68970f12b6905a4aac149ade25a9bf317185",
+   "bytes": 161698
+  },
   "experiments/data/tla_fdn_value_head/scalar@66901/attempts-0001.json": {
    "sha256": "4d4994655a751115e3f5d4d05d9d8c1aa9d754bfa5c28aec71064ecca47f9fd6",
    "bytes": 60008
@@ -113781,6 +113797,10 @@
   "experiments/data/tla_fdn_value_head/scalar@66901/attempts-0002.json": {
    "sha256": "0fd268d9ddcb374c802e7dd0acf7d933dd1245b3f0af5e6c3a86ace16d8bc563",
    "bytes": 19625
+  },
+  "experiments/data/tla_fdn_value_head/scalar@66901/attempts-0003.json": {
+   "sha256": "40206bb63e3089daffd8b0778839276cbd508f05107dcc65d22a6bfc7106b705",
+   "bytes": 104
   },
   "experiments/data/tla_fdn_value_head/scalar@66901/attempts-u169.json": {
    "sha256": "e638a15bb0e1ec6807ffb46223c942525d2b52f958a367dba2f6cac34f30e1de",
@@ -113810,9 +113830,29 @@
    "sha256": "6647561970035f7aec4c98f619f5e849e1c96549caee034b01b094de8c20a9f2",
    "bytes": 5568
   },
+  "experiments/data/tla_fdn_value_head/scalar@66901/calibration/u400/fdn/decisions.npz": {
+   "sha256": "2807ea0ae95f0747446a9eb7f83c359d991ced9195615b8779190cf0a3ce5dea",
+   "bytes": 85091
+  },
+  "experiments/data/tla_fdn_value_head/scalar@66901/calibration/u400/fdn/summary.json": {
+   "sha256": "fc193708bcda70068c4670c13eee221d22f8f1b954592e94dd7e8c0c4735fcc6",
+   "bytes": 5596
+  },
+  "experiments/data/tla_fdn_value_head/scalar@66901/calibration/u400/tla/decisions.npz": {
+   "sha256": "5fc5e02aad0a081352db8a722dcc973bb07224f9a4d139f73dc5bd3fe75447a0",
+   "bytes": 96000
+  },
+  "experiments/data/tla_fdn_value_head/scalar@66901/calibration/u400/tla/summary.json": {
+   "sha256": "c6f0c770aad09be117703657e47160a0d33dc688975abe9e4e457cf5c7879643",
+   "bytes": 5605
+  },
   "experiments/data/tla_fdn_value_head/scalar@66901/delivery.json": {
    "sha256": "f4a0e77831a2b6facd6763b437c436ef5f2b0a38b15000398c2fac613cdd86c2",
    "bytes": 1222
+  },
+  "experiments/data/tla_fdn_value_head/scalar@66901/replays-0000.json": {
+   "sha256": "85ff3d0477814de664923ddb8e971622801214704df19b36c16faebb0e605ba0",
+   "bytes": 496051
   },
   "experiments/data/tla_fdn_value_head/scalar@66901/replays-0001.json": {
    "sha256": "b8c4382412c64addab14079adf42853bc3659a61acaf312a31cf8a4e56f5d046",
@@ -113822,9 +113862,17 @@
    "sha256": "03892b57f825fd9c41b71d9aeca8c621fdbbc6406412ee5eaf43334d90606d15",
    "bytes": 52125
   },
+  "experiments/data/tla_fdn_value_head/scalar@66901/replays-0003.json": {
+   "sha256": "37517e5f3dc66819f61f5a7bb8ace1921282415f10551d2defa5c3eb0985b570",
+   "bytes": 3
+  },
   "experiments/data/tla_fdn_value_head/scalar@66901/replays-u169.json": {
    "sha256": "07d93a1175d22701a30381d3e5e0d914c46f85411475a276866325eeedbd2777",
    "bytes": 479374
+  },
+  "experiments/data/tla_fdn_value_head/scalar@66901/training-final.json": {
+   "sha256": "d56cd73bd1d9beddbba4519ca2532306416e6732d660127a6331ee9e4f2eba5f",
+   "bytes": 3522
   },
   "experiments/data/tla_fdn_value_head/scalar@66901/training-u393.json": {
    "sha256": "0130533a2517a52c969ef7f94685a6d6b07685e87d9671eae20c6021aa10ee23",
