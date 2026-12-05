@@ -14,6 +14,12 @@ Plan-stage concept review (`bcf101e1d8`), recommended answers taken headless; ea
 7. **Wave goal (2a):** rewrite GOAL.md's "Start from … Study forks, and fixture advice" to name Play on from here, See its line and saved analyses, with this delivery.
 8. **Frozen decision keys (3a):** empty `source`/`help`/`choices`/`answers` keys and the `object_candidates` numbering stay untagged frozen spellings of decision schema version 8. Alternative 3b: tag for 0.4.0, forcing a fingerprint/snapshot break then.
 
+Pass 2 took three local choices.
+
+- Checkpoint capture runs before the native step and the rules RNG draw. Only conformance accumulates those engine snapshots. The live session keeps its pending decision clone for previews and grouped Commands.
+- Replace the deleted Rust structured-offer test in the parity source manifest with the checkpoint probe. Build the browser unit tests' priority and attack cases from existing board fixtures. The frozen receipts were verified byte for byte.
+- A Watch step whose producer has left memory returns HTTP 409 with `watch_stopped`.
+
 ---
 
 # MTG-731 decisions and assumptions
