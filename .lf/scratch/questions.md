@@ -78,6 +78,13 @@ This exercises the two-worker bf16 default and checks all eight replays with a
 seeded policy. Use the exact belief fixture schema in the Metal parity test
 so the portable checkpoint follows normal save and load admission.
 
+## MTG-733 Pass E
+
+Remove `TorchBackend.rl` with the other unused members. Training uses the
+module directly, and the apparent snapshot-test users accessed the Torch
+package module. Keep thread and precision configuration in the coverage
+CLI so belief and verification share the same policy factory contract.
+
 # MTG-725 open questions
 
 - **`MEDIUM` cap sizing (reversible).** Taken: `44 h / $6.00 / 8` (exact 2× of

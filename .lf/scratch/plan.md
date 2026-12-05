@@ -103,8 +103,7 @@ and the two-worker default.
   - Remove `SelfPlayRecipe.backend` and `backend_runs_on_device` validator from `builders.py`.
   - Remove `backend` field from `BeliefConfig` in `belief_sampler.py` and `validate_numerics`/`backend` check in `elemental.py`.
   - Call `manabot.backends.torch.runtime.admit_execution` and `self_play` directly without `resolve(config.backend)`.
-- `manabot/belief/demo.py`, `manabot/verify/{record_coverage,decision_profile,learning_regression}.py`:
-  - **De-risk finding**: these 4 modules imported `FreshPolicies` or `VerificationBackend` from `manabot/training/state/backend.py`, and `tests/test_package_boundaries.py:_backend_violations` scans module-scope `TYPE_CHECKING` imports of `manabot.backends.*`. Replace those 4 imports with tiny local `Protocol` definitions (3–5 lines each, matching `manabot/verify/decision_memory.py`), keeping all existing `backend=resolve("torch")` call sites working without breaking `_BACKEND_ENTRYPOINTS`.
+- `manabot/belief/demo.py` and `manabot/verify/{record_coverage,decision_profile}.py` use the framework-free `FreshPolicies` contract in `manabot/policy/protocol.py`. `BeliefDemoBackend` and `VerificationBackend` stay local to their consumers. Library modules stay free of backend imports, including under `TYPE_CHECKING`.
 - `scripts/inspect_batch.py`, `scripts/measure_history_off.py`: update `compute_batch_targets` and `update_damped_iteration` calls to drop the removed first `backend` argument.
 
 ### 4. Preparation layouts in Rust (`managym/src/policy_input/`) and Python (`manabot/policy/`)
@@ -188,8 +187,8 @@ Reviews 1–3 settled F1/F3 (narrow `MLXBackend`, checkpoint-aware fallback, MLX
 **Review 4 (built branch at `3de3db556c`, `.lf/scratch/concept-review.page.html`).** All five review-3 targets met. Training is Torch all the way down. What remains is the word "backend": a person chooses a device (`cuda|mlx|mps|cpu`), the code also has `resolve("torch"|"mlx")` whose arms no caller swaps.
 
 - **R4-1 Metal is a device, not a backend.** Review says Fix here: delete `MLXBackend`, the MLX overload/arm of `resolve` and its `precision` parameter; `load_evaluator` calls `backends.mlx.checkpoint.load_policy(path, precision=)` directly; `mlx_available()` probes `mlx.core` lazily via a function in `backends/mlx/checkpoint.py` (keeps `test_only_the_mlx_backend_imports_mlx` as is); drop the `resolve("mlx")` doc blocks (`backends/mlx.md`, `backends/README.md:118`) and the MLX half of the resolver test. ~60 lines. **Not scheduled: it answers open question 2 ("retired or paused"), the fence over the 2026-11-12 multi-backend direction a person set.** Kept for `ship-review` as the first decision; if answered "retired" it is one short pass.
-- **R4-2 `TorchBackend` properties with no caller.** Fix here (pass E). Delete `arrays`, `learner`, `state`, `rollout`, `deck_hypothesis`, `deck_hypothesis_fit`, `hand_prediction`, `hand_prediction_fit`, `belief_fit`, `name` from `TorchBackend` (`backends/torch/checkpoint.py:448`); the ~22 test lines (`test_warm_fork.py`, `test_hand_prediction.py`, `test_portable_adam.py`, four others) import the module instead. `runtime`, `belief`, `rl`, `collection` and the loaders keep callers. Fits the fence: `MLXBackend` was narrowed the same way.
-- **R4-3 `PolicyFactory`/`FreshPolicies` defined three times.** Fix here (pass E). Define the pair once in `manabot/policy/protocol.py` beside `PolicyLoader` (framework-free, already imported by all three); `belief/demo.py`, `verify/decision_profile.py`, `verify/record_coverage.py` import it. `VerificationBackend` and `BeliefDemoBackend` stay local (one user each).
+- **R4-2 `TorchBackend` properties with no caller.** Fixed in pass E. Removed `arrays`, `learner`, `state`, `rollout`, `deck_hypothesis`, `deck_hypothesis_fit`, `hand_prediction`, `hand_prediction_fit`, `belief_fit`, `name`, and `rl`. Tests and docs use direct imports for those Torch operations. `runtime`, `belief`, `collection` and the loaders keep callers.
+- **R4-3 `PolicyFactory`/`FreshPolicies` defined three times.** Fixed in pass E. `belief/demo.py`, `verify/decision_profile.py` and `verify/record_coverage.py` import `FreshPolicies` from `manabot/policy/protocol.py`.
 - **R4-4 Remove "backend" from `manabot/`** (~25 `resolve("torch")` sites, `TorchBackend`, `BACKEND`, `BackendName`, `Backend`, `SimulationBackend`, `SeededPolicyLoader`, `CheckpointReader`, the local Protocols, recipes' leftover `backend=` keywords incl. `recipes/belief_sampler.py` passing a Torch module). File Task — see Deferred.
 - Notes, no change: `bench_learner` patching the loop's `Learner` is intended; `"backend": "torch"` / `"execution/backend"` are serialized keys and keep their spelling.
 
@@ -247,4 +246,9 @@ Review-3 targets 1–5 are met (review 4). The next concept-review passes when, 
   - The diff against `origin/main` outside `.lf/scratch` removes 12,829 net
     lines. The reading order is in `.lf/scratch/tour.yaml`.
 
-- Review 4 (`e53ccab7b7`) found review-3 targets met. **Pass E (next, ~30 min):** R4-2 trim `TorchBackend` to members with callers and convert the ~26 test references to module imports; R4-3 single `PolicyFactory`/`FreshPolicies` in `policy/protocol.py`. Checks: `tests/test_package_boundaries.py`, the touched training/verify/belief tests, `scripts/public_api.py check`, Ruff. Teaches nothing new; it closes this branch's own leftovers under the question-1 fence.
+- Pass E trimmed `TorchBackend` and shared the fresh-policy protocols in
+  `045cffd611`. The diff verifier from `de9338d82c` passed 413 tests in
+  122.374 s. Seat balance, record coverage and belief agent tests passed
+  36 tests in 103.58 s. Public API and changed-file Ruff checks passed in
+  2.40 s and 0.11 s. The decision-profile, record-coverage and belief-demo
+  CLI smoke passed in 9.47 s.
