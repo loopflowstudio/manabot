@@ -33,7 +33,7 @@ Plus a 1-update local CPU smoke of `scene-w384l8-p6-m4` via `uv run etude train`
   - `read_scene_checkpoint(path, record)`: backfill `("program_depth", 2)` and `("mlp_mult", None)` only when absent from **both** `architecture` and `model_hypers` (`# compatibility: remove in 0.4.0 (scene-program-depth-mlp-mult)`), and explicitly reject one-sided presence, even when the supplied value equals the dataclass default. Validate agreement before filling missing fields. Exercise both directions on both keys, disagreement, old GRU and rotary Transformer reopening, and old stock Transformer refusal.
   - Preserve the training-input digest of the old default computation. In the payload hashed by `training_input`, omit the new dimensions at their historical effective values and bind every changed dimension. Keep new portable checkpoint receipts explicit. Prove a pre-change continuation admits at the old shape, rejects changed depth/FFN, and a custom-shape run saves and resumes. The full Etude continuation owns optimizer, RNG, collector, and update clock. Keep that state if later extending to u4000. A raw policy milestone supports scoring only on the existing Scene path.
   - `restore_scene_policy` (`manabot/backends/torch/checkpoint.py`) already passes `**asdict(checkpoint.model)` and needs no edit.
-- `manabot/README.md`: document `program_depth` and `mlp_mult` in the Scene example.
+- `manabot/README.md` and `docs/engine.md`: document `program_depth`, `mlp_mult`, checkpoint backfill/validation, and `training_input` continuation behavior (written ahead of implementation).
 - **Public API & boundaries**: `manabot/scene/*` and `manabot/backends/torch/scene_policy.py` are internal (outside `PUBLIC_MODULES` in `scripts/public_api.py`). No published API changes and no `managym/` Rust changes.
 
 ### 2. Exploratory 7-arm sweep (`experiments/tla_scene_allocation.py`)
@@ -79,9 +79,9 @@ Plus a 1-update local CPU smoke of `scene-w384l8-p6-m4` via `uv run etude train`
 - Nothing deleted.
 - Exclusions: no `managym/` Rust changes, no published API changes, no bespoke Etude on-demand template, no separate pre-smoke GPU rental before queueing onto `colab-g4-s8`, no rigid frozen switch bars.
 
-## Status (2026-12-05 12:05 PST)
+## Status (2026-12-05 12:08 PST)
 
-Kickoff and concept review are committed (`7e8d3279f5`, `4ac21d9d22`); no code exists yet. The 1:00 PM PST queue target is tight for Pass 1. Missing it costs training hours only through the lease-derived `max_hours` formula, not correctness. Do not skip a review target to make the time.
+Kickoff, concept review (`7e8d3279f5`, `4ac21d9d22`, `09a191481c`), and pre-implementation docs (`manabot/README.md`, `docs/engine.md`) are in place; no code exists yet. The 1:00 PM PST queue target is tight for Pass 1. Missing it costs training hours only through the lease-derived `max_hours` formula, not correctness. Do not skip a review target to make the time.
 
 ## Review targets (Pass 1)
 

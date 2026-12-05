@@ -1376,34 +1376,46 @@ protocol or cost limits.
 The private Torch Scene policy encodes each visible card from its printed
 program and rules characteristics. `SceneConfig.encoder` selects the sequence
 encoder for programs longer than two tokens. The default is `"transformer"`
-(a two-layer pre-norm Transformer using packed
-variable-length attention with `heads` matching the board blocks, per-head QK
-RMSNorm, FP32 rotary position embeddings and a pre-pool `LayerNorm`, without
-padded length buckets). Set `encoder="gru"` for the contextual packed GRU.
-Shorter programs pool raw token embeddings directly.
+(a pre-norm Transformer of `program_depth` layers — `2` by default — using
+packed variable-length attention with `heads` matching the board blocks,
+per-head QK RMSNorm, FP32 rotary position embeddings and a pre-pool
+`LayerNorm`, without padded length buckets). Set `encoder="gru"` for the
+contextual packed GRU. Shorter programs pool raw token embeddings directly.
 `width` must be positive and divisible by `heads`; `encoder="transformer"` also
 requires an even head width (`(width // heads) % 2 == 0`), and CUDA BF16
-training requires `head_width % 8 == 0`. Its default 20-column object layout
-reads power and toughness on the battlefield. Set `card_frames=True` to read
-them across visible zones and supply mana value, counters, card types,
-legendary status, evergreen keywords and outside-game status on the same
-attention token. Both layouts include viewer-disclosed sideboard inventory.
+training requires `head_width % 8 == 0`. `program_depth` must be at least `1`
+and must stay `2` when `encoder != "transformer"`. `mlp_mult` sets each
+`SceneBlock` feed-forward hidden width to `mlp_mult * width` (at least `1`,
+default `None`, which preserves the historical `heads * width` width). Its
+default 20-column object layout reads power and toughness on the battlefield.
+Set `card_frames=True` to read them across visible zones and supply mana value,
+counters, card types, legendary status, evergreen keywords and outside-game
+status on the same attention token. Both layouts include viewer-disclosed
+sideboard inventory.
 [Scene columns and disclosure](../docs/engine.md#experimental-scene-graph)
 
 ```python
 from manabot.backends.torch.scene_policy import ScenePolicy
 from manabot.scene.config import SceneConfig
 
-scene = SceneConfig(width=160, heads=5, depth=8)
+scene = SceneConfig(
+    width=384,
+    heads=6,
+    depth=8,
+    program_depth=6,
+    mlp_mult=4,
+)
 policy = ScenePolicy(
     scene.width,
     scene.heads,
     depth=scene.depth,
     encoder=scene.encoder,
     card_frames=scene.card_frames,
+    program_depth=scene.program_depth,
+    mlp_mult=scene.mlp_mult,
 )
 print(policy.config)
-# SceneConfig(width=160, heads=5, depth=8, encoder='transformer', card_frames=False)
+# SceneConfig(width=384, heads=6, depth=8, encoder='transformer', card_frames=False, program_depth=6, mlp_mult=4)
 ```
 
 Scene shares action capacity, overflow and seat mana settings with v11.
@@ -1413,14 +1425,21 @@ for each deal with a Scene seat and records it in the batch results.
 All-Scene game receipts record the shared decision settings.
 
 Scene training starts with fresh weights and resumes from its rolling save.
-The checkpoint records `policy_input: "scene"`, decision settings, architecture,
-learned word keys and ordered node columns. Older checkpoints identify their
-layout by the saved columns alone. Transformer checkpoints additionally record
-`"program_encoder": "rope_qk_norm"` in the architecture receipt; earlier
-transformer checkpoints without that field are refused on load as
-`UnsupportedPolicy` naming their writing revision, while GRU checkpoints keep
-their existing receipt unchanged. The loader also reports the writing revision
-for unsupported layouts. Training saves also bind the printed-content digest.
+The checkpoint records `policy_input: "scene"`, decision settings, architecture
+(including explicit `program_depth` and `mlp_mult` in both `agent_hypers` and
+`architecture`), learned word keys and ordered node columns. Older checkpoints
+identify their layout by the saved columns alone and backfill
+`program_depth=2` and `mlp_mult=None` when absent from both `architecture` and
+`agent_hypers` (one-sided presence or disagreement is rejected). Transformer
+checkpoints additionally record `"program_encoder": "rope_qk_norm"` in the
+architecture receipt; earlier transformer checkpoints without that field are
+refused on load as `UnsupportedPolicy` naming their writing revision, while GRU
+checkpoints keep their existing receipt unchanged. The loader also reports the
+writing revision for unsupported layouts. Training saves bind the
+printed-content digest and omit `program_depth` and `mlp_mult` from the
+`training_input` digest at their historical effective values (`program_depth=2`
+and effective feed-forward width `heads * width`), so earlier default-shape
+continuations remain compatible while custom shapes get distinct digests.
 
 Collection and learning pack program encoding, node projections and readouts by
 execution chunk and apply numeric readings once per live node kind on the host.

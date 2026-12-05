@@ -2858,15 +2858,16 @@ have no join to their exact occurrence. During priority the turn's question
 points to the top stack item, if any.
 
 The Scene policy encodes each holder's program longer than two tokens with
-either a contextual packed GRU (`encoder="gru"`) or the default two-layer
-pre-norm Transformer (`encoder="transformer"`), then pools the contextual token
-states inside each edge's span; shorter programs bypass the sequence encoder
-and pool raw token embeddings directly. The Transformer encoder runs packed
-variable-length attention with the same head count as the board blocks
-(`SceneConfig.heads`), per-head QK RMSNorm, FP32 rotary position embeddings
-(requiring an even head width), a `2 × width` ReLU feed-forward layer per
-block, and a final `LayerNorm` before pooling, without padded length buckets.
-That span, the literal, and the committed or offered status contribute
+either a contextual packed GRU (`encoder="gru"`) or the default pre-norm
+Transformer (`encoder="transformer"`, `program_depth=2` layers by default;
+`program_depth >= 1` and must stay `2` for non-Transformer encoders), then pools
+the contextual token states inside each edge's span; shorter programs bypass the
+sequence encoder and pool raw token embeddings directly. The Transformer encoder
+runs packed variable-length attention with the same head count as the board
+blocks (`SceneConfig.heads`), per-head QK RMSNorm, FP32 rotary position
+embeddings (requiring an even head width), a `2 × width` ReLU feed-forward layer
+per block, and a final `LayerNorm` before pooling, without padded length
+buckets. That span, the literal, and the committed or offered status contribute
 to the edge binding. Each node kind projects its columns through a two-layer
 projection and normalizes its printed card content, summed live text, and
 column streams separately before combining them; absent streams remain zero
@@ -2875,6 +2876,9 @@ exchanges messages in both directions on committed and offered edges. Each
 direction uses separate incoming degree normalization for the two statuses.
 The graph keeps the same attention tokens as the visible position. The output
 projections for messages start at zero and learn with the rest of the policy.
+Each board block finishes with a ReLU feed-forward layer of width
+`(mlp_mult or heads) * width` (`mlp_mult=None` by default; positive integer when
+set).
 
 To score an offer, the policy reads its two endpoint states, its binding,
 and the elementwise product of the holder state and binding through a hidden
@@ -2885,7 +2889,10 @@ chooser's player node and the turn node, and maps that through a hidden ReLU
 layer to a scalar value. Both the 20-column (`card_frames=False`) and
 47-column (`card_frames=True`) layouts load through the Scene checkpoint
 reader; checkpoints written before `card_frames` was recorded infer it from
-their saved object-node columns. Checkpoints with `encoder="transformer"`
+their saved object-node columns. Checkpoints written before `program_depth` and
+`mlp_mult` were recorded backfill `(2, None)` when both fields are absent from
+both `architecture` and `agent_hypers` (one-sided presence or disagreement is
+rejected). Checkpoints with `encoder="transformer"`
 record `program_encoder: "rope_qk_norm"` in their architecture receipt; earlier
 transformer checkpoints without it are refused on load with their writing
 revision, while `encoder="gru"` checkpoints keep their existing receipt
