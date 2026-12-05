@@ -751,3 +751,7 @@ resolving ability. Baseline adoption remains a ship-review decision.
 Keep the HOB 4 plan and concept review at their working paths and retain
 both decision logs. The ability-resolution plan and concept review are in
 main at `879aee0a37`.
+
+## MTG-707 performance comparison
+
+Use the synced pass start for each optimization comparison. MTG-683 changed curated play before slice 1, so the pre-sync measurements alone cannot attribute changes to the snapshot read.

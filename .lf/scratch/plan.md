@@ -353,16 +353,7 @@ The probes were removed after measurement.
 | Same probe, after exile | 25.20 → 24.34 | 55.43 → 53.28 | 132.17 → 126.09 |
 | Share pending source snapshots, Staff order | 3.49 → 3.52 | 6.48 → 6.57 | 21.04 → 19.04 |
 
-**Performance slice 1 — read the layer view for last known information.**
-`Game::snapshot_current_permanent` records characteristics, granted triggers
-and the presence of abilities. None of its fields uses an activation's
-final price or mana output. Read the existing `layer_view` there to delete
-the forced finalization and copy of Thranduil's donor abilities on snapshot
-reads. The probe saved 3.4–4.9% across all six Thranduil replies. Check
-`thranduil_graveyard_elf_abilities_owner_zone_and_lost_regained_links`,
-`trigger_source_snapshot_keeps_v16_bytes_after_departure`, and the layer
-and payment debug oracles. Compare priority and after-exile search at
-4/8/16 donors, including ordered activations and each retained grant identity.
+**Performance slice 1 complete in `d186233c04`.** Against synced start `b8233b6cf1`, reading the layer view for permanent LKI saved 4.26 / 4.36 / 4.92% of Thranduil priority search instructions and 3.57 / 3.89 / 4.65% after exile (4 / 8 / 16 donors). All 357 deterministic six-board rows and digest `be118ac37387d0cff9f066784d1a65be5e52b0fadb11b61e9518fb000c1c2571` matched, including payment witnesses and search scores. All nine Thranduil checkpoint comparisons matched ordered actions and grant keys. Curated instructions changed +0.02% for steps and −0.01% for search, with identical 117,147 decisions across 512 games, all 120 search action counts and three score digests. The sync changed the earlier curated baseline. Fourteen directed debug tests passed in 2.7 s after a 64 s build. The pass-scoped diff verifier passed in 356.688 s (2,714 Rust and 234 Python tests). Use this implementation as the control for slice 2 after the next sync.
 
 **Performance slice 2 — share a waiting trigger's immutable source snapshot
 across search forks.** The Staff creates four separately orderable triggers
