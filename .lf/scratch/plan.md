@@ -118,12 +118,7 @@ target module for existing coverage, write tests or rows, triage divergences
 
 1. **Shared guard and combat complete** in `9415321ffc`. 18 tested rows (XMage 12, Forge 5, Phase 1), five needs, seven new tests and no engine divergences among the tested scenarios.
 2. **Triggers, LKI, SBAs and priority complete** in `4b564176e1`. 18 tested rows (Forge 7, XMage 6, Phase 5), two needs for casting during a library search in untap, ten new tests and five reused card tests. The tested scenarios exposed no engine divergences.
-3. **Layers, copy, attachments (12–16).** XMage `cards/replacement/HumilityTest.java`,
-   `cards/continuous/{BecomesCreatureTest,AddCardSubtypeAllEffectTest,ChangelingTest,BoostAllTest}.java`,
-   `cards/copy/{CloneTest,CopyOfDoubleFacedCardTest,CopySpellTest}.java`,
-   `cards/rules/{AttachmentTest,AuraEnterAttachedTimingTest,LegendRuleTest}.java`;
-   Forge `game/card/CardCopyServiceTest.java`; Phase
-   `tests/integration/{aura_explicit_host_entry_legality,aura_on_player,all_creatures_chosen_type_static_9566,artifact_type_replacement,ability_block_display_clone_gate}.rs`.
+3. **Layers, copying and attachments complete** in `9e1b410cd2`. 16 tested rows (XMage 9, Phase 6, Forge 1), ten new rules tests and three reused card tests. The ledger now has 52 tested rows. All selected scenarios matched the Comprehensive Rules.
 4. **Casting, costs, targeting (12–16).** Forge `game/spellability/{CastFromOwnZoneTest,GrantedCastTest}.java`,
    `game/mana/ManaCostBeingPaidTest.java`; XMage `cards/rules/{AdditionalCostRuleTest,AlternativeCostRuleTest,CantBeTargetTest,CantCastTest}.java`,
    `cards/targets/{TargetsSelectionBaseTest,TargetsSelectionOnResolveTest,HexproofPlayerTest,TargetRestrictionsTest}.java`,

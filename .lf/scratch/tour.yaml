@@ -1,4 +1,4 @@
-at: 4b564176e1601121b47780b41f0dc113b0ad6c4d
+at: 9e1b410cd28bcf0e163ae26a228314195a10c282
 first:
   - path: managym/README.md
     why: Pinned upstream suites and ledger contributor instructions
@@ -13,7 +13,7 @@ first:
   - path: managym/tests/rules/cr_510_combat_damage.rs
     why: First damage step and blocked status
   - path: managym/tests/rules/cr_702_keywords.rs
-    why: Strike abilities gained and lost during combat
+    why: Strike timing and protection against attachments
   - path: managym/tests/rules/cr_603_trigger_examples.rs
     why: Simultaneous entry, delayed returns, and sacrifice triggers
   - path: managym/tests/rules/cr_608_resolution.rs
@@ -26,4 +26,10 @@ first:
     why: Priority after an opponent copies a spell
   - path: managym/tests/rules/cr_400_identity.rs
     why: A stacked activation retains its source identity
+  - path: managym/tests/rules/cr_613_continuous_effects.rs
+    why: Base stats, additive subtypes, and chosen-type effects
+  - path: managym/tests/rules/cr_707_copying.rs
+    why: Copiable values and linked permissions after resolution
+  - path: managym/tests/rules/cr_303_enchantments.rs
+    why: Aura entry with and without a valid attachment
 hide: []
