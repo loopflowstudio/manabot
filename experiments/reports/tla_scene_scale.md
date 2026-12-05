@@ -1135,12 +1135,27 @@ games. GRU 40902 peaked at **13.48 GiB of allocator-reserved VRAM**, above
 the frozen 11 GiB cap. This blocks wide-run eligibility. The Scene combat
 attack and block saturation readings were unmeasured.
 
-| Writer | Peak selected log-ratio | Peak all-action log-ratio | Mean update all-action log-ratio | RSS GiB | Reserved VRAM GiB | First-64 dropped actions |
-| --- | ---: | ---: | ---: | ---: | ---: | ---: |
-| GRU 40901 | 0.03761 | 0.08117 | 0.00157 | 4.01 | 4.13 | 81,037 |
-| GRU 40902 | 0.04370 | 0.12500 | 0.00182 | 4.42 | **13.48** | 2,368,929 |
-| Transformer 40901 | 0.06175 | 0.09375 | 0.00153 | 3.54 | 2.23 | 2 |
-| Transformer 40902 | 0.04576 | 0.13210 | 0.00169 | 3.41 | 2.10 | 14,369 |
+| Writer | Peak selected log-ratio | Peak all-action log-ratio | Mean update all-action log-ratio | RSS GiB | Reserved VRAM GiB |
+| --- | ---: | ---: | ---: | ---: | ---: |
+| GRU 40901 | 0.03761 | 0.08117 | 0.00157 | 4.01 | 4.13 |
+| GRU 40902 | 0.04370 | 0.12500 | 0.00182 | 4.42 | **13.48** |
+| Transformer 40901 | 0.06175 | 0.09375 | 0.00153 | 3.54 | 2.23 |
+| Transformer 40902 | 0.04576 | 0.13210 | 0.00169 | 3.41 | 2.10 |
+
+The retained cutoff receipts count each decision whose legal menu exceeded
+64 once. They also count every alternative removed by the cap.
+
+| Writer | Decisions over 64 | Total decisions | Alternatives dropped |
+| --- | ---: | ---: | ---: |
+| GRU 40901 | 1,250 | 14,409,469 | 81,037 |
+| GRU 40902 | 8,639 | 15,434,303 | 2,368,929 |
+| Transformer 40901 | 2 | 13,805,964 | 2 |
+| Transformer 40902 | 376 | 13,914,421 | 14,369 |
+
+GRU 40902 first crossed 11 GiB at u166, when it reached its 13.48 GiB
+peak. Across training, 0.056% of its decisions exceeded 64 choices. The
+cutoff receipts aggregate whole runs, so they provide no update-level
+alignment with that allocator reading.
 
 #### Encoder strength at u300
 
@@ -1182,10 +1197,13 @@ A one-worker CPU recovery delivered the final 25 `native-v4` deals in 604
 seconds and completed the full four-writer comparison. The recovery kept
 the original match keys and used a fresh tournament name.
 
-Mini-r2 had an active evaluation and a queue. The remaining 1,868 archive
-deal pairings need an available CPU host. The scorer withholds intervals
-for incomplete pairings and keeps their replay deliveries in Etude. The
-completed CPU evaluations acquired no rentals.
+The remaining 1,868 archive deal pairings need a CPU host. The managed
+mini-r2 worker had an active evaluation and a queue. The shared Etude
+launcher reported a missing RunPod credential on its availability check,
+and its frozen-source launch quote failed on the experiment module's
+`train_paired` entry point. RunPod quoted CPU capacity directly, but the
+study secured no CPU rental. The scorer withholds intervals for incomplete
+pairings and retains their replay deliveries in Etude.
 
 | Archived control | Admitted / scheduled deal pairings |
 | --- | ---: |
@@ -1194,6 +1212,12 @@ completed CPU evaluations acquired no rentals.
 | `screen-ep2` u300 | 0 / 512 |
 | `screen-ep2` u400 | 0 / 512 |
 | u2000 anchor | 0 / 128 |
+
+The encoder progress panels are incomplete at u100 (74/128) and u200
+(25/128). The archive and progress grids together have 2,025 outstanding
+pairings. The CPU recovery command delivered one u100 pairing with four
+valid Command-replayed legs in `scene-cpu-recovery-pass2k-02`. The frozen
+reader confirmed that the original match key dropped out of the pending list.
 
 ### Wide critic diagnostic
 
@@ -1255,56 +1279,25 @@ Command replay over all four crossed deck/seat legs per deal:
   - Deal completeness (`scheduled`, `delivered`, `complete` with 4 valid
     Command-replayed legs), configured evaluation precision and the recorded
     backend, device and any precision receipt.
-  - Unreadable games from the settled attempt ledgers and first-64 action
-    drops from stored training cutoff reports. Absent receipts appear in
-    `missing_readings` and their counts are null.
+  - Unreadable games from the settled attempt ledgers. Stored training cutoff
+    reports give the total decisions, decisions over 64 and dropped
+    alternatives. Absent receipts appear in `missing_readings` and their
+    counts are null.
   - Combat-probe saturation (`combat/attack/saturated`,
     `combat/block/saturated`) explicitly marked **unmeasured** for Scene
 
-### Read scores from one source
+### Read the frozen scores
 
-Use scoring revision `e7b6dc71b` for the retained u300 results and for CPU
-recovery of that grid. Its scorer includes the exact writer configuration
-and replay environment that supplied the existing deal receipts.
-
-Use the same Etude source for training records, launcher placement and
-replay deliveries. The shared launcher database requires Etude SDK 0.5.3.
-Use it for these commands while training keeps the frozen dependency lock.
-Pass the shared launcher's standings to the local eval pass so it can apply
-the placement rule without opening a local launcher database.
-The final check requires the pooled u300 rate and verifies the execution
-receipts for every reported rate.
+In a checkout at `e7b6dc71b` with the matching `managym` extension, run the
+read-only score command below. The scoring environment is
+`52122c1c97a923ccab1cb5157590c9045bc0558eb48625fa3dcf1e53fb3ecb20`.
+The reader matches the recorded writer configurations and computes the
+environment from the checkout. The shared launcher uses Etude SDK 0.5.3.
 
 ```sh
-scene_eval_out=$(mktemp -d)
-doppler run -p manabot -c prd -- env MANABOT_EVAL_DEVICE=cpu ETUDE_OUTPUT_DIR="$scene_eval_out" \
-  uv run --no-sync --with 'etude-sdk[eval,s3]==0.5.3' \
-  python - <<'PY'
-from pathlib import Path
-
-from etude.controller.advance import advance
-from etude.controller.experiment import read_experiment
-from etude.launch.client import standing
-from etude.run import as_storage
-
-study = read_experiment(Path("experiments/tla_scene_scale.py"))
-advance(
-    study,
-    source=as_storage("r2://manabot/jobs"),
-    retained=standing(study.name),
-    scoped=True,
-).require_eval_delivery()
-PY
 doppler run -p manabot -c prd -- uv run --no-sync --with 'etude-sdk[eval,s3]==0.5.3' \
   python -c 'from experiments.tla_scene_scale import main; main()' \
   --source r2://manabot/jobs > scene-scores.json
-jq -e '[.scores[] | select(.rate != null)] |
-  any(.[]; .label == "encoder-u300") and all(.[];
-  .complete == .scheduled and .rejected_deals == [] and
-  .configured_precision == ["float32"] and
-  (.execution | length > 0 and all(.[];
-    .backend == "torch" and .device == "cpu" and .precision == "float32")) and
-  (.missing_readings | length) == 0)' scene-scores.json
 ```
 
 The JSON readout includes verified checkpoints, active clocks, execution
@@ -1325,16 +1318,41 @@ scores until all four seed pairings have all four valid legs and a Torch CPU
 float32 execution receipt on every deal. The Etude HTML curves show raw game
 results. Use the JSON readout for admitted intervals and encoder selection.
 
-`rejected_deals` lists completed deals whose receipt failed admission, with
-their raw score, match key and supplying run. Replay those exact matches in a
-fresh eval run on CPU using the [explicit recovery procedure](../../docs/experiments.md#read-and-recover-endpoint-deals).
-The original deliveries remain in Etude. Use `retry_failed=True` in the
-evaluation pass for deals that Etude recorded as failures.
+`rejected_deals` lists delivered scores whose receipt failed admission, with
+their raw score, match key and supplying run.
 
-The scoped read completed against live R2 in 35.5 seconds with the shared
-launcher offline. Local Etude fixtures exercised the same reader with a
-terminal setup failure and three cancelled peers, a queued job, and
-replay-complete scoring.
+### Recover outstanding deals on CPU
+
+From the same `e7b6dc71b` checkout, set `scene_recovery` to the absolute path
+of [the recovery script](../recover_scene_scale_deals.py) in the current
+checkout. The script validates the four writer roots and the frozen environment
+identity. Without a run name it lists the comparison, deal index and exact
+outstanding match key on each line.
+
+```sh
+doppler run -p manabot -c prd -- uv run --no-sync --with 'etude-sdk[eval,s3]==0.5.3' \
+  python - --source r2://manabot/jobs < "$scene_recovery" > scene-outstanding.tsv
+```
+
+To deliver the pending keys, fetch the pinned corpus into the frozen checkout,
+then use a fresh run name and a local directory for replay receipts. Use
+`--limit` to bound a recovery chunk. Etude preserves the original deliveries
+and the score reader checks replacements for four valid legs and Torch CPU
+float32 execution.
+
+```sh
+doppler run -p manabot -c prd -- uv run --extra artifacts python -m manabot.data fetch \
+  experiments/data/mtg409/pools-v2/corpus.json
+doppler run -p manabot -c prd -- uv run --no-sync --with 'etude-sdk[eval,s3]==0.5.3' \
+  python - --source r2://manabot/jobs --run scene-cpu-recovery-01 \
+  --directory ./scene-cpu-recovery-01 < "$scene_recovery"
+```
+
+Keep recovery on a CPU host with capacity for roughly 13 worker-hours.
+Use `--workers` to match the host's CPU and memory budget. A one-worker
+recovery peaked at 0.88 GiB RSS and took 604 seconds for 25 deals. The
+three-worker laptop sweep stopped at 12.4 GiB free, below the 16 GiB reserve.
+Allow at most one worker on the laptop within that reserve.
 
 ### Archived v11 recipe benchmarks
 

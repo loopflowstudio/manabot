@@ -124,11 +124,12 @@ fn scene_prices_both_flashback_routes_and_shows_the_stack_exit() {
     for offer in casts {
         assert!(offer.literal.contains(&TextTerm::Flashback.word()));
         let slot = offer.offered.unwrap();
-        let left = match game.resolved_play_route(&actions[slot]).unwrap() {
-            PlayRoute::SelfCard(_) => 0,
-            PlayRoute::Static { .. } => 4,
+        let (left, role) = match game.resolved_play_route(&actions[slot]).unwrap() {
+            PlayRoute::SelfCard(_) => (0, TextTerm::PrintedFlashback),
+            PlayRoute::Static { .. } => (4, TextTerm::GrantedFlashback),
             route => panic!("unexpected route {route:?}"),
         };
+        assert!(offer.literal.contains(&role.word()));
         let mut branch = game.clone();
         branch.step(slot).unwrap();
         assert_eq!(branch.state.players[0].mana_pool.total(), left);
@@ -165,30 +166,38 @@ fn scene_prices_both_flashback_routes_and_shows_the_stack_exit() {
 
 #[test]
 fn scene_reads_lone_flashback_offers_and_the_announced_spell() {
-    for (name, mana, iroh, offered_route) in [
+    for (name, mana, iroh, role) in [
         (
             "Fire Nation Attacks",
             "4R",
             true,
-            Some(PlayRoute::GrantedFlashback),
+            TextTerm::GrantedFlashback,
         ),
-        ("Fire Nation Attacks", "8R", false, None),
-        ("Lightning Bolt", "R", true, None),
-        ("Rockalanche", "5G", false, None),
+        (
+            "Fire Nation Attacks",
+            "8R",
+            false,
+            TextTerm::PrintedFlashback,
+        ),
+        ("Lightning Bolt", "R", true, TextTerm::GrantedFlashback),
+        ("Rockalanche", "5G", false, TextTerm::PrintedFlashback),
     ] {
         let (mut game, object) = flashback_fixture(name, mana, iroh);
         let scene = project(&game).unwrap().admit().unwrap();
         let actions = &game.action_space().unwrap().actions;
         let [offer] = offers(&scene)
             .filter(|offer| {
-                matches!(actions[offer.offered.unwrap()],
-            Action::CastSpell { object: card, route, .. } if card == object && route == offered_route)
+                matches!(
+                    actions[offer.offered.unwrap()],
+                    Action::CastSpell { object: card, .. } if card == object
+                )
             })
             .collect::<Vec<_>>()[..]
         else {
             panic!("expected one flashback offer for {name} with {mana}")
         };
         assert!(offer.literal.contains(&TextTerm::Flashback.word()));
+        assert!(offer.literal.contains(&role.word()));
         game.step(offer.offered.unwrap()).unwrap();
         let scene = project(&game).unwrap().admit().unwrap();
         let [node] = flashback_nodes(&scene).collect::<Vec<_>>()[..] else {

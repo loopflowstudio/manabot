@@ -55,6 +55,7 @@ from etude.train.tracking import track
 import numpy as np
 from pydantic import Field, TypeAdapter
 
+from manabot.env.failures import ActionCutoffCounts
 from manabot.eval.results import RateInterval, bootstrap_mean_interval
 from manabot.eval.tla_control import (
     EndpointDeal,
@@ -250,10 +251,7 @@ def wait_for_encoder_writers(config: Config, seed: int | None) -> Path | None:
 
 
 def train_paired(config: Config) -> None:
-    from manabot.backends import resolve
-
     resolved = settings(config)
-    backend = resolve(config.backend)
     with track(clocks=CLOCKS, config=config) as run:
         peers = wait_for_encoder_writers(config, run.seed)
         if peers is not None and peers.parent.name == PACE_COHORT:
@@ -266,7 +264,7 @@ def train_paired(config: Config) -> None:
             wait_for_encoders(
                 peers / "layout-measured", f"{config.scene.encoder}@{run.seed}"
             )
-        self_play(resolved, run, updates=config.updates, backend=backend)
+        self_play(resolved, run, updates=config.updates)
 
 
 def encoder_parity_probe(config: Config) -> None:
@@ -1298,13 +1296,17 @@ class TrainingDiagnostics:
     all_action_log_ratio_max: float | None
     mean_update_all_action_log_ratio: float | None
     unreadable_games: int | None
+    first_64_decisions: int | None
+    first_64_overflows: int | None
     first_64_dropped_actions: int | None
     configured_execution: dict[str, str]
     execution: dict[str, tuple[str, ...]]
     missing_readings: tuple[str, ...]
 
 
-def retained_training_counts(run: RunData) -> tuple[int | None, int | None]:
+def retained_training_counts(
+    run: RunData,
+) -> tuple[int | None, ActionCutoffCounts | None]:
     """Read terminal-run counts from verified Etude out members."""
     ledgers = [
         member
@@ -1318,7 +1320,7 @@ def retained_training_counts(run: RunData) -> tuple[int | None, int | None]:
         and member.path.endswith(".json")
     ]
     unreadable = None
-    dropped = None
+    cutoff = ActionCutoffCounts() if cutoffs else None
     with TemporaryDirectory(prefix="scene-score-") as temp:
         for index, member in enumerate([*ledgers, *cutoffs]):
             path = fetch_etude_checkpoint(
@@ -1334,12 +1336,15 @@ def retained_training_counts(run: RunData) -> tuple[int | None, int | None]:
                         for row in stream
                     )
                 unreadable = (unreadable or 0) + count
-            else:
+            elif cutoff is not None:
                 counts = json.loads(path.read_bytes())["counts_by_kind"].values()
-                dropped = (dropped or 0) + sum(row["dropped_actions"] for row in counts)
+                for row in counts:
+                    cutoff.decisions += row["decisions"]
+                    cutoff.overflows += row["overflows"]
+                    cutoff.dropped_actions += row["dropped_actions"]
             if path.parent == Path(temp):
                 path.unlink()
-    return unreadable, dropped
+    return unreadable, cutoff
 
 
 def training_readings(
@@ -1421,15 +1426,17 @@ def training_readings(
         missing.extend(
             f"execution/{name}" for name, values in receipt.items() if not values
         )
-        unreadable, dropped = (
+        unreadable, cutoff = (
             retained_training_counts(run)
             if arm.run.state in ("finished", "failed") and run is not None
             else (None, None)
         )
         if unreadable is None:
             missing.append("unreadable_games")
-        if dropped is None:
-            missing.append("first_64_dropped_actions")
+        if cutoff is None:
+            missing.extend(
+                ("first_64_decisions", "first_64_overflows", "first_64_dropped_actions")
+            )
         file = arm.run.stored.file if arm.run.stored is not None else None
         assert file is not None and file.config_json is not None
         config = Config.model_validate_json(file.config_json)
@@ -1439,7 +1446,9 @@ def training_readings(
                 all_action.get(ALL_ACTION_MAX),
                 all_action.get(ALL_ACTION_MEAN),
                 unreadable,
-                dropped,
+                cutoff.decisions if cutoff is not None else None,
+                cutoff.overflows if cutoff is not None else None,
+                cutoff.dropped_actions if cutoff is not None else None,
                 {
                     "backend": config.backend,
                     "device": config.device,

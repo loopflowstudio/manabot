@@ -99,7 +99,22 @@ def test_encoder_grid_scores_complete_deals(
                     ),
                     (
                         "failures/action-cutoff-fixture.json",
-                        '{"counts_by_kind":{"target":{"dropped_actions":7}}}',
+                        json.dumps(
+                            {
+                                "counts_by_kind": {
+                                    "target": {
+                                        "decisions": 12,
+                                        "overflows": 2,
+                                        "dropped_actions": 7,
+                                    },
+                                    "priority": {
+                                        "decisions": 18,
+                                        "overflows": 1,
+                                        "dropped_actions": 4,
+                                    },
+                                }
+                            }
+                        ),
                     ),
                 ):
                     path = run.out / relative
@@ -387,7 +402,13 @@ def test_encoder_grid_scores_complete_deals(
     )
     assert failed_run.state == "ineligible" and failed_run.encoder is None
     assert all(
-        row.unreadable_games == 1 and row.first_64_dropped_actions == 7
+        (
+            row.unreadable_games,
+            row.first_64_decisions,
+            row.first_64_overflows,
+            row.first_64_dropped_actions,
+        )
+        == (1, 30, 3, 11)
         for row in diagnostics
     )
 

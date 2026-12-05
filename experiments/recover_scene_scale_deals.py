@@ -1,0 +1,132 @@
+"""List or replay outstanding deals from the frozen Scene scoring revision."""
+
+import argparse
+from collections import Counter
+import os
+from pathlib import Path
+import subprocess
+import sys
+from tempfile import TemporaryDirectory
+
+from etude.eval.records import assemble, relocate_match
+from etude.eval.tournament import evaluating
+from etude.experiment import state_of
+from etude.jobs import fetch_checkpoints
+from etude.run import RunListing, as_storage
+from etude.train.read import read_all
+
+from experiments import tla_scene_scale as study
+from manabot.eval.tla_control import read_endpoint_deals
+from manabot.recipes.tla_trophy_pools import corpus_path
+
+EXPERIMENT = "tla_scene_scale"
+REVISION = "e7b6dc71b"
+ENVIRONMENT = "52122c1c97a923ccab1cb5157590c9045bc0558eb48625fa3dcf1e53fb3ecb20"
+FAMILIES = {
+    "encoder-u100",
+    "encoder-u200",
+    "screen-ep1-u300",
+    "screen-ep1-u400",
+    "screen-ep2-u300",
+    "screen-ep2-u400",
+    "anchor-u2000",
+}
+
+
+def main() -> None:
+    parser = argparse.ArgumentParser(description=__doc__)
+    parser.add_argument("--source", required=True)
+    parser.add_argument("--run", help="write deliveries under a fresh tournament name")
+    parser.add_argument(
+        "--directory", type=Path, help="local run and receipt directory"
+    )
+    parser.add_argument(
+        "--limit", type=int, help="score at most this many pending deals"
+    )
+    parser.add_argument("--workers", type=int, default=1, help="CPU evaluation workers")
+    args = parser.parse_args()
+    if args.run and args.directory is None:
+        parser.error("--run requires --directory")
+    if args.limit is not None and (not args.run or args.limit < 1):
+        parser.error("--limit requires --run and a positive deal count")
+    if args.workers < 1:
+        parser.error("--workers must be positive")
+
+    head = subprocess.check_output(["git", "rev-parse", "HEAD"], text=True).strip()
+    if not head.startswith(REVISION):
+        parser.error(f"run from the {REVISION} checkout")
+    if args.run and not corpus_path().is_file():
+        parser.error(f"fetch the frozen TLA corpus before scoring: {corpus_path()}")
+    storage = as_storage(args.source)
+    listing = RunListing.read(storage, experiments={EXPERIMENT})
+    state = state_of(
+        read_all(listing, EXPERIMENT, metrics=frozenset()), EXPERIMENT, retained=()
+    )
+    grid = study.comparisons(state)
+    if len(grid.arms) != len(study.ENCODER_COHORT):
+        parser.error(f"expected four frozen training roots, found {len(grid.arms)}")
+    comparisons = [pair for pair in grid.matchups if pair.family in FAMILIES]
+    jobs = study.scoring_jobs(comparisons)
+    if not jobs:
+        parser.error("no frozen recovery schedule")
+    environment = jobs[0].tournament.environment
+    if environment.identity != ENVIRONMENT:
+        parser.error(
+            f"expected scoring environment {ENVIRONMENT}, got {environment.identity}"
+        )
+
+    labels = {}
+    matches = []
+    for pair, job in zip(comparisons, jobs, strict=True):
+        resolved, _ = assemble([job.recorded()]).resolve(
+            state.lines, experiment=EXPERIMENT
+        )
+        for item in resolved.schedule():
+            labels[item.match.key] = (pair.family, pair.label)
+            matches.append(item.match)
+    if len(labels) != 2432 or len(matches) != len(labels):
+        parser.error(f"expected 2,432 distinct recovery pairings, found {len(labels)}")
+    deliveries = read_endpoint_deals(
+        matches, experiment=EXPERIMENT, environment=environment, source=listing
+    )
+    pending = Counter()
+    outstanding = []
+    for deal in deliveries:
+        if study.admitted_score(deal) is not None:
+            continue
+        family, label = labels[deal.match.key]
+        pending[family] += 1
+        outstanding.append(deal.match)
+        print(label, study.held_out_index(deal.match.config), deal.match.key, sep="\t")
+    for family, count in sorted(pending.items()):
+        print(f"{family}: {count} outstanding", file=sys.stderr)
+
+    if args.run and outstanding:
+        directory = args.directory.resolve()
+        directory.mkdir(parents=True, exist_ok=True)
+        os.environ["MANABOT_EVAL_DEVICE"] = "cpu"
+        os.environ["ETUDE_OUTPUT_DIR"] = str(directory)
+        selected = outstanding[: args.limit]
+        with TemporaryDirectory(prefix="scene-recovery-inputs-") as folder:
+            paths = fetch_checkpoints(selected, state, (), Path(folder))
+            local = [relocate_match(match, paths) for match in selected]
+            if [match.key for match in local] != [match.key for match in selected]:
+                raise ValueError("staging checkpoints changed the frozen match keys")
+            with evaluating(
+                environment,
+                experiment=EXPERIMENT,
+                matches=local,
+                directory=directory,
+                storages=(storage,),
+                run=args.run,
+            ) as recovery:
+                print(
+                    recovery.play_batch(
+                        study.play_complete_deals, workers=args.workers
+                    ),
+                    file=sys.stderr,
+                )
+
+
+if __name__ == "__main__":
+    main()
