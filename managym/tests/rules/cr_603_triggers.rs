@@ -12,10 +12,11 @@ use managym::{
     },
 };
 
-use super::cr_400_identity::earthbend_forest;
 use crate::support::game::*;
-use crate::support::inspect::{counters, now, owned_card, permanent_of, tapped, zone_of};
-use crate::support::play::{bolt, cast, cast_card, choose, pass_until, resolve_top, settle};
+use crate::support::inspect::{card_of, counters, now, owned_card, permanent_of, tapped, zone_of};
+use crate::support::play::{
+    bolt, cast, cast_card, choose, earthbend_forest, pass_until, resolve_top, settle,
+};
 
 /// CR 603.7c, 700.4: the watcher still fires if the same permanent becomes
 /// a noncreature before it goes from the battlefield to the graveyard.
@@ -23,7 +24,7 @@ use crate::support::play::{bolt, cast, cast_card, choose, pass_until, resolve_to
 fn cr_603_7c_earthbend_returns_land_that_stopped_being_a_creature() {
     let mut s = five_color_setup(&["Badgermole Cub", "Imprisoned in the Moon", "Meteor Sword"]);
     let forest = earthbend_forest(&mut s);
-    let original = s.game().permanent_object(forest).unwrap();
+    let original = card_of(&s, forest);
 
     cast(&mut s, "Imprisoned in the Moon");
     assert!(s.choose_target(Target::Permanent(forest)));
@@ -48,40 +49,41 @@ fn cr_603_7c_earthbend_returns_land_that_stopped_being_a_creature() {
 }
 
 #[test]
-fn cr_603_7c_earthbend_survives_characteristic_loss_but_drops_on_hand_bounce() {
-    let mut s = five_color_setup(&[
-        "Badgermole Cub",
-        "Honest Work",
-        "Lightning Bolt",
-        "Unsummon",
-    ]);
+fn cr_603_7c_earthbend_watcher_expires_when_the_land_returns_to_hand() {
+    let mut s = five_color_setup(&["Badgermole Cub", "Unsummon"]);
     let forest = earthbend_forest(&mut s);
-    let original = s.game().permanent_object(forest).unwrap();
+    let original = card_of(&s, forest);
+    cast(&mut s, "Unsummon");
+    assert!(s.choose_target(Target::Permanent(forest)));
+    settle(&mut s);
+    let in_hand = now(&s, original);
+    assert_eq!(s.game().state.zones.zone_of(in_hand), Some(ZoneType::Hand));
+    assert!(s.game().state.delayed_triggers.is_empty());
+
+    choose(
+        &mut s,
+        |action| matches!(action, Action::PlayLand { object, .. } if *object == in_hand),
+    );
+    assert!(permanent_of(&s, in_hand).is_some());
+    let graveyard = move_card(&mut s, in_hand, ZoneType::Graveyard);
+    s.pass_priority();
+    assert!(s.game().state.stack_objects.is_empty());
+    assert_eq!(
+        s.game().state.zones.zone_of(graveyard),
+        Some(ZoneType::Graveyard)
+    );
+}
+
+#[test]
+fn cr_603_7c_earthbend_returns_land_that_lost_its_abilities() {
+    let mut s = five_color_setup(&["Badgermole Cub", "Honest Work", "Lightning Bolt"]);
+    let forest = earthbend_forest(&mut s);
+    let original = card_of(&s, forest);
     assert!(s
         .game()
         .characteristics(forest)
         .keywords
         .has(Keyword::Haste));
-
-    let mut bounced = s.clone();
-    cast(&mut bounced, "Unsummon");
-    assert!(bounced.choose_target(Target::Permanent(forest)));
-    settle(&mut bounced);
-    assert_eq!(zone_of(&bounced, original), Some(ZoneType::Hand));
-    assert!(bounced.game().state.delayed_triggers.is_empty());
-    let in_hand = now(&bounced, original);
-    choose(
-        &mut bounced,
-        |action| matches!(action, Action::PlayLand { object, .. } if *object == in_hand),
-    );
-    let replayed = now(&bounced, original);
-    assert!(bounced.game().lookup_current_permanent(replayed).is_ok());
-    bounced
-        .game_mut()
-        .move_object(replayed, ZoneType::Graveyard);
-    bounced.pass_priority();
-    assert!(bounced.game().state.stack_objects.is_empty());
-    assert_eq!(zone_of(&bounced, original), Some(ZoneType::Graveyard));
 
     s.advance_to_active_step(1, StepKind::Main);
     s.set_player_mana_pool(1, "U");

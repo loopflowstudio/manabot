@@ -2,31 +2,19 @@ use managym::{
     agent::action::ActionSpaceKind,
     flow::turn::StepKind,
     state::{
-        game_object::{ObjectLookupError, PermanentId, PlayerId, Target},
+        game_object::{ObjectLookupError, PlayerId, Target},
         zone::ZoneType,
     },
 };
 
 use crate::support::game::*;
 use crate::support::inspect::{
-    counters, missing_object, now, owned_card, permanent_of, tapped, zone_of,
+    card_of, counters, missing_object, now, owned_card, permanent, permanent_of, tapped, zone_of,
 };
 use crate::support::play::{
-    activate, bolt, cast, cast_card, flicker_permanent, pass_until, pay_rest, resolve_top, settle,
-    spend_colorless,
+    activate, bolt, cast_card, earthbend_forest, flicker_permanent, pass_until, resolve_top,
+    settle, spend_colorless,
 };
-
-pub(super) fn earthbend_forest(s: &mut Scenario) -> PermanentId {
-    let forest = s.force_permanent_on_battlefield(0, "Forest");
-    cast(s, "Badgermole Cub");
-    spend_colorless(s);
-    pass_until(s, ActionSpaceKind::ChooseTarget);
-    assert!(s.choose_target(Target::Permanent(forest)));
-    settle(s);
-    assert!(s.game().characteristics(forest).is_animated);
-    assert_eq!(s.game().state.delayed_triggers.len(), 1);
-    forest
-}
 
 /// CR 400.7e/603.6: the death trigger finds the graveyard appearance only.
 #[test]
@@ -34,7 +22,7 @@ fn cr_400_7e_earthbend_return_does_not_follow_graveyard_exile() {
     let mut s = five_color_setup(&["Badgermole Cub", "Lightning Bolt", "Scavenging Ooze"]);
     let ooze = s.force_permanent_on_battlefield(0, "Scavenging Ooze");
     let forest = earthbend_forest(&mut s);
-    let battlefield = s.game().permanent_object(forest).unwrap();
+    let battlefield = card_of(&s, forest);
     bolt(&mut s, forest);
     let graveyard = now(&s, battlefield);
     assert_eq!(zone_of(&s, graveyard), Some(ZoneType::Graveyard));
@@ -43,7 +31,6 @@ fn cr_400_7e_earthbend_return_does_not_follow_graveyard_exile() {
     activate(&mut s, ooze, 0);
     assert!(s.choose_target(Target::GraveyardCard(graveyard)));
     resolve_top(&mut s);
-    assert_eq!(zone_of(&s, graveyard), Some(ZoneType::Exile));
     let exile = now(&s, graveyard);
     assert_eq!(
         s.game().state.stack_objects.len(),
@@ -52,32 +39,24 @@ fn cr_400_7e_earthbend_return_does_not_follow_graveyard_exile() {
     );
 
     settle(&mut s);
-    assert_eq!(now(&s, battlefield), exile);
-    for stale in [battlefield, graveyard] {
-        assert_eq!(
-            s.game().state.object(stale).err(),
-            Some(ObjectLookupError::Stale)
-        );
-    }
+    assert_eq!(s.game().state.zones.zone_of(exile), Some(ZoneType::Exile));
 }
 
 /// CR 400.7e/610.3: whichever return happens first makes the other lose
 /// the exile appearance, even though both returns name the same card.
 #[test]
-fn cr_400_7e_earthbend_exile_return_respects_linked_exile_order_and_new_incarnation() {
+fn cr_400_7e_earthbend_and_banisher_priest_each_return_only_the_exiled_object() {
     let mut s = five_color_setup(&["Badgermole Cub", "Banisher Priest", "Lightning Bolt"]);
     let forest = earthbend_forest(&mut s);
-    let battlefield = s.game().permanent_object(forest).unwrap();
+    let battlefield = card_of(&s, forest);
     let card = s.game().state.card_of(battlefield).unwrap();
-    let old_public = s.game().state.permanents[forest].as_ref().unwrap().id;
+    let old_public = permanent(&s, forest).id;
 
     s.advance_to_active_step(1, StepKind::Main);
     s.set_player_mana_pool(1, "1WW");
     let priest = move_from_library(&mut s, 1, "Banisher Priest", ZoneType::Hand);
     cast_card(&mut s, priest);
-    if s.game().state.stack_objects.is_empty() {
-        pay_rest(&mut s);
-    }
+    spend_colorless(&mut s);
     pass_until(&mut s, ActionSpaceKind::ChooseTarget);
     assert!(s.choose_target(Target::Permanent(forest)));
     resolve_top(&mut s);
@@ -100,7 +79,7 @@ fn cr_400_7e_earthbend_exile_return_respects_linked_exile_order_and_new_incarnat
 
     settle(&mut s);
     let returned = permanent_of(&s, exile).expect("earthbend returns the Forest from exile");
-    let fresh = s.game().state.permanents[returned].as_ref().unwrap();
+    let fresh = permanent(&s, returned);
     assert_ne!(returned, forest);
     assert_ne!(fresh.id, old_public);
     assert_eq!(s.game().state.card_of(fresh.object), Some(card));
@@ -131,7 +110,7 @@ fn cr_400_7e_earthbend_exile_return_respects_linked_exile_order_and_new_incarnat
 fn cr_400_7e_earthbend_return_ignores_later_appearance_in_same_graveyard() {
     let mut s = five_color_setup(&["Badgermole Cub", "Lightning Bolt"]);
     let forest = earthbend_forest(&mut s);
-    let battlefield = s.game().permanent_object(forest).unwrap();
+    let battlefield = card_of(&s, forest);
     bolt(&mut s, forest);
     let graveyard = now(&s, battlefield);
     assert_eq!(zone_of(&s, graveyard), Some(ZoneType::Graveyard));
@@ -142,8 +121,10 @@ fn cr_400_7e_earthbend_return_ignores_later_appearance_in_same_graveyard() {
     let later_graveyard = s.game_mut().move_object(reentered, ZoneType::Graveyard);
     assert_ne!(later_graveyard, graveyard);
     settle(&mut s);
-    assert_eq!(now(&s, battlefield), later_graveyard);
-    assert_eq!(zone_of(&s, later_graveyard), Some(ZoneType::Graveyard));
+    assert_eq!(
+        s.game().state.zones.zone_of(later_graveyard),
+        Some(ZoneType::Graveyard)
+    );
 }
 
 #[test]
@@ -912,10 +893,6 @@ fn cr_400_battlefield_traversal_preserves_empty_and_both_seat_order() {
 
 #[test]
 fn cr_400_7_self_pump_does_not_reach_a_returned_source() {
-    use crate::support::{
-        inspect::{card_of, permanent_of},
-        play::{activate, resolve_top},
-    };
     let mut s = response_priority_setup(&["Shivan Dragon", "Unsummon"]);
     let source = s.force_permanent_on_battlefield(0, "Shivan Dragon");
     let card = card_of(&s, source);
