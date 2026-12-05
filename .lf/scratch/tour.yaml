@@ -1,39 +1,17 @@
-at: c3cc41af094d0606e87eb89eb8e43e779e459b84
+at: 9415321ffcd91658e941637e657622cd8ea2f373
 first:
-  - path: docs/engine.md
-    why: Play through empty combat with a castable instant
-  - path: docs/academy.md
-    why: Academy stops and Full Control during combat
-  - path: managym/src/flow/combat.rs
-    why: Remember an attacker after its combat row disappears
-  - path: managym/src/state/hash.rs
-    why: Removed attackers distinguish otherwise identical combat states
-  - path: managym/src/flow/tick.rs
-    why: One skip decision serves progression and prediction
-  - path: managym/src/flow/game.rs
-    why: Advance from the current or last skipped step
-  - path: managym/tests/rules/cr_508_attackers.rs
-    why: Exact step sequences after declaration, entry, and removal
-  - path: managym/src/flow/step_skip_tests.rs
-    why: Compare predicted steps with actual priority windows
-  - path: managym/src/agent/public_facts/tests.rs
-    why: Skipped steps produce no public facts
-  - path: tests/model/test_scene_board.py
-    why: Scene reports the next combat step
-  - path: managym/cards/tests/cards/tla.rs
-    why: Lion-Turtle restrictions at the intended combat steps
-  - path: managym/perf/baseline.json
-    why: Adopted CI Engine Budget reference for CR 508.8
-  - path: conformance/README.md
-    why: Seeded games and authored replay results
-  - path: managym/academy/fixtures/
-    why: Live openings omit skipped priority passes
-  - path: tests/fixtures/current-capacity-w17-smart-payment.json
-    why: Capacity tapes drop 92 skipped empty-combat passes
-hide:
-  - path: conformance/semantic-kernel-w17-v6/evidence-hob-4-adventures-skip-empty-combat.json
-    why: Regenerated digests summarized in the conformance README
-  - path: conformance/authored-match-w17-v2/release-stack-ur-vs-gw-seed-0-hob-4-adventures-skip-empty-combat.json
-    why: Generated authority ledger with the original Commands
-  - path: conformance/authored-match-parity-w17-v2/release-live-headless-replay-seed-0-hob-4-adventures-skip-empty-combat.json
-    why: Generated checkpoints for the three authored replay surfaces
+  - path: managym/README.md
+    why: Pinned upstream suites and ledger contributor instructions
+  - path: managym/tests/rules/external_scenarios_ledger.rs
+    why: Scenario ordering, uniqueness, and engine coverage
+  - path: managym/tests/rules/ledger_guard.rs
+    why: Shared status and test reference validation
+  - path: managym/tests/rules/cr_examples_ledger.rs
+    why: Existing example ledger uses shared validation
+  - path: managym/tests/rules/cr_510_combat_damage.rs
+    why: First damage step and blocked status
+  - path: managym/tests/rules/cr_702_keywords.rs
+    why: Strike abilities gained and lost during combat
+  - path: managym/tests/fixtures/external_scenarios.jsonl
+    why: Pinned test mappings and missing mechanics
+hide: []

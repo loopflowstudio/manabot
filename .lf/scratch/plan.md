@@ -116,13 +116,7 @@ Each pass: fetch the listed files at the pin, choose scenarios, check the
 target module for existing coverage, write tests or rows, triage divergences
 (fix cheap / file Task + ignore), run `rules_tests`. Targets count tested rows.
 
-1. **Shared guard + combat & keywords (14–18 tested).** Extract the helper,
-   repoint `cr_examples_ledger.rs` at it (still green), add the ledger and its
-   guard. Sources — XMage `combat/{FirstStrikeTest,DamageDistributionTest,LifelinkInCombatTest,BecomesBlockedTest,RemoveFromCombatTest,AttackBlockRestrictionsTest,PowerToughnessCalculationAfterCombatDamageTest}.java`,
-   `cards/protection/ProtectionTest.java`; Forge `game/combat/PlayerMustAttackTest.java`;
-   Phase `tests/integration/{block_trigger_cardinality,before_combat_step_windows,attack_target_latch}.rs`,
-   `src/game/turns_declare_attackers_wedge_tests.rs`. Teaches: how faithfully
-   external scenarios translate onto catalog cards, and the divergence rate.
+1. **Shared guard and combat complete** in `9415321ffc`. 18 tested rows (XMage 12, Forge 5, Phase 1), five needs, seven new tests and no engine divergences among the tested scenarios.
 2. **Triggers, LKI, SBAs, priority (14–18).** Forge
    `gamesimulationtests/priority/*PriorityTest.java`, `UntapStepCastTest`,
    `game/trigger/{SimultaneousEntryTriggerTest,LeavesBattlefieldByUnlessCostTest}.java`;
@@ -130,6 +124,7 @@ target module for existing coverage, write tests or rows, triage divergences
    `cards/rules/{SacrificeSourceTriggeredAbilityTest,DoThisOnlyOnceEachTurnTest,ManaAbilityActivationTriggersTest}.java`;
    Phase `src/game/{sba_choice_batch_isolation_tests,trigger_index_zone_guard_tests,triggers_dedup_regression_tests,triggers_ordering_parity_tests,engine_exile_return_tests}.rs`,
    `tests/integration/{activated_self_reference_new_object,ajani_nacatl_pariah_co_departure_6427,batched_trigger_subject_count}.rs`.
+   Resolve Phase paths relative to `crates/engine/` at the pinned revision.
 3. **Layers, copy, attachments (12–16).** XMage `cards/replacement/HumilityTest.java`,
    `cards/continuous/{BecomesCreatureTest,AddCardSubtypeAllEffectTest,ChangelingTest,BoostAllTest}.java`,
    `cards/copy/{CloneTest,CopyOfDoubleFacedCardTest,CopySpellTest}.java`,
@@ -193,7 +188,7 @@ Taken headless from the concept review's recommendations (2026-12-04,
 
 The next concept review passes when:
 
-- The branch has no `external_*.rs` test modules, no row fields `mechanic`,
+- Scenario behavior tests are filed by rule. The ledger has no row fields `mechanic`,
   `fail`, `task`, `why` or `repaired`, and no `_REV` constants.
 - `cr_examples_ledger.rs` and `external_scenarios_ledger.rs` share one
   helper; neither repeats `rule_number`, `is_bug_reason` or

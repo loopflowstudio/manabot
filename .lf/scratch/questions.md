@@ -1105,3 +1105,20 @@ Keep MTG-754's plan and concept review at the active scratch paths and preserve
 both Tasks' decision notes. The MTG-660 plan and concept review are available
 at `df32d944ee`. Check the incoming CR 508.8 witnesses when selecting combat
 scenarios so the ledger can reuse tests where they cover the same behavior.
+
+## MTG-754 combat pass
+
+Forge's `PlayerMustAttackTest.java` requires attack costs for both scenarios.
+Those rows use `needs`. Its pinned `CombatExplainerTest.java` supplies five
+testable attack-legality scenarios. Reuse the native structured attacker test
+that enumerates both legal Juggernaut declarations with both declaration orders.
+The Phase engine paths at the pin start with `crates/engine/`.
+
+The seven new fixtures use catalog creatures and put keyword and power changes
+directly at the first-strike priority window. A legal mana float keeps that
+window observable with native trivial-decision skipping enabled.
+
+Pass start `87a2b9798b`. The diff verifier passed in 28.815 seconds with 314
+rules tests (two pre-existing ignores), 3 conformance tests, 40 vector tests
+and 5 context-doc tests. Rust formatting passed. All three referenced card tests
+passed in a single nextest run (45.95 seconds to build, 0.043 seconds to run).
