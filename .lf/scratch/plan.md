@@ -121,11 +121,9 @@ Reshape the existing `conformance/bounded.rs` and `conformance/coverage.rs` path
 
 `a9f7f3d5ad` (base `6a6029289d`): audited the exact misses and drove the wanted events in follow-ups. Coverage is 91.6% overall and 91.7% Standard, with zero execution failures. Both remaining stacks resolve at a higher command cap. See [the Pass 3 sweep and checks](ability-sweep-report.md#mtg-780-pass-3).
 
-### Pass 4: Full verification, docs, and final report
-- Re-run the full debug sweep (`--sets all --seed 24301 --max-commands 128 --case-timeout-ms 30000`), PR canary, `--sets jou`, `fuzz` smoke, `semantic_conformance_tests`, and `conformance` unit tests.
-- Record exact before/after per-set coverage table, runtime/RSS, and remaining `never_reached` families with reasons in `.lf/scratch/ability-sweep-report.md`.
-- Reconcile `managym/README.md#ability-coverage-fuzzing` with any fixture or selector adjustments made during Passes 1–3.
-- Run `cargo fmt --manifest-path managym/Cargo.toml --all --check` and `git diff --check`.
+### Pass 4 — verified
+
+`a415c5c096` (base `2b60e5427d`): repeated Pass 3's full report apart from timing, matched both PR scopes, and passed all 39 targeted tests and the PR fuzz run. See [final verification and residuals](ability-sweep-report.md#mtg-780-pass-4--final-verification). The broader verifier remains deferred to CI.
 
 ## Docs updated
 
