@@ -849,7 +849,7 @@ button.lf-btn-quiet[aria-pressed="true"] {
 <body>
 <main class="lf-page">
 <h1>MTG-227 QA: deathtouch expires at the state-based check</h1>
-<p><strong>Result:</strong> the fix holds in a real game and changes nothing else that players or policies can see. No bugs found and no code changed. Both engines are release wheels: the branch at <code>eae4bdd7d9</code> and its merge base <code>64e7b6478a</code>. Each was loaded from <code>.runs/qa-227/*-site</code> through <code>managym.Env</code>.</p>
+<p><strong>Result:</strong> Gray Ogre survives the loss of indestructible in the directed game. Both seats' observations match across the 1,400 sampled games. Both engines are release wheels: the branch at <code>eae4bdd7d9</code> and its merge base <code>64e7b6478a</code>. Each was loaded from <code>.runs/qa-227/*-site</code> through <code>managym.Env</code>.</p>
 
 <h2>1. Directed game: the protection leaves after a deathtouch hit</h2>
 <p>Seat 0 has Fynn, the Fangbearer, plus Bite Down, Bite Down and Disenchant in hand. Seat 1 has The Walls of Ba Sing Se and a Gray Ogre, which the Walls make indestructible. The game uses real casts, targets and mana payments. Only the setup is forced, through the <code>scenario_*</code> helpers. Script: <code>.runs/qa-227/directed.py</code>.</p>
@@ -873,7 +873,7 @@ no action for cast Bite Down: [('ActionEnum.DeclareAttacker', ['Fynn, the Fangbe
   PayOrNot -&gt; ['Forest']
 [after Disenchant on Walls] p1 battlefield=[('Gray Ogre', 2, 1, False)] p1 graveyard=['The Walls of Ba Sing Se']
 [spell resolved through skipped priority, before combat] p1 battlefield=[] p1 graveyard=['The Walls of Ba Sing Se', 'Gray Ogre']
-[after Bite Down #2] p1 battlefield=[] p1 graveyard=['The Walls of Ba Sing Se', 'Gray Ogre']</pre><p>The Ogre survives losing indestructible with 1 damage. A fresh deathtouch hit then destroys it (1+1 is still below its toughness of 2).</p>
+[after Bite Down #2] p1 battlefield=[] p1 graveyard=['The Walls of Ba Sing Se', 'Gray Ogre']</pre><p>The Ogre survives losing indestructible with 1 damage. The second hit reaches its toughness of 2, so this sequence does not distinguish fresh deathtouch from lethal marked damage. The Zetalpa rules test does: both hits together are below 8 toughness.</p>
   </div>
 </div>
 
@@ -886,7 +886,7 @@ no action for cast Bite Down: [('ActionEnum.DeclareAttacker', ['Fynn, the Fangbe
   decision Priority 1 [('PriorityPlayLand', [None]), ('PriorityPassPriority', [])]
 [after Bite Down #1] p1 battlefield=[] p1 graveyard=['Gray Ogre']</pre>
 
-<h2>2. Paired random games: nothing else moves</h2>
+<h2>2. Paired random games: observations match</h2>
 <p>The same seeds and random actions ran on both engines (<code>.runs/qa-227/paired.py</code>). Each decision hashed both seats' <code>toJSON()</code>.</p>
 <table>
 <tr><th>Games</th><th>Hash</th><th>Differ</th><th>Errors</th></tr>
@@ -894,7 +894,7 @@ no action for cast Bite Down: [('ActionEnum.DeclareAttacker', ['Fynn, the Fangbe
 <tr><td>400 authored (elemental-world-v2, ur-lessons-vs-gw-allies)</td><td>toJSON</td><td>0</td><td>0</td></tr>
 <tr><td>Same 1,000 deathtouch games</td><td>toJSON + state_digest</td><td>79</td><td>0</td></tr>
 </table>
-<p>The digest includes the per-permanent deathtouch record, as the plan's handoff notes. In 79 games the base kept a stale record that the branch cleared. In the three games inspected (seeds 20068, 20119 and 20207), the first difference was at an indestructible creature holding damage: Fateshaper Aspirant 2/5 and Bark-Knuckle Boxer, twice. Random play never removed indestructible before cleanup, so no game outcome changed. The digest moves as expected, and play does not.</p>
+<p>The digest includes the per-permanent deathtouch record. In the three divergent games inspected (seeds 20068, 20119 and 20207), the first difference was at an indestructible creature holding damage: Fateshaper Aspirant 2/5 and Bark-Knuckle Boxer, twice. No observation diverged in this sample.</p>
 
 <h2>Not checked</h2>
 <ul>
@@ -906,7 +906,7 @@ no action for cast Bite Down: [('ActionEnum.DeclareAttacker', ['Fynn, the Fangbe
 <h2>Recorded</h2>
 <p>The directed-game and digest-versus-toJSON pairing recipe is now in <code>.lf/qa/engine.md</code> under "Damage-history SBAs".</p>
 </main>
-<script type="application/json" id="lf-page">{"work":{"kind":"task","issue":"MTG-227"},"directory":"/Users/jack/src/manabot.mtg-227-clear-deathtouch-damage","base":"64e7b6478a8e0ed91a903671edbf5a909191a189","head":"eae4bdd7d9","path":".lf/scratch/qa.html","build_id":"626464648d0b71af","protocol":{"revision":15,"min_revision":10}}</script>
+<script type="application/json" id="lf-page">{"work":{"kind":"task","issue":"MTG-227"},"directory":"/Users/jack/src/manabot.mtg-227-clear-deathtouch-damage","base":"64e7b6478a8e0ed91a903671edbf5a909191a189","head":"ff762d4d56","path":".lf/scratch/qa.html","build_id":"a6feb7c758b2af10","protocol":{"revision":15,"min_revision":10}}</script>
 <script>
 (function () {
   "use strict";
