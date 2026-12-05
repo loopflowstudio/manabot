@@ -153,6 +153,31 @@ fn infestation_expert_enters_transformed_at_night_and_makes_two_insects() {
     }
 }
 
+/// Weaver of Blossoms taps for one mana of any color by day; at night it
+/// enters as Blossom-Clad Werewolf and taps for two mana of one color.
+#[test]
+fn weaver_of_blossoms_taps_for_two_mana_at_night() {
+    for (night, face, mana) in [
+        (false, "Weaver of Blossoms", 1),
+        (true, "Blossom-Clad Werewolf", 2),
+    ] {
+        let mut s = five_color_setup(&["Weaver of Blossoms"]);
+        s.allow_priority_floats();
+        if night {
+            s.game_mut().scenario_set_day_night(DayNight::Night);
+        }
+        cast(&mut s, "Weaver of Blossoms");
+        settle(&mut s);
+        let weaver = only(&s, 0, face);
+        clear_summoning_sickness(&mut s, weaver);
+        s.set_player_mana_pool(0, "0");
+        activate(&mut s, weaver, 0);
+        choose_mode(&mut s, 1);
+        assert!(inspect::tapped(&s, weaver));
+        assert_eq!(s.game().state.players[0].mana_pool.total(), mana);
+    }
+}
+
 /// Wolf Strike's bite gets +2/+0 only at night.
 #[test]
 fn wolf_strike_bites_harder_at_night() {
