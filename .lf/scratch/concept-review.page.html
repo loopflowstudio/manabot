@@ -1,220 +1,159 @@
-<h1>MTG-706 concept review: HOB 2 as built</h1>
+<h1>MTG-707 concept review: HOB 4 as built</h1>
 
-<p><strong>Area taken.</strong> The whole branch against its base <code>cae2b0cf2</code>: the 41 Hobbit cards and
-the seven shared mechanisms under them (<code>M1</code>–<code>M7</code>), followed from the card author's
-definitions through <code>managym/state</code> rules types, the engine's event pipeline, triggers, layers,
-and the policy, LLM text and Academy surfaces. The use: a card author composes HOB-style cards from
-existing verbs, and self-play and Academy players play them, including with Bard, King of Dale doubling
-draws and tokens. <code>origin/main</code> is one commit ahead (<code>8936514ea</code>, a coverage-audit
-script), so nothing in this area has diverged.</p>
+<p><strong>Area taken.</strong> The whole Task against its base (<code>196824659b</code>, synced to
+<code>31a2adc5c3</code>): 32 Hobbit cards and the twelve shared mechanisms under them
+(<code>M1</code>–<code>M12</code>), followed from card definitions through <code>managym/state</code>
+rules types, targeting, triggers, layers and the cast-permission view that policy, LLM text and Academy read.
+The use: a card author composes HOB-style cards from native verbs, and self-play and Academy players cast
+Adventures, flashback spells and exiled cards, promise gifts and equip. This is the first review of this Task;
+the page it replaces described HOB 2.</p>
 
-<p><strong>Pass 8, at <code>cb46c17b5</code>.</strong> The work since pass 7 applied that pass's three
-fixes (<code>3d7f07f47</code>): one rules field removed, one effect-execution label added, one cap moved onto its owner.
-No new rules type, decision shape, Command or token kind arrived, so this pass checks the review targets and the
-one outward surface that moved (the <code>amassed</code> execution text).</p>
+<p><strong>Verdict.</strong> The concepts mostly line up. Ten of the twelve mechanisms landed as one
+owner with one name, and several made the system smaller: <code>add_type</code> became
+<code>entry_modifications</code>, <code>AdditionalLandPlay</code> and
+<code>SpellCostReduction.first_on_own_turn</code> are gone, and graveyard and exile inheritance share
+<code>HasActivatedAbilitiesOf</code>. Two spots grow a shape by hand and are this Task's to fix:
+target clauses gained a fourth one-card boolean (finding 1), and trigger doubling reimplements
+static scopes and panics on ten of the twelve it accepts (finding 2). One older split surfaced again and
+needs a person: the cast-permission view mirrors <code>PlayCost</code> as booleans (finding 3).</p>
 
-<p><strong>Verdict.</strong> The concepts line up. Every mechanic people know in this area (draw, amass,
-"when you do", "prevent all damage it would deal for as long as…", attach, equipped, a delayed trigger's count,
-a graveyard-departure trigger, a triggered divide) has one owner and one name in the code. The three review targets hold. Nothing
-is left for this Task. One older split stays a separate outcome: spells divide through two vocabularies (finding 4).</p>
+<p>The plan has no <code>## Review targets</code>.</p>
 
-<h2>Review targets</h2>
+<h2>Concepts people work with vs. the code</h2>
 <table>
-<thead><tr><th>Target</th><th>Met</th><th>What I saw</th></tr></thead>
+<thead><tr><th>What a person knows</th><th>Code concept</th><th>Lines up</th><th>Note</th></tr></thead>
 <tbody>
-<tr><td>No <code>BattlefieldFacts.equipped</code>; no snapshot attachment scan; <code>hob::dain_*</code> passes; the in-layer path is gone or its reason recorded</td>
-<td>yes</td>
-<td><code>grep -rn equipped managym/state/src managym/src/flow/identity.rs</code> finds only the predicate
-(<code>predicate.rs</code> 200, 420) and doc comments. <code>DerivedStatus::Departed</code> answers <code>false</code>.
-The plan (line 264) records why the in-layer view stays: the MTG-671 guard checks zone references for payment rather than layer read
-sets, so it would not catch a static that under-reads <code>equipped</code>. <code>--test hob</code>: 90 ok.</td></tr>
-<tr><td>The effect-execution view lists the Army under <code>amassed</code>, with a directed test, and the vocabulary/text tables cover it</td>
-<td>yes</td>
-<td><code>effect_execution.rs</code> 1871 projects <code>amassed</code>, and <code>EXECUTION_TEXT</code> 135 adds the label.
-<code>hob::amass_shows_the_chosen_army_while_a_counter_replacement_is_pending</code> (Doubling Season + Caradora) passes.
-On a freshly rebuilt release extension, <code>test_pinned_pilot.py</code>, <code>test_record_coverage.py</code> and
-<code>test_effect_vocabulary.py</code> pass (39 ok). These were the checks the plan deferred to CI.</td></tr>
-<tr><td><code>trigger_requirements</code> takes its cap from <code>Game::effective_clause_max</code>; no second copy of the "each target gets at least one" rule</td>
-<td>yes</td>
-<td><code>triggers.rs</code> 513 calls <code>effective_clause_max</code>. <code>trigger_division_total</code> remains,
-but only to supply the total to <code>begin_division</code> (line 564). The cap rule now has one owner. Note:
-the total itself is computed twice (inside <code>effective_clause_max</code> and in <code>trigger_division_total</code>)
-over the same <code>announcement_division_total</code>. Both are thin wrappers, so this is not a finding.</td></tr>
+<tr><td>Adventure: cast the spell, then cast the creature from exile</td><td><code>InsetSpell::Adventure</code>, <code>PlayGrant</code> (on-adventure)</td><td>yes</td><td>Unchanged; four HOB Adventures compose it.</td></tr>
+<tr><td>Flashback, "if cast from a graveyard"</td><td><code>StaticAbility::Flashback</code>, <code>Condition::CastFrom</code></td><td>yes</td><td><code>hob_flashback_spell</code> names the frame three cards share.</td></tr>
+<tr><td>Gift a Treasure, "if the gift was promised"</td><td><code>AdditionalCost::Gift(GiftKind)</code>, <code>CastOption::Gift</code> on <code>KickerChoice</code></td><td>yes</td><td>One optional-cost choice, named by its <code>CastOption</code>; gift delivered before the spell's effects.</td></tr>
+<tr><td>"Players can't cast spells this turn"</td><td><code>Modification::CantCast</code> → <code>CastProhibition</code></td><td>yes</td><td>Static <code>CantCast</code> and the turn-long record feed one prohibition check (<code>source</code> now optional).</td></tr>
+<tr><td>Pay life equal to mana value instead</td><td><code>PlayCost::PayLifeManaValue</code></td><td>yes</td><td>One cost variant priced by <code>PlayPermission::life_cost</code>.</td></tr>
+<tr><td>Counter it; exile it if it's a permanent spell</td><td><code>Effect::Counter { exile_if }</code>, <code>EventBinding::Countered.exiled</code></td><td>yes</td><td>Read on the stack, so an Adventure sorcery is not a permanent spell.</td></tr>
+<tr><td>Exchange control</td><td><code>Effect::ExchangeControl</code></td><td>yes</td><td>Two indefinite control records.</td></tr>
+<tr><td>Two target permanents that share a card type</td><td><code>TargetRequirement.shares_card_type: bool</code></td><td><strong>no</strong></td><td>A fourth single-card boolean for "how this clause's targets stand to each other" (finding 1).</td></tr>
+<tr><td>"They're Food artifacts" as they enter</td><td><code>Effect::Move.entry_modifications</code> → <code>ZoneEntry</code></td><td>yes</td><td>Replaced the one-off <code>add_type</code>.</td></tr>
+<tr><td>Return an Aura attached to a creature</td><td><code>Effect::Move.attach_to: AttachHost</code></td><td>yes</td><td>Same CR 303.4g entry gate as Aura spells.</td></tr>
+<tr><td>"You may attach", "Equipment attached this way"</td><td><code>Effect::Attach { optional }</code>, <code>attach_permanent_to → bool</code>, <code>Moved</code></td><td>yes</td><td>Already-attached does nothing (CR 701.3b).</td></tr>
+<tr><td>Hone counters</td><td><code>CounterKind::Hone</code>, <code>modifies_pt</code></td><td>yes</td><td>Layer 7c, survives ability loss.</td></tr>
+<tr><td>Flash / extra land "as long as …"</td><td><code>CastSpellsAsThoughFlash { condition }</code>, <code>ControllerHas { condition }</code></td><td>yes</td><td>Same optional-condition shape <code>StaticKeywordGrant</code> already uses.</td></tr>
+<tr><td>Can't attack</td><td><code>Restriction::CantAttack</code></td><td>yes</td><td>Badge in Academy and protocol schemas.</td></tr>
+<tr><td>"Equipped creature's triggered abilities trigger an additional time"</td><td><code>TriggersAdditionalTime(StaticScope)</code></td><td><strong>no</strong></td><td>Accepts every scope, honors two, panics on the rest (finding 2).</td></tr>
+<tr><td>Has the activated abilities of Elf cards in your graveyard</td><td><code>HasActivatedAbilitiesOf { source, predicate }</code>, <code>GrantKey.donor</code></td><td>yes</td><td>Graveyard and exiled-with share one owner; links die with the donor appearance.</td></tr>
+<tr><td>What it costs to cast this exiled card</td><td><code>CastPermissionData</code> flags <code>waterbend</code>, <code>foretold</code>, <code>pay_life</code></td><td><strong>no</strong></td><td>One enum on the rules side, booleans per variant on the view; free and fixed-mana grants have none (finding 3).</td></tr>
 </tbody>
 </table>
 
-<h2>Domain concepts and code concepts</h2>
+<h2>Biggest mismatch: how targets in one clause relate</h2>
 
-<table>
-<thead><tr><th>What a person knows</th><th>Code concept</th><th>Lines up</th><th>Where it doesn't</th></tr></thead>
-<tbody>
-<tr><td>Drawing cards, one at a time; a draw can be replaced (CR 121.2, 614)</td>
-<td><code>ProposedEvent::Draw</code> through the same <code>EventBatch</code> as every other event;
-<code>EventBinding::Draw { owed, start }</code> chains the rest; <code>PendingEvent.instead</code> holds the
-replacement's instructions</td><td>yes</td>
-<td>The separate draw path and its first-match shortcut are deleted. Bard and Eruth now get a real CR 616.1 order.</td></tr>
-<tr><td>"Except the first card you draw in each of your draw steps"</td>
-<td><code>DrawInstead.except_first_in_draw_step</code> + <code>TurnState.active_drew_this_step</code></td><td>yes</td>
-<td>Note: <code>ProposedEvent::Draw.draw_step</code> means "the turn-based draw" (presentation only), while
-the Bard check reads the step kind. They are two different facts with similar names. That is correct but easy to misread.</td></tr>
-<tr><td>Draws a replacement makes can't be replaced by it again (CR 614.5)</td>
-<td><code>EffectFrame.draw_applied</code>, inherited by child frames</td><td>yes</td><td></td></tr>
-<tr><td>Amass [subtype] N; "the Army you amassed"</td>
-<td><code>Effect::Amass</code>, <code>ObjectSelector::Amassed</code>, <code>EffectFrame.amassed</code>,
-<code>EventBinding::Amass</code>; the Army is an ordinary <code>ChooseObject</code></td>
-<td>yes</td>
-<td>The policy's effect-execution view names the Army under <code>amassed</code>. Fixed in pass 7 (finding 2).</td></tr>
-<tr><td>Recruit</td><td><code>recruit()</code> catalog helper over draw, discard, <code>CardsThisWayMatch</code></td><td>yes</td>
-<td>No card refers to recruiting as an event, so no keyword action is needed.</td></tr>
-<tr><td>"Exile it instead. When you do, …" (Head of the Hunt)</td>
-<td><code>ExileIfWouldDie.then</code> → <code>PendingEvent.reflexive</code> → the same
-<code>enqueue_inline_trigger</code> as <code>Effect::WhenYouDo</code></td><td>yes</td>
-<td>One reflexive execution path for both the resolution and replacement forms.</td></tr>
-<tr><td>"Prevent all damage it would deal for as long as this Saga remains"</td>
-<td><code>Modification::PreventDamageDealtBy</code> raised as a <code>ModifyDamage { PreventAll }</code> candidate;
-<code>EffectDuration::WhileSourceOnBattlefield</code></td><td>yes</td>
-<td>Reuses the damage-replacement pipeline, so CR 615.12 and ordering come for free.</td></tr>
-<tr><td>Attach A to B</td><td><code>Effect::Attach { attachment, what }</code>, one <code>attach_permanent_to</code></td><td>yes</td>
-<td>One verb for Equipment, Auras, Dáin's Axe and Goblin Plate Mail.</td></tr>
-<tr><td>"Equipped creature"</td>
-<td><code>CardPredicate.equipped</code> with three paths: live, in-layer
-(<code>CharacteristicView.equipped</code>) and departed (<code>BattlefieldFacts.equipped</code>)</td>
-<td>yes</td>
-<td>Two paths are left: live (Dáin) and in-layer, which is kept as a guard for a future static. The departed fact and its
-per-snapshot scan are gone (finding 1).</td></tr>
-<tr><td>A delayed trigger's count fixed now (the Eagles' Birds)</td>
-<td><code>CreateDelayedTrigger.x</code> → <code>DelayedTrigger.x</code> → <code>PendingTrigger.x</code></td><td>yes</td>
-<td>Same shape as <code>WhenYouDo.x</code>.</td></tr>
-<tr><td>"Gandalf's owner"</td><td><code>PlayerSelector::SourceOwner</code>, sharing <code>object_owner</code> with library placement</td><td>yes</td><td></td></tr>
-<tr><td>"Whenever a creature card leaves your graveyard"</td>
-<td><code>TriggerCondition::LeavesGraveyard { whose, predicate, per }</code></td><td>yes</td>
-<td>It replaced a single-card condition and has the same shape as <code>Attacks</code>/<code>EntersTheBattlefield</code>.</td></tr>
-<tr><td>Dividing damage among targets as a trigger goes on the stack (CR 603.3d)</td>
-<td><code>TargetRequirement.division</code> → <code>DivisionParent::Trigger</code> →
-<code>TriggeredAbilityOnStack.target_divisions</code></td><td><strong>partly</strong></td>
-<td>Triggers now cap through <code>effective_clause_max</code> (finding 3, fixed). Spells still keep a second, older
-dividing vocabulary (finding 4, separate outcome).</td></tr>
-</tbody>
-</table>
+<p>"Two target permanents that share a card type" is one rule a player reads: the chosen targets
+must stand in a relation to each other. <code>TargetRequirement</code> already has a typed
+<code>relation: Option&lt;TargetRelation&gt;</code> for relations <em>across</em> clauses, but the
+within-clause relations are separate booleans, each set by exactly one card
+(<code>shares_creature_type</code> tla, <code>distinct_card_types</code> fra, <code>same_graveyard</code> fdn/tdm, and now
+<code>shares_card_type</code> hob). This branch added the fourth and a helper that ORs two of them;
+three readers (announcement in <code>triggers.rs</code>, partner pruning in <code>play.rs</code>,
+resolution in <code>resolution.rs</code>) each test every boolean in turn. No card sets two.</p>
 
-<h2>Biggest mismatch (pass 7, now resolved): "equipped" was modelled for cards that don't exist</h2>
-
-<p>Kept for the record. The departed field and its scan were cut. The in-layer path stays for the reason given under the review targets. The excerpts below show the code as it stands now.</p>
-
-<p><code>CardPredicate.equipped</code> has one reader, Dáin Ironfoot's attack trigger:
-"each equipped attacking creature gains double strike until end of turn". The trigger selects creatures
-on the battlefield as it resolves, so only the live path runs. The branch also added an in-layer path
-for a static ability that reads "equipped" (none exists) and a last-known-information
-fact for a departed object that reads it (none exists). The departed fact is not free. It is computed in
-<code>snapshot_current_permanent</code>, which runs on every zone move out of the battlefield, every trigger
-snapshot, search-state capture and observation projection. <code>attachments(host)</code> scans every permanent
-slot, then reads a layered view of each attachment.</p>
-
-<lf-diff path="managym/src/flow/layers.rs" lines="4079-4085">
-  <lf-note line="4083">As built now: entering and departed objects answer <code>false</code>, and no snapshot scans attachments.</lf-note>
-</lf-diff>
-
-<lf-diff path="managym/src/flow/layers.rs" lines="3176-3190">
-  <lf-note line="3180">Kept: the in-layer path runs only when a predicate reads <code>equipped</code>, and no catalog guard would catch its absence.</lf-note>
-</lf-diff>
+<lf-diff path="managym/state/src/ability.rs" lines="3660-3672"></lf-diff>
+<lf-file path="managym/src/flow/triggers.rs" lines="613-618"></lf-file>
+<lf-file path="managym/src/flow/resolution.rs" lines="1522-1541"></lf-file>
 
 <lf-component name="before-after">
-  <div slot="before">
-    <p><strong>At pass 7:</strong> three representations of one fact.</p>
-    <ul>
-      <li>live: <code>Game::permanent_equipped</code> (used by Dáin)</li>
-      <li>in-layer: <code>CharacteristicView.equipped</code> + <code>ReadSet</code> <code>SUBTYPES</code> bit</li>
-      <li>departed: <code>BattlefieldFacts.equipped</code>, set on every snapshot</li>
-    </ul>
-  </div>
-  <div slot="after">
-    <p><strong>As built after pass 7:</strong> two representations, each with a reason.</p>
-    <ul>
-      <li>live: <code>Game::permanent_equipped</code>, matched through <code>DerivedStatus::Live</code> (Dáin)</li>
-      <li>in-layer: <code>CharacteristicView.equipped</code>, kept because no guard would catch a static that reads <code>equipped</code> without it</li>
-      <li><code>DerivedStatus::Departed</code> answers <code>false</code>, and <code>BattlefieldFacts.equipped</code> is gone</li>
-    </ul>
-  </div>
+<div slot="before"><pre>pub struct TargetRequirement {
+    pub shares_creature_type: bool,
+    pub shares_card_type: bool,
+    pub distinct_card_types: bool,
+    pub same_graveyard: bool,
+    ...
+    pub relation: Option&lt;TargetRelation&gt;,
+}
+fn needs_partner(&amp;self) -&gt; bool {
+    self.shares_creature_type || self.shares_card_type
+}</pre></div>
+<div slot="after"><pre>/// How a clause's chosen targets must stand to each
+/// other (CR 115.1, 608.2b); checked as each is added,
+/// on retargeting and again on resolution from LKI.
+pub enum TargetsTogether {
+    ShareCreatureType,   // tla
+    ShareCardType,       // hob Burglar's Plot
+    DistinctCardTypes,   // fra
+    SameGraveyard,       // fdn, tdm
+}
+pub struct TargetRequirement {
+    pub together: Option&lt;TargetsTogether&gt;,
+    ...
+    pub relation: Option&lt;TargetRelation&gt;,
+}
+// one Game::targets_hold_together(kind, targets) for
+// announcement and resolution; needs_partner() matches
+// ShareCreatureType | ShareCardType.</pre></div>
 </lf-component>
 
-<p>What was passed over: keeping the in-layer path as a guard. It is cheap, since it runs only when a
-predicate reads <code>equipped</code>. But it has no test that a static depends on it, and the
-<code>ReadSet</code> bit only matters for a static that doesn't exist. Before cutting it, check
-whether the static-classification catalog guard from MTG-671 would refuse a future
-<code>equipped</code> static whose read set is incomplete. If it would, cutting is safe. If not, keep the in-layer path and cut
-only the departed field. The departed field is the part with a real cost.</p>
+<p>What passed over: leaving the booleans (each new "targets that …" card grows the struct and three
+readers) and folding these into <code>TargetRelation</code> (that type names an <em>earlier clause</em>
+by index; within-clause relations have no partner clause, so one enum would carry two meanings).
+<code>total_mana_value_x</code> stays separate: it bounds the clause by X rather than relating targets.
+The serialized field names move, so program tokens change; <code>token_renames.rs</code> maps them as a
+compatible rename, no pilot break.</p>
 
 <h2>Findings</h2>
 
-<lf-component name="decision" id="f1" title="1. Cut the unread equipped paths (BattlefieldFacts.equipped, departed and in-layer views)" recommendation="Done: departed field cut, in-layer kept">
-  <p><strong>This work.</strong> <code>managym/state/src/game_object.rs</code> <code>BattlefieldFacts.equipped</code>,
-  <code>managym/src/flow/identity.rs</code> line 214, <code>managym/src/flow/layers.rs</code>
-  <code>CharacteristicView.equipped</code> / <code>DerivedStatus::equipped</code> departed arm / the
-  <code>ReadSet</code> <code>SUBTYPES</code> addition. Narrow reproduction: <code>grep -rn "equipped: true" managym/cards/src</code>
-  returns only Dáin's trigger, which resolves against live permanents. Keep
-  <code>hob::dain_*</code> as the evidence. It must still pass, including the Aura-only attacker that stays without double strike.
-  <code>BattlefieldFacts.equipped</code> is <code>skip_serializing_if</code> false, so no recorded LKI carries it.</p>
+<lf-component name="decision" id="f1" title="1. Fold the within-clause target booleans into one enum" recommendation="Fix here">
+<p><code>TargetRequirement</code> gains a fourth single-card boolean (<code>shares_card_type</code>)
+plus <code>needs_partner()</code> ORing two. Replace <code>shares_creature_type</code>,
+<code>shares_card_type</code>, <code>distinct_card_types</code> and <code>same_graveyard</code> with
+<code>together: Option&lt;TargetsTogether&gt;</code>, one checker shared by
+<code>triggers.rs:613</code>, <code>play.rs:2982</code> and <code>resolution.rs:1523</code>, and token
+renames. Reproduction: <code>grep -rn "shares_card_type\|shares_creature_type\|distinct_card_types\|same_graveyard" managym/src managym/state/src</code>.
+Check with <code>hob::burglars_plot_exchange_shared_type_departure_and_same_controller</code>, the tla/fra/fdn/tdm
+roots that use the other three, and <code>token_renames</code>.</p>
 </lf-component>
 
-<lf-component name="decision" id="f2" title="2. Show the amassed Army in the policy's frame view" recommendation="Done">
-  <p><strong>This work.</strong> <code>managym/src/agent/effect_execution.rs</code> near line 1869 lists
-  <code>this way</code>, <code>damaged</code> and <code>created</code>, but not <code>EffectFrame.amassed</code>
-  (<code>managym/src/flow/decision.rs</code> line 349). Scenario: Goblin Plate Mail enters with a counter
-  replacement on the board. Amass binds the Army, then a <code>ChooseReplacement</code> for its counters
-  shows the remaining <code>Attach(This, Amassed)</code> but not which Army it names. The fix is one
-  <code>out.objects("amassed", …)</code> plus an <code>EXECUTION_TEXT</code> entry. This is the same kind of append Slice 6 made for
-  <code>"draw"</code>. The Policy input must show every mechanic, so the frame that names an Army should show which one.</p>
+<lf-component name="decision" id="f2" title="2. Trigger doubling reads its scope through the shared static-scope matcher" recommendation="Fix here">
+<p><code>StaticAbility::TriggersAdditionalTime</code> now takes a full <code>StaticScope</code>, but
+<code>Game::additional_trigger_times</code> re-matches only <code>YouControl</code> and
+<code>Attached</code> by hand and <code>unreachable!</code>s on the other ten. The type invites an
+author to write <code>OtherYouControl(Dwarf)</code> ("other Dwarves you control") and the game panics
+on the first trigger. <code>Game::matches_static_scope</code> (<code>statics.rs:1967</code>) already
+answers every scope with a caller-supplied predicate test; call it with the source's live permanent or
+departed id and a closure that reads the live object or <code>source.lki</code>. That removes the
+precondition rather than guarding it, and Bifur (MTG-705) inherits a complete scope.</p>
+<lf-file path="managym/src/flow/triggers.rs" lines="2088-2131"></lf-file>
+<p>Directed test: extend <code>hob::wizards_staff_doubles_equipped_prowess_and_dies_triggers_and_equip_routes</code>
+with a constructed <code>TriggersAdditionalTime(OtherYouControl(..))</code> source in
+<code>target_authority_tests.rs</code> (beside the existing one at line 1251) that doubles another
+creature's trigger and not its own.</p>
 </lf-component>
 
-<lf-component name="decision" id="f3" title="3. Triggers cap divided targets through effective_clause_max" recommendation="Done">
-  <p><strong>This work, small.</strong> <code>managym/src/flow/triggers.rs</code> <code>trigger_requirements</code>
-  computes <code>requirement.max.min(total)</code> through a new <code>trigger_division_total</code>.
-  <code>Game::effective_clause_max</code> (<code>managym/src/flow/play.rs</code> line 1826) is already the owner of
-  "each target of a divided clause gets at least one". Call it with the trigger's controller, source, X and
-  kicked, and keep <code>trigger_division_total</code> only for the total passed to <code>begin_division</code>.
-  This leaves one rule with one owner across spells, activations and triggers.</p>
+<lf-component name="decision" id="f3" title="3. The cast-permission view names its cost by flag, not by PlayCost" recommendation="File Task">
+<p><code>CastPermissionData</code> mirrors <code>PlayCost</code> with one boolean per variant someone
+needed (<code>waterbend</code>, <code>foretold</code>, now <code>pay_life</code>). Variants with no
+boolean are invisible on the permission row: Thranduil's Decree's
+<code>WithoutPayingManaCost</code> grant reads the same as a normal-cost grant until the cast offer
+prices it. The direct shape is <code>cost: PlayCostData</code> serialized by name. This changes the
+published observation, protocol schemas, Academy and the <code>tests/public_api.json</code> surface, a
+break nobody has approved, so it is a separate outcome: one Task that replaces the cost booleans with a
+named cost (old keys kept as deprecated readers for 0.Y.x) and adds the free/mana variants. Not
+blocking this Task: <code>pay_life</code> follows the existing pattern and is correct.</p>
 </lf-component>
 
-<lf-component name="decision" id="f4" title="4. Retire the spell-only division vocabulary (PrintedCharacteristics.division / target_shares)" recommendation="File Task">
-  <p><strong>Separate outcome.</strong> The diff doesn't change this mechanism. Spells divide through
-  <code>PrintedCharacteristics.division: u8</code> → <code>PendingChoice::DivideAmongTargets</code> →
-  <code>SpellOnStack.target_shares</code> → <code>EffectValue::TargetShare</code>, and also through
-  <code>TargetRequirement.division</code> → <code>DivideAmount</code> → <code>target_divisions</code> →
-  <code>EffectValue::TargetDivision</code>. Only Biogenic Upgrade (<code>managym/cards/src/rna.rs</code>
-  line 166) uses the first. This branch made the second cover spells, activations and triggers, so the first is now
-  redundant. The work would move Biogenic Upgrade to <code>TargetRequirement.division</code>, rename
-  <code>EffectValue::TargetShare</code> → <code>TargetDivision</code> in <code>token_renames.rs</code> (a
-  compatible rename) and delete <code>DivideAmongTargets</code>, <code>target_shares</code> and their
-  observation, Scene, continuation and payment arms. The removed decision changes the action space for one card, so it needs
-  a pinned-pilot check and fresh Academy fixtures.</p>
-  <button data-lf='{"kind":"task.create","title":"Divide spells through one vocabulary: retire PrintedCharacteristics.division and target_shares"}'>File the Task</button>
-</lf-component>
-
-<h3>Notes (not findings)</h3>
+<h3>Notes (speculative or already recorded)</h3>
 <ul>
-  <li><strong>Draw hot path.</strong> Every draw now builds an <code>EffectFrame</code> and an
-  <code>EventBatch</code> and runs a frame, including the turn-based draw. The plan's <code>StaticKinds</code> fast
-  path was not built. Release Engine Budget is deferred to CI. If <code>bench_steps</code> regresses,
-  the fix is a direct commit when no draw replacement functions, not a new concept.</li>
-  <li><strong><code>EventBinding::Amass</code></strong> exists only to drop the requeued, locked Amass when the
-  Army token was replaced away. Otherwise the requeued instruction would create another token. That is correct and
-  small. A marker on the locked instruction would be no simpler.</li>
-  <li><strong>Head of the Hunt's "when you do"</strong> fires if any arrival of the event is in exile at
-  commit. A later replacement redirecting the exiled creature again is not reachable with today's cards.</li>
-  <li><strong>Dáin under Bard</strong> attaches both Axes with one reflexive trigger (CR 603.12, plan M5).
-  Forge queues two. The plan reads this from the rules. No Oracle ruling was checked in this pass.</li>
+<li>CR 603.10a: if Wizard's Staff and its creature leave simultaneously, the creature's dies trigger is not doubled (the static is not looked back on). Needs a wrath with the Staff on board; recorded in slice 5.</li>
+<li>Gift on permanent spells (CR 702.174j) is unmodeled; no HOB card needs it. BLB will.</li>
+<li>Once-each-turn usage on an inherited ability is keyed by effective ability index, so a graveyard reorder could shift it; no HOB card has such an ability (recorded in slice 1).</li>
+<li>Gollum the Abandoned's ETB fizzling when its only chosen target leaves is untested (slice 6 open item). One directed test closes it.</li>
+<li>Static <code>CantCast { who, spells }</code> and <code>Modification::CantCast</code> are the ordinary static/effect-record pair feeding one <code>CastProhibition</code>; no change.</li>
 </ul>
 
 <h2>Cross-consumer checks</h2>
-<p>Pass 8: the release extension was rebuilt from <code>cb46c17b5</code> and installed atomically. On it, <code>test_pinned_pilot.py</code>, <code>test_record_coverage.py</code> and <code>test_effect_vocabulary.py</code> pass (39 ok), and <code>cargo test -p managym-cards --test hob</code> passes (90 ok). Earlier (pass 7): The handoff check log in the plan was recorded at <code>bcce0e30f</code>. Every commit since then touches only
-scratch notes, so no check is stale and none were rerun. The outward contracts were already appended:
-the v11 duration category grows 6→7 as a sized reading (<code>test_pinned_pilot.py</code> passed in the log),
-and the token renames <code>AttachSourceTo</code>→<code>Attach</code> and
-<code>CardsLeaveYourGraveyard</code>→<code>LeavesGraveyard</code> are in <code>token_renames.rs</code>. Not verified in
-this pass: the new <code>WhileSourceOnBattlefield</code> badge on a rendered Academy board.</p>
+<p>Slice 6 recorded the full card-batch handoff list passing on <code>a1c992552f</code> (card roots,
+conformance, Scryfall catalog, release extension, pinned pilot with zero drift, public API check,
+Academy fixtures, <code>verify_plan.py</code> over the whole Task diff). <code>HEAD</code> adds only the plan
+commit, so none were re-run. Engine Budget and the debug suite are left to CI.</p>
 
 <h2>Questions</h2>
 <ol>
-  <li>Finding 4: file the division unification as its own Task now (recommended), or leave it until a second
-  card needs the spell-only shape? <code>ship-review</code> decides.</li>
+<li>Finding 3: file the named-cost Task for <code>CastPermissionData</code> now, or wait until another cost variant needs a view?</li>
+<li>Finding 1: name the enum <code>TargetsTogether</code> (reads as the rule) or <code>ClauseConstraint</code>?</li>
 </ol>
