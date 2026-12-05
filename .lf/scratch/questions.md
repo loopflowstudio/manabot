@@ -20,6 +20,9 @@ policy. Both seats supply creature, instant and sorcery graveyard targets. The
 opponent's Gray Ogre and Wall of Stone supply an attacker and a durable
 blocker. Giant Growth supplies an opposing spell without clearing the board.
 Two basics of each color let the focal card pay double pips from turn one.
+After the Garruk timeout cleared on replay, the retry used a 30 s watchdog
+with the original seed and command cap. FDN, JOU, LEA and ODY supply the
+paired comparison while the full sweep waits on the reproducible Krenko case.
 
 ---
 

@@ -1,11 +1,13 @@
-at: bbf0302259bfbd5a88a7b28807b3f7d15ae53350
+at: ec1172c34c0e2e0f5cb949a48b635b71db9e488d
 first:
   - path: managym/README.md
     why: CLI invocation, report statuses, and failure replay
   - path: .lf/scratch/coverage-baseline.md
-    why: Full-catalog evidence and generator gaps
+    why: Coverage before and after starting positions gained targets
   - path: managym/src/conformance/coverage.rs
-    why: Catalog scope, edited starts, and deterministic reports
+    why: Seeded opponents, graveyards, catalog scope, and reports
+  - path: managym/tests/semantic_conformance_tests.rs
+    why: Target-dependent resolutions and deterministic CLI output
   - path: managym/src/conformance/bounded.rs
     why: Shared seeded loop, watchdog, and replayable failure receipts
   - path: managym/src/flow/ability_coverage.rs
@@ -16,5 +18,3 @@ first:
     why: Quiet hand and graveyard moves
   - path: managym/src/conformance/invariants.rs
     why: Zone consistency and both player views
-  - path: managym/tests/semantic_conformance_tests.rs
-    why: Frozen traces and the deterministic CLI run

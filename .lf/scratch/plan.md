@@ -82,15 +82,16 @@ recorded, after writing the report and receipts.
 
 **Pass 1 complete** in `f97a2a7309` and `bbf0302259`. The first sweep found 1,109 unreached rows and six stacked-only rows. Triggered, activated and spell programs account for 1,049 of the unreached rows. See [the baseline](coverage-baseline.md) for scope, limits and checks.
 
-### Pass 2 (next): generator work ranked by the baseline
-Close the largest `never_reached` kinds with `GameStateEdit` starts
-(graveyard-loaded, more mana, opposing creatures/spells as targets). Record
-before/after in the baseline note.
+**Pass 2 complete** in `ec1172c34c`. Seeded creature, graveyard and spell targets and doubled the starting basics. [Four-set coverage](coverage-baseline.md#four-set-comparison) rose from 92 to 121 resolved rows.
 
-### Pass 3: triage
+### Pass 3 (next): triage
 Replay each receipt; check open `engine` Tasks for duplicates; fix small ones
 with directed tests (`managym/cards/tests/cards/<set>.rs` or
 `managym/tests/rules/`); file the rest with the receipt command.
+Krenko, Mob Boss reproduces at step 125. The profile points to repeated layer
+board evaluations during turn-based actions. The Garruk timeout cleared on
+replay. See [the receipts](coverage-baseline.md#full-catalog-attempts)
+and repeat the full 128-command sweep once the Krenko case completes.
 
 ### Pass 4: CI and final checks
 `.github/workflows/ci.yml` `semantic_conformance` job runs
