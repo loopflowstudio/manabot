@@ -648,3 +648,11 @@ Preserve main's decision notes unchanged and append only the Scene decisions.
 Copies of other Tasks' notes from earlier syncs remain in branch history.
 Publish with deal 40939 marked unavailable in both affected panels and leave
 acceptance of that exception to ship-review. Do not resume scoring.
+
+Publication review synced cleanly onto main at `7ecaa35f17`. The focused
+single-worker suites passed 93 tests. Four CUDA cases skipped locally and
+are covered by the recorded Blackwell gate. The public API snapshot, initial
+Etude declaration check, and Rust format check passed. The sealed readout
+matches the manifest and accounts for 4,862 scored entries and two timeout
+entries for the same deal. Engine Budget and exact-base integration are
+still CI checks.

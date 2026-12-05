@@ -1,23 +1,27 @@
-at: a8616ff267018e93ddb216912efde5bdcfed76a3
+at: 8926cc3872de24decf97bc2b45f664f6007371bd
 first:
   - path: experiments/reports/tla_scene_encoder_2x2.md
-    why: Default decision, five sealed panels, and timeout evidence
+    why: Default decision, five scored panels, and timeout exception
   - path: experiments/ledger.tsv
     why: Standing choices for encoder and card frames
   - path: manabot/README.md
-    why: Fresh policy defaults and hardware parity results
+    why: Fresh policy defaults and device-specific parity results
   - path: manabot/scene/config.py
     why: Encoder choices and head width constraints
   - path: manabot/scene/input.py
     why: Program order for attention, step order for recurrence
   - path: manabot/backends/torch/scene_policy.py
-    why: Shared attention projections and encoder-specific forward paths
+    why: Packed rotary attention, span pooling, and feature projections
   - path: manabot/scene/checkpoint.py
     why: Legacy GRU loading and rotary Transformer receipt
+  - path: manabot/backends/torch/precision.py
+    why: Float32 cuDNN recurrence under BF16 autocast
   - path: managym/src/flow/play.rs
-    why: Shared cast terms for priority offers and Scene
+    why: Shared cast prices for native priority offers
+  - path: managym/src/scene/choices.rs
+    why: Scene exposes cast prices without changing offer order
   - path: experiments/tla_scene_encoder_2x2.py
-    why: Smoke receipts, training arms, and matched checkpoint schedules
+    why: Smoke receipts, training arms, and checkpoint schedules
   - path: .lf/scratch/mtg-737/score_endpoint.py
     why: Per-arena deliveries and resumable four-leg matches
   - path: .lf/scratch/mtg-737/read_comparison.py
@@ -29,11 +33,13 @@ first:
   - path: tests/model/test_scene_multiplicity.py
     why: Stacking parity across both encoders and layouts
   - path: managym/src/scene/tests.rs
-    why: Iroh cast offers and Command parity
+    why: Iroh cast prices and Command parity
   - path: tests/eval/test_tla_scene_encoder_2x2.py
     why: Grid admission and equal-time checkpoint selection
   - path: .lf/scratch/mtg-737/test_read_comparison.py
     why: Incomplete deals and isolation between arenas
   - path: experiments/data.manifest.json
     why: Content address of the sealed readout
-hide: []
+hide:
+  - path: .lf/scratch/concept-review.html
+    why: Compiled copy of the review page
