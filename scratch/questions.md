@@ -590,3 +590,5 @@ live attempt and from disk. The public API snapshot matched.
 
 - Conflicts were only in the shared `.lf/scratch/` pages; kept this branch's copies, as the earlier `0c91f792e4` restore did. MTG-711's plan lives in `scratch/plan.md`.
 - Slice 7a's `fin.rs` did not compile at `aae87f83f8` (`CardTypes::contains`); fixed to `is_artifact()`. With it compiling, three `artifacts_and_towns` tests fail identically before and after the merge: Capital City and Ring of the Lucii (`missing action` for the activated ability), Pupu UFO (`Treno, Dark City not found`). Next implement pass owns them.
+
+- Slice 7b printings: ran `scripts/cards/refresh_printings.py` with Scryfall Default Cards `default-cards-20261205100631.jsonl.gz` after the extension rebuild. Kept only the `fin.*`/`ogw.*` rows (44 booster rows, 7 reprint rows). The same refresh also rewrote unrelated rows from Scryfall drift (dom/mid/one/rav cards gaining `dbl`/`inr`/`mid` booster sets, `pfra` promo reprints across FRA, `lea.sol_ring`/`eve.bloom_tender` new printings); those were left out to keep this Task scoped. A repo-wide printings refresh can pick them up.
