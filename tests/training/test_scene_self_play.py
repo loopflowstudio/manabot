@@ -3,8 +3,9 @@
 from functools import partial
 import json
 from pathlib import Path
+import sys
 from typing import Any
-from unittest.mock import patch
+from unittest.mock import Mock, patch
 
 from etude.train.state import read_state
 import numpy as np
@@ -31,19 +32,19 @@ from manabot.scene.rows import PackedScenes, SceneRows, SceneSpace
 from manabot.training.learning import DampedPolicyLearning, Precision
 from manabot.training.loops.self_play import CLOCKS, SelfPlay, root_match, self_play
 from manabot.training.rollout.collection import close_collector, collect, open_collector
+from manabot.training.state import game_errors
 from manabot.training.state.game_errors import (
     GameAttempt,
     GameErrorLimit,
     GameErrorPolicy,
     append_attempt,
     open_ledger,
-    replay_attempt,
 )
 from manabot.training.updates.damped_policy import update_damped_iteration
 from manabot.verify.scene_modes import choose, pay
 from manabot.verify.text_observation import priority_root
 import managym
-from managym._managym import _scene
+from managym._managym import _Scene, _scene
 from managym.recording import GameRecord
 from tests.fixtures.training_records import recording
 
@@ -51,13 +52,14 @@ WORD = "(1, 1234567)"
 ERROR = f"unadmitted Scene program word {WORD}"
 
 
+@pytest.mark.parametrize("card_frames", [False, True])
 def test_scene_publishes_and_resumes_without_learner_milestones(
-    tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch, card_frames: bool
 ) -> None:
     base = gray_ogre_self_play(horizon=4)
     assert base.checkpoint_learner is True
     values = base.model_dump(exclude={"checkpoint_learner"}) | {
-        "scene": SceneConfig(16, 2, depth=1),
+        "scene": SceneConfig(16, 2, depth=1, card_frames=card_frames),
         "learning": DampedPolicyLearning(gradient="damped_policy", ema=0.999),
         "transitions": 4,
         "checkpoint_every": 1,
@@ -80,7 +82,10 @@ def test_scene_publishes_and_resumes_without_learner_milestones(
         with record(resume=update > 1) as run:
             policy = self_play(settings, run, updates=update)
         assert policy.name == f"{update:08d}-ema.safetensors" and policy.is_file()
-        assert policy.with_name(f"{update:08d}-raw.safetensors").is_file()
+        raw = policy.with_name(f"{update:08d}-raw.safetensors")
+        restored, space = TorchBackend().load_policy(raw)
+        assert isinstance(restored, ScenePolicy)
+        assert isinstance(space, SceneSpace) and space.card_frames is card_frames
         assert not list(policy.parent.glob("*-learner.safetensors"))
         saved = read_state(out / "state")
         assert saved is not None and saved.record.at["updates"] == update
@@ -101,21 +106,27 @@ def test_scene_publishes_and_resumes_without_learner_milestones(
         ),
     ],
 )
+@pytest.mark.parametrize("card_frames", [False, True])
 def test_train_mode_collection_and_learner_agree_before_and_after_update(
-    device: str, precision: Precision, atol: float, monkeypatch: pytest.MonkeyPatch
+    device: str,
+    precision: Precision,
+    atol: float,
+    monkeypatch: pytest.MonkeyPatch,
+    card_frames: bool,
 ) -> None:
     if device == "cpu":
         monkeypatch.setattr(torch_learner, "_use_fused_adam", lambda *_: True)
-    warm = SceneRows.from_scene(_scene(priority_root((), ("Island",))), 64)
+    observe = partial(_scene, card_frames=card_frames)
+    warm = SceneRows.from_scene(observe(priority_root((), ("Island",))), 64)
     env = priority_root(("Opt", "Unsummon"), ("Island", "Island", "Hill Giant"))
-    before = _scene(env)
+    before = observe(env)
     choose(env, "(Opt)")
     pay(env)
-    packed = PackedScenes.from_scenes([before, _scene(env)])
+    packed = PackedScenes.from_scenes([before, observe(env)])
     rows = SceneRows((packed.row(0), packed.row(1)) * 8, 64)
     with TorchBackend().runtime.scoped(1, precision, device):
         torch.manual_seed(609)
-        model = ScenePolicy(64, 4, depth=2)
+        model = ScenePolicy(64, 4, depth=2, card_frames=card_frames)
         learner = Learner(
             model, device, minibatch_rows=16, execution_rows=16, precision=precision
         )
@@ -253,18 +264,13 @@ def test_scene_trains_on_complete_tla_games(
         }
         assert collector.game_error_state.unreadable_counts == {WORD: 1}
 
-        def reject_word(env: managym.Env, count: int) -> None:
-            raise managym.AgentError(ERROR)
-
-        monkeypatch.setattr(scene_rows, "_scene", reject_word)
-        replay = replay_attempt(attempts[0])
-        assert replay["at_retained_failure"]
-        assert replay["matches_binding"]
-        assert replay["matches_error"]
-
 
 def unreadable_slots(
-    env: RecordedVectorEnv, monkeypatch: pytest.MonkeyPatch, reads: dict[int, int]
+    env: RecordedVectorEnv,
+    monkeypatch: pytest.MonkeyPatch,
+    reads: dict[int, int],
+    *,
+    required_card_frames: bool = False,
 ) -> None:
     """Substitute one native result in chosen calls, keeping healthy rows native."""
     native = env.native
@@ -275,20 +281,92 @@ def unreadable_slots(
             return getattr(native, name)
 
         def _scene_rows(
-            self, mask: list[bool], capacity: int, overflow: str
+            self, mask: list[bool], capacity: int, overflow: str, card_frames: bool
         ) -> tuple[dict[str, bytes], list[tuple[int, str, str]]]:
             nonlocal calls
             calls += 1
             slot = reads.get(calls)
-            if slot is None:
-                return native._scene_rows(mask, capacity, overflow)
+            if slot is None or card_frames != required_card_frames:
+                return native._scene_rows(mask, capacity, overflow, card_frames)
             assert mask[slot]
             readable = mask.copy()
             readable[slot] = False
-            tables, failures = native._scene_rows(readable, capacity, overflow)
+            tables, failures = native._scene_rows(
+                readable, capacity, overflow, card_frames
+            )
             return tables, [*failures, (slot, WORD, ERROR)]
 
     monkeypatch.setattr(env, "native", FailingProjection())
+
+
+def test_scene_replays_unreadable_decision_with_captured_layout(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch, capsys: pytest.CaptureFixture[str]
+) -> None:
+    space = SceneSpace(card_frames=True)
+    errors = GameErrorPolicy()
+    ledger, _ = open_ledger(tmp_path / "attempts.jsonl", errors)
+    record = Mock(wraps=partial(append_attempt, ledger, context={}))
+    with TorchBackend().runtime.scoped(1, "float32", "cpu"):
+        agent = ScenePolicy(16, 2, depth=1, space=space, card_frames=True)
+        collector = open_collector(
+            space,
+            Match(),
+            Reward(RewardConfig()),
+            num_envs=1,
+            seed=609,
+            opponent_mode="self",
+            numerics=CollectionSession(device="cpu", seed=609),
+            game_errors=errors,
+            record_attempt=record,
+        )
+        try:
+            unreadable_slots(
+                collector._env, monkeypatch, {2: 0}, required_card_frames=True
+            )
+            with pytest.raises(GameErrorLimit, match="unreadable_game_rate_exceeded"):
+                collect(collector, agent, 2)
+        finally:
+            close_collector(collector)
+
+    entry = json.loads(ledger.path.read_bytes())
+    attempt = GameAttempt.model_validate(entry["attempt"])
+    assert len(attempt.actions) == 1
+    assert attempt.outcome == "unreadable"
+
+    projected_layouts: list[bool] = []
+
+    def reject_word(env: managym.Env, count: int, *, card_frames: bool) -> _Scene:
+        projected_layouts.append(card_frames)
+        if card_frames:
+            raise managym.AgentError(ERROR)
+        return _scene(env, count, card_frames=card_frames)
+
+    monkeypatch.setattr(scene_rows, "_scene", reject_word)
+    _, captured = record.call_args.args
+    assert game_errors.replay_attempt(captured)["matches_error"]
+    monkeypatch.setattr(
+        sys, "argv", ["game_errors", str(ledger.path), "--attempt", "1", "--worker"]
+    )
+    game_errors.main()
+    replay = json.loads(capsys.readouterr().out)
+    assert projected_layouts == [True, True]
+    assert replay["status"] == "failed"
+    assert replay["matches_runtime"]
+    assert replay["at_retained_failure"]
+    assert replay["matches_binding"]
+    assert replay["matches_error"]
+    assert replay["error"] == ERROR
+
+    legacy = tmp_path / "legacy.jsonl"
+    legacy.write_text(json.dumps({**entry, "context": {}}) + "\n")
+    monkeypatch.setattr(
+        sys, "argv", ["game_errors", str(legacy), "--attempt", "1", "--worker"]
+    )
+    game_errors.main()
+    replay = json.loads(capsys.readouterr().out)
+    assert projected_layouts == [True, True, False]
+    assert replay["status"] == "advanced"
+    assert replay["matches_binding"]
 
 
 @pytest.mark.parametrize(("threshold", "failures"), [(0, 1), (0.01, 2)])

@@ -279,11 +279,10 @@ def choose_checkpoint(
 class SceneSession:
     """Read a live, viewer-safe Scene from Academy's current decision."""
 
-    _uses_scene = True
-
     def __init__(self, spec: PolicySpec, agent: ScenePolicy, *, seed: int) -> None:
         self.spec = spec
         self.space = agent.observation_space
+        self._scene_card_frames = self.space.card_frames
         self._scope: SceneInference | None = agent.scene_inference()
         self._rng = random.Random(seed)
 

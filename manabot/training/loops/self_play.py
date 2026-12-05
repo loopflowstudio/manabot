@@ -454,7 +454,9 @@ def self_play_collector(
     elif settings.snapshot is not None and snapshot_bank is None:
         snapshot_bank = SnapshotBank(settings.snapshot, scorer=snapshot_scorer)
     collector = open_collector(
-        SceneSpace.from_config(settings.observation)
+        SceneSpace.from_config(
+            settings.observation, card_frames=settings.scene.card_frames
+        )
         if settings.scene is not None
         else ObservationSpace(settings.observation),
         Match(root_match(settings)),
@@ -654,7 +656,10 @@ def create(
     if settings.scene is not None:
         seed_torch(seed)
         agent = runtime.create_scene_policy(
-            SceneSpace.from_config(settings.observation), settings.scene
+            SceneSpace.from_config(
+                settings.observation, card_frames=settings.scene.card_frames
+            ),
+            settings.scene,
         )
     else:
         space = ObservationSpace(settings.observation)

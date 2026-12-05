@@ -538,11 +538,38 @@ def test_simple_choice_mana_taps_follow_native_description_in_text() -> None:
     assert herbalist.description.startswith("Tap for mana P1 (Hermitic Herbalist). ")
 
 
-def test_x_cost_definition_renders_its_x() -> None:
-    """A visible {X} card renders instead of failing capture validation."""
-    env = priority_root(("Black Sun's Zenith",), ("Swamp", "Swamp"))
-    text = capture_text_decision(env).text
-    assert "Black Sun's Zenith. Sorcery; cost {X}{B}{B};" in text
+def test_matching_printed_costs_appear_once_on_the_definition() -> None:
+    env = priority_root(("Black Sun's Zenith",), ("Gray Ogre",) + ("Swamp",) * 3)
+    lines = capture_text_decision(env).text.splitlines()
+    for name, copies, mana_value, printed in (
+        ("Black Sun's Zenith", 1, 2, "cost {X}{B}{B}"),
+        ("Swamp", 3, 0, "no mana cost"),
+        ("Gray Ogre", 1, 3, "cost {2}{R}"),
+    ):
+        occurrences = [
+            line for line in lines if re.match(rf"[CP]\d+ \({re.escape(name)}\)", line)
+        ]
+        [definition] = [line for line in lines if f" — {name}." in line]
+        assert len(occurrences) == copies
+        for occurrence in occurrences:
+            assert f"; mana value {mana_value};" in occurrence
+            assert "; cost " not in occurrence and "; no mana cost" not in occurrence
+        assert f"; {printed};" in definition
+
+    _choose(env, "Cast ")
+    _choose(env, "X = 1")
+    decision = capture_text_decision(env)
+    stack, _ = _stack_and_continuation(env)
+    assert "mana value 3" in stack and "; cost " not in stack
+    payload = json.loads(decision.capture_json)
+    [spell] = payload["observation"]["viewer_state"]["stack_objects"]
+    del spell["x_symbols"]
+    legacy = render_decision(_redigest(payload)).text.splitlines()
+    [legacy_spell] = [
+        line for line in legacy if line.startswith("S1 (Black Sun's Zenith):")
+    ]
+    assert "; cost " not in legacy_spell
+    assert "Black Sun's Zenith. Sorcery; cost {X}{B}{B};" in "\n".join(legacy)
 
 
 def _viewer_observation(decision: TextDecision) -> managym.Observation:
@@ -700,6 +727,31 @@ def _redigest(payload: dict[str, object]) -> str:
     return json.dumps(payload)
 
 
+def test_printed_zero_and_costs_specific_to_an_occurrence_remain_visible() -> None:
+    env = priority_root((), ("Swamp", "Gray Ogre"))
+    payload = json.loads(capture_text_decision(env).capture_json)
+    swamp, ogre = payload["observation"]["viewer_state"]["agent_permanents"]
+    # Exercise the two meanings of the same zero-valued occurrence payload.
+    payload["definitions"][str(swamp["registry_key"])]["mana_cost"] = swamp["card"][
+        "mana_cost"
+    ]
+    ogre["card"]["mana_cost"] = {"cost": [0, 0, 1, 0, 0, 0], "mana_value": 1}
+    lines = render_decision(_redigest(payload)).text.splitlines()
+    [swamp_definition] = [line for line in lines if " — Swamp." in line]
+    [swamp_line] = [line for line in lines if line.startswith("P1 (Swamp)")]
+    [ogre_line] = [line for line in lines if line.startswith("P2 (Gray Ogre)")]
+    assert "; cost {0};" in swamp_definition and "; cost " not in swamp_line
+    assert "; cost {B}; mana value 1;" in ogre_line
+
+    ogre["registry_key"] = -1
+    ogre["card"]["registry_key"] = -1
+    text = render_decision(_redigest(payload)).text
+    [unbound] = [
+        line for line in text.splitlines() if line.startswith("P2 (Gray Ogre)")
+    ]
+    assert unbound.startswith("P2 (Gray Ogre):") and "; cost {B};" in unbound
+
+
 def test_effect_derived_characteristics_appear_only_when_present() -> None:
     env = priority_root((), ("Mountain", "Gray Ogre"))
     decision = capture_text_decision(env)
@@ -810,6 +862,7 @@ def test_esper_origins_text_follows_the_spell_onto_its_saga_face() -> None:
     for from_graveyard in (False, True):
         _choose(env, "Cast ")
         stack, _ = _stack_and_continuation(env)
+        assert "; cost " not in stack and "mana value 2" in stack
         assert ("; cast from graveyard" in stack) == from_graveyard
         assert ("; cast with flashback" in stack) == from_graveyard
         _choose(env, "Pass priority")
@@ -1257,7 +1310,7 @@ _TEXT_FIELDS: dict[type, dict[str, str]] = {
         "text_box": "Rules:",
         "power": "power/toughness",
         "toughness": "power/toughness",
-        "mana_cost": "cost",
+        "mana_cost": "cost on the bound definition or on the occurrence",
         "card_types": "type flags",
         "keywords": "effective keywords or spell/card keywords",
         "is_legendary": "legendary",

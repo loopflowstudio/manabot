@@ -295,12 +295,21 @@ by definition. Copy candidates are private to the owner. Python observation
 JSON and validation use the native Rust implementations so new visibility
 fields cannot drift.
 
-In the experimental Scene input, Learn offers identify the card to discard for
-a draw or the Lesson to reveal and put into hand. A Lesson appears as an
-outside-game card only when the native decision offers that retrieval to its
-owner. If another player controls the learner, Scene shows the hand choices
-and the option to decline. After retrieval, both viewers see the minimum known
-count of the revealed Lesson in hand without identifying a hand slot.
+Scene shares the remaining-sideboard traversal with v11. Both Scene layouts
+give each offered, selected or publicly revealed copy its own node. Other
+copies stack by owner and printing when the viewer knows that owner's decklist
+and its main deck or a visible in-game object can access outside the game.
+A main-deck Pop Quiz therefore shows available Lessons before casting. A Pop
+Quiz left in the sideboard cannot disclose that inventory.
+
+Outside-game nodes have `zone = 0`. The expanded layout also sets `outside = 1`
+to distinguish them from departed targets. A Learn offer points to the Lesson
+to retrieve or the hand card to discard. Under turn control the controller
+can see their own disclosed inventory, while the controlled player's closed
+sideboard stays hidden and Learn offers only hand choices and decline.
+After retrieval, both viewers know a minimum count of the revealed Lesson in
+hand without identifying a hand slot.
+[Experimental Scene graph](../docs/engine.md#experimental-scene-graph)
 
 The policy input factors resolved `EffectRecords` through `agent/shared_effects.rs`
 before admission: complete equal payloads share one header and typed detail

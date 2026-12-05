@@ -1738,8 +1738,9 @@ Each `game-attempts/NNNN.jsonl` is a private, append-only, fsynced ledger.
 A failure receipt retains the setup, seed, stream, seat, action prefix through
 the rejected action, native pre-command frame and error. Resource-limit
 receipts also retain the observation configuration. An unreadable receipt
-keeps the Scene decision settings and the pending frame after all retained
-actions. Replay reads that decision again with those settings. Each
+keeps the Scene decision settings, card-frame layout and pending frame after
+all retained actions. Replay uses the recorded layout, or the default
+20-column layout for older receipts that omit it. Each
 non-completed line writes the engine build bound at ledger open in its
 `identities` object.
 

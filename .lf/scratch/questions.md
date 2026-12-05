@@ -578,3 +578,8 @@ repeated before abandoned local records were recovered (Etude Task a3689f).
   as inconclusive and four epochs and 3×–4× rates as rejected. Jack Heart has
   not reviewed this. Ship-review should check whether "rejected" is too strong
   for the one-seed 4× arm, which stopped at u107 after an OOM.
+
+## MTG-698 sync
+
+Keep the MTG-698 review files in `scratch/`. Append the Scene result after
+main's new ledger rows, preserving the existing row order.

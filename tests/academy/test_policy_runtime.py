@@ -130,8 +130,9 @@ def test_independent_policies_watch_both_seats_and_cleanup(
     assert len(replay.decisions) == 9
 
 
+@pytest.mark.parametrize("card_frames", [False, True])
 def test_scene_checkpoint_watch_scores_the_complete_native_offer_set(
-    registry: PolicyRegistry, tmp_path: Path
+    registry: PolicyRegistry, tmp_path: Path, card_frames: bool
 ) -> None:
     from manabot.backends.torch.checkpoint import BACKEND
     from manabot.backends.torch.scene_policy import ScenePolicy
@@ -140,9 +141,14 @@ def test_scene_checkpoint_watch_scores_the_complete_native_offer_set(
     from manabot.sim.policy_provider import BaselineFactory
 
     path = tmp_path / "scene.safetensors"
-    space = SceneSpace(DecisionSettings(max_actions=1, action_overflow="first-legal"))
+    space = SceneSpace(
+        DecisionSettings(max_actions=1, action_overflow="first-legal"), card_frames
+    )
     BACKEND.save_policy(
-        ScenePolicy(16, 2, depth=1, space=space), space, path, player_configs=None
+        ScenePolicy(16, 2, depth=1, space=space, card_frames=card_frames),
+        space,
+        path,
+        player_configs=None,
     )
     factory = BaselineFactory(
         PolicySpec("manabot", artifact=str(path), config={"deterministic": True})
