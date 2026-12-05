@@ -9,13 +9,13 @@ Every announced target slot, clause index, legal mask, and divided amount preser
 ```bash
 CARGO_BUILD_JOBS=2 cargo nextest run --profile ci --ignore-default-filter --test-threads 2 \
   --manifest-path managym/Cargo.toml \
-  -p managym --lib -E 'test(target_authority_tests|resolution_tests)' && \
+  -p managym-engine --lib -E 'test(target_authority_tests) | test(resolution_tests::counter) | test(effect_value_keeps_target_lki)' && \
 CARGO_BUILD_JOBS=2 cargo nextest run --profile ci --ignore-default-filter --test-threads 2 \
   --manifest-path managym/Cargo.toml \
   -p managym-cards --test tla -E 'test(solstice_revelations)' && \
 CARGO_BUILD_JOBS=2 cargo nextest run --profile ci --ignore-default-filter --test-threads 2 \
   --manifest-path managym/Cargo.toml \
-  -p managym-cards --test definitions
+  -p managym-cards --test catalog -E 'test(definitions::)'
 ```
 
 Acceptance requires:
@@ -56,8 +56,7 @@ Reshape the existing shared paths in `managym/src/flow/` instead of adding paral
    - `announcement_division_total` and `target_clause_filter` build the same frame; only the first binds X. Extract one constructor `(controller, source, x)` used by both, and pass the announced X (`TargetContext.x`; the stacked object's X at copy, retarget and resolution). No authored requirement reads X in `max_mana_value` today, so one unit test over a constructed requirement is the whole witness.
 4. **CR 115.7d `PermanentTargeted` on retarget (`retarget.rs:360-374`):**
    - `publish_targets` passes the new targets absent from the old slots to `emit_permanents_targeted`, which already dedupes; changing clause 1 onto a permanent clause 0 already targets emits nothing.
-5. **`PlayerSelector::TargetOwner` after the target left the stack (`resolution.rs:1791`):**
-   - Name the one card that uses it and the instruction order that loses the owner. If reachable, resolve the owner through `object_owner` for `Target::StackSpell` and `Target::GraveyardCard`; if not, move this to `## Deferred findings` as a note.
+5. **`PlayerSelector::TargetOwner` after departure:** No authored stack or graveyard target reaches this selector. See Deferred findings.
 6. **CR 608.2b dependent-target host illegality (`resolution.rs:1557-1561` — verified correct, lock with witnesses):**
    - Keep `host_legal`; add the `Fiery Annihilation` (`AttachedToEarlier`) and `Witness the Future` (`OwnedByEarlier`) hexproof witnesses.
 7. **Catalog-wide target-provenance guard (`managym/cards/tests/cards/definitions.rs`):**
@@ -97,7 +96,7 @@ Reshape the existing shared paths in `managym/src/flow/` instead of adding paral
 
 ## Boundaries & security
 
-- **Performance & inline size:** `EffectFrame::slots` returns an iterator over the frame's own slots (no allocation on `select` or damage paths). Deleting `ResolutionTarget.share` may only shrink the inline sizes checked in `managym/src/flow/game.rs`.
+- **Performance & inline size:** `EffectFrame::slots` iterates the frame's own slots without an intermediate allocation. Deleting `ResolutionTarget.share` may only shrink the inline sizes checked in `managym/src/flow/game.rs`.
 - **Memory & test limits:** All validation runs locally on small constructed fixtures well under CI's 5-minute nextest limit and laptop RAM budget (`CARGO_BUILD_JOBS=2 --test-threads 2`). No artificial load, random-game search, or paid compute.
 - **Security:** `lf security-review` is **not** needed — offline deterministic rules engine changes with no auth, secrets, network I/O, or untrusted input surfaces.
 
@@ -110,14 +109,16 @@ Reshape the existing shared paths in `managym/src/flow/` instead of adding paral
 
 ## Passes
 
-### Pass 1 — Slot accessor, announcement frame, retarget event & MTG-259 witnesses
-
-Land fixes 1, 3, 4 and 5 in `managym/src/flow/{decision,resolution,targeting,retarget}.rs` plus the MTG-259 witnesses (`Solstice Revelations` ordinary & Flashback hitting `It'll Quench Ya!` on an empty stack) in `managym/cards/tests/cards/tla.rs` and `managym/src/flow/target_authority_tests.rs`. Prove early that `size_of` ceilings, existing unit/rules tests, and `tla` card tests stay green in debug.
+- **Pass 1 — `bec48765f8` (started at `b58bd818a4`):** Landed shared slot reads, announced X, exact retarget events and the ordinary, Flashback and exile MTG-259 witnesses. Debug nextest passed 54 target-authority tests (58.37s build / 0.963s tests), four Solstice card tests (43.83s / 0.064s, including the non-test engine layout assertions at build), and four counter/LKI resolution tests (0.03s / 0.025s). Formatting and diff checks passed. The original-scope verifier preview selected all 17 card roots plus Rust and Python suites, so broad verification stays with CI.
 
 ### Pass 2 — Divided amounts, witnesses & catalog guard
 
-Run fix 2's gate, then fold or defer the share path. Add directed debug witnesses in `resolution_tests.rs`, `target_authority_tests.rs`, `fdn.rs`, `vow.rs` and `rna.rs` for the accessor's callers (multi-slot `Counter`, `Except::Target`, LKI over `ClauseTarget`/`Targets`/`AllTargets`), divided amounts through partial illegality and a copied, retargeted Biogenic Upgrade, the CR 115.7d retarget event, the constructed `max_mana_value(X)` requirement, and CR 608.2b host hexproof (`Fiery Annihilation`, `Witness the Future`). Add the catalog guard (and negative unit tests) to `managym/cards/tests/cards/definitions.rs`, fixing any authored card defect it flags.
+Run fix 2's gate, then fold or defer the share path. Add directed debug witnesses in `resolution_tests.rs`, `target_authority_tests.rs`, `fdn.rs`, `vow.rs` and `rna.rs` for the accessor's callers (multi-slot `Counter`, `Except::Target`, LKI over `ClauseTarget`/`Targets`/`AllTargets`), divided amounts through partial illegality and a copied, retargeted Biogenic Upgrade, and CR 608.2b host hexproof (`Fiery Annihilation`, `Witness the Future`). Add the catalog guard (and negative unit tests) to `managym/cards/tests/cards/definitions.rs`, fixing any authored card defect it flags. The relevant Cargo card test roots are `catalog` for definitions and `n_r` for RNA.
 
-### Pass 3 — Extension rebuild, full debug & Python validation
+### Pass 3 — Extension rebuild and Python validation
 
-Format workspace (`cargo fmt --manifest-path managym/Cargo.toml --all`), run affected debug Rust suites (`managym` lib/rules tests + `managym-cards` `definitions`, `observability`, `tla`, `fdn`, `vow`, `hob`, `rna`), rebuild `managym/_managym.cpython-313-darwin.so` atomically via `maturin build --release`, and verify `scripts/public_api.py check`, `test_pinned_pilot.py`, `test_public_api_contract.py`, `test_package_boundaries.py`, and Academy/replay tests pass. If fix 2 landed, exercise a recorded object-bound Command for Biogenic Upgrade's division through cold restore.
+Format workspace (`cargo fmt --manifest-path managym/Cargo.toml --all`), run the remaining affected debug witnesses, and leave suites outside the directed scope to CI. Rebuild `managym/_managym.cpython-313-darwin.so` atomically and verify `scripts/public_api.py check`, `test_pinned_pilot.py`, `test_public_api_contract.py`, `test_package_boundaries.py`, and affected Academy/replay tests pass. If fix 2 landed, exercise a recorded object-bound Command for Biogenic Upgrade's division through cold restore.
+
+## Deferred findings
+
+- **Stack or graveyard `TargetOwner`:** The sole authored use is *Clash of Elements* (`cards/src/fra.rs`). `OwnerPutsIntoLibrary` targets only a permanent, moves it to the library, then applies the two damage via `TargetOwner` only if the top placement happened. The permanent branch already uses `with_permanent_or_lki`, so no owner is lost on that path. Leave stack and graveyard ownership behavior alone until a card reaches it.

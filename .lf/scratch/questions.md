@@ -13,3 +13,7 @@
 
 - **Challenged constraint — zero `catalog_tokens` / `content_digest` drift vs one divided-amount representation:** Biogenic Upgrade alone uses the share path (`PrintedCharacteristics.division`, `target_shares`, `PendingChoice::DivideAmongTargets`, `slot.share`, `EffectValue::TargetShare`); three cards use `TargetRequirement.division`. Assumption taken: fold the share path into the division path in this Task if the pinned pilot, `public_api.py check` and Engine Budget digests hold with the card re-authored; otherwise keep both and leave the break for a person. Reversible until the deletion lands; removing `EffectValue::TargetShare` and the card-level `division` field is the irreversible part for stored token vocabularies.
 - **Fight effect keeps `split_last`:** the guard pins "two requirements, second exactly one" rather than rewriting to `active_requirement + 1`.
+
+## Implementation
+
+- **Pass 1 used directed debug checks.** The diff-verifier preview at `b58bd818a4` expanded to all 17 card roots and additional Rust and Python suites. The implement pass excludes whole-package tests, so no all-root run or passing verifier receipt was attempted. The original scope and directed results are in the plan.
