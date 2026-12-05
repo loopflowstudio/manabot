@@ -377,3 +377,15 @@ Settled design lives in the plan's "Design" section. Open for ship-review:
   the terminal run and read its other members from the table above before
   realigning. The error alone does not distinguish a single slow decision
   from the cumulative leg deadline.
+
+- **G4 starts a new ladder series (reversible, realign after review 3).**
+  Keep both L4 screens as their own labeled evidence and bind every G4
+  timing to a G4 raw baseline under workers=1 and one native search thread.
+  Passed over: reusing the L4 raw screen with G4 candidates (saves one raw
+  screen, changes the ruler). Budget priority if USD 20 runs short: 0.50 s
+  tree-vs-flat duel and both vs raw per width, then raw-vs-trophy anchors,
+  then the 2.0 s rungs repriced from G4.
+- **Report drops threshold predictions (realign after review 3).**
+  `search_program.md` stated "≥5 pp" and "≥55%" predictions with
+  rule-out/unresolved verdicts; the Done-when and wave direction say no
+  pre-registered verdicts. Rewrite as question, method, confounds and cap.
