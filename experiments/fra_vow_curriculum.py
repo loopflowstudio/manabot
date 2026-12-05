@@ -6,6 +6,8 @@ reference_steps=10000)`) arms from scratch on seed `40902` (400 updates each, ra
 checkpoints every 100 updates, closed decklists, 90% train / 10% holdout splits):
 
 - `fra-vow`: 400 updates on 50% FRA / 50% VOW (`UniformDecks.group_sizes`).
+- `uniform-4set`: 400 updates on 25% FDN / 25% VOW / 25% FRA / 25% TLA from `u0`
+  (simultaneous 4-set control, added as a follow-up arm).
 - `curriculum`: four chained 100-update stages via warm-Adam learner milestones
   (`policies/00000100-learner.safetensors`), expanding evenly across active sets:
   1. `curriculum-s1-fdn` (u0..100): 100% FDN
@@ -124,6 +126,7 @@ EXTRA_DEALS = range(32, 160)
 
 type ArmName = Literal[
     "fra-vow",
+    "uniform-4set",
     "curriculum-s1-fdn",
     "curriculum-s2-vow",
     "curriculum-s3-fra",
@@ -152,6 +155,18 @@ ARMS: tuple[Arm, ...] = (
         populations=("fra", "vow"),
         updates=TOTAL_UPDATES,
         seed=40903,
+        stage_offset=0,
+        parent=None,
+        max_hours=24.0,
+        max_usd=Decimal("4.50"),
+        max_attempts=6,
+    ),
+    Arm(
+        name="uniform-4set",
+        label="Uniform 4-set 25/25/25/25 (u0-400)",
+        populations=("fdn", "vow", "fra", "tla"),
+        updates=TOTAL_UPDATES,
+        seed=SEED,
         stage_offset=0,
         parent=None,
         max_hours=24.0,
@@ -525,8 +540,12 @@ def _eval_job(
     )
 
 
-def _h2h_seating_names(population: Population, deals: range) -> tuple[str, ...]:
-    prefix = f"{population.upper()} fra-vow vs curriculum"
+def _h2h_seating_names(
+    population: Population,
+    deals: range,
+    pair: str = "fra-vow vs curriculum",
+) -> tuple[str, ...]:
+    prefix = f"{population.upper()} {pair}"
     return tuple(f"{prefix} deal {i + 1}" for i in deals)
 
 
@@ -552,6 +571,12 @@ def eval_jobs(state: ExperimentState) -> list[EvalJob]:
         for c in run.checkpoints
         if c.at.get("updates") == TOTAL_UPDATES
     ]
+    uniform_u400 = [
+        c
+        for run in runs_by_arm["uniform-4set"]
+        for c in run.checkpoints
+        if c.at.get("updates") == TOTAL_UPDATES
+    ]
     curr_final = [
         c
         for run in runs_by_arm["curriculum-s4-tla"]
@@ -570,10 +595,11 @@ def eval_jobs(state: ExperimentState) -> list[EvalJob]:
             )
             if not ckpts:
                 continue
+            prefix = "fvc3" if arm.name == "uniform-4set" else "fvc2"
             tag = f"{population}-v2-heur-{arm.name}"
             base_jobs.append(
                 _eval_job(
-                    f"fvc2-{population}-heur-32-{arm.name}",
+                    f"{prefix}-{population}-heur-32-{arm.name}",
                     population,
                     ckpts,
                     _seatings(
@@ -584,12 +610,12 @@ def eval_jobs(state: ExperimentState) -> list[EvalJob]:
                     ),
                 )
             )
-            if arm.name in ("fra-vow", "curriculum-s4-tla"):
+            if arm.name in ("fra-vow", "uniform-4set", "curriculum-s4-tla"):
                 endpoint = [c for c in ckpts if c.at.get("updates") == arm.updates]
                 if endpoint:
                     extra_jobs.append(
                         _eval_job(
-                            f"fvc2-{population}-heur-extra-128-{arm.name}",
+                            f"{prefix}-{population}-heur-extra-128-{arm.name}",
                             population,
                             endpoint,
                             _seatings(
@@ -619,6 +645,40 @@ def eval_jobs(state: ExperimentState) -> list[EvalJob]:
                 )
             )
 
+        if uniform_u400 and curr_final:
+            opponent = checkpoint_player(curr_final[-1].ref)
+            extra_jobs.append(
+                _eval_job(
+                    f"fvc3-{population}-h2h-32-uniform-vs-curriculum-u400",
+                    population,
+                    (uniform_u400[-1],),
+                    _seatings(
+                        population,
+                        BASE_DEALS,
+                        f"{population.upper()} uniform-4set vs curriculum",
+                        opponent,
+                        tags=(f"{population}-v3-h2h-uniform-vs-curriculum-u400",),
+                    ),
+                )
+            )
+
+        if uniform_u400 and fra_vow_u400:
+            opponent = checkpoint_player(fra_vow_u400[-1].ref)
+            extra_jobs.append(
+                _eval_job(
+                    f"fvc3-{population}-h2h-32-uniform-vs-fra-vow-u400",
+                    population,
+                    (uniform_u400[-1],),
+                    _seatings(
+                        population,
+                        BASE_DEALS,
+                        f"{population.upper()} uniform-4set vs fra-vow",
+                        opponent,
+                        tags=(f"{population}-v3-h2h-uniform-vs-fra-vow-u400",),
+                    ),
+                )
+            )
+
     return [*base_jobs, *extra_jobs]
 
 
@@ -635,12 +695,30 @@ def report() -> Report:
         )
         for population in POPULATIONS
     )
-    h2h_curves = tuple(
-        head_to_head(
-            f"{population.upper()} held-out: FRA+VOW vs Curriculum (u400)",
-            _h2h_seating_names(population, BASE_DEALS),
-        )
-        for population in POPULATIONS
+    h2h_curves = (
+        *(
+            head_to_head(
+                f"{population.upper()} held-out: FRA+VOW vs Curriculum (u400)",
+                _h2h_seating_names(population, BASE_DEALS),
+            )
+            for population in POPULATIONS
+        ),
+        *(
+            head_to_head(
+                f"{population.upper()} held-out: Uniform 4-set vs Curriculum (u400)",
+                _h2h_seating_names(
+                    population, BASE_DEALS, "uniform-4set vs curriculum"
+                ),
+            )
+            for population in POPULATIONS
+        ),
+        *(
+            head_to_head(
+                f"{population.upper()} held-out: Uniform 4-set vs FRA+VOW (u400)",
+                _h2h_seating_names(population, BASE_DEALS, "uniform-4set vs fra-vow"),
+            )
+            for population in POPULATIONS
+        ),
     )
     return Report(
         clock="updates",

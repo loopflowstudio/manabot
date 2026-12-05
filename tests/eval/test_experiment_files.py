@@ -99,7 +99,11 @@ DECLARED: list[tuple[ModuleType, tuple[str, ...], dict[str, int]]] = [
         {"elemental": 1},
     ),
     (fdn_vs_fdn_tla, (), {"fdn-only": 1, "fdn-tla": 1}),
-    (fra_vow_curriculum, (), {"fra-vow": 1, "curriculum-s1-fdn": 1}),
+    (
+        fra_vow_curriculum,
+        (),
+        {"fra-vow": 1, "uniform-4set": 1, "curriculum-s1-fdn": 1},
+    ),
     (
         tla_fdn_epoch_bracket,
         (),
@@ -1441,7 +1445,11 @@ def test_fra_vow_curriculum_chains_stages_and_evaluates_all_four_sets(
 
     empty = ExperimentState(experiment="fra_vow_curriculum")
     initial = fra_vow_curriculum.training_jobs(state=empty)
-    assert [job.name for job in initial] == ["fra-vow", "curriculum-s1-fdn"]
+    assert [job.name for job in initial] == [
+        "fra-vow",
+        "uniform-4set",
+        "curriculum-s1-fdn",
+    ]
 
     def finished_stage(
         name: str, updates: int, *, seed: int = 40902
@@ -1466,10 +1474,11 @@ def test_fra_vow_curriculum_chains_stages_and_evaluates_all_four_sets(
     after_s1 = fra_vow_curriculum.training_jobs(state=replace(empty, runs=(s1,)))
     assert [job.name for job in after_s1] == [
         "fra-vow",
+        "uniform-4set",
         "curriculum-s1-fdn",
         "curriculum-s2-vow",
     ]
-    assert any(inp.name == "start" for inp in after_s1[2].inputs)
+    assert any(inp.name == "start" for inp in after_s1[3].inputs)
 
     dead_u0 = replace(
         _finished_run(
@@ -1484,6 +1493,7 @@ def test_fra_vow_curriculum_chains_stages_and_evaluates_all_four_sets(
     all_runs = (
         dead_u0,
         finished_stage("fra-vow", 400, seed=40903),
+        finished_stage("uniform-4set", 400, seed=40902),
         s1,
         finished_stage("curriculum-s2-vow", 100),
         finished_stage("curriculum-s3-fra", 100),
@@ -1492,6 +1502,7 @@ def test_fra_vow_curriculum_chains_stages_and_evaluates_all_four_sets(
     all_jobs = fra_vow_curriculum.training_jobs(state=replace(empty, runs=all_runs))
     assert [job.name for job in all_jobs] == [
         "fra-vow",
+        "uniform-4set",
         "curriculum-s1-fdn",
         "curriculum-s2-vow",
         "curriculum-s3-fra",
@@ -1502,10 +1513,14 @@ def test_fra_vow_curriculum_chains_stages_and_evaluates_all_four_sets(
     for pop in ("fra", "vow", "tla", "fdn"):
         assert f"fvc2-{pop}-heur-32-fra-vow" in names
         assert f"fvc2-{pop}-heur-extra-128-fra-vow" in names
+        assert f"fvc3-{pop}-heur-32-uniform-4set" in names
+        assert f"fvc3-{pop}-heur-extra-128-uniform-4set" in names
         assert f"fvc2-{pop}-heur-32-curriculum-s1-fdn" in names
         assert f"fvc2-{pop}-heur-32-curriculum-s4-tla" in names
         assert f"fvc2-{pop}-heur-extra-128-curriculum-s4-tla" in names
         assert f"fvc2-{pop}-h2h-32-u400" in names
+        assert f"fvc3-{pop}-h2h-32-uniform-vs-curriculum-u400" in names
+        assert f"fvc3-{pop}-h2h-32-uniform-vs-fra-vow-u400" in names
     fra_vow_eval = next(job for job in evals if job.name == "fvc2-fra-heur-32-fra-vow")
     assert dead_u0.checkpoints[0] not in fra_vow_eval.checkpoints
     assert len(fra_vow_eval.checkpoints) == 5
