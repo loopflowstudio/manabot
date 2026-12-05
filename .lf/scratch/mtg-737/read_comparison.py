@@ -54,6 +54,10 @@ class Health(TypedDict):
     warm_ms_per_row: float | None
 
 
+type Cell = tuple[str, str, str, int]
+type DealScores = dict[int, float]
+
+
 def read_training(source: str) -> ExperimentState:
     storage = storage_from_uri(source)
     listing = RunListing.read(storage, experiments=(EXPERIMENT,))
@@ -162,10 +166,16 @@ def resamples(deals: int) -> NDArray[np.int64]:
     return np.random.default_rng(73792001).integers(deals, size=(2000, deals))
 
 
-def pooled(
-    seeds: Sequence[Sequence[float]], *, promotion: bool = False
-) -> RateInterval:
-    blocks = np.asarray(seeds, dtype=np.float64).mean(axis=0)
+def common_deals(cells: Sequence[DealScores]) -> list[int]:
+    deals = cells[0].keys()
+    if any(cell.keys() != deals for cell in cells[1:]):
+        raise ValueError("paired scores must cover the same deal seeds")
+    return sorted(deals)
+
+
+def pooled(seeds: Sequence[DealScores], *, promotion: bool = False) -> RateInterval:
+    deals = common_deals(seeds)
+    blocks = np.asarray([[cell[deal] for deal in deals] for cell in seeds]).mean(axis=0)
     indices = resamples(len(blocks))
     if not promotion:
         return bootstrap_mean_interval(blocks, indices)
@@ -176,14 +186,11 @@ def pooled(
     )
 
 
-type Cell = tuple[str, str, str, int]
-
-
 def evidence_scores(
     state: ExperimentState,
     track: Path,
-) -> tuple[dict[Cell, list[float]], dict[str, object]]:
-    scores: dict[Cell, list[float]] = {}
+) -> tuple[dict[Cell, DealScores], dict[str, object]]:
+    scores: dict[Cell, DealScores] = {}
     issues: dict[str, object] = {}
     storage = storage_from_uri(track)
     with statsdb(EXPERIMENT, storage) as db:
@@ -242,13 +249,14 @@ def evidence_scores(
                     tag = study.comparison_tag(stage, first, second, seed)
                     if tag not in by_tag:
                         continue
-                    cell_scores = []
+                    cell_scores = {}
                     for match in by_tag[tag]:
                         deal = deliveries[match.key]
-                        if deal.score is not None:
-                            cell_scores.append(deal.score)
-                            continue
                         seed_id = Deal.model_validate(match.config).seed
+                        # The scorer's valid play rows already require a passed Command replay.
+                        if deal.score is not None:
+                            cell_scores[seed_id] = deal.score
+                            continue
                         receipt = invalid.get(match.key)
                         legs = bad_legs.get(match.key, {})
                         issues[f"{tag}-deal-{seed_id}"] = {
@@ -284,50 +292,62 @@ def evidence_scores(
     return scores, issues
 
 
-def summaries(scores: dict[Cell, list[float]]) -> dict[str, object]:
+def summarize_seeds(cells: dict[int, DealScores]) -> dict[str, object]:
+    return {
+        "by_seed": {
+            seed: pooled([cells[seed]]).model_dump() if seed in cells else None
+            for seed in study.SEEDS
+        },
+        "pooled": pooled(list(cells.values())).model_dump()
+        if len(cells) == len(study.SEEDS)
+        else None,
+    }
+
+
+def native_contrast(
+    scores: dict[Cell, DealScores], stage: str, weights: dict[str, int]
+) -> dict[str, object]:
+    contrasts = {}
+    for seed in study.SEEDS:
+        cells = [scores.get((stage, arm, study.NATIVE, seed)) for arm in weights]
+        blocks = [cell for cell in cells if cell is not None]
+        if len(blocks) == len(weights):
+            contrasts[seed] = {
+                deal: sum(
+                    weight * cell[deal]
+                    for weight, cell in zip(weights.values(), blocks, strict=True)
+                )
+                for deal in common_deals(blocks)
+            }
+    return summarize_seeds(contrasts)
+
+
+def summaries(scores: dict[Cell, DealScores]) -> dict[str, object]:
     result = {}
     for stage, pairs in study.COMPARISONS.items():
         for first, second in pairs:
-            cells = [scores.get((stage, first, second, seed)) for seed in study.SEEDS]
-            blocks = [cell for cell in cells if cell is not None]
-            result[f"{stage}-{first}-vs-{second}"] = {
-                "by_seed": {
-                    seed: pooled([cell]).model_dump() if cell else None
-                    for seed, cell in zip(study.SEEDS, cells, strict=True)
-                },
-                "pooled": pooled(blocks).model_dump()
-                if len(blocks) == len(study.SEEDS)
-                else None,
-            }
-    interaction = {}
-    for seed in study.SEEDS:
-        cells = [
-            scores.get(("equal-update", arm, study.NATIVE, seed))
-            for arm in study.ARM_NAMES
-        ]
-        if all(cell is not None for cell in cells):
-            base_gru, frames_gru, base_tf, frames_tf = [
-                cell for cell in cells if cell is not None
-            ]
-            interaction[seed] = [
-                d - c - b + a
-                for a, b, c, d in zip(
-                    base_gru, frames_gru, base_tf, frames_tf, strict=True
-                )
-            ]
-    result["frames-interaction"] = {
-        "by_seed": {
-            seed: pooled([cell]).model_dump() for seed, cell in interaction.items()
-        },
-        "pooled": pooled(list(interaction.values())).model_dump()
-        if len(interaction) == len(study.SEEDS)
-        else None,
-    }
+            result[f"{stage}-{first}-vs-{second}"] = summarize_seeds(
+                {
+                    seed: cell
+                    for seed in study.SEEDS
+                    if (cell := scores.get((stage, first, second, seed))) is not None
+                }
+            )
+    base_gru, frames_gru, base_tf, frames_tf = study.ARM_NAMES
+    for base, frames in ((base_gru, frames_gru), (base_tf, frames_tf)):
+        result[f"early-{frames}-delta"] = native_contrast(
+            scores, "early", {frames: 1, base: -1}
+        )
+    for gru, tf in ((base_gru, base_tf), (frames_gru, frames_tf)):
+        result[f"fdn-{tf}-delta"] = native_contrast(scores, "fdn", {tf: 1, gru: -1})
+    result["frames-interaction"] = native_contrast(
+        scores, "equal-update", {base_gru: 1, frames_gru: -1, base_tf: -1, frames_tf: 1}
+    )
     return result
 
 
 def promotion(
-    scores: dict[Cell, list[float]], health: dict[tuple[str, int], Health]
+    scores: dict[Cell, DealScores], health: dict[tuple[str, int], Health]
 ) -> dict[str, object] | None:
     incumbent, *challengers = study.ARM_NAMES
     cells = [
@@ -345,7 +365,8 @@ def promotion(
         return None
     fdn = {
         arm: fmean(
-            fmean(scores["fdn", arm, study.NATIVE, seed]) for seed in study.SEEDS
+            fmean(scores["fdn", arm, study.NATIVE, seed].values())
+            for seed in study.SEEDS
         )
         for arm in study.ARM_NAMES
     }
@@ -353,7 +374,7 @@ def promotion(
     decisions = {}
     for arm in challengers:
         blocks = [scores["equal-time", arm, incumbent, seed] for seed in study.SEEDS]
-        means = [fmean(block) for block in blocks]
+        means = [fmean(block.values()) for block in blocks]
         interval = pooled(blocks, promotion=True)
         measured = [health[arm, seed] for seed in study.SEEDS]
         delta = fdn[arm] - fdn[incumbent]

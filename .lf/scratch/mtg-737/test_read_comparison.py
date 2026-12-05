@@ -67,7 +67,7 @@ def test_replayed_deals_and_missing_legs(
     scores, issues = readout["evidence_scores"](
         ExperimentState(readout["EXPERIMENT"]), track
     )
-    assert scores == {(stage, first, second, seed1): [0.625]}
+    assert scores == {(stage, first, second, seed1): {complete.seed: 0.625}}
 
     def issue(deal: study.Deal) -> dict[str, object]:
         return issues[study.seating_name(tags[deal.seed], deal)]
@@ -81,13 +81,13 @@ def test_replayed_deals_and_missing_legs(
 def test_paired_promotion_requires_both_seeds_and_fdn() -> None:
     incumbent, *challengers = study.ARM_NAMES
     scores = {
-        ("fdn", arm, study.NATIVE, seed): [0.5] * 64
+        ("fdn", arm, study.NATIVE, seed): dict.fromkeys(range(64), 0.5)
         for arm in study.ARM_NAMES
         for seed in study.SEEDS
     }
     scores.update(
         {
-            ("equal-time", arm, incumbent, seed): [0.75] * 64
+            ("equal-time", arm, incumbent, seed): dict.fromkeys(range(64), 0.75)
             for arm in challengers
             for seed in study.SEEDS
         }
@@ -99,11 +99,34 @@ def test_paired_promotion_requires_both_seeds_and_fdn() -> None:
     }
     promotion = readout["promotion"]
     assert promotion(scores, health)["chosen"] == "gru-frames"
-    scores["equal-time", "gru-frames", incumbent, study.SEEDS[0]] = [0.5] * 64
+    scores["equal-time", "gru-frames", incumbent, study.SEEDS[0]] = dict.fromkeys(
+        range(64), 0.5
+    )
     assert promotion(scores, health)["chosen"] == "tf-base"
-    scores["fdn", "tf-base", study.NATIVE, study.SEEDS[0]] = [0.25] * 64
+    scores["fdn", "tf-base", study.NATIVE, study.SEEDS[0]] = dict.fromkeys(
+        range(64), 0.25
+    )
     assert promotion(scores, health)["chosen"] == "tf-frames"
     del scores["fdn", "tf-base", study.NATIVE, study.SEEDS[0]]
     assert promotion(scores, health) is None
-    interval = readout["pooled"]([[0] * 32 + [1] * 32, [1] * 32 + [0] * 32])
+
+
+def test_paired_contrast_matches_deals_by_seed() -> None:
+    base, frames, _, _ = study.ARM_NAMES
+    scores = {
+        ("early", arm, study.NATIVE, seed): games
+        for seed in study.SEEDS
+        for arm, games in ((base, {31: 0.0, 75: 0.5}), (frames, {75: 0.75, 31: 0.25}))
+    }
+    summarize = readout["summaries"]
+    delta = f"early-{frames}-delta"
+    assert summarize(scores)[delta]["pooled"] == {
+        "mean": 0.25,
+        "lower": 0.25,
+        "upper": 0.25,
+    }
+    interval = readout["pooled"]([{31: 0.0, 75: 1.0}, {75: 0.0, 31: 1.0}])
     assert (interval.mean, interval.lower, interval.upper) == (0.5, 0.5, 0.5)
+    scores["early", frames, study.NATIVE, study.SEEDS[0]] = {31: 0.25, 76: 0.75}
+    with pytest.raises(ValueError, match="same deal seeds"):
+        summarize(scores)
