@@ -50,3 +50,9 @@ These are written into stored data once games are played, so they are worth a lo
 
 15. **`manabot.eval.head_to_head` CLI uses repeatable `--candidate` and `--precision auto` by default** (alternatives: `--checkpoint`, `--precision float32`). `--candidate` fits code-vs-code and multi-candidate paired runs; `--precision auto` matches `eval_throughput.py` and keeps measured `bf16` wins on by default.
 16. **Flagged `<output_dir>/failures/*.jsonl` vs. `<output_dir>/games/*.jsonl` for `keep_game_logs=True`** in `plan.md`: writing the user docs showed that storing passing games under `failures/` reads awkwardly; left aligned with `plan.md` until Pass 1 settles it.
+
+## Pass 1 (implement, 2026-12-05)
+
+17. **Kept game logs and failed legs share `<out>/arena/<match key>/failures/<deal>.<leg>.jsonl`** (resolves 16, matching `docs/evaluation.md`). One directory, one reader; a `games/` split stays a one-line change in `pairing.leg_directory`.
+18. **`play_pairings` falls back to `ETUDE_OUTPUT_DIR` for failure records when no `output_dir` is passed.** The deleted `admit_pairing` read the same variable (plus a `.runs/<arena>` fallback, now dropped), and `play_deals` passes none, so launched trials would otherwise lose failed records.
+19. **`eval_throughput` summaries drop `replay` and `background_replay_seconds`.** Replay now runs inside the per-deal settle on the replay pool and is not timed separately; games are counted from the emitted, replay-verified results. Retained reports under `experiments/reports/` keep their historical numbers.
