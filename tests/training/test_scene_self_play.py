@@ -419,8 +419,8 @@ def test_learner_trace_uses_first_execution_chunk_after_filtering(
             learner, AdmittedRollout(agent, batch), learning
         )
         # Admission sees [1, 4, 7] together. The original window ends before 4.
-        selected = torch.zeros_like(targets.selected)
-        selected.flatten()[[1, 4, 7]] = True
+        selected = np.zeros_like(targets.selected)
+        selected.flat[[1, 4, 7]] = True
         with (
             patch.object(tla_scene_timing, "trace_minibatch") as trace,
             tla_scene_timing.trace_learner(config),
