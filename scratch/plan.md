@@ -577,6 +577,64 @@ size passed. On `47520ae595`, `uv run --no-sync python scripts/verify_plan.py
 run --base d8cd13abf2` passed in 231.836 seconds (3 conformance, 354 rules,
 2,596 card, 40 vector and 235 Python tests).
 
+### Performance review, pass 3 — keep Slice 13 and test the scan direction
+
+Slice 13 met the pass 2 target against `ac7d593615`. The paired full-recipe
+runs above agree on savings of about 3.9% at size 8 and 7.5% at size 16.
+The size-4 saving is smaller than the variation between pairs. The separate
+size-16 trace shows where the work fell. The same 15,507 bound calls
+visited 527,764 → 303,255 source slots and took 3.99 → 2.28 ms in the scan.
+The curated slice comparison measured +0.01% instructions for steps and
+−0.05% for search.
+
+Review head `8f5a69c68c` has the engine tree of `5f2e7f6d0d`. The five FIN
+recipes at 4, 8 and 16 reproduced all 279 slice 12 work rows and their
+aggregate digest. This includes every offered action count, the six Blitzball
+search witness digests and the 28 simulation cap hits on each postcombat row.
+All 420 postcombat trace rows matched byte for byte, including the ordered
+offers, pending choices, skips and state hashes. All 121 debug mana tests and
+62 FIN card tests passed. The bounds test exercises both a modal source with
+too few usable units and sufficient total mana missing the required color.
+
+The same M4 Max ran the archived merge base `89052b7c38` and a fresh candidate
+build with rustc 1.98.1 and locked default release settings. Both curated
+workloads used trivial skipping and peaked below 37 MiB RSS.
+
+| Workload | Merge-base instructions | Candidate instructions | Change | Matching behavior |
+|---|---:|---:|---:|---|
+| `bench_steps` | 35,439,057,552 | 35,691,022,463 | +0.71% | 512 games, 115,897 steps, zero capped, digest `3012881727928954212` |
+| `bench_search` | 656,883,235,429 | 657,939,943,849 | +0.16% | All 120 action counts, three score digests and 8,448 / 7,168 / 6,656 simulations, zero cap hits |
+
+Separate CPU samples again found `populate_permanents` in steps (34 leaf
+samples) and `evaluate_board` and `priority_action_space` in search (39 each).
+Those costs stay with the existing global `engine-performance` follow-ups.
+
+**Iterate on the FIN postcombat payment scan.** From size 8 to 16 the seven
+offers still produce 28 simulations. Witness calls grow 7,021 → 16,557
+(2.36×), and slots visited by the bound grow 68,817 → 303,255 (4.41×).
+The latter is 10.7 → 19.6 slots per bound call. The first sampling attachment
+caught startup. Attaching during the driver's pre-search pause captured 99
+search samples, 48 in `PaymentModel::witness` or its callees, including 14
+in `cost_coverable` and 11 in `PaymentSearch::insert`. These counts locate
+work in this checkpoint. The retired-instruction comparisons used separate
+unsampled processes.
+
+**Slice 14 target.** In `managym/src/flow/mana.rs`, try visiting sources in
+reverse order only in `PaymentModel::cost_coverable`. The fixture in
+`managym/examples/bench_states/fin.rs` adds the attacking legends before the
+Towns and Ramens. The witness search also reserves early sources first.
+Starting the optimistic sum from the other end may reach usable sources
+sooner. Both bounds are monotone, and the witness must still try every
+source and mode in the existing order. Measure visits and scan time at
+4 / 8 / 16 against `5f2e7f6d0d`. Check positions with useful sources at the
+front as well. Keep the probe only if full-recipe instructions fall without
+a material regression on the other FIN recipes or curated pair, and all
+witness digests and ordered traces match.
+
+The paired slice runs are in `.cache/mtg711-perf/slice13/`. The review runs,
+comparisons, samples and debug logs are in
+`.cache/mtg711-perf/review-8f5a69c68c/`.
+
 ## Review targets
 
 Concept review 2 (`b634fec473`) met all Slice 8 targets and aligned all five shared mechanisms; Slice 9 fixed the step-start cost (CI `Engine Budget` passed, digests identical). Ship-review 1 (`6808b78c77`) iterated only for three CI regressions, now repaired in Slice 10 (`4f39a9b073`):

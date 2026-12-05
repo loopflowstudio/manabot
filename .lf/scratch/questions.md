@@ -187,3 +187,11 @@ Pass start `d8cd13abf2` changes only review notes since that engine revision.
 Run the full Blitzball recipe and the curated workloads serially on the M4
 Max (expected peak RSS below 64 MiB). Count source visits and time the scan
 in a separate postcombat trace so the clocks stay outside the release comparison.
+
+## MTG-711 performance review, pass 3
+
+Use the saved paired slice 13 runs against `ac7d593615` and rerun the
+whole-branch comparison against the archived `89052b7c38` release.
+Use the existing checkpoint driver on the review head for CPU sampling.
+The earlier small fixture and default workloads put expected peak RSS below
+64 MiB per benchmark on the M4 Max. Run one benchmark at a time.
