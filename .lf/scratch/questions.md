@@ -20,3 +20,5 @@ Historical MTG-605 notes remain in commit `6dacc9ef70` and `.lf/scratch/coverage
 4. **Game-ending resolution attribution (`Effect::WinGame` / `Effect::LoseGame`).**
    - `run_payment_frame` exits its `while !self.is_game_over()` loop before `FrameCompletion::Ability` / `FrameCompletion::Spell` invokes `capture_resolution`, which leaves `zen.felidar_sovereign`'s winning trigger counted as `stacked_never_resolved`.
    - Fix attribution on the `ability_coverage` sink when `is_game_over()` ends an active spell/ability frame, keeping `card_capture` and frozen replay digests untouched unless Pass 2 shows `card_capture` expects it too.
+
+5. **Untap exemptions are read before any permanent untaps.** `untap_all_permanents` and `untap_during_other_untap_steps` now decide the set under one `BoardScan` and then untap (CR 502.3 untaps simultaneously). Previously a "doesn't untap" check ran after earlier permanents had untapped. Focused tests and frozen traces are unchanged; release `bench_steps` digests are still to be checked in Pass 4.

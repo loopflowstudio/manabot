@@ -61,6 +61,17 @@ Both commands exit 0 with `0 failures`, `stopped_at` absent, and `not_run` empty
 
 ### Pass 1: Fix Krenko debug CPU timeout and collect full-catalog baseline
 
+**Pass 1a (`76651c73e6`, done):** `TrackedState::next_declarer` / `decline_declarer` keep revisions; `BoardScan` held across attacker/blocker offers, the decline path, untap exemptions (read before any untap, CR 502.3) and each event's trigger-source read; `trigger_index()` skips its debug rebuild inside a scan and `board_scan()` validates any trigger index cached at current revisions. Krenko seed 24301: 113 s → 51 s wall, still timing out at step 125. Targeted nextest (rules attack/block/untap/trigger/token, interchangeable, match-state hash, all 14 frozen traces) and tla untap/stun card tests pass.
+
+**Finding — the per-decline budget is broken.** Replaying the receipt with a battlefield counter: player 0 has 790 permanents at step 112, 1,558 at 113, 3,096 at 121; step 125 resolves Krenko again (≈3,100 token members) and then declines ≈6,200 attackers. Every validated scan is one full `compute_board` (6,000 objects; creature-type `String` vectors in `build_seed`/`finish_object` dominate). Samples at step 125 split evenly between `member_question → board_scan` (one validation per token member, no state write between members) and the decline loop (`declare_attacker_action_space` scan + `declare_attacker` scan per creature). "One walk per decline" is therefore ≈20,000 walks of a 6,000-object board in one step: far over 30 s. The remaining fix must make debug validation O(1) per batch, not per member.
+
+**Pass 1b (next):**
+- Validate on write, not on read: a debug-only `validated: (Revisions, quiet_writes)` stamp in `DerivedCache`, where `TrackedState` counts every typed-accessor write that leaves some revision unchanged. A read revalidates only when the stamp differs; `BoardScan` then reduces to this stamp (delete it if nothing else needs it, and rewrite the `managym/AGENTS.md` sentence). Token-batch member questions then validate once.
+- Declines still write between reads. Either (a) prove `compute_board`/`build_trigger_index` cannot read declaration bookkeeping by moving `attackers_to_declare` / `blockers_to_declare` / `declined_*` into a field those readers cannot reach, so `next_declarer`/`decline_declarer` do not count as quiet writes; or (b) decline the whole run of queued creatures interchangeable with a declined one in one action under `skip_trivial` (published decisions unchanged). Prefer (a): no behavior change, no skip-mode split.
+- Then item 2 below (census `O(N^3)`), since ≈6,200 declines × one game walk is still ≈38 M object visits.
+- Re-measure Krenko; only then items 4–5.
+
+
 1. **Narrow `TrackedState` accessors for combat declaration queues/declined lists** (`managym/src/flow/game.rs`, `tick.rs`, `combat_actions.rs`):
    - Add zero-revision-bump accessors for popping `attackers_to_declare` / `blockers_to_declare` and pushing `declined_attackers` / `declined_blockers` (neither field feeds layers, statics, mana pools, or triggers; debug `assert_eq!(*board, self.compute_board(None))` immediately verifies soundness).
    - Hold `let _scan = self.board_scan()` across `declare_attacker_action_space` and `declare_blocker_action_space`.
