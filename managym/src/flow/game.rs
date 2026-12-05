@@ -519,11 +519,23 @@ impl SpellTargeting {
     }
 }
 
-/// The spell or activation awaiting sequential target-division assignment (CR 601.2d, 602.2b).
+/// The spell, activation or triggered ability awaiting sequential
+/// target-division assignment (CR 601.2d, 602.2b, 603.3d).
 #[derive(Clone, Debug, serde::Serialize)]
 pub enum DivisionParent {
     Spell(SpellTargeting),
     Activation(ActivatedTargeting),
+    /// The trigger being placed stays in `TriggerPlacement::placing`; this
+    /// holds its chosen targets and the shares assigned so far, written
+    /// back to it once every divided clause is assigned.
+    Trigger {
+        player: PlayerId,
+        /// The divided clause being assigned.
+        requirement: usize,
+        chosen: Vec<Target>,
+        #[serde(skip_serializing_if = "Vec::is_empty")]
+        divisions: Vec<i32>,
+    },
 }
 
 impl DivisionParent {
@@ -531,6 +543,7 @@ impl DivisionParent {
         match self {
             Self::Spell(targeting) => targeting.player,
             Self::Activation(targeting) => targeting.player,
+            Self::Trigger { player, .. } => *player,
         }
     }
 
@@ -538,6 +551,7 @@ impl DivisionParent {
         match self {
             Self::Spell(targeting) => &targeting.chosen,
             Self::Activation(targeting) => &targeting.chosen,
+            Self::Trigger { chosen, .. } => chosen,
         }
     }
 
@@ -545,6 +559,7 @@ impl DivisionParent {
         match self {
             Self::Spell(targeting) => &mut targeting.target_divisions,
             Self::Activation(targeting) => &mut targeting.target_divisions,
+            Self::Trigger { divisions, .. } => divisions,
         }
     }
 }
@@ -1048,6 +1063,16 @@ impl TrackedState {
     ) -> &mut super::turn::PlayerTurnHistory {
         self.revisions.history += 1;
         &mut self.state.turn.history[player.0]
+    }
+
+    /// Record a completed draw and return its ordinal for draw triggers.
+    pub(super) fn record_draw(&mut self, player: PlayerId) -> u32 {
+        if player == self.state.turn.active_player {
+            self.state.turn.active_drew_this_step = true;
+        }
+        let history = self.turn_history_mut(player);
+        history.cards_drawn += 1;
+        history.cards_drawn
     }
 
     pub(crate) fn record_combat_damage_dealt(&mut self, permanent: PermanentId) {

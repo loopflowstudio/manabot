@@ -228,7 +228,7 @@ fn trigger_condition_zones(condition: &TriggerCondition) -> FunctionZones {
         | TriggerCondition::ActivatesLoyaltyAbility { .. }
         | TriggerCondition::PutIntoGraveyard { .. }
         | TriggerCondition::DealsCombatDamage { .. }
-        | TriggerCondition::CardsLeaveYourGraveyard
+        | TriggerCondition::LeavesGraveyard { .. }
         | TriggerCondition::SourceDealsDamage
         | TriggerCondition::SourceDealsCombatDamage
         | TriggerCondition::DealsDamage { .. }

@@ -102,6 +102,7 @@ fn pin_object(game: &mut Game, controller: PlayerId, object: ObjectId) {
         effects: DelayedEffects::new(Vec::new()),
         frequency: DelayedFrequency::Once,
         expiry: DelayedExpiry::ThisTurn,
+        x: 0,
     });
 }
 

@@ -1,12 +1,14 @@
 # MTG-683: Keep resolving abilities on the stack until their final step (CR 608.2)
 
-The sync with MTG-726 adopts main's match-state hash version 42. The v41
-comparisons below describe the earlier build. The active semantic receipt
-is `evidence-play-permissions-ability-resolution.json`. Against main's v42
-receipt, 11 of 14 trace digests change while command counts, outcomes and
-terminal hashes match. Pass 5 bounds retained spell copy data. Concept
-review 4 found both held comparisons fully explained; Pass 6 states decision
-memory as a stack reader, tests it and re-records the Academy receipts.
+The combined catalog includes MTG-706's second Hobbit batch and MTG-726's
+shared play permissions under match-state hash version 42. The active
+semantic receipt is `evidence-hob-2-play-permissions-ability-resolution.json`.
+Compared with main at `5f44ebdc48`, the same 11 cases as in the MTG-726 sync
+have new trace digests. Per-case command counts (2,810 total), outcomes and
+terminal state hashes match main's receipt.
+Earlier comparisons describe their respective builds. Pass 5 bounds retained
+spell copy data. Pass 6 covers decision memory as a stack reader and re-records
+the Academy receipts against the synchronized engine.
 
 ## User-visible outcome
 

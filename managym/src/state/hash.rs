@@ -125,6 +125,8 @@ struct CanonicalTurn<'a> {
     step_initialized: bool,
     turn_based_actions_complete: bool,
     cleanup_priority: bool,
+    #[serde(skip_serializing_if = "std::ops::Not::not")]
+    active_drew_this_step: bool,
 }
 
 impl<'a> From<&'a TurnState> for CanonicalTurn<'a> {
@@ -162,6 +164,7 @@ impl<'a> From<&'a TurnState> for CanonicalTurn<'a> {
             step_initialized: turn.step_initialized,
             turn_based_actions_complete: turn.turn_based_actions_complete,
             cleanup_priority: turn.cleanup_priority,
+            active_drew_this_step: turn.active_drew_this_step,
         }
     }
 }

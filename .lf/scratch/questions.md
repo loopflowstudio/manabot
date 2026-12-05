@@ -40,6 +40,11 @@ Keep the MTG-683 assumptions first alongside the incoming notes from main.
   main's frozen receipts and leave Academy receipt adoption to the Pass 5
   copy-lifetime comparison.
 
+- Sync to `5f44ebdc48` keeps the MTG-683 plan, concept review and tour on
+  the active scratch paths. Main retains the HOB 2 versions. Record the
+  combined semantic receipt under `hob-2-play-permissions-ability-resolution`
+  and keep Academy receipt adoption in Pass 6.
+
 # MTG-725 open questions
 
 - **`MEDIUM` cap sizing (reversible).** Taken: `44 h / $6.00 / 8` (exact 2× of
@@ -106,6 +111,50 @@ batch through the random selection path used by Curse-Marring Demon and
 Getaway Barrel. The Academy openings retain main's Commands, which match
 the FRA branch's Commands. The active receipts use the combined catalog.
 The FRA review notes are archived in `.lf/scratch/mtg-716-review`.
+
+## MTG-706 assumptions (reversible)
+
+- The sync at `76532034d` keeps the HOB 2 plan in the shared scratch path. The MTG-725 plan is recorded in that main commit.
+- **Recruit composed as a catalog helper (no dedicated `Effect::Recruit`).** Zero HOB cards trigger on or replace "recruit" as a keyword action, and `Decision::Discard` already populates `frame.this_way` through `discard_batch(EventBinding::ThisWay, ...)`. Taken: compose `recruit()` in `managym/cards/src/hob.rs`; promote to an engine variant only if a future card references recruit events.
+- **Unifying `Effect::AttachSourceTo` -> `Effect::Attach` (M5).** Taken: unify into `Effect::Attach { attachment, what }` (defaulting `attachment` to `ObjectSelector::This` with `skip_serializing_if`) and map `Effect::AttachSourceTo` -> `Effect::Attach` in `managym/src/cards/token_renames.rs`. Reversible fallback: keep the variant name `AttachSourceTo` and add optional `attachment` if any frozen pilot asserts the literal name without `token_renames.rs` resolution.
+- **`Dwarven Shortsword` + token doubling.** Taken: follow `CreateTokens("token.dwarf_2_2_r", 1)` with `SelectCards` from `CreatedThisWay` (`min: 1, max: 1`) -> `Attach(This, Selected)`, which skips trivially for 1 Dwarf under `skip_trivial` and offers a complete choice when Bard creates 2 Dwarves.
+- **`token.bird_soldier_4_4_w_flying` color.** Scryfall's THOB token JSON (`9ed2d2f3-e1b0-41e0-a29d-31624e5e9004`) currently has `colors: []`, while `The Eagles Are Coming!` Oracle text explicitly specifies "4/4 white Bird Soldier creature token with flying". Taken: set `Colors::from_iter([Color::White])` per Oracle text.
+
+## MTG-582 sync
+
+The Academy openings use main's recorded Commands, which match the VOW branch's
+Commands. The Hobbit and VOW receipts use the suffix `hob-batch-1-vow-commons`.
+The branch keeps its VOW plan and tour in `scratch/`.
+
+The MTG-582 compress pass keeps the existing JSON shapes for searches and
+library looks. It uses the Serde attributes on each selection domain. The
+VOW reading order and handoff record stay with its plan under `scratch/`.
+
+The FRA sync uses the shared benchmark advance helper and keeps both catalog
+fixtures' entries. The refreshed receipts use the suffix
+`fra-special-guests-hob-batch-1-vow-commons`.
+
+## MTG-706 sync with VOW
+
+The combined effect catalog has 104 variants. Bramble Armor uses the
+shared attachment effect, and zone movement keeps both resumable draws
+and library placement. The VOW receipts carry forward. The HOB 2 plan
+refreshes combined-catalog evidence in Slice 6.
+
+Tarmogoyf landed on main in `4433cd324`. MTG-706 covers the 41 HOB cards.
+
+## MTG-706 slice 6 (reversible)
+
+- Receipt suffix `hob-2-scoped-results` names the active combined catalog.
+  The earlier suffixes kept growing (`fra-special-guests-hob-batch-1-vow-commons`).
+- The local venv got the locked `dev` extra through
+  `uv sync --extra dev --inexact --no-install-workspace`, so the editable
+  engine and its installed release extension stayed in place.
+
+## MTG-706 concept review (pass 7, reversible)
+
+- **`equipped` representations.** Taken: cut the departed field, and the in-layer path too if the MTG-671 catalog guard would refuse an under-read static. Alternative: keep the in-layer path as an untested guard. For `ship-review`.
+- **Spell division unification.** Taken: deferred as a Task to file. Alternative: wait for a second card that needs the spell-only shape.
 
 ## MTG-726 decisions after concept review 1 (reversible, taken headless)
 
@@ -202,25 +251,6 @@ headless". Open for ship-review:
   printings use the first set code alphabetically. The cutoff uses Standard
   targets present in the supplied snapshot. With no target dates, the check
   has no cutoff and emits no gap lines.
-
-## MTG-725 sync
-
-The shared plan, concept review and tour continue to describe MTG-597. The
-MTG-725 versions of those three files are in main commit `76532034d`.
-
-## MTG-582 sync
-
-The Academy openings use main's recorded Commands, which match the VOW branch's
-Commands. The Hobbit and VOW receipts use the suffix `hob-batch-1-vow-commons`.
-The branch keeps its VOW plan and tour in `scratch/`.
-
-The MTG-582 compress pass keeps the existing JSON shapes for searches and
-library looks. It uses the Serde attributes on each selection domain. The
-VOW reading order and handoff record stay with its plan under `scratch/`.
-
-The FRA sync uses the shared benchmark advance helper and keeps both catalog
-fixtures' entries. The refreshed receipts use the suffix
-`fra-special-guests-hob-batch-1-vow-commons`.
 - **Stale planning rows (concept review 5, 1a).** Taken: removed the seven
   rows for cards main built after the conversion; rerun `report` after the last
   sync before landing. Alternative 1b: leave them for the next VOW Task.
@@ -285,6 +315,27 @@ selection rule as its untested-card and leftover-review problems.
   identities admitted and all obligations retained for the 121 unbuilt HOB
   entries. Each live set list omits the five basic lands in its ledger.
 
+## MTG-706 sync with the coverage audit
+
+The shared plan, concept review and tour describe HOB 2. The coverage audit's
+versions are in main commit `8936514ea`. The November HOB ledger stays frozen at
+that revision. The live audit removes the 36 HOB 2 judgments backed by directed
+tests and keeps the five that still need them. The old ledger cites a
+Goblin-town Flunkies test for Down, Down to Goblin-town, so that Saga's
+obligation remains open.
+
+## MTG-706 performance comparison
+
+Use the Task's synchronized merge base `8936514ea0` for the budget comparison.
+The earlier revision at the top of the plan dates the card audit. For the two
+trigger-order searches, include size 12 because their size-4 rollouts can
+finish choosing the trigger order within the four-step horizon.
+
+For HOB CPU sampling, use the size-16 boards, three replies and a
+16-world, four-rollout search so the short checkpoints yield samples.
+Keep the four-step horizon. The four-world stock replies remain the
+instruction and digest comparison.
+
 ## MTG-689 sync
 
 Main's VOW notes keep their paths. The CUDA compile plan, questions and tour
@@ -298,6 +349,27 @@ owns enabling compile in `load_evaluator` and recording it in
 The installed Academy smoke test reproduced HTTP 500 with FastAPI 0.165.1
 and OpenTelemetry 1.46. Disable FastAPI's OpenTelemetry log integration in
 Academy while keeping the existing local logging and supported dependency range.
+
+For the HOB draw queue, keep each owed draw in player order. A FIFO queue
+preserves the existing serialized sequence and lets each completed batch
+hand the remaining draws directly to its successor.
+
+## MTG-706 draft publication
+
+Use `gh pr create --draft` after `lf sync`. The installed Loopflow publisher
+creates ready PRs and the older `lf pr publish` promotes drafts.
+
+## MTG-706 ship-review (headless)
+
+- Advanced to delivery as built (PR #757). Filed follow-up Task `733c11`
+  (`task_733c11bb70094bb0a28e1c5104824783`, `engine` wave, pending Linear sync
+  via `lf task sync 733c11`) to retire `PrintedCharacteristics.division` and
+  `target_shares`.
+- Open questions Q1–Q3 remain on `.lf/scratch/ship-review.page.html`:
+  (1) keeping the in-layer `CardPredicate.equipped` guard,
+  (2) Dáin Ironfoot + Bard using one reflexive trigger per CR 603.12, and
+  (3) leaving the five untested composing HOB 2 cards tracked in `review.jsonl`
+  for `MTG-727`.
 
 ## MTG-726 sync with MTG-597
 
@@ -360,6 +432,13 @@ Keep both vector readers during the credit-assignment sync. Search reads
 terminal winners through `winner_indices`, and credit assignment reads live
 decision counters through `_acting_player_clocks`.
 
+## MTG-706 integration repair
+
+Use six fixed card programs ending around the GRU's 64-step boundaries for
+gradient parity. The live catalog binding has its own test. The former
+full-catalog width-64 case took 54.98 seconds locally and hit CI's five-minute
+limit in backward on `e294a60cff`.
+
 ## MTG-741 assumptions and choices
 
 - **`WHOLE_SET_BOOSTERS = {"fra"}` in `scripts/cards/limited_sheets.py::main_booster`, no promo clause (concept review 1a, taken headless; for ship-review).** Passed over: the planned `UNFLAGGED_BOOSTER_SETS` with a `not promo` clause, whose name collides with "unflagged means no index" and whose clause selects nothing.
@@ -375,7 +454,13 @@ decision counters through `_acting_player_clocks`.
   release-date selector for `fra-spg`, and the FRA-scoped `boosters.tsv` diff
   unchanged, left `LimitedSheet.indexed_in_boosters` removal and the 28-row
   Scryfall snapshot drift with MTG-729 (no duplicate Task filed), and advanced
-  to delivery; Questions 1–2 remain open on `ship-review.page.html`.
+  to delivery; Questions 1–2 remain open in the review page at `cb74d9db58`.
+
+## MTG-706 sync with FRA boosters
+
+The shared plan, concept review, ship review and tour stay with HOB 2. The
+FRA versions remain in main commit `cb74d9db58`. FRA booster membership
+lives outside card definition digests, so the existing HOB 2 receipts apply.
 
 ## MTG-726 sync with MTG-741
 
@@ -388,3 +473,27 @@ card definition digests.
 
 - **Q1 → 1a (headless, for `ship-review`):** re-record the frozen Academy authority and parity receipts in this PR against the three-part list (4 suspended choices, 2 inventory rows, 4 decision-memory records 23/27/32/39 naming the resolving ability). Passed over 1b (filter the resolving object out of decision memory) and 1c (hold the PR).
 - **Q2 → 2a (headless, for `ship-review`):** adopt this PR's own Engine Budget CI run as the reference with the reason "expired spell copy records no longer distinguish their payments and targets". Passed over 2b (bring the CI comparison to a person first).
+
+## MTG-706 sync with play permissions
+
+Keep the HOB 2 plan, concept review and tour at their shared paths. The
+MTG-726 versions are in main commit `bb1a42a139`. Eruth retains its draw
+replacement behavior and uses the shared `PlayDuration`. Record the combined
+catalog under `hob-2-play-permissions` using the incoming hash contract,
+preserve main's receipts, and remove the superseded HOB-only receipts.
+
+## MTG-696 evaluator recovery
+
+The Mini reboot cleared the launch checkout in /tmp. Resume the original deal
+schedule from the clean launch commit in ~/src/manabot-mtg696-eval on mini-heart,
+using one Metal worker and the existing Etude records in R2. The retained Mini
+track directory and R2 still contain the pre-reboot results.
+
+The first resumed worker peaked at 10.4 GiB while a second experiment used
+10.4 GiB on the 16 GiB Mini. Etude saved the pass on SIGTERM. Limit reusable
+MLX buffers in this experiment's Metal worker to 128 MiB for the remaining
+deals. The allocator setting lives in the evaluation venv, outside the tracked source.
+
+Use Etude’s latest completed record per deal for the reported score. Preserve
+the original and later scores together for the 216 two-epoch endpoint deals
+repeated before abandoned local records were recovered (Etude Task a3689f).

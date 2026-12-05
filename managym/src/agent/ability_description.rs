@@ -468,7 +468,23 @@ fn condition_description(condition: &TriggerCondition, attached: &str) -> String
             },
             except_from.map_or(String::new(), |zone| format!(" other than {}", zone_phrase(zone)))
         ),
-        TriggerCondition::CardsLeaveYourGraveyard => "Whenever one or more cards leave your graveyard".into(),
+        TriggerCondition::LeavesGraveyard { whose, predicate, per } => {
+            let graveyard = match whose {
+                Actor::You => "your graveyard",
+                Actor::Opponent => "an opponent's graveyard",
+                Actor::AnyPlayer => "a graveyard",
+            };
+            match per {
+                Per::Object => format!(
+                    "Whenever a {} leaves {graveyard}",
+                    predicate_description(predicate, "card")
+                ),
+                Per::Batch => format!(
+                    "Whenever one or more {} leave {graveyard}",
+                    predicate_description(predicate, "cards")
+                ),
+            }
+        }
         TriggerCondition::SourceDealsDamage => "this source deals damage".into(),
         TriggerCondition::SourceDealsCombatDamage => {
             "When this creature deals combat damage".into()
@@ -1072,12 +1088,16 @@ pub(crate) fn predicate_description(p: &CardPredicate, noun: &str) -> String {
         max_toughness,
         toughness_greater_than_power,
         attacked_this_turn,
+        equipped,
         min_mana_value,
         max_mana_value,
     } = p;
     let mut terms = Vec::new();
     if *tapped {
         terms.push("tapped".into());
+    }
+    if *equipped {
+        terms.push("equipped".into());
     }
     if !colors_any.is_empty() {
         terms.push(
@@ -1460,6 +1480,7 @@ fn player_description(player: &PlayerSelector) -> String {
         PlayerSelector::Target(target) => target_description(target),
         PlayerSelector::Owner => "its owner".into(),
         PlayerSelector::EnchantedPlayer => "enchanted player".into(),
+        PlayerSelector::SourceOwner => "this object's owner".into(),
     }
 }
 
@@ -1505,6 +1526,7 @@ fn describe_selector(
         ObjectSelector::Triggering => format!("that {}", triggering.noun),
         ObjectSelector::Attached => "the permanent this is attached to".into(),
         ObjectSelector::CreatedThisWay => "that token".into(),
+        ObjectSelector::Amassed => "the amassed Army".into(),
         ObjectSelector::LibraryExceptBottom => "all but the bottom card of your library".into(),
         ObjectSelector::ExiledWithSource => "the cards exiled with this permanent".into(),
         ObjectSelector::Remembered => "the remembered objects".into(),
@@ -2539,6 +2561,8 @@ fn effect_description(triggering: TriggerText, effect: &Effect) -> Option<String
             },
             modes.iter().map(|mode| effects_description_in(triggering, mode)).collect::<Vec<_>>().join("; or ")
         ),
+        Amass { subtype, count: EffectValue::Fixed(count), .. } => format!("Amass {subtype}s {count}"),
+        Amass { subtype, count, .. } => format!("Amass {subtype}s X, where X is {}", value_description(triggering, count)),
         ExileMeldPair { partner } => format!("Exile this and {partner}"),
         MeldExiled { result, .. } => format!("Meld them into {result}"),
         TransformSource => "Transform this".into(),
@@ -2617,9 +2641,10 @@ fn effect_description(triggering: TriggerText, effect: &Effect) -> Option<String
             }
         },
         WhenYouDo { effects, .. } => format!("When you do: {}", effects_description_in(triggering, effects)),
-        CreateDelayedTrigger { event, frequency, expiry, remember, effects } => format!(
-            "{}{}{}{} ({}), {}",
+        CreateDelayedTrigger { event, frequency, expiry, remember, x, effects } => format!(
+            "{}{}{}{}{} ({}), {}",
             remember.as_ref().map_or_else(String::new, |what| format!("Remember {}. ", selector_description(triggering, what))),
+            x.as_ref().map_or_else(String::new, |x| format!("X is {}. ", value_description(triggering, x))),
             if matches!(event, DelayedEvent::Whenever(_)) { "" } else { "When " },
             match event {
                 DelayedEvent::Dies => "that creature dies".into(),
@@ -2730,7 +2755,7 @@ fn effect_description(triggering: TriggerText, effect: &Effect) -> Option<String
         AddManaPerColor { predicate } => format!("Add one mana of each color among {} you control", predicate_description(predicate, "permanents")),
         AddMana { mana, amount: EffectValue::Fixed(1), until_end_of_combat } => format!("Add {}{}",mana_description(mana),if *until_end_of_combat { ". This mana lasts until end of combat" } else { "" }),
         AddMana { mana, amount, until_end_of_combat } => format!("Add {} for each of {}{}", mana_description(mana), value_description(triggering, amount), if *until_end_of_combat { ". This mana lasts until end of combat" } else { "" }),
-        AttachSourceTo { what } => format!("Attach this to {}",selector_description(triggering, what)),
+        Attach { attachment, what } => format!("Attach {} to {}",if attachment.is_this() { "this".into() } else { selector_description(triggering, attachment) },selector_description(triggering, what)),
         DistributeCountersToTappedOpponentCreatures { kind, count } => format!("Distribute {count} {} counters among any number of tapped creatures your opponents control",counter_description(*kind)),
         ForEachTarget { effects } => format!("For each chosen target: {}",effects_description_in(triggering, effects)),
         Simultaneously { effects } => format!("At the same time: {}",effects_description_in(triggering, effects)),
@@ -2845,6 +2870,9 @@ fn duration_text(duration: EffectDuration) -> &'static str {
         EffectDuration::UntilYourNextTurn => " until your next turn",
         EffectDuration::UntilSourceCastFromExile => " until the source card is cast from exile",
         EffectDuration::ControllersNextUntapStep => " during its controller's next untap step",
+        EffectDuration::WhileSourceOnBattlefield => {
+            " for as long as this remains on the battlefield"
+        }
     }
 }
 
@@ -2992,6 +3020,10 @@ fn continuous_description_in(
         ),
         Modification::PreventCombatDamage => format!(
             "Prevent all combat damage that would be dealt to {}{until}",
+            subject.to_lowercase()
+        ),
+        Modification::PreventDamageDealtBy => format!(
+            "Prevent all damage that would be dealt by {}{until}",
             subject.to_lowercase()
         ),
         Modification::ExileIfWouldDie => {

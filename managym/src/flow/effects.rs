@@ -44,7 +44,7 @@ impl Game {
     }
 
     /// [`Game::apply_continuous`], naming the exact source object a
-    /// `WhileYouControlSource` duration follows.
+    /// source-bound duration follows.
     pub(crate) fn record_continuous(
         &mut self,
         source: Option<ObjectId>,
@@ -62,6 +62,13 @@ impl Game {
                     .and_then(|id| self.state.permanents[id].as_ref())
                     .is_some_and(|permanent| permanent.controller == controller)
             }) else {
+                return;
+            };
+            Some(source)
+        } else if duration == EffectDuration::WhileSourceOnBattlefield {
+            let Some(source) =
+                source_object.filter(|source| self.lookup_current_permanent(*source).is_ok())
+            else {
                 return;
             };
             Some(source)
@@ -509,12 +516,16 @@ impl Game {
     }
 
     /// CR 400.7: the object that left is a new object; effects on it end,
-    /// as do effects lasting while their controller controls it.
+    /// as do effects lasting while it remains on the battlefield or while
+    /// their controller controls it.
     pub(crate) fn end_effects_on(&mut self, object: ObjectId) {
         self.end_effects(|effect| {
             effect.affects_object(object)
-                || (effect.duration == EffectDuration::WhileYouControlSource
-                    && effect.source_object == Some(object))
+                || (matches!(
+                    effect.duration,
+                    EffectDuration::WhileYouControlSource
+                        | EffectDuration::WhileSourceOnBattlefield
+                ) && effect.source_object == Some(object))
         });
     }
 

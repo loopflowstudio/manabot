@@ -90,6 +90,13 @@ pub const TOKENS: &[(TokenKind, &str, Option<&str>)] = &[
     (Structure, "/Effect::CounterAbility", None),
     (Variant, "Effect::CounterSpell", Some("Effect::Counter")),
     (Structure, "/Effect::CounterSpell", Some("/Effect::Counter")),
+    // Attaching the source is the default attachment of one attach verb.
+    (Variant, "Effect::AttachSourceTo", Some("Effect::Attach")),
+    (
+        Structure,
+        "/Effect::AttachSourceTo",
+        Some("/Effect::Attach"),
+    ),
     // Every library placement is an `Effect::Move` to a `LibraryEnd`;
     // "second from the top" is `LibraryEnd::FromTop(2)`.
     (Variant, "Effect::PlaceTargetInLibrary", None),
@@ -109,6 +116,13 @@ pub const TOKENS: &[(TokenKind, &str, Option<&str>)] = &[
     // the binding no longer counts the cards still to discard.
     (Variant, "EventBinding::Discard", None),
     (Structure, "/EventBinding::Discard", None),
+    // Graveyard departures are one event with an owner, card predicate and
+    // per-card or per-batch count; Fang's "one or more cards" is its batch form.
+    (
+        Variant,
+        "TriggerCondition::CardsLeaveYourGraveyard",
+        Some("TriggerCondition::LeavesGraveyard"),
+    ),
     // "Discard a card at random" is a random `SelectCards` from the hand.
     (Variant, "Effect::DiscardAtRandom", None),
     // Counter removal costs use the existing RemoveCounters token.

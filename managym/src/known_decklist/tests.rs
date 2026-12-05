@@ -418,6 +418,7 @@ fn known_decklist_keeps_a_printing_after_its_capture_expires() {
     let mut frame = EffectFrame::new(
         OWNER,
         vec![Effect::CreateDelayedTrigger {
+            x: None,
             event: DelayedEvent::Upkeep,
             frequency: DelayedFrequency::Once,
             expiry: DelayedExpiry::ThisTurn,
@@ -490,6 +491,7 @@ fn hypothesize_decklist_keeps_known_captures_without_revealing_unknown_backings(
         let mut frame = EffectFrame::new(
             OWNER,
             vec![Effect::CreateDelayedTrigger {
+                x: None,
                 event: DelayedEvent::Upkeep,
                 frequency: DelayedFrequency::Once,
                 expiry: DelayedExpiry::Never,

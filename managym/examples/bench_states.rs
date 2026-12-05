@@ -44,6 +44,12 @@ const STATES: &[(&str, &str)] = &[
     ("riddles-piles", "Riddles in the Dark splits four cards each of five ways, determinizing N worlds per split"),
     ("settle-wreckage", "Settle the Wreckage exiles N attackers and puts N tapped basics onto the battlefield beside two landfall observers"),
     ("orcrist-treasures", "Orcrist on Gray Ogre hits a player beside N Advisors, Fateful Discovery and Ravenhill Flock"),
+    ("bard-draw-chain", "Prosperity for X = N under Bard, King of Dale and Eruth, Tormented Prophet; every draw, and each draw Bard's replacement makes, chooses between the two replacements"),
+    ("amass-army-choice", "Rage into the Valley amasses Goblins 2 among N Goblin Armies with distinct counter counts"),
+    ("along-crooked-way-mass-exile", "Lantern of the Lost exiles N creature cards from the graveyard under Along the Crooked Way; N leave-graveyard triggers each amass Goblins 1"),
+    ("head-of-hunt-wrath", "Day of Judgment beside Head of the Hunt destroys N distinct opposing creatures; each is exiled instead and makes a reflexive Wolf"),
+    ("gandalf-spark-division", "Gandalf, Spark Starter enters facing N distinct opposing creatures; choose up to three targets, then divide 3 damage"),
+    ("eagles-kicked-bounce", "Kicked The Eagles Are Coming! returns N distinct creatures beside Bard, King of Dale; the next upkeep makes 2N Bird Soldiers"),
     ("disturb-offers", "N graveyard cards cycling five disturb Auras, eight creatures and mana for each back face"),
     ("rallier-attack", "N Militia Ralliers, N Gray Ogres and two Flamewake Phoenixes declaring attackers"),
     ("katilda-protection", "Katilda and her disturbed Aura among N Spirits, facing N Vampires and Changelings plus Olivia Voldaren"),
@@ -3236,6 +3242,20 @@ mod tests {
     #[test]
     fn spg_stress_shapes_reach_their_choices_at_every_size() {
         for &(name, _) in spg::STATES {
+            assert_choices_at_every_size(name);
+        }
+    }
+
+    #[test]
+    fn hob_stress_shapes_reach_their_choices_at_every_size() {
+        for name in [
+            "bard-draw-chain",
+            "amass-army-choice",
+            "along-crooked-way-mass-exile",
+            "head-of-hunt-wrath",
+            "gandalf-spark-division",
+            "eagles-kicked-bounce",
+        ] {
             assert_choices_at_every_size(name);
         }
     }

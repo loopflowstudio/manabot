@@ -420,6 +420,10 @@ fn modification_seen<N>(modification: &Modification<N>) -> (&'static str, Seen) 
             "Modification::DamageCantBePrevented",
             Seen::Via("its shared player-effect row on the player who created it"),
         ),
+        Modification::PreventDamageDealtBy => (
+            "Modification::PreventDamageDealtBy",
+            Seen::Via("its shared-effect row (modification id); OrderReplacement focuses the damage source"),
+        ),
         Modification::CantBeCountered => ("Modification::CantBeCountered", Seen::Via("its shared-effect row on the spell")),
         Modification::NextCreatureCastFlash => (
             "Modification::NextCreatureCastFlash",
@@ -540,6 +544,7 @@ fn modification_witnesses() -> Vec<(bool, Modification<EffectValue>)> {
         permanent(Modification::AllCreatureTypes),
         (true, Modification::MultiplyTokens(2)),
         (true, Modification::DamageCantBePrevented),
+        permanent(Modification::PreventDamageDealtBy),
     ]
 }
 
@@ -552,6 +557,7 @@ fn duration_code(duration: EffectDuration) -> f32 {
         EffectDuration::UntilYourNextTurn => 4.0,
         EffectDuration::UntilSourceCastFromExile => 5.0,
         EffectDuration::ControllersNextUntapStep => 6.0,
+        EffectDuration::WhileSourceOnBattlefield => 7.0,
     }
 }
 
@@ -569,6 +575,7 @@ fn selector_token(selector: &ObjectSelector) -> &'static str {
         ObjectSelector::Triggering => "ObjectSelector::Triggering",
         ObjectSelector::Attached => "ObjectSelector::Attached",
         ObjectSelector::CreatedThisWay => "ObjectSelector::CreatedThisWay",
+        ObjectSelector::Amassed => "ObjectSelector::Amassed",
         ObjectSelector::LibraryTop(_) => "ObjectSelector::LibraryTop",
         ObjectSelector::LibraryExceptBottom => "ObjectSelector::LibraryExceptBottom",
         ObjectSelector::ExiledWithSource => "ObjectSelector::ExiledWithSource",
@@ -592,7 +599,7 @@ fn selector_token(selector: &ObjectSelector) -> &'static str {
     }
 }
 
-fn selector_witnesses() -> [ObjectSelector; 31] {
+fn selector_witnesses() -> [ObjectSelector; 32] {
     [
         ObjectSelector::Affected,
         ObjectSelector::ExactSource,
@@ -605,6 +612,7 @@ fn selector_witnesses() -> [ObjectSelector; 31] {
         ObjectSelector::Triggering,
         ObjectSelector::Attached,
         ObjectSelector::CreatedThisWay,
+        ObjectSelector::Amassed,
         ObjectSelector::Remembered,
         ObjectSelector::LibraryExceptBottom,
         ObjectSelector::ExiledWithSource,
@@ -684,10 +692,11 @@ fn player_selector_token(player: &PlayerSelector) -> &'static str {
         PlayerSelector::Accepting => "PlayerSelector::Accepting",
         PlayerSelector::Owner => "PlayerSelector::Owner",
         PlayerSelector::EnchantedPlayer => "PlayerSelector::EnchantedPlayer",
+        PlayerSelector::SourceOwner => "PlayerSelector::SourceOwner",
     }
 }
 
-fn player_selector_witnesses() -> [PlayerSelector; 13] {
+fn player_selector_witnesses() -> [PlayerSelector; 14] {
     [
         PlayerSelector::You,
         PlayerSelector::EachOpponent,
@@ -702,11 +711,12 @@ fn player_selector_witnesses() -> [PlayerSelector; 13] {
         PlayerSelector::Accepting,
         PlayerSelector::Owner,
         PlayerSelector::EnchantedPlayer,
+        PlayerSelector::SourceOwner,
     ]
 }
 
 /// Turn-scoped state. Per-player turn history reaches each player's row.
-fn turn_fields(turn: &TurnState) -> [(&'static str, Seen); 48] {
+fn turn_fields(turn: &TurnState) -> [(&'static str, Seen); 49] {
     let TurnState {
         player_controls: _,
         active_player: _,
@@ -733,6 +743,7 @@ fn turn_fields(turn: &TurnState) -> [(&'static str, Seen); 48] {
         step_initialized: _,
         turn_based_actions_complete: _,
         cleanup_priority: _,
+        active_drew_this_step: _,
     } = turn;
     let managym::flow::turn::TurnCasts {
         this_turn: _,
@@ -916,6 +927,10 @@ fn turn_fields(turn: &TurnState) -> [(&'static str, Seen); 48] {
         ("step_initialized", Seen::Identity),
         ("turn_based_actions_complete", Seen::Identity),
         ("cleanup_priority", Seen::Identity),
+        (
+            "active_drew_this_step",
+            Seen::Via("the draw step's turn-based draw precedes its priority: the step and the cards-drawn column"),
+        ),
     ]
 }
 
@@ -969,6 +984,7 @@ fn effect_token(effect: &Effect) -> &'static str {
         Effect::CreateEmblem { .. } => "Effect::CreateEmblem",
         Effect::MayCast(_) => "Effect::MayCast",
         Effect::CreateToken { .. } => "Effect::CreateToken",
+        Effect::Amass { .. } => "Effect::Amass",
         Effect::PutCounters { .. } => "Effect::PutCounters",
         Effect::PutCountersFrom { .. } => "Effect::PutCountersFrom",
         Effect::Train => "Effect::Train",
@@ -1012,7 +1028,7 @@ fn effect_token(effect: &Effect) -> &'static str {
         Effect::MayOnceEachTurn { .. } => "Effect::MayOnceEachTurn",
         Effect::WhenYouDo { .. } => "Effect::WhenYouDo",
         Effect::TriggerModes(_) => "Effect::TriggerModes",
-        Effect::AttachSourceTo { .. } => "Effect::AttachSourceTo",
+        Effect::Attach { .. } => "Effect::Attach",
         Effect::DistributeCountersToTappedOpponentCreatures { .. } => {
             "Effect::DistributeCountersToTappedOpponentCreatures"
         }
@@ -1034,7 +1050,7 @@ fn effect_token(effect: &Effect) -> &'static str {
 }
 
 /// Number of `Effect` variants named in [`effect_token`].
-const EFFECT_VARIANTS: usize = 103;
+const EFFECT_VARIANTS: usize = 104;
 
 /// One value of every `Effect` variant.
 fn effect_witnesses() -> Vec<Effect> {
@@ -1049,6 +1065,11 @@ fn effect_witnesses() -> Vec<Effect> {
     };
     let draw = || vec![Effect::draw_cards(EffectValue::Fixed(1))];
     vec![
+        Effect::Amass {
+            subtype: "Goblin".into(),
+            token: "token.goblin_army".into(),
+            count: EffectValue::X,
+        },
         Effect::CreateTokenCopy {
             count: 1.into(),
             of: ObjectSelector::Target(TargetSpec::creature()),
@@ -1349,7 +1370,8 @@ fn effect_witnesses() -> Vec<Effect> {
             first: ObjectSelector::This,
             second: ObjectSelector::Target(target()),
         },
-        Effect::AttachSourceTo {
+        Effect::Attach {
+            attachment: ObjectSelector::Remembered,
             what: ObjectSelector::Target(TargetSpec::creature_you_control()),
         },
         Effect::DistributeCountersToTappedOpponentCreatures {
@@ -1357,6 +1379,7 @@ fn effect_witnesses() -> Vec<Effect> {
             count: 3,
         },
         Effect::CreateDelayedTrigger {
+            x: None,
             remember: None,
             event: DelayedEvent::CreatureDies,
             frequency: DelayedFrequency::EachMatch,
@@ -1514,7 +1537,7 @@ fn trigger_token(condition: &TriggerCondition) -> &'static str {
         TriggerCondition::Performs { .. } => "TriggerCondition::Performs",
         TriggerCondition::Discards { .. } => "TriggerCondition::Discards",
         TriggerCondition::PutIntoGraveyard { .. } => "TriggerCondition::PutIntoGraveyard",
-        TriggerCondition::CardsLeaveYourGraveyard => "TriggerCondition::CardsLeaveYourGraveyard",
+        TriggerCondition::LeavesGraveyard { .. } => "TriggerCondition::LeavesGraveyard",
         TriggerCondition::SourceDealsDamage => "TriggerCondition::SourceDealsDamage",
         TriggerCondition::SourceDealsCombatDamage => "TriggerCondition::SourceDealsCombatDamage",
         TriggerCondition::DealsCombatDamage { .. } => "TriggerCondition::DealsCombatDamage",
@@ -1625,7 +1648,11 @@ fn trigger_witnesses() -> Vec<TriggerCondition> {
             predicate: CardPredicate::default(),
             except_from: Some(ZoneType::Battlefield),
         },
-        TriggerCondition::CardsLeaveYourGraveyard,
+        TriggerCondition::LeavesGraveyard {
+            whose: Actor::You,
+            predicate: CardPredicate::creature(),
+            per: Per::Object,
+        },
         TriggerCondition::SourceDealsDamage,
         TriggerCondition::SourceDealsCombatDamage,
         TriggerCondition::DealsCombatDamage {
@@ -3006,6 +3033,7 @@ fn every_continuous_effect_variant_reaches_the_learning_tokens() {
         EffectDuration::UntilYourNextTurn,
         EffectDuration::UntilSourceCastFromExile,
         EffectDuration::ControllersNextUntapStep,
+        EffectDuration::WhileSourceOnBattlefield,
     ] {
         let effect = Effect::ApplyContinuous {
             affected: ObjectSelector::This,
@@ -6939,6 +6967,7 @@ fn delayed_lifetime_reaches_tokens_and_relation_rows_independently() {
             DelayedExpiry::Never,
         ] {
             let tokens = tokens_of(&spell(vec![Effect::CreateDelayedTrigger {
+                x: None,
                 event: DelayedEvent::Upkeep,
                 frequency,
                 expiry,
