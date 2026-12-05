@@ -1,67 +1,32 @@
-<h1>MTG-730 QA: one target announcement for spells and abilities</h1>
+<h1>MTG-649 QA: creatures that can't block</h1>
+<p>Built extension <code>managym/_managym.cpython-313-darwin.so</code> (engine source unchanged since pass 2) and a fresh static Academy build. Nothing is broken. No fixes were needed.</p>
 
-<p>This change affects every runner that plays games: training, search and Academy. It should change nothing they can
-see. QA played seeded random games through the real Python engine on release wheels of the branch
-(<code data-no-check>7311ed924d</code>) and of its merge base (<code data-no-check>0f43790005</code>), using decks built
-around multi-target, divided, modal and opponent-facing cards. It also ran a debug wheel with every
-<code>debug_assert!</code> active. Nothing broke and no code changed. The only difference from the base is the pinned
-trigger-division cursor (plan item 3).</p>
-
-<h2>1. Seeded parity against the merge base (release wheels)</h2>
-<p>There were 420 games per engine, all seeds the same:</p>
+<h2>1. Engine: badges and block offers on a live board</h2>
+<p><code>.runs/qa649/probe.py</code>: a seeded Gray Ogre game where both seats get Falkenrath Forebear, Blood Hypnotist, Vampire Interloper, Vampire Soulcaller and a Gray Ogre through <code>edit_game_state</code>. Then every creature attacks.</p>
 <ul>
-  <li>60 showcase games: two decks of 5 of each basic plus 3 copies of 10 sampled from Rolling Thunder, Fiery
-  Annihilation, Diaochan, Gandalf Spark Starter, two Chandras, Gandalf Goblins' Bane, Gray Ogre, Llanowar Elves, Hill
-  Giant and Wall of Tears.</li>
-  <li>320 games with random catalog decks: 12 eligible cards × 3 per seat.</li>
-  <li>40 authored games: <code>elemental-world-v2</code> and <code>ur-lessons-vs-gw-allies</code>.</li>
+  <li><code>permanent_details_json</code> for both viewers shows one <code>{"kind":"cant_block"}</code> on all eight vampires and nothing on the Ogres. Forebear and Hypnotist are two of the three Crimson Vow cards whose own static this change migrated.</li>
+  <li>The defender's <code>DECLARE_BLOCKER</code> offers only the Gray Ogre (<code>focus [91, 86]</code>, <code>[91, 83]</code>, or no block). No vampire is offered as a blocker.</li>
+  <li>With Void Winnower added for the opponent: Interloper (mana value 2) reads <code>[cant_block, cant_block source "Void Winnower"]</code>, one entry per source. The mana-value-3 Gray Ogre has no restriction.</li>
 </ul>
-<p>Each decision hashed <code>obs.toJSON()</code> and <code>env.state_digest()</code>. Actions came from
-<code>random.Random(seed)</code>.</p>
-<pre>games 420   decisions 83,983   ChooseTarget decisions 4,607 (head) = 4,607 (base)
-games reaching a target decision 388   errors 0 on either engine
-games whose hash differs 20 (all showcase, identical decision counts)</pre>
-<p>All 20 games were traced again decision by decision (5,460 decisions):</p>
-<pre>observation (toJSON) differences   0
-state_digest differences          25 — every one a "Assign 1 to … (2 remaining)" division
-                                      right after ChooseTarget, stack empty (trigger still placing)
-other division decisions          68 — byte-identical (Rolling Thunder / Fiery Annihilation spell divisions)</pre>
-<p>Every differing decision splits a total of 3 while a trigger is being placed. That is Gandalf, Spark Starter's
-trigger, whose <code>PendingTrigger</code> cursor now serializes as the divided clause. The plan accepted that digest
-change, and <code>target_authority_tests</code> pins it. Players, policies and Academy see the same offers in the same
-order at every decision.</p>
 
-<h2>2. Debug invariants under random play</h2>
-<p>The branch's debug wheel (<code>maturin build</code> without <code>--release</code>; 76 assertion strings in the
-<code>.so</code>) played 200 games, with 2,548 target decisions and 42,382 decisions in all. No game panicked, so the
-<code>count &gt;= min</code> assertion never fired. The assertion covers a clause that runs out of candidates after a
-selection. The 160 games that used the same seeds as the release run produced identical hashes. The 40 authored games
-used different seeds in this run because the list was shorter, so they are not compared.</p>
-
-<h2>3. Commands at target decisions</h2>
-<p>At 12 ChooseTarget decisions, including multi-target sequences and one that offered Decline, the check sent a
-stale-revision Command and an absent offer id at the current revision before sending a legal one:</p>
-<pre>stale  → AgentError "stale_revision: expected revision 37, authority at 38"   state + frame intact 12/12
-absent → AgentError "offer 99999 is absent from the current frame"             state + frame intact 12/12
-legal  → accepted; chosen targets leave the next offer; Decline appears once the minimum is met</pre>
-
-<h2>4. Interrupt and resume mid-announcement</h2>
-<p>At every ChooseTarget and division decision in 30 showcase games (958 decisions × 2 paths), the check took a
-snapshot. It restored the snapshot exactly and cold through <code>to_replay_json</code> →
-<code>from_replay_json</code>. Then it compared the digest and observation and stepped the same action on the restored
-game and on a clone.</p>
-<pre>exact restore  958/958 identical
-cold replay    958/958 identical state digests before and after the next step;
-               observation differs only in recent_events (same on the base engine — replays don't carry viewer event history)</pre>
-
-<h2>Not reached</h2>
+<h2>2. Academy: a real game against Passive</h2>
+<p><code>managym academy play --deck vamps.txt --opponent-deck plains.txt --opponent passive --seed 3</code> (12 Swamp, 12 Mountain, 12 each of the three vampires, against 60 Plains). A Playwright driver plays lands and casts creatures. By turn 13 the battlefield holds all three vampires.</p>
 <ul>
-  <li>Burglar's Plot is a test fixture and not in the eligible catalog, so random play cannot reach it.
-  <code>hob::burglars_plot_requires_a_shared_card_type_to_cast</code> covers it.</li>
-  <li>Opponent-chosen activation targets (<code>opponent_chooses</code>) were not hit deliberately. They are covered by
-  the directed fixtures in <code>target_authority_tests</code>. The random catalog decks may have reached them, and no
-  differences or errors appeared.</li>
-  <li>Academy in a browser was not opened. Observations and semantic frames are byte-identical, so the table renders
-  the same input.</li>
-  <li>Engine Budget digests (<code>bench_steps</code>, <code>bench_search</code>) are left to CI, as the plan says.</li>
+  <li>Board aria-labels: <code>Falkenrath Forebear 3/1 — Can't block, Flying, Untapped</code>, <code>Blood Hypnotist 3/3 — Can't block, Untapped</code>, <code>Vampire Interloper 2/1 — Can't block, Flying, Untapped</code>.</li>
+  <li>Each card shows one "Can't block" chip, both on the board and in Inspect. There are no duplicates and no console errors.</li>
+</ul>
+<img src="qa/mtg649-academy-hypnotist.png" alt="Academy table with Can't block chips on the vampires and Blood Hypnotist Inspect open" style="max-width:100%">
+
+<h2>3. What only tests reach</h2>
+<p>These ran as directed debug tests (<code>cargo nextest … --test catalog --test vow --test a_c</code>, 15 passed):</p>
+<ul>
+  <li>Volt-Charged Berserker (the back face of Voltaic Visionary): getting there needs the exiled card to be played, which a passive game does not set up. <code>voltaic_visionary_transforms_when_its_exiled_card_is_played</code></li>
+  <li>Hypnotist's own static overlapping a "can't block this turn" effect: <code>blood_hypnotist_cant_block_and_reports_itself_once</code></li>
+  <li>The catalog guard: <code>every_block_restriction_has_a_nonempty_predicate</code></li>
+</ul>
+
+<h2>Not checked</h2>
+<ul>
+  <li>The passive opponent never attacks, so the browser test never reached a block decision with these creatures. The engine probe covers block offers through the same native path Academy reads.</li>
+  <li>No side-by-side run against <code>main</code>. The plan's pass-1 notes say the dedup tests fail once the dedup is removed.</li>
 </ul>

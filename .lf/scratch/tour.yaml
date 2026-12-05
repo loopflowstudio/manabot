@@ -1,42 +1,23 @@
-at: d89ea1117d7a3e6bb165eea81abfcc0c30ab65ba
+at: 76ca1be44a01d231ecd84318ea06cb81eada0ffe
 first:
-  - path: managym/README.md
-    why: Clause-order targeting and per-clause division
-  - path: managym/src/flow/targeting.rs
-    why: TargetAnnouncement, TargetStep and the one progression
-  - path: managym/src/flow/game.rs
-    why: Spell and activation state carry one announcement
-  - path: managym/src/flow/trigger.rs
-    why: Pending trigger carries the same announcement
-  - path: managym/src/flow/play.rs
-    why: Cast and activation call the shared progression
-  - path: managym/src/flow/triggers.rs
-    why: Trigger placement calls the shared progression
-  - path: managym/src/flow/action.rs
-    why: One target action space for every producer
-  - path: managym/src/flow/mod.rs
-  - path: managym/src/flow/interchangeable.rs
-    why: Readers moved to the announcement fields
-  - path: managym/src/agent/continuation.rs
-  - path: managym/src/scene/choices.rs
-  - path: managym/src/flow/mana/preview.rs
-  - path: managym/src/benchmark_layers.rs
-  - path: managym/src/flow/target_authority_tests.rs
-    why: v16 bytes, commands, division and replay checks
-  - path: managym/src/flow/resolution_tests.rs
-  - path: managym/cards/tests/cards/hob.rs
-    why: Burglar's Plot needs a shared-type pair to cast
-  - path: .lf/qa/engine.md
-    why: How to name digest-only divergences in QA
-  - path: .lf/scratch/plan.md
-  - path: .lf/scratch/qa.page.html
-    why: Printed-card outcomes against the merge base
-  - path: .lf/scratch/ship-review.page.html
-    why: Ship review, Engine Budget diagnosis, and open choices
+  - path: docs/engine.md
+    why: The three can't-block types and when each applies
+  - path: managym/state/src/card.rs
+    why: StaticAbility::restriction, the short spelling
+  - path: managym/cards/src/vow.rs
+    why: Three regressed Crimson Vow creatures migrated
+  - path: managym/src/flow/combat_actions.rs
+    why: First-seen dedup of block prohibition sources
+  - path: managym/cards/tests/cards/definitions.rs
+    why: Catalog guard against empty block predicates
+  - path: managym/tests/support/cards.rs
+    why: Shared can't-block test helpers
 hide:
-  - path: .lf/scratch/qa.html
-    why: Compiled copy of the QA page
-  - path: .lf/scratch/concept-review.html
-    why: Compiled copy of the concept review page
-  - path: .lf/scratch/ship-review.html
-    why: Compiled copy of the ship review page
+  - path: conformance/authored-match-parity-w17-v2/release-live-headless-replay-seed-0-cant-block-static.json
+    why: New receipt; only digests moved
+  - path: conformance/authored-match-w17-v2/release-stack-ur-vs-gw-seed-0-cant-block-static.json
+  - path: conformance/semantic-kernel-w17-v6/evidence-cant-block-static.json
+  - path: managym/academy/fixtures/
+    why: Refreshed opening digests, labels unchanged
+  - path: .lf/scratch/
+    why: Task working notes and QA pages
