@@ -420,226 +420,115 @@ this allocation open (its question 2); `ship-review` surfaces it.
 Study spend so far ≈USD 2.0 of USD 24 (frozen trial ≈1.31, bench ≈0.80 earlier
 within its own cap, probes 0.27 + 0.14 + 0.09).
 
-### Review 8 (`scratch/concept-review.html` at `b82e86d84`, reviewing `ea75cb7d5`)
+### Decisions taken headless 2026-12-04 (for `ship-review`)
 
-Review 7 targets 1–5 met (cohort-keyed rendezvous, recorded pre/post Adam
-deltas, CUDA BF16 probe `c8a567c61719` peak 4.77e-7, overlap-only pace
-62.15 / 82.81 s/update, submission `3d82fb618dae` admitted at USD 19.50).
-Target 6 only partly met. Two `Fix here` findings, both scheduled in Pass 2j:
+- **Equal-update strength is the primary encoder endpoint (Review 8 Q1).**
+  Wave direction packs training onto shared multi-slot templates, so strict
+  four-writer occupancy is not reserved. Equal time is reported only when the
+  recorded occupancy is exactly the four writers. Passed over: reserving
+  four-writer occupancy (overrides a person's placement direction).
+- **A completed deal with incomplete execution evidence keeps its raw result
+  and waits for CPU replay before it counts; the cohort keeps its 2,000-step
+  schedule (Review 8).**
+- **The frozen result is read and resumed at its scoring revision `e7b6dc71b`
+  (Review 9 Q1).** Strict identity checks stay. Passed over: relaxing
+  `training_roots` for main's `card_frames` field, or rescoring on main.
+- **Paid scaling closes at the failed 11 GiB guard; GRU stays default
+  (Review 9 Q2).** Done-when 4 (`w384l8` + contrast arm) is answered "not run:
+  frozen VRAM guard failed" (GRU 40902 13.48 GiB, first over 11 GiB at u166).
+  This narrows the brief; surface it prominently. Passed over: raising the
+  memory limit after seeing results.
+- **Recovery covers the whole declared schedule, including both early
+  `native-v4` panels (Review 10 Q1, recommended).** Passed over: closing them
+  as abandoned.
+- **Historical recovery stays on the verified engine binary (Review 10 Q2,
+  recommended).** A host needing a different build is a separate grid unless
+  a person names equivalence evidence first.
 
-1. **A score can select an encoder without execution evidence.** The deal
-   callback overwrites a caller-supplied precision with the requested one
-   (`experiments/tla_scene_scale.py:860–863`); the reader counts scores
-   before listing missing fields (1167–1201); the selector reads only the
-   rate (1425–1432). The fixture at `tests/eval/test_tla_scene_scale.py:462–477`
-   selects GRU with `execution/precision` missing; a wrong-device grid
-   selected Transformer. The jq check in the report disagrees with the JSON.
-2. **The frozen recipe changes on the next sync.** On `origin/main`
-   (`76532034d`) `MEDIUM.checkpoint_every` 50→100 and `tla_trophy.settings`
-   takes its schedule from `LARGE.updates` 2,000→4,000. `training_roots`
-   compares the whole config (`tla_control.py:205`), so the paid cohort's
-   roots would be dropped, and a wide arm would run a different schedule.
+### Finished passes
 
-Review questions, recommended direction taken headless: (1) a completed
-deal with incomplete execution evidence keeps its raw result and waits for
-CPU replay before it counts; (2) the wide comparison keeps the cohort's
-2,000-step schedule.
+- Pass 2i `9a01641f0`, `c8e1da94f`: CUDA BF16 probe `c8a567c61719` passed both
+  encoders through Adam (peak 4.77e-7); pace 62.15 / 82.81 s/update;
+  submission `3d82fb618dae` on one `rp-pro6000-s8`.
+- Pass 2j `43ae6465b`, `f39a0b976e`, `e7b6dc71b`: all four writers reached
+  u300 (seven-writer occupancy, equal time ineligible). Primary grid 256/256
+  pairings, 1,024 Command-replayed games: Transformer 52.25% (50.00–54.49%),
+  packed GRU kept. native-v4 u300 grid complete: every writer trails
+  (GRU 41.02 / 41.80%, Transformer 36.33 / 40.23%). Study spend USD 16.56 of 24.
+- Pass 2k `e0a11914c9`..`3dbd7fd601`: synced main (`7bd946a171`); Scene
+  flashback / exile-payment reads ported to MTG-726 `PlayTerms`/`LeaveStack`
+  with directed fixtures; main's endpoint DB reader; frozen read command at
+  `e7b6dc71b` reproduces the primary score; cutoff table (GRU 40902 dropped
+  2,368,929 alternatives over 8,639 of 15,434,303 decisions); recovery script
+  delivered one u100 pairing (`f093d3540df8…`) on the original extension
+  `5470f623411d…`. Of 26 historic prefixes, 18 reach the exact frame on the
+  synced engine, 8 diverge; all 26 replay at `e7b6dc71b` (digest
+  `25db46c52086…`). `verify_plan.py` stopped at 270 s in the full card build;
+  remainder deferred to CI. No CPU host available (mini-r2 queued,
+  mini-heart busy, shared launcher's frozen quote failed on `train_paired`
+  importability).
 
-### Decisions taken headless 2026-12-04 (for review)
+### Review 10 (`scratch/concept-review.html` at `d2007a05b`, reviewing `1de0c0169d`)
 
-- **Equal-update strength is the primary encoder endpoint (review Q1).** The
-  Wave's standing GPU direction is to pack training jobs onto shared multi-slot
-  templates (`rp-pro6000-s8` default) rather than reserve machines; a strict
-  four-writer allocation contradicts it, and Design choice 6's equal-time rule
-  was a headless choice made before any score. Equal time stays reported as a
-  secondary reading whenever the attempt's recorded occupancy is exactly the
-  four writers; otherwise it is marked ineligible with occupancy shown. Passed
-  over: reserving four-writer occupancy for strict equal time (the review's
-  recommendation) — it overrides a person's placement direction for a headless
-  rule. Declare this in the report before launch. Surfaced for `ship-review`.
-- **One bounded encoder-pace probe establishes CUDA post-Adam parity and, only
-  if parity passes, four-writer pace for both arms (review Q2 → recommended).**
-  Stop rule: if CUDA parity fails again on the corrected fixture, stop and
-  block for a person rather than run another probe.
+Targets 1–3 met. Target 4 unmet: the recovery script's `FAMILIES` allowlist
+(`experiments/recover_scene_scale_deals.py:25–33`) omits `native-v4-u100` and
+`native-v4-u200`, and its 2,432-pairing size assertion passes only because of
+the omission, so the report's 1,868 + 157 remaining count misses 153 pairings.
+True outstanding at this read: **2,178 of 3,200** (encoder H2H u100 54, u200
+103; native-v4 u100 94, u200 59; archive 1,868). Three `Fix here` findings,
+all in Pass 2l:
 
-### Pass 2i
+1. Recovery and remaining-work counts derive from the frozen scorer's
+   declared `grid.matchups`, not a family list.
+2. Before any write run, compare `process_fingerprints()` against the
+   recorded runtime (extension `5470f623411d…`, source `e1ba4a9169f0…`);
+   `admitted_score` alone accepts a receipt with the extension digest zeroed.
+3. The Iroh fixture (`managym/src/scene/tests.rs:124–137`) checks each
+   offer's encoded price: {8}{R} printed, {4}{R} granted.
 
-- `9a01641f0`, `c8e1da94f`: isolated startup cohorts, recorded both Adam steps, measured matched layout cost and four-writer pace, pinned CPU scoring, and launched the fresh u300 cohort.
+### Pass 2l (next): recover the declared schedule honestly
 
-Probe `c8a567c61719` cleared both encoders' CUDA BF16 gates through Adam
-(peak critic delta `4.77e-7`), finished four updates per writer and
-deleted its rental at 17:38:52 UTC (Etude estimate USD 0.39). Overlap-only
-pace was 62.15 s/update for GRU and 82.81 for Transformer. The slower
-arm projects 6.90 hours, leaving about six minutes in the seven-hour
-window. Etude quoted USD 19.50 on one shared `rp-pro6000-s8`, within the
-USD 20 comparison cap. The USD 24 study cap includes USD 2.19 committed
-before this comparison. Equal-update strength remains primary. See
-`experiments/reports/tla_scene_scale.md` for the observations and guards.
-
-Submission `3d82fb618dae` admitted all four attempts on
-`rp-pro6000-s8-5c12f36fe9e7` at 17:43:43 UTC. The attempts were in setup
-at verification. The endpoint guard and score readings and the wide
-comparison remain pending.
-
-Started at `7ac3c69c443439e98b8902d17cee15d9b029be14`. The pass verifier
-rebuilt the dev extension and passed in 218.798 s with 249 passed and
-10 CUDA skips. After pricing, the same base-scoped verifier passed in
-76.956 s with 254 passed and 10 CUDA skips. The public API snapshot
-matched. The checkpoint, printing, stacking and package-boundary gates
-passed 56 tests with one skip in 14.87 s. Both CPU smokes completed
-four Command-replayed legs against `screen-ep2@40901` in Torch CPU float32.
-
-### Pass 2j: score the frozen u300 cohort
-
-- `43ae6465b` admits Torch CPU float32 deals, retains rejected deliveries for
-  replay, and pins the paid study's checkpoint grid, seeds and schedule.
-- When the cohort finishes (projected ≈00:45 UTC Dec 5), read guards and
-  final receipts, then score the 64-deal grid on CPU at USD 0. If a writer
-  stops short of u300, its u300 comparison stays incomplete; the endpoint is
-  not moved. If Transformer advances, replay MTG-701 seed 52493 action 235
-  on the chosen revision first.
-
-Started at `710bda65d`, immediately after syncing main at `76532034d`.
-All four `TrainingJob.plain()` declarations and complete resolved `SelfPlay`
-settings matched `c8e1da94f`, including the 2,000-step schedule and 50-update
-cadence. A live R2 read found all four paid writer roots and their initial
-checkpoints, with training receipts for Torch CUDA BF16. The retained
-launcher snapshot at 17:58 UTC showed GRU at u12, Transformer at u9, and
-four writers on `rp-pro6000-s8-5c12f36fe9e7`.
-
-The pass verifier passed 263 tests with 10 CUDA skips in 238.004 s. Package
-boundaries passed 51 tests with one skip. The public API and offline Etude
-check passed. The recovery fixture passed on SDK 0.5.1 and 0.5.3. The report's
-jq filter returned true for a valid u300 receipt and false for a pending u300
-grid with a valid progress score. One mixed calibration deal (Transformer
-u0 vs `screen-ep2@40901` u300) passed four native Command replays with a Torch
-CPU float32 receipt. Peak RSS was 1.28 GiB for this four-slot case. It did
-not enter the study's score store.
-
-The four writers finished u300 on their first attempt with Torch CUDA BF16.
-Etude confirmed seven-writer occupancy and deletion of the shared Blackwell.
-Equal time is ineligible. GRU seed 40902 reserved 13.48 GiB at peak, exceeding
-the frozen 11 GiB release guard. The live readout reports `guard failed`.
-The Torch CPU float32 primary grid delivered all 256 deal pairings and 1,024
-Command-replayed games. Transformer scored 52.25% (95% interval 50.00–54.49%),
-so the switch bar keeps packed GRU (`f39a0b976e`).
-
-The three-worker control pass stopped at 12.4 GiB free on the laptop, below
-the 16 GiB reserve. Etude retained all 80 completed deals. A one-worker
-recovery finished the final 25 native-v4 deals in 603.64 s, completing the
-256-deal-pairing, 1,024-game native-v4 grid. Every Scene writer trailed
-native-v4, with scores from 36.33% to 41.80%. The archive grid has 308 of
-2,176 deal pairings admitted and needs an available CPU host. Mini-r2 had an
-active evaluation and a queue. The live readout's jq check passed on the
-complete comparisons and found zero rejected receipts.
-
-### Review 9 (`scratch/concept-review.html` at `bdf5bd655`, reviewing `e7b6dc71b`)
-
-Review 8 targets 1–4 all met. The review reproduced from R2: 256/256 primary
-pairings, Transformer 52.25% (50.00–54.49%), GRU kept, GRU 40902 guard failed
-at 13.48 GiB (first over 11 GiB at u166), equal time ineligible, USD 16.56
-committed of USD 24. Archive grid 308/2,176 pairings; progress panels u100
-73/128 and u200 25/128. Scoring environment `52122c1c97a9…`, engine source
-`e1ba4a9169f0`, extension `5470f623411d`.
-
-New facts: `origin/main` (`7bd946a171`, 26 commits ahead) breaks two things
-this branch relies on. (a) Main's `SceneConfig` adds `card_frames=False`, so
-`training_roots` whole-config equality drops all four paid roots, and the
-scorer fingerprint moves with main's engine and batch player. (b) MTG-726
-replaced the permission/route variants the flashback and exile-payment Scene
-reads use (`managym/src/scene/choices.rs:2091`, `scene/tests.rs:124`). Main's
-endpoint reader takes a caller-owned DuckDB connection and a named run; the
-branch passes `experiment=`/`source=` (`experiments/tla_scene_scale.py:1180`).
-
-Decisions taken headless (recommended directions; for `ship-review`):
-
-- **Frozen result is read and resumed at its recorded scoring revision
-  `e7b6dc71b` (review Q1).** The report names that revision, its environment
-  identity and the four run addresses/digests; strict identity checks stay.
-  Passed over: relaxing `training_roots` to ignore new config fields (could
-  admit different policies) or rescoring on main (a distinct grid).
-- **Paid scaling closes at the failed 11 GiB guard; GRU stays default; the
-  remaining archive evidence finishes on CPU (review Q2).** Done-when 4
-  (`w384l8` + contrast arm) is answered as "not run: frozen VRAM guard failed"
-  with the cutoff evidence. Passed over: raising the memory limit after seeing
-  results. This narrows the brief's outcome; surface it prominently in
-  `ship-review`.
-
-### Pass 2k
-
-- `e0a11914c9` synced main and carried the PlayTerms reads and Scene model changes forward. `d0de1fff06` applies main's endpoint database reader. `40f704874d` verifies the current route and trainer entry points, adds frozen recovery and reports the cutoff units.
-
-The starting head was `d0de1fff06`. All three directed Rust Scene tests
-passed, including the Iroh routes, spell copy, Rockalanche and Force of
-Negation. The mixed-layout, stacking, gradient, cache and collection tests
-passed 23 cases in 55.34 s, with 11 skips. The two encoder CPU recipe
-smokes passed in 95.20 s after removing the stale `backend=` argument from
-`train_paired`. The wide CPU smoke passed in the earlier 64.40 s invocation.
-Public API, package boundaries and Scene scorer checks passed (55 Python
-tests in 76.61 s). Etude declaration check, Rust format, Ruff and diff
-hygiene passed.
-
-`uv run --no-sync python scripts/verify_plan.py run --base d0de1fff06f3004a6c7e5bb6730b441ab2406e4f`
-passed 3 conformance and 307 rules tests. Stopped at 270.44 s during the
-full card build. The remaining diff-selected checks are deferred to CI.
-
-**Counterexample to replaying all 26 exact prefixes on the synced engine.**
-The synced reader admits all 18 exact surviving frames. Seven retained
-prefixes reach a smaller native action menu before the original endpoint
-(seeds 59082, 59749, 60740, 61818, 61371, 63456 and 53534). Seed 63526
-reaches a different final frame. The frozen checkout `e7b6dc71b` replays
-all 26 prefixes, 132 native branches and 90 Commands at the recorded
-next-state SHA-256 `25db46c5208663e03567b80dd3b04c958b853a94054a048ecaa99f101f31c649`.
-The directed fixtures exercise the current mechanics on the current engine.
-
-The fresh checkout used the recorded extension
-`5470f623411da9faca1eda2de56ba3644d63266ec4e28189d1be9bdcd3ee8e8a`.
-The local `mtg-699-frozen-scoring` checkout holds that verified runtime.
-The first read-only command verified all four roots and the original
-environment `52122c1c97a923ccab1cb5157590c9045bc0558eb48625fa3dcf1e53fb3ecb20`.
-The u300 grid is 256/256 at 52.25% (50.00–54.49%), packed GRU retained,
-equal time ineligible and the wide-run guard failed. The initial recovery
-list held 2,026 distinct keys. Run `scene-cpu-recovery-pass2k-02` delivered
-`f093d3540df8391fa67ec53a0226c84f2ef3fd6a45ff6264251591c57c00c3e5`,
-one u100 pairing with four valid Command replays and the original engine
-extension receipt, in 57.49 s end to end. The R2 reread removed that key
-and left 1,868 archive, 54 u100 and 103 u200 pairings. The 2,025-line TSV
-has SHA-256 `11822c224c73e7586a0bb44a70bf0e176d3980a2929c2ef05a6098b2a80d4e7c`.
-
-The managed mini-r2 worker had a queue and the reachable mini-heart was busy.
-The shared Etude availability read reported its RunPod credential absent.
-Direct RunPod quotes through Doppler saw 8, 16 and 32 vCPU stock. The shared
-launcher could not quote a frozen run because the discovery entry point
-`train_paired` failed its importability check. No CPU rental was started.
-The archive and progress panels remain incomplete on the original scorer.
+- Delete `FAMILIES` and the subset-size assertion
+  (`recover_scene_scale_deals.py:25–33,70–90`); build outstanding keys from
+  `comparisons`/`grid.matchups` at `e7b6dc71b`, require one key per pairing,
+  subtract admitted deliveries, report missing checkpoints. Derive the
+  report's panel counts (`experiments/reports/tla_scene_scale.md`) from the
+  same per-key admission.
+- Fingerprint gate: write runs refuse unless `process_fingerprints()` matches
+  the recorded extension and source; read-only listing stays open; match
+  keys unchanged.
+- Iroh price assertions in `managym/src/scene/tests.rs`.
+- Checks: a read-only listing contains a missing u100 GRU 40901 native-v4 key
+  and no complete u300 key; total 2,178 (or fewer if recovery ran); the
+  fingerprint gate rejects a zeroed extension digest; the directed Scene Rust
+  test passes.
+- Then, if a CPU host is free (laptop at one worker within the 16 GiB reserve,
+  ≈24 s/pairing, or mini-r2), run recovery in the background; otherwise the
+  report names the host blocker and the count. No paid training.
 
 ### Pass 4: Report, verification, cleanup
 
 - Finish the report (answer, one chart per question, deal bootstrap, digests,
   receipts, launcher costs once, guards incl. combat unmeasured,
-  recommendation). Confirm rentals deleted, acceptance tests,
-  `public_api.py check`, render `etude report`, delete `scratch/`.
+  recommendation, Done-when 4 "not run" with the VRAM evidence). Confirm
+  rentals deleted, acceptance tests, `public_api.py check`, render
+  `etude report`, delete `scratch/`.
 
 ## Review targets
 
 The next concept review passes when:
 
-1. On the synced branch, MTG-726's permission types carry the Scene flashback
-   and exile-payment reads: the Iroh two-price / granted-price, copy,
-   Rockalanche and Force of Negation fixtures pass, with mixed-layout
-   checkpoint, stacking, gradient and cache fixtures retaining MTG-697/698.
-   Review the 18 exact current frames and the eight changed prefixes
-   alongside the complete frozen replay receipt.
-2. From a fresh checkout at the recorded scoring revision, the report's first
-   read command is read-only and reproduces four roots, 256/256 primary
-   pairings, 52.25% (50.00–54.49%) and the same incomplete archive keys; CPU
-   recovery is a separate command with the outstanding keys and the same
-   environment identity.
-3. The report's cutoff table shows overflowed decisions, total decisions and
-   dropped alternatives per writer, from retained counts.
-4. The archive (2,176) and u100/u200 progress grids are complete on the
-   original scorer, or the report names the missing CPU host and remaining
-   count, with those panels marked incomplete.
+1. The recovery listing and the report's remaining counts come from the
+   frozen scorer's declared schedule: a missing early `native-v4` key appears,
+   a complete u300 key does not, and the total matches per-key admission
+   (2,178 at Review 10's read, less any recovered).
+2. A recovery write run refuses a runtime whose `process_fingerprints()`
+   differ from extension `5470f623411d…` / source `e1ba4a9169f0…`; read-only
+   inspection still works.
+3. The Iroh fixture asserts the encoded {8}{R} and {4}{R} prices per offer.
+4. The archive and progress panels are complete on the original scorer, or
+   the report names the missing CPU host and the exact per-panel remaining
+   counts, with those panels marked incomplete.
 
 ## Docs written
 
@@ -673,3 +562,13 @@ The next concept review passes when:
 - **`SceneBlock` feedforward width decoupling (Drop for now):** Scene MLP is
   800 vs v11 1,280 at w160l8 and 2,304 vs 1,536 at w384l8; stated as a
   confound rather than changed, to avoid checkpoint churn.
+- **Card-identity transfer split (File Task, Review 10):** claiming an
+  advantage on unseen cards needs a held-out split by card identity; this
+  study's deals hold out pools, not cards.
+
+## Loop note
+
+Review 10 is the third consecutive review to settle earlier targets and add
+recovery-path findings. Pass 2l is scoped to those three fixes plus an honest
+count; if Review 11 still finds target 1–4 unmet, block for a person rather
+than iterate again.
