@@ -127,3 +127,11 @@
   Uncover's mana-spent reading under a cost reduction or free cast, and the
   Goblin-town/Iron Hills/Lake-town/Elvenking's Halls sacrifice targets (only
   Mirkwood's is directed; all five share `hob_tapped_dual`).
+
+## Concept review 1
+
+- Finding 1 (one-color mana has two restriction fields) is recommended as a
+  separate Task because the fold moves chosen-type cards' learning tokens.
+  `ship-review` decides whether to file it.
+- `.lf/scratch/plan.md` is MTG-706's plan from `main`; this Task's plan stays
+  in `scratch/plan.md`.

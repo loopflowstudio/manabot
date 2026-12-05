@@ -240,6 +240,30 @@ Findings:
 - `tests/model/test_input_scales.py` pinned the player and turn-state widths; Slices 1, 4 and 5b widened them to 104 and 39.
 - Still open: the `tests/env/test_observation_batch_archive.py` "pre-storied" parameter needs main's schema hash from a main-built extension (Slice 1 finding); the HOB `bench_states` recipes for the six stress shapes are `card-perf`'s.
 
+### Pass 8 — concept-review fixes (next)
+
+Concept review 1 (`.lf/scratch/concept-review.page.html`, at `ce8fa8bc08`) found the concepts aligned except two items. This pass, one short sitting:
+
+1. **Finding 2 — "each target player".** `PlayerSelector::TargetClause(n)` selects every legal player target of clause `n` in APNAP order (Slice 6), but `managym/state/src/ability.rs:1348` documents one player and `managym/src/agent/ability_description.rs:1498` renders "target player", so Gleaming Splendor's LLM text reads "target player draws 1 card" for a 2–2 player clause. Say "each target player" when the clause's max exceeds one (keep "target player" for one-player clauses so existing card text does not move) and fix the doc comment. Text only: no policy token or wire field moves. Add a directed `ability_description` test for `hob.gleaming_splendor`.
+2. **Promised synergy 6 untested — life payment triggers The Master of Lake-town.** Slice 6 left it open for lack of a life-payment helper. Add a directed test in `managym/cards/tests/cards/hob.rs` activating Desolation Prowler (`PaymentCost::Life(2)`) with The Master of Lake-town in play and checking the mill trigger.
+
+Checks: `cargo test -p managym-cards --test hob`, the `ability_description` lib tests, `pytest tests/semantic/test_text_observation.py -k "label or every_observed_field"` after a release extension rebuild only if text fixtures move.
+
+## Review targets
+
+For concept review 2:
+- `hob.gleaming_splendor`'s ability description says "each target player draws"; one-player `TargetClause` cards (EMN, FDN) describe unchanged; the `TargetClause` doc comment says every legal player target in APNAP order.
+- A directed HOB test shows Desolation Prowler's 2-life payment triggering The Master of Lake-town's mill.
+
+## Deferred findings
+
+- **File Task — fold one-color mana restrictions (review finding 1).** `Effect::AddOneColorManaValue` has both `creature_purposes` (chosen creature type) and `restriction` (fixed, added in Slice 3a for Woodland Weavemaster); `materialize_one_color_mana` keeps the chosen-type one when both are set. No card sets both. Work: add chosen-subtype `SpendPredicate`s bound to the source's `EntryChoice::CreatureType` at materialization, delete `CreatureManaPurpose`, migrate the chosen-type cards, record the token rename, pinned-pilot check, fresh Academy fixture. Reason: moves learning tokens of existing chosen-type cards, needing pinned-pilot drift approval this Task lacks. Passed over: a mutually exclusive enum on the effect (same token change, keeps a second restriction vocabulary). `ship-review` decides.
+- **Drop (note) — review notes N1–N5:** `cycling`/`equip` flags could be an enum; Kíli's `{0}` chosen at payment not announcement (no card observes it); loyalty activations emit two events; `PermanentsDied` vs `DeathBatch` naming; `PutsCountersOn { kind: None }` fires once per kind. None changes play in the catalog.
+- **Drop (note) — Uncover the Moon-Letters with X = 0** draws nothing and discards nothing ("if you do" keys on cards drawn). Kept; `ship-review` may confirm.
+- **Drop (note) — untested edges:** Gleaming Splendor with one hexproof target, a flickered Gollum's fresh parity, a countered Queen of Dale recruit under Necrodominance, Uncover's mana-spent reading under cost reduction, the four undirected `hob_tapped_dual` sacrifice targets.
+- **Not verified here:** Dáin tax and storied badges on a rendered Academy board; the `test_observation_batch_archive.py` "pre-storied" parameter (needs main's schema hash from a main-built extension); HOB `bench_states` recipes for the six stress shapes (`card-perf`).
+- **Plan location.** This Task's plan is `scratch/plan.md`; `.lf/scratch/plan.md` is MTG-706's (HOB 2) plan inherited through the HOB 2 merge from `main`. Leave it; delete both scratch trees in the pre-land commit as usual.
+
 ## Handoff check log
 
 Tested commit `3a4702e9ff` (only `scratch/` changed after it), extension rebuilt and installed from that tree.
