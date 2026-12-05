@@ -210,11 +210,7 @@ Rules that follow:
 
 ## Review targets
 
-From the built concept review at `736f5c8559` (`.lf/scratch/concept-review.page.html`). All three are in `manabot/eval/head_to_head.py`, `manabot/eval/batch_play.py` and their tests.
-
-1. **A head-to-head deal is one indexed Etude match.** `head_to_head.deal_matches` builds `Match(players, config)` with Etude's defaults (`games=1`, `index=0`), as card evaluation and `tla_frontier` do; no `index=None`. Etude keeps `index=None` only for released multi-game keys, and `admit_pairing` already calls it legacy. `head_to_head` takes each deal's leg count from `deal_spec(match).legs`, not `match.games`. `tests/fixtures/evaluation_record.py` stops rebuilding the match. Check: `grep -n "index=None\|games=" manabot/eval/head_to_head.py tests/fixtures/evaluation_record.py` is empty; `tests/eval/test_head_to_head.py`, `tests/verify/test_learning_regression.py` and the Academy replay tests pass. If Etude's explicit-match `evaluating` refuses indexed matches, record what it said in `questions.md` and leave the shape.
-2. **A deal with an invalid leg is played again.** `head_to_head` counts a deal as delivered only when every leg has a score; a stored deal with a failed, truncated or replay-failed leg goes into `missing` and is replayed under its key (the query already reads `matches.newest = 1`). Check: a test in `tests/eval/test_head_to_head.py` stores a deal with one invalid leg, calls `head_to_head` again on the directory and gets that deal's `DealScore`. Update the docstring and `docs/evaluation.md` where they say an invalid stored deal is not returned.
-3. **`batch_play.play_batch` is deleted.** Only tests call it; `tests/eval/test_batch_play.py` and `tests/eval/test_vector_eval.py` call `play_resolved` (keeping one duplicate-key test on `play_deals` / `resolve_pairings`). Check: `grep -rn "batch_play import.*play_batch\|play_batch(" manabot tests/eval/test_batch_play.py tests/eval/test_vector_eval.py` shows only Etude callbacks.
+Pass 9 built all three at `22b95310ff` (verify_plan from `11e77dfc5b`: 278 passed, 384 s; also learning regression + Academy watch/launch, 69 passed): head-to-head deals are indexed `games=1` matches with legs from `deal_spec`; a deal with an invalid leg is replayed under its key (`evaluating` without `run=` opens a fresh random run, so Etude's done-set does not skip it); `batch_play.play_batch` deleted, tests and docs call `play_resolved`.
 
 ## Deferred findings
 
