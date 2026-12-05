@@ -160,3 +160,26 @@ Headless kickoff choices (reversible, recorded for ship-review):
 - XMage and Forge were read from source for the per-turn limit key; both
   keep one store for printed and gained triggers. Phase was not checked.
 - Left for a person at ship-review: renaming the `inline_effects` wire key.
+
+## Implementation pass 5
+
+- The trigger-use key retains the exact printed face. Linked exile still
+  normalizes that face to its owning card, as before. Both use the same
+  acquired grant identity.
+- Pass start `89db3d3c79412af2cf6e4ee9b9f52ed8d89599de`.
+  `uv run --no-sync python scripts/verify_plan.py run --base 89db3d3c79412af2cf6e4ee9b9f52ed8d89599de`
+  passed on `1c6a280e81` in 189.128 seconds (3,055 Rust tests, 276 Python
+  tests and an atomic dev extension rebuild). See `.cache/verify-plan.json`
+  and `.cache/mtg-625-pass5-verify.log`.
+- Directed rules, hash and frozen semantic replay checks passed 63 tests
+  (4.15 seconds), and the Koh, Cityscape Leveler, Ward, limited attack grant
+  and card observability checks passed 141 (1.94 seconds). All 14 semantic
+  replay traces retain their exact hashes. Six coverage key tests and
+  `cargo check --locked -p managym-cards` passed. The published API still
+  matches `tests/public_api.json`.
+- Checkpoint binding and the pinned v11 pilot passed 22 tests in 8.60 seconds.
+  Academy navigation, trigger-order reconnect and authored live/headless/replay
+  parity passed 18 tests in 21.87 seconds. All four checked launch demos reached
+  their recorded prompts and state digests. No fixtures, Commands, outcomes
+  or checkpoints were re-recorded. Paired timings and digests remain for
+  the PR's Engine Budget check.

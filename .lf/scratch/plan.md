@@ -150,16 +150,19 @@ Explicitly excluded:
 
 ### Pass 4 — Built in `c4475bb27a`: refreshed active semantic and Academy replay witnesses, with unchanged command counts and outcomes. The pinned v11 pilot and published API stayed unchanged. Both Engine Budget examples compile. Paired timings and digests remain a PR CI check.
 
+### Pass 5 — Built in `ae017a5c6f` and `1c6a280e81`: once-each-turn firing and optional resolution spend share one `AbilityKey` tally. Coverage uses `CoverageKey`. No replay or pilot receipt needed a refresh.
+
 ---
 
 ## Review targets
 
-Set by the built concept review of `fde094b1c2` (`.lf/scratch/concept-review.html`). The plan review's four targets all hold (evidence on the page) and are replaced by these.
-
-1. **One store for once-each-turn uses.** `TurnState` has no `used_trigger_grants`; `UsedTriggerGrants`, `GrantClock` and `EffectiveTrigger::clock` do not exist. In `flow/triggers.rs` the `TriggerAbility::Granted` arms of the once-each-turn check and spend build `AbilityKey { source, set: AbilitySet::Acquired(grant.acquired), index: grant.ability_index }` and use `ability_triggers_this_turn` / `spend_once_each_turn` like the printed arms. `once_each_turn_used` (`agent/observation.rs`) reads one range and reports the same value. `CanonicalTurn` (`state/hash.rs`) drops its `used_trigger_grants` field; those uses serialize under `acquired_ability_triggers`. `flow/interchangeable.rs` marks the same objects from the keys. The limited-grant tests in `cr_603_triggers.rs` and `cr_613_continuous_effects.rs` pass, with two recipients of one static grant keeping separate uses. If a frozen semantic case or Academy fixture digest moves, re-record the `trigger-identity` receipts with unchanged Commands and outcomes and say which case held a used grant.
-2. **One `AbilityKey`.** Exactly one type in the managym workspace is named `AbilityKey`. Preferred: rename the crate-private `flow::ability_coverage::AbilityKey` to `CoverageKey` (`flow/ability_coverage.rs`, `conformance/coverage.rs`, `conformance/bounded.rs`, the test in `flow/proposed_event.rs`); the docs already publish `AbilityKey` as the per-turn key.
-
-Then update `docs/engine.md` (Replay / per-turn counts) and `managym/README.md` where they mention the grant list, and rerun the plan's headless demo plus `tests/model/test_pinned_pilot.py`.
+Both targets from the built review of `fde094b1c2` now hold. A limited grant
+spends its use on firing, even if it fails to resolve. Two recipients of one
+static grant have separate uses, both reset at turn change. Observations read
+one source range and the canonical turn puts acquired uses under
+`acquired_ability_triggers`. The workspace has one `AbilityKey` type.
+The headless demo and receipt checks passed. See `questions.md` for commands
+and timings.
 
 ## Deferred findings
 
