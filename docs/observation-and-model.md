@@ -740,6 +740,21 @@ source. A pending target change
 records the subject, selected targets in order, and the next inherited target
 in its execution references. A departed appearance has no live row join.
 
+Triggered ability continuation frames (`WAITING_TRIGGER`, `PLACING_TRIGGER`,
+`TRIGGERED_ABILITY` and `RESOLUTION`) populate `inherited_from` from the
+trigger or frame's own donor definition (never from `source_lki`, so a source's
+own printed triggers stay `None`). Waiting, placing and stacked frames
+project `trigger_damage` from the trigger's own event condition.
+`Permanent.ability_resolutions` reports per-turn counts for printed ability
+slots on that permanent's face, while
+`StackObject.ability_resolutions` reports the count for that stack entry's
+`AbilityKey` (printed face or acquired grant plus slot) and `0` for delayed or
+reflexive triggers. When waiting, placing, stacked, delayed or Scene trigger
+nodes emit an explicit program, they project `TriggerRuleBody`
+(`intervening_if` alongside `TriggerProgram`; condition-free non-modal bodies
+serialize as a bare effect sequence), while resolving `RESOLUTION` frames emit
+flat effect lists because modes and intervening "if" have settled.
+
 Turn-level state is always present in `player_turn_state` and
 `card_turn_state` (including life lost this turn, spells cast this turn,
 mana spent casting, life-gain/creature-death/departure counts, Powerstone

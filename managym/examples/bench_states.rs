@@ -1465,7 +1465,7 @@ fn build(recipe: &Recipe) -> Env {
     }
     if recipe.state == "olivia-grants" {
         use managym::state::{
-            ability::{Ability, Effect},
+            ability::{Ability, Effect, TriggerProgram},
             effect::Modification,
         };
         let game = env.fixture_game_mut();
@@ -1482,7 +1482,13 @@ fn build(recipe: &Recipe) -> Env {
         let pairs = named("Bloodsworn Squire")
             .into_iter()
             .zip(named("Gift of Fangs"));
-        let Ability::Triggered { effects, .. } = &game.state[source].abilities[0];
+        let Ability::Triggered {
+            program: TriggerProgram::Effects(effects),
+            ..
+        } = &game.state[source].abilities[0]
+        else {
+            unreachable!("Olivia has a non-modal trigger")
+        };
         let Effect::TargetClause { effects, .. } = &effects[0] else {
             unreachable!()
         };

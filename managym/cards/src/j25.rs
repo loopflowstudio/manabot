@@ -36,14 +36,14 @@ fn frontline_heroism() -> CardDefinition {
                         },
                     },
                     intervening_if: None,
-                    effects: vec![
+                    program: vec![
                         soldier,
                         Effect::CopySpell {
                             what: ObjectSelector::Triggering,
                             exceptions: Vec::new(),
                             targets: CopyTargets::Set(ObjectSelector::CreatedThisWay),
                         },
-                    ],
+                    ].into(),
                 },
             ],
             text_box: "When this enchantment enters, create a 1/1 red Soldier creature token with haste.\nWhenever you cast a spell that targets only a single creature you control, create a 1/1 red Soldier creature token with haste, then copy that spell. The copy targets that token.".into(),

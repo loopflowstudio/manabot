@@ -46,7 +46,7 @@ fn venom_connoisseur() -> CardDefinition {
                     subject: TriggerSubject::another_you_control(CardPredicate::creature()),
                 },
                 intervening_if: None,
-                effects: vec![
+                program: vec![
                     grant(ObjectSelector::This),
                     Effect::OnNthResolutionThisTurn {
                         n: 2,
@@ -54,7 +54,8 @@ fn venom_connoisseur() -> CardDefinition {
                             CardPredicate::creature(),
                         ))),
                     },
-                ],
+                ]
+                .into(),
             }],
             text_box: text_box.into(),
             ..Default::default()
@@ -202,10 +203,11 @@ fn fake_your_own_death() -> CardDefinition {
                     Modification::GrantTriggered(Box::new(Ability::Triggered {
                         condition: TriggerCondition::dies(TriggerSubject::This),
                         intervening_if: None,
-                        effects: vec![
+                        program: vec![
                             Effect::return_to_owner(ObjectSelector::This, true, None),
                             Effect::create_tokens("token.treasure", 1),
-                        ],
+                        ]
+                        .into(),
                     })),
                 ),
             ],

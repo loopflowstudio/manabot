@@ -39,11 +39,12 @@ fn searing_blood() -> CardDefinition {
                     event: DelayedEvent::Dies,
                     frequency: DelayedFrequency::Once,
                     expiry: DelayedExpiry::ThisTurn,
-                    effects: vec![Effect::DealDamageToPlayer {
+                    program: vec![Effect::DealDamageToPlayer {
                         by: None,
                         player: PlayerSelector::TriggeringPlayer,
                         amount: EffectValue::Fixed(3),
-                    }],
+                    }]
+                    .into(),
                 },
                 Effect::deal_damage(2, ObjectSelector::Target(TargetSpec::creature())),
             ],
@@ -107,7 +108,7 @@ fn arbiter_of_the_ideal() -> CardDefinition {
                     subject: TriggerSubject::This,
                 },
                 intervening_if: None,
-                effects: vec![
+                program: vec![
                     Effect::RevealLibraryTop,
                     Effect::If {
                         condition: Condition::CardsThisWayMatch(CardPredicate {
@@ -140,7 +141,8 @@ fn arbiter_of_the_ideal() -> CardDefinition {
                         ])],
                         otherwise: vec![],
                     },
-                ],
+                ]
+                .into(),
             }],
             text_box: text_box.into(),
             ..Default::default()

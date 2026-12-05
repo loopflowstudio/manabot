@@ -1,127 +1,180 @@
-# MTG-601 — Audit selected-target provenance through resolution (including MTG-259)
+# MTG-625 — Preserve triggered ability identity through placement and resolution
 
 ## Outcome & demo
 
-Every announced target slot, clause index, legal mask, and divided amount preserves exact provenance from announcement through copying/retargeting and resolution — never substituting `source`, `frame.context`, positional `split_last()`, or slot 0 when a target is optional, declined, illegal, departed, divided, or multi-clause. Both retained TLA pilot `AgentError: no legal targets` failures from MTG-259 (seeds `32857` and `33434`) have explicit root-cause diagnoses, independent directed behavior witnesses, and verified shared-path coverage; a catalog-wide guard in `definitions.rs` locks target-provenance invariants across all authored cards. Academy narration (`presentation_lines.rs` / "Since your last move") stays untouched for MTG-444.
+Triggered abilities carry their true provenance—acquired definition (`inherited_from`), ability slot (`ability_index`), event (`TriggerEvent`), and any departed spell copy data (`departed_spell`)—through firing, placement, the stack, copies, and suspended resolution. Mode selection moves out of `Effect` into `TriggerProgram`, making an unresolved modal choice unrepresentable in the resolver.
 
-**Headless acceptance check (demo):**
+**User-visible / shared-observation outcomes:**
+- **Koh, the Face Stealer** keeps its own source object, face name, and controller while each inherited trigger carries `inherited_from`, its nonzero donor `ability_index`, and its donor `TriggerCondition` (never slot `0`, never `"delayed ability"`, never leaking `inherited_from` onto Koh's own printed triggers).
+- **Per-turn tallies** (`ability_resolutions_this_turn` and `ability_triggers_this_turn`) key on one `AbilityKey` that distinguishes printed from acquired abilities and their slots, so Koh resolving `South Pole Voyager` and `Venom Connoisseur` (or two distinct slots) never merges counts, and Koh inheriting `Earth Kingdom General` is offered its once-each-turn option.
+- **`trigger_damage`** reads the trigger rule's own `TriggerCondition` rather than consulting Koh's printed face, so Koh inheriting `Olivia's Attendants` or `Cecil, Dark Knight` projects the dealt damage amount.
+- **Cityscape Leveler** (and all `YouCastThis` cast triggers) fire as printed triggers with `TriggerCondition::YouCastThis`—reading `"Cityscape Leveler — When you cast this spell: …"`—while genuinely delayed triggers (Unearth end-step exile, earthbend return, Teach by Example) read `"delayed ability"` and reflexive triggers (CR 603.12: `WhenYouDo`, replacement reflexives) use neutral effect wording (`"<Name> — <effects>"`).
+- **Departed spell copy data** moves off `SpellLki` onto `PendingTrigger` and `TriggeredAbilityOnStack` (a resolving frame reads its stack object), dropping automatically when the referring trigger resolves, is countered, or is exiled (`exile_stack`), while `SpellLki` keeps ordinary spell history including mana spent.
 
+**Headless acceptance demo:**
 ```bash
-CARGO_BUILD_JOBS=2 cargo nextest run --profile ci --ignore-default-filter --test-threads 2 \
-  --manifest-path managym/Cargo.toml \
-  -p managym-engine --lib -E 'test(target_authority_tests) | test(resolution_tests::counter) | test(effect_value_keeps_target_lki) | test(per_recipient_amount)' && \
-CARGO_BUILD_JOBS=2 cargo nextest run --profile ci --ignore-default-filter --test-threads 2 \
-  --manifest-path managym/Cargo.toml \
-  -p managym-cards --test tla -E 'test(solstice_revelations)' && \
-CARGO_BUILD_JOBS=2 cargo nextest run --profile ci --ignore-default-filter --test-threads 2 \
-  --manifest-path managym/Cargo.toml \
-  -p managym-cards --test catalog -E 'test(definitions::)'
+# 1. Targeted debug Rust tests for Koh identity/slots/counts/damage, Leveler cast vs delayed wording,
+#    TriggerProgram modal placement, and Ward + Teach by Example copy ownership:
+CARGO_BUILD_JOBS=2 cargo nextest run --locked --profile ci --ignore-default-filter \
+  -p managym --test rules_tests --test-threads 2 \
+  -E 'test(cr_603) | test(match_state_hash)'
+CARGO_BUILD_JOBS=2 cargo nextest run --locked --profile ci --ignore-default-filter \
+  -p managym-cards --test tla --test a_c --test s_z --test-threads 2 \
+  -E 'test(koh_the_face_stealer) | test(cityscape_leveler) | test(ward_)'
+
+# 2. Rebuild extension, then verify hashed token renames + champion vocabulary + pinned v11 pilot:
+uv run --no-sync python -m pytest tests/model/test_checkpoint_binding.py tests/model/test_pinned_pilot.py
 ```
 
-Acceptance requires:
-1. All debug Rust unit, rules, card, and catalog-definition tests pass with debug assertions enabled (`0` failures), including the new MTG-259 (`Solstice Revelations` → `It'll Quench Ya!`), provenance-fix, and catalog-guard tests.
-2. Zero `tests/public_api.json`, pinned-pilot, or Academy narration drift (catalog tokens move only under fix 2's gate): `uv run python scripts/public_api.py check` and `uv run python -m pytest tests/model/test_pinned_pilot.py tests/test_public_api_contract.py tests/test_package_boundaries.py` pass against the atomically rebuilt extension.
-3. No background processes or untracked scratch artifacts left behind.
-
-## MTG-259 retained-failure diagnosis (seeds 32857 & 33434)
-
-Restored via `uv run --extra artifacts python -m manabot.data fetch` (`experiments/data/mtg213/gpu-v10-20261105/{summary.json,replays/attempt-1349.json,replays/attempt-2273.json,training/game-attempts.jsonl}`). Original artifacts remain untouched and gitignored.
-
-**Both failures share one root cause at frozen source `fe83a6b068dace2187613e1bf124f9677b077ff3`:**
-
-| Ledger line | Seed | Stream | Action | Seat / Deck | Resolving spell (cast from) | Offered exiled card |
-|---:|---:|---:|---:|---|---|---|
-| 1349 | 32857 | 20 | 129 | Seat 0 (`TLA:PremierDraft:7ba44bb8035c45689a4b396fc92624a7:0`) | `Solstice Revelations` (`card 32`, def 267; Flashback from Graveyard) | `It'll Quench Ya!` (`card 20`, def 162) |
-| 2273 | 33434 | 85 | 211 | Seat 1 (`TLA:PremierDraft:7ba44bb8035c45689a4b396fc92624a7:0`) | `Solstice Revelations` (`card 72`, def 267; cast from Exile during Declare Blockers) | `It'll Quench Ya!` (`card 60`, def 162) |
-
-1. `Solstice Revelations` resolved on an otherwise empty stack, exiling top-of-library cards until hitting `It'll Quench Ya!` (`TargetRequirement::one(TargetSpec::spell())`).
-2. `resolution_cast_candidates` checked `can_cast_with` while `Solstice Revelations` was still on the stack (CR 608.2m), so `It'll Quench Ya!` saw `Solstice Revelations` as a legal target spell (CR 115.5 only forbids targeting itself) and `Decision::CastDuringResolution` offered `SelectCard(It'll Quench Ya!)`.
-3. At `fe83a6b068:managym/src/flow/decision.rs:1868-1873`, choosing `SelectCard` called `self.run_frame(suspended.frame)` **before** `self.begin_resolution_cast(...)`. That moved `Solstice Revelations` off the stack (`Stack -> Exile` in 1349 via Flashback; `Stack -> Graveyard` in 2273) and emitted `SpellResolved` first, leaving an empty stack when `begin_resolution_cast` entered `advance_target_selection` → `AgentError("no legal targets")`.
-4. **Already fixed on `main`:** Commits `662e9ce96c` (`cast_caller` saves `suspended` and runs `begin_cast` while the resolving spell stays on the stack) and `879aee0a37` (same CR 608.2g/m rule for resolving abilities) fixed the shared casting authority.
-5. **Missing on `main`:** No directed witness exercises `Solstice Revelations` (both ordinary and Flashback) free-casting `It'll Quench Ya!` onto an otherwise empty stack targeting the still-resolving `Solstice Revelations`, letting `Solstice Revelations` finish leaving the stack, and verifying `It'll Quench Ya!` then fizzles cleanly on resolution (CR 608.2b, 608.2g, 608.2m).
-
-## Audit findings & chosen mechanism
-
-Reshape the existing shared paths in `managym/src/flow/` instead of adding parallel selectors or card-specific branches. Every target read derives from `(frame.targets, slot.requirement, slot.legal, slot.division)` plus explicit LKI rules (CR 608.2b/h). Concept review (`.lf/scratch/concept-review.html`) cut the fixes no authored card reaches and replaced per-reader patches with single owners.
-
-1. **One slot accessor (`decision.rs`, callers in `resolution.rs`):**
-   - Add `EffectFrame::slots(&ObjectSelector) -> Option<impl Iterator<Item = ResolutionTarget>>`: the legal announced slots a target selector names (`Target(_)` first legal slot of the active clause, `Targets(_)` the active clause, `ClauseTarget(i)` clause `i`, `AllTargets` every legal slot); `None` for other selectors.
-   - Move every reader onto it: `select` (`4492-4514`), `resolve_affected` (`1934-1950`), `GameValueEnv::property` (`605-612`, reading `target_property` live or LKI per slot), `Effect::Counter` (`3298`, any selected `Target::StackAbility`), `excluded_objects` for `Except::Target` (`4725`, every present active slot), and the per-slot amount loops in `Effect::DealDamage` and `PutCounters` (`2061`). Presence and LKI stay at the call site.
-   - `Effect::DealDamage` over a target selector evaluates `effect_value_in(amount, frame, Some(slot), ...)` per slot, deleting the `TargetDivision`-only branch (`3161`). `EffectValue::TargetDivision` reads `self.slot` first.
-2. **Divided amounts (CR 601.2d / 602.2b):** Preserve the two authored representations. The compatibility experiment re-authored Biogenic Upgrade with `TargetRequirement.division` and `TargetDivision` and changed the catalog fingerprint. Both representations still retain the amounts in stack-slot order. See Shared mechanisms and Deferred findings.
-3. **One announcement frame (`targeting.rs:842-855`, `resolution.rs:5073`):**
-   - `announcement_division_total` and `target_clause_filter` build the same frame; only the first binds X. Extract one constructor `(controller, source, x)` used by both, and pass the announced X (`TargetContext.x`; the stacked object's X at copy, retarget and resolution). No authored requirement reads X in `max_mana_value` today, so one unit test over a constructed requirement is the whole witness.
-4. **CR 115.7d `PermanentTargeted` on retarget (`retarget.rs:360-374`):**
-   - `publish_targets` passes the new targets absent from the old slots to `emit_permanents_targeted`, which already dedupes; changing clause 1 onto a permanent clause 0 already targets emits nothing.
-5. **`PlayerSelector::TargetOwner` after departure:** No authored stack or graveyard target reaches this selector. See Deferred findings.
-6. **CR 608.2b dependent-target host illegality (`resolution.rs:1557-1561` — verified correct, lock with witnesses):**
-   - Keep `host_legal`; add the `Fiery Annihilation` (`AttachedToEarlier`) and `Witness the Future` (`OwnedByEarlier`) hexproof witnesses.
-7. **Catalog-wide target-provenance guard (`managym/cards/tests/cards/definitions.rs`):**
-   - Over all authored `PrintedCharacteristics` (cards, back faces, meld results, tokens):
-     - No `Effect::TargetClause` nested inside non-stack-boundary control flow (`If`, `ForPlayer`, `OptionalPayment`, `Repeat`, `RepeatWhile`, `ForEachTarget`, `SelectCards`, `TargetClause`, `Simultaneously`, `ChooseValue`, `OpponentChoosesRevealed`, `EachPlayerChooses`, `EachPlayerMay`).
-     - No triggered ability with target requirements uses `Effect::CounterUnlessPays` (its `frame.context` fallback is Ward's alone). This replaces the dropped `declined_targets` frame flag.
-     - Every `ObjectSelector::ClauseTarget(i)` and `PlayerSelector::TargetClause(i)` has `i < requirements.len()` and never appears inside `ForEachTarget`.
-     - Every `Effect::TargetCreaturesDealPowerDamageToLastTarget` has exactly 2 requirements, the second with `min == max == 1`. `split_last` stays: retained illegal slots keep the last slot the victim.
-     - Related requirement lists stay inside what the one-clause lookahead in `relations_admit` proves: at most one mandatory later clause carries a relation, and no clause with `min > 1` precedes a mandatory `DistinctFromEarlier` clause. The card that first breaks this brings the feasibility search with it.
-     - Multi-mode (`max > 1` / `up_to > 1`) spells and triggers never mix inferred targets across modes without `TargetClause`.
-     - No untargeted spell or ability (0 target requirements) references any `Target`-family selector, condition, or value.
-
-**Dropped by concept review (no authored card reaches them):** the `EffectFrame.declined_targets` flag, the clause-indexed rewrite of `TargetCreaturesDealPowerDamageToLastTarget`, and the `can_complete_mandatory_clauses` backtracking search.
+---
 
 ## Source of truth & affected surfaces
 
-- **Canonical engine authority:**
-  - `managym/src/flow/targeting.rs` (clause availability, candidate filtering, multi-clause relation feasibility, division announcement).
-  - `managym/src/flow/retarget.rs` (stack copies, retarget completion, `PermanentTargeted` publication).
-  - `managym/src/flow/resolution.rs` (`EffectFrame::for_stack`, `resolution_targets`, `GameValueEnv`, `players_for_selector`, `select`, `excluded_objects`, `execute_frame_effect`, `target_clause_filter`).
-  - `managym/src/flow/decision.rs` (`EffectFrame::slots`, `ResolutionTarget`).
-- **Consumers & tests:**
-  - `managym/src/flow/target_authority_tests.rs` & `managym/src/flow/resolution_tests.rs` (unit/rules provenance witnesses).
-  - `managym/cards/tests/cards/tla.rs`, `fdn.rs`, `vow.rs` (card-level MTG-259 and CR 608.2b witnesses).
-  - `managym/cards/tests/cards/definitions.rs` (catalog-wide static provenance guard + negative tests).
-  - `managym/_managym.cpython-313-darwin.so` (atomically rebuilt Python extension).
-- **Absent / error states:**
-  - Declined or all-illegal active clause → `active_targets()` empty, `primary_target()` `None`, all `Target`-family selectors/conditions/values produce empty / `false` / `0` (never fall back to `source`, `context`, or another clause).
-  - Resolving `CastDuringResolution` keeps the resolving spell/ability on the stack until `begin_cast` finishes placing the cast spell, so counterspells targeting the resolving spell succeed at cast time and fizzle cleanly at resolution.
-- **Docs updated (`write-docs`):**
-  - `docs/engine.md` (`## Cards as programs`, `### Targets`, `## Resolution contracts`)
-  - `managym/README.md` (`## Architecture` targeting & divided-clause notes)
-  - Both docs describe the retained spell-level division for Biogenic Upgrade and the clause-level representation for divided targeting.
-- **Unchanged surfaces:**
-  - Academy narration (`managym/src/flow/presentation_lines.rs`, `academy/ui`) — owned by MTG-444.
-  - `tests/public_api.json`, authored catalog tokens and content, the pinned TLA pilot, frozen `experiments/data/mtg213/gpu-v10-20261105/` artifacts, and `managym/perf/baseline.json`.
+### 1. Trigger program shape (`managym/state/src/ability.rs`)
+- **`TriggerProgram`** (canonical program of every triggered ability):
+  ```rust
+  #[derive(Clone, Debug, PartialEq, Eq, serde::Serialize)]
+  pub enum TriggerProgram {
+      Effects(Vec<Effect>),
+      Modes(Modes),
+  }
+  ```
+- **`Ability::Triggered`**: `{ condition: TriggerCondition, #[serde(skip_serializing_if = "Option::is_none")] intervening_if: Option<Condition>, #[serde(rename = "effects")] program: TriggerProgram }`. Mode selection is type-excluded from `Effect`.
+- **Serialized shape keeps its spelling.** The token writer (`managym/src/cards/tokens.rs`) emits a token per field and per variant and rejects maps, so a derived `TriggerProgram` under a `program` key would add `program`, `TriggerProgram::Effects` and `/TriggerProgram::Effects` to every triggered ability in the catalog. Instead:
+  - every field holding a `TriggerProgram` serializes under its existing key (`effects`);
+  - `TriggerProgram` implements `Serialize` by hand: `Effects(v)` is the bare sequence, `Modes(m)` is `serialize_newtype_variant("TriggerProgram", 1, "Modes", m)`;
+  - `TriggerRuleBody` with `intervening_if: None` and an `Effects` program serializes as the bare sequence (today's projected stream); any other body serializes as the struct.
+  - Result to verify: the token stream of every non-modal triggered ability, and of every projected trigger without an intervening condition, is byte-identical to `origin/main`.
+- **Delayed & reflexive producers**: `Effect::CreateDelayedTrigger { ..., program: TriggerProgram }`, `Effect::WhenYouDo { x, program: TriggerProgram }`, and `DelayedEffects` (wrapping `TriggerRuleBody` + its `ProgramProjection`) adopt `TriggerProgram`. `TriggerRule<'a>` borrows `program: &'a TriggerProgram` (replacing `effects: &'a [Effect]`), so `modes()` matches the variant.
+- **Unified projected & catalog shape (`TriggerRuleBody`)**:
+  ```rust
+  #[derive(Clone, Debug, PartialEq, Eq, serde::Serialize)]
+  pub struct TriggerRuleBody {
+      #[serde(skip_serializing_if = "Option::is_none")]
+      pub intervening_if: Option<Condition>,
+      pub program: TriggerProgram,
+  }
+  ```
+  - **One type, not a look-alike**: `InlineTrigger.body` (§2), `DelayedEffects`, `ProgramProjection::of_trigger` and Scene trigger nodes all hold this struct. `Ability::Triggered` keeps its own fields because nesting the body would need serde flatten, which the token writer rejects.
+  - **Evaluation**: `TriggerRuleBody` keeps `intervening_if` beside `program: TriggerProgram` with the exact same field and variant names as `Ability::Triggered` in catalog observations. Using it for `TriggerRule::shown(chosen_modes)`, `ProgramProjection::of_trigger`, `DelayedEffects`, and `Scene` trigger nodes removes the synthetic `Effect::If { condition, then, otherwise: [] }` wrapper previously invented for projected triggers, and lets unchosen modal triggers project cleanly without `Effect::TriggerModes`.
+  - Non-trigger programs (multi-mode spells, activated abilities, and already-resolving `EffectFrame.program` where `intervening_if` and modes have already settled per CR 603.4 / 700.2b) stay `Vec<Effect>` / `&[Effect]` via `ProgramProjection::of`.
+- **Token vocabulary & renames**:
+  - `managym/src/cards/token_renames.rs`: map `(Variant, "Effect::TriggerModes", Some("TriggerProgram::Modes"))` and `(Structure, "/Effect::TriggerModes", Some("/TriggerProgram::Modes"))`. `Field("effects")` remains live on `Effect::TargetClause`, `Effect::ForPlayer`, `Effect::If`, `ActivatedAbilityDefinition`, and `SpellProgram`.
+  - `managym/src/agent/record_vocabulary.rs`: register `TriggerRuleBody` (both `Effects` and `Modes` with `intervening_if: Some(...)`) so the struct-shaped projections (intervening condition or unchosen modes) pass the debug vocabulary guard (`TokenWriter::into_rules_tokens`).
+  - `managym/cards/tests/cards/observability.rs` & `definitions.rs`: remove `Effect::TriggerModes` witness, add `TriggerProgram` observability checks, and classify `("Modes", "up_to")` as `Needs::default()` (the serialized key stays `effects`, already classified).
+
+### 2. Trigger identity & event provenance
+- **Carriers** (source object and controller stay on the permanent/spell—e.g. Koh):
+  - `EffectiveTrigger` (`state/src/ability.rs`): add `#[serde(skip)] pub inherited_from: Option<CardDefId>`. Populated with `Some(donor_def)` in `layers.rs::Operation::Inherit`; `None` on printed/static/continuous grants.
+  - `TriggerEvent` (`state/src/ability.rs`): `enum TriggerEvent { Condition(TriggerCondition), Delayed, Reflexive }` (CR 603.1, 603.7, 603.12). Every producer knows which it is; there is no unknown.
+  - `TriggerRuleEvent<'a>`: `Condition(&'a TriggerCondition) | Delayed | Reflexive`, the borrowed view (`TriggerRule.event`, no longer an `Option`).
+  - `InlineTrigger { event: TriggerEvent, body: TriggerRuleBody }`: the whole rule of an occurrence that is not a slot on its source's face.
+  - `PendingTrigger` (`src/flow/trigger.rs`) & `TriggeredAbilityOnStack` (`state/src/stack_object.rs`):
+    - `ability_index`: `grant.ability_index` (fixing `triggers.rs:1256`, which hardcoded `0`).
+    - `#[serde(skip_serializing_if = "Option::is_none")] pub inherited_from: Option<CardDefId>`
+    - `#[serde(skip_serializing_if = "Option::is_none")] pub inline: Option<Box<InlineTrigger>>`, replacing `inline_effects` and `intervening_if`. `None` means "slot `ability_index` on the source's face", and nothing else.
+    - `acquired` and `program: bool` stay: linked-exile pairing reads `acquired`, and `Operation::CatalogTrigger` grants are catalog-joined (`program: false`) with no donor, so `program` is not derivable from `inherited_from`.
+    - `#[serde(skip_serializing_if = "Option::is_none")] pub departed_spell: Option<Arc<CopiableSpell>>`
+  - **Copies** (`retarget.rs::prepare_copy`): cloning `TriggeredAbilityOnStack` preserves `inherited_from`, `ability_index`, `inline`, `acquired`, and `departed_spell` automatically.
+  - **Suspended resolution** (`EffectFrame` in `src/flow/decision.rs`): receives `inherited_from: triggered.inherited_from` and the occurrence's `AbilityKey` (below). `ability_face` keeps its one meaning, the face of the source, and is never the donor definition. The frame holds no `departed_spell` (§3).
+- **Producers**:
+  - `check_triggers_for_event` & `check_state_triggers`: `TriggerAbility::Granted(slot)` constructs `PendingTrigger::new(id, controller, identity, grant.ability_index).with_grant(grant)`, copying `inherited_from`, `acquired`, `program`, and `inline: Some(Box::new(InlineTrigger { event: TriggerEvent::Condition(condition), body }))` built from the grant's `Ability` in one move.
+  - `cast_triggers` (`YouCastThis`, e.g. Cityscape Leveler): enqueue a printed `PendingTrigger::new(id, caster, source, ability_index)` (checking `intervening_if` if present) instead of `enqueue_inline_trigger`.
+  - `cast_triggers` (replicate, CR 702.56a): `event: TriggerEvent::Condition(TriggerCondition::YouCastThis)`, `program = true`.
+  - `cast_triggers` (mana-spend copy trigger) & `fire_delayed_trigger`: `event: TriggerEvent::Delayed`, `program = true`.
+  - Reflexive triggers (`Effect::WhenYouDo`, `PreventedCounterRemoval`, `ReflexiveTrigger` from `ExileIfWouldDie`): `event: TriggerEvent::Reflexive`, `program = true`. `enqueue_inline_trigger` takes the `InlineTrigger`, so no producer can omit the event.
+- **Reader audit (which identity each consumer needs)**:
+  - **Catalog joins** (`pending_trigger_program`, `stacked_trigger_program`, `catalog_join_misses`):
+    - Printed (`inline.is_none()`): join `(source_definition_id, ability_index)` against `source_face`; project `TriggerRuleBody` if catalog differs or modal `chosen_modes.len() != 1`.
+    - Inherited (`inherited_from == Some(donor)` and `!trigger.program`): join `(donor, ability_index)` against `default_content_pack().definition(donor)`; project `TriggerRuleBody` if catalog differs or modal `chosen_modes.len() != 1`.
+    - Non-catalog inline (`trigger.program == true`): always project `TriggerRuleBody`.
+    - `ContinuationFrame` (`continuation.rs`): set `frame.inherited_from` on `WAITING_TRIGGER`, `PLACING_TRIGGER`, `TRIGGERED_ABILITY`, and `RESOLUTION` frames from the trigger/frame's own `inherited_from` (never from `source_lki.inherited_from`, preventing leakage onto Koh's printed triggers).
+  - **Per-turn ability key** (`turn.rs`, `resolution.rs`, `decision.rs`, `payment.rs`, `observation.rs`, `hash.rs`, `interchangeable.rs`):
+    - One ability is its set plus its slot. Reuse the existing `AbilitySet { Printed(CardDefId) | Acquired(GrantKey) }` (CR 607.1, 607.5; already on `LinkedAbilitySource`): `AbilityKey { source: ObjectId, set: AbilitySet, index: usize }` (deriving `Ord`, fields in that order) replaces `OnceEachTurnKey` in **both** `ability_triggers_this_turn` and `ability_resolutions_this_turn`. No `TriggerResolutionKey`.
+    - `TriggeredAbilityOnStack::ability_key() -> Option<AbilityKey>`: `Printed(source_definition_id)` + `ability_index` when `inline.is_none()`; `Acquired(grant)` + `ability_index` when `inline` has `TriggerEvent::Condition` and `acquired.is_some()`; `None` for delayed and reflexive triggers and for unacquired inline programs. A reflexive trigger still copies `frame.acquired` for linked exile but never its parent's key.
+    - `EffectFrame` carries that `Option<AbilityKey>` (or derives it by the same function). The resolution count increments it; `Effect::MayOnceEachTurn` and `CastDuringResolution.spends` spend it. Today an inherited `MayOnceEachTurn` reads `frame.ability?` as `None` and silently offers nothing.
+    - `PermanentData.ability_resolutions` ranges over the permanent's `Printed(face)` keys; `StackObjectData.ability_resolutions` looks up `a.ability_key()` and is 0 without one (a delayed trigger no longer reports its source's slot-0 count).
+    - `CanonicalTurn` (`hash.rs`) keeps printed entries of both maps in their existing fields and format, and writes acquired entries to `#[serde(skip_serializing_if = "Vec::is_empty")]` `acquired_ability_triggers` / `acquired_ability_resolutions`.
+    - `used_trigger_grants` (the acquired half of once-each-turn *firing*) folds into the same map: Review target 1.
+  - **`trigger_damage`** (`continuation.rs`): change signature to `trigger_damage(event: TriggerRuleEvent<'_>, amount: i32) -> i32`, reading `TriggerRule.event` on both pending and stacked triggers—never consulting the source face.
+  - **`copiable_ability`** (`resolution.rs:1399`): build `CopyException::GrantTriggered` from the trigger's own rule + `TriggerCondition` (rather than indexing `stacked_trigger_face(&triggered).abilities[index]`, which reads Koh's face for an inherited trigger).
+  - **Descriptions** (`ability_description.rs`): `TriggerRuleEvent::Condition(c)` formats `"{name} — {event}{intervening}: {program}"`; `TriggerRuleEvent::Delayed` formats `"{name} — delayed ability{intervening}: {program}"`; `TriggerRuleEvent::Reflexive` uses neutral effect wording (`"{name} — {program}"` or `"{name} — if {cond}: {program}"`, never `"delayed ability"`).
+  - **Scene** (`scene/choices.rs`, `scene/instructions.rs`, `scene/mod.rs`, `scene/delayed.rs`): `Instructions::trigger(&TriggerProgram, &[usize])` replaces matching `Effect::TriggerModes`; trigger nodes project `TriggerRuleBody` tokens while keeping the source edge on Koh.
+  - **Coverage** (`ability_coverage.rs`): unchanged for acquired triggers (`coverage_grant`), and cast triggers now automatically count under `printed_trigger_key(source_definition_id, ability_index)`.
+  - **Absent / error states**: `TriggerRuleEvent::Reflexive` and `Delayed` contribute `trigger_damage = 0`. A trigger with `inherited_from: None` and `inline: Some(_)` never guesses a catalog slot on the source face. `Effect::TriggerModes` cannot exist, so no runtime panic/recovery path is needed (worker panic policy remains in MTG-413).
+
+### 3. Departed spell copy data ownership (MTG-683 follow-up)
+- **Write point** (`src/flow/zones.rs` when `StackObject::Spell(spell)` leaves the stack): lazily build one `Arc<CopiableSpell>` (with `spent: spell.spent.without_mana()` and `values: self.copiable_values(spell.object)`) only if at least one waiting (`unplaced_triggers_mut`) or stacked (`stacked_triggers_mut`) trigger (a resolving ability is still in `stack_objects` until `FrameCompletion::Ability` removes it) has `context == Some(Target::StackSpell(spell.object))`, and store `Arc::clone` in `trigger.departed_spell`.
+- **Readers**:
+  - `retarget.rs` (`prepare_copy`, `choose_copy_targets`, `publish_spell_copies`, `legal_spell_copy_targets`): accept `departed: Option<&CopiableSpell>` read from the resolving `TriggeredAbilityOnStack`, found through the frame's `FrameCompletion::Ability(id)` (also in `Decision::OrderSpellCopies`). One owner while the frame runs; no frame field and no fallback.
+  - `effect_execution.rs`: `spell_lki` projects ordinary `SpellLki` history (`definition_id`, `mana_value`, `colors`, `spent`, `profile`); a sibling `copiable_spell(&CopiableSpell)` helper projects `X`, `last known kicker`, modes, division, target clauses, and targets from `PendingTrigger.departed_spell` and `TriggeredAbilityOnStack.departed_spell` (a resolution frame's view reads its stack object).
+  - `interchangeable.rs`: walk `departed_spell` inside `walk_pending_trigger` and `walk_triggered_ability` instead of scanning `spell_lki`.
+- **`departed_spell` travels with `context`**: placement (waiting → stacked) and ability copies move both; a reflexive trigger that takes its parent's `context` (`Effect::WhenYouDo`) takes the parent's `departed_spell` too, since no later zone change will write it.
+- **Ordinary spell history**: `SpellLki` retains `object`, `definition_id`, `controller`, `profile`, `mana_value`, `spent`, and `colors` unchanged.
+
+---
 
 ## Boundaries & security
 
-- **Performance & inline size:** `EffectFrame::slots` iterates the frame's own slots without an intermediate allocation.
-- **Memory & test limits:** All validation runs locally on small constructed fixtures well under CI's 5-minute nextest limit and laptop RAM budget (`CARGO_BUILD_JOBS=2 --test-threads 2`). No artificial load, random-game search, or paid compute.
-- **Security:** `lf security-review` is **not** needed — offline deterministic rules engine changes with no auth, secrets, network I/O, or untrusted input surfaces.
+- **Inline footprint ceilings** (`managym/src/flow/game.rs:1410`): `Object <= 40`, `Permanent <= 168`, `GameState <= 4096`, `TrackedState <= 4136`, `Game <= 5248`, `DerivedCache <= 112`. All new fields live on heap-backed `Vec` elements (`PendingTrigger`, `TriggeredAbilityOnStack`; `inline` is one 8-byte box replacing a 24-byte `Vec` and an 8-byte box) or `Option<Box<SuspendedDecision>>` (`EffectFrame`), and `SpellLki` shrinks by 8 bytes, so inline `GameState`/`Game` size does not grow.
+- **Clone / hot-path budget**: `departed_spell` is `Option<Arc<CopiableSpell>>` (zero allocation unless a trigger actually references a departing spell; `Arc::clone` on forks/copies). `inline` on `PendingTrigger` / `TriggeredAbilityOnStack` is `None` for every printed trigger. Removing `trigger_names_spell` and the `remove_stack_ability` / `exile_stack` release scans eliminates linear scans on every trigger removal and stack exile.
+- **Canonical state & Engine Budget**: replacing `inline_effects` / `intervening_if` with `inline`, storing `TriggerRuleBody` in `DelayedEffects`, and moving `CopiableSpell` onto triggers will change canonical state digests on traces that snapshot waiting/stacked inline triggers or departed spell copies; verify all frozen semantic replay digests and record Engine Budget updates with explicit reasons if digests move. The pinned v11 pilot is expected to pass unchanged (§1 serialized shape); see Review targets.
+- **Security**: pure deterministic rules-engine and observation refactor—no auth, secrets, outbound network, or untrusted external inputs. `lf security-review` is not needed.
+
+---
 
 ## What goes
 
-- The per-reader selector matches in `select`, `resolve_affected`, `property`, `Counter` and `excluded_objects`, and the `TargetDivision`-only branch in `Effect::DealDamage`: all read `EffectFrame::slots`.
-- The second announcement-frame construction in `target_clause_filter`.
-- **Exclusions:** No Academy narration edits (MTG-444), catalog token changes, or edits to frozen MTG-213/MTG-259 evidence files or deck admission rules.
+Deleted in this change:
+- `Effect::TriggerModes(Modes)` (`managym/state/src/ability.rs`) and its `unreachable!("trigger modes are chosen at placement")` arm in `managym/src/flow/resolution.rs`.
+- `Effect::contains_trigger_modes` (`managym/state/src/ability.rs`) and the `debug_assert!` calling it in `managym/src/flow/triggers.rs`.
+- `TriggerModes` branches in `managym/src/scene/instructions.rs`, `managym/src/agent/ability_description.rs`, `managym/src/agent/heuristic/knowledge.rs`, `managym/cards/tests/cards/observability.rs`, `managym/cards/tests/cards/definitions.rs`, and the `TriggerModes`-placement JSON lint in `managym/tests/rules/cr_603_triggers.rs` (the `TargetClause` lint stays).
+- `OnceEachTurnKey` (`managym/src/flow/turn.rs`), `inline_effects` and the carriers' `intervening_if` (both now inside `inline`).
+- `granted_event` (`managym/src/flow/triggers.rs`) and `ObjectLki::granted_trigger` (`managym/state/src/game_object.rs`).
+- `SpellLki.copiable` (`managym/state/src/stack_object.rs`), `GameState::trigger_names_spell` (`managym/src/flow/triggers.rs`), the capture branch in `managym/src/flow/zones.rs`, the release scan in `remove_stack_ability` (`managym/src/flow/zones.rs`), the release loop in `exile_stack` (`managym/src/flow/resolution.rs`), and the `spell_lki` copiable scan in `managym/src/flow/interchangeable.rs`.
+
+Explicitly excluded:
+- Worker panic recovery policy (tracked separately by MTG-413).
+- Public Python API changes (`manabot` published modules and `managym/__init__.pyi` stay unchanged).
+- `ObjectLki.inherited_from` (retained for departed-permanent LKI inspection in `effect_execution.rs`).
+
+---
 
 ## Passes
 
-- **Pass 1 — `bec48765f8` (started at `b58bd818a4`):** Landed shared slot reads, announced X, exact retarget events and the ordinary, Flashback and exile MTG-259 witnesses. Debug nextest passed 54 target-authority tests (58.37s build / 0.963s tests), four Solstice card tests (43.83s / 0.064s, including the non-test engine layout assertions at build), and four counter/LKI resolution tests (0.03s / 0.025s). Formatting and diff checks passed. The original-scope verifier preview selected all 17 card roots plus Rust and Python suites, so broad verification stays with CI.
+### Pass 1 — Built in `d008559b56` and `7c1f53f029`: `TriggerProgram` and `TriggerRuleBody` own modal placement and projected rules. Event kinds now travel inline. Pass 2 adds donor, slot, count and cast identity.
 
-- **Pass 2 — `a5d1928c68` (started at `b96f30f79d`):** Added the catalog guard and its negative fixtures, and witnessed legal-slot countering, `Except::Target`, LKI, divided counters and both linked-host hexproof cases. Ten directed debug tests passed (43.30s build / 0.165s tests), and the two guard tests passed after extending coverage to granted and replacement-triggered abilities (1.71s / 0.019s). The candidate Biogenic Upgrade re-authoring passed the pinned pilot and API checks but changed catalog identity, so the re-authoring was reverted. The verifier preview at the original base again selected all 17 card roots, rules, conformance and Python checks. No passing verifier receipt was produced. Full suites and Engine Budget are deferred to CI.
+### Pass 2 — Built in `bc10bd0bbb` and `2aa116568b`: donor/slot identity, per-grant counts, and printed cast triggers. Pass 3 moves departed spell copy data without changing this trigger identity.
 
-- **Pass 3 — verified `a5d1928c68`:** Atomically rebuilt the retained catalog's dev extension (8.64s build). Twenty-five directed debug tests passed (7.74s build / 0.222s tests), including the complete definitions module, all Solstice witnesses, and cold restore for Rolling Thunder and Gandalf divisions. The public API check passed (2.06s), and 76 pinned-pilot, API contract, package boundary, Academy stack-target and replay tests passed (17.03s). Formatting and diff checks passed.
+### Pass 3 — Built in `66cb1564eb`: waiting and stacked triggers share the final copy choices, and resolving frames read their stack entry. The diff verifier passed. Pass 4 audits the budget and frozen digests.
 
-- **Pass 4 — `16e4444c65` (started at `a2b59edd3d`):** Kept singular property reads on the active clause unless the recipient belongs to it. Both new witnesses reproduced 2 instead of 4 before the fix (56.98s). Four directed engine tests passed (41.31s), including 4 damage and 4 counters across clauses, 4 and 2 per recipient within one clause, and unchanged division/share reads. Both Biogenic Upgrade tests passed (42.42s). The rebuilt dev extension (50.93s) returned the same content digest. Formatting and diff checks passed. The original-base verifier preview selected all 17 card roots plus rules, conformance, vector and Python checks. No full verifier receipt was produced. Those suites and Engine Budget stay with CI.
+### Pass 4 — Built in `c4475bb27a`: refreshed active semantic and Academy replay witnesses, with unchanged command counts and outcomes. The pinned v11 pilot and published API stayed unchanged. Both Engine Budget examples compile. Paired timings and digests remain a PR CI check.
 
-- **Compress pass (started at `daae1947cc`).** The catalog audit borrows each placed program. Counter resolution handles ability slots in an explicit loop. The three Solstice Revelations witnesses run through the TLA card fixture, including an ordinary cast action from exile with an exact play grant. The card crate check passed. All 82 focused debug tests passed in one nextest build (55.51s build, 0.692s tests).
+### Pass 5 — Built in `ae017a5c6f` and `1c6a280e81`: once-each-turn firing and optional resolution spend share one `AbilityKey` tally. Coverage uses `CoverageKey`. No replay or pilot receipt needed a refresh.
 
-- **Publication review — `635d532889`:** Synced cleanly with `7ecaa35f17`, clarified the docs, and tightened the catalog guard. A counter tax now requires one mandatory stack target, and a fight victim must still be mandatory after kicker or X. The new mixed stack-or-permanent case failed before the guard fix. The original-base diff verifier passed all 17 card roots (2,610 tests), 370 rules tests, three conformance catalog tests, 40 vector unit tests, and 235 Python tests against its rebuilt dev extension. All 796 engine unit tests and 76 additional pinned-pilot, API contract, package, Academy target, and replay tests passed. The public API snapshot, catalog content digest, and complete catalog token output match the base. Engine Budget remains with CI.
+---
 
-## Shared mechanisms
+## Review targets
 
-**Announced divisions (CR 601.2d, 602.2b).** Forge attaches `DividedAsYouChoose` to Biogenic Upgrade's counter-placement instruction, copies the allocations by corresponding target, then doubles counters in a subability. XMage uses `TargetCreaturePermanentAmount(3)` and pairs `DistributeCountersEffect` with a second effect that reads each creature's current count. Both separate the announced amount from the resolution-time count. Managym keeps each amount with its announced slot, including on a copy with changed targets. `rna::biogenic_upgrade_announces_shares_and_loses_only_an_illegal_targets_share` also checks already-present counters, and `rna::biogenic_upgrade_copy_keeps_the_division_when_retargeted` checks unequal amounts after retargeting. [Forge card](https://raw.githubusercontent.com/Card-Forge/forge/master/forge-gui/res/cardsfolder/b/biogenic_upgrade.txt), [Forge copy projection](https://github.com/Card-Forge/forge/blob/master/forge-ai/src/main/java/forge/ai/simulation/SpellAbilityChoiceCopier.java), [XMage card](https://raw.githubusercontent.com/magefree/mage/master/Mage.Sets/src/mage/cards/b/BiogenicUpgrade.java).
+None open. The second built review (`5782535514`) confirmed both targets
+from the review of `fde094b1c2`: `ability_triggers_this_turn` is the only
+store for once-each-turn uses, and `AbilityKey` names one type
+(`CoverageKey` is the catalog one). Phase, Forge and XMage each keep one
+per-turn store for printed and gained triggers.
 
 ## Deferred findings
 
-- **Biogenic Upgrade catalog migration:** Changing only `rna.biogenic_upgrade` to clause division reduced its definition token row from 43 to 41 and changed `content_digest` from `bd2b23f54d4c4712db37860247ada4679e9f514704e1637347b3ee08f6236d85` to `690e772c3da23ca8a5e770866d5bff1460175727a8045297d658040b22f57ab0` across atomically installed dev wheels. The pinned TLA pilot and public API check passed on the candidate, so neither alone is a catalog-identity gate. The Engine Budget benchmark was not run locally. Restored `rna.rs` and its original catalog program, and did not remove the spell-level share path. Revisit when a catalog refresh can explicitly handle the persisted vocabulary and replay identities.
-- **Stack or graveyard `TargetOwner`:** The sole authored use is *Clash of Elements* (`cards/src/fra.rs`). `OwnerPutsIntoLibrary` targets only a permanent, moves it to the library, then applies the two damage via `TargetOwner` only if the top placement happened. The permanent branch already uses `with_permanent_or_lki`, so no owner is lost on that path. Leave stack and graveyard ownership behavior alone until a card reaches it.
+- The wire key `inline_effects` still names the carried rule (`inline`) on waiting and stacked triggers. Renaming it clashes with "serialized keys keep their spelling" and needs a person; a few lines plus a digest re-record.
+- `program: bool`, `inherited_from` and `acquired` beside `inline` encode four provenance kinds as field combinations. An enum is a separate outcome; `acquired` is read by linked exile and the canonical frame spells each field.
+- A continuous-effect program trigger (`program: true`) shows its event in the text description but not in learning tokens. Projecting `InlineTrigger.event` there adds tokens to existing checkpoints: separate outcome, needs a pilot decision.
+- `TriggerEvent::Delayed` could carry its `DelayedTriggerEvent` for wording ("at the beginning of the next end step"). Outside the brief.
+- A granted trigger with no grant key gets a printed firing key from `TriggerAbility::key` but no key from `TriggeredAbilityOnStack::ability_key`, so a `MayOnceEachTurn` option on it would be offered nothing. No Layer 6 producer or card reaches it; speculative.
+- Engine Budget paired timings and digest parity are a PR CI check; `managym/perf/baseline.json` is unchanged.
+
+## Docs
+
+Updated in place ahead of implementation:
+- `docs/engine.md` (`TriggerProgram` authoring example and token serialization, `AbilityKey` per-turn count identity in Replay, departed-spell copy ownership on triggers, and triggered ability identity/provenance/descriptions)
+- `managym/README.md` (`TriggerProgram`, `TriggerRuleBody`, inherited provenance, `TriggerEvent` wording, and `AbilityKey` per-turn counts under Architecture)
+- `docs/observation-and-model.md` (`ContinuationFrame.inherited_from`, `trigger_damage`, `Permanent` vs `StackObject` `ability_resolutions`, and `TriggerRuleBody` vs resolving `RESOLUTION` frames)
+- `managym/cards/AGENTS.md` (`TriggerProgram` authoring on `Ability::Triggered`, `Effect::CreateDelayedTrigger`, and `Effect::WhenYouDo`)

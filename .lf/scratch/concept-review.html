@@ -3,7 +3,7 @@
 <head>
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
-<title>MTG-601 concept review: which announced slot does an instruction read?</title>
+<title>MTG-625 concept review: the built trigger occurrence, with one count in one place</title>
 <style>
 /* Default review page theme tokens (light and dark).
  * Override per repository in `.lf/theme.css` (CSS custom properties only). */
@@ -848,227 +848,209 @@ button.lf-btn-quiet[aria-pressed="true"] {
 </head>
 <body>
 <main class="lf-page">
-<h1>MTG-601 concept review: which announced slot does an instruction read?</h1>
+<h1>MTG-625 concept review: the built trigger occurrence, with one count in one place</h1>
 
-<p><strong>Area:</strong> managym's target lifecycle in <code>managym/src/flow/</code> (announcement in
-<code>targeting.rs</code>, copy and retarget in <code>retarget.rs</code>, resolution in <code>resolution.rs</code>) as
-every game runner uses it: training streams, the TLA pilot whose two retained <code>no legal targets</code> failures
-started this Task, and Academy sessions. <strong>Stage:</strong> built review at <code>dae7f494a0</code>, after four
-implementation passes. <strong>Verdict:</strong> advance. The one review target from the previous pass is met:
-a singular target read inside a per-recipient amount stays on the active clause, and the recipient stands in only
-when it belongs to that clause. Nothing new reaches the review-target bar.</p>
+<p><strong>Area:</strong> managym's triggered-ability occurrence, from firing (<code>flow/triggers.rs</code>) through the
+waiting list, the stack (<code>state/src/stack_object.rs</code>), copies and the resolving frame
+(<code>flow/resolution.rs</code>), plus the surfaces that read it: learning tokens, the shared text description and
+the per-turn tallies. One engine build serves training, search forks and Academy, and a frozen champion checkpoint
+reads the tokens. <strong>Stage:</strong> second built review, of <code>5782535514</code> (implementation pass 5
+after the review of <code>fde094b1c2</code>).</p>
 
-<h2>Domain vs code concepts</h2>
-
-<table>
-<thead><tr><th>Domain (Comprehensive Rules)</th><th>Code at HEAD</th><th>Fit</th></tr></thead>
-<tbody>
-<tr><td>A chosen target, the "target" word it answers, and whether it is still legal (CR 608.2b)</td>
-<td><code>ResolutionTarget { target, requirement, legal, division, share }</code>, illegal slots retained</td>
-<td>Matches.</td></tr>
-<tr><td>"That target", "those targets", "the second target", "all targets"</td>
-<td><code>EffectFrame::slots(&amp;ObjectSelector)</code> over <code>legal_slots</code>; <code>select</code>,
-<code>resolve_affected</code>, <code>property</code>, <code>Counter</code>, <code>DealDamage</code>,
-<code>PutCounters</code> and <code>PlayerSelector::TargetClause</code> all call it</td>
-<td><strong>Matches now.</strong> Seven hand-written matches became one owner.</td></tr>
-<tr><td>"Its" amount, for each recipient of one instruction (a divided share, CR 601.2d)</td>
-<td><code>GameValueEnv.slot</code>: the recipient. <code>TargetDivision</code> and <code>TargetShare</code> read
-its allocation; <code>ObjectSelector::Target(_)</code> reads it only when
-<code>slot.requirement == frame.active_requirement</code></td>
-<td><strong>Matches now.</strong> "The recipient" and "the active clause's target" are separate facts that
-coincide inside one clause.</td></tr>
-<tr><td>An amount divided among targets at announcement (CR 601.2d, 602.2b)</td>
-<td>Two representations kept: spell-level share (Biogenic Upgrade) and clause-level division (three cards)</td>
-<td>Known split, deferred with evidence: re-authoring moved <code>content_digest</code>. Needs a catalog refresh
-a person approves.</td></tr>
-<tr><td>Values a requirement reads while targets are chosen (announced X, the source)</td>
-<td><code>EffectFrame::at_announcement(controller, source, x)</code>, used by division totals and
-<code>target_clause_filter</code></td>
-<td>Matches now.</td></tr>
-<tr><td>A permanent becomes the target of a spell when its targets change (CR 115.7d)</td>
-<td><code>publish_targets</code> passes permanents absent from the old slots to
-<code>emit_permanents_targeted</code></td>
-<td>Matches now.</td></tr>
-<tr><td>Ward counters the spell or ability that triggered it (CR 702.21a)</td>
-<td><code>CounterUnlessPays</code> falls back to <code>frame.context</code> when no targets exist; catalog guard
-forbids a targeted trigger using it</td>
-<td>Acceptable under the guard.</td></tr>
-<tr><td>A spell cast during resolution is cast while the resolving object is on the stack (CR 608.2g)</td>
-<td><code>cast_caller</code> on <code>main</code>; Solstice Revelations witnesses added for ordinary, Flashback
-and exile casts</td>
-<td>Matches; both MTG-259 seeds diagnosed to one root cause.</td></tr>
-</tbody>
-</table>
+<p><strong>Verdict: advance.</strong> The last review set two targets and pass 5 met both. An ability's per-turn
+use now has one store for printed and acquired abilities alike, and the workspace has one type named
+<code>AbilityKey</code>. Nothing new meets the bar for another pass. Five notes wait for ship-review; one of them
+(the <code>inline_effects</code> wire key) needs a person.</p>
 
 <h2>Review targets</h2>
 
-<p>The previous pass recorded one target with three checks. All hold at <code>16e4444c65</code>; the implement
-pass removed the section from <code>plan.md</code>.</p>
-
 <table>
-<thead><tr><th>Check</th><th>State</th><th>Evidence</th></tr></thead>
-<tbody>
-<tr><td>4-power clause 0 target, 2-power clause 1 recipient: <code>Target.power</code> reads 4</td><td>Met</td>
-<td><code>per_recipient_amount_keeps_cross_clause_property_and_recipient_shares</code>; the same loop pins
-<code>TargetShare</code> = 2 and <code>TargetDivision</code> = 3 on the recipient</td></tr>
-<tr><td>Resolved <code>DealDamage</code> and <code>PutCounters</code> over <code>ClauseTarget(1)</code> give
-4</td><td>Met</td><td><code>per_recipient_amount_on_resolved_damage_and_counters</code>, cross-clause arm:
-<code>[(0, 0), (4, 4)]</code></td></tr>
-<tr><td>Two <code>Targets(_)</code> slots of one clause each read their own power</td><td>Met</td>
-<td>same test, same-clause arm: <code>[(4, 4), (2, 2)]</code></td></tr>
-</tbody>
+  <thead><tr><th>Target</th><th>Status</th><th>Evidence on <code>HEAD</code></th></tr></thead>
+  <tbody>
+    <tr>
+      <td>1. Fold <code>used_trigger_grants</code> into <code>ability_triggers_this_turn</code></td>
+      <td>Met</td>
+      <td><code>UsedTriggerGrants</code>, <code>GrantClock</code> and <code>EffectiveTrigger::clock</code> have no
+        occurrence under <code>managym/</code>, <code>docs/</code>, <code>tests/</code> or <code>scripts/</code>.
+        <code>TriggerAbility::key</code> builds the key for both origins; the firing check and the spend each
+        make one call. <code>once_each_turn_used</code> reads one range. The canonical turn writes acquired uses
+        under <code>acquired_ability_triggers</code>. All 14 semantic replay hashes are unchanged (pass 5), so no
+        receipt was re-recorded.</td>
+    </tr>
+    <tr>
+      <td>2. One type named <code>AbilityKey</code></td>
+      <td>Met</td>
+      <td>The coverage type is <code>CoverageKey</code> (<code>flow/ability_coverage.rs:43</code>);
+        <code>state::ability::AbilityKey</code> is the only definition.</td>
+    </tr>
+    <tr>
+      <td>Earlier targets (stable non-modal tokens, one carried rule, one per-turn key, two owners of departed
+        spell data)</td>
+      <td>Still met</td>
+      <td>Pass 5 touched none of those types. Checkpoint binding and the pinned v11 pilot passed 22 tests in pass 5
+        with no re-record.</td>
+    </tr>
+  </tbody>
 </table>
 
-<p>Both tests and the LKI witness were rerun in this pass and pass. The plan records that both reproduced 2
-instead of 4 before the fix.</p>
+<p>Run in this review: the four directed tests for the fold
+(<code>granted_targeted_trigger_spends_on_firing_even_if_it_does_not_resolve</code>,
+<code>cr_613_two_recipients_of_one_static_grant_have_independent_turn_limits</code>,
+<code>cr_603_10a_two_departing_doublers_triple_but_once_each_turn_stays_once</code> and the carrier token test). All
+passed. The first two exercise the scenarios the last review cited: a limited grant spends on firing even when its
+intervening condition fails at resolution, and two recipients of one static grant hold separate uses that reset at
+the turn change. The full verifier run is recorded in <code>questions.md</code> (3,055 Rust and 276 Python
+tests).</p>
 
-<h2>Biggest mismatch, now closed: the recipient binding crossed clauses</h2>
+<h2>Domain concepts against code concepts</h2>
 
-<p>Passes 1–2 moved <code>DealDamage</code> and <code>PutCounters</code> onto per-slot amounts for
-<code>ClauseTarget(i)</code> and <code>AllTargets</code>, which let a recipient from another clause answer a
-singular <code>Target(_)</code> read: the victim's power for the biter's. No authored card reached it (every
-authored cross-clause damage or counter amount is fixed), so catalog identity did not move.</p>
+<table>
+  <thead><tr><th>Rules concept</th><th>Code on <code>HEAD</code></th><th>Match</th></tr></thead>
+  <tbody>
+    <tr>
+      <td>A triggered ability is an event, an optional intervening "if" and a program (CR 603.1, 603.4)</td>
+      <td><code>Ability::Triggered { condition, intervening_if, program: TriggerProgram }</code>;
+        <code>TriggerRuleBody</code> for projected and inline rules</td>
+      <td>Yes</td>
+    </tr>
+    <tr>
+      <td>Modes are chosen as the ability is put on the stack (CR 603.3c, 700.2b)</td>
+      <td><code>TriggerProgram::Modes</code>; the resolver takes <code>Vec&lt;Effect&gt;</code></td>
+      <td>Yes</td>
+    </tr>
+    <tr>
+      <td>An occurrence is one ability: printed, acquired (CR 607.5), delayed (CR 603.7) or reflexive (CR 603.12)</td>
+      <td><code>inline: None</code> for a printed slot; otherwise <code>InlineTrigger { event, body }</code>, with
+        <code>inherited_from</code>, <code>acquired</code> and <code>program</code> beside it</td>
+      <td>Yes. Three side fields remain (note 2)</td>
+    </tr>
+    <tr>
+      <td>"This ability" this turn: one ability of one object, in the set it was printed in or acquired with
+        (CR 607.1, 607.5)</td>
+      <td><code>AbilityKey { source, set, index }</code> keys firing limits, <code>MayOnceEachTurn</code> and
+        resolution counts, in <code>ability_triggers_this_turn</code> and
+        <code>ability_resolutions_this_turn</code></td>
+      <td>Yes (closed in pass 5)</td>
+    </tr>
+    <tr>
+      <td>A trigger that copies "that spell" uses the spell as it last existed on the stack (CR 608.2h)</td>
+      <td><code>departed_spell</code> on waiting and stacked triggers, written once in
+        <code>retain_departed_spell</code> and only when a trigger names the spell</td>
+      <td>Yes</td>
+    </tr>
+    <tr>
+      <td>Source and controller of an inherited trigger are the object that has it</td>
+      <td>Per-trigger <code>inherited_from</code>; continuation frames read it from the trigger, not the source's
+        last-known information</td>
+      <td>Yes</td>
+    </tr>
+  </tbody>
+</table>
+
+<h2>Biggest mismatch, now closed: one store for an ability's use this turn</h2>
+
+<p>The last review found an acquired ability's once-each-turn use in two stores, picked by which rule wrote it. Pass
+5 removed the second store. This is the shape that was recommended, as built:</p>
 
 <div class="lf-before-after">
   <div class="lf-before-after-pane">
     <div class="lf-before-after-label">Before</div>
 
-<p><strong><code>a5d1928c68</code>:</strong> <code>GameValueEnv.slot</code> meant "the recipient" for amounts and
-also "the target" for every singular property read.</p>
-<pre>if let (ObjectSelector::Target(_), Some(slot)) = (targets, self.slot) {
-    return Some(aggregate.properties(target(slot.target).into_iter()));
-}</pre>
+<p><strong><code>fde094b1c2</code></strong></p>
+<pre>// flow/turn.rs
+pub ability_triggers_this_turn: BTreeMap&lt;AbilityKey, u32&gt;,
+pub used_trigger_grants: UsedTriggerGrants,
+//   = Vec&lt;(ObjectId, GrantClock)&gt;</pre>
+<p>A firing limit on an acquired ability wrote the grant list; a resolution option wrote the map; the observation
+added the two.</p>
 
   </div>
   <div class="lf-before-after-pane">
     <div class="lf-before-after-label">After</div>
 
-<p><strong>HEAD:</strong> the recipient stands in for <code>Target(_)</code> only inside the active clause.</p>
-<div class="lf-codeblock" data-path="managym/src/flow/resolution.rs"><div class="lf-codeblock-header"><span class="lf-codeblock-path">managym/src/flow/resolution.rs:606-621</span></div><div class="lf-codeblock-scroll"><table class="lf-code-table"><tbody>
-<tr class="lf-code-row" data-line="606"><td class="lf-ln lf-ln-single">606</td><td>            | ObjectSelector::Targets(_)</td></tr>
-<tr class="lf-code-row" data-line="607"><td class="lf-ln lf-ln-single">607</td><td>            | ObjectSelector::ClauseTarget(_)</td></tr>
-<tr class="lf-code-row" data-line="608"><td class="lf-ln lf-ln-single">608</td><td>            | ObjectSelector::AllTargets) =&gt; {</td></tr>
-<tr class="lf-code-row" data-line="609"><td class="lf-ln lf-ln-single">609</td><td>                let frame = self.frame?;</td></tr>
-<tr class="lf-code-row" data-line="610"><td class="lf-ln lf-ln-single">610</td><td>                // A singular read can vary by recipient within the active clause.</td></tr>
-<tr class="lf-code-row" data-line="611"><td class="lf-ln lf-ln-single">611</td><td>                if let (ObjectSelector::Target(_), Some(slot)) = (</td></tr>
-<tr class="lf-code-row" data-line="612"><td class="lf-ln lf-ln-single">612</td><td>                    targets,</td></tr>
-<tr class="lf-code-row" data-line="613"><td class="lf-ln lf-ln-single">613</td><td>                    self.slot</td></tr>
-<tr class="lf-code-row" data-line="614"><td class="lf-ln lf-ln-single">614</td><td>                        .filter(|slot| slot.requirement == frame.active_requirement),</td></tr>
-<tr class="lf-code-row" data-line="615"><td class="lf-ln lf-ln-single">615</td><td>                ) {</td></tr>
-<tr class="lf-code-row" data-line="616"><td class="lf-ln lf-ln-single">616</td><td>                    return Some(aggregate.properties(target(slot.target).into_iter()));</td></tr>
-<tr class="lf-code-row" data-line="617"><td class="lf-ln lf-ln-single">617</td><td>                }</td></tr>
-<tr class="lf-code-row" data-line="618"><td class="lf-ln lf-ln-single">618</td><td>                Some(</td></tr>
-<tr class="lf-code-row" data-line="619"><td class="lf-ln lf-ln-single">619</td><td>                    aggregate</td></tr>
-<tr class="lf-code-row" data-line="620"><td class="lf-ln lf-ln-single">620</td><td>                        .properties(frame.slots(targets)?.filter_map(|slot| target(slot.target))),</td></tr>
-<tr class="lf-code-row" data-line="621"><td class="lf-ln lf-ln-single">621</td><td>                )</td></tr>
-</tbody></table></div></div>
+<p><strong><code>HEAD</code></strong></p>
+<pre>// flow/turn.rs
+pub ability_triggers_this_turn: BTreeMap&lt;AbilityKey, u32&gt;,</pre>
+<p>Every writer builds one key and calls <code>spend_once_each_turn</code>. Net 9 lines removed across 18 files,
+tests included.</p>
 
   </div>
 </div>
 
 
-<p><code>self.slot</code> has exactly this one property reader; the allocation readers are unchanged.
-<code>docs/engine.md</code> states the rule beside the target-selector fallbacks.</p>
+<div class="lf-codeblock" data-path="managym/src/flow/triggers.rs"><div class="lf-codeblock-header"><span class="lf-codeblock-path">managym/src/flow/triggers.rs:84-100</span></div><div class="lf-codeblock-scroll"><table class="lf-code-table"><tbody>
+<tr class="lf-code-row" data-line="84"><td class="lf-ln lf-ln-single">84</td><td>impl TriggerAbility {</td></tr>
+<tr class="lf-code-row" data-line="85"><td class="lf-ln lf-ln-single">85</td><td>    fn key(self, source: &amp;TriggerSourceSnapshot) -&gt; AbilityKey {</td></tr>
+<tr class="lf-code-row" data-line="86"><td class="lf-ln lf-ln-single">86</td><td>        match self {</td></tr>
+<tr class="lf-code-row" data-line="87"><td class="lf-ln lf-ln-single">87</td><td>            Self::Printed(index) =&gt; AbilityKey::printed(source.object, source.definition, index),</td></tr>
+<tr class="lf-code-row" data-line="88"><td class="lf-ln lf-ln-single">88</td><td>            Self::Granted(slot) =&gt; {</td></tr>
+<tr class="lf-code-row" data-line="89"><td class="lf-ln lf-ln-single">89</td><td>                let grant = &amp;source.granted_abilities()[slot];</td></tr>
+<tr class="lf-code-row" data-line="90"><td class="lf-ln lf-ln-single">90</td><td>                AbilityKey {</td></tr>
+<tr class="lf-code-row" data-line="91"><td class="lf-ln lf-ln-single">91</td><td>                    source: source.object,</td></tr>
+<tr class="lf-code-row" data-line="92"><td class="lf-ln lf-ln-single">92</td><td>                    set: grant</td></tr>
+<tr class="lf-code-row" data-line="93"><td class="lf-ln lf-ln-single">93</td><td>                        .acquired</td></tr>
+<tr class="lf-code-row" data-line="94"><td class="lf-ln lf-ln-single">94</td><td>                        .map_or(AbilitySet::Printed(source.definition), AbilitySet::Acquired),</td></tr>
+<tr class="lf-code-row" data-line="95"><td class="lf-ln lf-ln-single">95</td><td>                    index: grant.ability_index,</td></tr>
+<tr class="lf-code-row" data-line="96"><td class="lf-ln lf-ln-single">96</td><td>                }</td></tr>
+<tr class="lf-code-row" data-line="97"><td class="lf-ln lf-ln-single">97</td><td>            }</td></tr>
+<tr class="lf-code-row" data-line="98"><td class="lf-ln lf-ln-single">98</td><td>        }</td></tr>
+<tr class="lf-code-row" data-line="99"><td class="lf-ln lf-ln-single">99</td><td>    }</td></tr>
+<tr class="lf-code-row" data-line="100"><td class="lf-ln lf-ln-single">100</td><td>}</td></tr>
+</tbody></table></div></div>
+
+<p>One behavior changed and it is the better one. A limited grant without a grant key used to hit
+<code>expect("limited grant clock")</code>; it now falls back to the source's printed set, the same key its printed
+path uses.</p>
+
+<p><strong>Reference engines.</strong> XMage and Forge were read from source in the last review; both keep one
+per-turn store with no branch for gained abilities. Phase is now checked too: <code>GameState</code> holds one
+<code>triggers_fired_this_turn: HashSet&lt;TriggerDefinitionRef&gt;</code>, and granted triggers get indices past
+the printed ones so the same <code>(object, index)</code> key never collides
+(<code>crates/engine/src/game/triggers.rs</code>). All three agree with the fold. managym's key is finer than
+Phase's on one point the rules require: it names the acquiring effect (CR 607.5), so Koh switching to a new donor
+starts a fresh count.</p>
 
 <h2>Findings</h2>
 
-<div class="lf-decision" data-decision-id="f1">
-  <div class="lf-decision-head">
-    <span class="lf-decision-title">1. Counter runs a mutation inside an iterator adaptor</span>
-    <span class="lf-decision-rec">Recommended: Drop</span>
-  </div>
-  <div class="lf-decision-body">
-<p><em>Deferred to ship-review; a readability note.</em> <code>Effect::Counter</code> calls
-<code>self.counter_ability</code> from within <code>filter_map</code> while collecting spells. Behaviour is right
-(abilities leave first, spells batch after; both paths re-check stack presence). A plain loop would say it more
-honestly.</p>
-<div class="lf-codeblock" data-path="managym/src/flow/resolution.rs"><div class="lf-codeblock-header"><span class="lf-codeblock-path">managym/src/flow/resolution.rs:3283-3306</span></div><div class="lf-codeblock-scroll"><table class="lf-code-table"><tbody>
-<tr class="lf-hunk"><td colspan="4">@@ -3299,19 +3284,28 @@ impl Game {</td></tr>
-<tr class="lf-ctx lf-code-row" data-old-line="3299" data-line="3284"><td class="lf-ln lf-ln-old">3299</td><td class="lf-ln lf-ln-new">3284</td><td class="lf-sign"> </td><td>                self.reorder_library_cards(placed, *end, frame)</td></tr>
-<tr class="lf-ctx lf-code-row" data-old-line="3300" data-line="3285"><td class="lf-ln lf-ln-old">3300</td><td class="lf-ln lf-ln-new">3285</td><td class="lf-sign"> </td><td>            }</td></tr>
-<tr class="lf-ctx lf-code-row" data-old-line="3301" data-line="3286"><td class="lf-ln lf-ln-old">3301</td><td class="lf-ln lf-ln-new">3286</td><td class="lf-sign"> </td><td>            Effect::Counter { what, exile_if } =&gt; {</td></tr>
-<tr class="lf-del lf-code-row" data-old-line="3302"><td class="lf-ln lf-ln-old">3302</td><td class="lf-ln lf-ln-new"></td><td class="lf-sign">-</td><td>                if let (ObjectSelector::Target(_), Some(Target::StackAbility(ability))) =</td></tr>
-<tr class="lf-del lf-code-row" data-old-line="3303"><td class="lf-ln lf-ln-old">3303</td><td class="lf-ln lf-ln-new"></td><td class="lf-sign">-</td><td>                    (what, self.present_primary_target(frame))</td></tr>
-<tr class="lf-del lf-code-row" data-old-line="3304"><td class="lf-ln lf-ln-old">3304</td><td class="lf-ln lf-ln-new"></td><td class="lf-sign">-</td><td>                {</td></tr>
-<tr class="lf-del lf-code-row" data-old-line="3305"><td class="lf-ln lf-ln-old">3305</td><td class="lf-ln lf-ln-new"></td><td class="lf-sign">-</td><td>                    self.counter_ability(ability, frame.source());</td></tr>
-<tr class="lf-del lf-code-row" data-old-line="3306"><td class="lf-ln lf-ln-old">3306</td><td class="lf-ln lf-ln-new"></td><td class="lf-sign">-</td><td>                    return None;</td></tr>
-<tr class="lf-add lf-code-row" data-line="3287"><td class="lf-ln lf-ln-old"></td><td class="lf-ln lf-ln-new">3287</td><td class="lf-sign">+</td><td>                let by = frame.source();</td></tr>
-<tr class="lf-add lf-code-row" data-line="3288"><td class="lf-ln lf-ln-old"></td><td class="lf-ln lf-ln-new">3288</td><td class="lf-sign">+</td><td>                let spells = if let Some(slots) = frame.slots(what) {</td></tr>
-<tr class="lf-add lf-code-row" data-line="3289"><td class="lf-ln lf-ln-old"></td><td class="lf-ln lf-ln-new">3289</td><td class="lf-sign">+</td><td>                    slots</td></tr>
-<tr class="lf-add lf-code-row" data-line="3290"><td class="lf-ln lf-ln-old"></td><td class="lf-ln lf-ln-new">3290</td><td class="lf-sign">+</td><td>                        .filter_map(|slot| match slot.target {</td></tr>
-<tr class="lf-add lf-code-row" data-line="3291"><td class="lf-ln lf-ln-old"></td><td class="lf-ln lf-ln-new">3291</td><td class="lf-sign">+</td><td>                            Target::StackAbility(ability) =&gt; {</td></tr>
-<tr class="lf-add lf-code-row" data-line="3292"><td class="lf-ln lf-ln-old"></td><td class="lf-ln lf-ln-new">3292</td><td class="lf-sign">+</td><td>                                self.counter_ability(ability, by);</td></tr>
-<tr class="lf-add lf-code-row" data-line="3293"><td class="lf-ln lf-ln-old"></td><td class="lf-ln lf-ln-new">3293</td><td class="lf-sign">+</td><td>                                None</td></tr>
-<tr class="lf-add lf-code-row" data-line="3294"><td class="lf-ln lf-ln-old"></td><td class="lf-ln lf-ln-new">3294</td><td class="lf-sign">+</td><td>                            }</td></tr>
-<tr class="lf-add lf-code-row" data-line="3295"><td class="lf-ln lf-ln-old"></td><td class="lf-ln lf-ln-new">3295</td><td class="lf-sign">+</td><td>                            Target::StackSpell(object) =&gt; Some(object),</td></tr>
-<tr class="lf-add lf-code-row" data-line="3296"><td class="lf-ln lf-ln-old"></td><td class="lf-ln lf-ln-new">3296</td><td class="lf-sign">+</td><td>                            _ =&gt; None,</td></tr>
-<tr class="lf-add lf-code-row" data-line="3297"><td class="lf-ln lf-ln-old"></td><td class="lf-ln lf-ln-new">3297</td><td class="lf-sign">+</td><td>                        })</td></tr>
-<tr class="lf-add lf-code-row" data-line="3298"><td class="lf-ln lf-ln-old"></td><td class="lf-ln lf-ln-new">3298</td><td class="lf-sign">+</td><td>                        .collect()</td></tr>
-<tr class="lf-add lf-code-row" data-line="3299"><td class="lf-ln lf-ln-old"></td><td class="lf-ln lf-ln-new">3299</td><td class="lf-sign">+</td><td>                } else {</td></tr>
-<tr class="lf-add lf-code-row" data-line="3300"><td class="lf-ln lf-ln-old"></td><td class="lf-ln lf-ln-new">3300</td><td class="lf-sign">+</td><td>                    self.select(what, frame)</td></tr>
-<tr class="lf-add lf-code-row" data-line="3301"><td class="lf-ln lf-ln-old"></td><td class="lf-ln lf-ln-new">3301</td><td class="lf-sign">+</td><td>                };</td></tr>
-<tr class="lf-add lf-code-row" data-line="3302"><td class="lf-ln lf-ln-old"></td><td class="lf-ln lf-ln-new">3302</td><td class="lf-sign">+</td><td>                if !spells.is_empty() {</td></tr>
-<tr class="lf-add lf-code-row" data-line="3303"><td class="lf-ln lf-ln-old"></td><td class="lf-ln lf-ln-new">3303</td><td class="lf-sign">+</td><td>                    frame.batch = Some(self.counter_spells(spells, by, |object| {</td></tr>
-<tr class="lf-ctx lf-code-row" data-old-line="3310" data-line="3304"><td class="lf-ln lf-ln-old">3310</td><td class="lf-ln lf-ln-new">3304</td><td class="lf-sign"> </td><td>                        exile_if.as_ref().is_some_and(|predicate| {</td></tr>
-<tr class="lf-ctx lf-code-row" data-old-line="3311" data-line="3305"><td class="lf-ln lf-ln-old">3311</td><td class="lf-ln lf-ln-new">3305</td><td class="lf-sign"> </td><td>                            self.object_matches_predicate(object, predicate, Asker::Frame(frame))</td></tr>
-<tr class="lf-ctx lf-code-row" data-old-line="3312" data-line="3306"><td class="lf-ln lf-ln-old">3312</td><td class="lf-ln lf-ln-new">3306</td><td class="lf-sign"> </td><td>                        })</td></tr>
-</tbody></table></div></div>
-</div>
-  <div data-choice="f1" data-label="1. Counter runs a mutation inside an iterator adaptor">
-    <button type="button" data-value="Fix here">Fix here</button>
-    <button type="button" data-value="File Task">File Task</button>
-    <button type="button" data-value="Drop">Drop</button>
-  </div>
-</div>
+<p>None at the bar for another pass. One observation from reading the fold:</p>
 
-
-<div class="lf-decision" data-decision-id="f2">
-  <div class="lf-decision-head">
-    <span class="lf-decision-title">2. Divided amounts stay two representations</span>
-    <span class="lf-decision-rec">Recommended: File Task</span>
-  </div>
-  <div class="lf-decision-body">
-<p><em>Separate outcome; irreversible for stored vocabularies.</em> The gate set at plan review tripped:
-re-authoring Biogenic Upgrade moved its token row (43 → 41) and <code>content_digest</code>, so the card and the
-share path were restored. Folding them needs a catalog refresh a person approves; cost is one card, one
-<code>EffectValue</code> variant, one <code>PendingChoice</code> and a recorded break. Already under
-<code>## Deferred findings</code>.</p>
-</div>
-  <div data-choice="f2" data-label="2. Divided amounts stay two representations">
-    <button type="button" data-value="Fix here">Fix here</button>
-    <button type="button" data-value="File Task">File Task</button>
-    <button type="button" data-value="Drop">Drop</button>
-  </div>
-</div>
-
-
-<h2>Checked and sound</h2>
 <ul>
-<li><code>resolve_affected</code> over <code>Target(_)</code> now reads the slot directly;
-<code>affected_target</code> keeps presence for players and <code>permanent_object</code> keeps it for permanents.</li>
-<li><code>Counter</code> over a spell slot no longer pre-checks presence; <code>counter_spells</code> filters on
-<code>spell_on_stack</code>, and <code>counter_ability</code> returns when the ability is gone.</li>
-<li><code>Except::Target</code> excludes every present slot of the active clause.</li>
-<li><code>slots</code> and <code>legal_slots</code> iterate the frame's own vector with no allocation.</li>
-<li>Academy narration and <code>tests/public_api.json</code> are untouched.</li>
+  <li><em>Note, speculative.</em> The firing key and the stack key disagree for a granted trigger with no grant key:
+    <code>TriggerAbility::key</code> gives it the printed set, <code>TriggeredAbilityOnStack::ability_key</code>
+    gives it <code>None</code>. Such a trigger with a <code>MayOnceEachTurn</code> option would be offered nothing.
+    Every Layer 6 producer in <code>flow/layers.rs</code> sets a grant key, and no card reaches the case, so this
+    stays a note for ship-review.</li>
 </ul>
 
-<h2>Not verified here</h2>
-<ul>
-<li>Full card, rules and conformance suites and Engine Budget: only directed tests ran locally in passes 1–4;
-left to CI.</li>
-<li>Forge and XMage precedent for the division mechanism is cited in the plan's <code>## Shared mechanisms</code>
-and was not re-read in this pass.</li>
-</ul>
+<h2>Notes (deferred to ship-review)</h2>
 
-<h2>Notes (speculative, no action)</h2>
-<ul>
-<li>A dedicated Ward effect would remove the <code>frame.context</code> fallback; it moves catalog tokens.</li>
-<li><code>ForEachTarget</code> renumbers its child slot to clause 0, so <code>ClauseTarget(i)</code> inside it reads
-nothing. The guard forbids the nesting.</li>
-</ul>
+<ol>
+  <li><strong>The wire key <code>inline_effects</code> outlived its field.</strong> The Rust field is
+    <code>inline</code> and now carries an event and a rule body, not effects. Implementation kept the key so a
+    printed trigger still serializes <code>"inline_effects": null</code>. The digests moved anyway in pass 4, so
+    the key could take the new name in the same recording. This is a clash with the "serialized keys keep their
+    spelling" rule and is left for a person. <em>Separate outcome</em>, a few lines plus a re-record.</li>
+  <li><strong>Three provenance fields still sit beside <code>inline</code>.</strong> <code>program: bool</code>,
+    <code>inherited_from</code> and <code>acquired</code> encode four reachable kinds (printed, inherited from a
+    donor, catalog-joined grant without a donor, inline program). An enum would make the combinations
+    unrepresentable, but <code>acquired</code> is read by linked exile and the canonical frame spells each field.
+    <em>Separate outcome</em>; the branch did not add a combination.</li>
+  <li><strong>The event reaches text but not always tokens.</strong> A continuous-effect program shows its event in
+    the description and not in learning tokens. Adds tokens to existing checkpoints; needs a pilot decision.
+    <em>Separate outcome.</em></li>
+  <li><strong>Delayed wording is generic.</strong> <code>TriggerEvent::Delayed</code> could carry its
+    <code>DelayedTriggerEvent</code>. Outside the brief.</li>
+  <li><strong>Engine Budget.</strong> Paired timings and digest parity run in the PR's CI check, not here. The
+    departure write point scans waiting and stacked triggers once per spell leaving the stack and allocates only
+    when one names it; it replaces two scans on every trigger removal and stack exile.</li>
+</ol>
+
+<h2>Open questions</h2>
+
+<p>None new. Note 1 (renaming the <code>inline_effects</code> wire key) is the one choice left for a person; it
+clashes with "serialized keys keep their spelling" and does not block this work.</p>
 </main>
-<script type="application/json" id="lf-page">{"work":{"kind":"task","issue":"MTG-601"},"directory":"/Users/jack/src/manabot.mtg-601-audit-selected-target","base":"7ecaa35f17803116d69549362cfd89f30cc8e8db","head":"dae7f494a0","path":".lf/scratch/concept-review.html","build_id":"792e7c9dbb31264e","protocol":{"revision":15,"min_revision":10}}</script>
+<script type="application/json" id="lf-page">{"work":{"kind":"task","issue":"MTG-625"},"directory":"/Users/jack/src/manabot.mtg-625-preserve-triggered-ability","base":"61d16faed1d18ea9906946845a5e95fabdb2da05","head":"5782535514","path":".lf/scratch/concept-review.html","build_id":"afb0a9223a90a0d9","protocol":{"revision":15,"min_revision":10}}</script>
 <script>
 (function () {
   "use strict";

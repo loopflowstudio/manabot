@@ -162,7 +162,7 @@ fn doomed_dissenter() -> CardDefinition {
             abilities: vec![Ability::Triggered {
                 condition: TriggerCondition::dies(TriggerSubject::This),
                 intervening_if: None,
-                effects: vec![Effect::create_tokens("token.zombie", 1)],
+                program: vec![Effect::create_tokens("token.zombie", 1)].into(),
             }],
             text_box: "When this creature dies, create a 2/2 black Zombie creature token.".into(),
             ..Default::default()

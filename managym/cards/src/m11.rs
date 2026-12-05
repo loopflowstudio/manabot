@@ -94,10 +94,11 @@ fn hoarding_dragon() -> CardDefinition {
                 Ability::Triggered {
                     condition: TriggerCondition::dies(TriggerSubject::This),
                     intervening_if: None,
-                    effects: vec![Effect::choose_one(vec![
+                    program: vec![Effect::choose_one(vec![
                         vec![Effect::return_to_hand(ObjectSelector::ExiledWithSource)],
                         vec![],
-                    ])],
+                    ])]
+                    .into(),
                 },
             ],
             text_box: text_box.into(),

@@ -57,7 +57,7 @@ fn koma_cosmos_serpent() -> CardDefinition {
             abilities: vec![Ability::Triggered {
                 intervening_if: None,
                 condition: TriggerCondition::beginning_of(TurnStep::Upkeep, Actor::AnyPlayer),
-                effects: vec![Effect::create_tokens("token.komas_coil", 1)],
+                program: vec![Effect::create_tokens("token.komas_coil", 1)].into(),
             }],
             activated_abilities: vec![
                 mode(vec![
@@ -104,13 +104,14 @@ fn immersturm_predator() -> CardDefinition {
                 condition: TriggerCondition::BecomesTapped {
                     subject: TriggerSubject::This,
                 },
-                effects: vec![Effect::TargetClause {
+                program: vec![Effect::TargetClause {
                     requirement: TargetRequirement::up_to(1, card.clone()),
                     effects: vec![
                         Effect::exile(ObjectSelector::Target(card)),
                         Effect::put_counters(ObjectSelector::This, CounterKind::PlusOnePlusOne, 1),
                     ],
-                }],
+                }]
+                .into(),
             }],
             activated_abilities: vec![ActivatedAbilityDefinition {
                 costs: vec![PaymentCost::Sacrifice(SacrificeCost {
@@ -180,10 +181,10 @@ fn fynn_the_fangbearer() -> CardDefinition {
                     to: Some(Actor::Opponent),
                     per: managym_state::ability::Per::Object,
                 },
-                effects: vec![Effect::GivePlayerCounters {
+                program: vec![Effect::GivePlayerCounters {
                     player: managym_state::ability::PlayerSelector::EachOpponent,
                     kind: managym_state::permanent::CounterKind::Poison, count: 2,
-                }],
+                }].into(),
             }],
             text_box: "Deathtouch (Any amount of damage this deals to a creature is enough to destroy it.)\nWhenever a creature you control with deathtouch deals combat damage to a player, that player gets two poison counters. (A player with ten or more poison counters loses the game.)".into(),
             ..Default::default()
@@ -271,7 +272,7 @@ fn goldvein_pick() -> CardDefinition {
                     per: Per::Object,
                 },
                 intervening_if: None,
-                effects: vec![Effect::create_tokens("token.treasure", 1)],
+                program: vec![Effect::create_tokens("token.treasure", 1)].into(),
             }],
             text_box: text_box.into(),
             ..Default::default()

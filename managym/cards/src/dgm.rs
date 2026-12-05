@@ -120,7 +120,7 @@ fn melek_izzet_paragon() -> CardDefinition {
                     )),
                 },
                 intervening_if: None,
-                effects: vec![Effect::CopyTriggeringObject],
+                program: vec![Effect::CopyTriggeringObject].into(),
             }],
             text_box: text_box.into(),
             ..Default::default()

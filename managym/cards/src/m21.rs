@@ -160,10 +160,11 @@ fn mazemind_tome() -> CardDefinition {
                         .property(ObjectProperty::Counters(CounterKind::Page), Aggregate::Sum),
                     4,
                 )),
-                effects: vec![
+                program: vec![
                     Effect::exile(ObjectSelector::This),
                     Effect::if_you_do(vec![Effect::gain_life(4)]),
-                ],
+                ]
+                .into(),
             }],
             text_box: text_box.into(),
             ..Default::default()
@@ -246,10 +247,11 @@ fn heartfire_immolator() -> CardDefinition {
             abilities: vec![Ability::Triggered {
                 intervening_if: None,
                 condition: TriggerCondition::casts(Actor::You, CardPredicate::noncreature()),
-                effects: vec![Effect::until_end_of_turn(
+                program: vec![Effect::until_end_of_turn(
                     ObjectSelector::This,
                     Modification::pump(1, 1),
-                )],
+                )]
+                .into(),
             }],
             // "Its power": the sacrificed appearance's last known power
             // (CR 608.2h), read through the exact ability source.
@@ -295,7 +297,7 @@ fn garruks_uprising() -> CardDefinition {
                         ObjectSelector::each_you_control(powerful.clone()).count(),
                         1,
                     )),
-                    effects: vec![draw.clone()],
+                    program: vec![draw.clone()].into(),
                 },
                 Ability::when_enters(TriggerSubject::you_control(powerful), vec![draw]),
             ],
@@ -338,11 +340,12 @@ fn wildwood_scourge() -> CardDefinition {
                     ),
                 },
                 intervening_if: None,
-                effects: vec![Effect::put_counters(
+                program: vec![Effect::put_counters(
                     ObjectSelector::This,
                     CounterKind::PlusOnePlusOne,
                     1,
-                )],
+                )]
+                .into(),
             }],
             text_box: text_box.into(),
             ..Default::default()

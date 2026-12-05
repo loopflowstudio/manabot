@@ -3,7 +3,7 @@
 <head>
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
-<title>MTG-601 ship review: Resolve spells against the targets they announced</title>
+<title>MTG-625 ship review: Preserve triggered ability identity through placement and resolution</title>
 <style>
 /* Default review page theme tokens (light and dark).
  * Override per repository in `.lf/theme.css` (CSS custom properties only). */
@@ -848,358 +848,813 @@ button.lf-btn-quiet[aria-pressed="true"] {
 </head>
 <body>
 <main class="lf-page">
-<h1>MTG-601 ship review: Resolve spells against the targets they announced</h1>
+<h1>MTG-625 ship review: Preserve triggered ability identity through placement and resolution</h1>
 
-<p><strong>Status (headless ship-review, pass 1 &rarr; advance to delivery).</strong>
-<a href="https://github.com/loopflowstudio/manabot/pull/801">PR #801</a>
-(head <code>e733102407</code>, synced on <code>main</code> at <code>7ecaa35f17</code>) unifies
-selected-target slot reads across <code>managym/src/flow/</code>, diagnoses and witnesses both
-retained TLA pilot failures from MTG-259, and adds a catalog-wide static provenance audit across all
-2,062 authored definitions. Concept review (<code>.lf/scratch/concept-review.html</code>) advanced
-after the per-recipient cross-clause fix (<code>16e4444c65</code>), compress
-(<code>f503948584</code>) closed the sole readability finding, paired release-wheel QA
-(<code>.lf/scratch/qa.html</code>) confirmed zero parity drift across 3,260 games / 549,476
-decisions, and CI <code>Engine Budget</code> + <code>Rust Tests</code> + <code>Python Unit Tests</code>
-passed with zero digest changes.</p>
+<p><strong>Status (headless ship-review, pass 1 &rarr; advance).</strong>
+<a href="https://github.com/loopflowstudio/manabot/pull/802">PR #802</a> is built, concept-reviewed twice
+(<code>fde094b1c2</code>, <code>5782535514</code>), compressed (<code>87f917605d</code>), QA&rsquo;d across 2,750
+real <code>managym.Env</code> games (<code>a16f0bed50</code>), synced onto <code>main</code> at
+<code>7ecaa35f17</code> (<code>a80587b9bb</code>), and green across every CI and Release packages check on
+<code>a918ff82d4</code> (<a href="https://github.com/loopflowstudio/manabot/actions/runs/47572346499">CI 47572346499</a>,
+<a href="https://github.com/loopflowstudio/manabot/actions/runs/47572346488">Release 47572346488</a>), including
+<code>Engine Budget</code>. No weights or pinned pilot fixtures changed.</p>
 
 <h2>1. What changes for the person</h2>
 
-<p>Any spell, activated ability, or triggered ability that announces targets now resolves every
-target-family read through one slot accessor, preserving exact clause index, legality mask, and
-divided allocation from announcement through copying, retargeting, and resolution:</p>
+<p>Triggered abilities now carry their real provenance&mdash;donor definition (<code>inherited_from</code>), ability
+slot (<code>ability_index</code>), trigger event (<code>TriggerEvent</code>), and any departed spell copy choices
+(<code>departed_spell</code>)&mdash;from firing through placement, the stack, copies, and suspended resolution.
+Modal choice is part of <code>TriggerProgram</code> instead of <code>Effect</code>, so an unresolved modal choice
+cannot reach the resolver.</p>
 
 <ul>
-  <li><strong>No silent fallbacks across clauses or onto the source:</strong> When an
-  <em>active clause</em> (the <code>TargetClause</code> currently executing on a resolving frame) is
-  declined or wholly illegal at resolution, every target selector returns empty, conditions return
-  <code>false</code>, and values return <code>0</code>. Departed-target property reads still use
-  <strong>LKI</strong> (last known information, CR 608.2h) per legal slot without reading illegal
-  slots.</li>
-  <li><strong>Per-recipient amounts stay scoped to the active clause:</strong> Damage and counter
-  instructions evaluate amounts per legal recipient slot. Inside those amounts,
-  <code>EffectValue::TargetDivision</code> and <code>EffectValue::TargetShare</code> read the
-  recipient&rsquo;s announced share, while a singular <code>ObjectSelector::Target(_)</code> property
-  reads the recipient only when it belongs to the active clause (never substituting a clause-1
-  victim&rsquo;s power for a clause-0 biter&rsquo;s).</li>
-  <li><strong>Announced <code>X</code> and exact retarget notifications:</strong> Dynamic
-  <code>max_mana_value</code> target bounds read the announced <code>X</code> consistently at
-  announcement, copy, retarget, and resolution. Retargeting emits <code>PermanentTargeted</code>
-  once per permanent newly targeted by the complete assignment (CR 115.7d), so moving clause 1 onto a
-  permanent clause 0 already targets emits nothing.</li>
-  <li><strong>MTG-259 diagnosed and locked:</strong> Both retained TLA pilot
-  <code>AgentError: no legal targets</code> failures (seeds <code>32857</code> and <code>33434</code>
-  at frozen commit <code>fe83a6b068</code>) shared one CR 608.2g/m root cause:
-  <em>Solstice Revelations</em> popped itself off the stack before free-casting
-  <em>It&rsquo;ll Quench Ya!</em>, leaving an empty stack with no legal spell target. Commits
-  <code>662e9ce96c</code> and <code>879aee0a37</code> already fixed the shared
-  <code>cast_caller</code> path on <code>main</code>; this PR adds independent directed witnesses for
-  ordinary, Flashback, and exile casts in <code>tla.rs</code>, plus CR 608.2b dependent-host
-  hexproof witnesses for <em>Fiery Annihilation</em> (<code>fdn.rs</code>) and
-  <em>Witness the Future</em> (<code>vow.rs</code>).</li>
-  <li><strong>Catalog-wide authoring guard:</strong> <code>definitions.rs</code> audits every
-  authored card, back face, meld result, token, and granted ability so misplaced
-  <code>TargetClause</code> blocks, out-of-bounds clause indices, <code>ForEachTarget</code> index
-  reads, untargeted target reads, Ward fallback misuse, and lookahead-exceeding related clauses fail
-  at test time.</li>
-  <li><strong>Zero catalog, API, or replay drift:</strong> The authored catalog&rsquo;s
-  <em>content digest</em> (deterministic SHA-256 fingerprint of all card definitions),
-  <code>tests/public_api.json</code>, and all <code>Engine Budget</code> search and step digests are
-  unchanged.</li>
+  <li><strong>Inherited triggers on <em>Koh, the Face Stealer</em></strong> keep Koh as the source object and
+    controller while reporting the donor&rsquo;s event, nonzero slot, per-ability resolution count, and dealt-damage
+    amount&mdash;never slot <code>0</code>, never &ldquo;delayed ability&rdquo;, and never leaking
+    <code>inherited_from</code> onto Koh&rsquo;s own printed triggers.</li>
+  <li><strong>Cast triggers vs. delayed vs. reflexive wording:</strong> printed cast triggers such as
+    <em>Cityscape Leveler</em> and <em>Volcanic Torrent</em> (cascade) now name <code>When you cast this spell</code>;
+    genuinely delayed triggers (Unearth end-step exile, earthbend return, <em>Teach by Example</em>) stay
+    <code>delayed ability</code>; and <strong>reflexive triggers</strong> (CR 603.12, &ldquo;when you do&rdquo; /
+    replacement reflexives like <em>Iroh, Tea Master</em> and <em>Teo, Spirited Glider</em>) use neutral effect
+    wording (<code>&lt;Name&gt; &mdash; &lt;effects&gt;</code>) instead of &ldquo;delayed ability&rdquo;.</li>
+  <li><strong>Independent per-turn counts:</strong> once-each-turn firing limits, <code>MayOnceEachTurn</code>
+    options (such as <em>Earth Kingdom General</em> inherited by Koh), and stack resolution counts share one
+    <code>AbilityKey</code> that distinguishes printed slots from each Layer-6 acquiring effect (CR 607.5).</li>
+  <li><strong>Departed spell copy ownership:</strong> waiting and stacked triggers that copy a spell after it leaves
+    the stack (e.g., <em>Teach by Example</em> after a spell is countered by Ward) own their shared
+    <code>Arc&lt;CopiableSpell&gt;</code> directly instead of stashing it on <code>SpellLki</code>, dropping it
+    automatically when the trigger resolves, is countered, or is exiled.</li>
 </ul>
 
-<p><strong>Try it (one-line command for the MTG-259 witnesses and catalog guard):</strong></p>
-<pre><code data-no-check>CARGO_BUILD_JOBS=2 cargo nextest run --profile ci --ignore-default-filter --test-threads 2 --manifest-path managym/Cargo.toml -p managym-cards --test tla -E 'test(solstice_revelations)' &amp;&amp; CARGO_BUILD_JOBS=2 cargo nextest run --profile ci --ignore-default-filter --test-threads 2 --manifest-path managym/Cargo.toml -p managym-cards --test catalog -E 'test(authored_target_reads_have_a_placement_authority) | test(rejects_invalid_target_provenance)'</code></pre>
+<div class="lf-before-after">
+  <div class="lf-before-after-pane">
+    <div class="lf-before-after-label">Before</div>
+    
+<p><strong>On merge base <code>61d16faed1</code> (QA across 2,750 games)</strong></p>
+<pre>Koh inheriting Appa (slot 1):
+  slot 0, "Koh, the Face Stealer — delayed ability: ..."
+  (never showed an attack-labelled Koh trigger)
 
-<p><strong>Real output at <code>e733102407</code>:</strong></p>
-<pre><code data-no-check>        PASS [   0.059s] (1/5) managym-cards::tla tla::solstice_revelations_flashback_free_cast_can_target_the_resolving_spell
-        PASS [   0.060s] (2/5) managym-cards::tla tla::solstice_revelations_casts_cheap_spells_free_and_keeps_the_rest
-        PASS [   0.011s] (3/5) managym-cards::tla tla::solstice_revelations_from_exile_stays_targetable_until_the_free_cast_commits
-        PASS [   0.012s] (4/5) managym-cards::tla tla::solstice_revelations_free_cast_can_target_the_resolving_spell
-        PASS [   0.053s] (5/5) managym-cards::tla tla::solstice_revelations_offers_charring_bite_from_exile
-────────────
-     Summary [   0.125s] 5 tests run: 5 passed, 515 skipped
-        PASS [   0.011s] (1/2) managym-cards::catalog definitions::rejects_invalid_target_provenance
-        PASS [   0.040s] (2/2) managym-cards::catalog definitions::authored_target_reads_have_a_placement_authority
-────────────
-     Summary [   0.041s] 2 tests run: 2 passed, 27 skipped
+Koh inheriting Olivia's Attendants:
+  trigger_damage = 0 across all frames
 
-$ uv run python -c "import managym; p = managym.content_pool('world'); print(p['content_digest'], len(p['definitions']))" &amp;&amp; uv run python scripts/public_api.py check
-bd2b23f54d4c4712db37860247ada4679e9f514704e1637347b3ee08f6236d85 2062
-public API matches tests/public_api.json</code></pre>
+Cityscape Leveler (cast trigger):
+  "Cityscape Leveler — delayed ability: Choose 0–1 target nonland permanent..."
+Cityscape Leveler (Unearth end-step exile):
+  "Cityscape Leveler — delayed ability: Exile the remembered objects"
+
+Reflexive triggers (Iroh, Tea Master; Teo, Spirited Glider):
+  "Iroh, Tea Master — delayed ability: ..."</pre>
+
+  </div>
+  <div class="lf-before-after-pane">
+    <div class="lf-before-after-label">After</div>
+    
+<p><strong>On branch <code>87f917605d</code> / <code>a918ff82d4</code></strong></p>
+<pre>Koh inheriting Appa (slot 1):
+  ability_index = 1, "Koh, the Face Stealer — Whenever this attacks: ..."
+Koh inheriting South Pole Voyager:
+  "Koh, the Face Stealer — When a Ally permanent you control enters the battlefield: ..."
+  ability_resolutions = 1 observed on stack (32 times in 200 games)
+
+Koh inheriting Olivia's Attendants:
+  trigger_damage projected on 429 frames
+
+Cityscape Leveler (cast trigger):
+  "Cityscape Leveler — When you cast this spell: Choose 0–1 target nonland permanent..."
+Cityscape Leveler (Unearth end-step exile):
+  "Cityscape Leveler — delayed ability: Exile the remembered objects"
+
+Reflexive triggers (400 TLA pool games, 88,068 decisions):
+  "Iroh, Tea Master — &lt;effects&gt;" (11 games changed wording only; 0 offer/outcome diffs)</pre>
+
+  </div>
+</div>
+
+
+<p><strong>Try it locally</strong> (targeted Rust tests for Koh donor slots/counts/damage, Cityscape Leveler cast
+vs. Unearth wording, modal placement, and Ward + Teach by Example copy ownership):</p>
+
+<pre>CARGO_BUILD_JOBS=2 cargo nextest run --locked --profile ci --ignore-default-filter \
+  -p managym-cards --test tla --test a_c --test s_z --test-threads 2 \
+  -E 'test(koh_the_face_stealer) | test(cityscape_leveler) | test(ward_)'</pre>
 
 <h2>2. How it works</h2>
 
-<h3>Single slot accessor in <code>decision.rs</code></h3>
-<p>Seven hand-written selector matches across <code>resolution.rs</code> collapsed into
-<code>EffectFrame::legal_slots</code> and <code>EffectFrame::slots</code>, iterating
-<code>frame.targets</code> in place with no allocation. Presence and LKI decisions remain explicit at
-each call site.</p>
+<h3>TriggerProgram, TriggerRuleBody, and TriggerEvent</h3>
 
-<div class="lf-codeblock" data-path="managym/src/flow/decision.rs"><div class="lf-codeblock-header"><span class="lf-codeblock-path">managym/src/flow/decision.rs:637-670</span><button type="button" class="lf-btn-quiet" data-notes-toggle>Hide line notes</button></div><div class="lf-codeblock-scroll"><table class="lf-code-table"><tbody>
-<tr class="lf-hunk"><td colspan="4">@@ -626,12 +637,35 @@ impl EffectFrame {</td></tr>
-<tr class="lf-ctx lf-code-row" data-old-line="626" data-line="637"><td class="lf-ln lf-ln-old">626</td><td class="lf-ln lf-ln-new">637</td><td class="lf-sign"> </td><td>        }</td></tr>
-<tr class="lf-ctx lf-code-row" data-old-line="627" data-line="638"><td class="lf-ln lf-ln-old">627</td><td class="lf-ln lf-ln-new">638</td><td class="lf-sign"> </td><td>    }</td></tr>
-<tr class="lf-ctx lf-code-row" data-old-line="628" data-line="639"><td class="lf-ln lf-ln-old">628</td><td class="lf-ln lf-ln-new">639</td><td class="lf-sign"> </td><td></td></tr>
-<tr class="lf-add lf-code-row" data-line="640"><td class="lf-ln lf-ln-old"></td><td class="lf-ln lf-ln-new">640</td><td class="lf-sign">+</td><td>    pub(super) fn legal_slots(</td></tr>
-<tr class="lf-add lf-code-row" data-line="641"><td class="lf-ln lf-ln-old"></td><td class="lf-ln lf-ln-new">641</td><td class="lf-sign">+</td><td>        &amp;self,</td></tr>
-<tr class="lf-add lf-code-row" data-line="642"><td class="lf-ln lf-ln-old"></td><td class="lf-ln lf-ln-new">642</td><td class="lf-sign">+</td><td>        requirement: Option&lt;usize&gt;,</td></tr>
-<tr class="lf-add lf-code-row" data-line="643"><td class="lf-ln lf-ln-old"></td><td class="lf-ln lf-ln-new">643</td><td class="lf-sign">+</td><td>    ) -&gt; impl Iterator&lt;Item = ResolutionTarget&gt; + Clone + &#39;_ {</td></tr>
-<tr class="lf-ctx lf-code-row" data-old-line="631" data-line="644"><td class="lf-ln lf-ln-old">631</td><td class="lf-ln lf-ln-new">644</td><td class="lf-sign"> </td><td>        self.targets</td></tr>
-<tr class="lf-ctx lf-code-row" data-old-line="632" data-line="645"><td class="lf-ln lf-ln-old">632</td><td class="lf-ln lf-ln-new">645</td><td class="lf-sign"> </td><td>            .iter()</td></tr>
-<tr class="lf-ctx lf-code-row" data-old-line="633" data-line="646"><td class="lf-ln lf-ln-old">633</td><td class="lf-ln lf-ln-new">646</td><td class="lf-sign"> </td><td>            .copied()</td></tr>
-<tr class="lf-add lf-code-row" data-line="647"><td class="lf-ln lf-ln-old"></td><td class="lf-ln lf-ln-new">647</td><td class="lf-sign">+</td><td>            .filter(move |slot| slot.legal &amp;&amp; requirement.is_none_or(|i| slot.requirement == i))</td></tr>
-<tr class="lf-line-note" data-notes><td colspan="4">Retains announced slot order while filtering to resolution-start legal slots (CR 608.2b).</td></tr>
-<tr class="lf-add lf-code-row" data-line="648"><td class="lf-ln lf-ln-old"></td><td class="lf-ln lf-ln-new">648</td><td class="lf-sign">+</td><td>    }</td></tr>
-<tr class="lf-add lf-code-row" data-line="649"><td class="lf-ln lf-ln-old"></td><td class="lf-ln lf-ln-new">649</td><td class="lf-sign">+</td><td></td></tr>
-<tr class="lf-add lf-code-row" data-line="650"><td class="lf-ln lf-ln-old"></td><td class="lf-ln lf-ln-new">650</td><td class="lf-sign">+</td><td>    /// Eligible chosen slots for the active clause, in original order.</td></tr>
-<tr class="lf-add lf-code-row" data-line="651"><td class="lf-ln lf-ln-old"></td><td class="lf-ln lf-ln-new">651</td><td class="lf-sign">+</td><td>    pub fn active_targets(&amp;self) -&gt; impl Iterator&lt;Item = ResolutionTarget&gt; + Clone + &#39;_ {</td></tr>
-<tr class="lf-add lf-code-row" data-line="652"><td class="lf-ln lf-ln-old"></td><td class="lf-ln lf-ln-new">652</td><td class="lf-sign">+</td><td>        self.legal_slots(Some(self.active_requirement))</td></tr>
-<tr class="lf-add lf-code-row" data-line="653"><td class="lf-ln lf-ln-old"></td><td class="lf-ln lf-ln-new">653</td><td class="lf-sign">+</td><td>    }</td></tr>
-<tr class="lf-add lf-code-row" data-line="654"><td class="lf-ln lf-ln-old"></td><td class="lf-ln lf-ln-new">654</td><td class="lf-sign">+</td><td></td></tr>
-<tr class="lf-add lf-code-row" data-line="655"><td class="lf-ln lf-ln-old"></td><td class="lf-ln lf-ln-new">655</td><td class="lf-sign">+</td><td>    /// The legal announced slots named by a selector, before checking presence.</td></tr>
-<tr class="lf-add lf-code-row" data-line="656"><td class="lf-ln lf-ln-old"></td><td class="lf-ln lf-ln-new">656</td><td class="lf-sign">+</td><td>    /// Untargeted selectors have no slots; a declined clause has an empty iterator.</td></tr>
-<tr class="lf-add lf-code-row" data-line="657"><td class="lf-ln lf-ln-old"></td><td class="lf-ln lf-ln-new">657</td><td class="lf-sign">+</td><td>    pub(super) fn slots(</td></tr>
-<tr class="lf-add lf-code-row" data-line="658"><td class="lf-ln lf-ln-old"></td><td class="lf-ln lf-ln-new">658</td><td class="lf-sign">+</td><td>        &amp;self,</td></tr>
-<tr class="lf-add lf-code-row" data-line="659"><td class="lf-ln lf-ln-old"></td><td class="lf-ln lf-ln-new">659</td><td class="lf-sign">+</td><td>        selector: &amp;ObjectSelector,</td></tr>
-<tr class="lf-add lf-code-row" data-line="660"><td class="lf-ln lf-ln-old"></td><td class="lf-ln lf-ln-new">660</td><td class="lf-sign">+</td><td>    ) -&gt; Option&lt;impl Iterator&lt;Item = ResolutionTarget&gt; + &#39;_&gt; {</td></tr>
-<tr class="lf-add lf-code-row" data-line="661"><td class="lf-ln lf-ln-old"></td><td class="lf-ln lf-ln-new">661</td><td class="lf-sign">+</td><td>        let (requirement, limit) = match selector {</td></tr>
-<tr class="lf-line-note" data-notes><td colspan="4">Returns <code>None</code> for untargeted selectors and an empty iterator for declined or wholly illegal clauses.</td></tr>
-<tr class="lf-add lf-code-row" data-line="662"><td class="lf-ln lf-ln-old"></td><td class="lf-ln lf-ln-new">662</td><td class="lf-sign">+</td><td>            ObjectSelector::Target(_) =&gt; (Some(self.active_requirement), 1),</td></tr>
-<tr class="lf-add lf-code-row" data-line="663"><td class="lf-ln lf-ln-old"></td><td class="lf-ln lf-ln-new">663</td><td class="lf-sign">+</td><td>            ObjectSelector::Targets(_) =&gt; (Some(self.active_requirement), usize::MAX),</td></tr>
-<tr class="lf-add lf-code-row" data-line="664"><td class="lf-ln lf-ln-old"></td><td class="lf-ln lf-ln-new">664</td><td class="lf-sign">+</td><td>            ObjectSelector::ClauseTarget(index) =&gt; (Some(*index), usize::MAX),</td></tr>
-<tr class="lf-add lf-code-row" data-line="665"><td class="lf-ln lf-ln-old"></td><td class="lf-ln lf-ln-new">665</td><td class="lf-sign">+</td><td>            ObjectSelector::AllTargets =&gt; (None, usize::MAX),</td></tr>
-<tr class="lf-add lf-code-row" data-line="666"><td class="lf-ln lf-ln-old"></td><td class="lf-ln lf-ln-new">666</td><td class="lf-sign">+</td><td>            _ =&gt; return None,</td></tr>
-<tr class="lf-add lf-code-row" data-line="667"><td class="lf-ln lf-ln-old"></td><td class="lf-ln lf-ln-new">667</td><td class="lf-sign">+</td><td>        };</td></tr>
-<tr class="lf-add lf-code-row" data-line="668"><td class="lf-ln lf-ln-old"></td><td class="lf-ln lf-ln-new">668</td><td class="lf-sign">+</td><td>        Some(self.legal_slots(requirement).take(limit))</td></tr>
-<tr class="lf-ctx lf-code-row" data-old-line="635" data-line="669"><td class="lf-ln lf-ln-old">635</td><td class="lf-ln lf-ln-new">669</td><td class="lf-sign"> </td><td>    }</td></tr>
-<tr class="lf-ctx lf-code-row" data-old-line="636" data-line="670"><td class="lf-ln lf-ln-old">636</td><td class="lf-ln lf-ln-new">670</td><td class="lf-sign"> </td><td></td></tr>
-<tr class="lf-ctx lf-code-row" data-old-line="637" data-line="671"><td class="lf-ln lf-ln-old">637</td><td class="lf-ln lf-ln-new">671</td><td class="lf-sign"> </td><td>    /// First legal chosen target of the active requirement, if any.</td></tr>
+<p><code>Effect::TriggerModes</code> is deleted. Every triggered ability&mdash;printed
+(<code>Ability::Triggered</code>), delayed (<code>Effect::CreateDelayedTrigger</code>, <code>DelayedEffects</code>),
+and reflexive (<code>Effect::WhenYouDo</code>)&mdash;holds a <code>TriggerProgram</code> instead of smuggling mode
+choices inside <code>Vec&lt;Effect&gt;</code>. <code>TriggerRuleBody</code> pairs an optional
+<strong>intervening &ldquo;if&rdquo;</strong> condition (CR 603.4, checked on both trigger and resolution) beside the
+<code>TriggerProgram</code> so projected triggers and catalog observations share one vocabulary.</p>
+
+<p>To keep existing checkpoints and the pinned v11 pilot intact, <code>TriggerProgram</code> and
+<code>TriggerRuleBody</code> serialize by hand: every field keeps the <code>effects</code> key,
+<code>TriggerProgram::Effects</code> serializes as the bare list, and a <code>TriggerRuleBody</code> without an
+intervening condition or unchosen modes serializes as that same bare list. Only the 26 modal card definitions changed
+tokens (mapped via <code>token_renames.rs</code>); all 1,990 non-modal catalog definitions stayed byte-identical.</p>
+
+<div class="lf-codeblock" data-path="managym/state/src/ability.rs"><div class="lf-codeblock-header"><span class="lf-codeblock-path">managym/state/src/ability.rs:204-325</span><button type="button" class="lf-btn-quiet" data-notes-toggle>Hide line notes</button></div><div class="lf-codeblock-scroll"><table class="lf-code-table"><tbody>
+<tr class="lf-hunk"><td colspan="4">@@ -174,82 +178,185 @@ impl Ability {</td></tr>
+<tr class="lf-ctx lf-code-row" data-old-line="204" data-line="203"><td class="lf-ln lf-ln-old">204</td><td class="lf-ln lf-ln-new">203</td><td class="lf-sign"> </td><td></td></tr>
+<tr class="lf-add lf-code-row" data-line="204"><td class="lf-ln lf-ln-old"></td><td class="lf-ln lf-ln-new">204</td><td class="lf-sign">+</td><td>/// Programs of triggered abilities choose modes during placement, not resolution.</td></tr>
+<tr class="lf-add lf-code-row" data-line="205"><td class="lf-ln lf-ln-old"></td><td class="lf-ln lf-ln-new">205</td><td class="lf-sign">+</td><td>#[derive(Clone, Debug, PartialEq, Eq)]</td></tr>
+<tr class="lf-add lf-code-row" data-line="206"><td class="lf-ln lf-ln-old"></td><td class="lf-ln lf-ln-new">206</td><td class="lf-sign">+</td><td>pub enum TriggerProgram {</td></tr>
+<tr class="lf-add lf-code-row" data-line="207"><td class="lf-ln lf-ln-old"></td><td class="lf-ln lf-ln-new">207</td><td class="lf-sign">+</td><td>    Effects(Vec&lt;Effect&gt;),</td></tr>
+<tr class="lf-add lf-code-row" data-line="208"><td class="lf-ln lf-ln-old"></td><td class="lf-ln lf-ln-new">208</td><td class="lf-sign">+</td><td>    Modes(Modes),</td></tr>
+<tr class="lf-add lf-code-row" data-line="209"><td class="lf-ln lf-ln-old"></td><td class="lf-ln lf-ln-new">209</td><td class="lf-sign">+</td><td>}</td></tr>
+<tr class="lf-add lf-code-row" data-line="210"><td class="lf-ln lf-ln-old"></td><td class="lf-ln lf-ln-new">210</td><td class="lf-sign">+</td><td></td></tr>
+<tr class="lf-add lf-code-row" data-line="211"><td class="lf-ln lf-ln-old"></td><td class="lf-ln lf-ln-new">211</td><td class="lf-sign">+</td><td>impl From&lt;Vec&lt;Effect&gt;&gt; for TriggerProgram {</td></tr>
+<tr class="lf-add lf-code-row" data-line="212"><td class="lf-ln lf-ln-old"></td><td class="lf-ln lf-ln-new">212</td><td class="lf-sign">+</td><td>    fn from(effects: Vec&lt;Effect&gt;) -&gt; Self {</td></tr>
+<tr class="lf-add lf-code-row" data-line="213"><td class="lf-ln lf-ln-old"></td><td class="lf-ln lf-ln-new">213</td><td class="lf-sign">+</td><td>        Self::Effects(effects)</td></tr>
+<tr class="lf-add lf-code-row" data-line="214"><td class="lf-ln lf-ln-old"></td><td class="lf-ln lf-ln-new">214</td><td class="lf-sign">+</td><td>    }</td></tr>
+<tr class="lf-add lf-code-row" data-line="215"><td class="lf-ln lf-ln-old"></td><td class="lf-ln lf-ln-new">215</td><td class="lf-sign">+</td><td>}</td></tr>
+<tr class="lf-add lf-code-row" data-line="216"><td class="lf-ln lf-ln-old"></td><td class="lf-ln lf-ln-new">216</td><td class="lf-sign">+</td><td></td></tr>
+<tr class="lf-add lf-code-row" data-line="217"><td class="lf-ln lf-ln-old"></td><td class="lf-ln lf-ln-new">217</td><td class="lf-sign">+</td><td>impl serde::Serialize for TriggerProgram {</td></tr>
+<tr class="lf-add lf-code-row" data-line="218"><td class="lf-ln lf-ln-old"></td><td class="lf-ln lf-ln-new">218</td><td class="lf-sign">+</td><td>    fn serialize&lt;S: serde::Serializer&gt;(&amp;self, serializer: S) -&gt; Result&lt;S::Ok, S::Error&gt; {</td></tr>
+<tr class="lf-line-note" data-notes><td colspan="4">Hand-written Serialize keeps non-modal catalog token streams byte-identical to main; only <code>TriggerProgram::Modes</code> emits a variant wrapper.</td></tr>
+<tr class="lf-add lf-code-row" data-line="219"><td class="lf-ln lf-ln-old"></td><td class="lf-ln lf-ln-new">219</td><td class="lf-sign">+</td><td>        match self {</td></tr>
+<tr class="lf-add lf-code-row" data-line="220"><td class="lf-ln lf-ln-old"></td><td class="lf-ln lf-ln-new">220</td><td class="lf-sign">+</td><td>            Self::Effects(effects) =&gt; effects.serialize(serializer),</td></tr>
+<tr class="lf-add lf-code-row" data-line="221"><td class="lf-ln lf-ln-old"></td><td class="lf-ln lf-ln-new">221</td><td class="lf-sign">+</td><td>            Self::Modes(modes) =&gt; {</td></tr>
+<tr class="lf-add lf-code-row" data-line="222"><td class="lf-ln lf-ln-old"></td><td class="lf-ln lf-ln-new">222</td><td class="lf-sign">+</td><td>                serializer.serialize_newtype_variant(&quot;TriggerProgram&quot;, 1, &quot;Modes&quot;, modes)</td></tr>
+<tr class="lf-add lf-code-row" data-line="223"><td class="lf-ln lf-ln-old"></td><td class="lf-ln lf-ln-new">223</td><td class="lf-sign">+</td><td>            }</td></tr>
+<tr class="lf-add lf-code-row" data-line="224"><td class="lf-ln lf-ln-old"></td><td class="lf-ln lf-ln-new">224</td><td class="lf-sign">+</td><td>        }</td></tr>
+<tr class="lf-add lf-code-row" data-line="225"><td class="lf-ln lf-ln-old"></td><td class="lf-ln lf-ln-new">225</td><td class="lf-sign">+</td><td>    }</td></tr>
+<tr class="lf-add lf-code-row" data-line="226"><td class="lf-ln lf-ln-old"></td><td class="lf-ln lf-ln-new">226</td><td class="lf-sign">+</td><td>}</td></tr>
+<tr class="lf-add lf-code-row" data-line="227"><td class="lf-ln lf-ln-old"></td><td class="lf-ln lf-ln-new">227</td><td class="lf-sign">+</td><td></td></tr>
+<tr class="lf-add lf-code-row" data-line="228"><td class="lf-ln lf-ln-old"></td><td class="lf-ln lf-ln-new">228</td><td class="lf-sign">+</td><td>impl TriggerProgram {</td></tr>
+<tr class="lf-add lf-code-row" data-line="229"><td class="lf-ln lf-ln-old"></td><td class="lf-ln lf-ln-new">229</td><td class="lf-sign">+</td><td>    pub fn modes(&amp;self) -&gt; Option&lt;&amp;Modes&gt; {</td></tr>
+<tr class="lf-add lf-code-row" data-line="230"><td class="lf-ln lf-ln-old"></td><td class="lf-ln lf-ln-new">230</td><td class="lf-sign">+</td><td>        match self {</td></tr>
+<tr class="lf-add lf-code-row" data-line="231"><td class="lf-ln lf-ln-old"></td><td class="lf-ln lf-ln-new">231</td><td class="lf-sign">+</td><td>            Self::Effects(_) =&gt; None,</td></tr>
+<tr class="lf-add lf-code-row" data-line="232"><td class="lf-ln lf-ln-old"></td><td class="lf-ln lf-ln-new">232</td><td class="lf-sign">+</td><td>            Self::Modes(modes) =&gt; Some(modes),</td></tr>
+<tr class="lf-add lf-code-row" data-line="233"><td class="lf-ln lf-ln-old"></td><td class="lf-ln lf-ln-new">233</td><td class="lf-sign">+</td><td>        }</td></tr>
+<tr class="lf-add lf-code-row" data-line="234"><td class="lf-ln lf-ln-old"></td><td class="lf-ln lf-ln-new">234</td><td class="lf-sign">+</td><td>    }</td></tr>
+<tr class="lf-add lf-code-row" data-line="235"><td class="lf-ln lf-ln-old"></td><td class="lf-ln lf-ln-new">235</td><td class="lf-sign">+</td><td></td></tr>
+<tr class="lf-add lf-code-row" data-line="236"><td class="lf-ln lf-ln-old"></td><td class="lf-ln lf-ln-new">236</td><td class="lf-sign">+</td><td>    pub fn selected(&amp;self, chosen: &amp;[usize]) -&gt; Cow&lt;&#39;_, [Effect]&gt; {</td></tr>
+<tr class="lf-add lf-code-row" data-line="237"><td class="lf-ln lf-ln-old"></td><td class="lf-ln lf-ln-new">237</td><td class="lf-sign">+</td><td>        match self {</td></tr>
+<tr class="lf-add lf-code-row" data-line="238"><td class="lf-ln lf-ln-old"></td><td class="lf-ln lf-ln-new">238</td><td class="lf-sign">+</td><td>            Self::Effects(effects) =&gt; Cow::Borrowed(effects),</td></tr>
+<tr class="lf-add lf-code-row" data-line="239"><td class="lf-ln lf-ln-old"></td><td class="lf-ln lf-ln-new">239</td><td class="lf-sign">+</td><td>            Self::Modes(modes) =&gt; Cow::Owned(modes.selected(chosen).cloned().collect()),</td></tr>
+<tr class="lf-add lf-code-row" data-line="240"><td class="lf-ln lf-ln-old"></td><td class="lf-ln lf-ln-new">240</td><td class="lf-sign">+</td><td>        }</td></tr>
+<tr class="lf-add lf-code-row" data-line="241"><td class="lf-ln lf-ln-old"></td><td class="lf-ln lf-ln-new">241</td><td class="lf-sign">+</td><td>    }</td></tr>
+<tr class="lf-add lf-code-row" data-line="242"><td class="lf-ln lf-ln-old"></td><td class="lf-ln lf-ln-new">242</td><td class="lf-sign">+</td><td></td></tr>
+<tr class="lf-add lf-code-row" data-line="243"><td class="lf-ln lf-ln-old"></td><td class="lf-ln lf-ln-new">243</td><td class="lf-sign">+</td><td>    pub fn all_effects(&amp;self) -&gt; impl Iterator&lt;Item = &amp;Effect&gt; {</td></tr>
+<tr class="lf-add lf-code-row" data-line="244"><td class="lf-ln lf-ln-old"></td><td class="lf-ln lf-ln-new">244</td><td class="lf-sign">+</td><td>        let lists = match self {</td></tr>
+<tr class="lf-add lf-code-row" data-line="245"><td class="lf-ln lf-ln-old"></td><td class="lf-ln lf-ln-new">245</td><td class="lf-sign">+</td><td>            Self::Effects(effects) =&gt; std::slice::from_ref(effects),</td></tr>
+<tr class="lf-add lf-code-row" data-line="246"><td class="lf-ln lf-ln-old"></td><td class="lf-ln lf-ln-new">246</td><td class="lf-sign">+</td><td>            Self::Modes(modes) =&gt; modes.modes.as_slice(),</td></tr>
+<tr class="lf-add lf-code-row" data-line="247"><td class="lf-ln lf-ln-old"></td><td class="lf-ln lf-ln-new">247</td><td class="lf-sign">+</td><td>        };</td></tr>
+<tr class="lf-add lf-code-row" data-line="248"><td class="lf-ln lf-ln-old"></td><td class="lf-ln lf-ln-new">248</td><td class="lf-sign">+</td><td>        lists.iter().flatten()</td></tr>
+<tr class="lf-add lf-code-row" data-line="249"><td class="lf-ln lf-ln-old"></td><td class="lf-ln lf-ln-new">249</td><td class="lf-sign">+</td><td>    }</td></tr>
+<tr class="lf-add lf-code-row" data-line="250"><td class="lf-ln lf-ln-old"></td><td class="lf-ln lf-ln-new">250</td><td class="lf-sign">+</td><td></td></tr>
+<tr class="lf-add lf-code-row" data-line="251"><td class="lf-ln lf-ln-old"></td><td class="lf-ln lf-ln-new">251</td><td class="lf-sign">+</td><td>    pub fn reads(&amp;self, read: ContextRead) -&gt; bool {</td></tr>
+<tr class="lf-add lf-code-row" data-line="252"><td class="lf-ln lf-ln-old"></td><td class="lf-ln lf-ln-new">252</td><td class="lf-sign">+</td><td>        self.modes()</td></tr>
+<tr class="lf-add lf-code-row" data-line="253"><td class="lf-ln lf-ln-old"></td><td class="lf-ln lf-ln-new">253</td><td class="lf-sign">+</td><td>            .and_then(|modes| modes.up_to.as_ref())</td></tr>
+<tr class="lf-add lf-code-row" data-line="254"><td class="lf-ln lf-ln-old"></td><td class="lf-ln lf-ln-new">254</td><td class="lf-sign">+</td><td>            .is_some_and(|limit| limit.reads(read))</td></tr>
+<tr class="lf-add lf-code-row" data-line="255"><td class="lf-ln lf-ln-old"></td><td class="lf-ln lf-ln-new">255</td><td class="lf-sign">+</td><td>            || read.in_effects(self.all_effects())</td></tr>
+<tr class="lf-add lf-code-row" data-line="256"><td class="lf-ln lf-ln-old"></td><td class="lf-ln lf-ln-new">256</td><td class="lf-sign">+</td><td>    }</td></tr>
+<tr class="lf-add lf-code-row" data-line="257"><td class="lf-ln lf-ln-old"></td><td class="lf-ln lf-ln-new">257</td><td class="lf-sign">+</td><td>}</td></tr>
+<tr class="lf-add lf-code-row" data-line="258"><td class="lf-ln lf-ln-old"></td><td class="lf-ln lf-ln-new">258</td><td class="lf-sign">+</td><td></td></tr>
+<tr class="lf-add lf-code-row" data-line="259"><td class="lf-ln lf-ln-old"></td><td class="lf-ln lf-ln-new">259</td><td class="lf-sign">+</td><td>#[derive(Clone, Debug, PartialEq, Eq)]</td></tr>
+<tr class="lf-add lf-code-row" data-line="260"><td class="lf-ln lf-ln-old"></td><td class="lf-ln lf-ln-new">260</td><td class="lf-sign">+</td><td>pub struct TriggerRuleBody {</td></tr>
+<tr class="lf-add lf-code-row" data-line="261"><td class="lf-ln lf-ln-old"></td><td class="lf-ln lf-ln-new">261</td><td class="lf-sign">+</td><td>    pub intervening_if: Option&lt;Condition&gt;,</td></tr>
+<tr class="lf-add lf-code-row" data-line="262"><td class="lf-ln lf-ln-old"></td><td class="lf-ln lf-ln-new">262</td><td class="lf-sign">+</td><td>    pub program: TriggerProgram,</td></tr>
+<tr class="lf-add lf-code-row" data-line="263"><td class="lf-ln lf-ln-old"></td><td class="lf-ln lf-ln-new">263</td><td class="lf-sign">+</td><td>}</td></tr>
+<tr class="lf-add lf-code-row" data-line="264"><td class="lf-ln lf-ln-old"></td><td class="lf-ln lf-ln-new">264</td><td class="lf-sign">+</td><td></td></tr>
+<tr class="lf-add lf-code-row" data-line="265"><td class="lf-ln lf-ln-old"></td><td class="lf-ln lf-ln-new">265</td><td class="lf-sign">+</td><td>impl TriggerRuleBody {</td></tr>
+<tr class="lf-add lf-code-row" data-line="266"><td class="lf-ln lf-ln-old"></td><td class="lf-ln lf-ln-new">266</td><td class="lf-sign">+</td><td>    pub fn new(program: impl Into&lt;TriggerProgram&gt;) -&gt; Self {</td></tr>
+<tr class="lf-add lf-code-row" data-line="267"><td class="lf-ln lf-ln-old"></td><td class="lf-ln lf-ln-new">267</td><td class="lf-sign">+</td><td>        Self {</td></tr>
+<tr class="lf-add lf-code-row" data-line="268"><td class="lf-ln lf-ln-old"></td><td class="lf-ln lf-ln-new">268</td><td class="lf-sign">+</td><td>            intervening_if: None,</td></tr>
+<tr class="lf-add lf-code-row" data-line="269"><td class="lf-ln lf-ln-old"></td><td class="lf-ln lf-ln-new">269</td><td class="lf-sign">+</td><td>            program: program.into(),</td></tr>
+<tr class="lf-add lf-code-row" data-line="270"><td class="lf-ln lf-ln-old"></td><td class="lf-ln lf-ln-new">270</td><td class="lf-sign">+</td><td>        }</td></tr>
+<tr class="lf-add lf-code-row" data-line="271"><td class="lf-ln lf-ln-old"></td><td class="lf-ln lf-ln-new">271</td><td class="lf-sign">+</td><td>    }</td></tr>
+<tr class="lf-add lf-code-row" data-line="272"><td class="lf-ln lf-ln-old"></td><td class="lf-ln lf-ln-new">272</td><td class="lf-sign">+</td><td>}</td></tr>
+<tr class="lf-add lf-code-row" data-line="273"><td class="lf-ln lf-ln-old"></td><td class="lf-ln lf-ln-new">273</td><td class="lf-sign">+</td><td></td></tr>
+<tr class="lf-add lf-code-row" data-line="274"><td class="lf-ln lf-ln-old"></td><td class="lf-ln lf-ln-new">274</td><td class="lf-sign">+</td><td>impl serde::Serialize for TriggerRuleBody {</td></tr>
+<tr class="lf-add lf-code-row" data-line="275"><td class="lf-ln lf-ln-old"></td><td class="lf-ln lf-ln-new">275</td><td class="lf-sign">+</td><td>    fn serialize&lt;S: serde::Serializer&gt;(&amp;self, serializer: S) -&gt; Result&lt;S::Ok, S::Error&gt; {</td></tr>
+<tr class="lf-line-note" data-notes><td colspan="4"><code>TriggerRuleBody</code> collapses to a bare effect sequence when there is no intervening condition or unchosen modes, matching existing projected programs without inventing a synthetic <code>Effect::If</code>.</td></tr>
+<tr class="lf-add lf-code-row" data-line="276"><td class="lf-ln lf-ln-old"></td><td class="lf-ln lf-ln-new">276</td><td class="lf-sign">+</td><td>        use serde::ser::SerializeStruct;</td></tr>
+<tr class="lf-add lf-code-row" data-line="277"><td class="lf-ln lf-ln-old"></td><td class="lf-ln lf-ln-new">277</td><td class="lf-sign">+</td><td>        if let (None, TriggerProgram::Effects(effects)) = (&amp;self.intervening_if, &amp;self.program) {</td></tr>
+<tr class="lf-add lf-code-row" data-line="278"><td class="lf-ln lf-ln-old"></td><td class="lf-ln lf-ln-new">278</td><td class="lf-sign">+</td><td>            return effects.serialize(serializer);</td></tr>
+<tr class="lf-add lf-code-row" data-line="279"><td class="lf-ln lf-ln-old"></td><td class="lf-ln lf-ln-new">279</td><td class="lf-sign">+</td><td>        }</td></tr>
+<tr class="lf-add lf-code-row" data-line="280"><td class="lf-ln lf-ln-old"></td><td class="lf-ln lf-ln-new">280</td><td class="lf-sign">+</td><td>        let mut body = serializer.serialize_struct(</td></tr>
+<tr class="lf-add lf-code-row" data-line="281"><td class="lf-ln lf-ln-old"></td><td class="lf-ln lf-ln-new">281</td><td class="lf-sign">+</td><td>            &quot;TriggerRuleBody&quot;,</td></tr>
+<tr class="lf-add lf-code-row" data-line="282"><td class="lf-ln lf-ln-old"></td><td class="lf-ln lf-ln-new">282</td><td class="lf-sign">+</td><td>            1 + usize::from(self.intervening_if.is_some()),</td></tr>
+<tr class="lf-add lf-code-row" data-line="283"><td class="lf-ln lf-ln-old"></td><td class="lf-ln lf-ln-new">283</td><td class="lf-sign">+</td><td>        )?;</td></tr>
+<tr class="lf-add lf-code-row" data-line="284"><td class="lf-ln lf-ln-old"></td><td class="lf-ln lf-ln-new">284</td><td class="lf-sign">+</td><td>        if let Some(condition) = &amp;self.intervening_if {</td></tr>
+<tr class="lf-add lf-code-row" data-line="285"><td class="lf-ln lf-ln-old"></td><td class="lf-ln lf-ln-new">285</td><td class="lf-sign">+</td><td>            body.serialize_field(&quot;intervening_if&quot;, condition)?;</td></tr>
+<tr class="lf-add lf-code-row" data-line="286"><td class="lf-ln lf-ln-old"></td><td class="lf-ln lf-ln-new">286</td><td class="lf-sign">+</td><td>        }</td></tr>
+<tr class="lf-add lf-code-row" data-line="287"><td class="lf-ln lf-ln-old"></td><td class="lf-ln lf-ln-new">287</td><td class="lf-sign">+</td><td>        body.serialize_field(&quot;effects&quot;, &amp;self.program)?;</td></tr>
+<tr class="lf-add lf-code-row" data-line="288"><td class="lf-ln lf-ln-old"></td><td class="lf-ln lf-ln-new">288</td><td class="lf-sign">+</td><td>        body.end()</td></tr>
+<tr class="lf-add lf-code-row" data-line="289"><td class="lf-ln lf-ln-old"></td><td class="lf-ln lf-ln-new">289</td><td class="lf-sign">+</td><td>    }</td></tr>
+<tr class="lf-add lf-code-row" data-line="290"><td class="lf-ln lf-ln-old"></td><td class="lf-ln lf-ln-new">290</td><td class="lf-sign">+</td><td>}</td></tr>
+<tr class="lf-add lf-code-row" data-line="291"><td class="lf-ln lf-ln-old"></td><td class="lf-ln lf-ln-new">291</td><td class="lf-sign">+</td><td></td></tr>
+<tr class="lf-add lf-code-row" data-line="292"><td class="lf-ln lf-ln-old"></td><td class="lf-ln lf-ln-new">292</td><td class="lf-sign">+</td><td>#[derive(Clone, Copy, Debug, PartialEq, Eq, serde::Serialize)]</td></tr>
+<tr class="lf-add lf-code-row" data-line="293"><td class="lf-ln lf-ln-old"></td><td class="lf-ln lf-ln-new">293</td><td class="lf-sign">+</td><td>pub enum TriggerEvent&lt;C = TriggerCondition&gt; {</td></tr>
+<tr class="lf-line-note" data-notes><td colspan="4"><code>TriggerEvent</code> distinguishes printed/granted conditions (CR 603.1), delayed triggers (CR 603.7), and reflexive triggers (CR 603.12); borrowed views reuse <code>TriggerEvent&lt;&amp;TriggerCondition&gt;</code>.</td></tr>
+<tr class="lf-add lf-code-row" data-line="294"><td class="lf-ln lf-ln-old"></td><td class="lf-ln lf-ln-new">294</td><td class="lf-sign">+</td><td>    Condition(C),</td></tr>
+<tr class="lf-add lf-code-row" data-line="295"><td class="lf-ln lf-ln-old"></td><td class="lf-ln lf-ln-new">295</td><td class="lf-sign">+</td><td>    Delayed,</td></tr>
+<tr class="lf-add lf-code-row" data-line="296"><td class="lf-ln lf-ln-old"></td><td class="lf-ln lf-ln-new">296</td><td class="lf-sign">+</td><td>    Reflexive,</td></tr>
+<tr class="lf-add lf-code-row" data-line="297"><td class="lf-ln lf-ln-old"></td><td class="lf-ln lf-ln-new">297</td><td class="lf-sign">+</td><td>}</td></tr>
+<tr class="lf-add lf-code-row" data-line="298"><td class="lf-ln lf-ln-old"></td><td class="lf-ln lf-ln-new">298</td><td class="lf-sign">+</td><td></td></tr>
+<tr class="lf-add lf-code-row" data-line="299"><td class="lf-ln lf-ln-old"></td><td class="lf-ln lf-ln-new">299</td><td class="lf-sign">+</td><td>#[derive(Clone, Debug, PartialEq, Eq, serde::Serialize)]</td></tr>
+<tr class="lf-add lf-code-row" data-line="300"><td class="lf-ln lf-ln-old"></td><td class="lf-ln lf-ln-new">300</td><td class="lf-sign">+</td><td>pub struct InlineTrigger {</td></tr>
+<tr class="lf-add lf-code-row" data-line="301"><td class="lf-ln lf-ln-old"></td><td class="lf-ln lf-ln-new">301</td><td class="lf-sign">+</td><td>    pub event: TriggerEvent,</td></tr>
+<tr class="lf-add lf-code-row" data-line="302"><td class="lf-ln lf-ln-old"></td><td class="lf-ln lf-ln-new">302</td><td class="lf-sign">+</td><td>    pub body: TriggerRuleBody,</td></tr>
+<tr class="lf-add lf-code-row" data-line="303"><td class="lf-ln lf-ln-old"></td><td class="lf-ln lf-ln-new">303</td><td class="lf-sign">+</td><td>}</td></tr>
+<tr class="lf-add lf-code-row" data-line="304"><td class="lf-ln lf-ln-old"></td><td class="lf-ln lf-ln-new">304</td><td class="lf-sign">+</td><td></td></tr>
+<tr class="lf-add lf-code-row" data-line="305"><td class="lf-ln lf-ln-old"></td><td class="lf-ln lf-ln-new">305</td><td class="lf-sign">+</td><td>impl InlineTrigger {</td></tr>
+<tr class="lf-add lf-code-row" data-line="306"><td class="lf-ln lf-ln-old"></td><td class="lf-ln lf-ln-new">306</td><td class="lf-sign">+</td><td>    pub fn new(event: TriggerEvent, program: impl Into&lt;TriggerProgram&gt;) -&gt; Self {</td></tr>
+<tr class="lf-add lf-code-row" data-line="307"><td class="lf-ln lf-ln-old"></td><td class="lf-ln lf-ln-new">307</td><td class="lf-sign">+</td><td>        Self {</td></tr>
+<tr class="lf-add lf-code-row" data-line="308"><td class="lf-ln lf-ln-old"></td><td class="lf-ln lf-ln-new">308</td><td class="lf-sign">+</td><td>            event,</td></tr>
+<tr class="lf-add lf-code-row" data-line="309"><td class="lf-ln lf-ln-old"></td><td class="lf-ln lf-ln-new">309</td><td class="lf-sign">+</td><td>            body: TriggerRuleBody::new(program),</td></tr>
+<tr class="lf-add lf-code-row" data-line="310"><td class="lf-ln lf-ln-old"></td><td class="lf-ln lf-ln-new">310</td><td class="lf-sign">+</td><td>        }</td></tr>
+<tr class="lf-add lf-code-row" data-line="311"><td class="lf-ln lf-ln-old"></td><td class="lf-ln lf-ln-new">311</td><td class="lf-sign">+</td><td>    }</td></tr>
+<tr class="lf-add lf-code-row" data-line="312"><td class="lf-ln lf-ln-old"></td><td class="lf-ln lf-ln-new">312</td><td class="lf-sign">+</td><td></td></tr>
+<tr class="lf-add lf-code-row" data-line="313"><td class="lf-ln lf-ln-old"></td><td class="lf-ln lf-ln-new">313</td><td class="lf-sign">+</td><td>    pub fn rule(&amp;self) -&gt; TriggerRule&lt;&#39;_&gt; {</td></tr>
+<tr class="lf-add lf-code-row" data-line="314"><td class="lf-ln lf-ln-old"></td><td class="lf-ln lf-ln-new">314</td><td class="lf-sign">+</td><td>        TriggerRule {</td></tr>
+<tr class="lf-add lf-code-row" data-line="315"><td class="lf-ln lf-ln-old"></td><td class="lf-ln lf-ln-new">315</td><td class="lf-sign">+</td><td>            event: match &amp;self.event {</td></tr>
+<tr class="lf-add lf-code-row" data-line="316"><td class="lf-ln lf-ln-old"></td><td class="lf-ln lf-ln-new">316</td><td class="lf-sign">+</td><td>                TriggerEvent::Condition(condition) =&gt; TriggerEvent::Condition(condition),</td></tr>
+<tr class="lf-add lf-code-row" data-line="317"><td class="lf-ln lf-ln-old"></td><td class="lf-ln lf-ln-new">317</td><td class="lf-sign">+</td><td>                TriggerEvent::Delayed =&gt; TriggerEvent::Delayed,</td></tr>
+<tr class="lf-add lf-code-row" data-line="318"><td class="lf-ln lf-ln-old"></td><td class="lf-ln lf-ln-new">318</td><td class="lf-sign">+</td><td>                TriggerEvent::Reflexive =&gt; TriggerEvent::Reflexive,</td></tr>
+<tr class="lf-add lf-code-row" data-line="319"><td class="lf-ln lf-ln-old"></td><td class="lf-ln lf-ln-new">319</td><td class="lf-sign">+</td><td>            },</td></tr>
+<tr class="lf-add lf-code-row" data-line="320"><td class="lf-ln lf-ln-old"></td><td class="lf-ln lf-ln-new">320</td><td class="lf-sign">+</td><td>            program: &amp;self.body.program,</td></tr>
+<tr class="lf-add lf-code-row" data-line="321"><td class="lf-ln lf-ln-old"></td><td class="lf-ln lf-ln-new">321</td><td class="lf-sign">+</td><td>            intervening_if: self.body.intervening_if.as_ref(),</td></tr>
+<tr class="lf-add lf-code-row" data-line="322"><td class="lf-ln lf-ln-old"></td><td class="lf-ln lf-ln-new">322</td><td class="lf-sign">+</td><td>        }</td></tr>
+<tr class="lf-add lf-code-row" data-line="323"><td class="lf-ln lf-ln-old"></td><td class="lf-ln lf-ln-new">323</td><td class="lf-sign">+</td><td>    }</td></tr>
+<tr class="lf-add lf-code-row" data-line="324"><td class="lf-ln lf-ln-old"></td><td class="lf-ln lf-ln-new">324</td><td class="lf-sign">+</td><td>}</td></tr>
+<tr class="lf-add lf-code-row" data-line="325"><td class="lf-ln lf-ln-old"></td><td class="lf-ln lf-ln-new">325</td><td class="lf-sign">+</td><td></td></tr>
+<tr class="lf-ctx lf-code-row" data-old-line="205" data-line="326"><td class="lf-ln lf-ln-old">205</td><td class="lf-ln lf-ln-new">326</td><td class="lf-sign"> </td><td>/// The rules a trigger occurrence follows, whichever way it is carried.</td></tr>
+<tr class="lf-del lf-code-row" data-old-line="206"><td class="lf-ln lf-ln-old">206</td><td class="lf-ln lf-ln-new"></td><td class="lf-sign">-</td><td>#[derive(Clone, Copy)]</td></tr>
+<tr class="lf-ctx lf-code-row" data-old-line="207" data-line="328"><td class="lf-ln lf-ln-old">207</td><td class="lf-ln lf-ln-new">328</td><td class="lf-sign"> </td><td>pub struct TriggerRule&lt;&#39;a&gt; {</td></tr>
+<tr class="lf-del lf-code-row" data-old-line="208"><td class="lf-ln lf-ln-old">208</td><td class="lf-ln lf-ln-new"></td><td class="lf-sign">-</td><td>    /// The event condition, when the occurrence refers to a printed ability.</td></tr>
+<tr class="lf-del lf-code-row" data-old-line="209"><td class="lf-ln lf-ln-old">209</td><td class="lf-ln lf-ln-new"></td><td class="lf-sign">-</td><td>    pub event: Option&lt;&amp;&#39;a TriggerCondition&gt;,</td></tr>
+<tr class="lf-del lf-code-row" data-old-line="210"><td class="lf-ln lf-ln-old">210</td><td class="lf-ln lf-ln-new"></td><td class="lf-sign">-</td><td>    pub effects: &amp;&#39;a [Effect],</td></tr>
+<tr class="lf-ctx lf-code-row" data-old-line="211" data-line="331"><td class="lf-ln lf-ln-old">211</td><td class="lf-ln lf-ln-new">331</td><td class="lf-sign"> </td><td>    pub intervening_if: Option&lt;&amp;&#39;a Condition&gt;,</td></tr>
+<tr class="lf-ctx lf-code-row" data-old-line="212" data-line="332"><td class="lf-ln lf-ln-old">212</td><td class="lf-ln lf-ln-new">332</td><td class="lf-sign"> </td><td>}</td></tr>
+<tr class="lf-ctx lf-code-row" data-old-line="213" data-line="333"><td class="lf-ln lf-ln-old">213</td><td class="lf-ln lf-ln-new">333</td><td class="lf-sign"> </td><td></td></tr>
+<tr class="lf-ctx lf-code-row" data-old-line="214" data-line="334"><td class="lf-ln lf-ln-old">214</td><td class="lf-ln lf-ln-new">334</td><td class="lf-sign"> </td><td>impl&lt;&#39;a&gt; TriggerRule&lt;&#39;a&gt; {</td></tr>
+<tr class="lf-ctx lf-code-row" data-old-line="215" data-line="335"><td class="lf-ln lf-ln-old">215</td><td class="lf-ln lf-ln-new">335</td><td class="lf-sign"> </td><td>    pub fn modes(self) -&gt; Option&lt;&amp;&#39;a Modes&gt; {</td></tr>
+<tr class="lf-del lf-code-row" data-old-line="216"><td class="lf-ln lf-ln-old">216</td><td class="lf-ln lf-ln-new"></td><td class="lf-sign">-</td><td>        match self.effects {</td></tr>
+<tr class="lf-del lf-code-row" data-old-line="217"><td class="lf-ln lf-ln-old">217</td><td class="lf-ln lf-ln-new"></td><td class="lf-sign">-</td><td>            [Effect::TriggerModes(rule)] =&gt; Some(rule),</td></tr>
+<tr class="lf-del lf-code-row" data-old-line="218"><td class="lf-ln lf-ln-old">218</td><td class="lf-ln lf-ln-new"></td><td class="lf-sign">-</td><td>            _ =&gt; None,</td></tr>
+<tr class="lf-del lf-code-row" data-old-line="219"><td class="lf-ln lf-ln-old">219</td><td class="lf-ln lf-ln-new"></td><td class="lf-sign">-</td><td>        }</td></tr>
+<tr class="lf-ctx lf-code-row" data-old-line="220" data-line="337"><td class="lf-ln lf-ln-old">220</td><td class="lf-ln lf-ln-new">337</td><td class="lf-sign"> </td><td>    }</td></tr>
+<tr class="lf-ctx lf-code-row" data-old-line="221" data-line="338"><td class="lf-ln lf-ln-old">221</td><td class="lf-ln lf-ln-new">338</td><td class="lf-sign"> </td><td></td></tr>
+<tr class="lf-del lf-code-row" data-old-line="222"><td class="lf-ln lf-ln-old">222</td><td class="lf-ln lf-ln-new"></td><td class="lf-sign">-</td><td>    /// Keep the whole rule until modes are final, then run them in rules order (CR 700.2b).</td></tr>
+<tr class="lf-del lf-code-row" data-old-line="223"><td class="lf-ln lf-ln-old">223</td><td class="lf-ln lf-ln-new"></td><td class="lf-sign">-</td><td>    pub fn effects_for_modes(self, chosen_modes: Option&lt;&amp;[usize]&gt;) -&gt; Cow&lt;&#39;a, [Effect]&gt; {</td></tr>
+<tr class="lf-del lf-code-row" data-old-line="224"><td class="lf-ln lf-ln-old">224</td><td class="lf-ln lf-ln-new"></td><td class="lf-sign">-</td><td>        match self.modes().zip(chosen_modes) {</td></tr>
+<tr class="lf-del lf-code-row" data-old-line="225"><td class="lf-ln lf-ln-old">225</td><td class="lf-ln lf-ln-new"></td><td class="lf-sign">-</td><td>            Some((rule, chosen)) =&gt; Cow::Owned(rule.selected(chosen).cloned().collect()),</td></tr>
+<tr class="lf-del lf-code-row" data-old-line="226"><td class="lf-ln lf-ln-old">226</td><td class="lf-ln lf-ln-new"></td><td class="lf-sign">-</td><td>            None =&gt; Cow::Borrowed(self.effects),</td></tr>
+<tr class="lf-ctx lf-code-row" data-old-line="227" data-line="347"><td class="lf-ln lf-ln-old">227</td><td class="lf-ln lf-ln-new">347</td><td class="lf-sign"> </td><td>        }</td></tr>
+<tr class="lf-ctx lf-code-row" data-old-line="228" data-line="348"><td class="lf-ln lf-ln-old">228</td><td class="lf-ln lf-ln-new">348</td><td class="lf-sign"> </td><td>    }</td></tr>
+<tr class="lf-ctx lf-code-row" data-old-line="229" data-line="349"><td class="lf-ln lf-ln-old">229</td><td class="lf-ln lf-ln-new">349</td><td class="lf-sign"> </td><td></td></tr>
+<tr class="lf-del lf-code-row" data-old-line="230"><td class="lf-ln lf-ln-old">230</td><td class="lf-ln lf-ln-new"></td><td class="lf-sign">-</td><td>    /// Target clauses belong to the program selected at placement.</td></tr>
+<tr class="lf-del lf-code-row" data-old-line="231"><td class="lf-ln lf-ln-old">231</td><td class="lf-ln lf-ln-new"></td><td class="lf-sign">-</td><td>    pub fn target_requirements(</td></tr>
+<tr class="lf-del lf-code-row" data-old-line="232"><td class="lf-ln lf-ln-old">232</td><td class="lf-ln lf-ln-new"></td><td class="lf-sign">-</td><td>        self,</td></tr>
+<tr class="lf-del lf-code-row" data-old-line="233"><td class="lf-ln lf-ln-old">233</td><td class="lf-ln lf-ln-new"></td><td class="lf-sign">-</td><td>        chosen_modes: Option&lt;&amp;[usize]&gt;,</td></tr>
+<tr class="lf-del lf-code-row" data-old-line="234"><td class="lf-ln lf-ln-old">234</td><td class="lf-ln lf-ln-new"></td><td class="lf-sign">-</td><td>    ) -&gt; Cow&lt;&#39;a, [TargetRequirement]&gt; {</td></tr>
+<tr class="lf-del lf-code-row" data-old-line="235"><td class="lf-ln lf-ln-old">235</td><td class="lf-ln lf-ln-new"></td><td class="lf-sign">-</td><td>        match self.modes().zip(chosen_modes) {</td></tr>
+<tr class="lf-del lf-code-row" data-old-line="236"><td class="lf-ln lf-ln-old">236</td><td class="lf-ln lf-ln-new"></td><td class="lf-sign">-</td><td>            Some((rule, chosen)) =&gt; effect_target_requirements(rule.selected(chosen)),</td></tr>
+<tr class="lf-del lf-code-row" data-old-line="237"><td class="lf-ln lf-ln-old">237</td><td class="lf-ln lf-ln-new"></td><td class="lf-sign">-</td><td>            None =&gt; effect_target_requirements(self.effects),</td></tr>
+<tr class="lf-del lf-code-row" data-old-line="238"><td class="lf-ln lf-ln-old">238</td><td class="lf-ln lf-ln-new"></td><td class="lf-sign">-</td><td>        }</td></tr>
+<tr class="lf-del lf-code-row" data-old-line="239"><td class="lf-ln lf-ln-old">239</td><td class="lf-ln lf-ln-new"></td><td class="lf-sign">-</td><td>    }</td></tr>
+<tr class="lf-del lf-code-row" data-old-line="240"><td class="lf-ln lf-ln-old">240</td><td class="lf-ln lf-ln-new"></td><td class="lf-sign">-</td><td></td></tr>
+<tr class="lf-del lf-code-row" data-old-line="241"><td class="lf-ln lf-ln-old">241</td><td class="lf-ln lf-ln-new"></td><td class="lf-sign">-</td><td>    /// Show the intervening condition with the program in observation frames.</td></tr>
+<tr class="lf-del lf-code-row" data-old-line="242"><td class="lf-ln lf-ln-old">242</td><td class="lf-ln lf-ln-new"></td><td class="lf-sign">-</td><td>    /// Until modes are chosen, show the whole rule.</td></tr>
+<tr class="lf-del lf-code-row" data-old-line="243"><td class="lf-ln lf-ln-old">243</td><td class="lf-ln lf-ln-new"></td><td class="lf-sign">-</td><td>    pub fn shown(self, chosen_modes: Option&lt;&amp;[usize]&gt;) -&gt; Cow&lt;&#39;a, [Effect]&gt; {</td></tr>
+<tr class="lf-del lf-code-row" data-old-line="244"><td class="lf-ln lf-ln-old">244</td><td class="lf-ln lf-ln-new"></td><td class="lf-sign">-</td><td>        let effects = self.effects_for_modes(chosen_modes);</td></tr>
+<tr class="lf-del lf-code-row" data-old-line="245"><td class="lf-ln lf-ln-old">245</td><td class="lf-ln lf-ln-new"></td><td class="lf-sign">-</td><td>        match self.intervening_if {</td></tr>
+<tr class="lf-del lf-code-row" data-old-line="246"><td class="lf-ln lf-ln-old">246</td><td class="lf-ln lf-ln-new"></td><td class="lf-sign">-</td><td>            Some(condition) =&gt; vec![Effect::If {</td></tr>
+<tr class="lf-del lf-code-row" data-old-line="247"><td class="lf-ln lf-ln-old">247</td><td class="lf-ln lf-ln-new"></td><td class="lf-sign">-</td><td>                condition: condition.clone(),</td></tr>
+<tr class="lf-del lf-code-row" data-old-line="248"><td class="lf-ln lf-ln-old">248</td><td class="lf-ln lf-ln-new"></td><td class="lf-sign">-</td><td>                then: effects.into_owned(),</td></tr>
+<tr class="lf-del lf-code-row" data-old-line="249"><td class="lf-ln lf-ln-old">249</td><td class="lf-ln lf-ln-new"></td><td class="lf-sign">-</td><td>                otherwise: Vec::new(),</td></tr>
+<tr class="lf-del lf-code-row" data-old-line="250"><td class="lf-ln lf-ln-old">250</td><td class="lf-ln lf-ln-new"></td><td class="lf-sign">-</td><td>            }]</td></tr>
+<tr class="lf-del lf-code-row" data-old-line="251"><td class="lf-ln lf-ln-old">251</td><td class="lf-ln lf-ln-new"></td><td class="lf-sign">-</td><td>            .into(),</td></tr>
+<tr class="lf-del lf-code-row" data-old-line="252"><td class="lf-ln lf-ln-old">252</td><td class="lf-ln lf-ln-new"></td><td class="lf-sign">-</td><td>            None =&gt; effects,</td></tr>
+<tr class="lf-ctx lf-code-row" data-old-line="253" data-line="360"><td class="lf-ln lf-ln-old">253</td><td class="lf-ln lf-ln-new">360</td><td class="lf-sign"> </td><td>        }</td></tr>
+<tr class="lf-ctx lf-code-row" data-old-line="254" data-line="361"><td class="lf-ln lf-ln-old">254</td><td class="lf-ln lf-ln-new">361</td><td class="lf-sign"> </td><td>    }</td></tr>
+<tr class="lf-ctx lf-code-row" data-old-line="255" data-line="362"><td class="lf-ln lf-ln-old">255</td><td class="lf-ln lf-ln-new">362</td><td class="lf-sign"> </td><td></td></tr>
+<tr class="lf-hunk"><td colspan="4">@@ -260,9 +367,11 @@ impl&lt;&#39;a&gt; TriggerRule&lt;&#39;a&gt; {</td></tr>
+<tr class="lf-ctx lf-code-row" data-old-line="260" data-line="367"><td class="lf-ln lf-ln-old">260</td><td class="lf-ln lf-ln-new">367</td><td class="lf-sign"> </td><td>    pub fn reads_for_modes(self, read: ContextRead, chosen: Option&lt;&amp;[usize]&gt;) -&gt; bool {</td></tr>
+<tr class="lf-ctx lf-code-row" data-old-line="261" data-line="368"><td class="lf-ln lf-ln-old">261</td><td class="lf-ln lf-ln-new">368</td><td class="lf-sign"> </td><td>        self.intervening_if</td></tr>
+<tr class="lf-ctx lf-code-row" data-old-line="262" data-line="369"><td class="lf-ln lf-ln-old">262</td><td class="lf-ln lf-ln-new">369</td><td class="lf-sign"> </td><td>            .is_some_and(|condition| condition.reads(read))</td></tr>
+<tr class="lf-del lf-code-row" data-old-line="263"><td class="lf-ln lf-ln-old">263</td><td class="lf-ln lf-ln-new"></td><td class="lf-sign">-</td><td>            || match self.modes().zip(chosen) {</td></tr>
+<tr class="lf-del lf-code-row" data-old-line="264"><td class="lf-ln lf-ln-old">264</td><td class="lf-ln lf-ln-new"></td><td class="lf-sign">-</td><td>                Some((rule, chosen)) =&gt; read.in_effects(rule.selected(chosen)),</td></tr>
+<tr class="lf-del lf-code-row" data-old-line="265"><td class="lf-ln lf-ln-old">265</td><td class="lf-ln lf-ln-new"></td><td class="lf-sign">-</td><td>                None =&gt; read.in_effects(self.effects),</td></tr>
+<tr class="lf-ctx lf-code-row" data-old-line="266" data-line="375"><td class="lf-ln lf-ln-old">266</td><td class="lf-ln lf-ln-new">375</td><td class="lf-sign"> </td><td>            }</td></tr>
+<tr class="lf-ctx lf-code-row" data-old-line="267" data-line="376"><td class="lf-ln lf-ln-old">267</td><td class="lf-ln lf-ln-new">376</td><td class="lf-sign"> </td><td>    }</td></tr>
+<tr class="lf-ctx lf-code-row" data-old-line="268" data-line="377"><td class="lf-ln lf-ln-old">268</td><td class="lf-ln lf-ln-new">377</td><td class="lf-sign"> </td><td>}</td></tr>
 </tbody></table></div></div>
 
-<h3>Scoped per-recipient reads &amp; explicit counter loop in <code>resolution.rs</code></h3>
-<p><code>GameValueEnv::property</code> distinguishes the current recipient (<code>self.slot</code>)
-from the active clause&rsquo;s target: a singular <code>Target(_)</code> property binds to
-<code>self.slot</code> only when the recipient belongs to <code>frame.active_requirement</code>.
-<code>Effect::Counter</code> now loops over <code>frame.slots(what)</code> explicitly (closing
-concept-review Finding #1 from <code>dae7f494a0</code> during compress <code>f503948584</code>).</p>
-
-<div class="lf-codeblock" data-path="managym/src/flow/resolution.rs"><div class="lf-codeblock-header"><span class="lf-codeblock-path">managym/src/flow/resolution.rs:605-622</span><button type="button" class="lf-btn-quiet" data-notes-toggle>Hide line notes</button></div><div class="lf-codeblock-scroll"><table class="lf-code-table"><tbody>
-<tr class="lf-hunk"><td colspan="4">@@ -602,14 +602,23 @@ impl ValueEnv for GameValueEnv&lt;&#39;_&gt; {</td></tr>
-<tr class="lf-del lf-code-row" data-old-line="605"><td class="lf-ln lf-ln-old">605</td><td class="lf-ln lf-ln-new"></td><td class="lf-sign">-</td><td>            ObjectSelector::Target(_) =&gt; {</td></tr>
-<tr class="lf-add lf-code-row" data-line="605"><td class="lf-ln lf-ln-old"></td><td class="lf-ln lf-ln-new">605</td><td class="lf-sign">+</td><td>            targets @ (ObjectSelector::Target(_)</td></tr>
-<tr class="lf-add lf-code-row" data-line="606"><td class="lf-ln lf-ln-old"></td><td class="lf-ln lf-ln-new">606</td><td class="lf-sign">+</td><td>            | ObjectSelector::Targets(_)</td></tr>
-<tr class="lf-add lf-code-row" data-line="607"><td class="lf-ln lf-ln-old"></td><td class="lf-ln lf-ln-new">607</td><td class="lf-sign">+</td><td>            | ObjectSelector::ClauseTarget(_)</td></tr>
-<tr class="lf-add lf-code-row" data-line="608"><td class="lf-ln lf-ln-old"></td><td class="lf-ln lf-ln-new">608</td><td class="lf-sign">+</td><td>            | ObjectSelector::AllTargets) =&gt; {</td></tr>
-<tr class="lf-ctx lf-code-row" data-old-line="606" data-line="609"><td class="lf-ln lf-ln-old">606</td><td class="lf-ln lf-ln-new">609</td><td class="lf-sign"> </td><td>                let frame = self.frame?;</td></tr>
-<tr class="lf-del lf-code-row" data-old-line="607"><td class="lf-ln lf-ln-old">607</td><td class="lf-ln lf-ln-new"></td><td class="lf-sign">-</td><td>                let target = self</td></tr>
-<tr class="lf-del lf-code-row" data-old-line="608"><td class="lf-ln lf-ln-old">608</td><td class="lf-ln lf-ln-new"></td><td class="lf-sign">-</td><td>                    .slot</td></tr>
-<tr class="lf-del lf-code-row" data-old-line="609"><td class="lf-ln lf-ln-old">609</td><td class="lf-ln lf-ln-new"></td><td class="lf-sign">-</td><td>                    .map(|slot| slot.target)</td></tr>
-<tr class="lf-del lf-code-row" data-old-line="610"><td class="lf-ln lf-ln-old">610</td><td class="lf-ln lf-ln-new"></td><td class="lf-sign">-</td><td>                    .or_else(|| frame.primary_target())</td></tr>
-<tr class="lf-del lf-code-row" data-old-line="611"><td class="lf-ln lf-ln-old">611</td><td class="lf-ln lf-ln-new"></td><td class="lf-sign">-</td><td>                    .and_then(target);</td></tr>
-<tr class="lf-del lf-code-row" data-old-line="612"><td class="lf-ln lf-ln-old">612</td><td class="lf-ln lf-ln-new"></td><td class="lf-sign">-</td><td>                Some(aggregate.properties(target.into_iter()))</td></tr>
-<tr class="lf-add lf-code-row" data-line="610"><td class="lf-ln lf-ln-old"></td><td class="lf-ln lf-ln-new">610</td><td class="lf-sign">+</td><td>                // A singular read can vary by recipient within the active clause.</td></tr>
-<tr class="lf-add lf-code-row" data-line="611"><td class="lf-ln lf-ln-old"></td><td class="lf-ln lf-ln-new">611</td><td class="lf-sign">+</td><td>                if let (ObjectSelector::Target(_), Some(slot)) = (</td></tr>
-<tr class="lf-add lf-code-row" data-line="612"><td class="lf-ln lf-ln-old"></td><td class="lf-ln lf-ln-new">612</td><td class="lf-sign">+</td><td>                    targets,</td></tr>
-<tr class="lf-add lf-code-row" data-line="613"><td class="lf-ln lf-ln-old"></td><td class="lf-ln lf-ln-new">613</td><td class="lf-sign">+</td><td>                    self.slot</td></tr>
-<tr class="lf-add lf-code-row" data-line="614"><td class="lf-ln lf-ln-old"></td><td class="lf-ln lf-ln-new">614</td><td class="lf-sign">+</td><td>                        .filter(|slot| slot.requirement == frame.active_requirement),</td></tr>
-<tr class="lf-line-note" data-notes><td colspan="4">Prevents a clause-1 recipient from answering a singular clause-0 property read (witnessed in <code>per_recipient_amount_on_resolved_damage_and_counters</code>).</td></tr>
-<tr class="lf-add lf-code-row" data-line="615"><td class="lf-ln lf-ln-old"></td><td class="lf-ln lf-ln-new">615</td><td class="lf-sign">+</td><td>                ) {</td></tr>
-<tr class="lf-add lf-code-row" data-line="616"><td class="lf-ln lf-ln-old"></td><td class="lf-ln lf-ln-new">616</td><td class="lf-sign">+</td><td>                    return Some(aggregate.properties(target(slot.target).into_iter()));</td></tr>
-<tr class="lf-add lf-code-row" data-line="617"><td class="lf-ln lf-ln-old"></td><td class="lf-ln lf-ln-new">617</td><td class="lf-sign">+</td><td>                }</td></tr>
-<tr class="lf-add lf-code-row" data-line="618"><td class="lf-ln lf-ln-old"></td><td class="lf-ln lf-ln-new">618</td><td class="lf-sign">+</td><td>                Some(</td></tr>
-<tr class="lf-add lf-code-row" data-line="619"><td class="lf-ln lf-ln-old"></td><td class="lf-ln lf-ln-new">619</td><td class="lf-sign">+</td><td>                    aggregate</td></tr>
-<tr class="lf-add lf-code-row" data-line="620"><td class="lf-ln lf-ln-old"></td><td class="lf-ln lf-ln-new">620</td><td class="lf-sign">+</td><td>                        .properties(frame.slots(targets)?.filter_map(|slot| target(slot.target))),</td></tr>
-<tr class="lf-add lf-code-row" data-line="621"><td class="lf-ln lf-ln-old"></td><td class="lf-ln lf-ln-new">621</td><td class="lf-sign">+</td><td>                )</td></tr>
-<tr class="lf-ctx lf-code-row" data-old-line="613" data-line="622"><td class="lf-ln lf-ln-old">613</td><td class="lf-ln lf-ln-new">622</td><td class="lf-sign"> </td><td>            }</td></tr>
-<tr class="lf-ctx lf-code-row" data-old-line="614" data-line="623"><td class="lf-ln lf-ln-old">614</td><td class="lf-ln lf-ln-new">623</td><td class="lf-sign"> </td><td>            ObjectSelector::Paid(how) =&gt; {</td></tr>
-<tr class="lf-ctx lf-code-row" data-old-line="615" data-line="624"><td class="lf-ln lf-ln-old">615</td><td class="lf-ln lf-ln-new">624</td><td class="lf-sign"> </td><td>                Some(aggregate.properties(self.frame?.spent.paid_as(*how).filter_map(live_or_lki)))</td></tr>
+<div class="lf-codeblock" data-path="managym/src/cards/token_renames.rs"><div class="lf-codeblock-header"><span class="lf-codeblock-path">managym/src/cards/token_renames.rs:11-23</span><button type="button" class="lf-btn-quiet" data-notes-toggle>Hide line notes</button></div><div class="lf-codeblock-scroll"><table class="lf-code-table"><tbody>
+<tr class="lf-hunk"><td colspan="4">@@ -9,6 +9,16 @@ use super::tokens::TokenKind::{self, Field, Structure, Text, Variant};</td></tr>
+<tr class="lf-ctx lf-code-row" data-old-line="11" data-line="11"><td class="lf-ln lf-ln-old">11</td><td class="lf-ln lf-ln-new">11</td><td class="lf-sign"> </td><td>pub const TOKENS: &amp;[(TokenKind, &amp;str, Option&lt;&amp;str&gt;)] = &amp;[</td></tr>
+<tr class="lf-add lf-code-row" data-line="12"><td class="lf-ln lf-ln-old"></td><td class="lf-ln lf-ln-new">12</td><td class="lf-sign">+</td><td>    (</td></tr>
+<tr class="lf-add lf-code-row" data-line="13"><td class="lf-ln lf-ln-old"></td><td class="lf-ln lf-ln-new">13</td><td class="lf-sign">+</td><td>        Variant,</td></tr>
+<tr class="lf-add lf-code-row" data-line="14"><td class="lf-ln lf-ln-old"></td><td class="lf-ln lf-ln-new">14</td><td class="lf-sign">+</td><td>        &quot;Effect::TriggerModes&quot;,</td></tr>
+<tr class="lf-line-note" data-notes><td colspan="4">Existing checkpoints inherit their learned <code>Effect::TriggerModes</code> embedding vectors under <code>TriggerProgram::Modes</code>.</td></tr>
+<tr class="lf-add lf-code-row" data-line="15"><td class="lf-ln lf-ln-old"></td><td class="lf-ln lf-ln-new">15</td><td class="lf-sign">+</td><td>        Some(&quot;TriggerProgram::Modes&quot;),</td></tr>
+<tr class="lf-add lf-code-row" data-line="16"><td class="lf-ln lf-ln-old"></td><td class="lf-ln lf-ln-new">16</td><td class="lf-sign">+</td><td>    ),</td></tr>
+<tr class="lf-add lf-code-row" data-line="17"><td class="lf-ln lf-ln-old"></td><td class="lf-ln lf-ln-new">17</td><td class="lf-sign">+</td><td>    (</td></tr>
+<tr class="lf-add lf-code-row" data-line="18"><td class="lf-ln lf-ln-old"></td><td class="lf-ln lf-ln-new">18</td><td class="lf-sign">+</td><td>        Structure,</td></tr>
+<tr class="lf-add lf-code-row" data-line="19"><td class="lf-ln lf-ln-old"></td><td class="lf-ln lf-ln-new">19</td><td class="lf-sign">+</td><td>        &quot;/Effect::TriggerModes&quot;,</td></tr>
+<tr class="lf-add lf-code-row" data-line="20"><td class="lf-ln lf-ln-old"></td><td class="lf-ln lf-ln-new">20</td><td class="lf-sign">+</td><td>        Some(&quot;/TriggerProgram::Modes&quot;),</td></tr>
+<tr class="lf-add lf-code-row" data-line="21"><td class="lf-ln lf-ln-old"></td><td class="lf-ln lf-ln-new">21</td><td class="lf-sign">+</td><td>    ),</td></tr>
+<tr class="lf-ctx lf-code-row" data-old-line="12" data-line="22"><td class="lf-ln lf-ln-old">12</td><td class="lf-ln lf-ln-new">22</td><td class="lf-sign"> </td><td>    // Cost changes share one subject, optional target and amount.</td></tr>
+<tr class="lf-ctx lf-code-row" data-old-line="13" data-line="23"><td class="lf-ln lf-ln-old">13</td><td class="lf-ln lf-ln-new">23</td><td class="lf-sign"> </td><td>    (Variant, &quot;StaticAbility::SpellsCostLess&quot;, None),</td></tr>
+<tr class="lf-ctx lf-code-row" data-old-line="14" data-line="24"><td class="lf-ln lf-ln-old">14</td><td class="lf-ln lf-ln-new">24</td><td class="lf-sign"> </td><td>    (Structure, &quot;/StaticAbility::SpellsCostLess&quot;, None),</td></tr>
 </tbody></table></div></div>
 
-<div class="lf-codeblock" data-path="managym/src/flow/resolution.rs"><div class="lf-codeblock-header"><span class="lf-codeblock-path">managym/src/flow/resolution.rs:3286-3309</span><button type="button" class="lf-btn-quiet" data-notes-toggle>Hide line notes</button></div><div class="lf-codeblock-scroll"><table class="lf-code-table"><tbody>
-<tr class="lf-hunk"><td colspan="4">@@ -3299,19 +3284,27 @@ impl Game {</td></tr>
-<tr class="lf-ctx lf-code-row" data-old-line="3299" data-line="3284"><td class="lf-ln lf-ln-old">3299</td><td class="lf-ln lf-ln-new">3284</td><td class="lf-sign"> </td><td>                self.reorder_library_cards(placed, *end, frame)</td></tr>
-<tr class="lf-ctx lf-code-row" data-old-line="3300" data-line="3285"><td class="lf-ln lf-ln-old">3300</td><td class="lf-ln lf-ln-new">3285</td><td class="lf-sign"> </td><td>            }</td></tr>
-<tr class="lf-ctx lf-code-row" data-old-line="3301" data-line="3286"><td class="lf-ln lf-ln-old">3301</td><td class="lf-ln lf-ln-new">3286</td><td class="lf-sign"> </td><td>            Effect::Counter { what, exile_if } =&gt; {</td></tr>
-<tr class="lf-del lf-code-row" data-old-line="3302"><td class="lf-ln lf-ln-old">3302</td><td class="lf-ln lf-ln-new"></td><td class="lf-sign">-</td><td>                if let (ObjectSelector::Target(_), Some(Target::StackAbility(ability))) =</td></tr>
-<tr class="lf-del lf-code-row" data-old-line="3303"><td class="lf-ln lf-ln-old">3303</td><td class="lf-ln lf-ln-new"></td><td class="lf-sign">-</td><td>                    (what, self.present_primary_target(frame))</td></tr>
-<tr class="lf-del lf-code-row" data-old-line="3304"><td class="lf-ln lf-ln-old">3304</td><td class="lf-ln lf-ln-new"></td><td class="lf-sign">-</td><td>                {</td></tr>
-<tr class="lf-del lf-code-row" data-old-line="3305"><td class="lf-ln lf-ln-old">3305</td><td class="lf-ln lf-ln-new"></td><td class="lf-sign">-</td><td>                    self.counter_ability(ability, frame.source());</td></tr>
-<tr class="lf-del lf-code-row" data-old-line="3306"><td class="lf-ln lf-ln-old">3306</td><td class="lf-ln lf-ln-new"></td><td class="lf-sign">-</td><td>                    return None;</td></tr>
-<tr class="lf-del lf-code-row" data-old-line="3307"><td class="lf-ln lf-ln-old">3307</td><td class="lf-ln lf-ln-new"></td><td class="lf-sign">-</td><td>                }</td></tr>
-<tr class="lf-del lf-code-row" data-old-line="3308"><td class="lf-ln lf-ln-old">3308</td><td class="lf-ln lf-ln-new"></td><td class="lf-sign">-</td><td>                let batch =</td></tr>
-<tr class="lf-del lf-code-row" data-old-line="3309"><td class="lf-ln lf-ln-old">3309</td><td class="lf-ln lf-ln-new"></td><td class="lf-sign">-</td><td>                    self.counter_spells(self.select(what, frame), frame.source(), |object| {</td></tr>
-<tr class="lf-add lf-code-row" data-line="3287"><td class="lf-ln lf-ln-old"></td><td class="lf-ln lf-ln-new">3287</td><td class="lf-sign">+</td><td>                let by = frame.source();</td></tr>
-<tr class="lf-add lf-code-row" data-line="3288"><td class="lf-ln lf-ln-old"></td><td class="lf-ln lf-ln-new">3288</td><td class="lf-sign">+</td><td>                let spells = if let Some(slots) = frame.slots(what) {</td></tr>
-<tr class="lf-add lf-code-row" data-line="3289"><td class="lf-ln lf-ln-old"></td><td class="lf-ln lf-ln-new">3289</td><td class="lf-sign">+</td><td>                    let mut spells = Vec::new();</td></tr>
-<tr class="lf-add lf-code-row" data-line="3290"><td class="lf-ln lf-ln-old"></td><td class="lf-ln lf-ln-new">3290</td><td class="lf-sign">+</td><td>                    for slot in slots {</td></tr>
-<tr class="lf-line-note" data-notes><td colspan="4">Explicit loop replaces the pass-2 <code>filter_map</code> mutation flagged in concept review; abilities counter immediately and spells batch through <code>counter_spells</code>.</td></tr>
-<tr class="lf-add lf-code-row" data-line="3291"><td class="lf-ln lf-ln-old"></td><td class="lf-ln lf-ln-new">3291</td><td class="lf-sign">+</td><td>                        match slot.target {</td></tr>
-<tr class="lf-add lf-code-row" data-line="3292"><td class="lf-ln lf-ln-old"></td><td class="lf-ln lf-ln-new">3292</td><td class="lf-sign">+</td><td>                            Target::StackAbility(ability) =&gt; self.counter_ability(ability, by),</td></tr>
-<tr class="lf-add lf-code-row" data-line="3293"><td class="lf-ln lf-ln-old"></td><td class="lf-ln lf-ln-new">3293</td><td class="lf-sign">+</td><td>                            Target::StackSpell(object) =&gt; spells.push(object),</td></tr>
-<tr class="lf-add lf-code-row" data-line="3294"><td class="lf-ln lf-ln-old"></td><td class="lf-ln lf-ln-new">3294</td><td class="lf-sign">+</td><td>                            _ =&gt; {}</td></tr>
-<tr class="lf-add lf-code-row" data-line="3295"><td class="lf-ln lf-ln-old"></td><td class="lf-ln lf-ln-new">3295</td><td class="lf-sign">+</td><td>                        }</td></tr>
-<tr class="lf-add lf-code-row" data-line="3296"><td class="lf-ln lf-ln-old"></td><td class="lf-ln lf-ln-new">3296</td><td class="lf-sign">+</td><td>                    }</td></tr>
-<tr class="lf-add lf-code-row" data-line="3297"><td class="lf-ln lf-ln-old"></td><td class="lf-ln lf-ln-new">3297</td><td class="lf-sign">+</td><td>                    spells</td></tr>
-<tr class="lf-add lf-code-row" data-line="3298"><td class="lf-ln lf-ln-old"></td><td class="lf-ln lf-ln-new">3298</td><td class="lf-sign">+</td><td>                } else {</td></tr>
-<tr class="lf-add lf-code-row" data-line="3299"><td class="lf-ln lf-ln-old"></td><td class="lf-ln lf-ln-new">3299</td><td class="lf-sign">+</td><td>                    self.select(what, frame)</td></tr>
-<tr class="lf-add lf-code-row" data-line="3300"><td class="lf-ln lf-ln-old"></td><td class="lf-ln lf-ln-new">3300</td><td class="lf-sign">+</td><td>                };</td></tr>
-<tr class="lf-add lf-code-row" data-line="3301"><td class="lf-ln lf-ln-old"></td><td class="lf-ln lf-ln-new">3301</td><td class="lf-sign">+</td><td>                if !spells.is_empty() {</td></tr>
-<tr class="lf-add lf-code-row" data-line="3302"><td class="lf-ln lf-ln-old"></td><td class="lf-ln lf-ln-new">3302</td><td class="lf-sign">+</td><td>                    frame.batch = Some(self.counter_spells(spells, by, |object| {</td></tr>
-<tr class="lf-ctx lf-code-row" data-old-line="3310" data-line="3303"><td class="lf-ln lf-ln-old">3310</td><td class="lf-ln lf-ln-new">3303</td><td class="lf-sign"> </td><td>                        exile_if.as_ref().is_some_and(|predicate| {</td></tr>
-<tr class="lf-ctx lf-code-row" data-old-line="3311" data-line="3304"><td class="lf-ln lf-ln-old">3311</td><td class="lf-ln lf-ln-new">3304</td><td class="lf-sign"> </td><td>                            self.object_matches_predicate(object, predicate, Asker::Frame(frame))</td></tr>
-<tr class="lf-ctx lf-code-row" data-old-line="3312" data-line="3305"><td class="lf-ln lf-ln-old">3312</td><td class="lf-ln lf-ln-new">3305</td><td class="lf-sign"> </td><td>                        })</td></tr>
-<tr class="lf-add lf-code-row" data-line="3306"><td class="lf-ln lf-ln-old"></td><td class="lf-ln lf-ln-new">3306</td><td class="lf-sign">+</td><td>                    }));</td></tr>
-<tr class="lf-add lf-code-row" data-line="3307"><td class="lf-ln lf-ln-old"></td><td class="lf-ln lf-ln-new">3307</td><td class="lf-sign">+</td><td>                }</td></tr>
-<tr class="lf-ctx lf-code-row" data-old-line="3315" data-line="3308"><td class="lf-ln lf-ln-old">3315</td><td class="lf-ln lf-ln-new">3308</td><td class="lf-sign"> </td><td>                None</td></tr>
-<tr class="lf-ctx lf-code-row" data-old-line="3316" data-line="3309"><td class="lf-ln lf-ln-old">3316</td><td class="lf-ln lf-ln-new">3309</td><td class="lf-sign"> </td><td>            }</td></tr>
+<h3>Unified per-turn ability identity (AbilityKey)</h3>
+
+<p>An ability&rsquo;s per-turn identity is one struct&mdash;<code>AbilityKey { source, set: AbilitySet, index }</code>&mdash;keying
+both <code>ability_triggers_this_turn</code> (once-each-turn firing limits and <code>MayOnceEachTurn</code> spend) and
+<code>ability_resolutions_this_turn</code> (resolution tallies). <code>UsedTriggerGrants</code> and
+<code>OnceEachTurnKey</code> are deleted. <strong>Layer 6</strong> grants (continuous effects that add or inherit
+abilities, CR 613.1f) get an <code>AbilitySet::Acquired(GrantKey)</code>, so Koh switching to a new donor starts a
+fresh count (CR 607.5) while printed abilities keep their exact canonical-turn tuple.</p>
+
+<div class="lf-codeblock" data-path="managym/state/src/ability.rs"><div class="lf-codeblock-header"><span class="lf-codeblock-path">managym/state/src/ability.rs:5585-5621</span><button type="button" class="lf-btn-quiet" data-notes-toggle>Hide line notes</button></div><div class="lf-codeblock-scroll"><table class="lf-code-table"><tbody>
+<tr class="lf-hunk"><td colspan="4">@@ -5484,7 +5582,7 @@ impl serde::Serialize for GrantKey {</td></tr>
+<tr class="lf-add lf-code-row" data-line="5585"><td class="lf-ln lf-ln-old"></td><td class="lf-ln lf-ln-new">5585</td><td class="lf-sign">+</td><td>#[derive(Clone, Copy, Debug, PartialEq, Eq, PartialOrd, Ord, serde::Serialize)]</td></tr>
+<tr class="lf-ctx lf-code-row" data-old-line="5488" data-line="5586"><td class="lf-ln lf-ln-old">5488</td><td class="lf-ln lf-ln-new">5586</td><td class="lf-sign"> </td><td>pub enum AbilitySet {</td></tr>
+<tr class="lf-ctx lf-code-row" data-old-line="5489" data-line="5587"><td class="lf-ln lf-ln-old">5489</td><td class="lf-ln lf-ln-new">5587</td><td class="lf-sign"> </td><td>    /// CR 607.1, 607.1a–b; Layer-1 copies establish a new printed set.</td></tr>
+<tr class="lf-ctx lf-code-row" data-old-line="5490" data-line="5588"><td class="lf-ln lf-ln-old">5490</td><td class="lf-ln lf-ln-new">5588</td><td class="lf-sign"> </td><td>    Printed(crate::card::CardDefId),</td></tr>
+<tr class="lf-hunk"><td colspan="4">@@ -5492,6 +5590,35 @@ pub enum AbilitySet {</td></tr>
+<tr class="lf-ctx lf-code-row" data-old-line="5492" data-line="5590"><td class="lf-ln lf-ln-old">5492</td><td class="lf-ln lf-ln-new">5590</td><td class="lf-sign"> </td><td>    Acquired(GrantKey),</td></tr>
+<tr class="lf-ctx lf-code-row" data-old-line="5493" data-line="5591"><td class="lf-ln lf-ln-old">5493</td><td class="lf-ln lf-ln-new">5591</td><td class="lf-sign"> </td><td>}</td></tr>
+<tr class="lf-ctx lf-code-row" data-old-line="5494" data-line="5592"><td class="lf-ln lf-ln-old">5494</td><td class="lf-ln lf-ln-new">5592</td><td class="lf-sign"> </td><td></td></tr>
+<tr class="lf-add lf-code-row" data-line="5593"><td class="lf-ln lf-ln-old"></td><td class="lf-ln lf-ln-new">5593</td><td class="lf-sign">+</td><td>/// Per-turn identity of a triggered ability: source incarnation, set and slot.</td></tr>
+<tr class="lf-add lf-code-row" data-line="5594"><td class="lf-ln lf-ln-old"></td><td class="lf-ln lf-ln-new">5594</td><td class="lf-sign">+</td><td>#[derive(Clone, Copy, Debug, PartialEq, Eq, PartialOrd, Ord)]</td></tr>
+<tr class="lf-add lf-code-row" data-line="5595"><td class="lf-ln lf-ln-old"></td><td class="lf-ln lf-ln-new">5595</td><td class="lf-sign">+</td><td>pub struct AbilityKey {</td></tr>
+<tr class="lf-line-note" data-notes><td colspan="4">Reuses <code>AbilitySet</code> (already shared with linked-exile pairing) so printed and acquired abilities live in one ordered map.</td></tr>
+<tr class="lf-add lf-code-row" data-line="5596"><td class="lf-ln lf-ln-old"></td><td class="lf-ln lf-ln-new">5596</td><td class="lf-sign">+</td><td>    pub source: ObjectId,</td></tr>
+<tr class="lf-add lf-code-row" data-line="5597"><td class="lf-ln lf-ln-old"></td><td class="lf-ln lf-ln-new">5597</td><td class="lf-sign">+</td><td>    pub set: AbilitySet,</td></tr>
+<tr class="lf-add lf-code-row" data-line="5598"><td class="lf-ln lf-ln-old"></td><td class="lf-ln lf-ln-new">5598</td><td class="lf-sign">+</td><td>    pub index: usize,</td></tr>
+<tr class="lf-add lf-code-row" data-line="5599"><td class="lf-ln lf-ln-old"></td><td class="lf-ln lf-ln-new">5599</td><td class="lf-sign">+</td><td>}</td></tr>
+<tr class="lf-add lf-code-row" data-line="5600"><td class="lf-ln lf-ln-old"></td><td class="lf-ln lf-ln-new">5600</td><td class="lf-sign">+</td><td></td></tr>
+<tr class="lf-add lf-code-row" data-line="5601"><td class="lf-ln lf-ln-old"></td><td class="lf-ln lf-ln-new">5601</td><td class="lf-sign">+</td><td>impl AbilityKey {</td></tr>
+<tr class="lf-add lf-code-row" data-line="5602"><td class="lf-ln lf-ln-old"></td><td class="lf-ln lf-ln-new">5602</td><td class="lf-sign">+</td><td>    pub fn printed(source: ObjectId, face: crate::card::CardDefId, index: usize) -&gt; Self {</td></tr>
+<tr class="lf-add lf-code-row" data-line="5603"><td class="lf-ln lf-ln-old"></td><td class="lf-ln lf-ln-new">5603</td><td class="lf-sign">+</td><td>        Self {</td></tr>
+<tr class="lf-add lf-code-row" data-line="5604"><td class="lf-ln lf-ln-old"></td><td class="lf-ln lf-ln-new">5604</td><td class="lf-sign">+</td><td>            source,</td></tr>
+<tr class="lf-add lf-code-row" data-line="5605"><td class="lf-ln lf-ln-old"></td><td class="lf-ln lf-ln-new">5605</td><td class="lf-sign">+</td><td>            set: AbilitySet::Printed(face),</td></tr>
+<tr class="lf-add lf-code-row" data-line="5606"><td class="lf-ln lf-ln-old"></td><td class="lf-ln lf-ln-new">5606</td><td class="lf-sign">+</td><td>            index,</td></tr>
+<tr class="lf-add lf-code-row" data-line="5607"><td class="lf-ln lf-ln-old"></td><td class="lf-ln lf-ln-new">5607</td><td class="lf-sign">+</td><td>        }</td></tr>
+<tr class="lf-add lf-code-row" data-line="5608"><td class="lf-ln lf-ln-old"></td><td class="lf-ln lf-ln-new">5608</td><td class="lf-sign">+</td><td>    }</td></tr>
+<tr class="lf-add lf-code-row" data-line="5609"><td class="lf-ln lf-ln-old"></td><td class="lf-ln lf-ln-new">5609</td><td class="lf-sign">+</td><td>}</td></tr>
+<tr class="lf-add lf-code-row" data-line="5610"><td class="lf-ln lf-ln-old"></td><td class="lf-ln lf-ln-new">5610</td><td class="lf-sign">+</td><td></td></tr>
+<tr class="lf-add lf-code-row" data-line="5611"><td class="lf-ln lf-ln-old"></td><td class="lf-ln lf-ln-new">5611</td><td class="lf-sign">+</td><td>impl serde::Serialize for AbilityKey {</td></tr>
+<tr class="lf-add lf-code-row" data-line="5612"><td class="lf-ln lf-ln-old"></td><td class="lf-ln lf-ln-new">5612</td><td class="lf-sign">+</td><td>    fn serialize&lt;S: serde::Serializer&gt;(&amp;self, serializer: S) -&gt; Result&lt;S::Ok, S::Error&gt; {</td></tr>
+<tr class="lf-add lf-code-row" data-line="5613"><td class="lf-ln lf-ln-old"></td><td class="lf-ln lf-ln-new">5613</td><td class="lf-sign">+</td><td>        let source = crate::game_object::Exact(&amp;self.source);</td></tr>
+<tr class="lf-add lf-code-row" data-line="5614"><td class="lf-ln lf-ln-old"></td><td class="lf-ln lf-ln-new">5614</td><td class="lf-sign">+</td><td>        match self.set {</td></tr>
+<tr class="lf-add lf-code-row" data-line="5615"><td class="lf-ln lf-ln-old"></td><td class="lf-ln lf-ln-new">5615</td><td class="lf-sign">+</td><td>            // Preserve the printed tuple recorded on suspended once-per-turn offers.</td></tr>
+<tr class="lf-add lf-code-row" data-line="5616"><td class="lf-ln lf-ln-old"></td><td class="lf-ln lf-ln-new">5616</td><td class="lf-sign">+</td><td>            AbilitySet::Printed(face) =&gt; (source, face, self.index).serialize(serializer),</td></tr>
+<tr class="lf-add lf-code-row" data-line="5617"><td class="lf-ln lf-ln-old"></td><td class="lf-ln lf-ln-new">5617</td><td class="lf-sign">+</td><td>            AbilitySet::Acquired(grant) =&gt; (source, grant, self.index).serialize(serializer),</td></tr>
+<tr class="lf-add lf-code-row" data-line="5618"><td class="lf-ln lf-ln-old"></td><td class="lf-ln lf-ln-new">5618</td><td class="lf-sign">+</td><td>        }</td></tr>
+<tr class="lf-add lf-code-row" data-line="5619"><td class="lf-ln lf-ln-old"></td><td class="lf-ln lf-ln-new">5619</td><td class="lf-sign">+</td><td>    }</td></tr>
+<tr class="lf-add lf-code-row" data-line="5620"><td class="lf-ln lf-ln-old"></td><td class="lf-ln lf-ln-new">5620</td><td class="lf-sign">+</td><td>}</td></tr>
+<tr class="lf-add lf-code-row" data-line="5621"><td class="lf-ln lf-ln-old"></td><td class="lf-ln lf-ln-new">5621</td><td class="lf-sign">+</td><td></td></tr>
 </tbody></table></div></div>
 
-<h3>Whole-assignment retarget notifications in <code>retarget.rs</code></h3>
-<div class="lf-codeblock" data-path="managym/src/flow/retarget.rs"><div class="lf-codeblock-header"><span class="lf-codeblock-path">managym/src/flow/retarget.rs:369-377</span><button type="button" class="lf-btn-quiet" data-notes-toggle>Hide line notes</button></div><div class="lf-codeblock-scroll"><table class="lf-code-table"><tbody>
-<tr class="lf-hunk"><td colspan="4">@@ -365,9 +369,8 @@ impl Game {</td></tr>
-<tr class="lf-ctx lf-code-row" data-old-line="365" data-line="369"><td class="lf-ln lf-ln-old">365</td><td class="lf-ln lf-ln-new">369</td><td class="lf-sign"> </td><td>        let slots = self.state.stack_objects[index].targets_mut();</td></tr>
-<tr class="lf-ctx lf-code-row" data-old-line="366" data-line="370"><td class="lf-ln lf-ln-old">366</td><td class="lf-ln lf-ln-new">370</td><td class="lf-sign"> </td><td>        let targeted: Vec&lt;Target&gt; = targets</td></tr>
-<tr class="lf-ctx lf-code-row" data-old-line="367" data-line="371"><td class="lf-ln lf-ln-old">367</td><td class="lf-ln lf-ln-new">371</td><td class="lf-sign"> </td><td>            .iter()</td></tr>
-<tr class="lf-del lf-code-row" data-old-line="369"><td class="lf-ln lf-ln-old">369</td><td class="lf-ln lf-ln-new"></td><td class="lf-sign">-</td><td>            .filter(|(new, old)| new != old)</td></tr>
-<tr class="lf-del lf-code-row" data-old-line="370"><td class="lf-ln lf-ln-old">370</td><td class="lf-ln lf-ln-new"></td><td class="lf-sign">-</td><td>            .map(|(new, _)| *new)</td></tr>
-<tr class="lf-add lf-code-row" data-line="372"><td class="lf-ln lf-ln-old"></td><td class="lf-ln lf-ln-new">372</td><td class="lf-sign">+</td><td>            .copied()</td></tr>
-<tr class="lf-add lf-code-row" data-line="373"><td class="lf-ln lf-ln-old"></td><td class="lf-ln lf-ln-new">373</td><td class="lf-sign">+</td><td>            .filter(|target| matches!(target, Target::Permanent(_)) &amp;&amp; !slots.contains(target))</td></tr>
-<tr class="lf-line-note" data-notes><td colspan="4">CR 115.7d: checks membership against the entire prior target slice instead of zipping slot-by-slot, so moving clause 1 onto a permanent already targeted by clause 0 emits no spurious event.</td></tr>
-<tr class="lf-ctx lf-code-row" data-old-line="371" data-line="374"><td class="lf-ln lf-ln-old">371</td><td class="lf-ln lf-ln-new">374</td><td class="lf-sign"> </td><td>            .collect();</td></tr>
-<tr class="lf-ctx lf-code-row" data-old-line="372" data-line="375"><td class="lf-ln lf-ln-old">372</td><td class="lf-ln lf-ln-new">375</td><td class="lf-sign"> </td><td>        slots.copy_from_slice(&amp;targets);</td></tr>
-<tr class="lf-ctx lf-code-row" data-old-line="373" data-line="376"><td class="lf-ln lf-ln-old">373</td><td class="lf-ln lf-ln-new">376</td><td class="lf-sign"> </td><td>        self.emit_permanents_targeted(&amp;targeted, object, controller);</td></tr>
+<h3>Occurrence carriers, catalog joins, and wording</h3>
+
+<p><code>PendingTrigger</code> and <code>TriggeredAbilityOnStack</code> replace their separate
+<code>inline_effects</code> + <code>intervening_if</code> fields with a single <code>inline: Option&lt;Box&lt;InlineTrigger&gt;&gt;</code>
+plus <code>inherited_from: Option&lt;CardDefId&gt;</code> and <code>departed_spell: Option&lt;Arc&lt;CopiableSpell&gt;&gt;</code>.
+<code>inline: None</code> means &ldquo;printed slot <code>ability_index</code> on the source&rsquo;s face&rdquo; (including
+<code>YouCastThis</code> cast triggers like <em>Cityscape Leveler</em>, which previously enqueued inline).
+<strong>Catalog joins</strong> (matching a runtime ability to a static card-definition slot instead of emitting inline
+program tokens) join printed triggers on <code>source_definition_id</code> and inherited triggers on
+<code>inherited_from</code>; <code>trigger_damage</code> reads the rule&rsquo;s own <code>TriggerEvent</code> directly.</p>
+
+<div class="lf-codeblock" data-path="managym/src/flow/triggers.rs"><div class="lf-codeblock-header"><span class="lf-codeblock-path">managym/src/flow/triggers.rs:81-125</span><button type="button" class="lf-btn-quiet" data-notes-toggle>Hide line notes</button></div><div class="lf-codeblock-scroll"><table class="lf-code-table"><tbody>
+<tr class="lf-hunk"><td colspan="4">@@ -81,6 +81,45 @@ enum TriggerAbility {</td></tr>
+<tr class="lf-ctx lf-code-row" data-old-line="81" data-line="81"><td class="lf-ln lf-ln-old">81</td><td class="lf-ln lf-ln-new">81</td><td class="lf-sign"> </td><td>    Granted(usize),</td></tr>
+<tr class="lf-ctx lf-code-row" data-old-line="82" data-line="82"><td class="lf-ln lf-ln-old">82</td><td class="lf-ln lf-ln-new">82</td><td class="lf-sign"> </td><td>}</td></tr>
+<tr class="lf-ctx lf-code-row" data-old-line="83" data-line="83"><td class="lf-ln lf-ln-old">83</td><td class="lf-ln lf-ln-new">83</td><td class="lf-sign"> </td><td></td></tr>
+<tr class="lf-add lf-code-row" data-line="84"><td class="lf-ln lf-ln-old"></td><td class="lf-ln lf-ln-new">84</td><td class="lf-sign">+</td><td>impl TriggerAbility {</td></tr>
+<tr class="lf-add lf-code-row" data-line="85"><td class="lf-ln lf-ln-old"></td><td class="lf-ln lf-ln-new">85</td><td class="lf-sign">+</td><td>    fn key(self, source: &amp;TriggerSourceSnapshot) -&gt; AbilityKey {</td></tr>
+<tr class="lf-line-note" data-notes><td colspan="4">One key builder feeds both once-each-turn firing checks and spend writes for printed and granted abilities.</td></tr>
+<tr class="lf-add lf-code-row" data-line="86"><td class="lf-ln lf-ln-old"></td><td class="lf-ln lf-ln-new">86</td><td class="lf-sign">+</td><td>        match self {</td></tr>
+<tr class="lf-add lf-code-row" data-line="87"><td class="lf-ln lf-ln-old"></td><td class="lf-ln lf-ln-new">87</td><td class="lf-sign">+</td><td>            Self::Printed(index) =&gt; AbilityKey::printed(source.object, source.definition, index),</td></tr>
+<tr class="lf-add lf-code-row" data-line="88"><td class="lf-ln lf-ln-old"></td><td class="lf-ln lf-ln-new">88</td><td class="lf-sign">+</td><td>            Self::Granted(slot) =&gt; {</td></tr>
+<tr class="lf-add lf-code-row" data-line="89"><td class="lf-ln lf-ln-old"></td><td class="lf-ln lf-ln-new">89</td><td class="lf-sign">+</td><td>                let grant = &amp;source.granted_abilities()[slot];</td></tr>
+<tr class="lf-add lf-code-row" data-line="90"><td class="lf-ln lf-ln-old"></td><td class="lf-ln lf-ln-new">90</td><td class="lf-sign">+</td><td>                AbilityKey {</td></tr>
+<tr class="lf-add lf-code-row" data-line="91"><td class="lf-ln lf-ln-old"></td><td class="lf-ln lf-ln-new">91</td><td class="lf-sign">+</td><td>                    source: source.object,</td></tr>
+<tr class="lf-add lf-code-row" data-line="92"><td class="lf-ln lf-ln-old"></td><td class="lf-ln lf-ln-new">92</td><td class="lf-sign">+</td><td>                    set: grant</td></tr>
+<tr class="lf-add lf-code-row" data-line="93"><td class="lf-ln lf-ln-old"></td><td class="lf-ln lf-ln-new">93</td><td class="lf-sign">+</td><td>                        .acquired</td></tr>
+<tr class="lf-add lf-code-row" data-line="94"><td class="lf-ln lf-ln-old"></td><td class="lf-ln lf-ln-new">94</td><td class="lf-sign">+</td><td>                        .map_or(AbilitySet::Printed(source.definition), AbilitySet::Acquired),</td></tr>
+<tr class="lf-add lf-code-row" data-line="95"><td class="lf-ln lf-ln-old"></td><td class="lf-ln lf-ln-new">95</td><td class="lf-sign">+</td><td>                    index: grant.ability_index,</td></tr>
+<tr class="lf-add lf-code-row" data-line="96"><td class="lf-ln lf-ln-old"></td><td class="lf-ln lf-ln-new">96</td><td class="lf-sign">+</td><td>                }</td></tr>
+<tr class="lf-add lf-code-row" data-line="97"><td class="lf-ln lf-ln-old"></td><td class="lf-ln lf-ln-new">97</td><td class="lf-sign">+</td><td>            }</td></tr>
+<tr class="lf-add lf-code-row" data-line="98"><td class="lf-ln lf-ln-old"></td><td class="lf-ln lf-ln-new">98</td><td class="lf-sign">+</td><td>        }</td></tr>
+<tr class="lf-add lf-code-row" data-line="99"><td class="lf-ln lf-ln-old"></td><td class="lf-ln lf-ln-new">99</td><td class="lf-sign">+</td><td>    }</td></tr>
+<tr class="lf-add lf-code-row" data-line="100"><td class="lf-ln lf-ln-old"></td><td class="lf-ln lf-ln-new">100</td><td class="lf-sign">+</td><td></td></tr>
+<tr class="lf-add lf-code-row" data-line="101"><td class="lf-ln lf-ln-old"></td><td class="lf-ln lf-ln-new">101</td><td class="lf-sign">+</td><td>    fn pending(self, id: TriggerId, source: &amp;TriggerSourceSnapshot) -&gt; PendingTrigger {</td></tr>
+<tr class="lf-add lf-code-row" data-line="102"><td class="lf-ln lf-ln-old"></td><td class="lf-ln lf-ln-new">102</td><td class="lf-sign">+</td><td>        let identity = AbilitySource::exact(source.object);</td></tr>
+<tr class="lf-add lf-code-row" data-line="103"><td class="lf-ln lf-ln-old"></td><td class="lf-ln lf-ln-new">103</td><td class="lf-sign">+</td><td>        match self {</td></tr>
+<tr class="lf-add lf-code-row" data-line="104"><td class="lf-ln lf-ln-old"></td><td class="lf-ln lf-ln-new">104</td><td class="lf-sign">+</td><td>            Self::Printed(index) =&gt; PendingTrigger::new(id, source.controller, identity, index),</td></tr>
+<tr class="lf-add lf-code-row" data-line="105"><td class="lf-ln lf-ln-old"></td><td class="lf-ln lf-ln-new">105</td><td class="lf-sign">+</td><td>            Self::Granted(slot) =&gt; {</td></tr>
+<tr class="lf-line-note" data-notes><td colspan="4">Granted triggers retain <code>grant.ability_index</code>, <code>inherited_from</code>, <code>acquired</code>, and their <code>TriggerEvent::Condition</code> instead of writing slot 0.</td></tr>
+<tr class="lf-add lf-code-row" data-line="106"><td class="lf-ln lf-ln-old"></td><td class="lf-ln lf-ln-new">106</td><td class="lf-sign">+</td><td>                let grant = &amp;source.granted_abilities()[slot];</td></tr>
+<tr class="lf-add lf-code-row" data-line="107"><td class="lf-ln lf-ln-old"></td><td class="lf-ln lf-ln-new">107</td><td class="lf-sign">+</td><td>                let Ability::Triggered { condition, .. } = &amp;grant.ability;</td></tr>
+<tr class="lf-add lf-code-row" data-line="108"><td class="lf-ln lf-ln-old"></td><td class="lf-ln lf-ln-new">108</td><td class="lf-sign">+</td><td>                PendingTrigger {</td></tr>
+<tr class="lf-add lf-code-row" data-line="109"><td class="lf-ln lf-ln-old"></td><td class="lf-ln lf-ln-new">109</td><td class="lf-sign">+</td><td>                    inline: Some(Box::new(InlineTrigger {</td></tr>
+<tr class="lf-add lf-code-row" data-line="110"><td class="lf-ln lf-ln-old"></td><td class="lf-ln lf-ln-new">110</td><td class="lf-sign">+</td><td>                        event: TriggerEvent::Condition(condition.clone()),</td></tr>
+<tr class="lf-add lf-code-row" data-line="111"><td class="lf-ln lf-ln-old"></td><td class="lf-ln lf-ln-new">111</td><td class="lf-sign">+</td><td>                        body: grant.ability.trigger_rule().shown(None),</td></tr>
+<tr class="lf-add lf-code-row" data-line="112"><td class="lf-ln lf-ln-old"></td><td class="lf-ln lf-ln-new">112</td><td class="lf-sign">+</td><td>                    })),</td></tr>
+<tr class="lf-add lf-code-row" data-line="113"><td class="lf-ln lf-ln-old"></td><td class="lf-ln lf-ln-new">113</td><td class="lf-sign">+</td><td>                    inherited_from: grant.inherited_from,</td></tr>
+<tr class="lf-add lf-code-row" data-line="114"><td class="lf-ln lf-ln-old"></td><td class="lf-ln lf-ln-new">114</td><td class="lf-sign">+</td><td>                    acquired: grant.acquired,</td></tr>
+<tr class="lf-add lf-code-row" data-line="115"><td class="lf-ln lf-ln-old"></td><td class="lf-ln lf-ln-new">115</td><td class="lf-sign">+</td><td>                    program: grant.program,</td></tr>
+<tr class="lf-add lf-code-row" data-line="116"><td class="lf-ln lf-ln-old"></td><td class="lf-ln lf-ln-new">116</td><td class="lf-sign">+</td><td>                    ..PendingTrigger::new(id, source.controller, identity, grant.ability_index)</td></tr>
+<tr class="lf-add lf-code-row" data-line="117"><td class="lf-ln lf-ln-old"></td><td class="lf-ln lf-ln-new">117</td><td class="lf-sign">+</td><td>                }</td></tr>
+<tr class="lf-add lf-code-row" data-line="118"><td class="lf-ln lf-ln-old"></td><td class="lf-ln lf-ln-new">118</td><td class="lf-sign">+</td><td>            }</td></tr>
+<tr class="lf-add lf-code-row" data-line="119"><td class="lf-ln lf-ln-old"></td><td class="lf-ln lf-ln-new">119</td><td class="lf-sign">+</td><td>        }</td></tr>
+<tr class="lf-add lf-code-row" data-line="120"><td class="lf-ln lf-ln-old"></td><td class="lf-ln lf-ln-new">120</td><td class="lf-sign">+</td><td>    }</td></tr>
+<tr class="lf-add lf-code-row" data-line="121"><td class="lf-ln lf-ln-old"></td><td class="lf-ln lf-ln-new">121</td><td class="lf-sign">+</td><td>}</td></tr>
+<tr class="lf-add lf-code-row" data-line="122"><td class="lf-ln lf-ln-old"></td><td class="lf-ln lf-ln-new">122</td><td class="lf-sign">+</td><td></td></tr>
+<tr class="lf-ctx lf-code-row" data-old-line="84" data-line="123"><td class="lf-ln lf-ln-old">84</td><td class="lf-ln lf-ln-new">123</td><td class="lf-sign"> </td><td>fn trigger_abilities&lt;&#39;a&gt;(</td></tr>
+<tr class="lf-ctx lf-code-row" data-old-line="85" data-line="124"><td class="lf-ln lf-ln-old">85</td><td class="lf-ln lf-ln-new">124</td><td class="lf-sign"> </td><td>    printed: &amp;&#39;a [Ability],</td></tr>
+<tr class="lf-ctx lf-code-row" data-old-line="86" data-line="125"><td class="lf-ln lf-ln-old">86</td><td class="lf-ln lf-ln-new">125</td><td class="lf-sign"> </td><td>    granted: &amp;&#39;a [EffectiveTrigger],</td></tr>
+<tr class="lf-hunk"><td colspan="4">@@ -97,29 +136,6 @@ fn trigger_abilities&lt;&#39;a&gt;(</td></tr>
+<tr class="lf-ctx lf-code-row" data-old-line="97" data-line="136"><td class="lf-ln lf-ln-old">97</td><td class="lf-ln lf-ln-new">136</td><td class="lf-sign"> </td><td>        )</td></tr>
+<tr class="lf-ctx lf-code-row" data-old-line="98" data-line="137"><td class="lf-ln lf-ln-old">98</td><td class="lf-ln lf-ln-new">137</td><td class="lf-sign"> </td><td>}</td></tr>
+<tr class="lf-ctx lf-code-row" data-old-line="99" data-line="138"><td class="lf-ln lf-ln-old">99</td><td class="lf-ln lf-ln-new">138</td><td class="lf-sign"> </td><td></td></tr>
+<tr class="lf-del lf-code-row" data-old-line="100"><td class="lf-ln lf-ln-old">100</td><td class="lf-ln lf-ln-new"></td><td class="lf-sign">-</td><td>impl PendingTrigger {</td></tr>
+<tr class="lf-del lf-code-row" data-old-line="101"><td class="lf-ln lf-ln-old">101</td><td class="lf-ln lf-ln-new"></td><td class="lf-sign">-</td><td>    fn with_grant(mut self, grant: &amp;EffectiveTrigger) -&gt; Self {</td></tr>
+<tr class="lf-del lf-code-row" data-old-line="102"><td class="lf-ln lf-ln-old">102</td><td class="lf-ln lf-ln-new"></td><td class="lf-sign">-</td><td>        let rule = grant.ability.trigger_rule();</td></tr>
+<tr class="lf-del lf-code-row" data-old-line="103"><td class="lf-ln lf-ln-old">103</td><td class="lf-ln lf-ln-new"></td><td class="lf-sign">-</td><td>        self.inline_effects = Some(rule.effects.to_vec());</td></tr>
+<tr class="lf-del lf-code-row" data-old-line="104"><td class="lf-ln lf-ln-old">104</td><td class="lf-ln lf-ln-new"></td><td class="lf-sign">-</td><td>        self.intervening_if = rule.intervening_if.cloned().map(Box::new);</td></tr>
+<tr class="lf-del lf-code-row" data-old-line="105"><td class="lf-ln lf-ln-old">105</td><td class="lf-ln lf-ln-new"></td><td class="lf-sign">-</td><td>        self.acquired = grant.acquired;</td></tr>
+<tr class="lf-del lf-code-row" data-old-line="106"><td class="lf-ln lf-ln-old">106</td><td class="lf-ln lf-ln-new"></td><td class="lf-sign">-</td><td>        self.program = grant.program;</td></tr>
+<tr class="lf-del lf-code-row" data-old-line="107"><td class="lf-ln lf-ln-old">107</td><td class="lf-ln lf-ln-new"></td><td class="lf-sign">-</td><td>        self</td></tr>
+<tr class="lf-del lf-code-row" data-old-line="108"><td class="lf-ln lf-ln-old">108</td><td class="lf-ln lf-ln-new"></td><td class="lf-sign">-</td><td>    }</td></tr>
+<tr class="lf-del lf-code-row" data-old-line="109"><td class="lf-ln lf-ln-old">109</td><td class="lf-ln lf-ln-new"></td><td class="lf-sign">-</td><td>}</td></tr>
+<tr class="lf-del lf-code-row" data-old-line="110"><td class="lf-ln lf-ln-old">110</td><td class="lf-ln lf-ln-new"></td><td class="lf-sign">-</td><td></td></tr>
+<tr class="lf-del lf-code-row" data-old-line="111"><td class="lf-ln lf-ln-old">111</td><td class="lf-ln lf-ln-new"></td><td class="lf-sign">-</td><td>/// The event of the acquired ability an inline occurrence came from, so its</td></tr>
+<tr class="lf-del lf-code-row" data-old-line="112"><td class="lf-ln lf-ln-old">112</td><td class="lf-ln lf-ln-new"></td><td class="lf-sign">-</td><td>/// text names what it triggers on rather than reading as a delayed ability.</td></tr>
+<tr class="lf-del lf-code-row" data-old-line="113"><td class="lf-ln lf-ln-old">113</td><td class="lf-ln lf-ln-new"></td><td class="lf-sign">-</td><td>pub(crate) fn granted_event(</td></tr>
+<tr class="lf-del lf-code-row" data-old-line="114"><td class="lf-ln lf-ln-old">114</td><td class="lf-ln lf-ln-new"></td><td class="lf-sign">-</td><td>    lki: Option&lt;&amp;crate::state::game_object::ObjectLki&gt;,</td></tr>
+<tr class="lf-del lf-code-row" data-old-line="115"><td class="lf-ln lf-ln-old">115</td><td class="lf-ln lf-ln-new"></td><td class="lf-sign">-</td><td>    acquired: Option&lt;GrantKey&gt;,</td></tr>
+<tr class="lf-del lf-code-row" data-old-line="116"><td class="lf-ln lf-ln-old">116</td><td class="lf-ln lf-ln-new"></td><td class="lf-sign">-</td><td>    ability_index: usize,</td></tr>
+<tr class="lf-del lf-code-row" data-old-line="117"><td class="lf-ln lf-ln-old">117</td><td class="lf-ln lf-ln-new"></td><td class="lf-sign">-</td><td>) -&gt; Option&lt;&amp;TriggerCondition&gt; {</td></tr>
+<tr class="lf-del lf-code-row" data-old-line="118"><td class="lf-ln lf-ln-old">118</td><td class="lf-ln lf-ln-new"></td><td class="lf-sign">-</td><td>    let Ability::Triggered { condition, .. } =</td></tr>
+<tr class="lf-del lf-code-row" data-old-line="119"><td class="lf-ln lf-ln-old">119</td><td class="lf-ln lf-ln-new"></td><td class="lf-sign">-</td><td>        &amp;lki?.granted_trigger(acquired, ability_index)?.ability;</td></tr>
+<tr class="lf-del lf-code-row" data-old-line="120"><td class="lf-ln lf-ln-old">120</td><td class="lf-ln lf-ln-new"></td><td class="lf-sign">-</td><td>    Some(condition)</td></tr>
+<tr class="lf-del lf-code-row" data-old-line="121"><td class="lf-ln lf-ln-old">121</td><td class="lf-ln lf-ln-new"></td><td class="lf-sign">-</td><td>}</td></tr>
+<tr class="lf-del lf-code-row" data-old-line="122"><td class="lf-ln lf-ln-old">122</td><td class="lf-ln lf-ln-new"></td><td class="lf-sign">-</td><td></td></tr>
+<tr class="lf-ctx lf-code-row" data-old-line="123" data-line="139"><td class="lf-ln lf-ln-old">123</td><td class="lf-ln lf-ln-new">139</td><td class="lf-sign"> </td><td>/// The object whose trigger is matched against an event: its controller,</td></tr>
+<tr class="lf-ctx lf-code-row" data-old-line="124" data-line="140"><td class="lf-ln lf-ln-old">124</td><td class="lf-ln lf-ln-new">140</td><td class="lf-sign"> </td><td>/// whether it was present for the event, and the ability set the trigger</td></tr>
+<tr class="lf-ctx lf-code-row" data-old-line="125" data-line="141"><td class="lf-ln lf-ln-old">125</td><td class="lf-ln lf-ln-new">141</td><td class="lf-sign"> </td><td>/// belongs to (CR 607.5), when it has one a linked exile could share.</td></tr>
 </tbody></table></div></div>
 
-<h3>Contracts future work builds on</h3>
+<div class="lf-codeblock" data-path="managym/state/src/stack_object.rs"><div class="lf-codeblock-header"><span class="lf-codeblock-path">managym/state/src/stack_object.rs:192-222</span><button type="button" class="lf-btn-quiet" data-notes-toggle>Hide line notes</button></div><div class="lf-codeblock-scroll"><table class="lf-code-table"><tbody>
+<tr class="lf-hunk"><td colspan="4">@@ -195,6 +192,9 @@ pub struct TriggeredAbilityOnStack {</td></tr>
+<tr class="lf-ctx lf-code-row" data-old-line="195" data-line="192"><td class="lf-ln lf-ln-old">195</td><td class="lf-ln lf-ln-new">192</td><td class="lf-sign"> </td><td>    /// Object from the triggering event that the ability&#39;s effects</td></tr>
+<tr class="lf-ctx lf-code-row" data-old-line="196" data-line="193"><td class="lf-ln lf-ln-old">196</td><td class="lf-ln lf-ln-new">193</td><td class="lf-sign"> </td><td>    /// reference (e.g. the spell that targeted a warded permanent).</td></tr>
+<tr class="lf-ctx lf-code-row" data-old-line="197" data-line="194"><td class="lf-ln lf-ln-old">197</td><td class="lf-ln lf-ln-new">194</td><td class="lf-sign"> </td><td>    pub context: Option&lt;Target&gt;,</td></tr>
+<tr class="lf-add lf-code-row" data-line="195"><td class="lf-ln lf-ln-old"></td><td class="lf-ln lf-ln-new">195</td><td class="lf-sign">+</td><td>    /// Final copy choices when the triggering spell has already left.</td></tr>
+<tr class="lf-add lf-code-row" data-line="196"><td class="lf-ln lf-ln-old"></td><td class="lf-ln lf-ln-new">196</td><td class="lf-sign">+</td><td>    #[serde(skip_serializing_if = &quot;Option::is_none&quot;)]</td></tr>
+<tr class="lf-add lf-code-row" data-line="197"><td class="lf-ln lf-ln-old"></td><td class="lf-ln lf-ln-new">197</td><td class="lf-sign">+</td><td>    pub departed_spell: Option&lt;std::sync::Arc&lt;CopiableSpell&gt;&gt;,</td></tr>
+<tr class="lf-ctx lf-code-row" data-old-line="198" data-line="198"><td class="lf-ln lf-ln-old">198</td><td class="lf-ln lf-ln-new">198</td><td class="lf-sign"> </td><td>    /// The trigger&#39;s player (&quot;they&quot;: the caster of the triggering spell).</td></tr>
+<tr class="lf-ctx lf-code-row" data-old-line="199" data-line="199"><td class="lf-ln lf-ln-old">199</td><td class="lf-ln lf-ln-new">199</td><td class="lf-sign"> </td><td>    #[serde(skip_serializing_if = &quot;Option::is_none&quot;)]</td></tr>
+<tr class="lf-ctx lf-code-row" data-old-line="200" data-line="200"><td class="lf-ln lf-ln-old">200</td><td class="lf-ln lf-ln-new">200</td><td class="lf-sign"> </td><td>    pub player: Option&lt;PlayerId&gt;,</td></tr>
+<tr class="lf-hunk"><td colspan="4">@@ -211,12 +211,11 @@ pub struct TriggeredAbilityOnStack {</td></tr>
+<tr class="lf-ctx lf-code-row" data-old-line="211" data-line="211"><td class="lf-ln lf-ln-old">211</td><td class="lf-ln lf-ln-new">211</td><td class="lf-sign"> </td><td>    /// any other trigger, or when &quot;up to&quot; chose none.</td></tr>
+<tr class="lf-ctx lf-code-row" data-old-line="212" data-line="212"><td class="lf-ln lf-ln-old">212</td><td class="lf-ln lf-ln-new">212</td><td class="lf-sign"> </td><td>    #[serde(skip_serializing_if = &quot;Vec::is_empty&quot;)]</td></tr>
+<tr class="lf-ctx lf-code-row" data-old-line="213" data-line="213"><td class="lf-ln lf-ln-old">213</td><td class="lf-ln lf-ln-new">213</td><td class="lf-sign"> </td><td>    pub chosen_modes: Vec&lt;usize&gt;,</td></tr>
+<tr class="lf-del lf-code-row" data-old-line="214"><td class="lf-ln lf-ln-old">214</td><td class="lf-ln lf-ln-new"></td><td class="lf-sign">-</td><td>    /// Non-printed triggers (delayed, reflexive, granted, firebending)</td></tr>
+<tr class="lf-del lf-code-row" data-old-line="215"><td class="lf-ln lf-ln-old">215</td><td class="lf-ln lf-ln-new"></td><td class="lf-sign">-</td><td>    /// resolve these effects instead of `Object::abilities[ability_index]`.</td></tr>
+<tr class="lf-del lf-code-row" data-old-line="216"><td class="lf-ln lf-ln-old">216</td><td class="lf-ln lf-ln-new"></td><td class="lf-sign">-</td><td>    pub inline_effects: Option&lt;Vec&lt;Effect&gt;&gt;,</td></tr>
+<tr class="lf-del lf-code-row" data-old-line="217"><td class="lf-ln lf-ln-old">217</td><td class="lf-ln lf-ln-new"></td><td class="lf-sign">-</td><td>    /// CR 603.4 condition captured alongside an inline program.</td></tr>
+<tr class="lf-add lf-code-row" data-line="214"><td class="lf-ln lf-ln-old"></td><td class="lf-ln lf-ln-new">214</td><td class="lf-sign">+</td><td>    /// The complete rule when this is not a slot on the source&#39;s face.</td></tr>
+<tr class="lf-add lf-code-row" data-line="215"><td class="lf-ln lf-ln-old"></td><td class="lf-ln lf-ln-new">215</td><td class="lf-sign">+</td><td>    #[serde(rename = &quot;inline_effects&quot;)]</td></tr>
+<tr class="lf-line-note" data-notes><td colspan="4">Wire key stays <code>"inline_effects"</code> to respect the serialized-key spelling rule (see Open Question 1 below).</td></tr>
+<tr class="lf-add lf-code-row" data-line="216"><td class="lf-ln lf-ln-old"></td><td class="lf-ln lf-ln-new">216</td><td class="lf-sign">+</td><td>    pub inline: Option&lt;Box&lt;super::ability::InlineTrigger&gt;&gt;,</td></tr>
+<tr class="lf-ctx lf-code-row" data-old-line="218" data-line="217"><td class="lf-ln lf-ln-old">218</td><td class="lf-ln lf-ln-new">217</td><td class="lf-sign"> </td><td>    #[serde(skip_serializing_if = &quot;Option::is_none&quot;)]</td></tr>
+<tr class="lf-del lf-code-row" data-old-line="219"><td class="lf-ln lf-ln-old">219</td><td class="lf-ln lf-ln-new"></td><td class="lf-sign">-</td><td>    pub intervening_if: Option&lt;Box&lt;Condition&gt;&gt;,</td></tr>
+<tr class="lf-add lf-code-row" data-line="218"><td class="lf-ln lf-ln-old"></td><td class="lf-ln lf-ln-new">218</td><td class="lf-sign">+</td><td>    pub inherited_from: Option&lt;CardDefId&gt;,</td></tr>
+<tr class="lf-ctx lf-code-row" data-old-line="220" data-line="219"><td class="lf-ln lf-ln-old">220</td><td class="lf-ln lf-ln-new">219</td><td class="lf-sign"> </td><td>    /// CR 607.5: the Layer-6 acquiring effect that granted or inherited this</td></tr>
+<tr class="lf-ctx lf-code-row" data-old-line="221" data-line="220"><td class="lf-ln lf-ln-old">221</td><td class="lf-ln lf-ln-new">220</td><td class="lf-sign"> </td><td>    /// triggered ability, or `None` for printed / Layer-1 copied abilities.</td></tr>
+<tr class="lf-ctx lf-code-row" data-old-line="222" data-line="221"><td class="lf-ln lf-ln-old">222</td><td class="lf-ln lf-ln-new">221</td><td class="lf-sign"> </td><td>    #[serde(skip_serializing_if = &quot;Option::is_none&quot;)]</td></tr>
+</tbody></table></div></div>
+
+<div class="lf-codeblock" data-path="managym/src/agent/ability_description.rs"><div class="lf-codeblock-header"><span class="lf-codeblock-path">managym/src/agent/ability_description.rs:93-155</span><button type="button" class="lf-btn-quiet" data-notes-toggle>Hide line notes</button></div><div class="lf-codeblock-scroll"><table class="lf-code-table"><tbody>
+<tr class="lf-hunk"><td colspan="4">@@ -92,14 +93,14 @@ fn trigger_description(</td></tr>
+<tr class="lf-ctx lf-code-row" data-old-line="92" data-line="93"><td class="lf-ln lf-ln-old">92</td><td class="lf-ln lf-ln-new">93</td><td class="lf-sign"> </td><td>        &amp;object.name</td></tr>
+<tr class="lf-ctx lf-code-row" data-old-line="93" data-line="94"><td class="lf-ln lf-ln-old">93</td><td class="lf-ln lf-ln-new">94</td><td class="lf-sign"> </td><td>    };</td></tr>
+<tr class="lf-ctx lf-code-row" data-old-line="94" data-line="95"><td class="lf-ln lf-ln-old">94</td><td class="lf-ln lf-ln-new">95</td><td class="lf-sign"> </td><td>    let (event, triggering) = match rule.event {</td></tr>
+<tr class="lf-del lf-code-row" data-old-line="95"><td class="lf-ln lf-ln-old">95</td><td class="lf-ln lf-ln-new"></td><td class="lf-sign">-</td><td>        Some(condition) =&gt; {</td></tr>
+<tr class="lf-add lf-code-row" data-line="96"><td class="lf-ln lf-ln-old"></td><td class="lf-ln lf-ln-new">96</td><td class="lf-sign">+</td><td>        TriggerEvent::Condition(condition) =&gt; {</td></tr>
+<tr class="lf-ctx lf-code-row" data-old-line="96" data-line="97"><td class="lf-ln lf-ln-old">96</td><td class="lf-ln lf-ln-new">97</td><td class="lf-sign"> </td><td>            let attached = if object.subtypes.iter().any(|subtype| subtype == &quot;Equipment&quot;) {</td></tr>
+<tr class="lf-ctx lf-code-row" data-old-line="97" data-line="98"><td class="lf-ln lf-ln-old">97</td><td class="lf-ln lf-ln-new">98</td><td class="lf-sign"> </td><td>                &quot;equipped creature&quot;</td></tr>
+<tr class="lf-ctx lf-code-row" data-old-line="98" data-line="99"><td class="lf-ln lf-ln-old">98</td><td class="lf-ln lf-ln-new">99</td><td class="lf-sign"> </td><td>            } else {</td></tr>
+<tr class="lf-ctx lf-code-row" data-old-line="99" data-line="100"><td class="lf-ln lf-ln-old">99</td><td class="lf-ln lf-ln-new">100</td><td class="lf-sign"> </td><td>                &quot;enchanted creature&quot;</td></tr>
+<tr class="lf-ctx lf-code-row" data-old-line="100" data-line="101"><td class="lf-ln lf-ln-old">100</td><td class="lf-ln lf-ln-new">101</td><td class="lf-sign"> </td><td>            };</td></tr>
+<tr class="lf-ctx lf-code-row" data-old-line="101" data-line="102"><td class="lf-ln lf-ln-old">101</td><td class="lf-ln lf-ln-new">102</td><td class="lf-sign"> </td><td>            (</td></tr>
+<tr class="lf-del lf-code-row" data-old-line="102"><td class="lf-ln lf-ln-old">102</td><td class="lf-ln lf-ln-new"></td><td class="lf-sign">-</td><td>                condition_description(condition, attached),</td></tr>
+<tr class="lf-add lf-code-row" data-line="103"><td class="lf-ln lf-ln-old"></td><td class="lf-ln lf-ln-new">103</td><td class="lf-sign">+</td><td>                Some(condition_description(condition, attached)),</td></tr>
+<tr class="lf-ctx lf-code-row" data-old-line="103" data-line="104"><td class="lf-ln lf-ln-old">103</td><td class="lf-ln lf-ln-new">104</td><td class="lf-sign"> </td><td>                TriggerText {</td></tr>
+<tr class="lf-ctx lf-code-row" data-old-line="104" data-line="105"><td class="lf-ln lf-ln-old">104</td><td class="lf-ln lf-ln-new">105</td><td class="lf-sign"> </td><td>                    noun: triggering_noun(condition),</td></tr>
+<tr class="lf-ctx lf-code-row" data-old-line="105" data-line="106"><td class="lf-ln lf-ln-old">105</td><td class="lf-ln lf-ln-new">106</td><td class="lf-sign"> </td><td>                    amount: triggering_amount,</td></tr>
+<tr class="lf-hunk"><td colspan="4">@@ -108,8 +109,8 @@ fn trigger_description(</td></tr>
+<tr class="lf-ctx lf-code-row" data-old-line="108" data-line="109"><td class="lf-ln lf-ln-old">108</td><td class="lf-ln lf-ln-new">109</td><td class="lf-sign"> </td><td>                },</td></tr>
+<tr class="lf-ctx lf-code-row" data-old-line="109" data-line="110"><td class="lf-ln lf-ln-old">109</td><td class="lf-ln lf-ln-new">110</td><td class="lf-sign"> </td><td>            )</td></tr>
+<tr class="lf-ctx lf-code-row" data-old-line="110" data-line="111"><td class="lf-ln lf-ln-old">110</td><td class="lf-ln lf-ln-new">111</td><td class="lf-sign"> </td><td>        }</td></tr>
+<tr class="lf-del lf-code-row" data-old-line="111"><td class="lf-ln lf-ln-old">111</td><td class="lf-ln lf-ln-new"></td><td class="lf-sign">-</td><td>        None =&gt; (</td></tr>
+<tr class="lf-del lf-code-row" data-old-line="112"><td class="lf-ln lf-ln-old">112</td><td class="lf-ln lf-ln-new"></td><td class="lf-sign">-</td><td>            &quot;delayed ability&quot;.into(),</td></tr>
+<tr class="lf-add lf-code-row" data-line="112"><td class="lf-ln lf-ln-old"></td><td class="lf-ln lf-ln-new">112</td><td class="lf-sign">+</td><td>        event =&gt; (</td></tr>
+<tr class="lf-line-note" data-notes><td colspan="4">Only <code>TriggerEvent::Delayed</code> prints <code>"delayed ability"</code>; <code>TriggerEvent::Reflexive</code> omits the event prefix for neutral wording.</td></tr>
+<tr class="lf-add lf-code-row" data-line="113"><td class="lf-ln lf-ln-old"></td><td class="lf-ln lf-ln-new">113</td><td class="lf-sign">+</td><td>            matches!(event, TriggerEvent::Delayed).then(|| &quot;delayed ability&quot;.into()),</td></tr>
+<tr class="lf-ctx lf-code-row" data-old-line="113" data-line="114"><td class="lf-ln lf-ln-old">113</td><td class="lf-ln lf-ln-new">114</td><td class="lf-sign"> </td><td>            TriggerText {</td></tr>
+<tr class="lf-ctx lf-code-row" data-old-line="114" data-line="115"><td class="lf-ln lf-ln-old">114</td><td class="lf-ln lf-ln-new">115</td><td class="lf-sign"> </td><td>                noun: &quot;permanent&quot;,</td></tr>
+<tr class="lf-ctx lf-code-row" data-old-line="115" data-line="116"><td class="lf-ln lf-ln-old">115</td><td class="lf-ln lf-ln-new">116</td><td class="lf-sign"> </td><td>                amount: triggering_amount,</td></tr>
+<tr class="lf-hunk"><td colspan="4">@@ -120,8 +121,7 @@ fn trigger_description(</td></tr>
+<tr class="lf-ctx lf-code-row" data-old-line="120" data-line="121"><td class="lf-ln lf-ln-old">120</td><td class="lf-ln lf-ln-new">121</td><td class="lf-sign"> </td><td>    };</td></tr>
+<tr class="lf-ctx lf-code-row" data-old-line="121" data-line="122"><td class="lf-ln lf-ln-old">121</td><td class="lf-ln lf-ln-new">122</td><td class="lf-sign"> </td><td>    let intervening = rule</td></tr>
+<tr class="lf-ctx lf-code-row" data-old-line="122" data-line="123"><td class="lf-ln lf-ln-old">122</td><td class="lf-ln lf-ln-new">123</td><td class="lf-sign"> </td><td>        .intervening_if</td></tr>
+<tr class="lf-del lf-code-row" data-old-line="123"><td class="lf-ln lf-ln-old">123</td><td class="lf-ln lf-ln-new"></td><td class="lf-sign">-</td><td>        .map(|condition| format!(&quot;, if {}&quot;, condition_text_in(triggering, condition)))</td></tr>
+<tr class="lf-del lf-code-row" data-old-line="124"><td class="lf-ln lf-ln-old">124</td><td class="lf-ln lf-ln-new"></td><td class="lf-sign">-</td><td>        .unwrap_or_default();</td></tr>
+<tr class="lf-add lf-code-row" data-line="124"><td class="lf-ln lf-ln-old"></td><td class="lf-ln lf-ln-new">124</td><td class="lf-sign">+</td><td>        .map(|condition| condition_text_in(triggering, condition));</td></tr>
+<tr class="lf-ctx lf-code-row" data-old-line="125" data-line="125"><td class="lf-ln lf-ln-old">125</td><td class="lf-ln lf-ln-new">125</td><td class="lf-sign"> </td><td>    // A chosen modal trigger reads as the modes it will run (CR 700.2).</td></tr>
+<tr class="lf-ctx lf-code-row" data-old-line="126" data-line="126"><td class="lf-ln lf-ln-old">126</td><td class="lf-ln lf-ln-new">126</td><td class="lf-sign"> </td><td>    let program = match (rule.modes(), chosen_modes) {</td></tr>
+<tr class="lf-ctx lf-code-row" data-old-line="127" data-line="127"><td class="lf-ln lf-ln-old">127</td><td class="lf-ln lf-ln-new">127</td><td class="lf-sign"> </td><td>        (Some(_), Some([])) =&gt; &quot;no modes chosen&quot;.into(),</td></tr>
+<tr class="lf-hunk"><td colspan="4">@@ -133,12 +133,60 @@ fn trigger_description(</td></tr>
+<tr class="lf-ctx lf-code-row" data-old-line="133" data-line="133"><td class="lf-ln lf-ln-old">133</td><td class="lf-ln lf-ln-new">133</td><td class="lf-sign"> </td><td>            format!(</td></tr>
+<tr class="lf-ctx lf-code-row" data-old-line="134" data-line="134"><td class="lf-ln lf-ln-old">134</td><td class="lf-ln lf-ln-new">134</td><td class="lf-sign"> </td><td>                &quot;chosen mode {}: {}&quot;,</td></tr>
+<tr class="lf-ctx lf-code-row" data-old-line="135" data-line="135"><td class="lf-ln lf-ln-old">135</td><td class="lf-ln lf-ln-new">135</td><td class="lf-sign"> </td><td>                modes.join(&quot;, &quot;),</td></tr>
+<tr class="lf-del lf-code-row" data-old-line="136"><td class="lf-ln lf-ln-old">136</td><td class="lf-ln lf-ln-new"></td><td class="lf-sign">-</td><td>                effects_description_in(triggering, &amp;rule.effects_for_modes(Some(chosen_modes)))</td></tr>
+<tr class="lf-add lf-code-row" data-line="136"><td class="lf-ln lf-ln-old"></td><td class="lf-ln lf-ln-new">136</td><td class="lf-sign">+</td><td>                effects_description_in(triggering, &amp;rule.program.selected(chosen_modes))</td></tr>
+<tr class="lf-ctx lf-code-row" data-old-line="137" data-line="137"><td class="lf-ln lf-ln-old">137</td><td class="lf-ln lf-ln-new">137</td><td class="lf-sign"> </td><td>            )</td></tr>
+<tr class="lf-ctx lf-code-row" data-old-line="138" data-line="138"><td class="lf-ln lf-ln-old">138</td><td class="lf-ln lf-ln-new">138</td><td class="lf-sign"> </td><td>        }</td></tr>
+<tr class="lf-del lf-code-row" data-old-line="139"><td class="lf-ln lf-ln-old">139</td><td class="lf-ln lf-ln-new"></td><td class="lf-sign">-</td><td>        _ =&gt; effects_description_in(triggering, rule.effects),</td></tr>
+<tr class="lf-add lf-code-row" data-line="139"><td class="lf-ln lf-ln-old"></td><td class="lf-ln lf-ln-new">139</td><td class="lf-sign">+</td><td>        _ =&gt; trigger_program_description_in(triggering, rule.program),</td></tr>
+<tr class="lf-ctx lf-code-row" data-old-line="140" data-line="140"><td class="lf-ln lf-ln-old">140</td><td class="lf-ln lf-ln-new">140</td><td class="lf-sign"> </td><td>    };</td></tr>
+<tr class="lf-del lf-code-row" data-old-line="141"><td class="lf-ln lf-ln-old">141</td><td class="lf-ln lf-ln-new"></td><td class="lf-sign">-</td><td>    format!(&quot;{name} — {event}{intervening}: {program}&quot;)</td></tr>
+<tr class="lf-add lf-code-row" data-line="141"><td class="lf-ln lf-ln-old"></td><td class="lf-ln lf-ln-new">141</td><td class="lf-sign">+</td><td>    match (event, intervening) {</td></tr>
+<tr class="lf-add lf-code-row" data-line="142"><td class="lf-ln lf-ln-old"></td><td class="lf-ln lf-ln-new">142</td><td class="lf-sign">+</td><td>        (Some(event), Some(if_text)) =&gt; format!(&quot;{name} — {event}, if {if_text}: {program}&quot;),</td></tr>
+<tr class="lf-add lf-code-row" data-line="143"><td class="lf-ln lf-ln-old"></td><td class="lf-ln lf-ln-new">143</td><td class="lf-sign">+</td><td>        (Some(event), None) =&gt; format!(&quot;{name} — {event}: {program}&quot;),</td></tr>
+<tr class="lf-add lf-code-row" data-line="144"><td class="lf-ln lf-ln-old"></td><td class="lf-ln lf-ln-new">144</td><td class="lf-sign">+</td><td>        (None, Some(if_text)) =&gt; format!(&quot;{name} — if {if_text}: {program}&quot;),</td></tr>
+<tr class="lf-add lf-code-row" data-line="145"><td class="lf-ln lf-ln-old"></td><td class="lf-ln lf-ln-new">145</td><td class="lf-sign">+</td><td>        (None, None) =&gt; format!(&quot;{name} — {program}&quot;),</td></tr>
+<tr class="lf-add lf-code-row" data-line="146"><td class="lf-ln lf-ln-old"></td><td class="lf-ln lf-ln-new">146</td><td class="lf-sign">+</td><td>    }</td></tr>
+<tr class="lf-add lf-code-row" data-line="147"><td class="lf-ln lf-ln-old"></td><td class="lf-ln lf-ln-new">147</td><td class="lf-sign">+</td><td>}</td></tr>
+<tr class="lf-add lf-code-row" data-line="148"><td class="lf-ln lf-ln-old"></td><td class="lf-ln lf-ln-new">148</td><td class="lf-sign">+</td><td></td></tr>
+<tr class="lf-add lf-code-row" data-line="149"><td class="lf-ln lf-ln-old"></td><td class="lf-ln lf-ln-new">149</td><td class="lf-sign">+</td><td>pub(super) fn trigger_body_description(body: &amp;TriggerRuleBody) -&gt; String {</td></tr>
+<tr class="lf-add lf-code-row" data-line="150"><td class="lf-ln lf-ln-old"></td><td class="lf-ln lf-ln-new">150</td><td class="lf-sign">+</td><td>    let triggering = TriggerText::symbolic(&quot;permanent&quot;);</td></tr>
+<tr class="lf-add lf-code-row" data-line="151"><td class="lf-ln lf-ln-old"></td><td class="lf-ln lf-ln-new">151</td><td class="lf-sign">+</td><td>    let program = trigger_program_description_in(triggering, &amp;body.program);</td></tr>
+<tr class="lf-add lf-code-row" data-line="152"><td class="lf-ln lf-ln-old"></td><td class="lf-ln lf-ln-new">152</td><td class="lf-sign">+</td><td>    match &amp;body.intervening_if {</td></tr>
+<tr class="lf-add lf-code-row" data-line="153"><td class="lf-ln lf-ln-old"></td><td class="lf-ln lf-ln-new">153</td><td class="lf-sign">+</td><td>        Some(condition) =&gt; format!(&quot;If {}, {program}&quot;, condition_text_in(triggering, condition)),</td></tr>
+<tr class="lf-add lf-code-row" data-line="154"><td class="lf-ln lf-ln-old"></td><td class="lf-ln lf-ln-new">154</td><td class="lf-sign">+</td><td>        None =&gt; program,</td></tr>
+<tr class="lf-add lf-code-row" data-line="155"><td class="lf-ln lf-ln-old"></td><td class="lf-ln lf-ln-new">155</td><td class="lf-sign">+</td><td>    }</td></tr>
+<tr class="lf-ctx lf-code-row" data-old-line="142" data-line="190"><td class="lf-ln lf-ln-old">142</td><td class="lf-ln lf-ln-new">190</td><td class="lf-sign"> </td><td>}</td></tr>
+<tr class="lf-ctx lf-code-row" data-old-line="143" data-line="191"><td class="lf-ln lf-ln-old">143</td><td class="lf-ln lf-ln-new">191</td><td class="lf-sign"> </td><td></td></tr>
+<tr class="lf-ctx lf-code-row" data-old-line="144" data-line="192"><td class="lf-ln lf-ln-old">144</td><td class="lf-ln lf-ln-new">192</td><td class="lf-sign"> </td><td>/// What a trigger&#39;s event calls its triggering object: a cast&#39;s spell, a</td></tr>
+</tbody></table></div></div>
+
+<h3>Departed spell copy ownership (MTG-683 follow-up)</h3>
+
+<p>When a spell leaves the stack (<code>zones.rs::retain_departed_spell</code>), the engine checks whether any waiting
+or stacked trigger names it in <code>context</code>. Only then does it allocate one <code>Arc&lt;CopiableSpell&gt;</code>
+(preserving final CR 608.2h targets and choices while stripping paid mana from the copyable snapshot) and attach it to
+those triggers. Resolving frames read their own stack object, and <code>SpellLki</code> keeps ordinary spell history
+(including <code>spent</code> mana) without <code>copiable</code> or release scans on <code>remove_stack_ability</code>
+and <code>exile_stack</code>.</p>
+
+<div class="lf-codeblock" data-path="managym/src/flow/zones.rs"><div class="lf-codeblock-header"><span class="lf-codeblock-path">managym/src/flow/zones.rs:1755-1793</span><button type="button" class="lf-btn-quiet" data-notes-toggle>Hide line notes</button></div><div class="lf-codeblock-scroll"><table class="lf-code-table"><tbody>
+<tr class="lf-hunk"><td colspan="4">@@ -1778,10 +1754,46 @@ impl Game {</td></tr>
+<tr class="lf-ctx lf-code-row" data-old-line="1778" data-line="1754"><td class="lf-ln lf-ln-old">1778</td><td class="lf-ln lf-ln-new">1754</td><td class="lf-sign"> </td><td>            .or_else(|| self.state.spell_lki.get(&amp;object).cloned())</td></tr>
+<tr class="lf-ctx lf-code-row" data-old-line="1779" data-line="1755"><td class="lf-ln lf-ln-old">1779</td><td class="lf-ln lf-ln-new">1755</td><td class="lf-sign"> </td><td>    }</td></tr>
+<tr class="lf-ctx lf-code-row" data-old-line="1780" data-line="1756"><td class="lf-ln lf-ln-old">1780</td><td class="lf-ln lf-ln-new">1756</td><td class="lf-sign"> </td><td></td></tr>
+<tr class="lf-add lf-code-row" data-line="1757"><td class="lf-ln lf-ln-old"></td><td class="lf-ln lf-ln-new">1757</td><td class="lf-sign">+</td><td>    /// Capture the final face and choices only when a trigger names the spell.</td></tr>
+<tr class="lf-add lf-code-row" data-line="1758"><td class="lf-ln lf-ln-old"></td><td class="lf-ln lf-ln-new">1758</td><td class="lf-sign">+</td><td>    fn retain_departed_spell(&amp;mut self, spell: SpellOnStack) {</td></tr>
+<tr class="lf-line-note" data-notes><td colspan="4">Zero allocation unless a waiting or stacked trigger actually references the departing spell; copies share the same <code>Arc</code> and drop automatically when the triggers leave.</td></tr>
+<tr class="lf-add lf-code-row" data-line="1759"><td class="lf-ln lf-ln-old"></td><td class="lf-ln lf-ln-new">1759</td><td class="lf-sign">+</td><td>        let context = Some(Target::StackSpell(spell.object));</td></tr>
+<tr class="lf-add lf-code-row" data-line="1760"><td class="lf-ln lf-ln-old"></td><td class="lf-ln lf-ln-new">1760</td><td class="lf-sign">+</td><td>        if !self</td></tr>
+<tr class="lf-add lf-code-row" data-line="1761"><td class="lf-ln lf-ln-old"></td><td class="lf-ln lf-ln-new">1761</td><td class="lf-sign">+</td><td>            .state</td></tr>
+<tr class="lf-add lf-code-row" data-line="1762"><td class="lf-ln lf-ln-old"></td><td class="lf-ln lf-ln-new">1762</td><td class="lf-sign">+</td><td>            .unplaced_triggers()</td></tr>
+<tr class="lf-add lf-code-row" data-line="1763"><td class="lf-ln lf-ln-old"></td><td class="lf-ln lf-ln-new">1763</td><td class="lf-sign">+</td><td>            .any(|trigger| trigger.context == context)</td></tr>
+<tr class="lf-add lf-code-row" data-line="1764"><td class="lf-ln lf-ln-old"></td><td class="lf-ln lf-ln-new">1764</td><td class="lf-sign">+</td><td>            &amp;&amp; !self</td></tr>
+<tr class="lf-add lf-code-row" data-line="1765"><td class="lf-ln lf-ln-old"></td><td class="lf-ln lf-ln-new">1765</td><td class="lf-sign">+</td><td>                .state</td></tr>
+<tr class="lf-add lf-code-row" data-line="1766"><td class="lf-ln lf-ln-old"></td><td class="lf-ln lf-ln-new">1766</td><td class="lf-sign">+</td><td>                .stacked_triggers()</td></tr>
+<tr class="lf-add lf-code-row" data-line="1767"><td class="lf-ln lf-ln-old"></td><td class="lf-ln lf-ln-new">1767</td><td class="lf-sign">+</td><td>                .any(|trigger| trigger.context == context)</td></tr>
+<tr class="lf-add lf-code-row" data-line="1768"><td class="lf-ln lf-ln-old"></td><td class="lf-ln lf-ln-new">1768</td><td class="lf-sign">+</td><td>        {</td></tr>
+<tr class="lf-add lf-code-row" data-line="1769"><td class="lf-ln lf-ln-old"></td><td class="lf-ln lf-ln-new">1769</td><td class="lf-sign">+</td><td>            return;</td></tr>
+<tr class="lf-add lf-code-row" data-line="1770"><td class="lf-ln lf-ln-old"></td><td class="lf-ln lf-ln-new">1770</td><td class="lf-sign">+</td><td>        }</td></tr>
+<tr class="lf-add lf-code-row" data-line="1771"><td class="lf-ln lf-ln-old"></td><td class="lf-ln lf-ln-new">1771</td><td class="lf-sign">+</td><td>        let snapshot = Arc::new(CopiableSpell {</td></tr>
+<tr class="lf-add lf-code-row" data-line="1772"><td class="lf-ln lf-ln-old"></td><td class="lf-ln lf-ln-new">1772</td><td class="lf-sign">+</td><td>            values: self.copiable_values(spell.object),</td></tr>
+<tr class="lf-add lf-code-row" data-line="1773"><td class="lf-ln lf-ln-old"></td><td class="lf-ln lf-ln-new">1773</td><td class="lf-sign">+</td><td>            spell: SpellOnStack {</td></tr>
+<tr class="lf-add lf-code-row" data-line="1774"><td class="lf-ln lf-ln-old"></td><td class="lf-ln lf-ln-new">1774</td><td class="lf-sign">+</td><td>                spent: spell.spent.without_mana(),</td></tr>
+<tr class="lf-add lf-code-row" data-line="1775"><td class="lf-ln lf-ln-old"></td><td class="lf-ln lf-ln-new">1775</td><td class="lf-sign">+</td><td>                ..spell</td></tr>
+<tr class="lf-add lf-code-row" data-line="1776"><td class="lf-ln lf-ln-old"></td><td class="lf-ln lf-ln-new">1776</td><td class="lf-sign">+</td><td>            },</td></tr>
+<tr class="lf-add lf-code-row" data-line="1777"><td class="lf-ln lf-ln-old"></td><td class="lf-ln lf-ln-new">1777</td><td class="lf-sign">+</td><td>        });</td></tr>
+<tr class="lf-add lf-code-row" data-line="1778"><td class="lf-ln lf-ln-old"></td><td class="lf-ln lf-ln-new">1778</td><td class="lf-sign">+</td><td>        for trigger in self</td></tr>
+<tr class="lf-add lf-code-row" data-line="1779"><td class="lf-ln lf-ln-old"></td><td class="lf-ln lf-ln-new">1779</td><td class="lf-sign">+</td><td>            .state</td></tr>
+<tr class="lf-add lf-code-row" data-line="1780"><td class="lf-ln lf-ln-old"></td><td class="lf-ln lf-ln-new">1780</td><td class="lf-sign">+</td><td>            .unplaced_triggers_mut()</td></tr>
+<tr class="lf-add lf-code-row" data-line="1781"><td class="lf-ln lf-ln-old"></td><td class="lf-ln lf-ln-new">1781</td><td class="lf-sign">+</td><td>            .filter(|t| t.context == context)</td></tr>
+<tr class="lf-add lf-code-row" data-line="1782"><td class="lf-ln lf-ln-old"></td><td class="lf-ln lf-ln-new">1782</td><td class="lf-sign">+</td><td>        {</td></tr>
+<tr class="lf-add lf-code-row" data-line="1783"><td class="lf-ln lf-ln-old"></td><td class="lf-ln lf-ln-new">1783</td><td class="lf-sign">+</td><td>            trigger.departed_spell = Some(Arc::clone(&amp;snapshot));</td></tr>
+<tr class="lf-add lf-code-row" data-line="1784"><td class="lf-ln lf-ln-old"></td><td class="lf-ln lf-ln-new">1784</td><td class="lf-sign">+</td><td>        }</td></tr>
+<tr class="lf-add lf-code-row" data-line="1785"><td class="lf-ln lf-ln-old"></td><td class="lf-ln lf-ln-new">1785</td><td class="lf-sign">+</td><td>        for trigger in self</td></tr>
+<tr class="lf-add lf-code-row" data-line="1786"><td class="lf-ln lf-ln-old"></td><td class="lf-ln lf-ln-new">1786</td><td class="lf-sign">+</td><td>            .state</td></tr>
+<tr class="lf-add lf-code-row" data-line="1787"><td class="lf-ln lf-ln-old"></td><td class="lf-ln lf-ln-new">1787</td><td class="lf-sign">+</td><td>            .stacked_triggers_mut()</td></tr>
+<tr class="lf-add lf-code-row" data-line="1788"><td class="lf-ln lf-ln-old"></td><td class="lf-ln lf-ln-new">1788</td><td class="lf-sign">+</td><td>            .filter(|t| t.context == context)</td></tr>
+<tr class="lf-add lf-code-row" data-line="1789"><td class="lf-ln lf-ln-old"></td><td class="lf-ln lf-ln-new">1789</td><td class="lf-sign">+</td><td>        {</td></tr>
+<tr class="lf-add lf-code-row" data-line="1790"><td class="lf-ln lf-ln-old"></td><td class="lf-ln lf-ln-new">1790</td><td class="lf-sign">+</td><td>            trigger.departed_spell = Some(Arc::clone(&amp;snapshot));</td></tr>
+<tr class="lf-add lf-code-row" data-line="1791"><td class="lf-ln lf-ln-old"></td><td class="lf-ln lf-ln-new">1791</td><td class="lf-sign">+</td><td>        }</td></tr>
+<tr class="lf-add lf-code-row" data-line="1792"><td class="lf-ln lf-ln-old"></td><td class="lf-ln lf-ln-new">1792</td><td class="lf-sign">+</td><td>    }</td></tr>
+<tr class="lf-add lf-code-row" data-line="1793"><td class="lf-ln lf-ln-old"></td><td class="lf-ln lf-ln-new">1793</td><td class="lf-sign">+</td><td></td></tr>
+<tr class="lf-ctx lf-code-row" data-old-line="1781" data-line="1794"><td class="lf-ln lf-ln-old">1781</td><td class="lf-ln lf-ln-new">1794</td><td class="lf-sign"> </td><td>    fn spell_lki(&amp;self, spell: &amp;SpellOnStack) -&gt; SpellLki {</td></tr>
+<tr class="lf-ctx lf-code-row" data-old-line="1782" data-line="1795"><td class="lf-ln lf-ln-old">1782</td><td class="lf-ln lf-ln-new">1795</td><td class="lf-sign"> </td><td>        let object = &amp;self.state[spell.object];</td></tr>
+<tr class="lf-ctx lf-code-row" data-old-line="1783" data-line="1796"><td class="lf-ln lf-ln-old">1783</td><td class="lf-ln lf-ln-new">1796</td><td class="lf-sign"> </td><td>        SpellLki {</td></tr>
+<tr class="lf-del lf-code-row" data-old-line="1784"><td class="lf-ln lf-ln-old">1784</td><td class="lf-ln lf-ln-new"></td><td class="lf-sign">-</td><td>            copiable: None,</td></tr>
+<tr class="lf-ctx lf-code-row" data-old-line="1785" data-line="1797"><td class="lf-ln lf-ln-old">1785</td><td class="lf-ln lf-ln-new">1797</td><td class="lf-sign"> </td><td>            object: spell.object,</td></tr>
+<tr class="lf-ctx lf-code-row" data-old-line="1786" data-line="1798"><td class="lf-ln lf-ln-old">1786</td><td class="lf-ln lf-ln-new">1798</td><td class="lf-sign"> </td><td>            definition_id: object.definition_id,</td></tr>
+<tr class="lf-ctx lf-code-row" data-old-line="1787" data-line="1799"><td class="lf-ln lf-ln-old">1787</td><td class="lf-ln lf-ln-new">1799</td><td class="lf-sign"> </td><td>            controller: spell.controller,</td></tr>
+</tbody></table></div></div>
+
+<h3>Reader surface summary</h3>
 
 <table>
-  <thead>
-    <tr><th>Selector / value</th><th>Slots read</th><th>Presence / LKI rule</th></tr>
-  </thead>
+  <thead><tr><th>Consumer</th><th>Identity read</th><th>What changed</th></tr></thead>
   <tbody>
-    <tr><td><code>ObjectSelector::Target(_)</code></td><td>First legal slot of <code>active_requirement</code> (or <code>self.slot</code> inside per-recipient amounts when in the same clause)</td><td>Effects require live presence; property reads fall back to LKI</td></tr>
-    <tr><td><code>ObjectSelector::Targets(_)</code></td><td>All legal slots of <code>active_requirement</code></td><td>Same as above</td></tr>
-    <tr><td><code>ObjectSelector::ClauseTarget(i)</code></td><td>All legal slots of clause <code>i</code></td><td>Same as above; forbidden inside <code>ForEachTarget</code></td></tr>
-    <tr><td><code>ObjectSelector::AllTargets</code></td><td>All legal slots across clauses</td><td>Same as above</td></tr>
-    <tr><td><code>Except::Target</code></td><td>All present legal slots of <code>active_requirement</code></td><td>Live presence only</td></tr>
-    <tr><td><code>TargetDivision</code> / <code>TargetShare</code></td><td><code>self.slot</code> when evaluating per recipient, else first legal active slot</td><td>Announced allocation; illegal targets lose their share</td></tr>
+    <tr>
+      <td>Catalog joins (<code>triggers.rs</code>, <code>resolution.rs</code>)</td>
+      <td><code>inherited_from</code> (inherited) or <code>source_definition_id</code> (printed) + <code>ability_index</code></td>
+      <td>Inherited triggers join their donor&rsquo;s slot; non-catalog grants project <code>TriggerRuleBody</code></td>
+    </tr>
+    <tr>
+      <td><code>ContinuationFrame</code> (<code>continuation.rs</code>)</td>
+      <td>Trigger/frame&rsquo;s own <code>inherited_from</code>; <code>trigger_damage(rule.event, amount)</code></td>
+      <td>No longer reads <code>source_lki.inherited_from</code> (no leak onto Koh&rsquo;s printed triggers) or consults Koh&rsquo;s face for damage</td>
+    </tr>
+    <tr>
+      <td>Per-turn counts (<code>turn.rs</code>, <code>observation.rs</code>, <code>hash.rs</code>)</td>
+      <td><code>AbilityKey { source, set, index }</code></td>
+      <td>One store for firing limits, <code>MayOnceEachTurn</code>, and resolutions; <code>CanonicalTurn</code> adds optional <code>acquired_ability_triggers</code> / <code>acquired_ability_resolutions</code></td>
+    </tr>
+    <tr>
+      <td>Copy resolution (<code>retarget.rs</code>, <code>effect_execution.rs</code>)</td>
+      <td>Resolving stack object&rsquo;s <code>departed_spell</code></td>
+      <td><code>SpellLki.copiable</code> and its release scans removed; reflexive triggers inherit <code>departed_spell</code> alongside <code>context</code></td>
+    </tr>
+    <tr>
+      <td>Coverage (<code>ability_coverage.rs</code>)</td>
+      <td>Renamed <code>CoverageKey</code></td>
+      <td>Disambiguated from <code>state::ability::AbilityKey</code>; printed cast triggers now count automatically</td>
+    </tr>
   </tbody>
 </table>
 
-<h4>MTG-259 retained-failure ledger (frozen source <code>fe83a6b068</code>)</h4>
-<table>
-  <thead>
-    <tr><th>Ledger line</th><th>Seed / stream / action</th><th>Resolving spell (cast from)</th><th>Offered exiled spell</th><th>Witness</th></tr>
-  </thead>
-  <tbody>
-    <tr><td>1349</td><td>32857 / 20 / 129</td><td><em>Solstice Revelations</em> (Flashback from Graveyard)</td><td><em>It&rsquo;ll Quench Ya!</em></td><td><code>tla::solstice_revelations_flashback_free_cast_can_target_the_resolving_spell</code></td></tr>
-    <tr><td>2273</td><td>33434 / 85 / 211</td><td><em>Solstice Revelations</em> (Exile, Declare Blockers)</td><td><em>It&rsquo;ll Quench Ya!</em></td><td><code>tla::solstice_revelations_from_exile_stays_targetable_until_the_free_cast_commits</code></td></tr>
-  </tbody>
-</table>
+<h2>3. Engine performance impact</h2>
 
-<h2>3. Engine performance impact (<code>Engine Budget</code>)</h2>
+<p><strong>Verdict: PASS, zero trajectory shift, no baseline change needed.</strong>
+All four <code>Engine Budget</code> digests on PR #802
+(<a href="https://github.com/loopflowstudio/manabot/actions/runs/47572346499">CI 47572346499</a>,
+<code>a918ff82d4</code>) match the committed reference <code>142f2748d</code> byte for byte (512 games, 115,897 steps,
+all three search seeds). Every timed metric is inside the 10% budget, so <code>managym/perf/baseline.json</code> stays
+unchanged.</p>
 
-<p><code>Engine Budget</code> is the CI release benchmark gate comparing <code>bench_search</code>
-(three deterministic search seeds) and <code>bench_steps</code> (512 games / 115,897 steps) against
-reference commit <code>142f2748d</code> rebuilt on the same runner (10% tolerance, zero digest
-drift). PR #801
-(<a href="https://github.com/loopflowstudio/manabot/actions/runs/47570196973/job/145831081862">CI run 47570196973, job 145831081862</a>)
-<strong>passed</strong> with every search and step digest unchanged. Comparing its ratios against
-<code>main</code>&rsquo;s own <code>Engine Budget</code> run at merge base <code>7ecaa35f17</code>
-(<a href="https://github.com/loopflowstudio/manabot/actions/runs/47564300009">CI run 47564300009</a>)
-separates baseline drift already on <code>main</code> from this PR:</p>
+<p>Because reference <code>142f2748d</code> predates 30 commits on <code>main</code> (including Hobbit Adventures,
+Final Fantasy, and the catalog-growth overhead tracked in <strong>MTG-776</strong>), the table below shows both
+PR #802 and its exact merge base <code>7ecaa35f17</code>
+(<a href="https://github.com/loopflowstudio/manabot/actions/runs/47564300009">CI 47564300009</a>) against
+<code>142f2748d</code>:</p>
 
 <table>
   <thead>
     <tr>
       <th>Metric</th>
-      <th>PR #801 ref (<code>142f2748d</code>)</th>
-      <th>PR #801 candidate (<code>e733102407</code>)</th>
-      <th>PR #801 vs ref</th>
-      <th><code>main</code> (<code>7ecaa35f17</code>) vs ref</th>
-      <th>PR #801 vs <code>main</code></th>
+      <th>PR #802 ref (<code>142f2748d</code>)</th>
+      <th>PR #802 cand (<code>a918ff82d4</code>)</th>
+      <th>PR #802 &Delta; vs ref</th>
+      <th>Merge base <code>7ecaa35f17</code> &Delta; vs ref*</th>
+      <th>Digest</th>
     </tr>
   </thead>
   <tbody>
-    <tr><td><code>bench_steps</code> throughput</td><td>24,102.1/s</td><td>23,105.1/s</td><td>&minus;4.14%</td><td>&minus;3.05%</td><td>&minus;1.09 pp</td></tr>
-    <tr><td><code>bench_search</code> total</td><td>89.499 s</td><td>94.320 s</td><td>+5.39%</td><td>+4.99%</td><td>+0.40 pp</td></tr>
-    <tr><td><code>bench_search</code> worst reply</td><td>2.130 s</td><td>2.210 s</td><td>+3.76%</td><td>+3.74%</td><td>+0.02 pp</td></tr>
-    <tr><td>Search seed 1 (total / worst)</td><td>39.023 s / 2.130 s</td><td>41.073 s / 2.210 s</td><td>+5.25% / +3.79%</td><td>&mdash;</td><td>Digest <code data-no-check>16887867001761502607</code> unchanged</td></tr>
-    <tr><td>Search seed 2 (total / worst)</td><td>23.354 s / 1.277 s</td><td>24.575 s / 1.320 s</td><td>+5.23% / +3.35%</td><td>&mdash;</td><td>Digest <code data-no-check>4762082723140902459</code> unchanged</td></tr>
-    <tr><td>Search seed 3 (total / worst)</td><td>27.122 s / 1.471 s</td><td>28.672 s / 1.573 s</td><td>+5.71% / +6.89%</td><td>&mdash;</td><td>Digest <code data-no-check>5016026495055840944</code> unchanged</td></tr>
-    <tr><td><code>bench_steps</code> games / steps / digest</td><td>512 / 115,897</td><td>512 / 115,897</td><td>Identical</td><td>Identical</td><td>Digest <code data-no-check>3012881727928954212</code> unchanged</td></tr>
+    <tr>
+      <td><code>bench_steps</code> throughput</td>
+      <td>15,916.1/s</td>
+      <td>15,092.4/s</td>
+      <td>&minus;5.18% (ok)</td>
+      <td>&minus;3.05%</td>
+      <td><code>3012881727928954212</code> (exact)</td>
+    </tr>
+    <tr>
+      <td><code>bench_search</code> total</td>
+      <td>134.250 s</td>
+      <td>138.450 s</td>
+      <td>+3.13% (ok)</td>
+      <td>+4.99%</td>
+      <td>all 3 seeds exact</td>
+    </tr>
+    <tr>
+      <td><code>bench_search</code> worst reply</td>
+      <td>3.189 s</td>
+      <td>3.295 s</td>
+      <td>+3.31% (ok)</td>
+      <td>+3.74%</td>
+      <td>seed 1 <code>16887867001761502607</code></td>
+    </tr>
+    <tr>
+      <td>&emsp;seed 1 total / worst</td>
+      <td>58.218 s / 3.189 s</td>
+      <td>60.235 s / 3.295 s</td>
+      <td>+3.46% / +3.31%</td>
+      <td>+5.10% / +3.74%</td>
+      <td>exact</td>
+    </tr>
+    <tr>
+      <td>&emsp;seed 2 total / worst</td>
+      <td>35.011 s / 1.905 s</td>
+      <td>36.030 s / 1.958 s</td>
+      <td>+2.91% / +2.79%</td>
+      <td>+4.86% / +3.91%</td>
+      <td>exact</td>
+    </tr>
+    <tr>
+      <td>&emsp;seed 3 total / worst</td>
+      <td>41.020 s / 2.232 s</td>
+      <td>42.185 s / 2.296 s</td>
+      <td>+2.84% / +2.89%</td>
+      <td>+4.96% / +6.09%</td>
+      <td>exact</td>
+    </tr>
   </tbody>
 </table>
 
-<p><strong>Diagnosis:</strong> Zero trajectory shifts (all four digests and step counts match
-<code>142f2748d</code>). Every search seed shifts uniformly (+5.23%&ndash;+5.71%) because the
-3%&ndash;5% delta vs <code>142f2748d</code> was already on <code>main</code> at
-<code>7ecaa35f17</code> (29 intervening commits, including HOB 3 and 44 FIN cards, tracked in
-<strong>MTG-776</strong>). Relative to <code>main</code>, PR #801 sits inside runner noise
-(+0.02 pp worst reply, +0.40 pp search total, &minus;1.09 pp steps throughput). On the hot path,
-<code>EffectFrame::slots</code> and <code>legal_slots</code> iterate in place with no allocation,
-<code>resolve_affected</code> and <code>Effect::DealDamage</code> each <em>removed</em> an
-intermediate <code>Vec</code> allocation, <code>x: i32</code> passes by value, and
-<code>EffectFrame::at_announcement</code> runs lazily only when a clause carries
-<code>max_mana_value</code> or <code>division</code>.</p>
+<p><small>*Note on runners: CI 47572346499 ran on AMD EPYC 7763 (candidate/reference/reference/candidate samples:
+<code>bench_steps</code> 7.681s / 7.330s / 7.282s / 7.730s; <code>bench_search</code> 136.524s / 134.982s / 133.620s /
+140.479s), while merge-base CI 47564300009 ran on Intel Xeon 6975P-C. Each job&rsquo;s &Delta; vs <code>142f2748d</code>
+is same-runner paired; comparing ratios across the two jobs is directional rather than same-CPU paired.</small></p>
+
+<p><strong>Hot-path and allocation diagnosis:</strong></p>
+<ul>
+  <li><strong>Zero trajectory shift:</strong> identical digests prove every delta is pure per-step overhead, not a search
+    or game-tree shift.</li>
+  <li><strong>Search improved directionally vs. merge base (+3.13% vs. +4.99%):</strong> <code>PendingTrigger</code> and
+    <code>TriggeredAbilityOnStack</code> shrank by 8 bytes inline (replacing 24B <code>Option&lt;Vec&lt;Effect&gt;&gt;</code>
+    + 8B <code>Option&lt;Box&lt;Condition&gt;&gt;</code> with three 8B options: <code>inline</code>,
+    <code>inherited_from</code>, <code>departed_spell</code>), <code>SpellLki</code> shrank by 8 bytes,
+    <code>TurnState</code> dropped <code>used_trigger_grants</code> (one fewer <code>Vec</code> cloned on every search
+    fork), and <code>remove_stack_ability</code> / <code>exile_stack</code> no longer linearly scan triggers for
+    departing spells.</li>
+  <li><strong>Small <code>bench_steps</code> delta (&minus;5.18% vs. merge base&rsquo;s &minus;3.05%):</strong>
+    <code>retain_departed_spell</code> runs a short slice scan over waiting/stacked triggers (typically 0&ndash;2 entries,
+    zero allocation unless a trigger names the spell) when a spell leaves the stack, and <code>AbilityKey</code> is
+    wider than the old 3-word <code>OnceEachTurnKey</code> inside <code>BTreeMap&lt;AbilityKey, u32&gt;</code>. All
+    inline <code>size_of</code> ceilings in <code>managym/src/flow/game.rs</code> stay within bounds.</li>
+</ul>
 
 <h2>4. Trade-offs &amp; security</h2>
 
 <ul>
-  <li><strong>Kept two divided-amount representations to preserve catalog identity (settled default):</strong>
-  Re-authoring <em>Biogenic Upgrade</em> onto <code>TargetRequirement.division</code> /
-  <code>TargetDivision</code> shrank its definition token row from 43 to 41 and moved
-  <code>content_digest</code> (<code data-no-check>bd2b23f54d4c...</code> &rarr;
-  <code data-no-check>690e772c3da2...</code>) even though the pinned TLA pilot and
-  <code>public_api.py check</code> passed. <code>rna.rs</code> and the spell-level share path were
-  restored so this audit ships with zero vocabulary or digest drift; retirement stays in existing Task
-  <strong>MTG-743</strong>.</li>
-  <li><strong>Preserved <code>host_legal</code> in <code>require_target_relations</code> (settled default):</strong>
-  Matches Wizards rulings for <em>Fiery Annihilation</em> (<code>AttachedToEarlier</code>) and
-  <em>Witness the Future</em> (<code>OwnedByEarlier</code>): hexproof on the host invalidates the
-  dependent target so the spell fizzles (CR 608.2b).</li>
-  <li><strong>Kept <code>split_last()</code> in <code>TargetCreaturesDealPowerDamageToLastTarget</code> and <code>frame.context</code> in <code>CounterUnlessPays</code> (settled defaults):</strong>
-  Retained illegal slots keep the last slot the victim, and the catalog audit in
-  <code>definitions.rs</code> enforces both invariants statically (two clauses with one mandatory
-  victim even after kicker/X; no targeted trigger on <code>CounterUnlessPays</code>, and one mandatory
-  stack target on spells/activations).</li>
-  <li><strong>Cut unreached engine abstractions (settled default):</strong> Concept review dropped the
-  proposed <code>EffectFrame.declined_targets</code> flag and multi-clause backtracking lookahead
-  (<code>can_complete_mandatory_clauses</code>). The catalog audit pins the exact one-clause lookahead
-  boundary so the first authored card crossing it fails tests and brings the search with it.</li>
-  <li><strong>Preserved frozen evidence and excluded Academy narration:</strong>
-  <code>experiments/data/mtg213/gpu-v10-20261105/</code>, <code>tests/public_api.json</code>,
-  <code>managym/perf/baseline.json</code>, and Academy narration
-  (<code>presentation_lines.rs</code> / <code>academy/ui</code>, owned by <strong>MTG-444</strong>)
-  are untouched.</li>
-  <li><strong>Security:</strong> Offline deterministic rules engine changes with no auth, secrets,
-  network I/O, or untrusted input boundary. <code>lf security-review</code> is not needed.</li>
+  <li><strong>Settled &mdash; hand-serialized <code>TriggerProgram</code> and <code>TriggerRuleBody</code> under
+    <code>effects</code>:</strong> Passed over derived <code>program</code> / <code>TriggerProgram::Effects</code>
+    wrappers, which would have added three untrained tokens to every triggered ability in the catalog and forced a
+    pinned v11 pilot re-record. With the hand serializer + <code>token_renames.rs</code>, all 1,990 non-modal
+    definitions are byte-identical and the pinned v11 pilot passes with no re-record.</li>
+  <li><strong>Settled &mdash; one <code>AbilityKey</code> store for firing limits and resolution counts:</strong>
+    Passed over a separate <code>TriggerResolutionKey</code> and the old <code>used_trigger_grants</code> list
+    (concept review target 1, verified against Phase, Forge, and XMage).</li>
+  <li><strong>Settled &mdash; <code>TriggerEvent::Reflexive</code> with neutral wording:</strong> Passed over an
+    <code>Option&lt;TriggerCondition&gt;</code> or <code>"triggered ability:"</code> prefix (which doubled colons on
+    chosen modal reflexive triggers). Every current producer whose timing is neither a named condition nor delayed is
+    a CR 603.12 reflexive trigger.</li>
+  <li><strong>Settled &mdash; departed spell data owned by waiting/stacked triggers only:</strong> Passed over
+    duplicating <code>departed_spell</code> onto <code>EffectFrame</code>; resolving frames read their live stack entry
+    via <code>FrameCompletion::Ability</code>.</li>
+  <li><strong>Intentional witness refreshes:</strong> Added new <code>trigger-identity</code> receipts under
+    <code>conformance/</code> (leaving all historical receipts frozen) and refreshed Academy opening fixture digests
+    for the exact same recorded Commands. All 14 semantic cases (2,810 commands), 15 Phase rows, 174 authored-match
+    Commands/offers/winner, and 1,050 live/headless/replay viewer comparisons match identically.</li>
+  <li><strong>Security:</strong> Pure deterministic rules-engine and observation refactor&mdash;no auth, secrets,
+    outbound network, or untrusted external inputs. <code>lf security-review</code> is not needed.</li>
 </ul>
 
-<h2>5. Outside findings</h2>
+<h2>5. Outside findings &amp; open questions</h2>
 
-<p>Concept-review Finding #1 (<code>Effect::Counter</code> mutating inside <code>filter_map</code>)
-was already resolved in compress (<code>f503948584</code>) and is no longer outside. The remaining
-items left outside PR #801 all either already have an owning Task or are unreached by any authored
-card, so no new Task is filed:</p>
+<p>Headless ship-review filed <strong>0 new Tasks</strong>: none of the deferred notes represent a bug, missing brief
+behavior, or imminent blocker. One wire-key naming choice stays open below for human direction.</p>
 
 <div class="lf-decision" data-decision-id="f1">
   <div class="lf-decision-head">
-    <span class="lf-decision-title">1. Retire spell-level division (Biogenic Upgrade share path)</span>
+    <span class="lf-decision-title">Open Question 1: Keep or rename the &amp;ldquo;inline_effects&amp;rdquo; wire key</span>
     <span class="lf-decision-rec">Recommended: Drop</span>
   </div>
   <div class="lf-decision-body">
-  <p><strong>Already owned by <a href="https://linear.app/loopflow/issue/MTG-743/divide-spells-through-one-vocabulary-retire">MTG-743</a></strong>
-  (<code>engine</code> wave, unstarted: <em>Divide spells through one vocabulary: retire
-  PrintedCharacteristics.division and target_shares</em>). Do not file a duplicate Task. Empirical
-  note from MTG-601 for when MTG-743 runs: moving <em>Biogenic Upgrade</em> alone changed its token
-  row (43 &rarr; 41) and <code>content_digest</code>
-  (<code data-no-check>bd2b23f54d4c4712db37860247ada4679e9f514704e1637347b3ee08f6236d85</code> &rarr;
-  <code data-no-check>690e772c3da23ca8a5e770866d5bff1460175727a8045297d658040b22f57ab0</code>) while
-  pinned-pilot and public-API checks still passed, so MTG-743 must explicitly gate on catalog tokens,
-  <code>content_digest</code>, and <code>Engine Budget</code>.</p>
+  <p><code>PendingTrigger</code> (<code>managym/src/flow/trigger.rs:333</code>) and
+  <code>TriggeredAbilityOnStack</code> (<code>managym/state/src/stack_object.rs:215</code>) serialize their
+  <code>inline: Option&lt;Box&lt;InlineTrigger&gt;&gt;</code> field under the existing wire key
+  <code>"inline_effects"</code>. Keeping the key follows the repo rule that serialized keys keep their spelling (and
+  keeps printed triggers emitting <code>"inline_effects": null</code>); renaming it to <code>"inline"</code> would
+  align the wire name with the new <code>{event, body}</code> payload, at the cost of a small follow-up PR and
+  re-recording the <code>trigger-identity</code> receipts.</p>
+  <button data-lf='{"kind":"task.create","directory":"/Users/jack/src/manabot.mtg-625-preserve-triggered-ability","request_id":"__LF_REQUEST_ID__","title":"Rename trigger inline_effects wire key to inline and refresh receipts","request":null,"wave":"engine","parent":null,"graph":null,"session":null,"run":false}'>File follow-up Task</button>
 </div>
-  <div data-choice="f1" data-label="1. Retire spell-level division (Biogenic Upgrade share path)">
+  <div data-choice="f1" data-label="Open Question 1: Keep or rename the &amp;ldquo;inline_effects&amp;rdquo; wire key">
     <button type="button" data-value="Fix here">Fix here</button>
     <button type="button" data-value="File Task">File Task</button>
     <button type="button" data-value="Drop">Drop</button>
@@ -1207,18 +1662,25 @@ card, so no new Task is filed:</p>
 </div>
 
 
+<div data-choice="q1" data-label="1. Wire key for inline trigger rule">
+  <p><strong>Question 1:</strong> Keep <code>"inline_effects"</code> as the canonical wire key (recommended, preserves
+    printed-trigger key spelling), or rename it to <code>"inline"</code> in a follow-up?</p>
+  <button data-value="1a">1a. Keep "inline_effects" (no follow-up)</button>
+  <button data-value="1b">1b. Rename to "inline" in a small follow-up Task</button>
+</div>
+
 <div class="lf-decision" data-decision-id="f2">
   <div class="lf-decision-head">
-    <span class="lf-decision-title">2. Stack or graveyard PlayerSelector::TargetOwner after departure</span>
+    <span class="lf-decision-title">Collapse provenance side fields (program, inherited_from, acquired) into an enum</span>
     <span class="lf-decision-rec">Recommended: Drop</span>
   </div>
   <div class="lf-decision-body">
-  <p>The sole authored user of <code>PlayerSelector::TargetOwner</code> is <em>Clash of Elements</em>
-  (<code>managym/cards/src/fra.rs</code>), which targets only a permanent and already reads
-  <code>with_permanent_or_lki</code>. No authored card targets a stack or graveyard object with
-  <code>TargetOwner</code>; leave untouched until a card reaches it.</p>
+  <p><code>program: bool</code>, <code>inherited_from</code>, and <code>acquired</code> encode four provenance
+  combinations beside <code>inline</code>. An enum would prevent invalid combinations, but <code>acquired</code> is
+  read independently by linked exile and canonical frames spell each field explicitly. This branch added no new
+  combination.</p>
 </div>
-  <div data-choice="f2" data-label="2. Stack or graveyard PlayerSelector::TargetOwner after departure">
+  <div data-choice="f2" data-label="Collapse provenance side fields (program, inherited_from, acquired) into an enum">
     <button type="button" data-value="Fix here">Fix here</button>
     <button type="button" data-value="File Task">File Task</button>
     <button type="button" data-value="Drop">Drop</button>
@@ -1228,15 +1690,17 @@ card, so no new Task is filed:</p>
 
 <div class="lf-decision" data-decision-id="f3">
   <div class="lf-decision-head">
-    <span class="lf-decision-title">3. Academy target narration (&amp;ldquo;Since your last move&amp;rdquo;)</span>
+    <span class="lf-decision-title">Project TriggerEvent in learning tokens for non-catalog continuous-effect grants</span>
     <span class="lf-decision-rec">Recommended: Drop</span>
   </div>
   <div class="lf-decision-body">
-  <p><strong>Already owned by MTG-444</strong> (<em>Academy says what a resolved ability targeted</em>).
-  <code>managym/src/flow/presentation_lines.rs</code> and <code>academy/ui</code> were kept untouched
-  per the MTG-601 brief.</p>
+  <p>Non-catalog program triggers (<code>program: true</code>) show their <code>TriggerEvent</code> in text
+  descriptions, while learning tokens project <code>TriggerRuleBody</code> (<code>intervening_if</code> +
+  <code>program</code>). Adding <code>event</code> there would emit new tokens into existing checkpoints and needs a
+  pilot decision before changing policy inputs.</p>
+  <button data-lf='{"kind":"task.create","directory":"/Users/jack/src/manabot.mtg-625-preserve-triggered-ability","request_id":"__LF_REQUEST_ID__","title":"Evaluate projecting TriggerEvent tokens for non-catalog granted triggers","request":null,"wave":"engine","parent":null,"graph":null,"session":null,"run":false}'>File follow-up Task</button>
 </div>
-  <div data-choice="f3" data-label="3. Academy target narration (&amp;ldquo;Since your last move&amp;rdquo;)">
+  <div data-choice="f3" data-label="Project TriggerEvent in learning tokens for non-catalog continuous-effect grants">
     <button type="button" data-value="Fix here">Fix here</button>
     <button type="button" data-value="File Task">File Task</button>
     <button type="button" data-value="Drop">Drop</button>
@@ -1246,23 +1710,41 @@ card, so no new Task is filed:</p>
 
 <div class="lf-decision" data-decision-id="f4">
   <div class="lf-decision-head">
-    <span class="lf-decision-title">4. Dedicated Ward effect to drop CounterUnlessPays context fallback</span>
+    <span class="lf-decision-title">Specific delayed-trigger event wording (e.g. &amp;ldquo;at the beginning of the next end step&amp;rdquo;)</span>
     <span class="lf-decision-rec">Recommended: Drop</span>
   </div>
   <div class="lf-decision-body">
-  <p>Speculative concept-review note. Replacing Ward&rsquo;s <code>CounterUnlessPays</code> with a new
-  effect variant would break catalog token identity for no rules bug; the new
-  <code>definitions.rs</code> audit already enforces that no targeted trigger may use
-  <code>CounterUnlessPays</code> and every non-triggered use has one mandatory stack target.</p>
+  <p><code>TriggerEvent::Delayed</code> currently formats as <code>"delayed ability"</code> rather than carrying
+  <code>DelayedTriggerEvent</code>. Explicitly outside MTG-625&rsquo;s brief (which verified that Unearth&rsquo;s
+  end-step exile continues to read <code>"delayed ability"</code>).</p>
 </div>
-  <div data-choice="f4" data-label="4. Dedicated Ward effect to drop CounterUnlessPays context fallback">
+  <div data-choice="f4" data-label="Specific delayed-trigger event wording (e.g. &amp;ldquo;at the beginning of the next end step&amp;rdquo;)">
+    <button type="button" data-value="Fix here">Fix here</button>
+    <button type="button" data-value="File Task">File Task</button>
+    <button type="button" data-value="Drop">Drop</button>
+  </div>
+</div>
+
+
+<div class="lf-decision" data-decision-id="f5">
+  <div class="lf-decision-head">
+    <span class="lf-decision-title">Speculative key mismatch if a Layer-6 grant ever omits acquired: GrantKey</span>
+    <span class="lf-decision-rec">Recommended: Drop</span>
+  </div>
+  <div class="lf-decision-body">
+  <p><code>TriggerAbility::key</code> falls back to <code>AbilitySet::Printed</code> when <code>acquired</code> is
+  <code>None</code>, whereas <code>TriggeredAbilityOnStack::ability_key</code> returns <code>None</code>. Verified
+  unreachable: every Layer-6 grant producer in <code>managym/src/flow/layers.rs</code> sets <code>acquired: Some(...)</code>
+  from the effect&rsquo;s <code>GrantKey</code>.</p>
+</div>
+  <div data-choice="f5" data-label="Speculative key mismatch if a Layer-6 grant ever omits acquired: GrantKey">
     <button type="button" data-value="Fix here">Fix here</button>
     <button type="button" data-value="File Task">File Task</button>
     <button type="button" data-value="Drop">Drop</button>
   </div>
 </div>
 </main>
-<script type="application/json" id="lf-page">{"work":{"kind":"task","issue":"MTG-601"},"directory":"/Users/jack/src/manabot.mtg-601-audit-selected-target","base":"7ecaa35f17803116d69549362cfd89f30cc8e8db","head":"e733102407","path":".lf/scratch/ship-review.html","build_id":"1bb983e4ba20ff96","protocol":{"revision":15,"min_revision":10}}</script>
+<script type="application/json" id="lf-page">{"work":{"kind":"task","issue":"MTG-625"},"directory":"/Users/jack/src/manabot.mtg-625-preserve-triggered-ability","base":"7ecaa35f17803116d69549362cfd89f30cc8e8db","head":"a918ff82d4","path":".lf/scratch/ship-review.html","build_id":"9398875c3c4eab15","protocol":{"revision":15,"min_revision":10}}</script>
 <script>
 (function () {
   "use strict";

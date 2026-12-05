@@ -4,7 +4,7 @@ Current-world (w17) corpora with executable consumers:
 
 - `semantic-kernel-w17-v6/` — seeded cases (`manifest.json`) whose regenerated
   traces must match the per-case `trace_sha256` in
-  `evidence-fin-1-core-prepared-phase-in.json`.
+  `evidence-trigger-identity.json`.
   Property and Phase-matrix checks run alongside them
   (`managym/tests/semantic_conformance_tests.rs`, CI fuzzing and
   [ability coverage fuzzing](../managym/README.md#ability-coverage-fuzzing)).
@@ -30,7 +30,15 @@ recorded them, with no active verifier script):
 - `public-commitment-parity-w17-v1/` and `public-commitment-parity-w17-v2/` —
   historical Academy public-commitment parity receipts.
 
-The active `fin-1-core-prepared-phase-in` receipts bind the first Final Fantasy
+The active `trigger-identity` receipts record the catalog and rules-state
+changes after modal triggers moved to `TriggerProgram::Modes` and trigger
+occurrences began retaining their own event, acquired slot and departed-spell
+copy choices. The 14 semantic cases retain their 2,810 commands and outcomes.
+The authored Academy match retains its 174 Commands, offers, events and
+winner, and live, headless and persisted replay still agree across 1,050
+viewer comparisons.
+
+The `fin-1-core-prepared-phase-in` receipts bind the first Final Fantasy
 cohort and its turn-history fields alongside the creature-type replacement,
 deathtouch, and prepared-spell phase-in fixes. Definition IDs move with the
 name-ordered catalog. All 14 semantic cases retain their 2,810 commands and
