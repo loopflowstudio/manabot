@@ -248,8 +248,37 @@ Met at 243769f935: equal-time `native-v4` pairs, one TLA arena identity (`tla-tr
 - **Pass 3 admission and launch complete** in `67a7280ce8`. The combined tree passed the four-arm CUDA gate, the two timing receipts are pinned, and Etude launch `d750269f1bf1` placed all eight 300-update runs on `rp-pro6000-s8-d114a49fa368` at USD 17.16 committed against USD 20. The report records the parity and placement receipts.
 - On synced `63774dfb3c`, the public API matched its snapshot, 52 package-boundary tests passed in 33.07 seconds, 16 precision and experiment tests passed in 25.00 seconds, and the four CPU parity cases passed in 8.48 seconds. With the pins committed, the admission fixture passed in 18.71 seconds and `verify_plan.py run --base 63774dfb3c4d46e24064849ac701bb290971343a` passed 234 tests in 179.617 seconds including the dev engine build.
 
-### Pass 3 results: Collect the eight training runs
-- Wait for `tla_scene_encoder_2x2` with Etude on the launcher. The server's provisioning commands need the RunPod and R2 environment injected on the mini from Doppler. Verify this study's slots released and record settled spend. Extract `training_seconds`, warm phase medians, peak VRAM/RSS, unreadable counts, guards, decisions and optimizer exposures per update, and checkpoint SHA-256 pins (`u50`, `u200`, per-seed common budget, endpoint).
+### Pass 3 results
+
+- Launch `d750269f1bf1` ended after 67–145 completed updates. All eight arms
+  retained update 50 and rolling saves. Seven retained update 100. The report
+  records the checkpoints, state manifests, health and throughput. Etude
+  confirmed deletion of `rp-pro6000-s8-d114a49fa368` at 05:42 UTC and listed
+  USD 3.42 committed. Recheck `etude limits` and `etude machines --all` for
+  the settled bill after the RunPod ledger lag (six hours in Etude 0.5.3).
+- **Placement counterexample.** Queue admission applied each USD 1.95 ceiling
+  at the full USD 2.69/hour machine rate, giving all eight arms 2,609 seconds
+  including setup. Six stopped at the worker deadline. The offline group
+  planner gives the same eight declarations five hours at USD 1.77 per arm
+  with 15 minutes of setup. Verify the actual worker deadlines at placement
+  if the study runs again.
+- **Projection counterexample.** Two runs hit 2 unreadable games in their
+  latest 100 attempts. Their terminal receipts replayed the same granted
+  flashback `PriorityCastSpell` rejection on the later local engine. The
+  retained ledgers will feed the guard on resume. Review and realign must
+  resolve the Scene projection and recovery contract before paid work resumes.
+  Preserve paired settings and the USD 20 cap.
+- From `3dea3bf816`, the scoped verifier built the dev extension and passed
+  234 tests in 15.282 seconds. The guided replays matched both retained
+  frames and errors in 0.37 and 0.41 seconds of replay time.
 
 ### Pass 4: Local CPU / `mini-r2` scoring, report, ledger, default decision
-- Fetch pools corpora via `manabot.data` if absent; score TLA (`u200`, equal-update, common-budget equal-time, own `u50`) and FDN; bootstrap, interaction, two-way vocabulary coverage; apply the frozen rule; update `experiments/ledger.tsv`. If promoted, change `SceneConfig` and `ScenePolicy()` defaults together and pin historical frontier jobs and smoke configs to their original encoder/frames.
+- The frozen TLA and FDN schedules need checkpoints at updates 200 and 300.
+  Resume this pass once review and realign restore the training plan. Fetch
+  the pools corpora, play the frozen panels, compute whole-deal intervals and
+  the frames interaction, and record vocabulary coverage. Apply the default
+  rule and update `experiments/ledger.tsv`. If promoted, change `SceneConfig`
+  and `ScenePolicy()` together and pin historical jobs and smoke configs.
+- For checkpoints from `67a7280ce8`, use that revision's engine and catalog.
+  The archived scorer admitted both 64-deal panels and found 257 of 262 FDN
+  main-deck names absent from TLA training mains.

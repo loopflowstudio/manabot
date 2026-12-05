@@ -66,13 +66,18 @@ against `native-v4` using the same checkpoint as its duels. TLA uses the
 derivation. FDN has its own arena and uses the historical study's
 digest-verified pool selection. Both scoring callbacks select Torch CPU with
 float32 and a 120-second deadline per leg. Etude uses one scoring process,
-with two replay threads, matching the deadline check below. To score locally
-after training, run from a study-specific `ETUDE_TRACK_DIR`.
+with two replay threads, matching the deadline check below. To score these
+checkpoints locally, use the engine and catalog built from training revision
+`67a7280ce8` and a study-specific `ETUDE_TRACK_DIR`. The later Hobbit catalog
+uses different card and token identities.
 
 ```sh
 uv run --extra artifacts python -m manabot.data fetch \
   experiments/data/mtg409/pools-v2/corpus.json \
   experiments/data/mtg540/pools-v1/corpus.json
+export ETUDE_TRACK_DIR="$PWD/.runs/tla-scene-encoder-2x2/track"
+export ETUDE_OUTPUT_DIR="$PWD/.runs/tla-scene-encoder-2x2/out"
+mkdir -p "$ETUDE_TRACK_DIR" "$ETUDE_OUTPUT_DIR"
 MANABOT_EVAL_DEVICE=cpu uv run etude eval experiments/tla_scene_encoder_2x2.py \
   --source r2://manabot/jobs
 ```
@@ -222,4 +227,113 @@ timing checkpoint digests above.
 `67a7280ce893` as launch `d750269f1bf1`. Etude reported all eight running on
 the same Blackwell, `rp-pro6000-s8-d114a49fa368`. The launcher showed approximately
 USD 17.16 committed against the USD 20 cap, including the earlier smokes
-and the post-merge gate. Training and billing are in progress.
+and the post-merge gate.
+
+**2026-12-05 attempt deadline.** The launcher assigned each queued arm 2,609
+seconds including setup. The eight attempts shared one Blackwell, and Etude
+sized each attempt at the full USD 2.69/hour rate against its USD 1.95 ceiling.
+The worker deadline was 05:38:40 UTC. The rental window ran through 10:09 UTC.
+The measured warm rates made 300 updates infeasible in the worker window.
+A local call to Etude's group placement
+planner with the same eight declarations, price and 15-minute startup allowance
+assigned five hours to each arm at USD 1.77 per arm. That calculation models
+admission for a single packed submission. It incurred no rental spend.
+
+Etude confirmed deletion of the eight-slot rental at 05:42 UTC on December 5.
+The launcher estimated USD 2.13 for the rental and USD 3.42 committed under
+the study's USD 20 limit. The separate GRU diagnostic was billed at USD 0.05.
+RunPod's final grid charge is pending Etude's billing reconciliation.
+
+## Partial training results
+
+Six runs stopped at the worker deadline. `gru-frames@73701` and
+`tf-base@73701` failed with two unreadable games in the latest 100 settled
+attempts. Both failures report `unsupported offer PriorityCastSpell` at
+`managym/src/scene/choices.rs:2057` on the training revision. That branch
+rejects an explicitly routed cast when Scene has no matching exile grant.
+The launcher progress count includes the failing step in those two runs.
+The table uses completed updates with stored metrics and digest-verified
+game-attempt ledgers. Every recorded update has zero rejected steps and
+zero nonfinite values. Each arm's lifetime unreadable rate was under 1%,
+and the two rolling-window violations still ended their runs.
+
+Both terminal receipts offer `Cast Fire Nation Attacks with granted flashback`.
+The digest-verified ledgers are `out/game-attempts/0000.jsonl` in each run's
+Etude output. Replaying line 3700 for `gru-frames@73701` (game seed 87460)
+and line 2222 for `tf-base@73701` (game seed 85879) reaches the identical
+retained decision frame and reproduces the recorded error. This was a
+diagnostic replay on the later local engine, with the runtime identity
+override. All nine unreadable receipts in those two ledgers contain a
+granted-flashback offer and report the same projection error.
+
+| Run | Updates | Active training (s) | Warm s/update | Warm ms/row | Peak RSS / VRAM (GiB) | Completed / unreadable games | Max selected log-ratio |
+| --- | ---: | ---: | ---: | ---: | ---: | ---: | ---: |
+| `gru-base@73701` | 143 | 2337.88 | 15.65 | 2.95 | 2.95 / 1.13 | 4,768 / 1 | 0.033699 |
+| `gru-base@73702` | 120 | 2339.43 | 19.36 | 3.22 | 2.89 / 0.82 | 3,969 / 3 | 0.031055 |
+| `gru-frames@73701` | 110 | 1548.60 | 13.85 | 2.82 | 2.95 / 1.01 | 3,696 / 4 | 0.030730 |
+| `gru-frames@73702` | 145 | 2326.77 | 15.57 | 3.06 | 2.95 / 0.91 | 4,881 / 6 | 0.030525 |
+| `tf-base@73701` | 67 | 1108.50 | 16.18 | 3.03 | 2.81 / 1.37 | 2,217 / 5 | 0.016146 |
+| `tf-base@73702` | 124 | 2330.85 | 18.11 | 3.30 | 2.76 / 1.18 | 4,121 / 6 | 0.031774 |
+| `tf-frames@73701` | 123 | 2327.88 | 18.29 | 3.26 | 2.81 / 1.37 | 4,075 / 5 | 0.016697 |
+| `tf-frames@73702` | 137 | 2354.99 | 16.78 | 3.14 | 2.77 / 1.22 | 4,562 / 2 | 0.017852 |
+
+Warm timings use updates 3 through each run's last completed update. The
+Transformer took 0.94–1.32× GRU seconds per update across matched seeds and
+frame layouts, and 1.02–1.16× milliseconds per learner row. Frames-on seed
+73701 exceeded the 1.2× seconds-per-update prediction on these partial runs.
+The arms reached different updates and spent part of their runs at different
+occupancies.
+
+| Run | Decisions/update | Learner rows/update | Optimizer exposures/update | Warm collection / learner (s) | Warm stepping and encoding / preparation / inference and selection (s) |
+| --- | ---: | ---: | ---: | ---: | ---: |
+| `gru-base@73701` | 5,415 | 5,415 | 1,354 | 12.90 / 2.64 | 0.55 / 2.26 / 9.35 |
+| `gru-base@73702` | 6,023 | 6,020 | 1,505 | 16.18 / 2.94 | 0.64 / 2.71 / 11.70 |
+| `gru-frames@73701` | 4,920 | 4,916 | 1,229 | 11.51 / 2.35 | 0.46 / 2.15 / 8.02 |
+| `gru-frames@73702` | 5,194 | 5,189 | 1,298 | 13.10 / 2.59 | 0.53 / 2.46 / 9.31 |
+| `tf-base@73701` | 5,438 | 5,432 | 1,358 | 13.47 / 2.61 | 0.49 / 1.96 / 10.35 |
+| `tf-base@73702` | 5,634 | 5,628 | 1,407 | 15.19 / 2.93 | 0.53 / 2.23 / 11.57 |
+| `tf-frames@73701` | 5,777 | 5,770 | 1,443 | 15.40 / 2.93 | 0.55 / 2.42 / 11.62 |
+| `tf-frames@73702` | 5,321 | 5,320 | 1,330 | 13.92 / 2.73 | 0.51 / 2.24 / 10.40 |
+
+### Retained raw checkpoints
+
+Each run delivered update 50, and seven delivered update 100. The archived
+Etude checkpoint records supply the active training clock and SHA-256 pins.
+Both seeds lack the update-200 and update-300 panels required by the scoring
+declaration. The prespecified equal-time budget also requires the four update-300
+checkpoints for each seed. TLA and FDN strength, bootstrap intervals, and the
+default decision therefore remain pending.
+
+| Run | Update | Active training (s) | Raw checkpoint SHA-256 |
+| --- | ---: | ---: | --- |
+| `gru-base@73701` | 50 | 756.03 | `73602277a11881d3fd0427fca8cf4057c64858e86778b266319f61ca0f759539` |
+| `gru-base@73701` | 100 | 1709.98 | `a513affa049be12318f3f2dd5279db13406026ab24de94fed3a6ce045b62d8bf` |
+| `gru-base@73702` | 50 | 809.38 | `82b389ab73d8ca9031c01c086c4ac02b5f39a0b3c8e8d9cd2d438f26d1209f25` |
+| `gru-base@73702` | 100 | 1909.68 | `2eab7ce0c74219424ad8dfc26dbaa7f4b53c81ec941d2f78724fb7791f7da51f` |
+| `gru-frames@73701` | 50 | 704.83 | `3a8a977d93d3e5429d6dce88e0aead1bd7b8172920ec376435603d874c35196b` |
+| `gru-frames@73701` | 100 | 1389.10 | `84626ed8eb0a138d399893cf65ef65bed8cbb291508c8d8dfade9cb107404c85` |
+| `gru-frames@73702` | 50 | 770.88 | `8436c9dccb1e1291d36833f4e30e2886e8721f4e31b602d10c9ec597419e40e9` |
+| `gru-frames@73702` | 100 | 1607.32 | `dcb2edb79216f30d966a583df2575e1534234266cc738b31f67d4d091a506619` |
+| `tf-base@73701` | 50 | 848.66 | `68ad94b46a5a8a9d5117db497dc9ae1c5e30add3748ec1639d1d73369aa71366` |
+| `tf-base@73702` | 50 | 906.15 | `09c4a349dcb991912d855fbc0edc1e79018a2f397c6dcbe6c50aeec2127bcb5e` |
+| `tf-base@73702` | 100 | 1918.22 | `2b3cea4c6572460da2aa5400d276f6021338a33fc60c7a4887b8bf3fd0d2f3f7` |
+| `tf-frames@73701` | 50 | 915.14 | `6824083921342198050b73a31738c959db4b70ee3e6308cbc4977ae30ae42ffe` |
+| `tf-frames@73701` | 100 | 1856.60 | `b31f5ee6150c5cd39ec58450e199cef757a8bfba0e8d130f4e3e1b7ea4cf366b` |
+| `tf-frames@73702` | 50 | 855.16 | `a49678e59529ba795b6e50eff06b35871972ff27d471a245ca57bcaab8f0ddc0` |
+| `tf-frames@73702` | 100 | 1707.95 | `2a6a33231f9a46f383cdc11766800f4632bfdc6f457b25d09dca990bb7d09ece` |
+
+Etude retained a rolling save for each arm, including optimizer and sampling
+state. The save for `tf-base@73701` precedes its last completed update by
+12 updates. The two failed runs also retain their game-attempt histories,
+which seed the unreadable guard when a run resumes.
+
+| Run | Saved update | State manifest SHA-256 |
+| --- | ---: | --- |
+| `gru-base@73701` | 143 | `8acc4b5ee6a01e876c95a2efdc04125e69f8fccbe9bb5a26e0923e24ead58dfc` |
+| `gru-base@73702` | 120 | `11b9e9c9dd4f25bf912cec92552c5e32b9f7f16fafcd635ff1fdb7ea0f421098` |
+| `gru-frames@73701` | 110 | `976ee9b8ac34030bd19ac4a42613da2822fe2f46097830e7d19e6e992796d033` |
+| `gru-frames@73702` | 145 | `015066fdb7dde6373408a938f806ea4228078360aadb0b9941b286275646b090` |
+| `tf-base@73701` | 55 | `a1ac778b21cff8d0fb69a935e6fa1cb94d2d917e1302adf3537a412002305e2d` |
+| `tf-base@73702` | 124 | `bd9089c49b84fb9dc06e4bc5022b0a381b7ddb77a78c319c6c37da36c29ebf25` |
+| `tf-frames@73701` | 123 | `21eb800c5c4fe406c6dce0d5912de1bf040fa0b932b561e52a4ad9ce5b9afcf4` |
+| `tf-frames@73702` | 137 | `1104d19b0c3bbcf73b859bbe849b69923307ba1e7997b9716f2bc6bf429c2e4d` |

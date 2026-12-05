@@ -27,6 +27,12 @@ Keep the Scene plan, concept review and tour on their working paths.
 The incoming MTG-707 versions remain in main at `145eab78b0`.
 Carry forward the incoming decision history below.
 
+For checkpoints from launch revision `67a7280ce8`, recreate the archived
+scorer and matching native engine before scoring. The subsequent Hobbit sync
+changed the catalog and the earlier temporary scorer directory has expired.
+Preserve the scoring stages and promotion rule. The retained partial weights
+cannot fill either seed's update-200 or update-300 panels.
+
 # MTG-731 decisions and assumptions
 
 Headless choices, marked for ship-review in `.lf/scratch/plan.md`:
