@@ -143,6 +143,21 @@ and tree-128 vs raw) in one three-hour group, with a USD 1.50 rental
 budget. Colab's actual rate is unknown until assignment. Neither group was
 submitted, and Etude still showed USD 0.12 committed against the study cap.
 
+### First full calibration screens
+
+Etude accepted both groups on December 5 from `bd32393fa3` on the shared
+`colab-l4-4x-s2` template, with one worker per group. Each group holds 16
+deals per comparison (48 blocks, up to 192 replay-verified legs).
+
+| Deployment | Etude launch | Job window | Rental cap |
+| --- | --- | ---: | ---: |
+| w64 | `search_ladder/evals-dd2becd563ac` | 3 h | USD 1.50 |
+| w384l8 | `search_ladder/evals-e13eba5198d3` | 3 h | USD 1.50 |
+
+Etude showed approximately USD 3.12 committed against USD 20 at admission.
+This includes both reservations and is not the settled spend. No budget was
+calibrated or frozen at submission.
+
 ## Research roadmap
 
 | Question | Task |

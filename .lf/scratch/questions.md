@@ -292,3 +292,9 @@ Settled design lives in the plan's "Design" section. Open for ship-review:
     --with 'etude-sdk[eval,s3]==0.5.3' etude launch experiments/search_ladder.py \
     --rent colab-l4-4x-s2 --source r2://manabot/jobs/search_ladder --quote
   ```
+
+- **Full screen submission (reversible).** Use `etude queue` on the same
+  shared L4 template with the same quoted stage files. The earlier immediate
+  launch hit the scheduler lock. Wait on the two accepted launch IDs
+  (`search_ladder/evals-dd2becd563ac` and `search_ladder/evals-e13eba5198d3`)
+  without submitting duplicate screens.
