@@ -1,150 +1,191 @@
 # Does exact-quota self-play learn more in the same training time?
 
+## Question
+
 **Finding design.** Should the standing stabilized `tla-v3` recipe switch from `complete-games` to `exact-quota` at its current 64 transitions? Train fresh policies with each closure on independent seeds 40901 and 40902, pairing arms within seed. Measure policy-only game outcomes head to head at matched active training time and at update 800, and against `native-v4` on the same 160 held-out deals per set with both seats and decks crossed. The main confound is exposure. At 256 streams, exact quota always collects 16,384 learner decisions per update, whereas the control finishes its games after reaching the floor. This also changes Adam steps per update and the number of terminal rewards available to the critic. The whole experiment has a $25 ceiling including retries, with evaluation on owned `mini-r2`.
 
 **Prediction.** I expect exact quota to reach u800 at least 25% sooner, score about 48% head to head at u800 and about 53% at matched active time. A pooled equal-time score at or below 50% would refute the predicted strength advantage. The prior error-free L4 measurement found 1,260 versus 1,078 collection decisions/s at this width. It used a quota of 186 and measured five updates from fresh weights. [Collection throughput report](collection_overlap.md)
 
-## Training and clocks
+**Interim answer (incomplete two-seed screen — inconclusive).** On the one completed paired seed (40902), exact quota reached update 800 **3.84× sooner** (4.25 versus 16.30 active hours; 20,008 versus 13,262 games/hour) and beat complete games **60.00%** head to head at matched active time (95% deal interval 57.89–62.11%) while gaining **+7.89 percentage points** against `native-v4` (+5.31 to +10.39). However, that same exact-quota seed exceeded both standing combat-saturation ceilings at u751–800 (21.72% attack and 13.13% block versus 14.26% and 5.82% for its control), seed 40902's equal-update evaluations are still queued on `mini-r2`, and seed 40901's complete-games control has not started because its Colab session failed at creation and remains locked until its December 6 release deadline. Keep `complete-games` as the standing `tla-v3` default and leave `exact-quota` opt-in until both seeds and both clocks finish.
 
-Both arms use the standing w384l8, bf16 CUDA, one epoch, 256-row minibatches, 2,048 facts and 4,000-update rate schedule. Each seat independently chooses TLA or FDN with probability ½ and draws uniformly from the playable training pools in that set (7,859 TLA and 14,899 FDN). Both start with fresh weights, synchronous resets and the standing recipe’s unassisted self-play. Only the closure setting differs. The two MEDIUM seeds per arm run to u800 and save raw policies every 100 updates. Each seed has a $6 training cap.
+---
 
-For each seed, use the shorter arm’s u800 `training_seconds` (active collection plus learning) and the nearest positive checkpoint on the other arm, choosing the earlier save on a tie. Show both updates, seconds and the relative mismatch. The standing 15% tolerance bounds the checkpoint spacing. A missing clock, an unmatched endpoint, or a material difference in GPU class or packing leaves that seed without a decision-grade time comparison. Read both seeds even when one contradicts the other. Show cumulative learner decisions, completed games and Adam steps at each endpoint, with rows/second and the launcher's cost.
+## Method
 
-## Game outcomes and training diagnostics
+Both arms train fresh policies on the standing `tla-v3` configuration (`w384l8` 6×64 attention, bf16 CUDA, one learning epoch, 256-row packed minibatches, 2,048 facts, 256 streams, 64-transition floor, synchronous resets, and the 4,000-update rate schedule) from the same frozen training revision (`089437cc159e`). Only `batch_closure` differs (`exact-quota` versus `complete-games`). Each seat independently selects TLA or FDN with probability ½ and draws uniformly from the playable closed-decklist training pools (7,859 TLA and 14,899 FDN). Both arms use policy-only self-play and policy-only evaluation with no search, holding deck populations, rules, and engine sources fixed. Two independent training seeds (40901 and 40902) run to update 800 under a $6 per-run cap and a $25 experiment ceiling, saving raw policies every 100 updates on two-slot Colab L4 machines (`colab-l4-4x-s2`). [Experiment module](../tla_batch_closure.py)
 
-- At u100, play both arms against `native-v4` on the first 32 held-out deals of each set. At both final clocks, play the paired arms against each other and each policy against `native-v4` on deals 1–160 in each set. Reuse identical checkpoint matchups across clocks. The deal worker crosses the two decks and play/draw in four games. Show TLA and FDN separately, with one score per training seed, plus an equally weighted mean over seeds and sets.
-- Score wins as 1, draws as ½ and losses as 0. Report wins/draws/losses, scheduled and complete four-game deals, and missing legs. Estimate uncertainty conditional on these two trained seed pairs by resampling whole deal indices within each set, keeping the same draw across seeds and arms. Report both seed estimates to show training variation. Evaluate all scheduled deals on the same owned backend/device before publishing.
-- Compare u1 with u2–10 and u11–50 for each seed. Record completed games, the fraction of seat trajectories ending in a bootstrap, value-target spread, value loss and rejected/nonfinite steps. Initial cuts are expected with synchronized openings. A near-total reliance on bootstraps at u1 followed by normal target spread and losses in both seeds would suggest a transient. Persistent critic instability or weak u100 play in both seeds would justify a separate staggered-reset comparison. This run measures the symptom and cannot establish the effect of staggering.
-- Use the existing two-offer attack and block probes every five updates. Over u751–800 report each kind’s sampled positions, gap, saturation (absolute declare/decline log odds above 9.2) and gap shifts when friendly creatures become 0/1 or 9/9 or opposing creatures become tapped 0/1 or untapped 9/9. Compare with the paired control and the standing numerical and memory guards. [Standing guards](../../docs/experiments.md#objective-and-guards)
+For each seed, the matched-time comparison anchors on the shorter arm's u800 active `training_seconds` (active collection plus learning) and pairs it with the other arm's nearest positive checkpoint within the standing 15% tolerance (earlier save on a tie). All evaluations run policy-only in `float32` on owned `mini-r2` (Torch/MPS, $0.00):
 
-A clean equal-time advantage on both seeds, with the pooled deal interval above even and compatible strength on each holdout, favors promotion. Check the equal-update matchup, native-v4 scores, critic behavior and combat probes for regressions. Faster collection alone, a loss on one set or seed, or an apparent advantage plausibly explained by clock mismatch favors keeping complete games. An inconclusive screen leaves the choice open.
+- **Early check (u100):** each arm against `native-v4` on deals 1–32 of TLA and FDN (128 games per set).
+- **Matched active time and equal updates (u800):** head-to-head between paired arms and each endpoint policy against `native-v4` on deals 1–160 of TLA and FDN (640 games per set). Each deal crosses both decks and play/draw across four legs, separating learned skill from deck strength and seat order.
+- **Scoring and uncertainty:** wins score 1, draws ½, losses 0. Missing legs stay in the scheduled denominator as missing (never zero, never dropped), reported alongside complete-deal scores and full-denominator bounds. Percentile 95% intervals resample whole four-game deals within each set (20,000 resamples), pairing arms on the same deal index; because only one paired seed is complete, these intervals describe deal variance for a single trained pair, not training-seed variance.
+- **Diagnostics and guards:** opening-update critic health (u1, u2–10, u11–50: completed games, fraction of seat trajectories ending in a bootstrap, value-target standard deviation, value loss) and standing guards across all 800 updates (zero rejected/skipped/nonfinite steps, peak RSS ≤ 24 GiB, peak reserved VRAM ≤ 11 GiB, selected-action pre-step log-ratio max < 0.2, and u751–800 two-offer attack and block combat probes against the `tla-v2` 9.3% / 4.6% and `tla-v1` 15.1% / 11.1% saturation ceilings). [Standing guards](../../docs/experiments.md#objective-and-guards)
 
-## Placement
+---
 
-Use `colab-g4-s8` if available, then `colab-l4-4x-s2` with at most two concurrent runs per L4. Open slots on an already-rented `rp-pro6000-s8` are also eligible. Match hardware and occupancy within seed pairs and record changes over their active windows. Set the aggregate Etude limit to $25. Select the training jobs by name for GPU launches, using `--hours` to fit a rental window within the per-seed cap, and use `--stage evaluate --pool mini-r2` for scoring. Finish the evaluations before publishing the report.
+## Results
 
-## Run log
+### Speed, exposure, and training cost
 
-- 2026-12-04 UTC — The shared Etude database requires launcher 0.5.3. Used that version for submission with the $25 experiment limit and training revision `089437cc159e003258597bbe0aafb55b57c08b4d`. [Locked launcher compatibility](loopflow://manabot/task/6122bc)
-- 2026-12-04 UTC — Colab refused the G4 allocation (HTTP 503). Etude confirmed no machine was acquired. Used the two-slot L4 queue with a 30-hour requested window and the original $6 cap per learner.
+Exact quota reached update 800 **3.84× sooner** than complete games on seed 40902 (4.25 versus 16.30 active hours, beating the 25% prediction by a wide margin) and ran **1.47× faster in learner decisions per second** (857 versus 583 decisions/s; 20,008 versus 13,262 games/hour). Most of the 3.84× time reduction to u800 comes from collecting **2.61× fewer decisions per update** (16,384 fixed versus 42,781 average when finishing straggler games), multiplied by the 1.47× throughput gain. On the same physical L4 where `exact-quota@40901` ran concurrently with `complete-games@40902`'s opening 4.7 hours, exact quota still ran **1.37× faster** (772 versus 562 decisions/s through u200; 18,358 versus 13,812 games/hour).
 
-Etude admitted these four run IDs at the revision above. At 19:02 UTC, two had reached setup and two were waiting for Colab capacity.
+At seed 40902's matched active time (exact quota u800 at 4.25 hours versus complete games u200 at 3.95 hours), exact quota trained 7.08% longer (+18.0 minutes) because of 100-update checkpoint spacing and processed **1.64× as many learner decisions and Adam steps**, **1.56× as many completed games**, and **4× as many outer-loop policy updates** (moving further down the update-indexed damping schedule: `tau = 0.01023` at u800 versus `0.01551` at u200, while `lr = 1e-4` stayed constant).
 
-| Etude run ID | Initial placement |
-| --- | --- |
-| `tla_batch_closure/exact-quota@40901` | L4 `colab-l4-4x-s2-04298059f100` |
-| `tla_batch_closure/complete-games@40902` | Same L4, after the second slot opened |
-| `tla_batch_closure/exact-quota@40902` | Queued |
-| `tla_batch_closure/complete-games@40901` | Queued |
+| Arm and checkpoint | Seed | Active time | Pace | Throughput | Decisions | Completed games | Adam steps | Launcher cost |
+| --- | ---: | ---: | ---: | --- | ---: | ---: | ---: | ---: |
+| Exact quota, u800 | 40901 | 4.72 h | 21.2 s/upd | 772 dec/s · 18,358 games/h | 13,107,200 | 86,565 | 12,918 | ~$1.27\* |
+| Exact quota, u800 | 40902 | 4.25 h | 19.1 s/upd | 857 dec/s · 20,008 games/h | 13,107,200 | 84,958 | 12,941 | ~$0.73 |
+| Complete games, u200 *(matched time)* | 40902 | 3.95 h | 71.0 s/upd | 562 dec/s · 13,812 games/h | 7,989,637 | 54,500 | 7,900 | *(in u800)* |
+| Complete games, u800 | 40902 | 16.30 h | 73.3 s/upd | 583 dec/s · 13,262 games/h | 34,224,771 | 216,132 | 33,817 | ~$1.26\* |
+| Complete games, u800 | 40901 | *pending* | — | — | — | — | — | *unknown\** |
 
-- 2026-12-04 UTC — At the first u100 checkpoint, Etude 0.5.3 rejected the duplicate tournament name in `_eval_job` before scoring. Removed the redundant argument. Both SDK versions declared the same 32 TLA and 32 FDN deals for `exact-quota@40901`. [Launcher compatibility Task](loopflow://manabot/task/6122bc)
-- 2026-12-04 UTC — Etude queued `tla_batch_closure/evals-35552c5bc0b9` on owned `mini-r2` from scoring revision `e0c68a6a2e`. Seed 40902's exact-quota learner started on two-slot L4 `colab-l4-4x-s2-b9eb8d249180`, sharing with `tla_fdn_champion/w384l8@65501`.
-- 2026-12-04 UTC — Released each u800 policy's two 160-deal native-v4 evaluations when that policy is saved. An offline comparison found identical tournament declarations once both arms were available, including the matched-time matchup.
+*\* `exact-quota@40901` and `complete-games@40902` shared `colab-l4-4x-s2-04298059f100`, which remains open for an unrelated run; Etude's live shared cost was ~$1.27 and ~$1.26 as of 2026-12-05 14:15 UTC (`exact-quota@40901` read ~$0.47 on Dec 5 00:05 UTC). `exact-quota@40902` is final (~$0.73 on closed machine `b9eb8d249180`). `complete-games@40901` is stuck on unconfirmed Colab session `3ae718653764` (no worker started; release deadline 2026-12-06 05:49 UTC).*
 
-At u1 each exact-quota seed completed four games. The bootstrap fractions were 98.46% (40901) and 98.46% (40902), with value-target standard deviations of 0.100 and 0.093, respectively. The first complete-games seed to reach u1 (40902) completed 259 games, with a zero bootstrap fraction and a target standard deviation of 0.189. The u100 held-out scores appear below.
+### Strength at matched active training time
 
-- 2026-12-04 UTC — Colab returned HTTP 500 during creation of session `3ae718653764` for `complete-games@40901`. Etude retained the unconfirmed allocation without a worker or observed CU rate. On Dec 5, requested cancellation and cleanup of this allocation. Etude still held the claim at 00:05 UTC. [Etude rental safeguards](loopflow://etude/task/1921b4)
+On seed 40902, exact quota u800 (4.25 h) beat complete games u200 (3.95 h) **60.00%** head to head across both held-out sets (95% deal interval **57.89–62.11%**; +10.00 percentage points over even), winning cleanly on both TLA (**60.63%**) and FDN (**59.38%**). All 320 four-game deals (1,280 games) finished with zero draws and zero missing legs. Seed 40901 has no matched-time comparison yet because its control has not trained.
 
-- 2026-12-05 UTC — Released equal-time scoring once one arm finishes and the other has delivered every scheduled save through its first checkpoint at or past that clock. At that point the nearest checkpoint and the 15% tolerance have the same result as at run end. Equal-update scoring still uses both u800 policies.
+| Held-out set (seed 40902, matched time) | Exact quota wins / draws / losses / missing | Complete deals | Exact quota head-to-head score (95% deal CI) |
+| --- | ---: | ---: | ---: |
+| TLA held out (160 deals) | 388 / 0 / 252 / 0 | 160 / 160 | 60.63% (57.66–63.59%) |
+| FDN held out (160 deals) | 380 / 0 / 260 / 0 | 160 / 160 | 59.38% (56.41–62.34%) |
+| **Pooled TLA + FDN (320 deals)** | **768 / 0 / 512 / 0** | **320 / 320** | **60.00% (57.89–62.11%)** |
 
-- 2026-12-05 UTC — Etude queued both u800 policies against native-v4 on `mini-r2`: `tla_batch_closure/evals-9ee65aacf224` at `4514c85dfd12` for seed 40901 and `tla_batch_closure/evals-c71703a2937e` at `ee265926b8b5` for seed 40902. Each schedules 160 TLA and 160 FDN deals.
+Against `native-v4` on the same 320 deals at those matched clocks, exact quota led by **+7.89 percentage points** pooled (95% paired deal interval **+5.31 to +10.39**), gaining **+6.41 points** on TLA and **+9.38 points** on FDN with zero missing legs.
 
-- 2026-12-05 05:50 UTC — Colab's assignment lookup on the Etude controller found no runtime for the cancelled 40901 control request `3ae718653764`. The same lookup found the live 40902 control on `04298059f100`. Etude still held the 40901 attempt with a December 6 05:49 UTC rental deadline. Its launcher cost is unknown. [Etude rental safeguards](loopflow://etude/task/1921b4)
+| Held-out set (seed 40902 vs `native-v4`) | Exact quota u800 W/D/L/M | Complete games u200 W/D/L/M | Exact quota score | Complete games score | Paired difference (95% deal CI) |
+| --- | ---: | ---: | ---: | ---: | ---: |
+| TLA held out (160 deals) | 243 / 0 / 397 / 0 | 202 / 0 / 438 / 0 | 37.97% | 31.56% | +6.41 pp (+2.66 to +10.16) |
+| FDN held out (160 deals) | 278 / 0 / 362 / 0 | 218 / 0 / 422 / 0 | 43.44% | 34.06% | +9.38 pp (+6.09 to +12.81) |
+| **Pooled TLA + FDN (320 deals)** | **521 / 0 / 759 / 0** | **420 / 0 / 860 / 0** | **40.70%** | **32.81%** | **+7.89 pp (+5.31 to +10.39)** |
 
-- 2026-12-05 11:40 UTC — `complete-games@40902` reached u800. Etude queued the equal-update matchup and the control's two u800 native-v4 evaluations on `mini-r2` as `tla_batch_closure/evals-d13e35cc0f99` at `bc650b2e748b`, with 160 TLA and 160 FDN deals each. The control's L4 slot was released; the machine stays rented for `tla_ema_warmup/w384l8@40902`.
+### Strength at equal updates (u100 complete; u800 pending)
 
-- 2026-12-05 14:10 UTC — Asked Etude to cancel `complete-games@40901` again and to terminate `colab-l4-4x-s2-3ae718653764`, so the control could resume on the free slot of `colab-l4-4x-s2-04298059f100`. Etude refused termination while the run holds the machine and refused the resume because the attempt is still allocated. Etude 0.5.3 releases an unconfirmed rental only at its deadline (December 6 05:49 UTC). Committed spending was ~$9.26 of $25. [Etude rental safeguards](loopflow://etude/task/1921b4)
+At u100 — where complete games had already trained **4.59× longer** (2.03 versus 0.44 active hours on seed 40902) and processed **2.49× as many learner decisions** (4.08M versus 1.64M) — exact quota trailed `native-v4` by **−7.81 percentage points** pooled on seed 40902 (−13.67 to −1.95; −4.69 pp on TLA and −10.94 pp on FDN across 32 deals per set). Both exact-quota seeds scored in a similar low-teens band at u100 (seed 40901: 10.94% TLA, 17.19% FDN; seed 40902: 17.19% TLA, 15.63% FDN).
 
-## Completed runs
+At u800, both exact-quota seeds finished their 160-deal evaluations against `native-v4`, showing meaningful seed-to-seed variation: seed 40901 outscored seed 40902 by **+4.22 points on TLA** (42.19% versus 37.97%) and **+1.53 points on FDN** (44.97% over complete deals versus 43.44%). On seed 40901 FDN, one leg of 640 failed when the observation reached 110 permanents against capacity 96 (deal 102, leg 2; the other three legs scored 2 wins and 1 loss); keeping that leg in the 640-game denominator as missing bounds seed 40901's FDN score to **45.00–45.16%** (288 wins, 351 losses, 1 missing; 44.97% over the 159 complete deals). Seed 40902's equal-update u800 head-to-head and control u800 `native-v4` evaluations are queued on `mini-r2` (`evals-d13e35cc0f99`), and seed 40901's control has not started.
 
-Run IDs below have the prefix `tla_batch_closure/`. Each u100 evaluation used Torch/MPS float32 on owned `mini-r2`. Each set contributed 32 complete four-game deals with zero draws or missing legs. The six published u100 score files under `experiments/data/mtg691/evaluations/` retain one row per game with its deal, score and execution receipt. [Data manifest](../data.manifest.json)
+| Checkpoint vs `native-v4` | Seed | TLA W/D/L/M · complete deals | TLA score (95% deal CI) | FDN W/D/L/M · complete deals | FDN score (95% deal CI) |
+| --- | ---: | ---: | ---: | ---: | ---: |
+| Exact quota, u100 (0.60 h) | 40901 | 14 / 0 / 114 / 0 · 32/32 | 10.94% (6.25–16.41%) | 22 / 0 / 106 / 0 · 32/32 | 17.19% (10.16–25.00%) |
+| Exact quota, u100 (0.44 h) | 40902 | 22 / 0 / 106 / 0 · 32/32 | 17.19% (11.72–23.44%) | 20 / 0 / 108 / 0 · 32/32 | 15.63% (10.94–21.09%) |
+| Complete games, u100 (2.03 h) | 40902 | 28 / 0 / 100 / 0 · 32/32 | 21.88% (14.84–29.69%) | 34 / 0 / 94 / 0 · 32/32 | 26.56% (18.75–34.38%) |
+| Exact quota, u800 (4.72 h) | 40901 | 270 / 0 / 370 / 0 · 160/160 | 42.19% (38.75–45.63%) | 288 / 0 / 351 / 1 · 159/160 | 44.97% complete (41.35–48.58%); 45.00–45.16% all 640 |
+| Exact quota, u800 (4.25 h) | 40902 | 243 / 0 / 397 / 0 · 160/160 | 37.97% (34.69–41.25%) | 278 / 0 / 362 / 0 · 160/160 | 43.44% (40.31–46.72%) |
+| Complete games, u800 (16.30 h) | 40902 | *queued (`evals-d13e35cc0f99`)* | — | *queued (`evals-d13e35cc0f99`)* | — |
 
-| Run ID | Revision | Outcome | Launcher cost |
-| --- | --- | --- | ---: |
-| `exact-quota@40901` | `089437cc159e` | u800 in 16,975.82 active seconds, 13,107,200 learner decisions, 86,565 completed games, 12,918 Adam steps | ~$0.47 as of 00:05 UTC on Dec 5 |
-| `exact-quota@40902` | `089437cc159e` | u800 in 15,286.39 active seconds, 13,107,200 learner decisions, 84,958 completed games, 12,941 Adam steps. Etude confirmed its shared L4 ended at 01:33 UTC on Dec 5 | ~$0.73 |
-| `complete-games@40902` | `089437cc159e` | u800 in 58,668.88 active seconds, 34,224,771 learner decisions, 216,132 completed games, 33,817 Adam steps | ~$1.13 |
-| `evals-35552c5bc0b9` | `e0c68a6a2e57` | Exact quota 40901 u100 vs native-v4. TLA 14 wins / 114 losses, FDN 22 / 106 | $0.00 |
-| `evals-a8bb569daceb` | `25e25309dc7b` | Exact quota 40902 u100 vs native-v4. TLA 22 wins / 106 losses, FDN 20 / 108 | $0.00 |
-| `evals-c71703a2937e` | `ee265926b8b5` | Exact quota 40902 u800 vs native-v4. TLA 243 wins / 397 losses, FDN 278 / 362 | $0.00 |
-| `evals-9ee65aacf224` | `4514c85dfd12` | Exact quota 40901 u800 vs native-v4. TLA 270 wins / 370 losses, FDN 288 / 351 and one unscored leg | $0.00 |
-| `evals-dfe9abc56429` | `25e25309dc7b` | Complete games 40902 u100 vs native-v4. TLA 28 wins / 100 losses, FDN 34 / 94 | $0.00 |
-| `evals-4cacefcbb257` | `cde53cbc9a12` | Seed 40902 matched-time head-to-head and u200 control vs native-v4. All 640 four-game deals completed | $0.00 |
+### Opening-update bootstrap shock and critic health
 
-Exact-quota seed 40901 recorded zero rejected, skipped or nonfinite steps in all 800 updates. Seven games reached an observation-capacity limit. Two exceeded 96 permanents and five exceeded 32 stack objects. Together they had contributed 2,122 learner rows before failure, and the collector discarded another 183 rows. A local macOS diagnostic replay reproduced all seven recorded failure frames and errors using both the original positional action prefixes and their translated semantic Commands. The training ledgers, replay results and update metrics are in `experiments/data/mtg691/exact-quota-40901/`. [Data manifest](../data.manifest.json) · [Permanent capacity](loopflow://manabot/task/MTG-548) · [Stack capacity](loopflow://manabot/task/MTG-584)
+Synchronous openings under exact quota produced a sharp but transient bootstrap spike at u1: both seeds finished only **4 games** (versus 259 in complete games), with **98.46%** of seat trajectories ending in a bootstrap and a compressed value-target standard deviation (**0.100** and **0.093** versus **0.189**). By u11–50, value-target spread recovered to **0.450–0.453** (versus 0.557 in complete games) and value loss remained stable (**0.055–0.079** versus 0.087) with zero rejected or nonfinite steps. About three quarters of exact-quota seat trajectories still ended in a bootstrap throughout training (76.04% and 71.22% at u751–800), as expected when each update cuts streams at 64 decisions; this did not destabilize the critic or prevent seed 40902 from winning at matched active time.
 
-Seed 40902 had three failed games. Two reached the permanent limit and one reached the stack limit. Those games had contributed 826 learner rows, with 142 discarded. Both replay methods reproduced the retained error and frame in all three. The published metrics and reproductions are under `experiments/data/mtg691/exact-quota-40902/`. [Data manifest](../data.manifest.json)
-
-Across its 216,132 completed games, the 40902 complete-games control had 16 games that reached an observation-capacity limit: 15 exceeded 96 permanents and one exceeded 32 stack objects. The control discarded all 4,080 learner rows from those games. Both positional replay and replay of the 4,080 translated Commands reproduced each error at its recorded frame. The game seeds, action prefixes, Commands, update metrics and u800 policy are in `experiments/data/mtg691/complete-games-40902/`. [Data manifest](../data.manifest.json) · [Permanent capacity](loopflow://manabot/task/MTG-548) · [Stack capacity](loopflow://manabot/task/MTG-584)
-
-The scored u100 policies and both exact-quota u800 policies are also published under the corresponding arm and seed in `experiments/data/mtg691/`. [Data manifest](../data.manifest.json)
-
-### Opening updates
-
-Games are totals within each window. The remaining columns are means over its updates. Both exact-quota learners completed few games on the opening update. By u11–50, the target standard deviation was approximately 0.45 on each seed and about three quarters of seat trajectories still ended in a bootstrap.
-
-| Arm | Seed | Updates | Games | Bootstrap fraction | Target SD | Value loss |
+| Arm | Seed | Update window | Completed games | Bootstrapped trajectories | Value-target SD | Value loss |
 | --- | ---: | --- | ---: | ---: | ---: | ---: |
-| Exact quota | 40901 | 1 | 4 | 98.46% | 0.100 | 0.056 |
-| Exact quota | 40901 | 2–10 | 696 | 77.68% | 0.203 | 0.145 |
-| Exact quota | 40901 | 11–50 | 3,802 | 74.01% | 0.450 | 0.079 |
-| Exact quota | 40902 | 1 | 4 | 98.46% | 0.093 | 0.027 |
-| Exact quota | 40902 | 2–10 | 717 | 77.22% | 0.210 | 0.054 |
-| Exact quota | 40902 | 11–50 | 3,706 | 74.53% | 0.453 | 0.055 |
-| Complete games | 40902 | 1 | 259 | 0% | 0.189 | 0.120 |
-| Complete games | 40902 | 2–10 | 2,326 | 0% | 0.332 | 0.083 |
-| Complete games | 40902 | 11–50 | 10,854 | 0% | 0.557 | 0.087 |
+| Exact quota | 40901 | u1 / u2–10 / u11–50 | 4 / 696 / 3,802 | 98.46% / 77.68% / 74.01% | 0.100 / 0.203 / 0.450 | 0.056 / 0.145 / 0.079 |
+| Exact quota | 40902 | u1 / u2–10 / u11–50 | 4 / 717 / 3,706 | 98.46% / 77.22% / 74.53% | 0.093 / 0.210 / 0.453 | 0.027 / 0.054 / 0.055 |
+| Complete games | 40902 | u1 / u2–10 / u11–50 | 259 / 2,326 / 10,854 | 0% / 0% / 0% | 0.189 / 0.332 / 0.557 | 0.120 / 0.083 / 0.087 |
 
+### Combat probes and standing guards
 
-At u100, seed 40902's exact-quota policy scored 17.19% against native-v4 on TLA versus 21.88% for complete games. On FDN the scores were 15.63% and 26.56%. Resampling the 32 complete four-game deals within each set 10,000 times gave a paired exact-quota difference of −4.69 percentage points on TLA (95% interval −13.28 to +3.91) and −10.94 points on FDN (−18.75 to −3.13). These intervals describe deal variation for one trained pair. The second u100 control is pending.
+All three completed runs passed the numerical, memory, and behavior-log-ratio guards cleanly across all 800 updates: zero rejected, skipped, or nonfinite steps; peak RSS **3.43–3.79 GiB** (limit 24 GiB); peak reserved VRAM **7.38–7.63 GiB** (limit 11 GiB); and selected-action pre-step log-ratio maxima **0.0622–0.0683** (limit 0.2; all-action means 0.00189–0.00205, maxima 0.147–0.174).
 
-### Final combat and numerical guards
+Combat-probe saturation at u751–800 is the one warning sign, and it varies heavily across both seeds and update windows. `exact-quota@40902` reached **21.72% attack** and **13.13% block** saturation, failing both the `tla-v2` (9.3% / 4.6%) and `tla-v1` (15.1% / 11.1%) ceilings. `exact-quota@40901` passed both ceilings at u751–800 (**1.13% attack**, **3.83% block**), yet it had spiked to **13.75% attack / 13.16% block** during u601–700 before subsiding. Even `complete-games@40902` exceeded the `tla-v2` ceilings at u751–800 (**14.26% attack**, **5.82% block**, after spiking to 16.68% / 13.14% in u601–700), whereas at its matched-time checkpoint (u151–200, `tau = 0.01551`) it sat at **0.12% attack / 1.52% block**. Every run retained the expected directional signs on all four creature-stat interventions.
 
-Each combat row pools 2,560 positions from ten probes in u751–800. The gap is the declare-versus-decline log-odds difference. Each intervention column gives the change in that gap over positions where the edit applied.
-
-| Arm | Seed | Probe | Gap | Saturation | Friendly 0/1 | Friendly 9/9 | Opposing tapped 0/1 | Opposing untapped 9/9 |
+| Arm and window | Seed | Probe (2,560 pos) | Declare–decline gap | Saturation | Friendly 0/1 | Friendly 9/9 | Opposing tapped 0/1 | Opposing untapped 9/9 |
 | --- | ---: | --- | ---: | ---: | ---: | ---: | ---: | ---: |
-| Exact quota | 40901 | Attack | 1.27 | 1.13% | −2.60 | +4.78 | +3.76 | −2.67 |
-| Exact quota | 40901 | Block | 0.65 | 3.83% | −1.82 | +2.97 | +2.02 | +1.24 |
-| Exact quota | 40902 | Attack | 5.45 | 21.72% | −4.03 | +5.10 | +2.67 | −4.61 |
-| Exact quota | 40902 | Block | 0.00 | 13.13% | −2.32 | +7.28 | +3.18 | +3.01 |
-| Complete games | 40902 | Attack | 3.94 | 14.26% | −3.84 | +5.98 | +3.05 | −3.05 |
-| Complete games | 40902 | Block | 0.32 | 5.82% | −1.90 | +5.42 | +3.26 | +1.97 |
+| Exact quota, u751–800 | 40901 | Attack / Block | 1.27 / 0.65 | 1.13% / 3.83% | −2.60 / −1.82 | +4.78 / +2.97 | +3.76 / +2.02 | −2.67 / +1.24 |
+| Exact quota, u751–800 | 40902 | Attack / Block | 5.45 / 0.00 | **21.72% / 13.13%** | −4.03 / −2.32 | +5.10 / +7.28 | +2.67 / +3.18 | −4.61 / +3.01 |
+| Complete games, u751–800 | 40902 | Attack / Block | 3.94 / 0.32 | 14.26% / 5.82% | −3.84 / −1.90 | +5.98 / +5.42 | +3.05 / +3.26 | −3.05 / +1.97 |
+| Complete games, u151–200 *(matched time)* | 40902 | Attack / Block | 3.67 / 2.48 | 0.12% / 1.52% | −2.43 / −1.80 | +3.27 / +3.66 | +1.66 / +1.64 | −3.04 / +0.01 |
 
-Exact-quota seed 40902 exceeded both standing saturation references (9.3% attack and 4.6% block for v2, 15.1% and 11.1% for v1). Seed 40901 passed both. Across all 800 updates, both seeds had zero skipped, rejected or nonfinite steps. Peak RSS was 3.43 and 3.44 GiB, and peak reserved VRAM was 7.38 and 7.51 GiB, in seed order. The largest selected-action absolute log ratio was 0.0625 and 0.0683 against a 0.2 limit. The all-action means were 0.00194 and 0.00189, with maxima of 0.147 and 0.156. [Standing guards](../../docs/experiments.md#objective-and-guards)
+---
 
-The 40902 complete-games control reached u800 after 58,668.88 active seconds, 3.84 times its exact-quota pair's clock. At the end it reached 14.26% attack and 5.82% block saturation, above the v2 references and below the v1 references. Across all 800 updates it had zero skipped, rejected or nonfinite steps. Peak RSS was 3.79 GiB and peak reserved VRAM 7.63 GiB. The largest selected-action absolute log ratio was 0.0622, the all-action mean 0.00205 and the maximum 0.174.
+## What the results support
 
-Seed 40901 collected 772 learner decisions per active second through u800 and seed 40902 collected 857. Seed 40901 shared its L4 with the 40902 control from 19:01 to 23:54 UTC, starting 95 seconds before that control. Seed 40902 shared its L4 with the FDN champion throughout its run. On the control’s L4 the second slot was free for 11 minutes after 23:54, then filled by `tla_fdn_value_head/scalar@66901`.
+**Supported by the data:**
+- **Substantial two-slot L4 throughput gain at `w384l8` bf16.** Stopping collection at an exact 64-transition quota increased learner decisions/second by **1.37×–1.52×** (772–857 versus 562–583 dec/s) and games/hour by **1.45×–1.51×** (18,358–20,008 versus 13,262–13,812 g/h), cutting active time to u800 by **3.84×** (4.25–4.72 h versus 16.30 h).
+- **Large matched-time strength gain on seed 40902.** Across 320 paired, deck-and-seat-crossed held-out deals, exact quota won **60.00%** head to head (57.89–62.11%) and **+7.89 pp** against `native-v4` (+5.31 to +10.39), winning on both TLA and FDN. That gain tracks real additional exposure delivered in the same wall time (1.64× learner decisions and Adam steps, plus 4× more frequent policy updates).
+- **No early-horizon critic collapse.** The 98.46% bootstrap spike at u1 resolved in value-target spread and loss by u11–50 on both exact-quota seeds, with zero numerical or memory faults across 1,600 exact-quota updates. No separate staggered-reset fix is indicated by the opening metrics alone.
 
-### Matched active training time
+**Not settled by the data:**
+- **Training-seed replication and the noise floor.** Only one paired seed (40902) has been measured. Across the two completed exact-quota seeds alone, u800 `native-v4` strength differed by **4.22 pp on TLA** and **1.53 pp on FDN**, and late attack saturation differed by **20.6 percentage points** (1.13% versus 21.72%). One seed cannot establish cross-seed reliability.
+- **Equal-update strength at u800.** `evals-d13e35cc0f99` (seed 40902 equal-update head-to-head and control u800 versus `native-v4`) is still queued on `mini-r2`, and seed 40901 has no control run.
+- **Whether exact quota worsens combat saturation.** `exact-quota@40902` failed both saturation ceilings (21.72% / 13.13%), while `exact-quota@40901` passed both (1.13% / 3.83%) and `complete-games@40902` also exceeded the `tla-v2` ceilings (14.26% / 5.82%) under `tla-v3`'s sustained `1e-4` learning rate. Without seed 40901's control, we cannot separate closure-driven saturation (e.g., from smaller batches or lower update-indexed `tau` at u800 versus u200) from high-variance late-run oscillation common to both arms.
+- **Throughput versus batch-size/schedule effects.** Keeping `transitions=64` couples higher throughput (+37–52% dec/s) with 2.61× smaller per-update batches (16.2 versus 42.3 Adam steps/update) and faster decay along the update-indexed `tau` schedule (`0.01023` at u800 versus `0.01551` at u200). These runs measure switching the default as shipped, not equal-batch-size closure (`transitions=186`).
 
-Exact quota won 60.00% head to head against complete games for seed 40902, averaging TLA and FDN equally (95% deal-bootstrap interval 57.89–62.11%). All 320 deals finished on `mini-r2`. Exact quota trained 1,082 seconds longer, or 7.08% of its active time. The interval describes uncertainty over held-out deals for this trained pair. Seed 40901's control has yet to start.
+---
 
-| Holdout | Exact quota wins | Draws | Complete games wins | Complete deals | Exact quota score (95% interval) |
-| --- | ---: | ---: | ---: | ---: | ---: |
-| TLA | 388 | 0 | 252 | 160/160 | 60.63% (57.81–63.59%) |
-| FDN | 380 | 0 | 260 | 160/160 | 59.38% (56.41–62.34%) |
+## Recommendation
 
-For seed 40902 the complete-games u300 checkpoint bracketed the exact-quota final clock. Its nearest control was u200, which ended 1,081.74 seconds earlier, a 7.08% difference relative to the longer clock. Both windows had two active learners per L4. Etude queued the head-to-head and control-versus-native evaluations in `tla_batch_closure/evals-4cacefcbb257` at `cde53cbc9a12` on owned `mini-r2`, with 160 four-game deals per set and matchup.
+**Keep `complete-games` as the standing `tla-v3` default and keep `exact-quota` opt-in (`inconclusive` in the experiment ledger) until the two-seed comparison completes.**
 
-| Seed | Arm and update | Active seconds | Learner decisions | Completed games | Adam steps | Decisions/s |
-| ---: | --- | ---: | ---: | ---: | ---: | ---: |
-| 40902 | Exact quota u800 | 15,286.39 | 13,107,200 | 84,958 | 12,941 | 857.44 |
-| 40902 | Complete games u200 | 14,204.65 | 7,989,637 | 54,500 | 7,900 | 562.47 |
-| 40902 | Complete games u800 | 58,668.88 | 34,224,771 | 216,132 | 33,817 | 583.35 |
+The seed 40902 matched-time gain (+10.0 pp over even head to head, +7.89 pp against `native-v4`, 1.47× decisions/s, 3.84× faster to u800) is strong enough that the lever should **not** be dropped, and it already exists cleanly behind `batch_closure="exact-quota"`. Promoting it into `manabot/recipes/tla_trophy.py` today would violate two standing bars: replication across independent training seeds (`N = 1` paired seed) and the combat-saturation guard (failed on `exact-quota@40902`).
 
-Against native-v4 at those clocks, exact quota scored 6.41 percentage points higher on TLA and 9.38 points higher on FDN. Each policy finished all four games on all 160 deals per set. The intervals below resample whole deals, pairing each policy's result on the same deal, and apply to seed 40902 only.
+**What would change this recommendation:**
+- **Promote `exact-quota` to the `tla-v3` default** once: (1) queued `evals-d13e35cc0f99` completes on `mini-r2` without an unexpected equal-update regression beyond the 2.61× exposure difference; (2) `complete-games@40901` resumes after Etude releases zombie session `3ae718653764` (2026-12-06 05:49 UTC) on a matching two-slot L4 and completes its matched-time and equal-update evaluations; (3) seed 40901 confirms a matched-time win on both TLA and FDN; and (4) the two-seed saturation readings show exact quota does not systematically worsen saturation relative to paired `tla-v3` controls (or a follow-up aligns the `tau` schedule to decisions/steps rather than updates).
+- **Keep opt-in or reject for `tla-v3`** if seed 40901 fails to win at matched active time on either set or if exact quota reproducibly increases combat saturation over paired controls.
 
-| Holdout | Exact quota u800 W/D/L | Complete games u200 W/D/L | Exact quota score | Complete games score | Paired difference (95% interval) |
-| --- | ---: | ---: | ---: | ---: | ---: |
-| TLA | 243/0/397 | 202/0/438 | 37.97% | 31.56% | +6.41 points (+2.66 to +10.16) |
-| FDN | 278/0/362 | 218/0/422 | 43.44% | 34.06% | +9.38 points (+6.09 to +12.81) |
+---
 
-Etude's worker on `mini-r2` retained the 1,280 u200 control game rows. All passed replay verification. The stored rows include the set, deal, match ID and game seeds in `experiments/data/mtg691/evaluations/evals-4cacefcbb257-control-u200-native-rows.json.gz`. All four matched-time tournaments have published per-game scores and Torch/MPS float32 execution receipts. [Data manifest](../data.manifest.json)
+## Caveats
 
-### Endpoint deal coverage
+- **Incomplete second seed and queued equal-update scoring.** `complete-games@40901` has zero updates due to a Colab HTTP 500 allocation lock (`3ae718653764`, release deadline 2026-12-06 05:49 UTC), and `evals-d13e35cc0f99` is waiting in `mini-r2`'s queue.
+- **Exposure, checkpoint spacing, and schedule coupling (strongest confound).** At matched active time on seed 40902, exact quota trained 7.08% longer (+18.0 minutes), ran 1.64× as many learner decisions and Adam steps, refreshed its behavior policy 4× as often (u800 versus u200), and reached a lower update-indexed KL damping coefficient (`tau = 0.01023` versus `0.01551`).
+- **Cross-machine placement on seed 40902.** `exact-quota@40902` shared L4 `b9eb8d249180` with `tla_fdn_champion/w384l8@65501`, while `complete-games@40902` shared L4 `04298059f100` with `exact-quota@40901` (4.72 h), ran solo for 11 minutes, and then shared with `tla_fdn_value_head/scalar@66901`. Both matched-time windows had two concurrent processes per L4, and `exact-quota@40901` still beat `complete-games@40902` by 1.37× decisions/s on the same L4.
+- **Capacity-limit selection and one missing evaluation leg.** One of 640 scheduled FDN legs for `exact-quota@40901` u800 vs `native-v4` failed on permanent capacity (110 > 96, deal 102 leg 2) and is retained in the denominator as missing. During training, game-local recovery quarantined 7 games in `exact-quota@40901`, 3 in `exact-quota@40902`, and 16 in `complete-games@40902`. Because exact quota learns from completed segments before a game ends, those failed exact-quota games had already contributed 2,122 and 826 learner rows before discarding 183 and 142 tail rows, whereas complete games discarded all 4,080 rows from its 16 failed games with zero prior optimization.
+- **Scope.** Results cover policy-only `w384l8` bf16 self-play on 50/50 TLA+FDN closed trophy pools through u800 (`MEDIUM`) evaluated in Torch/MPS `float32`. They do not cover `LARGE` (u4000), matched-batch exact quota (`transitions=186`), or search-assisted play.
+- **Shared-machine billing drift.** Etude's live cost shares for `exact-quota@40901` and `complete-games@40902` reflect an open shared L4 (`04298059f100`), and `complete-games@40901`'s unconfirmed session cost is unobserved (`~$9.26` committed of `$25.00` as of 2026-12-05 14:10 UTC).
 
-Seed 40901’s u800 policy scored 42.19% against native-v4 over 160/160 complete TLA deals. On FDN it scored 44.97% over 159/160 complete deals. The win/loss counts above include all valid legs and there were no draws. FDN deal 102, leg 2, stopped when the policy observation contained 110 permanents against its saved capacity of 96. The other three legs scored. Positional and semantic diagnostic replays reproduced the recorded frame and capacity error at action index 199. The original game journal, deal rows and 200 translated Commands are in `experiments/data/mtg691/evaluations/failures/evals-9ee65aacf224/fdn-102/`. [Data manifest](../data.manifest.json) · [Permanent capacity](loopflow://manabot/task/MTG-548)
+---
 
-Seed 40902’s u800 policy scored 37.97% on TLA and 43.44% on FDN against native-v4. All 160 deals in each set were complete, with zero draws and no missing legs.
+## Appendix: runs, costs, operational log, admission checks, and evidence
+
+### Run ledger
+
+All run IDs below carry the prefix `tla_batch_closure/`. Training runs launched from revision `089437cc159e003258597bbe0aafb55b57c08b4d` under the `$25.00` experiment cap (`~$9.26` committed as of 2026-12-05 14:10 UTC). All completed evaluations ran on owned `mini-r2` (`torch` / `mps`, `float32`, `$0.00`).
+
+| Run ID | Commit | Machine | State | Outcome | Launcher cost |
+| --- | --- | --- | --- | --- | ---: |
+| `exact-quota@40901` | `089437cc159e` | `colab-l4-4x-s2-04298059f100` (L4, 2-slot) | succeeded | u800 in 16,975.82 s, 13,107,200 dec, 86,565 games, 12,918 Adam steps | ~$1.27 (Dec 5 14:15 UTC; ~$0.47 at 00:05 UTC) |
+| `exact-quota@40902` | `089437cc159e` | `colab-l4-4x-s2-b9eb8d249180` (L4, 2-slot) | succeeded | u800 in 15,286.39 s, 13,107,200 dec, 84,958 games, 12,941 Adam steps (ended Dec 5 01:33 UTC) | ~$0.73 |
+| `complete-games@40902` | `089437cc159e` | `colab-l4-4x-s2-04298059f100` (L4, 2-slot) | succeeded | u800 in 58,668.88 s, 34,224,771 dec, 216,132 games, 33,817 Adam steps | ~$1.26 (Dec 5 14:15 UTC; ~$1.13 at 11:40 UTC) |
+| `complete-games@40901` | `089437cc159e` | `colab-l4-4x-s2-3ae718653764` | renting (zombie) | 0 updates; Colab HTTP 500 at creation, no runtime, release deadline Dec 6 05:49 UTC | unknown |
+| `evals-35552c5bc0b9` | `e0c68a6a2e57` | `mini-r2` | succeeded | Exact quota 40901 u100 vs `native-v4`: TLA 14/0/114, FDN 22/0/106 (64/64 matches) | $0.00 |
+| `evals-a8bb569daceb` | `25e25309dc7b` | `mini-r2` | succeeded | Exact quota 40902 u100 vs `native-v4`: TLA 22/0/106, FDN 20/0/108 (64/64 matches) | $0.00 |
+| `evals-dfe9abc56429` | `25e25309dc7b` | `mini-r2` | succeeded | Complete games 40902 u100 vs `native-v4`: TLA 28/0/100, FDN 34/0/94 (64/64 matches) | $0.00 |
+| `evals-9ee65aacf224` | `4514c85dfd12` | `mini-r2` | succeeded | Exact quota 40901 u800 vs `native-v4`: TLA 270/0/370, FDN 288/0/351/1 missing (320/320 matches) | $0.00 |
+| `evals-c71703a2937e` | `ee265926b8b5` | `mini-r2` | succeeded | Exact quota 40902 u800 vs `native-v4`: TLA 243/0/397, FDN 278/0/362 (320/320 matches) | $0.00 |
+| `evals-4cacefcbb257` | `cde53cbc9a12` | `mini-r2` | succeeded | Seed 40902 matched-time H2H and control u200 vs `native-v4` (640/640 matches) | $0.00 |
+| `evals-d13e35cc0f99` | `bc650b2e748b` | `mini-r2` | queued | Seed 40902 equal-update u800 H2H and control u800 vs `native-v4` (640 matches) | $0.00 |
+
+### Dated change and operational log (question unchanged)
+
+- **2026-12-04 UTC** — The shared Etude database requires launcher 0.5.3. Used that version for submission with the $25 experiment limit and training revision `089437cc159e003258597bbe0aafb55b57c08b4d`. [Locked launcher compatibility](loopflow://manabot/task/6122bc)
+- **2026-12-04 UTC** — Colab refused the G4 allocation (HTTP 503); Etude confirmed no machine was acquired. Used the two-slot L4 queue (`colab-l4-4x-s2`) with a 30-hour requested window and the original $6 cap per learner. Initial placement at 19:02 UTC: `exact-quota@40901` and `complete-games@40902` on `colab-l4-4x-s2-04298059f100` (95 s apart); `exact-quota@40902` and `complete-games@40901` queued.
+- **2026-12-04 UTC** — At the first u100 checkpoint, Etude 0.5.3 rejected the duplicate tournament `name` argument in `_eval_job` before scoring. Removed the redundant argument; both SDK versions declared the same 32 TLA and 32 FDN deals for `exact-quota@40901`. [Launcher compatibility Task](loopflow://manabot/task/6122bc)
+- **2026-12-04 UTC** — Etude queued `tla_batch_closure/evals-35552c5bc0b9` on owned `mini-r2` from scoring revision `e0c68a6a2e`. `exact-quota@40902` started on two-slot L4 `colab-l4-4x-s2-b9eb8d249180`, sharing with `tla_fdn_champion/w384l8@65501`.
+- **2026-12-04 UTC** — Released each u800 policy's two 160-deal `native-v4` evaluations when that policy is saved; an offline comparison confirmed identical tournament declarations once both arms were available, including the matched-time matchup.
+- **2026-12-04 UTC** — Colab returned HTTP 500 during creation of session `3ae718653764` for `complete-games@40901`. Etude retained the unconfirmed allocation without a worker or observed CU rate. Cancellation and cleanup requested on Dec 5; Etude still held the claim at 00:05 UTC. [Etude rental safeguards](loopflow://etude/task/1921b4)
+- **2026-12-05 UTC** — Released equal-time scoring once one arm finishes and the other has delivered every scheduled save through its first checkpoint at or past that clock; the nearest checkpoint and 15% tolerance give the same pair as at run end. Equal-update scoring still requires both u800 policies.
+- **2026-12-05 UTC** — Etude queued u800 `native-v4` scoring on `mini-r2`: `evals-9ee65aacf224` (`4514c85dfd12`, seed 40901) and `evals-c71703a2937e` (`ee265926b8b5`, seed 40902), 160 TLA and 160 FDN deals each.
+- **2026-12-05 05:50 UTC** — Colab's assignment lookup on the Etude controller found no runtime for `3ae718653764` and confirmed `complete-games@40902` live on `04298059f100`. Etude still held the 40901 attempt with a December 6 05:49 UTC deadline. [Etude rental safeguards](loopflow://etude/task/1921b4)
+- **2026-12-05 11:40 UTC** — `complete-games@40902` reached u800. Etude queued `evals-d13e35cc0f99` (`bc650b2e748b`) on `mini-r2` for seed 40902's equal-update matchup and control u800 `native-v4` sets (160 deals per set and matchup). The control's L4 slot was released; `04298059f100` stayed rented for `tla_ema_warmup/w384l8@40902`.
+- **2026-12-05 14:10 UTC** — Re-requested cancellation of `complete-games@40901` and termination of `colab-l4-4x-s2-3ae718653764` to resume on `04298059f100`'s free slot. Etude 0.5.3 refused both while the attempt remains allocated and releases unconfirmed rentals only at their deadline (December 6 05:49 UTC). Committed spend was ~$9.26 of $25. [Etude rental safeguards](loopflow://etude/task/1921b4)
+- **2026-12-05 14:15 UTC** — Verified Etude status before compiling this interim report: `evals-d13e35cc0f99` remains queued behind `fra_vow_curriculum/evals-912460c206de` and `jace_vs_manabot_search/evals-7a3e01cc60e2` on `mini-r2`, and `complete-games@40901` remains in `renting`.
+
+### Admission checks, execution receipts, and reproduced failures
+
+- **Evaluation execution receipts:** Every scored row across all 14 published tournament CSVs (5,888 scheduled legs: 5,887 valid, 1 missing, 0 draws) records `backend="torch"`, `device="mps"`, `precision="float32"`, `engine_source_sha256="31f37eed98f8fd11e554263eb65066c0587dfda2e583a63ece0f502315258848"`, and `content_digest="e2b36915aad727487b751db31ff013d0083ea02e9d0be465edb4e2271e2931f8"`. All 1,280 `complete-games@40902` u200 vs `native-v4` game rows passed replay verification.
+- **Evaluation capacity failure (1 missing leg):** `evals-9ee65aacf224`, `exact-quota@40901` u800 vs `native-v4`, FDN deal 102 leg 2 stopped at action index 199 with 110 permanents against saved capacity 96 (legs 0, 1, 3 scored 1, 0, 1). Positional and semantic diagnostic replays reproduced the recorded frame and error; the game journal, rows, and 200 translated Commands live under `experiments/data/mtg691/evaluations/failures/evals-9ee65aacf224/fdn-102/`. [Permanent capacity](loopflow://manabot/task/MTG-548)
+- **Training capacity failures (all locally reproduced via both positional prefixes and translated semantic Commands):**
+  - `exact-quota@40901`: 7/86,572 settled games (2 permanent-limit > 96, 5 stack-limit > 32); 2,122 prior learner rows contributed, 183 tail rows discarded.
+  - `exact-quota@40902`: 3/84,961 settled games (2 permanent-limit, 1 stack-limit); 826 prior learner rows contributed, 142 tail rows discarded.
+  - `complete-games@40902`: 16/216,148 settled games (15 permanent-limit, 1 stack-limit); 4,080 learner rows discarded, 0 prior rows optimized. [Permanent capacity](loopflow://manabot/task/MTG-548) · [Stack capacity](loopflow://manabot/task/MTG-584)
+
+### Published evidence artifacts
+
+All raw data, checkpoints, replay reproductions, and per-game evaluation CSVs are published to the artifact store and recorded in [Data manifest](../data.manifest.json) under `experiments/data/mtg691/`:
+
+- `experiments/data/mtg691/exact-quota-40901/` — `updates.csv`, `attempt-counts.json`, `exact-quota@40901-0000.jsonl`, `diagnostics.jsonl`, and u100/u800 raw policies.
+- `experiments/data/mtg691/exact-quota-40902/` — `updates.csv`, `attempt-counts.json`, `exact-quota@40902-0000.jsonl`, `diagnostics-0000.jsonl`, and u100/u800 raw policies.
+- `experiments/data/mtg691/complete-games-40902/` — `updates.csv`, `attempt-counts.json`, `complete-games@40902-0000.jsonl`, `diagnostics-0000.jsonl`, and u100/u200/u800 raw policies.
+- `experiments/data/mtg691/evaluations/` — 14 per-game tournament score CSVs with execution receipts, `evals-4cacefcbb257-control-u200-native-rows.json.gz`, and `failures/evals-9ee65aacf224/fdn-102/`.
