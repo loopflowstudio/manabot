@@ -104,7 +104,7 @@ Unlike width-384 CUDA (where serial and vector Jace S2 agreed on all 1,493 decis
 
 1. **Selective two-ply splitting added 66% latency for a tie (`8/16`) on the screening deals.** Default Vector Jace S2 tied a straight argmax rollout tail (0 splits, same 24-ply horizon and probe) at **8/16 (`50.0%`)** while taking `0.309 s/decision` (`p95 1.099 s`) versus `0.186 s/decision` (`p95 0.559 s`).
 2. **Turning off the 4-of-16 two-stage probe cut realized decision time by 14% in the head-to-head screen, which tied at `8/16`.** Across both widths, the probe almost never stopped at 4 worlds — expanding to all 16 worlds on **66/66 (100%)** searched width-64 timing roots, **606/641 (94.5%)** searched width-64 screen roots vs sampled play, **68/72 (94.4%)** searched width-384 timing roots, and **678/721 (94.0%)** searched width-384 screen roots. The two-stage arm had almost half the average batch width (`44.2` vs `81.4` rows/call) and higher mean latency (`0.348` vs `0.300 s/decision`) on its realized trajectory. The duel did not time that contrast on identical roots.
-3. **Backup and prior choices shifted action distribution strongly.** Expectimax beat minimax **11/16 (`68.8%`)**. Adding light prior regularization (`α = 0.02`) tied unregularized `α = 0` at **8/16 (`50.0%`)** while slashing rare-root sub-1% selections from `76/263` (`28.9%`) to `3/246` (`1.2%`) and top-1 overrides from `173/263` to `51/246`. For **mirror backup vs expectimax (both with probe off)**, 3 of 4 deals completed (`6/12` wins: `1/4` deal 28, `2/4` deal 29, `3/4` deal 30 after fixing a floating-point weight normalization bug) and **deal 31 (4 games) remains missing** (queued retry `evals-e865289d38c8-2`), leaving its full 16-game schedule bounded in **`6–10 / 16` (`37.5%–62.5%`)**.
+3. **Backup and prior choices shifted action distribution strongly.** Expectimax beat minimax **11/16 (`68.8%`)**. Adding light prior regularization (`α = 0.02`) tied unregularized `α = 0` at **8/16 (`50.0%`)** while slashing rare-root sub-1% selections from `76/263` (`28.9%`) to `3/246` (`1.2%`) and top-1 overrides from `173/263` to `51/246`. With the probe off for both arms, mirror backup tied expectimax at **8/16**. Mirror backup won 1, 2, 3 and 2 games on deals 28–31. The last two deals used the corrected floating-point normalization.
 
 | Single-factor contrast (row arm vs control; width 64, MLX `fp32`) | Row score (W–D–L; missing) | Row mean s/dec | Control mean s/dec |
 | --- | ---: | ---: | ---: |
@@ -114,7 +114,7 @@ Unlike width-384 CUDA (where serial and vector Jace S2 agreed on all 1,493 decis
 | Vector Jace S2 vs min-p filter (`0.1 × max`) | 62.5% (10–0–6) | 0.331 | 0.402 |
 | Vector Jace S2 vs nucleus filter (`0.95` mass) | 43.8% (7–0–9) | 0.343 | 0.426 |
 | Vector Jace S2 vs probe off (all 16 worlds at once) | 50.0% (8–0–8) | 0.348 | 0.300 |
-| Mirror backup vs expectimax (both probe off) | 37.5%–62.5% (6–0–6; **4 missing**) | 0.259 | 0.268 |
+| Mirror backup vs expectimax (both probe off) | 50.0% (8–0–8) | 0.245 | 0.267 |
 | Loose flat (`β = 0.02`) vs Quick flat (`β = 1.0`) | 56.2% (9–0–7) | 0.074 | 0.067 |
 | Greedy root flat (`β = 0.02`) vs sampled loose flat | 50.0% (8–0–8) | 0.067 | 0.071 |
 | Greedy tail + root flat vs greedy root flat | 43.8% (7–0–9) | 0.071 | 0.064 |
@@ -140,7 +140,6 @@ On width-64 MLX, loose flat averaged 0.05630 s/decision on the 178 common roots 
   - Training-seed variance (only one training seed per width was evaluated).
   - The effect of the 98% skip in isolation. The full-tree arm had no otherwise identical skip-off control.
   - Whether regularizing Jace S2 with `α = 0.02` (or running compiled CUDA) reverses its poor width-384 screening score against sampled play.
-  - The missing 4 games (deal 31) of the width-64 mirror-backup diagnostic.
 
 ## Recommendation
 
@@ -153,7 +152,7 @@ On width-64 MLX, loose flat averaged 0.05630 s/decision on the 178 common roots 
 ## Caveats
 
 - **Strongest confound — trajectory and skip-rate shifts:** Search changes which states and skip rates a player reaches. Common-position timing on identical raw trajectories isolates per-root cost, while realized-trajectory timings (`0.297–0.345 s` vs `0.243 s` on width 64; `0.802 s` vs `0.633 s` on width 384) include different search trajectories and lower skip rates than the common raw trajectories.
-- **Incomplete schedule (missing denominators):** `0/24` fresh confirmation deals are complete on width 64 and width 384, `4/4` CUDA calibration deals per width were unadmitted on Colab L4 (no open slots), and `1/4` deals (4 games, seed 40931) remains missing in the width-64 mirror-backup diagnostic (`evals-e865289d38c8-2`).
+- **Fresh coverage.** Both G4 widths require 24 complete four-leg deals for a strength conclusion. The screening diagnostics now cover all four planned deals.
 - **Four-deal screening noise floor:** The screening tables have only 4 deals (16 crossed games) per pairing; they have wide deal-level uncertainty and support opponent selection and diagnostic hypotheses only, not strength claims.
 - **Single training seed per width:** Both checkpoints represent one training seed (`40902` for width 64, `65501` for width 384).
 - **Eager inference and MLX float32 sensitivity:** Both widths used compact eager inference (`compiled=False`) to keep compilation out of timing; Inductor compilation on CUDA could shift relative GPU/CPU shares between flat and tree search. On MLX `float32`, small Q differences under `α = 0` are enough to change the chosen offer at a near tie.
@@ -174,7 +173,7 @@ Etude recorded USD 1.12 for earlier runs. The two G4 calibrations have pending c
 | Width-64 mirror-backup retry (1st) | `72fad6a478` | `jace_vs_manabot_search/evals-e865289d38c8` | `mini-r2` (MLX `fp32`) | Cancelled before start (seed 40931) | 0.00 |
 | Width-64 mirror-backup retry (2nd) | `d6fd661dca` | `jace_vs_manabot_search/evals-e1a8eaa717ce` | `mini-r2` (`mini-heart.local`, MLX `fp32`) | Succeeded: 1/1 deal (seed 40930), 4 games | 0.00 |
 | Width-64 calibration vs loose flat | `e10ef1ea37` | `jace_vs_manabot_search/evals-7a3e01cc60e2` | `mini-r2` (MLX `fp32`) | Succeeded: 4/4 deals, 16 games, 178 common roots | 0.00 |
-| Width-64 mirror-backup retry (3rd) | `577a546813` | `jace_vs_manabot_search/evals-e865289d38c8-2` | `mini-r2` (MLX `fp32`) | Queued (waiting for `mini-r2`): 0/1 deal (seed 40931) | 0.00 |
+| Width-64 mirror-backup retry (3rd) | `577a546813` | `jace_vs_manabot_search/evals-e865289d38c8-2` | `mini-r2` (MLX `fp32`) | Succeeded: 1/1 deal (seed 40931), 4 games | 0.00 |
 | Width-64 & width-384 CUDA calibration vs loose flat | `a95282eee5` | Not admitted | Colab L4 (`colab-l4-4x-s2`, CUDA) | Unadmitted (no open L4 slots; unpriced new-rental quotes): 0/4 deals per width | 0.00 |
 | Width-64 G4 calibration vs loose flat | `911d9163f9` | `jace_vs_manabot_search/evals-6e74ce70f591` | `colab-g4-s8-1fbbb017ce74`, CUDA `fp32` | Succeeded: 4/4 deals, 16 games, 178 roots | ~0.02 |
 | Width-384 G4 calibration vs loose flat | `911d9163f9` | `jace_vs_manabot_search/evals-d81cf970155e` | `colab-g4-s8`, CUDA `bf16` | Succeeded: 4/4 deals, 16 games, 226 roots | ~0.03 |
@@ -196,7 +195,7 @@ Etude recorded USD 1.12 for earlier runs. The two G4 calibrations have pending c
 
 ### Artifacts and reproduction
 
-All completed run archives and the retained mirror-backup failure Command trace are published to the artifact store and indexed in [`experiments/data.manifest.json`](../data.manifest.json) (428 replay-verified games including completed blocks of the partial screen; every replay SHA-256 matched its archived game bytes, and all latency and prior readings were finite):
+All completed run archives and the retained mirror-backup failure Command trace are published to the artifact store and indexed in [`experiments/data.manifest.json`](../data.manifest.json) (432 replay-verified games including completed blocks of the partial screen; every replay SHA-256 matched its archived game bytes, and all latency and prior readings were finite):
 
 ```sh
 uv run --extra artifacts python -m manabot.data fetch experiments/data/jace_vs_manabot_search/evals-2e687ef85508.zip
@@ -208,6 +207,7 @@ uv run --extra artifacts python -m manabot.data fetch experiments/data/jace_vs_m
 uv run --extra artifacts python -m manabot.data fetch experiments/data/jace_vs_manabot_search/evals-6e74ce70f591.zip
 uv run --extra artifacts python -m manabot.data fetch experiments/data/jace_vs_manabot_search/evals-d81cf970155e.zip
 uv run --extra artifacts python -m manabot.data fetch experiments/data/jace_vs_manabot_search/evals-df2a5684ea4b.zip
+uv run --extra artifacts python -m manabot.data fetch experiments/data/jace_vs_manabot_search/evals-e865289d38c8-2.zip
 uv run --extra artifacts python -m manabot.data fetch experiments/data/jace_vs_manabot_search/failures/40931-mirror-backup.jsonl
 ```
 
@@ -231,3 +231,5 @@ The Etude declaration in `experiments/jace_vs_manabot_search.py` selects stages 
 - **2026-12-05 19:40 UTC** — Width-384 G4 calibration completed on 226 common positions. Loose flat averaged 0.16931 s/decision (p95 0.47471 s). S2 at 1, 2, 4, 8 and 16 worlds took 1.279×, 1.293×, 1.363×, 2.500× and 2.937× its mean time. All 16 replay hashes verified. Etude admitted the same 16–96-world mirror calibration at this width.
 
 - **2026-12-05 19:46 UTC** — Freeze the width-64 CUDA confirmation at one-world S2 versus 32-world loose flat. On the same 178 roots the means were 0.13301 and 0.12620 s (ratio 1.054) and p95s were 0.41271 and 0.37139 s. Loose flat at 16, 24, 48, 64 and 96 worlds gave ratios of 1.302, 1.170, 0.898, 0.780 and 0.629. All four calibration deals replayed. Fresh duels require calibration host `cadbcc95923b` on `colab-g4-s8-1fbbb017ce74`.
+
+- **2026-12-05 19:53 UTC** — Seed-40931 diagnostic retry completed on owned MLX. Both backup rules won two of the four crossed legs. All four replay hashes verified and all recorded latencies and priors were finite.
