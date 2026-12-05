@@ -1,229 +1,277 @@
-<h1>MTG-733 concept review: the branch with MLX training gone and the loop conversion stopped at the benchmark</h1>
+<h1>MTG-733 concept review 4: training is Torch all the way down; "backend" is now a name without a choice behind it</h1>
 
-<p><strong>Area taken.</strong> How a policy is trained and scored by a framework, as the branch stands at
-<code>47ed419561</code> against <code>origin/main</code>: MLX training and the cross-framework comparison are
-deleted, updates call Torch directly, device selection reads checkpoints, and the self-play loop still takes a
-<code>backend</code> argument because <code>experiments/tla_aligned_bf16.py</code> uses that argument to change how
-the learner is built. The use it serves: one person training on Torch (rented CUDA, MPS on the laptop), evaluating
-on an M4 Max through Metal, and writing experiments that vary one thing about a training run.</p>
+<p><strong>Area taken.</strong> How a policy is trained and scored by a framework, on the built branch at
+<code>3de3db556c</code> against its base <code>196824659b</code>: the whole diff (176 files, 12,829 net lines
+removed outside scratch), not only passes B–D since review 3. The use it serves: one person training with Torch on
+rented CUDA or the laptop's MPS, scoring checkpoints and running Academy search on an M4 Max through Metal, and
+writing experiments that vary one thing about a run.</p>
 
-<p><strong>Verdict.</strong> Five of the six review targets hold. The sixth is blocked on one design question,
-and the stop was right: the benchmark does not need a backend, it needs to say "build the learner this way". The
-loop has no name for that, so the experiment borrowed the backend seam. Two of the three things it changes are now
-ordinary <code>Learner</code> arguments. Give the experiment a direct way to pass them and the seam can go as
-planned. One finding belongs to this Task; the earlier questions are unchanged.</p>
+<p><strong>Verdict.</strong> All five review targets hold. Training now reads as what it is: updates, loop and
+recipes call Torch types directly and nothing asks which framework. What is left over is the word. A person chooses a
+<em>device</em> (<code>cuda</code>, <code>mlx</code>, <code>mps</code>, <code>cpu</code>); the code still also has a
+<em>backend</em> (<code>resolve("torch" | "mlx")</code>) whose two answers are no longer interchangeable anywhere.
+The MLX half of that seam is three calls in one module and can go in this Task. The Torch half is the already
+deferred cleanup, and it should be filed now instead of waiting on two conditions.</p>
 
 <h2>Review targets from the plan</h2>
 
 <table>
 <thead><tr><th>Target</th><th>State</th><th>What I saw</th></tr></thead>
 <tbody>
-<tr><td>1. Captured update is one Torch module; no MLX training, <code>parity.py</code> or cross-framework
-comparison</td><td>met</td>
-<td><code>manabot/backends/torch/capture.py</code> defines <code>Targets</code>, <code>Settings</code>,
-<code>capture</code> and <code>minibatches</code>; <code>experiments/tla_compile.py:39</code> imports all four from
-it. <code>manabot/backends/</code> holds <code>convert.py</code>, <code>torch/</code> and a six-file
-<code>mlx/</code>.</td></tr>
-<tr><td>2. <code>select_device</code> takes <code>checkpoints=</code>; the reason helper stays in
-<code>eval/agent_loader.py</code></td><td>met</td>
-<td>The helper is now private (<code>_mlx_checkpoint_unavailable_reason</code>) and named nowhere else.</td></tr>
-<tr><td>3. A new <code>ModelConfig</code> field fails a test that offers both answers</td><td>met</td>
-<td><code>tests/eval/test_etude_agents.py:347-354</code> names "add to <code>MLX_MODEL_FIELDS</code>" or "list
-as Torch-only", and checks the two sets do not overlap.</td></tr>
-<tr><td>4. <code>MLXBackend</code> and <code>MLXActorCritic</code> expose only what has a caller</td><td>met</td>
-<td><code>MLXBackend</code>: <code>precision</code>, <code>gpu_available</code>,
-<code>clear_allocator_cache</code>, <code>load_policy</code>. <code>MLXActorCritic</code>: <code>to</code>,
-<code>prepare_inference</code>, <code>evaluate_logits</code>; everything else is underscored.</td></tr>
-<tr><td>5. No <code>backend</code> parameter, <code>resolve(</code> or backend Protocols in
-<code>manabot/training/</code> and <code>manabot/recipes/</code></td><td>not met</td>
-<td>Updates are converted. <code>SelfPlayBackend</code> is still threaded through
-<code>loops/self_play.py</code> (about 20 signatures), <code>state/{learner_checkpoint,policy_sources}.py</code>
-and <code>rollout/selection_data.py</code>; <code>training/state/backend.py</code> still exists;
-<code>recipes/baseline.py</code> and <code>recipes/belief_sampler.py</code> pass <code>backend=BACKEND</code>.
-Blocked on finding 1.</td></tr>
-<tr><td>6. Restoring an MLX training save says to warm-start</td><td>met</td>
-<td><code>manabot/training/state/continuation.py:247</code>.</td></tr>
+<tr><td>1. No <code>backend</code> parameter, <code>resolve(</code>, backend protocols or <code>Learner.loss</code>
+closure in <code>manabot/training/</code> and <code>manabot/recipes/</code>; <code>training/state/backend.py</code>
+gone; <code>create</code> builds <code>Learner(...)</code></td><td>Met</td>
+<td>No definition under either package takes a backend. <code>training/state/backend.py</code> and
+<code>training/updates/backend.py</code> are deleted. <code>self_play.create</code> calls <code>Learner(...)</code>
+at <code>loops/self_play.py:676</code>. Residue, outside the target's wording: two recipes still pass a
+<code>backend=</code> keyword into <code>verify/</code> and <code>belief/</code> functions
+(<code>recipes/baseline.py:93</code>, <code>recipes/belief_sampler.py:36,44</code>), see finding 4.</td></tr>
+<tr><td>2. Aligned-bf16 bench has no <code>_BenchBackend</code> / <code>_BenchRuntime</code> /
+<code>_bind_compiled_forward</code></td><td>Met</td>
+<td><code>bench_learner</code> (<code>experiments/tla_aligned_bf16.py:470</code>) passes the arm's
+<code>fused_adam</code> and <code>compile_forward</code> to <code>Learner</code> and attaches the SDPA receipt;
+<code>train</code> runs <code>self_play</code> inside it. Pass B recorded the smoke writing
+<code>sdpa_receipt.json</code>.</td></tr>
+<tr><td>3. <code>gpu_packing_bench</code> matches the new signatures</td><td>Met</td>
+<td>No <code>backend</code> argument left; the module imports at <code>HEAD</code>.</td></tr>
+<tr><td>4. <code>belief/demo.py</code> and three <code>verify/</code> modules import nothing from
+<code>training/state/backend.py</code></td><td>Met</td>
+<td>Each defines local Protocols. Three of the four carry the same two classes word for word, see finding 3.</td></tr>
+<tr><td>5. <code>"execution/backend": "torch"</code> still logged; CUDA compile with eager fallback unchanged</td>
+<td>Met</td><td><code>loops/self_play.py:1047</code>; <code>Learner</code>'s compile path is untouched by passes B–D.</td></tr>
 </tbody>
 </table>
 
-<h2>Do the concepts line up?</h2>
+<h2>Do the person's concepts and the code's concepts line up?</h2>
 
 <table>
-<thead><tr><th>What a person knows</th><th>What the code has</th><th>Match</th><th>What is wrong</th></tr></thead>
+<thead><tr><th>What the person knows and does</th><th>What the code has</th><th>Match</th><th>What is wrong</th></tr></thead>
 <tbody>
-<tr><td>I train with Torch; an update is Torch code</td>
-<td><code>training/updates/*</code> import Torch and call the learner directly</td><td>yes</td><td></td></tr>
-<tr><td>I start a self-play run from settings</td>
-<td><code>self_play(settings, run, updates=..., backend=None)</code>, with the backend passed down to every
-helper</td><td>no</td>
-<td>A choice with one answer, still a parameter. This is the planned remainder of pass B.</td></tr>
-<tr><td>My experiment trains with a differently built learner (unfused Adam, no compile, a profiler on one
-forward)</td>
-<td>Two wrapper classes that impersonate a backend and its runtime to intercept
-<code>create_learner</code></td><td>no</td>
-<td>An action with no owner in the loop, so it hides inside a seam meant for something else. Finding 1.</td></tr>
-<tr><td>Compiled CUDA forwards and fused Adam are the default</td>
-<td><code>Learner(..., fused_adam=True, compile_forward=True)</code>; the benchmark also carries its own
-<code>torch.compile</code> wrapper</td><td>no</td>
-<td>One idea, two implementations. The benchmark's copy predates the default. Finding 1.</td></tr>
-<tr><td>The compiled-versus-eager check can be rerun on a captured update</td>
-<td><code>torch/capture.py</code> writes and reads; <code>tla_compile.check_parity</code> compares</td>
-<td>yes</td><td>Fixed since the last review.</td></tr>
-<tr><td>Pick the device for these checkpoints</td>
-<td><code>select_device(device, etude_device=, checkpoints=)</code></td><td>yes</td>
-<td>Fixed since the last review.</td></tr>
-<tr><td>When I add a model switch, I say whether Metal supports it</td>
-<td>Test with two lists and a message naming both</td><td>yes</td><td>Fixed since the last review.</td></tr>
-<tr><td>MLX is a faster forward for the same checkpoint</td>
-<td><code>resolve("mlx")</code> returning <code>MLXBackend</code>; three call sites, all in
-<code>eval/agent_loader.py</code></td><td>no</td>
-<td>Still a backend by name. Held behind question 2, as before.</td></tr>
-<tr><td>Verification, simulation and reports load a Torch policy</td>
-<td>About 20 <code>resolve("torch")</code> calls and Protocols such as <code>FreshPolicies</code> and
-<code>VerificationBackend</code> outside training</td><td>no</td>
-<td>Same seam, one implementor. Held behind question 2.</td></tr>
+<tr><td>Train a manabot with a recipe on a device</td>
+<td><code>SelfPlay</code> settings, <code>self_play(settings, run, updates=)</code>, <code>Learner</code>,
+<code>AdmittedRollout</code>, <code>torch.Tensor</code></td><td>Yes</td>
+<td>One stack, one set of types. The recipe's <code>backend</code> field is gone and a stale
+<code>{"backend": "mlx"}</code> is refused at config validation.</td></tr>
+<tr><td>Resume a run, or fork one, on another Torch device</td>
+<td><code>learner.safetensors</code>, <code>sampling.safetensors</code> with
+<code>torch:cpu|mps|cuda</code> domains; <code>admit_save_format</code></td><td>Yes</td>
+<td>An MLX save is refused before a learner is built and the message says to warm-start from the published
+policy.</td></tr>
+<tr><td>Score a checkpoint on this machine as fast as it allows</td>
+<td><code>select_device(checkpoints=)</code> → <code>load_evaluator(path, precision, device=)</code> →
+<code>PolicyEvaluator</code></td><td>Yes</td>
+<td>One front door for registered evaluation and for search. A checkpoint Metal cannot score falls to MPS or names
+the unsupported field.</td></tr>
+<tr><td>Pick where it runs: CUDA, Metal, MPS or CPU</td>
+<td><code>EvalTarget = "cuda" | "mlx" | "mps" | "cpu"</code> <em>and</em>
+<code>BackendName = "torch" | "mlx"</code> with <code>resolve(name, precision=)</code>,
+<code>TorchBackend</code>, <code>MLXBackend</code></td><td><strong>No</strong></td>
+<td>One idea under two names. The person never chooses a backend; MLX is one of four devices. See the biggest
+mismatch.</td></tr>
+<tr><td>(nothing: the person never sees this)</td>
+<td><code>TorchBackend</code>: a class of eleven properties that each return a Torch module, plus the loaders</td>
+<td><strong>No</strong></td>
+<td>A concept the code has and the person never meets. Its module properties existed to satisfy
+<code>SelfPlayBackend</code> and <code>UpdateBackend</code>, which this branch deleted. Finding 2.</td></tr>
+<tr><td>Check that a fresh policy learns, or profile its decisions</td>
+<td><code>FreshPolicies</code> / <code>PolicyFactory</code>, defined three times; <code>VerificationBackend</code>;
+<code>BeliefDemoBackend</code></td><td><strong>No</strong></td>
+<td>One idea, three identical definitions, one implementor. Finding 3.</td></tr>
+<tr><td>Rerun the compiled-versus-eager CUDA check after a Torch upgrade</td>
+<td><code>backends/torch/capture.py</code>: <code>capture</code>, <code>minibatches</code>, <code>Targets</code>,
+<code>Settings</code></td><td>Yes</td><td>The captured update has one owner and no cross-framework half.</td></tr>
+<tr><td>Add a model option and decide whether Metal scores it</td>
+<td><code>MLX_MODEL_FIELDS</code> in <code>backends/inference.py</code> and the two-answer classification
+test</td><td>Yes</td><td>The decision is forced once, at the field.</td></tr>
 </tbody>
 </table>
 
-<h2>The biggest mismatch: the benchmark wants to build the learner, and has to pose as a backend to do it</h2>
+<h2>The biggest mismatch: MLX is a device to the person and a backend to the code</h2>
 
-<p>The loop builds its learner in one place and offers no way to change the arguments:</p>
+<p>Before this Task, "backend" earned its name: recipes took <code>backend="mlx"</code>, the loop took either
+framework and the parity harness compared them. All of that is deleted. What remains is a resolver with two arms that
+no caller can swap:</p>
 
-<lf-file path="manabot/training/loops/self_play.py" lines="686-693"></lf-file>
+<ul>
+<li>Every <code>resolve(...)</code> call in maintained code passes a literal. <code>"torch"</code> at about 25 sites
+(<code>verify/</code>, <code>sim/</code>, <code>eval/evaluate.py</code>, <code>cli.py</code>, experiments);
+<code>"mlx"</code> at three sites, all in <code>manabot/backends/inference.py</code>.</li>
+<li><code>MLXBackend.load_policy(path)</code> has no <code>bucketed_shapes</code> or <code>live_tokens</code>, so it is
+not a <code>PolicyLoader</code>. <code>MLXActorCritic</code> has <code>to</code>, <code>prepare_inference</code>,
+<code>evaluate_logits</code>, <code>evaluate</code>, <code>prepare</code>, <code>clear_cache</code>, so it is not a
+<code>BackendPolicy</code>. The union <code>resolve</code> returns is never used as a union.</li>
+<li><code>resolve</code>'s <code>precision</code> parameter exists for one arm and the other arm raises on it.</li>
+<li>The resolver's "requires the 'mlx' extra" error never reaches a person: <code>mlx_available()</code> catches
+it and <code>select_device</code> prints its own message with the <code>uv sync --extra mlx</code> hint.</li>
+</ul>
 
-<p>So the aligned-bf16 benchmark wraps the whole Torch backend and its runtime, forwards everything with
-<code>__getattr__</code>, and overrides the one method it cares about:</p>
-
-<lf-file path="experiments/tla_aligned_bf16.py" lines="505-547"></lf-file>
-
-<p>Since that experiment ran, <code>main</code> made both of its levers constructor arguments with the winning
-values as defaults:</p>
-
-<lf-file path="manabot/backends/torch/learner.py" lines="230-241"></lf-file>
-
-<p>That has already changed what the benchmark does at <code>HEAD</code>, before this Task touches it. The wrapper
-passes <code>fused_adam</code> and not <code>compile_forward</code>, so on CUDA every arm now gets the default
-compiled forward, including the arms labelled as uncompiled, and the "compiled" arm compiles twice (the default
-path, then <code>_bind_compiled_forward</code> over <code>_forward_distribution_body</code>). The measured runs are
-safe: the report pins them to commit <code>19cf5408d24b</code>. The declaration at <code>HEAD</code> no longer
-reproduces them.</p>
-
-<p>The newer compile experiment shows the shape that needs no seam. It changes the forward with a scope and calls
-the loop plainly:</p>
-
-<lf-file path="experiments/tla_compile.py" lines="155-164"></lf-file>
+<p>The same module already reaches Torch the direct way, a lazy
+<code>from manabot.backends.torch import placement</code>. MLX can be reached the same way.</p>
 
 <lf-component name="before-after">
 <slot name="before">
-<p><strong>Now.</strong> <code>_BenchRuntime</code>, <code>_BenchBackend</code> and
-<code>_bind_compiled_forward</code> (about 90 lines) exist to reach one constructor call. The loop keeps a
-<code>backend</code> parameter so they have something to replace.</p>
-<pre><code>backend = _BenchBackend(torch_backend, _BenchRuntime(torch_backend.runtime, ...))
-self_play(resolved, run, updates=config.updates, backend=backend)</code></pre>
+<p><strong>Today.</strong> A resolver with a per-arm parameter, and a class holding one precision.</p>
+<lf-file path="manabot/backends/__init__.py" lines="31-53"></lf-file>
+<lf-file path="manabot/backends/mlx/checkpoint.py" lines="113-142"></lf-file>
+<lf-file path="manabot/backends/inference.py" lines="285-296"></lf-file>
 </slot>
 <slot name="after">
-<p><strong>Proposed.</strong> The experiment states how its learner is built, in a scope around a plain call,
-the way <code>tla_compile.compiled_forward()</code> and <code>torch/capture.py</code> already patch one name:</p>
-<pre><code># experiments/tla_aligned_bf16.py  (proposed)
-def bench_learner(config, out, resolved) -> AbstractContextManager[None]:
-    def build(agent, device, **arguments):
-        learner = Learner(
-            agent, device, **arguments,
-            fused_adam=config.fused_adam,
-            compile_forward=config.compile_forward,
-        )
-        if config.record_sdpa_receipt:
-            _attach_sdpa_receipt(learner.agent, out=out, ...)
-        return learner
-    return patch.object(self_play_module, "Learner", build)
+<p><strong>Proposed (not built).</strong> Metal is a device <code>load_evaluator</code> knows how to load, like
+the other three.</p>
+<pre><code># manabot/backends/mlx/checkpoint.py
+def load_policy(
+    path: str | Path | PolicyCheckpoint, *, precision: Precision | None = None
+) -&gt; tuple[MLXActorCritic, ObservationSpace]:
+    checkpoint = path if isinstance(path, PolicyCheckpoint) else read_container(path)
+    policy = assemble(checkpoint, precision=precision)
+    validate_policy_input(policy, json.loads(checkpoint.metadata["world_binding"]))
+    ...
+    return policy, checkpoint.space
 
-with track(clocks=CLOCKS, config=config) as run, bench_learner(config, run.out, resolved):
-    self_play(resolved, run, updates=config.updates)</code></pre>
-<p>The loop calls <code>Learner(...)</code> by name with no <code>backend</code>. Each arm's flags mean what
-they say again, through the same compile path the product uses.</p>
+# manabot/backends/inference.py
+def mlx_available() -&gt; bool:
+    if platform.system() != "Darwin" or platform.machine() != "arm64":
+        return False
+    try:
+        import mlx.core as mx
+    except ImportError:
+        return False
+    return mx.metal.is_available()
+
+    if device == "mlx":
+        ...
+        from manabot.backends.mlx import checkpoint as mlx
+        mlx_policy, _ = mlx.load_policy(
+            path, precision="bfloat16" if precision == "bf16" else "float32"
+        )
+
+# manabot/backends/__init__.py: resolve() keeps only its Torch arm and
+# loses `precision`, until the deferred Task removes it (finding 4).</code></pre>
+<p>Goes: <code>MLXBackend</code>, the MLX overload and arm of <code>resolve</code>, its <code>precision</code>
+parameter and the Torch-arm refusal, the "Equivalent direct calls through <code>resolve("mlx")</code>" block in
+<code>manabot/backends/mlx.md</code> and <code>backends/README.md:118</code>, and the MLX half of
+<code>test_backend_resolver_selects_configured_backends_and_names_missing_extras</code>. Stays: every
+<code>--device</code> behavior, the unsupported-checkpoint refusal, the bf16 rule, cache clearing
+(<code>mx.clear_cache()</code> called where <code>clear_backend_cache</code> already branches on the device).</p>
 </slot>
 </lf-component>
 
-<p><strong>Normal path.</strong> The CPU smoke config (one update, two streams, <code>record_sdpa_receipt</code>
-on) runs through <code>bench_learner</code> and writes <code>sdpa_receipt.json</code>; that is the check that the
-hook still reaches the constructor. <strong>Likely failure.</strong> A later refactor renames or moves the
-loop's <code>Learner</code> reference: <code>patch.object</code> raises <code>AttributeError</code> at the start
-of the run, before any rental time is spent on training. <strong>Counterexample that holds.</strong>
-<code>compile_forward=True</code> on the CPU smoke: the bench wrapper used the "eager" compile backend there;
-<code>Learner</code> compiles only on CUDA. The smoke stops exercising a compile wrapper on CPU, which measured
-nothing. <strong>What changes on purpose.</strong> The "compiled" arm uses the default Inductor path and its
-cache instead of a bench-only wrapper, so a rerun measures the path that shipped.</p>
+<p><strong>Normal path.</strong> <code>manabot eval ... --device mlx</code> on the M4 Max:
+<code>select_device</code> checks Metal and the checkpoint's fields, <code>load_evaluator</code> loads the MLX
+forward, the worker scores. Unchanged. <strong>Likely failure.</strong> The <code>mlx</code> extra is not installed:
+<code>mlx_available()</code> is false, auto-selection takes MPS, and an explicit <code>--device mlx</code> gets
+<code>select_device</code>'s message. Unchanged, and now the only message there is.
+<strong>Counterexample looked for.</strong> A caller that holds a backend and does not know which one it is. There is
+none at <code>HEAD</code>; the last was the self-play loop, converted in <code>c2eca005df</code>.</p>
+
+<p><strong>This collides with a fence the plan kept twice.</strong> Open question 2 ("multi-backend layout: retired
+or paused?") holds <code>resolve("mlx")</code> and <code>MLXBackend</code> in place until a person answers, on the
+grounds that the choice is expensive to undo. That was true of the training protocols. It is not true of what is left:
+the expensive part, 13,000 lines of MLX training and the protocols that let the loop take either framework, is what
+this branch deletes. The remaining seam cannot bring MLX training back and costs about sixty lines to restore. So the
+recommendation is to take the MLX half here, and it is flagged as question 1 because it revisits that fence.</p>
 
 <h2>Findings</h2>
 
-<lf-component name="decision" id="f1" title="1. Let the benchmark build its learner directly; then remove the loop's backend argument" recommendation="Fix here">
-<p>As above. In <code>experiments/tla_aligned_bf16.py</code>: delete <code>_BenchRuntime</code>,
-<code>_BenchBackend</code> and <code>_bind_compiled_forward</code>; keep <code>_attach_sdpa_receipt</code>; add
-the scope; drop <code>resolve("torch")</code>. Config, arm names, job names and the report are untouched, so
-<code>tests/eval/test_experiment_files.py</code> and <code>tests/training/test_tla_trophy_recipe.py</code> keep
-passing. Then pass B proceeds as planned: <code>self_play.create</code> calls <code>Learner</code> directly and
-<code>SelfPlayBackend</code> goes. Add one dated line to <code>experiments/reports/tla_aligned_bf16.md</code>
-saying the bench arms now set the learner's own <code>fused_adam</code> and <code>compile_forward</code>.</p>
-<p><em>Passed over: a <code>create_learner=</code> parameter on <code>self_play</code>.</em> It is the honest
-name for the hook, and it puts a knob on the loop for one concluded experiment whose levers are all promoted
-(ledger rows <code>tla-fused-adam</code>, <code>tla-aligned-bf16</code>, <code>torch-compile-forward</code>).
-<em>Passed over: pinning the bench jobs to <code>19cf5408d24b</code> and making <code>train</code> a plain
-call.</em> Least code, and the plan floated it. It leaves ten declared arms whose flags <code>train</code> at
-<code>HEAD</code> silently ignores, and whether Etude's local smoke honours a pinned <code>revision</code> is
-unverified. Take this one instead if nobody will run the bench stage again (question 5).
-<em>Passed over: adding <code>fused_adam</code> and <code>compile_forward</code> to the <code>SelfPlay</code>
-settings.</em> Makes two settled defaults into recipe configuration.</p>
+<lf-component name="decision" id="f1" title="1. Metal is an evaluation device: drop MLXBackend and resolve's MLX arm" recommendation="Fix here">
+<p>As above. About sixty lines out across <code>backends/__init__.py</code>, <code>backends/mlx/checkpoint.py</code>,
+<code>backends/inference.py</code>, two docs and one boundary test. <code>test_only_the_mlx_backend_imports_mlx</code>
+needs <code>backends/inference.py</code> allowed for the one lazy <code>mlx.core</code> availability probe, or the
+probe stays a function in <code>backends/mlx/checkpoint.py</code> imported lazily; the second keeps the boundary test
+as it is and is the one to build.</p>
+<p><em>Passed over:</em> keeping the fence until a person answers (ships docs that teach
+<code>resolve("mlx")</code> as an entry point the next cleanup removes); deleting <code>resolve</code> whole in this
+Task (about 25 call sites in files that open PR #736 rewrites, see finding 4). <em>Revisits a prior constraint:</em>
+the question 2 fence. Cheap to undo.</p>
 </lf-component>
 
-<lf-component name="decision" id="f2" title="2. gpu_packing_bench follows the loop's signatures" recommendation="Fix here">
-<p>Note, no design choice. <code>experiments/gpu_packing_bench.py:542-570</code> calls
-<code>device_settings</code>, <code>admit_policies</code>, <code>create</code>, <code>admitted_setup</code>,
-<code>self_play_games</code> and <code>write_run_record</code> with <code>backend</code>,
-<code>backend.state</code> and <code>backend.name</code>. It uses the default learner, so it only drops those
-arguments in the same pass that changes the signatures. <code>scripts/modal_gpu_bench.py</code> runs it by
-module name and needs no edit.</p>
+<lf-component name="decision" id="f2" title="2. TorchBackend drops the members whose protocols this branch deleted" recommendation="Fix here">
+<p><code>TorchBackend</code> exposed Torch modules as properties so the loop could reach them through a backend
+object. The loop now imports them. Members with no caller in <code>manabot/</code>, <code>experiments/</code> or
+<code>scripts/</code>: <code>arrays</code>, <code>learner</code>, <code>state</code>, <code>rollout</code>,
+<code>deck_hypothesis</code>, <code>deck_hypothesis_fit</code> (no caller anywhere), <code>hand_prediction</code>,
+<code>hand_prediction_fit</code>, <code>belief_fit</code>, <code>name</code>. Tests reach them at 22 lines
+(<code>test_warm_fork.py</code>, <code>test_hand_prediction.py</code>, <code>test_portable_adam.py</code> and four
+others); those import the module instead. <code>runtime</code>, <code>belief</code>, <code>rl</code>,
+<code>collection</code> and the loaders keep real callers and go with finding 4.</p>
+<lf-file path="manabot/backends/torch/checkpoint.py" lines="448-514"></lf-file>
+<p><em>Passed over:</em> leaving all of it for the Task in finding 4. That Task is not filed and waits on another PR;
+members with no caller are this branch's own leftovers.</p>
 </lf-component>
 
-<lf-component name="decision" id="f3" title="3. Local Protocols in verify and belief are the fence, not a goal" recommendation="Drop">
-<p>Note. Pass B plans small local Protocols in <code>belief/demo.py</code> and
-<code>verify/{decision_profile,learning_regression,record_coverage}.py</code> to replace imports from
-<code>training/state/backend.py</code>. Every caller passes <code>resolve("torch")</code>. That is four
-Protocols with one implementor each, kept only because question 2 is unanswered. Build them as planned; if
-question 2 comes back "retired" they go with <code>resolve</code> in the deferred Task.</p>
+<lf-component name="decision" id="f3" title="3. One definition of FreshPolicies, not three" recommendation="Fix here">
+<p>The base had one definition in <code>training/state/backend.py</code>. The branch replaced it with identical
+copies of <code>PolicyFactory</code> and <code>FreshPolicies</code> in <code>belief/demo.py</code>,
+<code>verify/decision_profile.py</code> and <code>verify/record_coverage.py</code>. Put the pair once in
+<code>manabot/policy/protocol.py</code> beside <code>PolicyLoader</code>, which all three already import from and
+which loads no framework. <code>VerificationBackend</code> and <code>BeliefDemoBackend</code> stay local; each has
+one user.</p>
+<lf-file path="manabot/verify/decision_profile.py" lines="58-67"></lf-file>
+<lf-file path="manabot/belief/demo.py" lines="34-43"></lf-file>
+</lf-component>
+
+<lf-component name="decision" id="f4" title="4. File the Torch half now: callers take Torch loaders, and resolve goes" recommendation="File Task">
+<p>The plan defers this until PR #736 lands "and only if" question 2 is answered. A Task with two unmet conditions
+does not get filed. The reason to keep it out of this PR is sound and stays: #736 rewrites
+<code>BackendPolicy</code> and adds <code>PolicyEvaluator[BackendPolicy]</code> in the same files. With finding 1
+built, question 2 has no content left except this Task, so file it with #736 as its stated dependency.</p>
+<p>Outcome: nothing in <code>manabot/</code> names a backend. About 25 <code>resolve("torch")</code> sites become
+imports of <code>manabot.backends.torch.checkpoint</code> functions; <code>backend:</code> parameters in
+<code>verify/</code>, <code>sim/</code>, <code>belief/</code> and <code>model/catalog.py</code> become the function
+they call (<code>load_policy</code>, <code>read_policy</code>); <code>TorchBackend</code>, <code>BACKEND</code>,
+<code>BackendName</code>, <code>Backend</code>, <code>SimulationBackend</code>, <code>SeededPolicyLoader</code>,
+<code>CheckpointReader</code> and the local Protocols of finding 3 go; <code>_BACKEND_ROOTS</code> /
+<code>_BACKEND_ENTRYPOINTS</code> reduce to "these modules import no framework at module scope". It also clears the
+recipes' leftover keywords, where <code>recipes/belief_sampler.py</code> passes a Torch <em>module</em> as
+<code>backend=</code>, a third meaning of the word.</p>
 </lf-component>
 
 <h2>Questions</h2>
 
-<div data-choice="q1" data-label="1. Order against PR #736">
-<p>1. Unchanged. This Task lands first and #736 rebases onto the trimmed MLX package (the headless choice
-already taken), or wait for #736?</p>
-<button data-value="a">a. This Task first (recommended)</button>
-<button data-value="b">b. Wait for #736, then sync</button>
+<div data-choice="q1" data-label="1. The backend seam after MLX training is gone">
+<p>1. Finding 1 takes <code>MLXBackend</code> and <code>resolve("mlx")</code> out in this Task, which answers the
+plan's open question 2 as "retired" for everything except the Torch call sites of finding 4.</p>
+<button data-value="1a">1a. Take it here (recommended)</button>
+<button data-value="1b">1b. Keep the seam as built; decide with finding 4's Task</button>
+<button data-value="1c">1c. Paused, not retired: keep the seam and do not file finding 4</button>
 </div>
 
-<div data-choice="q2" data-label="2. Multi-backend layout">
-<p>2. Unchanged and still the expensive one. Is the Torch/MLX/JAX matched-package layout retired or paused? It
-decides whether <code>resolve</code>, <code>MLXBackend</code>, the composition-root boundary test and the local
-Protocols in finding 3 exist at all.</p>
-<button data-value="a">a. Retired: remove the seam wherever one implementor remains (recommended)</button>
-<button data-value="b">b. Paused: keep the selector and Protocols outside training</button>
+<div data-choice="q2" data-label="2. Order against PR #736">
+<p>2. PR #736 is still open and conflicts. The headless choice stands: this Task lands first and #736 rebases onto
+the trimmed MLX package.</p>
+<button data-value="2a">2a. This Task first (current)</button>
+<button data-value="2b">2b. #736 first</button>
 </div>
 
-<div data-choice="q3" data-label="3. Compile parity as a standing check">
-<p>3. Unchanged; built as "rerun". Keep the captured-update check rerunnable, or treat it as a one-time
-gate and delete capture?</p>
-<button data-value="a">a. Rerun it (built, recommended)</button>
-<button data-value="b">b. One-time: drop the job and delete capture</button>
+<div data-choice="q3" data-label="3. Compiled-versus-eager capture check">
+<p>3. Unchanged from review 3: kept as a rerunnable check in <code>torch/capture.py</code>.</p>
+<button data-value="3a">3a. Keep rerunnable (current)</button>
+<button data-value="3b">3b. One-time gate; delete capture</button>
 </div>
 
 <div data-question="q4" data-label="4. Scene on Metal">
-<p>4. Unchanged. Write a Scene forward for MLX later, or let Metal evaluation fall to MPS for Scene?</p>
+<p>4. Unchanged: Scene checkpoints fall back to MPS. Is an MLX Scene forward wanted later?</p>
 <textarea></textarea>
 </div>
 
-<div data-choice="q5" data-label="5. Aligned-bf16 bench arms at HEAD">
-<p>5. New. The ten bench arms ran at <code>19cf5408d24b</code> and every lever they tested is now a default.
-Should they stay runnable at <code>HEAD</code>?</p>
-<button data-value="a">a. Yes: keep them runnable through the learner scope in finding 1 (recommended; the headless choice)</button>
-<button data-value="b">b. No: pin the bench stage to the frozen commit and make <code>train</code> a plain <code>self_play</code> call</button>
-</div>
+<h2>Notes (not fixes)</h2>
+
+<ul>
+<li><strong>Plan text behind the code.</strong> The plan's "Source of truth" says MLX is selected exclusively through
+<code>manabot/eval/agent_loader.py</code> and returns logits without the critic. Since the MTG-677 sync the
+selection point is <code>manabot/backends/inference.py::load_evaluator</code>, and Academy and sweep search
+(<code>sim/policy_provider.py:341</code>) also load it and read the critic through <code>evaluate</code>.
+<code>manabot/backends/mlx.md</code> already says so; the next realign should make the plan say it too. "Inference
+only" still holds.</li>
+<li><strong>Frozen experiments no longer run at <code>HEAD</code>.</strong>
+<code>experiments/tla_teacher_actor_rows.py:216</code> passes <code>backend=resolve("torch")</code> to
+<code>self_play</code> and names the deleted <code>training/state/backend.py</code> under
+<code>TYPE_CHECKING</code>; <code>experiments/mini_baseline_backends.py</code> builds
+<code>BaselineConfig(backend=...)</code>. Both are excluded as frozen evidence and their report tests pass. Worth one
+line in ship-review so nobody expects to relaunch them from <code>main</code>.</li>
+<li><strong><code>bench_learner</code> patches the loop's <code>Learner</code> name.</strong> Built as review 3
+recommended, and <code>torch/capture.py</code> instruments the loop the same way. No change asked.</li>
+<li><strong><code>"backend": "torch"</code></strong> in the run record and <code>"execution/backend"</code> in
+logged rows are serialized keys kept for existing dashboards. They keep their spelling under any answer to
+question 1.</li>
+</ul>
