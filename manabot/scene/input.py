@@ -213,7 +213,7 @@ class ProgramTable[A](NamedTuple):
     gru_gather: A | None
     gru_sizes: tuple[int, ...]
     pool_tokens: A
-    pool_rows: A
+    pool_offsets: A
     divisor: A
     card_definitions: tuple[int, ...]
     card_rows: A
@@ -323,11 +323,13 @@ class ProgramRanges:
             )
         elif lengths:
             schedule = pack(lengths)
-        pool_tokens, pool_rows = [], []
-        divisor = [1] * (1 + len(self.ranges) + len(self.cards))
+        pool_tokens = []
+        rows = 1 + len(self.ranges) + len(self.cards)
+        pool_lengths = [0] * rows
+        divisor = [1] * rows
         for (program, start, end), row in self.ranges.items():
             pool_tokens.extend(range(offsets[program] + start, offsets[program] + end))
-            pool_rows.extend([row] * (end - start))
+            pool_lengths[row] = end - start
             # Short programs use the embedding sum; long programs and their
             # instruction spans use the mean of contextual token states.
             if offsets[program + 1] - offsets[program] > 2:
@@ -341,7 +343,7 @@ class ProgramRanges:
             else None,
             schedule.sizes if schedule is not None else (),
             array(np.asarray(pool_tokens, np.int64)),
-            array(np.asarray(pool_rows, np.int64)),
+            array(np.fromiter(accumulate(pool_lengths, initial=0), np.int64, rows + 1)),
             array(np.asarray(divisor, np.float32)),
             tuple(self.cards),
             array(

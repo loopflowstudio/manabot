@@ -6,6 +6,7 @@ offered edges and the critic reads the board, viewer, and turn.
 """
 
 from collections.abc import Sequence
+from contextlib import nullcontext
 from typing import NamedTuple, overload
 
 import numpy as np
@@ -392,11 +393,23 @@ class ScenePolicy(nn.Module):
 
     @staticmethod
     def pool_programs(table: ProgramTable[Tensor], states: Tensor) -> Tensor:
-        pooled = states.new_zeros((len(table.divisor), states.shape[-1]))
-        return (
-            pooled.index_add(0, table.pool_rows, states[table.pool_tokens])
-            / table.divisor[:, None]
+        occurrences = states[table.pool_tokens]
+        if states.device.type == "mps":
+            # MPS uses the same scatter reduction as the rest of the Scene.
+            rows = torch.arange(len(table.divisor), device=states.device)
+            rows = rows.repeat_interleave(
+                table.pool_offsets.diff(), output_size=len(occurrences)
+            )
+            pooled = states.new_zeros((len(table.divisor), states.shape[-1]))
+            return pooled.index_add(0, rows, occurrences) / table.divisor[:, None]
+        pooled = F.embedding_bag(
+            torch.arange(len(occurrences), device=states.device),
+            occurrences,
+            table.pool_offsets,
+            mode="sum",
+            include_last_offset=True,
         )
+        return pooled / table.divisor[:, None]
 
     def encode_printings(
         self, definitions: tuple[int, ...], printed: CardBatch[Tensor] | None = None
@@ -421,12 +434,21 @@ class ScenePolicy(nn.Module):
             0, scene.text_node, programs[scene.node_text]
         )
         # Each kind projects only its own columns; attention sees all nodes together.
-        columns = torch.cat(
-            [
-                layer(values)
-                for layer, values in zip(self.columns, scene.node_values, strict=True)
-            ]
+        # Regrouping changes the row count and CUDA BF16 rounding of each projection.
+        column_precision = (
+            torch.autocast("cuda", enabled=False)
+            if nodes.is_cuda and torch.is_autocast_enabled("cuda")
+            else nullcontext()
         )
+        with column_precision:
+            columns = torch.cat(
+                [
+                    layer(values)
+                    for layer, values in zip(
+                        self.columns, scene.node_values, strict=True
+                    )
+                ]
+            )
         return (nodes + printed + self.text_norm(text)).index_add(
             0, torch.cat(scene.value_nodes), self.column_norm(columns).to(nodes.dtype)
         )
@@ -538,16 +560,12 @@ class ScenePolicy(nn.Module):
             )
             / totals[:, None]
         )
-        value = self.value(
-            torch.cat(
-                (
-                    pooled,
-                    encoded.nodes[scene.viewer_players],
-                    encoded.nodes[scene.turns],
-                ),
-                dim=1,
-            )
+        value_input = torch.cat(
+            (pooled, encoded.nodes[scene.viewer_players], encoded.nodes[scene.turns]),
+            dim=1,
         )
+        with torch.autocast(value_input.device.type, enabled=False):
+            value = self.value(value_input)
         return logits.squeeze(-1), value.squeeze(-1)
 
 

@@ -168,6 +168,35 @@ def test_train_mode_collection_and_learner_agree_before_and_after_update(
         )
 
 
+@pytest.mark.parametrize("card_frames", [False, True])
+@pytest.mark.parametrize("encoder", ["gru", "transformer"])
+@pytest.mark.skipif(not torch.cuda.is_available(), reason="requires CUDA BF16")
+def test_blackwell_scene_study_parity(
+    encoder: Encoder,
+    card_frames: bool,
+    monkeypatch: pytest.MonkeyPatch,
+    tmp_path: Path,
+) -> None:
+    backend = TorchBackend()
+    with (
+        backend.runtime.scoped(1, "bf16", "cuda"),
+        sdpa_kernel(SDPBackend.FLASH_ATTENTION),
+    ):
+        assert not torch.backends.cudnn.allow_tf32
+        torch.manual_seed(609)
+        model = ScenePolicy(160, 5, depth=8, encoder=encoder, card_frames=card_frames)
+        _assert_collection_learner_parity(
+            backend,
+            model,
+            "cuda",
+            "bf16",
+            2e-3,
+            monkeypatch,
+            tmp_path,
+            regroup=(13, 3, 8, 1, 15),
+        )
+
+
 @pytest.mark.parametrize(
     ("size", "card_frames"),
     [
@@ -202,6 +231,8 @@ def _assert_collection_learner_parity(
     atol: float,
     monkeypatch: pytest.MonkeyPatch,
     tmp_path: Path,
+    *,
+    regroup: tuple[int, ...] = (),
 ) -> None:
     if device == "cpu":
         monkeypatch.setattr(torch_learner, "_use_fused_adam", lambda *_: True)
@@ -215,7 +246,16 @@ def _assert_collection_learner_parity(
     assert learner.optimizer.param_groups[0]["fused"]
     session = CollectionSession(device=device, seed=609, precision=precision)
     original = model.words.weight.detach().clone()
+    regrouped = (
+        on_device(model.prepare_admitted(rows.select(np.asarray(regroup))), device)
+        if regroup
+        else None
+    )
     for step in range(2):
+        collected = {}
+        if regrouped is not None:
+            with session.scope(model) as collection:
+                collected["cold"] = collection.sample(rows, Profiler())
         with (
             session.scope(model) as collection,
             patch.object(
@@ -224,11 +264,10 @@ def _assert_collection_learner_parity(
         ):
             collection.sample(warm, Profiler())
             sampled = collection.sample(rows, Profiler())
-            collection.sample(rows, Profiler())
+            collected["partial"] = sampled
+            collected["warm"] = collection.sample(rows, Profiler())
             # The fresh scope encodes the warm printing once, then only misses.
-            warm_definitions, missing = [
-                call.args[0] for call in encode.call_args_list
-            ]
+            warm_definitions, missing = [call.args[0] for call in encode.call_args_list]
             assert len(warm_definitions) == 1
             assert missing
             assert set(warm_definitions).isdisjoint(missing)
@@ -243,33 +282,39 @@ def _assert_collection_learner_parity(
             logits, values = model.forward_distribution(admitted)
         logs = policy_logs(logits.float(), admitted.legal, check_numerics=True)
         values = values.float()
-        sampled_logs = torch.from_numpy(sampled.log_probabilities)[
-            admitted.legal.cpu()
-        ]
-        learner_logs = logs[admitted.legal].detach().cpu()
-        sampled_values = torch.from_numpy(sampled.values)
-        learner_values = values[:, 0].detach().cpu()
-        print(
-            f"{shape} {encoder}, card_frames={card_frames}, {device} {precision}, "
-            f"fused Adam steps {step}: "
-            f"max legal log-prob error {(sampled_logs - learner_logs).abs().max().item():.8g}, "
-            f"max value error {(sampled_values - learner_values).abs().max().item():.8g}"
-        )
-        for index, (collected, learned, errors) in enumerate(
-            zip(
-                sampled_values.tolist(),
-                learner_values.tolist(),
-                (sampled_logs - learner_logs)
-                .abs()
-                .split(admitted.legal.sum(dim=1).tolist()),
-                strict=True,
+        comparisons = [(list(range(len(rows))), admitted.legal, logs, values)]
+        if regrouped is not None:
+            with torch.no_grad(), learner.forward_precision():
+                regrouped_logits, regrouped_values = model.forward_distribution(
+                    regrouped
+                )
+            regrouped_logs = policy_logs(
+                regrouped_logits.float(), regrouped.legal, check_numerics=True
             )
-        ):
-            print(shape, step, index, collected, learned, errors.max().item())
-        torch.testing.assert_close(sampled_logs, learner_logs, atol=atol, rtol=0)
-        torch.testing.assert_close(
-            sampled_values, learner_values, atol=atol, rtol=0
-        )
+            comparisons.append(
+                (list(regroup), regrouped.legal, regrouped_logs, regrouped_values)
+            )
+        for indices, legal, learned_logs, learned_values in comparisons:
+            legal_host = legal.cpu()
+            learner_logs = learned_logs[legal].detach().cpu()
+            learner_values = learned_values[:, 0].detach().float().cpu()
+            for cache, response in collected.items():
+                sampled_logs = torch.from_numpy(response.log_probabilities)[indices][
+                    legal_host
+                ]
+                sampled_values = torch.from_numpy(response.values)[indices]
+                print(
+                    f"{shape} {encoder} card_frames={card_frames} {device} {precision} "
+                    f"fused Adam steps={step} cache={cache} learner_rows={len(indices)} "
+                    f"log-prob error={(sampled_logs - learner_logs).abs().max().item():.8g} "
+                    f"value error={(sampled_values - learner_values).abs().max().item():.8g}"
+                )
+                torch.testing.assert_close(
+                    sampled_logs, learner_logs, atol=atol, rtol=0
+                )
+                torch.testing.assert_close(
+                    sampled_values, learner_values, atol=atol, rtol=0
+                )
         if step == 0:
             actions = torch.from_numpy(sampled.actions).to(device)
             loss = (
