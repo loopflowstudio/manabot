@@ -724,8 +724,8 @@ Read when the change touches Academy (`managym/academy`, `academy/ui`): the tabl
   `--traces-dir` and open `/?game=<id>`: a changed rule shows "This game no
   longer plays as recorded at step N" with "Open its Replay", whose last
   position reads "Stopped · saved recording only".
-- Games saved by an older trace format (returning user): add a detached
-  worktree at the base, APFS-clone `managym/target/release` into it, build
+- Games saved by an older trace format (returning user): export the base
+  source with `git archive` into an ignored directory, build
   with this checkout's `.venv/bin/maturin build --release` (about 4 min),
   symlink `academy/ui/node_modules` from this checkout and run
   `ACADEMY_STATIC_BUILD=1 npm run build` there. Serve its API from
