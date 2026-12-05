@@ -1337,3 +1337,10 @@ the HOB 3 plan from the current MTG-660 plan. The HOB 4 handoff remains at
 its recording revision. Generate the combined receipts from the engine
 and regenerate the Academy openings from MTG-660's shorter Command
 sequences.
+
+## MTG-757 review 2 (headless)
+
+- Concept review 2 asked whether to add cost-modification builders and move
+  the catalog onto them in this Task. Took the recommended yes: nothing
+  serialized changes, and FIN 2 meets the front door first. Alternative: ship
+  as built and let FIN 2 add them. Ship-review can revisit.

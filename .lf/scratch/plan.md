@@ -239,33 +239,32 @@ interactive reduction-order prompts.
 
 ## Review targets
 
+Concept review 2 (`776487bf36`, `.lf/scratch/concept-review.page.html`) found
+all six earlier targets met (rider fields gone; four `CostChange` variants;
+no `CostTiming`/`ActivationKind`; the guard's two negatives; Training Grounds
+order pinned; `fold_mana_cost` owns increase → reduce). Its one finding: a
+modifier still takes a five-field literal wrapped in
+`StaticAbility::CostModification(std::sync::Arc::new(..))`, so writing one is
+not as short as the card text. Headless choice (review Q1a, recommended): fix
+it in this Task. Passed over: ship as built and let FIN 2 add builders — every
+new card would copy the `Arc` and two `None`s.
+
 The next concept review passes when:
 
-1. No cost shape lives outside `CostModification`: grep finds no
-   `cost_reduction_per`, `reduce_by_source_power`, `target_cost_reduction` or
-   `TargetCostReduction`; the rider cards price through
-   `ActivatedAbilityDefinition::cost_modifications` with `CostSubject::This`.
-2. `CostChange` has no variant without a catalog card (`MinimumTotalMana`
-   absent, no synthetic `runtime_tokens()` entry for it) and no spending
-   variant; `SpendAnyManaToCast` is unchanged.
-3. No `CostTiming` and no `ActivationKind`; `Activated` is `{ source, equip }`.
-4. `definitions` fails on a catalog `CostModification` the fold would ignore
-   (shown by a negative fixture in the test).
-5. Training Grounds + an ability's own reduction prices as on `main`, and a
-   `cr_601_2f` test pins it; no other card changes price, offers or digest.
-6. One fold function owns the increase → reduce order for both spells and
-   activations; `finalize_characteristics`, preview, castability and payment
-   all call it.
-
-## Passes
-
-### Pass 1 complete
-
-`950d255231` unified pricing, migrated the catalog and retired the replaced tokens. The focused debug run passed 63 tests.
-
-### Pass 2 complete
-
-`b4bdb008ee` pins cost ordering and checkpoint rebinding. `d9ddc15891` records the catalog-bound evidence. `442b26140a` enables release pricing, and `2c8b333e0e` closes the lint findings and refreshes the parity source fingerprint.
+1. `impl From<CostModification> for StaticAbility` owns the `Arc`; no catalog
+   or test call site writes `Arc::new` around a `CostModification`.
+2. Builders exist beside the type in `managym/state/src/cost_modification.rs`:
+   `CostSubject::spells(predicate)` (origin `Any`), `CostSubject::equip()`,
+   `CostModification::{increase, reduce, alternative, loyalty}`, and
+   `.who(actor)` / `.when(condition)` / `.if_targets(target)` setters.
+   Thalia reads `CostModification::increase(CostSubject::spells(CardPredicate::noncreature()), ManaCost::parse("{1}")).who(Actor::Opponent).into()`.
+3. All catalog static sites and ability `cost_modifications` lists use the
+   builders; a struct literal remains only where no builder fits (say which).
+   Examples in `docs/engine.md#cost-modifications` and
+   `managym/cards/AGENTS.md` use the same builders.
+4. Nothing serialized moves: no token recording, `bench_steps` digest
+   (`3012881727928954212`) or conformance receipt changes; `definitions`,
+   `cr_601_2f*`, `token_renames::tests` and `observability` stay green.
 
 ## Deferred findings
 
@@ -274,6 +273,16 @@ The next concept review passes when:
   each is one variant/stage when its first card arrives.
 - **Drop:** folding `SpendAnyManaToCast` (review finding 3). If it should
   move, its home is beside `PlayTerms.spending` as a separate outcome.
+- **Drop (review 2 notes):** the JSON guard is a second description of the
+  fold (acceptable; typed `is_priced()` needs a typed walk of every nesting
+  site); `Alternative(ManaCost)` means free until a nonzero activation
+  alternative arrives (guard rejects it; extend affordability then); stage
+  order lives in the callers' `.chain` order (both floor crossings pinned);
+  `own_activation_reductions`' cache route is inherited from `main` (a
+  separate cleanup if the engine budget allows); two `Activated` matchers are
+  required (finalization cannot re-enter the public view).
+- **Carried for ship-review:** reduction order (choice 6) kept as on `main`;
+  caster-optimal needs a cited ruling.
 - **Drop (notes):** `minimum_mana: u8` matches Forge's integer `MinMana`;
   `CastOrigin` serves only Bilbo (revisit as a zone at a second origin);
   `CostModification` vs `effect::Modification` naming — no change.
