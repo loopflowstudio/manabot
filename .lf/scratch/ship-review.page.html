@@ -1,271 +1,305 @@
-<h1>MTG-651 ship review: Preserve reveal and shuffle boundaries within library instructions</h1>
+<h1>MTG-452 ship review: Collapse evaluation, simulation, and verification onto managym <code>GameRecord</code>, <code>RecordWalker</code>, and Etude</h1>
 
-<p><strong>Status (headless ship-review).</strong> Built in three passes (<code>00fc8a2b74</code>, <code>9dbd1c25c5</code>,
-<code>d110f221fa</code>), concept-reviewed at <code>fb7ad9d5fe</code> (all five review targets met), compressed in
-<code>f985bc82cc</code> (closing concept-review findings 1&ndash;3 inline), QA-verified across 600 release and 200
-debug random games plus live/cold-replay Melek+tutor probes in <code>fca6a2a4ce</code>, synced with <code>main</code>
-at <code>6dacc9ef70</code>, and published in <a href="https://github.com/loopflowstudio/manabot/pull/781">PR #781</a>.
-In CI (<a href="https://github.com/loopflowstudio/manabot/actions/runs/47518449526">run 47518449526</a>), all 27 checks
-passed &mdash; including <strong>Engine Budget</strong> (all four deterministic digests identical and ~0.16&ndash;0.34 pp
-noise against <code>main</code>), Rust Tests, Semantic Kernel Conformance, Protocol v1 Conformance, Academy UI,
-Integration suites, and Release packaging. No code edits or follow-up Tasks were needed here; two settled defaults remain
-below as Questions 1&ndash;2 for confirmation before merge.</p>
+<p><strong>Status (headless ship-review).</strong> Built across Passes 1&ndash;4 plus Pass 9 review targets
+(<code>22b95310ff</code>), concept-reviewed at <code>0b57290d14</code> (all three review targets met, verdict
+<strong>advance</strong>), compressed at <code>765b13b79a</code>, QA-verified against real checkpoints and CLIs at
+<code>9a90e278e7</code> / <code>a5f2800f8a</code> (fixing mirror-leg checkpoint admission and CLI seat-name errors),
+synced onto <code>main</code> (<code>6819b1f63e</code>), and open in
+<a href="https://github.com/loopflowstudio/manabot/pull/783">PR #783</a> (<code>c7ccd8210f</code>).
+Excludes <code>.lf/</code>: <strong>204 files changed, +3,880 / &minus;24,184 (net &minus;20,304 lines)</strong>,
+with zero break to <code>PUBLIC_MODULES</code> or <code>managym/__init__.pyi</code>.
+PR CI (<a href="https://github.com/loopflowstudio/manabot/actions/runs/47523454110">run 47523454110</a>) is in progress
+at the time of this review (<code>Detect Changes</code>, <code>Semantic Kernel Conformance</code>, and
+<code>Release packages/preflight</code> passed; remaining jobs including <code>Engine Budget</code> and Academy
+Playwright <code>unified-replay.spec.ts</code> deferred to CI). No code edits or automatic follow-up Tasks were added
+here; two confirmation choices remain below as Questions 1&ndash;2.</p>
 
 <h2>1. What changes</h2>
 
-<p>Two rules boundaries inside resolving library instructions now match the Comprehensive Rules:</p>
-
 <ul>
-  <li><strong>Instruction-scoped library reveals (CR 701.20a, 701.20d).</strong> Previously, only standing static
-  library-top reveals (CR 401.6, such as <em>Melek, Izzet Paragon</em>) retired a library card's exact appearance
-  (<code>ObjectId</code> &mdash; a card's unique identity in one zone &mdash; and its viewer-facing <code>PublicId</code>)
-  on a reorder or shuffle. A card revealed mid-resolution by <em>Spinner of Souls</em>, <code>Reveal</code>,
-  <code>RevealLibraryTop</code>, <code>RevealUntil</code>, face-up pile splits, opponent-chosen reveals, or
-  <code>MillUntil</code> kept its stale <code>ObjectId</code> after moving to the bottom or shuffling. Now those reveals
-  stay live in game state until the resolving spell or ability completes: moving a revealed card to a different rank,
-  placing 2+ cards in a random order (<code>BottomRandom</code>), or shuffling retires its <code>ObjectId</code> while
-  preserving its physical <code>CardId</code> (the card across the whole game) and its remembered position/printing in
-  <code>known_library</code> (each viewer's map of known library cards). A private look, a declined trigger, a placed
-  revealed card whose rank from its destination end did not change across the whole operation, and an unplaced revealed
-  card merely shifted by another placement all keep their <code>ObjectId</code>.</li>
-  <li><strong>Excluded-card shuffle-and-place (CR 701.24b).</strong> Previously, <em>Cruel Tutor</em>,
-  <em>Campus Guide</em>, <em>Loyal Tutor</em>, and <em>Old Thrush</em> queued <code>Effect::ShuffleLibrary</code>
-  followed by <code>Effect::Move</code> to top. Because the frame loop refreshed visible cards between queued effects,
-  <em>Melek, Izzet Paragon</em> could observe and emit <code>CardRevealed</code> for an intermediate random card beneath
-  the placed card, and the selected card itself entered the shuffle RNG. All four cards now use one compound
-  <code>Effect::ShuffleAndPlace</code>: only the non-selected library cards shuffle, revealed cards in that remainder
-  retire, and the selected card is placed on top before visibility refreshes. Selecting a card already on top keeps its
-  <code>ObjectId</code> live with zero spurious Melek re-reveal; placing a buried revealed card (e.g. <em>Campus Guide</em>'s
-  basic land) renews its <code>ObjectId</code> once on rank change before Melek reveals the new top.</li>
+  <li><strong>One in-memory vectorized evaluation path.</strong> <code>manabot/eval/vector.py</code> and
+  <code>manabot/eval/pairing.py</code> run <code>RecordedVectorEnv</code> &rarr; in-memory <code>GameRecord</code>
+  &rarr; <code>managym.replay.walk</code> &rarr; Etude <code>Result(tables, blobs)</code> directly. Per-deal
+  <code>/dev/shm</code> temp directories, ~10 JSON/JSONL/gz round-trip files per deal, <code>EvaluationKey</code> /
+  <code>EvaluationRequest</code> / <code>CellPlan</code>, and fake-Command <code>audit_view</code> hashing are gone.</li>
+  <li><strong>One resumable CLI for arbitrary local matchups (<code>manabot.eval.head_to_head</code>).</strong>
+  Replaces retired <code>eval/{local,duel,benchmark}.py</code>. Seats checkpoint-vs-checkpoint,
+  checkpoint-vs-<code>heuristic</code>/<code>random</code>/<code>scripted_greedy</code>, or code-vs-code through Etude
+  <code>evaluating(..., resume=True)</code> and <code>statsdb</code>. Reruns (including after <code>Ctrl-C</code> or
+  adding deals) play only missing or previously invalid deals.</li>
+  <li><strong>Baseline &amp; card evaluation unified onto the same runner.</strong>
+  <code>manabot/recipes/baseline.py</code> + <code>manabot/verify/learning_regression.py</code> call
+  <code>head_to_head</code> directly (un-ignoring <code>tests/verify/test_learning_regression.py</code> in CI and adding
+  <code>--extra evaluation</code> to <code>.github/workflows/baseline.yml</code>).
+  <code>manabot/eval/card_evaluation.py</code> plays each deal's eight legs through <code>play_deals</code>, seats
+  checkpoints by bytes (<code>local_player</code>) instead of mutable <code>PlayerRegistration</code> blobs so resumed
+  tournaments keep stable keys across revisions, and renames the play/draw filter in <code>card_page.py</code> /
+  <code>cards.py</code> to <code>Seat</code> / <code>--seat</code> (matching <code>game_seat</code>).</li>
+  <li><strong>Dead arenas, report prototypes, and exp-09/C0 harnesses deleted.</strong> Retires the scalar arena,
+  <code>manabot/reports/{training,inference,evaluation,self_play}.py</code>, <code>experiments/report_prototype/</code>,
+  exp-09/C0 <code>verify/</code> harnesses, and pre-v11 semantic projection while preserving <code>manabot/llm/</code>,
+  <code>manabot/semantic/text_observation.py</code>, <code>manabot/sim/qwen_provider.py</code>,
+  <code>manabot/sim/search/*</code>, <code>PUBLIC_MODULES</code>, and frozen experiment receipts.</li>
+  <li><strong>CI hygiene gate (<code>tests/infra/test_module_hygiene.py</code>).</strong> Runs in
+  <code>Python Unit Tests</code> and fails on any new non-public test-only orphan module under <code>manabot/</code> or
+  <code>managym/academy/</code> and on any <code>DeprecationWarning</code>, <code>@deprecated</code>, or
+  <code>sys.modules[__name__]</code> alias lacking a release-tested
+  <code># compatibility: remove in X.Y.Z (&lt;graph&gt;)</code> marker (<code>manabot/managym/__init__.py</code> is now
+  tagged for <code>0.4.0</code>).</li>
 </ul>
 
-<p><strong>Try it</strong> (runs all 9 directed engine rules tests and all 9 card/observability acceptance tests in &lt;0.1 s after debug build):</p>
-<pre><code data-no-check>cd managym &amp;&amp; CARGO_BUILD_JOBS=2 cargo test -p managym-engine --lib -- instruction_reveal a_privately_seen_card a_revealed_card_shifted a_replacement_shuffle bottom_placement_retires cr_701_24b &amp;&amp; CARGO_BUILD_JOBS=2 cargo test -p managym-cards --test fdn --test n_r --test s_z --test fra --test hob --test observability -- foundations_5f_spinner_of_souls cruel_tutor campus_guide loyal_tutor old_thrush cr_701_24b every_effect_variant_reaches_the_learning_tokens</code></pre>
+<p><strong>Try it</strong> (bounded 8-game card verification with full replay audit, ~15 s locally):</p>
+<pre><code data-no-check>uv run --no-sync --extra evaluation python -m manabot.eval.cards verify --games 8 --out /tmp/mtg452-cards-demo</code></pre>
 
-<p><strong>Real QA probe output</strong> (seat 0 casts each tutor with <em>Melek, Izzet Paragon</em> on the battlefield;
-opponent's observed <code>revealed</code> facts for every legal <code>select_card</code> offer, identical across live
-clones and cold <code>from_replay_json</code>):</p>
-<pre><code data-no-check>Cruel Tutor   Select Cruel Tutor  &times;16 &rarr; [Cruel Tutor]   &times;1 (already on top) &rarr; []
-              Select Forest &times;4 &rarr; [Forest]   Island &times;3 &rarr; [Island]   Swamp &times;5 &rarr; [Swamp]
-Campus Guide  Select Swamp  &times;4 &rarr; [Swamp] [Swamp]      &times;1 (on top) &rarr; [Swamp]
-              Select Island &times;4 &rarr; [Island] [Island]
-Old Thrush    Select Swamp  &times;5 &rarr; [Swamp] [Swamp]      &times;1 (on top) &rarr; [Swamp]
-              Select Island &times;2 &rarr; [Island] [Island]
-Loyal Tutor   Select Vivien Reid &times;3 &rarr; [Vivien Reid] [Vivien Reid]</code></pre>
+<p>Standalone checkpoint matchup with resume, and direct replay of any retained failure record:</p>
+<pre><code data-no-check>uv run --no-sync --extra evaluation python -m manabot.eval.head_to_head \
+  --candidate &lt;checkpoint.safetensors&gt; --opponent heuristic --deal-seed 101 --out .runs/h2h
 
-<p>Random play QA (<code>fca6a2a4ce</code>) also ran 600 release games (73,612 decisions, 10,265 cold-replay /
-<code>restore()</code> / <code>clone_env()</code> digest checks) and 200 debug games (27,783 decisions, 3,891 checks,
-with the priority <code>debug_assert!</code> active) across all reveal/shuffle cards with 0 errors.</p>
+uv run --no-sync python -m managym.replay &lt;out&gt;/arena/&lt;match_key&gt;/failures/&lt;deal&gt;.&lt;leg&gt;.jsonl</code></pre>
 
-<h3>Engine Budget &amp; hot-path performance diagnosis</h3>
+<p><strong>Real QA observations</strong> (<code>a5f2800f8a</code>, checkpoint from 2-update local recipe, 1.2 GB peak):</p>
+<ul>
+  <li><code>head_to_head --candidate &lt;ema&gt; --opponent heuristic --deal-seed 101</code>: 1/1 deals in ~4 s; rerun plays
+  0 deals; adding a deal plays only the new deal. <code>SIGINT</code> at 11/40 deals exited 130 cleanly with no stray
+  workers, and the rerun played the exact 29 remaining deals to match the uninterrupted score (<code>0.016</code>).</li>
+  <li><code>head_to_head --include-mirrors</code> and <code>cards evaluate</code> with a trained checkpoint bound to its
+  exact two decks now pass after <code>9a90e278e7</code> fixed mirror-leg admission; typos in seat names and duplicate
+  <code>--deal-seed</code> values fail fast as argparse errors before any game runs.</li>
+  <li><code>cards verify --games 8</code> audited 8/8 games in 15 s; <code>cards data --seat draw --html</code> opens
+  at <code>#seat=draw</code>:</li>
+</ul>
+<img src="qa-card-page.png" alt="Card data page with the Seat filter set to On the draw" style="max-width:100%">
 
-<p>Because the diff touches <code>managym/</code>, CI ran paired release <strong>Engine Budget</strong> benchmarks
-(<a href="https://github.com/loopflowstudio/manabot/actions/runs/47518449526/job/145669212189">PR #781 run 47518449526</a>,
-candidate <code>3b51607082</code> vs reference <code>142f2748d</code>, ABBA 2-sample median, tolerance 10%):
-<strong>PASS</strong>, with all four deterministic digests identical (<strong>zero trajectory shift</strong>). Comparing
-against our exact merge-base on <code>main</code> (<a href="https://github.com/loopflowstudio/manabot/actions/runs/47515180689/job/145659056087">run 47515180689</a>,
-<code>6dacc9ef70</code> &mdash; identical runner class: GitHub-hosted <code>ubuntu-24.04</code>, Intel Xeon 6975P-C 4 vCPU)
-isolates MTG-651's own cost from intervening <code>main</code> drift:</p>
+<h3>Net size reduction (excluding <code>.lf/</code>)</h3>
 
 <table>
   <thead>
-    <tr><th>Metric</th><th>Ref <code>142f2748d</code> &rarr; <code>main</code> <code>6dacc9ef70</code></th><th>Ref <code>142f2748d</code> &rarr; PR #781 <code>3b51607082</code></th><th>Implied MTG-651 vs <code>main</code></th><th>Digest</th></tr>
+    <tr><th>Area</th><th>Added</th><th>Removed</th><th>Net</th><th>Highlights</th></tr>
   </thead>
   <tbody>
-    <tr><td><code>bench_steps</code> throughput (512 games, 115,897 steps)</td><td>30,059.8 &rarr; 29,304.4/s (&minus;2.51%)</td><td>30,194.7 &rarr; 29,389.4/s (&minus;2.67%)</td><td><strong>&minus;0.16 pp</strong> (noise)</td><td><code data-no-check>3012881727928954212</code> (match)</td></tr>
-    <tr><td><code>bench_search</code> total (seeds 1&ndash;3)</td><td>72.150 &rarr; 75.027 s (+3.99%)</td><td>71.710 &rarr; 74.710 s (+4.18%)</td><td><strong>+0.19 pp</strong> (noise)</td><td>All 3 match</td></tr>
-    <tr><td><code>bench_search</code> worst reply</td><td>1.709 &rarr; 1.752 s (+2.55%)</td><td>1.699 &rarr; 1.748 s (+2.89%)</td><td><strong>+0.34 pp</strong> (noise)</td><td>All 3 match</td></tr>
-    <tr><td>Per-seed breakdown (PR #781 artifact)</td><td colspan="3">Seed 1: 31.231 &rarr; 32.495 s (+4.05%, worst 1.699 &rarr; 1.748 s, +2.89%) &middot; Seed 2: 18.721 &rarr; 19.501 s (+4.17%, worst 1.014 &rarr; 1.044 s, +3.03%) &middot; Seed 3: 21.757 &rarr; 22.714 s (+4.40%, worst 1.186 &rarr; 1.253 s, +5.61%)</td><td><code data-no-check>16887867...</code>, <code data-no-check>47620827...</code>, <code data-no-check>50160264...</code></td></tr>
+    <tr><td><code>manabot/eval/</code></td><td>+1,045</td><td>&minus;4,724</td><td><strong>&minus;3,679</strong></td><td>Deletes <code>duel</code>, <code>benchmark</code>, <code>evaluate</code>, <code>rating</code>, <code>monitor</code>, <code>local</code>, <code>game</code>, <code>evaluation</code>, <code>match</code>, <code>models</code>, <code>training_corpus</code>, <code>settings_fit</code>; adds <code>head_to_head</code>.</td></tr>
+    <tr><td><code>manabot/verify/</code></td><td>+39</td><td>&minus;2,767</td><td><strong>&minus;2,728</strong></td><td>Deletes <code>competency</code>, <code>scenarios</code>, <code>scenario_validation</code>, <code>checkpoint_scenarios</code>, <code>decision_profile</code>, <code>util</code>; moves <code>learning_regression</code> onto <code>head_to_head</code>.</td></tr>
+    <tr><td><code>manabot/reports/</code></td><td>+0</td><td>&minus;2,153</td><td><strong>&minus;2,153</strong></td><td>Deletes pre-Etude <code>training</code>, <code>inference</code>, <code>evaluation</code>, <code>self_play</code> report builders.</td></tr>
+    <tr><td><code>manabot/sim/</code></td><td>+248</td><td>&minus;2,097</td><td><strong>&minus;1,849</strong></td><td>Deletes <code>match</code>, <code>native_game</code>, <code>supervision</code>, <code>execution</code>, <code>performance</code>, <code>evaluation_records</code>, <code>action/structured</code>; slims <code>replay</code> and <code>card_evidence</code>.</td></tr>
+    <tr><td><code>manabot/semantic/</code></td><td>+5</td><td>&minus;445</td><td><strong>&minus;440</strong></td><td>Deletes <code>policy_catalog</code> and pre-v11 projection in <code>learning.py</code>; keeps <code>text_observation.py</code> and live <code>decision_contract.py</code>.</td></tr>
+    <tr><td><code>experiments/</code> &amp; <code>scripts/</code></td><td>+382</td><td>&minus;3,091</td><td><strong>&minus;2,709</strong></td><td>Deletes <code>report_prototype/</code>, <code>verify-eval-performance-report*</code>, archival <code>evaluation_statistics_cost.py</code>; migrates active experiments onto <code>play_deals</code>.</td></tr>
+    <tr><td><code>tests/</code></td><td>+1,622</td><td>&minus;7,843</td><td><strong>&minus;6,221</strong></td><td>Deletes tests of removed arenas; adds <code>test_module_hygiene.py</code> and <code>test_head_to_head.py</code>; keeps live coverage intact.</td></tr>
+    <tr><td>Other (<code>docs/</code>, <code>managym/</code>, <code>.github/</code>, <code>manabot/_process.py</code>, etc.)</td><td>+539</td><td>&minus;1,064</td><td><strong>&minus;525</strong></td><td>Updates guides, workflows, and hygiene deletions (<code>_process.py</code>, <code>env/opponents.py</code>, <code>training/coordinates.py</code>, <code>managym/academy/semantic_boundary.py</code>).</td></tr>
+    <tr><td><strong>Total (non-<code>.lf/</code>)</strong></td><td><strong>+3,880</strong></td><td><strong>&minus;24,184</strong></td><td><strong>&minus;20,304</strong></td><td><code>scripts/public_api.py check</code> clean; <code>manabot/llm/</code> and frozen receipts untouched.</td></tr>
   </tbody>
 </table>
 
+<h3>Engine performance &amp; <code>managym/</code> diff diagnosis</h3>
+
+<p>Eight files under <code>managym/</code> appear in the diff (<code>+9 / &minus;50</code> lines), triggering the CI
+<code>Engine Budget</code> workflow. Direct audit of <code>git diff 6819b1f63e..HEAD -- managym/</code> confirms
+<strong>zero compiled Rust, hot-path, memory-layout, or allocation changes</strong>:</p>
+
 <ul>
-  <li><strong>Attribution:</strong> Virtually all of the &minus;2.67% / +4.18% delta vs reference <code>142f2748d</code> was
-  already present on <code>main</code> at <code>6dacc9ef70</code> (&minus;2.51% / +3.99%). MTG-651's implied delta
-  (&minus;0.16 pp steps, +0.19 pp search total, +0.34 pp worst reply) sits inside ABBA sample-to-sample variance on the
-  same runner (PR #781 candidate <code>bench_steps</code> samples differed by 1.35%: 3.977 s vs 3.924 s; reference
-  <code>bench_search</code> samples differed by 0.33%: 71.884 s vs 71.651 s). None of the four migrated tutor cards appear
-  in the benchmark decks.</li>
-  <li><strong>Hot-path &amp; allocation impact:</strong> Zero inline bytes added to <code>GameState</code>,
-  <code>TrackedState</code>, <code>Game</code>, <code>EffectFrame</code>, or <code>Effect</code> &mdash;
-  <code>instruction: BTreeSet&lt;ObjectId&gt;</code> lives inside the existing boxed
-  <code>Option&lt;Box&lt;[LibraryExposure; 2]&gt;&gt;</code>. On the common path
-  (<code>library_top_exposure == None</code>), <code>was_revealed_in_library</code>,
-  <code>end_instruction_reveals</code>, interchangeability's <code>ReferenceCensus</code>, and
-  <code>shuffle_library_excluding</code> check a single <code>Option::is_none()</code> with zero heap allocation.
-  Compress commit <code>f985bc82cc</code> restored in-place <code>Vec::shuffle</code> when
-  <code>excluded.is_empty()</code>, so ordinary shuffles allocate zero vectors. Only live instruction reveals box the
-  exposure pair (collapsed back to <code>None</code> when the root frame ends), and
-  <code>put_on_bottom_of_library_in_order</code> allocates two small vectors only during scry/bottom-reorder calls.</li>
+  <li><code>managym/src/flow/scenario.rs</code>, <code>managym/src/python/bindings.rs</code>,
+  <code>managym/tests/scenario_tests.rs</code>, <code>managym/__init__.pyi</code>: comment-only updates replacing the
+  deleted path <code>manabot/verify/competency.py</code> with <code>manabot/env/target_practice.py</code>.</li>
+  <li><code>managym/academy/semantic_boundary.py</code> (&minus;40 lines): deleted unused Python wrapper caught by
+  <code>test_module_hygiene.py</code>; <code>managym/academy/server.py</code>: 1-line comment edit;
+  <code>managym/academy/fixtures/trigger-order-w17*.json</code>: updated provenance <code>"recipe"</code> string to
+  <code>tests.fixtures.trigger_order.configure_root</code>.</li>
+  <li><strong>CI <code>Engine Budget</code> status:</strong> currently <code>IN_PROGRESS</code> in
+  <a href="https://github.com/loopflowstudio/manabot/actions/runs/47523454110/job/145684681243">run 47523454110</a>
+  (deferred to CI completion; compiled engine bytecode is identical to <code>main</code> <code>6819b1f63e</code>, so
+  digests and timings are expected to match within runner noise).</li>
 </ul>
 
 <h2>2. How it works</h2>
 
-<p><strong>One owner, one predicate, one recording verb, one expiry.</strong> Rather than threading a reveal set down
-and back up <code>EffectFrame</code> (the engine's resolving-effect stack frame), instruction reveals live beside
-standing CR 401.6 reveals on <code>LibraryExposure</code> in
-<a href="managym/src/state/knowledge.rs">state/knowledge.rs</a>. Every reorder and shuffle site &mdash; including
-frame-less callers such as replacement shuffles in <a href="managym/src/flow/proposed_event.rs">proposed_event.rs</a>
-&mdash; already reads <code>was_revealed_in_library</code> in
-<a href="managym/src/flow/knowledge.rs">flow/knowledge.rs</a>.</p>
-
-<lf-diff path="managym/src/state/knowledge.rs" lines="11-37">
-  <lf-note line="22"><code>skip_serializing_if = "BTreeSet::is_empty"</code> keeps canonical hashes unchanged when no instruction reveal is active, so <code>MATCH_STATE_HASH_VERSION</code> stays 42.</lf-note>
-</lf-diff>
-
-<lf-diff path="managym/src/flow/knowledge.rs" lines="61-104">
-  <lf-note line="68">One predicate covers both continuous CR 401.6 reveals and CR 701.20a instruction reveals; <code>update_revealed_top</code> still reads only <code>revealed</code>.</lf-note>
-  <lf-note line="94">Collapsing back to <code>None</code> keeps the common hot path allocation-free after resolution.</lf-note>
-</lf-diff>
-
-<lf-diff path="managym/src/flow/knowledge.rs" lines="212-223">
-  <lf-note line="222">Folded into <code>reveal_cards</code> during compress (<code>f985bc82cc</code>) so callers cannot emit a reveal and forget to record library membership.</lf-note>
-</lf-diff>
-
-<p><strong>Root-frame expiry &amp; whole-operation bottom reorder.</strong>
-<a href="managym/src/flow/decision.rs">decision.rs</a> clears <code>instruction</code> at the single point where a
-root frame finishes (<code>FrameCompletion::ends_instruction</code>), while nested payment/decision/event continuations
-leave it live so a shuffle during a nested payment still retires the outer instruction's revealed cards.
-<a href="managym/src/flow/tick.rs">tick.rs</a> asserts at every priority window in debug builds that no instruction
-reveal leaked. Bottom placements and scry share <code>put_on_bottom_of_library_in_order</code>, comparing each placed
-card's rank before and after the whole operation (or retiring unconditionally for multi-card <code>BottomRandom</code>)
-so shifted bystanders stay live and pushed-up placements retire accurately.</p>
-
-<lf-diff path="managym/src/flow/decision.rs" lines="190-215">
-  <lf-note line="192">Root completions clear instruction reveals; nested continuations (payments, selections, events, decisions) keep them live until the outer instruction finishes.</lf-note>
-</lf-diff>
-
-<lf-diff path="managym/src/flow/decision.rs" lines="4833-4876">
-  <lf-note line="4853">Snapshots pre-operation indices across the whole batch before repositioning, fixing the old per-step check that over-retired two-card unchanged reorders and missed cards pushed up by a subsequent placement.</lf-note>
-</lf-diff>
-
-<lf-diff path="managym/src/flow/tick.rs" lines="145-153">
-  <lf-note line="148">Exercised across 200 debug QA games (27,783 decisions) with 0 trips.</lf-note>
-</lf-diff>
-
-<p><strong>Compound CR 701.24b instruction &amp; interchangeability.</strong>
-<a href="managym/state/src/ability.rs">state/src/ability.rs</a> adds <code>Effect::ShuffleAndPlace { what, end }</code>
-(bringing <code>EFFECT_VARIANTS</code> from 105 to 106). <a href="managym/state/src/zone.rs">state/src/zone.rs</a>
-shuffles only the non-excluded library entries while leaving excluded cards at their ranks, so
-<a href="managym/src/flow/resolution.rs">resolution.rs</a> can hand them straight to
-<code>reorder_library_cards</code>, whose before/after rank check naturally retires a moved revealed selection without
-touching an already-on-top selection. <a href="managym/src/flow/interchangeable.rs">interchangeable.rs</a> marks
-<code>seat.instruction</code> objects so revealed library cards never fold with unrevealed copies.</p>
-
-<lf-diff path="managym/state/src/zone.rs" lines="584-607">
-  <lf-note line="595">Fast path added in <code>f985bc82cc</code>: ordinary full shuffles stay in-place with zero extra allocations.</lf-note>
-  <lf-note line="599">Excluded cards stay at their original ranks during the shuffle so the subsequent placement sees whether their rank actually changed.</lf-note>
-</lf-diff>
-
-<lf-diff path="managym/src/flow/zones.rs" lines="265-302">
-  <lf-note line="280">Retires both standing and instruction reveals in the shuffled remainder while keeping excluded cards live for placement.</lf-note>
-</lf-diff>
-
-<lf-diff path="managym/src/flow/resolution.rs" lines="3284-3298">
-  <lf-note line="3295">Runs both halves before <code>run_payment_frame</code> calls <code>refresh_visible_cards()</code>, closing the Melek intermediate-top leak.</lf-note>
-</lf-diff>
-
-<lf-diff path="managym/src/flow/interchangeable.rs" lines="278-287"></lf-diff>
-
-<h3>Contracts, schemas &amp; migrated surfaces</h3>
+<p>One paired deal has five concepts, each with one type and one owner:</p>
 
 <table>
   <thead>
-    <tr><th>Surface</th><th>Change</th><th>Notes</th></tr>
+    <tr><th>Concept</th><th>Type &amp; owner</th><th>Replaces</th></tr>
   </thead>
   <tbody>
-    <tr><td>Migrated tutor cards</td><td><code>por.cruel_tutor</code>, <code>stx.campus_guide</code>, <code>fra.loyal_tutor</code>, <code>hob.old_thrush</code></td><td><code>[ShuffleLibrary, put_in_library(Selected, Top)]</code> &rarr; <code>[Effect::shuffle_and_place(Selected, Top)]</code>; <code>Effect::ShuffleLibrary</code> stays live (no <code>token_renames.rs</code> entry).</td></tr>
-    <tr><td><code>MATCH_STATE_HASH_VERSION</code></td><td>Unchanged (<code>42</code>)</td><td><code>LibraryExposure.instruction</code> uses <code>skip_serializing_if = "BTreeSet::is_empty"</code>; serialized key stays <code>library_top_exposure</code>.</td></tr>
-    <tr><td>Learning tokens &amp; public API</td><td><code>EFFECT_VARIANTS</code>: 105 &rarr; 106; Python API unchanged</td><td><code>Effect::ShuffleAndPlace</code> added to <code>observability.rs</code> witness and <code>ability_description.rs</code>; <code>scripts/public_api.py check</code> passes.</td></tr>
-    <tr><td>Conformance receipts</td><td>New <code>library-reveal-shuffle-boundaries</code> trio</td><td>14 semantic cases (2,810 commands, outcomes unchanged), authored match (174 commands, offers/observations/winner unchanged), parity (1,050 comparisons agree). Earlier receipts stay frozen.</td></tr>
-    <tr><td>Academy opening fixtures</td><td>5 opening fixtures refreshed</td><td>Digests and match IDs updated for the 4 card-definition changes; offer labels unchanged.</td></tr>
-    <tr><td>Docs</td><td><a href="docs/engine.md">docs/engine.md#zones</a>, <a href="managym/README.md">managym/README.md</a>, <a href="managym/cards/AGENTS.md">managym/cards/AGENTS.md</a>, <a href=".lf/qa/engine.md">.lf/qa/engine.md</a></td><td>Documents CR 701.20a/701.20d/701.24b rules, <code>Effect::shuffle_and_place</code>, and reusable QA sweep recipe.</td></tr>
+    <tr><td>A deal's schedule</td><td><code>PairingSpec</code>, <code>Leg</code>, <code>pairing_legs</code> (<code>manabot/eval/pairing.py</code>)</td><td><code>EvaluationKey</code>, <code>EvaluationRequest</code>, <code>CellPlan</code>, untyped <code>PendingLeg.game</code> dict</td></tr>
+    <tr><td>Runner context on a leg</td><td><code>LegContext</code> (<code>manabot/sim/card_evidence.py</code>), written once to <code>record.context["evaluation"]</code></td><td><code>sim/evaluation_records.py</code></td></tr>
+    <tr><td>A leg after replay</td><td><code>SettledLeg</code>, <code>settle_leg</code> (<code>manabot/eval/pairing.py</code>), one in-memory <code>verify_record</code> / <code>walk</code></td><td><code>EvaluationRow</code>, <code>trace.json</code>, <code>statistics.json</code>, <code>read_trace_evidence</code></td></tr>
+    <tr><td>A deal's Etude result</td><td><code>pairing_result</code> (<code>manabot/eval/pairing.py</code>), sole builder of <code>plays</code>, <code>behaviour</code>, card tables, and blobs</td><td><code>benchmark.evaluation_tables</code>, <code>card_evaluation.card_tables</code></td></tr>
+    <tr><td>Who a seat is</td><td>Etude <code>Player</code> (<code>CheckpointPlayer</code> / <code>Code</code>), seat options flat in <code>Player.config</code></td><td><code>PlayerRegistration</code> in <code>Player.config</code>, <code>checkpoint_player_spec</code>, <code>identity_sha256</code></td></tr>
+  </tbody>
+</table>
+
+<p><strong>1. Schedule, role-only seeds, and in-memory settlement.</strong> Every leg gets a deterministic id
+<code>&lt;arena&gt;:&lt;match.key&gt;:&lt;deal&gt;:&lt;leg&gt;</code> and role-only player seed
+(<code>pairing-deal-role-v1</code>). <code>settle_leg</code> runs <code>managym.replay.walk</code> once in memory
+to produce the replay receipt, captured cards, and <code>Play</code> counts, writing to disk only when a leg fails or
+<code>keep_game_logs=True</code>.</p>
+
+<lf-diff path="manabot/eval/pairing.py" lines="90-119">
+  <lf-note line="103">Role-only seeds omit checkpoint bytes and precision, so an opponent plays the same stream against every candidate on a deal and <code>bf16</code>/<code>tf32</code> share <code>float32</code> seeds.</lf-note>
+</lf-diff>
+
+<lf-diff path="manabot/eval/pairing.py" lines="266-314">
+  <lf-note line="279">Single in-memory <code>walk</code> checks state digests and winner, captures cards, and reduces <code>Play</code> counts without writing <code>/dev/shm</code> scratch files.</lf-note>
+  <lf-note line="309">Missing legs raise so Etude marks the match failed and retries on resume without replaying already-delivered deals.</lf-note>
+</lf-diff>
+
+<p><strong>2. Wire format for stored evaluation context.</strong> <code>LegContext</code> is stored once inside
+<code>record.context["evaluation"]</code> before digesting, ignores extra legacy keys on read so historical blobs remain
+valid, and derives <code>terminated</code> / <code>winner</code> from <code>GameRecord.games[0].end</code>.</p>
+
+<lf-diff path="manabot/sim/card_evidence.py" lines="34-109">
+  <lf-note line="43"><code>extra="ignore"</code> keeps pre-change blobs (verified byte-for-byte with <code>tests/eval/data/pairing_evidence_v1.json.gz</code>) readable without carrying dead fields forward.</lf-note>
+  <lf-note line="90">Runner failures and uncommitted actions void the leg even if a terminal step occurred; never silently scored as a loss.</lf-note>
+</lf-diff>
+
+<p><strong>3. Vector runner handoff &amp; local Etude entry points.</strong> <code>eval/vector.py</code> collects
+in-memory <code>GameRecord</code>s from <code>RecordedVectorEnv</code> and settles each finished match on its replay
+pool. <code>head_to_head</code> seats indexed <code>games=1</code> matches under one Etude <code>Environment</code>,
+queries <code>statsdb</code> so reruns skip completed deals while replaying deals with any invalid leg, and serves
+<code>recipes/baseline.py</code> / <code>verify/learning_regression.py</code> directly.</p>
+
+<lf-diff path="manabot/eval/vector.py" lines="327-337">
+  <lf-note line="331">Zero disk I/O on the happy path; only invalid legs or <code>keep_game_logs=True</code> touch <code>retain</code>.</lf-note>
+</lf-diff>
+
+<lf-file path="manabot/eval/head_to_head.py" lines="152-226">
+  <lf-note line="188">Every deal is an indexed <code>games=1</code> match whose leg count comes from <code>deal_spec(match).legs</code>, matching <code>card_evaluation</code> and <code>tla_frontier</code>.</lf-note>
+  <lf-note line="223">A deal counts as delivered only when every leg scored; an invalid leg replays under the same key and <code>matches.newest = 1</code> selects the later delivery.</lf-note>
+</lf-file>
+
+<lf-diff path="manabot/verify/learning_regression.py" lines="484-498">
+  <lf-note line="489">Baseline evaluation no longer owns a custom arena loop, deadline timer, or Etude query layer; retrying in the same directory resumes delivered deals.</lf-note>
+</lf-diff>
+
+<p><strong>4. CI hygiene gate.</strong> <code>tests/infra/test_module_hygiene.py</code> walks production entry points
+(pyproject scripts/entry points, <code>PUBLIC_MODULES</code>, runnable modules, <code>scripts/</code>,
+<code>experiments/</code>, workflows, Academy UI) to block dead test-only modules and untagged deprecation shims.</p>
+
+<lf-file path="tests/infra/test_module_hygiene.py" lines="36-56">
+  <lf-note line="38">Allowlist is itself tested for staleness: once a module gains a production caller or is deleted, CI requires removing its entry.</lf-note>
+</lf-file>
+
+<lf-file path="tests/infra/test_module_hygiene.py" lines="188-230"></lf-file>
+
+<h3>Key contracts &amp; schemas future work builds on</h3>
+
+<table>
+  <thead>
+    <tr><th>Contract</th><th>Specification</th><th>Compatibility</th></tr>
+  </thead>
+  <tbody>
+    <tr><td><code>Leg.game</code> / <code>card_plays.game</code></td><td><code>f"{spec.arena}:{match.key}:{deal}:{leg}"</code></td><td>Replaces <code>cell_id</code>; stored blobs keep their recorded id.</td></tr>
+    <tr><td>Player seed derivation</td><td><code>pairing-deal-role-v1</code> over <code>(arena, content_suite, deal, participant)</code></td><td>New derivation id; historical <code>arena-pair-deal-player-v1</code> games replay from their stored <code>GameRecord</code>.</td></tr>
+    <tr><td><code>GameEvidence</code> v1 blob</td><td>Gzipped canonical JSON (<code>version=1</code>, <code>metric_version="gih-copies-v1"</code>)</td><td>Byte-for-byte compatible with stored pre-change blob <code>tests/eval/data/pairing_evidence_v1.json.gz</code>.</td></tr>
+    <tr><td><code>head-to-head</code> / <code>card-evaluation</code> Etude match</td><td>Indexed <code>Match(players=(candidate, opponent), config=...)</code> with <code>games=1</code></td><td>Keys follow checkpoint bytes + flat <code>Player.config</code>; fresh card tournaments re-key once, then stay stable across revisions.</td></tr>
+    <tr><td>Published API &amp; boundaries</td><td><code>PUBLIC_MODULES</code> and <code>managym/__init__.pyi</code> unchanged; <code>eval/{vector,pairing,agents}</code> and <code>sim/replay</code> Torch-free</td><td>Verified by <code>scripts/public_api.py check</code> and <code>tests/test_package_boundaries.py</code>.</td></tr>
   </tbody>
 </table>
 
 <h2>3. Trade-offs &amp; security</h2>
 
 <ul>
-  <li><strong>Settled &mdash; state-owned reveal set vs <code>EffectFrame</code> ownership.</strong> Kickoff originally
-  proposed storing <code>revealed_in_library</code> on <code>EffectFrame</code> and propagating it down/up child frames.
-  Concept review 1 moved it onto <code>LibraryExposure</code> in <code>GameState</code> so frame-less callers
-  (<code>proposed_event.rs</code> replacement shuffles, <code>shuffle_library</code>) share one predicate with zero
-  <code>EffectFrame</code> size growth.</li>
-  <li><strong>Settled &mdash; explicit <code>Effect::ShuffleAndPlace</code> variant vs queue lookahead.</strong>
-  Authoring an explicit variant follows <code>managym/cards/AGENTS.md</code> and removes fragile queue peeking inside
-  <code>ShuffleLibrary</code>, at the one-time cost of shifting <code>content_digest</code> on four cards (recorded in
-  the new conformance receipt trio and Academy fixtures).</li>
-  <li><strong>Settled (open to confirm as Question 1) &mdash; placed cards only vs shifted bystanders under CR 701.20d.</strong>
-  <code>put_on_bottom_of_library_in_order</code> and <code>put_on_top_of_library</code> retire only revealed cards that
-  the operation itself places whose rank changes; an unplaced revealed card merely shifted by another placement stays
-  live, matching what already happens when a card arrives on top from another zone. Practical cost to widen later: ~10
-  lines in those two helpers if CR 701.20d is read as retiring any revealed card whose index shifts.</li>
-  <li><strong>Settled (open to confirm as Question 2) &mdash; keep field/serialized key name <code>library_top_exposure</code> at hash version 42.</strong>
-  The Rust struct was renamed to <code>LibraryExposure</code>, while the <code>GameState</code> field, accessors, and
-  serialized key kept <code>library_top_exposure</code> to avoid bumping <code>MATCH_STATE_HASH_VERSION</code> from 42
-  to 43 for a pure rename. Practical cost: minor naming lag until the next hash-version bump.</li>
-  <li><strong>Security &amp; privacy.</strong> No authentication, secrets, network I/O, or untrusted external inputs.
-  The change tightens viewer privacy by closing the intermediate-top leak on <em>Melek, Izzet Paragon</em> + top-of-library
-  tutors and adds zero constraints to hidden-world sampling. <code>lf security-review</code> is not needed.</li>
+  <li><strong>Settled &mdash; fresh card tournaments re-key once (questions 10&ndash;12).</strong> Dropping
+  <code>CardConditions.key</code> and <code>PlayerRegistration</code> blobs from <code>CheckpointPlayer.config</code>
+  changes card-evaluation environment/match keys one last time so future resumes across revisions never re-hash
+  participants. Earlier tournaments remain readable and untouched; <code>LegContext</code> drops unused keys
+  (<code>registrations</code>, <code>worker_performance</code>, <code>integrity</code>, <code>cell_id</code>,
+  <code>deal_block</code>) from new blobs while ignoring extra keys when reading old ones.</li>
+  <li><strong>Settled &mdash; <code>head_to_head --precision</code> defaults to <code>float32</code> (question 20).</strong>
+  The earlier doc draft proposed <code>auto</code>, but <code>recommended_eval_precision</code> needs each checkpoint's
+  model config before Etude seats it. Callers can still pass <code>--precision bf16|tf32</code> explicitly.</li>
+  <li><strong>Settled &mdash; <code>head_to_head</code> invalid-deal retry assumes local runs (question 37).</strong>
+  Replaying a previously invalid deal relies on <code>evaluating(env, matches=..., resume=True)</code> with no
+  <code>run=</code> opening a fresh run id so Etude's done-set does not skip the key. Under a launcher that sets
+  <code>ETUDE_RUN</code>, the resumed run would skip it; no guard was added because <code>head_to_head</code> is
+  local-only today.</li>
+  <li><strong>Settled &mdash; kept valid game logs share <code>failures/</code> and <code>ETUDE_OUTPUT_DIR</code>
+  (questions 17&ndash;18, 25; confirm as Question 2).</strong> Both failed legs and <code>keep_game_logs=True</code>
+  records write under <code>&lt;out&gt;/arena/&lt;match.key&gt;/failures/&lt;deal&gt;.&lt;leg&gt;.jsonl</code>, defaulting
+  <code>output_dir</code> to <code>ETUDE_OUTPUT_DIR</code> (old <code>.runs/&lt;arena&gt;</code> fallbacks dropped).</li>
+  <li><strong>Settled &mdash; experiment table alignment (question 24, Pass 2c).</strong> <code>tla_frontier</code> and
+  <code>mana_taps</code> reports now score Etude's <code>plays</code> table directly (earlier frozen runs keep their
+  commits); <code>elemental_play</code> keeps deriving its <code>games</code> table from <code>plays</code> via
+  <code>PairingSpec.leg_indices</code> so retained Elemental tournaments stay readable without re-keying.</li>
+  <li><strong>Settled &mdash; live modules kept rather than churned (questions 1, 26, 32&ndash;33).</strong>
+  <code>manabot/verify/text_observation.py</code> (5 production modules + 81 tests),
+  <code>manabot/semantic/decision_contract.py</code> (~40 revision-checked call sites),
+  <code>BoundSemanticPack</code> (manifest-validated catalog binding), and <code>manabot/sim/frames.py</code>
+  (Academy Command-envelope import, Question 1) stay in place. <code>manabot.sim.replay</code>'s CLI is replaced by
+  <code>python -m managym.replay</code>.</li>
+  <li><strong>Security.</strong> No authentication, secrets, outbound network calls, or untrusted input surfaces are
+  introduced. <code>card_query.audit(replay=True)</code> continues to fail closed on any corrupt blob, digest mismatch,
+  or replay divergence. <code>lf security-review</code> is not needed.</li>
 </ul>
 
 <h2>4. Outside findings &amp; open questions</h2>
 
-<p>Concept review 2's three inline items (folding <code>reveal_in_library</code> into <code>reveal_cards</code>,
-replacing <code>[1..]</code> slicing in <code>ability_description.rs</code> with <code>replacen</code>, and adding the
-empty-exclusion fast path in <code>ZoneManager::shuffle_library_excluding</code>) were already fixed in compress commit
-<code>f985bc82cc</code>. None of the remaining five notes below clears the bar to file a standalone Task:</p>
+<p>Concept review's three inline targets (indexed <code>head_to_head</code> matches, replaying invalid deals, deleting
+<code>batch_play.play_batch</code>) were built in <code>22b95310ff</code>, <code>leg_directory</code>'s unused
+<code>spec</code> parameter was dropped in <code>765b13b79a</code>, and QA's two real bugs (mirror-leg checkpoint
+admission and seat-name CLI validation) were fixed in <code>9a90e278e7</code>. Nothing left below blocks delivery:</p>
 
-<lf-component name="decision" id="f1" title="1. Rename library_top_exposure field, accessors, and serialized key on next hash bump" recommendation="Drop">
-  <p><code>LibraryTopExposure</code> was renamed to <code>LibraryExposure</code>, but the <code>GameState</code> field,
-  <code>TrackedState</code> accessors, and <code>CanonicalMatchState</code> serialized key keep
-  <code>library_top_exposure</code> so <code>MATCH_STATE_HASH_VERSION</code> stays 42. Piggyback this mechanical rename
-  on the next change that bumps the hash version rather than bumping the version for a rename alone.</p>
-  <button data-lf='{"kind":"task.create","title":"Rename library_top_exposure to library_exposure on next hash version bump","wave":"engine"}'>File Task in engine</button>
+<lf-component name="decision" id="f1" title="1. Command-trace loop and TrainingBots.verify_arena (~450 lines)" recommendation="File Task">
+  <p><code>replay_environment</code> refuses any Command trace whose card digest differs from the running build, so
+  <code>replay_games</code> verifies in practice only same-revision traces written by <code>record_actions</code>
+  (<code>scripts/release/academy_replay_smoke.py</code> and tests). That loop keeps <code>record_actions</code>,
+  <code>write_trace</code>, <code>read_trace</code>, <code>_replay_game</code>, <code>manabot/sim/frames.py</code>
+  (180 lines), and <code>TrainingBots.verify_arena</code> alive. Dropping Academy's Command-envelope import and removing
+  <code>verify_arena</code> from the <code>managym.bots</code> extension protocol deletes ~450 lines, but changes an
+  engine-side protocol and causes historical Command-trace card blobs to fail <code>audit(replay=True)</code> by name
+  instead of by digest. Not filed automatically because it awaits your choice in Question 1.</p>
+  <button data-lf='{"kind":"task.create","title":"Retire Command-envelope import and TrainingBots.verify_arena in favor of GameRecord","wave":"infra"}'>File Task in infra</button>
 </lf-component>
 
-<lf-component name="decision" id="f2" title="2. FrameCompletion::Continue treated as a root completion" recommendation="Drop">
-  <p><em>Speculative note.</em> <code>FrameCompletion::ends_instruction</code> clears instruction reveals on
-  <code>Continue</code>. Every <code>Continue</code> frame in the engine today runs outside a resolving spell or ability
-  (turn-based draws, saga counters, extra-turn setup, countered spells, forked previews). No card reaches a nested
-  <code>Continue</code>; if future work ever nests one, it would retire an outer instruction reveal early rather than
-  crash.</p>
+<lf-component name="decision" id="f2" title="2. PlayerRegistration off the play path and sim.guidance on TEST_ONLY" recommendation="Drop">
+  <p><code>PlayerRegistration</code> is completely off the evaluation play path, remaining only for
+  <code>manabot/sim/players.py</code>, <code>manabot/sim/guidance.py</code> (allowlisted in <code>TEST_ONLY</code> in
+  <code>tests/infra/test_module_hygiene.py</code>), and <code>scripts/release/smoke.py</code>. Safe to leave until
+  search-player construction or release smoke changes; file only if you want to finish retiring
+  <code>PlayerRegistration</code> now.</p>
+  <button data-lf='{"kind":"task.create","title":"Retire PlayerRegistration from search players and release smoke, and remove sim.guidance from TEST_ONLY","wave":"infra"}'>File Task in infra</button>
 </lf-component>
 
-<lf-component name="decision" id="f3" title="3. Effect::ShuffleAndPlace carries an end field only exercised with LibraryEnd::Top" recommendation="Drop">
-  <p>All four migrated cards place on <code>LibraryEnd::Top</code>. The <code>end</code> field passes straight through
-  to <code>reorder_library_cards</code> with zero extra branches or runtime cost, so keeping it general costs nothing.</p>
+<lf-component name="decision" id="f3" title="3. settle_leg validates the same GameRecord five times" recommendation="Drop">
+  <p><code>GameTrace.context</code> and <code>.sha256</code> re-validate the JSON payload during settlement. Measured on a
+  517-action scripted game on the M4 Max: verifying replay takes 729 ms, binding and encoding takes 20 ms (&lt;2% of a
+  leg). Not worth adding mutable cache state to a wire model.</p>
 </lf-component>
 
-<lf-component name="decision" id="f4" title="4. Ability text phrasing repeats the selector" recommendation="Drop">
-  <p><code>ability_description.rs</code> formats <code>ShuffleAndPlace</code> as <em>&ldquo;Shuffle your library except
-  the selected cards, then put the selected cards on top of its owner's library&rdquo;</em> (inheriting <em>&ldquo;its
-  owner's library&rdquo;</em> from the existing shared <code>library_placement</code> helper). QA verified the wording
-  reads accurately in both decision context and opponent observations.</p>
+<lf-component name="decision" id="f4" title="4. Minor naming and CLI rough edges from QA" recommendation="Drop">
+  <ul>
+    <li><code>leg_directory</code> names <code>failures/</code> for a folder that also stores
+    <code>keep_game_logs=True</code> passing games (confirm as Question 2).</li>
+    <li><code>cards data --json</code> still names the seat filter <code>selection.on_play</code> (matching
+    <code>CardSelection.on_play</code>), while the CLI flag and HTML page say <code>--seat</code> / <code>Seat</code>.</li>
+    <li><code>cards verify --games 5</code> and other spec validation errors print a traceback ending in a clear
+    <code>ValueError</code>; resumed <code>cards evaluate</code> prints <code>"played": 0, "skipped": 0</code> (Etude's
+    skip counter).</li>
+    <li><code>card_evaluation.py</code> imports the shared seat-string parser <code>seat</code> from
+    <code>head_to_head.py</code>'s CLI section.</li>
+  </ul>
 </lf-component>
 
-<lf-component name="decision" id="f5" title="5. Reference engine Phase was not consulted" recommendation="Drop">
-  <p>Concept review 2 checked XMage (<code>SearchLibraryPutOnLibraryEffect</code>) and Forge
-  (<code>ChangeZone</code> with <code>LibraryPosition$ 0</code>): both model the tutor as one effect without tracking
-  exact revealed library object identities. managym's shuffle exclusion follows directly from its own CR 701.20d
-  identity contract, so consulting Phase would not change the design.</p>
+<lf-component name="decision" id="f5" title="5. Pre-existing check_loopflow_workflows.py failure on academy graph" recommendation="Drop">
+  <p><code>scripts/check_loopflow_workflows.py</code> fails on step labels in the unrelated <code>academy</code> graph;
+  this PR touches no Loopflow graph.</p>
 </lf-component>
 
 <h3>Open questions (for confirmation before merge)</h3>
 
-<div data-choice="q1" data-label="Q1: CR 701.20d retirement scope">
-  <p><strong>1. Should CR 701.20d retire only the revealed cards an operation places, or also shifted bystanders?</strong>
-  Practical effect: keeping <code>1a</code> matches how cards arriving on top from another zone already behave;
-  choosing <code>1b</code> widens <code>put_on_bottom_of_library_in_order</code> and <code>put_on_top_of_library</code>
-  to compare every revealed library card's index from top before and after placement.</p>
-  <button data-value="1a">1a — Keep placed-cards-only retirement (shipped default)</button>
-  <button data-value="1b">1b — Widen to retire any revealed library card whose index shifts</button>
+<div data-choice="q1" data-label="Q1: Command-envelope import">
+  <p><strong>1. Should Academy keep importing pre-<code>GameRecord</code> Command envelopes, or retire them in a follow-up Task?</strong>
+  Practical effect: <code>1a</code> keeps the <code>managym.bots</code> <code>verify_arena</code> protocol and ~450 lines
+  of Command-trace replay untouched; <code>1b</code> files a follow-up Task in <code>infra</code> to delete
+  <code>sim/frames.py</code> + <code>verify_arena</code> so Academy imports only <code>GameRecord</code>, with historical
+  Command-trace card blobs failing <code>audit(replay=True)</code> by name.</p>
+  <button data-value="1a">1a &mdash; Keep Command-envelope import as built</button>
+  <button data-value="1b">1b &mdash; Retire Command-envelope import and verify_arena in a follow-up Task</button>
 </div>
 
-<div data-choice="q2" data-label="Q2: library_top_exposure field name &amp; hash version">
-  <p><strong>2. Keep <code>library_top_exposure</code> at <code>MATCH_STATE_HASH_VERSION = 42</code>, or rename it now?</strong>
-  Practical effect: <code>2a</code> avoids a hash-version migration across replays for a field rename; <code>2b</code>
-  aligns the field/serialized key with <code>LibraryExposure</code> at the cost of bumping the hash version to 43.</p>
-  <button data-value="2a">2a — Keep library_top_exposure and hash version 42 until next hash bump (shipped default)</button>
-  <button data-value="2b">2b — Rename field/key to library_exposure and bump hash version to 43</button>
+<div data-choice="q2" data-label="Q2: Directory for keep_game_logs=True">
+  <p><strong>2. Keep <code>failures/</code> for both failed legs and <code>keep_game_logs=True</code> records, or split kept valid logs into <code>games/</code>?</strong>
+  Practical effect: <code>2a</code> keeps one directory (<code>&lt;out&gt;/arena/&lt;match.key&gt;/failures/</code>)
+  matching <code>docs/evaluation.md</code>; <code>2b</code> is a one-line split in <code>pairing.leg_directory</code>
+  plus a doc update so passing game logs do not sit under <code>failures/</code>.</p>
+  <button data-value="2a">2a &mdash; Keep single failures/ directory (shipped default)</button>
+  <button data-value="2b">2b &mdash; Split kept valid logs into games/</button>
 </div>
