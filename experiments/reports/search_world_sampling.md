@@ -97,7 +97,7 @@ Screen run `search_world_sampling/evals-57f6693e4b51` played every block; all 64
 | Refreshed interior order (2) | Frozen tree (4) | 8–0–8 | 0.500 | 0.312–0.688 | 0.96 |
 | One-pass weights (16) | Flat (16) | 10–0–6 | 0.625 | 0.375–0.875 | 0.88 |
 
-One-pass weights missed ±10% on played decisions: they searched 2.5% fewer of their decisions (skip rate 0.571 against 0.503), while their searched-decision mean was 1.02 times the incumbent's. Strata and one-pass weights tie on score, and strata precedes it in the comparison table, so strata is the finalist. The shared-order prediction reads as the complement of independent's score, 0.438, below the predicted 0.5 but with an interval of 0.125–0.750.
+One-pass weights missed ±10% on played decisions: they searched 43% of their decisions against the incumbent's 50%, while their searched-decision mean was 1.02 times the incumbent's. Strata and one-pass weights tie on score, and strata precedes it in the comparison table, so strata is the finalist. The shared-order prediction reads as the complement of independent's score, 0.438, below the predicted 0.5 but with an interval of 0.125–0.750.
 
 The checkpoint is the raw update 1000 of `tla_trophies_floor/tau-x2@40902`. The four calibration deals resolve to seeds 41100–41103. On the integrated revision, a one-world CPU check at the opening decision of deal 200 returned a finite action-value gap for each of the six modes. This exercised the worker's search entry point without scoring a game.
 
