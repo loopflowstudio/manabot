@@ -1,37 +1,80 @@
-# MTG-732: Plan TLA checkpoint comparisons once for scheduling and reporting
+# MTG-763: Recreate prepared insets when permanents phase in
 
-One pure `plan_comparisons` selects the playable pairs and endpoint rows from the declared training job, admitted learner lines, saved checkpoints, preset and cohort. The scheduler projects its comparisons into Etude jobs. The readout projects its endpoint rows directly into match keys and reads the latest deliveries in one query. `read_endpoint_deals(..., run=...)` remains the separate query for reproducing a named sealed run.
+## Outcome & demo
+
+When a prepared permanent phases out, its associated exiled spell copy ceases to exist immediately while the permanent retains its prepared designation (CR 723.3c, CR 702.26d). When that permanent phases back in, its current controller creates a fresh copy of its current copiable prepare spell in exile, linked to that exact permanent appearance (CR 723.3c).
+
+Concrete headless acceptance check (currently failing with `(1, ["Craft with Pride"]) != (0, ["Twofold Intent"])`):
+
+```bash
+CARGO_BUILD_JOBS=2 cargo nextest run --manifest-path managym/Cargo.toml --ignore-default-filter -p managym-cards --test sos prepared_designation_remakes_the_current_inset_when_phasing_in --test-threads 2
+```
+
+## Source of truth & affected surfaces
+
+- **Canonical designation:** `Modification::Prepared` on `managym_state::effect::Modification` recorded as an `EffectDuration::Indefinite` `ContinuousEffect` targeting `Affected::Object(source)` (same pattern as `Modification::PhasedOut`, `Modification::Saddled`, and `Modification::ModeChosen`).
+  - Absent record means the permanent is unprepared.
+  - Leaving the battlefield calls `Game::end_effects_on(departing_object)` automatically, clearing the designation; `retire_permanent` invalidates the appearance so stale `ObjectId`s never match.
+  - Phasing out adds `Modification::PhasedOut` without touching `Modification::Prepared`.
+- **Associated exiled copy:** a `ZoneType::Exile` `ObjectKind::SpellCopy` with a `PlayGrant { keyword: Some(PlayKeyword::Prepared), source: Some(source), until: PlayDuration::WhileSourceOnBattlefield, .. }`.
+  - Present while the prepared permanent is phased in and had an `InsetSpell::Prepared` when it became prepared or phased in.
+  - Absent while phased out, after the copy is cast, after `Effect::Unprepare`, or if the permanent phased in while copying a card with no prepare spell.
+
+### Consumers & transitions
+
+1. **State & vocabulary (`managym/state/src/effect.rs`, `managym/src/flow/mana/profile.rs`, `managym/src/agent/observation.rs`, `managym/src/agent/ability_description.rs`, `managym/src/agent/record_vocabulary.rs`):**
+   - Add unit variant `Modification::Prepared` and pass-through in `Modification::map_amount`.
+   - Append `"Prepared"` to `MODIFICATION_NAMES` (51 -> 52) and map `Modification::Prepared => "Prepared"` in `ContinuousEffectData::of_modification`. `register_runtime_tokens` automatically registers `TokenKind::Variant("Modification::Prepared")` into `runtime_tokens()`, `record_vocabulary()`, `PROGRAM_VOCABULARY`, v11 `effects`/`effect_members`, and Scene (`scene/mod.rs` projects all `game.state.effects` automatically).
+   - Add `Modification::Prepared` to `ability_description.rs`, `mana/profile.rs`, and the `omit` list of `witnesses!(out, Modification<EffectValue>; ...)` in `record_vocabulary.rs`.
+   - Update `managym/cards/tests/cards/observability.rs` (`modification_seen` and `modification_witnesses`).
+
+2. **Preparation lifecycle (`managym/src/flow/zones.rs`):**
+   - `Game::is_prepared(&self, source: ObjectId) -> bool`: true iff `self.lookup_current_permanent(source).is_ok()` and `self.state.effects.on(source).any(|e| e.modification == Modification::Prepared)`.
+   - `Game::create_prepared_copy(&mut self, source: ObjectId) -> bool`: reads `self.copiable_object(source)` (layer-1 copy values included, preserving CR 723.3c / Croaking Counterpart behavior), returns `false` if no `InsetSpell::Prepared`, otherwise creates the exiled `SpellCopy` under the permanent's current `controller`, records `capture_object_move`, and grants the `PlayKeyword::Prepared` `PlayGrant` bound to exact `source`.
+   - `Game::remove_prepared_copy(&mut self, source: ObjectId)`: removes any live `prepared_copy(source)` from exile with `capture_object_move` and drops `PlayKeyword::Prepared` grants for `source`, keeping `Modification::Prepared`.
+   - `Game::prepare_inset(&mut self, source: ObjectId)`: requires live, non-phased-out permanent, `!self.is_prepared(source)`, and `InsetSpell::Prepared` on `self.copiable_object(source)`. Records `Modification::Prepared` (`Indefinite`, `source: None`) via `apply_continuous`, then calls `create_prepared_copy(source)`.
+   - `Game::unprepare_inset(&mut self, source: ObjectId)`: ends `Modification::Prepared` on `source` via `end_effects` and calls `remove_prepared_copy(source)`.
+   - `Game::recreate_prepared_inset(&mut self, source: ObjectId)`: if `self.is_prepared(source)` and `self.prepared_copy(source).is_none()` and the permanent is live and `!self.is_phased_out(id)`, calls `create_prepared_copy(source)`.
+   - `Game::push_spell_to_stack`: read `let prepared_source = self.preparation_source(object);` before moving `object` from Exile to Stack; after `move_object_with_entry`, if `Some(source)`, call `self.unprepare_inset(source)` (CR 723.3b: casting the copy unprepares its permanent immediately, including when the spell is later countered; rollback restores `state.effects` if casting is aborted before commit).
+
+3. **Phasing out & phasing in (`managym/src/flow/effects.rs`):**
+   - In `record_continuous` (`for object in phased_out`): call `self.remove_prepared_copy(object)` beside `self.remove_permanent_from_combat(id)` so the exiled copy ceases to exist immediately on both direct and indirect (attachment) phase-out.
+   - In `end_effects`: when `self.state.effects.any_phased_out()` and any ended record has `Modification::PhasedOut` on `Affected::Object(object)`, collect those `object`s before `retain`, then after `retain` refresh control (`self.refresh_control()`) and call `self.recreate_prepared_inset(object)` for each phased-in object. This unifies untap `phase_in` (CR 702.26a) with any duration-bounded `PhasedOut` expiry (`EndOfTurn`, `UntilYourNextTurn`, `WhileSourceOnBattlefield`), always running after control refresh so the recreated copy belongs to the permanent's current controller.
+
+4. **Permission, SBA & condition checks (`managym/src/flow/cast_permission.rs`, `managym/src/flow/statics.rs`):**
+   - In `Game::grant_player`: for a `PlayKeyword::Prepared` grant (`PlayDuration::WhileSourceOnBattlefield`), return `None` if `self.is_phased_out(id)` or `!self.is_prepared(source)`. This also gates `preparation_source` (which reads `play_grants_on`) and SBA cleanup (`sba.rs:365`), ensuring a phased-out or unprepared permanent can never expose or sustain an exiled prepared copy.
+   - In `statics.rs` (`Condition::SourceUnprepared`): read `!self.is_prepared(p.object)` instead of `self.prepared_copy(p.object).is_none()`.
+
+## Boundaries & security
+
+- **Public API & checkpoints:** zero changes to `managym/__init__.pyi`, `tests/public_api.json`, v11 tensor column layouts, `FactKind`, `ObjectNode`, or `size_of::<Permanent>()` (`<= 168`). `Modification::Prepared` uses the open-ended shared-effect vocabulary (`runtime_tokens()`).
+- **Performance & digests:** `bench_search`, `bench_steps`, and Academy fixtures contain no prepared permanents, so their digests and hot loops are untouched. `layer(&Modification::Prepared)` is `None`, and `end_effects` only inspects `PhasedOut` when `self.state.effects.any_phased_out()` is true.
+- **Security:** pure deterministic local rules state; no auth, secrets, outbound data, or untrusted input. `lf security-review` is not needed.
+
+## What goes
+
+- Remove `#[ignore = "MTG-763: phasing leaves the original prepared copy in exile"]` on `prepared_designation_remakes_the_current_inset_when_phasing_in` in `managym/cards/tests/cards/sos.rs`.
+- Remove the assumption that "is prepared" equals `prepared_copy(source).is_some()` in `prepare_inset`, `unprepare_inset`, `Condition::SourceUnprepared`, and `grant_player`.
+- **Exclusions:** MTG-764 (`copying_a_prepare_spell_preserves_its_rules_identity` in `managym/cards/tests/cards/sos.rs`) stays ignored under its own Task.
 
 ## Passes
 
-1. Built both projections in `96cc0c2463`, removing the mode-specific roster, duplicate endpoint picker and Etude reverse join. `tla_control.py` shrank from 743 to 716 lines.
-2. Added contract coverage in `96cc0c2463` for frozen short and full-grid cohorts, opposite roster and line orders, first claim, all three boundaries and mixed-role rejection.
-3. Compressed the scheduler to build jobs directly from the plan and its existing declaration arguments. One index of saves by update serves both progress and endpoint selection. Endpoint rows use their planned deal counts to partition deliveries.
+### Pass 1: Separate prepared designation from exiled copy and hook phasing
 
-## Review targets
+Implement the full change coherently in one pass:
 
-- A playable `Comparison` has a candidate, opponent and whole deal range. It has no endpoint flag or nullable fields. An `Endpoint` is a declared seed/control row that points to that same comparison or records why it is missing. Compare the final candidate save, last shared update and comparable active-time boundary separately.
-- The heuristic choice stays symbolic until the Etude job projection because `trophy_heuristic` hashes source files. That projection alone splits heuristic and equal-time top-ups. Off-grid final saves keep the heuristic top-up only. The two projections do not need to agree on row ordering. Jobs hold checkpoints in `state.lines` order and endpoints follow `training.seeds`.
-- Full ordered `EvalJob` equality against the pass base was verified for 13 offline states and 268 jobs, including both presets, three cohorts, running/finished candidates in reversed seed order and an off-grid final save. This covers budget caps, labels, tags, checkpoint order and game quotas. Equal-time keeps first claim on shared matches.
-- Endpoint matches equal the jobs' resolved matches by key and contents. The endpoint view orders its deals by deal index, and keeps the supplying run and four-leg score rule. `endpoint_results` does not build jobs, import `assemble` or accept a run name.
-- Public API, scoring environment identity, report declarations, evidence schemas and user docs are unchanged. Implementation and parity checks ran offline. QA later ran a one-update trial smoke with no campaign or rentals.
-
-## Verification
-
-- Pass start was `1bf486baab3308139a3095cc8ea01b8a97184c2a`.
-- `uv run --no-sync python scripts/public_api.py check`, changed-file Ruff check and format check, and `git diff --check` passed.
-- Scoped TLA acceptance passed 143 tests in 42.29 s. This covered `test_tla_control.py`, `test_tla_endpoints.py`, `test_tla_report.py`, `test_tla_trophy_deals.py`, `test_tla_scene_throughput.py`, `test_teacher_actor_rows.py`, `test_tla_trophy_cohort.py`, `test_package_boundaries.py` and `test_module_hygiene.py`.
-- `uv run --no-sync python scripts/verify_plan.py run --base 1bf486baab3308139a3095cc8ea01b8a97184c2a` passed 285 tests. Final receipt at `.cache/verify-plan.json` records 22.856 s after a cold run at 71.016 s. The checkout was missing Maturin, so the locked 1.14.1 wheel was installed from the local uv cache before running the verifier.
-- Concept review at `2a5bb0d6a7` reproduced the job parity independently: the `1bf486baab` module loaded beside HEAD gave equal ordered `EvalJob` lists for 36 fixture states and 385 jobs. All review targets hold.
-- After compression, the two focused scheduler and endpoint test modules passed all 50 tests in 11.69 s.
-- After `lf sync --manual` onto `89052b7c38`, the scoped TLA acceptance passed all 143 tests in 41.85 s. Ruff and the public API snapshot check passed.
-- Full CI is deferred to the PR.
-
-## Deferred findings
-
-Notes for `ship-review`. None blocks the outcome.
-
-- An off-grid final save's heuristic `Comparison` records `range(DEALS, ENDPOINT_DEALS)`, a tournament slice, where every other comparison records the pair's whole deal set. No preset in use ends off its grid. Recording the whole set would change that preset's schedule.
-- `Endpoint.comparison` and `Endpoint.missing` are both optional and exactly one is set. `EndpointResult` has the same shape and is read by experiments and `docs/experiments.md`, so a union belongs with a reshaping of that record (about 20 lines plus its readers).
-- `ComparisonPlan.games` is Etude's per-slot quota and only `control_evaluations` reads it. It stays in the plan because it comes from the same admitted lines and scope check.
-- `TimeComparison.endpoint` remains inside `time_comparisons`, where it means only the save nearest the time overlap.
+1. Add `Modification::Prepared` across `managym/state/src/effect.rs`, `managym/src/flow/mana/profile.rs`, `managym/src/agent/observation.rs`, `managym/src/agent/ability_description.rs`, `managym/src/agent/record_vocabulary.rs`, and `managym/cards/tests/cards/observability.rs`.
+2. Split `prepare_inset` / `unprepare_inset` / `create_prepared_copy` / `remove_prepared_copy` / `recreate_prepared_inset` / `is_prepared` in `managym/src/flow/zones.rs`, unprepare on cast in `push_spell_to_stack`, update `Condition::SourceUnprepared` in `managym/src/flow/statics.rs`, and gate `PlayKeyword::Prepared` in `managym/src/flow/cast_permission.rs`.
+3. Hook phase-out (`record_continuous`) and phase-in (`end_effects` / `phase_in`) in `managym/src/flow/effects.rs`.
+4. Un-ignore `prepared_designation_remakes_the_current_inset_when_phasing_in` in `managym/cards/tests/cards/sos.rs` and add directed regression tests covering:
+   - Casting the recreated `Twofold Intent` works and unprepares the permanent so a second phase cycle creates nothing.
+   - A permanent unprepared before phasing out (via `Effect::Unprepare` or via casting + countering its copy) creates nothing on phase-in.
+   - A prepared permanent copying a card without a prepare spell (e.g., `Gray Ogre`) creates nothing while that copy holds, and recreates its printed inset if an `EndOfTurn` copy expires before phase-in.
+   - Two prepared permanents phasing out and back in together (via `Teferi's Protection`) recreate independent copies with exact source identity.
+   - A prepared permanent that changes controller recreates its inset under its current controller on phase-in.
+   - Observation, v11 encoding, and Scene projection distinguish a phased-out prepared permanent from a phased-out unprepared permanent and pass `missing_program_tokens`.
+5. Validate:
+   - `cargo fmt --manifest-path managym/Cargo.toml --all -- --check`
+   - `CARGO_BUILD_JOBS=2 cargo nextest run --manifest-path managym/Cargo.toml --ignore-default-filter -p managym-cards --test sos --test observability --test-threads 2`
+   - `CARGO_BUILD_JOBS=2 cargo nextest run --manifest-path managym/Cargo.toml --ignore-default-filter -p managym-engine --lib prepared --test-threads 2`
+   - `uv run --no-sync python scripts/verify_plan.py run` (which covers focused Rust checks, dev extension rebuild, and Python effect-vocabulary/admission/snapshot tests).

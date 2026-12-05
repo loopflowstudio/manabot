@@ -1,30 +1,22 @@
-# MTG-732 decisions and assumptions
+# MTG-763 decisions and assumptions
 
-Headless kickoff choices (reversible, recorded for ship-review):
+Headless kickoff choices (reversible):
 
-1. **Keep `plan_comparisons` pure (no filesystem/git/DuckDB I/O).**
-   - `trophy_environment(corpus_input().sha256)` takes ~60 ms and hashes tracked source files. The scheduler resolves it only for a nonempty comparison plan. Endpoint results carry the environment even when every row is missing.
-   - Alternative passed over: embedding `Environment` inside `ComparisonPlan`.
+1. **Store the prepared designation as `Modification::Prepared` (`EffectDuration::Indefinite`) in `GameState.effects`.**
+   - Matches `Modification::PhasedOut`, `Modification::Saddled`, and `Modification::ModeChosen`.
+   - Automatically makes a phased-out prepared permanent observable in `Observation` (`PermanentData.effects` / `Observation.effects`), v11 shared effects (`MODIFICATION_NAMES` + `runtime_tokens()`), LLM descriptions, and Scene (`scene/mod.rs`), prevents `interchangeable.rs` from collapsing phased-out prepared/unprepared permanents, clears automatically in `end_effects_on` on battlefield departure, and requires zero changes to `Permanent` footprint (`<= 168` bytes), `managym/__init__.pyi`, `tests/public_api.json`, v11 columns, or Scene `ObjectNode`.
+   - Alternatives passed over:
+     - `Permanent.prepared: bool`: would require either breaking v11 permanent columns / `FactKind` category size + published `managym.Permanent` API or leaving phased-out prepared designations unobservable in policy input and Scene.
+     - Side table on `CastPermissions`: would leave phased-out prepared designations unobservable and duplicate departure cleanup and interchangeability logic.
 
-2. **A `Comparison` records its whole deal set. The scheduler cuts it into tournaments.**
-   - An `equal-time` endpoint is one `(candidate, pin, range(ENDPOINT_DEALS))` comparison, used directly by `endpoint_results`. Etude's projection cuts it at `DEALS` into the running base tournament and the `-endpoint` top-up so finished runs extend running tournaments without redefining them (`test_terminal_time_pairs_extend_the_running_tournaments`). The heuristic last save follows the same rule: one comparison on `range(ENDPOINT_DEALS)`, cut by the projection.
-   - The preset's final save joins the base heuristic tournament only when it is on the progress grid. On an off-grid final save the plan records just the top-up range, preserving the old schedule without assuming every preset is on-grid. Verified exact job equality for an off-grid fixture.
-   - Alternative passed over: recording tournament slices (two entries per endpoint) and merging them back in `endpoint_results`.
+2. **Remove the exiled prepared copy immediately on phase-out in `record_continuous`, backed by `grant_player` / SBA.**
+   - Matches `unprepare_inset` (immediate removal) and `remove_permanent_from_combat` in `record_continuous`, so immediate post-phase-out inspection sees zero exiled copies without waiting for a priority round while SBA (`sba.rs:365`) independently enforces the same invariant via `preparation_source`.
+   - Alternative passed over: SBA-only cleanup, which would leave the copy in exile until the next SBA check and leave stale grants across phase-out.
 
-3. **Build `EndpointResult` `Match` objects directly via `Match(players=(checkpoint_player(candidate.ref), opponent), config=as_config(held_out_deal(index)), index=0)` in natural deal order (`0..ENDPOINT_DEALS - 1`).**
-   - Probed against `etude.eval.records.Seating.matches` and `assemble([job.recorded()]).resolve(state.lines, experiment=state.experiment)[0].schedule()`: every `Match` is field-for-field identical with the exact same `Match.key`, without `assemble()`'s lexicographic seating-name shuffle (`deal-1, deal-10, deal-100, ...`) or checkpoint-key reverse join.
-   - `EndpointResult.deals` therefore changes order from seating-name order to deal order. Position 0 is deal 1 in both orders; position 1 becomes deal 2 (was deal 10). `test_endpoint_readout_counts_complete_deals_after_same_target_continuation` reads `deals[1]` and must still pass unedited or have its index justified. No experiment reads positions.
-   - Alternative passed over: retaining `assemble().resolve()` inside `endpoint_results`.
+3. **Handle prepared inset recreation in `end_effects` whenever any `Modification::PhasedOut` record ends on a live permanent, after `refresh_control()`.**
+   - Unifies `phase_in` (CR 702.26a) with any duration-bounded `PhasedOut` expiry (`EndOfTurn` in tests, or future source-bound phasing effects) behind one path and guarantees the recreated copy uses the permanent's current controller.
+   - Alternative passed over: hooking only `Game::phase_in`, which would miss non-`Indefinite` `PhasedOut` expiry.
 
-4. **`endpoint_results` stays latest-only; no `run` parameter.** (Concept review reversed the kickoff choice.)
-   - One endpoint's deals come from several tournament runs: the base tournament, its `-endpoint` top-up, a shared `equal-updates` tournament holding the first claim, or a local replay (`test_endpoint_readout_uses_deliveries_from_each_target_and_tournament`). A single run name would report most of an endpoint as undelivered.
-   - Sealed reproduction stays where it works: assemble the stored `TournamentRun` and call `read_endpoint_deals(..., run=<name>)`, as `experiments/tla_scene_throughput.py` does.
-
-5. **Scheduled comparisons and endpoint rows are two types in two orders.** (Concept review.)
-   - `Comparison` is always playable; `Endpoint` is the per-(seed, control) row that names one or gives `missing`. Comparisons follow `state.lines` (the held-checkpoint order `EvalJob` equality includes); endpoints follow `training.seeds`.
-   - Alternative passed over: one `PlannedComparison` with nullable `candidate`/`opponent`, an `endpoint` flag meaning three different things across families, and a `deals=range(0)` placeholder for missing rows.
-
-6. **Resolve the heuristic's recorded provenance only when projecting Etude jobs.**
-   - The plan originally called for a `Code` opponent, but `trophy_heuristic` calls Etude's source versioning, which hashes files and reads git. Use the literal `"heuristic"` for that single opponent in the pure plan. The scheduler materializes the existing `Code`; endpoints only point to comparisons with frozen checkpoint players.
-
-7. **Use the scheduler's declaration arguments to name tournaments.** Cohorts are registered under their version. Both scheduler and report can use the declared version, preset and training name directly.
+4. **Phasing in while copying an object with no prepare spell creates no copy and leaves the prepared designation intact (CR 723.3).**
+   - CR 723.3 removes the prepared designation only on casting the associated copy, `Effect::Unprepare`, or leaving the battlefield. If the permanent has no `InsetSpell::Prepared` at phase-in, `create_prepared_copy` simply does nothing.
+   - Alternative passed over: clearing `Modification::Prepared` when phasing in without an inset.
