@@ -3,7 +3,7 @@
 <head>
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
-<title>MTG-227 ship review: Clear deathtouch damage history at the state-based check (CR 704.5h)</title>
+<title>MTG-228 ship review: Pin earthbend returns to the land they were watching (CR 400.7e, 603.6, 603.7c)</title>
 <style>
 /* Default review page theme tokens (light and dark).
  * Override per repository in `.lf/theme.css` (CSS custom properties only). */
@@ -848,289 +848,421 @@ button.lf-btn-quiet[aria-pressed="true"] {
 </head>
 <body>
 <main class="lf-page">
-<h1>MTG-227 ship review: Clear deathtouch damage history at the state-based check (CR 704.5h)</h1>
+<h1>MTG-228 ship review: Pin earthbend returns to the land they were watching (CR 400.7e, 603.6, 603.7c)</h1>
 
-<p><strong>Status (headless ship-review).</strong> Implemented in <code>fc854266c9</code>, concept-reviewed at <code>41e615fa0a</code> (verdict <strong>advance</strong>), compressed in <code>eae4bdd7d9</code> (inlining lethal-damage evaluation into the batch), QA-verified on release wheels against merge base <code>64e7b6478a</code> in <code>ff762d4d56</code>, and open in <a href="https://github.com/loopflowstudio/manabot/pull/790">PR #790</a>. All CI checks and all four release-package builds/installs passed at <code>822ef18371</code>, including <code>Engine Budget</code> (zero digest shifts; relative timing matches <code>main</code> within &plusmn;0.1%). Excluding <code>.lf/</code>, the diff touches 7 files under <code>managym/</code> (+196/&minus;54). No polish edits or follow-up Tasks clear the bar.</p>
+<p><strong>Status (headless ship-review).</strong> Implemented across <code>20f3130580</code> and <code>2c3e94446e</code>, concept-reviewed at <code>80303ed195</code> (verdict <strong>advance</strong>), compressed in <code>bab379436c</code>, QA-verified through <code>managym.Env</code> in <code>f1d9af9e82</code>, synced with <code>main</code> (<code>617131ca72</code>), and published in <a href="https://github.com/loopflowstudio/manabot/pull/796">PR #796</a> at <code>43ae86a4a8</code>. Excluding <code>.lf/</code>, the diff touches five files under <code>managym/</code> (+250/&minus;39): six active rules tests, one shared helper, removal of one ignored audit probe, and a one-line CR citation correction in a doc comment. No engine runtime behavior changes. One deferred finding (borrowed-land controller under CR 701.66a) was filed as Task <code data-no-check>0e5eac</code> in wave <code>engine</code> (pending Linear sync).</p>
 
 <h2>What changes for the person</h2>
 
-<p>A creature that survives a deathtouch hit (for example, while indestructible or while temporarily not a creature) keeps its marked damage until cleanup (CR 704.5g), while its deathtouch record now expires at the state-based action check (CR 704.5h — the automatic rules check that runs before any player receives priority). Losing indestructible later in the turn no longer destroys the creature from that earlier hit; a fresh deathtouch hit does, even when total marked damage remains below toughness.</p>
+<p>Earthbend's delayed return already followed CR 400.7e, 603.6, 603.7c, and 700.4 in <code>managym</code>, but its only second-move coverage was an <code>#[ignore]</code>d audit probe in <code>cr_608_resolution.rs</code>. This PR replaces that ignored probe with six active regressions using real catalog cards (Badgermole Cub, Scavenging Ooze, Banisher Priest, Imprisoned in the Moon, Meteor Sword, Unsummon, and Honest Work) and fixes the doc comment on <code>Game::animate_permanent</code> from <code>CR 702.182a</code> to <code>CR 701.66a</code>.</p>
 
-<div class="lf-before-after">
-  <div class="lf-before-after-pane">
-    <div class="lf-before-after-label">Before</div>
-    
-    <p><strong>Base <code>64e7b6478a</code>:</strong> Fynn, the Fangbearer + Bite Down deal 1 damage to a Gray Ogre protected by The Walls of Ba Sing Se. When Disenchant destroys the Walls, the stale deathtouch flag kills the Ogre immediately.</p>
-    <pre><code>[after Bite Down #1] p1 battlefield=[('The Walls of Ba Sing Se', 30, 0, False), ('Gray Ogre', 2, 1, True)] p1 graveyard=[]
-[after Disenchant on Walls] p1 battlefield=[] p1 graveyard=['The Walls of Ba Sing Se', 'Gray Ogre']</code></pre>
-  
-  </div>
-  <div class="lf-before-after-pane">
-    <div class="lf-before-after-label">After</div>
-    
-    <p><strong>Branch <code>eae4bdd7d9</code>:</strong> the first check consumes the deathtouch record while keeping 1 marked damage. After Disenchant removes the Walls, the Ogre stays on the battlefield with 1 damage.</p>
-    <pre><code>[after Bite Down #1] p1 battlefield=[('The Walls of Ba Sing Se', 30, 0, False), ('Gray Ogre', 2, 1, True)] p1 graveyard=[]
-[after Disenchant on Walls] p1 battlefield=[('Gray Ogre', 2, 1, False)] p1 graveyard=['The Walls of Ba Sing Se']</code></pre>
-  
-  </div>
-</div>
+<p>Live QA through <code>managym.Env</code> (Boiling Rock Rioter exiling the dead Forest in response to the pending earthbend trigger) confirms what a player or policy sees on the stack before the return fizzles:</p>
 
+<pre><code>Stack (top to bottom):
+S1: triggered ability [D6]; controller You; Forest — delayed ability:
+    Return this card to the battlefield tapped — event: Forest
+A0 — Target C7 (Badgermole Cub).
+A1 — Target C6 (Forest).        &larr; Rioter exiles the dead Forest from the graveyard</code></pre>
 
-<p>Run the five directed CR 704.5h tests (including Zetalpa, Primal Dawn 4/8 taking two 1-point deathtouch hits below its toughness, so only fresh deathtouch explains the second-hit death):</p>
+<p>Run the six earthbend regressions in debug (with <code>debug_assert!</code> active):</p>
 
-<pre><code>cd managym &amp;&amp; CARGO_BUILD_JOBS=2 cargo nextest run --locked --profile ci --ignore-default-filter -p managym -p managym-engine --lib --test rules_tests --test-threads 2 -E 'test(cr_704_5h)'</code></pre>
+<pre><code>cd managym &amp;&amp; CARGO_BUILD_JOBS=2 cargo nextest run --locked --profile ci --ignore-default-filter -p managym --test rules_tests --test-threads 2 -E 'test(cr_400_7e_earthbend) | test(cr_603_7c_earthbend)'</code></pre>
 
 <h2>How it works</h2>
 
-<p>In <code>managym</code>, a single state-based action (SBA) check evaluates simultaneous deaths against the current <em>layer board</em> (the cached <code>Characteristics</code> view after continuous effects) and then commits them in one batch. Previously, <code>Permanent::deathtouch_damage</code> lived until end-of-turn cleanup alongside marked <code>damage</code>. Now the batch consumes the flag once it has chosen that batch's deaths and before resolving any death event can alter the board.</p>
+<p>In <code>managym</code>, an <code>ObjectId</code> identifies one appearance of a card in one zone (a slot plus a generation counter) and becomes stale on any zone change (CR 400.7). When earthbend animates a land, it registers a one-shot <code>DelayedTriggerEvent::Leaves { watched, or_exiled: true }</code> bound to that battlefield <code>ObjectId</code>. On any departure, <code>handle_leaves_battlefield</code> consumes the watcher and fires it if the land went to the graveyard or exile (checking the destination zone alone, per CR 700.4, regardless of whether the permanent is still a creature). When the trigger resolves, <code>departure_arrivals</code> calls <code>ZoneManager::successor</code>, which looks up exactly <code>generation + 1</code> while that appearance still occupies a graveyard or exile zone. Any second zone change bumps the generation again and breaks the link, even if the physical card later re-enters the same graveyard.</p>
+
+<p>The engine code implementing these three invariants is unchanged by this PR:</p>
+
+<div class="lf-codeblock" data-path="managym/state/src/zone.rs"><div class="lf-codeblock-header"><span class="lf-codeblock-path">managym/state/src/zone.rs:350-356</span></div><div class="lf-codeblock-scroll"><table class="lf-code-table"><tbody>
+<tr class="lf-code-row" data-line="350"><td class="lf-ln lf-ln-single">350</td><td>    /// The object `object` became by its one next zone change, while that</td></tr>
+<tr class="lf-code-row" data-line="351"><td class="lf-ln lf-ln-single">351</td><td>    /// successor is still in a zone (CR 400.7e, j).</td></tr>
+<tr class="lf-code-row" data-line="352"><td class="lf-ln lf-ln-single">352</td><td>    #[inline]</td></tr>
+<tr class="lf-code-row" data-line="353"><td class="lf-ln lf-ln-single">353</td><td>    pub fn successor(&amp;self, object: ObjectId) -&gt; Option&lt;ObjectId&gt; {</td></tr>
+<tr class="lf-code-row" data-line="354"><td class="lf-ln lf-ln-single">354</td><td>        let next = ObjectId::in_slot(object.slot(), object.generation().checked_add(1)?);</td></tr>
+<tr class="lf-code-row" data-line="355"><td class="lf-ln lf-ln-single">355</td><td>        self.zone_of(next).map(|_| next)</td></tr>
+<tr class="lf-code-row" data-line="356"><td class="lf-ln lf-ln-single">356</td><td>    }</td></tr>
+</tbody></table></div></div>
+<div class="lf-codeblock" data-path="managym/src/flow/zones.rs"><div class="lf-codeblock-header"><span class="lf-codeblock-path">managym/src/flow/zones.rs:1677-1701</span></div><div class="lf-codeblock-scroll"><table class="lf-code-table"><tbody>
+<tr class="lf-code-row" data-line="1677"><td class="lf-ln lf-ln-single">1677</td><td>        // Delayed triggers watching this object fire as it dies (or is</td></tr>
+<tr class="lf-code-row" data-line="1678"><td class="lf-ln lf-ln-single">1678</td><td>        // exiled, for earthbend) and are dropped otherwise: they watched this</td></tr>
+<tr class="lf-code-row" data-line="1679"><td class="lf-ln lf-ln-single">1679</td><td>        // battlefield stint only.</td></tr>
+<tr class="lf-code-row" data-line="1680"><td class="lf-ln lf-ln-single">1680</td><td>        let watches = |trigger: &amp;DelayedTrigger| match trigger.event {</td></tr>
+<tr class="lf-code-row" data-line="1681"><td class="lf-ln lf-ln-single">1681</td><td>            DelayedTriggerEvent::Leaves { watched, .. } =&gt; watched == departing_object,</td></tr>
+<tr class="lf-code-row" data-line="1682"><td class="lf-ln lf-ln-single">1682</td><td>            _ =&gt; false,</td></tr>
+<tr class="lf-code-row" data-line="1683"><td class="lf-ln lf-ln-single">1683</td><td>        };</td></tr>
+<tr class="lf-code-row" data-line="1684"><td class="lf-ln lf-ln-single">1684</td><td>        if self.state.delayed_triggers.iter().any(watches) {</td></tr>
+<tr class="lf-code-row" data-line="1685"><td class="lf-ln lf-ln-single">1685</td><td>            let (watching, kept): (Vec&lt;_&gt;, Vec&lt;_&gt;) =</td></tr>
+<tr class="lf-code-row" data-line="1686"><td class="lf-ln lf-ln-single">1686</td><td>                std::mem::take(&amp;mut self.state.delayed_triggers)</td></tr>
+<tr class="lf-code-row" data-line="1687"><td class="lf-ln lf-ln-single">1687</td><td>                    .into_iter()</td></tr>
+<tr class="lf-code-row" data-line="1688"><td class="lf-ln lf-ln-single">1688</td><td>                    .partition(watches);</td></tr>
+<tr class="lf-code-row" data-line="1689"><td class="lf-ln lf-ln-single">1689</td><td>            *self.state.delayed_triggers_mut() = kept;</td></tr>
+<tr class="lf-code-row" data-line="1690"><td class="lf-ln lf-ln-single">1690</td><td>            let lki = self.object_lki(departing_object);</td></tr>
+<tr class="lf-code-row" data-line="1691"><td class="lf-ln lf-ln-single">1691</td><td>            let departed = lki.map(|lki| Target::Permanent(lki.permanent));</td></tr>
+<tr class="lf-code-row" data-line="1692"><td class="lf-ln lf-ln-single">1692</td><td>            let player = lki.map(|lki| lki.controller);</td></tr>
+<tr class="lf-code-row" data-line="1693"><td class="lf-ln lf-ln-single">1693</td><td>            for trigger in watching {</td></tr>
+<tr class="lf-code-row" data-line="1694"><td class="lf-ln lf-ln-single">1694</td><td>                let DelayedTriggerEvent::Leaves { or_exiled, .. } = trigger.event else {</td></tr>
+<tr class="lf-code-row" data-line="1695"><td class="lf-ln lf-ln-single">1695</td><td>                    continue;</td></tr>
+<tr class="lf-code-row" data-line="1696"><td class="lf-ln lf-ln-single">1696</td><td>                };</td></tr>
+<tr class="lf-code-row" data-line="1697"><td class="lf-ln lf-ln-single">1697</td><td>                if to_zone == ZoneType::Graveyard || (or_exiled &amp;&amp; to_zone == ZoneType::Exile) {</td></tr>
+<tr class="lf-code-row" data-line="1698"><td class="lf-ln lf-ln-single">1698</td><td>                    self.fire_delayed_trigger(&amp;trigger, departed, player);</td></tr>
+<tr class="lf-code-row" data-line="1699"><td class="lf-ln lf-ln-single">1699</td><td>                }</td></tr>
+<tr class="lf-code-row" data-line="1700"><td class="lf-ln lf-ln-single">1700</td><td>            }</td></tr>
+<tr class="lf-code-row" data-line="1701"><td class="lf-ln lf-ln-single">1701</td><td>        }</td></tr>
+</tbody></table></div></div>
+<div class="lf-codeblock" data-path="managym/src/flow/resolution.rs"><div class="lf-codeblock-header"><span class="lf-codeblock-path">managym/src/flow/resolution.rs:4794-4806</span></div><div class="lf-codeblock-scroll"><table class="lf-code-table"><tbody>
+<tr class="lf-code-row" data-line="4794"><td class="lf-ln lf-ln-single">4794</td><td>    /// CR 400.7, 713. A departed permanent can become two cards. Each</td></tr>
+<tr class="lf-code-row" data-line="4795"><td class="lf-ln lf-ln-single">4795</td><td>    /// arrival remains identifiable only until its own next zone change.</td></tr>
+<tr class="lf-code-row" data-line="4796"><td class="lf-ln lf-ln-single">4796</td><td>    fn departure_arrivals(&amp;self, departed: ObjectId) -&gt; impl Iterator&lt;Item = ObjectId&gt; + &#39;_ {</td></tr>
+<tr class="lf-code-row" data-line="4797"><td class="lf-ln lf-ln-single">4797</td><td>        std::iter::once(departed)</td></tr>
+<tr class="lf-code-row" data-line="4798"><td class="lf-ln lf-ln-single">4798</td><td>            .chain(self.object_lki(departed).and_then(|lki| lki.meld_partner))</td></tr>
+<tr class="lf-code-row" data-line="4799"><td class="lf-ln lf-ln-single">4799</td><td>            .filter_map(|previous| self.state.zones.successor(previous))</td></tr>
+<tr class="lf-code-row" data-line="4800"><td class="lf-ln lf-ln-single">4800</td><td>            .filter(|arrival| {</td></tr>
+<tr class="lf-code-row" data-line="4801"><td class="lf-ln lf-ln-single">4801</td><td>                matches!(</td></tr>
+<tr class="lf-code-row" data-line="4802"><td class="lf-ln lf-ln-single">4802</td><td>                    self.state.zones.zone_of(*arrival),</td></tr>
+<tr class="lf-code-row" data-line="4803"><td class="lf-ln lf-ln-single">4803</td><td>                    Some(ZoneType::Graveyard | ZoneType::Exile)</td></tr>
+<tr class="lf-code-row" data-line="4804"><td class="lf-ln lf-ln-single">4804</td><td>                )</td></tr>
+<tr class="lf-code-row" data-line="4805"><td class="lf-ln lf-ln-single">4805</td><td>            })</td></tr>
+<tr class="lf-code-row" data-line="4806"><td class="lf-ln lf-ln-single">4806</td><td>    }</td></tr>
+</tbody></table></div></div>
+
+<h3>Regression matrix added</h3>
 
 <table>
   <thead>
-    <tr><th>Type / Method</th><th>Role</th><th>Lifetime &amp; invariants</th></tr>
+    <tr><th>Test</th><th>File</th><th>Rule invariant pinned</th></tr>
   </thead>
   <tbody>
     <tr>
-      <td><code>Permanent::damage</code></td>
-      <td>Marked damage (CR 704.5g).</td>
-      <td>Unchanged; cleared at cleanup (CR 514.2) or by <code>set_damage(0)</code>.</td>
+      <td><code>cr_400_7e_earthbend_return_does_not_follow_graveyard_exile</code></td>
+      <td><code>cr_400_identity.rs</code></td>
+      <td>Scavenging Ooze exiles the dead Forest before earthbend's return resolves; the trigger loses the graveyard appearance and the land stays in exile.</td>
     </tr>
     <tr>
-      <td><code>Permanent::deathtouch_damage</code></td>
-      <td>Deathtouch hit since last SBA check (CR 704.5h).</td>
-      <td>Serialized on <code>Permanent</code> (part of the canonical state digest — the hash of serialized engine state). Set only on positive damage; cleared on every live permanent when a batch runs.</td>
+      <td><code>cr_400_7e_earthbend_and_banisher_priest_each_return_only_the_exiled_object</code></td>
+      <td><code>cr_400_identity.rs</code></td>
+      <td>Forks with both returns pending on one exiled Forest: Priest-first returns it untapped and earthbend does nothing; earthbend-first returns a fresh tapped, unanimated permanent with 0 counters and stale prior <code>ObjectId</code>s, leaving Priest's return with nothing.</td>
     </tr>
     <tr>
-      <td><code>TrackedState::mark_damage</code></td>
-      <td>Single runtime writer for damage + deathtouch flag.</td>
-      <td>Sets <code>deathtouch_damage = true</code> only when <code>deathtouch &amp;&amp; amount &gt; 0</code>.</td>
+      <td><code>cr_400_7e_earthbend_return_ignores_later_appearance_in_same_graveyard</code></td>
+      <td><code>cr_400_identity.rs</code></td>
+      <td>Moving the Forest graveyard &rarr; battlefield &rarr; graveyard while the trigger waits creates a higher generation in the same graveyard; earthbend does not return it.</td>
     </tr>
     <tr>
-      <td><code>TrackedState::clear_deathtouch_damage</code></td>
-      <td>Expires the check-scoped flag across live permanents.</td>
-      <td>Calls <code>note_write()</code> only if a flag was cleared; does not advance <code>Revisions</code> (neither layers nor trigger indexes read this field).</td>
+      <td><code>cr_603_7c_earthbend_returns_land_that_stopped_being_a_creature</code></td>
+      <td><code>cr_603_triggers.rs</code></td>
+      <td>Imprisoned in the Moon turns the earthbent Forest into a noncreature land before Meteor Sword destroys it; CR 700.4 still counts the move as dying and earthbend returns it tapped.</td>
     </tr>
     <tr>
-      <td><code>Game::perform_state_based_batch</code></td>
-      <td>Single owner of lethal-damage evaluation and expiry.</td>
-      <td>Runs after any <code>Decision::LegendRule</code> suspension; binds death events first, clears <code>deathtouch_damage</code> on all live permanents (including noncreatures and phased-out permanents), then resolves events. Returns <code>SbaProgress::Stable</code> if expiry was the only change.</td>
+      <td><code>cr_603_7c_earthbend_watcher_expires_when_the_land_returns_to_hand</code></td>
+      <td><code>cr_603_triggers.rs</code></td>
+      <td>Unsummon bounces the Forest, consuming the watcher without firing; replaying the land and moving it to the graveyard leaves the stack empty.</td>
+    </tr>
+    <tr>
+      <td><code>cr_603_7c_earthbend_returns_land_that_lost_its_abilities</code></td>
+      <td><code>cr_603_triggers.rs</code></td>
+      <td>Honest Work strips abilities and counters (turning the Forest into a Humble Merchant); the delayed trigger lives independently of the permanent's abilities and returns the Forest tapped after Lightning Bolt kills it.</td>
     </tr>
   </tbody>
 </table>
 
-<h3>Batch evaluation and expiry</h3>
+<h3>Code changes</h3>
 
-<div class="lf-codeblock" data-path="managym/src/flow/sba.rs"><div class="lf-codeblock-header"><span class="lf-codeblock-path">managym/src/flow/sba.rs:192-270</span><button type="button" class="lf-btn-quiet" data-notes-toggle>Hide line notes</button></div><div class="lf-codeblock-scroll"><table class="lf-code-table"><tbody>
-<tr class="lf-hunk"><td colspan="4">@@ -192,8 +192,8 @@ impl Game {</td></tr>
-<tr class="lf-ctx lf-code-row" data-old-line="192" data-line="192"><td class="lf-ln lf-ln-old">192</td><td class="lf-ln lf-ln-new">192</td><td class="lf-sign"> </td><td>                // CR 704.5f — A creature with toughness 0 or less is put into</td></tr>
-<tr class="lf-ctx lf-code-row" data-old-line="193" data-line="193"><td class="lf-ln lf-ln-old">193</td><td class="lf-ln lf-ln-new">193</td><td class="lf-sign"> </td><td>                // its owner&#39;s graveyard (an earthbent land losing its counters</td></tr>
-<tr class="lf-ctx lf-code-row" data-old-line="194" data-line="194"><td class="lf-ln lf-ln-old">194</td><td class="lf-ln lf-ln-new">194</td><td class="lf-sign"> </td><td>                // is a 0/0 and dies).</td></tr>
-<tr class="lf-del lf-code-row" data-old-line="195"><td class="lf-ln lf-ln-old">195</td><td class="lf-ln lf-ln-new"></td><td class="lf-sign">-</td><td>                let zero_toughness =</td></tr>
-<tr class="lf-del lf-code-row" data-old-line="196"><td class="lf-ln lf-ln-old">196</td><td class="lf-ln lf-ln-new"></td><td class="lf-sign">-</td><td>                    characteristics.is_creature() &amp;&amp; characteristics.toughness &lt;= 0;</td></tr>
-<tr class="lf-add lf-code-row" data-line="195"><td class="lf-ln lf-ln-old"></td><td class="lf-ln lf-ln-new">195</td><td class="lf-sign">+</td><td>                let creature = characteristics.is_creature();</td></tr>
-<tr class="lf-add lf-code-row" data-line="196"><td class="lf-ln lf-ln-old"></td><td class="lf-ln lf-ln-new">196</td><td class="lf-sign">+</td><td>                let zero_toughness = creature &amp;&amp; characteristics.toughness &lt;= 0;</td></tr>
-<tr class="lf-ctx lf-code-row" data-old-line="197" data-line="197"><td class="lf-ln lf-ln-old">197</td><td class="lf-ln lf-ln-new">197</td><td class="lf-sign"> </td><td>                // CR 704.5i/v. No supported battle has a defeat trigger; if one</td></tr>
-<tr class="lf-ctx lf-code-row" data-old-line="198" data-line="198"><td class="lf-ln lf-ln-old">198</td><td class="lf-ln lf-ln-new">198</td><td class="lf-sign"> </td><td>                // is introduced, its pending trigger must delay this battle SBA.</td></tr>
-<tr class="lf-ctx lf-code-row" data-old-line="199" data-line="199"><td class="lf-ln lf-ln-old">199</td><td class="lf-ln lf-ln-new">199</td><td class="lf-sign"> </td><td>                let zero_counters = (characteristics.types.is_planeswalker()</td></tr>
-<tr class="lf-hunk"><td colspan="4">@@ -211,10 +211,13 @@ impl Game {</td></tr>
-<tr class="lf-ctx lf-code-row" data-old-line="211" data-line="211"><td class="lf-ln lf-ln-old">211</td><td class="lf-ln lf-ln-new">211</td><td class="lf-sign"> </td><td>                let illegal_aura = self.aura_attachment_illegal(permanent_id, characteristics);</td></tr>
-<tr class="lf-ctx lf-code-row" data-old-line="212" data-line="212"><td class="lf-ln lf-ln-old">212</td><td class="lf-ln lf-ln-new">212</td><td class="lf-sign"> </td><td>                let put_in_graveyard =</td></tr>
-<tr class="lf-ctx lf-code-row" data-old-line="213" data-line="213"><td class="lf-ln lf-ln-old">213</td><td class="lf-ln lf-ln-new">213</td><td class="lf-sign"> </td><td>                    zero_toughness || zero_counters || legend_loser || illegal_aura;</td></tr>
-<tr class="lf-del lf-code-row" data-old-line="214"><td class="lf-ln lf-ln-old">214</td><td class="lf-ln lf-ln-new"></td><td class="lf-sign">-</td><td>                // CR 704.5g — Lethal damage destroys. The other graveyard SBAs</td></tr>
-<tr class="lf-del lf-code-row" data-old-line="215"><td class="lf-ln lf-ln-old">215</td><td class="lf-ln lf-ln-new"></td><td class="lf-sign">-</td><td>                // above do not destroy, even when lethal damage also applies.</td></tr>
-<tr class="lf-add lf-code-row" data-line="214"><td class="lf-ln lf-ln-old"></td><td class="lf-ln lf-ln-new">214</td><td class="lf-sign">+</td><td>                // CR 704.5g/h — Lethal or fresh deathtouch damage destroys.</td></tr>
-<tr class="lf-add lf-code-row" data-line="215"><td class="lf-ln lf-ln-old"></td><td class="lf-ln lf-ln-new">215</td><td class="lf-sign">+</td><td>                // The graveyard SBAs above do not destroy.</td></tr>
-<tr class="lf-ctx lf-code-row" data-old-line="216" data-line="216"><td class="lf-ln lf-ln-old">216</td><td class="lf-ln lf-ln-new">216</td><td class="lf-sign"> </td><td>                let destroy = !put_in_graveyard</td></tr>
-<tr class="lf-line-note" data-notes><td colspan="4">Inlining the former <code>Game::has_lethal_damage</code> helper removes a redundant permanent lookup and <code>is_creature()</code> check per permanent while keeping the single caller in the batch.</td></tr>
-<tr class="lf-del lf-code-row" data-old-line="217"><td class="lf-ln lf-ln-old">217</td><td class="lf-ln lf-ln-new"></td><td class="lf-sign">-</td><td>                    &amp;&amp; self.has_lethal_damage(permanent_id, characteristics)</td></tr>
-<tr class="lf-add lf-code-row" data-line="217"><td class="lf-ln lf-ln-old"></td><td class="lf-ln lf-ln-new">217</td><td class="lf-sign">+</td><td>                    &amp;&amp; creature</td></tr>
-<tr class="lf-add lf-code-row" data-line="218"><td class="lf-ln lf-ln-old"></td><td class="lf-ln lf-ln-new">218</td><td class="lf-sign">+</td><td>                    &amp;&amp; permanent.damage &gt; 0</td></tr>
-<tr class="lf-add lf-code-row" data-line="219"><td class="lf-ln lf-ln-old"></td><td class="lf-ln lf-ln-new">219</td><td class="lf-sign">+</td><td>                    &amp;&amp; (permanent.damage &gt;= characteristics.toughness</td></tr>
-<tr class="lf-add lf-code-row" data-line="220"><td class="lf-ln lf-ln-old"></td><td class="lf-ln lf-ln-new">220</td><td class="lf-sign">+</td><td>                        || permanent.deathtouch_damage)</td></tr>
-<tr class="lf-ctx lf-code-row" data-old-line="218" data-line="221"><td class="lf-ln lf-ln-old">218</td><td class="lf-ln lf-ln-new">221</td><td class="lf-sign"> </td><td>                    &amp;&amp; !characteristics.keywords.has(Keyword::Indestructible);</td></tr>
-<tr class="lf-ctx lf-code-row" data-old-line="219" data-line="222"><td class="lf-ln lf-ln-old">219</td><td class="lf-ln lf-ln-new">222</td><td class="lf-sign"> </td><td>                if !put_in_graveyard &amp;&amp; !destroy {</td></tr>
-<tr class="lf-ctx lf-code-row" data-old-line="220" data-line="223"><td class="lf-ln lf-ln-old">220</td><td class="lf-ln lf-ln-new">223</td><td class="lf-sign"> </td><td>                    continue;</td></tr>
-<tr class="lf-hunk"><td colspan="4">@@ -258,6 +261,9 @@ impl Game {</td></tr>
-<tr class="lf-ctx lf-code-row" data-old-line="258" data-line="261"><td class="lf-ln lf-ln-old">258</td><td class="lf-ln lf-ln-new">261</td><td class="lf-sign"> </td><td>            );</td></tr>
-<tr class="lf-ctx lf-code-row" data-old-line="259" data-line="262"><td class="lf-ln lf-ln-old">259</td><td class="lf-ln lf-ln-new">262</td><td class="lf-sign"> </td><td>            (events, rules)</td></tr>
-<tr class="lf-ctx lf-code-row" data-old-line="260" data-line="263"><td class="lf-ln lf-ln-old">260</td><td class="lf-ln lf-ln-new">263</td><td class="lf-sign"> </td><td>        };</td></tr>
-<tr class="lf-add lf-code-row" data-line="264"><td class="lf-ln lf-ln-old"></td><td class="lf-ln lf-ln-new">264</td><td class="lf-sign">+</td><td>        // CR 704.5h: expire the record once this batch has chosen its deaths,</td></tr>
-<tr class="lf-add lf-code-row" data-line="265"><td class="lf-ln lf-ln-old"></td><td class="lf-ln lf-ln-new">265</td><td class="lf-sign">+</td><td>        // before resolving any of them can change the board.</td></tr>
-<tr class="lf-add lf-code-row" data-line="266"><td class="lf-ln lf-ln-old"></td><td class="lf-ln lf-ln-new">266</td><td class="lf-sign">+</td><td>        self.state.clear_deathtouch_damage();</td></tr>
-<tr class="lf-line-note" data-notes><td colspan="4">Cleared after simultaneous death events are bound and before resolving them — so if an indestructible grantor (such as The Walls of Ba Sing Se) dies in batch 1, batch 2 sees marked damage without the expired deathtouch flag.</td></tr>
-<tr class="lf-ctx lf-code-row" data-old-line="261" data-line="267"><td class="lf-ln lf-ln-old">261</td><td class="lf-ln lf-ln-new">267</td><td class="lf-sign"> </td><td>        for (object, rule) in rules {</td></tr>
-<tr class="lf-ctx lf-code-row" data-old-line="262" data-line="268"><td class="lf-ln lf-ln-old">262</td><td class="lf-ln lf-ln-new">268</td><td class="lf-sign"> </td><td>            self.presentation_rule(object, rule);</td></tr>
-<tr class="lf-ctx lf-code-row" data-old-line="263" data-line="269"><td class="lf-ln lf-ln-old">263</td><td class="lf-ln lf-ln-new">269</td><td class="lf-sign"> </td><td>        }</td></tr>
+<div class="lf-codeblock" data-path="managym/src/flow/effects.rs"><div class="lf-codeblock-header"><span class="lf-codeblock-path">managym/src/flow/effects.rs:129-135</span><button type="button" class="lf-btn-quiet" data-notes-toggle>Hide line notes</button></div><div class="lf-codeblock-scroll"><table class="lf-code-table"><tbody>
+<tr class="lf-hunk"><td colspan="4">@@ -129,7 +129,7 @@ impl Game {</td></tr>
+<tr class="lf-ctx lf-code-row" data-old-line="129" data-line="129"><td class="lf-ln lf-ln-old">129</td><td class="lf-ln lf-ln-new">129</td><td class="lf-sign"> </td><td>        }</td></tr>
+<tr class="lf-ctx lf-code-row" data-old-line="130" data-line="130"><td class="lf-ln lf-ln-old">130</td><td class="lf-ln lf-ln-new">130</td><td class="lf-sign"> </td><td>    }</td></tr>
+<tr class="lf-ctx lf-code-row" data-old-line="131" data-line="131"><td class="lf-ln lf-ln-old">131</td><td class="lf-ln lf-ln-new">131</td><td class="lf-sign"> </td><td></td></tr>
+<tr class="lf-del lf-code-row" data-old-line="132"><td class="lf-ln lf-ln-old">132</td><td class="lf-ln lf-ln-new"></td><td class="lf-sign">-</td><td>    /// Earthbend&#39;s animation (CR 702.182a): the object becomes a 0/0 creature</td></tr>
+<tr class="lf-add lf-code-row" data-line="132"><td class="lf-ln lf-ln-old"></td><td class="lf-ln lf-ln-new">132</td><td class="lf-sign">+</td><td>    /// Earthbend&#39;s animation (CR 701.66a): the object becomes a 0/0 creature</td></tr>
+<tr class="lf-line-note" data-notes><td colspan="4">Only edit under <code>managym/src/</code>: corrects the doc comment from CR 702.182a to CR 701.66a (earthbend keyword action). Zero runtime impact.</td></tr>
+<tr class="lf-ctx lf-code-row" data-old-line="133" data-line="133"><td class="lf-ln lf-ln-old">133</td><td class="lf-ln lf-ln-new">133</td><td class="lf-sign"> </td><td>    /// with haste in addition to its other types, as three records of one</td></tr>
+<tr class="lf-ctx lf-code-row" data-old-line="134" data-line="134"><td class="lf-ln lf-ln-old">134</td><td class="lf-ln lf-ln-new">134</td><td class="lf-sign"> </td><td>    /// timestamp (layers 4, 7b and 6) that last as long as the object does.</td></tr>
+<tr class="lf-ctx lf-code-row" data-old-line="135" data-line="135"><td class="lf-ln lf-ln-old">135</td><td class="lf-ln lf-ln-new">135</td><td class="lf-sign"> </td><td>    pub fn animate_permanent(</td></tr>
 </tbody></table></div></div>
 
-<h3>Tracked damage write and zero-allocation clear</h3>
-
-<div class="lf-codeblock" data-path="managym/src/flow/game.rs"><div class="lf-codeblock-header"><span class="lf-codeblock-path">managym/src/flow/game.rs:1100-1123</span><button type="button" class="lf-btn-quiet" data-notes-toggle>Hide line notes</button></div><div class="lf-codeblock-scroll"><table class="lf-code-table"><tbody>
-<tr class="lf-hunk"><td colspan="4">@@ -1101,12 +1101,26 @@ impl TrackedState {</td></tr>
-<tr class="lf-ctx lf-code-row" data-old-line="1101" data-line="1101"><td class="lf-ln lf-ln-old">1101</td><td class="lf-ln lf-ln-new">1101</td><td class="lf-sign"> </td><td>        self.note_write();</td></tr>
-<tr class="lf-ctx lf-code-row" data-old-line="1102" data-line="1102"><td class="lf-ln lf-ln-old">1102</td><td class="lf-ln lf-ln-new">1102</td><td class="lf-sign"> </td><td>        if let Some(permanent) = self.permanent_untracked(permanent_id) {</td></tr>
-<tr class="lf-ctx lf-code-row" data-old-line="1103" data-line="1103"><td class="lf-ln lf-ln-old">1103</td><td class="lf-ln lf-ln-new">1103</td><td class="lf-sign"> </td><td>            permanent.take_damage(amount);</td></tr>
-<tr class="lf-del lf-code-row" data-old-line="1104"><td class="lf-ln lf-ln-old">1104</td><td class="lf-ln lf-ln-new"></td><td class="lf-sign">-</td><td>            if deathtouch {</td></tr>
-<tr class="lf-add lf-code-row" data-line="1104"><td class="lf-ln lf-ln-old"></td><td class="lf-ln lf-ln-new">1104</td><td class="lf-sign">+</td><td>            if deathtouch &amp;&amp; amount &gt; 0 {</td></tr>
-<tr class="lf-line-note" data-notes><td colspan="4">Guarding with <code>amount &gt; 0</code> prevents zero-damage events from setting the flag.</td></tr>
-<tr class="lf-ctx lf-code-row" data-old-line="1105" data-line="1105"><td class="lf-ln lf-ln-old">1105</td><td class="lf-ln lf-ln-new">1105</td><td class="lf-sign"> </td><td>                permanent.deathtouch_damage = true;</td></tr>
-<tr class="lf-ctx lf-code-row" data-old-line="1106" data-line="1106"><td class="lf-ln lf-ln-old">1106</td><td class="lf-ln lf-ln-new">1106</td><td class="lf-sign"> </td><td>            }</td></tr>
-<tr class="lf-ctx lf-code-row" data-old-line="1107" data-line="1107"><td class="lf-ln lf-ln-old">1107</td><td class="lf-ln lf-ln-new">1107</td><td class="lf-sign"> </td><td>        }</td></tr>
-<tr class="lf-ctx lf-code-row" data-old-line="1108" data-line="1108"><td class="lf-ln lf-ln-old">1108</td><td class="lf-ln lf-ln-new">1108</td><td class="lf-sign"> </td><td>    }</td></tr>
-<tr class="lf-ctx lf-code-row" data-old-line="1109" data-line="1109"><td class="lf-ln lf-ln-old">1109</td><td class="lf-ln lf-ln-new">1109</td><td class="lf-sign"> </td><td></td></tr>
-<tr class="lf-add lf-code-row" data-line="1110"><td class="lf-ln lf-ln-old"></td><td class="lf-ln lf-ln-new">1110</td><td class="lf-sign">+</td><td>    /// Expire the deathtouch record without changing marked damage or caches.</td></tr>
-<tr class="lf-add lf-code-row" data-line="1111"><td class="lf-ln lf-ln-old"></td><td class="lf-ln lf-ln-new">1111</td><td class="lf-sign">+</td><td>    pub(super) fn clear_deathtouch_damage(&amp;mut self) {</td></tr>
-<tr class="lf-add lf-code-row" data-line="1112"><td class="lf-ln lf-ln-old"></td><td class="lf-ln lf-ln-new">1112</td><td class="lf-sign">+</td><td>        let mut cleared = false;</td></tr>
-<tr class="lf-add lf-code-row" data-line="1113"><td class="lf-ln lf-ln-old"></td><td class="lf-ln lf-ln-new">1113</td><td class="lf-sign">+</td><td>        for permanent in self.state.permanents.iter_mut().flatten() {</td></tr>
-<tr class="lf-add lf-code-row" data-line="1114"><td class="lf-ln lf-ln-old"></td><td class="lf-ln lf-ln-new">1114</td><td class="lf-sign">+</td><td>            if permanent.deathtouch_damage {</td></tr>
-<tr class="lf-add lf-code-row" data-line="1115"><td class="lf-ln lf-ln-old"></td><td class="lf-ln lf-ln-new">1115</td><td class="lf-sign">+</td><td>                permanent.deathtouch_damage = false;</td></tr>
-<tr class="lf-add lf-code-row" data-line="1116"><td class="lf-ln lf-ln-old"></td><td class="lf-ln lf-ln-new">1116</td><td class="lf-sign">+</td><td>                cleared = true;</td></tr>
-<tr class="lf-add lf-code-row" data-line="1117"><td class="lf-ln lf-ln-old"></td><td class="lf-ln lf-ln-new">1117</td><td class="lf-sign">+</td><td>            }</td></tr>
-<tr class="lf-add lf-code-row" data-line="1118"><td class="lf-ln lf-ln-old"></td><td class="lf-ln lf-ln-new">1118</td><td class="lf-sign">+</td><td>        }</td></tr>
-<tr class="lf-add lf-code-row" data-line="1119"><td class="lf-ln lf-ln-old"></td><td class="lf-ln lf-ln-new">1119</td><td class="lf-sign">+</td><td>        if cleared {</td></tr>
-<tr class="lf-line-note" data-notes><td colspan="4">Only an actual clear calls <code>note_write()</code>, and no <code>Revisions</code> counter moves because neither layers nor trigger indexes depend on <code>deathtouch_damage</code> (verified by debug cache-revalidation assertions).</td></tr>
-<tr class="lf-add lf-code-row" data-line="1120"><td class="lf-ln lf-ln-old"></td><td class="lf-ln lf-ln-new">1120</td><td class="lf-sign">+</td><td>            self.note_write();</td></tr>
-<tr class="lf-add lf-code-row" data-line="1121"><td class="lf-ln lf-ln-old"></td><td class="lf-ln lf-ln-new">1121</td><td class="lf-sign">+</td><td>        }</td></tr>
-<tr class="lf-add lf-code-row" data-line="1122"><td class="lf-ln lf-ln-old"></td><td class="lf-ln lf-ln-new">1122</td><td class="lf-sign">+</td><td>    }</td></tr>
-<tr class="lf-add lf-code-row" data-line="1123"><td class="lf-ln lf-ln-old"></td><td class="lf-ln lf-ln-new">1123</td><td class="lf-sign">+</td><td></td></tr>
-<tr class="lf-ctx lf-code-row" data-old-line="1110" data-line="1124"><td class="lf-ln lf-ln-old">1110</td><td class="lf-ln lf-ln-new">1124</td><td class="lf-sign"> </td><td>    pub(crate) fn mark_dealt_damage(&amp;mut self, permanent_id: PermanentId) {</td></tr>
-<tr class="lf-ctx lf-code-row" data-old-line="1111" data-line="1125"><td class="lf-ln lf-ln-old">1111</td><td class="lf-ln lf-ln-new">1125</td><td class="lf-sign"> </td><td>        self.note_write();</td></tr>
-<tr class="lf-ctx lf-code-row" data-old-line="1112" data-line="1126"><td class="lf-ln lf-ln-old">1112</td><td class="lf-ln lf-ln-new">1126</td><td class="lf-sign"> </td><td>        if let Some(permanent) = self.permanent_untracked(permanent_id) {</td></tr>
+<div class="lf-codeblock" data-path="managym/tests/support/play.rs"><div class="lf-codeblock-header"><span class="lf-codeblock-path">managym/tests/support/play.rs:559-574</span><button type="button" class="lf-btn-quiet" data-notes-toggle>Hide line notes</button></div><div class="lf-codeblock-scroll"><table class="lf-code-table"><tbody>
+<tr class="lf-hunk"><td colspan="4">@@ -559,6 +559,18 @@ pub fn cast(s: &amp;mut Scenario, name: &amp;str) -&gt; ObjectId {</td></tr>
+<tr class="lf-ctx lf-code-row" data-old-line="559" data-line="559"><td class="lf-ln lf-ln-old">559</td><td class="lf-ln lf-ln-new">559</td><td class="lf-sign"> </td><td>    now(s, actual)</td></tr>
+<tr class="lf-ctx lf-code-row" data-old-line="560" data-line="560"><td class="lf-ln lf-ln-old">560</td><td class="lf-ln lf-ln-new">560</td><td class="lf-sign"> </td><td>}</td></tr>
+<tr class="lf-ctx lf-code-row" data-old-line="561" data-line="561"><td class="lf-ln lf-ln-old">561</td><td class="lf-ln lf-ln-new">561</td><td class="lf-sign"> </td><td></td></tr>
+<tr class="lf-add lf-code-row" data-line="562"><td class="lf-ln lf-ln-old"></td><td class="lf-ln lf-ln-new">562</td><td class="lf-sign">+</td><td>pub fn earthbend_forest(s: &amp;mut Scenario) -&gt; PermanentId {</td></tr>
+<tr class="lf-line-note" data-notes><td colspan="4">Shared fixture used by all six regressions: casts Badgermole Cub, targets the Forest with its earthbend trigger, settles, and asserts animation plus one delayed trigger.</td></tr>
+<tr class="lf-add lf-code-row" data-line="563"><td class="lf-ln lf-ln-old"></td><td class="lf-ln lf-ln-new">563</td><td class="lf-sign">+</td><td>    let forest = s.force_permanent_on_battlefield(0, &quot;Forest&quot;);</td></tr>
+<tr class="lf-add lf-code-row" data-line="564"><td class="lf-ln lf-ln-old"></td><td class="lf-ln lf-ln-new">564</td><td class="lf-sign">+</td><td>    cast(s, &quot;Badgermole Cub&quot;);</td></tr>
+<tr class="lf-add lf-code-row" data-line="565"><td class="lf-ln lf-ln-old"></td><td class="lf-ln lf-ln-new">565</td><td class="lf-sign">+</td><td>    spend_colorless(s);</td></tr>
+<tr class="lf-add lf-code-row" data-line="566"><td class="lf-ln lf-ln-old"></td><td class="lf-ln lf-ln-new">566</td><td class="lf-sign">+</td><td>    pass_until(s, ActionSpaceKind::ChooseTarget);</td></tr>
+<tr class="lf-add lf-code-row" data-line="567"><td class="lf-ln lf-ln-old"></td><td class="lf-ln lf-ln-new">567</td><td class="lf-sign">+</td><td>    assert!(s.choose_target(Target::Permanent(forest)));</td></tr>
+<tr class="lf-add lf-code-row" data-line="568"><td class="lf-ln lf-ln-old"></td><td class="lf-ln lf-ln-new">568</td><td class="lf-sign">+</td><td>    settle(s);</td></tr>
+<tr class="lf-add lf-code-row" data-line="569"><td class="lf-ln lf-ln-old"></td><td class="lf-ln lf-ln-new">569</td><td class="lf-sign">+</td><td>    assert!(s.game().characteristics(forest).is_animated);</td></tr>
+<tr class="lf-add lf-code-row" data-line="570"><td class="lf-ln lf-ln-old"></td><td class="lf-ln lf-ln-new">570</td><td class="lf-sign">+</td><td>    assert_eq!(s.game().state.delayed_triggers.len(), 1);</td></tr>
+<tr class="lf-add lf-code-row" data-line="571"><td class="lf-ln lf-ln-old"></td><td class="lf-ln lf-ln-new">571</td><td class="lf-sign">+</td><td>    forest</td></tr>
+<tr class="lf-add lf-code-row" data-line="572"><td class="lf-ln lf-ln-old"></td><td class="lf-ln lf-ln-new">572</td><td class="lf-sign">+</td><td>}</td></tr>
+<tr class="lf-add lf-code-row" data-line="573"><td class="lf-ln lf-ln-old"></td><td class="lf-ln lf-ln-new">573</td><td class="lf-sign">+</td><td></td></tr>
+<tr class="lf-ctx lf-code-row" data-old-line="562" data-line="574"><td class="lf-ln lf-ln-old">562</td><td class="lf-ln lf-ln-new">574</td><td class="lf-sign"> </td><td>pub fn cast_clone_as(s: &amp;mut Scenario, creature: PermanentId) -&gt; ObjectId {</td></tr>
+<tr class="lf-ctx lf-code-row" data-old-line="563" data-line="575"><td class="lf-ln lf-ln-old">563</td><td class="lf-ln lf-ln-new">575</td><td class="lf-sign"> </td><td>    let clone = cast(s, &quot;Clone&quot;);</td></tr>
+<tr class="lf-ctx lf-code-row" data-old-line="564" data-line="576"><td class="lf-ln lf-ln-old">564</td><td class="lf-ln lf-ln-new">576</td><td class="lf-sign"> </td><td>    spend_colorless(s);</td></tr>
 </tbody></table></div></div>
 
-<div class="lf-codeblock" data-path="managym/state/src/permanent.rs"><div class="lf-codeblock-header"><span class="lf-codeblock-path">managym/state/src/permanent.rs:371-378</span></div><div class="lf-codeblock-scroll"><table class="lf-code-table"><tbody>
-<tr class="lf-hunk"><td colspan="4">@@ -371,6 +371,8 @@ pub struct Permanent {</td></tr>
-<tr class="lf-ctx lf-code-row" data-old-line="371" data-line="371"><td class="lf-ln lf-ln-old">371</td><td class="lf-ln lf-ln-new">371</td><td class="lf-sign"> </td><td>    pub tapped: bool,</td></tr>
-<tr class="lf-ctx lf-code-row" data-old-line="372" data-line="372"><td class="lf-ln lf-ln-old">372</td><td class="lf-ln lf-ln-new">372</td><td class="lf-sign"> </td><td>    pub summoning_sick: bool,</td></tr>
-<tr class="lf-ctx lf-code-row" data-old-line="373" data-line="373"><td class="lf-ln lf-ln-old">373</td><td class="lf-ln lf-ln-new">373</td><td class="lf-sign"> </td><td>    pub damage: i32,</td></tr>
-<tr class="lf-add lf-code-row" data-line="374"><td class="lf-ln lf-ln-old"></td><td class="lf-ln lf-ln-new">374</td><td class="lf-sign">+</td><td>    /// Whether a source with deathtouch dealt damage since the last SBA check</td></tr>
-<tr class="lf-add lf-code-row" data-line="375"><td class="lf-ln lf-ln-old"></td><td class="lf-ln lf-ln-new">375</td><td class="lf-sign">+</td><td>    /// (CR 704.5h). Unlike marked damage, this expires at that check.</td></tr>
-<tr class="lf-ctx lf-code-row" data-old-line="374" data-line="376"><td class="lf-ln lf-ln-old">374</td><td class="lf-ln lf-ln-new">376</td><td class="lf-sign"> </td><td>    pub deathtouch_damage: bool,</td></tr>
-<tr class="lf-ctx lf-code-row" data-old-line="375" data-line="377"><td class="lf-ln lf-ln-old">375</td><td class="lf-ln lf-ln-new">377</td><td class="lf-sign"> </td><td>    #[serde(flatten)]</td></tr>
-<tr class="lf-ctx lf-code-row" data-old-line="376" data-line="378"><td class="lf-ln lf-ln-old">376</td><td class="lf-ln lf-ln-new">378</td><td class="lf-sign"> </td><td>    pub damage_history: PermanentDamageHistory,</td></tr>
+<div class="lf-codeblock" data-path="managym/tests/rules/cr_400_identity.rs"><div class="lf-codeblock-header"><span class="lf-codeblock-path">managym/tests/rules/cr_400_identity.rs:19-128</span><button type="button" class="lf-btn-quiet" data-notes-toggle>Hide line notes</button></div><div class="lf-codeblock-scroll"><table class="lf-code-table"><tbody>
+<tr class="lf-hunk"><td colspan="4">@@ -1,11 +1,131 @@</td></tr>
+<tr class="lf-add lf-code-row" data-line="19"><td class="lf-ln lf-ln-old"></td><td class="lf-ln lf-ln-new">19</td><td class="lf-sign">+</td><td>/// CR 400.7e/603.6: the death trigger finds the graveyard appearance only.</td></tr>
+<tr class="lf-add lf-code-row" data-line="20"><td class="lf-ln lf-ln-old"></td><td class="lf-ln lf-ln-new">20</td><td class="lf-sign">+</td><td>#[test]</td></tr>
+<tr class="lf-add lf-code-row" data-line="21"><td class="lf-ln lf-ln-old"></td><td class="lf-ln lf-ln-new">21</td><td class="lf-sign">+</td><td>fn cr_400_7e_earthbend_return_does_not_follow_graveyard_exile() {</td></tr>
+<tr class="lf-add lf-code-row" data-line="22"><td class="lf-ln lf-ln-old"></td><td class="lf-ln lf-ln-new">22</td><td class="lf-sign">+</td><td>    let mut s = five_color_setup(&amp;[&quot;Badgermole Cub&quot;, &quot;Lightning Bolt&quot;, &quot;Scavenging Ooze&quot;]);</td></tr>
+<tr class="lf-add lf-code-row" data-line="23"><td class="lf-ln lf-ln-old"></td><td class="lf-ln lf-ln-new">23</td><td class="lf-sign">+</td><td>    let ooze = s.force_permanent_on_battlefield(0, &quot;Scavenging Ooze&quot;);</td></tr>
+<tr class="lf-add lf-code-row" data-line="24"><td class="lf-ln lf-ln-old"></td><td class="lf-ln lf-ln-new">24</td><td class="lf-sign">+</td><td>    let forest = earthbend_forest(&amp;mut s);</td></tr>
+<tr class="lf-add lf-code-row" data-line="25"><td class="lf-ln lf-ln-old"></td><td class="lf-ln lf-ln-new">25</td><td class="lf-sign">+</td><td>    let battlefield = card_of(&amp;s, forest);</td></tr>
+<tr class="lf-add lf-code-row" data-line="26"><td class="lf-ln lf-ln-old"></td><td class="lf-ln lf-ln-new">26</td><td class="lf-sign">+</td><td>    bolt(&amp;mut s, forest);</td></tr>
+<tr class="lf-add lf-code-row" data-line="27"><td class="lf-ln lf-ln-old"></td><td class="lf-ln lf-ln-new">27</td><td class="lf-sign">+</td><td>    let graveyard = now(&amp;s, battlefield);</td></tr>
+<tr class="lf-add lf-code-row" data-line="28"><td class="lf-ln lf-ln-old"></td><td class="lf-ln lf-ln-new">28</td><td class="lf-sign">+</td><td>    assert_eq!(zone_of(&amp;s, graveyard), Some(ZoneType::Graveyard));</td></tr>
+<tr class="lf-add lf-code-row" data-line="29"><td class="lf-ln lf-ln-old"></td><td class="lf-ln lf-ln-new">29</td><td class="lf-sign">+</td><td>    assert_eq!(s.game().state.stack_objects.len(), 1, &quot;earthbend return&quot;);</td></tr>
+<tr class="lf-add lf-code-row" data-line="30"><td class="lf-ln lf-ln-old"></td><td class="lf-ln lf-ln-new">30</td><td class="lf-sign">+</td><td></td></tr>
+<tr class="lf-add lf-code-row" data-line="31"><td class="lf-ln lf-ln-old"></td><td class="lf-ln lf-ln-new">31</td><td class="lf-sign">+</td><td>    activate(&amp;mut s, ooze, 0);</td></tr>
+<tr class="lf-add lf-code-row" data-line="32"><td class="lf-ln lf-ln-old"></td><td class="lf-ln lf-ln-new">32</td><td class="lf-sign">+</td><td>    assert!(s.choose_target(Target::GraveyardCard(graveyard)));</td></tr>
+<tr class="lf-add lf-code-row" data-line="33"><td class="lf-ln lf-ln-old"></td><td class="lf-ln lf-ln-new">33</td><td class="lf-sign">+</td><td>    resolve_top(&amp;mut s);</td></tr>
+<tr class="lf-add lf-code-row" data-line="34"><td class="lf-ln lf-ln-old"></td><td class="lf-ln lf-ln-new">34</td><td class="lf-sign">+</td><td>    let exile = now(&amp;s, graveyard);</td></tr>
+<tr class="lf-add lf-code-row" data-line="35"><td class="lf-ln lf-ln-old"></td><td class="lf-ln lf-ln-new">35</td><td class="lf-sign">+</td><td>    assert_eq!(</td></tr>
+<tr class="lf-add lf-code-row" data-line="36"><td class="lf-ln lf-ln-old"></td><td class="lf-ln lf-ln-new">36</td><td class="lf-sign">+</td><td>        s.game().state.stack_objects.len(),</td></tr>
+<tr class="lf-add lf-code-row" data-line="37"><td class="lf-ln lf-ln-old"></td><td class="lf-ln lf-ln-new">37</td><td class="lf-sign">+</td><td>        1,</td></tr>
+<tr class="lf-add lf-code-row" data-line="38"><td class="lf-ln lf-ln-old"></td><td class="lf-ln lf-ln-new">38</td><td class="lf-sign">+</td><td>        &quot;earthbend still waiting&quot;</td></tr>
+<tr class="lf-add lf-code-row" data-line="39"><td class="lf-ln lf-ln-old"></td><td class="lf-ln lf-ln-new">39</td><td class="lf-sign">+</td><td>    );</td></tr>
+<tr class="lf-add lf-code-row" data-line="40"><td class="lf-ln lf-ln-old"></td><td class="lf-ln lf-ln-new">40</td><td class="lf-sign">+</td><td></td></tr>
+<tr class="lf-add lf-code-row" data-line="41"><td class="lf-ln lf-ln-old"></td><td class="lf-ln lf-ln-new">41</td><td class="lf-sign">+</td><td>    settle(&amp;mut s);</td></tr>
+<tr class="lf-add lf-code-row" data-line="42"><td class="lf-ln lf-ln-old"></td><td class="lf-ln lf-ln-new">42</td><td class="lf-sign">+</td><td>    assert_eq!(s.game().state.zones.zone_of(exile), Some(ZoneType::Exile));</td></tr>
+<tr class="lf-line-note" data-notes><td colspan="4">Checks the exact exile <code>ObjectId</code> via <code>zones.zone_of(exile)</code> rather than the card-following test helper <code>zone_of</code>.</td></tr>
+<tr class="lf-add lf-code-row" data-line="43"><td class="lf-ln lf-ln-old"></td><td class="lf-ln lf-ln-new">43</td><td class="lf-sign">+</td><td>}</td></tr>
+<tr class="lf-add lf-code-row" data-line="44"><td class="lf-ln lf-ln-old"></td><td class="lf-ln lf-ln-new">44</td><td class="lf-sign">+</td><td></td></tr>
+<tr class="lf-add lf-code-row" data-line="45"><td class="lf-ln lf-ln-old"></td><td class="lf-ln lf-ln-new">45</td><td class="lf-sign">+</td><td>/// CR 400.7e/610.3: whichever return happens first makes the other lose</td></tr>
+<tr class="lf-add lf-code-row" data-line="46"><td class="lf-ln lf-ln-old"></td><td class="lf-ln lf-ln-new">46</td><td class="lf-sign">+</td><td>/// the exile appearance, even though both returns name the same card.</td></tr>
+<tr class="lf-add lf-code-row" data-line="47"><td class="lf-ln lf-ln-old"></td><td class="lf-ln lf-ln-new">47</td><td class="lf-sign">+</td><td>#[test]</td></tr>
+<tr class="lf-add lf-code-row" data-line="48"><td class="lf-ln lf-ln-old"></td><td class="lf-ln lf-ln-new">48</td><td class="lf-sign">+</td><td>fn cr_400_7e_earthbend_and_banisher_priest_each_return_only_the_exiled_object() {</td></tr>
+<tr class="lf-add lf-code-row" data-line="49"><td class="lf-ln lf-ln-old"></td><td class="lf-ln lf-ln-new">49</td><td class="lf-sign">+</td><td>    let mut s = five_color_setup(&amp;[&quot;Badgermole Cub&quot;, &quot;Banisher Priest&quot;, &quot;Lightning Bolt&quot;]);</td></tr>
+<tr class="lf-add lf-code-row" data-line="50"><td class="lf-ln lf-ln-old"></td><td class="lf-ln lf-ln-new">50</td><td class="lf-sign">+</td><td>    let forest = earthbend_forest(&amp;mut s);</td></tr>
+<tr class="lf-add lf-code-row" data-line="51"><td class="lf-ln lf-ln-old"></td><td class="lf-ln lf-ln-new">51</td><td class="lf-sign">+</td><td>    let battlefield = card_of(&amp;s, forest);</td></tr>
+<tr class="lf-add lf-code-row" data-line="52"><td class="lf-ln lf-ln-old"></td><td class="lf-ln lf-ln-new">52</td><td class="lf-sign">+</td><td>    let card = s.game().state.card_of(battlefield).unwrap();</td></tr>
+<tr class="lf-add lf-code-row" data-line="53"><td class="lf-ln lf-ln-old"></td><td class="lf-ln lf-ln-new">53</td><td class="lf-sign">+</td><td>    let old_public = permanent(&amp;s, forest).id;</td></tr>
+<tr class="lf-add lf-code-row" data-line="54"><td class="lf-ln lf-ln-old"></td><td class="lf-ln lf-ln-new">54</td><td class="lf-sign">+</td><td></td></tr>
+<tr class="lf-add lf-code-row" data-line="55"><td class="lf-ln lf-ln-old"></td><td class="lf-ln lf-ln-new">55</td><td class="lf-sign">+</td><td>    s.advance_to_active_step(1, StepKind::Main);</td></tr>
+<tr class="lf-add lf-code-row" data-line="56"><td class="lf-ln lf-ln-old"></td><td class="lf-ln lf-ln-new">56</td><td class="lf-sign">+</td><td>    s.set_player_mana_pool(1, &quot;1WW&quot;);</td></tr>
+<tr class="lf-add lf-code-row" data-line="57"><td class="lf-ln lf-ln-old"></td><td class="lf-ln lf-ln-new">57</td><td class="lf-sign">+</td><td>    let priest = move_from_library(&amp;mut s, 1, &quot;Banisher Priest&quot;, ZoneType::Hand);</td></tr>
+<tr class="lf-add lf-code-row" data-line="58"><td class="lf-ln lf-ln-old"></td><td class="lf-ln lf-ln-new">58</td><td class="lf-sign">+</td><td>    cast_card(&amp;mut s, priest);</td></tr>
+<tr class="lf-add lf-code-row" data-line="59"><td class="lf-ln lf-ln-old"></td><td class="lf-ln lf-ln-new">59</td><td class="lf-sign">+</td><td>    spend_colorless(&amp;mut s);</td></tr>
+<tr class="lf-add lf-code-row" data-line="60"><td class="lf-ln lf-ln-old"></td><td class="lf-ln lf-ln-new">60</td><td class="lf-sign">+</td><td>    pass_until(&amp;mut s, ActionSpaceKind::ChooseTarget);</td></tr>
+<tr class="lf-add lf-code-row" data-line="61"><td class="lf-ln lf-ln-old"></td><td class="lf-ln lf-ln-new">61</td><td class="lf-sign">+</td><td>    assert!(s.choose_target(Target::Permanent(forest)));</td></tr>
+<tr class="lf-add lf-code-row" data-line="62"><td class="lf-ln lf-ln-old"></td><td class="lf-ln lf-ln-new">62</td><td class="lf-sign">+</td><td>    resolve_top(&amp;mut s);</td></tr>
+<tr class="lf-add lf-code-row" data-line="63"><td class="lf-ln lf-ln-old"></td><td class="lf-ln lf-ln-new">63</td><td class="lf-sign">+</td><td>    let priest = permanent_of(&amp;s, priest).unwrap();</td></tr>
+<tr class="lf-add lf-code-row" data-line="64"><td class="lf-ln lf-ln-old"></td><td class="lf-ln lf-ln-new">64</td><td class="lf-sign">+</td><td>    let exile = now(&amp;s, battlefield);</td></tr>
+<tr class="lf-add lf-code-row" data-line="65"><td class="lf-ln lf-ln-old"></td><td class="lf-ln lf-ln-new">65</td><td class="lf-sign">+</td><td>    assert_eq!(zone_of(&amp;s, exile), Some(ZoneType::Exile));</td></tr>
+<tr class="lf-add lf-code-row" data-line="66"><td class="lf-ln lf-ln-old"></td><td class="lf-ln lf-ln-new">66</td><td class="lf-sign">+</td><td>    assert_eq!(s.game().state.stack_objects.len(), 1, &quot;earthbend return&quot;);</td></tr>
+<tr class="lf-add lf-code-row" data-line="67"><td class="lf-ln lf-ln-old"></td><td class="lf-ln lf-ln-new">67</td><td class="lf-sign">+</td><td></td></tr>
+<tr class="lf-add lf-code-row" data-line="68"><td class="lf-ln lf-ln-old"></td><td class="lf-ln lf-ln-new">68</td><td class="lf-sign">+</td><td>    let mut priest_first = s.clone();</td></tr>
+<tr class="lf-line-note" data-notes><td colspan="4">Forks the scenario at the exact decision where both Banisher Priest's exile link and earthbend's pending return reference the same exiled appearance.</td></tr>
+<tr class="lf-add lf-code-row" data-line="69"><td class="lf-ln lf-ln-old"></td><td class="lf-ln lf-ln-new">69</td><td class="lf-sign">+</td><td>    priest_first.pass_priority();</td></tr>
+<tr class="lf-add lf-code-row" data-line="70"><td class="lf-ln lf-ln-old"></td><td class="lf-ln lf-ln-new">70</td><td class="lf-sign">+</td><td>    bolt(&amp;mut priest_first, priest);</td></tr>
+<tr class="lf-add lf-code-row" data-line="71"><td class="lf-ln lf-ln-old"></td><td class="lf-ln lf-ln-new">71</td><td class="lf-sign">+</td><td>    let returned = permanent_of(&amp;priest_first, exile).unwrap();</td></tr>
+<tr class="lf-add lf-code-row" data-line="72"><td class="lf-ln lf-ln-old"></td><td class="lf-ln lf-ln-new">72</td><td class="lf-sign">+</td><td>    assert!(</td></tr>
+<tr class="lf-add lf-code-row" data-line="73"><td class="lf-ln lf-ln-old"></td><td class="lf-ln lf-ln-new">73</td><td class="lf-sign">+</td><td>        !tapped(&amp;priest_first, returned),</td></tr>
+<tr class="lf-add lf-code-row" data-line="74"><td class="lf-ln lf-ln-old"></td><td class="lf-ln lf-ln-new">74</td><td class="lf-sign">+</td><td>        &quot;Priest returns it untapped&quot;</td></tr>
+<tr class="lf-add lf-code-row" data-line="75"><td class="lf-ln lf-ln-old"></td><td class="lf-ln lf-ln-new">75</td><td class="lf-sign">+</td><td>    );</td></tr>
+<tr class="lf-add lf-code-row" data-line="76"><td class="lf-ln lf-ln-old"></td><td class="lf-ln lf-ln-new">76</td><td class="lf-sign">+</td><td>    settle(&amp;mut priest_first);</td></tr>
+<tr class="lf-add lf-code-row" data-line="77"><td class="lf-ln lf-ln-old"></td><td class="lf-ln lf-ln-new">77</td><td class="lf-sign">+</td><td>    assert_eq!(permanent_of(&amp;priest_first, exile), Some(returned));</td></tr>
+<tr class="lf-add lf-code-row" data-line="78"><td class="lf-ln lf-ln-old"></td><td class="lf-ln lf-ln-new">78</td><td class="lf-sign">+</td><td>    assert!(!tapped(&amp;priest_first, returned));</td></tr>
+<tr class="lf-add lf-code-row" data-line="79"><td class="lf-ln lf-ln-old"></td><td class="lf-ln lf-ln-new">79</td><td class="lf-sign">+</td><td></td></tr>
+<tr class="lf-add lf-code-row" data-line="80"><td class="lf-ln lf-ln-old"></td><td class="lf-ln lf-ln-new">80</td><td class="lf-sign">+</td><td>    settle(&amp;mut s);</td></tr>
+<tr class="lf-add lf-code-row" data-line="81"><td class="lf-ln lf-ln-old"></td><td class="lf-ln lf-ln-new">81</td><td class="lf-sign">+</td><td>    let returned = permanent_of(&amp;s, exile).expect(&quot;earthbend returns the Forest from exile&quot;);</td></tr>
+<tr class="lf-add lf-code-row" data-line="82"><td class="lf-ln lf-ln-old"></td><td class="lf-ln lf-ln-new">82</td><td class="lf-sign">+</td><td>    let fresh = permanent(&amp;s, returned);</td></tr>
+<tr class="lf-add lf-code-row" data-line="83"><td class="lf-ln lf-ln-old"></td><td class="lf-ln lf-ln-new">83</td><td class="lf-sign">+</td><td>    assert_ne!(returned, forest);</td></tr>
+<tr class="lf-add lf-code-row" data-line="84"><td class="lf-ln lf-ln-old"></td><td class="lf-ln lf-ln-new">84</td><td class="lf-sign">+</td><td>    assert_ne!(fresh.id, old_public);</td></tr>
+<tr class="lf-add lf-code-row" data-line="85"><td class="lf-ln lf-ln-old"></td><td class="lf-ln lf-ln-new">85</td><td class="lf-sign">+</td><td>    assert_eq!(s.game().state.card_of(fresh.object), Some(card));</td></tr>
+<tr class="lf-add lf-code-row" data-line="86"><td class="lf-ln lf-ln-old"></td><td class="lf-ln lf-ln-new">86</td><td class="lf-sign">+</td><td>    assert!(fresh.tapped, &quot;earthbend returns it tapped&quot;);</td></tr>
+<tr class="lf-add lf-code-row" data-line="87"><td class="lf-ln lf-ln-old"></td><td class="lf-ln lf-ln-new">87</td><td class="lf-sign">+</td><td>    assert!(!s.game().characteristics(returned).is_animated);</td></tr>
+<tr class="lf-add lf-code-row" data-line="88"><td class="lf-ln lf-ln-old"></td><td class="lf-ln lf-ln-new">88</td><td class="lf-sign">+</td><td>    assert_eq!(counters(&amp;s, returned), 0);</td></tr>
+<tr class="lf-add lf-code-row" data-line="89"><td class="lf-ln lf-ln-old"></td><td class="lf-ln lf-ln-new">89</td><td class="lf-sign">+</td><td>    for stale in [battlefield, exile] {</td></tr>
+<tr class="lf-add lf-code-row" data-line="90"><td class="lf-ln lf-ln-old"></td><td class="lf-ln lf-ln-new">90</td><td class="lf-sign">+</td><td>        assert_eq!(</td></tr>
+<tr class="lf-add lf-code-row" data-line="91"><td class="lf-ln lf-ln-old"></td><td class="lf-ln lf-ln-new">91</td><td class="lf-sign">+</td><td>            s.game().lookup_current_permanent(stale),</td></tr>
+<tr class="lf-add lf-code-row" data-line="92"><td class="lf-ln lf-ln-old"></td><td class="lf-ln lf-ln-new">92</td><td class="lf-sign">+</td><td>            Err(ObjectLookupError::Stale)</td></tr>
+<tr class="lf-add lf-code-row" data-line="93"><td class="lf-ln lf-ln-old"></td><td class="lf-ln lf-ln-new">93</td><td class="lf-sign">+</td><td>        );</td></tr>
+<tr class="lf-add lf-code-row" data-line="94"><td class="lf-ln lf-ln-old"></td><td class="lf-ln lf-ln-new">94</td><td class="lf-sign">+</td><td>    }</td></tr>
+<tr class="lf-add lf-code-row" data-line="95"><td class="lf-ln lf-ln-old"></td><td class="lf-ln lf-ln-new">95</td><td class="lf-sign">+</td><td>    assert!(s.game().state.delayed_triggers.is_empty());</td></tr>
+<tr class="lf-add lf-code-row" data-line="96"><td class="lf-ln lf-ln-old"></td><td class="lf-ln lf-ln-new">96</td><td class="lf-sign">+</td><td></td></tr>
+<tr class="lf-add lf-code-row" data-line="97"><td class="lf-ln lf-ln-old"></td><td class="lf-ln lf-ln-new">97</td><td class="lf-sign">+</td><td>    s.pass_priority();</td></tr>
+<tr class="lf-add lf-code-row" data-line="98"><td class="lf-ln lf-ln-old"></td><td class="lf-ln lf-ln-new">98</td><td class="lf-sign">+</td><td>    bolt(&amp;mut s, priest);</td></tr>
+<tr class="lf-add lf-code-row" data-line="99"><td class="lf-ln lf-ln-old"></td><td class="lf-ln lf-ln-new">99</td><td class="lf-sign">+</td><td>    settle(&amp;mut s);</td></tr>
+<tr class="lf-add lf-code-row" data-line="100"><td class="lf-ln lf-ln-old"></td><td class="lf-ln lf-ln-new">100</td><td class="lf-sign">+</td><td>    assert_eq!(permanent_of(&amp;s, exile), Some(returned));</td></tr>
+<tr class="lf-add lf-code-row" data-line="101"><td class="lf-ln lf-ln-old"></td><td class="lf-ln lf-ln-new">101</td><td class="lf-sign">+</td><td>    assert!(tapped(&amp;s, returned));</td></tr>
+<tr class="lf-add lf-code-row" data-line="102"><td class="lf-ln lf-ln-old"></td><td class="lf-ln lf-ln-new">102</td><td class="lf-sign">+</td><td></td></tr>
+<tr class="lf-add lf-code-row" data-line="103"><td class="lf-ln lf-ln-old"></td><td class="lf-ln lf-ln-new">103</td><td class="lf-sign">+</td><td>    move_card(&amp;mut s, exile, ZoneType::Graveyard);</td></tr>
+<tr class="lf-add lf-code-row" data-line="104"><td class="lf-ln lf-ln-old"></td><td class="lf-ln lf-ln-new">104</td><td class="lf-sign">+</td><td>    s.pass_priority();</td></tr>
+<tr class="lf-add lf-code-row" data-line="105"><td class="lf-ln lf-ln-old"></td><td class="lf-ln lf-ln-new">105</td><td class="lf-sign">+</td><td>    assert!(s.game().state.stack_objects.is_empty());</td></tr>
+<tr class="lf-add lf-code-row" data-line="106"><td class="lf-ln lf-ln-old"></td><td class="lf-ln lf-ln-new">106</td><td class="lf-sign">+</td><td>    assert_eq!(zone_of(&amp;s, exile), Some(ZoneType::Graveyard));</td></tr>
+<tr class="lf-add lf-code-row" data-line="107"><td class="lf-ln lf-ln-old"></td><td class="lf-ln lf-ln-new">107</td><td class="lf-sign">+</td><td>}</td></tr>
+<tr class="lf-add lf-code-row" data-line="108"><td class="lf-ln lf-ln-old"></td><td class="lf-ln lf-ln-new">108</td><td class="lf-sign">+</td><td></td></tr>
+<tr class="lf-add lf-code-row" data-line="109"><td class="lf-ln lf-ln-old"></td><td class="lf-ln lf-ln-new">109</td><td class="lf-sign">+</td><td>#[test]</td></tr>
+<tr class="lf-add lf-code-row" data-line="110"><td class="lf-ln lf-ln-old"></td><td class="lf-ln lf-ln-new">110</td><td class="lf-sign">+</td><td>fn cr_400_7e_earthbend_return_ignores_later_appearance_in_same_graveyard() {</td></tr>
+<tr class="lf-add lf-code-row" data-line="111"><td class="lf-ln lf-ln-old"></td><td class="lf-ln lf-ln-new">111</td><td class="lf-sign">+</td><td>    let mut s = five_color_setup(&amp;[&quot;Badgermole Cub&quot;, &quot;Lightning Bolt&quot;]);</td></tr>
+<tr class="lf-add lf-code-row" data-line="112"><td class="lf-ln lf-ln-old"></td><td class="lf-ln lf-ln-new">112</td><td class="lf-sign">+</td><td>    let forest = earthbend_forest(&amp;mut s);</td></tr>
+<tr class="lf-add lf-code-row" data-line="113"><td class="lf-ln lf-ln-old"></td><td class="lf-ln lf-ln-new">113</td><td class="lf-sign">+</td><td>    let battlefield = card_of(&amp;s, forest);</td></tr>
+<tr class="lf-add lf-code-row" data-line="114"><td class="lf-ln lf-ln-old"></td><td class="lf-ln lf-ln-new">114</td><td class="lf-sign">+</td><td>    bolt(&amp;mut s, forest);</td></tr>
+<tr class="lf-add lf-code-row" data-line="115"><td class="lf-ln lf-ln-old"></td><td class="lf-ln lf-ln-new">115</td><td class="lf-sign">+</td><td>    let graveyard = now(&amp;s, battlefield);</td></tr>
+<tr class="lf-add lf-code-row" data-line="116"><td class="lf-ln lf-ln-old"></td><td class="lf-ln lf-ln-new">116</td><td class="lf-sign">+</td><td>    assert_eq!(zone_of(&amp;s, graveyard), Some(ZoneType::Graveyard));</td></tr>
+<tr class="lf-add lf-code-row" data-line="117"><td class="lf-ln lf-ln-old"></td><td class="lf-ln lf-ln-new">117</td><td class="lf-sign">+</td><td>    assert_eq!(s.game().state.stack_objects.len(), 1, &quot;earthbend return&quot;);</td></tr>
+<tr class="lf-add lf-code-row" data-line="118"><td class="lf-ln lf-ln-old"></td><td class="lf-ln lf-ln-new">118</td><td class="lf-sign">+</td><td></td></tr>
+<tr class="lf-add lf-code-row" data-line="119"><td class="lf-ln lf-ln-old"></td><td class="lf-ln lf-ln-new">119</td><td class="lf-sign">+</td><td>    // The physical card is back in the expected zone, two moves later.</td></tr>
+<tr class="lf-add lf-code-row" data-line="120"><td class="lf-ln lf-ln-old"></td><td class="lf-ln lf-ln-new">120</td><td class="lf-sign">+</td><td>    let reentered = s.game_mut().move_object(graveyard, ZoneType::Battlefield);</td></tr>
+<tr class="lf-line-note" data-notes><td colspan="4">Isolates CR 400.7e in the same zone: two moves later the physical card is back in the graveyard, but <code>later_graveyard != graveyard</code>.</td></tr>
+<tr class="lf-add lf-code-row" data-line="121"><td class="lf-ln lf-ln-old"></td><td class="lf-ln lf-ln-new">121</td><td class="lf-sign">+</td><td>    let later_graveyard = s.game_mut().move_object(reentered, ZoneType::Graveyard);</td></tr>
+<tr class="lf-add lf-code-row" data-line="122"><td class="lf-ln lf-ln-old"></td><td class="lf-ln lf-ln-new">122</td><td class="lf-sign">+</td><td>    assert_ne!(later_graveyard, graveyard);</td></tr>
+<tr class="lf-add lf-code-row" data-line="123"><td class="lf-ln lf-ln-old"></td><td class="lf-ln lf-ln-new">123</td><td class="lf-sign">+</td><td>    settle(&amp;mut s);</td></tr>
+<tr class="lf-add lf-code-row" data-line="124"><td class="lf-ln lf-ln-old"></td><td class="lf-ln lf-ln-new">124</td><td class="lf-sign">+</td><td>    assert_eq!(</td></tr>
+<tr class="lf-add lf-code-row" data-line="125"><td class="lf-ln lf-ln-old"></td><td class="lf-ln lf-ln-new">125</td><td class="lf-sign">+</td><td>        s.game().state.zones.zone_of(later_graveyard),</td></tr>
+<tr class="lf-add lf-code-row" data-line="126"><td class="lf-ln lf-ln-old"></td><td class="lf-ln lf-ln-new">126</td><td class="lf-sign">+</td><td>        Some(ZoneType::Graveyard)</td></tr>
+<tr class="lf-add lf-code-row" data-line="127"><td class="lf-ln lf-ln-old"></td><td class="lf-ln lf-ln-new">127</td><td class="lf-sign">+</td><td>    );</td></tr>
+<tr class="lf-add lf-code-row" data-line="128"><td class="lf-ln lf-ln-old"></td><td class="lf-ln lf-ln-new">128</td><td class="lf-sign">+</td><td>}</td></tr>
 </tbody></table></div></div>
 
-<div class="lf-codeblock" data-path="managym/cards/tests/cards/observability.rs"><div class="lf-codeblock-header"><span class="lf-codeblock-path">managym/cards/tests/cards/observability.rs:205-212</span><button type="button" class="lf-btn-quiet" data-notes-toggle>Hide line notes</button></div><div class="lf-codeblock-scroll"><table class="lf-code-table"><tbody>
-<tr class="lf-hunk"><td colspan="4">@@ -206,7 +206,7 @@ fn permanent_fields(permanent: &amp;Permanent) -&gt; [(&amp;&#39;static str, Seen); 23] {</td></tr>
-<tr class="lf-ctx lf-code-row" data-old-line="206" data-line="206"><td class="lf-ln lf-ln-old">206</td><td class="lf-ln lf-ln-new">206</td><td class="lf-sign"> </td><td>        (&quot;damage&quot;, Seen::Permanent(permanent::DAMAGE)),</td></tr>
-<tr class="lf-ctx lf-code-row" data-old-line="207" data-line="207"><td class="lf-ln lf-ln-old">207</td><td class="lf-ln lf-ln-new">207</td><td class="lf-sign"> </td><td>        (</td></tr>
-<tr class="lf-ctx lf-code-row" data-old-line="208" data-line="208"><td class="lf-ln lf-ln-old">208</td><td class="lf-ln lf-ln-new">208</td><td class="lf-sign"> </td><td>            &quot;deathtouch_damage&quot;,</td></tr>
-<tr class="lf-del lf-code-row" data-old-line="209"><td class="lf-ln lf-ln-old">209</td><td class="lf-ln lf-ln-new"></td><td class="lf-sign">-</td><td>            Seen::Transient(&quot;state-based actions destroy the creature before priority&quot;),</td></tr>
-<tr class="lf-add lf-code-row" data-line="209"><td class="lf-ln lf-ln-old"></td><td class="lf-ln lf-ln-new">209</td><td class="lf-sign">+</td><td>            Seen::Transient(&quot;the state-based action check consumes the record before priority&quot;),</td></tr>
-<tr class="lf-line-note" data-notes><td colspan="4">The observability contract now states the true invariant: the SBA check consumes the record before priority, rather than assuming the creature always died.</td></tr>
-<tr class="lf-ctx lf-code-row" data-old-line="210" data-line="210"><td class="lf-ln lf-ln-old">210</td><td class="lf-ln lf-ln-new">210</td><td class="lf-sign"> </td><td>        ),</td></tr>
-<tr class="lf-ctx lf-code-row" data-old-line="211" data-line="211"><td class="lf-ln lf-ln-old">211</td><td class="lf-ln lf-ln-new">211</td><td class="lf-sign"> </td><td>        (</td></tr>
-<tr class="lf-ctx lf-code-row" data-old-line="212" data-line="212"><td class="lf-ln lf-ln-old">212</td><td class="lf-ln lf-ln-new">212</td><td class="lf-sign"> </td><td>            &quot;dealt_damage_this_turn&quot;,</td></tr>
+<div class="lf-codeblock" data-path="managym/tests/rules/cr_603_triggers.rs"><div class="lf-codeblock-header"><span class="lf-codeblock-path">managym/tests/rules/cr_603_triggers.rs:21-110</span><button type="button" class="lf-btn-quiet" data-notes-toggle>Hide line notes</button></div><div class="lf-codeblock-scroll"><table class="lf-code-table"><tbody>
+<tr class="lf-hunk"><td colspan="4">@@ -1,18 +1,113 @@</td></tr>
+<tr class="lf-add lf-code-row" data-line="21"><td class="lf-ln lf-ln-old"></td><td class="lf-ln lf-ln-new">21</td><td class="lf-sign">+</td><td>/// CR 603.7c, 700.4: the watcher still fires if the same permanent becomes</td></tr>
+<tr class="lf-add lf-code-row" data-line="22"><td class="lf-ln lf-ln-old"></td><td class="lf-ln lf-ln-new">22</td><td class="lf-sign">+</td><td>/// a noncreature before it goes from the battlefield to the graveyard.</td></tr>
+<tr class="lf-add lf-code-row" data-line="23"><td class="lf-ln lf-ln-old"></td><td class="lf-ln lf-ln-new">23</td><td class="lf-sign">+</td><td>#[test]</td></tr>
+<tr class="lf-add lf-code-row" data-line="24"><td class="lf-ln lf-ln-old"></td><td class="lf-ln lf-ln-new">24</td><td class="lf-sign">+</td><td>fn cr_603_7c_earthbend_returns_land_that_stopped_being_a_creature() {</td></tr>
+<tr class="lf-add lf-code-row" data-line="25"><td class="lf-ln lf-ln-old"></td><td class="lf-ln lf-ln-new">25</td><td class="lf-sign">+</td><td>    let mut s = five_color_setup(&amp;[&quot;Badgermole Cub&quot;, &quot;Imprisoned in the Moon&quot;, &quot;Meteor Sword&quot;]);</td></tr>
+<tr class="lf-add lf-code-row" data-line="26"><td class="lf-ln lf-ln-old"></td><td class="lf-ln lf-ln-new">26</td><td class="lf-sign">+</td><td>    let forest = earthbend_forest(&amp;mut s);</td></tr>
+<tr class="lf-add lf-code-row" data-line="27"><td class="lf-ln lf-ln-old"></td><td class="lf-ln lf-ln-new">27</td><td class="lf-sign">+</td><td>    let original = card_of(&amp;s, forest);</td></tr>
+<tr class="lf-add lf-code-row" data-line="28"><td class="lf-ln lf-ln-old"></td><td class="lf-ln lf-ln-new">28</td><td class="lf-sign">+</td><td></td></tr>
+<tr class="lf-add lf-code-row" data-line="29"><td class="lf-ln lf-ln-old"></td><td class="lf-ln lf-ln-new">29</td><td class="lf-sign">+</td><td>    cast(&amp;mut s, &quot;Imprisoned in the Moon&quot;);</td></tr>
+<tr class="lf-add lf-code-row" data-line="30"><td class="lf-ln lf-ln-old"></td><td class="lf-ln lf-ln-new">30</td><td class="lf-sign">+</td><td>    assert!(s.choose_target(Target::Permanent(forest)));</td></tr>
+<tr class="lf-add lf-code-row" data-line="31"><td class="lf-ln lf-ln-old"></td><td class="lf-ln lf-ln-new">31</td><td class="lf-sign">+</td><td>    settle(&amp;mut s);</td></tr>
+<tr class="lf-add lf-code-row" data-line="32"><td class="lf-ln lf-ln-old"></td><td class="lf-ln lf-ln-new">32</td><td class="lf-sign">+</td><td>    assert!(!s.game().characteristics(forest).is_creature());</td></tr>
+<tr class="lf-line-note" data-notes><td colspan="4">Pins the CR 700.4 rule confirmed during Pass 2: losing the creature type does not prevent a permanent from dying when moved from battlefield to graveyard.</td></tr>
+<tr class="lf-add lf-code-row" data-line="33"><td class="lf-ln lf-ln-old"></td><td class="lf-ln lf-ln-new">33</td><td class="lf-sign">+</td><td>    assert_eq!(s.game().permanent_object(forest), Some(original));</td></tr>
+<tr class="lf-add lf-code-row" data-line="34"><td class="lf-ln lf-ln-old"></td><td class="lf-ln lf-ln-new">34</td><td class="lf-sign">+</td><td></td></tr>
+<tr class="lf-add lf-code-row" data-line="35"><td class="lf-ln lf-ln-old"></td><td class="lf-ln lf-ln-new">35</td><td class="lf-sign">+</td><td>    s.set_player_mana_pool(0, &quot;7&quot;);</td></tr>
+<tr class="lf-add lf-code-row" data-line="36"><td class="lf-ln lf-ln-old"></td><td class="lf-ln lf-ln-new">36</td><td class="lf-sign">+</td><td>    cast(&amp;mut s, &quot;Meteor Sword&quot;);</td></tr>
+<tr class="lf-add lf-code-row" data-line="37"><td class="lf-ln lf-ln-old"></td><td class="lf-ln lf-ln-new">37</td><td class="lf-sign">+</td><td>    pass_until(&amp;mut s, ActionSpaceKind::ChooseTarget);</td></tr>
+<tr class="lf-add lf-code-row" data-line="38"><td class="lf-ln lf-ln-old"></td><td class="lf-ln lf-ln-new">38</td><td class="lf-sign">+</td><td>    assert!(s.choose_target(Target::Permanent(forest)));</td></tr>
+<tr class="lf-add lf-code-row" data-line="39"><td class="lf-ln lf-ln-old"></td><td class="lf-ln lf-ln-new">39</td><td class="lf-sign">+</td><td>    resolve_top(&amp;mut s);</td></tr>
+<tr class="lf-add lf-code-row" data-line="40"><td class="lf-ln lf-ln-old"></td><td class="lf-ln lf-ln-new">40</td><td class="lf-sign">+</td><td>    assert_eq!(zone_of(&amp;s, original), Some(ZoneType::Graveyard));</td></tr>
+<tr class="lf-add lf-code-row" data-line="41"><td class="lf-ln lf-ln-old"></td><td class="lf-ln lf-ln-new">41</td><td class="lf-sign">+</td><td>    assert_eq!(s.game().state.stack_objects.len(), 1, &quot;earthbend return&quot;);</td></tr>
+<tr class="lf-add lf-code-row" data-line="42"><td class="lf-ln lf-ln-old"></td><td class="lf-ln lf-ln-new">42</td><td class="lf-sign">+</td><td>    assert!(s.game().state.delayed_triggers.is_empty());</td></tr>
+<tr class="lf-add lf-code-row" data-line="43"><td class="lf-ln lf-ln-old"></td><td class="lf-ln lf-ln-new">43</td><td class="lf-sign">+</td><td></td></tr>
+<tr class="lf-add lf-code-row" data-line="44"><td class="lf-ln lf-ln-old"></td><td class="lf-ln lf-ln-new">44</td><td class="lf-sign">+</td><td>    settle(&amp;mut s);</td></tr>
+<tr class="lf-add lf-code-row" data-line="45"><td class="lf-ln lf-ln-old"></td><td class="lf-ln lf-ln-new">45</td><td class="lf-sign">+</td><td>    let returned = permanent_of(&amp;s, original).expect(&quot;earthbend returns the Forest&quot;);</td></tr>
+<tr class="lf-add lf-code-row" data-line="46"><td class="lf-ln lf-ln-old"></td><td class="lf-ln lf-ln-new">46</td><td class="lf-sign">+</td><td>    assert_ne!(returned, forest);</td></tr>
+<tr class="lf-add lf-code-row" data-line="47"><td class="lf-ln lf-ln-old"></td><td class="lf-ln lf-ln-new">47</td><td class="lf-sign">+</td><td>    assert!(tapped(&amp;s, returned));</td></tr>
+<tr class="lf-add lf-code-row" data-line="48"><td class="lf-ln lf-ln-old"></td><td class="lf-ln lf-ln-new">48</td><td class="lf-sign">+</td><td>    assert_eq!(counters(&amp;s, returned), 0);</td></tr>
+<tr class="lf-add lf-code-row" data-line="49"><td class="lf-ln lf-ln-old"></td><td class="lf-ln lf-ln-new">49</td><td class="lf-sign">+</td><td>}</td></tr>
+<tr class="lf-add lf-code-row" data-line="50"><td class="lf-ln lf-ln-old"></td><td class="lf-ln lf-ln-new">50</td><td class="lf-sign">+</td><td></td></tr>
+<tr class="lf-add lf-code-row" data-line="51"><td class="lf-ln lf-ln-old"></td><td class="lf-ln lf-ln-new">51</td><td class="lf-sign">+</td><td>#[test]</td></tr>
+<tr class="lf-add lf-code-row" data-line="52"><td class="lf-ln lf-ln-old"></td><td class="lf-ln lf-ln-new">52</td><td class="lf-sign">+</td><td>fn cr_603_7c_earthbend_watcher_expires_when_the_land_returns_to_hand() {</td></tr>
+<tr class="lf-add lf-code-row" data-line="53"><td class="lf-ln lf-ln-old"></td><td class="lf-ln lf-ln-new">53</td><td class="lf-sign">+</td><td>    let mut s = five_color_setup(&amp;[&quot;Badgermole Cub&quot;, &quot;Unsummon&quot;]);</td></tr>
+<tr class="lf-add lf-code-row" data-line="54"><td class="lf-ln lf-ln-old"></td><td class="lf-ln lf-ln-new">54</td><td class="lf-sign">+</td><td>    let forest = earthbend_forest(&amp;mut s);</td></tr>
+<tr class="lf-add lf-code-row" data-line="55"><td class="lf-ln lf-ln-old"></td><td class="lf-ln lf-ln-new">55</td><td class="lf-sign">+</td><td>    let original = card_of(&amp;s, forest);</td></tr>
+<tr class="lf-add lf-code-row" data-line="56"><td class="lf-ln lf-ln-old"></td><td class="lf-ln lf-ln-new">56</td><td class="lf-sign">+</td><td>    cast(&amp;mut s, &quot;Unsummon&quot;);</td></tr>
+<tr class="lf-add lf-code-row" data-line="57"><td class="lf-ln lf-ln-old"></td><td class="lf-ln lf-ln-new">57</td><td class="lf-sign">+</td><td>    assert!(s.choose_target(Target::Permanent(forest)));</td></tr>
+<tr class="lf-add lf-code-row" data-line="58"><td class="lf-ln lf-ln-old"></td><td class="lf-ln lf-ln-new">58</td><td class="lf-sign">+</td><td>    settle(&amp;mut s);</td></tr>
+<tr class="lf-add lf-code-row" data-line="59"><td class="lf-ln lf-ln-old"></td><td class="lf-ln lf-ln-new">59</td><td class="lf-sign">+</td><td>    let in_hand = now(&amp;s, original);</td></tr>
+<tr class="lf-add lf-code-row" data-line="60"><td class="lf-ln lf-ln-old"></td><td class="lf-ln lf-ln-new">60</td><td class="lf-sign">+</td><td>    assert_eq!(s.game().state.zones.zone_of(in_hand), Some(ZoneType::Hand));</td></tr>
+<tr class="lf-add lf-code-row" data-line="61"><td class="lf-ln lf-ln-old"></td><td class="lf-ln lf-ln-new">61</td><td class="lf-sign">+</td><td>    assert!(s.game().state.delayed_triggers.is_empty());</td></tr>
+<tr class="lf-line-note" data-notes><td colspan="4">Confirms Unsummon consumes the delayed trigger on departure to hand; replaying the land creates a fresh unwatched permanent.</td></tr>
+<tr class="lf-add lf-code-row" data-line="62"><td class="lf-ln lf-ln-old"></td><td class="lf-ln lf-ln-new">62</td><td class="lf-sign">+</td><td></td></tr>
+<tr class="lf-add lf-code-row" data-line="63"><td class="lf-ln lf-ln-old"></td><td class="lf-ln lf-ln-new">63</td><td class="lf-sign">+</td><td>    choose(</td></tr>
+<tr class="lf-add lf-code-row" data-line="64"><td class="lf-ln lf-ln-old"></td><td class="lf-ln lf-ln-new">64</td><td class="lf-sign">+</td><td>        &amp;mut s,</td></tr>
+<tr class="lf-add lf-code-row" data-line="65"><td class="lf-ln lf-ln-old"></td><td class="lf-ln lf-ln-new">65</td><td class="lf-sign">+</td><td>        |action| matches!(action, Action::PlayLand { object, .. } if *object == in_hand),</td></tr>
+<tr class="lf-add lf-code-row" data-line="66"><td class="lf-ln lf-ln-old"></td><td class="lf-ln lf-ln-new">66</td><td class="lf-sign">+</td><td>    );</td></tr>
+<tr class="lf-add lf-code-row" data-line="67"><td class="lf-ln lf-ln-old"></td><td class="lf-ln lf-ln-new">67</td><td class="lf-sign">+</td><td>    assert!(permanent_of(&amp;s, in_hand).is_some());</td></tr>
+<tr class="lf-add lf-code-row" data-line="68"><td class="lf-ln lf-ln-old"></td><td class="lf-ln lf-ln-new">68</td><td class="lf-sign">+</td><td>    let graveyard = move_card(&amp;mut s, in_hand, ZoneType::Graveyard);</td></tr>
+<tr class="lf-add lf-code-row" data-line="69"><td class="lf-ln lf-ln-old"></td><td class="lf-ln lf-ln-new">69</td><td class="lf-sign">+</td><td>    s.pass_priority();</td></tr>
+<tr class="lf-add lf-code-row" data-line="70"><td class="lf-ln lf-ln-old"></td><td class="lf-ln lf-ln-new">70</td><td class="lf-sign">+</td><td>    assert!(s.game().state.stack_objects.is_empty());</td></tr>
+<tr class="lf-add lf-code-row" data-line="71"><td class="lf-ln lf-ln-old"></td><td class="lf-ln lf-ln-new">71</td><td class="lf-sign">+</td><td>    assert_eq!(</td></tr>
+<tr class="lf-add lf-code-row" data-line="72"><td class="lf-ln lf-ln-old"></td><td class="lf-ln lf-ln-new">72</td><td class="lf-sign">+</td><td>        s.game().state.zones.zone_of(graveyard),</td></tr>
+<tr class="lf-add lf-code-row" data-line="73"><td class="lf-ln lf-ln-old"></td><td class="lf-ln lf-ln-new">73</td><td class="lf-sign">+</td><td>        Some(ZoneType::Graveyard)</td></tr>
+<tr class="lf-add lf-code-row" data-line="74"><td class="lf-ln lf-ln-old"></td><td class="lf-ln lf-ln-new">74</td><td class="lf-sign">+</td><td>    );</td></tr>
+<tr class="lf-add lf-code-row" data-line="75"><td class="lf-ln lf-ln-old"></td><td class="lf-ln lf-ln-new">75</td><td class="lf-sign">+</td><td>}</td></tr>
+<tr class="lf-add lf-code-row" data-line="76"><td class="lf-ln lf-ln-old"></td><td class="lf-ln lf-ln-new">76</td><td class="lf-sign">+</td><td></td></tr>
+<tr class="lf-add lf-code-row" data-line="77"><td class="lf-ln lf-ln-old"></td><td class="lf-ln lf-ln-new">77</td><td class="lf-sign">+</td><td>#[test]</td></tr>
+<tr class="lf-add lf-code-row" data-line="78"><td class="lf-ln lf-ln-old"></td><td class="lf-ln lf-ln-new">78</td><td class="lf-sign">+</td><td>fn cr_603_7c_earthbend_returns_land_that_lost_its_abilities() {</td></tr>
+<tr class="lf-add lf-code-row" data-line="79"><td class="lf-ln lf-ln-old"></td><td class="lf-ln lf-ln-new">79</td><td class="lf-sign">+</td><td>    let mut s = five_color_setup(&amp;[&quot;Badgermole Cub&quot;, &quot;Honest Work&quot;, &quot;Lightning Bolt&quot;]);</td></tr>
+<tr class="lf-add lf-code-row" data-line="80"><td class="lf-ln lf-ln-old"></td><td class="lf-ln lf-ln-new">80</td><td class="lf-sign">+</td><td>    let forest = earthbend_forest(&amp;mut s);</td></tr>
+<tr class="lf-add lf-code-row" data-line="81"><td class="lf-ln lf-ln-old"></td><td class="lf-ln lf-ln-new">81</td><td class="lf-sign">+</td><td>    let original = card_of(&amp;s, forest);</td></tr>
+<tr class="lf-add lf-code-row" data-line="82"><td class="lf-ln lf-ln-old"></td><td class="lf-ln lf-ln-new">82</td><td class="lf-sign">+</td><td>    assert!(s</td></tr>
+<tr class="lf-add lf-code-row" data-line="83"><td class="lf-ln lf-ln-old"></td><td class="lf-ln lf-ln-new">83</td><td class="lf-sign">+</td><td>        .game()</td></tr>
+<tr class="lf-add lf-code-row" data-line="84"><td class="lf-ln lf-ln-old"></td><td class="lf-ln lf-ln-new">84</td><td class="lf-sign">+</td><td>        .characteristics(forest)</td></tr>
+<tr class="lf-add lf-code-row" data-line="85"><td class="lf-ln lf-ln-old"></td><td class="lf-ln lf-ln-new">85</td><td class="lf-sign">+</td><td>        .keywords</td></tr>
+<tr class="lf-add lf-code-row" data-line="86"><td class="lf-ln lf-ln-old"></td><td class="lf-ln lf-ln-new">86</td><td class="lf-sign">+</td><td>        .has(Keyword::Haste));</td></tr>
+<tr class="lf-add lf-code-row" data-line="87"><td class="lf-ln lf-ln-old"></td><td class="lf-ln lf-ln-new">87</td><td class="lf-sign">+</td><td></td></tr>
+<tr class="lf-add lf-code-row" data-line="88"><td class="lf-ln lf-ln-old"></td><td class="lf-ln lf-ln-new">88</td><td class="lf-sign">+</td><td>    s.advance_to_active_step(1, StepKind::Main);</td></tr>
+<tr class="lf-add lf-code-row" data-line="89"><td class="lf-ln lf-ln-old"></td><td class="lf-ln lf-ln-new">89</td><td class="lf-sign">+</td><td>    s.set_player_mana_pool(1, &quot;U&quot;);</td></tr>
+<tr class="lf-add lf-code-row" data-line="90"><td class="lf-ln lf-ln-old"></td><td class="lf-ln lf-ln-new">90</td><td class="lf-sign">+</td><td>    let aura = move_from_library(&amp;mut s, 1, &quot;Honest Work&quot;, ZoneType::Hand);</td></tr>
+<tr class="lf-add lf-code-row" data-line="91"><td class="lf-ln lf-ln-old"></td><td class="lf-ln lf-ln-new">91</td><td class="lf-sign">+</td><td>    cast_card(&amp;mut s, aura);</td></tr>
+<tr class="lf-add lf-code-row" data-line="92"><td class="lf-ln lf-ln-old"></td><td class="lf-ln lf-ln-new">92</td><td class="lf-sign">+</td><td>    assert!(s.choose_target(Target::Permanent(forest)));</td></tr>
+<tr class="lf-add lf-code-row" data-line="93"><td class="lf-ln lf-ln-old"></td><td class="lf-ln lf-ln-new">93</td><td class="lf-sign">+</td><td>    settle(&amp;mut s);</td></tr>
+<tr class="lf-add lf-code-row" data-line="94"><td class="lf-ln lf-ln-old"></td><td class="lf-ln lf-ln-new">94</td><td class="lf-sign">+</td><td>    let merchant = s.game().characteristics(forest);</td></tr>
+<tr class="lf-add lf-code-row" data-line="95"><td class="lf-ln lf-ln-old"></td><td class="lf-ln lf-ln-new">95</td><td class="lf-sign">+</td><td>    assert_eq!(merchant.name, &quot;Humble Merchant&quot;);</td></tr>
+<tr class="lf-line-note" data-notes><td colspan="4">Honest Work removes abilities and counters from the permanent, confirming the delayed watcher is independent of the land's abilities.</td></tr>
+<tr class="lf-add lf-code-row" data-line="96"><td class="lf-ln lf-ln-old"></td><td class="lf-ln lf-ln-new">96</td><td class="lf-sign">+</td><td>    assert!(!merchant.keywords.has(Keyword::Haste));</td></tr>
+<tr class="lf-add lf-code-row" data-line="97"><td class="lf-ln lf-ln-old"></td><td class="lf-ln lf-ln-new">97</td><td class="lf-sign">+</td><td>    assert_eq!(counters(&amp;s, forest), 0);</td></tr>
+<tr class="lf-add lf-code-row" data-line="98"><td class="lf-ln lf-ln-old"></td><td class="lf-ln lf-ln-new">98</td><td class="lf-sign">+</td><td>    assert_eq!(s.game().state.delayed_triggers.len(), 1);</td></tr>
+<tr class="lf-add lf-code-row" data-line="99"><td class="lf-ln lf-ln-old"></td><td class="lf-ln lf-ln-new">99</td><td class="lf-sign">+</td><td>    s.pass_priority();</td></tr>
+<tr class="lf-add lf-code-row" data-line="100"><td class="lf-ln lf-ln-old"></td><td class="lf-ln lf-ln-new">100</td><td class="lf-sign">+</td><td>    bolt(&amp;mut s, forest);</td></tr>
+<tr class="lf-add lf-code-row" data-line="101"><td class="lf-ln lf-ln-old"></td><td class="lf-ln lf-ln-new">101</td><td class="lf-sign">+</td><td>    assert_eq!(zone_of(&amp;s, original), Some(ZoneType::Graveyard));</td></tr>
+<tr class="lf-add lf-code-row" data-line="102"><td class="lf-ln lf-ln-old"></td><td class="lf-ln lf-ln-new">102</td><td class="lf-sign">+</td><td>    assert_eq!(s.game().state.stack_objects.len(), 1, &quot;earthbend return&quot;);</td></tr>
+<tr class="lf-add lf-code-row" data-line="103"><td class="lf-ln lf-ln-old"></td><td class="lf-ln lf-ln-new">103</td><td class="lf-sign">+</td><td>    settle(&amp;mut s);</td></tr>
+<tr class="lf-add lf-code-row" data-line="104"><td class="lf-ln lf-ln-old"></td><td class="lf-ln lf-ln-new">104</td><td class="lf-sign">+</td><td>    let returned = permanent_of(&amp;s, original).expect(&quot;earthbend returns the Forest after death&quot;);</td></tr>
+<tr class="lf-add lf-code-row" data-line="105"><td class="lf-ln lf-ln-old"></td><td class="lf-ln lf-ln-new">105</td><td class="lf-sign">+</td><td>    assert_ne!(returned, forest);</td></tr>
+<tr class="lf-add lf-code-row" data-line="106"><td class="lf-ln lf-ln-old"></td><td class="lf-ln lf-ln-new">106</td><td class="lf-sign">+</td><td>    assert!(tapped(&amp;s, returned));</td></tr>
+<tr class="lf-add lf-code-row" data-line="107"><td class="lf-ln lf-ln-old"></td><td class="lf-ln lf-ln-new">107</td><td class="lf-sign">+</td><td>    let characteristics = s.game().characteristics(returned);</td></tr>
+<tr class="lf-add lf-code-row" data-line="108"><td class="lf-ln lf-ln-old"></td><td class="lf-ln lf-ln-new">108</td><td class="lf-sign">+</td><td>    assert_eq!(characteristics.name, &quot;Forest&quot;);</td></tr>
+<tr class="lf-add lf-code-row" data-line="109"><td class="lf-ln lf-ln-old"></td><td class="lf-ln lf-ln-new">109</td><td class="lf-sign">+</td><td>    assert!(!characteristics.is_animated);</td></tr>
+<tr class="lf-add lf-code-row" data-line="110"><td class="lf-ln lf-ln-old"></td><td class="lf-ln lf-ln-new">110</td><td class="lf-sign">+</td><td>}</td></tr>
 </tbody></table></div></div>
 
-<h3>Regression coverage (replacing the ignored CR 608 audit)</h3>
+<div class="lf-codeblock" data-path="managym/tests/rules/cr_608_resolution.rs"><div class="lf-codeblock-header"><span class="lf-codeblock-path">managym/tests/rules/cr_608_resolution.rs:385-395</span><button type="button" class="lf-btn-quiet" data-notes-toggle>Hide line notes</button></div><div class="lf-codeblock-scroll"><table class="lf-code-table"><tbody>
+<tr class="lf-hunk"><td colspan="4">@@ -387,41 +386,6 @@ fn each_selector_earthbends_every_selected_land() {</td></tr>
+<tr class="lf-ctx lf-code-row" data-old-line="387" data-line="386"><td class="lf-ln lf-ln-old">387</td><td class="lf-ln lf-ln-new">386</td><td class="lf-sign"> </td><td>    assert!(s.game().state.stack_objects.is_empty());</td></tr>
+<tr class="lf-ctx lf-code-row" data-old-line="388" data-line="387"><td class="lf-ln lf-ln-old">388</td><td class="lf-ln lf-ln-new">387</td><td class="lf-sign"> </td><td>}</td></tr>
+<tr class="lf-ctx lf-code-row" data-old-line="389" data-line="388"><td class="lf-ln lf-ln-old">389</td><td class="lf-ln lf-ln-new">388</td><td class="lf-sign"> </td><td></td></tr>
+<tr class="lf-del lf-code-row" data-old-line="390"><td class="lf-ln lf-ln-old">390</td><td class="lf-ln lf-ln-new"></td><td class="lf-sign">-</td><td>/// CR 603.6/603.7c, 400.7e: finding the first destination object is allowed;</td></tr>
+<tr class="lf-del lf-code-row" data-old-line="391"><td class="lf-ln lf-ln-old">391</td><td class="lf-ln lf-ln-new"></td><td class="lf-sign">-</td><td>/// following it through a second zone change is not. Direct zone movement</td></tr>
+<tr class="lf-del lf-code-row" data-old-line="392"><td class="lf-ln lf-ln-old">392</td><td class="lf-ln lf-ln-new"></td><td class="lf-sign">-</td><td>/// isolates the obligation; it does not assert an admitted-deck sequence.</td></tr>
+<tr class="lf-del lf-code-row" data-old-line="393"><td class="lf-ln lf-ln-old">393</td><td class="lf-ln lf-ln-new"></td><td class="lf-sign">-</td><td>#[test]</td></tr>
+<tr class="lf-del lf-code-row" data-old-line="394"><td class="lf-ln lf-ln-old">394</td><td class="lf-ln lf-ln-new"></td><td class="lf-sign">-</td><td>#[ignore = &quot;audit proposal: earthbend return must retain destination incarnation&quot;]</td></tr>
+<tr class="lf-line-note" data-notes><td colspan="4">Retires the last <code>#[ignore]</code>d audit probe under <code>managym/tests/rules/</code>, replaced by the six active tests above.</td></tr>
+<tr class="lf-del lf-code-row" data-old-line="395"><td class="lf-ln lf-ln-old">395</td><td class="lf-ln lf-ln-new"></td><td class="lf-sign">-</td><td>fn audit_earthbend_return_does_not_follow_a_second_zone_change() {</td></tr>
+<tr class="lf-ctx lf-code-row" data-old-line="425" data-line="389"><td class="lf-ln lf-ln-old">425</td><td class="lf-ln lf-ln-new">389</td><td class="lf-sign"> </td><td>/// CR 608.2b: target legality is checked as resolution starts, not again</td></tr>
+<tr class="lf-ctx lf-code-row" data-old-line="426" data-line="390"><td class="lf-ln lf-ln-old">426</td><td class="lf-ln lf-ln-new">390</td><td class="lf-sign"> </td><td>/// after each instruction changes the target&#39;s characteristics.</td></tr>
+<tr class="lf-ctx lf-code-row" data-old-line="427" data-line="391"><td class="lf-ln lf-ln-old">427</td><td class="lf-ln lf-ln-new">391</td><td class="lf-sign"> </td><td>#[test]</td></tr>
+</tbody></table></div></div>
 
-<p>The ignored probe <code>audit_deathtouch_does_not_reapply_after_surviving_an_sba_check</code> in <code>managym/tests/rules/cr_608_resolution.rs</code> is retired in favor of five active tests:</p>
-
-<table>
-  <thead>
-    <tr><th>Test</th><th>Scenario pinned</th></tr>
-  </thead>
-  <tbody>
-    <tr>
-      <td><code>cr_704_5h_deathtouch_record_expires_at_the_sba_check</code></td>
-      <td>Real casts of Fynn, the Fangbearer + Bite Down onto Zetalpa, Primal Dawn (4/8 indestructible). Zetalpa loses all abilities after hit 1 and survives with 1 damage; hit 2 destroys it at 2 total damage (&lt; 8 toughness).</td>
-    </tr>
-    <tr>
-      <td><code>cr_704_5h_indestructible_grantor_dies_in_the_same_batch</code></td>
-      <td>The Walls of Ba Sing Se and Gray Ogre both take deathtouch damage while Hill Giant takes 3 normal damage. Batch 1 kills Walls; batch 2 kills Hill Giant (lethal marked damage) while Gray Ogre survives with 1 damage.</td>
-    </tr>
-    <tr>
-      <td><code>cr_704_5h_deathtouch_waits_for_the_legend_choice</code></td>
-      <td>Two Zetalpas trigger a legend-rule choice while a damaged Gray Ogre waits for the same batch. The record survives suspension; resolving the legend choice destroys the Ogre and expires the surviving Zetalpa's record.</td>
-    </tr>
-    <tr>
-      <td><code>cr_704_5h_deathtouch_expires_if_the_permanent_is_not_a_creature_at_the_check</code></td>
-      <td>An animated Mountain takes deathtouch damage, stops being a creature before the check, then re-animates later in the turn and survives.</td>
-    </tr>
-    <tr>
-      <td><code>flow::sba::tests::cr_704_5h_expiring_the_record_is_not_a_state_based_action</code></td>
-      <td>Expiring Darksteel Colossus's record returns <code>SbaProgress::Stable</code>; zero-damage deathtouch sets no record.</td>
-    </tr>
-  </tbody>
-</table>
-
-<h2>Engine performance impact</h2>
-
-<p><code>Engine Budget</code> on <a href="https://github.com/loopflowstudio/manabot/actions/runs/47541616238/job/145740959139">CI run 47541616238</a> (candidate <code>822ef18371</code> paired against baseline reference <code>142f2748d</code> on the same GitHub-hosted AMD EPYC 9V74 runner, <code>candidate/reference/reference/candidate</code> median, 10% tolerance) <strong>passed</strong> with zero digest changes. All three timing metrics are slower than <code>142f2748d</code>, so we inspected the uploaded artifact's per-seed/per-sample breakdown and compared against <code>main</code>'s last <code>managym/</code> run (<code>89052b7c38</code>, <a href="https://github.com/loopflowstudio/manabot/actions/runs/47532223424/job/145711802874">run 47532223424</a>) to separate MTG-227 from accumulated drift on <code>main</code>.</p>
-
-<table>
-  <thead>
-    <tr>
-      <th>Metric</th>
-      <th>Ref <code>142f2748d</code> (this runner)</th>
-      <th>Candidate <code>822ef18371</code></th>
-      <th>Branch vs <code>142f2748d</code></th>
-      <th><code>main</code> <code>89052b7c38</code> vs <code>142f2748d</code></th>
-      <th>Net delta vs <code>main</code></th>
-    </tr>
-  </thead>
-  <tbody>
-    <tr>
-      <td><code>bench_steps</code> throughput (512 games, 115,897 steps)</td>
-      <td>24,077.6/s</td>
-      <td>23,382.6/s</td>
-      <td>&minus;2.89%</td>
-      <td>&minus;2.84%</td>
-      <td><strong>&minus;0.05 pp</strong></td>
-    </tr>
-    <tr>
-      <td><code>bench_search</code> total (seeds 1&ndash;3)</td>
-      <td>89.473 s</td>
-      <td>93.984 s</td>
-      <td>+5.04%</td>
-      <td>+4.96%</td>
-      <td><strong>+0.08 pp</strong></td>
-    </tr>
-    <tr>
-      <td><code>bench_search</code> worst reply (seed 1)</td>
-      <td>2.119 s</td>
-      <td>2.208 s</td>
-      <td>+4.16%</td>
-      <td>+4.77%</td>
-      <td><strong>&minus;0.61 pp</strong></td>
-    </tr>
-    <tr>
-      <td>Digests (search seeds 1&ndash;3 &amp; steps)</td>
-      <td colspan="4">All 4 digests identical (<code>16887867001761502607</code>, <code>4762082723140902459</code>, <code>5016026495055840944</code>, <code>3012881727928954212</code>)</td>
-      <td><strong>0 trajectory shift</strong></td>
-    </tr>
-  </tbody>
-</table>
+<h2>Engine performance &amp; Engine Budget</h2>
 
 <ul>
-  <li><strong>Per-seed search breakdown (candidate vs <code>142f2748d</code>):</strong> seed 1 total <code>38.947 &rarr; 40.895 s</code> (+5.00%, worst <code>2.119 &rarr; 2.208 s</code> +4.16%), seed 2 total <code>23.290 &rarr; 24.459 s</code> (+5.02%, worst <code>1.267 &rarr; 1.317 s</code> +3.94%), seed 3 total <code>27.236 &rarr; 28.631 s</code> (+5.12%, worst <code>1.474 &rarr; 1.569 s</code> +6.46%). Raw sample spread across candidate #0/#3 was ~0.95% on search total (<code>93.541 s</code> vs <code>94.428 s</code>) and ~1.1% on steps (<code>23,515.3/s</code> vs <code>23,251.4/s</code>).</li>
-  <li><strong>Attribution:</strong> The entire ~+5% search / &minus;2.9% steps gap vs <code>142f2748d</code> already existed on <code>main</code> at <code>89052b7c38</code> (18 commits touching <code>managym/</code> landed between <code>142f2748d</code> and merge base <code>64e7b6478a</code>). MTG-227's net change relative to <code>main</code> is within &plusmn;0.1 pp on search total and steps — indistinguishable from noise.</li>
-  <li><strong>Hot-path &amp; allocation inspection:</strong> Zero heap allocations added; <code>Permanent</code> layout and size are unchanged. <code>clear_deathtouch_damage()</code> adds one linear boolean scan over <code>state.permanents</code> per SBA batch (next to <code>annihilate_opposing_counters()</code> and <code>board.iter()</code>, which already walk the board), with zero revision bumps and no <code>note_write()</code> when no permanent took deathtouch damage. Inlining <code>has_lethal_damage</code> removes one redundant permanent lookup and <code>is_creature()</code> check per permanent in the SBA loop.</li>
+  <li><strong>Hot-path and allocation impact:</strong> None. The only diff in <code>managym/src/</code> is a single doc comment line in <code>managym/src/flow/effects.rs</code>. Compiled release code, struct sizes, cache revisions, and serialized state layouts are identical to <code>main</code> (<code>617131ca72</code>).</li>
+  <li><strong>Replay digests:</strong> All 14 frozen semantic replay digests and the frozen-case inventory passed locally with no baseline changes.</li>
+  <li><strong>CI Engine Budget status:</strong> Deferred to CI/deliver. On <a href="https://github.com/loopflowstudio/manabot/pull/796">PR #796</a> (<code>43ae86a4a8</code>), <code>Engine Budget</code> and <code>Rust Tests</code> are still running in CI at the time of this review (<code>Semantic Kernel Conformance</code>, <code>Python Unit Tests</code>, <code>Clean-machine Play</code>, and <code>Academy Integration</code> have passed). Because release code is unchanged, zero throughput regression or digest shift is expected; the <code>deliver</code>/<code>land</code> gate will observe the completed CI numbers.</li>
 </ul>
 
 <h2>Trade-offs &amp; security</h2>
 
 <ul>
-  <li><strong>Keep the serialized per-permanent flag vs a drained per-check list.</strong> Replacing <code>Permanent::deathtouch_damage</code> with a transient list on turn state would make the lifetime structural, but would change the serialized <code>Permanent</code> shape and move every canonical digest across the repo. Keeping the flag preserves all unrelated digests and matches reference-engine precedent (Phase, Forge, and XMage all store a per-object boolean; Phase shares this per-check lifetime).</li>
-  <li><strong>Clear on all live permanents after binding deaths, not before legend choices.</strong> Expiring in <code>perform_state_based_batch</code> after candidate discovery holds the record across <code>Decision::LegendRule</code> suspension while still clearing phased-out permanents and noncreatures (such as de-animated lands) in the same pass.</li>
-  <li><strong>No revision bump; expiry alone returns <code>SbaProgress::Stable</code>.</strong> Matching <code>Player::drew_when_empty</code> (CR 704.5b), clearing an already-checked record is not itself a performed state-based action and does not trigger another SBA loop or invalidate layer/trigger caches.</li>
-  <li><strong>Intentional digest change on indestructible + deathtouch boards.</strong> Because <code>Permanent</code> feeds <code>state_digest()</code>, positions where a stale flag previously survived an SBA check now hash differently. In QA across 1,400 paired games, both seats' <code>toJSON()</code> observations matched in all 1,400 games, while 79 of 1,000 deathtouch-vs-indestructible games differed in internal <code>state_digest()</code> (the three inspected seeds — 20068, 20119, 20207 — all diverged on an indestructible creature holding marked damage: Fateshaper Aspirant 2/5 and Bark-Knuckle Boxer twice). None of the frozen conformance manifests or Engine Budget seeds hit this board, so no baseline needed re-recording.</li>
-  <li><strong>Security.</strong> Pure rules-engine change inside <code>managym/src/flow/</code> and <code>managym/state/</code> with no new external inputs, wire/protocol schemas, credentials, or I/O paths. <code>lf security-review</code> is not needed.</li>
+  <li><strong>Keep <code>to_zone == ZoneType::Graveyard</code> without a creature-type gate.</strong> Pass 1 of concept review initially suggested gating on <code>lki.was_creature()</code>, but Pass 2 verified CR 700.4 ("dies" means put into a graveyard from the battlefield regardless of types) against Imprisoned in the Moon + Meteor Sword and left <code>zones.rs</code> untouched.</li>
+  <li><strong>Test organization and direct zone moves.</strong> The six cases stay split across <code>cr_400_identity.rs</code> (appearance identity and competing returns) and <code>cr_603_triggers.rs</code> (watcher lifecycle across characteristic changes and bounce). Direct <code>move_object</code> is used only for the same-graveyard round trip and killing the replayed plain Forest after Unsummon; every other interaction uses real card casts and activations.</li>
+  <li><strong>Leave CR 701.66a borrowed-land controller out of this PR.</strong> Changing <code>under: Some(PlayerSelector::Owner)</code> to the earthbend controller modifies serialized <code>DelayedTrigger</code> bytes in every earthbend game and requires separate conformance and Engine Budget re-recording. Keeping this PR test-only avoids entangling a digest shift with the incarnation-tracking audit closure.</li>
+  <li><strong>Security:</strong> No security-relevant surface is touched (rules tests and one doc comment; no serialization, network, credential, or untrusted input paths). <code>lf security-review</code> is not needed.</li>
 </ul>
 
 <h2>Outside findings</h2>
 
-<p>Four deferred notes from concept review plus one pre-existing <code>main</code> benchmark note all sit below the bar for code edits or follow-up Tasks and are dropped.</p>
-
 <div class="lf-decision" data-decision-id="f1">
   <div class="lf-decision-head">
-    <span class="lf-decision-title">1. Redundant damage &gt; 0 guard in perform_state_based_batch</span>
-    <span class="lf-decision-rec">Recommended: Drop</span>
+    <span class="lf-decision-title">1. Return earthbent lands under their earthbend controller (CR 701.66a)</span>
+    <span class="lf-decision-rec">Recommended: File Task</span>
   </div>
   <div class="lf-decision-body">
-  <p><code>TrackedState::mark_damage</code> now sets <code>deathtouch_damage</code> only for <code>amount &gt; 0</code>, and every writer that zeroes damage clears the flag, yet <code>perform_state_based_batch</code> still checks <code>permanent.damage &gt; 0</code>. Keeping the single integer comparison is free and preserves the documented contract for direct/constructed states (such as <code>SetDamage(0)</code>).</p>
+  <p><strong>Filed as Task <code data-no-check>0e5eac</code> in wave <code>engine</code></strong> (saved locally; Linear sync pending via <code>lf task sync 0e5eac</code>). <code>Effect::Earthbend</code> in <code>managym/src/flow/resolution.rs:4227</code> builds its delayed return with <code>under: Some(PlayerSelector::Owner)</code>, whereas CR 701.66a returns the land tapped "under your control". That diverges whenever a player earthbends a land they control but do not own. Left out of MTG-228 because changing the delayed trigger payload moves serialized state digests across all earthbend games and needs its own conformance and Engine Budget review.</p>
 </div>
-  <div data-choice="f1" data-label="1. Redundant damage &gt; 0 guard in perform_state_based_batch">
+  <div data-choice="f1" data-label="1. Return earthbent lands under their earthbend controller (CR 701.66a)">
     <button type="button" data-value="Fix here">Fix here</button>
     <button type="button" data-value="File Task">File Task</button>
     <button type="button" data-value="Drop">Drop</button>
@@ -1140,13 +1272,13 @@ button.lf-btn-quiet[aria-pressed="true"] {
 
 <div class="lf-decision" data-decision-id="f2">
   <div class="lf-decision-head">
-    <span class="lf-decision-title">2. Deathtouch origin stays hidden during rare pre-SBA decisions</span>
+    <span class="lf-decision-title">2. Two ways to reference a watched object in delayed triggers</span>
     <span class="lf-decision-rec">Recommended: Drop</span>
   </div>
   <div class="lf-decision-body">
-  <p><code>deathtouch_damage</code> remains <code>Seen::Transient</code>. During a legend-rule or mid-resolution choice before the SBA check runs, the viewer sees marked <code>damage</code> but not whether a deathtouch source dealt it. No offered choice in the catalog can change that creature's fate before the batch commits, so widening the observation schema is unwarranted.</p>
+  <p><strong>Dropped.</strong> Earthbend sets the land as the delayed trigger's <code>source_identity</code> so <code>ObjectSelector::This</code> walks <code>departure_arrivals</code>, whereas <code>CreateDelayedTrigger</code> stores its subject in <code>remembered</code> (live objects only). No implemented card needs a death-return via <code>remembered</code>, and unifying the two changes serialized trigger bytes with no rules benefit.</p>
 </div>
-  <div data-choice="f2" data-label="2. Deathtouch origin stays hidden during rare pre-SBA decisions">
+  <div data-choice="f2" data-label="2. Two ways to reference a watched object in delayed triggers">
     <button type="button" data-value="Fix here">Fix here</button>
     <button type="button" data-value="File Task">File Task</button>
     <button type="button" data-value="Drop">Drop</button>
@@ -1156,52 +1288,20 @@ button.lf-btn-quiet[aria-pressed="true"] {
 
 <div class="lf-decision" data-decision-id="f3">
   <div class="lf-decision-head">
-    <span class="lf-decision-title">3. Recorded digests through indestructible + deathtouch boards move</span>
+    <span class="lf-decision-title">3. Creature-only dies check on DelayedTriggerEvent::Leaves</span>
     <span class="lf-decision-rec">Recommended: Drop</span>
   </div>
   <div class="lf-decision-body">
-  <p>Any future or external replay whose canonical digest passes through a creature surviving deathtouch will reflect the cleared flag. All 23 frozen semantic conformance digests and all 4 Engine Budget digests stayed intact, so no re-recording is needed here.</p>
+  <p><strong>Dropped (withdrawn in concept review).</strong> CR 700.4 defines "dies" by moving from the battlefield to the graveyard without a creature-type requirement. Both earthbend and <code>DelayedEvent::Dies</code> ("when that creature dies this turn") watch a specific permanent and correctly stay type-agnostic.</p>
 </div>
-  <div data-choice="f3" data-label="3. Recorded digests through indestructible + deathtouch boards move">
-    <button type="button" data-value="Fix here">Fix here</button>
-    <button type="button" data-value="File Task">File Task</button>
-    <button type="button" data-value="Drop">Drop</button>
-  </div>
-</div>
-
-
-<div class="lf-decision" data-decision-id="f4">
-  <div class="lf-decision-head">
-    <span class="lf-decision-title">4. Three integration fixtures write permanent.deathtouch_damage directly</span>
-    <span class="lf-decision-rec">Recommended: Drop</span>
-  </div>
-  <div class="lf-decision-body">
-  <p><code>mark_deathtouch_hit</code> in <code>managym/tests/rules/cr_704_sba.rs</code> mutates the raw permanent field because <code>TrackedState::mark_damage</code> is <code>pub(crate)</code>. The headline Zetalpa regression and the release-wheel QA demo both cast real spells (Fynn + Bite Down) through <code>mark_damage</code>, and the in-crate unit test exercises <code>mark_damage(..., 0, true)</code> directly.</p>
-</div>
-  <div data-choice="f4" data-label="4. Three integration fixtures write permanent.deathtouch_damage directly">
-    <button type="button" data-value="Fix here">Fix here</button>
-    <button type="button" data-value="File Task">File Task</button>
-    <button type="button" data-value="Drop">Drop</button>
-  </div>
-</div>
-
-
-<div class="lf-decision" data-decision-id="f5">
-  <div class="lf-decision-head">
-    <span class="lf-decision-title">5. Pre-existing main drift (~+5% search / &amp;minus;2.8% steps) since Engine Budget baseline 142f2748d</span>
-    <span class="lf-decision-rec">Recommended: Drop</span>
-  </div>
-  <div class="lf-decision-body">
-  <p>The 18 <code>managym/</code> commits between baseline <code>142f2748d</code> and merge base <code>64e7b6478a</code> accumulated +4.96% search total and &minus;2.84% steps throughput on <code>main</code> (measured in run 47532223424). Both <code>main</code> and this branch stay comfortably within the 10% budget, and MTG-227 adds no measurable cost (&plusmn;0.1 pp vs <code>main</code>).</p>
-</div>
-  <div data-choice="f5" data-label="5. Pre-existing main drift (~+5% search / &amp;minus;2.8% steps) since Engine Budget baseline 142f2748d">
+  <div data-choice="f3" data-label="3. Creature-only dies check on DelayedTriggerEvent::Leaves">
     <button type="button" data-value="Fix here">Fix here</button>
     <button type="button" data-value="File Task">File Task</button>
     <button type="button" data-value="Drop">Drop</button>
   </div>
 </div>
 </main>
-<script type="application/json" id="lf-page">{"work":{"kind":"task","issue":"MTG-227"},"directory":"/Users/jack/src/manabot.mtg-227-clear-deathtouch-damage","base":"64e7b6478a8e0ed91a903671edbf5a909191a189","head":"822ef18371","path":".lf/scratch/ship-review.html","build_id":"0a91f311df94bc5e","protocol":{"revision":15,"min_revision":10}}</script>
+<script type="application/json" id="lf-page">{"work":{"kind":"task","issue":"MTG-228"},"directory":"/Users/jack/src/manabot.mtg-228-track-a-land","base":"617131ca7221b64d4db57384cece405b9c4037f3","head":"43ae86a4a8","path":".lf/scratch/ship-review.html","build_id":"d262556965be49a0","protocol":{"revision":15,"min_revision":10}}</script>
 <script>
 (function () {
   "use strict";

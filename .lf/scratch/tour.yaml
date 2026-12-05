@@ -1,4 +1,4 @@
-at: fb527209c47c7e219307b2364f3f2ad63c5696ba
+at: 43ae86a4a81bd73bbabbc4eaa61abc10a1a00210
 first:
   - path: managym/tests/rules/cr_400_identity.rs
     why: Competing returns and second moves expose stale appearances
@@ -17,3 +17,5 @@ hide:
     why: Compiled copy of the concept review source
   - path: .lf/scratch/qa.html
     why: Compiled copy of the QA source
+  - path: .lf/scratch/ship-review.html
+    why: Compiled copy of the ship review source
