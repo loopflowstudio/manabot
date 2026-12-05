@@ -6,6 +6,7 @@ use managym_state::{
         PlayerSelector, TargetRequirement, TargetSpec,
     },
     card::{CardDefinition, CardType, CardTypes, PrintedCharacteristics},
+    effect::Modification,
     mana::ManaCost,
 };
 
@@ -122,7 +123,9 @@ fn arbiter_of_the_ideal() -> CardDefinition {
                                 what: ObjectSelector::LibraryTop(Box::new(1.into())),
                                 to: ZoneType::Battlefield,
                                 with_counter: Some(CounterKind::Manifestation.into()),
-                                add_type: Some(CardType::Enchantment),
+                                entry_modifications: vec![Modification::AddTypes(vec![
+                                    CardType::Enchantment,
+                                ])],
                                 unrevealed: false,
                                 face_down: false,
                                 library_end: None,

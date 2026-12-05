@@ -78,8 +78,9 @@ fn walk_values(
                     (_, "intervening_if" | "State") => Needs::SOURCE.union(Needs::TRIGGERING),
                     (_, "FlashIf")
                     | ("AlternativeMana" | "terms" | "Prohibit", "condition")
-                    | ("Restriction", "unless")
                     | ("TriggerModes", "up_to") => Needs::default(),
+                    ("Restriction", "unless")
+                    | ("ControllerHas" | "CastSpellsAsThoughFlash", "condition") => Needs::SOURCE,
                     (
                         _,
                         "active_if" | "CostsLess" | "SpellsCostLess" | "TypeGrant" | "SetsLandType",
@@ -168,9 +169,7 @@ fn sourceless_predicate_slot(path: &[String], key: &str, parent: &Value, cda: bo
         ("MayCast" | "RevealHandDiscardChosen", "predicate") => true,
         ("AdditionalCombatPhase", "attackers") => true,
         // These conditions are evaluated for the controller alone.
-        ("AlternativeMana" | "terms", "condition") | ("Restriction", "unless") | (_, "FlashIf") => {
-            true
-        }
+        ("AlternativeMana" | "terms", "condition") | (_, "FlashIf") => true,
         ("KeywordGrant", "condition") => parent
             .get("scope")
             .is_some_and(|scope| scope.get("SpellsYouControl").is_some()),

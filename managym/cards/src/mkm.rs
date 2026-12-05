@@ -26,8 +26,8 @@ fn proft_s_eidetic_memory() -> CardDefinition {
             mana_cost: Some(ManaCost::parse("{1}{U}")),
             types: CardTypes::new([CardType::Enchantment]),
             supertypes: vec!["Legendary".into()],
-            statics: vec![StaticAbility::ControllerHas(Box::new(
-                Modification::MaxHandSize(MaxHandSize::Unlimited),
+            statics: vec![StaticAbility::controller_has(Modification::MaxHandSize(
+                MaxHandSize::Unlimited,
             ))],
             abilities: vec![
                 Ability::Triggered {

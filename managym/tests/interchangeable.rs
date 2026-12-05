@@ -315,8 +315,8 @@ fn distinguishing_permanent_state_blocks_interchangeability() {
             source: None,
             controller: player,
             affected: Affected::Object(o),
-            modification: Modification::GrantStatic(Box::new(StaticAbility::ControllerHas(
-                Box::new(Modification::MaxHandSize(MaxHandSize::Unlimited)),
+            modification: Modification::GrantStatic(Box::new(StaticAbility::controller_has(
+                Modification::MaxHandSize(MaxHandSize::Unlimited),
             ))),
             duration: EffectDuration::EndOfTurn,
             source_object: None,
