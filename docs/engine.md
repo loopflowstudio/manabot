@@ -2461,17 +2461,25 @@ stack mana value 2. Both viewers can inspect this value. The v11 stack row
 keeps the selected printing’s base value in `mana_value` and reports the
 on-stack value in `effective_mana_value`.
 
-A spell cast from a prepared copy is a prepared spell; one cast with flashback
-is exiled as it leaves the stack. Both facts belong to the cast, so a copy of
-the spell has neither. Observations, the v11 stack row (`from_prepared`,
-`flashback`), the text and Academy's stack entries show them to both viewers.
+Casting a prepared Soul Tether with Codie, Ravenous Codex on the battlefield
+triggers Codie to copy it on the stack: both spells carry `from_prepared` as
+prepare spells and resolve for two Heartwood tokens, while Codie does not
+trigger again. Prepare-spell identity carries onto stack copies — including
+copies made from last known information after the original leaves the stack and
+copies of copies — whereas cast-only facts do not: a stack copy was never cast,
+spends no mana, does not fire cast triggers ("whenever you cast a prepared
+spell"), and does not inherit flashback's exile replacement when it leaves the
+stack (`flashback` stays false). Observations, the v11 stack row
+(`from_prepared`, `flashback`), text observations (`prepare spell`), and
+Academy's stack entries (`prepare spell` and `flashback` badges) show them to
+both viewers.
 
 In the experimental Scene input, a prepared Soul Tether in exile carries its
 spell text and links to the permanent that prepared it. Its cast offer focuses
 that exile copy. When Codie's trigger resolves, the original and the new stack
-copy both show the instruction to create a Heartwood token. Only the original
-has `from_prepared`. If the original was countered first, Codie still copies
-the spell as it last existed on the stack.
+copy both carry `from_prepared` and show the instruction to create a Heartwood
+token. If the original was countered first, Codie still copies the spell as it
+last existed on the stack, preserving `from_prepared`.
 
 Entry replacements prepare the new object before it enters. Karn, Argent
 Defender suppresses triggers from artifact and creature entries after the
