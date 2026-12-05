@@ -124,6 +124,21 @@ def scheduled(job: EvalJob, state: ExperimentState) -> dict[str, list[Match]]:
     return groups
 
 
+def frozen_panel(stage: str, groups: dict[str, list[Match]]) -> None:
+    deal_seeds = tuple(deal.seed for deal in study.stage_deals(stage, study.TLA_DEALS))
+    expected = {
+        study.comparison_tag(stage, first, second, seed): sorted(deal_seeds)
+        for first, second in study.COMPARISONS[stage]
+        for seed in study.SEEDS
+    }
+    actual = {
+        tag: sorted(study.Deal.model_validate(match.config).seed for match in group)
+        for tag, group in groups.items()
+    }
+    if actual != expected:
+        raise ValueError(f"{stage} is not the complete frozen schedule for both seeds")
+
+
 def score_stage(
     job: EvalJob,
     state: ExperimentState,
@@ -138,6 +153,7 @@ def score_stage(
     assert isinstance(tournament, Benchmark)
     stage = job.name.removeprefix(study.STUDY + "-")
     groups = scheduled(job, state)
+    frozen_panel(stage, groups)
     if probe:
         matches = [
             match

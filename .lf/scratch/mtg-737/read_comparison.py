@@ -25,6 +25,7 @@ from score_endpoint import (
     WRITER_CARDS,
     endpoint_deliveries,
     environments,
+    frozen_panel,
     scheduled,
     scorer_files,
 )
@@ -219,6 +220,8 @@ def evidence_scores(
             tournament = job.tournament
             stage = tournament.name.removeprefix(study.STUDY + "-")
             by_tag = scheduled(job, state)
+            if legacy_files is not None:
+                frozen_panel(stage, by_tag)
             matches = {match.key: match for group in by_tag.values() for match in group}
             sources = environments(tournament.environment, stage, files)
             deliveries = endpoint_deliveries(list(matches.values()), db, sources)
