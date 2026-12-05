@@ -4,7 +4,7 @@ Current-world (w17) corpora with executable consumers:
 
 - `semantic-kernel-w17-v6/` — seeded cases (`manifest.json`) whose regenerated
   traces must match the per-case `trace_sha256` in
-  `evidence-artifact-creature-types.json`.
+  `evidence-trigger-identity.json`.
   Property and Phase-matrix checks run alongside them
   (`managym/tests/semantic_conformance_tests.rs`, CI fuzzing and
   [ability coverage fuzzing](../managym/README.md#ability-coverage-fuzzing)).
@@ -30,7 +30,15 @@ recorded them, with no active verifier script):
 - `public-commitment-parity-w17-v1/` and `public-commitment-parity-w17-v2/` —
   historical Academy public-commitment parity receipts.
 
-The active `artifact-creature-types` receipts bind the catalog after The
+The active `trigger-identity` receipts bind the catalog after modal
+trigger programs moved to `TriggerProgram::Modes`. The match-state witness
+also reflects the trigger's own event, acquired slot identity and departed
+spell copy choices. All 14 cases retain their 2,810 commands and outcomes.
+The authored Academy match retains its 174 Commands, offers, events and
+winner. Only the rules-state witnesses move, with live, headless and
+persisted replay still agreeing across 1,050 viewer comparisons.
+
+The `artifact-creature-types` receipts bind the catalog after The
 Mechanist, Aerial Artisan and Sanguine Statuette gained creature-subtype
 replacement (CR 205.1b). The 14 semantic cases retain their 2,810 commands
 and outcomes. The authored Academy match retains its 174 Commands, offers,
