@@ -1,201 +1,173 @@
-<h1>MTG-240 ship review: Apply keyword grants and removals in layer timestamp order</h1>
+<h1>MTG-780 ship review: Exercise the abilities the nightly coverage sweep never reaches</h1>
 
-<p><strong>Status (headless ship-review).</strong> Implemented across <code>7798d1545d</code>, <code>3411731691</code>, and <code>958e5a94ca</code> (the last fixing the granted-static copy-timestamp mismatch found in concept review), compressed in <code>9cce2bdb9c</code>, QA-verified across 200 paired games and Academy replay in <code>f246dfe16a</code>, and published in <a href="https://github.com/loopflowstudio/manabot/pull/797">PR #797</a> at <code>8efcee3491</code> against merge base <code>0ceae02f9d</code>. All CI checks — including <code>Engine Budget</code>, <code>Rust Tests</code>, <code>Python Unit Tests</code>, and <code>Protocol v1 Conformance</code> — passed. The three related outside findings are bundled into one follow-up Task <code data-no-check>b8dfab</code> in wave <code>engine</code> (pending Linear sync).</p>
+<p><strong>Status (headless ship-review).</strong> Implemented across Passes 1&ndash;3 (<code>5e27f4a392</code>, <code>f548586564</code>, <code>a9f7f3d5ad</code>), verified in Pass 4 (<code>a415c5c096</code>), concept-reviewed at <code>0112300370</code> (fixed stuck-game post-tape replay in Pass 5, <code>e893d290db</code>), compressed in <code>7894b5ea7e</code>, QA-verified across two seeds and manual receipt probes in <code>1c86a443a5</code>, and published in <a href="https://github.com/loopflowstudio/manabot/pull/798">PR #798</a> at <code>8b3ed92411</code>. Outside <code>.lf/</code>, the diff touches five files under <code>managym/</code> (+1,637/&minus;181): the bounded conformance runner, the coverage sweep, the coverage attribution sink, one coverage-gated branch in automatic mana tapping, and <code>managym/README.md</code>. All five deferred/residual findings are dropped (one carries an optional Task-creation button if a second coverage push is wanted later); no engine or card bugs were reproduced.</p>
 
 <h2>What changes for the person</h2>
 
-<p><strong>Layer 6</strong> is the stage of Magic's continuous-effect pipeline (CR 613.1f) where permanents gain or lose abilities and keywords. Within a layer, independent effects apply in <strong>timestamp order</strong> (CR 613.7): newer effects overwrite older ones. When an Equipment or Aura reattaches to a new permanent, it gets a new timestamp (CR 613.7e), moving its printed and granted static abilities forward together while keeping the order in which it acquired them (CR 613.7a).</p>
+<p>The nightly <code>semantic_conformance coverage</code> sweep runs every catalog card in bounded, deterministic games with native trivial-decision skipping (<code>skip_trivial</code>, which automatically takes forced single-action decisions) and runs <code>invariants::check</code> plus debug assertions after setup and every step. Before this PR (#785 baseline), uniform random choices and a sparse opening board left roughly a third of printed abilities unreached (1,568/2,330 resolved, 67.3% overall; 1,330/1,986, 67.0% across the five-set Standard comparison). This PR raises resolved coverage to <strong>2,134/2,330 (91.6%) overall</strong> and <strong>1,821/1,986 (91.7%) across Standard</strong> with <strong>0 execution failures</strong>, while running faster in debug than the baseline (77.9 s vs. 95.7 s on M4 Max, 51.7 MiB peak RSS).</p>
 
-<p>Commit <code>423dd2fcde</code> (MTG-244) already moved Layer 6 evaluation into <code>managym/src/flow/layers.rs</code>, resolving the original <code>statics.rs</code> keyword-coalescing bug. MTG-240 fixes three residual timestamp-order defects found during verification and pins cross-projection parity:</p>
+<p>Every failure receipt (<code>FailureReceipt</code>, schema v3) from both <code>coverage</code> and paired <code>fuzz</code> now replays from its recorded <code>action_tape</code> (the sequence of semantic actions taken up to the failing step) instead of regenerating choices from <code>choice_seed</code>, so saved receipts keep reproducing even as coverage selector heuristics evolve.</p>
 
-<ul>
-  <li><strong>Attachment renewal tie-breaks by acquisition order, not storage slot.</strong> Previously, when Colossus Hammer re-equipped after Rune of Flight enchanted it, both statics shared the Hammer's renewed timestamp and fell back to <code>NodeKey</code> (which starts with the grantor's slot index). A Rune in a lower permanent slot sorted ahead of the Hammer's printed removal and silently failed to restore flying.</li>
-  <li><strong>Live copy effects and granted statics do not bleed timestamps into each other.</strong> A temporary copy of Colossus Hammer now renews its copied statics when it equips (<code>max(host.timestamp, copy_timestamp)</code>), while a granted static (like Rune of Flight on an Equipment that temporarily becomes a copy of Goldvein Pick) stays anchored to the host permanent's own timestamp rather than jumping to the copy's timestamp.</li>
-  <li><strong>Entry keyword counters keep their entry timestamp across reattachment.</strong> A keyword counter placed at entry uses <code>Permanent.id</code> rather than <code>Permanent.timestamp</code>, so reattaching does not make an older counter supersede a later removal.</li>
-  <li><strong>Every projection agrees across cleanup.</strong> <code>Observation</code>, v11 policy arrays (the published tensor format), Scene (the graph policy view), LLM text, permanent details, and the Academy experience projection all drop flying when Emerald Charm's end-of-turn removal resolves and restore it at cleanup while leaving the Hammer and Rune active.</li>
-</ul>
+<h3>Before vs. after by scope (debug, seed 24301, cap 128)</h3>
 
-<p>Real QA output from seed 20001 after Colossus Hammer re-equipped onto Gray Ogre while carrying Rune of Flight (<code>capture_text_decision</code> and <code>managym academy replay</code>):</p>
+<table>
+  <thead>
+    <tr>
+      <th>Scope</th>
+      <th>Definitions</th>
+      <th>#785 resolved/rated</th>
+      <th>MTG-780 resolved/rated</th>
+      <th>Stacked only</th>
+      <th>Never reached</th>
+      <th>Applied</th>
+    </tr>
+  </thead>
+  <tbody>
+    <tr><td><code>all</code></td><td>1,911</td><td>1,568 / 2,330 (67.3%)</td><td><strong>2,134 / 2,330 (91.6%)</strong></td><td>2</td><td>194</td><td>151 / 218</td></tr>
+    <tr><td><code>vow</code></td><td>321</td><td>239 / 382 (62.6%)</td><td><strong>331 / 382 (86.6%)</strong></td><td>0</td><td>51</td><td>13 / 31</td></tr>
+    <tr><td><code>fra</code></td><td>285</td><td>259 / 386 (67.1%)</td><td><strong>354 / 386 (91.7%)</strong></td><td>1</td><td>31</td><td>34 / 42</td></tr>
+    <tr><td><code>hob</code></td><td>193</td><td>186 / 265 (70.2%)</td><td><strong>248 / 265 (93.6%)</strong></td><td>0</td><td>17</td><td>8 / 11</td></tr>
+    <tr><td><code>tla</code></td><td>294</td><td>304 / 431 (70.5%)</td><td><strong>396 / 431 (91.9%)</strong></td><td>0</td><td>35</td><td>13 / 21</td></tr>
+    <tr><td><code>fdn</code></td><td>517</td><td>371 / 551 (67.3%)</td><td><strong>521 / 551 (94.6%)</strong></td><td>1</td><td>29</td><td>50 / 65</td></tr>
+    <tr><td><code>vow,fra,hob,tla,fdn</code></td><td>1,581</td><td>1,330 / 1,986 (67.0%)</td><td><strong>1,821 / 1,986 (91.7%)</strong></td><td>2</td><td>163</td><td>118 / 170</td></tr>
+  </tbody>
+</table>
 
-<pre><code>P10 (Gray Ogre) … power/toughness 13/13 … effective keywords flying</code></pre>
+<h3>Full-catalog gain by ability kind</h3>
 
-<img src="qa-academy-ogre.png" alt="Academy replay showing Gray Ogre at 13/13 with Flying badge and Rune-less Hammer Wind Drake at 12/12 without Flying" style="max-width:100%">
+<table>
+  <thead>
+    <tr><th>Kind</th><th>#785 resolved</th><th>MTG-780 resolved</th><th>Stacked only</th><th>Never reached</th></tr>
+  </thead>
+  <tbody>
+    <tr><td><code>spell</code></td><td>423 / 454</td><td>450 / 454</td><td>0</td><td>4</td></tr>
+    <tr><td><code>adventure</code></td><td>10 / 18</td><td>17 / 18</td><td>0</td><td>1</td></tr>
+    <tr><td><code>omen</code></td><td>9 / 13</td><td>9 / 13</td><td>0</td><td>4</td></tr>
+    <tr><td><code>prepared</code></td><td>41 / 49</td><td>45 / 49</td><td>0</td><td>4</td></tr>
+    <tr><td><code>activated</code></td><td>329 / 557</td><td>515 / 557</td><td>1</td><td>41</td></tr>
+    <tr><td><code>triggered</code></td><td>734 / 1,142</td><td>1,010 / 1,142</td><td>1</td><td>131</td></tr>
+    <tr><td><code>mana</code></td><td>7 / 38</td><td><strong>38 / 38</strong></td><td>0</td><td>0</td></tr>
+    <tr><td><code>triggered_mana</code></td><td>1 / 2</td><td><strong>2 / 2</strong></td><td>0</td><td>0</td></tr>
+    <tr><td><code>static</code> (resolution-rated)</td><td>14 / 57</td><td><strong>48 / 57</strong></td><td>0</td><td>9</td></tr>
+  </tbody>
+</table>
 
-<p>Try the targeted Layer 6 regressions in debug (with <code>debug_assert!</code> active) and the cross-projection Python parity check:</p>
+<p>Real CLI output from the fast <code>--sets jou</code> smoke run (0.25 s debug, matching the full report row for row):</p>
 
-<pre><code>cd managym &amp;&amp; CARGO_BUILD_JOBS=2 cargo nextest run --locked --profile ci --ignore-default-filter --test-threads 2 -E 'test(cr_613_7) | test(scene_shows_intervening_flying_grant)'
-uv run python -m pytest tests/verify/test_shared_effect_transport.py -k test_flying_loss_and_cleanup_agree_across_projections</code></pre>
+<pre><code>coverage: 5 definitions, 11 abilities (resolved 7/7 rated, 0 stacked_never_resolved, 0 never_reached; 3 applied, 0 never_applied), 0 failures
+report: /tmp/mtg780-jou-check.json
+played 5 cases / 617 commands</code></pre>
+
+<p>Run the full debug sweep locally (~80 s on M4 Max, 52 MiB peak RSS; replace <code>--sets all</code> with <code>--sets jou</code> for a 0.25 s smoke check):</p>
+
+<pre><code>CARGO_BUILD_JOBS=2 cargo run --locked --manifest-path managym/Cargo.toml --bin semantic_conformance -- coverage --sets all --seed 24301 --max-commands 128 --case-timeout-ms 30000 --report managym/target/semantic-conformance/ability-coverage.json --failure-dir managym/target/semantic-conformance/coverage-failures</code></pre>
 
 <h2>How it works</h2>
 
-<p>A private <code>EffectTimestamp</code> value pairs an ability's <strong>effective timestamp</strong> (<code>object.max(acquired)</code>, used to order against unrelated effects and passed downstream to <code>NodeContext</code> and <code>GrantKey</code>) with its <strong>acquisition timestamp</strong> (<code>acquired</code>, used to break ties when an object's timestamp renews, ahead of <code>NodeKey</code>). Definition-derived statics on one permanent share the timestamp stored on their cached <code>SourceSeed</code> (the per-permanent layer plan); granted statics, emblems, counters, and resolved records hold theirs on <code>DynamicNode</code>.</p>
+<p>One concept drives the runner: the <strong>wanted set</strong> &mdash; a <code>BTreeSet&lt;AbilityKey&gt;</code> (where an <code>AbilityKey</code> identifies <code>(CardDefId, AbilityKind, printed_index)</code>) holding the resolution-rated printed abilities on the card under test (front, back, and meld faces) that the sweep has not yet resolved. That single set drives three things without adding a scenario enum or a per-card override table:</p>
 
-<lf-diff path="managym/src/flow/layers.rs" lines="205-227">
-  <lf-note line="208">Derived <code>Ord</code> compares <code>effective</code> first, then <code>acquired</code>. Keeping this separate from <code>NodeKey</code> preserves inline key storage and <code>coverage_static_source</code> attribution.</lf-note>
-</lf-diff>
+<ol>
+  <li><strong>Richer first start + guided action selection:</strong> Each card plays a full <code>--max-commands</code> game starting in hand with four of each basic land, two ready Changelings (<code>Three Tree Mascot</code> and <code>Chameleon Colossus</code>), support spells, graveyard fodder, and an opponent holding five-color creatures, an artifact, an enchantment, a nonbasic land, and targeted instants. The selector prefers offers matching a wanted <code>AbilityKey</code> via <code>Game::coverage_offer_matches</code>, yields priority when a wanted program is already on the stack so it resolves instead of burying itself, and tie-breaks deterministically with reservoir sampling.</li>
+  <li><strong>At most three origin-based follow-ups:</strong> If any wanted abilities remain after the first game (and <code>max_commands &gt;= 2</code>), <code>followup_origin</code> maps each remaining key to <code>Battlefield</code>, <code>Graveyard</code>, or <code>Hand</code>. Each needed origin runs one bounded follow-up game (<code>max_commands / 2</code>, distinct FNV-1a seed salt) that stages counters, life totals, sacrifice fodder, tapped blockers, or meld partners directly from the wanted abilities' AST and stops early once its wanted set empties.</li>
+  <li><strong>Exact tape replay with post-tape pre-action checks:</strong> <code>run_case</code> accepts <code>Actions::Choose</code> or <code>Actions::Replay(&amp;[Value])</code>. Replay follows the recorded <code>action_tape</code> and runs one more pass of the pre-action decision checks (<code>action_space()</code> present and nonempty) at step <code>tape.len()</code> within <code>max_commands</code>, so stuck-game failures that happened before an action could be recorded still reproduce under schema v3.</li>
+</ol>
 
-<lf-diff path="managym/src/flow/layers.rs" lines="1332-1346">
-  <lf-note line="1342">Definition-derived statics read <code>seed.timestamp</code> once from the owning <code>SourceSeed</code>; <code>SeedNode</code> no longer duplicates <code>origin</code> or <code>timestamp</code>.</lf-note>
-</lf-diff>
-
-<lf-diff path="managym/src/flow/layers.rs" lines="1740-1803">
-  <lf-note line="1744">Live copy statics take <code>max(p.timestamp, copy_timestamp)</code> so re-equipping a temporary Hammer copy renews its copied removal without mutating the layer-1 copy record's own timestamp.</lf-note>
-  <lf-note line="1798">Entry keyword counters have no entry in <code>keyword_counter_timestamps</code>; falling back to <code>p.id</code> prevents reattachment from jumping them past later removals.</lf-note>
-</lf-diff>
-
-<lf-diff path="managym/src/flow/layers.rs" lines="3794-3815">
-  <lf-note line="3809">Granted statics pass <code>host.timestamp</code> (the permanent's own timestamp), not the host seed's copy-clamped effective timestamp, so a later copy effect on the host cannot push an older grant past an intervening removal.</lf-note>
-</lf-diff>
-
-<h3>Documented timestamp contract</h3>
-
-<p>Future Layer 6 and timestamp-renewal work builds on the table added to <code>docs/engine.md</code>:</p>
-
-<lf-diff path="docs/engine.md" lines="1884-1915"></lf-diff>
-
-<h3>Regression coverage added</h3>
+<h3>Key types and contracts</h3>
 
 <table>
   <thead>
-    <tr><th>Test</th><th>File</th><th>What it pins</th></tr>
+    <tr><th>Type / surface</th><th>Location</th><th>Contract</th></tr>
   </thead>
   <tbody>
     <tr>
-      <td><code>cr_613_7a_rune_keeps_its_flying_grant_in_a_lower_slot</code></td>
-      <td><code>managym/cards/tests/cards/khm.rs</code></td>
-      <td>Real Colossus Hammer + Rune of Flight with inverted permanent slots; flying survives re-equip.</td>
+      <td><code>Start.post_counters: Vec&lt;PermanentCounters&gt;</code></td>
+      <td><code>conformance/bounded.rs</code></td>
+      <td><code>#[serde(default, skip_serializing_if = "Vec::is_empty")]</code>. Applied as a second <code>GameStateEdit</code> batch after <code>Start.edits</code> places permanents; matches by <code>(player, name)</code>, errors if none exist, and is rejected on paired <code>fuzz</code> receipts. Leaves published <code>GameStateEdit</code> and <code>tests/public_api.json</code> untouched.</td>
     </tr>
     <tr>
-      <td><code>cr_613_7a_hammer_renewal_preserves_older_and_newer_granted_statics</code></td>
-      <td><code>managym/tests/rules/cr_613_continuous_effects.rs</code></td>
-      <td>Grants older and newer than the Hammer keep acquisition order across renewal even in reversed slots.</td>
+      <td><code>Actions&lt;'a&gt;</code> (<code>Choose</code> / <code>Replay</code>)</td>
+      <td><code>conformance/bounded.rs</code></td>
+      <td>Unifies live selection (uniform for <code>fuzz</code>, wanted-ability selector for <code>coverage</code>) and tape replay in <code>run_case</code>. Returning <code>None</code> from <code>Choose</code> ends a follow-up early once all wanted keys resolve.</td>
     </tr>
     <tr>
-      <td><code>cr_613_7a_granted_static_keeps_its_timestamp_when_host_becomes_a_copy</code></td>
-      <td><code>managym/tests/rules/cr_613_continuous_effects.rs</code></td>
-      <td>Hammer + Rune + Emerald Charm + temporary Goldvein Pick copy keeps flying off until cleanup.</td>
+      <td><code>Game::coverage_offer_matches</code> &amp; <code>coverage_fixed_mana</code></td>
+      <td><code>flow/ability_coverage.rs</code></td>
+      <td>Single mapping from an offered <code>Action</code> to its <code>AbilityKey</code>, sharing <code>spell_key</code>, <code>coverage_activation</code>, and <code>coverage_fixed_mana</code> with <code>coverage_stack</code> and <code>tap_automatic_mana_source</code>.</td>
     </tr>
     <tr>
-      <td><code>cr_613_7e_a_live_copy_renews_the_copied_hammers_statics_on_attach</code></td>
-      <td><code>managym/tests/rules/cr_613_continuous_effects.rs</code></td>
-      <td>Temporary Hammer copy renews copied removal on equip while copy record keeps its acquisition timestamp.</td>
-    </tr>
-    <tr>
-      <td><code>cr_613_7c_entry_keyword_counter_keeps_its_timestamp_on_attach</code></td>
-      <td><code>managym/tests/rules/cr_613_continuous_effects.rs</code></td>
-      <td>Implicit entry Trample counter stays behind an indefinite removal after equip renewal.</td>
-    </tr>
-    <tr>
-      <td><code>cr_613_7_hexproof_grant_does_not_restore_the_lost_source_restriction</code></td>
-      <td><code>managym/tests/rules/cr_613_continuous_effects.rs</code></td>
-      <td>Losing hexproof strips Knight of Malice's hexproof-from-white permanently; later plain hexproof does not revive it.</td>
-    </tr>
-    <tr>
-      <td><code>cr_613_7_keyword_loss_expires_without_hiding_the_intervening_grant</code></td>
-      <td><code>managym/tests/rules/cr_613_continuous_effects.rs</code></td>
-      <td>Indefinite loss → indefinite grant → EOT loss restores flying at cleanup in <code>Observation</code>, JSON round-trip, v11, and <code>permanent_details</code>.</td>
-    </tr>
-    <tr>
-      <td><code>scene_shows_intervening_flying_grant_when_the_later_removal_expires</code></td>
-      <td><code>managym/src/scene/tests.rs</code></td>
-      <td>Scene node frame keywords, effective-characteristics program, and effect edges match across cleanup.</td>
-    </tr>
-    <tr>
-      <td><code>test_flying_loss_and_cleanup_agree_across_projections</code></td>
-      <td><code>tests/verify/test_shared_effect_transport.py</code></td>
-      <td>Real Hammer / Rune / Emerald Charm with native trivial skipping on; both viewers agree across <code>Observation</code>, v11, text, and experience projection.</td>
+      <td><code>printed_abilities(id)</code></td>
+      <td><code>conformance/coverage.rs</code></td>
+      <td>Single source of printed ability slots and <code>AbilityRating</code>s (<code>Resolution</code>, <code>Application</code>, <code>Listed</code>) shared by both the sweep's wanted-set builder and the report's <code>card_row</code> emitter.</td>
     </tr>
   </tbody>
 </table>
 
-<h2>Engine performance impact (<code>Engine Budget</code>)</h2>
+<h3>Code hunks</h3>
 
-<p><strong>Verdict: <code>PASS: within the recorded budget</code>, zero digest changes, and ~0.0% net delta attributable to this PR.</strong></p>
+<lf-diff path="managym/src/conformance/bounded.rs" lines="34-109">
+  <lf-note line="39">Optional schema-v3 addition on <code>Start</code>; omitted when empty so existing v3 receipts deserialize unchanged.</lf-note>
+  <lf-note line="84">Second <code>edit_game_state</code> batch resolves placed permanents by <code>(controller, name)</code> so counters work on permanents placed in <code>Start.edits</code> without changing <code>GameStateEdit</code>.</lf-note>
+</lf-diff>
 
-<p>In CI (<a href="https://github.com/loopflowstudio/manabot/actions/runs/47557522938/job/145791119476">run 47557522938</a>, artifact <code>engine-budget</code> ID 15948474466), the candidate (<code>8efcee3491</code>) is paired against baseline reference <code>142f2748d</code> on the same runner. Because 23 commits touching <code>managym/</code> landed on <code>main</code> between <code>142f2748d</code> and our merge base <code>0ceae02f9d</code> (including catalog additions tracked separately in MTG-776), comparing against merge base <code>0ceae02f9d</code>'s own paired CI run (<a href="https://github.com/loopflowstudio/manabot/actions/runs/47551997277/job/145773637552">run 47551997277</a>) isolates this PR's contribution:</p>
+<lf-diff path="managym/src/conformance/bounded.rs" lines="341-372">
+  <lf-note line="342">Always loops up to <code>case.max_commands</code>; during replay, <code>tape.get(step)</code> exits <em>after</em> the pre-action checks at lines 350&ndash;355 so stuck-game receipts reproduce (Pass 5 concept-review fix).</lf-note>
+  <lf-note line="365"><code>Choose</code> returns <code>Option&lt;usize&gt;</code>; <code>None</code> lets follow-up games stop as soon as every wanted ability resolves.</lf-note>
+</lf-diff>
 
-<table>
-  <thead>
-    <tr>
-      <th>Metric</th>
-      <th>Merge base <code>0ceae02f9d</code> vs <code>142f2748d</code></th>
-      <th>PR #797 <code>8efcee3491</code> vs <code>142f2748d</code></th>
-      <th>Net PR delta</th>
-    </tr>
-  </thead>
-  <tbody>
-    <tr>
-      <td><code>steps throughput</code> (512 games, 115,897 steps)</td>
-      <td>24,051.3/s &rarr; 23,370.6/s (&minus;2.83%)</td>
-      <td>30,005.8/s &rarr; 29,108.8/s (&minus;2.99%)</td>
-      <td>&minus;0.16% (noise)</td>
-    </tr>
-    <tr>
-      <td><code>search total</code> (3 seeds, 22,272 sims)</td>
-      <td>89.921 s &rarr; 93.662 s (+4.16%)</td>
-      <td>71.964 s &rarr; 74.906 s (+4.09%)</td>
-      <td>&minus;0.07% (noise)</td>
-    </tr>
-    <tr>
-      <td><code>search worst reply</code></td>
-      <td>2.154 s &rarr; 2.206 s (+2.41%)</td>
-      <td>1.709 s &rarr; 1.753 s (+2.57%)</td>
-      <td>+0.16% (noise)</td>
-    </tr>
-    <tr>
-      <td>Digests (search seeds 1–3 &amp; steps)</td>
-      <td>All 4 identical</td>
-      <td>All 4 identical</td>
-      <td>0 trajectory shifts</td>
-    </tr>
-  </tbody>
-</table>
+<lf-diff path="managym/src/flow/ability_coverage.rs" lines="156-229">
+  <lf-note line="158">Shared by both automatic mana attribution in <code>flow/mana.rs</code> and <code>TapForMana</code> offer matching here.</lf-note>
+  <lf-note line="181">Calls the exact same <code>spell_key</code>, <code>coverage_activation</code>, and <code>coverage_fixed_mana</code> functions as the sink so selector preference and resolution counts cannot drift.</lf-note>
+</lf-diff>
 
-<p><strong>Per-seed breakdown from CI artifact <code>engine-budget</code> (run 47557522938):</strong></p>
+<lf-diff path="managym/src/flow/mana.rs" lines="5871-5888">
+  <lf-note line="5872">The only edit to engine gameplay code: strictly inside <code>if self.ability_coverage.is_some()</code>, which is <code>None</code> during play, search, training, and benchmarks.</lf-note>
+</lf-diff>
 
-<table>
-  <thead>
-    <tr><th>Seed</th><th>Simulations</th><th>Ref total / worst</th><th>Cand total / worst</th><th>Delta (vs <code>142f2748d</code>)</th><th>Digest</th></tr>
-  </thead>
-  <tbody>
-    <tr><td>Seed 1</td><td>8,448</td><td>31.354 s / 1.709 s</td><td>32.572 s / 1.753 s</td><td>+3.88% / +2.54%</td><td><code>16887867001761502607</code> (unchanged)</td></tr>
-    <tr><td>Seed 2</td><td>7,168</td><td>18.789 s / 1.018 s</td><td>19.576 s / 1.050 s</td><td>+4.19% / +3.16%</td><td><code>4762082723140902459</code> (unchanged)</td></tr>
-    <tr><td>Seed 3</td><td>6,656</td><td>21.821 s / 1.188 s</td><td>22.758 s / 1.251 s</td><td>+4.29% / +5.37%</td><td><code>5016026495055840944</code> (unchanged)</td></tr>
-  </tbody>
-</table>
+<lf-diff path="managym/src/conformance/coverage.rs" lines="1488-1579">
+  <lf-note line="1496">Builds the card's wanted set across front, back, and meld faces from the same <code>printed_abilities</code> helper that emits report rows.</lf-note>
+  <lf-note line="1509">Plays the full first game (<code>origin = None</code>, <code>max_commands</code>) followed by at most one <code>max_commands / 2</code> game per needed origin (<code>Battlefield</code>, <code>Graveyard</code>, <code>Hand</code>) with fixed FNV-1a salts.</lf-note>
+  <lf-note line="1561">Keeps strict card-ownership filtering (<code>pack.card_of_face(ability.0) == id</code> plus <code>MeldResult</code>) so scoped <code>--sets</code> and <code>--cards</code> runs match <code>--sets all</code> row for row.</lf-note>
+</lf-diff>
 
-<p><strong>Hot-path and allocation analysis:</strong></p>
+<h2>Engine performance &amp; Engine Budget</h2>
+
 <ul>
-  <li><strong>Zero trajectory shift and zero extra work:</strong> all four Engine Budget digests match, local release <code>bench_states</code> matched merge base <code>0ceae02f9d</code> on the closing digest and all 54 work rows (peak RSS 44 MiB), and 200 paired QA games (31,658 decisions) matched merge base byte-for-byte.</li>
-  <li><strong>Struct layout and allocations:</strong> <code>EffectTimestamp</code> adds 4 bytes to <code>SourceSeed</code> and <code>DynamicNode</code>, while compression removed both <code>origin</code> and <code>timestamp</code> from every inline <code>SeedNode</code> inside <code>SourceSeed.nodes</code> and removed <code>timestamp</code> from temporary <code>StaticEntry</code>. <code>GameState</code> size is untouched, no new heap allocations or <code>NodeKey::Heap</code> spills were introduced, and <code>GrantStatic</code> now fetches <code>self.input.permanent(id)</code> once instead of three times.</li>
-  <li><strong>Tie-break cost:</strong> <code>EvalNode::timestamp_key</code> compares <code>acquired</code> only when two nodes share an identical <code>effective</code> timestamp (rare outside renewed attachments).</li>
+  <li><strong>Hot-path and allocation impact:</strong> None on normal engine execution, search, <code>bench_steps</code>, or <code>bench_search</code>. Four of the five touched files live exclusively in <code>conformance/</code>, <code>flow/ability_coverage.rs</code>, or <code>README.md</code>. The sole edit in <code>managym/src/flow/mana.rs</code> is inside <code>if self.ability_coverage.is_some()</code>, which is always <code>None</code> outside the coverage sweep (and omitted on search clones). No struct layouts (<code>Game</code>, <code>GameState</code>, <code>Permanent</code>), cache revisions, observation tensors, or replay digests changed.</li>
+  <li><strong>Nightly sweep runtime &amp; memory:</strong> Debug full sweep on M4 Max completed 1,843 cards / 245,005 commands in <strong>77.9 s wall</strong> (77.19 s reported <code>elapsed_ms</code>) with <strong>51.7 MiB peak RSS</strong> &mdash; faster than the #785 baseline's 95.7 s (213,057 commands) because early-stopping follow-ups and tighter priority choices avoid long idle turns. Second-seed QA (<code>--seed 7</code>) finished in 97.4 s, 54 MB RSS, 2,135/2,330 (91.6%). Both are far inside the 60-minute <code>ubuntu-latest</code> nightly budget (Linux wall time itself runs in CI/nightly).</li>
+  <li><strong>CI Engine Budget status:</strong> Deferred to CI / <code>land</code>. On <a href="https://github.com/loopflowstudio/manabot/pull/798">PR #798</a> (<code>8b3ed92411</code>), <code>Engine Budget</code> is still running at review time (building reference benchmarks in CI). <code>Semantic Kernel Conformance</code>, <code>Clean-machine Play</code>, <code>Python Unit Tests</code>, and <code>Integration (experiment)</code> have already passed with zero failures. Because no hot-path or rules-execution code changed, zero throughput regression and zero digest shift are expected; the <code>land</code> gate will observe the completed CI numbers.</li>
 </ul>
 
 <h2>Trade-offs &amp; security</h2>
 
 <ul>
-  <li><strong>Repair residual defects instead of closing MTG-240 as superseded by MTG-244 (<code>423dd2fcde</code>).</strong> Closing with tests alone would have left the CR 613.7a slot-order inversion live on Colossus Hammer + Rune of Flight.</li>
-  <li><strong>Separate <code>EffectTimestamp</code> rather than prefixing <code>NodeKey</code>.</strong> Keeps <code>coverage_static_source</code> decoding intact and avoids forcing <code>NodeKey::Heap</code> allocations on ordinary seed statics. Private to <code>layers.rs</code>; reversible.</li>
-  <li><strong>Keep entry keyword counters implicit (<code>unwrap_or(p.id)</code>) instead of populating <code>Permanent.keyword_counter_timestamps</code> at entry.</strong> Avoids changing v11 <code>FactKind::KeywordCounterTimestamp</code> fact counts on existing catalog cards while fixing reattachment drift.</li>
-  <li><strong>Older grantor precedes host's printed statics on renewal.</strong> CR 613.7a leaves the tie between a grant acquired from an older source and the host's own printed statics open; Phase and Forge give no precedent. Reversible by flipping one comparison in <code>EffectTimestamp</code>.</li>
-  <li><strong>Real catalog cards for Python parity instead of a test-only binding.</strong> Uses Colossus Hammer, Rune of Flight, and Emerald Charm so <code>managym/__init__.pyi</code> and <code>tests/public_api.json</code> stay untouched on the <code>0.3.x</code> patch line.</li>
-  <li><strong>Security &amp; privacy:</strong> Pure rules-layer ordering inside <code>layers.rs</code> plus tests and docs. No public API, wire schema, network surface, or hidden-information boundary changed; both viewers observe identical effective keywords across all projections. <code>lf security-review</code> is not needed.</li>
+  <li><strong>Every receipt replays its <code>action_tape</code> (including <code>fuzz</code>).</strong> Chosen during concept review over serializing a <code>ChoicePolicy</code> or keeping <code>fuzz</code> on <code>choice_seed</code> regeneration. Keeps schema v3 clean and prevents coverage receipts from drifting when selector heuristics change; the trade-off is that <code>fuzz</code> replay no longer re-verifies that the uniform RNG stream regenerates the same actions (already covered by the sweep/fuzz determinism tests). Reversible without a schema bump because <code>choice_seed</code> is still recorded.</li>
+  <li><strong>Three origins instead of seven named scenarios.</strong> Battlefield needs (counters, life floor, sacrifice fodder, tapped blockers, meld partner) compose into a single <code>Battlefield</code> start so each card runs at most 4 games instead of 8.</li>
+  <li><strong><code>Start.post_counters</code> on internal <code>Start</code> instead of extending <code>GameStateEdit</code>.</strong> Avoids widening the published Python/protocol <code>GameStateEdit</code> surface and keeps <code>tests/public_api.json</code> untouched, at the cost of resolving post-placement counters by <code>(player, name)</code> in a second batch.</li>
+  <li><strong><code>max_commands / 2</code> follow-up cap and full first game.</strong> Keeps base fuzzing depth unchanged at 128 commands and preserves <code>--max-commands 1</code> smoke/watchdog tests (zero follow-ups).</li>
+  <li><strong>Intentional accounting change:</strong> In coverage reports and CLI output, <code>cases</code> still counts completed front-face cards (1,843), while <code>commands</code> now sums steps across first games and follow-ups (245,005 vs. 213,057 baseline).</li>
+  <li><strong>Preserved rules and ratings:</strong> Neither <code>AbilityRating</code> rules nor <code>invariants::check</code> were relaxed. Back faces enter via their legal front-face routes (e.g., <code>Esper Origins</code> via Flashback from graveyard; Auras like <code>Radiant Grace</code> cast from hand to choose a host), and Sagas start one lore counter below their earliest missing chapter.</li>
+  <li><strong>Security:</strong> Offline deterministic game fuzzing with no auth, secrets, network I/O, or untrusted external input. <code>lf security-review</code> is not needed.</li>
 </ul>
 
 <h2>Outside findings</h2>
 
-<p>The three deferred items from <code>plan.md</code> and concept review all belong to the same timestamp-renewal boundary. Rather than filing three small tickets, they are bundled into one follow-up Task in wave <code>engine</code>: <code data-no-check>b8dfab</code> — <em>"Renew Permanent.timestamp on face changes and transforms (CR 613.7f/g) and align observation timestamps"</em> (saved locally; pending Linear sync).</p>
-
-<lf-component name="decision" id="f1" title="1. Face-up, face-down, and transform timestamp renewals (CR 613.7f/g)" recommendation="File Task">
-  <p><strong>Filed in grouped Task <code data-no-check>b8dfab</code> (wave <code>engine</code>).</strong> <code>Game::attach</code> in <code>managym/src/flow/resolution.rs</code> is currently the only writer of <code>Permanent.timestamp</code>. Turning a permanent face up or face down (CR 613.7f) and transforming a double-faced permanent (CR 613.7g, <code>managym/src/flow/zones.rs::commit_transforms</code>) affect live catalog cards (manifested permanents and Innistrad Werewolves) and are outside MTG-240's Layer 6 attachment scope. <code>docs/engine.md</code> states the current limit.</p>
+<lf-component name="decision" id="f1" title="1. A panic inside the coverage selector produces a non-reproducible receipt" recommendation="Drop">
+  <p><code>choose</code> runs inside the same <code>catch_unwind</code> as engine stepping in <code>bounded.rs</code>, so a future selector panic would be recorded as a card failure whose receipt reports &ldquo;no longer reproduces&rdquo; on replay (since replay never runs the selector). Zero occurrences across five full sweeps (seeds 24301 and 7), and replay honestly confirms the engine itself did not fail. Distinctly labeling selector panics (~10 lines) is not worth reopening the verified diff.</p>
 </lf-component>
 
-<lf-component name="decision" id="f2" title="2. v11 cannot rank an entry keyword counter after its permanent's timestamp renews" recommendation="File Task">
-  <p><strong>Bundled into Task <code data-no-check>b8dfab</code>.</strong> <code>layers.rs</code> falls back to <code>Permanent.id</code> for implicit entry keyword counters, while <code>managym/src/agent/observation_encoder.rs</code> only ranks <code>Permanent.timestamp</code> and explicit <code>Permanent.keyword_counter_timestamps</code> entries. No catalog card enters as an attachment with a keyword counter today, but renewing <code>Permanent.timestamp</code> on face changes or transforms will make creatures entering with keyword counters hit this path — preserving implicit entry timestamps in <code>keyword_counter_timestamps</code> on renewal solves both together.</p>
+<lf-component name="decision" id="f2" title="2. Three places read printed triggers for what a wanted ability needs" recommendation="Drop">
+  <p><code>followup_origin</code>, <code>start_for</code>, and <code>choose</code> in <code>conformance/coverage.rs</code> each inspect printed triggers through shared event predicates (<code>fodder_event</code>, <code>targeted_by</code>, <code>discard_this</code>, <code>defending_event</code>). A single precomputed struct would not remove the per-decision reads in <code>choose</code> because the wanted set shrinks mid-game as keys resolve, and runtime cost is negligible (77.9 s for 245,005 commands).</p>
 </lf-component>
 
-<lf-component name="decision" id="f3" title="3. CopyData observation timestamp falls back to permanent.timestamp instead of permanent.id" recommendation="File Task">
-  <p><strong>Bundled into Task <code data-no-check>b8dfab</code>.</strong> <code>managym/src/agent/observation.rs</code> line 1976 builds <code>CopyData</code> with <code>copy_timestamp.unwrap_or(permanent.timestamp)</code> while <code>layers.rs</code> line 1744 uses <code>copy_timestamp.unwrap_or(p.id)</code> for the same ability-acquisition fact. Leaving it untouched kept observed values unchanged in MTG-240; aligning it belongs with the CR 613.7f/g renewal follow-up.</p>
+<lf-component name="decision" id="f3" title="3. Direct offer-to-key agreement test covers TapForMana only" recommendation="Drop">
+  <p><code>coverage_prefers_a_printed_mana_offer_and_counts_the_same_slot</code> directly checks that picking the preferred <code>TapForMana</code> offer increments <code>counts[&amp;key].stacked</code> for Sol Ring. Casts and activations share <code>spell_key</code> and <code>coverage_activation</code> with the sink and are exercised indirectly by the 11 origin witnesses asserting <code>resolved &gt; 0</code>; only the cast-face lookup (<code>pack.spell_printing</code> vs. <code>spell.source_definition_id</code>) is separate.</p>
 </lf-component>
 
-<p><strong>Open questions:</strong> None blocking. All choices are reversible and private to <code>layers.rs</code>; the one design tie (older grantor vs host printed statics on renewal) is documented in <code>docs/engine.md</code> and flips in one comparison if a ruling ever calls for it.</p>
+<lf-component name="decision" id="f4" title="4. Single-seed selector churn across heuristic edits" recommendation="Drop">
+  <p>Within one sweep, follow-ups only add resolutions. Across heuristic changes, single-seed play can trade rows: Pass 3 gained 98 resolutions over Pass 2 while losing 9 (and 3 application counts). QA confirmed a second seed (<code>--seed 7</code>) holds the same 91.6% rate (2,135/2,330). No code change needed; read nightly trend deltas with single-seed churn in mind.</p>
+</lf-component>
+
+<lf-component name="decision" id="f5" title="5. Remaining 194 never_reached rows (VOW 86.6%) and 2 cap-window stacks" recommendation="Drop">
+  <p>Both aggregate scopes clear the 90% target (91.6% all, 91.7% five-set Standard) with zero failures. The remaining 194 <code>never_reached</code> rows are long-tail: 131 triggered (e.g., another Shrine entering for <code>Crescent Island Temple</code>, multi-permanent control changes for <code>Agent of Treachery</code>, host dying with an Aura for <code>Angelic Destiny</code>), 41 activated (e.g., 10 untapped Elves for <code>Lathril</code>, same-name legendary discard for <code>Key to the Side Door</code>), 9 static grants unused by their recipient (<code>Kiora</code>, <code>Catlike Curiosity</code>, <code>Honest Work</code>), and 13 spell/inset rows (including <code>Radiant Restraints</code>, whose Aura back face enters only via transform and has no cast route). The 2 <code>stacked_never_resolved</code> rows at seed 24301 (<code>Kaito</code> ultimate, <code>Koth</code> Plains trigger) and 5 different ones at seed 7 all resolve at <code>--max-commands 192</code> (window cap, not engine bugs). Dropped here; use the button below only if you want a follow-up Task to push past 95% or close VOW above 90%.</p>
+  <button data-lf='{"kind":"task.create","title":"Close remaining ability coverage sweep gaps (VOW and long-tail triggers/activations)","wave":"coverage"}'>File follow-up Task in coverage</button>
+</lf-component>

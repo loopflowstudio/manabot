@@ -31,3 +31,5 @@ Plan review (concept-review, before code):
 6. **Corrections to choices 1 and 2 above.**
    - Choice 1: the fallback reads `FrameCompletion::Ability` only. A resolving spell is its own visible frame source, so the `FrameCompletion::Spell` arm had no reachable case. The viewer is always `decision_controller(decision.player())`; `suspended_decision_action_space` has no other viewer to offer.
    - Choice 2: `target_mana_value` stays as it is (a departed target is rejected before its mana value is read). `object_mana_value` becomes total and the cascade arm, which already hand-writes the same LKI chain, collapses onto it. The pre-batch `copiable` capture needs a named effect that ends a copy mid-batch before the PR claims a CR 603.10a behavior fix.
+
+7. **Sync onto main.** Keep the root plan, questions, and concept-review pages scoped to MTG-631. The MTG-780 versions remain on main at `ca2349014f67`; its ability coverage changes and sweep report merge unchanged. Neither side changes the catalog or adds checked-in conformance receipts.

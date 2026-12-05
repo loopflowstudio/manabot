@@ -1,19 +1,19 @@
-at: 8efcee349167bae65e08933c4c992440dd2e2aaa
+at: 8b3ed92411a1f484965a1a476ab2d0f6041ca531
 first:
-  - path: docs/engine.md
-    why: Rules for timestamp renewal and effect expiry
-  - path: managym/src/flow/layers.rs
-    why: Effective timestamps and acquisition order drive the fold
-  - path: managym/tests/rules/cr_613_continuous_effects.rs
-    why: Directed regressions for reattachment, copying, counters, and cleanup
-  - path: managym/cards/tests/cards/khm.rs
-    why: Real Hammer and Rune in both slot orders
-  - path: tests/verify/test_shared_effect_transport.py
-    why: Both viewers agree across v11, experience, and text
-  - path: managym/src/scene/tests.rs
-    why: Scene loses and restores flying at effect expiry
+  - path: .lf/scratch/ability-sweep-report.md
+    why: Per-set gains, remaining misses, and final checks
+  - path: managym/README.md
+    why: How to run the sweep and replay failures
+  - path: managym/src/conformance/coverage.rs
+    why: Unresolved printed abilities drive action choice and follow-ups
+  - path: managym/src/flow/ability_coverage.rs
+    why: Legal offers and execution share printed ability identities
+  - path: managym/src/flow/mana.rs
+    why: Fixed mana uses the same attribution as selection
+  - path: managym/src/conformance/bounded.rs
+    why: Counter placement, exact tape replay, and stuck-game tests
   - path: .lf/scratch/qa.page.html
-    why: Academy replay and the paired-game evidence
+    why: Second-seed sweep and manual receipt checks
 hide:
   - path: .lf/scratch/concept-review.html
     why: Compiled copy of the concept review source
