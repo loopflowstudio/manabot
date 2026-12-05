@@ -692,9 +692,12 @@ class SearchRun:
 
 
 def search_results(
-    db: "DuckDBPyConnection", run: str, held: TournamentRun
+    db: "DuckDBPyConnection",
+    run: str,
+    held: TournamentRun,
+    retries: Sequence[str] = (),
 ) -> SearchRun:
-    """Read this held tournament's own deliveries, even after scorer source changes."""
+    """Read the held schedule, filling gaps only from named, matching replays."""
     matches = {call.match.key: call.match for call in assemble([held]).schedule()}
     environment = held.tournament.environment
     configurations = {
@@ -706,18 +709,19 @@ def search_results(
         raise ValueError(f"{run}: expected the same arms across the held tournament")
     if not isinstance(candidate, CheckpointPlayer):
         raise ValueError(f"{run}: search tournament needs a checkpoint candidate")
-    filters = [run, environment.identity, list(matches)]
+    attempts = (run, *retries)
+    filters = [list(attempts), environment.identity, list(matches)]
     deliveries = db.execute(
         """
-        select m.match, m.state, m.error, m.execution, m.wall_ms
+        select m.run, m.match, m.state, m.error, m.execution, m.wall_ms
         from matches m join runs r using (run)
-        where m.run = ? and r.environment = ? and m.match = any(?)
+        where m.run = any(?) and r.environment = ? and m.match = any(?)
         """,
         filters,
     ).fetchall()
     by_match = {
-        key: (state, error, execution, wall)
-        for key, state, error, execution, wall in deliveries
+        (attempt, key): (state, error, execution, wall)
+        for attempt, key, state, error, execution, wall in deliveries
     }
     tables = {row[0] for row in db.execute("show tables").fetchall()}
     measured = {}
@@ -737,21 +741,21 @@ def search_results(
                 for column in ("root_truncated", "truncated_decisions")
             )
             measured = {
-                key: (score, tuple(first), tuple(second), SearchWork(*work))
-                for key, score, first, second, *work in db.execute(
+                (attempt, key): (score, tuple(first), tuple(second), SearchWork(*work))
+                for attempt, key, score, first, second, *work in db.execute(
                     f"""
                     with complete as (
                         select p.run, p.match, avg(p.score) as score
                         from plays p join matches m using (run, match) join runs r using (run)
                         join blobs b on (b.run, b.match, b.sha256) = (p.run, p.match, p.replay_sha256)
-                        where p.run = ? and r.environment = ? and p.match = any(?)
+                        where p.run = any(?) and r.environment = ? and p.match = any(?)
                           and m.state = 'done' and p.seat = 0
                         group by p.run, p.match
                         having count(*) = 4 and count(distinct p.game) filter (
                             where p.game between 0 and 3 and p.valid and p.score in (0, 0.5, 1)
                         ) = 4
                     )
-                    select c.match, c.score,
+                    select c.run, c.match, c.score,
                         list(d.seconds) filter (where d.seat = 0),
                         list(d.seconds) filter (where d.seat = 1),
                         sum(d.depth) filter (where d.seat = 0),
@@ -763,7 +767,7 @@ def search_results(
                         ),
                         {cutoffs}
                     from complete c join search_decisions d using (run, match)
-                    group by c.match, c.score
+                    group by c.run, c.match, c.score
                     having count(distinct d.game) filter (where d.seat = 0 and d.game between 0 and 3) = 4
                        and count(distinct d.game) filter (where d.seat = 1 and d.game between 0 and 3) = 4
                     """,
@@ -772,8 +776,11 @@ def search_results(
             }
     results = []
     for key, deal in configurations.items():
-        state, error, execution, wall = by_match.get(key, (None, None, None, None))
-        row = measured.get(key)
+        attempt = next((name for name in attempts if (name, key) in measured), run)
+        state, error, execution, wall = by_match.get(
+            (attempt, key), (None, None, None, None)
+        )
+        row = measured.get((attempt, key))
         reason = error or {
             None: "no delivery",
             "done": "incomplete replay or timing rows",
@@ -781,7 +788,7 @@ def search_results(
         results.append(
             DealResult(
                 seed=deal.seed,
-                run=run if state is not None else None,
+                run=attempt if state is not None else None,
                 score=row[0] if row else None,
                 missing=None if row else reason,
                 times=(row[1], row[2]) if row else ((), ()),

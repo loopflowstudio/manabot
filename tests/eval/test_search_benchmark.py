@@ -140,6 +140,42 @@ def test_discovery_runs_registered_chooser_in_etude_worker(
     assert complete.work is not None and complete.work.commands > 0
     assert "1/2" in report and "missed" in report and "95% CI" in report
     assert "41093: incomplete replay or timing rows" in report
+
+    with evaluating(
+        changed.tournament,
+        experiment=state.experiment,
+        directory=store,
+        run="wrong-scorer",
+        matches=[failed_leg],
+    ) as wrong:
+        assert wrong.play(job.play, workers=1).played == 1
+    wrong_report = search_ladder.summarize(
+        state.experiment, "held-chooser", store, retries=("wrong-scorer",)
+    )
+    assert (
+        "1/2 preliminary" in wrong_report and "41093: incomplete replay" in wrong_report
+    )
+
+    with evaluating(
+        job.tournament,
+        experiment=state.experiment,
+        directory=store,
+        run="replayed-deal",
+        matches=[failed_leg],
+    ) as retry:
+        assert retry.play(job.play, workers=1).played == 1
+    replayed = search_ladder.summarize(
+        state.experiment,
+        "held-chooser",
+        store,
+        retries=("wrong-scorer", "replayed-deal"),
+    )
+    assert "2/2 preliminary" in replayed and "### Missing deals" not in replayed
+    assert "Deliveries: `held-chooser`, `replayed-deal`" in replayed
+    assert "1/2 preliminary" in search_ladder.summarize(
+        state.experiment, "held-chooser", store
+    )
+
     proposal = search.calibrate_budget(
         [search.BudgetTiming(2, search.Timing.measure(complete.times[0]))],
         raw_seconds=np.mean(complete.times[1]),
@@ -344,6 +380,20 @@ def test_report_includes_missed_target_and_duel_ratio() -> None:
     )
     report = search_ladder.render_results("fixture", [duel])
     assert "1.14×" in report and "missed" in report
+
+
+def test_throughput_excludes_time_between_retry_attempts() -> None:
+    deals = [
+        search.DealResult(
+            seed,
+            run=run,
+            score=0.5,
+            execution={"search": {"started_ms": start}},
+            delivered_ms=start + 60_000,
+        )
+        for seed, run, start in [(7, "original", 0), (8, "retry", 86_400_000)]
+    ]
+    assert search_ladder.diagnostics(deals, deals)[6] == "240"
 
 
 @pytest.mark.parametrize("positions", [(192,), tuple(range(272, 288))])

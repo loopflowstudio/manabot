@@ -186,14 +186,7 @@ class MeasuredComparison:
     target: float | None = None
 
 
-def held_comparisons(
-    listing: RunListing,
-    experiment: str,
-    run: str,
-    stage: Stage | None,
-) -> tuple[list[MeasuredComparison], list[str]]:
-    from etude.eval.query import statsdb
-
+def held_members(listing: RunListing, experiment: str, run: str) -> dict[str, str]:
     folders: dict[str, str] = {}
     for folder in listing.folders.get(run, ()):
         declaration = listing.declaration(folder)
@@ -210,11 +203,32 @@ def held_comparisons(
                 folders.setdefault(prefix.rstrip("/").rsplit("/", 1)[-1], key)
     if not folders:
         raise ValueError(f"{experiment}/{run}: no held Etude tournament manifests")
+    return folders
+
+
+def held_comparisons(
+    listing: RunListing,
+    experiment: str,
+    run: str,
+    stage: Stage | None,
+    retries: Sequence[str] = (),
+) -> tuple[list[MeasuredComparison], list[str]]:
+    from etude.eval.query import statsdb
+
+    folders = held_members(listing, experiment, run)
+    retry_members = [
+        member
+        for retry in retries
+        for member in held_members(listing, experiment, retry)
+    ]
 
     with statsdb(experiment, listing) as db:
         records = [
             search_results(
-                db, name, TournamentRun.model_validate_json(listing.storage.get(key))
+                db,
+                name,
+                TournamentRun.model_validate_json(listing.storage.get(key)),
+                retry_members,
             )
             for name, key in folders.items()
         ]
@@ -293,7 +307,7 @@ def diagnostics(
         else ["—"] * 6
     )
     runtimes = set()
-    starts = []
+    starts: dict[str, list[int]] = {}
     rss = []
     cuda = []
     for deal in deals:
@@ -314,16 +328,24 @@ def diagnostics(
             )
         search = execution.get("search")
         if isinstance(search, dict):
+            started = search.get("started_ms")
+            if deal.run and isinstance(started, int):
+                starts.setdefault(deal.run, []).append(started)
             for key, values in (
-                ("started_ms", starts),
                 ("peak_rss_bytes", rss),
                 ("peak_cuda_reserved_bytes", cuda),
             ):
                 value = search.get(key)
                 if isinstance(value, int):
                     values.append(value)
-    last = max((deal.delivered_ms or 0 for deal in deliveries), default=0)
-    elapsed = (last - min(starts)) / 3_600_000 if starts else 0
+    ends: dict[str, int] = {}
+    for deal in deliveries:
+        if deal.run and deal.delivered_ms is not None:
+            ends[deal.run] = max(ends.get(deal.run, 0), deal.delivered_ms)
+    elapsed = (
+        sum(ends[run] - min(times) for run, times in starts.items() if run in ends)
+        / 3_600_000
+    )
     return cells + [
         f"{4 * len(deals) / elapsed:.0f}" if elapsed > 0 else "—",
         ", ".join(sorted(runtimes)) or "—",
@@ -414,7 +436,7 @@ def render_results(
         lines.extend(
             [
                 "",
-                "Observed job hours span the first recorded match start to the last delivery in that tournament. They exclude provisioning and teardown.",
+                "Observed job hours sum the first-start to last-delivery windows per supplying run. They exclude gaps between retries, provisioning, and teardown.",
             ]
         )
     paired = []
@@ -454,10 +476,14 @@ def render_results(
 
 
 def summarize(
-    experiment: str, run: str, source: str | Path, stage: Stage | None = None
+    experiment: str,
+    run: str,
+    source: str | Path,
+    stage: Stage | None = None,
+    retries: Sequence[str] = (),
 ) -> str:
     listing = RunListing.read(storage_from_uri(source))
-    results, unheld = held_comparisons(listing, experiment, run, stage)
+    results, unheld = held_comparisons(listing, experiment, run, stage, retries)
     return render_results(f"{experiment}/{run}", results, unheld)
 
 
@@ -467,6 +493,7 @@ def calibrate(
     source: str | Path,
     comparison: str,
     target: float,
+    retries: Sequence[str] = (),
 ) -> str:
     if not isfinite(target) or target <= 0:
         raise ValueError("calibration target must be a positive number of seconds")
@@ -477,7 +504,7 @@ def calibrate(
     listing = RunListing.read(storage_from_uri(source))
     expected = {(d.seed, (d.first, d.second)) for d in map(held_out_deal, SCREEN)}
     for run, stage in runs:
-        measurements, _ = held_comparisons(listing, experiment, run, stage)
+        measurements, _ = held_comparisons(listing, experiment, run, stage, retries)
         for row in measurements:
             record = row.run
             raw = (record.candidate, record.opponent) == (RAW, RAW)
@@ -684,6 +711,13 @@ def main() -> None:
     )
     calibration.add_argument("--comparison", required=True)
     calibration.add_argument("--target", type=float, required=True)
+    for reader in (report, calibration):
+        reader.add_argument(
+            "--retry-run",
+            action="append",
+            default=[],
+            help="Read missing replays from this held run or grouped launch ID",
+        )
     args = parser.parse_args()
     if args.command == "smoke":
         print(smoke(args.deals))
@@ -705,6 +739,7 @@ def main() -> None:
                 args.input,
                 args.comparison,
                 args.target,
+                args.retry_run,
             )
         )
     else:
@@ -714,6 +749,7 @@ def main() -> None:
                 args.run,
                 args.input,
                 read_stage(args.stage) if args.stage else None,
+                args.retry_run,
             )
         )
 

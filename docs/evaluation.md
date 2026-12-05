@@ -870,6 +870,13 @@ files, give one per run or use `--stage initial` for the built-in stage.
 Without stage files, use the recorded pass ID or algorithm as the comparison.
 A null `next_budget` freezes the closest measured budget for confirmation.
 
+Once a screen or confirmation stops, retry missing deals from the original
+Etude stage and exact scoring source with `etude queue --retry-failed`. Keep the
+original run as `--run` and pass the resulting launch or member ID as
+`--retry-run` to `summarize` or `calibrate`. The reader keeps the original
+schedule and its complete deliveries. It fills gaps only with a complete
+four-leg replay for the same match key and environment from a named retry.
+
 The report shows scores and signed differences with whole-deal 95% intervals,
 paired and scheduled deal counts, latency and target compliance, and the
 candidate/incumbent time ratio in a search duel. Direct differences use both
