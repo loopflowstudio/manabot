@@ -407,7 +407,8 @@ and replay historical dense captures at the revision that recorded them.
 | `manabot.backends.torch.policy` | `ActorCritic`, `PolicyInference` |
 | `manabot.backends.torch.capture` | bounded real-call and learner-input capture for backend comparisons |
 | `manabot.backends.torch.rl` | `legal_mask`, `policy_logs`, `check_policy`, `action_logs`, `reference_logs`, `transition_gae`, `standardized_advantages`, `outcome_probabilities`, `expected_outcome`, `categorical_lambda_returns`, `clipped_surrogate`, `reverse_kl`, `forward_kl`, `squared_value_loss`, `categorical_value_loss`, `entropy`, `clip_fraction`, `selected_magnitudes`, `selected_rows`, `selection_mask`, `selected_mean`, `weighted_sum`, `constant`, `require`, `require_finite`, `float64_operand`, `NumericalError` |
-| `manabot.backends.torch.learner` | `Learner`, `gradient_step`, `update_ema`, `check_objective`, `forward_precision`, `no_grad`, `apply_matmul_precision` |
+| `manabot.backends.torch.learner` | `Learner`, `gradient_step`, `update_ema`, `check_objective`, `forward_precision`, `no_grad` |
+| `manabot.backends.torch.precision` | `apply_matmul_precision`, `forward_precision`, `validate_precision` |
 | `manabot.backends.torch.rollout` | `AdmittedRollout` |
 | `manabot.backends.torch.arrays` | `from_numpy`, `to_numpy`, `all_flags`, `read_scalars`, `float32`, `device_of`, `on_device` |
 | `manabot.backends.torch.checkpoint` | `load_checkpoint`, `save_checkpoint`, `assemble`, `BACKEND` |
@@ -501,7 +502,42 @@ avoiding MPS `nn.GRU`'s roughly twenty dispatched ops per step over a
 
 `Learner` and `forward_precision` accept `"float32"`, `"tf32"` and `"bf16"`,
 refusing unknown precision names and `"bf16"` on CPU with `ValueError` rather
-than silently falling back to float32. For parity, Torch’s `BACKEND.load`
+than silently falling back to float32. On CUDA, stage TF32
+switches (`manabot.backends.torch.precision.apply_matmul_precision`) follow the
+declared precision: `"float32"` keeps the process's existing
+`torch.backends.cuda.matmul.allow_tf32` and
+`torch.backends.cudnn.allow_tf32` values, `"tf32"` enables both, and `"bf16"`
+keeps `matmul.allow_tf32` at the process default while disabling
+`cudnn.allow_tf32` across forward and backward so float32 packed GRUs do not
+vary with cuDNN TF32 batch grouping between collection and learning. Both
+`backend.runtime.scoped` (training and collection) and
+`manabot.backends.torch.placement.torch_forward_context` (frozen evaluation)
+restore the prior process switches on exit, including across nested contexts
+and exceptions. Direct CUDA `"bf16"` callers of `CollectionSession` or `Learner`
+should run inside `backend.runtime.scoped`:
+
+```python
+import torch
+
+from manabot.backends import resolve
+from manabot.backends.torch.placement import torch_forward_context
+
+backend = resolve("torch")
+with backend.runtime.scoped(1, "bf16", "cuda"):
+    assert not torch.backends.cudnn.allow_tf32  # off for packed_gru forward and backward
+    with torch_forward_context("float32", torch.device("cuda")):
+        ...
+    assert not torch.backends.cudnn.allow_tf32  # nested eval restores the stage's switches
+# Prior process TF32 switches and thread count are restored on exit (including exceptions).
+```
+
+On `ScenePolicy`, program-span pooling reduces each program's consecutive token
+span in fixed order and the final critic MLP stays in float32 alongside
+`packed_gru`, keeping collection and learner legal log-probabilities and critic
+values consistent under CUDA `"bf16"` across printing-cache warmth, learner
+minibatch composition and fused Adam updates.
+
+For parity, Torch’s `BACKEND.load`
 accepts optional `device`, `precision` and `bucketed_shapes` (defaulting to
 CPU, float32 and padded; `"bfloat16"` translates to `"bf16"` for `Learner`)
 and returns an `ActorCritic` and a `Learner`, whose parameters and gradients

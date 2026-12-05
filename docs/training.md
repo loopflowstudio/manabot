@@ -1439,7 +1439,7 @@ and from managed evaluation:
 | --- | --- |
 | `float32` (default) | Nothing; the process's own TF32 switches are left as they were. |
 | `tf32` | For the loop, CUDA matmul and cuDNN may use TF32 tensor cores (`torch.backends.cuda.matmul.allow_tf32`, `torch.backends.cudnn.allow_tf32`). Every tensor stays float32. Always explicit. |
-| `bf16` | Torch uses autocast (keeping packed GRUs at their parameters' float32 dtype on CPU, MPS and CUDA) and MLX temporarily casts the policy weights for collection, bootstrap and learner forwards. Forward outputs, behavior log-probabilities, targets, losses, master weights and Adam state stay float32. |
+| `bf16` | Torch uses autocast (keeping packed GRUs and Scene's final critic MLP at float32 on CPU, MPS and CUDA) and disables `torch.backends.cudnn.allow_tf32` for the CUDA stage (restored on exit, leaving `torch.backends.cuda.matmul.allow_tf32` at the process default). MLX temporarily casts the policy weights for collection, bootstrap and learner forwards. Forward outputs, behavior log-probabilities, targets, losses, master weights and Adam state stay float32. |
 
 Self-play TF32 requires CUDA. Self-play BF16 requires CUDA (with
 `torch.cuda.is_bf16_supported()`, checked at learner startup) or MPS. The field

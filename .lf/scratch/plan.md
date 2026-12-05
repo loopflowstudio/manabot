@@ -58,7 +58,7 @@ Passed over: per-printing encoding (26.5× slower); `hand_packed_gru` on CUDA; t
 - v11 `ActorCritic` BF16 runs (semantic encoder `packed_gru`) inherit B — needs its own timing control.
 - Evaluation via `placement.torch_forward_context` — gains a restore.
 - Tests: `test_scene_self_play.py` (oracle), `test_precision.py` (switch + restore, nested eval, exceptional exit), `test_scene_programs.py` / `test_scene_faces.py` only if `pool_rows` changes, `test_scene_multiplicity.py:94` stacked-vs-expanded fixture must keep passing, `test_scene_checkpoint.py` plus a cross-revision exactness fixture.
-- Docs: precision note in `manabot/backends/README.md` (and `manabot/README.md` if it states BF16 switch semantics).
+- Docs (drafted in place): `manabot/backends/README.md` (Torch precision table + CUDA BF16 switch/scoping/Scene note) and `docs/training.md` (`### Reduced precision` `bf16` row). `manabot/README.md` does not state BF16 switch semantics and stays unchanged.
 
 ## Absent and error states
 
@@ -145,7 +145,7 @@ Expected: passes for small, frontier and grouped controls (and both `card_frames
 ### Pass 2: Finalize tests, docs, and the CUDA gate
 1. Keep only the arms Pass 1 justified; remove probe switches. If D was needed, add the narrowest reduction with residual-first CPU arithmetic, or block for the exactness decision.
 2. Focused unit tests: empty spans, exact equivalence of span pooling to the old reduction on CPU (forward and backward), `shuffle_scene` invariance; precision restore after scoped training, nested CUDA eval, and exceptions.
-3. Update the precision note in `manabot/backends/README.md`.
+3. Reconcile `manabot/backends/README.md` and `docs/training.md` if Pass 1 drops or widens any arm (A/B/C/D).
 4. Re-run the CUDA gate and paired timing on Blackwell (≤ USD 0.50; Task total ≤ USD 1.50); record final SHA, GPU/Torch/CUDA receipt, maxima per control, timing deltas.
 
 ## Review targets
