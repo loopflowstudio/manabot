@@ -475,3 +475,68 @@ cohort and scoring declaration tests passed in 70.16 seconds. The scoped
 diff verifier reached the engine fixtures and was stopped before the broad
 card and rules suites. All 16 selected engine fixture cases passed across
 that run and the directed rerun. CI covers the remaining verifier selection.
+
+## Corrected training endpoint
+
+All eight `cast-pricing` workers finished update 300 on the shared Blackwell.
+The terminal metric histories contain every update from 1 through 300, zero
+rejected optimizer steps and zero nonfinite counts. The largest selected
+behavior log-ratio was 0.039094, below the 0.2 guard. The eight game-attempt
+ledgers matched their Etude SHA-256 receipts and contain 80,360 completed
+games with zero unreadable attempts.
+
+The Transformer's ratio of seed-mean warm medians to GRU's was 1.045× in
+seconds per update and 1.056× in milliseconds per learner row with frames
+off. With frames on, it was 1.075× and 1.086× respectively. Both layouts met
+the 1.0–1.2× prediction. The placement started with eight workers sharing
+one GPU. As workers finished, occupancy fell for the remaining workers.
+
+Warm medians use updates 3–300. Active seconds at update 300 are the
+cumulative collection and learning clock. The three collection phases are
+environment stepping and encoding, observation preparation, and inference
+and action selection. Memory columns are peak RSS and Torch-reserved VRAM.
+
+| Arm and seed | Active s | Learner rows | Warm s/update | Warm ms/row | Collection / learning s | Collection phases s | RSS / VRAM GiB | Completed games | Max log-ratio |
+| --- | ---: | ---: | ---: | ---: | ---: | ---: | ---: | ---: | ---: |
+| `gru-base@73701` | 3,061.11 | 1,587,221 | 9.92 | 1.906 | 8.08 / 1.86 | 0.32 / 1.12 / 6.14 | 2.99 / 1.17 | 10,034 | 0.039094 |
+| `gru-base@73702` | 2,937.18 | 1,523,186 | 9.57 | 1.898 | 7.75 / 1.82 | 0.31 / 1.10 / 5.85 | 2.97 / 0.80 | 10,040 | 0.031789 |
+| `gru-frames@73701` | 3,337.30 | 1,670,834 | 10.57 | 1.968 | 8.57 / 1.97 | 0.34 / 1.16 / 6.45 | 3.07 / 1.04 | 10,031 | 0.034766 |
+| `gru-frames@73702` | 2,776.34 | 1,505,743 | 9.09 | 1.838 | 7.37 / 1.73 | 0.29 / 1.06 / 5.56 | 2.98 / 0.89 | 10,065 | 0.034619 |
+| `tf-base@73701` | 3,181.04 | 1,512,221 | 10.31 | 2.069 | 8.55 / 1.77 | 0.32 / 0.98 / 6.74 | 2.98 / 1.61 | 10,104 | 0.032950 |
+| `tf-base@73702` | 3,123.23 | 1,579,795 | 10.06 | 1.948 | 8.30 / 1.78 | 0.33 / 0.99 / 6.49 | 2.96 / 1.24 | 10,015 | 0.027457 |
+| `tf-frames@73701` | 3,113.85 | 1,487,955 | 10.19 | 2.067 | 8.37 / 1.80 | 0.31 / 0.95 / 6.62 | 3.00 / 1.34 | 10,062 | 0.030052 |
+| `tf-frames@73702` | 3,347.76 | 1,603,638 | 10.94 | 2.066 | 9.07 / 1.86 | 0.33 / 1.06 / 7.14 | 2.99 / 1.05 | 10,009 | 0.030042 |
+
+Etude confirmed deletion of `rp-pro6000-s8-2d0e0fe71f86` at 08:19 UTC on
+December 5. At 08:20 UTC the launcher estimated USD 5.35 committed on
+`tla_scene_encoder_2x2`, including prior runs, and USD 2.80 for this rental.
+The provider bill is settling.
+
+| Arm and seed | Raw u200 SHA-256 | Raw u300 SHA-256 |
+| --- | --- | --- |
+| `gru-base@73701` | `704e377a0812db3226f425fa3775b1f530f5decfaed340cf7d0e5db809d73ac7` | `88978d0f12ca7298b4540cecf683401949b6d2f4c4a301fcd38d66c457078677` |
+| `gru-base@73702` | `f58abb80499845a26e354beac72a6681d186b7bdb6eacb5da50e2d5c27fa7cfd` | `5690e69c5df96b2aea59a6e9a3b13e639851a2b2008935e49174885030a69944` |
+| `gru-frames@73701` | `a96ba076a4bd4da5bf24ecdc82c9ef2b4004695921194e8a5e577c36eeef884c` | `9a8cadf326a3b119a20751ddbf8713ebc2ffe02af2b10def2de67026a337ff20` |
+| `gru-frames@73702` | `d7badc00f1de074b63749c11f1ba89abb68ba7df71b1d86cc6696687b4774d6a` | `d241bad7edf78017764ff0c4ba0e4944874b6d93c2123ff399ab44a7a09c1926` |
+| `tf-base@73701` | `98e2dd807c3ae1da96dfd7b4fb709e27b0721eae15e0ee2c2979e1448c818cd3` | `822d0857adefa6f2ac1fbc2e565d68d5cced8c646d3d800351893a06cb32696b` |
+| `tf-base@73702` | `465a48228a1812797b22b63aeeab5b91b53c0cea47886ee4d935cb12e617070d` | `7d6b7416c63c3207e3c62d76e585b71e41e07a59a49a24a4d117b52916832123` |
+| `tf-frames@73701` | `c37dc5c472474920adfc45c80da3cd5d13d0769570e090eb5545ce57f56309bb` | `f0d53e2a2b31626efab727ad8151fcf071d09b71ffa8f1b8981a3db9d6e977fa` |
+| `tf-frames@73702` | `a56f4cafba17c650df742dec0175c6ce7a9b576efe8fbe945ed4cb41ada51222` | `20c611d98a63a93248d4e2603613aa480f9a797399ee9383b113bad8ff25990b` |
+
+### Equal-time checkpoint selection
+
+The two common budgets are 3,061.11 seconds for seed 73701 and 2,776.34
+seconds for seed 73702. The latest raw checkpoint at or before each budget
+is used for every equal-time pairing. All eight endpoint policies have
+zero vocabulary keys rebound to zero for FDN scoring.
+
+| Arm and seed | Update | Active s | Unused s |
+| --- | ---: | ---: | ---: |
+| `gru-base@73701` | 300 | 3,061.11 | 0.00 |
+| `gru-frames@73701` | 250 | 2,648.74 | 412.37 |
+| `tf-base@73701` | 250 | 2,684.17 | 376.94 |
+| `tf-frames@73701` | 250 | 2,583.55 | 477.57 |
+| `gru-base@73702` | 250 | 2,459.80 | 316.53 |
+| `gru-frames@73702` | 300 | 2,776.34 | 0.00 |
+| `tf-base@73702` | 250 | 2,635.23 | 141.11 |
+| `tf-frames@73702` | 250 | 2,743.65 | 32.69 |
