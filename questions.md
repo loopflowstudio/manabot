@@ -29,6 +29,11 @@
 13. **Fork seeds (`78811`, `78812`) differ from the parent seed (`78801`).** Assumed, not probed: a fork whose clocks restart with the parent's seed would redraw the parent's early deals.
 14. **PR #675 (`experiments/value_calibration.py`, open) owns the Dec 1 rollout decomposition this plan ports into `manabot/eval/value_lens.py`.** Assumed here: MTG-788 builds the library version; when #675 lands, its experiment should call the library instead of keeping a second copy. That conversion is not in this Task.
 
+## Implementation pass 1
+
+- Snapshot settings serialize both new fields explicitly. The bank identity omits only the two inert defaults (`board_filter=None`, `shuffle_libraries=False`) so legacy banks resume without a second reader or rewriting receipts. Active settings affect the digest.
+- Keep the same late-arm bounds and provisional dose. A bounded uniform-action probe (seed 78801, 8 training-pool mirrors per set, 360 choices maximum per game) found 1,009/1,504 legal≥3 decisions passed the late filter (FDN 355/630, TLA 654/874). Midgame passed 363/1,504. One TLA game reached the bound. Random play does not measure the trained parent or cross-set deals, so confirm actual capture counts on Wave 1; 32 expected captures at p=.05 needs ~640 *filter-passing* decisions per update, irrespective of the denominator.
+
 ## Deferred to Wave 2+ (not built in Increment 1)
 
 7. **Global `value_lambda=1.0` + `filter_scope="actor"` (`MTG-566`):** Deferred to Wave 2 stacking comparison once Wave 1 isolates state re-injection.
