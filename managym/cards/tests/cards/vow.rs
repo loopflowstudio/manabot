@@ -2754,6 +2754,52 @@ fn olivias_exile_names_its_state_and_stays_with_the_returned_appearance() {
 }
 
 #[test]
+fn olivias_granted_state_trigger_waits_until_suspended_resolution_finishes() {
+    let (mut s, ogre) = olivia_exile_on_the_stack();
+    let source = now(&s, ogre);
+    let [StackObject::TriggeredAbility(trigger)] = s.game_mut().state.stack_objects.as_mut_slice()
+    else {
+        panic!("one granted occurrence");
+    };
+    let id = trigger.id;
+    let grant = trigger.acquired.expect("Olivia's grant");
+    // Keep the grant identity and leave the source in play so the condition
+    // still holds when the new instruction completes.
+    trigger.inline_effects = Some(vec![Effect::Scry { count: 1 }]);
+    resolve_top(&mut s);
+    assert_eq!(s.action_space().kind, ActionSpaceKind::Scry);
+    s.assert_exact_restore(|line| {
+        let [StackObject::TriggeredAbility(trigger)] = line.game().state.stack_objects.as_slice()
+        else {
+            panic!("the granted occurrence stays on the stack");
+        };
+        assert_eq!(trigger.id, id);
+        assert_eq!(trigger.acquired, Some(grant));
+        assert!(line.game().state.pending_triggers.is_empty());
+
+        choose(line, |action| {
+            matches!(
+                action,
+                Action::ScryCard {
+                    to_bottom: false,
+                    ..
+                }
+            )
+        });
+        let [StackObject::TriggeredAbility(next)] = line.game().state.stack_objects.as_slice()
+        else {
+            panic!("one new occurrence before priority");
+        };
+        assert_ne!(next.id, id);
+        assert_eq!(next.acquired, Some(grant));
+        assert_eq!(next.source_ref(), Some(source));
+        assert!(line.game().state.pending_triggers.is_empty());
+        resolve_top(line);
+        assert_eq!(zone_of(line, ogre), Some(ZoneType::Exile));
+    });
+}
+
+#[test]
 fn olivia_keeps_the_returned_creature_while_another_legendary_vampire_stays() {
     let mut s = five_color_setup(&["Olivia, Crimson Bride", "Gray Ogre", "Runo Stromkirk"]);
     let olivia = s.force_permanent_on_battlefield(0, "Olivia, Crimson Bride");

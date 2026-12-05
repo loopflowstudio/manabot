@@ -18,7 +18,6 @@ impl Game {
     /// through the ordinary action boundary before priority can be granted.
     pub(crate) fn stabilize_before_priority(&mut self) -> Option<ActionSpace> {
         debug_assert!(self.state.suspended_decision.is_none() && self.state.cast_caller.is_none());
-        *self.state.resolving_state_trigger_mut() = None;
         self.state.priority_mut().sba_done = false;
         // What led here (combat damage, a turn-based action, a resolution)
         // is a whole state before the first state-based check.

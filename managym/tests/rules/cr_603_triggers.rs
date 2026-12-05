@@ -386,6 +386,7 @@ fn chosen_mode_trigger_keeps_its_printed_ability_and_intervening_if() {
         .map(|row| row.chosen_mode)
         .collect();
     assert_eq!(modes, vec![Some(1)], "the stack row names the chosen mode");
+    let spell = s.game().state.stack_objects[0].id();
     let life = s.life(0);
 
     let mut kept = s.clone();
@@ -394,6 +395,8 @@ fn chosen_mode_trigger_keeps_its_printed_ability_and_intervening_if() {
 
     move_card(&mut s, ogre_card, ZoneType::Graveyard);
     resolve_top(&mut s);
+    assert_eq!(s.game().state.stack_objects.len(), 1);
+    assert_eq!(s.game().state.stack_objects[0].id(), spell);
     assert_eq!(
         s.life(0),
         life,

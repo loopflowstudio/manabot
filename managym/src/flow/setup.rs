@@ -158,7 +158,6 @@ impl Game {
                 observation_events: Default::default(),
                 pending_triggers: Vec::new(),
                 trigger_placement: None,
-                resolving_state_trigger: None,
                 delayed_triggers: Vec::new(),
                 exile_links: Vec::new(),
                 object_counters: Default::default(),

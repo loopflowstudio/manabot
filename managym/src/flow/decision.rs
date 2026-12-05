@@ -100,11 +100,14 @@ pub struct PendingManaOutput {
 
 /// The caller awaiting a frame's completion. A child owns exactly one return
 /// destination; unfinished effects never grant priority or expose a saved
-/// decision. Spells leave the stack as the final part of resolution (CR 608.2m).
+/// decision. Spells and abilities leave the stack as their final step
+/// (CR 608.2m/n).
 #[derive(Clone, Debug, PartialEq, Eq, serde::Serialize)]
 pub enum FrameCompletion {
-    /// A completed root ability restarts the priority round.
+    /// A root frame with no stack object restarts the priority round.
     Priority,
+    /// Remove the resolving ability and restart the priority round.
+    Ability(PublicId),
     /// The committed manifest payment reveals this exact appearance when paid.
     TurnFaceUp(#[serde(serialize_with = "crate::state::game_object::exact")] ObjectId),
     /// A turn action or rule batch returns to the existing tick/priority state.
@@ -1406,7 +1409,7 @@ impl SuspendedResolution {
         chain
     }
 
-    pub(crate) fn append_continuation<'a>(&'a self, chain: &mut Vec<ResolutionRef<'a>>) {
+    fn append_continuation<'a>(&'a self, chain: &mut Vec<ResolutionRef<'a>>) {
         fn completion_chain<'a>(completion: &'a FrameCompletion, out: &mut Vec<ResolutionRef<'a>>) {
             match completion {
                 FrameCompletion::Frame(parent)
@@ -1431,6 +1434,7 @@ impl SuspendedResolution {
                 | FrameCompletion::Activated { .. }
                 | FrameCompletion::EndTurn
                 | FrameCompletion::Priority
+                | FrameCompletion::Ability(_)
                 | FrameCompletion::TurnFaceUp(_)
                 | FrameCompletion::PlayLand(_)
                 | FrameCompletion::Continue
@@ -1476,6 +1480,21 @@ impl SuspendedResolution {
 }
 
 impl Game {
+    /// Outermost first, including the caller saved while a nested spell is cast.
+    pub(crate) fn resolution_continuation(&self) -> Vec<ResolutionRef<'_>> {
+        let mut parts = Vec::new();
+        for suspended in self
+            .state
+            .cast_caller
+            .as_deref()
+            .into_iter()
+            .chain(self.state.suspended_decision.as_ref())
+        {
+            suspended.append_continuation(&mut parts);
+        }
+        parts
+    }
+
     /// Record that the exact source took its ability's once-each-turn option.
     pub(crate) fn spend_once_each_turn(&mut self, key: OnceEachTurnKey) {
         *self
@@ -2020,6 +2039,10 @@ impl Game {
                         }
                         self.capture_resolution(&frame);
                         self.emit(GameEvent::SpellResolved { object_id: object });
+                    }
+                    FrameCompletion::Ability(id) => {
+                        self.remove_stack_ability(id);
+                        self.capture_resolution(&frame);
                     }
                     FrameCompletion::Priority => self.capture_resolution(&frame),
                 }

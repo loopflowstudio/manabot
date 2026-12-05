@@ -2643,6 +2643,24 @@ sacrifice puts a separate targeted control trigger on the stack. Once either
 card’s control effect resolves, the chooser makes decisions during the targeted
 opponent’s next turn using that opponent’s resources.
 
+**Stack residency during resolution (CR 608.2).** A spell or ability resolving
+from the stack stays in `GameState::stack_objects` until its final step
+(CR 608.2m/n). When Airbender Ascension blinks Clone, the trigger is still
+visible in Academy while the player chooses what to copy. An exact snapshot
+counts the trigger in `stack_len` and resumes at that choice.
+
+A spell cast during resolution can target the ability beneath it (CR 608.2g).
+Finishing the ability removes its exact entry, leaving the spell on the stack
+with a departed target. An ability leaves without resolving if all its targets
+are illegal (CR 608.2b), its intervening “if” is false (CR 603.4), or it is
+countered (CR 701.6b). Ending the turn clears even the resolving ability
+(CR 725.1b).
+
+If a spell leaves the stack while a waiting or stacked trigger refers to it,
+the engine retains the spell's face and choices so the trigger can still copy
+it. That copy data expires when the last such trigger leaves. The original
+amount of mana spent remains available as last known information.
+
 **Event boundaries.** `Game::settle_event_boundary` reconciles day and night
 and checks state triggers after a whole event batch commits, before each frame
 instruction, and before frame completion. A wipe that removes Emperor
@@ -2654,10 +2672,10 @@ state-based check (CR 704.4).
 Captured abilities wait in `pending_triggers` through choices, snapshot
 restore, and loss of the source ability (CR 113.7a). Payment rollback restores
 the pre-payment state. Viewers first see a waiting ability at placement during
-pre-priority stabilization. An occurrence blocks the same ability from firing
-again while waiting or on the stack (CR 603.8). The engine pops a resolving
-ability before executing it, so `resolving_state_trigger` retains that
-occurrence until stabilization begins (CR 608.2).
+pre-priority stabilization. A printed or granted state trigger cannot fire again
+while its occurrence waits for placement or remains on the stack, including
+during resolution (CR 603.8). Once it leaves, a condition that still holds
+triggers again at pre-priority stabilization.
 
 A single instruction can make several changes between checks. The untap step
 also has no mid-step check.

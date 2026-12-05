@@ -224,6 +224,7 @@ pub(crate) const EXECUTION_TEXT: &[&str] = &[
     "excluded",
     "execution holder",
     "exiled with",
+    "finish ability",
     "finish spell",
     "finish state-based actions",
     "grant index",
@@ -738,8 +739,7 @@ impl<'a> Projection<'a> {
 
     fn completion(&mut self, completion: &FrameCompletion) {
         // Caller frames themselves appear once in the borrowed root-first walk.
-        // Restarting priority is the default return of a root ability and
-        // retains nothing; every other destination is a fact.
+        // A standalone root frame returning to priority retains nothing.
         match completion {
             FrameCompletion::Priority => {}
             FrameCompletion::TurnFaceUp(object) => self.object_id("turn face up", *object),
@@ -794,6 +794,10 @@ impl<'a> Projection<'a> {
                     }
                     _ => unreachable!("only operation completion events are retained"),
                 }
+            }
+            FrameCompletion::Ability(id) => {
+                self.field("return", &"finish ability");
+                self.target("ability", Target::StackAbility(*id));
             }
             FrameCompletion::Spell {
                 object: object_id,
@@ -1666,17 +1670,7 @@ impl Game {
     ) {
         let mut stack = self.state.stack_objects.iter().rev();
         let mut triggers = self.viewer_pending_triggers(viewer);
-        let mut parts = Vec::new();
-        for suspended in self
-            .state
-            .cast_caller
-            .as_deref()
-            .into_iter()
-            .chain(self.state.suspended_decision.as_ref())
-        {
-            suspended.append_continuation(&mut parts);
-        }
-        let mut parts = parts.into_iter();
+        let mut parts = self.resolution_continuation().into_iter();
         let visible = self.visible_objects(viewer);
         for frame in frames {
             let mut out = Projection::new(&visible, text);

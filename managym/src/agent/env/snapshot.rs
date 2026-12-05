@@ -398,6 +398,9 @@ pub(super) fn state_digest(
 }
 
 #[cfg(test)]
+mod resolving_ability_tests;
+
+#[cfg(test)]
 mod tests {
     use super::*;
     use std::thread;
