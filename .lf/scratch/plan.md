@@ -1,157 +1,122 @@
-# MTG-780 — Exercise the abilities the nightly coverage sweep never reaches
+# MTG-601 — Audit selected-target provenance through resolution (including MTG-259)
 
 ## Outcome & demo
 
-Raise the full-catalog ability coverage sweep's resolved rate substantially from the #785 baseline — **1,568/2,330 (67.3%)** overall and **1,330/1,986 (67.0%)** across Standard (`vow,fra,hob,tla,fdn`) — to **≥90%** (targeting ~92–96% overall and Standard) with **0 execution failures**, every newly reached ability checked by `invariants::check` and debug assertions on every step, and the full debug sweep well inside the nightly job's 60-minute budget (target ≤4 min locally / ≤12 min on `ubuntu-latest`).
+Every announced target slot, clause index, legal mask, and divided share preserves exact provenance from announcement through copying/retargeting and resolution — never substituting `source`, `frame.context`, positional `split_last()`, or slot 0 when a target is optional, declined, illegal, departed, divided, or multi-clause. Both retained TLA pilot `AgentError: no legal targets` failures from MTG-259 (seeds `32857` and `33434`) have explicit root-cause diagnoses, independent directed behavior witnesses, and verified shared-path coverage; a catalog-wide guard in `definitions.rs` locks target-provenance invariants across all authored cards. Academy narration (`presentation_lines.rs` / "Since your last move") stays untouched for MTG-444.
 
 **Headless acceptance check (demo):**
 
 ```bash
-CARGO_BUILD_JOBS=2 cargo run --locked --manifest-path managym/Cargo.toml --bin semantic_conformance -- \
-  coverage --sets all --seed 24301 --max-commands 128 --case-timeout-ms 30000 \
-  --report managym/target/semantic-conformance/ability-coverage.json \
-  --failure-dir managym/target/semantic-conformance/coverage-failures
+CARGO_BUILD_JOBS=2 cargo nextest run --profile ci --ignore-default-filter --test-threads 2 \
+  --manifest-path managym/Cargo.toml \
+  -p managym --lib -E 'test(target_authority_tests|resolution_tests)' && \
+CARGO_BUILD_JOBS=2 cargo nextest run --profile ci --ignore-default-filter --test-threads 2 \
+  --manifest-path managym/Cargo.toml \
+  -p managym-cards --test tla -E 'test(solstice_revelations)' && \
+CARGO_BUILD_JOBS=2 cargo nextest run --profile ci --ignore-default-filter --test-threads 2 \
+  --manifest-path managym/Cargo.toml \
+  -p managym-cards --test definitions
 ```
 
 Acceptance requires:
-1. Exit code `0`, `0 failures`, `not_run` empty, deterministic JSON report (excluding `elapsed_ms`) matching scoped `--sets` / `--cards` runs row-for-row.
-2. Resolved rate substantially above 67.3% overall and 67.0% Standard (target ≥90%), with before/after per-set counts (`all`, `vow`, `fra`, `hob`, `tla`, `fdn`, `vow,fra,hob,tla,fdn`) and largest remaining `never_reached` families documented in `.lf/scratch/ability-sweep-report.md`.
-3. Any engine or card bug surfaced by newly reached abilities is either fixed here with a directed regression test or filed as a bug Task with an ignored reproducing witness.
-4. All PR conformance gates pass (`semantic_conformance_tests`, `conformance::bounded` & `conformance::coverage` unit tests, `--sets jou`, 4-card canary, and `fuzz`).
+1. All debug Rust unit, rules, card, and catalog-definition tests pass with debug assertions enabled (`0` failures), including the new MTG-259 (`Solstice Revelations` → `It'll Quench Ya!`), provenance-fix, and catalog-guard tests.
+2. Zero `catalog_tokens`, `content_digest`, `tests/public_api.json`, or Academy narration drift: `uv run python scripts/public_api.py check` and `uv run python -m pytest tests/model/test_pinned_pilot.py tests/test_public_api_contract.py tests/test_package_boundaries.py` pass against the atomically rebuilt extension.
+3. No background processes or untracked scratch artifacts left behind.
 
-## Probe baseline & root-cause inventory (`7779223640`)
+## MTG-259 retained-failure diagnosis (seeds 32857 & 33434)
 
-Fresh debug baseline (`--sets all --seed 24301 --max-commands 128 --case-timeout-ms 30000`, M4 Max): 1,843 cases, 213,057 commands, **95.7 s wall**, **0 failures**.
+Restored via `uv run --extra artifacts python -m manabot.data fetch` (`experiments/data/mtg213/gpu-v10-20261105/{summary.json,replays/attempt-1349.json,replays/attempt-2273.json,training/game-attempts.jsonl}`). Original artifacts remain untouched and gitignored.
 
-| scope | definitions | resolved/rated | rate | stacked_never_resolved | never_reached | applied |
-|---|---:|---:|---:|---:|---:|---:|
-| all | 1,911 | 1,568 / 2,330 | 67.3% | 4 | 758 | 138 / 218 |
-| vow | 321 | 239 / 382 | 62.6% | 1 | 142 | 10 / 31 |
-| fra | 285 | 259 / 386 | 67.1% | 0 | 127 | 34 / 42 |
-| hob | 193 | 186 / 265 | 70.2% | 0 | 79 | 7 / 11 |
-| tla | 294 | 304 / 431 | 70.5% | 0 | 127 | 13 / 21 |
-| fdn | 517 | 371 / 551 | 67.3% | 2 | 178 | 45 / 65 |
-| vow,fra,hob,tla,fdn | 1,581 | 1,330 / 1,986 | 67.0% | 3 | 653 | 109 / 170 |
+**Both failures share one root cause at frozen source `fe83a6b068dace2187613e1bf124f9677b077ff3`:**
 
-Exact AST breakdown of the **758 `never_reached`** rows (**653 Standard**):
-1. **Mana abilities never tapped (~145 / ~123 Std):** 109 front `Activated` mana abilities (dual lands, mana rocks/dorks), 31 printed `Mana`, 1 `TriggeredMana` (`Badgermole Cub`), ~4 static mana grants (`Great Divide Guide`, `New Horizons`). `ManaPayment::Manual` already offers every useful `TapForMana` and mana `ActivateAbility`, but Player 0 has no second spell to fund after the card lands and 10 basic lands crowd out random taps.
-2. **Missing post-entry actions/events (~275 / ~240 Std):** `Casts` (89), `EntersTheBattlefield` (79, including tribal/power/raid/kicker/life/second-creature conditions), `Dies` / `LeavesTheBattlefield` / `Sacrificed` (72), `GainsLife` (11), `Draws` (11), `Discards` (2), `Performs` (3), `PutsCountersOn` (2), `BeginningOf` + intervening-if (27). Player 0 only holds 1 spell + basics and controls only a 3/3 red `Hill Giant` (neither power ≤ 2 nor power ≥ 4, no Changeling tribes, no artifact/enchantment/tokens, no MV ≤ 3 creature in graveyard).
-3. **Graveyard, hand, and inset competition (~74 / ~62 Std):** `zone: Graveyard` activations (22), `Disturb` back faces (11), `InGraveyard` triggers (4), `zone: Hand` cycling/channel (5), `Adventure` (8), `Omen` (4), `Prepared` (8), plus ~12 self-ETB cards whose single copy was cycled or cast as an Omen instead of cast as a permanent.
-4. **Opponent spells, targeting, and board colors/types (~62 / ~52 Std):** `Ward` (23), `BecomesTargeted` (3), counterspells/spell-copies (12), color-hoser/nonbasic-land targets (6: `Deathmark`, `Essence Burn`, `Refute Destiny`, `Rending Volley`, `Demolition Field`), opponent cast triggers (8), blocking/combat (10). Opponent controls only red creatures and basic lands and holds a single `Giant Growth`.
-5. **Loyalty ultimates, high-pip/high-MV costs, counters, and combat damage (~84 / ~75 Std):** 14 planeswalker ultimates (all Standard), 8 triple/quad-pip or MV ≥ 9 cards (`Hexhaven Invigorator` `{G}{G}{G}{G}`, `Arcanis`, `Linden`, `Massacre Wurm`, `Pelakka Wurm`, `Return to the Light Realms`, `Emrakul`, `The Great Henge`), counter thresholds/chapters, `Attacks` / `Training` / `DealsCombatDamage` / `DealsDamage` / `Crew` / `Equip`.
-6. **Non-Disturb transforming back faces & Meld (~29 / ~22 Std):** Daybound/Nightbound werewolves, transform-on-death/discard/lifegain/counters/Saga-III cards, MDFC back faces (`Glasspool Shore`), and 2 Meld results (`Chittering Host`, `Ragnarok, Divine Deliverance`, whose partners are in `Condition::OwnsMeldPair`).
+| Ledger line | Seed | Stream | Action | Seat / Deck | Resolving spell (cast from) | Offered exiled card |
+|---:|---:|---:|---:|---|---|---|
+| 1349 | 32857 | 20 | 129 | Seat 0 (`TLA:PremierDraft:7ba44bb8035c45689a4b396fc92624a7:0`) | `Solstice Revelations` (`card 32`, def 267; Flashback from Graveyard) | `It'll Quench Ya!` (`card 20`, def 162) |
+| 2273 | 33434 | 85 | 211 | Seat 1 (`TLA:PremierDraft:7ba44bb8035c45689a4b396fc92624a7:0`) | `Solstice Revelations` (`card 72`, def 267; cast from Exile during Declare Blockers) | `It'll Quench Ya!` (`card 60`, def 162) |
 
-The 4 `stacked_never_resolved` rows are `rix.fanatical_firebrand`, `sth.fling`, `m21.heartfire_immolator` (self-targeting before sacrifice fizzle) and `vow.lantern_of_the_lost` (exiling graveyard in response to own ETB).
+1. `Solstice Revelations` resolved on an otherwise empty stack, exiling top-of-library cards until hitting `It'll Quench Ya!` (`TargetRequirement::one(TargetSpec::spell())`).
+2. `resolution_cast_candidates` checked `can_cast_with` while `Solstice Revelations` was still on the stack (CR 608.2m), so `It'll Quench Ya!` saw `Solstice Revelations` as a legal target spell (CR 115.5 only forbids targeting itself) and `Decision::CastDuringResolution` offered `SelectCard(It'll Quench Ya!)`.
+3. At `fe83a6b068:managym/src/flow/decision.rs:1868-1873`, choosing `SelectCard` called `self.run_frame(suspended.frame)` **before** `self.begin_resolution_cast(...)`. That moved `Solstice Revelations` off the stack (`Stack -> Exile` in 1349 via Flashback; `Stack -> Graveyard` in 2273) and emitted `SpellResolved` first, leaving an empty stack when `begin_resolution_cast` entered `advance_target_selection` → `AgentError("no legal targets")`.
+4. **Already fixed on `main`:** Commits `662e9ce96c` (`cast_caller` saves `suspended` and runs `begin_cast` while the resolving spell stays on the stack) and `879aee0a37` (same CR 608.2g/m rule for resolving abilities) fixed the shared casting authority.
+5. **Missing on `main`:** No directed witness exercises `Solstice Revelations` (both ordinary and Flashback) free-casting `It'll Quench Ya!` onto an otherwise empty stack targeting the still-resolving `Solstice Revelations`, letting `Solstice Revelations` finish leaving the stack, and verifying `It'll Quench Ya!` then fizzles cleanly on resolution (CR 608.2b, 608.2g, 608.2m).
 
-## Design: wanted abilities drive the selector, the start and the stop
+## Audit findings & chosen mechanism
 
-Reshape the existing `conformance/bounded.rs` and `conformance/coverage.rs` path instead of building a parallel runner or a per-card script table. One concept carries the whole design: **the wanted abilities** — a `BTreeSet<AbilityKey>` of the card under test's rated abilities (front, back and meld faces) that the sweep has not yet resolved. It is owned by the sweep (`Sweep.counts` is its source), and it decides which action to prefer, which starts to play and when a game may stop. There is no `ChoicePolicy`, `CoverageFocus` or scenario enum.
+Reshape the existing shared paths in `managym/src/flow/` instead of adding parallel selectors or card-specific branches. Every target read must derive solely from `(frame.targets, slot.requirement, slot.legal, slot.division, slot.share)` plus explicit LKI rules (CR 608.2b/h).
 
-1. **A receipt is its action tape (`managym/src/conformance/bounded.rs`):**
-   - `run_case` takes a `choose: impl FnMut(&Game, &ActionSpace, &mut ChaCha8Rng) -> usize` closure. `fuzz` passes the uniform `rng.gen_range`; coverage passes the wanted-ability selector. `Case` gains no field and the selector is never serialized.
-   - `replay_failure_with` replays **every** receipt from `action_tape` (today only timeouts do; other failures regenerate choices from `choice_seed`). The selector's heuristics will keep changing while `content_digest` does not, so a receipt that re-derived choices would report "failure reproduction drifted" for a bug that is still there. `compare` keeps checking step, checkpoint and error. Existing v3 receipts need no change: their tapes already hold every action.
-   - `FailureReceipt` stays schema v3; the only new serialized field is `Start.post_counters` (below).
-
-2. **Wanted-ability selector (`managym/src/conformance/coverage.rs`):** `choose` reads `&Game`, the offered actions, the wanted set and the game's own `ability_coverage` counts (a wanted key leaves the working set once this game resolves it), with `rng` tie-breaking inside each tier:
-   - **One mapping from offer to ability.** A function in `flow/ability_coverage.rs` names the `AbilityKey` an offered `Action` would stack (cast profile, activated index, mana ability), beside the sink code that counts it. The selector prefers offers whose key is wanted. A directed test takes the preferred offer and asserts the sink's `stacked` count rose for that same key, so the two cannot drift.
-   - **Mana payment (`TapForMana` / mana `ActivateAbility`):** a wanted mana ability first (or a land creature when a `TriggeredMana` is wanted).
-   - **Player 0 priority:** (1) cast/play/foretell/turn-face-up the card under test while any wanted ability needs it on the battlefield or stack; (2) a wanted activation; (3) support spells and activations *only after* the card has landed (fixes cast/ETB/life/draw/discard ordering); (4) uniform play, downweighting basic-land plays once Player 0 controls ≥10 lands.
-   - **Opponent priority:** prefer casting over passing or playing basics; downweight `Waterbending Scroll`.
-   - **Targets:** avoid targeting a permanent the same spell or ability sacrifices when another legal target exists; opponent spells prefer the card under test (`Ward`, `BecomesTargeted`, `Dies`).
-   - **PayOrNot:** prefer `PayCost` (Kicker, Cleave, Gift, Ward, Waterbend, optional costs).
-   - **Combat and day/night are read off the wanted set, not a mode:** a wanted `Attacks`/`DealsCombatDamage`/`Training` trigger makes the card attack (with a larger partner for Training) and the opponent decline to block it; a wanted nightbound or transformed-face ability makes Player 0 pass without casting until the card transforms (CR 732).
-   - **Stop:** a follow-up game ends as soon as its wanted set is empty. The first game always plays its full `max_commands`, so fuzzing depth never shrinks.
-
-3. **Lean first start (`start_for` in `managym/src/conformance/coverage.rs`):** the card under test starts in hand.
-   - Player 0 battlefield: 4 of each basic land (20 lands, folded by interchangeability into 5 offers; covers up to 4 pips of one color and MV 20 on Turn 1), ready `Three Tree Mascot` (2/1 colorless Artifact Creature — Changeling: every tribe, artifact, power ≤ 2), ready `Chameleon Colossus` (4/4 green Changeling: power ≥ 4, 2nd creature sharing every tribe for Crew/Training/tap-two).
-   - Player 0 graveyard: `Savannah Lions` (MV 1 creature), `Hill Giant` (MV 4 creature), `Three Tree Mascot` (artifact creature), `Divination` (sorcery), `Unsummon` (instant).
-   - Player 0 hand: the card under test, `Three Tree Mascot` (`{2}` generic Changeling Artifact Creature — spendable by colorless and tribal-restricted mana), `Aang's Journey` (`{2}` Sorcery Lesson — search + gain 2 life), `Abandon Attachments` (`{1}{U/R}` Instant Lesson — discard + draw 2).
-   - Opponent battlefield: 1 of each basic land + `Azorius Guildgate` (nonbasic land), `Gray Ogre` (R), `Savannah Lions` (W), `Wind Drake` (U Flying), `token.bear_2_2_g` (G), `token.zombie_2_2_b` (B), `Wall of Stone` (0/8), `Waterbending Scroll` (artifact), `Honor of the Pure` (enchantment).
-   - Opponent hand: `Giant Growth` (G instant), `Unsummon` (U targeted instant), `Lightning Bolt` (R targeted instant), `Savannah Lions` (W creature), `Typhoid Rats` (B creature).
-   - Deck builder distributes basic-land removals evenly across all 5 basics (keeping ≥6 of each basic in the 60-card deck) and enforces ≤4 copies when the card under test is also a fixture card.
-   - Every fixture that can act is a cost paid in all 1,843 games (Colossus Hammer made Gray Ogre 12/12 in #785). `Honor of the Pure` now pumps the opponent's `Savannah Lions`, and `Chameleon Colossus` can pump itself; measure each addition's gain in Pass 1 and drop the ones that buy nothing, as #785 did with Giant Growth.
-
-4. **Follow-up starts derived from what is still wanted + `Start.post_counters`:**
-   - After the first game, recompute the wanted set from `Sweep.counts`. Empty → no more games for this card.
-   - Otherwise play at most one follow-up game per **origin of the card under test** that some wanted ability needs, each with `max_commands / 2` commands (so `--max-commands 1` plays no follow-up, preserving the 1-command smoke tests and the watchdog test) and seed identity `card_seed_key(key) ^ origin salt`. Counts accumulate across a card's games, so a follow-up can only add resolved rows, and each follow-up's wanted set is recomputed after the game before it:
-     - **Battlefield** (ready, under Player 0's control): loyalty ultimates, counter-gated abilities and chapters, `Dies`/`Sacrificed`/`LTB`/`GainsLife`/`Draws`/`Discards`/`LosesLife`, life thresholds, `Attacks`/`DealsCombatDamage`/`Training`, nightbound and other transformed faces, and meld. The wanted abilities add what they need to this one start: `post_counters` (`Loyalty = 12`, `Lore = 2`, or the named counter kind), `Vampiric Rites` and `token.food`/`token.clue`/`token.blood`/`token.treasure` as sacrifice and lifegain fodder, an initial life total high enough for the printed condition (Felidar Sovereign needs 40 on upkeep), the opponent's creatures tapped for combat damage, and the `Condition::OwnsMeldPair { partner }` beside it.
-     - **Graveyard** (Player 0's): graveyard activations, `InGraveyard` triggers, `Disturb`/`Flashback` and graveyard-return abilities.
-     - **Hand, against an active opponent**: counterspells and copies, flash spells, `Ward`, `BecomesTargeted`, opponent cast triggers, `Blocks`, `IsDealtDamage`, and the `Adventure`/`Omen`/`Prepared`/hand-activation/MDFC-back rows the first game spent its single copy elsewhere on. The opponent starts with 2 of each basic and 5 cheap spells across colors and types.
-   - `post_counters: Vec<PermanentCounters>` on `Start` (`#[serde(default, skip_serializing_if = "Vec::is_empty")]`) exists because one `edit_game_state` batch resolves permanent ids against the game before the batch, so it cannot put counters on a permanent it just placed. `Start::build` applies it as a second batch, setting the counter on every permanent of that name the player controls (no ambiguity error when the card under test is also a fixture). `GameStateEdit`, the Python bindings and `tests/public_api.json` stay untouched.
+1. **`Effect::CounterUnlessPays` fallback isolation (`decision.rs`, `resolution.rs:4116-4126`):**
+   - `EffectFrame` gains `#[serde(skip_serializing_if = "std::ops::Not::not")] pub declined_targets: bool` (0 inline byte growth — packs into existing `bool` padding; serialized as omitted on every Ward trigger, mandatory targeted spell, and untargeted effect, so zero state-hash/digest churn).
+   - Set `declined_targets = !requirements.is_empty() && targets.is_empty()` in `resolve_spell_object`, `resolve_activated_ability`, and `resolve_triggered_ability` (propagated through `child_scope`).
+   - `Effect::CounterUnlessPays` allows the `frame.context` fallback only when `frame.targets.is_empty() && !frame.declined_targets`. Declining an optional spell target on a trigger never falls back to `frame.context`; Ward (`requirements.is_empty()`) continues to counter the triggering spell or ability unchanged, without touching `catalog_tokens` or pinned TLA checkpoints.
+2. **Clause-indexed `Effect::TargetCreaturesDealPowerDamageToLastTarget` (`resolution.rs:4145-4180`):**
+   - Replace `frame.targets.split_last()?` with explicit clause lookups: victim = legal slot with `slot.requirement == frame.active_requirement + 1`, attackers = legal slots with `slot.requirement == frame.active_requirement`. Eliminates positional substitution of an attacker as the victim if clause 1 were optional/absent.
+3. **Per-slot `EffectValue::TargetDivision` & `Effect::DealDamage` (`resolution.rs:736-739`, `3156-3198`):**
+   - `EffectValue::TargetDivision` reads `self.slot.or_else(|| frame.active_targets().next()).map_or(0, |slot| slot.division)` (matching `TargetShare`), fixing `PutCounters` and compound expressions over `ObjectSelector::Targets(_)` that previously substituted slot 0's division onto every target.
+   - `Effect::DealDamage` over `ObjectSelector::Targets(_)` evaluates `self.effect_value_in(amount, frame, Some(slot), Asker::Frame(frame))` per present legal active slot, unifying `TargetDivision`, `TargetShare`, per-target `Property`, and compound expressions without a `TargetDivision`-only special case.
+4. **Multi-slot & LKI consistency across resolution selectors (`resolution.rs`):**
+   - `GameValueEnv::property` (`605-636`): read `target_property` (live or LKI, CR 608.2h) across legal slots for `ObjectSelector::ClauseTarget(index)`, `ObjectSelector::Targets(_)`, and `ObjectSelector::AllTargets`, matching `ObjectSelector::Target(_)`.
+   - `Effect::Counter` (`3297-3312`): counter any legal present `Target::StackAbility` selected by `Target(_)`, `Targets(_)`, `ClauseTarget(_)`, or `AllTargets`, not only `Target(_)`.
+   - `excluded_objects` for `Except::Target` (`4725-4727`): exclude all present objects in `frame.active_targets()`, not only `present_primary_target(frame)`.
+   - `PlayerSelector::TargetOwner` (`1791-1804`): resolve owner via `object_owner` / object slot for `Target::StackSpell` (even after an earlier instruction countered/exiled it) and `Target::GraveyardCard`, still gated strictly on `frame?.primary_target()`.
+5. **Announced `X` in dynamic `TargetRequirement.max_mana_value` (`resolution.rs:5032-5108`, `targeting.rs`, `retarget.rs`):**
+   - Pass `x: i32` into `target_clause_filter` (`targets_for_characteristics`, `target_fits_clause`, `target_fits_pending_spell_clause`) and bind `frame.x = x` when evaluating `requirement.max_mana_value`. Previously `frame.x` was hardcoded to `0` across announcement, copying, retargeting, and resolution.
+6. **Feasibility check for multi-clause `TargetRelation` availability & lookahead (`targeting.rs:262-390`, `934-971`):**
+   - Today `clause_available` tests each clause independently with an empty prefix and `relations_admit` checks only 1 candidate per later clause without tracking competing targets across clauses. With 2 creatures and either 3 required `DistinctFromEarlier` clauses or `min: 2` + `min: 1 DistinctFromEarlier`, availability reports castable and announcement then fails with `AgentError("no legal targets")` (or panics on `debug_assert!(count >= min)` in debug).
+   - Keep the zero-allocation fast path when `requirements` has no `relation` (almost all spells/abilities). When any clause carries a `relation`, validate full mandatory-clause satisfiability via a small bounded backtracking helper `can_complete_mandatory_clauses` (both in availability checks and when filtering candidates in `clause_candidates`), guaranteeing no cast/activation or prefix choice can ever dead-end a later mandatory clause.
+7. **CR 115.7d `PermanentTargeted` on retarget (`retarget.rs:360-374`):**
+   - In `publish_targets`, filter `targeted` by `!slots.contains(new)` (in addition to `new != old`) so changing clause 1's target onto a permanent already targeted by clause 0 does not re-emit `PermanentTargeted`.
+8. **CR 608.2b dependent-target host illegality (`resolution.rs:1557-1561` — verified correct, lock with witnesses):**
+   - Verified against official Wizards rulings for `Fiery Annihilation` (`AttachedToEarlier`) and `Witness the Future` (`OwnedByEarlier`): when the host creature/player becomes illegal (e.g. gains hexproof), the dependent Equipment/graveyard-card target also becomes illegal and the spell fizzles. Keep `host_legal` intact and add directed witnesses.
+9. **Catalog-wide target-provenance definition guard (`managym/cards/tests/cards/definitions.rs`):**
+   - Exhaustively check all authored `PrintedCharacteristics` (cards, back faces, meld results, tokens):
+     - No `Effect::TargetClause` nested inside non-stack-boundary control flow (`If`, `ForPlayer`, `OptionalPayment`, `Repeat`, `RepeatWhile`, `ForEachTarget`, `SelectCards`, `TargetClause`, `Simultaneously`, `ChooseValue`, `OpponentChoosesRevealed`, `EachPlayerChooses`, `EachPlayerMay`).
+     - No triggered ability with target requirements uses `Effect::CounterUnlessPays`, and untargeted `CounterUnlessPays` appears only on Ward (`BecomesTargeted`).
+     - Every `ObjectSelector::ClauseTarget(i)` and `PlayerSelector::TargetClause(i)` has `i < requirements.len()` and never appears inside `ForEachTarget`.
+     - Every `Effect::TargetCreaturesDealPowerDamageToLastTarget` has exactly 2 target requirements.
+     - Multi-mode (`max > 1` / `up_to > 1`) spells and triggers never mix inferred targets across modes without `TargetClause`.
+     - No untargeted spell or ability (0 target requirements) references any `Target`-family selector, condition, or value.
 
 ## Source of truth & affected surfaces
 
-- **Canonical runner & types:** `managym/src/conformance/bounded.rs` (`Start`, `PermanentCounters`, `run_case`'s `choose`, tape replay), `managym/src/flow/ability_coverage.rs` (offer → `AbilityKey`) and `managym/src/conformance/coverage.rs` (`coverage_with`, `start_for`, wanted set, selector).
-- **Consumers:**
-  - `managym/src/bin/semantic_conformance.rs` (unchanged CLI interface).
-  - `.github/workflows/ability-coverage-nightly.yml` and `.github/workflows/ci.yml` (unchanged invocations; same `--max-commands 128`).
-  - `managym/tests/semantic_conformance_tests.rs` (report schema v2, `cases` = front-face count, determinism, scope invariance, `lea.lightning_bolt` 1/1 count).
-  - `managym/README.md#ability-coverage-fuzzing` and `.lf/scratch/ability-sweep-report.md` (updated behavior & before/after measurements).
-- **Absent/error states:**
-  - Missing `post_counters` in v3 `FailureReceipt` JSON defaults to empty (backwards-compatible).
-  - A tape action that the replayed game no longer offers reports the `semantic_action_index` error as a drifted reproduction.
-  - Nonempty `post_counters` on a `reference` (`fuzz`) receipt is rejected alongside nonempty `edits`.
-  - A `post_counters` name matching no permanent the player controls returns an error before stepping.
-  - Coverage counts still aggregate strictly for `pack.card_of_face(ability.0) == id` (plus `MeldResult`), preserving exact row equality across `--sets all`, `--sets <set>`, and `--cards <key>`.
-- **Unchanged surfaces:** `GameStateEdit`, `managym` Python bindings, `tests/public_api.json`, frozen `semantic-kernel-w17-v6` traces, and release `Engine Budget` benchmarks are untouched (unless a real engine rules bug is fixed in Pass 3, in which case its impact is verified explicitly).
+- **Canonical engine authority:**
+  - `managym/src/flow/targeting.rs` (clause availability, candidate filtering, multi-clause relation feasibility, division announcement).
+  - `managym/src/flow/retarget.rs` (stack copies, retarget completion, `PermanentTargeted` publication).
+  - `managym/src/flow/resolution.rs` (`EffectFrame::for_stack`, `resolution_targets`, `GameValueEnv`, `players_for_selector`, `select`, `excluded_objects`, `execute_frame_effect`, `target_clause_filter`).
+  - `managym/src/flow/decision.rs` (`EffectFrame.declined_targets`, `child_scope`, `next_iteration`).
+- **Consumers & tests:**
+  - `managym/src/flow/target_authority_tests.rs` & `managym/src/flow/resolution_tests.rs` (unit/rules provenance witnesses).
+  - `managym/cards/tests/cards/tla.rs`, `fdn.rs`, `vow.rs` (card-level MTG-259 and CR 608.2b witnesses).
+  - `managym/cards/tests/cards/definitions.rs` (catalog-wide static provenance guard + negative tests).
+  - `managym/_managym.cpython-313-darwin.so` (atomically rebuilt Python extension).
+- **Absent / error states:**
+  - Declined or all-illegal active clause → `active_targets()` empty, `primary_target()` `None`, all `Target`-family selectors/conditions/values produce empty / `false` / `0` (never fall back to `source`, `context`, or another clause).
+  - Unsatisfiable multi-clause relation → cast/activation not offered (`cast_with_available_targets` / `activation_targets_available` returns `None`/`false`) instead of throwing `AgentError("no legal targets")` mid-announcement.
+  - Resolving `CastDuringResolution` keeps the resolving spell/ability on the stack until `begin_cast` finishes placing the cast spell, so counterspells targeting the resolving spell succeed at cast time and fizzle cleanly at resolution.
+- **Unchanged surfaces:**
+  - Academy narration (`managym/src/flow/presentation_lines.rs`, `academy/ui`) — owned by MTG-444.
+  - `catalog_tokens`, `content_digest`, `tests/public_api.json`, frozen `experiments/data/mtg213/gpu-v10-20261105/` artifacts, and `managym/perf/baseline.json` (no hot-path overhead on unrelated clauses; `EffectFrame` inline size unchanged).
 
 ## Boundaries & security
 
-- **Nightly budget:** 60 minutes hard timeout on `ubuntu-latest`. Local M4 Max target: ≤4 minutes total wall time (~95 s first games + ~45–90 s for follow-ups on the ~25–35% of cards with abilities still wanted), peak RSS ≤128 MiB (single live `Game` at a time, well within M4 Max 128 GiB host memory).
-- **Per-step watchdog:** unchanged 30 s process-CPU budget (`--case-timeout-ms 30000`). Any timeout writes a partial report (`stopped_at`, `not_run`) and replayable receipt.
-- **PR CI impact:** `--sets jou` (4 cards) and 4-card canary remain <3 s total in debug.
-- **Security:** `lf security-review` is **not** needed — offline deterministic game fuzzing with no auth, secrets, network I/O, or untrusted external input.
+- **Performance & inline size:** `EffectFrame` inline `size_of` must stay within existing ceilings in `managym/src/flow/game.rs`; backtracking feasibility in `targeting.rs` runs **only** when a requirement list contains at least one `TargetRelation` (bounded by clause count ≤ 3–4 and board permanent count; no heap work on single-clause or unrelated spells).
+- **Memory & test limits:** All validation runs locally on small constructed fixtures well under CI's 5-minute nextest limit and laptop RAM budget (`CARGO_BUILD_JOBS=2 --test-threads 2`). No artificial load, random-game search, or paid compute.
+- **Security:** `lf security-review` is **not** needed — offline deterministic rules engine changes with no auth, secrets, network I/O, or untrusted input surfaces.
 
 ## What goes
 
-- No files deleted; the single static `start_for` assumption is replaced in place by the lean first start plus follow-up starts derived from the wanted set in `managym/src/conformance/coverage.rs`.
-- **Exclusions:** Do not alter `AbilityRating` rules or relax `invariants::check` to inflate percentages; do not touch `fuzz` choice selection (uniform) or frozen conformance receipts unless an actual rules bug requires a fix; do not add a hand-maintained 100-card override table where an AST-driven scenario works.
+- Deletes the positional `frame.targets.split_last()` assumption in `Effect::TargetCreaturesDealPowerDamageToLastTarget`, the `TargetDivision`-only special case in `Effect::DealDamage`, and the shallow independent-clause availability check for related multi-clause requirements in `targeting.rs`.
+- **Exclusions:** No Academy narration edits (MTG-444); no `Effect` schema/token changes that would break pinned TLA checkpoints; no edits to frozen MTG-213/MTG-259 evidence files or deck admission rules.
 
 ## Passes
 
-### Pass 1 — built
+### Pass 1 — Core target-provenance fixes & MTG-259 witnesses
 
-`5e27f4a392` (base `463c321b7d`): tape replay, wanted-action selection, and the richer first start. See [the Pass 1 sweep and checks](ability-sweep-report.md#mtg-780-pass-1).
+Land all 7 shared-path fixes in `managym/src/flow/{decision,resolution,targeting,retarget}.rs` plus the MTG-259 witnesses (`Solstice Revelations` ordinary & Flashback hitting `It'll Quench Ya!` on an empty stack) in `managym/cards/tests/cards/tla.rs` and `managym/src/flow/target_authority_tests.rs`. Prove early that `size_of` ceilings, existing unit/rules tests, and `tla` card tests stay green in debug.
 
-### Pass 2 — built
+### Pass 2 — Provenance witness matrix & catalog definition guard
 
-`f548586564` (base `3a5e6f7d79`): counter batches and three wanted-ability origins. Back-face starts must use the front face's legal route, including Flashback for Esper Origins. See [the Pass 2 sweep and checks](ability-sweep-report.md#mtg-780-pass-2).
+Add directed debug witnesses in `resolution_tests.rs`, `target_authority_tests.rs`, `fdn.rs`, and `vow.rs` covering optional/declined `CounterUnlessPays`, divided `TargetDivision`/`TargetShare` (including `PutCounters`, partial illegality, copies/retargets), clause-indexed `TargetCreaturesDealPowerDamageToLastTarget`, LKI on `ClauseTarget`/`Targets`/`AllTargets`, multi-slot `Counter`/`Except::Target`/`TargetOwner`, dynamic `max_mana_value(X)`, multi-clause `DistinctFromEarlier` availability/lookahead, CR 115.7d retarget targeting events, and CR 608.2b dependent-target host hexproof (`Fiery Annihilation`, `Witness the Future`). Add the catalog-wide target-provenance invariant guard (and negative unit tests) to `managym/cards/tests/cards/definitions.rs`, fixing any authored card defect it flags.
 
-### Pass 3 — built
+### Pass 3 — Extension rebuild, full debug & Python validation
 
-`a9f7f3d5ad` (base `6a6029289d`): audited the exact misses and drove the wanted events in follow-ups. Coverage is 91.6% overall and 91.7% Standard, with zero execution failures. Both remaining stacks resolve at a higher command cap. See [the Pass 3 sweep and checks](ability-sweep-report.md#mtg-780-pass-3).
-
-### Pass 4 — verified
-
-`a415c5c096` (base `2b60e5427d`): repeated Pass 3's full report apart from timing, matched both PR scopes, and passed all 39 targeted tests and the PR fuzz run. See [final verification and residuals](ability-sweep-report.md#mtg-780-pass-4--final-verification). The broader verifier remains deferred to CI.
-
-### Pass 5 — review fix built
-
-`e893d290db` (base `0112300370`): replay checks the decision after the last recorded action, within the original cap. Missing and empty action spaces reproduce under schema v3. See [the directed checks](ability-sweep-report.md#mtg-780-pass-5--stuck-game-replay).
-
-### Compress verification
-
-The sweep and report now read the same printed ability slots and ratings.
-Bounded cases take a selector or a recorded tape. The focused debug nextest
-run passed all 20 bounded-runner, coverage and coverage CLI tests. At seed
-24301 and a 128-command cap, the Journey into Nyx report (617 commands) and
-four-card canary (571 commands) matched their saved Pass 4 JSON apart from
-`elapsed_ms`. Both had zero failures.
-
-## Deferred findings
-
-- A panic inside the coverage selector is caught as a card failure and its
-  receipt cannot replay, since replay never calls the selector. None occurred
-  in four sweeps. Labeling selector panics apart is about ten lines.
-- `followup_origin`, `start_for` and `choose` each read the printed trigger
-  for what a wanted ability needs. They share the event predicates and agree
-  today; a single derived value would not remove the per-decision reads.
-- The offer-to-key agreement test covers `TapForMana` only. Casts and
-  activations share the sink's functions and are covered by the origin
-  witnesses' `resolved > 0` assertions.
-- Resolved rows only accumulate within one sweep. Pass 3 lost nine Pass 2
-  resolutions across a selector change.
-
-## Docs updated
-
-- `managym/README.md` (`### Ability coverage fuzzing`): updated first start, wanted-ability selector, follow-up starts by origin (`Battlefield`, `Graveyard`, `Hand`), `cases`/`commands` accounting, `start.post_counters` in v3 `FailureReceipt`, and tape-based `replay` for every receipt. No open design questions surfaced.
+Format workspace (`cargo fmt --manifest-path managym/Cargo.toml --all`), run affected debug Rust suites (`managym` lib/rules tests + `managym-cards` `definitions`, `observability`, `tla`, `fdn`, `vow`, `hob`, `rna`), rebuild `managym/_managym.cpython-313-darwin.so` atomically via `maturin build --release`, and verify `scripts/public_api.py check`, `test_pinned_pilot.py`, `test_public_api_contract.py`, `test_package_boundaries.py`, and Academy/replay tests pass with zero unintended digest drift.
