@@ -1018,13 +1018,45 @@ impl Game {
         )
     }
 
-    /// A characteristic-defining ability reads the retained printing in every zone (CR 604.3).
-    pub(super) fn off_battlefield_layer_value(
+    /// Evaluate a known printing without binding it to a physical card.
+    #[cfg(any(feature = "python", test))]
+    pub(crate) fn printed_pt(
         &self,
-        value: &EffectValue,
+        printing: &PrintedCharacteristics,
+        you: PlayerId,
+    ) -> (i32, i32) {
+        self.off_battlefield_pt(printing, you, printing.pt_cda())
+    }
+
+    pub(super) fn printed_power(&self, printing: &PrintedCharacteristics, you: PlayerId) -> i32 {
+        let power = printing.pt_cda().and_then(|(power, _)| power);
+        self.printed_stat(printing, you, printing.power, power)
+    }
+
+    pub(super) fn off_battlefield_pt(
+        &self,
+        printing: &PrintedCharacteristics,
+        you: PlayerId,
+        cda: Option<(Option<&EffectValue>, Option<&EffectValue>)>,
+    ) -> (i32, i32) {
+        let (power, toughness) = cda.unwrap_or_default();
+        (
+            self.printed_stat(printing, you, printing.power, power),
+            self.printed_stat(printing, you, printing.toughness, toughness),
+        )
+    }
+
+    /// A characteristic-defining ability reads the retained printing in every zone (CR 604.3).
+    fn printed_stat(
+        &self,
         printing: &PrintedCharacteristics,
         controller: PlayerId,
+        printed: Option<i32>,
+        cda: Option<&EffectValue>,
     ) -> i32 {
+        let Some(value) = cda else {
+            return printed.unwrap_or(0);
+        };
         evaluate_value(
             &GameValueEnv {
                 affected_printing: Some(printing),
@@ -5022,9 +5054,12 @@ impl Game {
         // A layer-1 copy shows the copied printing with no transforming
         // faces, so its cost is the copied mana cost. Reading it in place
         // avoids materializing the copiable object on this hot path.
+        let Ok(appearance) = self.state.object(object) else {
+            return self.state.entry_object(object).mana_value_with_x(0);
+        };
         let cost = match self.state.effects.copy_on(object) {
             Some((values, _)) => values.definition.printed.mana_cost.as_ref(),
-            None => self.state[object].mana_value_cost(),
+            None => appearance.mana_value_cost(),
         };
         debug_assert_eq!(cost, self.copiable_object(object).mana_value_cost());
         let Some(cost) = cost else {

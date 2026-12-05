@@ -23,8 +23,8 @@ use managym::{
     agent::action::{Action, ActionSpaceKind, ActionType},
     experience::PresentationKind,
     flow::{
-        combat::AttackTarget, event::GameEvent, trigger::PendingTrigger, turn::StepKind,
-        zones::TransformCause,
+        combat::AttackTarget, decision::Decision, event::GameEvent, trigger::PendingTrigger,
+        turn::StepKind, zones::TransformCause,
     },
     state::{
         ability::{
@@ -4981,7 +4981,16 @@ fn drogskol_infantry_disturbs_its_back_face_from_the_graveyard_only() {
         .any(|label| label.contains("Drogskol Armaments") && label.contains("disturb for {3}{W}")));
 
     cast_card(&mut s, card);
+    assert_eq!(s.action_space().kind, ActionSpaceKind::ChooseTarget);
     assert!(s.choose_target(Target::Permanent(ogre)));
+    assert!(matches!(
+        s.game()
+            .state
+            .suspended_decision
+            .as_ref()
+            .map(|pending| &pending.decision),
+        Some(Decision::ManaSpend { .. })
+    ));
     spend_colorless(&mut s);
     let spell = top_spell(&s);
     assert_eq!(spell.spent.mana().len(), 4);
@@ -5001,6 +5010,28 @@ fn drogskol_infantry_disturbs_its_back_face_from_the_graveyard_only() {
         Some(card_of(&s, ogre))
     );
     assert_eq!(s.game().characteristics(ogre).pt(), (4, 4));
+}
+
+/// Void Winnower checks the transforming front face's mana value at announcement.
+#[test]
+fn void_winnower_allows_odd_disturb_and_prohibits_even_disturb() {
+    let mut s = five_color_setup(&[
+        "Lantern Bearer",
+        "Drogskol Infantry",
+        "Gray Ogre",
+        "Void Winnower",
+    ]);
+    s.force_permanent_on_battlefield(0, "Gray Ogre");
+    let odd = move_from_library(&mut s, 0, "Lantern Bearer", ZoneType::Graveyard);
+    let even = move_from_library(&mut s, 0, "Drogskol Infantry", ZoneType::Graveyard);
+    refresh(&mut s);
+    assert_eq!(casts(&s, odd), [(SpellProfile::BackFace, None)]);
+    assert_eq!(casts(&s, even), [(SpellProfile::BackFace, None)]);
+
+    s.force_permanent_on_battlefield(1, "Void Winnower");
+    refresh(&mut s);
+    assert_eq!(casts(&s, odd), [(SpellProfile::BackFace, None)]);
+    assert!(casts(&s, even).is_empty());
 }
 
 /// The back face's own replacement exiles it when it would go to a

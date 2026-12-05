@@ -140,6 +140,12 @@ class GameAttempt(BaseModel):
         return self
 
 
+class UnreadableAttempt(GameAttempt):
+    """Collection evidence whose layout is serialized in the ledger context."""
+
+    card_frames: bool = Field(exclude=True)
+
+
 class GameErrorState(BaseModel):
     """Lifetime attempts plus the ordered rolling window of settled attempts.
 
@@ -304,11 +310,14 @@ def append_attempt(
     context: Mapping[str, object],
 ) -> GameErrorState:
     """Fsync `attempt`'s receipt, then return the state that counts it."""
+    saved_context = dict(context)
+    if isinstance(attempt, UnreadableAttempt):
+        saved_context["scene_card_frames"] = attempt.card_frames
     entry: dict[str, object] = {
         "schema": 1,
         "policy": ledger.policy.model_dump(mode="json"),
         "attempt": attempt.model_dump(mode="json"),
-        "context": dict(context),
+        "context": saved_context,
     }
     if attempt.outcome != "completed":
         entry["identities"] = ledger.identities
@@ -433,7 +442,8 @@ def replay_attempt(attempt: GameAttempt) -> dict[str, object]:
         if not agreement.matches_binding:
             return {**asdict(agreement), "status": "binding_mismatch", "frame": frame}
         try:
-            SceneSpace(settings).decision_rows(
+            card_frames = isinstance(attempt, UnreadableAttempt) and attempt.card_frames
+            SceneSpace(settings, card_frames=card_frames).decision_rows(
                 env, env.observation_for_player(attempt.seat)
             )
         except managym.AgentError as error:
@@ -490,7 +500,17 @@ def main() -> None:
         receipt = read_record(args.ledger)
         identities = receipt.identities
     else:
-        receipt = GameAttempt.model_validate(entry["attempt"])
+        raw = entry["attempt"]
+        if isinstance(raw, dict) and raw.get("outcome") == "unreadable":
+            context = entry.get("context", {})
+            if not isinstance(context, dict):
+                parser.error("recorded attempt context must be an object")
+            card_frames = context.get("scene_card_frames", False)
+            if not isinstance(card_frames, bool):
+                parser.error("recorded scene_card_frames must be a boolean")
+            receipt = UnreadableAttempt(**raw, card_frames=card_frames)
+        else:
+            receipt = GameAttempt.model_validate(raw)
         if receipt.outcome == "completed":
             parser.error("select a failed attempt")
         identities = entry.get("identities")

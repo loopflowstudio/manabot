@@ -502,6 +502,19 @@ Use Etude’s latest completed record per deal for the reported score. Preserve
 the original and later scores together for the 216 two-epoch endpoint deals
 repeated before abandoned local records were recovered (Etude Task a3689f).
 
+- Headless experiment-review (2026-12-04, pass 1) advanced MTG-696 without a
+  human reply. The report answers its question in plain words up front, is
+  labeled exploratory (one seed, shared L40S), and keeps the incumbent
+  (1 epoch, baseline rate) on the evidence. Ledger rows 85–87 mark two epochs
+  as inconclusive and four epochs and 3×–4× rates as rejected. Jack Heart has
+  not reviewed this. Ship-review should check whether "rejected" is too strong
+  for the one-seed 4× arm, which stopped at u107 after an OOM.
+
+## MTG-698 sync
+
+Keep the MTG-698 review files in `scratch/`. Append the Scene result after
+main's new ledger rows, preserving the existing row order.
+
 ## MTG-683 compress
 
 Share the saved-caller walk between v11, Scene and hidden-card sampling.

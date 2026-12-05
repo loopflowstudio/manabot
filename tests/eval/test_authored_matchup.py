@@ -117,16 +117,24 @@ def test_explicit_matrix_replays_all_cells_without_selected_world_alias(
         out_dir=tmp_path,
         authored_matchup=matrix,
         matchup_mode="all",
-        game_seconds=30,
+        # One recorded command exercises deck and seat selection in each leg.
+        max_commands=1,
     )
-    assert len(rows) == 8
+    assert [row["leg"] for row in rows] == list(range(8))
     assert replay["passed"]
-    assert all(row["terminated"] and row["replay_passed"] for row in rows)
+    assert replay["decisions"] == len(rows)
     for row in rows:
+        assert row["termination_reason"] == "command_cap", row["failure"]
+        assert row["decisions"] == 1
+        assert row["replay_passed"]
         assert row["seat_decks"] == list(matrix.decks(row["leg"]))
         assert row["player_a_seat"] == row["leg"] % 2
     for game in read_trace(Path(trace["path"])):
-        assert "world" not in game["match_hypers"]
+        setup = matrix.match(game["leg"])
+        match_hypers = game["match_hypers"]
+        assert "world" not in match_hypers
+        assert match_hypers["hero_deck"] == setup.hero_deck
+        assert match_hypers["villain_deck"] == setup.villain_deck
     with pytest.raises(ValueError, match="suite differs"):
         play_cell(
             key=contract.key,
