@@ -6,7 +6,9 @@ for a deliberate remeasurement.
 """
 
 import argparse
+from collections import Counter
 from collections.abc import Sequence
+from contextlib import ExitStack
 from dataclasses import dataclass, replace
 from decimal import Decimal
 import json
@@ -41,6 +43,7 @@ from manabot.eval.search_benchmark import (
     SearchArm,
     SearchChoice,
     SearchDeal,
+    SearchDeliverySource,
     SearchDeployment,
     SearchExecution,
     SearchRun,
@@ -199,12 +202,22 @@ class MeasuredComparison:
     target: float | None = None
 
 
-def held_members(
-    listing: RunListing,
-    experiment: str,
-    run: str,
-) -> dict[str, tuple[str, str | None]]:
-    folders = {}
+@dataclass(frozen=True)
+class HeldMember:
+    folder: str
+    launch: str | None
+
+    @property
+    def name(self) -> str:
+        return self.folder.rstrip("/").rsplit("/", 1)[-1]
+
+    @property
+    def scope(self) -> str:
+        return self.folder.removesuffix(self.name + "/")
+
+
+def held_members(listing: RunListing, experiment: str, run: str) -> list[HeldMember]:
+    found = []
     for folder in listing.folders.get(run, ()):
         declaration = listing.declaration(folder)
         if declaration is None or declaration.experiment != experiment:
@@ -230,10 +243,14 @@ def held_members(
                     if parent and declaration.id in (parent.members or ())
                     else None
                 )
-                folders.setdefault(prefix.rstrip("/").rsplit("/", 1)[-1], (key, launch))
-    if not folders:
+                found.append(HeldMember(prefix, launch))
+    if not found:
         raise ValueError(f"{experiment}/{run}: no held Etude tournament manifests")
-    return folders
+    if len(found) != len({member.name for member in found}):
+        raise ValueError(
+            f"{experiment}/{run}: multiple held copies; name the grouped launch"
+        )
+    return found
 
 
 def retained_allocations(
@@ -274,42 +291,63 @@ def held_comparisons(
 ) -> tuple[list[MeasuredComparison], list[str]]:
     from etude.eval.query import statsdb
 
-    folders = held_members(listing, experiment, run)
-    retry_members = {
-        member: location
-        for retry in retries
-        for member, location in held_members(listing, experiment, retry).items()
-    }
+    originals = held_members(listing, experiment, run)
+    retry_members = list(
+        dict.fromkeys(
+            member
+            for retry in retries
+            for member in held_members(listing, experiment, retry)
+            if member not in originals
+        )
+    )
     manifests = {
-        name: TournamentRun.model_validate_json(listing.storage.get(key))
-        for name, (key, _) in folders.items()
-    }
-    launches = {
-        name: launch
-        for name, (_, launch) in (folders | retry_members).items()
-        if launch is not None
+        member: TournamentRun.model_validate_json(
+            listing.storage.get(member.folder + "tournament.json")
+        )
+        for member in originals
     }
     uses_placement = any(
         "placement" in held.tournament.environment.config.get("execution", {})
         for held in manifests.values()
     )
-    allocations = (
-        retained_allocations(experiment, set(launches.values()))
-        if uses_placement
-        else {}
-    )
+    members = [*originals, *retry_members]
+    launches = {member.launch for member in members if member.launch is not None}
+    allocations = retained_allocations(experiment, launches) if uses_placement else {}
 
-    with statsdb(experiment, listing) as db:
+    # Etude can reuse a member name when a second launch retries the exact
+    # same set of keys. Scope each index to its physical launch before reading.
+    by_scope: dict[str, list[str]] = {}
+    counts = Counter(member.name for member in members)
+    for member in members:
+        by_scope.setdefault(member.scope, []).append(member.folder)
+    with ExitStack() as stack:
+        databases = {}
+        for scope, folders in by_scope.items():
+            scoped = RunListing(
+                storage_from_uri(listing.storage.uri(scope)),
+                {
+                    key.removeprefix(scope): listing.objects[key]
+                    for key in listing.keys_in(folders)
+                },
+            )
+            databases[scope] = stack.enter_context(statsdb(experiment, scoped))
+
+        sources = {
+            member: SearchDeliverySource(
+                member.name if counts[member.name] == 1 else member.folder.rstrip("/"),
+                databases[member.scope],
+                member.name,
+                member.launch,
+            )
+            for member in members
+        }
         records = [
             search_results(
-                db,
-                name,
                 held,
-                tuple(retry_members),
-                launches=launches,
+                [sources[member], *(sources[retry] for retry in retry_members)],
                 allocations=allocations,
             )
-            for name, held in manifests.items()
+            for member, held in manifests.items()
         ]
     if stage is None:
         comparisons = [MeasuredComparison(record.name, record) for record in records]

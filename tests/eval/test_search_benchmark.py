@@ -106,7 +106,8 @@ def test_discovery_runs_registered_chooser_in_etude_worker(
 
         (held,) = store.rglob("tournament.json")
         result = search.search_results(
-            db, "held-chooser", TournamentRun.model_validate_json(held.read_bytes())
+            TournamentRun.model_validate_json(held.read_bytes()),
+            [search.SearchDeliverySource("held-chooser", db)],
         )
         complete, incomplete = result.deals
         assert complete.seed == 41092 and complete.missing is None
@@ -723,12 +724,12 @@ def test_named_retry_checks_worker_threads_and_etude_allocation(tmp_path: Path) 
     invalid = ("wrong-lease", "wrong-threads", "missing-inference")
     with statsdb("test", tmp_path) as db:
         rejected = search.search_results(
-            db,
-            "held",
             manifest,
-            invalid,
+            [
+                search.SearchDeliverySource(name, db, launch=launches[name])
+                for name in ("held", *invalid)
+            ],
             allocations=leases,
-            launches=launches,
         )
         failure = next(deal for deal in rejected.deals if deal.score is None)
         assert all(
@@ -741,12 +742,12 @@ def test_named_retry_checks_worker_threads_and_etude_allocation(tmp_path: Path) 
             )
         )
         verified = search.search_results(
-            db,
-            "held",
             manifest,
-            (*invalid, "good-retry"),
+            [
+                search.SearchDeliverySource(name, db, launch=launches[name])
+                for name in ("held", *invalid, "good-retry")
+            ],
             allocations=leases,
-            launches=launches,
         )
     assert verified.timing_fingerprint
     recovered = next(deal for deal in verified.deals if deal.run == "good-retry")
@@ -791,13 +792,81 @@ def test_historical_deal_retains_unverified_placement_and_suffix_skips(
         (tmp_path / "test" / "legacy" / "tournament.json").read_bytes()
     )
     with statsdb("test", tmp_path) as db:
-        result = search.search_results(db, "legacy", manifest)
+        result = search.search_results(
+            manifest, [search.SearchDeliverySource("legacy", db)]
+        )
     (deal,) = result.deals
     assert deal.score == 0.5 and deal.work.skips == 4
     assert result.timing_fingerprint is None
     report = search_ladder.summarize("test", "legacy", tmp_path)
     assert "placement unverified (historical evidence)" in report
     assert "0.1048 / 0.1048 / 0.1048" in report
+
+
+def test_retry_can_have_the_same_etude_member_name(
+    tmp_path: Path,
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    from etude.eval.tournament import evaluating
+
+    (job,) = search.search_eval_jobs(
+        deployment=search_ladder.W64_DEPLOYMENT,
+        environment=Environment(name="test", files="0" * 64),
+        play=search_benchmark_experiment.play,
+        arms=(search_ladder.FLAT,),
+        panel="screen",
+        positions=(192,),
+    )
+    for launch, attempt in (("original", "lease-a"), ("retry", "lease-b")):
+        root = tmp_path / launch
+        with evaluating(
+            job.tournament, experiment="test", directory=root, run="identical-member"
+        ) as run:
+            if launch == "original":
+                with pytest.raises(EtudeError, match="choice deadline"):
+                    run.fail(
+                        run.matches[0], TimeoutError("choice deadline at revision 17")
+                    )
+            else:
+                run.store(
+                    run.matches[0],
+                    stored_result(
+                        0.49,
+                        inference={**INFERENCE, "device": "cuda"},
+                        execution={
+                            "placement": "colab-g4-s8",
+                            "threads": 1,
+                            "attempt": attempt,
+                        },
+                    ),
+                )
+        (root / "run.json").write_text(
+            RunRecord(
+                id=f"test/{launch}",
+                experiment="test",
+                kind="evaluation",
+                members=("test/identical-member",),
+            ).model_dump_json()
+        )
+    monkeypatch.setattr(
+        search_ladder,
+        "retained_allocations",
+        lambda *_: {
+            ("test/original", "lease-a"): "colab-g4-s8",
+            ("test/retry", "lease-b"): "colab-g4-s8",
+        },
+    )
+    original = search_ladder.summarize("test", "original", tmp_path)
+    assert (
+        "0/1 preliminary" in original and "choice deadline at revision 17" in original
+    )
+    replayed = search_ladder.summarize("test", "original", tmp_path, retries=("retry",))
+    assert "1/1 preliminary" in replayed and "0.4900 / 0.4900 / 0.4900" in replayed
+    assert (
+        "choice deadline at revision 17 (replayed in `retry/test/identical-member`)"
+        in replayed
+    )
+    assert "### Missing deals" not in replayed
 
 
 def test_probe_and_reserve_have_explicit_deal_indices() -> None:

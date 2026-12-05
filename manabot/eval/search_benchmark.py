@@ -836,29 +836,21 @@ def timing_issue(
     return None
 
 
-def search_results(
+@dataclass(frozen=True)
+class SearchDeliverySource:
+    name: str
+    db: "DuckDBPyConnection"
+    member: str | None = None
+    launch: str | None = None
+
+
+def delivery_rows(
     db: "DuckDBPyConnection",
-    run: str,
-    held: TournamentRun,
-    retries: Sequence[str] = (),
-    *,
-    launches: Mapping[str, str] = {},
-    allocations: Mapping[tuple[str, str], str] = {},
-) -> SearchRun:
-    """Read the held schedule, filling gaps only from named, matching replays."""
-    matches = {call.match.key: call.match for call in assemble([held]).schedule()}
-    environment = held.tournament.environment
-    configurations = {
-        key: SearchDeal.model_validate(match.config) for key, match in matches.items()
-    }
-    (pass_id,) = {deal.pass_id for deal in configurations.values()}
-    candidate, opponent = next(iter(matches.values())).players
-    if any(tuple(match.players) != (candidate, opponent) for match in matches.values()):
-        raise ValueError(f"{run}: expected the same arms across the held tournament")
-    if not isinstance(candidate, CheckpointPlayer):
-        raise ValueError(f"{run}: search tournament needs a checkpoint candidate")
-    attempts = (run, *retries)
-    filters = [list(attempts), environment.identity, list(matches)]
+    aliases: Mapping[str, str],
+    environment: Environment,
+    keys: Sequence[str],
+):
+    filters = [list(aliases), environment.identity, list(keys)]
     deliveries = db.execute(
         """
         select m.run, m.match, m.state, m.error, m.execution, m.wall_ms
@@ -868,7 +860,7 @@ def search_results(
         filters,
     ).fetchall()
     by_match = {
-        (attempt, key): (state, error, execution, wall)
+        (aliases[attempt], key): (state, error, execution, wall)
         for attempt, key, state, error, execution, wall in deliveries
     }
     tables = {row[0] for row in db.execute("show tables").fetchall()}
@@ -897,7 +889,12 @@ def search_results(
                 for column in ("root_truncated", "truncated_decisions")
             )
             measured = {
-                (attempt, key): (score, tuple(first), tuple(second), SearchWork(*work))
+                (aliases[attempt], key): (
+                    score,
+                    tuple(first),
+                    tuple(second),
+                    SearchWork(*work),
+                )
                 for attempt, key, score, first, second, *work in db.execute(
                     f"""
                     with complete as (
@@ -930,11 +927,42 @@ def search_results(
                     filters,
                 ).fetchall()
             }
+    return by_match, measured
+
+
+def search_results(
+    held: TournamentRun,
+    sources: Sequence[SearchDeliverySource],
+    *,
+    allocations: Mapping[tuple[str, str], str] = {},
+) -> SearchRun:
+    """Read the held schedule, filling gaps only from named, matching replays."""
+    run = sources[0].name
+    matches = {call.match.key: call.match for call in assemble([held]).schedule()}
+    environment = held.tournament.environment
+    configurations = {
+        key: SearchDeal.model_validate(match.config) for key, match in matches.items()
+    }
+    (pass_id,) = {deal.pass_id for deal in configurations.values()}
+    candidate, opponent = next(iter(matches.values())).players
+    if any(tuple(match.players) != (candidate, opponent) for match in matches.values()):
+        raise ValueError(f"{run}: expected the same arms across the held tournament")
+    if not isinstance(candidate, CheckpointPlayer):
+        raise ValueError(f"{run}: search tournament needs a checkpoint candidate")
+    grouped: dict[DuckDBPyConnection, dict[str, str]] = {}
+    for source in sources:
+        grouped.setdefault(source.db, {})[source.member or source.name] = source.name
+    by_match, measured = {}, {}
+    for db, aliases in grouped.items():
+        delivered, complete = delivery_rows(db, aliases, environment, tuple(matches))
+        by_match.update(delivered)
+        measured.update(complete)
     results = []
     for key, deal in configurations.items():
         failures = []
         unverified = None
-        for attempt in attempts:
+        for source in sources:
+            attempt = source.name
             state, error, serialized, wall = by_match.get(
                 (attempt, key), (None, None, None, None)
             )
@@ -945,7 +973,7 @@ def search_results(
                     environment,
                     deal,
                     execution or {},
-                    launches.get(attempt),
+                    source.launch,
                     allocations,
                 )
                 if row is not None
