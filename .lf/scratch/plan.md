@@ -2,6 +2,34 @@
 
 Direction: Retire the superseded Advice, Study-v1, single-step Study Retry, `CanonicalReplayV1`, Rust compound-offer lowering, legacy Trace/Watch routes, `/ws/play` 3x wire duplication, legacy WS `action`, and embedded `AuthorityTransition` scaffolding across `managym/`, `academy/ui/`, and `protocol/`, then enforce route, WS, schema, fixture, and compatibility-tag drift gates in CI.
 
+## Publication review
+
+The browser walkthrough ran against a real Academy server with fresh games and
+games saved before the change. History opened their Replay, **See its line**
+played out a saved analysis, and **Play on from here** opened a new game at the
+same decision. The old unfinished game resumed at its pending decision. SQLite
+rows containing `canonical_replay` upgrade in memory on read and persist the
+compact form on the first save. Pre-SQLite JSON keeps its read-only path.
+Standalone Study and canonical replay payloads leave with their endpoints.
+
+Play observations went from 173,724 to 58,866 UTF-8 bytes in the seeded comparison.
+The paired 152-step game stored 52.58% fewer trace bytes with the same 228 Replay
+positions. Advice, Study Retry and compound-offer lowering served distinct
+roles. The retired compound-offer code projected native choices and the
+grouped-decision compiler continues to validate them.
+
+Protocol v1 Conformance and Academy UI explicitly run the drift and compatibility
+deadline checks. Academy Integration collects the drift checks with its existing
+Academy tests. Route matching compares URL paths in both directions, request
+matching compares the WebSocket discriminators, schemas require a production
+consumer, and fixtures require conformance tests in Rust, Python and TypeScript.
+The Experience v1 schema, the shared `bolt-target.json` fixture and frozen
+conformance receipts match the current `main` base.
+
+The retirement removes forks from watched and imported games and opponent
+decisions. A played game's own deliberate decisions still offer
+**Play on from here**. The delivery plan records the wider fork as a follow-up.
+
 ## Decisions made for review
 
 Headless kickoff committed to one design across the open decisions; each choice is reversible and flagged for `ship-review`:
