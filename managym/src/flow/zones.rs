@@ -22,7 +22,7 @@ use crate::{
     state::{
         ability::{DayNight, LibraryEnd},
         card::{CardDefId, Keyword, PrintedCharacteristics, StaticAbility},
-        effect::{Affected, ContinuousEffect, CopyException, EffectDuration},
+        effect::{Affected, ContinuousEffect, CopyException, EffectDuration, Modification},
         game_object::{
             CardId, Object, ObjectId, ObjectLki, PermanentId, PlayerId, PublicId, Target,
             TransformingFaces,
@@ -747,33 +747,65 @@ impl Game {
             .map(|grant| grant.object)
     }
 
-    pub(super) fn unprepare_inset(&mut self, source: ObjectId) {
-        let Some(copy) = self.prepared_copy(source) else {
-            return;
-        };
-        let owner = self.state[copy].owner;
-        self.state.zones.remove_object(copy);
-        self.capture_object_move(copy, Some(ZoneType::Exile), None, owner);
+    pub(super) fn is_prepared(&self, source: ObjectId) -> bool {
+        self.state
+            .effects
+            .on(source)
+            .any(|effect| effect.modification == Modification::Prepared)
+    }
+
+    pub(super) fn remove_prepared_copy(&mut self, source: ObjectId) {
+        if let Some(copy) = self.prepared_copy(source) {
+            let owner = self.state[copy].owner;
+            self.state.zones.remove_object(copy);
+            self.capture_object_move(copy, Some(ZoneType::Exile), None, owner);
+        }
         self.state.cast_permissions.grants.retain(|grant| {
             !(grant.is_keyword(PlayKeyword::Prepared) && grant.source == Some(source))
         });
     }
 
-    pub(super) fn prepare_inset(&mut self, source: ObjectId) {
+    pub(super) fn unprepare(&mut self, source: ObjectId) {
+        self.end_effects(|effect| {
+            effect.modification == Modification::Prepared && effect.affects_object(source)
+        });
+        self.remove_prepared_copy(source);
+    }
+
+    pub(super) fn prepare(&mut self, id: PermanentId) {
+        use crate::state::card::InsetSpell;
+        let permanent = self.live_permanent(id);
+        let source = permanent.object;
+        let controller = permanent.controller;
+        if self.is_prepared(source)
+            || !matches!(
+                self.copiable_printed(source).inset,
+                Some(InsetSpell::Prepared(_))
+            )
+        {
+            return;
+        }
+        self.apply_continuous(
+            None,
+            controller,
+            [Affected::Object(source)],
+            Modification::Prepared,
+            EffectDuration::Indefinite,
+        );
+        self.create_prepared_copy(source);
+    }
+
+    pub(super) fn create_prepared_copy(&mut self, source: ObjectId) {
         use crate::{flow::cast_permission::PlayGrant, state::card::InsetSpell};
         let face = self.copiable_object(source);
         let Some(InsetSpell::Prepared(program)) = &face.inset else {
             return;
         };
-        if self.prepared_copy(source).is_some() {
-            return;
-        }
-        let Ok(id) = self.lookup_current_permanent(source) else {
-            return;
-        };
-        let controller = self.state.permanents[id].as_ref().unwrap().controller;
-        let program = program.clone();
+        let controller = self
+            .live_permanent(self.lookup_current_permanent(source).unwrap())
+            .controller;
         let definition = face.definition_id;
+        let program = program.clone();
         let id = self.state.id_gen.next_id();
         let copy = Object::from_definition(
             id,
@@ -782,10 +814,7 @@ impl Game {
             program,
             crate::state::game_object::ObjectKind::Card,
         );
-        let copy = Object::spell_copy(copy, id, controller);
-        let object = self.add_object(copy);
-        self.state.place_object(object, controller, ZoneType::Exile);
-        self.capture_object_move(object, None, Some(ZoneType::Exile), controller);
+        let object = self.create_spell_copy(copy, id, controller, ZoneType::Exile);
         self.state.cast_permissions.grant(PlayGrant {
             source: Some(source),
             keyword: Some(PlayKeyword::Prepared),
@@ -897,6 +926,7 @@ impl Game {
     ) -> ObjectId {
         self.spend_play_route(controller, cast);
         let cast_from = self.state.zones.zone_of(object).expect("cast source zone");
+        let prepared_source = self.preparation_source(object);
         // CR 400.7g, h: the spell is the object the card became on the stack.
         let object = self.move_object_with_entry(
             object,
@@ -907,6 +937,11 @@ impl Game {
                 ..Default::default()
             },
         );
+        // CR 723.3: casting the associated copy ends preparation, even
+        // if the spell is later countered. Leave its stack appearance alone.
+        if let Some(source) = prepared_source {
+            self.unprepare(source);
+        }
         let id = self.state.id_gen_mut().next_id();
         let source_definition_id = self.state[object].definition_id;
         self.push_to_stack(StackObject::Spell(SpellOnStack {
@@ -1424,7 +1459,7 @@ impl Game {
                 self.state.turn_history_mut(holder).land_entered = true;
             }
             if prepared {
-                self.prepare_inset(object_id);
+                self.prepare(permanent_id);
             }
             permanent_id
         });

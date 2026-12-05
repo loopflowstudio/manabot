@@ -194,6 +194,9 @@ pub enum Modification<N = i32> {
     /// leaves it in place; "damage can't be prevented" overrides it
     /// (CR 615.12).
     PreventDamageDealtBy,
+    /// The permanent is prepared (CR 723.3), even while its associated
+    /// spell copy does not exist during phasing.
+    Prepared,
 }
 
 impl<N> Modification<N> {
@@ -262,6 +265,7 @@ impl<N> Modification<N> {
             Self::CantBlock => Modification::CantBlock,
             Self::DoesntUntap => Modification::DoesntUntap,
             Self::Saddled => Modification::Saddled,
+            Self::Prepared => Modification::Prepared,
             Self::CantActivateAbilities => Modification::CantActivateAbilities,
             Self::MustBeBlocked => Modification::MustBeBlocked,
             Self::MustBeBlockedByAllAble => Modification::MustBeBlockedByAllAble,
