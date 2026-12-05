@@ -3,8 +3,8 @@ extends: builtin
 ---
 ## In this repository
 
-In the Coverage Wave, use `coverage` for card batches and `code` for a
-standalone rules refactor that migrates existing cards.
+Run `code` for behavior-preserving learner refactors in Self-play. In Coverage,
+run `code` for standalone rules refactors that migrate cards and `coverage` for card batches.
 
 When asked to ship, commit, push and leave the test matrix to `deliver` and CI.
 If the Task server cannot start delivery, run `lf -b graph deliver` in the checkout.
