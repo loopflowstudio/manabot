@@ -16,3 +16,6 @@ Headless kickoff choices (reversible, recorded for ship-review):
 
 4. **Leave conformance receipts, Academy opening fixtures, pinned pilot fixtures, and `managym/perf/baseline.json` unchanged.**
    - Probed `conformance/`, `academy/`, `protocol/`, and `managym/tests/fixtures/`: no checked-in replay, opening fixture, or benchmark workload casts a prepare spell (`Codie, Ravenous Codex` appears only in catalog listings), and no card definition is modified.
+
+5. **Keep the root plan, questions, and concept review scoped to MTG-764 during the sync onto `main`.**
+   - MTG-227's versions remain in its main commit. Its deathtouch implementation and regression merge unchanged, independently of the prepare-spell copy path.
