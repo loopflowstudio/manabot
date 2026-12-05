@@ -1,23 +1,26 @@
-at: 76ca1be44a01d231ecd84318ea06cb81eada0ffe
+at: b3c244ba77a088b400b78eaa5b3fadcfbe40671a
 first:
-  - path: docs/engine.md
-    why: The three can't-block types and when each applies
-  - path: managym/state/src/card.rs
-    why: StaticAbility::restriction, the short spelling
-  - path: managym/cards/src/vow.rs
-    why: Three regressed Crimson Vow creatures migrated
-  - path: managym/src/flow/combat_actions.rs
-    why: First-seen dedup of block prohibition sources
-  - path: managym/cards/tests/cards/definitions.rs
-    why: Catalog guard against empty block predicates
-  - path: managym/tests/support/cards.rs
-    why: Shared can't-block test helpers
+  - path: managym/README.md
+    why: Ledger, census and how to run them
+  - path: scripts/external_census.py
+    why: Pinned whole-file census and stale-row check
+  - path: tests/infra/test_external_census.py
+  - path: managym/tests/rules/external_scenarios_ledger.rs
+    why: Offline ledger guard
+  - path: managym/tests/fixtures/external_scenarios.jsonl
+    why: 437 new triaged upstream scenarios
+  - path: managym/tests/rules/
+    why: New CR witnesses from Forge rules tests
+  - path: managym/cards/tests/cards/
+    why: Ported card scenarios, five ignored MTG witnesses
+  - path: .lf/qa/external-scenarios.md
+    why: How to QA ledger changes
+  - path: .lf/scratch/plan.md
+    why: Passes, final report and hit rate
 hide:
-  - path: conformance/authored-match-parity-w17-v2/release-live-headless-replay-seed-0-cant-block-static.json
-    why: New receipt; only digests moved
-  - path: conformance/authored-match-w17-v2/release-stack-ur-vs-gw-seed-0-cant-block-static.json
-  - path: conformance/semantic-kernel-w17-v6/evidence-cant-block-static.json
-  - path: managym/academy/fixtures/
-    why: Refreshed opening digests, labels unchanged
-  - path: .lf/scratch/
-    why: Task working notes and QA pages
+  - path: .lf/scratch/qa.html
+    why: Compiled copy of the QA page
+  - path: .lf/scratch/concept-review.html
+    why: Compiled copy of the concept review page
+  - path: .lf/scratch/ship-review.html
+    why: Compiled copy of the ship review page

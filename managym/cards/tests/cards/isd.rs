@@ -434,3 +434,32 @@ fn cr_701_27d_clone_of_wildblood_pack_cannot_transform() {
         0
     );
 }
+
+/// CR 707.2: counters on Essence of the Wild are not copiable, and a creature
+/// entering beside two Essences becomes a 6/6 Essence either way.
+#[test]
+fn essence_of_the_wild_copies_ignore_counters_and_a_second_essence() {
+    use crate::support::{game::set_counters, play::play_and_settle};
+    use managym::state::permanent::CounterKind;
+
+    let mut s = five_color_setup(&["Essence of the Wild", "Runeclaw Bear", "Gray Ogre"]);
+    let origin = s.force_permanent_on_battlefield(0, "Essence of the Wild");
+    set_counters(&mut s, origin, CounterKind::MinusOneMinusOne, 1);
+    let bear = play_and_settle(&mut s, "Runeclaw Bear");
+    let first = permanent_of(&s, bear).unwrap();
+    assert_eq!(s.game().characteristics(origin).pt(), (5, 5));
+    let view = s.game().characteristics(first);
+    assert_eq!(view.name, "Essence of the Wild");
+    assert_eq!(view.pt(), (6, 6));
+
+    let ogre = play_and_settle(&mut s, "Gray Ogre");
+    let second = permanent_of(&s, ogre).unwrap();
+    let view = s.game().characteristics(second);
+    assert_eq!(view.name, "Essence of the Wild");
+    assert_eq!(view.pt(), (6, 6));
+    assert_eq!(
+        s.battlefield_permanents_named(0, "Essence of the Wild")
+            .len(),
+        3
+    );
+}
