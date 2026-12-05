@@ -98,7 +98,44 @@ committed of USD 20 after cleanup. The next screen needs a successful bounded
 CUDA replay probe at the repaired revision first. The repair in `7777f9dcf6`
 passes a scalar layout to the compiled forward and keeps `bucket_needs` on the
 host for collection telemetry. The CPU Dynamo regression now matches eager
-predictions. CUDA timing and replay after the repair remain unverified.
+predictions. The held-run reader recovers all 96 original exceptions without
+reconstructing their scorer or catalog identity.
+
+### CUDA replay probes
+
+At `8f40c2038e`, both deployments completed deal 192 for raw vs raw, flat
+mirror (budget 32) vs raw, and mirror tree (budget 128) vs raw. Each comparison
+retained four replay-verified legs, for 24 legs total. Both workers used
+compiled Torch on an L4 with bucketed shapes, live-token attention, and padded
+facts. The observed precisions were float32 for w64 and bf16 for w384l8. No
+root or simulated offer truncations occurred on this deal.
+
+| Deployment and Etude launch | Comparison | Mean / median / p95 (s) | Verified legs / job h | Peak RSS / CUDA reserved (GiB) |
+| --- | --- | ---: | ---: | ---: |
+| w64 · `evals-b4c6c4cceb52` | Raw | 0.0588 / 0.0089 / 0.0104 | 73 | 1.61 / 0.24 |
+| | Flat mirror | 0.2193 / 0.0096 / 0.2275 | 87 | 1.81 / 0.25 |
+| | Mirror tree | 0.1205 / 0.1208 / 0.1674 | 152 | 1.89 / 0.25 |
+| w384l8 · `evals-cbc8abfa78cf` | Raw | 0.3102 / 0.0127 / 0.0147 | 49 | 1.94 / 1.26 |
+| | Flat mirror | 0.4574 / 0.0151 / 0.2816 | 79 | 2.15 / 1.27 |
+| | Mirror tree | 0.1233 / 0.1223 / 0.1603 | 244 | 2.25 / 1.27 |
+
+The two jobs occupied both slots on `colab-l4-4x-s2-2c34f3aaa07b`, one
+worker in each. Their measured windows overlapped for about 7m 34s. w64 verified
+94.4 legs per observed job hour across its three arms (7m 37s), and w384l8
+verified 81.2 (8m 52s). These windows include in-worker startup but exclude
+machine provisioning and teardown. Etude deleted the lease at 17:56 UTC on
+December 5 and reported approximately USD 0.07 for the machine, with USD 0.12
+committed across the study against the USD 20 cap.
+
+Multiplying the observed job windows by 16 gives planning estimates of
+2.03 job hours for w64 and 2.36 for w384l8 at these starting budgets.
+Quote a three-hour grouped window per width for the first full screens. The
+cold raw and flat means can exceed their own p95s, so use the complete screens
+to calibrate rather than treating the probe as steady-state evidence. At the
+2.0 s target, the observed search-seat decision counts imply roughly
+5.6–6.0 hours for a w64 16-deal pass and 3.3–3.4 hours for a w384l8 pass from
+candidate time alone. Reprice that rung after calibration. These are
+single-deal timing and deployment checks, with no strength conclusion.
 
 ## Research roadmap
 

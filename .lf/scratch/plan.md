@@ -79,8 +79,8 @@ Targets 1–4 and 6 of the first review are met (concept review at `36c73904b9`)
 1. **Sync and harness, offline.** `c2c37963d7`.
 2. **Hosted delivery reader and placement check.** `8a3a624ea2`, `695fbf56b1` (mini-r2 unavailable).
 3. **Initial Colab screens.** `2d3a0973f2` submitted w64 `evals-5e5d7c7ea8e3`, w384l8 `evals-367e8a369d4a`; all 96 blocks failed at leg 0 under Torch Dynamo (no observations). Repair `7777f9dcf6` (CPU Dynamo test). Readback workaround `61892c1735` + `read-screens.py`.
-4. **Reader, pairing and offer contract, then L4 probe (next).** Deliver review targets 1–5 offline in one batch; verify T1 against the two failed launches. Then submit one screen deal per width (`pass_id` probe, deal 192, raw vs `flat_mirror` and `mirror_tree`) on the shared Colab L4 template, one worker, fp32 w64 / bf16 w384l8. Record replays, precision, compiled layout, latency, peak worker memory, verified legs per job hour and slot occupancy. Teaches: whether the CUDA path works and what a full screen costs.
-5. **Screens, calibrate, confirm.** Size from probe throughput and remaining USD 20. Full 16-deal screens; calibrate `flat_mirror` 0.1/0.5/2.0 s and `mirror_tree` 0.5 s; recheck MTG-739 exposure; freeze; confirm on `208..271` vs `raw`, the 0.5 s duel, raw-vs-heuristic anchors. Same placement and worker count as calibration. Record settled spend.
+4. **Held reader, paired summaries, prefix parity and CUDA probes.** `8f40c2038e` recovered all 96 old failures and verified 24/24 new legs across `evals-b4c6c4cceb52` and `evals-cbc8abfa78cf`; measurements are in the [report](../../experiments/reports/search_program.md#cuda-replay-probes).
+5. **Screens, calibrate, confirm (next).** Quote a three-hour grouped window per width for the first 16-deal screens (probe extrapolations 2.03/2.36 h, study commitment USD 0.12 of USD 20). The w64 probe incurred 634–672 search-seat decisions per deal, so the 2.0 s rung needs repricing rather than the earlier 372-decision estimate. Calibrate `flat_mirror` 0.1/0.5/2.0 s and `mirror_tree` 0.5 s; recheck MTG-739 exposure; freeze; confirm on `208..271` vs `raw`, the 0.5 s duel, and raw-vs-heuristic anchors. Keep shared L4 placement and one worker per job. Record settled spend.
 6. **Report, publish, ledger.** `summarize` into `experiments/reports/search_program.md` with conclusions, publish `experiments/data/search_ladder/`, append `ledger.tsv`, run the demo checks.
 
 ## Pass 1 verification
@@ -174,3 +174,5 @@ Details settled while writing the docs:
   legs after changing the local chooser source identity.
 - Both checkpoint SHA-256 digests match the pins, and both saved settings
   specify 64 actions with first-legal overflow.
+- The delivered w384l8 probe was rejected by `calibrate` because it did not
+  contain the exact screen indices 192–207.
