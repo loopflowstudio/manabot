@@ -1,43 +1,47 @@
-at: 2aaaee403124d5ca8462eed7d427180f7819c225
+at: 941ba3f14d068c7f6b89bcc09ecda2107aad260c
 first:
   - path: scratch/plan.md
-    why: FIN outcomes, source visits and ordered witness comparisons
-  - path: managym/src/flow/mana.rs
-    why: Whole-payment bounds and exact priority mana capture
-  - path: managym/src/flow/mana/tests.rs
-    why: Separate sources supply usable mana and net gain
+    why: FIN cohort, payment measurements and handoff checks
   - path: managym/cards/src/fin.rs
-    why: The FIN cohort, grouped by what the cards do
-  - path: managym/cards/src/ogw.rs
-    why: Wastes stays with its first printing
-  - path: managym/cards/tests/cards/fin.rs
-    why: Player-facing rules and cross-card interaction witnesses
+    why: Card definitions that exercise the new rules
   - path: managym/state/src/card.rs
-    why: Variable mana combinations and shared cycling construction
+    why: Variable mana production and cycling abilities
   - path: managym/state/src/mana.rs
-    why: Distinguish artifact activations and equip in payment
+    why: Which activations can spend restricted mana
+  - path: managym/src/flow/mana.rs
+    why: Outstanding costs, source bounds and ordered payment witnesses
+  - path: managym/src/flow/mana/tests.rs
+    why: Restricted fuel, competing taps and exact witness order
   - path: managym/src/flow/turn.rs
-    why: Turn occurrence, crew pairs, and damage-time source identity
+    why: Step counts, crew history and combat damage
   - path: managym/src/flow/tick.rs
-    why: Beginning a step changes which conditions are true
+    why: When scheduled steps begin
   - path: managym/src/flow/damage.rs
-    why: Capture the source as combat damage lands
+    why: Source characteristics captured when combat damage lands
   - path: managym/src/flow/interchangeable.rs
-    why: Keep rule-relevant object incarnations distinct in action offers
+    why: Which histories distinguish otherwise interchangeable permanents
+  - path: managym/cards/tests/cards/fin.rs
+    why: Card behavior and cross-card interactions
+  - path: managym/src/format/mod.rs
+    why: Wastes in Constructed and Limited
   - path: docs/observation-and-model.md
-    why: How the new history reaches policy input
+    why: How turn history reaches policy inputs
   - path: managym/src/agent/observation_encoder.rs
-    why: Crew edges and combat facts retain distinct joins
+    why: Crew relations and combat damage facts
+  - path: managym/src/agent/public_facts.rs
+    why: Which step changes split a public pass sequence
   - path: managym/src/python/observation_batch/archive.rs
-    why: Earlier writers retain their observation layout
+    why: Earlier writers preserve their observation layout
+  - path: tests/model/test_scene_multiplicity.py
+    why: Stacked and expanded scenes produce equivalent gradients
   - path: conformance/README.md
-    why: What stayed stable and why digests changed
+    why: Recorded outcomes and changes in trace digests
 hide:
-  - path: conformance/authored-match-w17-v2/release-stack-ur-vs-gw-seed-0-fin-1-core.json
+  - path: conformance/authored-match-w17-v2/release-stack-ur-vs-gw-seed-0-fin-1-core-prepared-phase-in.json
     why: Regenerated authored match evidence
-  - path: conformance/authored-match-parity-w17-v2/release-live-headless-replay-seed-0-fin-1-core.json
+  - path: conformance/authored-match-parity-w17-v2/release-live-headless-replay-seed-0-fin-1-core-prepared-phase-in.json
     why: Regenerated live and replay comparison evidence
-  - path: conformance/semantic-kernel-w17-v6/evidence-fin-1-core.json
+  - path: conformance/semantic-kernel-w17-v6/evidence-fin-1-core-prepared-phase-in.json
     why: Regenerated semantic trace digests
   - path: managym/academy/fixtures/
     why: Regenerated opening observations and digests

@@ -1,5 +1,23 @@
 # MTG-711 Plan — FIN 1: Core, Mana and Scheduled Effects
 
+## Compress handoff
+
+At `941ba3f14d`, fixed and activated mana share one cached output shape.
+The witness reads the whole payment's remaining demand before trying sources
+in the original order. The Scene multiplicity test builds floating tensors
+in float64 while binding both scenes to one program table.
+
+The focused Rust run passed all 226 selected tests in 10.5 seconds. It covered
+122 mana tests, the layer binding and priority mana capture cases, all 62 FIN
+card tests and the FIN board fixture. The native handoff checks passed in
+the same run (3 conformance, 12 Scryfall and 24 state-edit tests).
+
+The CPython 3.13 dev extension was rebuilt from the same commit. All 14
+selected text-label and observed-field checks passed. The policy input scale,
+game-state edit and Scene multiplicity suites passed all 52 tests.
+
+## Cohort scope
+
 Part of the *Final Fantasy* (`FIN`) closure (MTG-708, moved directly after HOB on 2026-12-04).
 Reconciled on 2026-12-04 against `main` (`467329fd19`), `.lf/wave/coverage/research/standard-2026-11/sets/fin.jsonl`, `sets/fin.md`, `.lf/wave/coverage/review.jsonl`, Scryfall Oracle text + first-printing metadata, and the Phase, Forge, and XMage engines.
 
@@ -969,7 +987,7 @@ Concept review 2 (`b634fec473`) met all Slice 8 targets and aligned all five sha
 2. **Met locally.** `PublicBoard::same_position` folds `combat_phases`/`end_steps` across empty steps and still cuts on `additional_end_steps` (`public_facts` 31/31, including the new failing-on-old-comparison test).
 3. **Met locally.** The Scene multiplicity gradient check runs in float64 and holds at seed 609 (pytest 77/77).
 
-Remaining confirmation: CI on PR #787 at `37dfeafa46` (started 2026-12-05 06:26, in progress at realign). A red job there that these targets name sends the work back here; anything else goes through `ci-fix`.
+CI on PR #787 was running at the Slice 10 review commit `37dfeafa46`. The compress handoff above records the later local checks.
 
 ## Deferred findings
 
