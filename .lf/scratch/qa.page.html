@@ -1,98 +1,82 @@
-<h1>MTG-734 QA: Academy after the protocol retirements</h1>
+<h1>MTG-660 QA: empty combats skip blockers and damage (CR 508.8)</h1>
 
-<p>The people this is for: Academy players and researchers who play, watch, replay and analyse games, including
-everyone with games saved before this change. QA rebuilt the release extension from HEAD
-(<code data-no-check>778bce4829</code>; compress had changed <code>decision_surface.rs</code> and
-<code>decision.rs</code> after the last build), installed it atomically, built the static SPA, and drove the real
-server (<code>.venv/bin/python -m uvicorn managym.academy.server:app</code> + <code>npm run preview</code>) in
-Chromium with Playwright. The base engine (<code data-no-check>df32d944ee</code>) was built in a detached worktree
-to record games in the old trace format. Nothing broke within the change's scope; no product code was changed.</p>
+<p>The people this is for: Academy players holding instants (especially with Full control on), and every runner
+(training, search, conformance) that used to get priority windows in Declare blockers and Combat damage after nobody attacked.
+QA rebuilt the release extension from HEAD (<code data-no-check>ee9e16d942</code>, after compress changed <code>tick.rs</code>),
+installed it atomically, and drove the real Python API and the real Academy server in Chromium. The base engine
+(<code data-no-check>23f3098b02</code>) was built in a detached worktree for the before/after and returning-user checks.
+Nothing broke within the change's scope; no code was changed.</p>
 
-<h2>1. Fresh player: Deal &amp; Play, leave, come back, finish</h2>
-<p>Fresh profile, <code>/?setup=1</code>, imported <code>20 Mountain / 40 Lightning Bolt</code> against
-<code>40 Plains</code>, Passive, automatic payment, <b>Deal &amp; Play</b>. Eight decisions, close the browser, reopen
-<code>/</code> in the same profile: it returned to the pending decision and played on to game over (the driver
-Bolted its own face, so You lost, 21 damage taken; the game record is honest about it).</p>
-<img src="qa/play-start.png" alt="Opening decisions of the fresh game" />
-<p>What the browser saw on <code>/ws/play</code> (real frames captured by Playwright):</p>
-<pre>observation keys: decision_group, game, mirror, mirror_retry, open_hand, opponent, opponent_label,
-                  recovery, setup, type, work          (no top-level data / frame / actions)
-command_outcome.update keys: base_revision, frame, presentation, receipt[, boards, auto_passed]
-sent: new_game ×1, command ×8 (then resume ×1, command ×10) — never "action"</pre>
-<p>Each Command gets two <code>command_outcome</code> messages with the same receipt: the early commitment
-(<code>work.state: running</code>) and the settled reply (<code>complete</code>). That is the documented envelope,
-not a duplicate.</p>
-<p>The saved row (<code>attempts.trace_json</code>, 30 events, 255,544 bytes):</p>
-<pre>keys: config, end_reason, events, final_observation, frame_identity, mana_floats, mana_payment,
-      presentation_tracks, timestamp, winner        (no canonical_replay)
-event keys: action, …, decision, observation, …    (no per-event presentation)
-decision keys: command, frame, presentation_cursor, source
-decision.frame: protocol, frame_hash, status, prompt, offers, winner, action_space, stops, deck_names
-               (no projection — it is the event's observation)
-presentation_tracks: {"0": 59, "1": 59}</pre>
+<h2>1. The demo through the Python API</h2>
+<pre>Env(seed=1, skip_trivial=False), Mountain vs Island, turn 1 steps:
+['BeginningUntap', 'BeginningUpkeep', 'BeginningDraw', 'PrecombatMainStep', 'CombatBegin',
+ 'CombatDeclareAttackers', 'CombatEnd', 'PostcombatMainStep', 'EndingEnd']</pre>
+<p>No <code>CombatDeclareBlockers</code>, no <code>CombatDamage</code>.</p>
 
-<h2>2. Returning player: games saved by the base build</h2>
-<p>On the base build: one finished game (31 events) and one left mid-game after 6 decisions. Their rows hold
-<code>canonical_replay</code> and per-event presentation; the finished one is <b>3,628,206 bytes</b> for 31
-events (this branch: 255,544 bytes for 30). This branch then served the same traces directory.</p>
-<ul>
-  <li><b>History</b> lists both; the unfinished one is resumable.</li>
-  <li><b>Replay</b> of the finished legacy game opens and steps (status "Finished · You wins"); no
-  "Try another line" or "Reveal plans" anywhere.</li>
-  <li><b>Analyse with…</b> the hosted policy (Manabot · TLA Trophies u1000), then <b>See its line</b>: one
-  play-out to the end of the next turn, then <b>Return to the game</b>.</li>
-  <li><b>Play on from here</b> (<code>/?played_from=…&amp;event=9</code> → <b>Start</b>) opens a new game at the
-  same position: Turn 3 main, Passive at 17, Cast Lightning Bolt / Pass offered.</li>
-  <li><b>Resume</b> the unfinished legacy game (<code>/?game=…</code>, fresh browser): its old history is shown,
-  three more decisions play.</li>
-</ul>
+<h2>2. 120 random games with instants, both <code>skip_trivial</code> modes</h2>
+<p>60 seeds of Mountain/Savannah Lions/Lightning Bolt against Plains/Savannah Lions/Razor Rings, random actions. At every decision
+the script read the step and whether any permanent was attacking.</p>
+<pre>decisions in blockers/damage with no attacker seen: [] 0
+skip=False attacked=False reached_blk_or_dmg=False turns=2338
+skip=False attacked=True  reached_blk_or_dmg=True  turns=432
+skip=True  attacked=False reached_blk_or_dmg=False turns=2402
+skip=True  attacked=True  reached_blk_or_dmg=False turns=204   # forced passes skipped as before
+skip=True  attacked=True  reached_blk_or_dmg=True  turns=182</pre>
+<p>Every turn without an attacker skipped both steps; every combat with an attacker still reached them when a choice existed.</p>
+
+<h2>3. Academy, Full control, nobody attacks</h2>
+<p>Configured launch, hero holding four Lightning Bolts against Passive, auto-pass off. Each priority window has a real choice
+(Cast Lightning Bolt), so Full control stops in every window the engine opens. Six turns, both players' combats:</p>
+<pre>t1 you COMBAT_BEGIN              | To attackers
+t1 you COMBAT_DECLARE_ATTACKERS  | To end of combat
+t1 you COMBAT_END                | To main 2
+t2 opponent COMBAT_BEGIN         | To attackers
+t2 opponent COMBAT_DECLARE_ATTACKERS | To end of combat
+t2 opponent COMBAT_END           | To main 2
+… identical on turns 3–16</pre>
 <lf-component name="before-after">
-  <img slot="before" src="qa/legacy-line.png" alt="See its line on a legacy game" />
-  <img slot="after" src="qa/legacy-playon.png" alt="Play on from here on a legacy game" />
+  <div slot="before"><p>Base engine, turn 5: the button promised “To end of combat”, then play stopped in Blockers (“To damage”) and again in Damage with nobody attacking.</p><img src="qa/660-base-phantom-blockers.png" alt="Base engine stopping in Declare blockers during an empty combat" width="100%"></div>
+  <div slot="after"><p>Branch, turn 1: Declare attackers → End of combat. The button's “To end of combat” is now true.</p><img src="qa/660-empty-end.png" alt="Branch engine going from Declare attackers to End of combat" width="100%"></div>
 </lf-component>
-<img src="qa/legacy-resume.png" alt="Legacy game resumed on the branch with its old history" />
-<p>What the rows did:</p>
-<pre>id                       status     events  bytes      canonical_replay  presentation_tracks
-daJPHi7vzEtt1N6fOWiVSw   completed  31      3,628,206  True              False   ← read only, untouched
-dUtfLGIj_ojckPEhXm7REw   active     17        135,614  False             True    ← was 143,523 / 11 events
-A9CYgQkxSe9Afu5zIr3kjA   active      9        584,173  False             True    ← Play on from here</pre>
-<p>Reading never rewrote a row; the first save after resuming rewrote the old row once in the new shape.</p>
 
-<h2>3. Watch</h2>
-<p><code>/?watch=1</code> → <b>Start watching</b> (Heuristic UR Lessons vs Manabot GW Allies), 25 presses of
-Next. Only <code>GET/POST /api/watch/setups/{handle}</code>, <code>POST /api/watch/{id}/step</code> and
-<code>/api/traces/{id}/positions/{key}</code> were called, all 200, no page errors.</p>
-<img src="qa/watch.png" alt="Watch at position 17 of 19" />
+<h2>4. Academy, real combats still run</h2>
+<p>MTG-475's Plains/Savannah Lions/Razor Rings mirror against Heuristic, seed 3. Hero attacked on turns 5, 7 and 11 through the board
+draft (“Attack with 3/2/1”); Heuristic attacked on turns 10–16. Every attacked combat reached Declare blockers, the block draft
+(“No blocks”), Combat damage and End of combat, and the hero cast Razor Rings in Declare attackers with an attacker.</p>
+<pre>t10 opponent COMBAT_DECLARE_ATTACKERS | To blockers
+t10 opponent COMBAT_DECLARE_BLOCKERS  | draft: No blocks
+t10 opponent COMBAT_DECLARE_BLOCKERS  | To damage
+t10 opponent COMBAT_DAMAGE            | To end of combat
+t10 opponent COMBAT_END               | To main 2</pre>
+<img src="qa/660-real-blockers.png" alt="Declare blockers during a real attack" width="70%">
 
-<h2>4. The wire and the retired routes</h2>
-<pre>GET /api/advice → 404        POST /api/advice → 404       POST /api/watch → 404
-GET /api/traces/x → 404      GET /api/traces/x/decisions → 404
-POST /api/study-attempts/x/reveal → 404                   GET /api/watch/x/decisions/0 → 404
-@app routes remaining: 24 HTTP + /ws/play
+<h2>5. Returning player: a game saved before the change</h2>
+<p>Played a game on the base engine to turn 6 and left it parked in an empty-combat Declare blockers window (a position that no
+longer exists). Restarted the server on the branch engine with the same traces directory and opened <code>/?game=&lt;id&gt;</code>.</p>
+<pre>{"type":"error","message":"record_diverged: This game no longer plays as recorded at step 23."}</pre>
+<img src="qa/660-resume-refused.png" alt="Resume refused with a link to the replay" width="70%">
+<p>“Open its Replay” opens the recording: positions verified through the first changed window, later boards as recorded,
+“Stopped · saved recording only”. That is the existing handling for any rules change. Games recorded on the branch replay
+<code>complete</code> through the same reader. Older databases copied from other checkouts stop at step 0 with
+<code>ValueError</code>; they were recorded under other rule revisions, so they say nothing about this change.</p>
+<img src="qa/660-replay-old.png" alt="Replay of the pre-change game" width="70%">
 
-/ws/play {"type":"action"}             → control_error unsupported_message
-command, expected_revision + 7         → rejected stale_revision, recovery.frame present
-command with answers [{"x":1}]         → control_error invalid_message
-command                                 → accepted
-same command again                      → duplicate, recovery.frame present</pre>
-<p>The drift gate (<code>tests/academy/test_academy_drift_gates.py</code>) passes, and fails as it should when a
-throwaway <code>@app.get("/api/qa-orphan")</code> is appended:
-<code>AssertionError: Server routes without UI paths: [('get', '/api/qa-orphan')]</code> (reverted).</p>
+<h2>What works now</h2>
+<ul>
+  <li>Empty combats go Declare attackers → End of combat in the engine, the Python API and Academy, with and without <code>skip_trivial</code> and with Full control.</li>
+  <li>Combats with attackers still run blockers and damage, including the board drafts and instant windows.</li>
+  <li>A game saved before the change refuses to resume with a clear message and still replays.</li>
+</ul>
 
-<h2>What works, what wasn't reached, what's still wrong</h2>
-<p><b>Works:</b> fresh Play, leave-and-return, game over, History, Replay, analysis, See its line, Play on from
-here, Watch, and every one of those on games saved before this change. Live frames come once, under
-<code>recovery.frame</code> / <code>update.frame</code>.</p>
-<p><b>Not reached:</b> imported Arena/game files, Swap sides, Search opponents and grouped combat drafts were not
-driven this round (the change does not touch their code paths beyond the shared frame envelope, which every
-game above exercised). Watched games and opponent decisions have no fork now, as the plan states.</p>
-<p><b>Still wrong, worst first (both predate this branch):</b></p>
+<h2>Not reached</h2>
+<ul>
+  <li>An attacker removed from combat during Declare attackers priority (blockers and damage must still run) was not reached in a live game; the directed Rust test covers it.</li>
+  <li>Full Rust debug suite, Academy e2e suites and the Engine Budget run are left to CI, as the plan says.</li>
+</ul>
+
+<h2>Still wrong, worst first (outside this change)</h2>
 <ol>
-  <li>Every Play on from here observation stores a ~55 KB <code>definition_names</code> map, so a 9-event forked
-  game is 584 KB (ordinary game: ~6 KB per observation). The base build does the same, at 1,179,056 bytes for
-  the same fork. Worth its own small Task.</li>
-  <li>Replay's status reads "Finished · You wins" (<code>academy/ui/src/routes/replay/+page.svelte:276</code>).</li>
+  <li><strong>Academy predicts the next step itself.</strong> <code>academy/ui/src/lib/board/prompt.ts</code> labels the Declare attackers button “To end of combat” whenever no permanent is attacking. After an attacker is removed from combat, the engine now enters Declare blockers while the button still says “To end of combat”. The engine has the right answer (<code>Game::step_after_passes</code>); exposing it in the frame would be a protocol change, so it is noted, not fixed.</li>
+  <li><strong>The primary button truncates “To end of combat”</strong> to “To end of co…” at 1440×900 beside its Space key. It was already shown in empty combats before this change.<br><img src="qa/660-empty-attackers.png" alt="Truncated primary button in Declare attackers" width="70%"></li>
+  <li>The resume refusal counts “step 23” while the replay says “through step 17” for the same game: two different counters for one divergence.</li>
 </ol>
-<p>A fresh browser opening an imported-deck game shows the opponent as "Closed decklist" while the tab that
-started it shows "Imported deck". That is the closed-decklist rule (<code>_deck_names_for</code>, unchanged here)
-seen without the starting tab's setup; noted, not a regression.</p>
