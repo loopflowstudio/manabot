@@ -1,7 +1,9 @@
-at: 9415321ffcd91658e941637e657622cd8ea2f373
+at: 4b564176e1601121b47780b41f0dc113b0ad6c4d
 first:
   - path: managym/README.md
     why: Pinned upstream suites and ledger contributor instructions
+  - path: managym/tests/fixtures/external_scenarios.jsonl
+    why: Pinned test mappings and missing mechanics
   - path: managym/tests/rules/external_scenarios_ledger.rs
     why: Scenario ordering, uniqueness, and engine coverage
   - path: managym/tests/rules/ledger_guard.rs
@@ -12,6 +14,16 @@ first:
     why: First damage step and blocked status
   - path: managym/tests/rules/cr_702_keywords.rs
     why: Strike abilities gained and lost during combat
-  - path: managym/tests/fixtures/external_scenarios.jsonl
-    why: Pinned test mappings and missing mechanics
+  - path: managym/tests/rules/cr_603_trigger_examples.rs
+    why: Simultaneous entry, delayed returns, and sacrifice triggers
+  - path: managym/tests/rules/cr_608_resolution.rs
+    why: Live and last known toughness across exile
+  - path: managym/tests/rules/cr_704_sba.rs
+    why: Trigger ordering after the legend-rule choice
+  - path: managym/tests/rules/cr_725_end_turn.rs
+    why: Death triggers before and during ending the turn
+  - path: managym/tests/rules/cr_117_priority.rs
+    why: Priority after an opponent copies a spell
+  - path: managym/tests/rules/cr_400_identity.rs
+    why: A stacked activation retains its source identity
 hide: []

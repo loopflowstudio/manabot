@@ -1122,3 +1122,18 @@ Pass start `87a2b9798b`. The diff verifier passed in 28.815 seconds with 314
 rules tests (two pre-existing ignores), 3 conformance tests, 40 vector tests
 and 5 context-doc tests. Rust formatting passed. All three referenced card tests
 passed in a single nextest run (45.95 seconds to build, 0.043 seconds to run).
+
+## MTG-754 trigger, last known information, state-based action and priority pass
+
+Pass start `42f8ecf207`. The new rows use catalog cards where they already
+express the scenario. The resolution, batch-entry and cleanup tests use
+scenario-local effects where the upstream card is absent. One fixture can
+witness both branches when the same response changes the outcome, as with
+live versus last known toughness and a pump's live versus returned source.
+The two untested Forge untap scenarios require casting during a library
+search and Panglacial Wurm. All selected runnable scenarios passed.
+
+The diff verifier passed in 30.918 seconds with 324 rules tests including
+both guards (two pre-existing ignores), 3 conformance tests, and 40 vector
+tests. Formatting and all five reused card tests passed. The card checks
+built in 8.23 seconds and ran in 0.104 seconds.

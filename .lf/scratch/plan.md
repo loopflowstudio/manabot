@@ -117,14 +117,7 @@ target module for existing coverage, write tests or rows, triage divergences
 (fix cheap / file Task + ignore), run `rules_tests`. Targets count tested rows.
 
 1. **Shared guard and combat complete** in `9415321ffc`. 18 tested rows (XMage 12, Forge 5, Phase 1), five needs, seven new tests and no engine divergences among the tested scenarios.
-2. **Triggers, LKI, SBAs, priority (14–18).** Forge
-   `gamesimulationtests/priority/*PriorityTest.java`, `UntapStepCastTest`,
-   `game/trigger/{SimultaneousEntryTriggerTest,LeavesBattlefieldByUnlessCostTest}.java`;
-   XMage `lki/LastKnownInformationTest.java`, `cards/triggers/{AbilityOwnershipTest,DelayedTriggerTest,BecomesTargetTriggerTest,CardsLeaveGraveyardTriggeredAbilityTest}.java`,
-   `cards/rules/{SacrificeSourceTriggeredAbilityTest,DoThisOnlyOnceEachTurnTest,ManaAbilityActivationTriggersTest}.java`;
-   Phase `src/game/{sba_choice_batch_isolation_tests,trigger_index_zone_guard_tests,triggers_dedup_regression_tests,triggers_ordering_parity_tests,engine_exile_return_tests}.rs`,
-   `tests/integration/{activated_self_reference_new_object,ajani_nacatl_pariah_co_departure_6427,batched_trigger_subject_count}.rs`.
-   Resolve Phase paths relative to `crates/engine/` at the pinned revision.
+2. **Triggers, LKI, SBAs and priority complete** in `4b564176e1`. 18 tested rows (Forge 7, XMage 6, Phase 5), two needs for casting during a library search in untap, ten new tests and five reused card tests. The tested scenarios exposed no engine divergences.
 3. **Layers, copy, attachments (12–16).** XMage `cards/replacement/HumilityTest.java`,
    `cards/continuous/{BecomesCreatureTest,AddCardSubtypeAllEffectTest,ChangelingTest,BoostAllTest}.java`,
    `cards/copy/{CloneTest,CopyOfDoubleFacedCardTest,CopySpellTest}.java`,
