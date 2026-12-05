@@ -421,6 +421,7 @@ Launch `f7dfdce6a9a8` admitted both seeds of all four arms from `4a110290c2`
 on `rp-pro6000-s8-2d0e0fe71f86`. The launcher allocated 18,000 seconds per
 worker at 07:17:23 UTC on December 5. The worker deadlines fall between
 12:17:32 and 12:17:41 UTC, five hours after each worker started.
+All eight workers reported updates 1–3 at the 07:24 UTC check.
 The endpoint, held-out scores, and settled bill are pending.
 
 Local verification started at `4552a25ca8` and included the synced `0.3.2`
