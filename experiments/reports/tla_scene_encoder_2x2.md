@@ -644,9 +644,9 @@ unless marked otherwise. Contrasts are in percentage points.
 | Panel | Scored / scheduled entries | Supplying environment (entry count) |
 | --- | ---: | --- |
 | TLA at update 200 | 1,024/1,024 | `2d1de77aca35d292bada7a1386db1c6766bd2e962133182a1fa6ca007863ace7` (1,024) |
-| TLA at equal training time | 1,078/1,280 | `2d1de77aca35d292bada7a1386db1c6766bd2e962133182a1fa6ca007863ace7` (1,022)<br>`fd38c3ffea09b2affffd854d76134eb9400e9d0fb4b4190850c13519706c7e96` (56) |
+| TLA at equal training time | 1,279/1,280 | `2d1de77aca35d292bada7a1386db1c6766bd2e962133182a1fa6ca007863ace7` (1,022)<br>`fd38c3ffea09b2affffd854d76134eb9400e9d0fb4b4190850c13519706c7e96` (257) |
 | TLA at update 300 | 127/1,280 | `2d1de77aca35d292bada7a1386db1c6766bd2e962133182a1fa6ca007863ace7` (127) |
-| FDN zero-shot at update 300 | 0/1,152 | — |
+| FDN zero-shot at update 300 | 231/1,152 | `37398876753b9c1ab4321d2864e07729ab80c91f395b13bd3913b00f7d77c9ed` (231) |
 | TLA at update 300 vs own update 50 | 0/128 | — |
 
 ### TLA at equal training time
@@ -655,9 +655,9 @@ unless marked otherwise. Contrasts are in percentage points.
 | --- | ---: | ---: | ---: |
 | `tf-frames` vs `tf-base` | 48.83 [44.52, 53.12] | 46.09 [42.19, 50.00] | 47.46 [44.53, 50.40] |
 | `tf-frames` vs `gru-frames` | 51.17 [46.09, 56.25] | 54.69 [49.61, 59.38] | 52.93 [49.41, 56.45] |
-| `tf-frames` vs `gru-base` | Unavailable (0/64) | Unavailable (17/64) | Unavailable |
-| `tf-base` vs `gru-frames` | Unavailable (47/64) | Unavailable (38/64) | Unavailable |
-| `tf-base` vs `gru-base` | Unavailable (17/64) | 48.83 [43.75, 53.52] | Unavailable |
+| `tf-frames` vs `gru-base` | 51.17 [46.48, 55.87] | 47.66 [43.36, 51.95] | 49.41 [45.90, 52.93] |
+| `tf-base` vs `gru-frames` | 53.12 [48.83, 57.81] | 52.73 [48.44, 57.03] | 52.93 [49.41, 56.45] |
+| `tf-base` vs `gru-base` | 50.39 [45.70, 55.08] | 48.83 [43.75, 53.52] | 49.61 [46.48, 52.54] |
 | `gru-frames` vs `gru-base` | 46.88 [42.19, 51.95] | 46.48 [41.80, 51.17] | 46.68 [43.16, 50.00] |
 | `gru-base` vs `native-v4` | 18.36 [14.06, 23.05] | 17.58 [13.28, 22.27] | 17.97 [14.06, 22.07] |
 | `gru-frames` vs `native-v4` | 17.58 [13.67, 21.88] | Unavailable (63/64) | Unavailable |
@@ -691,8 +691,8 @@ unless marked otherwise. Contrasts are in percentage points.
 | `gru-frames` vs `gru-base` | Unavailable (0/64) | Unavailable (0/64) | Unavailable |
 | `tf-frames` vs `tf-base` | Unavailable (0/64) | Unavailable (0/64) | Unavailable |
 | `tf-frames` vs `gru-base` | Unavailable (0/64) | Unavailable (0/64) | Unavailable |
-| `gru-base` vs `native-v4` | Unavailable (0/64) | Unavailable (0/64) | Unavailable |
-| `gru-frames` vs `native-v4` | Unavailable (0/64) | Unavailable (0/64) | Unavailable |
+| `gru-base` vs `native-v4` | 22.27 [17.19, 26.95] | 23.83 [18.75, 29.30] | 23.05 [18.95, 26.95] |
+| `gru-frames` vs `native-v4` | Unavailable (39/64) | 28.12 [23.44, 32.81] | Unavailable |
 | `tf-base` vs `native-v4` | Unavailable (0/64) | Unavailable (0/64) | Unavailable |
 | `tf-frames` vs `native-v4` | Unavailable (0/64) | Unavailable (0/64) | Unavailable |
 | Transformer − GRU vs native-v4, frames off (pp) | Unavailable | Unavailable | Unavailable |
@@ -712,29 +712,44 @@ unless marked otherwise. Contrasts are in percentage points.
 | Arm | Pooled TLA equal-time duel (98.33% interval) | FDN delta vs native-v4 (pp) |
 | --- | ---: | ---: |
 | `gru-frames` | 46.68 [42.77, 50.98] | Unavailable |
-| `tf-base` | Unavailable | Unavailable |
-| `tf-frames` | Unavailable | Unavailable |
+| `tf-base` | 49.61 [45.70, 53.32] | Unavailable |
+| `tf-frames` | 49.41 [44.92, 53.58] | Unavailable |
 
 ### What the results support
 
-The historical switch rule would exclude both the frames-on GRU and the
-frames-off Transformer on the TLA results alone. GRU with frames on lost
-to frames off in both seeds. The frames-off Transformer lost to its
-frame-matched GRU in seed 73702. The remaining duels and FDN scores are
-still incomplete, so the broader historical comparison remains open.
-The reader no longer selects a winner.
+The two frame-matched duels tell different stories. At equal time, the
+Transformer scored 49.61% [46.48, 52.54] against GRU with frames off
+and 52.93% [49.41, 56.45] with frames on. The former misses the predicted
+53–58% and its point estimate is on the wrong side of 50%. The latter
+favors the Transformer in both seeds, just short of the predicted range.
+Both intervals span an even score. Against the common opponent, the
+frames-off Transformer scored 21.48% versus the GRU's 17.97%, a paired
++3.52 points [−0.20, 7.43]. Its point estimate was higher in both seeds.
+These are different comparisons against different opponents.
 
-The directed default is the modernized Transformer with `card_frames=False`
-for fresh `SceneConfig` and `ScenePolicy` instances. With frames off at equal
-time, it gained +3.52 points [−0.20, 7.43] against `native-v4`, with both
-seed point estimates positive. It took 4.5% more warm seconds per update
-and 5.6% more milliseconds per learner row than the GRU. Reserved VRAM
-was 1.24–1.61 GiB versus 0.80–1.17 GiB. The comparable throughput and
-positive common-opponent estimate support the choice alongside earlier Scene
-Transformer evidence. Two seeds and a paired interval spanning zero do not
-establish a general strength win, and the direct duel and zero-shot transfer
-are separate measurements. Frames stay opt-in after losing the corresponding
-equal-time duels in both seeds for both encoders. Existing GRU checkpoints
-still reopen.
+The historical switch rule would have retained the frames-off GRU. Every
+challenger lost to it in at least one equal-time seed, and all three
+98.33% lower bounds were below 50%. Training guards passed, but no FDN
+result could reverse those TLA conditions. The reader reports those
+measurements without selecting a winner.
 
-The readout is interim. The unplayed endpoint entries remain scheduled.
+Fresh `SceneConfig` and `ScenePolicy` instances use the directed modernized
+Transformer default with `card_frames=False`. Comparable throughput and
+the common-opponent lead make it a reasonable choice alongside the earlier
+MTG-699 Scene study. With frames off, it used 4.5% more warm seconds per
+update and 5.6% more milliseconds per learner row, and reserved
+1.24–1.61 GiB of VRAM versus 0.80–1.17 GiB for the GRU. Two seeds and a
+near-even direct duel do not establish a general strength win. Keep frames opt-in.
+Frames on lost the corresponding equal-time duels in both seeds for both
+encoders, and the earlier u200 effects against `native-v4` were mixed.
+Existing GRU checkpoints still reopen.
+
+The equal-time panel sealed 257 additional four-leg deals in Etude run
+`tla-scene-encoder-2x2-equal-time-300s-4dd734f608e5`. Apart from the
+40939 exception, the panel is complete. FDN supplied 231 scored deals in
+`tla-scene-encoder-2x2-fdn-300s-a284008f3f7c`, including the independent
+FDN counterpart of 40939. Frames-off GRU scored 23.05% [18.95, 26.95]
+against `native-v4` across both seeds. No Transformer FDN comparison has
+complete coverage yet. The 921 unfinished FDN entries can resume, followed
+by equal-update TLA and own-u50. No new invalid deals or failed Command
+replays appeared.

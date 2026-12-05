@@ -208,15 +208,27 @@ class JaggedPrograms[A](NamedTuple):
 
 Met and closed: fresh defaults Transformer/frames-off with GRU reopen and stock-Transformer refusal (`c2c4c9334e`); shared `CastPrice` in `play.rs` (`c22bf78058`, Iroh + cast oracle passed; Engine Budget comparison left to CI); main integrated through `64e7b6478a`. The old "finish 40939 at 300 s" target was falsified by the probe and is replaced by the exception above. The next review passes when:
 
-1. **Every scheduled deal except 40939 has a scored four-leg result.** Using the pinned writer archive and command in `.lf/scratch/questions.md` ("MTG-737 pass 7 scoring identity"), `score_endpoint.py` finishes equal-time (frames-off duels first), FDN (1,152 entries), equal-update (1,280) and own-u50 (128). `readout-300s.json` then shows 40939 as the only unscored deal (both TLA occurrences, invalid leg 2) plus its untouched FDN counterpart scored in its own arena, every other entry scored with its supplying environment, zero failed replays. No timeout retries; any new timeout is listed as an identified missing score.
-2. **One reading of playing strength.** `experiments/tla_scene_encoder_2x2.py:403–409,463–482` no longer shows game-row endpoint strength curves that count partial deals (Etude sums non-null seats: the 3-leg 40939 probe charts as 1/3 vs 2/3). The study report keeps training curves and surfaces the complete-deal table from `read_comparison.py:275–318` with coverage and supplying environment. A fixture checks one complete deal and the three-leg counterexample.
-3. **No active winner selection.** `read_comparison.py:376–437,503` `promotion()`/`chosen` and the tie-break fixture at `test_read_comparison.py:191–221` are removed; the reader emits paired measurements, coverage, the historical 98.33% interval and FDN delta, plus the equal-time common-opponent contrast (frames off: +3.52 pp [−0.20, +7.43]). Original preregistration and earlier readouts are preserved.
+1. **Every scheduled deal except 40939 has a scored four-leg result.** Equal time is complete except 40939. From the pinned writer archive, finish FDN (1,152 entries), equal-update (1,280) and own-u50 (128). Confirm 40939 as the only unscored deal (both TLA occurrences, invalid leg 2) and its counterpart scored in the separate FDN arena. No timeout retries. Record every score's supplying environment and identify any new invalid deals or failed replays.
+2. **One reading of playing strength.** Closed in `a66880ac14`. Etude shows training curves only, and the study report gives the reader's complete-deal tables, coverage, and source. The test uses a complete deal and the three-leg counterexample that Etude's game-row curve would score at 1/3.
+3. **No active winner selection.** Closed in `a66880ac14`. The reader emits paired estimates, coverage, the historical 98.33% interval and FDN delta, and the equal-time common-opponent contrast (frames off: +3.52 pp [−0.20, +7.43]). Original preregistration and earlier readouts are preserved.
 4. **The report answers the question.** `experiments/reports/tla_scene_encoder_2x2.md` gives per-seed and pooled (where eligible) equal-time and equal-update H2H for all six pairs, vs `native-v4`, frames interaction, FDN zero-shot endpoint and own-u50, with the 40939 exception and its affected cells named; how the historical rule fared; and the directed Transformer/frames-off default with evidence and uncertainty. `experiments/ledger.tsv` matches.
-5. **Synced before publication.** Sync to current `origin/main` (`7779223640`+), keeping MTG-763's prepared/phased Scene test beside this branch's Iroh test in the same Rust test file. Scoring keeps the writer archive regardless of sync.
+5. **Synced before publication.** Synced through `3e8d6020e2` in `cd04f8311e`, with both the prepared/phased and Iroh Scene tests. Keep the writer archive regardless of later syncs.
 
 ## Next pass
 
-**Pass 8** — finish the CPU endpoint and make the report the single reading. Order: (a) run `score_endpoint.py --stage equal-time`, then `fdn`, `equal-update`, `own-u50` from the writer archive (local CPU float32, USD 0, `OMP_NUM_THREADS=1`; measure RSS before widening workers per `CLAUDE.md`); while it runs, (b) drop `promotion()` and the raw endpoint charts, add the common-opponent contrast and the 3-leg fixture; (c) regenerate `readout-300s.json`, write the report sections and ledger rows; (d) sync main. Teaches: whether the frames-off equal-time duel holds in seed 73701 and whether FDN transfer supports or undercuts the directed default. If scoring cannot finish in one pass, commit partial readouts and resume the same stage command; do not change the environment.
+**Pass 9** — finish the remaining CPU panels from the pinned writer archive.
+Resume `score_endpoint.py --stage fdn`, then run `--stage equal-update` and
+`--stage own-u50` using the pass 7 scoring command and pass 8 overlay in
+`.lf/scratch/questions.md`. Keep four workers, Torch CPU float32,
+`OMP_NUM_THREADS=1`, USD 0 and the same amended fingerprint. Do not rerun
+the equal-time panel or retry a delivered timeout. Preserve any new invalid
+deal by identity and revisit the exception if it recurs outside 40939.
+Regenerate `readout-300s.json` and `tables-300s.md` via the corrected reader,
+replace the interim tables and finish the FDN and equal-update interpretation
+in `experiments/reports/tla_scene_encoder_2x2.md` and the ledger. The final check
+is that every expected score has four replay-verified legs except the
+explicit TLA exception. What remains to learn is the equal-update strength
+and whether the TLA common-opponent lead transfers to FDN.
 
 ## Deferred findings
 
@@ -236,5 +248,5 @@ Met and closed: fresh defaults Transformer/frames-off with GRU reopen and stock-
 - **Pass 5** (`4a110290c2`): cast repair + depth-8 Blackwell gate; launch `f7dfdce6a9a8`, 18,000 s per worker on one Blackwell.
 - **Pass 6** (`e96655c514`…`06bc4c9f3d`): all eight u300 runs healthy (max selected behavior log-ratio 0.039, zero rejected/nonfinite/unreadable); throughput Transformer/GRU 1.045×/1.056× (frames off), 1.075×/1.086× (frames on); u200 TLA complete (1,024 deals, 4,096 legs; frames effect vs native-v4 −0.20 GRU, +0.98 TF); equal-time budgets 3,061.11 s / 2,776.34 s. Endpoint stopped at 1,023/1,280 equal-time deals on the deal-40939 timeout; FDN and own-u50 not started. Study settled USD 5.31; Blackwell deleted.
 - **Pass 7** (`7307c8724e`…`fdbea6062d`): synced `64e7b6478a`; shared cast terms; Transformer/frames-off defaults; arena-scoped resumable 300 s readout. 300 s probe on 40939: leg 2 timed out at 309.34 s after 527 decisions matching the 120 s prefix; all four recordings replay (772 decisions). Readout coverage: u200 1,024/1,024, equal-time 1,022/1,280, equal-update 127/1,280, FDN 0/1,152, own-u50 0/128.
-- **Evidence so far for the default (frames off, TF vs GRU):** equal-time vs native-v4 +5.47 / +1.56 pp, pooled +3.52 [−0.20, +7.43]; equal-time duel seed 73702 48.83% [43.75, 53.52], seed 73701 incomplete; u200 duel 49.02% [45.90, 52.15]; cost 1.045× s/upd, 1.24–1.61 vs 0.80–1.17 GiB reserved. Frames on lost to off at equal time for both encoders (GRU 46.68%, TF 47.46%).
+- **Pass 8** (`a66880ac14`, `6085c76909`): one complete-deal readout, no automated winner, main synced through `3e8d6020e2` with both native Scene tests; equal-time complete except 40939, with a 49.61% [46.48, 52.54] frames-off duel and +3.52 pp [−0.20, +7.43] against the common opponent. Both comparisons inform the directed default and neither establishes a strength win. FDN sealed 231/1,152 deals (including its separate 40939) and stopped cleanly with 921 still pending. Equal-update and own-u50 remain at 127/1,280 and 0/128.
 - Scorer path: `.lf/scratch/mtg-737/score_endpoint.py` and `read_comparison.py` (run commands in the pass-6 notes of commit `5dc776d01e`'s plan). For checkpoints from `67a7280ce8`, use that revision's engine and catalog.

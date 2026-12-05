@@ -1675,3 +1675,45 @@ both the incoming FRA/VOW curriculum row and the Scene encoder verdicts.
 Keep the Scene questions and tour at their Task paths. MTG-740's questions
 and tour remain in its main commit. Retain all three mirror-study ledger
 rows and both Scene verdicts. The writer archive stays pinned.
+
+## MTG-737 pass 8 verification and resume
+
+The complete-deal display and reader landed in `a66880ac14`. The exact
+pass-base verifier from `5bf8ee4406` passed 239 focused tests in 211.127 s,
+including its dev wheel build. The seven directed reader and declaration
+fixtures passed in 55.11 s of pytest time. The API snapshot matched, 51
+package-boundary tests passed in 60.47 s, the Etude declaration check passed,
+and the Etude page built from the local track. After sync `cd04f8311e`,
+three directed reader and report tests passed in 23.60 s.
+
+The first equal-time start opened a declaration with no outcomes but stopped
+because the allocation output directory was missing. Preserve that empty
+declaration under `interrupted-attempts/`; create the directory before play.
+The retryability fix in `6085c76909` treats an interrupted worker's row
+(`matches.retry`) as still pending and keeps actual game errors and delivered
+timeouts sealed. Its three directed fixtures passed in 8.58 s after sync.
+The exact-base verifier from `cd04f8311e` passed the five context-doc checks
+in 1.323 s. For a later stage, overlay the corrected `score_endpoint.py`
+from `6085c76909` onto the writer archive. It changes orchestration only.
+Do not replace the frozen experiment module or replay deal 40939.
+
+Equal-time run `tla-scene-encoder-2x2-equal-time-300s-4dd734f608e5` scored
+all 257 outstanding replay-verified deals (1,028 legs) in 1,242 scoring
+seconds and 1,256.10 s end to end. The four-worker command reported about
+13.88 GiB maximum RSS. Coverage reached 1,279/1,280, with only deal 40939
+unscored. The first clean readout is `readout-pass8-equal-time.json` under
+the study directory. It also records the expected equal-update copy of
+the exception and zero failed Command replays.
+
+FDN run `tla-scene-encoder-2x2-fdn-300s-a284008f3f7c` sealed 231 valid deals
+(924 legs), including its own 40939. It stopped via SIGTERM after 471.60 s
+at the pass boundary. Etude retained 921 retryable interruption rows, and
+the reader classifies them as pending. The same stage command resumes them
+without replaying the 231 delivered deals. No scoring workers remain.
+The updated `readout-300s.json` and `tables-300s.md` match the committed
+report. Coverage is 1,024/1,024 early, 1,279/1,280 equal-time, 231/1,152
+FDN, 127/1,280 equal-update and 0/128 own-u50. Only the two TLA occurrences
+of 40939 are invalid and there are zero failed Command replays.
+The prior amended readout is preserved as `readout-pass7-300s.json`.
+Main advanced to `53d535a912` during FDN scoring, after the sync through
+`3e8d6020e2`. The next Graph sync can take it without changing the archive.
