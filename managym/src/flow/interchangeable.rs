@@ -903,6 +903,7 @@ impl<'a> ReferenceCensus<'a> {
             | GameEvent::Bent { .. }
             | GameEvent::Scried { .. }
             | GameEvent::Proliferated { .. }
+            | GameEvent::CoinFlipped { .. }
             | GameEvent::Surveilled { .. }
             | GameEvent::LibrarySearched { .. }
             | GameEvent::CardsLeftGraveyard { .. }
@@ -1336,6 +1337,7 @@ impl<'a> ReferenceCensus<'a> {
             moved_from,
             selected_revealed: _,
             selected_library_top: _,
+            won_flip: _,
             chosen,
             created,
             amassed,

@@ -2922,3 +2922,69 @@ fn opera_love_song_pumps_one_or_two_target_creatures() {
     assert_eq!(s.game().characteristics(ogre).power, 2);
     assert_eq!(s.game().characteristics(giant).power, 3);
 }
+
+fn coin_flips(s: &Scenario) -> Vec<bool> {
+    s.game()
+        .state
+        .events
+        .iter()
+        .filter_map(|event| match event {
+            GameEvent::CoinFlipped { player, won } => {
+                assert_eq!(*player, PlayerId(0));
+                Some(*won)
+            }
+            _ => None,
+        })
+        .collect()
+}
+
+/// Flip once from a fresh board on the given rules seed: the flip's
+/// outcome and the Treasures it made.
+fn gold_saucer_flip(seed: u64) -> (bool, usize) {
+    let mut s = five_color_setup(&["The Gold Saucer"]);
+    let saucer = s.force_permanent_on_battlefield(0, "The Gold Saucer");
+    s.game_mut().reseed(seed);
+    s.set_player_mana_pool(0, "2");
+    activate(&mut s, saucer, 0);
+    spend_colorless(&mut s);
+    settle(&mut s);
+    assert!(permanent(&s, saucer).tapped);
+    let flips = coin_flips(&s);
+    assert_eq!(flips.len(), 1, "one flip per activation");
+    let treasures = s.battlefield_permanents_named(0, "Treasure Token").len();
+    (flips[0], treasures)
+}
+
+#[test]
+fn the_gold_saucer_flips_for_treasure_and_replays_deterministically() {
+    let outcomes: Vec<_> = (0..16).map(gold_saucer_flip).collect();
+    for &(won, treasures) in &outcomes {
+        assert_eq!(treasures, usize::from(won), "a Treasure only on a win");
+    }
+    assert!(outcomes.iter().any(|&(won, _)| won), "some seed wins");
+    assert!(outcomes.iter().any(|&(won, _)| !won), "some seed loses");
+    let replayed: Vec<_> = (0..16).map(gold_saucer_flip).collect();
+    assert_eq!(replayed, outcomes, "the rules seed decides every flip");
+}
+
+#[test]
+fn the_gold_saucer_sacrifices_two_artifacts_to_draw() {
+    let mut s = five_color_setup(&["The Gold Saucer", "Instant Ramen"]);
+    let saucer = s.force_permanent_on_battlefield(0, "The Gold Saucer");
+    let first = s.force_permanent_on_battlefield(0, "Instant Ramen");
+    s.set_player_mana_pool(0, "3");
+    s.allow_priority_floats();
+    assert!(!offers_ability(&mut s, saucer, 1), "one artifact is not two");
+
+    let second = s.force_permanent_on_battlefield(0, "Instant Ramen");
+    assert!(offers_ability(&mut s, saucer, 1));
+    let before = hand(&s, 0).len();
+    activate(&mut s, saucer, 1);
+    spend_colorless(&mut s);
+    settle(&mut s);
+    assert!(s.game().state.permanents[first].is_none());
+    assert!(s.game().state.permanents[second].is_none());
+    assert!(permanent(&s, saucer).tapped);
+    assert_eq!(hand(&s, 0).len(), before + 1, "drew a card");
+    assert!(coin_flips(&s).is_empty());
+}

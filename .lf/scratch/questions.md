@@ -308,3 +308,9 @@ and the existing verifiers still read all three FIN conformance receipts.
 
 - XMage's `UntilNextEndStepTest` checks a +1/+1 boost with `Duration.UntilYourNextEndStep`; managym has the duration only for play grants. The eight ledger rows cite the permission test as `tested` because the CR 513.1 timing windows are identical. A continuous-effect duration of the same name waits for a card that needs it.
 - `until_your_next_end_step` is a new additive boolean on cast permissions, like `pay_life`, rather than a named duration enum on the view (the deferred cost/duration-by-name reshape stays its own change).
+
+## MTG-712 Slice 3 (The Gold Saucer)
+
+- Coin flips are a verb plus a condition (`Effect::FlipCoin`, `Condition::WonFlip` read through `Effect::If`) instead of the planned `FlipCoin { on_win, on_lose }`: the card guide's "a verb that depends on its result is an `If` composition" rule (like `Condition::Moved`), no new nested-effect walkers, and "if you lose the flip" is `Condition::not(WonFlip)`. The result lives in `EffectFrame.won_flip` (scope-local like `moved`; a bool in existing padding, `size_of` checks pass).
+- No forced-flip override hook: tests reseed the rules RNG (`Game::reseed`) over 16 seeds and assert both outcomes occur and replay identically. A CR 705.3 forced-win effect (Edgar) would add its override inside `Game::flip_coin`.
+- `GameEvent::CoinFlipped` has no Academy presentation line or policy event row yet (explicit `return vec![]` beside `Proliferated`); the flip's consequence (a Treasure) is visible. Adding a `Flipped` presentation kind touches the experience schema, Python and Academy; left for the final slice or review to decide.

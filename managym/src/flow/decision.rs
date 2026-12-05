@@ -376,6 +376,10 @@ pub struct EffectFrame {
     /// card's position. A nested selection names its own pool, never this.
     #[serde(skip_serializing_if = "std::ops::Not::not")]
     pub selected_library_top: bool,
+    /// Whether the controller won the scope's latest coin flip
+    /// (`Condition::WonFlip`, CR 705.2).
+    #[serde(skip_serializing_if = "std::ops::Not::not")]
+    pub won_flip: bool,
     /// The permanent the resolving player chose for the instruction now
     /// running over a `Chosen` selector; cleared once it has run.
     #[serde(skip_serializing_if = "Option::is_none")]
@@ -498,6 +502,7 @@ impl EffectFrame {
             unselected: Vec::new(),
             selected_revealed: false,
             selected_library_top: false,
+            won_flip: false,
             selected_from: None,
             moved: Vec::new(),
             moved_from: Arc::default(),

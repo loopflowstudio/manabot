@@ -2547,6 +2547,7 @@ impl Observation {
             | GameEvent::LastCounterRemoved { .. }
             | GameEvent::Scried { .. }
             | GameEvent::Proliferated { .. }
+            | GameEvent::CoinFlipped { .. }
             | GameEvent::Surveilled { .. }
             | GameEvent::AttackersDeclared { .. }
             | GameEvent::BlocksAssigned(_)

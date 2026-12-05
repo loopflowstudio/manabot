@@ -3,7 +3,7 @@ use crate::state::permission::PlayDuration;
 // Resolving stack objects. Effects execute through an EffectFrame so a
 // resolution can suspend on a mid-resolution decision (see decision.rs).
 
-use rand::seq::SliceRandom;
+use rand::{seq::SliceRandom, Rng};
 use std::{borrow::Cow, collections::BTreeSet, sync::Arc};
 
 use crate::{
@@ -1708,6 +1708,15 @@ impl Game {
     fn mill_objects(&mut self, frame: &mut EffectFrame, object_ids: Vec<ObjectId>) {
         frame.this_way.clear();
         frame.batch = Some(self.graveyard_batch(EventBinding::Milled, object_ids));
+    }
+
+    /// `player` flips a coin (CR 705.1) and returns whether they won. The
+    /// only authority for coin flips: one fair bit from the game's random
+    /// source, so replays and forks agree on every outcome.
+    pub(crate) fn flip_coin(&mut self, player: PlayerId) -> bool {
+        let won = self.state.rng_mut().gen_bool(0.5);
+        self.emit(GameEvent::CoinFlipped { player, won });
+        won
     }
 
     fn search_and_exile_named(
@@ -4085,6 +4094,10 @@ impl Game {
                         public: *public,
                     }
                 })
+            }
+            Effect::FlipCoin => {
+                frame.won_flip = self.flip_coin(frame.controller);
+                None
             }
             Effect::Proliferate => {
                 let candidates: Vec<_> = [self.active_player(), self.non_active_player()]

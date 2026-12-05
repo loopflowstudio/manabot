@@ -792,6 +792,9 @@ pub enum Condition {
     /// `Destroy` moved at least one object ("If you do", "if a creature is
     /// destroyed this way").
     Moved,
+    /// Resolution only: the scope's latest coin flip was won by the player
+    /// who flipped it ("If you win the flip", CR 705.2).
+    WonFlip,
     /// Resolution only: the frame's primary target is a permanent the
     /// resolving player controls, or last controlled once it has left ("If
     /// you controlled it").
@@ -1047,9 +1050,10 @@ impl Condition {
             Self::TargetMatches(predicate)
             | Self::TargetCardExiled(predicate)
             | Self::CardsThisWayMatch(predicate) => Needs::FRAME.union(Needs::predicate(predicate)),
-            Self::TargetDealtDamageThisTurn | Self::Moved | Self::TargetControlledByYou => {
-                Needs::FRAME
-            }
+            Self::TargetDealtDamageThisTurn
+            | Self::Moved
+            | Self::WonFlip
+            | Self::TargetControlledByYou => Needs::FRAME,
             Self::AttachedToYours { attachment, host } => {
                 Needs::predicate(attachment).union(Needs::predicate(host))
             }
@@ -3214,6 +3218,11 @@ pub enum Effect {
     },
     /// Choose any subset of permanents and players with counters (CR 701.34).
     Proliferate,
+    /// The controller flips a coin (CR 705.1). Calling heads or tails is
+    /// symmetric while nothing cares which face lands, so the flip is one
+    /// fair draw from the game's random source; a following
+    /// `Condition::WonFlip` reads whether the controller won it.
+    FlipCoin,
     /// Reveal the top card and bind it as a card revealed this way.
     RevealLibraryTop,
     /// Put the top `count` cards of the controller's library into their
@@ -4571,6 +4580,7 @@ impl Effect {
             | Effect::SeparatePiles { .. }
             | Effect::Surveil { .. }
             | Effect::Proliferate
+            | Effect::FlipCoin
             | Effect::RevealLibraryTop
             | Effect::PutTopCardsInHand { .. }
             | Effect::Learn

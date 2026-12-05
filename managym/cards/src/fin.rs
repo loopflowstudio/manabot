@@ -11,7 +11,8 @@ use managym_state::{
     card::{
         ActivatedAbilityDefinition, ActivationRestrictions, CardDefinition, CardType, CardTypes,
         EntryChoiceKind, Keyword, Keywords, ManaAbility, MeldResultDefinition,
-        PrintedCharacteristics, ReplacementEffect, StaticAbility, StaticKeywordGrant, StaticScope,
+        PrintedCharacteristics, ReplacementEffect, SacrificeCost, StaticAbility,
+        StaticKeywordGrant, StaticScope,
     },
     effect::Modification,
     mana::{Color, Colors, Mana, ManaCost, ManaRestriction, SpendPredicate},
@@ -77,6 +78,7 @@ pub(super) fn cards() -> Vec<CardDefinition> {
         choco_seeker_of_paradise(),
         delivery_moogle(),
         opera_love_song(),
+        the_gold_saucer(),
     ]
 }
 
@@ -1772,4 +1774,48 @@ fn opera_love_song() -> CardDefinition {
         },
         ..Default::default()
     }
+}
+
+fn the_gold_saucer() -> CardDefinition {
+    let text_box = "{T}: Add {C}.\n{2}, {T}: Flip a coin. If you win the flip, create a Treasure token.\n{3}, {T}, Sacrifice two artifacts: Draw a card.";
+    town(
+        "fin.the_gold_saucer",
+        "5363c881-443d-43df-afd8-f81e1a1741a2",
+        PrintedCharacteristics {
+            name: "The Gold Saucer".into(),
+            mana_abilities: vec![ManaAbility {
+                mana: Mana::parse("C"),
+            }],
+            activated_abilities: vec![
+                ActivatedAbilityDefinition {
+                    mana_cost: ManaCost::parse("{2}"),
+                    costs: tap_source(),
+                    effects: vec![
+                        Effect::FlipCoin,
+                        Effect::If {
+                            condition: Condition::WonFlip,
+                            then: vec![Effect::create_tokens("token.treasure", 1)],
+                            otherwise: Vec::new(),
+                        },
+                    ],
+                    ..Default::default()
+                },
+                ActivatedAbilityDefinition {
+                    mana_cost: ManaCost::parse("{3}"),
+                    costs: vec![
+                        PaymentCost::source(How::Tapped),
+                        PaymentCost::Sacrifice(SacrificeCost {
+                            predicate: CardPredicate::card_type(CardType::Artifact),
+                            another: false,
+                            count: 2,
+                        }),
+                    ],
+                    effects: vec![Effect::draw_cards(1.into())],
+                    ..Default::default()
+                },
+            ],
+            text_box: text_box.into(),
+            ..Default::default()
+        },
+    )
 }
