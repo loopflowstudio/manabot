@@ -782,3 +782,25 @@ Read when the change touches the rules engine (`managym/src`, `managym/state`, `
   To show it in Academy, save `env.snapshot().to_replay_json()` at a re-equipped
   Hammer+Rune position and open it with `managym academy replay`; the creature
   shows a "Flying" badge.
+- Target provenance (announced slots, clauses, divided amounts, copies,
+  counters; `flow/targeting.rs`, `retarget.rs`, `resolution.rs`): build the
+  focus pool from the wheel itself, the eligible `content_pool("world")` cards
+  whose `card_definitions_json()` entry contains `ClauseTarget`, `division`,
+  `"Counter"`, `Except`, `TargetCreaturesDealPowerDamageToLastTarget`,
+  `TargetOwner`, `*ByEarlier`/`*ToEarlier`, `DistinctFromEarlier`,
+  `CopySpell` or `AllTargets` (61 at MTG-601), plus Solstice Revelations and
+  It'll Quench Ya!. Pair release wheels on seeded games, five of each basic
+  plus 3 copies of 12 sampled focus cards, 85% land/cast/activate and decline
+  half the declinable choices; 2,000 games per engine took about 40 s with two
+  processes. Count coverage from the chosen cast/activate action's `focus`
+  ids, not `stack_objects`: `skip_trivial` resolves most spells with no
+  decision while they are on the stack. Decks over 60 cards hit
+  `ObservationCapacity` in `encode_observation_batch`; skip those encodes
+  rather than reading them as engine errors. For an encoding pass, use 24 basics
+  instead of 25 to keep those decks at 60 cards.
+  For resolution casts (CR 608.2g/m), put four Mountains on the battlefield and
+  Solstice Revelations in hand with Quench in the caster's library: the free cast
+  is a `LookAndSelect` `SelectCard` offer and the lone target, the still-
+  resolving Solstice, is skipped as trivial. Quench must end in the graveyard
+  with Solstice in the graveyard (or exile after Flashback, with eight
+  Mountains).

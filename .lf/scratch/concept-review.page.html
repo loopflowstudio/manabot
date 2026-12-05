@@ -1,65 +1,141 @@
-<h1>MTG-711 card review 2: do FIN's five new rules concepts match what a player tracks?</h1>
-<p><strong>Area:</strong> the five shared mechanisms this batch adds for 44 FIN cards, reviewed against base <code>5feea24c69</code> at <code>5bb0ed1d63</code>: Vivi's combination mana, Y'shtola's and Genji Glove's per-turn occurrences and additional end step, Balthier and Fran's crew history, Cargo Ship's and Freya's spending restrictions, and Blitzball's legendary-combat-hit condition. These are traced through rules types, turn state, the hash, folding, and the observation and v11 rows. The use case is self-play and Academy games in which these cards meet ordinary Standard boards. The remaining 37 cards compose existing types and add no concepts.</p>
-<p>The pass runs again because Slice 8 (<code>299776394d</code>) changed a rules type: <code>DamageHistory</code> lost its combat-player rows. <strong>Bottom line:</strong> all five mechanisms now line up, and all four review targets are met. One nit remains: a doc comment on <code>TurnState.damage_pairs</code> still describes the deleted rows.</p>
+<h1>MTG-601 concept review: which announced slot does an instruction read?</h1>
 
-<h2>Review targets (from concept review 1, <code>f800a750e0</code>)</h2>
-<ol>
-<li><strong>Met.</strong> <code>DamageRecipient</code> and <code>record_combat_player</code> are gone. <code>rg "CombatPlayer\(" managym/src managym/state/src</code> finds nothing. <code>DamagePair</code> is now <code>(ObjectId, ObjectId)</code>, with the same serialized shape for rows between permanents.</li>
-<li><strong>Met.</strong> Both <code>combat_damage_to_players</code> readers (the permanent row and the activated-ability stack row) and <code>Scope::DamagedBySourceInCombat</code> call <code>TurnState::combat_players</code>, which filters <code>combat_hit_sources</code> by exact object and returns players sorted and deduplicated, in seat order as before. The diff verifier passed on the slice commit, including card roots and rules.</li>
-<li><strong>Met.</strong> <code>fin::blitzball_taps_for_any_color_and_draws_only_after_a_legendary_combat_hit</code> asserts that Freya's row shows <code>[1]</code>. She then moves to the graveyard and back. The returned permanent differs from the original and has no <code>combat_damage_to_players</code> (CR 400.7), and Blitzball still offers its draw.</li>
-<li><strong>Met.</strong> <code>hash.rs:93</code> carries one <code>combat_hit_sources</code> field, and <code>interchangeable.rs:491</code> has one walk. The diff verifier passed on <code>299776394d</code> from <code>34963e73a5</code>.</li>
-</ol>
+<p><strong>Area:</strong> managym's target lifecycle in <code>managym/src/flow/</code> (announcement in
+<code>targeting.rs</code>, copy and retarget in <code>retarget.rs</code>, resolution in <code>resolution.rs</code>) as
+every game runner uses it: training streams, the TLA pilot whose two retained <code>no legal targets</code> failures
+started this Task, and Academy sessions. <strong>Stage:</strong> built review at <code>dae7f494a0</code>, after four
+implementation passes. <strong>Verdict:</strong> advance. The one review target from the previous pass is met:
+a singular target read inside a per-recipient amount stays on the active clause, and the recipient stands in only
+when it belongs to that clause. Nothing new reaches the review-target bar.</p>
 
-<h2>Concepts</h2>
-<table><thead><tr><th>What a player tracks</th><th>Code concept</th><th>Aligned?</th></tr></thead><tbody>
-<tr><td>"Add X mana in any combination of {U} and/or {R}" (Vivi)</td><td><code>Effect::AddManaCombination</code>, finalized by <code>materialize_mana_combination</code> into one <code>Mana</code> mode for each color multiset</td><td>Yes. It reuses the existing <code>ManaChoice</code>, payment feasibility, labels and replay, with no new decision shape. {U}{R} and {R}{U} are one choice.</td></tr>
-<tr><td>"If it's the first combat phase / end step of the turn" (Genji Glove, Balthier and Fran, Y'shtola)</td><td><code>Condition::FirstOfTurn(TurnOccurrence)</code> reads <code>PlayerTurnHistory.{combat_phases, end_steps}</code>, which counts only phases and steps that begin (CR 500.11)</td><td>Yes. Each count is stored once, on the active player's history row, so a player reads it as "this happened during my turn". The opponent's row stays zero, the same as their other turn-history counts.</td></tr>
-<tr><td>"There is an additional end step after this step"</td><td><code>Effect::AdditionalEndStep</code> → <code>TurnState.additional_end_steps</code>, cleared by <code>start_cleanup</code> (CR 725.1d)</td><td>Yes. It sits beside <code>additional_combats</code> in the schedule, and Academy's <code>ScheduleView</code> shows both. A count is enough because end steps carry no attacker limit.</td></tr>
-<tr><td>"Whenever a Vehicle crewed by Balthier and Fran this turn attacks"</td><td><code>TurnState.crewed_this_turn</code> exact pairs + <code>TriggerSubject::CrewedByThis { predicate }</code>; observed as <code>PermanentData.crewed_vehicles</code> / relation kind 12</td><td>Yes. Crew is recorded when the cost is paid (CR 702.122d), and either object loses the link when it leaves and returns (CR 400.7). See note N2 on the sibling <code>CreatureDamagedByThis</code>.</td></tr>
-<tr><td>"Spend this mana only on artifact spells/abilities" / "…Equipment spells and equip abilities"</td><td><code>SpendingObject.types</code> replaces <code>creature: bool</code>; <code>SpendPredicate::{ActivateCardType, ActivateEquip}</code></td><td>Yes. It unifies the existing types instead of adding another boolean. Resolving payments still refuse restricted mana.</td></tr>
-<tr><td>"If an opponent was dealt combat damage by a legendary creature this turn" (Blitzball); "creatures that dealt combat damage to a player"</td><td><code>TurnState.combat_hit_sources</code> (one <code>ObjectLki</code> snapshot per distinct hit) read by <code>Condition::DealtCombatDamageBy</code>, <code>TurnState::combat_players</code> (observation and <code>Scope::DamagedBySourceInCombat</code>) and <code>PlayerData.combat_damage_sources</code></td><td>Yes. One combat hit is now one record. The snapshot keeps damage-time characteristics (CR 608.2h) and the exact object (CR 400.7), so "was it legendary" and "which appearance" are answered by the same row. <code>DamageHistory</code> means one thing: damage from one permanent to another.</td></tr>
-</tbody></table>
+<h2>Domain vs code concepts</h2>
 
-<h2>Former mismatch, now closed: one combat hit, one record</h2>
-<p>Review 1 found each combat hit on a player written twice, once into <code>damage_pairs</code> and once into <code>combat_hit_sources</code>, with two hash fields and two folding walks. Slice 8 folded the first copy into the second:</p>
+<table>
+<thead><tr><th>Domain (Comprehensive Rules)</th><th>Code at HEAD</th><th>Fit</th></tr></thead>
+<tbody>
+<tr><td>A chosen target, the "target" word it answers, and whether it is still legal (CR 608.2b)</td>
+<td><code>ResolutionTarget { target, requirement, legal, division, share }</code>, illegal slots retained</td>
+<td>Matches.</td></tr>
+<tr><td>"That target", "those targets", "the second target", "all targets"</td>
+<td><code>EffectFrame::slots(&amp;ObjectSelector)</code> over <code>legal_slots</code>; <code>select</code>,
+<code>resolve_affected</code>, <code>property</code>, <code>Counter</code>, <code>DealDamage</code>,
+<code>PutCounters</code> and <code>PlayerSelector::TargetClause</code> all call it</td>
+<td><strong>Matches now.</strong> Seven hand-written matches became one owner.</td></tr>
+<tr><td>"Its" amount, for each recipient of one instruction (a divided share, CR 601.2d)</td>
+<td><code>GameValueEnv.slot</code>: the recipient. <code>TargetDivision</code> and <code>TargetShare</code> read
+its allocation; <code>ObjectSelector::Target(_)</code> reads it only when
+<code>slot.requirement == frame.active_requirement</code></td>
+<td><strong>Matches now.</strong> "The recipient" and "the active clause's target" are separate facts that
+coincide inside one clause.</td></tr>
+<tr><td>An amount divided among targets at announcement (CR 601.2d, 602.2b)</td>
+<td>Two representations kept: spell-level share (Biogenic Upgrade) and clause-level division (three cards)</td>
+<td>Known split, deferred with evidence: re-authoring moved <code>content_digest</code>. Needs a catalog refresh
+a person approves.</td></tr>
+<tr><td>Values a requirement reads while targets are chosen (announced X, the source)</td>
+<td><code>EffectFrame::at_announcement(controller, source, x)</code>, used by division totals and
+<code>target_clause_filter</code></td>
+<td>Matches now.</td></tr>
+<tr><td>A permanent becomes the target of a spell when its targets change (CR 115.7d)</td>
+<td><code>publish_targets</code> passes permanents absent from the old slots to
+<code>emit_permanents_targeted</code></td>
+<td>Matches now.</td></tr>
+<tr><td>Ward counters the spell or ability that triggered it (CR 702.21a)</td>
+<td><code>CounterUnlessPays</code> falls back to <code>frame.context</code> when no targets exist; catalog guard
+forbids a targeted trigger using it</td>
+<td>Acceptable under the guard.</td></tr>
+<tr><td>A spell cast during resolution is cast while the resolving object is on the stack (CR 608.2g)</td>
+<td><code>cast_caller</code> on <code>main</code>; Solstice Revelations witnesses added for ordinary, Flashback
+and exile casts</td>
+<td>Matches; both MTG-259 seeds diagnosed to one root cause.</td></tr>
+</tbody>
+</table>
+
+<h2>Review targets</h2>
+
+<p>The previous pass recorded one target with three checks. All hold at <code>16e4444c65</code>; the implement
+pass removed the section from <code>plan.md</code>.</p>
+
+<table>
+<thead><tr><th>Check</th><th>State</th><th>Evidence</th></tr></thead>
+<tbody>
+<tr><td>4-power clause 0 target, 2-power clause 1 recipient: <code>Target.power</code> reads 4</td><td>Met</td>
+<td><code>per_recipient_amount_keeps_cross_clause_property_and_recipient_shares</code>; the same loop pins
+<code>TargetShare</code> = 2 and <code>TargetDivision</code> = 3 on the recipient</td></tr>
+<tr><td>Resolved <code>DealDamage</code> and <code>PutCounters</code> over <code>ClauseTarget(1)</code> give
+4</td><td>Met</td><td><code>per_recipient_amount_on_resolved_damage_and_counters</code>, cross-clause arm:
+<code>[(0, 0), (4, 4)]</code></td></tr>
+<tr><td>Two <code>Targets(_)</code> slots of one clause each read their own power</td><td>Met</td>
+<td>same test, same-clause arm: <code>[(4, 4), (2, 2)]</code></td></tr>
+</tbody>
+</table>
+
+<p>Both tests and the LKI witness were rerun in this pass and pass. The plan records that both reproduced 2
+instead of 4 before the fix.</p>
+
+<h2>Biggest mismatch, now closed: the recipient binding crossed clauses</h2>
+
+<p>Passes 1–2 moved <code>DealDamage</code> and <code>PutCounters</code> onto per-slot amounts for
+<code>ClauseTarget(i)</code> and <code>AllTargets</code>, which let a recipient from another clause answer a
+singular <code>Target(_)</code> read: the victim's power for the biter's. No authored card reached it (every
+authored cross-clause damage or counter amount is fixed), so catalog identity did not move.</p>
+
 <lf-component name="before-after">
-<slot name="before"><h3>Base of review 1</h3>
-<ul>
-<li><code>damage.rs</code> called <code>record_combat_player</code> and <code>record_combat_hit_source</code> on the same branch.</li>
-<li><code>DamageRecipient::{Permanent, CombatPlayer}</code> made <code>recipients()</code> and <code>visit_objects()</code> skip player rows.</li>
-</ul></slot>
-<slot name="after"><h3>HEAD</h3>
-<ul>
-<li>One write: <code>record_combat_hit_source</code>, with a <code>debug_assert!</code> that a combat source always has a battlefield snapshot (CR 510.1).</li>
-<li><code>DamagePair(ObjectId, ObjectId)</code>, and a single <code>TurnState::combat_players</code> reader.</li>
-</ul></slot>
-</lf-component>
-<lf-diff path="managym/src/flow/turn.rs" lines="312-372"></lf-diff>
-<lf-diff path="managym/src/flow/turn.rs" lines="554-572"></lf-diff>
-<p><strong>Cost on the hot path:</strong> the observation now calls <code>combat_players</code> once for each permanent and scans <code>combat_hit_sources</code>. That list holds one row per distinct hit this turn, usually zero to four, and collecting an empty iterator does not allocate. The cost is no higher than the old binary-searched slice of <code>damage_pairs</code>, which also had to be built for every attacker.</p>
-
-<lf-component name="decision" id="f1" title="Correct the stale doc comment on TurnState.damage_pairs" recommendation="Fix here">
-<p><code>turn.rs:477</code> still reads "Positive damage to permanents and combat damage to players this turn." Since Slice 8, <code>damage_pairs</code> holds only damage between permanents, and combat damage to players lives in <code>combat_hit_sources</code>. The <code>DamagePair</code> doc already says so. Similarly, the <code>record_combat_hit_source</code> doc (<code>game.rs:1013</code>) says "history conditions read it", but the observation and <code>Scope::DamagedBySourceInCombat</code> now read it too.</p>
-<lf-file path="managym/src/flow/turn.rs" lines="476-483"></lf-file>
-<p><strong>Fix:</strong> change the comment to "Positive damage one permanent dealt another this turn; combat damage to players is <code>combat_hit_sources</code>", and drop "history conditions" from the <code>game.rs</code> doc. This changes comments only, so no test is needed.</p>
+<slot name="before">
+<p><strong><code>a5d1928c68</code>:</strong> <code>GameValueEnv.slot</code> meant "the recipient" for amounts and
+also "the target" for every singular property read.</p>
+<pre>if let (ObjectSelector::Target(_), Some(slot)) = (targets, self.slot) {
+    return Some(aggregate.properties(target(slot.target).into_iter()));
+}</pre>
+</slot>
+<slot name="after">
+<p><strong>HEAD:</strong> the recipient stands in for <code>Target(_)</code> only inside the active clause.</p>
+<lf-file path="managym/src/flow/resolution.rs" lines="606-621"></lf-file>
+</slot>
 </lf-component>
 
-<h2>Cross-consumer checks</h2>
+<p><code>self.slot</code> has exactly this one property reader; the allocation readers are unchanged.
+<code>docs/engine.md</code> states the rule beside the target-selector fallbacks.</p>
+
+<h2>Findings</h2>
+
+<lf-component name="decision" id="f1" title="1. Counter runs a mutation inside an iterator adaptor" recommendation="Drop">
+<p><em>Deferred to ship-review; a readability note.</em> <code>Effect::Counter</code> calls
+<code>self.counter_ability</code> from within <code>filter_map</code> while collecting spells. Behaviour is right
+(abilities leave first, spells batch after; both paths re-check stack presence). A plain loop would say it more
+honestly.</p>
+<lf-diff path="managym/src/flow/resolution.rs" lines="3283-3306"></lf-diff>
+</lf-component>
+
+<lf-component name="decision" id="f2" title="2. Divided amounts stay two representations" recommendation="File Task">
+<p><em>Separate outcome; irreversible for stored vocabularies.</em> The gate set at plan review tripped:
+re-authoring Biogenic Upgrade moved its token row (43 → 41) and <code>content_digest</code>, so the card and the
+share path were restored. Folding them needs a catalog refresh a person approves; cost is one card, one
+<code>EffectValue</code> variant, one <code>PendingChoice</code> and a recorded break. Already under
+<code>## Deferred findings</code>.</p>
+</lf-component>
+
+<h2>Checked and sound</h2>
 <ul>
-<li><strong>Freshness:</strong> the diff verifier passed on <code>299776394d</code> (conformance, rules, card roots, engine lib, Python). The handoff on <code>2656228332</code> rebuilt the release extension from <code>299776394d</code> and passed handoff checks 1 to 5: text, input scales, pinned pilot, layout and archive, and <code>scripts/public_api.py check</code> with its contract test. It also re-recorded the frozen <code>fin-1-core</code> semantic and authored-match receipts, with commands and winners unchanged. <code>HEAD</code> changes only <code>scratch/plan.md</code> since then, so nothing was rerun here.</li>
-<li><strong>Academy:</strong> <code>crewed_vehicles</code>, <code>combat_damage_sources</code>, <code>combat_phases</code>/<code>end_steps</code> and <code>additional_end_steps</code> appear only in <code>academy/ui/src/lib/types.ts</code>. No board component renders the sibling fields <code>combat_damage_to_players</code>, <code>damaged_permanents</code> or <code>additional_combats</code> either. The batch adds no mark or badge to check in a rendered board.</li>
-<li><strong>Spending order:</strong> Cargo Ship's and Freya's mana use the existing restricted-class <code>PaymentModel</code> path. The new code adds only predicates, not a new spending order.</li>
-<li><strong>Three-engine fit:</strong> crew pairs match Phase's <code>CrewHistoryPair</code> incarnation pinning. The combat-hit snapshot matches XMage's <code>BlitzballWatcher</code>, which checks legendary status when damage is dealt. Occurrence counts follow Phase's started-steps tally, so skipped phases never count.</li>
+<li><code>resolve_affected</code> over <code>Target(_)</code> now reads the slot directly;
+<code>affected_target</code> keeps presence for players and <code>permanent_object</code> keeps it for permanents.</li>
+<li><code>Counter</code> over a spell slot no longer pre-checks presence; <code>counter_spells</code> filters on
+<code>spell_on_stack</code>, and <code>counter_ability</code> returns when the ability is gone.</li>
+<li><code>Except::Target</code> excludes every present slot of the active clause.</li>
+<li><code>slots</code> and <code>legal_slots</code> iterate the frame's own vector with no allocation.</li>
+<li>Academy narration and <code>tests/public_api.json</code> are untouched.</li>
 </ul>
 
-<h2>Notes (speculative; not fixes)</h2>
-<ol>
-<li><strong>N1, Vivi's width at absurd power.</strong> At priority with floating mana, a Vivi with power P offers P+1 modes (17 at power 16, tested). A policy action limit below P+1 would truncate the choices. That needs power above the cap, which normal play does not reach. <code>card-perf</code>'s <code>vivi-high-power-payment</code> shape is the place to confirm it.</li>
-<li><strong>N2, two "…by this this turn" trigger subjects.</strong> <code>CreatureDamagedByThis</code> has no predicate, while <code>CrewedByThis { predicate }</code> does. Their match arms are already grouped at <code>triggers.rs:3441</code>. A third relation would justify <code>TriggerSubject::ByThisThisTurn { relation, predicate }</code>. With two, the split costs nothing.</li>
-<li><strong>N3, legendary flag in <code>combat_damage_sources</code>.</strong> The observation pairs <code>(definition, legendary)</code>. The flag answers Blitzball's predicate. A future "dealt combat damage by a Ninja" card would need more snapshot facts, at which point the row should carry the source's shown type line instead. Today it is a sound single-card fact, and the model can infer it from the definition in almost every case.</li>
-</ol>
+<h2>Not verified here</h2>
+<ul>
+<li>Full card, rules and conformance suites and Engine Budget: only directed tests ran locally in passes 1–4;
+left to CI.</li>
+<li>Forge and XMage precedent for the division mechanism is cited in the plan's <code>## Shared mechanisms</code>
+and was not re-read in this pass.</li>
+</ul>
 
-<h2>Questions</h2>
-<ol>
-<li>None open. Review 1's question on f1 was settled by building Slice 8. The comment fix above is small enough to make while landing.</li>
-</ol>
+<h2>Notes (speculative, no action)</h2>
+<ul>
+<li>A dedicated Ward effect would remove the <code>frame.context</code> fallback; it moves catalog tokens.</li>
+<li><code>ForEachTarget</code> renumbers its child slot to clause 0, so <code>ClauseTarget(i)</code> inside it reads
+nothing. The guard forbids the nesting.</li>
+</ul>

@@ -37,10 +37,10 @@ use crate::{
         turn::OnceEachTurnKey,
     },
     state::{
-        ability::{Effect, LibraryEnd},
+        ability::{Effect, LibraryEnd, ObjectSelector},
         card::{ActivatedAbilityDefinition, SacrificeCost, TapCost},
         effect::CopyException,
-        game_object::{CardId, ObjectId, PermanentId, PlayerId, PublicId, Target},
+        game_object::{AbilitySource, CardId, ObjectId, PermanentId, PlayerId, PublicId, Target},
         knowledge::LibraryKnowledge,
         mana::ManaCost,
         payment::{How, PaymentReceipt, Toward},
@@ -460,8 +460,19 @@ impl EffectFrame {
     }
 
     pub(crate) fn bind_source(&mut self, source: Option<ObjectId>, reference: Option<ObjectId>) {
-        self.source_identity =
-            crate::state::game_object::AbilitySource::optional(source, reference);
+        self.source_identity = AbilitySource::optional(source, reference);
+    }
+
+    pub(super) fn at_announcement(
+        controller: PlayerId,
+        source_identity: Option<AbilitySource>,
+        x: i32,
+    ) -> Self {
+        Self {
+            source_identity,
+            x,
+            ..Self::new(controller, Vec::new())
+        }
     }
 
     /// Give the current instruction an isolated scope and retain its suffix.
@@ -636,12 +647,35 @@ impl EffectFrame {
         }
     }
 
-    /// Eligible chosen slots for the active clause, in original order.
-    pub fn active_targets(&self) -> impl Iterator<Item = ResolutionTarget> + '_ {
+    pub(super) fn legal_slots(
+        &self,
+        requirement: Option<usize>,
+    ) -> impl Iterator<Item = ResolutionTarget> + Clone + '_ {
         self.targets
             .iter()
             .copied()
-            .filter(|slot| slot.legal && slot.requirement == self.active_requirement)
+            .filter(move |slot| slot.legal && requirement.is_none_or(|i| slot.requirement == i))
+    }
+
+    /// Eligible chosen slots for the active clause, in original order.
+    pub fn active_targets(&self) -> impl Iterator<Item = ResolutionTarget> + Clone + '_ {
+        self.legal_slots(Some(self.active_requirement))
+    }
+
+    /// The legal announced slots named by a selector, before checking presence.
+    /// Untargeted selectors have no slots; a declined clause has an empty iterator.
+    pub(super) fn slots(
+        &self,
+        selector: &ObjectSelector,
+    ) -> Option<impl Iterator<Item = ResolutionTarget> + '_> {
+        let (requirement, limit) = match selector {
+            ObjectSelector::Target(_) => (Some(self.active_requirement), 1),
+            ObjectSelector::Targets(_) => (Some(self.active_requirement), usize::MAX),
+            ObjectSelector::ClauseTarget(index) => (Some(*index), usize::MAX),
+            ObjectSelector::AllTargets => (None, usize::MAX),
+            _ => return None,
+        };
+        Some(self.legal_slots(requirement).take(limit))
     }
 
     /// First legal chosen target of the active requirement, if any.
