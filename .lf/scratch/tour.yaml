@@ -1,4 +1,4 @@
-at: 950d255231623c0d8b2fe3630841c5c966c35668
+at: 2c8b333e0e6622e796f68dcdb21bf23dba648aeb
 first:
   - path: docs/engine.md
     why: Card authoring examples and pricing order
@@ -6,6 +6,8 @@ first:
     why: Subject, target, condition, and change
   - path: managym/src/flow/cost_modification.rs
     why: The shared mana fold and announcement pricing
+  - path: managym/src/flow/functioning_abilities.rs
+    why: Casting zones and the shared release check
   - path: managym/src/flow/statics.rs
     why: Functioning sources and finalized activation prices
   - path: managym/src/flow/payment.rs
@@ -18,3 +20,18 @@ first:
     why: Real printings that witness the new tokens
   - path: managym/src/cards/token_renames.rs
     why: Historical token dispositions
+  - path: managym/tests/rules/cr_601_casting.rs
+    why: Taxes before generic and colored reductions
+  - path: managym/tests/rules/cr_602_activated_abilities.rs
+    why: Activation floors, target prices, and first equip
+  - path: tests/model/test_checkpoint_binding.py
+    why: Retired cost tokens keep their learned rows
+  - path: conformance/README.md
+    why: Catalog binding and changes to retained witnesses
+hide:
+  - path: conformance/semantic-kernel-w17-v6/evidence-unified-cost-modifications.json
+    why: Generated semantic traces for the new catalog
+  - path: conformance/authored-match-w17-v2/release-stack-ur-vs-gw-seed-0-unified-cost-modifications.json
+    why: Generated Academy authority receipt
+  - path: conformance/authored-match-parity-w17-v2/release-live-headless-replay-seed-0-unified-cost-modifications.json
+    why: Generated Academy replay parity receipt

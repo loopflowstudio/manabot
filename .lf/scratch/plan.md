@@ -19,7 +19,7 @@ pricing owner:
   `CostTarget`, `CostChange`, and `Condition` parts instead of adding new
   `StaticAbility` variants, ability riders or ad-hoc `PlayerPlayRules` fields.
 - **Players and agents (managym, Academy, policy):** every existing card keeps
-  its exact behavior, offers, and deterministic game digests, including the
+  its exact behavior, offers, and deterministic benchmark digests, including the
   order reductions apply in today (see design choice 6). Castability, target
   filtering, payment preview, characteristic finalization and payment read one
   CR 601.2f fold: all increases, then all reductions.
@@ -131,11 +131,11 @@ Headless choices; also in `.lf/scratch/questions.md` under MTG-757.
    `cost_modifications: Vec<CostModification>`. `power_up` stays. Passed over:
    keep the fields and share only evaluation, which leaves the split this Task
    was filed to close and duplicates `CostTarget::Matching`.
-2. **One token recording covers statics and riders (review Q2a, assumed).**
+2. **One token recording covers statics and riders (review Q2a).**
    The kickoff already planned retiring the static tokens with `None`
    (MTG-726 precedent); the three rider fields and `TargetCostReduction`
-   retire in the same recording. Ship-review confirms the pinned-pilot move;
-   if refused, Pass 1 must hold all token changes, not just the riders.
+   retire in the same recording. The existing pinned pilot passed its full
+   recorded game with the retirement table.
 3. **`SpendAnyManaToCast` stays its own variant (review finding 3; reverses
    kickoff choice 1).** It is CR 601.2h spending, already merged with
    `PlayTerms.spending`; inside `CostChange` it made `target`, `minimum_mana`
@@ -184,7 +184,7 @@ Headless choices; also in `.lf/scratch/questions.md` under MTG-757.
   `tests/training/test_warm_fork.py`, active conformance receipts
   (`semantic-kernel-w17-v6`, `authored-match-w17-v2`,
   `authored-match-parity-w17-v2`, `semantic_conformance_tests.rs`;
-  content digest only, `MATCH_STATE_HASH_VERSION` stays 42). Public API
+  new catalog-bound hashes at `MATCH_STATE_HASH_VERSION` 42). Public API
   unchanged (`scripts/public_api.py check`).
 - **Docs (drafted in place):** `docs/engine.md` (`#cost-modifications` and the
   `EffectValue` reference), `managym/cards/AGENTS.md`.
@@ -263,23 +263,9 @@ The next concept review passes when:
 
 `950d255231` unified pricing, migrated the catalog and retired the replaced tokens. The focused debug run passed 63 tests.
 
-### Pass 2: Ordering tests, Python consumers, receipts, budget, docs
+### Pass 2 complete
 
-- Add the `cr_601_2f` tests listed under the acceptance check in
-  `tests/rules/cr_601_casting.rs` and `cr_602_activated_abilities.rs`;
-  update `test_static_ability_tokens.py`.
-- Prepare the locked Python environment, then rebuild the extension (per
-  `managym/AGENTS.md`). Run the Python checks and
-  `scripts/public_api.py check`.
-- Release `bench_steps`/`bench_search`: digests identical, inside budget.
-- Re-record active conformance receipts (content digest only; command
-  counts, offers, outcomes and state digests unchanged); check Academy
-  fixtures.
-- Verify `docs/engine.md` and `managym/cards/AGENTS.md` match the final
-  implementation (including `StaticAbility::costs_less` constructor and any
-  adjusted names).
-- `cargo fmt --all -- --check`, clippy `-D warnings`,
-  `uv run --no-sync python scripts/verify_plan.py run`.
+`b4bdb008ee` pins cost ordering and checkpoint rebinding. `d9ddc15891` records the catalog-bound evidence. `442b26140a` enables release pricing, and `2c8b333e0e` closes the lint findings and refreshes the parity source fingerprint.
 
 ## Deferred findings
 

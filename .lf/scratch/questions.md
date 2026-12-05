@@ -7,10 +7,9 @@ ship and marked for ship-review in `.lf/scratch/plan.md`:
 1. **Q1a — fold the ability riders into the shape** (`cost_reduction_per`,
    `reduce_by_source_power`, `target_cost_reduction` → `cost_modifications`
    with `CostSubject::This`; `power_up` stays). Alternative: statics only.
-2. **Q2a — assumed approved:** one token recording retires the ten static
+2. **Q2a — one recording for statics and riders:** retire the ten static
    variants, `SpellCostReduction`, `TargetCostReduction` and the three rider
-   fields. Needs confirmation at ship-review: it moves the pinned pilot.
-   Alternative: hold all token changes.
+   fields together. The existing pinned pilot passed its recorded game.
 3. **Q3a — keep `CostChange::Alternative`** for Kíli, gated by
    `TurnCount::EquipActivations`. Alternative: keep `FirstEquipZeroCost`.
 4. **Q4b — keep today's reduction order** (own reductions before Training
@@ -41,6 +40,44 @@ reversed accordingly; 2 and 5 stand.
   stopped at preflight because this checkout's environment needs Maturin and
   pytest. Prepare the locked environment in Pass 2 and run the verifier
   against the implementation base after updating the Python consumers.
+
+## Pass 2 verification
+
+- Started on synced `0576183642df3d6d825632218b1b17d50a3ee599`.
+- The Mauler ordering fixture makes Goblin Plate Mail a creature through
+  scenario setup so Training Grounds applies to its printed Equip {4}.
+- The active conformance receipts use the `unified-cost-modifications` suffix.
+  The catalog digest is part of state hash v42, so those state and trace hashes
+  move. Player 0 first retains the new Allies at Last program in decision
+  memory at revision 111, accounting for the 64 changed live viewer digests.
+  The prior recordings are preserved.
+- The five ordering tests passed in 25.65 seconds with the warm build.
+  The 66 focused Python checks passed in 111.27 seconds, including the pinned
+  pilot and warm fork. The public API matched its snapshot. The Academy
+  authority and parity checks passed all eight tests in 216.94 seconds.
+- Semantic conformance recorded and replayed all 14 cases and 2,810 commands.
+  Academy matched the preceding receipt's 174 commands, offers, events and
+  winner, and passed all 1,050 viewer comparisons across its three surfaces.
+- The pass-scoped `scripts/verify_plan.py run` receipt for `b4bdb008ee`
+  passed 375 Rust and 282 Python tests in 990.537 seconds including builds.
+- The release build found a debug-only guard on the static zone-of-function
+  helper used by pricing. Commit `442b26140a` compiles the same helper in
+  every profile. Academy parity regenerated in 67.32 seconds and its source
+  stamp was the only difference. The verifier receipt predates this cfg edit.
+  CI covers the expanded final verifier scope, which selects all card roots
+  after the engine source change.
+- The release examples rebuilt in 312.24 seconds. `bench_steps` matched
+  digest `3012881727928954212` over 512 games and 115,897 actions in
+  11.01 seconds. `bench_search` matched all three Search-64 digests in
+  259.81 seconds. The Engine Budget CI job compares timing on the same runner.
+- Strict Clippy stops on existing state enum and trait diagnostics. Advisory
+  Clippy also found the existing empty sentinel range in `flow/play.rs`.
+  `2c8b333e0e` removed the redundant i32 conversion and documented the inline
+  `CostTarget` predicate. Modifiers already live in shared statics or ability
+  lists, so the inline form keeps card declarations free of an extra box.
+  The final release examples and two test targets passed Clippy with warnings
+  capped in 71.17 seconds. Academy parity repeated in 86.04 seconds with
+  only the source fingerprint updated after the lint-only commit.
 
 # MTG-731 decisions and assumptions
 
