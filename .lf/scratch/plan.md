@@ -64,37 +64,9 @@ Verified engine path for `ObjectSelector::Each { of: Scope::controlled_by(Actor:
 
 ## Passes
 
-### Pass 1: Fix Valakut's trigger and intervening-if, un-ignore repro, add edge-case tests
+### Pass 1: done (see commit "Count Valakut's five other Mountains")
 
-1. Edit `managym/cards/src/zen.rs::valakut_the_molten_pinnacle`:
-   - Define `let mountain = CardPredicate::subtype("Mountain");` and:
-     ```rust
-     let other_mountains = ObjectSelector::Each {
-         of: Scope::controlled_by(Actor::You),
-         predicate: mountain.clone(),
-         except: Some(Except::Triggering),
-         max_mana_value: None,
-         exact_mana_value: None,
-     };
-     ```
-   - Use `intervening_if: Some(Condition::at_least(other_mountains.count(), 5))` and `condition: TriggerCondition::EntersTheBattlefield { subject: TriggerSubject::you_control(mountain) }`.
-2. Edit `managym/cards/tests/cards/zen.rs`:
-   - Remove `#[ignore = "MTG-768: ..."]` on `valakut_resolves_after_the_entering_mountain_leaves`.
-   - Add directed tests in `zen.rs` covering:
-     - **Other Mountain leaves before resolution:** Valakut + 5 Mountains, 6th Mountain enters and triggers targeting player 1, one of the *original* 5 Mountains leaves to hand while the 6th stays -> intervening-if fails on resolution, player 1 stays at 20 life.
-     - **Simultaneous entry with one departure before resolution:** 6 Mountains enter together beside Valakut (6 triggers stack targeting player 1), then one of those 6 Mountains returns to hand before resolution -> only the departed Mountain's trigger still sees 5 other Mountains (deals 3); the other 5 triggers each exclude themselves and see only 4 others (deal 0); player 1 ends at 17 life.
-     - **Valakut itself is a Mountain, by a catalog card:** Valakut + 4 Mountains, cast and resolve `tla.energybending` ("Lands you control gain all basic land types until end of turn"; it shares TLA boosters with Valakut), then a Mountain enters -> Valakut is the fifth other Mountain and the trigger deals 3. Use the real card, not a forced `Modification::AddSubtypes`.
-   - Do not test "Valakut enters as a Mountain and triggers for itself": Energybending fixes its set of lands on resolution (CR 611.2c), so no catalog card reaches it. Ledger row `ValakutTheMoltenPinnacleTest::withPrismaticOmen` stays `needs: ["prismatic-omen"]` and brings that test.
-3. Verify in debug:
-   ```sh
-   cargo check --manifest-path managym/Cargo.toml -p managym-cards
-   CARGO_BUILD_JOBS=2 cargo nextest run --profile ci --ignore-default-filter --test-threads 2 \
-     --manifest-path managym/Cargo.toml -p managym-cards --test s_z -E 'test(zen::)'
-   CARGO_BUILD_JOBS=2 cargo nextest run --profile ci --ignore-default-filter --test-threads 2 \
-     --manifest-path managym/Cargo.toml -p managym-cards --test catalog --test observability
-   CARGO_BUILD_JOBS=2 cargo nextest run --profile ci --ignore-default-filter --test-threads 2 \
-     --manifest-path managym/Cargo.toml -p managym --test rules_tests -E 'test(external_scenarios)'
-   ```
+Card uses `Except::Triggering` `>= 5` and `TriggerSubject::you_control`; repro un-ignored; three witnesses added. The repro and the simultaneous-departure test fail on the old card; the inverse and Energybending tests pass on both (they guard the new selector). zen::, catalog, observability and external_scenarios are green.
 
 ### Pass 2: Rebuild extension, refresh Academy fixtures & conformance receipts, run verifier
 
