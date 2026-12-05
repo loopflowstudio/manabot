@@ -232,40 +232,21 @@ Findings for later passes:
 - Untested edges: life *payment* triggering The Master of Lake-town (test support has no public life-payment helper), Gleaming Splendor with one target gaining hexproof, and a flickered Gollum's fresh parity and mode set. Slice 7 or review should add the payment case with a real life-paying card (Desolation Prowler).
 - `PlayerSelector::TargetClause(_)` still describes as "target player" in ability text.
 
-### Slice 7 — Composing 26-card HOB 3 tail + final refresh & handoff checks
+### Slice 7 — done (`f84b1fa99`, ledger `67f2266f0`, receipts `793f4169c`, widths `2799ac64f`)
 
-- **Scope:**
-  - Token: `token.bear_2_2_g` in `managym/cards/src/tokens.rs`.
-  - Cards (26): **Belladonna Took**, **Lake-town Toymaker**, **Magnificent End**, **The Queen of Dale**, **Lakeshore Apothecary**, **The Lord of the Eagles**, **Uncover the Moon-Letters**, **Desolation Prowler**, **Dreaded Bat-Cloud**, **Nighthowl Pursuer**, **Ravening Warg**, **Stir Up Trouble**, **Desolation of Smaug**, **Smaug the Magnificent**, **Dancing from Dark to Dawn**, **Nasty Little Rabbit**, **Wargling**, **Wilderland Scrounger**, **Bard the Bowman**, **The Chief Warg**, **Elvenking's Halls**, **Goblin-town**, **Iron Hills**, **Lake-town**, **The Lonely Mountain**, **Mirkwood**.
-  - Fixtures & ledger: append all 48 HOB cards to `managym/tests/fixtures/scryfall_cards.json`, update `hob.jsonl` `implementation` entries for all 48 cards, rebuild and atomically install the native extension, run `uv run --extra dev python scripts/refresh_academy_fixtures.py`, update `scratch/tour.yaml`, and add `bench_states` recipes in `managym/examples/bench_states/hob.rs` for the new stress shapes if needed before `card-perf`.
-- **Obsolete symbols deleted:** None (pure addition).
-- **Surfaces changed:** `managym/cards/src/hob.rs`, `managym/cards/src/tokens.rs`, `managym/cards/tests/cards/hob.rs`, `managym/tests/fixtures/scryfall_cards.json`, Academy fixtures, `.lf/wave/coverage/research/standard-2026-11/sets/hob.jsonl`.
-- **Interactions verified:**
-  - Belladonna Took counts resolutions (countered trigger does not advance to mode 2).
-  - The Queen of Dale tracks opponent's first noncreature spell globally and keeps recruit's discarded nonland check across Necrodominance exile replacement.
-  - Bard the Bowman waits until a recruit's discard finishes before choosing targets for its 2nd-draw trigger.
-  - Uncover the Moon-Letters reads actual mana spent (distinguishing Lord of the Eagles reduction, delve/free casts, and X = 0 skipping discard).
-  - Ferocious `ActiveIf` (Nighthowl Pursuer, Ravening Warg, Wargling, Wilderland Scrounger, Chief Warg) still resolves if the 4-power creature leaves after attack declaration, whereas Nasty Little Rabbit's `intervening_if` fails to resolve if the 4-power creature leaves.
-  - Stir Up Trouble reserves sacrifice vs `{4}` jointly; Desolation of Smaug's 4-color Dragon mana rejects non-Dragon spells and activations; The Lonely Mountain checks prospective entering controller's Equipment count and reduces its Dwarf activation by Equipment count.
-- **Checks & card-batch handoff checks:**
-  ```sh
-  # Card roots & exhaustive witness (from managym/)
-  CARGO_BUILD_JOBS=2 cargo test -p managym-cards --test hob --test catalog --test observability
-  CARGO_BUILD_JOBS=2 cargo nextest run --profile ci --test-threads 2 -p managym-cards --test observability -E 'test(observability::every_effect_variant_reaches_the_learning_tokens)'
-  # Card-batch handoff checks (from managym/)
-  cargo test --test conformance_tests
-  cargo test -p managym-cards --test catalog scryfall::
-  cargo test -p managym-engine --lib state_edit
-  # Rebuild + atomic install of native extension, then from repo root:
-  uv run --extra dev python scripts/refresh_academy_fixtures.py
-  uv run --no-project python scripts/card_tests.py
-  uv run --extra dev pytest tests/semantic/test_text_observation.py -k "label or every_observed_field" -q
-  uv run --extra dev pytest tests/model/test_input_scales.py -q
-  uv run --extra dev pytest tests/model/test_effect_vocabulary.py tests/model/test_admission.py tests/model/test_pinned_pilot.py tests/model/test_record_coverage.py -q
-  uv run --extra dev pytest tests/env/test_named_observation_layout.py tests/env/test_observation.py -q
-  ```
+The 26 composing cards and `token.bear_2_2_g`; `Effect::one_mana_of_any_color` (moved from a TLA helper) feeds Desolation of Smaug's four one-color Dragon-only picks; ferocious attacks are `ActiveIf`, Nasty Little Rabbit keeps an intervening if; the five tapped duals share `hob_tapped_dual`. Twelve directed tests in `hob.rs` (Belladonna's countered trigger, ferocious vs intervening-if removal, Uncover's second draw paying off Apothecary and Bard, Stir Up Trouble's sacrifice-or-{4}, Dragon-only mana, the Lonely Mountain's entry and reduction). Ledger: implementation rows for all 48 HOB 3 cards (HOB 2's 41 rows stay with MTG-706). Scryfall fixture rows appended for the 26.
+Findings:
+- Every frozen semantic-kernel case and the authored match moved digests (catalog content digest and state hashes; commands unchanged), so this slice records `hob-3-event-history` receipts: `conformance/semantic-kernel-w17-v6/evidence-hob-3-event-history.json`, the authored-match authority and parity receipts, with `AUTHORITY_SHA256`/`TERMINAL_STATE` rebound and `conformance/README.md` updated.
+- `tests/model/test_input_scales.py` pinned the player and turn-state widths; Slices 1, 4 and 5b widened them to 104 and 39.
+- Still open: the `tests/env/test_observation_batch_archive.py` "pre-storied" parameter needs main's schema hash from a main-built extension (Slice 1 finding); the HOB `bench_states` recipes for the six stress shapes are `card-perf`'s.
 
----
+## Handoff check log
+
+Tested commit `3a4702e9ff` (only `scratch/` changed after it), extension rebuilt and installed from that tree.
+- `verify_plan.py --base 297a6092a0 run` (Slices 5b–7, including 5a's Python tests): passed in 233 s — 2,373 card tests, 303 rules, 20 semantic conformance, engine lib selections, 504 Python tests.
+- `cargo test --test conformance_tests` (3), `-p managym-cards --test catalog scryfall::` (12), `-p managym-engine --lib state_edit` (23): passed.
+- `pytest tests/semantic/test_text_observation.py -k "label or every_observed_field"` (14), `tests/model/test_input_scales.py` (14, after the width update), `test_effect_vocabulary`/`test_admission`/`test_pinned_pilot`/`test_record_coverage` (44), `test_named_observation_layout`/`test_observation` (72): passed. Pinned pilot drift stays zero with 5a's retired token.
+- `scripts/card_tests.py`: passed. `refresh_academy_fixtures.py`: five openings refreshed. `conformance.authored_match_parity verify` and `generate_authored_match_receipt --check`: passed.
 
 ## Author synergies and cross-card interaction checks
 
