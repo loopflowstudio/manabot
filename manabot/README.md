@@ -1407,10 +1407,10 @@ print(policy.config)
 ```
 
 Scene shares action capacity, overflow and seat mana settings with v11.
-Scalar and vector evaluation can mix v11 and Scene seats or seat two Scene
-checkpoints with different layouts or program encoders. Paired evaluation
-chooses a common Torch device for each deal with a Scene seat and records it in
-the batch results. All-Scene game receipts record the shared decision settings.
+Paired evaluation can mix v11 and Scene seats or seat two Scene checkpoints
+with different layouts or program encoders. It chooses a common Torch device
+for each deal with a Scene seat and records it in the batch results.
+All-Scene game receipts record the shared decision settings.
 
 Scene training starts with fresh weights and resumes from its rolling save.
 The checkpoint records `policy_input: "scene"`, decision settings, architecture,
