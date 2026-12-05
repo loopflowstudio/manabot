@@ -1,4 +1,4 @@
-at: 7a1293d84a5cdea0cc787e2d0053ace52e305f6c
+at: db1124ff48556065476b63c310f4054c4283b6c4
 first:
   - path: managym/cards/src/fin.rs
     why: The FIN cohort, grouped by what the cards do
