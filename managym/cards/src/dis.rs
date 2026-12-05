@@ -81,7 +81,7 @@ fn trygon_predator() -> CardDefinition {
                     per: Per::Object,
                 },
                 intervening_if: None,
-                effects: vec![Effect::TargetClause {
+                program: vec![Effect::TargetClause {
                     requirement: TargetRequirement::one(theirs()),
                     // "You may": the catalog's zero-cost optional payment.
                     effects: vec![Effect::OptionalPayment {
@@ -89,7 +89,8 @@ fn trygon_predator() -> CardDefinition {
                         if_paid: vec![Effect::destroy(ObjectSelector::Target(theirs()))],
                         if_declined: vec![],
                     }],
-                }],
+                }]
+                .into(),
             }],
             text_box: text_box.into(),
             ..Default::default()

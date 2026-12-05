@@ -1061,15 +1061,18 @@ pub(crate) fn capture(
             _ => format!("{:?}", action.action_type()),
         });
         if choice.references.is_empty() {
-            choice.references = crate::agent::observation::Observation::action_focus(game, action)
-                .iter()
-                .filter_map(|id| {
-                    game.state
-                        .latest_objects()
-                        .find(|(_, data)| data.id == *id)
-                        .map(|(object, _)| reference(game, object, viewer, false))
-                })
-                .collect();
+            choice.references = crate::agent::observation::Observation::action_focus(
+                &game.visible_objects(chooser),
+                action,
+            )
+            .iter()
+            .filter_map(|id| {
+                game.state
+                    .latest_objects()
+                    .find(|(_, data)| data.id == *id)
+                    .map(|(object, _)| reference(game, object, viewer, false))
+            })
+            .collect();
         }
     }
     let mut response = Vec::new();

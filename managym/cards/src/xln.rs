@@ -46,7 +46,7 @@ fn storm_fleet_spy() -> CardDefinition {
                     subject: TriggerSubject::This,
                 },
                 intervening_if: Some(Condition::AttackedThisTurn),
-                effects: vec![Effect::draw_cards(1.into())],
+                program: vec![Effect::draw_cards(1.into())].into(),
             }],
             text_box: text_box.into(),
             ..Default::default()
@@ -133,9 +133,10 @@ fn pirate_s_cutlass() -> CardDefinition {
                 condition: TriggerCondition::EntersTheBattlefield {
                     subject: TriggerSubject::This,
                 },
-                effects: vec![Effect::attach(ObjectSelector::Target(
+                program: vec![Effect::attach(ObjectSelector::Target(
                     TargetSpec::permanent_you_control(CardPredicate::subtype("Pirate")),
-                ))],
+                ))]
+                .into(),
             }],
             activated_abilities: vec![ActivatedAbilityDefinition::equip(ManaCost::parse("{2}"))],
             statics: vec![StaticAbility::continuous(

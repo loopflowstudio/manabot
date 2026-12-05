@@ -101,7 +101,7 @@ fn unearth(cost: &str) -> ActivatedAbilityDefinition {
                 event: DelayedEvent::EndStep { your_turn: false },
                 frequency: DelayedFrequency::Once,
                 expiry: DelayedExpiry::Never,
-                effects: vec![Effect::exile(ObjectSelector::Remembered)],
+                program: vec![Effect::exile(ObjectSelector::Remembered)].into(),
             },
         ],
         ..Default::default()
@@ -147,12 +147,12 @@ fn cityscape_leveler() -> CardDefinition {
                 Ability::Triggered {
                     intervening_if: None,
                     condition: TriggerCondition::YouCastThis,
-                    effects: level(),
+                    program: level().into(),
                 },
                 Ability::Triggered {
                     intervening_if: None,
                     condition: TriggerCondition::attacks(TriggerSubject::This, Per::Object),
-                    effects: level(),
+                    program: level().into(),
                 },
             ],
             activated_abilities: vec![unearth("{8}")],

@@ -29,11 +29,12 @@ fn michelangelo_game_master() -> CardDefinition {
                     who: Actor::You,
                     nonland: false,
                 }),
-                effects: vec![Effect::put_counters(
+                program: vec![Effect::put_counters(
                     ObjectSelector::This,
                     CounterKind::PlusOnePlusOne,
                     1,
-                )],
+                )]
+                .into(),
             }],
             text_box: text_box.into(),
             ..Default::default()

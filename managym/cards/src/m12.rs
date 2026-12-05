@@ -123,12 +123,13 @@ fn warstorm_surge() -> CardDefinition {
                     subject: TriggerSubject::another_you_control(CardPredicate::creature()),
                 },
                 // The creature is the source of the damage, not this enchantment.
-                effects: vec![Effect::DealDamage {
+                program: vec![Effect::DealDamage {
                     amount: ObjectSelector::Triggering
                         .property(ObjectProperty::Power, Aggregate::Sum),
                     what: ObjectSelector::Target(TargetSpec::any_target()),
                     by: Some(ObjectSelector::Triggering),
-                }],
+                }]
+                .into(),
             }],
             text_box: text_box.into(),
             ..Default::default()
@@ -218,7 +219,7 @@ fn angelic_destiny() -> CardDefinition {
             abilities: vec![Ability::Triggered {
                 condition: TriggerCondition::dies(TriggerSubject::Attached),
                 intervening_if: None,
-                effects: vec![Effect::return_to_hand(ObjectSelector::This)],
+                program: vec![Effect::return_to_hand(ObjectSelector::This)].into(),
             }],
             text_box: text_box.into(),
             ..Default::default()

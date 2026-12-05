@@ -198,7 +198,12 @@ descriptions and learning tokens come from one template per event that fills
 in the actor and parameters, so a new actor or count needs no new variant,
 text or token. Card code writes the common forms with
 `TriggerCondition::casts(who, predicate)`, `beginning_of(step, whose)` and
-`attacks(subject, per)`.
+`attacks(subject, per)`. `Ability::Triggered`, `Effect::CreateDelayedTrigger`
+and `Effect::WhenYouDo` carry `program: TriggerProgram`
+(`TriggerProgram::Effects(Vec<Effect>)` or `TriggerProgram::Modes(Modes)`).
+Author modal triggers with `TriggerProgram::Modes`, never as an `Effect`
+variant; `TriggerProgram` fields serialize under the existing `effects` key so
+non-modal catalog tokens stay unchanged.
 
 Activated abilities that function from hand or graveyard set
 `ActivatedAbilityDefinition.zone` (landcycling included); they are offered as

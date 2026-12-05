@@ -4,7 +4,7 @@ extends: concept-review
 ## ML architecture and RL review
 
 Record each finding, its exact code site or metric, and a concrete recommended
-fix on the review page for `realign`. Do not edit code during review.
+fix on the review page. Do not edit code during review.
 
 1. **Baseline parity diff before paid GPU runs.** Compare the proposed or
    changed policy/belief/search architecture line by line against the incumbent
