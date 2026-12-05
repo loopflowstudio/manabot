@@ -1,195 +1,207 @@
-<h1>MTG-734 ship review: Retire Academy's superseded Advice, Study-v1, Compound-Offer, and duplicate Trace/WS protocols</h1>
+<h1>MTG-652 ship review: Emit block triggers when effects add blockers (CR 509.3a&ndash;d)</h1>
 
-<p><strong>Status.</strong> Built across four passes and published in <a href="https://github.com/loopflowstudio/manabot/pull/772">PR #772</a> against <code>762d196508</code> (net <strong>&minus;98,803 lines</strong> across 220 files: &minus;10,626 in <code>managym/</code>, &minus;2,770 in <code>academy/ui/</code>, &minus;82,916 in <code>protocol/</code>, &minus;2,877 across <code>conformance/</code>, <code>scripts/</code>, and <code>tests/</code>). Headless ship-review fixed two small items inline in <code>95c206753f</code> (the stale <code>update["frame"]</code> read in <code>tests/semantic/test_elemental_world.py</code> caught by CI, and Replay's <code>"Finished &middot; You wins"</code> copy bug in <code>academy/ui/src/routes/replay/+page.svelte</code>), verified <strong>Engine Budget</strong> numbers within runner noise with zero digest shifts, filed three follow-up Tasks in the <code>academy</code> Wave (<code>d760b6</code>, <code>671270</code>, <code>fe8e76</code>), named <code>d760b6</code> in PR #772's description, and advanced to delivery. Questions 1&ndash;4 remain open for confirmation or reversal before merge.</p>
+<p><strong>Status.</strong> Built across four passes, compressed in <code>922b7cfa49</code>, QA-checked against printed block-trigger cards and 1,000 seeded games, and published in <a href="https://github.com/loopflowstudio/manabot/pull/773">PR #773</a> against <code>60c5947856</code>. Every CI check on PR #773 passed, including paired <strong>Engine Budget</strong> (<a href="https://github.com/loopflowstudio/manabot/actions/runs/47499510211">run 47499510211</a>) with zero digest shifts. Headless ship-review found no code or copy gaps to fix, filed no speculative backlog Tasks (none of the deferred items clear the bar ahead of a card needing them), kept the three headless design defaults (all reversible before merge), refreshed <a href=".lf/scratch/tour.yaml">tour.yaml</a>, and advanced to delivery. Questions 1&ndash;3 remain open for Jack Heart before merge.</p>
 
 <h2>1. What was built</h2>
 
-<p>Academy and <code>managym</code> now run on one decision projection, one grouped-decision compiler, one stored recording shape after load, one WebSocket frame per Play reply, and one protocol schema &mdash; with an automated CI drift gate that fails whenever browser paths, WebSocket requests, schemas, or fixtures diverge from the server.</p>
+<p>When a future card effect changes combat after blocker declaration &mdash; making an existing creature block, putting a card or token onto the battlefield blocking, or making an attacker become blocked without a blocker &mdash; <code>managym</code> now updates combat state and fires the four CR 509.3a&ndash;d block trigger forms with exact multiplicity and counterpart bindings, while keeping ordinary declared combat byte-identical across training, search, and Academy.</p>
 
-<p><strong>How to try it:</strong> <code>uv run --no-sync python -m pytest tests/academy/test_academy_drift_gates.py -v &amp;&amp; ./scripts/play</code></p>
+<p><strong>How to try it:</strong> <code>CARGO_BUILD_JOBS=2 cargo nextest run --manifest-path managym/Cargo.toml --test rules_tests -E 'test(cr_509_)'</code></p>
 
 <ul>
-  <li><strong>Live Play wire (<code>/ws/play</code>):</strong> <code>observation</code> and <code>game_over</code> messages send one <code>ExperienceFrame</code> inside <code>recovery.frame</code> (dropping top-level <code>data</code>, <code>frame</code>, <code>actions</code>, <code>action_space</code>, <code>stops</code>, <code>deck_names</code>, <code>asset_pack</code>, <code>log</code>, and <code>winner</code>). Accepted <code>command</code> replies send <code>update.frame</code>; duplicate and rejected commands carry <code>recovery</code>. Legacy indexed <code>{"type": "action"}</code> requests return <code>control_error</code> (<code>unsupported_message</code>).</li>
-  <li><strong>Persisted SQLite recordings (<code>attempts.trace_json</code>):</strong> Each trace stores one board observation per event, compact <code>event["decision"]</code> metadata without duplicating the projection, and top-level <code>presentation_tracks</code> per seat (dropping <code>canonical_replay</code> and per-event <code>presentation</code>). Existing pre-change SQLite rows upgrade in memory at load without rewriting on read, and rewrite once into the compact shape on the first save after resume.</li>
-  <li><strong>Replay, Watch, and forks:</strong> Advice (<code>/api/advice</code>), Study-v1 Evidence (<code>reveal</code>/<code>preview</code>, which always returned HTTP 409 in production), single-step Study Retry (<strong>Try another line</strong> and its per-decision <code>env.clone_env()</code> roots in live RAM), standalone canonical replay, and four unreferenced Trace/Watch routes (<code>GET /api/traces/{id}</code>, <code>GET /api/traces/{id}/decisions*</code>, <code>GET /api/watch/{id}/decisions/{ordinal}</code>, <code>POST /api/watch</code>) are gone. <strong>Play on from here</strong> (for your deliberate decisions in saved played games) and <strong>See its line</strong> (for saved analyses) remain. Watched games, imported games, and opponent decisions have no fork until Task <code>d760b6</code> widens <code>played_from</code>.</li>
-  <li><strong>Native Rust engine:</strong> <code>managym/src/agent/decision_surface.rs</code> drops ~2,100 lines of unused compound-offer lowering, while <code>Game::object_candidate_bindings()</code> preserves byte-identical <code>object_candidates</code> (opaque candidate addresses bound to a decision frame's fingerprint) and <code>decision_fingerprint</code> (the SHA-256 hash of revision plus projected offers). <code>managym/src/study.rs</code>, <code>managym/src/canonical_replay.rs</code>, and four exporter examples are deleted.</li>
-  <li><strong>CI drift gate:</strong> <a href="tests/academy/test_academy_drift_gates.py">test_academy_drift_gates.py</a> enforces two-way HTTP route-to-UI path matching (24 HTTP routes + <code>/ws/play</code>, empty allowlist), exact WebSocket request-type matching (11 inbound types), and schema/fixture consumer checks across Rust, Python, and TypeScript.</li>
+  <li><strong>Three post-declaration engine verbs (<a href="docs/engine.md">docs/engine.md</a>):</strong>
+    <code>Game::make_creature_block(blocker, attacker)</code>, <code>Game::create_token_blocking(key, controller, attacker)</code> (backed by <code>ZoneEntry.blocked_attacker</code> for both token and card entries), and <code>Game::make_attacker_blocked(attacker)</code>.</li>
+  <li><strong>Exact CR 509.3a&ndash;d trigger semantics:</strong>
+    <ul>
+      <li><code>Blocks { attacker: None }</code> (509.3a) fires once per creature newly becoming a blocking creature by declaration or effect &mdash; never when already blocking (CR 509.1g, including after its previous attacker leaves combat) and never when entering blocking.</li>
+      <li><code>Blocks { attacker: Some(pred) }</code> (509.3b) fires once per new matching attacker by declaration or effect &mdash; never when entering blocking.</li>
+      <li><code>BecomesBlocked { by: None }</code> (509.3c) fires once when an unblocked attacker first becomes blocked by any route (including simultaneous entries and blockerless effects) &mdash; never re-firing on an already-blocked attacker (CR 509.1h).</li>
+      <li><code>BecomesBlocked { by: Some(pred) }</code> (509.3d) fires once per new matching blocker (declaration, effect-made, or entering blocking, even on an already-blocked attacker) &mdash; never on a blockerless effect.</li>
+    </ul>
+  </li>
+  <li><strong>Board projections and damage agree:</strong> Effect-added blockers deal and receive combat damage; blockerless blocked attackers need trample to hit the defender; <code>Observation</code> (the v11 policy/Academy board view) exposes <code>PermanentData.blocked</code> and the live attacker in <code>PermanentData.blocking</code>; <code>Scene</code> (the graph-based policy projection) exposes <code>blocked</code>, <code>blocking</code>, <code>Edge::Blocks</code>, and <code>EventWord::EntersBlocking</code>; and <code>decision memory</code> (the per-decision board snapshot log) retains <code>blocking</code> even when an attacker leaves combat.</li>
 </ul>
 
-<p>Real output from the drift gate, seeded wire/storage comparisons, and live browser QA (<a href=".lf/scratch/qa.html">qa.html</a>):</p>
+<p>Real output from printed-card QA (driving Wall of Tears, Tetsuko Umezawa, Pursuer, and Dorothea, Vengeful Victim through the new verbs) and the 1,000-game declared-combat parity check (<a href=".lf/scratch/qa.page.html">qa.page.html</a>):</p>
 
-<pre><code>$ uv run --no-sync python -m pytest tests/academy/test_academy_drift_gates.py -v
-tests/academy/test_academy_drift_gates.py::test_http_routes_match_ui_callers PASSED [ 33%]
-tests/academy/test_academy_drift_gates.py::test_ws_play_request_types_have_ui_senders PASSED [ 66%]
-tests/academy/test_academy_drift_gates.py::test_protocol_schemas_and_fixtures_are_consumed PASSED [100%]
+<pre><code data-no-check>Printed-card driver (debug build, HEAD d7ca40a42a):
+  [wall/declared after block]            stack=1   board=["179 blocking=Some(178)", "178 attacking blocked"]
+  [wall/declared]                        Hill Giant zone = Hand
+  [wall/effect after block]              pending=1 board=["179 blocking=Some(178)", "178 attacking blocked"]
+  [wall/effect]                          Hill Giant zone = Hand
+  [wall/blockerless after block]         pending=0 board=["178 attacking blocked"]
+  [wall/blockerless]                     Hill Giant zone = Battlefield
+  [tetsuko/declared end of combat]       life=[20, 19]
+  [tetsuko/effect end of combat]         life=[20, 19]
+  [tetsuko/token-entering after block]   board=["181 blocking=Some(178)", "178 attacking blocked"]
+  [tetsuko/token-entering end of combat] life=[20, 20]   (CR 509.3a excludes entering blocking)
+  [dorothea/effect]                      Dorothea zone = Graveyard
+  [dorothea/second]                      make_creature_block(Dorothea, Gray Ogre) = false
 
-Seeded comparison (UR Lessons vs GW Allies, same native engine):
-  /ws/play first observation:  173,724 -&gt;  58,866 UTF-8 bytes (-66.12%)
-  152-step trace_json:      22,885,829 -&gt; 10,851,724 bytes    (-52.58%, same 228 Replay positions)
-
-Live browser QA on base-saved SQLite rows (from .lf/scratch/qa.page.html):
-  id                      status     events  bytes      canonical_replay  presentation_tracks
-  daJPHi7vzEtt1N6fOWiVSw  completed  31      3,628,206  True              False  (read-only, untouched)
-  dUtfLGIj_ojckPEhXm7REw  active     17        135,614  False             True   (was 143,523 / 11 events; upgraded on save)
-  fresh Lightning Bolt    completed  30        255,544  False             True   (compact from start)
-
-Retired surfaces verified live:
-  GET/POST /api/advice, POST /api/watch, GET /api/traces/x{,/decisions},
-  POST /api/study-attempts/x/reveal, GET /api/watch/x/decisions/0  -&gt; HTTP 404
-  /ws/play {"type": "action"}                                      -&gt; control_error unsupported_message</code></pre>
+1,000 seeded declared-combat games (HEAD vs base 7bd946a171, obs.toJSON() hashed at every decision):
+  suite                       games  decisions  with blocker  errors  digest (base = head)
+  elemental-world-v2            200     40,969         1,003       0  fbfe74f865b7cd69
+  ur-lessons-vs-gw-allies       200     43,678           778       0  ce0041ec5fe43dbd
+  Hill Giant v Wall of Tears    200     30,178         4,901       0  f735be0ff68b79af
+  Tetsuko v Llanowar Elves      200     39,624         2,279       0  69d2bfa5fb1641e8
+  Hill Giant v Dorothea         200     12,924             0       0  dc3ad0fa5c70bca8</code></pre>
 
 <h2>2. How it works</h2>
 
-<p><strong>Direct candidate bindings and frozen decision schema v8 spellings.</strong> <a href="managym/src/agent/decision_surface.rs">decision_surface.rs</a> keeps <code>DecisionOption</code> free of dead <code>source</code>/<code>help</code>/<code>choices</code> fields while serializing their frozen empty v8 spellings via a hand-written <code>Serialize</code> impl so <code>decision_fingerprint</code> stays byte-identical, and computes <code>object_candidate_bindings()</code> directly without building compound <code>ChoiceStep</code> trees:</p>
+<p><strong>One flat block-assignment event carries every route's distinctions.</strong> <a href="managym/src/flow/event.rs">event.rs</a> replaces the nested <code>Vec&lt;(PermanentId, Vec&lt;PermanentId&gt;)&gt;</code> payload on <code>GameEvent::BlocksAssigned</code> with a flat <code>Vec&lt;BlockAssignment&gt;</code> where each row records the attacker, whether that row flipped the attacker from unblocked to blocked, and an optional <code>(blocker, BlockerStatus)</code>:</p>
 
-<lf-diff path="managym/src/agent/decision_surface.rs" lines="88-118">
-  <lf-note line="110">Keeps <code>decision_fingerprint</code> (SHA-256 of revision + serialized <code>DecisionProjection</code>) byte-identical for Snapshot v1 cold replay without keeping dead struct fields.</lf-note>
+<lf-diff path="managym/src/flow/event.rs" lines="68-84">
+  <lf-note line="70">One row represents any route: declaration, effect-made block, entering blocking, or blockerless block (<code>blocker: None</code>).</lf-note>
 </lf-diff>
 
-<lf-diff path="managym/src/agent/decision_surface.rs" lines="208-268">
-  <lf-note line="210">Verified against the retired compound-offer projection across all 113,837 decisions in the first 500 <code>bench_steps</code> seeds (37,275 bindings) plus multi-defender planeswalker fixtures before deletion.</lf-note>
+<lf-diff path="managym/src/flow/event.rs" lines="249-254"></lf-diff>
+
+<p><strong>CR 509.1g lives in <code>CombatState</code>.</strong> <a href="managym/src/flow/combat.rs">combat.rs</a> adds <code>orphaned_blockers</code>, <code>mark_blocked</code>, <code>assign_blocker</code>, and <code>is_blocking</code>. When <code>remove_from_combat</code> deletes an attacker's row (e.g. phasing out), surviving blockers that are not recorded elsewhere move into <code>orphaned_blockers</code>; when a blocker itself is removed from combat, it is cleared from both stores:</p>
+
+<lf-diff path="managym/src/flow/combat.rs" lines="65-72"></lf-diff>
+
+<lf-diff path="managym/src/flow/combat.rs" lines="140-188">
+  <lf-note line="158">Single reader for CR 509.1g ("is this creature a blocking creature?"): used by <code>statics.rs</code>, <code>scene/mod.rs</code>, <code>decision_memory.rs</code>, and the 509.3a check.</lf-note>
+  <lf-note line="176">Sole writer of <code>orphaned_blockers</code>. Removing a blocker from combat strips it from both <code>orphaned_blockers</code> and <code>attacker_to_blockers</code>.</lf-note>
 </lf-diff>
 
-<p><strong><code>Command</code> drops <code>answers</code> in memory while still rejecting non-empty wire arrays.</strong> <a href="managym/src/decision.rs">decision.rs</a> parses incoming <code>answers</code> through <code>CommandFields</code>, refuses any non-empty array with <code>SemanticError::IllegalCommand</code>, serializes <code>"answers": []</code> for schema v8 compatibility, and wires <code>bind_frame_candidates()</code> straight to <code>object_candidate_bindings()</code>:</p>
+<p><strong>Post-declaration effect verbs and one shared live-attacker lookup.</strong> <a href="managym/src/flow/combat_actions.rs">combat_actions.rs</a> gates all three routes on <code>combat_after_block_declaration</code>, validates creature type and defending-player control (CR 506.3a/e) through <code>assign_effect_blocker</code>, and shares <code>Game::attacker_blocked_by</code> (skipping retained rows whose attacker is no longer <code>still_in_combat</code>) between <code>make_creature_block</code> and <code>Observation</code>:</p>
 
-<lf-diff path="managym/src/decision.rs" lines="70-119"></lf-diff>
-
-<lf-diff path="managym/src/decision.rs" lines="314-330"></lf-diff>
-
-<p><strong>One stored trace shape after load.</strong> <a href="managym/academy/attempts.py">attempts.py</a> upgrades pre-MTG-734 SQLite rows containing <code>canonical_replay</code> in memory inside <code>load_attempt</code> (tagged for removal in <code>0.4.0</code>). <a href="managym/academy/trace.py">trace.py</a> strips shared trace identity and the duplicated board from each stored decision frame, and <a href="managym/academy/recording.py">recording.py</a> reads decisions and per-seat presentation tracks directly from the trace:</p>
-
-<lf-diff path="managym/academy/attempts.py" lines="147-178">
-  <lf-note line="147">Tracked by <code>test_compatibility_removal_deadlines</code>; reading never mutates SQLite, and resuming an older game rewrites the row once in the compact shape on its first save.</lf-note>
+<lf-diff path="managym/src/flow/combat_actions.rs" lines="516-626">
+  <lf-note line="572">Refuses a second live attacker via the same helper <code>Observation</code> reads; an attacker that died or phased out does not block reassignment, while <code>is_blocking</code> still records <code>AlreadyBlocking</code>.</lf-note>
+  <lf-note line="584">Captures triggers on the current event board into <code>pending_triggers</code>; stack placement and targeting wait for pre-priority stabilization.</lf-note>
 </lf-diff>
 
-<lf-diff path="managym/academy/trace.py" lines="355-363"></lf-diff>
-
-<lf-diff path="managym/academy/recording.py" lines="437-486"></lf-diff>
-
-<p><strong>Single-frame <code>/ws/play</code> wire and checkout-only conformance hook.</strong> <a href="managym/academy/server.py">server.py</a> emits only <code>recovery</code> on observations and reconnects, <a href="academy/ui/src/lib/socket.svelte.ts">socket.svelte.ts</a> validates <code>recovery</code> on every <code>observation</code>/<code>game_over</code> and drops the legacy top-level fallback, and <a href="conformance/authority_probe.py">authority_probe.py</a> isolates <code>AuthorityTransition</code> and per-decision checkpoints to a checkout-only subclass overriding <code>GameSession._observe_step</code>:</p>
-
-<lf-diff path="managym/academy/server.py" lines="2539-2556"></lf-diff>
-
-<lf-diff path="academy/ui/src/lib/socket.svelte.ts" lines="155-169"></lf-diff>
-
-<lf-diff path="academy/ui/src/lib/socket.svelte.ts" lines="566-598"></lf-diff>
-
-<p><strong>CI drift gate and ship-review inline fixes.</strong> <a href="tests/academy/test_academy_drift_gates.py">test_academy_drift_gates.py</a> checks HTTP routes, WebSocket request discriminators, and <code>protocol/</code> files without booting a server. Commit <code>95c206753f</code> fixed the last stale <code>update["frame"]</code> read in <a href="tests/semantic/test_elemental_world.py">test_elemental_world.py</a> and Replay's <code>"Finished &middot; You win"</code> wording in <a href="academy/ui/src/routes/replay/+page.svelte">replay/+page.svelte</a>:</p>
-
-<lf-diff path="tests/academy/test_academy_drift_gates.py" lines="88-140">
-  <lf-note line="116">Zero allowlist today: every server route has a non-test UI caller and every UI <code>/api/</code> or <code>/ws/</code> path literal matches a server route.</lf-note>
+<lf-diff path="managym/src/flow/combat_actions.rs" lines="708-719">
+  <lf-note line="709">Pass 4 (<code>04f0822768</code>) unified the verb precondition and <code>PermanentData.blocking</code> on this one lookup.</lf-note>
 </lf-diff>
 
-<lf-diff path="academy/ui/src/routes/replay/+page.svelte" lines="273-278"></lf-diff>
+<lf-file path="managym/src/flow/combat_actions.rs" lines="701-707"></lf-file>
 
-<lf-diff path="tests/semantic/test_elemental_world.py" lines="252-258"></lf-diff>
+<p><strong>Declaration and simultaneous battlefield entry emit the same payload.</strong> <a href="managym/src/flow/tick.rs">tick.rs</a> emits declared pairs in combat order with <code>became_blocked: index == 0</code> and <code>BlockerStatus::NewlyBlocking</code>. <a href="managym/src/flow/proposed_event.rs">proposed_event.rs</a> attaches an exact <code>ObjectId</code> (one zone appearance, CR 400.7) in <code>ZoneEntry.blocked_attacker</code>, pairs each committed battlefield arrival with its requested attacker, and validates the whole batch after <code>refresh_control()</code> so simultaneous departures behave identically regardless of proposal order:</p>
+
+<lf-diff path="managym/src/flow/tick.rs" lines="558-592">
+  <lf-note line="570">Flattening removes one inner <code>Vec</code> allocation per blocked attacker on every completed declaration.</lf-note>
+</lf-diff>
+
+<lf-diff path="managym/src/flow/proposed_event.rs" lines="108-114"></lf-diff>
+
+<lf-diff path="managym/src/flow/proposed_event.rs" lines="1722-1731"></lf-diff>
+
+<lf-diff path="managym/src/flow/proposed_event.rs" lines="1844-1850">
+  <lf-note line="1847">Runs after <code>refresh_control()</code> and before batch trigger matching, so control-changing Auras and simultaneous attacker departures are already settled.</lf-note>
+</lf-diff>
+
+<p><strong>Trigger matching, Observation, and state hashing.</strong> <a href="managym/src/flow/triggers.rs">triggers.rs</a> dispatches all four CR 509.3 forms from <code>BlockAssignment</code> without a per-trigger dedup set. <a href="managym/src/agent/observation.rs">observation.rs</a> projects <code>PermanentData.blocking</code> through <code>attacker_blocked_by</code>, and <a href="managym/src/state/hash.rs">hash.rs</a> folds non-empty <code>orphaned_blockers</code> into <code>CanonicalCombat</code> while preserving v42 bytes whenever it is empty:</p>
+
+<lf-diff path="managym/src/flow/triggers.rs" lines="1775-1818">
+  <lf-note line="1783">CR 509.3a/b ignore <code>EnteredBlocking</code>; CR 509.3a additionally requires <code>NewlyBlocking</code>.</lf-note>
+  <lf-note line="1807">CR 509.3c checks <code>became_blocked</code> (works with <code>blocker: None</code>); CR 509.3d checks <code>Some((blocker, _))</code> regardless of <code>became_blocked</code>.</lf-note>
+</lf-diff>
+
+<lf-diff path="managym/src/agent/observation.rs" lines="1894-1901"></lf-diff>
+
+<lf-diff path="managym/src/state/hash.rs" lines="180-184"></lf-diff>
 
 <h2>3. Key data structures and APIs</h2>
 
 <ul>
-  <li><strong>Live <code>/ws/play</code> requests (<a href="managym/academy/play_protocol.py">play_protocol.py</a>, <code>PlayRequest</code>):</strong> 11 discriminated message types &mdash; <code>resume</code>, <code>new_game</code>, <code>rematch</code>, <code>swap_sides</code>, <code>command</code>, <code>decision_group_command</code>, <code>pass_turn</code>, <code>retry_mirror</code>, <code>set_stops</code>, <code>show_analysis</code>, <code>set_open_hands</code>. <code>ActionMessage</code> is removed.</li>
-  <li><strong>Live <code>/ws/play</code> replies (<a href="managym/academy/server.py">server.py</a>, <a href="academy/ui/src/lib/types.ts">types.ts</a>):</strong>
+  <li><strong><code>BlockAssignment</code> &amp; <code>BlockerStatus</code> (<a href="managym/src/flow/event.rs">event.rs</a>):</strong>
+    <code>pub struct BlockAssignment { pub attacker: PermanentId, pub became_blocked: bool, pub blocker: Option&lt;(PermanentId, BlockerStatus)&gt; }</code>
+    with <code>BlockerStatus::{NewlyBlocking, AlreadyBlocking, EnteredBlocking}</code>. Carried by <code>GameEvent::BlocksAssigned(Vec&lt;BlockAssignment&gt;)</code> (trigger-only; <code>BlockersDeclared</code> remains declaration-only for presentation/public facts).</li>
+  <li><strong><code>CombatState</code> (<a href="managym/src/flow/combat.rs">combat.rs</a>):</strong>
+    Adds <code>pub orphaned_blockers: Vec&lt;PermanentId&gt;</code> (<code>#[serde(skip_serializing_if = "Vec::is_empty")]</code>), <code>pub fn is_blocking(&amp;self, blocker: PermanentId) -&gt; bool</code>, and crate-internal <code>mark_blocked</code> / <code>assign_blocker</code>. <code>PermanentId</code> is the battlefield slot index; <code>ObjectId</code> is one appearance in one zone (invalidated by any zone move, CR 400.7).</li>
+  <li><strong><code>Game</code> effect producers &amp; lookup (<a href="managym/src/flow/combat_actions.rs">combat_actions.rs</a>, <a href="managym/src/flow/zones.rs">zones.rs</a>):</strong>
     <ul>
-      <li><code>observation</code> / <code>game_over</code>: <code>{ type, recovery: RecoveryEnvelope, work, mirror, game, opponent, opponent_label, setup, decision_group, open_hand, mirror_retry, analysis?, auto_passed?, boards? }</code>. The board and offers live solely in <code>recovery.frame</code>.</li>
-      <li><code>command_outcome</code>: <code>status: "accepted"</code> carries <code>update.frame</code>; <code>status: "duplicate" | "rejected"</code> carries <code>recovery</code>.</li>
+      <li><code>pub fn make_creature_block(&amp;mut self, blocker: PermanentId, attacker: PermanentId) -&gt; bool</code></li>
+      <li><code>pub fn make_attacker_blocked(&amp;mut self, attacker: PermanentId) -&gt; bool</code></li>
+      <li><code>pub fn create_token_blocking(&amp;mut self, key: &amp;str, controller: PlayerId, attacker: PermanentId) -&gt; Option&lt;PermanentId&gt;</code></li>
+      <li><code>pub(crate) fn attacker_blocked_by(&amp;self, blocker: PermanentId) -&gt; Option&lt;PermanentId&gt;</code></li>
     </ul>
   </li>
-  <li><strong>SQLite <code>attempts.trace_json</code> (<a href="managym/academy/trace.py">trace.py</a>, <a href="managym/academy/recording.py">recording.py</a>):</strong>
-    <ul>
-      <li>Top-level: <code>config</code>, <code>events</code>, <code>final_observation</code>, <code>frame_identity</code> (<code>match_id</code>, <code>content_hash</code>, <code>asset_manifest_hash</code>), <code>presentation_tracks: {"0": [...], "1": [...]}</code>, <code>mana_floats</code>, <code>mana_payment</code>, <code>timestamp</code>, <code>end_reason</code>, <code>winner</code>. No <code>canonical_replay</code>.</li>
-      <li>Per event: <code>observation</code> (acting viewer only), <code>revision</code>, <code>decision?: { source, presentation_cursor, command, frame, native_command? }</code> (where <code>frame</code> omits <code>projection</code>, <code>revision</code>, and trace-shared identity fields), <code>opponent_hand?</code> (Watch only). No per-event <code>presentation</code>.</li>
-      <li>Replay position keys: <code>choice:{event_index}</code>, <code>after:{event_index}</code>, <code>latest</code> (plus read-only <code>legacy-choice:{i}</code> for pre-SQLite JSON files).</li>
-      <li><code>RecordedDecision</code> (<a href="academy/ui/src/lib/recording.ts">recording.ts</a>): <code>{ viewer, revision, offer_id, frame }</code>.</li>
-    </ul>
-  </li>
-  <li><strong>Protocol &amp; public API surfaces (unchanged on <code>0.3.x</code>):</strong> <a href="protocol/experience-v1.schema.json">experience-v1.schema.json</a> and <a href="protocol/fixtures/bolt-target.json">bolt-target.json</a> are the sole live schema and fixture. Unused compound-choice definitions in <a href="managym/src/experience.rs">experience.rs</a>, <a href="managym/experience.py">experience.py</a>, and <a href="academy/ui/src/lib/types.ts">types.ts</a> are tagged <code>compatibility: remove in 0.4.0 (experience-v1 compound choice fields)</code>. <code>managym/__init__.pyi</code>, <code>tests/public_api.json</code>, <code>SEMANTIC_DECISION_VERSION = 8</code>, <code>etude.*</code> browser storage keys, <code>X-Etude-Next-Cursor</code>, and the <code>managym.academy.bots</code> entry point (<code>verify_arena</code>) are preserved.</li>
-  <li><strong>Checkout-only conformance seam (<a href="conformance/authority_probe.py">authority_probe.py</a>):</strong> <code>ConformanceGameSession(GameSession)</code> overrides <code>_observe_step(env_before, context)</code> to capture <code>AuthorityTransition</code> records and per-decision <code>checkpoints</code> for frozen parity receipts without keeping clones or transition types in production <code>server.py</code>.</li>
+  <li><strong><code>ZoneEntry.blocked_attacker</code> (<a href="managym/src/flow/proposed_event.rs">proposed_event.rs</a>):</strong>
+    <code>pub blocked_attacker: Option&lt;ObjectId&gt;</code> (serialized with exact appearance identity, skipped when <code>None</code>). Also projected into <code>effect_execution.rs</code> (<code>"enters blocking"</code>) and Scene replacement context (<code>EventWord::EntersBlocking</code> + <code>EdgeKind::Blocks</code>).</li>
+  <li><strong><code>CanonicalCombat</code> (<a href="managym/src/state/hash.rs">hash.rs</a>):</strong>
+    Adds <code>#[serde(skip_serializing_if = "Vec::is_empty")] orphaned_blockers: Vec&lt;PermanentId&gt;</code> under existing <code>MATCH_STATE_HASH_VERSION = 42</code> (the canonical state-hash schema version).</li>
+  <li><strong>Public Python / protocol / Academy surfaces:</strong> Unchanged (<code>managym/__init__.pyi</code>, <code>tests/public_api.json</code>, <code>protocol/*.schema.json</code>, and <code>academy/ui</code> untouched).</li>
 </ul>
 
 <h2>4. Trade-offs and invariants going forward</h2>
 
 <ul>
-  <li><strong>Engine performance impact (<code>Engine Budget</code>):</strong> Measured by CI <a href="https://github.com/loopflowstudio/manabot/actions/runs/47495899172">run 47495899172</a> on candidate <code>b454d9f480</code> against reference <code data-no-check>142f2748d</code> (GitHub-hosted <code>ubuntu-24.04</code>, Intel Xeon 6975P-C 4 vCPU, release, 10% tolerance) &mdash; <strong>PASS</strong>, zero digest or trajectory changes:
+  <li><strong>Engine performance impact (<code>Engine Budget</code>):</strong> Measured by paired CI <a href="https://github.com/loopflowstudio/manabot/actions/runs/47499510211">run 47499510211</a> (job 145610182162) on candidate <code>076ce28c45</code> against reference <code>142f2748d</code> (GitHub-hosted <code>ubuntu-24.04</code>, Intel Xeon Platinum 8573C 4 vCPU, release, ABBA order, 10% tolerance) &mdash; <strong>PASS</strong>, all 4 digests identical (zero trajectory shifts):
     <table>
-      <thead><tr><th>Metric</th><th>Reference (<code data-no-check>142f2748d</code>)</th><th>Candidate (<code>b454d9f480</code>)</th><th>Delta</th><th>Result</th></tr></thead>
+      <thead><tr><th>Metric</th><th>Reference (<code>142f2748d</code>)</th><th>Candidate (<code>076ce28c45</code>)</th><th>Delta</th><th>Result</th></tr></thead>
       <tbody>
-        <tr><td><code>bench_steps</code> throughput (512 games, 115,897 steps)</td><td>29,986.8 steps/s</td><td>29,608.0 steps/s</td><td>&minus;1.26%</td><td>ok (digest <code>3012881727928954212</code> identical)</td></tr>
-        <tr><td><code>bench_search</code> total (seeds 1&ndash;3)</td><td>72.589 s</td><td>73.396 s</td><td>+1.11%</td><td>ok (all 3 seed digests identical)</td></tr>
-        <tr><td><code>bench_search</code> worst reply</td><td>1.711 s</td><td>1.735 s</td><td>+1.40%</td><td>ok (seed 1: <code>16887867001761502607</code>)</td></tr>
+        <tr><td><code>bench_steps</code> throughput (512 games, 115,897 steps)</td><td>27,006.5 steps/s</td><td>26,184.2 steps/s</td><td>&minus;3.04%</td><td>ok (digest <code data-no-check>3012881727928954212</code> identical)</td></tr>
+        <tr><td><code>bench_search</code> total (seeds 1&ndash;3)</td><td>80.996 s</td><td>83.186 s</td><td>+2.70%</td><td>ok (all 3 seed digests identical)</td></tr>
+        <tr><td><code>bench_search</code> worst reply (seed 1)</td><td>1.914 s</td><td>1.960 s</td><td>+2.41%</td><td>ok (digest <code data-no-check>16887867001761502607</code> identical)</td></tr>
       </tbody>
     </table>
-    <em>Hot-path and allocation check:</em> Zero files in engine rules execution, game state, card effects, or search loops changed (<code>managym/src/</code> changes are restricted to deleting unused compound-offer lowering in <code>decision_surface.rs</code>, updating <code>decision.rs</code>, adding <code>0.4.0</code> tags in <code>experience.rs</code>, tightening private visibility in <code>flow/decision_group/combat.rs</code>, and dropping <code>study.rs</code>/<code>canonical_replay.rs</code>). The ~1.1&ndash;1.4% deltas on bit-identical trajectories are ordinary runner variance. Commit <code>95c206753f</code> touches only a Svelte template and a Python test, so engine performance is unchanged from <code>b454d9f480</code>.
-  </li>
-  <li><strong>Security and privacy surface:</strong> No auth, credentials, telemetry, or deployment paths changed. Viewer-safe redaction is preserved: <code>TraceEvent.observation</code> stores only the acting viewer's view (<code>decision_surface_view</code>), closed opponent decklists and unseen hands never enter <code>ExperienceFrame</code> or <code>TraceEvent</code>, and Watch's <code>opponent_hand</code> is served only through <code>Recording.read(..., reveal=True)</code> on Watch or completed Play games. <code>lf security-review</code> is not needed.</li>
-  <li><strong>Settled defaults taken headless (reversible before merge):</strong>
+    <p><em>Per-seed &amp; hot-path diagnosis (from artifact <code>engine-budget</code>):</em> Every seed shifted uniformly with identical trajectories &mdash; seed 1: 35.303 &rarr; 36.231 s (+2.63%, worst 1.914 &rarr; 1.960 s), seed 2: 21.128 &rarr; 21.729 s (+2.84%, worst 1.148 &rarr; 1.167 s), seed 3: 24.564 &rarr; 25.226 s (+2.69%, worst 1.338 &rarr; 1.370 s); paired rounds were consistent (reference <code>bench_search</code> 80.757 s / 81.359 s vs candidate 83.175 s / 83.262 s). Two factors explain this ~2.7&ndash;3.0% gap without any MTG-652 regression:</p>
     <ul>
-      <li><em>Retire single-step Study Retry (<strong>Try another line</strong>) now and widen <strong>Play on from here</strong> in Task <code>d760b6</code>.</em> Practical effect: deletes ~1,100 source lines, removes per-decision <code>env.clone_env()</code> RAM growth in live Play/Watch/resume, and collapses Replay onto one model (<code>Recording</code> + <code>RecordWalker</code>, the deterministic native replay stepper). Cost: watched games, imported games, and opponent decisions have no fork until <code>d760b6</code> lands (narrowing Academy Wave measure 4 for one release).</li>
-      <li><em>Retire unreferenced <code>POST /api/watch</code> alongside the three legacy Trace/Watch read routes.</em> Practical effect: lets the CI route drift gate start with an empty allowlist (UI uses <code>POST /api/watch/setups/{handle}</code>).</li>
-      <li><em>Keep <code>ChoiceStep</code>/<code>CandidateSource</code>/<code>ChoiceAnswer</code> additive in <code>experience-v1.schema.json</code> until <code>0.4.0</code> (tagged) while leaving decision schema v8's empty <code>source</code>/<code>help</code>/<code>choices</code>/<code>answers</code> untagged.</em> Practical effect: keeps <code>0.3.x</code> patch-clean and avoids forcing a <code>decision_fingerprint</code> / Snapshot v1 break at <code>0.4.0</code> unless <code>SEMANTIC_DECISION_VERSION</code> deliberately moves.</li>
-      <li><em>Update <a href=".lf/wave/academy/GOAL.md">GOAL.md</a> "Start from" wording</em> to name <strong>Play on from here</strong>, <strong>See its line</strong>, and saved analyses instead of Study forks and fixture advice (measure 4's heading "Try another line" waits for <code>d760b6</code>).</li>
-      <li><em>Keep legacy Elemental and Allies-Lessons curated packs</em> (actively used by <code>DeckSelector.svelte</code> and release validation; deferred to <code>MTG-388</code>) and keep frozen historical conformance receipts untouched while retiring the un-run <code>conformance/public_commitment_parity.py</code> verifier.</li>
+      <li><strong>Cumulative <code>main</code> drift since baseline <code>142f2748d</code>:</strong> Four engine commits landed on <code>main</code> between <code>142f2748d</code> and this branch's base <code>60c5947856</code> (including HOB 3 event-history/payment provenance in <code>467329fd19</code> and PR #772 in <code>60c5947856</code>, which already measured &minus;1.26% steps / +1.11% search vs <code>142f2748d</code>).</li>
+      <li><strong>Hot-path and allocation check on MTG-652's diff:</strong> <code>CombatState</code> is boxed behind <code>Option&lt;Box&lt;CombatState&gt;&gt;</code>, so <code>orphaned_blockers: Vec&lt;PermanentId&gt;</code> adds 0 bytes to <code>GameState</code> (all inline <code>size_of</code> ceilings in <code>game.rs</code> hold) and 0 heap allocations in ordinary games. <code>GameEvent::BlocksAssigned</code> moved from nested <code>Vec&lt;(PermanentId, Vec&lt;PermanentId&gt;)&gt;</code> to one flat <code>Vec&lt;BlockAssignment&gt;</code> (fewer allocations per declaration). <code>Scene</code> projection in <code>scene/mod.rs</code> dropped its temporary <code>HashSet&lt;PermanentId&gt;</code> of blockers. <code>Observation</code> now delegates to <code>attacker_blocked_by</code> (an empty <code>BTreeMap::iter()</code> check when no blockers exist, plus <code>still_in_combat</code> only when a creature actually blocks). <code>ZoneEntry.blocked_attacker</code> is transient inside <code>ProposedEvent</code> batches.</li>
+    </ul>
+  </li>
+  <li><strong>Security and privacy surface:</strong> No auth, credentials, secrets, telemetry, untrusted wire input, or deployment paths changed; viewer privacy and closed-decklist projections are untouched. <code>lf security-review</code> is not needed.</li>
+  <li><strong>Settled defaults taken headless (reversible before merge &mdash; see Section 6):</strong>
+    <ul>
+      <li><em>Single live attacker per blocker (Q1 &rarr; 1a):</em> <code>make_creature_block</code> returns <code>false</code> if the creature already blocks a different live attacker. Practical effect: keeps CR 510.1d damage assignment and <code>PermanentData.blocking: Option&lt;i32&gt;</code> sound without inventing a multi-block damage-split decision before any card requires it.</li>
+      <li><em>Keep <code>MATCH_STATE_HASH_VERSION = 42</code> with skip-if-empty <code>orphaned_blockers</code> (Q2 &rarr; 2a):</em> Practical effect: zero churn across all 14 frozen conformance traces and all 4 Engine Budget digests, while orphaned-blocker states hash distinctly. Cost: cannot be quietly reversed once replays record against version 42 under the new bytes.</li>
+      <li><em>Post-declaration effect routes only (Q3 &rarr; 3a):</em> All three routes are no-ops until <code>DeclareBlockers</code> finishes its turn-based action (CR 509.1h). Practical effect: omits pre-declaration tracking fields and keeps every training/Academy blocker offer unchanged; no catalog card adds a block earlier.</li>
+      <li><em>Engine verbs without speculative <code>Effect</code> variants or authored cards:</em> Matches <code>create_token_attacking</code> (CR 508.4); the first card authoring these routes will wire its <code>Effect</code> directly to these verbs.</li>
     </ul>
   </li>
   <li><strong>Invariants that must hold going forward:</strong>
     <ul>
-      <li>Every live Academy HTTP route and <code>/ws/play</code> request type has a matching non-test caller in <code>academy/ui/src/</code> (enforced by <code>test_academy_drift_gates.py</code> with zero allowlist).</li>
-      <li>Every <code>protocol/*.schema.json</code> has a non-test production consumer and every <code>protocol/fixtures/*.json</code> has Rust, Python, and TypeScript conformance tests.</li>
-      <li><code>DecisionOption</code> and <code>Command</code> keep their frozen schema v8 JSON keys and <code>Game::object_candidate_bindings()</code> numbering until <code>SEMANTIC_DECISION_VERSION</code> moves.</li>
-      <li><code>skip_trivial</code> (native single-legal-action skipping) remains on across Play, Watch, Replay, and benchmarks; resuming a saved game creates zero Python engine clones.</li>
+      <li>Every CR 509.1g "is this creature blocking?" check reads <code>CombatState::is_blocking</code> (never scanning <code>attacker_to_blockers</code> alone); only <code>CombatState::remove_from_combat</code> writes <code>orphaned_blockers</code>.</li>
+      <li>Every "which live attacker does this creature block?" check calls <code>Game::attacker_blocked_by</code>, keeping the verb precondition and <code>PermanentData.blocking</code> in lockstep.</li>
+      <li><code>ZoneEntry.blocked_attacker</code> carries an exact <code>ObjectId</code> (CR 400.7) and is validated after <code>refresh_control()</code> on the completed simultaneous batch.</li>
+      <li>Effect verbs capture triggers into <code>pending_triggers</code> on the current event board (preserving characteristics and controllers at mutation time), while stack placement and target selection wait for pre-priority stabilization.</li>
     </ul>
   </li>
 </ul>
 
 <h2>5. Findings</h2>
 
-<p>Everything left outside PR #772 after headless ship-review fixed the two small items inline in <code>95c206753f</code> (<code>test_elemental_world.py</code> <code>recovery.frame</code> read and Replay's <code>"Finished &middot; You win"</code> status). Three follow-up Tasks were filed in the <code>academy</code> Wave (saved locally; Linear sync pending via <code>lf task sync &lt;id&gt;</code> because headless <code>mini-heart</code> has no Linear credential).</p>
+<p>All deferred findings from <a href=".lf/scratch/plan.md">plan.md</a> and <a href=".lf/scratch/concept-review.page.html">concept review 4</a>. None clear the bar to file a speculative Task ahead of a card needing them; each is recommended <strong>Drop</strong> here, with a one-click filing action on multi-block in case you want it queued in the <code>engine</code> Wave now.</p>
 
-<lf-component name="decision" id="f1" title="1. Watched/imported games and opponent decisions have no fork until played_from widens" recommendation="File Task">
-  <p><strong>Filed in <code>academy</code> Wave as Task <code>d760b6</code></strong> (<em>Play on from any recorded decision: watched and imported games, either seat</em>) and named in PR #772's description. Widens <code>played_from</code> to <code>{trace_id, event, seat}</code>, replays both seats from the record, adds a seat and opponent picker at fork setup, enables <strong>Play on from here</strong> at every <code>choice:{i}</code> position, and aligns <code>GOAL.md</code> measure 4's heading.</p>
+<lf-component name="decision" id="f1" title="1. Multi-block: a creature blocking multiple live attackers simultaneously (CR 702.19b / effect)" recommendation="Drop">
+  <p><code>make_creature_block</code> currently refuses a second live attacker because declaration, CR 510.1d damage assignment, and <code>PermanentData.blocking: Option&lt;i32&gt;</code> all assume at most one live attacker per blocker. Supporting multi-block cleanly requires all three together (a defending-player damage-split decision, a wider Observation field, and declaration support). No catalog card needs it yet; drop here and file when the first multi-block card is scheduled, or queue it now:</p>
+  <p><button data-lf='{"kind":"task.create","title":"Support multi-blockers across declaration, effect blocks, CR 510.1d damage split, and Observation"}'>File engine multi-block Task</button></p>
 </lf-component>
 
-<lf-component name="decision" id="f2" title="2. Pre-SQLite JSON trace reading is untagged, and recovery names ordinary observations" recommendation="File Task">
-  <p><strong>Filed in <code>academy</code> Wave as Task <code>671270</code></strong> (<em>Tag pre-SQLite JSON trace reading for 0.4.0 and track 0.4.0 Academy wire cleanup</em>). Groups Concept review Finding 3 (tagging <code>load_legacy_trace</code>, <code>*.json</code> listing in <code>trace.py</code>, <code>legacy-choice:{i}</code>, and per-event <code>presentation</code> fallback in <code>recording.py</code> for <code>0.4.0</code> beside <code>_upgrade_trace</code>) with Note 1 (deciding at <code>0.4.0</code> whether to rename <code>recovery</code> on ordinary <code>observation</code>/<code>game_over</code> replies alongside the compound-choice schema removal).</p>
+<lf-component name="decision" id="f2" title="2. Pre-declaration effect-added blocks" recommendation="Drop">
+  <p>Before <code>DeclareBlockers</code> completes its turn-based action, <code>make_creature_block</code>, <code>make_attacker_blocked</code>, and <code>ZoneEntry.blocked_attacker</code> do nothing. CR 509.1h defines blocked/unblocked status at blocker declaration, no catalog card blocks earlier, and tracking pre-declaration blocks would widen <code>CombatState</code> and alter declaration offers. Drop unless a future card requires it (see Q3).</p>
 </lf-component>
 
-<lf-component name="decision" id="f3" title="3. Open-decklist observations dump the ~55 KB full catalog into definition_names" recommendation="File Task">
-  <p><strong>Filed in <code>academy</code> Wave as Task <code>fe8e76</code></strong> (<em>Narrow open-decklist observation definition_names to cards in the match</em>). Surfaced in QA: whenever <code>observation.opponent.main_counts</code> is present (open-decklist Play, Watch, and <strong>Play on from here</strong> forks), <a href="managym/experience_projection.py">experience_projection.py</a> lines 592&ndash;597 copy <code>names.keys()</code> (the entire catalog manifest, ~55 KB) into every observation, inflating a 9-event fork to 584 KB (pre-existing on <code>main</code> at 1.18 MB). Narrowing to both decks' definitions plus visible objects is patch-compatible and cuts open-decklist trace and wire sizes substantially.</p>
+<lf-component name="decision" id="f3" title="3. Effect-made blocks emit no public fact / BlockersDeclared, and Academy has no blockerless narration" recommendation="Drop">
+  <p><code>BlockersDeclared</code> and public blocker facts record the declaration only; effect-added and blockerless blocks still appear to both seats via <code>PermanentData.blocked</code> / <code>blocking</code>, Scene flags and <code>Edge::Blocks</code>, and decision memory. Nothing disappears from a viewer's board. Academy <code>Kind::Blocked</code> narration of blockerless effects was explicitly excluded from this Task.</p>
 </lf-component>
 
-<lf-component name="decision" id="f4" title="4. Decision schema v8 frozen keys and compound-tree object_candidates numbering" recommendation="Drop">
-  <p><code>DecisionOption</code> still serializes empty <code>source</code>/<code>help</code>/<code>choices</code>, <code>Command</code> still serializes empty <code>answers</code>, and <code>object_candidate_bindings()</code> preserves compound-tree numbering so <code>decision_fingerprint</code> and Snapshot v1 cold replay stay intact on <code>SEMANTIC_DECISION_VERSION = 8</code>. Left untagged until <code>SEMANTIC_DECISION_VERSION</code> next moves; file an <code>engine</code> Wave Task now only if you want it queued ahead of a v9 bump.</p>
-  <p><button data-lf='{"kind":"task.create","title":"Drop frozen decision schema v8 fields and compound candidate numbering on SEMANTIC_DECISION_VERSION v9"}'>File engine v9 Task</button></p>
-</lf-component>
-
-<lf-component name="decision" id="f5" title="5. Route drift gate matches paths without HTTP methods, and old ed2. bookmarks open latest" recommendation="Drop">
-  <p>Dropped per concept review and plan: matching HTTP methods out of every browser <code>fetch</code> helper costs more parser than the two GET+POST sibling paths (<code>/api/watch/setups/{handle}</code>, <code>/api/traces/{trace_id}/analyses</code>) are worth, and old <code>ed2.</code> Replay links degrade cleanly to the recording's latest position without crashing.</p>
+<lf-component name="decision" id="f4" title="4. First-strike orphan, mid-declaration interchangeable closure, inline process_game_events, and Forge-only precedent" recommendation="Drop">
+  <p>Four minor review notes grouped together: (a) <code>first_strikers</code> reads <code>attacker_to_blockers</code> directly and skips an orphaned first-strike blocker (an orphan deals no damage anyway; only whether an empty first-strike step occurs differs); (b) <code>interchangeable.rs</code> keeps a pre-existing mid-declaration <code>is_blocked</code> closure where a row can precede the mark; (c) <code>make_creature_block</code> and <code>make_attacker_blocked</code> call <code>process_game_events()</code> inline &mdash; whether a multi-step card effect wants a later boundary can only be judged with that card; (d) precedent checked Forge only (XMage/Phase unread), and managym's stricter 509.3a / single-attacker checks follow the CR text. All drop cleanly.</p>
 </lf-component>
 
 <h2>6. Questions</h2>
 
-<p>All four choices were settled headless to advance PR #772 to delivery; each remains yours to confirm or reverse before merge (reply e.g. <code>1a 2a 3a 4a</code>).</p>
+<p>These three choices were taken headless to advance PR #773 to delivery; each remains yours to confirm or reverse before merge (reply e.g. <code>1a 2a 3a</code>).</p>
 
-<div data-choice="q1" data-label="1. Fork gap on watched/imported games and opponent decisions">
-  <p><strong>1.</strong> Ship the retirement of single-step Study Retry now with the gap stated in PR #772 and tracked in Task <code>d760b6</code>?</p>
-  <button data-value="1a">1a &mdash; Ship now with Task <code>d760b6</code> filed (headless default; keeps ~1,100 lines and per-decision clones deleted)</button>
-  <button data-value="1b">1b &mdash; Hold PR #772 until <code>d760b6</code> widens <strong>Play on from here</strong> to watched/imported games and opponent decisions</button>
+<div data-choice="q1" data-label="1. A blocking creature made to block a second live attacker">
+  <p><strong>1.</strong> <code>make_creature_block</code> returns <code>false</code> when the creature already blocks a different attacker still in combat (matching CR 510.1d single-attacker damage and <code>PermanentData.blocking: Option&lt;i32&gt;</code>). Keep it?</p>
+  <button data-value="1a">1a &mdash; Keep: leave multi-block as one later outcome with CR 510.1d damage split, wider Observation field, and declaration (headless default)</button>
+  <button data-value="1b">1b &mdash; Allow a second live attacker now and build the CR 510.1d damage split and Observation change in this Task</button>
 </div>
 
-<div data-choice="q2" data-label="2. Pre-SQLite JSON trace reading (Task 671270)">
-  <p><strong>2.</strong> How should pre-SQLite JSON trace reading (<code>load_legacy_trace</code>, <code>legacy-choice:{i}</code>) be handled?</p>
-  <button data-value="2a">2a &mdash; Keep read-only here and tag/retire for <code>0.4.0</code> in Task <code>671270</code> beside <code>_upgrade_trace</code> (headless default)</button>
-  <button data-value="2b">2b &mdash; Delete pre-SQLite JSON trace reading now</button>
-  <button data-value="2c">2c &mdash; Keep pre-SQLite JSON trace reading indefinitely and close that part of <code>671270</code></button>
+<div data-choice="q2" data-label="2. Match-state hash version 42 with skip-if-empty orphaned_blockers">
+  <p><strong>2.</strong> States where an attacker with blockers is removed from combat (e.g. phased out) now include <code>orphaned_blockers</code> in <code>CanonicalCombat</code> under <code>MATCH_STATE_HASH_VERSION = 42</code>. Ordinary games are byte-identical (all 14 frozen traces and all 4 Engine Budget digests match), but this cannot be quietly undone once replays record against v42. Keep 42?</p>
+  <button data-value="2a">2a &mdash; Keep <code>MATCH_STATE_HASH_VERSION = 42</code> (headless default)</button>
+  <button data-value="2b">2b &mdash; Bump <code>MATCH_STATE_HASH_VERSION</code> to 43 in this PR</button>
 </div>
 
-<div data-choice="q3" data-label="3. Naming of recovery on ordinary /ws/play observations at 0.4.0">
-  <p><strong>3.</strong> At <code>0.4.0</code> (when <code>experience-v1</code> drops the tagged compound-choice types), rename <code>recovery</code> on ordinary <code>observation</code>/<code>game_over</code> replies?</p>
-  <button data-value="3a">3a &mdash; Rename at <code>0.4.0</code> as part of Task <code>671270</code> (headless default)</button>
-  <button data-value="3b">3b &mdash; Keep the released <code>recovery</code> field name permanently</button>
-</div>
-
-<div data-choice="q4" data-label="4. Decision schema v8 frozen empty keys and GOAL.md wording">
-  <p><strong>4.</strong> Keep decision schema v8's empty <code>source</code>/<code>help</code>/<code>choices</code>/<code>answers</code> untagged until <code>SEMANTIC_DECISION_VERSION</code> next moves, and keep <a href=".lf/wave/academy/GOAL.md">GOAL.md</a>'s updated "Start from" wording?</p>
-  <button data-value="4a">4a &mdash; Keep both as shipped (headless default; no forced fingerprint/snapshot break at <code>0.4.0</code>)</button>
-  <button data-value="4b">4b &mdash; Tag the frozen v8 keys for <code>0.4.0</code> (cost: forces <code>decision_fingerprint</code> and Snapshot v1 bump at <code>0.4.0</code>) or revert the <code>GOAL.md</code> edit</button>
+<div data-choice="q3" data-label="3. Effect routes before blocker declaration completes">
+  <p><strong>3.</strong> The three effect routes do nothing until <code>DeclareBlockers</code> completes its turn-based action (CR 509.1h; no catalog card adds a block earlier). Keep it?</p>
+  <button data-value="3a">3a &mdash; Keep post-declaration scope (headless default)</button>
+  <button data-value="3b">3b &mdash; Add pre-declaration block tracking and declaration-offer exclusion now</button>
 </div>

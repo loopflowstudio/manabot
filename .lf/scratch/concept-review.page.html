@@ -1,185 +1,160 @@
-<h1>MTG-734 concept review (built, four passes): the concepts line up; the fork is the one place they do not</h1>
+<h1>MTG-652 concept review 4 (built, verified): the concepts line up; nothing left to change</h1>
 
-<p><strong>Area taken.</strong> Everything a researcher and Academy's server say to each other about a game: the live
-<code>/ws/play</code> wire, the saved game in SQLite, a recorded decision, the fork from it, the engine's decision
-frame underneath, and the CI gate that keeps the browser and the server on the same surface. Reviewed as it stands at
-<code>4ce8741ecf</code> against <code>df32d944ee</code>, as someone meeting it for the first time. The use it serves is
-one person on one laptop who trained a checkpoint and wants to play it, watch it, step through its decisions and try
-another line (<code>.lf/wave/academy/GOAL.md</code>), plus the contributor who changes that wire.</p>
+<p><strong>Area taken.</strong> How <code>managym</code> knows that a creature is blocking, that an attacker is
+blocked, and who hears about it, with the whole branch in it against <code>main</code>:
+<code>CombatState</code>, the <code>BlocksAssigned</code> trigger event, <code>ZoneEntry.blocked_attacker</code>,
+the three <code>Game</code> verbs, and the readers in triggers, statics, hash, combat damage, Observation, Scene
+and decision memory. The use is ordinary training, search and Academy games, where every block comes from the
+declaration; the effect routes are a rules-correctness path that only directed tests call, waiting for their
+first card.</p>
 
-<p><strong>Verdict.</strong> Nothing to rebuild. The branch leaves one frame per reply, one stored shape per saved
-game after load, one replay reader, one decision projection and one schema. The single real mismatch is the one the
-plan chose on purpose: the Wave's fourth measure says "from any recorded decision" and the code forks only your own
-decisions in a game you played. Its follow-up Task is still unfiled. The other findings are small or belong to the
-0.4.0 schema break.</p>
+<p><strong>Verdict.</strong> Both targets from review 3 hold. Pass 4 (<code>04f0822768</code>) replaced the two
+private scans with one <code>Game::attacker_blocked_by</code>, 20 lines in and 22 out, and touched no test. The
+engine's rule, "a blocker has at most one attacker still in combat", now has one function that states it, and
+the verb refuses exactly when the policy already sees an attacker on that creature. I found no new mismatch.
+Three headless choices still wait for a person at ship-review; each is recommended "keep".</p>
 
-<h2>Review targets from the plan</h2>
+<h2>Review targets</h2>
 
 <table>
-<thead><tr><th>Target</th><th>Met?</th><th>What I saw</th></tr></thead>
-<tbody>
-<tr><td>1. Direct object addresses agreed with the old surface before it was deleted; a several-defender fixture
-remains</td><td>Yes</td><td>Plan records 113,837 decisions over the 500 <code>bench_steps</code> seeds with 37,275
-matched bindings, plus a constructed planeswalker position. <code>managym/tests/rules/attack_targets.rs</code> and
-<code>managym/tests/interchangeable.rs</code> still pin addresses. I did not rerun the comparison: the old side no
-longer exists.</td></tr>
-<tr><td>2. <code>DecisionOption</code> and <code>Command</code> hold no fields for
-<code>source</code>/<code>help</code>/<code>choices</code>/<code>answers</code>; bytes unchanged; non-empty
-<code>answers</code> refused</td><td>Yes</td><td>Hand-written <code>Serialize</code> below;
-<code>decision.rs</code> reads <code>answers</code> as ignored values and refuses a non-empty list.</td></tr>
-<tr><td>3. Plan and PR say watched games and opponent decisions lose their fork; follow-up Task named</td>
-<td>Partly</td><td>Plan and <code>docs/academy.md</code> say it. There is no PR yet and no such Task in the academy
-Wave. Finding 1.</td></tr>
-<tr><td>Later: one stored shape after <code>attempts.py</code> load</td><td>Yes</td><td>Every SQLite read goes
-through <code>load_attempt</code>, which calls <code>_upgrade_trace</code>; <code>resume()</code> and
-<code>Recording</code> read only the new keys. The pre-SQLite JSON path is a separate, older shape. Finding 3.</td></tr>
-<tr><td>Later: drift gate is exactly three two-way checks</td><td>Yes, with one gap</td><td>Three tests, no
-allowlist, no list of dead names. Routes are matched by path, not by method. Finding 2.</td></tr>
-<tr><td>Later: README and <code>GOAL.md</code> no longer name Study roots, Study forks or fixture advice</td>
-<td>Yes</td><td>The only remaining hits are the <code>canonical_replay</code> upgrade notes and the unrelated
-"Study" walk pace.</td></tr>
-</tbody>
+  <thead><tr><th>Target from review 3</th><th>Met</th><th>What I saw</th></tr></thead>
+  <tbody>
+    <tr><td>One <code>Game::attacker_blocked_by</code> answers "the live attacker this blocker blocks";
+    <code>make_creature_block</code> and <code>PermanentData.blocking</code> both call it; no other site rescans
+    <code>attacker_to_blockers</code> for that question</td><td>yes</td>
+    <td>Two callers: <code>combat_actions.rs:617</code> and <code>observation.rs:1897</code>. I read every other
+    reader of the map. Each starts from an attacker or walks all rows: declaration writes, the completed
+    declaration's payload in <code>tick.rs</code>, damage, <code>first_strikers</code>, menace counts,
+    <code>declared_blocks</code>, Scene edges, the hash and the reference census. "Is this creature blocking at
+    all" stays on <code>CombatState::is_blocking</code> (statics, Scene, decision memory, the 509.3a check),
+    which is a different question: it is true for an orphan and the lookup is not.</td></tr>
+    <tr><td>Retained-row and orphan tests pass unchanged; frozen traces and Engine Budget digests identical;
+    hash version stays 42</td><td>yes, as recorded</td>
+    <td>Pass 4's diff has no test file and no <code>hash.rs</code> in it. The plan records 33 focused checks,
+    the 14 frozen traces at version 42 and the full verifier (2,832 Rust, 275 Python) at the pass-4 commit. I
+    did not rerun them. Engine Budget digest and timing for this revision are left to PR CI; the change is a
+    read-only lookup, so I expect them unchanged, and CI is where that is confirmed.</td></tr>
+  </tbody>
 </table>
-
-<lf-file path="managym/src/agent/decision_surface.rs" lines="88-118"></lf-file>
 
 <h2>Do the concepts line up?</h2>
 
 <table>
-<thead><tr><th>What the person knows</th><th>What the code has now</th><th>Line up?</th><th>What is wrong</th></tr></thead>
-<tbody>
-<tr><td>The board I am playing on</td><td>One <code>ExperienceFrame</code> per reply: in
-<code>recovery.frame</code> on <code>observation</code>/<code>game_over</code>, in <code>update.frame</code> on an
-accepted Command</td><td>Yes</td><td>The ordinary board arrives in a field named <code>recovery</code>, usually with
-reason <code>explicit_resync</code>. A released name; note 1.</td></tr>
-<tr><td>A saved game in History</td><td><code>Trace</code> in <code>attempts.trace_json</code>, upgraded once at
-<code>load_attempt</code>, read by <code>Recording</code></td><td>Yes</td><td>Pre-SQLite JSON files are a second
-shape <code>Recording</code> still reads, untagged. Finding 3.</td></tr>
-<tr><td>A decision in that game</td><td><code>TraceEvent.decision</code>, key <code>choice:{i}</code>, served as
-<code>RecordedDecision</code></td><td>Yes</td><td>The key is the step number analyses and
-<code>played_from</code> already use. The step stores its options twice; note 2.</td></tr>
-<tr><td>Why the bot chose it</td><td><code>BotDecision</code> on the step; saved analyses</td><td>Yes</td>
-<td>Advice is gone; one answer to the question.</td></tr>
-<tr><td>Try another line from here</td><td><code>played_from {trace_id, event}</code> (Play on from here) and the
-analysis line (See its line)</td><td><strong>No</strong></td><td>Only your own decision in a game you played.
-Watched and imported games and the opponent's decisions cannot be forked. Finding 1.</td></tr>
-<tr><td>(nothing: the person never sees it)</td><td><code>ObjectCandidateAddress {offer_id, role,
-candidate_id}</code>, now produced directly by <code>Game::object_candidate_bindings()</code></td><td>No, by
-design</td><td>A frozen numbering of trees that no longer exist. Recorded in the plan for the next
-<code>SEMANTIC_DECISION_VERSION</code> move. Nothing to do here.</td></tr>
-<tr><td>(contributor) the browser and the server share one surface</td>
-<td><code>tests/academy/test_academy_drift_gates.py</code></td><td>Yes</td><td>Path-level only. Finding 2.</td></tr>
-<tr><td>(contributor) conformance evidence</td><td><code>ConformanceGameSession</code> in
-<code>conformance/authority_probe.py</code>, through one <code>_observe_step</code> hook</td><td>Yes</td><td>The
-server no longer carries a type only frozen receipts read.</td></tr>
-</tbody>
+  <thead><tr><th>What a player knows</th><th>What the code has</th><th>Match</th><th>Note</th></tr></thead>
+  <tbody>
+    <tr><td>An attacker becomes blocked, once per combat (509.1h, 509.3c)</td>
+    <td><code>CombatState.blocked</code>, <code>BlockAssignment.became_blocked</code>,
+    <code>mark_attacker_blocked</code> as the one writer after the declaration</td><td>yes</td><td></td></tr>
+    <tr><td>A creature blocks <em>an</em> attacker (509.3b, 509.3d)</td>
+    <td><code>attacker_to_blockers</code>, <code>BlockAssignment.blocked_by</code>,
+    <code>Game::attacker_blocked_by</code>, <code>PermanentData.blocking: Option&lt;id&gt;</code></td><td>yes</td>
+    <td>Was the last mismatch. One derivation now.</td></tr>
+    <tr><td>A creature stays a blocking creature after its attacker leaves (509.1g)</td>
+    <td><code>CombatState::is_blocking</code> = a map row, or <code>orphaned_blockers</code></td><td>yes</td>
+    <td>One reader, one owner of the list.</td></tr>
+    <tr><td>A creature is put onto the battlefield blocking (506.3, 509.3d)</td>
+    <td><code>ZoneEntry.blocked_attacker</code>, validated on the finished batch;
+    <code>create_token_blocking</code></td><td>yes</td>
+    <td>Mirrors <code>attack_target</code> / <code>create_token_attacking</code>.</td></tr>
+    <tr><td>An effect makes a creature block; an effect makes an attacker blocked</td>
+    <td><code>make_creature_block</code>, <code>make_attacker_blocked</code></td><td>yes</td>
+    <td>Each action has one owner and answers <code>bool</code>.</td></tr>
+    <tr><td>"Whenever … blocks / becomes blocked" hears every route</td>
+    <td>one <code>BlocksAssigned(Box&lt;BlockAssignment&gt;)</code>, matched only in
+    <code>triggers.rs</code></td><td>yes</td>
+    <td>Four trigger forms read four fields.</td></tr>
+    <tr><td>Both seats see the block on the board</td>
+    <td><code>PermanentData.blocked</code> / <code>blocking</code>, Scene flags and <code>Edge::Blocks</code>,
+    decision memory's <code>blocking</code> bit</td><td>yes</td>
+    <td>The orphan is "blocking, no attacker" in all three.</td></tr>
+  </tbody>
 </table>
 
-<h2>Biggest mismatch: the Wave says "any recorded decision"; the code says "one of yours"</h2>
-
-<lf-file path=".lf/wave/academy/GOAL.md" lines="27-29"></lf-file>
-
-<p>The browser offers the fork only where the viewer is the person's own seat in a played game, and the server
-refuses everything else:</p>
-
-<lf-file path="academy/ui/src/routes/replay/+page.svelte" lines="243-248"></lf-file>
-<lf-file path="managym/academy/server.py" lines="1298-1310"></lf-file>
-
-<p>Measure 2's main case is watching two checkpoints play. In that game no decision can be forked now. The plan chose
-this knowingly (decision 1) and the reasons still hold: Study Retry kept a cloned engine per decision, vanished on
-restart and played one step. What is missing is the other half of that decision.</p>
+<h2>What was the biggest mismatch, and how it closed</h2>
 
 <lf-component name="before-after">
 <slot name="before">
-<p><strong>As built.</strong> One fork verb, <em>Play on from here</em>, bound to the hero role:
-<code>events[event]["actor"] == "hero"</code>, and a watched game is refused with "has no seat of yours". The Wave
-goal's measure 4 reads as met to anyone who has not tried it on a watched game. No Task records the gap.</p>
+<p><strong>Review 3</strong></p>
+<ul>
+  <li>The verb scanned attackers and checked <code>still_in_combat</code>.</li>
+  <li>Observation scanned rows and checked that the permanent exists.</li>
+  <li>They agreed only because a phased-out attacker's row is deleted elsewhere.</li>
+</ul>
 </slot>
 <slot name="after">
-<p><strong>Proposed (separate Task, not built here).</strong> The same verb from any recorded decision:
-<code>played_from {trace_id, event, seat}</code>. The recorded prefix is replayed for both seats from the record, the
-person takes <code>seat</code>, and the opponent is chosen at the fork. The Replay button appears at every
-<code>choice:{i}</code> position, watched and imported games included.</p>
+<p><strong>Built</strong></p>
+<ul>
+  <li>One lookup beside <code>still_in_combat</code>, using it as the liveness test.</li>
+  <li>The verb refuses when it returns an attacker.</li>
+  <li>Observation shows that attacker's public id.</li>
+</ul>
 </slot>
 </lf-component>
 
-<lf-component name="decision" id="f1" title="1. File the wider fork before this ships, and say the gap in the PR" recommendation="File Task">
-<p><strong>This work:</strong> the PR message states that watched and imported games and opponent decisions have no
-fork in this release. The plan and <code>docs/academy.md</code> already do.</p>
-<p><strong>Separate outcome:</strong> "Play on from any recorded decision". It needs
-<code>_played_from_source</code> to accept a seat and stop requiring <code>actor == "hero"</code>,
-<code>_play_recorded_prefix</code> to replay both seats from the record, and a seat and opponent choice at the fork.
-New behaviour with a picker, so it does not belong in a retirement.</p>
-<p><strong>Passed over:</strong> restoring Study Retry until then. It brings back the per-decision clones and the
-second replay model this branch removed.</p>
-<p><strong>Needs a person:</strong> this narrows a Wave measure for a release. It was taken headless twice now.</p>
-<p><button data-lf='{"kind":"task.create","title":"Play on from any recorded decision: watched and imported games, either seat"}'>File the wider-fork Task</button></p>
-</lf-component>
+<lf-diff path="managym/src/flow/combat_actions.rs" lines="739-749">
+  <lf-note line="740">The one place that says a blocker has a single live attacker. Multi-block widens this return type.</lf-note>
+</lf-diff>
 
-<h2>Other findings</h2>
+<lf-diff path="managym/src/flow/combat_actions.rs" lines="614-620">
+  <lf-note line="617">The precondition is now the question itself.</lf-note>
+</lf-diff>
 
-<lf-component name="decision" id="f2" title="2. The route gate matches paths, not methods" recommendation="Drop">
-<p>The gate collects routes as <code>(method, path)</code> and then matches callers on the path alone:</p>
-<lf-file path="tests/academy/test_academy_drift_gates.py" lines="86-131"></lf-file>
-<p>So a retired <code>POST</code> beside a live <code>GET</code> on the same path passes. Two paths have both today:
-<code>/api/watch/setups/{handle}</code> and <code>/api/traces/{trace_id}/analyses</code>. The route this branch
-retired, <code>POST /api/watch</code>, had no sibling, so the gate would have caught it.</p>
-<p><strong>Why drop:</strong> closing it means reading the method out of every <code>fetch</code> call shape in the
-browser, which is more parser than the rule is worth for two paths. If it is wanted, the cheap form is one line in
-<code>docs/development.md</code> saying the gate is path-level.</p>
-<p><strong>Note, speculative:</strong> server reply types (<code>open_hands_state</code>,
-<code>control_error</code>, <code>work_status</code>) are not gated in either direction. A reply the browser ignores
-does nothing wrong.</p>
-</lf-component>
+<lf-diff path="managym/src/agent/observation.rs" lines="1894-1900">
+  <lf-note line="1897">The same answer, shown to the policy.</lf-note>
+</lf-diff>
 
-<lf-component name="decision" id="f3" title="3. Pre-SQLite JSON traces are the last second stored shape, and untagged" recommendation="File Task">
-<p><code>Recording</code> still builds <code>legacy-choice:{i}</code> positions and a one-viewer track from
-per-event <code>presentation</code> for JSON files under the traces directory:</p>
-<lf-file path="managym/academy/recording.py" lines="437-447"></lf-file>
-<lf-file path="managym/academy/recording.py" lines="474-481"></lf-file>
-<p>This branch did not add it (it is in <code>df32d944ee</code>) and kept it on purpose. But it carries no
-<code># compatibility: remove in X.Y.Z</code> marker, so nothing will ever remove it, and this laptop's main checkout
-has no JSON traces at all.</p>
-<p><strong>Separate outcome:</strong> tag <code>load_legacy_trace</code>, the <code>*.json</code> listing in
-<code>trace.py</code>, <code>legacy-choice</code> and the per-event <code>presentation</code> fallback for 0.4.0
-beside the <code>canonical_replay</code> upgrade, so both older shapes go in one release. Not here: the diff does not
-edit the mechanism, and removing a reader is a call for a person.</p>
-<p><button data-lf='{"kind":"task.create","title":"Tag Academy pre-SQLite JSON trace reading for removal in 0.4.0"}'>File the JSON-trace Task</button></p>
-</lf-component>
+<p><strong>Tested against counterexamples.</strong> Normal path: a declared blocker's attacker is found, the
+verb refuses a second block and Observation links the pair. Attacker died with its row retained: the lookup
+skips it, the blocker may be reassigned with <code>newly_blocking: []</code> (the retained-row test). Attacker
+phased out: the row is gone and the blocker is an orphan, so the lookup returns nothing while
+<code>is_blocking</code> stays true (the orphan test). The one change in reading is Observation's liveness test
+moving from "the permanent exists" to <code>still_in_combat</code>; they differ only for a phased-out attacker
+that still has a row, and <code>remove_from_combat</code> deletes that row, so no observation changes.</p>
 
-<h2>Notes (no action proposed)</h2>
+<h2>Findings</h2>
 
-<ol>
-<li><strong><code>recovery</code> names the ordinary board.</strong> Every <code>observation</code> reply is a
-<code>RecoveryEnvelope</code>, and most carry <code>reason: "explicit_resync"</code> although nothing was resynced.
-It also carries three constants the schema requires (<code>engine_version: "managym-python-adapter"</code>,
-<code>checkpoint: null</code>, <code>replay_cursor</code>). All are experience-v1 spellings in released wheels. The
-compound-choice types are already tagged for 0.4.0; that release is where this name could change in the same
-break.
-<lf-file path="managym/academy/server.py" lines="3230-3236"></lf-file></li>
-<li><strong>A stored step holds its options twice and its choice three times.</strong> <code>actions</code> plus
-<code>decision.frame.offers</code> (the server asserts they are one-to-one), and <code>action</code>,
-<code>action_description</code>, <code>decision.command.offer_id</code>. Measured on three saved games from this
-branch's browser runs: both lists together are under 2% of the row. The per-step board is 67–87% (the rest is mostly the final board): about 60 KB per step, one
-full observation each. That is where a further halving would come from, and a played game already re-executes to
-each seat's view, but the stored board is what keeps a game replayable after the engine diverges. Not worth a
-change on one laptop.</li>
-<li><strong>The measure and the button have different names.</strong> <code>GOAL.md</code> calls measure 4 "Try
-another line"; the product says <strong>Play on from here</strong> and <strong>See its line</strong>. The retired
-button was literally called "Try another line", so the heading now reads like a feature that exists. Worth renaming
-when the wider fork lands.</li>
-</ol>
+<p>None for this work. The review loop can stop here.</p>
+
+<h2>Notes (speculative, not fixes)</h2>
+<ul>
+  <li><code>interchangeable.rs</code> has a local <code>is_blocked</code> closure (blocked list, or a non-empty
+  row) beside <code>CombatState::is_blocked</code>. It predates the branch and the diff does not touch it. It
+  runs during the declaration, where a row can exist before the attacker is marked, so it is not simply a
+  duplicate.</li>
+  <li><code>make_creature_block(blocker, attacker)</code> takes its ids in the opposite order from
+  <code>add_blocker</code> and the <code>(attacker, blocker)</code> pairs. A swapped call returns
+  <code>false</code>.</li>
+  <li><code>first_strikers</code> skips an orphaned blocker with first strike. Only whether a first-strike step
+  exists differs; an orphan deals no damage.</li>
+  <li><code>BlockAssignment</code> allows <code>entered_blocking</code> with a non-empty
+  <code>newly_blocking</code>; a debug assert guards it.</li>
+  <li>The verbs call <code>process_game_events</code> themselves. Whether that is the right capture point
+  inside a multi-step card effect can only be judged with that card.</li>
+  <li>Shared-mechanism precedent is Forge only; XMage and Phase are unread. No card rides these routes, and
+  where managym is stricter than Forge (no 509.3a re-fire, no second live attacker) it follows the rule
+  text.</li>
+</ul>
 
 <h2>Questions</h2>
 
-<ol>
-<li>Finding 1: (a) ship with the gap stated and the Task filed, as recommended; or (b) hold this branch until the
-wider fork lands.</li>
-<li>Finding 3: (a) tag JSON trace reading for 0.4.0; (b) delete it now; or (c) keep it indefinitely.</li>
-<li>Note 1: at 0.4.0, (a) rename <code>recovery</code> on ordinary observations along with the compound-choice
-removal; or (b) keep the released name for good.</li>
-</ol>
+<div data-choice="q1" data-label="1. A blocking creature made to block a second live attacker">
+  <p>1. Taken headless in review 2 and built: <code>make_creature_block</code> returns <code>false</code> for a
+  creature already blocking a different attacker still in combat. Keep it?</p>
+  <button data-value="a">1a. Keep: multi-block is a later outcome carrying the CR 510.1d split, a wider Observation field and the declaration (recommended)</button>
+  <button data-value="b">1b. Allow it and build the damage split and Observation field in this Task</button>
+</div>
 
-<div data-choice="q1" data-label="1. Fork gap"><button data-value="1a">1a ship, file Task</button><button data-value="1b">1b hold</button></div>
-<div data-choice="q2" data-label="2. JSON traces"><button data-value="2a">2a tag for 0.4.0</button><button data-value="2b">2b delete now</button><button data-value="2c">2c keep</button></div>
-<div data-choice="q3" data-label="3. recovery name at 0.4.0"><button data-value="3a">3a rename</button><button data-value="3b">3b keep</button></div>
+<div data-choice="q2" data-label="2. Hash version with orphaned_blockers">
+  <p>2. States where an attacker with blockers was removed from combat now hash differently under
+  <code>MATCH_STATE_HASH_VERSION = 42</code>. Ordinary games are byte-identical and the frozen traces match.
+  This cannot be quietly undone once replays record against it.</p>
+  <button data-value="a">2a. Keep 42 (recommended)</button>
+  <button data-value="b">2b. Bump the version with this change</button>
+</div>
+
+<div data-choice="q3" data-label="3. Effect routes before the declaration">
+  <p>3. Taken headless in review 1: the three routes do nothing until the blocker declaration has completed,
+  because CR 509.1h creates "blocked" there and no catalog card blocks earlier. Keep it?</p>
+  <button data-value="a">3a. Keep (recommended)</button>
+  <button data-value="b">3b. Track pre-declaration blocks now</button>
+</div>

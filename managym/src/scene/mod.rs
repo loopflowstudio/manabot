@@ -561,10 +561,6 @@ impl Projection<'_> {
             self.targets.insert(Target::Player(seat), node);
         }
         let combat = game.state.combat.as_ref();
-        let blockers: HashSet<_> = combat
-            .into_iter()
-            .flat_map(|c| c.attacker_to_blockers.values().flatten().copied())
-            .collect();
         let blocked: HashSet<_> = combat
             .into_iter()
             .flat_map(|c| c.blocked.iter().copied())
@@ -594,7 +590,7 @@ impl Projection<'_> {
                     damage: perm.damage,
                     tapped: perm.tapped.into(),
                     attacking: perm.attacking.into(),
-                    blocking: blockers.contains(&id).into(),
+                    blocking: combat.is_some_and(|combat| combat.is_blocking(id)).into(),
                     blocked: blocked.contains(&id).into(),
                     viewer_owns: (object.owner == self.viewer).into(),
                     viewer_controls: (perm.controller == self.viewer).into(),
