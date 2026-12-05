@@ -1989,7 +1989,7 @@ fn announced_x_bounds_target_offers_copies_retargeting_and_resolution() {
         (vec![other], true)
     );
     let Some(crate::flow::decision::Decision::Retarget { object, .. }) =
-        game.choose_copy_targets(ability, player, &[])
+        game.choose_copy_targets(ability, player, &[], None)
     else {
         panic!("the copy can change its target");
     };
