@@ -23,7 +23,7 @@ from etude.records import ArtifactRef
 import pytest
 import torch
 
-from experiments import mana_taps, tla_frontier
+from experiments import mana_taps, native_heuristic_v4, tla_frontier
 from manabot.backends.torch.checkpoint import save_checkpoint, save_scene_policy
 from manabot.backends.torch.policy import ActorCritic
 from manabot.backends.torch.scene_policy import ScenePolicy
@@ -158,7 +158,7 @@ def test_frontier_plays_scene_against_v11_checkpoints(
     assert all(row["valid"] for row in plays), [row["failure"] for row in plays]
 
 
-def test_mana_taps_spot_checks_the_first_pair_from_retained_records(
+def test_retained_records_feed_spot_checks_and_behaviour(
     tmp_path: Path, monkeypatch: pytest.MonkeyPatch, cpu_threads: None
 ) -> None:
     monkeypatch.setenv("ETUDE_OUTPUT_DIR", str(tmp_path / "out"))
@@ -194,6 +194,9 @@ def test_mana_taps_spot_checks_the_first_pair_from_retained_records(
     assert {row["replay_sha256"] for row in spots} == {
         hashlib.sha256(blob).hexdigest() for blob in checked.blobs[-4:]
     }
+    directory = pairing.leg_directory(match, spec, tmp_path / "out")
+    counts = native_heuristic_v4.retained_counts(directory, spec)
+    assert [tuple(row.seat for row in pair) for pair in counts] == [(0, 1)] * 4
 
 
 def play_deal(match: Match, spec: pairing.PairingSpec) -> Result:
