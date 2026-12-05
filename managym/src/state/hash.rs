@@ -176,6 +176,8 @@ struct CanonicalCombat {
     #[serde(skip_serializing_if = "std::ops::Not::not")]
     regular_damage_step: bool,
     attackers: Vec<PermanentId>,
+    #[serde(skip_serializing_if = "std::ops::Not::not")]
+    attacker_removed: bool,
     /// Omitted when every attacker attacks a player, preserving v31 player-only hashes.
     #[serde(skip_serializing_if = "Vec::is_empty")]
     non_player_defenders: Vec<(PermanentId, Option<crate::flow::combat::AttackTarget>)>,
@@ -200,6 +202,7 @@ impl From<&CombatState> for CanonicalCombat {
             first_strikers: combat.first_strikers.clone(),
             regular_damage_step: combat.regular_damage_step,
             attackers: combat.attackers().collect(),
+            attacker_removed: combat.attacker_removed,
             non_player_defenders: combat
                 .attack_targets
                 .iter()

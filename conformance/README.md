@@ -4,7 +4,7 @@ Current-world (w17) corpora with executable consumers:
 
 - `semantic-kernel-w17-v6/` — seeded cases (`manifest.json`) whose regenerated
   traces must match the per-case `trace_sha256` in
-  `evidence-hob-4-adventures.json`.
+  `evidence-hob-4-adventures-skip-empty-combat.json`.
   Property and Phase-matrix checks run alongside them
   (`managym/tests/semantic_conformance_tests.rs`, CI fuzzing).
   A drifted case is written to `target/semantic-conformance/semantic-kernel-w17-v6/`;
@@ -17,14 +17,19 @@ Current-world (w17) corpora with executable consumers:
   automatic payment at source-only decisions; directed payment tests cover manual taps.
 - `authored-match-parity-w17-v2/` — Academy live/headless replay parity
   (`scripts/verify-authored-match-parity`).
-- `public-commitment-parity-w17-v2/` — Academy public-commitment parity
-  (`scripts/verify-public-commitment-parity`).
+- `public-commitment-parity-w17-v2/` — retained Academy public-commitment
+  evidence (`scripts/verify-public-commitment-parity` at its recording revision).
 
 The `hob-4-adventures` receipts bind the catalog with 32 additional Hobbit
 cards. All 14 semantic traces retain their command counts (2,810 total) and
 outcomes, with new trace and terminal state digests. The authored Academy
 match retains its 174 commands, offers, presentation events and winner.
 Its semantic events use the current catalog's definition IDs.
+
+The `hob-4-adventures-skip-empty-combat` receipts capture CR 508.8 on the
+expanded catalog. The authored Academy match preserves its 174 commands,
+chosen offers, presentation events and terminal board. The live, headless
+and persisted replay surfaces agree.
 
 The `hob-2-play-permissions` receipts cover the second Hobbit batch
 (amass, recruit, draw replacements and replacement-triggered reflexive

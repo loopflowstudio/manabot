@@ -1,338 +1,233 @@
-<h1>MTG-707 ship review: HOB 4 — Adventures, casting permissions and layered attachments</h1>
+<h1>MTG-660 ship review: skip Declare blockers and Combat damage when nothing attacks (CR 508.8)</h1>
 
-<p><strong>Headless review note.</strong> No one was available at <code>ship-review</code>, so this page is the
-post-hoc record and <a href="https://github.com/loopflowstudio/manabot/pull/766">PR #766</a> (<code>db2cebc3e9</code>,
-synced base <code>0bd39f924b</code>) is advancing to delivery. Standing in for you, this pass updated
-<code>.lf/scratch/tour.yaml</code> to <code>db2cebc3e9</code>, verified the paired CI
-<a href="https://github.com/loopflowstudio/manabot/actions/runs/47474349853/job/145530191454">Engine Budget</a> run
-(PASS: zero digest changes, −2.82% steps throughput, +0.99% search total, +0.79% worst reply; no baseline update
-needed), kept the settled defaults under Trade-offs, and filed one untracked follow-up Task locally in the
-<code>engine</code> wave: <code data-no-check>8a5d96</code> (replace <code>CastPermissionData</code> cost booleans
-with a named <code>PlayCostData</code>; pending Linear sync via <code>lf task sync 8a5d96</code>). Shared-engine hot
-paths noted in profiling already belong to existing Tasks (<code>MTG-490</code>, <code>MTG-664</code>,
-<code>MTG-721</code>), so no duplicate performance Task was filed. Questions 1–4 below remain yours to confirm or
-reverse.</p>
+<p><strong>Status.</strong> Built, verified in QA, and published in PR #767 against <code>ab834416e6</code>. Headless ship-review diagnosed CI run 47475400707, adopted the paired <code>Engine Budget</code> reference into <code>managym/perf/baseline.json</code>, pruned 92 skipped empty-combat passes from <code>tests/fixtures/current-capacity-w17-smart-payment.json</code> (<code>c3cc41af09</code>), filed follow-up Task <code>412720</code> in the <code>engine</code> wave (pending Linear sync via <code>lf task sync 412720</code>) for conformance corpus hygiene, and advanced to delivery. Questions 1–3 below remain yours if you want any of those choices reversed.</p>
 
 <h2>1. What was built</h2>
 
-<p>All 32 cards in the HOB 4 cohorts of <em>The Hobbit</em>—14 in <code>faces-permissions</code> and 18 in
-<code>layers-attachments</code>—are now playable in <code>managym</code>, registered in
-<code>managym/tests/fixtures/scryfall_cards.json</code>, and cleared from <code>.lf/wave/coverage/review.jsonl</code>.
-Sixteen cards compose directly from existing native rules types, and sixteen sit on twelve shared engine unifications
-(<code>M1</code>–<code>M12</code>) covering hone counters, Gift optional costs, turn-long casting locks,
-life-equal-to-mana-value casting grants, conditional counterspell exile, shared card-type targeting, control exchange,
-conditional flash and cost-reduction unification, permanent-host Aura returns, attack-only restrictions, conditional
-extra land plays, scoped trigger doubling, <em>CR 611.2e</em> entry continuous modifications (effects that already apply
-as an object enters the battlefield), optional/actual attachment tracking, and unified graveyard/exile activated-ability
-inheritance with <em>CR 607.5</em> linked-ability lifetime.</p>
+<p>When a combat phase has no creatures declared as attackers and no creatures put onto the battlefield attacking, <code>managym</code> now jumps straight from <strong>Declare attackers</strong> to <strong>End of combat</strong> (CR 508.8), skipping both <strong>Declare blockers</strong> and <strong>Combat damage</strong> completely—no turn-based actions, no <code>StepStarted</code> events, no triggers, and no priority windows.</p>
 
 <ul>
-  <li><strong>Direct-composition cards (16):</strong> <em>An Unexpected Party // At the Door</em>, <em>Beorn's
-  Hospitality</em>, <em>Down in the Valley</em>, <em>Dwarven Mattock</em>, <em>Enchanted River's Grasp</em>,
-  <em>Galion, Elvenking's Butler</em>, <em>Gollum the Abandoned</em>, <em>Great Ugly-Looking Goblin // Clap! Snap!</em>,
-  <em>Gundabad Opportunist</em>, <em>Iron Hills Stalwart</em>, <em>Mirkwood Pathmaker</em>, <em>Moment of Glory</em>,
-  <em>Plunder the Trollshaws</em>, <em>Snowslope Hunter</em>, <em>The Notary Hobbits</em>, and
-  <em>Tidings of War</em>.</li>
-  <li><strong>Shared-mechanism cards (16):</strong> <em>Dwalin, Weaponmaster</em> &amp; <em>Sting, Bilbo's Sword</em>
-  (<code>M1</code>); <em>Bilbo's Gambit</em> (<code>M2</code>); <em>Inside Information</em> (<code>M3</code>);
-  <em>Thranduil's Decree</em> (<code>M4</code>); <em>Bilbo, Luckwearer // Burglar's Plot</em> (<code>M5</code>);
-  <em>Radagast of Rhosgobel</em> (<code>M6</code>); <em>Eagle's Rescue</em> (<code>M7</code>); <em>Chief Warg's
-  Company</em> &amp; <em>Thranduil's Company</em> (<code>M8</code>); <em>Wizard's Staff</em> (<code>M9</code>);
-  <em>Supper for Spiders</em> &amp; <em>Tom, Bert, and William</em> (<code>M10</code>); <em>Thorin, Mountain-king</em>
-  &amp; <em>Vow to Erebor</em> (<code>M11</code>); and <em>Thranduil, the Elvenking</em> (<code>M12</code>).</li>
+  <li><strong>Academy and Full control:</strong> Holding a castable instant (such as Opt or Lightning Bolt) with Full control enabled no longer stops in phantom Declare blockers or Combat damage windows during an empty combat. Passing in Declare attackers now lands directly in End of combat, matching the primary button’s “To end of combat” label. Combats with attackers still run blockers, damage, and instant windows unchanged.</li>
+  <li><strong>Training, search, and native trivial-decision skipping (<code>skip_trivial</code>, which auto-takes single-action forced decisions):</strong> Players holding instants no longer receive illegal priority windows in Declare blockers or Combat damage on empty combats, eliminating 1,250 decisions across the 512-game benchmark corpus.</li>
+  <li><strong>Public fact log (<code>PublicFactLog</code>, the engine’s viewer-visible event record for hand-belief models):</strong> Skipping Declare blockers removes the spurious empty <code>BlockersDeclared</code> groups and Declare blockers / Combat damage pass facts on empty combats while keeping <code>AttackersDeclared</code>.</li>
+  <li><strong>Scene policy input (<code>step_after_passes</code>, the predicted next step when both players pass on an empty stack):</strong> During Declare attackers priority with no attackers, <code>step_after_passes</code> now reports <code>COMBAT_END</code> instead of <code>COMBAT_DECLARE_BLOCKERS</code>, matching the step actually entered.</li>
+  <li><strong>CR 508.8 edge cases preserved:</strong> If any creature was declared as an attacker or entered attacking (CR 508.4), Declare blockers and Combat damage still run even if every attacker leaves combat (dies, bounces, phases out, or changes control) during Declare attackers priority. Each additional combat phase (CR 500.8) resets the rule independently.</li>
 </ul>
 
-<p><strong>What you will do and see differently:</strong></p>
-<ul>
-  <li><strong>Card coverage:</strong> Running <code>uv run python scripts/cards/coverage.py report --set hob --missing</code>
-  now lists only the 48 remaining <em>The Hobbit</em> cards in <code>event-history</code> and
-  <code>payment-provenance</code> (belonging to <code>MTG-705</code> / HOB 3); zero <code>faces-permissions</code> or
-  <code>layers-attachments</code> cards remain unbuilt.</li>
-  <li><strong>Card authoring:</strong> Authors compose shared verbs—<code>TargetsTogether</code>,
-  <code>Effect::Move.entry_modifications</code>, <code>AttachHost</code>,
-  <code>StaticAbility::HasActivatedAbilitiesOf</code>, <code>TriggersAdditionalTime(StaticScope)</code>,
-  <code>ControllerHas { condition }</code>, and <code>CastSpellsAsThoughFlash { condition }</code>—instead of one-off
-  booleans or duplicated static variants.</li>
-  <li><strong>Academy &amp; policy observations:</strong> Exiled grants from <em>Inside Information</em> render
-  <code>paying life equal to its mana value instead of its mana cost</code> (via <code>pay_life</code>), and permanents
-  restricted by <em>Chief Warg's Company</em> carry a <code>Can't attack</code> badge
-  (<code>PermanentRestriction::CantAttack</code>). All five live Academy opening fixtures were regenerated against the
-  expanded catalog and replay at the same commands, choices, and decision revisions. Existing v11 checkpoints load with
-  zero pinned-pilot drift through five compatible renames and four retirements in <code>token_renames.rs</code>.</li>
-</ul>
+<p><strong>How to try it:</strong> <code>uv run --no-sync python -c 'import managym; g=managym.Env(seed=42); o,_=g.reset([managym.PlayerConfig("Alice",{"Island":20,"Opt":20}),managym.PlayerConfig("Bob",{"Mountain":40})]); o=g.step(0)[0]; o=g.step(0)[0]; c=lambda o,t: g.step(next(i for i,a in enumerate(o.action_space.actions) if a.action_type==t))[0]; o=c(o,managym.ActionEnum.PRIORITY_PLAY_LAND); s=[]; [s.append(str(o.turn.step)) or (o:=c(o,managym.ActionEnum.PRIORITY_PASS_PRIORITY)) for _ in range(5)]; print(" -&gt; ".join(s))'</code></p>
 
-<p><strong>How to try it:</strong> <code>CARGO_BUILD_JOBS=2 cargo test -p managym-cards --test hob</code></p>
+<h3>Real output</h3>
 
-<p><strong>Real output (remaining HOB audit &amp; six-board benchmark summary):</strong></p>
-<pre>== uv run python scripts/cards/coverage.py report --set hob --missing
-48 missing cards remaining — all in event-history / payment-provenance (MTG-705);
-0 remaining in faces-permissions or layers-attachments.
+<p>Default <code>skip_trivial=True</code> walkthrough holding a castable Opt (<code>docs/engine.md</code>):</p>
+<pre>StepEnum.PrecombatMainStep -&gt; StepEnum.CombatBegin -&gt; StepEnum.CombatDeclareAttackers -&gt; StepEnum.CombatEnd -&gt; StepEnum.PostcombatMainStep</pre>
 
-== cargo run -j2 --release --locked --features benchmark --example bench_states \
-     --manifest-path managym/Cargo.toml -- hone-equipment inside-information \
-     burglars-plot staff-prowess thorin-equipment thranduil-elves
-357 deterministic rows, digest be118ac37387d0cff9f066784d1a65be5e52b0fadb11b61e9518fb000c1c2571 (peak RSS 42 MiB)</pre>
+<p>QA browser walkthrough in Academy with Full control on, hero holding four Lightning Bolts against Passive (no attacks):</p>
+<pre>t1 you COMBAT_BEGIN              | To attackers
+t1 you COMBAT_DECLARE_ATTACKERS  | To end of combat
+t1 you COMBAT_END                | To main 2
+t2 opponent COMBAT_BEGIN         | To attackers
+t2 opponent COMBAT_DECLARE_ATTACKERS | To end of combat
+t2 opponent COMBAT_END           | To main 2</pre>
+
+<lf-component name="before-after">
+  <div slot="before"><p><strong>Before (base engine):</strong> In an empty combat with instants in hand, Declare attackers’ button said “To end of combat”, then play stopped in Declare blockers (“To damage”) and again in Combat damage.</p><img src="qa/660-base-phantom-blockers.png" alt="Base engine stopping in Declare blockers during an empty combat" width="100%"></div>
+  <div slot="after"><p><strong>After (this branch):</strong> Passing Declare attackers lands directly in End of combat, matching the button and CR 508.8.</p><img src="qa/660-empty-end.png" alt="Branch engine advancing directly from Declare attackers to End of combat" width="100%"></div>
+</lf-component>
+
+<p>QA 120-game randomized stress check (60 seeds × both <code>skip_trivial</code> modes with Lightning Bolt and Razor Rings):</p>
+<pre>decisions in blockers/damage with no attacker seen: [] 0
+skip=False attacked=False reached_blk_or_dmg=False turns=2338
+skip=False attacked=True  reached_blk_or_dmg=True  turns=432
+skip=True  attacked=False reached_blk_or_dmg=False turns=2402
+skip=True  attacked=True  reached_blk_or_dmg=False turns=204   # forced passes skipped as before
+skip=True  attacked=True  reached_blk_or_dmg=True  turns=182</pre>
 
 <h2>2. How it works</h2>
 
-<p><strong>1. One enum for within-clause target relations and atomic control exchange.</strong>
-Concept review flagged four separate target-clause booleans checked in three places. Slice 7 replaced them with one
-<code>TargetsTogether</code> enum and one reader, <code>Game::targets_hold_together</code>, shared by announcement,
-partner pruning, and resolution (reading each permanent live or from battlefield <em>LKI</em>—last known information,
-CR 608.2h). <code>Effect::ExchangeControl</code> validates both targets and distinct controllers before emitting two
-indefinite <code>Modification::Control</code> records.</p>
+<h3>Remembering a removed attacker in one place</h3>
 
-<lf-diff path="managym/state/src/ability.rs" lines="3641-3695">
-  <lf-note line="3643">Explicit <code>AttachHost</code> enum replaces <code>Option&lt;PlayerSelector&gt;</code> on <code>Effect::Move.attach_to</code> so Aura returns can target either a player or a permanent through the same CR 303.4g entry gate.</lf-note>
-  <lf-note line="3661">All four within-clause relations share one enum and one checker (<code>Game::targets_hold_together</code>).</lf-note>
+<p><code>CombatState.attack_targets</code> already records every creature declared as an attacker or put onto the battlefield attacking (CR 508.4) and retains rows across death and bounce. The only operation that deletes an attacker row before Declare blockers is <code>CombatState::remove_from_combat</code> (phase-out, control change, or state edit). A single boolean, <code>attacker_removed</code>, captures that loss at its sole write site, and <code>had_attackers()</code> answers CR 508.8 from the rows plus that flag.</p>
+
+<lf-diff path="managym/src/flow/combat.rs">
+  <lf-note line="67">CombatState lives behind Option&lt;Box&lt;CombatState&gt;&gt; on GameState, so this bool adds 0 bytes to inline GameState/Game sizes and resets automatically at each BeginningOfCombat.</lf-note>
+  <lf-note line="110">One derived predicate covers declared attackers, creatures entering attacking (CR 508.4), dead/bounced attackers, and removed attackers (CR 506.4).</lf-note>
+  <lf-note line="136">Only set when an attack_targets row is removed; removing a blocker never flips this flag.</lf-note>
 </lf-diff>
 
-<lf-diff path="managym/src/flow/resolution.rs" lines="2898-2920">
-  <lf-note line="2905">CR 701.10b: targeting two permanents with the same controller resolves legally as a no-op (so <em>Burglar's Plot</em> still exiles itself on an Adventure).</lf-note>
+<h3>One skip predicate for both progression and prediction</h3>
+
+<p><code>Game::skipped_step</code> is the single authority for step skipping (combining CR 614.10 replacement skips and CR 508.8 empty-combat skips). Both live turn progression (<code>advance_to_next_step</code>) and Scene’s prediction (<code>step_after_passes</code>) loop over it, so they cannot disagree. In the compress pass, ordinary and skipped advancement unified onto <code>TrackedState::advance_step_from</code> so skipping empty combat steps avoids invalidating derived layer/trigger caches mid-turn.</p>
+
+<lf-diff path="managym/src/flow/tick.rs">
+  <lf-note line="200">Scene’s step_after_passes calls the same skipped_step loop used by turn advancement.</lf-note>
+  <lf-note line="278">TrackedState (the revision-tracked wrapper around GameState) advances from the current or last skipped step without bumping layer/trigger revisions unless the turn number changes.</lf-note>
+  <lf-note line="297">Both DeclareBlockers and CombatDamage skip when combat is absent or had_attackers() is false; EndOfCombat is never skipped.</lf-note>
 </lf-diff>
 
-<p><strong>2. Life-equal-to-mana-value casting grants and conditional counterspell exile.</strong>
-<code>PlayCost::PayLifeManaValue</code> plugs into the unified <em>PlayPermission</em> (the engine's single owner for
-cast-from-zone grants and alternative costs): <code>mana_cost</code> returns <code>{0}</code> (forcing X = 0 under
-CR 107.3b while letting additional costs and taxes stack) and <code>life_cost</code> charges the selected face's mana
-value. <code>Effect::Counter</code> evaluates <code>exile_if</code> on the stack and records only the spells the
-instruction itself sent to exile in <code>EventBinding::Countered.exiled</code>, so an Adventure instant/sorcery on the
-stack is never treated as a permanent spell and an unrelated replacement like <em>Rest in Peace</em> cannot trigger
-<em>Thranduil's Decree</em>'s free-cast grant.</p>
-
-<lf-diff path="managym/src/flow/cast_permission.rs" lines="184-210">
-  <lf-note line="188">Zero mana cost fixes X = 0 while preserving mandatory additional costs and taxes such as Thalia's.</lf-note>
-  <lf-note line="202">Charges life equal to the cast face's mana value; land plays bypass spell pricing and cost zero life.</lf-note>
+<lf-diff path="managym/src/flow/game.rs" lines="990-1005">
+  <lf-note line="994">Replaces advance_step(); also avoids unnecessary cache invalidation on CR 614.10 skips.</lf-note>
 </lf-diff>
 
-<lf-diff path="managym/src/flow/resolution.rs" lines="1187-1211">
-  <lf-note line="1200">Captures which spells this instruction itself proposes to exile before external replacements run (CR 614.1a).</lf-note>
+<h3>Match-state hash identity without a version bump</h3>
+
+<p><code>CanonicalCombat</code> (the deterministic serialization struct hashed into every match-state digest) includes <code>attacker_removed</code> with <code>skip_serializing_if = "Not::not"</code>, so a combat whose attacker was removed hashes apart from a genuinely empty combat while keeping <code>MATCH_STATE_HASH_VERSION = 42</code> byte-identical for all normal states.</p>
+
+<lf-diff path="managym/src/state/hash.rs" lines="172-212">
+  <lf-note line="180">Omitted unless true; preserves byte-identical v42 hashes whenever no attacker was removed from combat.</lf-note>
 </lf-diff>
 
-<p><strong>3. Layer-7c hone counters, unified ability inheritance, and CR 607.5 link pruning.</strong>
-<em>LayerBoard</em> (the cached evaluation of CR 613 continuous effects) applies <code>CounterKind::Hone</code> in
-Layer 7c directly to the creature an Equipment equips—after Layer-6 ability loss—so hone counters survive
-<em>Enchanted River's Grasp</em> and move immediately on re-attachment. <code>Operation::InheritedActivated</code>
-unifies exiled-with (<em>Patchwork Crawler</em>) and graveyard (<em>Thranduil, the Elvenking</em>) donors, filters to
-<code>ActivationZone::Battlefield</code> plus mana abilities (CR 605.1a), tags each acquired set with its donor's
-<code>ObjectId</code>, and lets <code>Game::release_lost_acquired_links</code> drop links at stabilization once a
-permanent loses that acquired ability set (CR 607.5).</p>
+<h3>Consumer comment and fixture alignment</h3>
 
-<lf-diff path="managym/src/flow/layers.rs" lines="1931-1949">
-  <lf-note line="1935">Requires the Equipment subtype after Layer 4, ignores Layer-6 ability loss, and skips phased-out Equipment.</lf-note>
-</lf-diff>
+<p>Academy’s <code>ACTIVE_COMBAT_STOP_STEPS</code> behavior stays unchanged (stops hold only while creatures are currently attacking), with its comment updated to distinguish UI stops from the engine’s CR 508.8 skip. Five live Academy opening fixtures dropped 40 obsolete empty-combat passes, the capacity witness fixture dropped 92 obsolete passes across <code>wan</code>, <code>drill140</code>, and <code>drill270</code>, and the semantic and authored-match conformance receipts re-recorded with identical command counts and outcomes.</p>
 
-<lf-diff path="managym/src/flow/layers.rs" lines="3412-3459">
-  <lf-note line="3436">Donor-scoped <code>GrantKey</code> prevents cross-linking between two graveyard Elves and breaks the link if the donor leaves and returns.</lf-note>
-  <lf-note line="3442">Excludes graveyard-only activations such as cycling or <em>Gollum the Abandoned</em>'s return ability.</lf-note>
-</lf-diff>
-
-<lf-diff path="managym/src/flow/stabilization.rs" lines="70-113">
-  <lf-note line="83">Zero extra state on <code>Game</code> or <code>Permanent</code>; normal boards hold no acquired exile links and return immediately.</lf-note>
-</lf-diff>
-
-<p><strong>4. Scoped trigger doubling and the two search-snapshot optimizations.</strong>
-<code>additional_trigger_times</code> delegates every scope to <code>matches_static_scope</code>, whose
-<code>StaticScope::Attached</code> arm now resolves a just-departed host through LKI until state-based actions unattach
-the Equipment (CR 603.10a). During <code>card-perf</code> / <code>engine-measure</code>, two targeted optimizations cut
-search work on the new boards: <code>snapshot_current_permanent</code> reads <code>layer_view</code> instead of full
-ability-priced <code>characteristics</code> (<code>d186233c04</code>), and <code>TriggerSourceSnapshot</code> /
-<code>PendingTrigger</code> / <code>TriggeredAbilityOnStack</code> share one <code>Arc&lt;ObjectLki&gt;</code> from
-event capture across doubled occurrences and search forks (<code>b869eb871c</code>).</p>
-
-<lf-diff path="managym/src/flow/triggers.rs" lines="2095-2131">
-  <lf-note line="2116">Reuses <code>matches_static_scope</code> across both seats; eliminates the old per-scope match and <code>unreachable!</code> arms.</lf-note>
-</lf-diff>
-
-<lf-diff path="managym/src/flow/identity.rs" lines="188-198">
-  <lf-note line="194">Avoids pricing every inherited graveyard activation when capturing LKI; saved 4.65–4.92% search instructions on 16-donor Thranduil boards.</lf-note>
-</lf-diff>
-
-<h3>Engine performance impact</h3>
-
-<p><strong>Paired CI Engine Budget</strong> (<a href="https://github.com/loopflowstudio/manabot/actions/runs/47474349853/job/145530191454">run 47474349853 / job 145530191454</a>,
-GitHub-hosted <code>ubuntu-24.04</code> AMD EPYC 7763 4 vCPU, candidate <code>db2cebc3e9</code> vs. reference
-<code>a4cecfce8</code> rebuilt on the same runner, 10% tolerance) — <strong>PASS</strong> (no baseline update
-needed):</p>
-
-<table>
-  <thead>
-    <tr><th>Metric</th><th>Reference (<code>a4cecfce8</code>)</th><th>Candidate (<code>db2cebc3e9</code>)</th><th>Change / Result</th></tr>
-  </thead>
-  <tbody>
-    <tr><td>Steps throughput</td><td>15,448.7/s</td><td>15,013.3/s</td><td><strong>−2.82%</strong> (ok)</td></tr>
-    <tr><td>Search total</td><td>135.136 s</td><td>136.477 s</td><td><strong>+0.99%</strong> (ok)</td></tr>
-    <tr><td>Search worst reply</td><td>3.279 s</td><td>3.305 s</td><td><strong>+0.79%</strong> (ok)</td></tr>
-    <tr><td>Steps games / count / digest</td><td>512 / 117,147 / <code data-no-check>1676816197134017414</code></td><td>512 / 117,147 / <code data-no-check>1676816197134017414</code></td><td><strong>0 changes</strong> (ok)</td></tr>
-    <tr><td>Search seed 1 / 2 / 3 digests</td><td><code data-no-check>5672197869059552103</code> / <code data-no-check>18223045793411486107</code> / <code data-no-check>9481023092729342986</code></td><td>Identical across all 3 seeds</td><td><strong>0 changes</strong> (ok)</td></tr>
-  </tbody>
-</table>
-
-<p>Because all four digests and the 117,147 decision count are identical, the −2.82% steps throughput and +0.99% search
-total deltas reflect pure per-step overhead rather than any trajectory shift, matching the paired M4 Max
-retired-instruction readings (+1.06% steps, +0.64% search) below.</p>
-
-<p><strong>Paired local release measurements (Apple M4 Max, workspace defaults, uninstrumented):</strong>
-Comparing final optimized engine <code>b869eb871c</code> against its synced base <code>23f3098b02</code> (identical
-curated drivers on both revisions, zero behavior changes):</p>
-
-<table>
-  <thead>
-    <tr><th>Curated workload</th><th>Whole-branch retired instructions</th><th>Behavior / digest check</th></tr>
-  </thead>
-  <tbody>
-    <tr><td><code>bench_steps</code></td><td>37,265,678,550 (<strong>+1.06%</strong> vs. base)</td><td>512 games, 117,147 decisions, 0 capped, identical digest <code data-no-check>1676816197134017414</code></td></tr>
-    <tr><td><code>bench_search</code></td><td>666,223,811,510 (<strong>+0.64%</strong> vs. base)</td><td>All 120 action counts, 8,640 / 7,232 / 6,720 sims, and all 3 BLAKE3 score digests identical</td></tr>
-  </tbody>
-</table>
-
-<p><strong>Profiled optimization gains on the new HOB stress boards</strong> (each measured against its synced pass
-start; all 357 deterministic rows and 15 ordered-offer witnesses identical):</p>
-
-<table>
-  <thead>
-    <tr><th>Optimization &amp; board</th><th>Small</th><th>Medium</th><th>Large</th><th>Allocations saved</th></tr>
-  </thead>
-  <tbody>
-    <tr><td><code>layer_view</code> LKI (<code>d186233c04</code>) — Thranduil priority (4 / 8 / 16 donors)</td><td>−4.26%</td><td>−4.36%</td><td>−4.92%</td><td>Avoids per-snapshot activation pricing</td></tr>
-    <tr><td><code>layer_view</code> LKI (<code>d186233c04</code>) — Thranduil after donor exile</td><td>−3.57%</td><td>−3.89%</td><td>−4.65%</td><td>Avoids per-snapshot activation pricing</td></tr>
-    <tr><td>Shared <code>Arc&lt;ObjectLki&gt;</code> (<code>b869eb871c</code>) — Staff capture (4 / 8 / 16 triggers)</td><td>−7.46%</td><td>−12.69%</td><td>−10.46%</td><td>23 / 46 / 92 calls (10.8 / 20.6 / 40.3 KiB)</td></tr>
-    <tr><td>Shared <code>Arc&lt;ObjectLki&gt;</code> (<code>b869eb871c</code>) — Staff fork while ordering</td><td>−38.03%</td><td>−34.78%</td><td>−57.21%</td><td>24 / 48 / 96 calls</td></tr>
-    <tr><td>Shared <code>Arc&lt;ObjectLki&gt;</code> (<code>b869eb871c</code>) — Staff search from trigger order</td><td>−11.12%</td><td>−4.16%</td><td>−16.77%</td><td>696 / 1,728 / 6,528 calls</td></tr>
-  </tbody>
-</table>
-
-<p><strong>Hot-path / allocation notes:</strong> Ordinary moves keep <code>ZoneEntry.entry_modifications</code> as
-<code>Option&lt;Arc&lt;EntryModifications&gt;&gt;</code> (<code>None</code> with zero allocation);
-<code>release_lost_acquired_links</code> returns in one slice check when no acquired exile link exists;
-<code>CounterKind::Hone</code> only runs inside the existing <code>has_pt_counters</code> branch;
-<code>GrantKey</code> grew 12 → 24 bytes (within existing <code>size_of</code> ceilings). Fresh CPU samples on
-<code>bdabeba344</code> showed observation construction (716 / 1,874 step samples) and shared priority/layer playout
-work (2,236 / 2,259 search samples), matching the ordinary-Equipment control already observed on the base; those shared
-engine paths are tracked in <code>MTG-490</code>, <code>MTG-664</code>, and <code>MTG-721</code>, with the six HOB
-recipes kept in <code>managym/examples/bench_states/hob.rs</code>.</p>
+<lf-diff path="managym/academy/server.py" lines="284-289"></lf-diff>
 
 <h2>3. Key data structures and APIs</h2>
 
 <table>
-  <thead>
-    <tr><th>Location</th><th>Type / schema / surface</th><th>What callers and future cards rely on</th></tr>
-  </thead>
+  <thead><tr><th>Type / Surface</th><th>Location</th><th>Contract</th></tr></thead>
   <tbody>
-    <tr><td><code>managym/state/src/permission.rs</code></td><td><code>PlayCost::PayLifeManaValue</code></td><td>Replaces mana cost with <code>{0}</code> + <code>PaymentCost::Life(face.mana_value)</code>; X is 0 (CR 107.3b); additional costs/taxes stack; land plays pay 0 life.</td></tr>
-    <tr><td><code>managym/state/src/permanent.rs</code></td><td><code>CounterKind::Hone</code>, <code>modifies_pt()</code></td><td>Layer-7c <code>+1/+0</code> to equipped creature on any phased-in Equipment, surviving ability loss; registered in <code>CounterKind::ALL</code> (36 variants).</td></tr>
-    <tr><td><code>managym/state/src/ability.rs</code></td><td><code>TargetsTogether</code>, <code>AttachHost</code>, <code>Effect::Counter { exile_if }</code>, <code>Effect::ExchangeControl</code>, <code>Effect::Move.entry_modifications</code>, <code>Effect::Attach.optional</code>, <code>GrantKey.donor</code></td><td>Unified within-clause target relation, permanent/player Aura return target, stack-evaluated counterspell exile predicate, CR 611.2e entry modifications, optional/actual attachment result, and donor-scoped acquired ability identity.</td></tr>
-    <tr><td><code>managym/state/src/card.rs</code></td><td><code>AdditionalCost::Gift(GiftKind)</code>, <code>CastOption::Gift</code>, <code>HasActivatedAbilitiesOf { source, predicate }</code>, <code>TriggersAdditionalTime(StaticScope)</code>, <code>CastSpellsAsThoughFlash { predicate, condition }</code>, <code>ControllerHas { modification, condition }</code>, <code>Restriction::CantAttack</code></td><td>Unified optional gift announcement, graveyard/exile ability inheritance, scoped trigger doubling, live-conditioned flash/player rules (replacing <code>StaticAbility::AdditionalLandPlay</code> and <code>SpellCostReduction.first_on_own_turn</code>), and attack-only combat restriction.</td></tr>
-    <tr><td><code>managym/state/src/effect.rs</code></td><td><code>Modification::CantCast(Box&lt;CardPredicate&gt;)</code></td><td>Turn-long casting lock folded into <code>PlayerPlayRules::cast_prohibitions</code>; registered in <code>MODIFICATION_NAMES</code> (51 variants).</td></tr>
-    <tr><td><code>managym/src/flow/proposed_event.rs</code></td><td><code>ZoneEntry.entry_modifications</code>, <code>EventBinding::Countered.exiled</code></td><td><code>Option&lt;Arc&lt;EntryModifications&gt;&gt;</code> projected on <code>EnteringPermanent</code> and installed at entrant's timestamp; exact instruction-exiled spells tracked before external replacements.</td></tr>
-    <tr><td><code>managym/src/flow/trigger.rs</code>, <code>managym/state/src/stack_object.rs</code></td><td><code>PendingTrigger.source_lki</code>, <code>TriggeredAbilityOnStack.source_lki</code></td><td><code>Option&lt;Arc&lt;ObjectLki&gt;&gt;</code> shared across doubled trigger occurrences and search forks from event capture through stack resolution.</td></tr>
-    <tr><td><code>managym/__init__.pyi</code>, <code>managym/experience.py</code>, <code>managym/src/experience.rs</code>, <code>protocol/*-v1.schema.json</code>, <code>academy/ui/src/lib/types.ts</code>, <code>tests/public_api.json</code></td><td><code>CastPermission.pay_life: bool</code>, <code>PermanentRestriction::CantAttack</code> (<code>"cant_attack"</code>)</td><td>Additive patch-compatible extension on the published Python/protocol/Academy surfaces; <code>public_api.py check</code> passes.</td></tr>
-    <tr><td><code>managym/src/cards/token_renames.rs</code></td><td>5 compatible renames, 4 retired tokens</td><td>Maps <code>HasActivatedAbilitiesOfExiled → HasActivatedAbilitiesOf</code>, <code>add_type → entry_modifications</code>, <code>exile → exile_if</code>, <code>shares_creature_type → together</code>, and retires <code>AdditionalLandPlay</code>, <code>first_on_own_turn</code>, <code>distinct_card_types</code>, <code>same_graveyard</code> so existing v11 checkpoints stay valid.</td></tr>
+    <tr>
+      <td><code>CombatState.attacker_removed: bool</code></td>
+      <td><code>managym/src/flow/combat.rs</code></td>
+      <td>Serialized with <code>skip_serializing_if = "Not::not"</code>. Set exclusively in <code>CombatState::remove_from_combat</code> when deleting an <code>attack_targets</code> entry. Cleared per combat phase via <code>Box::default()</code> at <code>BeginningOfCombat</code> and dropped at <code>EndOfCombat</code>.</td>
+    </tr>
+    <tr>
+      <td><code>CombatState::had_attackers(&amp;self) -&gt; bool</code></td>
+      <td><code>managym/src/flow/combat.rs</code></td>
+      <td><code>!self.attack_targets.is_empty() || self.attacker_removed</code>. Internal truth for CR 508.8.</td>
+    </tr>
+    <tr>
+      <td><code>Game::skipped_step(&amp;self, (usize, usize)) -&gt; Option&lt;usize&gt;</code></td>
+      <td><code>managym/src/flow/tick.rs</code></td>
+      <td>Single skip predicate shared by <code>advance_to_next_step</code> and <code>step_after_passes</code> (CR 614.10 + CR 508.8).</td>
+    </tr>
+    <tr>
+      <td><code>TrackedState::advance_step_from(&amp;mut self, step: usize)</code></td>
+      <td><code>managym/src/flow/game.rs</code></td>
+      <td>Sets <code>current_step</code> and advances turn state; bumps <code>characteristics</code>, <code>triggers</code>, and <code>history</code> revisions only when <code>turn_number</code> increments.</td>
+    </tr>
+    <tr>
+      <td><code>CanonicalCombat.attacker_removed: bool</code></td>
+      <td><code>managym/src/state/hash.rs</code></td>
+      <td>Included in <code>deterministic_hash()</code> when true; <code>MATCH_STATE_HASH_VERSION</code> remains <code>42</code>.</td>
+    </tr>
+    <tr>
+      <td>Published Python / Rust / Schema APIs</td>
+      <td><code>tests/public_api.json</code>, <code>managym/__init__.pyi</code>, <code>protocol/*.schema.json</code></td>
+      <td>Unchanged (verified by <code>scripts/public_api.py check</code>).</td>
+    </tr>
   </tbody>
 </table>
 
-<h2>4. Trade-offs and invariants going forward</h2>
+<h2>4. Trade-offs, engine performance, and invariants going forward</h2>
+
+<h3>Engine Budget diagnosis (paired CI run 47475400707)</h3>
+
+<p><code>Engine Budget</code> is CI’s same-runner release benchmark comparing candidate <code>142f2748d6</code> against previous reference <code>a4cecfce85</code> on <code>ubuntu-24.04</code> (Intel Xeon 6975P-C, 4 vCPU) in <code>candidate / reference / reference / candidate</code> order. No inline struct size changed (<code>GameState</code>, <code>TrackedState</code>, <code>Game</code>, <code>Object</code>, <code>Permanent</code>, <code>DerivedCache</code> unchanged in debug and release) and no heap allocations were added; skipping empty combats avoids per-step setup, blocker scans, damage resolution, priority action spaces, and mid-turn cache invalidation.</p>
+
+<table>
+  <thead><tr><th>Metric</th><th>Reference (<code>a4cecfce85</code>)</th><th>Candidate (<code>142f2748d6</code>)</th><th>Delta</th><th>Digest / Status</th></tr></thead>
+  <tbody>
+    <tr>
+      <td><code>bench_steps</code> throughput (512 games)</td>
+      <td>28,709.0 /s (117,147 steps)</td>
+      <td>30,176.3 /s (115,897 steps)</td>
+      <td><strong>+5.1% faster</strong> (−1,250 steps, −1.1%)</td>
+      <td>Digest moved (<code>1676816197134017414</code> → <code>3012881727928954212</code>)</td>
+    </tr>
+    <tr>
+      <td><code>bench_search</code> total (seeds 1–3)</td>
+      <td>73.889 s</td>
+      <td>71.979 s</td>
+      <td><strong>−2.6% faster</strong></td>
+      <td>All 3 seed digests moved (deliberate)</td>
+    </tr>
+    <tr>
+      <td><code>bench_search</code> worst reply</td>
+      <td>1.784 s</td>
+      <td>1.699 s</td>
+      <td><strong>−4.7% faster</strong></td>
+      <td>Within budget</td>
+    </tr>
+    <tr>
+      <td>— Seed 1 (8,448 vs 8,640 sims)</td>
+      <td>33.813 s (worst 1.784 s)</td>
+      <td>31.326 s (worst 1.699 s)</td>
+      <td>−7.4% total (−5.3% /sim), −4.7% worst</td>
+      <td><code>5672197869059552103</code> → <code>16887867001761502607</code></td>
+    </tr>
+    <tr>
+      <td>— Seed 2 (7,168 vs 7,232 sims)</td>
+      <td>20.738 s (worst 1.091 s)</td>
+      <td>18.779 s (worst 1.015 s)</td>
+      <td>−9.4% total (−8.6% /sim), −6.9% worst</td>
+      <td><code>18223045793411486107</code> → <code>4762082723140902459</code></td>
+    </tr>
+    <tr>
+      <td>— Seed 3 (6,656 vs 6,720 sims)</td>
+      <td>19.338 s (worst 1.212 s)</td>
+      <td>21.874 s (worst 1.192 s)</td>
+      <td>+13.1% total, −1.6% worst</td>
+      <td><code>9481023092729342986</code> → <code>5016026495055840944</code></td>
+    </tr>
+  </tbody>
+</table>
+
+<p><strong>Seed 3 diagnosis (trajectory shift, not overhead):</strong> In the CI artifact’s per-decision samples, candidate and reference share identical <code>action_counts</code> for Seed 3’s first 12 decisions (indices 0–11) before an empty combat skip shifts decision 12 onward. Every single one of those 12 shared pre-divergence decisions ran <strong>3.0% to 12.5% faster</strong> on the candidate (e.g., decision 0: <code>0.534 s</code> vs <code>0.578 s</code>; decision 2: <code>1.163 s</code> vs <code>1.212 s</code>; decision 10: <code>0.367 s</code> vs <code>0.420 s</code>). After decision 12, the skipped empty combat shifts Seed 3’s 40-decision window into deeper midgame positions, explaining the +2.54 s total while worst reply still improved by 1.6%. Commit <code>c3cc41af09</code> adopts run 47475400707 into <code>managym/perf/baseline.json</code> at the existing 10% tolerance.</p>
+
+<h3>Choices made on your behalf and settled trade-offs</h3>
 
 <ul>
-  <li><strong><code>pay_life</code> boolean on <code>CastPermissionData</code> (settled for this PR; follow-up filed as <code data-no-check>8a5d96</code>).</strong>
-  Kept additive on the <code>0.Y.x</code> patch line so this card batch does not break the published observation or
-  protocol schemas. The cost of waiting is that <code>WithoutPayingManaCost</code> grants (<em>Thranduil's Decree</em>)
-  and fixed-mana grants still lack a dedicated field on the permission row until <code data-no-check>8a5d96</code>
-  migrates to a named <code>PlayCostData</code>.</li>
-  <li><strong>Live evaluation of conditional flash and player rules.</strong> <code>CastSpellsAsThoughFlash.condition</code>
-  and <code>ControllerHas.condition</code> are checked at read time rather than baked into <code>LayerBoard</code>,
-  avoiding cast-history invalidation and <code>ReadSet</code> growth. Invariant: consumers reading
-  <code>play_rules.flash_spells</code> or <code>static_player_rules</code> must evaluate the rule's optional condition
-  against its source.</li>
-  <li><strong><code>GrantKey</code> size and CR 607.5 link pruning point.</strong> Carrying <code>donor: Option&lt;ObjectId&gt;</code>
-  grew <code>GrantKey</code> from 12 to 24 bytes (within existing <code>size_of</code> ceilings). Acquired links are
-  pruned in <code>stabilize_before_priority</code> rather than every layer rebuild, so a set lost and regained within
-  one unbroken resolution keeps its link (requires two effects inside one resolution).</li>
-  <li><strong><code>AdditionalCost::Gift</code> rides <code>KickerChoice</code> / <code>SpellOnStack.kicked</code>.</strong>
-  Preserves <code>SpellOnStack</code> footprint and CR 707.10 copy inheritance with zero new decision variants; callers
-  must read <code>CastOption</code> (never raw <code>kicked</code>) to name the optional cost.</li>
-  <li><strong><code>ExchangeControl</code> uses two consecutive timestamps.</strong> Both records target distinct
-  permanents, so layer ordering is identical to one shared timestamp without adding a shared-timestamp write path.</li>
-  <li><strong><code>targets_hold_together</code> and <code>additional_trigger_times</code> readings.</strong>
-  <code>targets_hold_together</code> skips targets with neither live nor battlefield-LKI readings (making
-  <code>ShareCreatureType</code> ignore non-permanents where it previously failed; every clause using it targets
-  permanents only). <code>additional_trigger_times</code> ignores non-permanent sources with no battlefield LKI; no
-  doubled trigger has such a source today.</li>
-  <li><strong>Security check:</strong> This diff touches rules state, card definitions, benchmarks, and local Academy UI/protocol
-  types only—no auth, credentials, telemetry, external network input, or deployment paths changed, so no
-  <code>lf security-review</code> is needed.</li>
+  <li><strong>Store <code>attacker_removed</code> instead of kickoff’s <code>had_attackers</code> field:</strong> Concept review 1 replaced three write sites and three names with one boolean written only in <code>remove_from_combat</code>. Passed over: keeping removed rows in <code>attack_targets</code> (touches ~13 readers and changes <code>still_in_combat</code>) or checking <code>attack_targets.is_empty()</code> alone (wrong under CR 508.8 after phase-out or control change).</li>
+  <li><strong>Hash emits <code>attacker_removed</code> whenever set (v42 unchanged):</strong> A combat with one attacker removed and one still attacking hashes apart from one where only the second was declared; those states already differ in turn history (<code>record_attack</code>), so no transposition is lost.</li>
+  <li><strong>Keep <code>DeclareAttackers</code> priority (CR 508.2), <code>AttackersDeclared</code> public fact, and Academy stop keys unchanged:</strong> Both players still get priority after declaration even when nobody attacks, and <code>EndOfCombat</code> triggers and expirations always run.</li>
+  <li><strong>Frozen checkpoints and pre-change saved games:</strong> Existing Scene checkpoints now see <code>(COMBAT_DECLARE_ATTACKERS, step_after_passes=COMBAT_END)</code> without any vocabulary or schema change. Academy games saved mid-empty-combat under the old engine refuse live resume with <code>record_diverged</code> and offer their stopped Replay (verified in QA).</li>
+  <li><strong>Known accepted corner case:</strong> An Academy state edit that removes a partly declared attacker while attacker declaration is still open flips <code>attacker_removed</code>, causing that combat to run blockers and damage with no attackers. Only an interactive state edit reaches this; ordinary play has no priority window during declaration.</li>
+  <li><strong>Security surface:</strong> No auth, credentials, telemetry, outbound data, untrusted input parsing, or deployment paths changed; <code>lf security-review</code> is not needed.</li>
 </ul>
 
-<h2>5. Findings</h2>
+<h2>5. Findings (outside this PR)</h2>
 
-<lf-component name="decision" id="f1" title="1. CastPermissionData names its cost by per-variant booleans instead of PlayCostData" recommendation="File Task">
-<p><strong>Filed locally as <code data-no-check>8a5d96</code> (<code>engine</code> wave; sync with
-<code>lf task sync 8a5d96</code>).</strong> <code>CastPermissionData</code> mirrors <code>PlayCost</code> with
-individual flags (<code>waterbend</code>, <code>foretold</code>, <code>pay_life</code>), leaving
-<code>WithoutPayingManaCost</code> (<em>Thranduil's Decree</em>) and <code>PlayCost::Mana</code> invisible on the
-permission row until cast-offer pricing runs. Migrating to a named <code>cost: PlayCostData</code> enum (with
-deprecated boolean readers on <code>0.Y.x</code>) touches the published observation surface, six protocol schemas,
-Academy UI, and <code>tests/public_api.json</code>, so it belongs in its own approved Task.</p>
+<lf-component name="decision" id="f1" title="1. Retire broken public-commitment verifier and keep one receipt per conformance corpus (Filed: Task 412720)" recommendation="File Task">
+  <p>Combines both concept-review-2 findings into one <code>engine</code>-wave Task (<code>412720</code>, pending Linear sync via <code>lf task sync 412720</code>):</p>
+  <ul>
+    <li><code>conformance/public_commitment_parity.py</code> (705 lines) and <code>scripts/verify-public-commitment-parity</code> fail on their first check on both <code>main</code> and this branch (authority SHA mismatch: expects <code data-no-check>39ec3796</code>, file hashes <code data-no-check>48f7a851</code>) and are not run in CI. Recommended path: delete the verifier and script while keeping <code>conformance/public-commitment-parity-w17-v2/</code> as read-only evidence (or re-record and wire into CI if the property still matters).</li>
+    <li><code>conformance/authored-match-w17-v2/</code> now holds 38 files (44 MB) and <code>authored-match-parity-w17-v2/</code> holds 16 MB while runtime reads only the newest file; this PR added 60,084 receipt lines beside ~1,000 lines of real change. Overwriting one current receipt per corpus (keeping history in git) removes the per-PR bloat across all three corpora.</li>
+  </ul>
+  <lf-file path="conformance/public_commitment_parity.py" lines="82-90"></lf-file>
 </lf-component>
 
-<lf-component name="decision" id="f2" title="2. Shared-engine cost in observation construction, Equipment priority scans, and layers" recommendation="Drop">
-<p><strong>Already tracked in existing Tasks (<code>MTG-490</code>, <code>MTG-664</code>, <code>MTG-721</code>).</strong>
-CPU profiles and the ordinary-Equipment control confirmed that large-board scaling on <code>hone-equipment</code> and
-the dominant curated step/search hotspots are pre-existing shared-engine costs rather than HOB 4 regressions. The six
-new board recipes stay in <code>managym/examples/bench_states/hob.rs</code> for those Tasks.</p>
+<lf-component name="decision" id="f2" title="2. Academy primary button guesses “To end of combat” from live attackers instead of step_after_passes" recommendation="Drop">
+  <p>QA finding 1: <code>academy/ui/src/lib/board/prompt.ts</code> checks whether any permanent currently has <code>attacking: true</code> to relabel the Declare attackers pass button. After an attacker is declared and then removed from combat during Declare attackers priority (phase-out or control change), the engine enters Declare blockers while the button says “To end of combat”. Fixing this cleanly requires adding <code>step_after_passes</code> to the Academy <code>ExperienceFrame</code> protocol. Dropped for now because the case is rare and protocol-expanding; promote to a Task if you want Academy’s button driven by the engine.</p>
+  <lf-file path="academy/ui/src/lib/board/prompt.ts" lines="218-225"></lf-file>
 </lf-component>
 
-<lf-component name="decision" id="f3" title="3. CR 603.10a static look-back when Wizard's Staff and its creature leave simultaneously" recommendation="Drop">
-<p><strong>Dropped.</strong> <code>additional_trigger_times</code> finds a just-departed equipped creature through
-<code>attached_permanent_or_departed</code> until SBAs unattach the Equipment, so single-target destruction of the
-equipped creature doubles its dies trigger accurately. If a board wipe removes both <em>Wizard's Staff</em> and the
-equipped creature simultaneously, the Staff's static is no longer on the battlefield to double the trigger. Modeling
-general pre-event static look-back is out of scope here.</p>
+<lf-component name="decision" id="f3" title="3. Academy UI polish from QA: button text truncation and divergence step counter wording" recommendation="Drop">
+  <p>Two pre-existing Academy rough edges noticed during QA: (a) at 1440×900, the primary button truncates “To end of combat” to “To end of co…” beside its Space hint; (b) on a diverged pre-change game, the resume refusal names “step 23” while the replay banner names “through step 17” (two different counters for the same divergence point). Both are pre-existing and minor; dropped here rather than filing separate micro-Tasks.</p>
 </lf-component>
 
-<lf-component name="decision" id="f4" title="4. Gift on permanent spells (CR 702.174j)" recommendation="Drop">
-<p><strong>Dropped.</strong> <code>AdditionalCost::Gift</code> currently prepends gift creation at instant/sorcery
-resolution (<em>Bilbo's Gambit</em>). Permanent spells with Gift deliver their gift via an ETB trigger; no HOB card
-needs that path (Bloomburrow / BLB will add it when a permanent Gift card is authored).</p>
-</lf-component>
-
-<lf-component name="decision" id="f5" title="5. Inherited once-each-turn activation usage keyed by effective ability index" recommendation="Drop">
-<p><strong>Dropped.</strong> <code>Permanent::activated_this_turn</code> and <code>spent_abilities</code> index the
-effective activated-ability list, so a graveyard reorder can shift a later donor's limited ability onto an earlier
-index. Pre-existing for all granted abilities; no HOB Elf donor has a limited activation.</p>
+<lf-component name="decision" id="f4" title="4. Keep removed attackers as rows in attack_targets instead of attacker_removed" recommendation="Drop">
+  <p>Carried from concept review 1 (finding 4): keeping removed rows in <code>attack_targets</code> would avoid the boolean but change the meaning of <code>still_in_combat</code> across ~13 readers (damage, blocks, layers, Scene, hash). Kept dropped.</p>
 </lf-component>
 
 <h2>6. Questions</h2>
 
-<div data-choice="q1" data-label="1. CastPermissionData named cost (Task 8a5d96)">
-  <p><strong>1.</strong> Headless review filed <code data-no-check>8a5d96</code> in the <code>engine</code> wave to
-  replace <code>CastPermissionData</code>'s cost booleans (<code>waterbend</code>, <code>foretold</code>,
-  <code>pay_life</code>) with a named <code>PlayCostData</code> enum (exposing <em>Thranduil's Decree</em>'s free
-  cast on the permission row). What should happen to it?</p>
-  <button data-value="1a">1a. Keep Task 8a5d96 filed (Recommended — additive PR now, planned 0.Y.x migration separately)</button>
-  <button data-value="1b">1b. Fold PlayCostData into this PR (breaks/deprecates published surface here)</button>
-  <button data-value="1c">1c. Close 8a5d96 and wait until another cost variant needs a view</button>
+<div data-choice="q1" data-label="1. Public-commitment verifier in Task 412720">
+  <p>1. When Task <code>412720</code> cleans up <code>conformance/public_commitment_parity.py</code>, which path should it take?</p>
+  <button data-value="a">1a. Delete the verifier and script, keep the receipts as read-only evidence (recommended; avoids maintaining an unrun 705-line verifier)</button>
+  <button data-value="b">1b. Re-record against the current authority and wire it into CI (costs one extra CI parity check and future receipt refreshes)</button>
+  <button data-value="c">1c. Keep only the single-receipt corpus cleanup in <code>412720</code> and leave the verifier untouched</button>
 </div>
 
-<div data-choice="q2" data-label="2. Wizard's Staff simultaneous-departure look-back (CR 603.10a)">
-  <p><strong>2.</strong> When <em>Wizard's Staff</em> and its equipped creature leave the battlefield simultaneously
-  (e.g., an artifact+creature wipe), the creature's dies trigger is not doubled because static-ability look-back is not
-  modeled. Keep dropped or track separately?</p>
-  <button data-value="2a">2a. Keep dropped (Recommended — narrow edge case; single-creature deaths already double)</button>
-  <button data-value="2b">2b. File an engine Task for general CR 603.10a static look-back</button>
+<div data-choice="q2" data-label="2. Conformance corpus receipt convention in Task 412720">
+  <p>2. Should Task <code>412720</code> switch the three conformance corpora to overwrite one current receipt file (history in git) and delete superseded named receipts?</p>
+  <button data-value="a">2a. Yes — one current receipt per corpus, reclaim ~60 MB and stop 60k-line PR diffs (recommended)</button>
+  <button data-value="b">2b. No — keep accumulating named receipt files in the tree</button>
 </div>
 
-<div data-choice="q3" data-label="3. TargetsTogether naming and non-permanent skip">
-  <p><strong>3.</strong> Slice 7 named the within-clause relation enum <code>TargetsTogether</code> and had
-  <code>targets_hold_together</code> skip targets with neither live nor battlefield-LKI readings. Keep as built?</p>
-  <button data-value="3a">3a. Keep TargetsTogether and current skip behavior (Recommended — all clauses target permanents)</button>
-  <button data-value="3b">3b. Fail the check on any target lacking a reading, or rename the enum</button>
-</div>
-
-<div data-choice="q4" data-label="4. Inherited once-each-turn activation keying">
-  <p><strong>4.</strong> <code>Permanent::activated_this_turn</code> stays indexed by effective ability position rather
-  than <code>(GrantKey, donor_ability_index)</code> (pre-existing for every grant; no HOB Elf has a limited
-  activation). Keep dropped until a limited-activation donor arrives?</p>
-  <button data-value="4a">4a. Keep dropped until a donor card needs it (Recommended)</button>
-  <button data-value="4b">4b. File an engine Task to key acquired usage by (GrantKey, donor_ability_index) now</button>
+<div data-choice="q3" data-label="3. Expose step_after_passes to Academy UI">
+  <p>3. Should we file an Academy protocol follow-up to expose <code>step_after_passes</code> in <code>ExperienceFrame</code> so the Declare attackers button stays accurate after a mid-step attacker removal?</p>
+  <button data-value="a">3a. Leave dropped — the phase-out/control-change edge case is too rare to justify a wire schema change (recommended)</button>
+  <button data-value="b">3b. File an Academy Task to wire <code>step_after_passes</code> into the frame (and optionally fix the “To end of co…” truncation alongside it)</button>
 </div>

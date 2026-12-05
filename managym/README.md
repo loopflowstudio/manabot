@@ -1795,6 +1795,11 @@ names while `Observation.from_json` continues to decode 0.2.x integer codes
 Each permanent's `first_strike_participant` remembers whether it had first strike or
 double strike when the first step began, including after its abilities change.
 
+When no creature attacked or entered attacking, Scene's `step_after_passes`
+reports `EndOfCombat` during `DeclareAttackers` priority on an empty stack.
+The public fact log omits `BlockersDeclared` and passes in the skipped blockers
+and damage steps. [Empty combat steps (CR 508.8)](../docs/engine.md#empty-combat-steps)
+
 ### Reading creature types and counted bonuses
 
 Taurean Mauler has every creature type in every zone. Master Piandao can
