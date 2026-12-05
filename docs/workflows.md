@@ -136,12 +136,12 @@ engine's rules vocabulary.
    and updates the plan as it uncovers shared mechanisms. The final slice or
    review-fix pass refreshes Academy fixtures and the tour as needed and runs
    the [card-batch handoff checks](development.md#card-batch-handoff-checks).
-2. **Review and realign.** `card-review` checks rules and wire contracts,
+2. **Review.** `card-review` checks rules and wire contracts,
    traces composition and board-size costs, and verifies prior art and planned
    stress shapes. It records findings in `scratch/concept-review.page.html` under
-   the [concept-review disposition rule](../.lf/skills/concept-review.md).
-   `realign` schedules fixes in the plan and decides whether to build another
-   slice or advance.
+   the [concept-review disposition rule](../.lf/skills/concept-review.md),
+   updates `## Review targets` in the plan directly, and decides whether to build
+   another slice or advance.
 3. **Measure.** `card-perf` measures the new cards' `bench_states` shapes and
    compares retired instructions for uninstrumented release `bench_steps` and
    `bench_search` against the branch base. A regression or superlinear

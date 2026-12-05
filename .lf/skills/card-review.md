@@ -4,8 +4,10 @@ extends: concept-review
 ## Card coverage
 
 Record each finding, its narrow reproduction and the affected file or symbol
-on the review page for `realign`. When the inherited concept pass skips,
-run the cross-consumer checks below and rewrite the page only if one fails.
+on the review page, update `## Review targets` in `.lf/scratch/plan.md` directly,
+and return `advance|iterate|blocked` per `concept-review`. When the inherited
+concept pass skips, run the cross-consumer checks below and rewrite the page only
+if one fails.
 
 1. **Outward contracts and rules.** Check new or changed rules types, wire/JSON
    fields, v11 observation columns, learning tokens, Commands, offers and
@@ -27,8 +29,9 @@ run the cross-consumer checks below and rewrite the page only if one fails.
    recommend cutting the option and the code that handles it.
 3. **Check the fit of borrowed mechanisms.** Apply the engine constraints in
    [card-batch](card-batch.md) to the implementation. Look for missed interactions,
-   scaling costs and rules spread across owners. For a missed interaction, give
-   `realign` the source scenario and expected outcome for a directed Rust test.
+   scaling costs and rules spread across owners. For a missed interaction, record
+   the source scenario and expected outcome in `## Review targets` for a directed
+   Rust test.
 4. **Simplification and deletion.** Check the branch diff for duplicated
    helpers, dead code, unnecessary indirection, leftover scaffolding and stale
    tests, listing the deepest obsolete owner first.

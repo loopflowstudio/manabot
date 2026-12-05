@@ -110,15 +110,17 @@ def test_audit_grader_labeled_fixtures_for_gpu_and_style_probes(tmp_path: Path) 
     assert res_good["typing_style_and_ruff"].passed
 
 
-def test_advisory_lint_catalog_and_lane_selection() -> None:
-    from scripts.agent_lint import load_catalog, select_lanes
+def test_hard_benchmark_preregistration_and_unit_scale() -> None:
+    from scripts.agent_eval.hard_bench import (
+        _combined_score,
+        _norm_probe,
+        load_hard_prereg,
+    )
+    from scripts.agent_eval.hard_tasks import HARD_TASKS
 
-    catalog = load_catalog()
-    assert catalog["min_confidence"] >= 0.7
-    lanes_exp = select_lanes(catalog, ["experiments/tla_minibatch_screen.py"])
-    assert "experiments-and-defaults" in lanes_exp
-    assert "reliability-and-slop" in lanes_exp
-    assert "boundaries-and-cli" not in lanes_exp
-    lanes_eval = select_lanes(catalog, ["manabot/eval/checkpoint_inventory.py"])
-    assert "boundaries-and-cli" in lanes_eval
-    assert "experiments-and-defaults" not in lanes_eval
+    prereg = load_hard_prereg()
+    assert set(prereg["tasks"]) == set(HARD_TASKS)
+    assert prereg["scoring"]["scale"] == "0.0 to 1.0"
+    assert prereg["scoring"]["probe_weight"] + prereg["scoring"]["judge_weight"] == 1.0
+    assert _norm_probe({"probe_score": 45.0, "probe_max": 60.0}) == 0.75
+    assert _combined_score(0.8, 0.9) == 0.84
