@@ -1349,6 +1349,15 @@ R2 discovery to this experiment via `advance(scoped=True)` and changing
 only the `EvalJob.workers` execution setting in memory. Keep the frozen
 callbacks, match identities, per-leg deadline, and replay evidence.
 
+Run endpoint stages individually, primary equal-time TLA then FDN, then
+equal-update and own-u50. The R2 listing already held the first interrupted
+equal-time block. Preserve scored blocks and set aside only the three local
+header-only attempt folders for equal-update, own-u50 and FDN under
+`.runs/tla-scene-encoder-2x2/interrupted-attempts/`. The simultaneous resume
+hit `eval_run_tournament_conflict` on an existing unplayed declaration.
+The stage-scoped resume keeps the frozen evidence, isolates TLA from FDN,
+and reuses all R2 deliveries in the same arena.
+
 ## MTG-737 sync with the rules scenario ledger
 
 Keep the Scene plan, concept review and tour at their working paths.

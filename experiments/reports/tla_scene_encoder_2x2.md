@@ -509,9 +509,10 @@ and action selection. Memory columns are peak RSS and Torch-reserved VRAM.
 | `tf-frames@73702` | 3,347.76 | 1,603,638 | 10.94 | 2.066 | 9.07 / 1.86 | 0.33 / 1.06 / 7.14 | 2.99 / 1.05 | 10,009 | 0.030042 |
 
 Etude confirmed deletion of `rp-pro6000-s8-2d0e0fe71f86` at 08:19 UTC on
-December 5. At 08:20 UTC the launcher estimated USD 5.35 committed on
-`tla_scene_encoder_2x2`, including prior runs, and USD 2.80 for this rental.
-The provider bill is settling.
+December 5 and reported USD 2.7570 billed for that rental. At 15:32 UTC,
+Etude reported USD 5.31 settled for the study against the USD 20 cap, with
+no outstanding estimate or reservation. The CPU scoring panels add no
+rental spend.
 
 | Arm and seed | Raw u200 SHA-256 | Raw u300 SHA-256 |
 | --- | --- | --- |

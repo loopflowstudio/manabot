@@ -287,21 +287,26 @@ Then run the corrected cohort to u300 and do Pass 4 scoring.
   106–130. The two CPU scorer smoke deals took 66.36 seconds and replayed
   757 decisions. Both CUDA and broad branch checks remain covered by the
   previous receipts and CI.
-- Finish the frozen scoring panels and check the settled Etude spend. Use the
-  engine and catalog from `4a110290c2` for the `cast-pricing` checkpoints.
-  The corpora and complete update-200 TLA panel are present.
-  Resume from the existing track with the command in
-  `experiments/reports/tla_scene_encoder_2x2.md`, then run the readout on the
-  scorer's host and track.
-
-  Etude's in-pass pending set keys on match identity. The equal-update TLA
-  and FDN panels share 972 match keys across separate environments. Once
-  the TLA deliveries finish, run another scoring pass for the remaining FDN
-  matches. The readout joins on environment and match identity and requires
-  valid FDN evidence for the promotion decision.
+- Etude settled the study at USD 5.31 against USD 20, with no spend left
+  reserved. The terminal Blackwell rental was deleted and billed USD 2.7570.
+- From `ad73b17d23`, the endpoint recovery passed four directed readout
+  tests in 2.75 seconds and 234 diff-verifier checks in 346.100 seconds,
+  including the dev extension build.
+- Finish the frozen endpoint panels with the engine and catalog from
+  `4a110290c2` and the existing study track. The corpora and complete
+  update-200 TLA panel are present. The endpoint helper runs each stage
+  separately so Etude 0.5.1 does not deduplicate the FDN matches against
+  equal-update TLA matches that share their keys. Run the readout on the
+  scorer's host after the last stage finishes.
 
   ```sh
   study_dir="$PWD/.runs/tla-scene-encoder-2x2"
+  doppler run --project manabot --config prd -- env \
+    ETUDE_HOME="$study_dir/etude-home" \
+    ETUDE_TRACK_DIR="$study_dir/track" \
+    ETUDE_OUTPUT_DIR="$study_dir/out" \
+    MANABOT_EVAL_DEVICE=cpu OMP_NUM_THREADS=1 MKL_NUM_THREADS=1 \
+    uv run --no-sync python -u .lf/scratch/mtg-737/score_endpoint.py
   doppler run --project manabot --config prd -- env \
     ETUDE_HOME="$study_dir/etude-home" \
     uv run --no-sync python .lf/scratch/mtg-737/read_comparison.py \
