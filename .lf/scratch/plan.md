@@ -299,3 +299,18 @@ run passed 29 repository tests and a temporary comparison of all 3,195
 ordered runtime token triples against the pre-pass extension. The two card
 regressions share the frame admission check. The card crate check and
 rustfmt on the four changed Rust files also passed.
+
+## Publication verification
+
+Synced onto `aed6729703` and added witnesses for the draw, amass and play
+permission types from main. The Necrodominance fixture now reaches a real
+draw replacement choice between Bard and Eruth after paying life.
+All 131 targeted debug Rust tests passed, including the card observability
+suite, both incident cards, cycling, the payment joins and main's new draw,
+amass and permission cases. The public API check passed.
+
+The rebuilt debug extension exports all 471 explicit registrations from
+the synced base. All surviving pre-sync keys keep their hashes. Main's
+retirement table accounts for the nine superseded keys. A v11 catalog
+policy prepared both Necrodominance decisions through the Python bindings.
+All 22 effect vocabulary, policy admission and pinned pilot tests passed.
