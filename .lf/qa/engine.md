@@ -564,3 +564,21 @@ Read when the change touches the rules engine (`managym/src`, `managym/state`, `
   12 s per mode on release. Main's Dec 3 release extension hit steps longer than 76 s
   and timed out. Log every step over 0.25 s with its seed, deck pair and step,
   then `sample <pid> 1` the replayed step to name the solver.
+- Runtime program tokens reached live (MTG-736): inject at first main with
+  `reset_to_first_main` plus `scenario_force_*`, then encode every decision and
+  run `prepare`/`evaluate` on a tiny catalog `ActorCritic`. By Invitation Only's
+  number is a 14-offer `Modal` whose `mode_index` is the number; the sacrifice
+  `LookAndSelect` that follows carries `EntryChoice::Number`. Resolving
+  payments (`Decision::Payment`, which serializes `progress.owed`) come from
+  "unless" triggers: Painful Quandary or Perforating Artist on the hero's
+  battlefield while the villain casts Gray Ogres. Manual-payment `PayOrNot`
+  for casts and activations is announced and never writes `owed`. The
+  `"cycling"` label needs a decision inside a cycling cost batch (a discard
+  replacement); no world card reached it. Scan encoded `tables()` bytes for a
+  token's u32 little-endian to count reach. `str(action.action_type)` prints
+  `ActionEnum.PriorityCastSpell`, and `ActionEnum` is unhashable: compare with
+  `==`, never string constants or sets. For a guarded build, run
+  `.venv/bin/maturin build --profile dev` from `managym/` directly (77
+  `assertion failed` strings); one `uv run --extra play maturin build
+  --profile dev` here compiled `--profile release`. Never `uv run` inside
+  a checkout without `.venv` (often the main one): uv creates an empty one.

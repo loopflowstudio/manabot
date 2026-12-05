@@ -3,7 +3,7 @@
 <head>
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
-<title>QA: FRA Play Booster Limited (MTG-741)</title>
+<title>MTG-736 QA: runtime program vocabulary in live games</title>
 <style>
 /* Default review page theme tokens (light and dark).
  * Override per repository in `.lf/theme.css` (CSS custom properties only). */
@@ -848,70 +848,76 @@ button.lf-btn-quiet[aria-pressed="true"] {
 </head>
 <body>
 <main class="lf-page">
-<h1>QA: FRA Play Booster Limited (MTG-741)</h1>
-<p>Used the dev extension built from this branch (<code>managym/_managym.cpython-313-darwin.so</code>, built after the last <code>managym/cards/src</code> change) the way a deck builder, a researcher with FRA trophy pools, and a card-coverage maintainer would. Nothing broke; no code fixes were needed. QA notes for deck formats and card coverage were updated.</p>
+<h1>MTG-736 QA: runtime program vocabulary in live games</h1>
 
-<h2>1. Deck-building guide examples, as written</h2>
-<p>Extracted the <code>python</code> blocks under "Constructed and set-level Limited" in <code>docs/deck-building.md</code> and ran them. The output matches the guide's <code>text</code> block; the new <code>fra_limited.issues({"Necrodominance": 1, "Swamp": 39}) == []</code> assertion holds.</p>
+<p>The users of this change are training runs whose v11 catalog policy meets By Invitation Only,
+Necrodominance or a resolving payment mid-game. Before the change, the first such decision stopped
+collection with <code>ValueError: policy received a program token outside the vocabulary</code>.
+QA played those games through a debug build of HEAD (<code data-no-check>61d99df2f3</code>) with
+<code>TokenWriter::into_rules_tokens</code>'s guard live. Every decision was encoded at the default policy
+input and run through <code>prepare</code> and <code>evaluate</code> on a tiny catalog <code>ActorCritic</code>, as collection does.</p>
 
-<h2>2. Researcher journey: FRA format, trophy pools, a built deck plays</h2>
-<p>Script <code>.runs/qa/fra.py</code>: build the format, probe main-set and guest cards, reject non-FRA cards, check all 5,731 17Lands trophy builds against their pools, exceed a pool on purpose, hit every error path, run a 64-row pool-constrained random builder, then play a built deck against a trophy build in <code>managym.Env</code>.</p>
-<pre>managym from /Users/jack/src/manabot.4bbb92-index-reality-fracture/managym/__init__.py
-build s 0.006
-legal 295 unlimited 295
-Ajani Resolute True
-Necrodominance True
-Splinter Twin True
-Mind Twist True
-Plains True
-non-fra Lightning Bolt [DeckIssue({"line":null,"section":"main","card_name":"Lightning Bolt","code":"format_card","message":"Lightning Bolt: not legal in this format"})]
-non-fra Force of Negation ['format_card']
-pools 5731 bad 0 s 0.48
-corpus names 295 missing from fmt [] extra in fmt []
-over pool [('pool_count', 'Arni, Humble Scribe')]
-['spg'] ValueError no booster index for "spg". Use Limited(cards) with a card list
-['sos'] ValueError no booster index for "sos". Use Limited(cards) with a card list
-['trk'] ValueError no booster index for "trk". Use Limited(cards) with a card list
-['xyz'] ValueError unknown booster set "xyz"
-[] ValueError sets must contain at least one set code
-'fra' TypeError sets must be a sequence of set codes, not str
-['FRA'] ValueError unknown booster set "FRA"
-vow 272
-tla 347
-fdn 286
-fra+fdn 576
-builder s 0.06 legal all True sizes 40 52
-game steps 145 done True</pre>
+<h2>Build</h2>
+<pre>cd managym &amp;&amp; .venv/bin/maturin build --profile dev -i ../.venv/bin/python -m Cargo.toml -o ../.runs/qa736/wheels
+strings site/managym/_managym*.so | grep -c "assertion failed"   # 77 → debug guard live
+runtime_tokens(): 3195 triples; (3,0x08c00736) (1,0x6317e6a4) (6,0x7e695746) all present</pre>
+<p>Main's last built extension had none of <code>0x08c00736</code>. It is too old to import the branch's Python,
+so it could not serve as a live control. Any decision below that carries the token would have been refused on main.</p>
+
+<h2>1. By Invitation Only: number retained during the sacrifice</h2>
+<p>Hero: five Plains, two Gray Ogres and a Hill Giant, with By Invitation Only in hand. Villain: two Gray Ogres. The script casts the spell,
+picks 1, 2 or 3 in the 14-offer number <code>Modal</code>, then plays on to 60 decisions.</p>
+<pre>by_invitation_only auto   7000 60 decisions  EntryChoice::Number in 2  number [2]     no error
+by_invitation_only auto   7001 60 decisions  EntryChoice::Number in 3  number [3, 3]  no error
+by_invitation_only auto   7002 60 decisions  EntryChoice::Number in 1  number [1, 1]  no error
+by_invitation_only manual 7000 60 decisions  EntryChoice::Number in 2  number [2]     no error
+by_invitation_only manual 7001 60 decisions  EntryChoice::Number in 3  number [3, 3]  no error
+by_invitation_only manual 7002 60 decisions  EntryChoice::Number in 1  number [1, 1]  no error</pre>
+<p>The sacrifice <code>LookAndSelect</code> carries both <code>EntryChoice::Number</code> and <code>/EntryChoice::Number</code>, which are exactly the incident keys. The policy prepared every one.</p>
+
+<h2>2. Necrodominance</h2>
+<p>Necrodominance and three Swamps on the battlefield, playing through end steps: six games (9–52 decisions each, auto and manual) ran without error.
+The Rust card test covers the life-payment choice and the post-choice draw replacement directly.</p>
+
+<h2>3. Resolving payments (<code>Decision::Payment</code> writes <code>progress.owed</code>)</h2>
+<p>Painful Quandary and Perforating Artist on the hero's side; the villain casts Gray Ogres and must discard or lose life while the trigger resolves.</p>
+<pre>auto   7000 37  CostComponent::Discard in 1   no error
+auto   7001 53  CostComponent::Discard in 2   no error
+auto   7002 60  CostComponent::Discard in 1   no error
+auto   7003 48  (no payment reached)          no error
+manual 7000 39  CostComponent::Discard in 1   no error
+manual 7001 55  CostComponent::Discard in 1   no error
+manual 7002 60  CostComponent::Discard in 1   no error
+manual 7003 60  (no payment reached)          no error</pre>
+<p>These decisions also exercise the viewer-safe payment joins (object ids are no longer serialized inside <code>owed</code>).</p>
+
+<h2>4. Cycling and announced costs</h2>
+<p>Giant Koi, Rabaroo Troop and Canyon Crawler with cycling preferred, plus Feed the Cycle (forage), Silvergill Adept (reveal) and
+Mazemind Tome (add counters), under auto and manual payment: 12 games and 710 decisions, no errors. None of them carried
+<code>"cycling"</code> or a <code>CostComponent</code> token. A cast or activation payment is announced, and <code>project_pending_payment</code> never writes
+<code>owed</code>. The <code>"cycling"</code> label exists only on the <code>Activated</code> frame while its cost batch runs, so a live game reaches it only when
+discarding the source asks a question. No world card in these decks does that.</p>
+
+<h2>5. Broad sweep and acceptance tests</h2>
+<pre>python -m manabot.verify.record_coverage --games 20 --seed 501   (debug wheel)
+20 games, 3907 decisions (55560 fact rows, 3043 effect rows; 0 games ended at a capacity limit),
+480/1717 eligible cards dealt: every id has a catalog row          44.5 s
+
+pytest tests/model/test_effect_vocabulary.py test_admission.py test_pinned_pilot.py   22 passed in 50.84s
+scripts/public_api.py check   public API matches tests/public_api.json</pre>
+
+<h2>Fixed during QA</h2>
+<p>No product defects. My first harness compared <code>str(action.action_type)</code> with <code>PRIORITY_CAST_SPELL</code>, but it prints
+<code>PriorityCastSpell</code>, so the first two passes played uniformly at random. The tables above come from the corrected harness.</p>
+
+<h2>Outcome</h2>
 <ul>
-<li>295 legal = exactly the 295 names in the corpus (no missing, no extras).</li>
-<li>0/5,731 trophy builds have issues; a build one copy over its pool gets <code>pool_count</code>.</li>
-<li>Standalone <code>spg</code>, <code>sos</code>, <code>trk</code> still raise the documented <code>ValueError</code>; <code>vow</code>/<code>tla</code>/<code>fdn</code> pools are unchanged (272/347/286); <code>fra+fdn</code> = 576 (295 + 286 − 5 shared basics).</li>
-<li><code>Constructed.of_sets(["fra"])</code> admits 285, the 10 guests only in Limited, as <code>docs/engine.md</code> says.</li>
+<li><b>Works:</b> v11 catalog preparation through By Invitation Only's retained number, Necrodominance and resolving payments in live games, with the debug guard on; a 20-game world sweep is clean.</li>
+<li><b>Not reached live:</b> the <code>"cycling"</code> label and the seven newly registered resolving <code>CostComponent</code> variants (Forage, ExileFromGraveyard, Reveal, Tap, TapPower, AddCounters, Source). No world card in these decks makes those a resolving payment. The constructed Rust regression and the compile-time exhaustive witnesses cover them.</li>
+<li><b>Still wrong:</b> nothing found.</li>
 </ul>
-
-<h2>3. Maintainer journey: coverage report and regenerating the tables</h2>
-<pre>
-## fra — Reality Fracture
-
-| Scope | List | Total | New | Reprinted | Admitted | Indexed | Verified | Missing |
-|---|---|---|---|---|---|---|---|---|
-| Standard | fra | 280 | 268 | 12 | 280 | 280 | 274 | 0 |
-| Limited (main) | fra-boosters | 280 | 268 | 12 | 280 | 280 | 274 | 0 |
-| Limited (Special Guests) | fra-spg | 10 | 0 | 10 | 10 | 10 | 10 | 0 |
-
-## Ownership</pre>
-<ul>
-<li><code>coverage.py report --set fra</code> (offline and <code>--bulk</code>) indexes 280/280 main-set and 10/10 guests with zero <code>missing_booster_index</code>. Full report: 109 problem lines (85 admitted_untested, 22 missing_booster_index, 2 missing_set_index), down from 119.</li>
-<li><code>coverage.py refresh --bulk</code> in a scratch root is a no-op against committed records.</li>
-<li><code>refresh_printings.py</code> on the 2026-12-04 Scryfall snapshot in a scratch root: 3.6 s, 95 MB RSS; FRA membership (295 cards) identical to the committed <code>boosters.tsv</code>. The other ~20 differing lines are other sets' Scryfall drift, as the plan records (main's, held for a catalog refresh).</li>
-</ul>
-
-<h2>Result</h2>
-<p><strong>Works:</strong> everything the plan's "done when" names, through the real extension and scripts.</p>
-<p><strong>Not reached:</strong> nothing needed a person. Rust catalog and Python test suites were not rerun; the plan records them passing at this commit's code and no source changed since.</p>
-<p><strong>Still wrong (outside scope):</strong> set codes are case-sensitive (<code>["FRA"]</code> is "unknown booster set"), same as every set before this change. MTG-729 owns the deferred sheet-membership finding.</p>
 </main>
-<script type="application/json" id="lf-page">{"work":{"kind":"task","issue":"MTG-741"},"directory":"/Users/jack/src/manabot.4bbb92-index-reality-fracture","base":"712cb51d8bf5095fa0b4626c7ab52af7d1dfd6f5","head":"ed11a879bf","path":".lf/scratch/qa.html","build_id":"0d082aaae92739ca","protocol":{"revision":15,"min_revision":10}}</script>
+<script type="application/json" id="lf-page">{"work":{"kind":"task","issue":"MTG-736"},"directory":"/Users/jack/src/manabot.de5952-register-entrychoice-number","base":"cb74d9db5801a3c759f1fa7f49627d3e2c28ab6b","head":"61d99df2f3","path":".lf/scratch/qa.html","build_id":"4f0990c5ee1e0841","protocol":{"revision":15,"min_revision":10}}</script>
 <script>
 (function () {
   "use strict";
