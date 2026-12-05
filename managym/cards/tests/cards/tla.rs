@@ -16523,10 +16523,10 @@ fn sozin_payment_setup() -> Scenario {
         |sc| sc.action_space().kind == ActionSpaceKind::Modal,
         "Sozin offers optional X".into(),
     );
-    assert!(
-        s.game().state.stack_objects.is_empty(),
-        "original trigger is resolving"
-    );
+    let [StackObject::TriggeredAbility(trigger)] = s.game().state.stack_objects.as_slice() else {
+        panic!("Sozin's original trigger stays on the stack during the choice")
+    };
+    assert_eq!(trigger.source_ref(), Some(permanent(&s, sozin).object));
     assert!(s
         .game()
         .state

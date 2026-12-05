@@ -574,7 +574,7 @@ def test_scene_and_v11_share_paired_tla_games(
         )
     )
     out = tmp_path / "train"
-    trained = fresh_iteration(settings, backend=BACKEND, seed=50902, out=out)
+    trained = fresh_iteration(settings, seed=50902, out=out)
     assert trained.counts.updates == 1
     scene_path = trained.checkpoint
     admission = training_admission(out)

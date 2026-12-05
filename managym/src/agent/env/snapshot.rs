@@ -326,7 +326,9 @@ impl GameSnapshot {
     ) -> bool {
         self.skip_trivial == skip_trivial
             && (options.external_choosers
-                || options.enable_decision_memory.unwrap_or(self.memory_enabled)
+                || options
+                    .enable_decision_memory
+                    .unwrap_or(self.memory_enabled)
                     == (memory || include_own))
             && self.include_own == include_own
     }
@@ -394,6 +396,9 @@ pub(super) fn state_digest(
     let canonical = serde_json::to_vec(&surface).expect("semantic differential surface serializes");
     blake3::hash(&canonical).to_hex().to_string()
 }
+
+#[cfg(test)]
+mod resolving_ability_tests;
 
 #[cfg(test)]
 mod tests {

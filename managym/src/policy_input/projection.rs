@@ -153,7 +153,6 @@ pub(crate) struct Options {
     pub attention: String,
     pub facts: String,
     pub value_token: bool,
-    pub memory: bool,
     pub select_programs: bool,
     /// Width and (validity, acting-seat ownership) for external belief rows.
     pub belief: Option<(usize, Vec<Vec<(bool, bool)>>)>,
@@ -262,7 +261,6 @@ impl<'a> Batch<'a> {
         // to avoid a second scan before projection.
         let live_facts = self.tables["facts"].len();
         let facts = match self.options.facts.as_str() {
-            "live_rows" => live_facts,
             "bucketed_live_rows" => {
                 bucket(live_facts, usize::MAX, self.plan.config.min_fact_bucket)
             }

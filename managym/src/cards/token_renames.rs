@@ -1021,6 +1021,7 @@ const LEGACY_EXECUTION_TOKENS: &[(TokenKind, &str)] = &[
     (Text, "exiled with"),
     (Text, "face-down pile size"),
     (Text, "face-up pile"),
+    (Text, "finish ability"),
     (Text, "finish spell"),
     (Text, "finish state-based actions"),
     (Text, "first-strike participant"),

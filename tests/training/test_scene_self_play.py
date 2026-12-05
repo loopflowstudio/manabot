@@ -361,7 +361,7 @@ def test_scene_trains_on_complete_tla_games(
         critic = learner.agent.value_node.weight
         before = critic.detach().clone()
         result = update_damped_iteration(
-            TorchBackend(), learner, batch, tla_frontier.learning(tla_frontier.SMALL), 1
+            learner, batch, tla_frontier.learning(tla_frontier.SMALL), 1
         )
         assert result["numerical"]["optimizer_steps"] > 0
         assert critic.isfinite().all()

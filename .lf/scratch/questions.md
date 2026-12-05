@@ -8,6 +8,186 @@
 - **CUDA probe budget (reversible).** Use short (~5–10 min) runs on `bench-rp-pro6000` capped at USD 1.50 total (USD 1.00 Pass 2 and USD 0.50 Pass 3).
 - **Candidate A arithmetic.** Gather each token occurrence before building the bags so backward accumulates overlapping spans in the original order. A focused CPU test of the direct bag changed 15 of 352 gradient entries (maximum `2.98e-8`). The gather adds one occurrence index per pooled token. Include its time and memory in the Blackwell comparison.
 - **Pass 2 matched comparison.** The sync includes MTG-698. Hold its engine and observation layout fixed, and restore the source methods changed by A and C plus the base cuDNN switch for each arm. The original program table's CUDA transfers and host preparation stay in the base timing. Score both card-frame layouts. The timing uses fixed 64-row native decision batches for Scene and real catalog programs for the v11 encoder, which isolates the changed phases from game sampling. Use one rental and one attempt, with a 120-second boot reserve and an 18.6-minute job window that includes building the engine and installing CUDA dependencies. The measured work remains a short probe.
+- **Sync onto `879aee0a37` (reversible).** Keep the MTG-744 plan, concept review and tour at the shared scratch paths. Keep both sets of question notes. Follow main's Torch-only training calls and retain MTG-744's scoped precision changes.
+
+# MTG-683 open questions and assumptions
+
+All three concept-review questions were answered headless with the review's recommendation; each is reversible and marked for `ship-review` in the plan.
+
+- **Q1 → 1a: emit `"finish ability"` plus a `Target::StackAbility` reference from `effect_execution` and Scene.**
+  Adds one hashed name (`effect_execution.rs`, `cards/token_renames.rs`). Passed over: no token (1b), where the frame doesn't say which stack row is resolving. If Pass 1 shows the pinned v11 pilot moves, bring the diff to a person (1c) instead of re-recording.
+
+- **Q2 → 2a: keep `MATCH_STATE_HASH_VERSION = 41` and reword its comment.**
+  The encoding is byte-identical for every state that never held `resolving_state_trigger`. Passed over: bumping to 42 and re-recording every receipt and fixture.
+
+- **Q3 → 3a: clone the resolving ability first, then measure.**
+  Add an abilities-only borrow only if the paired measurement is outside the 10% budget. Removing the spell clone is separate `engine-performance` work. Passed over: borrowing for all three variants.
+
+- **Engine Budget baseline and frozen conformance receipts.** Keep the clone candidate for directed rules coverage. The paired abilities-only borrow ran the same workloads and increased worst-reply time. Bring the worst-reply overage and moved digests to `ship-review`. The pinned v11 pilot passed. See the Pass 1 measurements in the plan.
+- **Scene links the choice holder to the ability's stack row.** Read the caller chain for that join so an entry replacement or spell announcement can own the prompt during ability resolution. The stack row retains its separate source link.
+- **State-trigger fixtures.** Emperor Crocodile triggers when its controller has no other creatures. The Crocodile and Olivia fixtures substitute scry for the resolving instructions to keep each trigger's identity and condition intact through a choice. The still-true condition should produce a fresh occurrence before priority.
+- **Freeze the Academy receipts while realigning spell capture.** The paired run found a later payment-offer change after ward counters Allies at Last. Keep the narrower semantic-kernel receipt and stage the Academy receipts for diagnosis. Pass 3 records the code paths and witnesses.
+
+- **Concept review 2 Q1 → 1a: drop the mana receipt from the retained `SpellLki.copiable` spell.** Reversible; for `ship-review`. Passed over 1b (capture only for copy-capable triggers) and 1c (re-record Academy receipts).
+- **Concept review 2 Q2 → 2a: judge the worst-reply overage after the fix from one fresh paired run, with moved games attributed.**
+- **Pass 4 receipt comparison.** Review the four suspension checkpoints and the lifetime of the ward copy record. The 174 Academy Commands and their events are identical to the frozen run. The terminal hash still differs because canonical state keeps the ward capture past stack release. Keep the recorded receipts for the review.
+- **Pass 4 Engine Budget.** The diagnostic reproduced every reference digest by restoring pre-existing mana retention and removing ward only while it resolved. Decide which departed spell choices future instructions can read before adopting a baseline.
+
+- **Concept review 3 Q1 → 1a: release a departed spell's copy data when the last waiting or stacked trigger naming it leaves, in `remove_stack_ability`/`exile_stack`.** Reversible; for `ship-review`. Passed over 1b (move it onto the trigger now — belongs in MTG-625) and 1c (keep it all game and re-record every receipt).
+- **Concept review 3 Q2 → 2a: re-record the frozen Academy authority and parity receipts in this PR once only the four suspended choices and two inventory rows differ, listing them.** Re-recording frozen evidence is for a person at `ship-review`; alternative 2b holds the PR.
+- **Concept review 3 Q3 → 3a: adopt a new Engine Budget baseline from one paired run if every moved game is attributed to the base's dead-receipt land splitting.** For `ship-review`; alternative 3b brings the run to a person first.
+- **MTG-625 brief:** added the deferred move of retained copy data onto the trigger, with no separate Task.
+- **Pass 5 turn ending:** clear retained spell copy data in one sweep after discarding all waiting and stacked triggers. The ward-plus-Teach fixture forks at that point to exercise Sundial of the Infinite.
+- **Pass 5 Academy receipt decision:** stage the candidate receipts and hold the frozen pins. Live seat 0 retains the resolving abilities in four decision-memory records, which changes both viewer digests through the terminal checkpoint. The rules witness and Command tape are unchanged outside the planned suspension checkpoints.
+- **Pass 5 Engine Budget decision:** keep the current baseline for review. The same-host timings pass, and dropping dead payment origins accounts for step seed 30 and search seed 1. Search seeds 2 and 3 also depend on references to targets in the expired copy records.
+
+## MTG-683 sync
+
+Keep the MTG-683 assumptions first alongside the incoming notes from main.
+
+- Keep this Task's plan, review page and tour on the active scratch paths.
+  Main's MTG-726 versions remain at `bb1a42a139`.
+- Use main's v42 hash with the resolving ability in canonical stack state.
+  Regenerate the active semantic receipt from the merged catalog. Keep
+  main's frozen receipts and leave Academy receipt adoption to the Pass 5
+  copy-lifetime comparison.
+
+- Sync to `5f44ebdc48` keeps the MTG-683 plan, concept review and tour on
+  the active scratch paths. Main retains the HOB 2 versions. Record the
+  combined semantic receipt under `hob-2-play-permissions-ability-resolution`
+  and keep Academy receipt adoption in Pass 6.
+
+- Sync to `8dff6fcdab` keeps the MTG-683 plan, review pages and tour on the
+  active scratch paths. Merge the MTG-733 decisions into this log. The
+  incoming changes leave the catalog and conformance inputs intact, so the
+  active semantic receipt carries forward.
+
+# MTG-733 questions and decisions made for review
+
+- **Remove `manabot/eval/local.py --backend mlx` and keep MLX strictly behind `eval/agent_loader.py` (made for review, reversible).**
+  The task brief flagged this as an open decision. Keeping CPU float32 scalar local eval on MLX would force retaining `configure_cpu_inference`, `seeded_inference` (currently importing `preserve_rng` from deleted `mlx/runtime.py`), `seed`, `PolicyInference`/`CollectionMemory`, scalar sampling (`sample*`, `win_probabilities`, `normalize_logits`), and `backend_name` threading through `eval/{local,evaluation,match}.py`, `sim/{match,native_game}.py`, and `backends/__init__.py` (`local_cpu_backend`). Fast Mac evals run through Metal `eval/agent_loader.py` (`mlx_logits` / `PolicyCache`), while `eval/local.py` already defaults to Torch CPU. Choosing Torch-only for `eval/local.py` makes `MLXActorCritic` and `MLXBackend` strictly single-purpose Metal inference.
+
+- **Keep the three critic parameter groups for checkpoint admission.**
+  The value token shapes object attention and therefore action logits.
+  `value_head` and `value_readout` retain the saved parameter keys and shapes.
+  The forward exposes `evaluate_logits` and skips critic evaluation.
+
+- **Keep `manabot/training/rollout/numerics.py` and `manabot/belief/protocol.py`.**
+  `numerics.py` (78L) backs the published `open_collector(..., numerics=...)` contract and fake-scope unit tests without circular Torch imports; `belief/protocol.py` (47L) preserves the Torch-free `manabot/sim/search/` and `manabot/belief/` boundary enforced by `tests/test_package_boundaries.py`.
+
+- **Drop `backend` from `recommended_training_precision` and update the one call in `experiments/tla_aligned_bf16.py:349`.**
+  `tests/training/test_tla_trophy_recipe.py:92` invokes `tla_aligned_bf16.settings(...)` at test time, which passed `backend="torch"`. Removing that redundant kwarg leaves all arms, settings, and reports in `tla_aligned_bf16.py` unchanged while keeping `manabot/training/learning.py` free of `TrainingBackend`.
+
+- **Preserve `"execution/backend": "torch"` in `self_play.py` logged rows and run records.**
+  Retaining this string key costs one line and keeps historical run-record schemas and `tests/training/test_mini_backend_measurements.py` compatible.
+
+- **Preserve Torch-only continuation and prefetch tests when deleting multi-backend test files.**
+  `tests/training/test_cross_backend_continuation.py` contains 3 pure-Torch tests (`test_torch_cuda_sampling_on_cpu`, `test_legacy_torch_save_is_refused`, `test_torch_cpu_safe_stop_matches_uninterrupted`) and is explicitly named in `.github/workflows/manabot-integration.yml` (lines 82 and 93). Move those 3 tests (plus an `"mlx"` domain refusal test) to `tests/training/test_torch_continuation.py` and update `.github/workflows/manabot-integration.yml`. Likewise rescue the 2 Torch prefetch tests from `test_update_backend_protocols.py` and Torch-unique update-edge tests from `test_update_backends.py` before deleting those files.
+
+## From the 2026-12-04 concept review (need a person; recorded for ship-review)
+
+- **PR #736 order (reversible).** Review recommends #736 lands first. #736 is open, not auto-merging. Headless choice: build on `main`, keep only the MLX surface with callers here (`resolve("mlx")`, `load_policy`, `gpu_available`, `clear_allocator_cache`); #736 rebases. Alternative: `lf sync` onto #736 before pass 1.
+- **Multi-backend layout retired or paused? (expensive to undo).** The 2026-11-12 direction put Torch/MLX/JAX behind matched packages. This Task removes the seam from training only; the review proposes removing `resolve`'s MLX branch, `MLXBackend`, `test_only_composition_roots_choose_a_backend` and the four local Protocols too. Fence kept until a person answers. Review 4 (`e53ccab7b7`) narrows the question: with MLX training and the training protocols deleted, what is left is ~60 lines (`MLXBackend`, `resolve("mlx")`, its `precision`, two doc blocks) and is cheap to restore; it recommends "retired" and building R4-1 here, then filing R4-4 (remove "backend" from `manabot/`) with PR #736 as dependency. Headless realign kept the fence; this is ship-review's first decision.
+- **Scene on Metal.** Write a Scene MLX forward later, or let Metal eval fall to MPS for Scene? Decides whether the unsupported-checkpoint fallback is long-term or a stopgap.
+
+## MTG-733 sync
+
+Keep the MTG-733 review notes and carry forward the MTG-689 additions from
+main. Preserve CUDA forward compilation and its eager fallback in the
+Torch-only training pass.
+
+Keep the MLX model field allowlist in the evaluation loader alongside the
+header check so admission works without Torch or MLX installed. Apply the
+same check in the throughput CLI before choosing precision, and in its
+managed worker when reporting the selected device.
+
+## From the 2026-12-04 built-branch concept review
+
+- **Captured update stays a Torch tool (made for review, reversible).** `experiments/tla_compile.py` (`v3-parity-rerun`) checks compiled vs eager CUDA on a captured update. Headless choice: keep `torch/capture.py` with `minibatches`, `Targets`, `Settings` moved in; delete the rest of `parity.py`. Alternative: treat the check as a one-time gate, drop the job from the declaration and delete capture (freeze commit `4cd8e2b30fd3` keeps it).
+- **PR #736 now conflicts with `main`.** The review now also recommends this Task landing first; #736 rebases.
+
+## Pass A
+
+- The latest sync brought in the credit-assignment fork and probe. The fork
+  uses the default Torch learner and the probe uses Torch because it samples
+  trajectories and reads critic values. The published report retains the
+  original MLX commands and receipts from the measured runs.
+- The resolver owns missing-extra diagnostics. MLX uses a plain package
+  initializer, and the serving path casts weights when preparing inference.
+
+## From review 3 (branch at 47ed419561)
+
+- **Aligned-bf16 bench arms stay runnable at HEAD (made for review, reversible).** `experiments/tla_aligned_bf16.py` builds its learner in a `patch.object(self_play_module, "Learner", build)` scope that passes `fused_adam`/`compile_forward` and attaches the SDPA receipt; the backend wrappers go. Alternative: pin the bench stage to `19cf5408d24b` and make `train` a plain `self_play` call.
+- The local aligned-bf16 CLI smoke explicitly set `workers=1`. Passing the
+  serialized smoke config alone kept the full job's four producers, which
+  exceeded the smoke's two streams.
+
+## MTG-733 sync with Hobbit and play permissions
+
+Keep the Torch training plan, concept review and tour at their working paths.
+The HOB 2 versions remain in main commit `196824659b`. This sync adds the
+combined engine catalog and its conformance receipts to the Torch training
+and MLX evaluation code.
+
+## MTG-733 Pass C
+
+Remove the projection's int32 slab and memory flag with packed attention.
+That path owned their only uses. Rebuild and atomically install the debug
+extension through the diff verifier for the Python checks.
+
+## MTG-733 Pass D
+
+Use two held-out deals and four slots for the documented Metal quickstart.
+This exercises the two-worker bf16 default and checks all eight replays with a
+seeded policy. Use the exact belief fixture schema in the Metal parity test
+so the portable checkpoint follows normal save and load admission.
+
+## MTG-733 Pass E
+
+Remove `TorchBackend.rl` with the other unused members. Training uses the
+module directly, and the apparent snapshot-test users accessed the Torch
+package module. Keep thread and precision configuration in the coverage
+CLI so belief and verification share the same policy factory contract.
+
+## MTG-733 compression
+
+Loading an MLX checkpoint prepares its fixed weights and catalog on Metal.
+Both the resolver example and the evaluation loader can score immediately.
+The resolver itself remains the open ship-review decision. Torch keeps ranked
+actor indexes on the host so the selection mask and PPO shuffle share one
+source of truth.
+
+## MTG-733 publication
+
+Use the synced `main` as the PR base. Keep the aligned-bf16 benchmark
+runnable and preserve its historical report byte for byte. Use the local
+CPU, MPS and Metal checks for review. The integration workflow uses CPU
+Torch, so the CUDA training and compiled-versus-eager rerun still need a
+GPU run.
+
+## MTG-733 Academy CI
+
+Use the History browser proof to cover reopening the remembered game at
+`/`. Wait for the server to release the Play socket after leaving the board.
+The policy recovery proof still verifies restoration from History after a
+server restart and replays the recovered game.
+
+## MTG-733 ship-review (headless)
+
+- Advanced PR #760 to delivery as built (`54c63805a8`, 12,417 net lines removed
+  outside scratch). Every promised behavior holds across concept review 5 and
+  QA, and zero stale references to deleted files or layouts remain.
+- Filed follow-up Task `84ae7f` (`task_84ae7ffc75ef4be7bfa03da152c551f8`,
+  `infra` wave, pending Linear sync via `lf task sync 84ae7f`) to remove the
+  remaining `resolve` / `TorchBackend` / `MLXBackend` / `Backend` protocol seam
+  (R4-4 + R4-1) once PR #736 lands.
+- Open questions Q1–Q5 remain on `.lf/scratch/ship-review.page.html`:
+  (1) retiring the remaining backend seam in `84ae7f` vs taking R4-1 now vs
+  keeping it paused, (2) landing PR #760 before PR #736, (3) keeping
+  `torch/capture.py` rerunnable, (4) whether Scene on Metal needs an MLX
+  forward later, and (5) keeping `experiments/tla_aligned_bf16.py` runnable at
+  `HEAD` via `bench_learner`. Close obsolete unstarted `MTG-562` once PR #760
+  merges.
 
 # MTG-725 open questions
 
@@ -396,6 +576,11 @@ Keep both vector readers during the credit-assignment sync. Search reads
 terminal winners through `winner_indices`, and credit assignment reads live
 decision counters through `_acting_player_clocks`.
 
+Keep main's shared inference placement and Academy search on MLX. Search
+needs the frozen critic and host input preparation. Regular evaluation still
+calls the logits-only forward. The model-field admission check now lives in
+shared inference so both registered evaluation and Academy use it.
+
 ## MTG-706 integration repair
 
 Use six fixed card programs ending around the GRU's 64-step boundaries for
@@ -433,6 +618,15 @@ paths. The FRA versions are in main commit `cb74d9db58`, along with the
 Limited booster index. Booster membership is printing metadata outside the
 card definition digests.
 
+## MTG-683 concept review 4
+
+- **Q1 → 1a (headless, for `ship-review`):** re-record the frozen Academy authority and parity receipts in this PR against the three-part list (4 suspended choices, 2 inventory rows, 4 decision-memory records 23/27/32/39 naming the resolving ability). Passed over 1b (filter the resolving object out of decision memory) and 1c (hold the PR).
+- **Q2 → 2a (headless, for `ship-review`):** adopt this PR's own Engine Budget CI run as the reference with the reason "expired spell copy records no longer distinguish their payments and targets". Passed over 2b (bring the CI comparison to a person first).
+- **Pass 6 receipt recording.** Reuse the active Academy receipt paths and
+  regenerate from the synced catalog. The older staged receipts supply the
+  expected changes, and the frozen receipts at `5f44ebdc48` supply the control
+  with the same catalog identities.
+
 ## MTG-706 sync with play permissions
 
 Keep the HOB 2 plan, concept review and tour at their shared paths. The
@@ -469,3 +663,49 @@ repeated before abandoned local records were recovered (Etude Task a3689f).
 
 Keep the MTG-698 review files in `scratch/`. Append the Scene result after
 main's new ledger rows, preserving the existing row order.
+
+## MTG-683 compress
+
+Share the saved-caller walk between v11, Scene and hidden-card sampling.
+Keep trigger-owned spell copy data in MTG-625 as planned. This pass moves
+the departing spell’s choices into its existing last-known record.
+
+## QA (2026-12-04)
+
+- Academy History writes "<source>'s trigger resolved" when an ability starts
+  resolving (`presentation_resolving`), so a paused ability now reads as
+  resolved while it is still listed on the stack as "resolves next". Spells
+  already did this. Left unchanged because it alters History presentation;
+  ship-review decides whether to file it (wording "resolving", or emit the line
+  at the final step).
+
+## MTG-683 publication
+
+Use the paired [Engine Budget run](https://github.com/loopflowstudio/manabot/actions/runs/47462060668)
+for ship review. Head `a4cecfce85` met the 10% timing budget and reproduced
+the four moved digests and one additional step from Pass 5. Subsequent
+changes update the Fabled Passage and text retarget tests for the visible
+resolving ability. Baseline adoption remains a ship-review decision.
+
+## MTG-683 ship-review (headless)
+
+- Advanced PR #761 to delivery. Adopted the Engine Budget baseline from paired
+  CI run `47462060668` (`a4cecfce85`, recorded in `46e8146261`) with reason
+  "expired spell copy records no longer distinguish their payments and targets":
+  timings were -6.14% steps/s, +6.51% search total, and +2.48% worst reply
+  against Dec 3's `7b6a7834c`, of which `main` (`31a2adc5c3`, run
+  `47459917320`) already accounted for -5.00% steps/s and +4.38% search total;
+  all five digest/count deltas are 100% attributed to releasing expired copy
+  records.
+- Kept settled headless defaults: v11 `"finish ability"` + Scene `Ability`
+  link, three-part Academy authority/parity receipt re-recording (including
+  decision memory), unchanged `MATCH_STATE_HASH_VERSION = 42`, and cloning
+  resolving abilities in `resolve_top_of_stack`.
+- Filed two follow-up Tasks locally (pending Linear sync): `c37618`
+  (`academy` wave: show resolving spells/abilities as in-progress in History
+  and stack rail; sync via `lf task sync c37618`) and `85e835` (`engine` wave,
+  run with `--graph engine-performance`: measure borrowing `StackObject` across
+  all three variants in `resolve_top_of_stack`; sync via `lf task sync 85e835`).
+  Left moving `Arc<CopiableSpell>` onto triggers with `MTG-625`.
+- Questions 1–4 remain open for confirmation or reversal on
+  `.lf/scratch/ship-review.page.html`.

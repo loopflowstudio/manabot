@@ -25,7 +25,6 @@ from manabot.eval.agent_loader import (
     EvalTarget,
     Logits,
     PolicyEvaluator,
-    checkpoint_uses_scene,
     clear_backend_cache,
     load_with_precision,
     select_device,
@@ -333,19 +332,19 @@ def resident_policies(device: EvalTarget | None = None) -> PolicyCache:
     return _worker_policies(device if device is not None else select_device())
 
 
-def match_uses_scene(
-    match: EtudeMatch, uses_scene: Callable[[Path], bool] = checkpoint_uses_scene
-) -> bool:
-    """Check the families of the assigned policy checkpoints before device selection."""
-    return any(
-        uses_scene(player.checkpoint.path)
-        for player in match.players
-        if isinstance(player, CheckpointPlayer)
+def match_checkpoints(match: EtudeMatch) -> tuple[Path, ...]:
+    """Return the distinct checkpoint paths seated in the match."""
+    return tuple(
+        dict.fromkeys(
+            Path(player.checkpoint.path)
+            for player in match.players
+            if isinstance(player, CheckpointPlayer)
+        )
     )
 
 
 def policies_for_match(match: EtudeMatch) -> PolicyCache:
-    return resident_policies(select_device(scene=match_uses_scene(match)))
+    return resident_policies(select_device(checkpoints=match_checkpoints(match)))
 
 
 def prepare_batch(batch: PolicyObservation, spec: Spec) -> Prepared[np.ndarray]:
@@ -495,7 +494,7 @@ def checkpoint_sampler(
     search = None
     if registration is not None and registration.player_spec["kind"] == "local_update":
         evaluator = forward.evaluator()
-        if evaluator.policy.belief_count_buckets or (
+        if evaluator.policy.config.belief_count_buckets or (
             evaluator.policy.value_semantic != "signed_outcome"
             and evaluator.policy.config.value_kind != "categorical_wdl"
         ):

@@ -21,7 +21,7 @@ from experiments.search_sweep import (
     seatings,
     training_jobs,
 )
-from manabot.backends.inference import PolicyEvaluator, load_evaluator
+from manabot.backends.inference import EvalTarget, PolicyEvaluator, load_evaluator
 from manabot.policy.checkpoint import PolicyCheckpoint
 from manabot.sim import policy_provider
 from manabot.sim.registration import EvalPrecision
@@ -188,7 +188,11 @@ def test_cuda_benchmark_binds_compaction_in_the_policy_and_evaluator(
         options.append((kwargs["bucketed_shapes"], kwargs["live_tokens"]))
         return load_evaluator(path, precision, device="cpu")
 
-    monkeypatch.setattr(policy_provider, "baseline_device", lambda: "cuda")
+    def select_cuda(*, checkpoints: tuple[Path, ...]) -> EvalTarget:
+        assert checkpoints == (checkpoint,)
+        return "cuda"
+
+    monkeypatch.setattr(policy_provider, "baseline_device", select_cuda)
     monkeypatch.setattr(policy_provider, "load_evaluator", load_on_cpu)
     with open_session(checkpoint) as (compact, compact_session):
         assert compact.runner == compact_session.runner_identity

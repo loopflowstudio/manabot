@@ -14,8 +14,15 @@ from etude.eval.records import Match
 from etude.eval.result import Emit, Result
 from pydantic import BaseModel, JsonValue
 
-from manabot.eval.agent_loader import EvalTarget, checkpoint_uses_scene, select_device
-from manabot.eval.agents import PolicyCache, match_uses_scene, resident_policies
+from manabot.eval.agent_loader import (
+    EvalTarget,
+    select_device,
+)
+from manabot.eval.agents import (
+    PolicyCache,
+    match_checkpoints,
+    resident_policies,
+)
 from manabot.eval.pairing import PairingSpec
 from manabot.eval.vector import (
     REPLAY_WORKERS,
@@ -168,12 +175,11 @@ def play_deals[C: MatchConfig](
             batch, emit, policies=policies, slots=slots, replay_workers=replay_workers
         )
 
-    uses_scene = cache(checkpoint_uses_scene)
     target_for = cache(select_device)
     groups: dict[EvalTarget, Batch[C]] = defaultdict(list)
     for match, spec in batch:
         try:
-            target = target_for(scene=match_uses_scene(match, uses_scene))
+            target = target_for(checkpoints=match_checkpoints(match))
         except Exception as error:
             emit(match, error)
         else:

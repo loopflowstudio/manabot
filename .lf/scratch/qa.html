@@ -3,7 +3,7 @@
 <head>
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
-<title>MTG-726 QA: play-from-another-zone permissions</title>
+<title>MTG-683 QA: resolving abilities stay on the stack</title>
 <style>
 /* Default review page theme tokens (light and dark).
  * Override per repository in `.lf/theme.css` (CSS custom properties only). */
@@ -848,62 +848,64 @@ button.lf-btn-quiet[aria-pressed="true"] {
 </head>
 <body>
 <main class="lf-page">
-<h1>MTG-726 QA: play-from-another-zone permissions</h1>
-<p>QA used the debug extension of <code>ca55b1fdfe</code> to play seeded permission-heavy games through the <code>managym</code> API, play an imported Academy matchup through turn 11 in the browser, cast Quilled Greatwurm in a constructed position, and replay the Academy fixtures.</p>
+<h1>MTG-683 QA: resolving abilities stay on the stack</h1>
+<p>QA ran a debug build of <code>2794fb3d0c</code> (the wheel unzipped under <code>.runs/qa683/site</code>, leaving the checkout's extension alone). It played real games through the <code>managym</code> API, encoded every decision as v11 policy input, then played, reloaded and replayed games in the Academy browser table. No code changed. The QA notes for Academy and the engine gained the steps this run had to work out.</p>
 
-<h2>1. Permission-heavy games through Python (debug build)</h2>
-<p>200 seeded games: one copy of each of the 26 permission cards from the parity driver plus seven of each basic, against Gray Ogre/Mountain. A basic of each color was put onto the battlefield at first main, and a permission offer was chosen 70% of the time.</p>
-<pre>23,958 decisions, 30 s, 0 exceptions, 0 debug_assert panics
-offers by play_route: 1:109 2:157 3:141 4:137 5:176 6:923 7:132 8:512 10:57 11:61 12:404</pre>
-<p>Sample labels a player sees:</p>
-<pre>2  Cast Quilled Greatwurm from hand without paying its mana cost      (Omniscience)
-3  Cast Hama, the Bloodbender from library                           (Vizier)
-4  Cast Think Twice with printed flashback
-5  Cast Firebending Lesson with granted flashback                    (Iroh)
-6  Cast Dwarven Reinforcements using foretell for {1}{R}
-6  Cast Gandalf, Goblins' Bane from exile on an adventure for {2}{R}
-7  Cast Azula, Cunning Usurper using Muldrotha, the Gravetide (object 37, Creature for this turn)
-8  Cast Gray Ogre from exile with a stash counter                    (Tinybones)
-10 Cast Brinebound Gift with disturb for {W}{U}
-11 Cast Muldrotha, the Gravetide from library                        (Cemetery Illuminator)
-12 Play Island from among the cards exiled with Hauken's Insight</pre>
+<h2>1. Real games through Python (debug build)</h2>
+<p>Eight seeded games: 8 Mazemind Tome, 8 Veteran Motorist and 24 basics against Gray Ogres. Seat 0 prefers Tome activations, casts and land drops by offer label. At every non-priority decision with an ability on the stack, the driver compared both viewers, the snapshot metadata and an exact restore, then made the same choice in the live game and the restored copy.</p>
+<pre>274 suspended ability choices   (237 Scry, 37 PayOrNot)
+stack at the choice: 1 ability ×227, 2 ×31, 3 ×11, 4 ×4, 5 ×1
+  TriggeredAbility alone ×114 (Veteran Motorist — When this enters the battlefield: Scry 2)
+  ActivatedAbility alone ×113 (Scry 1)
+actor stack == opponent stack           True
+snapshot().metadata().stack_len == rows True  (all 274)
+exact restore digest == live, before and after the same choice   True (all 274)
+choices that ended a resolution: 166; resolving ability gone at the next priority in every one</pre>
+<p>Seven of those 166 removed nothing. They are <code>PayOrNot</code> payments for a <em>new</em> Tome activation, not a resolution. Two of them put a second "4 or more page counters" trigger beside a waiting one. The sources differed (permanents 93 and 96, then 111 and 114), so CR 603.8 holds:</p>
+<pre>seed 2 step 76 PayOrNot  [trigger 113 (src 93), Scry 112 (src 93)]
+  -&gt; [trigger 115 (src 96), Draw 114 (src 96), trigger 113 (src 93), Scry 112 (src 93)]</pre>
+<p>All 2,011 decisions in those games, including the 237 scry choices with the resolving ability on the stack, encoded through <code>encode_observation_batch</code> with the debug build's token guards live. None panicked, so the new <code>"finish ability"</code> name is registered.</p>
 
-<h2>2. Route 9: Quilled Greatwurm from the graveyard</h2>
-<p>Random games never reached it, so I built the board: eight Greatwurms in hand, a Gray Ogre with six +1/+1 counters and seven Forests. Cleanup discarded one Greatwurm to hand size, and on the next turn:</p>
-<pre>OFFER turn 3 ['Cast Quilled Greatwurm from graveyard by removing 6 counters']
-after: ['Gray Ogre', 'Quilled Greatwurm'] [('Gray Ogre', {})]</pre>
-<p>The discard to maximum hand size and the counter-removal cost both work.</p>
+<h2>2. Academy: a triggered ability during its Scry 2</h2>
+<p>Ran the Academy API on the debug wheel and Vite from <code>academy/ui</code>. Imported <code>20 Mazemind Tome / 10 Veteran Motorist / 15 Mountain / 15 Plains</code> against <code>60 Forest</code>, picked Passive with automatic payment, and drove the table with Playwright. When Veteran Motorist entered, the Scry 2 arrange panel opened with the trigger still listed under "On the stack · 1":</p>
+<img src="qa/motorist-scry2.png" alt="Scry 2 arrange panel with Veteran Motorist's trigger on the stack" width="900">
 
-<h2>3. Academy in the browser</h2>
-<p>Ran <code>./scripts/play</code> with the debug module loaded (<code>ACADEMY_PLAY_READY</code> named the checkout's <code>.so</code>). Imported a Think Twice / Recoup / Dwarven Reinforcements / Gandalf / Brine Comber deck against Gray Ogres, then picked Passive and auto mana payment. A Playwright script clicked offer rows, preferring permission offers, for 6 minutes (turn 11). It saw no page errors and no console errors.</p>
-<p>Offers picked, in order: Foretell Dwarven Reinforcements → Gandalf from exile on an adventure for {2}{R} → Dwarven Reinforcements using foretell for {1}{R} → Think Twice → Think Twice with printed flashback → Recoup → Recoup with printed flashback.</p>
-<p>The same Think Twice in the graveyard shows two separate casts: printed flashback, and Gandalf's grant for {1}{U}. Both appear in the tray.</p>
-<img src="qa/offer-4.png" alt="Decision panel offering Think Twice with printed flashback and using Gandalf" width="900">
-<p>After the cast, the stack shows Think Twice with its <em>flashback</em> badge, and the graveyard count drops from 2 to 1:</p>
-<img src="qa/after-4.png" alt="Think Twice on the stack with a flashback badge" width="900">
-<p>Earlier offers (adventure, foretell):</p>
-<img src="qa/offer-1.png" alt="Adventure offer" width="440"> <img src="qa/offer-2.png" alt="Foretell offer" width="440">
+<h2>3. Academy: five stacked activations</h2>
+<p>With several Tomes, the driver activated in response repeatedly. At each Scry 1 the stack shows every waiting ability, and each choice removes exactly one:</p>
+<pre>Keep Veteran Motorist on top | STACK “Scry 1” · resolves next || “Scry 1” || “Scry 1” || “Scry 1” || “Mazemind Tome — … Exile this. If you do: You gain 4 life” || “Scry 1”
+Keep Veteran Motorist on top | STACK “Scry 1” · resolves next || “Scry 1” || “Scry 1” || “Mazemind Tome — …” || “Scry 1”
+Keep Veteran Motorist on top | STACK “Scry 1” · resolves next || “Scry 1” || “Mazemind Tome — …” || “Scry 1”
+Keep Veteran Motorist on top | STACK “Scry 1” · resolves next || “Mazemind Tome — …” || “Scry 1”
+Keep Veteran Motorist on top | STACK “Scry 1” · resolves next</pre>
+<img src="qa/tome-stack.png" alt="Six stack entries during a Scry 1 choice" width="900">
+<p>No page errors or console errors were seen in any browser run.</p>
 
-<h2>4. Academy fixture replay</h2>
-<p><code>uv run --extra dev python scripts/refresh_academy_fixtures.py</code> replayed every recorded Command to its expected decision. All digests held. The only diff was fresh random <code>match_id</code>/<code>frame_hash</code> values in <code>choice-navigation-opening-v1.json</code>, which the script writes on every run. I restored the file.</p>
+<h2>4. Academy: reload, second tab, replay</h2>
+<ul>
+<li><strong>Reload mid-scry:</strong> the same <code>/?game=</code> URL came back with “Scry 1” still on the stack and the same two offers. Picking one continued the game: more activations and scries followed.</li>
+<li><strong>Second tab:</strong> opening the game elsewhere showed the same stack. The first tab then read "This game is now open in another tab" and stopped taking clicks, which is the designed hand-off. (It first looked like a stall in my driver.)</li>
+<li><strong>Returning user:</strong> History → Replay of a saved game, stepping with Next decision, shows “Scry 1” on the stack at the recorded scry choice:</li>
+</ul>
+<img src="qa/replay-scry.png" alt="Replay at a recorded scry with the ability on the stack" width="900">
 
 <h2>What works now</h2>
-<p>Every play route code (1–12) offers and resolves without debug assertions. Labels read as before. Academy's tray, stack badge and history follow the casts.</p>
+<p>Activated and triggered abilities that pause for a choice stay on the stack for both viewers, in snapshot metadata, through exact restore, in v11 encoding, in Academy's live table, after reload and in Replay. Each leaves at its own final step, including when several are stacked.</p>
 
 <h2>Not reached</h2>
 <ul>
-<li>Disturb, Omniscience, Muldrotha and Hauken's Insight in the Academy browser itself. They were covered through Python on the same engine path.</li>
-<li>Release benches and the 500-seed native parity run. Earlier passes did those (see <code>.lf/scratch/mtg-726-parity/README.md</code>), and the host load average was above 110.</li>
+<li>CR 608.2g casts during an ability's resolution, Emperor Crocodile/Olivia state triggers and countered abilities. No natural deck reached them, so the directed Rust tests from Pass 2 remain their evidence.</li>
+<li>The Academy fixture refresh. <code>MATCH_STATE_HASH_VERSION</code> is 42 on both main and this branch. Pass 6 already re-recorded the Academy receipts.</li>
+<li>Release benches. The host load average was 150–170, and the Engine Budget adoption is scheduled for the PR's CI run.</li>
 </ul>
 
-<h2>Still wrong, worst first (all pre-existing; the parity runs match the base's labels)</h2>
+<h2>Still wrong, worst first</h2>
 <ol>
-<li><strong>"Cast Gray Ogre using permission 1 for {3}"</strong>: a grant with no <code>origin</code> (the linked-exile grants from Hama and Azula) falls back to <code>permission {key+1}</code> in <code>managym/src/flow/action.rs</code>. A player can't tell where it came from. This Task keeps labels unchanged, so I didn't fix it here.</li>
-<li>Labels expose object ids: "using Muldrotha, the Gravetide (object 37, Creature for this turn)" and "Cast Peer Review from Prudent Fateseer (object 48)".</li>
-<li><code>refresh_academy_fixtures.py</code> churns <code>choice-navigation-opening-v1.json</code> with random match ids on every run.</li>
+<li><strong>History says an ability "resolved" before its choice is made.</strong> During Veteran Motorist's Scry 2, History reads "Veteran Motorist's trigger resolved" directly above "On the stack · 1 — Veteran Motorist … resolves next". <code>presentation_resolving</code> writes the line when resolution <em>begins</em>, which spells already did. Abilities now stay on the stack, so the same contradiction appears for every pausing ability. Fixing it would mean changing the wording ("resolving") or moving the line to the final step. That changes what History shows, so it is not done here.</li>
+<li><strong>"resolves next" on the object that is already resolving.</strong> The rail tags the top entry "resolves next" even while its own choice is open. Spells had the same tag.</li>
+<li>The semantic offer labels at a scry are <code>ScryKeep</code> / <code>ScryBottom</code>. Academy shows readable text, but any other consumer of <code>semantic_decision_frame_json</code> sees raw names. This predates the change.</li>
 </ol>
 </main>
-<script type="application/json" id="lf-page">{"work":{"kind":"task","issue":"MTG-726"},"directory":"/Users/jack/src/manabot.533fb3-unify-play-from","base":"8936514ea0e0830379f8f9f0c53f93b58fde0528","head":"ca55b1fdfe","path":".lf/scratch/qa.html","build_id":"9cffc7946dba63c3","protocol":{"revision":15,"min_revision":10}}</script>
+<script type="application/json" id="lf-page">{"work":{"kind":"task","issue":"MTG-683"},"directory":"/Users/jack/src/manabot.mtg-683-keep-resolving-abilities","base":"5f44ebdc4834886f0618a8a5c3abe1e1e563fdea","head":"2794fb3d0c","path":".lf/scratch/qa.html","build_id":"7ad4e4003b5a94a3","protocol":{"revision":15,"min_revision":10}}</script>
 <script>
 (function () {
   "use strict";
