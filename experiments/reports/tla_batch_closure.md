@@ -110,6 +110,13 @@ Seed 40901 collected 772 learner decisions per active second through u800 and se
 
 ### Matched active training time
 
+Exact quota won 60.00% head to head against complete games for seed 40902, averaging TLA and FDN equally (95% deal-bootstrap interval 57.89–62.11%). All 320 deals finished on `mini-r2`. Exact quota trained 1,082 seconds longer, or 7.08% of its active time. The interval describes uncertainty over held-out deals for this trained pair. Seed 40901's control has yet to start.
+
+| Holdout | Exact quota wins | Draws | Complete games wins | Complete deals | Exact quota score (95% interval) |
+| --- | ---: | ---: | ---: | ---: | ---: |
+| TLA | 388 | 0 | 252 | 160/160 | 60.63% (57.81–63.59%) |
+| FDN | 380 | 0 | 260 | 160/160 | 59.38% (56.41–62.34%) |
+
 For seed 40902 the complete-games u300 checkpoint bracketed the exact-quota final clock. Its nearest control was u200, which ended 1,081.74 seconds earlier, a 7.08% difference relative to the longer clock. Both windows had two active learners per L4. Etude queued the head-to-head and control-versus-native evaluations in `tla_batch_closure/evals-4cacefcbb257` at `cde53cbc9a12` on owned `mini-r2`, with 160 four-game deals per set and matchup.
 
 | Seed | Arm and update | Active seconds | Learner decisions | Completed games | Adam steps | Decisions/s |
@@ -124,7 +131,7 @@ Against native-v4 at those clocks, exact quota scored 6.41 percentage points hig
 | TLA | 243/0/397 | 202/0/438 | 37.97% | 31.56% | +6.41 points (+2.66 to +10.16) |
 | FDN | 278/0/362 | 218/0/422 | 43.44% | 34.06% | +9.38 points (+6.09 to +12.81) |
 
-Etude's worker on `mini-r2` retained the 1,280 u200 control game rows. All passed replay verification. The stored rows include the set, deal, match ID and game seeds in `experiments/data/mtg691/evaluations/evals-4cacefcbb257-control-u200-native-rows.json.gz`. The direct policy matchup is still running. [Data manifest](../data.manifest.json)
+Etude's worker on `mini-r2` retained the 1,280 u200 control game rows. All passed replay verification. The stored rows include the set, deal, match ID and game seeds in `experiments/data/mtg691/evaluations/evals-4cacefcbb257-control-u200-native-rows.json.gz`. All four matched-time tournaments have published per-game scores and Torch/MPS float32 execution receipts. [Data manifest](../data.manifest.json)
 
 ### Endpoint deal coverage
 
