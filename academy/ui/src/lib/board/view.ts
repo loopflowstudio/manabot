@@ -457,9 +457,9 @@ export function possessive(name: string): string {
   return /s$/i.test(name) ? `${name}'` : `${name}'s`;
 }
 
-/** How a spell was cast, when its exit differs: "prepared" (its copies are not), "flashback". */
+/** Stack badges for prepare-spell identity and the flashback exit replacement. */
 export function stackProvenance(entry: StackEntryView): string[] {
-  return [entry.from_prepared && 'prepared', entry.flashback && 'flashback'].filter((tag): tag is string => Boolean(tag));
+  return [entry.from_prepared && 'prepare spell', entry.flashback && 'flashback'].filter((tag): tag is string => Boolean(tag));
 }
 
 /**
