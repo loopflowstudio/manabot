@@ -88,29 +88,67 @@ recorded, after writing the report and receipts.
 
 **Pass 4 complete** in `1b6ab3923a` and `937b673cc9`. CI runs `coverage --sets jou`, logs its resolution rate and uploads the report and receipts. [Regression checks and release digests](coverage-baseline.md#pass-4-ci-gate-and-regression-checks) passed.
 
+**Pass 5 (next)** — fix the six built-concept findings from
+`.lf/scratch/concept-review.page.html` (2026-12-04, reviews `1b6ab3923a`..`937b673cc9`),
+then rerun the full sweep once and restate the baseline:
+
+1. *Case identity.* `coverage` seeds each card from a stable hash of its catalog
+   key (`mix_seed(seed, h*2)`, `h*2+1`; e.g. FNV-1a of `lea.lightning_bolt`)
+   instead of its position among front faces in scope (`coverage.rs` `index =
+   cases`). Receipt files are named for the card. `fuzz` keeps numbered cases.
+2. *Timeout, not hang.* `DEFAULT_CASE_TIMEOUT_MS = 30_000`; error reads
+   `timeout: step exceeded <n> ms`. The watchdog runs a caller-supplied
+   closure (replacing `CaseHandoff`): `coverage` writes the receipt and the
+   report so far with `"stopped_at": "<card key>"`, then exits 1; `fuzz`
+   writes the receipt and exits 1. Both real firings (Garruk 5 s on a loaded
+   host, Krenko 30 s slow step) were slow steps, not loops, and each lost the
+   whole sweep.
+3. *Case vs receipt.* Split `struct Case { start, game_seed, choice_seed,
+   max_commands, case_timeout_ms, reference }` from `FailureReceipt
+   { #[serde(flatten)] case, failing_step, action_tape, ... }`; `run_case`
+   takes a `Case`; `replay` reads `receipt.case`; drop the redundant `measure`
+   flag (all callers pass `reference.is_none()`). JSON unchanged, no schema bump.
+4. *Static rating by variant.* One function beside `StaticAbility` says
+   applied-rated / resolution-rated / listed, used by the report and both
+   `ReplacementCandidate::printed_static` sites in `proposed_event.rs`.
+   Granting statics are always rated, so unused grants read `never_reached`.
+   Protection granted by another permanent counts against the grantor.
+5. *One ability-key recovery.* `coverage_activation` (effects + costs) serves
+   the mana, stacked and attached-grant paths in `ability_coverage.rs`; drop
+   `PendingManaBonus.printed_index` if triggered mana abilities recover the
+   same way (2 catalog rows depend on it).
+6. *Totals in the report.* `totals: { <kind>: { <status>: n } }` in the JSON;
+   the CLI summary prints `resolved N/M rated`; CI drops its `jq` step.
+
+Also: README line that an ability whose resolution ends the game reads
+`stacked_never_resolved` (Felidar Sovereign); integration test comparing two
+`--sets jou` runs at 128 commands for repeat-run identity.
+
+Teaches: the reseeded full-sweep numbers (rate and per-kind table move once;
+~23 min, <100 MiB, debug) — record them in `coverage-baseline.md` as the new
+baseline, superseding the 1,444/2,305 figure.
+
 ## Review targets
 
-For the Pass 1 review to pass:
+For the Pass 5 review to pass:
 
-1. `semantic_conformance coverage --sets all` runs to completion in debug and
-   its report lists every non-fixture `Card`/`BackFace`/`MeldResult` row in
-   `default_content_pack()`, with each printed ability's counts and derived
-   status; two runs give identical reports apart from `elapsed_ms`.
-2. A triggered ability whose intervening "if" the policy never satisfies shows
-   `stacked > 0, resolved = 0` — no outcome taxonomy exists in code
-   (`AbilityOutcome`, fizzle/603.4/counter/decline hooks absent).
-3. `fuzz` and `coverage` call the same case function; there is one
-   `FailureReceipt` type with a `Start`, and `replay` reproduces a receipt
-   from either command. Existing `fuzz` flags and the 14 frozen cases pass
-   unchanged.
-4. Injected panic, invariant break and hang each produce a receipt that
-   `replay` reproduces; the hang ends the process non-zero with the receipt
-   written.
-5. `size_of::<Game>() <= 5248`; `MATCH_STATE_HASH_VERSION` and frozen digests
-   unchanged; no `Game::tick()` cap, no fault hook, no minimizer, no cohort
-   list.
-6. Measured baseline (time, RSS, rate, failures) is in
-   `.lf/scratch/coverage-baseline.md`.
+1. `coverage --cards <key> --seed S`, `--sets <set>` and `--sets all` give the
+   same row for a card at the same seed (test with one card across two
+   scopes); receipt filenames carry the card key.
+2. A step past `--case-timeout-ms` (default 30000) reports `timeout: step
+   exceeded`, writes its receipt, and for `coverage` also writes the partial
+   report with `stopped_at`; process exits non-zero. The injected-hang test
+   checks the report file exists.
+3. `Case` and `FailureReceipt` are separate types; receipt JSON from Pass 4
+   still parses; no `measure` parameter; `replay` reproduces receipts from
+   `fuzz` and `coverage`.
+4. Static rating is one variant-driven function used by report and
+   `proposed_event.rs`; an unused granting static reads `never_reached`.
+5. Stack, mana and grant paths share one key recovery.
+6. Report carries `totals`; CLI prints the rate; CI has no `jq` rate step.
+7. Reseeded full sweep completes with zero failures and is recorded in
+   `coverage-baseline.md`. Earlier targets (size ceiling, frozen digests,
+   no tick cap/fault hook/minimizer/cohort) still hold.
 
 ## Choices made headless (for ship-review)
 
@@ -127,14 +165,26 @@ Each takes the concept review's recommendation; alternative in brackets.
    minimization — separate outcome if receipts prove hard to triage].
 6. Subcommand named `coverage` [`ability-fuzz`]. Settle before CI and docs
    cite it.
-7. Hang ends the run [continue the sweep — Rust cannot stop the stuck thread,
-   leaving a core spinning on a shared machine].
+7. Timeout ends the run, after `coverage` writes its partial report
+   [continue the sweep — Rust cannot stop the stuck thread; child process per
+   case — isolation this use has not asked for].
 8. CI gate on failures only, no 75% floor or timing budgets set before
    measuring.
 9. `--cards <csv>` takes comma-separated catalog keys (`<set>.<slug>`, e.g.
    `tla.water_tribe_rallier,lea.lightning_bolt`) [repeatable `--card <name>`
    accepting printed card names — needed if printed names are wanted because
    many card names contain commas, e.g. `Minsc, Beloved Ranger`].
+
+10. (Pass 5, concept-review Q1) Reseed coverage by card key and rerun the
+    sweep now, before the 62.65% figure is cited [keep index seeding and
+    document scope dependence].
+11. (Q2) `GameStateEdit::MoveCard` stays native-only; no `__init__.pyi`
+    change [publish `GameStateEdit.move_card`; or fold battlefield into one
+    `MoveCard` verb, which changes the edit journal wire format].
+12. (Q3) Granting statics are rated, lowering the headline rate once
+    [keep grants out of the rate].
+13. (Q4) `fuzz` keeps the watchdog at the shared 30 s default [no watchdog
+    in `fuzz`, as before this branch].
 
 ## Docs drafted (pre-implementation)
 
@@ -163,5 +213,11 @@ copy) stay separate. Offline, no security surface.
   existed only to hit taxonomy outcomes.
 - **File Task if wanted** — tracked per-set never-resolved list for the
   card-coverage operator (report lands in `target/` here).
+- **File Task if wanted** — in-tool `--seeds` union so `never_reached` is not
+  one 128-command game's verdict (a shell loop works once Pass 5 lands).
+- **Drop** — carry a printed index on every ability in `Characteristics`
+  (true fix for key recovery; touches hot layer types for a diagnostic).
+- **Drop** — `Start::build` opening-hand detection by `ChooseMode{0}`/`Decline`
+  fails loudly on a new opening decision; fine today.
 - **File Task if wanted** — tape-driven replay plus delta minimization, if
   receipts prove hard to triage.
