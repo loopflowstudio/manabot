@@ -3,7 +3,7 @@
 <head>
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
-<title>MTG-764 QA — copying a prepare spell</title>
+<title>MTG-780 QA: the guided ability coverage sweep</title>
 <style>
 /* Default review page theme tokens (light and dark).
  * Override per repository in `.lf/theme.css` (CSS custom properties only). */
@@ -848,37 +848,59 @@ button.lf-btn-quiet[aria-pressed="true"] {
 </head>
 <body>
 <main class="lf-page">
-<h1>MTG-764 QA — copying a prepare spell</h1>
-<p>Commit <code>5fec8e3206</code>, using the dev extension built for <code>2e52b8499a</code>. Commits after that change only tests, docs and scratch notes. Every check below comes from a real seeded game played through <code>managym.Env.step</code>: hero has 30 Mountain, 15 Fork and 15 Goblin Glasswright; villain has 40 Mountain; seed 3. The script holds Glasswright's prepared Craft with Pride until five Mountains are in play, Forks it, lets Fork resolve, then Forks the copy. No scenario harness or state edits were used.</p>
+<h1>MTG-780 QA: the guided ability coverage sweep</h1>
 
-<h2>What works</h2>
+<p>I drove the debug <code>semantic_conformance</code> binary at <code>7894b5ea7e</code> the way CI, the nightly job and a person debugging a receipt use it. The commands were the full sweep, scoped runs, CI's PR steps, forced watchdog failures, replay and resume, and hand-edited receipts. Nothing broke. This pass needed no code fixes. One section of the QA guide was stale and has been rewritten.</p>
+
+<h2>What was run</h2>
+<table>
+<tr><th>Scenario</th><th>Command (debug, M4 Max)</th><th>Result</th></tr>
+<tr><td>Nightly sweep</td><td><code>coverage --sets all --seed 24301 --max-commands 128 --case-timeout-ms 30000</code></td><td>Exit 0. 1,843 cases and 245,005 commands. <b>2,134/2,330 resolved (91.6%)</b>, 0 failures, empty <code>not_run</code>. 90.1 s wall, 54 MB peak RSS. The JSON apart from <code>elapsed_ms</code> is <b>identical to the Pass 4 report</b>, so the compress commit changed nothing.</td></tr>
+<tr><td>Different seed</td><td>same, <code>--seed 7</code></td><td>Exit 0. 2,135/2,330 (91.6%), 0 failures, 97.4 s, 54 MB. The selector was tuned at seed 24301 but holds its result at seed 7.</td></tr>
+<tr><td>Scope stability</td><td><code>--sets vow</code>, <code>--sets tla</code>, a 9-card <code>--cards</code> list in both orders, a DFC key, resume list</td><td>Every row equals the same row in the full report: 321 + 286 + 9 + 9 + 2 + 4 rows, 0 mismatches. <code>--sets tla</code> took 13.4 s.</td></tr>
+<tr><td>CI PR steps</td><td>PR <code>fuzz</code> (32 cases, 512 cap), <code>--sets jou</code>, four-card canary</td><td>32 cases and 7,207 commands in 6.4 s. jou took 0.25 s and the canary 0.22 s, with 7/7 and 5/5 rated abilities resolved. Both JSON reports equal Pass 4's.</td></tr>
+<tr><td>Watchdog → receipt → replay → resume</td><td><code>--sets jou --case-timeout-ms 1</code></td><td>Exit 1. Banishing Light's receipt was written with a partial report: <code>stopped_at</code> was set and four cards were in <code>not_run</code>. <code>replay</code> printed <code>reproduced timeout at step 0</code>. The resumed four rows equal the full report.</td></tr>
+<tr><td>Mid-game timeout with a real tape</td><td>planeswalkers and Felidar, <code>--case-timeout-ms</code> 2–30</td><td>Watchdogs of 6 ms or more stop at the same heavy step: 26 for Felidar, 28 for Chandra and 35 for Flameshaper (20–30 ms CPU in debug). The receipt replays as <code>reproduced timeout at step 26 (20.56 ms CPU)</code>. With a 30 ms watchdog, Flameshaper replays as <code>no longer times out (slowest step 35 (29.22 ms CPU))</code>, a timing edge the CLI reports honestly.</td></tr>
+</table>
+
+<h2>Hand-edited receipts (replay error paths)</h2>
+<p>Follow-up games never tripped the watchdog, so no organic receipt carries <code>start.post_counters</code>. I edited the Felidar receipt with <code>jq</code> instead.</p>
+<table>
+<tr><th>Edit</th><th>What replay printed</th></tr>
+<tr><td><code>post_counters</code> on Chameleon Colossus (+1/+1 ×3)</td><td><code>reproduced timeout at step 26</code>. The second batch applies and the tape still fits.</td></tr>
+<tr><td><code>post_counters</code> naming a permanent nobody has</td><td>Drift at <code>actual_step=0</code>: <code>post_counters: player 0 controls no permanent named "Nonexistent"</code></td></tr>
+<tr><td><code>reference</code> receipt with <code>post_counters</code></td><td><code>invalid failure receipt bounds or start</code></td></tr>
+<tr><td>Tape action 3 replaced by an absent index</td><td>Drift with <code>actual_error=semantic action is absent from PayOrNot: 999</code> at <code>actual_step=2</code>. Schema v3 keeps the last recorded index for a pre-action failure.</td></tr>
+<tr><td>Tape truncated to 10 actions</td><td><code>no longer times out (slowest step 0 …)</code>. Replay stops at the end of the tape.</td></tr>
+<tr><td>Unknown counter kind</td><td><code>data did not match any variant of untagged enum ReplayReceipt</code>. This message is vague, but it was already there before this branch (<code>#[serde(untagged)]</code> on <code>main</code>).</td></tr>
+</table>
+
+<h2>Bad CLI input</h2>
+<pre>--max-commands 0 | 2001, --case-timeout-ms 0 → coverage requires max_commands in 1..=2000 and a positive case timeout
+--cards ""                 → unknown card "" (expected catalog keys such as lea.lightning_bolt)
+--sets nope                → unknown set "nope" (expected lowercase set codes such as jou)
+--sets jou --cards …       → coverage takes exactly one of --sets or --cards
+--cards X,X                → one row, played once
+--max-commands 1           → 1 case / 1 command, no follow-up (smoke tests unchanged)</pre>
+
+<h2>Residuals (not bugs)</h2>
 <ul>
-<li><b>Engine, live copy.</b> After Fork resolves, both stack objects report <code>from_prepared=True</code> and <code>is_copy=True</code>. The copy has <code>mana_spent=0</code>; the cast original has <code>mana_spent=1</code>.</li>
-<li><b>Chained copy.</b> Forking the copy gives the hero 3 Treasure Tokens: original, copy and copy of the copy.</li>
-<li><b>LLM text</b> (<code>capture_text_decision</code>) at the same position:
-<pre>S1 (Craft with Pride): spell [D2]; controller You; source S1 (Craft with Pride); prepare spell. …
-S2 (Craft with Pride): spell [D2]; controller You; source S2 (Craft with Pride); spent 1 mana to cast; prepare spell. …</pre>
-Only the original claims it spent mana to cast.</li>
-<li><b>Academy stack view</b> (<code>decision_surface_view</code>): <code>from_prepared</code> is <code>[True, True]</code> and <code>mana_spent</code> is <code>[None, 1]</code>.</li>
-<li><b>Academy in the browser.</b> The game's snapshot replay was served with <code>managym academy replay</code> from the static build and driven in Playwright Chromium. At End, both stack rows show the <b>prepare spell</b> badge. The old <code>prepared</code> badge appears nowhere on the page, and the console shows no errors.
-<br><img src="qa-academy-stack.png" alt="Academy replay final frame: two Craft with Pride stack entries, each with a 'prepare spell' badge" style="max-width:100%"></li>
+<li><b>Stacked but never resolved depends on the seed.</b> Seed 24301 leaves Kaito and Koth, matching Pass 4. Seed 7 leaves five others: Chandra, Garruk, Roiling Canopy, Roll Roll Roll Roll and Volatile Arsonist's back face. At <code>--max-commands 192</code>, each of those five resolves. Each stacked late in a capped game, so the cause is the window, not the card.</li>
+<li><b>Reports count faces as definitions.</b> <code>--cards tla.aang_at_the_crossroads</code> reports "2 definitions". This wording predates the branch.</li>
 </ul>
 
-<h2>Fixes made</h2>
-<p>None. Nothing in scope broke.</p>
-
-<h2>Still rough (pre-existing, outside this change)</h2>
-<ol>
-<li><b>Academy History names a prepare spell by its card.</b> The prepared cast appears as <i>Cast Goblin Glasswright</i>, and Fork's target as <i>targeting Goblin Glasswright</i>. The stack correctly says Craft with Pride. <code>tell.ts</code> names the cast object (the exiled copy of the Glasswright card) through the presentation object labels. This branch does not touch that path, so the bug predates it. The fix belongs in the shared presentation labels: a spell cast from a prepared copy should be labelled with its inset spell's name.</li>
-<li><b>Stack rows for Craft with Pride have empty art thumbnails.</b> The inset spell has no art of its own. This is a cosmetic issue only.</li>
-</ol>
+<h2>Changed during QA</h2>
+<ul>
+<li><code>.lf/qa/semantic-conformance.md</code>: updated the timings (tla took 13 s, not 60). Added a second-seed sweep and recipes for a mid-game watchdog and a <code>jq</code>-edited <code>post_counters</code> receipt. Dropped the bullet saying land mana abilities read <code>never_reached</code>. All 38 rated mana abilities now resolve.</li>
+</ul>
 
 <h2>Not reached</h2>
 <ul>
-<li>Codie's cast trigger and the flashback exit (Twinned Vision) were not replayed in a browser game. The Rust witnesses <code>fra::codie_copies_prepared_spells</code> and <code>fra::twinned_vision_draws_two_only_when_cast_from_outside_hand</code> and the Scene fixture cover them. In particular, they cover a copy made from last-known information after the original was countered.</li>
+<li><code>ubuntu-latest</code> timing for the nightly sweep. Locally it took 90 s against the 60-minute job limit.</li>
+<li>Replaying a receipt written by <code>main</code>'s binary. Schema v3 tapes already held every action, and the Felidar receipt without a <code>post_counters</code> key replays. I did not build <code>main</code> separately to check this.</li>
 </ul>
 </main>
-<script type="application/json" id="lf-page">{"work":{"kind":"task","issue":"MTG-764"},"directory":"/Users/jack/src/manabot.mtg-764-preserve-prepare-spell","base":"8bfe753c6d02f73b9043f9068df0807859a50105","head":"5fec8e3206","path":".lf/scratch/qa.html","build_id":"bb23479ce5ead8af","protocol":{"revision":15,"min_revision":10}}</script>
+<script type="application/json" id="lf-page">{"work":{"kind":"task","issue":"MTG-780"},"directory":"/Users/jack/src/manabot.mtg-780-exercise-the-abilities","base":"0ceae02f9dfd257fbf1172bfbbb8853ce7c01e18","head":"7894b5ea7e","path":".lf/scratch/qa.html","build_id":"e2e24b1b7c51e14d","protocol":{"revision":15,"min_revision":10}}</script>
 <script>
 (function () {
   "use strict";

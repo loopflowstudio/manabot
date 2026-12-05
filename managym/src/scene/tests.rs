@@ -508,6 +508,80 @@ fn object_keyword_columns_follow_the_observation_flags() {
     }
 }
 
+#[test]
+fn scene_shows_intervening_flying_grant_when_the_later_removal_expires() {
+    use crate::state::{card::CardType, effect::EffectDuration, player::PlayerConfig};
+    use std::collections::BTreeMap;
+
+    let owner = PlayerId(0);
+    let deck = BTreeMap::from([("Mountain".into(), 36), ("Gray Ogre".into(), 4)]);
+    let mut game = Game::new(
+        vec![
+            PlayerConfig::new("owner", deck.clone()),
+            PlayerConfig::new("opponent", deck),
+        ],
+        613,
+        false,
+    );
+    game.keep_opening_hands();
+    let ogre = game
+        .scenario_force_battlefield(owner, "Gray Ogre", true)
+        .unwrap();
+    let affected = game.affected_permanent(ogre).unwrap();
+    let flying = Keywords::of(&[Keyword::Flying]);
+    for (modification, duration) in [
+        (
+            Modification::LoseKeywords(flying),
+            EffectDuration::Indefinite,
+        ),
+        (
+            Modification::AddKeywords(flying),
+            EffectDuration::Indefinite,
+        ),
+        (
+            Modification::LoseKeywords(flying),
+            EffectDuration::EndOfTurn,
+        ),
+    ] {
+        game.apply_continuous(None, owner, [affected], modification, duration);
+    }
+    game.refresh_priority_actions(owner);
+    let flying_index = Keyword::ALL
+        .iter()
+        .position(|&k| k == Keyword::Flying)
+        .unwrap();
+    let check = |game: &Game, expected_keywords: Keywords, expected_records| {
+        let scene = project(game).unwrap().admit().unwrap();
+        let affects = links(&scene, variant("Edge::Affects"));
+        assert_eq!(affects.len(), expected_records);
+        let object = affects[0].1;
+        for (effect, target) in affects {
+            assert_eq!(target, object);
+            assert!(matches!(scene.nodes[effect].data, NodeData::Effect(_)));
+        }
+        let node = &scene.nodes[object];
+        let NodeData::Object(data) = &node.data else {
+            panic!("active effects must point to the Ogre");
+        };
+        assert_eq!(
+            data.frame.as_ref().unwrap().keywords[flying_index],
+            expected_keywords.has(Keyword::Flying)
+        );
+        let mut characteristics = vec![TextTerm::EffectiveCharacteristics.word()];
+        characteristics.extend(
+            program(&(
+                CardTypes::new([CardType::Creature]).types,
+                expected_keywords,
+            ))
+            .unwrap(),
+        );
+        assert!(node.programs.contains(&characteristics));
+    };
+    check(&game, Keywords::default(), 3);
+    game.end_turn_effects();
+    check(&game, flying, 2);
+}
+
 pub(crate) fn check_trigger_causes(scene: &Scene, event_depths: &[i32]) {
     let ordering = ask_text(scene) == [variant("Rule::Triggers")];
     let occurrences: Vec<_> = if ordering {

@@ -1540,6 +1540,14 @@
             "type": "string"
           }
         },
+        "crewed_vehicles": {
+          "type": "array",
+          "items": {
+            "type": "integer",
+            "format": "uint32",
+            "minimum": 0
+          }
+        },
         "damage": {
           "type": "integer",
           "format": "int32"
@@ -1750,10 +1758,38 @@
           "format": "uint32",
           "minimum": 0
         },
+        "additional_end_steps": {
+          "description": "Additional end steps still to come this turn.",
+          "type": "integer",
+          "format": "uint32",
+          "minimum": 0
+        },
         "battlefield": {
           "type": "array",
           "items": {
             "$ref": "#/$defs/LegacyPermanentView"
+          }
+        },
+        "combat_damage_sources": {
+          "description": "Each source that dealt this player combat damage this turn, as it was\nthen: its shown definition's registry key and whether it was legendary.",
+          "type": "array",
+          "items": {
+            "type": "array",
+            "maxItems": 2,
+            "minItems": 2,
+            "prefixItems": [
+              {
+                "type": [
+                  "integer",
+                  "null"
+                ],
+                "format": "uint32",
+                "minimum": 0
+              },
+              {
+                "type": "boolean"
+              }
+            ]
           }
         },
         "combat_mana": {
@@ -2300,7 +2336,19 @@
           "format": "uint32",
           "minimum": 0
         },
+        "combat_phases": {
+          "description": "Combat phases begun during this player's turn (CR 500.8, 500.11):\na skipped phase never begins.",
+          "type": "integer",
+          "format": "uint32",
+          "minimum": 0
+        },
         "creatures_died": {
+          "type": "integer",
+          "format": "uint32",
+          "minimum": 0
+        },
+        "end_steps": {
+          "description": "End steps begun during this player's turn (CR 500.8, 513.1).",
           "type": "integer",
           "format": "uint32",
           "minimum": 0
@@ -3619,6 +3667,12 @@
           "items": {
             "$ref": "#/$defs/CombatView"
           }
+        },
+        "additional_end_steps": {
+          "description": "Additional end steps to follow the current one (CR 500.8).",
+          "type": "integer",
+          "format": "uint32",
+          "minimum": 0
         },
         "current_combat": {
           "anyOf": [

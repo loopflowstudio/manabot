@@ -1746,3 +1746,11 @@ The pass-8 snapshot is retained as `readout-pass8-300s.json`. The exact-base
 verifier from `3779117c0b` passed 240 selected tests in 54.822 s against the
 complete FDN tables, including its dev wheel package step. Engine Budget
 remains with CI.
+
+## MTG-737 sync onto 7ecaa35f17
+
+Keep the Scene plan, decisions, review pages, and tour in the active scratch
+slots. The incoming FIN versions remain in `7ecaa35f17`, with its detailed
+plan in `scratch/plan.md`. Keep main's float64 stacking oracle across both
+Scene encoders and both card-frame settings. The incoming FIN conformance
+receipts remain intact and no branch receipts are superseded.
