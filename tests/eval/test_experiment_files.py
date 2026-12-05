@@ -56,6 +56,7 @@ from experiments import (
     tla_aligned_bf16,
     tla_compile,
     tla_fdn_epoch_bracket,
+    tla_fdn_value_head,
     tla_frontier,
     tla_frontier_snapshots,
     tla_learning_utilization,
@@ -156,6 +157,7 @@ DECLARED: list[tuple[ModuleType, tuple[str, ...], dict[str, int]]] = [
         (),
         {"solo-timing": 1, "v3-parity-rerun": 1, "integrated-scale": 1},
     ),
+    (tla_fdn_value_head, (), {"scalar": 2, "wdl": 2}),
     (tla_frontier, ("--revision", "HEAD"), FRONTIER_JOBS),
     (tla_scene_parity, (), {"scene-smoke": 1, "scene-medium": 2}),
     (
@@ -258,6 +260,7 @@ def test_etude_finds_each_current_experiment_and_nothing_else() -> None:
         "tla_aligned_bf16",
         "tla_compile",
         "tla_fdn_epoch_bracket",
+        "tla_fdn_value_head",
         "tla_frontier",
         "tla_frontier_snapshots",
         "tla_learning_utilization",
@@ -569,6 +572,38 @@ def test_credit_forks_schedule_balanced_deals_and_matched_updates(
     assert {
         (curve.score.value, curve.score.per) for curve in kl_curves if curve.score
     } == {(f"{bucket}_kl_sum", f"{bucket}_rows") for bucket in CAST_TIMING_BUCKETS}
+
+
+def test_value_head_evaluation_lowers_only_paired_raw_checkpoints(
+    tmp_path: Path,
+) -> None:
+    runs = tuple(
+        _finished_run(
+            tmp_path, (100, 200, 400), name=f"{arm}@{seed}", job=arm, seed=seed
+        )
+        for arm in tla_fdn_value_head.ARMS
+        for seed in tla_fdn_value_head.SEEDS
+    )
+    runs = tuple(
+        replace(
+            run,
+            checkpoints=Checkpoints(
+                saved.model_copy(update={"file": f"{saved.ordinal}-raw.safetensors"})
+                for saved in run.checkpoints
+            ),
+        )
+        for run in runs
+    )
+    state = ExperimentState(experiment="fixture", runs=runs)
+    assert not tla_fdn_value_head.eval_jobs(replace(state, runs=runs[:2]))
+
+    jobs = tla_fdn_value_head.eval_jobs(state)
+    assert len(jobs) == 8
+    for job in jobs:
+        seatings = job.tournament.seatings
+        assert len(seatings) == 160
+        assert set(Counter(seating.config.seed for seating in seatings).values()) == {5}
+        assert len(job.lower(state, lines=state.lines).inputs) == 4
 
 
 def test_trophy_calibration_job_and_held_out_deals(tmp_path: Path) -> None:
