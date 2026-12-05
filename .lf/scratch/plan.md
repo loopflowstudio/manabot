@@ -67,7 +67,7 @@ Plus a 1-update local CPU smoke of `scene-w384l8-p6-m4` via `uv run etude train`
 
 ## Boundaries & security
 
-- **Development host memory**: local checks run only unit tests and a 2-stream, 16-row, 1-transition CPU smoke (expected peak RSS < 1.5 GiB). Full 256-stream runs execute solely on rented Colab G4 Blackwell.
+- **Development host memory**: keep local work to focused tests and a 2-stream, 16-row, 1-transition CPU smoke (expected peak RSS < 1.5 GiB). No multi-worker local eval sweeps after the MacBook load incident. Full 256-stream training runs on rented Colab G4 Blackwell, which is also the first choice for scoring. If heavy CPU scoring is needed after training, use mini or one worker.
 - **Remote GPU memory & lease**: Colab G4 Blackwell (`colab-g4-s8-1fbbb017ce74`, 95 GiB VRAM, lease until `2026-12-06 13:43 UTC`). Projected total VRAM across all 6 Scene arms (~3–11 GiB each) + `v11-w384l8-control` (~7.3 GiB) + 1 existing G4 slot (~7.3 GiB) is ~44–57 GiB / 95 GiB (planning estimate). To fit a full 15h window on the named lease, startup and training must begin in time. Queue submission does not start the training clock.
 - **Rental procedure**: use the installed Etude 0.5.3 launcher with the project dependencies (e.g. `uv run --extra artifacts --extra evaluation --with etude-sdk==0.5.3 etude` for these commands). First run `limit set tla_scene_allocation --max-usd 20`, then `launch experiments/tla_scene_allocation.py --rent colab-g4-s8 --quote`. Use `queue experiments/tla_scene_allocation.py --rent colab-g4-s8` for the window. The stored limit uses the experiment label across training, evaluation, and later launches. Inspect `limits` for current commitments.
 - **Cost and placement (decided, reversible)**: split the USD 20 ceiling as **training ≤ USD 16 (7 × USD 2.28 per job) + scoring ≥ USD 4**. The earlier 7 × USD 2.85 left USD 0.05 for the 7,168-game primary panel, so the readout could never run. Derive `max_hours` per job at queue time from the named lease: `max_hours = min(15, hours_until_lease_end − 0.5 h startup − scoring reserve)`, where the scoring reserve is the primary equal-time panel (1,792 four-leg deals) at measured or quoted scoring throughput — if no throughput measurement exists, reserve 3.5 h (≈ 512 deals/h). A queue at 13:00 PST (21:00 UTC) with 16.7 h of lease gives ≈ 12.7 h training. Arms that stop before u800 are handled by equal-time selection; `updates=800` stays the ceiling. Record the quote, both caps and the resulting hours in the report's design section. If the quote prices a slot above USD 2.28 for those hours, shorten `max_hours` rather than raise the ceiling. Stages after `equal-time` may need a second rental; price that before launching it.
@@ -79,9 +79,9 @@ Plus a 1-update local CPU smoke of `scene-w384l8-p6-m4` via `uv run etude train`
 - Nothing deleted.
 - Exclusions: no `managym/` Rust changes, no published API changes, no bespoke Etude on-demand template, no separate pre-smoke GPU rental before queueing onto `colab-g4-s8`, no rigid frozen switch bars.
 
-## Status (2026-12-05 12:08 PST)
+## Status
 
-Kickoff, concept review (`7e8d3279f5`, `4ac21d9d22`, `09a191481c`), and pre-implementation docs (`manabot/README.md`, `docs/engine.md`) are in place; no code exists yet. The 1:00 PM PST queue target is tight for Pass 1. Missing it costs training hours only through the lease-derived `max_hours` formula, not correctness. Do not skip a review target to make the time.
+The model and checkpoint slice is complete. No experiment declaration, cohort, GPU parity or scoring exists yet. Missing the 1:00 PM PST queue target reduces the lease-derived `max_hours`. Do not skip a review target to make the time.
 
 ## Review targets (Pass 1)
 
@@ -101,16 +101,16 @@ None. Every concept-review finding is scheduled in Pass 1 or Pass 2.
 
 ## Passes
 
-1. **Model knobs, experiment module, local verification, and queue on `colab-g4-s8` (before 1:00 PM PST)**
-   - Implement `program_depth` and `mlp_mult` in `manabot/scene/config.py`, `manabot/backends/torch/scene_policy.py`, `manabot/backends/torch/runtime.py`, and `manabot/scene/checkpoint.py`.
+1. **Done — model knobs, checkpoint admission and CPU parity** (`94a77e0a40`, starting at `3496df257f`). Exact seeded equality for all 224 default tensors against the pre-change model and the unchanged w160l8 input hash `5d1a621f43f60f63f7928e7b1490f4b267271887a1dfa538c1c0f5f6202f9081`. Legacy-save admission, custom u1→u2 resume and d=32/d=64 train-mode collection parity passed on CPU. Targeted checks 126 passed in 64.76 s, then 9 passed in 4.16 s with the expanded parity cases. Public API unchanged. `uv run --no-sync python scripts/verify_plan.py run --base 3496df257f` verified 286 tests (12 skipped) in 150.232 s.
+2. **Experiment declarations, CLI smoke and queue on `colab-g4-s8`**
    - Implement `experiments/tla_scene_allocation.py` and the opening design/arm-table section of `experiments/reports/tla_scene_allocation.md`.
-   - Add targeted tests in `tests/model/test_scene_checkpoint.py`, `tests/model/test_scene_programs.py`, `tests/training/test_scene_self_play.py`, and `tests/eval/test_tla_scene_allocation.py` (including CPU execution of `verify_scene_parity` across custom `program_depth`/`mlp_mult`).
+   - Move the reusable parity assertion and its reduced native fixture out of `tests/training/test_scene_self_play.py` and `tests/fixtures/scene_nodes.py` for setup without pytest, and add the v11 control gate. Target `tests/eval/test_tla_scene_allocation.py` for declaration and resolved batch callback checks.
    - Run the acceptance check suite + 1-update local CPU smoke, commit, push, and queue all 7 jobs under the stored USD 20 limit using the rental procedure. Confirm in-setup CUDA BF16 parity passes and all 7 arms start cleanly on `colab-g4-s8-1fbbb017ce74`.
-2. **Monitor training and score held-out TLA + FDN zero-shot**
+3. **Monitor training and score held-out TLA + FDN zero-shot**
    - Monitor the 7 runs through completion or 15h window end; record active hours, warm s/update, ms/row, peak VRAM/RSS, numerical health, and unreadable rates.
    - Launch `eval_jobs` on CUDA BF16 (`equal-time`, `equal-update`, `trajectory-native`), inspect TLA rankings, pin the finalists and control in the FDN schedule, and run `fdn-top`.
    - Read each match by arena, checkpoint content and deal identity using the four-valid-leg endpoint reader. Require four distinct terminal replay-verified legs. Report missing, failed and invalid deals separately and reuse exact matches across panels. Incomplete comparisons retain their coverage and do not contribute a full-panel estimate.
-3. **Synthesize recommendation, finalize report and ledger**
+4. **Synthesize recommendation, finalize report and ledger**
    - Compute whole-deal bootstrap 95% intervals for all TLA and FDN comparisons; write complete analysis and a reasoned best-guess architecture recommendation for the 4,000-update Transformer Scene frontier run in `experiments/reports/tla_scene_allocation.md`.
    - Score paired contrasts against native on the same deal indices and bootstrap whole deals. Intervals are conditional on seed 40902. The two p2/p6 pairs isolate program depth within their respective widths. The other configurations compare complete allocations and do not isolate a trunk-depth, width or FFN effect. Record selection on TLA and transfer on FDN. Keep the u4000 choice a recommendation for approval.
    - Update `experiments/ledger.tsv` with the exploratory allocation finding and verify all targeted tests and `etude check` pass.

@@ -8,3 +8,4 @@
 6. **Parity.** Reuse the existing assertion on reduced observations at each actual paid shape. The setup duration and full-grid resource use are estimates until measured on the G4.
 7. **FDN selection.** Use the equal-time TLA checkpoint hashes for two or three Scene finalists and v11. Record the selection separately from the frozen TLA scoring source so FDN can be scheduled after TLA without invalidating existing results.
 8. **Legacy continuation.** Keep the historical effective shape’s training-input hash stable. Store new keys explicitly in portable policy receipts and retain the complete training state for any future u4000 continuation.
+9. **Slice boundary.** Finish model admission, continuation and CPU parity first. The experiment declaration and its production setup gate are the next pass. Use the existing 16-row native fixture rather than a full local rollout to compare the exact d=32 and d=64 arm shapes.
