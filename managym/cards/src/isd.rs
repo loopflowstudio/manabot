@@ -8,7 +8,7 @@ use managym_state::ability::{
 use managym_state::card::{
     ActivatedAbilityDefinition, AdditionalCost, BlockRestriction, CardDefinition, CardType,
     CardTypes, Keyword, Keywords, PrintedCharacteristics, ReplacementEffect, Restriction,
-    SacrificeCost, SpellCostReduction, StaticAbility, StaticRestriction, StaticScope,
+    SacrificeCost, SpellCostReduction, StaticAbility, StaticScope,
 };
 use managym_state::effect::{EffectDuration, Modification};
 use managym_state::mana::{Color, ManaCost};
@@ -258,11 +258,10 @@ fn vampire_interloper() -> CardDefinition {
             power: Some(2),
             toughness: Some(1),
             keywords: Keywords::of(&[Keyword::Flying]),
-            statics: vec![StaticAbility::Restriction(StaticRestriction {
-                kind: Restriction::CantBlock,
-                scope: StaticScope::This,
-                unless: None,
-            })],
+            statics: vec![StaticAbility::restriction(
+                StaticScope::This,
+                Restriction::CantBlock,
+            )],
             text_box: text_box.into(),
             ..Default::default()
         },

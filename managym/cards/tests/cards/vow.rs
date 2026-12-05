@@ -1,7 +1,10 @@
 //! Innistrad: Crimson Vow card behavior and shared rules interactions.
 
 use crate::support::{
-    cards::{blink_with_ascension, walk_attack_declaration, walk_block_declaration},
+    cards::{
+        blink_with_ascension, blocks_against, cant_block_sources, walk_attack_declaration,
+        walk_block_declaration,
+    },
     game::{
         self, clear_summoning_sickness, controlled_permanents_named, five_color_setup,
         five_color_unfunded_setup, force_lands, force_new_card_in_hand, inject_ability, move_card,
@@ -31,7 +34,7 @@ use managym::{
             Ability, Actor, DayNight, Effect, EffectValue, ObjectSelector, PlayerSelector,
             TargetRequirement, TargetSpec, TriggerCondition, TurnStep,
         },
-        card::{BlockRestriction, CardType, Keyword, Keywords, SpellProfile, StaticAbility},
+        card::{CardType, Keyword, Keywords, SpellProfile, StaticAbility},
         effect::{EffectDuration, Modification},
         game_object::{AttachmentTarget, ObjectId, PermanentId, PlayerId, Target},
         mana::Color,
@@ -695,15 +698,7 @@ fn voltaic_visionary_transforms_when_its_exiled_card_is_played() {
     play_exiled_land(&mut s, mountain);
     settle(&mut s);
     assert_eq!(name(&s, visionary), "Volt-Charged Berserker");
-    assert!(s
-        .game()
-        .characteristics(visionary)
-        .static_abilities
-        .iter()
-        .any(|ability| matches!(
-            ability,
-            StaticAbility::BlockRestriction(BlockRestriction::CantBlock(_))
-        )));
+    assert_eq!(cant_block_sources(&s, visionary), [None]);
 
     let mut s = five_color_setup(&["Voltaic Visionary", "Gray Ogre"]);
     let visionary = s.force_permanent_on_battlefield(0, "Voltaic Visionary");
@@ -6625,6 +6620,34 @@ fn wanderlight_spirit_blocks_only_fliers() {
         walk_block_declaration(&mut s),
         [(wanderlight, vec![bearer])]
     );
+    // Restricting which attackers it blocks is not "can't block".
+    assert!(cant_block_sources(&s, wanderlight).is_empty());
+}
+
+/// Falkenrath Forebear can't block: it is never asked to, and Academy shows
+/// the restriction as its own.
+#[test]
+fn falkenrath_forebear_cant_block() {
+    let mut s = five_color_setup(&["Falkenrath Forebear", "Gray Ogre"]);
+    let forebear = s.force_permanent_on_battlefield(1, "Falkenrath Forebear");
+    let ogre = s.force_permanent_on_battlefield(1, "Gray Ogre");
+    let attacker = s.force_permanent_on_battlefield(0, "Gray Ogre");
+    assert_eq!(cant_block_sources(&s, forebear), [None]);
+    assert_eq!(blocks_against(&mut s, attacker), [(ogre, vec![attacker])]);
+}
+
+/// Blood Hypnotist can't block; a "can't block this turn" effect on it adds
+/// no second restriction of its own.
+#[test]
+fn blood_hypnotist_cant_block_and_reports_itself_once() {
+    let mut s = five_color_setup(&["Blood Hypnotist", "Gray Ogre"]);
+    let hypnotist = s.force_permanent_on_battlefield(1, "Blood Hypnotist");
+    let ogre = s.force_permanent_on_battlefield(1, "Gray Ogre");
+    let attacker = s.force_permanent_on_battlefield(0, "Gray Ogre");
+    assert_eq!(cant_block_sources(&s, hypnotist), [None]);
+    until_end_of_turn(&mut s, hypnotist, Modification::CantBlock);
+    assert_eq!(cant_block_sources(&s, hypnotist), [None]);
+    assert_eq!(blocks_against(&mut s, attacker), [(ogre, vec![attacker])]);
 }
 
 /// Heron-Blessed Geist exiles itself from the graveyard for two flying
