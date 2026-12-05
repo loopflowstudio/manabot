@@ -517,7 +517,6 @@ def _eval_job(
     from experiments.fra_vow_curriculum import play_batch as batch_runner
 
     return EvalJob(
-        name=name,
         play_batch=batch_runner,
         checkpoints=tuple(checkpoints),
         tournament=Benchmark(
