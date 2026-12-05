@@ -1,93 +1,31 @@
-# MTG-767: Replace prior creature types when The Mechanist animates an artifact token
+# MTG-767 — Artifact creature types
 
-## The rule and where it applies
+The Mechanist, Aerial Artisan turns an artifact token you control into a 3/1 flying Construct until end of turn. Under CR 205.1b, a Thopter loses its creature type and a Clue keeps its artifact subtype. Cleanup restores each token's original characteristics. Sanguine Statuette uses the same wording when a Blood sacrifice makes it a 3/3 Vampire artifact creature with haste.
 
-CR 205.1b separates three wordings. Card definitions pick the modification by wording:
+## Implementation
 
-| Printed wording | Prior creature types | Modification | Cards |
-| --- | --- | --- | --- |
-| "becomes a [creature type] artifact creature" | replaced | `SetCreatureTypes` | `usg.chimeric_staff` (already), `tla.the_mechanist_aerial_artisan`, `vow.sanguine_statuette` |
-| "in addition to its other types" / "It's still a [type]" | kept | `AddSubtypes` | Voldaren Bloodcaster's Bat, The Lonely Mountain, Treetop Village, Svogthos, Crawling Barrens, Enter the Avatar State, Beorn |
-| "becomes a [creature type]" with no retention clause | replaced | `SetCreatureTypes` | Biolume Egg, Kellan |
+- In `managym/cards/src/{tla,vow}.rs`, both abilities use `BecomeCreature` and `SetCreatureTypes`. The existing layer implementation replaces creature subtypes and preserves other subtypes. The observation exposes the replacement in `creature_types`. Explicit type-retention clauses on other cards continue to use `AddSubtypes`.
+- The Clue and Thopter tests in `managym/cards/tests/cards/tla.rs` are the XMage witnesses named in `managym/tests/fixtures/external_scenarios.jsonl`. They check type, stats, flying, observation and cleanup. The VOW regression copies Sanguine Statuette with Relm's Sketching, animates the copy with The Mechanist, then sacrifices Blood. Only Vampire remains. Both replacement regressions failed on the old definitions.
+- Five Academy opening fixtures were refreshed from their recorded offers. The active semantic-kernel, authored-match authority and authored-match parity receipts use the suffix `artifact-creature-types`. The corpus directories are listed in `conformance/README.md`. Previous receipts remain frozen. See `questions.md` for scope and compatibility decisions.
 
-The Mechanist and Sanguine Statuette are the only two catalog cards on the first row still using `AddSubtypes`. Both move in this Task: they share the rule, and each `ContentPack.content_digest` move costs a full receipt refresh. Sanguine Statuette is reachable with a prior creature type through a token copy (`fin.rs` "Create a token that's a copy of target artifact, creature, or land") that The Mechanist animated before a Blood sacrifice: it must end as a Vampire, not a Construct Vampire.
+## Verification
 
-## Outcome & demo
+The implementation checks covered commit `63aaa4f7b8` against pass base `dfc6ee70e2dd8f8f30fd3f76d84d88896365c1e7`.
 
-When `The Mechanist, Aerial Artisan` activates `{T}: Until end of turn, target artifact token you control becomes a 3/1 Construct artifact creature with flying`, the target replaces any existing creature types with `Construct` while retaining its prior card types and non-creature subtypes (CR 205.1b). A Thopter artifact creature token becomes a 3/1 flying `Artifact Creature — Construct` (no longer a `Thopter`); a Clue token becomes a 3/1 flying `Artifact Creature — Clue Construct`; both revert at cleanup.
+- The diff verifier passed 853 card tests, 23 semantic conformance tests and 235 Python tests. The external scenario ledger passed. Five targeted Academy and vocabulary test files passed 52 tests.
+- All 14 semantic cases preserved their 2,810 commands and outcomes. The authored match preserved its 174 Commands, offers, events and winner across 1,050 viewer comparisons. The five Academy openings changed only catalog-bound hashes and IDs.
+- Rust formatting and `cargo check -p managym-cards` passed. Strict Clippy on the TLA and VOW test targets stopped in unchanged `managym-state` code on `large_enum_variant` and `should_implement_trait`. Full lint and release-profile checks remain for CI or review.
 
-**Headless acceptance check (from `managym/`):**
+The compress pass shared The Mechanist's target selector and reused each Clue observation. The card crate check, four card tests, frozen replay and catalog digest check all passed.
 
-```bash
-CARGO_BUILD_JOBS=2 cargo nextest run -p managym-cards --test tla --test-threads 2 \
-  -E "test(=tla::the_mechanist_replaces_the_creature_type_of_a_thopter) | test(=tla::the_mechanist_makes_clues_and_flies_them_until_end_of_turn)"
-CARGO_BUILD_JOBS=2 cargo nextest run -p managym-cards --test vow --test-threads 2 \
-  -E "test(=vow::sanguine_statuette_replaces_a_prior_creature_type_with_vampire)"
+To exercise both cards and the active evidence together, run from `managym/`.
+
+```sh
+CARGO_BUILD_JOBS=2 cargo nextest run -p managym -p managym-cards \
+  --test tla --test vow --test semantic_conformance_tests --test-threads 2 \
+  -E 'test(tla::the_mechanist_) | test(vow::sanguine_statuette_) | test(=frozen_ur_vs_gw_5eed) | test(=frozen_case_inventory_covers_the_complete_manifest_and_evidence)'
 ```
 
-Both tests run un-ignored and pass in debug, alongside refreshed live Academy opening fixtures and new active semantic-kernel, authored-match authority, and authored-match parity receipts verified against the rebuilt native extension.
+## Deferred finding
 
-## Source of truth & affected surfaces
-
-**Canonical definition:** `the_mechanist_aerial_artisan()` in `managym/cards/src/tla.rs`.
-- Replace `Modification::AddSubtypes(vec!["Construct".into()])` with `Modification::SetCreatureTypes(vec!["Construct".into()])`.
-- Keep `Modification::BecomeCreature`, `Modification::SetBasePt { power: Some(Fixed(3)), toughness: Some(Fixed(1)) }`, and `Modification::AddKeywords(Keywords::of(&[Keyword::Flying]))`.
-
-**Second definition, same rule:** `sanguine_statuette()` in `managym/cards/src/vow.rs` ("become a 3/3 Vampire artifact creature with haste"): replace `becomes(Modification::AddSubtypes(vec!["Vampire".into()]))` with `becomes(Modification::SetCreatureTypes(vec!["Vampire".into()]))`. Add `vow::sanguine_statuette_replaces_a_prior_creature_type_with_vampire` in `managym/cards/tests/cards/vow.rs`: a Sanguine Statuette that already has a creature type (a token copy The Mechanist made a Construct this turn) becomes a 3/3 Vampire and is no longer a Construct. The existing `sanguine_statuette_may_become_a_hasty_vampire_when_blood_is_sacrificed` keeps passing unchanged.
-
-**Probed engine & observation semantics (no engine/state/schema changes needed):**
-- `managym/src/flow/layers.rs` (`Operation::Modify(Modification::SetCreatureTypes)`): sets `view.creature_types_set = true`, clears `CreatureTypes::All`, retains non-creature subtypes via `!is_creature_type(s)` (`Clue` is `Artifact`, `Thopter` and `Construct` are `Creature` in `managym/state/src/subtype.rs`), appends `"Construct"`, and strips creature types from `details.added_subtypes`.
-- `finish_object` (`layers.rs`) and `observation.rs`: project `PermanentData.creature_types = Some(vec!["Construct"])` while `PermanentData.temp_subtypes` remains empty (`set, not added`, matching `managym/cards/tests/cards/lci.rs`).
-- Shared-effect projection (`observation.rs`), v11 tensor encoding (`observation_encoder.rs`), LLM text (`manabot/semantic/text_observation.py`), heuristic subtype checks (`heuristic/combat.rs::has_subtype`), record vocabulary (`record_vocabulary.rs`), ability descriptions (`ability_description.rs`), and observability guards (`observability.rs`) already handle `SetCreatureTypes`. No policy input version, world version, or `tests/public_api.json` change is needed.
-
-**Affected consumers when `ContentPack.content_digest` moves:**
-- **Card behavior tests (`managym/cards/tests/cards/tla.rs`):**
-  - `the_mechanist_makes_clues_and_flies_them_until_end_of_turn`: update the stale `temp_subtypes` check to assert `observed(&s, clue).creature_types == Some(vec!["Construct".into()])` and `observed(&s, clue).temp_subtypes.is_empty()`, and assert `Construct` clears and `Clue` remains after cleanup (`creature_types.is_none()`).
-  - `the_mechanist_replaces_the_creature_type_of_a_thopter`: remove `#[ignore = "MTG-767: ..."]` after pinned consumers are refreshed and verified; also assert observation parity (`creature_types == Some(vec!["Construct".into()])`, `temp_subtypes.is_empty()`) and cleanup expiry back to a 1/1 `Thopter` with `creature_types.is_none()`.
-- **External scenario ledger (`managym/tests/fixtures/external_scenarios.jsonl`):** lines 65–66 already bind both XMage tests (`test_BecomeArtifactCreature_TheMechanistAerialArtisan_1` and `_2`) to those exact Rust test names with `status: "tested"`; no edit required.
-- **Native extension:** rebuilt and atomically installed the verifier's dev-profile CPython 3.13 extension before refreshing Python-driven fixtures and receipts. The CLI recorder and Python authority receipt agree on the resulting catalog digest.
-- **Five live Academy opening fixtures** (refreshed in place from their recorded offers via `uv run --no-sync --extra dev python scripts/refresh_academy_fixtures.py`):
-  - `managym/academy/fixtures/learn-demo-opening-v1.json`
-  - `managym/academy/fixtures/precision-demo-opening-v1.json`
-  - `managym/academy/fixtures/precision-mana-demo-opening-v1.json`
-  - `managym/academy/fixtures/convoke-demo-opening-v1.json`
-  - `managym/academy/fixtures/choice-navigation-opening-v1.json`
-  - Offer labels, decision revisions, and command counts must remain identical; any label mismatch fails the refresh script.
-- **Active conformance & authored-match parity receipts** (match-state hash v42 includes `content_digest`; previous `valakut-other-mountains` receipts stay frozen as history):
-  - `conformance/semantic-kernel-w17-v6/evidence-artifact-creature-types.json` (generated from a staged copy of `manifest.json` + Phase matrix via `cargo run --manifest-path managym/Cargo.toml --bin semantic_conformance -- record --root <staged-dir>`), pinned in `managym/tests/semantic_conformance_tests.rs`. All 14 cases must keep their 2,810 commands and outcomes.
-  - `conformance/authored-match-w17-v2/release-stack-ur-vs-gw-seed-0-artifact-creature-types.json` (generated via `uv run --no-sync --extra dev python scripts/generate_authored_match_receipt.py`), pinned in `conformance/authored_match_receipt.py`. Must keep its 174 Commands, offers, presentation events, and winner.
-  - `conformance/authored-match-parity-w17-v2/release-live-headless-replay-seed-0-artifact-creature-types.json` (generated via `uv run --no-sync --extra dev python -m conformance.authored_match_parity write`), with `RECEIPT_PATH`, `AUTHORITY_SHA256`, and `TERMINAL_STATE` updated in `conformance/authored_match_parity.py`. Must keep 1,050 viewer comparisons in agreement.
-  - `conformance/README.md`: document the new active `artifact-creature-types` receipt set.
-
-**Absent / error states:**
-- Any stale Academy fixture fails `replay_checked_prefix` with content/state mismatch; any offer-label drift aborts `refresh_academy_fixtures.py`.
-- Any unrefreshed conformance or parity pin fails `semantic_conformance_tests`, `tests/academy/test_authored_match_authority.py`, or `tests/academy/test_authored_match_parity.py`.
-- Old replays bound to the prior `content_digest` diverge cleanly on digest verification without mutating frozen history.
-
-## Boundaries & security
-
-- **Performance & budget:** `The Mechanist, Aerial Artisan` does not appear in `bench_search`, `bench_steps`, semantic-kernel decks, or the authored UR-vs-GW matchup, and `SetCreatureTypes` runs in the same layer pass as `AddSubtypes`. `managym/perf/baseline.json` stays untouched.
-- **Resource limits:** Run Cargo checks with `CARGO_BUILD_JOBS=2` and nextest with `--test-threads 2`. No training runs or full-size workloads.
-- **Security:** No auth, secrets, outbound network calls, or untrusted input paths change; `lf security-review` is not required.
-
-## What goes
-
-- Removed: `Modification::AddSubtypes(vec!["Construct".into()])` on `the_mechanist_aerial_artisan()` in `managym/cards/src/tla.rs`, the stale `temp_subtypes.contains(&"Construct".into())` assertion in `the_mechanist_makes_clues_and_flies_them_until_end_of_turn`, and `#[ignore = "MTG-767: animation keeps the token's prior creature type"]` on `the_mechanist_replaces_the_creature_type_of_a_thopter`.
-- **Exclusions (never modify):**
-  - Prior frozen receipts (`evidence-valakut-other-mountains.json`, `*-valakut-other-mountains.json`, earlier w17/w15 fixtures, `tests/fixtures/`).
-  - `managym/perf/baseline.json`, `tests/public_api.json`, `managym/state/`, `managym/src/`.
-  - Cards whose text says "in addition to its other types" or "It's still a [type]" keep `AddSubtypes` (see the rule table).
-
-## Passes
-
-Pass 1 shipped to the checkout in `63aaa4f7b8`. Both artifact animations replace prior creature subtypes, the Thopter witness is enabled, and the regenerated Academy fixtures and active `artifact-creature-types` receipts preserve their recorded play.
-
-- Pass start `dfc6ee70e2dd8f8f30fd3f76d84d88896365c1e7`, synced with `main` before edits. The Thopter and Sanguine Statuette witnesses both failed on the old subtype retention and passed after the fix.
-- `uv run --no-sync python scripts/verify_plan.py run --base dfc6ee70e2dd8f8f30fd3f76d84d88896365c1e7` passed in 110.566 s. The affected card roots passed all 853 tests, semantic conformance passed 23, and the verifier's Python selection passed 235. The external scenario ledger also passed.
-- The five targeted Academy and vocabulary test files passed 52 tests in 60.14 s. The 14 semantic cases retained 2,810 commands and their outcomes. The authored match retained 174 Commands, offers, presentation events and winner with 1,050 agreeing viewer comparisons. Five Academy openings changed only catalog-bound hashes and IDs. Historical receipts remain untouched.
-- Rust formatting and `cargo check -p managym-cards` passed. Strict Clippy scoped to `--test tla --test vow` stopped in unchanged `managym-state` code on `large_enum_variant` and `should_implement_trait`. Full lint and release-profile checks remain for CI or review.
-
-## Deferred findings
-
-- Academy's frontend carries `creature_types` and `temp_subtypes` in `academy/ui/src/lib/types.ts` and renders neither, so a person watching sees no type-line change when a Thopter becomes a Construct. The policy tensor and LLM text do show it. Separate outcome (Academy type line); this diff does not touch the frontend.
-- "Becomes" is one effect with one target and one timestamp in the rules; card definitions spell it as three or four `Effect::until_end_of_turn` calls repeating the target spec (19 `BecomeCreature` cards, a local `becomes` closure in `vow.rs`). This diff neither adds to nor edits that shape.
+Academy's frontend carries `creature_types` and `temp_subtypes` in `academy/ui/src/lib/types.ts`. Displaying the changed type line in the browser is a separate UI change. The policy tensor and LLM text already expose the replacement.

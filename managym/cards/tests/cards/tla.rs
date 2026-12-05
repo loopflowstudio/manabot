@@ -6648,8 +6648,8 @@ fn the_mechanist_makes_clues_and_flies_them_until_end_of_turn() {
     assert!(view.types.is_artifact() && view.types.is_creature());
     assert!(view.has_subtype("Clue") && view.has_subtype("Construct"));
     assert_eq!(view.pt(), (3, 1));
-    assert!(observed_keywords(&s, clue).has(Keyword::Flying));
     let observation = observed(&s, clue);
+    assert!(observation.characteristics.keywords.has(Keyword::Flying));
     assert_eq!(observation.creature_types, Some(vec!["Construct".into()]));
     assert!(observation.temp_subtypes.is_empty());
 
@@ -6657,8 +6657,9 @@ fn the_mechanist_makes_clues_and_flies_them_until_end_of_turn() {
     let view = s.game().characteristics(clue);
     assert!(view.types.is_artifact() && !view.is_creature());
     assert!(view.has_subtype("Clue") && !view.has_subtype("Construct"));
-    assert!(!observed_keywords(&s, clue).has(Keyword::Flying));
-    assert!(observed(&s, clue).creature_types.is_none());
+    let observation = observed(&s, clue);
+    assert!(!observation.characteristics.keywords.has(Keyword::Flying));
+    assert!(observation.creature_types.is_none());
 }
 
 #[test]

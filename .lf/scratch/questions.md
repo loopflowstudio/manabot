@@ -23,3 +23,7 @@ Concept review (plan pass):
 Implementation used the verifier's optimized dev extension for regeneration,
 within the implement step's build scope. The native Rust recorder and the
 rebuilt Python extension agreed on the new catalog digest.
+
+The compress pass follows Sanguine Statuette's local `becomes` closure
+for The Mechanist. Keeping four ordered modifications gives each ability
+one place to declare its target and duration with the same catalog data.
