@@ -79,17 +79,17 @@ type PlayGrantBase<'a> = (
 
 /// Grant terms added after the positional tuple, each omitted when unset.
 #[derive(serde::Serialize)]
-struct PlayGrantExtension<'a> {
+pub(crate) struct PlayGrantExtension<'a> {
     #[serde(skip_serializing_if = "std::ops::Not::not")]
-    prepared: bool,
+    pub(crate) prepared: bool,
     #[serde(skip_serializing_if = "std::ops::Not::not")]
-    face_down: bool,
+    pub(crate) face_down: bool,
     #[serde(skip_serializing_if = "Option::is_none")]
-    condition: Option<&'a str>,
+    pub(crate) condition: Option<&'a str>,
     #[serde(skip_serializing_if = "std::ops::Not::not")]
-    play_lands: bool,
+    pub(crate) play_lands: bool,
     #[serde(skip_serializing_if = "std::ops::Not::not")]
-    pay_life: bool,
+    pub(crate) pay_life: bool,
 }
 
 impl<'a> PlayGrantTerms<'a> {

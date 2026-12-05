@@ -3,7 +3,7 @@
 <head>
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
-<title>MTG-683 QA: resolving abilities stay on the stack</title>
+<title>MTG-736 QA: runtime program vocabulary in live games</title>
 <style>
 /* Default review page theme tokens (light and dark).
  * Override per repository in `.lf/theme.css` (CSS custom properties only). */
@@ -848,64 +848,76 @@ button.lf-btn-quiet[aria-pressed="true"] {
 </head>
 <body>
 <main class="lf-page">
-<h1>MTG-683 QA: resolving abilities stay on the stack</h1>
-<p>QA ran a debug build of <code>2794fb3d0c</code> (the wheel unzipped under <code>.runs/qa683/site</code>, leaving the checkout's extension alone). It played real games through the <code>managym</code> API, encoded every decision as v11 policy input, then played, reloaded and replayed games in the Academy browser table. No code changed. The QA notes for Academy and the engine gained the steps this run had to work out.</p>
+<h1>MTG-736 QA: runtime program vocabulary in live games</h1>
 
-<h2>1. Real games through Python (debug build)</h2>
-<p>Eight seeded games: 8 Mazemind Tome, 8 Veteran Motorist and 24 basics against Gray Ogres. Seat 0 prefers Tome activations, casts and land drops by offer label. At every non-priority decision with an ability on the stack, the driver compared both viewers, the snapshot metadata and an exact restore, then made the same choice in the live game and the restored copy.</p>
-<pre>274 suspended ability choices   (237 Scry, 37 PayOrNot)
-stack at the choice: 1 ability ×227, 2 ×31, 3 ×11, 4 ×4, 5 ×1
-  TriggeredAbility alone ×114 (Veteran Motorist — When this enters the battlefield: Scry 2)
-  ActivatedAbility alone ×113 (Scry 1)
-actor stack == opponent stack           True
-snapshot().metadata().stack_len == rows True  (all 274)
-exact restore digest == live, before and after the same choice   True (all 274)
-choices that ended a resolution: 166; resolving ability gone at the next priority in every one</pre>
-<p>Seven of those 166 removed nothing. They are <code>PayOrNot</code> payments for a <em>new</em> Tome activation, not a resolution. Two of them put a second "4 or more page counters" trigger beside a waiting one. The sources differed (permanents 93 and 96, then 111 and 114), so CR 603.8 holds:</p>
-<pre>seed 2 step 76 PayOrNot  [trigger 113 (src 93), Scry 112 (src 93)]
-  -&gt; [trigger 115 (src 96), Draw 114 (src 96), trigger 113 (src 93), Scry 112 (src 93)]</pre>
-<p>All 2,011 decisions in those games, including the 237 scry choices with the resolving ability on the stack, encoded through <code>encode_observation_batch</code> with the debug build's token guards live. None panicked, so the new <code>"finish ability"</code> name is registered.</p>
+<p>The users of this change are training runs whose v11 catalog policy meets By Invitation Only,
+Necrodominance or a resolving payment mid-game. Before the change, the first such decision stopped
+collection with <code>ValueError: policy received a program token outside the vocabulary</code>.
+QA played those games through a debug build of HEAD (<code data-no-check>61d99df2f3</code>) with
+<code>TokenWriter::into_rules_tokens</code>'s guard live. Every decision was encoded at the default policy
+input and run through <code>prepare</code> and <code>evaluate</code> on a tiny catalog <code>ActorCritic</code>, as collection does.</p>
 
-<h2>2. Academy: a triggered ability during its Scry 2</h2>
-<p>Ran the Academy API on the debug wheel and Vite from <code>academy/ui</code>. Imported <code>20 Mazemind Tome / 10 Veteran Motorist / 15 Mountain / 15 Plains</code> against <code>60 Forest</code>, picked Passive with automatic payment, and drove the table with Playwright. When Veteran Motorist entered, the Scry 2 arrange panel opened with the trigger still listed under "On the stack · 1":</p>
-<img src="qa/motorist-scry2.png" alt="Scry 2 arrange panel with Veteran Motorist's trigger on the stack" width="900">
+<h2>Build</h2>
+<pre>cd managym &amp;&amp; .venv/bin/maturin build --profile dev -i ../.venv/bin/python -m Cargo.toml -o ../.runs/qa736/wheels
+strings site/managym/_managym*.so | grep -c "assertion failed"   # 77 → debug guard live
+runtime_tokens(): 3195 triples; (3,0x08c00736) (1,0x6317e6a4) (6,0x7e695746) all present</pre>
+<p>Main's last built extension had none of <code>0x08c00736</code>. It is too old to import the branch's Python,
+so it could not serve as a live control. Any decision below that carries the token would have been refused on main.</p>
 
-<h2>3. Academy: five stacked activations</h2>
-<p>With several Tomes, the driver activated in response repeatedly. At each Scry 1 the stack shows every waiting ability, and each choice removes exactly one:</p>
-<pre>Keep Veteran Motorist on top | STACK “Scry 1” · resolves next || “Scry 1” || “Scry 1” || “Scry 1” || “Mazemind Tome — … Exile this. If you do: You gain 4 life” || “Scry 1”
-Keep Veteran Motorist on top | STACK “Scry 1” · resolves next || “Scry 1” || “Scry 1” || “Mazemind Tome — …” || “Scry 1”
-Keep Veteran Motorist on top | STACK “Scry 1” · resolves next || “Scry 1” || “Mazemind Tome — …” || “Scry 1”
-Keep Veteran Motorist on top | STACK “Scry 1” · resolves next || “Mazemind Tome — …” || “Scry 1”
-Keep Veteran Motorist on top | STACK “Scry 1” · resolves next</pre>
-<img src="qa/tome-stack.png" alt="Six stack entries during a Scry 1 choice" width="900">
-<p>No page errors or console errors were seen in any browser run.</p>
+<h2>1. By Invitation Only: number retained during the sacrifice</h2>
+<p>Hero: five Plains, two Gray Ogres and a Hill Giant, with By Invitation Only in hand. Villain: two Gray Ogres. The script casts the spell,
+picks 1, 2 or 3 in the 14-offer number <code>Modal</code>, then plays on to 60 decisions.</p>
+<pre>by_invitation_only auto   7000 60 decisions  EntryChoice::Number in 2  number [2]     no error
+by_invitation_only auto   7001 60 decisions  EntryChoice::Number in 3  number [3, 3]  no error
+by_invitation_only auto   7002 60 decisions  EntryChoice::Number in 1  number [1, 1]  no error
+by_invitation_only manual 7000 60 decisions  EntryChoice::Number in 2  number [2]     no error
+by_invitation_only manual 7001 60 decisions  EntryChoice::Number in 3  number [3, 3]  no error
+by_invitation_only manual 7002 60 decisions  EntryChoice::Number in 1  number [1, 1]  no error</pre>
+<p>The sacrifice <code>LookAndSelect</code> carries both <code>EntryChoice::Number</code> and <code>/EntryChoice::Number</code>, which are exactly the incident keys. The policy prepared every one.</p>
 
-<h2>4. Academy: reload, second tab, replay</h2>
+<h2>2. Necrodominance</h2>
+<p>Necrodominance and three Swamps on the battlefield, playing through end steps: six games (9–52 decisions each, auto and manual) ran without error.
+The Rust card test covers the life-payment choice and the post-choice draw replacement directly.</p>
+
+<h2>3. Resolving payments (<code>Decision::Payment</code> writes <code>progress.owed</code>)</h2>
+<p>Painful Quandary and Perforating Artist on the hero's side; the villain casts Gray Ogres and must discard or lose life while the trigger resolves.</p>
+<pre>auto   7000 37  CostComponent::Discard in 1   no error
+auto   7001 53  CostComponent::Discard in 2   no error
+auto   7002 60  CostComponent::Discard in 1   no error
+auto   7003 48  (no payment reached)          no error
+manual 7000 39  CostComponent::Discard in 1   no error
+manual 7001 55  CostComponent::Discard in 1   no error
+manual 7002 60  CostComponent::Discard in 1   no error
+manual 7003 60  (no payment reached)          no error</pre>
+<p>These decisions also exercise the viewer-safe payment joins (object ids are no longer serialized inside <code>owed</code>).</p>
+
+<h2>4. Cycling and announced costs</h2>
+<p>Giant Koi, Rabaroo Troop and Canyon Crawler with cycling preferred, plus Feed the Cycle (forage), Silvergill Adept (reveal) and
+Mazemind Tome (add counters), under auto and manual payment: 12 games and 710 decisions, no errors. None of them carried
+<code>"cycling"</code> or a <code>CostComponent</code> token. A cast or activation payment is announced, and <code>project_pending_payment</code> never writes
+<code>owed</code>. The <code>"cycling"</code> label exists only on the <code>Activated</code> frame while its cost batch runs, so a live game reaches it only when
+discarding the source asks a question. No world card in these decks does that.</p>
+
+<h2>5. Broad sweep and acceptance tests</h2>
+<pre>python -m manabot.verify.record_coverage --games 20 --seed 501   (debug wheel)
+20 games, 3907 decisions (55560 fact rows, 3043 effect rows; 0 games ended at a capacity limit),
+480/1717 eligible cards dealt: every id has a catalog row          44.5 s
+
+pytest tests/model/test_effect_vocabulary.py test_admission.py test_pinned_pilot.py   22 passed in 50.84s
+scripts/public_api.py check   public API matches tests/public_api.json</pre>
+
+<h2>Fixed during QA</h2>
+<p>No product defects. My first harness compared <code>str(action.action_type)</code> with <code>PRIORITY_CAST_SPELL</code>, but it prints
+<code>PriorityCastSpell</code>, so the first two passes played uniformly at random. The tables above come from the corrected harness.</p>
+
+<h2>Outcome</h2>
 <ul>
-<li><strong>Reload mid-scry:</strong> the same <code>/?game=</code> URL came back with “Scry 1” still on the stack and the same two offers. Picking one continued the game: more activations and scries followed.</li>
-<li><strong>Second tab:</strong> opening the game elsewhere showed the same stack. The first tab then read "This game is now open in another tab" and stopped taking clicks, which is the designed hand-off. (It first looked like a stall in my driver.)</li>
-<li><strong>Returning user:</strong> History → Replay of a saved game, stepping with Next decision, shows “Scry 1” on the stack at the recorded scry choice:</li>
+<li><b>Works:</b> v11 catalog preparation through By Invitation Only's retained number, Necrodominance and resolving payments in live games, with the debug guard on; a 20-game world sweep is clean.</li>
+<li><b>Not reached live:</b> the <code>"cycling"</code> label and the seven newly registered resolving <code>CostComponent</code> variants (Forage, ExileFromGraveyard, Reveal, Tap, TapPower, AddCounters, Source). No world card in these decks makes those a resolving payment. The constructed Rust regression and the compile-time exhaustive witnesses cover them.</li>
+<li><b>Still wrong:</b> nothing found.</li>
 </ul>
-<img src="qa/replay-scry.png" alt="Replay at a recorded scry with the ability on the stack" width="900">
-
-<h2>What works now</h2>
-<p>Activated and triggered abilities that pause for a choice stay on the stack for both viewers, in snapshot metadata, through exact restore, in v11 encoding, in Academy's live table, after reload and in Replay. Each leaves at its own final step, including when several are stacked.</p>
-
-<h2>Not reached</h2>
-<ul>
-<li>CR 608.2g casts during an ability's resolution, Emperor Crocodile/Olivia state triggers and countered abilities. No natural deck reached them, so the directed Rust tests from Pass 2 remain their evidence.</li>
-<li>The Academy fixture refresh. <code>MATCH_STATE_HASH_VERSION</code> is 42 on both main and this branch. Pass 6 already re-recorded the Academy receipts.</li>
-<li>Release benches. The host load average was 150–170, and the Engine Budget adoption is scheduled for the PR's CI run.</li>
-</ul>
-
-<h2>Still wrong, worst first</h2>
-<ol>
-<li><strong>History says an ability "resolved" before its choice is made.</strong> During Veteran Motorist's Scry 2, History reads "Veteran Motorist's trigger resolved" directly above "On the stack · 1 — Veteran Motorist … resolves next". <code>presentation_resolving</code> writes the line when resolution <em>begins</em>, which spells already did. Abilities now stay on the stack, so the same contradiction appears for every pausing ability. Fixing it would mean changing the wording ("resolving") or moving the line to the final step. That changes what History shows, so it is not done here.</li>
-<li><strong>"resolves next" on the object that is already resolving.</strong> The rail tags the top entry "resolves next" even while its own choice is open. Spells had the same tag.</li>
-<li>The semantic offer labels at a scry are <code>ScryKeep</code> / <code>ScryBottom</code>. Academy shows readable text, but any other consumer of <code>semantic_decision_frame_json</code> sees raw names. This predates the change.</li>
-</ol>
 </main>
-<script type="application/json" id="lf-page">{"work":{"kind":"task","issue":"MTG-683"},"directory":"/Users/jack/src/manabot.mtg-683-keep-resolving-abilities","base":"5f44ebdc4834886f0618a8a5c3abe1e1e563fdea","head":"2794fb3d0c","path":".lf/scratch/qa.html","build_id":"7ad4e4003b5a94a3","protocol":{"revision":15,"min_revision":10}}</script>
+<script type="application/json" id="lf-page">{"work":{"kind":"task","issue":"MTG-736"},"directory":"/Users/jack/src/manabot.de5952-register-entrychoice-number","base":"cb74d9db5801a3c759f1fa7f49627d3e2c28ab6b","head":"61d99df2f3","path":".lf/scratch/qa.html","build_id":"4f0990c5ee1e0841","protocol":{"revision":15,"min_revision":10}}</script>
 <script>
 (function () {
   "use strict";

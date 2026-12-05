@@ -4737,8 +4737,9 @@ fn inside_information_exiles_opponent_top_x_plays_lands_and_pays_life_with_taxes
         play::{cast_card, choose, spend_colorless, target_opponent},
     };
     use managym::{
-        agent::action::Action,
-        state::{game_object::PlayerId, zone::ZoneType},
+        agent::{action::Action, observation_encoder::PLAY_GRANT, observation_layout::fact},
+        cards::tokens::name_value,
+        state::zone::ZoneType,
     };
 
     let mut s = five_color_setup(&[
@@ -4769,6 +4770,14 @@ fn inside_information_exiles_opponent_top_x_plays_lands_and_pays_life_with_taxes
     let [island, bolt, ogre, angel] = exiled[..] else {
         unreachable!()
     };
+
+    let observation = Observation::for_player(s.game(), PlayerId(0));
+    let rows = InputRows::read(&observation, &ObservationEncoderConfig::default()).unwrap();
+    assert!(rows.rows("facts").iter().any(|row| {
+        let id = ((row[fact::ID_HIGH] as u32) << 16) | row[fact::ID_LOW] as u32;
+        let detail = ((row[fact::DETAIL_HIGH] as u32) << 16) | row[fact::DETAIL_LOW] as u32;
+        id == name_value(PLAY_GRANT) as u32 && detail == name_value("pay_life") as u32
+    }));
 
     s.game_mut().state.players[0].life = 4;
     s.game_mut().scenario_refresh_priority().unwrap();
@@ -4802,7 +4811,6 @@ fn inside_information_exiles_opponent_top_x_plays_lands_and_pays_life_with_taxes
     spend_colorless(&mut s);
     settle(&mut s);
     assert_eq!(s.life(0), 0);
-    let _ = PlayerId(0);
 }
 
 /// Only a countered permanent spell goes to exile with a free-cast grant;

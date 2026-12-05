@@ -15,9 +15,10 @@ from manabot.backends.torch.runtime import create_policy
 from manabot.env.env import Env
 from manabot.env.match import Match, Reward
 from manabot.env.observation import ObservationSpace, encode_policy_batch, shared_space
-from manabot.eval.agents import Sampler, ScalarSampler, read_checkpoint_inputs
+from manabot.eval.agents import PolicyCache, Sampler
 from manabot.infra.config import ModelConfig, RewardConfig
 from manabot.infra.identity import file_sha256
+from manabot.policy.inference import InferenceLayout
 from manabot.policy.prepare import Prepared
 from manabot.policy.protocol import BackendPolicy
 from manabot.sim.player import ModelPlayer
@@ -31,6 +32,7 @@ from manabot.training.loops.self_play import (
 from manabot.training.state.game_errors import GameAttempt, replay_attempt
 from manabot.verify.text_observation import keep_opening_hands
 import managym
+from tests.eval.policy_fixture import stub_evaluator
 
 MODEL = ModelConfig(world=managym.WORLD_SETUP, hidden_dim=16, num_attention_heads=2)
 
@@ -145,8 +147,12 @@ def test_recorded_fdn_fact_capacity_failure(receipts: dict[int, GameAttempt]) ->
     assert report["error"] == "observation capacity exceeded: facts 599 > 512"
 
 
-def score(policy: BackendPolicy, batch: managym.ObservationBatch) -> np.ndarray:
-    prepared = policy.prepare(batch)
+def score(
+    policy: BackendPolicy,
+    batch: managym.ObservationBatch,
+    rows: InferenceLayout | None = None,
+) -> np.ndarray:
+    prepared = policy.prepare(batch, layout=rows)
     probabilities, value = policy.evaluate_probabilities(prepared)
     assert prepared.legal.any()
     assert np.isfinite(probabilities).all() and np.isfinite(value).all()
@@ -162,10 +168,13 @@ def test_sized_fdn_batch_scores(
     backend.seed(42)
     padded = backend.runtime.create_policy(space, MODEL).to("cpu")
     backend.seed(42)
-    bucketed = backend.runtime.create_policy(
-        space, MODEL, bucketed_shapes=True, live_tokens=True
-    ).to("cpu")
-    np.testing.assert_allclose(score(bucketed, batch), score(padded, batch), atol=1e-6)
+    bucketed = backend.runtime.create_policy(space, MODEL).to("cpu")
+    rows = InferenceLayout.fastest("cuda", MODEL.attention_on, rows=1)
+    np.testing.assert_allclose(
+        score(bucketed, batch, rows),
+        score(padded, batch, InferenceLayout.PADDED),
+        atol=1e-6,
+    )
 
 
 def test_legacy_policy_kickstarts_and_warm_starts_at_wider_fact_budget(
@@ -223,7 +232,10 @@ def test_legacy_policy_kickstarts_and_warm_starts_at_wider_fact_budget(
         return teacher.evaluate(inputs)[0]
 
     teacher.cache_programs()
-    scalar = ScalarSampler(Sampler(ref.key, forward), read_checkpoint_inputs(ref))
+    policies = PolicyCache(
+        lambda ref, precision: stub_evaluator(ref, precision, forward)
+    )
+    scalar = Sampler(ref.key, policies.forward(ref, "float32"))
     deal_space = shared_space(saved_space, space, seat_mana=False)
     with closing(
         Env(Match(attempt.matchup), deal_space, Reward(RewardConfig()))

@@ -6,7 +6,7 @@ update. The initial configuration is a view of the first attempt of the run.
 
 from __future__ import annotations
 
-from dataclasses import dataclass
+from dataclasses import asdict, dataclass
 import json
 from pathlib import Path
 import re
@@ -20,6 +20,7 @@ from manabot.infra.config import MatchConfig
 from manabot.infra.files import atomic_json, atomic_output
 from manabot.infra.identity import canonical_json, canonical_sha256, file_sha256
 from manabot.model.world import checkpoint_source
+from manabot.policy.inference import InferenceExecution
 from manabot.training.decks import UniformDecks
 from manabot.training.learning import Learning
 from manabot.training.state.policy_sources import AdmittedPolicies, retain_policy
@@ -350,6 +351,15 @@ def write_run_record(
         "source_commit": source["commit"],
         "source_dirty": source["dirty"],
     }
+    if settings.scene is None:
+        attempt["collection_inference"] = asdict(
+            InferenceExecution(
+                "torch",
+                settings.device,
+                settings.precision,
+                collector.numerics.layout,
+            )
+        )
     if learning_fork is not None:
         attempt["learning_fork"] = learning_fork
     if continuation is not None:

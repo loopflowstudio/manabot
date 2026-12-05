@@ -387,8 +387,8 @@ search (v4 receipts) use `managym.search.rollout_values` and
 worlds per offer or a total rollout target per decision. Its
 `SearchPolicySession` supplies the observation layout and evaluates a batch
 of acting-seat observations. The manabot baseline records the selected device,
-precision and CUDA compaction in its runner identity. The hosted width-64 policy uses MLX
-float32 on Apple Silicon. Wider policies can use bf16 on MLX or supported
+precision and inference layout in its runner identity. The hosted width-64
+policy uses MLX float32 on Apple Silicon. Wider policies can use bf16 on MLX or supported
 CUDA hardware. Automatic selection falls back to CPU float32, and
 `MANABOT_EVAL_DEVICE` selects a device explicitly. Qwen v1 remains
 search-disabled.

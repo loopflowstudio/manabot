@@ -18,8 +18,8 @@ Lookup order on a compiled CUDA forward:
 
 Cache invalidation is automatic: every key hashes the schema version, Python /
 Torch / CUDA / Triton versions, GPU capability and SKU name, precision and TF32
-state, autograd/inference mode, model & observation configs, execution layout
-(`bucketed_shapes`, `live_tokens`), catalog/reading dimensions, and the SHA-256
+state, autograd/inference mode, model & observation configs, prepared row and
+kernel layouts, catalog/reading dimensions, and the SHA-256
 of all Torch forward source files on disk. Any mismatch produces a new key;
 corrupt artifacts fail SHA-256 verification and fall back cleanly to fresh
 compilation.
@@ -43,6 +43,7 @@ import torch
 
 if TYPE_CHECKING:
     from manabot.backends.torch.policy import ActorCritic
+    from manabot.policy.prepare import V11Prepared
 
 logger = logging.getLogger(__name__)
 
@@ -198,6 +199,7 @@ def cache_key(
     device: torch.device,
     *,
     grad_enabled: bool,
+    obs: V11Prepared[torch.Tensor] | None = None,
     inference_mode: bool | None = None,
     source_digest: str | None = None,
     gpu_identity: tuple[list[int], str] | None = None,
@@ -226,8 +228,10 @@ def cache_key(
         ),
         "model": agent.config.model_dump(mode="json"),
         "observation": agent.observation_space.config.model_dump(mode="json"),
-        "bucketed_shapes": bool(agent.bucketed_shapes),
-        "live_tokens": bool(agent.live_tokens),
+        "bucketed_shapes": obs is not None and obs.bucket_needs is not None,
+        "live_tokens": obs is not None and obs.live_index is not None,
+        "attention_columns": obs is not None and obs.attention_columns is not None,
+        "compact_facts": obs is not None and obs.facts.compact,
         "object_encoder": bool(agent._object_encoder),
         "belief_binding": (
             None

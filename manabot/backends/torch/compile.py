@@ -134,7 +134,9 @@ def run_compiled_forward(
     # First call for this (agent, execution mode): warm Inductor from local
     # disk or R2 before compiling, then persist newly compiled artifacts.
     artifact_key = (
-        cache_key(agent, device, grad_enabled=grad_enabled) if cache_enabled() else None
+        cache_key(agent, device, grad_enabled=grad_enabled, obs=obs)
+        if cache_enabled()
+        else None
     )
     loaded = load_cache(artifact_key) if artifact_key is not None else 0
     compiled = compiled_forward_body(

@@ -60,7 +60,7 @@ def train(config: ElementalConfig) -> None:
     from manabot.backends.torch.runtime import admit_execution
 
     inputs = settings(config)
-    admit_execution(inputs.device, live_tokens=inputs.live_tokens)
+    admit_execution(inputs.device)
     with track(clocks=CLOCKS, config=config) as run:
         if config.validate_numerics:
             gate(run.out / "numerics")
