@@ -5,19 +5,25 @@
 (<code>M1</code>–<code>M12</code>), followed from card definitions through <code>managym/state</code>
 rules types, targeting, triggers, layers and the cast-permission view that policy, LLM text and Academy read.
 The use: a card author composes HOB-style cards from native verbs, and self-play and Academy players cast
-Adventures, flashback spells and exiled cards, promise gifts and equip. This is the first review of this Task;
-the page it replaces described HOB 2.</p>
+Adventures, flashback spells and exiled cards, promise gifts and equip. This is the second pass, rewritten at <code>02d1c64202</code> after slice 7;
+the first pass is in <code>2223ea31d2</code>.</p>
 
-<p><strong>Verdict.</strong> The concepts mostly line up. Ten of the twelve mechanisms landed as one
-owner with one name, and several made the system smaller: <code>add_type</code> became
-<code>entry_modifications</code>, <code>AdditionalLandPlay</code> and
-<code>SpellCostReduction.first_on_own_turn</code> are gone, and graveyard and exile inheritance share
-<code>HasActivatedAbilitiesOf</code>. Two spots grow a shape by hand and are this Task's to fix:
-target clauses gained a fourth one-card boolean (finding 1), and trigger doubling reimplements
-static scopes and panics on ten of the twelve it accepts (finding 2). One older split surfaced again and
-needs a person: the cast-permission view mirrors <code>PlayCost</code> as booleans (finding 3).</p>
+<p><strong>Verdict.</strong> The concepts line up. Slice 7 (<code>93a53cb30a</code>) fixed both
+this-Task findings from the previous pass: the four within-clause target booleans are one
+<code>TargetsTogether</code> enum with one checker, and trigger doubling reads its scope through the shared
+static-scope matcher. All three review targets hold. The one remaining mismatch, the cast-permission view's
+cost booleans (finding 3), is a separate outcome that needs a person's approval for a published-surface change.
+Nothing more to fix on this Task.</p>
 
-<p>The plan has no <code>## Review targets</code>.</p>
+<h2>Review targets</h2>
+<table>
+<thead><tr><th>Target</th><th>Met</th><th>What I saw</th></tr></thead>
+<tbody>
+<tr><td>One <code>together: Option&lt;TargetsTogether&gt;</code>, one checker for announcement, partner pruning and resolution</td><td>yes</td><td><code>git grep</code> for the four old names finds only <code>token_renames.rs</code>. <code>Game::targets_hold_together</code> is called from <code>triggers.rs:603</code> (announcement, which partner pruning in <code>play.rs:2981</code> reuses through <code>can_add_clause_target</code>) and <code>resolution.rs:1533</code>. Pinned pilot passes on the rebuilt extension (it was left to CI in slice 7).</td></tr>
+<tr><td>No <code>unreachable!</code> or per-scope match in <code>additional_trigger_times</code>; <code>OtherYouControl</code> doubles another creature's trigger, not its own</td><td>yes</td><td>It calls <code>matches_static_scope</code> with a predicate closure that reads live state or LKI; <code>target_authority_tests::other_you_control_doubles_another_permanents_trigger_not_its_own</code> exists. The <code>Attached</code> arm now finds a host that just left through LKI, which is correct for CR 603.10a and shared with every other static.</td></tr>
+<tr><td>Gollum's ETB fizzles when its only target leaves</td><td>yes</td><td><code>hob::gollum_the_abandoned_enter_trigger_fizzles_when_its_target_leaves</code>.</td></tr>
+</tbody>
+</table>
 
 <h2>Concepts people work with vs. the code</h2>
 <table>
@@ -30,33 +36,27 @@ needs a person: the cast-permission view mirrors <code>PlayCost</code> as boolea
 <tr><td>Pay life equal to mana value instead</td><td><code>PlayCost::PayLifeManaValue</code></td><td>yes</td><td>One cost variant priced by <code>PlayPermission::life_cost</code>.</td></tr>
 <tr><td>Counter it; exile it if it's a permanent spell</td><td><code>Effect::Counter { exile_if }</code>, <code>EventBinding::Countered.exiled</code></td><td>yes</td><td>Read on the stack, so an Adventure sorcery is not a permanent spell.</td></tr>
 <tr><td>Exchange control</td><td><code>Effect::ExchangeControl</code></td><td>yes</td><td>Two indefinite control records.</td></tr>
-<tr><td>Two target permanents that share a card type</td><td><code>TargetRequirement.shares_card_type: bool</code></td><td><strong>no</strong></td><td>A fourth single-card boolean for "how this clause's targets stand to each other" (finding 1).</td></tr>
+<tr><td>Two target permanents that share a card type</td><td><code>TargetRequirement.together: Option&lt;TargetsTogether&gt;</code></td><td>yes</td><td>One enum for all four within-clause relations; clause text names each one.</td></tr>
 <tr><td>"They're Food artifacts" as they enter</td><td><code>Effect::Move.entry_modifications</code> → <code>ZoneEntry</code></td><td>yes</td><td>Replaced the one-off <code>add_type</code>.</td></tr>
 <tr><td>Return an Aura attached to a creature</td><td><code>Effect::Move.attach_to: AttachHost</code></td><td>yes</td><td>Same CR 303.4g entry gate as Aura spells.</td></tr>
 <tr><td>"You may attach", "Equipment attached this way"</td><td><code>Effect::Attach { optional }</code>, <code>attach_permanent_to → bool</code>, <code>Moved</code></td><td>yes</td><td>Already-attached does nothing (CR 701.3b).</td></tr>
 <tr><td>Hone counters</td><td><code>CounterKind::Hone</code>, <code>modifies_pt</code></td><td>yes</td><td>Layer 7c, survives ability loss.</td></tr>
 <tr><td>Flash / extra land "as long as …"</td><td><code>CastSpellsAsThoughFlash { condition }</code>, <code>ControllerHas { condition }</code></td><td>yes</td><td>Same optional-condition shape <code>StaticKeywordGrant</code> already uses.</td></tr>
 <tr><td>Can't attack</td><td><code>Restriction::CantAttack</code></td><td>yes</td><td>Badge in Academy and protocol schemas.</td></tr>
-<tr><td>"Equipped creature's triggered abilities trigger an additional time"</td><td><code>TriggersAdditionalTime(StaticScope)</code></td><td><strong>no</strong></td><td>Accepts every scope, honors two, panics on the rest (finding 2).</td></tr>
+<tr><td>"Equipped creature's triggered abilities trigger an additional time"</td><td><code>TriggersAdditionalTime(StaticScope)</code></td><td>yes</td><td>Every scope answered by <code>matches_static_scope</code>.</td></tr>
 <tr><td>Has the activated abilities of Elf cards in your graveyard</td><td><code>HasActivatedAbilitiesOf { source, predicate }</code>, <code>GrantKey.donor</code></td><td>yes</td><td>Graveyard and exiled-with share one owner; links die with the donor appearance.</td></tr>
 <tr><td>What it costs to cast this exiled card</td><td><code>CastPermissionData</code> flags <code>waterbend</code>, <code>foretold</code>, <code>pay_life</code></td><td><strong>no</strong></td><td>One enum on the rules side, booleans per variant on the view; free and fixed-mana grants have none (finding 3).</td></tr>
 </tbody>
 </table>
 
-<h2>Biggest mismatch: how targets in one clause relate</h2>
+<h2>Biggest mismatch: resolved here — how targets in one clause relate</h2>
 
-<p>"Two target permanents that share a card type" is one rule a player reads: the chosen targets
-must stand in a relation to each other. <code>TargetRequirement</code> already has a typed
-<code>relation: Option&lt;TargetRelation&gt;</code> for relations <em>across</em> clauses, but the
-within-clause relations are separate booleans, each set by exactly one card
-(<code>shares_creature_type</code> tla, <code>distinct_card_types</code> fra, <code>same_graveyard</code> fdn/tdm, and now
-<code>shares_card_type</code> hob). This branch added the fourth and a helper that ORs two of them;
-three readers (announcement in <code>triggers.rs</code>, partner pruning in <code>play.rs</code>,
-resolution in <code>resolution.rs</code>) each test every boolean in turn. No card sets two.</p>
+<p>The previous pass called this the biggest mismatch: "two target permanents that share a card type"
+was a fourth single-card boolean beside three others, each checked in turn by three readers. It is now
+one type, and the three readers call one function that reads each target live or, if it has left, as it
+last existed on the battlefield.</p>
 
-<lf-diff path="managym/state/src/ability.rs" lines="3660-3672"></lf-diff>
-<lf-file path="managym/src/flow/triggers.rs" lines="613-618"></lf-file>
-<lf-file path="managym/src/flow/resolution.rs" lines="1522-1541"></lf-file>
+<lf-diff path="managym/state/src/ability.rs" lines="3657-3690"></lf-diff>
 
 <lf-component name="before-after">
 <div slot="before"><pre>pub struct TargetRequirement {
@@ -65,64 +65,32 @@ resolution in <code>resolution.rs</code>) each test every boolean in turn. No ca
     pub distinct_card_types: bool,
     pub same_graveyard: bool,
     ...
-    pub relation: Option&lt;TargetRelation&gt;,
 }
-fn needs_partner(&amp;self) -&gt; bool {
-    self.shares_creature_type || self.shares_card_type
-}</pre></div>
-<div slot="after"><pre>/// How a clause's chosen targets must stand to each
-/// other (CR 115.1, 608.2b); checked as each is added,
-/// on retargeting and again on resolution from LKI.
-pub enum TargetsTogether {
-    ShareCreatureType,   // tla
-    ShareCardType,       // hob Burglar's Plot
-    DistinctCardTypes,   // fra
-    SameGraveyard,       // fdn, tdm
-}
-pub struct TargetRequirement {
+// triggers.rs, play.rs, resolution.rs each test
+// every boolean with their own helper</pre></div>
+<div slot="after"><pre>pub struct TargetRequirement {
     pub together: Option&lt;TargetsTogether&gt;,
     ...
-    pub relation: Option&lt;TargetRelation&gt;,
 }
-// one Game::targets_hold_together(kind, targets) for
-// announcement and resolution; needs_partner() matches
-// ShareCreatureType | ShareCardType.</pre></div>
+// Game::targets_hold_together(together, targets)
+// serves announcement, partner pruning and
+// resolution; a failed relation at resolution
+// makes every target of the clause illegal.</pre></div>
 </lf-component>
 
-<p>What passed over: leaving the booleans (each new "targets that …" card grows the struct and three
-readers) and folding these into <code>TargetRelation</code> (that type names an <em>earlier clause</em>
-by index; within-clause relations have no partner clause, so one enum would carry two meanings).
-<code>total_mana_value_x</code> stays separate: it bounds the clause by X rather than relating targets.
-The serialized field names move, so program tokens change; <code>token_renames.rs</code> maps them as a
-compatible rename, no pilot break.</p>
+<p>Trigger doubling no longer matches scopes itself:</p>
+<lf-diff path="managym/src/flow/triggers.rs" lines="2073-2103"></lf-diff>
 
 <h2>Findings</h2>
 
-<lf-component name="decision" id="f1" title="1. Fold the within-clause target booleans into one enum" recommendation="Fix here">
-<p><code>TargetRequirement</code> gains a fourth single-card boolean (<code>shares_card_type</code>)
-plus <code>needs_partner()</code> ORing two. Replace <code>shares_creature_type</code>,
-<code>shares_card_type</code>, <code>distinct_card_types</code> and <code>same_graveyard</code> with
-<code>together: Option&lt;TargetsTogether&gt;</code>, one checker shared by
-<code>triggers.rs:613</code>, <code>play.rs:2982</code> and <code>resolution.rs:1523</code>, and token
-renames. Reproduction: <code>grep -rn "shares_card_type\|shares_creature_type\|distinct_card_types\|same_graveyard" managym/src managym/state/src</code>.
-Check with <code>hob::burglars_plot_exchange_shared_type_departure_and_same_controller</code>, the tla/fra/fdn/tdm
-roots that use the other three, and <code>token_renames</code>.</p>
+<lf-component name="decision" id="f1" title="1. Within-clause target booleans folded into one enum" recommendation="Drop">
+<p>Done in slice 7; kept here so the numbering matches the plan. Program tokens moved as a compatible
+rename (<code>shares_creature_type → together</code>; the other two retired), and the pinned pilot passes.</p>
 </lf-component>
 
-<lf-component name="decision" id="f2" title="2. Trigger doubling reads its scope through the shared static-scope matcher" recommendation="Fix here">
-<p><code>StaticAbility::TriggersAdditionalTime</code> now takes a full <code>StaticScope</code>, but
-<code>Game::additional_trigger_times</code> re-matches only <code>YouControl</code> and
-<code>Attached</code> by hand and <code>unreachable!</code>s on the other ten. The type invites an
-author to write <code>OtherYouControl(Dwarf)</code> ("other Dwarves you control") and the game panics
-on the first trigger. <code>Game::matches_static_scope</code> (<code>statics.rs:1967</code>) already
-answers every scope with a caller-supplied predicate test; call it with the source's live permanent or
-departed id and a closure that reads the live object or <code>source.lki</code>. That removes the
-precondition rather than guarding it, and Bifur (MTG-705) inherits a complete scope.</p>
-<lf-file path="managym/src/flow/triggers.rs" lines="2088-2131"></lf-file>
-<p>Directed test: extend <code>hob::wizards_staff_doubles_equipped_prowess_and_dies_triggers_and_equip_routes</code>
-with a constructed <code>TriggersAdditionalTime(OtherYouControl(..))</code> source in
-<code>target_authority_tests.rs</code> (beside the existing one at line 1251) that doubles another
-creature's trigger and not its own.</p>
+<lf-component name="decision" id="f2" title="2. Trigger doubling reads its scope through the shared static-scope matcher" recommendation="Drop">
+<p>Done in slice 7, with the directed <code>OtherYouControl</code> test. Trigger doubling now ignores
+sources that are not permanents and have no battlefield LKI; no doubled trigger has such a source today.</p>
 </lf-component>
 
 <lf-component name="decision" id="f3" title="3. The cast-permission view names its cost by flag, not by PlayCost" recommendation="File Task">
@@ -142,18 +110,18 @@ blocking this Task: <code>pay_life</code> follows the existing pattern and is co
 <li>CR 603.10a: if Wizard's Staff and its creature leave simultaneously, the creature's dies trigger is not doubled (the static is not looked back on). Needs a wrath with the Staff on board; recorded in slice 5.</li>
 <li>Gift on permanent spells (CR 702.174j) is unmodeled; no HOB card needs it. BLB will.</li>
 <li>Once-each-turn usage on an inherited ability is keyed by effective ability index, so a graveyard reorder could shift it; no HOB card has such an ability (recorded in slice 1).</li>
-<li>Gollum the Abandoned's ETB fizzling when its only chosen target leaves is untested (slice 6 open item). One directed test closes it.</li>
+<li><code>targets_hold_together</code> drops a target with no live or LKI reading from the comparison, and <code>ShareCreatureType</code> now ignores non-permanent targets where it used to fail. Every clause using it targets permanents only, so nothing changes in play.</li>
 <li>Static <code>CantCast { who, spells }</code> and <code>Modification::CantCast</code> are the ordinary static/effect-record pair feeding one <code>CastProhibition</code>; no change.</li>
 </ul>
 
 <h2>Cross-consumer checks</h2>
-<p>Slice 6 recorded the full card-batch handoff list passing on <code>a1c992552f</code> (card roots,
-conformance, Scryfall catalog, release extension, pinned pilot with zero drift, public API check,
-Academy fixtures, <code>verify_plan.py</code> over the whole Task diff). <code>HEAD</code> adds only the plan
-commit, so none were re-run. Engine Budget and the debug suite are left to CI.</p>
+<p>Slice 7 ran the five affected card roots, the engine filters for targeting, token renames, resolution,
+triggers and play, <code>public_api.py check</code> and <code>verify_plan.py</code>. This pass ran the one check left
+to CI, <code>tests/model/test_pinned_pilot.py</code>, on the extension built after <code>93a53cb30a</code>: it passes with no drift.
+No Academy, Python or protocol schema file names the old fields (<code>git grep</code> outside <code>.lf</code>
+finds only <code>token_renames.rs</code>). Engine Budget and the debug suite are left to CI.</p>
 
 <h2>Questions</h2>
 <ol>
 <li>Finding 3: file the named-cost Task for <code>CastPermissionData</code> now, or wait until another cost variant needs a view?</li>
-<li>Finding 1: name the enum <code>TargetsTogether</code> (reads as the rule) or <code>ClauseConstraint</code>?</li>
 </ol>
