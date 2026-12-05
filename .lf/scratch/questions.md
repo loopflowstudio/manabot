@@ -1,3 +1,14 @@
+# MTG-757 decisions and assumptions
+
+Headless kickoff choices, marked for ship-review in `.lf/scratch/plan.md`:
+
+1. **Fold `SpendAnyManaToCast` into `CostChange::SpendMana`, keep `AttackTax` separate.** `SpendAnyManaToCast` is read solely inside `price_spell_cost` on the same `who`/`predicate`/`condition` axes; `AttackTax` is a CR 508.1d combat declaration tax with separate combat-state semantics. Alternative: keep `SpendAnyManaToCast` separate, or fold `AttackTax` into `CostSubject::AttackController`.
+2. **Gate Kíli's first-equip alternative via `TurnCount::EquipActivations` in `Condition`.** `PlayerTurnHistory::equip_abilities_activated` already exists alongside `TurnCount::LoyaltyActivations`, matching Radagast/Momo's `CastThisTurn` pattern and avoiding a redundant `CostLimit` enum. Alternative: add `limit: CostLimit` on `CostModification`.
+3. **Include `CostChange::MinimumTotalMana(u8)` (Trinisphere) now and register it in `runtime_tokens()`.** Completes CR 601.2f's third stage for the Forge/XMage/Phase ordering tests without adding an unrequested catalog card that shifts definition IDs. Alternative: omit until Trinisphere enters the catalog, or add Trinisphere in this PR.
+4. **Keep `ActivatedAbilityDefinition`'s per-ability riders (`cost_reduction_per`, `reduce_by_source_power`, `target_cost_reduction`, `restrictions.power_up`) on `ActivatedAbilityDefinition`, routed through `flow/cost_modification.rs`.** Avoids unnecessary `ActivatedAbilityDefinition` token churn while fixing the floored-vs-unfloored CR 601.2f ordering bug. Alternative: migrate those fields in the same change.
+5. **Retire all 11 replaced `StaticAbility::*` tokens and `SpellCostReduction` with `None` in `token_renames.rs`.** Matches MTG-726 (`StaticAbility::PlayPermission`). Alternative: map `SpellsCostLess` to `Some("StaticAbility::CostModification")`.
+6. **Deterministic caster-optimal reduction ordering (descending `minimum_mana`), no interactive reduction-order decision.** Matches `managym`'s optimal-reduction contract; all current mana reductions are generic or spill-to-generic. Alternative: Phase-style interactive `OrderCostReductions` prompt.
+
 # MTG-731 decisions and assumptions
 
 Headless choices, marked for ship-review in `.lf/scratch/plan.md`:
