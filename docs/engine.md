@@ -1742,6 +1742,11 @@ declined or every slot in a clause becomes illegal, target selectors yield
 empty / `false` / `0` and never fall back to the source, triggering context,
 or another clause.
 
+In a damage or counter amount evaluated per recipient, a singular `Target`
+property reads the recipient if it belongs to the active clause. Otherwise,
+the property still reads the first legal slot of the active clause.
+`TargetDivision` and `TargetShare` read the recipient's announced allocation.
+
 Clauses linked to an earlier clause via `TargetRelation` recheck both the
 dependent target and its earlier host at resolution (CR 608.2b). For example,
 *Fiery Annihilation* links its optional Equipment clause with

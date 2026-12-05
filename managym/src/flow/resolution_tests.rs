@@ -7551,6 +7551,117 @@ fn effect_value_keeps_target_lki_and_filters_aggregates_by_source_name() {
     }
 }
 
+#[test]
+fn per_recipient_amount_keeps_cross_clause_property_and_recipient_shares() {
+    use super::{EffectFrame, ResolutionTarget};
+
+    let player = PlayerId(0);
+    let (mut game, first, second) = fixture(player);
+    game.apply_continuous(
+        None,
+        player,
+        [game.affected_permanent(first).unwrap()],
+        Modification::ModifyPt {
+            power: 2,
+            toughness: 0,
+        },
+        EffectDuration::EndOfTurn,
+    );
+    let mut frame = EffectFrame::new(player, vec![]);
+    frame.targets = [first, second]
+        .into_iter()
+        .enumerate()
+        .map(|(requirement, id)| ResolutionTarget {
+            target: Target::Permanent(id),
+            requirement,
+            legal: true,
+            share: [1, 2][requirement],
+            division: [2, 3][requirement],
+        })
+        .collect();
+    let recipient = Some(frame.targets[1]);
+    let power = ObjectSelector::Target(TargetSpec::creature())
+        .property(ObjectProperty::Power, Aggregate::Sum);
+    for (amount, expected) in [
+        (power, 4),
+        (EffectValue::TargetShare, 2),
+        (EffectValue::TargetDivision, 3),
+    ] {
+        assert_eq!(
+            game.effect_value_in(&amount, &frame, recipient, Asker::Frame(&frame)),
+            expected,
+            "{amount:?}"
+        );
+    }
+}
+
+#[test]
+fn per_recipient_amount_on_resolved_damage_and_counters() {
+    let player = PlayerId(0);
+    let spec = TargetSpec::creature();
+    let power =
+        ObjectSelector::Target(spec.clone()).property(ObjectProperty::Power, Aggregate::Sum);
+    let counter = CounterKind::PlusOnePlusOne;
+    for same_clause in [false, true] {
+        let (mut game, first, second) = fixture(player);
+        // Keep both recipients alive so we can inspect marked damage.
+        for (id, power) in [(first, 2), (second, 0)] {
+            game.apply_continuous(
+                None,
+                player,
+                [game.affected_permanent(id).unwrap()],
+                Modification::ModifyPt {
+                    power,
+                    toughness: 4,
+                },
+                EffectDuration::EndOfTurn,
+            );
+        }
+        let recipient = if same_clause {
+            ObjectSelector::Targets(spec.clone())
+        } else {
+            ObjectSelector::ClauseTarget(1)
+        };
+        let effects = vec![
+            Effect::deal_damage(power.clone(), recipient.clone()),
+            Effect::put_counters(recipient, counter, power.clone()),
+        ];
+        let (program, indices, expected) = if same_clause {
+            (
+                vec![Effect::TargetClause {
+                    requirement: TargetRequirement::up_to(2, spec.clone()),
+                    effects,
+                }],
+                vec![0, 0],
+                [(4, 4), (2, 2)],
+            )
+        } else {
+            (
+                vec![clause(spec.clone(), effects), clause(spec.clone(), vec![])],
+                vec![0, 1],
+                [(0, 0), (4, 4)],
+            )
+        };
+        stack(
+            &mut game,
+            Entry::Spell,
+            player,
+            program,
+            vec![Target::Permanent(first), Target::Permanent(second)],
+            indices,
+        );
+        game.resolve_top_of_stack();
+        assert_eq!(
+            [first, second].map(|id| {
+                let permanent = game.state.permanents[id].as_ref().unwrap();
+                (permanent.damage, permanent.counter_count(counter))
+            }),
+            expected,
+            "same clause: {same_clause}"
+        );
+    }
+}
+
 fn fixture_card(game: &Game, owner: PlayerId, name: &str) -> ObjectId {
     game.state
         .latest_objects()

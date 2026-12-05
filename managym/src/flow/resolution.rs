@@ -607,9 +607,12 @@ impl ValueEnv for GameValueEnv<'_> {
             | ObjectSelector::ClauseTarget(_)
             | ObjectSelector::AllTargets) => {
                 let frame = self.frame?;
-                // A singular read in a per-recipient amount names that recipient.
-                // Explicit plural and clause reads still aggregate their named slots.
-                if let (ObjectSelector::Target(_), Some(slot)) = (targets, self.slot) {
+                // A singular read can vary by recipient within the active clause.
+                if let (ObjectSelector::Target(_), Some(slot)) = (
+                    targets,
+                    self.slot
+                        .filter(|slot| slot.requirement == frame.active_requirement),
+                ) {
                     return Some(aggregate.properties(target(slot.target).into_iter()));
                 }
                 Some(
