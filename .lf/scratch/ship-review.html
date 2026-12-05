@@ -3,7 +3,7 @@
 <head>
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
-<title>MTG-601 ship review: Resolve spells against the targets they announced</title>
+<title>MTG-631 ship review: Keep pending abilities observable and resolvable after their source or target leaves its zone</title>
 <style>
 /* Default review page theme tokens (light and dark).
  * Override per repository in `.lf/theme.css` (CSS custom properties only). */
@@ -848,358 +848,306 @@ button.lf-btn-quiet[aria-pressed="true"] {
 </head>
 <body>
 <main class="lf-page">
-<h1>MTG-601 ship review: Resolve spells against the targets they announced</h1>
+<h1>MTG-631 ship review: Keep pending abilities observable and resolvable after their source or target leaves its zone</h1>
 
-<p><strong>Status (headless ship-review, pass 1 &rarr; advance to delivery).</strong>
-<a href="https://github.com/loopflowstudio/manabot/pull/801">PR #801</a>
-(head <code>e733102407</code>, synced on <code>main</code> at <code>7ecaa35f17</code>) unifies
-selected-target slot reads across <code>managym/src/flow/</code>, diagnoses and witnesses both
-retained TLA pilot failures from MTG-259, and adds a catalog-wide static provenance audit across all
-2,062 authored definitions. Concept review (<code>.lf/scratch/concept-review.html</code>) advanced
-after the per-recipient cross-clause fix (<code>16e4444c65</code>), compress
-(<code>f503948584</code>) closed the sole readability finding, paired release-wheel QA
-(<code>.lf/scratch/qa.html</code>) confirmed zero parity drift across 3,260 games / 549,476
-decisions, and CI <code>Engine Budget</code> + <code>Rust Tests</code> + <code>Python Unit Tests</code>
-passed with zero digest changes.</p>
+<p><strong>Status (headless ship-review pass 2 &rarr; advance to delivery).</strong>
+<strong>MTG-631</strong> (absorbing child Tasks <strong>MTG-359</strong>, <strong>MTG-354</strong>, and <strong>MTG-387</strong> in the <code>engine</code> wave, to complete after merge) is ready to deliver on
+<a href="https://github.com/loopflowstudio/manabot/pull/799">PR #799</a>.
+Pass 1 (<code>6f912b207c</code>) iterated back to build because CI run
+<a href="https://github.com/loopflowstudio/manabot/actions/runs/47568481830">47568481830</a>
+failed four tests under the new focus contract. Pass 4 (<code>035522e980</code>) and compress (<code>f896fd83a1</code>) repaired all four without modifying engine code; concept review pass 2 (<code>a558c30a01</code>) confirmed <code>VisibleObjects</code> is the single owner of focus visibility; QA pass 2 (<code>0901129406</code>) walked the two-activation <em>Boiling Rock Rioter</em> scenario end-to-end; and full CI run
+<a href="https://github.com/loopflowstudio/manabot/actions/runs/47572018298">47572018298</a>
+on <code>ff3906f2a4</code> is <strong>green across all CI jobs</strong> (including <code>Rust Tests</code>, <code>Integration (model)</code>, <code>Integration (sim)</code>, and <code>Engine Budget</code>).
+In <code>Release packages</code> run
+<a href="https://github.com/loopflowstudio/manabot/actions/runs/47572018248">47572018248</a>,
+<code>preflight</code> and three of four matrix packages passed while <code>package (3.12, ubuntu-latest, x86_64)</code> hit a 7-second transient GitHub API 5xx inside <code>astral-sh/setup-uv</code>; delivery&rsquo;s publish/re-run clears it.
+Grouped follow-up focus-ID unification remains filed as <strong>MTG-789</strong> (<code>engine</code> wave, unstarted).</p>
 
-<h2>1. What changes for the person</h2>
-
-<p>Any spell, activated ability, or triggered ability that announces targets now resolves every
-target-family read through one slot accessor, preserving exact clause index, legality mask, and
-divided allocation from announcement through copying, retargeting, and resolution:</p>
+<h2>What changes for the person</h2>
 
 <ul>
-  <li><strong>No silent fallbacks across clauses or onto the source:</strong> When an
-  <em>active clause</em> (the <code>TargetClause</code> currently executing on a resolving frame) is
-  declined or wholly illegal at resolution, every target selector returns empty, conditions return
-  <code>false</code>, and values return <code>0</code>. Departed-target property reads still use
-  <strong>LKI</strong> (last known information, CR 608.2h) per legal slot without reading illegal
-  slots.</li>
-  <li><strong>Per-recipient amounts stay scoped to the active clause:</strong> Damage and counter
-  instructions evaluate amounts per legal recipient slot. Inside those amounts,
-  <code>EffectValue::TargetDivision</code> and <code>EffectValue::TargetShare</code> read the
-  recipient&rsquo;s announced share, while a singular <code>ObjectSelector::Target(_)</code> property
-  reads the recipient only when it belongs to the active clause (never substituting a clause-1
-  victim&rsquo;s power for a clause-0 biter&rsquo;s).</li>
-  <li><strong>Announced <code>X</code> and exact retarget notifications:</strong> Dynamic
-  <code>max_mana_value</code> target bounds read the announced <code>X</code> consistently at
-  announcement, copy, retarget, and resolution. Retargeting emits <code>PermanentTargeted</code>
-  once per permanent newly targeted by the complete assignment (CR 115.7d), so moving clause 1 onto a
-  permanent clause 0 already targets emits nothing.</li>
-  <li><strong>MTG-259 diagnosed and locked:</strong> Both retained TLA pilot
-  <code>AgentError: no legal targets</code> failures (seeds <code>32857</code> and <code>33434</code>
-  at frozen commit <code>fe83a6b068</code>) shared one CR 608.2g/m root cause:
-  <em>Solstice Revelations</em> popped itself off the stack before free-casting
-  <em>It&rsquo;ll Quench Ya!</em>, leaving an empty stack with no legal spell target. Commits
-  <code>662e9ce96c</code> and <code>879aee0a37</code> already fixed the shared
-  <code>cast_caller</code> path on <code>main</code>; this PR adds independent directed witnesses for
-  ordinary, Flashback, and exile casts in <code>tla.rs</code>, plus CR 608.2b dependent-host
-  hexproof witnesses for <em>Fiery Annihilation</em> (<code>fdn.rs</code>) and
-  <em>Witness the Future</em> (<code>vow.rs</code>).</li>
-  <li><strong>Catalog-wide authoring guard:</strong> <code>definitions.rs</code> audits every
-  authored card, back face, meld result, token, and granted ability so misplaced
-  <code>TargetClause</code> blocks, out-of-bounds clause indices, <code>ForEachTarget</code> index
-  reads, untargeted target reads, Ward fallback misuse, and lookahead-exceeding related clauses fail
-  at test time.</li>
-  <li><strong>Zero catalog, API, or replay drift:</strong> The authored catalog&rsquo;s
-  <em>content digest</em> (deterministic SHA-256 fingerprint of all card definitions),
-  <code>tests/public_api.json</code>, and all <code>Engine Budget</code> search and step digests are
-  unchanged.</li>
+  <li><strong>Visible focus after source departure (<code>MTG-359</code>):</strong>
+  <code>ActionSpace.focus</code> and source-backed <code>ActionOption.focus</code> never emit a hidden or unmatched <code>PublicId</code>. While the chooser can see the source, focus keeps naming the source (including face-down aliases). Once the source leaves view (sacrificed Food token, departed manifest, hidden-zone card, or delayed trigger whose spell went to the graveyard), focus names the innermost resolving ability&rsquo;s own stack row (CR 113.7a: an ability exists independently of its source), or is empty off-stack. Unplaced token entrants emit empty focus instead of an unmatched ID that the <em>v11</em> policy encoder (the row-based policy input format) mapped to <code>-1</code>.</li>
+  <li><strong>Departed-source copy, face, token, and mana-value LKI (<code>MTG-354</code>):</strong>
+  <em>LKI</em> (last known information, CR 608.2h) now captures copiable values alongside effective battlefield facts before any member of a simultaneous departure batch commits (CR 603.10a), preserving copy exceptions even when an earlier batch member ends the copy effect. <code>Game::object_mana_value</code> is total over live, entering, and departed <code>ObjectId</code>s (one zone appearance, distinct from physical <code>CardId</code>), handling transformed front-face mana values (CR 712.8e), melded pairs (CR 712.8g), face-down 0 (CR 708.2), announced X on departed spells (CR 202.3e), and retained printings without panicking.</li>
+  <li><strong>Departed graveyard targets (<code>MTG-387</code>):</strong>
+  Directed tests on <em>Boiling Rock Rioter</em> verify both viewers across <code>Observation</code>, v11 relations, and <em>Scene</em> (the graph-based policy observation format): when a top activation exiles a shared graveyard target, the remaining stack activation drops its live target join (<code>reference = 0</code> in v11, anonymous node in Scene) while keeping its exact rules target and fizzling under CR 608.2b.</li>
 </ul>
 
-<p><strong>Try it (one-line command for the MTG-259 witnesses and catalog guard):</strong></p>
-<pre><code data-no-check>CARGO_BUILD_JOBS=2 cargo nextest run --profile ci --ignore-default-filter --test-threads 2 --manifest-path managym/Cargo.toml -p managym-cards --test tla -E 'test(solstice_revelations)' &amp;&amp; CARGO_BUILD_JOBS=2 cargo nextest run --profile ci --ignore-default-filter --test-threads 2 --manifest-path managym/Cargo.toml -p managym-cards --test catalog -E 'test(authored_target_reads_have_a_placement_authority) | test(rejects_invalid_target_provenance)'</code></pre>
+<p><strong>Real QA diff against merge base <code>7ecaa35f17</code> (160 games, 40,671 decisions, debug build):</strong>
+0 panics, 0 unmatched v11 <code>action_focus</code> indices, 0 semantic-frame (Academy) differences, and 0 non-focus observation differences. Every one of the 172 moved focuses switched from a departed source card&rsquo;s graveyard appearance to the resolving ability&rsquo;s stack row:</p>
 
-<p><strong>Real output at <code>e733102407</code>:</strong></p>
-<pre><code data-no-check>        PASS [   0.059s] (1/5) managym-cards::tla tla::solstice_revelations_flashback_free_cast_can_target_the_resolving_spell
-        PASS [   0.060s] (2/5) managym-cards::tla tla::solstice_revelations_casts_cheap_spells_free_and_keeps_the_rest
-        PASS [   0.011s] (3/5) managym-cards::tla tla::solstice_revelations_from_exile_stays_targetable_until_the_free_cast_commits
-        PASS [   0.012s] (4/5) managym-cards::tla tla::solstice_revelations_free_cast_can_target_the_resolving_spell
-        PASS [   0.053s] (5/5) managym-cards::tla tla::solstice_revelations_offers_charring_bite_from_exile
-────────────
-     Summary [   0.125s] 5 tests run: 5 passed, 515 skipped
-        PASS [   0.011s] (1/2) managym-cards::catalog definitions::rejects_invalid_target_provenance
-        PASS [   0.040s] (2/2) managym-cards::catalog definitions::authored_target_reads_have_a_placement_authority
-────────────
-     Summary [   0.041s] 2 tests run: 2 passed, 27 skipped
+<pre>172 (('card@zone3',), ('stack_ability_source_gone',))
 
-$ uv run python -c "import managym; p = managym.content_pool('world'); print(p['content_digest'], len(p['definitions']))" &amp;&amp; uv run python scripts/public_api.py check
-bd2b23f54d4c4712db37860247ada4679e9f514704e1637347b3ee08f6236d85 2062
-public API matches tests/public_api.json</code></pre>
+elemental-world-v2/0/36  Learn, stack 1
+   space    [46] -&gt; [110]   46 = agent_cards[7] (graveyard)   110 = stack ability, source permanent 92 gone
+   action 7 [46] -&gt; [110]
 
-<h2>2. How it works</h2>
+A11 &mdash; Select C37 (Swamp). Native description: Select Swamp.
+A12 &mdash; Decline / finish the offered choice S1.</pre>
 
-<h3>Single slot accessor in <code>decision.rs</code></h3>
-<p>Seven hand-written selector matches across <code>resolution.rs</code> collapsed into
-<code>EffectFrame::legal_slots</code> and <code>EffectFrame::slots</code>, iterating
-<code>frame.targets</code> in place with no allocation. Presence and LKI decisions remain explicit at
-each call site.</p>
+<p><strong>Pass 2 directed Rioter walk (<code>managym.Env</code>, debug build, <code>skip_trivial</code> on &mdash; native forced-decision skipping):</strong>
+With a spare Ally payer and second graveyard Ogre keeping priority live after the top activation resolves, both viewers&rsquo; <code>stack_objects[].targets</code> drop from <code>[[53], [53]]</code> to <code>[[]]</code>, LLM text renders the expired target cleanly, and passing fizzles the second activation with one exile link:</p>
 
-<div class="lf-codeblock" data-path="managym/src/flow/decision.rs"><div class="lf-codeblock-header"><span class="lf-codeblock-path">managym/src/flow/decision.rs:637-670</span><button type="button" class="lf-btn-quiet" data-notes-toggle>Hide line notes</button></div><div class="lf-codeblock-scroll"><table class="lf-code-table"><tbody>
-<tr class="lf-hunk"><td colspan="4">@@ -626,12 +637,35 @@ impl EffectFrame {</td></tr>
-<tr class="lf-ctx lf-code-row" data-old-line="626" data-line="637"><td class="lf-ln lf-ln-old">626</td><td class="lf-ln lf-ln-new">637</td><td class="lf-sign"> </td><td>        }</td></tr>
-<tr class="lf-ctx lf-code-row" data-old-line="627" data-line="638"><td class="lf-ln lf-ln-old">627</td><td class="lf-ln lf-ln-new">638</td><td class="lf-sign"> </td><td>    }</td></tr>
-<tr class="lf-ctx lf-code-row" data-old-line="628" data-line="639"><td class="lf-ln lf-ln-old">628</td><td class="lf-ln lf-ln-new">639</td><td class="lf-sign"> </td><td></td></tr>
-<tr class="lf-add lf-code-row" data-line="640"><td class="lf-ln lf-ln-old"></td><td class="lf-ln lf-ln-new">640</td><td class="lf-sign">+</td><td>    pub(super) fn legal_slots(</td></tr>
-<tr class="lf-add lf-code-row" data-line="641"><td class="lf-ln lf-ln-old"></td><td class="lf-ln lf-ln-new">641</td><td class="lf-sign">+</td><td>        &amp;self,</td></tr>
-<tr class="lf-add lf-code-row" data-line="642"><td class="lf-ln lf-ln-old"></td><td class="lf-ln lf-ln-new">642</td><td class="lf-sign">+</td><td>        requirement: Option&lt;usize&gt;,</td></tr>
-<tr class="lf-add lf-code-row" data-line="643"><td class="lf-ln lf-ln-old"></td><td class="lf-ln lf-ln-new">643</td><td class="lf-sign">+</td><td>    ) -&gt; impl Iterator&lt;Item = ResolutionTarget&gt; + Clone + &#39;_ {</td></tr>
-<tr class="lf-ctx lf-code-row" data-old-line="631" data-line="644"><td class="lf-ln lf-ln-old">631</td><td class="lf-ln lf-ln-new">644</td><td class="lf-sign"> </td><td>        self.targets</td></tr>
-<tr class="lf-ctx lf-code-row" data-old-line="632" data-line="645"><td class="lf-ln lf-ln-old">632</td><td class="lf-ln lf-ln-new">645</td><td class="lf-sign"> </td><td>            .iter()</td></tr>
-<tr class="lf-ctx lf-code-row" data-old-line="633" data-line="646"><td class="lf-ln lf-ln-old">633</td><td class="lf-ln lf-ln-new">646</td><td class="lf-sign"> </td><td>            .copied()</td></tr>
-<tr class="lf-add lf-code-row" data-line="647"><td class="lf-ln lf-ln-old"></td><td class="lf-ln lf-ln-new">647</td><td class="lf-sign">+</td><td>            .filter(move |slot| slot.legal &amp;&amp; requirement.is_none_or(|i| slot.requirement == i))</td></tr>
-<tr class="lf-line-note" data-notes><td colspan="4">Retains announced slot order while filtering to resolution-start legal slots (CR 608.2b).</td></tr>
-<tr class="lf-add lf-code-row" data-line="648"><td class="lf-ln lf-ln-old"></td><td class="lf-ln lf-ln-new">648</td><td class="lf-sign">+</td><td>    }</td></tr>
-<tr class="lf-add lf-code-row" data-line="649"><td class="lf-ln lf-ln-old"></td><td class="lf-ln lf-ln-new">649</td><td class="lf-sign">+</td><td></td></tr>
-<tr class="lf-add lf-code-row" data-line="650"><td class="lf-ln lf-ln-old"></td><td class="lf-ln lf-ln-new">650</td><td class="lf-sign">+</td><td>    /// Eligible chosen slots for the active clause, in original order.</td></tr>
-<tr class="lf-add lf-code-row" data-line="651"><td class="lf-ln lf-ln-old"></td><td class="lf-ln lf-ln-new">651</td><td class="lf-sign">+</td><td>    pub fn active_targets(&amp;self) -&gt; impl Iterator&lt;Item = ResolutionTarget&gt; + Clone + &#39;_ {</td></tr>
-<tr class="lf-add lf-code-row" data-line="652"><td class="lf-ln lf-ln-old"></td><td class="lf-ln lf-ln-new">652</td><td class="lf-sign">+</td><td>        self.legal_slots(Some(self.active_requirement))</td></tr>
-<tr class="lf-add lf-code-row" data-line="653"><td class="lf-ln lf-ln-old"></td><td class="lf-ln lf-ln-new">653</td><td class="lf-sign">+</td><td>    }</td></tr>
-<tr class="lf-add lf-code-row" data-line="654"><td class="lf-ln lf-ln-old"></td><td class="lf-ln lf-ln-new">654</td><td class="lf-sign">+</td><td></td></tr>
-<tr class="lf-add lf-code-row" data-line="655"><td class="lf-ln lf-ln-old"></td><td class="lf-ln lf-ln-new">655</td><td class="lf-sign">+</td><td>    /// The legal announced slots named by a selector, before checking presence.</td></tr>
-<tr class="lf-add lf-code-row" data-line="656"><td class="lf-ln lf-ln-old"></td><td class="lf-ln lf-ln-new">656</td><td class="lf-sign">+</td><td>    /// Untargeted selectors have no slots; a declined clause has an empty iterator.</td></tr>
-<tr class="lf-add lf-code-row" data-line="657"><td class="lf-ln lf-ln-old"></td><td class="lf-ln lf-ln-new">657</td><td class="lf-sign">+</td><td>    pub(super) fn slots(</td></tr>
-<tr class="lf-add lf-code-row" data-line="658"><td class="lf-ln lf-ln-old"></td><td class="lf-ln lf-ln-new">658</td><td class="lf-sign">+</td><td>        &amp;self,</td></tr>
-<tr class="lf-add lf-code-row" data-line="659"><td class="lf-ln lf-ln-old"></td><td class="lf-ln lf-ln-new">659</td><td class="lf-sign">+</td><td>        selector: &amp;ObjectSelector,</td></tr>
-<tr class="lf-add lf-code-row" data-line="660"><td class="lf-ln lf-ln-old"></td><td class="lf-ln lf-ln-new">660</td><td class="lf-sign">+</td><td>    ) -&gt; Option&lt;impl Iterator&lt;Item = ResolutionTarget&gt; + &#39;_&gt; {</td></tr>
-<tr class="lf-add lf-code-row" data-line="661"><td class="lf-ln lf-ln-old"></td><td class="lf-ln lf-ln-new">661</td><td class="lf-sign">+</td><td>        let (requirement, limit) = match selector {</td></tr>
-<tr class="lf-line-note" data-notes><td colspan="4">Returns <code>None</code> for untargeted selectors and an empty iterator for declined or wholly illegal clauses.</td></tr>
-<tr class="lf-add lf-code-row" data-line="662"><td class="lf-ln lf-ln-old"></td><td class="lf-ln lf-ln-new">662</td><td class="lf-sign">+</td><td>            ObjectSelector::Target(_) =&gt; (Some(self.active_requirement), 1),</td></tr>
-<tr class="lf-add lf-code-row" data-line="663"><td class="lf-ln lf-ln-old"></td><td class="lf-ln lf-ln-new">663</td><td class="lf-sign">+</td><td>            ObjectSelector::Targets(_) =&gt; (Some(self.active_requirement), usize::MAX),</td></tr>
-<tr class="lf-add lf-code-row" data-line="664"><td class="lf-ln lf-ln-old"></td><td class="lf-ln lf-ln-new">664</td><td class="lf-sign">+</td><td>            ObjectSelector::ClauseTarget(index) =&gt; (Some(*index), usize::MAX),</td></tr>
-<tr class="lf-add lf-code-row" data-line="665"><td class="lf-ln lf-ln-old"></td><td class="lf-ln lf-ln-new">665</td><td class="lf-sign">+</td><td>            ObjectSelector::AllTargets =&gt; (None, usize::MAX),</td></tr>
-<tr class="lf-add lf-code-row" data-line="666"><td class="lf-ln lf-ln-old"></td><td class="lf-ln lf-ln-new">666</td><td class="lf-sign">+</td><td>            _ =&gt; return None,</td></tr>
-<tr class="lf-add lf-code-row" data-line="667"><td class="lf-ln lf-ln-old"></td><td class="lf-ln lf-ln-new">667</td><td class="lf-sign">+</td><td>        };</td></tr>
-<tr class="lf-add lf-code-row" data-line="668"><td class="lf-ln lf-ln-old"></td><td class="lf-ln lf-ln-new">668</td><td class="lf-sign">+</td><td>        Some(self.legal_slots(requirement).take(limit))</td></tr>
-<tr class="lf-ctx lf-code-row" data-old-line="635" data-line="669"><td class="lf-ln lf-ln-old">635</td><td class="lf-ln lf-ln-new">669</td><td class="lf-sign"> </td><td>    }</td></tr>
-<tr class="lf-ctx lf-code-row" data-old-line="636" data-line="670"><td class="lf-ln lf-ln-old">636</td><td class="lf-ln lf-ln-new">670</td><td class="lf-sign"> </td><td></td></tr>
-<tr class="lf-ctx lf-code-row" data-old-line="637" data-line="671"><td class="lf-ln lf-ln-old">637</td><td class="lf-ln lf-ln-new">671</td><td class="lf-sign"> </td><td>    /// First legal chosen target of the active requirement, if any.</td></tr>
-</tbody></table></div></div>
+<pre>S1: &hellip; Exile target card from a graveyard with this; targets clause 1: C8 (Gray Ogre).
+S2: &hellip; Exile target card from a graveyard with this; targets clause 1: C8 (Gray Ogre).
+&gt;&gt; Pass priority
+S1: &hellip; Exile target card from a graveyard with this; targets clause 1: unavailable or expired object.
+Legal actions: A0 &mdash; Activate ability of P1 (Boiling Rock Rioter); A1 &mdash; Pass priority.
+&gt;&gt; Pass priority   &rarr; stack empty; C8 in exile once, opponent's Ogre C9 still in its graveyard</pre>
 
-<h3>Scoped per-recipient reads &amp; explicit counter loop in <code>resolution.rs</code></h3>
-<p><code>GameValueEnv::property</code> distinguishes the current recipient (<code>self.slot</code>)
-from the active clause&rsquo;s target: a singular <code>Target(_)</code> property binds to
-<code>self.slot</code> only when the recipient belongs to <code>frame.active_requirement</code>.
-<code>Effect::Counter</code> now loops over <code>frame.slots(what)</code> explicitly (closing
-concept-review Finding #1 from <code>dae7f494a0</code> during compress <code>f503948584</code>).</p>
+<p><strong>One-line local witness command:</strong></p>
+<pre>CARGO_BUILD_JOBS=1 cargo test --manifest-path managym/Cargo.toml -p managym-engine --lib \
+  -- --test-threads=1 pending_ability_focus departed_copy_with_exception departed_spell_keeps \
+  departed_transformed_token simultaneous_departure_keeps quiet_removal_keeps \
+  heuristic_builtin_steps_retain_live_event_parity scene_boiling_rock_rioter_departed_graveyard_target &amp;&amp; \
+CARGO_BUILD_JOBS=1 cargo test --manifest-path managym/Cargo.toml -p managym-cards --test tla \
+  boiling_rock_rioter_departed_graveyard_target</pre>
 
-<div class="lf-codeblock" data-path="managym/src/flow/resolution.rs"><div class="lf-codeblock-header"><span class="lf-codeblock-path">managym/src/flow/resolution.rs:605-622</span><button type="button" class="lf-btn-quiet" data-notes-toggle>Hide line notes</button></div><div class="lf-codeblock-scroll"><table class="lf-code-table"><tbody>
-<tr class="lf-hunk"><td colspan="4">@@ -602,14 +602,23 @@ impl ValueEnv for GameValueEnv&lt;&#39;_&gt; {</td></tr>
-<tr class="lf-del lf-code-row" data-old-line="605"><td class="lf-ln lf-ln-old">605</td><td class="lf-ln lf-ln-new"></td><td class="lf-sign">-</td><td>            ObjectSelector::Target(_) =&gt; {</td></tr>
-<tr class="lf-add lf-code-row" data-line="605"><td class="lf-ln lf-ln-old"></td><td class="lf-ln lf-ln-new">605</td><td class="lf-sign">+</td><td>            targets @ (ObjectSelector::Target(_)</td></tr>
-<tr class="lf-add lf-code-row" data-line="606"><td class="lf-ln lf-ln-old"></td><td class="lf-ln lf-ln-new">606</td><td class="lf-sign">+</td><td>            | ObjectSelector::Targets(_)</td></tr>
-<tr class="lf-add lf-code-row" data-line="607"><td class="lf-ln lf-ln-old"></td><td class="lf-ln lf-ln-new">607</td><td class="lf-sign">+</td><td>            | ObjectSelector::ClauseTarget(_)</td></tr>
-<tr class="lf-add lf-code-row" data-line="608"><td class="lf-ln lf-ln-old"></td><td class="lf-ln lf-ln-new">608</td><td class="lf-sign">+</td><td>            | ObjectSelector::AllTargets) =&gt; {</td></tr>
-<tr class="lf-ctx lf-code-row" data-old-line="606" data-line="609"><td class="lf-ln lf-ln-old">606</td><td class="lf-ln lf-ln-new">609</td><td class="lf-sign"> </td><td>                let frame = self.frame?;</td></tr>
-<tr class="lf-del lf-code-row" data-old-line="607"><td class="lf-ln lf-ln-old">607</td><td class="lf-ln lf-ln-new"></td><td class="lf-sign">-</td><td>                let target = self</td></tr>
-<tr class="lf-del lf-code-row" data-old-line="608"><td class="lf-ln lf-ln-old">608</td><td class="lf-ln lf-ln-new"></td><td class="lf-sign">-</td><td>                    .slot</td></tr>
-<tr class="lf-del lf-code-row" data-old-line="609"><td class="lf-ln lf-ln-old">609</td><td class="lf-ln lf-ln-new"></td><td class="lf-sign">-</td><td>                    .map(|slot| slot.target)</td></tr>
-<tr class="lf-del lf-code-row" data-old-line="610"><td class="lf-ln lf-ln-old">610</td><td class="lf-ln lf-ln-new"></td><td class="lf-sign">-</td><td>                    .or_else(|| frame.primary_target())</td></tr>
-<tr class="lf-del lf-code-row" data-old-line="611"><td class="lf-ln lf-ln-old">611</td><td class="lf-ln lf-ln-new"></td><td class="lf-sign">-</td><td>                    .and_then(target);</td></tr>
-<tr class="lf-del lf-code-row" data-old-line="612"><td class="lf-ln lf-ln-old">612</td><td class="lf-ln lf-ln-new"></td><td class="lf-sign">-</td><td>                Some(aggregate.properties(target.into_iter()))</td></tr>
-<tr class="lf-add lf-code-row" data-line="610"><td class="lf-ln lf-ln-old"></td><td class="lf-ln lf-ln-new">610</td><td class="lf-sign">+</td><td>                // A singular read can vary by recipient within the active clause.</td></tr>
-<tr class="lf-add lf-code-row" data-line="611"><td class="lf-ln lf-ln-old"></td><td class="lf-ln lf-ln-new">611</td><td class="lf-sign">+</td><td>                if let (ObjectSelector::Target(_), Some(slot)) = (</td></tr>
-<tr class="lf-add lf-code-row" data-line="612"><td class="lf-ln lf-ln-old"></td><td class="lf-ln lf-ln-new">612</td><td class="lf-sign">+</td><td>                    targets,</td></tr>
-<tr class="lf-add lf-code-row" data-line="613"><td class="lf-ln lf-ln-old"></td><td class="lf-ln lf-ln-new">613</td><td class="lf-sign">+</td><td>                    self.slot</td></tr>
-<tr class="lf-add lf-code-row" data-line="614"><td class="lf-ln lf-ln-old"></td><td class="lf-ln lf-ln-new">614</td><td class="lf-sign">+</td><td>                        .filter(|slot| slot.requirement == frame.active_requirement),</td></tr>
-<tr class="lf-line-note" data-notes><td colspan="4">Prevents a clause-1 recipient from answering a singular clause-0 property read (witnessed in <code>per_recipient_amount_on_resolved_damage_and_counters</code>).</td></tr>
-<tr class="lf-add lf-code-row" data-line="615"><td class="lf-ln lf-ln-old"></td><td class="lf-ln lf-ln-new">615</td><td class="lf-sign">+</td><td>                ) {</td></tr>
-<tr class="lf-add lf-code-row" data-line="616"><td class="lf-ln lf-ln-old"></td><td class="lf-ln lf-ln-new">616</td><td class="lf-sign">+</td><td>                    return Some(aggregate.properties(target(slot.target).into_iter()));</td></tr>
-<tr class="lf-add lf-code-row" data-line="617"><td class="lf-ln lf-ln-old"></td><td class="lf-ln lf-ln-new">617</td><td class="lf-sign">+</td><td>                }</td></tr>
-<tr class="lf-add lf-code-row" data-line="618"><td class="lf-ln lf-ln-old"></td><td class="lf-ln lf-ln-new">618</td><td class="lf-sign">+</td><td>                Some(</td></tr>
-<tr class="lf-add lf-code-row" data-line="619"><td class="lf-ln lf-ln-old"></td><td class="lf-ln lf-ln-new">619</td><td class="lf-sign">+</td><td>                    aggregate</td></tr>
-<tr class="lf-add lf-code-row" data-line="620"><td class="lf-ln lf-ln-old"></td><td class="lf-ln lf-ln-new">620</td><td class="lf-sign">+</td><td>                        .properties(frame.slots(targets)?.filter_map(|slot| target(slot.target))),</td></tr>
-<tr class="lf-add lf-code-row" data-line="621"><td class="lf-ln lf-ln-old"></td><td class="lf-ln lf-ln-new">621</td><td class="lf-sign">+</td><td>                )</td></tr>
-<tr class="lf-ctx lf-code-row" data-old-line="613" data-line="622"><td class="lf-ln lf-ln-old">613</td><td class="lf-ln lf-ln-new">622</td><td class="lf-sign"> </td><td>            }</td></tr>
-<tr class="lf-ctx lf-code-row" data-old-line="614" data-line="623"><td class="lf-ln lf-ln-old">614</td><td class="lf-ln lf-ln-new">623</td><td class="lf-sign"> </td><td>            ObjectSelector::Paid(how) =&gt; {</td></tr>
-<tr class="lf-ctx lf-code-row" data-old-line="615" data-line="624"><td class="lf-ln lf-ln-old">615</td><td class="lf-ln lf-ln-new">624</td><td class="lf-sign"> </td><td>                Some(aggregate.properties(self.frame?.spent.paid_as(*how).filter_map(live_or_lki)))</td></tr>
-</tbody></table></div></div>
+<h2>Pass 1 &rarr; Pass 2 closure (CI repairs without engine changes)</h2>
 
-<div class="lf-codeblock" data-path="managym/src/flow/resolution.rs"><div class="lf-codeblock-header"><span class="lf-codeblock-path">managym/src/flow/resolution.rs:3286-3309</span><button type="button" class="lf-btn-quiet" data-notes-toggle>Hide line notes</button></div><div class="lf-codeblock-scroll"><table class="lf-code-table"><tbody>
-<tr class="lf-hunk"><td colspan="4">@@ -3299,19 +3284,27 @@ impl Game {</td></tr>
-<tr class="lf-ctx lf-code-row" data-old-line="3299" data-line="3284"><td class="lf-ln lf-ln-old">3299</td><td class="lf-ln lf-ln-new">3284</td><td class="lf-sign"> </td><td>                self.reorder_library_cards(placed, *end, frame)</td></tr>
-<tr class="lf-ctx lf-code-row" data-old-line="3300" data-line="3285"><td class="lf-ln lf-ln-old">3300</td><td class="lf-ln lf-ln-new">3285</td><td class="lf-sign"> </td><td>            }</td></tr>
-<tr class="lf-ctx lf-code-row" data-old-line="3301" data-line="3286"><td class="lf-ln lf-ln-old">3301</td><td class="lf-ln lf-ln-new">3286</td><td class="lf-sign"> </td><td>            Effect::Counter { what, exile_if } =&gt; {</td></tr>
-<tr class="lf-del lf-code-row" data-old-line="3302"><td class="lf-ln lf-ln-old">3302</td><td class="lf-ln lf-ln-new"></td><td class="lf-sign">-</td><td>                if let (ObjectSelector::Target(_), Some(Target::StackAbility(ability))) =</td></tr>
-<tr class="lf-del lf-code-row" data-old-line="3303"><td class="lf-ln lf-ln-old">3303</td><td class="lf-ln lf-ln-new"></td><td class="lf-sign">-</td><td>                    (what, self.present_primary_target(frame))</td></tr>
-<tr class="lf-del lf-code-row" data-old-line="3304"><td class="lf-ln lf-ln-old">3304</td><td class="lf-ln lf-ln-new"></td><td class="lf-sign">-</td><td>                {</td></tr>
-<tr class="lf-del lf-code-row" data-old-line="3305"><td class="lf-ln lf-ln-old">3305</td><td class="lf-ln lf-ln-new"></td><td class="lf-sign">-</td><td>                    self.counter_ability(ability, frame.source());</td></tr>
-<tr class="lf-del lf-code-row" data-old-line="3306"><td class="lf-ln lf-ln-old">3306</td><td class="lf-ln lf-ln-new"></td><td class="lf-sign">-</td><td>                    return None;</td></tr>
-<tr class="lf-del lf-code-row" data-old-line="3307"><td class="lf-ln lf-ln-old">3307</td><td class="lf-ln lf-ln-new"></td><td class="lf-sign">-</td><td>                }</td></tr>
-<tr class="lf-del lf-code-row" data-old-line="3308"><td class="lf-ln lf-ln-old">3308</td><td class="lf-ln lf-ln-new"></td><td class="lf-sign">-</td><td>                let batch =</td></tr>
-<tr class="lf-del lf-code-row" data-old-line="3309"><td class="lf-ln lf-ln-old">3309</td><td class="lf-ln lf-ln-new"></td><td class="lf-sign">-</td><td>                    self.counter_spells(self.select(what, frame), frame.source(), |object| {</td></tr>
-<tr class="lf-add lf-code-row" data-line="3287"><td class="lf-ln lf-ln-old"></td><td class="lf-ln lf-ln-new">3287</td><td class="lf-sign">+</td><td>                let by = frame.source();</td></tr>
-<tr class="lf-add lf-code-row" data-line="3288"><td class="lf-ln lf-ln-old"></td><td class="lf-ln lf-ln-new">3288</td><td class="lf-sign">+</td><td>                let spells = if let Some(slots) = frame.slots(what) {</td></tr>
-<tr class="lf-add lf-code-row" data-line="3289"><td class="lf-ln lf-ln-old"></td><td class="lf-ln lf-ln-new">3289</td><td class="lf-sign">+</td><td>                    let mut spells = Vec::new();</td></tr>
-<tr class="lf-add lf-code-row" data-line="3290"><td class="lf-ln lf-ln-old"></td><td class="lf-ln lf-ln-new">3290</td><td class="lf-sign">+</td><td>                    for slot in slots {</td></tr>
-<tr class="lf-line-note" data-notes><td colspan="4">Explicit loop replaces the pass-2 <code>filter_map</code> mutation flagged in concept review; abilities counter immediately and spells batch through <code>counter_spells</code>.</td></tr>
-<tr class="lf-add lf-code-row" data-line="3291"><td class="lf-ln lf-ln-old"></td><td class="lf-ln lf-ln-new">3291</td><td class="lf-sign">+</td><td>                        match slot.target {</td></tr>
-<tr class="lf-add lf-code-row" data-line="3292"><td class="lf-ln lf-ln-old"></td><td class="lf-ln lf-ln-new">3292</td><td class="lf-sign">+</td><td>                            Target::StackAbility(ability) =&gt; self.counter_ability(ability, by),</td></tr>
-<tr class="lf-add lf-code-row" data-line="3293"><td class="lf-ln lf-ln-old"></td><td class="lf-ln lf-ln-new">3293</td><td class="lf-sign">+</td><td>                            Target::StackSpell(object) =&gt; spells.push(object),</td></tr>
-<tr class="lf-add lf-code-row" data-line="3294"><td class="lf-ln lf-ln-old"></td><td class="lf-ln lf-ln-new">3294</td><td class="lf-sign">+</td><td>                            _ =&gt; {}</td></tr>
-<tr class="lf-add lf-code-row" data-line="3295"><td class="lf-ln lf-ln-old"></td><td class="lf-ln lf-ln-new">3295</td><td class="lf-sign">+</td><td>                        }</td></tr>
-<tr class="lf-add lf-code-row" data-line="3296"><td class="lf-ln lf-ln-old"></td><td class="lf-ln lf-ln-new">3296</td><td class="lf-sign">+</td><td>                    }</td></tr>
-<tr class="lf-add lf-code-row" data-line="3297"><td class="lf-ln lf-ln-old"></td><td class="lf-ln lf-ln-new">3297</td><td class="lf-sign">+</td><td>                    spells</td></tr>
-<tr class="lf-add lf-code-row" data-line="3298"><td class="lf-ln lf-ln-old"></td><td class="lf-ln lf-ln-new">3298</td><td class="lf-sign">+</td><td>                } else {</td></tr>
-<tr class="lf-add lf-code-row" data-line="3299"><td class="lf-ln lf-ln-old"></td><td class="lf-ln lf-ln-new">3299</td><td class="lf-sign">+</td><td>                    self.select(what, frame)</td></tr>
-<tr class="lf-add lf-code-row" data-line="3300"><td class="lf-ln lf-ln-old"></td><td class="lf-ln lf-ln-new">3300</td><td class="lf-sign">+</td><td>                };</td></tr>
-<tr class="lf-add lf-code-row" data-line="3301"><td class="lf-ln lf-ln-old"></td><td class="lf-ln lf-ln-new">3301</td><td class="lf-sign">+</td><td>                if !spells.is_empty() {</td></tr>
-<tr class="lf-add lf-code-row" data-line="3302"><td class="lf-ln lf-ln-old"></td><td class="lf-ln lf-ln-new">3302</td><td class="lf-sign">+</td><td>                    frame.batch = Some(self.counter_spells(spells, by, |object| {</td></tr>
-<tr class="lf-ctx lf-code-row" data-old-line="3310" data-line="3303"><td class="lf-ln lf-ln-old">3310</td><td class="lf-ln lf-ln-new">3303</td><td class="lf-sign"> </td><td>                        exile_if.as_ref().is_some_and(|predicate| {</td></tr>
-<tr class="lf-ctx lf-code-row" data-old-line="3311" data-line="3304"><td class="lf-ln lf-ln-old">3311</td><td class="lf-ln lf-ln-new">3304</td><td class="lf-sign"> </td><td>                            self.object_matches_predicate(object, predicate, Asker::Frame(frame))</td></tr>
-<tr class="lf-ctx lf-code-row" data-old-line="3312" data-line="3305"><td class="lf-ln lf-ln-old">3312</td><td class="lf-ln lf-ln-new">3305</td><td class="lf-sign"> </td><td>                        })</td></tr>
-<tr class="lf-add lf-code-row" data-line="3306"><td class="lf-ln lf-ln-old"></td><td class="lf-ln lf-ln-new">3306</td><td class="lf-sign">+</td><td>                    }));</td></tr>
-<tr class="lf-add lf-code-row" data-line="3307"><td class="lf-ln lf-ln-old"></td><td class="lf-ln lf-ln-new">3307</td><td class="lf-sign">+</td><td>                }</td></tr>
-<tr class="lf-ctx lf-code-row" data-old-line="3315" data-line="3308"><td class="lf-ln lf-ln-old">3315</td><td class="lf-ln lf-ln-new">3308</td><td class="lf-sign"> </td><td>                None</td></tr>
-<tr class="lf-ctx lf-code-row" data-old-line="3316" data-line="3309"><td class="lf-ln lf-ln-old">3316</td><td class="lf-ln lf-ln-new">3309</td><td class="lf-sign"> </td><td>            }</td></tr>
-</tbody></table></div></div>
-
-<h3>Whole-assignment retarget notifications in <code>retarget.rs</code></h3>
-<div class="lf-codeblock" data-path="managym/src/flow/retarget.rs"><div class="lf-codeblock-header"><span class="lf-codeblock-path">managym/src/flow/retarget.rs:369-377</span><button type="button" class="lf-btn-quiet" data-notes-toggle>Hide line notes</button></div><div class="lf-codeblock-scroll"><table class="lf-code-table"><tbody>
-<tr class="lf-hunk"><td colspan="4">@@ -365,9 +369,8 @@ impl Game {</td></tr>
-<tr class="lf-ctx lf-code-row" data-old-line="365" data-line="369"><td class="lf-ln lf-ln-old">365</td><td class="lf-ln lf-ln-new">369</td><td class="lf-sign"> </td><td>        let slots = self.state.stack_objects[index].targets_mut();</td></tr>
-<tr class="lf-ctx lf-code-row" data-old-line="366" data-line="370"><td class="lf-ln lf-ln-old">366</td><td class="lf-ln lf-ln-new">370</td><td class="lf-sign"> </td><td>        let targeted: Vec&lt;Target&gt; = targets</td></tr>
-<tr class="lf-ctx lf-code-row" data-old-line="367" data-line="371"><td class="lf-ln lf-ln-old">367</td><td class="lf-ln lf-ln-new">371</td><td class="lf-sign"> </td><td>            .iter()</td></tr>
-<tr class="lf-del lf-code-row" data-old-line="369"><td class="lf-ln lf-ln-old">369</td><td class="lf-ln lf-ln-new"></td><td class="lf-sign">-</td><td>            .filter(|(new, old)| new != old)</td></tr>
-<tr class="lf-del lf-code-row" data-old-line="370"><td class="lf-ln lf-ln-old">370</td><td class="lf-ln lf-ln-new"></td><td class="lf-sign">-</td><td>            .map(|(new, _)| *new)</td></tr>
-<tr class="lf-add lf-code-row" data-line="372"><td class="lf-ln lf-ln-old"></td><td class="lf-ln lf-ln-new">372</td><td class="lf-sign">+</td><td>            .copied()</td></tr>
-<tr class="lf-add lf-code-row" data-line="373"><td class="lf-ln lf-ln-old"></td><td class="lf-ln lf-ln-new">373</td><td class="lf-sign">+</td><td>            .filter(|target| matches!(target, Target::Permanent(_)) &amp;&amp; !slots.contains(target))</td></tr>
-<tr class="lf-line-note" data-notes><td colspan="4">CR 115.7d: checks membership against the entire prior target slice instead of zipping slot-by-slot, so moving clause 1 onto a permanent already targeted by clause 0 emits no spurious event.</td></tr>
-<tr class="lf-ctx lf-code-row" data-old-line="371" data-line="374"><td class="lf-ln lf-ln-old">371</td><td class="lf-ln lf-ln-new">374</td><td class="lf-sign"> </td><td>            .collect();</td></tr>
-<tr class="lf-ctx lf-code-row" data-old-line="372" data-line="375"><td class="lf-ln lf-ln-old">372</td><td class="lf-ln lf-ln-new">375</td><td class="lf-sign"> </td><td>        slots.copy_from_slice(&amp;targets);</td></tr>
-<tr class="lf-ctx lf-code-row" data-old-line="373" data-line="376"><td class="lf-ln lf-ln-old">373</td><td class="lf-ln lf-ln-new">376</td><td class="lf-sign"> </td><td>        self.emit_permanents_targeted(&amp;targeted, object, controller);</td></tr>
-</tbody></table></div></div>
-
-<h3>Contracts future work builds on</h3>
+<p>Zero engine source bytes changed between pass 1 and pass 2 (<code>git diff 039b306943..HEAD -- managym/src managym/state managym/cards/src</code> is empty). All four failures from pass 1&rsquo;s CI run were repaired and passed in run <a href="https://github.com/loopflowstudio/manabot/actions/runs/47572018298">47572018298</a>:</p>
 
 <table>
-  <thead>
-    <tr><th>Selector / value</th><th>Slots read</th><th>Presence / LKI rule</th></tr>
-  </thead>
-  <tbody>
-    <tr><td><code>ObjectSelector::Target(_)</code></td><td>First legal slot of <code>active_requirement</code> (or <code>self.slot</code> inside per-recipient amounts when in the same clause)</td><td>Effects require live presence; property reads fall back to LKI</td></tr>
-    <tr><td><code>ObjectSelector::Targets(_)</code></td><td>All legal slots of <code>active_requirement</code></td><td>Same as above</td></tr>
-    <tr><td><code>ObjectSelector::ClauseTarget(i)</code></td><td>All legal slots of clause <code>i</code></td><td>Same as above; forbidden inside <code>ForEachTarget</code></td></tr>
-    <tr><td><code>ObjectSelector::AllTargets</code></td><td>All legal slots across clauses</td><td>Same as above</td></tr>
-    <tr><td><code>Except::Target</code></td><td>All present legal slots of <code>active_requirement</code></td><td>Live presence only</td></tr>
-    <tr><td><code>TargetDivision</code> / <code>TargetShare</code></td><td><code>self.slot</code> when evaluating per recipient, else first legal active slot</td><td>Announced allocation; illegal targets lose their share</td></tr>
-  </tbody>
+  <tr><th>Pass 1 failure</th><th>Repair in <code>035522e980</code> / <code>f896fd83a1</code></th><th>CI run <code>47572018298</code></th></tr>
+  <tr>
+    <td><code>lea::cr_707_8a_token_created_as_clone_cannot_acquire_a_second_face_at_entry</code></td>
+    <td><code>managym/cards/tests/cards/lea.rs</code> now asserts <code>s.action_space().focus.is_empty()</code> for the unplaced Clone token entrant while keeping the second-face check.</td>
+    <td><code>Rust Tests</code> PASS</td>
+  </tr>
+  <tr>
+    <td><code>test_entry_order_bindings_commit_both_copies_together</code></td>
+    <td><code>tests/model/test_scene_permanent_choices.py</code> asserts empty raw focus for the two unplaced <em>Voice of All</em> token copies via shared <code>color_prompt</code> while keeping distinct Scene <code>zone == 0</code> bindings and verifying both protection colors.</td>
+    <td><code>Integration (model)</code> PASS</td>
+  </tr>
+  <tr>
+    <td><code>semantic_conformance_tests::frozen_elemental_163</code></td>
+    <td>Added named receipt <code>conformance/semantic-kernel-w17-v6/evidence-pending-ability-focus.json</code> beside untouched <code>evidence-fin-1-core-prepared-phase-in.json</code>; updated <code>semantic_conformance_tests.rs</code> and <code>conformance/README.md</code>. All 2,810 commands and terminal state hashes match; only <code>elemental-163</code> command 76 moved (Eyetwitch 11 &rarr; Learn stack ability 146; trace hash <code data-no-check>39201c07</code> &rarr; <code data-no-check>72b0ec49</code>).</td>
+    <td><code>Rust Tests</code> PASS</td>
+  </tr>
+  <tr>
+    <td><code>test_restored_retarget_assignment_binds_viewer_frames</code></td>
+    <td><code>tests/semantic/test_text_observation.py</code> asserts <code>obs.action_space.focus == [ability.stack_object_id]</code> for <em>Teach by Example</em>&rsquo;s delayed trigger and pins updated <code>frame_hash</code> (<code data-no-check>fbc61b26</code> &rarr; <code data-no-check>eb558b8d</code>).</td>
+    <td><code>Integration (sim)</code> PASS</td>
+  </tr>
 </table>
 
-<h4>MTG-259 retained-failure ledger (frozen source <code>fe83a6b068</code>)</h4>
+<h2>How it works</h2>
+
+<p>Focus visibility runs through one chooser-scoped <code>VisibleObjects</code> view instead of separate raw ID lookups in <code>decision.rs</code> and <code>observation.rs</code>. <code>VisibleObjects::focus_id</code> checks exact-appearance visibility before returning the observed ID, and <code>source_focus</code> falls back to the innermost resolving ability row from the shared <code>Game::resolving_abilities</code> iterator:</p>
+
+<div class="lf-codeblock" data-path="managym/src/agent/continuation.rs"><div class="lf-codeblock-header"><span class="lf-codeblock-path">managym/src/agent/continuation.rs:440-460</span><button type="button" class="lf-btn-quiet" data-notes-toggle>Hide line notes</button></div><div class="lf-codeblock-scroll"><table class="lf-code-table"><tbody>
+<tr class="lf-hunk"><td colspan="4">@@ -438,6 +438,24 @@ impl&lt;&#39;a&gt; VisibleObjects&lt;&#39;a&gt; {</td></tr>
+<tr class="lf-ctx lf-code-row" data-old-line="440" data-line="440"><td class="lf-ln lf-ln-old">440</td><td class="lf-ln lf-ln-new">440</td><td class="lf-sign"> </td><td></td></tr>
+<tr class="lf-add lf-code-row" data-line="441"><td class="lf-ln lf-ln-old"></td><td class="lf-ln lf-ln-new">441</td><td class="lf-sign">+</td><td>    /// Use the observed object ID (including a face-down alias) for a visible focus row.</td></tr>
+<tr class="lf-add lf-code-row" data-line="442"><td class="lf-ln lf-ln-old"></td><td class="lf-ln lf-ln-new">442</td><td class="lf-sign">+</td><td>    pub(crate) fn focus_id(&amp;self, object: ObjectId) -&gt; Option&lt;PublicId&gt; {</td></tr>
+<tr class="lf-add lf-code-row" data-line="443"><td class="lf-ln lf-ln-old"></td><td class="lf-ln lf-ln-new">443</td><td class="lf-sign">+</td><td>        self.reference(object)</td></tr>
+<tr class="lf-line-note" data-notes><td colspan="4">Exact-appearance check closes both the departed-card graveyard alias and hidden-zone PublicId leaks.</td></tr>
+<tr class="lf-add lf-code-row" data-line="444"><td class="lf-ln lf-ln-old"></td><td class="lf-ln lf-ln-new">444</td><td class="lf-sign">+</td><td>            .object</td></tr>
+<tr class="lf-add lf-code-row" data-line="445"><td class="lf-ln lf-ln-old"></td><td class="lf-ln lf-ln-new">445</td><td class="lf-sign">+</td><td>            .map(|_| self.game.observed_object_id(object))</td></tr>
+<tr class="lf-add lf-code-row" data-line="446"><td class="lf-ln lf-ln-old"></td><td class="lf-ln lf-ln-new">446</td><td class="lf-sign">+</td><td>    }</td></tr>
+<tr class="lf-add lf-code-row" data-line="447"><td class="lf-ln lf-ln-old"></td><td class="lf-ln lf-ln-new">447</td><td class="lf-sign">+</td><td></td></tr>
+<tr class="lf-add lf-code-row" data-line="448"><td class="lf-ln lf-ln-old"></td><td class="lf-ln lf-ln-new">448</td><td class="lf-sign">+</td><td>    /// A resolving ability keeps its stack row after its source leaves view (CR 113.7a).</td></tr>
+<tr class="lf-add lf-code-row" data-line="449"><td class="lf-ln lf-ln-old"></td><td class="lf-ln lf-ln-new">449</td><td class="lf-sign">+</td><td>    pub(crate) fn source_focus(&amp;self, source: Option&lt;ObjectId&gt;) -&gt; Vec&lt;PublicId&gt; {</td></tr>
+<tr class="lf-add lf-code-row" data-line="450"><td class="lf-ln lf-ln-old"></td><td class="lf-ln lf-ln-new">450</td><td class="lf-sign">+</td><td>        source</td></tr>
+<tr class="lf-add lf-code-row" data-line="451"><td class="lf-ln lf-ln-old"></td><td class="lf-ln lf-ln-new">451</td><td class="lf-sign">+</td><td>            .and_then(|object| {</td></tr>
+<tr class="lf-add lf-code-row" data-line="452"><td class="lf-ln lf-ln-old"></td><td class="lf-ln lf-ln-new">452</td><td class="lf-sign">+</td><td>                self.focus_id(object)</td></tr>
+<tr class="lf-add lf-code-row" data-line="453"><td class="lf-ln lf-ln-old"></td><td class="lf-ln lf-ln-new">453</td><td class="lf-sign">+</td><td>                    .or_else(|| self.game.resolving_abilities().next_back())</td></tr>
+<tr class="lf-line-note" data-notes><td colspan="4">Falls back to the resolving stack ability row (CR 113.7a) only when the source is no longer visible.</td></tr>
+<tr class="lf-add lf-code-row" data-line="454"><td class="lf-ln lf-ln-old"></td><td class="lf-ln lf-ln-new">454</td><td class="lf-sign">+</td><td>            })</td></tr>
+<tr class="lf-add lf-code-row" data-line="455"><td class="lf-ln lf-ln-old"></td><td class="lf-ln lf-ln-new">455</td><td class="lf-sign">+</td><td>            .into_iter()</td></tr>
+<tr class="lf-add lf-code-row" data-line="456"><td class="lf-ln lf-ln-old"></td><td class="lf-ln lf-ln-new">456</td><td class="lf-sign">+</td><td>            .collect()</td></tr>
+<tr class="lf-add lf-code-row" data-line="457"><td class="lf-ln lf-ln-old"></td><td class="lf-ln lf-ln-new">457</td><td class="lf-sign">+</td><td>    }</td></tr>
+<tr class="lf-add lf-code-row" data-line="458"><td class="lf-ln lf-ln-old"></td><td class="lf-ln lf-ln-new">458</td><td class="lf-sign">+</td><td></td></tr>
+<tr class="lf-ctx lf-code-row" data-old-line="441" data-line="459"><td class="lf-ln lf-ln-old">441</td><td class="lf-ln lf-ln-new">459</td><td class="lf-sign"> </td><td>    pub(crate) fn object_reference(&amp;self, object_id: ObjectId) -&gt; VisibleReference {</td></tr>
+<tr class="lf-ctx lf-code-row" data-old-line="442" data-line="460"><td class="lf-ln lf-ln-old">442</td><td class="lf-ln lf-ln-new">460</td><td class="lf-sign"> </td><td>        self.game</td></tr>
+<tr class="lf-ctx lf-code-row" data-old-line="443" data-line="461"><td class="lf-ln lf-ln-old">443</td><td class="lf-ln lf-ln-new">461</td><td class="lf-sign"> </td><td>            .state</td></tr>
+</tbody></table></div></div>
+
+<div class="lf-codeblock" data-path="managym/src/flow/decision.rs"><div class="lf-codeblock-header"><span class="lf-codeblock-path">managym/src/flow/decision.rs:1543-1558</span><button type="button" class="lf-btn-quiet" data-notes-toggle>Hide line notes</button></div><div class="lf-codeblock-scroll"><table class="lf-code-table"><tbody>
+<tr class="lf-hunk"><td colspan="4">@@ -1541,6 +1541,19 @@ impl Game {</td></tr>
+<tr class="lf-ctx lf-code-row" data-old-line="1543" data-line="1543"><td class="lf-ln lf-ln-old">1543</td><td class="lf-ln lf-ln-new">1543</td><td class="lf-sign"> </td><td></td></tr>
+<tr class="lf-add lf-code-row" data-line="1544"><td class="lf-ln lf-ln-old"></td><td class="lf-ln lf-ln-new">1544</td><td class="lf-sign">+</td><td>    /// Stack entries for resolving abilities in the caller chain, outermost first.</td></tr>
+<tr class="lf-add lf-code-row" data-line="1545"><td class="lf-ln lf-ln-old"></td><td class="lf-ln lf-ln-new">1545</td><td class="lf-sign">+</td><td>    pub(crate) fn resolving_abilities(&amp;self) -&gt; impl DoubleEndedIterator&lt;Item = PublicId&gt; + &#39;_ {</td></tr>
+<tr class="lf-add lf-code-row" data-line="1546"><td class="lf-ln lf-ln-old"></td><td class="lf-ln lf-ln-new">1546</td><td class="lf-sign">+</td><td>        self.resolution_continuation()</td></tr>
+<tr class="lf-add lf-code-row" data-line="1547"><td class="lf-ln lf-ln-old"></td><td class="lf-ln lf-ln-new">1547</td><td class="lf-sign">+</td><td>            .into_iter()</td></tr>
+<tr class="lf-line-note" data-notes><td colspan="4">Shared iterator used by both v11 source_focus fallback and Scene&rsquo;s Ability edge.</td></tr>
+<tr class="lf-add lf-code-row" data-line="1548"><td class="lf-ln lf-ln-old"></td><td class="lf-ln lf-ln-new">1548</td><td class="lf-sign">+</td><td>            .filter_map(|part| match part {</td></tr>
+<tr class="lf-add lf-code-row" data-line="1549"><td class="lf-ln lf-ln-old"></td><td class="lf-ln lf-ln-new">1549</td><td class="lf-sign">+</td><td>                ResolutionRef::Frame(EffectFrame {</td></tr>
+<tr class="lf-add lf-code-row" data-line="1550"><td class="lf-ln lf-ln-old"></td><td class="lf-ln lf-ln-new">1550</td><td class="lf-sign">+</td><td>                    completion: FrameCompletion::Ability(id),</td></tr>
+<tr class="lf-add lf-code-row" data-line="1551"><td class="lf-ln lf-ln-old"></td><td class="lf-ln lf-ln-new">1551</td><td class="lf-sign">+</td><td>                    ..</td></tr>
+<tr class="lf-add lf-code-row" data-line="1552"><td class="lf-ln lf-ln-old"></td><td class="lf-ln lf-ln-new">1552</td><td class="lf-sign">+</td><td>                }) =&gt; Some(*id),</td></tr>
+<tr class="lf-add lf-code-row" data-line="1553"><td class="lf-ln lf-ln-old"></td><td class="lf-ln lf-ln-new">1553</td><td class="lf-sign">+</td><td>                _ =&gt; None,</td></tr>
+<tr class="lf-add lf-code-row" data-line="1554"><td class="lf-ln lf-ln-old"></td><td class="lf-ln lf-ln-new">1554</td><td class="lf-sign">+</td><td>            })</td></tr>
+<tr class="lf-add lf-code-row" data-line="1555"><td class="lf-ln lf-ln-old"></td><td class="lf-ln lf-ln-new">1555</td><td class="lf-sign">+</td><td>    }</td></tr>
+<tr class="lf-add lf-code-row" data-line="1556"><td class="lf-ln lf-ln-old"></td><td class="lf-ln lf-ln-new">1556</td><td class="lf-sign">+</td><td></td></tr>
+<tr class="lf-ctx lf-code-row" data-old-line="1544" data-line="1557"><td class="lf-ln lf-ln-old">1544</td><td class="lf-ln lf-ln-new">1557</td><td class="lf-sign"> </td><td>    /// Record that the exact source took its ability&#39;s once-each-turn option.</td></tr>
+<tr class="lf-ctx lf-code-row" data-old-line="1545" data-line="1558"><td class="lf-ln lf-ln-old">1545</td><td class="lf-ln lf-ln-new">1558</td><td class="lf-sign"> </td><td>    pub(crate) fn spend_once_each_turn(&amp;mut self, key: OnceEachTurnKey) {</td></tr>
+<tr class="lf-ctx lf-code-row" data-old-line="1546" data-line="1559"><td class="lf-ln lf-ln-old">1546</td><td class="lf-ln lf-ln-new">1559</td><td class="lf-sign"> </td><td>        *self</td></tr>
+</tbody></table></div></div>
+
+<div class="lf-codeblock" data-path="managym/src/flow/decision.rs"><div class="lf-codeblock-header"><span class="lf-codeblock-path">managym/src/flow/decision.rs:2312-2324</span><button type="button" class="lf-btn-quiet" data-notes-toggle>Hide line notes</button></div><div class="lf-codeblock-scroll"><table class="lf-code-table"><tbody>
+<tr class="lf-hunk"><td colspan="4">@@ -2299,11 +2312,9 @@ impl Game {</td></tr>
+<tr class="lf-ctx lf-code-row" data-old-line="2299" data-line="2312"><td class="lf-ln lf-ln-old">2299</td><td class="lf-ln lf-ln-new">2312</td><td class="lf-sign"> </td><td>    pub(crate) fn suspended_decision_action_space(&amp;self) -&gt; Option&lt;ActionSpace&gt; {</td></tr>
+<tr class="lf-ctx lf-code-row" data-old-line="2300" data-line="2313"><td class="lf-ln lf-ln-old">2300</td><td class="lf-ln lf-ln-new">2313</td><td class="lf-sign"> </td><td>        let _payments = self.payment_scan();</td></tr>
+<tr class="lf-ctx lf-code-row" data-old-line="2301" data-line="2314"><td class="lf-ln lf-ln-old">2301</td><td class="lf-ln lf-ln-new">2314</td><td class="lf-sign"> </td><td>        let suspended = self.state.suspended_decision.as_ref()?;</td></tr>
+<tr class="lf-add lf-code-row" data-line="2315"><td class="lf-ln lf-ln-old"></td><td class="lf-ln lf-ln-new">2315</td><td class="lf-sign">+</td><td>        let visible = self.visible_objects(self.decision_controller(suspended.decision.player()));</td></tr>
+<tr class="lf-line-note" data-notes><td colspan="4">Derives the published chooser once before projecting space and offer focus (including player control).</td></tr>
+<tr class="lf-add lf-code-row" data-line="2316"><td class="lf-ln lf-ln-old"></td><td class="lf-ln lf-ln-new">2316</td><td class="lf-sign">+</td><td>        let source_focus = || visible.source_focus(suspended.frame.source());</td></tr>
+<tr class="lf-add lf-code-row" data-line="2317"><td class="lf-ln lf-ln-old"></td><td class="lf-ln lf-ln-new">2317</td><td class="lf-sign">+</td><td>        let entry_focus = |object| visible.focus_id(object).into_iter().collect();</td></tr>
+<tr class="lf-ctx lf-code-row" data-old-line="2307" data-line="2318"><td class="lf-ln lf-ln-old">2307</td><td class="lf-ln lf-ln-new">2318</td><td class="lf-sign"> </td><td>        let space = match &amp;suspended.decision {</td></tr>
+<tr class="lf-ctx lf-code-row" data-old-line="2308" data-line="2319"><td class="lf-ln lf-ln-old">2308</td><td class="lf-ln lf-ln-new">2319</td><td class="lf-sign"> </td><td>            Decision::OrderMeldedCards { player, .. } =&gt; ActionSpace {</td></tr>
+<tr class="lf-ctx lf-code-row" data-old-line="2309" data-line="2320"><td class="lf-ln lf-ln-old">2309</td><td class="lf-ln lf-ln-new">2320</td><td class="lf-sign"> </td><td>                player: Some(*player),</td></tr>
+<tr class="lf-hunk"><td colspan="4">@@ -2314,7 +2325,7 @@ impl Game {</td></tr>
+<tr class="lf-ctx lf-code-row" data-old-line="2314" data-line="2325"><td class="lf-ln lf-ln-old">2314</td><td class="lf-ln lf-ln-new">2325</td><td class="lf-sign"> </td><td>                        mode,</td></tr>
+<tr class="lf-ctx lf-code-row" data-old-line="2315" data-line="2326"><td class="lf-ln lf-ln-old">2315</td><td class="lf-ln lf-ln-new">2326</td><td class="lf-sign"> </td><td>                    })</td></tr>
+<tr class="lf-ctx lf-code-row" data-old-line="2316" data-line="2327"><td class="lf-ln lf-ln-old">2316</td><td class="lf-ln lf-ln-new">2327</td><td class="lf-sign"> </td><td>                    .collect(),</td></tr>
+<tr class="lf-del lf-code-row" data-old-line="2317"><td class="lf-ln lf-ln-old">2317</td><td class="lf-ln lf-ln-new"></td><td class="lf-sign">-</td><td>                focus: source_focus,</td></tr>
+<tr class="lf-ctx lf-code-row" data-old-line="2318" data-line="2329"><td class="lf-ln lf-ln-old">2318</td><td class="lf-ln lf-ln-new">2329</td><td class="lf-sign"> </td><td>            },</td></tr>
+<tr class="lf-ctx lf-code-row" data-old-line="2319" data-line="2330"><td class="lf-ln lf-ln-old">2319</td><td class="lf-ln lf-ln-new">2330</td><td class="lf-sign"> </td><td>            Decision::AssignCombatDamage {</td></tr>
+<tr class="lf-ctx lf-code-row" data-old-line="2320" data-line="2331"><td class="lf-ln lf-ln-old">2320</td><td class="lf-ln lf-ln-new">2331</td><td class="lf-sign"> </td><td>                player,</td></tr>
+</tbody></table></div></div>
+
+<div class="lf-codeblock" data-path="managym/src/scene/execution.rs"><div class="lf-codeblock-header"><span class="lf-codeblock-path">managym/src/scene/execution.rs:24-31</span><button type="button" class="lf-btn-quiet" data-notes-toggle>Hide line notes</button></div><div class="lf-codeblock-scroll"><table class="lf-code-table"><tbody>
+<tr class="lf-hunk"><td colspan="4">@@ -24,15 +24,8 @@ fn uses_target(effects: &amp;[Effect]) -&gt; bool {</td></tr>
+<tr class="lf-ctx lf-code-row" data-old-line="24" data-line="24"><td class="lf-ln lf-ln-old">24</td><td class="lf-ln lf-ln-new">24</td><td class="lf-sign"> </td><td>impl Projection&lt;&#39;_&gt; {</td></tr>
+<tr class="lf-ctx lf-code-row" data-old-line="25" data-line="25"><td class="lf-ln lf-ln-old">25</td><td class="lf-ln lf-ln-new">25</td><td class="lf-sign"> </td><td>    /// A cast or replacement can own the prompt while the ability resolves.</td></tr>
+<tr class="lf-ctx lf-code-row" data-old-line="26" data-line="26"><td class="lf-ln lf-ln-old">26</td><td class="lf-ln lf-ln-new">26</td><td class="lf-sign"> </td><td>    pub(super) fn link_resolving_ability(&amp;mut self, holder: usize) {</td></tr>
+<tr class="lf-del lf-code-row" data-old-line="27"><td class="lf-ln lf-ln-old">27</td><td class="lf-ln lf-ln-new"></td><td class="lf-sign">-</td><td>        for part in self.game.resolution_continuation() {</td></tr>
+<tr class="lf-del lf-code-row" data-old-line="28"><td class="lf-ln lf-ln-old">28</td><td class="lf-ln lf-ln-new"></td><td class="lf-sign">-</td><td>            let ResolutionRef::Frame(EffectFrame {</td></tr>
+<tr class="lf-del lf-code-row" data-old-line="29"><td class="lf-ln lf-ln-old">29</td><td class="lf-ln lf-ln-new"></td><td class="lf-sign">-</td><td>                completion: FrameCompletion::Ability(id),</td></tr>
+<tr class="lf-del lf-code-row" data-old-line="30"><td class="lf-ln lf-ln-old">30</td><td class="lf-ln lf-ln-new"></td><td class="lf-sign">-</td><td>                ..</td></tr>
+<tr class="lf-del lf-code-row" data-old-line="31"><td class="lf-ln lf-ln-old">31</td><td class="lf-ln lf-ln-new"></td><td class="lf-sign">-</td><td>            }) = part</td></tr>
+<tr class="lf-add lf-code-row" data-line="27"><td class="lf-ln lf-ln-old"></td><td class="lf-ln lf-ln-new">27</td><td class="lf-sign">+</td><td>        for id in self.game.resolving_abilities() {</td></tr>
+<tr class="lf-line-note" data-notes><td colspan="4">Scene keeps linking every resolving prompt to its ability row through the same iterator.</td></tr>
+<tr class="lf-add lf-code-row" data-line="28"><td class="lf-ln lf-ln-old"></td><td class="lf-ln lf-ln-new">28</td><td class="lf-sign">+</td><td>            if let Some(&amp;ability) = self.targets.get(&amp;Target::StackAbility(id)) {</td></tr>
+<tr class="lf-ctx lf-code-row" data-old-line="36" data-line="29"><td class="lf-ln lf-ln-old">36</td><td class="lf-ln lf-ln-new">29</td><td class="lf-sign"> </td><td>                self.edge(holder, ability, answer(AnswerLabel::Ability));</td></tr>
+<tr class="lf-ctx lf-code-row" data-old-line="37" data-line="30"><td class="lf-ln lf-ln-old">37</td><td class="lf-ln lf-ln-new">30</td><td class="lf-sign"> </td><td>            }</td></tr>
+<tr class="lf-ctx lf-code-row" data-old-line="38" data-line="31"><td class="lf-ln lf-ln-old">38</td><td class="lf-ln lf-ln-new">31</td><td class="lf-sign"> </td><td>        }</td></tr>
+</tbody></table></div></div>
+
+<p>For departed-source LKI, <code>snapshot_departing_permanent</code> retains copiable values from the exact appearance before any member of a simultaneous batch commits, while non-departing trigger snapshots keep <code>copiable: None</code>. <code>object_mana_value</code> checks live state first and then falls through battlefield LKI, spell LKI, entering object, and retained printing:</p>
+
+<div class="lf-codeblock" data-path="managym/src/flow/identity.rs"><div class="lf-codeblock-header"><span class="lf-codeblock-path">managym/src/flow/identity.rs:186-216</span><button type="button" class="lf-btn-quiet" data-notes-toggle>Hide line notes</button></div><div class="lf-codeblock-scroll"><table class="lf-code-table"><tbody>
+<tr class="lf-hunk"><td colspan="4">@@ -184,16 +184,31 @@ impl Game {</td></tr>
+<tr class="lf-ctx lf-code-row" data-old-line="186" data-line="186"><td class="lf-ln lf-ln-old">186</td><td class="lf-ln lf-ln-new">186</td><td class="lf-sign"> </td><td></td></tr>
+<tr class="lf-del lf-code-row" data-old-line="187"><td class="lf-ln lf-ln-old">187</td><td class="lf-ln lf-ln-new"></td><td class="lf-sign">-</td><td>    /// Snapshot the current battlefield object for triggers and LKI.</td></tr>
+<tr class="lf-add lf-code-row" data-line="187"><td class="lf-ln lf-ln-old"></td><td class="lf-ln lf-ln-new">187</td><td class="lf-sign">+</td><td>    /// Snapshot the battlefield facts needed to collect triggers.</td></tr>
+<tr class="lf-ctx lf-code-row" data-old-line="188" data-line="188"><td class="lf-ln lf-ln-old">188</td><td class="lf-ln lf-ln-new">188</td><td class="lf-sign"> </td><td>    pub(crate) fn snapshot_current_permanent(&amp;self, object: ObjectId) -&gt; Option&lt;ObjectLki&gt; {</td></tr>
+<tr class="lf-add lf-code-row" data-line="189"><td class="lf-ln lf-ln-old"></td><td class="lf-ln lf-ln-new">189</td><td class="lf-sign">+</td><td>        self.snapshot_permanent(object, false)</td></tr>
+<tr class="lf-add lf-code-row" data-line="190"><td class="lf-ln lf-ln-old"></td><td class="lf-ln lf-ln-new">190</td><td class="lf-sign">+</td><td>    }</td></tr>
+<tr class="lf-add lf-code-row" data-line="191"><td class="lf-ln lf-ln-old"></td><td class="lf-ln lf-ln-new">191</td><td class="lf-sign">+</td><td></td></tr>
+<tr class="lf-add lf-code-row" data-line="192"><td class="lf-ln lf-ln-old"></td><td class="lf-ln lf-ln-new">192</td><td class="lf-sign">+</td><td>    /// Capture copiable values alongside battlefield facts before any move in</td></tr>
+<tr class="lf-add lf-code-row" data-line="193"><td class="lf-ln lf-ln-old"></td><td class="lf-ln lf-ln-new">193</td><td class="lf-sign">+</td><td>    /// the batch can end a copy effect (CR 603.10a, 608.2h).</td></tr>
+<tr class="lf-add lf-code-row" data-line="194"><td class="lf-ln lf-ln-old"></td><td class="lf-ln lf-ln-new">194</td><td class="lf-sign">+</td><td>    pub(super) fn snapshot_departing_permanent(&amp;self, object: ObjectId) -&gt; Option&lt;ObjectLki&gt; {</td></tr>
+<tr class="lf-line-note" data-notes><td colspan="4">Used by event batches (proposed_event.rs) and quiet moves (state_edit.rs); reuses the already-computed copiable_object instead of recomputing it in retire_permanent.</td></tr>
+<tr class="lf-add lf-code-row" data-line="195"><td class="lf-ln lf-ln-old"></td><td class="lf-ln lf-ln-new">195</td><td class="lf-sign">+</td><td>        self.snapshot_permanent(object, true)</td></tr>
+<tr class="lf-add lf-code-row" data-line="196"><td class="lf-ln lf-ln-old"></td><td class="lf-ln lf-ln-new">196</td><td class="lf-sign">+</td><td>    }</td></tr>
+<tr class="lf-add lf-code-row" data-line="197"><td class="lf-ln lf-ln-old"></td><td class="lf-ln lf-ln-new">197</td><td class="lf-sign">+</td><td></td></tr>
+<tr class="lf-add lf-code-row" data-line="198"><td class="lf-ln lf-ln-old"></td><td class="lf-ln lf-ln-new">198</td><td class="lf-sign">+</td><td>    fn snapshot_permanent(&amp;self, object: ObjectId, departing: bool) -&gt; Option&lt;ObjectLki&gt; {</td></tr>
+<tr class="lf-ctx lf-code-row" data-old-line="189" data-line="199"><td class="lf-ln lf-ln-old">189</td><td class="lf-ln lf-ln-new">199</td><td class="lf-sign"> </td><td>        let permanent_id = self.lookup_current_permanent(object).ok()?;</td></tr>
+<tr class="lf-ctx lf-code-row" data-old-line="190" data-line="200"><td class="lf-ln lf-ln-old">190</td><td class="lf-ln lf-ln-new">200</td><td class="lf-sign"> </td><td>        let permanent = self.state.permanents[permanent_id].as_ref()?;</td></tr>
+<tr class="lf-ctx lf-code-row" data-old-line="191" data-line="201"><td class="lf-ln lf-ln-old">191</td><td class="lf-ln lf-ln-new">201</td><td class="lf-sign"> </td><td>        let definition = self.copiable_object(object);</td></tr>
+<tr class="lf-add lf-code-row" data-line="202"><td class="lf-ln lf-ln-old"></td><td class="lf-ln lf-ln-new">202</td><td class="lf-sign">+</td><td>        let copiable = if departing {</td></tr>
+<tr class="lf-add lf-code-row" data-line="203"><td class="lf-ln lf-ln-old"></td><td class="lf-ln lf-ln-new">203</td><td class="lf-sign">+</td><td>            default_content_pack().retain_copiable_values(&amp;definition)</td></tr>
+<tr class="lf-add lf-code-row" data-line="204"><td class="lf-ln lf-ln-old"></td><td class="lf-ln lf-ln-new">204</td><td class="lf-sign">+</td><td>        } else {</td></tr>
+<tr class="lf-add lf-code-row" data-line="205"><td class="lf-ln lf-ln-old"></td><td class="lf-ln lf-ln-new">205</td><td class="lf-sign">+</td><td>            None</td></tr>
+<tr class="lf-add lf-code-row" data-line="206"><td class="lf-ln lf-ln-old"></td><td class="lf-ln lf-ln-new">206</td><td class="lf-sign">+</td><td>        };</td></tr>
+<tr class="lf-ctx lf-code-row" data-old-line="192" data-line="207"><td class="lf-ln lf-ln-old">192</td><td class="lf-ln lf-ln-new">207</td><td class="lf-sign"> </td><td>        // LKI records whether activations exist. Their prices and mana outputs</td></tr>
+<tr class="lf-ctx lf-code-row" data-old-line="193" data-line="208"><td class="lf-ln lf-ln-old">193</td><td class="lf-ln lf-ln-new">208</td><td class="lf-sign"> </td><td>        // are only needed when using the abilities.</td></tr>
+<tr class="lf-ctx lf-code-row" data-old-line="194" data-line="209"><td class="lf-ln lf-ln-old">194</td><td class="lf-ln lf-ln-new">209</td><td class="lf-sign"> </td><td>        let characteristics = self.layer_view(permanent_id);</td></tr>
+<tr class="lf-ctx lf-code-row" data-old-line="195" data-line="210"><td class="lf-ln lf-ln-old">195</td><td class="lf-ln lf-ln-new">210</td><td class="lf-sign"> </td><td>        Some(ObjectLki {</td></tr>
+<tr class="lf-del lf-code-row" data-old-line="196"><td class="lf-ln lf-ln-old">196</td><td class="lf-ln lf-ln-new"></td><td class="lf-sign">-</td><td>            copiable: None,</td></tr>
+<tr class="lf-add lf-code-row" data-line="211"><td class="lf-ln lf-ln-old"></td><td class="lf-ln lf-ln-new">211</td><td class="lf-sign">+</td><td>            copiable,</td></tr>
+<tr class="lf-ctx lf-code-row" data-old-line="197" data-line="212"><td class="lf-ln lf-ln-old">197</td><td class="lf-ln lf-ln-new">212</td><td class="lf-sign"> </td><td>            transforms: permanent.transforms,</td></tr>
+<tr class="lf-ctx lf-code-row" data-old-line="198" data-line="213"><td class="lf-ln lf-ln-old">198</td><td class="lf-ln lf-ln-new">213</td><td class="lf-sign"> </td><td>            inherited_from: self.inherited_definition_id(permanent_id),</td></tr>
+<tr class="lf-ctx lf-code-row" data-old-line="199" data-line="214"><td class="lf-ln lf-ln-old">199</td><td class="lf-ln lf-ln-new">214</td><td class="lf-sign"> </td><td>            granted_abilities: characteristics.granted_triggers(&amp;definition).into(),</td></tr>
+</tbody></table></div></div>
+
+<div class="lf-codeblock" data-path="managym/src/flow/resolution.rs"><div class="lf-codeblock-header"><span class="lf-codeblock-path">managym/src/flow/resolution.rs:5169-5198</span><button type="button" class="lf-btn-quiet" data-notes-toggle>Hide line notes</button></div><div class="lf-codeblock-scroll"><table class="lf-code-table"><tbody>
+<tr class="lf-hunk"><td colspan="4">@@ -5171,7 +5167,7 @@ impl Game {</td></tr>
+<tr class="lf-ctx lf-code-row" data-old-line="5171" data-line="5167"><td class="lf-ln lf-ln-old">5171</td><td class="lf-ln lf-ln-new">5167</td><td class="lf-sign"> </td><td>    /// The object&#39;s mana value: a transformed permanent&#39;s front face</td></tr>
+<tr class="lf-ctx lf-code-row" data-old-line="5172" data-line="5168"><td class="lf-ln lf-ln-old">5172</td><td class="lf-ln lf-ln-new">5168</td><td class="lf-sign"> </td><td>    /// (CR 712.8e), a melded permanent&#39;s two cards together (CR 712.8g), 0</td></tr>
+<tr class="lf-ctx lf-code-row" data-old-line="5173" data-line="5169"><td class="lf-ln lf-ln-old">5173</td><td class="lf-ln lf-ln-new">5169</td><td class="lf-sign"> </td><td>    /// face down (CR 708.2), and a spell on the stack counts its announced X</td></tr>
+<tr class="lf-del lf-code-row" data-old-line="5174"><td class="lf-ln lf-ln-old">5174</td><td class="lf-ln lf-ln-new"></td><td class="lf-sign">-</td><td>    /// (CR 202.3e).</td></tr>
+<tr class="lf-add lf-code-row" data-line="5170"><td class="lf-ln lf-ln-old"></td><td class="lf-ln lf-ln-new">5170</td><td class="lf-sign">+</td><td>    /// (CR 202.3e). A departed appearance keeps its own mana value (CR 608.2h).</td></tr>
+<tr class="lf-ctx lf-code-row" data-old-line="5175" data-line="5171"><td class="lf-ln lf-ln-old">5175</td><td class="lf-ln lf-ln-new">5171</td><td class="lf-sign"> </td><td>    pub(crate) fn object_mana_value(&amp;self, object: ObjectId) -&gt; u8 {</td></tr>
+<tr class="lf-ctx lf-code-row" data-old-line="5176" data-line="5172"><td class="lf-ln lf-ln-old">5176</td><td class="lf-ln lf-ln-new">5172</td><td class="lf-sign"> </td><td>        if let Some(second) = self.state.zones.melded_card(object) {</td></tr>
+<tr class="lf-ctx lf-code-row" data-old-line="5177" data-line="5173"><td class="lf-ln lf-ln-old">5177</td><td class="lf-ln lf-ln-new">5173</td><td class="lf-sign"> </td><td>            let first = self.state.card_of(object).expect(&quot;melded primary card&quot;);</td></tr>
+<tr class="lf-hunk"><td colspan="4">@@ -5181,7 +5177,22 @@ impl Game {</td></tr>
+<tr class="lf-ctx lf-code-row" data-old-line="5181" data-line="5177"><td class="lf-ln lf-ln-old">5181</td><td class="lf-ln lf-ln-new">5177</td><td class="lf-sign"> </td><td>        // faces, so its cost is the copied mana cost. Reading it in place</td></tr>
+<tr class="lf-ctx lf-code-row" data-old-line="5182" data-line="5178"><td class="lf-ln lf-ln-old">5182</td><td class="lf-ln lf-ln-new">5178</td><td class="lf-sign"> </td><td>        // avoids materializing the copiable object on this hot path.</td></tr>
+<tr class="lf-ctx lf-code-row" data-old-line="5183" data-line="5179"><td class="lf-ln lf-ln-old">5183</td><td class="lf-ln lf-ln-new">5179</td><td class="lf-sign"> </td><td>        let Ok(appearance) = self.state.object(object) else {</td></tr>
+<tr class="lf-del lf-code-row" data-old-line="5184"><td class="lf-ln lf-ln-old">5184</td><td class="lf-ln lf-ln-new"></td><td class="lf-sign">-</td><td>            return self.state.entry_object(object).mana_value_with_x(0);</td></tr>
+<tr class="lf-add lf-code-row" data-line="5180"><td class="lf-ln lf-ln-old"></td><td class="lf-ln lf-ln-new">5180</td><td class="lf-sign">+</td><td>            // Quiet removal can leave a departed token as its slot&#39;s latest generation.</td></tr>
+<tr class="lf-line-note" data-notes><td colspan="4">Live path is unchanged; departed appearances check battlefield LKI before entrant fallback so quietly removed tokens keep their last known mana value.</td></tr>
+<tr class="lf-add lf-code-row" data-line="5181"><td class="lf-ln lf-ln-old"></td><td class="lf-ln lf-ln-new">5181</td><td class="lf-sign">+</td><td>            if let Some(lki) = self.object_lki(object) {</td></tr>
+<tr class="lf-add lf-code-row" data-line="5182"><td class="lf-ln lf-ln-old"></td><td class="lf-ln lf-ln-new">5182</td><td class="lf-sign">+</td><td>                return lki.battlefield.mana_value;</td></tr>
+<tr class="lf-add lf-code-row" data-line="5183"><td class="lf-ln lf-ln-old"></td><td class="lf-ln lf-ln-new">5183</td><td class="lf-sign">+</td><td>            }</td></tr>
+<tr class="lf-add lf-code-row" data-line="5184"><td class="lf-ln lf-ln-old"></td><td class="lf-ln lf-ln-new">5184</td><td class="lf-sign">+</td><td>            if let Some(spell) = self.state.spell_lki.get(&amp;object) {</td></tr>
+<tr class="lf-add lf-code-row" data-line="5185"><td class="lf-ln lf-ln-old"></td><td class="lf-ln lf-ln-new">5185</td><td class="lf-sign">+</td><td>                return spell.mana_value;</td></tr>
+<tr class="lf-add lf-code-row" data-line="5186"><td class="lf-ln lf-ln-old"></td><td class="lf-ln lf-ln-new">5186</td><td class="lf-sign">+</td><td>            }</td></tr>
+<tr class="lf-add lf-code-row" data-line="5187"><td class="lf-ln lf-ln-old"></td><td class="lf-ln lf-ln-new">5187</td><td class="lf-sign">+</td><td>            if self.state.zones.is_latest(object) {</td></tr>
+<tr class="lf-add lf-code-row" data-line="5188"><td class="lf-ln lf-ln-old"></td><td class="lf-ln lf-ln-new">5188</td><td class="lf-sign">+</td><td>                return self.state.entry_object(object).mana_value_with_x(0);</td></tr>
+<tr class="lf-add lf-code-row" data-line="5189"><td class="lf-ln lf-ln-old"></td><td class="lf-ln lf-ln-new">5189</td><td class="lf-sign">+</td><td>            }</td></tr>
+<tr class="lf-add lf-code-row" data-line="5190"><td class="lf-ln lf-ln-old"></td><td class="lf-ln lf-ln-new">5190</td><td class="lf-sign">+</td><td>            return self</td></tr>
+<tr class="lf-add lf-code-row" data-line="5191"><td class="lf-ln lf-ln-old"></td><td class="lf-ln lf-ln-new">5191</td><td class="lf-sign">+</td><td>                .state</td></tr>
+<tr class="lf-add lf-code-row" data-line="5192"><td class="lf-ln lf-ln-old"></td><td class="lf-ln lf-ln-new">5192</td><td class="lf-sign">+</td><td>                .objects</td></tr>
+<tr class="lf-add lf-code-row" data-line="5193"><td class="lf-ln lf-ln-old"></td><td class="lf-ln lf-ln-new">5193</td><td class="lf-sign">+</td><td>                .retained_base(object)</td></tr>
+<tr class="lf-add lf-code-row" data-line="5194"><td class="lf-ln lf-ln-old"></td><td class="lf-ln lf-ln-new">5194</td><td class="lf-sign">+</td><td>                .and_then(|(_, printed)| printed.mana_cost.as_ref())</td></tr>
+<tr class="lf-add lf-code-row" data-line="5195"><td class="lf-ln lf-ln-old"></td><td class="lf-ln lf-ln-new">5195</td><td class="lf-sign">+</td><td>                .map_or(0, |cost| cost.mana_value);</td></tr>
+<tr class="lf-ctx lf-code-row" data-old-line="5185" data-line="5196"><td class="lf-ln lf-ln-old">5185</td><td class="lf-ln lf-ln-new">5196</td><td class="lf-sign"> </td><td>        };</td></tr>
+<tr class="lf-ctx lf-code-row" data-old-line="5186" data-line="5197"><td class="lf-ln lf-ln-old">5186</td><td class="lf-ln lf-ln-new">5197</td><td class="lf-sign"> </td><td>        let cost = match self.state.effects.copy_on(object) {</td></tr>
+<tr class="lf-ctx lf-code-row" data-old-line="5187" data-line="5198"><td class="lf-ln lf-ln-old">5187</td><td class="lf-ln lf-ln-new">5198</td><td class="lf-sign"> </td><td>            Some((values, _)) =&gt; values.definition.printed.mana_cost.as_ref(),</td></tr>
+</tbody></table></div></div>
+
+<h3>Projection &amp; LKI contract summary</h3>
 <table>
-  <thead>
-    <tr><th>Ledger line</th><th>Seed / stream / action</th><th>Resolving spell (cast from)</th><th>Offered exiled spell</th><th>Witness</th></tr>
-  </thead>
-  <tbody>
-    <tr><td>1349</td><td>32857 / 20 / 129</td><td><em>Solstice Revelations</em> (Flashback from Graveyard)</td><td><em>It&rsquo;ll Quench Ya!</em></td><td><code>tla::solstice_revelations_flashback_free_cast_can_target_the_resolving_spell</code></td></tr>
-    <tr><td>2273</td><td>33434 / 85 / 211</td><td><em>Solstice Revelations</em> (Exile, Declare Blockers)</td><td><em>It&rsquo;ll Quench Ya!</em></td><td><code>tla::solstice_revelations_from_exile_stays_targetable_until_the_free_cast_commits</code></td></tr>
-  </tbody>
+  <tr><th>Situation</th><th>Raw <code>Observation</code> / v11</th><th>Scene</th><th>Rules / LKI</th></tr>
+  <tr><td>Live visible source</td><td>Source observed ID (<code>object_id</code> / face-down alias)</td><td>Source edge + <code>Ability</code> edge</td><td>Live appearance</td></tr>
+  <tr><td>Departed or hidden source (on-stack ability)</td><td>Innermost resolving <code>FrameCompletion::Ability</code> stack ID</td><td><code>Ability</code> edge to stack entry</td><td><code>ObjectLki</code> / <code>SpellLki</code> / retained base</td></tr>
+  <tr><td>Unplaced token entrant</td><td>Empty focus <code>[]</code> (no unmatched v11 row)</td><td>Distinct <code>zone == 0</code> entrant card node</td><td><code>entry_object(object)</code></td></tr>
+  <tr><td>Departed graveyard target</td><td>Omitted from <code>stack_objects[].targets</code>; v11 relation keeps clause with <code>reference = 0</code></td><td>Clause bound to anonymous node</td><td>Exact <code>Target::GraveyardCard(old)</code> retained; fizzles (CR 608.2b)</td></tr>
 </table>
 
-<h2>3. Engine performance impact (<code>Engine Budget</code>)</h2>
+<h2>Engine performance impact (<code>Engine Budget</code>)</h2>
 
-<p><code>Engine Budget</code> is the CI release benchmark gate comparing <code>bench_search</code>
-(three deterministic search seeds) and <code>bench_steps</code> (512 games / 115,897 steps) against
-reference commit <code>142f2748d</code> rebuilt on the same runner (10% tolerance, zero digest
-drift). PR #801
-(<a href="https://github.com/loopflowstudio/manabot/actions/runs/47570196973/job/145831081862">CI run 47570196973, job 145831081862</a>)
-<strong>passed</strong> with every search and step digest unchanged. Comparing its ratios against
-<code>main</code>&rsquo;s own <code>Engine Budget</code> run at merge base <code>7ecaa35f17</code>
-(<a href="https://github.com/loopflowstudio/manabot/actions/runs/47564300009">CI run 47564300009</a>)
-separates baseline drift already on <code>main</code> from this PR:</p>
+<p>CI job <a href="https://github.com/loopflowstudio/manabot/actions/runs/47572018298/job/145836950564">Engine Budget</a>
+passed on <code>ff3906f2a4</code> against reference <code>142f2748d</code> (GitHub-hosted <code>ubuntu-24.04</code>, Intel Xeon 6975P-C 4 vCPU, release, 10% tolerance) with <strong>all six benchmark digests identical</strong> (zero trajectory shift). Comparing against <code>main</code> (<code>7ecaa35f17</code>, PR #787 run <a href="https://github.com/loopflowstudio/manabot/actions/runs/47562718222">47562718222</a>, pre-existing gap tracked in <strong>MTG-776</strong>, <code>engine</code> wave) shows MTG-631 adds no measurable regression; <code>steps throughput</code> is slightly ahead of <code>main</code> and <code>search</code> sits within ~1% shared-runner variance of both <code>main</code> and pass 1&rsquo;s identical engine bytes:</p>
 
 <table>
-  <thead>
-    <tr>
-      <th>Metric</th>
-      <th>PR #801 ref (<code>142f2748d</code>)</th>
-      <th>PR #801 candidate (<code>e733102407</code>)</th>
-      <th>PR #801 vs ref</th>
-      <th><code>main</code> (<code>7ecaa35f17</code>) vs ref</th>
-      <th>PR #801 vs <code>main</code></th>
-    </tr>
-  </thead>
-  <tbody>
-    <tr><td><code>bench_steps</code> throughput</td><td>24,102.1/s</td><td>23,105.1/s</td><td>&minus;4.14%</td><td>&minus;3.05%</td><td>&minus;1.09 pp</td></tr>
-    <tr><td><code>bench_search</code> total</td><td>89.499 s</td><td>94.320 s</td><td>+5.39%</td><td>+4.99%</td><td>+0.40 pp</td></tr>
-    <tr><td><code>bench_search</code> worst reply</td><td>2.130 s</td><td>2.210 s</td><td>+3.76%</td><td>+3.74%</td><td>+0.02 pp</td></tr>
-    <tr><td>Search seed 1 (total / worst)</td><td>39.023 s / 2.130 s</td><td>41.073 s / 2.210 s</td><td>+5.25% / +3.79%</td><td>&mdash;</td><td>Digest <code data-no-check>16887867001761502607</code> unchanged</td></tr>
-    <tr><td>Search seed 2 (total / worst)</td><td>23.354 s / 1.277 s</td><td>24.575 s / 1.320 s</td><td>+5.23% / +3.35%</td><td>&mdash;</td><td>Digest <code data-no-check>4762082723140902459</code> unchanged</td></tr>
-    <tr><td>Search seed 3 (total / worst)</td><td>27.122 s / 1.471 s</td><td>28.672 s / 1.573 s</td><td>+5.71% / +6.89%</td><td>&mdash;</td><td>Digest <code data-no-check>5016026495055840944</code> unchanged</td></tr>
-    <tr><td><code>bench_steps</code> games / steps / digest</td><td>512 / 115,897</td><td>512 / 115,897</td><td>Identical</td><td>Identical</td><td>Digest <code data-no-check>3012881727928954212</code> unchanged</td></tr>
-  </tbody>
+  <tr><th>Metric</th><th>Ref <code>142f2748d</code> (this run)</th><th>PR #799 (<code>ff3906f2a4</code>)</th><th>Delta vs ref</th><th><code>main</code> PR #787 delta vs ref</th><th>Result</th></tr>
+  <tr><td><code>steps throughput</code> (512 games, 115,897 steps)</td><td>29,981.0 / s</td><td>28,982.3 / s</td><td>&minus;3.3%</td><td>&minus;3.9%</td><td>PASS</td></tr>
+  <tr><td><code>search total</code> (seeds 1&ndash;3)</td><td>71.869 s</td><td>74.991 s</td><td>+4.3%</td><td>+2.9%</td><td>PASS</td></tr>
+  <tr><td><code>search worst reply</code></td><td>1.706 s</td><td>1.757 s</td><td>+3.0%</td><td>+2.2%</td><td>PASS</td></tr>
+  <tr><td><code>bench_steps</code> digest</td><td><code data-no-check>3012881727928954212</code></td><td><code data-no-check>3012881727928954212</code></td><td>unchanged</td><td>unchanged</td><td>PASS</td></tr>
+  <tr><td><code>bench_search</code> seeds 1 / 2 / 3 digests</td><td colspan="2">All 3 identical (<code data-no-check>16887867001761502607</code>, <code data-no-check>4762082723140902459</code>, <code data-no-check>5016026495055840944</code>)</td><td>unchanged</td><td>unchanged</td><td>PASS</td></tr>
 </table>
 
-<p><strong>Diagnosis:</strong> Zero trajectory shifts (all four digests and step counts match
-<code>142f2748d</code>). Every search seed shifts uniformly (+5.23%&ndash;+5.71%) because the
-3%&ndash;5% delta vs <code>142f2748d</code> was already on <code>main</code> at
-<code>7ecaa35f17</code> (29 intervening commits, including HOB 3 and 44 FIN cards, tracked in
-<strong>MTG-776</strong>). Relative to <code>main</code>, PR #801 sits inside runner noise
-(+0.02 pp worst reply, +0.40 pp search total, &minus;1.09 pp steps throughput). On the hot path,
-<code>EffectFrame::slots</code> and <code>legal_slots</code> iterate in place with no allocation,
-<code>resolve_affected</code> and <code>Effect::DealDamage</code> each <em>removed</em> an
-intermediate <code>Vec</code> allocation, <code>x: i32</code> passes by value, and
-<code>EffectFrame::at_announcement</code> runs lazily only when a clause carries
-<code>max_mana_value</code> or <code>division</code>.</p>
+<p><strong>Hot-path &amp; allocation check:</strong>
+<code>VisibleObjects</code> holds five lazy stack <code>OnceCell</code>s (zero heap allocation unless a hidden zone is inspected); <code>resolving_abilities()</code> runs only when <code>focus_id</code> misses; <code>snapshot_departing_permanent</code> reuses the <code>copiable_object</code> already materialized for battlefield facts (removing a second call in <code>retire_permanent</code>); non-departing trigger snapshots still skip <code>retain_copiable_values</code>; and <code>object_mana_value</code> leaves its live-object path untouched.</p>
 
-<h2>4. Trade-offs &amp; security</h2>
+<h2>Trade-offs &amp; security</h2>
 
 <ul>
-  <li><strong>Kept two divided-amount representations to preserve catalog identity (settled default):</strong>
-  Re-authoring <em>Biogenic Upgrade</em> onto <code>TargetRequirement.division</code> /
-  <code>TargetDivision</code> shrank its definition token row from 43 to 41 and moved
-  <code>content_digest</code> (<code data-no-check>bd2b23f54d4c...</code> &rarr;
-  <code data-no-check>690e772c3da2...</code>) even though the pinned TLA pilot and
-  <code>public_api.py check</code> passed. <code>rna.rs</code> and the spell-level share path were
-  restored so this audit ships with zero vocabulary or digest drift; retirement stays in existing Task
-  <strong>MTG-743</strong>.</li>
-  <li><strong>Preserved <code>host_legal</code> in <code>require_target_relations</code> (settled default):</strong>
-  Matches Wizards rulings for <em>Fiery Annihilation</em> (<code>AttachedToEarlier</code>) and
-  <em>Witness the Future</em> (<code>OwnedByEarlier</code>): hexproof on the host invalidates the
-  dependent target so the spell fizzles (CR 608.2b).</li>
-  <li><strong>Kept <code>split_last()</code> in <code>TargetCreaturesDealPowerDamageToLastTarget</code> and <code>frame.context</code> in <code>CounterUnlessPays</code> (settled defaults):</strong>
-  Retained illegal slots keep the last slot the victim, and the catalog audit in
-  <code>definitions.rs</code> enforces both invariants statically (two clauses with one mandatory
-  victim even after kicker/X; no targeted trigger on <code>CounterUnlessPays</code>, and one mandatory
-  stack target on spells/activations).</li>
-  <li><strong>Cut unreached engine abstractions (settled default):</strong> Concept review dropped the
-  proposed <code>EffectFrame.declined_targets</code> flag and multi-clause backtracking lookahead
-  (<code>can_complete_mandatory_clauses</code>). The catalog audit pins the exact one-clause lookahead
-  boundary so the first authored card crossing it fails tests and brings the search with it.</li>
-  <li><strong>Preserved frozen evidence and excluded Academy narration:</strong>
-  <code>experiments/data/mtg213/gpu-v10-20261105/</code>, <code>tests/public_api.json</code>,
-  <code>managym/perf/baseline.json</code>, and Academy narration
-  (<code>presentation_lines.rs</code> / <code>academy/ui</code>, owned by <strong>MTG-444</strong>)
-  are untouched.</li>
-  <li><strong>Security:</strong> Offline deterministic rules engine changes with no auth, secrets,
-  network I/O, or untrusted input boundary. <code>lf security-review</code> is not needed.</li>
+  <li><strong>Settled default &mdash; fallback-only resolving-ability focus:</strong> Keeping live-source focus IDs unchanged preserves <code>managym/AGENTS.md</code>&rsquo;s resolution-payment contract, existing heuristic lookups, and 13 of 14 frozen semantic conformance traces. The alternative (naming the resolving ability row on every resolving decision, matching Scene&rsquo;s <code>Ability</code> edge) is a policy-input break split out to <strong>MTG-789</strong> (<code>engine</code> wave).</li>
+  <li><strong>Settled default &mdash; empty focus for unplaced token entrants:</strong> v11 has no observation row for an unplaced token, so emitting its allocated <code>PublicId</code> produced <code>-1</code> in <code>action_focus</code>. Emitting <code>[]</code> keeps v11 valid while Scene continues to expose distinct <code>zone == 0</code> entrant nodes.</li>
+  <li><strong>Settled default &mdash; unchanged <code>ObjectLki</code>, hash v42, and <code>target_mana_value</code>:</strong> No public Python API (<code>managym/__init__.pyi</code>, <code>tests/public_api.json</code>), protocol schema, v11 width, or state hash contract version changed. <code>target_mana_value</code> stays untouched because departed targets are rejected before it runs.</li>
+  <li><strong>Settled default &mdash; new named semantic conformance receipt:</strong> <code>evidence-pending-ability-focus.json</code> sits beside the untouched historical <code>evidence-fin-1-core-prepared-phase-in.json</code> so frozen evidence keeps its bytes while <code>semantic_conformance_tests.rs</code> pins the single moved checkpoint.</li>
+  <li><strong>Security &amp; viewer privacy:</strong> In-process engine and observation projection only (no network, auth, secrets, or untrusted input; <code>lf security-review</code> not needed). Routing focus through <code>VisibleObjects::reference</code> closes a latent privacy leak where a source moved to a hidden zone (opponent&rsquo;s hand, library, face-down exile) could emit its <code>PublicId</code> in focus.</li>
 </ul>
 
-<h2>5. Outside findings</h2>
-
-<p>Concept-review Finding #1 (<code>Effect::Counter</code> mutating inside <code>filter_map</code>)
-was already resolved in compress (<code>f503948584</code>) and is no longer outside. The remaining
-items left outside PR #801 all either already have an owning Task or are unreached by any authored
-card, so no new Task is filed:</p>
+<h2>Outside findings</h2>
 
 <div class="lf-decision" data-decision-id="f1">
   <div class="lf-decision-head">
-    <span class="lf-decision-title">1. Retire spell-level division (Biogenic Upgrade share path)</span>
-    <span class="lf-decision-rec">Recommended: Drop</span>
+    <span class="lf-decision-title">1. Unify resolving-ability focus (questions.md 5) and raw action_focus IDs</span>
+    <span class="lf-decision-rec">Recommended: File Task</span>
   </div>
   <div class="lf-decision-body">
-  <p><strong>Already owned by <a href="https://linear.app/loopflow/issue/MTG-743/divide-spells-through-one-vocabulary-retire">MTG-743</a></strong>
-  (<code>engine</code> wave, unstarted: <em>Divide spells through one vocabulary: retire
-  PrintedCharacteristics.division and target_shares</em>). Do not file a duplicate Task. Empirical
-  note from MTG-601 for when MTG-743 runs: moving <em>Biogenic Upgrade</em> alone changed its token
-  row (43 &rarr; 41) and <code>content_digest</code>
-  (<code data-no-check>bd2b23f54d4c4712db37860247ada4679e9f514704e1637347b3ee08f6236d85</code> &rarr;
-  <code data-no-check>690e772c3da23ca8a5e770866d5bff1460175727a8045297d658040b22f57ab0</code>) while
-  pinned-pilot and public-API checks still passed, so MTG-743 must explicitly gate on catalog tokens,
-  <code>content_digest</code>, and <code>Engine Budget</code>.</p>
+  <p><strong>Filed as MTG-789 (<code>engine</code> wave, unstarted).</strong> Two cleanups share the same policy-input and observation-digest boundary: (a) deciding whether v11 should list the resolving ability row beside the source on every mid-resolution decision (matching Scene&rsquo;s <code>Ability</code> edge), and (b) routing <code>ChooseTrigger</code> and <code>OrderReplacement</code> options in <code>Observation::action_focus</code> through <code>VisibleObjects::focus_id</code> (object ID) instead of <code>VisibleObjects::reference(source).object</code> (permanent ID; both already index the same v11 row).</p>
 </div>
-  <div data-choice="f1" data-label="1. Retire spell-level division (Biogenic Upgrade share path)">
+  <div data-choice="f1" data-label="1. Unify resolving-ability focus (questions.md 5) and raw action_focus IDs">
     <button type="button" data-value="Fix here">Fix here</button>
     <button type="button" data-value="File Task">File Task</button>
     <button type="button" data-value="Drop">Drop</button>
@@ -1209,16 +1157,13 @@ card, so no new Task is filed:</p>
 
 <div class="lf-decision" data-decision-id="f2">
   <div class="lf-decision-head">
-    <span class="lf-decision-title">2. Stack or graveyard PlayerSelector::TargetOwner after departure</span>
+    <span class="lf-decision-title">2. Fallback names enclosing ability; a resolving spell gets none</span>
     <span class="lf-decision-rec">Recommended: Drop</span>
   </div>
   <div class="lf-decision-body">
-  <p>The sole authored user of <code>PlayerSelector::TargetOwner</code> is <em>Clash of Elements</em>
-  (<code>managym/cards/src/fra.rs</code>), which targets only a permanent and already reads
-  <code>with_permanent_or_lki</code>. No authored card targets a stack or graveyard object with
-  <code>TargetOwner</code>; leave untouched until a card reaches it.</p>
+  <p><code>VisibleObjects::source_focus</code> reads the innermost <code>FrameCompletion::Ability</code> row. No card reaches a resolving-spell decision with an invisible source; add a <code>FrameCompletion::Spell</code> arm only alongside a first directed witness.</p>
 </div>
-  <div data-choice="f2" data-label="2. Stack or graveyard PlayerSelector::TargetOwner after departure">
+  <div data-choice="f2" data-label="2. Fallback names enclosing ability; a resolving spell gets none">
     <button type="button" data-value="Fix here">Fix here</button>
     <button type="button" data-value="File Task">File Task</button>
     <button type="button" data-value="Drop">Drop</button>
@@ -1228,15 +1173,13 @@ card, so no new Task is filed:</p>
 
 <div class="lf-decision" data-decision-id="f3">
   <div class="lf-decision-head">
-    <span class="lf-decision-title">3. Academy target narration (&amp;ldquo;Since your last move&amp;rdquo;)</span>
+    <span class="lf-decision-title">3. Invisible entrant empties focus instead of falling back to the frame source</span>
     <span class="lf-decision-rec">Recommended: Drop</span>
   </div>
   <div class="lf-decision-body">
-  <p><strong>Already owned by MTG-444</strong> (<em>Academy says what a resolved ability targeted</em>).
-  <code>managym/src/flow/presentation_lines.rs</code> and <code>academy/ui</code> were kept untouched
-  per the MTG-601 brief.</p>
+  <p>In <code>managym/src/flow/decision.rs</code>, <code>question.object.map(entry_focus).unwrap_or_else(source_focus)</code> leaves an unplaced token entrant with empty focus even when a resolving ability created it. Before this change the encoder turned the unmatched ID into <code>-1</code>; falling back to the creating ability is new behavior and belongs with <strong>MTG-789</strong> if revisited (open as Q1 below).</p>
 </div>
-  <div data-choice="f3" data-label="3. Academy target narration (&amp;ldquo;Since your last move&amp;rdquo;)">
+  <div data-choice="f3" data-label="3. Invisible entrant empties focus instead of falling back to the frame source">
     <button type="button" data-value="Fix here">Fix here</button>
     <button type="button" data-value="File Task">File Task</button>
     <button type="button" data-value="Drop">Drop</button>
@@ -1246,23 +1189,51 @@ card, so no new Task is filed:</p>
 
 <div class="lf-decision" data-decision-id="f4">
   <div class="lf-decision-head">
-    <span class="lf-decision-title">4. Dedicated Ward effect to drop CounterUnlessPays context fallback</span>
+    <span class="lf-decision-title">4. Candidate focus stays unchecked</span>
     <span class="lf-decision-rec">Recommended: Drop</span>
   </div>
   <div class="lf-decision-body">
-  <p>Speculative concept-review note. Replacing Ward&rsquo;s <code>CounterUnlessPays</code> with a new
-  effect variant would break catalog token identity for no rules bug; the new
-  <code>definitions.rs</code> audit already enforces that no targeted trigger may use
-  <code>CounterUnlessPays</code> and every non-triggered use has one mandatory stack target.</p>
+  <p><code>object_focus</code>, <code>AssignCombatDamage</code>, and <code>PartitionPiles</code> call <code>observed_object_id</code> directly on candidates offered to the chooser (visible by construction and verified by both the Elemental sweep and 40,671 QA decisions).</p>
 </div>
-  <div data-choice="f4" data-label="4. Dedicated Ward effect to drop CounterUnlessPays context fallback">
+  <div data-choice="f4" data-label="4. Candidate focus stays unchecked">
     <button type="button" data-value="Fix here">Fix here</button>
     <button type="button" data-value="File Task">File Task</button>
     <button type="button" data-value="Drop">Drop</button>
   </div>
 </div>
+
+
+<div class="lf-decision" data-decision-id="f5">
+  <div class="lf-decision-head">
+    <span class="lf-decision-title">5. Chooser identity is derived twice across action-space publication</span>
+    <span class="lf-decision-rec">Recommended: Drop</span>
+  </div>
+  <div class="lf-decision-body">
+  <p><code>suspended_decision_action_space</code> builds its <code>VisibleObjects</code> view from <code>decision_controller(decision.player())</code> before publication while later readers use <code>space.player</code>. They agree by construction, verified by the player-control witness across both seats; threading the view through <code>action_space()</code> adds signature churn for no caller that needs it.</p>
+</div>
+  <div data-choice="f5" data-label="5. Chooser identity is derived twice across action-space publication">
+    <button type="button" data-value="Fix here">Fix here</button>
+    <button type="button" data-value="File Task">File Task</button>
+    <button type="button" data-value="Drop">Drop</button>
+  </div>
+</div>
+
+
+<h2>Open questions for human review</h2>
+
+<div data-choice="q1" data-label="1. Unplaced token entrant focus in raw Observation">
+  <p><strong>1.</strong> Unplaced token entrants now emit empty focus <code>[]</code> in raw <code>Observation</code> (and Pass 4 updated <code>lea.rs</code> and <code>test_scene_permanent_choices.py</code> to assert this while Scene keeps distinct <code>zone == 0</code> entrant nodes). Practical cost of changing: adding a v11 entrant row widens policy input and requires a checkpoint-breaking layout change, while falling back to the creating ability&rsquo;s stack row is new behavior that moves additional conformance receipts. Both alternatives fit inside <strong>MTG-789</strong> if wanted later.</p>
+  <button data-value="keep-empty">Keep empty focus [] for unplaced entrants (taken)</button>
+  <button data-value="revisit-in-789">Revisit entrant focus (ability fallback or v11 entrant row) inside MTG-789</button>
+</div>
+
+<div data-choice="q2" data-label="2. Follow-up scope in MTG-789">
+  <p><strong>2.</strong> Should <strong>MTG-789</strong> (<code>engine</code> wave) move v11 to always include the resolving ability&rsquo;s stack row alongside the source (matching Scene and removing the dual meaning of focus, at the cost of a pilot-break observation-digest update across frozen checkpoints), or keep fallback-only semantics and only unify <code>ChooseTrigger</code> / <code>OrderReplacement</code> raw focus IDs (smaller churn: raw option IDs move on those two choices while v11 encoded rows stay identical)?</p>
+  <button data-value="always-ability">Always include resolving ability row + unify raw IDs (pilot-break digest update)</button>
+  <button data-value="unify-only">Keep fallback-only + unify raw IDs only (minimal digest churn)</button>
+</div>
 </main>
-<script type="application/json" id="lf-page">{"work":{"kind":"task","issue":"MTG-601"},"directory":"/Users/jack/src/manabot.mtg-601-audit-selected-target","base":"7ecaa35f17803116d69549362cfd89f30cc8e8db","head":"e733102407","path":".lf/scratch/ship-review.html","build_id":"1bb983e4ba20ff96","protocol":{"revision":15,"min_revision":10}}</script>
+<script type="application/json" id="lf-page">{"work":{"kind":"task","issue":"MTG-631"},"directory":"/Users/jack/src/manabot.mtg-631-keep-pending-abilities","base":"7ecaa35f17803116d69549362cfd89f30cc8e8db","head":"ff3906f2a4","path":".lf/scratch/ship-review.html","build_id":"934dc7f2f40d8215","protocol":{"revision":15,"min_revision":10}}</script>
 <script>
 (function () {
   "use strict";

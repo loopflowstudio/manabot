@@ -1,38 +1,45 @@
-at: e7331024079b1396926cd88c4fed652bc11171ec
+at: ff3906f2a4c4bfdbc86ec998946e7a77ecdfad85
 first:
+  - path: docs/observation-and-model.md
+    why: What viewers see when a source or target leaves
   - path: docs/engine.md
-    why: Target slots, divided amounts, and resolution contracts
-  - path: managym/README.md
-    why: Architecture notes for target slots and divided clauses
-  - path: .lf/scratch/plan.md
-    why: Retained failure diagnosis and validation evidence
+    why: What each departed appearance retains
+  - path: managym/src/agent/continuation.rs
+    why: Check exact source visibility before choosing focus
   - path: managym/src/flow/decision.rs
-    why: Legal announced slots in their original clause order
-  - path: managym/src/flow/targeting.rs
-    why: Bind division totals and target bounds at announcement
-  - path: managym/src/flow/play.rs
-    why: Pass announced X when checking cast target availability
+    why: Give suspended choices the eventual chooser's view
+  - path: managym/src/agent/observation.rs
+    why: Project focus for each individual offer
+  - path: managym/src/scene/execution.rs
+    why: Link prompts to the same resolving abilities
+  - path: managym/src/flow/proposed_event.rs
+    why: Capture simultaneous departures before any member moves
+  - path: managym/src/flow/identity.rs
+    why: Retain copiable values with battlefield facts
   - path: managym/src/flow/resolution.rs
-    why: Read slot legality, presence, and amounts separately
-  - path: managym/src/flow/retarget.rs
-    why: Notify only permanents new to the complete assignment
-  - path: managym/src/flow/target_authority_tests.rs
-    why: Exercise announcements, copied targets, and retarget notifications
+    why: Read mana value from the exact appearance
+  - path: managym/src/agent/observation_encoder.rs
+    why: Check Food, controlled players, and unplaced entrants
   - path: managym/src/flow/resolution_tests.rs
-    why: Pin exact legality, last known information, and recipient reads
+    why: Exercise departed copies, transformed tokens, and announced X
   - path: managym/cards/tests/cards/tla.rs
-    why: Witness both retained failure routes and ordinary casting
-  - path: managym/cards/tests/cards/fdn.rs
-    why: An illegal host invalidates its dependent targets
-  - path: managym/cards/tests/cards/vow.rs
-  - path: managym/cards/tests/cards/rna.rs
-    why: Pin announced shares and preexisting counters
-  - path: managym/cards/tests/cards/definitions.rs
-    why: Audit which slots authored programs may read
+    why: Keep Rioter observable until its second activation fizzles
+  - path: managym/src/scene/tests.rs
+    why: Bind the departed graveyard target anonymously
+  - path: tests/model/test_scene_permanent_choices.py
+    why: Keep distinct Scene bindings for unplaced copies
+  - path: tests/semantic/test_text_observation.py
+    why: Pin the restored delayed-ability focus
+  - path: .lf/scratch/qa.page.html
+    why: Read the seeded comparison and Rioter walkthrough
+  - path: conformance/README.md
+    why: Explain the single moved checkpoint
+  - path: conformance/semantic-kernel-w17-v6/evidence-pending-ability-focus.json
+    why: Keep the new trace beside the previous receipt
 hide:
   - path: .lf/scratch/concept-review.html
-    why: Compiled from the concept review source beside it
+    why: Compiled copy of the concept-review page
   - path: .lf/scratch/qa.html
-    why: Compiled from the QA source beside it
+    why: Compiled copy of the QA page
   - path: .lf/scratch/ship-review.html
-    why: Compiled from the ship review source beside it
+    why: Compiled copy of the ship-review page

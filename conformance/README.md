@@ -4,7 +4,7 @@ Current-world (w17) corpora with executable consumers:
 
 - `semantic-kernel-w17-v6/` — seeded cases (`manifest.json`) whose regenerated
   traces must match the per-case `trace_sha256` in
-  `evidence-fin-1-core-prepared-phase-in.json`.
+  `evidence-pending-ability-focus.json`.
   Property and Phase-matrix checks run alongside them
   (`managym/tests/semantic_conformance_tests.rs`, CI fuzzing and
   [ability coverage fuzzing](../managym/README.md#ability-coverage-fuzzing)).
@@ -30,7 +30,13 @@ recorded them, with no active verifier script):
 - `public-commitment-parity-w17-v1/` and `public-commitment-parity-w17-v2/` —
   historical Academy public-commitment parity receipts.
 
-The active `fin-1-core-prepared-phase-in` receipts bind the first Final Fantasy
+The active `pending-ability-focus` semantic receipt keeps all 2,810 commands
+and terminal state hashes from `fin-1-core-prepared-phase-in`. In
+`elemental-163`, the checkpoint after command 76 now focuses Eyetwitch's
+resolving Learn trigger instead of the departed Eyetwitch. Only that
+checkpoint's action-space digest and the enclosing trace digest change.
+
+The `fin-1-core-prepared-phase-in` receipts bind the first Final Fantasy
 cohort and its turn-history fields alongside the creature-type replacement,
 deathtouch, and prepared-spell phase-in fixes. Definition IDs move with the
 name-ordered catalog. All 14 semantic cases retain their 2,810 commands and

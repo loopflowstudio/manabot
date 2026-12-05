@@ -696,7 +696,7 @@ impl Game {
             .permanent_object(permanent)
             .expect("validated permanent");
         let lki = self
-            .snapshot_current_permanent(object)
+            .snapshot_departing_permanent(object)
             .expect("live permanent");
         let alias = lki.presentation_id;
         let shown = lki.definition_id.catalog_id();

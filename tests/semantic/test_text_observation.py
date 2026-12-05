@@ -3477,9 +3477,9 @@ def test_restored_retarget_assignment_binds_viewer_frames(
         assert "retarget" not in decision_surface_view(branch, 1)["decision_context"]
 
         obs = branch.observation_for_player(0)
-        original = next(
-            entry for entry in obs.stack_objects if entry.characteristics is not None
-        )
+        ability, original = obs.stack_objects
+        assert ability.kind == managym.StackObjectKindEnum.TRIGGERED_ABILITY
+        assert obs.action_space.focus == [ability.stack_object_id]
         assert retarget["subject"] == {
             "kind": "copy",
             "label": "Biogenic Upgrade",
@@ -3520,7 +3520,7 @@ def test_restored_retarget_assignment_binds_viewer_frames(
             )
         assert "retarget" not in retained["projection"]["decision_context"]
         assert retained["frame_hash"] == (
-            "fbc61b2608649eafe8d3c1638290993beb780dd602f5c700a54ad83c188fa9e6"
+            "eb558b8d3455da8204b5a1b3824ce5ea194e106565909a60fd0ea485ac1424b9"
         )
 
         _choose(branch, "Keep P11 (Llanowar Elves)")

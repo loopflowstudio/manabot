@@ -1575,6 +1575,19 @@ impl Game {
         parts
     }
 
+    /// Stack entries for resolving abilities in the caller chain, outermost first.
+    pub(crate) fn resolving_abilities(&self) -> impl DoubleEndedIterator<Item = PublicId> + '_ {
+        self.resolution_continuation()
+            .into_iter()
+            .filter_map(|part| match part {
+                ResolutionRef::Frame(EffectFrame {
+                    completion: FrameCompletion::Ability(id),
+                    ..
+                }) => Some(*id),
+                _ => None,
+            })
+    }
+
     /// Record that the exact source took its ability's once-each-turn option.
     pub(crate) fn spend_once_each_turn(&mut self, key: OnceEachTurnKey) {
         *self
@@ -2333,11 +2346,9 @@ impl Game {
     pub(crate) fn suspended_decision_action_space(&self) -> Option<ActionSpace> {
         let _payments = self.payment_scan();
         let suspended = self.state.suspended_decision.as_ref()?;
-        let source_focus = suspended
-            .frame
-            .source()
-            .map(|object_id| vec![self.observed_object_id(object_id)])
-            .unwrap_or_default();
+        let visible = self.visible_objects(self.decision_controller(suspended.decision.player()));
+        let source_focus = || visible.source_focus(suspended.frame.source());
+        let entry_focus = |object| visible.focus_id(object).into_iter().collect();
         let space = match &suspended.decision {
             Decision::OrderMeldedCards { player, .. } => ActionSpace {
                 player: Some(*player),
@@ -2348,7 +2359,7 @@ impl Game {
                         mode,
                     })
                     .collect(),
-                focus: source_focus,
+                focus: source_focus(),
             },
             Decision::AssignCombatDamage {
                 player,
@@ -2381,7 +2392,7 @@ impl Game {
                         mode,
                     })
                     .collect(),
-                focus: source_focus,
+                focus: source_focus(),
             },
             Decision::EnterAttacking {
                 player,
@@ -2390,7 +2401,7 @@ impl Game {
             } => ActionSpace {
                 player: Some(*player),
                 kind: ActionSpaceKind::ChooseTarget,
-                focus: vec![self.state.entry_object(*object).id],
+                focus: entry_focus(*object),
                 actions: defenders
                     .iter()
                     .map(|defender| Action::ChooseTarget {
@@ -2417,7 +2428,7 @@ impl Game {
                     })
                     .chain([Action::Decline { player: *player }])
                     .collect(),
-                focus: vec![self.state.entry_object(*object_id).id],
+                focus: entry_focus(*object_id),
             },
             Decision::ChoosePaymentX { player, .. } => ActionSpace {
                 player: Some(*player),
@@ -2432,7 +2443,7 @@ impl Game {
                     })
                     .chain([Action::Decline { player: *player }])
                     .collect(),
-                focus: source_focus,
+                focus: source_focus(),
             },
             Decision::SearchNamed {
                 player,
@@ -2450,7 +2461,7 @@ impl Game {
                     }),
                     self.can_stop_named_search(*owner, name.as_deref(), *remaining, *any_number),
                 ),
-                focus: source_focus,
+                focus: source_focus(),
             },
             Decision::ManaUpfront {
                 player,
@@ -2473,7 +2484,7 @@ impl Game {
                     player: Some(*player),
                     kind,
                     actions,
-                    focus: source_focus,
+                    focus: source_focus(),
                 }
             }
             Decision::Payment(payment) | Decision::Behold(payment) => {
@@ -2497,10 +2508,7 @@ impl Game {
                         player: Some(player),
                         kind: ActionSpaceKind::LookAndSelect,
                         actions,
-                        focus: payment
-                            .entry
-                            .map(|object| vec![self.state[object].id])
-                            .unwrap_or(source_focus),
+                        focus: payment.entry.map(entry_focus).unwrap_or_else(source_focus),
                     });
                 }
                 if let Some(CostComponent::AnyOf(branches)) = payment.current() {
@@ -2519,7 +2527,7 @@ impl Game {
                         player: Some(player),
                         kind: ActionSpaceKind::Modal,
                         actions,
-                        focus: source_focus,
+                        focus: source_focus(),
                     });
                 }
                 let tail_payable = self.can_pay_remaining_tail(payment);
@@ -2540,7 +2548,7 @@ impl Game {
                             player: Some(player),
                             kind: ActionSpaceKind::Discard,
                             actions,
-                            focus: source_focus,
+                            focus: source_focus(),
                         });
                     }
                     // Paying life is one action under manual and automatic
@@ -2557,7 +2565,7 @@ impl Game {
                             player: Some(player),
                             kind: ActionSpaceKind::PayOrNot,
                             actions,
-                            focus: source_focus,
+                            focus: source_focus(),
                         });
                     }
                     Some(CostComponent::Mana { cost, help }) => (cost, *help),
@@ -2579,7 +2587,7 @@ impl Game {
                         player: Some(player),
                         kind: ActionSpaceKind::PayOrNot,
                         actions,
-                        focus: source_focus,
+                        focus: source_focus(),
                     });
                 }
                 let actions =
@@ -2592,13 +2600,13 @@ impl Game {
                         ActionSpaceKind::PayOrNot
                     },
                     actions,
-                    focus: source_focus,
+                    focus: source_focus(),
                 }
             }
             Decision::ManaSpend { player, cost, .. } => ActionSpace {
                 player: Some(*player),
                 kind: ActionSpaceKind::Modal,
-                focus: source_focus,
+                focus: source_focus(),
                 actions: self
                     .mana_spend_choices(*player, cost)
                     .iter()
@@ -2614,7 +2622,7 @@ impl Game {
             } => ActionSpace {
                 player: Some(*player),
                 kind: ActionSpaceKind::Modal,
-                focus: source_focus,
+                focus: source_focus(),
                 actions: self.mana_choice_actions(*player, choices),
             },
             Decision::ChooseObject {
@@ -2629,7 +2637,7 @@ impl Game {
                         .map(|id| self.state.permanents[id].as_ref().unwrap().object),
                     *optional,
                 ),
-                focus: source_focus,
+                focus: source_focus(),
             },
             Decision::Retarget {
                 player,
@@ -2649,7 +2657,7 @@ impl Game {
                         })
                         .chain(keep.then_some(Action::Decline { player: *player }))
                         .collect(),
-                    focus: source_focus,
+                    focus: source_focus(),
                 }
             }
             Decision::DistributeCounters { player, .. } => ActionSpace {
@@ -2663,7 +2671,7 @@ impl Game {
                         object: self.state.permanents[id].as_ref().unwrap().object,
                     })
                     .collect(),
-                focus: source_focus,
+                focus: source_focus(),
             },
             Decision::DiscardFromRevealedHand {
                 player, optional, ..
@@ -2675,7 +2683,7 @@ impl Game {
                     self.card_objects(self.revealed_hand_candidates(&suspended.decision)),
                     *optional,
                 ),
-                focus: source_focus,
+                focus: source_focus(),
             },
             Decision::ExileLinked { player, up_to, .. } => {
                 let cards =
@@ -2751,7 +2759,7 @@ impl Game {
                         .filter(|object| !selected.contains(object)),
                     false,
                 ),
-                focus: source_focus,
+                focus: source_focus(),
             },
 
             decision @ Decision::SelectCards {
@@ -2799,7 +2807,7 @@ impl Game {
                     },
                     Action::Decline { player: *player },
                 ],
-                focus: source_focus,
+                focus: source_focus(),
             },
             Decision::Proliferate {
                 player, candidates, ..
@@ -2814,7 +2822,7 @@ impl Game {
                     })
                     .chain(std::iter::once(Action::Decline { player: *player }))
                     .collect(),
-                focus: source_focus,
+                focus: source_focus(),
             },
             Decision::ManifestDread { player, looked } => ActionSpace {
                 player: Some(*player),
@@ -2861,7 +2869,7 @@ impl Game {
                 player: Some(*player),
                 focus: questions
                     .iter()
-                    .map(|q| self.state.entry_object(q.entrant()).id)
+                    .filter_map(|q| visible.focus_id(q.entrant()))
                     .collect(),
                 actions: (0..questions.len())
                     .map(|mode| Action::ChooseMode {
@@ -2879,11 +2887,11 @@ impl Game {
                     | Decision::NameCard {
                         after: AfterNaming::Entry { question },
                         ..
-                    } => question.object.map_or_else(
-                        || source_focus,
-                        |object| vec![self.state.entry_object(object).id],
-                    ),
-                    _ => source_focus,
+                    } => question
+                        .object
+                        .map(entry_focus)
+                        .unwrap_or_else(source_focus),
+                    _ => source_focus(),
                 },
                 actions: (0..scope.option_count())
                     .map(|mode| Action::ChooseMode {
@@ -2897,7 +2905,7 @@ impl Game {
                     Decision::PartitionPiles { looked, next, .. } => {
                         self.object_focus(&looked[*next..=*next])
                     }
-                    _ => source_focus,
+                    _ => source_focus(),
                 };
                 ActionSpace {
                     player: Some(*player),
@@ -2920,7 +2928,7 @@ impl Game {
                         mode,
                     })
                     .collect(),
-                focus: source_focus,
+                focus: source_focus(),
             },
             Decision::LegendRule { player, groups, .. } => ActionSpace {
                 player: Some(*player),
@@ -2954,7 +2962,7 @@ impl Game {
                     player: Some(*player),
                     kind: ActionSpaceKind::Learn,
                     actions,
-                    focus: source_focus,
+                    focus: source_focus(),
                 }
             }
         };
