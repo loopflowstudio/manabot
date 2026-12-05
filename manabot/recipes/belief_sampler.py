@@ -6,16 +6,15 @@ immutable policy input, and records the resulting sampler checkpoint.
 """
 
 from etude.train.tracking import track
-from pydantic import BaseModel, Field
+from pydantic import Field
 
 from manabot.belief.collect import collect_belief
 from manabot.belief.train import SamplerConfig, train_belief
-from manabot.policy.protocol import BackendName
+from manabot.infra.schema import Strict
 from manabot.recipes import belief_policy
 
 
-class BeliefConfig(BaseModel):
-    backend: BackendName = "torch"
+class BeliefConfig(Strict):
     games: int = Field(default=3, ge=3)
     max_steps: int = Field(default=1000, ge=1)
     sampler: SamplerConfig = SamplerConfig(
@@ -24,9 +23,8 @@ class BeliefConfig(BaseModel):
 
 
 def train(config: BeliefConfig) -> None:
-    from manabot.backends import resolve
+    from manabot.backends.torch import belief, belief_fit, checkpoint
 
-    backend = resolve(config.backend)
     with track(clocks=["steps"], config=config) as run:
         policy = run.input("start")  # the policy run's final checkpoint
         histories = collect_belief(
@@ -35,7 +33,7 @@ def train(config: BeliefConfig) -> None:
             match=belief_policy.match(),
             games=config.games,
             seed=run.seed,
-            backend=backend,
+            backend=checkpoint,
             max_steps=config.max_steps,
         )
         sampler = train_belief(
@@ -43,7 +41,7 @@ def train(config: BeliefConfig) -> None:
             run.out / "belief.safetensors",
             config.sampler,
             seed=run.seed,
-            backend=backend.belief_fit,
-            codec=backend.belief,
+            backend=belief_fit,
+            codec=belief,
         )
         run.checkpoint(sampler, steps=config.sampler.steps)

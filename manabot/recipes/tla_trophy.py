@@ -83,10 +83,8 @@ def teacher_input(*, name: str = "teacher") -> Input:
     )
 
 
-def settings(config: Config) -> SelfPlay:
-    pools = playable("train")
-    local = config.device == "cpu"
-    model = validate_training_model(
+def stabilized_w384l8() -> ModelConfig:
+    return validate_training_model(
         ModelConfig(
             world=managym.WORLD_SETUP,
             hidden_dim=384,
@@ -99,6 +97,12 @@ def settings(config: Config) -> SelfPlay:
             attention_qk_norm=True,
         )
     )
+
+
+def settings(config: Config) -> SelfPlay:
+    pools = playable("train")
+    local = config.device == "cpu"
+    model = stabilized_w384l8()
     learning = DampedPolicyLearning(
         gradient="damped_policy",
         iteration_schedule=IterationSchedule(
@@ -111,9 +115,7 @@ def settings(config: Config) -> SelfPlay:
         epochs=1,
         logit_z_loss=1e-4,
     )
-    precision = recommended_training_precision(
-        config.device, model, backend=config.backend
-    )
+    precision = recommended_training_precision(config.device, model)
     return SelfPlay(
         deck_source=UniformDecks(
             decks=tuple(map(deck, pools)),
@@ -139,8 +141,6 @@ def settings(config: Config) -> SelfPlay:
         transitions=1 if local else 64,
         workers=config.workers,
         precision=precision,
-        bucketed_shapes=True,
-        live_tokens=not local,
         bootstrap_rows=config.rows,
         learner_rows=config.rows,
         checkpoint_every=config.checkpoint_every,
@@ -157,15 +157,14 @@ def settings(config: Config) -> SelfPlay:
 
 
 def train_settings(settings: SelfPlay, config: Config) -> None:
-    from manabot.backends import resolve
+    from manabot.backends.torch.runtime import admit_execution
 
-    backend = resolve(config.backend)
-    backend.runtime.admit_execution(settings.device, live_tokens=settings.live_tokens)
+    admit_execution(settings.device)
     with track(clocks=CLOCKS, config=config) as run:
         resolved = settings
         if resolved.learning.kickstart is not None and resolved.teacher is None:
             resolved = resolved.model_copy(update={"teacher": run.input("teacher")})
-        self_play(resolved, run, updates=config.updates, backend=backend)
+        self_play(resolved, run, updates=config.updates)
 
 
 def train(config: Config) -> None:

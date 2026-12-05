@@ -1,4 +1,5 @@
 //! Morningtide.
+use managym_state::cost_modification::{CostModification, CostSubject};
 use managym_state::{
     ability::{
         Ability, Actor, Aggregate, CompareOp, Condition, Effect, ObjectProperty, ObjectSelector,
@@ -6,7 +7,7 @@ use managym_state::{
     },
     card::{
         ActivatedAbilityDefinition, CardDefinition, CardType, CardTypes, Keyword, Keywords,
-        PrintedCharacteristics, SourceQuality, SpellCostReduction, StaticAbility,
+        PrintedCharacteristics, SourceQuality, StaticAbility,
     },
     effect::Modification,
     mana::{Color, ManaCost},
@@ -36,7 +37,7 @@ fn negate() -> CardDefinition {
                 what: ObjectSelector::Target(TargetSpec::spell_matching(
                     CardPredicate::noncreature(),
                 )),
-                exile: false,
+                exile_if: None,
             }],
             text_box: "Counter target noncreature spell.".into(),
             ..Default::default()
@@ -78,15 +79,14 @@ fn ballyrush_banneret() -> CardDefinition {
             subtypes: vec!["Kithkin".into(), "Soldier".into()],
             power: Some(2),
             toughness: Some(1),
-            statics: vec![StaticAbility::SpellsCostLess(SpellCostReduction {
-                predicate: CardPredicate {
+            statics: vec![CostModification::reduce(
+                CostSubject::spells(CardPredicate {
                     subtypes_any: vec!["Kithkin".into(), "Soldier".into()],
                     ..Default::default()
-                },
-                condition: Condition::Always,
-                generic: 1.into(),
-                first_on_own_turn: false,
-            })],
+                }),
+                1,
+            )
+            .into()],
             text_box: "Kithkin spells and Soldier spells you cast cost {1} less to cast.".into(),
             ..Default::default()
         },

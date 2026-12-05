@@ -1,7 +1,8 @@
-use super::{actions, before_resolution, combat, follow, Env, Recipe, Seat};
+use super::{actions, advance_to, before_resolution, combat, follow, settle, Env, Recipe, Seat};
 use managym::{
     agent::action::{Action, ActionSpaceKind},
     cards::content_pack::{default_content_pack, DefinitionKind},
+    flow::turn::StepKind,
     state::{
         card::PrintedCharacteristics,
         game_object::{AttachmentTarget, PlayerId, Target},
@@ -14,17 +15,32 @@ use managym::{
 pub(super) fn is_state(name: &str) -> bool {
     matches!(
         name,
-        "forest-gate"
+        "hone-equipment"
+            | "inside-information"
+            | "burglars-plot"
+            | "staff-prowess"
+            | "thorin-equipment"
+            | "thranduil-elves"
+            | "forest-gate"
             | "last-light"
             | "getaway-barrel"
             | "part-in-friendship"
             | "riddles-piles"
             | "settle-wreckage"
             | "orcrist-treasures"
+            | "bard-draw-chain"
+            | "amass-army-choice"
+            | "along-crooked-way-mass-exile"
+            | "head-of-hunt-wrath"
+            | "gandalf-spark-division"
+            | "eagles-kicked-bounce"
     )
 }
 
-fn distinct_cards(size: usize, matches: impl Fn(&PrintedCharacteristics) -> bool) -> Vec<String> {
+pub(super) fn distinct_cards(
+    size: usize,
+    matches: impl Fn(&PrintedCharacteristics) -> bool,
+) -> Vec<String> {
     let cards: Vec<_> = default_content_pack()
         .rows()
         .map(|(_, row)| row)
@@ -38,9 +54,82 @@ fn distinct_cards(size: usize, matches: impl Fn(&PrintedCharacteristics) -> bool
     cards
 }
 
+/// `size` distinct vanilla, nonlegendary creature cards.
+pub(super) fn vanilla_creatures(size: usize) -> Vec<String> {
+    distinct_cards(size, |c| {
+        c.types.is_creature()
+            && c.supertypes.is_empty()
+            && c.abilities.is_empty()
+            && c.activated_abilities.is_empty()
+            && c.statics.is_empty()
+            && c.replacement_effects.is_empty()
+            && c.keywords.iter().next().is_none()
+    })
+}
+
 pub(super) fn seats(name: &str, size: usize, seats: &mut [Seat; 2]) {
     let seat = &mut seats[0];
     match name {
+        "hone-equipment" => {
+            seat.add("Dwalin, Weaponmaster", 1);
+            seat.add("Gray Ogre", size);
+            seat.add("Sting, Bilbo's Sword", 1);
+            seat.add("Dwarven Shortsword", size - 1);
+        }
+        "inside-information" => {
+            assert!(
+                size >= 4,
+                "the window needs the full mix of costs and types"
+            );
+            seat.hand.push("Inside Information".into());
+            seats[1].library_top = ["Island", "Lightning Bolt", "Gray Ogre", "Serra Angel"]
+                .into_iter()
+                .cycle()
+                .take(size)
+                .map(String::from)
+                .collect();
+        }
+        "burglars-plot" => {
+            assert!(
+                size >= 4,
+                "the artifact creature needs partners of both types"
+            );
+            seat.hand.push("Bilbo, Luckwearer".into());
+            for (i, name) in [
+                "Gray Ogre",
+                "Dwarven Shortsword",
+                "Virulent Silencer",
+                "Midnight Snack",
+            ]
+            .into_iter()
+            .cycle()
+            .take(size)
+            .enumerate()
+            {
+                seats[i % 2].add(name, 1);
+            }
+        }
+        "staff-prowess" => {
+            seat.add("Wizard's Staff", size);
+            seat.add("Guttersnipe", size);
+            seat.hand.push("Crash Through".into());
+        }
+        "thorin-equipment" => {
+            seat.add("Dwarven Shortsword", size);
+            seat.add("Gray Ogre", 6);
+            seat.hand.push("Thorin, Mountain-king".into());
+        }
+        "thranduil-elves" => {
+            assert!(size >= 2, "the Lantern needs a choice of donors");
+            seat.add("Thranduil, the Elvenking", 1);
+            seat.hand.push("Soul-Guide Lantern".into());
+            seat.graveyard = ["Viridian Joiner", "Imperious Perfect"]
+                .into_iter()
+                .cycle()
+                .take(size)
+                .map(String::from)
+                .collect();
+        }
         "forest-gate" => {
             assert!(size <= 20);
             seat.add("Attercop", 1);
@@ -100,6 +189,35 @@ pub(super) fn seats(name: &str, size: usize, seats: &mut [Seat; 2]) {
             seat.add("Fateful Discovery", 1);
             seat.add("Ravenhill Flock", 1);
         }
+        "bard-draw-chain" => {
+            seat.add("Bard, King of Dale", 1);
+            seat.add("Eruth, Tormented Prophet", 1);
+            seat.hand.push("Prosperity".into());
+            seat.library_top = vec!["Island".into(); 4 * size];
+        }
+        "amass-army-choice" => {
+            seat.tokens = vec!["token.goblin_army".into(); size];
+            seat.hand.push("Rage into the Valley".into());
+        }
+        "along-crooked-way-mass-exile" => {
+            seat.add("Along the Crooked Way", 1);
+            seat.add("Lantern of the Lost", 1);
+            seat.graveyard = vanilla_creatures(size);
+        }
+        "head-of-hunt-wrath" => {
+            seat.add("Head of the Hunt", 1);
+            seat.hand.push("Day of Judgment".into());
+            seats[1].battlefield = vanilla_creatures(size);
+        }
+        "gandalf-spark-division" => {
+            seat.hand.push("Gandalf, Spark Starter".into());
+            seats[1].battlefield = vanilla_creatures(size);
+        }
+        "eagles-kicked-bounce" => {
+            seat.add("Bard, King of Dale", 1);
+            seat.battlefield.extend(vanilla_creatures(size));
+            seat.hand.push("The Eagles Are Coming!".into());
+        }
         _ => unreachable!(),
     }
     // Let either seat respond to the spells and triggers.
@@ -111,6 +229,27 @@ pub(super) fn seats(name: &str, size: usize, seats: &mut [Seat; 2]) {
 
 pub(super) fn prepare(recipe: &Recipe, env: &mut Env) {
     let game = env.fixture_game_mut();
+    let pool = match recipe.state.as_str() {
+        "inside-information" => "B".repeat(recipe.size + 2),
+        "burglars-plot" => "4U".into(),
+        "staff-prowess" => "R".into(),
+        "thorin-equipment" => "3R".into(),
+        "thranduil-elves" => "GG".into(),
+        "forest-gate" => "6GG".into(),
+        "riddles-piles" => "2U".into(),
+        "bard-draw-chain" => "U".repeat(recipe.size + 1),
+        "amass-army-choice" => "2B".into(),
+        "along-crooked-way-mass-exile" => "1".into(),
+        "head-of-hunt-wrath" => "2WW".into(),
+        "gandalf-spark-division" => "4RR".into(),
+        "eagles-kicked-bounce" => "WWWWWW".into(),
+        _ => String::new(),
+    };
+    if !pool.is_empty() {
+        game.state.players[0]
+            .mana_pool
+            .add(&Mana::parse(&pool), None);
+    }
     let named = |zone: ZoneType, name: &str| {
         *game
             .state
@@ -121,15 +260,55 @@ pub(super) fn prepare(recipe: &Recipe, env: &mut Env) {
             .unwrap()
     };
     match recipe.state.as_str() {
-        "forest-gate" | "riddles-piles" => {
-            let cost = if recipe.state == "forest-gate" {
-                "6GG"
-            } else {
-                "2U"
-            };
-            game.state.players[0]
-                .mana_pool
-                .add(&Mana::parse(cost), None);
+        "inside-information" => game.state.players[0].life = 4,
+        "hone-equipment" | "staff-prowess" => {
+            let hone = recipe.state == "hone-equipment";
+            let wearer = if hone { "Gray Ogre" } else { "Guttersnipe" };
+            let permanents = game.state.zones.battlefield_objects(PlayerId(0));
+            let wearers: Vec<_> = permanents
+                .iter()
+                .copied()
+                .filter(|&id| game.state[id].name == wearer)
+                .map(|id| game.state.live(id).unwrap())
+                .collect();
+            let equipment: Vec<_> = permanents
+                .iter()
+                .copied()
+                .filter(|&id| {
+                    matches!(
+                        game.state[id].name.as_str(),
+                        "Dwarven Shortsword" | "Sting, Bilbo's Sword" | "Wizard's Staff"
+                    )
+                })
+                .map(|id| game.state.permanent_of(id).unwrap())
+                .collect();
+            assert_eq!(wearers.len(), recipe.size);
+            assert_eq!(equipment.len(), recipe.size);
+            for (id, wearer) in equipment.into_iter().zip(wearers) {
+                let item = game.state.permanents[id].as_mut().unwrap();
+                item.attached_to = Some(AttachmentTarget::Permanent(wearer));
+                if hone {
+                    item.change_counters(CounterKind::Hone, 1);
+                }
+            }
+        }
+        "amass-army-choice" => {
+            // Distinct counter counts keep every Army a distinct offer.
+            let armies: Vec<_> = game
+                .state
+                .zones
+                .battlefield_objects(PlayerId(0))
+                .iter()
+                .filter(|&&id| game.state[id].name.contains("Army"))
+                .map(|&id| game.state.permanent_of(id).unwrap())
+                .collect();
+            assert_eq!(armies.len(), recipe.size);
+            for (i, army) in armies.into_iter().enumerate() {
+                game.state.permanents[army]
+                    .as_mut()
+                    .unwrap()
+                    .change_counters(CounterKind::PlusOnePlusOne, i as i32 + 1);
+            }
         }
         "last-light" => {
             let light = game
@@ -278,8 +457,140 @@ fn combat_spell(root: &Env, settle: bool, size: usize) -> Env {
 pub(super) fn checkpoints(recipe: &Recipe, root: &Env) -> Vec<(String, Env)> {
     let size = recipe.size;
     let name = recipe.state.as_str();
+    match name {
+        "hone-equipment" => {
+            return vec![
+                ("priority".into(), root.fork().unwrap()),
+                (
+                    "attack".into(),
+                    combat(root, false).expect("Dwalin can attack"),
+                ),
+            ]
+        }
+        "inside-information" => {
+            let mut cast = follow(root, &[("cast", 0)]);
+            choose(
+                &mut cast,
+                |a| matches!(a, Action::ChooseMode { mode, .. } if *mode == size),
+            );
+            let resolution = before_resolution(cast, false);
+            let mut grants = settle(follow(&resolution, &[("resolve", 0)]));
+            let offered = actions(&mut grants);
+            let game = grants.fixture_game_mut();
+            assert_eq!(
+                game.state
+                    .zones
+                    .zone_objects(ZoneType::Exile, PlayerId(1))
+                    .len(),
+                size
+            );
+            let playable: Vec<_> = offered
+                .iter()
+                .filter_map(|action| match action {
+                    Action::CastSpell { object, .. } | Action::PlayLand { object, .. } => {
+                        Some(game.state[*object].name.as_str())
+                    }
+                    _ => None,
+                })
+                .collect();
+            assert!(playable.contains(&"Island"));
+            assert!(playable.contains(&"Gray Ogre"));
+            assert!(!playable.contains(&"Serra Angel"));
+            return vec![("resolution".into(), resolution), ("grants".into(), grants)];
+        }
+        "burglars-plot" => {
+            let first = follow(root, &[("adventure", 0)]);
+            let mut second = first.fork().unwrap();
+            let offered = actions(&mut second);
+            let game = second.fixture_game_mut();
+            // The artifact creature has both artifact and creature partners even at size four.
+            let silencer = offered
+                .iter()
+                .position(|a| match a {
+                    Action::ChooseTarget {
+                        target: Target::Permanent(id),
+                        ..
+                    } => game.characteristics(*id).name == "Virulent Silencer",
+                    _ => false,
+                })
+                .unwrap();
+            second.step(silencer as i64).unwrap();
+            assert_eq!(
+                second.action_space_kind(),
+                Some(ActionSpaceKind::ChooseTarget)
+            );
+            return vec![
+                ("priority".into(), root.fork().unwrap()),
+                ("first-target".into(), first),
+                ("second-target".into(), second),
+            ];
+        }
+        "staff-prowess" => {
+            let order = advance_to(follow(root, &[("cast", 0)]), ActionSpaceKind::OrderTriggers);
+            assert_eq!(order.action_count().unwrap(), 4 * size);
+            return vec![
+                ("priority".into(), root.fork().unwrap()),
+                ("order".into(), order),
+            ];
+        }
+        "thorin-equipment" => {
+            let resolution = before_resolution(follow(root, &[("cast", 0)]), false);
+            let first = follow(&resolution, &[("resolve", 0)]);
+            assert_eq!(
+                first.action_space_kind(),
+                Some(ActionSpaceKind::ChooseTarget)
+            );
+            let mut next = first.fork().unwrap();
+            choose(&mut next, |a| matches!(a, Action::ChooseTarget { .. }));
+            return vec![
+                ("resolution".into(), resolution),
+                ("first-equipment".into(), first),
+                ("next-target".into(), next),
+            ];
+        }
+        "thranduil-elves" => {
+            let mut targets =
+                advance_to(follow(root, &[("cast", 0)]), ActionSpaceKind::ChooseTarget);
+            choose(&mut targets, |a| matches!(a, Action::ChooseTarget { .. }));
+            let resolution = before_resolution(targets, false);
+            let mut after = settle(follow(&resolution, &[("resolve", 0)]));
+            assert_eq!(
+                after
+                    .fixture_game_mut()
+                    .state
+                    .zones
+                    .zone_objects(ZoneType::Graveyard, PlayerId(0))
+                    .len(),
+                size - 1
+            );
+            return vec![
+                ("priority".into(), root.fork().unwrap()),
+                ("resolution".into(), resolution),
+                ("after-exile".into(), after),
+            ];
+        }
+        _ => {}
+    }
     let started = match name {
-        "forest-gate" | "riddles-piles" => follow(root, &[("cast", 0)]),
+        "forest-gate"
+        | "riddles-piles"
+        | "amass-army-choice"
+        | "head-of-hunt-wrath"
+        | "gandalf-spark-division" => follow(root, &[("cast", 0)]),
+        "bard-draw-chain" => {
+            let mut cast = follow(root, &[("cast", 0)]);
+            choose(
+                &mut cast,
+                |a| matches!(a, Action::ChooseMode { mode, .. } if *mode == size),
+            );
+            cast
+        }
+        "along-crooked-way-mass-exile" => {
+            let mut env = root.fork().unwrap();
+            choose_named(&mut env, "Lantern of the Lost");
+            env
+        }
+        "eagles-kicked-bounce" => eagles_targets(root, size),
         "orcrist-treasures" | "settle-wreckage" => {
             combat_spell(root, name == "settle-wreckage", size)
         }
@@ -368,7 +679,152 @@ pub(super) fn checkpoints(recipe: &Recipe, root: &Env) -> Vec<(String, Env)> {
             );
             points.push(("choose-advisor".into(), types));
         }
+        "bard-draw-chain" => {
+            // Each of the N draws, and each draw Bard's replacement makes,
+            // asks which of Bard and Eruth applies.
+            let mut current = env.fork().unwrap();
+            let mut choices = 0;
+            while current.action_space_kind() != Some(ActionSpaceKind::Priority) {
+                choose(&mut current, |_| true);
+                choices += 1;
+            }
+            assert!(choices >= size, "{choices} replacement choices");
+            points.push(("replacement".into(), env));
+        }
+        "amass-army-choice" => {
+            assert_eq!(actions(&mut env).len(), size);
+            points.push(("army".into(), env));
+        }
+        "along-crooked-way-mass-exile" => {
+            let mut after = settle(env.fork().unwrap());
+            assert_eq!(counters_on_army(&mut after), size as i32);
+            points.push(("triggers".into(), env));
+        }
+        "head-of-hunt-wrath" => {
+            let mut after = settle(env.fork().unwrap());
+            assert_eq!(battlefield_named(&mut after, 0, "Wolf"), size);
+            points.push(("wolves".into(), env));
+        }
+        "gandalf-spark-division" => {
+            assert_eq!(env.action_space_kind(), Some(ActionSpaceKind::ChooseTarget));
+            let mut divide = env.fork().unwrap();
+            for _ in 0..3 {
+                choose(&mut divide, |a| {
+                    matches!(
+                        a,
+                        Action::ChooseTarget {
+                            target: Target::Permanent(_),
+                            ..
+                        }
+                    )
+                });
+            }
+            points.push(("targets".into(), env));
+            points.push(("divide".into(), divide));
+        }
+        "eagles-kicked-bounce" => {
+            let upkeep = next_upkeep(env);
+            let mut after = settle(upkeep.fork().unwrap());
+            assert_eq!(battlefield_named(&mut after, 0, "Bird Soldier"), 2 * size);
+            points.push(("upkeep".into(), upkeep));
+        }
         _ => unreachable!(),
     }
     points
+}
+
+pub(super) fn choose_named(env: &mut Env, name: &str) {
+    let offered = actions(env);
+    let game = env.fixture_game_mut();
+    let index = offered
+        .iter()
+        .position(|a| match a {
+            Action::ActivateAbility { permanent, .. } => {
+                game.characteristics(*permanent).name == name
+            }
+            _ => false,
+        })
+        .unwrap_or_else(|| panic!("{name} offers no ability"));
+    env.step(index as i64).unwrap();
+}
+
+fn battlefield_named(env: &mut Env, player: usize, name: &str) -> usize {
+    let game = env.fixture_game_mut();
+    game.state
+        .zones
+        .battlefield_objects(PlayerId(player))
+        .iter()
+        .filter(|&&id| game.state[id].name.contains(name))
+        .count()
+}
+
+fn counters_on_army(env: &mut Env) -> i32 {
+    let game = env.fixture_game_mut();
+    game.state
+        .zones
+        .battlefield_objects(PlayerId(0))
+        .iter()
+        .filter(|&&id| game.state[id].name.contains("Army"))
+        .map(|&id| {
+            let permanent = game.state.permanent_of(id).unwrap();
+            game.state.permanents[permanent]
+                .as_ref()
+                .unwrap()
+                .counter_count(CounterKind::PlusOnePlusOne)
+        })
+        .sum()
+}
+
+/// Cast The Eagles Are Coming! kicked, targeting every creature except Bard.
+fn eagles_targets(root: &Env, size: usize) -> Env {
+    let mut env = follow(root, &[("cast", 0)]);
+    assert_eq!(env.action_space_kind(), Some(ActionSpaceKind::PayOrNot));
+    choose(&mut env, |a| matches!(a, Action::PayCost { .. }));
+    for _ in 0..size {
+        let offered = actions(&mut env);
+        let game = env.fixture_game_mut();
+        let index = offered
+            .iter()
+            .position(|a| match a {
+                Action::ChooseTarget {
+                    target: Target::Permanent(permanent),
+                    ..
+                } => game.characteristics(*permanent).name != "Bard, King of Dale",
+                _ => false,
+            })
+            .expect("an unchosen creature");
+        env.step(index as i64).unwrap();
+    }
+    if env.action_space_kind() == Some(ActionSpaceKind::ChooseTarget) {
+        choose(&mut env, |a| matches!(a, Action::Decline { .. }));
+    }
+    env
+}
+
+/// Pass, discarding the first offered card at cleanup, until the next
+/// upkeep's delayed trigger is on the stack.
+fn next_upkeep(mut env: Env) -> Env {
+    let turn = env.fixture_game_mut().state.turn.turn_number;
+    for _ in 0..512 {
+        let game = env.fixture_game_mut();
+        if game.state.turn.turn_number > turn
+            && game.state.turn.current_step_kind() == StepKind::Upkeep
+            && !game.state.stack_objects.is_empty()
+            && env.action_space_kind() == Some(ActionSpaceKind::Priority)
+        {
+            return env;
+        }
+        let index = actions(&mut env)
+            .iter()
+            .position(|a| {
+                matches!(
+                    a,
+                    Action::PassPriority { .. } | Action::DeclareAttacker { attack: None, .. }
+                )
+            })
+            .unwrap_or(0);
+        env.step(index as i64).unwrap();
+        assert!(!env.is_game_over());
+    }
+    panic!("never reached the next upkeep")
 }

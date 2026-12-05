@@ -11,7 +11,6 @@ import numpy as np
 import pytest
 import torch
 
-import manabot.backends.torch as torch_backend
 from manabot.backends.torch.learner import Learner
 from manabot.backends.torch.policy import ActorCritic
 from manabot.env.observation import ObservationSpace
@@ -30,6 +29,7 @@ DAMPED_PHASES = {
     "Selection and health diagnostics",
     "Minibatches",
     "Minibatches/Forward and loss",
+    "Minibatches/Forward and loss/Preparation and transfer",
     "Minibatches/Backward and gradient clipping",
     "Minibatches/Minibatch readback",
     "Minibatches/Optimizer step",
@@ -38,6 +38,7 @@ DAMPED_PHASES = {
 SURROGATE_PHASES = DAMPED_PHASES - {
     "Batch transfer and behavior checks",
     "Targets",
+    "Minibatches/Forward and loss/Preparation and transfer",
 } | {
     "Batch transfer, targets and behavior checks",
     # PPO prepares the next host minibatch while the current one trains.
@@ -65,12 +66,9 @@ def _update(
 ) -> dict[str, object]:
     with learner.profiler.track("Learning"):
         if isinstance(learning, DampedPolicyLearning):
-            return dict(
-                update_damped_iteration(torch_backend, learner, batch, learning, 1)
-            )
+            return dict(update_damped_iteration(learner, batch, learning, 1))
         return dict(
             update_iteration(
-                torch_backend,
                 learner,
                 batch,
                 learning,
@@ -116,9 +114,21 @@ def test_nested_phases_never_exceed_their_parent() -> None:
     top = [v for k, v in stats.items() if k.count("/") == 1]
     assert sum(v["total_time"] for v in top) <= total
     minibatches = stats["Learning/Minibatches"]["total_time"]
-    nested = [v for k, v in stats.items() if k.startswith("Learning/Minibatches/")]
+    nested = [
+        v
+        for k, v in stats.items()
+        if k.count("/") == 2 and k.startswith("Learning/Minibatches/")
+    ]
     assert sum(v["total_time"] for v in nested) <= minibatches
     calls = stats["Learning/Minibatches/Forward and loss"]["count"]
+    preparation = stats[
+        "Learning/Minibatches/Forward and loss/Preparation and transfer"
+    ]
+    assert preparation["count"] == calls
+    assert (
+        preparation["total_time"]
+        <= stats["Learning/Minibatches/Forward and loss"]["total_time"]
+    )
     assert stats["Learning/Minibatches/Optimizer step"]["count"] == calls
 
 

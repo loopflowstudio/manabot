@@ -8,6 +8,7 @@ use managym_state::card::{
     ActivatedAbilityDefinition, CardDefinition, CardType, CardTypes, Keyword, Keywords,
     PrintedCharacteristics, StaticAbility, StaticScope,
 };
+use managym_state::cost_modification::{CostModification, CostSubject};
 use managym_state::effect::Modification;
 use managym_state::mana::ManaCost;
 use managym_state::payment::How;
@@ -129,11 +130,12 @@ fn ghalta_primal_hunger() -> CardDefinition {
             power: Some(12),
             toughness: Some(12),
             keywords: Keywords::of(&[Keyword::Trample]),
-            statics: vec![StaticAbility::CostsLess {
-                amount: ObjectSelector::each_you_control(CardPredicate::creature())
+            statics: vec![CostModification::reduce(
+                CostSubject::This,
+                ObjectSelector::each_you_control(CardPredicate::creature())
                     .property(ObjectProperty::Power, Aggregate::Sum),
-                condition: None,
-            }],
+            )
+            .into()],
             text_box: text_box.into(),
             ..Default::default()
         },
@@ -155,9 +157,7 @@ fn gleaming_barrier() -> CardDefinition {
             toughness: Some(4),
             keywords: Keywords::of(&[Keyword::Defender]),
             abilities: vec![Ability::Triggered {
-                condition: TriggerCondition::Dies {
-                    subject: TriggerSubject::This,
-                },
+                condition: TriggerCondition::dies(TriggerSubject::This),
                 intervening_if: None,
                 effects: vec![Effect::create_tokens("token.treasure", 1)],
             }],

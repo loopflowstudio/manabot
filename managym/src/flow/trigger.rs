@@ -5,6 +5,7 @@
 use std::sync::Arc;
 
 use crate::agent::continuation::ProgramProjection;
+use crate::flow::targeting::TargetAnnouncement;
 
 use crate::state::binding::ObjectBinding;
 
@@ -60,11 +61,9 @@ pub struct PendingTrigger {
     /// Exact subjects captured at delayed-trigger creation, independent of event context.
     pub remembered: Vec<ObjectBinding>,
     pub source_identity: AbilitySource,
-    pub targets: Vec<Target>,
-    pub target_req_indices: Vec<usize>,
-    pub requirement_index: usize,
-    /// Definition/controller/presentation facts for that exact source.
-    pub source_lki: Option<ObjectLki>,
+    pub targets: TargetAnnouncement,
+    /// Event-time facts shared by occurrences and forks of this exact source.
+    pub source_lki: Option<Arc<ObjectLki>>,
     pub ability_index: usize,
     pub controller: PlayerId,
     pub id: TriggerId,
@@ -118,6 +117,10 @@ pub struct DelayedTrigger {
     pub effects: DelayedEffects,
     pub frequency: DelayedFrequency,
     pub expiry: DelayedExpiry,
+    /// The X captured when the creating instruction resolved
+    /// (`Effect::CreateDelayedTrigger::x`); the fired ability's X.
+    #[serde(skip_serializing_if = "crate::state::is_zero")]
+    pub x: i32,
 }
 
 /// A delayed trigger's instructions, fixed when it is created, with their
@@ -244,9 +247,7 @@ impl PendingTrigger {
             acquired: None,
             program: false,
             remembered: Vec::new(),
-            targets: Vec::new(),
-            target_req_indices: Vec::new(),
-            requirement_index: 0,
+            targets: TargetAnnouncement::default(),
             chosen_modes: Vec::new(),
             modes_chosen: false,
             context: None,
@@ -257,15 +258,6 @@ impl PendingTrigger {
             x: 0,
             spent: Default::default(),
         }
-    }
-
-    /// Targets already committed to the requirement being filled.
-    pub(super) fn clause_targets(&self) -> impl Iterator<Item = Target> + Clone + '_ {
-        self.targets
-            .iter()
-            .zip(&self.target_req_indices)
-            .filter(|(_, index)| **index == self.requirement_index)
-            .map(|(target, _)| *target)
     }
 
     pub fn source_object(&self) -> ObjectId {
@@ -298,9 +290,12 @@ impl serde::Serialize for PendingTrigger {
             map.serialize_entry("remembered", &self.remembered)?;
         }
         map.serialize_entry("source_card", &self.source_identity.object())?;
-        map.serialize_entry("targets", &self.targets)?;
-        map.serialize_entry("target_req_indices", &self.target_req_indices)?;
-        map.serialize_entry("requirement_index", &self.requirement_index)?;
+        map.serialize_entry("targets", &self.targets.chosen)?;
+        map.serialize_entry("target_req_indices", &self.targets.clauses)?;
+        if !self.targets.divisions.is_empty() {
+            map.serialize_entry("target_divisions", &self.targets.divisions)?;
+        }
+        map.serialize_entry("requirement_index", &self.targets.clause)?;
         let source_ref = self.source_identity.reference();
         map.serialize_entry("source_ref", &crate::state::game_object::Exact(&source_ref))?;
         map.serialize_entry("source_lki", &self.source_lki)?;

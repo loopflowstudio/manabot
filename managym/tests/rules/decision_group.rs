@@ -1134,14 +1134,15 @@ fn single_decision_offers_have_readable_labels_sources_and_unchanged_fingerprint
         d.address.fingerprint, raw_frame.fingerprint,
         "Offer enrichment must not alter semantic_decision_frame().fingerprint"
     );
-    // Raw DecisionFrame still carries the unchanged decision_surface labels.
-    assert!(
-        raw_frame
-            .offers
-            .iter()
-            .any(|o| o.label == "PriorityPlayLand" && o.source.is_none()),
-        "raw DecisionFrame offers must remain untouched"
-    );
+    let raw_land = raw_frame
+        .offers
+        .iter()
+        .find(|offer| offer.label == "PriorityPlayLand")
+        .expect("action-aligned land offer");
+    let wire_land = serde_json::to_value(raw_land).unwrap();
+    assert_eq!(wire_land.get("source"), Some(&serde_json::Value::Null));
+    assert_eq!(wire_land.get("help"), Some(&serde_json::Value::Null));
+    assert_eq!(wire_land.get("choices"), Some(&serde_json::json!([])));
 
     // Enriched Decision offers distinguish lands and spells by name and populate SubjectRef.
     let play_mountain = d
@@ -1556,4 +1557,58 @@ fn tomik_refusal_names_the_restricted_planeswalker_defender() {
         },
         2
     );
+}
+
+/// A grouped attack under Dáin's tax declares the creatures and stops at the
+/// tax payment (CR 508.1h); a plan the lands can't pay for is refused.
+#[test]
+fn attack_tax_grouped_declaration_stops_at_its_payment() {
+    use managym::flow::decision_group::PlannedAttack;
+
+    let board = || {
+        let mut s = Scenario::new(
+            deck(&[("Mountain", 30), ("Gray Ogre", 10)]),
+            deck(&[("Plains", 30), ("Dáin, Lord of the Iron Hills", 4)]),
+            7,
+        );
+        s.advance_to_active_step(0, StepKind::Main);
+        let ogres: Vec<_> = (0..2)
+            .map(|_| {
+                let id = s.force_permanent_on_battlefield(0, "Gray Ogre");
+                clear_summoning_sickness(&mut s, id);
+                id
+            })
+            .collect();
+        s.force_permanent_on_battlefield(0, "Mountain");
+        s.force_permanent_on_battlefield(1, "Dáin, Lord of the Iron Hills");
+        s.game_mut().state.players[1].enduring_story = true;
+        s.advance_to_active_step(0, StepKind::DeclareAttackers);
+        assert_eq!(s.action_space().kind, ActionSpaceKind::DeclareAttacker);
+        (s, ogres)
+    };
+    let attack = |game: &Game, ogre| PlannedAttack {
+        creature: perm_render(game, ogre),
+        defender: None,
+    };
+
+    let (mut s, ogres) = board();
+    let both = DecisionChoice::DeclareAttackers {
+        attackers: ogres.iter().map(|&ogre| attack(s.game(), ogre)).collect(),
+    };
+    let refused = s.game().preview(None, &both).unwrap();
+    assert!(
+        refused.refused.is_some(),
+        "one Mountain can't pay for two attackers"
+    );
+
+    let one = DecisionChoice::DeclareAttackers {
+        attackers: vec![attack(s.game(), ogres[0])],
+    };
+    let submitted = assert_submit_matches_manual(s.game_mut(), 0, &one);
+    // The interchangeable Ogres may trade places; one of them attacks.
+    match submitted.outcome {
+        Some(DecisionOutcome::DeclareAttackers { attackers }) => assert_eq!(attackers.len(), 1),
+        other => panic!("expected an attack, got {other:?}"),
+    }
+    assert_eq!(s.action_space().kind, ActionSpaceKind::PayOrNot);
 }

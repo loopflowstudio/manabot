@@ -108,9 +108,7 @@ fn eyetwitch() -> CardDefinition {
             keywords: Keywords::of(&[Keyword::Flying]),
             abilities: vec![Ability::Triggered {
                 intervening_if: None,
-                condition: TriggerCondition::Dies {
-                    subject: TriggerSubject::This,
-                },
+                condition: TriggerCondition::dies(TriggerSubject::This),
                 effects: vec![Effect::Learn],
             }],
             text_box: text_box.into(),
@@ -323,8 +321,7 @@ fn campus_guide() -> CardDefinition {
                             Effect::Reveal {
                                 what: ObjectSelector::Selected,
                             },
-                            Effect::ShuffleLibrary,
-                            Effect::put_in_library(ObjectSelector::Selected, LibraryEnd::Top),
+                            Effect::shuffle_and_place(ObjectSelector::Selected, LibraryEnd::Top),
                         ],
                         vec![Effect::ShuffleLibrary],
                     )],

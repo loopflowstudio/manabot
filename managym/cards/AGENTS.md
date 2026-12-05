@@ -53,13 +53,13 @@ checks names, sets and token printings online, never in CI, and skips tokens
 without an id.
 
 Set lookups combine each authored printing with the Scryfall reprints in
-`managym/cards/src/reprints.tsv`. Limited booster lookups read `boosters.tsv`,
-generated from Scryfall's booster flags for standalone sets, whole bonus
-sheets and fixtures for printing-specific bonus sheets such as TLE Source
-Material and Foundations Special Guests.
-A set with unpopulated flags has no booster index. Keep printing metadata
-outside card definitions and their digests. After adding cards, rebuild the
-extension and run
+`managym/cards/src/reprints.tsv`. Limited booster lookups read `boosters.tsv`.
+In `scripts/cards/limited_sheets.py`, use Scryfall's booster flags for the
+main set. Use `WHOLE_SET_BOOSTERS` for an unflagged set only after verifying
+that every card appears in its boosters. Select bonus sheets by set code,
+release date (FRA Special Guests), or printing-ID fixture (TLE Source Material
+and Foundations Special Guests). Keep printing metadata outside card definitions
+and their digests. After adding cards, rebuild the extension and run
 `uv run python scripts/cards/refresh_printings.py <default-cards.jsonl.gz>` with
 a [Scryfall Default Cards download](https://scryfall.com/docs/api/bulk-data).
 
@@ -163,13 +163,15 @@ control"); a verb that depends on which object it hit is an `If` composition,
 and "if you do" is `Condition::Moved` over the frame's latest `Move` or
 `Sacrifice`. Flicker is two `Move`s, the second over `Moved`. A `Move` to the
 library a card is already in, with a stated `library_end`, reorders it without a
-zone change ("then shuffle and put that card on top"). Amounts are
+zone change; "then shuffle and put that card on top" is one
+`Effect::shuffle_and_place` (CR 701.24b). Amounts are
 `EffectValue` (`Fixed(n)` or read at resolution); a verb never has a
 `<Verb>Value` twin. Use the constructors (`Effect::exile`, `return_to_hand`,
 `put_counters`, `destroy`, `deal_damage`, `gain_life`, `discard`,
 `create_tokens`, `add_mana`, `sacrifice_this`, `may_sacrifice`, `if_you_do`,
 `ObjectSelector::each_you_control`, `chosen`) in card code and write the full
-`Effect::Move { .. }` literal only for `under`, `with_counter` or `linked`.
+`Effect::Move { .. }` literal only for `under`, `with_counter`, `linked` or
+`entry_modifications` (CR 611.2e effects the entrant has as it enters).
 `Counter` reads the clause's exact stack target, which can be a spell or an
 ability. `Destroy` over several objects is one simultaneous event with
 pre-batch trigger sources.
@@ -179,7 +181,7 @@ A `TriggerCondition` is "whenever X does Y": an event over its actor, never an
 `AnyPlayer`): `Casts { who, predicate, nth }`, `Draws { who, nth }`,
 `BeginningOf { step, whose }`, `Performs { who, any_of }` for keyword actions
 (search, scry, surveil, the four bends) and `PutIntoGraveyard { whose,
-predicate }`, `PutsCounters { who, kind, on }`. An object actor is a
+predicate }`, `PutsCountersOn { who, kind, subject }`. An object actor is a
 `TriggerSubject` (`This`, `Attached`, or `Matching { whose, predicate, another }`).
 `Whose` supplies the owner and controller restrictions shared by target clauses
 and battlefield scopes. Card code uses `you_control`, `another_you_control`,
@@ -202,6 +204,47 @@ Activated abilities that function from hand or graveyard set
 `ActivatedAbilityDefinition.zone` (landcycling included); they are offered as
 `Action::ActivateCardAbility`. An ability's index is its position in
 `activated_abilities`.
+
+Play-from-another-zone permissions share `PlayTerms` (`managym/state/src/permission.rs`):
+non-keyword statics use `StaticAbility::PlayPermission(Arc<StaticPlay>)` with a
+required `PlayScope`, while exact-object grants use `Effect::GrantPlay` or
+`Effect::ExileLinked` with a required `PlayDuration`. Keep printed
+`StaticAbility::Flashback`, `StaticAbility::Disturb` and `StaticAbility::Foretell`
+authored by keyword name (`StaticAbility::play_permission()` expands `Flashback`
+and `Disturb` for evaluation). Use `PlayTerms::flashback(PlayCost::OwnManaCost)`
+for a grant of flashback at the spell's mana cost. Keep resolution-time casts on
+`Effect::MayCast(CastWindow)` sharing `LeaveStack`. Maximum hand size changes
+use `Modification::MaxHandSize(MaxHandSize::{Set, Adjust, Unlimited})`, authored
+on permanents via `StaticAbility::ControllerHas` and on effects via continuous
+player records rather than separate static or modification variants.
+
+Build cost modifiers with `CostModification::{increase, reduce,
+reduce_with_floor, alternative, loyalty}`
+(`managym/state/src/cost_modification.rs`). Use `CostSubject::spells(predicate)`,
+`activated(source)` or `equip()` for battlefield statics. Set restrictions
+with `.who(actor)`, `.when(condition)` and `.if_targets(target)`.
+Add a modifier to `statics` with `.into()`. Use
+`CostModification::reduce(CostSubject::This, amount)` for a spell's own
+reduction. Put an activated ability's own
+reduction in `ActivatedAbilityDefinition::cost_modifications` with
+`CostSubject::This`. Gate first-equip alternatives with a `.when(condition)`
+that reads `TurnCount::EquipActivations`.
+Keep CR 601.2h mana spending (`StaticAbility::SpendAnyManaToCast`,
+`PlayTerms.spending`), CR 508.1d attack taxes (`StaticAbility::AttackTax`),
+granted payment keywords (`StaticAbility::SpellsHave`) and
+`ActivationRestrictions::power_up` outside `CostModification`. The catalog
+`definitions` test rejects subject/target/change combinations the CR 601.2f
+pricing fold does not evaluate.
+
+Unconditional static "can't block" abilities use
+`StaticAbility::restriction(scope, Restriction::CantBlock)` (or
+`StaticRestriction` when `unless` is set); duration-limited "can't block" uses
+`Effect::ApplyContinuous` (`Effect::until_end_of_turn(..., Modification::CantBlock)`);
+attacker- or blocker-filtered restrictions use
+`StaticAbility::BlockRestriction(BlockRestriction::CantBlock(predicate))` or
+`BlockRestriction::CantBeBlockedBy(predicate)` with a nonempty `CardPredicate`
+(enforced by `every_block_restriction_has_a_nonempty_predicate` in
+`managym/cards/tests/cards/definitions.rs`).
 
 Fixed mana abilities on a card are additive: multiple fixed productions
 produce all listed colors together. A land that produces one chosen color uses

@@ -18,6 +18,7 @@ from manabot.infra.provenance import runtime_fingerprints
 from manabot.sim.matchup import SELECTED_SUITE, selected_match
 from manabot.sim.registration import PlayerRegistration
 from tests.eval.arena_fixture import arena_fixture
+from tests.fixtures.layouts import layout
 from tests.model.test_inference import _policy
 
 
@@ -99,14 +100,15 @@ def test_packed_transfer_copies_slabs_and_grouped_extras(
     semantic: bool, live_tokens: bool
 ) -> None:
     case = _policy(semantic=semantic)
-    case.agent.bucketed_shapes = True
-    case.agent.live_tokens = live_tokens
-    host = case.agent.prepare(case.obs)
+    host = case.agent.prepare(
+        case.obs, layout=layout(bucketed=True, live_tokens=live_tokens)
+    )
     arrays = array_fields(host, np.ndarray)
     device, transferred, copies = transfer(host, "meta")
     assert host.bucket_needs is not None and device.bucket_needs is host.bucket_needs
-    assert (host.compact_attention is not None) == live_tokens
-    assert device.compact_attention is host.compact_attention
+    for batch in (host, device):
+        assert (batch.live_index is not None) == live_tokens
+        assert (batch.live_offsets is not None) == live_tokens
     assert (host.programs is not None) == semantic
     slab_type = host.slab_type
     assert slab_type is not None

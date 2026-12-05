@@ -16,7 +16,7 @@ for (const theme of ['light', 'dark'] as const) {
     const frames: { match_id: string; revision: number }[] = [];
     page.on('websocket', socket => socket.on('framereceived', event => {
       const message = JSON.parse(String(event.payload));
-      const frame = message.update?.frame ?? message.recovery?.frame ?? message.frame;
+      const frame = message.update?.frame ?? message.recovery?.frame;
       if (frame) frames.push(frame);
     }));
     await page.goto(addresses.play);
@@ -31,12 +31,15 @@ for (const theme of ['light', 'dark'] as const) {
 
     await page.goto(addresses.watch);
     await expect(page.getByRole('combobox', { name: 'Seat 1 bot search', exact: true })).toHaveValue('custom');
-    await expect(page.getByRole('spinbutton', { name: 'Seat 1 bot search worlds', exact: true })).toHaveValue('1');
+    const rollouts = page.getByRole('spinbutton', { name: 'Seat 1 bot search rollouts', exact: true });
+    const rolloutUnit = page.getByRole('combobox', { name: 'Seat 1 bot search rollout unit', exact: true });
+    await expect(rollouts).toHaveValue('1');
+    await expect(rolloutUnit).toHaveValue('offer');
     await expect(page.getByRole('spinbutton', { name: 'Seat 1 bot search depth', exact: true })).toHaveValue('1');
     await page.getByRole('combobox', { name: 'Seat 1 bot search', exact: true }).selectOption('none');
     await page.getByRole('combobox', { name: 'Seat 1 bot search', exact: true }).selectOption('quick');
     await page.getByRole('combobox', { name: 'Seat 1 bot search', exact: true }).selectOption('custom');
-    await page.getByRole('spinbutton', { name: 'Seat 1 bot search worlds', exact: true }).fill('1');
+    await rollouts.fill('1');
     await page.getByRole('spinbutton', { name: 'Seat 1 bot search depth', exact: true }).fill('1');
     // A fresh deal can give the non-search seat the first decision; this seed
     // gives it to seat 1's search, whose evidence the next lines read.
@@ -68,12 +71,13 @@ for (const theme of ['light', 'dark'] as const) {
     await expect(cardPolicy).toBeVisible();
 
     await page.goto(addresses.saved);
-    // The bot's first searched decision, reached with the transport's next-decision control.
+    // Wait for each replay seek to finish before looking for the bot's first decision.
     const perspective = page.getByTestId('replay-perspective');
-    await expect(page.getByTestId('position-counter')).toBeVisible();
+    await expect(counter).toBeVisible();
     for (let step = 0; step < 20 && !(await perspective.textContent())?.includes('chooser seat 2'); step += 1) {
+      const beforePosition = (await counter.textContent())!;
       await page.getByRole('button', { name: 'Next decision', exact: true }).click();
-      await page.waitForTimeout(150);
+      await expect(counter).not.toHaveText(beforePosition);
     }
     await expect(perspective).toContainText('chooser seat 2');
     await page.getByTestId('search-detail').locator('summary').click();
@@ -90,7 +94,7 @@ test('timeouts retain Play and initial Watch choices across reload and explicit 
   const frames: { match_id: string; revision: number }[] = [];
   page.on('websocket', socket => socket.on('framereceived', event => {
     const message = JSON.parse(String(event.payload));
-    const frame = message.update?.frame ?? message.recovery?.frame ?? message.frame;
+    const frame = message.update?.frame ?? message.recovery?.frame;
     if (frame) frames.push(frame);
   }));
   await page.goto(addresses.timeout);

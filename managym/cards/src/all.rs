@@ -21,9 +21,7 @@ fn false_demise() -> CardDefinition {
             subtypes: vec!["Aura".into()],
             spell_effects: vec![Effect::enchant(TargetSpec::creature())],
             abilities: vec![Ability::Triggered {
-                condition: TriggerCondition::Dies {
-                    subject: TriggerSubject::Attached,
-                },
+                condition: TriggerCondition::dies(TriggerSubject::Attached),
                 intervening_if: None,
                 effects: vec![Effect::put_onto_battlefield(
                     ObjectSelector::Triggering,

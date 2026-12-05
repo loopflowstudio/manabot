@@ -166,6 +166,27 @@ def test_ml_report_plots_every_standing_module_on_log_scale(
     assert ML[-len(MODULE_NORMS) :] == MODULE_NORMS
 
 
+def test_ml_shows_main1_pass_advantage_and_retention_after_retained_rows() -> None:
+    panels = self_play_report().ml
+    titles = [panel.title for panel in panels]
+    panel = panels[titles.index("Retained rows") + 1]
+    assert isinstance(panel, Series)
+    assert panel.title == "Main-1 pass with castable spell"
+    assert panel.keys == (
+        "cast_timing/main1/advantage_mean",
+        "cast_timing/main1/retention_rate",
+    )
+
+
+def test_ml_shows_actor_advantage_magnitude_near_retained_rows() -> None:
+    panels = self_play_report().ml
+    titles = [panel.title for panel in panels]
+    panel = panels[titles.index("Retained rows") + 2]
+    assert isinstance(panel, Series)
+    assert panel.title == "Actor advantage magnitude"
+    assert panel.keys == ("actor_advantage_abs_mean",)
+
+
 def test_perf_draws_peak_vram_when_a_run_logged_it(
     tmp_path: Path, monkeypatch: pytest.MonkeyPatch
 ) -> None:

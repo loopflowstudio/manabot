@@ -1,6 +1,7 @@
 //! Constructed positions for manual mana activations, their callers and their costs.
 mod coupled_boards;
 
+use crate::state::cost_modification::{CostModification, CostSubject};
 use crate::state::{ability::PaymentCost, payment::How};
 use crate::{
     agent::action::{Action, AgentError},
@@ -10,7 +11,7 @@ use crate::{
         },
         game::{ActivationSource, Game, PendingChoice},
         mana::{preview::PaymentPreviewState, Obligation},
-        payment::{creature_counters_cost, CostComponent, Operation, Payment, PaymentProgress},
+        payment::{CostComponent, Operation, Payment, PaymentProgress},
         turn::StepKind,
     },
     state::{
@@ -459,7 +460,10 @@ fn mana_upfront_dynamic_output_reads_the_board_after_the_fee() {
     };
     game.state[object].activated_abilities = vec![ActivatedAbilityDefinition {
         mana_cost: ManaCost::parse("1G"),
-        cost_reduction_per: Some(powerful.clone()),
+        cost_modifications: vec![CostModification::reduce(
+            CostSubject::This,
+            ObjectSelector::each_you_control(powerful.clone()).count(),
+        )],
         costs: vec![PaymentCost::source(How::Tapped)],
         effects: vec![Effect::If {
             condition: Condition::at_least(ObjectSelector::each_you_control(powerful).count(), 1),
@@ -977,7 +981,16 @@ fn distributed_counter_cost_accepts_more_than_u32_counters() {
         payer.change_counters(kind, i32::MAX);
     }
     let source = payer.object;
-    assert!(game.nonmana_parts_payable(player, source, [creature_counters_cost(6)], None));
+    assert!(game.nonmana_parts_payable(
+        player,
+        source,
+        CostComponent::resolving(&PaymentCost::RemoveCounters {
+            from: ObjectSelector::each_you_control(CardPredicate::creature()),
+            kind: None,
+            count: 6
+        }),
+        None
+    ));
 }
 
 #[test]
@@ -1169,6 +1182,7 @@ fn mana_sacrifice_cost_commits_before_counting_output() {
             Effect::AddOneColorManaValue {
                 amount,
                 chosen_color: true,
+                restriction: None,
                 creature_purposes: Vec::new(),
             }
         } else {
@@ -1419,6 +1433,96 @@ fn declinable_ward_with_life_allows_floating_mana() {
 }
 
 #[test]
+fn chosen_mana_sacrifice_rejects_reserved_and_stale_objects() {
+    let player = PlayerId(0);
+    let mut game = payment_game(
+        343,
+        [("Gray Ogre", 3), ("Runeclaw Bear", 1), ("Forest", 36)],
+    );
+    let [source, leaving, tapped] = std::array::from_fn(|_| {
+        game.scenario_force_battlefield(player, "Gray Ogre", true)
+            .unwrap()
+    });
+    let source_object = game.permanent_object(source).unwrap();
+    assert!(game.tap_permanent(tapped, false));
+    let reserved = game.permanent_object(tapped).unwrap();
+    let stale = game.permanent_object(leaving).unwrap();
+    let exiled = game.move_object(stale, ZoneType::Exile);
+    let returned = game.move_object(exiled, ZoneType::Battlefield);
+    let bear = game
+        .scenario_force_battlefield(player, "Runeclaw Bear", true)
+        .unwrap();
+    let other_name = game.permanent_object(bear).unwrap();
+    game.state[source_object].activated_abilities = vec![ActivatedAbilityDefinition {
+        costs: vec![PaymentCost::Sacrifice(SacrificeCost {
+            predicate: CardPredicate::namesake(),
+            another: true,
+            count: 2,
+        })],
+        effects: vec![Effect::add_mana(Mana::parse("R"))],
+        ..Default::default()
+    }];
+    game.begin_mana_activation(player, source, 0);
+    let select = |object| Action::SelectCard { player, object };
+    assert_eq!(
+        game.mana_chosen_cost_actions(player, None),
+        [select(reserved), select(returned)]
+    );
+    game.execute_decision_action(&select(reserved)).unwrap();
+    // The last sacrifice settles the zero-mana fee on its fork.
+    let source_models = game.payment_cache.borrow().coupled.source_models;
+    assert!(source_models > 0, "choosing two sacrifices needs sources");
+    assert_eq!(
+        game.mana_chosen_cost_actions(player, None),
+        [select(returned)]
+    );
+    assert_eq!(
+        game.payment_cache.borrow().coupled.source_models,
+        source_models
+    );
+
+    let before = game.state.deterministic_hash();
+    for invalid in [source_object, reserved, stale, other_name] {
+        let error = game.execute_decision_action(&select(invalid)).unwrap_err();
+        assert_eq!(error.0, "illegal mana cost selection");
+        assert_eq!(game.state.deterministic_hash(), before);
+    }
+    game.execute_decision_action(&select(returned)).unwrap();
+    assert!(game.state.permanent_of(reserved).is_none());
+    assert!(game.state.permanent_of(returned).is_none());
+}
+
+#[test]
+fn chosen_mana_tap_must_leave_the_activation_fee_payable() {
+    let player = PlayerId(0);
+    let mut game = payment_game(343, [("Gray Ogre", 1), ("Island", 1), ("Forest", 38)]);
+    let [source, island, forest] = ["Gray Ogre", "Island", "Forest"]
+        .map(|name| game.scenario_force_battlefield(player, name, true).unwrap());
+    let source_object = game.permanent_object(source).unwrap();
+    game.state[source_object].activated_abilities = vec![ActivatedAbilityDefinition {
+        costs: vec![PaymentCost::tap(
+            CardPredicate::card_type(CardType::Land),
+            1,
+        )],
+        mana_cost: ManaCost::parse("G"),
+        effects: vec![Effect::add_mana(Mana::parse("R"))],
+        ..Default::default()
+    }];
+    game.begin_mana_activation(player, source, 0);
+    let select = |permanent| Action::SelectCard {
+        player,
+        object: game.permanent_object(permanent).unwrap(),
+    };
+    let (unpayable, payable) = (select(forest), select(island));
+    assert_eq!(
+        game.mana_chosen_cost_actions(player, None),
+        [payable.clone()]
+    );
+    assert!(game.execute_decision_action(&unpayable).is_err());
+    game.execute_decision_action(&payable).unwrap();
+}
+
+#[test]
 fn pending_mana_activation_reserves_its_counter() {
     let player = PlayerId(0);
     let mut game = payment_game(346, [("Forest", 40)]);
@@ -1456,6 +1560,7 @@ fn pending_mana_activation_reserves_its_counter() {
             permanent,
             ability_index: 0,
             tap_remaining: 0,
+            sacrifice_remaining: 0,
             activation: Box::new(ManaUpfrontActivation::new(
                 activation.mana_cost.clone(),
                 &activation,
@@ -1503,4 +1608,52 @@ fn sacrificing_treasure_changes_battlefield_mana_conditions() {
     assert!(offers_mana(&game));
     game.activate_mana_ability(player, treasure, 0).unwrap();
     assert!(!offers_mana(&game));
+}
+
+#[test]
+fn opposing_equip_alternative_leaves_life_paying_sources_on_the_pure_solver() {
+    let (payer, kili_owner) = (PlayerId(0), PlayerId(1));
+    let mut game = Game::new(
+        vec![
+            PlayerConfig::new(
+                "payer",
+                [
+                    ("Plains".into(), 36),
+                    ("Forest".into(), 1),
+                    ("Mountain".into(), 1),
+                    ("Voldaren Estate".into(), 1),
+                    ("Dwarven Mauler".into(), 1),
+                ]
+                .into(),
+            ),
+            PlayerConfig::new(
+                "opponent",
+                [("Plains".into(), 39), ("Kíli the Resourceful".into(), 1)].into(),
+            ),
+        ],
+        352,
+        false,
+    );
+    game.keep_opening_hands();
+    let mut lands = Vec::new();
+    for name in ["Forest", "Mountain", "Voldaren Estate"] {
+        lands.push(game.scenario_force_battlefield(payer, name, true).unwrap());
+    }
+    game.scenario_force_battlefield(kili_owner, "Kíli the Resourceful", true)
+        .unwrap();
+    cast_only_card(&mut game, payer, "Dwarven Mauler");
+
+    // Kíli prices only equip abilities, which no mana payment activates, so
+    // Voldaren Estate's life payment cannot change it; only the Mountain pays {R}.
+    let taps: Vec<_> = game
+        .action_space()
+        .unwrap()
+        .actions
+        .iter()
+        .filter_map(|action| match action {
+            Action::TapForMana { permanent, .. } => Some(*permanent),
+            _ => None,
+        })
+        .collect();
+    assert_eq!(taps, vec![lands[1]]);
 }

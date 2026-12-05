@@ -290,6 +290,7 @@ impl Game {
         snapshot.card_capture = self.card_capture.clone();
         snapshot.committed_choices = self.committed_choices.clone();
         snapshot.statistics = self.statistics.clone();
+        snapshot.ability_coverage = self.ability_coverage.clone();
         snapshot.presentation = self.presentation.clone();
         snapshot.capture_originals = self.capture_originals.clone();
         snapshot.capture_drawing = self.capture_drawing;
@@ -359,6 +360,9 @@ impl Game {
     }
 
     pub(crate) fn capture_resolution(&mut self, frame: &EffectFrame) {
+        if let Some(coverage) = &mut self.ability_coverage {
+            coverage.resolve(frame);
+        }
         // Attribute to the captured physical copy's initial definition. Copy/face
         // changes do not turn this into a count of executed mechanic programs.
         let definition = frame.source().and_then(|source| {
@@ -817,7 +821,7 @@ mod tests {
             let source = game.state.live(object_id).unwrap();
             game.step(usize::from(outcome == "declined")).unwrap();
             if outcome == "countered" {
-                let batch = game.counter_spells([object_id], None, ZoneType::Graveyard);
+                let batch = game.counter_spells([object_id], None, |_| false);
                 game.run_frame(crate::flow::decision::EffectFrame {
                     batch: Some(batch),
                     completion: crate::flow::decision::FrameCompletion::Continue,

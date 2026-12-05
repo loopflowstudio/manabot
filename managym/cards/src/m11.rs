@@ -92,9 +92,7 @@ fn hoarding_dragon() -> CardDefinition {
                     vec![],
                 ])]),
                 Ability::Triggered {
-                    condition: TriggerCondition::Dies {
-                        subject: TriggerSubject::This,
-                    },
+                    condition: TriggerCondition::dies(TriggerSubject::This),
                     intervening_if: None,
                     effects: vec![Effect::choose_one(vec![
                         vec![Effect::return_to_hand(ObjectSelector::ExiledWithSource)],

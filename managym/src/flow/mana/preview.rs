@@ -6,7 +6,6 @@ use crate::experience::{PooledManaView, SubjectRef};
 use crate::flow::game::CastChoices;
 use crate::flow::payment::AnnouncedSpell;
 use crate::flow::payment::CostComponent;
-use crate::flow::play::CastAuthority;
 
 #[derive(Clone, Debug, PartialEq, Eq, serde::Serialize)]
 #[serde(rename_all = "snake_case")]
@@ -182,8 +181,8 @@ impl Game {
             (
                 Action::CastSpell { object, .. } | Action::SelectCard { object, .. },
                 Some(suspended),
-            ) if let Some(authority) = suspended.decision.cast_authority() => {
-                self.cast_choices(player, *object, action.spell_profile(), authority)
+            ) if let Decision::CastDuringResolution { offer, .. } = &suspended.decision => {
+                offer.cast_choices(&self.state[*object], action.spell_profile())
             }
             (
                 Action::CastSpell {
@@ -193,21 +192,13 @@ impl Game {
                     ..
                 },
                 _,
-            ) => self.cast_choices(
-                player,
-                *object,
-                *profile,
-                CastAuthority::Priority(
-                    self.selected_play_route(player, *object, *profile, *route)?,
-                ),
-            ),
+            ) => Some(self.selected_priority_cast(player, *object, *profile, *route)?),
             _ => None,
         };
         let cost = match action {
             Action::CastSpell { object, .. } | Action::SelectCard { object, .. }
                 if let Some(cast) = offered_cast =>
             {
-                let card = cast.spell(&self.state[*object]);
                 if self.cast_needs_x_announcement(*object, cast) {
                     return Ok(PaymentPreview::message(
                         PaymentPreviewState::NeedsChoice,
@@ -251,7 +242,7 @@ impl Game {
                     return Ok(PaymentPreview::needs_additional_cost());
                 }
                 helped = keyword_help(&owed);
-                if card.cost_reduction_if_targets().is_some() {
+                if self.spell_priced_by_targets(*object, cast) {
                     return Ok(PaymentPreview::message(
                         PaymentPreviewState::NeedsChoice,
                         "Choose targets before previewing this target-dependent cost.",
@@ -268,15 +259,16 @@ impl Game {
                     }
                     helped = keyword_help(&owed);
                     let requirements = card.target_requirements_for_modes(&targeting.chosen_modes);
-                    let completes = targeting.requirement_index + 1 == requirements.len()
-                        && targeting.clause_slots(targeting.requirement_index).count() + 1
-                            >= requirements[targeting.requirement_index]
+                    let completes = targeting.targets.clause + 1 == requirements.len()
+                        && targeting.targets.current_count() + 1
+                            >= requirements[targeting.targets.clause]
                                 .max_for(i32::from(targeting.cast.x), targeting.cast.kicked);
-                    if card.cost_reduction_if_targets().is_some() && !completes {
+                    if self.spell_priced_by_targets(targeting.object, targeting.cast) && !completes
+                    {
                         return Ok(PaymentPreview::message(PaymentPreviewState::NeedsChoice,
                             "Choose the remaining targets before previewing this target-dependent cost."));
                     }
-                    let mut targets = targeting.chosen.clone();
+                    let mut targets = targeting.targets.chosen.clone();
                     targets.push(*target);
                     self.effective_spell_cost(
                         player,
@@ -286,13 +278,13 @@ impl Game {
                     )
                 }
                 Some(PendingChoice::ActivatedTarget(targeting))
-                    if targeting.ability.target_cost_reduction.is_some() =>
+                    if self.activation_priced_by_targets(player, &targeting.ability) =>
                 {
                     let ability = &targeting.ability;
                     let requirements = ability.target_requirements();
-                    let completes = targeting.requirement + 1 == requirements.len()
-                        && targeting.clause_slots(targeting.requirement).count() + 1
-                            >= requirements[targeting.requirement].max_for(targeting.x, false);
+                    let completes = targeting.targets.clause + 1 == requirements.len()
+                        && targeting.targets.current_count() + 1
+                            >= requirements[targeting.targets.clause].max_for(targeting.x, false);
                     if !completes {
                         return Ok(PaymentPreview::message(
                             PaymentPreviewState::NeedsChoice,
@@ -306,7 +298,7 @@ impl Game {
                         targeting.x,
                     );
                     if let Operation::Activation { targets, .. } = &mut operation {
-                        targets.extend(targeting.chosen.iter().copied().chain([*target]));
+                        targets.extend(targeting.targets.chosen.iter().copied().chain([*target]));
                     }
                     let owed = self.cost_components(player, &operation);
                     if will_owe_a_choice(&owed) {
@@ -375,7 +367,7 @@ impl Game {
                 ..
             } => {
                 let ability = &self.characteristics(*permanent).activated_abilities[*ability_index];
-                if ability.target_cost_reduction.is_some() {
+                if self.activation_priced_by_targets(player, ability) {
                     return Ok(PaymentPreview::message(
                         PaymentPreviewState::NeedsChoice,
                         "Choose a target to determine the activation cost.",

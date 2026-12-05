@@ -89,7 +89,7 @@ def test_swapping_targets_exchanges_their_printed_instructions(
         ends.append(policy.prepare(scene))
 
     left, right = ends
-    role = policy.vocabulary.words[word("variant", "Edge::Answers")]
+    role = policy.vocabulary.catalog.words[word("variant", "Edge::Answers")]
     bindings = [
         (p.edge_kind == role)
         & ~p.edge_offered
@@ -126,7 +126,7 @@ def test_swapping_targets_exchanges_their_printed_instructions(
 def test_probe_labels_follow_the_first_mode_after_permutation(
     policy: ScenePolicy,
 ) -> None:
-    target_role = policy.vocabulary.words[word("variant", "Edge::Answers")]
+    target_role = policy.vocabulary.catalog.words[word("variant", "Edge::Answers")]
 
     def spell_targets(scene: SceneInput[Tensor]) -> Tensor:
         return scene.edge_target[

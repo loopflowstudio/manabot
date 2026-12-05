@@ -81,8 +81,8 @@ patch line so existing code can still construct values with the previous keys.
 
 Code dependencies flow `managym.academy` → `managym` and `manabot` → `managym`.
 Academy never imports manabot or Torch; optional bot capabilities are discovered
-through the `managym.bots` provider entry points; optional historical replay/advice
-capabilities use `managym.academy.bots`.
+through the `managym.bots` provider entry points; optional historical replay
+verification uses `managym.academy.bots`.
 PyPI distributes the engine as `managym` and training as `manabot`, released
 together at the same version. Release builds use `scripts/release/prepare.py`
 to stage self-contained source archives; direct engine sdists from the workspace
@@ -97,7 +97,8 @@ source-byte identities. Keep wheel exclusions narrow: `**/cards/**` and
 
 - Etude evaluation source identity reads `git ls-files`. Mark a new source file
   with `git add -N <path>` before running an evaluation fixture that fingerprints
-  it; untracked files fail admission with `identity_path_without_files`.
+  it; untracked files fail admission with `identity_path_without_files`. Stage
+  source deletions before running those fixtures so enumeration omits them.
 - Package style guides live in `manabot/README.md` and `managym/README.md`.
   Avoid transient comments that denote changes.
 - Loopflow discovers repository graphs in `.lf/graphs/`, not legacy `.lf/flows/`.

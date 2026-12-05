@@ -58,11 +58,49 @@ impl LibraryTopAnnouncement {
 }
 
 impl Game {
+    /// Whether this library appearance is revealed, by a continuous
+    /// library-top effect (CR 401.6) or by the resolving instruction
+    /// (CR 701.20a). Reordering it ends that appearance (CR 701.20d).
     pub(super) fn was_revealed_in_library(&self, owner: PlayerId, object: ObjectId) -> bool {
         self.state
             .library_top_exposure
             .as_ref()
-            .is_some_and(|state| state[owner.0].revealed.contains(&object))
+            .is_some_and(|state| state[owner.0].contains(object))
+    }
+
+    /// The resolving spell or ability keeps these cards revealed while they
+    /// stay in their library (CR 701.20a). Cards elsewhere are not recorded.
+    pub(crate) fn reveal_in_library(&mut self, objects: &[ObjectId]) {
+        for &object in objects {
+            if self.state.zones.zone_of(object) == Some(ZoneType::Library) {
+                let owner = self.state[object].owner;
+                self.state
+                    .library_top_exposure_mut(owner)
+                    .instruction
+                    .insert(object);
+            }
+        }
+    }
+
+    /// A finished spell, ability or rule batch stops revealing the library
+    /// cards it revealed; continuous library-top reveals continue.
+    pub(super) fn end_instruction_reveals(&mut self) {
+        let Some(exposure) = self.state.library_top_exposures_mut() else {
+            return;
+        };
+        for seat in exposure.iter_mut() {
+            seat.instruction.clear();
+        }
+        if exposure.iter().all(|seat| seat.is_empty()) {
+            *self.state.library_top_exposures_mut() = None;
+        }
+    }
+
+    pub(crate) fn has_instruction_reveals(&self) -> bool {
+        self.state
+            .library_top_exposure
+            .as_ref()
+            .is_some_and(|state| state.iter().any(|seat| !seat.instruction.is_empty()))
     }
 
     pub(crate) fn forget_library_order(&mut self, owner: PlayerId) {
@@ -171,6 +209,8 @@ impl Game {
         Some(object)
     }
 
+    /// Reveal these cards; those in a library stay revealed until the
+    /// resolving instruction finishes (CR 701.20a).
     pub(super) fn reveal_cards(&mut self, objects: &[ObjectId]) {
         self.remember_revealed_decklists(objects);
         for &object in objects {
@@ -179,6 +219,7 @@ impl Game {
                 definition: self.state[object].definition_id,
             });
         }
+        self.reveal_in_library(objects);
     }
 
     /// Both seats learn the positions of revealed library cards.
@@ -329,7 +370,7 @@ impl Game {
             .state
             .library_top_exposure
             .as_ref()
-            .is_some_and(|state| state.iter().all(|exposure| exposure.revealed.is_empty()))
+            .is_some_and(|state| state.iter().all(|exposure| exposure.is_empty()))
         {
             *self.state.library_top_exposures_mut() = None;
         }
@@ -345,8 +386,15 @@ impl Game {
         if previous == top {
             return top;
         }
+        // Only a continuous reveal ends when its card returns to the top.
+        let shown_before = |object| {
+            self.state
+                .library_top_exposure
+                .as_ref()
+                .is_some_and(|state| state[owner.0].revealed.contains(&object))
+        };
         let current = match top {
-            Some(object) if self.was_revealed_in_library(owner, object) => {
+            Some(object) if shown_before(object) => {
                 let renewed = self.state.renew_library_appearance(owner, object);
                 if let Some(announcement) = self.state.library_top_announcement_mut() {
                     announcement.renew_top(owner, object, renewed);

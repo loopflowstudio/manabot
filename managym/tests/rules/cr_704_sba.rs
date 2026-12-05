@@ -73,6 +73,20 @@ fn cr_704_5a_player_loses_at_zero_life() {
     s.assert_winner(1);
 }
 
+/// CR 704.5a — Life below zero also loses the game.
+#[test]
+fn cr_704_5a_player_loses_below_zero_life() {
+    let mut s = Scenario::new(deck(&[("Mountain", 40)]), deck(&[("Mountain", 40)]), 121);
+
+    s.advance_to_active_step(0, StepKind::Main);
+    s.game_mut().state.players[1].life = -1;
+
+    s.pass_priority();
+
+    s.assert_game_over();
+    s.assert_winner(0);
+}
+
 /// CR 704.5b — A player who attempted to draw from an empty library loses.
 #[test]
 fn cr_704_5b_empty_library_draw_loses_game() {
@@ -83,6 +97,56 @@ fn cr_704_5b_empty_library_draw_loses_game() {
         "game should end from empty library draw".to_string(),
     );
 
+    s.assert_game_over();
+    s.assert_winner(1);
+}
+
+/// CR 704.3 — Life that drops below zero partway through a resolution and
+/// recovers before it finishes never reaches a state-based check.
+#[test]
+fn cr_704_3_life_below_zero_mid_resolution_is_not_checked() {
+    use crate::support::play::{cast_card, settle};
+
+    let mut s = response_priority_setup(&["Divination"]);
+    let spell = move_to_hand(&mut s, "Divination");
+    s.game_mut().state[spell].spell_effects = vec![
+        Effect::DealDamageToPlayer {
+            player: PlayerSelector::You,
+            amount: EffectValue::Fixed(3),
+            by: None,
+        },
+        Effect::gain_life(3),
+    ];
+    s.game_mut().state.players[0].life = 2;
+    s.set_player_mana_pool(0, "2U");
+    cast_card(&mut s, spell);
+    settle(&mut s);
+
+    assert!(!s.game().is_game_over());
+    s.assert_life(0, 2);
+}
+
+/// CR 121.4 / 704.5b — A player told to draw more cards than their library
+/// holds draws what remains and loses at the next state-based check.
+#[test]
+fn cr_704_5b_drawing_past_the_library_draws_what_remains_then_loses() {
+    use crate::support::{
+        inspect::library,
+        play::{cast_card, settle},
+    };
+
+    let mut s = response_priority_setup(&["Divination"]);
+    let spell = move_to_hand(&mut s, "Divination");
+    let mut remaining = library(&s, 0);
+    let last = remaining.pop().unwrap();
+    for object in remaining {
+        s.game_mut().move_object(object, ZoneType::Exile);
+    }
+    s.set_player_mana_pool(0, "2U");
+    cast_card(&mut s, spell);
+    settle(&mut s);
+
+    assert_eq!(zone_of(&s, last), Some(ZoneType::Hand));
     s.assert_game_over();
     s.assert_winner(1);
 }
@@ -246,9 +310,9 @@ fn cr_704_3_simultaneous_departures_share_trigger_source_snapshot() {
 
     let ability = Ability::Triggered {
         intervening_if: None,
-        condition: TriggerCondition::Dies {
-            subject: TriggerSubject::another_you_control(CardPredicate::creature()),
-        },
+        condition: TriggerCondition::dies(TriggerSubject::another_you_control(
+            CardPredicate::creature(),
+        )),
         effects: vec![Effect::gain_life(1)],
     };
     let mut expected_sources = Vec::new();
@@ -329,12 +393,13 @@ fn cr_400_7_stale_delayed_trigger_reference_is_rejected() {
             attacking: false,
             under: Some(PlayerSelector::Owner),
             with_counter: None,
-            add_type: None,
+            entry_modifications: Vec::new(),
             linked: None,
             attach_to: None,
         }]),
         frequency: managym::state::ability::DelayedFrequency::Once,
         expiry: managym::state::ability::DelayedExpiry::Never,
+        x: 0,
     });
     s.game_mut().state.permanents[new_permanent]
         .as_mut()
@@ -587,4 +652,63 @@ fn cr_704_4_maro_survives_but_transient_empty_hand_triggers() {
     ));
     crate::support::play::resolve_top(&mut s);
     s.assert_life(0, 21);
+}
+
+#[test]
+fn cr_704_3_legend_choice_keeps_waiting_entry_and_death_triggers_together() {
+    use crate::support::{
+        inspect::card_of,
+        play::{fork_stepping, select_card, settle},
+    };
+
+    let mut s = response_priority_setup(&[
+        "Rhys the Redeemed",
+        "Curious Farm Animals",
+        "Helpful Hunter",
+    ]);
+    let first = s.force_permanent_on_battlefield(0, "Rhys the Redeemed");
+    let second = s.force_permanent_on_battlefield(0, "Rhys the Redeemed");
+    // Keep both legend-rule choices visible to native trivial-decision skipping.
+    s.game_mut().state.permanents[second]
+        .as_mut()
+        .unwrap()
+        .tapped = true;
+    let animals = s.force_permanent_on_battlefield(0, "Curious Farm Animals");
+    let doomed = card_of(&s, animals);
+    until_end_of_turn(
+        &mut s,
+        animals,
+        Modification::ModifyPt {
+            power: 0,
+            toughness: -1,
+        },
+    );
+    let hunter = plant_in_graveyard(&mut s, 0, "Helpful Hunter");
+    let hunter = move_card(&mut s, hunter, ZoneType::Battlefield);
+    let hand_before = s.zone_size(0, ZoneType::Hand);
+
+    s.pass_priority();
+    assert_eq!(s.action_space().kind, ActionSpaceKind::LegendRule);
+    assert!(s.game().state.stack_objects.is_empty());
+    let keep = card_of(&s, first);
+    select_card(&mut s, keep);
+
+    assert_eq!(permanent_of(&s, keep), Some(first));
+    assert_eq!(zone_of(&s, doomed), Some(ZoneType::Graveyard));
+    assert_eq!(s.action_space().kind, ActionSpaceKind::OrderTriggers);
+    assert_eq!(s.action_space().player, Some(PlayerId(0)));
+    assert_eq!(s.action_space().actions.len(), 2);
+    let [first_order, second_order] = [0, 1].map(|index| {
+        let mut branch = fork_stepping(&s, index);
+        let [bottom, top] = branch.game().state.stack_objects.as_slice() else {
+            panic!("both triggers should be put on the stack together");
+        };
+        let order = [bottom.source_object(), top.source_object()];
+        assert!(order.contains(&doomed) && order.contains(&hunter));
+        settle(&mut branch);
+        branch.assert_life(0, 23);
+        branch.assert_zone_size(0, ZoneType::Hand, hand_before + 1);
+        order
+    });
+    assert_eq!(first_order, [second_order[1], second_order[0]]);
 }

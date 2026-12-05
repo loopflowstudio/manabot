@@ -10,6 +10,7 @@ use managym_state::{
         ActivatedAbilityDefinition, AdditionalCost, CardDefinition, CardType, CardTypes, Keyword,
         Keywords, PrintedCharacteristics, SacrificeCost, StaticAbility, StaticScope,
     },
+    cost_modification::{CostModification, CostSubject},
     effect::{CopyException, Modification},
     mana::{Color, ManaCost},
     payment::How,
@@ -278,13 +279,14 @@ fn search_party_captain() -> CardDefinition {
             subtypes: vec!["Human".into(), "Soldier".into()],
             power: Some(2),
             toughness: Some(2),
-            statics: vec![StaticAbility::CostsLess {
-                amount: EffectValue::player(
+            statics: vec![CostModification::reduce(
+                CostSubject::This,
+                EffectValue::player(
                     PlayerSelector::You,
                     PlayerQuantity::CreaturesAttackedThisTurn,
                 ),
-                condition: None,
-            }],
+            )
+            .into()],
             abilities: vec![Ability::enters(vec![Effect::draw_cards(1.into())])],
             text_box: text_box.into(),
             ..Default::default()
@@ -303,9 +305,9 @@ fn bramble_armor() -> CardDefinition {
             mana_cost: Some(ManaCost::parse("{1}{G}")),
             types: CardTypes::new([CardType::Artifact]),
             subtypes: vec!["Equipment".into()],
-            abilities: vec![Ability::enters(vec![Effect::AttachSourceTo {
-                what: ObjectSelector::Target(TargetSpec::creature_you_control()),
-            }])],
+            abilities: vec![Ability::enters(vec![Effect::attach(
+                ObjectSelector::Target(TargetSpec::creature_you_control()),
+            )])],
             activated_abilities: vec![ActivatedAbilityDefinition::equip(ManaCost::parse("{4}"))],
             statics: vec![StaticAbility::continuous(
                 StaticScope::Attached,

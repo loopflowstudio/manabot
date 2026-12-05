@@ -181,9 +181,12 @@ Read when the change touches Academy (`managym/academy`, `academy/ui`): the tabl
   to the panel misses discard and other list-only prompts) and the panel's
   `primary-action` button (`prompt-action` buttons appear only while Choices
   is folded); other buttons open the deck
-  picker or start a game. Triggered abilities
-  appear under "Stack · top first" as `Card — <trigger>: <effects> ·
-  triggered ability · Seat N`; read that text while the stack is non-empty.
+  picker or start a game. The stack sits at the foot of the History rail
+  under "On the stack · N", top first: read
+  `getByTestId('stack-entry').allInnerTexts()` (a triggered ability reads
+  `“Card — <trigger>: <effects>” You · resolves next`, an activated one its
+  effects, e.g. `“Scry 1”`). Activations are offer rows labelled
+  `Activate ability: <card>`, with ` (#n)` when several copies can activate.
   The configured-launch table (`managym academy play`) has no Rematch in its
   header, so detect the end by the right panel's "Game over — no next
   decision." text (or one Rematch button), not by counting two Rematch
@@ -294,33 +297,43 @@ Read when the change touches Academy (`managym/academy`, `academy/ui`): the tabl
   **Open replay** is a link, not a button. The tab's game is
   `localStorage['academy.game']`; its in-flight Command and last frame are
   `sessionStorage['academy.tab.<game>']`.
-- Search (search-capable policy in Play/Watch): `uv run etude train
-  manabot/recipes/local.py` gives a compatible
-  `out/policies/<update>-raw.safetensors` in about 90 s; save `{"provider": "manabot",
-  "artifact": "<abs path>", "config": {}}` as `<alias>.json` and launch `uv run managym
-  academy --policy <alias>.json play --opponent <alias> --search
-  '{"worlds":1,"depth":1}' --seed 7` (or `watch --player <alias> --player
-  random --search '[{...},null]'`, then press Start watching). Seed 7 puts the
-  bot on the play. The initial budget is 1×1 with a 30 s ceiling. With the
-  provider's cached card catalog, full games at 1×1 (Watch, both seats) and
-  4×2 (Play) completed with median decisions near 0.5 s and 1 s at load ~150;
-  16×20 still exceeded 30 s. If one evaluation takes seconds, profile it:
-  re-encoding the card catalog per forward (`_encode_programs`, `torch.gru`)
-  means the session is not using `inference_scope()`. To time decisions
+- Search (search-capable policy in Play/Watch): the hosted default
+  (Manabot · TLA Trophies u1000, w64, loads as MLX float32 on Apple Silicon)
+  supports Search, so `./scripts/play` needs no training. Setup defaults to
+  Closed decklists for the held-out pool, where Search presets are disabled
+  ("Search needs open decklists"): choose Open under Decklists first, then
+  Quick (16×12) or Thorough (128×12). Wait for `networkidle` plus a second
+  before clicking setup controls; earlier clicks are lost to hydration. In
+  Watch, seat 1 defaults to Heuristic (no Search), so the policy's search
+  combobox is the second `getByRole('combobox', {name: /search$/i})`. In
+  MTG-677 QA at load ~60, Quick searches took ≤0.29 s and Thorough a median
+  0.61 s (max 0.78 s); about 70% of bot decisions were settled by the 0.01
+  prior floor with zero rollouts. The UI uses a 30-second ceiling. Exercise
+  the completed-probe and retry paths with
+  `managym.search.search_decision` on a position from
+  `experiments.search_sweep.positions` and a small `decision_seconds`.
+  For a custom checkpoint, `uv run etude train manabot/recipes/local.py`
+  and register `{"provider": "manabot", "artifact": "<abs path>", "config": {}}`
+  with `managym academy --policy <alias>.json play --opponent <alias>
+  --search '{"worlds":16,"depth":12}'`. To time decisions
   without a browser, drive `create_watch`/`step_watch` in-process as
   `tests/academy/test_search_baseline.py` does. Retained evidence is in
   the attempts table's `trace_json`
-  (`events[].bot_decision.mirror`). To probe reconnect, click an offer that hands
-  priority to the bot and reload about 1.5 s later while the table shows
-  `Search W×D· N s`; the game must stay `active` and resume at the
-  committed state.
+  (`events[].bot_decision.mirror`, including `searched_actions`);
+  a finished game's `/replay?trace=<id>` shows it under each bot choice's
+  **Search detail**. To probe reconnect, set a larger Custom budget, click an
+  offer that hands priority to the bot, and reload while the table says the
+  bot is searching. The game must stay `active` and resume at the committed state.
 - Live Academy QA without fixtures: build first, then start the ordinary
   `managym.academy.server:app` with `ACADEMY_TRACES_DIR` pointing into an ignored
   `.runs/` directory and `ACADEMY_PLAY_RECORD_ORIGIN=automated_validation`.
-  The dev `.venv` has no uvicorn/fastapi. Start the API with
-  `UV_PROJECT_ENVIRONMENT=<ignored .runs dir>/play-venv uv run --python 3.13
-  --locked --only-group play-runtime uvicorn …` from the root, which imports the
-  checkout's `managym`. Without `UV_PROJECT_ENVIRONMENT`, `--only-group` syncs the
+  A synced dev `.venv` (`--extra play --extra dev`) has uvicorn, FastAPI and
+  the `manabot` bot providers: `.venv/bin/python -m uvicorn
+  managym.academy.server:app` offers the hosted policy as opponent and in
+  Replay's "Policy to analyse with". The play-runtime venv
+  (`UV_PROJECT_ENVIRONMENT=<ignored .runs dir>/play-venv uv run --python 3.13
+  --locked --only-group play-runtime uvicorn …`) has no providers, only Random
+  and Passive. Without `UV_PROJECT_ENVIRONMENT`, `--only-group` syncs the
   shared `.venv` down to that group. Saved games are rows in
   `<traces>/play.sqlite` `attempts.trace_json` (`config` omits default
   settings). In zsh, pass multi-word script arguments explicitly, because
@@ -525,6 +538,13 @@ Read when the change touches Academy (`managym/academy`, `academy/ui`): the tabl
   Useful real-game cards: Watery Grasp and Path to Redemption (Auras that name
   themselves as a restriction source), Tiger-Dillo (own conditional
   restriction), Sokka with Ty Lee (granted Menace/Prowess named in Inspect).
+  Printed "can't block": 12 each Swamp, Mountain, Falkenrath Forebear, Blood
+  Hypnotist and Vampire Interloper against `60 Plains`, `--opponent passive
+  --seed 3`. Playing a land and then casting each turn puts all three on the
+  battlefield by turn 13. Battlefield cards are
+  `[data-testid=board-card]:not([data-testid=hand-ribbon] *)`. Same-name
+  cards stack, so hover with `force: true`. Opponent playback has no offers,
+  so press Space until offers appear.
 - Swap sides (Play → Settings → This game, `[data-testid=swap-sides]`): a
   policy launched from `etude train manabot/recipes/local.py` needs
   `--deck ur_lessons --opponent-deck gw_allies` (otherwise `setup.invalid`).
@@ -594,7 +614,10 @@ Read when the change touches Academy (`managym/academy`, `academy/ui`): the tabl
   ~85). On `/?setup=1` the opponent picker's values are `policy` (the
   registered checkpoint), `random` and `passive`; there is no heuristic. After
   "Import decklist files" and the "Use imported decks" checkbox, `fill` the
-  "Your deck source" / "Opponent deck source" textareas with counted lines; the
+  two textareas in order (`locator('textarea').nth(0|1)`) with counted lines.
+  Clicking the summary from a script can leave the checkbox unclickable
+  ("not stable", then "not visible"); open the `<details>` with
+  `evaluate(d => { d.open = true; })` before checking it. The
   Play page has no Seed field, so deals vary. Combat is drafted on the board:
   the per-creature offers are hidden, so click every `.board
   [data-testid=board-card][data-draft=can]` and then `primary-action`, and
@@ -660,3 +683,69 @@ Read when the change touches Academy (`managym/academy`, `academy/ui`): the tabl
   decision". `managym academy play --deck a.txt --opponent-deck b.txt
   --opponent heuristic --order play --seed 7` with Lightning Bolt and Abrade
   reaches player and creature target lists within about 20 decisions.
+- Offer rows' `innerText` starts with the keyboard shortcut (`1 Keep hand`);
+  strip `^\d+ ` before matching labels. `scripts/refresh_academy_fixtures.py`
+  rewrites fresh random `match_id`s (and so `frame_hash`es) into
+  `choice-navigation-opening-v1.json` on every run; when only those lines
+  change, the digests held, so restore the file.
+- Academy on a debug engine without touching `managym/`: build with
+  `uv run --project .. --extra play maturin build -i ../.venv/bin/python -m
+  Cargo.toml -o ../.runs/<dir>/wheels` from `managym/` (about 25 min at load
+  ~170), unzip the wheel into `.runs/<dir>/site`, create a play venv with
+  `UV_PROJECT_ENVIRONMENT=$PWD/.runs/<dir>/play-venv uv sync --python 3.13
+  --locked --only-group play-runtime`, then start the API from inside `site`
+  with `PYTHONPATH=$PWD ../play-venv/bin/python -m uvicorn
+  managym.academy.server:app` (plus `ACADEMY_TRACES_DIR`, `ACADEMY_CARD_ART_DIR`
+  under `.runs/`). Print `managym.__file__` first: from the checkout root the
+  stale `managym/*.so` loads instead. Start Vite from `academy/ui` as usual.
+- Opening a live game's `/?game=<id>` in a second tab takes it over: the first
+  tab shows "This game is now open in another tab. Reload this tab to play it
+  here." and its offers stop accepting clicks, so a driver checking a second
+  tab must reload the first before playing on.
+- Abilities that pause mid-resolution: import `20 Mazemind Tome / 10 Veteran
+  Motorist / 15 Mountain / 15 Plains` against `60 Forest`, Passive, automatic
+  payment. Veteran Motorist's enter trigger opens the Scry 2 arrange panel by
+  turn 3–4; Mazemind Tome's `{T}` Scry 1 is a raw "Keep X on top" choice.
+  Several Tomes activated in response stack up to five abilities, and each
+  scry removes one. Saved games' `Replay` links (`/replay?trace=<id>`) step
+  with the "Next decision" button.
+- Scripted Full control play (MTG-660): open Settings (`[data-testid=game-menu]`),
+  uncheck `[data-testid=auto-pass-toggle]` (it sits under the open Stops
+  disclosure). Wait for a decision with `:visible` on every alternative
+  (`[data-testid=action-option]:enabled:not([aria-disabled]):visible,
+  [data-testid=primary-action]:enabled:visible, [data-testid=combat-draft]:visible`):
+  combat offers stay in the DOM hidden, so a selector without `:visible`
+  resolves to them and waits forever. Attack by clicking
+  `.board [data-testid=board-card]` cards while `combat-draft` has
+  `data-kind=attackers`, then the `primary-action` ("Attack with N"); blocks
+  confirm "No blocks" the same way. A Mountain deck cannot cast Savannah Lions
+  ({W}); Razor Rings is castable only with an attacking or blocking creature, so
+  Lightning Bolt in hand is what opens an empty-combat priority window.
+- A rules change against a game saved before it: build the base engine in a
+  detached worktree (APFS-clone `managym/target/release`, then the checkout's
+  `.venv/bin/maturin build --release` on the base `Cargo.toml`, about 3 min),
+  drop its `.so` into the worktree's `managym/`, and serve with a script that
+  inserts the chosen root at `sys.path[0]` before importing `managym.cli`
+  (run from `/private/tmp`; pass absolute paths). Record a game on the base
+  server, stop it mid-game, restart the branch server on the same
+  `--traces-dir` and open `/?game=<id>`: a changed rule shows "This game no
+  longer plays as recorded at step N" with "Open its Replay", whose last
+  position reads "Stopped · saved recording only".
+- Games saved by an older trace format (returning user): export the base
+  source with `git archive` into an ignored directory, build
+  with this checkout's `.venv/bin/maturin build --release` (about 4 min),
+  symlink `academy/ui/node_modules` from this checkout and run
+  `ACADEMY_STATIC_BUILD=1 npm run build` there. Serve its API from
+  `/private/tmp` with `sys.path.insert(0, '<base>')` and its `npm run preview`
+  on other ports, record games into a `.runs/` traces dir (one finished, one
+  left mid-game), copy the dir as a pristine baseline, then point this
+  checkout's server at it. Check `attempts.trace_json` keys before and after:
+  reading must not rewrite a row; the first save after `/?game=<id>` does.
+- Replay's `recording-status` and the Analysis menu sit inside the closed
+  Settings `<details>`: wait with `state: 'attached'` and read `textContent`.
+  After "Analyse with…", the open menu covers **See its line**; click
+  `game-menu` again to close it (Escape does not). The UI's "Position N" is
+  1-based: Position 14 is `positions[13]`.
+- `/ws/play` sends two `command_outcome` messages per accepted Command, the
+  early commitment and the settled reply, with the same `update.receipt`;
+  count Commands by `receipt.command_id`, not by messages.

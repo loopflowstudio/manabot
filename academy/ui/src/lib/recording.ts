@@ -1,6 +1,5 @@
 import type { SearchConfig, PendingSearch } from './search';
-import type { AddressedReplayDecision } from './replay-index';
-import type { Observation, PresentationEvent, PresentationLabels, RecordedPlayer, StepBoardPatch, TraceConfig } from './types';
+import type { ExperienceFrame, Observation, PresentationEvent, PresentationLabels, RecordedPlayer, StepBoardPatch, TraceConfig } from './types';
 
 export interface BotDecision {
   action: number;
@@ -24,6 +23,7 @@ export interface BotDecision {
     seed: string;
     prior: number[];
     receipt_sha256: string;
+    searched_actions?: number[];
   } | null;
 }
 
@@ -69,7 +69,6 @@ export interface RecordingIndex {
   mirror_retry?: PendingSearch | null;
   /** An unfinished played game: `/?game=<id>` takes it up again. */
   resumable?: boolean;
-  can_study: boolean;
   winner: number | null;
   players: RecordedPlayer[];
   /** Native seat the human started in (0 or 1); absent in older payloads. */
@@ -89,10 +88,17 @@ export interface RecordingIndex {
   /** Full person-seat presentation track for recorded Play review (omitted for Watch). */
   history?: PresentationEvent[];
 }
+export interface RecordedDecision {
+  viewer: number;
+  revision: number;
+  offer_id: number;
+  frame: ExperienceFrame;
+}
+
 export interface RecordedPosition extends Position {
   description: string | null;
   observation: Observation;
-  decision: AddressedReplayDecision | null;
+  decision: RecordedDecision | null;
   outputs: BotDecision | null;
   viewer: number;
   revealed: boolean;

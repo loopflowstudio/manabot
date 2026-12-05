@@ -6,346 +6,76 @@ Seed 40901's control is still held on the zombie Colab request `3ae718653764`. C
 
 ---
 
-# MTG-725: Raise `tla-v3` schedule and screen/champion update horizons
+# MTG-296: Activated abilities may target their own source unless the clause says another
 
-## User-visible outcome
+## Outcome & demo
 
-Standing `tla-v3` self-play runs (`w384l8`, `epochs=1`, `minibatch_rows=256`,
-`lr_max=1e-4`, ~40–45 Adam steps/update) use horizons sized for 1-epoch packed
-updates:
+Activated abilities may legally target their own source whenever it matches the clause's `TargetSpec` and `TargetRequirement.another` is `false`, and exclude their own source (at priority availability, target offers, retargeting, and resolution) only when `TargetRequirement.another` is `true` (CR 115, 602.2b, 608.2b, 115.7).
 
-- `manabot.recipes.tla_trophy.settings()` uses
-  `IterationSchedule(steps=4000, reference_steps=REFERENCE_UPDATES)` (up from
-  `steps=2000`), keeping LR at `1e-4` through `u800` (`tau=0.01023`) instead of
-  decaying below `1e-4` after `u460`, and reaching the same terminal rate
-  (`lr=1.99e-5`, `tau=0.00631`) at `u4000` (~160–180k Adam steps) instead of
-  `u2000` (~90k Adam steps).
-- `MEDIUM` runs 800 updates (`checkpoint_every=100`, `44 h`, `$6.00`, `8`
-  attempts per seed) so a 2-seed screen gets ~32–36k Adam steps and fits
-  cleanly on 2-slot Colab L4 (~26 h, ~$3.50/seed) and 4–6-slot RunPod L40S
-  (~16–23 h, ~$4.20–$4.50/seed).
-- `LARGE` runs 4,000 updates (`checkpoint_every=200`, `140 h`, `$18.00`, `16`
-  attempts) for full champion training.
-- Trials built from `experiments/tla_trial_template.py` against frozen `tla-v2`
-  (or `tla-v1`) cohorts continue to schedule and score both equal-time and
-  equal-updates comparisons without breaking archived pins or crashing in
-  `endpoint_results`.
-- Docs and `.lf/skills/experiment-design.md` document the raised horizons and
-  note that short screens can alternatively warm-Adam fork from a mature
-  champion's `out/policies/NNNNNNNN-learner.safetensors` milestone.
+**Probe finding on `main` (`6819b1f63e`):** The engine fix and card-flag updates described in the original brief already landed in earlier PRs (`a2931b6b2f` removed the unconditional source exclusion and marked `Deserter's Disciple`, `Earth Kingdom Protectors`, and `North Pole Patrol` with `another: true`; `45ddf3bca7` unified `AbilitySource` and added an offer-only check on Diaochan; `9e8e89dcc3` unified spell, ability, and trigger target announcement into `managym/src/flow/targeting.rs`). A full audit of all 161 catalog definitions with targeted `ActivatedAbilityDefinition` (plus all `Modification::GrantActivated` grants, tokens, and emblems) found all 13 `"another target"` / `"other target"` activated abilities already carry `another: true`, with zero missing flags and zero false positives.
 
-**Done when** `uv run etude check experiments/tla_trial_template.py` prints two
-`u800` / `44 h` / `$6.00` runs, `tla_trophy.settings(Config())` resolves
-`IterationSchedule(steps=4000, reference_steps=10_000)`, offline Etude
-scheduling, endpoint readout and report page builds pass for both `MEDIUM`
-(`u800`) and `LARGE` (`u4000`) against frozen `tla-v2`/`tla-v1` cohorts and
-synthetic full-grid cohorts, frozen `tla_frontier` tests stay on their recorded
-`u400`/`50` schedule, and `public_api.py check` plus workflow/doc checks pass.
+What remains to close MTG-296 cleanly is the directed Diaochan test where the opponent actually chooses Diaochan (currently `ptk.rs` only checks that Diaochan is offered and then picks a Gray Ogre) plus engine-level regression tests in `managym/src/flow/target_authority_tests.rs` pinning availability, offers, resolution, graveyard activations, and retargeting for `another: false` vs `another: true`.
 
-## Demo and acceptance check
-
-Demo command:
+**Demo (headless acceptance check):**
 
 ```sh
-uv run etude check experiments/tla_trial_template.py
+CARGO_BUILD_JOBS=2 cargo nextest run --manifest-path managym/Cargo.toml --profile ci --ignore-default-filter \
+  --test n_r -E 'test(diaochan)' --test-threads 2
+CARGO_BUILD_JOBS=2 cargo nextest run --manifest-path managym/Cargo.toml --profile ci --ignore-default-filter \
+  -p managym-engine --lib -E 'test(activated_ability_source_targeting)' --test-threads 2
 ```
 
-Expected output:
+Both suites pass in debug:
+1. In `managym/cards/tests/cards/ptk.rs`, Diaochan's opponent chooses Diaochan itself and resolution destroys Diaochan (alongside the controller's chosen creature), and when Diaochan is the sole creature on the battlefield her ability is still offered and both players may choose her to destroy her.
+2. In `managym/src/flow/target_authority_tests.rs`, activated abilities with `another: false` vs `another: true` prove exact CR 115 / 602.2b / 608.2b / 115.7 polarity across battlefield priority availability, target offers, retargeting, and graveyard activations.
 
-```text
-experiments/tla_trial_template.py: ok, as a first launch sees it (no stored runs)
-training  2 runs, up to 88 machine-hours, $12.00
-  tla_trial_template/epochs-2@40901  max_hours 44  max_usd 6.00
-  tla_trial_template/epochs-2@40902  max_hours 44  max_usd 6.00
-next: etude launch experiments/tla_trial_template.py --quote
-```
+## Source of truth & affected surfaces
 
-Headless acceptance check covering the recipe, cohorts, cross-horizon
-evaluation/endpoints/reports, frozen experiments, docs, workflows, and
-patch-clean API:
+- **Canonical rule & single authority:**
+  - `TargetRequirement.another` (`managym/state/src/ability.rs`) — defaults to `false`; set via `TargetRequirement::another(...)`, `Effect::another_target(...)`, or explicit struct field.
+  - `Game::target_clause_filter` and `Game::target_is_source` (`managym/src/flow/resolution.rs`) — the sole source-exclusion filter shared by every targeting path.
+- **Verified consumers (all already clean on `main`):**
+  - Target announcement & priority availability: `Game::clause_candidates` (`managym/src/flow/targeting.rs`) called by `activation_targets_available`, `activation_target_action_space`, `advance_activation_targets`, and `announcement_target_action` for both `ActivationSource::Permanent` and `ActivationSource::Card` (as well as spells and triggers).
+  - Resolution re-validation (CR 608.2b): `Game::resolution_targets` → `Game::target_fits_clause` (`managym/src/flow/resolution.rs`).
+  - Stack retargeting and copied abilities (CR 115.7): `Game::target_change` → `Game::target_fits_clause` (`managym/src/flow/retarget.rs`), plus `Some(target) != live` preventing a stack object from targeting itself (CR 115.5).
+  - Interchangeable object folding: `walk_activated_targeting` (`managym/src/flow/interchangeable.rs`) marks the activation source distinct so targeting self vs an identical copy are not collapsed.
+  - Self-attachment safety (CR 301.5c): `Game::attach_permanent_to` (`managym/src/flow/resolution.rs`) returns `false` when `attachment == host`, so an animated Equipment targeting itself with `Equip` resolves cleanly without attaching to itself.
+  - Card catalog (`managym/cards/src/`): all 13 `"another/other target"` activated abilities already set `another: true`:
+    - `tla.rs`: `Deserter's Disciple`, `Earth Kingdom Protectors`, `North Pole Patrol` (all three have existing source-exclusion assertions in `managym/cards/tests/cards/tla.rs`).
+    - `fdn.rs`: `Ingenious Leonin`, `Dropkick Bomber`.
+    - `fra.rs`: `Liliana the Faultless`, `Theoretical Necromancer` (graveyard activation), `Eardrum Rattler`, `Rescue Girl, First Responder`.
+    - `hob.rs`: `Elrond, Moon Reader`.
+    - `isd.rs`: `Olivia Voldaren`.
+    - `m20.rs`: `Goblin Smuggler`.
+    - `vow.rs`: `Alluring Suitor` / `Deadly Dancer`.
+- **Absent/error states:**
+  - When `another: true` and no non-source candidate exists, `activation_targets_available` returns `false` and priority omits the activation; `begin_activation_targets` returns `Err(AgentError("no legal ability targets"))`; `announcement_target_action` rejects choosing the source with `Err(AgentError("illegal target choice"))`.
+  - When `another: false` and only the source matches, `activation_targets_available` returns `true` and choosing the source succeeds.
+- **Files modified in this change (docs & tests):**
+  - `docs/engine.md` — document `TargetRequirement.another` default (`false`) and source exclusion (`TargetRequirement::another` / `Effect::another_target`) under `### Targets`.
+  - `managym/cards/tests/cards/ptk.rs` — add directed Diaochan self-target tests (opponent chooses Diaochan; sole-creature Diaochan activation).
+  - `managym/src/flow/target_authority_tests.rs` — add engine rules regression tests for activated-ability source targeting (`another: false` vs `another: true` across availability, offers, resolution, graveyard activations, and retargeting).
 
-```sh
-uv run --extra dev --extra artifacts --extra evaluation python -m pytest \
-  tests/training/test_tla_trophy_recipe.py \
-  tests/training/test_tla_trophy_cohort.py \
-  tests/eval/test_tla_control.py \
-  tests/eval/test_tla_endpoints.py \
-  tests/eval/test_tla_report.py \
-  tests/eval/test_tla_trophy_deals.py \
-  tests/eval/test_experiment_files.py \
-  tests/infra/test_context_docs.py -q
-uv run python scripts/public_api.py check
-uv run python scripts/check_loopflow_workflows.py
-```
+## Boundaries & security
 
-## Source of truth
+- **Performance, digests, and compatibility:** Docs and test-only change; zero runtime code, catalog definition, observation layout, serialized state, conformance receipt, Python replay fixture, or `managym/perf/baseline.json` changes.
+- **Replay fixtures noted in the original brief:** `test_retained_drill_prefix_admits_shared_effects` (now `test_controlled_drill_prefix_admits_shared_effects` in `tests/verify/test_shared_effect_transport.py`) and `test_native_and_python_encoders_agree_on_t3_games` already absorbed the behavior change when `a2931b6b2f` landed; no fixture regeneration is needed.
+- **Security:** No auth, secrets, outbound data, or untrusted input boundaries touched; `lf security-review` is not needed.
 
-- Schedule and standing `tla-v3` hyperparameters: `manabot/recipes/tla_trophy.py`
-  (`RECIPE_VERSION = "tla-v3"`, `settings()`).
-- Standing launch presets and frozen control cohorts:
-  `manabot/recipes/tla_trophy_cohort.py` (`SMALL`, `MEDIUM`, `LARGE`,
-  `COHORTS`).
-- Cross-horizon checkpoint pairing and endpoint readout:
-  `manabot/eval/tla_control.py` (`time_comparisons`, `comparison_jobs`,
-  `endpoint_results`).
+## What goes
 
-## De-risked findings and design decisions
+- **Deleted:** Nothing.
+- **Explicitly excluded / passed over:**
+  - `managym/src/agent/ability_description.rs` omits `"another"` in the generic `TargetClause` description formatter (line 2570, unlike `bounded_return_description` at line 1417). Left untouched because `effects_description` feeds action labels and observation descriptions across recorded fixtures without affecting rules legality; if human-readable `TargetClause` wording is desired later, track it separately from CR 115 legality.
+  - No prose-scraping catalog test in `definitions.rs`; natural-language heuristics on Oracle text are brittle and the 161-card audit is already verified.
 
-### 1. Frozen controls end at `u400` / `u2000` while standing presets run to `u800` / `u4000`
+## Passes
 
-Verified by reading `manabot/eval/tla_control.py` and probing `time_comparisons`
-against `tla-v1` and `tla-v2`:
+### Pass 1: built in `40c4fd7779`
 
-- **Equal active time (`time_comparisons`) already works across horizons.**
-  Probed at speeds `0.95×`, `1.0×`, `1.5×`, `2.0×`:
-  - `MEDIUM` (`u100..u800`) vs `tla-v2` (`u50..u400`, `control_end = 31,872 s`):
-    stops once past `control_end`, pairing `u400` at `1.0×`, `u600` at `1.5×`,
-    and `u800` at `2.0×` against `V2_MEDIUM@u400`.
-  - `LARGE` (`u200..u4000`) vs `LARGE_40902` (`u100..u2000`, `206,866 s`):
-    pairs `u2000` at `1.0×`, `u3000` at `1.5×`, and `u3800` at `2.0×` against
-    `LARGE_40902@u2000`.
-- **Equal updates (`comparison_jobs` and `endpoint_results`) would break without
-  an explicit overlap target.** Currently `tla_control.py` hardcodes
-  `by_update[preset.updates] = endpoints` (L390) and
-  `updates = (preset.updates,) * len(controls)` followed by
-  `control.player(update)` (L595–597). Against frozen `tla-v1`/`tla-v2`
-  controls, `control.player(800)` and `control.player(4000)` raise `ValueError`.
-- **Chosen mechanism (`equal_update_target`):** Add a pure helper in
-  `manabot/eval/tla_control.py`:
-  ```python
-  def equal_update_target(preset: Preset, control: ControlRun) -> int | None:
-      return max(
-          (
-              pin.updates
-              for pin in control.checkpoints
-              if 0 < pin.updates <= preset.updates
-              and pin.updates % preset.checkpoint_every == 0
-          ),
-          default=None,
-      )
-  ```
-  - For frozen `tla-v1`/`tla-v2`, `equal_update_target` resolves to `u400`
-    (`MEDIUM`) and `u2000` (`LARGE`). For a future `tla-v3` cohort covering the
-    full grid, it resolves to `preset.updates` (`u800` / `u4000`).
-  - `comparison_jobs` schedules 160 deals (`full_deals`) for the last save at
-    `target` against `control.player(target)`, and 32 deals (`base_deals`) at
-    other shared updates divisible by `stride = 2 * preset.checkpoint_every`.
-  - `endpoint_results(..., family="equal-updates")` resolves each
-    `(seed, control)` row against `last_save_at(candidate.saved, target)` and
-    `control.player(target)` (returning `missing="no-final-update"` when `target`
-    is absent or the candidate has not reached `target` yet).
-  - Heuristic endpoint top-up (`deals 33–160`) and anchors (`deals 161–192`)
-    continue to use `candidate.final` (the last save at `preset.updates`:
-    `u800` / `u4000`).
-  - *Passed over (marked for review):* omitting equal-updates endpoints when a
-    frozen cohort ends before `preset.updates`. That would leave every `tla-v3`
-    trial against `tla-v2` without a 160-deal equal-update endpoint readout and
-    break the `tla_trial_template` endpoint contract.
-
-### 2. `MEDIUM` budget and attempt caps (choice made for review)
-
-- **Chosen:** `MEDIUM = Preset("medium", 800, 100, (40901, 40902), 44, Decimal("6.00"), 8)`
-  (exact 2× scaling of `(400, 50, 22, $3.00, 4)`).
-  - Verified against `experiments/reports/gpu_packing_bench.md` and
-    `experiments/ledger.tsv`: 800 updates of `tla-v3` take ~25.9 h / ~$3.50 on
-    2-slot Colab L4 (`116.7 s/upd`), ~16.2 h / ~$4.48 on 4-slot RunPod L40S
-    (`72.8 s/upd`), and ~23.0 h / ~$4.18 on 6-slot RunPod L40S (`103.3 s/upd`).
-  - Verified evaluation fan-out against `tla-v1` (probed directly): 13 eval
-    jobs (`$12.35`) at `1.0×` speed (total `$24.35` with 2 seeds, still under
-    the `$25` unapproved experiment cap) and 16 eval jobs (`$14.30`) at `1.5×`
-    speed (`$26.30` total).
-  - `LARGE = Preset("large", 4000, 200, (40902,), 140, Decimal("18.00"), 16)`
-    per the task brief (14 eval jobs / `$11.70` at `1.0×` speed vs `tla-v2`,
-    `$29.70` total with training).
-- *Passed over (marked for review):* `40 h / $5.50 / 6 attempts` (~1.8× scaling
-  matching `LARGE`'s 1.75×–1.80× ratio). It leaves tighter margin on slower
-  RunPod L40S hosts and fewer preemption retries on Colab L4, while saving only
-  `$1.00` in declared cap.
-
-### 3. Frozen `experiments/tla_frontier.py` imported `MEDIUM` from `tla_trophy_cohort.py`
-
-- `experiments/tla_frontier.py` (L102–139) imported `MEDIUM as MEDIUM_PRESET`
-  for the frozen MTG-609 `mtg-609-scene-v11-medium` and
-  `mtg-609-scene-v11-medium-rerun` declarations, asserted at `updates=400`,
-  `checkpoint_every=50` by `tests/eval/test_experiment_files.py` (L752–890).
-- **Fix:** Pin `MEDIUM_PRESET = Preset("medium", 400, 50, (40901, 40902), 22, Decimal("3.00"), 4)`
-  directly in `experiments/tla_frontier.py` so frozen MTG-609 declarations do
-  not drift when standing `tla-v3` presets move.
-
-### 4. `test_tla_trophy_cohort.py` pin-grid invariant
-
-- `assert_cohort_pins` (L41–47) previously required every frozen cohort's
-  `control.checkpoints` to equal `range(preset.checkpoint_every, preset.updates + 1, preset.checkpoint_every)`.
-- **Fix:** Keep all archived `tla-v1` and `tla-v2` control pins byte-for-byte
-  unchanged; assert each control has a regular chronological grid whose overlap
-  with the standing preset is non-empty (`equal_update_target(preset, control) is not None`),
-  plus explicit assertions preserving the frozen `tla-v1`/`tla-v2` pin grids
-  (`50..400` medium, `100..2000` large).
-
-### 5. Scorer identity and public API contract
-
-- `tests/eval/test_tla_trophy_deals.py::test_evaluation_environment_hashes_playing_code`
-  confirms `manabot/recipes/tla_trophy_cohort.py` and `manabot/eval/tla_control.py`
-  are outside `trophy_environment`, so scorer digests do not move.
-- None of the modified modules are in `PUBLIC_MODULES` (`scripts/public_api.py`).
-  `uv run python scripts/public_api.py check` already passes and will be
-  re-verified after changes.
-
-### 6. Concept review (c80605995): what a longer screen is judged on
-
-Measured by the review with the plan's `u100..u800` grid against the real
-`tla-v2` pins (`control_end` 31,286–32,458 s):
-
-| s/update | host | equal-time endpoint |
-| --- | --- | --- |
-| 116.7 | 2-slot Colab L4 | candidate `u300` vs control `u400` |
-| 72.8 | 4-slot RunPod L40S | candidate `u400` vs control `u350` |
-| 103.3 | 6-slot RunPod L40S | candidate `u300` vs control `u400` |
-
-So against `tla-v2` a `MEDIUM` screen's readings use: equal time `u300`–`u400`
-(the promotion objective, 160 deals), equal updates `u400` (160), heuristic
-top-up `u800` (160), anchor `u800` (32). Only the heuristic and the anchor see
-updates 400–800 until a `tla-v3` control cohort exists (deferred, below).
-
-Decisions taken from the review (headless; recommended directions):
-
-- **Endpoint released once the comparison ends (review finding 1, question 2a; marked for review).**
-  One rule: a comparison ends where the shorter side ends and is read as soon as
-  the candidate is past it. In `time_comparisons` (`tla_control.py` L132) mark
-  the endpoint when `ended or passed_control_end` (a saved checkpoint lies past
-  the control end and is no nearer than the one before it — the existing break);
-  in `seed_endpoint` (L509–510) return the marked endpoint pair whenever one
-  exists, else `"no-comparable-time"` if the line ended, else
-  `"training-in-progress"`. Heuristic top-up and anchors keep run end
-  (`candidate.final`). Archived trials are unaffected (their candidates ended at
-  or before the control end). *Passed over:* keep waiting for run end and
-  document the ~13 h delay; the trial-freeze rule makes this harder to change
-  after the first `tla-v3` screen launches.
-- **Schedule horizon follows `LARGE` (review finding 4).**
-  `IterationSchedule(steps=LARGE.updates, reference_steps=REFERENCE_UPDATES)`;
-  `tla_trophy.py` already imports from `tla_trophy_cohort.py`. The recipe test
-  still asserts the resolved value `4000`. *Passed over:* two literals tied by a test.
-- **One save lookup (review finding 5).** `CandidateCheckpoints.final` (L230) is
-  built with the new `last_save_at` helper.
-- **`no-final-update` keeps its literal** with a docstring defining it as "has
-  not reached the comparison's last update" (review finding 2).
-- **Keep `RECIPE_VERSION = "tla-v3"` (review question 1a; marked for review).**
-  No `tla-v3` control, cohort or full-run guard reading exists yet; the only
-  receipts with the name are per-update timings in `gpu_packing_bench`. The
-  ledger row gets a dated amendment (2026-12-04) recording the 2,000→4,000-step
-  schedule. *Passed over:* bump to `tla-v4`. This becomes hard to undo once
-  `tla-v3` control pins exist.
-- `Cohort.controls` matching on `preset.name` (now `medium` = 800/100 candidate
-  vs 400/50 controls) is harmless because pins own each control's horizon. No change.
-
-## Affected surfaces and consumers
-
-- `manabot/recipes/tla_trophy.py` — `IterationSchedule(steps=LARGE.updates, reference_steps=REFERENCE_UPDATES)`; `Config` defaults automatically follow `MEDIUM` (`updates=800`, `checkpoint_every=100`). `RECIPE_VERSION` stays `"tla-v3"`.
-- `manabot/recipes/tla_trophy_cohort.py` — `MEDIUM` and `LARGE` presets updated; `SMALL` and all frozen `ControlRun` / `ControlCheckpoint` / `Cohort` pins stay intact.
-- `manabot/eval/tla_control.py` — `equal_update_target` and `last_save_at` helpers so `comparison_jobs` and `endpoint_results` handle controls ending at `u400`/`u2000` alongside `u800`/`u4000` candidates; equal-time endpoint released once the candidate is past the control end.
-- `experiments/tla_frontier.py` — locally pin `MEDIUM_PRESET` to the historical `400/50` preset.
-- `experiments/tla_trial_template.py` — no code change needed; inherits `MEDIUM` and `tla_trophy.settings()` directly.
-- `manabot/recipes/tla_trophy.md`, `docs/experiments.md`, `.lf/skills/experiment-design.md` — document the raised `tla-v3` horizons (`MEDIUM=800`, `LARGE=4000`, `IterationSchedule(steps=4000)`), cross-horizon equal-updates endpoint behavior, updated eval job/USD figures, and warm-Adam forking from `out/policies/NNNNNNNN-learner.safetensors` (`docs/training.md#reuse-a-published-policy`).
-- Tests: `tests/training/test_tla_trophy_recipe.py`, `tests/training/test_tla_trophy_cohort.py`, `tests/eval/tla_trial_fixture.py`, `tests/eval/test_tla_control.py`, `tests/eval/test_tla_endpoints.py`, `tests/eval/test_tla_report.py`.
-
-## Absent and error states
-
-- `tla_trophy.training_job` continues to raise `ValueError` when
-  `(config.updates, config.checkpoint_every)` disagrees with the preset (now
-  `medium requires updates=800, checkpoint_every=100`,
-  `large requires updates=4000, checkpoint_every=200`).
-- `endpoint_results(..., family="equal-updates")` returns `missing="no-final-update"`
-  when a candidate has not saved a checkpoint at `equal_update_target(preset, control)`
-  (or if a synthetic control has no update on the preset grid), instead of
-  raising `ValueError` in `ControlRun.player(...)`.
-- `SMALL` continues to raise `ValueError("... small has no controls ...")` in
-  `Cohort.controls`, `control_evaluations`, and `control_report`.
-
-## Exclusions and what goes
-
-- **Exclusions:** No `RECIPE_VERSION` bump (still `"tla-v3"`), no new control
-  cohort pins (the `tla-v3` cohort is deferred) (frozen `tla-v1` and `tla-v2` remain immutable), no GPU training
-  runs, no changes to `SMALL`, `TEACHER`, `DampedPolicyLearning` defaults, or
-  any published library module.
-- **What goes:** The hardcoded assumption in `manabot/eval/tla_control.py` and
-  `tests/training/test_tla_trophy_cohort.py` that every frozen cohort's control
-  grid equals the current standing preset's `updates`/`checkpoint_every`, and
-  `experiments/tla_frontier.py`'s live import of mutable `MEDIUM`.
-
-## Written docs
-
-Drafted ahead of implementation (verify numbers and behavior match when Pass 1 lands):
-
-- `docs/experiments.md`
-- `manabot/recipes/tla_trophy.md`
-- `.lf/skills/experiment-design.md`
-
-## Completed passes
-
-1. `27ad0c76f` sets the standing recipe, pins the MTG-609 declaration, and verifies cross-horizon Etude scheduling and endpoint readout.
-2. `1b212d17c` drafts the docs and ledger amendment. `27ad0c76f` aligns them with the endpoint tests and completes local acceptance.
-
-## Verification
-
-- `uv run --no-sync etude check experiments/tla_trial_template.py` declared seeds
-  40901 and 40902 at 44 hours and USD 6.00 each. The recipe test confirms `u800`
-  and a 4,000-step schedule with the 10,000-step reference.
-- The eight acceptance test files passed 136 tests in 26.05 seconds, including
-  offline endpoint scoring and page builds for both horizons against both frozen
-  cohorts and a synthetic full-grid cohort. The MTG-609 declarations retain
-  their `u400` / 50 grid. A 116.7 s/update live-line fixture reads its `u300`
-  equal-time endpoint once the `u400` save arrives.
-- `uv run --no-sync python scripts/verify_plan.py run --base 502f355956d9b97a68e5445134c111b99ed55928`
-  passed 297 checks in 90.177 seconds, including a dev extension rebuild. The
-  receipt at `.cache/verify-plan.json` covers the implementation and docs before
-  their commit.
-- The public API snapshot, Loopflow workflow checks, Ruff lint and format, and
-  `git diff --check` passed.
-- The publication check after syncing main at `39e657c92` passed all 136
-  acceptance tests, the public API snapshot and the Loopflow workflow check.
-  Main's workflow update resolved the `pr-publish` graph compilation error
-  recorded in the earlier QA report.
-
-The equal-update family schedules only the latest save at each control's target,
-matching the historical last-save rule. The equal-time endpoint can occur past
-`u400` or `u2000` if the candidate saves more updates in the same active time.
-
-## Review targets
-
-Concept review `564b349e1` re-ran the acceptance check and found all six
-targets met as built: schedule `steps=LARGE.updates` (4000) with frozen
-`tla_frontier` at `400/50`; running candidates release the equal-time endpoint
-past the control end; equal updates resolve `u400`/`u2000`/full grid;
-`last_save_at` shared; docs table and ledger amendment present; acceptance
-passes. No `Fix here` findings. Remaining work is `ship-review`.
-
-## Open choices for `ship-review`
-
-1. **Keep `tla-v3` for the 4,000-step schedule** (taken; alternative bump to
-   `tla-v4` before MTG-662 pins controls). New fact from review finding 2:
-   MTG-655 (active) trained a 2,000-update w384l8 champion titled `tla-v3` on
-   its own explicit `IterationSchedule(steps=2000)` and a TLA+FDN deck mix; it
-   never calls the standing `settings()`. Its report should name its schedule.
-2. **Early equal-time release** (taken; alternative wait for run end, ~13 h later on L4).
-3. **Steer MTG-662 to also pin the `tla-v3` `MEDIUM` cohort** (recommended)
-   rather than filing a separate cohort Task. Outward action on another Task;
-   left for a person.
+Diaochan self-target test (`ptk.rs`) and three `activated_ability_source_targeting_*` engine tests passed in debug; no engine defect (CR 115.3 double self-target works). Inverting `requirement.another` in `target_clause_filter` fails all three engine tests. `target_authority_tests` (51) and the TLA `another` card tests (4; filter needs `-p managym-cards --test tla`) pass. `verify_plan.py` needs a synced dev venv (not here); local clippy 1.98 fails on untouched `managym-state`/engine lib lints, so lint is deferred to CI.
 
 ## Deferred findings
 
-- **File Task → steer MTG-662: `tla-v3` control cohort at `MEDIUM` (review
-  finding 1).** Train the standing recipe at `MEDIUM` on seeds 40901/40902
-  (~USD 7 on 2-slot L4, USD 12 cap), score it against `tla-v2` through the trial
-  path this Task repairs, transcribe its pins as comparison `tla-v3`. Until it
-  lands every `tla-v3` screen's promotion objective reads `u300`–`u400`. Needs
-  rented GPU runs this Task excludes.
-- **Drop: `tla-v3` name already on MTG-655's 2,000-step run (finding 2).**
-  Folded into open choice 1.
-- **Drop: MTG-643, MTG-532, MTG-538 titled for a 400-update screen (finding 3).**
-  Retitle when picked up; MTG-538's noise-floor question belongs at 800.
-- **Drop: a control with no pin on the candidate grid reads `no-final-update`
-  (finding 4).** Only synthetic cohorts; slower-than-~375 s/update candidates
-  wait for run end. Measured 73–117 s/update.
-- **Drop: candidates faster than ~1.5× the controls push declared eval past
-  USD 25** (USD 26.30 at 1.5×). Measured `tla-v3` speeds are 0.68×–1.1× of
-  `tla-v2`, so the common case stays ≤ USD 24.35.
+- **Ability text omits "another" for a generic targeting clause** (`managym/src/agent/ability_description.rs`, the `TargetClause` arm; `bounded_return_description` is the only template that reads `requirement.another`). Legality and offers are correct. Deferred because this diff neither adds to nor edits the description mechanism and rewording moves recorded offer labels. Worth its own Task (about half a day plus `scripts/refresh_academy_fixtures.py`): one helper that words a requirement's target, called by both templates. Confirmed by reading the formatter; no specific card's sentence was rendered.
+- **Note:** `Game::target_is_source` is `false` for stack and player targets, so an "another target spell" ability whose source is a spell on the stack would rely on CR 115.5 alone. No catalog card reaches it.

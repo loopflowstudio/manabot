@@ -3,7 +3,11 @@
 use super::*;
 use crate::flow::layers::{mana_ability_reads, ReadSet, StateReads};
 use crate::state::card::{DamageTransform, Keyword, StaticAbility};
-use crate::state::{effect::Modification, predicate::CardPredicate};
+use crate::state::{
+    cost_modification::{CostChange, CostSubject},
+    effect::Modification,
+    predicate::CardPredicate,
+};
 
 #[derive(Clone, Copy, Debug, Default, PartialEq, Eq)]
 pub(in crate::flow) struct BoardArithmeticProfile {
@@ -64,7 +68,7 @@ impl BoardArithmeticProfile {
                     profile.add_static_modification(modification);
                 }
             }
-            ControllerHas(modification) => profile.add_static_modification(modification),
+            ControllerHas { modification, .. } => profile.add_static_modification(modification),
             KeywordGrant(grant) => {
                 reads.scope(&grant.scope, grant.condition.as_ref());
                 profile.writes_non_pt = grant.keywords.has(Keyword::Haste);
@@ -82,12 +86,27 @@ impl BoardArithmeticProfile {
                 reads.scope(scope, None);
                 profile.writes_non_pt = true;
             }
-            GrantsAnyColorManaAbility(predicate) | ActivatedAbilitiesCostLess { predicate, .. } => {
+            GrantsAnyColorManaAbility(predicate) => {
                 reads.predicate(predicate);
                 profile.writes_non_pt = true;
             }
-            HasActivatedAbilitiesOfExiled(predicate) => {
-                reads.exiled_abilities(predicate);
+            CostModification(modifier) => {
+                let CostSubject::Activated { source, equip } = &modifier.subject else {
+                    return None;
+                };
+                if matches!(modifier.change, CostChange::Loyalty(_)) {
+                    return None;
+                }
+                // An equip ability is never a mana ability, so no payment
+                // step reads its price or the state that gates it.
+                if !equip {
+                    reads.predicate(source);
+                    reads.cost_modification(modifier);
+                }
+                profile.writes_non_pt = true;
+            }
+            HasActivatedAbilitiesOf { predicate, .. } => {
+                reads.inherited_abilities(predicate);
                 profile.writes_non_pt = true;
             }
             AttachedHas(ability) => {
@@ -105,27 +124,19 @@ impl BoardArithmeticProfile {
             | HexproofFrom(_)
             | Protection(_)
             | SpellsCantBeCountered(_)
-            | GraveyardSpellsHaveFlashback
-            | CastFromHandWithoutManaCost { .. }
-            | CastSpellsAsThoughFlash(_)
+            | PlayPermission(_)
+            | CastSpellsAsThoughFlash { .. }
             | CantBeBlockedIf(_)
             | CantAttackOrBlockUnlessYouControlAnother(_)
             | BlockRestriction(_)
-            | SpellsCostLess(_)
-            | SpellsCostMore { .. }
             | Prohibit { .. }
             | CantBeCountered
-            | CostsLess { .. }
             | FlashIf(_)
             | Flashback { .. }
-            | CastFromGraveyardRemovingCounters(_)
             | Foretell(_)
-            | NoMaximumHandSize
-            | SetMaxHandSize(_)
             | SkipStep(_)
             | OpponentsCastOnlyFromHand
             | AdditionalLandPlayEachPlayer
-            | AdditionalLandPlay
             | CantLoseAndOpponentsCantWin
             | Ward(_)
             | Vanishing(_)
@@ -133,21 +144,14 @@ impl BoardArithmeticProfile {
             | RevealLibraryTop
             | OpponentsRevealHands
             | CantCast { .. }
-            | LoyaltyAbilitiesCostAdditional(_)
-            | CastFromLibraryTop { .. }
-            | PlayExiledWithSource
             | SpendAnyManaToCast(_)
-            | PlayGraveyardByPermanentType
-            | PlayExiledWithCounter(_)
-            | CostsLessIfTargets(_)
             | Restriction(_)
             | CombatRule { .. }
+            | AttackTax { .. }
             | SuppressEntersTriggers(_)
             | EntersTapped { .. }
             | TriggersAdditionalTime(_)
             | TriggeredGrant(_)
-            | SpellsCostLessMana(_)
-            | SpellsFromOutsideHandCostLess(_)
             | UntapsDuringOtherUntapSteps
             | SpellsHave { .. }
             | Disturb(_) => return None,
@@ -168,11 +172,15 @@ impl BoardArithmeticProfile {
                 self.writes_non_pt |= keywords.has(Keyword::Haste);
             }
             LifeTotalCantChange => self.life_replacements = true,
-            DamageCantBePrevented | ProtectionFromEverything | PreventCombatDamage => {
+            DamageCantBePrevented
+            | ProtectionFromEverything
+            | PreventCombatDamage
+            | PreventDamageDealtBy => {
                 self.damage_replacements = true;
             }
             ExileIfWouldDie | ExileIfWouldLeave => self.counter_or_zone_replacements = true,
             Copy(_)
+            | CantCast(_)
             | StateBasedActionDoesntApply(_)
             | SetName(_)
             | SetCreatureTypes(_)
@@ -204,8 +212,7 @@ impl BoardArithmeticProfile {
             | MustBeBlockedByAllAble
             | MustBeBlocked
             | KeepUnspentMana(_)
-            | NoMaximumHandSize
-            | ModifyMaxHandSize(_)
+            | MaxHandSize(_)
             | AdditionalLandPlay
             | LoyaltyAtInstantSpeed(_)
             | NextCreatureCastFlash
@@ -332,8 +339,8 @@ pub(super) fn ability_reads_board(ability: &ActivatedAbilityDefinition) -> bool 
     ability.has_dynamic_mana_output()
         || ability.restrictions.condition.is_some()
         || ability.tap_cost().is_some()
-        || ability.cost_reduction_per.is_some()
-        || ability.reduce_by_source_power
+        || ability.sacrifice().is_some()
+        || !ability.cost_modifications.is_empty()
 }
 
 impl Game {

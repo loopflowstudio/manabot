@@ -445,9 +445,7 @@ fn dies_trigger_fires_on_death() {
         ogre_card,
         Ability::Triggered {
             intervening_if: None,
-            condition: TriggerCondition::Dies {
-                subject: TriggerSubject::This,
-            },
+            condition: TriggerCondition::dies(TriggerSubject::This),
             effects: vec![Effect::gain_life(1)],
         },
     );
@@ -471,9 +469,7 @@ fn bounce_is_not_death() {
         ogre_card,
         Ability::Triggered {
             intervening_if: None,
-            condition: TriggerCondition::Dies {
-                subject: TriggerSubject::This,
-            },
+            condition: TriggerCondition::dies(TriggerSubject::This),
             effects: vec![Effect::gain_life(1)],
         },
     );

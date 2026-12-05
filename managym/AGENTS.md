@@ -35,6 +35,14 @@ Env dispatch, observations and Command/offer actors read that chooser directly;
 never remap it again. Player control grants in-game inspection through native
 `shares_information`, never private sideboard access or outside-game selection.
 
+Use distinguishable objects in fixtures that need a live object choice.
+The engine folds interchangeable objects into one offer, which automatic
+decision skipping can take before the fixture observes it.
+Rust `Scenario::new` fixtures expose forced passes by default. For rules tests
+that use native trivial skipping and need to stop at a combat priority window,
+`tests/support/game.rs::combat_priority_setup` gives the active player an untapped
+basic land and enables mana floats.
+
 A `ForPlayer` instruction changes who performs its effects. The resolving
 spell or ability keeps its controller across that scope and any choice in
 it. Discard replacements use that controller to determine who caused the
@@ -115,8 +123,11 @@ the card's object id.
   weights without advancing PyTorch version counters.
   Scene collects complete games with both seats learning. Its rolling save
   owns recovery, and its milestones publish raw and EMA policies.
-  For an earlier Scene checkpoint, use its writing revision. The public
-  library continues to use v11 configuration and checkpoint admission.
+  The ordinary Scene reader admits both card-frame layouts and binds the
+  exact columns from checkpoint metadata. The arena fingerprints their shared
+  projection contract because the opponent's registration sets policy seeds.
+  Other Scene layouts need their writing revision. The public library
+  continues to use v11 configuration and checkpoint admission.
 - Open-ended vocabularies (counter kinds, added subtypes, set names, used
   abilities, continuous-effect records, copy effects and their exceptions) are
   fact rows, never columns. Active effects are shared records: `effects`
@@ -132,7 +143,9 @@ the card's object id.
   `action_overflow=first-legal` may truncate policy input. The TLA pilot
   uses it with 64 policy slots and aggregate replay-linked diagnostics.
   Native legality and Academy retain all choices,
-  and an omitted overflow policy means error.
+  and an omitted overflow policy means error. Native priority orders every
+  spell cast before pass, so a sampled pass guarantees its retained action
+  prefix still contains every cast offer.
 - Model and name rules state and observation fields directly after the
   Comprehensive Rules, not derived consequence flags; new state reaches policy
   input, LLM text and learning tokens together. To extend an enum that crosses

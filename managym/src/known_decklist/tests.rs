@@ -1,4 +1,6 @@
 use super::*;
+use crate::state::permission::{PlayDuration, PlayTerms};
+
 use crate::state::ability::{PlayerQuantity, PlayerSelector};
 use crate::state::zone::ZoneType;
 use crate::{
@@ -211,7 +213,10 @@ fn known_decklist_keeps_selected_cards_revealed_then_shuffled_in_one_resolution(
     choose(&mut game, |act| matches!(act, Action::SelectCard { .. }));
     choose(&mut game, |act| matches!(act, Action::SelectCard { .. }));
     assert!(game.library_facts(OWNER, VIEWER).is_empty());
-    assert!(game.state.zones.contains(top, ZoneType::Library, OWNER));
+    // Shuffling ends the revealed appearance (CR 701.20d); the card stays.
+    let card = game.state.object_of(game.state.card_id(top).unwrap());
+    assert_ne!(card, top);
+    assert!(game.state.zones.contains(card, ZoneType::Library, OWNER));
     assert_eq!(main(&game), counts(&[("Island", 2)]));
     assert!(matches!(
         game.hypothesize_decklist(&old, &deck, 3),
@@ -416,6 +421,7 @@ fn known_decklist_keeps_a_printing_after_its_capture_expires() {
     let mut frame = EffectFrame::new(
         OWNER,
         vec![Effect::CreateDelayedTrigger {
+            x: None,
             event: DelayedEvent::Upkeep,
             frequency: DelayedFrequency::Once,
             expiry: DelayedExpiry::ThisTurn,
@@ -488,6 +494,7 @@ fn hypothesize_decklist_keeps_known_captures_without_revealing_unknown_backings(
         let mut frame = EffectFrame::new(
             OWNER,
             vec![Effect::CreateDelayedTrigger {
+                x: None,
                 event: DelayedEvent::Upkeep,
                 frequency: DelayedFrequency::Once,
                 expiry: DelayedExpiry::Never,
@@ -859,10 +866,12 @@ fn hidden_slot_classes_reports_foretold_and_ignores_other_face_down_exile() {
         },
     );
     game.let_look_at_face_down(exiled, OWNER, None);
-    game.state
-        .cast_permissions
-        .grants
-        .push(PlayGrant::new(exiled, OWNER));
+    game.state.cast_permissions.grants.push(PlayGrant::new(
+        exiled,
+        OWNER,
+        PlayDuration::WhileInZone,
+        PlayTerms::default(),
+    ));
     assert!(game.hides_face_down_exile(exiled, VIEWER));
     assert!(!game.is_foretold(exiled));
     assert!(game.hidden_slot_classes(VIEWER).unwrap().is_empty());

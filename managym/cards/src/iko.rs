@@ -102,12 +102,10 @@ fn bastion_of_remembrance() -> CardDefinition {
                 },
                 Ability::Triggered {
                     intervening_if: None,
-                    condition: TriggerCondition::Dies {
-                        subject: TriggerSubject::you_control(CardPredicate {
-                            card_type: Some(CardType::Creature),
-                            ..Default::default()
-                        }),
-                    },
+                    condition: TriggerCondition::dies(TriggerSubject::you_control(CardPredicate {
+                        card_type: Some(CardType::Creature),
+                        ..Default::default()
+                    })),
                     effects: vec![Effect::DrainLife {
                         amount: EffectValue::Fixed(1),
                     }],
@@ -210,7 +208,7 @@ fn voracious_greatshark() -> CardDefinition {
                         card_types_any: vec![CardType::Artifact, CardType::Creature],
                         ..Default::default()
                     })),
-                    exile: false,
+                    exile_if: None,
                 }],
             )],
             text_box: text_box.into(),

@@ -6,6 +6,7 @@ use managym_state::ability::{
 use managym_state::card::{
     CardDefinition, CardType, CardTypes, Keyword, Keywords, PrintedCharacteristics, StaticAbility,
 };
+use managym_state::cost_modification::{CostModification, CostSubject};
 use managym_state::effect::Modification;
 use managym_state::mana::ManaCost;
 use managym_state::predicate::CardPredicate;
@@ -38,9 +39,9 @@ fn garna_bloodfist_of_keld() -> CardDefinition {
             power: Some(4),
             toughness: Some(3),
             abilities: vec![Ability::Triggered {
-                condition: TriggerCondition::Dies {
-                    subject: TriggerSubject::another_you_control(CardPredicate::creature()),
-                },
+                condition: TriggerCondition::dies(TriggerSubject::another_you_control(
+                    CardPredicate::creature(),
+                )),
                 intervening_if: None,
                 // Whether it was attacking is its last known information
                 // (CR 603.10a), read as the ability resolves.
@@ -77,10 +78,12 @@ fn tolarian_terror() -> CardDefinition {
             power: Some(5),
             toughness: Some(5),
             statics: vec![
-                StaticAbility::costs_less(
+                CostModification::reduce(
+                    CostSubject::This,
                     ObjectSelector::graveyard(Actor::You, CardPredicate::instant_or_sorcery())
                         .count(),
-                ),
+                )
+                .into(),
                 StaticAbility::Ward(PaymentCost::Mana(ManaCost::parse("{2}"))),
             ],
             text_box: text_box.into(),

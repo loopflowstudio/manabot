@@ -4,7 +4,6 @@ import numpy as np
 import pytest
 import torch
 
-import manabot.backends.torch.rl as rl
 from manabot.backends.torch.rl import (
     NumericalError,
     clipped_surrogate,
@@ -132,7 +131,6 @@ def test_packed_action_learning_loss_and_gradients_match_dense_evidence(
         reference = mask.float() / mask.sum(-1, keepdim=True)
         if rule == "damped":
             loss = damped_policy_loss(
-                rl,
                 current,
                 selected,
                 advantages,
