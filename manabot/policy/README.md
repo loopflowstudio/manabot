@@ -34,8 +34,8 @@ restore the full action width.
 - `buckets.py` sizes variable axes from CSR offsets. `object_map` translates
   joins into the trimmed object table.
 - `prepare.py` admits and prepares packed game rows in one Rust call without
-  holding the GIL. Rust writes four contiguous slabs (`float32`, `int64`,
-  `int32`, and `bool`) and `Prepared` exposes NumPy views over them. Torch
+  holding the GIL. Rust writes three contiguous slabs (`float32`, `int64`,
+  and `bool`) and `Prepared` exposes NumPy views over them. Torch
   copies each occupied slab once and rebuilds the views on the device.
   Python-owned catalog programs, decision-memory features and belief rows
   use one additional grouped copy per occupied dtype. Definition selection
