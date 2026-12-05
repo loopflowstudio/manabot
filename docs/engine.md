@@ -1462,7 +1462,7 @@ same value. Its program stores only `who` and `count` because `ThisTurn` and
     selected players. `EffectValue::TurnHistory` aggregates a `TurnCount`
     (such as cards drawn, life gained, or creatures that died) over the
     selected players in the current or preceding turn. Resolution-frame reads
-    (`X`, `TargetDivision`, `TriggeringAmount`, `ExcessDamage`,
+    (`X`, `TargetShare`, `TargetDivision`, `TriggeringAmount`, `ExcessDamage`,
     `LifeLostThisWay`, `CardsDrawnThisWay`, `StationAmount`, `ManaSpentToCast`,
     `ColorsSpentToCast`, `SpellsCastBeforeTriggering(predicate)`) remain flat
     variants. Morbid checks whether `TurnCount::CreaturesDied` summed over
@@ -1698,12 +1698,16 @@ let clause = Effect::another_target(target, |spec| {
 });
 ```
 
-Use `TargetRequirement.division` with `EffectValue::TargetDivision` for a
-divided amount (CR 601.2d, 602.2b)—both damage and counters. Shares are
+Use `TargetRequirement.division` with `EffectValue::TargetDivision` when a
+clause announces a divided amount (CR 601.2d, 602.2b). Shares are
 assigned (at least 1 per chosen target) during announcement before targeting
 moves to the next clause or costs are paid, retained on the stack in slot
 order, kept when a copy changes targets, and read per legal slot on resolution
 without redistributing an illegal target's share.
+
+Biogenic Upgrade uses the printed spell's `division` and
+`EffectValue::TargetShare`. That pair preserves the existing catalog program.
+The assigned amounts follow the same slot order through copies and resolution.
 
 ```rust
 // Biogenic Upgrade: distribute three +1/+1 counters among 1–3 target
@@ -1712,15 +1716,18 @@ let counters = CounterKind::PlusOnePlusOne;
 let targets = ObjectSelector::Targets(TargetSpec::creature());
 let counters_on_target = ObjectSelector::Target(TargetSpec::creature())
     .property(ObjectProperty::Counters(counters), Aggregate::Sum);
-let requirement = TargetRequirement {
-    max: 3,
-    division: Some(EffectValue::Fixed(3)),
-    ..TargetRequirement::one(TargetSpec::creature())
+let printed = PrintedCharacteristics {
+    division: 3,
+    targeting: vec![TargetRequirement {
+        max: 3,
+        ..TargetRequirement::one(TargetSpec::creature())
+    }],
+    spell_effects: vec![
+        Effect::put_counters(targets.clone(), counters, EffectValue::TargetShare),
+        Effect::put_counters(targets, counters, counters_on_target),
+    ],
+    ..Default::default()
 };
-let effects = vec![
-    Effect::put_counters(targets.clone(), counters, EffectValue::TargetDivision),
-    Effect::put_counters(targets, counters, counters_on_target),
-];
 ```
 
 During resolution, every target reader reads the frame's legal announced slots

@@ -9396,10 +9396,20 @@ fn witness_the_future_shuffles_the_target_players_cards_then_takes_one_of_four()
         "{offered:?}"
     );
     assert!(s.choose_target(Target::GraveyardCard(now(&s, theirs))));
+    let announced = s.snapshot();
     settle(&mut s);
     assert_eq!(zone_of(&s, theirs), Some(ZoneType::Library));
     assert_eq!(zone_of(&s, ours), Some(ZoneType::Graveyard));
     assert_eq!(hand(&s, 0).len(), 1);
+
+    // The graveyard card is unchanged, but its host player is now illegal.
+    // Even the untargeted library instruction must not resolve (CR 608.2b).
+    s.restore(&announced);
+    player_effect(&mut s, 1, Modification::Hexproof, EffectDuration::EndOfTurn);
+    settle(&mut s);
+    assert_eq!(zone_of(&s, theirs), Some(ZoneType::Graveyard));
+    assert_eq!(zone_of(&s, ours), Some(ZoneType::Graveyard));
+    assert!(hand(&s, 0).is_empty());
 }
 
 /// Sorin's +1 takes the top card at the cost of its mana value; −2 makes a
