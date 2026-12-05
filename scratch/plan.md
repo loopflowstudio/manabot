@@ -180,21 +180,14 @@ Boards to measure in `card-perf` via `bench_states` at sizes `4, 8, 16`:
 
 ### Slice 6 — done in `bf7de09710` (19 colored cards + `token.hero`, `token.moogle`). Pure catalog composition, no engine change; local `creature_card`/`spell_card`/`dies_trigger`/`each_opponent` helpers in `fin.rs`. Ultima's dies triggers from its own resolution are discarded with the stack (the engine's `EndTheTurn` collects then clears pending triggers, CR 725.1a), so Guard/Rat leave no tokens under Ultima — the plan's expectation, tested. Coeurl's nonenchantment check is tested on a Hill Giant given Enchantment by a layer-4 effect (Esper Maduin is only a back face). Overkill's `-9999` is observed on a creature pre-boosted by +0/+10000 (shared effect `ModifyPt` toughness −9999, v11 rows encode); CR 704.5f kill through indestructible tested. Tests: `fin::core_and_mana::*` (17); fin 50, catalog 23 (incl. scryfall), observability 102. Scryfall fixture rows for the 19 appended in sorted position (text insert, not re-dump); their 19 `review.jsonl` rows removed. Not built: v11 tensor check of the signed value beyond `InputRows::read` succeeding; the cross-card synergy shells (Ultima + Y'shtola's real extra end step via the card, Fire Crystal) → Slice 7.
 
-### Slice 7 — Composing artifacts, Town lands, `Wastes`, fixture/printings/review cleanup & final handoff checks (18 cards)
-- **Scope:**
-  - `managym/state/src/card.rs`: add `ActivatedAbilityDefinition::cycling(mana_cost: ManaCost)` beside `typecycling`.
-  - `managym/cards/src/fin.rs`: add shared `fin_tapped_dual_town` helper and author 17 cards — `Instant Ramen`, `Iron Giant`, `PuPu UFO`, `Ring of the Lucii`, `Adventurer's Inn`, `Capital City`, `Crossroads Village`, and the 10 tapped dual Towns (`Baron`, `Gohn`, `Gongaga`, `Guadosalam`, `Insomnia`, `Rabanastre`, `Sharlayan`, `Treno`, `Vector`, `Windurst`).
-  - `managym/cards/src/ogw.rs` & `managym/cards/tests/cards/ogw.rs`: author **Wastes** (`ogw.wastes`, `9cc070d3-4b83-4684-9caf-063e5c473a77`) with directed tests (matches `basic_land()`, excluded by `nonbasic_land()`, 0 `BasicLandTypes`, printed `{T}: Add {C}` removed by `LoseAllAbilities`, unlimited copies in `Constructed`), and add `ogw.wastes\tfin` to `managym/cards/src/reprints.tsv`.
-  - `managym/cards/tests/cards/fin.rs`: directed behavior tests for all 17 FIN artifacts/Towns (`PuPu UFO` optional hand land drop untapped + Town-count base power locking at resolution while leaving toughness 4; `Crossroads Village` color choice before ETB triggers and real cost payment; `Capital City` colorless tap vs filtered any-color vs cycling `{2}`; `Ring of the Lucii` `{C}{C}` + `{2},{T},Pay 1 life` tap nonland; `Instant Ramen` flash Food draw + life gain; every dual Town produces either chosen color, not both).
-  - Append all 44 Scryfall fixture rows to `managym/tests/fixtures/scryfall_cards.json` (preserving file text / appending without re-dumping).
-  - Remove the 43 admitted+tested FIN rows from `.lf/wave/coverage/review.jsonl` (Wastes has no review row).
-  - Refresh Academy fixtures (`uv run --extra dev python scripts/refresh_academy_fixtures.py`), re-record shifted semantic-kernel / authored-match receipts if catalog digests moved, and run `uv run --no-project python scripts/card_tests.py` + `uv run python scripts/cards/coverage.py report --set fin`.
-- **Changed surfaces:** Card catalog (`fin.rs`, `ogw.rs`, `reprints.tsv`), Scryfall fixture, coverage review table, Academy fixtures, and any shifted conformance receipts.
-- **Obsolete symbols deleted:** None (pure addition).
-- **Card test roots & focused checks:**
-  - `CARGO_BUILD_JOBS=2 cargo test -p managym-cards --test fin --test n_r --test catalog --test observability`
-  - `uv run --no-project python scripts/card_tests.py`
-  - `uv run --extra dev pytest tests/training/test_format_legality.py tests/training/test_deck_building_foundations.py -q`
+### Slice 7a — committed in `da1c66c218`, untested: `ActivatedAbilityDefinition::cycling` (shares `discard_from_hand` with `typecycling`), 17 FIN artifacts/Towns (`town` + `fin_tapped_dual_town` helpers) and `ogw.wastes`; tests `fin::artifacts_and_towns::*` (9) and `ogw::wastes_is_a_typeless_basic_land`; 18 Scryfall fixture rows inserted as text; `ogw.wastes` reprints row; 17 `review.jsonl` rows removed. `cargo check -p managym-cards` passed; the fin/n_r test build was stopped at the step's end, so no test has run yet.
+
+### Slice 7b — remaining
+- Run `CARGO_BUILD_JOBS=2 cargo test -p managym-cards --test fin --test n_r --test catalog --test observability` from `managym/`; fix the new tests (helper guesses: `choose_mode(4)` for Capital City's green, `Decline` in PuPu UFO's select, Hexhaven Battalion finding Wastes).
+- Synergy checks: Ultima with Y'shtola's real extra end step, Fire Crystal end-step shell.
+- Printings: `boosters.tsv`/`reprints.tsv` lack every MTG-711 FIN card (see `scratch/questions.md`).
+- Academy fixture refresh, the handoff checks below with the extension rebuild, and the diff verifier from `71e71af6e5`.
+
 - **Final [handoff checks](docs/development.md#card-batch-handoff-checks) (all required before handoff):**
   1. `(cd managym && cargo test --test conformance_tests)`
   2. `(cd managym && cargo test -p managym-cards --test catalog scryfall::)`
