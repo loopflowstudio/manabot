@@ -291,3 +291,10 @@ standard report layout (preserving the pre-scoring finding opening and dated
 change log, moving run state and hashes to the appendix), `experiments/ledger.tsv`
 remains unchanged (no verdict for an unrun protocol), and `tla_ema_warmup` is
 registered in `tests/eval/test_experiment_files.py`.
+
+Publication review synced `879aee0a374f` from `main` and kept the EMA
+handoff after upstream's scratch notes. The 61 experiment-file tests, the
+EMA resume test, `etude check` and Ruff passed. At 02:30 UTC on December 5,
+Etude still reported Colab L4 allocation refusals on both queued seeds.
+Ready publication requires both update-800 pairs and all 6,144 scheduled
+games scored on `mini-r2`. The existing Etude queue retains both frozen runs.
