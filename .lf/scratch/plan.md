@@ -47,7 +47,7 @@ uv run --extra dev --extra mlx python -m pytest \
   tests/model/test_prepare_rows.py \
   tests/eval/test_evaluation_policy_inputs.py \
   tests/eval/test_local_evaluation.py -q
-cargo test --manifest-path managym/Cargo.toml --lib policy_input
+cargo test --locked --manifest-path managym/Cargo.toml -p managym --features python --lib policy_input
 cargo check --manifest-path managym/Cargo.toml -p managym --features python
 uv run --extra dev ruff check manabot tests scripts
 git diff --stat origin/main
@@ -224,11 +224,7 @@ Targets 1–4 and 6 of review 3 are met (captured update in `torch/capture.py`; 
 
 - Pass B converted updates and save admission in `fdeb8f41de` (verifier 785 passed, 3 skipped in 241.139 s from `13acc28972`, directed checks 106 passed in 82.41 s). `c2eca005df` converted the loop, state and maintained callers, deleted `training/state/backend.py`, and scoped the aligned-bf16 learner settings. The verifier ran from `14d25f5b4a` with 536 passes in 305.012 s. The remaining directed experiment, readback, portable Adam, Scene, historical measurements and baseline report tests had 89 passes and 3 skips in 190.77 s. The bench wrote its SDPA receipt and update-1 policy in 15.71 s. The local Etude smoke wrote its update-2 policy and save in 10.92 s. Batch inspection and a one-update CPU history-off case passed, along with the public API snapshot, Ruff, and five context-doc checks (0.06 s). Hardware CUDA checks defer to CI.
 
-### Pass C: Retire MLX-learner-only preparation layouts (`packed_groups`, `live_rows`, `CompactAttention`)
-- Remove `CompactAttention`, `PackedAttention`, `packed_groups`, `live_rows`, and `Slab::Floats` from `managym/src/policy_input/{slabs.rs, projection.rs, projection/attention.rs, projection/records.rs}`, `managym/src/python/policy_input_bindings.rs`, `manabot/policy/prepare.py`, and `manabot/policy/batching.py`.
-- Rebuild `managym` atomically per `managym/AGENTS.md` and format Rust (`cargo fmt --manifest-path managym/Cargo.toml --all`).
-- Update `tests/model/test_prepare_rows.py` and `tests/eval/test_evaluation_policy_inputs.py`.
-- **Check**: `cargo test --manifest-path managym/Cargo.toml --lib policy_input`, `cargo check --manifest-path managym/Cargo.toml -p managym --features python`, and `uv run --extra dev --extra evaluation --extra mlx python -m pytest tests/model/test_prepare_rows.py tests/eval/test_evaluation_policy_inputs.py tests/model/test_mlx_backend.py tests/eval/test_etude_agents.py tests/test_public_api_contract.py -q`.
+- Pass C removed the retired layouts and their native buffers in `9ec4b81bfe`. The verifier from `0e23c0b285` atomically rebuilt the dev extension and passed 258 Python and 345 Rust tests in 169.976 s. The native policy-input unit test passed in 104.27 s including compilation. The bindings check passed in 24.58 s. The 66 directed tests passed in 75.23 s, including Metal float32 and bf16 parity. The public API check passed in 2.03 s. Changed-file Ruff and Rust formatting checks passed. The acceptance command now enables the `python` feature that exposes the Rust policy-input unit test.
 
 ### Pass D: Verify documentation against implementation and run full acceptance verification
 - Confirm the user-facing docs written in place match the built signatures, error messages, and test paths (and run `uv run --extra dev python -m pytest tests/infra/test_context_docs.py -q`):

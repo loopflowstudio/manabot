@@ -1,7 +1,9 @@
-at: c2eca005df513ab0cad1c6aa5ea2799b2dc2dc86
+at: 9ec4b81bfe3d5f379f38e9efeb5ec95a21ab05fb
 first:
   - path: docs/training-loop.md
     why: The two Torch update entry points
+  - path: manabot/policy/README.md
+    why: Prepared arrays and the layouts each device uses
   - path: manabot/training/loops/self_play.py
     why: Learner construction, collection, and milestone publication
   - path: manabot/training/state/continuation.py
@@ -20,10 +22,20 @@ first:
     why: Evaluation device selection from checkpoint headers
   - path: manabot/backends/mlx/policy.py
     why: Cached catalog encoding and fixed-weight Metal scoring
+  - path: manabot/policy/prepare.py
+    why: Host layouts and the native buffer contract
+  - path: managym/src/python/policy_input_bindings.rs
+    why: Rust allocation ownership across the Python buffer protocol
+  - path: managym/src/policy_input/projection/attention.rs
+    why: Column selection and the CUDA live-token coordinates
+  - path: managym/src/policy_input/projection/records.rs
+    why: Fact rows and their object joins
   - path: tests/training/test_tla_trophy_recipe.py
     why: Bench options reach the learner during a CPU update
   - path: tests/training/test_torch_continuation.py
     why: MLX save refusal and Torch recovery
+  - path: tests/model/test_prepare_rows.py
+    why: Live-token coordinates and rejection of retired layouts
   - path: .lf/scratch/plan.md
-    why: Verification results and the preparation layout pass
+    why: Verification results and the acceptance checks
 hide: []

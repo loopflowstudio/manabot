@@ -65,6 +65,12 @@ The HOB 2 versions remain in main commit `196824659b`. This sync adds the
 combined engine catalog and its conformance receipts to the Torch training
 and MLX evaluation code.
 
+## MTG-733 Pass C
+
+Remove the projection's int32 slab and memory flag with packed attention.
+That path owned their only uses. Rebuild and atomically install the debug
+extension through the diff verifier for the Python checks.
+
 # MTG-725 open questions
 
 - **`MEDIUM` cap sizing (reversible).** Taken: `44 h / $6.00 / 8` (exact 2× of
