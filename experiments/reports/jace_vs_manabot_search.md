@@ -46,13 +46,16 @@ Before scoring, a one-world width-64 check on the seed-42 turn-three fixture gav
 | Width-384 common-position timing | `807d5bde42b0e77f2a976056ec52d57a9725aa58` | `jace_vs_manabot_search/evals-84291e8ae0f5` | shared RunPod L40S, CUDA bf16 | Same 4 deals and seatings |
 | Width-384 searches against raw | `807d5bde42b0e77f2a976056ec52d57a9725aa58` | `jace_vs_manabot_search/evals-9ca1f024ea80` | shared RunPod L40S, CUDA bf16 | 4 search arms × 4 deals × 4 games scheduled |
 | Width-64 screening | `627908dfb3caa7f6355f2e9c8c589c7e6d024413` | `jace_vs_manabot_search/evals-8ec0a7341d0e` | owned mini-r2, MLX fp32 | 17 pairings × 4 deals × 4 games scheduled after timing |
-| Width-64 mirror-backup retry | `72fad6a4786c1387a2d39e421d19e0802ce1186d` | `jace_vs_manabot_search/evals-e865289d38c8` | owned mini-r2, MLX fp32 | Only mirror-backup versus no-probe, seed 40931 |
+| Width-64 mirror-backup retry | `72fad6a4786c1387a2d39e421d19e0802ce1186d` | `jace_vs_manabot_search/evals-e865289d38c8` | owned mini-r2, MLX fp32 | Only mirror-backup versus no-probe, seed 40931; cancelled before start |
+| Width-64 mirror-backup retry | `d6fd661dcaf6a30d7c9ef1bce58df65067d29c04` | `jace_vs_manabot_search/evals-e1a8eaa717ce` | owned mini-r2, MLX fp32 | Mirror-backup versus no-probe, seeds 40930 and 40931 |
 
 2026-12-05 05:55 UTC — Etude admitted the timing run under the stored USD 20 experiment limit. The launcher reported it queued for mini-r2. Both checkpoint objects were present in R2 at their declared sizes before submission.
 
 2026-12-05 06:17 UTC — Etude admitted width-384 timing on `rp-l40s-s6-83c21c387e3f` while the Mini was occupied. The worker verified the 106,746,778-byte update-800 checkpoint and the 17,321,701-byte pool corpus before setup.
 
 2026-12-05 — Width-64 screening retained a failed mirror-backup decision on seed 40931 after 246 Commands. Replaying the prefix with chooser 1, search seed 7275429957265654409 and 16 worlds reproduced a hero win probability of 1.0000000000000002. Dividing by the sum of the floating-point mirror weights during backup gave Q = [1, 1] on the same root, with 32 splits and 864 simulated Commands. The finite and range checks still apply. The corrected declaration can select the failed seating with `JACE_RETRY_SEATINGS='mirror-backup vs no-probe deal 31'`. The original Command record is in `experiments/data/jace_vs_manabot_search/failures/40931-mirror-backup.jsonl`. [Implementation and reproducer](loopflow://manabot/task/MTG-756)
+
+2026-12-05 10:00 UTC — The width-64 screen also failed mirror-backup versus no-probe on seed 40930 with the same out-of-range S2 value. Etude removed the attempt directory before its Command record was copied, so only the 40931 record is retained. The queued seed-40931 retry was cancelled before it started and both seatings were requeued together from a revision with the same scoring sources as the fix.
 
 ### Width-64 common-position timing
 
@@ -94,3 +97,36 @@ At default allocations on the four screening deals, Quick won 11/16 games, full 
 Quick overrode policy top-1 on 50/274 rare roots and chose a sub-1% offer on 0/274. Full mirror did so on 49/252 and 1/252 respectively. Each arm encountered a rare root in all 16 of its games, so score conditional on encountering one equals its overall screening score here. These counts describe the trajectories each arm reached.
 
 All 16 scheduled four-game blocks finished at the declared update-800 checkpoint. All 64 replays matched their digests and all decision times and prior readings were finite. The launcher reported **approximately USD 0.97** for the screen. Rental `rp-l40s-s6-3f1fb04f233a` ended at 07:22 UTC. Fetch the game records and per-decision tables with `uv run --extra artifacts python -m manabot.data fetch experiments/data/jace_vs_manabot_search/evals-9ca1f024ea80.zip`.
+
+### Width-64 screening
+
+On the four screening deals, default S2 won 13/16 against raw, Quick and the full mirror tree, and 9/16 against loose-beta flat. Quick won 9/16 against raw and the full tree won 8/16. Loose flat scored best against S2 among the three mirror searches (7/16 compared with 3/16 for Quick and the tree), so it is the matched-cost opponent for calibration and confirmation. These 16-game screens choose the opponent and do not estimate strength.
+
+| Pairing (row seat first) | W/D/L | Row mean s/decision | Opponent mean s/decision | Mean s/game incl. replay |
+|---|---|---:|---:|---:|
+| Serial S2 vs raw | 13/0/3 | 0.335 | 0.004 | 29.0 |
+| Vector S2 vs raw | 13/0/3 | 0.297 | 0.004 | 25.5 |
+| Quick vs raw | 9/0/7 | 0.069 | 0.004 | 6.0 |
+| Full tree vs raw | 8/0/8 | 0.027 | 0.004 | 2.5 |
+| S2 vs Quick | 13/0/3 | 0.285 | 0.069 | 32.2 |
+| S2 vs loose flat | 9/0/7 | 0.345 | 0.074 | 32.2 |
+| S2 vs full tree | 13/0/3 | 0.304 | 0.028 | 29.3 |
+
+Diagnostics paired with their immediate controls, scored for the row arm. These are exploratory explanations from 16 games each.
+
+| Contrast | Row W/D/L |
+|---|---|
+| S2 vs straight argmax tail (no splits) | 8/0/8 |
+| S2 vs minimax opponent backup | 11/0/5 |
+| S2 vs light α = 0.02 | 8/0/8 |
+| S2 vs min-p 0.1 | 10/0/6 |
+| S2 vs nucleus 0.95 | 7/0/9 |
+| S2 vs probe off | 8/0/8 |
+| Loose β = 0.02 vs Quick β = 1 | 9/0/7 |
+| Root argmax vs loose sampled root | 8/0/8 |
+| Argmax tail vs root argmax | 7/0/9 |
+| Mirror backups vs expectimax, probe off | 3/0/5 on 8 games; deals 30–31 in retry |
+
+On rare roots, S2 selected a sub-1% offer on 90 of 254 against raw and overrode policy top-1 on 164; Quick and the tree selected sub-1% offers on 0/194 and 1/206. Every leg reached a rare root, so conditional rare-root score equals the overall score.
+
+66 of 68 scheduled blocks finished at update 1000. All 264 replays matched their digests, and every decision time and prior reading was finite. The run cost **USD 0.00** on the owned Mini. Fetch the game records and per-decision tables with `uv run --extra artifacts python -m manabot.data fetch experiments/data/jace_vs_manabot_search/evals-8ec0a7341d0e.zip`.
