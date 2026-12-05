@@ -1305,6 +1305,8 @@ fn other_you_control_doubles_another_permanents_trigger_not_its_own() {
 
 #[test]
 fn retained_departure_modes_targets_and_description_use_source_face() {
+    use std::sync::Arc;
+
     use crate::agent::observation::Observation;
     use crate::state::ability::{Ability, Actor, TriggerCondition};
     use crate::state::stack_object::StackObject;
@@ -1332,7 +1334,7 @@ fn retained_departure_modes_targets_and_description_use_source_face() {
     let mut pending = trigger(object, vec![], 200);
     pending.inline_effects = None;
     pending.source_identity = AbilitySource::new(object, Some(object));
-    pending.source_lki = game.snapshot_current_permanent(object);
+    pending.source_lki = game.snapshot_current_permanent(object).map(Arc::new);
     let graveyard = game.move_object(object, ZoneType::Graveyard);
     let current = game.move_object(graveyard, ZoneType::Battlefield);
     let template = game.state[bolt].clone();
@@ -1340,7 +1342,7 @@ fn retained_departure_modes_targets_and_description_use_source_face() {
 
     let trigger_id = pending.id;
     game.state.trigger_placement = Some(Box::new(crate::flow::trigger::TriggerPlacement {
-        remaining: vec![pending.clone()],
+        remaining: vec![pending],
         active: PlayerId(0),
         group: 0,
         placing: None,
@@ -1352,7 +1354,9 @@ fn retained_departure_modes_targets_and_description_use_source_face() {
         })
         .unwrap();
     assert!(label.contains("Gray Ogre"));
-    // Make the choice through placement, using the departed source's face.
+    // Order and target the trigger on a fork after its source has reentered.
+    let root = game;
+    let mut game = root.clone();
     game.choose_trigger(PlayerId(0), trigger_id).unwrap();
     let space = game.flush_triggers();
     game.set_unfolded_action_space(space);
@@ -1382,6 +1386,12 @@ fn retained_departure_modes_targets_and_description_use_source_face() {
     let StackObject::TriggeredAbility(stacked) = stacked else {
         unreachable!()
     };
+    let waiting = &root.state.trigger_placement.as_ref().unwrap().remaining[0];
+    assert!(waiting.targets.is_empty() && waiting.chosen_modes.is_empty());
+    assert!(Arc::ptr_eq(
+        waiting.source_lki.as_ref().unwrap(),
+        stacked.source_lki.as_ref().unwrap(),
+    ));
     assert_eq!(stacked.source_object(), object);
     assert_eq!(stacked.source_ref(), Some(object));
     let id = stacked.id.0 as i32;

@@ -167,7 +167,7 @@ pub(crate) fn stacked_trigger_rule(trigger: &TriggeredAbilityOnStack) -> Trigger
     match &trigger.inline_effects {
         Some(effects) => TriggerRule {
             event: super::triggers::granted_event(
-                trigger.source_lki.as_ref(),
+                trigger.source_lki.as_deref(),
                 trigger.acquired,
                 trigger.ability_index,
             ),

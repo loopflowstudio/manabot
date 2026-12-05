@@ -156,7 +156,7 @@ pub(crate) struct TriggerSourceSnapshot {
     controller: PlayerId,
     #[serde(skip)]
     definition: CardDefId,
-    pub(crate) lki: Option<ObjectLki>,
+    pub(crate) lki: Option<Arc<ObjectLki>>,
     /// A card discarded from hand: only its abilities that function in a
     /// hand see the discard (CR 113.6m, 603.10a).
     #[serde(skip)]
@@ -175,7 +175,7 @@ impl From<ObjectLki> for TriggerSourceSnapshot {
             object: lki.object,
             controller: lki.controller,
             definition: lki.definition_id,
-            lki: Some(lki),
+            lki: Some(Arc::new(lki)),
             discarded: false,
         }
     }
@@ -483,7 +483,7 @@ impl Game {
         if let Some(effects) = &trigger.inline_effects {
             return Some(TriggerRule {
                 event: granted_event(
-                    trigger.source_lki.as_ref(),
+                    trigger.source_lki.as_deref(),
                     trigger.acquired,
                     trigger.ability_index,
                 ),
@@ -2333,7 +2333,7 @@ impl Game {
         });
         let id = self.next_trigger_id();
         self.state.pending_triggers_mut().push(PendingTrigger {
-            source_lki,
+            source_lki: source_lki.map(Arc::new),
             context,
             inline_effects: Some(effects),
             ..PendingTrigger::new(id, controller, source, 0)
