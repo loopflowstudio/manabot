@@ -16,7 +16,7 @@ from manabot.env.observation import ObservationSpace
 from manabot.eval import agents
 from manabot.eval.agent_loader import load_with_precision
 from manabot.eval.agents import ForwardError, PolicyCache
-from manabot.eval.batch_play import play_batch, play_deals
+from manabot.eval.batch_play import play_deals, play_resolved
 from manabot.eval.pairing import PairingSpec
 from manabot.infra.config import ObservationConfig
 from manabot.policy.inference import Evaluator
@@ -111,7 +111,7 @@ def test_two_checkpoints_stay_verified_and_resident_across_batches(
     for run in ("cold", "warm"):
         outcomes: dict[str, Result | Exception] = {}
         out = tmp_path / run
-        report = play_batch(
+        report = play_resolved(
             [(match, pairing)],
             lambda match, result: outcomes.update({match.key: result}),
             policies=cache,
@@ -150,7 +150,7 @@ def test_mixed_precision_routes_and_isolates_forward_errors(
     outcomes: dict[str, Result | Exception] = {}
     pairing = spec()
     cache = PolicyCache(load_stub)
-    report = play_batch(
+    report = play_resolved(
         [(full, pairing), (reduced, replace(pairing, precision="bf16"))],
         lambda match, result: outcomes.update({match.key: result}),
         policies=cache,
@@ -233,7 +233,7 @@ def test_five_policies_fit_through_four_resident_slots(
     bind = Mock(wraps=cache.forward)
     monkeypatch.setattr(cache, "forward", bind)
     outcomes: dict[str, Result | Exception] = {}
-    play_batch(
+    play_resolved(
         [(match, pairing) for match in matches],
         lambda match, outcome: outcomes.update({match.key: outcome}),
         policies=cache,
@@ -264,7 +264,7 @@ def test_load_failure_releases_capacity_for_the_waiting_deal(tmp_path: Path) -> 
 
     pairing = spec()
     outcomes: dict[str, Result | Exception] = {}
-    play_batch(
+    play_resolved(
         [(failed, pairing), (waiting, pairing)],
         lambda match, outcome: outcomes.update({match.key: outcome}),
         policies=PolicyCache(load_stub, capacity=1),
@@ -296,7 +296,7 @@ def test_host_admission_and_residency_errors_do_not_load_weights(
         (2, "players have different observation layouts"),
     ):
         outcomes: list[Result | Exception] = []
-        report = play_batch(
+        report = play_resolved(
             [(match, spec())],
             lambda _, outcome: outcomes.append(outcome),
             policies=PolicyCache(no_load, capacity=capacity),
@@ -320,16 +320,6 @@ def test_duplicate_matches_are_refused_before_emitting(tmp_path: Path) -> None:
 
     with pytest.raises(ValueError, match=f"duplicate match key: {match.key}"):
         play_deals([match] * 2, emit, lambda _: pairing)
-
-    with pytest.raises(ValueError, match=f"duplicate match key: {match.key}"):
-        play_batch(
-            [(match, pairing)] * 2,
-            emit,
-            policies=PolicyCache(
-                lambda ref, precision: stub_evaluator(ref, precision, uniform)
-            ),
-            output_dir=tmp_path,
-        )
 
 
 @pytest.mark.parametrize(
@@ -363,7 +353,7 @@ def test_unverified_checkpoint_never_loads(
         candidate = candidate.model_copy(update={"checkpoint": checkpoint})
         match = match.model_copy(update={"players": (candidate, opponent)})
     outcomes: list[Result | Exception] = []
-    play_batch(
+    play_resolved(
         [(match, spec())],
         lambda _, result: outcomes.append(result),
         policies=cache,

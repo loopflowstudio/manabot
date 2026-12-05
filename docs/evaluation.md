@@ -201,8 +201,9 @@ and replace `local` in the checkpoint path with that name.
   variable is set; every played leg is still stored inside its Etude evidence
   blob.
 - Re-running against the same `--out` directory plays only the deals not yet
-  stored there, whichever deals the earlier run named. A deal that failed
-  outright is played again.
+  delivered there, whichever deals the earlier run named. A deal is delivered
+  once every leg has a score; a deal that failed outright, or stored a timed-out,
+  truncated or replay-failed leg, is played again under the same match.
 
 Local head-to-head runs the same vectorized `manabot.eval.vector.play_pairings`
 engine, in-memory `managym.replay.walk` verification, and Etude `Result` tables
@@ -506,11 +507,11 @@ policy cache from `manabot.eval.agents`:
 from pathlib import Path
 
 from manabot.eval.agents import policy_cache
-from manabot.eval.batch_play import play_batch
+from manabot.eval.batch_play import play_resolved, resolve_pairings
 
 policies = policy_cache("cpu", capacity=4)
-report = play_batch(
-    [(match, spec_for(match)) for match in matches],
+report = play_resolved(
+    resolve_pairings(matches, emit, spec_for),
     emit,
     policies=policies,
     output_dir=Path(".runs/eval-batch"),
@@ -925,7 +926,7 @@ verifier, and one Etude store:
   `pairing_result` (producing the shared Etude `Result`).
 - **Execution (`manabot.eval.vector`, `manabot.eval.batch_play`,
   `manabot.eval.workers`):** `play_pairings` drives `RecordedVectorEnv` and
-  background replay threads; `play_deals` / `play_batch` add device grouping,
+  background replay threads; `play_deals` / `play_resolved` add device grouping,
   `PolicyCache`, and `emit`; `eval_workers` adds independent worker processes.
 - **Standalone and baseline entry points (`manabot.eval.head_to_head`):**
   `head_to_head` + CLI for arbitrary local two-player matchups through Etude

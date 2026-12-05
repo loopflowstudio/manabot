@@ -51,7 +51,7 @@ from manabot.eval import (
 )
 from manabot.eval.agent_loader import load_with_precision
 from manabot.eval.agents import ForwardError, PolicyCache, code_seat, policy_cache
-from manabot.eval.batch_play import play_batch
+from manabot.eval.batch_play import play_resolved
 from manabot.eval.card_query import CardSelection, audit, card_data, card_db
 from manabot.eval.pairing import PairingSpec, admit_pairing
 from manabot.eval.vector import play_pairings
@@ -259,7 +259,7 @@ def test_vector_benchmark_records_resident_forward_phases(
         config={"deal": 38},
     )
     results: list[Result | Exception] = []
-    report = play_batch(
+    report = play_resolved(
         [(match, PairingSpec(matchup, 38, "cross", 60, "fixture"))],
         lambda _, result: results.append(result),
         policies=policy_cache("cpu", profile_inference=True),

@@ -96,7 +96,7 @@ def deal_spec(match: Match) -> PairingSpec:
 
 
 def play_batch(matches: Sequence[Match], emit: Emit) -> None:
-    """Etude's callback: play each deal's four legs on the vector runner."""
+    """Etude's callback: play each deal's legs on the vector runner."""
     play_deals(matches, emit, deal_spec)
 
 
@@ -144,8 +144,6 @@ def deal_matches(
                 Match(
                     players=(candidate, opponent),
                     config=config.model_dump(mode="json"),
-                    games=8 if config.mirrors else 4,
-                    index=None,
                 )
             )
     return matches
@@ -164,13 +162,15 @@ def head_to_head(
     precision: EvalPrecision = "float32",
     workers: int | None = None,
 ) -> list[DealScore]:
-    """Play every undelivered (candidate, deal) and return each valid deal's legs.
+    """Play every undelivered (candidate, deal) and return each deal's legs.
 
-    Deals already stored in `directory` under this environment are read back,
-    never replayed, whatever list of deals the earlier call named. A stored
-    deal with an invalid leg (failure, truncation, replay mismatch) is not
-    returned; callers that need every deal check the count. A match that
-    fails outright raises Etude's `match_failed` and is retried on the next call.
+    A deal is delivered once every leg stored in `directory` under this
+    environment has a score; delivered deals are read back, never replayed,
+    whatever list of deals the earlier call named. A deal with an invalid leg
+    (failure, truncation, replay mismatch) is played again under its key, and
+    is left out of the result if it is still invalid; callers that need every
+    deal check the count. A match that fails outright raises Etude's
+    `match_failed` and is retried on the next call.
     """
     if len(set(deals)) != len(deals):
         raise ValueError("deals must be unique")
@@ -185,7 +185,8 @@ def head_to_head(
         max_commands=max_commands,
         precision=precision,
     )
-    delivered = stored_legs(directory, env, matches)
+    legs = {match.key: deal_spec(match).legs for match in matches}
+    delivered = scored_legs(directory, env, matches, legs)
     missing = [match for match in matches if match.key not in delivered]
     if missing:
         with evaluating(
@@ -196,22 +197,32 @@ def head_to_head(
             resume=True,
         ) as active:
             active.play_batch(play_batch, workers=workers)
-        delivered = stored_legs(directory, env, matches)
-    scores = []
-    for match in matches:
-        legs = delivered.get(match.key, {})
-        values = [legs.get(index) for index in range(match.games)]
-        scored = tuple(value for value in values if value is not None)
-        if len(legs) != match.games or len(scored) != match.games:
-            continue
-        scores.append(
-            DealScore(
-                candidate=match.players[0],
-                deal=HeadToHeadDeal.model_validate(match.config).deal,
-                legs=scored,
-            )
+        delivered = scored_legs(directory, env, matches, legs)
+    return [
+        DealScore(
+            candidate=match.players[0],
+            deal=HeadToHeadDeal.model_validate(match.config).deal,
+            legs=delivered[match.key],
         )
-    return scores
+        for match in matches
+        if match.key in delivered
+    ]
+
+
+def scored_legs(
+    directory: Path,
+    env: Environment,
+    matches: Sequence[Match],
+    legs: dict[str, int],
+) -> dict[str, tuple[float, ...]]:
+    """The candidate's leg scores by match key, for deals whose every leg scored."""
+    stored = stored_legs(directory, env, matches)
+    delivered = {}
+    for key, count in legs.items():
+        values = [stored.get(key, {}).get(index) for index in range(count)]
+        if len(stored.get(key, {})) == count and None not in values:
+            delivered[key] = tuple(value for value in values if value is not None)
+    return delivered
 
 
 def stored_legs(

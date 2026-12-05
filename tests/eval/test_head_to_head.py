@@ -1,9 +1,12 @@
 """Standalone matchups seat checkpoints and code players, and resume by deal."""
 
+from dataclasses import replace
 from pathlib import Path
 
 from etude.eval.query import statsdb
-from etude.eval.records import Code
+from etude.eval.records import Code, Match
+from etude.eval.result import Emit, Result
+from etude.eval.tournament import evaluating
 import pytest
 
 from manabot.env.observation import ObservationSpace
@@ -81,3 +84,37 @@ def test_code_players_play_mirrors_from_the_cli(
         out, [Code(name="scripted_greedy")], Code(name="random"), (5,), mirrors=True
     )
     assert len(score.legs) == 8
+
+
+def test_a_deal_with_an_invalid_leg_is_played_again(tmp_path: Path) -> None:
+    out = tmp_path / "retry"
+    greedy, random = Code(name="scripted_greedy"), Code(name="random")
+    (match,) = h2h.deal_matches(
+        [greedy], random, (9,), h2h.DEFAULT_MATCHUP, game_seconds=60
+    )
+
+    def invalidate_leg_one(store: Emit) -> Emit:
+        def emit(played: Match, result: Result | Exception) -> None:
+            assert isinstance(result, Result)
+            plays = [
+                {**row, "score": None, "valid": False, "failure": "timeout"}
+                if row["game"] == 1
+                else row
+                for row in result.tables["plays"]
+            ]
+            store(played, replace(result, tables={**result.tables, "plays": plays}))
+
+        return emit
+
+    with evaluating(
+        h2h.environment("float32"),
+        experiment=h2h.EXPERIMENT,
+        matches=(match,),
+        directory=out,
+    ) as active:
+        h2h.play_batch([match], invalidate_leg_one(active.store))
+    assert deliveries(out) == 1
+
+    [score] = h2h.head_to_head(out, [greedy], random, (9,), game_seconds=60)
+    assert score.deal == 9 and len(score.legs) == 4
+    assert deliveries(out) == 2
