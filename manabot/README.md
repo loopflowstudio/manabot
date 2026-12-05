@@ -1414,8 +1414,11 @@ leaves the other vectors unchanged, and the learner recomputes each vector
 from current weights with gradients.
 
 The original w64l2 L4 run passed the collection-to-learner parity gate.
-CUDA BF16 on-policy critic parity remains open at w160l8 (MTG-744).
-[Scene throughput report](../experiments/reports/tla_scene_throughput.md#december-4-l4-optimization)
+The independent printing layout passed the CUDA BF16 gate on Blackwell at
+w160l8 for both program encoders. The earlier eager w160l8 L4 probe exceeded
+the critic tolerance (MTG-744).
+[Blackwell parity results](../experiments/reports/tla_scene_scale.md#printing-independent-cuda-gate) ·
+[L4 throughput report](../experiments/reports/tla_scene_throughput.md#december-4-l4-optimization)
 
 Reports read Etude runs. Saved regime run records have no reader here
 ([saved regimes](../docs/training.md#saved-regimes)).
