@@ -565,15 +565,11 @@ pub fn assert_choice_contract(s: &Scenario) {
     let commands: Vec<Command> = frame
         .offers
         .iter()
-        .map(|offer| {
-            assert!(offer.choices.is_empty());
-            Command {
-                command_id: format!("elemental-choice-{}", offer.id.0),
-                expected_revision: frame.revision,
-                offer_id: offer.id.0,
-                answers: vec![],
-                object_preconditions: vec![],
-            }
+        .map(|offer| Command {
+            command_id: format!("elemental-choice-{}", offer.id.0),
+            expected_revision: frame.revision,
+            offer_id: offer.id.0,
+            object_preconditions: vec![],
         })
         .collect();
     // An offer the frame does not publish is rejected and changes nothing.

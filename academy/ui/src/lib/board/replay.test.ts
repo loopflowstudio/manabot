@@ -29,10 +29,7 @@ function recorded(base: Position, decision: ExperienceFrame | null): RecordedPos
   return {
     ...base, description: null, observation: decision?.projection ?? frame.projection,
     decision: decision ? {
-      ordinal: 0, viewer, source: 'policy', revision: decision.revision, prompt_id: decision.prompt?.id ?? 0,
-      offer_id: decision.offers[1].id, command_id: 'c', presentation_cursor: 0, frame: decision, offer: decision.offers[1],
-      command: { command_id: 'c', match_id: decision.match_id, expected_revision: decision.revision, prompt_id: 0, offer_id: decision.offers[1].id, answers: [] },
-      address: base.key,
+      viewer, revision: decision.revision, offer_id: decision.offers[1].id, frame: decision,
     } : null,
     outputs: null, viewer, revealed: false, history: [], history_labels: [], history_before: null, cursor: 0, transition_start: 0, consequences_recorded: true,
   };

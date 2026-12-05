@@ -33,9 +33,6 @@ use crate::state::zone::ZoneType;
 mod combat;
 mod library;
 
-pub(crate) use combat::{
-    AttackPlanNormalizer, BlockPlanNormalizer, PlannedAttackEntry, PlannedBlockEntry,
-};
 use library::{OrderLibraryGroup, PartitionPilesGroup, ScryGroup, SurveilGroup};
 
 /// Which end of a library receives ordered cards (`snake_case` wire spelling):

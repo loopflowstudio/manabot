@@ -252,7 +252,7 @@ def test_academy_records_a_real_elemental_command_with_the_exact_pack(
             "auto_pass": False,
         }
     )
-    frame = update["frame"]
+    frame = update["recovery"]["frame"]
     assert frame["asset_pack"] == ELEMENTAL_WORLD_PACK.reference
     result = session.hero_command(
         {

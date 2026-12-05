@@ -254,7 +254,6 @@ fn construct_a_cosmic_cube_requires_the_plan_to_be_sacrificed() {
         command_id: "controlled-payment".into(),
         expected_revision: frame.revision,
         offer_id: frame.offers[index].id.0,
-        answers: vec![],
         object_preconditions: vec![],
     };
     let root = s.game().state.deterministic_hash();

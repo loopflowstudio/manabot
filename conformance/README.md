@@ -16,9 +16,14 @@ Current-world (w17) corpora with executable consumers:
   Its declared policy uniformly chooses strategic offers and explicitly uses
   automatic payment at source-only decisions; directed payment tests cover manual taps.
 - `authored-match-parity-w17-v2/` — Academy live/headless replay parity
-  (`scripts/verify-authored-match-parity`).
-- `public-commitment-parity-w17-v2/` — retained Academy public-commitment
-  evidence (`scripts/verify-public-commitment-parity` at its recording revision).
+  (`scripts/verify-authored-match-parity`). The live check captures engine
+  checkpoints through `conformance/authority_probe.py`.
+
+Frozen historical w17 receipts retained unchanged (bound to the revision that
+recorded them, with no active verifier script):
+
+- `public-commitment-parity-w17-v1/` and `public-commitment-parity-w17-v2/` —
+  historical Academy public-commitment parity receipts.
 
 The active `unified-cost-modifications` receipts bind the catalog after spell
 and activation costs moved to `CostModification`. Match-state hash version 42
