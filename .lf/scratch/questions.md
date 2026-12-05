@@ -1092,3 +1092,16 @@ and the conformance receipts against the combined engine and catalog.
   `CanonicalCombat` and `None` `ZoneEntry.blocking`, so ordinary games retain
   byte-identical digests across conformance receipts, Academy fixtures, and
   `Engine Budget`.
+
+## MTG-652 concept review 1 choices (headless, for ship-review)
+
+- Q1 → 1a: effect-added blocks act only after the blocker declaration
+  completes. The plan's pre-declaration tracking (`already_blocked`,
+  `already_blocking`, offer and Academy slice changes) is dropped. Alternative:
+  keep it for symmetry with `already_attacking`. It was passed over because the
+  CR leaves the case undefined and no card needs it, and adding fields later
+  needs no migration.
+- Q2 → 2a: engine verbs plus directed tests, no authored card. Alternative:
+  one card per route.
+- The kickoff's hash note now covers one field: only `orphaned_blockers` is
+  hashed (skip-if-empty), and the version stays 42.
