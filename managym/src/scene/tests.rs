@@ -120,16 +120,20 @@ fn scene_prices_both_flashback_routes_and_shows_the_stack_exit() {
         .collect();
     assert_eq!(casts.len(), 2);
     assert_eq!(casts[0].target, casts[1].target);
-    assert_ne!(casts[0].literal, casts[1].literal);
     for offer in casts {
-        assert!(offer.literal.contains(&TextTerm::Flashback.word()));
         let slot = offer.offered.unwrap();
-        let (left, role) = match game.resolved_play_route(&actions[slot]).unwrap() {
-            PlayRoute::SelfCard(_) => (0, TextTerm::PrintedFlashback),
-            PlayRoute::Static { .. } => (4, TextTerm::GrantedFlashback),
+        let (mana, left, role) = match game.resolved_play_route(&actions[slot]).unwrap() {
+            PlayRoute::SelfCard(_) => ("{8}{R}", 0, TextTerm::PrintedFlashback),
+            PlayRoute::Static { .. } => ("{4}{R}", 4, TextTerm::GrantedFlashback),
             route => panic!("unexpected route {route:?}"),
         };
-        assert!(offer.literal.contains(&role.word()));
+        let mut price = program(&ManaCost::parse(mana)).unwrap();
+        price.push(role.word());
+        let clause = literal(Some(TextTerm::Flashback.word()), price);
+        assert!(offer
+            .literal
+            .windows(clause.len())
+            .any(|words| words == clause));
         let mut branch = game.clone();
         branch.step(slot).unwrap();
         assert_eq!(branch.state.players[0].mana_pool.total(), left);

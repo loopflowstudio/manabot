@@ -20,10 +20,48 @@ from etude.storage import Storage
 from etude.train.read import RunData
 import pytest
 
-from experiments import tla_scene_scale as study
+from experiments import recover_scene_scale_deals as recovery, tla_scene_scale as study
 from tests.eval.test_tla_endpoints import endpoint_deal_result
 from tests.eval.tla_trial_fixture import schedule
 from tests.fixtures.training_records import recording
+
+
+@pytest.mark.parametrize("field", tuple(recovery.SCORING_RUNTIME))
+def test_scene_recovery_rejects_wrong_runtime_before_opening_store(
+    field: str,
+    tmp_path: Path,
+    monkeypatch: pytest.MonkeyPatch,
+    capsys: pytest.CaptureFixture[str],
+) -> None:
+    class StoreOpened(Exception):
+        pass
+
+    def open_store(source: str) -> Storage:
+        raise StoreOpened(source)
+
+    monkeypatch.setattr(recovery, "as_storage", open_store)
+    monkeypatch.setattr(
+        recovery.subprocess, "check_output", lambda *a, **kw: recovery.REVISION
+    )
+    monkeypatch.setattr(
+        recovery,
+        "process_fingerprints",
+        lambda: recovery.SCORING_RUNTIME | {field: "0" * 64},
+    )
+    args = ["recover_scene_scale_deals", "--source", str(tmp_path)]
+    monkeypatch.setattr(sys, "argv", args)
+    with pytest.raises(StoreOpened):
+        recovery.main()
+
+    receipts = tmp_path / "receipts"
+    monkeypatch.setattr(
+        sys, "argv", [*args, "--run", "recovery", "--directory", str(receipts)]
+    )
+    with pytest.raises(SystemExit) as rejected:
+        recovery.main()
+    assert rejected.value.code == 2
+    assert field in capsys.readouterr().err
+    assert not receipts.exists()
 
 
 def test_encoder_grid_scores_complete_deals(

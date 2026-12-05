@@ -5,7 +5,8 @@ finished u300 at both seeds. Transformer scored 52.25% against packed GRU
 at equal updates (95% interval 50.00–54.49%), below the frozen switch bar.
 Seven writers shared the Blackwell allocation, so the equal-time comparison
 is ineligible. GRU seed 40902 exceeded the 11 GiB reserved VRAM guard, which
-blocks the wide run. All four writers trailed `native-v4` at u300.
+left the `w384l8` and width/depth contrast runs unrun. All four writers
+trailed `native-v4` at u300.
 See [the four-writer pace probe](#four-writer-pace-probe) and
 [the u300 scores](#encoder-strength-at-u300).
 
@@ -1197,27 +1198,36 @@ A one-worker CPU recovery delivered the final 25 `native-v4` deals in 604
 seconds and completed the full four-writer comparison. The recovery kept
 the original match keys and used a fresh tournament name.
 
-The remaining 1,868 archive deal pairings need a CPU host. The managed
-mini-r2 worker had an active evaluation and a queue. The shared Etude
-launcher reported a missing RunPod credential on its availability check,
-and its frozen-source launch quote failed on the experiment module's
-`train_paired` entry point. RunPod quoted CPU capacity directly, but the
-study secured no CPU rental. The scorer withholds intervals for incomplete
-pairings and retains their replay deliveries in Etude.
+The frozen scorer's declared comparison grid had 2,178 outstanding pairings
+before the latest recovery. `scene-cpu-recovery-pass2k-02` had delivered one
+encoder u100 pairing. `scene-cpu-recovery-pass2l-01` delivered three more in
+40 seconds on one laptop worker. All 12 games passed Command replay, and the
+original match keys dropped out of the pending list.
 
-| Archived control | Admitted / scheduled deal pairings |
-| --- | ---: |
-| `screen-ep1` u300 | 167 / 512 |
-| `screen-ep1` u400 | 141 / 512 |
-| `screen-ep2` u300 | 0 / 512 |
-| `screen-ep2` u400 | 0 / 512 |
-| u2000 anchor | 0 / 128 |
+The [recovery listing](#recover-outstanding-deals-on-cpu) and frozen score
+reader agreed on every outstanding key. An outstanding count above zero marks
+an incomplete panel. The scorer withholds intervals for incomplete pairings.
 
-The encoder progress panels are incomplete at u100 (74/128) and u200
-(25/128). The archive and progress grids together have 2,025 outstanding
-pairings. The CPU recovery command delivered one u100 pairing with four
-valid Command-replayed legs in `scene-cpu-recovery-pass2k-02`. The frozen
-reader confirmed that the original match key dropped out of the pending list.
+| Panel | Admitted | Scheduled | Outstanding |
+| --- | ---: | ---: | ---: |
+| `encoder-u100` | 77 | 128 | 51 |
+| `encoder-u200` | 25 | 128 | 103 |
+| `encoder-u300` | 256 | 256 | 0 |
+| `native-v4-u100` | 34 | 128 | 94 |
+| `native-v4-u200` | 69 | 128 | 59 |
+| `native-v4-u300` | 256 | 256 | 0 |
+| `screen-ep1-u300` | 167 | 512 | 345 |
+| `screen-ep1-u400` | 141 | 512 | 371 |
+| `screen-ep2-u300` | 0 | 512 | 512 |
+| `screen-ep2-u400` | 0 | 512 | 512 |
+| `anchor-u2000` | 0 | 128 | 128 |
+| **Total** | **1,025** | **3,200** | **2,175** |
+
+Mini-r2 had an active evaluation and a queue. The laptop ran the bounded
+chunk above, and the earlier three-worker sweep crossed its memory reserve.
+The shared Etude launcher's frozen-source quote failed on the experiment
+module's `train_paired` entry point. The remaining grid awaits sustained CPU
+capacity with the verified runtime.
 
 ### Wide critic diagnostic
 
@@ -1327,7 +1337,8 @@ From the same `e7b6dc71b` checkout, set `scene_recovery` to the absolute path
 of [the recovery script](../recover_scene_scale_deals.py) in the current
 checkout. The script validates the four writer roots and the frozen environment
 identity. Without a run name it lists the comparison, deal index and exact
-outstanding match key on each line.
+outstanding match key from the full declared grid on each line. Panel counts
+and checkpoint gaps go to standard error.
 
 ```sh
 doppler run -p manabot -c prd -- uv run --no-sync --with 'etude-sdk[eval,s3]==0.5.3' \
@@ -1335,10 +1346,11 @@ doppler run -p manabot -c prd -- uv run --no-sync --with 'etude-sdk[eval,s3]==0.
 ```
 
 To deliver the pending keys, fetch the pinned corpus into the frozen checkout,
-then use a fresh run name and a local directory for replay receipts. Use
-`--limit` to bound a recovery chunk. Etude preserves the original deliveries
-and the score reader checks replacements for four valid legs and Torch CPU
-float32 execution.
+then use a fresh run name and a local directory for replay receipts. Write
+runs require the recorded engine source `e1ba4a9169f0` and extension
+`5470f623411d` digests. Use `--limit` to bound a recovery chunk. Etude preserves
+the original deliveries and the score reader checks replacements for four
+valid legs and Torch CPU float32 execution.
 
 ```sh
 doppler run -p manabot -c prd -- uv run --extra artifacts python -m manabot.data fetch \
@@ -1348,7 +1360,8 @@ doppler run -p manabot -c prd -- uv run --no-sync --with 'etude-sdk[eval,s3]==0.
   --directory ./scene-cpu-recovery-01 < "$scene_recovery"
 ```
 
-Keep recovery on a CPU host with capacity for roughly 13 worker-hours.
+At the previous one-worker control rate, the remaining grid is roughly 15
+worker-hours.
 Use `--workers` to match the host's CPU and memory budget. A one-worker
 recovery peaked at 0.88 GiB RSS and took 604 seconds for 25 deals. The
 three-worker laptop sweep stopped at 12.4 GiB free, below the 16 GiB reserve.

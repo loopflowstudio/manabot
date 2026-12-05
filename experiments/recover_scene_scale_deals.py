@@ -17,19 +17,23 @@ from etude.train.read import read_all
 
 from experiments import tla_scene_scale as study
 from manabot.eval.tla_control import read_endpoint_deals
+from manabot.infra.provenance import (
+    ContractError,
+    process_fingerprints,
+    validate_runtime_fingerprints,
+)
 from manabot.recipes.tla_trophy_pools import corpus_path
 
 EXPERIMENT = "tla_scene_scale"
-REVISION = "e7b6dc71b"
+REVISION = "e7b6dc71ba2adda5d6b557197abdbaaf52412929"
 ENVIRONMENT = "52122c1c97a923ccab1cb5157590c9045bc0558eb48625fa3dcf1e53fb3ecb20"
-FAMILIES = {
-    "encoder-u100",
-    "encoder-u200",
-    "screen-ep1-u300",
-    "screen-ep1-u400",
-    "screen-ep2-u300",
-    "screen-ep2-u400",
-    "anchor-u2000",
+SCORING_RUNTIME = {
+    "engine_extension_sha256": (
+        "5470f623411da9faca1eda2de56ba3644d63266ec4e28189d1be9bdcd3ee8e8a"
+    ),
+    "engine_source_sha256": (
+        "e1ba4a9169f078552ed117f48cd2e7291c9e54481bdbe0a2a06fb92166213c3a"
+    ),
 }
 
 
@@ -55,20 +59,26 @@ def main() -> None:
         parser.error("--workers must be positive")
 
     head = subprocess.check_output(["git", "rev-parse", "HEAD"], text=True).strip()
-    if not head.startswith(REVISION):
+    if head != REVISION:
         parser.error(f"run from the {REVISION} checkout")
-    if args.run and not corpus_path().is_file():
-        parser.error(f"fetch the frozen TLA corpus before scoring: {corpus_path()}")
+    if args.run:
+        try:
+            validate_runtime_fingerprints(SCORING_RUNTIME, process_fingerprints())
+        except ContractError as error:
+            parser.error(str(error))
+        if not corpus_path().is_file():
+            parser.error(f"fetch the frozen TLA corpus before scoring: {corpus_path()}")
     storage = as_storage(args.source)
     listing = RunListing.read(storage, experiments={EXPERIMENT})
     state = state_of(
         read_all(listing, EXPERIMENT, metrics=frozenset()), EXPERIMENT, retained=()
     )
     grid = study.comparisons(state)
+    for issue in grid.missing:
+        print(issue, file=sys.stderr)
     if len(grid.arms) != len(study.ENCODER_COHORT):
         parser.error(f"expected four frozen training roots, found {len(grid.arms)}")
-    comparisons = [pair for pair in grid.matchups if pair.family in FAMILIES]
-    jobs = study.scoring_jobs(comparisons)
+    jobs = study.scoring_jobs(grid.matchups)
     if not jobs:
         parser.error("no frozen recovery schedule")
     environment = jobs[0].tournament.environment
@@ -79,15 +89,17 @@ def main() -> None:
 
     labels = {}
     matches = []
-    for pair, job in zip(comparisons, jobs, strict=True):
-        resolved, _ = assemble([job.recorded()]).resolve(
+    for pair, job in zip(grid.matchups, jobs, strict=True):
+        resolved, gaps = assemble([job.recorded()]).resolve(
             state.lines, experiment=EXPERIMENT
         )
+        for gap in gaps:
+            print(f"{pair.label}: {gap}", file=sys.stderr)
         for item in resolved.schedule():
+            if item.match.key in labels:
+                parser.error(f"duplicate match key in {pair.label}: {item.match.key}")
             labels[item.match.key] = (pair.family, pair.label)
             matches.append(item.match)
-    if len(labels) != 2432 or len(matches) != len(labels):
-        parser.error(f"expected 2,432 distinct recovery pairings, found {len(labels)}")
     deliveries = read_endpoint_deals(
         matches, experiment=EXPERIMENT, environment=environment, source=listing
     )
@@ -100,8 +112,14 @@ def main() -> None:
         pending[family] += 1
         outstanding.append(deal.match)
         print(label, study.held_out_index(deal.match.config), deal.match.key, sep="\t")
-    for family, count in sorted(pending.items()):
-        print(f"{family}: {count} outstanding", file=sys.stderr)
+    scheduled = Counter(family for family, _ in labels.values())
+    for family, total in sorted(scheduled.items()):
+        count = pending[family]
+        print(
+            f"{family}: {total - count}/{total} admitted, {count} outstanding",
+            file=sys.stderr,
+        )
+    print(f"Total: {len(outstanding)} of {len(matches)} outstanding", file=sys.stderr)
 
     if args.run and outstanding:
         from etude.eval.records import relocate_match
