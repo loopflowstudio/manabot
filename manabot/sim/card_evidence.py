@@ -19,10 +19,9 @@ from pydantic import BaseModel, ConfigDict, JsonValue, model_validator
 
 from manabot.infra.config import MatchConfig
 from manabot.infra.identity import StrictModel, canonical_json, canonical_sha256
-from manabot.sim.replay import ReplayReceipt, replay_game
+from manabot.sim.replay import ReplayReceipt
 from managym.card_capture import CapturedCards, Seat
 from managym.recording import GameRecord
-from managym.statistics import Reduction
 
 CAPTURE_VERSION = 1
 RECORD_SCHEMA = "managym-game-v1"
@@ -224,16 +223,6 @@ def game_evidence(
         replay_sha256=canonical_sha256(replay),
         cards=cards,
     )
-
-
-def capture_verified_game(
-    trace: GameTrace, *, reduction: Reduction | None = None
-) -> GameEvidence:
-    """Replay a stored game and bind the cards that replay captured."""
-    receipt, captured = replay_game(trace.data, capture_cards=True, reduction=reduction)
-    if captured is None:
-        raise ValueError("native capture unavailable")
-    return game_evidence(trace, receipt, CapturedCards.model_validate(captured))
 
 
 def evidence_key(digest: str) -> str:

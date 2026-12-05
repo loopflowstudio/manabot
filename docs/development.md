@@ -325,11 +325,7 @@ Inspect collector fixtures before selecting laptop-safe model tests:
 `open_collector` defaults to `batch_closure="complete-games"`, so even
 `collect(collector, model, 1)` can play a complete game.
 
-**Tracking and offline reports.** Checkpoint imports or managed evaluation
-adapters:
-`uv run pytest tests/eval/test_local_evaluation.py::test_cli_completes_without_training_cloud_or_callback -q`
-(a fresh process rejecting managed evaluation imports; adapter-only tests cannot
-establish that boundary). Tracking or report discovery:
+**Tracking and offline reports.** Tracking or report discovery:
 `uv run pytest tests/training/test_time_cohort.py tests/training/test_recipe_etude.py -q`;
 the recipe proof checks local tracking, stop/resume, immutable checkpoints and
 belief output provenance.
@@ -361,9 +357,7 @@ These cover checkpoint admission consumers outside Academy's test directory and
 browser fixture imports, which Svelte checks and Vitest do not collect. Run the
 affected browser specs against the built frontend after collection succeeds.
 Package initializer changes also require
-`uv run --extra dev --extra artifacts --extra evaluation pytest tests/test_package_boundaries.py tests/eval/test_inference_receipts.py -q`;
-offline receipt reports must work without probing the native engine, even to
-diagnose an installation problem.
+`uv run --extra dev --extra artifacts --extra evaluation pytest tests/test_package_boundaries.py -q`.
 Training CLI changes need the installed-wheel smoke from
 [Build and verify](#build-and-verify); a source-tree smoke cannot verify the
 installed entry point.

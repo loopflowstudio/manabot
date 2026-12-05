@@ -1768,14 +1768,13 @@ under the run's `run.out / "failures"` or `.runs/game-failures/`
 elsewhere. Failure evidence is immutable, mode 0600 and fsynced; a storage failure is
 attached to the original exception. Coverage includes strict self-play,
 `sim.rollout` and vector environments, search players (flat-MC and rollout
-pool roots), selection journals, and arena evaluation, which journals
-each pending Command under `failures/` before execution (pass
-`keep_game_logs=True` to keep journals of successful games).
+pool roots), selection journals, and evaluation, which keeps each invalid
+leg's game record under `<out>/arena/<match key>/failures/` (pass
+`keep_game_logs=True` to keep every leg).
 
 ```sh
 uv run python -m manabot.training.state.game_errors RUN_DIR/out/failures/ID.jsonl --attempt 1 --seconds 30
-uv run python -m manabot.sim.replay .runs/arena/traces/CELL.commands.jsonl.gz --game 1 --seconds 30
-uv run python -m manabot.sim.replay .runs/arena/failures/CELL.SEED.LEG.jsonl --game 1 --seconds 30
+uv run python -m managym.replay OUT/arena/MATCH/failures/DEAL.LEG.jsonl --seconds 30
 ```
 
 Failure replay runs in a bounded subprocess. Game records require matching

@@ -943,7 +943,7 @@ verifier, and one Etude store:
 - **Evidence and replay (`manabot.sim.card_evidence`, `manabot.sim.replay`):**
   `LegContext` (wire format for `record.context["evaluation"]`), `GameEvidence`,
   in-memory `capture_record_evidence` and `encode_evidence`, `ReplayReceipt`,
-  `verify_record` over `managym.replay.walk`, and `replay_trace` for historical
+  `verify_record` over `managym.replay.walk`, and `replay_games` for historical
   pre-`GameRecord` Command traces.
 
 Each evaluation game stays in memory as a canonical `managym.recording.GameRecord`,
@@ -1030,8 +1030,7 @@ lifelink blocker can keep its controller alive against two attacking 2/2s.
 
 A failed game's `failures/*.jsonl` file is a settled capture snapshot. Diagnose
 it with `uv run --no-project python -m managym.replay <file>` on the recorded
-runtime (or explicitly allow a changed runtime for diagnostic replay), or with
-`uv run python -m manabot.sim.replay <file>`. Completion and winner come from
+runtime (or explicitly allow a changed runtime for diagnostic replay). Completion and winner come from
 the `GameRecord` ending; runner failures stay in `LegContext.failure`, and only
 a captured native exception marks the record as failed. Interrupted endings
 carry a reason token such as `command_cap`, `truncated` or `crash`, without

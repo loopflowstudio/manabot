@@ -282,24 +282,23 @@ production; their drivers have since been deleted
 search-state witness of rules facts alone checks that a fork left its source
 untouched ([`search_state.rs`](../managym/src/search_state.rs)).
 
-**Replay.** Every evaluation game is replayed from its seed and Commands, and
-only games that regenerate the same states score. From `replay_games` in
+**Replay.** Every evaluation game is replayed from its `GameRecord`, and only
+games that regenerate the same states score. From `verify_record` in
 [`manabot/sim/replay.py`](../manabot/sim/replay.py):
 
 ```python
-def replay_games(
-    games: list[dict[str, Any]], *, require_terminal: bool = True
-) -> ReplayReceipt:
-    """Verify saved Commands; diagnostics may explicitly request prefix replay.
+def verify_record(
+    record: GameRecord, *, failed: bool, reduction: Reduction | None = None
+) -> tuple[ReplayReceipt, CapturedCards]:
+    """Re-execute an in-memory record once, capturing cards and feeding `reduction`.
 
-    A passing prefix receipt proves only the retained trajectory, never game
-    completion. Arena callers retain the complete-game requirement by default.
+    `failed` says the runner voided the game; its prefix must still replay,
+    but it need not end. Statistics admit only passing, complete, unfailed games.
     """
 ```
 
-Replay pins the deal seed, the match and observation configuration, the
-initial state digest and every Command, and every pre- and post-state digest
-must match. RNG streams derive from recorded seeds, so thread scheduling can't
+Replay pins the deal seed, both players' setups and every chosen action, and
+every recorded state digest and the game's ending must match. RNG streams derive from recorded seeds, so thread scheduling can't
 select an outcome.
 
 The digest is `GameState::deterministic_hash()`, a versioned BLAKE3 digest of

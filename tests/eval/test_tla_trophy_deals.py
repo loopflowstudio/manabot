@@ -77,7 +77,7 @@ def test_evaluation_environment_hashes_playing_code(
         "manabot/scene/input.py",
         "manabot/eval/tla_trophy_deals.py",
         "manabot/eval/vector.py",
-        "manabot/eval/match.py",
+        "manabot/eval/pairing.py",
         "manabot/eval/card_metrics.py",
         "manabot/semantic/learning.py",
         "manabot/semantic/policy_catalog.py",

@@ -59,8 +59,6 @@ Each worker owns checkpoint loading and residency through
 `manabot.eval.agents.PolicyCache`. Automatic `manabot.eval.batch_play.play_deals`
 groups matches by device after checking whether MLX can score their seated
 checkpoints.
-Scalar callbacks that both register and play a match use `policies_for_match`
-once and pass the same cache to both operations.
 `eval.agent_loader.select_device()` chooses the framework
 and device (`--device`, `MANABOT_EVAL_DEVICE`, `ETUDE_EVAL_DEVICE`, then first
 available); `load_with_precision` returns an evaluator with a bound host
@@ -109,13 +107,7 @@ Every Etude result row names a participant `seat` or a declared `group`; use
 native trace's game ID, not its leg index; join evaluator rows to retained card
 blobs by `trace_sha256` within the match, then validate the blob's deal and leg.
 
-### Offline inference reports
-
-Historical LLM receipt readers stay independent of executable model, simulation
-and native imports. Load the evaluation projection only for evaluation inputs;
-keep its simulation dependencies off the LLM-only path. Check this boundary in a
-fresh process with those imports blocked, and exercise mixed reports through the
-actual builder CLI in the existing headless Perf proof.
+### Etude client surface
 
 Use the Etude revision in `uv.lock` for the synchronous `play` / `play_batch`
 evaluation pool. Etude's shared records,

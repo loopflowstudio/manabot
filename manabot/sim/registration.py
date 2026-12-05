@@ -9,7 +9,6 @@ from typing import Any, Literal
 from pydantic import Field, model_validator
 
 from manabot.infra.identity import SHA256_PATTERN, StrictModel, canonical_sha256
-from manabot.sim.execution import EvalCompute, EvalComputeV1
 from manabot.sim.search.branch import branch_backend
 from managym.disclosure import DecklistDisclosure
 
@@ -25,6 +24,37 @@ _ETUDE_COMPUTE_CLASSES: dict[EvalPrecision, str] = {
 }
 ETUDE_COMPUTE_CLASS = _ETUDE_COMPUTE_CLASSES["float32"]
 ETUDE_COMPUTE_CLASSES = frozenset(_ETUDE_COMPUTE_CLASSES.values())
+
+
+class EvalCompute(StrictModel):
+    """`shared-eval-v2` serving contract recorded in checkpoint player specs."""
+
+    version: Literal["shared-eval-v2"] = "shared-eval-v2"
+    device: Literal["cpu", "cuda"] = "cpu"
+    dtype: Literal["float32"] = "float32"
+
+    @property
+    def identity(self) -> str:
+        return "shared-eval-" + canonical_sha256(self.model_dump())
+
+
+class EvalComputeV1(StrictModel):
+    """Frozen `shared-eval-v1`: identity hashed the allocation settings as well."""
+
+    version: Literal["shared-eval-v1"]
+    device: Literal["cpu", "cuda"]
+    dtype: Literal["float32"]
+    max_active_games: int
+    max_batch_rows: int
+    max_delay_seconds: float
+    resident_model_bytes: int
+    request_seconds: float
+    cache_catalog: bool
+    resident: bool
+
+    @property
+    def identity(self) -> str:
+        return "shared-eval-" + canonical_sha256(self.model_dump())
 
 
 def etude_compute_class(precision: EvalPrecision = "float32") -> str:
@@ -393,10 +423,6 @@ class PlayerRegistration(StrictModel):
             }:
                 raise ValueError("demo baseline requires exact Search-64 configuration")
         return self
-
-    @property
-    def identity_sha256(self) -> str:
-        return canonical_sha256(self.model_dump())
 
 
 # Player kinds that act from their own observation alone. Every other kind

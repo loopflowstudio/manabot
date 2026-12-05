@@ -3,6 +3,7 @@
 from __future__ import annotations
 
 from contextlib import closing
+import json
 from pathlib import Path
 from typing import cast
 
@@ -22,7 +23,15 @@ from manabot.sim.heuristic import (
     heuristic_source_paths,
 )
 from manabot.sim.players import build_code_player
-from tests.eval.arena_fixture import arena_fixture
+from manabot.sim.registration import PlayerRegistration
+
+ANCHORS = Path(__file__).parents[1] / "fixtures/int-6-skill-arena-v1.json"
+
+
+def random_anchor() -> PlayerRegistration:
+    """The frozen INT-6 arena's random anchor registration."""
+    raw = json.loads(ANCHORS.read_text())
+    return PlayerRegistration.model_validate(raw["anchors"][0])
 
 
 def _players() -> list[managym.PlayerConfig]:
@@ -80,7 +89,7 @@ def test_adapter_rejects_invalid_capacity(capacity: object) -> None:
 
 
 def test_heuristic_registration_versions_native_sources() -> None:
-    candidate = arena_fixture().anchors[0]
+    candidate = random_anchor()
     scripted = register_anchor(candidate, "scripted_greedy", player_id="scripted")
     native = register_anchor(candidate, "heuristic", player_id="native")
     assert scripted.source_sha256 == file_sha256(Path(anchors.__file__))
@@ -102,7 +111,7 @@ def test_heuristic_registration_versions_native_sources() -> None:
 @pytest.mark.parametrize("version", [{}, {"version": "native-v3"}])
 def test_registered_heuristic_rejects_other_versions(version: dict[str, str]) -> None:
     native = register_anchor(
-        arena_fixture().anchors[0], "heuristic", player_id="native"
+        random_anchor(), "heuristic", player_id="native"
     ).model_copy(update={"player_spec": {"kind": "heuristic", **version}})
     with pytest.raises(ValueError, match="Use a new tournament"):
         build_code_player(native, seed=42)
@@ -111,7 +120,7 @@ def test_registered_heuristic_rejects_other_versions(version: dict[str, str]) ->
 @pytest.mark.parametrize("capacity", [None, True, 0, -1, "64"])
 def test_registered_heuristic_rejects_invalid_capacity(capacity: object) -> None:
     registration = register_anchor(
-        arena_fixture().anchors[0], "heuristic", player_id="bounded"
+        random_anchor(), "heuristic", player_id="bounded"
     ).model_copy(
         update={
             "player_spec": {

@@ -6,7 +6,10 @@ from collections.abc import Callable, Iterator, Sequence
 from contextlib import closing
 from dataclasses import replace
 from functools import partial
+import json
 from pathlib import Path
+import subprocess
+import sys
 from threading import Event, Thread
 from time import monotonic
 from typing import Any, Literal
@@ -42,7 +45,6 @@ from manabot.eval import (
     agent_loader,
     agents as agent_module,
     batch_play,
-    benchmark as scalar_benchmark,
     search_seat,
     tla_trophy_deals,
     vector as vector_runner,
@@ -736,8 +738,6 @@ def test_scene_and_v11_share_paired_tla_games(
 
         with monkeypatch.context() as explicit:
             explicit.setenv("MANABOT_EVAL_DEVICE", "mlx")
-            with pytest.raises(ValueError, match="Scene.*MLX"):
-                scalar_benchmark.play(match)
             outcomes.clear()
             batch_play.play_deals([match], emit, lambda _: spec)
             error = outcomes[match.key]
@@ -1113,6 +1113,19 @@ def test_code_seat_opens_once_per_leg_with_role_seeds(
     assert "terminated" not in metadata and "winner" not in metadata
     assert inputs.committed == len(inputs.actions)
     assert verify_record(record, failed=True)[0].passed
+    # The retained file replays through the bounded engine CLI unchanged.
+    before = kept.read_bytes()
+    replayed = subprocess.run(
+        [sys.executable, "-m", "managym.replay", str(kept), "--seconds", "30"],
+        capture_output=True,
+        text=True,
+        timeout=60,
+        check=True,
+    )
+    [stop] = json.loads(replayed.stdout)["results"]
+    assert stop["status"] == "interrupted"
+    assert stop["index"] == len(inputs.actions)
+    assert kept.read_bytes() == before
 
     def broken_code_choice(
         choice: vector_runner.GameChoice,
