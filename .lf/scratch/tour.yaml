@@ -1,31 +1,31 @@
-at: 0ae3c72723e74b057e72360821437b8123b6fdb5
+at: a7bfe890d9236fc0646e406b7b7bf641a94ed827
 first:
   - path: docs/engine.md
-    why: Empty combat behavior and the executable example
+    why: Play through empty combat with a castable instant
   - path: docs/academy.md
-    why: Priority windows in Full Control and with stops
+    why: Academy stops and Full Control during combat
   - path: managym/src/flow/combat.rs
-    why: How combat remembers a removed attacker
+    why: Remember an attacker after its combat row disappears
   - path: managym/src/state/hash.rs
-    why: How that memory enters the match hash
+    why: Removed attackers distinguish otherwise identical combat states
   - path: managym/src/flow/tick.rs
-    why: Shared rule for priority prediction and turn progression
+    why: One skip decision serves progression and prediction
+  - path: managym/src/flow/game.rs
+    why: Advance from the current or last skipped step
   - path: managym/tests/rules/cr_508_attackers.rs
-    why: Empty combat, phasing, entering attacking, and additional combat
+    why: Exact step sequences after declaration, entry, and removal
+  - path: managym/src/flow/step_skip_tests.rs
+    why: Compare predicted steps with actual priority windows
   - path: managym/src/agent/public_facts/tests.rs
-    why: Public facts in both priority modes
+    why: Skipped steps produce no public facts
   - path: tests/model/test_scene_board.py
-    why: Scene predicts the step reached after passing
-  - path: managym/academy/fixtures/
-    why: Live openings omit passes through skipped steps
-  - path: conformance/README.md
-    why: Changes in seeded games and authored replay
-  - path: conformance/authored_match_parity.py
-    why: Current authority and replay evidence bindings
-  - path: managym/src/match_fixtures.rs
-    why: Event count for the current clone fixture
+    why: Scene reports the next combat step
   - path: managym/cards/tests/cards/tla.rs
     why: Lion-Turtle restrictions at the intended combat steps
+  - path: conformance/README.md
+    why: Seeded games and authored replay results
+  - path: managym/academy/fixtures/
+    why: Live openings omit skipped priority passes
 hide:
   - path: conformance/semantic-kernel-w17-v6/evidence-skip-empty-combat.json
     why: Regenerated digests summarized in the conformance README
