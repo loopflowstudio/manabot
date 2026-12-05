@@ -19,7 +19,7 @@ from manabot.infra.config import ModelConfig
 from manabot.model.interface import world_fields
 from manabot.policy.catalog import CatalogTables
 from manabot.semantic.learning import ContentPackBindingError
-from manabot.semantic.policy_catalog import bind_policy_catalog
+from manabot.policy.catalog import bind_policy_catalog
 from manabot.sim.matchup import AuthoredMatchup
 import managym
 from tests.model.prepared_routes import program_input

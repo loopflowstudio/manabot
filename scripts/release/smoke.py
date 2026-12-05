@@ -18,7 +18,7 @@ from manabot.eval.admission import (
 )
 from manabot.infra.identity import file_sha256
 from manabot.infra.provenance import runtime_fingerprints
-from manabot.semantic.policy_catalog import bind_policy_catalog
+from manabot.policy.catalog import bind_policy_catalog
 from manabot.sim import anchors
 from manabot.sim.heuristic import heuristic_source_paths
 from manabot.sim.registration import PlayerRegistration

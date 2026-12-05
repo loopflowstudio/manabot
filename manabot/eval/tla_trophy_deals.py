@@ -165,7 +165,6 @@ def scoring_sources() -> list[Path]:
         "manabot/pools.py",
         "manabot/recipes/tla_trophy_pools.py",
         "manabot/semantic/learning.py",
-        "manabot/semantic/policy_catalog.py",
         "manabot/verify/games.py",
         "content/semantic/current/learning_schema.json",
         "content/semantic/current/setups.json",

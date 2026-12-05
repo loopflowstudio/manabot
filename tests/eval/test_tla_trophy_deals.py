@@ -80,7 +80,6 @@ def test_evaluation_environment_hashes_playing_code(
         "manabot/eval/pairing.py",
         "manabot/eval/card_metrics.py",
         "manabot/semantic/learning.py",
-        "manabot/semantic/policy_catalog.py",
         "content/semantic/current/learning_schema.json",
         "content/semantic/current/setups.json",
         "managym/src/flow/game.rs",
