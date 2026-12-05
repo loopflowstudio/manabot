@@ -1,137 +1,199 @@
-# MTG-730: Use one target announcement operation for spells and abilities
+# MTG-452: Collapse evaluation, simulation, and verification onto managym `GameRecord`, `RecordWalker`, and Etude
 
-Direction: Give target announcement one ordered slot and clause representation (`TargetAnnouncement`) and one progression for offers, selection, decline, division, and completion across spells, activated abilities, and triggered abilities. Keep producer-specific inputs (cast payable-prefix rule, activation optional opposing chooser and target-cost-reduction pricing, trigger APNAP placement and impossible-trigger removal), preserve `retarget.rs` copy/stack retargeting and resolution legality checks, preserve serialized projections and exact object identity at the state digest boundary, and reduce net production engine lines.
+Direction: Unify every maintained evaluation entry point (local training checkpoint evaluation, card evaluation, standalone arbitrary checkpoint-vs-checkpoint matchups, and launched Etude trials) onto ONE vectorized runner (`manabot/eval/vector.py`), ONE game record (`managym.recording.GameRecord`), ONE replay verifier (`managym.replay.walk`), and ONE scheduler/store (Etude `evaluating` + `statsdb`); retire the parallel monitoring/scalar arena, pre-Etude HTML report prototype, and dead exp-09/C0/pre-v11 harnesses (~11,500+ net lines removed); and gate test-only orphan modules and untagged deprecation/compatibility shims in CI.
 
 ## Outcome & demo
 
-Spells, activated abilities, and triggered abilities all announce targets and per-clause divisions through one `TargetAnnouncement` representation and one `Game` progression operation in `managym/src/flow/targeting.rs`. Duplicate slot-prefix cursors, optional-clause skip loops, candidate-filtering loops, `ActionSpace` offer builders, and per-clause division hooks in `game.rs`, `play.rs`, `trigger.rs`, `triggers.rs`, and `action.rs` are deleted, shrinking the net production diff under `managym/src/` while preserving offered choices, ordered offers, `Command`s, `Observation` / `Scene` projections, and state/replay digests. The places where the three paths differ today, and the one accepted digest exception, are listed under `## Behaviour differences to settle`.
-
-Headless acceptance check (run from the repo root):
-
-```sh
-CARGO_BUILD_JOBS=2 cargo nextest run --manifest-path managym/Cargo.toml --profile ci --ignore-default-filter --test-threads 2 \
-  -p managym-engine --lib -E 'test(target_authority_tests)' && \
-CARGO_BUILD_JOBS=2 cargo nextest run --manifest-path managym/Cargo.toml --profile ci --ignore-default-filter --test-threads 2 \
-  -p managym-cards -p managym --test n_r --test hob --test fdn --test search_state_contract \
-  -E 'test(diaochan) | test(gandalf_spark_starter) | test(chandra) | test(burglar) | binary(=search_state_contract)'
-```
-
-Both commands pass in debug with all `debug_assert!` invariants active. The directed fixtures cover v16 targeting serialization, divided multi-clause spells with skipped clauses, opponent-chosen activation targets, and modal triggers with impossible required clauses. Engine Budget CI checks the `bench_steps` digest (`3012881727928954212`) across 512 games and 115,897 steps.
+- **User-visible outcome:**
+  1. Vectorized Etude play (`manabot/eval/vector.py`, `manabot/eval/pairing.py`) runs `RecordedVectorEnv` → in-memory `GameRecord` → `managym.replay.walk` → Etude `Result(tables, blobs)` directly, with zero `/dev/shm` scratch directories, zero per-deal JSON/JSONL/gz file round-trips, zero `EvaluationKey`/`EvaluationRequest`/`CellPlan`, and zero `audit_view` fake `Command` reconstruction.
+  2. Local training evaluation (`manabot/recipes/baseline.py` + `manabot/verify/learning_regression.py`), card evaluation (`manabot/eval/card_evaluation.py`), standalone arbitrary matchups (`manabot/eval/run.py`, supporting checkpoint-vs-checkpoint and code seats with `eval_workers` throughput), and launched Etude trials all settle through `eval/vector.py` + Etude `evaluating(..., resume=True)`.
+  3. Resumed Etude tournaments keep stable participant keys across revisions (checkpoint identity follows checkpoint bytes/ABI/spec, never `world`, `writer_revision`, or `stored_programs`); `test_pairing_play.py` runs vectorized without the 60s wall-clock race; `card_page.py` and `cards.py` spell the play/draw filter by seat (`Seat` / `--seat`) matching `game_seat`.
+  4. Dead exp-09/C0/pre-v11 verification harnesses, legacy scalar arenas, pre-Etude offline HTML report prototypes, and synthetic ContentPack adapters are deleted, reducing the codebase by ~10,000+ net lines while keeping `manabot/llm/`, `manabot/semantic/text_observation.py`, `manabot/sim/qwen_provider.py`, `manabot/sim/search/*`, `PUBLIC_MODULES`, and frozen experiment evidence intact.
+  5. CI fails on any newly introduced non-public test-only orphan module in `manabot/` or `managym/academy/` and on any `DeprecationWarning`, `@deprecated`, or compatibility shim lacking a release-tested `# compatibility: remove in X.Y.Z (<graph name>)` marker.
+- **Concrete headless acceptance check (demo):**
+  ```sh
+  uv run --no-sync python scripts/public_api.py check && \
+  uv run --no-sync python -m pytest \
+    tests/infra/test_module_hygiene.py \
+    tests/infra/test_release.py \
+    tests/test_package_boundaries.py \
+    tests/eval/test_pairing_play.py \
+    tests/eval/test_vector_eval.py \
+    tests/eval/test_card_evaluation.py \
+    tests/eval/test_standalone_eval.py \
+    tests/verify/test_learning_regression.py \
+    tests/sim/test_puct_compatibility.py \
+    tests/sim/test_conditional_search.py -q
+  ```
+  Plus a direct local CLI proof running a bounded card verification and standalone checkpoint-vs-checkpoint Etude evaluation with resume:
+  ```sh
+  uv run --no-sync python -m manabot.eval.cards verify --games 8 --out /tmp/mtg452-cards-demo
+  ```
 
 ## Source of truth & affected surfaces
 
-### Canonical representation (`managym/src/flow/targeting.rs`)
-
-- **`TargetAnnouncement`** (replaces the 4 duplicated fields on `SpellTargeting`, `ActivatedTargeting`, and `PendingTrigger`):
-  - `clause: usize` — current clause cursor (`0..requirements.len()`).
-  - `chosen: Vec<Target>` — ordered chosen targets across all clauses.
-  - `clauses: Vec<usize>` — 1:1 clause index per slot in `chosen`.
-  - `divisions: Vec<i32>` — announced divided amounts aligned with `chosen` (empty until a divided clause assigns shares).
-  - Core methods: `choose(&mut self, target)`, `advance_clause(&mut self)`, `pairs(&self)`, `clause_slots(&self, clause)`, `clause_targets(&self, clause)`, `current_count(&self)`, `compact_clauses(&self)` / `into_compact_parts(self)` (for `ActivatedTargeting` / `ActivatedAbilityOnStack` v16 compatibility where clause-0-only vectors stay empty), and `serialize_spell` / `serialize_activation`.
-- **`TargetStep`** — one progression outcome shared by all three producers:
-  - `Offer { chooser: PlayerId, legal_targets: Vec<Target>, can_decline: bool }`
-  - `Divide { clause: usize, slots: Vec<usize>, total: i32 }`
-  - `Impossible`
-  - `Complete`
-- **Unified `Game` operations in `managym/src/flow/targeting.rs`**:
-  - `clause_candidates` — applies within-clause rules (`can_add_clause_target`), cross-clause lookahead (`relations_admit`), producer-specific payable-prefix predicate, and partner lookahead (`with_partners`).
-  - `advance_target_announcement` — skips optional clauses (`min == 0`) with no legal candidates or `effective_clause_max == 0`, returns `Impossible` for a required clause with no candidate on entry, triggers `clause_division_step` when a clause finishes with `requirement.division.is_some()`, and returns `TargetStep`.
-  - `select_clause_target` — validates actor == chooser and target legality (reusing cached `legal_targets` when available for spells), pushes `(target, clause)`, and advances via `advance_target_announcement`.
-  - `decline_clause_target` — validates actor == chooser, `count >= min`, and `effective_max > min`, checks `clause_division_step`, then advances via `advance_target_announcement`.
-  - `target_action_space` — constructs `ActionSpace { player: Some(chooser), kind: ActionSpaceKind::ChooseTarget, actions, focus }` with `Action::ChooseTarget` offers followed by `Action::Decline` iff `can_decline`.
-  - `begin_division`, `advance_division`, `choose_division_amount`, `finish_division_parent` — moved from `play.rs` into `targeting.rs`; `finish_division_parent` advances `clause` and resumes each producer (`Spell`, `Activation`, `Trigger`).
-
-### Producer-specific inputs preserved
-
-| Producer | Requirements & raw candidates | Payable-prefix rule | Chooser | `Impossible` / `Complete` |
-| --- | --- | --- | --- | --- |
-| **Spell** (`SpellTargeting`, `PendingChoice::ChooseTargets`) | `spell.target_requirements_for_modes(&chosen_modes)`; `legal_spell_targets` (excludes self) | `target_leaves_cost_payable` (monotone over `cost_reduction_if_targets` / `additional_cost`) | `targeting.player` | `Err(AgentError("no legal targets"))` / `finish_casting` (`DivideAmongTargets` if legacy `spell.division > 0`, else `begin_payment`) |
-| **Activation** (`ActivatedTargeting`, `PendingChoice::ActivatedTarget`) | `ability.target_requirements()`; `legal_clause_targets` | Cached per-reduction-amount `can_pay_announced_activation` when `activation_priced_by_targets && !equip_cost_waivable` | `if clause.opponent_chooses { opponent } else { player }` | Up-front `activation_targets_available` + `Err(AgentError("no legal ability targets"))` / `pay_activation` (`into_compact_parts` into `Operation::Activation`) |
-| **Trigger** (`PendingTrigger`, `TriggerPlacement.placing`) | `rule.target_requirements(trigger.final_modes())`; `legal_clause_targets` | Always `true` (triggers have no cost) | `trigger.controller` | Drop trigger and `continue 'placement` in APNAP `flush_triggers` / `place_triggered_ability_on_stack` |
-
-### Every consumer & serialization boundary
-
-- **Serialized projections (must remain byte-identical at state-digest / v16 boundary)**:
-  - `PendingTrigger::serialize` (`flow/trigger.rs`): emits `"targets"`, `"target_req_indices"`, optional `"target_divisions"`, `"requirement_index"` in existing v16 field order (locked by `target_authority_tests::pending_source_keeps_v16_field_order_and_nullable_reference`).
-  - `SpellTargeting` (`flow/game.rs`): `#[serde(flatten, serialize_with = "TargetAnnouncement::serialize_spell")] pub targets: TargetAnnouncement` emits `"requirement_index"`, `"chosen"`, `"chosen_req_indices"`, optional `"target_divisions"` in existing order; `PendingChoice::ChooseTargets { #[serde(flatten)] targeting, legal_targets }` keeps its exact JSON shape.
-  - `ActivatedTargeting` (`flow/game.rs`): non-generic (`<A = Box<ActivatedAbilityDefinition>>` removed); `#[serde(flatten, serialize_with = "TargetAnnouncement::serialize_activation")] pub targets: TargetAnnouncement` emits `"chosen"`, optional compact `"target_req_indices"`, optional `"target_divisions"`, optional non-zero `"requirement"` in existing order between `copiable_ability` and `x`.
-  - `DivisionParent` (`flow/game.rs`): `Spell(SpellTargeting)`, `Activation(ActivatedTargeting)`, and `Trigger { player, requirement, chosen, divisions }` keep their exact serialized variants and fields.
-  - `ActivatedAbilityOnStack.target_req_indices`: populated via `targets.into_compact_parts()` so clause-0-only activations keep omitting `"target_req_indices"` in `CanonicalMatchState`.
-- **Internal readers updated from 4 fields to `.targets.*`**:
-  - `managym/src/flow/action.rs` (`pending_choice_action_space` delegates to `spell_target_action_space` / `activation_target_action_space`; `execute_action` dispatch unchanged).
-  - `managym/src/flow/interchangeable.rs` (`walk_pending_trigger`, `walk_activated_targeting`, `walk_spell_targeting`).
-  - `managym/src/agent/continuation.rs` (`fill_spell_targeting`, `fill_activated_targeting`, `announcement_frame`, `trigger_placement` frame builder).
-  - `managym/src/scene/choices.rs` (`spell_targeting`, `activation_targeting`, `trigger_targeting`, `trigger_placement`, `decision`).
-  - `managym/src/flow/mana/preview.rs` (target-dependent cost preview for spells and activations).
-  - `managym/src/benchmark_layers.rs` (`cast_targets`).
-  - `managym/src/agent/observation.rs` (action-space focus — reads `SpellTargeting.object` and `ActivatedTargeting.source`, unaffected except any pattern match updates).
-- **Absent / error states**:
-  - Submitting `ChooseTarget` or `Decline` when no matching announcement is active, by the wrong actor (including the non-chooser on an `opponent_chooses` clause), with an illegal target, or before `min` is met returns `Err(AgentError)` and leaves `pending_choice` / `trigger_placement.placing` restored with prior progress intact.
-  - `PendingTrigger` targeting runs on a `.take()`'d local trigger and restores `placement.placing` on both `Err` and `Ok` before entering `begin_division`, so `finish_division_parent` can write divisions back immediately on auto-assign.
-
-## Behaviour differences to settle
-
-The three existing progressions are not the same rule three times. The shared one uses the rule below; each line names who changes and what proves it inert.
-
-1. **Payable prefix applies to every candidate.** Today a spell filters by `target_leaves_cost_payable` only on entering a clause (`advance_target_selection`); `choose_target_action` re-offers the same clause unfiltered. Activations filter every candidate. `clause_candidates` filters every candidate for all producers. Spells get stricter from a clause's second target. Prove inert: list catalog spells with `cost_reduction_if_targets` or an `additional_cost` branch and a clause with `max > 1`; for any found, compare ordered offers before and after and record the result. An offer that changes is kept only with its CR 601.2h justification written in the PR.
-2. **`Impossible` is returned only on entering a clause.** When a clause runs out of candidates after a selection, every producer does `debug_assert!(count >= min)` and finishes the clause. This replaces the spell/activation silent under-minimum finish, the trigger's drop after a partial choice, and the activation path that leaves a later required clause pending with nothing to offer (`next_activation_clause`, `min > 0 ||`). Never return `Err` for an action the engine offered. If the assertion fires in the suite, fix the candidate lookahead.
-3. **Trigger cursor during division is a digest change.** With per-clause division `PendingTrigger.targets.clause` serializes as the divided clause (`0` for `hob.gandalf_spark_starter`), where today `requirement_index` is `1`. This is the one exception to byte-identical state: pin the new value in `target_authority_tests`, and confirm no retained replay or snapshot fixture stops at a trigger `DivideAmount`.
-4. **One availability check.** `clause_has_targets` (spell), `activation_targets_available` and the per-clause closure in `trigger_mode_selection` all ask whether an empty announcement can fill each required clause. Route all three through `clause_candidates` on an empty `TargetAnnouncement` with a streaming `nth(min - 1)` consumer. Keep the producer-specific checks for a clause's own relation. Apply partner lookahead to spells too. Burglar's Plot previously offered a cast that returned `AgentError("no legal targets")` when no eligible pair shared a card type.
-5. **Printed requirements, evaluated at use.** Delete the normalised copy made by `trigger_requirements`; pass printed requirements with `x` and `kicked`, and evaluate `min_for` / `effective_clause_max` in the progression. Check `relations_admit` (`later.min > 0`) and `with_partners` (`clause.min`) against the evaluated minimum triggers gave them.
-6. **The spell's cached `legal_targets` is a memo of the shared read**, stored because it is serialized. It is filled only from the function the other producers call.
-
-## Review targets
-
-All met at `fecd0ec724` (evidence on `concept-review.page.html`); none open.
-
-- Met: `clause_candidates` looks for a partner during spell availability (`17641ce587`). `hob::burglars_plot_requires_a_shared_card_type_to_cast` passes at HEAD with the Diaochan, Gandalf, Chandra and exchange fixtures.
-- Deferred to CI: Engine Budget confirms the `bench_steps` and `bench_search` digests against `managym/perf/baseline.json`.
-
-## Deferred findings
-
-- `DivisionParent::Trigger { chosen, divisions }` duplicates the placing trigger's announcement. Removing it changes the serialized `PendingChoice` for every division decision; merge at the next deliberate state schema break (about 40 lines).
-- Spell offers are stored in state while activation and trigger offers are derived. Same reason to wait.
-- The placing-trigger frame in `agent/continuation.rs` reports the end-of-clauses marker as `active_clause` while a trigger divides, where the state cursor is the divided clause. Correcting it changes the v11 observation for Gandalf, Spark Starter, a policy-input change nobody approved.
-- Notes, unreachable in the catalog: partner lookahead is one target deep, so a `together` clause with a minimum of three could dead-end on its third pick; spell availability skips the payable-prefix filter; a later required clause that empties after an earlier pick returns `Err` for spells and activations and leaves no pending choice.
+- **Canonical records & authorities:**
+  - **Game execution:** `manabot/env/failures.py::RecordedVectorEnv` (vectorized multi-slot play in `manabot/eval/vector.py`). Scalar `managym.recording.ScalarCapture` remains for single-game tools (`scripts/release/academy_replay_smoke.py`, search unit tests).
+  - **Game evidence:** `managym.recording.GameRecord` (in-memory during play; embedded in gzipped `GameEvidence` blobs for Etude; written to `output_dir/failures/*.jsonl` only on failed legs or `keep_game_logs=True`).
+  - **Replay verification & stats reduction:** `managym.replay.walk(record, capture_cards=...)` driving `manabot/eval/behaviour.py::Play` (in-memory, single pass) and `manabot/eval/card_metrics.py::game_card_tables` + `manabot/sim/card_evidence.py::encode_evidence` (pure in-memory gzip bytes → Etude `Result.blobs`).
+  - **Scheduling, resume, storage, and queries:** Etude `etude.eval.tournament.evaluating(..., resume=True)` + `etude.eval.query.statsdb` / `manabot/eval/card_query.py::card_db`. Verified in kickoff probe: `etude-sdk` requires the `evaluation` extra (`duckdb`) for `evaluating` / `statsdb`, so `.github/workflows/baseline.yml` adds `--extra evaluation` to match `manabot-integration.yml` and `card-evaluation.yml`.
+- **Every consumer & migration:**
+  - `manabot/eval/pairing.py`: owns `PairingSpec`, `SeatedLeg`, `AdmittedPairing`, `admit_pairing` (admits any pair of `(CheckpointPlayer | Code, CheckpointPlayer | Code)` including `random`, `scripted_greedy`, `heuristic`, checkpoint, blanked memory, and `local_update`), `derive_player_seed` (precision-independent so `bf16`/`tf32` share `float32` seeds), `settle_pairing` (direct in-memory `walk` → `Result(tables, blobs)`), and `play_pairing` (thin 1-match delegate to `eval/vector.py::play_pairings`).
+  - `manabot/eval/vector.py`: removes `CellPlan`, `retain_attempt`, `finalize_settled_cell`, `settle_record`, `pairing_attempt`, `EvalPerformance`, `sim/native_game`, `sim/evaluation_records`, `sim/supervision`. Holds typed `PendingLeg` / `ActiveMatch` / `SlotState`, stores compact runner metadata in `record.context["evaluation"]`, and settles finished deals in `replay_pool` purely in memory via `settle_pairing`.
+  - `manabot/eval/agents.py`: extends `code_seat` to support `Code(name="random" | "scripted_greedy" | "heuristic", ...)` without requiring legacy `PlayerRegistration` blobs in `player.config`; drops `scalar_players` and `etude_registration` once all callers use `eval/vector.py`; omits `writer_revision` and `stored_programs` from `PlayerRegistration` hash/key identity.
+  - `manabot/sim/registration.py`: removes `manabot.sim.execution` coupling; keeps `world`, `writer_revision`, and `stored_programs` readable on historical JSON while excluding them from `identity_sha256` (so player identity follows checkpoint bytes, ABI, and inference spec).
+  - `manabot/sim/card_evidence.py`: removes `sim/evaluation_records.py` dependency; adds in-memory `capture_record_evidence(record, ...)` + `encode_evidence(evidence) -> tuple[bytes, EvidenceRef]` (keeping `GameEvidence` wire schema and `read_evidence` byte-compatible with stored Etude blobs).
+  - `manabot/sim/replay.py`: slims from 657L to ~130L: keeps `ReplayReceipt` (preserving exact field names for `GameEvidence.replay_sha256`), `verify_record(record, ...)` over `managym.replay.walk`, a thin ~35-line historical Command-envelope fallback (digest + actor + winner check without `sim/frames.py`) for `manabot/sim/table_bots.py::verify_arena` and `card_query.py::audit`, and CLI `python -m manabot.sim.replay` delegating to `managym.replay.replay_failure_inputs`.
+  - `manabot/eval/card_evaluation.py` & `manabot/eval/card_schedule.py`: `play_card_batch` / `play_card_match` run through `eval/vector.py::play_pairings` (no `play_cell`, no `MANABOT_CARD_OUTPUT` scratch dirs, no `EvaluationKey`); `CardConditions.key` becomes optional `dict[str, Any] | None` (readable on historical `tournament.json`, omitted on fresh runs); checkpoint entrants are seated by checkpoint bytes (`checkpoint_player(ref)`) rather than mutable `PlayerRegistration` blobs so resumed card tournaments never replay completed matches across revisions.
+  - `manabot/eval/card_page.py` & `manabot/eval/cards.py`: rename the play/draw filter from `Position` / `positions` / `--position` to `Seat` / `seats` / `--seat` (URL hash key `seat`), matching `game_seat`.
+  - `manabot/eval/run.py` (standalone arbitrary matchups, MTG-523): CLI & library entry point for arbitrary local two-player matchups (checkpoint vs checkpoint, checkpoint vs heuristic/random/scripted_greedy) on any `AuthoredMatchup` / `DeckMatchup` / default Allies-Lessons, backed by Etude `evaluating(..., resume=True)` + `eval_workers` (local throughput, own compute envelope and result contract).
+  - `manabot/recipes/baseline.py` & `manabot/verify/learning_regression.py` & `.github/workflows/baseline.yml`: `report_recipe` evaluates initial (`00000000-raw.safetensors`) and endpoint checkpoints against `random` through Etude `evaluating(..., directory=directory / "evaluation", resume=True)` + `play_deals` (`eval/vector.py`), reads completed legs from `statsdb` to build `PairedDeal` cohorts, and retains failures explicitly without re-running completed deals on retry. Add `--extra evaluation` to `.github/workflows/baseline.yml`.
+  - `manabot/eval/results.py`: drop `EvaluationRow` and `eval/models.py` import; keep only `RateInterval` and `bootstrap_mean_interval` (~30L).
+  - `manabot/eval/tla_trophy_deals.py`: update `scoring_sources()` to remove deleted file paths.
+  - `manabot/policy/catalog.py`, `manabot/model/world.py`, `manabot/semantic/learning.py`: `policy/catalog.py` reads `managym.catalog_tokens()` and `managym.content_pool(managym.WORLD_SETUP)` directly; `model/world.py` hashes `LearningSchema.load(DEFAULT_SCHEMA_PATH).raw` directly; `semantic/learning.py` drops pre-v11 `SemanticObjectProjection`, `SemanticObjectBatch`, `SemanticArtifactHeader`, and `BoundSemanticPack` (~560L removed).
+  - `manabot/env/target_practice.py` & `manabot/verify/llm_opponent.py`: inline the two 5-line helpers (`find_cast_action`, `pass_index`) and `select_agent_action`.
+  - `scripts/release/smoke.py`: move `EvaluationError` / `validate_registration_source` / `source_digest` into `manabot/eval/admission.py`; call `manabot.policy.catalog.catalog_tables` instead of `semantic/policy_catalog.py`.
+  - `scripts/release/academy_replay_smoke.py`: write a native `GameRecord` via `managym.recording.ScalarCapture` instead of `sim/replay.py:record_actions`.
+  - `scripts/play.py`: remove `"manabot.verify.util"` from `RUNTIME_IMPORTS`.
+  - `scripts/bench_observation_support.py` & `manabot/verify/decision_memory.py`: call `managym.decision` (`DecisionFrame`, `Command`, `apply_semantic_command`) directly instead of `manabot.semantic.decision_contract`.
+  - Active experiments: migrate `experiments/{tla_frontier,mana_taps,elemental_play,etude_execution,native_heuristic_v4,eval_throughput}.py` onto `eval/pairing.py` / `eval/vector.py` / Etude `Result` tables & blobs. Leave frozen historical receipts under `experiments/data/` and `experiments/protocols/` untouched.
+  - `manabot/managym/__init__.py`: add `# compatibility: remove in 0.4.0 (manabot.managym engine alias)` deadline marker.
+  - `tests/infra/test_module_hygiene.py`: new CI gate beside `tests/infra/test_release.py` (automatically executed by `python-unit` in `.github/workflows/ci.yml`).
+- **Absent / error states:**
+  - A failed/timed-out/truncated/command-capped leg sets `GameEnd(status="interrupted"|"failed", ...)` and `record.context["evaluation"]["failure"]`, yields `valid=False, score=None` in `plays`, `eligible=False, win=None` in `card_plays`, writes the failing `GameRecord` to `output_dir/failures/` if `output_dir` is given, and never silently scores as a loss or drops sibling valid legs in card evaluation.
+  - A replay mismatch (`walker.stop.status == "diverged"` or outcome mismatch) marks `replay_passed=False` / `outcome="replay_failed"` and fails `valid` / `eligible`; for pairing deals, missing legs raise so Etude records the match as failed and retries on resume without replaying already-delivered deals.
+  - `card_query.py::audit` continues to fail closed on any corrupt blob, mismatched digest, or replay divergence across both new `GameRecord` blobs and historical pre-`GameRecord` blobs.
 
 ## Boundaries & security
 
-- **Inline footprint ceilings** (`managym/src/flow/game.rs:1372-1384`): `TargetAnnouncement` holds the exact same `usize` + 3 `Vec` fields (80 bytes) as the 4 fields it replaces on `SpellTargeting`, `ActivatedTargeting`, and `PendingTrigger`. Zero growth to `Object`, `Permanent`, `GameState`, `TrackedState`, `Game`, or `DerivedCache`.
-- **Performance / Engine Budget** (`managym/perf/baseline.json`, 10% tolerance):
-  - `PendingChoice::ChooseTargets` retains `legal_targets: Vec<Target>` so `pending_choice_action_space` does not rescan spell targets.
-  - `activation_targets_available` passes a streaming `nth(min - 1).is_some()` consumer to `clause_candidates` (zero `Vec` allocation when `!clause.needs_partner()`), and `activation_clause_candidates` keeps the per-reduction-amount `BTreeMap<u8, bool>` cache.
-  - `bench_steps` and `bench_search` digests must match `managym/perf/baseline.json` (no unrequested change in offered actions or order).
-- **Security**: Pure internal rules-engine refactor inside `managym/src/flow/`; no auth, secrets, network, file I/O, or untrusted wire schema changes. `lf security-review` is not needed.
+- **Performance & scale:**
+  - Eliminates ~10 disk files + `/dev/shm` `TemporaryDirectory` + `shutil.copytree` + per-decision SHA-256 `audit_view` per deal.
+  - Vectorized `play_pairing` runs all 4 legs of `test_pairing_play.py` concurrently in one `RecordedVectorEnv`, removing the serial 60s wall-clock timeout race (locally ~11s/case → ~1–2s/case; well under the 8-minute CI job budget).
+  - Vectorized `report_recipe` runs all 4 legs × deals concurrently, shrinking `test_learning_regression.py` so it runs cleanly in CI (`manabot-integration.yml` `experiment` group + `baseline.yml`).
+  - Keep local test runs bounded to small fixtures (no full-size 256-stream runs on the development host).
+- **Package & API boundaries:**
+  - Zero break to `PUBLIC_MODULES` or `managym/__init__.pyi` (`uv run --no-sync python scripts/public_api.py check` must pass without `--allow-break`).
+  - `manabot/eval/vector.py`, `manabot/eval/pairing.py`, `manabot/eval/agents.py`, `manabot/sim/replay.py`, `manabot/sim/table_bots.py` remain Torch-free (`tests/test_package_boundaries.py`).
+  - `manabot/sim/*` never imports `manabot.{training,experiment,reports,eval}`.
+  - `manabot/*` never imports `managym.academy`.
+- **Security:** No auth, secrets, outbound network requests, or new untrusted inputs are introduced (`lf security-review` is not required).
 
 ## What goes
 
-Deleted in the same change:
-- `managym/src/flow/game.rs`:
-  - Per-struct cursor/slot fields (`requirement_index`, `chosen`, `chosen_req_indices`, `target_divisions` on `SpellTargeting`; `chosen`, `target_req_indices`, `target_divisions`, `requirement` on `ActivatedTargeting`).
-  - Generic `<A = Box<ActivatedAbilityDefinition>>` parameter and `Borrow` bound on `ActivatedTargeting`.
-  - Duplicate slot methods: `SpellTargeting::{choose, clause_slots, clause_targets}`, `ActivatedTargeting::{choose, clause_indices, clause_slots, clause_targets}`.
-- `managym/src/flow/trigger.rs`:
-  - Per-struct cursor/slot fields (`targets`, `target_req_indices`, `target_divisions`, `requirement_index`) and `PendingTrigger::clause_targets`.
-- `managym/src/flow/play.rs`:
-  - Duplicate progression & division paths: `finish_spell_clause`, `advance_target_selection`, `remaining_legal_targets`, `with_activation_targets`, `pending_activated_target`, `take_activated_target`, `finish_activation_clause`, `next_activation_clause`.
-  - Moved to `targeting.rs`: `announcement_division_total`, `effective_clause_max`, `begin_division`, `advance_division`, `choose_division_amount`, `finish_division_parent`, `with_partners`, and spell/activation targeting entry points.
-- `managym/src/flow/triggers.rs`:
-  - Duplicate trigger targeting & division paths: `trigger_requirements`, `trigger_division_total`, `next_trigger_division`, `trigger_relations_admit`, the inline targeting `while` loop and post-loop division block in `flush_triggers`, and the duplicate target-decline logic in `decline_trigger_target`.
-  - Moved to `targeting.rs`: `can_add_clause_target`, `relation_admits`, `relations_admit`, `target_attached_to`, `target_last_known_controller`, `target_mana_value`, `choose_trigger_target`.
-- `managym/src/flow/action.rs`:
-  - Duplicate `ActionSpace` assembly for `PendingChoice::ActivatedTarget` and `PendingChoice::ChooseTargets` in `pending_choice_action_space`.
-
-Explicitly excluded (preserved untouched):
-- `managym/src/flow/retarget.rs` (changing an existing spell/ability or copy's target follows CR 115.7e whole-assignment rules).
-- Resolution legality checking in `managym/src/flow/resolution.rs`.
-- Legacy `PrintedCharacteristics.division: u8` / `PendingChoice::DivideAmongTargets` / `target_shares: Vec<u8>` (`rna.biogenic_upgrade`), which has its own offer contract (`"target_shares"` stage, asks even for 1 target) and serialized fields.
-- Public Python/PyO3 API (`scripts/public_api.py`), `protocol/*.schema.json`, and `managym/state/src/stack_object.rs` field layouts.
+- **Legacy evaluation & scalar arena modules (~3,500L):**
+  - `manabot/eval/duel.py`
+  - `manabot/eval/benchmark.py`
+  - `manabot/eval/evaluate.py`
+  - `manabot/eval/rating.py`
+  - `manabot/eval/monitor.py`
+  - `manabot/eval/local.py`
+  - `manabot/eval/game.py`
+  - `manabot/eval/evaluation.py`
+  - `manabot/eval/match.py`
+  - `manabot/eval/models.py`
+- **Legacy scalar simulation & supervision modules (~1,550L):**
+  - `manabot/sim/match.py`
+  - `manabot/sim/native_game.py`
+  - `manabot/sim/supervision.py`
+  - `manabot/sim/frames.py`
+  - `manabot/sim/execution.py`
+  - `manabot/sim/performance.py`
+  - `manabot/sim/evaluation_records.py`
+- **Pre-Etude report builders & prototype (~2,600L):**
+  - `manabot/reports/training.py`
+  - `manabot/reports/inference.py`
+  - `manabot/reports/evaluation.py`
+  - `manabot/reports/self_play.py`
+  - `experiments/report_prototype/` (`build.py`, `report.html`, `model.js`, `charts.js`, `README.md`)
+  - `scripts/verify-eval-performance-report`, `scripts/verify-eval-performance-report.mjs`
+  - `Evaluation Perf report proof` step in `.github/workflows/manabot-integration.yml`
+- **Dead exp-09 / C0 / pre-v11 harnesses & orphans (~4,300L):**
+  - `manabot/verify/competency.py`
+  - `manabot/verify/scenarios.py`
+  - `manabot/verify/scenario_validation.py`
+  - `manabot/verify/checkpoint_scenarios.py`
+  - `manabot/verify/decision_profile.py`
+  - `manabot/verify/util.py`
+  - `manabot/semantic/policy_catalog.py`
+  - `manabot/semantic/decision_contract.py`
+  - Pre-v11 projection & ContentPack classes in `manabot/semantic/learning.py` (~560L)
+  - `manabot/sim/action/structured.py` (and empty `manabot/sim/action/` package)
+  - `manabot/eval/training_corpus.py`
+  - `manabot/eval/settings_fit.py`
+- **Legacy tests & fixtures deleted (only testing deleted modules):**
+  - `tests/eval/arena_fixture.py`
+  - `tests/eval/test_arena_log_conformance.py`
+  - `tests/eval/test_authored_matchup.py`
+  - `tests/eval/test_deck_matchup.py`
+  - `tests/eval/test_etude_agents.py`
+  - `tests/eval/test_eval_performance.py`
+  - `tests/eval/test_evaluation_match.py`
+  - `tests/eval/test_evaluation_models.py`
+  - `tests/eval/test_evaluation_policy_inputs.py`
+  - `tests/eval/test_evaluation_reducers.py`
+  - `tests/eval/test_inference_receipts.py`
+  - `tests/eval/test_local_evaluation.py`
+  - `tests/eval/test_mirror_admission.py`
+  - `tests/eval/test_rating.py`
+  - `tests/eval/test_retained_compute.py`
+  - `tests/eval/test_training_corpus.py`
+  - `tests/sim/test_structured_policy.py`
+  - `tests/sim/test_tracking.py`
+  - `tests/training/test_etude_evaluation.py`
+  - `tests/training/test_head_to_head.py`
+  - `tests/training/test_monitor_evaluation.py`
+  - `tests/training/test_monitoring.py`
+  - `tests/training/test_scenario_validation.py`
+  - `tests/verify/test_checkpoint_scenarios.py`
+  - `tests/verify/test_competency.py`
+  - `tests/verify/test_seat_balance.py`
+  - `tests/verify/test_util.py`
+  - `tests/semantic/test_decision_contract.py`
+- **Explicit exclusions (Keep Intact):**
+  - `manabot/llm/`, `manabot/semantic/text_observation.py`, `manabot/sim/qwen_provider.py`, `manabot/verify/text_observation.py` (live root helpers used by `belief/demo.py`, `scripts/pinned_pilot.py`, 3 experiments, and 81 tests; plus LLM representation proof).
+  - `manabot/sim/search/*`, `managym.bots` / `managym.academy.bots` (`manabot/sim/policy_provider.py`, `manabot/sim/table_bots.py`), active Etude report readers (`manabot/reports/{time_cohort,time_sources,belief,update_metrics}.py`), and `PUBLIC_MODULES`.
+  - Frozen experiment protocols, receipts, and `experiments/data/` evidence (`policy-cpu-one-thread-one-pass` historical receipts stay untouched).
+  - Historical one-off `experiments/evaluation_statistics_cost.py` (references archived commits `de878234`/`5af8490a`, untouched by CI or tests; leave frozen or mark archival — not imported by anything).
 
 ## Passes
 
-- Pass 1 implemented the shared representation and progression in `5d38dce37a` (33 fewer production engine lines). The 42 authority tests and 10 targeted card and state tests passed. `uv run --no-sync python scripts/verify_plan.py run --base 19b81861ade09a7d5f620eded1c8067ae752bdd3` passed in 245.537s, including 2,411 card tests and 297 Python tests. The receipt records the implementation commit. Keep Gandalf’s v11 observation projection while pinning the v16 trigger cursor change in pass 2.
+### Pass 1: Direct `GameRecord` → `RecordWalker` → Etude `Result` in `eval/vector.py` & `eval/pairing.py` (risk-first)
+- **Goal:** Prove the core replacement works end-to-end with zero `/dev/shm` scratch files, zero `audit_view`, and zero `EvaluationRequest`/`CellPlan`, while passing `card_query.audit(..., replay=True)` and fixing MTG-401 items #1 and #2.
+- **Changes:**
+  - Slim `manabot/sim/replay.py` to `ReplayReceipt` + `verify_record(record, capture_cards=..., reduction=...)` directly over `managym.replay.walk`, plus a thin historical Command-envelope fallback (no `sim/frames.py`) and CLI delegation to `managym.replay.replay_failure_inputs`.
+  - Update `manabot/sim/card_evidence.py` with in-memory `capture_record_evidence` and `encode_evidence(evidence) -> tuple[bytes, EvidenceRef]` (preserving `GameEvidence` wire schema and `read_evidence`).
+  - Move `EvaluationError`, `source_digest`, `registration_source_paths`, `validate_registration_source` into `manabot/eval/admission.py`.
+  - Update `manabot/sim/registration.py`: drop `sim/execution.py` dependency; exclude `world`, `writer_revision`, `stored_programs` from `identity_sha256` (MTG-401 #1).
+  - Update `manabot/eval/agents.py`: support `Code(name="random" | "scripted_greedy" | "heuristic")` directly in `code_seat`; keep `PolicyCache` / `Sampler` / `NativeHeuristic` clean and Torch-free.
+  - Rewrite `manabot/eval/pairing.py` & `manabot/eval/vector.py`: admit any pair of `(CheckpointPlayer | Code, CheckpointPlayer | Code)`; derive precision-independent player seeds; settle completed legs in `replay_pool` directly from in-memory `GameRecord` → `verify_record` (single `walk` pass running `Play()` + `capture_cards=True`) → `encode_evidence` → Etude `Result(tables, blobs)` with zero `/dev/shm` round-trips; implement `play_pairing` via `play_pairings`.
+  - Update `tests/eval/test_pairing_play.py` (verify vectorized speed, no 60s race, resumed-tournament key stability across `writer_revision`/`stored_programs` changes, and `card_query.audit(db, track, replay=True)` pass) and `tests/eval/test_vector_eval.py`.
+- **Check:** `uv run --no-sync python -m pytest tests/eval/test_pairing_play.py tests/eval/test_vector_eval.py tests/eval/test_batch_play.py tests/eval/test_eval_workers.py -q`.
 
-- Pass 2 added v16 byte checks, target Commands, continuation and Scene checks, and cold replay in `41845aae29`. A constructed Fiery Annihilation covers division followed by an empty optional clause. Rolling Thunder, Diaochan, and Gandalf cover cold replay. The modal trigger fixture covers mode exclusion and APNAP placement after a drop. All 174 tests in `target_authority_tests` and `resolution_tests` passed.
-- Pass 3 finished local validation on `41845aae29`. `uv run --no-sync python scripts/verify_plan.py run --base 0bc7412cd4863e950a78a29b81abf555c352504c` passed in 216.434s with 2,411 card tests and 297 Python tests. `cargo fmt --all --check` and `cargo check --locked -p managym --features python` passed. The branch removes 33 production engine lines.
-- Review follow-up `17641ce587` requires a legal target pair before offering Burglar’s Plot. The new test failed before the fix and passed afterward with the existing exchange test and 48 target authority tests. `cargo fmt --all --check`, `cargo check --locked -p managym-cards`, and `uv run --no-sync python scripts/verify_plan.py run --base 2029fb15113c8726e69d6a3486d96301a07778bc` passed. The verifier took 250.925s with 2,412 card tests, 336 rules tests, 40 vector tests, three conformance tests, and 235 Python tests.
-- At PR validation, Engine Budget CI compares release performance and digests with `managym/perf/baseline.json`. The expected `bench_steps` digest is `3012881727928954212` and the expected seed 1 `bench_search` digest is `16887867001761502607`.
+### Pass 2: Unify baseline, card evaluation, standalone matchups, and active experiments; retire legacy arena & report prototype
+- **Goal:** Migrate every maintained caller onto `eval/vector.py` + Etude and delete all legacy evaluation, scalar simulation, and pre-Etude report modules in the same pass.
+- **Changes:**
+  - Port `manabot/eval/card_evaluation.py` + `manabot/eval/card_schedule.py` onto `eval/vector.py::play_pairings` (supporting code-vs-code and checkpoint-vs-checkpoint without `play_cell` or `MANABOT_CARD_OUTPUT`); seat checkpoints by bytes (`checkpoint_player(ref)`); rename `Position` / `positions` / `--position` → `Seat` / `seats` / `--seat` in `manabot/eval/card_page.py` and `manabot/eval/cards.py` (MTG-401 #4).
+  - Port `manabot/recipes/baseline.py` + `manabot/verify/learning_regression.py` onto Etude `evaluating(..., resume=True)` + `play_deals` (`eval/vector.py`) + `statsdb` reads; add `--extra evaluation` to `.github/workflows/baseline.yml` and un-ignore `tests/verify/test_learning_regression.py` in `.github/workflows/manabot-integration.yml`.
+  - Add standalone arbitrary-matchup Etude runner `manabot/eval/run.py` (MTG-523: checkpoint-vs-checkpoint and code seats via `eval_workers` + Etude `evaluating(..., resume=True)`, with its own compute envelope and result contract, plus `tests/eval/test_standalone_eval.py`).
+  - Slim `manabot/eval/results.py` (drop `EvaluationRow`), update `manabot/eval/tla_trophy_deals.py::scoring_sources()`, migrate `scripts/release/{smoke,academy_replay_smoke}.py`, `tests/fixtures/{evaluation_callbacks,trigger_order_server}.py`, `tests/training/{game_error_fixtures,test_game_errors}.py`, `tests/academy/{test_configured_launch,test_watch}.py`, `tests/sim/{test_puct_compatibility,test_local_update}.py`, and active experiments (`experiments/{tla_frontier,mana_taps,elemental_play,etude_execution,native_heuristic_v4,eval_throughput}.py`).
+  - Delete all legacy eval/sim/report modules, `experiments/report_prototype/`, `scripts/verify-eval-performance-report{,.mjs}`, the `Evaluation Perf report proof` step in `.github/workflows/manabot-integration.yml`, and the legacy test files listed in **What goes**.
+- **Check:** `uv run --no-sync python -m pytest tests/eval/ tests/verify/test_learning_regression.py tests/academy/test_configured_launch.py tests/academy/test_watch.py tests/sim/test_puct_compatibility.py tests/sim/test_local_update.py tests/training/test_game_errors.py -q`.
+
+### Pass 3: Delete dead exp-09 / C0 / pre-v11 harnesses and semantic adapters
+- **Goal:** Remove dead verification harnesses, pre-v11 semantic projection / ContentPack wrapping, and orphan modules cleanly.
+- **Changes:**
+  - Inline `find_cast_action` / `pass_index` into `manabot/env/target_practice.py` and `select_agent_action` into `manabot/verify/llm_opponent.py`; remove `"manabot.verify.util"` from `scripts/play.py`.
+  - Delete `manabot/verify/{competency,scenarios,scenario_validation,checkpoint_scenarios,decision_profile,util}.py`, `manabot/sim/action/structured.py`, `manabot/eval/{training_corpus,settings_fit}.py`, `manabot/reports/self_play.py`, and their test files.
+  - Update `manabot/policy/catalog.py` to read `managym.catalog_tokens()` + `managym.content_pool(managym.WORLD_SETUP)` directly; update `manabot/model/world.py` to hash `LearningSchema.load(DEFAULT_SCHEMA_PATH).raw` directly; strip pre-v11 projection & `BoundSemanticPack` from `manabot/semantic/learning.py`; delete `manabot/semantic/{policy_catalog,decision_contract}.py`; migrate `scripts/bench_observation_support.py`, `manabot/verify/decision_memory.py`, and surviving tests onto `managym.decision` and `manabot.policy.catalog`.
+  - Clean `tests/semantic/test_text_observation.py` (drop `sim.frames.recorded_viewer_frame` checks), `tests/model/test_layer_input.py`, `tests/training/test_self_play.py`.
+- **Check:** `uv run --no-sync python -m pytest tests/semantic/ tests/model/ tests/verify/ tests/sim/ -q`.
+
+### Pass 4: CI reachability & deprecation-hygiene gates, boundaries, docs, and full validation
+- **Goal:** Prevent future dead-module and untagged-shim accumulation in CI, reconcile boundary/release tests and docs, and verify the entire repo.
+- **Changes:**
+  - Tag `manabot/managym/__init__.py` with `# compatibility: remove in 0.4.0 (manabot.managym engine alias)`.
+  - Add `tests/infra/test_module_hygiene.py` beside `tests/infra/test_release.py`:
+    1. BFS reachability over `manabot/` and `managym/academy/` from production roots (`pyproject.toml` scripts/entry-points, `managym/pyproject.toml` scripts, `PUBLIC_MODULES`, `scripts/`, `experiments/`, `managym/` outside `academy/`, `.github/workflows/`, `__main__.py`, plus dynamic loader edges like `manabot._process` and `manabot.backends.<name>.checkpoint`), failing on any unlisted test-only orphan module or stale allowlist entry.
+    2. Deprecation & shim hygiene check failing on any `DeprecationWarning`, `@deprecated`, or listed compatibility shim under `manabot/` and `managym/` lacking a `# compatibility: remove in X.Y.Z (<graph name>)` marker within its declaration window.
+  - Update `tests/test_package_boundaries.py`, `tests/infra/test_release.py`, `.github/workflows/manabot-integration.yml` (remove deleted test file names from ignore/run lists), `docs/training.md`, `docs/evaluation.md`, and `manabot/eval/AGENTS.md` / `manabot/AGENTS.md` references to deleted modules.
+  - Run the full validation suite: `scripts/public_api.py check`, `ruff check`, `tests/infra/`, `tests/test_package_boundaries.py`, `tests/test_public_api_contract.py`, `tests/eval/`, `tests/sim/`, `tests/verify/`, `tests/semantic/`, `tests/model/`, `tests/training/`, `tests/academy/test_configured_launch.py`, `tests/academy/test_watch.py`, and `python -m manabot.eval.cards verify --games 8`.
