@@ -931,11 +931,11 @@ the buffered path, not a zero-cost extension. Callbacks execute synchronously
 in the calling producer's Python thread; they must return promptly. Built-in
 native summaries remain the cheaper option when they answer the question.
 
-manabot evaluation also accepts named reducers on `play_cell`. Those hooks run
-inside its existing verification replay, sharing native card facts with audited
-card statistics. Its [evaluation statistics](evaluation.md#custom-statistics-for-every-evaluation-game)
-table aggregates once across all deal blocks; another `reduce()` call is not
-needed to collect the same questions.
+During evaluation replay, `manabot.eval.pairing.settle_leg` runs
+`manabot.eval.behaviour.Play` alongside card capture in one
+`managym.replay.walk` pass. To run additional custom reducers over retained
+evaluation games, pass their `GameRecord`s to `managym.statistics.reduce`
+([play behaviour and custom statistics](evaluation.md#play-behaviour-and-custom-statistics)).
 
 A record that stops early contributes its verified decisions and no result;
 `CardPerformance` leaves it out of win rates and reports how many games it left

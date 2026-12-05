@@ -206,6 +206,7 @@ pub(crate) const EXECUTION_TEXT: &[&str] = &[
     "entering card",
     "entering definition",
     "enters attached to",
+    "enters blocking",
     "enters back face up",
     "enters face down",
     "enters tapped",
@@ -1211,6 +1212,9 @@ impl<'a> Projection<'a> {
         }
         if entry.tapped {
             self.field("enters tapped", &true);
+        }
+        if let Some(attacker) = entry.blocked_attacker {
+            self.object("enters blocking", attacker);
         }
         if !entry.counters.is_empty() {
             let counters: Vec<_> = entry.counters.iter().collect();

@@ -406,12 +406,12 @@ CUTOFF_COUNTS = TypeAdapter(dict[str, ActionCutoffCounts])
 
 
 def game_receipt(game: GameEvidence) -> GameReceipt:
-    metadata = game.trace.metadata
-    cutoff = metadata.get("policy_action_cutoff")
+    context = game.trace.context
+    cutoff = context.policy_action_cutoff
     counts = CUTOFF_COUNTS.validate_python(
         cutoff.get("counts_by_kind") if isinstance(cutoff, dict) else {}
     )
-    failure = metadata.get("failure")
+    failure = context.failure
     return GameReceipt(
         replayed=game.replay.get("passed") is True and game.replay.get("games") == 1,
         dropped_actions=sum(count.dropped_actions for count in counts.values()),

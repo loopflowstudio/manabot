@@ -16,10 +16,10 @@ from manabot.env import observation
 from manabot.env.decision_memory import MEMORY_WIDTHS
 from manabot.env.observation import ObservationSpace
 from manabot.infra.config import ObservationConfig
-from manabot.verify.representation import kellan_upgrade_root
 from manabot.verify.text_observation import priority_root
 import managym
 from tests.fixtures.observation_rows import observation_arrays
+from tests.fixtures.representation import kellan_upgrade_root
 
 
 @pytest.fixture(scope="module")

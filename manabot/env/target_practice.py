@@ -15,8 +15,31 @@ from manabot.env.env import Env
 from manabot.env.match import Match, Reward
 from manabot.env.observation import ObservationSpace
 from manabot.infra.config import RewardConfig
-from manabot.verify.scenarios import find_cast_action, pass_index
 import managym
+
+CAST = int(managym.ActionEnum.PRIORITY_CAST_SPELL)
+PASS = int(managym.ActionEnum.PRIORITY_PASS_PRIORITY)
+
+
+def find_cast_action(raw: Any, name: str) -> int | None:
+    """Index of the action casting the visible card `name`, if offered."""
+    names = {
+        int(card.id): str(card.characteristics.name)
+        for card in (*raw.agent_cards, *raw.opponent_cards)
+    }
+    for index, action in enumerate(raw.action_space.actions):
+        if int(action.action_type) == CAST and action.focus:
+            if names.get(int(action.focus[0])) == name:
+                return index
+    return None
+
+
+def pass_index(raw: Any) -> int:
+    actions = raw.action_space.actions
+    for index, action in enumerate(actions):
+        if int(action.action_type) == PASS:
+            return index
+    return len(actions) - 1
 
 
 def target_root(match: Match, space: ObservationSpace, seed: int, seat: int) -> Env:

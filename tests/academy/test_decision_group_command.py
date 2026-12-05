@@ -11,6 +11,7 @@ import pytest
 from managym.academy import server, trace as trace_store
 from managym.academy.site import SpaStaticFiles
 from managym.experience import ExperienceFrame
+from tests.academy.recordings import choices
 from tests.academy.socket_messages import settled_message
 
 COMBAT_CONFIG: dict[str, Any] = {
@@ -55,14 +56,14 @@ def _advance_session_to_three_ogres_attack(
     game: server.GameSession,
 ) -> ExperienceFrame:
     assert game.env is not None
-    frame = ExperienceFrame.model_validate(game._wire_message()["frame"])
+    frame = ExperienceFrame.model_validate(game._wire_message()["recovery"]["frame"])
     while keep := next((o for o in frame.offers if o.label == "Keep hand"), None):
         frame = _step_command(game, frame, keep.id)
     for _ in range(3):
         game.env.scenario_force_battlefield(0, "Gray Ogre", ready=True)
     game.obs = game.env.scenario_refresh()
     game.published_prompt = None
-    frame = ExperienceFrame.model_validate(game._wire_message()["frame"])
+    frame = ExperienceFrame.model_validate(game._wire_message()["recovery"]["frame"])
     while frame.action_space != "DECLARE_ATTACKER":
         passing = next(o for o in frame.offers if o.verb == "pass_priority")
         frame = _step_command(game, frame, passing.id)
@@ -83,7 +84,7 @@ def _advance_ws_to_surveil(
         frame = (
             pilot_msg["update"]["frame"]
             if pilot_msg["type"] == "command_outcome"
-            else pilot_msg["frame"]
+            else pilot_msg["recovery"]["frame"]
         )
         offers = frame["offers"]
         chosen = next(
@@ -120,7 +121,7 @@ def _advance_ws_to_surveil(
     raise AssertionError("did not reach Esper Origins Surveil")
 
 
-def test_decision_group_command_records_identical_canonical_decisions_and_digest_as_single_commands(
+def test_decision_group_command_records_identical_choices_and_digest_as_single_commands(
     tmp_path: Path,
 ) -> None:
     single = server.GameSession(
@@ -144,7 +145,7 @@ def test_decision_group_command_records_identical_canonical_decisions_and_digest
 
     # Session A: submit 3 individual single-step commands (attack with first 2, decline 3rd).
     frame_a = single_frame
-    before_count = len(single.canonical_decisions)
+    before_count = len(choices(single))
     for idx, should_attack in enumerate((True, True, False)):
         assert frame_a.action_space == "DECLARE_ATTACKER"
         offer = next(
@@ -172,27 +173,28 @@ def test_decision_group_command_records_identical_canonical_decisions_and_digest
     assert frame_a.projection.opponent.life == 16
     assert frame_b.projection.opponent.life == 16
 
-    assert len(single.canonical_decisions) == len(grouped.canonical_decisions)
-    for row_a, row_b in zip(
-        single.canonical_decisions, grouped.canonical_decisions, strict=True
-    ):
-        assert row_a.ordinal == row_b.ordinal
-        assert row_a.viewer == row_b.viewer
-        assert row_a.source == row_b.source
+    assert len(choices(single)) == len(choices(grouped))
+    for row_a, row_b in zip(choices(single), choices(grouped), strict=True):
+        assert row_a.observation == row_b.observation
         assert row_a.revision == row_b.revision
-        assert row_a.prompt_id == row_b.prompt_id
-        assert row_a.offer_id == row_b.offer_id
-        assert row_a.offer == row_b.offer
-        assert row_a.frame.frame_hash == row_b.frame.frame_hash
-        assert row_a.frame.projection == row_b.frame.projection
+        assert row_a.decision["source"] == row_b.decision["source"]
+        assert row_a.decision["frame"] == row_b.decision["frame"]
+        assert (
+            row_a.decision["command"]["offer_id"]
+            == row_b.decision["command"]["offer_id"]
+        )
 
-    grouped_rows = grouped.canonical_decisions[before_count : before_count + 3]
-    assert [row.command_id for row in grouped_rows] == [
+    grouped_rows = choices(grouped)[before_count : before_count + 3]
+    assert [row.decision["command"]["command_id"] for row in grouped_rows] == [
         "authority.decision_group.grp-attack-1.0",
         "authority.decision_group.grp-attack-1.1",
         "authority.decision_group.grp-attack-1.2",
     ]
-    assert [row.source for row in grouped_rows] == ["client", "client", "client"]
+    assert [row.decision["source"] for row in grouped_rows] == [
+        "client",
+        "client",
+        "client",
+    ]
 
 
 def test_group_preview_is_read_only_hides_steps_and_enforces_staleness(
@@ -234,7 +236,7 @@ def test_group_preview_is_read_only_hides_steps_and_enforces_staleness(
 
             # On a non-group prompt (mulligan / priority), live_group is None and preview returns 409 no_group.
             assert initial["decision_group"] is None
-            init_frame = ExperienceFrame.model_validate(initial["frame"])
+            init_frame = ExperienceFrame.model_validate(initial["recovery"]["frame"])
             assert init_frame.prompt is not None
             no_group_resp = client.post(
                 endpoint,
@@ -278,7 +280,7 @@ def test_group_preview_is_read_only_hides_steps_and_enforces_staleness(
             before_witness = game.env.search_witness_json()
             before_digest = game.env.state_digest()
             before_prompts = game._next_prompt_id
-            before_decisions = len(game.canonical_decisions)
+            before_decisions = len(choices(game))
 
             response = client.post(endpoint, json=plan_body)
             assert response.status_code == 200, response.text
@@ -306,7 +308,7 @@ def test_group_preview_is_read_only_hides_steps_and_enforces_staleness(
             assert game.env.search_witness_json() == before_witness
             assert game.env.state_digest() == before_digest
             assert game._next_prompt_id == before_prompts
-            assert len(game.canonical_decisions) == before_decisions
+            assert len(choices(game)) == before_decisions
 
             # Stale revision, frame_hash, or mismatched plan kind -> 409 decision_group_preview_stale.
             for mutation in (
@@ -415,7 +417,9 @@ def test_decision_group_refused_menace_and_decision_group_incomplete_leave_game_
         }
     )
     assert menace_game.env is not None
-    frame = ExperienceFrame.model_validate(menace_game._wire_message()["frame"])
+    frame = ExperienceFrame.model_validate(
+        menace_game._wire_message()["recovery"]["frame"]
+    )
     while keep := next((o for o in frame.offers if o.label == "Keep hand"), None):
         frame = _step_command(menace_game, frame, keep.id)
     menace_game.env.scenario_force_battlefield(1, "Boggart Brute", ready=True)
@@ -423,7 +427,9 @@ def test_decision_group_refused_menace_and_decision_group_incomplete_leave_game_
         menace_game.env.scenario_force_battlefield(0, "Llanowar Elves", ready=True)
     menace_game.obs = menace_game.env.scenario_refresh()
     menace_game.published_prompt = None
-    frame = ExperienceFrame.model_validate(menace_game._wire_message()["frame"])
+    frame = ExperienceFrame.model_validate(
+        menace_game._wire_message()["recovery"]["frame"]
+    )
     while frame.action_space != "DECLARE_BLOCKER":
         offer = next(
             (o for o in frame.offers if o.verb == "pass_priority"),
@@ -439,7 +445,7 @@ def test_decision_group_refused_menace_and_decision_group_incomplete_leave_game_
     brute = first_elf["can_block"][0]
 
     before_digest = menace_game.env.state_digest()
-    before_decisions = len(menace_game.canonical_decisions)
+    before_decisions = len(choices(menace_game))
     before_revision = menace_game.revision
 
     # Lone blocker on Boggart Brute (menace) -> decision_group_refused, no recovery, no mutation.
@@ -463,7 +469,7 @@ def test_decision_group_refused_menace_and_decision_group_incomplete_leave_game_
     assert "block" in reason and "Boggart Brute" in reason, reason
     assert refused["rejection"]["message"] == refused["rejection"]["refused"]["reason"]
     assert menace_game.env.state_digest() == before_digest
-    assert len(menace_game.canonical_decisions) == before_decisions
+    assert len(choices(menace_game)) == before_decisions
     assert menace_game.revision == before_revision
 
     # Reserved command_id and stale frame_hash checks.
@@ -499,7 +505,9 @@ def test_decision_group_refused_menace_and_decision_group_incomplete_leave_game_
     surveil_game = server.GameSession(tmp_path / "surveil")
     surveil_game.new_game(SURVEIL_CONFIG)
     assert surveil_game.env is not None
-    s_frame = ExperienceFrame.model_validate(surveil_game._wire_message()["frame"])
+    s_frame = ExperienceFrame.model_validate(
+        surveil_game._wire_message()["recovery"]["frame"]
+    )
     for step in range(80):
         active = surveil_game.live_decision_group()
         if active is not None and active["kind"] == "surveil":
@@ -544,7 +552,7 @@ def test_decision_group_refused_menace_and_decision_group_incomplete_leave_game_
     assert len(order_group["items"]) == 2
 
     order_digest = surveil_game.env.state_digest()
-    order_decisions = len(surveil_game.canonical_decisions)
+    order_decisions = len(choices(surveil_game))
     incomplete = surveil_game.hero_decision_group(
         {
             "command_id": "grp-order-incomplete",
@@ -563,7 +571,7 @@ def test_decision_group_refused_menace_and_decision_group_incomplete_leave_game_
     assert incomplete["rejection"]["code"] == "decision_group_incomplete"
     assert order_group["items"][1]["label"] in incomplete["rejection"]["message"]
     assert surveil_game.env.state_digest() == order_digest
-    assert len(surveil_game.canonical_decisions) == order_decisions
+    assert len(choices(surveil_game)) == order_decisions
 
 
 def test_decision_group_command_duplicate_id_is_idempotent(
@@ -601,7 +609,7 @@ def test_decision_group_command_duplicate_id_is_idempotent(
             accepted = settled_message(pilot_socket)
             assert accepted["status"] == "accepted"
             receipt = accepted["update"]["receipt"]
-            decisions_after = len(game.canonical_decisions)
+            decisions_after = len(choices(game))
             digest_after = game.env.state_digest()
 
             # Resending the same command_id returns duplicate and writes 0 rows.
@@ -611,7 +619,7 @@ def test_decision_group_command_duplicate_id_is_idempotent(
             assert dup["status"] == "duplicate"
             assert dup["receipt"] == receipt
             assert "recovery" in dup
-            assert len(game.canonical_decisions) == decisions_after
+            assert len(choices(game)) == decisions_after
             assert game.env.state_digest() == digest_after
 
 
@@ -692,7 +700,7 @@ def _advance_session_to_curator_partition(
     game: server.GameSession,
 ) -> ExperienceFrame:
     assert game.env is not None
-    frame = ExperienceFrame.model_validate(game._wire_message()["frame"])
+    frame = ExperienceFrame.model_validate(game._wire_message()["recovery"]["frame"])
     while keep := next((o for o in frame.offers if o.label == "Keep hand"), None):
         frame = _step_command(game, frame, keep.id)
     for _ in range(6):
@@ -701,7 +709,7 @@ def _advance_session_to_curator_partition(
     game.env.scenario_force_card_in_hand(0, "Curator of Destinies")
     game.obs = game.env.scenario_refresh()
     game.published_prompt = None
-    frame = ExperienceFrame.model_validate(game._wire_message()["frame"])
+    frame = ExperienceFrame.model_validate(game._wire_message()["recovery"]["frame"])
     for step in range(40):
         live = game.live_decision_group()
         if live is not None and live["kind"] == "partition_piles":
@@ -742,7 +750,7 @@ def test_partition_piles_decision_group_command_parity_watcher_privacy_and_choos
 
     # Session A: submit 5 individual commands [up, down, up, down, down].
     frame_a = single_frame
-    before_count = len(single.canonical_decisions)
+    before_count = len(choices(single))
     for idx, offer_id in enumerate((0, 1, 0, 1, 1)):
         frame_a = _step_command(single, frame_a, offer_id, command_id=f"part-{idx}")
 
@@ -762,9 +770,9 @@ def test_partition_piles_decision_group_command_parity_watcher_privacy_and_choos
     assert outcome["status"] == "accepted", outcome
     assert single.env is not None and grouped.env is not None
     assert single.env.state_digest() == grouped.env.state_digest()
-    assert len(single.canonical_decisions) == len(grouped.canonical_decisions)
-    grouped_rows = grouped.canonical_decisions[before_count : before_count + 5]
-    assert [row.command_id for row in grouped_rows] == [
+    assert len(choices(single)) == len(choices(grouped))
+    grouped_rows = choices(grouped)[before_count : before_count + 5]
+    assert [row.decision["command"]["command_id"] for row in grouped_rows] == [
         f"authority.decision_group.grp-partition-1.{idx}" for idx in range(5)
     ]
 

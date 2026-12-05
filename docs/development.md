@@ -325,11 +325,7 @@ Inspect collector fixtures before selecting laptop-safe model tests:
 `open_collector` defaults to `batch_closure="complete-games"`, so even
 `collect(collector, model, 1)` can play a complete game.
 
-**Tracking and offline reports.** Checkpoint imports or managed evaluation
-adapters:
-`uv run pytest tests/eval/test_local_evaluation.py::test_cli_completes_without_training_cloud_or_callback -q`
-(a fresh process rejecting managed evaluation imports; adapter-only tests cannot
-establish that boundary). Tracking or report discovery:
+**Tracking and offline reports.** Tracking or report discovery:
 `uv run pytest tests/training/test_time_cohort.py tests/training/test_recipe_etude.py -q`;
 the recipe proof checks local tracking, stop/resume, immutable checkpoints and
 belief output provenance.
@@ -361,9 +357,7 @@ These cover checkpoint admission consumers outside Academy's test directory and
 browser fixture imports, which Svelte checks and Vitest do not collect. Run the
 affected browser specs against the built frontend after collection succeeds.
 Package initializer changes also require
-`uv run --extra dev --extra artifacts --extra evaluation pytest tests/test_package_boundaries.py tests/eval/test_inference_receipts.py -q`;
-offline receipt reports must work without probing the native engine, even to
-diagnose an installation problem.
+`uv run --extra dev --extra artifacts --extra evaluation pytest tests/test_package_boundaries.py -q`.
 Training CLI changes need the installed-wheel smoke from
 [Build and verify](#build-and-verify); a source-tree smoke cannot verify the
 installed entry point.
@@ -427,8 +421,37 @@ built SPA/ASGI instance
 including empty results, visible request errors and retry, replay and resume.
 Replay-projection changes add the relevant history and replay cases; match
 terminal traces by the live game's id (replays omit the deal seed). Treat failures in frozen
-advice evidence as gate blockers; never regenerate fixtures or relax historical
+conformance receipts as gate blockers; never regenerate frozen receipts or relax historical
 checkpoint validation to pass.
+
+**Academy drift gates.** `tests/academy/test_academy_drift_gates.py` runs in
+Protocol v1 Conformance, Academy UI and Academy Integration to keep the server,
+browser and `protocol/` surfaces aligned without a manual list of retired paths:
+
+```bash
+uv run --no-sync python -m pytest tests/academy/test_academy_drift_gates.py -v
+```
+
+```text
+tests/academy/test_academy_drift_gates.py::test_http_routes_match_ui_callers PASSED
+tests/academy/test_academy_drift_gates.py::test_ws_play_request_types_have_ui_senders PASSED
+tests/academy/test_academy_drift_gates.py::test_protocol_schemas_and_fixtures_are_consumed PASSED
+```
+
+The gate matches route paths in `managym/academy/server.py` with `/api/` and
+`/ws/` paths in non-test `academy/ui/src/` in both directions. Every
+`/ws/play` discriminator in the `PlayRequest` union must have a sender in
+`academy/ui/src/`, and each sender must have a server request type. Every
+`protocol/*.schema.json` must have a production consumer, and every
+`protocol/fixtures/*.json` must have Rust, Python, and TypeScript conformance
+consumers. Compatibility removal deadlines
+(`# compatibility: remove in X.Y.Z (...)`) stay enforced by
+`tests/infra/test_release.py::test_compatibility_removal_deadlines`, and
+`tests/infra/test_module_hygiene.py` requires such a marker above every
+`DeprecationWarning`, `@deprecated` and `sys.modules` alias. The same test
+fails when only tests reach a module under `manabot/` or `managym/academy/`:
+delete it, move it to `tests/fixtures/`, or give a reason in its `TEST_ONLY`
+table.
 
 **Website** (`website/**`): from `website/`, run
 `uv run --extra test pytest tests/ -q`. Keep coverage for
@@ -494,10 +517,10 @@ PR revision cancels its obsolete run; main and manual runs do not cancel.
 | Rust Tests | Debug nextest in `managym/`, including `semantic_conformance_tests`. The ordinary suite and feature-gated targets bypass the `ci` profile's default filter and keep its timeouts. |
 | Python Unit Tests | `tests/infra/`, clean-machine verifier, website |
 | Integration | `manabot-integration.yml` (one runner per matrix group; Perf report proof and training smoke in `evaluation`) |
-| Academy Integration | `academy-integration.yml` (two matrix groups: world bindings, Elemental admission, replay/study contracts, play, recovery, game records and card art) |
-| Protocol v1 Conformance | Rust, Python and TypeScript experience protocol; launcher contracts |
-| Semantic Kernel Conformance | bounded valid-action fuzzing only, over `semantic-kernel-w17-v6` |
-| Academy UI | `npm test`, `npm run check`, `npm run test:e2e:release` |
+| Academy Integration | `academy-integration.yml` (two matrix groups: world bindings, Elemental admission, replay contracts, drift gates, play, recovery, game records and card art) |
+| Protocol v1 Conformance | Rust, Python and TypeScript experience protocol; Academy drift gates; launcher contracts |
+| Semantic Kernel Conformance | bounded valid-action fuzzing over `semantic-kernel-w17-v6`, plus ability coverage fuzzing over Journey into Nyx (`jou`, including reprints) and a deterministic regression canary (`--cards`) that replays the cards the full sweep flagged. The log prints each resolution rate, and both coverage gates fail on execution failures or step timeouts. |
+| Academy UI | `npm test`, `npm run check`, `npm run test:e2e:release`, Academy drift gates |
 | Clean-machine Play | `./scripts/verify-clean-machine` |
 | Engine Budget | `engine-budget.yml` (release `bench_search` and `bench_steps`, candidate against the reference commit of `managym/perf/baseline.json` on one runner) |
 
@@ -509,9 +532,15 @@ including when a test fails.
 Semantic-kernel conformance is recorded as manifest seeds plus a per-case
 `trace_sha256` in `evidence.json` ([conformance](../conformance/README.md)). A
 drifted case is written to `target/semantic-conformance/<corpus>/`, which Rust
-Tests uploads on failure; fuzz failures keep exact seeds under
-`target/semantic-conformance/failures/`. Rust Tests runs whenever the fuzzing
-job does.
+Tests uploads on failure; fuzz failures keep exact receipts under
+`target/semantic-conformance/failures/`, and
+[ability coverage fuzzing](../managym/README.md#ability-coverage-fuzzing) writes
+its `jou` report to `target/semantic-conformance/ability-coverage.json` (failure
+receipts under `target/semantic-conformance/coverage-failures/`) and its
+regression canary report to `target/semantic-conformance/ability-coverage-canary.json`
+(receipts under `target/semantic-conformance/canary-failures/`). The conformance
+job uploads all of them as `semantic-conformance-ability-coverage`, including the
+reports on a successful run. Rust Tests runs whenever the conformance job does.
 
 **Job time.** Pull-request jobs have an 8-minute budget on the ordinary
 Ubuntu runner, measured from job start to job end, so installation and
@@ -596,11 +625,14 @@ job that `.github/ci/select-tests.sh` selects when that file changes; update bot
 when adding a package or consumer.
 
 **Other workflows.** `macos-nightly.yml` reruns both integration suites on
-`macos-latest` nightly. `baseline.yml` trains the CPU test variant nightly on
-seeds 197, 281 and 419 and combines them with `manabot.verify.learning_regression`.
-`card-evaluation.yml` (manual) verifies 1024 native games with
-`manabot.eval.cards verify` (see [evaluation](evaluation.md)).
-`release.yml` is described next.
+`macos-latest` nightly. `ability-coverage-nightly.yml` runs the full-catalog
+debug `semantic_conformance coverage --sets all` sweep nightly (and on manual
+dispatch) on `ubuntu-latest`, uploading its JSON report and any failure
+receipts as `ability-coverage-nightly`. `baseline.yml` trains the CPU test
+variant nightly on seeds 197, 281 and 419 and combines them with
+`manabot.verify.learning_regression`. `card-evaluation.yml` (manual) verifies
+1024 native games with `manabot.eval.cards verify` (see
+[evaluation](evaluation.md)). `release.yml` is described next.
 
 ## Pinned pilots
 

@@ -1,159 +1,138 @@
-<h1>MTG-754 ship review: XMage, Forge and Phase rules scenario ledger</h1>
+<h1>MTG-732 ship review: Plan TLA checkpoint comparisons once for scheduling and reporting</h1>
 
-<p><strong>Status.</strong> Built and published in PR #771 against <code>7bd946a171</code>. Headless ship-review replaced one stale <code>needs</code> slug in <code>719712559e</code> (<code>attack-costs</code> &rarr; <code>player-must-attack</code> on Forge's two <code>PlayerMustAttackTest</code> rows and the README example, because <code>StaticAbility::AttackTax</code> landed in <code>467329fd19</code> after pass 1), confirmed zero engine/state/card changes (so <strong>Engine Budget</strong> is unaffected), kept all settled defaults, filed zero new Tasks (all left-outside items are either drops or already tracked by <code>MTG-227</code> and <code>MTG-228</code>), and advanced to delivery. Questions 1&ndash;2 remain open for your confirmation or reversal.</p>
+<p><strong>Status (headless ship-review).</strong> Implemented in <code>96cc0c2463</code>, concept-reviewed at <code>2a5bb0d6a7</code> (all five review targets met, verdict <strong>advance</strong>), compressed in <code>4f53b93e53</code>, QA-verified against a real smoked trial copy and merge-base <code>89052b7c38</code> in <code>aa3d4871db</code>, and open in <a href="https://github.com/loopflowstudio/manabot/pull/789">PR #789</a>. Excluding <code>.lf/</code>, the diff touches three files: <code>manabot/eval/tla_control.py</code> (+209/&minus;245, 743 &rarr; 707 lines, net &minus;36) and two test modules (<code>tests/eval/test_tla_control.py</code> +13/&minus;4, <code>tests/eval/test_tla_endpoints.py</code> +124). <code>managym/</code> is untouched, so CI skipped <code>Engine Budget</code>; integration and packaging jobs on PR #789 remain in progress and are deferred to CI. No polish edits or follow-up Tasks are needed.</p>
 
-<h2>1. What was built</h2>
+<h2>What changes for the person</h2>
 
-<p>You can now track rules scenarios mined from three pinned external engines &mdash; <a href="https://github.com/magefree/mage/tree/2fa03deedc0950efa2a41563ea01c86823962524">XMage</a> (<code data-no-check>2fa03deedc09</code>), <a href="https://github.com/Card-Forge/forge/tree/068513f95dba4820cd02d9c7c96581559f364fda">Forge</a> (<code data-no-check>068513f95dba</code>), and <a href="https://github.com/phase-rs/phase/tree/9afbeabdbb819761a01ea3b4b3267247befe4f8d">Phase</a> (<code data-no-check>9afbeabdbb81</code>) &mdash; beside the Comprehensive Rules examples ledger, check every witness offline with one shared guard, and query waiting scenarios across both ledgers when authoring a new mechanic.</p>
+<p>Standing TLA trial authors and report readers now trace every scheduled tournament and every cited endpoint score to the same pure selection function, <code>plan_comparisons</code>. The mode-specific roster (<code>candidate_roster</code>), duplicate endpoint picker (<code>seed_endpoint</code>), and Etude schedule reverse join (<code>assemble().resolve()</code>) are gone.</p>
 
-<p><strong>How to try it:</strong> <code>CARGO_BUILD_JOBS=2 cargo nextest run --manifest-path managym/Cargo.toml --test rules_tests -E 'test(external_scenarios)' --test-threads 2</code></p>
+<ul>
+  <li><strong>Three boundaries stay distinct in one plan.</strong> On a longer candidate horizon, the final candidate save (<code>heuristic</code> top-up and <code>anchors</code>), last shared control grid update (<code>equal-updates</code>), and comparable active-time boundary (<code>equal-time</code>) are selected once and projected without drifting apart.</li>
+  <li><strong>Zero changes to the trial workflow or stored evidence.</strong> <code>experiments/tla_trial_template.py</code>, <code>docs/experiments.md</code>, <code>control_report</code>, <code>read_endpoint_deals(..., run=...)</code>, tournament names, match keys, and public API surfaces are unchanged. In QA against an isolated smoke store, <code>control_evaluations</code> and <code>endpoint_results</code> matched merge-base <code>89052b7c38</code> byte-for-byte apart from the heuristic <code>Code</code> object's recorded git commit.</li>
+</ul>
 
-<p>The ledger (<a href="managym/tests/fixtures/external_scenarios.jsonl">external_scenarios.jsonl</a>) maps <strong>83 tested scenarios to 71 witnesses</strong> (43 new rules tests filed by CR section plus 28 reused rules/card tests) and records <strong>9 waiting scenarios</strong> (<code>needs</code>). XMage contributes 43 tested / 1 needs, Forge 19 / 5, and Phase 21 / 3. None of the 83 runnable scenarios diverged from the <a href="https://media.wizards.com/2026/downloads/MagicCompRules%2020261106.txt">2026-11-06 Comprehensive Rules</a>, so the branch adds zero engine workarounds and zero <code>MTG-</code> ignores.</p>
+<p>Inspect the planned boundaries directly on the synthetic three-boundary fixture (pure Python, no disk or network I/O):</p>
+
+<pre><code>uv run --no-sync python -m pytest tests/eval/test_tla_endpoints.py -k "comparison_plan or distinguishes"</code></pre>
+
+<p>Real output of <code>plan_comparisons</code> on that fixture (candidate running to <code>u800</code> at 116.7 s/update against <code>tla-v2</code> <code>MEDIUM</code> controls ending at <code>u400</code>):</p>
+
+<pre><code>comparisons: 17 games/slot: 1
+heuristic     u800 vs heuristic (range(0, 160))
+anchors       u800 vs tla_trophies_colab_500k_v2/w160l8@40902-u2000 (range(160, 192))
+equal-time    seed=40901 control=screen-ep2@40901 -&gt; u300 vs tla_aligned_bf16/screen-ep2@40901-u400 (range(0, 160))
+equal-time    seed=40901 control=screen-ep2@40902 -&gt; u300 vs tla_aligned_bf16/screen-ep2@40902-u400 (range(0, 160))
+equal-updates seed=40901 control=screen-ep2@40901 -&gt; u400 vs tla_aligned_bf16/screen-ep2@40901-u400 (range(0, 160))
+equal-updates seed=40901 control=screen-ep2@40902 -&gt; u400 vs tla_aligned_bf16/screen-ep2@40902-u400 (range(0, 160))</code></pre>
+
+<h2>How it works</h2>
+
+<lf-component name="before-after">
+<slot name="before">
+<p>Before this branch, scheduling and endpoint reading ran two separate selection paths and bridged them by rebuilding Etude jobs and joining back on checkpoint keys.</p>
+<pre><code>candidate_roster(..., endpoint=...)      # mode-specific roster
+comparison_jobs(roster, ...)             # picks endpoints while building jobs
+seed_endpoint(...)                       # picks endpoints again for readout
+assemble([job.recorded()]).resolve(...)  # reverse join by (learner, pin) key</code></pre>
+</slot>
+<slot name="after">
+<p>Now one pure planner produces both the playable pairs and the per-(seed, control) endpoint rows; each consumer projects only what it owns.</p>
+<pre><code>plan = plan_comparisons(state, training=..., preset=..., version=...)
+control_evaluations(...)  # plan.comparisons -&gt; Etude EvalJobs (splits base/top-up)
+endpoint_results(...)     # plan.endpoints -&gt; planned_matches -&gt; read_endpoint_deals</code></pre>
+</slot>
+</lf-component>
+
+<h3>Core types future work builds on</h3>
 
 <table>
   <thead>
-    <tr><th>Mechanic family (catalog-frequency order)</th><th>Tested</th><th>Rows by rule section</th></tr>
+    <tr><th>Type / Function</th><th>Role</th><th>Ordering &amp; key invariants</th></tr>
   </thead>
   <tbody>
-    <tr><td>Combat and keywords</td><td>18</td><td>119 (1), 508 (5), 509 (1), 510 (2), 702 (9)</td></tr>
-    <tr><td>Triggers, last known information (LKI), state-based actions (SBA) and priority</td><td>18</td><td>117 (1), 400 (2), 603 (9), 608 (2), 704 (1), 725 (3)</td></tr>
-    <tr><td>Continuous effects, copying and attachments</td><td>16</td><td>303 (5), 611 (2), 613 (3), 702 (1), 704 (1), 707 (4)</td></tr>
-    <tr><td>Casting, costs and targeting</td><td>16</td><td>106 (1), 601 (6), 608 (1), 702 (4), 716 (4)</td></tr>
-    <tr><td>Replacements and simultaneous entry</td><td>15</td><td>122 (1), 614 (13), 615 (1)</td></tr>
+    <tr>
+      <td><code>Comparison[Player]</code></td>
+      <td>One playable <code>(family, candidate, opponent, deals)</code> pair.</td>
+      <td>No nullable fields and no <code>endpoint</code> flag. <code>opponent</code> is <code>"heuristic"</code> or a frozen <code>CheckpointPlayer</code>. Ordered by family (<code>heuristic</code>, <code>equal-time</code>, <code>equal-updates</code>, <code>anchors</code>) and <code>state.lines</code> so <code>equal-time</code> keeps Etude's first claim on shared matches.</td>
+    </tr>
+    <tr>
+      <td><code>Endpoint</code></td>
+      <td>One declared <code>(family, seed, control)</code> row for reporting.</td>
+      <td>Ordered by <code>training.seeds</code> &times; <code>controls</code>. Points to the exact <code>Comparison[CheckpointPlayer]</code> object in <code>plan.comparisons</code>, or sets <code>missing</code> (and <code>competing_lines</code> on ambiguity).</td>
+    </tr>
+    <tr>
+      <td><code>ComparisonPlan</code></td>
+      <td>Pure output of <code>plan_comparisons</code>: <code>games</code>, <code>comparisons</code>, <code>endpoints</code>.</td>
+      <td>Zero I/O (no <code>corpus_input</code>, <code>trophy_environment</code>, <code>trophy_heuristic</code>, or <code>statsdb</code>). Enforces single <code>(job, role)</code> scope across all entry points.</td>
+    </tr>
+    <tr>
+      <td><code>planned_matches</code></td>
+      <td>Projects a <code>Comparison[CheckpointPlayer]</code> to Etude <code>Match</code> keys.</td>
+      <td>Produces field-for-field identical <code>Match</code> objects and keys to <code>assemble([job.recorded()]).resolve(...)</code> in natural deal order <code>comparison.deals</code>.</td>
+    </tr>
   </tbody>
 </table>
 
-<p>Real output from the README queries (documented in <a href="managym/README.md">managym/README.md</a> under <em>External-engine rules scenarios ledger</em>):</p>
+<h3>Types and pure planner</h3>
 
-<pre><code>$ jq -r 'select(.needs|index("multi-blocking")?)|.rule' \
-    managym/tests/fixtures/{cr_examples,external_scenarios}.jsonl
-702.19b
-509.3a
-509.3b
-
-$ jq -r 'select(.status == "needs") | [.rule, .engine, (.needs|join(","))] | @tsv' \
-    managym/tests/fixtures/external_scenarios.jsonl
-502.4	forge	cast-during-library-search,panglacial-wurm
-502.4	forge	cast-during-library-search,panglacial-wurm
-508.1d	forge	player-must-attack
-508.1d	forge	player-must-attack
-509.3a	phase	multi-blocking
-509.3b	phase	multi-blocking
-509.3c	xmage	effects-that-make-attackers-blocked
-614.1a	phase	optional-draw-replacement
-614.17d	forge	counter-placement-prohibitions</code></pre>
-
-<p>QA audited all 92 upstream citations against the 48 distinct pinned files via <code>gh api</code> (<code>rows=92 missing=0 files=48</code>), exercised 13 failure modes on the offline guard (bad test path, swapped rows, duplicate source, invalid slug, unknown field, <code>out-of-scope</code>, trailing blank line, zero-padded rule, missing engine, bare/malformed <code>#[ignore]</code>, missing <code>#[test]</code>), and recorded the procedure in <a href=".lf/qa/engine.md">.lf/qa/engine.md</a>.</p>
-
-<h2>2. How it works</h2>
-
-<p><strong>External ledger guard.</strong> <a href="managym/tests/rules/external_scenarios_ledger.rs">external_scenarios_ledger.rs</a> validates each JSONL row's repository-relative path, source test name, <code>(engine, source_file, source_test)</code> uniqueness, numeric rule sort order, one-line summary, status (rejecting <code>out-of-scope</code>), and representation from all three engines:</p>
-
-<lf-diff path="managym/tests/rules/external_scenarios_ledger.rs" lines="17-91">
-  <lf-note line="56">Uniqueness and ordering both key on <code>(engine, source_file, source_test)</code> after numeric <code>rule_number</code>, so two engines testing the same CR subrule stay distinct and deterministic.</lf-note>
-  <lf-note line="78">External rows allow only <code>tested</code> or <code>needs</code>; omitted upstream tests are simply not chosen.</lf-note>
-  <lf-note line="85">Checks per-engine representation rather than a hardcoded row count so future scenarios can be added without bumping a constant.</lf-note>
+<lf-diff path="manabot/eval/tla_control.py" lines="168-194">
+  <lf-note line="172"><code>Comparison</code> is generic over <code>Opponent = Literal["heuristic"] | CheckpointPlayer</code>, so <code>Endpoint.comparison</code> narrows directly to <code>Comparison[CheckpointPlayer]</code> without runtime casts.</lf-note>
 </lf-diff>
 
-<p><strong>Shared offline AST guard.</strong> <a href="managym/tests/rules/ledger_guard.rs">ledger_guard.rs</a> extracts the ~120 lines of <code>syn</code>-based witness validation formerly private to <code>cr_examples_ledger.rs</code> so both ledgers share one rule parser, one <code>Status</code> enum, one module discovery pass over <code>tests/rules/mod.rs</code> and <code>cards/tests/*.rs</code>, and one <code>#[ignore = "MTG-&lt;n&gt;: &lt;reason&gt;"]</code> rule:</p>
-
-<lf-diff path="managym/tests/rules/ledger_guard.rs" lines="12-32"></lf-diff>
-
-<lf-diff path="managym/tests/rules/ledger_guard.rs" lines="115-171">
-  <lf-note line="132">A witness may be ignored only with <code>#[ignore = "MTG-&lt;number&gt;: &lt;reason&gt;"]</code>, keeping filed bugs on the test itself rather than duplicating bug state in JSONL.</lf-note>
+<lf-diff path="manabot/eval/tla_control.py" lines="270-364">
+  <lf-note line="286">Off-grid final saves keep only <code>range(DEALS, ENDPOINT_DEALS)</code> so synthetic off-grid presets preserve their previous Etude schedule; all presets in use end on their grid.</lf-note>
+  <lf-note line="298"><code>equal-time</code> is appended before <code>equal-updates</code> so Etude assigns any shared pending match to <code>equal-time</code> first.</lf-note>
+  <lf-note line="319"><code>dict(held).items()</code> keeps each seed's last save at the shared update (covering same-target continuations) while progress points retain every save.</lf-note>
+  <lf-note line="346">Missing reasons are assigned once per declared seed in priority order: ambiguity, absent line, no checkpoints, then family-specific gap.</lf-note>
 </lf-diff>
 
-<p>With the shared helper extracted, <a href="managym/tests/rules/cr_examples_ledger.rs">cr_examples_ledger.rs</a> drops to 51 lines covering only the 278-row CR edition check and per-rule ordinals:</p>
+<h3>Job and readout projections</h3>
 
-<lf-diff path="managym/tests/rules/cr_examples_ledger.rs" lines="39-51"></lf-diff>
-
-<p><strong>Priority setups under native trivial-decision skipping.</strong> <code>skip_trivial</code> (the engine's native skipping of single-legal-action decisions) stays on in the new rules witnesses. Two shared helpers in <a href="managym/tests/support/game.rs">support/game.rs</a> keep combat and response priority windows open by placing an untapped Mountain with mana floats enabled (also documented in <a href="managym/AGENTS.md">managym/AGENTS.md</a>), and <a href="managym/tests/support/play.rs">support/play.rs</a> adds <code>flicker_permanent</code> for exile-and-return LKI scenarios:</p>
-
-<lf-diff path="managym/tests/support/game.rs" lines="268-284"></lf-diff>
-
-<p><strong>Rule-filed witnesses shared across engines.</strong> One witness can satisfy rows from multiple suites. For example, <a href="managym/tests/rules/cr_303_enchantments.rs">cr_303_enchantments.rs</a> covers both Phase's CR 303.4f sole-host entry and XMage's CR 303.4g no-legal-host graveyard retention in one test, and <a href="managym/tests/fixtures/external_scenarios.jsonl">external_scenarios.jsonl</a> lines 19&ndash;23 show the updated <code>player-must-attack</code> and shared <code>multi-blocking</code> waiting rows beside a <code>tested</code> row:</p>
-
-<lf-diff path="managym/tests/rules/cr_303_enchantments.rs" lines="17-51"></lf-diff>
-
-<lf-diff path="managym/tests/fixtures/external_scenarios.jsonl" lines="19-23">
-  <lf-note line="19">Updated in <code>719712559e</code> from stale <code>attack-costs</code>: HOB 3 (<code>467329fd19</code>) added <code>StaticAbility::AttackTax</code>, leaving only player-level must-attack requirements (<em>Trove of Temptation</em>) unmodeled.</lf-note>
+<lf-diff path="manabot/eval/tla_control.py" lines="433-451">
+  <lf-note line="437"><code>trophy_heuristic</code> hashes tracked files via Etude source versioning, so it is materialized only here when building jobs.</lf-note>
+  <lf-note line="439">Only the Etude job projection cuts <code>heuristic</code> and <code>equal-time</code> at <code>DEALS</code> (32) into base + <code>-endpoint</code> top-up tournaments, keeping running tournaments stable when a run finishes.</lf-note>
 </lf-diff>
 
-<h2>3. Key data structures and APIs</h2>
+<lf-diff path="manabot/eval/tla_control.py" lines="546-598">
+  <lf-note line="546"><code>planned_matches</code> builds the exact <code>Match</code> objects Etude resolves from <code>Seating</code>, eliminating <code>assemble()</code> and the checkpoint-key reverse join.</lf-note>
+  <lf-note line="593">One <code>read_endpoint_deals</code> query fetches all scheduled endpoint deals; <code>islice(deals, len(pair.deals))</code> slices them back onto each row in natural deal order.</lf-note>
+</lf-diff>
+
+<h2>Trade-offs &amp; security</h2>
 
 <ul>
-  <li><strong><code>managym/tests/fixtures/external_scenarios.jsonl</code></strong> &mdash; one JSON object per line, sorted by <code>(rule_number(rule), engine, source_file, source_test)</code>:
-    <ul>
-      <li><code>engine</code>: <code>"forge" | "phase" | "xmage"</code> (lowercase)</li>
-      <li><code>source_file</code>: repository-relative path at the pinned commit (no leading slash, backslashes, or <code>..</code>)</li>
-      <li><code>source_test</code>: verbatim upstream test method/function name (non-empty, no whitespace)</li>
-      <li><code>rule</code>: canonical CR subrule (<code>section &gt;= 100</code>, <code>number &gt; 0</code>, optional single lowercase letter, no leading zeros)</li>
-      <li><code>summary</code>: one-line behavior paraphrase (describes the rule, never the external card name)</li>
-      <li><code>status</code>: tagged union &mdash; <code>{"status":"tested","test":"rules::&lt;mod&gt;::&lt;fn&gt;" | "cards::&lt;set&gt;::&lt;fn&gt;"}</code> or <code>{"status":"needs","needs":["&lt;kebab-slug&gt;", ...]}</code></li>
-    </ul>
-  </li>
-  <li><strong><code>managym/tests/rules/ledger_guard.rs</code></strong> (test-crate internal API): <code>Status::{Tested, Needs, OutOfScope}</code>, <code>rule_number(&amp;str) -&gt; Option&lt;(u16, u16, Option&lt;u8&gt;)&gt;</code>, <code>registered_modules() -&gt; HashMap&lt;String, TestModule&gt;</code>, <code>valid_summary(&amp;str) -&gt; bool</code>, and <code>Status::validate(&amp;self, &amp;HashMap&lt;String, TestModule&gt;) -&gt; Result&lt;(), String&gt;</code>.</li>
-  <li><strong><code>managym/tests/support/</code></strong> (test-support helpers): <code>game::combat_priority_setup</code>, <code>game::response_priority_setup</code>, and <code>play::flicker_permanent</code>.</li>
-  <li><strong>Unchanged surfaces:</strong> zero changes to <code>managym/src/</code>, <code>managym/state/</code>, <code>managym/cards/</code>, observation schemas, protocol files, <code>manabot/</code>, or Academy.</li>
+  <li><strong>Intentional behavior change: <code>EndpointResult.deals</code> order.</strong> Deals are now returned in natural deal order (<code>deal-1, deal-2, &hellip;, deal-160</code>) rather than <code>assemble()</code>'s lexicographic seating-name order (<code>deal-1, deal-10, deal-100, &hellip;</code>). Position <code>0</code> is unchanged (deal 1); position <code>1</code> is now deal 2 instead of deal 10. No experiment or doc indexes deal positions, and the one test checking <code>deals[1].run is None</code> passes unedited.</li>
+  <li><strong>Pure planner vs embedding provenance.</strong> Keeping <code>plan_comparisons</code> free of filesystem, git, and DuckDB I/O avoids ~60 ms of source-file hashing when no jobs are scheduled and lets planning tests run completely offline. The trade-off is representing the heuristic symbolically as <code>"heuristic"</code> until <code>control_evaluations</code> materializes <code>trophy_heuristic(HEURISTIC_VERSION)</code>.</li>
+  <li><strong>Whole deal ranges vs tournament slices.</strong> Storing <code>range(ENDPOINT_DEALS)</code> on terminal comparisons lets <code>endpoint_results</code> read the whole set directly while <code>control_evaluations</code> cuts at <code>DEALS</code> to preserve running tournament identity. Storing slices instead would have forced the readout to merge base and top-up pairs back together.</li>
+  <li><strong>Latest-only <code>endpoint_results</code> (no <code>run</code> parameter).</strong> Concept review reversed the kickoff plan's optional <code>run</code> argument because one endpoint's deals legitimately span multiple runs (base tournament, <code>-endpoint</code> top-up, a shared <code>equal-updates</code> run, or a local recovery replay). Reproducing a single sealed run stays on <code>read_endpoint_deals(..., run=...)</code>, as <code>experiments/tla_scene_throughput.py</code> already uses.</li>
+  <li><strong>Two types in two orders.</strong> Splitting playable <code>Comparison</code> (in <code>state.lines</code> order, which Etude <code>EvalJob</code> equality checks) from declared <code>Endpoint</code> (in <code>training.seeds</code> order) avoids nullable fields and a three-meaning <code>endpoint</code> flag on one combined record.</li>
+  <li><strong>Security.</strong> <code>manabot/eval/tla_control.py</code> is an internal offline/launcher planner with no new external input surfaces, credential handling, network calls, or shell invocations. The DuckDB query in <code>read_endpoint_deals</code> stays parameterized and untouched. <code>lf security-review</code> is not needed.</li>
 </ul>
 
-<h2>4. Trade-offs and invariants going forward</h2>
+<h2>Outside findings</h2>
 
-<ul>
-  <li><strong>Engine performance impact (<code>Engine Budget</code>):</strong> This branch modifies only <code>managym/tests/</code>, <code>managym/README.md</code>, <code>managym/AGENTS.md</code>, and <code>.lf/</code> scratch/QA notes. Zero files under <code>managym/src/</code>, <code>managym/state/</code>, or <code>managym/cards/</code> changed, so CI <code>Detect Changes</code> skipped <code>Engine Budget</code>; there is zero hot-path, allocation, or digest impact.</li>
-  <li><strong>Security surface:</strong> No auth, credentials, telemetry, untrusted input, or deployment paths changed. The ledger guard is strictly offline (reads only checked-in test files); upstream provenance verification runs manually via <code>gh api</code>.</li>
-  <li><strong>Settled defaults taken headless (from concept review, reversible before merge):</strong>
-    <ul>
-      <li><em>Statuses <code>tested</code> / <code>needs</code> only; failures live on <code>#[ignore = "MTG-&lt;n&gt;: &lt;reason&gt;"]</code>.</em> Passed over: adding <code>fail</code>, <code>task</code>, and <code>why</code> fields to JSONL rows, which splits bug state across two files and requires editing the ledger on every future bug fix.</li>
-      <li><em>Witnesses filed by rule in <code>cr_NNN_*.rs</code> (or reused from <code>cards::*</code>).</em> Passed over: origin-named <code>external_*.rs</code> modules, which split one rule across two homes and cannot share a witness across engines.</li>
-      <li><em>No <code>mechanic</code> column or 3&times;5 family quota; sorted by rule and summarized by rule section.</em> Keeps one sort order matching <code>cr_examples.jsonl</code> without a closed taxonomy enum.</li>
-      <li><em><code>MTG-&lt;n&gt;</code> bug IDs only.</em> Sync a new Task via <code>lf task sync</code> before committing an ignore; passed over accepting six-hex Loopflow IDs.</li>
-      <li><em>Upstream pins live only as tree links in <code>managym/README.md</code>.</em> No per-row revision column; citations stay valid against the pinned commit.</li>
-      <li><em>Headless ship-review fix (<code>719712559e</code>):</em> replaced <code>attack-costs</code> with <code>player-must-attack</code> on Forge's two <code>PlayerMustAttackTest</code> rows (lines 19&ndash;20) and the README example, because <code>StaticAbility::AttackTax</code> landed in HOB 3 (<code>467329fd19</code>) after pass 1; only the player-level requirement (<em>Trove of Temptation</em>) is still missing.</li>
-    </ul>
-  </li>
-  <li><strong>Invariants that must hold:</strong>
-    <ul>
-      <li><em>One rules authority:</em> the pinned Comprehensive Rules (<code>2026-11-06</code>) and Oracle rulings override an upstream test when they disagree (for example CR 510.1c free combat damage distribution over older blocker-order tests).</li>
-      <li><em>No weakened assertions:</em> fix a localized bug in <code>managym/src/flow/</code> or keep the faithful failing test behind <code>#[ignore = "MTG-&lt;n&gt;: &lt;reason&gt;"]</code>.</li>
-      <li><em>Shared <code>needs</code> vocabulary:</em> reuse slugs across <code>cr_examples.jsonl</code> and <code>external_scenarios.jsonl</code> so one <code>jq</code> query surfaces every unlocked rule.</li>
-      <li><em>Verbatim upstream citations:</em> always copy <code>source_file</code> and <code>source_test</code> from the pinned commit (the offline guard checks format, not remote existence).</li>
-    </ul>
-  </li>
-</ul>
+<p>All four deferred notes from concept review and both pre-existing QA rough edges sit below the bar for code edits or follow-up Tasks and are dropped.</p>
 
-<h2>5. Findings</h2>
-
-<p>Everything left outside PR #771. Headless ship-review fixed the stale <code>attack-costs</code> slug inline in <code>719712559e</code> and left zero new Tasks to file.</p>
-
-<lf-component name="decision" id="f1" title="1. Stale draw-replacement slug on two rows of cr_examples.jsonl" recommendation="Drop">
-  <p>CR examples 118.11 (<code>["draw-replacement", "non-mana-cumulative-upkeep"]</code>) and 616.2 (<code>["draw-replacement", "life-gain-replacement"]</code>) in <code>managym/tests/fixtures/cr_examples.jsonl</code> still list <code>draw-replacement</code> even though mandatory <code>ReplacementEffect::DrawInstead</code> landed before this branch's base. Neither row unlocks because both still wait on their other slug; whoever authors cumulative upkeep or life-gain replacement will land on them via the README query. Not worth a Task for a two-word no-op edit.</p>
+<lf-component name="decision" id="f1" title="1. Off-grid final saves record a tournament slice (range(32, 160))" recommendation="Drop">
+  <p>Every other <code>Comparison</code> holds a pair's whole deal range; an off-grid final save records <code>range(DEALS, ENDPOINT_DEALS)</code> because that is all the prior schedule played. Every preset in use ends on its checkpoint grid, so this branch is reachable only in synthetic fixtures. Switching it to <code>range(ENDPOINT_DEALS)</code> would add 32 base games and alter scheduling parity.</p>
 </lf-component>
 
-<lf-component name="decision" id="f2" title="2. Pre-existing ignored audits in cr_608_resolution.rs (MTG-227 and MTG-228)" recommendation="Drop">
-  <p>Running <code>cargo nextest run --test rules_tests --run-ignored only</code> surfaces two pre-existing audits in <a href="managym/tests/rules/cr_608_resolution.rs">cr_608_resolution.rs</a> (lines 394 and 428) that are not witnesses in either ledger: <code>audit_deathtouch_does_not_reapply_after_surviving_an_sba_check</code> still fails (already tracked by <code>MTG-227</code>), while <code>audit_earthbend_return_does_not_follow_a_second_zone_change</code> now passes (already tracked by <code>MTG-228</code>). Both have open Tasks, so no new Task is needed; <code>MTG-228</code> can verify and un-ignore the earthbend audit when picked up.</p>
+<lf-component name="decision" id="f2" title="2. Endpoint pairs optional comparison and missing fields instead of a union" recommendation="Drop">
+  <p><code>plan_comparisons</code> guarantees exactly one of <code>Endpoint.comparison</code> or <code>Endpoint.missing</code> is set, while the type leaves both optional. <code>EndpointResult</code>, which experiments and <code>docs/experiments.md</code> read directly, uses the same optional-pair shape. Tightening <code>Endpoint</code> into a union belongs only with a wider reshape of <code>EndpointResult</code> (~20 lines plus every caller).</p>
 </lf-component>
 
-<lf-component name="decision" id="f3" title="3. Deferred ledger and guard extras" recommendation="Drop">
-  <p>Deferred during planning and concept review: (a) printing a per-engine pass/fail summary table from the Rust guard (already served by the README <code>jq</code> command), (b) optional per-row <code>rev</code> overrides (unneeded while commits stay pinned in the README), (c) audited-file records with method counts (completeness machinery nobody consumes), and (d) splitting <code>Status</code> to remove <code>OutOfScope</code> from external rows (<code>external_scenarios_ledger.rs:78</code> already panics with a clear message).</p>
+<lf-component name="decision" id="f3" title="3. ComparisonPlan.games is an Etude-only scheduling quota" recommendation="Drop">
+  <p>Only <code>control_evaluations</code> reads <code>ComparisonPlan.games</code>. Keeping it on the plan avoids re-deriving admitted scopes or passing <code>state.lines</code> through the job projection a second time.</p>
 </lf-component>
 
-<lf-component name="decision" id="f4" title="4. QA depth on witness parity and the live MTG- ignore path" recommendation="Drop">
-  <p>QA verified all 92 upstream test names across 48 pinned files and all 20 cited <code>cards::</code> witnesses, and tested the <code>MTG-</code> ignore path via a mutation check, while re-reading 2 of the 83 witnesses line-by-line against upstream (the other 81 rely on passes 1&ndash;5 and concept reviews) and seeing zero live <code>MTG-</code> ignores because zero runnable scenarios diverged. Normal consequence of zero divergences; no follow-up needed.</p>
+<lf-component name="decision" id="f4" title="4. TimeComparison keeps its internal endpoint flag" recommendation="Drop">
+  <p><code>time_comparisons</code> is unchanged by this branch and has direct unit tests; within that helper, <code>endpoint: bool</code> means only the save nearest the active-time overlap, which <code>plan_comparisons</code> converts to a deal range immediately.</p>
 </lf-component>
 
-<h2>6. Questions</h2>
+<lf-component name="decision" id="f5" title="5. Pre-existing QA rough edges (locked SDK schema check and unplayed report notes)" recommendation="Drop">
+  <p>QA noted two pre-existing environment behaviors unchanged by this branch: running the <code>docs/experiments.md</code> snippet against a shared <code>~/.etude</code> written by a newer CLI fails under locked <code>etude-sdk 0.5.1</code> (<code>launcher.sqlite needs etude &gt;= 0.5.3</code>; workaround documented in <code>.lf/qa/experiments.md</code> using an isolated <code>ETUDE_HOME</code>), and an unplayed trial's report renders ~320 "which nothing holds" notes above its curves (already documented in <code>docs/experiments.md</code>).</p>
+</lf-component>
 
-<p>Both choices were settled headless to advance to delivery; reply with e.g. <code>1a</code> or <code>2b</code> if you want to reverse either before merge.</p>
+<h2>Open questions</h2>
 
-<div data-choice="q1" data-label="1. Ledger status model and rule-filed witness layout">
-  <p><strong>1.</strong> Keep <code>tested</code>/<code>needs</code> statuses only (with bugs on <code>#[ignore = "MTG-&lt;n&gt;: ..."]</code>) and file witnesses in <code>cr_NNN_*.rs</code> alongside <code>cr_examples.jsonl</code>?</p>
-  <button data-value="1a">1a &mdash; Keep as shipped (headless default; one status model and one home per rule; future bug fixes edit only the test)</button>
-  <button data-value="1b">1b &mdash; Add <code>fail</code>/<code>task</code>/<code>why</code> fields to <code>external_scenarios.jsonl</code> or move mined tests to <code>external_*.rs</code> (cost: follow-up PR and two conventions in <code>tests/rules/</code>)</button>
-</div>
-
-<div data-choice="q2" data-label="2. Stale slug fix and disposition of f1-f4">
-  <p><strong>2.</strong> Keep the headless fix replacing <code>attack-costs</code> with <code>player-must-attack</code> (<code>719712559e</code>) and drop findings <code>f1</code>&ndash;<code>f4</code> without filing new Tasks?</p>
-  <button data-value="2a">2a &mdash; Keep as shipped (headless default; matches <code>StaticAbility::AttackTax</code> on <code>main</code>; <code>f2</code> is already covered by <code>MTG-227</code>/<code>MTG-228</code>)</button>
-  <button data-value="2b">2b &mdash; File a follow-up <code>coverage</code> Task for <code>f1</code> (<code>cr_examples.jsonl</code> <code>draw-replacement</code>) or un-ignore the passing earthbend audit under <code>MTG-228</code> now</button>
-</div>
+<p>None. All contract checks, offline job-parity comparisons (36 fixture states / 385 jobs), and smoked-trial comparisons against merge-base <code>89052b7c38</code> match; remaining CI jobs run on PR #789.</p>

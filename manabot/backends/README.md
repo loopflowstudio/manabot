@@ -124,8 +124,7 @@ policy, space = backend.load_policy(".runs/example/self-play-raw.safetensors")
 
 Managed evaluation uses `eval.agent_loader.load_with_precision`, selecting
 CUDA, MLX, MPS, or CPU in that order (skipping MLX for checkpoints it cannot
-score). Standalone scalar CPU evaluation (`manabot/eval/local.py`) configures
-Torch CPU with one thread directly. Code players, replay, and evaluation child
+score). Code players, replay, and evaluation child
 helpers import no array framework.
 
 `tests/test_package_boundaries.py` refuses an import of `manabot.backends.*` in

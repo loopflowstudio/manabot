@@ -740,3 +740,38 @@ fn authority_checks_airship_type_before_entry_for_tap_and_after_entry_for_life()
         assert_eq!(s.life(1), life + i32::from(creature));
     }
 }
+
+/// Chandra's +1 may cast the exiled card's Adventure during resolution; the
+/// Adventure resolves into exile and Chandra deals no damage. Giant Killer
+/// stands in for Order of Midnight.
+#[test]
+fn chandra_casts_the_exiled_cards_adventure() {
+    use crate::support::{
+        game::{enter_battlefield, pin_top},
+        inspect::{now, permanent_of, zone_of},
+        play::{activate, choose, resolve_top},
+    };
+    use managym::{
+        agent::action::Action,
+        state::{card::SpellProfile, game_object::Target, zone::ZoneType},
+    };
+    let mut s = five_color_setup(&["Chandra, Torch of Defiance", "Giant Killer", "Craw Wurm"]);
+    let chandra = enter_battlefield(&mut s, "Chandra, Torch of Defiance");
+    let wurm = s.force_permanent_on_battlefield(1, "Craw Wurm");
+    let wurm_card = managym_test_support::inspect::card_of(&s, wurm);
+    let killer = pin_top(&mut s, &["Giant Killer"])[0];
+    s.set_player_mana_pool(0, "2W");
+    activate(&mut s, chandra, 0);
+    resolve_top(&mut s);
+    let killer = now(&s, killer);
+    choose(
+        &mut s,
+        |a| matches!(a, Action::CastSpell { object, profile: SpellProfile::Adventure, .. } if *object == killer),
+    );
+    assert!(s.choose_target(Target::Permanent(wurm)));
+    settle(&mut s);
+    s.assert_life(1, 20);
+    assert_eq!(zone_of(&s, wurm_card), Some(ZoneType::Graveyard));
+    assert_eq!(zone_of(&s, killer), Some(ZoneType::Exile));
+    assert!(permanent_of(&s, killer).is_none());
+}

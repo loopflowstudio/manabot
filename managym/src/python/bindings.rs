@@ -130,6 +130,9 @@ impl PyGameStateEdit {
                 literal(ready)?,
                 literal(tapped)?
             ),
+            // There is no Python constructor for the native conformance edit.
+            GameStateEdit::MoveCard { .. } => serde_json::to_string(&self.0)
+                .expect("native card edit serializes"),
             GameStateEdit::MoveToBattlefield {
                 player,
                 name,
@@ -3381,7 +3384,6 @@ impl PySelectedBranchRuntime {
         };
         let submission = DecisionSubmission {
             offer_id: DecisionOptionId(command.offer_id.0),
-            answers: Vec::new(),
         };
         #[cfg(feature = "benchmark")]
         drop(validation_timer);
@@ -4463,7 +4465,7 @@ impl PyEnv {
     //
     // FOR TEST AND MEASUREMENT HARNESSES ONLY — they mutate state directly,
     // bypassing the rules engine (no events, no triggers, no costs). Used by
-    // manabot/verify/competency.py to construct scored mid-game positions.
+    // manabot/env/target_practice.py to construct mid-game positions.
     // Priority injections need scenario_refresh() once. The naming fixture
     // instead requires a pending name decision and republishes it directly.
     // ------------------------------------------------------------------

@@ -38,5 +38,3 @@ pub mod event_observations;
 mod external_scenarios_ledger;
 mod ledger_guard;
 pub mod presentation_events;
-pub mod structured_attacker_offers;
-pub mod structured_offers;

@@ -28,7 +28,6 @@ from manabot.policy.spans import ObservationSelection
 from manabot.semantic.decision_contract import SemanticDecisionContract
 from manabot.semantic.text_observation import render_decision
 from manabot.verify.text_observation import collision_branches, native_fixtures
-from manabot.verify.trigger_order import ordering_root
 import managym
 from managym.decision_capture import DecisionInput
 from tests.fixtures.observation_rows import (
@@ -37,6 +36,7 @@ from tests.fixtures.observation_rows import (
     packed_batch,
     vector_arrays,
 )
+from tests.fixtures.trigger_order import ordering_root
 from tests.model.checkpoint_fixture import read_checkpoint, write_checkpoint
 from tests.model.prepared_routes import device_input
 

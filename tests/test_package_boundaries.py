@@ -239,25 +239,20 @@ def test_simulation_imports_and_plays_without_training() -> None:
     subprocess.run([sys.executable, "-c", probe], cwd=REPO_ROOT, check=True)
 
 
-# Game, replay and supervisor processes under shared inference. They must not
-# load Torch: a served game child would otherwise hold ~200 MB for nothing.
+# Replay and Academy-facing modules. They must not load Torch: a replay or
+# import child would otherwise hold ~200 MB for nothing.
 _TORCH_FREE_MODULES = (
     "manabot.sim.child",
     "manabot.sim.frames",
-    "manabot.sim.match",
-    "manabot.sim.native_game",
     "manabot.sim.replay",
     "manabot.sim.table_bots",
     "managym.academy.launch",
-    "manabot.sim.supervision",
     "manabot.sim.threads",
-    "manabot.eval.game",
     "manabot.recipes.tla_trophy_pools",
     "manabot.recipes.tla_trophy_cohort",
     "manabot.eval.tla_control",
     "manabot.eval.tla_trophy_deals",
     "manabot.verify.games",
-    "manabot.verify.scenarios",
 )
 
 
@@ -429,7 +424,6 @@ _TRAINING = REPO_ROOT / "manabot/training"
 _TORCH_NOT_YET_MOVED = frozenset(
     (
         "manabot/belief/population.py",
-        "manabot/eval/evaluate.py",
         "manabot/experiment/numerics.py",
         "manabot/infra/torch.py",
         "manabot/llm/transformers_runtime.py",
@@ -564,9 +558,6 @@ _BACKEND_ROOTS = frozenset(
         "manabot/cli.py",
         "manabot/eval/cards.py",
         "manabot/eval/agent_loader.py",
-        "manabot/eval/evaluate.py",
-        "manabot/eval/local.py",
-        "manabot/sim/native_game.py",
         "manabot/sim/sim.py",
     )
 )
@@ -580,9 +571,6 @@ _BACKEND_ENTRYPOINTS = {
     "manabot/recipes/belief_policy.py": {"train"},
     "manabot/recipes/belief_sampler.py": {"train"},
     "manabot/reports/belief.py": {"main"},
-    "manabot/verify/checkpoint_scenarios.py": {"main"},
-    "manabot/verify/competency.py": {"_scenario_worker", "_micro_worker", "main"},
-    "manabot/verify/decision_profile.py": {"main"},
     "manabot/verify/learning_regression.py": {"main"},
     "manabot/verify/llm_game.py": {"main"},
     "manabot/verify/record_coverage.py": {"main"},
@@ -631,7 +619,7 @@ def test_only_composition_roots_choose_a_backend() -> None:
 
 
 def test_mixed_cli_does_not_make_library_functions_backend_roots() -> None:
-    path = "manabot/verify/competency.py"
+    path = "manabot/verify/llm_game.py"
     assert (
         _backend_violations(
             path, "def main():\n    from manabot.backends import resolve\n"
@@ -724,7 +712,6 @@ _TORCH_FREE_IMPORTS = (
     "manabot.belief.hand_trajectories",
     "manabot.belief.protocol",
     "manabot.sim.search.deck_worlds",
-    "manabot.verify.decision_profile",
     "manabot.verify.record_coverage",
 )
 

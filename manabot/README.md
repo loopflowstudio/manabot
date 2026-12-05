@@ -937,7 +937,6 @@ world. The cross-package contracts are in the
 2. **`manabot.model`**: trainable policy and value models (`ActorCritic`);
    `manabot.training` owns the self-play loop and `Learner`
 3. **`manabot.sim`**: players and game runners.
-   `sim/action` owns the structured-offer prototype decoder and its benchmark.
    `sim/search` owns frozen-policy planning, world sampling and search evidence:
    `puct.py` implements tree search; `conditional.py` compares its action estimates
    under different hidden-information assumptions at the same decision;
@@ -1013,23 +1012,20 @@ set `statistics: true` to write every game’s native summary to private
 
 The retired behavioral-study and structural/opcode experiment tools are retained
 in Git history. Their archived inputs and receipts are indexed in
-[repository archive](../docs/development.md#retained-evidence-and-archived-corpora). Shared target inspection
-now belongs to `sim/action/targeting.py`.
+[repository archive](../docs/development.md#retained-evidence-and-archived-corpora).
 
-Select `MonitorProtocol(opponent="heuristic")` for checkpoint monitoring, or
-`VectorEnv(..., player_policies=("agent", "heuristic"))` for a native batched opponent.
-The scalar `HeuristicPlayer` adapter and arena anchor call the same engine
-implementation. `heuristic` is a separately versioned anchor with rules of thumb
-for mana, timing, targets, card choices and combat; see
+Select `--opponent heuristic` in `manabot.eval.head_to_head` (or
+`Code(name="heuristic", config={"version": "native-v4", "max_actions": 64})` in
+an Etude benchmark), or `VectorEnv(..., player_policies=("agent", "heuristic"))`
+for a native batched opponent. The `NativeHeuristic` evaluation seat and
+`VectorEnv` native opponent call the same engine implementation. `heuristic` is
+a separately versioned anchor with rules of thumb for mana, timing, targets,
+card choices and combat; see
 [selection, rules and information limits](../docs/engine.md#built-in-heuristic).
 Historical results keep the heuristic version they evaluated. One exploratory
 check (MTG-152, GPU seed 12261 at 25k, 200 paired games per anchor) scored the
 checkpoint 0.57 against `heuristic` and 0.795 against `scripted_greedy`, lower
 in every cell; it is not yet a frozen anchor comparison.
-
-For versioned S1–S5 tactical diagnostics through ordinary checkpoint players,
-see [checkpoint scenario scoring](../docs/evaluation.md#checkpoint-scenarios). Each retained
-custom-deck root requires its exact checkpoint setup binding.
 
 For capacity configuration, component counts, versioned architecture receipts and
 bounded CPU calibration, see [capacity accounting](model/agent.md#capacity-identity-and-accounting)
@@ -1259,22 +1255,24 @@ learned rows per id column, which held 80% of a w64 L2 model (1,958,402
 parameters; 412,482 with catalog ids) and 42% at w160 L8 h8 (9,470,402;
 5,605,602). Models without a world keep only the hashed layout.
 
-`manabot.semantic.policy_catalog` owns explicit native admission. Policy
-construction checks the engine's learning catalog against the world pool's
-content digest and complete native coverage before joining transport IDs. A
-policy has one vocabulary, the world's catalog: fresh recipes write
-`ModelConfig(world="world")`, and the older labels in
+`manabot.policy.catalog` reads `managym.catalog_tokens()` and
+`managym.content_pool(managym.WORLD_SETUP)` directly for explicit native
+admission. Policy construction checks the engine's learning catalog against the
+world pool's content digest and complete native coverage before joining
+transport IDs. A policy has one vocabulary, the world's catalog: fresh recipes
+write `ModelConfig(world="world")`, and the older labels in
 `FROZEN_VOCABULARY_LABELS` are accepted on read, unchanged, because frozen
 recipes and architecture receipts record them.
 
 ### Explicit research evaluation matrices
 
 `AuthoredMatchup(pack_key=..., role_a=..., role_b=...)` names two exact native
-authored setups. Pass it as `MonitorProtocol(authored_matchup=...,
-include_mirrors=True)` to evaluate A–B, B–A, A–A and B–B, each with both player
-seat assignments. The training match must equal `matrix.match()`; arbitrary
-renaming or substituting a different setup fails admission. Simple roles retain
-their own names, never Allies/Lessons labels.
+authored setups. Pass it to `PairingSpec(matchup=..., matchup_mode="all")` or
+`--matchup` / `--include-mirrors` in `manabot.eval.head_to_head` to evaluate
+A–B, B–A, A–A and B–B, each with both player seat assignments. The training
+match must equal `matrix.match()`; arbitrary renaming or substituting a
+different setup fails admission. Simple roles retain their own names, never
+Allies/Lessons labels.
 
 A matchup plays with open decklists unless it says otherwise:
 
@@ -1455,20 +1453,22 @@ execution remain outside it.
 ### Managed evaluation inference
 
 Etude owns the persistent worker pool, checkpoint-locality bucketing and retries
-for managed evaluations (`EvalJob(play=...)`, `EvalJob(play_batch=...)`, and
-`--runner managed`). Each worker resolves its device from `MANABOT_EVAL_DEVICE`,
-`ETUDE_EVAL_DEVICE`, or the first available target, loads checkpoints through
+for managed evaluations (`EvalJob(play_batch=...)` and `--runner managed`). Each
+worker resolves its device from `MANABOT_EVAL_DEVICE`, `ETUDE_EVAL_DEVICE`, or
+the first available target, loads checkpoints through
 `manabot.eval.agent_loader.load_with_precision` into a process-local
 `PolicyCache`, and prepares observations and samples actions from each decision
-seed in the same process. Native play and replay run inside the worker. TLA
-trophies use `play_batch` (`manabot.eval.batch_play.play_deals`) to step and
-refill concurrent games while batching policy rows within each round. See
+seed in the same process. Native vectorized play (`eval/vector.py::play_pairings`)
+and in-memory `managym.replay.walk` verification run inside the worker through
+`manabot.eval.batch_play.play_deals`. See
 [Etude evaluation](../docs/evaluation.md#etude-evaluation) for callback
 contracts and compute identities.
 
-For standalone local evaluation (`--runner vector`),
+For standalone local matchups (`manabot.eval.head_to_head` and `--runner vector`),
 `manabot.eval.workers.eval_workers` runs the same per-worker vector and policy
-cache without Etude. See
+cache; `head_to_head` persists and resumes results through local Etude
+`evaluating(..., resume=True)` and `statsdb`. See
+[quick local evaluation](../docs/evaluation.md#quick-local-evaluation) and
 [in-process batched evaluation](../docs/evaluation.md#in-process-batched-evaluation).
 
 ### Native decision text

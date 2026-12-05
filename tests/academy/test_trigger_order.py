@@ -10,12 +10,12 @@ import pytest
 from manabot.env.observation import ObservationSpace
 from manabot.semantic.decision_contract import SemanticDecisionContract
 from manabot.semantic.text_observation import capture_text_decision
-from manabot.verify.trigger_order import DECK, SEED, configure_root, prefix_index, root
 import managym
 from managym.academy import server, trace as trace_store
 from managym.academy.server import GameSession
 from tests.academy.socket_messages import settled_message
 from tests.fixtures.observation_rows import observation_arrays
+from tests.fixtures.trigger_order import DECK, SEED, configure_root, prefix_index, root
 
 
 def _command(session: GameSession, index: int, identity: str) -> dict[str, object]:

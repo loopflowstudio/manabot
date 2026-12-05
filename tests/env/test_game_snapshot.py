@@ -438,7 +438,8 @@ def test_banked_branch_round_trips_through_replay_and_academy(
     tmp_path: Path, monkeypatch: pytest.MonkeyPatch
 ) -> None:
     from managym.academy import trace
-    from managym.academy.watch import import_game, inspect_watch
+    from managym.academy.watch import import_game
+    from tests.academy.recordings import choice_at, recording_index
 
     monkeypatch.setattr(trace, "TRACES_DIR", tmp_path / "academy")
     shuffle_seed = 77665544332211
@@ -540,13 +541,13 @@ print(json.dumps([before, position_evidence(env)]))
     imported = import_game(json.loads(raw))
     assert (imported["stop"], imported["count"]) == ("interrupted", committed)
     for ordinal in range(committed):
-        shown = inspect_watch(imported["id"], ordinal)
+        shown = choice_at(imported["id"], ordinal)
         assert shown["observation"]["opponent"]["hand"] == []
-        revealed = inspect_watch(imported["id"], ordinal, reveal=True)
+        revealed = choice_at(imported["id"], ordinal, reveal=True)
         assert revealed["observation"]["opponent"]["hand"]
         assert revealed["decision"] == shown["decision"]
         for view in (shown, revealed):
-            assert view["source_kind"] is None
+            assert recording_index(imported["id"])["source_kind"] is None
             assert str(shuffle_seed) not in json.dumps(view)
             assert "987654321123" not in json.dumps(view)
 
@@ -655,7 +656,8 @@ def test_watch_publishes_the_determinized_offers(
 ) -> None:
     from managym.academy import trace
     from managym.academy.recording import Recording
-    from managym.academy.watch import import_game, inspect_watch
+    from managym.academy.watch import import_game
+    from tests.academy.recordings import choice_at
 
     monkeypatch.setattr(trace, "TRACES_DIR", tmp_path)
     multi_land = managym.GameSetup(
@@ -683,9 +685,9 @@ def test_watch_publishes_the_determinized_offers(
     assert len(offers) != len(original.action_space.actions)
     branch.step(len(offers) - 1)
     imported = import_game(json.loads(branch.snapshot().to_replay_json()))
-    shown = inspect_watch(imported["id"], imported["count"] - 1)
+    shown = choice_at(imported["id"], imported["count"] - 1)
     assert len(shown["decision"]["frame"]["offers"]) == len(offers)
-    assert shown["decision"]["offer"]["label"] == "Pass priority"
+    assert shown["label"] == "Pass priority"
     # Review marks the re-dealt decision, and only it, without the seed.
     recording = Recording(imported["id"], trace.load_trace(imported["id"]))
     choices = [

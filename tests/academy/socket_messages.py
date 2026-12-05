@@ -4,9 +4,12 @@ Lifecycle tests read the socket directly to assert early commitment and cached
 recovery. Other tests ignore progress and early copies of committed replies.
 """
 
-from typing import Any
+from typing import TYPE_CHECKING, Any
 
 from starlette.testclient import WebSocketTestSession
+
+if TYPE_CHECKING:
+    from managym.academy.server import GameSession
 
 
 def settled_message(socket: WebSocketTestSession) -> dict[str, Any]:
@@ -51,3 +54,34 @@ def find_offer(
         if offer["action_type"] == action_type
         and (label is None or offer["label"] == label)
     )
+
+
+def play_frame(message: dict[str, Any]) -> dict[str, Any]:
+    if message["type"] == "command_outcome":
+        assert message["status"] == "accepted", message
+        return message["update"]["frame"]
+    assert message["type"] in {"observation", "game_over"}, message
+    return message["recovery"]["frame"]
+
+
+def send_offer(
+    socket: WebSocketTestSession, message: dict[str, Any], offer_id: int
+) -> None:
+    frame = play_frame(message)
+    socket.send_json(
+        {
+            "type": "command",
+            "command": make_command(
+                frame, {"id": offer_id}, f"play.{frame['revision']}"
+            ),
+        }
+    )
+
+
+def commit_action_index(game: "GameSession", index: int) -> dict[str, Any]:
+    """Bind a native test policy's choice through the published offer."""
+    frame = game.current_recovery("explicit_resync")["frame"]
+    offer = frame["offers"][index]
+    outcome = game.hero_command(make_command(frame, offer, f"test.{frame['revision']}"))
+    assert outcome["status"] == "accepted", outcome
+    return outcome

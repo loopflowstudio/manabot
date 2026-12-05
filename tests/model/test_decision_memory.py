@@ -487,6 +487,21 @@ def test_decision_memory_distinguishes_previously_colliding_bindings(
         changed["decision_records"][0, 16] = 1
         changed["decision_members"][2] = 0
     model = policy(space, "gru", 1)
+    if change == "numeric_binding":
+        assert model.decision_memory is not None
+        first, _, second, _ = model.decision_memory.detail_map
+        # Put ordinal + log(value + 1) through GELU's transition before
+        # pooling. A random projection can bury the 1/128 ordinal signal
+        # below float32 precision after pooling and recurrence.
+        with torch.no_grad():
+            first.weight.zero_()
+            first.bias.zero_()
+            first.weight[0, -4] = 128  # undo the program ordinal scale
+            first.weight[0, -1] = 1  # signed log of the number
+            first.bias[0] = -2.5
+            second.weight.zero_()
+            second.bias.zero_()
+            second.weight[0, 0] = 32  # keep the signal visible through the GRU
 
     def summary(rows: MemoryRows) -> torch.Tensor:
         raw = retained(space, [(batch, 0)], [rows])

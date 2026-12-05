@@ -250,7 +250,6 @@ impl Game {
         permissions: CostPermissionContext,
         candidates: &[PermanentId],
     ) -> Vec<(PermanentId, Vec<TapPayment>)> {
-        let _scan = self.board_scan();
         let help = permissions.help.for_remaining_cost(cost);
         let model_for = |tapped: Option<PermanentId>| {
             let mut model = self.payment_model_with_help(player, None, help);

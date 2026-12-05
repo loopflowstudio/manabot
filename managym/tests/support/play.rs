@@ -453,7 +453,6 @@ pub fn selection_command(s: &Scenario, object: ObjectId) -> Command {
         command_id: format!("select-{}-{offer_id}", frame.revision),
         expected_revision: frame.revision,
         offer_id,
-        answers: vec![],
         object_preconditions: frame
             .object_candidates
             .into_iter()
@@ -1055,7 +1054,6 @@ pub fn command(
         command_id: format!("scenario-{}", frame.revision),
         expected_revision: frame.revision,
         offer_id: frame.offers[index].id.0,
-        answers: Vec::new(),
         object_preconditions: Vec::new(),
     };
     let before = witness(s.game());

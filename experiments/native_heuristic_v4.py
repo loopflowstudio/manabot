@@ -1,42 +1,42 @@
 """Score the native heuristic against a sampled float32 checkpoint on TLA deals.
 
 Use training deals for tuning and held-out deals for the final score. The
-ordinary arena retains replay-checked games and native-seat behaviour counts.
+vector runner settles replay-checked deals; each leg's record is retained and
+replayed once more for both seats' behaviour counts.
 """
 
 from __future__ import annotations
 
 import argparse
-from collections.abc import Sequence
+from collections.abc import Mapping, Sequence
+from dataclasses import replace
 import json
 from pathlib import Path
+import shutil
 from time import perf_counter, perf_counter_ns
 
-from etude.eval.records import Code, Match, checkpoint_player
-from etude.eval.result import Result
+from etude.eval.records import Match, checkpoint_player
+from etude.eval.result import Result, Tables
 import numpy as np
-from pydantic import TypeAdapter
 
 from experiments import tla_trophies as trophies
 from experiments.eval_throughput import checkpoint_ref
 from manabot.env.match import Match as GameMatch
-from manabot.eval.admission import register_anchor
 from manabot.eval.agent_loader import select_device
-from manabot.eval.agents import policy_cache, registration
-from manabot.eval.behaviour import PlayCounts
-from manabot.eval.evaluation import attempt_play_counts
-from manabot.eval.pairing import PairingSpec
-from manabot.eval.results import EvaluationRow, bootstrap_mean_interval
+from manabot.eval.behaviour import Play, PlayCounts
+from manabot.eval.pairing import PairingSpec, leg_directory
+from manabot.eval.results import bootstrap_mean_interval
 from manabot.eval.workers import eval_workers
 from manabot.infra.files import atomic_json
 from manabot.infra.identity import file_sha256
-from manabot.sim.heuristic import HEURISTIC_VERSION, heuristic_source_paths
-from manabot.sim.replay import read_trace
+from manabot.sim.heuristic import HEURISTIC_VERSION
+from manabot.sim.replay import verify_record
 import managym
+from managym.recording import GameRecord
+from managym.statistics import Reduction
 
 TRAIN_SEED = 1_492_900
 LEGS = range(4)
-ROWS = TypeAdapter(list[EvaluationRow])
 EXPERIMENT = "native-heuristic-v4"
 
 
@@ -103,40 +103,58 @@ def latency(games: Sequence[tuple[int, managym.GameSetup]]) -> dict[str, float |
     }
 
 
+def retained_counts(
+    directory: Path, spec: PairingSpec
+) -> list[tuple[PlayCounts, PlayCounts]]:
+    """Native-seat play counts of each leg, replayed from its retained record."""
+    counts = []
+    for leg in LEGS:
+        record = GameRecord.model_validate_json(
+            (directory / f"{spec.deal}.{leg}.jsonl").read_bytes()
+        )
+        reduction = Reduction((Play(),))
+        receipt, _ = verify_record(record, failed=False, reduction=reduction)
+        rows = reduction.rows[0]
+        if not receipt.passed or reduction.error is not None or len(rows) != 2:
+            raise ValueError(f"behaviour replay failed for deal {spec.deal} leg {leg}")
+        counts.append((rows[0], rows[1]))
+    return counts
+
+
 def summarize(
-    out: Path, matches: Sequence[Match], failures: dict[str, str]
+    out: Path,
+    matches: Sequence[Match],
+    specs: Mapping[str, PairingSpec],
+    results: Mapping[str, Result],
+    failures: dict[str, str],
 ) -> dict[str, object]:
     by_player: tuple[list[PlayCounts], list[PlayCounts]] = ([], [])
     blocks: list[float] = []
     scores: list[float] = []
     losses = 0
     for match in matches:
-        directory = out / "arena" / match.key
         if match.key in failures:
             continue
-        rows = sorted(
-            ROWS.validate_json((directory / "rows.json").read_bytes()),
-            key=lambda row: row.leg,
+        spec = specs[match.key]
+        plays = sorted(
+            (row for row in results[match.key].tables["plays"] if row["seat"] == 0),
+            key=lambda row: int(row["game"] or 0),
         )
-        if [row.leg for row in rows] != list(LEGS) or not all(
-            row.valid for row in rows
-        ):
+        if not all(row["valid"] for row in plays):
             failures[match.key] = "one or more legs failed arena validation"
             continue
-        counts = attempt_play_counts(directory, rows)
-        if counts is None:
-            raise ValueError(f"missing behaviour counts for {match.key}")
+        directory = leg_directory(match, out)
         block = []
-        for row in rows:
-            assert row.score_a is not None
-            pair = counts[row.deal_seed, row.leg]
+        for leg, pair in enumerate(retained_counts(directory, spec)):
             for participant in (0, 1):
-                by_player[participant].append(pair[(row.leg + participant) % 2])
-            block.append(1.0 - row.score_a)
-            if row.score_a == 1.0 and losses < 16:
-                trace = read_trace(directory / row.trace_path)
-                game = next(g for g in trace if g["leg"] == row.leg)
-                atomic_json(out / "losses" / f"{row.deal_seed}-{row.leg}.json", game)
+                by_player[participant].append(pair[(leg + participant) % 2])
+            score = float(plays[leg]["score"] or 0.0)
+            block.append(1.0 - score)
+            if score == 1.0 and losses < 16:
+                shutil.copyfile(
+                    directory / f"{spec.deal}.{leg}.jsonl",
+                    out / "losses" / f"{spec.deal}-{leg}.json",
+                )
                 losses += 1
         scores.extend(block)
         blocks.append(float(np.mean(block)))
@@ -188,8 +206,8 @@ def main() -> None:
     ref = checkpoint_ref(args.checkpoint, EXPERIMENT)
     checkpoint = checkpoint_player(ref)
     device = select_device(args.device)
-    read = policy_cache(device, capacity=1).read
-    sources = heuristic_source_paths()
+    # A code seat exposes the native selector's choices to the replay reducer.
+    opponent = trophies.trophy_heuristic(HEURISTIC_VERSION)
     matches: list[Match] = []
     specs: dict[str, PairingSpec] = {}
     for index in range(args.deals):
@@ -197,33 +215,20 @@ def main() -> None:
         if args.split == "train":
             deal = deal.model_copy(update={"seed": TRAIN_SEED + index})
         spec = trophies.filtered_pool_pairing(deal, pools, source.sha256, arena=arena)
-        candidate = registration(
-            checkpoint,
-            name="candidate",
-            match=spec.matchup.match(),
-            content_suite=spec.matchup.content_suite,
-            role="challenger",
-            read=read,
-        )
-        # A code seat exposes the native selector's choices to the replay
-        # reducer. A built-in seat steps inside the checkpoint's command.
-        anchor = register_anchor(
-            candidate, "heuristic", player_id="opponent", heuristic_actions=64
-        )
-        opponent = Code(
-            name="heuristic",
-            source=sources,
-            config={"registration": anchor.model_dump(mode="json")},
-        )
         match = Match(players=(checkpoint, opponent), config=deal, games=4)
         matches.append(match)
-        specs[match.key] = spec
+        specs[match.key] = replace(spec, keep_game_logs=True)
 
     failures: dict[str, str] = {}
+    results: dict[str, Result] = {}
 
-    def emit(match: Match, result: Result | Exception) -> None:
+    def emit(match: Match, result: Tables | Result | Exception) -> None:
         if isinstance(result, Exception):
             failures[match.key] = f"{type(result).__name__}: {result}"
+        else:
+            results[match.key] = (
+                result if isinstance(result, Result) else Result(tables=result)
+            )
 
     started = perf_counter()
     with eval_workers(
@@ -240,7 +245,7 @@ def main() -> None:
         "device": device,
         "precision": "float32",
         "seconds": seconds,
-        **summarize(out, matches, failures),
+        **summarize(out, matches, specs, results, failures),
     }
     if args.timing_deals:
         summary["self_play"] = latency(

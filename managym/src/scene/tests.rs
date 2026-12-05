@@ -35,6 +35,69 @@ fn ask_text(scene: &Scene) -> &[(u16, i32)] {
 }
 
 #[test]
+fn scene_shows_blockerless_attacker_and_blocker_after_its_attacker_leaves() {
+    use crate::{
+        flow::{
+            combat::{AttackTarget, CombatState},
+            turn::PhaseKind,
+        },
+        state::player::PlayerConfig,
+    };
+    use std::collections::BTreeMap;
+
+    let owner = PlayerId(0);
+    let defender = PlayerId(1);
+    let deck = BTreeMap::from([("Mountain".into(), 36), ("Gray Ogre".into(), 4)]);
+    let mut game = Game::new(
+        vec![
+            PlayerConfig::new("owner", deck.clone()),
+            PlayerConfig::new("defender", deck),
+        ],
+        652,
+        false,
+    );
+    game.keep_opening_hands();
+    let attacker = game
+        .scenario_force_battlefield(owner, "Gray Ogre", true)
+        .unwrap();
+    game.state.permanents[attacker].as_mut().unwrap().attacking = true;
+    game.state.turn.current_phase = PhaseKind::Combat as usize;
+    game.state.turn.current_step = 2;
+    game.state.turn.turn_based_actions_complete = true;
+    game.state.combat = Some(Box::new(CombatState {
+        attack_targets: vec![(attacker, Some(AttackTarget::Player(defender)))],
+        ..Default::default()
+    }));
+    game.refresh_priority_actions(owner);
+
+    assert!(game.make_attacker_blocked(attacker));
+    let scene = project(&game).unwrap();
+    assert!(scene.nodes.iter().any(|node| matches!(&node.data, NodeData::Object(data) if data.attacking == 1 && data.blocked == 1)));
+    let blocks = variant("Edge::Blocks");
+    assert!(scene.edges.iter().all(|edge| edge.kind != blocks));
+
+    game.create_token_blocking("token.soldier", defender, attacker)
+        .unwrap();
+    let scene = project(&game).unwrap();
+    assert_eq!(
+        scene
+            .edges
+            .iter()
+            .filter(|edge| edge.kind == blocks)
+            .count(),
+        1
+    );
+    assert!(scene.nodes.iter().any(|node| matches!(&node.data, NodeData::Object(data) if data.is_token == 1 && data.blocking == 1)));
+
+    let object = game.permanent_object(attacker).unwrap();
+    game.remove_permanent_from_combat(attacker);
+    game.move_object(object, ZoneType::Graveyard);
+    let scene = project(&game).unwrap();
+    assert!(scene.edges.iter().all(|edge| edge.kind != blocks));
+    assert!(scene.nodes.iter().any(|node| matches!(&node.data, NodeData::Object(data) if data.is_token == 1 && data.blocking == 1)));
+}
+
+#[test]
 fn scene_prices_iroh_flashback_offers_in_native_order() {
     use crate::{
         agent::observation::Observation, decision::Command, search_state::witness,
