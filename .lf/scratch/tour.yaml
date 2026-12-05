@@ -1,44 +1,45 @@
-at: 3b51607082106519eefdc5c9c058c074b670a487
+at: d61eac9b909de3f7cb03f5fb15ef19b3c3456757
 first:
-  - path: docs/engine.md
-    why: CR 701.20d / 701.24b behavior, with examples
-  - path: managym/state/src/ability.rs
-    why: Effect::ShuffleAndPlace compound instruction
-  - path: managym/state/src/zone.rs
-    why: shuffle_library_excluding keeps selected ranks
-  - path: managym/src/state/knowledge.rs
-    why: instruction reveal set beside standing exposure
-  - path: managym/src/flow/knowledge.rs
-    why: one record verb, one predicate, one expiry
-  - path: managym/src/flow/zones.rs
-    why: excluded shuffle and revealed retirement
-  - path: managym/src/flow/decision.rs
-    why: root-frame expiry and whole-op bottom reorder
-  - path: managym/src/flow/resolution.rs
-    why: ShuffleAndPlace execution and reveal sites
-  - path: managym/src/flow/interchangeable.rs
-    why: keep revealed library copies distinct
-  - path: managym/src/flow/tick.rs
-    why: priority assert that reveals ended
-  - path: managym/cards/src/por.rs
-    why: four tutors migrate to ShuffleAndPlace
-  - path: managym/cards/src/stx.rs
-  - path: managym/cards/src/fra.rs
-  - path: managym/cards/src/hob.rs
-  - path: managym/src/flow/resolution_tests.rs
-    why: directed CR 701.20d / 701.24b engine tests
-  - path: managym/cards/tests/cards/por.rs
-    why: Cruel Tutor with Melek, snapshot replay
-  - path: managym/cards/tests/cards/fdn.rs
-    why: Spinner of Souls retirement and snapshot witness
-  - path: managym/cards/tests/cards/stx.rs
-    why: Campus Guide with Melek
+  - path: docs/evaluation.md
+    why: one runner, one record, one replay, Etude
+  - path: manabot/eval/pairing.py
+    why: Leg, SettledLeg, settle_leg, pairing_result
+  - path: manabot/sim/card_evidence.py
+    why: LegContext wire format and evidence blobs
+  - path: manabot/sim/replay.py
+    why: verify_record replays GameRecord once
+  - path: manabot/eval/vector.py
+    why: vectorized play writes records, settles in memory
+  - path: manabot/eval/batch_play.py
+  - path: manabot/eval/admission.py
+    why: checkpoint admission without PlayerRegistration
+  - path: manabot/eval/agents.py
+    why: seat options flat in Player.config
+  - path: manabot/eval/head_to_head.py
+    why: standalone matchups and CLI, resume via statsdb
+  - path: manabot/eval/card_evaluation.py
+    why: card evaluation over play_deals
+  - path: manabot/eval/card_schedule.py
+  - path: manabot/eval/card_query.py
+  - path: manabot/verify/learning_regression.py
+    why: training evaluation through head_to_head
+  - path: manabot/recipes/baseline.py
+  - path: experiments/elemental_play.py
+    why: single-leg deals via PairingSpec.leg_indices
+  - path: experiments/tla_frontier.py
+  - path: experiments/mana_taps.py
+  - path: tests/infra/test_module_hygiene.py
+    why: CI gate for orphans and untagged shims
+  - path: tests/eval/test_pairing_play.py
+    why: replay control and pairing behavior
+  - path: tests/eval/test_head_to_head.py
+  - path: tests/eval/test_vector_eval.py
+  - path: .github/workflows/
+    why: evaluation extra, hygiene gate wiring
 hide:
-  - path: conformance/semantic-kernel-w17-v6/evidence-library-reveal-shuffle-boundaries.json
-    why: new frozen receipts; outcomes unchanged
-  - path: conformance/authored-match-w17-v2/release-stack-ur-vs-gw-seed-0-library-reveal-shuffle-boundaries.json
-  - path: conformance/authored-match-parity-w17-v2/release-live-headless-replay-seed-0-library-reveal-shuffle-boundaries.json
-  - path: managym/academy/fixtures/
-    why: regenerated opening fixtures, digests only
   - path: .lf/
-    why: Task scratch and QA notes
+    why: Task scratch and review notes
+  - path: managym/academy/fixtures/
+    why: regenerated fixture digests
+  - path: tests/eval/data/pairing_evidence_v1.json.gz
+    why: frozen pre-change blob for compatibility test
