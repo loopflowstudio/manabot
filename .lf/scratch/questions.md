@@ -1358,6 +1358,12 @@ hit `eval_run_tournament_conflict` on an existing unplayed declaration.
 The stage-scoped resume keeps the frozen evidence, isolates TLA from FDN,
 and reuses all R2 deliveries in the same arena.
 
+Recover a delivered timeout only by replaying the whole identical deal in a
+fresh Etude run in its original environment. Keep the original receipt and
+the 120-second limit. Deal 40939 used one replay with the bulk scorer active
+and one with it stopped. Neither completed leg 2, so leave the affected
+endpoint score missing for review.
+
 ## MTG-737 sync with the rules scenario ledger
 
 Keep the Scene plan, concept review and tour at their working paths.

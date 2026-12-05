@@ -552,6 +552,10 @@ The Transformer scored about 49% against its frame-matched GRU in both
 layouts at this update. The primary equal-time comparisons use the later
 checkpoints selected above.
 
+The earlier w64l2 GRU trial also kept frames opt-in. It found an early gain
+against the frames-off layout that did not persist at its endpoint.
+[Earlier Scene card-frames study](tla-scene-object-stats.md)
+
 The two Etude deliveries `tla-scene-encoder-2x2-early-df1e60650869` and
 `tla-scene-encoder-2x2-early-54219367100f` together cover all 1,024 scheduled
 deals and 4,096 valid Command-replayed legs. The first pass sealed 52 deals
@@ -572,3 +576,43 @@ whole-deal intervals in brackets. Frames deltas are in percentage points.
 | Transformer frames on vs `native-v4` | 17.19 [13.28, 21.48] | 19.14 [14.45, 24.22] | 18.16 [14.45, 22.07] |
 | GRU frames delta vs `native-v4` | +0.39 [−5.08, 5.86] | −0.78 [−5.08, 3.12] | −0.20 [−3.91, 3.71] |
 | Transformer frames delta vs `native-v4` | −2.34 [−7.03, 2.34] | +4.30 [−0.39, 8.98] | +0.98 [−2.54, 4.49] |
+
+## Endpoint scoring stopped at the frozen deadline
+
+The equal-time panel scored 1,022 of 1,280 scheduled deals. Another 257 were
+undelivered and one delivered deal had no valid score. TLA deal 40939, leg 2,
+of `gru-frames@73702` versus
+`native-v4` reached the 120-second per-leg deadline without finishing. The
+same match (`96a7555e0ac4b662823a01316c9727a279279c52b2f5d655c33e7b12fa1af67f`)
+supplies both equal-time and equal-update at this checkpoint. The other
+three legs finished in every attempt. Command replay verified all four legs
+each time, including the interrupted prefix. Each retry matched the original
+action indices and native digests for every shared decision.
+
+| Etude delivery | Scoring execution | Leg 2 seconds | Decisions before timeout |
+| --- | --- | ---: | ---: |
+| `tla-scene-encoder-2x2-equal-time-82b67eed88b7` | Four endpoint workers | 121.22 | 526 |
+| `tla-scene-encoder-2x2-recovery-tla-40939` | Single-deal retry during endpoint scoring | 121.27 | 415 |
+| `tla-scene-encoder-2x2-recovery-tla-40939-alone` | Single-deal retry after stopping the endpoint workers | 124.36 | 531 |
+
+Scoring stopped with the deadline, arena, checkpoint and deal unchanged.
+The remaining equal-time, equal-update and own-update-50 TLA scores and the
+FDN panel are incomplete. The readout counted one invalid deal in two panels
+and 2,689 missing scheduled entries. It withholds promotion, so GRU with
+frames off remains the default. This study established training health and
+packed throughput, but it did not settle the endpoint strength or transfer
+claims.
+
+Five equal-time comparisons finished all 64 deals in both seeds. GRU with
+frames on scored below 50% against frames off in both seeds, so it misses
+the first gate for promotion. Neither Transformer duel against the incumbent
+finished in both seeds. Scores are percentages for the first policy, with
+95% whole-deal intervals. The intervals do not rank incomplete cells.
+
+| Comparison | Seed 73701 | Seed 73702 | Pooled |
+| --- | ---: | ---: | ---: |
+| GRU frames on vs off | 46.88 [42.19, 51.95] | 46.48 [41.80, 51.17] | 46.68 [43.16, 50.00] |
+| Transformer frames on vs off | 48.83 [44.52, 53.12] | 46.09 [42.19, 50.00] | 47.46 [44.53, 50.40] |
+| GRU frames off vs `native-v4` | 18.36 [14.06, 23.05] | 17.58 [13.28, 22.27] | 17.97 [14.06, 22.07] |
+| Transformer frames off vs `native-v4` | 23.83 [18.75, 29.30] | 19.14 [14.06, 24.22] | 21.48 [16.99, 26.37] |
+| Transformer frames on vs `native-v4` | 19.53 [14.84, 24.22] | 19.53 [14.84, 24.61] | 19.53 [15.62, 24.02] |

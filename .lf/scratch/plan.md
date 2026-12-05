@@ -292,12 +292,28 @@ Then run the corrected cohort to u300 and do Pass 4 scoring.
 - From `ad73b17d23`, the endpoint recovery passed four directed readout
   tests in 2.75 seconds and 234 diff-verifier checks in 346.100 seconds,
   including the dev extension build.
-- Finish the frozen endpoint panels with the engine and catalog from
-  `4a110290c2` and the existing study track. The corpora and complete
-  update-200 TLA panel are present. The endpoint helper runs each stage
-  separately so Etude 0.5.1 does not deduplicate the FDN matches against
-  equal-update TLA matches that share their keys. Run the readout on the
-  scorer's host after the last stage finishes.
+- **Endpoint counterexample.** The host delivered 1,023 of 1,280 equal-time
+  deals. Deal 40939 leg 2 for `gru-frames@73702` against `native-v4` reproduced
+  the 120-second wall-clock timeout in two exact retries, the second with
+  the bulk workers stopped. All three deliveries replay cleanly and share
+  the same action and digest prefix. None can fill the equal-time or
+  equal-update cell. Runtime recovery under the unchanged deadline did not
+  work, so the frozen all-valid panel could not finish. Review and realign
+  the scoring deadline or recovery policy before resuming. Do not silently
+  score the truncated leg or change the deadline.
+- The live CPU run is stopped. The corpora, complete update-200 panel and
+  sealed endpoint evidence remain in the study track and R2. FDN and
+  own-u50 endpoint scoring did not start. The readout is
+  `.runs/tla-scene-encoder-2x2/readout-endpoint-stop.json`. It took 65.08
+  seconds, verified all eight training guards, counted the invalid deal in
+  two panels plus 2,689 missing panel entries, and withheld promotion.
+- From `06bc4c9f3d`, the endpoint report and ledger passed 239 scoped checks
+  in 73.768 seconds. No model defaults changed.
+
+  After scoring is realigned, the following is the path to the existing
+  evidence and arena-scoped scorer. Use the engine and catalog from
+  `4a110290c2`. The helper holds stages separately so Etude 0.5.1 does not
+  deduplicate TLA and FDN matches that share keys.
 
   ```sh
   study_dir="$PWD/.runs/tla-scene-encoder-2x2"
