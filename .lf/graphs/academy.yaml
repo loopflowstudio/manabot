@@ -1,5 +1,6 @@
 # Narrow feature fork for Academy UI/play work: interactive explore, builtin
-# plan, academy-implement build loop, single compress + qa, ship-review and deliver.
+# plan, academy-implement build loop with direct concept-review decider,
+# single compress + qa, ship-review and deliver.
 - interactive: explore
 - graph: plan
 - loop:
@@ -7,10 +8,9 @@
         - loop:
             - cmd: sync
             - academy-implement        # one Academy slice; updates scratch/plan.md and decides: next slice or review
-        - concept-review
-        - realign
+        - concept-review               # reviews built area, updates plan targets, decides advance|iterate|blocked
     - compress
     - qa
-    - pr-publish
+    - review-and-publish
     - interactive: ship-review
 - graph: deliver
