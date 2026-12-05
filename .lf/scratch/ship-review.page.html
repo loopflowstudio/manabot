@@ -1,302 +1,307 @@
-<h1>MTG-733 ship review: Torch-only training, MLX inference-only for fast Mac evals</h1>
+<h1>MTG-736 ship review: Register <code>EntryChoice::Number</code> and enforce exhaustive runtime program vocabulary checks</h1>
 
 <p><strong>Headless review note.</strong> No one was available at <code>ship-review</code>, so this page is the
-post-hoc record and <a href="https://github.com/loopflowstudio/manabot/pull/760">PR #760</a> is advancing to delivery as
-built at <code>54c63805a8</code> (base <code>aed6729703</code>, <strong>12,417 net lines removed</strong> outside
-scratch across 177 files: 3,024 insertions, 15,441 deletions). Every promised behavior holds across concept review 5
-(<code>b289129706</code>) and QA (<code>fb9e099ef1</code>), with no regressions left open. One follow-up Task was filed
-locally in the <code>infra</code> wave (<code data-no-check>84ae7f</code>,
-<code data-no-check>task_84ae7ffc75ef4be7bfa03da152c551f8</code>, pending Linear sync via
-<code>lf task sync 84ae7f</code>) to remove the remaining backend resolver and protocol seam once
-<a href="https://github.com/loopflowstudio/manabot/pull/736">PR #736</a> lands. Questions 1–5 below remain yours to
-confirm or reverse.</p>
+post-hoc record and <a href="https://github.com/loopflowstudio/manabot/pull/763">PR #763</a> is advancing to delivery as
+built at <code>72df4be79c</code> (base <code>8dff6fcdab</code>; 10 non-scratch files changed, 718 insertions / 365
+deletions outside <code>.lf/scratch/</code>). Every promised behavior holds across concept review 3
+(<code>3afb729638</code>), compression (<code>61bf2c1d3c</code>), QA (<code>e5d358f769</code>), and the final
+publication sync (<code>72df4be79c</code>). No follow-up Tasks were filed: all five deferred findings below stay
+dropped. Questions 1–4 remain yours to confirm or reverse.</p>
 
 <h2>1. What was built</h2>
 
-<p>Training is now one statically typed PyTorch stack end to end, while Apple Silicon Metal evaluation stays fast over
-portable <code>.safetensors</code> checkpoints:</p>
+<p>Training runs using v11 catalog policies (<code>SemanticCardEncoder</code> + <code>ActorCritic</code>) no longer
+crash with <code>ValueError: policy received a program token outside the vocabulary</code> when a spell or ability
+suspends mid-resolution after storing a chosen number, cycling, or entering a resolving payment. Adding a variant or
+field to any covered runtime-serialized rules type now fails <code>cargo test</code> / <code>cargo check</code> at
+compile time until it is witnessed or explicitly omitted:</p>
 
 <ul>
-  <li><strong>One typed Torch training stack:</strong> <code>manabot/training/updates/</code>,
-  <code>manabot/training/loops/self_play.py</code>, <code>manabot/training/state/</code>, and all maintained recipes
-  use concrete <code>torch.Tensor</code>, <code>torch.device</code>, <code>Learner</code>, and
-  <code>AdmittedRollout</code> directly. The <code>UpdateBackend</code> / <code>SelfPlayBackend</code> protocols,
-  <code>Learner.loss(closure)</code> indirection, <code>SelfPlayRecipe.backend</code>, <code>TrainingBackend</code>,
-  10 MLX training modules, 3 MLX belief/search model modules, <code>manabot/backends/parity.py</code>,
-  <code>scripts/profile_mlx_learner.py</code>, and 9 MLX-training/parity test files are gone.</li>
-  <li><strong>Fast Mac Metal evaluation preserved and guarded:</strong> Registered evaluation
-  (<code>manabot/eval/agent_loader.py</code>, <code>workers.py</code>, <code>vector.py</code>,
-  <code>experiments/eval_throughput.py</code>), Academy Watch, and <code>experiments/search_sweep.py</code> keep
-  Metal <code>float32</code> and <code>bf16</code> (auto-selected from <code>hidden_dim &gt;= 160</code>, two-worker
-  default, cached catalog programs) backed by a trimmed forward-only <code>manabot/backends/mlx/</code>. Checkpoints
-  MLX cannot score (Scene, legacy <code>.pt</code>, or any <code>ModelConfig</code> field outside
-  <code>MLX_MODEL_FIELDS</code> off its default) automatically fall back to MPS/CPU, and explicit
-  <code>--device mlx</code> names the refusal reason.</li>
-  <li><strong>Clean refusals for retired inputs:</strong>
-  <code>--config '{"backend": "mlx"}'</code> is rejected at strict config validation before any run directory is
-  created; resuming an MLX-trained continuation save (<code>sampling_domain == "mlx"</code>) fails before constructing
-  a learner and points to warm-starting from the published policy checkpoint; <code>manabot.eval.local</code> runs
-  strictly on Torch CPU without <code>--backend mlx</code>.</li>
-  <li><strong>Compiled-versus-eager CUDA check stays rerunnable:</strong> <code>manabot/backends/torch/capture.py</code>
-  owns <code>capture</code>, <code>minibatches</code>, <code>Targets</code>, and <code>Settings</code> so
-  <code>experiments/tla_compile.py</code>'s <code>v3-parity-rerun</code> job stays runnable after Torch upgrades or
-  forward changes.</li>
-  <li><strong>Published library API unchanged:</strong> All 15 <code>PUBLIC_MODULES</code> and
-  <code>managym/__init__.pyi</code> match <code>tests/public_api.json</code> with zero breaks.</li>
+  <li><strong>Production crash fixed (<code>EntryChoice::Number</code>):</strong> When <em>By Invitation Only</em> or
+  <em>Necrodominance</em> suspends after a player chooses a number, the suspended-resolution serializer writes
+  <code>EntryChoice::Number</code> (variant key <code data-no-check>(3, 0x08c00736)</code>) and its closing delimiter
+  <code>/EntryChoice::Number</code> (structure key <code data-no-check>(1, 0x6317e6a4)</code>) into the continuation
+  program. Both now ship in <code>managym.runtime_tokens()</code> (the engine's list of runtime-only program symbols
+  unioned with printed <code>catalog_tokens()</code> to form <code>PROGRAM_VOCABULARY</code>).</li>
+  <li><strong>Two adjacent runtime gaps closed in the same audit:</strong> Added the missing <code>"cycling"</code>
+  label (<code data-no-check>(6, 0x7e695746)</code>) to <code>EXECUTION_TEXT</code> (the checked table of text labels
+  written by <code>Projection</code>), and registered all seven resolving <code>CostComponent</code> variants previously
+  absent from <code>runtime_tokens()</code> (<code>Forage</code> plus <code>Field("exiled")</code>,
+  <code>ExileFromGraveyard</code>, <code>Reveal</code>, <code>Tap</code>, <code>TapPower</code>,
+  <code>AddCounters</code>, <code>Source</code>).</li>
+  <li><strong>Witness-derived, compile-time exhaustive registration:</strong> Instead of maintaining hand-typed string
+  lists beside runtime serializers, <code>managym/src/agent/record_vocabulary.rs</code> defines a
+  <code>witnesses!</code> macro that turns each variant constructor into both a type-qualified exhaustive
+  <code>match</code> arm (with <code>#[deny(unreachable_patterns)]</code>) and a value passed through the real Serde
+  serializer (<code>TokenWriter</code> via <code>rules_token_names</code>). Covered structs use complete literals with
+  no <code>..Default::default()</code>. Adding a variant, adding a struct field, duplicating an entry, or leaving a stale
+  name under <code>omit</code> fails to compile.</li>
+  <li><strong>Viewer-safe payment joins:</strong> In <code>Decision::Payment</code> / <code>Decision::Behold</code>
+  (resolving payments such as ward or "unless you pay", where <code>progress.owed</code> is serialized), objects already
+  chosen for <code>CostComponent::TapPower.selected</code> or <code>CostComponent::RemoveCounters.choosing_from</code>
+  are now projected through viewer-visible object references (<em>viewer joins</em> in
+  <code>effect_execution_references</code>, using <code>"creatures chosen to tap"</code> and
+  <code>"permanent chosen for counter removal"</code>) and cleared before serializing <code>progress.owed</code>,
+  keeping raw storage <code>ObjectId</code>s out of policy tokens.</li>
+  <li><strong>End-to-end regressions and contributor docs:</strong> Directed debug Rust tests cover <em>By Invitation
+  Only</em> (before and after choosing a number), <em>Necrodominance</em> (life payment and a live Bard vs. Eruth draw
+  replacement choice while retaining paid life), cycling completion, and payment joins; Python tests prepare a live
+  suspended <em>By Invitation Only</em> sacrifice through a v11 <code>ActorCritic</code>.</li>
 </ul>
 
 <p><strong>How to try it:</strong>
-<code>uv run --extra evaluation --extra mlx python -m experiments.eval_throughput --random-width 160 --deals 2</code></p>
+<code>uv run --no-sync python -m pytest tests/model/test_effect_vocabulary.py tests/model/test_admission.py tests/model/test_pinned_pilot.py -q</code></p>
 
-<p>Real QA output on the M4 Max (<code>fb9e099ef1</code>):</p>
+<p>Real output from the rebuilt debug extension at <code>72df4be79c</code> and live QA games (<code>e5d358f769</code>,
+debug guard in <code>TokenWriter::into_rules_tokens</code> active, native forced-decision skipping
+<code>skip_trivial</code> enabled):</p>
 
-<pre># Auto-selected Metal bf16 evaluation (2 deals, 8 games, w160):
-# device: mlx, precision: bf16 -> 8 games in 6.5 s (7,015 games/h, 0.93 GB peak RSS, 0 replay mismatches)
+<pre># Live runtime_tokens() inspection at 72df4be79c:
+runtime_tokens count: 3283 (2665 runtime-only beyond 1827 unique catalog tokens)
+  EntryChoice::Number: key=(3, 0x08c00736) -&gt; 'EntryChoice::Number'
+  /EntryChoice::Number: key=(1, 0x6317e6a4) -&gt; '/EntryChoice::Number'
+  cycling: key=(6, 0x7e695746) -&gt; 'cycling'
+  permanent chosen for counter removal: key=(6, 0x60765782) -&gt; 'permanent chosen for counter removal'
+  CostComponent::Forage: key=(3, 0x12432253) -&gt; 'CostComponent::Forage'
+  Field(exiled): key=(2, 0x38cd2621) -&gt; 'exiled'
 
-# Trace parity across devices (same 2 deals, w160):
-mlx-f32 vs mps-f32: 8 games in A, 8 in B, identical actions+end: 8
-cpu-f32 vs mps-f32: 8 games in A, 8 in B, identical actions+end: 8
-mlx-f32 vs cpu-f32: 8 games in A, 8 in B, identical actions+end: 8
-auto-vector (bf16) vs mlx-f32: 8 games in A, 8 in B, identical actions+end: 8
-# Float32 throughput (w160, 2 deals): MLX 4,045 | MPS 3,403 | CPU 2,591 games/h
+# QA live v11 prepare/evaluate games (debug build):
+by_invitation_only auto   7000 60 decisions  EntryChoice::Number in 2  number [2]     no error
+by_invitation_only auto   7001 60 decisions  EntryChoice::Number in 3  number [3, 3]  no error
+by_invitation_only auto   7002 60 decisions  EntryChoice::Number in 1  number [1, 1]  no error
+by_invitation_only manual 7000 60 decisions  EntryChoice::Number in 2  number [2]     no error
+by_invitation_only manual 7001 60 decisions  EntryChoice::Number in 3  number [3, 3]  no error
+by_invitation_only manual 7002 60 decisions  EntryChoice::Number in 1  number [1, 1]  no error
 
-# Retired MLX training config refused before opening a run:
-$ uv run etude train manabot/recipes/local.py --experiment qa733-mlxcfg --config '{"backend":"mlx","device":"mps"}'
-etude: unknown config fields: backend
+# Resolving payments (Painful Quandary + Perforating Artist triggers):
+auto   7000 37 decisions  CostComponent::Discard in 1  no error
+manual 7000 39 decisions  CostComponent::Discard in 1  no error
 
-# Retired MLX continuation save refused before building a learner:
-etude: learner.safetensors: MLX training was removed. Start a new run warm-started from the run's published policy checkpoint.
-
-# Checkpoint-aware fallback (Scene vs v11):
-scene auto: mps
-scene metal lane: mps
-v11 auto: mlx
-mixed (v11 + scene): mps</pre>
+# 20-game world sweep (debug wheel):
+uv run --no-sync python -m manabot.verify.record_coverage --games 20 --seed 501
+20 games, 3907 decisions (55560 fact rows, 3043 effect rows; 0 games ended at a capacity limit),
+480/1717 eligible cards dealt: every id has a catalog row          44.5 s</pre>
 
 <h3>Engine performance and <code>managym/</code> impact</h3>
 
-<p>Six files under <code>managym/</code> changed (4 insertions, 128 deletions):
-<code>managym/src/policy_input/{projection.rs,projection/attention.rs,projection/records.rs,projection/tests.rs,slabs.rs}</code>
-and <code>managym/src/python/policy_input_bindings.rs</code>. None of these files are compiled into or called from the
-pure-Rust rules engine (<code>policy_input</code> is gated behind <code>#[cfg(feature = "python")]</code> for Python
-batch projection), so the Rust step and search hot paths measured by <code>bench_steps</code> and
-<code>bench_search</code> are untouched and no trajectory or digest changes are possible. On the host batch-preparation
-path, deleting <code>CompactAttention</code> and <code>Slab::Groups</code> removes three <code>Vec</code> allocations
-(<code>batches</code>, <code>slots</code>, <code>key_mask</code>) per CUDA <code>live_tokens</code> batch and drops
-the unused <code>groups: Vec&lt;i32&gt;</code> slab from every <code>Prepared</code> batch. CI's
-<code>Engine Budget</code> check on <a href="https://github.com/loopflowstudio/manabot/pull/760">PR #760</a> is still
-running at the time of this headless review and remains gated by delivery.</p>
+<p>Four production Rust files under <code>managym/src/</code> changed: <code>agent/record_vocabulary.rs</code>,
+<code>cards/tokens.rs</code>, <code>agent/effect_execution.rs</code>, and <code>agent/play_grant.rs</code>. None of
+these changes touch stepping, legality, layers, or flat-MC search hot paths:</p>
+
+<ul>
+  <li><strong><code>record_vocabulary.rs</code>:</strong> <code>register_runtime_tokens</code> runs once per process
+  inside <code>LazyLock&lt;Vocabulary&gt;</code>; release builds never run <code>missing_program_tokens</code> (the guard
+  in <code>TokenWriter::into_rules_tokens</code> is a <code>debug_assert!</code>).</li>
+  <li><strong><code>cards/tokens.rs</code>:</strong> <code>TokenWriter&lt;'p, N = ()&gt;</code> defaults its
+  <code>TokenNames</code> sink to zero-sized <code>()</code> whose <code>#[inline] fn record</code> is a no-op, so
+  ordinary observation/catalog serialization adds zero allocations and zero instructions. Only
+  <code>rules_token_names</code> (called inside one-time <code>LazyLock</code> init) instantiates
+  <code>Vec&lt;(TokenKind, String)&gt;</code>.</li>
+  <li><strong><code>effect_execution.rs</code>:</strong> <code>project_decision</code> for
+  <code>Decision::Payment</code> / <code>Decision::Behold</code> wraps <code>progress.owed</code> in
+  <code>Cow::Borrowed</code>; the common case allocates nothing, cloning the small <code>owed</code> vector only when
+  mid-selection on <code>TapPower.selected</code> or <code>RemoveCounters.choosing_from</code>. It runs only during
+  observation projection (the 120 top-level replies in <code>bench_search</code>, never inside the 22,784
+  <code>flat_mc_scores</code> playouts or <code>bench_steps</code>).</li>
+  <li><strong><code>play_grant.rs</code>:</strong> Visibility-only change (<code>pub(crate)</code> on
+  <code>PlayGrantExtension</code> and its fields); zero runtime effect.</li>
+</ul>
+
+<p><strong>CI <code>Engine Budget</code> status:</strong> Still running at the time of this headless review on
+<a href="https://github.com/loopflowstudio/manabot/actions/runs/47465095750/job/145499854658">CI run 47465095750 /
+Engine Budget</a> (building release benchmarks against baseline <code>7b6a7834c4</code>:
+<code>bench_steps</code> 35,910 steps/s, <code>bench_search</code> total 59.151 s / worst reply 1.484 s, 10% tolerance,
+exact digests). Because no stepping, search, or digest-affecting code changed, digests are expected unchanged and
+per-step/search cost unaffected; <code>land</code>/delivery remains gated on the completed CI result.</p>
 
 <h2>2. How it works</h2>
 
-<p><strong>Checkpoint-aware Metal selection and forward-only loading.</strong>
-<code>MLX_MODEL_FIELDS</code> lives in <code>manabot/backends/inference.py</code> so <code>select_device</code> can
-inspect checkpoint headers without importing Torch or MLX. Unsupported checkpoints fall through on auto-selection and
-raise a named refusal on explicit <code>--device mlx</code>.</p>
+<p><strong>One constructor drives both exhaustiveness and token registration.</strong> Each <code>witnesses!</code>
+invocation generates a type-qualified exhaustive <code>match</code> (so missing variants, stale omitted names, and
+duplicate entries fail to compile) and passes the same constructor values to <code>register_rules</code>:</p>
 
-<lf-diff path="manabot/backends/inference.py" lines="35-65">
-  <lf-note line="36">A classification test in <code>tests/model/test_mlx_backend.py</code> requires every new <code>ModelConfig</code> field to be added either here or to the explicit Torch-only set.</lf-note>
+<lf-diff path="managym/src/agent/record_vocabulary.rs" lines="223-239">
+  <lf-note line="230">Type-qualified <code>$ty::$omitted { .. }</code> rejects stale omit names as unresolved variants, while <code>#[deny(unreachable_patterns)]</code> rejects duplicates.</lf-note>
 </lf-diff>
 
-<lf-diff path="manabot/backends/inference.py" lines="97-145">
-  <lf-note line="123">Both default auto-selection and Etude's <code>metal</code> lane skip MLX whenever any seated checkpoint is unsupported, falling back to MPS then CPU.</lf-note>
+<lf-diff path="managym/src/agent/record_vocabulary.rs" lines="321-336">
+  <lf-note line="326">This single constructor registers both <code>(3, "EntryChoice::Number", 0x08c00736)</code> and <code>(1, "/EntryChoice::Number", 0x6317e6a4)</code>.</lf-note>
 </lf-diff>
 
-<lf-diff path="manabot/backends/inference.py" lines="205-235"></lf-diff>
+<p><strong>Zero-cost name collection through the live Serde serializer.</strong> <code>TokenWriter</code> records names
+into a generic <code>TokenNames</code> sink—<code>()</code> on the hot path, <code>Vec&lt;(TokenKind, String)&gt;</code>
+during <code>rules_token_names</code>:</p>
 
-<p><strong>Typed Torch updates without backend protocols or loss closures.</strong>
-<code>damped_policy.py</code> (and <code>ppo.py</code>, <code>targets.py</code>, <code>bootstrap.py</code>,
-<code>objective.py</code>, <code>health.py</code>, <code>self_play.py</code>) import Torch modules and concrete
-<code>torch.Tensor</code> / <code>Learner</code> / <code>AdmittedRollout</code> types directly.</p>
-
-<lf-diff path="manabot/training/updates/damped_policy.py" lines="1-80">
-  <lf-note line="22">Removing <code>UpdateBackend</code> and <code>Array = Any</code> restores static type checking across the update loop and eliminates the <code>Learner.loss(_objective)</code> closure.</lf-note>
+<lf-diff path="managym/src/cards/tokens.rs" lines="311-360">
+  <lf-note line="337">Ordinary callers use <code>TokenWriter::new(pack)</code> with <code>N = ()</code>; closures passed to <code>record</code> optimize away completely.</lf-note>
 </lf-diff>
 
-<p><strong>Portable Torch continuation and MLX-save refusal.</strong>
-Cross-device Torch recovery (<code>torch:cpu</code> / <code>torch:mps</code> / <code>torch:cuda</code> with
-<code>run/sampling_reseeded=1</code>) stays intact while legacy MLX saves are refused cleanly before allocating a
-learner.</p>
+<p><strong>Viewer-safe payment projection.</strong> Before serializing <code>progress.owed</code>,
+<code>project_decision</code> inspects the active front component, projects any already-selected objects as viewer
+references, and clears those <code>ObjectId</code> fields on a copy-on-write slice:</p>
 
-<lf-diff path="manabot/training/state/continuation.py" lines="210-255">
-  <lf-note line="244">Fires on header admission before reading tensors or constructing a learner.</lf-note>
+<lf-diff path="managym/src/agent/effect_execution.rs" lines="2135-2170">
+  <lf-note line="2138"><code>Cow::Borrowed</code> avoids any allocation when neither <code>TapPower.selected</code> nor <code>RemoveCounters.choosing_from</code> is populated.</lf-note>
 </lf-diff>
 
-<p><strong>Retired MLX-only preparation layouts in Rust.</strong>
-Deleting <code>CompactAttention</code> and <code>packed_groups</code> removes dead host work from the native projection
-layer.</p>
+<p><strong>How vocabulary admission connects (unchanged context).</strong> <code>VOCABULARY</code> sorts and deduplicates
+<code>runtime_tokens()</code> once, and <code>PROGRAM_VOCABULARY</code> unions them with printed
+<code>catalog_tokens()</code> for debug <code>missing_program_tokens</code> checks and Python v11 admission:</p>
 
-<lf-diff path="managym/src/policy_input/projection/attention.rs">
-  <lf-note old-line="35">CUDA <code>live_tokens</code> only consumes <code>live_index</code> and <code>live_offsets</code>; the removed <code>CompactAttention</code> buffers were MLX-training-only.</lf-note>
+<lf-file path="managym/src/agent/record_vocabulary.rs" lines="186-221"></lf-file>
+
+<p><strong>Live Python v11 policy preparation regression.</strong> Drives <em>By Invitation Only</em> from cast through
+choosing 2 to the suspended sacrifice, asserts the incident keys appear in <code>FACT_CONTINUATION_PROGRAM</code>, and
+runs <code>ActorCritic.prepare(batch)</code>:</p>
+
+<lf-diff path="tests/model/test_effect_vocabulary.py" lines="95-143">
+  <lf-note line="97">Uses three distinct creatures so native <code>skip_trivial</code> cannot fold interchangeable sacrifice offers into a forced decision.</lf-note>
 </lf-diff>
-
-<p><strong>QA fix: unreadable or non-v11 checkpoints in the throughput CLI.</strong>
-Because device selection now inspects checkpoint headers, a Scene or corrupt checkpoint given to the v11-only
-<code>eval_throughput.py</code> CLI now exits with a clean argument error instead of a traceback.</p>
-
-<lf-diff path="experiments/eval_throughput.py"></lf-diff>
-
-<p><strong>Unchanged context: the held resolver seam.</strong>
-<code>manabot/backends/__init__.py::resolve</code> keeps its <code>"mlx"</code> arm and <code>MLXBackend</code> pending
-Question 1 (whether the multi-backend layout is retired or paused).</p>
-
-<lf-file path="manabot/backends/__init__.py" lines="30-53"></lf-file>
 
 <h2>3. Key data structures and APIs</h2>
 
-<table>
-  <thead>
-    <tr><th>Surface</th><th>Location</th><th>Contract</th></tr>
-  </thead>
-  <tbody>
-    <tr>
-      <td><code>EvalTarget</code>, <code>MLX_MODEL_FIELDS</code>, <code>select_device</code>, <code>load_evaluator</code>, <code>PolicyEvaluator</code>, <code>EvaluationPolicy</code></td>
-      <td><code>manabot/backends/inference.py</code></td>
-      <td>One front door for registered eval, Academy Watch, and search. <code>select_device(..., checkpoints=...)</code> checks header compatibility framework-free; <code>PolicyEvaluator.__call__</code> returns masked float32 logits (skipping the critic on MLX), and <code>PolicyEvaluator.forward</code> returns masked logits plus critic values.</td>
-    </tr>
-    <tr>
-      <td><code>MLXActorCritic</code> &amp; <code>MLXBackend</code></td>
-      <td><code>manabot/backends/mlx/{policy,checkpoint}.py</code></td>
-      <td>Forward-only Metal inference over portable <code>.safetensors</code> checkpoints. <code>load_policy</code> binds weights, validates <code>world_binding</code>, restores <code>value_semantic</code>, and runs <code>prepare_inference()</code> (casts fixed weights and caches catalog programs once). Keeps <code>evaluate_logits</code>, <code>evaluate</code>, <code>prepare</code>, and <code>clear_cache</code>.</td>
-    </tr>
-    <tr>
-      <td>Portable continuation save</td>
-      <td><code>manabot/training/state/continuation.py</code></td>
-      <td><code>learner.safetensors</code> + <code>sampling.safetensors</code> + <code>continuation.json</code>. <code>admit_sampling_domain</code> allows <code>{"torch:cpu", "torch:mps", "torch:cuda"}</code> and refuses <code>"mlx"</code> with warm-start guidance. <code>adam_steps_aligned</code> is removed.</td>
-    </tr>
-    <tr>
-      <td><code>Prepared[np.ndarray]</code> &amp; native <code>PreparedBuffers</code></td>
-      <td><code>manabot/policy/prepare.py</code>, <code>managym/src/python/policy_input_bindings.rs</code></td>
-      <td><code>AttentionLayout = Literal["padded", "used_columns", "bucketed_columns", "live_tokens"]</code>; <code>FactLayout = Literal["padded", "used_columns", "bucketed_live_rows"]</code>. Native <code>_policy_input</code> returns a 6-tuple with 3 slabs (<code>AlignedFloats</code>, <code>Indexes</code>, <code>Masks</code>); <code>CompactAttention</code>, <code>PackedAttention</code>, and <code>Slab::Groups</code> are deleted.</td>
-    </tr>
-    <tr>
-      <td><code>Targets</code>, <code>Settings</code>, <code>capture</code>, <code>minibatches</code></td>
-      <td><code>manabot/backends/torch/capture.py</code></td>
-      <td>Self-contained Torch capture-and-replay tool backing <code>experiments/tla_compile.py::v3-parity-rerun</code>.</td>
-    </tr>
-    <tr>
-      <td><code>FreshPolicies</code>, <code>PolicyFactory</code></td>
-      <td><code>manabot/policy/protocol.py</code></td>
-      <td>Single shared protocol imported by <code>manabot/belief/demo.py</code>, <code>manabot/verify/decision_profile.py</code>, and <code>manabot/verify/record_coverage.py</code> (keeping all three Torch-free at import time).</td>
-    </tr>
-    <tr>
-      <td>Published APIs</td>
-      <td><code>scripts/public_api.py</code>, <code>managym/__init__.pyi</code></td>
-      <td>Zero changes to the 15 <code>PUBLIC_MODULES</code> or <code>managym</code> stubs.</td>
-    </tr>
-  </tbody>
-</table>
+<ul>
+  <li><strong><code>managym.runtime_tokens() -&gt; list[tuple[int, str, int]]</code></strong> (Python) /
+  <strong><code>record_vocabulary::runtime_tokens() -&gt; Vec&lt;RuntimeToken&gt;</code></strong> (Rust): unchanged
+  published signature; now returns 3,283 sorted, deduplicated <code>(kind, name, value)</code> triples on the synced
+  catalog. Every pre-existing explicit key from the synced base (471 entries) keeps its exact hash; stored checkpoints
+  bind by saved <code>(kind, value)</code> key and remain compatible (<code>test_pinned_pilot.py</code> unchanged).</li>
+  <li><strong><code>TokenWriter&lt;'p, N = ()&gt;</code>, <code>TokenNames</code>, <code>rules_token_names</code></strong>
+  (<code>pub(crate)</code> in <code>managym/src/cards/tokens.rs</code>): internal serializer extension that extracts
+  <code>(TokenKind, String)</code> pairs without duplicating Serde formatting logic.</li>
+  <li><strong><code>witnesses!</code></strong> (internal macro in <code>managym/src/agent/record_vocabulary.rs</code>):
+  enforces exhaustive enum variant registration or explicit <code>; omit ...</code> exclusion for 26 audited engine enums,
+  paired with 8 complete struct-literal witnesses and 9 closed-subset <code>register_rules</code> calls (4
+  <code>GameEvent</code> operation completions, 1 <code>ObjectSelector</code>, 4 <code>TriggerCondition</code>s).</li>
+  <li><strong><code>EXECUTION_TEXT</code></strong> (<code>pub(crate) const</code> in
+  <code>managym/src/agent/effect_execution.rs</code>): adds <code>"cycling"</code> and
+  <code>"permanent chosen for counter removal"</code>; debug <code>Projection::field_name</code> asserts every emitted
+  label is listed here.</li>
+  <li><strong><code>ManaSpent</code></strong> (<code>effect_execution.rs</code>) and
+  <strong><code>PlayGrantExtension</code></strong> (<code>play_grant.rs</code>): widened from private to
+  <code>pub(crate)</code> (fields included) solely so <code>record_vocabulary.rs</code> can construct complete struct
+  literals.</li>
+  <li><strong><code>inspect::assert_execution_tokens(&amp;Scenario, &amp;[(TokenKind, &amp;str)])</code></strong>
+  (<code>managym/tests/support/inspect.rs</code>): test helper checking debug <code>Observation::new</code>,
+  <code>InputRows::read</code>, expected token presence in a suspended frame, and empty
+  <code>missing_program_tokens</code>.</li>
+  <li><strong>Published library API:</strong> Zero changes to <code>PUBLIC_MODULES</code> or
+  <code>managym/__init__.pyi</code>; <code>scripts/public_api.py check</code> passes against
+  <code>tests/public_api.json</code>.</li>
+</ul>
 
 <h2>4. Trade-offs and invariants going forward</h2>
 
 <ul>
-  <li><strong>Every new <code>ModelConfig</code> field forces an explicit Metal decision:</strong>
-  <code>tests/model/test_mlx_backend.py</code> fails if a new field is not classified into either
-  <code>MLX_MODEL_FIELDS</code> (supported by the MLX forward) or the Torch-only exclusion list. Unclassified fields
-  cannot silently produce wrong logits on Metal.</li>
-  <li><strong>Critic parameters stay in <code>MLXActorCritic</code>:</strong> The value token participates in object
-  attention (affecting action logits), and keeping <code>value_head</code> / <code>value_readout</code> preserves exact
-  canonical checkpoint admission and lets search read critic values through <code>evaluate</code>, while regular scoring
-  skips critic compute through <code>evaluate_logits</code>.</li>
-  <li><strong><code>manabot.eval.local</code> is Torch CPU only:</strong> Dropping <code>--backend mlx</code> removed
-  <code>configure_cpu_inference</code>, <code>seeded_inference</code>, scalar sampling, and <code>backend_name</code>
-  threading across six eval/sim modules; fast Mac eval lives exclusively on Metal behind
-  <code>manabot/backends/inference.py</code>.</li>
-  <li><strong>Generic learning boundary preserved:</strong> <code>AdmittedRollout</code>, <code>PackedActions</code>,
-  and <code>ActorCritic</code> stay under <code>if TYPE_CHECKING:</code> in <code>health.py</code>,
-  <code>objective.py</code>, and <code>decision_weights.py</code> so
-  <code>test_generic_learning_pieces_import_without_the_player</code> keeps passing.</li>
-  <li><strong>Serialized keys keep their spelling:</strong> <code>"backend": "torch"</code> in run records and
-  <code>"execution/backend": "torch"</code> in logged rows are retained for dashboard and schema compatibility.</li>
-  <li><strong>Aligned-bf16 benchmark arms stay runnable at <code>HEAD</code>:</strong>
-  <code>experiments/tla_aligned_bf16.py</code> scopes its custom <code>fused_adam</code> / <code>compile_forward</code>
-  and SDPA receipt through <code>bench_learner</code> rather than keeping backend wrapper classes, while preserving its
-  historical report byte for byte.</li>
-  <li><strong>Unverified locally (left to CI / GPU runs):</strong> Real CUDA training, CUDA <code>live_tokens</code>
-  preparation without the removed compact buffers, <code>experiments/tla_compile.py::v3-parity-rerun</code> on GPU, and
-  CI checks still in progress on PR #760 (including <code>Engine Budget</code>).</li>
-  <li><strong>Security:</strong> This diff deletes dead backend code and simplifies internal training/inference types; it
-  does not touch auth, credentials, secrets, outbound telemetry, untrusted input parsing, or deployment.
-  <code>lf security-review</code> is not needed before delivery.</li>
+  <li><strong>Incidental witness tokens in fresh models:</strong> Serializing real witness values adds a few incidental
+  predicate/subtype names to <code>runtime_tokens()</code>. Python skips any key already in <code>catalog_tokens()</code>;
+  freshly initialized models gain a handful of embedding rows; stored checkpoints and the pinned pilot keep every
+  existing key and hash unchanged.</li>
+  <li><strong>Unknown tokens stay fatal in release:</strong> Kept as an intentional fail-fast invariant rather than
+  silently mapping unknown keys to an unknown embedding row, because compile-time witnesses and debug card tests now
+  catch drift before training runs start.</li>
+  <li><strong>Two subset spellings by ownership:</strong> Types serialized whole across many variants
+  (<code>EventBinding</code>, <code>CostComponent</code>, <code>Modification</code>) use <code>witnesses! ... ; omit</code>
+  so new variants require an explicit decision; types whose projected subset is owned by a small closed match in
+  <code>effect_execution.rs</code> (<code>GameEvent</code>'s 4 operation completions, <code>ObjectSelector</code>,
+  <code>TriggerCondition</code>) use plain <code>register_rules</code> calls so unrelated new events do not create noisy
+  omit lists.</li>
+  <li><strong>Historical keys retained in <code>register_retained_tokens</code>:</strong> Keeps
+  <code>EventBinding::SacrificedBy</code>, <code>Field("mode")</code>, <code>/Modification::ModeChosen</code>, and ~60
+  closing keys for unit variants so older checkpoints remain readable without a retirement migration.</li>
+  <li><strong>Invariants to preserve:</strong>
+    <ul>
+      <li>Populate optional or <code>#[serde(skip_serializing_if = ...)]</code> fields in witnesses with non-skipped
+      values whenever a runtime projection can emit them (a skipped default satisfies the compiler without registering
+      the field).</li>
+      <li>Never serialize raw storage <code>ObjectId</code>s into runtime program tokens; project them via
+      <code>out.object_id</code> / <code>out.object_ids</code> and clear them before writing the struct, as
+      <code>Decision::Payment</code> and <code>EventBinding::{Countered, ExileLinked}</code> now do.</li>
+      <li>Do not remove keys from <code>register_retained_tokens</code> or <code>EXECUTION_TEXT</code> without
+      classifying checkpoint retirements in <code>managym/src/cards/token_renames.rs</code>.</li>
+    </ul>
+  </li>
+  <li><strong>Security &amp; privacy:</strong> No auth, credentials, secrets, telemetry, outbound network, or deployment
+  paths changed. Viewer privacy improves on <code>Decision::Payment</code> by keeping raw storage IDs out of policy
+  tokens. <code>lf security-review</code> is not needed.</li>
 </ul>
 
 <h2>5. Findings</h2>
 
-<lf-component name="decision" id="f1" title="1. Drop MLXBackend and resolve('mlx') (~60 lines; R4-1)" recommendation="File Task">
-  <p>Concept reviews 4–5 noted that MLX is now an evaluation device, not a swappable backend: <code>resolve("mlx")</code>
-  has only three callers (all inside <code>manabot/backends/inference.py</code>) and its <code>precision</code> parameter
-  exists solely for MLX. Held unbuilt here to respect the 2026-11-12 multi-backend direction fence; folded into
-  follow-up Task <code data-no-check>84ae7f</code> so it lands in one pass with Finding 2 once you confirm Question 1
-  as "retired".</p>
+<p>Everything left outside this PR was reviewed across concept reviews 1–3 and QA. None clears the bar for filing a
+follow-up Task; all five are dropped below.</p>
+
+<lf-component name="decision" id="f1" title="1. Five runtime-only Effect names stay as typed strings in register_runtime_tokens" recommendation="Drop">
+<p><code>RestoreController</code>, <code>SelectTargetRequirement</code>, <code>HaveAbilitiesOf</code>,
+<code>ExileNamed</code>, and <code>GrantPlay</code> (plus fields <code>"definition"</code>, <code>"index"</code>,
+<code>"name"</code>) are still typed strings in <code>managym/src/agent/record_vocabulary.rs</code> instead of five
+<code>register_rules(out, &amp;Effect::…)</code> values.</p>
+<p><strong>Why Drop:</strong> The cards crate's <code>every_effect_variant_reaches_the_learning_tokens</code> already
+guards every <code>Effect</code> variant exhaustively and reports missing keys with their serialization path.
+Constructing five <code>Effect</code> values in the engine crate would duplicate the cards crate's examples
+(<code>GrantPlay</code> alone has seven fields). Revisit only if the list grows substantially or <code>Effect</code>
+witnesses move into the engine crate.</p>
 </lf-component>
 
-<lf-component name="decision" id="f2" title="2. Remove the remaining resolve('torch') / TorchBackend / Backend protocol seam (~25 sites; R4-4)" recommendation="File Task">
-  <p>About 25 sites in <code>verify/</code>, <code>sim/</code>, <code>belief/</code>, <code>model/catalog.py</code>,
-  <code>eval/admission.py</code>, <code>recipes/belief_sampler.py</code>, and 15 test lines still pass
-  <code>resolve("torch")</code> or <code>BACKEND</code> into single-value <code>backend:</code> parameters. Kept out of
-  PR #760 because open <a href="https://github.com/loopflowstudio/manabot/pull/736">PR #736</a> rewrites
-  <code>BackendPolicy</code> and adds <code>PolicyEvaluator[BackendPolicy]</code> in the same files.
-  <strong>Filed locally</strong> in the <code>infra</code> wave as <code data-no-check>84ae7f</code>
-  (<code data-no-check>task_84ae7ffc75ef4be7bfa03da152c551f8</code>, pending Linear sync via
-  <code>lf task sync 84ae7f</code>) with PR #736 noted as its dependency.</p>
+<lf-component name="decision" id="f2" title="2. No marker trait forcing new Projection::field types into record_vocabulary.rs" recommendation="Drop">
+<p><code>witnesses!</code> catches new variants/fields on types already registered, but discovering that a brand-new
+Rust type began being passed to <code>Projection::field</code> remains an audit backed by debug
+<code>TokenWriter::into_rules_tokens</code> panics and card tests rather than a compile-time marker trait.</p>
+<p><strong>Why Drop:</strong> A marker trait would touch every serialized rules type and nested field type for little
+benefit over the debug <code>into_rules_tokens</code> backstop, which fires immediately in any debug card or QA test
+that reaches the new projection.</p>
 </lf-component>
 
-<lf-component name="decision" id="f3" title="3. Close obsolete unstarted tracker issue MTG-562" recommendation="Drop">
-  <p>Unstarted <code>MTG-562</code> ("Fuse MLX finiteness check and gradient clip scaling into the compiled update")
-  targeted <code>manabot/backends/mlx/learner.py</code>, which this PR deletes. Tracker cleanup outside this PR: close
-  <code>MTG-562</code> once PR #760 lands.</p>
+<lf-component name="decision" id="f3" title="3. Unknown program tokens remain fatal in release instead of mapping to an unknown row" recommendation="Drop">
+<p>In release training runs, an unregistered token still raises <code>ValueError</code> at policy admission instead of
+falling back to a reserved unknown embedding row and counting the miss.</p>
+<p><strong>Why Drop:</strong> Silent fallback masks rules/vocabulary drift during expensive runs. With compile-time
+witnesses plus debug admission checks in place, failing fast stays the safer contract.</p>
 </lf-component>
 
-<lf-component name="decision" id="f4" title="4. Frozen historical experiments no longer launch at main" recommendation="Drop">
-  <p><code>experiments/tla_teacher_actor_rows.py:216</code> and <code>experiments/mini_baseline_backends.py:145</code>
-  pass a <code>backend</code> argument to <code>self_play</code> / <code>BaselineConfig</code>. Both are frozen
-  evidence whose report tests still pass; do not edit them, and check out their frozen commits if they ever need to be
-  re-run.</p>
+<lf-component name="decision" id="f4" title="4. Historical unused keys in register_retained_tokens (~60 closing keys and retired names)" recommendation="Drop">
+<p><code>register_retained_tokens</code> preserves <code>EventBinding::SacrificedBy</code>, <code>Field("mode")</code>,
+<code>/Modification::ModeChosen</code>, and ~60 unit-variant closing keys that nothing emits anymore.</p>
+<p><strong>Why Drop:</strong> Explicitly out of scope for MTG-736; removing them requires
+<code>token_renames.rs</code> retirement entries and checkpoint compatibility review, with negligible memory cost
+today.</p>
 </lf-component>
 
-<lf-component name="decision" id="f5" title="5. Relocating pure RL math out of manabot/policy/" recommendation="Drop">
-  <p><code>manabot/policy/returns.py</code> (279 lines) and <code>manabot/policy/captured_observations.py</code>
-  (85 lines) are still imported by <code>eval/credit_assignment_probe.py</code>, <code>belief/hand_training.py</code>,
-  and <code>verify/decision_memory_probe.py</code>. Left in place with no separate Task filed.</p>
+<lf-component name="decision" id="f5" title="5. Skipped-value witness fields and hex-only missing-token diagnostics" recommendation="Drop">
+<p>A struct/enum witness can still satisfy the compiler using a <code>skip_serializing_if</code> default (registering
+nothing for that field), and <code>missing_program_tokens</code> reports missing keys as hex pairs without reversing
+them to names.</p>
+<p><strong>Why Drop:</strong> All current witnesses populate non-skipped values where the engine can emit them, and
+debug <code>into_rules_tokens</code> catches any omission before shipping. Reversing hex keys is unnecessary now that
+compile-time checks arrive first.</p>
 </lf-component>
 
 <h2>6. Questions</h2>
 
-<p>Because this review ran headless, all five design choices below remain yours. Advancing to delivery keeps the
-branch as built and leaves <code data-no-check>84ae7f</code> unstarted in <code>infra</code> so you can confirm or
-adjust any of them.</p>
-
-<div data-choice="q1" data-label="1. Multi-backend layout: retired or paused?">
-  <p>1. Now that MLX training and the training protocols are deleted, should the remaining <code>resolve()</code> /
-  <code>TorchBackend</code> / <code>MLXBackend</code> seam be retired after PR #736, stripped now, or kept?</p>
-  <button data-value="1a">1a. Retired — ship as built and remove the whole seam in Task 84ae7f after PR #736 (headless choice)</button>
-  <button data-value="1b">1b. Retired — also take R4-1 (drop MLXBackend / resolve("mlx")) in this PR before merging</button>
-  <button data-value="1c">1c. Paused — keep the seam and cancel Task 84ae7f</button>
+<div data-choice="q1" data-label="1. Witness-derived runtime registration vs. typed string lists">
+<p>1. Keep witness-derived registration (<code>witnesses!</code> serializing real constructors through
+<code>rules_token_names</code>)?</p>
+<button data-value="1a">1a. Keep witness-derived registration as built (recommended) — one source of truth; fresh models add a handful of incidental rows while stored checkpoints bind unchanged</button>
+<button data-value="1b">1b. Switch back to typed string lists plus a <code>#[cfg(test)]</code> exhaustive match — keeps <code>runtime_tokens()</code> minimal at the cost of maintaining names twice</button>
 </div>
 
-<div data-choice="q2" data-label="2. Merge order against PR #736 (MTG-693)">
-  <p>2. Both PR #760 and <a href="https://github.com/loopflowstudio/manabot/pull/736">PR #736</a> touch inference
-  loading. Should PR #760 land first so #736 rebases onto the trimmed MLX package?</p>
-  <button data-value="2a">2a. Land PR #760 first; #736 rebases (headless choice)</button>
-  <button data-value="2b">2b. Hold PR #760 and land #736 first</button>
+<div data-choice="q2" data-label="2. Viewer-safe payment joins for TapPower.selected and RemoveCounters.choosing_from">
+<p>2. Keep projecting mid-payment object selections as viewer joins and clearing those fields in
+<code>progress.owed</code>?</p>
+<button data-value="2a">2a. Keep viewer joins and cleared fields as built (recommended) — keeps raw storage <code>ObjectId</code>s out of policy tokens, matching announced payment projection</button>
+<button data-value="2b">2b. Serialize <code>progress.owed</code> verbatim and witness empty fields — simpler projection, but exposes raw storage IDs when <code>choosing_from</code> or <code>selected</code> is populated</button>
 </div>
 
-<div data-choice="q3" data-label="3. Compiled-versus-eager CUDA capture check">
-  <p>3. <code>manabot/backends/torch/capture.py</code> keeps <code>experiments/tla_compile.py::v3-parity-rerun</code>
-  rerunnable after Torch upgrades. Keep it, or treat it as a one-time gate?</p>
-  <button data-value="3a">3a. Keep rerunnable in torch/capture.py (headless choice)</button>
-  <button data-value="3b">3b. One-time gate — delete capture (frozen commit 4cd8e2b30fd3 preserves it)</button>
+<div data-choice="q3" data-label="3. Five runtime-only Effect names as typed strings">
+<p>3. Leave the five runtime-only <code>Effect</code> variants and three fields as typed strings in
+<code>register_runtime_tokens</code>?</p>
+<button data-value="3a">3a. Leave them as strings (recommended) — cards crate's exhaustive <code>Effect</code> observability test already guards them with serialization paths</button>
+<button data-value="3b">3b. Replace them with five <code>register_rules(out, &amp;Effect::…)</code> values in the engine crate</button>
 </div>
 
-<div data-question="q4" data-label="4. Scene checkpoints on Metal">
-  <p>4. Scene checkpoints currently fall back to MPS on Apple Silicon. Should MPS fallback remain the steady state, or
-  is a Scene MLX forward wanted later?</p>
-  <textarea></textarea>
-</div>
-
-<div data-choice="q5" data-label="5. Aligned-bf16 benchmark arms at HEAD">
-  <p>5. <code>experiments/tla_aligned_bf16.py</code> keeps its bench arms runnable at <code>HEAD</code> through a
-  scoped <code>bench_learner</code> helper. Keep that, or pin the bench stage to its historical commit?</p>
-  <button data-value="5a">5a. Keep runnable at HEAD via bench_learner (headless choice)</button>
-  <button data-value="5b">5b. Pin to 19cf5408d24b and call plain self_play</button>
+<div data-choice="q4" data-label="4. Register all seven resolving CostComponent variants now">
+<p>4. Keep all seven newly added resolving <code>CostComponent</code> variants plus <code>Field("exiled")</code>
+registered upfront?</p>
+<button data-value="4a">4a. Keep all seven registered (recommended) — covers everything <code>CostComponent::resolving</code> can emit before future cards use them in <code>MayPay</code>/<code>Ward</code>/<code>EntryUnless::Pay</code></button>
+<button data-value="4b">4b. Register only variants currently reachable on printed cards and add the rest to <code>omit</code></button>
 </div>

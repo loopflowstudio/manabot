@@ -39,6 +39,29 @@ checkpoint retirement entries for the replaced permission tokens.
 The second publication sync keeps the MTG-736 review pages at their working
 paths. The MTG-733 pages remain at `8dff6fcdab`; its decisions are carried below.
 
+## MTG-736 ship-review (headless)
+
+- Advanced PR #763 to delivery as built (`72df4be79c`, base `8dff6fcdab`; 10
+  non-scratch files changed). Every promised behavior holds across concept
+  review 3 (`3afb729638`), compression (`61bf2c1d3c`), QA (`e5d358f769`), and
+  the final sync (`72df4be79c`).
+- Filed zero follow-up Tasks: all five deferred findings (five runtime-only
+  `Effect` strings, marker trait for `Projection::field`, fatal unknown tokens,
+  historical `register_retained_tokens` keys, skipped-value witnesses / hex-only
+  panics) stay dropped.
+- Open questions Q1–Q4 remain on `.lf/scratch/ship-review.page.html`:
+  (1) witness-derived registration vs. typed string lists,
+  (2) viewer-safe payment joins for `TapPower.selected` and
+  `RemoveCounters.choosing_from`,
+  (3) leaving the five runtime-only `Effect` names as typed strings, and
+  (4) keeping all seven resolving `CostComponent` variants registered upfront.
+- CI `Engine Budget` (run `47465095750`, job `145499854658`) was still running
+  during headless ship-review; static hot-path review confirms zero stepping,
+  search, or digest impact (`TokenNames` defaults to zero-sized `()`,
+  `register_runtime_tokens` runs once in `LazyLock`, and `Decision::Payment`
+  uses `Cow::Borrowed` on observation projection only). Delivery/land remains
+  gated on CI completion.
+
 # MTG-733 questions and decisions made for review
 
 - **Remove `manabot/eval/local.py --backend mlx` and keep MLX strictly behind `eval/agent_loader.py` (made for review, reversible).**
