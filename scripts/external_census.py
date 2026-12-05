@@ -167,11 +167,11 @@ def checkout(cache: Path, upstream: Upstream) -> Path:
             )
             staging.rename(path)
     if git(path, "rev-parse", "HEAD") != upstream.pin:
-        raise ValueError(f"{path} must be at {upstream.pin}")
+        raise ValueError(f"{path} must be at {upstream.pin}; delete it to fetch again")
     if git(
         path, "status", "--porcelain", "--untracked-files=no", "--", upstream.directory
     ):
-        raise ValueError(f"{path} has modified test sources")
+        raise ValueError(f"{path} has modified test sources; delete it to fetch again")
     return path
 
 
@@ -222,8 +222,12 @@ def check(root: Path) -> bool:
     owners = set(faces.values())
     tests, subjects = census(root, faces)
     rows = {}
-    for line in (root / LEDGER).read_text(encoding="utf-8").splitlines():
-        row = json.loads(line)
+    lines = (root / LEDGER).read_text(encoding="utf-8").splitlines()
+    for number, line in enumerate(lines, 1):
+        try:
+            row = json.loads(line)
+        except json.JSONDecodeError as error:
+            raise ValueError(f"{LEDGER}:{number}: {error}") from error
         key = (row["engine"], row["source_file"], row["source_test"])
         if key in rows:
             raise ValueError(f"Duplicate ledger row: {' '.join(key)}")

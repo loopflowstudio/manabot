@@ -1,6 +1,8 @@
 from dataclasses import replace
 import json
 
+import pytest
+
 from scripts import external_census
 
 
@@ -130,3 +132,8 @@ def test_census_requires_a_row_for_each_method_at_the_pins(
             )
     assert external_census.check(tmp_path)
     assert "missing ledger rows: 0" in capsys.readouterr().out
+
+    with ledger.open("a") as entries:
+        entries.write('{"engine":\n')
+    with pytest.raises(ValueError, match=r"external_scenarios\.jsonl:3: "):
+        external_census.check(tmp_path)
