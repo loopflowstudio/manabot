@@ -603,7 +603,6 @@ CARGO_BUILD_JOBS=2 cargo nextest run --manifest-path managym/Cargo.toml \
 
 ```text
     PASS [   0.02s] managym::rules_tests rules::external_scenarios_ledger::external_scenarios_ledger_is_valid
-     Summary [   0.03s] 1 test run: 1 passed, 0 skipped
 ```
 
 Each JSON line records `engine` (`xmage`, `forge`, or `phase`), `source_file`
