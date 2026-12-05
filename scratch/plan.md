@@ -269,6 +269,8 @@ Fixes the checks forced: `21e9d63464` adds the 48 `fin.*` rows to `boosters.tsv`
 
 ## Review targets
 
+Pass 10 (review fixes, one 30–50 minute pass). The card-review pass (`29f69f0774`) set these; no code has landed since. Confirmed on `29f69f0774`: `effect_execution.rs:2002`, `scene/choices.rs:1228` and `decision_context.rs:753` still match only `from: Some(LibraryTop(_))`, so Choco stage 2 and Memories Returning picks show no inspected pool and Academy's prompt falls through to the generic `select_cards` text; `heuristic/tests.rs:616` only asserts `counter_tax_x.is_some()`.
+
 1. **Unify `Decision::SelectCards` library-look visibility across v11 `effect_execution`, Scene `choices`, and Academy `decision_context`, and cover Choco stage-2 privacy under `determinize`:**
    - Add one authority `Decision::library_look(&self) -> Option<LibraryLook>` (returning `look` or `LibraryLook::Private` for `from: Some(SelectionDomain::LibraryTop(_))`, preserving `look: None` on `LibraryTop` private looks so existing decision digests stay fixed) and route `Decision::library_inspection`, `Decision::publicly_revealed`, `managym/src/agent/effect_execution.rs:2002`, `managym/src/scene/choices.rs:1228`, and `managym/src/decision_context.rs:753` through it.
    - Verify with directed tests that **Choco, Seeker of Paradise** stage 2 (`from: None, look: Some(Private)`) projects `"inspected"` in `effect_execution`, emits `inspected_cards` in Scene, reports `"private_inspection"` in `decision_context`, and keeps its remaining looked-at cards pinned only for the chooser under `Game::determinize` (extending `fin::choco_private_look_survives_only_the_choosers_sampled_worlds` past stage 1).
@@ -276,13 +278,14 @@ Fixes the checks forced: `21e9d63464` adds the 48 `fin.*` rows to `boosters.tsv`
 2. **Test `EffectContext::counter_tax_x` against a live board for Swallowed by Leviathan:**
    - Extend `managym/src/agent/heuristic/tests.rs` (`heuristic_counter_tax_reads_the_announced_x` or a sibling test) to score/choose `Swallowed by Leviathan` against an opponent's spell on the stack across varying graveyard sizes (e.g., 0 vs 3 graveyard cards with 2 opponent mana) so `counter_tax_x` reading `agent.zone_counts[Graveyard]` is exercised directly and matches the engine's resolution tax.
 
+3. **Guard Gilgamesh's reflexive Equipment choice (`fin.rs:2748-2762`) with `If(Samurai you control >= 1, …)`** so a controller with no Samurai gets no dead `SelectCards(Remembered, equipment, 0..=1)` decision; extend the Gilgamesh card test with the zero-Samurai case (no decision offered, Equipment unattached).
+
 ## Deferred findings
 
 - **`Condition::TargetDealtDamageThisTurn` duplicates `CardPredicate.dealt_damage_this_turn`:** Only `tla.sold_out` uses `Condition::TargetDealtDamageThisTurn`. Deferred as a separate outcome because `tla.sold_out` is in the TLA pinned pilot decks, so retiring it requires an approved pilot break.
 - **`GameEvent::CoinFlipped` Academy presentation line (`presentation_lines.rs:493`):** Left empty alongside `Proliferated`; adding a `Flipped` presentation kind modifies the closed `protocol/experience-v1.schema.json` union, Python `experience.py`, and Academy UI (open question for ship-review).
 - **`Effect::EachPlayerChooses.per_chooser` overloads `Actor::You`:** Every other `EachPlayerChooses` caller uses controller-independent bounds (`Fixed` / `ChosenNumber`), forcing `("you" meaning the chooser)` in `ability_description.rs:2738`. Defer to `Actor::Chooser` if a second per-chooser expression lands.
 - **`Effect::RemoveCounters.chosen` overloads fixed counter kind vs modal continuation (`resolution.rs:2393-2445`):** Safe for all current callers (`count: 1`), but removing `count > 1` of a fixed kind would fall through to `CounterKind::ALL` modal choice on 1 permanent or stop after 1 removal on multiple permanents (separate outcome when a card needs >1 fixed-kind removal).
-- **`Gilgamesh, Master-at-Arms` reflexive trigger with zero Samurais (`fin.rs:2748-2762`):** Offers a no-op `SelectCards(Remembered, equipment, 0..=1)` when you control no Samurai; guarding with `If(Samurai >= 1, ...)` removes the dead choice.
 - **`CastPermissionData` boolean proliferation:** Keeping `until_your_next_end_step` additive preserves patch-clean API/schema compatibility; unifying duration flags into an enum is its own breaking Task (noted in `.lf/scratch/questions.md`).
 - **Pre-existing modal cards with repeated implicit `Target(spec)` across modes:** Clash of the Eikons was fixed with separate `TargetClause`s; auditing pre-existing catalog cards for the same collapse is a separate outcome.
 - **Speculative notes (no current caller):** `ObjectSelector::AttachedTo` in `LayerValueEnv`/`ReadSet` and `EffectFrame.won_flip` in `project_frame`.
