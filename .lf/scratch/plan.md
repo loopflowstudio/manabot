@@ -314,3 +314,9 @@ the synced base. All surviving pre-sync keys keep their hashes. Main's
 retirement table accounts for the nine superseded keys. A v11 catalog
 policy prepared both Necrodominance decisions through the Python bindings.
 All 22 effect vocabulary, policy admission and pinned pilot tests passed.
+
+The publication sync onto `8dff6fcdab` kept the vocabulary code intact and
+resolved six scratch conflicts. After rebuilding the debug extension for
+main's Torch-only training change, the same 22 Python tests passed. Both
+live Necrodominance decisions prepared again, all 471 explicit vocabulary
+registrations were present, and the public API check passed.
