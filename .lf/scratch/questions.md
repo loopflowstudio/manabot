@@ -640,3 +640,10 @@ payment query and therefore changes when execution skips the other Goblins.
 Keep the HOB 3 concept review at `.lf/scratch/concept-review.page.html` for
 this Task. The MTG-733 review remains in main commit `8dff6fcdab`. The HOB 3
 plan is in `scratch/plan.md`.
+
+## MTG-705 equip measurement
+
+Use the synced pass start `a127fdac40` as the control for both equipment
+boards and the default release benchmarks. Compare each offered Cutlass,
+each ordered target and each available payment mode through resolution on
+a separate fork of the priority position.

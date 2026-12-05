@@ -279,16 +279,7 @@ rollout samples.
 
 - **Empty attack declarations** — done in `0cc244f6fa`. Across 512 games, 9,431 fewer layer boards were built.
 - **Selected mana costs** — done in `6fae952a6b`. Bolg executes any offered sacrifice with one witness search at all three sizes.
-- **Stop target availability at the required minimum.** Priority needs
-  proof that each activation clause has enough legal targets. Its current
-  call builds the full offer vector per Equipment just to read its length.
-  Let the same target traversal stop after the required number for this
-  query. Keep full ordered traversal for publication and lookahead for
-  shared-type partners, cross-clause relations and target-dependent prices.
-  Recount the cold scans and retired instructions on Bifur and Kíli, then
-  check the equip-target replies. Compare all ordered target offers, Kíli's
-  first equip, Mauler's reduction, an unpayable target and a shared-type
-  clause without a legal partner.
+- **Activation target availability** — done in `71b0680ffc`. Both equipment boards check 5 / 9 / 17 targets when offering priority at sizes 4 / 8 / 16.
 
 Expected peak RSS for these local release benchmarks is under 64 MiB per process.
 After each slice, run the directed rules checks in debug with cache
@@ -373,6 +364,45 @@ Both edited Rust files passed rustfmt. The verifier against `beb37599ef`
 ran 3 conformance, 303 rules, 2,375 card, 40 engine and 232 Python tests.
 All passed on the first run. A concurrent plan edit invalidated the
 receipt, so the clean-head rerun records its time in `.cache/verify-plan.json`.
+
+### Activation target availability
+
+Compared the locked release examples at pass start `a127fdac40` and the
+candidate `71b0680ffc` on the same M4 Max. LLDB counted calls inside one cold priority
+scan on each board. The number of equipment activations examined stayed at
+4 / 8 / 16. Target-legality checks fell from 45 / 153 / 561 to 5 / 9 / 17.
+
+| Workload | Pass-start retired instructions | Candidate | Change |
+|---|---:|---:|---:|
+| Bifur, all checkpoints at sizes 4 / 8 / 16 | 2,217,538,388 | 1,874,218,469 | −15.48% |
+| Kíli, all checkpoints at sizes 4 / 8 / 16 | 1,687,229,235 | 895,898,429 | −46.90% |
+| Default 512 games | 37,115,478,152 | 37,261,776,357 | +0.39% |
+| Default three-seed search | 666,726,061,457 | 669,565,225,163 | +0.43% |
+
+All 75 Bifur and 48 Kíli work rows matched, including payment witnesses.
+The Bifur digest was `e584696c56a5c3c424f0a4b3b6997b4b89ef17f13faeac58566906eb603992bc`.
+Kíli's was `afa53f6ff5c7442aa9e6401d35c9f143de9004191de467c364edebca2930ae77`.
+These cover the search scores and step successors. Peak RSS across the two
+boards was 43.8 MiB. The default examples retained all four digests,
+117,146 steps, all 120 search action counts and simulation totals, and zero
+cap hits.
+
+A temporary copy of `bench_states` forked the native priority choice for
+every Cutlass and selected each target in offer order, then forked each
+payment mode and settled the stack. Each board offered 28 Cutlass activations
+across the three sizes, 392 target selections and 784 resolved outcomes.
+The ordered actions and state digests matched byte for byte. The fork
+transcripts had SHA-256 `f1331e1bacd7d68c775d3956bdf78b7144261464d3c6432a127995c0299a7d91`
+for Bifur and `82644607295140138f69c6ad62f14dfceac9e6f63029c606bcc6108399edc300`
+for Kíli.
+
+Eight directed debug tests passed in 54.75 s including compilation. They
+cover the two-creature minimum and ordered choices, Kíli's first equip,
+Mauler's target-specific discount, unpayable targets, shared-type partners,
+X-dependent division, and the layer and payment oracles. The HOB history
+benchmark self-test passed in 40.03 s including compilation. Both edited
+Rust files passed rustfmt. The pass verifier runs against `a127fdac40`
+and records its result and elapsed time in `.cache/verify-plan.json`.
 
 ---
 

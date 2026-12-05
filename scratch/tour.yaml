@@ -1,4 +1,4 @@
-at: 6fae952a6bb8d69d51a7854c6a1efe8fe63b44e6
+at: 71b0680ffcb9764cc7cdc8bf573c9a9a8e6c5b7f
 first:
   - path: scratch/plan.md
     why: The 48-card cohort, six shared mechanisms and verification
@@ -19,7 +19,9 @@ first:
   - path: managym/src/flow/mana/coupled.rs
   - path: managym/src/flow/payment.rs
   - path: managym/src/flow/play.rs
-    why: Equip identity, target-dependent equip reduction, first-equip {0}
+    why: Equip pricing and target availability at priority
+  - path: managym/src/flow/target_authority_tests.rs
+    why: A two-target activation offers every legal first choice
   - path: managym/src/flow/triggers.rs
     why: Activation, death-batch and counter triggers
   - path: managym/src/flow/event.rs
@@ -38,7 +40,7 @@ first:
     why: Directed behavior and interaction tests
   - path: managym/cards/tests/cards/observability.rs
   - path: managym/examples/bench_states/hob_history.rs
-    why: Bolg’s sacrifice choices and Dáin’s grouped attack declarations
+    why: Equipment target choices, Goblin sacrifices and taxed attacks
 hide:
   - path: conformance/semantic-kernel-w17-v6/evidence-hob-3-event-history.json
     why: Re-recorded digests; commands unchanged
