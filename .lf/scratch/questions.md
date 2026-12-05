@@ -1724,3 +1724,25 @@ Keep the root scratch files scoped to the Scene study. The incoming MTG-764
 review and decisions remain in `53d535a912`. Keep its prepare-spell identity
 changes and Scene fixture assertions alongside the branch's cast projection
 and Transformer changes. No conformance receipts changed in this sync.
+
+## MTG-737 pass 9 FDN completion
+
+Pass start `3779117c0b` after sync to `53d535a912`. The archive's
+experiment blob, extension SHA-256 and amended fingerprint all matched the
+pass 7 pins. Left the archived declaration and callbacks unchanged. Used the
+same four-worker invocation with repeated `--stage` arguments to proceed
+from FDN to equal-update and own-u50 without restarting the writer.
+
+The FDN continuation `tla-scene-encoder-2x2-fdn-300s-906b9146b267` sealed
+921 deals (3,684 legs) in 2,821 scoring seconds. Along with the 231 earlier
+deals, FDN is 1,152/1,152 under the amended environment, with zero unscored
+deals and zero failed Command replays. The independent FDN 40939 stayed
+sealed. The complete FDN readout is in `readout-pass9-fdn.json` and
+`tables-pass9-fdn.md` under the study directory. They preserve the two
+invalid TLA occurrences and show zero vocabulary keys rebound to zero
+across the eight FDN checkpoints.
+
+The pass-8 snapshot is retained as `readout-pass8-300s.json`. The exact-base
+verifier from `3779117c0b` passed 240 selected tests in 54.822 s against the
+complete FDN tables, including its dev wheel package step. Engine Budget
+remains with CI.
