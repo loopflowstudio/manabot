@@ -148,10 +148,7 @@ Explicitly excluded:
 
 ### Pass 3 — Built in `66cb1564eb`: waiting and stacked triggers share the final copy choices, and resolving frames read their stack entry. The diff verifier passed. Pass 4 audits the budget and frozen digests.
 
-### Pass 4 — Full validation & hygiene
-1. Run `cargo fmt --manifest-path managym/Cargo.toml --all`, `cargo check -p managym --features python`, and atomic `.so` rebuild.
-2. Run debug Rust suites (`rules_tests`, affected card roots, `observability`, `definitions`, `match_state_hash_tests`, `game.rs` `size_of` checks) and Python checks (`test_pinned_pilot.py`, `test_checkpoint_binding.py`, `test_public_api_contract.py`, `scripts/verify_plan.py run`).
-3. Verify frozen semantic replay digests and Academy fixtures; record any expected canonical-state or pilot updates cleanly with reasons.
+### Pass 4 — Built in `c4475bb27a`: refreshed active semantic and Academy replay witnesses, with unchanged command counts and outcomes. The pinned v11 pilot and published API stayed unchanged. Both Engine Budget examples compile. Paired timings and digests remain a PR CI check.
 
 ---
 

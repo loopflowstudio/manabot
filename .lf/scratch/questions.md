@@ -115,3 +115,35 @@ Headless kickoff choices (reversible, recorded for ship-review):
 - Keep the MTG-625 plan, questions and concept review at the checkout's shared
   scratch paths. The incoming MTG-240 versions describe a different task and
   remain in `61d16faed1`; its Layer 6 implementation merges independently.
+
+## Implementation pass 4
+
+- Pass start `c657a3ccc700ce931ccca33a0aa74dd80960b358`. Record new
+  `trigger-identity` receipts and leave their predecessors intact. The
+  semantic catalog, state and trace hashes moved, with the same 14 case
+  outcomes and 2,810 command count (4.64 seconds to build and record).
+  The 174 authored Commands, offers, events, terminal board and winner
+  are exact matches. Live, headless and persisted replay preserve their
+  observations and agree across 1,050 viewer comparisons.
+- Refresh Academy opening fixture digests using their existing Commands.
+  Preserve the retained navigation frames, including their original session
+  IDs, because the only regenerated frame differences were the fresh
+  session IDs and the frame hashes tied to those IDs.
+- `uv run --no-sync python scripts/verify_plan.py run --base c657a3ccc700ce931ccca33a0aa74dd80960b358`
+  passed in 81.194 seconds (436 Rust tests, including all 23 semantic
+  conformance tests, plus 235 Python tests and an atomic dev extension
+  rebuild). See `.cache/verify-plan.json` and `.cache/mtg-625-pass4-verify.log`.
+- Academy navigation, trigger-order reconnect, opening demos, authored
+  replay and shared effects passed 49 tests in 28.19 seconds. Checkpoint
+  binding, pinned v11 and the API contract passed 38 tests in 11.22 seconds.
+  `scripts/public_api.py check`, formatting, the Python bindings check and
+  `cargo check -p managym-cards` passed. There is no pilot re-record.
+- On the synced branch, 36 directed debug tests passed in 63.63 seconds
+  including the build (0.486 seconds of tests). This covers canonical
+  hashing, definition and token observability, Koh, Cityscape Leveler,
+  Mirrorwing, and Ward with Teach by Example. The catalog sources are
+  unchanged since Pass 1's non-modal byte comparison.
+- `cargo check --locked --example bench_search --example bench_steps`
+  passed in 11.60 seconds. Verify paired timing and digest parity in the
+  PR's Engine Budget check. Leave `managym/perf/baseline.json` unchanged
+  until the comparable candidate artifact gives a reason to move it.
