@@ -314,3 +314,14 @@ and the existing verifiers still read all three FIN conformance receipts.
 - Coin flips are a verb plus a condition (`Effect::FlipCoin`, `Condition::WonFlip` read through `Effect::If`) instead of the planned `FlipCoin { on_win, on_lose }`: the card guide's "a verb that depends on its result is an `If` composition" rule (like `Condition::Moved`), no new nested-effect walkers, and "if you lose the flip" is `Condition::not(WonFlip)`. The result lives in `EffectFrame.won_flip` (scope-local like `moved`; a bool in existing padding, `size_of` checks pass).
 - No forced-flip override hook: tests reseed the rules RNG (`Game::reseed`) over 16 seeds and assert both outcomes occur and replay identically. A CR 705.3 forced-win effect (Edgar) would add its override inside `Game::flip_coin`.
 - `GameEvent::CoinFlipped` has no Academy presentation line or policy event row yet (explicit `return vec![]` beside `Proliferated`); the flip's consequence (a Treasure) is visible. Adding a `Flipped` presentation kind touches the experience schema, Python and Academy; left for the final slice or review to decide.
+
+## MTG-712 Slice 6
+
+- Elixir's "diverted by a replacement" subcase has no directed test: no
+  catalog card replaces a graveyard-to-library move (Rest in Peace is not
+  defined, and it only affects moves into a graveyard). The
+  `in_zone: Some(Library)` filter is the same one milled-card counts use.
+- `CountersRemovedThisWay` totals every `RemoveCounters` in the scope rather
+  than only the latest one, because the kind-choice loop continues as
+  further `RemoveCounters { chosen: Some(_) }` instructions. Selection scopes
+  start their own count, so Garnet reads only its removals.
