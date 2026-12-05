@@ -107,3 +107,9 @@ Keep the native passive-opponent game and the existing resume assertion. The
 first command update can acknowledge the human move before bot and automatic
 actions reach the next decision. Wait for an enabled offer or the game result
 before treating that update as a settled stop. No timeout change is needed.
+
+## Sync onto main at 4668922a96
+
+Keep the MTG-452 plan, decisions, tour, and review pages in the active scratch
+slots. MTG-296's separate review and decisions are available in the incoming
+merge parent. Keep its targeting tests and engine documentation as merged.
