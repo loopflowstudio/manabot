@@ -93,3 +93,9 @@ Left open:
 6. **Prior and format vector are confounded in `format`.** One arm changes
    both. Assumed acceptable for `E0` (stated in the report's limits); an
    ablation arm is the follow-up only if `format → native` stays wide.
+7. **`member=None` default on multi-member models (surfaced in `write-docs`).**
+   Defaulting `member=None → 0` when `len(members) > 1` risks silently masking
+   a deck under member `0` (`fdn`) if a caller forgets `member=`; requiring
+   explicit `member` (and/or accepting member name `str` like `"tla"`) avoids
+   silent mis-indexing. Kept `plan.md`'s `int | None = None` (`None → 0`) as
+   the reversible default for Pass 2 unless changed.

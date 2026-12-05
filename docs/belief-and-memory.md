@@ -202,11 +202,121 @@ on our TLA frontier recipe (`focus_film=True, stream_norm=True`):
    reusing Track 1's cross-attention block so unfocused/multi-target actions can
    query arbitrary board objects (e.g., opponent's untapped mana) directly.
 
+### Track 6 — Cross-Set Format × Archetype Deck Belief
+
+Generalizes `OpponentDeckHypothesizer` across multiple Limited sets on one union
+card axis and adds an optional format-invariant archetype readout (`color` pip
+profile and/or learned `prototypes`) for zero-shot transfer to unseen sets and
+partial-deck archetype inference. All new modules and options remain internal
+(outside `PUBLIC_MODULES`).
+
+#### Usage (intended API)
+
+```python
+import numpy as np
+import managym
+from manabot.backends.torch.deck_hypothesis import (
+    OpponentDeckHypothesizer,
+    infer_archetype,
+)
+from manabot.belief.deck_belief import format_cards
+from manabot.belief.deck_hypothesis import ArchetypeSettings, member_format
+from manabot.belief.deck_stats import deck_stats, summarize
+
+sets = ("fdn", "vow", "fra", "tla")
+union_fmt = managym.format.Limited.of_boosters(list(sets))
+members = tuple(
+    member_format(name, managym.format.Limited.of_boosters([name]))
+    for name in sets
+)
+
+# Color × macro archetype readout on the four-set union (1,180 cards).
+model = OpponentDeckHypothesizer(
+    union_fmt,
+    members=members,
+    archetypes=ArchetypeSettings(color=True, prototypes=8),
+)
+
+# Infer archetype probabilities from a partial TLA deck (member index 3).
+cards = format_cards(union_fmt)
+known = np.zeros((1, len(cards.names)), dtype=np.float32)
+remaining = np.array([32.0], dtype=np.float32)
+labels = infer_archetype(model, known, remaining, member=3)
+# labels.color: float32 [1, 5] WUBRG simplex
+# labels.prototypes: float32 [1, 8] macro-prototype simplex
+
+# Complete-deck coordinates come deterministically from DeckStats, not the model.
+stats = deck_stats(cards)
+profile = summarize(stats, known)  # float32 [1, 13] in STATS_NAMES order
+```
+
+To run the local CPU end-to-end smoke check of the offline cross-set benchmark
+(`flat`, `format`, `color`, `b1`, `b2`, and `tla-native` on a 64-deck/set
+deterministic fixture):
+
+```sh
+uv run --extra artifacts python -m experiments.cross_set_deck_belief --smoke
+```
+
+It prints the `arm × K` IWAE `nats/draw` table, paired pool-bootstrap deltas
+against the `format` control, and partial-deck archetype diagnostics (set-NMI,
+effective prototype count `exp(H)`, cross-set summary correlation, and
+color/macro $R^2$ by reveal count `K`).
+
+#### Design and invariants
+
+1. **Bit-identical single-format parity:** When `members=()` and
+   `archetypes=None`, `OpponentDeckHypothesizer` keeps its `[C]` frequency
+   buffers, draws no extra RNG values during initialization, and omits empty
+   `members` and `None` `archetypes` from checkpoint headers and `identity`
+   digests.
+2. **Per-member priors and self-describing format vector (`MemberFormat`):**
+   Multi-member models keep per-member empirical buffers (`[F, C]`), mask
+   `sem_freq_logp` strictly to `member_mask[f]`, and form `format_vec[f]` as the
+   mean of semantic-only embeddings `sem_to_in(sem)` over `member_mask[f]` (no
+   `id_in` residual, so unseen sets use only semantic features). An unseen
+   member (`seen_total_copies[f] == 0`) reduces cleanly to its masked semantic
+   prior. Inside `forward_logits`, legality intersects `capacities > 0` with
+   `member_mask[member]` so callers pass union-axis capacities unchanged.
+3. **Archetype readout with feedback (`ArchetypeSettings`):** Reads trunk state
+   `h` after `block1` and adds a zero-initialized residual back before `block2`.
+   Because `h` still passes through the trunk unchanged, this is an auxiliary
+   readout with feedback rather than an information bottleneck. `color: bool`
+   and `prototypes: int` (0 or `>= 2`, with `color or prototypes >= 2`) select
+   the three planned configurations without a separate `kind` discriminator:
+   - `ArchetypeSettings(color=True)` — 5-way WUBRG color-profile simplex only.
+   - `ArchetypeSettings(prototypes=16)` (`b1`) — 16 learned prototypes
+     supervising all 13 `DeckStats` columns.
+   - `ArchetypeSettings(color=True, prototypes=8)` (`b2`) — 5-way color simplex
+     plus 8 macro prototypes whose `macro_stats_head` reads only the macro
+     simplex (zero gradient coupling between color loss and macro head).
+4. **Format-invariant `DeckStats` (`manabot/belief/deck_stats.py`, Torch-free):**
+   Computes 13 columns per card from `managym.card_definitions_json()`: 5 color
+   pip counts (`pip_w..pip_g`, splitting hybrid pips `0.5`/`0.5`), 3 type flags
+   (`land`, `creature`, `spell`), and 5 non-land mana-value buckets
+   (`mv_1..mv_5p`). During training, complete-deck targets come from
+   `revealed + sampled + unseen`, supervised with color-pip KL and
+   `MACRO_SCALES`-standardized macro MSE (`stats_weight=0.25`) plus a batch
+   prototype-balance term (`balance_weight=0.01`). Complete-deck coordinates for
+   downstream curriculum cells come directly from `summarize`; only partial
+   decks or learned prototype IDs need `infer_archetype`.
+5. **Checkpoints and replay buffers:** `OpponentDeckHypothesizerMetadata` stores
+   `members` and `archetypes` when set; `load_deck_hypothesizer(path, fmt)`
+   reconstructs the multi-member model from its header and rebinds `[F, C]`
+   keyed buffers along the card axis. `save_buffer_npz` / `load_buffer_npz`
+   persist `game_members` and `member_names` when non-zero and raise on
+   member-name mismatches instead of silently re-indexing games.
+6. **Current boundary:** `DeckHypothesisModel`, `LearnedDeckBelief`, and
+   `DeckBeliefTraining` remain single-format for this increment; multi-format
+   live self-play co-training and single-set play views over a union-axis model
+   are deferred until after offline `E0` results land
+   ([pre-run report](../experiments/reports/cross_set_deck_belief.md)).
+
 ---
 
 ## 4. Post-Convergence API Standardization Pass
 
-Only after Tracks 1–5 identify the winning combined architecture (encoder
+Only after Tracks 1–6 identify the winning combined architecture (encoder
 readout, history/memory representation, unified hand belief channel, and
 checkpoint tensors), run a dedicated cleanup pass to:
 

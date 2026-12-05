@@ -58,6 +58,7 @@ has not been run, so typing the command again launches what is new.
 | [batched_baseline](batched_baseline.py) | one GPU recipe ([size and batching study](reports/longer-learning-017.md)) | `batched_baseline` | — | self-play performance and learning curves |
 | [belief](belief.py) | a job that starts from another run | `policy`, then `sampler` from its final checkpoint once state shows it finished ([guide](../docs/training.md#a-recipe-that-starts-from-another-run)) | — | self-play curves and sampler metrics |
 | [deck_belief](deck_belief.py) | closed-decklist deck-completion arms on TLA trophy pools | `uniform`, `trajectory`, `mix` (scratch encoder) and `uniform-frozen` (frozen w64 encoder), three seeds each on local CPU | [report](reports/deck_belief.md) | — |
+| [cross_set_deck_belief](cross_set_deck_belief.py) | zero-shot cross-set format × archetype deck belief across FDN, VOW, FRA, and TLA | `e0-tla` (5 arms + `tla-native`, 2 seeds) and `e0-rotate` (3 leave-one-set-out rotations, 2 seeds), bundled for 1-slot `colab-g4-s8` | [report](reports/cross_set_deck_belief.md) | `deck_belief/loss`, held-out `eval/held_out_nats`, and archetype readout diagnostics |
 
 [`llm_claude`](llm_claude.py) and [`llm_qwen`](llm_qwen.py) are eval-only files,
 a language model against a frozen checkpoint over the Elemental decks; they are
@@ -98,6 +99,27 @@ uv run python -m experiments.deck_belief demo --seed 7    # closed root readout 
   `hypothesize_decklist` world feasibility into `live_scores.json`.
 - `demo --seed 7` replays one authored TLA decision, comparing Uniform,
   `EM (64)`, and `Hypothesizer (live)` against the open-decklist ceiling.
+
+### Cross-set deck belief experiment
+
+`experiments/cross_set_deck_belief.py` tests zero-shot transfer of a
+multi-member `OpponentDeckHypothesizer` with optional `color`, `prototypes`
+(`b1`), and `color × macro` (`b2`) archetype readouts across the four frozen
+Limited corpora (`FDN`, `VOW`, `FRA`, `TLA`; pre-run protocol in
+[reports/cross_set_deck_belief.md](reports/cross_set_deck_belief.md)):
+
+```sh
+uv run --extra artifacts python -m experiments.cross_set_deck_belief --smoke
+uv run etude launch experiments/cross_set_deck_belief.py --revision <COMMIT> --rent colab-g4-s8 --max-usd 3.00
+```
+
+- `--smoke` runs all union arms (`flat`, `format`, `color`, `b1`, `b2`) plus
+  `tla-native` and `Uniform`/`EM (64)` references on a deterministic
+  64-deck/set CPU fixture (20 steps) and prints the `arm × K` IWAE table with
+  paired pool-bootstrap deltas against `format` and partial-deck archetype
+  diagnostics.
+- `e0-tla` and `e0-rotate` are bundled 1-slot `colab-g4-s8` Etude jobs
+  (`workers=1`, `threads=1`, USD 3.00 combined cap); scored GPU runs are pending.
 
 ### Conditional opponent hand belief experiment
 

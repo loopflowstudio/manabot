@@ -379,6 +379,16 @@ its own checkout; nothing here duplicates it.
   `--smoke`, local `etude train` smoke in temp `ETUDE_TRACK_DIR`), zero remote
   jobs launched, zero untracked `experiments/data/` files.
 
+## Documentation Written (Pre-Implementation)
+
+Edited in place before code:
+- `docs/belief-and-memory.md` (added Track 6: Cross-Set Format × Archetype Deck Belief with intended Python API example, `--smoke` check, design invariants, and scope boundary).
+- `experiments/reports/cross_set_deck_belief.md` (committed pre-run `E0` opening paragraph with question, measures, expectation, confounds, and USD 3.00 cost cap, plus arm/corpus tables and local/Etude commands).
+- `experiments/README.md` (added `cross_set_deck_belief` table row and usage note).
+
+### Design question surfaced while writing docs
+- **`member=None` on multi-member models:** Writing the `infer_archetype` and `OpponentDeckHypothesizer` examples exposed that defaulting `member=None → 0` when `len(members) > 1` lets a caller omit `member` and silently score/sample a `tla` deck under member `0` (`fdn`)'s prior and card mask. Should `member=None` raise `ValueError` on multi-member models (`len(members) > 1`), and should `member` accept a member name (`str`, e.g. `"tla"`) in addition to an integer index? Currently keeping `plan.md`'s settled `int | None = None` (`None → 0`) unless revised in Pass 2.
+
 ## Post-Merge Execution & Curriculum Ladder (Intent Only)
 
 - **Immediate post-merge (`E0` execution):** Once this PR merges and `mini-heart`
