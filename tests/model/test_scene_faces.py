@@ -625,8 +625,9 @@ def test_modal_creature_faces_with_empty_spell_text_score_differently(
     assert difference != 0
     # Photon appears only inside the back-face offer. Verify that its expanded
     # printed text is present there and receives gradient through the scorer.
-    row = position.edge_literal[position.offer_edges[back.offered]]
-    tokens = table.pool_tokens[table.pool_rows == row]
+    row = int(position.edge_literal[position.offer_edges[back.offered]])
+    start, end = table.pool_offsets[row : row + 2].tolist()
+    tokens = table.pool_tokens[start:end]
     printed = policy.vocabulary.expand_word((kind, back_id))
     words = torch.tensor(policy.vocabulary.bind(printed).words)
     starts = (table.words[tokens].unfold(0, len(words), 1) == words).all(1)
