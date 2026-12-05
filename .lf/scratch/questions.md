@@ -93,6 +93,14 @@ The resolver itself remains the open ship-review decision. Torch keeps ranked
 actor indexes on the host so the selection mask and PPO shuffle share one
 source of truth.
 
+## MTG-733 publication
+
+Use the synced `main` as the PR base. Keep the aligned-bf16 benchmark
+runnable and preserve its historical report byte for byte. Use the local
+CPU, MPS and Metal checks for review. The integration workflow uses CPU
+Torch, so the CUDA training and compiled-versus-eager rerun still need a
+GPU run.
+
 # MTG-725 open questions
 
 - **`MEDIUM` cap sizing (reversible).** Taken: `44 h / $6.00 / 8` (exact 2× of

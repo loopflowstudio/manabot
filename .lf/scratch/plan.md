@@ -259,3 +259,11 @@ All met (review 5, `.lf/scratch/concept-review.page.html`, at `b289129706`): `To
   after the mask became a derived property. Both corrected cases and the
   multi-epoch controls passed. Device selection, context docs, the public API
   snapshot, changed-file Ruff and formatting checks passed.
+
+- Publication review synced `aed6729703` from `main`. Metal parity, Etude
+  agent selection, the throughput CLI and the package and API contracts
+  passed 140 tests. Torch continuation, warm forks, MPS training, capture
+  replay and native preparation passed 88 tests. The public API check,
+  Ruff, changed Rust formatting and `git diff --check` passed. Workspace
+  Rust formatting flags `managym/src/agent/env/snapshot.rs` on the base.
+  Real CUDA execution and compiled-versus-eager parity remain unverified.

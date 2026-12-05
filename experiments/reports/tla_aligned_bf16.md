@@ -325,7 +325,6 @@ terminated (`ended_at` verified for all 5 sessions below).
 - **2026-11-30 (`19cf5408d24b`, 19:24 UTC):** Initial bulk 10-arm `etude launch --stage bench` expired its 5-minute reservation (`launch 73b29a3907ce`, `$0.00`) during sequential source freezing across 10 jobs. Queued the 10 bench arms individually (`etude queue --job ...`) on `mtg498-colab-l4-s2` and completed all 10 arms across 3 Colab L4 sessions (`~$0.43`).
 - **2026-11-30 (20:46–21:22 UTC):** Selected `bf16-5x32-mb256` from the bench and launched `screen-ep1@4090{1,2}` on `mtg498-colab-l4-s2-66b196d194a4` and `screen-ep2@4090{1,2}` on `mtg498-colab-l4-s2-76bf502209af` (after transient Colab concurrent-session refusals cleared at 21:22 UTC). When the shared Etude server moved to `mini-heart.local` mid-flight, a duplicate queued `screen-ep2@40901` entry on `mini-heart.local` was cancelled (`$0.00`) so the live local-managed L4 ran undisturbed.
 - **2026-11-30–2026-12-01 (22:45–07:04 UTC):** Ran incremental `etude eval` passes on local Metal directly to `r2://manabot/jobs` as checkpoints landed; all 4 screen runs finished `u400` cleanly, all 5 Colab L4 rentals terminated, and the final `etude eval` sweep confirmed `nothing to play` across all 58 tournaments (`4,576/4,576` matches, `0` failed). Published evidence artifacts through `manabot.data`.
-- **2026-12-04:** Bench arms set the Torch learner's own `fused_adam` and `compile_forward` options.
 
 ### Admission checks, missing games, and training failures
 
