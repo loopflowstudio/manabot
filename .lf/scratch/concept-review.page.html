@@ -1,193 +1,246 @@
-<h1>MTG-731 concept review (built, after cleanup): the concepts line up; two choices wait for a person</h1>
+<h1>MTG-734 concept review (plan, before build): the retirement is right; one fork is lost unsaid and one frozen numbering loses its source</h1>
 
-<p><strong>Area taken.</strong> How the learner knows where each seat's trajectory finishes and what it finishes
-with: from a collected <code>RolloutBatch</code> through bootstrap prediction, GAE, loss/draw/win returns, credit
-clocks, terminal-distance diagnostics, snapshot sibling credit and the offline credit probe. Reviewed as built at
-<code>ecb1b3e6cc</code> against its base <code>879aee0a37</code>. The use it serves: one person adding a credit
-clock, return estimator or trajectory diagnostic to the Torch learner, and one person writing their own loop from
-<code>docs/training-loop.md</code>.</p>
+<p><strong>Area taken.</strong> Everything a researcher and Academy's server say to each other about a game: the
+live <code>/ws/play</code> wire, the saved game in SQLite, a recorded decision, the forks from it, and the engine's
+decision frame underneath. Reviewed as it would stand with all four planned passes in it. Nothing is built yet: the
+branch holds only the plan. The use it serves is one person on one laptop who trained a checkpoint and wants to play
+it, watch it, step through its decisions and try another line (<code>.lf/wave/academy/GOAL.md</code>), plus the
+contributor who changes that wire.</p>
 
-<p><strong>Verdict.</strong> All four review targets hold. Pass 4 (<code>084ed8652b</code>) removed the three
-leftovers the last review named and added no concept. A contributor meets one type,
-<code>TrajectoryBoundaries</code>, one reader, <code>trajectory_boundaries(batch)</code>, and estimators with one
-calling convention. Nothing new is asked of this Task. What remains is one mismatch that needs a person (sibling
-credit reads one trajectory from two records), one rounding choice, and one deferred Task.</p>
+<p><strong>Verdict.</strong> Most of the plan makes the code's concepts match the person's: one frame on the wire,
+one record per decision, one replay reader. Two places do not line up, and one of them the plan describes
+incorrectly:</p>
 
-<h2>Review targets</h2>
+<ul>
+<li><strong>Forking.</strong> The plan deletes the only fork that works on a watched game or on the opponent's
+decision, and says every shipped workflow stays intact. It does not.</li>
+<li><strong>Object addresses.</strong> The plan deletes the offer trees and then rewrites, by hand, the numbering
+those trees produced, because snapshots and commands store it. The first pass needs a differential check before
+the old code goes.</li>
+</ul>
 
-<table>
-<thead><tr><th>Target</th><th>Met</th><th>What I saw</th></tr></thead>
-<tbody>
-<tr><td>1. <code>bootstrap_predictions</code> has no empty-<code>next_done</code> branch and no
-<code>value_kind</code> width lookup; the learning rule owns the empty width</td><td><strong>Yes</strong></td>
-<td><code>bootstrap.py</code> is the chunk loop only. <code>compute_batch_targets</code> derives
-<code>width</code> from the learning rule, calls the function only when <code>boundaries.cuts.any()</code>, and
-otherwise builds <code>torch.empty((0, width))</code>. Its one production caller and the one test caller
-(<code>test_memory_execution_rows.py</code>) both pass cut batches.</td></tr>
-<tr><td>2. In <code>returns.py</code> and <code>credit_assignment_probe.py</code>, <code>boundaries</code> names only
-a <code>TrajectoryBoundaries</code></td><td><strong>Yes</strong></td>
-<td>Every <code>boundaries</code> in both files is the record. <code>counter_decay(lam, counter, last, dtype)</code>,
-the local <code>terminals</code> in <code>categorical_lambda_returns</code>, and
-<code>round_positions(readings, last)</code> name the mask they receive.</td></tr>
-<tr><td>3. <code>docs/training-loop.md</code> describes <code>rl.transition_gae</code> by <code>ends</code>
-only</td><td><strong>Yes</strong></td>
-<td>The row ends at "read only where a column's last row is not an end". No <code>of_columns</code> anywhere under
-<code>docs/</code>.</td></tr>
-<tr><td>4. Earlier targets: no admission/bootstrap boundaries, no unions, packed targets bit-identical, public API
-snapshot unchanged</td><td><strong>Yes</strong></td>
-<td>Both greps are empty. <code>tests/public_api.json</code> has no diff against the base and
-<code>scripts/public_api.py check</code> prints "public API matches". Bit-identity is the plan's recorded pass 3
-paired comparison; pass 4 renamed parameters and deleted an unreachable branch, so I did not rerun it.</td></tr>
-</tbody>
-</table>
+<p>Three smaller findings shrink the plan: one upgrade point for older saved games, a drift gate with three checks
+instead of five, and no typed fields for keys that are always empty. The plan has no <code>## Review targets</code>
+section, so there were none to check.</p>
 
 <h2>Do the concepts line up?</h2>
 
 <table>
-<thead><tr><th>What a person knows</th><th>Code at HEAD</th><th>Match</th></tr></thead>
+<thead><tr><th>What the person knows</th><th>What the code has after the plan</th><th>Line up?</th><th>What is wrong</th></tr></thead>
 <tbody>
-<tr>
-  <td>A seat's trajectory finishes at a game end (outcome known) or at a cut (frozen viewer prediction)</td>
-  <td><code>TrajectoryBoundaries(terminals, bootstrap_indexes)</code>; invariants checked at construction</td>
-  <td><strong>Yes</strong></td>
-</tr>
-<tr>
-  <td>"These are this rollout's credit facts", worked out once</td>
-  <td><code>BatchTargets.boundaries</code>, beside the batch it was read from</td>
-  <td><strong>Yes</strong></td>
-</tr>
-<tr>
-  <td>Calling a return estimator</td>
-  <td>Host estimators take <code>boundaries</code>; the documented Torch wrappers take <code>ends</code></td>
-  <td><strong>Yes</strong></td>
-</tr>
-<tr>
-  <td>A cut row's loss/draw/win target is the frozen prediction</td>
-  <td><code>targets[boundaries.cuts] = …</code> for every layout</td>
-  <td><strong>Yes</strong> (question 2 is whether to keep the rounding change)</td>
-</tr>
-<tr>
-  <td>"No cuts, so no critic forward on frozen observations"</td>
-  <td>Decided once, in <code>compute_batch_targets</code>, which also owns the empty width</td>
-  <td><strong>Yes</strong> (was no)</td>
-</tr>
-<tr>
-  <td>"Terminal", "cut", "last row", and the record holding them</td>
-  <td><code>terminals</code>, <code>cuts</code>, <code>last</code>; <code>boundaries</code> is always the record</td>
-  <td><strong>Yes</strong> (was no)</td>
-</tr>
-<tr>
-  <td>Trajectory diagnostics in a hand-written loop</td>
-  <td><code>selection_diagnostics(…, boundaries, …)</code>; the doc gives both ways to get one:
-  <code>targets.boundaries</code> or <code>trajectory_boundaries(batch)</code></td>
-  <td><strong>Yes</strong> (note 1)</td>
-</tr>
-<tr>
-  <td>Snapshot siblings share a root; each sibling's path finishes somewhere</td>
-  <td><code>TrajectorySpan</code> for start, seat and snapshot ID; <code>boundaries</code> for the endpoint and cut
-  index of the same span</td>
-  <td><strong>No.</strong> One loop, two sources (finding 1, needs a person)</td>
-</tr>
-<tr>
-  <td>Reading a batch's cuts from outside the learner</td>
-  <td>Published <code>RolloutBatch.bootstrap_indexes()</code> / <code>segment_ends()</code> return <code>None</code>
-  without explicit spans</td>
-  <td><strong>No</strong>, and not this work (finding 2)</td>
-</tr>
+<tr><td>The board I am playing on</td><td><code>RecoveryEnvelope.frame</code> on <code>observation</code> and
+<code>game_over</code>; <code>FrameUpdate.frame</code> on an accepted command</td><td>Yes</td><td>Today the same
+frame is sent three times (<code>data</code>, <code>frame</code>, <code>recovery.frame</code>). The plan calls
+<code>recovery.frame</code> the "sole carrier"; there are two, by design. Note 1.</td></tr>
+<tr><td>A saved game in History</td><td><code>Trace</code> in <code>attempts.trace_json</code>, read by
+<code>Recording</code> and <code>RecordWalker</code></td><td>Partly</td><td>Three stored shapes would be read in
+two places (<code>Recording</code> and <code>resume()</code>). Finding 3.</td></tr>
+<tr><td>A decision in that game</td><td><code>TraceEvent.decision</code>, key <code>choice:{i}</code>, served as
+<code>RecordedDecision</code></td><td>Yes</td><td>Replaces <code>ReplayDecision</code>, the hashed
+<code>DecisionAddressV2</code> key and <code>study_source</code>. The key is now the step number the analyses
+already use.</td></tr>
+<tr><td>Why the bot chose it</td><td><code>BotDecision</code> on the step; saved analyses
+(<code>AnalysedDecision</code>)</td><td>Yes</td><td>Advice was a second answer to the same question with no caller
+in <code>academy/ui/src</code>. Wave memory records live advice as retired on 2026-10-30.</td></tr>
+<tr><td>Try another line from here</td><td><code>played_from</code> (Play on from here) and
+<code>agent_line</code> (See its line)</td><td><strong>No</strong></td><td>Neither covers a watched game or the
+opponent's decision. Study Retry did. Finding 1.</td></tr>
+<tr><td>(nothing: the person never sees it)</td><td><code>ObjectCandidateAddress {offer_id, role,
+candidate_id}</code> on every <code>DecisionFrame</code></td><td><strong>No</strong></td><td>Coordinates into
+offer trees that no longer exist, in a numbering different from the frame's own <code>offers</code>.
+Finding 2.</td></tr>
+<tr><td>The legal options at a decision</td><td><code>DecisionOption</code> with <code>source</code>,
+<code>help</code>, <code>choices</code> always null or empty</td><td>Partly</td><td>Three keys kept only so a hash
+does not move, planned as typed fields <code>Option&lt;()&gt;</code> and <code>Vec&lt;()&gt;</code>.
+Finding 5.</td></tr>
+<tr><td>(contributor) nothing on the wire without a consumer</td><td><code>test_academy_drift_gates.py</code>,
+five checks</td><td>Partly</td><td>Two checks restate a test that exists or guard a hand-kept list.
+Finding 4.</td></tr>
+<tr><td>(contributor) conformance evidence</td><td><code>AuthorityTransition</code> in
+<code>conformance/authority_probe.py</code></td><td>Yes</td><td>The server stops carrying a type only frozen
+receipts read. Note 2.</td></tr>
 </tbody>
 </table>
 
-<h2>The biggest mismatch: sibling credit reads one trajectory from two records</h2>
+<h2>Biggest mismatch: "Try another line" is the Wave's fourth measure, and the plan removes its widest form</h2>
 
-<p>Unchanged since the last review, and held open on purpose: the plan keeps the built split because the Task
-direction names sibling credit as a consumer of the single representation. <code>replace_root_targets</code> walks
-root spans. Each span already says where it stops and which frozen observation it cuts to, and
-<code>validate_rollout_metadata</code> guarantees that agrees with <code>dones</code>. The branch looks the same two
-facts up through the dense arrays, with a hard-coded column <code>0</code>.</p>
+<p>The Wave goal names the action and where to start from:</p>
 
-<lf-diff path="manabot/training/updates/targets.py" lines="113-146"></lf-diff>
+<lf-file path=".lf/wave/academy/GOAL.md" lines="27-40"></lf-file>
+
+<p>Three things fork a recorded game today. They differ in which decisions they accept:</p>
+
+<table>
+<thead><tr><th>Button</th><th>Your decision, played game</th><th>Opponent's decision</th><th>Watched or imported game</th><th>Survives a restart</th><th>How far it plays</th></tr></thead>
+<tbody>
+<tr><td>Try another line (Study Retry)</td><td>Yes</td><td>Yes</td><td>Yes</td><td>No: needs the game in server memory</td><td>One step</td></tr>
+<tr><td>Play on from here (<code>played_from</code>)</td><td>Yes</td><td>No</td><td>No</td><td>Yes</td><td>A whole new game</td></tr>
+<tr><td>See its line (<code>agent_line</code>)</td><td>Only where analysed</td><td>No</td><td>No</td><td>Yes</td><td>To the end of the next turn</td></tr>
+</tbody>
+</table>
+
+<lf-file path="academy/ui/src/routes/replay/+page.svelte" lines="682-694"></lf-file>
+<lf-file path="managym/academy/server.py" lines="1537-1549"></lf-file>
+
+<p>The plan's reasons for retiring Study Retry hold. It keeps one cloned engine per decision for every live game,
+it is gone after a restart or idle eviction, it plays one step, and it is what keeps <code>CanonicalReplayV1</code>,
+<code>replay_index.py</code> and the hashed addresses alive. But two statements in the plan are wrong:</p>
+
+<ul>
+<li>"keep every shipped workflow intact": a researcher watching two checkpoints, which is measure 2's main case,
+loses the only way to fork that game.</li>
+<li>"dead 'Try another line' / 'Reveal plans' Study-v1 UI that always returned HTTP 409 in production": only
+<strong>Reveal plans</strong> always refuses, because production has no evidence provider. Retry works while the
+game is in memory.</li>
+</ul>
 
 <lf-component name="before-after">
 <slot name="before">
-<p><strong>Built</strong></p>
-<pre><code>def replace_root_targets(groups, boundaries, rewards, bootstrap, ...):
-    for span in roots:
-        end = boundaries.last_step[span.start, 0]
-        index = boundaries.bootstrap_indexes[end, 0]
-        if index &lt; 0: ...
-        path = rewards[span.start : end + 1, 0]</code></pre>
-<p>No branch was deleted; a parameter and two lookups were added. Roots, seat and snapshot ID still come from
-spans, and <code>grouped_roots</code> still requires explicit spans.</p>
+<p><strong>Plan as written.</strong> Three fork mechanisms become two. Both remaining ones need a played game and
+the person's own seat. The plan says nothing is lost. The Wave goal still tells the next Task to start from "Study
+forks, and fixture advice", neither of which exists.</p>
 </slot>
 <slot name="after">
-<p><strong>Proposed</strong></p>
-<pre><code>def replace_root_targets(groups, rewards, bootstrap, ...):
-    for span in roots:
-        index = span.bootstrap_index
-        if index is None: ...
-        path = rewards[span.start : span.stop, 0]</code></pre>
-<p>The base's code. Sibling credit is a per-trajectory rule over the per-trajectory record. The dense record stays
-the one representation for per-row rules: both estimators, distances, diagnostics, the probe.</p>
+<p><strong>Proposed.</strong> One fork verb: <em>Play on from here</em>, from any recorded decision, in any saved
+game, taking either seat. MTG-734 still retires Study Retry, and its plan and PR say plainly that watched games and
+opponent decisions have no fork until that verb widens. The widening is its own Task in the academy Wave:
+<code>played_from {trace_id, event, seat}</code>, with the recorded prefix replayed for both seats from the record
+rather than as hero and villain.</p>
 </slot>
 </lf-component>
 
-<p><strong>Tested.</strong> Normal path: a snapshot batch with two sibling roots, one terminal and one cut. Both
-versions read the same end row and the same <code>next_obs</code> index, because span validation rejects a span
-whose last row disagrees with <code>dones</code> or whose index is out of range. Likely failure: someone mutates a
-span (the fixture in <code>test_snapshot_rollouts.py</code> mutates <code>seat</code>); validation catches it before
-either version runs. Counterexample that would favor the built version: a sibling rule over a batch with no spans.
-None exists; <code>grouped_roots</code> raises without them.</p>
-
-<p><strong>Collision to flag.</strong> Restoring the span reads is smaller and reads from one source, and it steps
-back from a clause of the Task's stated direction. The two versions compute identical targets, so nothing is lost
-by shipping the built form and deciding afterwards. This is question 1.</p>
-
-<h2>Findings</h2>
-
-<lf-component name="decision" id="f1" title="1. Sibling credit: read the span, or keep the split" recommendation="Fix here">
-<p>Recommended: restore the span reads and drop the <code>boundaries</code> parameter; remove "snapshot sibling
-returns" from the list in <code>manabot/policy/README.md</code> and "sibling credit" from
-<code>manabot/model/training.md</code>. Passed over: keeping the split (what is built; harmless, about ten lines
-larger, two sources) and moving sibling credit wholly onto boundaries (needs a seat and snapshot check that does not
-come from spans, for no caller). It needs a person because it narrows the Task's direction; headless passes have
-kept the fence. Reversible after shipping: no published name or stored format is involved.</p>
+<lf-component name="decision" id="f1" title="1. Retire Study Retry here, say what is lost, and file the wider fork" recommendation="File Task">
+<p><strong>This work:</strong> correct the two statements above in the plan and the PR message; drop "History
+resume rebuilds Study roots" from the README with the feature.</p>
+<p><strong>Separate outcome:</strong> "Play on from any recorded decision": watched and imported games, either
+seat, with the opponent chosen at the fork. It needs <code>_played_from_source</code> to accept a seat and
+<code>_play_recorded_prefix</code> to replay both seats from the record. That is new behaviour with a seat picker,
+which is why it does not belong in a retirement.</p>
+<p><strong>Passed over:</strong> keeping Study Retry until the wider fork lands. It would keep about 1,100 lines,
+the per-decision clones and the second replay model, and block Pass 3. Also passed over: widening inside MTG-734.</p>
+<p><strong>Needs a person:</strong> this revisits a line of the Wave goal. If a release without any fork on watched
+games is not acceptable, hold Pass 2's Study Retry deletion until the new Task lands.</p>
+<p><button data-lf='{"kind":"task.create","title":"Play on from any recorded decision: watched and imported games, either seat"}'>File the wider-fork Task</button></p>
 </lf-component>
 
-<lf-component name="decision" id="f2" title="2. Published bootstrap_indexes() and segment_ends() still leak the layout" recommendation="File Task">
-<lf-file path="manabot/training/rollout/collection.py" lines="546-560"></lf-file>
-<p>Unchanged and already in the plan's deferred list. Both return <code>None</code> for a batch without explicit
-spans. After this branch <code>segment_ends()</code> has no caller in the repository and
-<code>bootstrap_indexes()</code> has one, <code>trajectory_boundaries</code>. Separate outcome for the
-<code>0.4.0</code> cut: publish one batch-level reader and deprecate the two methods. It waits because it adds a
-published name, which needs a public API recording a person has not approved for this Task.</p>
+<h2>Object addresses: a frozen numbering whose generator is deleted</h2>
+
+<p>A <code>DecisionFrame</code> carries <code>offers</code>, numbered one per engine action, and
+<code>object_candidates</code>, addressed by <code>(offer_id, role, candidate_id)</code>. The two use different
+numberings. The addresses come from the compound offer surface, not from the offers the frame shows:</p>
+
+<lf-file path="managym/src/decision.rs" lines="256-291"></lf-file>
+<lf-file path="managym/src/agent/decision_surface.rs" lines="358-384"></lf-file>
+
+<p>Commands quote these addresses as <code>object_preconditions</code>, snapshots store the address-to-object map,
+and <code>tests/academy/test_loyalty.py</code> pins exact values. So within 0.3.x the numbers cannot move. The plan
+therefore deletes about 1,850 lines of offer lowering and rewrites the numbering as a direct function with three
+branches (compact offer counter for single-target casts; singleton and multi-copy roles for one defender; capped
+zero-based roles for several defenders).</p>
+
+<p>That is the right call for a patch line, but it is a re-derivation of deleted code, and the listed checks are
+the existing pinned tests. Those pin a priority cast and one attack. A wrong number in the several-defender branch
+would not fail them; it would surface as a refused command or a snapshot that no longer restores.</p>
+
+<lf-component name="decision" id="f2" title="2. Prove the direct numbering against the old one before deleting it" recommendation="Fix here">
+<p><strong>This work, Pass 1:</strong> add <code>Game::object_candidate_bindings()</code> beside the existing
+surface first. In the same pass, compare it with
+<code>decision_candidate_surface().object_candidate_bindings()</code> at every decision of the seeded games the
+repository already uses for parity (the 500 <code>bench_steps</code> seeds, plus a board with a planeswalker or
+battle so the several-defender branch runs). Delete the old surface only after that comparison is clean, and keep
+the test as a fixture of recorded addresses rather than a second implementation.</p>
+<p><strong>Separate outcome:</strong> when <code>SEMANTIC_DECISION_VERSION</code> next moves, address an object by
+its place in the offers the frame shows. That changes snapshots and published values, so it is a break a person
+approves, not part of this Task.</p>
+<p><strong>Passed over:</strong> keeping the offer lowering just to produce the numbers, which keeps the code the
+Task exists to remove.</p>
 </lf-component>
 
-<h2>Notes</h2>
+<h2>Other findings</h2>
+
+<lf-component name="decision" id="f3" title="3. Upgrade an older saved game once, where it is loaded" recommendation="Fix here">
+<p>After Pass 3 a stored game has one of three shapes: new (<code>event.decision</code> plus
+<code>presentation_tracks</code>), older SQLite (<code>canonical_replay</code>), or legacy JSON (neither). The plan
+teaches both <code>Recording</code> and <code>GameSession.resume()</code> to read the first two. It also says a
+resumed older game keeps its stored prefix byte for byte while no longer writing <code>canonical_replay</code>,
+which leaves no place for the prefix's decisions: a fourth, mixed shape.</p>
+<p><strong>This work:</strong> one function at the store's load (<code>attempts.py</code>) that turns an older row
+into the new shape in memory, tagged <code># compatibility: remove in 0.4.0 (legacy canonical replay records)</code>.
+<code>Recording</code> and <code>resume()</code> then read one shape. Reading never rewrites the row. The first save
+after resuming an older game writes the whole row once in the new shape, then appends as usual.</p>
+<p><strong>What must survive:</strong> replay, analysis, See its line, Play on from here and resume of a game saved
+before the upgrade. <strong>Counterexample checked:</strong> legacy JSON traces have no decisions to move, so they
+keep their existing read-only path.</p>
+</lf-component>
+
+<lf-component name="decision" id="f4" title="4. A drift gate with three checks, stated as one rule" recommendation="Fix here">
+<p>The rule is: the UI's calls and the server's surface are the same set. Three checks carry it: HTTP routes,
+<code>/ws/play</code> message types, and files under <code>protocol/</code>.</p>
+<p><strong>Drop the compatibility-tag check.</strong> It exists already, across the whole repository:</p>
+<lf-file path="tests/infra/test_release.py" lines="115-136"></lf-file>
+<p><strong>Drop "retired modules stay absent".</strong> It is a list of dead names kept by hand. A returning Advice
+or Study route, message or schema fails the three real checks.</p>
+<p><strong>Drop the allowlist with <code>remove_in</code> versions.</strong> It starts empty. Add it when a route
+first needs it.</p>
+<p><strong>Match in both directions with one matcher.</strong> Turn each route into a pattern and each UI path
+literal into a pattern; require every route to have a caller and every UI path to have a route. The second
+direction is the one a person would notice (a button that returns 404). A plain string search does not work:</p>
+<lf-file path="academy/ui/src/lib/socket.svelte.ts" lines="965-965"></lf-file>
+<p>This one line is the only caller of both <code>payment-preview</code> and <code>decision-group-preview</code>.
+The acceptance line "0 undated compatibility shims" leaves this test with the check.</p>
+</lf-component>
+
+<lf-component name="decision" id="f5" title="5. Frozen empty keys belong in the serializer, not in the type" recommendation="Fix here">
+<p><code>Env.decision_surface().projection_json()</code> is published and its bytes feed
+<code>decision_fingerprint</code>, so <code>"source": null, "help": null, "choices": []</code> must stay. The plan
+keeps them as fields typed <code>Option&lt;()&gt;</code> and <code>Vec&lt;()&gt;</code> that every constructor fills.
+Write them from one <code>Serialize</code> implementation for <code>DecisionOption</code> instead, with a comment
+that they are frozen spellings of schema version 8. The same holds for
+<code>Command.answers: Vec&lt;serde_json::Value&gt;</code>: accept the key, refuse a non-empty value, and keep no
+field for it.</p>
+<p>These are serialized keys, which keep their spelling. Do not tag them for 0.4.0: the deadline test would then
+force a fingerprint and snapshot break at that release.</p>
+</lf-component>
+
+<h3>Notes (no change asked)</h3>
 <ol>
-<li><code>selection_diagnostics</code> used to take <code>batch.dones</code>; a hand-written loop now passes a
-<code>TrajectoryBoundaries</code>. That is the one calling convention the work set out to reach, and it fixes a
-quiet error: <code>dones</code> alone measured distance across a cut as if the game continued. The doc row names
-both sources. <code>selection</code>, <code>targets</code> and <code>returns</code> are all unpublished, so no
-contract moved. When finding 2's Task publishes the batch reader, this row should point to it.</li>
-<li><code>compute_batch_targets</code> still checks <code>raw.shape[-1] != width</code> after building the empty
-tensor with that width. On the no-cut path the check is trivially true; on the cut path it is the real guard. One
-line, one place; leave it.</li>
-<li><code>BatchTargets.boundaries</code> is derived from <code>BatchTargets.batch</code> and stored. A hand-built
-<code>BatchTargets</code> could pair the wrong two; only <code>compute_batch_targets</code> constructs one.
-Speculative.</li>
-<li><code>reverse_waves</code> sorts on each of up to four estimator calls per update, about 50,000 integers on the
-host. The plan drops caching it; still right.</li>
-<li>Hot path: targets are computed on host arrays without the host → device → host round trip, and a complete-game
-update skips the critic forward on the reset observation. No new allocation scales with anything but
-<code>[T,E]</code>.</li>
-<li>The production Python diff under <code>manabot/</code> is 207 added, 216 removed.</li>
+<li><strong>Two frame carriers remain.</strong> <code>recovery.frame</code> after a connect, resync, duplicate or
+refusal, and <code>update.frame</code> after an accepted command. Both are experience-v1 types. The plan's "sole
+carrier" wording should say so. <code>recovery</code> now names the ordinary observation, not only a recovery; the
+name is in the released schema and stays.</li>
+<li><strong>One conformance hook.</strong> The plan offers two names (<code>_observe_step</code>,
+<code>_before_step_env</code>). Pick one method that receives the engine before the step and the committed step,
+so the probe owns both <code>AuthorityTransition</code> and the per-decision clones.</li>
+<li><strong><code>decision</code> beside <code>bot_decision</code>.</strong> A stored step will hold both. They are
+different things (what was offered and chosen; what the policy read). <code>decision</code> matches
+<code>RecordedDecision</code> and <code>position.decision</code>, so keep it. It becomes a persisted key.</li>
+<li><strong>Speculative:</strong> an old <code>ed2.</code> bookmark opens the latest position instead of the
+decision it named. Likely rare on one laptop; the plan's fallback is enough.</li>
+<li><strong>Pass order is right.</strong> Pass 1 carries the only byte-level risk, and finding 2 is what makes it
+safe to go first.</li>
 </ol>
 
 <h2>Questions</h2>
-<ol>
-<li>Sibling credit (finding 1): (a) read spans again, as recommended (b) keep the built split (c) move it whole onto
-boundaries.</li>
-<li>Exact <code>p</code> at every categorical cut moved rectangular WDL targets by at most <code>2.98e-8</code> in
-the paired run while packed targets matched exactly. (a) accept, as built (b) restore the interpolated form for
-rectangular batches.</li>
-</ol>
+
+<div data-choice="q1" data-label="1. Forks on watched games">
+<p>1. Retiring Study Retry leaves watched games and opponent decisions with no fork until "Play on from any
+recorded decision" lands. Which order?</p>
+<button data-value="a">1a. Retire now, file the Task (recommended)</button>
+<button data-value="b">1b. Hold the Study Retry deletion until the wider fork lands</button>
+<button data-value="c">1c. Widen played_from inside MTG-734</button>
+</div>
+
+<div data-choice="q2" data-label="2. Wave goal wording">
+<p>2. <code>GOAL.md</code> says to start from "Study forks, and fixture advice". After this Task neither exists.
+Rewrite that line to name Play on from here and saved analyses?</p>
+<button data-value="a">2a. Yes, with this Task's delivery (recommended)</button>
+<button data-value="b">2b. Leave the goal as written</button>
+</div>
+
+<div data-choice="q3" data-label="3. Frozen decision keys">
+<p>3. The empty <code>source</code>/<code>help</code>/<code>choices</code> keys and the object address numbering:
+leave them as frozen spellings until the decision schema version next moves, or commit to removing them at 0.4.0?
+A 0.4.0 tag forces a fingerprint and snapshot break at that release.</p>
+<button data-value="a">3a. Frozen, untagged (recommended)</button>
+<button data-value="b">3b. Tag for 0.4.0</button>
+</div>
