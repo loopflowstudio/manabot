@@ -19,9 +19,9 @@ The frame-aware native ABI carries additional tables.
 
 ## Frame-aware checkpoint
 
-The `31a2adc5c3` writer and synced `0e0055e996` reader matched every CPU
+The `31a2adc5c3` writer and `a59a1cf721` candidate reader matched every CPU
 logit and value bit with Torch 2.15.0 on the M4 Max. The reader consumed the
-native table bytes saved by the writer. Both models were trained for one Adam
+native table bytes saved by the writer. Each model was trained for one Adam
 step with active messages in both directions.
 
 | Bytes | Frames off SHA-256 | Frames on SHA-256 |
@@ -71,3 +71,18 @@ dependency. That check passed after the locked development extras were added.
 
 This pass used USD 0.00 in GPU rentals. See [Blackwell evidence](blackwell.md)
 for the matched-weight CUDA comparison.
+
+## Pass 3 local checks
+
+Pass start `0e0055e996bb8c7a3c16a7a9833fb8c517d5b190`. The candidate's
+focused CPU parity and BF16 output test recorded three passes and one CUDA
+skip in 18.93 s. The synced checkout also passed 51 package boundary tests,
+17 checkpoint and precision tests, 11 stacking and Scene-mode tests, and
+two cases each for native replay and node normalization. The public API check
+and Ruff checks passed. The permanent CUDA parity and projected dtype tests
+are still required on Blackwell.
+
+The verifier's first run reported 246 passes and seven CUDA skips in 181.29 s
+after a 12m 05s extension build. Formatting and note edits changed the verified
+inputs during that run. The final verifier command uses the same pass-start
+revision.

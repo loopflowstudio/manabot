@@ -1,31 +1,21 @@
-at: dfb732b853c36c5583c559f008584681cab6de64
+at: a59a1cf72105776c525db3c4ae09cfba47708b98
 first:
   - path: .lf/scratch/mtg-744/blackwell.md
-    why: CUDA results and the remaining node-encoding divergence
+    why: Matched-weight CUDA evidence and aligned node substitutions
   - path: .lf/scratch/plan.md
-    why: CUDA acceptance criteria and remaining measurements
+    why: Remaining grouped replay, CUDA acceptance, and paired timing
   - path: manabot/backends/README.md
-    why: Torch precision behavior in training and evaluation
+    why: Autocast behavior in training and evaluation
   - path: docs/training.md
-    why: Self-play precision by backend and device
-  - path: manabot/scene/input.py
-    why: Prepare span offsets in program row order
+    why: Precision by training stage and device
   - path: manabot/backends/torch/scene_policy.py
-    why: Ordered program pooling and float32 critic
+    why: Program pooling and Scene projections in float32
+  - path: manabot/scene/input.py
+    why: Program span offsets in token order
   - path: manabot/backends/torch/precision.py
-    why: Stage TF32 switches and restoration
-  - path: manabot/backends/torch/runtime.py
-    why: Training scope covers collection, forwards and backward
-  - path: manabot/backends/torch/placement.py
-    why: Evaluation restores enclosing precision settings
+    why: TF32 scope and restoration
   - path: tests/training/test_scene_self_play.py
-    why: Cache, minibatch and optimizer parity gates
-  - path: tests/model/test_scene_programs.py
-    why: Exact CPU pooling with empty and overlapping spans
-  - path: tests/training/test_precision.py
-    why: Nested stages restore precision after exceptions
+    why: Tests for precision, cache warmth, and regrouped minibatches
   - path: .lf/scratch/mtg-744/verification.md
-    why: Reproduce the cross-revision checkpoint comparison
-  - path: .lf/scratch/mtg-744/scene_probe.py
-    why: Matched-weight ablations and fixed-input replay
+    why: Reproduce the checkpoint comparison in both frame layouts
 hide: []

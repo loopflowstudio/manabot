@@ -1,6 +1,6 @@
 # MTG-744: Fix eager Scene GRU critic CUDA BF16 collection-vs-learner parity at w160l8
 
-- **Base revision:** `5f44ebdc4834886f0618a8a5c3abe1e1e563fdea` (`main` at kickoff); frame-aware merge base `31a2adc5c3` (merged at `1cbca20804`). Current `origin/main` `879aee0a37` changes the Torch runtime, `test_scene_self_play.py` and `docs/training.md` (MLX training retired, EMA warmup) — sync before Pass 3 work.
+- **Base revision:** `5f44ebdc4834886f0618a8a5c3abe1e1e563fdea` (`main` at kickoff); frame-aware base `31a2adc5c3`. Pass 3 synced to `879aee0a37` at `0e0055e996`.
 - **Wave:** `ml-research` (verified playing strength & reliable architectures at declared cost)
 
 ---
@@ -27,11 +27,11 @@ Each gated in both card-frame layouts. Record width, heads, depth, layout, step,
 
 **Pre-implementation review (`e85fcf182b`).** "w160l8" named two networks (gate both 160-wide controls); the causal story was over-attributed; graph-wide `embedding_bag` breaks CPU bit-exactness (residual `1` + two `2^-24` messages), so message/readout reductions stay on `index_add`; the oracle must regroup rows and keep the final warm response; precision switches are restored by the context that mutates them; timing must be paired and order-alternated; checkpoint exactness needs a cross-revision fixture. Kept: grouped cuDNN printing encode (per-printing is 26.5× slower), collection cache scoped to `CollectionSession.scope`, no public option.
 
-**Candidates shipped so far:** A ordered program-span pooling (`ec0fa7e995`), B cuDNN TF32 off scoped to BF16 stages and restored by `runtime.scoped` / `torch_forward_context` (`18acdd2843`), C float32 final critic MLP (`f8acd8e1aa`).
+**Candidates:** A ordered program-span pooling (`ec0fa7e995`), B cuDNN TF32 off scoped to BF16 stages and restored by `runtime.scoped` / `torch_forward_context` (`18acdd2843`), C float32 final critic MLP (`f8acd8e1aa`), and float32 node column projections inside CUDA BF16 autocast (Pass 3).
 
 **Blackwell probe (`dfb732b853`, [evidence](mtg-744/blackwell.md), [maxima](mtg-744/blackwell-maxima.tsv)).** Matched weights, 27 comparisons per cell. Frames off: A+B+C passes all three controls (max 0.00177). Frames on: frontier 0.00252527 (3/27 over, worst step 0) and grouped 0.00317407 (4/27 over, worst step 1); small passes (0.00169513). Both maxima are post-cast decision 8, cold cache, five-row learner batch `[13, 3, 8, 1, 15]`. Legal log-prob max 0.000108 across all arms. Repeat drift on A+B+C: 0 for logs, 4.77e-7 for values (base 0.015625). The single arms do not show all three are necessary.
 
-**Concept review 2 (`294ff589d4` vs `31a2adc5c3`, `.lf/scratch/concept-review.html`).** All six earlier review targets met for what they measured. The remaining failure is in `encode_nodes` (`scene_policy.py:357-372`): fixing printings and then program states left the frontier node gap (0.01296616); identical prepared batches removed it. CPU replay of the saved tables: all 17 nodes of decision 8 have identical inputs, kind and destination in both batches; both `index_add` calls have unique destinations for that decision — so it is **not** a scatter-ordering race. What differs is the batch size feeding each per-kind `ProjectionLayer` (object-with-frame rows 216 vs 66, 55 features; player 32 vs 10; turn 16 vs 5) and the norms — i.e. batch-shape-dependent GEMM/LayerNorm kernel selection in BF16. Not yet measured on CUDA. A graph-wide reduction rewrite and a frame-specific precision flag are both poor first experiments.
+**Node attribution (`d980c3dd40`, [evidence](mtg-744/blackwell.md#node-column-attribution)).** The saved frames-on frontier pair reproduced bit-for-bit, including the 0.00252527 critic error. Aligning the first object-column linear's output made both the critic and legal log-probs exact. The grouped replay reached a different fused Adam step-1 digest and errored by 0.00159788, within the bound. Its player and object projection substitutions reduced the error by over an order of magnitude. The original 0.00317407 grouped failure and the candidate's CUDA gate and timing remain open.
 
 Upstream change: card frames are on the merged base, so the old exclusion ("frames inherit the fix") is contradicted; both layouts are in scope.
 
@@ -46,13 +46,13 @@ Upstream change: card frames are on the merged base, so the old exclusion ("fram
 - Internal only; nothing in `PUBLIC_MODULES`.
 - v11 `ActorCritic` BF16 runs inherit B (v11 packed-GRU control: −2.17% median, faster in all six pairs).
 - Evaluation via `placement.torch_forward_context` gains a restore.
-- Docs: `manabot/backends/README.md` (precision section; lines ~534–538 currently over-promise batch-composition consistency) and `docs/training.md` (`### Reduced precision`).
+- Docs: `manabot/backends/README.md` and `docs/training.md` describe the precision used by the candidate.
 
 ## Operational boundary
 
 - **Parity (CUDA BF16, eager Scene GRU):** legal log-prob and critic value `<= 0.002` on all three controls × both layouts, cold/partial/warm caches, same/five-row/one-row learner batches, Adam steps 0, 1, 3. Within-mode drift reported separately.
 - **Throughput:** paired, order-alternated, warmed, synchronized phase timing on one allocation, with spread and peak memory; ranges spanning zero are "inconclusive". Controls: frontier frames-on (new), small learner, v11 packed GRU. Full-game throughput and process-cold startup are unmeasured and reported as such.
-- **GPU budget:** Task total ≤ USD 1.50 on `bench-rp-pro6000` short runs; spent ≈ USD 0.17 (estimated; settled bill pending). Confirm deletion after each run. Pass 2 launcher home: `.runs/mtg744/launcher`.
+- **GPU budget:** Task total ≤ USD 1.50 on `bench-rp-pro6000` short runs. Both rentals were deleted and cost about USD 0.33 in total by the launcher estimates. Their maximum unsettled charges sum to USD 1.38983334. Check settlement before another launch. Launcher home: `.runs/mtg744/launcher`.
 - **Local host:** small shapes, single process, < 2 GiB RSS.
 
 ## Security and privacy
@@ -69,7 +69,7 @@ No auth, credentials, telemetry or deployment paths change. Rentals use Doppler-
 ## What goes
 
 - Atomic `index_add` in `pool_programs` (done), BF16 autocast on the final value MLP (done).
-- Before shipping: the temporary arm runner and copied baseline methods (`.lf/scratch/mtg-744/scene_probe.py`, `scene_blackwell.py`, `base_methods.py.txt`) leave the diff; captures, checksums and receipts stay recorded at the revision that produced them.
+- Before shipping: temporary arm runners and copied baseline methods in `.lf/scratch/mtg-744/` leave the diff. Captures, checksums and receipts remain tied to the revisions that produced them.
 - Must survive: `SceneGraph` fields and `shuffle_scene`; checkpoint format; CPU float32 outputs of existing checkpoints bit-for-bit across revisions (both layouts); `float32`/`tf32` semantics; `PUBLIC_MODULES` and package boundaries.
 
 ## Demo & acceptance check
@@ -97,29 +97,20 @@ Passes for all three controls × both layouts, printing per-control maxima with 
 1. **Done** — local oracle + A/B/C (`cc6d306aa5`, `18acdd2843`, `ec0fa7e995`, `f8acd8e1aa`); [verification](mtg-744/verification.md).
 2. **Done** — matched-weight Blackwell probe + timing + receipts (`dfb732b853`, `294ff589d4`); frames-on counterexamples at 160/8/8 and 160/5/8.
 
-### Pass 3 (next): attribute and fix the node-encoding error, then gate
+3. **Done** — `d980c3dd40` attributed the frontier failure. The grouped replay's different digest prevented the probe's conditional gate. Candidate `a59a1cf721` puts the shared column projection in float32 under CUDA BF16. The exact checkpoint check covers both frame layouts.
 
-Delivers a candidate that clears both frames-on controls; teaches which operation inside `encode_nodes` is batch-shape sensitive.
+### Pass 4 (next): gate and time the committed column change
 
-1. Sync onto `origin/main` (`879aee0a37`); carry scoped precision onto the new Torch runtime and self-play test.
-2. One Blackwell run (≤ USD 0.50) using the retained captures (`frontier-frames-1-ABC.pt`, fetch from the Pass 2 Etude run's `out/` via `.runs/mtg744/launcher`): record per-kind `ProjectionLayer` outputs (both linears), `column_norm`, `printed_norm`, `text_norm` streams for decision 8 in the 16-row and 5-row batches; substitute one aligned stream at a time and rescore the whole decision. Recreate the grouped step-1 case from its recorded digest before attributing both failures to one op.
-3. Fix only where substitution removes the failure. Recommended first try: float32 around the per-kind column projection (and/or its norm) under CUDA BF16 autocast, shared weights, CPU arithmetic unchanged. Gate in the same run: all three controls × both layouts, all caches, singleton batch, steps 0/1/3.
-4. Same allocation: paired timing adding a frames-on frontier pair, repeating small learner and v11 controls (fixture currently forces frames off at `scene_probe.py:501`).
-5. Retire the probe from the diff (keep receipts/checksums in `blackwell.md`); keep the regression in `test_scene_self_play.py`.
-6. Repair the cross-revision checkpoint fixture: write with the frame-aware base `31a2adc5c3`, reopen with the candidate, identical native rows, both layouts; keep historical digests and name the native revision that reproduces the old command (`verification.md:23` now fails at `PackedScenes.from_tables`).
-7. Reconcile `manabot/backends/README.md` precision text and `docs/training.md` with the arithmetic actually shipped.
-
-If substitution finds nothing causal in `encode_nodes`, or the fix needs a graph-wide reduction change, stop and block for the exactness decision instead of widening.
-
-### Pass 4 (if needed): release check
-
-Local demo suite, public API, package boundaries, final receipts and rental deletion confirmed.
+1. Confirm budget in `.runs/mtg744/launcher`. Carry forward the Pass 3 frontier fixture and the two grouped digests. Rerun the original grouped seed and step-1 capture if the stored digest can be recovered or reproduced. Preserve the discrepancy if the original weights remain unavailable.
+2. Run the actual candidate against the retained frontier entry and the six-control acceptance matrix. Run the permanent CUDA tests in `tests/training/test_scene_self_play.py`, including the projected dtype check. Preserve all maxima and within-mode repeat drift with digests. Do not condition the acceptance matrix on reproducing the original grouped digest.
+3. On that allocation time the baseline against the committed candidate. Restore baseline node arithmetic alongside the other baseline methods so the arms differ on column precision. Include the frames-on frontier, small learner and v11 controls. Record spread, peak memory, deletion, and cost.
+4. Remove temporary attribution, parity and timing runners once the evidence is retained. Stop for review if a new counterexample requires graph-wide reduction changes or CPU checkpoint exactness to be relaxed.
 
 ## Review targets
 
 The next review passes when:
 
-1. A Blackwell replay names the operation inside `encode_nodes` whose aligned substitution removes the frames-on critic failure, on both the 160/8/8 step-0 and 160/5/8 step-1 cases.
+1. A Blackwell replay names the operation whose aligned substitution removes the frames-on critic failure on both historical pairs. The frontier is attributed. The original grouped step-1 digest and failure remain an unresolved review item if the weights cannot be recovered.
 2. The shipped candidate passes `<= 0.002` critic and legal log-prob on all three controls × both card-frame layouts, cold/partial/warm caches, same/five-row/one-row batches, steps 0/1/3, with digests recorded — and the permanent test encodes it.
 3. Paired timing on the final candidate includes frames-on frontier, small learner and v11 packed GRU, with spread and peak memory; any consistent slowdown is reported against the no-regression criterion.
 4. A cross-revision CPU checkpoint fixture (frame-aware base writer → candidate reader, both layouts) matches bit-for-bit, with a working reproduction command.

@@ -100,3 +100,43 @@ Pass start was `1cbca20804bfb79f344a34aa93d69f5e1c1e1f8a`.
 diff. The direct CPU probe smoke passed in 10.37 s. The synced CPU parity
 gate passed for both frame layouts in 19.60 s. Package boundaries recorded
 51 passes and one skip in 39.20 s, and the public API check passed.
+
+## Node column attribution
+
+Run `scene_node_precision/paired@609` used `d980c3dd40e382d45f5f4b4362720cce75ec569a`,
+the same Blackwell GPU model, and the same Torch, CUDA, and cuDNN versions.
+The replay used the saved native tables. Removing the `finish ability` token
+introduced at sync restored the historical word order. Each intervention
+substituted the collection output for the aligned rows of one learner operation, then
+rescored the entire decision. Both replays used post-cast decision 8 in the
+cold 16-row collection batch versus learner rows `[13, 3, 8, 1, 15]`.
+
+| Stream substituted | Frontier stream error | Frontier critic error | Grouped stream error | Grouped critic error |
+| --- | ---: | ---: | ---: | ---: |
+| None | — | 0.00252527 | — | 0.00159788 |
+| Player columns, first linear | 0 | 0.00252527 | 0.00195313 | 0.00000668 |
+| Object columns, first linear | 0.00195313 | 0 | 0.00390625 | 0.00012445 |
+| Object columns, second linear | 0.00097656 | 0 | 0.00195313 | 0.00012445 |
+| Column norm | 0.01296616 | 0 | 0.01709342 | 0.00000024 |
+| Printed norm | 0 | 0.00252527 | 0 | 0.00159788 |
+| Text norm | 0 | 0.00252527 | 0 | 0.00159788 |
+
+The frontier weights at step 0 matched the Pass 2 digest
+`42d62dae5b70a05f1f4148529377458eeedfb237d9477aaf65b2c85aca42dc1e`.
+The aligned inputs matched and the object projection's first linear was the
+earliest differing operation. Substituting that output reduced legal log-prob
+error from 0.00003052 to zero. The grouped replay performed one fused Adam
+step and produced `8584d86815b1f00c8889eaa03a40974313de702a8781f7ced2ec0599568cb043`,
+while Pass 2 recorded `9211fbbda2082bac3c44cda53a4c3c98514eb7fc95253624307789d4b5fd58ce`.
+Its error was already within tolerance. Its substitutions show projection
+sensitivity in player and object columns. The original grouped 0.00317407
+remains unattributed. The probe required both original failures to reproduce
+before proceeding to the precision candidate, CUDA gates, and paired timing,
+so this allocation measured attribution only.
+
+Etude confirmed deletion of `bench-rp-pro6000-39e825a1dae4` at
+2026-12-05 02:53:16 UTC. It recorded about USD 0.16 against a USD 0.50
+experiment limit, with a machine cap of USD 0.46626667 at USD 2.69/hour.
+Provider settlement is pending. The full `scene-attribution.json` is in
+this run's `out/` with SHA-256
+`9451717609f42b62212450ac44b71603424499a5b823ebe7c440615fdcae2569`.

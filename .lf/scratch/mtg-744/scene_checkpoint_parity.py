@@ -35,7 +35,10 @@ def main() -> None:
         pay(env)
         native = _Scene.pack([_scene(env, card_frames=args.card_frames), opening])
         args.directory.mkdir(parents=True, exist_ok=True)
-        np.savez(tables, **{key: np.frombuffer(data, dtype=np.uint8) for key, data in native.items()})
+        columns = {
+            key: np.frombuffer(data, dtype=np.uint8) for key, data in native.items()
+        }
+        np.savez(tables, **columns)
     else:
         with np.load(tables) as saved:
             native = {key: saved[key].tobytes() for key in saved.files}
