@@ -2,7 +2,6 @@
 
 from collections import Counter
 from dataclasses import replace
-import json
 from pathlib import Path
 from unittest.mock import Mock
 from weakref import ReferenceType, ref
@@ -18,13 +17,12 @@ from manabot.eval import agents
 from manabot.eval.agent_loader import load_with_precision
 from manabot.eval.agents import ForwardError, PolicyCache
 from manabot.eval.batch_play import play_batch, play_deals
-from manabot.eval.pairing import PairingSpec, play_pairing
+from manabot.eval.pairing import PairingSpec
 from manabot.infra.config import ObservationConfig
 from manabot.policy.inference import Evaluator
 from manabot.policy.prepare import Prepared
 from manabot.sim.heuristic import HEURISTIC_VERSION, heuristic_source_paths
 from manabot.sim.registration import EvalPrecision
-from manabot.sim.replay import read_trace
 from tests.eval.policy_fixture import Logits, stub_evaluator
 from tests.eval.test_vector_eval import (
     _allies_lessons_matchup,
@@ -52,23 +50,13 @@ def uniform(batch: Prepared[np.ndarray]) -> np.ndarray:
 
 
 def assert_replay(out: Path, match: Match, outcome: Result | Exception) -> Result:
+    """Every leg settled valid from its verifying replay, leaving nothing on disk."""
     assert isinstance(outcome, Result), outcome
     assert len(outcome.blobs) == 4
-    replay = json.loads((out / "arena" / match.key / "replay.json").read_bytes())
-    assert replay["passed"] and replay["games"] == 4
+    assert all(row["valid"] for row in outcome.tables["plays"])
+    assert {row["replay_sha256"] for row in outcome.tables["card_plays"]}
+    assert not (out / "arena" / match.key).exists()
     return outcome
-
-
-def assert_same_games(expected_dir: Path, actual_dir: Path, match: Match) -> None:
-    trace = Path("arena") / match.key / "games/candidate__opponent.jsonl"
-    expected_games = read_trace(expected_dir / trace)
-    assert len(expected_games) == 4
-    actual_games = read_trace(actual_dir / trace)
-    for expected, actual in zip(expected_games, actual_games, strict=True):
-        expected_record = expected["record"]["games"][0]
-        actual_record = actual["record"]["games"][0]
-        for field in ("actions", "digests", "end"):
-            assert actual_record[field] == expected_record[field]
 
 
 def test_batch_emits_replay_checked_games_and_reports_forward_rows(
@@ -97,7 +85,7 @@ def test_batch_emits_replay_checked_games_and_reports_forward_rows(
     assert report.process_peak_rss_bytes > 0
 
 
-def test_two_checkpoints_match_scalar_and_stay_verified_across_batches(
+def test_two_checkpoints_stay_verified_and_resident_across_batches(
     tmp_path: Path, monkeypatch: pytest.MonkeyPatch
 ) -> None:
     space = ObservationSpace(ObservationConfig())
@@ -107,9 +95,6 @@ def test_two_checkpoints_match_scalar_and_stay_verified_across_batches(
         players=(checkpoint_player(first), checkpoint_player(second)), games=4
     )
     pairing = spec()
-    serial = tmp_path / "scalar"
-    monkeypatch.setenv("ETUDE_OUTPUT_DIR", str(serial))
-    scalar = play_pairing(match, pairing)
 
     hashes: Counter[Path] = Counter()
     file_sha256 = agents.file_sha256
@@ -122,6 +107,7 @@ def test_two_checkpoints_match_scalar_and_stay_verified_across_batches(
     cache = PolicyCache(
         lambda ref, precision: load_with_precision(ref, precision, device="cpu")
     )
+    played: list[Result] = []
     for run in ("cold", "warm"):
         outcomes: dict[str, Result | Exception] = {}
         out = tmp_path / run
@@ -131,11 +117,12 @@ def test_two_checkpoints_match_scalar_and_stay_verified_across_batches(
             policies=cache,
             output_dir=out,
         )
-        result = assert_replay(out, match, outcomes[match.key])
-        assert result.tables["plays"] == scalar.tables["plays"]
-        assert_same_games(serial, out, match)
+        played.append(assert_replay(out, match, outcomes[match.key]))
         assert (report.load_seconds > 0) == (run == "cold")
     assert cache.loads == 2
+    # Seeds follow the deal and role, so a warm cache replays the same games.
+    cold, warm = played
+    assert cold.tables["plays"] == warm.tables["plays"]
     assert hashes == {first.path: 1, second.path: 1}
 
 

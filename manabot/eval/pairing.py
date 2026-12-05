@@ -43,6 +43,7 @@ from manabot.sim.card_evidence import (
 from manabot.sim.matchup import AuthoredMatchup, DeckMatchup
 from manabot.sim.registration import EvalPrecision, require_open_decklists
 from manabot.sim.replay import ReplayReceipt, verify_record
+from manabot.sim.search.local_update_receipt import LocalSearchConfig
 from managym.recording import GameRecord, atomic_private_json
 from managym.statistics import Reduction
 
@@ -137,6 +138,15 @@ def admit_pairing(
                 raise ValueError("Search does not support Scene checkpoints.")
             if blank:
                 raise ValueError("local-update seats cannot blank decision memory")
+            search = LocalSearchConfig.model_validate(player.config["local_update"])
+            if (
+                search.sampling != "physical_deal"
+                or search.rollout_evidence != "compact"
+            ):
+                raise ValueError(
+                    "pooled local update requires sampling='physical_deal' "
+                    "and compact rollout evidence"
+                )
         inputs[name] = checkpoint
     return inputs
 

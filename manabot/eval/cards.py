@@ -32,7 +32,6 @@ from manabot.eval.card_query import (
     card_db,
     load_game,
 )
-from manabot.sim.evaluation_records import is_record
 from managym.export_arena import CardMapping, export_capture, export_log
 from managym.recording import GameRecord
 
@@ -188,14 +187,14 @@ def run(args: argparse.Namespace) -> None:
             export_log(
                 GameRecord.model_validate(game.trace.data), args.viewer, mapping=mapping
             )
-            if is_record(game.trace.data)
+            if game.trace.is_record
             else export_capture(
                 game.cards,
                 args.viewer,
                 mapping,
                 match_id=game.game,
                 winner=game.winner,
-                reason=game.trace.metadata.get("termination_reason"),
+                reason=game.trace.context.termination_reason,
             )
         )
         args.out.write_text(log)

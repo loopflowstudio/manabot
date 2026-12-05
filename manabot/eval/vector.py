@@ -34,6 +34,7 @@ from etude.errors import RetryRequested
 from etude.eval.records import CheckpointPlayer, Match
 from etude.eval.result import Result
 import numpy as np
+from pydantic_core import to_jsonable_python
 
 from manabot.env.failures import PolicyActionCutoffs, RecordedVectorEnv
 from manabot.env.match import Match as EnvMatch
@@ -249,10 +250,10 @@ def admit_active_match[M: Match](
                     native_policies.get(second, "agent"),
                 ),
                 choosers=choosers,
-                runtime_identities=runtime_fingerprints(
-                    match_config=leg.setup, game=space
-                )
-                | {"arena_source_sha256": arena_source_sha256()},
+                runtime_identities=to_jsonable_python(
+                    runtime_fingerprints(match_config=leg.setup, game=space)
+                    | {"arena_source_sha256": arena_source_sha256()}
+                ),
             )
         )
     for name, player in checkpoints.items():
