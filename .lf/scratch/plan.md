@@ -47,7 +47,7 @@ Consumers:
 
 ### Decisions marked for ship-review
 
-1. **Boundaries live on `BatchTargets`, not `AdmittedRows`** (concept review finding 1). `AdmittedRollout` is policy × batch and is built 2–3 times per snapshot update; `BatchTargets` is already the once-per-rollout credit record checked against its batch. Reads the direction's "once at learner admission" as "once, before learning, in original row order". Passed over: `AdmittedRows.boundaries` (resolved per admission, hidden field on a published class, forces `TinyRollout` and a `getattr` chain). No `admission.py`, `bootstrap.py` or `TinyRollout` edits.
+1. **Boundaries live on `BatchTargets`** (concept review finding 1). `AdmittedRollout` is policy × batch and is built 2–3 times per snapshot update. `BatchTargets` is already the once-per-rollout credit record checked against its batch. This reads the direction's "once at learner admission" as "once, before learning, in original row order". Admission and bootstrap prediction do not carry a boundary record.
 2. **Snapshot sibling credit keeps the plan's split** (finding 5, fence kept): `grouped_roots` still validates `(snapshot_id, seat)` on spans; `replace_root_targets` reads endpoint and cut from `boundaries.last_step[start, 0]` / `bootstrap_indexes[end, 0]`. The review recommends leaving sibling credit wholly on spans (same lookup, no branch deleted, one source) or moving it wholly onto boundaries (needs a non-span seat check). The Task direction names sibling credit as a consumer, so the split stays; **ship-review should decide** whether to drop the direction's sibling-credit clause. The built review (finding 3) again recommends restoring the span reads (`span.bootstrap_index`, `span.stop`) and removing sibling credit from `manabot/policy/README.md` and `manabot/model/training.md`; targets are identical either way. Fence kept; open as question 1 on the review page.
 3. **Exact `p` at every categorical cut.** The paired run moved rectangular WDL targets by at most `2.98e-8`; packed targets matched exactly. Kept as built; alternative is the interpolated form for rectangular batches (built review question 2).
 
@@ -64,7 +64,7 @@ The built review (`concept-review.page.html`, at `01a444199a`) met all five earl
 
 - **Passes 1 and 2 are implemented in `d9b692199c`.** The boundary type, estimators, learner updates, sibling credit, probe and transport readers share the representation.
 - **Pass 3 is implemented in `e6039e4ffb`.** Boundary validation, decision-aligned packing, diagnostics, bootstrap chunking and minibatch order are exercised through bounded PPO and damped updates.
-- **Pass 4 (next, ~15 min): built-review cleanup.** Delete the unreachable empty branch in `bootstrap_predictions`; rename `counter_decay(..., boundaries)` → `last`, the `ends` local in `categorical_lambda_returns` → `terminals`, and `round_positions(ends)` → `last`. Rerun `test_returns.py`, `test_trajectory_boundaries.py`, `test_memory_execution_rows.py`, `test_memory_prefix_storage.py`, `test_rl_objectives.py`, `test_credit_assignment_probe.py`, Ruff and `public_api.py check`. Teaches nothing new; it makes review targets 1–2 true. Sibling credit stays as built unless a person decides otherwise.
+- **Pass 4 is implemented in `084ed8652b`.** The learning rule owns the empty bootstrap width, and the estimators and probe distinguish terminal rows from trajectory endpoints in their names.
 
 ### Evidence from passes 1 and 2
 
@@ -77,6 +77,11 @@ The built review (`concept-review.page.html`, at `01a444199a`) met all five earl
 - The verifier used `2c6a2b61a06678e70b786395fe1d3ba7be03160f` as its base. All 22 focused tests passed in 2.21 seconds, and the verifier took 52.312 seconds including the dev build. Acceptance passed with 428 tests in 143.54 seconds and two CUDA skips. The API snapshot, Ruff and the documented NumPy example passed.
 - The paired CPU comparison ran the same fixtures and native engine with the Python source from `9482494c0c` and the candidate. Weights and the collector used seed 17, the snapshot replay used seed 42, collection sampling used session seed 0, and PPO shuffling used seed 54. The five layouts were complete games, rectangular and packed one-seat exact quota, two-seat exact quota, and snapshot cuts with sibling roots. Scalar PPO, scalar damped and WDL damped produced 15 paired updates, with 180 decisions, 96 collection draws and 40 Adam steps per revision.
 - Collection actions and RNG state after each draw, clock counters, retained decision indexes, minibatch order, PPO RNG state, optimizer exposures, policy parameters and Adam state matched exactly. Rectangular WDL targets, residuals and diagnostic floats moved by at most `2.98e-8`. Targets, selection groups, tail fraction and value scale matched exactly in all other cases.
+
+### Evidence from pass 4
+
+- The verifier used `2453948fd71684c29c3e2adc4e98823f0f7fd151` as its base. All 234 selected tests passed in 10.57 seconds, and the verifier took 12.938 seconds including the dev wheel build.
+- All 131 focused tests passed in 37.98 seconds across returns, trajectory boundaries, memory execution and prefix storage, RL objectives, the offline credit probe, and terminal-only scalar and WDL targets with and without reset rows. Ruff and the public API check passed. The API snapshot matches the Task base. The paired return and optimizer evidence from Pass 3 still applies to the estimator paths.
 
 ## Docs
 

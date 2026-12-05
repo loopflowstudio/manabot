@@ -1,4 +1,4 @@
-at: e6039e4ffbd20c89b0221c31f804686d9eaf7110
+at: 084ed8652b69fec7d5b68b43939c1400d57ec14f
 first:
   - path: docs/training-loop.md
     why: Using frozen targets and diagnostics in an update
@@ -8,6 +8,8 @@ first:
     why: Resolve endpoints in rollout order
   - path: manabot/training/updates/targets.py
     why: Compute targets once and apply snapshot sibling credit
+  - path: manabot/training/updates/bootstrap.py
+    why: Predict frozen viewer values in bounded chunks
   - path: manabot/training/updates/selection.py
     why: Measure distance to an observed terminal
   - path: manabot/backends/torch/rl.py
