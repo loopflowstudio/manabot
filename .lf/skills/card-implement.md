@@ -3,45 +3,11 @@ extends: implement
 ---
 ## Card coverage
 
-Read `managym/AGENTS.md` and `managym/cards/AGENTS.md` before planning.
+Read `managym/AGENTS.md` and `managym/cards/AGENTS.md` first.
 
-**Build one planned slice per session.** Complete the next 30–50 minute
-cohort slice or the batched review fixes. Return `iterate` if slices remain.
-Build faithful cards and leave each touched rules owner clearer and simpler.
-Engine elegance and performance are goals of every slice. Claim a speedup
-only after measuring it.
-
-**Compose orthogonal, CR-faithful primitives.** Reshape cramped types before
-adding multi-axis variants, and model rules state directly. When a new card
-reuses an effect helper, check that its verb describes the action for every
-caller. If it only fits the original use, rename it across callers in this slice.
-When the slice adds to a split vocabulary or edits a cramped owner, unify it
-in this slice or plan a unification slice.
-Keep offers complete under `skip_trivial`, preserve replay/forks and viewer
-privacy, append (never reorder) v11 observation columns, leave frozen v9/v10
-inputs untouched, and retire removed enum/record tokens in
-`managym/src/cards/token_renames.rs` so `tests/model/test_pinned_pilot.py`
-stays at zero drift.
-
-**Test each changed shared mechanism.** Recreate the design note's cited
-interaction with managym's Rust fixtures and assert the expected rules outcome.
-
-**Finish the slice in `scratch/plan.md`.** Follow [card-batch](card-batch.md)
-for mechanisms or workloads discovered during implementation. Add each new
-design note under `## Shared mechanisms` and each new board that grows
-expensive under `## Stress shapes`. Link an affected mechanism to its shape.
-Collapse the finished slice to one line with its commit. Keep both sections
-intact through review and `card-perf`.
-
-**Update ledgers and defer branch-wide refreshes.** Update the set ledger
-(`fdn.jsonl`, `fra.jsonl`, etc.) for the cards built in this slice; mark cards
-waiting on another Task's authority pending rather than adding shortcuts. Run
-the slice's directed interaction tests alongside the affected card roots. Defer
-`scripts/refresh_academy_fixtures.py` and `scratch/tour.yaml` updates until
-the final build slice or review-fix pass.
-
-**Run the [handoff checks](../../docs/development.md#card-batch-handoff-checks)
-on the final build slice or review-fix pass.**
-If the release extension was already built from the current native sources and
-imports in this checkout, resume at the fixture refresh. Record the results
-and tested commit in `scratch/plan.md`.
+- **Build one 30–50 minute slice per turn** (next cohort slice or batched review fixes), then return `iterate` if slices remain. Leave each touched rules owner clearer and simpler; claim speedups only after measuring.
+- **Compose orthogonal, CR-faithful primitives.** Reshape cramped types before adding multi-axis variants. If a reused effect helper's verb no longer fits every caller, rename it across callers in this slice. Unify split vocabularies you touch (or plan a unification slice).
+- **Keep core invariants intact:** complete offers under `skip_trivial`, replay/fork identity, viewer privacy, append-only v11 observation columns, untouched frozen v9/v10 inputs, and removed enum/record tokens retired in `managym/src/cards/token_renames.rs` so `tests/model/test_pinned_pilot.py` stays at zero drift.
+- **Test each shared mechanism** by recreating its cited interaction in managym's Rust fixtures alongside the affected card test roots.
+- **Update notes and ledgers cleanly.** Update the set ledger (`fdn.jsonl`, `fra.jsonl`, etc.); mark blocked cards pending rather than hacking around missing authority. Add newly discovered mechanisms under `## Shared mechanisms` and expensive boards under `## Stress shapes` in `.lf/scratch/plan.md` (following [card-batch](card-batch.md)), collapse the finished slice to one line with its commit, and keep both sections intact through review and `card-perf`.
+- **Defer branch-wide refreshes to the final slice.** Run `scripts/refresh_academy_fixtures.py` and the [handoff checks](../../docs/development.md#card-batch-handoff-checks) only on the final build slice or review-fix pass (resume at fixture refresh if the release extension already matches current Rust sources), recording results and tested commit in `.lf/scratch/plan.md`.

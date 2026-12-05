@@ -5,10 +5,10 @@ action_style: exploratory
 ---
 Read `experiments/AGENTS.md` and check [experiments/ledger.tsv](../../experiments/ledger.tsv) first. Design the smallest experiment that answers the question against the current default incumbent.
 
-1. Classify as **exploratory** or **finding** (when unsure, exploratory).
+1. Classify as **exploratory** or **finding** (default exploratory when unsure):
    - **Exploratory:** write `experiments/<name>.py` and a one-line purpose at the top of `experiments/reports/<name>.md`.
    - **Finding:** commit the opening paragraph of `experiments/reports/<name>.md` before scoring — question, control, matching clock (decisions/hours/dollars), independent seeds, paired deals, strongest confound, cost cap, decision criteria, and prediction. Pre-define rare tactical positions when testing signal there; use game outcomes for win-rate claims.
-2. Implement `training_jobs()`, `eval_jobs(state)`, and `report()` in `experiments/<name>.py` using `manabot.recipes.builders`. For joint multi-set training, sample each seat's set equally (50/50) by default and plot each set's holdout separately.
-3. Land any reusable `manabot/` software prerequisite as an ordinary PR first. If existing evidence already justifies promotion, update the standing recipe now ([promotion guide](../../docs/experiments.md#promotion-top-up-and-pruning)).
+2. Implement `training_jobs()`, `eval_jobs(state)`, and `report()` in `experiments/<name>.py` using `manabot.recipes.builders`. For joint multi-set training, sample each seat's set 50/50 by default and plot each set's holdout separately.
+3. Land reusable `manabot/` prerequisites as an ordinary PR first. If existing results already justify promotion, update the standing recipe now ([promotion guide](../../docs/experiments.md#promotion-top-up-and-pruning)).
 
-Ask about a judgment that changes what the result means; otherwise choose and record it as an assumption.
+Ask about any judgment that changes what the result means; otherwise choose and record it as an assumption.

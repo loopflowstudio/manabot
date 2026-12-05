@@ -1,72 +1,16 @@
 ---
 requires: a card or mechanic cohort and the interactions it must support
-produces: a slice-ordered implementation plan in `scratch/plan.md`
+produces: a slice-ordered implementation plan in `.lf/scratch/plan.md`
 action_style: procedural
 ---
-Plan the batch in `scratch/plan.md`. Each cohort tests the engine's vocabulary.
-Aim for faithful cards and a clear, simple, elegant, performant engine. Plan a
-unification slice whenever the cohort extends a split vocabulary or edits a
-cramped owner.
+Plan the card cohort in `.lf/scratch/plan.md` as faithful cards built on orthogonal engine primitives.
 
-1. Read the cohort, its interaction examples and the set ledger. Check each
-   card against the native rules types (`managym/state/`) and catalog
-   (`managym/cards/`), not the ledger's tags. Sort the batch into cards that
-   compose from today's types, cards waiting on a small shared primitive, and
-   cards waiting on an authority another Task owns. Mark the last group
-   pending in the ledger with the missing authority; write no one-off
-   shortcuts for them.
-2. For each new or reshaped shared mechanism, name the Comprehensive Rule,
-   its single engine owner, and its wire and observation shapes. Compose selectors, conditions,
-   triggers, effects and replacements independently. Reshape an existing type
-   when it forces a card to combine unrelated rules in one variant.
-
-   Before choosing a representation, inspect the closest implementation and
-   regression tests in all three engines.
-
-   - [Phase](https://github.com/phase-rs/phase) — `crates/engine/src/game/{casting,mana_payment,payment_transaction,layers,static_source_index,trigger_index,triggers,ledger,replacement}.rs`
-     and `crates/engine/src/types/{mana,game_state_size}.rs`.
-   - [Forge](https://github.com/Card-Forge/forge) — `forge-game/src/main/java/forge/game/{trigger,replacement,staticability,cost,combat}/`,
-     the card's script under `forge-gui/res/cardsfolder/`, and simulation tests
-     under `forge-gui-desktop/src/test/java/forge/`.
-   - [XMage](https://github.com/magefree/mage) — the keyword under `Mage/src/main/java/mage/abilities/keyword/`, the
-     card under `Mage.Sets/src/mage/cards/`, and its tests under
-     `Mage.Tests/src/test/java/org/mage/test/cards/`.
-
-   Look for missed interactions, scaling costs and clearer rule ownership.
-   Judge fit by RL and self-play throughput,
-   fast exact search forks, compact inline `Game` and `ManaCost`, complete
-   sequential offers with low branching under `skip_trivial`, catalog-keyed identities and
-   learnable append-only v11 observations. Skip parser, IR and storage rewrites.
-
-   Under `## Shared mechanisms`, give each mechanism one note. For each
-   engine, cite a source or regression, or record that you found no precedent.
-   Explain the choice for managym, identify the affected workload and name the
-   directed Rust test, its source scenario and the expected rules outcome.
-3. Cut the buildable cards into mechanism-ordered slices sized for roughly
-   30–50 minutes of implementation each (one shared primitive with every card
-   in the batch it unlocks, or 10–30 cards that already compose). Avoid tiny
-   one-card slices (unless one card alone exercises a new primitive) and avoid
-   oversized multi-primitive slices that saturate context. List the slices in
-   build order, riskiest primitive first.
-4. For each slice, list the
-   [card test roots](../../managym/cards/tests/cards/README.md) for changed set
-   files and the focused `cargo test` filters for any engine or state tests.
-   Name the interactions that show its cards working together and any native,
-   Python, LLM-text or learning-token surfaces it changes.
-   Preserve complete offers, replay and fork identity, viewer privacy and
-   frozen input versions.
-   Under `## Stress shapes`, give each potentially expensive board one line
-   for `card-perf` naming the cards, the decision or step reached, and what
-   grows (copies or distinct choices). Link any affected mechanism's note to that
-   line. Keep both sections outside slice summaries.
-   Identify cache ownership and the work that grows with board size. Include
-   the [handoff checks](../../docs/development.md#card-batch-handoff-checks)
-   in the final slice.
-5. List obsolete symbols each slice deletes (no invented deletion for a pure
-   addition) and record the author's synergies and interaction checks in
-   `scratch/plan.md`. Card authors don't choose experiment decks or launch
-   training; known bugs stay scoped defects, not support gates.
-
-Run again on an existing plan, keep finished slices and change only what the
-code now contradicts. A cross-Task handoff names a committed revision and
-paths, never just a path in another checkout.
+1. **Audit against engine types, not ledger tags.** Check each card against `managym/state/` and `managym/cards/`. Sort into: cards that compose today, cards needing one small shared primitive, and cards waiting on another Task's authority (mark those pending in the set ledger with the missing authority; write no shortcuts). Plan a unification slice whenever the cohort extends a split vocabulary or cramped owner.
+2. **Check prior art before inventing types.** For each new or reshaped shared mechanism, name the Comprehensive Rule, its single owner, and its wire/observation shapes. Inspect how all three engines handle the mechanic first:
+   - [Phase](https://github.com/phase-rs/phase) — `crates/engine/src/game/{casting,mana_payment,payment_transaction,layers,static_source_index,trigger_index,triggers,ledger,replacement}.rs`, `crates/engine/src/types/{mana,game_state_size}.rs`
+   - [Forge](https://github.com/Card-Forge/forge) — `forge-game/src/main/java/forge/game/{trigger,replacement,staticability,cost,combat}/`, `forge-gui/res/cardsfolder/`, `forge-gui-desktop/src/test/java/forge/`
+   - [XMage](https://github.com/magefree/mage) — `Mage/src/main/java/mage/abilities/keyword/`, `Mage.Sets/src/mage/cards/`, `Mage.Tests/src/test/java/org/mage/test/cards/`
+   Judge fit for managym by self-play throughput, fast exact forks, compact `Game`/`ManaCost`, complete offers under `skip_trivial`, catalog-keyed IDs, and append-only v11 observations (skip parser/IR/storage rewrites). Under `## Shared mechanisms`, write one note per mechanism citing each engine (or "no precedent"), the managym choice, affected workload, and the directed Rust interaction test.
+3. **Cut slices of 30–50 minutes, riskiest primitive first.** One shared primitive plus the batch cards it unlocks, or 10–30 cards that already compose. Skip one-card slices unless one card exercises a new primitive.
+4. **Name checks, deletions, and stress boards up front.** For each slice list its [card test roots](../../managym/cards/tests/cards/README.md), focused `cargo test` filters, key multi-card interactions, changed wire/observation/token surfaces, and obsolete symbols it deletes. Include [card-batch handoff checks](../../docs/development.md#card-batch-handoff-checks) in the final slice. Under `## Stress shapes` (kept outside slice summaries for `card-perf`), add one line per potentially expensive board naming cards, step reached, and what grows (copies or choices); link affected mechanism notes to it.
+5. **Never sacrifice rules accuracy.** Keep offers complete, replay/fork identity intact, viewer privacy strict, and frozen input versions untouched. Pause for a person before breaking `scripts/pinned_pilot.py`, public API, or `scripts/engine_budget.py`.
