@@ -103,6 +103,80 @@ fn cr_613_7a_hammer_renewal_preserves_older_and_newer_granted_statics() {
 }
 
 #[test]
+fn cr_613_7a_granted_static_keeps_its_timestamp_when_host_becomes_a_copy() {
+    use crate::support::play::{
+        activate, cast, cast_card, choose_mode, resolve_top, settle, spend_colorless,
+    };
+    use managym::state::{
+        ability::Effect, ability::Scope, game_object::Target, predicate::CardPredicate,
+    };
+
+    let mut s = five_color_setup(&[
+        "Colossus Hammer",
+        "Gray Ogre",
+        "Rune of Flight",
+        "Emerald Charm",
+        "Goldvein Pick",
+        "Day of Judgment",
+    ]);
+    let hammer = s.force_permanent_on_battlefield(0, "Colossus Hammer");
+    let ogre = s.force_permanent_on_battlefield(0, "Gray Ogre");
+    s.force_permanent_on_battlefield(0, "Goldvein Pick");
+
+    s.set_player_mana_pool(0, "8");
+    activate(&mut s, hammer, 0);
+    assert!(s.choose_target(Target::Permanent(ogre)));
+    spend_colorless(&mut s);
+    settle(&mut s);
+
+    s.set_player_mana_pool(0, "1U");
+    cast(&mut s, "Rune of Flight");
+    assert!(s.choose_target(Target::Permanent(hammer)));
+    spend_colorless(&mut s);
+    settle(&mut s);
+    let has_flying = |s: &Scenario| s.game().characteristics(ogre).keywords.has(Keyword::Flying);
+    assert!(has_flying(&s));
+
+    s.set_player_mana_pool(0, "G");
+    cast(&mut s, "Emerald Charm");
+    choose_mode(&mut s, 2);
+    assert!(s.choose_target(Target::Permanent(ogre)));
+    settle(&mut s);
+    assert!(!has_flying(&s));
+
+    let named = |name: &str| {
+        ObjectSelector::each(
+            Scope::BATTLEFIELD,
+            CardPredicate {
+                named: Some(name.into()),
+                ..Default::default()
+            },
+        )
+    };
+    let spell = move_to_hand(&mut s, "Day of Judgment");
+    s.game_mut().state[spell].spell_effects = vec![Effect::BecomeCopy {
+        what: named("Colossus Hammer"),
+        of: named("Goldvein Pick"),
+        exceptions: vec![],
+        retain_ability: false,
+        duration: Some(EffectDuration::EndOfTurn),
+    }];
+    s.set_player_mana_pool(0, "2WW");
+    cast_card(&mut s, spell);
+    spend_colorless(&mut s);
+    resolve_top(&mut s);
+    assert_eq!(s.game().characteristics(ogre).pt(), (3, 3));
+    assert!(
+        !has_flying(&s),
+        "copying the Equipment does not make the Rune's grant newer than the Charm's removal"
+    );
+
+    s.advance_to_active_step(1, StepKind::Upkeep);
+    assert_eq!(s.game().characteristics(ogre).pt(), (12, 12));
+    assert!(has_flying(&s));
+}
+
+#[test]
 fn cr_613_7c_entry_keyword_counter_keeps_its_timestamp_on_attach() {
     use crate::support::play::{activate, settle, spend_colorless};
     use managym::state::{game_object::Target, permanent::CounterKind};

@@ -3792,7 +3792,7 @@ impl<I: LayerInput> Eval<'_, '_, I> {
                         origin,
                         key,
                         timestamp: EffectTimestamp::new(
-                            self.seeds[id.0].as_ref().unwrap().timestamp.effective,
+                            self.input.permanent(id).timestamp,
                             ctx.timestamp,
                         ),
                         ability: (**ability).clone(),
