@@ -71158,6 +71158,14 @@
    "sha256": "070cda8edc9b7feda904e480e75894fa796eb63daa73c6264a333b9996e7f9d7",
    "bytes": 6097789
   },
+  "experiments/data/search_filtering/champion-initial.json": {
+   "sha256": "c7f702d6b766bca784f340ec0a62de989e1eb650e9a627bb850a369eb2880c95",
+   "bytes": 18351
+  },
+  "experiments/data/search_filtering/champion-initial.zip": {
+   "sha256": "96bd062dd3cd20965a630a8d39ac4ce28dda733108dd4deaf8f6c4e63e50ee25",
+   "bytes": 6182955
+  },
   "experiments/data/search_filtering/confirmation.json": {
    "sha256": "e5232013a6654d030abebf9c1e8884ce04bcc7b026268ac0f6f7f130628c20d2",
    "bytes": 32669

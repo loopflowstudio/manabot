@@ -69,7 +69,15 @@ The full tree beat each flat opponent on the 12 fresh deals, meeting the registe
 
 Filtering reached a mean deepest ply of 7.36 versus 4.22 for the full tree. Mean leaf ply was 6.82 versus 3.77. The filtered tree took 10.47% longer per decision in this duel, just outside the registered band, so the matched-time depth prediction remains unresolved. For the plain flat arm versus the incumbent, every deal split two games each. The zero-width empirical bootstrap interval describes those 12 identical deal scores.
 
+The 95%-mass flat filter split every deal against the plain rollout at each horizon (24/48 at depth 12 and 24/48 at depth 24). Mean time ratios were 1.013 and 1.009, respectively. Against raw, the incumbent scored 27/48, the plain flat finalist 26/48 and the full tree 25/48. Those common-opponent games ranked the arms differently from the direct duels.
+
 2026-12-04 — The full tree qualifies for the conditional width-384 comparison. Its initial timing panel uses the same seven arms against raw on deals 12–15, with 32 flat rollouts or 128 tree Commands. It retains the width-64 finalists and measures allocations anew in bf16 on the owned mini.
+
+### Width-384 throughput
+
+The wider checkpoint completed all 28 initial timing blocks (112 verified games) in 10,782 seconds of Etude match play, or 37.4 games/hour against raw. Confirmation would require 108 games/hour to play 432 games inside its declared four-hour job. In the incumbent-versus-raw games, the incumbent averaged 907.4 ms per decision and raw averaged 13.5 ms. At those means, the 65,003 search decisions and 11,713 raw decisions seen in width-64 confirmation would take **16.4 hours** in decision time alone. This projection assumes comparable decision counts and successful matching to the wider incumbent. Wider policies can reach different positions. The optional replication stopped after initial timing on throughput grounds. Playing strength at width 384 remains unmeasured on the fresh deals.
+
+Etude completed all five submitted runs on the owned mini on their first attempts. Across the two checkpoints, all 252 scheduled blocks replayed (1,008 games), with zero failed or missing blocks and finite timing, selected-prior and leaf-depth readings for all 169,215 decisions. No machine was rented.
 
 ## Etude declaration
 
