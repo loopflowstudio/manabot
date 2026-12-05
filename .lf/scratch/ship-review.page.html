@@ -1,117 +1,201 @@
-<h1>MTG-767 ship review: Replace prior creature types when artifact animations set a new one</h1>
+<h1>MTG-227 ship review: Clear deathtouch damage history at the state-based check (CR 704.5h)</h1>
 
-<p><strong>Status (headless ship-review).</strong> Implemented in <code>63aaa4f7b8</code>, compressed in <code>7c37c7eef7</code>, QA-verified through <code>managym.Env</code> in <code>21e6fbdae4</code>, and open in <a href="https://github.com/loopflowstudio/manabot/pull/791">PR #791</a> (head <code>e87ec9acaf</code> against base <code>64e7b6478a</code>). Excluding <code>.lf/</code> and regenerated JSON receipts/fixtures, the change touches two card definitions (<code>managym/cards/src/tla.rs</code>, <code>managym/cards/src/vow.rs</code>), their card tests, and the four conformance receipt pins. No engine or state code under <code>managym/src/</code> or <code>managym/state/</code> changed. One deferred Academy UI finding cleared the Task bar and was filed as <strong>MTG-777</strong> in the <code>academy</code> wave; CI checks on PR #791 (including <code>Engine Budget</code>) are still in progress and deferred to CI.</p>
+<p><strong>Status (headless ship-review).</strong> Implemented in <code>fc854266c9</code>, concept-reviewed at <code>41e615fa0a</code> (verdict <strong>advance</strong>), compressed in <code>eae4bdd7d9</code> (inlining lethal-damage evaluation into the batch), QA-verified on release wheels against merge base <code>64e7b6478a</code> in <code>ff762d4d56</code>, and open in <a href="https://github.com/loopflowstudio/manabot/pull/790">PR #790</a>. All CI checks and all four release-package builds/installs passed at <code>822ef18371</code>, including <code>Engine Budget</code> (zero digest shifts; relative timing matches <code>main</code> within &plusmn;0.1%). Excluding <code>.lf/</code>, the diff touches 7 files under <code>managym/</code> (+196/&minus;54). No polish edits or follow-up Tasks clear the bar.</p>
 
 <h2>What changes for the person</h2>
 
-<p>Under CR 205.1b, an effect that turns an artifact into a "[subtype] artifact creature" without an "in addition to its other types" clause replaces any existing creature types while keeping non-creature card types and subtypes. Previously both <strong>The Mechanist, Aerial Artisan</strong> (<code>tla.rs</code>) and <strong>Sanguine Statuette</strong> (<code>vow.rs</code>) used <code>Modification::AddSubtypes</code>, which appended the new creature type onto whatever creature types the permanent already had.</p>
+<p>A creature that survives a deathtouch hit (for example, while indestructible or while temporarily not a creature) keeps its marked damage until cleanup (CR 704.5g), while its deathtouch record now expires at the state-based action check (CR 704.5h — the automatic rules check that runs before any player receives priority). Losing indestructible later in the turn no longer destroys the creature from that earlier hit; a fresh deathtouch hit does, even when total marked damage remains below toughness.</p>
 
-<ul>
-  <li><strong>The Mechanist, Aerial Artisan</strong> animating a 1/1 Thopter token now makes it a 3/1 flying <strong>Construct</strong> artifact creature (losing <code>Thopter</code>) until cleanup restores <code>Thopter</code>. Animating a Clue token keeps the <code>Clue</code> artifact subtype alongside <code>Construct</code> and retains the Clue's draw ability.</li>
-  <li><strong>Sanguine Statuette</strong> animated by sacrificing a Blood token now replaces any prior creature type with <strong>Vampire</strong> (e.g., a token copy of Sanguine Statuette animated into a Construct by The Mechanist becomes only a 3/3 hasty <code>Vampire</code> artifact creature when Blood is sacrificed).</li>
-  <li><strong>Observations and LLM text</strong> expose the replacement via <code>PermanentData.creature_types</code> (the observation field for an effect-set creature-type list; <code>temp_subtypes</code> stays empty because the type was set, not added).</li>
-</ul>
+<lf-component name="before-after">
+  <slot name="before">
+    <p><strong>Base <code>64e7b6478a</code>:</strong> Fynn, the Fangbearer + Bite Down deal 1 damage to a Gray Ogre protected by The Walls of Ba Sing Se. When Disenchant destroys the Walls, the stale deathtouch flag kills the Ogre immediately.</p>
+    <pre><code>[after Bite Down #1] p1 battlefield=[('The Walls of Ba Sing Se', 30, 0, False), ('Gray Ogre', 2, 1, True)] p1 graveyard=[]
+[after Disenchant on Walls] p1 battlefield=[] p1 graveyard=['The Walls of Ba Sing Se', 'Gray Ogre']</code></pre>
+  </slot>
+  <slot name="after">
+    <p><strong>Branch <code>eae4bdd7d9</code>:</strong> the first check consumes the deathtouch record while keeping 1 marked damage. After Disenchant removes the Walls, the Ogre stays on the battlefield with 1 damage.</p>
+    <pre><code>[after Bite Down #1] p1 battlefield=[('The Walls of Ba Sing Se', 30, 0, False), ('Gray Ogre', 2, 1, True)] p1 graveyard=[]
+[after Disenchant on Walls] p1 battlefield=[('Gray Ogre', 2, 1, False)] p1 graveyard=['The Walls of Ba Sing Se']</code></pre>
+  </slot>
+</lf-component>
 
-<p>Real LLM text output from QA (<code>capture_text_decision(env).text</code> on a release build at <code>7c37c7eef7</code>):</p>
+<p>Run the five directed CR 704.5h tests (including Zetalpa, Primal Dawn 4/8 taking two 1-point deathtouch hits below its toughness, so only fresh deathtouch explains the second-hit death):</p>
 
-<pre><code># Thopter token after Mechanist resolves (was 1/1 flying Thopter artifact creature):
-3/1, flying, creature types set to Construct   # Thopter gone; next turn restores 1/1 Thopter
-
-# Clue token after Mechanist resolves (was 0/0 noncreature artifact):
-3/1 artifact creature, flying, animated yes, creature types set to Construct
-# Offer list still includes: Activate ability of P2 (Clue Token)
-
-# Stack label for Mechanist's activated ability:
-S1: activated ability [D8]; controller You; source P1 (The Mechanist, Aerial Artisan);
-Target artifact token you control becomes a creature in addition to its other types until end of turn.
-Target artifact token you control has base power and toughness 3/1 until end of turn.
-Target artifact token you control becomes Construct until end of turn.
-Target artifact token you control gains flying until end of turn; ability 1; targets clause 1: P2 (Clue Token).</code></pre>
-
-<p>Run both card witnesses and the active conformance pins from <code>managym/</code>:</p>
-
-<pre><code>CARGO_BUILD_JOBS=2 cargo nextest run -p managym -p managym-cards \
-  --test tla --test vow --test semantic_conformance_tests --test-threads 2 \
-  -E 'test(tla::the_mechanist_) | test(vow::sanguine_statuette_) | test(=frozen_ur_vs_gw_5eed) | test(=frozen_case_inventory_covers_the_complete_manifest_and_evidence)'</code></pre>
+<pre><code>cd managym &amp;&amp; CARGO_BUILD_JOBS=2 cargo nextest run --locked --profile ci --ignore-default-filter -p managym -p managym-engine --lib --test rules_tests --test-threads 2 -E 'test(cr_704_5h)'</code></pre>
 
 <h2>How it works</h2>
 
-<p>The engine's layer evaluator (<code>managym/src/flow/layers.rs</code>, unchanged) already separates CR 205.1b replacement (<code>Modification::SetCreatureTypes</code>, which strips prior creature subtypes via <code>is_creature_type</code> while keeping artifact/land/enchantment subtypes) from retention (<code>Modification::AddSubtypes</code>). Both cards now select <code>SetCreatureTypes</code>, matching the existing precedent on <strong>Chimeric Staff</strong> (<code>managym/cards/src/usg.rs</code>).</p>
+<p>In <code>managym</code>, a single state-based action (SBA) check evaluates simultaneous deaths against the current <em>layer board</em> (the cached <code>Characteristics</code> view after continuous effects) and then commits them in one batch. Previously, <code>Permanent::deathtouch_damage</code> lived until end-of-turn cleanup alongside marked <code>damage</code>. Now the batch consumes the flag once it has chosen that batch's deaths and before resolving any death event can alter the board.</p>
 
 <table>
   <thead>
-    <tr><th>Rules wording / surface</th><th>Engine representation</th><th>Effect</th></tr>
+    <tr><th>Type / Method</th><th>Role</th><th>Lifetime &amp; invariants</th></tr>
   </thead>
   <tbody>
     <tr>
-      <td>"becomes a [type] artifact creature" (The Mechanist, Sanguine Statuette, Chimeric Staff)</td>
-      <td><code>Modification::BecomeCreature</code> + <code>Modification::SetCreatureTypes</code></td>
-      <td>Drops prior creature subtypes, preserves non-creature subtypes (<code>Clue</code>), sets <code>PermanentData.creature_types = Some([...])</code> with empty <code>temp_subtypes</code>.</td>
+      <td><code>Permanent::damage</code></td>
+      <td>Marked damage (CR 704.5g).</td>
+      <td>Unchanged; cleared at cleanup (CR 514.2) or by <code>set_damage(0)</code>.</td>
     </tr>
     <tr>
-      <td>"in addition to its other types" / "It's still a land" (7 other cards)</td>
-      <td><code>Modification::AddSubtypes</code></td>
-      <td>Unchanged; appends subtypes without stripping prior creature types.</td>
+      <td><code>Permanent::deathtouch_damage</code></td>
+      <td>Deathtouch hit since last SBA check (CR 704.5h).</td>
+      <td>Serialized on <code>Permanent</code> (part of the canonical state digest — the hash of serialized engine state). Set only on positive damage; cleared on every live permanent when a batch runs.</td>
     </tr>
     <tr>
-      <td>Catalog-bound receipts &amp; fixtures</td>
-      <td><code>ContentPack.content_digest</code> (<code data-no-check>4b96470d1c48…5a441ac</code>)</td>
-      <td>Active conformance receipts moved to suffix <code>artifact-creature-types</code>; five Academy opening fixtures refreshed from recorded offers; prior <code>valakut-other-mountains</code> receipts stay frozen.</td>
+      <td><code>TrackedState::mark_damage</code></td>
+      <td>Single runtime writer for damage + deathtouch flag.</td>
+      <td>Sets <code>deathtouch_damage = true</code> only when <code>deathtouch &amp;&amp; amount &gt; 0</code>.</td>
+    </tr>
+    <tr>
+      <td><code>TrackedState::clear_deathtouch_damage</code></td>
+      <td>Expires the check-scoped flag across live permanents.</td>
+      <td>Calls <code>note_write()</code> only if a flag was cleared; does not advance <code>Revisions</code> (neither layers nor trigger indexes read this field).</td>
+    </tr>
+    <tr>
+      <td><code>Game::perform_state_based_batch</code></td>
+      <td>Single owner of lethal-damage evaluation and expiry.</td>
+      <td>Runs after any <code>Decision::LegendRule</code> suspension; binds death events first, clears <code>deathtouch_damage</code> on all live permanents (including noncreatures and phased-out permanents), then resolves events. Returns <code>SbaProgress::Stable</code> if expiry was the only change.</td>
     </tr>
   </tbody>
 </table>
 
-<h3>Card definitions</h3>
+<h3>Batch evaluation and expiry</h3>
 
-<lf-diff path="managym/cards/src/tla.rs" lines="9462-9506">
-  <lf-note line="9465">Local <code>becomes</code> closure matches <code>sanguine_statuette</code> in <code>vow.rs</code> so the target predicate and until-end-of-turn duration are declared once.</lf-note>
-  <lf-note line="9496">Switching <code>AddSubtypes</code> to <code>SetCreatureTypes</code> drops <code>Thopter</code> while keeping <code>Clue</code> and <code>Artifact</code>.</lf-note>
+<lf-diff path="managym/src/flow/sba.rs" lines="192-270">
+  <lf-note line="216">Inlining the former <code>Game::has_lethal_damage</code> helper removes a redundant permanent lookup and <code>is_creature()</code> check per permanent while keeping the single caller in the batch.</lf-note>
+  <lf-note line="266">Cleared after simultaneous death events are bound and before resolving them — so if an indestructible grantor (such as The Walls of Ba Sing Se) dies in batch 1, batch 2 sees marked damage without the expired deathtouch flag.</lf-note>
 </lf-diff>
 
-<lf-diff path="managym/cards/src/vow.rs" lines="3725-3736">
-  <lf-note line="3730">Same CR 205.1b wording as The Mechanist; folding this one-line fix in avoids a second catalog-digest receipt refresh later.</lf-note>
+<h3>Tracked damage write and zero-allocation clear</h3>
+
+<lf-diff path="managym/src/flow/game.rs" lines="1100-1123">
+  <lf-note line="1104">Guarding with <code>amount &gt; 0</code> prevents zero-damage events from setting the flag.</lf-note>
+  <lf-note line="1119">Only an actual clear calls <code>note_write()</code>, and no <code>Revisions</code> counter moves because neither layers nor trigger indexes depend on <code>deathtouch_damage</code> (verified by debug cache-revalidation assertions).</lf-note>
 </lf-diff>
 
-<h3>Existing layer implementation (unchanged)</h3>
+<lf-diff path="managym/state/src/permanent.rs" lines="371-378"></lf-diff>
 
-<lf-file path="managym/src/flow/layers.rs" lines="3561-3570"></lf-file>
-
-<h3>Card regressions</h3>
-
-<lf-diff path="managym/cards/tests/cards/tla.rs" lines="6648-6694">
-  <lf-note line="6653"><code>SetCreatureTypes</code> populates <code>creature_types</code> and leaves <code>temp_subtypes</code> empty, matching the <code>lci</code>/<code>snc</code>/<code>emn</code> contract.</lf-note>
-  <lf-note line="6666">Un-ignored XMage witness from <code>managym/tests/fixtures/external_scenarios.jsonl</code> (<code>test_BecomeArtifactCreature_TheMechanistAerialArtisan_1</code>), extended with observation and next-turn cleanup checks.</lf-note>
+<lf-diff path="managym/cards/tests/cards/observability.rs" lines="205-212">
+  <lf-note line="209">The observability contract now states the true invariant: the SBA check consumes the record before priority, rather than assuming the creature always died.</lf-note>
 </lf-diff>
 
-<lf-diff path="managym/cards/tests/cards/vow.rs" lines="4237-4271">
-  <lf-note line="4255">Copies Sanguine Statuette with Relm's Sketching, animates the token copy into a Construct with The Mechanist, then sacrifices Blood to prove Vampire displaces Construct.</lf-note>
-</lf-diff>
+<h3>Regression coverage (replacing the ignored CR 608 audit)</h3>
+
+<p>The ignored probe <code>audit_deathtouch_does_not_reapply_after_surviving_an_sba_check</code> in <code>managym/tests/rules/cr_608_resolution.rs</code> is retired in favor of five active tests:</p>
+
+<table>
+  <thead>
+    <tr><th>Test</th><th>Scenario pinned</th></tr>
+  </thead>
+  <tbody>
+    <tr>
+      <td><code>cr_704_5h_deathtouch_record_expires_at_the_sba_check</code></td>
+      <td>Real casts of Fynn, the Fangbearer + Bite Down onto Zetalpa, Primal Dawn (4/8 indestructible). Zetalpa loses all abilities after hit 1 and survives with 1 damage; hit 2 destroys it at 2 total damage (&lt; 8 toughness).</td>
+    </tr>
+    <tr>
+      <td><code>cr_704_5h_indestructible_grantor_dies_in_the_same_batch</code></td>
+      <td>The Walls of Ba Sing Se and Gray Ogre both take deathtouch damage while Hill Giant takes 3 normal damage. Batch 1 kills Walls; batch 2 kills Hill Giant (lethal marked damage) while Gray Ogre survives with 1 damage.</td>
+    </tr>
+    <tr>
+      <td><code>cr_704_5h_deathtouch_waits_for_the_legend_choice</code></td>
+      <td>Two Zetalpas trigger a legend-rule choice while a damaged Gray Ogre waits for the same batch. The record survives suspension; resolving the legend choice destroys the Ogre and expires the surviving Zetalpa's record.</td>
+    </tr>
+    <tr>
+      <td><code>cr_704_5h_deathtouch_expires_if_the_permanent_is_not_a_creature_at_the_check</code></td>
+      <td>An animated Mountain takes deathtouch damage, stops being a creature before the check, then re-animates later in the turn and survives.</td>
+    </tr>
+    <tr>
+      <td><code>flow::sba::tests::cr_704_5h_expiring_the_record_is_not_a_state_based_action</code></td>
+      <td>Expiring Darksteel Colossus's record returns <code>SbaProgress::Stable</code>; zero-damage deathtouch sets no record.</td>
+    </tr>
+  </tbody>
+</table>
 
 <h2>Engine performance impact</h2>
 
-<p>The diff touches <code>managym/</code> (card definitions, card/conformance tests, and Academy opening fixtures), so CI triggers <code>Engine Budget</code> on PR #791. <strong>CI status:</strong> <code>Engine Budget</code> is still running on head <code>e87ec9acaf</code> (currently building candidate benchmarks; final numbers are deferred to CI / <code>land</code>).</p>
+<p><code>Engine Budget</code> on <a href="https://github.com/loopflowstudio/manabot/actions/runs/47541616238/job/145740959139">CI run 47541616238</a> (candidate <code>822ef18371</code> paired against baseline reference <code>142f2748d</code> on the same GitHub-hosted AMD EPYC 9V74 runner, <code>candidate/reference/reference/candidate</code> median, 10% tolerance) <strong>passed</strong> with zero digest changes. All three timing metrics are slower than <code>142f2748d</code>, so we inspected the uploaded artifact's per-seed/per-sample breakdown and compared against <code>main</code>'s last <code>managym/</code> run (<code>89052b7c38</code>, <a href="https://github.com/loopflowstudio/manabot/actions/runs/47532223424/job/145711802874">run 47532223424</a>) to separate MTG-227 from accumulated drift on <code>main</code>.</p>
+
+<table>
+  <thead>
+    <tr>
+      <th>Metric</th>
+      <th>Ref <code>142f2748d</code> (this runner)</th>
+      <th>Candidate <code>822ef18371</code></th>
+      <th>Branch vs <code>142f2748d</code></th>
+      <th><code>main</code> <code>89052b7c38</code> vs <code>142f2748d</code></th>
+      <th>Net delta vs <code>main</code></th>
+    </tr>
+  </thead>
+  <tbody>
+    <tr>
+      <td><code>bench_steps</code> throughput (512 games, 115,897 steps)</td>
+      <td>24,077.6/s</td>
+      <td>23,382.6/s</td>
+      <td>&minus;2.89%</td>
+      <td>&minus;2.84%</td>
+      <td><strong>&minus;0.05 pp</strong></td>
+    </tr>
+    <tr>
+      <td><code>bench_search</code> total (seeds 1&ndash;3)</td>
+      <td>89.473 s</td>
+      <td>93.984 s</td>
+      <td>+5.04%</td>
+      <td>+4.96%</td>
+      <td><strong>+0.08 pp</strong></td>
+    </tr>
+    <tr>
+      <td><code>bench_search</code> worst reply (seed 1)</td>
+      <td>2.119 s</td>
+      <td>2.208 s</td>
+      <td>+4.16%</td>
+      <td>+4.77%</td>
+      <td><strong>&minus;0.61 pp</strong></td>
+    </tr>
+    <tr>
+      <td>Digests (search seeds 1&ndash;3 &amp; steps)</td>
+      <td colspan="4">All 4 digests identical (<code>16887867001761502607</code>, <code>4762082723140902459</code>, <code>5016026495055840944</code>, <code>3012881727928954212</code>)</td>
+      <td><strong>0 trajectory shift</strong></td>
+    </tr>
+  </tbody>
+</table>
 
 <ul>
-  <li><strong>Hot-path and allocation impact: none.</strong> Zero files changed under <code>managym/src/</code> or <code>managym/state/</code>. <code>Modification::SetCreatureTypes</code> is an existing enum variant evaluated in the same layer pass.</li>
-  <li><strong>Benchmark exposure: none.</strong> Neither <em>The Mechanist, Aerial Artisan</em> nor <em>Sanguine Statuette</em> appears in the curated <code>ur-lessons-vs-gw-allies</code> decks exercised by <code>bench_search</code> or <code>bench_steps</code>, and those benchmark digests do not fold in <code>ContentPack.content_digest</code> (the hash of registered card definitions). <code>managym/perf/baseline.json</code> is therefore untouched (reference <code>142f2748d6</code>: <code>bench_steps</code> 30,176 steps/s across 115,897 steps / 512 games, digest <code>3012881727928954212</code>; <code>bench_search</code> 71.979 s total, 1.699 s worst reply across seeds 1–3).</li>
+  <li><strong>Per-seed search breakdown (candidate vs <code>142f2748d</code>):</strong> seed 1 total <code>38.947 &rarr; 40.895 s</code> (+5.00%, worst <code>2.119 &rarr; 2.208 s</code> +4.16%), seed 2 total <code>23.290 &rarr; 24.459 s</code> (+5.02%, worst <code>1.267 &rarr; 1.317 s</code> +3.94%), seed 3 total <code>27.236 &rarr; 28.631 s</code> (+5.12%, worst <code>1.474 &rarr; 1.569 s</code> +6.46%). Raw sample spread across candidate #0/#3 was ~0.95% on search total (<code>93.541 s</code> vs <code>94.428 s</code>) and ~1.1% on steps (<code>23,515.3/s</code> vs <code>23,251.4/s</code>).</li>
+  <li><strong>Attribution:</strong> The entire ~+5% search / &minus;2.9% steps gap vs <code>142f2748d</code> already existed on <code>main</code> at <code>89052b7c38</code> (18 commits touching <code>managym/</code> landed between <code>142f2748d</code> and merge base <code>64e7b6478a</code>). MTG-227's net change relative to <code>main</code> is within &plusmn;0.1 pp on search total and steps — indistinguishable from noise.</li>
+  <li><strong>Hot-path &amp; allocation inspection:</strong> Zero heap allocations added; <code>Permanent</code> layout and size are unchanged. <code>clear_deathtouch_damage()</code> adds one linear boolean scan over <code>state.permanents</code> per SBA batch (next to <code>annihilate_opposing_counters()</code> and <code>board.iter()</code>, which already walk the board), with zero revision bumps and no <code>note_write()</code> when no permanent took deathtouch damage. Inlining <code>has_lethal_damage</code> removes one redundant permanent lookup and <code>is_creature()</code> check per permanent in the SBA loop.</li>
 </ul>
 
 <h2>Trade-offs &amp; security</h2>
 
 <ul>
-  <li><strong>Settled default — keep <code>Modification::BecomeCreature</code> alongside <code>SetCreatureTypes</code>.</strong> Passed over switching to <code>AddTypes([Artifact, Creature])</code> (the <code>usg.chimeric_staff</code> form). Because The Mechanist's target selector requires an artifact token at both targeting and resolution, and any later type-removing effect wins by timestamp either way, both forms behave identically while <code>BecomeCreature</code> avoids emitting extra shared-effect program tokens.</li>
-  <li><strong>Settled default — include <code>vow.sanguine_statuette</code> in one digest move.</strong> Folding Sanguine Statuette into MTG-767 shares the single refresh of the five Academy fixtures and three conformance receipt sets (named <code>artifact-creature-types</code> for the rule while leaving <code>valakut-other-mountains</code> frozen).</li>
-  <li><strong>Settled default — expose replacement through <code>PermanentData.creature_types</code> only.</strong> Passed over mirroring <code>SetCreatureTypes</code> into <code>temp_subtypes</code>; keeping <code>temp_subtypes</code> empty preserves the established <code>lci</code>/<code>snc</code>/<code>emn</code> contract used by policy encoding and LLM text.</li>
-  <li><strong>Security.</strong> Card-definition, test, and static JSON fixture updates only; no network, credential, filesystem, or untrusted-input surface changed (<code>lf security-review</code> not needed).</li>
+  <li><strong>Keep the serialized per-permanent flag vs a drained per-check list.</strong> Replacing <code>Permanent::deathtouch_damage</code> with a transient list on turn state would make the lifetime structural, but would change the serialized <code>Permanent</code> shape and move every canonical digest across the repo. Keeping the flag preserves all unrelated digests and matches reference-engine precedent (Phase, Forge, and XMage all store a per-object boolean; Phase shares this per-check lifetime).</li>
+  <li><strong>Clear on all live permanents after binding deaths, not before legend choices.</strong> Expiring in <code>perform_state_based_batch</code> after candidate discovery holds the record across <code>Decision::LegendRule</code> suspension while still clearing phased-out permanents and noncreatures (such as de-animated lands) in the same pass.</li>
+  <li><strong>No revision bump; expiry alone returns <code>SbaProgress::Stable</code>.</strong> Matching <code>Player::drew_when_empty</code> (CR 704.5b), clearing an already-checked record is not itself a performed state-based action and does not trigger another SBA loop or invalidate layer/trigger caches.</li>
+  <li><strong>Intentional digest change on indestructible + deathtouch boards.</strong> Because <code>Permanent</code> feeds <code>state_digest()</code>, positions where a stale flag previously survived an SBA check now hash differently. In QA across 1,400 paired games, both seats' <code>toJSON()</code> observations matched in all 1,400 games, while 79 of 1,000 deathtouch-vs-indestructible games differed in internal <code>state_digest()</code> (the three inspected seeds — 20068, 20119, 20207 — all diverged on an indestructible creature holding marked damage: Fateshaper Aspirant 2/5 and Bark-Knuckle Boxer twice). None of the frozen conformance manifests or Engine Budget seeds hit this board, so no baseline needed re-recording.</li>
+  <li><strong>Security.</strong> Pure rules-engine change inside <code>managym/src/flow/</code> and <code>managym/state/</code> with no new external inputs, wire/protocol schemas, credentials, or I/O paths. <code>lf security-review</code> is not needed.</li>
 </ul>
 
 <h2>Outside findings</h2>
 
-<lf-component name="decision" id="f1" title="Academy UI renders static printed type lines and ignores creature_types and temp_subtypes" recommendation="File Task">
-  <p><strong>Action taken (headless): filed as Task <code>MTG-777</code> in the <code>academy</code> wave</strong> (<em>Display effective creature types and temp subtypes on Academy permanents</em>).</p>
-  <p><code>PermanentState</code> in <code>academy/ui/src/lib/types.ts</code> (lines 140 and 166) already carries <code>temp_subtypes</code> and <code>creature_types</code> from the engine, but <code>BoardCard.svelte</code> (lines 264, 269) and <code>Inspect.svelte</code> (line 51) render only the printed <code>face.type_line</code>. Anyone watching or inspecting a game in Academy therefore sees no type-line change when The Mechanist, Sanguine Statuette, Chimeric Staff, or Eaten by Piranhas changes creature types. Policy tensors and LLM text already expose the replacement.</p>
+<p>Four deferred notes from concept review plus one pre-existing <code>main</code> benchmark note all sit below the bar for code edits or follow-up Tasks and are dropped.</p>
+
+<lf-component name="decision" id="f1" title="1. Redundant damage &gt; 0 guard in perform_state_based_batch" recommendation="Drop">
+  <p><code>TrackedState::mark_damage</code> now sets <code>deathtouch_damage</code> only for <code>amount &gt; 0</code>, and every writer that zeroes damage clears the flag, yet <code>perform_state_based_batch</code> still checks <code>permanent.damage &gt; 0</code>. Keeping the single integer comparison is free and preserves the documented contract for direct/constructed states (such as <code>SetDamage(0)</code>).</p>
 </lf-component>
 
-<lf-component name="decision" id="f2" title="Multi-modification 'becomes' abilities emit four effects repeating the target selector" recommendation="Drop">
-  <p><strong>Action taken (headless): dropped.</strong> Rules model an animation as one continuous effect with one target, while 19 card definitions (including <code>tla.rs</code> and <code>vow.rs</code>) emit one <code>Effect::until_end_of_turn</code> per modification. The compress pass tidied <code>tla.rs</code> into a local <code>becomes</code> closure matching <code>vow.rs</code>; runtime target resolution and timestamps are identical, so refactoring 19 definitions and the effect schema does not clear the Task bar.</p>
+<lf-component name="decision" id="f2" title="2. Deathtouch origin stays hidden during rare pre-SBA decisions" recommendation="Drop">
+  <p><code>deathtouch_damage</code> remains <code>Seen::Transient</code>. During a legend-rule or mid-resolution choice before the SBA check runs, the viewer sees marked <code>damage</code> but not whether a deathtouch source dealt it. No offered choice in the catalog can change that creature's fate before the batch commits, so widening the observation schema is unwarranted.</p>
+</lf-component>
+
+<lf-component name="decision" id="f3" title="3. Recorded digests through indestructible + deathtouch boards move" recommendation="Drop">
+  <p>Any future or external replay whose canonical digest passes through a creature surviving deathtouch will reflect the cleared flag. All 23 frozen semantic conformance digests and all 4 Engine Budget digests stayed intact, so no re-recording is needed here.</p>
+</lf-component>
+
+<lf-component name="decision" id="f4" title="4. Three integration fixtures write permanent.deathtouch_damage directly" recommendation="Drop">
+  <p><code>mark_deathtouch_hit</code> in <code>managym/tests/rules/cr_704_sba.rs</code> mutates the raw permanent field because <code>TrackedState::mark_damage</code> is <code>pub(crate)</code>. The headline Zetalpa regression and the release-wheel QA demo both cast real spells (Fynn + Bite Down) through <code>mark_damage</code>, and the in-crate unit test exercises <code>mark_damage(..., 0, true)</code> directly.</p>
+</lf-component>
+
+<lf-component name="decision" id="f5" title="5. Pre-existing main drift (~+5% search / &minus;2.8% steps) since Engine Budget baseline 142f2748d" recommendation="Drop">
+  <p>The 18 <code>managym/</code> commits between baseline <code>142f2748d</code> and merge base <code>64e7b6478a</code> accumulated +4.96% search total and &minus;2.84% steps throughput on <code>main</code> (measured in run 47532223424). Both <code>main</code> and this branch stay comfortably within the 10% budget, and MTG-227 adds no measurable cost (&plusmn;0.1 pp vs <code>main</code>).</p>
 </lf-component>

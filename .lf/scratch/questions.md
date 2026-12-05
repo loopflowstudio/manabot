@@ -1,29 +1,10 @@
-# MTG-767 decisions and assumptions
+# MTG-227 decisions
 
-Headless kickoff choices (reversible, recorded for ship-review):
+- Keep the serialized per-permanent flag. A separate list would duplicate object tracking and change the digest layout. Phase also uses a flag. It retains lethal candidates across replacement choices because it rediscovers them. Managym binds the candidates before any death event runs.
+- A check expires the record on all live permanents, including phased-out permanents and lands that have stopped being creatures. Only an actual clear calls `note_write()`. Neither layers nor trigger indexes read this field.
+- Hold the record across the legend choice. Consume it after choosing the batch's deaths so another check cannot reapply it if the grantor of indestructible dies. Clearing history alone leaves the check stable, as with `drew_when_empty`.
+- Keep the positive-marked-damage condition when inlining the destruction rule. The batch already holds the permanent and its characteristics. Using those values directly preserves the old predicate even for constructed state.
+- Use Zetalpa's printed indestructible for the repeat-hit and legend fixtures. The damaged legend is distinguishable from the undamaged copy. The in-crate test retains access to the private progress result.
+- Replace the ignored CR 608 audit with the active CR 704 regression. It preserves the survive-after-keyword-loss assertion and deals damage through real casts.
 
-1. **Keep `Modification::BecomeCreature` alongside `Modification::SetCreatureTypes(vec!["Construct".into()])`.**
-   - The Mechanist only targets an artifact token you control (`CardPredicate { token: true, card_type: Some(CardType::Artifact), .. }`), so the target is already an artifact when targeted and at resolution. `BecomeCreature` adds `CardType::Creature` while retaining `Artifact` and any other prior card types (CR 205.1b) without emitting the extra shared-effect `program` tokens that `Modification::AddTypes(vec![CardType::Artifact, CardType::Creature])` attaches.
-   - Alternative passed over: switching `BecomeCreature` to `AddTypes(vec![CardType::Artifact, CardType::Creature])` (as `usg.chimeric_staff` does). That only differs if a static effect with an earlier timestamp removes `Artifact` after resolution; the Task brief specifies using `SetCreatureTypes` in `tla.rs`.
-
-2. **Update the Clue test's observation check from `temp_subtypes` to `creature_types`.**
-   - Probed `managym/src/flow/layers.rs` and `managym/src/agent/observation.rs`: `SetCreatureTypes` sets `creature_types_set = true` and populates `PermanentData.creature_types = Some(vec!["Construct"])` while intentionally leaving `PermanentData.temp_subtypes` empty (matching `managym/cards/tests/cards/lci.rs:86-87`, `"set, not added"`).
-   - Alternative passed over: making `SetCreatureTypes` also push to `added_subtypes` / `temp_subtypes`. That would contradict the established `lci.rs` / `snc.rs` / `emn.rs` contract and change engine layer semantics across all `SetCreatureTypes` cards.
-
-3. **Name the new active conformance and parity receipts `artifact-creature-types` and keep `valakut-other-mountains` frozen.**
-   - Follows the exact precedent of `cd80069563` (MTG-768: `valakut-other-mountains`), keeping historical receipts immutable while binding current `ContentPack.content_digest` and match-state hash v42.
-
-4. **Leave `managym/perf/baseline.json` untouched.**
-   - Probed `managym/examples/` and `conformance/semantic-kernel-w17-v6/`: `The Mechanist, Aerial Artisan` does not appear in any `bench_search` or `bench_steps` decklist, and those benchmark digests do not hash `ContentPack.content_digest`.
-
-Concept review (plan pass):
-
-5. **`vow.sanguine_statuette` moves with The Mechanist.** Its text ("become a 3/3 Vampire artifact creature") is the same CR 205.1b wording and it used the same `AddSubtypes`. Folding it in costs one line and one test and shares the receipt refresh; leaving it would need a second full refresh later. Because two cards now move, the receipt set is named `artifact-creature-types` for the rule instead of `mechanist-creature-types`. Reversible: drop the vow edit and test to return to the single-card plan.
-
-Implementation used the verifier's optimized dev extension for regeneration,
-within the implement step's build scope. The native Rust recorder and the
-rebuilt Python extension agreed on the new catalog digest.
-
-The compress pass follows Sanguine Statuette's local `becomes` closure
-for The Mechanist. Keeping four ordered modifications gives each ability
-one place to declare its target and duration with the same catalog data.
+- In the sync onto main, keep the root scratch files scoped to MTG-227. MTG-767's scratch files remain in its main commit, with its card changes and conformance receipts carried into the merge.
