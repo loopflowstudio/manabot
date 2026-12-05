@@ -83,3 +83,54 @@ Standard Pass 2 `never_reached` rows now resolved, by cluster (`.lf/scratch/swee
 Churn: across the catalog, 238 rows went never_reached → resolved and 92 went resolved → never_reached. Any start-state change reseeds every random choice, so individual rows move both ways; the net gain and the cluster gains are the signal.
 
 `stacked_never_resolved` (catalog) is now Firebrand, Lantern (both Pass 2), `sth.fling` and `m21.heartfire_immolator`; Felidar resolves. Fling and Immolator were traced through their seed-24301 games and are the Firebrand pattern: Fling targets Hill Giant and sacrifices it as its additional cost; Immolator targets itself, then sacrifices itself. Both fizzle correctly (CR 601.2c chooses targets before 601.2h pays costs; 608.2b). `iko.weaponize_the_monsters` did the same thing in an intermediate start state. Existing tests cover resolution: `sth::cr_707_10_fling_copy_uses_the_original_sacrifice`, `iko::weaponize_keeps_its_exact_damage_source_after_removal`.
+
+## MTG-780 Pass 1
+
+First-start selector and fixtures at `5e27f4a392` (pass base `463c321b7d`).
+No follow-up starts yet. Debug `semantic_conformance coverage --sets all
+--seed 24301 --max-commands 128 --case-timeout-ms 30000` played 1,843 cases
+and 229,775 commands in **72.87 s** wall, **51.6 MiB** peak RSS, with
+**0 execution failures** and empty `not_run`. Raw logs and reports are in
+`managym/target/semantic-conformance/mtg-780-pass1/`.
+
+Scoped counts use the catalog set keys and `managym/cards/src/reprints.tsv`.
+All four canary rows and all five `jou` rows match the full report exactly.
+
+| scope | #785 resolved/rated | Pass 1 resolved/rated | stacked only | never reached | applied |
+|---|---:|---:|---:|---:|---:|
+| all | 1,568/2,330 (67.3%) | 1,827/2,330 (78.4%) | 28 | 475 | 149/218 |
+| vow | 239/382 (62.6%) | 276/382 (72.3%) | 8 | 98 | 12/31 |
+| fra | 259/386 (67.1%) | 312/386 (80.8%) | 6 | 68 | 33/42 |
+| hob | 186/265 (70.2%) | 202/265 (76.2%) | 1 | 62 | 8/11 |
+| tla | 304/431 (70.5%) | 345/431 (80.0%) | 6 | 80 | 13/21 |
+| fdn | 371/551 (67.3%) | 455/551 (82.6%) | 5 | 91 | 50/65 |
+| vow,fra,hob,tla,fdn | 1,330/1,986 (67.0%) | 1,562/1,986 (78.7%) | 25 | 399 | 116/170 |
+
+The first probe reached 1,820/2,330, but Chimeric Staff put 100 activations
+on the stack without resolving one. Passing while a wanted program is
+already stacked made the Staff and Lantern of the Lost resolve without
+changing rules. The final first-start bundle adds 259 resolved rows overall.
+This measures the fixtures and selector together, not the marginal effect of
+each fixture. Keep that audit with the remaining families in Pass 3.
+
+Read `all.json` for the remaining stacks and misses. The largest never-reached
+kinds are triggered (269), activated (118) and static (35). Felidar Sovereign
+is still never reached. The first game does not stage its 40-life upkeep
+condition or supply graveyard, alternate-face or high-counter starts.
+
+### Pass 1 checks
+
+- Debug engine conformance unit filter (`conformance::`), 14 passed in 1.21 s
+  after a 38.97 s build. Includes tape replay, both watchdogs, wanted mana
+  attribution and the priority regression.
+- Debug sink tests (`flow::ability_coverage::tests::`), 4 passed in 0.02 s.
+- Debug `semantic_conformance_tests` coverage CLI filter, 3 passed in 1.30 s
+  after a 34.93 s build. Includes the unchanged 1/1 Lightning Bolt assertion,
+  same-scope determinism and cross-scope row equality.
+- Four-card canary, `--sets jou` and two-case paired `fuzz` smoke passed in
+  0.22 s, 0.23 s and 0.14 s respectively. Firebrand and both Lantern abilities
+  resolved in the canary.
+- `uv run --no-sync python scripts/verify_plan.py run --base 463c321b7d8a0af73242503ffee6a35b7363bc25`
+  stopped before checking after 0.17 s because this checkout's uv environment
+  lacks `maturin` and `pytest`. No verifier receipt. The broad route, including
+  the native Python build and all card roots, remains for CI.

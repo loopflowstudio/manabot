@@ -74,7 +74,7 @@ Reshape the existing `conformance/bounded.rs` and `conformance/coverage.rs` path
 4. **Follow-up starts derived from what is still wanted + `Start.post_counters`:**
    - After the first game, recompute the wanted set from `Sweep.counts`. Empty → no more games for this card.
    - Otherwise play at most one follow-up game per **origin of the card under test** that some wanted ability needs, each with `max_commands / 2` commands (so `--max-commands 1` plays no follow-up, preserving the 1-command smoke tests and the watchdog test) and seed identity `card_seed_key(key) ^ origin salt`. Counts accumulate across a card's games, so a follow-up can only add resolved rows, and each follow-up's wanted set is recomputed after the game before it:
-     - **Battlefield** (ready, under Player 0's control): loyalty ultimates, counter-gated abilities and chapters, `Dies`/`Sacrificed`/`LTB`/`GainsLife`/`Draws`/`Discards`/`LosesLife`, life thresholds, `Attacks`/`DealsCombatDamage`/`Training`, nightbound and other transformed faces, and meld. The wanted abilities add what they need to this one start: `post_counters` (`Loyalty = 12`, `Lore = 2`, or the named counter kind), `Vampiric Rites` and `token.food`/`token.clue`/`token.blood`/`token.treasure` as sacrifice and lifegain fodder, `SetLife(0, 35)` for a life condition, the opponent's creatures tapped for combat damage, and the `Condition::OwnsMeldPair { partner }` beside it.
+     - **Battlefield** (ready, under Player 0's control): loyalty ultimates, counter-gated abilities and chapters, `Dies`/`Sacrificed`/`LTB`/`GainsLife`/`Draws`/`Discards`/`LosesLife`, life thresholds, `Attacks`/`DealsCombatDamage`/`Training`, nightbound and other transformed faces, and meld. The wanted abilities add what they need to this one start: `post_counters` (`Loyalty = 12`, `Lore = 2`, or the named counter kind), `Vampiric Rites` and `token.food`/`token.clue`/`token.blood`/`token.treasure` as sacrifice and lifegain fodder, an initial life total high enough for the printed condition (Felidar Sovereign needs 40 on upkeep), the opponent's creatures tapped for combat damage, and the `Condition::OwnsMeldPair { partner }` beside it.
      - **Graveyard** (Player 0's): graveyard activations, `InGraveyard` triggers, `Disturb`/`Flashback` and graveyard-return abilities.
      - **Hand, against an active opponent**: counterspells and copies, flash spells, `Ward`, `BecomesTargeted`, opponent cast triggers, `Blocks`, `IsDealtDamage`, and the `Adventure`/`Omen`/`Prepared`/hand-activation/MDFC-back rows the first game spent its single copy elsewhere on. The opponent starts with 2 of each basic and 5 cheap spells across colors and types.
    - `post_counters: Vec<PermanentCounters>` on `Start` (`#[serde(default, skip_serializing_if = "Vec::is_empty")]`) exists because one `edit_game_state` batch resolves permanent ids against the game before the batch, so it cannot put counters on a permanent it just placed. `Start::build` applies it as a second batch, setting the counter on every permanent of that name the player controls (no ambiguity error when the card under test is also a fixture). `GameStateEdit`, the Python bindings and `tests/public_api.json` stay untouched.
@@ -109,19 +109,18 @@ Reshape the existing `conformance/bounded.rs` and `conformance/coverage.rs` path
 
 ## Passes
 
-### Pass 1: Tape replay, wanted-ability selector, lean first start (de-risks core mechanism)
-- Give `run_case` its `choose` closure and replay every receipt from `action_tape` in `managym/src/conformance/bounded.rs`; keep `panic_and_invariant_failures_replay_at_the_recorded_action` passing and add a test that a receipt recorded under the coverage selector reproduces after the selector's preferences change (replay with a different `choose`).
-- Add the offer → `AbilityKey` mapping in `flow/ability_coverage.rs` with its agreement test; implement the selector and upgrade `start_for` in `managym/src/conformance/coverage.rs`.
-- Add a unit test for mana-ability prioritization.
-- Run PR canary, `semantic_conformance_tests`, and full debug `--sets all` sweep. Measure Pass-1 resolved rate, wall time, RSS, each fixture's gain, and triage any surfaced failures.
+### Pass 1 — built
+
+`5e27f4a392` (base `463c321b7d`): tape replay, wanted-action selection, and the richer first start. See [the Pass 1 sweep and checks](ability-sweep-report.md#mtg-780-pass-1).
 
 ### Pass 2: `Start.post_counters` + follow-up starts by origin
 - Add `PermanentCounters` / `post_counters` to `Start` in `bounded.rs` with validation and unit test.
 - Derive the Battlefield, Graveyard and active-opponent Hand starts from the wanted set in `coverage.rs` with `max_commands / 2` commands, stopping a follow-up when its wanted set empties and skipping all of them when nothing is wanted.
-- Add targeted unit tests for planeswalker ultimate reachability, Disturb/graveyard activation reachability, and `--max-commands 1` watchdog preservation.
+- Add targeted unit tests for planeswalker ultimate reachability, Disturb/graveyard activation reachability, and `--max-commands 1` watchdog preservation. Check that Felidar Sovereign reaches its 40-life upkeep trigger, rather than using a fixed 35-life start.
 - Run full debug `--sets all` sweep; measure Pass-2 resolved rate, wall time, RSS, and capture any newly surfaced failures.
 
 ### Pass 3: Residual gap audit & bug triage
+- Compare marginal fixture effects on the relevant missed families where the Pass 1 bundle gain does not establish which fixture helped.
 - Dump exact Rust details for remaining `never_reached` and `stacked_never_resolved` rows (prioritizing Standard `vow,fra,hob,tla,fdn`).
 - Close any remaining high-leverage systemic clusters (missing counter kinds, condition setups, or edge cases in selector/follow-ups; small constructed positions only where no general scenario applies).
 - For every real engine or card bug surfaced across Passes 1–3: fix cleanly with a directed regression test, or file a scoped bug Task with an ignored reproducing witness if the fix belongs outside this PR.
