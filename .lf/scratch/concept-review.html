@@ -3,7 +3,7 @@
 <head>
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
-<title>MTG-711 card review 2: do FIN&#39;s five new rules concepts match what a player tracks?</title>
+<title>MTG-787 concept review: does the cross-set deck predictor&#39;s plan match how a player thinks about sets and archetypes?</title>
 <style>
 /* Default review page theme tokens (light and dark).
  * Override per repository in `.lf/theme.css` (CSS custom properties only). */
@@ -848,193 +848,200 @@ button.lf-btn-quiet[aria-pressed="true"] {
 </head>
 <body>
 <main class="lf-page">
-<h1>MTG-711 card review 2: do FIN's five new rules concepts match what a player tracks?</h1>
-<p><strong>Area:</strong> the five shared mechanisms this batch adds for 44 FIN cards, reviewed against base <code>5feea24c69</code> at <code>5bb0ed1d63</code>: Vivi's combination mana, Y'shtola's and Genji Glove's per-turn occurrences and additional end step, Balthier and Fran's crew history, Cargo Ship's and Freya's spending restrictions, and Blitzball's legendary-combat-hit condition. These are traced through rules types, turn state, the hash, folding, and the observation and v11 rows. The use case is self-play and Academy games in which these cards meet ordinary Standard boards. The remaining 37 cards compose existing types and add no concepts.</p>
-<p>The pass runs again because Slice 8 (<code>299776394d</code>) changed a rules type: <code>DamageHistory</code> lost its combat-player rows. <strong>Bottom line:</strong> all five mechanisms now line up, and all four review targets are met. One nit remains: a doc comment on <code>TurnState.damage_pairs</code> still describes the deleted rows.</p>
+<h1>MTG-787 concept review: does the cross-set deck predictor's plan match how a player thinks about sets and archetypes?</h1>
+<p><strong>Area:</strong> the plan for one <code>OpponentDeckHypothesizer</code> trained across four Limited sets (<code>FDN</code>, <code>VOW</code>, <code>FRA</code>, <code>TLA</code>) with archetype readouts, and the offline experiment <code>E0</code> that asks whether three sets teach it a fourth. Setup served: one laptop running CPU tests and <code>--smoke</code>, one rented <code>colab-g4-s8</code> slot for the real run. This is a plan review; no code exists on the branch yet, so the fixes below are already written into <code>.lf/scratch/plan.md</code>.</p>
+<p><strong>Verdict:</strong> the model design is sound and buildable. Two things were wrong in a way that would have cost the experiment its answer: the control arm, and what "the archetype of a deck" is. Both are fixed in the plan. Nothing here is irreversible or clashes with existing published surfaces.</p>
 
-<h2>Review targets (from concept review 1, <code>f800a750e0</code>)</h2>
-<ol>
-<li><strong>Met.</strong> <code>DamageRecipient</code> and <code>record_combat_player</code> are gone. <code>rg "CombatPlayer\(" managym/src managym/state/src</code> finds nothing. <code>DamagePair</code> is now <code>(ObjectId, ObjectId)</code>, with the same serialized shape for rows between permanents.</li>
-<li><strong>Met.</strong> Both <code>combat_damage_to_players</code> readers (the permanent row and the activated-ability stack row) and <code>Scope::DamagedBySourceInCombat</code> call <code>TurnState::combat_players</code>, which filters <code>combat_hit_sources</code> by exact object and returns players sorted and deduplicated, in seat order as before. The diff verifier passed on the slice commit, including card roots and rules.</li>
-<li><strong>Met.</strong> <code>fin::blitzball_taps_for_any_color_and_draws_only_after_a_legendary_combat_hit</code> asserts that Freya's row shows <code>[1]</code>. She then moves to the graveyard and back. The returned permanent differs from the original and has no <code>combat_damage_to_players</code> (CR 400.7), and Blitzball still offers its draw.</li>
-<li><strong>Met.</strong> <code>hash.rs:93</code> carries one <code>combat_hit_sources</code> field, and <code>interchangeable.rs:491</code> has one walk. The diff verifier passed on <code>299776394d</code> from <code>34963e73a5</code>.</li>
-</ol>
+<h2>Domain concepts and where the plan puts them</h2>
+<table>
+<thead><tr><th>What a player tracks</th><th>Plan's type</th><th>Match?</th></tr></thead>
+<tbody>
+<tr><td>Which set this deck was drafted from</td><td><code>MemberFormat</code> (name, identity, keys), a <code>member</code> index, a <code>member_mask</code> row</td><td>Matches. Three spellings of one fact, but each lives at a different boundary (header, batch array, tensor). The index is only meaningful beside the names, so the saved buffer now stores names too.</td></tr>
+<tr><td>Which cards can be in it</td><td><code>capacities</code> and <code>member_mask</code></td><td>Two owners in the plan. Now one per arm: the multi-member model applies its own mask; the member-less arm gets capacities from one helper.</td></tr>
+<tr><td>How often each card shows up in that set</td><td>per-member <code>seen_copies [F, C]</code></td><td>Matches, and it is the part of the design that does the most work (see below).</td></tr>
+<tr><td>What kind of deck it is (colors, curve, creature count)</td><td><code>DeckStats</code> + <code>summarize</code></td><td>Matches. Format-invariant, computed from the card file.</td></tr>
+<tr><td>What kind of deck I think the opponent has, from what I've seen</td><td><code>infer_archetype</code></td><td><strong>Mismatch</strong>: planned around complete decks, where the answer is not a belief at all.</td></tr>
+<tr><td>B1 / color-only / B2</td><td><code>ArchetypeSettings(kind, prototypes)</code> with <code>M = 1</code> meaning "color only"</td><td><strong>Mismatch</strong>: three models in two kinds and a magic value.</td></tr>
+</tbody>
+</table>
+<p>No <code>## Review targets</code> existed in the plan (first review, before code).</p>
 
-<h2>Concepts</h2>
-<table><thead><tr><th>What a player tracks</th><th>Code concept</th><th>Aligned?</th></tr></thead><tbody>
-<tr><td>"Add X mana in any combination of {U} and/or {R}" (Vivi)</td><td><code>Effect::AddManaCombination</code>, finalized by <code>materialize_mana_combination</code> into one <code>Mana</code> mode for each color multiset</td><td>Yes. It reuses the existing <code>ManaChoice</code>, payment feasibility, labels and replay, with no new decision shape. {U}{R} and {R}{U} are one choice.</td></tr>
-<tr><td>"If it's the first combat phase / end step of the turn" (Genji Glove, Balthier and Fran, Y'shtola)</td><td><code>Condition::FirstOfTurn(TurnOccurrence)</code> reads <code>PlayerTurnHistory.{combat_phases, end_steps}</code>, which counts only phases and steps that begin (CR 500.11)</td><td>Yes. Each count is stored once, on the active player's history row, so a player reads it as "this happened during my turn". The opponent's row stays zero, the same as their other turn-history counts.</td></tr>
-<tr><td>"There is an additional end step after this step"</td><td><code>Effect::AdditionalEndStep</code> → <code>TurnState.additional_end_steps</code>, cleared by <code>start_cleanup</code> (CR 725.1d)</td><td>Yes. It sits beside <code>additional_combats</code> in the schedule, and Academy's <code>ScheduleView</code> shows both. A count is enough because end steps carry no attacker limit.</td></tr>
-<tr><td>"Whenever a Vehicle crewed by Balthier and Fran this turn attacks"</td><td><code>TurnState.crewed_this_turn</code> exact pairs + <code>TriggerSubject::CrewedByThis { predicate }</code>; observed as <code>PermanentData.crewed_vehicles</code> / relation kind 12</td><td>Yes. Crew is recorded when the cost is paid (CR 702.122d), and either object loses the link when it leaves and returns (CR 400.7). See note N2 on the sibling <code>CreatureDamagedByThis</code>.</td></tr>
-<tr><td>"Spend this mana only on artifact spells/abilities" / "…Equipment spells and equip abilities"</td><td><code>SpendingObject.types</code> replaces <code>creature: bool</code>; <code>SpendPredicate::{ActivateCardType, ActivateEquip}</code></td><td>Yes. It unifies the existing types instead of adding another boolean. Resolving payments still refuse restricted mana.</td></tr>
-<tr><td>"If an opponent was dealt combat damage by a legendary creature this turn" (Blitzball); "creatures that dealt combat damage to a player"</td><td><code>TurnState.combat_hit_sources</code> (one <code>ObjectLki</code> snapshot per distinct hit) read by <code>Condition::DealtCombatDamageBy</code>, <code>TurnState::combat_players</code> (observation and <code>Scope::DamagedBySourceInCombat</code>) and <code>PlayerData.combat_damage_sources</code></td><td>Yes. One combat hit is now one record. The snapshot keeps damage-time characteristics (CR 608.2h) and the exact object (CR 400.7), so "was it legendary" and "which appearance" are answered by the same row. <code>DamageHistory</code> means one thing: damage from one permanent to another.</td></tr>
-</tbody></table>
-
-<h2>Former mismatch, now closed: one combat hit, one record</h2>
-<p>Review 1 found each combat hit on a player written twice, once into <code>damage_pairs</code> and once into <code>combat_hit_sources</code>, with two hash fields and two folding walks. Slice 8 folded the first copy into the second:</p>
+<h2>Biggest mismatch: the control arm loses for a reason unrelated to the question</h2>
+<p><code>E0</code> asks whether format and archetype structure help predict decks in an unseen set. The plan measured every arm against <code>flat</code>, today's model run on the four-set union. But today's prior is normalized over everything the model has seen:</p>
+<div class="lf-codeblock" data-path="manabot/backends/torch/deck_hypothesis.py"><div class="lf-codeblock-header"><span class="lf-codeblock-path">manabot/backends/torch/deck_hypothesis.py:412-418</span></div><div class="lf-codeblock-scroll"><table class="lf-code-table"><tbody>
+<tr class="lf-code-row" data-line="412"><td class="lf-ln lf-ln-single">412</td><td>        eff_copies = self.seen_copies.to(dtype) * keep</td></tr>
+<tr class="lf-code-row" data-line="413"><td class="lf-ln lf-ln-single">413</td><td>        eff_total = self.seen_total_copies.to(dtype) * keep.mean().clamp_min(1e-6)</td></tr>
+<tr class="lf-code-row" data-line="414"><td class="lf-ln lf-ln-single">414</td><td>        alpha = self.freq_prior_alpha</td></tr>
+<tr class="lf-code-row" data-line="415"><td class="lf-ln lf-ln-single">415</td><td>        prior_p = (eff_copies + alpha * sem_freq_p) / (eff_total + alpha).clamp_min(</td></tr>
+<tr class="lf-code-row" data-line="416"><td class="lf-ln lf-ln-single">416</td><td>            1e-6</td></tr>
+<tr class="lf-code-row" data-line="417"><td class="lf-ln lf-ln-single">417</td><td>        )</td></tr>
+<tr class="lf-code-row" data-line="418"><td class="lf-ln lf-ln-single">418</td><td>        beta = prior_p.clamp_min(1e-8).log()</td></tr>
+</tbody></table></div></div>
+<p>Train on the <code>29,690</code> decks of three sets and <code>seen_total_copies</code> is about <code>1.19M</code> with <code>alpha = 20</code>. Every card that exists only in <code>TLA</code> has zero copies, so all 342 of them share roughly <code>20 / 1.19M</code> of the prior, while the five basic lands, seen in all three sets, hold about 40%. That puts each unseen card on the order of ten nats below where it belongs, before the trunk says anything. I derived this from the formula; I did not run it. The Pass 1 smoke now reads <code>flat</code> against <code>Uniform</code> to confirm.</p>
 <div class="lf-before-after">
   <div class="lf-before-after-pane">
     <div class="lf-before-after-label">Before</div>
-    <h3>Base of review 1</h3>
-<ul>
-<li><code>damage.rs</code> called <code>record_combat_player</code> and <code>record_combat_hit_source</code> on the same branch.</li>
-<li><code>DamageRecipient::{Permanent, CombatPlayer}</code> made <code>recipients()</code> and <code>visit_objects()</code> skip player rows.</li>
-</ul>
+    
+<p><strong>Plan as written</strong></p>
+<pre>flat      control
+format    + per-set prior + format vector
+color     format + color profile
+b1        format + 16 prototypes
+b2        format + color × 8 macro
+
+deltas: every arm vs flat
+headline: share of flat → native gap closed</pre>
+<p>Any arm with a per-set prior closes most of the gap. B1 and B2 both "work", and the table cannot say whether archetypes did anything.</p>
+
   </div>
   <div class="lf-before-after-pane">
     <div class="lf-before-after-label">After</div>
-    <h3>HEAD</h3>
-<ul>
-<li>One write: <code>record_combat_hit_source</code>, with a <code>debug_assert!</code> that a combat source always has a battlefield snapshot (CR 510.1).</li>
-<li><code>DamagePair(ObjectId, ObjectId)</code>, and a single <code>TurnState::combat_players</code> reader.</li>
-</ul>
+    
+<p><strong>Plan now</strong></p>
+<pre>flat      reference ("Pooled prior")
+format    CONTROL   ("Per-set prior")
+color     format + color profile
+b1        format + prototypes
+b2        format + color × macro
+
+deltas: archetype arms vs format
+headline: share of format → native gap closed
+format vs flat: reported once, as the cost
+                of the pooled prior</pre>
+<p>Same five trainings, same cost. The archetype question is isolated from the normalization fix.</p>
+
   </div>
 </div>
 
-<div class="lf-codeblock" data-path="managym/src/flow/turn.rs"><div class="lf-codeblock-header"><span class="lf-codeblock-path">managym/src/flow/turn.rs:312-372</span></div><div class="lf-codeblock-scroll"><table class="lf-code-table"><tbody>
-<tr class="lf-hunk"><td colspan="4">@@ -305,54 +312,29 @@ impl Bending {</td></tr>
-<tr class="lf-ctx lf-code-row" data-old-line="305" data-line="312"><td class="lf-ln lf-ln-old">305</td><td class="lf-ln lf-ln-new">312</td><td class="lf-sign"> </td><td>    pub const ALL: [Bending; 4] = [Bending::Water, Bending::Earth, Bending::Fire, Bending::Air];</td></tr>
-<tr class="lf-ctx lf-code-row" data-old-line="306" data-line="313"><td class="lf-ln lf-ln-old">306</td><td class="lf-ln lf-ln-new">313</td><td class="lf-sign"> </td><td>}</td></tr>
-<tr class="lf-ctx lf-code-row" data-old-line="307" data-line="314"><td class="lf-ln lf-ln-old">307</td><td class="lf-ln lf-ln-new">314</td><td class="lf-sign"> </td><td></td></tr>
-<tr class="lf-add lf-code-row" data-line="315"><td class="lf-ln lf-ln-old"></td><td class="lf-ln lf-ln-new">315</td><td class="lf-sign">+</td><td>/// Damage one permanent dealt another this turn. Each names its exact</td></tr>
-<tr class="lf-add lf-code-row" data-line="316"><td class="lf-ln lf-ln-old"></td><td class="lf-ln lf-ln-new">316</td><td class="lf-sign">+</td><td>/// battlefield appearance (CR 400.7). Combat damage to players is</td></tr>
-<tr class="lf-add lf-code-row" data-line="317"><td class="lf-ln lf-ln-old"></td><td class="lf-ln lf-ln-new">317</td><td class="lf-sign">+</td><td>/// [`TurnState::combat_hit_sources`].</td></tr>
-<tr class="lf-ctx lf-code-row" data-old-line="309" data-line="318"><td class="lf-ln lf-ln-old">309</td><td class="lf-ln lf-ln-new">318</td><td class="lf-sign"> </td><td>#[derive(Clone, Copy, Debug, PartialEq, Eq, PartialOrd, Ord, Hash, serde::Serialize)]</td></tr>
-<tr class="lf-ctx lf-code-row" data-old-line="310" data-line="319"><td class="lf-ln lf-ln-old">310</td><td class="lf-ln lf-ln-new">319</td><td class="lf-sign"> </td><td>struct DamagePair(</td></tr>
-<tr class="lf-ctx lf-code-row" data-old-line="311" data-line="320"><td class="lf-ln lf-ln-old">311</td><td class="lf-ln lf-ln-new">320</td><td class="lf-sign"> </td><td>    #[serde(serialize_with = &quot;crate::state::game_object::exact&quot;)] ObjectId,</td></tr>
-<tr class="lf-del lf-code-row" data-old-line="312"><td class="lf-ln lf-ln-old">312</td><td class="lf-ln lf-ln-new"></td><td class="lf-sign">-</td><td>    DamageRecipient,</td></tr>
-<tr class="lf-add lf-code-row" data-line="321"><td class="lf-ln lf-ln-old"></td><td class="lf-ln lf-ln-new">321</td><td class="lf-sign">+</td><td>    #[serde(serialize_with = &quot;crate::state::game_object::exact&quot;)] ObjectId,</td></tr>
-<tr class="lf-ctx lf-code-row" data-old-line="313" data-line="322"><td class="lf-ln lf-ln-old">313</td><td class="lf-ln lf-ln-new">322</td><td class="lf-sign"> </td><td>);</td></tr>
-<tr class="lf-ctx lf-code-row" data-old-line="314" data-line="323"><td class="lf-ln lf-ln-old">314</td><td class="lf-ln lf-ln-new">323</td><td class="lf-sign"> </td><td></td></tr>
-<tr class="lf-del lf-code-row" data-old-line="315"><td class="lf-ln lf-ln-old">315</td><td class="lf-ln lf-ln-new"></td><td class="lf-sign">-</td><td>#[derive(Clone, Copy, Debug, PartialEq, Eq, PartialOrd, Ord, Hash, serde::Serialize)]</td></tr>
-<tr class="lf-del lf-code-row" data-old-line="316"><td class="lf-ln lf-ln-old">316</td><td class="lf-ln lf-ln-new"></td><td class="lf-sign">-</td><td>#[serde(untagged)]</td></tr>
-<tr class="lf-del lf-code-row" data-old-line="317"><td class="lf-ln lf-ln-old">317</td><td class="lf-ln lf-ln-new"></td><td class="lf-sign">-</td><td>enum DamageRecipient {</td></tr>
-<tr class="lf-del lf-code-row" data-old-line="318"><td class="lf-ln lf-ln-old">318</td><td class="lf-ln lf-ln-new"></td><td class="lf-sign">-</td><td>    Permanent(#[serde(serialize_with = &quot;crate::state::game_object::exact&quot;)] ObjectId),</td></tr>
-<tr class="lf-del lf-code-row" data-old-line="319"><td class="lf-ln lf-ln-old">319</td><td class="lf-ln lf-ln-new"></td><td class="lf-sign">-</td><td>    CombatPlayer(PlayerId),</td></tr>
-<tr class="lf-del lf-code-row" data-old-line="320"><td class="lf-ln lf-ln-old">320</td><td class="lf-ln lf-ln-new"></td><td class="lf-sign">-</td><td>}</td></tr>
-<tr class="lf-del lf-code-row" data-old-line="321"><td class="lf-ln lf-ln-old">321</td><td class="lf-ln lf-ln-new"></td><td class="lf-sign">-</td><td></td></tr>
-<tr class="lf-ctx lf-code-row" data-old-line="322" data-line="324"><td class="lf-ln lf-ln-old">322</td><td class="lf-ln lf-ln-new">324</td><td class="lf-sign"> </td><td>/// Sorted by source then recipient, so each source&#39;s hits form one slice.</td></tr>
-<tr class="lf-ctx lf-code-row" data-old-line="323" data-line="325"><td class="lf-ln lf-ln-old">323</td><td class="lf-ln lf-ln-new">325</td><td class="lf-sign"> </td><td>#[derive(Clone, Debug, Default, PartialEq, Eq, Hash, serde::Serialize)]</td></tr>
-<tr class="lf-ctx lf-code-row" data-old-line="324" data-line="326"><td class="lf-ln lf-ln-old">324</td><td class="lf-ln lf-ln-new">326</td><td class="lf-sign"> </td><td>pub struct DamageHistory(Vec&lt;DamagePair&gt;);</td></tr>
-<tr class="lf-ctx lf-code-row" data-old-line="325" data-line="327"><td class="lf-ln lf-ln-old">325</td><td class="lf-ln lf-ln-new">327</td><td class="lf-sign"> </td><td></td></tr>
-<tr class="lf-ctx lf-code-row" data-old-line="326" data-line="328"><td class="lf-ln lf-ln-old">326</td><td class="lf-ln lf-ln-new">328</td><td class="lf-sign"> </td><td>impl DamageHistory {</td></tr>
-<tr class="lf-ctx lf-code-row" data-old-line="327" data-line="329"><td class="lf-ln lf-ln-old">327</td><td class="lf-ln lf-ln-new">329</td><td class="lf-sign"> </td><td>    pub fn record(&amp;mut self, source: ObjectId, recipient: ObjectId) {</td></tr>
-<tr class="lf-del lf-code-row" data-old-line="328"><td class="lf-ln lf-ln-old">328</td><td class="lf-ln lf-ln-new"></td><td class="lf-sign">-</td><td>        self.insert(DamagePair(source, DamageRecipient::Permanent(recipient)));</td></tr>
-<tr class="lf-del lf-code-row" data-old-line="329"><td class="lf-ln lf-ln-old">329</td><td class="lf-ln lf-ln-new"></td><td class="lf-sign">-</td><td>    }</td></tr>
-<tr class="lf-del lf-code-row" data-old-line="330"><td class="lf-ln lf-ln-old">330</td><td class="lf-ln lf-ln-new"></td><td class="lf-sign">-</td><td></td></tr>
-<tr class="lf-del lf-code-row" data-old-line="331"><td class="lf-ln lf-ln-old">331</td><td class="lf-ln lf-ln-new"></td><td class="lf-sign">-</td><td>    pub fn record_combat_player(&amp;mut self, source: ObjectId, player: PlayerId) {</td></tr>
-<tr class="lf-del lf-code-row" data-old-line="332"><td class="lf-ln lf-ln-old">332</td><td class="lf-ln lf-ln-new"></td><td class="lf-sign">-</td><td>        self.insert(DamagePair(source, DamageRecipient::CombatPlayer(player)));</td></tr>
-<tr class="lf-del lf-code-row" data-old-line="333"><td class="lf-ln lf-ln-old">333</td><td class="lf-ln lf-ln-new"></td><td class="lf-sign">-</td><td>    }</td></tr>
-<tr class="lf-del lf-code-row" data-old-line="334"><td class="lf-ln lf-ln-old">334</td><td class="lf-ln lf-ln-new"></td><td class="lf-sign">-</td><td></td></tr>
-<tr class="lf-del lf-code-row" data-old-line="335"><td class="lf-ln lf-ln-old">335</td><td class="lf-ln lf-ln-new"></td><td class="lf-sign">-</td><td>    pub fn combat_players(&amp;self, source: ObjectId) -&gt; impl Iterator&lt;Item = PlayerId&gt; + &#39;_ {</td></tr>
-<tr class="lf-del lf-code-row" data-old-line="336"><td class="lf-ln lf-ln-old">336</td><td class="lf-ln lf-ln-new"></td><td class="lf-sign">-</td><td>        let first = DamagePair(source, DamageRecipient::CombatPlayer(PlayerId(0)));</td></tr>
-<tr class="lf-del lf-code-row" data-old-line="337"><td class="lf-ln lf-ln-old">337</td><td class="lf-ln lf-ln-new"></td><td class="lf-sign">-</td><td>        let start = self.0.partition_point(|pair| *pair &lt; first);</td></tr>
-<tr class="lf-del lf-code-row" data-old-line="338"><td class="lf-ln lf-ln-old">338</td><td class="lf-ln lf-ln-new"></td><td class="lf-sign">-</td><td>        self.0[start..].iter().map_while(move |pair| match pair {</td></tr>
-<tr class="lf-del lf-code-row" data-old-line="339"><td class="lf-ln lf-ln-old">339</td><td class="lf-ln lf-ln-new"></td><td class="lf-sign">-</td><td>            DamagePair(object, DamageRecipient::CombatPlayer(player)) if *object == source =&gt; {</td></tr>
-<tr class="lf-del lf-code-row" data-old-line="340"><td class="lf-ln lf-ln-old">340</td><td class="lf-ln lf-ln-new"></td><td class="lf-sign">-</td><td>                Some(*player)</td></tr>
-<tr class="lf-del lf-code-row" data-old-line="341"><td class="lf-ln lf-ln-old">341</td><td class="lf-ln lf-ln-new"></td><td class="lf-sign">-</td><td>            }</td></tr>
-<tr class="lf-del lf-code-row" data-old-line="342"><td class="lf-ln lf-ln-old">342</td><td class="lf-ln lf-ln-new"></td><td class="lf-sign">-</td><td>            _ =&gt; None,</td></tr>
-<tr class="lf-del lf-code-row" data-old-line="343"><td class="lf-ln lf-ln-old">343</td><td class="lf-ln lf-ln-new"></td><td class="lf-sign">-</td><td>        })</td></tr>
-<tr class="lf-del lf-code-row" data-old-line="344"><td class="lf-ln lf-ln-old">344</td><td class="lf-ln lf-ln-new"></td><td class="lf-sign">-</td><td>    }</td></tr>
-<tr class="lf-del lf-code-row" data-old-line="345"><td class="lf-ln lf-ln-old">345</td><td class="lf-ln lf-ln-new"></td><td class="lf-sign">-</td><td></td></tr>
-<tr class="lf-del lf-code-row" data-old-line="346"><td class="lf-ln lf-ln-old">346</td><td class="lf-ln lf-ln-new"></td><td class="lf-sign">-</td><td>    fn insert(&amp;mut self, pair: DamagePair) {</td></tr>
-<tr class="lf-add lf-code-row" data-line="330"><td class="lf-ln lf-ln-old"></td><td class="lf-ln lf-ln-new">330</td><td class="lf-sign">+</td><td>        let pair = DamagePair(source, recipient);</td></tr>
-<tr class="lf-ctx lf-code-row" data-old-line="347" data-line="331"><td class="lf-ln lf-ln-old">347</td><td class="lf-ln lf-ln-new">331</td><td class="lf-sign"> </td><td>        if let Err(index) = self.0.binary_search(&amp;pair) {</td></tr>
-<tr class="lf-ctx lf-code-row" data-old-line="348" data-line="332"><td class="lf-ln lf-ln-old">348</td><td class="lf-ln lf-ln-new">332</td><td class="lf-sign"> </td><td>            self.0.insert(index, pair);</td></tr>
-<tr class="lf-ctx lf-code-row" data-old-line="349" data-line="333"><td class="lf-ln lf-ln-old">349</td><td class="lf-ln lf-ln-new">333</td><td class="lf-sign"> </td><td>        }</td></tr>
-<tr class="lf-ctx lf-code-row" data-old-line="350" data-line="334"><td class="lf-ln lf-ln-old">350</td><td class="lf-ln lf-ln-new">334</td><td class="lf-sign"> </td><td>    }</td></tr>
-<tr class="lf-ctx lf-code-row" data-old-line="351" data-line="335"><td class="lf-ln lf-ln-old">351</td><td class="lf-ln lf-ln-new">335</td><td class="lf-sign"> </td><td></td></tr>
-<tr class="lf-ctx lf-code-row" data-old-line="352" data-line="336"><td class="lf-ln lf-ln-old">352</td><td class="lf-ln lf-ln-new">336</td><td class="lf-sign"> </td><td>    pub fn contains(&amp;self, source: ObjectId, recipient: ObjectId) -&gt; bool {</td></tr>
-<tr class="lf-del lf-code-row" data-old-line="353"><td class="lf-ln lf-ln-old">353</td><td class="lf-ln lf-ln-new"></td><td class="lf-sign">-</td><td>        self.0</td></tr>
-<tr class="lf-del lf-code-row" data-old-line="354"><td class="lf-ln lf-ln-old">354</td><td class="lf-ln lf-ln-new"></td><td class="lf-sign">-</td><td>            .binary_search(&amp;DamagePair(source, DamageRecipient::Permanent(recipient)))</td></tr>
-<tr class="lf-del lf-code-row" data-old-line="355"><td class="lf-ln lf-ln-old">355</td><td class="lf-ln lf-ln-new"></td><td class="lf-sign">-</td><td>            .is_ok()</td></tr>
-<tr class="lf-add lf-code-row" data-line="337"><td class="lf-ln lf-ln-old"></td><td class="lf-ln lf-ln-new">337</td><td class="lf-sign">+</td><td>        self.0.binary_search(&amp;DamagePair(source, recipient)).is_ok()</td></tr>
-<tr class="lf-ctx lf-code-row" data-old-line="356" data-line="338"><td class="lf-ln lf-ln-old">356</td><td class="lf-ln lf-ln-new">338</td><td class="lf-sign"> </td><td>    }</td></tr>
-<tr class="lf-ctx lf-code-row" data-old-line="357" data-line="339"><td class="lf-ln lf-ln-old">357</td><td class="lf-ln lf-ln-new">339</td><td class="lf-sign"> </td><td></td></tr>
-<tr class="lf-ctx lf-code-row" data-old-line="358" data-line="340"><td class="lf-ln lf-ln-old">358</td><td class="lf-ln lf-ln-new">340</td><td class="lf-sign"> </td><td>    pub fn recipients(&amp;self, source: ObjectId) -&gt; impl Iterator&lt;Item = ObjectId&gt; + &#39;_ {</td></tr>
-<tr class="lf-hunk"><td colspan="4">@@ -360,29 +342,32 @@ impl DamageHistory {</td></tr>
-<tr class="lf-ctx lf-code-row" data-old-line="360" data-line="342"><td class="lf-ln lf-ln-old">360</td><td class="lf-ln lf-ln-new">342</td><td class="lf-sign"> </td><td>        self.0[start..]</td></tr>
-<tr class="lf-ctx lf-code-row" data-old-line="361" data-line="343"><td class="lf-ln lf-ln-old">361</td><td class="lf-ln lf-ln-new">343</td><td class="lf-sign"> </td><td>            .iter()</td></tr>
-<tr class="lf-ctx lf-code-row" data-old-line="362" data-line="344"><td class="lf-ln lf-ln-old">362</td><td class="lf-ln lf-ln-new">344</td><td class="lf-sign"> </td><td>            .take_while(move |pair| pair.0 == source)</td></tr>
-<tr class="lf-del lf-code-row" data-old-line="363"><td class="lf-ln lf-ln-old">363</td><td class="lf-ln lf-ln-new"></td><td class="lf-sign">-</td><td>            .filter_map(|pair| match pair.1 {</td></tr>
-<tr class="lf-del lf-code-row" data-old-line="364"><td class="lf-ln lf-ln-old">364</td><td class="lf-ln lf-ln-new"></td><td class="lf-sign">-</td><td>                DamageRecipient::Permanent(object) =&gt; Some(object),</td></tr>
-<tr class="lf-del lf-code-row" data-old-line="365"><td class="lf-ln lf-ln-old">365</td><td class="lf-ln lf-ln-new"></td><td class="lf-sign">-</td><td>                DamageRecipient::CombatPlayer(_) =&gt; None,</td></tr>
-<tr class="lf-del lf-code-row" data-old-line="366"><td class="lf-ln lf-ln-old">366</td><td class="lf-ln lf-ln-new"></td><td class="lf-sign">-</td><td>            })</td></tr>
-<tr class="lf-add lf-code-row" data-line="345"><td class="lf-ln lf-ln-old"></td><td class="lf-ln lf-ln-new">345</td><td class="lf-sign">+</td><td>            .map(|pair| pair.1)</td></tr>
-<tr class="lf-ctx lf-code-row" data-old-line="367" data-line="346"><td class="lf-ln lf-ln-old">367</td><td class="lf-ln lf-ln-new">346</td><td class="lf-sign"> </td><td>    }</td></tr>
-<tr class="lf-ctx lf-code-row" data-old-line="368" data-line="347"><td class="lf-ln lf-ln-old">368</td><td class="lf-ln lf-ln-new">347</td><td class="lf-sign"> </td><td></td></tr>
-<tr class="lf-ctx lf-code-row" data-old-line="369" data-line="348"><td class="lf-ln lf-ln-old">369</td><td class="lf-ln lf-ln-new">348</td><td class="lf-sign"> </td><td>    pub fn is_empty(&amp;self) -&gt; bool {</td></tr>
-<tr class="lf-ctx lf-code-row" data-old-line="370" data-line="349"><td class="lf-ln lf-ln-old">370</td><td class="lf-ln lf-ln-new">349</td><td class="lf-sign"> </td><td>        self.0.is_empty()</td></tr>
-<tr class="lf-ctx lf-code-row" data-old-line="371" data-line="350"><td class="lf-ln lf-ln-old">371</td><td class="lf-ln lf-ln-new">350</td><td class="lf-sign"> </td><td>    }</td></tr>
-<tr class="lf-ctx lf-code-row" data-old-line="372" data-line="351"><td class="lf-ln lf-ln-old">372</td><td class="lf-ln lf-ln-new">351</td><td class="lf-sign"> </td><td></td></tr>
-<tr class="lf-add lf-code-row" data-line="352"><td class="lf-ln lf-ln-old"></td><td class="lf-ln lf-ln-new">352</td><td class="lf-sign">+</td><td>    /// Visit every `ObjectId` (source or recipient) recorded in this turn&#39;s</td></tr>
-<tr class="lf-add lf-code-row" data-line="353"><td class="lf-ln lf-ln-old"></td><td class="lf-ln lf-ln-new">353</td><td class="lf-sign">+</td><td>    /// damage history.</td></tr>
-<tr class="lf-ctx lf-code-row" data-old-line="375" data-line="354"><td class="lf-ln lf-ln-old">375</td><td class="lf-ln lf-ln-new">354</td><td class="lf-sign"> </td><td>    pub(crate) fn visit_objects(&amp;self, mut visit: impl FnMut(ObjectId)) {</td></tr>
-<tr class="lf-ctx lf-code-row" data-old-line="376" data-line="355"><td class="lf-ln lf-ln-old">376</td><td class="lf-ln lf-ln-new">355</td><td class="lf-sign"> </td><td>        for DamagePair(source, recipient) in &amp;self.0 {</td></tr>
-<tr class="lf-ctx lf-code-row" data-old-line="377" data-line="356"><td class="lf-ln lf-ln-old">377</td><td class="lf-ln lf-ln-new">356</td><td class="lf-sign"> </td><td>            visit(*source);</td></tr>
-<tr class="lf-add lf-code-row" data-line="357"><td class="lf-ln lf-ln-old"></td><td class="lf-ln lf-ln-new">357</td><td class="lf-sign">+</td><td>            visit(*recipient);</td></tr>
-<tr class="lf-ctx lf-code-row" data-old-line="382" data-line="358"><td class="lf-ln lf-ln-old">382</td><td class="lf-ln lf-ln-new">358</td><td class="lf-sign"> </td><td>        }</td></tr>
-<tr class="lf-ctx lf-code-row" data-old-line="383" data-line="359"><td class="lf-ln lf-ln-old">383</td><td class="lf-ln lf-ln-new">359</td><td class="lf-sign"> </td><td>    }</td></tr>
-<tr class="lf-ctx lf-code-row" data-old-line="384" data-line="360"><td class="lf-ln lf-ln-old">384</td><td class="lf-ln lf-ln-new">360</td><td class="lf-sign"> </td><td>}</td></tr>
-<tr class="lf-ctx lf-code-row" data-old-line="385" data-line="361"><td class="lf-ln lf-ln-old">385</td><td class="lf-ln lf-ln-new">361</td><td class="lf-sign"> </td><td></td></tr>
-<tr class="lf-add lf-code-row" data-line="362"><td class="lf-ln lf-ln-old"></td><td class="lf-ln lf-ln-new">362</td><td class="lf-sign">+</td><td>/// A source as it dealt combat damage to a player (CR 510.2). &quot;Was dealt</td></tr>
-<tr class="lf-add lf-code-row" data-line="363"><td class="lf-ln lf-ln-old"></td><td class="lf-ln lf-ln-new">363</td><td class="lf-sign">+</td><td>/// combat damage by a legendary creature this turn&quot; asks what the source was</td></tr>
-<tr class="lf-add lf-code-row" data-line="364"><td class="lf-ln lf-ln-old"></td><td class="lf-ln lf-ln-new">364</td><td class="lf-sign">+</td><td>/// then, not what it has become or where it has gone (CR 608.2h).</td></tr>
-<tr class="lf-add lf-code-row" data-line="365"><td class="lf-ln lf-ln-old"></td><td class="lf-ln lf-ln-new">365</td><td class="lf-sign">+</td><td>#[derive(Clone, Debug, PartialEq, Eq, serde::Serialize)]</td></tr>
-<tr class="lf-add lf-code-row" data-line="366"><td class="lf-ln lf-ln-old"></td><td class="lf-ln lf-ln-new">366</td><td class="lf-sign">+</td><td>pub struct CombatHitSource {</td></tr>
-<tr class="lf-add lf-code-row" data-line="367"><td class="lf-ln lf-ln-old"></td><td class="lf-ln lf-ln-new">367</td><td class="lf-sign">+</td><td>    pub player: PlayerId,</td></tr>
-<tr class="lf-add lf-code-row" data-line="368"><td class="lf-ln lf-ln-old"></td><td class="lf-ln lf-ln-new">368</td><td class="lf-sign">+</td><td>    pub source: crate::state::game_object::ObjectLki,</td></tr>
-<tr class="lf-add lf-code-row" data-line="369"><td class="lf-ln lf-ln-old"></td><td class="lf-ln lf-ln-new">369</td><td class="lf-sign">+</td><td>}</td></tr>
-<tr class="lf-add lf-code-row" data-line="370"><td class="lf-ln lf-ln-old"></td><td class="lf-ln lf-ln-new">370</td><td class="lf-sign">+</td><td></td></tr>
-<tr class="lf-ctx lf-code-row" data-old-line="386" data-line="371"><td class="lf-ln lf-ln-old">386</td><td class="lf-ln lf-ln-new">371</td><td class="lf-sign"> </td><td>/// Used once-per-turn grants, ordered by recipient so a viewer can read the</td></tr>
-<tr class="lf-ctx lf-code-row" data-old-line="387" data-line="372"><td class="lf-ln lf-ln-old">387</td><td class="lf-ln lf-ln-new">372</td><td class="lf-sign"> </td><td>/// count for one permanent without scanning the rest of the battlefield.</td></tr>
-</tbody></table></div></div>
-<div class="lf-codeblock" data-path="managym/src/flow/turn.rs"><div class="lf-codeblock-header"><span class="lf-codeblock-path">managym/src/flow/turn.rs:554-572</span></div><div class="lf-codeblock-scroll"><table class="lf-code-table"><tbody>
-<tr class="lf-hunk"><td colspan="4">@@ -553,6 +554,21 @@ impl TurnState {</td></tr>
-<tr class="lf-ctx lf-code-row" data-old-line="553" data-line="554"><td class="lf-ln lf-ln-old">553</td><td class="lf-ln lf-ln-new">554</td><td class="lf-sign"> </td><td>        self.turns_completed[seat] + u32::from(self.turn_number &gt; 0 &amp;&amp; self.active_player.0 == seat)</td></tr>
-<tr class="lf-ctx lf-code-row" data-old-line="554" data-line="555"><td class="lf-ln lf-ln-old">554</td><td class="lf-ln lf-ln-new">555</td><td class="lf-sign"> </td><td>    }</td></tr>
-<tr class="lf-ctx lf-code-row" data-old-line="555" data-line="556"><td class="lf-ln lf-ln-old">555</td><td class="lf-ln lf-ln-new">556</td><td class="lf-sign"> </td><td></td></tr>
-<tr class="lf-add lf-code-row" data-line="557"><td class="lf-ln lf-ln-old"></td><td class="lf-ln lf-ln-new">557</td><td class="lf-sign">+</td><td>    /// Players this exact source appearance dealt combat damage to this</td></tr>
-<tr class="lf-add lf-code-row" data-line="558"><td class="lf-ln lf-ln-old"></td><td class="lf-ln lf-ln-new">558</td><td class="lf-sign">+</td><td>    /// turn, in seat order. A later appearance of the same card is a new</td></tr>
-<tr class="lf-add lf-code-row" data-line="559"><td class="lf-ln lf-ln-old"></td><td class="lf-ln lf-ln-new">559</td><td class="lf-sign">+</td><td>    /// object with no hits (CR 400.7).</td></tr>
-<tr class="lf-add lf-code-row" data-line="560"><td class="lf-ln lf-ln-old"></td><td class="lf-ln lf-ln-new">560</td><td class="lf-sign">+</td><td>    pub fn combat_players(&amp;self, source: ObjectId) -&gt; Vec&lt;PlayerId&gt; {</td></tr>
-<tr class="lf-add lf-code-row" data-line="561"><td class="lf-ln lf-ln-old"></td><td class="lf-ln lf-ln-new">561</td><td class="lf-sign">+</td><td>        let mut players: Vec&lt;PlayerId&gt; = self</td></tr>
-<tr class="lf-add lf-code-row" data-line="562"><td class="lf-ln lf-ln-old"></td><td class="lf-ln lf-ln-new">562</td><td class="lf-sign">+</td><td>            .combat_hit_sources</td></tr>
-<tr class="lf-add lf-code-row" data-line="563"><td class="lf-ln lf-ln-old"></td><td class="lf-ln lf-ln-new">563</td><td class="lf-sign">+</td><td>            .iter()</td></tr>
-<tr class="lf-add lf-code-row" data-line="564"><td class="lf-ln lf-ln-old"></td><td class="lf-ln lf-ln-new">564</td><td class="lf-sign">+</td><td>            .filter(|hit| hit.source.object == source)</td></tr>
-<tr class="lf-add lf-code-row" data-line="565"><td class="lf-ln lf-ln-old"></td><td class="lf-ln lf-ln-new">565</td><td class="lf-sign">+</td><td>            .map(|hit| hit.player)</td></tr>
-<tr class="lf-add lf-code-row" data-line="566"><td class="lf-ln lf-ln-old"></td><td class="lf-ln lf-ln-new">566</td><td class="lf-sign">+</td><td>            .collect();</td></tr>
-<tr class="lf-add lf-code-row" data-line="567"><td class="lf-ln lf-ln-old"></td><td class="lf-ln lf-ln-new">567</td><td class="lf-sign">+</td><td>        players.sort_unstable();</td></tr>
-<tr class="lf-add lf-code-row" data-line="568"><td class="lf-ln lf-ln-old"></td><td class="lf-ln lf-ln-new">568</td><td class="lf-sign">+</td><td>        players.dedup();</td></tr>
-<tr class="lf-add lf-code-row" data-line="569"><td class="lf-ln lf-ln-old"></td><td class="lf-ln lf-ln-new">569</td><td class="lf-sign">+</td><td>        players</td></tr>
-<tr class="lf-add lf-code-row" data-line="570"><td class="lf-ln lf-ln-old"></td><td class="lf-ln lf-ln-new">570</td><td class="lf-sign">+</td><td>    }</td></tr>
-<tr class="lf-add lf-code-row" data-line="571"><td class="lf-ln lf-ln-old"></td><td class="lf-ln lf-ln-new">571</td><td class="lf-sign">+</td><td></td></tr>
-<tr class="lf-ctx lf-code-row" data-old-line="556" data-line="572"><td class="lf-ln lf-ln-old">556</td><td class="lf-ln lf-ln-new">572</td><td class="lf-sign"> </td><td>    pub(super) fn casts_mut(&amp;mut self) -&gt; &amp;mut TurnCasts {</td></tr>
-<tr class="lf-ctx lf-code-row" data-old-line="557" data-line="573"><td class="lf-ln lf-ln-old">557</td><td class="lf-ln lf-ln-new">573</td><td class="lf-sign"> </td><td>        Arc::make_mut(&amp;mut self.casts)</td></tr>
-<tr class="lf-ctx lf-code-row" data-old-line="558" data-line="574"><td class="lf-ln lf-ln-old">558</td><td class="lf-ln lf-ln-new">574</td><td class="lf-sign"> </td><td>    }</td></tr>
-</tbody></table></div></div>
-<p><strong>Cost on the hot path:</strong> the observation now calls <code>combat_players</code> once for each permanent and scans <code>combat_hit_sources</code>. That list holds one row per distinct hit this turn, usually zero to four, and collecting an empty iterator does not allocate. The cost is no higher than the old binary-searched slice of <code>damage_pairs</code>, which also had to be built for every attacker.</p>
+<p>One confound remains and is recorded rather than fixed: <code>format</code> changes the prior and adds the format vector together. Splitting them is a sixth arm, worth it only if <code>format → native</code> stays wide.</p>
 
+<h2>Second mismatch: a complete deck's archetype is arithmetic, not inference</h2>
+<p>The color and macro targets are computed from the full decklist by <code>summarize</code>. So for a complete deck the B2 "archetype" is a deterministic function of the input, and a model that outputs it is a learned copy of a table lookup. The plan had <code>infer_archetype</code> default to complete decks, tested it on one, scored its <code>R²</code> on them, and handed it to <code>E3</code> to label decks we construct ourselves.</p>
+<div class="lf-before-after">
+  <div class="lf-before-after-pane">
+    <div class="lf-before-after-label">Before</div>
+    
+<pre>infer_archetype(model, decks,
+                remaining=None)   # complete deck
+gate: full mono-red deck → red
+R²:   on complete decks
+E3:   cells from infer_archetype</pre>
+
+  </div>
+  <div class="lf-before-after-pane">
+    <div class="lf-before-after-label">After</div>
+    
+<pre>infer_archetype(model, known, remaining)
+gate: 8 revealed red cards, 32 unseen → red
+R²:   at each reveal count K
+E3:   color/macro cells from summarize();
+      model only for learned prototype ids</pre>
+
+  </div>
+</div>
+
+<p>This also means the archetype axis of <code>E3</code> does not depend on this PR for its color and macro cells, only for B1's learned prototypes.</p>
+
+<h2>Findings</h2>
 <div class="lf-decision" data-decision-id="f1">
   <div class="lf-decision-head">
-    <span class="lf-decision-title">Correct the stale doc comment on TurnState.damage_pairs</span>
+    <span class="lf-decision-title">Archetype arms are judged against the per-set-prior arm</span>
     <span class="lf-decision-rec">Recommended: Fix here</span>
   </div>
   <div class="lf-decision-body">
-<p><code>turn.rs:477</code> still reads "Positive damage to permanents and combat damage to players this turn." Since Slice 8, <code>damage_pairs</code> holds only damage between permanents, and combat damage to players lives in <code>combat_hit_sources</code>. The <code>DamagePair</code> doc already says so. Similarly, the <code>record_combat_hit_source</code> doc (<code>game.rs:1013</code>) says "history conditions read it", but the observation and <code>Scope::DamagedBySourceInCombat</code> now read it too.</p>
-<div class="lf-codeblock" data-path="managym/src/flow/turn.rs"><div class="lf-codeblock-header"><span class="lf-codeblock-path">managym/src/flow/turn.rs:476-483</span></div><div class="lf-codeblock-scroll"><table class="lf-code-table"><tbody>
-<tr class="lf-code-row" data-line="476"><td class="lf-ln lf-ln-single">476</td><td></td></tr>
-<tr class="lf-code-row" data-line="477"><td class="lf-ln lf-ln-single">477</td><td>    /// Positive damage to permanents and combat damage to players this turn.</td></tr>
-<tr class="lf-code-row" data-line="478"><td class="lf-ln lf-ln-single">478</td><td>    #[serde(skip_serializing_if = &quot;DamageHistory::is_empty&quot;)]</td></tr>
-<tr class="lf-code-row" data-line="479"><td class="lf-ln lf-ln-single">479</td><td>    pub damage_pairs: DamageHistory,</td></tr>
-<tr class="lf-code-row" data-line="480"><td class="lf-ln lf-ln-single">480</td><td>    /// Each distinct appearance of a source dealing combat damage to a</td></tr>
-<tr class="lf-code-row" data-line="481"><td class="lf-ln lf-ln-single">481</td><td>    /// player this turn, in the order dealt.</td></tr>
-<tr class="lf-code-row" data-line="482"><td class="lf-ln lf-ln-single">482</td><td>    #[serde(skip_serializing_if = &quot;Vec::is_empty&quot;)]</td></tr>
-<tr class="lf-code-row" data-line="483"><td class="lf-ln lf-ln-single">483</td><td>    pub combat_hit_sources: Vec&lt;CombatHitSource&gt;,</td></tr>
-</tbody></table></div></div>
-<p><strong>Fix:</strong> change the comment to "Positive damage one permanent dealt another this turn; combat damage to players is <code>combat_hit_sources</code>", and drop "history conditions" from the <code>game.rs</code> doc. This changes comments only, so no test is needed.</p>
+<p><em>This work.</em> Applied to the plan. No extra compute.</p>
 </div>
-  <div data-choice="f1" data-label="Correct the stale doc comment on TurnState.damage_pairs">
+  <div data-choice="f1" data-label="Archetype arms are judged against the per-set-prior arm">
+    <button type="button" data-value="Fix here">Fix here</button>
+    <button type="button" data-value="File Task">File Task</button>
+    <button type="button" data-value="Drop">Drop</button>
+  </div>
+</div>
+
+<div class="lf-decision" data-decision-id="f2">
+  <div class="lf-decision-head">
+    <span class="lf-decision-title">infer_archetype takes a partial deck; complete-deck profiles come from summarize</span>
+    <span class="lf-decision-rec">Recommended: Fix here</span>
+  </div>
+  <div class="lf-decision-body">
+<p><em>This work.</em> Applied to the plan, including the gate test and the label-quality rows.</p>
+</div>
+  <div data-choice="f2" data-label="infer_archetype takes a partial deck; complete-deck profiles come from summarize">
+    <button type="button" data-value="Fix here">Fix here</button>
+    <button type="button" data-value="File Task">File Task</button>
+    <button type="button" data-value="Drop">Drop</button>
+  </div>
+</div>
+
+<div class="lf-decision" data-decision-id="f3">
+  <div class="lf-decision-head">
+    <span class="lf-decision-title">ArchetypeSettings is color: bool + prototypes: int</span>
+    <span class="lf-decision-rec">Recommended: Fix here</span>
+  </div>
+  <div class="lf-decision-body">
+<p><em>This work.</em> B1 is <code>(False, 16)</code>, color-only is <code>(True, 0)</code>, B2 is <code>(True, 8)</code>. One rule: prototypes explain the stats columns that color does not. This is written into checkpoint headers, so it is cheap to change only until the first <code>E0</code> checkpoint is published. Applied to the plan.</p>
+</div>
+  <div data-choice="f3" data-label="ArchetypeSettings is color: bool + prototypes: int">
+    <button type="button" data-value="Fix here">Fix here</button>
+    <button type="button" data-value="File Task">File Task</button>
+    <button type="button" data-value="Drop">Drop</button>
+  </div>
+</div>
+
+<div class="lf-decision" data-decision-id="f4">
+  <div class="lf-decision-head">
+    <span class="lf-decision-title">Saved buffers carry member names beside member indices</span>
+    <span class="lf-decision-rec">Recommended: Fix here</span>
+  </div>
+  <div class="lf-decision-body">
+<p><em>This work.</em> A reordered member list would otherwise re-label every buffered game silently. Applied to the plan.</p>
+</div>
+  <div data-choice="f4" data-label="Saved buffers carry member names beside member indices">
+    <button type="button" data-value="Fix here">Fix here</button>
+    <button type="button" data-value="File Task">File Task</button>
+    <button type="button" data-value="Drop">Drop</button>
+  </div>
+</div>
+
+<div class="lf-decision" data-decision-id="f5">
+  <div class="lf-decision-head">
+    <span class="lf-decision-title">Say &#39;archetype readout&#39;, and fix where it reads and writes</span>
+    <span class="lf-decision-rec">Recommended: Fix here</span>
+  </div>
+  <div class="lf-decision-body">
+<p><em>This work.</em> The plan called it a bottleneck, but the trunk keeps <code>h</code> and adds the readout back, so nothing is squeezed. If an archetype arm wins, the honest reading is "an auxiliary deck-shape loss with feedback helped". The plan now reads after <code>block1</code> and writes before <code>block2</code>, and uses the plainer name.</p>
+</div>
+  <div data-choice="f5" data-label="Say &#39;archetype readout&#39;, and fix where it reads and writes">
+    <button type="button" data-value="Fix here">Fix here</button>
+    <button type="button" data-value="File Task">File Task</button>
+    <button type="button" data-value="Drop">Drop</button>
+  </div>
+</div>
+
+<div class="lf-decision" data-decision-id="f6">
+  <div class="lf-decision-head">
+    <span class="lf-decision-title">A union-axis model cannot be played against yet</span>
+    <span class="lf-decision-rec">Recommended: File Task</span>
+  </div>
+  <div class="lf-decision-body">
+<p><em>Separate outcome</em> (already Slice 6; no new Task needed). <code>LearnedDeckBelief</code> requires the model's keys to equal the game format's keys, and <code>DeckHypothesisModel</code> has no <code>member</code>. Slice 6 chooses between threading <code>member</code> through the protocol and a member-bound view on the member's own card axis. The second keeps five method signatures unchanged. Recorded as question 5.</p>
+</div>
+  <div data-choice="f6" data-label="A union-axis model cannot be played against yet">
+    <button type="button" data-value="Fix here">Fix here</button>
+    <button type="button" data-value="File Task">File Task</button>
+    <button type="button" data-value="Drop">Drop</button>
+  </div>
+</div>
+
+<div class="lf-decision" data-decision-id="f7">
+  <div class="lf-decision-head">
+    <span class="lf-decision-title">Single-format and multi-format keep two buffer shapes</span>
+    <span class="lf-decision-rec">Recommended: Drop</span>
+  </div>
+  <div class="lf-decision-body">
+<p><em>Note.</em> <code>(C,)</code> versus <code>[F, C]</code> is a real split, kept because existing checkpoints and their identity digest must stay byte-identical. Unifying on <code>F = 1</code> would be cleaner in the forward pass and is not worth breaking stored identities for.</p>
+</div>
+  <div data-choice="f7" data-label="Single-format and multi-format keep two buffer shapes">
     <button type="button" data-value="Fix here">Fix here</button>
     <button type="button" data-value="File Task">File Task</button>
     <button type="button" data-value="Drop">Drop</button>
@@ -1042,27 +1049,13 @@ button.lf-btn-quiet[aria-pressed="true"] {
 </div>
 
 
-<h2>Cross-consumer checks</h2>
-<ul>
-<li><strong>Freshness:</strong> the diff verifier passed on <code>299776394d</code> (conformance, rules, card roots, engine lib, Python). The handoff on <code>2656228332</code> rebuilt the release extension from <code>299776394d</code> and passed handoff checks 1 to 5: text, input scales, pinned pilot, layout and archive, and <code>scripts/public_api.py check</code> with its contract test. It also re-recorded the frozen <code>fin-1-core</code> semantic and authored-match receipts, with commands and winners unchanged. <code>HEAD</code> changes only <code>scratch/plan.md</code> since then, so nothing was rerun here.</li>
-<li><strong>Academy:</strong> <code>crewed_vehicles</code>, <code>combat_damage_sources</code>, <code>combat_phases</code>/<code>end_steps</code> and <code>additional_end_steps</code> appear only in <code>academy/ui/src/lib/types.ts</code>. No board component renders the sibling fields <code>combat_damage_to_players</code>, <code>damaged_permanents</code> or <code>additional_combats</code> either. The batch adds no mark or badge to check in a rendered board.</li>
-<li><strong>Spending order:</strong> Cargo Ship's and Freya's mana use the existing restricted-class <code>PaymentModel</code> path. The new code adds only predicates, not a new spending order.</li>
-<li><strong>Three-engine fit:</strong> crew pairs match Phase's <code>CrewHistoryPair</code> incarnation pinning. The combat-hit snapshot matches XMage's <code>BlitzballWatcher</code>, which checks legendary status when damage is dealt. Occurrence counts follow Phase's started-steps tally, so skipped phases never count.</li>
-</ul>
-
-<h2>Notes (speculative; not fixes)</h2>
+<h2>Open questions</h2>
 <ol>
-<li><strong>N1, Vivi's width at absurd power.</strong> At priority with floating mana, a Vivi with power P offers P+1 modes (17 at power 16, tested). A policy action limit below P+1 would truncate the choices. That needs power above the cap, which normal play does not reach. <code>card-perf</code>'s <code>vivi-high-power-payment</code> shape is the place to confirm it.</li>
-<li><strong>N2, two "…by this this turn" trigger subjects.</strong> <code>CreatureDamagedByThis</code> has no predicate, while <code>CrewedByThis { predicate }</code> does. Their match arms are already grouped at <code>triggers.rs:3441</code>. A third relation would justify <code>TriggerSubject::ByThisThisTurn { relation, predicate }</code>. With two, the split costs nothing.</li>
-<li><strong>N3, legendary flag in <code>combat_damage_sources</code>.</strong> The observation pairs <code>(definition, legendary)</code>. The flag answers Blitzball's predicate. A future "dealt combat damage by a Ninja" card would need more snapshot facts, at which point the row should carry the source's shown type line instead. Today it is a sound single-card fact, and the model can infer it from the definition in almost every case.</li>
-</ol>
-
-<h2>Questions</h2>
-<ol>
-<li>None open. Review 1's question on f1 was settled by building Slice 8. The comment fix above is small enough to make while landing.</li>
+<li>Is one arm changing both the prior and the format vector acceptable for <code>E0</code>? Assumed yes, stated as a limit.</li>
+<li>For Slice 6: <code>member</code> on the protocol, or a member-bound view? Assumed neither is decided here.</li>
 </ol>
 </main>
-<script type="application/json" id="lf-page">{"work":{"kind":"task","issue":"MTG-711"},"directory":"/Users/jack/src/manabot.mtg-711-fin-1-core","base":"5feea24c6922e0bf08f42810657687bc0fe1b7c0","head":"5bb0ed1d63","path":".lf/scratch/concept-review.html","build_id":"6eed15cc7ed13018","protocol":{"revision":15,"min_revision":10}}</script>
+<script type="application/json" id="lf-page">{"work":{"kind":"task","issue":"MTG-787"},"directory":"/Users/jack/src/manabot.mtg-787-design-curriculum-training","base":"7ecaa35f17803116d69549362cfd89f30cc8e8db","head":"5313c69b8c","path":".lf/scratch/concept-review.html","build_id":"81ab536846b1a408","protocol":{"revision":15,"min_revision":10}}</script>
 <script>
 (function () {
   "use strict";

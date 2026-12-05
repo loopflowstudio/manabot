@@ -68,3 +68,28 @@
    as this PR merges and `mini-heart` returns online. Coordinate multi-slot
    `E1` (`u400–u600` first screen behind `MTG-785`), `E2`, and `E3` launches
    before queuing so G4s stay packed 8/8 within the 750 CU floor.
+
+## Concept review (2026-12-05, plan review before code)
+
+Applied to `plan.md` (all reversible, internal modules):
+
+- Archetype arms are judged against `format`, not `flat`. Derived from
+  `card_tables` (pooled `seen_total_copies`), not measured; the Pass 1 smoke
+  reads `flat` vs `Uniform` at `K = 0` to confirm.
+- `ArchetypeSettings` is `color: bool` + `prototypes: int`; no `kind`, no
+  `M = 1` special value. It is written into checkpoint headers, so the shape is
+  cheap to change only until the first `E0` checkpoint is published.
+- A complete deck's color/macro profile is `summarize(...)`, not a model
+  output; `infer_archetype` takes a partial deck.
+
+Left open:
+
+5. **How a multi-set model is played against.** `LearnedDeckBelief` requires
+   `model.keys == format_cards(fmt).keys`, so a union-axis model cannot back a
+   `TLA` game today, and `DeckHypothesisModel` has no `member`. Slice 6 picks
+   between threading `member` through the protocol and a member-bound view on
+   the member's own card axis. Assumed for this PR: keyword `member` on the
+   Torch class only, protocol untouched.
+6. **Prior and format vector are confounded in `format`.** One arm changes
+   both. Assumed acceptable for `E0` (stated in the report's limits); an
+   ablation arm is the follow-up only if `format → native` stays wide.

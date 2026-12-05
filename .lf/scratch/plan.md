@@ -74,7 +74,7 @@ its own checkout; nothing here duplicates it.
   Trains `flat`, `format`, `color`, `b1`, `b2`, and `tla-native` on a small
   64-deck/set deterministic fixture (20 steps on CPU, ~0.6–1.0 GiB peak RSS,
   `< 60s`), prints the `arm × K` IWAE nats/draw table with paired bootstrap
-  deltas vs `flat` and archetype label-quality rows, and exits 0.
+  deltas vs `format` and archetype label-quality rows, and exits 0.
 
 ## Source of Truth & Affected Surfaces
 
@@ -109,8 +109,13 @@ its own checkout; nothing here duplicates it.
      `member_format(name: str, fmt: Format) -> MemberFormat` builds it from
      `format_cards(fmt)`.
    - `ArchetypeSettings(StrictModel)`:
-     `kind: Literal["prototypes", "color_macro"]`,
-     `prototypes: int = Field(ge=1)` (`K` for B1; `M` for B2, `M = 1` is color-only),
+     `color: bool = False` (a 5-way color-profile simplex),
+     `prototypes: int = Field(default=0, ge=0)` (learned prototypes; they
+     explain the stats columns color does not: all 13 when `color=False`, the
+     8 macro columns when `color=True`); validator requires `color or prototypes >= 2`.
+     The three arms are `(False, 16)` (B1), `(True, 0)` (color only) and
+     `(True, 8)` (B2), with no `kind` discriminator and no `M = 1` special value.
+     Below, `K` and `M` both mean `prototypes`.
      `stats_weight: float = Field(default=0.25, ge=0.0)`,
      `balance_weight: float = Field(default=0.01, ge=0.0)`.
    - `OpponentDeckHypothesizerMetadata` gains:
@@ -124,7 +129,10 @@ its own checkout; nothing here duplicates it.
      `main` identically.
    - `save_buffer_npz` / `load_buffer_npz`: persist `game_members` (`int32 [G]`)
      when any `g.member != 0`; `load_buffer_npz` defaults missing `game_members`
-     to zeros so older continuation buffers remain readable.
+     to zeros so older continuation buffers remain readable. The file also
+     stores `member_names`; restoring into a trainer whose member names differ
+     raises instead of silently re-indexing games (the index means nothing
+     without the names, the same rule as key-bound card tables).
    - `rebind_keyed_array(..., axis: int = 0)` supports card-axis rebinding on
      both `[C, ...]` and `[F, C]` buffers.
    - `DeckHypothesisModel`, `LearnedDeckBelief`, and `DeckBeliefTraining` remain
@@ -140,7 +148,7 @@ its own checkout; nothing here duplicates it.
      matching `experiments/deck_belief_scores.py`'s pool-level bootstrap.
 
 5. **`manabot/backends/torch/deck_hypothesis.py`**
-   - `ArchetypeLabels(color: np.ndarray | None, weights: np.ndarray)` frozen dataclass.
+   - `ArchetypeLabels(color: np.ndarray | None, prototypes: np.ndarray | None)` frozen dataclass (each present exactly when its setting is on).
    - `OpponentDeckHypothesizer.__init__(fmt, *, members: Sequence[MemberFormat] = (), archetypes: ArchetypeSettings | None = None, ...)`:
      - Validates every `member.keys` is a nonempty subset of `self.keys` and
        names are unique.
@@ -159,11 +167,11 @@ its own checkout; nothing here duplicates it.
          `stats_head: Linear(K, 13)` reading `weights = softmax(arch_proj(h))`
          directly (non-zero gradient from step 0, exact zero-init trunk residual).
        - **B2 (`color_macro`, `M`):** `color_proj: Linear(hidden_dim, 5)`,
-         `color_to_trunk: Linear(5, hidden_dim)` (zero-init); when `M > 1`,
+         `color_to_trunk: Linear(5, hidden_dim)` (zero-init); when `prototypes > 0`,
          `macro_proj: Linear(hidden_dim, M)`,
          `macro_to_trunk: Linear(M, hidden_dim)` (zero-init), and
          `macro_stats_head: Linear(M, 8)` reading ONLY `m = softmax(macro_proj(h))`
-         (exact zero gradient between color loss and macro head). When `M == 1`,
+         (exact zero gradient between color loss and macro head). With `prototypes == 0`,
          macro residual and macro losses are omitted (pure color-only).
    - `card_tables(drop_mask=None)` returns a named dataclass `CardTables`
      (`card_in`, `card_out`, `bias`, `copy_table`, `sem_freq_logp`, `format_vec`):
@@ -179,10 +187,22 @@ its own checkout; nothing here duplicates it.
    - Keyword-only `member` parameter (default `None` → member `0`; raises
      `ValueError` if out of `[0, F)` or non-zero on single-format model) on
      `forward_logits`, `next_card`, `sample`, `order_bound_losses`, `record_decks`.
-   - `infer_archetype(model, decks, *, remaining=None, member=None) -> ArchetypeLabels`:
-     evaluates `forward_trunk` in eval/inference mode with `sampled=0` and
-     `remaining=0` (complete deck default). Raises `ValueError` if
-     `model.archetypes is None`.
+   - `infer_archetype(model, known, remaining, *, member=None) -> ArchetypeLabels`:
+     the archetype read from a *partial* deck (`known` revealed counts,
+     `remaining` unseen slots; `remaining=0` scores a complete deck), in
+     eval/inference mode with `sampled=0`. Raises `ValueError` if
+     `model.archetypes is None`. A complete deck's color and macro profile is
+     not a model output: it is `summarize(deck_stats(cards), decks)` exactly.
+     Curriculum cells for decks we build (`E3`) come from `summarize`; only
+     learned prototype ids (and any archetype of a hidden deck) need the model.
+   - Legality has one owner per arm: a multi-member model intersects
+     `capacities > 0` with `member_mask[member]` inside `forward_logits`, so
+     callers pass union-axis capacities unchanged; the member-less `flat` arm
+     gets member-legal capacities from one experiment helper.
+   - The archetype readout reads `h` after `block1` and its zero-init residual
+     is added before `block2`, so the later trunk can condition on it. It is an
+     auxiliary readout with feedback, not an information bottleneck (the trunk
+     still carries `h`); docs and the report say "archetype readout".
    - `identity` & checkpoints: when `not members` and `archetypes is None`,
      `identity` header and parameter dict are byte-identical to `main`. When set,
      `identity` includes `members`/`archetypes` metadata; `load_deck_hypothesizer`
@@ -215,13 +235,19 @@ its own checkout; nothing here duplicates it.
    - Corpora loaded via `manabot.data.load_manifest()` + `ETUDE_INPUTS_DIR` /
      local manifest paths (same pattern as `experiments/fra_vow_curriculum.py`).
    - Arms:
-     - `flat`: unmodified single-format model (`members=()`, `archetypes=None`)
-       on the 4-set union axis with member-legal capacities (`control`).
-     - `format`: 4-member union (`members=(fdn, vow, fra, tla)`), per-member
-       prior + format vector.
-     - `color`: `format` + B2 (`M = 1`, color profile only).
-     - `b1`: `format` + B1 (`K = 16` prototypes).
-     - `b2`: `format` + B2 (`M = 8` macro prototypes × 5 color profile).
+     - `flat` (display "Pooled prior"): unmodified single-format model
+       (`members=()`, `archetypes=None`) on the 4-set union axis with
+       member-legal capacities. A **reference, not the control**: its pooled
+       prior `(seen_copies + α·sem_freq_p) / (seen_total + α)` leaves all cards
+       of an unseen set sharing `≈ α / 1.19M` of the mass against basics seen
+       in three sets, so it is expected to score near or worse than `Uniform`
+       on held-out `TLA` for a normalization reason unrelated to archetypes.
+     - `format` (display "Per-set prior"): 4-member union
+       (`members=(fdn, vow, fra, tla)`), per-member prior + format vector.
+       **This is the control** for the archetype question.
+     - `color` (display "Color profile"): `format` + `ArchetypeSettings(color=True)`.
+     - `b1` (display "Prototypes"): `format` + `ArchetypeSettings(prototypes=16)`.
+     - `b2` (display "Color × macro"): `format` + `ArchetypeSettings(color=True, prototypes=8)`.
      - References on the exact same held-out reveal shuffles: `Uniform`,
        `Full-Corpus EM (64)` (fitted on target set train split), and
        `target-native` `OpponentDeckHypothesizer` (trained on target set train
@@ -231,10 +257,14 @@ its own checkout; nothing here duplicates it.
      `balance_members=True`, `CosineAnnealingLR(lr=1e-3 → 1e-4)`, `card_dropout=0.15`.
    - Scoring: IWAE nats/draw (`perms=8`, `seed=0`) at `K ∈ {0, 4, 8, 12, 16, 20, 28}`
      on held-out target set (`TLA`: 873 pools) AND in-distribution held-out
-     splits (`FDN`/`VOW`/`FRA`), paired pool-bootstrap deltas vs `flat` and share
-     of `flat → native` gap closed; plus label quality for `b1`/`b2` (set-NMI,
-     effective prototype count `exp(H)`, within-set macro & color $R^2$, cross-set
-     prototype summary correlation against unseen `TLA`).
+     splits (`FDN`/`VOW`/`FRA`), paired pool-bootstrap deltas of each archetype arm
+     vs `format` and share of the `format → native` gap closed (`format` vs
+     `flat` is reported once, as the cost of the pooled prior); plus label
+     quality for `b1`/`b2` (set-NMI, effective prototype count `exp(H)`,
+     cross-set prototype summary correlation against unseen `TLA`, and
+     macro & color $R^2$ against `summarize` **at each reveal count `K`**:
+     at a complete deck the target is a deterministic function of the input,
+     so only the partial-deck curve measures inference).
    - Etude bundling (`--rent colab-g4-s8`, `threads=1`, `workers=1`,
      `OMP_NUM_THREADS=1`, `MKL_NUM_THREADS=1`, 1-slot tuck-in on a packed
      8-slot G4; verified locally via `training_jobs()` inspection + `--smoke`
@@ -292,7 +322,9 @@ its own checkout; nothing here duplicates it.
 - Build `experiments/cross_set_deck_belief.py` starting with the `flat` arm,
   references (`Uniform`, `EM (64)`, `native`), and `--smoke`.
 - **Gate:** `uv run --extra artifacts python -m experiments.cross_set_deck_belief --smoke`
-  prints `flat` + references; existing `tests/belief/test_deck_hypothesis.py`
+  prints `flat` + references (read `flat` against `Uniform` at `K = 0` on the
+  held-out set: the pooled-prior handicap shows there, and the full-run number
+  goes in the report's limits); existing `tests/belief/test_deck_hypothesis.py`
   passes unchanged.
 
 ### Pass 2 — Member Axis on `OpponentDeckHypothesizer` & Parity Gate
@@ -314,7 +346,7 @@ its own checkout; nothing here duplicates it.
      save/load round-trips `[F, C]` stats and rebinds inserted cards.
 
 ### Pass 3 — Archetype Bottlenecks (B1 & B2) + `infer_archetype` + Label Diagnostics
-- Add B1 (`prototypes`) and B2 (`color_macro`, including `M = 1` color-only)
+- Add B1 (prototypes), B2 (color × macro prototypes) and color-only
   heads, shared `forward_trunk`, `ArchetypeLabels`, and `infer_archetype`.
 - Add complete-deck `DeckStats` KL + standardized MSE + batch-usage balance
   losses to `rao_blackwell_loss` (`LossBreakdown`).
@@ -322,8 +354,9 @@ its own checkout; nothing here duplicates it.
   `exp(H)`, within-set $R^2$, cross-set prototype correlation) into
   `experiments/cross_set_deck_belief.py`.
 - **Gate (`tests/belief/test_cross_set_decks.py`):**
-  1. `infer_archetype` on a mono-red fixture deck concentrates color mass on red
-     after a short fit; `M = 1` emits zero macro/balance loss.
+  1. `infer_archetype` given 8 revealed cards of a mono-red fixture deck
+     (32 remaining) concentrates color mass on red after a short fit;
+     `ArchetypeSettings(color=True)` emits zero macro/balance loss.
   2. B2's `macro_proj`, `macro_stats_head`, and `macro_to_trunk` receive `None`
      gradient from `color_loss.backward()`, and `color_proj`/`color_to_trunk`
      receive `None` gradient from `macro_loss.backward()`.
@@ -351,7 +384,7 @@ its own checkout; nothing here duplicates it.
 - **Immediate post-merge (`E0` execution):** Once this PR merges and `mini-heart`
   is back online on Tailscale, queue `e0-tla` directly onto `--rent colab-g4-s8`
   (green-lit by H100 scheduler `session_fbc7465573144668badf89cd5aa442f9`),
-  inspect the `TLA` table (iterating B2 with `M=12–16` or higher `card_dropout`
+  inspect the `TLA` table (iterating B2 with `prototypes=12–16` or higher `card_dropout`
   if it trails B1), run `e0-rotate`, publish raw scores via
   `manabot.data publish`, and fill in `experiments/reports/cross_set_deck_belief.md`
   and `experiments/ledger.tsv`.
