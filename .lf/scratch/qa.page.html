@@ -1,31 +1,40 @@
-<h1>MTG-766 QA: trigger doublers that die in the same wipe</h1>
-<p><strong>Verdict: works.</strong> I used debug wheels of the branch and its base <code>5feea24c6</code>, and drove them from Python through <code>Env</code>. Each run built a real board, cast a real spell and passed priority until the stack was empty. With <em>Katara, the Fearless</em> and <em>Pretending Poxbearers</em> on the board, a Day of Judgment now makes two Ally tokens. The base engine made one. In every case where Katara survives or isn't involved, both engines agree. I made no code fixes. Nothing is still broken.</p>
+<h1>MTG-768 QA: Valakut counts five other Mountains</h1>
 
-<h2>Directed boards (seeds 3 and 11 gave the same counts)</h2>
+<p>Valakut was driven through real <code>managym.Env</code> games: forced boards, played lands and Goblin Firebomb responses, with the branch's installed extension and a release build of the merge base as the control (<code>PYTHONPATH</code> pointed at <code>.runs/qa-768/base-site</code>). Nothing was mocked. No fixes were needed; the only edit is a recipe in <code>.lf/qa/engine.md</code>.</p>
+
+<h2>1. The fixed case, through real play</h2>
+<p>The hero has Valakut and N other Mountains, then plays a Mountain. Valakut's trigger targets the opponent. In the response cases the hero activates Goblin Firebomb ({7}, sacrifice: destroy target permanent) while the trigger is on the stack.</p>
 <table>
-<tr><th>Board → spell</th><th>Base: Ally tokens</th><th>Branch: Ally tokens</th><th>Rules expectation</th></tr>
-<tr><td>Katara + Poxbearers → Day of Judgment</td><td>1</td><td><strong>2</strong></td><td>2 (CR 603.10a, 603.2d)</td></tr>
-<tr><td>Katara + 2 Poxbearers → Day of Judgment</td><td>2</td><td><strong>4</strong></td><td>4</td></tr>
-<tr><td>Poxbearers alone → Day of Judgment</td><td>1</td><td>1</td><td>1 (control)</td></tr>
-<tr><td>Katara + Poxbearers → Bolt Poxbearers (Katara survives)</td><td>2</td><td>2</td><td>2 (control)</td></tr>
-<tr><td>Katara + Poxbearers → Bolt Katara</td><td>0</td><td>0</td><td>0 (control)</td></tr>
+<tr><th>Board</th><th>Firebomb destroys</th><th>Base: opponent life</th><th>Branch: opponent life</th><th>Rules</th></tr>
+<tr><td>4 others</td><td>none</td><td>20 (no trigger)</td><td>20 (no trigger)</td><td>✓</td></tr>
+<tr><td>5 others</td><td>none</td><td>17</td><td>17</td><td>✓</td></tr>
+<tr><td>6 others</td><td>none</td><td>17</td><td>17</td><td>✓</td></tr>
+<tr><td><b>5 others</b></td><td><b>the entering Mountain</b></td><td><b>20</b></td><td><b>17</b></td><td><b>fixed: five others remain</b></td></tr>
+<tr><td>5 others</td><td>another Mountain</td><td>20</td><td>20 (no "you may" prompt)</td><td>✓ four others remain</td></tr>
+<tr><td>6 others</td><td>the entering Mountain</td><td>17</td><td>17</td><td>✓</td></tr>
+<tr><td>6 others</td><td>another Mountain</td><td>17</td><td>17</td><td>✓</td></tr>
 </table>
+<p>On base, Firebomb's target list was <code>[Valakut, Mountain, Firebomb]</code>: all six Mountains folded into one choice, so a player could not even pick the entering one. The branch offers <code>[Valakut, Mountain, Firebomb, entering Mountain]</code>. This is the response-target unfolding that the plan's deferred findings said the card tests do not cover. Real play now covers it.</p>
 
-<h2>Random play</h2>
-<p>Each engine played 100 seeded games. The hero deck held Katara, Poxbearers, Walltop Sentries, Jet, Day of Judgment, Wizard's Staff and Llanowar Elves. The villain deck held Bolt, Gray Ogre, Day of Judgment, Poxbearers and Katara. The policy took a non-pass action 85% of the time. These are debug builds, so every <code>debug_assert!</code> was live.</p>
-<pre>branch: games=100 steps=15473 snapshot round-trips=295 digest mismatches=0 errors=0 (126 s)
-base:   games=100 steps=15370 snapshot round-trips=307 digest mismatches=0 errors=0 (131 s)</pre>
-<p>A round-trip means <code>GameSnapshot.from_replay_json(env.snapshot().to_replay_json()).restore()</code> whenever two or more objects were on the stack, with <code>state_digest()</code> unchanged after the restore. The new frozen count is <code>#[serde(skip)]</code>, so a restore can't lose a count it needed. Triggers are already on the stack before any decision is shown.</p>
+<h2>2. What a player reads</h2>
+<pre>Valakut, the Molten Pinnacle — When a Mountain permanent you control enters the battlefield,
+if the number of other Mountain permanents you control is at least 5: Choose 1–1 target any target
+for this clause: You may pay {0}. If paid: Deal 3 damage to target any target. Otherwise: Do nothing
+— event: Mountain (object 89)</pre>
+<p>The stack text states the new condition and names the entering Mountain. Base read "When another Mountain … if you control 6 or more Mountain permanents". The "Choose 1–1 target any target" and "pay {0}" phrasing comes from the shared renderer and was there before this change.</p>
 
-<h2>Acceptance test</h2>
-<pre>cargo test -p managym-cards --test hob wizards_staff_doubles_dies_damage
-hob::wizards_staff_doubles_dies_damage_after_a_sacrifice ... ok
-hob::wizards_staff_doubles_dies_damage_when_destroyed_with_its_wearer ... ok</pre>
-
-<h2>Not reached</h2>
+<h2>3. Random games</h2>
 <ul>
-<li>I didn't equip Wizard's Staff in real play: the random decks had no Wizard. The hob witness covers the Staff in Rust.</li>
-<li>I didn't test Bifur, Melodic Rider, whose condition needs an enduring story. The Rust test <code>cr_603</code> covers reading the condition before the batch.</li>
-<li>I didn't open the Academy UI. The change is inside the engine, and the trigger labels are unchanged.</li>
+<li><b>Crash hunt (debug build, <code>debug_assert!</code> live):</b> 500 seeded random games, deck 22 Mountain / 4 Valakut / 6 Firebomb / 8 Lightning Bolt. All finished with 3,304 Valakut triggers seen, no errors, 38 s.</li>
+<li><b>Trigger census:</b> across 200 games per engine, no Valakut trigger ever reached the stack with fewer than six Mountains on either engine.</li>
+<li><b>Paired with base (300 seeds, same actions, trigger wording normalized):</b> 163 games identical to the end. In 134 the first difference is an unfold: the branch lists the entering Mountain as its own target (98) or mana-tap choice (36). In 3, base auto-paid a cost that the branch asks about, for the same reason. No game split on a rules outcome before an unfold.</li>
 </ul>
-<p>Scripts are in <code>.runs/qa766/scripts/</code> (ignored). The recipe is in <code>.lf/qa/engine.md</code>.</p>
+
+<h2>4. Fixtures</h2>
+<p><code>scripts/refresh_academy_fixtures.py</code> (which also rebuilt the extension as a release build) left all five opening fixtures' digests unchanged. The only churn was the random <code>match_id</code> / <code>frame_hash</code> in <code>choice-navigation-opening-v1.json</code>, which the academy QA guide already says to restore. The file was restored. <code>tests/academy/test_choice_navigation.py</code> and <code>test_learn_setup.py</code> pass.</p>
+
+<h2>Worth knowing (not broken)</h2>
+<ol>
+<li><b>More decisions while a Valakut trigger is pending.</b> Unfolding the entering Mountain also splits mana-tap choices ("tap the entering Mountain" versus "tap another"). That choice never changes Valakut's count, since tapped Mountains still count. In paired random play it turned 3 of 300 auto-paid costs into explicit decisions. Roiling Canopy already works the same way. This is the general interchangeability rule, not something this card adds.</li>
+<li><b>Not reached:</b> the Academy browser table. Valakut is in no Academy demo deck, and the change touches no Academy code.</li>
+</ol>
