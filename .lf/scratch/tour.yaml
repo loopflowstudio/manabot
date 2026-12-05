@@ -1,35 +1,21 @@
-at: e87ec9acafffa1d04df41180b0cbd54258d192fa
+at: d5517d4687edc9f0b9456042addecacdb1f4e79e
 first:
-  - path: .lf/scratch/plan.md
-    why: Rule, scope, verification, and deferred browser work
-  - path: managym/cards/src/tla.rs
-    why: The Mechanist sets Construct instead of adding it
-  - path: managym/cards/src/vow.rs
-    why: Sanguine Statuette sets Vampire under the same rule
-  - path: managym/cards/tests/cards/tla.rs
-    why: Thopter replacement, Clue retention, observation, and cleanup
-  - path: managym/cards/tests/cards/vow.rs
-    why: A later Statuette animation displaces Construct
-  - path: conformance/README.md
-    why: What stays stable when the catalog digest changes
-  - path: managym/tests/semantic_conformance_tests.rs
-    why: Active semantic replay evidence
-  - path: conformance/authored_match_receipt.py
-    why: Active authored match authority
-  - path: conformance/authored_match_parity.py
-    why: Active live, headless, and persisted replay parity
+  - path: docs/engine.md
+    why: Preparation survives phasing while its copy does not
+  - path: managym/state/src/effect.rs
+    why: The public designation belongs to the battlefield appearance
+  - path: managym/src/flow/effects.rs
+    why: Phasing removes and rebuilds copies at the transition
+  - path: managym/src/flow/zones.rs
+    why: Exact source and exile copy have separate lifetimes
+  - path: managym/cards/tests/cards/sos.rs
+    why: Current inset, caster, and independent copies across phasing
+  - path: managym/cards/tests/cards/observability.rs
+    why: Both viewers see the designation in v11
+  - path: managym/src/scene/tests.rs
+    why: Scene links the designation to the phased source
+  - path: tests/semantic/test_text_observation.py
+    why: Text renders preparation and Molten Tide's waiting trigger
 hide:
-  - path: conformance/semantic-kernel-w17-v6/evidence-artifact-creature-types.json
-    why: Regenerated catalog and replay hashes
-  - path: conformance/authored-match-w17-v2/release-stack-ur-vs-gw-seed-0-artifact-creature-types.json
-    why: Same commands and events with new state digests
-  - path: conformance/authored-match-parity-w17-v2/release-live-headless-replay-seed-0-artifact-creature-types.json
-    why: Regenerated state witnesses for the same viewer projections
-  - path: managym/academy/fixtures/
-    why: Five openings with refreshed hashes and match IDs
-  - path: .lf/scratch/concept-review.html
-    why: Compiled duplicate of the review page
-  - path: .lf/scratch/qa.html
-    why: Compiled duplicate of the QA page
-  - path: .lf/scratch/ship-review.html
-    why: Compiled duplicate of the ship-review page
+  - path: .lf/scratch/tour.yaml
+    why: Reading order only
