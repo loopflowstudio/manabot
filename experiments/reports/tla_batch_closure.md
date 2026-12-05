@@ -53,6 +53,8 @@ At u1 each exact-quota seed completed four games. The bootstrap fractions were 9
 
 - 2026-12-05 11:40 UTC — `complete-games@40902` reached u800. Etude queued the equal-update matchup and the control's two u800 native-v4 evaluations on `mini-r2` as `tla_batch_closure/evals-d13e35cc0f99` at `bc650b2e748b`, with 160 TLA and 160 FDN deals each. The control's L4 slot was released; the machine stays rented for `tla_ema_warmup/w384l8@40902`.
 
+- 2026-12-05 14:10 UTC — Asked Etude to cancel `complete-games@40901` again and to terminate `colab-l4-4x-s2-3ae718653764`, so the control could resume on the free slot of `colab-l4-4x-s2-04298059f100`. Etude refused termination while the run holds the machine and refused the resume because the attempt is still allocated. Etude 0.5.3 releases an unconfirmed rental only at its deadline (December 6 05:49 UTC). Committed spending was ~$9.26 of $25. [Etude rental safeguards](loopflow://etude/task/1921b4)
+
 ## Completed runs
 
 Run IDs below have the prefix `tla_batch_closure/`. Each u100 evaluation used Torch/MPS float32 on owned `mini-r2`. Each set contributed 32 complete four-game deals with zero draws or missing legs. The six published u100 score files under `experiments/data/mtg691/evaluations/` retain one row per game with its deal, score and execution receipt. [Data manifest](../data.manifest.json)
