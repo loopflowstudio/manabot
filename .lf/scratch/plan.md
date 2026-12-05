@@ -86,7 +86,7 @@ Release verification passed on `0085664a28fd0b41dac6fcc0b685601eb9f2ce7c`. Keep 
 
 ### Pass 4: implemented in `04f0822768`
 
-`make_creature_block` and `Observation` share `Game::attacker_blocked_by`; the lookup uses `still_in_combat` to skip retained rows for departed attackers. This closes the remaining finding from review 3 (`b22245cdc0`).
+`make_creature_block` and `Observation` share `Game::attacker_blocked_by`; the lookup uses `still_in_combat` to skip retained rows for departed attackers. This closes the remaining finding from review 3 (`b22245cdc0`); review 4 (`df9f68dbf0`) confirmed it.
 
 ## Verification
 
@@ -147,11 +147,9 @@ script required `pydantic`. Pass 3 completed those checks.
 
 ## Review targets
 
-Review 3 met every review-2 target. The next review checks:
-- One `Game::attacker_blocked_by` answers "the live attacker this blocker blocks"; `make_creature_block`'s precondition and `Observation`'s `PermanentData.blocking` both call it, and no other site rescans `attacker_to_blockers` for that question (rows keyed by attacker for damage, Scene edges, `declared_blocks` and menace remain direct).
-- Retained-row and orphan tests still pass unchanged; frozen traces and Engine Budget digests are identical (hash version stays 42).
+Review 4 (`df9f68dbf0`) met both review-3 targets and raised no findings; the review loop is done. Nothing remains for another pass.
 
-Open for ship-review (headless choices, all recommended "keep"): one live attacker per blocker (review question 1), `MATCH_STATE_HASH_VERSION = 42` (question 2), no pre-declaration blocks (question 3).
+Open for ship-review (headless choices, all recommended "keep"): one live attacker per blocker (review question 1), `MATCH_STATE_HASH_VERSION = 42` (question 2; a state-hash contract that is hard to undo once replays record against it), no pre-declaration blocks (question 3). Engine Budget digest and paired timing for `04f0822768` are left to PR CI.
 
 ## Deferred findings
 
@@ -159,6 +157,7 @@ Open for ship-review (headless choices, all recommended "keep"): one live attack
 - Pre-declaration block tracking. File a Task only when a card needs it (see Scope).
 - Multi-block (a creature blocking several attackers): CR 510.1d split decision, wider `PermanentData.blocking`, declaration support. File Task when a card needs it.
 - `first_strikers` reads the map directly and skips a first-strike orphan; only whether a first-strike damage step occurs differs. Drop.
+- `interchangeable.rs` keeps a local `is_blocked` closure beside `CombatState::is_blocked`; it predates the branch and runs mid-declaration, where a row can precede the mark. Drop (review 4 note).
 - `BlockAssignment` allows `entered_blocking` with non-empty `newly_blocking`; debug assert guards it, a two-variant payload costs the flat matcher. Drop.
 - Shared-mechanism precedent is Forge only; XMage and Phase unread. Drop (review 3 finding 2): no card on these routes, and managym's stricter 509.3a and one-attacker readings follow the rule text.
 - `make_creature_block(blocker, attacker)` argument order is the reverse of `add_blocker` and the `(attacker, blocker)` pairs; a swapped call returns `false`. Drop (review 3 note).
