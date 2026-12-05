@@ -4,7 +4,7 @@ use std::{borrow::Cow, sync::LazyLock};
 use super::card::{CardType, Keyword, Keywords};
 use super::effect::{CopyException, EffectDuration, Modification};
 use super::game_object::{ObjectId, PermanentId, PlayerId, PublicId};
-use super::mana::{Color, Mana, ManaCost};
+use super::mana::{Color, Mana, ManaCost, ManaRestriction};
 use super::payment::{How, Toward};
 use super::permanent::CounterKind;
 use super::predicate::CardPredicate;
@@ -4218,6 +4218,22 @@ impl Effect {
 
     pub fn any_color_mana() -> Self {
         Self::mana_choice(["W", "U", "B", "R", "G"].map(Mana::parse))
+    }
+
+    /// "Add one mana of any color": one mode per color, W through G, each
+    /// restricted to `spend` when set (CR 106.6).
+    pub fn one_mana_of_any_color(spend: Option<ManaRestriction>) -> Self {
+        Self::mana_choice((0..5).map(|slot| {
+            let mut amounts = [0; 6];
+            amounts[slot] = 1;
+            match &spend {
+                Some(spend) => Mana::restricted_to(spend.clone(), amounts),
+                None => Mana {
+                    mana: amounts,
+                    ..Mana::default()
+                },
+            }
+        }))
     }
 
     /// "another target [spec]": one target other than the source, which

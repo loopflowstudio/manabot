@@ -25527,5 +25527,340 @@
     "power": null,
     "toughness": null,
     "type_line": "Enchantment"
+  },
+  "Belladonna Took": {
+    "colors": [
+      "W"
+    ],
+    "keywords": [],
+    "mana_cost": "{1}{W}",
+    "name": "Belladonna Took",
+    "oracle_text": "Whenever a token you control enters, you gain 1 life if this is the first time this ability has resolved this turn. If it's the second time, draw a card. If it's the third time, put a +1/+1 counter on each creature you control.",
+    "power": "2",
+    "toughness": "2",
+    "type_line": "Legendary Creature — Halfling Citizen"
+  },
+  "Lake-town Toymaker": {
+    "colors": [
+      "W"
+    ],
+    "keywords": [],
+    "mana_cost": "{3}{W}",
+    "name": "Lake-town Toymaker",
+    "oracle_text": "At the beginning of combat on your turn, if you've drawn two or more cards this turn, another target creature you control gets +3/+0 and gains first strike until end of turn.",
+    "power": "3",
+    "toughness": "4",
+    "type_line": "Creature — Human Artificer"
+  },
+  "Magnificent End": {
+    "colors": [
+      "W"
+    ],
+    "keywords": [],
+    "mana_cost": "{4}{W}",
+    "name": "Magnificent End",
+    "oracle_text": "This spell costs {3} less to cast if it targets a tapped creature.\nMagnificent End deals 5 damage to target creature.",
+    "power": null,
+    "toughness": null,
+    "type_line": "Instant"
+  },
+  "The Queen of Dale": {
+    "colors": [
+      "W"
+    ],
+    "keywords": [
+      "Recruit"
+    ],
+    "mana_cost": "{1}{W}",
+    "name": "The Queen of Dale",
+    "oracle_text": "Whenever an opponent casts their first noncreature spell each turn, you recruit. (Draw a card, then discard a card. If you discarded a nonland card, create a 1/1 white Human Soldier creature token.)",
+    "power": "2",
+    "toughness": "1",
+    "type_line": "Legendary Creature — Human Noble"
+  },
+  "Lakeshore Apothecary": {
+    "colors": [
+      "U"
+    ],
+    "keywords": [
+      "Vigilance"
+    ],
+    "mana_cost": "{1}{U}",
+    "name": "Lakeshore Apothecary",
+    "oracle_text": "Vigilance\nWhenever you draw your second card each turn, put a +1/+1 counter on this creature.",
+    "power": "1",
+    "toughness": "2",
+    "type_line": "Creature — Human Cleric"
+  },
+  "The Lord of the Eagles": {
+    "colors": [
+      "U"
+    ],
+    "keywords": [
+      "Flying",
+      "Flash"
+    ],
+    "mana_cost": "{7}{U}{U}",
+    "name": "The Lord of the Eagles",
+    "oracle_text": "Flash\nThis spell costs {X} less to cast, where X is the total power of creatures you control with flying.\nFlying",
+    "power": "8",
+    "toughness": "8",
+    "type_line": "Legendary Creature — Bird Noble"
+  },
+  "Uncover the Moon-Letters": {
+    "colors": [
+      "U"
+    ],
+    "keywords": [],
+    "mana_cost": "{3}{U}",
+    "name": "Uncover the Moon-Letters",
+    "oracle_text": "Whenever you cast a noncreature spell, you may draw X cards, where X is the amount of mana spent to cast that spell. If you do, discard two cards.",
+    "power": null,
+    "toughness": null,
+    "type_line": "Enchantment"
+  },
+  "Desolation Prowler": {
+    "colors": [
+      "B"
+    ],
+    "keywords": [],
+    "mana_cost": "{1}{B}",
+    "name": "Desolation Prowler",
+    "oracle_text": "Pay 2 life: This creature gets +2/+2 until end of turn. Activate only once each turn.",
+    "power": "2",
+    "toughness": "2",
+    "type_line": "Creature — Wolf"
+  },
+  "Dreaded Bat-Cloud": {
+    "colors": [
+      "B"
+    ],
+    "keywords": [
+      "Deathtouch",
+      "Flying"
+    ],
+    "mana_cost": "{4}{B}",
+    "name": "Dreaded Bat-Cloud",
+    "oracle_text": "This spell costs {3} less to cast if a creature died this turn.\nFlying, deathtouch",
+    "power": "4",
+    "toughness": "2",
+    "type_line": "Creature — Bat"
+  },
+  "Nighthowl Pursuer": {
+    "colors": [
+      "B"
+    ],
+    "keywords": [
+      "Ferocious",
+      "Menace"
+    ],
+    "mana_cost": "{B}",
+    "name": "Nighthowl Pursuer",
+    "oracle_text": "Menace (This creature can't be blocked except by two or more creatures.)\nFerocious — Whenever this creature attacks while you control a creature with power 4 or greater, this creature gets +2/+2 until end of turn.",
+    "power": "1",
+    "toughness": "1",
+    "type_line": "Creature — Wolf"
+  },
+  "Ravening Warg": {
+    "colors": [
+      "B"
+    ],
+    "keywords": [
+      "Ferocious",
+      "Deathtouch"
+    ],
+    "mana_cost": "{1}{B}",
+    "name": "Ravening Warg",
+    "oracle_text": "Deathtouch\nFerocious — Whenever this creature attacks while you control a creature with power 4 or greater, you gain 2 life.",
+    "power": "2",
+    "toughness": "2",
+    "type_line": "Creature — Wolf"
+  },
+  "Stir Up Trouble": {
+    "colors": [
+      "B"
+    ],
+    "keywords": [],
+    "mana_cost": "{B}",
+    "name": "Stir Up Trouble",
+    "oracle_text": "As an additional cost to cast this spell, sacrifice an artifact or creature or pay {4}.\nDestroy target creature.",
+    "power": null,
+    "toughness": null,
+    "type_line": "Sorcery"
+  },
+  "Desolation of Smaug": {
+    "colors": [
+      "R"
+    ],
+    "keywords": [],
+    "mana_cost": "{2}{R}{R}",
+    "name": "Desolation of Smaug",
+    "oracle_text": "Desolation of Smaug deals 3 damage to each non-Dragon creature.\nAdd four mana in any combination of colors. Spend this mana only to cast Dragon spells.",
+    "power": null,
+    "toughness": null,
+    "type_line": "Sorcery"
+  },
+  "Smaug the Magnificent": {
+    "colors": [
+      "R"
+    ],
+    "keywords": [
+      "Flying",
+      "Treasure",
+      "Haste"
+    ],
+    "mana_cost": "{2}{R}{R}",
+    "name": "Smaug the Magnificent",
+    "oracle_text": "Flying, haste\nWhenever Smaug attacks, he deals damage equal to the number of Treasures you control to any target.\nAt the beginning of your upkeep, create a Treasure token.",
+    "power": "4",
+    "toughness": "3",
+    "type_line": "Legendary Creature — Dragon"
+  },
+  "Dancing from Dark to Dawn": {
+    "colors": [
+      "G"
+    ],
+    "keywords": [
+      "Landfall"
+    ],
+    "mana_cost": "{3}{G}{G}",
+    "name": "Dancing from Dark to Dawn",
+    "oracle_text": "Whenever you cast a creature spell, put X +1/+1 counters on target creature you control, where X is that spell's mana value.\nLandfall — Whenever a land you control enters, create a 2/2 green Bear creature token.",
+    "power": null,
+    "toughness": null,
+    "type_line": "Enchantment"
+  },
+  "Nasty Little Rabbit": {
+    "colors": [
+      "G"
+    ],
+    "keywords": [
+      "Ferocious"
+    ],
+    "mana_cost": "{G}",
+    "name": "Nasty Little Rabbit",
+    "oracle_text": "Ferocious — At the beginning of combat on your turn, if you control a creature with power 4 or greater, put a +1/+1 counter on this creature.",
+    "power": "1",
+    "toughness": "2",
+    "type_line": "Creature — Rabbit"
+  },
+  "Wargling": {
+    "colors": [
+      "G"
+    ],
+    "keywords": [
+      "Ferocious"
+    ],
+    "mana_cost": "{1}{G}",
+    "name": "Wargling",
+    "oracle_text": "Ferocious — Whenever this creature attacks while you control a creature with power 4 or greater, until end of turn, this creature gets +1/+0 and creatures you control gain trample.",
+    "power": "2",
+    "toughness": "2",
+    "type_line": "Creature — Wolf"
+  },
+  "Wilderland Scrounger": {
+    "colors": [
+      "G"
+    ],
+    "keywords": [
+      "Ferocious"
+    ],
+    "mana_cost": "{4}{G}",
+    "name": "Wilderland Scrounger",
+    "oracle_text": "Ferocious — Whenever this creature attacks while you control a creature with power 4 or greater, put a +1/+1 counter on each creature you control.",
+    "power": "3",
+    "toughness": "6",
+    "type_line": "Creature — Wolf"
+  },
+  "Bard the Bowman": {
+    "colors": [
+      "U",
+      "W"
+    ],
+    "keywords": [
+      "Reach"
+    ],
+    "mana_cost": "{1}{W}{U}",
+    "name": "Bard the Bowman",
+    "oracle_text": "Reach\nWhenever you draw your second card each turn, put a +1/+1 counter on target creature. It gains lifelink until end of turn.",
+    "power": "1",
+    "toughness": "3",
+    "type_line": "Legendary Creature — Human Archer"
+  },
+  "The Chief Warg": {
+    "colors": [
+      "B",
+      "G"
+    ],
+    "keywords": [
+      "Ferocious",
+      "Menace"
+    ],
+    "mana_cost": "{2}{B}{G}",
+    "name": "The Chief Warg",
+    "oracle_text": "Menace (This creature can't be blocked except by two or more creatures.)\nFerocious — Whenever you attack while you control a creature with power 4 or greater, you draw a card and lose 1 life.",
+    "power": "3",
+    "toughness": "3",
+    "type_line": "Legendary Creature — Wolf"
+  },
+  "Elvenking's Halls": {
+    "colors": [],
+    "keywords": [],
+    "mana_cost": "",
+    "name": "Elvenking's Halls",
+    "oracle_text": "This land enters tapped.\n{T}: Add {G} or {U}.\n{2}{G}{U}, {T}, Sacrifice this land: Put two +1/+1 counters on target Elf you control. Activate only as a sorcery.",
+    "power": null,
+    "toughness": null,
+    "type_line": "Land"
+  },
+  "Goblin-town": {
+    "colors": [],
+    "keywords": [],
+    "mana_cost": "",
+    "name": "Goblin-town",
+    "oracle_text": "This land enters tapped.\n{T}: Add {B} or {R}.\n{2}{B}{R}, {T}, Sacrifice this land: Put two +1/+1 counters on target Goblin or Orc you control. Activate only as a sorcery.",
+    "power": null,
+    "toughness": null,
+    "type_line": "Land"
+  },
+  "Iron Hills": {
+    "colors": [],
+    "keywords": [],
+    "mana_cost": "",
+    "name": "Iron Hills",
+    "oracle_text": "This land enters tapped.\n{T}: Add {R} or {W}.\n{2}{R}{W}, {T}, Sacrifice this land: Put two +1/+1 counters on target Dwarf you control. Activate only as a sorcery.",
+    "power": null,
+    "toughness": null,
+    "type_line": "Land"
+  },
+  "Lake-town": {
+    "colors": [],
+    "keywords": [],
+    "mana_cost": "",
+    "name": "Lake-town",
+    "oracle_text": "This land enters tapped.\n{T}: Add {W} or {U}.\n{2}{W}{U}, {T}, Sacrifice this land: Put two +1/+1 counters on target Human you control. Activate only as a sorcery.",
+    "power": null,
+    "toughness": null,
+    "type_line": "Land"
+  },
+  "Mirkwood": {
+    "colors": [],
+    "keywords": [],
+    "mana_cost": "",
+    "name": "Mirkwood",
+    "oracle_text": "This land enters tapped.\n{T}: Add {B} or {G}.\n{2}{B}{G}, {T}, Sacrifice this land: Put two +1/+1 counters on target Bear, Spider, or Wolf you control. Activate only as a sorcery.",
+    "power": null,
+    "toughness": null,
+    "type_line": "Land"
+  },
+  "The Lonely Mountain": {
+    "colors": [],
+    "keywords": [],
+    "mana_cost": "",
+    "name": "The Lonely Mountain",
+    "oracle_text": "({T}: Add {R}.)\nThis land enters tapped unless you control an Equipment.\n{4}{R}, {T}: Create a 2/2 red Dwarf creature token. This ability costs {1} less to activate for each Equipment you control. Activate only as a sorcery.",
+    "power": null,
+    "toughness": null,
+    "type_line": "Land — Mountain"
   }
 }

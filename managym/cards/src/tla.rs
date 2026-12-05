@@ -1600,7 +1600,7 @@ fn barrels_of_blasting_jelly() -> CardDefinition {
                 ActivatedAbilityDefinition {
                     restrictions: ActivationRestrictions::once_each_turn(),
                     mana_cost: ManaCost::parse("{1}"),
-                    effects: vec![one_mana_of_any_color(None)],
+                    effects: vec![Effect::one_mana_of_any_color(None)],
                     ..Default::default()
                 },
                 ActivatedAbilityDefinition {
@@ -1704,7 +1704,7 @@ fn bender_s_waterskin() -> CardDefinition {
             statics: vec![StaticAbility::UntapsDuringOtherUntapSteps],
             activated_abilities: vec![ActivatedAbilityDefinition {
                 costs: vec![PaymentCost::source(How::Tapped)],
-                effects: vec![one_mana_of_any_color(None)],
+                effects: vec![Effect::one_mana_of_any_color(None)],
                 ..Default::default()
             }],
             text_box: text_box.into(),
@@ -4903,7 +4903,7 @@ fn hermitic_herbalist() -> CardDefinition {
             activated_abilities: vec![
                 ActivatedAbilityDefinition {
                     costs: vec![PaymentCost::source(How::Tapped)],
-                    effects: vec![one_mana_of_any_color(None)],
+                    effects: vec![Effect::one_mana_of_any_color(None)],
                     ..Default::default()
                 },
                 ActivatedAbilityDefinition {
@@ -5391,7 +5391,7 @@ fn jasmine_dragon_tea_shop() -> CardDefinition {
             activated_abilities: vec![
                 ActivatedAbilityDefinition {
                     costs: vec![PaymentCost::source(How::Tapped)],
-                    effects: vec![one_mana_of_any_color(Some(ManaRestriction::only(
+                    effects: vec![Effect::one_mana_of_any_color(Some(ManaRestriction::only(
                         ["Ally"],
                         ["Ally"],
                     )))],
@@ -7901,7 +7901,7 @@ fn rumble_arena() -> CardDefinition {
             activated_abilities: vec![ActivatedAbilityDefinition {
                 costs: vec![PaymentCost::source(How::Tapped)],
                 mana_cost: ManaCost::parse("{1}"),
-                effects: vec![one_mana_of_any_color(None)],
+                effects: vec![Effect::one_mana_of_any_color(None)],
                 ..Default::default()
             }],
             text_box: text_box.into(),
@@ -9284,7 +9284,7 @@ fn the_legend_of_roku() -> CardDefinition {
                     1,
                     Effect::exile_top_to_play(3, PlayDuration::ThroughYourNextTurn),
                 ),
-                Ability::chapter(2, vec![one_mana_of_any_color(None)]),
+                Ability::chapter(2, vec![Effect::one_mana_of_any_color(None)]),
                 Ability::chapter(3, Effect::exile_and_return_transformed(None, None)),
             ],
             text_box: text_box.into(),
@@ -10883,15 +10883,15 @@ fn white_lotus_hideout() -> CardDefinition {
             activated_abilities: vec![
                 ActivatedAbilityDefinition {
                     costs: vec![PaymentCost::source(How::Tapped)],
-                    effects: vec![one_mana_of_any_color(Some(ManaRestriction::spell([
-                        "Lesson", "Shrine",
-                    ])))],
+                    effects: vec![Effect::one_mana_of_any_color(Some(ManaRestriction::spell(
+                        ["Lesson", "Shrine"],
+                    )))],
                     ..Default::default()
                 },
                 ActivatedAbilityDefinition {
                     costs: vec![PaymentCost::source(How::Tapped)],
                     mana_cost: ManaCost::parse("{1}"),
-                    effects: vec![one_mana_of_any_color(None)],
+                    effects: vec![Effect::one_mana_of_any_color(None)],
                     ..Default::default()
                 },
             ],
@@ -11393,15 +11393,6 @@ fn mana_of(amounts: [u8; 6], spend: Option<&ManaRestriction>) -> Mana {
             ..Mana::default()
         },
     }
-}
-
-/// "Add one mana of any color": one mode per color, W through G.
-fn one_mana_of_any_color(spend: Option<ManaRestriction>) -> Effect {
-    Effect::mana_choice(COLOR_SLOTS.map(|slot| {
-        let mut amounts = [0; 6];
-        amounts[slot] = 1;
-        mana_of(amounts, spend.as_ref())
-    }))
 }
 
 /// "Add two mana in any combination of colors": one mode per unordered pair
