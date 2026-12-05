@@ -130,14 +130,10 @@ are taken (headless, marked for review below).
    - Prior art: Phase checks `attackers.is_empty() && removed_attackers_this_combat.is_empty()`
      (`crates/engine/src/game/turns.rs`); Forge and XMage check current
      attackers only and wrongly skip after a removal.
-2. **`Game::skipped_step`** (`managym/src/flow/tick.rs:296`), the single skip
-   authority for `skip_steps_if_required` and `step_after_passes`:
-   - One predicate for both steps: `else if self.skips_step(active, kind) || self.skipped_without_attackers(kind) { Some(step) }`,
-     where `skipped_without_attackers(kind)` is `kind` ∈ {`DeclareBlockers`,
-     `CombatDamage`} and `self.state.combat.as_deref().is_none_or(|c| !c.had_attackers())`.
-     The callers already loop, so declare blockers lands on combat damage and
-     that is skipped too (one extra loop turn per empty combat).
-   - Doc comment names CR 508.8 beside CR 614.10.
+2. **`Game::skipped_step`** (`managym/src/flow/tick.rs`) supplies the same
+   skip decision to `advance_to_next_step` and `step_after_passes`.
+   Both callers pass over `DeclareBlockers` and `CombatDamage` when the
+   combat has no attackers and none were removed.
 3. **Hash** (`managym/src/state/hash.rs`): `CanonicalCombat` carries the same
    `attacker_removed` field with the same skip rule; `MATCH_STATE_HASH_VERSION`
    stays 42 (byte-identical for every state that never removed an attacker).
@@ -154,11 +150,9 @@ are taken (headless, marked for review below).
    the second was declared; those states already differ in turn history
    (`record_attack`), so no transposition is lost. *Passed over:* emitting only
    when no attacker rows remain (a derived value under a different name).
-3. **`TrackedState::advance_step_from(step)`** (`managym/src/flow/game.rs`) for
-   `skip_steps_if_required`, instead of `DerefMut` cache invalidation on every
-   empty combat. `advance_step` already moves the step without bumping
-   revisions; `layers.rs`/`triggers.rs` don't read `current_step`; debug builds
-   assert cached views.
+3. **`TrackedState::advance_step_from(step)`** (`managym/src/flow/game.rs`)
+   advances from either the current step or the last skipped step. Only a
+   turn change invalidates the derived caches during advancement.
 4. **Keep `DeclareAttackers` priority (CR 508.2), `record_public_attackers`, and
    Academy `ACTIVE_COMBAT_STOP_STEPS` unchanged.** Update only the
    `ACTIVE_COMBAT_STOP_STEPS` comment (`managym/academy/server.py:285-287`),
@@ -174,7 +168,7 @@ no priority window); note, not a fix.
 | Surface / Consumer | Impact | Action |
 | --- | --- | --- |
 | `managym/src/flow/combat.rs` | Add `attacker_removed: bool` (set in `remove_from_combat`) and `had_attackers()` on `CombatState`. | Edit |
-| `managym/src/flow/tick.rs` | One CR 508.8 predicate in `skipped_step` returning `Some(step)`; doc comment; `advance_step_from` in `skip_steps_if_required`. | Edit |
+| `managym/src/flow/tick.rs` | `advance_to_next_step` and `step_after_passes` both use `skipped_step`. | Edit |
 | `managym/src/flow/game.rs` | Add `TrackedState::advance_step_from(step: usize)`. | Edit |
 | `managym/src/state/hash.rs` | Add `attacker_removed` (`skip_serializing_if = "Not::not"`) to `CanonicalCombat`; keep `MATCH_STATE_HASH_VERSION = 42`. | Edit |
 | `managym/src/flow/interchangeable.rs` | Add `attacker_removed: _` in `walk_combat_state` exhaustive destructure. | Edit |
@@ -193,7 +187,7 @@ no priority window); note, not a fix.
 
 ## Absent and error states
 
-- **`self.state.combat` is `None`:** `skipped_without_attackers` treats it as no attackers
+- **`self.state.combat` is `None`:** `skipped_step` treats it as no attackers
   (no attackers exist). Normal combat always initializes `combat` in
   `on_step_start(BeginningOfCombat)` and clears it in `on_step_end(EndOfCombat)`.
 - **Directly constructed `CombatState` in unit tests:** `had_attackers()` reads
@@ -258,6 +252,9 @@ no priority window); note, not a fix.
   raw samples in `.cache/mtg-660/engine-budget/`.
 - Concept review 2: `841a9fc33d` — no engine change; two separate outcomes
   deferred below.
+- Compress verified eight focused Rust tests covering step prediction, public
+  facts and combat progression. The docs example passed against the extension
+  built in pass 2.
 
 ## Review targets
 

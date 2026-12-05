@@ -828,3 +828,9 @@ The supplied authority file hashes to
 on both the synced base and candidate. Its receipt belongs to the recording
 revision. The current authored authority and parity use their own new
 `skip-empty-combat` receipts.
+
+## MTG-660 compress
+
+Ordinary and skipped steps use the same tracked advancement. The CR 508.8
+check stays beside whole-phase and single-step skips so both prediction and
+play consume it. The existing receipts remain the replay reference.

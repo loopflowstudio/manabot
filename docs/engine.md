@@ -191,15 +191,13 @@ the stack because the bound definition is Scavenger Regent.
 
 #### Empty combat steps
 
-When no creatures are declared as attackers and none are put onto the
-battlefield attacking, the engine skips `COMBAT_DECLARE_BLOCKERS` and
-`COMBAT_DAMAGE` completely and advances directly from `COMBAT_DECLARE_ATTACKERS`
-to `COMBAT_END` (CR 508.8). Neither skipped step starts, triggers abilities, or
-opens a priority window, even when a player holds a castable instant or
-activated ability:
+When no creature was declared as an attacker or put onto the battlefield
+attacking, both players still get priority in `COMBAT_DECLARE_ATTACKERS`
+(CR 508.2). Passing on an empty stack takes them directly to `COMBAT_END`.
+The blockers and damage steps have no triggers or priority windows (CR 508.8).
+Holding a castable Opt makes the remaining windows visible.
 
 ```python
-import json
 import managym
 
 game = managym.Env(seed=42)
@@ -210,33 +208,28 @@ obs, _ = game.reset([
 for _ in range(2):  # keep both opening hands
     obs, _, _, _, _ = game.step(0)
 
-# Play an Island so Alice holds a castable instant across combat priority windows.
-play_land = next(
-    i for i, a in enumerate(obs.action_space.actions)
-    if a.action_type == managym.ActionEnum.PRIORITY_PLAY_LAND
-)
-obs, _, _, _, _ = game.step(play_land)
-
-steps = []
-while obs.turn.step != managym.StepEnum.POSTCOMBAT_MAIN_STEP:
-    steps.append(json.loads(obs.toJSON())["turn"]["step"])
-    pass_priority = next(
-        i for i, a in enumerate(obs.action_space.actions)
-        if a.action_type == managym.ActionEnum.PRIORITY_PASS_PRIORITY
+def choose(obs, action_type):
+    index = next(
+        i for i, action in enumerate(obs.action_space.actions)
+        if action.action_type == action_type
     )
-    obs, _, _, _, _ = game.step(pass_priority)
+    return game.step(index)[0]
 
-print(steps)
-# ['PRECOMBAT_MAIN_STEP', 'COMBAT_BEGIN', 'COMBAT_DECLARE_ATTACKERS', 'COMBAT_END']
+obs = choose(obs, managym.ActionEnum.PRIORITY_PLAY_LAND)
+step = managym.StepEnum
+for expected in (
+    step.PRECOMBAT_MAIN_STEP, step.COMBAT_BEGIN,
+    step.COMBAT_DECLARE_ATTACKERS, step.COMBAT_END,
+):
+    assert obs.turn.step == expected
+    obs = choose(obs, managym.ActionEnum.PRIORITY_PASS_PRIORITY)
+assert obs.turn.step == step.POSTCOMBAT_MAIN_STEP
 ```
 
-`COMBAT_DECLARE_ATTACKERS` still offers priority after an empty declaration
-(CR 508.2), and `COMBAT_END` always runs so end-of-combat triggers and
-expirations fire normally. If at least one creature was declared as an attacker
-or entered attacking (CR 508.4), both `COMBAT_DECLARE_BLOCKERS` and
-`COMBAT_DAMAGE` still run even if every attacker leaves combat before blockers
-are declared. Additional combat phases (CR 500.8) evaluate the rule
-independently.
+If a creature attacked or entered attacking (CR 508.4), blockers and damage
+still run even if every attacker leaves combat before blockers. Each additional
+combat evaluates the rule independently. End-of-combat triggers and expirations
+run in either case.
 
 ### Executing an action
 

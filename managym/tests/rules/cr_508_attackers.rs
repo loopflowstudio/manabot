@@ -161,16 +161,8 @@ fn cr_508_2a_recoloring_an_attacker_does_not_retroactively_trigger() {
     }
 }
 
-#[test]
-fn cr_508_8_empty_combat_goes_directly_to_end_of_combat() {
-    let mut s = Scenario::new(deck(&[("Mountain", 40)]), deck(&[("Island", 40)]), 1);
-    s.advance_to_step(StepKind::BeginningOfCombat);
-
-    for next in [
-        StepKind::DeclareAttackers,
-        StepKind::EndOfCombat,
-        StepKind::PostcombatMain,
-    ] {
+fn assert_steps_after_passes(s: &mut Scenario, steps: &[StepKind]) {
+    for &next in steps {
         s.pass_priority();
         s.pass_priority();
         assert_eq!(s.current_step(), next);
@@ -178,7 +170,16 @@ fn cr_508_8_empty_combat_goes_directly_to_end_of_combat() {
 }
 
 #[test]
+fn cr_508_8_empty_combat_goes_directly_to_end_of_combat() {
+    use StepKind::*;
+    let mut s = Scenario::new(deck(&[("Mountain", 40)]), deck(&[("Island", 40)]), 1);
+    s.advance_to_step(BeginningOfCombat);
+    assert_steps_after_passes(&mut s, &[DeclareAttackers, EndOfCombat, PostcombatMain]);
+}
+
+#[test]
 fn cr_508_8_phased_out_attacker_counts_only_in_its_combat() {
+    use StepKind::*;
     let mut s = five_color_unfunded_setup(&["Bear Cub", "Teferi's Protection"]);
     let bear = s.force_permanent_on_battlefield(0, "Bear Cub");
     clear_summoning_sickness(&mut s, bear);
@@ -187,41 +188,34 @@ fn cr_508_8_phased_out_attacker_counts_only_in_its_combat() {
         .turn
         .additional_combats
         .push(AdditionalCombat { attackers: None });
-    s.advance_to_step(StepKind::DeclareAttackers);
+    s.advance_to_step(DeclareAttackers);
     s.declare_attack();
     s.set_player_mana_pool(0, "2W");
     cast(&mut s, "Teferi's Protection");
     resolve_top(&mut s);
 
-    assert_eq!(s.current_step(), StepKind::DeclareAttackers);
+    assert_eq!(s.current_step(), DeclareAttackers);
     let state = &s.game().state;
     assert!(s.game().is_phased_out(bear));
     assert!(state.combat.as_ref().unwrap().attack_targets.is_empty());
-    let mut without_removal = s.clone();
-    without_removal
-        .game_mut()
-        .state
-        .combat
-        .as_mut()
-        .unwrap()
-        .attacker_removed = false;
+    let mut without_removal = state.clone();
+    without_removal.combat.as_mut().unwrap().attacker_removed = false;
     assert_ne!(
         state.deterministic_hash(),
-        without_removal.game().state.deterministic_hash()
+        without_removal.deterministic_hash()
     );
 
-    for next in [
-        StepKind::DeclareBlockers,
-        StepKind::CombatDamage,
-        StepKind::EndOfCombat,
-        StepKind::BeginningOfCombat,
-        StepKind::DeclareAttackers,
-        StepKind::EndOfCombat,
-    ] {
-        s.pass_priority();
-        s.pass_priority();
-        assert_eq!(s.current_step(), next);
-    }
+    assert_steps_after_passes(
+        &mut s,
+        &[
+            DeclareBlockers,
+            CombatDamage,
+            EndOfCombat,
+            BeginningOfCombat,
+            DeclareAttackers,
+            EndOfCombat,
+        ],
+    );
 }
 
 #[test]
@@ -236,10 +230,6 @@ fn cr_508_8_creature_entering_attacking_keeps_blockers_and_damage() {
         )
         .unwrap();
 
-    for next in [StepKind::DeclareBlockers, StepKind::CombatDamage] {
-        s.pass_priority();
-        s.pass_priority();
-        assert_eq!(s.current_step(), next);
-    }
+    assert_steps_after_passes(&mut s, &[StepKind::DeclareBlockers, StepKind::CombatDamage]);
     s.assert_life(1, 19);
 }

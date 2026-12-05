@@ -48,6 +48,15 @@ fn at(game: &Game, player: usize, step: StepKind) -> bool {
     game.active_player() == PlayerId(player) && game.state.turn.current_step_kind() == step
 }
 
+fn assert_passes_to(game: &mut Game, expected: StepKind) {
+    let player = game.active_player();
+    let current = game.visible_step();
+    assert_eq!(game.step_after_passes(), expected);
+    pass_until(game, |game| game.visible_step() != current);
+    assert_eq!(game.active_player(), player);
+    assert_eq!(game.visible_step(), expected);
+}
+
 #[test]
 fn passing_in_upkeep_leads_past_a_skipped_draw_step() {
     let mut game = necrodominance_game();
@@ -59,11 +68,7 @@ fn passing_in_upkeep_leads_past_a_skipped_draw_step() {
     );
 
     pass_until(&mut game, |game| at(game, 0, StepKind::Upkeep));
-    assert_eq!(game.step_after_passes(), StepKind::Main);
-    pass_until(&mut game, |game| {
-        game.state.turn.current_step_kind() != StepKind::Upkeep
-    });
-    assert_eq!(game.state.turn.current_step_kind(), StepKind::Main);
+    assert_passes_to(&mut game, StepKind::Main);
 }
 
 #[test]
@@ -79,14 +84,7 @@ fn passing_in_the_main_phase_leads_past_skipped_combat() {
         Modification::SkipsCombatPhasesNextTurn,
         EffectDuration::Indefinite,
     );
-    assert_eq!(game.step_after_passes(), StepKind::PostcombatMain);
-    pass_until(&mut game, |game| {
-        game.state.turn.current_step_kind() != StepKind::Main
-    });
-    assert_eq!(
-        game.state.turn.current_step_kind(),
-        StepKind::PostcombatMain
-    );
+    assert_passes_to(&mut game, StepKind::PostcombatMain);
 }
 
 #[test]
@@ -115,8 +113,6 @@ fn passing_after_declaration_predicts_the_next_combat_step() {
         (joined, StepKind::DeclareBlockers),
         (removed, StepKind::DeclareBlockers),
     ] {
-        assert_eq!(game.step_after_passes(), expected);
-        pass_until(&mut game, |game| !at(game, 0, StepKind::DeclareAttackers));
-        assert!(at(&game, 0, expected));
+        assert_passes_to(&mut game, expected);
     }
 }
