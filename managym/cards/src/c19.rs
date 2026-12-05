@@ -31,14 +31,15 @@ fn dockside_extortionist() -> CardDefinition {
                 condition: TriggerCondition::EntersTheBattlefield {
                     subject: TriggerSubject::This,
                 },
-                effects: vec![Effect::create_tokens(
+                program: vec![Effect::create_tokens(
                     "token.treasure",
                     ObjectSelector::each(
                         Scope::controlled_by(Actor::Opponent),
                         artifacts_and_enchantments,
                     )
                     .count(),
-                )],
+                )]
+                .into(),
             }],
             text_box: text_box.into(),
             ..Default::default()

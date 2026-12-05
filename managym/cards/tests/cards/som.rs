@@ -232,10 +232,11 @@ fn a_countered_x_spell_keeps_its_stack_mana_value_for_its_cast_trigger() {
         Ability::Triggered {
             condition: TriggerCondition::casts(Actor::Opponent, CardPredicate::default()),
             intervening_if: Some(Condition::compare(mana_value.clone(), CompareOp::Eq, 5)),
-            effects: vec![Effect::LoseLife {
+            program: vec![Effect::LoseLife {
                 player: PlayerSelector::TriggeringPlayer,
                 amount: mana_value,
-            }],
+            }]
+            .into(),
         },
     );
     let spell = force_new_card_in_hand(&mut s, 0, "Exsanguinate");

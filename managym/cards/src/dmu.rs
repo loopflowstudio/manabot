@@ -45,7 +45,7 @@ fn garna_bloodfist_of_keld() -> CardDefinition {
                 intervening_if: None,
                 // Whether it was attacking is its last known information
                 // (CR 603.10a), read as the ability resolves.
-                effects: vec![Effect::If {
+                program: vec![Effect::If {
                     condition: Condition::TriggeringMatches(CardPredicate {
                         attacking: true,
                         ..CardPredicate::default()
@@ -56,7 +56,8 @@ fn garna_bloodfist_of_keld() -> CardDefinition {
                         player: PlayerSelector::EachOpponent,
                         amount: EffectValue::Fixed(1),
                     }],
-                }],
+                }]
+                .into(),
             }],
             text_box: text_box.into(),
             ..Default::default()
@@ -178,7 +179,7 @@ fn balmor_battlemage_captain() -> CardDefinition {
             abilities: vec![Ability::Triggered {
                 condition: TriggerCondition::casts(Actor::You, CardPredicate::instant_or_sorcery()),
                 intervening_if: None,
-                effects: vec![
+                program: vec![
                     Effect::until_end_of_turn(
                         ObjectSelector::each_you_control(CardPredicate::creature()),
                         Modification::pump(1, 0),
@@ -187,7 +188,8 @@ fn balmor_battlemage_captain() -> CardDefinition {
                         ObjectSelector::each_you_control(CardPredicate::creature()),
                         Modification::AddKeywords(Keywords::of(&[Keyword::Trample])),
                     ),
-                ],
+                ]
+                .into(),
             }],
             text_box: text_box.into(),
             ..Default::default()

@@ -439,14 +439,14 @@ impl Game {
             is_chapter(
                 trigger.source_object(),
                 trigger.source_ref(),
-                &trigger.inline_effects,
+                &trigger.inline,
                 trigger.ability_index,
             )
         }) || self.state.stack_objects.iter().any(|item| {
             matches!(item, StackObject::TriggeredAbility(ability) if is_chapter(
                 ability.source_object(),
                 ability.source_ref(),
-                &ability.inline_effects,
+                &ability.inline,
                 ability.ability_index,
             ))
         })

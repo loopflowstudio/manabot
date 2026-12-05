@@ -303,11 +303,13 @@ select an outcome.
 
 The digest is `GameState::deterministic_hash()`, a versioned BLAKE3 digest of
 canonical JSON over every `GameState` field plus the content pack's schema and
-digest. Version 26 records each life gain's ordinal when it happens. An ability
-that reads its resolution count keeps it for that turn under the source
-incarnation, printed face and ability index. A trigger still on the stack
-keeps that identity after the source leaves. A countered trigger adds zero.
-It also records the winning seat for a card-instructed victory, private
+digest. Version 26 records each life gain's ordinal when it happens.
+Printed ability counts serialize in
+`ability_triggers_this_turn` and `ability_resolutions_this_turn`. Acquired
+abilities use the optional `acquired_ability_triggers` and
+`acquired_ability_resolutions` fields. Both identify the exact source and
+ability slot through resolution, even after the source leaves.
+The digest also records the winning seat for a card-instructed victory, private
 opening progress and simultaneous loss causes. Version 30 adds a
 `PermanentUntapped` event to the hashed event ledger for each permanent that
 becomes untapped. Version 31 hashes the draw-by-mandatory-loop watch (CR
@@ -1394,6 +1396,50 @@ same value. Its program stores only `who` and `count` because `ThisTurn` and
   `Game::untap_permanent`, and a stun counter removed instead is no untapping.
   The ability description and learning tokens use the same template for
   each event.
+- Every triggered, delayed (`Effect::CreateDelayedTrigger`) and reflexive
+  (`Effect::WhenYouDo`) ability holds a `TriggerProgram` — either
+  `TriggerProgram::Effects(Vec<Effect>)` or `TriggerProgram::Modes(Modes)` —
+  rather than placing mode selection inside `Effect`. Mode choices therefore
+  settle during placement before resolution, and a resolving `EffectFrame`
+  cannot hold an unchosen modal trigger. For example, Wardens of the Cycle
+  ([`managym/cards/src/fdn.rs`](../managym/cards/src/fdn.rs)) pairs an
+  intervening "if" with a modal `TriggerProgram`:
+
+  ```rust
+  Ability::Triggered {
+      condition: TriggerCondition::beginning_of(TurnStep::End, Actor::You),
+      intervening_if: Some(Condition::this_turn_at_least(
+          PlayerSelector::EachPlayer,
+          TurnCount::CreaturesDied,
+          1,
+      )),
+      program: TriggerProgram::Modes(Modes {
+          min: 0,
+          modes: vec![
+              vec![Effect::gain_life(2)],
+              vec![
+                  Effect::draw_cards(EffectValue::Fixed(1)),
+                  Effect::LoseLife {
+                      player: PlayerSelector::You,
+                      amount: EffectValue::Fixed(1),
+                  },
+              ],
+          ],
+          up_to: None,
+          unchosen: false,
+      }),
+  }
+  ```
+
+  In learning tokens, every `TriggerProgram` field serializes under the
+  existing `effects` key: `TriggerProgram::Effects` emits the bare effect
+  sequence so non-modal catalog definitions keep their existing tokens
+  byte-for-byte, while `TriggerProgram::Modes` emits the `TriggerProgram::Modes`
+  variant (mapped from the retired `Effect::TriggerModes` name in
+  [`token_renames.rs`](../managym/src/cards/token_renames.rs)). Projected
+  waiting, placing, stacked, delayed and Scene trigger programs use
+  `TriggerRuleBody` (`intervening_if` alongside `program`), emitting a bare
+  effect sequence when `intervening_if` is absent and the program is non-modal.
 - A numeric quantity is an `EffectValue` composed from reads, arithmetic and
   aggregates — shared across resolving effects, number comparisons
   (`Condition::Compare` / `Condition::at_least`), cost modifications
@@ -1646,14 +1692,16 @@ Targeting restrictions apply when offering and rechecking targets.
 `ObjectSelector::Chosen` and `ObjectSelector::Each` can still select
 permanents with hexproof or protection from the source.
 
-`TargetRequirement` sets the count, dynamic bounds and relations to earlier
-clauses. A minimum of zero offers a decline. Alesha's reanimation trigger
-bounds mana value by her power. The engine checks the bound at announcement
-and resolution using live power, last known battlefield power for a departed
-source, or printed power for a pending spell. An arithmetic expression in
-the bound uses the same property read. For a single target moved directly from
-a graveyard to the battlefield, the ability description includes the bound in
-the move instruction.
+`TargetRequirement` sets the count, dynamic bounds, division, and relations to
+earlier clauses. A minimum of zero offers a decline. Alesha's reanimation
+trigger bounds mana value by her power. The engine reads `max_mana_value`
+at announcement, copying, retargeting, and resolution, using the bound
+`X` and live power, last known battlefield power for a departed source, or
+printed power for a pending spell. An arithmetic expression in the bound uses
+the same property read. The division total is set at announcement and is not
+recalculated at resolution. For a single target moved directly from a graveyard
+to the battlefield, the ability description includes the bound in the move
+instruction.
 
 ```rust
 let spec = TargetSpec::graveyard_card_you_own(CardPredicate::creature());
@@ -1695,6 +1743,49 @@ let clause = Effect::another_target(target, |spec| {
     )]
 });
 ```
+
+Use `TargetRequirement.division` to announce a divided amount (CR 601.2d,
+602.2b). Assign at least one to each chosen target before advancing to the
+next clause or paying costs. Copies retain the allocations in slot order.
+At resolution, `EffectValue::TargetDivision` reads each legal recipient's
+allocation. An illegal target loses its share. Biogenic Upgrade uses the
+spell-level `division` and `TargetShare` for its first instruction, then
+reads each creature's current counter count for doubling.
+[Biogenic Upgrade definition](../managym/cards/src/rna.rs)
+
+| Object selector | Legal announced slots it reads |
+| --- | --- |
+| `Target` | First in the active clause |
+| `Targets` | All in the active clause |
+| `ClauseTarget(i)` | All in clause `i` |
+| `AllTargets` | All across clauses |
+
+A declined or wholly illegal clause selects nothing. `Except::Target`
+excludes every present target of the active clause. Damage and counter
+instructions evaluate their amounts per recipient. In those amounts, a
+singular `Target` property reads the recipient when it belongs to the active
+clause and the clause's first legal slot otherwise.
+
+The `AttachedToEarlier` and `OwnedByEarlier` relations require a legal host
+at resolution (CR 608.2b). If Fiery Annihilation's target creature gains
+hexproof, its attached Equipment also becomes illegal. Witness the Future
+applies the same rule to a player's graveyard cards. Retargeting emits
+`PermanentTargeted` once for each permanent newly targeted by the whole
+spell or ability (CR 115.7d).
+
+The catalog checks these authoring rules. [Catalog audit](../managym/cards/tests/cards/definitions.rs)
+
+- Place `Effect::TargetClause` at the top level of a spell, ability or selected
+  mode. Use explicit clauses for independent targets across selected modes.
+- Use target reads only in programs with target requirements. Keep indexed
+  reads within the placed clauses and outside `ForEachTarget`.
+- Reserve the triggering-context fallback in `CounterUnlessPays` for Ward.
+  A spell or activation using it needs one mandatory stack target.
+- Give `TargetCreaturesDealPowerDamageToLastTarget` two requirements with
+  exactly one target in the second.
+- At most one mandatory later clause may depend on an earlier one.
+  A mandatory `DistinctFromEarlier` clause requires every earlier clause
+  to have a minimum of at most one.
 
 ### Play permissions
 
@@ -2361,7 +2452,13 @@ read the ability, and its source reference still names the departed Clone.
 Copy exceptions become part of the new token’s copiable characteristics. A Rite
 of Replication copy of an Electroduplicate Koma’s Coil inherits haste and its own
 end-step sacrifice trigger. A temporary death ability granted to the first Coil
-triggers only when that Coil dies.
+triggers only when that Coil dies. Adding the `Lesson` subtype to a Gray Ogre
+copy changes its departure record and therefore the canonical state hash.
+
+When two Boiling Rock Rioter activations target the same graveyard card,
+the first to resolve exiles it. The remaining activation still targets the
+graveyard appearance and fails to resolve under CR 608.2b.
+[Stack target and focus rows](observation-and-model.md#input-v11-one-row-per-game-thing)
 
 A stale id is an ordinary outcome, not a bug: a spell whose target left fizzles
 on it, and a delayed trigger watching one creature retires on it. Code picks
@@ -2372,12 +2469,16 @@ the id for what its rules text means:
 - **"That card", an owner, a decklist entry, "return it to its owner's hand"
   after it has already moved** is a `CardId`; `object_of` finds where it is.
 - **What something was when it left** (power when it died, its controller,
-  its counters) is `Game::object_lki(old_id)`, the `ObjectLkiLog` entry
-  recorded as the object departs. Its name and supertypes come from the face
-  it last showed (`Game::lki_face_printing`, a copy's or back face's when they
-  changed) and its mana value from its front face
-  (`Game::lki_mana_printing`, CR 712.8e); the entry stores a name only when an
-  effect changed it (`renamed`).
+  its counters) is `Game::object_lki(old_id)`. Before a simultaneous batch
+  moves its first member, the engine records each departing permanent's
+  effective battlefield facts, last shown definition and any copiable values
+  the catalog cannot reconstruct. This preserves copy exceptions even if
+  another member's departure ends the copy effect.
+  `Game::object_mana_value(id)` reads the live or entering object. After
+  departure it reads the battlefield value (front face for a transformed
+  permanent under CR 712.8e, both cards for meld under CR 712.8g, zero face
+  down under CR 708.2), the spell value including announced X, or the retained
+  printing's mana cost.
 
 An `ObjectId` is opaque. It cannot be built from a number, and tests take ids
 from the game (a permanent's `object`, a zone list, a move's return value)
@@ -2979,17 +3080,42 @@ from the stack stays in `GameState::stack_objects` until its final step
 visible in Academy while the player chooses what to copy. An exact snapshot
 counts the trigger in `stack_len` and resumes at that choice.
 
-A spell cast during resolution can target the ability beneath it (CR 608.2g).
-Finishing the ability removes its exact entry, leaving the spell on the stack
-with a departed target. An ability leaves without resolving if all its targets
-are illegal (CR 608.2b), its intervening “if” is false (CR 603.4), or it is
+A spell cast during resolution can target the resolving spell or ability
+(CR 608.2g). It'll Quench Ya! can target the Solstice Revelations that cast it.
+Solstice Revelations finishes resolving first. The counterspell
+then has no legal target and leaves the stack (CR 608.2b, 608.2m).
+An ability leaves without resolving if all its targets are
+illegal (CR 608.2b), its intervening “if” is false (CR 603.4), or it is
 countered (CR 701.6b). Ending the turn clears even the resolving ability
 (CR 725.1b).
 
-If a spell leaves the stack while a waiting or stacked trigger refers to it,
-the engine retains the spell's face and choices so the trigger can still copy
-it. That copy data expires when the last such trigger leaves. The original
-amount of mana spent remains available as last known information.
+If Ward counters a spell before Teach by Example can copy it, the copy
+trigger still needs its final face, choices and targets. When a spell leaves
+the stack, all waiting and stacked triggers that refer to it share a
+`CopiableSpell` snapshot. Stack copies and reflexive triggers that carry
+the same context keep that snapshot. A resolving frame reads it from its
+stack entry. The last referring trigger releases it when it leaves, and
+`SpellLki` retains the original mana payment.
+
+**Triggered ability identity (CR 603).** An inherited trigger keeps the
+recipient as its source and carries the donor definition (`inherited_from`),
+donor slot (`ability_index`) and event through placement, copying and
+resolution. Koh, the Face Stealer inheriting Olivia's Attendants shows
+Koh's name and controller and reads `trigger_damage` from Olivia's damage
+condition. Koh's printed triggers have no donor.
+
+- **Per-turn counts.** `AbilityKey` identifies a source incarnation, a printed
+  face or acquired grant, and an ability slot. A limited trigger spends its
+  use when it fires. An optional once-each-turn instruction spends its use
+  when taken. Each recipient of a shared grant has its own allowance, and
+  Koh gaining Earth Kingdom General's ability again gets a fresh allowance.
+  Only a resolving ability advances its resolution count. Delayed and
+  reflexive triggers have no key and report zero resolutions on the stack.
+- **Event descriptions.** Printed and inherited triggers name their condition.
+  Cityscape Leveler reads “Cityscape Leveler — When you cast this spell: …”.
+  Delayed triggers such as Unearth's end-step exile read “delayed ability”
+  (CR 603.7). A reflexive trigger shows the source and effects, with its
+  intervening condition when present (CR 603.12).
 
 **Event boundaries.** `Game::settle_event_boundary` reconciles day and night
 and checks state triggers after a whole event batch commits, before each frame

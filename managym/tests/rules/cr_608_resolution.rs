@@ -1,6 +1,7 @@
 //! Directed resolution boundaries, with explicit proposals for known gaps.
 //! Synthetic effects isolate rules obligations without changing card admission.
 
+use managym::state::ability::{InlineTrigger, TriggerEvent};
 use managym::{
     agent::action::{Action, ActionSpaceKind},
     flow::{
@@ -27,7 +28,7 @@ use crate::support::{
 fn queue_effects(s: &mut Scenario, source: ObjectId, effects: Vec<Effect>) {
     let source_ref = s.game().state.live(now(s, source));
     s.game_mut().state.pending_triggers.push(PendingTrigger {
-        inline_effects: Some(effects),
+        inline: Some(Box::new(InlineTrigger::new(TriggerEvent::Delayed, effects))),
         ..PendingTrigger::new(
             TriggerId(0),
             PlayerId(0),
