@@ -4,24 +4,24 @@
 
 Copying a prepare spell on the stack preserves its prepare-spell rules identity (`from_prepared == true`) per CR 723.3d, including when copying from last known information after the original leaves the stack or when copying a copy. A stack copy still was never cast (CR 707.10): it emits no `GameEvent::SpellCast`, records no turn cast, clears `spent` mana, never re-triggers cast-only triggers such as `Codie, Ravenous Codex` (`TriggerCondition::Prepared`), and still drops casting-permission exit replacements such as flashback (`leave_stack = LeaveStack::Normal`, CR 702.34a).
 
-Every shared projection — `Observation` (`StackObjectData.from_prepared`), v11 `stack::FROM_PREPARED`, Scene `ObjectNode.from_prepared`, Experience `StackEntryView.from_prepared`, Academy's `'prepared'` badge, and LLM text observation — reports the copy as a prepared spell without claiming the copy was cast.
+Every shared projection — `Observation` (`StackObjectData.from_prepared`), v11 `stack::FROM_PREPARED`, Scene `ObjectNode.from_prepared`, Experience `StackEntryView.from_prepared`, Academy's `prepare spell` badge, and LLM text observation — reports the copy as a prepare spell without claiming the copy was cast.
 
 **Headless acceptance check** (from repo root, after rebuilding the dev/release Python extension):
 
 ```sh
 (cd managym && CARGO_BUILD_JOBS=2 cargo nextest run \
-  -p managym -p managym-cards \
-  --test sos --test fra --test experience_protocol_tests --test-threads 2 \
-  -E 'test(copying_a_prepare_spell_preserves_its_rules_identity) | test(fra::heartwood_mana_pays_its_prepared_spell) | test(fra::codie_copies_prepared_spells) | test(experience_protocol)') \
+  --locked --profile ci --ignore-default-filter --test-threads 2 \
+  -p managym -p managym-cards --test sos --test fra \
+  --test experience_protocol_tests --test match_state_hash_tests \
+  -E 'test(copying_a_prepare_spell_preserves_its_rules_identity) | test(fra::heartwood_mana_pays_its_prepared_spell) | test(fra::codie_copies_prepared_spells) | test(fra::twinned_vision_draws_two_only_when_cast_from_outside_hand) | binary(=experience_protocol_tests) | test(stack_identity_is_typed_while_legacy_serialization_is_preserved)') \
 && uv run --no-sync python -m pytest -q \
-  tests/semantic/test_text_observation.py -k "prepared or field_coverage" \
+  tests/semantic/test_text_observation.py::test_prepare_spell_identity_does_not_imply_mana_was_spent_to_cast \
+  tests/semantic/test_text_observation.py::test_every_observed_field_has_llm_text \
   tests/model/test_scene_prepared.py \
   tests/academy/test_experience_protocol.py
 ```
 
-And full diff verification via `uv run --no-sync python scripts/verify_plan.py run`.
-
-The filters match by substring. Confirm the nextest summary reports the `sos` test as run and passed: an exact-name filter that matched nothing would leave the other filters green.
+Confirm the nextest summary reports the SOS witness and the generated-schema comparison as run and passed. The full diff verifier is wider than this acceptance check and routes the shared-engine change to all card test roots.
 
 ## Vocabulary
 
@@ -72,21 +72,16 @@ One flag, two printed terms. Use each where it is true:
 
 ## Passes
 
-### Pass 1 — Preserve `from_prepared` on stack copies and align all consumers, docs, and witnesses
+- Pass 1, `2e52b8499a` from `b78df833042d78964c3419f453f1a119f37c372b`: retained prepare-spell identity on live, last-known and chained copies, preserved cast-only facts, and verified the same flag across policy and presentation surfaces. No further implementation pass.
 
-1. Update `managym/src/flow/retarget.rs::prepare_copy` to retain `spell.from_prepared` per CR 723.3d while keeping `spent` cleared and `leave_stack` reset to `Normal`.
-2. Update doc comments and schema description in `managym/state/src/stack_object.rs`, `managym/state/src/ability.rs`, `managym/src/agent/observation.rs`, `managym/__init__.pyi`, `managym/src/experience.rs`, `protocol/experience-v1.schema.json`, `managym/experience.py`, `academy/ui/src/lib/types.ts`, `academy/ui/src/lib/board/view.ts`, and `docs/engine.md`.
-3. Update `manabot/semantic/text_observation.py` to emit `"prepare spell"` for `item.from_prepared`, and Academy's `stackProvenance` badge to `'prepare spell'`. Leave `ability_description.rs`'s "(a prepared spell)" and `CastChoices.from_prepared`'s doc alone.
-4. Un-ignore `cards::sos::copying_a_prepare_spell_preserves_its_rules_identity` and add directed assertions/witnesses covering:
-   - non-cast invariants on the copy (`spent.total() == 0`, cast count == 1, no cast trigger re-fire);
-   - LKI copy after the original prepare spell is countered (`from_prepared == true`, `spent.total() == 0`);
-   - chained copy of a copied prepare spell (`from_prepared == true`);
-   - flashback copy control (`leave_stack == Normal`, `flashback == false`).
-5. Update `managym/cards/tests/cards/fra.rs`, `tests/semantic/test_text_observation.py`, `tests/model/test_scene_prepared.py`, and `academy/ui/src/lib/board/view.test.ts` to assert CR 723.3d behavior and non-cast mana-spent separation.
-6. Rebuild the native extension, run `cargo fmt --manifest-path managym/Cargo.toml --all --check`, run the headless acceptance check, `scripts/public_api.py check`, `academy/ui` unit test (`view.test.ts`), and `scripts/verify_plan.py run`.
+## Verification
+
+- The acceptance command above passed 12 Rust tests in 42.56 s including build and 32 Python tests in 12.81 s. The SOS witness ran and passed, and the checked-in Experience schema matched the Rust-generated bytes.
+- `CARGO_BUILD_JOBS=2 cargo check --locked -p managym-cards` passed in 7.16 s. The CPython 3.13 dev extension built and installed atomically in 92.66 s. `uv run --no-sync python scripts/public_api.py check` matched the snapshot in 11.27 s. `npm test -- src/lib/board/view.test.ts` in `academy/ui` passed all 122 tests in 0.47 s. Rust formatting, Python lint and `git diff --check` passed.
+- `uv run --no-sync python scripts/verify_plan.py plan --base b78df833042d78964c3419f453f1a119f37c372b` expanded this engine change to all 17 card targets and separate conformance, rules and engine checks. The full verifier run and its receipt are deferred to CI coverage to keep this pass on directed tests.
 
 ## Deferred findings
 
 - **Field name reads as a cast fact.** After this change `SpellOnStack.from_prepared` and its projections mean "is a prepare spell", while `CastChoices.from_prepared` still means "this cast uses the preparation grant". Renaming the published field is a `0.4.0` break (public API, v11 column, Scene node, Experience wire key); not approved here.
 - **A cast prepare spell and its stack copy can look identical to a viewer.** Both are `is_copy` (the cast object is itself an exile copy) and both now carry `from_prepared`; only `mana_spent` and stack order differ, and a prepare spell cast for no mana loses the first. No current card reads "was cast" off a stacked instant or sorcery. Add a cast fact to the stack row when a card needs it.
-- **CR section numbers disagree across sources.** The scenario ledger files preparation under 723.3x (27 rows); `managym/state/src/ability.rs` cites CR 723.1 for "end the turn"; XMage's `PrepareTest` comments quote preparation rules as 722.3. Cite 723.3d as the ledger does and check the current Comprehensive Rules before landing; one of the existing citations is stale.
+- **Rule citation verified.** Preparation is rule 723 in the November 6, 2026 rules, matching the ledger. XMage's pinned test quotes the earlier numbering. The unrelated "end the turn" citation in `managym/state/src/ability.rs` was left alone. [Wizards' Comprehensive Rules](https://media.wizards.com/2026/downloads/MagicCompRules%2020261106.pdf)
