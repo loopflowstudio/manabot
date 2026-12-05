@@ -240,21 +240,12 @@ Ordered **riskiest primitive first**, sized for ~30–50 minutes of implementati
 - Tom's own dies trigger goes on the stack above a Supper cast in response, so Tom returns first as a noncreature artifact under its owner; the test covers that order and uses Thranduil for Supper's legendary retention.
 - `verify_plan.py`, pinned-pilot drift (token rename) and Engine Budget remain deferred to the final slice / CI.
 
-### Slice 3 — Gift, life-MV play cost & conditional counter-exile (`M2`, `M3`, `M4`: 3 cards)
+### Slice 3 — done in `9b5742956a`, `aad02d5c2e` (`M2`, `M3`, `M4`: Bilbo's Gambit, Inside Information, Thranduil's Decree)
 
-- **Cards (3):** `Bilbo's Gambit`, `Inside Information`, `Thranduil's Decree`.
-- **Engine & state changes:**
-  - **M2:** Add `GiftKind` (`Treasure`) and `AdditionalCost::Gift(GiftKind)`, `CastOption::Gift` (reusing `PendingChoice::KickerChoice` / `SpellOnStack.kicked`), pre-effect gift delivery on legal resolution, and `Modification::CantCast(Box<CardPredicate>)` integrated into `PlayerPlayRules::cast_prohibitions` / `play.rs`.
-  - **M3:** Add `PlayCost::PayLifeManaValue` to `permission.rs`, `cast_permission.rs`, and `play.rs` (zero mana cost with X = 0, life cost equal to face mana value, preserving taxes/additional costs/timing/land plays, distinct `RouteCast` signature).
-  - **M4:** Replace `Effect::Counter.exile: bool` with `exile_if: Option<CardPredicate>` (migrating `mh1.rs:87`, `ody.rs:173`), checking `exile_if` against the spell on the stack and binding `frame.moved` only to countered spells that matched `exile_if` and actually entered exile.
-  - Update `observability.rs`, `ability_description.rs`, `cards/tokens.rs`, and `scene/words.rs` / `record_vocabulary.rs` as needed.
-- **Obsolete symbols deleted:** `Effect::Counter.exile` (`bool`, replaced by `exile_if: Option<CardPredicate>`).
-- **Surfaces touched:** Native state/engine, learning tokens, LLM text, `observability.rs`.
-- **Cache ownership & scaling:** `Modification::CantCast` folds into `LayerBoard::play_rules` on `EffectRecords` mutation; `PlayCost::PayLifeManaValue` evaluates only per active exile grant (`S2`).
-- **Verification:**
-  - Card test roots: `CARGO_BUILD_JOBS=2 cargo test -p managym-cards --test hob --test m --test n_r --test catalog --test observability`
-  - Engine filters: `CARGO_BUILD_JOBS=2 cargo test -p managym-engine --lib cast_permission::` and `play::`
-- **Key interactions:** `Bilbo's Gambit` returning uncounterable spells + gift Treasure timing + symmetric turn-long lock; `Inside Information` with opponent lands, affordable/unaffordable MV spells, and `SpellsCostMore` taxes; `Thranduil's Decree` countering permanent vs instant/Adventure spells (including under `Rest in Peace`) and casting the exiled card free with mandatory additional costs.
+`Effect::Counter` and `CounterUnlessPays` carry `exile_if: Option<CardPredicate>` (read on the stack; token rename `exile → exile_if`); `EventBinding::Countered.exiled` names the spells the instruction itself exiles, so only their exile arrivals bind `Moved` (Dryad Militant's exile binds nothing). `PlayCost::PayLifeManaValue` prices zero mana plus `PaymentCost::Life(mana value)` via `PlayPermission::life_cost`, shared by `spell_cost_branches` and the `RouteCast` signature; cast permissions expose `pay_life` (observation, JSON, Python, protocol schemas, Academy, public API snapshot, learning-token extension). `AdditionalCost::Gift(GiftKind)` / `CastOption::Gift` ride `KickerChoice`; `resolve_spell_object` prepends `ForPlayer(EachOpponent, create gift token)`. `Modification::CantCast(Box<CardPredicate>)` player records fold into `PlayerPlayRules::cast_prohibitions` (`CastProhibition.source` is now `Option`). GrantPlay text now names free and life costs. Directed tests `hob::bilbos_gambit_gift_order_uncounterable_return_and_prohibition`, `hob::inside_information_exiles_opponent_top_x_plays_lands_and_pays_life_with_taxes`, `hob::thranduils_decree_exiles_permanent_spell_and_rejects_instant_under_rest_in_peace`; review rows removed. Checks: `cargo test -p managym-cards --test hob --test m --test n_r --test catalog --test observability`, engine lib `token_renames cast_permission:: play:: resolution_tests:: target_authority_tests:: functioning_abilities card_capture`, and the four protocol schema tests pass. Findings:
+- Gift for permanent spells (CR 702.174j, delivered on entry) is not modeled; no HOB card needs it.
+- The Adventure-instant half of the Decree obligation is covered by the stack-read predicate, not a directed Adventure fixture; add one in slice 4 with Burglar's Plot.
+- `scripts/public_api.py check`, Python/Academy consumers of `pay_life`, `verify_plan.py`, pinned-pilot drift (two token renames) and Engine Budget remain deferred to the final slice / CI.
 
 ### Slice 4 — Control exchange, Aura graveyard return & attachment tracking (`M5`, `M7`, `M11`: 4 cards)
 
