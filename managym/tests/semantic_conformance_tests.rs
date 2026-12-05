@@ -316,6 +316,17 @@ fn coverage_cli_repeats_a_set_and_preserves_the_card_row_across_scopes() {
     assert_eq!(row["abilities"][0]["status"], "resolved");
     let single = run("--cards", key);
     assert_eq!(*row, single["cards"][0]);
+
+    // Garruk enters with loyalty from the rules and resolves a printed
+    // activation. Only the activation has a printed coverage coordinate.
+    let garruk = run("--cards", "fra.garruk_curse_breaker");
+    let abilities = garruk["cards"][0]["abilities"].as_array().unwrap();
+    assert!(abilities
+        .iter()
+        .any(|ability| { ability["kind"] == "activated" && ability["status"] == "resolved" }));
+    assert!(abilities
+        .iter()
+        .all(|ability| ability["kind"] != "replacement"));
     fs::remove_dir_all(&root).unwrap();
 }
 

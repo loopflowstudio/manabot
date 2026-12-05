@@ -588,6 +588,8 @@ pub(crate) struct ReplacementId {
 pub struct ReplacementCandidate {
     identity: ReplacementId,
     pub(crate) effect: ReplacementEffect,
+    #[serde(skip)]
+    printed: bool,
     /// The spell or ability that created a resolved effect, kept after it
     /// left (last-known information); absent for a printed replacement.
     #[serde(skip_serializing_if = "Option::is_none")]
@@ -607,7 +609,16 @@ impl ReplacementCandidate {
                 copy_definition: None,
             },
             effect,
+            printed: true,
             source_definition: None,
+        }
+    }
+
+    /// A replacement supplied by the rules, with an index outside printed text.
+    fn rule(source: ObjectId, definition_index: usize, effect: ReplacementEffect) -> Self {
+        Self {
+            printed: false,
+            ..Self::printed(source, definition_index, effect)
         }
     }
 
@@ -644,6 +655,7 @@ impl ReplacementCandidate {
                 copy_definition: None,
             },
             effect,
+            printed: false,
             source_definition: record.source,
         }
     }
@@ -2517,7 +2529,7 @@ impl Game {
         if from == Some(ZoneType::Stack) {
             let spell = self.spell_on_stack(object);
             if graveyard && entry.resolving_adventure.is_some() {
-                out.push(ReplacementCandidate::printed(
+                out.push(ReplacementCandidate::rule(
                     object,
                     first_rule,
                     ReplacementEffect::AdventureExile,
@@ -2528,7 +2540,7 @@ impl Game {
                 s.leave_stack == LeaveStack::Exile
                     || graveyard && s.leave_stack == LeaveStack::ExileInsteadOfGraveyard
             }) {
-                out.push(ReplacementCandidate::printed(
+                out.push(ReplacementCandidate::rule(
                     object,
                     first_rule + 1,
                     exile.clone(),
@@ -2543,7 +2555,7 @@ impl Game {
                     .counter_count(CounterKind::Finality)
                     > 0
             {
-                out.push(ReplacementCandidate::printed(
+                out.push(ReplacementCandidate::rule(
                     object,
                     first_rule,
                     exile.clone(),
@@ -2553,10 +2565,11 @@ impl Game {
                 r.modification == Modification::ExileIfWouldLeave
                     || graveyard && r.modification == Modification::ExileIfWouldDie
             }) {
-                let mut candidate = ReplacementCandidate::printed(object, 0, exile.clone());
-                candidate.identity.effect = Some(record.timestamp);
-                candidate.source_definition = record.source;
-                out.push(candidate);
+                out.push(ReplacementCandidate::effect_replacement(
+                    object,
+                    record,
+                    exile.clone(),
+                ));
             }
         }
         if !graveyard || self.is_face_down_in_exile(object) {
@@ -2990,7 +3003,7 @@ impl Game {
                     .enumerate()
             {
                 if let Some(count) = count {
-                    entries.push(ReplacementCandidate::printed(
+                    entries.push(ReplacementCandidate::rule(
                         object,
                         face.replacement_effects.len() + offset,
                         ReplacementEffect::EntersWithCounters {
@@ -3144,7 +3157,7 @@ impl Game {
     fn apply_replacement(&mut self, pending: &mut PendingEvent, candidate: &ReplacementCandidate) {
         use super::ability_coverage::{AbilityKey, AbilityKind};
         let identity = candidate.identity;
-        if self.ability_coverage.is_some() && identity.effect.is_none() {
+        if self.ability_coverage.is_some() && candidate.printed {
             let attribution = if identity.static_ability {
                 self.coverage_static_source(identity.source, identity.definition_index)
                     .and_then(|(source, slot)| {
