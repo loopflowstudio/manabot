@@ -26,6 +26,65 @@ fn krenko_makes_a_goblin_for_each_goblin_you_control() {
     assert_eq!(s.battlefield_permanents_named(0, "Goblin Token").len(), 6);
 }
 
+/// One activation on a board of 500 Goblins enters 500 tokens at once, then
+/// declining with one leaves its interchangeable twins nothing to decide. Debug
+/// builds once revalidated the whole board per entering token and per decline.
+#[test]
+fn krenko_doubles_a_wide_goblin_board_within_the_case_budget() {
+    use managym::{
+        agent::action::{Action, ActionSpaceKind},
+        state::game_object::PlayerId,
+    };
+    let started = std::time::Instant::now();
+    let mut s = five_color_setup(&["Krenko, Mob Boss"]);
+    let krenko = s.force_permanent_on_battlefield(0, "Krenko, Mob Boss");
+    for _ in 0..499 {
+        let token = s
+            .game_mut()
+            .create_token("token.goblin_1_1_r", PlayerId(0))
+            .unwrap();
+        clear_summoning_sickness(&mut s, token);
+    }
+    clear_summoning_sickness(&mut s, krenko);
+    activate(&mut s, krenko, 0);
+    settle(&mut s);
+    assert_eq!(s.battlefield_permanents_named(0, "Goblin Token").len(), 999);
+
+    let game = s.game_mut();
+    game.skip_trivial = true;
+    while game
+        .action_space()
+        .is_some_and(|space| space.kind != ActionSpaceKind::DeclareAttacker)
+    {
+        let pass = game
+            .action_space()
+            .unwrap()
+            .actions
+            .iter()
+            .position(|action| matches!(action, Action::PassPriority { .. }))
+            .expect("priority passes until attackers are declared");
+        game.step(pass).unwrap();
+    }
+    let decline = game
+        .action_space()
+        .unwrap()
+        .actions
+        .iter()
+        .position(|action| matches!(action, Action::DeclareAttacker { attack: None, .. }))
+        .unwrap();
+    game.step(decline).unwrap();
+    assert!(game
+        .action_space()
+        .is_none_or(|space| space.kind != ActionSpaceKind::DeclareAttacker));
+    assert!(game
+        .state
+        .combat
+        .as_ref()
+        .is_none_or(|c| c.attackers().len() == 0));
+    let elapsed = started.elapsed();
+    assert!(elapsed.as_secs() < 30, "took {elapsed:?}");
+}
+
 /// Crusader of Odric's power and toughness are each the number of creatures
 /// its controller controls (CR 604.3): on the battlefield, counting itself,
 /// and in hand, read by the policy input's card row as well.
