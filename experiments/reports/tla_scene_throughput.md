@@ -24,6 +24,24 @@ USD 3.50 for optimization and compile/probe benches, up to USD 10.00 for the
 smoke and four L4 training runs, and local CPU float32 evaluation (or up to
 USD 2.00 on `cpu32` if local wall time exceeds about an hour).
 
+## Results
+
+On the original matched L4 run, eager post-R14 w64l2 Scene took 3.202 ms
+per collected row against eager v11's 3.824 ms, a ratio of 0.837×. The
+later preparation trial applied numeric readings once per live node kind
+across each execution chunk. Collection preparation fell 23–27% across
+six workloads. Active time fell in both block orders in five workloads
+and was inconclusive at w160l8 with 64 execution rows.
+
+Scene scored 55.5%, 52.0%, and 51.6% at the three admitted equal-time
+anchors. Two of the three deal-bootstrap intervals included 50%. The
+fourth anchor lacked a Scene checkpoint inside the time window, and one
+of the two equal-update results had an incomplete deal.
+
+The original w64l2 L4 parity gate and checkpoint round-trip passed.
+Later eager CUDA BF16 probes exceeded the critic value tolerance.
+MTG-744 tracks the open w160l8 on-policy critic parity work.
+
 ## Timing
 
 The timing job runs the pinned pre-R14 Scene scorer, the current Scene scorer,
