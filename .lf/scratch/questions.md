@@ -851,3 +851,7 @@ Use synced pass start `0a645a9651` to isolate this change and merge base
 source capture so all four occurrences from one equipped Guttersnipe can use
 the same immutable facts. Check both the cost of capturing those facts and
 the cost of transferring them to the stack.
+
+MTG-707 compress used the verifier's dev wheel for the Python handoff so
+the label and input-scale tests exercised the edited engine. The release
+timings in the plan belong to their recorded commits.

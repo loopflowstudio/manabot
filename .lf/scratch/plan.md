@@ -504,6 +504,24 @@ Helpers `lands_you_control_pt`, `if_cast_from_graveyard`, `hob_flashback_spell`;
 
 `TargetRequirement.together: Option<TargetsTogether>` replaces the four booleans; `Game::targets_hold_together` (resolution.rs) serves announcement, partner pruning and resolution with one reading (live, else battlefield LKI; a target with neither drops out), and a failed relation makes every target of the clause illegal. Clause text names all four relations. Tokens: `shares_creature_type → together`, `distinct_card_types`/`same_graveyard` retired (`shares_card_type` never reached main). `additional_trigger_times` calls `matches_static_scope`; its `Attached` arm now resolves a just-departed host through LKI (permanent ids are never reused). Tests `target_authority_tests::other_you_control_doubles_another_permanents_trigger_not_its_own`, `hob::gollum_the_abandoned_enter_trigger_fizzles_when_its_target_leaves`. Checks: `cargo test -p managym-cards --test hob --test tla --test fra --test fdn --test tdm --test catalog --test observability` (1,214 pass), engine lib `target_authority_tests token_renames resolution_tests triggers play::` (176 pass), `public_api.py check` passes; `verify_plan.py run --base a128491d06` verified in 204 s. Pinned-pilot drift deferred to CI: its game (Gray Ogre/Mountain v Badgermole Cub/Forest) holds no card with a renamed field. Trigger doubling now ignores non-permanent sources (none exist among doubled triggers).
 
+## Compress handoff
+
+Tested source `a9df05e21563f16f986efeff49fbb73648aa817f`. Thranduil and
+Patchwork Crawler read their donors directly in zone order. Counterspell
+payment resumes with the exile decision already made. The interchangeability
+test now uses the same controller-rule constructor as the cards.
+
+- `cargo check -p managym-cards` passed. One debug nextest build passed 206
+  tests, including all 117 HOB tests, all 3 conformance tests, 12 Scryfall
+  catalog tests, and 23 engine state-edit tests. Directed checks also covered
+  counterspell payments, inherited abilities, trigger targets and the
+  exhaustive effect-token witness.
+- The atomically installed CPython 3.13 dev extension passed all 14 selected
+  text-observation label and field tests and all 14 input-scale tests.
+  The full registered card definitions matched the preceding extension
+  byte for byte by SHA-256,
+  `a34f5dd558966b5c809f1b8032a7220af3af5240ec57eaaea6b816089a0674dc`.
+
 ## Review targets
 
 All met per the second concept review (`35e17c50d6`, at `02d1c64202`): one `together: Option<TargetsTogether>` with one checker (`Game::targets_hold_together`); trigger doubling through `matches_static_scope` with the `OtherYouControl` test; Gollum ETB fizzle test. That review also ran `tests/model/test_pinned_pilot.py` on the post-`93a53cb30a` extension: no drift. No further concept fixes on this Task. Remaining checks go to CI: Engine Budget and the full debug suite. Open for ship-review: finding 3 below (file the named-cost Task now or wait).
