@@ -744,6 +744,74 @@ The paired slice measurements are in `.cache/mtg711-perf/slice14/`.
 The branch comparison, fresh FIN rows and CPU samples are in
 `.cache/mtg711-perf/review-78cfab2693/`.
 
+### Slice 15 — reserve the exact visited table when it first fills
+
+Slice commit `3c701bb8c4`. Pass start `67d23fcc9e` has the engine and semantic content of `4ffa2b078d`.
+The probe in `PaymentSearch::insert` lets the first table fill, then reserves
+room for 16 exact keys on the next insertion. The table still classifies
+sources at the same 16-state threshold. The ordered payment witnesses check
+the effect on play.
+
+The paired M4 Max runs used locked default workspace release builds. Each
+instruction count covers one entire Blitzball recipe at one size. Allocation
+counts and bytes sum one operation per layer at each of the two checkpoints,
+using a separate `--allocations` run. The second pair reversed launch order.
+
+| Size | Base → reservation instructions (second pair) | Change, first / second pair | Allocation calls, base → reservation | Allocation bytes, base → reservation |
+|---:|---:|---:|---:|---:|
+| 4 | 490,149,303 → 488,207,923 | −6.50% / −0.40% | 132,999 → 132,509 | 32,160,201 → 32,248,153 |
+| 8 | 869,131,136 → 858,277,435 | −1.55% / −1.25% | 254,089 → 253,050 | 57,882,171 → 57,811,003 |
+| 16 | 2,074,552,080 → 2,050,597,077 | −1.14% / −1.15% | 523,450 → 521,995 | 120,703,191 → 120,534,807 |
+
+The first pair at size 4 had unusually high instruction counts. Two further
+pairs in opposite orders measured −1.02% and −0.73%. Size 4 spent 87,952
+more allocation bytes (+0.27%) across the two checkpoints, including 49,768
+more for postcombat search. Sizes 8 and 16 saved 71,168 and 168,384 bytes.
+The size-16 postcombat search saved 106,440 bytes over the same 28 simulations.
+
+All 279 FIN work rows, the per-recipe digests and all six Blitzball search
+witness digests matched slice 14. Across sizes 4, 8 and 16 together, the
+other full recipes changed +0.08% for Vivi, −0.84% for Balthier and Fran,
++0.28% for Y'shtola and +0.37% for Cargo Ship and Freya.
+
+The uninstrumented curated builds also matched. `bench_steps` retired
+36,018,347,537 → 35,987,146,063 instructions (−0.09%) over the same 512
+games and 115,897 steps, with zero capped games and digest
+`3012881727928954212`. `bench_search` retired 664,440,048,303 →
+662,072,401,896 (−0.36%). All 120 decision action counts, three score
+digests, simulation counts and zero cap hits matched. These differences
+are small relative to the measured Blitzball saving.
+
+The checkpoint driver counted capacity changes around ordinary and
+canonical exact-key insertions in `PaymentSearch::insert`. The growth
+column excludes initial allocations and the separate equivalence rekey.
+Each growth rehashes the keys already in that table.
+
+| Layout | Size | Initial allocations (both) | Growths, base → reservation | Keys rehashed, base → reservation | Expanded states (both) |
+|---|---:|---:|---:|---:|---:|
+| Standard | 4 | 451 | 687 → 419 | 3,133 → 1,257 | 3,938 |
+| Standard | 8 | 484 | 1,059 → 472 | 7,541 → 1,416 | 6,457 |
+| Standard | 16 | 475 | 1,776 → 855 | 22,057 → 12,390 | 15,620 |
+| Towns and Ramens first | 4 | 465 | 708 → 428 | 3,244 → 1,284 | 3,798 |
+| Towns and Ramens first | 8 | 462 | 1,043 → 457 | 7,482 → 1,371 | 6,377 |
+| Towns and Ramens first | 16 | 481 | 1,793 → 864 | 22,293 → 12,542 | 15,457 |
+
+Across the three sizes, all 420 ordered transitions per layout matched that
+layout's slice 14 trace byte for byte. Fewer rehashes explain a measurable
+saving on the full recipe. The standard postcombat search still expands
+2.42× as many states from size 8 to 16 for the same 28 simulations.
+
+To reproduce the instruction and allocation columns, run the locked release
+`bench_states` example with `--features benchmark` and
+`blitzball-legendary-combat-and-realm-reborn --sizes N`, once for each size.
+Use `/usr/bin/time -l` on the built binary for instructions and a separate
+invocation with `--allocations` for bytes. Both builds used rustc 1.98.1
+on the same M4 Max. Peak benchmark RSS was 47.2 MiB. The paired outputs,
+trace driver and counter comparisons are in `.cache/mtg711-perf/slice15/`.
+
+All 121 debug payment tests and the layer binding oracle passed (1.115 s).
+The FIN debug fixture reached its choices at every size (0.167 s).
+
 ## Review targets
 
 Concept review 2 (`b634fec473`) met all Slice 8 targets and aligned all five shared mechanisms; Slice 9 fixed the step-start cost (CI `Engine Budget` passed, digests identical). Ship-review 1 (`6808b78c77`) iterated only for three CI regressions, now repaired in Slice 10 (`4f39a9b073`):

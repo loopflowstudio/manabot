@@ -1,9 +1,9 @@
-at: 4ffa2b078dea2080e63296f04be76ef5237075f2
+at: 3c701bb8c4b4d0db56f0fee9019e0e9453725abd
 first:
   - path: scratch/plan.md
-    why: FIN outcomes and scan costs in both battlefield orders
+    why: FIN outcomes, reservation costs and ordered witness comparisons
   - path: managym/src/flow/mana.rs
-    why: Count from the end when bounding remaining mana
+    why: Payment search capacity and remaining mana bounds
   - path: managym/src/flow/mana/tests.rs
     why: Usable totals, required colors and first payment witness
   - path: managym/cards/src/fin.rs

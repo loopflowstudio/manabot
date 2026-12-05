@@ -218,3 +218,8 @@ plan, notes, tour and paired review pages here. The MTG-732 versions remain
 in the incoming commit. Accept its TLA implementation, tests and QA
 unchanged. The incoming tree changes no engine or catalog inputs, so this
 sync does not regenerate conformance receipts.
+
+For the MTG-711 reservation probe, let the first exact table allocate normally.
+On the next insertion into a full, nonempty table below the 16-state
+classification threshold, reserve only the difference to 16. Compare retired
+instructions separately from the instrumented checkpoint traces.
