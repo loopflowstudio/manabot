@@ -129,19 +129,6 @@ Explicitly excluded (preserved untouched):
 
 - Pass 1 implemented the shared representation and progression in `5d38dce37a` (33 fewer production engine lines). The 42 authority tests and 10 targeted card and state tests passed. `uv run --no-sync python scripts/verify_plan.py run --base 19b81861ade09a7d5f620eded1c8067ae752bdd3` passed in 245.537s, including 2,411 card tests and 297 Python tests. The receipt records the implementation commit. Keep Burglar’s Plot’s raw cast-stage partner count and Gandalf’s v11 observation projection while pinning the v16 trigger cursor change in pass 2.
 
-### Pass 2: Directed verification for the three named scenarios, serialization contracts, Commands, observations, and replay digests
-
-Add targeted tests in `managym/src/flow/target_authority_tests.rs` exercising:
-1. Exact JSON serialization contract for `SpellTargeting`, `ActivatedTargeting` (clause-0 compact vs multi-clause), `PendingTrigger`, and `DivisionParent`.
-2. A divided multi-clause spell with a skipped optional clause — asserting ordered offers, `Action::Decline` / automatic skip, division shares, `Observation` (`ContinuationFrame`), `Scene` projection, semantic `DecisionFrame` / `Command` execution, and cold snapshot replay `state_digest` parity.
-3. Opponent-chosen activation target (`Diaochan, Artful Beauty`) — asserting chooser seat switch in offers, `Observation`, semantic `Command` execution, compact-to-explicit `target_req_indices` transition, and cold snapshot replay `state_digest` parity.
-4. Modal trigger with an impossible required clause (both mode exclusion when one mode's required clause is impossible, and APNAP drop-and-continue when a required clause is impossible after mode selection, plus divided trigger continuation frame and replay digest parity).
-
-Verify with `cargo nextest` on `target_authority_tests` and `resolution_tests`.
-
-### Pass 3: Full validation, benchmark digest parity, and net-diff check
-
-1. Run `cargo fmt --manifest-path managym/Cargo.toml --all` and `cargo check --manifest-path managym/Cargo.toml -p managym --features python`.
-2. Run `uv run --no-sync python scripts/verify_plan.py run` from the repo root (all selected Rust card/engine/rules debug tests, dev extension rebuild, and Python checks).
-3. Verify Engine Budget CI reports no regression and digests match `managym/perf/baseline.json` (`bench_steps` digest `3012881727928954212`, `bench_search` seed 1 digest `16887867001761502607`).
-4. Check `git diff --stat main -- managym/src/` to confirm a clean net reduction in production engine lines.
+- Pass 2 added v16 byte checks, target Commands, continuation and Scene checks, and cold replay in `41845aae29`. A constructed Fiery Annihilation covers division followed by an empty optional clause. Rolling Thunder, Diaochan, and Gandalf cover cold replay. The modal trigger fixture covers mode exclusion and APNAP placement after a drop. All 174 tests in `target_authority_tests` and `resolution_tests` passed.
+- Pass 3 finished local validation on `41845aae29`. `uv run --no-sync python scripts/verify_plan.py run --base 0bc7412cd4863e950a78a29b81abf555c352504c` passed in 216.434s with 2,411 card tests and 297 Python tests. `cargo fmt --all --check` and `cargo check --locked -p managym --features python` passed. The branch removes 33 production engine lines.
+- At PR validation, Engine Budget CI compares release performance and digests with `managym/perf/baseline.json`. The expected `bench_steps` digest is `3012881727928954212` and the expected seed 1 `bench_search` digest is `16887867001761502607`.
