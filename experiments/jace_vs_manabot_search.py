@@ -797,7 +797,7 @@ def eval_jobs(state: ExperimentState) -> list[EvalJob]:
     # Two calibration allocations at the same deal retain distinct tournament memberships.
     schedule = "-".join(timing) if timing else "-".join(sorted(names))
     hours = 12 if backend == "mlx" else 4
-    if backend == "cuda" and phase == "confirmation":
+    if backend == "cuda" and phase == "confirmation" and not champion:
         hours = 16
     return [
         EvalJob(
