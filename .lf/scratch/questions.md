@@ -25,3 +25,7 @@ Concept review (plan stage, headless):
 5. **Move the audit probe to `cr_704_sba.rs` as a `cr_704_5h_*` test and fold the planned fresh-deathtouch case into it.** The probe pins 704.5h, not 608, and the planned test rebuilt its fixture. Reversible: a test move.
 6. **Assert `SbaProgress::Stable` in `flow/sba.rs`'s in-crate tests.** The function is `pub(crate)`; widening visibility for a test was passed over.
 7. **Keep the per-permanent bool.** A drained per-check list on turn state would make the lifetime structural but removes a serialized `Permanent` field and moves every digest. Phase, Forge and XMage all use a per-object bool.
+
+Implementation (headless):
+
+8. **Use real card effects wherever the regression does not need a constructed batch.** Fynn and Bite Down deal both one-point hits to a 3/3 Hill Giant, so the second hit proves deathtouch rather than total marked damage. The Walls of Ba Sing Se supplies the static grant in the simultaneous batch. The other fixtures inject the damage marks needed to stage an exact check.

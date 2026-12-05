@@ -211,8 +211,8 @@ impl Game {
                 let illegal_aura = self.aura_attachment_illegal(permanent_id, characteristics);
                 let put_in_graveyard =
                     zero_toughness || zero_counters || legend_loser || illegal_aura;
-                // CR 704.5g — Lethal damage destroys. The other graveyard SBAs
-                // above do not destroy, even when lethal damage also applies.
+                // CR 704.5g/h — Lethal or fresh deathtouch damage destroys.
+                // The graveyard SBAs above do not destroy.
                 let destroy = !put_in_graveyard
                     && self.has_lethal_damage(permanent_id, characteristics)
                     && !characteristics.keywords.has(Keyword::Indestructible);
@@ -258,6 +258,10 @@ impl Game {
             );
             (events, rules)
         };
+        // Like drew_when_empty, deathtouch damage expires when checked. Losses
+        // are checked before legend choices, but damage candidates are not
+        // known until those choices finish. Expiring the record is not an SBA.
+        self.state.clear_deathtouch_damage();
         for (object, rule) in rules {
             self.presentation_rule(object, rule);
         }
@@ -517,6 +521,40 @@ mod tests {
             zone::ZoneType,
         },
     };
+
+    #[test]
+    fn cr_704_5h_expiring_the_record_is_not_a_state_based_action() {
+        let deck = BTreeMap::from([
+            ("Darksteel Colossus".to_string(), 4),
+            ("Swamp".to_string(), 32),
+        ]);
+        let mut game = Game::new(
+            vec![
+                PlayerConfig::new("p0", deck.clone()),
+                PlayerConfig::new("p1", deck),
+            ],
+            704_505,
+            false,
+        );
+        game.keep_opening_hands();
+        let colossus = game
+            .scenario_force_battlefield(PlayerId(0), "Darksteel Colossus", false)
+            .unwrap();
+        game.state.mark_damage(colossus, 1, true);
+
+        assert_eq!(game.perform_state_based_actions(), SbaProgress::Stable);
+        let survivor = game.state.permanents[colossus].as_ref().unwrap();
+        assert_eq!(survivor.damage, 1);
+        assert!(!survivor.deathtouch_damage);
+
+        game.state.mark_damage(colossus, 0, true);
+        assert!(
+            !game.state.permanents[colossus]
+                .as_ref()
+                .unwrap()
+                .deathtouch_damage
+        );
+    }
 
     fn zero_loyalty_fixture() -> Game {
         let deck = BTreeMap::from([

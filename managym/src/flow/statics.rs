@@ -2611,8 +2611,8 @@ impl Game {
             )
     }
 
-    /// Lethal-damage check (CR 704.5g) against the permanent's
-    /// `characteristics`.
+    /// Check marked damage and deathtouch damage for this SBA batch
+    /// (CR 704.5g/h) against the permanent's layered characteristics.
     pub(crate) fn has_lethal_damage(
         &self,
         permanent_id: PermanentId,
