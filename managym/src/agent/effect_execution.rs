@@ -2457,13 +2457,15 @@ mod tests {
 
     use super::*;
     use crate::{
+        agent::record_vocabulary::missing_program_tokens,
         cards::{
             content_pack::DefinitionKind,
             tokens::{name_value, TokenKind},
         },
-        flow::decision::SuspendedResolution,
+        flow::{decision::SuspendedResolution, zones::TransformCause},
         state::{
             ability::{Ability, Aggregate, ObjectProperty, ObjectSelector},
+            effect::EffectDuration,
             game_object::PublicId,
             permanent::CounterKind,
             player::PlayerConfig,
@@ -2662,6 +2664,101 @@ mod tests {
         let lki = game.object_lki(object).expect("departed permanent");
         assert!(lki.copiable.is_some());
         projected_frame(game, |out| out.lki(lki, None))
+    }
+
+    #[test]
+    fn double_faced_copy_rows_only_name_an_exposed_back_face() {
+        let pack = default_content_pack();
+        let player = PlayerId(0);
+        let cards = [
+            "Mirrorhall Mimic",
+            "Glasspool Mimic",
+            "Delver of Secrets",
+            "Stitched Assistant",
+            "Cecil, Dark Knight",
+        ];
+        let [mirrorhall, glasspool, delver, assistant, cecil] = cards;
+        let mut game = mountain_game_with(554, &cards);
+        game.keep_opening_hands();
+        let assistant = game
+            .scenario_force_battlefield(player, assistant, true)
+            .unwrap();
+        let zombie = game.create_token("token.zombie", player).unwrap();
+        let front = game
+            .scenario_force_battlefield(player, cecil, true)
+            .unwrap();
+        let back = game
+            .scenario_force_battlefield(player, cecil, true)
+            .unwrap();
+        game.transform_permanent(back, TransformCause::Instruction);
+        let [assistant, zombie, front, back] =
+            [assistant, zombie, front, back].map(|id| game.permanent_object(id).unwrap());
+        let top = game.state.zones.top(ZoneType::Library, player).unwrap();
+        let manifest = game.manifest(top, player);
+
+        let cecil = &game.state[front];
+        let token = crate::state::game_object::Object::token_with_copiable_values(
+            PublicId(0),
+            player,
+            &pack.copiable_values(cecil),
+            &[],
+        );
+        for control in [cecil, &token] {
+            assert_eq!(
+                pack.object_row(control).back_face.as_deref(),
+                Some("Cecil, Redeemed Paladin")
+            );
+        }
+
+        for (target, catalog) in [
+            (assistant, Some(game.state[assistant].definition_id)),
+            (zombie, Some(game.state[zombie].definition_id)),
+            (manifest, None),
+            (front, None),
+            (back, Some(game.state[back].definition_id)),
+        ] {
+            for (host, duration) in [
+                (mirrorhall, None),
+                (glasspool, None),
+                (delver, Some(EffectDuration::EndOfTurn)),
+            ] {
+                let mut game = game.clone();
+                let permanent = game.scenario_force_battlefield(player, host, true).unwrap();
+                let object = game.permanent_object(permanent).unwrap();
+                let mut frame = EffectFrame::new(
+                    player,
+                    vec![Effect::BecomeCopy {
+                        what: ObjectSelector::This,
+                        of: ObjectSelector::Selected,
+                        exceptions: vec![],
+                        retain_ability: false,
+                        duration,
+                    }],
+                );
+                frame.bind_source(Some(object), Some(object));
+                frame.selected.push(target);
+                game.run_frame(frame);
+
+                let case = format!("{host} copying {:?}", game.state[target].name);
+                let values = if duration.is_some() {
+                    game.state.effects.copy_on(object).unwrap().0
+                } else {
+                    &pack.copiable_values(&game.state[object])
+                };
+                assert!(values.copy_overrides_faces, "{case}");
+                assert_eq!(values.definition.back_face, None, "{case}");
+                assert_eq!(pack.catalog_copiable_row(values), catalog, "{case}");
+
+                let batch = token_copy_batch(&game, &game.copiable_object(object), vec![]);
+                let pending = projected_frame(&game, |out| out.batch(&batch));
+                let departed = departing_copy_frame(&mut game, object);
+                for frame in [pending, departed] {
+                    let tokens = &frame.effect_execution;
+                    assert!(tokens.contains(&label("copy overrides faces")), "{case}");
+                    assert_eq!(missing_program_tokens(tokens), Default::default(), "{case}");
+                }
+            }
+        }
     }
 
     #[test]

@@ -1,174 +1,192 @@
-<h1>MTG-736 concept review 3: the runtime program vocabulary, after the review-2 fixes</h1>
+<h1>MTG-746 concept review: the fix as built</h1>
 
-<p><strong>Area taken.</strong> How a name the engine writes into a policy program at runtime becomes a row the
-v11 policy admits: the <code>witnesses!</code> macro and <code>register_runtime_tokens</code>, the token writer's
-name sink, <code>EXECUTION_TEXT</code>, the <code>Decision::Payment</code> projection, and the Python admission
-that reads <code>managym.runtime_tokens()</code>. The use is an engine or card author who adds a variant, a field
-or a projection label, and a rented training run that must not stop on
-<code>policy received a program token outside the vocabulary</code>. Reviewed as the whole branch stands at
-<code>3afb729638</code> against <code>origin/main</code>.</p>
+<p><strong>Area taken.</strong> How the engine describes "what this object looks like to something copying
+it" (<code>ContentPack::object_row</code>, <code>CopiableValues</code>) and how that description reaches a
+policy as tokens (v11 <code>effect_execution::copiable_values</code>, Scene, the canonical state hash). The
+use: self-play on VOW and ZNR decks, where a double-faced card that is itself a copy (Mirrorhall Mimic,
+Glasspool Mimic) leaves the battlefield or is copied, and the next observation must encode without stopping
+a training run. This pass reviews the whole branch against its base <code>31a2adc5c3</code>, with the fix
+(<code>3f101bcb65</code>) in it.</p>
 
-<p><strong>Verdict.</strong> Nothing to change. All four review targets hold, and the concepts a person works
-with match the code's. The three fixes from review 2 landed as recommended in <code>840219e10f</code>. One hand
-list remains (five runtime-only <code>Effect</code> names); I recommend leaving it, with the reason below.</p>
-
-<h2>The common interaction</h2>
-
-<ol>
-<li>An author adds a variant to <code>EntryChoice</code>. The engine crate stops compiling at the
-<code>witnesses!(out, EntryChoice { … })</code> block.</li>
-<li>They add one line, <code>Number(_) =&gt; Number(1),</code>. The names the serializer writes for that value
-are registered; no string is typed.</li>
-<li>If the variant is never written at runtime, they add it to that type's <code>omit</code> list. A name there
-that is not a variant is now a compile error.</li>
-<li>If they add a projection label, the debug assertion in <code>Projection::field_name</code> names the missing
-string and they add it to <code>EXECUTION_TEXT</code>.</li>
-<li>If they add a <code>GameEvent</code> variant, the vocabulary file is not involved. It matters only if the
-frame-completion projection starts writing it, and that match is closed.</li>
-<li>If a type is written at runtime with no witness at all, a debug card test that reaches the state panics in
-<code>into_rules_tokens</code> with the hex keys. This stays an audit, as decided in review 1.</li>
-</ol>
-
-<h2>Do the concepts line up?</h2>
-
-<table>
-<thead><tr><th>What a person works with</th><th>What the code has</th><th>Match</th><th>Note</th></tr></thead>
-<tbody>
-<tr><td>The names printed cards teach the policy</td>
-<td><code>catalog_tokens(pack)</code></td><td>yes</td><td></td></tr>
-<tr><td>The names runtime programs teach the policy</td>
-<td><code>witnesses!</code> values serialized through the same Serde path as the live writer</td><td>yes</td>
-<td></td></tr>
-<tr><td>"Every variant of this type has a row or is marked unwritten"</td>
-<td>The macro's no-wildcard <code>match</code>, with unused bindings and unreachable arms denied</td><td>yes</td>
-<td>Was "mostly" in review 2; closed.</td></tr>
-<tr><td>"Only these variants of this type are ever written"</td>
-<td><code>; omit</code> where the writer serializes a group of variants whole (<code>Modification</code>,
-<code>CostComponent</code>, <code>EventBinding</code>); plain <code>register_rules</code> values where a
-projection's own closed match picks them (<code>GameEvent</code>, <code>TriggerCondition</code>,
-<code>ObjectSelector</code>)</td><td>yes</td>
-<td>Two spellings remain, but each now follows from who owns the subset. Was "no" in review 2.</td></tr>
-<tr><td>A label the suspended-resolution projection writes</td>
-<td><code>EXECUTION_TEXT</code>, asserted beside its one writer</td><td>yes</td><td></td></tr>
-<tr><td>An object a half-paid cost has already chosen</td>
-<td>A viewer join; the component is written with the field emptied</td><td>yes</td><td></td></tr>
-<tr><td>A key a stored checkpoint learned that nothing writes any more</td>
-<td><code>register_retained_tokens</code></td><td>yes</td>
-<td>Was "mostly" in review 2; the live <code>Effect</code> names moved out.</td></tr>
-<tr><td>An <code>Effect</code> the engine creates that no printed card contains</td>
-<td>Five variant names and three field names typed as strings in <code>register_runtime_tokens</code>; the
-exhaustive witnesses are in the cards crate</td><td>mostly</td>
-<td>The one place a name is still typed for a live type. See the note below; recommended to leave.</td></tr>
-<tr><td>A token the policy has never seen</td>
-<td>Debug Rust panics; Python admission raises</td><td>yes</td><td>Kept fatal on purpose.</td></tr>
-</tbody>
-</table>
+<p><strong>Verdict.</strong> Nothing to change. The branch is the one-expression fix the plan-stage review
+confirmed, plus four tests. All six review targets hold. The one remaining mismatch (a catalog link carried
+on runtime rows) is smaller than it was and stays a separate outcome. I read the code and the verification
+receipt (<code>.cache/verify-plan.json</code>: passed at <code>3f101bcb65</code>); I did not rerun the
+tests.</p>
 
 <h2>Review targets</h2>
 
 <table>
-<thead><tr><th>Target</th><th>Met</th><th>What I saw</th></tr></thead>
+<thead><tr><th>#</th><th>Target</th><th>Met</th><th>What I saw</th></tr></thead>
 <tbody>
-<tr><td>1. An omit list holding a name that is not a variant fails to compile</td><td>yes</td>
-<td>I compiled a standalone copy of the macro's match with a stale omitted <code>B</code> and an uncovered
-<code>D</code>: <code>error: unused variable: `B`</code>, build aborted. In review 2 the same input compiled and
-ran. The plan's pass 3 records the same result in the real crate with a temporary stale
-<code>ExileFromHand</code>; I did not repeat that build.</td></tr>
-<tr><td>2. <code>GameEvent</code> is four plain values with no omit list</td><td>yes</td>
-<td>Read from the file. The only <code>GameEvent</code> mentions in <code>record_vocabulary.rs</code> are the
-import and the four <code>register_rules</code> calls.</td></tr>
-<tr><td>3. <code>register_retained_tokens</code> registers no name the engine still writes</td><td>yes</td>
-<td>What remains is <code>EventBinding::SacrificedBy</code> (no such variant), field <code>mode</code> and
-<code>/Modification::ModeChosen</code>, and the closing keys for unit variants. <code>ModeChosen</code> is a
-live variant, but nothing serializes it into a program: it is in the <code>Modification</code> omit list and the
-cards crate's coverage map says it is seen through the offered actions. The projection's <code>"mode"</code>
-label is a separate text key in <code>EXECUTION_TEXT</code>.</td></tr>
-<tr><td>4. <code>runtime_tokens()</code> is the same set; the focused tests pass</td><td>yes, by the record</td>
-<td>The diff only moves registrations: the four events go through the same <code>register_rules</code>, and
-<code>index</code> moved with the <code>Effect</code> fields it belongs to. The plan records a match on all 3,195
-sorted triples and the focused selection passing. I did not rerun them.</td></tr>
+<tr><td>1</td><td><code>card.name.clone()</code> branch gone; doc comment updated</td><td>yes</td>
+<td>The branch is deleted. The comment reads "on a transforming object's front face, its back-face name
+unless a copy covers both faces".</td></tr>
+<tr><td>2</td><td>One table test, 3 hosts × 5 targets, plus two controls</td><td>yes</td>
+<td><code>double_faced_copy_rows_only_name_an_exposed_back_face</code>. Hosts: Mirrorhall Mimic, Glasspool
+Mimic, Delver under an end-of-turn copy. Targets: Stitched Assistant, <code>token.zombie</code>, a manifest,
+Cecil front, Cecil back. Each pair asserts <code>back_face == None</code> and the expected catalog row
+(card, token and back face match; front face and manifest are inline). Uncopied Cecil and a token copy of
+Cecil both keep <code>Some("Cecil, Redeemed Paladin")</code>.</td></tr>
+<tr><td>3</td><td>Debug v11 writer run on a departed copy, card and token</td><td>yes</td>
+<td><code>last_known_double_faced_copies_admit_their_program_tokens</code> runs the departing frame for a
+Mimic that copied Stitched Assistant and one that copied the Zombie token. Both carry "copy overrides faces"
+and have no missing program tokens.</td></tr>
+<tr><td>4</td><td>Scene projects a DFC under a token copy</td><td>yes</td>
+<td><code>scene_projects_a_double_faced_permanent_under_a_temporary_token_copy</code>: Delver under an
+end-of-turn copy of the Zombie token projects and admits.</td></tr>
+<tr><td>5</td><td>One Python test through <code>prepare</code>, no forward pass</td><td>yes</td>
+<td><code>tests/model/test_copy_override_vocabulary.py</code> has one test. It plays the real line (cast,
+target, exploit itself), reaches the Scry decision with the departed copy in the continuation, then encodes
+and prepares with <code>record_vocabulary="catalog"</code>.</td></tr>
+<tr><td>6</td><td>No invariant test; no vocabulary, digest or embedding change</td><td>yes</td>
+<td>The diff touches <code>content_pack.rs</code>, two Rust test modules and the new Python test only.
+<code>record_vocabulary.rs</code>, <code>test_effect_vocabulary.py</code> and <code>managym/perf</code> are
+untouched.</td></tr>
 </tbody>
 </table>
 
-<h2>What changed since review 2</h2>
+<h2>Do the concepts line up?</h2>
 
-<p>The biggest mismatch last time was that a stale name turned the guard off without an error. It is closed
-with one attribute:</p>
-<lf-file path="managym/src/agent/record_vocabulary.rs" lines="223-241"></lf-file>
+<table>
+<thead><tr><th>What a player or card author knows</th><th>What the code has</th><th>Match</th><th>What is wrong</th></tr></thead>
+<tbody>
+<tr>
+<td>A permanent's copiable values (CR 707.2)</td>
+<td><code>CopiableValues { definition_id, definition, faces, copy_overrides_faces, copy }</code></td>
+<td>yes</td>
+<td></td>
+</tr>
+<tr>
+<td>A double-faced permanent's two physical faces and which is up (CR 712.8)</td>
+<td><code>TransformingFaces { front, back, back_up }</code></td>
+<td>yes</td>
+<td></td>
+</tr>
+<tr>
+<td>A copy on a double-faced card covers both faces: it looks like the copied thing whichever face is up</td>
+<td><code>Object::copy_overrides_faces()</code>, carried as <code>CopiableValues.copy_overrides_faces</code>
+and written as the "copy overrides faces" token</td>
+<td>yes</td>
+<td></td>
+</tr>
+<tr>
+<td>"This front face has a back face" on a printed card</td>
+<td><code>ObjectDefinition.back_face</code> on a catalog row</td>
+<td>yes</td>
+<td></td>
+</tr>
+<tr>
+<td>"The other side of this permanent is card Y"</td>
+<td><code>back_face</code> on a runtime row from <code>object_row</code></td>
+<td>yes, now</td>
+<td>Before the fix the field also meant "my own copied name" under an overriding copy. It now means one
+thing: a catalog back-face name, or nothing. It is still derived from <code>faces</code> and
+<code>copy_overrides_faces</code> beside it (finding 2).</td>
+</tr>
+<tr>
+<td>"Is this copy just card X with these exceptions?"</td>
+<td><code>catalog_copiable_row</code></td>
+<td>yes</td>
+<td>A Mimic copying a single-faced card, a registered token or a back face now matches the catalog row,
+so the policy reads one reference plus the flag instead of a full inline definition.</td>
+</tr>
+</tbody>
+</table>
+
+<h2>The change</h2>
+
+<lf-diff path="managym/src/cards/content_pack.rs">
+<lf-note line="659">The whole fix. A copy that covers both faces has no other face to name, so the field is
+absent. Every other case is unchanged: the name is always <code>faces.back.1.name</code>, a catalog
+back-face row.</lf-note>
+</lf-diff>
 
 <lf-component name="before-after">
 <slot name="before">
-<pre><code>witnesses!(out, GameEvent {
-    Scried { .. } =&gt; Scried { player },
-    Proliferated { .. } =&gt; Proliferated { player },
-    Surveilled { .. } =&gt; Surveilled { player },
-    LibrarySearched { .. } =&gt; LibrarySearched { player },
-    ; omit PermanentSacrificed { .. }, CardRevealed { .. },
-        … 36 more names …
-});</code></pre>
-<p>Every new event variant broke this file and was fixed by appending a name that decided nothing.</p>
+<p><strong>Base.</strong> Mirrorhall Mimic enters as a copy of Stitched Assistant, front face up.</p>
+<pre>object_row.back_face  = Some("Stitched Assistant")
+catalog_copiable_row  = None
+tokens                = full inline definition
+                        + DefinitionRef(Stitched Assistant)   &lt;- not in vocabulary
+copy overrides faces  = true</pre>
+<p>With a token, manifest or renamed creature as the target, the name has no card row and the writer
+panics in release.</p>
 </slot>
 <slot name="after">
-<pre><code>// Frame completion projects only these operation events.
-register_rules(out, &amp;GameEvent::Scried { player });
-register_rules(out, &amp;GameEvent::Proliferated { player });
-register_rules(out, &amp;GameEvent::Surveilled { player });
-register_rules(out, &amp;GameEvent::LibrarySearched { player });</code></pre>
-<p>Built. The projection's closed match owns the subset; a fifth event there is caught by the debug check in
-any test that completes the operation.</p>
+<p><strong>Branch.</strong></p>
+<pre>object_row.back_face  = None
+catalog_copiable_row  = Some(Stitched Assistant)
+tokens                = "copy definition" -> Stitched Assistant
+                        + "copy overrides faces": true
+                        + "copy exceptions": [...]</pre>
+<p>Token target: matches <code>token.zombie</code> by its registered id. Manifest and front-face targets:
+inline definition with no <code>back_face</code> field.</p>
 </slot>
 </lf-component>
 
-<p>The live <code>Effect</code> names now sit apart from the retired keys:</p>
-<lf-file path="managym/src/agent/record_vocabulary.rs" lines="782-812"></lf-file>
+<p>What must survive, and does: an uncopied transforming permanent and a transforming token copy of one
+(CR 707.8a) still name their back face, which the table test's two controls assert. What changes on purpose:
+the token stream and non-card state hash for a double-faced object under a copy. No checkpoint vocabulary
+moves, and the pinned pilot replay passed.</p>
+
+<p>The test that would fail if the feature broke: restoring the old branch makes every one of the 15 pairs
+fail on <code>back_face == None</code>, and the Python test fails in <code>prepare</code>.</p>
+
+<lf-file path="managym/src/agent/effect_execution.rs" lines="2590-2630"></lf-file>
 
 <h2>Findings</h2>
 
-<p>No finding asks for a change.</p>
-
-<lf-component name="decision" id="f1" title="1. The runtime-only Effect names are still typed strings" recommendation="Drop">
-<p>The largest remaining mismatch, and a small one. Everywhere else a value is the registration; here five
-<code>Effect</code> variants and three fields are named by hand. They could become five
-<code>register_rules(out, &amp;Effect::…)</code> values in the shape <code>GameEvent</code> now has.</p>
-<p>Recommended: leave it. The guard for <code>Effect</code> is already exhaustive and already tells the author
-what to add: <code>every_effect_variant_reaches_the_learning_tokens</code> in the cards crate has a no-wildcard
-map over every variant and reports each missing key with the path that writes it. Building the values in the
-engine crate would mean a second set of <code>Effect</code> examples to keep beside the cards crate's, and
-<code>GrantPlay</code> alone has seven fields. The list has five entries and grows only when the engine invents
-an effect no card prints.</p>
-<p>What would change the answer: the list reaching a size where typed names drift from the serializer, or the
-<code>Effect</code> witnesses moving into the engine crate for another reason.</p>
+<lf-component name="decision" id="f1" title="1. The built fix matches the reviewed design" recommendation="Drop">
+<p>No change asked. The plan-stage findings are all applied: the branch is deleted, the invariant test is
+gone, the matrix is one table test plus one run per writer, and the Python test stops at
+<code>prepare</code>.</p>
 </lf-component>
 
-<h2>Notes</h2>
+<lf-component name="decision" id="f2" title="2. Runtime rows should not carry a catalog link at all" recommendation="File Task">
+<p>Separate outcome, carried from the plan-stage review and already listed in the plan's deferred findings.
+The runtime <code>back_face</code> is a function of <code>faces</code> and
+<code>copy_overrides_faces</code> in the same struct, and the writer turns the name back into the id
+<code>faces.back.0</code> already holds. Serializing from the id removes the name lookup. It would also let
+a Mimic copying Cecil's front face match Cecil's catalog row instead of falling to an inline definition,
+because the match would compare printed values only.</p>
+<p>Not here because it moves the token stream and state digests for every transforming token, which needs
+an engine-budget recording and a pinned-pilot check that this Task has no approval for. Fold it into the
+next change that already moves those digests. No failure sits behind it today.</p>
+</lf-component>
+
+<lf-component name="decision" id="f3" title="3. Token copy of a Mimic that is a copy" recommendation="File Task">
+<p>Separate outcome: a rules question the diff neither adds nor edits. <code>from_copiable_values</code>
+gives such a token the Mimic's physical faces as backing. The branch asserts only that this shape encodes.
+See question 1.</p>
+</lf-component>
+
+<h2>Notes (no fix asked)</h2>
 
 <ul>
-<li><strong>A complete literal is not a complete registration.</strong> A new field with
-<code>skip_serializing_if</code> can be satisfied in a witness with its skipped value, which registers nothing.
-The existing witnesses use written values where the engine can produce them. Speculative; the debug check is
-the backstop.</li>
-<li><strong>The deny attribute covers bare names only because the other shapes already fail.</strong> A stale
-<code>Name(_)</code> or <code>Name { .. }</code> pattern does not resolve, and a stale witness arm fails at its
-value expression. A stale bare name that happens to be the last arm is still an unused binding, so it is caught
-too.</li>
-<li><strong>Missing tokens are still reported as hex.</strong> The name sink could let the debug panic print
-<code>EntryChoice::Number</code> beside <code>0x08c00736</code>. Not needed now that the compile error arrives
-first.</li>
-<li><strong>The closing-key list in <code>register_retained_tokens</code></strong> (about 60 keys for unit
-variants) is frozen history. Removing it is the checkpoint-retirement question the plan excludes.</li>
-<li><strong>Which types need a witness is still an audit.</strong> Carried from review 1 and dropped there: the
-debug check in <code>into_rules_tokens</code> plus the card tests find an unwitnessed type when a test reaches
-it.</li>
+<li>The Engine Budget digest comparison is left to CI. Both benchmark workloads use the curated Lessons and
+Allies decks, which hold no double-faced copy host, so no movement is expected.</li>
+<li>I did not check the copy-over-two-faces rule against Phase, Forge and XMage. The mechanism
+(<code>copy_overrides_faces</code>) landed in <code>c3205c05c9</code>; this branch changes only how one
+field of its record is filled.</li>
+<li>The plan-stage question on keeping the Token / Emblem / MeldResult invariant test was settled in a
+headless realign by dropping it. Ship-review can restore it as a guard for card batches; it would fail
+whenever a token is registered before the card that creates it.</li>
+<li><code>definition_id(name)</code> resolves by printed name. If two back faces ever shared a name the
+runtime reference could name the wrong row. No such pair exists; finding 2 removes the question.</li>
+<li><code>origin/main</code> is one commit ahead and does not touch these files.</li>
 </ul>
 
 <h2>Questions</h2>
 
-<div data-choice="q1" data-label="1. Runtime-only Effect names">
-<p>1. Leave the five <code>Effect</code> names as typed strings?</p>
-<button data-value="1a">1a. Yes, leave them; the cards crate guards them (recommended)</button>
-<button data-value="1b">1b. Register them from values in the engine crate</button>
+<div data-question="q1" data-label="1. Token copy of an overriding copy">
+<p>1. Should a token copy of Mirrorhall Mimic-as-Stitched-Assistant be a plain token Stitched Assistant with
+no faces behind it? If yes, that is its own Task.</p>
+<textarea></textarea>
 </div>
 
-<div data-question="q2" data-label="2. Anything this review read wrongly">
+<div data-question="q2" data-label="2. Back face by id">
+<p>2. File finding 2 as a Task now, or leave it in the plan's deferred findings until another change moves
+the transforming-token digests?</p>
 <textarea></textarea>
 </div>
