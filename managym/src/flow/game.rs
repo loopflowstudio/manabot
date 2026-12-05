@@ -18,7 +18,7 @@ use crate::{
     decision::ObjectCandidateAddress,
     flow::{
         cast_permission::CastPermissions,
-        combat::CombatState,
+        combat::{CombatState, DeclarationKind},
         decision::SuspendedResolution,
         event::{EventLedger, GameEvent},
         knowledge::LibraryTopAnnouncement,
@@ -830,6 +830,28 @@ impl TrackedState {
 
     pub(crate) fn suspended_decision_mut(&mut self) -> &mut Option<SuspendedResolution> {
         &mut self.state.suspended_decision
+    }
+
+    /// The next creature to answer a declaration (CR 508.1a, 509.1a). Only
+    /// declaration offers read the queue; a creature joins combat through
+    /// `DerefMut` once it attacks or blocks.
+    pub(crate) fn next_declarer(&mut self, role: DeclarationKind) -> Option<PermanentId> {
+        let combat = self.state.combat.as_mut()?;
+        match role {
+            DeclarationKind::Attackers => combat.attackers_to_declare.pop(),
+            DeclarationKind::Blockers => combat.blockers_to_declare.pop(),
+        }
+    }
+
+    /// Record a creature that declined to attack or block. Only declaration
+    /// offers read the declined list, to fold interchangeable creatures.
+    pub(crate) fn decline_declarer(&mut self, role: DeclarationKind, id: PermanentId) {
+        if let Some(combat) = self.state.combat.as_mut() {
+            match role {
+                DeclarationKind::Attackers => combat.declined_attackers.push(id),
+                DeclarationKind::Blockers => combat.declined_blockers.push(id),
+            }
+        }
     }
 
     /// At stable priority with an empty stack only delayed instructions can

@@ -4,7 +4,7 @@
 use crate::{
     agent::action::AgentError,
     flow::{
-        combat::{AttackTarget, CombatState},
+        combat::{AttackTarget, CombatState, DeclarationKind},
         decision::{Decision, EffectFrame, FrameCompletion, SuspendedResolution},
         event::{BlockAssignment, BlockerStatus, GameEvent},
         game::{CombatDamagePass, Game},
@@ -452,17 +452,21 @@ impl Game {
         permanent_id: PermanentId,
         attack: Option<AttackTarget>,
     ) -> Result<(), AgentError> {
-        let obligation = self.attack_obligation(permanent_id);
+        let obligation = {
+            let _scan = self.board_scan();
+            self.attack_obligation(permanent_id)
+        };
         let Some(target) = attack else {
-            if self.permanent_can_attack(permanent_id) && obligation == AttackObligation::MustAttack
-            {
+            if obligation == AttackObligation::MustAttack && {
+                let _scan = self.board_scan();
+                self.permanent_can_attack(permanent_id)
+            } {
                 return Err(AgentError(
                     "creature must attack to obey the attack requirements".to_string(),
                 ));
             }
-            if let Some(combat) = self.state.combat.as_mut() {
-                combat.declined_attackers.push(permanent_id);
-            }
+            self.state
+                .decline_declarer(DeclarationKind::Attackers, permanent_id);
             return Ok(());
         };
 
@@ -518,8 +522,9 @@ impl Game {
                     exposure.combat.blocks.push((blocker, attacker_id));
                 }
             }
-        } else if let Some(combat) = self.state.combat.as_mut() {
-            combat.declined_blockers.push(blocker);
+        } else {
+            self.state
+                .decline_declarer(DeclarationKind::Blockers, blocker);
         }
         Ok(())
     }

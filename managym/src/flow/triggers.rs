@@ -964,7 +964,10 @@ impl Game {
                 if let Some(sources) = use_before {
                     self.check_triggers_for_event(&event, sources);
                 } else {
-                    let sources = self.trigger_ability_sources(&event);
+                    let sources = {
+                        let _scan = self.board_scan();
+                        self.trigger_ability_sources(&event)
+                    };
                     self.check_triggers_for_event(&event, &sources);
                 }
                 self.presentation_triggers(&event, waiting);
@@ -2403,12 +2406,32 @@ impl Game {
             .trigger_index
             .clone();
         if let Some(index) = cached {
-            debug_assert_eq!(*index, self.build_trigger_index(), "stale trigger index");
+            #[cfg(debug_assertions)]
+            if !self.scanning() {
+                assert_eq!(*index, self.build_trigger_index(), "stale trigger index");
+            }
             return index;
         }
         let index = Arc::new(self.build_trigger_index());
         self.derived.borrow_mut().at(revisions).trigger_index = Some(index.clone());
         index
+    }
+
+    /// Debug check that a trigger index cached at the current revisions still
+    /// matches the board; a `BoardScan` runs it once as it begins.
+    #[cfg(debug_assertions)]
+    pub(super) fn validate_trigger_index(&self) {
+        let revisions = self.state.revisions();
+        let cached = {
+            let derived = self.derived.borrow();
+            derived
+                .trigger_index
+                .clone()
+                .filter(|_| derived.revisions == revisions)
+        };
+        if let Some(index) = cached {
+            assert_eq!(*index, self.build_trigger_index(), "stale trigger index");
+        }
     }
 
     fn build_trigger_index(&self) -> TriggerIndex {

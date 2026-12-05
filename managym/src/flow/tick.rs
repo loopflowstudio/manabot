@@ -4,6 +4,7 @@
 use crate::{
     agent::action::{Action, ActionSpace, ActionSpaceKind, AgentError},
     flow::{
+        combat::DeclarationKind,
         combat_actions::AttackObligation,
         decision::{EffectFrame, FrameCompletion},
         event::{BlockAssignment, BlockerStatus, GameEvent},
@@ -481,8 +482,8 @@ impl Game {
                 {
                     return self.suspended_decision_action_space();
                 }
-                let combat = self.state.combat.get_or_insert_default();
-                let Some(attacker) = combat.attackers_to_declare.pop() else {
+                let Some(attacker) = self.state.next_declarer(DeclarationKind::Attackers) else {
+                    let combat = self.state.combat.get_or_insert_default();
                     combat.attack_tax_charged = false;
                     combat.declined_attackers.clear();
                     combat.detached_declarers.clear();
@@ -552,8 +553,8 @@ impl Game {
             }
             StepKind::DeclareBlockers => {
                 let defending = self.non_active_player();
-                let combat = self.state.combat.get_or_insert_default();
-                let Some(blocker) = combat.blockers_to_declare.pop() else {
+                let Some(blocker) = self.state.next_declarer(DeclarationKind::Blockers) else {
+                    let combat = self.state.combat.get_or_insert_default();
                     combat.declined_blockers.clear();
                     combat.detached_declarers.clear();
                     let mut assignments = Vec::new();
@@ -632,6 +633,7 @@ impl Game {
         active: PlayerId,
         attacker: PermanentId,
     ) -> ActionSpace {
+        let _scan = self.board_scan();
         let obligation = self.attack_obligation(attacker);
         let must_attack = obligation == AttackObligation::MustAttack;
         let can_decline = !must_attack && self.leaves_payable_attack_declaration(attacker, None);
@@ -674,6 +676,7 @@ impl Game {
         defending: PlayerId,
         blocker: PermanentId,
     ) -> ActionSpace {
+        let _scan = self.board_scan();
         ActionSpace {
             player: Some(defending),
             kind: ActionSpaceKind::DeclareBlocker,

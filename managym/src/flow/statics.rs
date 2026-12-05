@@ -366,7 +366,7 @@ struct BattlefieldTotals {
 /// final entries additionally price activations and materialize mana outputs.
 #[derive(Clone, Default)]
 pub(crate) struct DerivedCache {
-    revisions: Revisions,
+    pub(super) revisions: Revisions,
     board: Option<Arc<LayerBoard>>,
     totals: Option<Arc<BattlefieldTotals>>,
     /// Copiable payloads survive unrelated board revisions and are shared by forks.
@@ -1119,6 +1119,7 @@ impl Game {
         #[cfg(debug_assertions)]
         {
             self.layer_board();
+            self.validate_trigger_index();
             self.derived.borrow_mut().scans.0 += 1;
             BoardScan { game: self }
         }
@@ -1126,6 +1127,12 @@ impl Game {
         BoardScan {
             game: std::marker::PhantomData,
         }
+    }
+
+    /// Whether a `BoardScan` is live: its reads skip debug revalidation.
+    #[cfg(debug_assertions)]
+    pub(super) fn scanning(&self) -> bool {
+        self.derived.borrow().scans.0 > 0
     }
 
     /// Borrow the cached [`LayerBoard`] without atomic `Arc::clone`/`Arc::drop`
