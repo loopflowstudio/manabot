@@ -1,124 +1,48 @@
-# MTG-240 decisions and assumptions
+# MTG-780 kickoff decisions & assumptions
 
-Headless kickoff choices (reversible, recorded for ship-review):
+- **Headless design choice (selector + derived follow-up starts vs kitchen-sink start state or per-card table):** A deterministic selector that prefers the card's still-wanted abilities, a lean first start with the card in hand, and at most one follow-up start per origin (battlefield, graveyard, hand against an active opponent) derived from the abilities still wanted. Passed over (a) cramming every token/spell/condition into one start (bloats all 1,843 games and cannot satisfy mutually exclusive states like card-in-graveyard vs card-in-hand) and (b) a large per-card constructed-position table (reserved as a narrow Pass-3 fallback).
+- **Keeping `GameStateEdit` and `public_api.json` untouched:** Placing `post_counters: Vec<PermanentCounters>` on internal `conformance::bounded::Start` (executed via a second `game.edit_game_state` batch after `Start.edits` resolves permanent names to IDs) avoids widening the published `GameStateEdit` Python/protocol surface while keeping all invariants and `FailureReceipt` serialization intact.
+- **Follow-up command budget (`max_commands / 2`):** Base keeps the full `max_commands` (128 in CI/nightly) so fuzzing depth is never reduced; follow-up scenarios run only when rated abilities remain unreached and use `max_commands / 2` (64 in nightly, 0 when `--max-commands 1`), keeping `--max-commands 1` smoke tests and `coverage_watchdog_writes_completed_cases_and_the_stopped_card` working unchanged while holding total nightly runtime far below 60 minutes.
+- **Receipts replay their tape (concept review):** every receipt, fuzz included, replays from `action_tape` instead of regenerating choices from `choice_seed`. The selector is code that will keep changing under an unchanged `content_digest`; a serialized `ChoicePolicy` would make old receipts drift without the bug moving. This drops the planned `policy` field, `ChoicePolicy` and `CoverageFocus`; `Start.post_counters` (defaulted, skipped when empty) is the only receipt addition. Assumption taken headless: losing the replay-time check that the uniform choice stream regenerates identically is acceptable, since the sweep's determinism test covers it. Reversible.
+- **Three origins instead of seven named scenarios (concept review):** battlefield needs (counters, combat, day/night, meld) compose into one start, so a card plays at most four games instead of eight.
+- **Standard sets scope:** Uses the same five Standard sets measured in #785 (`vow,fra,hob,tla,fdn`, reprints included via `ContentPack::cards_printed_in`) alongside `--sets all` for direct apples-to-apples before/after comparison.
+- **Replaced leftover MTG-227 scratch files:** `.lf/scratch/plan.md` and `.lf/scratch/questions.md` on `main` contained MTG-227's completed notes; replaced them with MTG-780's kickoff plan and decisions.
+- **Sync onto main:** Keep the root questions scoped to MTG-780, alongside its plan. MTG-740's experiment decisions remain in main at `617131ca72`. The incoming search study does not change the ability sweep or its receipts.
+- **A support spell may also be the card under test.** Remove matching nonbasic fixture copies from both seats, keeping the explicit copy under test. The first CLI regression run counted two resolutions for Lightning Bolt because the opponent also started with one. Keep the existing 1/1 assertion to catch future collisions.
+- **No early support casts.** Put the player's support spells below pass until the card under test is on the battlefield. The neutral tier otherwise spent the extra spells before they could feed the wanted triggers. The insets compete with the main face in Pass 1; the follow-up start owns the remaining alternate face or cast route.
+- **Pass while a wanted key is on the stack.** Chimeric Staff stacked the same activation 100 times in the first full probe without giving it a chance to resolve. Ask the sink which queued programs are still wanted and pass priority before making another activation.
 
-1. **Repair the two residual Layer 6 keyword timestamp defects and add full regression/parity coverage rather than closing MTG-240 as superseded by MTG-244.**
-   - Commit `423dd2fcde` (MTG-244) already deleted `statics.rs::keywords_with` / `recorded_keywords_with` and moved Layer 6 into `managym/src/flow/layers.rs`, so the original `Indefinite LoseKeywords` / `Indefinite AddKeywords` / `EndOfTurn LoseKeywords` ordering bug in `statics.rs` is already gone.
-   - Probing `layers.rs` still found two real Layer 6 keyword timestamp defects: (a) `GrantStatic` re-attachment tie-breaks on `NodeKey` (which starts with the grantor's `PermanentId` slot), flipping CR 613.7a relative order when `grantor_slot < host_slot`; and (b) entry keyword counters fall back to `p.timestamp` instead of `p.id`, jumping forward if an Aura/Equipment re-attaches. Furthermore, no test covers the MTG-240 `LoseKeywords` counterexample across cleanup or verifies cross-observation parity.
-   - Alternative passed over: adding tests only with no `layers.rs` changes. That would leave the CR 613.7a slot-order bug live on real cards (`Colossus Hammer` + `Rune of Flight`).
+- **Sync onto prepare-spell copy fix:** Keep the four root review and planning files scoped to MTG-780. MTG-764's versions remain in main at `53d535a912`, and its engine and consumer changes merge unchanged. Neither side changes the catalog or adds checked-in conformance receipts.
 
-2. **Add a second timestamp (`acquired: PublicId`, named in decision 5) to private `layers.rs` node/seed structs rather than changing `NodeKey` layout.**
-   - `coverage_static_source` (`layers.rs:473`) decodes `NodeKey`'s leading `[source, slot, ..]` elements to attribute printed statics. Keeping `NodeKey` intact and adding a 4-byte `acquired` preserves coverage attribution, zero-allocation inline `NodeKey`, and `GameState` size ceilings.
-   - Alternative passed over: prefixing `NodeKey` with creation timestamp. That would force `NodeKey::Heap` allocations on ordinary seed statics and complicate `coverage_static_source`.
+- **Battlefield follow-ups protect the subject unless the wanted trigger needs interaction.** The Felidar Sovereign witness held exactly 40 life but the opponent bounced it in the first main phase. Keep both seats' spell fixtures, but rank other legal targets higher for the battlefield origin unless a wanted trigger needs targeting, damage, death or departure. The active-opponent hand start still aims spells at the subject. A printed life floor above 20 gets ten points of headroom for combat before the first upkeep. An exact comparison does not get a cushion.
+- **Stage the earliest missing Saga chapter.** Start one lore counter below the earliest wanted chapter and let ordinary main phases add the counters. A fixed two-counter fixture would skip unresolved Chapters I and II.
+- **A wanted back face still starts from the legal front-face route.** Esper Origins must flash back from the graveyard to become a Saga. An Aura like Radiant Grace should start in hand so it can choose its attachment, rather than being quietly placed unattached on the battlefield.
 
-3. **Keep entry keyword counters out of `Permanent::keyword_counter_timestamps` and fall back to `p.id` in `layers.rs:1783`.**
-   - `PermanentData.keyword_counter_timestamps` emits `FactKind::KeywordCounterTimestamp` rows in v11. Keeping entry counters implicit (using `p.id`, which is already the immutable entry timestamp serialized as `PermanentData.id`) avoids changing observation fact counts for existing cards that enter with keyword counters while fixing re-attachment timestamp drift.
-   - Alternative passed over: populating `keyword_counter_timestamps` in `ZoneEntry::permanent`. Reversible if an explicit entry-counter fact row is ever wanted.
+- **Sync onto Earthbend return regressions:** Keep the four conflicted root review and planning files scoped to MTG-780. MTG-228’s versions remain in main at `0ceae02f9d`. Its rules tests and shared QA notes merge unchanged. Neither side changes the catalog or introduces checked-in conformance receipts in this sync.
 
-4. **Exercise Python cross-observation parity with real catalog cards (`Colossus Hammer`, `Rune of Flight`, `Emerald Charm`) rather than adding a Python test-only `apply_continuous` binding.**
-   - Keeps `managym/__init__.pyi` and `tests/public_api.json` untouched on the `0.3.x` patch line while testing static loss, intervening grant, EOT `LoseKeywords(Flying)`, and cleanup end-to-end across `Observation`, v11 `observation_arrays`, `capture_text_decision`, and `experience_projection`.
-   - Alternative passed over: exposing a private binding or fixture helper on `managym._managym`. Unnecessary when real catalog cards construct the exact Layer 6 sequence cleanly.
+- **Spend the follow-up on the wanted event.** Keep the first game's richer
+  play. When a follow-up only needs a turn boundary, take quiet priority and
+  combat choices. When it needs targeting, save a legal opposing spell until
+  the source is in play. Use printed trigger predicates to spend matching
+  lands rather than add a second start or per-card overrides.
 
-## Plan review (concept-review, headless)
+- **Replay checks the next decision only within the original command cap.**
+  Recording never checked beyond that cap. Preserve schema-v3 `failing_step`
+  values, which keep the last recorded action's index for a pre-action
+  failure, so existing receipts still compare without a migration.
 
-5. **The second sort key is named `acquired`, not `relative_timestamp`.** It is when the object got the ability, the fact `GrantKey.timestamp` already carries for granted triggers. Private to `layers.rs`; reversible.
-6. **Copied statics that ignore re-attachment are a named defect with a `Copy Artifact` + `Colossus Hammer` test.** The kickoff plan changed line 1729 to `max(copy, p.timestamp)` without listing or testing it. If the directed test is green on the base commit, the change is dropped.
-7. **The entry keyword-counter fix stays as one token though no catalog card reaches it.** Recording the timestamp at `attach` (so v11 can rank it) waits for a card that needs it.
-8. **A grant older than its host applies before the host's printed statics.** CR 613.7a leaves that tie open; Phase and Forge give no precedent. Reversible by flipping one comparison.
+- For compression, keep the seeded action ranks and the printed slot order.
+  Use the two saved PR scopes to compare the reports before and after the cut.
+  The active graph is `code` and the slice changes only the conformance harness
+  and its documentation, so the card-batch handoff does not apply.
 
-## Sync with main
+- **Sync onto Layer 6 keyword timestamps:** Keep the root review pages, tour
+  and planning notes scoped to MTG-780. The separate MTG-240 versions remain
+  in main at `61d16faed1`, and its engine changes, shared QA notes and
+  screenshot merge unchanged. Neither side changes the catalog or checked-in
+  conformance receipts.
 
-Keep the four conflicting scratch files scoped to MTG-240. The MTG-228 versions remain in main at `0ceae02f9d`. Its Earthbend regressions and shared QA notes merge unchanged.
-
-## Implementation probes
-
-- Battlefield permanent rows are append-only. The card regression starts with a normal cast of Rune of Flight, then permutes the Rune and Hammer rows and the reverse object index without changing their timestamps or attachments. The fixture fails on the base at the flying assertion after re-equip.
-- Copy Artifact and copies with no duration change the object definition directly, so the Copy Artifact probe passed on the base. A fixture spell with an end-of-turn `Effect::BecomeCopy` makes a live layer-1 record and fails the same flying assertion on the base. Keep the copied-static repair for that case and leave the copy record's own timestamp unchanged.
-- Keep both sort keys in a single private `EffectTimestamp`. Applying an effect still passes only its effective timestamp to `NodeContext` and `GrantKey`.
-
-## Python parity
-
-- Keep the single-use Hammer/Rune/Charm scenario beside its test and reuse the
-  command and turn helpers from `tests/fixtures/representation.py`. Editing the
-  shared fixture made the diff verifier select unrelated Rust and Python suites.
-- Wind Drake has printed flying, so the fixture witnesses Hammer removing it
-  and Rune restoring it before Charm resolves. A saved Forest land play on each
-  seat holds a live decision at both checkpoints with native skipping enabled.
-- The experience wire keeps the effect on the affected permanent, not in a new
-  shared field. Check the payload and timestamp there and the shared header,
-  keyword detail and exact target join in v11.
-- The dev CPython 3.13 build and atomic install took 85.60 s. The scoped verifier
-  (`run --base 77c69976d4f110d84d37ceb26ec976c6b0c5da10`) passed all 13 shared
-  transport tests in 1.79 s (2.986 s with warm build and install). The public API
-  check passed in 11.059 s. Ruff and `git diff --check` also passed.
-
-## Granted-static review correction
-
-- Start `e4584c1763c708ec59225d4ef4795a8ace1af719`. Use Goldvein Pick as the
-  temporary copy: it stays Equipment without removing flying, and the +1/+1
-  verifies the copy is active and still attached. Resolve the real Rune and
-  Emerald Charm, and use a fixture spell for the temporary copy record.
-- On the pass base, the exact regression failed at the flying assertion after
-  the copy resolved (42.16 s build, 0.03 s test). Changing `GrantStatic` to read
-  the host's own `Permanent.timestamp` made `cargo test --test rules_tests
-  cr_613_7` pass 7 tests (6.60 s build, 0.08 s tests). `cargo test -p managym-cards
-  --test h_l khm::cr_613_7a_rune` passed both reattachment tests (37.42 s build,
-  0.03 s tests). Rust format and whitespace checks passed.
-- The pass-base verifier preview selects 17 card roots, whole rules and
-  conformance binaries, vector tests, and four Python files. The full `run`
-  would exceed the narrow implement scope, so no pass receipt was written.
-  Leave those checks, the release build, and Engine Budget to CI.
-
-## Compression
-
-- Definition-derived statics on one permanent share the source seed's timestamp.
-  Granted statics, counters, emblems and resolved records keep their timestamps
-  on their dynamic nodes. No ordering or cache key changed.
-- Both temporary-copy tests resolve the same fixture spell, selecting the
-  subject and original by name. Both Rune slot orders still use the real
-  Hammer equip activation.
-- `cargo check -p managym-cards` passed. One debug nextest build with
-  `CARGO_BUILD_JOBS=2` passed 11 tests with the filter
-  `test(cr_613_7) | test(scene_shows_intervening_flying_grant) | test(cr_613_keyword_predicate_dependency)`.
-  The three affected Python projection tests passed on the rebuilt dev
-  extension in 1.51 s.
-
-## Publication review
-
-- `lf sync --manual` found no conflicts. The branch and `origin/main` share
-  base `0ceae02f9dfd257fbf1172bfbbb8853ce7c01e18`. Review edits only narrow
-  the QA claims and clarify the engine guide.
-- `uv run --no-sync python scripts/verify_plan.py run --base origin/main`
-  passed in 250.369 s. It ran 370 rules, 2,562 card, 3 catalog conformance,
-  62 observation, 40 vector, and 289 Python tests on a rebuilt dev extension.
-- The focused frozen replay and Scene filter passed 18 tests. The full
-  `uv run --no-sync python scripts/verify_plan.py rust-suite` run passed
-  3,913 tests with one skipped. The 54 additional Python world binding,
-  pinned pilot, Elemental, Academy choice, and authored-match parity tests
-  passed. The public API snapshot, Ruff, Rust format, and whitespace checks
-  passed.
-- The recorded captures for the 200 paired QA games match byte-for-byte.
-  That is evidence for the sampled decks. Directed Rust fixtures still
-  witness the reversed slots, live copies and implicit entry counter.
-- Release `bench_states --sizes 4,8,16 --layers characteristics attachments
-  diverse-statics mixed venom-team` matched the base on the closing digest and
-  all 54 work rows. The largest measured peak RSS was 44 MiB. The comparison
-  excludes wall time because the host was busy. Engine Budget remains a CI
-  check and the committed baseline is unchanged.
-
-## Ship review (headless)
-
-- PR #797 (`8efcee3491`) passed CI including `Engine Budget` (run `47557522938`,
-  job `145791119476`, artifact `15948474466`): `steps throughput` 29,108.8/s
-  vs 30,005.8/s (−2.99%), `search total` 74.906 s vs 71.964 s (+4.09%),
-  `search worst reply` 1.753 s vs 1.709 s (+2.57%) against reference
-  `142f2748d`, with all four digests identical. Comparing merge base
-  `0ceae02f9d`'s own CI run (`47551997277`, −2.83% steps / +4.16% search total /
-  +2.41% worst reply vs `142f2748d`) shows the offset predates this PR; net
-  delta from `layers.rs` is ~0.0% (within runner noise).
-- Bundled all three deferred timestamp-renewal findings (CR 613.7f/g face
-  changes and transforms, v11 entry keyword counter timestamp preservation on
-  renewal, and `CopyData` `unwrap_or(permanent.id)` alignment) into one
-  follow-up Task `b8dfab` in wave `engine` (pending Linear sync).
-- Updated `.lf/scratch/tour.yaml` (`at: 8efcee349167bae65e08933c4c992440dd2e2aaa`)
-  and compiled `.lf/scratch/ship-review.html`. Decision: advance.
+- **Installed-wheel CI repair:** Wait for History to show the recorded game
+  before loading Watch. Keep the strict request-error check. The Academy
+  sources are unchanged by this sync, so use the failed head's macOS wheel
+  for the local browser proof instead of rebuilding the engine.

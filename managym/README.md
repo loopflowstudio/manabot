@@ -688,10 +688,10 @@ stale ledger rows: 0
 ### Ability coverage fuzzing
 
 `semantic_conformance coverage` sweeps catalog cards in bounded seeded play,
-reports which printed abilities ever resolved (and which never did), and writes
-replayable receipts for every panic, timeout, invariant break or `AgentError` it
-hits. Run it in debug (without `--release`) so engine `debug_assert!`
-invariants stay live:
+reports which printed abilities resolved, and records failure receipts for
+panics, timeouts, invariant breaks and `AgentError`s. The runner checks engine invariants after setup and after every command,
+with native trivial-decision skipping enabled. Run it in debug (without
+`--release`) so engine `debug_assert!` invariants stay live:
 
 ```bash
 cargo run --locked --manifest-path managym/Cargo.toml --bin semantic_conformance -- \
@@ -715,19 +715,40 @@ both. A named set selects every catalog card printed in that set, including
 reprints (matching `world::set_cards` and format admission — for example,
 `--sets fdn` includes `m13.krenko_mob_boss`), while `--sets all` sweeps every
 non-fixture card once. Unknown set codes or card keys fail before any game
-starts. Each selected front-face card runs once in a game seeded from its
-catalog key and the run seed. Both seats keep
-their opening hands. The harness moves a copy of the selected card to its
-owner's hand and puts two basic lands of each color and a ready Hill Giant
-onto that player's battlefield, so cards that equip, sacrifice or tap another
-creature, or attack beside one, have a partner. The opponent starts with a
-Forest, two creatures, Waterbending Scroll and Honor of the Pure on the
-battlefield, giving removal an artifact and an enchantment to target, and
-Giant Growth in hand. Each graveyard
-starts with a creature, an instant and a sorcery. Every moved card comes from
-its owner's deck. Each card and its back face are measured in that card's
-game, so their rows agree across scope selections at the same seed and
-command cap. Meld results can gain coverage in any game.
+starts.
+
+Each selected front-face card starts in its owner's hand. Both players keep
+their opening hands, and every card moved during setup comes from its owner's
+60-card deck. The owner has four of each basic land, two ready Changelings,
+support spells in hand and cards in the graveyard. The opponent has creatures
+of all five colors, an artifact, an enchantment, a nonbasic land and targeted
+instants.
+
+The selector prioritizes legal actions that exercise unresolved printed
+abilities on the card's front, back and meld faces. For example, it taps a
+wanted mana source to pay for a spell and passes priority to let a wanted
+activation resolve. The catalog key and `--seed` determine tie-breaking.
+
+The first game runs for up to `--max-commands` steps. If the cap is at least
+two, unresolved abilities can earn one follow-up game per starting zone. Each
+follow-up has a zone-specific seed, half the original command budget (rounded
+down), and ends early when its wanted abilities have resolved.
+
+- **Battlefield.** The card starts ready. Its abilities determine the counters,
+  life total, sacrifice fodder, blockers and meld partner to stage. For example,
+  a Saga starts one lore counter below its earliest missing chapter.
+- **Graveyard.** The card can activate abilities or take a legal cast route
+  such as Disturb or Flashback, including routes to a transformed back face.
+- **Hand.** Extra opposing mana and cheap spells create opportunities for
+  counterspells and Ward. The selector can also play a competing inset spell
+  or satisfy a prerequisite such as raid before casting the tested card.
+
+Counts accumulate across a card's games, and each card and its back face are
+measured only in that card's games, so their rows agree across `--sets all`,
+`--sets <csv>` and `--cards <csv>` at the same seed and command cap. Meld
+results can gain coverage in any game. In the summary and report, `cases`
+counts completed front-face cards and `commands` totals steps across first games
+and follow-ups.
 
 The JSON report at `--report` is deterministic apart from `elapsed_ms`. It
 lists every non-fixture `Card`, `BackFace` and `MeldResult` row in scope, with
@@ -759,10 +780,12 @@ An in-scope count without a rated printed row fails the run and names the key.
 
 Every distinct failure writes one `FailureReceipt` JSON under `--failure-dir`
 (deduplicated by error string, keeping the shortest action tape). Coverage
-receipt filenames include the card key. Each receipt records the decks and
-`GameStateEdit`s in `start`, along with the seeds, action tape up to the failing
-step, last checkpoint and error string. An empty `start.edits` identifies an
-ordinary turn-one start.
+receipt filenames include the card key. Each schema-v3 receipt records the
+decks, `GameStateEdit`s and optional `post_counters` (counters placed on
+permanents created by `edits`) in `start`, along with the seeds, action tape up
+to the failing step, last checkpoint and error string. Empty `start.edits` and
+`start.post_counters` identify an ordinary turn-one start (`post_counters` is
+omitted when empty, and rejected on paired `fuzz` receipts).
 
 The watchdog bounds each step and the initial setup by `--case-timeout-ms`
 (default `30000`). On Unix it measures process CPU time. Other platforms use
@@ -782,8 +805,13 @@ cargo run --locked --manifest-path managym/Cargo.toml --bin semantic_conformance
   replay target/semantic-conformance/coverage-failures/<receipt>.json
 ```
 
-Timeout replay follows the recorded actions up to the end of the tape.
-It reports `reproduced` with the timed-out step and its measured time, or
+Replay follows the recorded `action_tape` for every `FailureReceipt` (so
+coverage receipts keep reproducing even when selector heuristics change under
+the same `content_digest`). If the engine no longer offers a recorded action,
+replay reports a drifted reproduction. If the tape ends before the command cap,
+replay also checks whether the next decision is stuck with a missing or empty
+action space. It does not take another action. Timeout receipts report
+`reproduced` with the timed-out step and its measured time, or
 `no longer times out` with the slowest recorded step. Other failure receipts
 compare the original step, action tape, last matching checkpoint and error.
 

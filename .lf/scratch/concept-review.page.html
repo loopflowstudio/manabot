@@ -1,87 +1,119 @@
-<h1>MTG-240 concept review: the built change</h1>
+<h1>MTG-780 concept review: what a coverage case is, and what a receipt remembers</h1>
 
-<p>Area: how one permanent's printed, copied and granted static abilities and its keyword counters are ordered in layer 6, in <code>managym/src/flow/layers.rs</code>, for one engine whose every observation path reads the same <code>Characteristics</code>. Reviewed at <code data-no-check>dd28471853</code> against base <code data-no-check>0ceae02f9d</code>.</p>
+<p><strong>Area:</strong> managym's bounded conformance runner (<code>conformance/bounded.rs</code>,
+<code>conformance/coverage.rs</code>, the <code>flow/ability_coverage.rs</code> sink) as the nightly
+<code>semantic_conformance coverage --sets all</code> job, the PR <code>fuzz</code> gate, and a developer replaying one
+of their receipts on a laptop use it. <strong>Stage:</strong> built review of the branch at
+<code>9fe1b484e9</code>, after four passes (91.6% overall, 91.7% Standard, zero failures).</p>
 
-<p><strong>Result: the new type matches the rule, and one of its five call sites feeds it the wrong object timestamp. Iterate once to fix that site, pin it with a test, and correct one table cell in <code>docs/engine.md</code>.</strong> No public API, wire format, policy input or catalog token moves.</p>
+<p><strong>Verdict: iterate once.</strong> The built code follows the reviewed model: one wanted set, three origins,
+one offer-to-ability mapping, a closure for the choice and tape replay for every receipt. One part of the tape rule is
+unfinished. A receipt whose failure is found <em>before</em> the next action is chosen no longer replays, for
+<code>fuzz</code> as well as coverage. That was measured, not inferred (below). Everything else is deferred or a note.
+<code>plan.md</code> had no <code>## Review targets</code> before this pass; it has one now.</p>
 
 <h2>Domain vs code concepts</h2>
 
 <table>
-<tr><th>Rules concept</th><th>Code concept</th><th>State</th></tr>
-<tr><td><strong>Timestamp of a static ability's effect</strong> (CR 613.7a, first sentence): the later of the object's timestamp and the timestamp of the effect that created the ability.</td><td><code>EffectTimestamp::new(object, acquired).effective</code></td><td><strong>Matches</strong> for printed statics, copied statics, records, counters and emblems. <strong>Mismatch for granted statics</strong>: the <code>object</code> argument is the host seed's <em>effective</em> timestamp, which already folds in a live copy effect that did not create the granted ability.</td></tr>
-<tr><td><strong>Relative order kept across a renewal</strong> (CR 613.7a, second sentence)</td><td><code>EffectTimestamp.acquired</code>, second in the derived <code>Ord</code>, ahead of <code>NodeKey</code></td><td><strong>Matches.</strong> Storage slot no longer decides order between a host's printed statics and its grants.</td></tr>
-<tr><td><strong>Timestamp of a counter</strong> (CR 613.7c)</td><td><code>Permanent.keyword_counter_timestamps</code>, else <code>Permanent.id</code></td><td><strong>Matches</strong> in the engine. v11 cannot rank an entry counter on a renewed attachment; no catalog card reaches it (deferred).</td></tr>
-<tr><td><strong>When an object acquired an ability</strong> (CR 607.5)</td><td><code>GrantKey.timestamp</code> on triggers, <code>EffectTimestamp.acquired</code> on statics</td><td><strong>Matches.</strong> Same fact, same word, both private to <code>layers.rs</code>.</td></tr>
+<thead><tr><th>Domain concept</th><th>Built code</th><th>Verdict</th></tr></thead>
+<tbody>
+<tr><td>A case: one start, one seed, a bounded number of commands</td><td><code>Case</code> is unchanged; <code>run_case</code> takes <code>choose</code> returning <code>Option&lt;usize&gt;</code>, where <code>None</code> ends the game</td><td>Matches. The stop rule lives in the closure, not in <code>Case</code>.</td></tr>
+<tr><td>A failure receipt: enough to reproduce the failing check</td><td>Replay walks <code>action_tape</code> and stops at its end</td><td><strong>Mismatch.</strong> Three checks run before an action is recorded; a failure there sits one decision past the tape. Finding 1.</td></tr>
+<tr><td>What the sweep still wants from a card</td><td><code>wanted: BTreeSet&lt;AbilityKey&gt;</code> in <code>coverage_with</code>, shrunk from each game's counts; the selector narrows it by the live game's counts</td><td>Matches. One owner, front, back and meld faces together.</td></tr>
+<tr><td>Which ability an offered action exercises</td><td><code>Game::coverage_offer_matches</code> beside the sink, sharing <code>spell_key</code>, <code>coverage_activation</code> and <code>coverage_fixed_mana</code> with the counting code</td><td>Matches. The sink and the selector call the same three functions, so they cannot name different keys for casts, activations or fixed mana.</td></tr>
+<tr><td>Where the card under test starts</td><td><code>followup_origin</code> maps each wanted key to exactly one of hand, battlefield, graveyard; at most one follow-up per origin</td><td>Matches. No scenario enum was added.</td></tr>
+<tr><td>What a wanted ability needs from the board and from play</td><td>Read off the printed trigger in three places: <code>followup_origin</code> (zone), <code>start_for</code> (fixtures, counters, life), <code>choose</code> (about twenty per-decision booleans)</td><td>Holds for now. They share the predicates (<code>fodder_event</code>, <code>targeted_by</code>, <code>discard_this</code>, <code>defending_event</code>). Deferred note 2.</td></tr>
+<tr><td>Counters on a permanent the start placed</td><td><code>Start.post_counters</code>, applied by name as a second edit batch; rejected on reference receipts</td><td>Matches. <code>GameStateEdit</code> and the published API are untouched.</td></tr>
+<tr><td>Coverage counts belong to the card whose game produced them</td><td><code>card_of_face(ability.0) == id</code> filter kept; follow-ups depend only on that card's counts</td><td>Matches. Scoped runs equal full-sweep rows in all four passes.</td></tr>
+</tbody>
 </table>
 
-<h2>Review targets from the plan review</h2>
+<h2>Biggest mismatch: a receipt is its tape <em>plus the check at the next decision</em></h2>
 
-<table>
-<tr><th>Target</th><th>State</th><th>Evidence</th></tr>
-<tr><td>Second sort key named <code>acquired</code></td><td>Met</td><td><code>EffectTimestamp { effective, acquired }</code></td></tr>
-<tr><td>Copied-static renewal is a named defect with a test that fails on the base</td><td>Met, with a changed witness</td><td>Copy Artifact rewrites the definition and passed on the base; <code>cr_613_7e_a_live_copy_renews_the_copied_hammers_statics_on_attach</code> uses an end-of-turn <code>Effect::BecomeCopy</code> record instead.</td></tr>
-<tr><td>Entry keyword counter stays one token</td><td>Met</td><td><code>.unwrap_or(p.id)</code> plus <code>cr_613_7c_entry_keyword_counter_keeps_its_timestamp_on_attach</code></td></tr>
-<tr><td>Each defect's test seen red first</td><td>Met as recorded</td><td><code>plan.md</code> pass 1 and <code>questions.md</code> "Implementation probes". Not re-run on the base in this review.</td></tr>
-<tr><td>Older-grantor tie stated and asserted</td><td>Met</td><td><code>cr_613_7a_hammer_renewal_preserves_older_and_newer_granted_statics</code>; <code>docs/engine.md</code> table</td></tr>
-<tr><td>Same keywords on every projection</td><td>Met</td><td><code>tests/verify/test_shared_effect_transport.py</code>, Hammer / Rune / Charm with trivial skipping on</td></tr>
-</table>
+<p>The loop checks the decision surface before it records an action:</p>
 
-<h2>Biggest mismatch and recommendation</h2>
+<lf-file path="managym/src/conformance/bounded.rs" lines="338-363"></lf-file>
 
-<p><code>EffectTimestamp::new</code> takes "the object's timestamp" and "when it acquired the ability". Four call sites pass exactly that. The grant site passes the host seed's <code>effective</code>, which for a host under a live copy effect is <code>max(Permanent.timestamp, copy timestamp)</code>. The copy effect created the copied abilities; it did not create the granted one, and it did not give the object a new timestamp.</p>
+<p>A game that ends a step with no published decision passes <code>invariants::check</code> (it does not look at the
+action space) and fails at the top of the next iteration with <code>game has no active action space</code>. The
+receipt then holds N actions and a failure found at decision N. Before this branch, a non-timeout replay regenerated
+choices over <code>0..max_commands</code> and reached that check again. Now replay runs <code>0..tape.len()</code>,
+never looks at decision N, and reports the bug gone.</p>
 
-<lf-diff path="managym/src/flow/layers.rs" lines="3788-3800"></lf-diff>
+<p>Probe (temporary test in <code>bounded.rs</code>, removed again; the tree is clean): clear the published action
+space after the first step, record, then replay the receipt with the same fault.</p>
+
+<pre>PROBE recorded: step=0 tape=1 error=game has no active action space
+PROBE replay: Err("probe.json no longer reproduces: game has no active action space")</pre>
+
+<p>A stuck game is exactly the kind of engine bug a fuzzer exists to find, and it is the one this replay now loses.
+The same gap covers <code>game reached a nonterminal empty action space</code>, a <code>selected_action</code> error,
+and a panic inside the coverage selector itself.</p>
 
 <lf-component name="before-after">
 <slot name="before">
-<p><strong>Now</strong></p>
-<pre>EffectTimestamp::new(
-    self.seeds[id.0].as_ref().unwrap().timestamp.effective,
-    ctx.timestamp,
-)</pre>
-<p>A granted static's timestamp jumps forward when its host becomes a copy. The base had this half right: <code>ctx.timestamp.max(permanent.timestamp)</code>.</p>
+<p><strong>Built</strong></p>
+<pre>for step in 0..tape.map_or(case.max_commands, &lt;[Value]&gt;::len) {
+    // game over? action space present and nonempty?
+    // then: tape[step] or choose(...)
+}
+// replay ends here: decision tape.len() is never inspected</pre>
+<p>Receipts for pre-action failures answer "no longer reproduces" while the bug is still there.</p>
 </slot>
 <slot name="after">
-<p><strong>Proposed, not built</strong></p>
-<pre>EffectTimestamp::new(
-    self.input.permanent(id).timestamp,
-    ctx.timestamp,
-)</pre>
-<p>Every call site passes the object's own timestamp. The <code>unwrap()</code> on the seed goes away with it.</p>
+<p><strong>Proposed (not built)</strong></p>
+<pre>// replaying a tape of N actions:
+//   steps 0..N   take tape[step]
+//   decision N   run the same pre-action checks once, take no action
+// "game ended before recorded action" still guards steps 0..N only</pre>
+<p>Every failure the recorder can write is one the replayer can reach. Receipt schema v3 and existing receipts are
+unchanged; a receipt whose failure was in step N-1 still fails there and never reaches decision N.</p>
 </slot>
 </lf-component>
-
-<p><strong>Witness.</strong> Hammer equips a creature, Rune of Flight enchants the Hammer (T2), an end-of-turn <code>LoseKeywords(Flying)</code> resolves on the creature (T3), then an end-of-turn <code>BecomeCopy</code> makes the Hammer a copy of an Equipment with no flying removal (T4). The Rune's grant belongs at T2, so the creature has no flying until cleanup. The code puts the grant at T4, after the removal, and the creature flies. A copy of another Hammer does not show it: the copied removal lands at T4 too and hides the difference.</p>
-
-<p><strong>Reach.</strong> Hall of Echoes is the one catalog card that makes a live copy record, and it is a land that becomes a creature, so any lord-style <code>GrantStatic</code> reaches it. Seeing a wrong keyword also needs a third order-sensitive effect between the grant and the copy, which is narrow. The reason to fix it now is that this diff introduced it, the fix is one argument, and the published table states the wrong rule.</p>
-
-<p><strong>Probe.</strong> I swapped the argument locally, ran <code>cargo test --test rules_tests cr_613</code> (53 passed), and reverted. Nothing in the suite pins either choice, so the fix needs the witness above as its test.</p>
-
-<lf-file path="docs/engine.md" lines="1917-1917"></lf-file>
-
-<h2>Shared mechanism: <code>EffectTimestamp</code></h2>
-
-<p>One private type holds both halves of CR 613.7a, and the derived ordering is the rule. Applying an effect still hands only <code>effective</code> to <code>NodeContext</code> and <code>GrantKey</code>, so nothing downstream learned a second timestamp. <code>NodeKey</code> is unchanged, which keeps <code>coverage_static_source</code> and the inline key allocation as they were.</p>
-
-<p>Reference engines, carried from the plan review: Phase clamps the same way and breaks ties by <code>(timestamp, controller, source_id)</code>, the storage dependence this Task removes. Forge reads the host card's layer timestamp for every static on it, so it has no second key either. XMage was not checked. Neither engine has precedent for the older-grantor tie; the choice here is recorded in <code>questions.md</code> item 8 and flips with one comparison.</p>
 
 <h2>Findings</h2>
 
-<lf-component name="decision" id="f1" title="1. Granted statics take a copy effect's timestamp from their host" recommendation="Fix here">
-<p><em>This work.</em> One argument at the <code>GrantStatic</code> site, one directed Rust test using the witness above, and the "Granted static ability" row in <code>docs/engine.md</code> changed from "the host permanent's effective timestamp" to the host permanent's timestamp. Recorded under <code>## Review targets</code> in <code>plan.md</code>.</p>
+<lf-component name="decision" id="f1" title="1. Replay must reach the checks that run before the next action" recommendation="Fix here">
+<p><em>This work.</em> The branch's own rule ("every receipt replays from its tape") is unapplied on a failure class
+callers still reach, and it regresses <code>fuzz</code> receipts, which reproduced these before. Small: one extra
+pass over the pre-action checks when a tape runs out, plus a directed test built like the probe above. Recorded as
+the single review target in <code>plan.md</code>. Nothing irreversible: no schema, wire or published API change.</p>
 </lf-component>
 
-<lf-component name="decision" id="f2" title="2. v11 cannot rank an entry keyword counter after its attachment renews" recommendation="Defer">
-<p><em>Separate outcome, small; note.</em> The engine reads <code>Permanent.id</code>; v11 sees only the renewed timestamp and explicit entries. No catalog card enters as an attachment with a keyword counter. The first one should record the counter's timestamp when <code>Game::attach</code> renews the permanent's.</p>
+<lf-component name="decision" id="f2" title="2. A selector panic gets a receipt that cannot replay" recommendation="Drop">
+<p><em>Note, deferred to ship-review.</em> <code>choose</code> runs inside the same <code>catch_unwind</code> as the
+engine, so a selector bug (an index into <code>activated_abilities</code> that no longer exists, say) is filed
+against the card as an engine failure, and replay never calls the selector. No such failure has occurred in four full
+sweeps. If finding 1 is fixed by re-running pre-action checks, this case will report "no longer reproduces", which is
+at least true of the engine. Cost to do better: label selector panics distinctly, about ten lines.</p>
 </lf-component>
 
-<lf-component name="decision" id="f3" title="3. Face-up, face-down and transform renewals are not modelled" recommendation="Defer">
-<p><em>Separate outcome, small.</em> <code>Game::attach</code> is the only writer of <code>Permanent.timestamp</code>; CR 613.7f/g name three more. The diff neither adds to nor edits that mechanism, and <code>docs/engine.md</code> states the limit.</p>
+<lf-component name="decision" id="f3" title="3. Three readers of 'what a wanted ability needs'" recommendation="Drop">
+<p><em>Note, deferred to ship-review.</em> <code>followup_origin</code>, <code>start_for</code> and
+<code>choose</code> each walk the printed trigger with their own closures, and <code>choose</code> recomputes about
+twenty booleans per decision (79.9 s for 245,005 commands, so cost is not the issue). They already share the event
+predicates, and the one visible divergence is coherent: a <code>BecomesTargeted { by: Any }</code> trigger starts in
+hand and is aimed at by both seats. A single derived "needs" value would be tidier, but the selector's inputs also
+change as keys resolve mid-game, so it would not remove the per-decision reads. Not a split worth a pass.</p>
 </lf-component>
 
-<lf-component name="decision" id="f4" title="4. The observation's copy timestamp falls back to the renewable timestamp" recommendation="Defer">
-<p><em>Note.</em> <code>CopyData</code> in <code>managym/src/agent/observation.rs</code> reports <code>copy_timestamp.unwrap_or(permanent.timestamp)</code> where layers now reads <code>unwrap_or(p.id)</code> for the same "when did it get these abilities" fact. The diff does not touch it and changing it moves an observed value, so it waits for a Task that owns that field.</p>
+<lf-component name="decision" id="f4" title="4. The offer-to-key agreement test covers mana only" recommendation="Drop">
+<p><em>Note, deferred to ship-review.</em> The plan asked for a test that taking the preferred offer raises
+<code>stacked</code> for the same key. It exists for <code>TapForMana</code> (Sol Ring). Casts and activations are
+covered indirectly: eleven origin witnesses assert <code>resolved &gt; 0</code> for the wanted key, and both paths
+call the same functions as the sink. The one place the selector derives its own input is the cast face
+(<code>spell_printing</code> against the sink's <code>source_definition_id</code>).</p>
 </lf-component>
+
+<h2>Notes (no action)</h2>
+<ul>
+<li>"A follow-up can only add resolved rows" holds within one sweep. Across selector changes it does not: Pass 3
+lost nine Pass 2 resolutions while gaining 98. The report says so; the nightly trend should be read with that in
+mind.</li>
+<li>Kaito's ultimate and Koth's Plains trigger stack without resolving at 128 commands and resolve at 192. That is
+budget, not a concept.</li>
+<li>The report still does not say which start resolved a row. Nothing in the residual audit needed it.</li>
+</ul>
 
 <h2>Open questions</h2>
-<p>None that block. Nothing is irreversible: the change is private to <code>layers.rs</code> plus tests and docs. Unrestricted Rust suites, the release build and Engine Budget remain for CI.</p>
+<p>None for a person. No published API, wire format or frozen evidence is touched.</p>
