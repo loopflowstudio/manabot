@@ -1730,10 +1730,7 @@ mod tests {
                 matches!(decision, Decision::OrderReplacement { .. })
             });
             let obs = Observation::for_player(&game, player);
-            assert_eq!(
-                obs.action_space.focus,
-                ability.into_iter().collect::<Vec<_>>()
-            );
+            assert_eq!(obs.action_space.focus, ability.as_slice());
             let config = ObservationEncoderConfig::default();
             let coordinates = super::object_coordinates(&obs, config.layout.limits).unwrap();
             if !mana {

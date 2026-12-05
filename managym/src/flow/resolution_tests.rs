@@ -7681,16 +7681,8 @@ fn departed_spell_keeps_announced_x_but_its_other_appearances_do_not() {
 
     let player = PlayerId(0);
     let (mut game, _, _) = fixture(player);
-    game.scenario_force_card_in_hand(player, "Lightning Bolt")
-        .unwrap();
-    let hand = game
-        .state
-        .zones
-        .zone_objects(ZoneType::Hand, player)
-        .iter()
-        .copied()
-        .find(|&object| game.state[object].name == "Lightning Bolt")
-        .unwrap();
+    let bolt = fixture_card(&game, player, "Lightning Bolt");
+    let hand = game.move_object(bolt, ZoneType::Hand);
     game.state[hand].mana_cost = Some(ManaCost::parse("{X}{R}"));
     let spell = game.push_spell_to_stack(
         hand,

@@ -55,3 +55,11 @@ Plan review (concept-review, before code):
     - Nine engine-lib focus, heuristic parity and LKI witnesses passed in the first 41.57 s command. The Scene fixture then passed in 42.79 s including rebuild, after selecting the target binding from the stack node and asserting the layout's blank optional card frame when enabled.
     - Seven focused checks in `rules_tests`, `match_state_hash_tests` and `semantic_conformance_tests` passed in 44.30 s including build. Both existing frozen receipts (`frozen_sacrifice_162` and `frozen_ur_vs_gw_5eed`) still match. Rust formatting and `git diff --check` passed.
     - `uv run --no-sync python scripts/verify_plan.py run --base ce8b4719ad3514da7b07656af06744357be91570` stopped at setup in 0.24 s because Maturin and pytest are absent. There is no verifier receipt. The local public API command cannot import the synced Python code against the checkout's stale extension, which lacks `combat_damage_source`. The API stub, snapshot and protocol files are unchanged. Defer the native Python rebuild and checks, broad verifier and release Engine Budget comparison to CI. No benchmark baseline was changed.
+
+12. **Compress.** Keep the existing raw focus IDs. Once a choice is published,
+    use its chooser for all focus reads, including the public choice captured
+    in the other seat's decision memory. Each projection can then reuse one
+    `VisibleObjects` view across the offers it inspects.
+    The final debug nextest run passed all 21 selected tests, including the
+    player-control, exposure, nested-cast, Food, Rioter and departed mana-value
+    cases and both frozen replay digests. Build 50.11 s, tests 0.562 s.

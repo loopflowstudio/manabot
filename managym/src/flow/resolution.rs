@@ -5177,21 +5177,22 @@ impl Game {
         // faces, so its cost is the copied mana cost. Reading it in place
         // avoids materializing the copiable object on this hot path.
         let Ok(appearance) = self.state.object(object) else {
-            // A removed token can still be the latest generation of its slot.
+            // Quiet removal can leave a departed token as its slot's latest generation.
+            if let Some(lki) = self.object_lki(object) {
+                return lki.battlefield.mana_value;
+            }
+            if let Some(spell) = self.state.spell_lki.get(&object) {
+                return spell.mana_value;
+            }
+            if self.state.zones.is_latest(object) {
+                return self.state.entry_object(object).mana_value_with_x(0);
+            }
             return self
-                .object_lki(object)
-                .map(|lki| lki.battlefield.mana_value)
-                .or_else(|| self.state.spell_lki.get(&object).map(|lki| lki.mana_value))
-                .unwrap_or_else(|| {
-                    if self.state.zones.is_latest(object) {
-                        return self.state.entry_object(object).mana_value_with_x(0);
-                    }
-                    self.state
-                        .objects
-                        .retained_base(object)
-                        .and_then(|(_, printed)| printed.mana_cost.as_ref())
-                        .map_or(0, |cost| cost.mana_value)
-                });
+                .state
+                .objects
+                .retained_base(object)
+                .and_then(|(_, printed)| printed.mana_cost.as_ref())
+                .map_or(0, |cost| cost.mana_value);
         };
         let cost = match self.state.effects.copy_on(object) {
             Some((values, _)) => values.definition.printed.mana_cost.as_ref(),

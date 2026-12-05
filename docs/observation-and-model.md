@@ -736,42 +736,23 @@ entry and completion contribute to the exact state digest.
 Stack references address a specific occurrence, even when two abilities
 share a source or a nested spell sits above the resolving ability. Scene
 links the prompt to the resolving ability's stack entry, which links to its
-source. A pending target change
-records the subject, selected targets in order, and the next inherited target
-in its execution references. A departed appearance has no live row join: for
-example, when two Boiling Rock Rioter activations target the same graveyard
-card and the top activation exiles it, `Observation.stack_objects` omits the
-departed target. The v11 relation keeps the clause with `reference = 0`, and
-Scene binds it to an anonymous node. Neither names the exiled appearance as
-the target of the remaining activation, which fizzles under CR 608.2b.
+source. A pending target change records the subject, selected targets in order,
+and the next inherited target in its execution references. When an announced
+graveyard target leaves that zone, `Observation.stack_objects` omits the target.
+The v11 relation keeps the clause with `reference = 0`, and Scene binds the
+clause to an anonymous node.
 
-Action focus (`action_space.focus`, `action.focus` and encoded `action_focus`)
-never emits an unmatched or hidden `PublicId`. For example, sacrificing a token
-removes it from the battlefield before its resolving ability prompts for a
-choice, while the resolving ability itself stays on the stack (CR 113.7a).
-Because the token is no longer visible, `action_space.focus`—and any
-source-backed `action.focus`, such as a resolving modal choice—names the
-resolving ability's live stack row so `action_focus` resolves to its `stack`
-coordinate rather than `-1`. When a sacrificed Food token's life gain triggers
-two competing replacement effects, `action_space.focus` falls back to the Food
-ability's stack row while each replacement-order option keeps its own visible
-replacement source. Each decision follows the chooser's visibility, including
-under player-control effects:
+For a decision about its source, `action_space.focus` and source-backed
+`action.focus` name the source while the chooser can see it. A live resolution
+payment uses the permanent's `object_id`, and a face-down permanent uses its
+alias. If the source leaves view, focus names the innermost resolving ability
+or is empty when there is none. For example, when a sacrificed Food token's ability
+pauses for a choice, `action_focus` indexes the ability's stack row (CR 113.7a).
 
-- **Visible source:** focus keeps the source's visible id (`object_id` for a
-  live resolution payment, or the permanent alias for a manifested or face-down
-  permanent).
-- **Departed or hidden source:** when the source has left view (a sacrificed
-  token, departed manifest, or card moved to a hidden zone), focus falls back
-  to the innermost resolving ability's stack row if one is on the stack, or is
-  empty (`[]`) off-stack (such as a sacrificed mana ability's cost or suffix
-  frame).
-- **Per-candidate and entry choices:** each replacement-order option focuses
-  only its own replacement source when visible (otherwise empty) while the
-  decision's space focus takes the resolving-ability fallback; entry choices
-  (entering as a copy, choosing an entry value or card name, ordering entry
-  choices, or entering attacking) focus the entering object only while visible
-  and are empty for an unplaced token entrant.
+Each replacement-order option focuses its own visible replacement source.
+Entry choices focus the visible entrant. Both yield empty focus when their
+respective object is hidden or absent. Player control uses the chooser's view
+for all of these references.
 
 Turn-level state is always present in `player_turn_state` and
 `card_turn_state` (including life lost this turn, spells cast this turn,

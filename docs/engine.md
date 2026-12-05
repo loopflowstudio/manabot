@@ -2361,21 +2361,13 @@ read the ability, and its source reference still names the departed Clone.
 Copy exceptions become part of the new token’s copiable characteristics. A Rite
 of Replication copy of an Electroduplicate Koma’s Coil inherits haste and its own
 end-step sacrifice trigger. A temporary death ability granted to the first Coil
-triggers only when that Coil dies. Likewise, a Gray Ogre copy with an added
-`Lesson` subtype leaves a distinct `ObjectLki` record and canonical state hash
-from an unmodified Gray Ogre copy after both die; returning the physical card
-as a different copy leaves the departed appearance's `source_face`, predicate
-matches and `Game::object_mana_value` untouched.
+triggers only when that Coil dies. Adding the `Lesson` subtype to a Gray Ogre
+copy changes its departure record and therefore the canonical state hash.
 
-Pending abilities stay observable after their source or target leaves its zone.
-When a sacrificed Food token's resolving ability pauses for a choice, the
-chooser's focus falls back to the resolving ability's live stack row (CR 113.7a)
-so every emitted focus id maps to a visible row
-([resolving stack focus](observation-and-model.md#input-v11-one-row-per-game-thing)).
-If two Boiling Rock Rioter activations target the same graveyard card and the
-top activation exiles it, `Observation` omits the target from the remaining
-stack entry. v11 and Scene keep the announced clause without linking it to the
-exiled appearance. The remaining activation fails to resolve under CR 608.2b.
+When two Boiling Rock Rioter activations target the same graveyard card,
+the first to resolve exiles it. The remaining activation still targets the
+graveyard appearance and fails to resolve under CR 608.2b.
+[Stack target and focus rows](observation-and-model.md#input-v11-one-row-per-game-thing)
 
 A stale id is an ordinary outcome, not a bug: a spell whose target left fizzles
 on it, and a delayed trigger watching one creature retires on it. Code picks
@@ -2386,21 +2378,16 @@ the id for what its rules text means:
 - **"That card", an owner, a decklist entry, "return it to its owner's hand"
   after it has already moved** is a `CardId`; `object_of` finds where it is.
 - **What something was when it left** (power when it died, its controller,
-  its counters) is `Game::object_lki(old_id)`, the `ObjectLki` entry captured
-  in `ObjectLkiLog` before the departing batch commits. Its `battlefield`
-  (`BattlefieldFacts`) records the permanent's last effective `name`, `types`,
-  `subtypes`, `supertypes`, `colors`, `mana_value` (the front face's mana value
-  for a transformed double-faced permanent under CR 712.8e, both cards'
-  combined mana value for a melded permanent under CR 712.8g, and `0` while
-  face down under CR 708.2), `token`, `face_down`, `manifested`, and
-  combat/tap/entry-turn state. The `definition_id` records the face it last
-  showed, and `copiable` retains values, including copy exceptions, when the
-  catalog cannot reconstruct them. Both are captured before the first move,
-  even if that move ends a copy effect on another member of the batch.
-  `Game::object_mana_value(id)` reads the current values for a live or entering
-  object. After departure it reads battlefield or spell LKI (including
-  announced X for a spell), or the retained printing's mana cost if neither
-  record exists.
+  its counters) is `Game::object_lki(old_id)`. Before a simultaneous batch
+  moves its first member, the engine records each departing permanent's
+  effective battlefield facts, last shown definition and any copiable values
+  the catalog cannot reconstruct. This preserves copy exceptions even if
+  another member's departure ends the copy effect.
+  `Game::object_mana_value(id)` reads the live or entering object. After
+  departure it reads the battlefield value (front face for a transformed
+  permanent under CR 712.8e, both cards for meld under CR 712.8g, zero face
+  down under CR 708.2), the spell value including announced X, or the retained
+  printing's mana cost.
 
 An `ObjectId` is opaque. It cannot be built from a number, and tests take ids
 from the game (a permanent's `object`, a zone list, a move's return value)

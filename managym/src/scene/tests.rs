@@ -69,31 +69,34 @@ fn scene_boiling_rock_rioter_departed_graveyard_target_has_no_live_binding() {
     let definition = game.state[ogre].definition_id.0;
     game.refresh_priority_actions(owner);
 
-    let step = |game: &mut Game, matches: &dyn Fn(&Action) -> bool| {
+    let target = Target::GraveyardCard(ogre);
+    for action in [
+        Action::ActivateAbility {
+            player: owner,
+            permanent: rioter,
+            ability_index: 0,
+        },
+        Action::ChooseTarget {
+            player: owner,
+            target,
+        },
+        Action::SelectCard {
+            player: owner,
+            object: game.permanent_object(rioter).unwrap(),
+        },
+    ] {
         let space = game.action_space().unwrap();
-        let index = space.actions.iter().position(matches).unwrap();
+        let index = space
+            .actions
+            .iter()
+            .position(|offer| *offer == action)
+            .unwrap_or_else(|| panic!("expected {action:?} in {space:?}"));
         game.step(index).unwrap();
-    };
-    step(
-        &mut game,
-        &|action| matches!(action, Action::ActivateAbility { permanent, ability_index: 0, .. } if *permanent == rioter),
-    );
-    step(
-        &mut game,
-        &|action| matches!(action, Action::ChooseTarget { target: Target::GraveyardCard(object), .. } if *object == ogre),
-    );
-    let payer = game.permanent_object(rioter).unwrap();
-    step(
-        &mut game,
-        &|action| matches!(action, Action::SelectCard { object, .. } if *object == payer),
-    );
+    }
     let [ability] = game.state.stack_objects.as_slice() else {
-        panic!(
-            "the Rioter activation must be pending: {:?}",
-            game.action_space()
-        );
+        panic!("expected one pending Rioter activation");
     };
-    assert_eq!(ability.targets(), [Target::GraveyardCard(ogre)]);
+    assert_eq!(ability.targets(), [target]);
 
     for zone in [ZoneType::Graveyard, ZoneType::Exile] {
         if zone == ZoneType::Exile {

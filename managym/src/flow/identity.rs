@@ -119,30 +119,6 @@ impl Game {
             .0
     }
 
-    /// Keep the source's focus ID only if the chooser has a row for it.
-    pub(crate) fn visible_focus_id(&self, object: ObjectId, chooser: PlayerId) -> Option<PublicId> {
-        self.visible_reference(object, chooser)
-            .object
-            .map(|_| self.observed_object_id(object))
-    }
-
-    /// An ability stays on the stack while a choice suspends its resolution,
-    /// even when the chooser can no longer see its source (CR 113.7a).
-    pub(crate) fn decision_source_focus(
-        &self,
-        source: Option<ObjectId>,
-        player: PlayerId,
-    ) -> Vec<PublicId> {
-        let chooser = self.decision_controller(player);
-        source
-            .and_then(|object| {
-                self.visible_focus_id(object, chooser)
-                    .or_else(|| self.resolving_abilities().next_back())
-            })
-            .into_iter()
-            .collect()
-    }
-
     /// The catalog definition a viewer may learn for a source object, live or
     /// departed: its last shown face, never the printing behind a face-down
     /// permanent (`ANONYMOUS` gives `None`).
