@@ -1,3 +1,15 @@
+# MTG-605 decisions and assumptions
+
+Headless kickoff choices, marked for review in `.lf/scratch/plan.md`:
+
+1. **Extend `semantic_conformance` binary with `ability-fuzz`** (and extend `replay` for `AbilityFailureReceipt`) rather than creating a separate binary or Python script, so MTG-50 and MTG-605 share one debug Rust CLI with full `debug_assert!` coverage.
+2. **Opt-in `AbilityCoverageSink` on `Game` (`Option<Box<...>>`)**, outside `GameState` and omitted by `Game::clone()`, tracking active stack resolutions inside the sink so `EffectFrame`, `MATCH_STATE_HASH`, and all 14 frozen MTG-50 traces stay untouched.
+3. **Two-tier playable position generator**: Tier 1 focused playable midgame positions (legal 40-card decks + universal sparring kit via `Game::scenario_*`, recorded in a compact deterministic `PositionSpec`) plus Tier 2 pure Turn-1 legal set-pool games.
+4. **Continue-on-failure sweep** that deduplicates and minimizes every distinct failure receipt before exiting non-zero, rather than MTG-50's fail-fast abort on the first bug.
+5. **Dual hang detection**: deterministic `Game::tick()` iteration bound (`50_000`) plus per-case worker-thread watchdog (`--case-timeout-ms`, default `5000`) with pre-step action logging.
+
+---
+
 # MTG-731 decisions and assumptions
 
 Headless choices, marked for ship-review in `.lf/scratch/plan.md`:

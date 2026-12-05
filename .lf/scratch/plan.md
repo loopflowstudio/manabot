@@ -1,142 +1,336 @@
-# MTG-731: Use one trajectory boundary representation for learner credit
+# MTG-605: Measure which card abilities resolve in bounded rules fuzzing
 
-Direction: Resolve same-viewer trajectory boundaries and viewer bootstrap indexes once at learner admission in original `[T, E]` decision row order, then drive scalar GAE, categorical returns, terminal-distance diagnostics, snapshot sibling credit, and offline credit-assignment probes from that single representation while deleting duplicate shape-dependent bootstrap and tail paths from the learner.
-
-MTG-733 (`8dff6fcdab`) is on `main`: Torch is the sole training backend, MLX is inference-only. MTG-691 owns whether exact quota earns promotion.
+Direction: Extend MTG-50's `semantic_conformance` harness with a repeatable,
+bounded rules-fuzzing mode (`ability-fuzz`) that enumerates every authored
+ability across the card catalog, generates deterministic playable positions for
+any set selection or the full catalog, measures per-card and per-family ability
+resolution outcomes (resolved, legally declined, countered, fizzled,
+intervening-if failed, and known unreachable/non-resolving), and catches,
+minimizes, and retains every engine panic, hang, invariant break, or
+reference/optimized divergence as a replayable failure receipt. File non-trivial
+bugs surfaced by the full-catalog sweep as Tasks; fix cheap localized ones here.
 
 ## User-visible outcome
 
-- **Learner and credit-clock contributors** work with one internal `TrajectoryBoundaries` record per rollout, computed once in `compute_batch_targets` and carried on `BatchTargets`. Adding a credit clock, return estimator or trajectory diagnostic needs no branch on rectangular `[T, E]` vs packed `TrajectorySpan` layouts and no second calling convention.
-- **Public library consumers** see no break: `RolloutBatch` and `AdmittedRollout` keep their `0.3.x` contracts and `tests/public_api.json` does not change. `docs/training-loop.md` and `minimal.py` keep calling `rl.transition_gae(rewards, values, ends, next_value, gamma, lam)` and `rl.categorical_lambda_returns(...)` unchanged.
-- **Complete-game updates** skip the critic forward pass on the unread reset observation in `next_obs`.
-- Packed (two-seat, snapshot, exact-quota) batches keep bit-identical targets. Fixed-horizon categorical targets take the frozen distribution directly at the cut. The rounding change can propagate through earlier returns.
+An engine developer or CI job runs one repeatable Rust command in debug mode
+(with all `debug_assert!` guards active):
+
+```sh
+cargo run --locked --manifest-path managym/Cargo.toml --bin semantic_conformance -- \
+  ability-fuzz \
+  --sets all \
+  --seed 24301 \
+  --cases-per-card 2 \
+  --max-commands 128 \
+  --report target/semantic-conformance/ability-coverage.json \
+  --failure-dir target/semantic-conformance/ability-failures
+```
+
+It prints a concise stdout summary and writes `ability-coverage.json` reporting:
+- **Per-card ability coverage** for every non-fixture card in scope (all ~1,831
+  cards for `--sets all`, or the requested `--sets` / `--cohort` / `--cards`),
+  listing every authored ability slot (`front`, `back`, `meld`, `adventure`,
+  `omen`, `prepared`, `cleave`) and whether it resolved, was legally declined,
+  countered, fizzled, failed intervening-if, never resolved, or is classified as
+  non-resolving/known-unreachable.
+- **Per-family generator gap report** ranking ability families (e.g.
+  `trigger:etb`, `trigger:chapter`, `activated:graveyard`, `spell:counter`,
+  `replacement:draw`, `back_face:nightbound`) by resolution rate with sample
+  unresolved cards.
+- **Every distinct engine failure** (panic, hang, invariant break, `AgentError`,
+  or reference/optimized divergence), each deduplicated by signature, minimized
+  to a shorter failing action prefix, and saved as a self-contained JSON receipt
+  under `--failure-dir` that replays deterministically with:
+
+```sh
+cargo run --locked --manifest-path managym/Cargo.toml --bin semantic_conformance -- \
+  replay target/semantic-conformance/ability-failures/<receipt>.json
+```
+
+## Acceptance check
+
+1. **Bounded cohort & report determinism** (headless, debug build):
+   ```sh
+   cargo run --locked --manifest-path managym/Cargo.toml --bin semantic_conformance -- \
+     ability-fuzz --cohort smoke --seed 24301 --cases-per-card 2 --max-commands 128 \
+     --report target/semantic-conformance/smoke-1.json \
+     --failure-dir target/semantic-conformance/smoke-failures
+   ```
+   Exits `0` in under 15 seconds with peak RSS under 150 MiB, resolves >=75% of
+   authored ability slots across the ~64-card `smoke` cohort, exercises
+   `resolved`, `legally_declined`, `countered`, `fizzled`, and
+   `no_resolvable_abilities` paths, and produces a report identical to a second
+   run (excluding `elapsed_ms`).
+2. **Positive control (panic, invariant break, hang, minimization & replay)**:
+   ```sh
+   CARGO_BUILD_JOBS=2 cargo nextest run --manifest-path managym/Cargo.toml \
+     --profile ci --ignore-default-filter --test-threads 2 \
+     -E 'binary(semantic_conformance_tests)'
+   ```
+   All existing MTG-50 frozen/property/metamorphic tests stay green AND the new
+   positive-control tests prove that an injected panic, invariant violation, and
+   hang each produce a minimized `AbilityFailureReceipt` (`minimized_steps <
+   original_steps`) that `replay_receipt` reproduces deterministically.
+3. **Full-catalog sweep**:
+   Running `ability-fuzz --sets all --seed 24301 --cases-per-card 2
+   --max-commands 128` covers all ~1,831 real cards in `default_content_pack()`,
+   completes within 90 seconds in debug mode (<200 MiB RSS), accounts for 100%
+   of catalog cards in the JSON report, and every surfaced real bug is either
+   fixed with a directed regression test or filed as a Task with its minimized
+   receipt command.
+4. **Zero engine regression**:
+   `size_of::<Game>() <= 5248`, `tests/env/test_skip_forced_decisions.py`,
+   `tests/test_public_api_contract.py`, and release `bench_steps`/`bench_search`
+   digests remain unchanged.
 
 ## Source of truth
 
-```python
-# manabot/policy/returns.py (pure NumPy)
-@dataclass(frozen=True)
-class TrajectoryBoundaries:
-    terminals: NDArray[np.bool_]                       # [T,E] the game ended on this row
-    bootstrap_indexes: NDArray[np.intp]                # [T,E] index into next_obs at a cut, else -1
-    cuts: NDArray[np.bool_] = field(init=False)        # bootstrap_indexes >= 0
-    last: NDArray[np.bool_] = field(init=False)        # terminals | cuts
-    last_step: NDArray[np.int64] = field(init=False)   # row of this trajectory's last row (reverse running min)
+- **Card & ability inventory**: derived directly from `default_content_pack()`
+  (`managym/src/cards/content_pack.rs`) and `world::set_cards`
+  (`managym/src/world.rs`). Never a hand-maintained card list. Every
+  `CatalogRow` with `!row.fixture` and `kind` in `{Card, BackFace, MeldResult}`
+  is inspected across its `PrintedCharacteristics` (`spell_effects`, `inset`,
+  `abilities`, `activated_abilities`, `mana_abilities`,
+  `triggered_mana_abilities`, `replacement_effects`, `statics`, `keywords`).
+- **Resolution events**: opt-in `AbilityCoverageSink` on `Game`
+  (`Option<Box<AbilityCoverageSink>>`), populated directly at the rules engine's
+  authoritative execution boundaries:
+  - `managym/src/flow/resolution.rs`: `resolve_top_of_stack` (entry + fizzle on
+    `resolution_targets == None`), `resolve_triggered_ability` (CR 603.4
+    intervening-if failure), `counter_ability` (CR 701.6b).
+  - `managym/src/flow/decision.rs`: `run_frame` (`FrameCompletion::Spell`,
+    `FrameCompletion::Ability`), `execute_decision_action` (`Action::Decline`
+    and `May`/`EachPlayerMay` decline while a frame is active),
+    `GameEvent::SpellCountered { by: Some(_), .. }` (CR 701.6a).
+  - `managym/src/flow/mana.rs`: `produce_tap` (fixed mana abilities and
+    choice-output mana taps), `begin_mana_activation`/`complete_mana_upfront`
+    (activated mana abilities), `resolve_mana_bonuses` (triggered mana
+    abilities).
+  - `managym/src/flow/proposed_event.rs`: `apply_replacement` (printed
+    replacement/prevention effects via `ReplacementCandidate.identity`).
 
-    def __post_init__(self): ...      # validates invariants below, derives the three fields
-    @classmethod
-    def of_columns(cls, terminals): ...  # each column's open final row is cut e
-    def terminal_distances(self): ...    # 0 on terminals, >0 to observed terminal, -1 censored
-    def reverse_waves(self): ...
-    @property
-    def bootstrapped_tail_fraction(self): ...  # cuts / (cuts + terminals)
+  **Finding & design choice (made for review)**: Active stack-resolution
+  tracking lives inside `AbilityCoverageSink` (mirroring
+  `PresentationSink::resolution` in `managym/src/flow/presentation.rs:351`),
+  **never** in `EffectFrame` or `GameState`. `EffectFrame` derives `Serialize`
+  and feeds `GameState::deterministic_hash()`, so adding fields there would
+  invalidate `MATCH_STATE_HASH` and all 14 frozen cases in
+  `conformance/semantic-kernel-w17-v6/`. Keeping the sink outside `GameState`
+  and omitted by `Game::clone()` guarantees zero hash drift, zero search-clone
+  overhead, and a single null-check branch when disabled. Passed over: inferring
+  resolution solely from `GameEvent` (misses fizzled abilities, intervening-if
+  failures, mana abilities, replacements, and legal declines).
 
-# manabot/training/rollout/collection.py, module function outside __all__
-def trajectory_boundaries(batch: RolloutBatch) -> TrajectoryBoundaries: ...
-```
+## Affected surfaces and consumers
 
-Invariants (in `__post_init__`): `terminals` nonempty 2D bool; `bootstrap_indexes` same shape, signed integer, `>= -1`; no row both terminal and cut; every column's final row is terminal or cut. Span index range is already checked by `validate_rollout_metadata`, so no `bootstrap_count`. `RolloutBatch.segment_ends()` / `bootstrapped_tail_fraction()` delegate to `trajectory_boundaries(batch)` with unchanged results.
+- `managym/src/flow/ability_coverage.rs` (new): `AbilityCoverageSink`,
+  `AbilityKey`, `AbilitySlot`, `AbilityOutcome`, `AbilityCounts`.
+- `managym/src/flow/game.rs`, `setup.rs`, `tick.rs`, `resolution.rs`,
+  `decision.rs`, `mana.rs`, `proposed_event.rs`, `agent/env/snapshot.rs`:
+  wire optional `ability_coverage: Option<Box<AbilityCoverageSink>>` (8 bytes,
+  `None` default, `None` on clone) and deterministic `Game::tick()` loop bound
+  (`MAX_TICKS_WITHOUT_DECISION = 50_000`).
+- `managym/src/conformance/` (refactored from `managym/src/conformance.rs`,
+  preserving every existing public item and MTG-50 contract):
+  - `mod.rs`: existing MTG-50 `check_root`, `record_root`, `fuzz`,
+    `replay_receipt` (extended to also dispatch `AbilityFailureReceipt`),
+    `verify_properties`, `verify_metamorphic`.
+  - `ability_catalog.rs`: catalog slot & family extraction from
+    `default_content_pack()`, set/cohort/card selection, `no_resolvable_abilities`
+    and `unreachable_known` classification.
+  - `invariants.rs`: release-and-debug structural invariant checker
+    (zone/object/permanent bijection, stack/zone bijection, attachment validity,
+    action-space validity, `Observation::for_player` panic guard, optional
+    reference/optimized lockstep).
+  - `position_gen.rs`: two-tier playable position generator — Tier 1 focused
+    playable midgame positions (legal 40-card decks + universal sparring kit
+    with Changeling, Artifact, Enchantment, Planeswalker, Instant, Counterspell,
+    Graveyard cards, and Lesson sideboard, initialized deterministically via
+    `Game::scenario_*`) and Tier 2 pure Turn-1 legal set-pool games (zero
+    injection) — plus `FuzzPolicy` (`SeekResolution` and
+    `SeekDeclineAndCounter` modes).
+  - `minimizer.rs`: failure classification (`Panic`, `Hang`, `InvariantBreak`,
+    `AgentError`, `ReferenceDivergence`), signature normalization &
+    deduplication, bounded pass-substitution / delta prefix minimization,
+    `AbilityFailureReceipt` serialization & replay.
+  - `ability_fuzz.rs`: sweep orchestrator with per-case watchdog thread
+    (records chosen actions before `step()` so even infinite loops inside
+    `mana.rs`/`layers.rs` yield exact replayable receipts), full report
+    aggregation, and deterministic JSON/stdout output.
+- `managym/src/bin/semantic_conformance.rs`: add `ability-fuzz` subcommand and
+  extend `replay` transparently via `replay_receipt`. Existing `check`,
+  `record`, `fuzz`, and `replay` invocations remain 100% compatible.
+- `managym/tests/semantic_conformance_tests.rs`: add positive-control tests
+  (panic, invariant break, hang, minimization, receipt replay) and bounded
+  `smoke` cohort coverage assertion.
+- `.github/workflows/ci.yml`: add a bounded `ability-fuzz --cohort smoke` step
+  to the `semantic_conformance` job beside the existing MTG-50 `fuzz` step.
+- **Unchanged consumers**: `manabot` Python API (`tests/public_api.json`),
+  `managym/__init__.pyi`, `conformance/semantic-kernel-w17-v6/` frozen
+  evidence, Academy protocol schemas, `bench_search`/`bench_steps` baselines.
 
-Consumers:
-- `manabot.policy.returns.transition_gae`, `categorical_lambda_returns` and `selection_diagnostics` take `boundaries: TrajectoryBoundaries` (no union, no `bootstrap_indexes=` / `segment_ends=`). `terminal_distances` / `reverse_waves` become methods; `bootstrap_cuts` goes.
-- `manabot.backends.torch.rl.transition_gae` / `categorical_lambda_returns` keep the documented `ends` signatures, drop `bootstrap_indexes=` and `counter=`, and build `TrajectoryBoundaries.of_columns(ends)`. Not in `tests/public_api.json`.
-- `compute_batch_targets` builds `boundaries = trajectory_boundaries(admitted.batch)`, calls the host estimators on `batch.rewards` / `batch.values` directly (no host→device→host round trip), runs `bootstrap_predictions` only when `boundaries.cuts.any()` (else `torch.empty((0, width))` using the width it already knows), and stores `boundaries` on `BatchTargets`.
-- `ppo.py` / `damped_policy.py` read `targets.boundaries.bootstrapped_tail_fraction` and pass `targets.boundaries` to `selection_diagnostics`.
-- `credit_assignment_probe.py`: `CreditRows.boundaries` replaces `dones` + `bootstrap_indexes`; calls `trajectory_boundaries(batch)` itself.
-- Categorical cut rows: `targets[cuts] = p` for every layout; `_row_by_row_outcomes` in `tests/training/test_returns.py` starts its tail from `p`.
+### Design choices made for review
 
-### Decisions marked for ship-review
+1. **Extend `semantic_conformance` binary** with `ability-fuzz` rather than
+   creating a separate binary or Python script, so MTG-50 and MTG-605 share one
+   CLI, one `replay` command, and run directly in debug Rust with full
+   `debug_assert!` checks.
+2. **Two-tier position generation (focused playable midgame + pure Turn-1
+   set-pool games)** rather than Turn-1-only games (which miss high-mana,
+   graveyard, nightbound, and counterspell abilities within bounded step caps)
+   or arbitrary non-deck injection (which could create illegal card states).
+   Every Tier 1 position uses a legal `PlayerConfig` deck and records its exact
+   `PositionSpec` in failure receipts so replay needs no snapshot file.
+3. **Continue-on-failure sweep with deduplicated minimized receipts** rather
+   than MTG-50's fail-fast stop on the first bug, so one broken card never
+   obscures the rest of the catalog's coverage or other distinct bugs.
+4. **Dual hang detection**: deterministic `Game::tick()` iteration cap
+   (`50_000`) plus a per-case worker-thread watchdog (`--case-timeout-ms`,
+   default `5000`) backed by pre-step action logging. Passed over timeout-only
+   (less deterministic) or counter-only (misses hangs inside `mana.rs` payment
+   search like commit `469207c165`).
+5. **Ability attribution for granted/inherited abilities**: print-indexed
+   abilities attribute to `(source_definition_id, printed_index)` when
+   `granted_by.is_none() && inherited_from.is_none() && acquired.is_none()`;
+   granted abilities attribute to the grantor's definition (e.g. Aura/Equipment)
+   via `granted_by` rather than misindexing the grantee's printed list.
 
-1. **Boundaries live on `BatchTargets`** (concept review finding 1). `AdmittedRollout` is policy × batch and is built 2–3 times per snapshot update. `BatchTargets` is already the once-per-rollout credit record checked against its batch. This reads the direction's "once at learner admission" as "once, before learning, in original row order". Admission and bootstrap prediction do not carry a boundary record.
-2. **Snapshot sibling credit keeps the plan's split** (finding 5, fence kept): `grouped_roots` still validates `(snapshot_id, seat)` on spans; `replace_root_targets` reads endpoint and cut from `boundaries.last_step[start, 0]` / `bootstrap_indexes[end, 0]`. The review recommends leaving sibling credit wholly on spans (same lookup, no branch deleted, one source) or moving it wholly onto boundaries (needs a non-span seat check). The Task direction names sibling credit as a consumer, so the split stays; **ship-review should decide** whether to drop the direction's sibling-credit clause. The built review (finding 3) again recommends restoring the span reads (`span.bootstrap_index`, `span.stop`) and removing sibling credit from `manabot/policy/README.md` and `manabot/model/training.md`; targets are identical either way. Fence kept; open as question 1 on the review page.
-3. **Exact `p` at every categorical cut.** The paired run moved rectangular WDL targets by at most `2.98e-8`; packed targets matched exactly. Kept as built; alternative is the interpolated form for rectangular batches (built review question 2).
+## Absent and error states
 
-## Review targets
+- **Unknown set code or empty filter** (`--sets zzz` or `--cards nonexistent`):
+  fail immediately before running any game with a clear CLI error naming the
+  unknown set/card.
+- **Card with no resolvable abilities** (vanilla, keyword-only, static-only):
+  explicitly included in `cards` with `classification` (`vanilla` /
+  `keyword_only` / `static_only`) and empty `abilities`, counted separately from
+  `never_resolved_slots` so coverage percentages are honest.
+- **Known unreachable abilities** (e.g. meld result when its partner card is
+  excluded by `--sets`): marked `unreachable_known` with explicit
+  `unreachable_reason` rather than silently omitted.
+- **Missing `--failure-dir` or `--report` parent directory**: created
+  automatically via atomic write (`.tmp` + rename).
+- **Content digest drift on `replay`**: `AbilityFailureReceipt` binds
+  `content_digest`; if the catalog changed, `replay` reports digest drift
+  clearly (matching MTG-50's `FailureReceipt`).
+- **Fixed bug on `replay`**: if a saved failure receipt no longer reproduces,
+  `replay` exits non-zero reporting `"<path> no longer reproduces: <error>"`
+  (matching MTG-50).
+- **Non-zero exit on bugs**: `ability-fuzz` always writes the full report and
+  all minimized failure receipts first, then exits non-zero if any failure was
+  recorded (unless `--allow-failures` is explicitly passed for exploratory
+  audits).
 
-The post-cleanup review (`concept-review.page.html`, at `ecb1b3e6cc`) met all four targets below; none remain open for this Task. Later checks keep them true:
+## Operational boundary
 
-1. `bootstrap_predictions` is the chunk loop only; `compute_batch_targets` owns the empty width.
-2. In `returns.py` and `credit_assignment_probe.py`, `boundaries` names only a `TrajectoryBoundaries`.
-3. `docs/training-loop.md` describes `rl.transition_gae` by `ends` only.
-4. No admission/bootstrap boundaries, no `| TrajectoryBoundaries` unions, packed targets bit-identical, `scripts/public_api.py check` passes with the snapshot unchanged.
+- **Measured baseline (M4 Max, debug dev profile `opt-level=1`)**: existing
+  MTG-50 `semantic_conformance fuzz --cases 8 --max-commands 256` executed
+  1,886 dual-executor commands (with full JSON+BLAKE3 checkpointing per step)
+  in `3.02s` user time and `50.2 MiB` peak RSS.
+- **Target budgets**:
+  - `--cohort smoke` (~64 cards, 2 cases/card, 128 commands/case): `<15s` in
+    debug, `<150 MiB` peak RSS.
+  - `--sets all` (~1,831 cards, batched 2–4 target cards per position, 2 cases
+    per batch + 16 Turn-1 games, 128 commands/case): `<90s` in debug,
+    `<200 MiB` peak RSS (well under the laptop memory rule; single process).
+  - Per-case watchdog default: `5000 ms`; per-step `Game::tick()` cap:
+    `50_000` iterations; minimization budget: at most `64` replay trials per
+    unique failure signature (skipping re-running slow hangs during delta
+    minimization beyond prefix truncation).
+- **Zero forced-decision regression**: `ability-fuzz` uses `skip_trivial = true`
+  by default (only invoking `ConformancePair`'s existing `Game::new(..., false)`
+  path when `--check-reference` is enabled, keeping
+  `tests/env/test_skip_forced_decisions.py` green).
 
-Open for ship-review (no code change in this loop): decision 2 (sibling credit: restore span reads vs keep the split; targets identical either way, fence kept) and decision 3 (exact `p` at cuts). The review's notes (redundant `raw.shape[-1]` check, hand-built `BatchTargets` pairing, `reverse_waves` cost) need no action.
+## Security and privacy
 
-## Passes
-
-- **Passes 1 and 2 are implemented in `d9b692199c`.** The boundary type, estimators, learner updates, sibling credit, probe and transport readers share the representation.
-- **Pass 3 is implemented in `e6039e4ffb`.** Boundary validation, decision-aligned packing, diagnostics, bootstrap chunking and minibatch order are exercised through bounded PPO and damped updates.
-- **Pass 4 is implemented in `084ed8652b`.** The learning rule owns the empty bootstrap width, and the estimators and probe distinguish terminal rows from trajectory endpoints in their names. Reviewed at `ecb1b3e6cc`: all targets met; production Python diff under `manabot/` is +207/−216.
-- **Compress pass.** Snapshot grouping validates identity and hands root row indexes to scoring. WDL siblings read their frozen endpoint targets directly. Both estimators walk backward from endpoints without sorting rows by distance. The 127 focused return, rollout transport, learner and snapshot tests passed in 29.40 seconds.
-- **Next: ship-review.** Decide questions 1 and 2 on `concept-review.page.html`; no further implementation pass planned.
-
-### Evidence from passes 1 and 2
-
-- The verifier used `9482494c0c47c56381237a3d99f5192f3750826c` as its base and passed 347 tests in 45.150 seconds after the final fix. The first run took 122.071 seconds with the dev engine build. The API snapshot check, changed-file Ruff check and framework import checks passed.
-- Against the same base, the seeded 2,000-row packed fixture matched scalar GAE and WDL bit for bit over five lambdas, decision and elapsed counters, and two discounts for GAE. The 17-by-128 rectangular WDL fixture exposed the rounding propagation recorded above.
-- The terminal-only test covers both packed batches and batches retaining a reset row. Scalar and WDL both skip forwarding that row. The wider run caught a critic config lookup on the skipped path, so the empty width now comes from the learning rule and all 70 PPO objective and snapshot retests passed in 16.63 seconds. The combined Python diff under `manabot/` removes four net lines.
-
-### Evidence from pass 3
-
-- The verifier used `2c6a2b61a06678e70b786395fe1d3ba7be03160f` as its base. All 22 focused tests passed in 2.21 seconds, and the verifier took 52.312 seconds including the dev build. Acceptance passed with 428 tests in 143.54 seconds and two CUDA skips. The API snapshot, Ruff and the documented NumPy example passed.
-- The paired CPU comparison ran the same fixtures and native engine with the Python source from `9482494c0c` and the candidate. Weights and the collector used seed 17, the snapshot replay used seed 42, collection sampling used session seed 0, and PPO shuffling used seed 54. The five layouts were complete games, rectangular and packed one-seat exact quota, two-seat exact quota, and snapshot cuts with sibling roots. Scalar PPO, scalar damped and WDL damped produced 15 paired updates, with 180 decisions, 96 collection draws and 40 Adam steps per revision.
-- Collection actions and RNG state after each draw, clock counters, retained decision indexes, minibatch order, PPO RNG state, optimizer exposures, policy parameters and Adam state matched exactly. Rectangular WDL targets, residuals and diagnostic floats moved by at most `2.98e-8`. Targets, selection groups, tail fraction and value scale matched exactly in all other cases.
-
-### Evidence from pass 4
-
-- The verifier used `2453948fd71684c29c3e2adc4e98823f0f7fd151` as its base. All 234 selected tests passed in 10.57 seconds, and the verifier took 12.938 seconds including the dev wheel build.
-- All 131 focused tests passed in 37.98 seconds across returns, trajectory boundaries, memory execution and prefix storage, RL objectives, the offline credit probe, and terminal-only scalar and WDL targets with and without reset rows. Ruff and the public API check passed. The API snapshot matches the Task base. The paired return and optimizer evidence from Pass 3 still applies to the estimator paths.
-
-### Publication verification
-
-- After syncing to `0bd39f924b`, the diff verifier rebuilt the native extension
-  and passed 371 tests. A separate run passed 116 public API, external consumer,
-  package boundary, learning helper and decision-memory tests. Ruff passed on
-  changed Python files, and the API snapshot matches the synced base.
-- The paired CPU training comparisons used the earlier base `879aee0a37` and
-  held the native engine constant. The rectangular one-seat WDL arm's weights
-  changed by at most `1.19e-7`. The other five arms' weights matched exactly.
-
-## Docs
-
-Realign after the built review dropped the `of_columns` and maintained-updates sentences from the `transition_gae` row of `docs/training-loop.md` (finding 4): `manabot.policy.returns` is unpublished. Keep in sync:
-- `manabot/policy/README.md`
-- `docs/training-loop.md`
-
-## Demo and acceptance check
-
-```sh
-uv run --no-sync python scripts/public_api.py check && \
-uv run --no-sync python -m pytest \
-  tests/test_public_api_contract.py tests/infra/test_external_consumer.py tests/test_package_boundaries.py \
-  tests/training/test_returns.py tests/training/test_trajectory_boundaries.py \
-  tests/training/test_rollout_transport.py tests/training/test_batch_closure.py \
-  tests/training/test_two_seat_learning.py tests/training/test_credit_assignment.py \
-  tests/training/test_snapshot_rollouts.py tests/training/test_rl_objectives.py \
-  tests/training/test_ataraxos_gradients.py tests/training/test_learning_pieces.py \
-  tests/training/test_memory_execution_rows.py tests/training/test_memory_prefix_storage.py \
-  tests/training/test_learner_readback.py tests/training/test_collection.py \
-  tests/training/test_game_errors.py tests/eval/test_credit_assignment_probe.py -q && \
-uv run --no-sync ruff check manabot/ tests/ scripts/ && \
-git diff --stat origin/main -- manabot/
-```
-
-Expect a smaller production diff under `manabot/` (a goal, not a gate on names or tests).
-
-## Constraints and known fixtures
-
-- `test_memory_execution_rows.py` chunks `bootstrap_predictions` with `bootstrap_rows=2` over un-compacted `next_obs`; keep one `next_obs` coordinate space (no live-column compaction).
-- `test_memory_prefix_storage.py` admits a terminal-only batch with `len(next_done) == 3` for one column; validation only checks indexes where cuts exist.
-- `test_snapshot_rollouts.py:827` mutates `span.seat` and expects `ValueError("...snapshot ID and seat")`.
-- Cross-module imports in `manabot/` use public names; `returns.py` stays framework-free.
+No auth, credentials, network calls, telemetry, untrusted external inputs, or
+deployment surfaces are touched. Everything runs offline on local catalog data.
+`lf security-review` is not required.
 
 ## Exclusions
 
-Collection scheduling, RNG order, minibatch order, credit-clock definitions, exact-quota promotion (MTG-691), MLX, `RolloutBatch` transport layout, GPU runs.
+- No second Comprehensive Rules engine or external oracle comparison (same
+  boundary as MTG-50).
+- No Python or Academy UI surface changes (`manabot`, `managym/__init__.pyi`,
+  `academy/` stay untouched).
+- No changes to `conformance/semantic-kernel-w17-v6/` frozen digests or
+  `MATCH_STATE_HASH_VERSION`.
+- No large-scale or long-running (multi-hour) fuzzing daemon; runs stay
+  strictly bounded and deterministic.
 
-## Deferred findings
+## What goes
 
-- **File Task (0.4.0): one published batch-boundary reader** (finding 6). `RolloutBatch.bootstrap_indexes()` / `segment_ends()` return `None` without explicit spans, so outside callers still branch on layout, and nothing in the repo calls them after this work. Publish one reader (the `trajectory_boundaries` function or a `RolloutBatch` method) and deprecate the two methods. Waits because it adds a published name and the type should settle internally first.
-- **Drop: remove the reset observation from complete-game `next_obs`.** Transport layout change; the skipped forward pass already removes its cost.
-- **Drop: compact dead fixed-horizon bootstrap columns.** Adds a second `next_obs` coordinate space for a layout current recipes do not use.
-- **Drop: cache `reverse_waves`.** The backward walk keeps only the current wave.
+- `managym/src/conformance.rs` is replaced by `managym/src/conformance/mod.rs`
+  (plus sibling submodules under `managym/src/conformance/`), keeping every
+  existing public type, function, and test behavior intact.
+- No existing tests, fixtures, or conformance corpora are deleted or weakened.
+
+## Passes
+
+### Pass 1: Ability coverage sink, catalog inventory, bounded cohort & positive control
+Prove the entire architecture end-to-end on a small cohort before scaling:
+- Implement `AbilityCoverageSink` (`managym/src/flow/ability_coverage.rs`),
+  wire all engine resolution/decline/counter/fizzle/intervening-if/mana/replacement
+  hooks and the `Game::tick()` loop guard, and verify `size_of::<Game>() <= 5248`.
+- Split `managym/src/conformance.rs` into `managym/src/conformance/` and build
+  `ability_catalog.rs`, `invariants.rs`, `position_gen.rs`, `minimizer.rs`,
+  `ability_fuzz.rs`, plus `semantic_conformance ability-fuzz` and `replay`
+  support for `AbilityFailureReceipt`.
+- Add the deterministic `smoke` cohort (~64 real cards covering every major
+  ability family) and positive-control tests in
+  `managym/tests/semantic_conformance_tests.rs` proving panic, invariant-break,
+  and hang capture, prefix minimization, receipt persistence, and deterministic
+  replay.
+- **Proves or falsifies the plan**: verifies that hooks do not disturb any
+  MTG-50 digest or engine size ceiling, that debug speed and memory meet
+  targets, and that `smoke` cohort coverage exceeds 75% across all outcome kinds.
+
+### Pass 2: Full-catalog position generation, set filtering & generator gap closure
+Scale to `--sets <csv|all>` (~1,831 cards) plus Tier 2 pure Turn-1 set-pool
+games:
+- Run the full-catalog debug sweep (`--sets all --seed 24301 --allow-failures`)
+  and analyze the `families` gap table.
+- Improve `position_gen.rs` and `FuzzPolicy` to close the highest-leverage
+  generator blind spots (graveyard-loaded positions for flashback/disturb/delve/
+  escape/reanimate, night-mode positions for nightbound DFCs, saga/planeswalker/
+  aura/equipment/token/counter/life-gain/discard/sideboard coverage, stack
+  response choreography for counterspells/fizzles, and explicit
+  `unreachable_known` tagging where genuinely unreachable in a subset).
+- Record before/after full-catalog resolution rates and per-family coverage in
+  `.lf/scratch/`.
+
+### Pass 3: Real-bug triage, cheap fixes & Task filing
+Audit every distinct failure receipt surfaced by the full-catalog debug sweep:
+- Reproduce each minimized receipt with `semantic_conformance replay`.
+- Check open Tasks in `engine` to avoid duplicate filing.
+- Fix small, localized bugs directly on this branch with directed regression
+  tests in `managym/cards/tests/cards/<set>.rs` or `managym/tests/rules/`.
+- File larger or architectural engine/observation bugs as Tasks (`lf task
+  create`) in the `engine` wave with their exact minimized seed/receipt
+  reproduction command.
+
+### Pass 4: CI integration & final verification
+- Add bounded `ability-fuzz --cohort smoke` to `.github/workflows/ci.yml`'s
+  `semantic_conformance` job (keeping existing `fuzz` and artifact upload
+  intact).
+- Run `cargo fmt --manifest-path managym/Cargo.toml --all -- --check`, targeted
+  `cargo nextest` suites (in debug), `tests/env/test_skip_forced_decisions.py`,
+  `tests/test_public_api_contract.py`, release `bench_steps`/`bench_search`
+  digest check, and report determinism verification.
+
+## Done when
+
+- Running `semantic_conformance ability-fuzz --sets all` deterministically
+  reports per-card ability resolution (resolved, legally declined, countered,
+  fizzled, intervening-if failed, never resolved, and non-resolving/known
+  unreachable) and per-family generator gaps across all ~1,831 catalog cards,
+  plus every distinct panic, hang, invariant break, or divergence with a
+  minimized replayable receipt.
+- `semantic_conformance replay <receipt.json>` reproduces saved ability-fuzz
+  failure receipts deterministically, and automated positive-control tests guard
+  panic, invariant-break, hang, and minimization behavior in CI.
+- Real bugs surfaced by the full-catalog sweep are either fixed here with
+  directed regression tests or filed as Tasks in the `engine` wave with
+  minimized reproduction receipts.
+- All existing MTG-50 conformance tests, forced-decision tests, public API
+  checks, and engine size/digest budgets pass cleanly.
