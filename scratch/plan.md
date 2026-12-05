@@ -143,7 +143,9 @@ MTG-689 (PR #738, open) compiles `ActorCritic._forward_distribution_body` with I
 
 ## Pass 8: land on main with compile on (2026-12-04)
 
-#723 (MTG-677) and #738 (MTG-689) have merged. Sync onto `main`, so PR #736 targets main. #738 put `_compile_forward` in `placement.py`/`agent_loader.py`/`learner.py`. #736 lands second, so it wires compile: one `compiled` bit on `load_evaluator`, recorded in `InferenceExecution`, defaulting to on for CUDA and off elsewhere. It goes through `ActorCritic._compile_forward` and the shared compile cache, with no second wrapper. Remove any evaluation loading path #738 kept in `agent_loader` that `load_evaluator` replaces. Verify locally (CPU: off and unchanged; the CUDA path is unit-tested by its selection), then deliver.
+**Built · `bcc93a4b2` + merge `7732689c1`.** Synced onto main (#723, #738 merged). `load_evaluator(compiled=True)` turns on `ActorCritic._compile_forward` (shared compile cache, no second wrapper) on CUDA only and records it in `InferenceExecution.compiled`; `agent_loader` keeps no separate compile path. `tests/model/test_torch_compile_cache.py` + `test_torch_compile.py` pass (13 in 91 s, including CPU-off and simulated-CUDA selection); public API and Ruff pass.
+
+**Decision pass 1 (after pass 8) — advance.** All planned passes are built. Deferred to CI/review: full suites, matched CUDA training updates, recipe-size MLX, paired-seed strength.
 
 ## Delete — do not maintain
 

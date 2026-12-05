@@ -137,6 +137,11 @@ def load_forward(
     profiler: Profiler,
     metrics: ForwardMetrics | None,
 ) -> tuple[ActorCritic | ScenePolicy, HostForward]:
+    """Place a frozen policy and return its host forward.
+
+    `compiled` routes a CUDA ActorCritic through `torch.compile` and the
+    shared compile cache (`manabot.backends.torch.compile`), as training does.
+    """
     from manabot.backends.torch import policy
     from manabot.backends.torch.arrays import to_numpy, transfer
     from manabot.backends.torch.scene_policy import ScenePolicy
