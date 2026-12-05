@@ -764,24 +764,17 @@ fn copying_a_prepare_spell_preserves_its_rules_identity() {
     let copy = only_exiled(&s, "Craft with Pride");
     cast_card(&mut s, copy);
     resolve_top(&mut s);
-    let spells: Vec<_> = s
-        .game()
-        .state
-        .stack_objects
-        .iter()
-        .map(|stack| {
-            let StackObject::Spell(spell) = stack else {
-                panic!("two spells");
-            };
-            assert_eq!(s.game().state[spell.object].name, "Craft with Pride");
-            (spell.from_prepared, spell.spent.total())
-        })
-        .collect();
-    assert_eq!(
-        spells,
-        [(true, 1), (true, 0)],
-        "the copy is also a prepare spell, but was not cast"
-    );
+    let [StackObject::Spell(original), StackObject::Spell(copy)] =
+        s.game().state.stack_objects.as_slice()
+    else {
+        panic!("expected Craft with Pride and its copy");
+    };
+    for spell in [original, copy] {
+        assert_eq!(s.game().state[spell.object].name, "Craft with Pride");
+        assert!(spell.from_prepared);
+    }
+    assert_eq!(original.spent.total(), 1);
+    assert_eq!(copy.spent.total(), 0);
     assert_eq!(
         s.game()
             .state
@@ -791,12 +784,16 @@ fn copying_a_prepare_spell_preserves_its_rules_identity() {
         1
     );
 
-    let first_copy = top_spell(&s).object;
-    let before_fork = s.snapshot();
-    settle(&mut s);
-    assert_eq!(s.battlefield_permanents_named(0, "Treasure Token").len(), 2);
+    let first_copy = copy.object;
+    let mut unforked = s.clone();
+    settle(&mut unforked);
+    assert_eq!(
+        unforked
+            .battlefield_permanents_named(0, "Treasure Token")
+            .len(),
+        2
+    );
 
-    s.restore(&before_fork);
     cast(&mut s, "Fork");
     assert!(s.choose_target(Target::StackSpell(first_copy)));
     resolve_top(&mut s);
