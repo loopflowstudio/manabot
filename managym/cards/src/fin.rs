@@ -88,6 +88,23 @@ pub(super) fn cards() -> Vec<CardDefinition> {
         elixir(),
         qutrub_forayer(),
         light_of_judgment(),
+        aerith_rescue_mission(),
+        ambrosia_whiteheart(),
+        ashe_princess_of_dalmasca(),
+        battle_menu(),
+        magitek_infantry(),
+        phoenix_down(),
+        combat_tutorial(),
+        il_mheg_pixie(),
+        rook_turret(),
+        cornered_by_black_mages(),
+        fight_on(),
+        gaius_van_baelsar(),
+        namazu_trader(),
+        poison_the_waters(),
+        resentful_revelation(),
+        giott_king_of_the_dwarves(),
+        locke_cole(),
     ]
 }
 
@@ -2098,4 +2115,551 @@ fn light_of_judgment() -> CardDefinition {
         },
         ..Default::default()
     }
+}
+
+fn legendary(mut printed: PrintedCharacteristics) -> PrintedCharacteristics {
+    printed.supertypes = vec!["Legendary".into()];
+    printed
+}
+
+fn aerith_rescue_mission() -> CardDefinition {
+    let text_box = "Choose one —\n• Take the Elevator — Create three 1/1 colorless Hero creature tokens.\n• Take 59 Flights of Stairs — Tap up to three target creatures. Put a stun counter on one of them. (If a permanent with a stun counter would become untapped, remove one from it instead.)";
+    let creature = TargetSpec::creature();
+    typed_card(
+        "fin.aerith_rescue_mission",
+        "3123d16c-e1e6-4659-a7a3-2ec6efc6bf08",
+        [CardType::Sorcery],
+        PrintedCharacteristics {
+            name: "Aerith Rescue Mission".into(),
+            mana_cost: Some(ManaCost::parse("{3}{W}")),
+            spell_effects: vec![Effect::choose_one(vec![
+                vec![Effect::create_tokens("token.hero", 3)],
+                vec![Effect::TargetClause {
+                    requirement: TargetRequirement::up_to(3, creature.clone()),
+                    effects: vec![
+                        Effect::tap(ObjectSelector::Targets(creature)),
+                        // "One of them": a choice among the clause's legal
+                        // targets as the spell resolves (CR 608.2b).
+                        Effect::select_cards(
+                            ObjectSelector::ClauseTarget(0),
+                            CardPredicate::default(),
+                            1,
+                            1.into(),
+                            vec![Effect::put_counters(
+                                ObjectSelector::Selected,
+                                CounterKind::Stun,
+                                1,
+                            )],
+                            vec![],
+                        ),
+                    ],
+                }],
+            ])],
+            text_box: text_box.into(),
+            ..Default::default()
+        },
+    )
+}
+
+fn ambrosia_whiteheart() -> CardDefinition {
+    let text_box = "Flash\nWhen Ambrosia Whiteheart enters, you may return another permanent you control to its owner's hand.\nLandfall — Whenever a land you control enters, Ambrosia Whiteheart gets +1/+0 until end of turn.";
+    typed_card(
+        "fin.ambrosia_whiteheart",
+        "f2596767-7d19-4110-86ed-3cfc93ac7483",
+        [CardType::Creature],
+        legendary(PrintedCharacteristics {
+            name: "Ambrosia Whiteheart".into(),
+            mana_cost: Some(ManaCost::parse("{1}{W}")),
+            subtypes: subtypes(&["Bird"]),
+            power: Some(2),
+            toughness: Some(2),
+            keywords: Keywords::of(&[Keyword::Flash]),
+            abilities: vec![
+                Ability::enters(vec![Effect::select_cards(
+                    ObjectSelector::each_other_you_control(CardPredicate::default()),
+                    CardPredicate::default(),
+                    0,
+                    1.into(),
+                    vec![Effect::return_to_hand(ObjectSelector::Selected)],
+                    vec![],
+                )]),
+                Ability::when_enters(
+                    TriggerSubject::you_control(CardPredicate::card_type(CardType::Land)),
+                    vec![Effect::until_end_of_turn(
+                        ObjectSelector::This,
+                        Modification::pump(1, 0),
+                    )],
+                ),
+            ],
+            text_box: text_box.into(),
+            ..Default::default()
+        }),
+    )
+}
+
+fn ashe_princess_of_dalmasca() -> CardDefinition {
+    let text_box = "Whenever Ashe attacks, look at the top five cards of your library. You may reveal an artifact card from among them and put it into your hand. Put the rest on the bottom of your library in a random order.";
+    typed_card(
+        "fin.ashe_princess_of_dalmasca",
+        "ffe0596f-ef99-4862-9386-0fe455259995",
+        [CardType::Creature],
+        legendary(PrintedCharacteristics {
+            name: "Ashe, Princess of Dalmasca".into(),
+            mana_cost: Some(ManaCost::parse("{2}{W}")),
+            subtypes: subtypes(&["Human", "Rebel", "Noble"]),
+            power: Some(3),
+            toughness: Some(2),
+            abilities: vec![Ability::Triggered {
+                condition: TriggerCondition::attacks(TriggerSubject::This, Per::Object),
+                intervening_if: None,
+                effects: vec![Effect::look_at_top(
+                    5,
+                    CardPredicate::card_type(CardType::Artifact),
+                    0,
+                    1,
+                    Effect::move_to(ObjectSelector::Selected, ZoneType::Hand),
+                    LibraryEnd::BottomRandom,
+                )],
+            }],
+            text_box: text_box.into(),
+            ..Default::default()
+        }),
+    )
+}
+
+fn battle_menu() -> CardDefinition {
+    let text_box = "Choose one —\n• Attack — Create a 2/2 white Knight creature token.\n• Ability — Target creature gets +0/+4 until end of turn.\n• Magic — Destroy target creature with power 4 or greater.\n• Item — You gain 4 life.";
+    typed_card(
+        "fin.battle_menu",
+        "240e1466-bd02-423d-b829-234dcd2bfab2",
+        [CardType::Instant],
+        PrintedCharacteristics {
+            name: "Battle Menu".into(),
+            mana_cost: Some(ManaCost::parse("{1}{W}")),
+            spell_effects: vec![Effect::choose_one(vec![
+                vec![Effect::create_tokens("token.knight_2_2_w", 1)],
+                vec![Effect::until_end_of_turn(
+                    ObjectSelector::Target(TargetSpec::creature()),
+                    Modification::pump(0, 4),
+                )],
+                vec![Effect::destroy(ObjectSelector::Target(
+                    TargetSpec::permanent(CardPredicate {
+                        min_power: Some(4),
+                        ..CardPredicate::creature()
+                    }),
+                ))],
+                vec![Effect::gain_life(4)],
+            ])],
+            text_box: text_box.into(),
+            ..Default::default()
+        },
+    )
+}
+
+fn magitek_infantry() -> CardDefinition {
+    let text_box = "This creature gets +1/+0 as long as you control another artifact.\n{2}{W}: Search your library for a card named Magitek Infantry, put it onto the battlefield tapped, then shuffle.";
+    let named = CardPredicate {
+        named: Some("Magitek Infantry".into()),
+        ..Default::default()
+    };
+    typed_card(
+        "fin.magitek_infantry",
+        "b64dc6d7-dd01-4e66-9099-4c90865448df",
+        [CardType::Artifact, CardType::Creature],
+        PrintedCharacteristics {
+            name: "Magitek Infantry".into(),
+            mana_cost: Some(ManaCost::parse("{W}")),
+            subtypes: subtypes(&["Robot", "Soldier"]),
+            power: Some(1),
+            toughness: Some(1),
+            statics: vec![StaticAbility::continuous(
+                StaticScope::This,
+                Some(Condition::at_least(
+                    ObjectSelector::each_other_you_control(CardPredicate::card_type(
+                        CardType::Artifact,
+                    ))
+                    .count(),
+                    1,
+                )),
+                vec![Modification::pump(1, 0)],
+            )],
+            activated_abilities: vec![ActivatedAbilityDefinition {
+                mana_cost: ManaCost::parse("{2}{W}"),
+                effects: vec![Effect::search_library(
+                    named,
+                    1.into(),
+                    vec![Effect::put_onto_battlefield(ObjectSelector::Selected, true)],
+                )],
+                ..Default::default()
+            }],
+            text_box: text_box.into(),
+            ..Default::default()
+        },
+    )
+}
+
+fn phoenix_down() -> CardDefinition {
+    let text_box = "{1}{W}, {T}, Exile this artifact: Choose one —\n• Return target creature card with mana value 4 or less from your graveyard to the battlefield tapped.\n• Exile target Skeleton, Spirit, or Zombie.";
+    // "Choose one" of an activated ability is chosen as it is activated
+    // (CR 700.2a), so each mode is its own ability with the shared cost.
+    let mode = |effects: Vec<Effect>| ActivatedAbilityDefinition {
+        mana_cost: ManaCost::parse("{1}{W}"),
+        costs: vec![
+            PaymentCost::source(How::Tapped),
+            PaymentCost::source(How::Exiled),
+        ],
+        effects,
+        ..Default::default()
+    };
+    typed_card(
+        "fin.phoenix_down",
+        "62e299b0-9ef6-49d3-aa79-384325fed89e",
+        [CardType::Artifact],
+        PrintedCharacteristics {
+            name: "Phoenix Down".into(),
+            mana_cost: Some(ManaCost::parse("{W}")),
+            activated_abilities: vec![
+                mode(vec![Effect::put_onto_battlefield(
+                    ObjectSelector::Target(TargetSpec::graveyard_card_you_own(CardPredicate {
+                        max_mana_value: Some(4),
+                        ..CardPredicate::creature()
+                    })),
+                    true,
+                )]),
+                mode(vec![Effect::exile(ObjectSelector::Target(
+                    TargetSpec::permanent(CardPredicate {
+                        subtypes_any: subtypes(&["Skeleton", "Spirit", "Zombie"]),
+                        ..Default::default()
+                    }),
+                ))]),
+            ],
+            text_box: text_box.into(),
+            ..Default::default()
+        },
+    )
+}
+
+fn combat_tutorial() -> CardDefinition {
+    let text_box = "Target player draws two cards. Put a +1/+1 counter on up to one target creature you control.";
+    let yours = TargetSpec::creature_you_control();
+    typed_card(
+        "fin.combat_tutorial",
+        "ec195607-ac30-4931-acfd-f9d8ac8b047f",
+        [CardType::Sorcery],
+        PrintedCharacteristics {
+            name: "Combat Tutorial".into(),
+            mana_cost: Some(ManaCost::parse("{2}{U}")),
+            spell_effects: vec![
+                Effect::TargetClause {
+                    requirement: TargetRequirement::one(TargetSpec::player()),
+                    effects: vec![Effect::DrawCards {
+                        who: PlayerSelector::Target(Box::new(TargetSpec::player())),
+                        count: 2.into(),
+                    }],
+                },
+                Effect::TargetClause {
+                    requirement: TargetRequirement::up_to(1, yours.clone()),
+                    effects: vec![Effect::put_counters(
+                        ObjectSelector::Targets(yours),
+                        CounterKind::PlusOnePlusOne,
+                        1,
+                    )],
+                },
+            ],
+            text_box: text_box.into(),
+            ..Default::default()
+        },
+    )
+}
+
+fn il_mheg_pixie() -> CardDefinition {
+    let text_box = "Flying\nWhenever this creature attacks, surveil 1. (Look at the top card of your library. You may put it into your graveyard.)";
+    typed_card(
+        "fin.il_mheg_pixie",
+        "ae612312-3a8e-495f-8730-deaaf7505ca1",
+        [CardType::Creature],
+        PrintedCharacteristics {
+            name: "Il Mheg Pixie".into(),
+            mana_cost: Some(ManaCost::parse("{1}{U}")),
+            subtypes: subtypes(&["Faerie"]),
+            power: Some(2),
+            toughness: Some(1),
+            keywords: Keywords::of(&[Keyword::Flying]),
+            abilities: vec![Ability::Triggered {
+                condition: TriggerCondition::attacks(TriggerSubject::This, Per::Object),
+                intervening_if: None,
+                effects: vec![Effect::Surveil { count: 1 }],
+            }],
+            text_box: text_box.into(),
+            ..Default::default()
+        },
+    )
+}
+
+fn rook_turret() -> CardDefinition {
+    let text_box = "Flying\nWhenever another artifact you control enters, you may draw a card. If you do, discard a card.";
+    typed_card(
+        "fin.rook_turret",
+        "4572884d-0c0e-41e7-b219-f76b95fdbd01",
+        [CardType::Artifact, CardType::Creature],
+        PrintedCharacteristics {
+            name: "Rook Turret".into(),
+            mana_cost: Some(ManaCost::parse("{3}{U}")),
+            subtypes: subtypes(&["Construct"]),
+            power: Some(3),
+            toughness: Some(3),
+            keywords: Keywords::of(&[Keyword::Flying]),
+            abilities: vec![Ability::when_enters(
+                TriggerSubject::another_you_control(CardPredicate::card_type(CardType::Artifact)),
+                vec![Effect::choose_one(vec![
+                    vec![
+                        Effect::draw_cards(1.into()),
+                        // "If you do" reads the draw that happened, so a
+                        // replaced draw discards nothing.
+                        Effect::If {
+                            condition: Condition::at_least(EffectValue::CardsDrawnThisWay, 1),
+                            then: vec![Effect::discard()],
+                            otherwise: vec![],
+                        },
+                    ],
+                    vec![],
+                ])],
+            )],
+            text_box: text_box.into(),
+            ..Default::default()
+        },
+    )
+}
+
+fn cornered_by_black_mages() -> CardDefinition {
+    let text_box = "Target opponent sacrifices a creature of their choice.\nCreate a 0/1 black Wizard creature token with \"Whenever you cast a noncreature spell, this token deals 1 damage to each opponent.\"";
+    typed_card(
+        "fin.cornered_by_black_mages",
+        "688fcf8a-0a44-416a-8086-83acf9a6fe69",
+        [CardType::Sorcery],
+        PrintedCharacteristics {
+            name: "Cornered by Black Mages".into(),
+            mana_cost: Some(ManaCost::parse("{1}{B}{B}")),
+            spell_effects: vec![
+                Effect::ForPlayer {
+                    player: PlayerSelector::Target(Box::new(TargetSpec::opponent())),
+                    effects: vec![Effect::sacrifice(CardPredicate::creature())],
+                },
+                Effect::create_tokens("token.wizard_0_1_b", 1),
+            ],
+            text_box: text_box.into(),
+            ..Default::default()
+        },
+    )
+}
+
+fn fight_on() -> CardDefinition {
+    let text_box = "Return up to two target creature cards from your graveyard to your hand.";
+    let card = TargetSpec::graveyard_card_you_own(CardPredicate::creature());
+    typed_card(
+        "fin.fight_on",
+        "e1b0739a-dcc4-4034-96d7-69e551b2f36b",
+        [CardType::Instant],
+        PrintedCharacteristics {
+            name: "Fight On!".into(),
+            mana_cost: Some(ManaCost::parse("{2}{B}")),
+            spell_effects: vec![Effect::TargetClause {
+                requirement: TargetRequirement::up_to(2, card.clone()),
+                effects: vec![Effect::return_to_hand(ObjectSelector::Targets(card))],
+            }],
+            text_box: text_box.into(),
+            ..Default::default()
+        },
+    )
+}
+
+fn gaius_van_baelsar() -> CardDefinition {
+    let text_box = "When Gaius van Baelsar enters, choose one —\n• Each player sacrifices a creature token of their choice.\n• Each player sacrifices a nontoken creature of their choice.\n• Each player sacrifices an enchantment of their choice.";
+    let sacrifice = |predicate| vec![Effect::each_player_sacrifices(predicate, 1, vec![])];
+    typed_card(
+        "fin.gaius_van_baelsar",
+        "a4ee8ba5-6a79-4652-b2a4-a3dae804bc28",
+        [CardType::Creature],
+        legendary(PrintedCharacteristics {
+            name: "Gaius van Baelsar".into(),
+            mana_cost: Some(ManaCost::parse("{2}{B}{B}")),
+            subtypes: subtypes(&["Human", "Soldier"]),
+            power: Some(3),
+            toughness: Some(2),
+            abilities: vec![Ability::enters(vec![Effect::TriggerModes(Modes {
+                modes: vec![
+                    sacrifice(CardPredicate {
+                        token: true,
+                        ..CardPredicate::creature()
+                    }),
+                    sacrifice(CardPredicate::creature().and_not(CardPredicate::token())),
+                    sacrifice(CardPredicate::card_type(CardType::Enchantment)),
+                ],
+                min: 1,
+                up_to: Some(1.into()),
+                unchosen: false,
+            })])],
+            text_box: text_box.into(),
+            ..Default::default()
+        }),
+    )
+}
+
+fn namazu_trader() -> CardDefinition {
+    let text_box = "When this creature enters, you lose 1 life and create a Treasure token.\nWhenever this creature attacks, you may sacrifice another creature or artifact. If you do, surveil 2. (Look at the top two cards of your library, then put any number of them into your graveyard and the rest on top of your library in any order.)";
+    typed_card(
+        "fin.namazu_trader",
+        "f9d25b34-990d-416c-aef7-1b5a73f19dd4",
+        [CardType::Creature],
+        PrintedCharacteristics {
+            name: "Namazu Trader".into(),
+            mana_cost: Some(ManaCost::parse("{3}{B}")),
+            subtypes: subtypes(&["Fish", "Citizen"]),
+            power: Some(3),
+            toughness: Some(4),
+            abilities: vec![
+                Ability::enters(vec![
+                    Effect::LoseLife {
+                        player: PlayerSelector::You,
+                        amount: 1.into(),
+                    },
+                    Effect::create_tokens("token.treasure", 1),
+                ]),
+                Ability::Triggered {
+                    condition: TriggerCondition::attacks(TriggerSubject::This, Per::Object),
+                    intervening_if: None,
+                    effects: vec![
+                        Effect::may_sacrifice(
+                            CardPredicate {
+                                card_types_any: vec![CardType::Creature, CardType::Artifact],
+                                ..Default::default()
+                            },
+                            true,
+                        ),
+                        Effect::if_you_do(vec![Effect::Surveil { count: 2 }]),
+                    ],
+                },
+            ],
+            text_box: text_box.into(),
+            ..Default::default()
+        },
+    )
+}
+
+fn poison_the_waters() -> CardDefinition {
+    let text_box = "Choose one —\n• All creatures get -1/-1 until end of turn.\n• Target player reveals their hand. You choose an artifact or creature card from it. That player discards that card.";
+    typed_card(
+        "fin.poison_the_waters",
+        "ff2bafe7-4d0f-464d-b7ba-55a54366fc68",
+        [CardType::Sorcery],
+        PrintedCharacteristics {
+            name: "Poison the Waters".into(),
+            mana_cost: Some(ManaCost::parse("{1}{B}")),
+            spell_effects: vec![Effect::choose_one(vec![
+                vec![Effect::until_end_of_turn(
+                    ObjectSelector::each(Scope::BATTLEFIELD, CardPredicate::creature()),
+                    Modification::pump(-1, -1),
+                )],
+                vec![Effect::RevealHandDiscardChosen {
+                    target: TargetSpec::player(),
+                    predicate: CardPredicate {
+                        card_types_any: vec![CardType::Artifact, CardType::Creature],
+                        ..Default::default()
+                    },
+                    optional: false,
+                }],
+            ])],
+            text_box: text_box.into(),
+            ..Default::default()
+        },
+    )
+}
+
+fn resentful_revelation() -> CardDefinition {
+    let text_box = "Look at the top three cards of your library. Put one of them into your hand and the rest into your graveyard.\nFlashback {6}{B} (You may cast this card from your graveyard for its flashback cost. Then exile it.)";
+    let rest = Effect::move_to(ObjectSelector::Unselected, ZoneType::Graveyard);
+    typed_card(
+        "fin.resentful_revelation",
+        "945006ea-c6a1-4ee5-abb2-387c2b6d3123",
+        [CardType::Sorcery],
+        PrintedCharacteristics {
+            name: "Resentful Revelation".into(),
+            mana_cost: Some(ManaCost::parse("{1}{B}")),
+            spell_effects: vec![Effect::select_cards(
+                ObjectSelector::LibraryTop(Box::new(3.into())),
+                CardPredicate::default(),
+                1,
+                1.into(),
+                vec![
+                    Effect::put_in_hand_unrevealed(ObjectSelector::Selected),
+                    rest.clone(),
+                ],
+                vec![rest],
+            )],
+            statics: vec![StaticAbility::Flashback {
+                mana: ManaCost::parse("{6}{B}"),
+                extra: Vec::new(),
+            }],
+            text_box: text_box.into(),
+            ..Default::default()
+        },
+    )
+}
+
+fn giott_king_of_the_dwarves() -> CardDefinition {
+    let text_box = "Double strike\nWhenever Giott or another Dwarf you control enters and whenever an Equipment you control enters, you may discard a card. If you do, draw a card.";
+    // One trigger over the union, so a Dwarf Equipment triggers it once.
+    let dwarf_or_equipment = CardPredicate {
+        subtypes_any: subtypes(&["Dwarf", "Equipment"]),
+        ..Default::default()
+    };
+    typed_card(
+        "fin.giott_king_of_the_dwarves",
+        "6a7784de-a10d-4ce6-98a5-aaf3e85773b6",
+        [CardType::Creature],
+        legendary(PrintedCharacteristics {
+            name: "Giott, King of the Dwarves".into(),
+            mana_cost: Some(ManaCost::parse("{R}{W}")),
+            subtypes: subtypes(&["Dwarf", "Noble"]),
+            power: Some(1),
+            toughness: Some(1),
+            keywords: Keywords::of(&[Keyword::DoubleStrike]),
+            abilities: vec![Ability::when_enters(
+                TriggerSubject::ThisOr(Box::new(TriggerSubject::another_you_control(
+                    dwarf_or_equipment,
+                ))),
+                vec![Effect::may_discard(1, vec![Effect::draw_cards(1.into())])],
+            )],
+            text_box: text_box.into(),
+            ..Default::default()
+        }),
+    )
+}
+
+fn locke_cole() -> CardDefinition {
+    let text_box = "Deathtouch, lifelink\nWhenever Locke Cole deals combat damage to a player, draw a card, then discard a card.";
+    typed_card(
+        "fin.locke_cole",
+        "572feb8c-6976-40a8-8a34-b4db836cca56",
+        [CardType::Creature],
+        legendary(PrintedCharacteristics {
+            name: "Locke Cole".into(),
+            mana_cost: Some(ManaCost::parse("{1}{U}{B}")),
+            subtypes: subtypes(&["Human", "Rogue"]),
+            power: Some(2),
+            toughness: Some(3),
+            keywords: Keywords::of(&[Keyword::Deathtouch, Keyword::Lifelink]),
+            abilities: vec![Ability::Triggered {
+                condition: TriggerCondition::DealsCombatDamage {
+                    subject: TriggerSubject::This,
+                    to: Some(Actor::AnyPlayer),
+                    per: Per::Object,
+                },
+                intervening_if: None,
+                effects: vec![Effect::draw_cards(1.into()), Effect::discard()],
+            }],
+            text_box: text_box.into(),
+            ..Default::default()
+        }),
+    )
 }

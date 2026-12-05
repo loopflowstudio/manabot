@@ -6,8 +6,8 @@
 use managym_cards_shared::tarmogoyf_printed;
 use managym_state::{
     ability::{
-        Ability, Effect, EffectValue, ObjectSelector, PaymentCost, Per, TriggerCondition,
-        TriggerSubject,
+        Ability, Actor, Effect, EffectValue, ObjectSelector, PaymentCost, Per, PlayerSelector,
+        TriggerCondition, TriggerSubject,
     },
     card::{
         default_token_name, ActivatedAbilityDefinition, BlockRestriction, CardType, CardTypes,
@@ -62,6 +62,8 @@ pub(super) fn tokens() -> Vec<TokenDefinition> {
         spirit(),
         treasure(),
         knight_3_3_w(),
+        knight_2_2_w(),
+        wizard_0_1_b(),
         dragon_4_4_r_flying(),
         dragon_5_5_r_flying(),
         dragon_6_6_r_flying(),
@@ -837,6 +839,41 @@ fn bird_soldier_4_4_w_flying() -> TokenDefinition {
                 4,
                 [Color::White],
             )
+        },
+    )
+}
+
+fn knight_2_2_w() -> TokenDefinition {
+    token(
+        "token.knight_2_2_w",
+        "a7758a0b-9e85-4b4a-bf1c-ffcc6761dbad",
+        creature(
+            face([CardType::Creature], &["Knight"], ""),
+            2,
+            2,
+            [Color::White],
+        ),
+    )
+}
+
+fn wizard_0_1_b() -> TokenDefinition {
+    let text_box =
+        "Whenever you cast a noncreature spell, this token deals 1 damage to each opponent.";
+    let base = face([CardType::Creature], &["Wizard"], text_box);
+    token(
+        "token.wizard_0_1_b",
+        "187fe54c-7d0c-4225-9d46-3affbead897d",
+        PrintedCharacteristics {
+            abilities: vec![Ability::Triggered {
+                condition: TriggerCondition::casts(Actor::You, CardPredicate::noncreature()),
+                intervening_if: None,
+                effects: vec![Effect::DealDamageToPlayer {
+                    by: None,
+                    player: PlayerSelector::EachOpponent,
+                    amount: EffectValue::Fixed(1),
+                }],
+            }],
+            ..creature(base, 0, 1, [Color::Black])
         },
     )
 }

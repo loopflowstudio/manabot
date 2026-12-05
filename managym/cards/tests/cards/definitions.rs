@@ -858,6 +858,7 @@ fn rejects_invalid_target_provenance() {
     let damage = |what| Effect::deal_damage(1, what);
     let tax = || Effect::CounterUnlessPays {
         cost: PaymentCost::Mana(ManaCost::parse("{1}")),
+        x: None,
         exile_if: None,
     };
     let cases = [

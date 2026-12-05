@@ -50,3 +50,23 @@
   and assumptions remain in the main parent (`bc31efaaa8`), alongside the
   incoming target-provenance changes. Earlier task notes remain in the FIN 2
   parent (`a0c79758e0`).
+
+## MTG-712 Slice 8
+
+- Giott's two printed clauses ("Giott or another Dwarf you control" and
+  "an Equipment you control") are one trigger over `ThisOr(another Dwarf or
+  Equipment)`, so a Dwarf Equipment triggers it once. No catalog card is a
+  Dwarf Equipment, so the test covers Giott, a Dwarf and an Equipment
+  separately.
+- Phoenix Down's "Choose one" is two activated abilities with the shared
+  cost, following `khm.koma_cosmos_serpent` (CR 700.2a). It exiles itself
+  as a cost, so no usage cap is needed.
+- Aerith's "put a stun counter on one of them" is an untargeted
+  `SelectCards` over `ClauseTarget(0)` at resolution. XMage's scenario is
+  not recorded in `external_scenarios.jsonl`; the directed test covers the
+  already-tapped and zero-target cases.
+- Rook Turret's "If you do" reads `CardsDrawnThisWay`. No test replaces the
+  draw.
+- `cards/tests/cards/definitions.rs` needed `x: None` on a
+  `CounterUnlessPays` literal from main (a semantic conflict with the
+  `bc31efaaa8` sync). Without it the catalog root did not compile.

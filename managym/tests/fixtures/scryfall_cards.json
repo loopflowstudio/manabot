@@ -26983,5 +26983,237 @@
     "power": null,
     "toughness": null,
     "type_line": "Instant"
+  },
+  "Aerith Rescue Mission": {
+    "colors": [
+      "W"
+    ],
+    "keywords": [
+      "Take 59 Flights of Stairs",
+      "Take the Elevator"
+    ],
+    "mana_cost": "{3}{W}",
+    "name": "Aerith Rescue Mission",
+    "oracle_text": "Choose one —\n• Take the Elevator — Create three 1/1 colorless Hero creature tokens.\n• Take 59 Flights of Stairs — Tap up to three target creatures. Put a stun counter on one of them. (If a permanent with a stun counter would become untapped, remove one from it instead.)",
+    "power": null,
+    "toughness": null,
+    "type_line": "Sorcery"
+  },
+  "Ambrosia Whiteheart": {
+    "colors": [
+      "W"
+    ],
+    "keywords": [
+      "Flash",
+      "Landfall"
+    ],
+    "mana_cost": "{1}{W}",
+    "name": "Ambrosia Whiteheart",
+    "oracle_text": "Flash\nWhen Ambrosia Whiteheart enters, you may return another permanent you control to its owner's hand.\nLandfall — Whenever a land you control enters, Ambrosia Whiteheart gets +1/+0 until end of turn.",
+    "power": "2",
+    "toughness": "2",
+    "type_line": "Legendary Creature — Bird"
+  },
+  "Ashe, Princess of Dalmasca": {
+    "colors": [
+      "W"
+    ],
+    "keywords": [],
+    "mana_cost": "{2}{W}",
+    "name": "Ashe, Princess of Dalmasca",
+    "oracle_text": "Whenever Ashe attacks, look at the top five cards of your library. You may reveal an artifact card from among them and put it into your hand. Put the rest on the bottom of your library in a random order.",
+    "power": "3",
+    "toughness": "2",
+    "type_line": "Legendary Creature — Human Rebel Noble"
+  },
+  "Battle Menu": {
+    "colors": [
+      "W"
+    ],
+    "keywords": [
+      "Attack",
+      "Ability",
+      "Item",
+      "Magic"
+    ],
+    "mana_cost": "{1}{W}",
+    "name": "Battle Menu",
+    "oracle_text": "Choose one —\n• Attack — Create a 2/2 white Knight creature token.\n• Ability — Target creature gets +0/+4 until end of turn.\n• Magic — Destroy target creature with power 4 or greater.\n• Item — You gain 4 life.",
+    "power": null,
+    "toughness": null,
+    "type_line": "Instant"
+  },
+  "Magitek Infantry": {
+    "colors": [
+      "W"
+    ],
+    "keywords": [],
+    "mana_cost": "{W}",
+    "name": "Magitek Infantry",
+    "oracle_text": "This creature gets +1/+0 as long as you control another artifact.\n{2}{W}: Search your library for a card named Magitek Infantry, put it onto the battlefield tapped, then shuffle.",
+    "power": "1",
+    "toughness": "1",
+    "type_line": "Artifact Creature — Robot Soldier"
+  },
+  "Phoenix Down": {
+    "colors": [
+      "W"
+    ],
+    "keywords": [],
+    "mana_cost": "{W}",
+    "name": "Phoenix Down",
+    "oracle_text": "{1}{W}, {T}, Exile this artifact: Choose one —\n• Return target creature card with mana value 4 or less from your graveyard to the battlefield tapped.\n• Exile target Skeleton, Spirit, or Zombie.",
+    "power": null,
+    "toughness": null,
+    "type_line": "Artifact"
+  },
+  "Combat Tutorial": {
+    "colors": [
+      "U"
+    ],
+    "keywords": [],
+    "mana_cost": "{2}{U}",
+    "name": "Combat Tutorial",
+    "oracle_text": "Target player draws two cards. Put a +1/+1 counter on up to one target creature you control.",
+    "power": null,
+    "toughness": null,
+    "type_line": "Sorcery"
+  },
+  "Il Mheg Pixie": {
+    "colors": [
+      "U"
+    ],
+    "keywords": [
+      "Flying",
+      "Surveil"
+    ],
+    "mana_cost": "{1}{U}",
+    "name": "Il Mheg Pixie",
+    "oracle_text": "Flying\nWhenever this creature attacks, surveil 1. (Look at the top card of your library. You may put it into your graveyard.)",
+    "power": "2",
+    "toughness": "1",
+    "type_line": "Creature — Faerie"
+  },
+  "Rook Turret": {
+    "colors": [
+      "U"
+    ],
+    "keywords": [
+      "Flying"
+    ],
+    "mana_cost": "{3}{U}",
+    "name": "Rook Turret",
+    "oracle_text": "Flying\nWhenever another artifact you control enters, you may draw a card. If you do, discard a card.",
+    "power": "3",
+    "toughness": "3",
+    "type_line": "Artifact Creature — Construct"
+  },
+  "Cornered by Black Mages": {
+    "colors": [
+      "B"
+    ],
+    "keywords": [],
+    "mana_cost": "{1}{B}{B}",
+    "name": "Cornered by Black Mages",
+    "oracle_text": "Target opponent sacrifices a creature of their choice.\nCreate a 0/1 black Wizard creature token with \"Whenever you cast a noncreature spell, this token deals 1 damage to each opponent.\"",
+    "power": null,
+    "toughness": null,
+    "type_line": "Sorcery"
+  },
+  "Fight On!": {
+    "colors": [
+      "B"
+    ],
+    "keywords": [],
+    "mana_cost": "{2}{B}",
+    "name": "Fight On!",
+    "oracle_text": "Return up to two target creature cards from your graveyard to your hand.",
+    "power": null,
+    "toughness": null,
+    "type_line": "Instant"
+  },
+  "Gaius van Baelsar": {
+    "colors": [
+      "B"
+    ],
+    "keywords": [],
+    "mana_cost": "{2}{B}{B}",
+    "name": "Gaius van Baelsar",
+    "oracle_text": "When Gaius van Baelsar enters, choose one —\n• Each player sacrifices a creature token of their choice.\n• Each player sacrifices a nontoken creature of their choice.\n• Each player sacrifices an enchantment of their choice.",
+    "power": "3",
+    "toughness": "2",
+    "type_line": "Legendary Creature — Human Soldier"
+  },
+  "Namazu Trader": {
+    "colors": [
+      "B"
+    ],
+    "keywords": [
+      "Surveil",
+      "Treasure"
+    ],
+    "mana_cost": "{3}{B}",
+    "name": "Namazu Trader",
+    "oracle_text": "When this creature enters, you lose 1 life and create a Treasure token.\nWhenever this creature attacks, you may sacrifice another creature or artifact. If you do, surveil 2. (Look at the top two cards of your library, then put any number of them into your graveyard and the rest on top of your library in any order.)",
+    "power": "3",
+    "toughness": "4",
+    "type_line": "Creature — Fish Citizen"
+  },
+  "Poison the Waters": {
+    "colors": [
+      "B"
+    ],
+    "keywords": [],
+    "mana_cost": "{1}{B}",
+    "name": "Poison the Waters",
+    "oracle_text": "Choose one —\n• All creatures get -1/-1 until end of turn.\n• Target player reveals their hand. You choose an artifact or creature card from it. That player discards that card.",
+    "power": null,
+    "toughness": null,
+    "type_line": "Sorcery"
+  },
+  "Resentful Revelation": {
+    "colors": [
+      "B"
+    ],
+    "keywords": [
+      "Flashback"
+    ],
+    "mana_cost": "{1}{B}",
+    "name": "Resentful Revelation",
+    "oracle_text": "Look at the top three cards of your library. Put one of them into your hand and the rest into your graveyard.\nFlashback {6}{B} (You may cast this card from your graveyard for its flashback cost. Then exile it.)",
+    "power": null,
+    "toughness": null,
+    "type_line": "Sorcery"
+  },
+  "Giott, King of the Dwarves": {
+    "colors": [
+      "R",
+      "W"
+    ],
+    "keywords": [
+      "Double strike"
+    ],
+    "mana_cost": "{R}{W}",
+    "name": "Giott, King of the Dwarves",
+    "oracle_text": "Double strike\nWhenever Giott or another Dwarf you control enters and whenever an Equipment you control enters, you may discard a card. If you do, draw a card.",
+    "power": "1",
+    "toughness": "1",
+    "type_line": "Legendary Creature — Dwarf Noble"
+  },
+  "Locke Cole": {
+    "colors": [
+      "B",
+      "U"
+    ],
+    "keywords": [
+      "Lifelink",
+      "Deathtouch"
+    ],
+    "mana_cost": "{1}{U}{B}",
+    "name": "Locke Cole",
+    "oracle_text": "Deathtouch, lifelink\nWhenever Locke Cole deals combat damage to a player, draw a card, then discard a card.",
+    "power": "2",
+    "toughness": "3",
+    "type_line": "Legendary Creature — Human Rogue"
   }
 }
