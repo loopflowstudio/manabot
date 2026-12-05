@@ -346,19 +346,10 @@ fn cr_111_4_dwarven_reinforcements_unnamed_token_name() {
 
 #[test]
 fn cr_613_7a_rune_keeps_its_flying_grant_after_the_hammer_reattaches() {
-    rune_keeps_its_flying_grant_after_hammer_reattaches(false);
-}
-
-#[test]
-fn cr_613_7a_rune_keeps_its_flying_grant_in_a_lower_slot() {
-    rune_keeps_its_flying_grant_after_hammer_reattaches(true);
-}
-
-fn rune_keeps_its_flying_grant_after_hammer_reattaches(invert_slots: bool) {
     use crate::support::{
         game::five_color_setup,
-        inspect::{card_of, hand, keywords, observed, permanent_named},
-        play::{cast, equip_hammer, settle, spend_colorless},
+        inspect::{hand, keywords, observed},
+        play::{activate, cast, settle, spend_colorless},
     };
     use managym::state::{card::Keyword, game_object::Target};
 
@@ -371,7 +362,14 @@ fn rune_keeps_its_flying_grant_after_hammer_reattaches(invert_slots: bool) {
     let hammer = s.force_permanent_on_battlefield(0, "Colossus Hammer");
     let sailor = s.force_permanent_on_battlefield(0, "Spectral Sailor");
     let ogre = s.force_permanent_on_battlefield(0, "Gray Ogre");
-    equip_hammer(&mut s, hammer, sailor);
+    let equip = |s: &mut crate::support::game::Scenario, target| {
+        s.set_player_mana_pool(0, "8");
+        activate(s, hammer, 0);
+        assert!(s.choose_target(Target::Permanent(target)));
+        spend_colorless(s);
+        settle(s);
+    };
+    equip(&mut s, sailor);
     assert!(!keywords(&s, sailor).has(Keyword::Flying));
     assert_eq!(observed(&s, sailor).power, 11);
 
@@ -384,22 +382,7 @@ fn rune_keeps_its_flying_grant_after_hammer_reattaches(invert_slots: bool) {
     assert_eq!(hand(&s, 0).len(), hand_before + 1);
     assert!(keywords(&s, sailor).has(Keyword::Flying));
 
-    let hammer = if invert_slots {
-        // Battlefield slots are append-only. Permute the fixture's storage
-        // without changing its appearances, attachments or timestamps.
-        let rune = permanent_named(&s, "Rune of Flight");
-        let rune_object = card_of(&s, rune);
-        let hammer_object = card_of(&s, hammer);
-        let state = &mut s.game_mut().state;
-        state.permanents.swap(rune.0, hammer.0);
-        state.object_to_permanent[rune_object.slot()] = Some(hammer);
-        state.object_to_permanent[hammer_object.slot()] = Some(rune);
-        assert!(hammer.0 < rune.0);
-        rune
-    } else {
-        hammer
-    };
-    equip_hammer(&mut s, hammer, ogre);
+    equip(&mut s, ogre);
     assert!(keywords(&s, ogre).has(Keyword::Flying));
     assert_eq!(observed(&s, ogre).power, 12);
     assert_eq!(observed(&s, sailor).power, 1);

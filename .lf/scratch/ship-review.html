@@ -3,7 +3,7 @@
 <head>
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
-<title>MTG-240 ship review: Apply keyword grants and removals in layer timestamp order</title>
+<title>MTG-764 ship review: Preserve prepare-spell identity when copying a spell (CR 723.3d)</title>
 <style>
 /* Default review page theme tokens (light and dark).
  * Override per repository in `.lf/theme.css` (CSS custom properties only). */
@@ -848,318 +848,201 @@ button.lf-btn-quiet[aria-pressed="true"] {
 </head>
 <body>
 <main class="lf-page">
-<h1>MTG-240 ship review: Apply keyword grants and removals in layer timestamp order</h1>
+<h1>MTG-764 ship review: Preserve prepare-spell identity when copying a spell (CR 723.3d)</h1>
 
-<p><strong>Status (headless ship-review).</strong> Implemented across <code>7798d1545d</code>, <code>3411731691</code>, and <code>958e5a94ca</code> (the last fixing the granted-static copy-timestamp mismatch found in concept review), compressed in <code>9cce2bdb9c</code>, QA-verified across 200 paired games and Academy replay in <code>f246dfe16a</code>, and published in <a href="https://github.com/loopflowstudio/manabot/pull/797">PR #797</a> at <code>8efcee3491</code> against merge base <code>0ceae02f9d</code>. All CI checks — including <code>Engine Budget</code>, <code>Rust Tests</code>, <code>Python Unit Tests</code>, and <code>Protocol v1 Conformance</code> — passed. The three related outside findings are bundled into one follow-up Task <code data-no-check>b8dfab</code> in wave <code>engine</code> (pending Linear sync).</p>
+<p><strong>Status (headless ship-review).</strong> Implemented in <code>2e52b8499a</code>, concept-reviewed at <code>7f71d7d3aa</code> (verdict <strong>advance</strong>), simplified in <code>7d0b77a9d8</code>, QA-verified in a real seeded game and Academy replay in <code>93bf6a4b62</code>, synced onto <code>main</code> at <code>36b2b13692</code>, and open in <a href="https://github.com/loopflowstudio/manabot/pull/795">PR #795</a>. The full <code>CI</code> workflow (<a href="https://github.com/loopflowstudio/manabot/actions/runs/47547842216">run 47547842216</a>, including <code>Rust Tests</code>, <code>Python Unit Tests</code>, <code>Academy UI</code>, <code>Protocol v1 Conformance</code>, <code>Semantic Kernel Conformance</code>, <code>Engine Budget</code>, and all integration shards) passed at <code>36b2b13692</code>. Outside <code>.lf/</code>, the diff touches 16 files across engine, docs, Academy, LLM text, schema, and tests; the only runtime engine edit is removing one line (<code>spell.from_prepared = false;</code>) in <code>managym/src/flow/retarget.rs</code>. One pre-existing Academy History labeling bug surfaced in QA is filed in the <code>academy</code> wave as <code data-no-check>85dd81</code>.</p>
 
 <h2>What changes for the person</h2>
 
-<p><strong>Layer 6</strong> is the stage of Magic's continuous-effect pipeline (CR 613.1f) where permanents gain or lose abilities and keywords. Within a layer, independent effects apply in <strong>timestamp order</strong> (CR 613.7): newer effects overwrite older ones. When an Equipment or Aura reattaches to a new permanent, it gets a new timestamp (CR 613.7e), moving its printed and granted static abilities forward together while keeping the order in which it acquired them (CR 613.7a).</p>
+<p>A <strong>prepare spell</strong> is the inset spell of a preparation card on the stack (such as Goblin Glasswright's <em>Craft with Pride</em> or Konstrari Improviser's <em>Soul Tether</em>). Under CR 723.3d, copying a prepare spell on the stack produces another prepare spell—including when copying a copy (chained Fork) or copying from <strong>last known information</strong> (LKI, the engine's saved snapshot of a spell's copiable values after it leaves the stack, e.g., when countered before a copy trigger resolves). A stack copy still was never cast (CR 707.10): it spends zero mana, fires no cast triggers (such as Codie, Ravenous Codex's <strong>prepared spell</strong> trigger), records no turn cast, and does not inherit flashback's exile-on-exit replacement (CR 702.34a).</p>
 
-<p>Commit <code>423dd2fcde</code> (MTG-244) already moved Layer 6 evaluation into <code>managym/src/flow/layers.rs</code>, resolving the original <code>statics.rs</code> keyword-coalescing bug. MTG-240 fixes three residual timestamp-order defects found during verification and pins cross-projection parity:</p>
+<p>Every shared projection—<code>Observation</code> (<code>StackObject.from_prepared</code>), <strong>v11</strong> (the published flat-buffer policy input, column <code>stack::FROM_PREPARED</code>), <strong>Scene</strong> (the experimental graph policy input), <strong>Experience</strong> (the viewer-safe JSON protocol shared with Academy), Academy's stack badge, and LLM text—now reports both the original and its copy as a <code>prepare spell</code> while showing paid mana only on the cast original.</p>
 
-<ul>
-  <li><strong>Attachment renewal tie-breaks by acquisition order, not storage slot.</strong> Previously, when Colossus Hammer re-equipped after Rune of Flight enchanted it, both statics shared the Hammer's renewed timestamp and fell back to <code>NodeKey</code> (which starts with the grantor's slot index). A Rune in a lower permanent slot sorted ahead of the Hammer's printed removal and silently failed to restore flying.</li>
-  <li><strong>Live copy effects and granted statics do not bleed timestamps into each other.</strong> A temporary copy of Colossus Hammer now renews its copied statics when it equips (<code>max(host.timestamp, copy_timestamp)</code>), while a granted static (like Rune of Flight on an Equipment that temporarily becomes a copy of Goldvein Pick) stays anchored to the host permanent's own timestamp rather than jumping to the copy's timestamp.</li>
-  <li><strong>Entry keyword counters keep their entry timestamp across reattachment.</strong> A keyword counter placed at entry uses <code>Permanent.id</code> rather than <code>Permanent.timestamp</code>, so reattaching does not make an older counter supersede a later removal.</li>
-  <li><strong>Every projection agrees across cleanup.</strong> <code>Observation</code>, v11 policy arrays (the published tensor format), Scene (the graph policy view), LLM text, permanent details, and the Academy experience projection all drop flying when Emerald Charm's end-of-turn removal resolves and restore it at cleanup while leaving the Hammer and Rune active.</li>
-</ul>
+<div class="lf-before-after">
+  <div class="lf-before-after-pane">
+    <div class="lf-before-after-label">Before</div>
+    
+    <p><strong>Base (<code>3e8d6020e2</code>):</strong> copying a prepare spell cleared <code>from_prepared</code>. LLM text said <code>cast from a prepared copy</code> on the original only, Academy badged only the original as <code>prepared</code>, and the XMage-derived test <code>sos::copying_a_prepare_spell_preserves_its_rules_identity</code> was ignored.</p>
+    <pre><code>S1 (Craft with Pride): spell [D2]; controller You; source S1 (Craft with Pride).
+S2 (Craft with Pride): spell [D2]; controller You; source S2 (Craft with Pride); spent 1 mana to cast; cast from a prepared copy.</code></pre>
+  
+  </div>
+  <div class="lf-before-after-pane">
+    <div class="lf-before-after-label">After</div>
+    
+    <p><strong>Branch (<code>36b2b13692</code>):</strong> seeded real game (30 Mountain / 15 Fork / 15 Goblin Glasswright vs 40 Mountain, seed 3) captured via <code>capture_text_decision</code> and <code>decision_surface_view</code> after Fork copies Craft with Pride:</p>
+    <pre><code>S1 (Craft with Pride): spell [D2]; controller You; source S1 (Craft with Pride); prepare spell.
+S2 (Craft with Pride): spell [D2]; controller You; source S2 (Craft with Pride); spent 1 mana to cast; prepare spell.</code></pre>
+    <p>Academy stack entries report <code>from_prepared: [True, True]</code> and <code>mana_spent: [None, 1]</code>, and Forking the copy yields 3 Treasure Tokens.</p>
+  
+  </div>
+</div>
 
-<p>Real QA output from seed 20001 after Colossus Hammer re-equipped onto Gray Ogre while carrying Rune of Flight (<code>capture_text_decision</code> and <code>managym academy replay</code>):</p>
 
-<pre><code>P10 (Gray Ogre) … power/toughness 13/13 … effective keywords flying</code></pre>
+<p>Academy replay at the same position (both stack rows carry the <strong>prepare spell</strong> badge; the old <code>prepared</code> badge is gone):</p>
+<img src="qa-academy-stack.png" alt="Academy replay showing two Craft with Pride stack entries, each with a 'prepare spell' badge" style="max-width:100%">
 
-<img src="qa-academy-ogre.png" alt="Academy replay showing Gray Ogre at 13/13 with Flying badge and Rune-less Hammer Wind Drake at 12/12 without Flying" style="max-width:100%">
-
-<p>Try the targeted Layer 6 regressions in debug (with <code>debug_assert!</code> active) and the cross-projection Python parity check:</p>
-
-<pre><code>cd managym &amp;&amp; CARGO_BUILD_JOBS=2 cargo nextest run --locked --profile ci --ignore-default-filter --test-threads 2 -E 'test(cr_613_7) | test(scene_shows_intervening_flying_grant)'
-uv run python -m pytest tests/verify/test_shared_effect_transport.py -k test_flying_loss_and_cleanup_agree_across_projections</code></pre>
+<p><strong>Try it locally</strong> (focused Rust witnesses + schema parity + Python projections):</p>
+<pre><code>(cd managym &amp;&amp; CARGO_BUILD_JOBS=2 cargo nextest run --locked --profile ci --ignore-default-filter --test-threads 2 -p managym -p managym-cards --test sos --test fra --test experience_protocol_tests -E 'test(copying_a_prepare_spell_preserves_its_rules_identity) | test(fra::codie_copies_prepared_spells) | test(fra::heartwood_mana_pays_its_prepared_spell) | test(fra::twinned_vision_draws_two_only_when_cast_from_outside_hand) | binary(=experience_protocol_tests)') &amp;&amp; uv run --no-sync python -m pytest -q tests/semantic/test_text_observation.py::test_prepare_spell_identity_does_not_imply_mana_was_spent_to_cast tests/model/test_scene_prepared.py tests/academy/test_experience_protocol.py</code></pre>
 
 <h2>How it works</h2>
 
-<p>A private <code>EffectTimestamp</code> value pairs an ability's <strong>effective timestamp</strong> (<code>object.max(acquired)</code>, used to order against unrelated effects and passed downstream to <code>NodeContext</code> and <code>GrantKey</code>) with its <strong>acquisition timestamp</strong> (<code>acquired</code>, used to break ties when an object's timestamp renews, ahead of <code>NodeKey</code>). Definition-derived statics on one permanent share the timestamp stored on their cached <code>SourceSeed</code> (the per-permanent layer plan); granted statics, emblems, counters, and resolved records hold theirs on <code>DynamicNode</code>.</p>
+<p><code>Game::prepare_copy</code> builds a pending stack copy from either the live <code>StackObject::Spell</code> or its <code>spell_lki</code> snapshot (when the original already left the stack). Deleting the single <code>spell.from_prepared = false;</code> reset lets prepare-spell identity ride along like <code>profile</code> and <code>kicked</code>, while the remaining resets strip cast-only state:</p>
 
-<div class="lf-codeblock" data-path="managym/src/flow/layers.rs"><div class="lf-codeblock-header"><span class="lf-codeblock-path">managym/src/flow/layers.rs:205-227</span><button type="button" class="lf-btn-quiet" data-notes-toggle>Hide line notes</button></div><div class="lf-codeblock-scroll"><table class="lf-code-table"><tbody>
-<tr class="lf-hunk"><td colspan="4">@@ -202,11 +202,27 @@ impl Ord for NodeKey {</td></tr>
-<tr class="lf-add lf-code-row" data-line="205"><td class="lf-ln lf-ln-old"></td><td class="lf-ln lf-ln-new">205</td><td class="lf-sign">+</td><td>/// CR 613.7a: renewing an object&#39;s timestamp moves its static effects</td></tr>
-<tr class="lf-add lf-code-row" data-line="206"><td class="lf-ln lf-ln-old"></td><td class="lf-ln lf-ln-new">206</td><td class="lf-sign">+</td><td>/// together without changing the order in which it acquired the abilities.</td></tr>
-<tr class="lf-add lf-code-row" data-line="207"><td class="lf-ln lf-ln-old"></td><td class="lf-ln lf-ln-new">207</td><td class="lf-sign">+</td><td>#[derive(Clone, Copy, Debug, PartialEq, Eq, PartialOrd, Ord)]</td></tr>
-<tr class="lf-add lf-code-row" data-line="208"><td class="lf-ln lf-ln-old"></td><td class="lf-ln lf-ln-new">208</td><td class="lf-sign">+</td><td>struct EffectTimestamp {</td></tr>
-<tr class="lf-line-note" data-notes><td colspan="4">Derived <code>Ord</code> compares <code>effective</code> first, then <code>acquired</code>. Keeping this separate from <code>NodeKey</code> preserves inline key storage and <code>coverage_static_source</code> attribution.</td></tr>
-<tr class="lf-add lf-code-row" data-line="209"><td class="lf-ln lf-ln-old"></td><td class="lf-ln lf-ln-new">209</td><td class="lf-sign">+</td><td>    effective: PublicId,</td></tr>
-<tr class="lf-add lf-code-row" data-line="210"><td class="lf-ln lf-ln-old"></td><td class="lf-ln lf-ln-new">210</td><td class="lf-sign">+</td><td>    acquired: PublicId,</td></tr>
-<tr class="lf-add lf-code-row" data-line="211"><td class="lf-ln lf-ln-old"></td><td class="lf-ln lf-ln-new">211</td><td class="lf-sign">+</td><td>}</td></tr>
-<tr class="lf-add lf-code-row" data-line="212"><td class="lf-ln lf-ln-old"></td><td class="lf-ln lf-ln-new">212</td><td class="lf-sign">+</td><td></td></tr>
-<tr class="lf-add lf-code-row" data-line="213"><td class="lf-ln lf-ln-old"></td><td class="lf-ln lf-ln-new">213</td><td class="lf-sign">+</td><td>impl EffectTimestamp {</td></tr>
-<tr class="lf-add lf-code-row" data-line="214"><td class="lf-ln lf-ln-old"></td><td class="lf-ln lf-ln-new">214</td><td class="lf-sign">+</td><td>    fn new(object: PublicId, acquired: PublicId) -&gt; Self {</td></tr>
-<tr class="lf-add lf-code-row" data-line="215"><td class="lf-ln lf-ln-old"></td><td class="lf-ln lf-ln-new">215</td><td class="lf-sign">+</td><td>        Self {</td></tr>
-<tr class="lf-add lf-code-row" data-line="216"><td class="lf-ln lf-ln-old"></td><td class="lf-ln lf-ln-new">216</td><td class="lf-sign">+</td><td>            effective: object.max(acquired),</td></tr>
-<tr class="lf-add lf-code-row" data-line="217"><td class="lf-ln lf-ln-old"></td><td class="lf-ln lf-ln-new">217</td><td class="lf-sign">+</td><td>            acquired,</td></tr>
-<tr class="lf-add lf-code-row" data-line="218"><td class="lf-ln lf-ln-old"></td><td class="lf-ln lf-ln-new">218</td><td class="lf-sign">+</td><td>        }</td></tr>
-<tr class="lf-add lf-code-row" data-line="219"><td class="lf-ln lf-ln-old"></td><td class="lf-ln lf-ln-new">219</td><td class="lf-sign">+</td><td>    }</td></tr>
-<tr class="lf-add lf-code-row" data-line="220"><td class="lf-ln lf-ln-old"></td><td class="lf-ln lf-ln-new">220</td><td class="lf-sign">+</td><td>}</td></tr>
-<tr class="lf-add lf-code-row" data-line="221"><td class="lf-ln lf-ln-old"></td><td class="lf-ln lf-ln-new">221</td><td class="lf-sign">+</td><td></td></tr>
-<tr class="lf-ctx lf-code-row" data-old-line="205" data-line="222"><td class="lf-ln lf-ln-old">205</td><td class="lf-ln lf-ln-new">222</td><td class="lf-sign"> </td><td>#[derive(Clone, Debug, PartialEq)]</td></tr>
-<tr class="lf-ctx lf-code-row" data-old-line="206" data-line="223"><td class="lf-ln lf-ln-old">206</td><td class="lf-ln lf-ln-new">223</td><td class="lf-sign"> </td><td>struct StaticEntry {</td></tr>
-<tr class="lf-ctx lf-code-row" data-old-line="207" data-line="224"><td class="lf-ln lf-ln-old">207</td><td class="lf-ln lf-ln-new">224</td><td class="lf-sign"> </td><td>    origin: AbilityOrigin,</td></tr>
-<tr class="lf-ctx lf-code-row" data-old-line="208" data-line="225"><td class="lf-ln lf-ln-old">208</td><td class="lf-ln lf-ln-new">225</td><td class="lf-sign"> </td><td>    key: NodeKey,</td></tr>
-<tr class="lf-del lf-code-row" data-old-line="209"><td class="lf-ln lf-ln-old">209</td><td class="lf-ln lf-ln-new"></td><td class="lf-sign">-</td><td>    timestamp: PublicId,</td></tr>
-<tr class="lf-ctx lf-code-row" data-old-line="210" data-line="226"><td class="lf-ln lf-ln-old">210</td><td class="lf-ln lf-ln-new">226</td><td class="lf-sign"> </td><td>    ability: StaticAbility,</td></tr>
-<tr class="lf-ctx lf-code-row" data-old-line="211" data-line="227"><td class="lf-ln lf-ln-old">211</td><td class="lf-ln lf-ln-new">227</td><td class="lf-sign"> </td><td>}</td></tr>
-<tr class="lf-ctx lf-code-row" data-old-line="212" data-line="228"><td class="lf-ln lf-ln-old">212</td><td class="lf-ln lf-ln-new">228</td><td class="lf-sign"> </td><td>// Derived fields written by `finish_object`: tracked per object so</td></tr>
+<div class="lf-codeblock" data-path="managym/src/flow/retarget.rs"><div class="lf-codeblock-header"><span class="lf-codeblock-path">managym/src/flow/retarget.rs</span><button type="button" class="lf-btn-quiet" data-notes-toggle>Hide line notes</button></div><div class="lf-codeblock-scroll"><table class="lf-code-table"><tbody>
+<tr class="lf-hunk"><td colspan="4">@@ -420,9 +420,10 @@ impl Game {</td></tr>
+<tr class="lf-ctx lf-code-row" data-old-line="420" data-line="420"><td class="lf-ln lf-ln-old">420</td><td class="lf-ln lf-ln-new">420</td><td class="lf-sign"> </td><td>                        .expect(&quot;copiable spell has a face&quot;)</td></tr>
+<tr class="lf-ctx lf-code-row" data-old-line="421" data-line="421"><td class="lf-ln lf-ln-old">421</td><td class="lf-ln lf-ln-new">421</td><td class="lf-sign"> </td><td>                        .apply_copy_exceptions(exceptions);</td></tr>
+<tr class="lf-ctx lf-code-row" data-old-line="422" data-line="422"><td class="lf-ln lf-ln-old">422</td><td class="lf-ln lf-ln-new">422</td><td class="lf-sign"> </td><td>                }</td></tr>
+<tr class="lf-add lf-code-row" data-line="423"><td class="lf-ln lf-ln-old"></td><td class="lf-ln lf-ln-new">423</td><td class="lf-sign">+</td><td>                // A copy retains prepare-spell identity (CR 723.3d), but</td></tr>
+<tr class="lf-add lf-code-row" data-line="424"><td class="lf-ln lf-ln-old"></td><td class="lf-ln lf-ln-new">424</td><td class="lf-sign">+</td><td>                // it was never cast (CR 707.10) and does not inherit flashback&#39;s</td></tr>
+<tr class="lf-add lf-code-row" data-line="425"><td class="lf-ln lf-ln-old"></td><td class="lf-ln lf-ln-new">425</td><td class="lf-sign">+</td><td>                // exit replacement (CR 702.34a).</td></tr>
+<tr class="lf-ctx lf-code-row" data-old-line="423" data-line="426"><td class="lf-ln lf-ln-old">423</td><td class="lf-ln lf-ln-new">426</td><td class="lf-sign"> </td><td>                spell.spent = spell.spent.without_mana();</td></tr>
+<tr class="lf-line-note" data-notes><td colspan="4">Cast facts still clear on copies: zero mana spent (CR 707.10), normal exit instead of flashback exile (CR 702.34a), and <code>publish_copy</code> never emits <code>GameEvent::SpellCast</code> or appends to <code>turn.casts</code>.</td></tr>
+<tr class="lf-del lf-code-row" data-old-line="424"><td class="lf-ln lf-ln-old">424</td><td class="lf-ln lf-ln-new"></td><td class="lf-sign">-</td><td>                // A stack copy was never cast using the original&#39;s permission.</td></tr>
+<tr class="lf-del lf-code-row" data-old-line="425"><td class="lf-ln lf-ln-old">425</td><td class="lf-ln lf-ln-new"></td><td class="lf-sign">-</td><td>                spell.from_prepared = false;</td></tr>
+<tr class="lf-line-note" data-notes><td colspan="4">Removing this overwrite preserves prepare-spell identity for live copies, LKI copies after counterspell, and chained copies of copies (CR 723.3d).</td></tr>
+<tr class="lf-ctx lf-code-row" data-old-line="426" data-line="427"><td class="lf-ln lf-ln-old">426</td><td class="lf-ln lf-ln-new">427</td><td class="lf-sign"> </td><td>                spell.leave_stack = crate::state::permission::LeaveStack::Normal;</td></tr>
+<tr class="lf-ctx lf-code-row" data-old-line="427" data-line="428"><td class="lf-ln lf-ln-old">427</td><td class="lf-ln lf-ln-new">428</td><td class="lf-sign"> </td><td>                spell.controller = controller;</td></tr>
+<tr class="lf-ctx lf-code-row" data-old-line="428" data-line="429"><td class="lf-ln lf-ln-old">428</td><td class="lf-ln lf-ln-new">429</td><td class="lf-sign"> </td><td>            }</td></tr>
 </tbody></table></div></div>
 
-<div class="lf-codeblock" data-path="managym/src/flow/layers.rs"><div class="lf-codeblock-header"><span class="lf-codeblock-path">managym/src/flow/layers.rs:1332-1346</span><button type="button" class="lf-btn-quiet" data-notes-toggle>Hide line notes</button></div><div class="lf-codeblock-scroll"><table class="lf-code-table"><tbody>
-<tr class="lf-hunk"><td colspan="4">@@ -1318,13 +1332,14 @@ impl EvalNode {</td></tr>
-<tr class="lf-ctx lf-code-row" data-old-line="1318" data-line="1332"><td class="lf-ln lf-ln-old">1318</td><td class="lf-ln lf-ln-new">1332</td><td class="lf-sign"> </td><td>    fn timestamp_key&lt;&#39;a&gt;(</td></tr>
-<tr class="lf-ctx lf-code-row" data-old-line="1319" data-line="1333"><td class="lf-ln lf-ln-old">1319</td><td class="lf-ln lf-ln-new">1333</td><td class="lf-sign"> </td><td>        &amp;&#39;a self,</td></tr>
-<tr class="lf-ctx lf-code-row" data-old-line="1320" data-line="1334"><td class="lf-ln lf-ln-old">1320</td><td class="lf-ln lf-ln-new">1334</td><td class="lf-sign"> </td><td>        seeds: &amp;&#39;a [Option&lt;Arc&lt;SourceSeed&gt;&gt;],</td></tr>
-<tr class="lf-add lf-code-row" data-line="1335"><td class="lf-ln lf-ln-old"></td><td class="lf-ln lf-ln-new">1335</td><td class="lf-sign">+</td><td>    ) -&gt; (bool, EffectTimestamp, &amp;&#39;a [usize]) {</td></tr>
-<tr class="lf-ctx lf-code-row" data-old-line="1322" data-line="1336"><td class="lf-ln lf-ln-old">1322</td><td class="lf-ln lf-ln-new">1336</td><td class="lf-sign"> </td><td>        match self {</td></tr>
-<tr class="lf-ctx lf-code-row" data-old-line="1323" data-line="1337"><td class="lf-ln lf-ln-old">1323</td><td class="lf-ln lf-ln-new">1337</td><td class="lf-sign"> </td><td>            Self::Seed {</td></tr>
-<tr class="lf-ctx lf-code-row" data-old-line="1324" data-line="1338"><td class="lf-ln lf-ln-old">1324</td><td class="lf-ln lf-ln-new">1338</td><td class="lf-sign"> </td><td>                slot, node_index, ..</td></tr>
-<tr class="lf-ctx lf-code-row" data-old-line="1325" data-line="1339"><td class="lf-ln lf-ln-old">1325</td><td class="lf-ln lf-ln-new">1339</td><td class="lf-sign"> </td><td>            } =&gt; {</td></tr>
-<tr class="lf-add lf-code-row" data-line="1340"><td class="lf-ln lf-ln-old"></td><td class="lf-ln lf-ln-new">1340</td><td class="lf-sign">+</td><td>                let seed = seeds[*slot as usize].as_ref().unwrap();</td></tr>
-<tr class="lf-add lf-code-row" data-line="1341"><td class="lf-ln lf-ln-old"></td><td class="lf-ln lf-ln-new">1341</td><td class="lf-sign">+</td><td>                let node = &amp;seed.nodes[*node_index as usize];</td></tr>
-<tr class="lf-add lf-code-row" data-line="1342"><td class="lf-ln lf-ln-old"></td><td class="lf-ln lf-ln-new">1342</td><td class="lf-sign">+</td><td>                (!node.plan.cda, seed.timestamp, node.key.as_slice())</td></tr>
-<tr class="lf-line-note" data-notes><td colspan="4">Definition-derived statics read <code>seed.timestamp</code> once from the owning <code>SourceSeed</code>; <code>SeedNode</code> no longer duplicates <code>origin</code> or <code>timestamp</code>.</td></tr>
-<tr class="lf-ctx lf-code-row" data-old-line="1328" data-line="1343"><td class="lf-ln lf-ln-old">1328</td><td class="lf-ln lf-ln-new">1343</td><td class="lf-sign"> </td><td>            }</td></tr>
-<tr class="lf-ctx lf-code-row" data-old-line="1329" data-line="1344"><td class="lf-ln lf-ln-old">1329</td><td class="lf-ln lf-ln-new">1344</td><td class="lf-sign"> </td><td>            Self::Dynamic(d) =&gt; (!self.cda(seeds), d.timestamp, d.key.as_slice()),</td></tr>
-<tr class="lf-ctx lf-code-row" data-old-line="1330" data-line="1345"><td class="lf-ln lf-ln-old">1330</td><td class="lf-ln lf-ln-new">1345</td><td class="lf-sign"> </td><td>        }</td></tr>
+<p>The canonical flag and cast-only trigger boundary stay separate without adding a new field:</p>
+
+<div class="lf-codeblock" data-path="managym/state/src/stack_object.rs"><div class="lf-codeblock-header"><span class="lf-codeblock-path">managym/state/src/stack_object.rs</span><button type="button" class="lf-btn-quiet" data-notes-toggle>Hide line notes</button></div><div class="lf-codeblock-scroll"><table class="lf-code-table"><tbody>
+<tr class="lf-hunk"><td colspan="4">@@ -10,7 +10,7 @@ pub struct SpellOnStack {</td></tr>
+<tr class="lf-ctx lf-code-row" data-old-line="10" data-line="10"><td class="lf-ln lf-ln-old">10</td><td class="lf-ln lf-ln-new">10</td><td class="lf-sign"> </td><td>    #[serde(skip_serializing_if = &quot;crate::is_zero&quot;)]</td></tr>
+<tr class="lf-ctx lf-code-row" data-old-line="11" data-line="11"><td class="lf-ln lf-ln-old">11</td><td class="lf-ln lf-ln-new">11</td><td class="lf-sign"> </td><td>    pub leave_stack: crate::permission::LeaveStack,</td></tr>
+<tr class="lf-ctx lf-code-row" data-old-line="12" data-line="12"><td class="lf-ln lf-ln-old">12</td><td class="lf-ln lf-ln-new">12</td><td class="lf-sign"> </td><td>    pub cast_from: super::zone::ZoneType,</td></tr>
+<tr class="lf-del lf-code-row" data-old-line="13"><td class="lf-ln lf-ln-old">13</td><td class="lf-ln lf-ln-new"></td><td class="lf-sign">-</td><td>    /// Cast from a prepared copy (a &quot;prepared spell&quot;). Copies of it are not.</td></tr>
+<tr class="lf-add lf-code-row" data-line="13"><td class="lf-ln lf-ln-old"></td><td class="lf-ln lf-ln-new">13</td><td class="lf-sign">+</td><td>    /// A prepare spell, including copies of a prepare spell (CR 723.3d).</td></tr>
+<tr class="lf-line-note" data-notes><td colspan="4"><code>SpellOnStack.from_prepared</code> now means prepare-spell identity across the engine and every projection.</td></tr>
+<tr class="lf-ctx lf-code-row" data-old-line="14" data-line="14"><td class="lf-ln lf-ln-old">14</td><td class="lf-ln lf-ln-new">14</td><td class="lf-sign"> </td><td>    #[serde(skip_serializing_if = &quot;std::ops::Not::not&quot;)]</td></tr>
+<tr class="lf-ctx lf-code-row" data-old-line="15" data-line="15"><td class="lf-ln lf-ln-old">15</td><td class="lf-ln lf-ln-new">15</td><td class="lf-sign"> </td><td>    pub from_prepared: bool,</td></tr>
+<tr class="lf-ctx lf-code-row" data-old-line="16" data-line="16"><td class="lf-ln lf-ln-old">16</td><td class="lf-ln lf-ln-new">16</td><td class="lf-sign"> </td><td>    #[serde(rename = &quot;adventure&quot;, skip_serializing_if = &quot;SpellProfile::is_front&quot;)]</td></tr>
 </tbody></table></div></div>
 
-<div class="lf-codeblock" data-path="managym/src/flow/layers.rs"><div class="lf-codeblock-header"><span class="lf-codeblock-path">managym/src/flow/layers.rs:1740-1803</span><button type="button" class="lf-btn-quiet" data-notes-toggle>Hide line notes</button></div><div class="lf-codeblock-scroll"><table class="lf-code-table"><tbody>
-<tr class="lf-hunk"><td colspan="4">@@ -1726,7 +1741,7 @@ pub(super) fn evaluate_board&lt;T&gt;(</td></tr>
-<tr class="lf-ctx lf-code-row" data-old-line="1726" data-line="1741"><td class="lf-ln lf-ln-old">1726</td><td class="lf-ln lf-ln-new">1741</td><td class="lf-sign"> </td><td>            Some(entrant) =&gt; (Cow::Borrowed(&amp;entrant.record), None),</td></tr>
-<tr class="lf-ctx lf-code-row" data-old-line="1727" data-line="1742"><td class="lf-ln lf-ln-old">1727</td><td class="lf-ln lf-ln-new">1742</td><td class="lf-sign"> </td><td>            None =&gt; game.copiable_object_with_timestamp(p.object),</td></tr>
-<tr class="lf-ctx lf-code-row" data-old-line="1728" data-line="1743"><td class="lf-ln lf-ln-old">1728</td><td class="lf-ln lf-ln-new">1743</td><td class="lf-sign"> </td><td>        };</td></tr>
-<tr class="lf-add lf-code-row" data-line="1744"><td class="lf-ln lf-ln-old"></td><td class="lf-ln lf-ln-new">1744</td><td class="lf-sign">+</td><td>        let timestamp = EffectTimestamp::new(p.timestamp, copy_timestamp.unwrap_or(p.id));</td></tr>
-<tr class="lf-line-note" data-notes><td colspan="4">Live copy statics take <code>max(p.timestamp, copy_timestamp)</code> so re-equipping a temporary Hammer copy renews its copied removal without mutating the layer-1 copy record's own timestamp.</td></tr>
-<tr class="lf-ctx lf-code-row" data-old-line="1730" data-line="1745"><td class="lf-ln lf-ln-old">1730</td><td class="lf-ln lf-ln-new">1745</td><td class="lf-sign"> </td><td>        let reusable = seeds[slot].as_ref().is_some_and(|seed| {</td></tr>
-<tr class="lf-ctx lf-code-row" data-old-line="1731" data-line="1746"><td class="lf-ln lf-ln-old">1731</td><td class="lf-ln lf-ln-new">1746</td><td class="lf-sign"> </td><td>            seed.source.shares_definition_with(&amp;source)</td></tr>
-<tr class="lf-ctx lf-code-row" data-old-line="1732" data-line="1747"><td class="lf-ln lf-ln-old">1732</td><td class="lf-ln lf-ln-new">1747</td><td class="lf-sign"> </td><td>                &amp;&amp; seed.incarnation == p.id</td></tr>
-<tr class="lf-hunk"><td colspan="4">@@ -1780,7 +1795,7 @@ pub(super) fn evaluate_board&lt;T&gt;(</td></tr>
-<tr class="lf-ctx lf-code-row" data-old-line="1780" data-line="1795"><td class="lf-ln lf-ln-old">1780</td><td class="lf-ln lf-ln-new">1795</td><td class="lf-sign"> </td><td>                                p.keyword_counter_timestamps</td></tr>
-<tr class="lf-ctx lf-code-row" data-old-line="1781" data-line="1796"><td class="lf-ln lf-ln-old">1781</td><td class="lf-ln lf-ln-new">1796</td><td class="lf-sign"> </td><td>                                    .get(&amp;kind)</td></tr>
-<tr class="lf-ctx lf-code-row" data-old-line="1782" data-line="1797"><td class="lf-ln lf-ln-old">1782</td><td class="lf-ln lf-ln-new">1797</td><td class="lf-sign"> </td><td>                                    .copied()</td></tr>
-<tr class="lf-del lf-code-row" data-old-line="1783"><td class="lf-ln lf-ln-old">1783</td><td class="lf-ln lf-ln-new"></td><td class="lf-sign">-</td><td>                                    .unwrap_or(p.timestamp),</td></tr>
-<tr class="lf-add lf-code-row" data-line="1798"><td class="lf-ln lf-ln-old"></td><td class="lf-ln lf-ln-new">1798</td><td class="lf-sign">+</td><td>                                    .unwrap_or(p.id),</td></tr>
-<tr class="lf-line-note" data-notes><td colspan="4">Entry keyword counters have no entry in <code>keyword_counter_timestamps</code>; falling back to <code>p.id</code> prevents reattachment from jumping them past later removals.</td></tr>
-<tr class="lf-ctx lf-code-row" data-old-line="1784" data-line="1799"><td class="lf-ln lf-ln-old">1784</td><td class="lf-ln lf-ln-new">1799</td><td class="lf-sign"> </td><td>                                Layer::Ability,</td></tr>
-<tr class="lf-ctx lf-code-row" data-old-line="1785" data-line="1800"><td class="lf-ln lf-ln-old">1785</td><td class="lf-ln lf-ln-new">1800</td><td class="lf-sign"> </td><td>                                Operation::Modify(Modification::AddKeywords(Keywords::of(&amp;[</td></tr>
-<tr class="lf-ctx lf-code-row" data-old-line="1786" data-line="1801"><td class="lf-ln lf-ln-old">1786</td><td class="lf-ln lf-ln-new">1801</td><td class="lf-sign"> </td><td>                                    keyword,</td></tr>
+<div class="lf-codeblock" data-path="managym/state/src/ability.rs"><div class="lf-codeblock-header"><span class="lf-codeblock-path">managym/state/src/ability.rs</span><button type="button" class="lf-btn-quiet" data-notes-toggle>Hide line notes</button></div><div class="lf-codeblock-scroll"><table class="lf-code-table"><tbody>
+<tr class="lf-hunk"><td colspan="4">@@ -415,8 +415,8 @@ pub enum TriggerCondition {</td></tr>
+<tr class="lf-ctx lf-code-row" data-old-line="415" data-line="415"><td class="lf-ln lf-ln-old">415</td><td class="lf-ln lf-ln-new">415</td><td class="lf-sign"> </td><td>        condition: Box&lt;TriggerCondition&gt;,</td></tr>
+<tr class="lf-ctx lf-code-row" data-old-line="416" data-line="416"><td class="lf-ln lf-ln-old">416</td><td class="lf-ln lf-ln-new">416</td><td class="lf-sign"> </td><td>    },</td></tr>
+<tr class="lf-ctx lf-code-row" data-old-line="417" data-line="417"><td class="lf-ln lf-ln-old">417</td><td class="lf-ln lf-ln-new">417</td><td class="lf-sign"> </td><td>    /// The inner cast trigger only for a prepared spell: one cast from a</td></tr>
+<tr class="lf-del lf-code-row" data-old-line="418"><td class="lf-ln lf-ln-old">418</td><td class="lf-ln lf-ln-new"></td><td class="lf-sign">-</td><td>    /// prepared copy (&quot;whenever you cast a prepared spell&quot;). Copies of that</td></tr>
+<tr class="lf-del lf-code-row" data-old-line="419"><td class="lf-ln lf-ln-old">419</td><td class="lf-ln lf-ln-new"></td><td class="lf-sign">-</td><td>    /// spell are not prepared spells.</td></tr>
+<tr class="lf-add lf-code-row" data-line="418"><td class="lf-ln lf-ln-old"></td><td class="lf-ln lf-ln-new">418</td><td class="lf-sign">+</td><td>    /// prepared copy (&quot;whenever you cast a prepared spell&quot;). Stack copies</td></tr>
+<tr class="lf-line-note" data-notes><td colspan="4"><code>TriggerCondition::Prepared</code> only runs inside <code>GameEvent::SpellCast</code> (<code>flow/triggers.rs:2595</code>), so Codie triggers once on the cast and never on its copy.</td></tr>
+<tr class="lf-add lf-code-row" data-line="419"><td class="lf-ln lf-ln-old"></td><td class="lf-ln lf-ln-new">419</td><td class="lf-sign">+</td><td>    /// retain prepare-spell identity but do not fire cast triggers.</td></tr>
+<tr class="lf-ctx lf-code-row" data-old-line="420" data-line="420"><td class="lf-ln lf-ln-old">420</td><td class="lf-ln lf-ln-new">420</td><td class="lf-sign"> </td><td>    Prepared {</td></tr>
+<tr class="lf-ctx lf-code-row" data-old-line="421" data-line="421"><td class="lf-ln lf-ln-old">421</td><td class="lf-ln lf-ln-new">421</td><td class="lf-sign"> </td><td>        condition: Box&lt;TriggerCondition&gt;,</td></tr>
+<tr class="lf-ctx lf-code-row" data-old-line="422" data-line="422"><td class="lf-ln lf-ln-old">422</td><td class="lf-ln lf-ln-new">422</td><td class="lf-sign"> </td><td>    },</td></tr>
 </tbody></table></div></div>
 
-<div class="lf-codeblock" data-path="managym/src/flow/layers.rs"><div class="lf-codeblock-header"><span class="lf-codeblock-path">managym/src/flow/layers.rs:3794-3815</span><button type="button" class="lf-btn-quiet" data-notes-toggle>Hide line notes</button></div><div class="lf-codeblock-scroll"><table class="lf-code-table"><tbody>
-<tr class="lf-hunk"><td colspan="4">@@ -3774,19 +3794,19 @@ impl&lt;I: LayerInput&gt; Eval&lt;&#39;_, &#39;_, I&gt; {</td></tr>
-<tr class="lf-ctx lf-code-row" data-old-line="3774" data-line="3794"><td class="lf-ln lf-ln-old">3774</td><td class="lf-ln lf-ln-new">3794</td><td class="lf-sign"> </td><td>                    let entry = StaticEntry {</td></tr>
-<tr class="lf-ctx lf-code-row" data-old-line="3775" data-line="3795"><td class="lf-ln lf-ln-old">3775</td><td class="lf-ln lf-ln-new">3795</td><td class="lf-sign"> </td><td>                        origin,</td></tr>
-<tr class="lf-ctx lf-code-row" data-old-line="3776" data-line="3796"><td class="lf-ln lf-ln-old">3776</td><td class="lf-ln lf-ln-new">3796</td><td class="lf-sign"> </td><td>                        key,</td></tr>
-<tr class="lf-ctx lf-code-row" data-old-line="3778" data-line="3797"><td class="lf-ln lf-ln-old">3778</td><td class="lf-ln lf-ln-new">3797</td><td class="lf-sign"> </td><td>                        ability: (**ability).clone(),</td></tr>
-<tr class="lf-ctx lf-code-row" data-old-line="3779" data-line="3798"><td class="lf-ln lf-ln-old">3779</td><td class="lf-ln lf-ln-new">3798</td><td class="lf-sign"> </td><td>                    };</td></tr>
-<tr class="lf-ctx lf-code-row" data-old-line="3780" data-line="3799"><td class="lf-ln lf-ln-old">3780</td><td class="lf-ln lf-ln-new">3799</td><td class="lf-sign"> </td><td>                    if let Some(granted) = granted {</td></tr>
-<tr class="lf-ctx lf-code-row" data-old-line="3781" data-line="3800"><td class="lf-ln lf-ln-old">3781</td><td class="lf-ln lf-ln-new">3800</td><td class="lf-sign"> </td><td>                        if self.input.entry(id).is_some()</td></tr>
-<tr class="lf-ctx lf-code-row" data-old-line="3782" data-line="3801"><td class="lf-ln lf-ln-old">3782</td><td class="lf-ln lf-ln-new">3801</td><td class="lf-sign"> </td><td>                            || self.input.game().permanent_abilities_function(id)</td></tr>
-<tr class="lf-ctx lf-code-row" data-old-line="3783" data-line="3802"><td class="lf-ln lf-ln-old">3783</td><td class="lf-ln lf-ln-new">3802</td><td class="lf-sign"> </td><td>                        {</td></tr>
-<tr class="lf-add lf-code-row" data-line="3803"><td class="lf-ln lf-ln-old"></td><td class="lf-ln lf-ln-new">3803</td><td class="lf-sign">+</td><td>                            let host = self.input.permanent(id);</td></tr>
-<tr class="lf-ctx lf-code-row" data-old-line="3785" data-line="3804"><td class="lf-ln lf-ln-old">3785</td><td class="lf-ln lf-ln-new">3804</td><td class="lf-sign"> </td><td>                            if let Some(granted_node) = build_dynamic_node(</td></tr>
-<tr class="lf-add lf-code-row" data-line="3805"><td class="lf-ln lf-ln-old"></td><td class="lf-ln lf-ln-new">3805</td><td class="lf-sign">+</td><td>                                NodeSource::permanent(host.object, id),</td></tr>
-<tr class="lf-ctx lf-code-row" data-old-line="3787" data-line="3806"><td class="lf-ln lf-ln-old">3787</td><td class="lf-ln lf-ln-new">3806</td><td class="lf-sign"> </td><td>                                self.input.record(id),</td></tr>
-<tr class="lf-add lf-code-row" data-line="3807"><td class="lf-ln lf-ln-old"></td><td class="lf-ln lf-ln-new">3807</td><td class="lf-sign">+</td><td>                                host.chosen.as_deref(),</td></tr>
-<tr class="lf-ctx lf-code-row" data-old-line="3789" data-line="3808"><td class="lf-ln lf-ln-old">3789</td><td class="lf-ln lf-ln-new">3808</td><td class="lf-sign"> </td><td>                                &amp;entry,</td></tr>
-<tr class="lf-add lf-code-row" data-line="3809"><td class="lf-ln lf-ln-old"></td><td class="lf-ln lf-ln-new">3809</td><td class="lf-sign">+</td><td>                                EffectTimestamp::new(host.timestamp, ctx.timestamp),</td></tr>
-<tr class="lf-line-note" data-notes><td colspan="4">Granted statics pass <code>host.timestamp</code> (the permanent's own timestamp), not the host seed's copy-clamped effective timestamp, so a later copy effect on the host cannot push an older grant past an intervening removal.</td></tr>
-<tr class="lf-ctx lf-code-row" data-old-line="3790" data-line="3810"><td class="lf-ln lf-ln-old">3790</td><td class="lf-ln lf-ln-new">3810</td><td class="lf-sign"> </td><td>                            ) {</td></tr>
-<tr class="lf-ctx lf-code-row" data-old-line="3791" data-line="3811"><td class="lf-ln lf-ln-old">3791</td><td class="lf-ln lf-ln-new">3811</td><td class="lf-sign"> </td><td>                                granted.push(granted_node);</td></tr>
-<tr class="lf-ctx lf-code-row" data-old-line="3792" data-line="3812"><td class="lf-ln lf-ln-old">3792</td><td class="lf-ln lf-ln-new">3812</td><td class="lf-sign"> </td><td>                            }</td></tr>
+<p>User-facing labels and wire documentation align on <code>prepare spell</code> so no consumer claims a copy was cast:</p>
+
+<div class="lf-codeblock" data-path="manabot/semantic/text_observation.py"><div class="lf-codeblock-header"><span class="lf-codeblock-path">manabot/semantic/text_observation.py</span><button type="button" class="lf-btn-quiet" data-notes-toggle>Hide line notes</button></div><div class="lf-codeblock-scroll"><table class="lf-code-table"><tbody>
+<tr class="lf-hunk"><td colspan="4">@@ -1566,7 +1566,7 @@ class _Renderer:</td></tr>
+<tr class="lf-ctx lf-code-row" data-old-line="1566" data-line="1566"><td class="lf-ln lf-ln-old">1566</td><td class="lf-ln lf-ln-new">1566</td><td class="lf-sign"> </td><td>            if item.kicked:</td></tr>
+<tr class="lf-ctx lf-code-row" data-old-line="1567" data-line="1567"><td class="lf-ln lf-ln-old">1567</td><td class="lf-ln lf-ln-new">1567</td><td class="lf-sign"> </td><td>                details.append(self.taken_cost(item.source_card_registry_key).taken)</td></tr>
+<tr class="lf-ctx lf-code-row" data-old-line="1568" data-line="1568"><td class="lf-ln lf-ln-old">1568</td><td class="lf-ln lf-ln-new">1568</td><td class="lf-sign"> </td><td>            if item.from_prepared:</td></tr>
+<tr class="lf-del lf-code-row" data-old-line="1569"><td class="lf-ln lf-ln-old">1569</td><td class="lf-ln lf-ln-new"></td><td class="lf-sign">-</td><td>                details.append(&quot;cast from a prepared copy&quot;)</td></tr>
+<tr class="lf-add lf-code-row" data-line="1569"><td class="lf-ln lf-ln-old"></td><td class="lf-ln lf-ln-new">1569</td><td class="lf-sign">+</td><td>                details.append(&quot;prepare spell&quot;)</td></tr>
+<tr class="lf-line-note" data-notes><td colspan="4">Replaces <code>"cast from a prepared copy"</code>; paid mana is already rendered separately only when <code>mana_spent &gt; 0</code>.</td></tr>
+<tr class="lf-ctx lf-code-row" data-old-line="1570" data-line="1570"><td class="lf-ln lf-ln-old">1570</td><td class="lf-ln lf-ln-new">1570</td><td class="lf-sign"> </td><td>            if item.flashback:</td></tr>
+<tr class="lf-ctx lf-code-row" data-old-line="1571" data-line="1571"><td class="lf-ln lf-ln-old">1571</td><td class="lf-ln lf-ln-new">1571</td><td class="lf-sign"> </td><td>                details.append(&quot;cast with flashback (exiled as it leaves the stack)&quot;)</td></tr>
+<tr class="lf-ctx lf-code-row" data-old-line="1572" data-line="1572"><td class="lf-ln lf-ln-old">1572</td><td class="lf-ln lf-ln-new">1572</td><td class="lf-sign"> </td><td>            if targets:</td></tr>
 </tbody></table></div></div>
 
-<h3>Documented timestamp contract</h3>
-
-<p>Future Layer 6 and timestamp-renewal work builds on the table added to <code>docs/engine.md</code>:</p>
-
-<div class="lf-codeblock" data-path="docs/engine.md"><div class="lf-codeblock-header"><span class="lf-codeblock-path">docs/engine.md:1884-1915</span></div><div class="lf-codeblock-scroll"><table class="lf-code-table"><tbody>
-<tr class="lf-hunk"><td colspan="4">@@ -1881,6 +1881,38 @@ Inspired Idea adjusts a finite limit by −3, and Proft&#39;s Eidetic Memory makes</td></tr>
-<tr class="lf-add lf-code-row" data-line="1884"><td class="lf-ln lf-ln-old"></td><td class="lf-ln lf-ln-new">1884</td><td class="lf-sign">+</td><td>### Layer 6 keyword timestamps</td></tr>
-<tr class="lf-add lf-code-row" data-line="1885"><td class="lf-ln lf-ln-old"></td><td class="lf-ln lf-ln-new">1885</td><td class="lf-sign">+</td><td></td></tr>
-<tr class="lf-add lf-code-row" data-line="1886"><td class="lf-ln lf-ln-old"></td><td class="lf-ln lf-ln-new">1886</td><td class="lf-sign">+</td><td>`Game::characteristics` applies Layer 6 keyword grants, removals and ability</td></tr>
-<tr class="lf-add lf-code-row" data-line="1887"><td class="lf-ln lf-ln-old"></td><td class="lf-ln lf-ln-new">1887</td><td class="lf-sign">+</td><td>loss in dependency order (CR 613.8), then timestamp order (CR 613.7).</td></tr>
-<tr class="lf-add lf-code-row" data-line="1888"><td class="lf-ln lf-ln-old"></td><td class="lf-ln lf-ln-new">1888</td><td class="lf-sign">+</td><td>`EffectRecords` retains each resolved effect with its timestamp and duration.</td></tr>
-<tr class="lf-add lf-code-row" data-line="1889"><td class="lf-ln lf-ln-old"></td><td class="lf-ln lf-ln-new">1889</td><td class="lf-sign">+</td><td>Observations, v11 rows, Scene, text, permanent details and the experience</td></tr>
-<tr class="lf-add lf-code-row" data-line="1890"><td class="lf-ln lf-ln-old"></td><td class="lf-ln lf-ln-new">1890</td><td class="lf-sign">+</td><td>projection all read the resulting keywords.</td></tr>
-<tr class="lf-add lf-code-row" data-line="1891"><td class="lf-ln lf-ln-old"></td><td class="lf-ln lf-ln-new">1891</td><td class="lf-sign">+</td><td></td></tr>
-<tr class="lf-add lf-code-row" data-line="1892"><td class="lf-ln lf-ln-old"></td><td class="lf-ln lf-ln-new">1892</td><td class="lf-sign">+</td><td>| Source | Effective timestamp | Order on a tie |</td></tr>
-<tr class="lf-add lf-code-row" data-line="1893"><td class="lf-ln lf-ln-old"></td><td class="lf-ln lf-ln-new">1893</td><td class="lf-sign">+</td><td>| --- | --- | --- |</td></tr>
-<tr class="lf-add lf-code-row" data-line="1894"><td class="lf-ln lf-ln-old"></td><td class="lf-ln lf-ln-new">1894</td><td class="lf-sign">+</td><td>| Resolved effect | Resolution | Record order within the resolution |</td></tr>
-<tr class="lf-add lf-code-row" data-line="1895"><td class="lf-ln lf-ln-old"></td><td class="lf-ln lf-ln-new">1895</td><td class="lf-sign">+</td><td>| Printed or copied static ability | Later of the permanent&#39;s timestamp and acquisition | Acquisition (entry or copy), then definition order |</td></tr>
-<tr class="lf-add lf-code-row" data-line="1896"><td class="lf-ln lf-ln-old"></td><td class="lf-ln lf-ln-new">1896</td><td class="lf-sign">+</td><td>| Granted static ability | Later of the host permanent&#39;s own timestamp and the granting effect&#39;s timestamp | Granting effect&#39;s timestamp |</td></tr>
-<tr class="lf-add lf-code-row" data-line="1897"><td class="lf-ln lf-ln-old"></td><td class="lf-ln lf-ln-new">1897</td><td class="lf-sign">+</td><td>| Keyword counter | Most recent placement (CR 613.7c), or `Permanent.id` for an entry counter | Counter kind |</td></tr>
-<tr class="lf-add lf-code-row" data-line="1898"><td class="lf-ln lf-ln-old"></td><td class="lf-ln lf-ln-new">1898</td><td class="lf-sign">+</td><td></td></tr>
-<tr class="lf-add lf-code-row" data-line="1899"><td class="lf-ln lf-ln-old"></td><td class="lf-ln lf-ln-new">1899</td><td class="lf-sign">+</td><td>Colossus Hammer removes flying from its equipped creature. A Rune of Flight</td></tr>
-<tr class="lf-add lf-code-row" data-line="1900"><td class="lf-ln lf-ln-old"></td><td class="lf-ln lf-ln-new">1900</td><td class="lf-sign">+</td><td>that later enchants the Hammer grants it an ability that restores flying.</td></tr>
-<tr class="lf-add lf-code-row" data-line="1901"><td class="lf-ln lf-ln-old"></td><td class="lf-ln lf-ln-new">1901</td><td class="lf-sign">+</td><td>Emerald Charm can remove flying again until end of turn. At cleanup, only</td></tr>
-<tr class="lf-add lf-code-row" data-line="1902"><td class="lf-ln lf-ln-old"></td><td class="lf-ln lf-ln-new">1902</td><td class="lf-sign">+</td><td>the Charm&#39;s record expires, so the creature flies again.</td></tr>
-<tr class="lf-add lf-code-row" data-line="1903"><td class="lf-ln lf-ln-old"></td><td class="lf-ln lf-ln-new">1903</td><td class="lf-sign">+</td><td></td></tr>
-<tr class="lf-add lf-code-row" data-line="1904"><td class="lf-ln lf-ln-old"></td><td class="lf-ln lf-ln-new">1904</td><td class="lf-sign">+</td><td>Reattaching the Hammer renews its timestamp. Its printed removal and the</td></tr>
-<tr class="lf-add lf-code-row" data-line="1905"><td class="lf-ln lf-ln-old"></td><td class="lf-ln lf-ln-new">1905</td><td class="lf-sign">+</td><td>Rune&#39;s grant now share an effective timestamp and keep their acquisition</td></tr>
-<tr class="lf-add lf-code-row" data-line="1906"><td class="lf-ln lf-ln-old"></td><td class="lf-ln lf-ln-new">1906</td><td class="lf-sign">+</td><td>order (CR 613.7a/e). A grant from a source older than its host likewise</td></tr>
-<tr class="lf-add lf-code-row" data-line="1907"><td class="lf-ln lf-ln-old"></td><td class="lf-ln lf-ln-new">1907</td><td class="lf-sign">+</td><td>stays ahead of the host&#39;s printed abilities. If the host becomes a copy,</td></tr>
-<tr class="lf-add lf-code-row" data-line="1908"><td class="lf-ln lf-ln-old"></td><td class="lf-ln lf-ln-new">1908</td><td class="lf-sign">+</td><td>the copy timestamp applies only to the abilities acquired by copying.</td></tr>
-<tr class="lf-add lf-code-row" data-line="1909"><td class="lf-ln lf-ln-old"></td><td class="lf-ln lf-ln-new">1909</td><td class="lf-sign">+</td><td></td></tr>
-<tr class="lf-add lf-code-row" data-line="1910"><td class="lf-ln lf-ln-old"></td><td class="lf-ln lf-ln-new">1910</td><td class="lf-sign">+</td><td>`Game::attach` currently handles timestamp renewal. Face changes and</td></tr>
-<tr class="lf-add lf-code-row" data-line="1911"><td class="lf-ln lf-ln-old"></td><td class="lf-ln lf-ln-new">1911</td><td class="lf-sign">+</td><td>transforms (CR 613.7f/g) still need equivalent support. After an</td></tr>
-<tr class="lf-add lf-code-row" data-line="1912"><td class="lf-ln lf-ln-old"></td><td class="lf-ln lf-ln-new">1912</td><td class="lf-sign">+</td><td>attachment moves, an entry keyword counter still uses its entry timestamp.</td></tr>
-<tr class="lf-add lf-code-row" data-line="1913"><td class="lf-ln lf-ln-old"></td><td class="lf-ln lf-ln-new">1913</td><td class="lf-sign">+</td><td>v11 ranks the renewed permanent timestamp and explicit counter placements,</td></tr>
-<tr class="lf-add lf-code-row" data-line="1914"><td class="lf-ln lf-ln-old"></td><td class="lf-ln lf-ln-new">1914</td><td class="lf-sign">+</td><td>so it can omit that entry timestamp from its ranks.</td></tr>
-<tr class="lf-add lf-code-row" data-line="1915"><td class="lf-ln lf-ln-old"></td><td class="lf-ln lf-ln-new">1915</td><td class="lf-sign">+</td><td></td></tr>
-<tr class="lf-ctx lf-code-row" data-old-line="1884" data-line="1916"><td class="lf-ln lf-ln-old">1884</td><td class="lf-ln lf-ln-new">1916</td><td class="lf-sign"> </td><td>### Activated abilities in Scene</td></tr>
-<tr class="lf-ctx lf-code-row" data-old-line="1885" data-line="1917"><td class="lf-ln lf-ln-old">1885</td><td class="lf-ln lf-ln-new">1917</td><td class="lf-sign"> </td><td></td></tr>
-<tr class="lf-ctx lf-code-row" data-old-line="1886" data-line="1918"><td class="lf-ln lf-ln-old">1886</td><td class="lf-ln lf-ln-new">1918</td><td class="lf-sign"> </td><td>At priority, an activation offer points to its permanent or card and carries its</td></tr>
+<div class="lf-codeblock" data-path="academy/ui/src/lib/board/view.ts"><div class="lf-codeblock-header"><span class="lf-codeblock-path">academy/ui/src/lib/board/view.ts</span><button type="button" class="lf-btn-quiet" data-notes-toggle>Hide line notes</button></div><div class="lf-codeblock-scroll"><table class="lf-code-table"><tbody>
+<tr class="lf-hunk"><td colspan="4">@@ -457,9 +457,9 @@ export function possessive(name: string): string {</td></tr>
+<tr class="lf-ctx lf-code-row" data-old-line="457" data-line="457"><td class="lf-ln lf-ln-old">457</td><td class="lf-ln lf-ln-new">457</td><td class="lf-sign"> </td><td>  return /s$/i.test(name) ? `${name}&#39;` : `${name}&#39;s`;</td></tr>
+<tr class="lf-ctx lf-code-row" data-old-line="458" data-line="458"><td class="lf-ln lf-ln-old">458</td><td class="lf-ln lf-ln-new">458</td><td class="lf-sign"> </td><td>}</td></tr>
+<tr class="lf-ctx lf-code-row" data-old-line="459" data-line="459"><td class="lf-ln lf-ln-old">459</td><td class="lf-ln lf-ln-new">459</td><td class="lf-sign"> </td><td></td></tr>
+<tr class="lf-del lf-code-row" data-old-line="460"><td class="lf-ln lf-ln-old">460</td><td class="lf-ln lf-ln-new"></td><td class="lf-sign">-</td><td>/** How a spell was cast, when its exit differs: &quot;prepared&quot; (its copies are not), &quot;flashback&quot;. */</td></tr>
+<tr class="lf-add lf-code-row" data-line="460"><td class="lf-ln lf-ln-old"></td><td class="lf-ln lf-ln-new">460</td><td class="lf-sign">+</td><td>/** Stack badges for prepare-spell identity and the flashback exit replacement. */</td></tr>
+<tr class="lf-ctx lf-code-row" data-old-line="461" data-line="461"><td class="lf-ln lf-ln-old">461</td><td class="lf-ln lf-ln-new">461</td><td class="lf-sign"> </td><td>export function stackProvenance(entry: StackEntryView): string[] {</td></tr>
+<tr class="lf-del lf-code-row" data-old-line="462"><td class="lf-ln lf-ln-old">462</td><td class="lf-ln lf-ln-new"></td><td class="lf-sign">-</td><td>  return [entry.from_prepared &amp;&amp; &#39;prepared&#39;, entry.flashback &amp;&amp; &#39;flashback&#39;].filter((tag): tag is string =&gt; Boolean(tag));</td></tr>
+<tr class="lf-add lf-code-row" data-line="462"><td class="lf-ln lf-ln-old"></td><td class="lf-ln lf-ln-new">462</td><td class="lf-sign">+</td><td>  return [entry.from_prepared &amp;&amp; &#39;prepare spell&#39;, entry.flashback &amp;&amp; &#39;flashback&#39;].filter((tag): tag is string =&gt; Boolean(tag));</td></tr>
+<tr class="lf-line-note" data-notes><td colspan="4">Badge reads <code>prepare spell</code> for both original and copy; <code>flashback</code> stays strictly on the cast original.</td></tr>
+<tr class="lf-ctx lf-code-row" data-old-line="463" data-line="463"><td class="lf-ln lf-ln-old">463</td><td class="lf-ln lf-ln-new">463</td><td class="lf-sign"> </td><td>}</td></tr>
+<tr class="lf-ctx lf-code-row" data-old-line="464" data-line="464"><td class="lf-ln lf-ln-old">464</td><td class="lf-ln lf-ln-new">464</td><td class="lf-sign"> </td><td></td></tr>
+<tr class="lf-ctx lf-code-row" data-old-line="465" data-line="465"><td class="lf-ln lf-ln-old">465</td><td class="lf-ln lf-ln-new">465</td><td class="lf-sign"> </td><td>/**</td></tr>
 </tbody></table></div></div>
 
-<h3>Regression coverage added</h3>
+<div class="lf-codeblock" data-path="protocol/experience-v1.schema.json"><div class="lf-codeblock-header"><span class="lf-codeblock-path">protocol/experience-v1.schema.json</span><button type="button" class="lf-btn-quiet" data-notes-toggle>Hide line notes</button></div><div class="lf-codeblock-scroll"><table class="lf-code-table"><tbody>
+<tr class="lf-hunk"><td colspan="4">@@ -3730,7 +3730,7 @@</td></tr>
+<tr class="lf-ctx lf-code-row" data-old-line="3730" data-line="3730"><td class="lf-ln lf-ln-old">3730</td><td class="lf-ln lf-ln-new">3730</td><td class="lf-sign"> </td><td>          &quot;type&quot;: &quot;boolean&quot;</td></tr>
+<tr class="lf-ctx lf-code-row" data-old-line="3731" data-line="3731"><td class="lf-ln lf-ln-old">3731</td><td class="lf-ln lf-ln-new">3731</td><td class="lf-sign"> </td><td>        },</td></tr>
+<tr class="lf-ctx lf-code-row" data-old-line="3732" data-line="3732"><td class="lf-ln lf-ln-old">3732</td><td class="lf-ln lf-ln-new">3732</td><td class="lf-sign"> </td><td>        &quot;from_prepared&quot;: {</td></tr>
+<tr class="lf-del lf-code-row" data-old-line="3733"><td class="lf-ln lf-ln-old">3733</td><td class="lf-ln lf-ln-new"></td><td class="lf-sign">-</td><td>          &quot;description&quot;: &quot;A spell cast from a prepared copy; its stack copies are not.&quot;,</td></tr>
+<tr class="lf-add lf-code-row" data-line="3733"><td class="lf-ln lf-ln-old"></td><td class="lf-ln lf-ln-new">3733</td><td class="lf-sign">+</td><td>          &quot;description&quot;: &quot;A prepare spell, including copies of a prepare spell.&quot;,</td></tr>
+<tr class="lf-line-note" data-notes><td colspan="4">Wire key and boolean type are unchanged; description matches Rust <code>schemars</code> output byte-for-byte.</td></tr>
+<tr class="lf-ctx lf-code-row" data-old-line="3734" data-line="3734"><td class="lf-ln lf-ln-old">3734</td><td class="lf-ln lf-ln-new">3734</td><td class="lf-sign"> </td><td>          &quot;type&quot;: &quot;boolean&quot;</td></tr>
+<tr class="lf-ctx lf-code-row" data-old-line="3735" data-line="3735"><td class="lf-ln lf-ln-old">3735</td><td class="lf-ln lf-ln-new">3735</td><td class="lf-sign"> </td><td>        },</td></tr>
+<tr class="lf-ctx lf-code-row" data-old-line="3736" data-line="3736"><td class="lf-ln lf-ln-old">3736</td><td class="lf-ln lf-ln-new">3736</td><td class="lf-sign"> </td><td>        &quot;id&quot;: {</td></tr>
+</tbody></table></div></div>
+
+<h3>Shared surface contract</h3>
 
 <table>
   <thead>
-    <tr><th>Test</th><th>File</th><th>What it pins</th></tr>
+    <tr><th>Surface</th><th>Field / symbol</th><th>Meaning after MTG-764</th><th>Layout / wire change</th></tr>
   </thead>
   <tbody>
-    <tr>
-      <td><code>cr_613_7a_rune_keeps_its_flying_grant_in_a_lower_slot</code></td>
-      <td><code>managym/cards/tests/cards/khm.rs</code></td>
-      <td>Real Colossus Hammer + Rune of Flight with inverted permanent slots; flying survives re-equip.</td>
-    </tr>
-    <tr>
-      <td><code>cr_613_7a_hammer_renewal_preserves_older_and_newer_granted_statics</code></td>
-      <td><code>managym/tests/rules/cr_613_continuous_effects.rs</code></td>
-      <td>Grants older and newer than the Hammer keep acquisition order across renewal even in reversed slots.</td>
-    </tr>
-    <tr>
-      <td><code>cr_613_7a_granted_static_keeps_its_timestamp_when_host_becomes_a_copy</code></td>
-      <td><code>managym/tests/rules/cr_613_continuous_effects.rs</code></td>
-      <td>Hammer + Rune + Emerald Charm + temporary Goldvein Pick copy keeps flying off until cleanup.</td>
-    </tr>
-    <tr>
-      <td><code>cr_613_7e_a_live_copy_renews_the_copied_hammers_statics_on_attach</code></td>
-      <td><code>managym/tests/rules/cr_613_continuous_effects.rs</code></td>
-      <td>Temporary Hammer copy renews copied removal on equip while copy record keeps its acquisition timestamp.</td>
-    </tr>
-    <tr>
-      <td><code>cr_613_7c_entry_keyword_counter_keeps_its_timestamp_on_attach</code></td>
-      <td><code>managym/tests/rules/cr_613_continuous_effects.rs</code></td>
-      <td>Implicit entry Trample counter stays behind an indefinite removal after equip renewal.</td>
-    </tr>
-    <tr>
-      <td><code>cr_613_7_hexproof_grant_does_not_restore_the_lost_source_restriction</code></td>
-      <td><code>managym/tests/rules/cr_613_continuous_effects.rs</code></td>
-      <td>Losing hexproof strips Knight of Malice's hexproof-from-white permanently; later plain hexproof does not revive it.</td>
-    </tr>
-    <tr>
-      <td><code>cr_613_7_keyword_loss_expires_without_hiding_the_intervening_grant</code></td>
-      <td><code>managym/tests/rules/cr_613_continuous_effects.rs</code></td>
-      <td>Indefinite loss → indefinite grant → EOT loss restores flying at cleanup in <code>Observation</code>, JSON round-trip, v11, and <code>permanent_details</code>.</td>
-    </tr>
-    <tr>
-      <td><code>scene_shows_intervening_flying_grant_when_the_later_removal_expires</code></td>
-      <td><code>managym/src/scene/tests.rs</code></td>
-      <td>Scene node frame keywords, effective-characteristics program, and effect edges match across cleanup.</td>
-    </tr>
-    <tr>
-      <td><code>test_flying_loss_and_cleanup_agree_across_projections</code></td>
-      <td><code>tests/verify/test_shared_effect_transport.py</code></td>
-      <td>Real Hammer / Rune / Emerald Charm with native trivial skipping on; both viewers agree across <code>Observation</code>, v11, text, and experience projection.</td>
-    </tr>
+    <tr><td>Engine state</td><td><code>SpellOnStack.from_prepared</code></td><td>Prepare-spell identity (live, LKI, chained copies)</td><td>None (omitted when false in JSON)</td></tr>
+    <tr><td>Cast route</td><td><code>CastChoices.from_prepared</code></td><td>Cast used the preparation grant (announce time only)</td><td>None</td></tr>
+    <tr><td>Triggers</td><td><code>TriggerCondition::Prepared</code></td><td>Prepared spell at <code>GameEvent::SpellCast</code> (Codie)</td><td>None (copies never fire)</td></tr>
+    <tr><td>Ability coverage</td><td><code>coverage_stack</code></td><td>Copied prepare spells count as <code>AbilityKind::Prepared</code></td><td>None</td></tr>
+    <tr><td>Python API (<code>0.3.x</code>)</td><td><code>StackObject.from_prepared</code></td><td>Prepare-spell identity</td><td>None (<code>public_api.py check</code> green)</td></tr>
+    <tr><td>v11 policy input</td><td><code>stack::FROM_PREPARED</code> (col 38)</td><td><code>1.0</code> for original and copy; <code>stack::MANA_SPENT</code> stays <code>0.0</code> on copy</td><td>None</td></tr>
+    <tr><td>Scene policy input</td><td><code>ObjectNode.from_prepared</code></td><td><code>1</code> on live, pending-retarget, and LKI copies</td><td>None</td></tr>
+    <tr><td>Experience / Academy</td><td><code>StackEntryView.from_prepared</code></td><td>Renders <code>prepare spell</code> badge; schema doc updated</td><td>None</td></tr>
+    <tr><td>LLM text</td><td><code>_Renderer</code> stack line</td><td>Renders <code>prepare spell</code>; <code>spent N mana to cast</code> only on cast</td><td>Wording only</td></tr>
   </tbody>
 </table>
 
-<h2>Engine performance impact (<code>Engine Budget</code>)</h2>
+<p><strong>Direct test witnesses.</strong> <code>sos::copying_a_prepare_spell_preserves_its_rules_identity</code> activates the previously ignored XMage <code>PrepareTest.copiedPrepareSpellRemainsPrepareSpell</code> ledger witness and adds a chained Fork continuation (3 Treasures); <code>fra::codie_copies_prepared_spells_and_prepares_each_creature</code> and <code>fra::heartwood_mana_pays_its_prepared_spell_but_no_hand_spell</code> check Codie's single trigger, v11 encoding, and mana spent; <code>fra::twinned_vision_draws_two_only_when_cast_from_outside_hand</code> checks that a Forked flashback copy drops <code>LeaveStack::Exile</code>; <code>tests/model/test_scene_prepared.py</code> verifies LKI preservation after counterspell.</p>
 
-<p><strong>Verdict: <code>PASS: within the recorded budget</code>, zero digest changes, and ~0.0% net delta attributable to this PR.</strong></p>
+<h2>Engine performance impact</h2>
 
-<p>In CI (<a href="https://github.com/loopflowstudio/manabot/actions/runs/47557522938/job/145791119476">run 47557522938</a>, artifact <code>engine-budget</code> ID 15948474466), the candidate (<code>8efcee3491</code>) is paired against baseline reference <code>142f2748d</code> on the same runner. Because 23 commits touching <code>managym/</code> landed on <code>main</code> between <code>142f2748d</code> and our merge base <code>0ceae02f9d</code> (including catalog additions tracked separately in MTG-776), comparing against merge base <code>0ceae02f9d</code>'s own paired CI run (<a href="https://github.com/loopflowstudio/manabot/actions/runs/47551997277/job/145773637552">run 47551997277</a>) isolates this PR's contribution:</p>
+<p><strong>CI <code>Engine Budget</code> (<a href="https://github.com/loopflowstudio/manabot/actions/runs/47547842216/job/145760482052">run 47547842216</a>, paired on one GitHub runner against reference <code>142f2748d</code>, 10% tolerance): PASS.</strong></p>
 
 <table>
   <thead>
-    <tr>
-      <th>Metric</th>
-      <th>Merge base <code>0ceae02f9d</code> vs <code>142f2748d</code></th>
-      <th>PR #797 <code>8efcee3491</code> vs <code>142f2748d</code></th>
-      <th>Net PR delta</th>
-    </tr>
+    <tr><th>Metric</th><th>Reference (<code>142f2748d</code>)</th><th>Candidate (<code>36b2b13692</code>)</th><th>Delta / digest</th></tr>
   </thead>
   <tbody>
-    <tr>
-      <td><code>steps throughput</code> (512 games, 115,897 steps)</td>
-      <td>24,051.3/s &rarr; 23,370.6/s (&minus;2.83%)</td>
-      <td>30,005.8/s &rarr; 29,108.8/s (&minus;2.99%)</td>
-      <td>&minus;0.16% (noise)</td>
-    </tr>
-    <tr>
-      <td><code>search total</code> (3 seeds, 22,272 sims)</td>
-      <td>89.921 s &rarr; 93.662 s (+4.16%)</td>
-      <td>71.964 s &rarr; 74.906 s (+4.09%)</td>
-      <td>&minus;0.07% (noise)</td>
-    </tr>
-    <tr>
-      <td><code>search worst reply</code></td>
-      <td>2.154 s &rarr; 2.206 s (+2.41%)</td>
-      <td>1.709 s &rarr; 1.753 s (+2.57%)</td>
-      <td>+0.16% (noise)</td>
-    </tr>
-    <tr>
-      <td>Digests (search seeds 1–3 &amp; steps)</td>
-      <td>All 4 identical</td>
-      <td>All 4 identical</td>
-      <td>0 trajectory shifts</td>
-    </tr>
+    <tr><td>Steps throughput (512 games, 115,897 steps)</td><td>29,852.8/s</td><td>29,208.7/s</td><td>&minus;2.2% · digest unchanged (<code>3012881727928954212</code>)</td></tr>
+    <tr><td>Search total (seeds 1–3)</td><td>72.461 s</td><td>75.094 s</td><td>+3.6% · all 3 seed digests unchanged</td></tr>
+    <tr><td>Search worst reply</td><td>1.717 s</td><td>1.754 s</td><td>+2.2%</td></tr>
   </tbody>
 </table>
 
-<p><strong>Per-seed breakdown from CI artifact <code>engine-budget</code> (run 47557522938):</strong></p>
-
-<table>
-  <thead>
-    <tr><th>Seed</th><th>Simulations</th><th>Ref total / worst</th><th>Cand total / worst</th><th>Delta (vs <code>142f2748d</code>)</th><th>Digest</th></tr>
-  </thead>
-  <tbody>
-    <tr><td>Seed 1</td><td>8,448</td><td>31.354 s / 1.709 s</td><td>32.572 s / 1.753 s</td><td>+3.88% / +2.54%</td><td><code>16887867001761502607</code> (unchanged)</td></tr>
-    <tr><td>Seed 2</td><td>7,168</td><td>18.789 s / 1.018 s</td><td>19.576 s / 1.050 s</td><td>+4.19% / +3.16%</td><td><code>4762082723140902459</code> (unchanged)</td></tr>
-    <tr><td>Seed 3</td><td>6,656</td><td>21.821 s / 1.188 s</td><td>22.758 s / 1.251 s</td><td>+4.29% / +5.37%</td><td><code>5016026495055840944</code> (unchanged)</td></tr>
-  </tbody>
-</table>
-
-<p><strong>Hot-path and allocation analysis:</strong></p>
 <ul>
-  <li><strong>Zero trajectory shift and zero extra work:</strong> all four Engine Budget digests match, local release <code>bench_states</code> matched merge base <code>0ceae02f9d</code> on the closing digest and all 54 work rows (peak RSS 44 MiB), and 200 paired QA games (31,658 decisions) matched merge base byte-for-byte.</li>
-  <li><strong>Struct layout and allocations:</strong> <code>EffectTimestamp</code> adds 4 bytes to <code>SourceSeed</code> and <code>DynamicNode</code>, while compression removed both <code>origin</code> and <code>timestamp</code> from every inline <code>SeedNode</code> inside <code>SourceSeed.nodes</code> and removed <code>timestamp</code> from temporary <code>StaticEntry</code>. <code>GameState</code> size is untouched, no new heap allocations or <code>NodeKey::Heap</code> spills were introduced, and <code>GrantStatic</code> now fetches <code>self.input.permanent(id)</code> once instead of three times.</li>
-  <li><strong>Tie-break cost:</strong> <code>EvalNode::timestamp_key</code> compares <code>acquired</code> only when two nodes share an identical <code>effective</code> timestamp (rare outside renewed attachments).</li>
+  <li><strong>Per-seed candidate search breakdown:</strong> seed 1 <code>32.684 s</code> (worst <code>1.754 s</code>, digest <code>16887867001761502607</code>), seed 2 <code>19.576 s</code> (worst <code>1.049 s</code>, digest <code>4762082723140902459</code>), seed 3 <code>22.834 s</code> (worst <code>1.259 s</code>, digest <code>5016026495055840944</code>). Zero trajectory or digest shifts.</li>
+  <li><strong>Hot-path &amp; attribution:</strong> The sole runtime change in <code>managym/</code> deletes one boolean store (<code>spell.from_prepared = false;</code>) in <code>Game::prepare_copy</code> (reached only when a spell is copied on the stack). Zero fields, heap allocations, tensor columns, or vocabulary tokens were added, and no benchmark deck casts a prepare spell. The +2–3.6% gap versus reference <code>142f2748d</code> is inherited from the ~20 engine commits merged to <code>main</code> between <code>142f2748d</code> and <code>7779223640</code> (<code>main</code>'s own <a href="https://github.com/loopflowstudio/manabot/actions/runs/47546616354/job/145756600606">run 47546616354</a> on <code>7779223640</code> already measured +2.0% search total and &minus;1.0% steps/s against <code>142f2748d</code>) plus runner variance, not from MTG-764. <code>managym/perf/baseline.json</code> stays unchanged.</li>
 </ul>
 
 <h2>Trade-offs &amp; security</h2>
 
 <ul>
-  <li><strong>Repair residual defects instead of closing MTG-240 as superseded by MTG-244 (<code>423dd2fcde</code>).</strong> Closing with tests alone would have left the CR 613.7a slot-order inversion live on Colossus Hammer + Rune of Flight.</li>
-  <li><strong>Separate <code>EffectTimestamp</code> rather than prefixing <code>NodeKey</code>.</strong> Keeps <code>coverage_static_source</code> decoding intact and avoids forcing <code>NodeKey::Heap</code> allocations on ordinary seed statics. Private to <code>layers.rs</code>; reversible.</li>
-  <li><strong>Keep entry keyword counters implicit (<code>unwrap_or(p.id)</code>) instead of populating <code>Permanent.keyword_counter_timestamps</code> at entry.</strong> Avoids changing v11 <code>FactKind::KeywordCounterTimestamp</code> fact counts on existing catalog cards while fixing reattachment drift.</li>
-  <li><strong>Older grantor precedes host's printed statics on renewal.</strong> CR 613.7a leaves the tie between a grant acquired from an older source and the host's own printed statics open; Phase and Forge give no precedent. Reversible by flipping one comparison in <code>EffectTimestamp</code>.</li>
-  <li><strong>Real catalog cards for Python parity instead of a test-only binding.</strong> Uses Colossus Hammer, Rune of Flight, and Emerald Charm so <code>managym/__init__.pyi</code> and <code>tests/public_api.json</code> stay untouched on the <code>0.3.x</code> patch line.</li>
-  <li><strong>Security &amp; privacy:</strong> Pure rules-layer ordering inside <code>layers.rs</code> plus tests and docs. No public API, wire schema, network surface, or hidden-information boundary changed; both viewers observe identical effective keywords across all projections. <code>lf security-review</code> is not needed.</li>
+  <li><strong>Kept <code>from_prepared</code> instead of renaming to <code>is_prepare_spell</code> (settled default).</strong> Renaming breaks the published <code>0.3.x</code> Python API (<code>managym/__init__.pyi</code>, <code>tests/public_api.json</code>), v11 column name, Scene node column, and <code>experience-v1</code> wire key. Keeping the name preserves full patch compatibility while correcting the emitted value.</li>
+  <li><strong>No new <code>was_cast</code> column on stack rows (settled default).</strong> Every existing rules guard for "was cast" / "cast from zone" already excludes stack copies via <code>GameEvent::SpellCast</code>, cleared <code>spent</code>, or <code>is_card()</code>/<code>card_of()</code>. Adding a column now would widen every projection for no current card.</li>
+  <li><strong>Wording split: <code>prepare spell</code> vs <code>prepared spell</code> (settled default).</strong> Stack badges, LLM text, and field docs say <code>prepare spell</code> (the CR 723.3d object identity); <code>prepared spell</code> stays only on Codie's cast trigger description. Reversible two-string change.</li>
+  <li><strong>State digest &amp; historical replays (intentional behavior change).</strong> <code>SpellOnStack.from_prepared</code> is part of <code>GameState::deterministic_hash</code>, so an older replay saved under pre-MTG-764 rules whose final state holds a copied prepare spell can diverge on restore. No checked-in conformance receipt, Academy opening fixture, pinned pilot fixture, or benchmark casts a prepare spell, so none were regenerated.</li>
+  <li><strong>Security:</strong> No auth, secrets, network boundaries, or untrusted input handling changed; <code>lf security-review</code> is not needed.</li>
 </ul>
 
 <h2>Outside findings</h2>
 
-<p>The three deferred items from <code>plan.md</code> and concept review all belong to the same timestamp-renewal boundary. Rather than filing three small tickets, they are bundled into one follow-up Task in wave <code>engine</code>: <code data-no-check>b8dfab</code> — <em>"Renew Permanent.timestamp on face changes and transforms (CR 613.7f/g) and align observation timestamps"</em> (saved locally; pending Linear sync).</p>
-
 <div class="lf-decision" data-decision-id="f1">
   <div class="lf-decision-head">
-    <span class="lf-decision-title">1. Face-up, face-down, and transform timestamp renewals (CR 613.7f/g)</span>
+    <span class="lf-decision-title">Academy History names a cast prepare spell by its creature card (and stack thumbnails are blank)</span>
     <span class="lf-decision-rec">Recommended: File Task</span>
   </div>
   <div class="lf-decision-body">
-  <p><strong>Filed in grouped Task <code data-no-check>b8dfab</code> (wave <code>engine</code>).</strong> <code>Game::attach</code> in <code>managym/src/flow/resolution.rs</code> is currently the only writer of <code>Permanent.timestamp</code>. Turning a permanent face up or face down (CR 613.7f) and transforming a double-faced permanent (CR 613.7g, <code>managym/src/flow/zones.rs::commit_transforms</code>) affect live catalog cards (manifested permanents and Innistrad Werewolves) and are outside MTG-240's Layer 6 attachment scope. <code>docs/engine.md</code> states the current limit.</p>
+  <p><strong>Filed as Task <code data-no-check>85dd81</code> in wave <code>academy</code></strong> (pending Linear sync on this host). During QA replay of Goblin Glasswright's <em>Craft with Pride</em>, Academy's stack rail correctly displayed <em>Craft with Pride</em>, while History logged <em>Cast Goblin Glasswright</em> and Fork's target as <em>targeting Goblin Glasswright</em>. Cause: <code>managym/src/flow/presentation_lines.rs</code> writes the exiled creature copy's name into <code>labels.objects</code> while writing the inset spell name into <code>labels.stacks</code>, and <code>academy/ui/src/lib/board/tell.ts</code> (<code>stackOrObj</code>) prefers <code>eventObjectName</code>; <code>target_lines</code> also names stack targets through object labels. Bundled with a minor visual check on whether inset prepare-spell stack rows should fall back to parent card art instead of blank thumbnails. Pre-existing and outside MTG-764's scope.</p>
 </div>
-  <div data-choice="f1" data-label="1. Face-up, face-down, and transform timestamp renewals (CR 613.7f/g)">
+  <div data-choice="f1" data-label="Academy History names a cast prepare spell by its creature card (and stack thumbnails are blank)">
     <button type="button" data-value="Fix here">Fix here</button>
     <button type="button" data-value="File Task">File Task</button>
     <button type="button" data-value="Drop">Drop</button>
@@ -1169,13 +1052,13 @@ uv run python -m pytest tests/verify/test_shared_effect_transport.py -k test_fly
 
 <div class="lf-decision" data-decision-id="f2">
   <div class="lf-decision-head">
-    <span class="lf-decision-title">2. v11 cannot rank an entry keyword counter after its permanent&#39;s timestamp renews</span>
-    <span class="lf-decision-rec">Recommended: File Task</span>
+    <span class="lf-decision-title">Stack field name from_prepared still reads like a cast fact</span>
+    <span class="lf-decision-rec">Recommended: Drop</span>
   </div>
   <div class="lf-decision-body">
-  <p><strong>Bundled into Task <code data-no-check>b8dfab</code>.</strong> <code>layers.rs</code> falls back to <code>Permanent.id</code> for implicit entry keyword counters, while <code>managym/src/agent/observation_encoder.rs</code> only ranks <code>Permanent.timestamp</code> and explicit <code>Permanent.keyword_counter_timestamps</code> entries. No catalog card enters as an attachment with a keyword counter today, but renewing <code>Permanent.timestamp</code> on face changes or transforms will make creatures entering with keyword counters hit this path — preserving implicit entry timestamps in <code>keyword_counter_timestamps</code> on renewal solves both together.</p>
+  <p><code>SpellOnStack.from_prepared</code> and its projections now mean "is a prepare spell", whereas <code>CastChoices.from_prepared</code> still means "cast via the preparation grant". Renaming the stack field is a breaking <code>0.4.0</code> change across the public API, v11 layout, Scene nodes, and Experience schema; not worth a standalone Task on <code>0.3.x</code>.</p>
 </div>
-  <div data-choice="f2" data-label="2. v11 cannot rank an entry keyword counter after its permanent&#39;s timestamp renews">
+  <div data-choice="f2" data-label="Stack field name from_prepared still reads like a cast fact">
     <button type="button" data-value="Fix here">Fix here</button>
     <button type="button" data-value="File Task">File Task</button>
     <button type="button" data-value="Drop">Drop</button>
@@ -1185,13 +1068,13 @@ uv run python -m pytest tests/verify/test_shared_effect_transport.py -k test_fly
 
 <div class="lf-decision" data-decision-id="f3">
   <div class="lf-decision-head">
-    <span class="lf-decision-title">3. CopyData observation timestamp falls back to permanent.timestamp instead of permanent.id</span>
-    <span class="lf-decision-rec">Recommended: File Task</span>
+    <span class="lf-decision-title">Zero-mana cast prepare spells and their stack copies share identical stack-row flags</span>
+    <span class="lf-decision-rec">Recommended: Drop</span>
   </div>
   <div class="lf-decision-body">
-  <p><strong>Bundled into Task <code data-no-check>b8dfab</code>.</strong> <code>managym/src/agent/observation.rs</code> line 1976 builds <code>CopyData</code> with <code>copy_timestamp.unwrap_or(permanent.timestamp)</code> while <code>layers.rs</code> line 1744 uses <code>copy_timestamp.unwrap_or(p.id)</code> for the same ability-acquisition fact. Leaving it untouched kept observed values unchanged in MTG-240; aligning it belongs with the CR 613.7f/g renewal follow-up.</p>
+  <p>Because casting from a prepared copy creates an exile-copy spell (<code>is_copy == true</code>) and stack copies now retain <code>from_prepared == true</code>, only <code>mana_spent</code> and stack order separate a cast prepare spell from a copy—and a 0-mana cast removes <code>mana_spent</code>. No current card checks "was cast" on a stacked non-card spell; defer a <code>was_cast</code> field until a card requires it.</p>
 </div>
-  <div data-choice="f3" data-label="3. CopyData observation timestamp falls back to permanent.timestamp instead of permanent.id">
+  <div data-choice="f3" data-label="Zero-mana cast prepare spells and their stack copies share identical stack-row flags">
     <button type="button" data-value="Fix here">Fix here</button>
     <button type="button" data-value="File Task">File Task</button>
     <button type="button" data-value="Drop">Drop</button>
@@ -1199,9 +1082,22 @@ uv run python -m pytest tests/verify/test_shared_effect_transport.py -k test_fly
 </div>
 
 
-<p><strong>Open questions:</strong> None blocking. All choices are reversible and private to <code>layers.rs</code>; the one design tie (older grantor vs host printed statics on renewal) is documented in <code>docs/engine.md</code> and flips in one comparison if a ruling ever calls for it.</p>
+<div class="lf-decision" data-decision-id="f4">
+  <div class="lf-decision-head">
+    <span class="lf-decision-title">Unrelated &#39;end the turn&#39; CR citation in managym/state/src/ability.rs</span>
+    <span class="lf-decision-rec">Recommended: Drop</span>
+  </div>
+  <div class="lf-decision-body">
+  <p>Noticed during rule-citation verification (CR 723.3d itself matches the Nov 6, 2026 Comprehensive Rules). Unrelated to prepare spells and left untouched.</p>
+</div>
+  <div data-choice="f4" data-label="Unrelated &#39;end the turn&#39; CR citation in managym/state/src/ability.rs">
+    <button type="button" data-value="Fix here">Fix here</button>
+    <button type="button" data-value="File Task">File Task</button>
+    <button type="button" data-value="Drop">Drop</button>
+  </div>
+</div>
 </main>
-<script type="application/json" id="lf-page">{"work":{"kind":"task","issue":"MTG-240"},"directory":"/Users/jack/src/manabot.mtg-240-apply-keyword-grants","base":"0ceae02f9dfd257fbf1172bfbbb8853ce7c01e18","head":"8efcee3491","path":".lf/scratch/ship-review.html","build_id":"8f143f804bae05a4","protocol":{"revision":15,"min_revision":10}}</script>
+<script type="application/json" id="lf-page">{"work":{"kind":"task","issue":"MTG-764"},"directory":"/Users/jack/src/manabot.mtg-764-preserve-prepare-spell","base":"3e8d6020e2e9cf5a102dad332fb01582c8e3f634","head":"36b2b13692","path":".lf/scratch/ship-review.html","build_id":"4ecc32f25f4fc9d3","protocol":{"revision":15,"min_revision":10}}</script>
 <script>
 (function () {
   "use strict";

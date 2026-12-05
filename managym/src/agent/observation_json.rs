@@ -984,8 +984,9 @@ pub(super) struct WirePermanentData {
     #[serde(default, skip_serializing_if = "crate::state::is_zero")]
     pub granted_firebending: i32,
     pub temp_subtypes: Vec<String>,
-    /// Effective keywords after layered grants and removals. The battlefield
-    /// card entry reads the same layered view.
+    /// Effective keywords — printed keywords unioned with until-EOT grants
+    /// (Yip Yip! flying, Enter the Avatar State, ...): what the permanent can
+    /// actually do now. The battlefield card entry reads the same layered view.
     pub keywords: KeywordData,
     /// Counters other than +1/+1 by kind (CR 122.1; `CounterKind` names in
     /// snake case), only the kinds present.

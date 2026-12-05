@@ -1,87 +1,77 @@
-<h1>MTG-240 concept review: the built change</h1>
+<h1>What counts as a Scene encoder result?</h1>
+<p>A researcher chooses a Scene program encoder, trains two seeds per arm on one shared Blackwell, then compares saved policies on held-out CPU deals. I reviewed that path from the branch base <code>64e7b6478a</code> through <code>44168133ee</code>. A researcher opening the Etude chart and one reading the endpoint table can get different answers for the same game.</p>
+<p><strong>Keep the modernized Transformer with card frames off as the recommended fresh default.</strong> It had a small training cost and led the GRU against the common heuristic in both seeds. The one complete equal-time, frames-off head-to-head seed scored 48.83% for Transformer. The other seed and the FDN transfer comparison are still open. Finish the unaffected comparisons from the existing checkpoints and retain the timed-out deal as unscored.</p>
 
-<p>Area: how one permanent's printed, copied and granted static abilities and its keyword counters are ordered in layer 6, in <code>managym/src/flow/layers.rs</code>, for one engine whose every observation path reads the same <code>Characteristics</code>. Reviewed at <code data-no-check>dd28471853</code> against base <code data-no-check>0ceae02f9d</code>.</p>
+<h2>What happened to the six review targets?</h2>
+<table><thead><tr><th>Plan target</th><th>Met?</th><th>Evidence at the reviewed revision</th></tr></thead><tbody>
+<tr><td>1. Finish the endpoint at 300 seconds</td><td>No</td><td>The amendment predates the probe and keeps the 120-second environments intact. The amended TLA delivery reached 309.34 measured seconds and 527 decisions on leg 2 of deal 40939. All 527 shared actions and digests matched the 531-decision solo prefix at 120 seconds. A longer wall-clock allowance did not advance the recorded trajectory.</td></tr>
+<tr><td>2. Count one scored, replayed, four-leg deal</td><td>No as written. The endpoint reader meets the scoring rule.</td><td>The readout identifies the supplying run and environment, reuses complete earlier deals and leaves both TLA occurrences of 40939 invalid. All four recordings replayed, including the interrupted prefix, with zero mismatches in 772 decisions. The same match key in FDN still has no delivery. The target also required four terminal legs from this probe. The chart accepts three.</td></tr>
+<tr><td>3. Report the full comparison</td><td>No</td><td>The amended readout credits 1,024/1,024 u200 entries, 1,022/1,280 equal-time, 127/1,280 equal-update, 0/1,152 FDN and 0/128 own-u50. These are schedule entries, including cross-panel reuse. Of 2,691 unscored entries, two refer to the same interrupted match and 2,689 are missing. The report and ledger identify the outstanding measurements.</td></tr>
+<tr><td>4. Set both fresh defaults and preserve saved policies</td><td>Yes</td><td><code>SceneConfig.encoder</code> and <code>ScenePolicy.__init__</code> use <code>DEFAULT_ENCODER</code>. Frames default off. The width-30/five-head fixture follows direct creation, runtime creation and save/reopen. The GRU fixture removes the historical encoder and frame keys, reorders learned rows and checks exact scores in both layouts. A stock Transformer receives <code>UnsupportedPolicy</code> with its writer revision. The frontier pins GRU and the grid names each arm. The library and engine guides describe the new default.</td></tr>
+<tr><td>5. Share the selected cast's permission terms</td><td>Implementation met. Full verification pending.</td><td><code>play.rs:254–276,608–628</code> shares <code>CastPrice</code> across route identity and Scene. The hand route returns early. The directed Iroh and TLA cast-oracle runs are recorded in the pass-7 notes. The paired Engine Budget comparison is still outstanding. The directed cases establish behavior on those offers, with no exhaustive claim about other writer digests.</td></tr>
+<tr><td>6. Integrate the shared evaluation and cast APIs</td><td>Yes for the specified integration</td><td>The branch includes <code>64e7b6478a</code>, the vector runner, current pairing admission and the shared spell-cost modifiers. The current remote main is <code>7779223640</code>. Its four later commits leave the evaluator, encoder and cast-price implementation untouched. MTG-763 adds a prepared/phased Scene test in the same Rust test file. Preserve both when syncing before publication. Scoring uses the retained writer engine with separately fingerprinted callbacks.</td></tr>
+</tbody></table>
 
-<p><strong>Result: the new type matches the rule, and one of its five call sites feeds it the wrong object timestamp. Iterate once to fix that site, pin it with a test, and correct one table cell in <code>docs/engine.md</code>.</strong> No public API, wire format, policy input or catalog token moves.</p>
-
-<h2>Domain vs code concepts</h2>
-
-<table>
-<tr><th>Rules concept</th><th>Code concept</th><th>State</th></tr>
-<tr><td><strong>Timestamp of a static ability's effect</strong> (CR 613.7a, first sentence): the later of the object's timestamp and the timestamp of the effect that created the ability.</td><td><code>EffectTimestamp::new(object, acquired).effective</code></td><td><strong>Matches</strong> for printed statics, copied statics, records, counters and emblems. <strong>Mismatch for granted statics</strong>: the <code>object</code> argument is the host seed's <em>effective</em> timestamp, which already folds in a live copy effect that did not create the granted ability.</td></tr>
-<tr><td><strong>Relative order kept across a renewal</strong> (CR 613.7a, second sentence)</td><td><code>EffectTimestamp.acquired</code>, second in the derived <code>Ord</code>, ahead of <code>NodeKey</code></td><td><strong>Matches.</strong> Storage slot no longer decides order between a host's printed statics and its grants.</td></tr>
-<tr><td><strong>Timestamp of a counter</strong> (CR 613.7c)</td><td><code>Permanent.keyword_counter_timestamps</code>, else <code>Permanent.id</code></td><td><strong>Matches</strong> in the engine. v11 cannot rank an entry counter on a renewed attachment; no catalog card reaches it (deferred).</td></tr>
-<tr><td><strong>When an object acquired an ability</strong> (CR 607.5)</td><td><code>GrantKey.timestamp</code> on triggers, <code>EffectTimestamp.acquired</code> on statics</td><td><strong>Matches.</strong> Same fact, same word, both private to <code>layers.rs</code>.</td></tr>
-</table>
-
-<h2>Review targets from the plan review</h2>
-
-<table>
-<tr><th>Target</th><th>State</th><th>Evidence</th></tr>
-<tr><td>Second sort key named <code>acquired</code></td><td>Met</td><td><code>EffectTimestamp { effective, acquired }</code></td></tr>
-<tr><td>Copied-static renewal is a named defect with a test that fails on the base</td><td>Met, with a changed witness</td><td>Copy Artifact rewrites the definition and passed on the base; <code>cr_613_7e_a_live_copy_renews_the_copied_hammers_statics_on_attach</code> uses an end-of-turn <code>Effect::BecomeCopy</code> record instead.</td></tr>
-<tr><td>Entry keyword counter stays one token</td><td>Met</td><td><code>.unwrap_or(p.id)</code> plus <code>cr_613_7c_entry_keyword_counter_keeps_its_timestamp_on_attach</code></td></tr>
-<tr><td>Each defect's test seen red first</td><td>Met as recorded</td><td><code>plan.md</code> pass 1 and <code>questions.md</code> "Implementation probes". Not re-run on the base in this review.</td></tr>
-<tr><td>Older-grantor tie stated and asserted</td><td>Met</td><td><code>cr_613_7a_hammer_renewal_preserves_older_and_newer_granted_statics</code>; <code>docs/engine.md</code> table</td></tr>
-<tr><td>Same keywords on every projection</td><td>Met</td><td><code>tests/verify/test_shared_effect_transport.py</code>, Hammer / Rune / Charm with trivial skipping on</td></tr>
-</table>
-
-<h2>Biggest mismatch and recommendation</h2>
-
-<p><code>EffectTimestamp::new</code> takes "the object's timestamp" and "when it acquired the ability". Four call sites pass exactly that. The grant site passes the host seed's <code>effective</code>, which for a host under a live copy effect is <code>max(Permanent.timestamp, copy timestamp)</code>. The copy effect created the copied abilities; it did not create the granted one, and it did not give the object a new timestamp.</p>
-
-<lf-diff path="managym/src/flow/layers.rs" lines="3788-3800"></lf-diff>
-
+<h2>One deal, two answers on the reviewer's screen</h2>
 <lf-component name="before-after">
-<slot name="before">
-<p><strong>Now</strong></p>
-<pre>EffectTimestamp::new(
-    self.seeds[id.0].as_ref().unwrap().timestamp.effective,
-    ctx.timestamp,
-)</pre>
-<p>A granted static's timestamp jumps forward when its host becomes a copy. The base had this half right: <code>ctx.timestamp.max(permanent.timestamp)</code>.</p>
-</slot>
-<slot name="after">
-<p><strong>Proposed, not built</strong></p>
-<pre>EffectTimestamp::new(
-    self.input.permanent(id).timestamp,
-    ctx.timestamp,
-)</pre>
-<p>Every call site passes the object's own timestamp. The <code>unwrap()</code> on the seed goes away with it.</p>
-</slot>
+<slot name="before"><h3>The chart counts the games it finds</h3>
+<lf-diff path="experiments/tla_scene_encoder_2x2.py" lines="463-482"></lf-diff>
+<p>The study's Etude report selects <code>plays.score</code> in units of games. Etude 0.5.1 sums the non-null seat rows. Running the chart aggregation on the retained 300-second probe gives <strong>1/3</strong> for GRU and <strong>2/3</strong> for native-v4. The candidate's four legs in seat-zero order were loss, win, timeout, loss. The delivery tally says one match done. None of those three numbers is a score for this crossed deal.</p></slot>
+<slot name="after"><h3>Proposed display for that same comparison</h3>
+<p><strong>GRU + frames vs native-v4 · seed 73702 · deal 40939</strong><br>3 of 4 legs terminal. Leg 2 timed out. Deal score unavailable.</p>
+<lf-file path="manabot/eval/tla_control.py" lines="503-516"></lf-file>
+<p>The existing query admits precisely four distinct, valid scored legs. The study reader attaches the environment and run and only summarizes a seed with its scheduled deals. Use that result for playing strength. An incomplete cell can show coverage and the failed leg. A complete seed can show its estimate while the two-seed pooled result waits.</p></slot>
 </lf-component>
 
-<p><strong>Witness.</strong> Hammer equips a creature, Rune of Flight enchants the Hammer (T2), an end-of-turn <code>LoseKeywords(Flying)</code> resolves on the creature (T3), then an end-of-turn <code>BecomeCopy</code> makes the Hammer a copy of an Equipment with no flying removal (T4). The Rune's grant belongs at T2, so the creature has no flying until cleanup. The code puts the grant at T4, after the removal, and the creature flies. A copy of another Hammer does not show it: the copied removal lands at T4 too and hides the difference.</p>
+<h2>From a fresh policy to an interpretable comparison</h2>
+<table><thead><tr><th>What the researcher does</th><th>Code and records they rely on</th><th>Do the concepts line up?</th></tr></thead><tbody>
+<tr><td>Start a policy or reopen a saved one</td><td><code>SceneConfig(160, 5, 8)</code>, <code>create_scene_policy</code>, <code>scene_architecture</code>, <code>read_scene_checkpoint</code></td><td>Yes. The fresh choice is <code>encoder="transformer"</code>. A saved <code>program_encoder="rope_qk_norm"</code> identifies the implementation that can consume those weights. Default selection and writer compatibility have distinct jobs.</td></tr>
+<tr><td>Choose a Scene architecture once for training</td><td><code>tla_scene_encoder_2x2.settings</code> constructs a companion v11 <code>ModelConfig</code> as well as the actual <code>SceneConfig</code></td><td>No. V11 choices appear in a Scene-only declaration. MTG-699 owns the one-architecture training API. The four arms all used the same companion config.</td></tr>
+<tr><td>Score the visible board and choose one offered action</td><td><code>ProgramCatalog</code>, <code>ProgramTable</code>, <code>SceneBlock</code>, native ordered offers and Command replay</td><td>Yes. The actor scores each legal offer in its viewer's graph. Printed and runtime programs share token encodings. Definition indices address printed content. Two routes to the same physical card can have different visible costs.</td></tr>
+<tr><td>Train the policy that collected the actions</td><td><code>SceneInference</code> holds detached printings for fixed weights, device and precision. The learner recomputes them with gradients. Both call <code>ScenePolicy.forward_distribution</code>.</td><td>Yes within measured tolerances. The collection cache and staged learner bank agree before and after fused Adam. Each worker owns its model and cache. No dropout draws enter the log-ratio.</td></tr>
+<tr><td>Spend one training budget per seed</td><td><code>equal_time</code> selects one raw checkpoint per arm for every opponent under the same seed clock</td><td>Yes. The budgets are 3,061.11 and 2,776.34 active seconds. The 50-update save interval left up to 477.57 seconds unused. Equal-update comparisons measure a different question.</td></tr>
+<tr><td>Resume or inspect the frozen endpoint</td><td><code>eval_jobs</code> declares the original arena. The archived <code>score_endpoint.py</code> sets the 300-second limit, reuses valid older deals and checks the entire schedule. <code>read_comparison.py</code> reports their provenance.</td><td>No at first contact. The ordinary study callback still selects 120 seconds. The report's ordinary chart counts partial games. The archive instructions in the scratch notes are the working entry point for the amended experiment.</td></tr>
+<tr><td>Choose the next default</td><td>The report and ledger record a directed choice. The scratch reader also runs <code>promotion()</code> and can emit <code>chosen</code>.</td><td>No. A historical test of a prediction still looks like a second authority on the default. Its missing inputs and the researcher's decision have different meanings.</td></tr>
+</tbody></table>
 
-<p><strong>Reach.</strong> Hall of Echoes is the one catalog card that makes a live copy record, and it is a land that becomes a creature, so any lord-style <code>GrantStatic</code> reaches it. Seeing a wrong keyword also needs a third order-sensitive effect between the grant and the copy, which is narrow. The reason to fix it now is that this diff introduced it, the fix is one argument, and the published table states the wrong rule.</p>
+<h2>What the experiment isolated</h2>
+<table><thead><tr><th>Comparison with the incumbent</th><th>Classification and consequence</th></tr></thead><tbody>
+<tr><td>Visible cards and actions</td><td>Intentional Scene family design, fixed across encoders. V11 resolves definition rows in <code>semantic_cards.py:133–188</code> and exposes route price in <code>observation_layout.rs:518–519</code>. Scene expands <code>DefinitionRef</code> into shared printed content with a cycle marker (<code>scene/input.py:55–109</code>). It projects only the visible graph and the acting viewer's ordered legal offers. The frames treatment adds visible card characteristics across zones and 4,320 parameters. There is no new history, hidden-card input, belief predictor or card-ID embedding.</td></tr>
+<tr><td>Program sequence</td><td>Intentional bundled treatment. Packed GRU has 154,560 encoder parameters. The modernized Transformer has 413,440 including final normalization. Two pre-norm blocks use Xavier-initialized QKV, FP32 QK RMSNorm and split-half RoPE, and a 2×-width ReLU MLP. Positions restart per program. Sequences longer than two tokens use the encoder. Host lengths bound jagged attention without a device scalar read, the single-sequence path uses dense SDPA, and MPS splits at real sequence boundaries. Five 32-wide heads satisfy the study's fused BF16 alignment. These data cannot isolate a RoPE effect from the extra capacity.</td></tr>
+<tr><td>Actor, critic and optimization</td><td>Controlled within Scene. Compare <code>torch/policy.py:229–281</code> with <code>scene_policy.py:261–284,514–569</code>. Per-kind projections and separately normalized streams feed eight board blocks. The ReLU actor ends at gain 0.01. The nonlinear scalar critic pools nodes by multiplicity with player context. Offered and committed message degrees are normalized separately. Zero-initialized message outputs receive gradients. Packed and expanded boards agree in logits, values and gradients within the test tolerance. All arms use the same 7,859 training pools, damped LR settings, 2,000/10,000 schedule, tau scale 0.1, row counts and raw checkpoint cadence.</td></tr>
+<tr><td>Execution and former confounds</td><td>The interrupted cohort's grant-price failures, worker deadlines and cuDNN TF32 shape sensitivity were accidental confounds. The replacement cohort used fresh weights, corrected cast projection and the same BF16 stage settings for all arms. Its Blackwell parity receipts cover cold, partial and warm caches at 160/5/8. Maximum legal log-probability difference was 0.00007391 and maximum value difference 0.00185013 at tolerance 0.002. All eight runs reached u300, with zero rejected updates, nonfinite counts or unreadable games in 80,360 completed games. Total study spend was USD 5.31.</td></tr>
+</tbody></table>
 
-<p><strong>Probe.</strong> I swapped the argument locally, ran <code>cargo test --test rules_tests cr_613</code> (53 passed), and reverted. Nothing in the suite pins either choice, so the fix needs the witness above as its test.</p>
+<h3>The cast that made the comparison possible</h3>
+<p>With Iroh in play, Inspiration from Beyond in the graveyard offers flashback at mana value seven or three. Revenge of the Rats has one distinct offer at four. In <code>scene_prices_iroh_flashback_offers_in_native_order</code>, both frame layouts keep the physical focus and native offer order, expose price and stack exit, execute the chosen Command against the native step and inspect the following Scene. This checks the visible exile instruction. Route comparison adds timing and alternative-cost eligibility to the common permission terms. Display also adds printed costs and the applicable surcharge. The original ordinary hand path keeps its early return.</p>
+<p>The same distinction appears in other engines. Phase represents alternative casting choices and their payment context. Forge grants flashback through Iroh's continuous effect. XMage constructs a flashback ability at the card's cost, or one generic mana for a Lesson. The local design reuses the selected route for both cards. The current prepared-spell work on main changes the lifetime of a spell copy across phasing, a distinct rules question. <a href="https://raw.githubusercontent.com/phase-rs/phase/main/crates/engine/src/game/casting.rs">Phase casting</a> · <a href="https://raw.githubusercontent.com/Card-Forge/forge/master/forge-gui/res/cardsfolder/i/iroh_grand_lotus.txt">Forge Iroh</a> · <a href="https://raw.githubusercontent.com/magefree/mage/master/Mage.Sets/src/mage/cards/i/IrohGrandLotus.java">XMage Iroh</a></p>
 
-<lf-file path="docs/engine.md" lines="1917-1917"></lf-file>
+<h2>How much support does the default have?</h2>
+<table><thead><tr><th>Frames off, Transformer compared with GRU</th><th>Seed 73701</th><th>Seed 73702</th><th>Two-seed estimate [95%]</th></tr></thead><tbody>
+<tr><td>Equal-time advantage against native-v4, percentage points</td><td>+5.47</td><td>+1.56</td><td><strong>+3.52 [−0.20, +7.43]</strong></td></tr>
+<tr><td>Equal-time direct duel, Transformer score</td><td>Incomplete</td><td>48.83% [43.75, 53.52]</td><td>Unavailable</td></tr>
+<tr><td>Update-200 direct duel, Transformer score</td><td>47.27%</td><td>50.78%</td><td>49.02% [45.90, 52.15]</td></tr>
+</tbody></table>
+<p>I recomputed the common-opponent contrast from the supplying Etude blocks named in <code>readout-300s.json</code>. For each seed I averaged the four valid candidate legs per deal, subtracted GRU from Transformer on the same 64 deals, averaged the two seed differences, then resampled those 64 paired differences 2,000 times with seed 73792001. Subtracting the rounded marginal rates, 21.48% and 17.97%, gives +3.51 points. The unrounded paired estimate is +3.515625. The interval describes variation across deals conditional on these trained seeds.</p>
+<p>With frames off, Transformer used 1.045× GRU's warm seconds/update and 1.056× its milliseconds/learner row. Peak reserved GPU memory across the two seeds was 1.24–1.61 GiB for Transformer and 0.80–1.17 GiB for GRU. Frames on lost to frames off in both seeds for both encoders at equal time, pooling to 46.68% for GRU and 47.46% for Transformer. MTG-699's earlier stock Transformer scored 52.25% [50.00, 54.49] against GRU at u300, across four seed pairings. Taken together, those results favor the directed default, with modest extra cost. Transfer remains unmeasured. The 257 of 262 FDN main-deck names absent from TLA training and zero new embedding keys at reopen establish vocabulary coverage only.</p>
 
-<h2>Shared mechanism: <code>EffectTimestamp</code></h2>
-
-<p>One private type holds both halves of CR 613.7a, and the derived ordering is the rule. Applying an effect still hands only <code>effective</code> to <code>NodeContext</code> and <code>GrantKey</code>, so nothing downstream learned a second timestamp. <code>NodeKey</code> is unchanged, which keeps <code>coverage_static_source</code> and the inline key allocation as they were.</p>
-
-<p>Reference engines, carried from the plan review: Phase clamps the same way and breaks ties by <code>(timestamp, controller, source_id)</code>, the storage dependence this Task removes. Forge reads the host card's layer timestamp for every static on it, so it has no second key either. XMage was not checked. Neither engine has precedent for the older-grantor tie; the choice here is recorded in <code>questions.md</code> item 8 and flips with one comparison.</p>
-
-<h2>Findings</h2>
-
-<lf-component name="decision" id="f1" title="1. Granted statics take a copy effect's timestamp from their host" recommendation="Fix here">
-<p><em>This work.</em> One argument at the <code>GrantStatic</code> site, one directed Rust test using the witness above, and the "Granted static ability" row in <code>docs/engine.md</code> changed from "the host permanent's effective timestamp" to the host permanent's timestamp. Recorded under <code>## Review targets</code> in <code>plan.md</code>.</p>
+<h2>Findings for realignment</h2>
+<lf-component name="decision" id="readout" title="Use one scored-deal result wherever strength is shown" recommendation="Fix here">
+<p><strong>This work.</strong> <code>experiments/tla_scene_encoder_2x2.py:403–409,463–482</code> exposes the original limit and a game-row chart. <code>read_comparison.py:275–318</code> already implements the complete-deal result. Make the ordinary study report point to that result for held-out strength and the writer-archive procedure for amended scoring. The smallest fix is to keep the training curves, remove the competing raw endpoint strength curves, and surface the existing canonical table with coverage and supplying environment. If endpoint curves are kept, feed them the same admitted deals. Preserve the exact writer archive and both stored environments. Check the actual report path with one complete deal and the three-leg counterexample above.</p>
 </lf-component>
-
-<lf-component name="decision" id="f2" title="2. v11 cannot rank an entry keyword counter after its attachment renews" recommendation="Defer">
-<p><em>Separate outcome, small; note.</em> The engine reads <code>Permanent.id</code>; v11 sees only the renewed timestamp and explicit entries. No catalog card enters as an attachment with a keyword counter. The first one should record the counter's timestamp when <code>Game::attach</code> renews the permanent's.</p>
+<lf-component name="decision" id="endpoint" title="Complete the independent comparisons and keep the interrupted result visible" recommendation="Fix here">
+<p><strong>This work.</strong> Replace the requirement that 40939 must finish at the already-tested limit. Its two missing scores belong to GRU frames-on vs native-v4 at seed 73702. They affect that cell at equal time and equal update and the pooled equal-update frames interaction. The frames-off head-to-head, every FDN matchup and the preliminary 16-deal own-u50 panel can still be measured independently. Prioritize the frames-off duels and FDN, then finish the other scheduled CPU deals with the pinned archive. <code>score_endpoint.py:258–271</code> already visits the stages before reporting missing scores. Report each full seed and each eligible pooled comparison. Preserve the probe and exclude the interrupted deal from primary estimates. Do not escalate the timeout again on the evidence available.</p>
+<p>The native-v4 TLA cell containing 40939 is absent from the historical rule's inputs (<code>read_comparison.py:380–388</code>). Its timeout alone cannot prevent retrospective assessment of that rule once the distinct equal-time duels and FDN cells finish. It <em>does</em> prevent claiming a complete endpoint. Revisiting the original demand for every scheduled score is a shipping decision for a person.</p>
 </lf-component>
-
-<lf-component name="decision" id="f3" title="3. Face-up, face-down and transform renewals are not modelled" recommendation="Defer">
-<p><em>Separate outcome, small.</em> <code>Game::attach</code> is the only writer of <code>Permanent.timestamp</code>; CR 613.7f/g name three more. The diff neither adds to nor edits that mechanism, and <code>docs/engine.md</code> states the limit.</p>
+<lf-component name="decision" id="decision" title="Keep the historical prediction auditable and give the default one owner" recommendation="Fix here">
+<p><strong>This work.</strong> <code>read_comparison.py:376–437,503</code> chooses an architecture and the fixture at <code>test_read_comparison.py:191–221</code> asserts its choice. Preserve the original preregistration and all earlier readouts. Have the active reader emit the paired measurements, coverage, historical interval and FDN delta. Add the equal-time common-opponent contrast to <code>summaries</code> alongside the existing paired deltas. Describe how the old rule fared in the final report as far as its inputs allow. Remove the active winner selection and its tie-break tests. The report and ledger should name the directed Transformer/frames-off choice, supporting evidence and uncertainty. A historical comparator can be reported faithfully without wiring future defaults to it.</p>
 </lf-component>
+<p><strong>Separate outcome — one training architecture.</strong> MTG-699, PR #774, owns the change to the <code>SelfPlay</code> architecture type and waits at ship-review. Integrating it would remove the companion v11 declaration at <code>experiments/tla_scene_encoder_2x2.py:129–156</code> and adapt its callers. Keep this study's frozen recipe reproducible. <a href="https://github.com/loopflowstudio/manabot/pull/774">MTG-699 PR</a></p>
+<p><strong>Verification boundary.</strong> I ran the public API snapshot check, package-boundary tests, checkpoint and program tests, scoring and schedule fixtures, and focused CPU collection/learner and multiplicity checks. The private Scene work stays outside <code>PUBLIC_MODULES</code>. The cited CUDA and native cast checks come from retained runs. The full Engine Budget comparison is pending CI.</p>
+<p><strong>Note.</strong> The different elapsed times on a common action prefix leave the eventual winner unknown. The receipts alone cannot distinguish a very long game from a loop. An engine or policy redesign would require separate evidence.</p>
 
-<lf-component name="decision" id="f4" title="4. The observation's copy timestamp falls back to the renewable timestamp" recommendation="Defer">
-<p><em>Note.</em> <code>CopyData</code> in <code>managym/src/agent/observation.rs</code> reports <code>copy_timestamp.unwrap_or(permanent.timestamp)</code> where layers now reads <code>unwrap_or(p.id)</code> for the same "when did it get these abilities" fact. The diff does not touch it and changing it moves an observed value, so it waits for a Task that owns that field.</p>
-</lf-component>
-
-<h2>Open questions</h2>
-<p>None that block. Nothing is irreversible: the change is private to <code>layers.rs</code> plus tests and docs. Unrestricted Rust suites, the release build and Engine Budget remain for CI.</p>
+<h2>Questions for the shipping review</h2>
+<ol>
+<li>Once the independent deals finish, what do the two frames-off head-to-head seeds and the FDN common-opponent contrast add to the current recommendation?</li>
+<li>Can the study close with the explicit 40939 exception and its affected estimates unavailable? I recommend that exception after the remaining deals are accounted for. A different scoring protocol would require a separately identified environment.</li>
+</ol>

@@ -1,23 +1,31 @@
-at: 8efcee349167bae65e08933c4c992440dd2e2aaa
+at: f646839c7a788df53175502d514d157226138e21
 first:
-  - path: docs/engine.md
-    why: Rules for timestamp renewal and effect expiry
-  - path: managym/src/flow/layers.rs
-    why: Effective timestamps and acquisition order drive the fold
-  - path: managym/tests/rules/cr_613_continuous_effects.rs
-    why: Directed regressions for reattachment, copying, counters, and cleanup
-  - path: managym/cards/tests/cards/khm.rs
-    why: Real Hammer and Rune in both slot orders
-  - path: tests/verify/test_shared_effect_transport.py
-    why: Both viewers agree across v11, experience, and text
+  - path: experiments/reports/tla_scene_encoder_2x2.md
+    why: Equal-time duels, score coverage, and directed default
+  - path: experiments/ledger.tsv
+    why: Standing choices for program encoder and card frames
+  - path: manabot/scene/config.py
+    why: Shared Transformer default for fresh Scene policies
+  - path: manabot/scene/checkpoint.py
+    why: GRU compatibility and the rotary encoder receipt
+  - path: manabot/backends/torch/scene_policy.py
+    why: Packed rotary program encoder and shared attention dispatch
+  - path: manabot/scene/input.py
+    why: Contiguous spans for packed program reductions
+  - path: managym/src/flow/play.rs
+    why: Shared permission terms and displayed cast prices
   - path: managym/src/scene/tests.rs
-    why: Scene loses and restores flying at effect expiry
-  - path: .lf/scratch/qa.page.html
-    why: Academy replay and the paired-game evidence
-hide:
-  - path: .lf/scratch/concept-review.html
-    why: Compiled copy of the concept review source
-  - path: .lf/scratch/qa.html
-    why: Compiled copy of the QA source
-  - path: .lf/scratch/ship-review.html
-    why: Compiled copy of the ship review source
+    why: Prepared-state preservation and Iroh Command parity
+  - path: experiments/tla_scene_encoder_2x2.py
+    why: Corrected cohort, matched schedules, and training-only charts
+  - path: .lf/scratch/mtg-737/score_endpoint.py
+    why: Arena-scoped resumption and durable timeout exclusion
+  - path: .lf/scratch/mtg-737/read_comparison.py
+    why: Four-leg evidence, paired estimates, and historical intervals
+  - path: .lf/scratch/mtg-737/test_read_comparison.py
+    why: Partial deals, interrupted work, and arena isolation
+  - path: tests/eval/test_tla_scene_encoder_2x2.py
+    why: One time budget across all crossed comparisons
+  - path: tests/training/test_scene_self_play.py
+    why: Depth-eight cache and learner parity around Adam
+hide: []

@@ -3,7 +3,7 @@
 <head>
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
-<title>MTG-240 QA: Layer 6 keyword timestamps in real games</title>
+<title>MTG-764 QA — copying a prepare spell</title>
 <style>
 /* Default review page theme tokens (light and dark).
  * Override per repository in `.lf/theme.css` (CSS custom properties only). */
@@ -848,38 +848,37 @@ button.lf-btn-quiet[aria-pressed="true"] {
 </head>
 <body>
 <main class="lf-page">
-<h1>MTG-240 QA: Layer 6 keyword timestamps in real games</h1>
-<p>Built a debug wheel of <code>9cce2bdb9c</code> and of the merge base <code>0ceae02f9d</code>, then played natural games (no scenario edits) where both seats run Colossus Hammer, Rune of Flight, Emerald Charm, Goldvein Pick, Wind Drake and Gray Ogre. Every decision went through <code>capture_text_decision</code>, the same text an LLM policy sees.</p>
+<h1>MTG-764 QA — copying a prepare spell</h1>
+<p>Commit <code>5fec8e3206</code>, using the dev extension built for <code>2e52b8499a</code>. Commits after that change only tests, docs and scratch notes. Every check below comes from a real seeded game played through <code>managym.Env.step</code>: hero has 30 Mountain, 15 Fork and 15 Goblin Glasswright; villain has 40 Mountain; seed 3. The script holds Glasswright's prepared Craft with Pride until five Mountains are in play, Forks it, lets Fork resolve, then Forks the copy. No scenario harness or state edits were used.</p>
 
-<h2>200 paired games agree</h2>
+<h2>What works</h2>
 <ul>
-<li><strong>200 games, 31,658 decisions, 0 errors</strong> on the debug branch build (<code>debug_assert!</code> live).</li>
-<li><strong>All 200 seeded games produced identical decision digests against the merge base.</strong> This comparison covers the decisions in these decks.</li>
-<li>Both viewers reported the same flying keyword for every permanent at every decision, and the experience projection (<code>serialize_observation</code>) agreed with the Observation every time.</li>
-<li>The sweep counted 492 Hammer equip activations, including re-equips. Its initial 1,300 Hammer+Rune checks flagged four seeds, explained below.</li>
+<li><b>Engine, live copy.</b> After Fork resolves, both stack objects report <code>from_prepared=True</code> and <code>is_copy=True</code>. The copy has <code>mana_spent=0</code>; the cast original has <code>mana_spent=1</code>.</li>
+<li><b>Chained copy.</b> Forking the copy gives the hero 3 Treasure Tokens: original, copy and copy of the copy.</li>
+<li><b>LLM text</b> (<code>capture_text_decision</code>) at the same position:
+<pre>S1 (Craft with Pride): spell [D2]; controller You; source S1 (Craft with Pride); prepare spell. …
+S2 (Craft with Pride): spell [D2]; controller You; source S2 (Craft with Pride); spent 1 mana to cast; prepare spell. …</pre>
+Only the original claims it spent mana to cast.</li>
+<li><b>Academy stack view</b> (<code>decision_surface_view</code>): <code>from_prepared</code> is <code>[True, True]</code> and <code>mana_spent</code> is <code>[None, 1]</code>.</li>
+<li><b>Academy in the browser.</b> The game's snapshot replay was served with <code>managym academy replay</code> from the static build and driven in Playwright Chromium. At End, both stack rows show the <b>prepare spell</b> badge. The old <code>prepared</code> badge appears nowhere on the page, and the console shows no errors.
+<br><img src="qa-academy-stack.png" alt="Academy replay final frame: two Craft with Pride stack entries, each with a 'prepare spell' badge" style="max-width:100%"></li>
 </ul>
 
-<h2>Two false alarms, both correct rules behaviour</h2>
-<ol>
-<li>A Hammer-equipped Wind Drake flew with no Rune on the Hammer or the Drake: a Rune was on the Goldvein Pick it also wore, which grants flying to the equipped creature.</li>
-<li>Seeds 20034, 20134, 20162, 20173 had a Hammer+Rune creature without flying. Each creature also wore a second, Rune-less Hammer equipped later; its newer removal wins (CR 613.7). The merge base flagged the same positions. After tightening the check to “every Hammer on it carries a Rune”, all four seeds pass.</li>
-</ol>
+<h2>Fixes made</h2>
+<p>None. Nothing in scope broke.</p>
 
-<h2>Academy</h2>
-<p>Seed 20001 reached a re-equipped Hammer (renewed timestamp) on a Gray Ogre with an opponent's Rune of Flight on that Hammer. The text agent reads <code>P10 (Gray Ogre) … power/toughness 13/13 … effective keywords flying</code>. The snapshot replay in <code>managym academy replay</code> shows the Ogre with a <em>Flying</em> badge at 13/13, and the opponent's Rune-less Hammer Wind Drake at 12/12 with no badge:</p>
-<img src="qa-academy-ogre.png" alt="Academy replay: Gray Ogre with Flying badge, 13/13" style="max-width:100%">
+<h2>Still rough (pre-existing, outside this change)</h2>
+<ol>
+<li><b>Academy History names a prepare spell by its card.</b> The prepared cast appears as <i>Cast Goblin Glasswright</i>, and Fork's target as <i>targeting Goblin Glasswright</i>. The stack correctly says Craft with Pride. <code>tell.ts</code> names the cast object (the exiled copy of the Glasswright card) through the presentation object labels. This branch does not touch that path, so the bug predates it. The fix belongs in the shared presentation labels: a spell cast from a prepared copy should be labelled with its inset spell's name.</li>
+<li><b>Stack rows for Craft with Pride have empty art thumbnails.</b> The inset spell has no art of its own. This is a cosmetic issue only.</li>
+</ol>
 
 <h2>Not reached</h2>
 <ul>
-<li>These decks did not exercise a grantor in a lower slot than its host or a temporary copy. The KHM and Rust rules tests cover those cases with a storage permutation and a fixture spell.</li>
-<li>An entry keyword counter on a re-attached permanent: no catalog card reaches it (deferred in the plan).</li>
-<li>Release build and Engine Budget: left to CI.</li>
+<li>Codie's cast trigger and the flashback exit (Twinned Vision) were not replayed in a browser game. The Rust witnesses <code>fra::codie_copies_prepared_spells</code> and <code>fra::twinned_vision_draws_two_only_when_cast_from_outside_hand</code> and the Scene fixture cover them. In particular, they cover a copy made from last-known information after the original was countered.</li>
 </ul>
-
-<h2>Recorded</h2>
-<p>The deck, invariants and pairing are now a recipe in <code>.lf/qa/engine.md</code> under “Layer 6 keyword grants and removals”.</p>
 </main>
-<script type="application/json" id="lf-page">{"work":{"kind":"task","issue":"MTG-240"},"directory":"/Users/jack/src/manabot.mtg-240-apply-keyword-grants","base":"0ceae02f9dfd257fbf1172bfbbb8853ce7c01e18","head":"f246dfe16a","path":".lf/scratch/qa.html","build_id":"dfbe323572c16bf7","protocol":{"revision":15,"min_revision":10}}</script>
+<script type="application/json" id="lf-page">{"work":{"kind":"task","issue":"MTG-764"},"directory":"/Users/jack/src/manabot.mtg-764-preserve-prepare-spell","base":"8bfe753c6d02f73b9043f9068df0807859a50105","head":"5fec8e3206","path":".lf/scratch/qa.html","build_id":"bb23479ce5ead8af","protocol":{"revision":15,"min_revision":10}}</script>
 <script>
 (function () {
   "use strict";

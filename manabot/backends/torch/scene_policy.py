@@ -6,6 +6,7 @@ offered edges and the critic reads the board, viewer, and turn.
 """
 
 from collections.abc import Sequence
+from contextlib import nullcontext
 from typing import NamedTuple, overload
 
 import numpy as np
@@ -21,7 +22,7 @@ from manabot.backends.torch.policy import ProjectionLayer, layer_init
 from manabot.policy.inference import InferenceLayout
 from manabot.policy.prepare import Prepared
 from manabot.policy.readings import input_width
-from manabot.scene.config import Encoder, SceneConfig
+from manabot.scene.config import DEFAULT_ENCODER, Encoder, SceneConfig
 from manabot.scene.input import (
     CardBatch,
     PreparedScene,
@@ -82,6 +83,84 @@ def multiplicity_keys(
     return q, k, F.pad(v, (0, extra + 1))
 
 
+def attend_packed(
+    q: Tensor, k: Tensor, v: Tensor, offsets: Tensor, lengths: tuple[int, ...]
+) -> Tensor:
+    """Attend within each sequence in packed [tokens, heads, head width] coordinates."""
+    if len(lengths) == 1:
+        return (
+            F.scaled_dot_product_attention(
+                *(part.transpose(0, 1).unsqueeze(0) for part in (q, k, v))
+            )
+            .squeeze(0)
+            .transpose(0, 1)
+        )
+    if q.device.type == "mps":
+        # Jagged SDPA is unavailable on MPS.
+        return torch.cat(
+            [
+                F.scaled_dot_product_attention(
+                    a.transpose(0, 1), b.transpose(0, 1), c.transpose(0, 1)
+                ).transpose(0, 1)
+                for a, b, c in zip(
+                    q.split(lengths), k.split(lengths), v.split(lengths), strict=True
+                )
+            ]
+        )
+    return attend_jagged(q, k, v, offsets, max(lengths))
+
+
+def apply_rope(q: Tensor, k: Tensor, cos: Tensor, sin: Tensor) -> tuple[Tensor, Tensor]:
+    """Rotate split-half pairs in float32, then restore the attention dtype."""
+
+    def rotate(projection: Tensor) -> Tensor:
+        first, second = projection.float().chunk(2, dim=-1)
+        return torch.cat(
+            (first * cos - second * sin, second * cos + first * sin), dim=-1
+        ).to(projection.dtype)
+
+    return rotate(q), rotate(k)
+
+
+class ProgramBlock(nn.Module):
+    """Contextualize each program with pre-norm attention and feed-forward layers."""
+
+    def __init__(self, width: int, heads: int) -> None:
+        super().__init__()
+        self.heads = heads
+        self.attention_norm = nn.LayerNorm(width)
+        self.qkv = nn.Linear(width, 3 * width)
+        self.output = nn.Linear(width, width)
+        nn.init.xavier_uniform_(self.qkv.weight)
+        nn.init.zeros_(self.qkv.bias)
+        nn.init.zeros_(self.output.bias)
+        self.mlp_norm = nn.LayerNorm(width)
+        self.mlp = nn.Sequential(
+            layer_init(nn.Linear(width, 2 * width)),
+            nn.ReLU(),
+            layer_init(nn.Linear(2 * width, width)),
+        )
+
+    def forward(
+        self,
+        tokens: Tensor,
+        offsets: Tensor,
+        lengths: tuple[int, ...],
+        cos: Tensor,
+        sin: Tensor,
+    ) -> Tensor:
+        q, k, v = (
+            self.qkv(self.attention_norm(tokens))
+            .unflatten(-1, (3, self.heads, -1))
+            .unbind(1)
+        )
+        q, k = qk_rms_norm(q, k, 1.3)
+        q, k = apply_rope(q, k, cos, sin)
+        attention = attend_packed(q, k, v, offsets, lengths)
+        tokens = tokens + self.output(attention.reshape_as(tokens))
+        return tokens + self.mlp(self.mlp_norm(tokens))
+
+
 class SceneBlock(nn.Module):
     def __init__(self, width: int, heads: int) -> None:
         super().__init__()
@@ -124,31 +203,7 @@ class SceneBlock(nn.Module):
         q, k = qk_rms_norm(q, k, 1.3)
         head_width = v.shape[-1]
         q, k, v = multiplicity_keys(q, k, v, log_count)
-        if len(lengths) == 1:
-            attention = (
-                F.scaled_dot_product_attention(
-                    *(part.transpose(0, 1).unsqueeze(0) for part in (q, k, v))
-                )
-                .squeeze(0)
-                .transpose(0, 1)
-            )
-        elif nodes.device.type == "mps":
-            # Jagged SDPA is unavailable on MPS.
-            attention = torch.cat(
-                [
-                    F.scaled_dot_product_attention(
-                        a.transpose(0, 1), b.transpose(0, 1), c.transpose(0, 1)
-                    ).transpose(0, 1)
-                    for a, b, c in zip(
-                        q.split(lengths),
-                        k.split(lengths),
-                        v.split(lengths),
-                        strict=True,
-                    )
-                ]
-            )
-        else:
-            attention = attend_jagged(q, k, v, offsets, max(lengths))
+        attention = attend_packed(q, k, v, offsets, lengths)
         nodes = nodes + self.output(attention[..., :head_width].reshape_as(nodes))
         state = self.message_norm(nodes)
         message = F.gelu(
@@ -170,13 +225,13 @@ class ScenePolicy(nn.Module):
         heads: int | None = None,
         *,
         depth: int = 8,
-        encoder: Encoder = "gru",
+        encoder: Encoder = DEFAULT_ENCODER,
         card_frames: bool = False,
         space: SceneSpace | None = None,
     ) -> None:
         super().__init__()
         if heads is None:
-            head_width = next(d for d in (64, 32, 16, 8, 4, 1) if width % d == 0)
+            head_width = next(d for d in (64, 32, 16, 8, 4, 2, 1) if width % d == 0)
             heads = width // head_width
         self.config = SceneConfig(width, heads, depth, encoder, card_frames)
         self.observation_space = space or SceneSpace(card_frames=card_frames)
@@ -191,16 +246,18 @@ class ScenePolicy(nn.Module):
             None if encoder == "transformer" else nn.GRU(width, width, batch_first=True)
         )
         self.transformer = nn.ModuleList(
-            nn.TransformerEncoderLayer(
-                width, 4, 2 * width, batch_first=True, norm_first=True, dropout=0
-            )
+            ProgramBlock(width, heads)
             for _ in range(2 if encoder == "transformer" else 0)
         )
-        self.register_buffer(
-            "frequencies",
-            10000 ** (-torch.arange(0, width, 2) / width),
-            persistent=False,
-        )
+        self.program_norm = nn.LayerNorm(width) if encoder == "transformer" else None
+        if self.program_norm is not None:
+            head_width = width // heads
+            self.register_buffer(
+                "rope_frequencies",
+                10000.0
+                ** (-torch.arange(0, head_width, 2, dtype=torch.float32) / head_width),
+                persistent=False,
+            )
         self.columns = nn.ModuleList(
             ProjectionLayer(sum(map(input_width, readings)), width)
             for readings in self.vocabulary.columns.values()
@@ -323,30 +380,36 @@ class ScenePolicy(nn.Module):
                     self.gru, tokens[table.gru_gather], table.gru_sizes
                 )
                 states = tokens.index_copy(0, table.gru_gather, live)
-        else:
-            for bucket in table.buckets:
-                positions = (
-                    torch.arange(bucket.gather.shape[1], device=tokens.device)[:, None]
-                    * self.frequencies
-                )
-                position_signal = torch.stack(
-                    (positions.sin(), positions.cos()), dim=-1
-                ).flatten(1)
-                hidden = tokens[bucket.gather] + position_signal
-                for layer in self.transformer:
-                    hidden = layer(hidden, src_key_padding_mask=bucket.padding)
-                states = states.index_copy(
-                    0, bucket.destination, hidden.flatten(0, 1)[bucket.live]
-                )
+        elif self.program_norm is not None and (jagged := table.jagged) is not None:
+            angles = jagged.positions[:, None].float() * self.rope_frequencies
+            cos, sin = angles.cos()[:, None, :], angles.sin()[:, None, :]
+            hidden = tokens[jagged.gather]
+            for layer in self.transformer:
+                hidden = layer(hidden, jagged.offsets, jagged.lengths, cos, sin)
+            states = tokens.index_copy(
+                0, jagged.gather, self.program_norm(hidden).to(tokens.dtype)
+            )
         return states
 
     @staticmethod
     def pool_programs(table: ProgramTable[Tensor], states: Tensor) -> Tensor:
-        pooled = states.new_zeros((len(table.divisor), states.shape[-1]))
-        return (
-            pooled.index_add(0, table.pool_rows, states[table.pool_tokens])
-            / table.divisor[:, None]
+        occurrences = states[table.pool_tokens]
+        if states.device.type == "mps":
+            # MPS uses the same scatter reduction as the rest of the Scene.
+            rows = torch.arange(len(table.divisor), device=states.device)
+            rows = rows.repeat_interleave(
+                table.pool_offsets.diff(), output_size=len(occurrences)
+            )
+            pooled = states.new_zeros((len(table.divisor), states.shape[-1]))
+            return pooled.index_add(0, rows, occurrences) / table.divisor[:, None]
+        pooled = F.embedding_bag(
+            torch.arange(len(occurrences), device=states.device),
+            occurrences,
+            table.pool_offsets,
+            mode="sum",
+            include_last_offset=True,
         )
+        return pooled / table.divisor[:, None]
 
     def encode_printings(
         self, definitions: tuple[int, ...], printed: CardBatch[Tensor] | None = None
@@ -371,12 +434,21 @@ class ScenePolicy(nn.Module):
             0, scene.text_node, programs[scene.node_text]
         )
         # Each kind projects only its own columns; attention sees all nodes together.
-        columns = torch.cat(
-            [
-                layer(values)
-                for layer, values in zip(self.columns, scene.node_values, strict=True)
-            ]
+        # Regrouping changes the row count and CUDA BF16 rounding of each projection.
+        column_precision = (
+            torch.autocast("cuda", enabled=False)
+            if nodes.is_cuda and torch.is_autocast_enabled("cuda")
+            else nullcontext()
         )
+        with column_precision:
+            columns = torch.cat(
+                [
+                    layer(values)
+                    for layer, values in zip(
+                        self.columns, scene.node_values, strict=True
+                    )
+                ]
+            )
         return (nodes + printed + self.text_norm(text)).index_add(
             0, torch.cat(scene.value_nodes), self.column_norm(columns).to(nodes.dtype)
         )
@@ -488,16 +560,12 @@ class ScenePolicy(nn.Module):
             )
             / totals[:, None]
         )
-        value = self.value(
-            torch.cat(
-                (
-                    pooled,
-                    encoded.nodes[scene.viewer_players],
-                    encoded.nodes[scene.turns],
-                ),
-                dim=1,
-            )
+        value_input = torch.cat(
+            (pooled, encoded.nodes[scene.viewer_players], encoded.nodes[scene.turns]),
+            dim=1,
         )
+        with torch.autocast(value_input.device.type, enabled=False):
+            value = self.value(value_input)
         return logits.squeeze(-1), value.squeeze(-1)
 
 

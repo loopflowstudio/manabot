@@ -1,113 +1,18 @@
+use managym::state::ability::Modes;
 use managym::{
-    agent::action::{Action, ActionSpaceKind},
+    agent::action::ActionSpaceKind,
     flow::{
         trigger::{PendingTrigger, TriggerId},
         turn::StepKind,
     },
     state::{
-        ability::Modes,
-        card::Keyword,
-        game_object::{AbilitySource, ObjectId, ObjectLookupError, PermanentId, PlayerId, Target},
+        game_object::{AbilitySource, ObjectId, ObjectLookupError, PermanentId, PlayerId},
         zone::ZoneType,
     },
 };
 
 use crate::support::game::*;
-use crate::support::inspect::{card_of, counters, now, owned_card, permanent_of, tapped, zone_of};
-use crate::support::play::{
-    bolt, cast, cast_card, choose, earthbend_forest, pass_until, resolve_top, settle,
-};
-
-/// CR 603.7c, 700.4: the watcher still fires if the same permanent becomes
-/// a noncreature before it goes from the battlefield to the graveyard.
-#[test]
-fn cr_603_7c_earthbend_returns_land_that_stopped_being_a_creature() {
-    let mut s = five_color_setup(&["Badgermole Cub", "Imprisoned in the Moon", "Meteor Sword"]);
-    let forest = earthbend_forest(&mut s);
-    let original = card_of(&s, forest);
-
-    cast(&mut s, "Imprisoned in the Moon");
-    assert!(s.choose_target(Target::Permanent(forest)));
-    settle(&mut s);
-    assert!(!s.game().characteristics(forest).is_creature());
-    assert_eq!(s.game().permanent_object(forest), Some(original));
-
-    s.set_player_mana_pool(0, "7");
-    cast(&mut s, "Meteor Sword");
-    pass_until(&mut s, ActionSpaceKind::ChooseTarget);
-    assert!(s.choose_target(Target::Permanent(forest)));
-    resolve_top(&mut s);
-    assert_eq!(zone_of(&s, original), Some(ZoneType::Graveyard));
-    assert_eq!(s.game().state.stack_objects.len(), 1, "earthbend return");
-    assert!(s.game().state.delayed_triggers.is_empty());
-
-    settle(&mut s);
-    let returned = permanent_of(&s, original).expect("earthbend returns the Forest");
-    assert_ne!(returned, forest);
-    assert!(tapped(&s, returned));
-    assert_eq!(counters(&s, returned), 0);
-}
-
-#[test]
-fn cr_603_7c_earthbend_watcher_expires_when_the_land_returns_to_hand() {
-    let mut s = five_color_setup(&["Badgermole Cub", "Unsummon"]);
-    let forest = earthbend_forest(&mut s);
-    let original = card_of(&s, forest);
-    cast(&mut s, "Unsummon");
-    assert!(s.choose_target(Target::Permanent(forest)));
-    settle(&mut s);
-    let in_hand = now(&s, original);
-    assert_eq!(s.game().state.zones.zone_of(in_hand), Some(ZoneType::Hand));
-    assert!(s.game().state.delayed_triggers.is_empty());
-
-    choose(
-        &mut s,
-        |action| matches!(action, Action::PlayLand { object, .. } if *object == in_hand),
-    );
-    assert!(permanent_of(&s, in_hand).is_some());
-    let graveyard = move_card(&mut s, in_hand, ZoneType::Graveyard);
-    s.pass_priority();
-    assert!(s.game().state.stack_objects.is_empty());
-    assert_eq!(
-        s.game().state.zones.zone_of(graveyard),
-        Some(ZoneType::Graveyard)
-    );
-}
-
-#[test]
-fn cr_603_7c_earthbend_returns_land_that_lost_its_abilities() {
-    let mut s = five_color_setup(&["Badgermole Cub", "Honest Work", "Lightning Bolt"]);
-    let forest = earthbend_forest(&mut s);
-    let original = card_of(&s, forest);
-    assert!(s
-        .game()
-        .characteristics(forest)
-        .keywords
-        .has(Keyword::Haste));
-
-    s.advance_to_active_step(1, StepKind::Main);
-    s.set_player_mana_pool(1, "U");
-    let aura = move_from_library(&mut s, 1, "Honest Work", ZoneType::Hand);
-    cast_card(&mut s, aura);
-    assert!(s.choose_target(Target::Permanent(forest)));
-    settle(&mut s);
-    let merchant = s.game().characteristics(forest);
-    assert_eq!(merchant.name, "Humble Merchant");
-    assert!(!merchant.keywords.has(Keyword::Haste));
-    assert_eq!(counters(&s, forest), 0);
-    assert_eq!(s.game().state.delayed_triggers.len(), 1);
-    s.pass_priority();
-    bolt(&mut s, forest);
-    assert_eq!(zone_of(&s, original), Some(ZoneType::Graveyard));
-    assert_eq!(s.game().state.stack_objects.len(), 1, "earthbend return");
-    settle(&mut s);
-    let returned = permanent_of(&s, original).expect("earthbend returns the Forest after death");
-    assert_ne!(returned, forest);
-    assert!(tapped(&s, returned));
-    let characteristics = s.game().characteristics(returned);
-    assert_eq!(characteristics.name, "Forest");
-    assert!(!characteristics.is_animated);
-}
+use crate::support::inspect::{now, owned_card, permanent_of, zone_of};
 
 fn put_owned_card_on_battlefield(s: &mut Scenario, player: usize, name: &str) -> PermanentId {
     let object_id = owned_card(s, player, name);

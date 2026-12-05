@@ -70,7 +70,11 @@ alike on resume. Persistence fixtures that inject local outcomes use
 boundary.
 
 Etude hashes tracked source paths (`git add -N` admits new files for local
-implementation checks). Eval runs are sealed blocks: each game's card evidence
+implementation checks). For local scoring from a frozen source archive, set
+`ETUDE_SOURCE_DIR` to the archive root and disable Python bytecode writes.
+An archive nested in a checkout otherwise picks up the enclosing Git index,
+and generated files under a hashed directory change the source digest.
+Eval runs are sealed blocks: each game's card evidence
 is a blob of its match, named in `card_plays` by SHA256 and read back through
 `etude.eval.query.read_blobs`. Card queries read only `CARD_ROLLUPS`; open the
 database with `manabot.eval.card_query.card_db`, and give a changed rollup a new
@@ -98,6 +102,8 @@ historical `player`/`seat` column rename; never rewrite retained tables for it.
 For endpoint scores, Etude's `matches.newest = 1` identifies the supplying
 delivery in the matching `runs.environment`. Join plays and receipts on
 `(run, match)` and count a standing TLA deal only after all four legs score.
+An interrupted worker leaves `matches.retry = true` rows eligible to resume.
+A delivered four-leg match with an invalid leg is unscored, not pending.
 To reproduce a cited tournament run, assemble its stored `TournamentRun`
 alone and select matching `done` deliveries from that run by `(run, match)`.
 An explicit `evaluating(environment, matches=...)` in a fresh run can replay
