@@ -101,12 +101,8 @@ Targets 1–4 and 6 of the first review are met (concept review at `36c73904b9`)
 - Starting revision `695fbf56b1`. `uv run --no-sync python scripts/verify_plan.py run --base 695fbf56b1498811a83f8e47ec5235ec946500bd` passed in 143.362 s, including 242 tests in 133.50 s. Package boundaries and untracked experiment data passed (53 tests in 119.34 s). The public API snapshot and targeted Ruff checks passed.
 - Before submission, both pinned checkpoint digests verified locally. On the first real screen deal, each checkpoint loaded in CPU fp32, admitted the open-deck game, and returned a valid signed value and legal flat and tree actions. This checks checkpoint and engine admission, not CUDA timing or bf16 parity.
 - The w64 and w384l8 stages each declare 48 deal blocks over the same 16 screen deals. The grouped launcher limits are 6 h / USD 3.00 and 9 h / USD 4.50. These are reservations, not charges. All budgets, checkpoint bytes and match keys are pinned by `2d3a0973f2` and the two stage files.
-- Next use `etude wait --experiment search_ladder` and read each stage via
-  `summarize --stage .lf/scratch/search-ladder/<deployment>-screen.json --input r2://manabot/jobs/search_ladder`.
-  Use early verified delivery for the throughput probe, then run `calibrate`
-  from the same source revision as the screen. A sync can change the engine
-  fingerprint and cannot read old results by regenerating match keys.
-  Recheck the launcher limit and actual placement before reserving follow-ups.
+- The initial reader required the scoring revision. The held-run reader now
+  uses Etude's recorded schedule and environment without that constraint.
 
 ## Frozen screen readback
 
@@ -159,3 +155,22 @@ Details settled while writing the docs:
 
 - **Migrate MTG-720's runner onto the harness** (File Task / steer MTG-720 after parity lands): avoids two incumbents long term; frozen evidence stays at its revision. Not needed for this Task's Done-when.
 - **Closed-deck belief inputs** (Drop here; MTG-641 owns): the first slice proves the worker contract with the open-deck physical sampler both families use.
+
+
+## Pass 4 local verification
+
+- Base `d4ee4370fea148eba2e8afd4bc902a0cf46c9457`. The diff verifier passed
+  in 228.635 s against that base, with 401 directed Rust checks, a dev
+  extension build, and 254 Python checks in 35.36 s.
+- The focused integration, experiment discovery, package boundaries,
+  untracked-data, native over-cap and CPU Dynamo checks passed (130 checks,
+  184.62 s). The API snapshot is unchanged. The CLI smoke replayed all
+  16 fixture legs. The over-cap fixture confirms the same two retained offers
+  from a six-offer root through simulated plies in both search algorithms.
+- At the synced revision, the reader found the original `bucket_needs`
+  Dynamo failure in all 48 blocks of `evals-5e5d7c7ea8e3` and all 48 of
+  `evals-367e8a369d4a`. No archive, substituted catalog digest, or generated
+  job schedule was used. The held custom worker run retains all four verified
+  legs after changing the local chooser source identity.
+- Both checkpoint SHA-256 digests match the pins, and both saved settings
+  specify 64 actions with first-legal overflow.

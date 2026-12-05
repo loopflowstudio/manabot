@@ -1,23 +1,21 @@
-at: 7777f9dcf630d361f00f485b1c8d92ec0f885b22
+at: 8f40c2038ead2fb059f9ef962e5f5acfba765a87
 first:
   - path: experiments/reports/search_program.md
-    why: Frozen question, budget, panels and leaderboard
+    why: Question, frozen panels, budget, and deployment evidence
   - path: docs/evaluation.md
-    why: Chooser registration and calibration workflow
-  - path: manabot/eval/search_benchmark.py
-    why: Viewer-only inputs, crossed play, replay and paired estimates
+    why: Chooser registration and held-run workflow
   - path: experiments/search_ladder.py
-    why: Deployment pins, stage declarations and the CLI
-  - path: .lf/scratch/search-ladder/
-    why: Frozen CUDA declarations and verified screen readback
-  - path: tests/eval/test_tla_trophy_deals.py
-    why: Scorer identity selects identical files from archives
-  - path: tests/eval/search_benchmark_experiment.py
-    why: Registered chooser resolved in a fresh Etude worker
+    why: Deployment pins, held-run labels, pairing and calibration
+  - path: manabot/eval/search_benchmark.py
+    why: Crossed native play, retained offers, and replay receipts
+  - path: managym/search.py
+    why: Measure omitted offers on saturated rollout rows
+  - path: manabot/sim/search/mirror_tree.py
+    why: Use the same fixed action layout in trees
   - path: tests/eval/test_search_benchmark.py
-    why: Replay, viewer safety, calibration and missing deal coverage
-  - path: manabot/policy/prepare.py
-    why: Separate bucketed forward layout from host telemetry
+    why: Changed scorer, paired estimates, exact panels, over-cap fixtures
+  - path: .lf/scratch/search-ladder/
+    why: Frozen stages for the original screens and probes
   - path: tests/model/test_torch_compile.py
-    why: Reproduce the Colab guard failure on CPU
+    why: Reproduce the original Dynamo failure on CPU
 hide: []
