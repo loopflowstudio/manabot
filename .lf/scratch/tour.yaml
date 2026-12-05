@@ -1,28 +1,35 @@
-at: 937b673cc9937f0b241d055791a0fa9cef7b0b40
+at: d268f4901a91895b9494ebb087042a8fa98e68a1
 first:
   - path: managym/README.md
-    why: CLI invocation, report statuses, and failure replay
+    why: CLI scope, report statuses, timeouts, and replay
   - path: .lf/scratch/coverage-baseline.md
-    why: Coverage measurements and Krenko timeout replay
-  - path: .github/workflows/ci.yml
-    why: Journey into Nyx coverage gate and report upload
+    why: Reseeded measurements and the retained Krenko case
   - path: managym/src/conformance/coverage.rs
-    why: Seeded opponents, graveyards, catalog scope, and reports
+    why: Card-key seeding, totals, and partial reports
   - path: managym/src/conformance/bounded.rs
-    why: Shared seeded loop, watchdog, and replayable failure receipts
+    why: Case execution, watchdog, and flat receipt wire format
+  - path: managym/state/src/card.rs
+    why: Static ratings by printed ability variant
   - path: managym/src/flow/ability_coverage.rs
-    why: Printed ability attribution and completion counters
+    why: Printed ability provenance and completion counters
+  - path: managym/src/flow/layers.rs
+    why: Recover the printed grantor from layer node provenance
+  - path: managym/src/flow/proposed_event.rs
+    why: Count entry replacements and damage prevention
   - path: managym/src/flow/mana.rs
     why: Count mana production with its printing
   - path: managym/src/flow/state_edit.rs
-    why: Quiet hand and graveyard moves
+    why: Quiet hand and graveyard edits for case starts
   - path: managym/src/conformance/invariants.rs
     why: Zone consistency and both player views
   - path: managym/src/flow/tick.rs
-    why: One layer scan selects Sagas for lore counters
+    why: Share a layer scan for precombat Saga lore
   - path: managym/src/flow/combat_actions.rs
-    why: Shared validation while finding eligible attackers
+    why: Share validation across attacker eligibility
   - path: managym/src/agent/observation.rs
-    why: Shared validation while projecting permanent rows
+    why: Share validation across viewer permanent rows
   - path: managym/tests/semantic_conformance_tests.rs
-    why: Target-dependent resolutions and deterministic CLI output
+    why: Target-dependent resolutions and deterministic CLI reports
+  - path: .github/workflows/ci.yml
+    why: Journey into Nyx coverage gate and report upload
+hide: []

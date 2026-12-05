@@ -91,45 +91,7 @@ a partial report with the completed cases and the card key in `stopped_at`.
 
 **Pass 4 complete** in `1b6ab3923a` and `937b673cc9`. CI runs `coverage --sets jou`, logs its resolution rate and uploads the report and receipts. [Regression checks and release digests](coverage-baseline.md#pass-4-ci-gate-and-regression-checks) passed.
 
-**Pass 5 (next)** — fix the six built-concept findings from
-`.lf/scratch/concept-review.page.html` (2026-12-04, reviews `1b6ab3923a`..`937b673cc9`),
-then rerun the full sweep once and restate the baseline:
-
-1. *Case identity.* `coverage` seeds each card from a stable hash of its catalog
-   key (`mix_seed(seed, h*2)`, `h*2+1`; e.g. FNV-1a of `lea.lightning_bolt`)
-   instead of its position among front faces in scope (`coverage.rs` `index =
-   cases`). Receipt files are named for the card. `fuzz` keeps numbered cases.
-2. *Timeout, not hang.* `DEFAULT_CASE_TIMEOUT_MS = 30_000`; error reads
-   `timeout: step exceeded <n> ms`. The watchdog runs a caller-supplied
-   closure (replacing `CaseHandoff`): `coverage` writes the receipt and the
-   report so far with `"stopped_at": "<card key>"`, then exits 1; `fuzz`
-   writes the receipt and exits 1. Both real firings (Garruk 5 s on a loaded
-   host, Krenko 30 s slow step) were slow steps, not loops, and each lost the
-   whole sweep.
-3. *Case vs receipt.* Split `struct Case { start, game_seed, choice_seed,
-   max_commands, case_timeout_ms, reference }` from `FailureReceipt
-   { #[serde(flatten)] case, failing_step, action_tape, ... }`; `run_case`
-   takes a `Case`; `replay` reads `receipt.case`; drop the redundant `measure`
-   flag (all callers pass `reference.is_none()`). JSON unchanged, no schema bump.
-4. *Static rating by variant.* One function beside `StaticAbility` says
-   applied-rated / resolution-rated / listed, used by the report and both
-   `ReplacementCandidate::printed_static` sites in `proposed_event.rs`.
-   Granting statics are always rated, so unused grants read `never_reached`.
-   Protection granted by another permanent counts against the grantor.
-5. *One ability-key recovery.* `coverage_activation` (effects + costs) serves
-   the mana, stacked and attached-grant paths in `ability_coverage.rs`; drop
-   `PendingManaBonus.printed_index` if triggered mana abilities recover the
-   same way (2 catalog rows depend on it).
-6. *Totals in the report.* `totals: { <kind>: { <status>: n } }` in the JSON;
-   the CLI summary prints `resolved N/M rated`; CI drops its `jq` step.
-
-Also: README line that an ability whose resolution ends the game reads
-`stacked_never_resolved` (Felidar Sovereign); integration test comparing two
-`--sets jou` runs at 128 commands for repeat-run identity.
-
-Teaches: the reseeded full-sweep numbers (rate and per-kind table move once;
-~23 min, <100 MiB, debug) — record them in `coverage-baseline.md` as the new
-baseline, superseding the 1,444/2,305 figure.
+**Pass 5 complete** in `d268f4901a`. The key-seeded [measurement](coverage-baseline.md#pass-5-key-seeded-measurement) returned 1,842 cases and resolved 1,421 of 2,327 rated abilities. Krenko timed out at the 30-second boundary and reproduced the case-level slowdown. The clean all-catalog criterion remains open in [MTG-765](loopflow://manabot/task/MTG-765).
 
 ## Review targets
 
@@ -150,7 +112,9 @@ For the Pass 5 review to pass:
 5. Stack, mana and grant paths share one key recovery.
 6. Report carries `totals`; CLI prints the rate; CI has no `jq` rate step.
 7. Reseeded full sweep completes with zero failures and is recorded in
-   `coverage-baseline.md`. Earlier targets (size ceiling, frozen digests,
+   `coverage-baseline.md`. The sweep stopped at Krenko and saved its partial
+   report. The untouched cases completed separately. MTG-765 carries the
+   remaining engine work. Earlier targets (size ceiling, frozen digests,
    no tick cap/fault hook/minimizer/cohort) still hold.
 
 ## Choices made headless (for ship-review)

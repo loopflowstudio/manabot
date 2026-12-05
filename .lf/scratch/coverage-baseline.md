@@ -1,5 +1,92 @@
 # MTG-605 full-catalog ability coverage baseline
 
+## Pass 5 key-seeded measurement
+
+Commit `d268f4901a` ran the catalog at seed 24301 with a 128-command cap
+and the 30-second watchdog. Both runs used the locked debug executable.
+
+```sh
+cargo run --locked --manifest-path managym/Cargo.toml --bin semantic_conformance -- \
+  coverage --sets all --seed 24301 --max-commands 128 \
+  --report target/semantic-conformance/pass5/ability-coverage.json \
+  --failure-dir target/semantic-conformance/pass5/failures
+```
+
+The all-catalog run returned **928 cases and 86,535 commands** before the
+watchdog stopped on Krenko, Mob Boss. It took **989.07 s** at **71.73 MiB**
+peak RSS. The report contains the returned cases and
+`"stopped_at": "m13.krenko_mob_boss"`. A second invocation selected just
+the **914 untouched catalog keys** from the same inventory with
+`--cards "$(cat target/semantic-conformance/pass5/remaining-cards.txt)"`.
+It returned **84,301 commands with zero failures** in **749.26 s** at
+**54.41 MiB** peak RSS. The report is
+`target/semantic-conformance/pass5/remaining-coverage.json`.
+
+The two reports cover **1,842 returned cases and 170,836 commands**.
+Their union has 1,842 front faces and 66 back faces. The Krenko timeout
+is recorded separately. The two keyless meld results remain unmeasured.
+These totals supersede the positional-seed rate for the measured cards.
+They include the new static ratings and each face's own case.
+
+| Ability kind | Resolved | Stacked only | Never reached | Applied | Never applied | Listed |
+| --- | ---: | ---: | ---: | ---: | ---: | ---: |
+| Triggered | 699 | 2 | 463 | 0 | 0 | 0 |
+| Activated | 268 | 1 | 287 | 0 | 0 | 0 |
+| Spell | 389 | 0 | 65 | 0 | 0 | 0 |
+| Mana | 5 | 0 | 33 | 0 | 0 | 0 |
+| Triggered mana | 0 | 0 | 2 | 0 | 0 | 0 |
+| Adventure | 6 | 0 | 12 | 0 | 0 | 0 |
+| Omen | 7 | 0 | 6 | 0 | 0 | 0 |
+| Prepared | 42 | 0 | 7 | 0 | 0 | 0 |
+| Replacement | 0 | 0 | 0 | 131 | 76 | 0 |
+| Static | 5 | 0 | 28 | 3 | 8 | 448 |
+| Keyword | 0 | 0 | 0 | 0 | 0 | 645 |
+| **Total** | **1,421** | **3** | **903** | **134** | **84** | **1,093** |
+
+**1,421 of 2,327** resolution-rated rows (**61.07%**) resolved at
+least once. The stacked-only rows are Fanatical Firebrand's activation
+and the triggers on Felidar Sovereign and Lantern of the Lost.
+
+### Retained timeout
+
+Krenko's case stopped at chosen step **122** (zero-based) while declining
+attacker 1574. The game seed was `11910297013155828095` and the choice seed
+was `4748454771429313168`. Replay hit the 30-second limit at step **115**
+on the same seeds. The different step caused replay to report drift.
+It took 110.93 s wall time and 15.93 s user CPU on the shared host.
+A sample during an earlier token batch in that replay found repeated
+`layer_board` debug validation in `check_triggers_for_event`. Profiling
+the final attacker-decline step remains open in [MTG-765](loopflow://manabot/task/MTG-765).
+
+```sh
+cargo run --locked --manifest-path managym/Cargo.toml --bin semantic_conformance -- \
+  replay target/semantic-conformance/pass5/failures/m13.krenko_mob_boss-game-11910297013155828095-choice-4748454771429313168.json
+```
+
+The receipt, sample, replay log and both sweep logs are under
+`target/semantic-conformance/pass5/`.
+
+### Verification
+
+- Two `coverage --sets jou` runs at 128 commands matched after dropping
+  `elapsed_ms`. Both returned four cases and 300 commands with zero
+  failures and `resolved 4/6 rated`. The Dictate of Kruphix row matched
+  across both runs, the all-catalog partial report, and
+  `coverage --cards jou.dictate_of_kruphix`.
+- Eleven focused engine checks passed in 1.494 s (207.02 s with build).
+  They exercised watchdog subprocesses, partial report and failure replay,
+  unused statics, copied attached activations and granted damage prevention.
+  The native `fuzz` CLI smoke returned six cases and 384 commands. The archived
+  Garruk v3 receipt parsed and reported that its old timeout did not reproduce.
+- `uv run --no-sync python scripts/verify_plan.py run --base a570145c2c98b17b4ee6838b71dae435d57660f9`
+  passed in **1,360.525 s** on `d268f4901a`. It passed 3 catalog, 351 rules,
+  23 semantic conformance (including all 14 frozen traces), 2,412 card,
+  40 vector and 234 Python checks. Two pre-existing rules tests were skipped.
+- Rust formatting, `actionlint .github/workflows/ci.yml`, and
+  `git diff --check` passed. The release Engine Budget comparison is left to CI.
+
+## Earlier measurements
+
 The first debug sweep used seed 24301 and capped each game at 128 chosen
 commands. Both seats kept their opening hands. Each case placed its target
 card in hand and five basics onto that player's battlefield. The opposing
