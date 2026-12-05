@@ -1527,3 +1527,11 @@ eventual stats. The existing CR 611.3c test separately checks entry-trigger timi
   optional guard/ledger extras) are drops.
 - Built `.lf/scratch/ship-review.html` and advanced to delivery; questions 1–2
   remain open on the page for confirmation or reversal.
+
+## MTG-757 realign after review 3
+
+- Took review 3 question 1a: delete `StaticAbility::costs_less` and move its
+  callers onto `CostModification::reduce(CostSubject::This, ..)` in this Task
+  (pass 4). Passed over: shipping as built — the wrapper saves one argument
+  and costs a rule in the authoring guide, and FIN 2 would copy it. Values and
+  serialization are identical, so nothing recorded moves.

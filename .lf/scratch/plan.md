@@ -239,18 +239,29 @@ interactive reduction-order prompts.
 
 ## Review targets
 
-Concept review 2 (`776487bf36`, `.lf/scratch/concept-review.page.html`) found
-all six earlier targets met (rider fields gone; four `CostChange` variants;
-no `CostTiming`/`ActivationKind`; the guard's two negatives; Training Grounds
-order pinned; `fold_mana_cost` owns increase → reduce). It asked for an
-authoring API that handles defaults and allocates the shared static.
+Concept review 3 (`376282c261`, `.lf/scratch/concept-review.page.html`) found
+targets 1–7 met: one shape, four changes, no timing/kind types, the guard's
+negatives, Training Grounds order pinned, one fold, and the builder API
+(pass 3, `8375641f64`; [verification](questions.md#mtg-757-pass-3)). No
+`CostModification { .. }` literal or hand-written `Arc` remains outside the
+type's file.
 
-Pass 3 (`8375641f64`) adds the builders in
-`managym/state/src/cost_modification.rs` and migrates the catalog, fixtures and
-authoring docs. `From<CostModification> for StaticAbility` owns the `Arc`.
-Bilbo's `CostSubject::Spells` names `CastOrigin::OutsideHand` explicitly.
-The serializer witness and frozen semantic conformance cases pin the existing
-representation. [Pass 3 verification](questions.md#mtg-757-pass-3)
+Pass 4 (review 3 finding 1, Fix here) must make true:
+
+8. **One spelling for "this spell costs less".** `StaticAbility::costs_less`
+   (`managym/state/src/card.rs:1990`, a one-line wrapper over
+   `CostModification::reduce(CostSubject::This, ..).into()`) is deleted. Its
+   catalog callers (`dmu`, `eld`×2, `fdn`, `fra`×2, `hob`×2, `isd`, `mid`,
+   `rix`, `rna`, `tla`×2) and `cards/tests/cards/definitions.rs` use
+   `CostModification::reduce(CostSubject::This, amount).into()`.
+   `managym/cards/AGENTS.md` and `docs/engine.md` (`#cost-modifications`)
+   drop the "use `costs_less` when unconditional" sentence and show the one
+   form. `grep -rn costs_less managym docs` finds nothing.
+9. **Nothing serialized moves.** Same values: no token recording, hash
+   version, receipt or bench digest changes. Checks: `cargo test --locked -p
+   managym-cards --test catalog cost_modification`, the `definitions` guard,
+   the six `cr_601_2f` rules tests, and `cargo build --locked` of the
+   workspace (debug); skip the release bench since values are identical.
 
 ## Deferred findings
 
@@ -269,6 +280,10 @@ representation. [Pass 3 verification](questions.md#mtg-757-pass-3)
   required (finalization cannot re-enter the public view).
 - **Carried for ship-review:** reduction order (choice 6) kept as on `main`;
   caster-optimal needs a cited ruling.
+- **Drop (review 3 note 1):** `reduce_with_floor(subject, 2, 1)` reads as two
+  bare numbers; one card, both floor crossings pinned. Revisit at the second
+  floored reduction (a `.floor(n)` setter must define its meaning on taxes
+  and alternatives).
 - **Drop (notes):** `minimum_mana: u8` matches Forge's integer `MinMana`;
   `CastOrigin` serves only Bilbo (revisit as a zone at a second origin);
   `CostModification` vs `effect::Modification` naming — no change.
