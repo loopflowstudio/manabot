@@ -1427,3 +1427,24 @@ Applied to `plan.md`; each is reversible by editing rows or deleting one script.
 - **`scripts/external_census.py` makes "every" checkable.** Passed over: the #771 precedent of an uncommitted provenance check reported in the PR body. The catalog grows by a card batch at a time, so a hand count of 462 is stale at the next merge.
 - **One `coverage` Task per root cause**, not per failing scenario.
 - **Open for a person at `ship-review`:** whether MTG-758 lands as one PR or one per pass. 436 ported scenarios will exceed the 5k-line ceiling; the plan keeps every pass independently publishable.
+
+## MTG-758 first implementation slice
+
+- Use normalized catalog keys and explicit back-face names for dedicated XMage
+  files. The 1,838 non-basic card names and back-face aliases matched the
+  kickoff catalog dump. No combined inset title matched a dedicated file at
+  these pins. Forge uses the 15 selected files and general XMage topic methods
+  are curated in the ledger.
+- Include both mixed-scope XMage files in the first slice to exercise every
+  status. Use the pinned sources as the coverage inventory. The complete
+  hit-rate calculation still needs the subject selection for topic and suite
+  tests.
+- The Agni Kai substitutions preserve the tested quantities and lifelink.
+  Crystal Barricade supplies complete noncombat prevention, Daunting Defender
+  supplies one point against the defending Cleric, and Twinflame Tyrant
+  doubles the outgoing damage. For the waterbend reduction, two Archmages
+  of Runes supply the two generic reductions. Count their two separate cast
+  trigger draws alongside the seven from Spirit Water Revival.
+- Retain a priority window with an untapped land when testing turn-limited
+  effects with native trivial skipping. With the last payer tapped, the
+  fixture can advance beyond expiry before inspection.

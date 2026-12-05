@@ -117,20 +117,21 @@ Probed locally against all `1,843` cards from `managym_cards::catalog()` (`1,838
 
 Each pass: read the pinned upstream files in `.cache/external/`, check existing tests in the target module, port uncovered scenarios (substituting only pure vanilla/removal dummies, never weakening assertions), triage every divergence (cheap fix vs filed `coverage` Task + `#[ignore = "MTG-<n>: ..."]`), record every triaged scenario in `managym/tests/fixtures/external_scenarios.jsonl` in sorted order, and run debug `rules_tests` plus all touched card test roots.
 
-### Pass 1 — Recent-set XMage card & mechanic suites (171 new scenarios; highest bug-finding risk)
+### First implementation slice
+
+`35497b1596` (started at `669533e809`) implemented the pinned census and added 26 ledger rows (18 tested, 3 needs, 5 out of scope). This covers the seven dedicated TLA methods, Joined Researchers, Esper Origins, both Earthbend methods, all eight Waterbend methods, and the Demonic Pact and Bloodchief Ascension files from Pass 3. The census reports 343 missing whole-file rows, down from 369. Both ledger guards, 935 Rust tests and 236 Python tests passed through `verify_plan.py run --base 669533e809159173cff0c9f8f75dcaa7267760b4` in 172.419s. The directed FIN flashback witness, `cargo check --locked -p managym-cards`, Rust formatting and Ruff also passed.
+
+### Pass 1 continued — Recent-set XMage card & mechanic suites (151 planned scenarios remaining)
 
 Exercises managym's newest sets and mechanics first (`Waterbend`, `Earthbend`, `Prepare`, `Disturb`, `Omen`, `Empower`, `Daybound/Nightbound`, `Adventures`, firebending, transforming Auras):
 
-- **27 dedicated XMage files (90 `@Test`, 0 existing):**
+- **21 dedicated XMage files (80 `@Test` remaining):**
   - `hob` (9 files, 38): `AzogMoriasRuinTest` (8), `BolgOfTheNorthTest` (6), `BolgsCompanyTest` (2), `ElrondMoonReaderTest` (9), `GandalfGoblinsBaneTest` (2), `StingBilbosSwordTest` (2), `TheEaglesAreComingTest` (1), `WizardsStaffTest` (6), `WoodlandWeavemasterTest` (2)
   - `fra` (7 files, 28): `GarrukVeiledButcherTest` (1), `IdentityEchoTest` (1), `JacesMachinationsTest` (5), `JiangYangguAloneTest` (2), `MasterOfBarbsTest` (7), `SanctumLurkerTest` (6), `UldarosTheorixTest` (6)
   - `vow` (5 files, 14): `VolatileArsonistTest` (2), `BrineComberTest` (4), `CemeteryIlluminatorTest` (3), `SaviorOfOllenbockTest` (4), `VoltaicVisionaryTest` (1)
-  - `tla` (4 files, 7): `BoilingRockRioterTest` (1), `DestinedConfrontationTest` (1), `SouthPoleVoyagerTest` (1), `TheLastAgniKaiTest` (4)
-  - `sos` (1 file, 2): `JoinedResearchersTest` (2); `fin` (1 file, 1): `EsperOriginsTest` (1)
-- **6 recent-set mechanic suites (64 `@Test`, 0 existing):** `PrepareTest` (32), `DisturbTest` (13), `WaterbendTest` (8), `EmpowerJaceEffectTest` (5), `OmenCardsTest` (4), `EarthbendTest` (2).
+- **4 recent-set mechanic suites (54 `@Test` remaining):** `PrepareTest` (32), `DisturbTest` (13), `EmpowerJaceEffectTest` (5), `OmenCardsTest` (4). Start with Prepare and Disturb. Compare the pinned methods with the existing `fra.rs`, `sos.rs` and `vow.rs` witnesses, then exercise the uncovered branches.
 - **17 recent-set card-subject topic methods (0 existing):** `Magma Pummeler` (4), `The Mechanist, Aerial Artisan` (2), `Radiant Grace` (2), `Serpentine Ambush` (2), `Eagle's Rescue` (1), `Tetsuko Umezawa, Pursuer` (1), `Geistlight Snare` (1), `Wolfkin Outcast` (1), `Esper Origins` (1), `Elrond, Moon-Reader` (1), plus `Scavenger Regent` / `Deathcap Glade` / `Howlpack Piper` catalog-card cases.
-- Before porting: add `scripts/external_census.py` and delete the external guard's `OutOfScope` panic arm, so every later row has a status to land in and each pass ends on a shrinking census.
-- Match `scripts/external_census.py` output to the documented contract in `managym/README.md` (and keep `managym/README.md` / `managym/cards/tests/cards/README.md` aligned if anything shifts).
+- Run `uv run --no-project python scripts/external_census.py` to find the remaining whole-file methods. The measured dedicated XMage hit rate is 71 of 1,838 cards (3.9%), including one multiplayer-only subject. Recompute the overall catalog hit rate from the accepted subjects in the selected mechanic, topic and Forge scenarios at final verification.
 - Verify with the First-slice demo commands above.
 
 ### Pass 2 — High-complexity older dedicated XMage card files (84 new scenarios across 13 files)
@@ -140,9 +141,9 @@ Covers the densest, gnarliest rules-interaction cards in the older catalog:
 - `DoublingSeasonTest` (10 new / 12), `MuldrothaTheGravetideTest` (11), `MuragandaPetroglyphsTest` (10), `ThousandYearStormTest` (9), `VizierOfTheMenagerieTest` (8), `DryadMilitantTest` (7), `ValakutTheMoltenPinnacleTest` (7), `CloneTest` (4 new / 7), `LightningBoltTest` (6), `CounterspellTest` (4), `HuntmasterOfTheFellsTest` (4), `WerewolfRansackerTest` (3), `ThaliaGuardianOfThrabenTest` (1 new / 2).
 - Verify `rules_tests` and the affected card test roots (`a_c`, `d_g`, `h_l`, `m`, `n_r`, `s_z`).
 
-### Pass 3 — Remaining 31 dedicated XMage card files + older topic card-subject methods (106 new scenarios)
+### Pass 3 — Remaining older dedicated XMage card files + older topic card-subject methods (100 planned scenarios remaining)
 
-- **31 remaining dedicated files (56 new / 57 `@Test`, 1–3 tests each):** `AngelicDestinyTest`, `MasterThiefTest`, `TirelessTrackerTest`, `AlteredEgoTest`, `EssenceOfTheWildTest`, `BanisherPriestTest`, `GratuitousViolenceTest`, `DemonicPactTest` (rules method `testModes`; 2 rollback methods `out-of-scope`, `upstream engine internals`), `MimicVatTest`, `StrokeOfMidnightTest`, `PowerWordKillTest`, `DeathBaronTest`, `CondemnTest`, `LathrilBladeOfTheElvesTest`, `RuneOfFlightTest`, `OmniscienceTest`, `DisaTheRestlessTest`, `OrbOfDreamsTest`, `HeartbeatOfSpringTest`, `ElvishRefuelerTest`, `MelekIzzetParagonTest`, `ImprisonedInTheMoonTest`, `CrashThroughTest`, `EatenByPiranhasTest`, `ElvishArchdruidTest`, `NecrodominanceTest`, `SplinterTwinTest`, `CancelTest`, `GoblinBushwhackerTest`, `BloodchiefAscensionTest` (all 3 methods `out-of-scope`, `multiplayer`), `GatekeeperOfMalakirTest` (already in ledger).
+- **50 new dedicated methods:** `AngelicDestinyTest`, `MasterThiefTest`, `TirelessTrackerTest`, `AlteredEgoTest`, `EssenceOfTheWildTest`, `BanisherPriestTest`, `GratuitousViolenceTest`, `MimicVatTest`, `StrokeOfMidnightTest`, `PowerWordKillTest`, `DeathBaronTest`, `CondemnTest`, `LathrilBladeOfTheElvesTest`, `RuneOfFlightTest`, `OmniscienceTest`, `DisaTheRestlessTest`, `OrbOfDreamsTest`, `HeartbeatOfSpringTest`, `ElvishRefuelerTest`, `MelekIzzetParagonTest`, `ImprisonedInTheMoonTest`, `CrashThroughTest`, `EatenByPiranhasTest`, `ElvishArchdruidTest`, `NecrodominanceTest`, `SplinterTwinTest`, `CancelTest`, `GoblinBushwhackerTest`. `GatekeeperOfMalakirTest` is already in the ledger.
 - **50 new older-set card-subject topic methods** across 27 catalog cards (`Etali, Primal Storm`, `Void Winnower`, `Witness Protection`, `Glasspool Mimic`, `Black Sun's Zenith`, `Sundial of the Infinite`, `Joraga Invocation`, `Viridian Joiner`, `Bribery`, `Chandra, Torch of Defiance`, `Arbiter of the Ideal`, `Time Stop`, `Steel Hellkite`, `Wall of Omens`, `Omniscience`, `Garruk's Horde`, `Croaking Counterpart`, `Ajani's Pridemate` / `Arc Trail`, `Angel of Vitality`, `Gnarlid Colony`, `Felidar Cub`, etc.).
 - Verify `rules_tests` and all touched card test roots.
 
