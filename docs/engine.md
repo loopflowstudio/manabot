@@ -2889,16 +2889,15 @@ chooser's player node and the turn node, and maps that through a hidden ReLU
 layer to a scalar value. Both the 20-column (`card_frames=False`) and
 47-column (`card_frames=True`) layouts load through the Scene checkpoint
 reader; checkpoints written before `card_frames` was recorded infer it from
-their saved object-node columns. Checkpoints written before `program_depth` and
-`mlp_mult` were recorded backfill `(2, None)` when both fields are absent from
-both `architecture` and `agent_hypers` (one-sided presence or disagreement is
-rejected). Checkpoints with `encoder="transformer"`
-record `program_encoder: "rope_qk_norm"` in their architecture receipt; earlier
-transformer checkpoints without it are refused on load with their writing
-revision, while `encoder="gru"` checkpoints keep their existing receipt
-unchanged. Serving gives installed words absent from the checkpoint's learned
-keys a zero embedding. Private Scene checkpoints with any other architecture or
-node layout report their writing revision on load.
+their saved object-node columns. The reader backfills `program_depth=2` and
+`mlp_mult=None` for each key absent from both `architecture` and `agent_hypers`
+(one-sided presence or disagreement is rejected). Checkpoints with
+`encoder="transformer"` record `program_encoder: "rope_qk_norm"` in their
+architecture receipt. Earlier Transformer checkpoints without it are refused on load with their writing
+revision. GRU checkpoints do not use that marker. Serving gives installed words
+absent from the checkpoint's learned keys a zero embedding. Private Scene
+checkpoints with any other architecture or node layout report their writing
+revision on load.
 
 Printings have no learned card-ID embedding and no identity dropout: every
 card is encoded from its public printed program and rules-derived object

@@ -1429,12 +1429,13 @@ The checkpoint records `policy_input: "scene"`, decision settings, architecture
 (including explicit `program_depth` and `mlp_mult` in both `agent_hypers` and
 `architecture`), learned word keys and ordered node columns. Older checkpoints
 identify their layout by the saved columns alone and backfill
-`program_depth=2` and `mlp_mult=None` when absent from both `architecture` and
-`agent_hypers` (one-sided presence or disagreement is rejected). Transformer
-checkpoints additionally record `"program_encoder": "rope_qk_norm"` in the
-architecture receipt; earlier transformer checkpoints without that field are
-refused on load as `UnsupportedPolicy` naming their writing revision, while GRU
-checkpoints keep their existing receipt unchanged. The loader also reports the
+`program_depth=2` and `mlp_mult=None` for each key absent from both
+`architecture` and `agent_hypers` (one-sided presence or disagreement is
+rejected). Transformer checkpoints also record
+`"program_encoder": "rope_qk_norm"` in the architecture receipt. Earlier
+Transformer checkpoints without that field are
+refused on load as `UnsupportedPolicy` naming their writing revision. GRU
+checkpoints do not use a `program_encoder` marker. The loader also reports the
 writing revision for unsupported layouts. Training saves bind the
 printed-content digest and omit `program_depth` and `mlp_mult` from the
 `training_input` digest at their historical effective values (`program_depth=2`

@@ -162,7 +162,7 @@ class ProgramBlock(nn.Module):
 
 
 class SceneBlock(nn.Module):
-    def __init__(self, width: int, heads: int) -> None:
+    def __init__(self, width: int, heads: int, *, mlp_mult: int | None = None) -> None:
         super().__init__()
         self.heads = heads
         self.attention_norm = nn.LayerNorm(width)
@@ -181,10 +181,11 @@ class SceneBlock(nn.Module):
         nn.init.zeros_(self.forward_message.weight)
         nn.init.zeros_(self.reverse_message.weight)
         self.mlp_norm = nn.LayerNorm(width)
+        mlp_width = (heads if mlp_mult is None else mlp_mult) * width
         self.mlp = nn.Sequential(
-            layer_init(nn.Linear(width, heads * width)),
+            layer_init(nn.Linear(width, mlp_width)),
             nn.ReLU(),
-            layer_init(nn.Linear(heads * width, width)),
+            layer_init(nn.Linear(mlp_width, width)),
         )
 
     def forward(
@@ -227,13 +228,17 @@ class ScenePolicy(nn.Module):
         depth: int = 8,
         encoder: Encoder = DEFAULT_ENCODER,
         card_frames: bool = False,
+        program_depth: int = 2,
+        mlp_mult: int | None = None,
         space: SceneSpace | None = None,
     ) -> None:
         super().__init__()
         if heads is None:
             head_width = next(d for d in (64, 32, 16, 8, 4, 2, 1) if width % d == 0)
             heads = width // head_width
-        self.config = SceneConfig(width, heads, depth, encoder, card_frames)
+        self.config = SceneConfig(
+            width, heads, depth, encoder, card_frames, program_depth, mlp_mult
+        )
         self.observation_space = space or SceneSpace(card_frames=card_frames)
         if self.observation_space.card_frames != card_frames:
             raise ValueError("Scene space and policy have different card frame layouts")
@@ -247,7 +252,7 @@ class ScenePolicy(nn.Module):
         )
         self.transformer = nn.ModuleList(
             ProgramBlock(width, heads)
-            for _ in range(2 if encoder == "transformer" else 0)
+            for _ in range(program_depth if encoder == "transformer" else 0)
         )
         self.program_norm = nn.LayerNorm(width) if encoder == "transformer" else None
         if self.program_norm is not None:
@@ -269,7 +274,9 @@ class ScenePolicy(nn.Module):
         self.operand = nn.Linear(1, width, bias=False)
         self.offered = nn.Embedding(2, width)
         self.edge_norm = nn.LayerNorm(width)
-        self.blocks = nn.ModuleList(SceneBlock(width, heads) for _ in range(depth))
+        self.blocks = nn.ModuleList(
+            SceneBlock(width, heads, mlp_mult=mlp_mult) for _ in range(depth)
+        )
         self.norm = nn.LayerNorm(width)
         self.score = nn.Sequential(
             layer_init(nn.Linear(4 * width, width)),

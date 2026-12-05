@@ -26,20 +26,28 @@ from manabot.backends.torch.collection import CollectionSession
 from manabot.backends.torch.learner import Learner
 from manabot.backends.torch.rl import policy_logs
 from manabot.backends.torch.rollout import AdmittedRollout
+from manabot.backends.torch.runtime import create_scene_policy
 from manabot.backends.torch.scene_policy import ScenePolicy
 from manabot.env.failures import CaptureScope, RecordedVectorEnv, capture_scope
 from manabot.env.match import Match, Reward
 from manabot.infra.config import RewardConfig
+from manabot.infra.identity import canonical_sha256
 from manabot.infra.profiler import Profiler
 from manabot.recipes.builders import gray_ogre_self_play
 from manabot.scene import rows as scene_rows
+from manabot.scene.checkpoint import SceneVocabulary, scene_architecture, training_input
 from manabot.scene.config import Encoder, SceneConfig
-from manabot.scene.input import PreparedScene, ProgramTable
+from manabot.scene.input import (
+    PreparedScene,
+    ProgramTable,
+    Vocabulary,
+    program_vocabulary,
+)
 from manabot.scene.rows import SceneRows, SceneSpace
 from manabot.training.learning import DampedPolicyLearning, Precision
 from manabot.training.loops.self_play import CLOCKS, SelfPlay, root_match, self_play
 from manabot.training.rollout.collection import close_collector, collect, open_collector
-from manabot.training.state import game_errors
+from manabot.training.state import game_errors, training_setup
 from manabot.training.state.game_errors import (
     GameAttempt,
     GameErrorLimit,
@@ -61,15 +69,23 @@ WORD = "(1, 1234567)"
 ERROR = f"unadmitted Scene program word {WORD}"
 
 
-@pytest.mark.parametrize("card_frames", [False, True])
-@pytest.mark.parametrize("encoder", ["gru", "transformer"])
+@pytest.mark.parametrize(
+    "scene",
+    [
+        SceneConfig(16, 2, depth=1, encoder=encoder, card_frames=frames)
+        for encoder in ("gru", "transformer")
+        for frames in (False, True)
+    ]
+    + [SceneConfig(16, 2, depth=1, program_depth=6, mlp_mult=4)],
+    ids=["gru", "gru-frames", "transformer", "transformer-frames", "custom-allocation"],
+)
 def test_scene_publishes_and_resumes_without_learner_milestones(
-    tmp_path: Path, monkeypatch: pytest.MonkeyPatch, card_frames: bool, encoder: Encoder
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch, scene: SceneConfig
 ) -> None:
     base = gray_ogre_self_play(horizon=4)
     assert base.checkpoint_learner is True
     values = base.model_dump(exclude={"checkpoint_learner"}) | {
-        "scene": SceneConfig(16, 2, depth=1, encoder=encoder, card_frames=card_frames),
+        "scene": scene,
         "learning": DampedPolicyLearning(gradient="damped_policy", ema=0.999),
         "transitions": 4,
         "checkpoint_every": 1,
@@ -95,12 +111,72 @@ def test_scene_publishes_and_resumes_without_learner_milestones(
         raw = policy.with_name(f"{update:08d}-raw.safetensors")
         restored, space = TorchBackend().load_policy(raw)
         assert isinstance(restored, ScenePolicy)
-        assert restored.config.encoder == encoder
-        assert isinstance(space, SceneSpace) and space.card_frames is card_frames
+        assert restored.config == scene
+        assert isinstance(space, SceneSpace) and space.card_frames is scene.card_frames
         assert not list(policy.parent.glob("*-learner.safetensors"))
         saved = read_state(out / "state")
         assert saved is not None and saved.record.at["updates"] == update
         assert (saved.path / "learner.safetensors").is_file()
+        assert (saved.path / "continuation.json").is_file()
+
+
+def test_pre_allocation_scene_save_admits_only_its_effective_shape(
+    tmp_path: Path,
+) -> None:
+    scene = SceneConfig(16, 2, depth=1)
+    base = gray_ogre_self_play(horizon=4)
+    settings = SelfPlay.model_validate(
+        base.model_dump(exclude={"checkpoint_learner"})
+        | {
+            "scene": scene,
+            "learning": DampedPolicyLearning(gradient="damped_policy", ema=0.999),
+            "transitions": 4,
+            "checkpoint_every": 1,
+        }
+    )
+
+    def pre_allocation_hash(config: SceneConfig, vocabulary: Vocabulary) -> str:
+        legacy = {
+            key: value
+            for key, value in scene_architecture(config).items()
+            if key not in ("program_depth", "mlp_mult")
+        }
+        return canonical_sha256(
+            {
+                "architecture": legacy,
+                "vocabulary": SceneVocabulary.from_vocabulary(vocabulary).model_dump(),
+                "printed": vocabulary.catalog.card_bank,
+            }
+        )
+
+    vocabulary = program_vocabulary(False)
+    wide = SceneConfig(160, 5, depth=8)
+    assert training_input(wide, vocabulary) == pre_allocation_hash(wide, vocabulary)
+    assert training_input(replace(wide, mlp_mult=5), vocabulary) == training_input(
+        wide, vocabulary
+    )
+    record = partial(
+        recording,
+        experiment="test",
+        run="legacy-scene",
+        clocks=CLOCKS,
+        directory=tmp_path,
+    )
+    with (
+        patch.object(training_setup, "training_input", pre_allocation_hash),
+        record() as run,
+    ):
+        assert self_play(settings, run, updates=1).name == "00000001-ema.safetensors"
+    for changed in (replace(scene, program_depth=6), replace(scene, mlp_mult=4)):
+        with (
+            record(resume=True) as run,
+            pytest.raises(
+                ValueError, match="resumed Scene architecture or input differs"
+            ),
+        ):
+            self_play(settings.model_copy(update={"scene": changed}), run, updates=2)
+    with record(resume=True) as run:
+        assert self_play(settings, run, updates=2).name == "00000002-ema.safetensors"
 
 
 def _parity_rows(*, card_frames: bool = False) -> tuple[SceneRows, SceneRows]:
@@ -223,6 +299,35 @@ def test_scene_collection_and_learner_agree_at_training_sizes(
         )
 
 
+@pytest.mark.parametrize(
+    "config",
+    [
+        SceneConfig(160, 5, depth=8, program_depth=6),
+        SceneConfig(384, 6, depth=8, program_depth=6, mlp_mult=4),
+    ],
+    ids=["head32", "head64"],
+)
+def test_scene_allocation_collection_and_learner_agree(
+    config: SceneConfig,
+    monkeypatch: pytest.MonkeyPatch,
+    tmp_path: Path,
+) -> None:
+    backend = TorchBackend()
+    with backend.runtime.scoped(1, "float32", "cpu"):
+        torch.manual_seed(609)
+        model = create_scene_policy(SceneSpace(), config)
+        _assert_collection_learner_parity(
+            backend,
+            model,
+            "cpu",
+            "float32",
+            1e-6,
+            monkeypatch,
+            tmp_path,
+            regroup=(13, 3, 8, 1, 15),
+        )
+
+
 def _assert_collection_learner_parity(
     backend: TorchBackend,
     model: ScenePolicy,
@@ -322,14 +427,15 @@ def _assert_collection_learner_parity(
                 - logs[torch.arange(len(rows), device=device), actions].mean()
             )
             assert learner.step(loss, 1.0).isfinite()
-            program_weight = (
-                model.transformer[0].qkv.weight
-                if model.gru is None
-                else model.gru.weight_ih_l0
-            )
-            gradient = program_weight.grad
-            assert gradient is not None
-            assert gradient.isfinite().all() and gradient.count_nonzero()
+            layers = [model.blocks[index].qkv.weight for index in (0, -1)]
+            if model.gru is None:
+                layers.extend(model.transformer[index].qkv.weight for index in (0, -1))
+            else:
+                layers.append(model.gru.weight_ih_l0)
+            for weight in layers:
+                gradient = weight.grad
+                assert gradient is not None
+                assert gradient.isfinite().all() and gradient.count_nonzero()
             assert not torch.equal(original, model.words.weight)
     path = tmp_path / "updated.safetensors"
     backend.save_policy(model, model.observation_space, path, player_configs=None)
