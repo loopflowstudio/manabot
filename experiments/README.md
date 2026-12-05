@@ -191,9 +191,11 @@ at the source each run pinned; ac601834d is the last revision carrying them.
    Calibration, throughput, capacity and pilot runs are labelled exploratory.
    A result that will be cited as a finding commits one paragraph *before*
    its runs: question, what is measured against what, the strongest confound
-   and a cost cap. No threshold set before the data decides the outcome; the
-   report reads the result against the incumbent and recommends, with its
-   reasoning. The freeze is the commit and the run ID; a change that keeps
+   and a cost cap. No frozen switch rule or threshold set before the data
+   decides the outcome; under limited power, weigh all evidence (measurements,
+   seed consistency, speed/memory/stability, complexity, and theory/priors) to
+   bring a best-guess recommendation for human approval rather than defaulting
+   to the control. The freeze is the commit and the run ID; a change that keeps
    the question is a dated line in the report
    ([from a result to a decision](../docs/experiments.md#from-a-result-to-a-decision)).
 3. **Name the strongest confound.** Every report says how its result could

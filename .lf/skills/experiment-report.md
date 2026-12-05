@@ -16,15 +16,19 @@ win, update the launch command or template people copy for that workload.
 2. **Exploratory:** label the report "Exploratory" and state what was
    learned, the numbers and what changes next. Don't cite exploratory numbers
    as findings.
-3. **Finding:** decide after reading the numbers, not from a pre-set
-   threshold. Compare against the incumbent (what runs today): whether the
-   candidate justifies its cost, where its advantage appears and disappears,
-   the noise floor and what the numbers can't settle. State the
-   recommendation with its reasoning and what would change it. Report
-   whole-deal paired differences with uncertainty, using independent training
-   seeds as the unit of replication. Keep missing games in the denominator as
-   missing—never zero, never dropped. Inconclusive is a valid result. Name
-   the strongest confound and keep refutations.
+3. **Finding:** decide after reading the numbers, never from a pre-set
+   threshold or frozen switch rule. Do not default back to the control just
+   because a low-power interval crosses 0 or 50%—often the control is no more
+   established than the trial. Weigh all available evidence together (point
+   estimates, seed consistency, throughput, VRAM, stability, ceiling, code
+   complexity, and theoretical priors) to make a concrete **best-guess
+   recommendation** for human approval, stating the uncertainty and what would
+   change the call. Reserve higher skepticism for changes that add real ongoing
+   cost (slower runs, extra memory, or maintenance complexity), not for peer
+   alternatives of comparable cost. Report whole-deal paired differences with
+   uncertainty, using independent training seeds as the unit of replication.
+   Keep missing games in the denominator as missing—never zero, never dropped.
+   Name the strongest confound and keep refutations.
 4. Separate learned skill from deck strength, rules changes and exposure, and
    policy-only compute from search-assisted compute.
 5. Write for a reader, not as a process log. Answer each question in plain

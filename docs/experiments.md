@@ -160,21 +160,31 @@ matter most on day one:
 
 ## From a result to a decision
 
-A report does not trigger a decision; a person makes one with the report in
-hand. The report's job is to make that easy:
+A report does not trigger an automated decision; a person makes the final call
+with the report in hand, and the report's job is to bring a reasoned best guess
+rather than hiding behind a pre-set bar:
 
-- **Lead with the plain answer:** the effect, its uncertainty and what it
-  means for the question.
-- **Compare against the incumbent, not against a bar.** What we run today is
-  the default. A new backend, layout or technique has to justify its cost
-  (code to keep, complexity, dollars) with an advantage where the work spends
-  its time. Say how large the advantage is and where it appears and
-  disappears: batch size, width, device, phase.
+- **Lead with the plain answer and a best guess:** state the effect, its
+  uncertainty, and which option you recommend picking given everything we know.
+- **Avoid conservatism bias under low power:** in many comparisons the control
+  is no more established than the trial (especially in new architectures or
+  early regimes). With two seeds and 64 deals, wide intervals mean a rule like
+  "95% lower bound > 50%" or "≥ 55%" will routinely reject real +2–4 pp wins
+  and force an unnecessary fallback to the control. Do not give up because a
+  high bar wasn't cleared—weigh point estimates, consistency across seeds,
+  speed, VRAM, stability, ceiling, intuition, and theory together to make the
+  best call and bring it for human approval.
+- **Price real ongoing cost, not novelty:** reserve a higher burden of proof
+  for changes that add real ongoing cost (extra code to maintain, slower
+  training, higher memory). For peer alternatives of comparable cost and
+  complexity, compare them symmetrically rather than giving the older option a
+  free advantage.
 - **Separate what the numbers support from what they do not:** one host, a
   replayed update, a noise floor measured from a repeat run, how many seeds.
 - **Recommend, with the reasoning, as a recommendation,** and name what would
   change it. Adopt, keep as a switch, drop and measure more are all
-  legitimate outcomes, and inconclusive is a result.
+  legitimate outcomes; when uncertainty is wide, say so plainly while still
+  giving your best guess.
 
 - **Adopt wins in the default.** Change the shared configuration when every
   recipe can inherit the improvement. For a gain specific to a workload or

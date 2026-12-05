@@ -39,14 +39,22 @@ fix on the review page for `realign`. Do not edit code during review.
      (belief encoders must drop `offered` edges and never read action-space
      size).
 
-3. **Judge strength on held-out deals.** Compare candidate and incumbent head to
-   head and against a common heuristic on the same seat-swapped deals. Default
-   to 50 or more deals per seed and checkpoint. Mark smaller panels preliminary.
-   For card representations, use saved early checkpoints to test learning speed
-   and a held-out set with unseen cards to test transfer. If one model size gives
-   inconclusive results and the feature adds overhead, keep it opt-in with no
-   extra work when disabled so other sizes and encoders can be compared.
-   If the candidate trails, check training and evaluation code, profiles and
+3. **Judge strength on held-out deals without conservatism bias.** Compare
+   candidate and control head to head and against a common heuristic on the
+   same seat-swapped deals. Default to 50 or more deals per seed and
+   checkpoint; mark smaller panels preliminary. For card representations, use
+   saved early checkpoints to test learning speed and a held-out set with
+   unseen cards to test transfer. Flag any frozen switch rule, pre-set
+   promotion cutoff (such as `>= 55%` or Bonferroni-widened bars), or
+   automated verdict logic in code as a defect to remove. Under limited
+   statistical power, do not default back to the control just because an
+   interval crosses 50%—often the control is no more established than the
+   trial. Weigh point estimates, seed consistency, speed, VRAM, stability,
+   ceiling, complexity, and theoretical priors together to bring a concrete
+   best-guess recommendation for human approval. Reserve extra skepticism for
+   features that add ongoing cost or complexity (keep an uncertain,
+   overhead-adding feature opt-in with zero cost when disabled). If the
+   candidate trails, check training and evaluation code, profiles and
    checkpoints for confounds before a paid rerun.
 
 4. **Shared contracts and boundaries.** Verify `uv run python

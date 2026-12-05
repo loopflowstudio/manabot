@@ -41,8 +41,15 @@ Read [experiment practice](../docs/experiments.md) and the [Etude declarations g
 - Every experiment publishes its report in a PR for human review and lands
   it on `main` through `deliver`. Exploratory runs need no prediction or
   protocol. For a finding about a method or playing strength, commit the
-  report's opening paragraph before scoring. Give the question, numeric
-  prediction, refuting result and cost cap. When unsure, treat a run as exploratory.
+  report's opening paragraph before scoring: the question, what is measured
+  against what, the strongest confound, and a cost cap (expectations are
+  optional). Never write a frozen switch rule, pre-set promotion threshold, or
+  automated verdict gate in prose or code. When power is limited, do not
+  default to the control just because an interval crosses 50%—often the control
+  is no more established than the trial. Weigh measurements, seed consistency,
+  speed/VRAM/stability, complexity, and theory/priors together to bring a
+  best-guess recommendation for human approval. When unsure, treat a run as
+  exploratory.
 - The freeze is the commit and Etude run ID. Changes keeping the question
   (capacity, crash fix, device, retry) are dated lines in the report, never new
   protocol versions. Record the launcher's cost once; never reconstruct bills,
