@@ -1,25 +1,23 @@
-at: f39a0b976ea4fcf03ac35814a51de24145253fd4
+at: 3dbd7fd601fbcd5f4391b91811b5eea621967596
 first:
   - path: experiments/reports/tla_scene_scale.md
-    why: Training guards, replayed scores and archive coverage
+    why: Encoder result, cutoff counts and frozen read command
+  - path: experiments/recover_scene_scale_deals.py
+    why: Original match keys and verified CPU inputs
   - path: scratch/plan.md
-    why: Verification receipts and remaining strength comparisons
+    why: Current and frozen replay verification
   - path: experiments/tla_scene_scale.py
-    why: Frozen declaration and deal admission before pooling
-  - path: manabot/eval/batch_play.py
-    why: Execution receipts from the backend and pairing
-  - path: tests/eval/test_tla_scene_scale.py
-    why: Rejected deliveries and CPU replacements through the readout
-  - path: manabot/scene/input.py
-    why: Independent layouts for each printing's programs
-  - path: manabot/backends/torch/scene_policy.py
-    why: Differentiable printing forward and collection cache
-  - path: tests/training/test_scene_self_play.py
-    why: Parity through Adam and matched layout timings
-  - path: experiments/replay_scene_scale_failures.py
-    why: Frozen prefixes for the repaired Scene reads
+    why: Paired training, deal admission and cutoff totals
+  - path: managym/src/scene/choices.rs
+    why: Selected play terms and private payment choices
   - path: managym/src/scene/tests.rs
-    why: Flashback offers, stack exit and exile payments
+    why: Flashback prices, stack exit and private payments
+  - path: manabot/scene/input.py
+    why: Prepared readings and printing program layouts
+  - path: manabot/backends/torch/scene_policy.py
+    why: Printing forward and collection cache
+  - path: tests/eval/test_tla_scene_scale.py
+    why: Guard counts, replay admission and score pooling
 hide:
   - path: scratch/concept-review.page.html
-    why: Compiled copy of the earlier concept review
+    why: Source of the rendered earlier review

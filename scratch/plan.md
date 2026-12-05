@@ -565,41 +565,53 @@ Decisions taken headless (recommended directions; for `ship-review`):
   results. This narrows the brief's outcome; surface it prominently in
   `ship-review`.
 
-### Pass 2k: sync onto main, frozen read path, cutoff unit, archive on CPU
+### Pass 2k
 
-One pass, in this order:
+- `e0a11914c9` synced main and carried the PlayTerms reads and Scene model changes forward. `d0de1fff06` applies main's endpoint database reader. `40f704874d` verifies the current route and trainer entry points, adds frozen recovery and reports the cutoff units.
 
-1. **Sync main and port the Scene reads onto MTG-726's types.** Derive the
-   flashback offer's effective cost, additional costs and stack departure from
-   the selected permission's `PlayTerms`; keep the payment, announced-spell and
-   stack views. Fixtures: Fire Nation Attacks with Iroh (two prices, same
-   target), Lightning Bolt with Iroh (granted price only), a copy never paying
-   flashback, Rockalanche's pending choice, Force of Negation's private
-   payment, the 26 retained failing prefixes. Keep MTG-698's layout choice and
-   MTG-697's prepared numeric readings when carrying `_printing_programs`;
-   rerun mixed-layout checkpoint, stacking, gradient and cache fixtures. Use
-   main's DuckDB endpoint reader signature for current-source callers. Frozen
-   route codes and replays stay with their engine. MTG-744 owns broader w160
-   CUDA parity on main.
-2. **Frozen read path.** The report's "Read scores" section leads with the
-   read-only `main --source` command at scoring revision `e7b6dc71b` (a
-   checkout of that revision), environment identity beside it. CPU recovery
-   moves to its own section: exact outstanding match keys, the same scoring
-   revision, measured host limits (laptop stopped at 12.4 GiB free under the
-   16 GiB reserve; one worker peaks ≈0.9 GiB RSS). From a fresh checkout at
-   that revision, verify four roots, 256/256 primary pairings, the interval and
-   the same incomplete archive keys.
-3. **Cutoff unit.** Keep overflowed and total decisions beside dropped
-   alternatives (`manabot/env/failures.py:43–85` `counts_by_kind`; discarded
-   at `experiments/tla_scene_scale.py:1336`). Report the per-writer table from
-   the review. No paid rerun.
-4. **Finish the archive and progress grids on CPU at the original scorer.**
-   1,868 archive + 55 u100 + 103 u200 pairings outstanding; ≈24 s/deal at one
-   worker (603.64 s / 25 deals) ≈ 13 h single-worker. Run on `mini`/mini-r2
-   when free or a rented CPU pod under USD 3; on the laptop at most one worker
-   inside the reserve. If no CPU host is available, record the blocker with the
-   remaining count and mark those panels incomplete; never combine scores
-   across scorer identities.
+The starting head was `d0de1fff06`. All three directed Rust Scene tests
+passed, including the Iroh routes, spell copy, Rockalanche and Force of
+Negation. The mixed-layout, stacking, gradient, cache and collection tests
+passed 23 cases in 55.34 s, with 11 skips. The two encoder CPU recipe
+smokes passed in 95.20 s after removing the stale `backend=` argument from
+`train_paired`. The wide CPU smoke passed in the earlier 64.40 s invocation.
+Public API, package boundaries and Scene scorer checks passed (55 Python
+tests in 76.61 s). Etude declaration check, Rust format, Ruff and diff
+hygiene passed.
+
+`uv run --no-sync python scripts/verify_plan.py run --base d0de1fff06f3004a6c7e5bb6730b441ab2406e4f`
+passed 3 conformance and 307 rules tests. Stopped at 270.44 s during the
+full card build. The remaining diff-selected checks are deferred to CI.
+
+**Counterexample to replaying all 26 exact prefixes on the synced engine.**
+The synced reader admits all 18 exact surviving frames. Seven retained
+prefixes reach a smaller native action menu before the original endpoint
+(seeds 59082, 59749, 60740, 61818, 61371, 63456 and 53534). Seed 63526
+reaches a different final frame. The frozen checkout `e7b6dc71b` replays
+all 26 prefixes, 132 native branches and 90 Commands at the recorded
+next-state SHA-256 `25db46c5208663e03567b80dd3b04c958b853a94054a048ecaa99f101f31c649`.
+The directed fixtures exercise the current mechanics on the current engine.
+
+The fresh checkout used the recorded extension
+`5470f623411da9faca1eda2de56ba3644d63266ec4e28189d1be9bdcd3ee8e8a`.
+The local `mtg-699-frozen-scoring` checkout holds that verified runtime.
+The first read-only command verified all four roots and the original
+environment `52122c1c97a923ccab1cb5157590c9045bc0558eb48625fa3dcf1e53fb3ecb20`.
+The u300 grid is 256/256 at 52.25% (50.00–54.49%), packed GRU retained,
+equal time ineligible and the wide-run guard failed. The initial recovery
+list held 2,026 distinct keys. Run `scene-cpu-recovery-pass2k-02` delivered
+`f093d3540df8391fa67ec53a0226c84f2ef3fd6a45ff6264251591c57c00c3e5`,
+one u100 pairing with four valid Command replays and the original engine
+extension receipt, in 57.49 s end to end. The R2 reread removed that key
+and left 1,868 archive, 54 u100 and 103 u200 pairings. The 2,025-line TSV
+has SHA-256 `11822c224c73e7586a0bb44a70bf0e176d3980a2929c2ef05a6098b2a80d4e7c`.
+
+The managed mini-r2 worker had a queue and the reachable mini-heart was busy.
+The shared Etude availability read reported its RunPod credential absent.
+Direct RunPod quotes through Doppler saw 8, 16 and 32 vCPU stock. The shared
+launcher could not quote a frozen run because the discovery entry point
+`train_paired` failed its importability check. No CPU rental was started.
+The archive and progress panels remain incomplete on the original scorer.
 
 ### Pass 4: Report, verification, cleanup
 
@@ -614,9 +626,10 @@ The next concept review passes when:
 
 1. On the synced branch, MTG-726's permission types carry the Scene flashback
    and exile-payment reads: the Iroh two-price / granted-price, copy,
-   Rockalanche and Force of Negation fixtures and the 26 retained prefixes
-   pass; mixed-layout checkpoint, stacking, gradient and cache fixtures pass
-   with MTG-697/698's model changes kept.
+   Rockalanche and Force of Negation fixtures pass, with mixed-layout
+   checkpoint, stacking, gradient and cache fixtures retaining MTG-697/698.
+   Review the 18 exact current frames and the eight changed prefixes
+   alongside the complete frozen replay receipt.
 2. From a fresh checkout at the recorded scoring revision, the report's first
    read command is read-only and reproduces four roots, 256/256 primary
    pairings, 52.25% (50.00–54.49%) and the same incomplete archive keys; CPU

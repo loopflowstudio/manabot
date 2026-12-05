@@ -1264,3 +1264,11 @@ incoming review material is retained at `7bd946a171`. Kept the frozen
 score reader bound to `e7b6dc71b`. Current-source evaluation uses main's
 caller-owned endpoint database, with the study's CPU execution receipt
 alongside main's per-seat inference evidence.
+
+## MTG-699 frozen scoring checkout
+
+Reused the verified original `5470f623411d` extension in a fresh
+`e7b6dc71b` checkout. Recovery reuses exact match keys with local checkpoint
+inputs verified by Etude. Keep the eight diverging historical native prefixes
+on their original engine; the current Scene fixtures exercise the corresponding
+rules on main. See the active `scratch/plan.md` for the remaining CPU keys.
