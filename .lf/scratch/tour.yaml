@@ -1,59 +1,41 @@
-at: 73928d5872099ea5bbd79f38f1d975bc62607cf2
+at: 1e4e433f5fbcfe55dcdb6834f66c313aff12faf1
 first:
   - path: docs/engine.md
-    why: Resolving abilities and state-trigger suppression through choices
+    why: Stack residency through choices and nested casts
   - path: docs/observation-and-model.md
-    why: Resolving stack entries in v11, Scene and decision memory
+    why: Stack references in v11, Scene and decision memory
   - path: conformance/README.md
-    why: Accepted semantic and Academy receipt changes
-  - path: .lf/scratch/plan.md
-    why: Academy replay attribution and Engine Budget handoff
-  - path: managym/state/src/stack_object.rs
-    why: Copy data shares its lifetime with referring triggers
+    why: Which replay checkpoints and digests changed
   - path: managym/src/flow/decision.rs
-    why: The root frame owns its ability's final step
+    why: Ability completion and the shared resolution chain
   - path: managym/src/flow/resolution.rs
-    why: Ability residency and turn-ending cleanup
-  - path: managym/src/flow/zones.rs
-    why: One trigger predicate bounds copy capture and release
-  - path: managym/src/flow/interchangeable.rs
-    why: Retained spell references affect payment offer folding
+    why: Resolving an ability and ending the turn
+  - path: managym/state/src/stack_object.rs
+    why: Copy data retained for referring triggers
   - path: managym/src/flow/triggers.rs
-    why: The stack suppresses duplicate state triggers
+    why: Waiting and stacked triggers identify live occurrences
+  - path: managym/src/flow/zones.rs
+    why: Exact removal and departing spell copy data
   - path: managym/src/flow/selection_sampling.rs
-    why: Remembered cards stay aligned across sampled copies
+    why: Retained captures across hidden worlds and nested casts
   - path: managym/src/agent/effect_execution.rs
-    why: Resolution references the exact ability row
+    why: The completion names its stack row
   - path: managym/src/scene/execution.rs
-    why: A suspended choice links to its stack entry
-  - path: managym/src/state/hash.rs
-    why: Canonical state drops the duplicate trigger
-  - path: managym/src/agent/env/snapshot.rs
-    why: Exact restore, decision memory, v11 rows and nested casting
-  - path: managym/src/scene/tests.rs
-    why: The prompt links to the exact stack entry
+    why: Scene links the prompt to the resolving ability
+  - path: managym/src/agent/env/snapshot/resolving_ability_tests.rs
+    why: Exact restore, nested targeting and viewer projections
   - path: managym/tests/rules/cr_608_resolution.rs
-    why: Suspended resolution and activated turn ending
-  - path: managym/tests/rules/cr_603_triggers.rs
-    why: A failed intervening condition removes its trigger
-  - path: managym/cards/tests/cards/vow.rs
-    why: Olivia's grant triggers again only after completion
-  - path: managym/cards/tests/cards/uds.rs
-    why: A suspended trigger survives exact restore
-  - path: managym/cards/tests/cards/emn.rs
-    why: A resolving trigger leaves below its spell copies
+    why: State checks and turn ending during resolution
   - path: managym/cards/tests/cards/stx.rs
-    why: Ward, Teach, grouped payments and turn ending
-  - path: managym/src/flow/resolution_tests.rs
-    why: Sampling keeps all aliases of each hidden capture
-  - path: managym/tests/semantic_conformance_tests.rs
-    why: Seeded lockstep consumes the new receipt
-  - path: conformance/authored_match_parity.py
-    why: Parity binds the newly recorded authority bytes
+    why: Ward, spell copies and equivalent Forest payments
+  - path: managym/cards/tests/cards/vow.rs
+    why: A granted state trigger waits through resolution
+  - path: .lf/scratch/plan.md
+    why: Replay attribution, measurements and publish handoff
   - path: conformance/semantic-kernel-w17-v6/evidence-hob-2-play-permissions-ability-resolution.json
-    why: Updated traces for stack residency in the Hobbit catalog
+    why: Fourteen frozen semantic cases
   - path: conformance/authored-match-w17-v2/release-stack-ur-vs-gw-seed-0-hob-2-play-permissions.json
-    why: Four suspended rules witnesses and two inventory rows
+    why: Suspended rules witnesses and program inventory
   - path: conformance/authored-match-parity-w17-v2/release-live-headless-replay-seed-0-hob-2-play-permissions.json
-    why: Viewer digests reflect resolving abilities and retained responses
+    why: Viewer digests through the terminal checkpoint
 hide: []
