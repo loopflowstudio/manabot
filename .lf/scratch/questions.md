@@ -203,3 +203,10 @@ to check the opposite source order. Compare each layout to its own forward
 scan because changing battlefield order changes object identities. The pass
 starts at `234362fd8a`, with the engine tree of `5f2e7f6d0d`. Expected peak
 RSS is under 64 MiB per release benchmark on the M4 Max.
+
+## MTG-711 performance review, pass 4
+
+Reuse the archived locked release binaries for the paired curated run on the
+M4 Max. The merge base is 89052b7c38 and the review head has the engine tree
+of 4ffa2b078d. Previous fixtures put peak benchmark RSS below 64 MiB. Run one
+workload at a time and sample separate processes for attribution.

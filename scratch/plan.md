@@ -685,6 +685,65 @@ every size passed. On `43b7908a4f`, `uv run --no-sync python
 scripts/verify_plan.py run --base 234362fd8a` passed in 816.434 seconds (3
 conformance, 354 rules, 2,596 card, 40 vector and 235 Python tests).
 
+### Performance review, pass 4 — reverse scan on the FIN payment board
+
+Slice 14 met the pass 3 target. Against `5f2e7f6d0d`, it retired 4.84–5.20%
+fewer full-recipe instructions at size 8 and 9.64–9.68% fewer at 16. The
+reversed launch order reproduced the saving. At 16 the same 15,507
+postcombat bound checks visited 303,255 → 61,768 source slots. Putting the
+Towns and Ramens first also reduced visits (299,293 → 53,292). Only the
+standard layout has full-recipe instruction measurements. The four other FIN
+recipes changed by −0.52% to +0.20% across sizes 4, 8 and 16 together.
+
+All 279 work rows matched the preceding pass, including the six Blitzball
+search witness digests. Across sizes 4, 8 and 16, the 420 ordered
+transitions in each layout matched its own baseline byte for byte. The
+debug verifier on this engine passed all 62 FIN card tests. All 121 debug
+mana tests passed, including the case where the final source covers the
+cost but the witness still activates the first source in its first mode.
+
+The M4 Max ran the archived merge base `89052b7c38` and candidate
+`4ffa2b078d` with rustc 1.98.1, locked default release builds and trivial
+skipping. Review head `78cfab2693` has the same engine and semantic content
+as the candidate. These runs used separate processes for CPU sampling.
+
+| Curated workload | Base instructions | Candidate instructions | Change | Matching behavior |
+|---|---:|---:|---:|---|
+| `bench_steps` | 35,586,009,275 | 35,877,629,944 | +0.82% | 512 games, 115,897 steps, zero capped, digest `3012881727928954212` |
+| `bench_search` | 661,259,925,536 | 663,057,429,101 | +0.27% | All 120 action counts and three full score digests, 8,448 / 7,168 / 6,656 simulations, zero cap hits |
+
+Neither curated workload showed a speedup. Their samples again placed
+`populate_permanents` at the top of the steps profile and
+`priority_action_space` and `evaluate_board` at the top of search. Those
+remain global `engine-performance` follow-ups. Rerunning the five FIN
+recipes reproduced the aggregate digest
+`1b2ad021f4bd806f68622faee01b3f5772ca707bac70878c128fd8fa00c6ef69`.
+
+**Iterate on visited payment states.** At sizes 8 and 16 the postcombat
+search scored the same seven offers over four worlds. Plans rose from 606
+to 622, witness calls from 7,021 to 16,557 (2.36×), inserted states from
+6,457 to 15,620 (2.42×) and per-cost source visits from 22,621 to 61,768
+(2.73×). In the size-16 checkpoint profile, 42 of 89 search samples were
+in the witness search, including 3 in `cost_coverable` and 13 in
+`PaymentSearch::insert`. Five of those 13 caught the exact visited table
+growing and rehashing its keys. The potential saving still needs a paired
+instruction measurement.
+
+**Slice 15 target.** In `managym/src/flow/mana.rs`, count capacity changes
+and keys rehashed in `PaymentSearch::insert` on the Blitzball fixture in
+`managym/examples/bench_states/fin.rs`. Try one bounded reservation when
+the first small exact table fills, using the existing `GROWTH` threshold
+to size it. Keep the equivalence threshold, key equality, search order and
+returned witnesses intact. Compare with `4ffa2b078d` at 4 / 8 / 16,
+including allocation bytes on small boards. Keep the change only if it
+reduces full-recipe instructions, preserves both layouts' ordered traces
+and all FIN digests, and clears the curated comparison. A reduction in
+table growth alone would leave the performance case open.
+
+The paired slice measurements are in `.cache/mtg711-perf/slice14/`.
+The branch comparison, fresh FIN rows and CPU samples are in
+`.cache/mtg711-perf/review-78cfab2693/`.
+
 ## Review targets
 
 Concept review 2 (`b634fec473`) met all Slice 8 targets and aligned all five shared mechanisms; Slice 9 fixed the step-start cost (CI `Engine Budget` passed, digests identical). Ship-review 1 (`6808b78c77`) iterated only for three CI regressions, now repaired in Slice 10 (`4f39a9b073`):
