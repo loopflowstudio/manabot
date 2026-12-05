@@ -2,7 +2,7 @@
 
 **Finding (speed settled; playing strength inconclusive).** Vectorizing Jace S2's selective-search frontier missed the preregistered 25% wall-time cut on both tested checkpoints, saving **10.1%** on width-64 MLX (`0.243 s` vs `0.270 s` per decision) and **4.7%** on width-384 CUDA (`0.633 s` vs `0.665 s`). At default allocations, vector Jace S2 cost **4.25×** Quick flat mirror (`0.057 s`) and **11.00×** the 98%-skipped full mirror tree (`0.022 s`) on width 64, and **3.08×** Quick (`0.206 s`) and **7.09×** the full tree (`0.089 s`) on width 384.
 
-The preregistered 24-deal (96-game) matched-cost strength confirmation has **0 of 24 deals completed** on either width. Width-64 MLX calibration matched two-world S2 to loose flat within 5.9% on mean decision time. On the shared G4, even one S2 world took 1.300× the mean time of 16-world loose flat on width 64. The preregistered next step is to increase loose flat’s allocation and retime. Matched-cost playing strength is **inconclusive**. Keep the incumbent Quick flat mirror search as the standing default. The earlier runs cost USD 1.12. G4 costs are pending under the USD 20 ceiling.
+The preregistered 24-deal (96-game) matched-cost strength confirmation has **0 of 24 deals completed** on either width. Width-64 MLX calibration matched two-world S2 to loose flat within 5.9% on mean decision time. Both widths independently matched one-world S2 against 32-world loose flat on the same G4. The S2/flat mean decision-time ratio was 1.054 on width 64 and 0.977 on the champion. Etude has admitted both fresh confirmation runs. Matched-cost playing strength is **inconclusive**. Keep the incumbent Quick flat mirror search as the standing default. The earlier runs cost USD 1.12. G4 costs are pending under the USD 20 ceiling.
 
 In the exploratory four-deal (16-game) screens, width-64 Jace S2 scored `13/16` against sampled play, `13/16` each in direct duels against Quick and the full tree, and `9/16` against loose flat (`β = 0.02`). **There was no direct width-384 duel.** Against the same sampled opponent on width 384, Quick scored `11/16` (`150 games/h`), the full tree scored `9/16` (`305 games/h`), and both Jace S2 executors scored `8/16` (`45–46 games/h`).
 
@@ -123,7 +123,12 @@ Unlike width-384 CUDA (where serial and vector Jace S2 agreed on all 1,493 decis
 
 **Inconclusive: 0 of 24 preregistered fresh deals (0 of 96 games per duel) have been completed on either width.**
 
-On width-64 MLX, loose flat averaged 0.05630 s/decision on the 178 common roots from deals 28–31. S2 at 1, 2, 4, 8 and 16 worlds averaged 0.04427, 0.05962, 0.08515, 0.16681 and 0.24033 s/decision, respectively. Only two worlds met the ±10% mean-time criterion (1.059×). Its p95 was 0.22675 s against 0.17674 s for loose flat. All 16 replay hashes matched and the 1,068 timing rows had finite, nonnegative latency and finite priors. The CUDA duels require calibration on their own G4 hardware before selecting an allocation.
+On width-64 MLX, loose flat averaged 0.05630 s/decision on the 178 common roots from deals 28–31. S2 at 1, 2, 4, 8 and 16 worlds averaged 0.04427, 0.05962, 0.08515, 0.16681 and 0.24033 s/decision, respectively. Only two worlds met the ±10% mean-time criterion (1.059×). Its p95 was 0.22675 s against 0.17674 s for loose flat. All 16 replay hashes matched and the 1,068 timing rows had finite, nonnegative latency and finite priors. The fresh CUDA duels use the following independently measured matches on the same shared G4 Blackwell (`cadbcc95923b`). The first pass found one-world S2 already exceeded 16-world loose flat. The second pass held S2 at one world and retimed six mirror allocations. Each row summarizes all four calibration deals. The selection occurred before fresh outcomes were opened.
+
+| Frozen checkpoint | Common roots | S2 / loose flat worlds | Mean s/decision, S2 / flat | Mean ratio | p95 s/decision, S2 / flat |
+| --- | ---: | ---: | ---: | ---: | ---: |
+| Width 64, update 1000, fp32 | 178 | 1 / 32 | 0.13301 / 0.12620 | 1.054 | 0.41271 / 0.37139 |
+| Width 384, update 800, bf16 | 226 | 1 / 32 | 0.21292 / 0.21804 | 0.977 | 0.66431 / 0.67080 |
 
 ## What they support
 
@@ -162,7 +167,7 @@ On width-64 MLX, loose flat averaged 0.05630 s/decision on the 178 common roots 
 
 ### Run ledger
 
-Etude recorded USD 1.12 for earlier runs. The two G4 calibrations have pending costs under the same USD 20 experiment limit. Owned `mini-r2` runs incurred USD 0.00 rental cost; both RunPod L40S rentals were confirmed deleted on completion.
+Etude recorded USD 1.12 for earlier runs. The G4 confirmations have pending costs under the same USD 20 experiment limit. Owned `mini-r2` runs incurred USD 0.00 rental cost; both RunPod L40S rentals were confirmed deleted on completion.
 
 | Stage | Frozen commit | Etude run ID | Placement (device, precision) | Coverage and state | Launcher cost (USD) |
 | --- | --- | --- | --- | --- | ---: |
@@ -180,7 +185,7 @@ Etude recorded USD 1.12 for earlier runs. The two G4 calibrations have pending c
 | Width-64 G4 expanded loose-flat calibration | `5a17bc3c44` | `jace_vs_manabot_search/evals-df2a5684ea4b` | `colab-g4-s8`, CUDA `fp32` | Succeeded: 4/4 deals, 16 games, 178 roots | ~0.02 |
 | Width-384 G4 expanded loose-flat calibration | `7ac9e8eebe` | `jace_vs_manabot_search/evals-c458224e8c18` | `colab-g4-s8`, CUDA `bf16` | Succeeded: 4/4 deals, 16 games, 226 roots | ~0.02 |
 | Width-64 G4 fresh confirmation | `3566a0cf53` | `jace_vs_manabot_search/evals-f933d05929ba` | `colab-g4-s8`, CUDA `fp32` | Admitted: 24 fresh deals for each of 5 pairings | Pending |
-| Width-384 G4 fresh confirmation | — | Awaiting calibration | `colab-g4-s8`, CUDA `bf16` | 24 fresh deals planned | — |
+| Width-384 G4 fresh confirmation | `126310783e` | `jace_vs_manabot_search/evals-80d79eed443f` | `colab-g4-s8`, CUDA `bf16` | Admitted: 24 fresh direct deals | Pending |
 
 ### Pinned commits, checkpoints and inputs
 
