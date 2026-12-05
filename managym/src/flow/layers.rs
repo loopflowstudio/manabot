@@ -1032,6 +1032,7 @@ impl ReadSet {
             | Condition::DealtNoncombatDamage { .. }
             | Condition::DealtCombatDamageBy { .. }
             | Condition::PerformedThisTurn { .. }
+            | Condition::FirstOfTurn(_)
             | Condition::SourceDealtCombatDamage => self.state.history = true,
             Condition::UnspentManaAtLeast { .. } => self.state.mana = true,
             Condition::AnyGraveyardAtLeast { .. } => self.state.graveyard.any = true,

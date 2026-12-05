@@ -348,7 +348,13 @@ impl Game {
                 self.run_frame(frame);
             }
         }
-        self.state.turn.record_occurrence(step);
+        // CR 500.11: only steps that begin count; skipped ones never do.
+        let active = self.active_player();
+        match step {
+            StepKind::BeginningOfCombat => self.state.turn_history_mut(active).combat_phases += 1,
+            StepKind::End => self.state.turn_history_mut(active).end_steps += 1,
+            _ => {}
+        }
         // Emitted (not just logged) so step-based triggers such as
         // "at the beginning of your upkeep" can see it.
         self.emit(GameEvent::StepStarted { step });

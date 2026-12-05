@@ -758,17 +758,6 @@ impl TurnState {
         }
     }
 
-    /// Record that a combat phase or end step has begun (CR 500.11: skipped
-    /// ones never do).
-    pub(super) fn record_occurrence(&mut self, step: StepKind) {
-        let history = &mut self.history[self.active_player.0];
-        match step {
-            StepKind::BeginningOfCombat => history.combat_phases += 1,
-            StepKind::End => history.end_steps += 1,
-            _ => {}
-        }
-    }
-
     /// Public schedule projection: no object references, hidden zones or
     /// unresolved effects. Current combat includes ordinary combat so an
     /// unrestricted extra combat needs no new scheduling state to display.
