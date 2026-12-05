@@ -34,7 +34,6 @@ from tests.model.prepared_routes import device_input
 def _make_agent(
     *,
     decision_memory: str = "none",
-    bucketed_shapes: bool = True,
 ) -> tuple[ActorCritic, ObservationSpace, Match]:
     torch.manual_seed(41)
     config = recipe()
@@ -46,7 +45,7 @@ def _make_agent(
         config.observation.max_decision_references = 64
         config.observation.max_decision_members = 64
     space = ObservationSpace(config.observation)
-    agent = ActorCritic(space, config.agent, bucketed_shapes=bucketed_shapes)
+    agent = ActorCritic(space, config.agent)
     return agent, space, Match(config.match)
 
 

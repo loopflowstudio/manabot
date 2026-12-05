@@ -1,6 +1,6 @@
 """Check the offline estimators and exercise both probes and the Etude worker."""
 
-from collections.abc import Callable, Iterator, Sequence
+from collections.abc import Iterator, Sequence
 import json
 from pathlib import Path
 
@@ -28,11 +28,15 @@ from manabot.eval.timing_drift import TimingDeal, play, timing_divergences
 from manabot.infra.config import MatchConfig, ModelConfig
 from manabot.infra.identity import file_sha256
 from manabot.policy.cast_timing import CAST_TIMING_BUCKETS
+from manabot.policy.inference import Evaluator
 from manabot.policy.prepare import Prepared
+from manabot.policy.returns import TrajectoryBoundaries
 from manabot.pools import Pool, PoolCorpus, PoolProvenance, held_out_ids
+from manabot.sim.registration import EvalPrecision
 import managym
 from managym.enums import ActionEnum
 from scripts.credit_assignment_probe import deck_populations, main
+from tests.eval.policy_fixture import stub_evaluator
 
 
 def test_credit_error_preserves_negative_unbiased_squared_bias() -> None:
@@ -113,11 +117,10 @@ def test_filter_replay_censors_at_cuts_and_decouples_actor_selection() -> None:
     credit = CreditRows(
         rewards,
         values,
-        dones,
+        TrajectoryBoundaries(dones, np.array([[-1], [0], [-1], [-1], [-1], [-1]])),
         np.array([0.4], np.float32),
         clocks,
         actions,
-        np.array([[-1], [0], [-1], [-1], [-1], [-1]]),
     )
     replay = filter_replay(
         credit, [None, "main1", None, "main2", None, "opponent_turn"]
@@ -152,8 +155,8 @@ def test_filter_replay_scales_on_decision_trace_kept_rows() -> None:
     credit = CreditRows(
         rewards,
         values,
-        rewards != 0,
-        np.zeros(1, np.float32),
+        TrajectoryBoundaries.of_columns(rewards != 0),
+        np.empty(0, np.float32),
         np.zeros((8, 1, 3), np.int64),
         np.full((8, 1), ActionEnum.PRIORITY_PASS_PRIORITY),
     )
@@ -342,15 +345,13 @@ def test_timing_callback_keeps_parent_rows_fixed_across_forks(
             ),
         )
 
-    def load(
-        ref: CheckpointRef, _precision: str
-    ) -> Callable[[Prepared[np.ndarray]], np.ndarray]:
+    def load(ref: CheckpointRef, precision: EvalPrecision) -> Evaluator:
         def logits(prepared: Prepared[np.ndarray]) -> np.ndarray:
             indexes = np.arange(prepared.legal.shape[1], dtype=np.float32)
             values = indexes if ref.key.endswith("/fork") else -indexes
             return np.broadcast_to(values, prepared.legal.shape)
 
-        return logits
+        return stub_evaluator(ref, precision, logits)
 
     policies = PolicyCache(load)
     monkeypatch.setattr(

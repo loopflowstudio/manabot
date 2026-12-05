@@ -1,257 +1,193 @@
-<h1>MTG-733 concept review 5: the two leftovers are gone; one seam waits for a person</h1>
+<h1>MTG-731 concept review (built, after cleanup): the concepts line up; two choices wait for a person</h1>
 
-<p><strong>Area taken.</strong> How a policy is trained and scored by a framework, on the built branch at
-<code>b289129706</code> against <code>origin/main</code>: the whole diff (174 files, 12,298 net lines removed outside
-scratch), with pass E (<code>045cffd611</code>) in it. The use it serves: one person training with Torch on rented
-CUDA or the laptop's MPS, scoring checkpoints and running Academy search on an M4 Max through Metal, and writing
-experiments that vary one thing about a run.</p>
+<p><strong>Area taken.</strong> How the learner knows where each seat's trajectory finishes and what it finishes
+with: from a collected <code>RolloutBatch</code> through bootstrap prediction, GAE, loss/draw/win returns, credit
+clocks, terminal-distance diagnostics, snapshot sibling credit and the offline credit probe. Reviewed as built at
+<code>ecb1b3e6cc</code> against its base <code>879aee0a37</code>. The use it serves: one person adding a credit
+clock, return estimator or trajectory diagnostic to the Torch learner, and one person writing their own loop from
+<code>docs/training-loop.md</code>.</p>
 
-<p><strong>Verdict.</strong> All three review targets hold and this pass found nothing new to build. Training is one
-Torch stack; Metal is one of four evaluation devices behind <code>select_device</code> and
-<code>load_evaluator</code>. Pass E removed the two things review 4 called this branch's own leftovers. What remains
-is what review 4 already named: the <code>MLXBackend</code> / <code>resolve("mlx")</code> seam, held for a person
-because it answers "retired or paused", and the Torch half of the word "backend", which is a separate Task. Neither
-needs another build pass before <code>ship-review</code>.</p>
+<p><strong>Verdict.</strong> All four review targets hold. Pass 4 (<code>084ed8652b</code>) removed the three
+leftovers the last review named and added no concept. A contributor meets one type,
+<code>TrajectoryBoundaries</code>, one reader, <code>trajectory_boundaries(batch)</code>, and estimators with one
+calling convention. Nothing new is asked of this Task. What remains is one mismatch that needs a person (sibling
+credit reads one trajectory from two records), one rounding choice, and one deferred Task.</p>
 
-<h2>Review targets from the plan</h2>
+<h2>Review targets</h2>
 
 <table>
-<thead><tr><th>Target</th><th>State</th><th>What I saw</th></tr></thead>
+<thead><tr><th>Target</th><th>Met</th><th>What I saw</th></tr></thead>
 <tbody>
-<tr><td>1. <code>TorchBackend</code> has no member without a caller in <code>manabot/</code>,
-<code>experiments/</code> or <code>scripts/</code>; tests reach Torch modules by import, not through
-<code>BACKEND</code></td><td>Met</td>
-<td>Ten members are left and each has a caller: <code>configure_cpu_inference</code>
-(<code>eval/local.py:134</code>, <code>sim/native_game.py:472</code>), <code>runtime</code>
-(<code>verify/</code>, eight sites), <code>save_policy</code> (<code>belief/demo.py:126</code>),
-<code>belief</code> (<code>reports/belief.py:323</code>), <code>collection</code>
-(<code>scripts/credit_assignment_probe.py:311</code>), <code>seeded_inference</code>
-(<code>verify/llm_opponent.py:61</code>, <code>belief/sampling_data.py:301</code>), <code>load_policy</code>,
-<code>read_policy</code>, <code>metadata</code>, <code>seed</code>. Tests for the eleven removed members import the
-module. About fifteen test lines still read a <em>surviving</em> member through the object
-(<code>resolve("torch").belief</code> as the sampler codec in four belief test files,
-<code>BACKEND.runtime.create_policy</code> in <code>tests/model/test_checkpoint_binding.py:272</code>,
-<code>BACKEND.save_policy</code> in <code>tests/academy/test_policy_runtime.py:144</code>). They mirror how the
-library callers reach the same members and leave with them in finding 4; not a pass of their own.</td></tr>
-<tr><td>2. <code>PolicyFactory</code> and <code>FreshPolicies</code> defined once in
-<code>manabot/policy/protocol.py</code>; three consumers import them; boundary tests pass; public API
-unchanged</td><td>Met</td>
-<td>One definition at <code>policy/protocol.py:173-187</code>; <code>belief/demo.py:25</code>,
-<code>verify/decision_profile.py:41</code> and <code>verify/record_coverage.py:25</code> import it, and the three
-modules joined <code>_TORCH_FREE_IMPORTS</code>. Ran at <code>HEAD</code>: the policy-contract, resolver,
-MLX-import and generic-learning boundary tests (6 passed, 3.7 s) and
-<code>scripts/public_api.py check</code> ("public API matches").</td></tr>
-<tr><td>3. R4-1 is built, or stands as <code>ship-review</code>'s first question; no doc teaches
-<code>resolve("mlx")</code> as the future direction beyond what the fence keeps</td><td>Met</td>
-<td>Not built. It is open question 1 in the plan with its recommendation. <code>manabot/backends/mlx.md:56,81</code>
-and <code>backends/README.md:118</code> describe <code>resolve("mlx")</code> as it exists and name
-<code>mlx_logits</code> as the standard entry; neither presents the resolver as where things are going. The
-<code>ship-review</code> page in scratch predates review 4 and does not carry the question yet; that step
-regenerates it.</td></tr>
+<tr><td>1. <code>bootstrap_predictions</code> has no empty-<code>next_done</code> branch and no
+<code>value_kind</code> width lookup; the learning rule owns the empty width</td><td><strong>Yes</strong></td>
+<td><code>bootstrap.py</code> is the chunk loop only. <code>compute_batch_targets</code> derives
+<code>width</code> from the learning rule, calls the function only when <code>boundaries.cuts.any()</code>, and
+otherwise builds <code>torch.empty((0, width))</code>. Its one production caller and the one test caller
+(<code>test_memory_execution_rows.py</code>) both pass cut batches.</td></tr>
+<tr><td>2. In <code>returns.py</code> and <code>credit_assignment_probe.py</code>, <code>boundaries</code> names only
+a <code>TrajectoryBoundaries</code></td><td><strong>Yes</strong></td>
+<td>Every <code>boundaries</code> in both files is the record. <code>counter_decay(lam, counter, last, dtype)</code>,
+the local <code>terminals</code> in <code>categorical_lambda_returns</code>, and
+<code>round_positions(readings, last)</code> name the mask they receive.</td></tr>
+<tr><td>3. <code>docs/training-loop.md</code> describes <code>rl.transition_gae</code> by <code>ends</code>
+only</td><td><strong>Yes</strong></td>
+<td>The row ends at "read only where a column's last row is not an end". No <code>of_columns</code> anywhere under
+<code>docs/</code>.</td></tr>
+<tr><td>4. Earlier targets: no admission/bootstrap boundaries, no unions, packed targets bit-identical, public API
+snapshot unchanged</td><td><strong>Yes</strong></td>
+<td>Both greps are empty. <code>tests/public_api.json</code> has no diff against the base and
+<code>scripts/public_api.py check</code> prints "public API matches". Bit-identity is the plan's recorded pass 3
+paired comparison; pass 4 renamed parameters and deleted an unreachable branch, so I did not rerun it.</td></tr>
 </tbody>
 </table>
 
-<h2>Do the person's concepts and the code's concepts line up?</h2>
+<h2>Do the concepts line up?</h2>
 
 <table>
-<thead><tr><th>What the person knows and does</th><th>What the code has</th><th>Match</th><th>What is wrong</th></tr></thead>
+<thead><tr><th>What a person knows</th><th>Code at HEAD</th><th>Match</th></tr></thead>
 <tbody>
-<tr><td>Train a manabot with a recipe on a device</td>
-<td><code>SelfPlay</code> settings, <code>self_play(settings, run, updates=)</code>, <code>Learner</code>,
-<code>AdmittedRollout</code>, <code>torch.Tensor</code></td><td>Yes</td>
-<td>One stack, one set of types. A stale <code>{"backend": "mlx"}</code> is refused at config validation.</td></tr>
-<tr><td>Resume a run, or fork one, on another Torch device</td>
-<td><code>learner.safetensors</code>, <code>sampling.safetensors</code> with <code>torch:cpu|mps|cuda</code>
-domains; <code>admit_save_format</code></td><td>Yes</td>
-<td>An MLX save is refused before a learner is built, with the warm-start instruction.</td></tr>
-<tr><td>Score a checkpoint on this machine as fast as it allows</td>
-<td><code>select_device(checkpoints=)</code> → <code>load_evaluator(path, precision, device=)</code> →
-<code>PolicyEvaluator</code></td><td>Yes</td>
-<td>One front door for registered evaluation and search. A checkpoint Metal cannot score falls to MPS or names the
-unsupported field.</td></tr>
-<tr><td>Pick where it runs: CUDA, Metal, MPS or CPU</td>
-<td><code>EvalTarget = "cuda" | "mlx" | "mps" | "cpu"</code> <em>and</em>
-<code>BackendName = "torch" | "mlx"</code> with <code>resolve(name, precision=)</code>,
-<code>TorchBackend</code>, <code>MLXBackend</code></td><td><strong>No</strong></td>
-<td>One idea under two names. Unchanged since review 4 and held for a person. See below.</td></tr>
-<tr><td>Use a Torch model or helper (belief sampler, hand predictor, learner)</td>
-<td><code>manabot.backends.torch.&lt;module&gt;</code>, imported</td><td>Yes (was no)</td>
-<td>Pass E removed the eleven <code>TorchBackend</code> members that only forwarded to a module. The README examples
-now import <code>load_deck_hypothesizer</code> and <code>load_hand_predictor</code> directly.</td></tr>
-<tr><td>Check that a fresh policy learns, or profile its decisions</td>
-<td><code>FreshPolicies</code> / <code>PolicyFactory</code> in <code>policy/protocol.py</code></td>
-<td>Yes (was no)</td><td>One definition, three importers.</td></tr>
-<tr><td>Load, read or inspect a checkpoint from a tool or a test</td>
-<td><code>backend=resolve("torch")</code> or <code>backend=BACKEND</code> passed into about 25 functions that then
-call <code>backend.load_policy</code> / <code>read_policy</code> / <code>runtime</code></td>
-<td><strong>No</strong></td>
-<td>A parameter with one possible value. Finding 4, a separate Task.</td></tr>
-<tr><td>Rerun the compiled-versus-eager CUDA check after a Torch upgrade</td>
-<td><code>backends/torch/capture.py</code></td><td>Yes</td><td>One owner, no cross-framework half.</td></tr>
-<tr><td>Add a model option and decide whether Metal scores it</td>
-<td><code>MLX_MODEL_FIELDS</code> and the two-answer classification test</td><td>Yes</td>
-<td>The decision is forced once, at the field.</td></tr>
+<tr>
+  <td>A seat's trajectory finishes at a game end (outcome known) or at a cut (frozen viewer prediction)</td>
+  <td><code>TrajectoryBoundaries(terminals, bootstrap_indexes)</code>; invariants checked at construction</td>
+  <td><strong>Yes</strong></td>
+</tr>
+<tr>
+  <td>"These are this rollout's credit facts", worked out once</td>
+  <td><code>BatchTargets.boundaries</code>, beside the batch it was read from</td>
+  <td><strong>Yes</strong></td>
+</tr>
+<tr>
+  <td>Calling a return estimator</td>
+  <td>Host estimators take <code>boundaries</code>; the documented Torch wrappers take <code>ends</code></td>
+  <td><strong>Yes</strong></td>
+</tr>
+<tr>
+  <td>A cut row's loss/draw/win target is the frozen prediction</td>
+  <td><code>targets[boundaries.cuts] = …</code> for every layout</td>
+  <td><strong>Yes</strong> (question 2 is whether to keep the rounding change)</td>
+</tr>
+<tr>
+  <td>"No cuts, so no critic forward on frozen observations"</td>
+  <td>Decided once, in <code>compute_batch_targets</code>, which also owns the empty width</td>
+  <td><strong>Yes</strong> (was no)</td>
+</tr>
+<tr>
+  <td>"Terminal", "cut", "last row", and the record holding them</td>
+  <td><code>terminals</code>, <code>cuts</code>, <code>last</code>; <code>boundaries</code> is always the record</td>
+  <td><strong>Yes</strong> (was no)</td>
+</tr>
+<tr>
+  <td>Trajectory diagnostics in a hand-written loop</td>
+  <td><code>selection_diagnostics(…, boundaries, …)</code>; the doc gives both ways to get one:
+  <code>targets.boundaries</code> or <code>trajectory_boundaries(batch)</code></td>
+  <td><strong>Yes</strong> (note 1)</td>
+</tr>
+<tr>
+  <td>Snapshot siblings share a root; each sibling's path finishes somewhere</td>
+  <td><code>TrajectorySpan</code> for start, seat and snapshot ID; <code>boundaries</code> for the endpoint and cut
+  index of the same span</td>
+  <td><strong>No.</strong> One loop, two sources (finding 1, needs a person)</td>
+</tr>
+<tr>
+  <td>Reading a batch's cuts from outside the learner</td>
+  <td>Published <code>RolloutBatch.bootstrap_indexes()</code> / <code>segment_ends()</code> return <code>None</code>
+  without explicit spans</td>
+  <td><strong>No</strong>, and not this work (finding 2)</td>
+</tr>
 </tbody>
 </table>
 
-<h2>The biggest mismatch: MLX is a device to the person and a backend to the code</h2>
+<h2>The biggest mismatch: sibling credit reads one trajectory from two records</h2>
 
-<p>Before this Task, "backend" earned its name: recipes took <code>backend="mlx"</code>, the loop took either
-framework and the parity harness compared them. All of that is deleted. What remains is a resolver with two arms that
-no caller can swap:</p>
+<p>Unchanged since the last review, and held open on purpose: the plan keeps the built split because the Task
+direction names sibling credit as a consumer of the single representation. <code>replace_root_targets</code> walks
+root spans. Each span already says where it stops and which frozen observation it cuts to, and
+<code>validate_rollout_metadata</code> guarantees that agrees with <code>dones</code>. The branch looks the same two
+facts up through the dense arrays, with a hard-coded column <code>0</code>.</p>
 
-<ul>
-<li>Unchanged since review 4. Every <code>resolve(...)</code> call in maintained code passes a literal. <code>"torch"</code> at about 25 sites
-(<code>verify/</code>, <code>sim/</code>, <code>eval/evaluate.py</code>, <code>cli.py</code>, experiments);
-<code>"mlx"</code> at three sites, all in <code>manabot/backends/inference.py</code>.</li>
-<li><code>MLXBackend.load_policy(path)</code> has no <code>bucketed_shapes</code> or <code>live_tokens</code>, so it is
-not a <code>PolicyLoader</code>. <code>MLXActorCritic</code> has <code>to</code>, <code>prepare_inference</code>,
-<code>evaluate_logits</code>, <code>evaluate</code>, <code>prepare</code>, <code>clear_cache</code>, so it is not a
-<code>BackendPolicy</code>. The union <code>resolve</code> returns is never used as a union.</li>
-<li><code>resolve</code>'s <code>precision</code> parameter exists for one arm and the other arm raises on it.</li>
-<li>The resolver's "requires the 'mlx' extra" error never reaches a person: <code>mlx_available()</code> catches
-it and <code>select_device</code> prints its own message with the <code>uv sync --extra mlx</code> hint.</li>
-</ul>
-
-<p>The same module already reaches Torch the direct way, a lazy
-<code>from manabot.backends.torch import placement</code>. MLX can be reached the same way.</p>
+<lf-diff path="manabot/training/updates/targets.py" lines="113-146"></lf-diff>
 
 <lf-component name="before-after">
 <slot name="before">
-<p><strong>Today.</strong> A resolver with a per-arm parameter, and a class holding one precision.</p>
-<lf-file path="manabot/backends/__init__.py" lines="31-53"></lf-file>
-<lf-file path="manabot/backends/mlx/checkpoint.py" lines="113-142"></lf-file>
-<lf-file path="manabot/backends/inference.py" lines="285-296"></lf-file>
+<p><strong>Built</strong></p>
+<pre><code>def replace_root_targets(groups, boundaries, rewards, bootstrap, ...):
+    for span in roots:
+        end = boundaries.last_step[span.start, 0]
+        index = boundaries.bootstrap_indexes[end, 0]
+        if index &lt; 0: ...
+        path = rewards[span.start : end + 1, 0]</code></pre>
+<p>No branch was deleted; a parameter and two lookups were added. Roots, seat and snapshot ID still come from
+spans, and <code>grouped_roots</code> still requires explicit spans.</p>
 </slot>
 <slot name="after">
-<p><strong>Proposed (not built).</strong> Metal is a device <code>load_evaluator</code> knows how to load, like
-the other three.</p>
-<pre><code># manabot/backends/mlx/checkpoint.py
-def load_policy(
-    path: str | Path | PolicyCheckpoint, *, precision: Precision | None = None
-) -&gt; tuple[MLXActorCritic, ObservationSpace]:
-    checkpoint = path if isinstance(path, PolicyCheckpoint) else read_container(path)
-    policy = assemble(checkpoint, precision=precision)
-    validate_policy_input(policy, json.loads(checkpoint.metadata["world_binding"]))
-    ...
-    return policy, checkpoint.space
-
-# manabot/backends/inference.py
-def mlx_available() -&gt; bool:
-    if platform.system() != "Darwin" or platform.machine() != "arm64":
-        return False
-    try:
-        import mlx.core as mx
-    except ImportError:
-        return False
-    return mx.metal.is_available()
-
-    if device == "mlx":
-        ...
-        from manabot.backends.mlx import checkpoint as mlx
-        mlx_policy, _ = mlx.load_policy(
-            path, precision="bfloat16" if precision == "bf16" else "float32"
-        )
-
-# manabot/backends/__init__.py: resolve() keeps only its Torch arm and
-# loses `precision`, until the deferred Task removes it (finding 4).</code></pre>
-<p>Goes: <code>MLXBackend</code>, the MLX overload and arm of <code>resolve</code>, its <code>precision</code>
-parameter and the Torch-arm refusal, the "Equivalent direct calls through <code>resolve("mlx")</code>" block in
-<code>manabot/backends/mlx.md</code> and <code>backends/README.md:118</code>, and the MLX half of
-<code>test_backend_resolver_selects_configured_backends_and_names_missing_extras</code>. Stays: every
-<code>--device</code> behavior, the unsupported-checkpoint refusal, the bf16 rule, cache clearing
-(<code>mx.clear_cache()</code> called where <code>clear_backend_cache</code> already branches on the device).</p>
+<p><strong>Proposed</strong></p>
+<pre><code>def replace_root_targets(groups, rewards, bootstrap, ...):
+    for span in roots:
+        index = span.bootstrap_index
+        if index is None: ...
+        path = rewards[span.start : span.stop, 0]</code></pre>
+<p>The base's code. Sibling credit is a per-trajectory rule over the per-trajectory record. The dense record stays
+the one representation for per-row rules: both estimators, distances, diagnostics, the probe.</p>
 </slot>
 </lf-component>
 
-<p><strong>Normal path.</strong> <code>manabot eval ... --device mlx</code> on the M4 Max:
-<code>select_device</code> checks Metal and the checkpoint's fields, <code>load_evaluator</code> loads the MLX
-forward, the worker scores. Unchanged. <strong>Likely failure.</strong> The <code>mlx</code> extra is not installed:
-<code>mlx_available()</code> is false, auto-selection takes MPS, and an explicit <code>--device mlx</code> gets
-<code>select_device</code>'s message. Unchanged, and now the only message there is.
-<strong>Counterexample looked for.</strong> A caller that holds a backend and does not know which one it is. There is
-none at <code>HEAD</code>; the last was the self-play loop, converted in <code>c2eca005df</code>.</p>
+<p><strong>Tested.</strong> Normal path: a snapshot batch with two sibling roots, one terminal and one cut. Both
+versions read the same end row and the same <code>next_obs</code> index, because span validation rejects a span
+whose last row disagrees with <code>dones</code> or whose index is out of range. Likely failure: someone mutates a
+span (the fixture in <code>test_snapshot_rollouts.py</code> mutates <code>seat</code>); validation catches it before
+either version runs. Counterexample that would favor the built version: a sibling rule over a batch with no spans.
+None exists; <code>grouped_roots</code> raises without them.</p>
 
-<p><strong>This collides with a fence the plan kept twice.</strong> Open question 2 ("multi-backend layout: retired
-or paused?") holds <code>resolve("mlx")</code> and <code>MLXBackend</code> in place until a person answers, on the
-grounds that the choice is expensive to undo. That was true of the training protocols. It is not true of what is left:
-the expensive part, 13,000 lines of MLX training and the protocols that let the loop take either framework, is what
-this branch deletes. The remaining seam cannot bring MLX training back and costs about sixty lines to restore. So the
-recommendation is to take the MLX half here, and it is flagged as question 1 because it revisits that fence.</p>
+<p><strong>Collision to flag.</strong> Restoring the span reads is smaller and reads from one source, and it steps
+back from a clause of the Task's stated direction. The two versions compute identical targets, so nothing is lost
+by shipping the built form and deciding afterwards. This is question 1.</p>
 
 <h2>Findings</h2>
 
-<lf-component name="decision" id="f1" title="1. Metal is an evaluation device: drop MLXBackend and resolve's MLX arm" recommendation="Decide at ship-review">
-<p>Carried from review 4, unchanged. About sixty lines out across <code>backends/__init__.py</code>,
-<code>backends/mlx/checkpoint.py</code>, <code>backends/inference.py</code>, two docs and one boundary test; the
-availability probe stays a function in <code>backends/mlx/checkpoint.py</code> so
-<code>test_only_the_mlx_backend_imports_mlx</code> is untouched. This work, one short pass, built only if question 1
-is answered "retired". <em>Revisits a prior constraint:</em> the 2026-11-12 multi-backend layout. Cheap to undo.</p>
+<lf-component name="decision" id="f1" title="1. Sibling credit: read the span, or keep the split" recommendation="Fix here">
+<p>Recommended: restore the span reads and drop the <code>boundaries</code> parameter; remove "snapshot sibling
+returns" from the list in <code>manabot/policy/README.md</code> and "sibling credit" from
+<code>manabot/model/training.md</code>. Passed over: keeping the split (what is built; harmless, about ten lines
+larger, two sources) and moving sibling credit wholly onto boundaries (needs a seat and snapshot check that does not
+come from spans, for no caller). It needs a person because it narrows the Task's direction; headless passes have
+kept the fence. Reversible after shipping: no published name or stored format is involved.</p>
 </lf-component>
 
-<lf-component name="decision" id="f2" title="2. TorchBackend members with no caller" recommendation="Built">
-<p>Pass E, <code>045cffd611</code>. Eleven members removed; ten remain, each with a caller (target 1).</p>
-<lf-file path="manabot/backends/torch/checkpoint.py" lines="444-474"></lf-file>
+<lf-component name="decision" id="f2" title="2. Published bootstrap_indexes() and segment_ends() still leak the layout" recommendation="File Task">
+<lf-file path="manabot/training/rollout/collection.py" lines="546-560"></lf-file>
+<p>Unchanged and already in the plan's deferred list. Both return <code>None</code> for a batch without explicit
+spans. After this branch <code>segment_ends()</code> has no caller in the repository and
+<code>bootstrap_indexes()</code> has one, <code>trajectory_boundaries</code>. Separate outcome for the
+<code>0.4.0</code> cut: publish one batch-level reader and deprecate the two methods. It waits because it adds a
+published name, which needs a public API recording a person has not approved for this Task.</p>
 </lf-component>
 
-<lf-component name="decision" id="f3" title="3. One definition of FreshPolicies" recommendation="Built">
-<p>Pass E. <code>VerificationBackend</code> and <code>BeliefDemoBackend</code> stay local, one user each.</p>
-<lf-file path="manabot/policy/protocol.py" lines="173-187"></lf-file>
-</lf-component>
-
-<lf-component name="decision" id="f4" title="4. File the Torch half: callers take Torch loaders, and resolve goes" recommendation="File Task">
-<p>Carried from review 4. A separate outcome: nothing in <code>manabot/</code> names a backend. About 25
-<code>resolve("torch")</code> sites and the <code>backend:</code> parameters in <code>verify/</code>,
-<code>sim/</code>, <code>belief/</code>, <code>model/catalog.py</code> and <code>eval/admission.py</code> become the
-Torch function they call; <code>TorchBackend</code>, <code>BACKEND</code>, <code>BackendName</code>,
-<code>Backend</code>, <code>SimulationBackend</code>, <code>SeededPolicyLoader</code>,
-<code>CheckpointReader</code>, <code>FreshPolicies</code> and the local Protocols go; the front-door example in
-<code>manabot/backends/README.md:5-8</code> becomes an import; the fifteen test lines of target 1 follow. Kept out of
-this PR because open PR #736 rewrites <code>BackendPolicy</code> and adds
-<code>PolicyEvaluator[BackendPolicy]</code> in the same files. It takes one pass after #736 lands. File it at
-<code>ship-review</code> with #736 as its dependency.</p>
-</lf-component>
+<h2>Notes</h2>
+<ol>
+<li><code>selection_diagnostics</code> used to take <code>batch.dones</code>; a hand-written loop now passes a
+<code>TrajectoryBoundaries</code>. That is the one calling convention the work set out to reach, and it fixes a
+quiet error: <code>dones</code> alone measured distance across a cut as if the game continued. The doc row names
+both sources. <code>selection</code>, <code>targets</code> and <code>returns</code> are all unpublished, so no
+contract moved. When finding 2's Task publishes the batch reader, this row should point to it.</li>
+<li><code>compute_batch_targets</code> still checks <code>raw.shape[-1] != width</code> after building the empty
+tensor with that width. On the no-cut path the check is trivially true; on the cut path it is the real guard. One
+line, one place; leave it.</li>
+<li><code>BatchTargets.boundaries</code> is derived from <code>BatchTargets.batch</code> and stored. A hand-built
+<code>BatchTargets</code> could pair the wrong two; only <code>compute_batch_targets</code> constructs one.
+Speculative.</li>
+<li><code>reverse_waves</code> sorts on each of up to four estimator calls per update, about 50,000 integers on the
+host. The plan drops caching it; still right.</li>
+<li>Hot path: targets are computed on host arrays without the host → device → host round trip, and a complete-game
+update skips the critic forward on the reset observation. No new allocation scales with anything but
+<code>[T,E]</code>.</li>
+<li>The production Python diff under <code>manabot/</code> is 207 added, 216 removed.</li>
+</ol>
 
 <h2>Questions</h2>
-
-<div data-choice="q1" data-label="1. The backend seam after MLX training is gone">
-<p>1. Finding 1 takes <code>MLXBackend</code> and <code>resolve("mlx")</code> out in this Task, which answers
-"multi-backend layout: retired or paused?" as retired for everything except the Torch call sites of finding 4.</p>
-<button data-value="1a">1a. Take it here (recommended)</button>
-<button data-value="1b">1b. Keep the seam as built; decide with finding 4's Task</button>
-<button data-value="1c">1c. Paused, not retired: keep the seam and do not file finding 4</button>
-</div>
-
-<div data-choice="q2" data-label="2. Order against PR #736">
-<p>2. The headless choice stands: this Task lands first and #736 rebases onto the trimmed MLX package.</p>
-<button data-value="2a">2a. This Task first (current)</button>
-<button data-value="2b">2b. #736 first</button>
-</div>
-
-<div data-choice="q3" data-label="3. Compiled-versus-eager capture check">
-<p>3. Kept as a rerunnable check in <code>torch/capture.py</code>.</p>
-<button data-value="3a">3a. Keep rerunnable (current)</button>
-<button data-value="3b">3b. One-time gate; delete capture</button>
-</div>
-
-<div data-question="q4" data-label="4. Scene on Metal">
-<p>4. Scene checkpoints fall back to MPS. Is an MLX Scene forward wanted later?</p>
-<textarea></textarea>
-</div>
-
-<h2>Notes (not fixes)</h2>
-
-<ul>
-<li><strong>Frozen experiments no longer run at <code>HEAD</code>.</strong>
-<code>experiments/tla_teacher_actor_rows.py:216</code> and <code>experiments/mini_baseline_backends.py:145</code>
-pass a <code>backend</code> to <code>self_play</code>. Frozen evidence; their report tests pass. One line in
-ship-review so nobody expects to relaunch them from <code>main</code>.</li>
-<li><strong><code>backends/torch/placement.py:80</code></strong> imports <code>BACKEND</code> from its own package
-to call <code>load_policy</code>, and <code>sim/policy_provider.py:229</code> calls
-<code>TorchBackend.load_policy</code> on the class. Both are finding 4's shape and go with it.</li>
-<li><strong>The shared <code>PolicyFactory</code> has only <code>create_policy</code>.</strong>
-<code>record_coverage.py:206</code> also calls <code>backend.runtime.configure</code>, on the concrete object from
-<code>resolve("torch")</code>, so it type-checks. No change asked.</li>
-<li><strong><code>"backend": "torch"</code></strong> in the run record and <code>"execution/backend"</code> in
-logged rows are serialized keys and keep their spelling under any answer to question 1.</li>
-</ul>
+<ol>
+<li>Sibling credit (finding 1): (a) read spans again, as recommended (b) keep the built split (c) move it whole onto
+boundaries.</li>
+<li>Exact <code>p</code> at every categorical cut moved rectangular WDL targets by at most <code>2.98e-8</code> in
+the paired run while packed targets matched exactly. (a) accept, as built (b) restore the interpolated form for
+rectangular batches.</li>
+</ol>

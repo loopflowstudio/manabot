@@ -1,53 +1,37 @@
-at: 54c63805a8763026c668c009db41a970f8b990e4
+at: 3418811b0d01a8df1b0205db2042dbd59248b20b
 first:
+  - path: manabot/policy/README.md
+    why: Worked example with a win and a cut
   - path: docs/training-loop.md
-    why: Torch training entry points and update contracts
-  - path: manabot/backends/mlx.md
-    why: Metal quickstart, fallback, and supported checkpoints
-  - path: manabot/policy/protocol.py
-    why: Framework-free contracts for loading and seeding policies
-  - path: manabot/backends/inference.py
-    why: Device selection from checkpoint headers and evaluator construction
-  - path: manabot/backends/mlx/checkpoint.py
-    why: Bind portable weights and prepare them on Metal
-  - path: manabot/backends/mlx/policy.py
-    why: Cached catalog, action scoring, and critic values
-  - path: manabot/backends/torch/checkpoint.py
-    why: Torch checkpoint admission and resolver interface
-  - path: manabot/training/loops/self_play.py
-    why: Learner construction, collection, updates, and policy publication
+    why: Use frozen targets in a training loop
+  - path: manabot/model/training.md
+    why: Learner credit ownership and trajectory boundaries
+  - path: manabot/policy/returns.py
+    why: TrajectoryBoundaries type and backward-wave estimators
+  - path: manabot/training/rollout/collection.py
+    why: Map both layouts into decision order
   - path: manabot/training/updates/targets.py
-    why: Frozen targets and ranked actor rows
+    why: Freeze targets, skip empty bootstrap, score siblings
   - path: manabot/training/updates/bootstrap.py
-    why: Chunked critic predictions on the learner device
+    why: Predict cut values in bounded chunks
+  - path: manabot/training/updates/selection.py
+    why: Group decisions by distance to terminal
   - path: manabot/training/updates/damped_policy.py
-    why: Teacher targets, forward, loss, and logical optimizer step
+    why: Pass shared boundaries to diagnostics and metrics
   - path: manabot/training/updates/ppo.py
-    why: PPO control using the same selection and readback
-  - path: manabot/training/state/continuation.py
-    why: Sampling domains and cross-device recovery
-  - path: manabot/training/state/learner_checkpoint.py
-    why: Portable state for resumes and warm forks
-  - path: manabot/backends/torch/capture.py
-    why: Record and replay inputs for compiled CUDA checks
-  - path: experiments/eval_throughput.py
-    why: Checkpoint-aware device selection and clean CLI error handling
-  - path: experiments/tla_aligned_bf16.py
-    why: Per-arm learner settings and SDPA receipts
-  - path: manabot/policy/prepare.py
-    why: Host layouts and native buffer contract
-  - path: managym/src/policy_input/projection/attention.rs
-    why: Column selection and CUDA live-token coordinates
-  - path: managym/src/python/policy_input_bindings.rs
-    why: Ownership of native buffers exposed to Python
-  - path: tests/model/test_mlx_backend.py
-    why: Metal logits and values agree with Torch
-  - path: tests/training/test_learner_readback.py
-    why: Chunked updates, teacher selection, and failure evidence
-  - path: tests/training/test_torch_continuation.py
-    why: Cross-device recovery and refusal of retired saves
-  - path: tests/test_package_boundaries.py
-    why: Framework import boundaries for training and evaluation
-  - path: .lf/scratch/plan.md
-    why: Acceptance results and open review decisions
+  - path: manabot/backends/torch/rl.py
+    why: Column-wise estimators for standalone loops
+  - path: manabot/eval/credit_assignment_probe.py
+    why: Reuse boundaries for offline credit analysis
+  - path: scripts/credit_assignment_probe.py
+  - path: tests/training/test_returns.py
+    why: Compare each return with the row-by-row recursion
+  - path: tests/training/test_snapshot_rollouts.py
+    why: Check sibling outcomes and skipped bootstrap forwards
+  - path: tests/training/test_trajectory_boundaries.py
+    why: Check credit and optimizer order across collection modes
+  - path: tests/training/test_rollout_transport.py
+    why: Preserve credit through packing and worker concatenation
+  - path: tests/eval/test_credit_assignment_probe.py
+    why: Exercise CreditRows with TrajectoryBoundaries
 hide: []

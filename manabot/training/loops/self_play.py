@@ -75,6 +75,7 @@ from manabot.model.world import (
     validate_agent_setup,
 )
 from manabot.policy.checkpoint import PolicyCheckpoint
+from manabot.policy.inference import InferenceLayout
 from manabot.scene.config import SceneConfig
 from manabot.scene.rows import SceneSpace
 from manabot.training.combat_probe import combat_probe
@@ -219,8 +220,6 @@ class SelfPlay(BaseModel):
     precision: Precision = "float32"
     workers: int = Field(default=1, ge=1)
     threads: int = Field(default=1, ge=1)
-    bucketed_shapes: bool = False
-    live_tokens: bool = False
     # Rows per forward in collection, bootstrap and learning. They bound how
     # many decision-memory prefixes are materialized at once, independently of
     # streams and of the optimizer's logical minibatch; None runs groups whole.
@@ -245,6 +244,19 @@ class SelfPlay(BaseModel):
     # Optional decoupled opponent-deck hypothesizer co-trained from recorded closed games.
     deck_belief: DeckBeliefTraining | None = None
     hand_belief: HandBeliefTraining | None = None
+
+    @model_validator(mode="before")
+    @classmethod
+    def drop_execution_shapes(cls, data: Any) -> Any:
+        # compatibility: remove in 0.4.0 (self-play execution shapes)
+        # Saved settings chose shapes the loop now derives from the device.
+        if isinstance(data, dict):
+            return {
+                key: value
+                for key, value in data.items()
+                if key not in ("bucketed_shapes", "live_tokens")
+            }
+        return data
 
     @model_validator(mode="after")
     def valid_settings(self) -> "SelfPlay":
@@ -403,6 +415,20 @@ def is_checkpoint(settings: SelfPlay, update: int) -> bool:
     )
 
 
+def collection_layout(settings: SelfPlay) -> InferenceLayout | None:
+    """The table's batched layout; the run collects and learns its rows under it.
+
+    Scene rows have their own layout.
+    """
+    if settings.scene is not None:
+        return None
+    return InferenceLayout.fastest(
+        settings.device,
+        settings.model.attention_on,
+        rows=settings.streams,
+    )
+
+
 def self_play_collector(
     settings: SelfPlay,
     *,
@@ -478,6 +504,7 @@ def self_play_collector(
             device=settings.device,
             seed=seed + COLLECTION_SEED + start,
             precision=settings.precision,
+            layout=collection_layout(settings),
         ),
         **collection_settings(settings),
     )
@@ -570,11 +597,7 @@ def load_published_policy(
 ) -> ActorCritic:
     """Load a checkpoint that can read the run's observations and decks."""
     with runtime.preserve_rng(settings.device):
-        policy, published_space = load_policy(
-            source,
-            bucketed_shapes=settings.bucketed_shapes,
-            live_tokens=settings.live_tokens,
-        )
+        policy, published_space = load_policy(source)
     if isinstance(policy, ScenePolicy):
         raise ValueError(f"{role} checkpoint uses Scene; this run requires v11")
     if mismatch := policy_input_mismatch(published_space, space):
@@ -674,8 +697,6 @@ def create(
             space,
             settings.model,
             pretrained=published,
-            bucketed_shapes=settings.bucketed_shapes,
-            live_tokens=settings.live_tokens,
         )
     learner = Learner(
         agent,
@@ -740,6 +761,7 @@ def write_policy(
         "clock": "collect-update-iteration",
         "iteration": counts.updates,
         "rate": settings.learning.ema,
+        "warmup": settings.learning.ema_warmup,
     }
     # A fresh model constructed for admission must not draw from the loop's RNG.
     with runtime.preserve_rng(settings.device):
@@ -886,7 +908,10 @@ def learn(
         )
     if ema is not None and metrics.get("skipped") != "zero sample weight":
         assert settings.learning.ema is not None
-        update_ema(ema, learner.agent, settings.learning.ema)
+        decay = settings.learning.ema
+        if settings.learning.ema_warmup:
+            decay = min(decay, (1 + counts.updates) / (10 + counts.updates))
+        update_ema(ema, learner.agent, decay)
     return metrics
 
 
@@ -1307,7 +1332,7 @@ def self_play(
     The collector releases cached handles before closing its vector.
     """
     settings = SelfPlay.model_validate(settings.model_dump())
-    runtime.admit_execution(settings.device, live_tokens=settings.live_tokens)
+    runtime.admit_execution(settings.device)
     if updates < 1:
         raise ValueError("updates must be positive")
     declaration = run.files.run_file()
@@ -1529,7 +1554,7 @@ class FreshIteration:
 def fresh_iteration(settings: SelfPlay, *, seed: int, out: Path) -> FreshIteration:
     """Run one ordinary collect/update iteration and export it into a new directory."""
     settings = SelfPlay.model_validate(settings.model_dump())
-    runtime.admit_execution(settings.device, live_tokens=settings.live_tokens)
+    runtime.admit_execution(settings.device)
     out.mkdir(parents=True, exist_ok=False)
     run = FreshRun(out, seed)
     counts = Counts()

@@ -8,7 +8,8 @@ from __future__ import annotations
 
 import argparse
 from collections.abc import Sequence
-from dataclasses import dataclass
+from dataclasses import asdict, dataclass
+from functools import partial
 from importlib.metadata import version
 import json
 from math import ceil
@@ -24,7 +25,6 @@ from etude.eval.resources import detect_accelerator
 from etude.eval.result import Emit, Result, Tables
 from etude.eval.tournament import evaluating
 from etude.records import ArtifactRef
-import numpy as np
 from pydantic import BaseModel, TypeAdapter
 
 from experiments.mana_taps import OBSERVATION
@@ -33,7 +33,6 @@ from manabot.env.observation import ObservationSpace
 from manabot.eval.agent_loader import (
     EVAL_DEVICES,
     EvalTarget,
-    Logits,
     load_with_precision,
     resolve_eval_precision,
     select_device,
@@ -63,9 +62,10 @@ from manabot.eval.workers import (
 )
 from manabot.infra.files import atomic_json
 from manabot.infra.identity import file_sha256
+from manabot.infra.profiler import ForwardMetrics
 from manabot.infra.provenance import source_bundle_sha256
 from manabot.policy.checkpoint import read_container
-from manabot.policy.prepare import Prepared
+from manabot.policy.inference import InferenceLayout
 from manabot.recipes.tla_trophy_pools import corpus_input, corpus_path, read_pools
 from manabot.sim.heuristic import HEURISTIC_VERSION
 from manabot.sim.registration import EvalPrecision
@@ -286,23 +286,8 @@ def run_scalar(
     device: EvalTarget,
 ) -> ScalarTiming:
     specs = local_pairings(matches)
-    forward_rows: list[int] = []
-    forward_seconds = 0.0
-
-    def load_timed(ref: CheckpointRef, precision: EvalPrecision) -> Logits:
-        forward = load_with_precision(ref, precision, device=device)
-
-        def timed(batch: Prepared[np.ndarray]) -> np.ndarray:
-            nonlocal forward_seconds
-            started = time.perf_counter()
-            logits = forward(batch)
-            forward_seconds += time.perf_counter() - started
-            forward_rows.append(batch.batch)
-            return logits
-
-        return timed
-
-    policies = PolicyCache(load_timed)
+    metrics = ForwardMetrics()
+    policies = PolicyCache(partial(load_with_precision, device=device, metrics=metrics))
     # Preload the fixed participants before opening the timing window.
     scalar_players(
         matches[0], precision=specs[matches[0].key].precision, policies=policies
@@ -311,7 +296,9 @@ def run_scalar(
     for match in matches:
         result = play_pairing(match, specs[match.key], policies=policies)
         completed_games(match, result)
-    return ScalarTiming(time.perf_counter() - started, forward_seconds, forward_rows)
+    return ScalarTiming(
+        time.perf_counter() - started, metrics.forward_seconds, [1] * metrics.calls
+    )
 
 
 def run_vector(
@@ -322,6 +309,8 @@ def run_vector(
     workers: int,
     slots: int,
     replay_workers: int,
+    layout: InferenceLayout | None = None,
+    profile_inference: bool = False,
 ) -> tuple[float, list[BatchReport]]:
     specs = local_pairings(matches)
     failures: list[tuple[str, Exception]] = []
@@ -346,6 +335,8 @@ def run_vector(
         slots=slots,
         output_dir=out,
         replay_workers=replay_workers,
+        layout=layout,
+        profile_inference=profile_inference,
     ) as play:
         reports = play(matches, emit, lambda match: specs[match.key])
     seconds = time.perf_counter() - started
@@ -466,6 +457,16 @@ def main() -> None:
     parser.add_argument("--slots", type=int, help="slots per vector")
     parser.add_argument("--replay-workers", type=int)
     parser.add_argument(
+        "--layout",
+        choices=("padded",),
+        help="use full observation capacities as a reference for vector evaluation",
+    )
+    parser.add_argument(
+        "--profile-inference",
+        action="store_true",
+        help="record per-worker forward phases and synchronize CUDA for diagnostics",
+    )
+    parser.add_argument(
         "--workers",
         type=int,
         help=(
@@ -512,6 +513,8 @@ def main() -> None:
             validate_eval_precision(device, args.precision)
     except ValueError as error:
         parser.error(str(error))
+    if args.runner != "vector" and (args.layout is not None or args.profile_inference):
+        parser.error("inference comparisons and profiling require --runner vector")
     if not corpus_path().is_file():
         parser.error(
             f"the trophy corpus {corpus_path()} is missing; fetch it with "
@@ -598,10 +601,21 @@ def main() -> None:
             workers=workers,
             slots=slots,
             replay_workers=replay_workers,
+            layout=InferenceLayout.PADDED if args.layout else None,
+            profile_inference=args.profile_inference,
         )
         load_after = os.getloadavg()
         replay = replay_metrics(out, matches)
         metrics = vector_metrics(reports, games=replay.games, seconds=seconds)
+        if args.profile_inference:
+            atomic_json(
+                out / "performance.json",
+                {
+                    "workers": [
+                        [asdict(sample) for sample in r.inference] for r in reports
+                    ]
+                },
+            )
     summary = {
         "platform": platform.platform(),
         "torch": torch.__version__,
@@ -609,6 +623,11 @@ def main() -> None:
         "torch_threads": torch.get_num_threads(),
         "device": device,
         "precision": precision,
+        "layout": asdict(
+            InferenceLayout.PADDED
+            if args.layout
+            else InferenceLayout.fastest(device, config.attention_on, rows=1)
+        ),
         "runner": args.runner,
         "slots": 1 if args.runner == "scalar" else slots,
         "replay_workers": None if args.runner == "scalar" else replay_workers,

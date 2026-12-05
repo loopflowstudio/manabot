@@ -18,6 +18,7 @@ from manabot.env.observation import (
 from manabot.env.shared_effects import EFFECT_SPANS, EFFECT_VALID
 from manabot.infra.config import ModelConfig, ObservationConfig
 from manabot.policy.admission import Spec, admit
+from manabot.policy.inference import InferenceLayout
 from manabot.policy.prepare import (
     CatalogPrograms,
     EffectRoutes,
@@ -202,13 +203,15 @@ def device_input(
     | ObservationSelection
     | managym.ObservationBatch
     | Prepared[np.ndarray],
+    layout: InferenceLayout | None = None,
 ) -> Prepared[torch.Tensor]:
     if isinstance(obs, Prepared):
         return on_device(obs, device_of(agent))
     if isinstance(obs, managym.Observation):
         obs = managym.encode_observation_batch([obs], agent.observation_space.layout)
     return on_device(
-        agent.prepare(obs, inference=not torch.is_grad_enabled()), device_of(agent)
+        agent.prepare(obs, inference=not torch.is_grad_enabled(), layout=layout),
+        device_of(agent),
     )
 
 

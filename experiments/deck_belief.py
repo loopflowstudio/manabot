@@ -164,7 +164,7 @@ def w64_snapshot_policy() -> Iterator[BatchPolicy]:
             uri=artifact.uri, sha256=artifact.sha256, bytes=artifact.size_bytes
         )
     )
-    agent, space = load_checkpoint(str(path), live_tokens=True)
+    agent, space = load_checkpoint(str(path))
     with agent.inference_scope() as scope:
 
         def act(observations: Sequence[managym.Observation]) -> list[int]:

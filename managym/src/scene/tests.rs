@@ -35,6 +35,56 @@ fn ask_text(scene: &Scene) -> &[(u16, i32)] {
 }
 
 #[test]
+fn scene_projects_a_double_faced_permanent_under_a_temporary_token_copy() {
+    use crate::{
+        flow::decision::EffectFrame,
+        state::{effect::EffectDuration, player::PlayerConfig},
+    };
+    use std::collections::BTreeMap;
+
+    let owner = PlayerId(0);
+    let deck = BTreeMap::from([("Island".into(), 36), ("Delver of Secrets".into(), 4)]);
+    let mut game = Game::new(
+        vec![
+            PlayerConfig::new("owner", deck.clone()),
+            PlayerConfig::new("opponent", deck),
+        ],
+        609,
+        false,
+    );
+    game.keep_opening_hands();
+    let delver = game
+        .scenario_force_battlefield(owner, "Delver of Secrets", true)
+        .unwrap();
+    let zombie = game.create_token("token.zombie", owner).unwrap();
+    let object = game.permanent_object(delver).unwrap();
+    let mut frame = EffectFrame::new(
+        owner,
+        vec![Effect::BecomeCopy {
+            what: ObjectSelector::This,
+            of: ObjectSelector::Selected,
+            exceptions: vec![],
+            retain_ability: false,
+            duration: Some(EffectDuration::EndOfTurn),
+        }],
+    );
+    frame.bind_source(Some(object), Some(object));
+    frame.selected.push(game.permanent_object(zombie).unwrap());
+    game.run_frame(frame);
+    game.refresh_priority_actions(owner);
+
+    assert_eq!(
+        game.characteristics(delver).name,
+        game.characteristics(zombie).name
+    );
+    let scene = project(&game).unwrap().admit().unwrap();
+    assert!(scene.nodes.iter().any(|node| {
+        matches!(&node.data, NodeData::Effect(_))
+            && node.programs[0].first() == Some(&TextTerm::Copy.word())
+    }));
+}
+
+#[test]
 fn life_payment_scene_keeps_the_highest_payable_amount() {
     use crate::{
         flow::decision::EffectFrame,
@@ -473,6 +523,25 @@ pub(crate) fn check_trigger_reference(scene: &Scene, definition: CardDefId) {
     assert_eq!(offers(scene).next().unwrap().target, source);
     assert!(matches!(&scene.nodes[cause].data, NodeData::Object(card) if card.zone == 0));
     assert_eq!(scene.nodes[cause].definition, Some(definition.0));
+}
+
+pub(crate) fn check_resolving_ability(game: &Game, stack_slot: usize, definition: CardDefId) {
+    let scene = project(game).unwrap().admit().unwrap();
+    let [edge] = answers(&scene, "ability").collect::<Vec<_>>()[..] else {
+        panic!("one link from the prompt to the ability");
+    };
+    assert_eq!(edge.source, scene.ask.holder);
+    let ability = &scene.nodes[edge.target];
+    assert!(matches!(
+        &ability.data,
+        NodeData::Effect(effect) if effect.stack_depth == (stack_slot + 1) as i32
+    ));
+    assert_eq!(ability.definition, Some(definition.0));
+    assert!(scene.edges.iter().any(|link| {
+        link.source == edge.target
+            && link.kind == EdgeKind::Source.word()
+            && scene.nodes[link.target].definition == ability.definition
+    }));
 }
 
 pub(crate) fn check_execution_choice(

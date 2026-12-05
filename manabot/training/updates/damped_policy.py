@@ -223,7 +223,7 @@ def update_damped_iteration(
         "reference": learning.reference,
         "advantage_abs_mean": advantage_abs_mean,
         "advantage_scale": learning.advantage_scale,
-        "bootstrapped_tail_fraction": batch.bootstrapped_tail_fraction(),
+        "bootstrapped_tail_fraction": targets.boundaries.bootstrapped_tail_fraction,
     }
     if learning.kickstart is not None:
         diagnostics["teacher_policy_weight"] = teacher_policy_weight
@@ -256,9 +256,8 @@ def update_damped_iteration(
             advantage_rows,
             residuals,
             actor_rows,
-            batch.dones,
+            targets.boundaries,
             action_types,
-            batch.segment_ends(),
         )
         if isinstance(batch.observation_selection, ObservationSelection):
             diagnostics["cast_timing"] = cast_timing_diagnostics(

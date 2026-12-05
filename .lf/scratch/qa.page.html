@@ -1,52 +1,71 @@
-<h1>MTG-733 QA: Torch-only training, Metal-only-for-evaluation</h1>
-<p>Used the branch at <code>fb9e099ef1</code> as a training author, a Mac evaluator and a returning user with saves from before the change. Every run was on the M4 Max with the debug-built engine already in the checkout, <code>ETUDE_HOME</code> under <code>.runs/qa733/</code>, and small fixtures (two streams, w64 or w160).</p>
+<h1>MTG-731 QA: one trajectory boundary record for learner credit</h1>
+
+<p>I used the change the way its users do. Recipe authors train with <code>etude train</code>
+across every collection layout. Loop authors call the guide's <code>rl</code>
+estimators directly. Probe users run <code>scripts/credit_assignment_probe.py</code>.
+Every scenario ran on CPU twice, once on this branch and once on a detached worktree of the merge base
+<code>879aee0a37</code>, which has the same engine and no Rust changes. I then compared the outputs.</p>
 
 <h2>What works now</h2>
-<ol>
-<li><b>Fresh local training on CPU.</b> <code>uv run etude train manabot/recipes/local.py --experiment qa733-cpu</code> finished in 14.6 s with raw, EMA and learner policies for updates 0–2 and a portable save (<code>learner.safetensors</code>, <code>sampling.safetensors</code>, <code>continuation.json</code>).</li>
-<li><b>MPS training.</b> <code>--config '{"device":"mps"}' --until updates=1</code> took 17.5 s.</li>
-<li><b>CPU save continued on MPS.</b> Copied the CPU run's <code>out/</code> into a new experiment and trained it on MPS to update 3 in 11.7 s. <code>run/sampling_reseeded</code> = 1.0 at update 3, the first resumed update.</li>
-<li><b>Changing device on resume</b> refuses: <pre>etude: run_identity_conflict: device was 'mps', is 'cpu'; use --resume --until CLOCK=TARGET to train this run further; choose --experiment NAME for a changed config</pre></li>
-<li><b>Retired MLX training config</b> is rejected before a run exists:
-<pre>$ etude train manabot/recipes/local.py --experiment qa733-mlxcfg --config '{"backend":"mlx","device":"mps"}'
-etude: unknown config fields: backend</pre> No track folder was created.</li>
-<li><b>Returning user with an MLX-trained save.</b> To simulate one, I copied the CPU run and rewrote <code>learner.safetensors</code>'s header to <code>sampling_domain: "mlx"</code>. Resuming it refused before training:
-<pre>etude: learner.safetensors: MLX training was removed. Start a new run warm-started from the run's published policy checkpoint.</pre> Policies still stop at <code>00000002-*</code>.</li>
-<li><b>Fast Mac evaluation picks Metal by itself.</b> <code>experiments.eval_throughput --random-width 160 --deals 2</code> with no device flag chose <code>device: mlx</code> and <code>precision: bf16</code>. It played 8 games in 6.5 s end to end at 7,015 games/h and 0.93 GB peak RSS, and every replay passed with zero mismatches.</li>
-<li><b>Metal agrees with Torch.</b> I ran the same two deals with float32 on <code>--device mlx</code>, <code>mps</code> and <code>cpu</code>, then compared each game's actions and end by (deal seed, leg):
-<pre>mlx-f32 vs mps-f32: 8 games in A, 8 in B, identical actions+end: 8
-cpu-f32 vs mps-f32: 8 games in A, 8 in B, identical actions+end: 8
-mlx-f32 vs cpu-f32: 8 games in A, 8 in B, identical actions+end: 8
-auto-vector (bf16) vs mlx-f32: 8 games in A, 8 in B, identical actions+end: 8</pre>
-Throughput: MLX 4,045, MPS 3,403, CPU 2,591 games/h (float32, w160, 2 deals).</li>
-<li><b>Managed evaluation.</b> <code>--runner managed</code> took Etude's Metal lane, giving MLX bf16 with two workers. It played 8 games in 16.9 s, identical to the vector run.</li>
-<li><b>bf16 on CPU</b> is an argument error (<code>precision bf16 requires CUDA, MLX, or MPS</code>) and leaves no output directory.</li>
-<li><b>Scene checkpoints keep off Metal.</b> I trained one Scene update on CPU (28 s). An explicit <code>--device mlx</code> refuses with <code>Scene checkpoints require Torch and cannot use MLX</code>. Automatic selection falls back without error:
-<pre>scene auto: mps
-scene metal lane: mps
-v11 auto: mlx
-mixed (v11 + scene): mps</pre></li>
-<li><b>Local CPU evaluation.</b> <code>manabot.eval.local --checkpoint … --opponent heuristic</code> completed 1/1 deal and 4/4 games in 14.6 s. The retired <code>--backend mlx</code> is an argument error (<code>unrecognized arguments: --backend mlx</code>).</li>
-<li><b>Academy.</b> <code>managym academy --policy qa733.json opponents</code> lists the new policy as <code>ready</code>. I drove Watch's server backend directly with <code>create_watch</code>/<code>step_watch</code> in-process, the calls the UI makes. The trained policy against the heuristic finished in 45 steps (1.5 s). The hosted default against the trained policy finished in 130 steps (9.2 s). Academy chose <code>mlx</code> for the checkpoint.</li>
-<li><b>Search on Metal.</b> <code>experiments.search_sweep demo</code> on the hosted w64 ran the probe (16 worlds, 0.12 s) and refined (128 worlds, 0.50 s) stages. It read the critic through MLX <code>evaluate</code> (<code>evaluator: …mlx/0.32.4:mlx:float32</code>).</li>
-</ol>
-
-<h2>Fixed</h2>
-<p>A Scene checkpoint given to the v11-only throughput CLI with automatic device selection (the default) crashed with a traceback (<code>UnsupportedPolicy: this reader requires v11, got 'scene'</code>). With <code>--device mlx</code>, the same checkpoint already got a clean argument error. main crashes the same way. I fixed it here because this branch made the CLI's device selection read the checkpoint. It is now an argument error and leaves no output directory:</p>
-<pre>eval_throughput.py: error: --checkpoint .runs/qa733/scene/policies/00000001-raw.safetensors: this reader requires v11, got 'scene'</pre>
-<lf-diff path="experiments/eval_throughput.py"></lf-diff>
-<p>A regression test passes an unreadable file. It fails without the fix and passes with it.</p>
-<lf-diff path="tests/eval/test_eval_throughput.py"></lf-diff>
-
-<h2>QA notes corrected</h2>
-<p><code>.lf/qa/training.md</code> still described MLX training: <code>"backend":"mlx"</code> recipes, the <code>manabot.backends.parity</code> CLI, Torch↔MLX switched continuations, <code>adam_steps_aligned</code>, MLX peak VRAM, <code>manabot.eval.local --backend mlx</code> and the deleted <code>test_mlx_workflow.py</code>. These passages now describe Torch-only training and the refusals people will meet. <code>.lf/qa/evaluation.md</code> gains the Metal trace-parity, Scene-fallback and headless-Watch recipes, and the credit-probe note now uses <code>--device mps</code> in place of the removed <code>--backend mlx</code>.</p>
-
-<h2>Not reached</h2>
 <ul>
-<li><b>The Academy browser UI.</b> This checkout has no <code>academy/ui</code> build or <code>node_modules</code>, and the branch changes no UI code. I drove the same server calls in-process instead.</li>
-<li><b>CUDA.</b> I did not reach the CUDA training, <code>live_tokens</code> preparation without the removed compact buffers, or the compiled-versus-eager <code>v3-parity-rerun</code>. All three need a rented GPU or CI.</li>
-<li><b>A save actually written by the old MLX learner.</b> I simulated it by rewriting the header. The refusal fires on <code>sampling_domain</code> before any other field is read.</li>
+  <li>Training is bit-identical to the merge base for complete games (scalar and WDL), packed two-seat exact quota (PPO), and snapshot self-play with horizon-8 cuts and sibling roots (WDL damped and scalar PPO). Every saved policy tensor and every logged numeric metric matches.</li>
+  <li>Rectangular one-seat exact-quota WDL, the expected case (plan decision 3), drifts only at float32 rounding. Weights move by at most 1.19e-7, metrics by at most 2e-7 absolute, and every discrete metric (games, rows, terminals, cuts) is identical.</li>
+  <li>The credit-assignment probe's <code>filter-replay</code> and <code>branch-probe</code> summaries are identical to the base on the real <code>tla_fdn_champion/w384l8@65501</code> u400 parent.</li>
+  <li>Well-formed calls to the documented <code>rl.transition_gae(rewards, values, ends, next_value, gamma, lam)</code> and <code>rl.categorical_lambda_returns</code> return the same values as before. An open column's final WDL row now equals its bootstrap exactly; before, it was off by about 3e-8.</li>
+</ul>
+
+<h2>Scenario 1: six training layouts, branch vs merge base</h2>
+<p>One <code>.runs/</code> recipe over <code>baseline.settings</code> (4 streams, 16 transitions, 1 worker, 3 updates; snapshot arms 5). It has switches for layout, value kind and learning rule. All six arms ran through <code>etude train</code> per revision, about 5.5 minutes each. The comparison covers every <code>out/policies/*.safetensors</code> tensor and every numeric metric except time, RSS and host load:</p>
+<pre>complete-scalar: 12 policies, 12 identical, max |Δw|=0;   differing metrics: host_load only
+complete-wdl:    12 policies, 12 identical, max |Δw|=0;   differing metrics: host_load only
+quota-one-wdl:   12 policies,  3 identical, max |Δw|=1.19e-07; differing=159 (all float rounding)
+quota-both-ppo:   8 policies,  8 identical, max |Δw|=0;   differing metrics: host_load only
+snapshot-wdl:    12 policies, 12 identical, max |Δw|=0;   differing metrics: host_load only
+snapshot-ppo:     8 policies,  8 identical, max |Δw|=0;   differing metrics: host_load only</pre>
+<p>Largest relative drift in the rectangular WDL arm:</p>
+<pre>1.97e-03 abs=4.75e-08 selection_groups/5/censored/advantage_quantiles/2
+2.53e-04 abs=1.84e-07 selection_groups/10/censored/advantage_quantiles/0
+integer-valued metrics differing: ['coordinates/rss_bytes']</pre>
+
+<h2>Scenario 2: a loop author calling the <code>rl</code> estimators</h2>
+<p>A driver called both estimators the way <code>docs/training-loop.md</code> and <code>minimal.py</code> do, then with the usual mistakes. On the base and on the branch as I found it:</p>
+<lf-component name="before-after">
+<div slot="before"><pre>merge base
+gae 1-D ends -> ValueError transition_gae requires rewards, values and ends [T,E]
+                and next_value [E]; got (6,), (6,), (6,) and (1,)
+gae T=0      -> ValueError ... got (0, 3), (0, 3), (0, 3) and (3,)
+gae wrong next_value -> ValueError ... got (6, 3), (6, 3), (6, 3) and (4,)</pre></div>
+<div slot="after"><pre>branch before QA
+gae 1-D ends -> ValueError terminals must be nonempty boolean [T,E] rows
+gae T=0      -> ValueError terminals must be nonempty boolean [T,E] rows
+gae wrong next_value -> ValueError transition_gae requires ends [T,E]
+                        and one next value per column</pre></div>
+</lf-component>
+<p>The branch named an internal record the caller never passed and dropped the shapes. <strong>Fixed:</strong> both wrappers now check <code>ends</code> first through <code>column_boundaries</code> and report shapes:</p>
+<pre>gae 1-D ends -> ValueError ends must be nonempty [T,E] rows; got (6,)
+gae T=0      -> ValueError ends must be nonempty [T,E] rows; got (0, 3)
+gae wrong next_value -> ValueError transition_gae requires one next value per column of ends [T,E]; got (6, 3) and (4,)
+wdl wrong bootstrap  -> ValueError categorical_lambda_returns requires ends [T,E] and bootstrap [E,3]; got (6, 3) and (2, 3)
+open final rows equal bootstrap: True max diff 0.0</pre>
+<lf-diff path="manabot/backends/torch/rl.py"></lf-diff>
+<p>A new parametrized test in <code>tests/training/test_returns.py</code> fails on the old message.</p>
+<p>The removed <code>bootstrap_indexes=</code> and <code>counter=</code> keywords now raise <code>TypeError</code>. <code>manabot.backends.torch.rl</code> is not a published module, and <code>scripts/public_api.py check</code> passes, so this is as planned.</p>
+
+<h2>Scenario 3: the guide's <code>minimal.py</code></h2>
+<p><code>uv run etude train manabot/training/loops/minimal.py</code> trains and writes <code>state/current.json</code> and <code>checkpoints/updates-00000003/policy.pt</code> as the guide says. Its weights differ from the base by up to 6e-8. Three runs of the branch also differ from each other by the same amount, so the loop is not bit-reproducible. That predates this change, and it is why Scenario 1 uses <code>self_play</code>.</p>
+
+<h2>Scenario 4: credit-assignment probe on the real parent</h2>
+<pre>filter-replay --streams 4 --transitions 16   base 6.4 s / 2.9 GB   branch 8.5 s / 2.9 GB   summary identical
+branch-probe  --roots 6 --rollouts 3         base 62 s  / 2.3 GB   branch 45 s  / 2.3 GB   summary identical</pre>
+<p>Timings ran on a host with load average around 100, so they don't measure speed.</p>
+
+<h2>What I couldn't reach</h2>
+<ul>
+  <li>CUDA and MPS were not exercised. This change touches only host-side NumPy estimators and learner bookkeeping, and the plan excludes GPU runs.</li>
+  <li>Multi-worker collection was not exercised, because the change doesn't touch collection.</li>
 </ul>
 
 <h2>Still wrong</h2>
-<p>Nothing found that this change caused.</p>
+<ul>
+  <li>None found in scope. The open ship-review decisions (sibling credit's span reads, exact <code>p</code> at cuts) are unchanged; this run confirms decision 3's drift stays at float rounding through real training.</li>
+</ul>

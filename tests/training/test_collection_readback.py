@@ -18,6 +18,7 @@ from manabot.infra.profiler import Profiler
 from manabot.policy.prepare import Prepared
 from manabot.policy.spans import ObservationSelection
 import managym
+from tests.fixtures.layouts import layout
 from tests.model.test_decision_memory import memory_root, policy
 from tests.training.memory_chunks import capacities, chunk_input
 from tests.training.test_memory_collection_fold import retained
@@ -163,10 +164,12 @@ def test_cuda_collection_defers_sync_until_readback(
         value_aggregation="masked_mean",
         value_kind="categorical_wdl",
     )
-    agent = ActorCritic(space, config, bucketed_shapes=True, live_tokens=True).to(
-        "cuda"
+    agent = ActorCritic(space, config).to("cuda")
+    session = CollectionSession(
+        device="cuda",
+        seed=17,
+        layout=layout(bucketed=True, live_tokens=True, device="cuda"),
     )
-    session = CollectionSession(device="cuda", seed=17)
     readback = collection.readback
     previous = torch.cuda.get_sync_debug_mode()
     copies = 0

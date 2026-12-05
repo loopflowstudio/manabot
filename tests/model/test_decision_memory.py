@@ -21,6 +21,7 @@ from manabot.env.memory_store import gather_memory
 from manabot.env.observation import ObservationSpace, encode_policy_batch
 from manabot.infra.config import ModelConfig, ObservationConfig, RewardConfig
 from manabot.policy.admission import admit
+from manabot.policy.inference import InferenceLayout
 from manabot.policy.prepare import RecordNamespace, record_key
 from manabot.policy.spans import ObservationSelection
 from manabot.training.learning import DampedPolicyLearning
@@ -37,6 +38,7 @@ from managym.decision_memory import (
     DecisionReference,
     PublicChoice,
 )
+from tests.fixtures.layouts import layout
 from tests.fixtures.memory_rows import MemoryRows, memory_rows, retained
 
 
@@ -126,8 +128,6 @@ def policy(
     encoder: Literal["transformer", "gru"],
     summaries: int,
     *,
-    live: bool = False,
-    bucketed: bool = False,
     aggregation: str = "masked_mean",
 ) -> ActorCritic:
     torch.set_num_threads(1)
@@ -146,8 +146,6 @@ def policy(
                 "value_aggregation": aggregation,
             }
         ),
-        live_tokens=live,
-        bucketed_shapes=bucketed,
     )
     # FiLM starts at zero to preserve the incumbent's initial function. Exercise
     # its learned path so objectless action sensitivity cannot pass via focus.
@@ -161,9 +159,13 @@ def policy(
 
 
 def forward(
-    model: ActorCritic, obs: MemoryInput, *, objectless: bool = False
+    model: ActorCritic,
+    obs: MemoryInput,
+    *,
+    objectless: bool = False,
+    layout: InferenceLayout | None = None,
 ) -> tuple[torch.Tensor, torch.Tensor]:
-    prepared = model.prepare(obs)
+    prepared = model.prepare(obs, layout=layout)
     if objectless:
         prepared = replace(prepared, focus_mask=np.zeros_like(prepared.focus_mask))
     return model.forward_distribution(on_device(prepared, "cpu"))
@@ -218,16 +220,11 @@ def test_decision_memory_live_compact_buckets_and_empty_rows_agree(
     reference = policy(space, encoder, summaries, aggregation=aggregation).eval()
     expected = forward(reference, mixed)
     for live, bucketed in ((False, True), (True, False), (True, True)):
-        candidate = policy(
-            space,
-            encoder,
-            summaries,
-            live=live,
-            bucketed=bucketed,
-            aggregation=aggregation,
-        ).eval()
+        candidate = policy(space, encoder, summaries, aggregation=aggregation).eval()
         candidate.load_state_dict(reference.state_dict())
-        actual = forward(candidate, mixed)
+        actual = forward(
+            candidate, mixed, layout=layout(bucketed=bucketed, live_tokens=live)
+        )
         for a, b in zip(actual, expected, strict=True):
             torch.testing.assert_close(a, b, atol=1e-5, rtol=1e-5)
     prepared = on_device(reference.prepare(mixed), "cpu")
@@ -257,12 +254,13 @@ def test_decision_memory_checkpoint_round_trip(
     expected = forward(model, obs)
     path = tmp_path / "memory.safetensors"
     save_checkpoint(model, space, path, player_configs=Match().to_rust())
-    restored, restored_space = load_checkpoint(
-        str(path), live_tokens=True, bucketed_shapes=True
-    )
+    restored, restored_space = load_checkpoint(str(path))
     assert restored_space == space
     assert restored.config.decision_memory == encoder
-    for a, b in zip(forward(restored.eval(), obs), expected, strict=True):
+    served = layout(bucketed=True, live_tokens=True)
+    for a, b in zip(
+        forward(restored.eval(), obs, layout=served), expected, strict=True
+    ):
         torch.testing.assert_close(a, b, atol=1e-5, rtol=1e-5)
 
 
@@ -498,7 +496,9 @@ def test_decision_memory_distinguishes_previously_colliding_bindings(
         return model.decision_memory(
             prepared.memory,
             model.semantic_cards.token_embedding,
-            model.name_candidates.public_definitions(state.programs),
+            model.name_candidates.public_definitions(
+                state.programs, bucketed=prepared.bucket_needs is not None
+            ),
             model.name_candidates.embedding,
         )
 
@@ -634,7 +634,9 @@ def test_bound_references_and_groups_distinguish_equal_additive_totals(
         return model.decision_memory(
             prepared.memory,
             model.semantic_cards.token_embedding,
-            model.name_candidates.public_definitions(state.programs),
+            model.name_candidates.public_definitions(
+                state.programs, bucketed=prepared.bucket_needs is not None
+            ),
             model.name_candidates.embedding,
         )
 

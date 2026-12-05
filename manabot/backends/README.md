@@ -15,10 +15,9 @@ logits, values = policy.evaluate(batch)            # NumPy out: logits [B,A], va
 over it). `prepare` validates it and runs every integer lookup on the host,
 returning a [`Prepared`](../policy/README.md) batch; `evaluate` runs the forward
 and returns masked logits (`-1e8` off legal actions) and each row's value `[B]`.
-`inference=True` lays the batch out as simulation and managed inference do (on
-CPU it drops unused object and fact columns; on Torch MPS it pads used object
-columns to a power of two for attention); the default is the learning layout,
-whose outputs differ from it by float summation order.
+`inference=True` uses the full catalog schedule so fixed weights can cache the
+encoded programs. Pass a layout when preparing rows to override the device's
+one-row default.
 
 PyTorch (`manabot/backends/torch/`) runs training, belief models, and local
 scalar evaluation. Apple Silicon MLX (`manabot/backends/mlx/`) scores supported
@@ -268,34 +267,18 @@ policy with another model or observation configuration. A batch belongs to a
 configuration, not to one instance: a restored, target, or averaged copy of the
 model reads it.
 
-`prepare` trims a batch's variable axes to bucket sizes when the policy was
-built with `bucketed_shapes=True`, and packs live tokens with
-`live_tokens=True`. Both are execution options passed to `ActorCritic(...)` or
-`load_checkpoint(...)`, not checkpoint fields. Every lookup a batch needs is
-measured on the host, so the device forward reads nothing back.
+`InferenceLayout.fastest(device, attention_on, rows=...)` selects shape
+bucketing, object attention and fact routes. The caller passes a layout to
+`prepare`, or uses the one-row default. The fixed-weight evaluator binds its
+layout when opening a checkpoint. Self-play records its collection layout on
+the rollout and reuses it in learning and bootstrapping. See the
+[layout table](../../docs/observation-and-model.md#bucketed-padding).
 
-`prepare(obs, inference=True)` prepares inference rows with the complete
-catalog program schedule and selects the device's inference layout
-([inference column compaction](../../docs/observation-and-model.md#inference-column-compaction)):
-
-- **CPU:** drops unused object columns (`attention="used_columns"`) and, unless
-  `bucketed_shapes=True`, unused fact columns (`facts="used_columns"`).
-- **MPS:** pads used object columns with empty columns to a power of two
-  (`attention="bucketed_columns"`), bounding distinct Metal attention shapes.
-- **CUDA:** keeps padded object and fact columns.
-
-When `attention_on` is false, object column compaction is skipped; when
-`live_tokens=True` and `attention_on` is true, packed live-token attention takes
-precedence over column compaction. Simulation, search, and rollout bootstrapping
-prepare with `inference=True`. Column compaction changes floating-point
-summation order, so learner rows use the default `inference=False`: they retain
-padded object columns (unless `live_tokens=True`) and select only referenced
-catalog programs. Bucketed CUDA learners use the full schedule to keep the
-catalog encoder's shape fixed across batches. The argument chooses preparation
-purpose independently of autograd mode; `no_grad` does not change a default
-learner batch into an inference batch. Torch rollout `rows` and `minibatches`
-always prepare learner rows; `next_observation` always prepares inference rows
-for bootstrapping.
+`prepare(obs, inference=True)` uses the full catalog schedule so fixed weights
+can cache the encoded programs. Learners on CPU and MPS prepare only the
+programs their rows reference. Bucketed CUDA learners use the full catalog to
+keep its encoder shape fixed. Every integer lookup runs on the host before
+transfer.
 
 Torch MPS uses `facts="bucketed_live_rows"` for inference and learning. It
 packs live facts into one `[1,R]` route and adds unlinked rows so `R` is a power
@@ -392,8 +375,8 @@ admits. It writes the container whatever the path's suffix; name policy files
 revision, telling them apart by their first bytes, never by name. Both give the
 same policy: world binding, architecture receipt, `value_semantic`, and belief
 binding are validated the same way and fail with the same errors, and a refusal
-names the revision that wrote the file. Both honor the `bucketed_shapes` and
-`live_tokens` options. A file that is neither (a truncated download, an older
+names the revision that wrote the file. A file that is neither (a truncated
+download, an older
 non-ZIP PyTorch serialization) raises `NotAContainer`.
 
 Code that needs a checkpoint's configuration but not its weights reads the

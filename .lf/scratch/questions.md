@@ -1,3 +1,167 @@
+# MTG-731 decisions and assumptions
+
+Headless choices, marked for ship-review in `.lf/scratch/plan.md`:
+
+1. **Boundaries on `BatchTargets`, not `AdmittedRows`.** Reads the direction's "resolve once at learner admission" as "once, before learning, in original row order". Alternative: `AdmittedRows.boundaries` (recomputed per admission, hidden field on a published class).
+2. **Sibling credit keeps the split** (spans for snapshot ID/seat, boundaries for endpoint/cut) because the Task direction names sibling credit as a consumer. The concept review recommends leaving it wholly on spans; ship-review should decide whether to drop that clause of the direction.
+3. **Exact `p` at every categorical cut.** The packed fixture stayed bit-identical. The rectangular fixture changed by up to one ULP at cuts and two ULPs earlier in the same trajectory. Review that propagation with the choice of exact cut targets.
+4. **No live-column compaction of `next_obs`**; skip the bootstrap forward only when no cuts exist.
+5. **Torch is the sole training backend** (MTG-733, `8dff6fcdab`); MLX untouched.
+
+The compress pass keeps decision 2. Grouping validates snapshot and seat on
+the spans and passes root row indexes to scoring. Categorical sibling credit
+reads the estimator's endpoint distributions, including for one-row siblings.
+
+Pass 3 uses bounded CPU fixtures and holds the native engine constant for the
+paired Python revisions. The layout test aligns decisions explicitly and allows
+`1e-7` absolute difference for bootstrap forwards with different batch widths.
+
+## Publication sync
+
+Keep MTG-731's plan, QA and reading order on their active Graph paths. The
+incoming MTG-746 versions remain available in main at `0bd39f924b`.
+Carry main's decision history forward below.
+
+The model admission test keeps its complete-game fixture and compares total
+admitted rows with the critic row count. The retained reset observation is
+unused, and the three-epoch PPO check still expects the same admissions.
+
+## Headless ship-review
+
+Kept the built defaults (post-compress sibling credit reading `boundaries`,
+exact `p` at categorical cuts) so delivery proceeds without reopening the
+design; both choices remain open on `.lf/scratch/ship-review.page.html` as
+questions 1 and 2. Filed follow-up Task `cee9b5` in Wave `self-play` (pending
+Linear sync via `lf task sync cee9b5`) to publish one layout-agnostic
+batch-boundary reader and deprecate `RolloutBatch.bootstrap_indexes()` and
+`RolloutBatch.segment_ends()` for `0.4.0`.
+
+# MTG-736 open questions
+
+- **Runtime vocabulary derived from witnesses (concept review 1a, reversible, for ship-review).** Taken: `register_runtime_tokens` serializes per-type `Pattern => value` witnesses; typed lists stay only for names with no live type. Alternative 1b: typed lists plus macro test witnesses.
+- **Clear payment object ids at the write (2a).** Taken. Alternative: witness with empty fields and a comment.
+- **Unknown tokens stay fatal in release (3a).** Taken; no Task filed.
+- **Concept review 2 (reversible, for ship-review).** Taken: deny unused
+  bindings/unreachable arms in `witnesses!` (alt: type-qualified patterns);
+  `GameEvent` as four plain values (alt: keep one omit shape for all subset
+  types); live `Effect` names split out of `register_retained_tokens` (alt:
+  leave as built). The split includes the `index` field that
+  `Effect::SelectTargetRequirement` still serializes.
+
+- **Register all 7 missing resolving `CostComponent` variants + `Field("exiled")` now (reversible, for review).** Taken: register `Forage`, `ExileFromGraveyard`, `Reveal`, `Tap`, `TapPower`, `AddCounters`, `Source` and `Field("exiled")` alongside `EntryChoice::Number` and `EXECUTION_TEXT` `"cycling"`, so every variant emitted by `CostComponent::resolving` is admitted. Alternative: register only variants currently used on printed `MayPay`/`Ward`/`EntryUnless::Pay` cards.
+- **Expose `ManaSpent` and `PlayGrantExtension` as `pub(crate)` for struct-literal exhaustiveness (reversible, for review).** Taken: `pub(crate)` struct + fields so `record_vocabulary::tests` constructs complete literals without `..Default::default()`. Alternative: `#[cfg(test)]` constructor helpers in their defining modules.
+- **Keep historical unused `runtime_tokens()` and `EXECUTION_TEXT` entries intact (reversible).** Removing them would require classifying retirements in `token_renames.rs` and checking checkpoint compatibility, which is out of scope for MTG-736.
+
+- The Necrodominance fixture uses the synced engine's draw replacement choice
+  between Bard and Eruth to observe the retained number after paying life.
+- Resolution payment advances its first component. The projection copies that payment only when it needs to move selected objects into viewer joins.
+- The Python workflow needs the locked dev environment and a dev extension. Debug assertions are useful for the policy admission regression, so use the dev build described by the verifier.
+- The Python incident fixture uses automatic mana payment and three distinct
+  creatures to reach sacrifice through ordinary offers with native
+  forced-decision skipping enabled.
+
+- Compression uses the same variant identifier for the exhaustive match and the
+  serialized constructor. The earlier pattern/value spelling and runtime
+  assertion can go because mismatched variants cannot be expressed.
+
+## MTG-736 sync
+
+Keep the MTG-736 plan, concept review and tour in the shared scratch paths
+for the active Graph. The MTG-741 versions remain in main at `cb74d9db5801`.
+
+Keep the MTG-736 QA pages in the shared paths for this Graph as well. The
+MTG-706 plan, review and tour and the MTG-726 QA pages remain in main at
+`aed6729703`. Keep both sets of engine QA instructions and use main's
+checkpoint retirement entries for the replaced permission tokens.
+
+The second publication sync keeps the MTG-736 review pages at their working
+paths. The MTG-733 pages remain at `8dff6fcdab`; its decisions are carried below.
+
+The delivery sync onto `879aee0a37` keeps the MTG-736 plan, review and
+QA pages, and tour at their working paths. The MTG-683 versions remain in
+that commit, and its decisions are carried below. The conformance receipts
+come from that commit.
+
+The Scene copy regression checks the actor and critic inputs directly and
+keeps the per-head gradient checks and the blank-program control. Comparing
+scalar outputs from randomly initialized heads made the test depend on the
+size of an incidental projection.
+
+## MTG-736 ship-review (headless)
+
+- Advanced PR #763 to delivery as built (`72df4be79c`, base `8dff6fcdab`; 10
+  non-scratch files changed). Every promised behavior holds across concept
+  review 3 (`3afb729638`), compression (`61bf2c1d3c`), QA (`e5d358f769`), and
+  the final sync (`72df4be79c`).
+- Filed zero follow-up Tasks: all five deferred findings (five runtime-only
+  `Effect` strings, marker trait for `Projection::field`, fatal unknown tokens,
+  historical `register_retained_tokens` keys, skipped-value witnesses / hex-only
+  panics) stay dropped.
+- Open questions Q1–Q4 remain on `.lf/scratch/ship-review.page.html`:
+  (1) witness-derived registration vs. typed string lists,
+  (2) viewer-safe payment joins for `TapPower.selected` and
+  `RemoveCounters.choosing_from`,
+  (3) leaving the five runtime-only `Effect` names as typed strings, and
+  (4) keeping all seven resolving `CostComponent` variants registered upfront.
+- CI `Engine Budget` (run `47465095750`, job `145499854658`) was still running
+  during headless ship-review; static hot-path review confirms zero stepping,
+  search, or digest impact (`TokenNames` defaults to zero-sized `()`,
+  `register_runtime_tokens` runs once in `LazyLock`, and `Decision::Payment`
+  uses `Cow::Borrowed` on observation projection only). Delivery/land remains
+  gated on CI completion.
+
+# MTG-683 open questions and assumptions
+
+All three concept-review questions were answered headless with the review's recommendation; each is reversible and marked for `ship-review` in the plan.
+
+- **Q1 → 1a: emit `"finish ability"` plus a `Target::StackAbility` reference from `effect_execution` and Scene.**
+  Adds one hashed name (`effect_execution.rs`, `cards/token_renames.rs`). Passed over: no token (1b), where the frame doesn't say which stack row is resolving. If Pass 1 shows the pinned v11 pilot moves, bring the diff to a person (1c) instead of re-recording.
+
+- **Q2 → 2a: keep `MATCH_STATE_HASH_VERSION = 41` and reword its comment.**
+  The encoding is byte-identical for every state that never held `resolving_state_trigger`. Passed over: bumping to 42 and re-recording every receipt and fixture.
+
+- **Q3 → 3a: clone the resolving ability first, then measure.**
+  Add an abilities-only borrow only if the paired measurement is outside the 10% budget. Removing the spell clone is separate `engine-performance` work. Passed over: borrowing for all three variants.
+
+- **Engine Budget baseline and frozen conformance receipts.** Keep the clone candidate for directed rules coverage. The paired abilities-only borrow ran the same workloads and increased worst-reply time. Bring the worst-reply overage and moved digests to `ship-review`. The pinned v11 pilot passed. See the Pass 1 measurements in the plan.
+- **Scene links the choice holder to the ability's stack row.** Read the caller chain for that join so an entry replacement or spell announcement can own the prompt during ability resolution. The stack row retains its separate source link.
+- **State-trigger fixtures.** Emperor Crocodile triggers when its controller has no other creatures. The Crocodile and Olivia fixtures substitute scry for the resolving instructions to keep each trigger's identity and condition intact through a choice. The still-true condition should produce a fresh occurrence before priority.
+- **Freeze the Academy receipts while realigning spell capture.** The paired run found a later payment-offer change after ward counters Allies at Last. Keep the narrower semantic-kernel receipt and stage the Academy receipts for diagnosis. Pass 3 records the code paths and witnesses.
+
+- **Concept review 2 Q1 → 1a: drop the mana receipt from the retained `SpellLki.copiable` spell.** Reversible; for `ship-review`. Passed over 1b (capture only for copy-capable triggers) and 1c (re-record Academy receipts).
+- **Concept review 2 Q2 → 2a: judge the worst-reply overage after the fix from one fresh paired run, with moved games attributed.**
+- **Pass 4 receipt comparison.** Review the four suspension checkpoints and the lifetime of the ward copy record. The 174 Academy Commands and their events are identical to the frozen run. The terminal hash still differs because canonical state keeps the ward capture past stack release. Keep the recorded receipts for the review.
+- **Pass 4 Engine Budget.** The diagnostic reproduced every reference digest by restoring pre-existing mana retention and removing ward only while it resolved. Decide which departed spell choices future instructions can read before adopting a baseline.
+
+- **Concept review 3 Q1 → 1a: release a departed spell's copy data when the last waiting or stacked trigger naming it leaves, in `remove_stack_ability`/`exile_stack`.** Reversible; for `ship-review`. Passed over 1b (move it onto the trigger now — belongs in MTG-625) and 1c (keep it all game and re-record every receipt).
+- **Concept review 3 Q2 → 2a: re-record the frozen Academy authority and parity receipts in this PR once only the four suspended choices and two inventory rows differ, listing them.** Re-recording frozen evidence is for a person at `ship-review`; alternative 2b holds the PR.
+- **Concept review 3 Q3 → 3a: adopt a new Engine Budget baseline from one paired run if every moved game is attributed to the base's dead-receipt land splitting.** For `ship-review`; alternative 3b brings the run to a person first.
+- **MTG-625 brief:** added the deferred move of retained copy data onto the trigger, with no separate Task.
+- **Pass 5 turn ending:** clear retained spell copy data in one sweep after discarding all waiting and stacked triggers. The ward-plus-Teach fixture forks at that point to exercise Sundial of the Infinite.
+- **Pass 5 Academy receipt decision:** stage the candidate receipts and hold the frozen pins. Live seat 0 retains the resolving abilities in four decision-memory records, which changes both viewer digests through the terminal checkpoint. The rules witness and Command tape are unchanged outside the planned suspension checkpoints.
+- **Pass 5 Engine Budget decision:** keep the current baseline for review. The same-host timings pass, and dropping dead payment origins accounts for step seed 30 and search seed 1. Search seeds 2 and 3 also depend on references to targets in the expired copy records.
+
+## MTG-683 sync
+
+Keep the MTG-683 assumptions first alongside the incoming notes from main.
+
+- Keep this Task's plan, review page and tour on the active scratch paths.
+  Main's MTG-726 versions remain at `bb1a42a139`.
+- Use main's v42 hash with the resolving ability in canonical stack state.
+  Regenerate the active semantic receipt from the merged catalog. Keep
+  main's frozen receipts and leave Academy receipt adoption to the Pass 5
+  copy-lifetime comparison.
+
+- Sync to `5f44ebdc48` keeps the MTG-683 plan, concept review and tour on
+  the active scratch paths. Main retains the HOB 2 versions. Record the
+  combined semantic receipt under `hob-2-play-permissions-ability-resolution`
+  and keep Academy receipt adoption in Pass 6.
+
+- Sync to `8dff6fcdab` keeps the MTG-683 plan, review pages and tour on the
+  active scratch paths. Merge the MTG-733 decisions into this log. The
+  incoming changes leave the catalog and conformance inputs intact, so the
+  active semantic receipt carries forward.
+
 # MTG-733 questions and decisions made for review
 
 - **Remove `manabot/eval/local.py --backend mlx` and keep MLX strictly behind `eval/agent_loader.py` (made for review, reversible).**
@@ -554,6 +718,15 @@ paths. The FRA versions are in main commit `cb74d9db58`, along with the
 Limited booster index. Booster membership is printing metadata outside the
 card definition digests.
 
+## MTG-683 concept review 4
+
+- **Q1 → 1a (headless, for `ship-review`):** re-record the frozen Academy authority and parity receipts in this PR against the three-part list (4 suspended choices, 2 inventory rows, 4 decision-memory records 23/27/32/39 naming the resolving ability). Passed over 1b (filter the resolving object out of decision memory) and 1c (hold the PR).
+- **Q2 → 2a (headless, for `ship-review`):** adopt this PR's own Engine Budget CI run as the reference with the reason "expired spell copy records no longer distinguish their payments and targets". Passed over 2b (bring the CI comparison to a person first).
+- **Pass 6 receipt recording.** Reuse the active Academy receipt paths and
+  regenerate from the synced catalog. The older staged receipts supply the
+  expected changes, and the frozen receipts at `5f44ebdc48` supply the control
+  with the same catalog identities.
+
 ## MTG-706 sync with play permissions
 
 Keep the HOB 2 plan, concept review and tour at their shared paths. The
@@ -590,6 +763,88 @@ repeated before abandoned local records were recovered (Etude Task a3689f).
 
 Keep the MTG-698 review files in `scratch/`. Append the Scene result after
 main's new ledger rows, preserving the existing row order.
+
+## MTG-683 compress
+
+Share the saved-caller walk between v11, Scene and hidden-card sampling.
+Keep trigger-owned spell copy data in MTG-625 as planned. This pass moves
+the departing spell’s choices into its existing last-known record.
+
+## QA (2026-12-04)
+
+- Academy History writes "<source>'s trigger resolved" when an ability starts
+  resolving (`presentation_resolving`), so a paused ability now reads as
+  resolved while it is still listed on the stack as "resolves next". Spells
+  already did this. Left unchanged because it alters History presentation;
+  ship-review decides whether to file it (wording "resolving", or emit the line
+  at the final step).
+
+## MTG-683 publication
+
+Use the paired [Engine Budget run](https://github.com/loopflowstudio/manabot/actions/runs/47462060668)
+for ship review. Head `a4cecfce85` met the 10% timing budget and reproduced
+the four moved digests and one additional step from Pass 5. Subsequent
+changes update the Fabled Passage and text retarget tests for the visible
+resolving ability. Baseline adoption remains a ship-review decision.
+
+## MTG-683 ship-review (headless)
+
+- Advanced PR #761 to delivery. Adopted the Engine Budget baseline from paired
+  CI run `47462060668` (`a4cecfce85`, recorded in `46e8146261`) with reason
+  "expired spell copy records no longer distinguish their payments and targets":
+  timings were -6.14% steps/s, +6.51% search total, and +2.48% worst reply
+  against Dec 3's `7b6a7834c`, of which `main` (`31a2adc5c3`, run
+  `47459917320`) already accounted for -5.00% steps/s and +4.38% search total;
+  all five digest/count deltas are 100% attributed to releasing expired copy
+  records.
+- Kept settled headless defaults: v11 `"finish ability"` + Scene `Ability`
+  link, three-part Academy authority/parity receipt re-recording (including
+  decision memory), unchanged `MATCH_STATE_HASH_VERSION = 42`, and cloning
+  resolving abilities in `resolve_top_of_stack`.
+- Filed two follow-up Tasks locally (pending Linear sync): `c37618`
+  (`academy` wave: show resolving spells/abilities as in-progress in History
+  and stack rail; sync via `lf task sync c37618`) and `85e835` (`engine` wave,
+  run with `--graph engine-performance`: measure borrowing `StackObject` across
+  all three variants in `resolve_top_of_stack`; sync via `lf task sync 85e835`).
+  Left moving `Arc<CopiableSpell>` onto triggers with `MTG-625`.
+- Questions 1–4 remain open for confirmation or reversal on
+  `.lf/scratch/ship-review.page.html`.
+
+## MTG-693 sync
+
+Keep the shared evaluator, CUDA layout defaults and collection layout records
+as Torch-only training lands. Use the Metal forward through the same evaluator
+and retain the Torch capture checks at the recorded layout. The earlier MLX
+training parity measurements remain pinned to their producing revisions.
+
+## MTG-746
+
+- The constructed Zombie has a registered token ID, so the copy writer can use its catalog row. The Scene regression uses the same kind of copy in a duration effect and exercises the inline serializer.
+- Headless realign dropped the plan's catalog-invariant test (Token/Emblem/MeldResult/BackFace rows ⊂ printed DefinitionRefs), following concept-review finding 2. It was not in the brief and would not have caught this defect. Ship-review can restore it as a guard for future card batches.
+- Open rules question, out of scope: should a token copy of Mirrorhall Mimic-as-Stitched-Assistant keep the Mimic's physical faces as backing? Listed under the plan's deferred findings.
+- The Python fixture has one creature to copy and one to exploit. Select the unique action of each kind and verify the Mimic reaches the graveyard with its copy in the Scry continuation.
+
+The sync to `879aee0a37` keeps the MTG-746 plan, review pages and tour on
+the active scratch paths. The MTG-683 versions remain in that main
+revision. Keep both additions to the engine QA guide and append the
+MTG-746 decisions to the incoming notes.
+
+- Headless ship-review (pass 1): PR #764 advances to delivery with all 27 CI
+  and release-package checks green on `12e1790ebf` (paired Engine Budget run
+  `47467305810`: +1.10% step throughput, −0.30% search total, −0.14% worst
+  reply, 0 digest changes; no baseline update needed). Kept settled defaults
+  (producer fix in `object_row`, catalog-invariant test dropped). Filed two
+  follow-up Tasks locally in the `engine` wave: `abfe44` (serialize runtime
+  `back_face` from `faces.back.0` instead of by name; sync via
+  `lf task sync abfe44`) and `6a28f7` (CR 707.8a vs 707.2 rules check for token
+  copies of overriding double-faced copies; sync via `lf task sync 6a28f7`).
+- Questions 1–3 remain open for confirmation or reversal on
+  `.lf/scratch/ship-review.page.html`.
+
+The sync to `23f3098b02` keeps the MTG-746 plan, review pages and
+tour on the active scratch paths. That main revision retains the
+MTG-736 versions. The combined notes retain both Tasks' decisions
+and the MTG-693 sync decision.
 
 ## MTG-697 publish sync
 

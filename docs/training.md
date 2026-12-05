@@ -231,6 +231,12 @@ The first committed attempt fixes the model, observation settings, learning
 objective, decks, warm-start and teacher policies, policy input contract, and
 rollout behavior even before the first save. `inputs.collection` binds the
 learning seats, batch closure, games per stream and matchup curriculum.
+Live training weights use `CollectionScope` for collection. It shares the
+backend's `forward_inference` and the `InferenceLayout.fastest` table with the
+`PolicyEvaluator` that serves fixed weights. For v11, `collection_inference`
+records the attempt's layout (the table's entry for the stream count and
+device, which learners also prepare the rollout's rows under), precision,
+backend and device alongside the recipe settings.
 `inputs.decks` binds their deck source. The policy input contract records the
 named readings and lookup-buffer digests. The attempt and portable save carry
 the same setup. The transition quota, target and compatible execution settings
@@ -633,12 +639,16 @@ Torch threads independently. `sampled_self_play()` defaults to four producers,
 a damping horizon fitted to the expected updates and `recover_capacity`. The
 matched GPU comparison for a fixed matchup is in
 [worker-scaling run019](../experiments/reports/worker-scaling.md#persistent-production-producers-run019).
-A collector opened directly with `open_collector` must be closed with `close_collector`. `bucketed_shapes`
-selects [bucketed padding](observation-and-model.md#bucketed-padding)
-and `live_tokens` selects
-[live-token attention](observation-and-model.md#live-token-attention)
-for collection and learning. Both default to off in `SelfPlay`. The recipes
-check the device before opening an Etude run; `live_tokens` requires CUDA.
+A collector opened directly with `open_collector` must be closed with `close_collector`. Collection
+and learning use [bucketed padding](observation-and-model.md#bucketed-padding)
+on every device and
+[live-token attention](observation-and-model.md#live-token-attention) on
+CUDA; the loop derives both from `SelfPlay.device`. The recipes check the
+device before opening an Etude run. The attempt records the resolved attention
+and fact layouts alongside the shape bucketing.
+Collection borrows the current behavior policy for each scope and uses the
+same backend forward as checkpoint evaluation. It joins the chunk outputs on
+the device and draws once for each original row group.
 
 The policy reads only the acting viewer's tensors; private labels are never
 model inputs. Learner and behavior weights are raw; EMA is a separately named
@@ -646,6 +656,11 @@ evaluation output with its own clock. The selection rule is
 `last-complete-raw`, never the best seed or best evaluation.
 
 ### Schedules and clocks
+
+Set `learning.ema_warmup=True` to ramp the decay of an enabled EMA.
+With `n` completed outer updates, the next blend retains
+`min(learning.ema, (1 + n) / (10 + n))` of the previous average.
+The first blend retains at most 10%. Resuming uses the saved update count. The default `False` uses the configured flat decay.
 
 The target (`updates`, or `--until updates=N` on a new, resumed or continued run) says where
 training stops and nothing else. Rates are set by the learning record, so the
@@ -1399,8 +1414,6 @@ settings = settings.model_copy(
     update={
         "device": config.device,
         "precision": recommended_training_precision(config.device, settings.model),
-        "bucketed_shapes": True,
-        "live_tokens": True,
     }
 )
 ```
