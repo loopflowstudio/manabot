@@ -246,3 +246,27 @@ fn cr_701_24d_loaming_shaman_shuffles_without_card_targets() {
             .contains(theirs, ZoneType::Graveyard, opponent));
     }
 }
+
+/// Condemn targets only an attacking creature: a creature that is not
+/// attacking leaves it uncastable until that creature attacks.
+#[test]
+fn condemn_has_no_target_without_an_attacking_creature() {
+    use crate::support::{
+        game::{five_color_unfunded_setup, move_from_library},
+        play::{cast_card, castable},
+    };
+    let mut s = five_color_unfunded_setup(&["Condemn", "Gray Ogre"]);
+    let ogre = s.force_permanent_on_battlefield(0, "Gray Ogre");
+    let condemn = move_from_library(&mut s, 1, "Condemn", ZoneType::Hand);
+    clear_summoning_sickness(&mut s, ogre);
+    s.set_player_mana_pool(1, "W");
+    s.pass_priority();
+    assert!(!castable(&mut s, condemn));
+
+    s.advance_to_step(StepKind::DeclareAttackers);
+    attack_with(&mut s, ogre);
+    s.set_player_mana_pool(1, "W");
+    s.pass_priority();
+    cast_card(&mut s, condemn);
+    assert_eq!(offered_targets(&s), [Target::Permanent(ogre)]);
+}

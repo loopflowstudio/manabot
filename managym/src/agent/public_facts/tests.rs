@@ -1,4 +1,6 @@
 use super::groups::{PublicGroupHeader, PublicGroupKind, PublicGroupSlice};
+use crate::state::permission::{PlayDuration, PlayTerms};
+
 use super::*;
 use crate::{
     agent::action::{Action, ActionSpaceKind},
@@ -344,6 +346,49 @@ fn public_facts_passes_ignore_hidden_legality_and_dispatch() {
         }
     }
     assert!(samples.iter().all(|sample| *sample == samples[0]));
+}
+
+#[test]
+fn public_facts_empty_combat_omits_blockers_and_damage() {
+    for skip_trivial in [false, true] {
+        let mut game = ready_game(skip_trivial, DecklistMode::Closed);
+        let active = game.active_player();
+        game.scenario_force_card_in_hand(active, "Lightning Bolt")
+            .unwrap();
+        game.scenario_refresh_priority().unwrap();
+        game.enable_public_facts();
+
+        for step in [
+            StepKind::Main,
+            StepKind::BeginningOfCombat,
+            StepKind::DeclareAttackers,
+            StepKind::EndOfCombat,
+        ] {
+            assert_eq!(game.visible_step(), step);
+            assert!(game
+                .action_space()
+                .unwrap()
+                .actions
+                .iter()
+                .any(|a| matches!(a, Action::CastSpell { .. })));
+            pass(&mut game);
+            if !skip_trivial {
+                pass(&mut game);
+            }
+        }
+        assert_eq!(game.visible_step(), StepKind::PostcombatMain);
+        let skipped = [StepKind::DeclareBlockers, StepKind::CombatDamage];
+        assert!(!game.state.events.iter().any(|event| matches!(event,
+            GameEvent::StepStarted { step } if skipped.contains(step))));
+        let facts = &fact_log(&game).facts;
+        assert!(facts
+            .iter()
+            .any(|fact| fact.kind == PublicFactKind::AttackersDeclared));
+        assert!(facts
+            .iter()
+            .all(|fact| fact.kind != PublicFactKind::BlockersDeclared
+                && !skipped.contains(&fact.step)));
+    }
 }
 
 #[test]
@@ -1575,10 +1620,12 @@ fn public_facts_does_not_cut_during_a_face_down_exile_move() {
         assert!(branch.is_face_down_in_exile(exiled));
         branch.change_life(player, -1);
         assert!(fact_log(&branch).boards.is_empty());
-        branch
-            .state
-            .cast_permissions
-            .grant(PlayGrant::new(exiled, player));
+        branch.state.cast_permissions.grant(PlayGrant::new(
+            exiled,
+            player,
+            PlayDuration::WhileInZone,
+            PlayTerms::default(),
+        ));
         branch.record_public_pass(player);
         let log = fact_log(&branch);
         assert_eq!(log.cursor(), 1);

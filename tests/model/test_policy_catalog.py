@@ -1,10 +1,12 @@
 """Explicit native catalog binding and shared encoder dimensions, not strength."""
 
+from collections.abc import Iterator
 from copy import deepcopy
 from pathlib import Path
 from typing import Literal
 
 from naming_reference import packed_definitions
+import numpy as np
 import pytest
 import torch
 
@@ -15,38 +17,57 @@ from manabot.env.match import Match
 from manabot.env.observation import ObservationSpace
 from manabot.infra.config import ModelConfig
 from manabot.model.interface import world_fields
+from manabot.policy.catalog import CatalogTables, bind_policy_catalog
 from manabot.semantic.learning import ContentPackBindingError
-from manabot.semantic.policy_catalog import bind_policy_catalog
 from manabot.sim.matchup import AuthoredMatchup
 import managym
 from tests.model.prepared_routes import program_input
 
 
+@pytest.fixture
+def one_torch_thread() -> Iterator[None]:
+    previous = torch.get_num_threads()
+    torch.set_num_threads(1)
+    try:
+        yield
+    finally:
+        torch.set_num_threads(previous)
+
+
+@pytest.mark.usefixtures("one_torch_thread")
 @pytest.mark.parametrize("selection", ["full", "reordered", "empty"])
 @pytest.mark.parametrize("width", [16, 64])
 def test_program_execution_preserves_values_and_parameter_gradients(
     selection: Literal["full", "reordered", "empty"],
     width: int,
 ) -> None:
-    torch.set_num_threads(1)
     torch.manual_seed(243)
-    # Use double precision for the unnormalized whole-catalog gradient oracle:
-    # chunked input-weight reductions change float32 summation order. Actual
-    # float32 policy losses/gradients are checked in test_catalog_naming.py.
-    encoder = SemanticCardEncoder("world", width).double()
-    reference = deepcopy(encoder)
-    rows = torch.arange(1, len(encoder.tokens) + 1)
-    if selection == "reordered":
-        # Include the longest program, short programs and noncatalog ordering.
-        rows = torch.argsort(encoder.lengths, descending=True)[::5] + 1
-    elif selection == "empty":
-        rows = rows[:0]
-    actual = encoder.definitions(
-        program_input(encoder, None if selection == "full" else rows)
+    # End programs before, on, and after 64-step chunk boundaries, with
+    # a bounded number of tokens regardless of the live catalog's size.
+    lengths = np.array([63, 129, 1, 65, 64, 128], dtype=np.int64)
+    vocabulary = tuple((0, value) for value in range(1, 8))
+    embedding_rows = len(vocabulary) + 1
+    tokens = np.random.default_rng(243).integers(
+        1, embedding_rows, size=(len(lengths), int(lengths.max())), dtype=np.int64
     )
-    expected = packed_definitions(reference, None if selection == "full" else rows)
+    tokens[np.arange(tokens.shape[1]) >= lengths[:, None]] = 0
+    catalog = CatalogTables(
+        buffers={"tokens": tokens, "lengths": lengths},
+        vocabulary=vocabulary,
+        embedding_rows=embedding_rows,
+    )
+    # Chunked input-weight reductions change float32 summation order.
+    encoder = SemanticCardEncoder(catalog, width).double()
+    reference = deepcopy(encoder)
+    rows = {
+        "full": None,
+        "reordered": torch.tensor([4, 2, 3]),
+        "empty": torch.empty(0, dtype=torch.long),
+    }[selection]
+    actual = encoder.definitions(program_input(encoder, rows))
+    expected = packed_definitions(reference, rows)
     torch.testing.assert_close(actual, expected, atol=1e-12, rtol=1e-10)
-    if not len(rows):
+    if selection == "empty":
         assert not actual.any()
         return
     weights = torch.randn_like(actual)

@@ -239,6 +239,14 @@ pub struct PlayerTurnHistory {
     /// this player this turn (CR 120.3).
     #[serde(default, skip_serializing_if = "crate::state::is_zero")]
     pub combat_damage_taken: u32,
+    /// Equip abilities this player activated (CR 702.6a, 602.2i), counted
+    /// as each is put on the stack.
+    #[serde(default, skip_serializing_if = "crate::state::is_zero")]
+    pub equip_abilities_activated: u32,
+    /// The greatest total power of the creatures this player declared as
+    /// attackers in one declaration this turn (CR 508.1a).
+    #[serde(default, skip_serializing_if = "crate::state::is_zero")]
+    pub max_attack_batch_power: u32,
 }
 
 impl PlayerTurnHistory {
@@ -248,6 +256,7 @@ impl PlayerTurnHistory {
             TurnCount::LifeGained => self.life_gained,
             TurnCount::LifeLost => self.life_lost,
             TurnCount::LoyaltyActivations => self.loyalty_abilities_activated,
+            TurnCount::EquipActivations => self.equip_abilities_activated,
             TurnCount::CardsDiscarded => self.cards_discarded,
             TurnCount::CardsFromLibraryToGraveyard => self.cards_from_library_to_graveyard,
             TurnCount::CreaturesDied => self.creatures_died,
@@ -532,6 +541,11 @@ pub struct TurnState {
     pub step_initialized: bool,
     pub turn_based_actions_complete: bool,
     pub cleanup_priority: bool,
+    /// The active player has drawn a card during the current step, so a
+    /// later draw in their draw step is not their first one there (Bard,
+    /// King of Dale).
+    #[serde(skip_serializing_if = "std::ops::Not::not")]
+    pub active_drew_this_step: bool,
 }
 
 impl TurnState {
@@ -654,6 +668,7 @@ impl TurnState {
             step_initialized: false,
             turn_based_actions_complete: false,
             cleanup_priority: false,
+            active_drew_this_step: false,
         }
     }
 
@@ -778,6 +793,7 @@ impl TurnState {
 
     fn reset_step(&mut self) {
         self.cleanup_priority = false;
+        self.active_drew_this_step = false;
         self.step_initialized = false;
         self.turn_based_actions_complete = false;
     }

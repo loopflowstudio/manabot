@@ -30,7 +30,7 @@ fn cancel() -> CardDefinition {
             types: CardTypes::new([CardType::Instant]),
             spell_effects: vec![Effect::Counter {
                 what: ObjectSelector::Target(TargetSpec::spell()),
-                exile: false,
+                exile_if: None,
             }],
             text_box: "Counter target spell.".into(),
             ..Default::default()
@@ -107,6 +107,7 @@ fn paradise_plume() -> CardDefinition {
                 effects: vec![Effect::AddOneColorManaValue {
                     amount: 1.into(),
                     chosen_color: true,
+                    restriction: None,
                     creature_purposes: vec![],
                 }],
                 ..Default::default()

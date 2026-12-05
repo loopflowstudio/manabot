@@ -132,6 +132,7 @@ pub(crate) const EXECUTION_TEXT: &[&str] = &[
     "ability",
     "activation source",
     "accepted instructions",
+    "amassed",
     "can proliferate",
     "cards drawn this way",
     "chosen resolution value",
@@ -196,6 +197,7 @@ pub(crate) const EXECUTION_TEXT: &[&str] = &[
     "damaged",
     "damaged player",
     "discard from hand",
+    "draw",
     "discards remaining",
     "effect execution",
     "end batch",
@@ -204,6 +206,7 @@ pub(crate) const EXECUTION_TEXT: &[&str] = &[
     "entering card",
     "entering definition",
     "enters attached to",
+    "enters blocking",
     "enters back face up",
     "enters face down",
     "enters tapped",
@@ -214,7 +217,7 @@ pub(crate) const EXECUTION_TEXT: &[&str] = &[
     "creature type choice",
     "chosen creature type",
     "entry counters",
-    "entry type",
+    "entry modifications",
     "entry choice",
     "chosen on entry",
     "event",
@@ -224,6 +227,7 @@ pub(crate) const EXECUTION_TEXT: &[&str] = &[
     "excluded",
     "execution holder",
     "exiled with",
+    "finish ability",
     "finish spell",
     "finish state-based actions",
     "grant index",
@@ -571,7 +575,7 @@ impl<'a> Projection<'a> {
         self.field("last known definition", &spell.definition_id);
         self.field(
             "last known spell",
-            &(spell.mana_value, &spell.colors, spell.spent),
+            &(spell.mana_value, &spell.colors, spell.spent.total()),
         );
         if !spell.profile.is_front() {
             self.field("last known spell profile", &spell.profile);
@@ -600,7 +604,7 @@ impl<'a> Projection<'a> {
                 name,
                 spell.mana_value,
                 spell.colors.len(),
-                spell.spent
+                spell.spent.total()
             )
         });
     }
@@ -738,8 +742,7 @@ impl<'a> Projection<'a> {
 
     fn completion(&mut self, completion: &FrameCompletion) {
         // Caller frames themselves appear once in the borrowed root-first walk.
-        // Restarting priority is the default return of a root ability and
-        // retains nothing; every other destination is a fact.
+        // A standalone root frame returning to priority retains nothing.
         match completion {
             FrameCompletion::Priority => {}
             FrameCompletion::TurnFaceUp(object) => self.object_id("turn face up", *object),
@@ -794,6 +797,10 @@ impl<'a> Projection<'a> {
                     }
                     _ => unreachable!("only operation completion events are retained"),
                 }
+            }
+            FrameCompletion::Ability(id) => {
+                self.field("return", &"finish ability");
+                self.target("ability", Target::StackAbility(*id));
             }
             FrameCompletion::Spell {
                 object: object_id,
@@ -893,9 +900,9 @@ impl<'a> Projection<'a> {
                         ..*cast
                     },
                 );
-                if let Some(crate::flow::cast_permission::PlayRoute::GraveyardType {
+                if let Some(crate::flow::cast_permission::PlayRoute::Static {
                     source,
-                    kind,
+                    kind: Some(kind),
                     ..
                 }) = cast.route
                 {
@@ -1206,12 +1213,15 @@ impl<'a> Projection<'a> {
         if entry.tapped {
             self.field("enters tapped", &true);
         }
+        if let Some(attacker) = entry.blocked_attacker {
+            self.object("enters blocking", attacker);
+        }
         if !entry.counters.is_empty() {
             let counters: Vec<_> = entry.counters.iter().collect();
             self.field("entry counters", &counters);
         }
-        if let Some(grant) = entry.type_grant {
-            self.field("entry type", &grant.card_type);
+        if let Some(entry) = &entry.entry_modifications {
+            self.field("entry modifications", &entry.modifications);
         }
         if let Some(spell) = entry.spell.as_ref().filter(|spell| spell.x != 0) {
             self.field("entry X", &spell.x);
@@ -1286,6 +1296,10 @@ impl<'a> Projection<'a> {
                 ProposedEvent::LifeChange { player, delta, .. } => {
                     self.field("life change", &(player, delta));
                     self.note(|| format!("Player {} life change {delta}", player.0));
+                }
+                ProposedEvent::Draw { player, draw_step } => {
+                    self.field("draw", &(player, draw_step));
+                    self.summary(|| format!("Pending: player {} draws a card.", player.0));
                 }
                 ProposedEvent::CounterChange {
                     provenance,
@@ -1420,8 +1434,14 @@ impl<'a> Projection<'a> {
             }
         }
         match &batch.binding {
-            EventBinding::Countered { by } => {
-                self.field("bind result", &EventBinding::Countered { by: None });
+            EventBinding::Countered { by, .. } => {
+                self.field(
+                    "bind result",
+                    &EventBinding::Countered {
+                        by: None,
+                        exiled: Vec::new(),
+                    },
+                );
                 if let Some(source) = by {
                     self.object("countered by", *source);
                 }
@@ -1446,13 +1466,15 @@ impl<'a> Projection<'a> {
                 actor,
                 grantee,
                 source,
-                grant,
+                until,
+                terms,
             } => {
                 let rules = EventBinding::ExileLinked {
                     actor: *actor,
                     grantee: *grantee,
                     source: None,
-                    grant: grant.clone(),
+                    until: *until,
+                    terms: terms.clone(),
                 };
                 self.field("bind result", &rules);
                 if let Some(source) = source {
@@ -1654,17 +1676,7 @@ impl Game {
     ) {
         let mut stack = self.state.stack_objects.iter().rev();
         let mut triggers = self.viewer_pending_triggers(viewer);
-        let mut parts = Vec::new();
-        for suspended in self
-            .state
-            .cast_caller
-            .as_deref()
-            .into_iter()
-            .chain(self.state.suspended_decision.as_ref())
-        {
-            suspended.append_continuation(&mut parts);
-        }
-        let mut parts = parts.into_iter();
+        let mut parts = self.resolution_continuation().into_iter();
         let visible = self.visible_objects(viewer);
         for frame in frames {
             let mut out = Projection::new(&visible, text);
@@ -1864,6 +1876,9 @@ fn project_frame(out: &mut Projection<'_>, effect: &EffectFrame, following: &[Re
     out.objects("this way", &effect.this_way);
     out.objects("damaged", &effect.damaged);
     out.objects("created", &effect.created);
+    if let Some(army) = effect.amassed {
+        out.objects("amassed", &[army]);
+    }
     if let Some(source) = &effect.selected_from {
         out.field("selection domain", source);
     }
@@ -2343,14 +2358,15 @@ fn project_decision(out: &mut Projection<'_>, decision: &Decision) {
             zone,
             predicate,
             up_to,
-            grant,
+            until,
+            terms,
             grantee,
             source,
             ..
         } => {
             out.field(
                 "linked exile",
-                &(owner, zone, predicate, up_to, grant, grantee),
+                &(owner, zone, predicate, up_to, until, terms, grantee),
             );
             if let Some(source) = source {
                 out.object("linked source", *source);
@@ -2380,7 +2396,7 @@ fn project_decision(out: &mut Projection<'_>, decision: &Decision) {
                     out.field("cast predicate", &offer.predicate);
                 }
             }
-            if offer.exile_instead_of_graveyard {
+            if offer.leave_stack == crate::state::permission::LeaveStack::ExileInsteadOfGraveyard {
                 out.field("exile instants and sorceries", &true);
             }
             for limit in [offer.below, offer.budget].into_iter().flatten() {
@@ -2890,9 +2906,7 @@ mod tests {
             .instantiate("Cecil, Dark Knight", viewer, PublicId(0))
             .unwrap();
         let inherited = CopyException::GrantTriggered(Box::new(Ability::Triggered {
-            condition: TriggerCondition::Dies {
-                subject: TriggerSubject::This,
-            },
+            condition: TriggerCondition::dies(TriggerSubject::This),
             intervening_if: None,
             effects: vec![Effect::gain_life(2)],
         }));
@@ -3144,6 +3158,7 @@ mod tests {
                 source_transforms: 0,
                 targets: Vec::new(),
                 target_req_indices: Vec::new(),
+                target_divisions: Vec::new(),
                 context: None,
                 player: None,
                 kicked: false,

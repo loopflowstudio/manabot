@@ -109,23 +109,21 @@ updates = updates_from_run(read(runs_dir, experiment, run_id))
 
 ## Evaluation
 
-Win fraction counts wins over all valid games; draws are not wins. The source
-monitor also retains score (win + half draw) and draw fractions. Latest evaluation
-is checkpoint status, not a ranking of variants. Each row identifies the original
-checkpoint's updates/transitions, training-time lag, opponent and completed/planned
-game counts. Incomplete or failed evaluation attempts cannot supply rates.
+Win fraction counts wins over all valid games; draws are not wins. Evaluation
+tables (`plays`) also retain score (win + half draw) and draw outcomes. Latest
+evaluation is checkpoint status, not a ranking of variants. Incomplete or failed
+evaluation attempts cannot supply rates.
 
-The saved 95% percentile interval resamples complete four-leg deals, retaining
+The 95% percentile interval resamples complete four-leg deals, retaining
 both deck and seat assignments. It conditions on one checkpoint and does not
 measure training-seed uncertainty. One deal can yield a zero-width interval,
-including in the tiny demo; this does not establish precision. Monitoring deals
-are inspected development evidence, not the scientific held-out endpoint cohort.
+including in the tiny demo; this does not establish precision.
 
-A `MonitorResult` (`monitor.json`) retains raw game rows, score/draw
-intervals, protocol, artifact digest and opponent identity;
-`python -m manabot.reports.training --evaluations` publishes saved results as
-Etude curves ([training](training.md#checkpoint-evaluation)). Report paired independent-seed effects under the scientific
-protocol before making a method claim; never pool games as independent fits.
+Etude stores `plays`, `behaviour`, and card tables alongside gzipped
+`GameEvidence` blobs, and `uv run etude report ...` renders evaluation curves
+([training](training.md#checkpoint-evaluation)). Report paired independent-seed
+effects under the scientific protocol before making a method claim; never pool
+games as independent fits.
 
 ## Comparisons
 
@@ -162,6 +160,38 @@ counts are attempt-local. On probed updates, `time/combat_probe` logs the
 [combat probe's](#combat-probe) wall seconds separately from `time/collection`
 and `time/learning`, and appears in the Perf **Update time** chart without
 changing `training_seconds` or transitions-per-second rates.
+
+Damped-policy updates nest `Minibatches/Forward and loss/Preparation and transfer`
+(`time/learning/minibatches/forward_and_loss/preparation_and_transfer`) inside
+`Forward and loss` to measure each learner execution chunk's host observation
+preparation and device upload without shifting
+`time/learning/minibatches/forward_and_loss` against earlier runs. Because it is
+nested, do not add it to `Forward and loss`, `Minibatches` or `Learning` totals.
+Collection and learner preparation are both logged in seconds per update, so
+divide each by the update's collected `rows` for a common per-collected-row rate:
+
+```python
+from etude.train.read import read
+from manabot.reports.update_metrics import updates_from_run
+
+updates = updates_from_run(read(runs_dir, experiment, run_id))
+learn_prep = "time/learning/minibatches/forward_and_loss/preparation_and_transfer"
+for update, row in sorted(updates.items()):
+    if "rows" not in row:
+        continue
+    rows = row["rows"]
+    collect_ms = 1000 * row["time/collection/observation_preparation"] / rows
+    learn_rate = (
+        f"{1000 * row[learn_prep] / rows:.3f} ms/row" if learn_prep in row else "n/a"
+    )
+    print(f"u{update}: collect_prep={collect_ms:.3f} ms/row, learn_prep={learn_rate}")
+```
+
+```text
+u1: collect_prep=0.412 ms/row, learn_prep=0.285 ms/row
+u2: collect_prep=0.389 ms/row, learn_prep=0.241 ms/row
+u3: collect_prep=0.395 ms/row, learn_prep=n/a
+```
 
 PPO's `Minibatches/Preparation wait and transfer` measures the caller's wait
 for the next host minibatch and its device upload. Host preparation overlaps the
@@ -451,35 +481,14 @@ curves count declared creatures that died in combat while their opposing
 combatant survived (for attackers, all their blockers survived). The denominator
 includes forced blocks and excludes blocks forbidden by menace. A block
 that prevents lethal damage can count. **Turns per game** gives the game
-length behind these rates. See the [measurement definitions](evaluation.md#custom-statistics-for-every-evaluation-game)
+length behind these rates. See the [measurement definitions](evaluation.md#play-behaviour-and-custom-statistics)
 for mana availability, combat deaths and replay coverage.
 
 ## Self-play
 
-A run's self-play outcomes, pooled into windows of updates:
-
-```python
-from etude.train.read import read
-from manabot.reports.self_play import self_play_points
-from manabot.reports.update_metrics import updates_from_run
-
-updates = updates_from_run(read(runs_dir, experiment, run_id))
-points = self_play_points(list(updates.values()), window_updates=100)
-points[0]
-```
-
-```text
-SelfPlayPoint(update=100, deck='7d663f0e…', opponent_deck='fc948195…', seat=0, wins=212, losses=187, draws=1)
-```
-
-`window_updates` defaults to 100 and must be a positive integer; use 1 to
-inspect individual updates. Each point holds joint deck, opposing deck,
-native seat (0 is on the play), win/loss/draw counts and the window's last
-update.
-
 Self-play deck and play/draw win rates describe the training distribution, not
 playing strength. The panels plot completed outcomes in non-overlapping
-training-update windows. Each game contributes one
+training-update windows from the run's Etude metrics. Each game contributes one
 observation on the play (seat 0, the engine's first player) and one on the draw
 (seat 1). A drawn game counts in the denominator but not as a win. Rates weight
 completed games, not updates or stream allocations.

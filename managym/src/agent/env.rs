@@ -1500,11 +1500,15 @@ impl Env {
 
     #[cfg(feature = "python")]
     #[doc(hidden)]
-    pub fn scene(&self, limit: usize) -> Result<crate::Scene, crate::SceneReadError> {
+    pub fn scene(
+        &self,
+        limit: usize,
+        card_frames: bool,
+    ) -> Result<crate::Scene, crate::SceneReadError> {
         let game = self.game.as_ref().ok_or_else(|| {
             crate::scene::SceneReadError::projection("Scene requires an active game")
         })?;
-        crate::scene::project_with_offer_limit(game, limit)?.admit()
+        crate::scene::project_with_offer_limit(game, limit, card_frames)?.admit()
     }
 
     /// Manifest of the catalog this match runs on.
@@ -2235,7 +2239,6 @@ fn choice_capture_tracks_live_commitments_and_resets() {
         command_id: "choice-capture".into(),
         expected_revision: frame.revision,
         offer_id: frame.offers[0].id.0,
-        answers: vec![],
         object_preconditions: vec![],
     };
     env.execute_semantic_command(&command).unwrap();

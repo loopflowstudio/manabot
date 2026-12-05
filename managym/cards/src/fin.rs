@@ -1,5 +1,6 @@
 //! Final Fantasy.
 use managym_state::ability::{CompareOp, PlayerQuantity};
+use managym_state::cost_modification::{CostModification, CostSubject};
 use managym_state::payment::How;
 use managym_state::{
     ability::{
@@ -9,8 +10,8 @@ use managym_state::{
     },
     card::{
         ActivatedAbilityDefinition, CardDefinition, CardType, CardTypes, Keyword, Keywords,
-        MeldResultDefinition, PrintedCharacteristics, SpellCostReduction, StaticAbility,
-        StaticKeywordGrant, StaticScope,
+        MeldResultDefinition, PrintedCharacteristics, StaticAbility, StaticKeywordGrant,
+        StaticScope,
     },
     effect::Modification,
     mana::{Color, Colors, Mana, ManaCost},
@@ -119,7 +120,7 @@ fn fang() -> CardDefinition {
             power: Some(2),
             toughness: Some(3),
             abilities: vec![Ability::Triggered {
-                condition: TriggerCondition::OnceEachTurn { condition: Box::new(TriggerCondition::CardsLeaveYourGraveyard) },
+                condition: TriggerCondition::OnceEachTurn { condition: Box::new(TriggerCondition::LeavesGraveyard { whose: Actor::You, predicate: CardPredicate::default(), per: Per::Batch }) },
                 intervening_if: None,
                 effects: vec![Effect::draw_cards(EffectValue::Fixed(1)), Effect::LoseLife { player: PlayerSelector::You, amount: EffectValue::Fixed(1) }],
             }],
@@ -219,9 +220,7 @@ pub fn ragnarok() -> MeldResultDefinition {
             Keyword::Haste,
         ]),
         abilities: vec![Ability::Triggered {
-            condition: TriggerCondition::Dies {
-                subject: TriggerSubject::This,
-            },
+            condition: TriggerCondition::dies(TriggerSubject::This),
             intervening_if: None,
             effects: vec![
                 Effect::TargetClause {
@@ -368,15 +367,14 @@ fn the_fire_crystal() -> CardDefinition {
             types: CardTypes::new([CardType::Artifact]),
             supertypes: vec!["Legendary".into()],
             statics: vec![
-                StaticAbility::SpellsCostLess(SpellCostReduction {
-                    first_on_own_turn: false,
-                    predicate: CardPredicate {
+                CostModification::reduce(
+                    CostSubject::spells(CardPredicate {
                         colors_any: vec![Color::Red],
                         ..Default::default()
-                    },
-                    condition: Condition::Always,
-                    generic: 1.into(),
-                }),
+                    }),
+                    1,
+                )
+                .into(),
                 StaticAbility::KeywordGrant(StaticKeywordGrant {
                     scope: StaticScope::YouControl(CardPredicate::creature()),
                     condition: None,
@@ -392,6 +390,7 @@ fn the_fire_crystal() -> CardDefinition {
                         1,
                     ),
                     Effect::CreateDelayedTrigger {
+                        x: None,
                         remember: Some(ObjectSelector::CreatedThisWay),
                         event: DelayedEvent::EndStep { your_turn: false },
                         frequency: DelayedFrequency::Once,

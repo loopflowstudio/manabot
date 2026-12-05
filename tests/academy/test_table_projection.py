@@ -39,7 +39,9 @@ def test_battlefield_permanents_carry_their_effective_keywords(
             game.env.scenario_force_battlefield(0, "Island", ready=True)
             game.obs = game.env.scenario_refresh()
             game.published_prompt = None
-            frame = ExperienceFrame.model_validate(game._wire_message()["frame"])
+            frame = ExperienceFrame.model_validate(
+                game._wire_message()["recovery"]["frame"]
+            )
     permanents = {
         permanent.name: permanent for permanent in frame.projection.agent.battlefield
     }

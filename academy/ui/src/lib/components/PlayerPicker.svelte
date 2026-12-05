@@ -39,6 +39,9 @@
   }: Props = $props();
   const uid = $props.id();
   const selected = $derived(trained.find(entry => policyChoice(entry.sha256) === value));
+  const preferred = $derived(trained.find(entry => entry.recommended && entry.available)
+    ?? trained.find(entry => entry.available));
+  const supportsSearch = $derived(selected?.supports_search === true);
   const custom = $derived(value.startsWith('policy:'));
   let prior = $state<PolicyRuntimeIdentity | null>(null);
   let mounted = $state(false);
@@ -49,12 +52,9 @@
     if (selected?.policy) rememberPolicy(selected.policy);
   });
 
-  // Built-in rollout Search requires open decklists; policy-backed search uses
-  // physical-deal belief and works on closed lists.
+  // Built-in rollout Search requires open decklists.
   $effect(() => {
     if (decklists === 'closed' && value.startsWith('search-') && onChange) {
-      const preferred = trained.find(entry => entry.recommended && entry.available)
-        ?? trained.find(entry => entry.available);
       onChange(preferred ? policyChoice(preferred.sha256) : 'random');
     }
   });
@@ -125,8 +125,6 @@
       onchange={event => {
         const next = event.currentTarget.value;
         if (next === 'policy') {
-          const preferred = trained.find(entry => entry.recommended && entry.available)
-            ?? trained.find(entry => entry.available);
           onChange?.(preferred ? policyChoice(preferred.sha256) : 'policy:');
         } else {
           onChange?.(next as PlayerChoice);
@@ -199,7 +197,7 @@
   {/if}
 </div>
 {#if onSearchChange && (custom || search !== null)}
-  <SearchControl value={search} supported={selected?.supports_search === true}
-    reason={selected?.search_reason}
+  <SearchControl value={search} supported={supportsSearch && decklists === 'open'}
+    reason={supportsSearch && decklists === 'closed' ? 'Search needs open decklists. Choose Open under Decklists.' : selected?.search_reason}
     label={`${label} search`} {disabled} onChange={value => onSearchChange?.(value)} />
 {/if}

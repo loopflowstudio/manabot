@@ -4,17 +4,18 @@
 import argparse
 from collections import Counter
 from collections.abc import Iterator, Sequence
-from contextlib import AbstractContextManager, nullcontext
+from contextlib import AbstractContextManager
 from itertools import batched
 from pathlib import Path
 
 import numpy as np
 
-from manabot.backends import resolve
+from manabot.backends.torch.checkpoint import BACKEND
+from manabot.backends.torch.placement import torch_forward_context
 from manabot.data import ROOT, fetch_data, load_manifest
 from manabot.env.match import Match, Reward
 from manabot.env.observation import ACTION_TYPE_DIM
-from manabot.eval.agent_loader import torch_forward_context, validate_eval_precision
+from manabot.eval.agent_loader import validate_eval_precision
 from manabot.eval.credit_assignment_probe import (
     BranchSummary,
     CreditRows,
@@ -38,7 +39,12 @@ from manabot.recipes.tla_trophy_pools import (
     read_playable_pools,
 )
 from manabot.training.decks import UniformDecks
-from manabot.training.rollout.collection import close_collector, collect, open_collector
+from manabot.training.rollout.collection import (
+    close_collector,
+    collect,
+    open_collector,
+    trajectory_boundaries,
+)
 from manabot.training.rollout.numerics import CollectionSession
 import managym
 
@@ -72,10 +78,7 @@ def arguments(argv: Sequence[str] | None) -> argparse.Namespace:
             help="deck population admitted by the checkpoint",
         )
         sub.add_argument(
-            "--backend", choices=("torch", "mlx"), default="torch", help="framework"
-        )
-        sub.add_argument(
-            "--device", choices=("cpu", "mps"), help="cpu for torch, mps for mlx"
+            "--device", choices=("cpu", "mps"), default="cpu", help="Torch device"
         )
         sub.add_argument(
             "--precision",
@@ -103,7 +106,6 @@ def arguments(argv: Sequence[str] | None) -> argparse.Namespace:
         parser.error("--transitions must be positive")
     if args.verb == "branch-probe" and (args.roots < 1 or args.rollouts < 2):
         parser.error("--roots must be positive and --rollouts must be at least two")
-    args.device = args.device or ("mps" if args.backend == "mlx" else "cpu")
     if args.precision == "bf16" and args.device == "cpu":
         parser.error("bf16 requires --device mps")
     return args
@@ -203,11 +205,10 @@ def replay_batch(
         CreditRows(
             batch.rewards,
             batch.values,
-            batch.dones,
+            trajectory_boundaries(batch),
             bootstrap,
             batch.clock_readings,
             action_types,
-            batch.bootstrap_indexes(),
         ),
         sampled_pass_timing(batch.observation_selection, action_types),
     )
@@ -275,24 +276,13 @@ def table(
 
 
 def main(argv: Sequence[str] | None = None) -> None:
-    args = arguments(argv)
-    if args.backend == "mlx":
-        backend = resolve(
-            "mlx", precision="bfloat16" if args.precision == "bf16" else "float32"
-        )
-        precision_scope: AbstractContextManager[None] = nullcontext()
-        if args.device == "mps":
-            validate_eval_precision("mlx", args.precision)
-    else:
-        import torch
+    import torch
 
-        backend = resolve("torch")
-        backend.configure_cpu_inference()
-        validate_eval_precision(args.device, args.precision)
-        precision_scope = torch_forward_context(
-            args.precision, torch.device(args.device)
-        )
-    agent, _ = backend.load_policy(args.checkpoint)
+    args = arguments(argv)
+    BACKEND.configure_cpu_inference()
+    validate_eval_precision(args.device, args.precision)
+    precision_scope = torch_forward_context(args.precision, torch.device(args.device))
+    agent, _ = BACKEND.load_policy(args.checkpoint)
     if agent.value_semantic == "win_logit":
         raise ValueError("credit assignment requires a signed-outcome critic")
     agent.to(args.device).eval()
@@ -312,7 +302,7 @@ def main(argv: Sequence[str] | None = None) -> None:
         "probe": args.verb,
         "checkpoint_sha256": file_sha256(args.checkpoint),
         "population": args.population,
-        "backend": args.backend,
+        "backend": "torch",
         "device": args.device,
         "precision": args.precision,
         "seed": args.seed,
@@ -322,7 +312,7 @@ def main(argv: Sequence[str] | None = None) -> None:
         replay = replay_batch(
             agent,
             source,
-            backend.collection.CollectionSession(
+            BACKEND.collection.CollectionSession(
                 device=args.device, seed=args.seed, precision=args.precision
             ),
             precision_scope,

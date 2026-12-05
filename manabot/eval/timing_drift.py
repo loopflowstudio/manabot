@@ -14,14 +14,13 @@ import numpy as np
 
 from manabot.data import ROOT
 from manabot.env.match import Match as EnvMatch
+from manabot.env.observation import ObservationSpace
 from manabot.eval.agent_loader import select_device
 from manabot.eval.agents import (
     PolicyCache,
-    V11Evaluation,
     blank_decision_memory,
     checked_logits,
     checkpoint_sampler,
-    prepare_batch,
     resident_policies,
 )
 from manabot.eval.pairing import PairingSpec
@@ -101,9 +100,9 @@ def timing_drift(
     """Score the four fixed legs of one deal and retain row counts for pooling."""
     parent_inputs = policies.read(parent.checkpoint)
     fork_inputs = policies.read(fork.checkpoint)
-    parent_input, fork_input = parent_inputs.input, fork_inputs.input
-    if not isinstance(parent_input, V11Evaluation) or not isinstance(
-        fork_input, V11Evaluation
+    space = parent_inputs.space
+    if not isinstance(space, ObservationSpace) or not isinstance(
+        fork_inputs.space, ObservationSpace
     ):
         raise ValueError("timing drift requires v11 checkpoints")
     parent_forward = policies.forward(parent.checkpoint, spec.precision)
@@ -114,7 +113,6 @@ def timing_drift(
     )
     parent_sampler = checkpoint_sampler(parent, parent_forward)
     blank_fork_memory = blank_decision_memory(fork)
-    space = parent_input.space
 
     def prepare_parent(rows: ObservationSelection) -> Prepared[np.ndarray]:
         observations = (
@@ -122,7 +120,7 @@ def timing_drift(
             if parent_sampler.blank_decision_memory
             else rows
         )
-        return prepare_batch(observations, parent_input.spec)
+        return parent_forward.prepare(observations)
 
     totals = np.zeros((len(CAST_TIMING_BUCKETS), 4), dtype=np.float64)
 
@@ -134,7 +132,7 @@ def timing_drift(
         buckets = np.array([choice.bucket for choice in choices])
         rows = wave.rows.select(selected)
         observations = rows.batch.blank_decision_memory() if blank_fork_memory else rows
-        prepared = prepare_batch(observations, fork_input.spec)
+        prepared = fork_forward.prepare(observations)
         legal = wave.legal[selected]
         if not np.array_equal(legal, prepared.legal):
             raise ValueError("fork and parent must score the same legal action prefix")
@@ -157,7 +155,7 @@ def timing_drift(
             )
 
     starts = []
-    for leg in range(spec.legs):
+    for leg in spec.leg_numbers:
         match = spec.matchup.match(leg).model_copy(
             update={
                 "mana_floats": (space.config.mana_floats,) * 2,

@@ -6,6 +6,7 @@ use crate::{
         card::PrintedCharacteristics,
         game_object::PlayerId,
         mana::{ManaCost, ManaSpending},
+        permission::{LeaveStack, PlayCost, PlayDuration, PlayKeyword},
     },
     Game,
 };
@@ -19,28 +20,30 @@ impl CastPermissionData {
     ) -> Self {
         Self {
             player_id: game.state.players[caster.0].id.0 as i32,
-            cost: game.grant_cast_cost(grant, face),
-            this_turn: grant.this_turn,
-            through_next_turn: grant.through_next_turn.is_some(),
-            own_turn_only: grant.own_turn_only,
-            after_turn: grant.after_turn,
+            cost: grant.cast_cost(face),
+            this_turn: grant.until == PlayDuration::ThisTurn,
+            through_next_turn: grant.until == PlayDuration::ThroughYourNextTurn,
+            own_turn_only: grant.terms.own_turn_only,
+            after_turn: grant.after_turn(),
             source_permanent_id: grant.source.and_then(|source| {
                 game.lookup_current_permanent(source)
                     .ok()
                     .and_then(|id| game.permanent_event_ref(id))
                     .map(|object| object.entity.0 as i32)
             }),
-            flash: grant.flash,
-            any_mana: grant.spending == Some(ManaSpending::AnyType),
-            waterbend: grant.waterbend,
-            foretold: grant.foretold,
-            follows_source_controller: grant.follows_source_controller,
-            flashback: grant.flashback,
-            on_adventure: grant.on_adventure,
-            prepared: grant.prepared,
-            face_down: !grant.foretold && game.is_face_down_in_exile(grant.object),
-            play_lands: grant.play_lands,
-            condition: grant.condition.as_ref().map(|condition| {
+            flash: grant.terms.flash,
+            any_mana: grant.terms.spending == Some(ManaSpending::AnyType),
+            waterbend: grant.terms.cost == PlayCost::WaterbendManaValue,
+            foretold: grant.is_keyword(PlayKeyword::Foretold),
+            follows_source_controller: grant.follows_source_controller(),
+            flashback: grant.terms.leave_stack == LeaveStack::Exile,
+            on_adventure: grant.is_keyword(PlayKeyword::Adventure),
+            prepared: grant.is_keyword(PlayKeyword::Prepared),
+            face_down: !grant.is_keyword(PlayKeyword::Foretold)
+                && game.is_face_down_in_exile(grant.object),
+            play_lands: grant.terms.play_lands,
+            pay_life: grant.terms.cost == PlayCost::PayLifeManaValue,
+            condition: grant.terms.condition.as_ref().map(|condition| {
                 crate::agent::ability_description::condition_text("permanent", condition)
             }),
         }
@@ -75,7 +78,7 @@ type PlayGrantBase<'a> = (
 );
 
 /// Grant terms added after the positional tuple, each omitted when unset.
-#[derive(serde::Serialize)]
+#[derive(Default, PartialEq, serde::Serialize)]
 pub(crate) struct PlayGrantExtension<'a> {
     #[serde(skip_serializing_if = "std::ops::Not::not")]
     pub(crate) prepared: bool,
@@ -85,18 +88,19 @@ pub(crate) struct PlayGrantExtension<'a> {
     pub(crate) condition: Option<&'a str>,
     #[serde(skip_serializing_if = "std::ops::Not::not")]
     pub(crate) play_lands: bool,
+    #[serde(skip_serializing_if = "std::ops::Not::not")]
+    pub(crate) pay_life: bool,
 }
 
 impl<'a> PlayGrantTerms<'a> {
     pub(crate) fn of(grant: &'a CastPermissionData, viewer: i32) -> Self {
-        let extension =
-            (grant.prepared || grant.face_down || grant.condition.is_some() || grant.play_lands)
-                .then_some(PlayGrantExtension {
-                    prepared: grant.prepared,
-                    face_down: grant.face_down,
-                    condition: grant.condition.as_deref(),
-                    play_lands: grant.play_lands,
-                });
+        let extension = PlayGrantExtension {
+            prepared: grant.prepared,
+            face_down: grant.face_down,
+            condition: grant.condition.as_deref(),
+            play_lands: grant.play_lands,
+            pay_life: grant.pay_life,
+        };
         Self {
             terms: (
                 grant.player_id == viewer,
@@ -114,7 +118,7 @@ impl<'a> PlayGrantTerms<'a> {
             on_adventure: grant.on_adventure,
             follows_source_controller: grant.follows_source_controller,
             flashback: grant.flashback,
-            extension,
+            extension: (extension != PlayGrantExtension::default()).then_some(extension),
         }
     }
 

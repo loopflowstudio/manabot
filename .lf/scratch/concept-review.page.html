@@ -1,202 +1,65 @@
-<h1>MTG-736 concept review: the runtime program vocabulary, before anything is built</h1>
+<h1>MTG-767 concept review: the plan, before code</h1>
 
-<p><strong>Area taken.</strong> How a name the engine writes into a policy program at runtime becomes a row the
-v11 policy admits: <code>register_runtime_tokens</code> and <code>EXECUTION_TEXT</code>, the token writer's debug
-check, <code>managym.runtime_tokens()</code> and the Python admission that reads it. The use is an engine or card
-author who adds a variant, a field or a projection label, and a training run on a rented GPU that must not stop
-on <code>policy received a program token outside the vocabulary</code>. The branch holds only the plan, so this
-reviews the plan and the code it will change.</p>
+<p>Area: how card definitions say "becomes a [creature type] artifact creature" (CR 205.1b), for one engine catalog whose content digest is pinned by Academy fixtures and conformance receipts. Reviewed at <code>3bfb370b9f</code>; no production code has changed yet.</p>
 
-<p><strong>Verdict.</strong> The incident fix is right and small. The guard the plan builds around it is the part
-to change: it makes each runtime type something a person writes down twice (a string list and a test witness),
-with a hand-kept count as a third. Write each type's witness once and let the registration read it. Two smaller
-findings follow. The plan has no <code>## Review targets</code> section, so there are none to check.</p>
+<p><strong>Result: the plan's rule reading and engine choice are right; its scope was one card short.</strong> <code>plan.md</code> now also moves Sanguine Statuette, which has the same wording and the same defect. No engine, schema or policy-input change is needed, and nothing here needs a person's decision.</p>
 
-<h2>The common interaction</h2>
-
-<ol>
-<li>An author adds <code>EntryChoice::Number(u32)</code> for By Invitation Only. Nothing fails: the list of
-<code>EntryChoice</code> names is four strings in another crate module, and no test serializes the new variant.</li>
-<li>The card merges. A training game suspends a resolution after a number is chosen, the projection writes
-<code>EntryChoice::Number</code>, and the release build has no <code>debug_assert!</code>.</li>
-<li>Python admission raises <code>ValueError</code> with <code>missing keys: (1, 0x6317e6a4), (3, 0x08c00736)</code>.
-The run stops. The keys are hashes; nothing names the variant.</li>
-</ol>
-
-<p>With the plan built, step 1 fails to compile in <code>record_vocabulary::tests</code>, the author adds a witness
-arm, the test then fails with the same hex keys, and the author works out the string and adds it to the list.
-With the recommendation below, the author adds the witness arm and is done.</p>
-
-<h2>Do the concepts line up?</h2>
+<h2>Domain vs code concepts</h2>
 
 <table>
-<thead><tr><th>What a person works with</th><th>What the code has</th><th>Match</th><th>What is wrong</th></tr></thead>
-<tbody>
-<tr><td>The names printed cards teach the policy</td>
-<td><code>catalog_tokens(pack)</code>: serializes every definition and keeps what comes out</td>
-<td>yes</td><td></td></tr>
-<tr><td>The names runtime programs teach the policy</td>
-<td><code>register_runtime_tokens</code>: about 200 strings typed by hand, plus <code>EXECUTION_TEXT</code></td>
-<td>no</td><td>One idea, two sources of truth. The printed half is derived from values; the runtime half is typed,
-and the plan adds a second typed copy (witnesses) to police the first.</td></tr>
-<tr><td>"Every variant of this type has a row"</td>
-<td>Today nothing. Plan: a no-wildcard <code>match</code>, a witness list and a variant count per enum, for about
-25 enums and 9 structs</td>
-<td>no</td><td>Three hand-kept things per enum. The existing example is <code>EFFECT_VARIANTS = 103</code> in
-<code>observability.rs</code>.</td></tr>
-<tr><td>"This type is written at runtime"</td>
-<td>The plan's audit of call sites, kept as prose</td>
-<td>no</td><td>A concept the code never names. A new <code>out.field(…, &amp;value)</code> on an unlisted type is
-caught only if a debug test reaches that game state. Note, not a finding: see the notes.</td></tr>
-<tr><td>A label the suspended-resolution projection writes (<code>"cycling"</code>)</td>
-<td><code>EXECUTION_TEXT</code>, asserted in <code>Projection::field_name</code></td>
-<td>yes</td><td>One list beside its one writer. Adding <code>"cycling"</code> is the whole fix.</td></tr>
-<tr><td>An object a half-paid cost has already chosen</td>
-<td><code>CostComponent::TapPower.selected</code> and <code>RemoveCounters.choosing_from</code>, serialized as the
-object's storage slot inside <code>remaining payment</code></td>
-<td>no</td><td>Object references are joins everywhere else in the projection. Finding 3.</td></tr>
-<tr><td>A token the policy has never seen</td>
-<td>Debug Rust panics; release Python raises and the run ends</td>
-<td>yes</td><td>Deliberate. Question 3 asks whether it should stay fatal mid-run.</td></tr>
-</tbody>
+<tr><th>Rules concept</th><th>Code concept</th><th>Match</th></tr>
+<tr><td>"becomes a [type] artifact creature": replaces creature types, keeps card types and other subtypes</td><td><code>Modification::SetCreatureTypes</code></td><td>Matches. The layer pass drops creature subtypes, keeps <code>Clue</code>, appends the new list.</td></tr>
+<tr><td>"in addition to its other types" / "It's still a land": keeps everything</td><td><code>Modification::AddSubtypes</code></td><td>Matches for the seven cards that print a retention clause.</td></tr>
+<tr><td>The Mechanist, Sanguine Statuette: first wording</td><td><code>AddSubtypes</code></td><td><strong>Mismatch.</strong> Both keep the prior creature type.</td></tr>
+<tr><td>Chimeric Staff: first wording</td><td><code>SetCreatureTypes</code></td><td>Matches; it is the precedent.</td></tr>
+<tr><td>What a viewer sees after a set</td><td><code>PermanentData.creature_types = Some([...])</code>, <code>temp_subtypes</code> empty</td><td>Matches the existing <code>lci</code>/<code>snc</code>/<code>emn</code> contract. Tensor and LLM text read it.</td></tr>
 </table>
 
-<h2>The biggest mismatch: the runtime half is typed by hand, and the plan types it twice</h2>
+<p>The engine already has one type per rule. The defect is two definitions picking the wrong one.</p>
 
-<p>The list that missed <code>Number</code>:</p>
-<lf-file path="managym/src/agent/record_vocabulary.rs" lines="358-361"></lf-file>
+<lf-file path="managym/src/flow/layers.rs" lines="3561-3570"></lf-file>
 
-<p>The test the plan replaces already builds values of these types and serializes them. It only checks the
-result against the list:</p>
-<lf-file path="managym/src/agent/record_vocabulary.rs" lines="543-551"></lf-file>
+<h2>Biggest mismatch and recommendation</h2>
 
-<p>The writer hashes every name at four small sites, so it can report the names it writes when asked:</p>
-<lf-file path="managym/src/cards/tokens.rs" lines="408-436"></lf-file>
+<p>The plan excluded "other cards using <code>AddSubtypes</code>" wholesale. Sorting them by printed wording leaves exactly one more card on The Mechanist's row.</p>
 
 <lf-component name="before-after">
-<slot name="before">
-<p><strong>Plan as written.</strong> Per enum: strings in <code>register_runtime_tokens</code>, a witness list in
-tests, an exhaustive <code>match</code>, and a count that says the list is complete.</p>
-<pre><code>// record_vocabulary.rs, production
-("EntryChoice", &amp;["Color", "CreatureType", "CardName", "Opponent", "Number"][..]),
-
-// record_vocabulary.rs, tests
-let witnesses = [EntryChoice::Color(..), /* … */ EntryChoice::Number(2)];
-for w in &amp;witnesses {
-    match w { EntryChoice::Color(_) | /* … */ | EntryChoice::Number(_) =&gt; {} }
-}
-assert_eq!(distinct_variants(&amp;witnesses), 5);
-check(&amp;witnesses);   // fails with (3, 0x08c00736) if the string is missing</code></pre>
-</slot>
-<slot name="after">
-<p><strong>Proposed.</strong> One line per variant pairs its pattern with its witness. Registration serializes the
-witnesses and keeps the names the writer reports. No string, no count.</p>
-<pre><code>// record_vocabulary.rs, production: the witness is the registration
-witnesses!(EntryChoice {
-    Color(_)        =&gt; EntryChoice::Color(Color::White),
-    CreatureType(_) =&gt; EntryChoice::CreatureType("Elf".into()),
-    CardName(_)     =&gt; EntryChoice::CardName("Gray Ogre".into()),
-    Opponent(_)     =&gt; EntryChoice::Opponent(PlayerId(0)),
-    Number(_)       =&gt; EntryChoice::Number(2),
-});
-// expands to an exhaustive match over the patterns and a Vec of the values;
-// register_runtime_tokens writes each value through a name-reporting writer.</code></pre>
-</slot>
+<div slot="before">
+<p><strong>Plan as written:</strong> fix The Mechanist only.</p>
+<lf-file path="managym/cards/src/vow.rs" lines="3729-3734"></lf-file>
+<p>Sanguine Statuette keeps <code>AddSubtypes</code>. A token copy of it that The Mechanist made a Construct, then animated by a Blood sacrifice, is a Construct Vampire. A later Task fixing it pays a second full receipt refresh.</p>
+</div>
+<div slot="after">
+<p><strong>Plan now (proposed, not yet built):</strong> both cards use the Chimeric Staff form.</p>
+<lf-file path="managym/cards/src/usg.rs" lines="152-158"></lf-file>
+<p>One digest move, one receipt set, named <code>artifact-creature-types</code> for the rule since it no longer covers one card. New test: <code>vow::sanguine_statuette_replaces_a_prior_creature_type_with_vampire</code>.</p>
+</div>
 </lf-component>
 
-<p><strong>What survives.</strong> Every existing <code>(kind, value)</code> key, so stored checkpoints and the
-pinned pilot bind as before. The entries with no live type behind them (<code>EventBinding::SacrificedBy</code>,
-older <code>EXECUTION_TEXT</code> strings, the single-variant supplements such as <code>LoyaltyCost::MinusX</code>
-and <code>DayNight::Day</code>) stay as a short explicit list, as the plan's exclusions already require.
-<code>Effect</code> keeps its hand list: its witnesses live in the cards crate's tests, which the engine cannot
-read.</p>
-
-<p><strong>What changes on purpose.</strong> <code>runtime_tokens()</code> grows by the incidental names inside
-the witnesses (a predicate's field, a subtype). Python skips any key the catalog already has, so fresh models gain
-a few rows and nothing else moves. The debug panic and the test failure can print <code>EntryChoice::Number</code>
-beside the hex key.</p>
-
-<p><strong>Counterexample kept.</strong> The token writer runs on the observation path. A name sink checked on
-every token would be paid in every game. The reporting writer must be a separate path used once inside the
-<code>LazyLock</code> (the name sites are four functions), with the hot <code>push</code> untouched. If that turns
-out not to be clean, option 1b below keeps the plan and takes only the macro.</p>
+<p>The Mechanist today:</p>
+<lf-file path="managym/cards/src/tla.rs" lines="9503-9511"></lf-file>
 
 <h2>Findings</h2>
 
-<lf-component name="decision" id="f1" title="1. Let the witness be the registration" recommendation="Fix here">
-<p>This work. Replace the per-type string lists for the engine-crate runtime types with witnesses that
-<code>register_runtime_tokens</code> serializes, keeping an explicit list only for names with no witness.
-Passed over: deriving the names from <code>schemars</code> schemas, which would need no witnesses at all. No rules
-type derives <code>JsonSchema</code> today, and the walk would have to copy the writer's conventions for custom
-serializers and skipped fields. Also passed over: the plan as written, which is correct but leaves three things
-to keep in step per enum.</p>
-<p>Not undoable cheaply once shipped: nothing. Keys are additive either way.</p>
+<lf-component name="decision" id="f1" title="Sanguine Statuette shares the rule and the defect" recommendation="Fix here">
+<p><em>This work.</em> One line in <code>vow.rs</code> plus one test. Applied to <code>plan.md</code> (rule table, source of truth, pass step 1, acceptance check). Reversible: drop the vow edit.</p>
 </lf-component>
 
-<lf-component name="decision" id="f2" title="2. Pair each pattern with its witness; drop the variant counts" recommendation="Fix here">
-<p>This work, and it stands whichever way finding 1 goes. A no-wildcard <code>match</code> beside a separate
-witness list makes a new variant fail to compile, but the author can satisfy it by adding the arm alone; only a
-hand-kept count notices the missing value. A <code>macro_rules!</code> of about fifteen lines that takes
-<code>pattern =&gt; value</code> pairs closes that with no count, and asserts each value matches its own pattern.
-The plan passed a macro over for readability; one line per variant reads better than a list, a match and a
-number. For enums where only some variants are ever written (<code>CostComponent</code>'s six announced-only
-variants, <code>GameEvent</code>, <code>Modification</code>), the arm says so:
-<code>ExileFromHand =&gt; never written</code>.</p>
+<lf-component name="decision" id="f2" title="Record receipts after syncing main" recommendation="Fix here">
+<p><em>This work.</em> The receipts bind <code>content_digest</code>, so any card change landing on <code>main</code> first forces a re-record. <code>origin/main</code> has not moved since kickoff and <code>valakut-other-mountains</code> is still the active set in all three pins. Added as pass step 0.</p>
 </lf-component>
 
-<lf-component name="decision" id="f3" title="3. Clear chosen-object ids before writing 'remaining payment'" recommendation="Fix here">
-<p>This work, because the plan's struct-variant witnesses would otherwise fix the current shape in place.
-<code>Decision::Payment</code> writes <code>progress.owed</code> whole. <code>ObjectId</code> serializes as its
-storage slot, so a <code>TapPower</code> with creatures already selected, or a <code>RemoveCounters</code> with
-<code>choosing_from</code> set, puts a slot number and an unregistered <code>selected</code> field into the
-program. The announced-payment path already does this properly
-(<code>out.object_ids("creatures chosen to tap", selected)</code>), and the same file clears ids before writing
-<code>EventBinding::Countered</code> and <code>ExileLinked</code>. Do the same here; then the witnesses carry no
-id fields.</p>
-<p>Read from the code, not run. <code>CostComponent::resolving</code> starts both fields empty, and I did not find
-a printed resolving cost that fills them, so this may be unreachable today. It is cheap to close while the type is
-open.</p>
+<lf-component name="decision" id="f3" title="Keep BecomeCreature; do not switch to AddTypes([Artifact, Creature])" recommendation="Drop">
+<p><em>Note.</em> The target must be an artifact to be legal at resolution, and any later type removal wins by timestamp either way, so the two forms cannot differ for this card. The plan's choice stands.</p>
 </lf-component>
 
-<h2>Notes</h2>
+<lf-component name="decision" id="f4" title="Academy renders neither creature_types nor temp_subtypes" recommendation="File Task">
+<p><em>Separate outcome, small.</em> <code>academy/ui/src/lib/types.ts</code> carries both fields and no component reads them, so a person watching sees no type-line change when a Thopter becomes a Construct. Older than this Task and outside its diff. Recorded under <code>## Deferred findings</code>.</p>
+</lf-component>
 
-<ul>
-<li><strong>Which types are covered is still an audit.</strong> Nothing ties a projection call site to a witness.
-The debug check in <code>into_rules_tokens</code> plus card tests that reach the state remain the backstop, as the
-By Invitation Only and Necrodominance regressions show. A marker trait on <code>Projection::field</code> would
-close it and is not worth its weight for this Task.</li>
-<li><strong>The two hashes in "Done when" are unverified here.</strong> <code>0x08c00736</code> and
-<code>0x6317e6a4</code> could not be recomputed without a build. The implementing pass should take them from
-<code>name_value</code>, not from the plan.</li>
-<li><strong>Registering all seven resolving <code>CostComponent</code> variants</strong> (the plan's first open
-choice) is right under either design: the rule "every variant a value of this type can carry has a row" is the
-one a person can hold.</li>
-<li><strong>Making <code>ManaSpent</code> and <code>PlayGrantExtension</code> <code>pub(crate)</code></strong> is
-fine and is needed under either design.</li>
-</ul>
+<lf-component name="decision" id="f5" title="One 'becomes' effect is written as four effects with four copies of the target" recommendation="Drop">
+<p><em>Note.</em> The rules have one effect, one target, one timestamp; 19 definitions repeat the selector per modification. This diff neither adds to nor edits that shape. Recorded under <code>## Deferred findings</code>.</p>
+</lf-component>
 
-<h2>Questions</h2>
-
-<div data-choice="q1" data-label="1. Where the runtime names come from">
-<p>1. Should the runtime vocabulary be derived from witnesses, or stay a typed list with test witnesses?</p>
-<button data-value="1a">1a. Derive from witnesses; keep a short list for names with no live type (recommended)</button>
-<button data-value="1b">1b. Plan as written, with the pattern-and-value macro from finding 2</button>
-<button data-value="1c">1c. Plan as written, unchanged</button>
-</div>
-
-<div data-choice="q2" data-label="2. Chosen-object ids in remaining payment">
-<p>2. Clear <code>selected</code> and <code>choosing_from</code> at the write, in this Task?</p>
-<button data-value="2a">2a. Yes, here (recommended)</button>
-<button data-value="2b">2b. Leave it; add a witness with both fields empty and a comment</button>
-</div>
-
-<div data-choice="q3" data-label="3. An unknown token during a training run">
-<p>3. Not this Task either way. Should a release training run keep stopping on a token outside the vocabulary,
-or count it against an unknown row and finish?</p>
-<button data-value="3a">3a. Keep it fatal; the guard is the fix (recommended)</button>
-<button data-value="3b">3b. File a Task to study a counted unknown row</button>
-</div>
-
-<div data-question="q4" data-label="4. Anything this review read wrongly">
-<textarea></textarea>
-</div>
+<h2>Open questions</h2>
+<p>None. Nothing in this Task is irreversible: receipts are additive and the prior set stays frozen.</p>

@@ -13,13 +13,17 @@ use managym::{
         effect::Modification,
         game_object::{AbilitySource, ObjectId, PlayerId},
         predicate::CardPredicate,
+        stack_object::StackObject,
         zone::ZoneType,
     },
 };
 
 use crate::support::game::move_card;
 use crate::support::inspect::{now, zone_of};
-use crate::support::{game::*, play::select_card};
+use crate::support::{
+    game::*,
+    play::{flicker_permanent, select_card},
+};
 
 fn queue_effects(s: &mut Scenario, source: ObjectId, effects: Vec<Effect>) {
     let source_ref = s.game().state.live(now(s, source));
@@ -60,8 +64,13 @@ fn cr_704_4_sba_waits_for_suspended_resolution_to_finish() {
         ],
     );
     s.pass_priority(); // place the trigger
+    let id = s.game().state.stack_objects[0].id();
     s.pass_priority();
     s.pass_priority(); // resolve to the choice
+    assert!(matches!(
+        s.game().state.stack_objects.as_slice(),
+        [StackObject::TriggeredAbility(trigger)] if trigger.id == id
+    ));
     assert_eq!(s.game().state.players[0].life, 0);
     assert!(s.game().state.loss(0).is_none());
     assert_ne!(s.action_space().kind, ActionSpaceKind::Priority);
@@ -76,6 +85,29 @@ fn cr_704_4_sba_waits_for_suspended_resolution_to_finish() {
     assert!(s.game().state.loss(0).is_none());
     assert_eq!(s.action_space().kind, ActionSpaceKind::Priority);
     assert!(s.game().state.stack_objects.is_empty());
+}
+
+/// CR 725.1b: an activated ability ending the turn clears itself and the
+/// spell beneath it. The spell goes to exile without resolving.
+#[test]
+fn cr_608_activated_end_the_turn_clears_the_stack() {
+    use crate::support::play::{activate, cast, resolve_top};
+    use managym::state::{game_object::Target, player::ManaPayment};
+
+    let mut s = five_color_setup(&["Sundial of the Infinite", "Lightning Bolt"]);
+    s.game_mut().mana_payment[0] = ManaPayment::Auto;
+    let sundial = s.force_permanent_on_battlefield(0, "Sundial of the Infinite");
+    let bolt = cast(&mut s, "Lightning Bolt");
+    assert!(s.choose_target(Target::Player(PlayerId(1))));
+    activate(&mut s, sundial, 0);
+    assert!(matches!(
+        s.game().state.stack_objects.as_slice(),
+        [StackObject::Spell(_), StackObject::ActivatedAbility(_)]
+    ));
+    resolve_top(&mut s);
+    assert!(s.game().state.stack_objects.is_empty());
+    assert_eq!(zone_of(&s, bolt), Some(ZoneType::Exile));
+    assert_eq!(s.life(1), 20);
 }
 
 /// CR 115.10b, 603.5: "you may" is a choice on resolution, not a target
@@ -549,4 +581,108 @@ fn cr_608_2j_a_white_black_creature_is_black_and_not_nonblack() {
         settle(&mut branch);
         assert_eq!(zone_of(&branch, card), Some(expected_zone));
     }
+}
+
+#[test]
+fn cr_608_2h_entry_trigger_reads_current_or_last_known_toughness() {
+    use crate::support::{
+        inspect::{card_of, permanent_of},
+        play::{cast, resolve_top, settle},
+    };
+    use managym::state::ability::{Ability, Aggregate, ObjectProperty, TriggerSubject};
+
+    let mut s = response_priority_setup(&["Sol Ring", "Gray Ogre", "Giant Growth", "Unsummon"]);
+    let source = s.force_permanent_on_battlefield(0, "Sol Ring");
+    let source = card_of(&s, source);
+    inject_ability(
+        &mut s,
+        source,
+        Ability::when_enters(
+            TriggerSubject::another_you_control(CardPredicate::creature()),
+            vec![Effect::gain_life(
+                ObjectSelector::Triggering.property(ObjectProperty::Toughness, Aggregate::Sum),
+            )],
+        ),
+    );
+    let card = cast(&mut s, "Gray Ogre");
+    resolve_top(&mut s);
+    let ogre = permanent_of(&s, card).expect("Gray Ogre entered");
+    assert_eq!(s.game().state.stack_objects.len(), 1);
+
+    cast(&mut s, "Giant Growth");
+    resolve_top(&mut s);
+    assert_eq!(s.game().characteristics(ogre).toughness, 5);
+
+    let mut live = s.clone();
+    settle(&mut live);
+    live.assert_life(0, 25);
+
+    flicker_permanent(&mut s, ogre);
+    let returned = permanent_of(&s, card).expect("Gray Ogre returned");
+    assert_ne!(returned, ogre);
+    assert_eq!(s.game().characteristics(returned).toughness, 2);
+    assert_eq!(s.game().state.stack_objects.len(), 2);
+    resolve_top(&mut s);
+    s.assert_life(0, 22);
+    resolve_top(&mut s);
+    s.assert_life(0, 27);
+}
+
+#[test]
+fn cr_608_2c_declining_an_optional_mode_keeps_the_next_mode() {
+    use crate::support::{
+        inspect::top_spell,
+        play::{cast_card, choose_mode, resolve_top},
+    };
+    use managym::{
+        agent::action::ActionType,
+        state::{ability::Modes, card::CardType},
+    };
+
+    let mut s = response_priority_setup(&["Opt", "Gray Ogre"]);
+    let creature = s.force_permanent_on_battlefield(0, "Gray Ogre");
+    let land = move_to_hand(&mut s, "Forest");
+    let spell = move_to_hand(&mut s, "Opt");
+    // Choose two: the land instruction offers a choice during resolution,
+    // while the following pump affects every creature the caster controls.
+    s.game_mut().state[spell].spell_effects = vec![Effect::Modal(Modes {
+        modes: vec![
+            vec![Effect::gain_life(1)],
+            vec![Effect::SelectCards {
+                from: ObjectSelector::Zone(ZoneType::Hand),
+                predicate: CardPredicate::card_type(CardType::Land),
+                max_mana_value: None,
+                min: 1,
+                max: EffectValue::Fixed(1),
+                may: true,
+                distinct_names: false,
+                random: false,
+                effects: vec![Effect::move_to(
+                    ObjectSelector::Selected,
+                    ZoneType::Battlefield,
+                )],
+                if_declined: vec![],
+            }],
+            Effect::pump_and_grant_until_end_of_turn(
+                ObjectSelector::each_you_control(CardPredicate::creature()),
+                1,
+                1,
+                Keyword::Reach,
+            ),
+        ],
+        min: 2,
+        up_to: Some(EffectValue::Fixed(2)),
+        ..Default::default()
+    })];
+    cast_card(&mut s, spell);
+    choose_mode(&mut s, 1);
+    assert_eq!(top_spell(&s).chosen_modes, [1, 2]);
+    resolve_top(&mut s);
+    assert_eq!(s.game().characteristics(creature).pt(), (2, 2));
+    assert!(s.take_action_by_type(ActionType::DeclineChoice));
+    assert_eq!(zone_of(&s, land), Some(ZoneType::Hand));
+    let view = s.game().characteristics(creature);
+    assert_eq!(view.pt(), (3, 3));
+    assert!(view.keywords.has(Keyword::Reach));
+    s.assert_life(0, 20);
 }

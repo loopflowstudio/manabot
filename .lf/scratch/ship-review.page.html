@@ -1,205 +1,117 @@
-<h1>MTG-597 ship review: Repeatable per-set card coverage and release audit</h1>
+<h1>MTG-767 ship review: Replace prior creature types when artifact animations set a new one</h1>
 
-<p><strong>Headless review note.</strong> No one was available at <code>ship-review</code>, so this page is the post-hoc record and the branch is advancing to delivery as built. Every promised behavior in the plan holds and QA's three rough edges were already fixed in <code>8a1d0d409</code>. Three follow-up Tasks were filed in the <code>coverage</code> Wave (<code>MTG-727</code>, <code>MTG-728</code>, <code>MTG-729</code>) for the untracked gaps surfaced by the audit. Questions 1–3 below remain yours to confirm or reverse.</p>
+<p><strong>Status (headless ship-review).</strong> Implemented in <code>63aaa4f7b8</code>, compressed in <code>7c37c7eef7</code>, QA-verified through <code>managym.Env</code> in <code>21e6fbdae4</code>, and open in <a href="https://github.com/loopflowstudio/manabot/pull/791">PR #791</a> (head <code>e87ec9acaf</code> against base <code>64e7b6478a</code>). Excluding <code>.lf/</code> and regenerated JSON receipts/fixtures, the change touches two card definitions (<code>managym/cards/src/tla.rs</code>, <code>managym/cards/src/vow.rs</code>), their card tests, and the four conformance receipt pins. No engine or state code under <code>managym/src/</code> or <code>managym/state/</code> changed. One deferred Academy UI finding cleared the Task bar and was filed as <strong>MTG-777</strong> in the <code>academy</code> wave; CI checks on PR #791 (including <code>Engine Budget</code>) are still in progress and deferred to CI.</p>
 
-<h2>1. What was built</h2>
+<h2>What changes for the person</h2>
 
-<p>One repeatable CLI, <code>scripts/cards/coverage.py</code> (<code>report</code> and <code>refresh</code>), replaces the old single-set scanner (<code>managym/cards/tests/cards/coverage.py</code>) and freezes the November 2026 set ledgers. Card authors and the coverage operator now work from three committed records under <code>.lf/wave/coverage/</code>—<code>targets.tsv</code>, <code>targets/&lt;list&gt;.tsv</code>, and <code>review.jsonl</code>—joined directly against the live <code>managym</code> catalog, card test files, and optional Scryfall bulk data:</p>
+<p>Under CR 205.1b, an effect that turns an artifact into a "[subtype] artifact creature" without an "in addition to its other types" clause replaces any existing creature types while keeping non-creature card types and subtypes. Previously both <strong>The Mechanist, Aerial Artisan</strong> (<code>tla.rs</code>) and <strong>Sanguine Statuette</strong> (<code>vow.rs</code>) used <code>Modification::AddSubtypes</code>, which appended the new creature type onto whatever creature types the permanent already had.</p>
 
 <ul>
-  <li><strong>Separate Standard and Limited views per set:</strong> Each set report splits <strong>Standard</strong> from <strong>Limited (main)</strong>, <strong>Limited (Special Guests)</strong> (<code>fdn-spg</code>, <code>fra-spg</code>, <code>dft-spg</code>, <code>tdm-spg</code>, <code>eoe-spg</code>, <code>ecl-spg</code>, <code>sos-spg</code>), and <strong>Limited (bonus sheet)</strong> (<code>fin-fca</code>, <code>tla-tle</code>, <code>eoe-eos</code>, <code>spm-mar</code>, <code>msh-mar</code>, <code>sos-soa</code>, <code>tmt-pza</code>, <code>trk-sds</code>). Each row derives <code>Admitted</code>, <code>Indexed</code>, <code>Verified</code> (admitted, tested in its definition set's test file, and free of open defects), and <code>Missing</code> directly from the engine and tests—nobody maintains build or test flags by hand.</li>
-  <li><strong>Offline card-authoring workflow:</strong> <code>.lf/skills/card-batch.md</code> and <code>.lf/skills/card-implement.md</code> now read unbuilt cards and their planning judgment from <code>coverage.py report --set &lt;list&gt; --missing</code> with no Scryfall download. When a card PR lands with tests, the author removes its Oracle-ID row from <code>review.jsonl</code> (or leaves only <code>oracle_id</code> and <code>defects</code> while a bug Task stays open).</li>
-  <li><strong>Card-level Standard gap check and delivery ownership:</strong> Passing <code>--bulk</code> adds printing dates (<code>New</code> / <code>Reprinted</code>), flags any Standard-legal card first printed on or after the earliest Standard target that sits in no Standard list (<code>standard_outside_targets</code>), attributes every identity to its first owner in <code>VOW → Standard + Limited → Cubes → Paper Arena</code> order, and prints Arena buckets by release.</li>
-  <li><strong>Repeatable release and cube upkeep:</strong> Adding a new set means appending one row to <code>targets.tsv</code> (plus its sheets in <code>scripts/cards/limited_sheets.py</code> if any) and running <code>coverage.py refresh --bulk ...</code>; cube exports update with repeatable <code>--cube &lt;list&gt;=&lt;path&gt;</code>.</li>
-  <li><strong>No engine performance impact:</strong> No Rust engine or card source under <code>managym/</code> changed (only <code>managym/cards/tests/cards/README.md</code> and deleting the unused Python script <code>managym/cards/tests/cards/coverage.py</code>), so there is zero hot-path or allocation impact on <code>Engine Budget</code>. CI checks on PR #753 are running and handled by delivery.</li>
+  <li><strong>The Mechanist, Aerial Artisan</strong> animating a 1/1 Thopter token now makes it a 3/1 flying <strong>Construct</strong> artifact creature (losing <code>Thopter</code>) until cleanup restores <code>Thopter</code>. Animating a Clue token keeps the <code>Clue</code> artifact subtype alongside <code>Construct</code> and retains the Clue's draw ability.</li>
+  <li><strong>Sanguine Statuette</strong> animated by sacrificing a Blood token now replaces any prior creature type with <strong>Vampire</strong> (e.g., a token copy of Sanguine Statuette animated into a Construct by The Mechanist becomes only a 3/3 hasty <code>Vampire</code> artifact creature when Blood is sacrificed).</li>
+  <li><strong>Observations and LLM text</strong> expose the replacement via <code>PermanentData.creature_types</code> (the observation field for an effect-set creature-type list; <code>temp_subtypes</code> stays empty because the type was set, not added).</li>
 </ul>
 
-<p><strong>How to try it:</strong> <code>uv run python scripts/cards/coverage.py report --bulk .cache/scryfall/default-cards.jsonl.gz --set fdn --set fra --set fin --set hob --set vow</code></p>
+<p>Real LLM text output from QA (<code>capture_text_decision(env).text</code> on a release build at <code>7c37c7eef7</code>):</p>
 
-<p>Real output on the 2026-12-04 Scryfall snapshot (3.32 s wall time, 120 MiB peak RSS; offline <code>--set hob --missing</code> needs no bulk download):</p>
+<pre><code># Thopter token after Mechanist resolves (was 1/1 flying Thopter artifact creature):
+3/1, flying, creature types set to Construct   # Thopter gone; next turn restores 1/1 Thopter
 
-<pre>## vow — Innistrad: Crimson Vow
+# Clue token after Mechanist resolves (was 0/0 noncreature artifact):
+3/1 artifact creature, flying, animated yes, creature types set to Construct
+# Offer list still includes: Activate ability of P2 (Clue Token)
 
-| Scope | List | Total | New | Reprinted | Admitted | Indexed | Verified | Missing |
-|---|---|---|---|---|---|---|---|---|
-| Paper | vow | 267 | 253 | 14 | 267 | 267 | 259 | 0 |
-| Limited (main) | vow-boosters | 267 | 253 | 14 | 267 | 267 | 259 | 0 |
+# Stack label for Mechanist's activated ability:
+S1: activated ability [D8]; controller You; source P1 (The Mechanist, Aerial Artisan);
+Target artifact token you control becomes a creature in addition to its other types until end of turn.
+Target artifact token you control has base power and toughness 3/1 until end of turn.
+Target artifact token you control becomes Construct until end of turn.
+Target artifact token you control gains flying until end of turn; ability 1; targets clause 1: P2 (Clue Token).</code></pre>
 
-## fdn — Foundations
+<p>Run both card witnesses and the active conformance pins from <code>managym/</code>:</p>
 
-| Scope | List | Total | New | Reprinted | Admitted | Indexed | Verified | Missing |
-|---|---|---|---|---|---|---|---|---|
-| Standard | fdn | 512 | 139 | 373 | 512 | 512 | 484 | 0 |
-| Limited (main) | fdn-boosters | 271 | 135 | 136 | 271 | 271 | 258 | 0 |
-| Limited (Special Guests) | fdn-spg | 10 | 0 | 10 | 10 | 10 | 10 | 0 |
+<pre><code>CARGO_BUILD_JOBS=2 cargo nextest run -p managym -p managym-cards \
+  --test tla --test vow --test semantic_conformance_tests --test-threads 2 \
+  -E 'test(tla::the_mechanist_) | test(vow::sanguine_statuette_) | test(=frozen_ur_vs_gw_5eed) | test(=frozen_case_inventory_covers_the_complete_manifest_and_evidence)'</code></pre>
 
-## fra — Reality Fracture
+<h2>How it works</h2>
 
-| Scope | List | Total | New | Reprinted | Admitted | Indexed | Verified | Missing |
-|---|---|---|---|---|---|---|---|---|
-| Standard | fra | 280 | 268 | 12 | 280 | 280 | 274 | 0 |
-| Limited (main) | fra | 280 (booster_flags_unpopulated) | — | — | 280 | — | 274 | 0 |
-| Limited (Special Guests) | fra-spg | 10 | 0 | 10 | 10 | 0 | 10 | 0 |
-
-## hob — The Hobbit
-
-| Scope | List | Total | New | Reprinted | Admitted | Indexed | Verified | Missing |
-|---|---|---|---|---|---|---|---|---|
-| Standard | hob | 188 | 185 | 3 | 67 | 67 | 66 | 121 |
-| Limited (main) | hob | 188 (booster_flags_unpopulated) | — | — | 67 | — | 66 | 121 |
-
-## fin — Final Fantasy
-
-| Scope | List | Total | New | Reprinted | Admitted | Indexed | Verified | Missing |
-|---|---|---|---|---|---|---|---|---|
-| Standard | fin | 305 | 300 | 5 | 8 | 8 | 5 | 297 |
-| Limited (main) | fin-boosters | 294 | 289 | 5 | 8 | 8 | 5 | 286 |
-| Limited (bonus sheet) | fin-fca | 64 | 0 | 64 | 7 | 7 | 6 | 57 |</pre>
-
-<p>Offline author query (<code>uv run python scripts/cards/coverage.py report --set hob --missing</code>):</p>
-
-<pre>## Missing: hob
-
-| Card | Owner | Cohort | Tier | Dependencies | Obligation | Uncertainty | Defects | Oracle ID |
-|---|---|---|---|---|---|---|---|---|
-| Along the Crooked Way | hob | scoped-results | — | event-history | Entry returns a creature to hand; each creature-card departure from controller graveyard amasses; paid activation grants menace to Goblins/Orcs. | — | — | f4437cb3-85f7-49b5-bb41-6a948549d987 |
-| An Unexpected Party // At the Door | hob | faces-permissions | composition | selection-visibility, layers-attachments, adventure | An Unexpected Party chooses a creature type on entry and grants +2/+2 to matches; At the Door announces X and creates X red Dwarves before Adventure exile. Keep the entry type choice on the enchantment and make the Adventure yield exactly X Dwarves. | — | — | 38503d34-f4f9-4eeb-9b1e-4fec1df921b3 |</pre>
-
-<p><strong>Full-run summary and QA checks</strong> (see <code>.lf/scratch/qa.html</code>):</p>
-<ul>
-  <li>Full bulk run: 1,722 admitted Oracle identities on <code>main</code>, 15,765 paper Arena identities (10,672 net Stage 3 additions), zero <code>standard_outside_targets</code> lines, zero <code>admitted_review</code> lines, and 119 actionable problem lines (85 <code>admitted_untested</code>, 32 <code>missing_booster_index</code>, 2 <code>missing_set_index</code>). FDN's <code>ori.demonic_pact</code> and <code>dgm.mazes_end</code> report admitted and verified; FRA SPG reports 10/10 verified (0 indexed); FIN FCA reports 64 identities; <code>fin-boosters</code> and <code>tdm-boosters</code> each add 1 Stage 1 identity (Vivi Ornitier and Cori-Steel Cutter).</li>
-  <li>Refreshing all 42 membership files into a scratch root reproduced every committed <code>targets/*.tsv</code> byte for byte (3.07 s, 59 MiB) and left <code>targets.tsv</code> unchanged. <code>refresh_printings.py</code> produced byte-identical <code>reprints.tsv</code> and <code>boosters.tsv</code>.</li>
-  <li>QA fixed three CLI rough edges in <code>8a1d0d409</code>: malformed <code>review.jsonl</code> lines now report file and line number, <code>--set</code> accepts any case, and piping output to <code>head</code> exits quietly without a traceback.</li>
-</ul>
-
-<h2>2. How it works</h2>
-
-<p><strong>One sheet inventory feeds both the audit and the engine's booster refresher.</strong> <code>LimitedSheet</code> declares every Special Guests and bonus-sheet pairing once—matched by set code, release date, or pinned fixture—with <code>indexed_in_boosters</code> preserving <code>boosters.tsv</code> until the follow-up indexing Task (<code>MTG-729</code>) lands:</p>
-
-<lf-diff path="scripts/cards/limited_sheets.py" lines="17-80">
-  <lf-note line="22">Transitional flag: keeps refresh_printings.py output byte-identical while letting coverage.py audit every Standard-era Special Guests and bonus sheet and flag missing_booster_index gaps.</lf-note>
-  <lf-note line="68">FRA Special Guests (cn 159–168) is selected by released_at="2026-10-02"; FIN FCA (line 69) is a whole-set sheet.</lf-note>
-</lf-diff>
-
-<p><code>scripts/cards/refresh_printings.py</code> drops its inline <code>bonus_sheet_hosts()</code> table and consumes <code>limited_sheets.SHEETS</code> directly:</p>
-
-<lf-diff path="scripts/cards/refresh_printings.py" lines="24-71">
-  <lf-note line="34">Only indexed_in_boosters=True sheets enter boosters.tsv today, so Limited.of_boosters pools do not change in this PR.</lf-note>
-</lf-diff>
-
-<p><strong>Derived targets and single-writer membership.</strong> People maintain only the 19 work-order rows in <code>.lf/wave/coverage/targets.tsv</code>. <code>read_targets</code> automatically inserts each flagged host's <code>&lt;set&gt;-boosters</code> list followed by its <code>SHEETS</code> entries in both offline and bulk modes; <code>refresh</code> is the sole writer of <code>targets/*.tsv</code>:</p>
-
-<lf-diff path="scripts/cards/coverage_records.py" lines="91-123">
-  <lf-note line="96">Offline reports discover which hosts have populated booster flags from the committed *-boosters.tsv files; refresh passes inventory.booster from Scryfall.</lf-note>
-</lf-diff>
-
-<p><strong>Per-set reporting, card-level Standard gap check, and derived verification.</strong> <code>first_owners</code> attributes every identity to its earliest target (tested directly against the frozen December cube metrics), <code>standard_target_problems</code> catches any post-cutoff Standard-legal card absent from all Standard lists, and <code>print_set_coverage</code> renders Standard, Limited main (or <code>booster_flags_unpopulated</code>), Special Guests, and bonus sheets through one row builder:</p>
-
-<lf-diff path="scripts/cards/coverage.py" lines="30-39"></lf-diff>
-
-<lf-diff path="scripts/cards/coverage.py" lines="200-230">
-  <lf-note line="217">Replaces a hand-maintained adjacent-product table: catches unlisted companion products and brand-new releases missing from targets.tsv alike.</lf-note>
-</lf-diff>
-
-<lf-diff path="scripts/cards/coverage.py" lines="257-339">
-  <lf-note line="299">If a bulk snapshot is older than committed membership, counts stay exact and New/Reprinted print "dates unavailable".</lf-note>
-  <lf-note line="323">Unflagged hosts (fra, hob, msh, sos, tmt, trk) still emit a Limited (main) stand-in row labeled booster_flags_unpopulated alongside their Special Guests and bonus sheets.</lf-note>
-</lf-diff>
-
-<p><strong>Derived test witness and defect problems.</strong> <code>card_problems</code> scans <code>managym/cards/tests/cards/*.rs</code> with comment-aware Rust string tokenization (<code>rust_strings</code>), flags admitted cards with leftover planning rows in <code>review.jsonl</code>, and classifies linked <code>defects</code> as <code>open_defect</code> or <code>stale_defect</code> when <code>--tasks-json</code> is supplied:</p>
-
-<lf-diff path="scripts/cards/coverage.py" lines="341-394">
-  <lf-note line="358">Tested requires a string literal in &lt;definition_set&gt;.rs; mentions in other set files appear only as "(also named in ...)" hints and never count as verified.</lf-note>
-  <lf-note line="368">Only planning rows carrying "cohort" trigger admitted_review; defect-only rows ({"oracle_id", "defects"}) stay valid on admitted cards.</lf-note>
-</lf-diff>
-
-<p><strong>Card authoring skills switch to the audit.</strong> Both <code>card-batch.md</code> and <code>card-implement.md</code> now query <code>report --missing</code> and retire obligations by Oracle ID in <code>review.jsonl</code>:</p>
-
-<lf-diff path=".lf/skills/card-implement.md" lines="7-49"></lf-diff>
-
-<h2>3. Key data structures and APIs</h2>
-
-<p><strong>Versioned records under <code>.lf/wave/coverage/</code></strong> (validated offline in CI via <code>tests/infra/test_card_coverage_audit.py</code>):</p>
+<p>The engine's layer evaluator (<code>managym/src/flow/layers.rs</code>, unchanged) already separates CR 205.1b replacement (<code>Modification::SetCreatureTypes</code>, which strips prior creature subtypes via <code>is_creature_type</code> while keeping artifact/land/enchantment subtypes) from retention (<code>Modification::AddSubtypes</code>). Both cards now select <code>SetCreatureTypes</code>, matching the existing precedent on <strong>Chimeric Staff</strong> (<code>managym/cards/src/usg.rs</code>).</p>
 
 <table>
-<thead><tr><th>File</th><th>Writer</th><th>Schema &amp; invariants</th></tr></thead>
-<tbody>
-<tr><td><code>targets.tsv</code></td><td>People only</td><td>TSV columns <code>list</code>, <code>kind</code> (<code>off-standard</code> | <code>standard</code> | <code>cube</code> | <code>arena</code>), <code>label</code> in delivery order (19 rows: <code>vow</code>, 14 Standard sets, 3 cubes, <code>arena</code>). Derived <code>&lt;set&gt;-boosters</code> and <code>SHEETS</code> targets are never written here.</td></tr>
-<tr><td><code>targets/&lt;list&gt;.tsv</code></td><td><code>coverage.py refresh</code></td><td>TSV columns <code>oracle_id</code> (UUID), <code>copies</code> (positive int), <code>name</code>, sorted by <code>(name.casefold(), oracle_id)</code>. 42 committed files (VOW, 14 Standard sets, 9 flagged main-booster lists, 15 SPG/bonus sheets, 3 cubes). None for <code>arena</code>. Orphan or missing files fail validation.</td></tr>
-<tr><td><code>review.jsonl</code></td><td>Card authors</td><td>One JSON object per line sorted by <code>oracle_id</code> UUID (3,000 rows today). Allowed keys: <code>oracle_id</code>, <code>cohort</code>, <code>tier</code>, <code>dependencies</code> (primary family first), <code>obligation</code>, <code>uncertainty</code>, <code>defects</code> (<code>MTG-&lt;n&gt;</code> list). Must carry either <code>cohort</code> (unbuilt planning row) or strictly <code>{"oracle_id", "defects"}</code> (admitted card with open bug).</td></tr>
-</tbody>
+  <thead>
+    <tr><th>Rules wording / surface</th><th>Engine representation</th><th>Effect</th></tr>
+  </thead>
+  <tbody>
+    <tr>
+      <td>"becomes a [type] artifact creature" (The Mechanist, Sanguine Statuette, Chimeric Staff)</td>
+      <td><code>Modification::BecomeCreature</code> + <code>Modification::SetCreatureTypes</code></td>
+      <td>Drops prior creature subtypes, preserves non-creature subtypes (<code>Clue</code>), sets <code>PermanentData.creature_types = Some([...])</code> with empty <code>temp_subtypes</code>.</td>
+    </tr>
+    <tr>
+      <td>"in addition to its other types" / "It's still a land" (7 other cards)</td>
+      <td><code>Modification::AddSubtypes</code></td>
+      <td>Unchanged; appends subtypes without stripping prior creature types.</td>
+    </tr>
+    <tr>
+      <td>Catalog-bound receipts &amp; fixtures</td>
+      <td><code>ContentPack.content_digest</code> (<code data-no-check>4b96470d1c48…5a441ac</code>)</td>
+      <td>Active conformance receipts moved to suffix <code>artifact-creature-types</code>; five Academy opening fixtures refreshed from recorded offers; prior <code>valakut-other-mountains</code> receipts stay frozen.</td>
+    </tr>
+  </tbody>
 </table>
 
-<p><strong>Python modules and CLI surface</strong> (standard library only, Python 3.12-compatible):</p>
+<h3>Card definitions</h3>
 
-<table>
-<thead><tr><th>Module / Entry point</th><th>Key types and functions</th></tr></thead>
-<tbody>
-<tr><td><code>scripts/cards/limited_sheets.py</code></td><td><code>LimitedSheet(host, code, label, indexed_in_boosters=False, released_at="", fixture="")</code> with <code>.slug</code>, <code>.kind</code>, <code>.printing_ids()</code>, <code>.contains(printing)</code>; tuple <code>SHEETS</code>; <code>main_booster(printing)</code>; <code>printings(path)</code>.</td></tr>
-<tr><td><code>scripts/cards/coverage_records.py</code></td><td><code>Target(slug, kind, label, host="")</code>; <code>Records(targets, members, review)</code>; <code>ReleaseInventory.load(bulk, as_of, printing_ids, *, sheets=())</code>; <code>read_targets</code>, <code>read_members</code>, <code>read_review</code>, <code>read_records</code>, <code>refresh(directory, inventory, cubes)</code>.</td></tr>
-<tr><td><code>scripts/cards/coverage.py</code></td><td><code>first_owners(ordered_lists, admitted)</code>; <code>Catalog.load(snapshot, codes)</code>; <code>rust_strings(source)</code>; <code>report(...)</code>.<br>CLI: <code>report [--bulk PATH] [--as-of YYYY-MM-DD] [--catalog-json PATH] [--tasks-json PATH] [--set CODE ...] [--missing | --members]</code> and <code>refresh --bulk PATH [--as-of YYYY-MM-DD] [--cube LIST=PATH ...]</code>.</td></tr>
-</tbody>
-</table>
+<lf-diff path="managym/cards/src/tla.rs" lines="9462-9506">
+  <lf-note line="9465">Local <code>becomes</code> closure matches <code>sanguine_statuette</code> in <code>vow.rs</code> so the target predicate and until-end-of-turn duration are declared once.</lf-note>
+  <lf-note line="9496">Switching <code>AddSubtypes</code> to <code>SetCreatureTypes</code> drops <code>Thopter</code> while keeping <code>Clue</code> and <code>Artifact</code>.</lf-note>
+</lf-diff>
 
-<h2>4. Trade-offs and invariants going forward</h2>
+<lf-diff path="managym/cards/src/vow.rs" lines="3725-3736">
+  <lf-note line="3730">Same CR 205.1b wording as The Mechanist; folding this one-line fix in avoids a second catalog-digest receipt refresh later.</lf-note>
+</lf-diff>
+
+<h3>Existing layer implementation (unchanged)</h3>
+
+<lf-file path="managym/src/flow/layers.rs" lines="3561-3570"></lf-file>
+
+<h3>Card regressions</h3>
+
+<lf-diff path="managym/cards/tests/cards/tla.rs" lines="6648-6694">
+  <lf-note line="6653"><code>SetCreatureTypes</code> populates <code>creature_types</code> and leaves <code>temp_subtypes</code> empty, matching the <code>lci</code>/<code>snc</code>/<code>emn</code> contract.</lf-note>
+  <lf-note line="6666">Un-ignored XMage witness from <code>managym/tests/fixtures/external_scenarios.jsonl</code> (<code>test_BecomeArtifactCreature_TheMechanistAerialArtisan_1</code>), extended with observation and next-turn cleanup checks.</lf-note>
+</lf-diff>
+
+<lf-diff path="managym/cards/tests/cards/vow.rs" lines="4237-4271">
+  <lf-note line="4255">Copies Sanguine Statuette with Relm's Sketching, animates the token copy into a Construct with The Mechanist, then sacrifices Blood to prove Vampire displaces Construct.</lf-note>
+</lf-diff>
+
+<h2>Engine performance impact</h2>
+
+<p>The diff touches <code>managym/</code> (card definitions, card/conformance tests, and Academy opening fixtures), so CI triggers <code>Engine Budget</code> on PR #791. <strong>CI status:</strong> <code>Engine Budget</code> is still running on head <code>e87ec9acaf</code> (currently building candidate benchmarks; final numbers are deferred to CI / <code>land</code>).</p>
 
 <ul>
-  <li><strong>Standard-set judgment moved into <code>review.jsonl</code>; November ledgers frozen (no <code>reconcile</code> verb).</strong> Widened the migration from ~875 rows (VOW + cubes) to 3,000 rows and updated <code>card-batch.md</code> and <code>card-implement.md</code>. <em>Passed over:</em> keeping November set ledgers live for Standard and adding a <code>reconcile</code> verb—rejected because it leaves two mutable records for the stage actively being worked. (Open in Question 1.)</li>
-  <li><strong>Committed lists are authoritative in both modes; <code>targets.tsv</code> omits sheets.</strong> <code>report --bulk</code> never overrides committed membership—only <code>refresh</code> changes <code>targets/*.tsv</code>, so every membership change arrives as a reviewable diff. <em>Passed over:</em> bulk overrides or 34 hand-maintained rows in <code>targets.tsv</code>.</li>
-  <li><strong>Banned booster cards count as Stage 1 set work.</strong> Committing <code>&lt;set&gt;-boosters.tsv</code> for the nine flagged sets puts banned-in-Standard Limited cards—currently Vivi Ornitier (<code>fin-boosters</code>) and Cori-Steel Cutter (<code>tdm-boosters</code>)—under their set's Stage 1 ownership and offline <code>--missing</code> view, while keeping Standard lists legal-today. <em>Passed over:</em> bulk-only Limited rows or deferring banned booster cards to Gaelaria/Arena. (Open in Question 2.)</li>
-  <li><strong>Card-level <code>standard_outside_targets</code> replaced an adjacent-product table.</strong> Checks every Standard-legal card first printed on or after the earliest Standard target's release rather than maintaining a manual <code>ADJACENT</code> product list.</li>
-  <li><strong>One defect home (<code>review.jsonl</code>) and non-target authored sets kept.</strong> Defects live solely in <code>review.jsonl</code> (not <code>#[ignore = "MTG-n"]</code>). <code>report --set lea</code> still reports <code>Admitted</code> and <code>Tested</code> for authored sets outside <code>targets.tsv</code> after deleting the old scanner.</li>
-  <li><strong><code>boosters.tsv</code>, <code>reprints.tsv</code>, and frozen research untouched.</strong> <code>research/standard-2026-11/sets/*.jsonl</code> and <code>research/coverage-2026-12/</code> remain byte-identical to <code>main</code>, and <code>refresh_printings.py</code> preserves current <code>Limited.of_boosters</code> pools until <code>MTG-729</code> lands.</li>
-  <li><strong>Invariants to keep:</strong>
-    <ul>
-      <li><strong>Six unflagged hosts (<code>fra</code>, <code>hob</code>, <code>msh</code>, <code>sos</code>, <code>tmt</code>, <code>trk</code>):</strong> Scryfall has no booster flags for releases since March 2026, so their <code>Limited (main)</code> row stands in with the Standard list and prints <code>booster_flags_unpopulated</code>. Today their paper set equals their Standard list; if one receives a Standard ban before flags populate, decide whether to pin its boosters by fixture like <code>tla-tle</code>.</li>
-      <li><strong>Pre-land sync check:</strong> Any card PR merged to <code>main</code> while this PR is open may leave planning rows in <code>review.jsonl</code>; rerun <code>coverage.py report</code> after the last sync and delete any <code>admitted_review</code> rows it flags (zero today after <code>686c36260</code> removed seven VOW/Syncopate rows).</li>
-      <li><strong>Test-witness definition:</strong> "Tested" checks string literals (comments stripped) in <code>managym/cards/tests/cards/&lt;definition_set&gt;.rs</code>. Filler props count as tested; mentions in other set files are printed as hints only.</li>
-      <li><strong>Offline CI boundary:</strong> <code>tests/infra/test_card_coverage_audit.py</code> runs under <code>python_unit</code> via <code>.github/ci/select-tests.sh</code> with no network and no Rust build.</li>
-      <li><strong>Security:</strong> Reads public Scryfall bulk data, local repository files, and optional local Task JSON; no credentials, auth, or outbound uploads. No <code>lf security-review</code> required.</li>
-    </ul>
-  </li>
+  <li><strong>Hot-path and allocation impact: none.</strong> Zero files changed under <code>managym/src/</code> or <code>managym/state/</code>. <code>Modification::SetCreatureTypes</code> is an existing enum variant evaluated in the same layer pass.</li>
+  <li><strong>Benchmark exposure: none.</strong> Neither <em>The Mechanist, Aerial Artisan</em> nor <em>Sanguine Statuette</em> appears in the curated <code>ur-lessons-vs-gw-allies</code> decks exercised by <code>bench_search</code> or <code>bench_steps</code>, and those benchmark digests do not fold in <code>ContentPack.content_digest</code> (the hash of registered card definitions). <code>managym/perf/baseline.json</code> is therefore untouched (reference <code>142f2748d6</code>: <code>bench_steps</code> 30,176 steps/s across 115,897 steps / 512 games, digest <code>3012881727928954212</code>; <code>bench_search</code> 71.979 s total, 1.699 s worst reply across seeds 1–3).</li>
 </ul>
 
-<h2>5. Findings</h2>
+<h2>Trade-offs &amp; security</h2>
 
-<lf-component name="decision" id="f1" title="1. 85 admitted_untested cards (59 tested only in another set's file, 26 untested)" recommendation="File Task">
-  <p><strong>Filed headless as <code>MTG-727</code></strong> in the <code>coverage</code> Wave (<em>File admitted card tests in their definition sets and test untested cards</em>). 59 admitted cards have their only test mention in another set's file across ~42 set files (for example Chandra, Torch of Defiance in <code>fra.rs</code>, Jazal Goldmane and Prayer of Binding in <code>fdn.rs</code>, Kaito, Cunning Infiltrator in <code>fra.rs</code>), and 26 have no test mention anywhere (for example Large Bear in <code>hob.rs</code>, four FRA cards, seven VOW cards). Moving and adding Rust tests across 42 set files is a separate test-cleanup outcome outside this audit tooling PR.</p>
+<ul>
+  <li><strong>Settled default — keep <code>Modification::BecomeCreature</code> alongside <code>SetCreatureTypes</code>.</strong> Passed over switching to <code>AddTypes([Artifact, Creature])</code> (the <code>usg.chimeric_staff</code> form). Because The Mechanist's target selector requires an artifact token at both targeting and resolution, and any later type-removing effect wins by timestamp either way, both forms behave identically while <code>BecomeCreature</code> avoids emitting extra shared-effect program tokens.</li>
+  <li><strong>Settled default — include <code>vow.sanguine_statuette</code> in one digest move.</strong> Folding Sanguine Statuette into MTG-767 shares the single refresh of the five Academy fixtures and three conformance receipt sets (named <code>artifact-creature-types</code> for the rule while leaving <code>valakut-other-mountains</code> frozen).</li>
+  <li><strong>Settled default — expose replacement through <code>PermanentData.creature_types</code> only.</strong> Passed over mirroring <code>SetCreatureTypes</code> into <code>temp_subtypes</code>; keeping <code>temp_subtypes</code> empty preserves the established <code>lci</code>/<code>snc</code>/<code>emn</code> contract used by policy encoding and LLM text.</li>
+  <li><strong>Security.</strong> Card-definition, test, and static JSON fixture updates only; no network, credential, filesystem, or untrusted-input surface changed (<code>lf security-review</code> not needed).</li>
+</ul>
+
+<h2>Outside findings</h2>
+
+<lf-component name="decision" id="f1" title="Academy UI renders static printed type lines and ignores creature_types and temp_subtypes" recommendation="File Task">
+  <p><strong>Action taken (headless): filed as Task <code>MTG-777</code> in the <code>academy</code> wave</strong> (<em>Display effective creature types and temp subtypes on Academy permanents</em>).</p>
+  <p><code>PermanentState</code> in <code>academy/ui/src/lib/types.ts</code> (lines 140 and 166) already carries <code>temp_subtypes</code> and <code>creature_types</code> from the engine, but <code>BoardCard.svelte</code> (lines 264, 269) and <code>Inspect.svelte</code> (line 51) render only the printed <code>face.type_line</code>. Anyone watching or inspecting a game in Academy therefore sees no type-line change when The Mechanist, Sanguine Statuette, Chimeric Staff, or Eaten by Piranhas changes creature types. Policy tensors and LLM text already expose the replacement.</p>
 </lf-component>
 
-<lf-component name="decision" id="f2" title="2. 32 missing_booster_index lines, 2 missing_set_index lines, and unindexed sheets" recommendation="File Task">
-  <p><strong>Filed headless as <code>MTG-729</code></strong> in the <code>coverage</code> Wave (<em>Index Special Guests, bonus sheets, and missing reprints in boosters.tsv and reprints.tsv</em>). Covers all 10 <code>fra-spg</code> cards plus admitted cards on <code>msh-mar</code> (6), <code>sos-soa</code> (7), <code>spm-mar</code> (5), <code>tmt-pza</code> (1), and <code>trk-sds</code> (3), six unindexed Standard-era sheets in <code>limited_sheets.py</code>, and two missing reprints (<code>msh — one.blazing_crescendo</code>, <code>sos — rav.last_gasp</code>). Enabling them changes <code>Limited.of_boosters</code> and <code>Constructed.of_sets</code> engine pools and needs a rule for sheets whose host lacks Scryfall booster flags; once enabled, remove the transitional <code>indexed_in_boosters</code> field.</p>
+<lf-component name="decision" id="f2" title="Multi-modification 'becomes' abilities emit four effects repeating the target selector" recommendation="Drop">
+  <p><strong>Action taken (headless): dropped.</strong> Rules model an animation as one continuous effect with one target, while 19 card definitions (including <code>tla.rs</code> and <code>vow.rs</code>) emit one <code>Effect::until_end_of_turn</code> per modification. The compress pass tidied <code>tla.rs</code> into a local <code>becomes</code> closure matching <code>vow.rs</code>; runtime target resolution and timestamps are identical, so refactoring 19 definitions and the effect schema does not clear the Task bar.</p>
 </lf-component>
-
-<lf-component name="decision" id="f3" title="3. 562 unbuilt identities lack review.jsonl rows (294 TRK + 268 across 12 Limited sheets)" recommendation="File Task">
-  <p><strong>Filed headless as <code>MTG-728</code></strong> in the <code>coverage</code> Wave (<em>Populate review.jsonl cohorts and obligations for TRK and unreviewed Limited sheets</em>). The November 2026 ledgers predated TRK and covered Standard main sets only (VOW is now 267/267 admitted, so its earlier 35 unreviewed identities are gone). 294 unbuilt TRK identities and 268 identities across 12 Special Guests / bonus sheets (coordinate <code>fin-fca</code>'s 40 with <code>MTG-713</code>) currently show blank cohorts in <code>report --missing</code>.</p>
-</lf-component>
-
-<lf-component name="decision" id="f4" title="4. Minor rough edges and low-value polish items" recommendation="Drop">
-  <p><strong>Dropped:</strong> (a) QA noted <code>open_defect</code> / <code>stale_defect</code> lines name the card without its definition key (cosmetic; unbuilt cards have no key); (b) a trailing blank line in <code>review.jsonl</code> fails with a located error (strict and clear); (c) <code>scripts/check_tle_coverage.py --bonus-sheet</code> stays until <code>test_tle_allocation.py</code> retires; (d) <code>off-standard</code> labels its stage <code>"VOW"</code> (revisit if a second off-Standard set is added); (e) <code>copies</code> is preserved in TSVs without being printed; (f) Arena buckets prints ~200 rows in full runs (revisit in Stage 3); (g) <code>refresh</code> deletes an obsolete <code>-boosters.tsv</code> if flags ever depopulate, and rotation emptying a Standard list raises "No released members" as a prompt to drop the rotated row from <code>targets.tsv</code>.</p>
-</lf-component>
-
-<h2>6. Questions</h2>
-
-<div data-choice="q1" data-label="1. Review record scope">
-  <p>1. Standard-set judgment (~3,000 rows) moved into <code>.lf/wave/coverage/review.jsonl</code>, freezing the November set ledgers and updating <code>card-batch.md</code> / <code>card-implement.md</code>. Keep that single live record?</p>
-  <button data-value="1a">1a. Keep Standard judgment in review.jsonl with November ledgers frozen (as built)</button>
-  <button data-value="1b">1b. Restrict review.jsonl to VOW and cubes and keep Standard sets on the November ledgers</button>
-</div>
-
-<div data-choice="q2" data-label="2. Banned booster cards in Stage 1">
-  <p>2. Committed <code>&lt;set&gt;-boosters.tsv</code> lists make Standard-banned booster cards (Vivi Ornitier in <code>fin-boosters</code>, Cori-Steel Cutter in <code>tdm-boosters</code>) Stage 1 work for their set rather than Stage 2 (<code>gaelaria</code>). Keep that ownership?</p>
-  <button data-value="2a">2a. Yes, a set closes for Limited as well as Standard (as built)</button>
-  <button data-value="2b">2b. No, defer banned booster cards to Stage 2/3 ownership</button>
-</div>
-
-<div data-choice="q3" data-label="3. Filed Tasks and CLI name">
-  <p>3. Confirm the three follow-up Tasks filed in <code>coverage</code> (<code>MTG-727</code> misfiled/untested tests, <code>MTG-728</code> TRK + sheet review rows, <code>MTG-729</code> booster/reprint indexing) and the CLI path <code>scripts/cards/coverage.py report|refresh</code>?</p>
-  <button data-value="3a">3a. Keep all three Tasks and the CLI path/verbs as built</button>
-  <button data-value="3b">3b. Adjust Tasks or rename CLI (specify in Question 4)</button>
-</div>
-
-<div data-question="q4" data-label="4. Notes or corrections">
-  <p>4. Anything to adjust before or after delivery?</p>
-  <textarea></textarea>
-</div>

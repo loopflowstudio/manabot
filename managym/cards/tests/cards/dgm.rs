@@ -520,6 +520,7 @@ fn sacrifice_colossus_for_mana(
         effects: vec![Effect::AddOneColorManaValue {
             amount: EffectValue::Fixed(1),
             chosen_color: false,
+            restriction: None,
             creature_purposes: Vec::new(),
         }],
         ..Default::default()
@@ -731,4 +732,37 @@ fn melek_reveals_each_card_drawn_between_decisions() {
             revealed.then_some(next_id),
         );
     }
+}
+
+/// CR 707.10: Melek's copy of a spell cast from the library top keeps the
+/// value chosen for X. Mind Twist stands in for Red Sun's Zenith.
+#[test]
+fn melek_copies_an_x_spell_with_the_same_x() {
+    use crate::support::{
+        game::pin_top,
+        play::{choose, choose_mode, settle, spend_colorless, target_opponent},
+    };
+    use managym::agent::action::ActionSpaceKind;
+
+    let mut s = five_color_setup(&["Melek, Izzet Paragon", "Mind Twist", "Hill Giant"]);
+    s.force_permanent_on_battlefield(0, "Melek, Izzet Paragon");
+    for name in ["Hill Giant", "Forest"] {
+        for _ in 0..4 {
+            force_new_card_in_hand(&mut s, 1, name);
+        }
+    }
+    let top = pin_top(&mut s, &["Mind Twist"])[0];
+    s.game_mut().scenario_refresh_priority().unwrap();
+    choose(
+        &mut s,
+        |action| matches!(action, Action::CastSpell { object, .. } if *object == top),
+    );
+    choose_mode(&mut s, 3);
+    if s.action_space().kind == ActionSpaceKind::ChooseTarget {
+        target_opponent(&mut s);
+    }
+    spend_colorless(&mut s);
+    assert_eq!(s.game().state.stack_objects.len(), 2, "Melek triggers");
+    settle(&mut s);
+    assert_eq!(s.zone_size(1, ZoneType::Hand), 2);
 }

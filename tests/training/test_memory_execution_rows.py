@@ -120,11 +120,9 @@ def test_memory_execution_preserves_sampling_bootstrap_and_adam(
         deepcopy(model), "cpu", minibatch_rows=5, execution_rows=2, bootstrap_rows=2
     )
     with torch.no_grad():
-        a = bootstrap_predictions(
-            backend, full, AdmittedRollout(full.agent, batch), full.agent
-        )
+        a = bootstrap_predictions(full, AdmittedRollout(full.agent, batch), full.agent)
         b = bootstrap_predictions(
-            backend, chunked, AdmittedRollout(chunked.agent, batch), chunked.agent
+            chunked, AdmittedRollout(chunked.agent, batch), chunked.agent
         )
         torch.testing.assert_close(a, b, atol=1e-6, rtol=1e-5)
 
@@ -156,12 +154,10 @@ def test_memory_execution_preserves_sampling_bootstrap_and_adam(
                 min_advantage=0,
                 max_grad_norm=0.01,
             )
-            expected_diag = update_damped_iteration(backend, full, batch, learning, 1)
+            expected_diag = update_damped_iteration(full, batch, learning, 1)
             with monkeypatch.context() as patch:
                 patch.setattr(storage, "gather_memory", bounded)
-                actual_diag = update_damped_iteration(
-                    backend, chunked, batch, learning, 1
-                )
+                actual_diag = update_damped_iteration(chunked, batch, learning, 1)
         else:
             learning = Learning(
                 filter_scope=filter_scope,
@@ -171,12 +167,12 @@ def test_memory_execution_preserves_sampling_bootstrap_and_adam(
                 retained_fraction=1,
             )
             expected_diag = update_iteration(
-                backend, full, batch, learning, 0, np.random.default_rng(3)
+                full, batch, learning, 0, np.random.default_rng(3)
             )
             with monkeypatch.context() as patch:
                 patch.setattr(storage, "gather_memory", bounded)
                 actual_diag = update_iteration(
-                    backend, chunked, batch, learning, 0, np.random.default_rng(3)
+                    chunked, batch, learning, 0, np.random.default_rng(3)
                 )
 
         for name, parameter in full.agent.named_parameters():

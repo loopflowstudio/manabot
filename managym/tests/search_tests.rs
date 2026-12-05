@@ -329,7 +329,6 @@ fn off_turn_determinize_revises_changed_opponent_offers() {
         command_id: "before-resampling".into(),
         expected_revision: frame.revision,
         offer_id: pass.id.0,
-        answers: Vec::new(),
         object_preconditions: Vec::new(),
     };
     assert!(matches!(

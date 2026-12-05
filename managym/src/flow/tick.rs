@@ -4,9 +4,10 @@
 use crate::{
     agent::action::{Action, ActionSpace, ActionSpaceKind, AgentError},
     flow::{
+        combat::DeclarationKind,
         combat_actions::AttackObligation,
         decision::{EffectFrame, FrameCompletion},
-        event::GameEvent,
+        event::{BlockAssignment, BlockerStatus, GameEvent},
         game::{Game, GameOutcome, GameProcedure},
         priority::LoopSample,
         proposed_event::EventBinding,
@@ -145,6 +146,10 @@ impl Game {
             }
 
             if let Some(space) = action_space {
+                debug_assert!(
+                    space.kind != ActionSpaceKind::Priority || !self.has_instruction_reveals(),
+                    "a library reveal outlived its instruction"
+                );
                 let (space, aliases) = self.fold_action_space(space);
                 if space.actions.is_empty() {
                     return Err(AgentError(format!(
@@ -196,9 +201,8 @@ impl Game {
         if self.visible_step() == StepKind::FirstStrikeCombatDamage {
             return StepKind::CombatDamage;
         }
-        let active = self.active_player();
         let mut position = turn.next_step_position();
-        while let Some(step) = self.skipped_step(active, position) {
+        while let Some(step) = self.skipped_step(position) {
             position = super::turn::position_after(position.0, step);
         }
         match PHASE_STEPS[position.0][position.1] {
@@ -255,8 +259,7 @@ impl Game {
             // CR 514.3a: repeat cleanup after its priority round finishes.
             self.state.turn.start_cleanup();
         } else {
-            self.state.advance_step();
-            self.skip_steps_if_required();
+            self.advance_to_next_step();
         }
 
         None
@@ -273,33 +276,40 @@ impl Game {
         self.state.turn.start_cleanup();
     }
 
-    /// Pass over the steps the active player skips (CR 614.10): a skipped
-    /// step has no turn-based actions, triggers or priority. A player
-    /// skipping their combat phases passes from the precombat main phase to
-    /// the postcombat one, past any additional combat (CR 500.11).
-    fn skip_steps_if_required(&mut self) {
+    /// A skipped step has no turn-based actions, triggers or priority.
+    fn advance_to_next_step(&mut self) {
+        let mut step = self.state.turn.current_step;
         loop {
+            self.state.advance_step_from(step);
             let turn = &self.state.turn;
-            let position = (turn.current_phase, turn.current_step);
-            let Some(step) = self.skipped_step(self.active_player(), position) else {
+            let Some(skipped) = self.skipped_step((turn.current_phase, turn.current_step)) else {
                 return;
             };
-            self.state.turn.current_step = step;
             self.remember_player_information(false);
-            self.state.advance_step();
+            step = skipped;
         }
     }
 
-    /// The one skip rule (CR 614.10): `None` when `active` plays the step at
-    /// `(phase, step)`, otherwise the step of that phase to advance from.
+    /// Return the step of this phase to advance from when a replacement
+    /// effect (CR 614.10) or an empty combat (CR 508.8) skips the step.
     /// Skipping the combat phase passes over all of its steps (CR 500.11).
-    fn skipped_step(&self, active: PlayerId, (phase, step): (usize, usize)) -> Option<usize> {
-        if phase == PhaseKind::Combat as usize && step == 0 && self.skips_combat_phases(active) {
-            Some(PHASE_STEPS[phase].len() - 1)
-        } else if self.skips_step(active, PHASE_STEPS[phase][step]) {
-            Some(step)
-        } else {
-            None
+    fn skipped_step(&self, (phase, step): (usize, usize)) -> Option<usize> {
+        let active = self.active_player();
+        match PHASE_STEPS[phase][step] {
+            StepKind::BeginningOfCombat if self.skips_combat_phases(active) => {
+                Some(PHASE_STEPS[phase].len() - 1)
+            }
+            StepKind::DeclareBlockers | StepKind::CombatDamage
+                if self
+                    .state
+                    .combat
+                    .as_ref()
+                    .is_none_or(|c| !c.had_attackers()) =>
+            {
+                Some(step)
+            }
+            kind if self.skips_step(active, kind) => Some(step),
+            _ => None,
         }
     }
 
@@ -438,11 +448,10 @@ impl Game {
                 // player puts a lore counter on each Saga they control.
                 let active = self.active_player();
                 let events = self
-                    .battlefield_permanents(active)
-                    .into_iter()
-                    .filter(|&id| self.characteristics(id).final_chapter().is_some())
+                    .layer_views(self.iter_battlefield_permanents(active))
+                    .filter(|(_, view)| view.final_chapter().is_some())
                     .map(
-                        |id| crate::flow::proposed_event::ProposedEvent::CounterChange {
+                        |(id, _)| crate::flow::proposed_event::ProposedEvent::CounterChange {
                             provenance: crate::flow::proposed_event::CounterProvenance::new(
                                 crate::flow::proposed_event::EventCause::TurnAction,
                             ),
@@ -465,16 +474,21 @@ impl Game {
                 let is_first_player_first_turn =
                     self.state.turn.turn_number == 1 && active == PlayerId(0);
                 if !is_first_player_first_turn {
-                    if let Some((replacement, _)) = self.draw(active, 1, true) {
-                        self.run_frame(replacement);
-                    }
+                    self.run_draws(active, 1, true);
                 }
                 None
             }
             StepKind::DeclareAttackers => {
                 let active = self.active_player();
-                let combat = self.state.combat.get_or_insert_default();
-                let Some(attacker) = combat.attackers_to_declare.pop() else {
+                if self.state.combat.as_ref().is_some_and(|combat| {
+                    combat.attackers_to_declare.is_empty() && !combat.attack_tax_charged
+                }) && self.charge_attack_tax(active)
+                {
+                    return self.suspended_decision_action_space();
+                }
+                let Some(attacker) = self.state.next_declarer(DeclarationKind::Attackers) else {
+                    let combat = self.state.combat.get_or_insert_default();
+                    combat.attack_tax_charged = false;
                     combat.declined_attackers.clear();
                     combat.detached_declarers.clear();
                     // CR 508.1 — Attack triggers fire once the whole batch of
@@ -509,12 +523,24 @@ impl Game {
                         .iter()
                         .filter_map(|&permanent| self.permanent_event_ref(permanent))
                         .collect();
+                    let total_power = self.with_layer_board(|board| {
+                        attackers
+                            .iter()
+                            .map(|&id| board.view(id).power)
+                            .sum::<i32>()
+                    });
+                    let total_power = u32::try_from(total_power).unwrap_or(0);
+                    let history = self.state.turn_history_mut(active);
+                    let earlier_max_power = history.max_attack_batch_power;
+                    history.max_attack_batch_power = earlier_max_power.max(total_power);
                     self.record_public_attackers(active, first);
                     self.emit(GameEvent::AttackersDeclared {
                         permanent_defenders: (!permanent_defenders.is_empty())
                             .then(|| Box::new(permanent_defenders)),
                         player: active,
                         attackers,
+                        total_power,
+                        earlier_max_power,
                     });
                     if !visible_attackers.is_empty() {
                         self.emit_observation_event(GameEvent::CombatAttackersDeclared {
@@ -531,30 +557,40 @@ impl Game {
             }
             StepKind::DeclareBlockers => {
                 let defending = self.non_active_player();
-                let combat = self.state.combat.get_or_insert_default();
-                let Some(blocker) = combat.blockers_to_declare.pop() else {
+                let Some(blocker) = self.state.next_declarer(DeclarationKind::Blockers) else {
+                    let combat = self.state.combat.get_or_insert_default();
                     combat.declined_blockers.clear();
                     combat.detached_declarers.clear();
-                    let assignments: Vec<_> = combat
-                        .attacker_to_blockers
-                        .iter()
-                        .filter(|(_, blockers)| !blockers.is_empty())
-                        .map(|(attacker, blockers)| (*attacker, blockers.clone()))
-                        .collect();
-                    let visible_assignments = assignments
-                        .iter()
-                        .filter_map(|(attacker, blockers)| {
-                            let attacker = self.permanent_event_ref(*attacker)?;
-                            let blockers = blockers
-                                .iter()
-                                .filter_map(|blocker| self.permanent_event_ref(*blocker))
-                                .collect::<Vec<_>>();
-                            (!blockers.is_empty()).then_some((attacker, blockers))
-                        })
-                        .collect::<Vec<_>>();
+                    let mut assignments = Vec::new();
+                    let mut visible_assignments = Vec::new();
+                    let combat = self.state.combat.as_ref().expect("block declaration");
+                    for (&attacker, blockers) in &combat.attacker_to_blockers {
+                        if blockers.is_empty() {
+                            continue;
+                        }
+                        for (index, &blocker) in blockers.iter().enumerate() {
+                            // Each blocker declares once. The attacker's first blocker
+                            // also makes it become blocked (CR 509.3c).
+                            assignments.push(BlockAssignment {
+                                attacker,
+                                became_blocked: index == 0,
+                                blocker: Some((blocker, BlockerStatus::NewlyBlocking)),
+                            });
+                        }
+                        let Some(attacker) = self.permanent_event_ref(attacker) else {
+                            continue;
+                        };
+                        let blockers: Vec<_> = blockers
+                            .iter()
+                            .filter_map(|&id| self.permanent_event_ref(id))
+                            .collect();
+                        if !blockers.is_empty() {
+                            visible_assignments.push((attacker, blockers));
+                        }
+                    }
                     self.record_public_blockers(defending, &visible_assignments);
                     if !assignments.is_empty() {
-                        self.emit_trigger_event(GameEvent::BlocksAssigned { assignments });
+                        self.emit_trigger_event(GameEvent::BlocksAssigned(assignments));
                     }
                     if !visible_assignments.is_empty() {
                         self.emit_observation_event(GameEvent::BlockersDeclared {
@@ -603,8 +639,9 @@ impl Game {
     ) -> ActionSpace {
         let obligation = self.attack_obligation(attacker);
         let must_attack = obligation == AttackObligation::MustAttack;
+        let can_decline = !must_attack && self.leaves_payable_attack_declaration(attacker, None);
         let suppress_attack = obligation == AttackObligation::CantAttack
-            || (!must_attack && self.declined_interchangeable_attacker(attacker));
+            || (can_decline && self.declined_interchangeable_attacker(attacker));
         let actions = if suppress_attack {
             vec![Action::DeclareAttacker {
                 player: active,
@@ -612,12 +649,15 @@ impl Game {
                 attack: None,
             }]
         } else {
-            let mut targets = self.declaration_targets(active);
+            let mut targets = self.declaration_targets(active).filter(|&target| {
+                self.attack_affordable(attacker, target)
+                    && self.leaves_payable_attack_declaration(attacker, Some(target))
+            });
             targets
                 .next()
                 .map(Some)
                 .into_iter()
-                .chain((!must_attack).then_some(None))
+                .chain(can_decline.then_some(None))
                 .chain(targets.map(Some))
                 .map(|attack| Action::DeclareAttacker {
                     player: active,

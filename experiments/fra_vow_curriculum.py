@@ -292,9 +292,7 @@ def settings(config: Config) -> SelfPlay:
                 "tau_power": 0.0,
             }
         )
-    precision = recommended_training_precision(
-        config.device, model, backend=config.backend
-    )
+    precision = recommended_training_precision(config.device, model)
     return SelfPlay(
         deck_source=training_deck_source(arm.populations),
         observation=ObservationConfig(
@@ -315,8 +313,6 @@ def settings(config: Config) -> SelfPlay:
         transitions=1 if local else 64,
         workers=config.workers,
         precision=precision,
-        bucketed_shapes=True,
-        live_tokens=not local,
         bootstrap_rows=config.rows,
         learner_rows=config.rows,
         checkpoint_every=config.checkpoint_every,
@@ -333,16 +329,15 @@ def settings(config: Config) -> SelfPlay:
 
 
 def train(config: Config) -> None:
-    from manabot.backends import resolve
+    from manabot.backends.torch.runtime import admit_execution
     from manabot.training.loops.self_play import CLOCKS, self_play
 
-    backend = resolve(config.backend)
     resolved = settings(config)
-    backend.runtime.admit_execution(resolved.device, live_tokens=resolved.live_tokens)
+    admit_execution(resolved.device)
     with track(clocks=CLOCKS, config=config) as run:
         if config.stage_offset > 0:
             resolved = resolved.model_copy(update={"pretrained": run.input("start")})
-        self_play(resolved, run, updates=config.updates, backend=backend)
+        self_play(resolved, run, updates=config.updates)
 
 
 def _finished_stage_milestone(
@@ -461,9 +456,7 @@ def pairing_spec(match: Match[Deal]) -> PairingSpec:
 def play_batch(matches: Sequence[Match[Deal]], emit: Emit[Deal]) -> None:
     populations = {Deal.model_validate(match.config).population for match in matches}
     for population in sorted(populations):
-        read_pools(
-            corpus_path(population), corpus_input(population).sha256, "held_out"
-        )
+        read_pools(corpus_path(population), corpus_input(population).sha256, "held_out")
     play_deals(matches, emit, pairing_spec)
 
 
@@ -490,9 +483,7 @@ def _seatings(
     first_seat: CheckpointSlot | CheckpointPlayer = CheckpointSlot(),
     tags: tuple[str, ...] = (),
 ) -> tuple[Seating, ...]:
-    second_seat = (
-        trophy_heuristic(HEURISTIC_VERSION) if opponent is None else opponent
-    )
+    second_seat = trophy_heuristic(HEURISTIC_VERSION) if opponent is None else opponent
     return tuple(
         Seating(
             name=f"{label_prefix} deal {i + 1}",
@@ -570,9 +561,7 @@ def eval_jobs(state: ExperimentState) -> list[EvalJob]:
 
     for population in POPULATIONS:
         for arm in ARMS:
-            all_ckpts = [
-                c for run in runs_by_arm[arm.name] for c in run.checkpoints
-            ]
+            all_ckpts = [c for run in runs_by_arm[arm.name] for c in run.checkpoints]
             # Chained stages inherit update 0 from their parent's final checkpoint.
             ckpts = (
                 [c for c in all_ckpts if c.at.get("updates", 0) > 0]

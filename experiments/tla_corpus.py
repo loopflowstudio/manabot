@@ -249,7 +249,9 @@ def build_corpus(
             if event_id in trophies:
                 continue
             games = events.setdefault(event_id, {})
-            match_number = int(row["match_number"]) if has_match_number else len(games) + 1
+            match_number = (
+                int(row["match_number"]) if has_match_number else len(games) + 1
+            )
             game_time = row["game_time"] if has_game_time else ""
             game = GameEvidence(
                 row=scanned,

@@ -12,14 +12,16 @@ async function gameOnBoard(page: Page): Promise<string> {
   return (await page.locator('main').getAttribute('data-game'))!;
 }
 
-/** Make one choice (a pass when one is offered) and wait for the board to move. */
+/** Make one choice (a pass when one is offered) and wait for the next stop. */
 async function decide(page: Page): Promise<void> {
-  const offers = page.getByTestId('action-option');
-  await expect(page.locator('[data-testid="action-option"]:enabled').first()).toBeVisible({ timeout: 30_000 });
+  const offers = page.locator('[data-testid="action-option"]:enabled');
+  await expect(offers.first()).toBeVisible({ timeout: 30_000 });
   const seq = await page.locator('main').getAttribute('data-update-seq');
-  const pass = page.locator('[data-testid="action-option"][data-action-type="PRIORITY_PASS_PRIORITY"]');
+  const pass = offers.and(page.locator('[data-action-type="PRIORITY_PASS_PRIORITY"]'));
   await (await pass.count() ? pass.first() : offers.first()).click();
   await expect(page.locator('main')).not.toHaveAttribute('data-update-seq', seq!);
+  // The first update can be a receipt before the opponent and auto-passes finish.
+  await expect(offers.first().or(page.getByTestId('game-result'))).toBeVisible();
 }
 
 /** Eight-card land decks end by native deck-out in a few turns of passing. */
@@ -93,9 +95,16 @@ test('an unfinished game stays in History, replays without a credential and resu
   expect(await gameOnBoard(page)).toBe(game);
   await expect(page.locator('main')).toHaveAttribute('data-frame-revision', revision!);
   await decide(page);
-  // Play alone returns to it, and so does a reload.
+  // Leave Play and wait for the server to release its WebSocket before returning.
+  await page.goto('/games');
+  await expect.poll(async () => {
+    const response = await page.request.get(`/api/__fixtures/play-connection/${encodeURIComponent(game)}`);
+    expect(response.ok()).toBe(true);
+    return response.json();
+  }).toBe(false);
   await page.goto('/');
-  expect(await gameOnBoard(page)).toBe(game);
+  await expect(page.locator('main')).toHaveAttribute('data-game', game);
+  await expect(page).toHaveURL(url => url.pathname === '/' && url.searchParams.get('game') === game);
   await page.reload();
   expect(await gameOnBoard(page)).toBe(game);
   await expect(page.locator('[data-testid="action-option"]:enabled').first()).toBeVisible({ timeout: 30_000 });

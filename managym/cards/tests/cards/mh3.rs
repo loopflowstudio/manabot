@@ -18,7 +18,7 @@ use managym::{
     },
     flow::turn::StepKind,
     state::{
-        effect::{EffectDuration, Modification},
+        effect::{EffectDuration, MaxHandSize, Modification},
         game_object::{ObjectId, PlayerId, Target},
         stack_object::StackObject,
         zone::ZoneType,
@@ -89,9 +89,11 @@ fn necrodominance_sets_maximum_hand_size_five_in_timestamp_order() {
     assert_eq!(later_memory.game().maximum_hand_size(PlayerId(0)), None);
 
     for (change, later_maximum) in [
-        (Modification::ModifyMaxHandSize(-3), Some(2)),
-        (Modification::NoMaximumHandSize, None),
+        (MaxHandSize::Adjust(-3), Some(2)),
+        (MaxHandSize::Unlimited, None),
+        (MaxHandSize::Set(8), Some(8)),
     ] {
+        let change = Modification::MaxHandSize(change);
         let mut earlier = five_color_setup(&["Necrodominance"]);
         player_effect(&mut earlier, 0, change.clone(), EffectDuration::Indefinite);
         earlier.force_permanent_on_battlefield(0, "Necrodominance");
@@ -192,44 +194,30 @@ fn necrodominance_pays_any_amount_of_life_to_draw_that_many() {
 
 #[test]
 fn necrodominance_projects_paid_life_during_draw_replacement() {
-    use managym::{
-        agent::{
-            observation_encoder::ObservationEncoderConfig, observation_rows::InputRows,
-            record_vocabulary::missing_program_tokens,
-        },
-        cards::tokens::{name_value, TokenKind},
-        state::{ability::Effect, card::ReplacementEffect},
-    };
+    use crate::support::inspect::assert_execution_tokens;
+    use managym::cards::tokens::TokenKind::{Structure, Variant};
 
-    let mut s = necrodominance_setup(&["Eruth, Tormented Prophet"]);
-    let eruth = s.force_permanent_on_battlefield(0, "Eruth, Tormented Prophet");
-    let object = s.game().permanent_object(eruth).unwrap();
-    let [ReplacementEffect::DrawInstead { effects, .. }] = s.game_mut().state[object]
-        .replacement_effects
-        .as_mut_slice()
-    else {
-        panic!("Eruth has one draw replacement");
-    };
-    // Suspend inside the replacement without relying on draw replacement ordering.
-    *effects = vec![Effect::Scry { count: 1 }];
+    let cards = ["Bard, King of Dale", "Eruth, Tormented Prophet"];
+    let mut s = necrodominance_setup(&cards);
+    for card in cards {
+        s.force_permanent_on_battlefield(0, card);
+    }
     to_life_payment(&mut s);
-    let assert_admitted = |s: &Scenario, name| {
-        let observation = Observation::new(s.game(), []);
-        InputRows::read(&observation, &ObservationEncoderConfig::default()).unwrap();
-        let key = (TokenKind::Variant as u16, name_value(name));
-        let frame = observation
-            .continuation
-            .iter()
-            .find(|frame| frame.effect_execution.contains(&key))
-            .unwrap_or_else(|| panic!("missing {name}"));
-        assert!(missing_program_tokens(&frame.effect_execution).is_empty());
-    };
-    assert_admitted(&s, "EntryChoiceKind::LifeToPay");
+    assert_execution_tokens(&s, &[(Variant, "EntryChoiceKind::LifeToPay")]);
     pay_life(&mut s, 1);
     assert_eq!(s.life(0), 19);
-    assert_eq!(s.action_space().kind, ActionSpaceKind::Scry);
-    assert_eq!(s.action_space().actions.len(), 2);
-    assert_admitted(&s, "EntryChoice::Number");
+    assert_eq!(s.action_space().kind, ActionSpaceKind::Modal);
+    let replacements = offer_labels(&s);
+    assert_eq!(replacements.len(), 2);
+    assert!(replacements.iter().any(|label| label.contains("Bard")));
+    assert!(replacements.iter().any(|label| label.contains("Eruth")));
+    assert_execution_tokens(
+        &s,
+        &[
+            (Variant, "EntryChoice::Number"),
+            (Structure, "/EntryChoice::Number"),
+        ],
+    );
 }
 
 /// Choose "Pay `amount` life" from the offered amounts, descending into the
@@ -452,4 +440,39 @@ fn consign_to_memory_counters_another_consigns_replicate_trigger() {
         4,
         "all three prowess triggers resolved"
     );
+}
+
+/// A creature Necrodominance exiles instead of putting into its owner's
+/// graveyard never dies (CR 700.4), so only the opponent's creature
+/// triggers a "whenever another creature dies" ability. An injected life
+/// trigger stands in for The Meathook Massacre.
+#[test]
+fn necrodominance_exiled_creatures_do_not_die() {
+    use crate::support::game::inject_ability;
+    use managym::state::{
+        ability::{Ability, Effect, TriggerCondition, TriggerSubject},
+        predicate::CardPredicate,
+    };
+
+    let mut s = necrodominance_setup(&["Gray Ogre", "Lightning Bolt"]);
+    let necro = card_of(&s, permanent_named(&s, "Necrodominance"));
+    inject_ability(
+        &mut s,
+        necro,
+        Ability::Triggered {
+            condition: TriggerCondition::dies(TriggerSubject::another(CardPredicate::creature())),
+            intervening_if: None,
+            effects: vec![Effect::gain_life(1)],
+        },
+    );
+    let mine = s.force_permanent_on_battlefield(0, "Gray Ogre");
+    let theirs = s.force_permanent_on_battlefield(1, "Gray Ogre");
+    let mine_card = card_of(&s, mine);
+    bolt(&mut s, mine);
+    settle(&mut s);
+    assert_eq!(zone_of(&s, mine_card), Some(ZoneType::Exile));
+    s.assert_life(0, 20);
+    bolt(&mut s, theirs);
+    settle(&mut s);
+    s.assert_life(0, 21);
 }

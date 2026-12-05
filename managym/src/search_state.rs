@@ -239,7 +239,15 @@ mod tests {
                 controller: PlayerId(0),
                 profile: Default::default(),
                 mana_value: 3,
-                spent: 3,
+                spent: {
+                    let mut spent = crate::state::payment::PaymentReceipt::default();
+                    spent.record_mana((0..3).map(|_| crate::state::payment::SpentMana {
+                        color: 0,
+                        source: None,
+                        effect: None,
+                    }));
+                    spent
+                },
                 colors: Default::default(),
             },
         );

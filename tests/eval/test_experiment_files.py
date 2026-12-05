@@ -56,6 +56,7 @@ from experiments import (
     seat_comparison,
     tla_aligned_bf16,
     tla_compile,
+    tla_fdn_epoch_bracket,
     tla_frontier,
     tla_frontier_snapshots,
     tla_learning_utilization,
@@ -99,6 +100,18 @@ DECLARED: list[tuple[ModuleType, tuple[str, ...], dict[str, int]]] = [
     ),
     (fdn_vs_fdn_tla, (), {"fdn-only": 1, "fdn-tla": 1}),
     (fra_vow_curriculum, (), {"fra-vow": 1, "curriculum-s1-fdn": 1}),
+    (
+        tla_fdn_epoch_bracket,
+        (),
+        {
+            "ep1-lr1": 1,
+            "ep2-lr1": 1,
+            "ep4-lr1": 1,
+            "ep1-lr4": 1,
+            "ep2-lr3": 1,
+            "ep4-lr3": 1,
+        },
+    ),
     (
         forks,
         (),
@@ -243,13 +256,18 @@ def test_etude_finds_each_current_experiment_and_nothing_else() -> None:
         "gpu_packing_bench",
         "mana_taps",
         "opponent_memory",
+        "search_sweep",
         "seat_comparison",
         "tla_aligned_bf16",
         "tla_compile",
+        "tla_fdn_epoch_bracket",
         "tla_frontier",
         "tla_frontier_snapshots",
         "tla_learning_utilization",
+        "tla_scene_l4_parity",
+        "tla_scene_object_stats",
         "tla_scene_parity",
+        "tla_scene_throughput",
         "tla_teacher_actor_rows",
         "tla_trophies",
         "tla_trophies_colab",
@@ -295,10 +313,11 @@ def test_checkpoint_report_shows_behaviour_next_to_strength(
 
 
 def test_self_play_experiments_and_recipes_report_the_combat_probe() -> None:
+    non_self_play = {"search_sweep", "tla_scene_l4_parity"}
     files = [
         path
         for path in experiment_files(EXPERIMENTS)
-        if "training_jobs" in defined_functions(path)
+        if path.stem not in non_self_play and "training_jobs" in defined_functions(path)
     ]
     files.extend(
         ROOT / "manabot/recipes" / f"{name}.py"
@@ -936,6 +955,27 @@ def test_frontier_eval_jobs_declare_one_typed_pass(tmp_path: Path) -> None:
     assert code_seat(heuristic) == NativeHeuristic(max_actions=64)
 
 
+def test_frontier_card_frames_require_scene_policy_input() -> None:
+    default = tla_frontier.FrontierConfig(size=tla_frontier.SMALL)
+    assert tla_frontier.settings(default).scene is None
+
+    scene = default.model_copy(update={"policy_input": "scene"})
+    without_frames = tla_frontier.settings(scene).scene
+    assert without_frames is not None and not without_frames.card_frames
+
+    with_frames = tla_frontier.settings(
+        scene.model_copy(update={"card_frames": True})
+    ).scene
+    assert with_frames is not None and with_frames.card_frames
+
+    for invalid in (
+        tla_frontier.FrontierConfig(size=tla_frontier.SMALL, card_frames=True),
+        default.model_copy(update={"card_frames": True}),
+    ):
+        with pytest.raises(ValueError, match='requires policy_input="scene"'):
+            tla_frontier.settings(invalid)
+
+
 def test_frontier_medium_input_training_and_evaluation_use_matched_seeds(
     tmp_path: Path,
 ) -> None:
@@ -1421,9 +1461,7 @@ def test_fra_vow_curriculum_chains_stages_and_evaluates_all_four_sets(
         return replace(base, stored=SimpleNamespace(out=(milestone,)))  # type: ignore[arg-type]
 
     s1 = finished_stage("curriculum-s1-fdn", 100)
-    after_s1 = fra_vow_curriculum.training_jobs(
-        state=replace(empty, runs=(s1,))
-    )
+    after_s1 = fra_vow_curriculum.training_jobs(state=replace(empty, runs=(s1,)))
     assert [job.name for job in after_s1] == [
         "fra-vow",
         "curriculum-s1-fdn",
@@ -1449,9 +1487,7 @@ def test_fra_vow_curriculum_chains_stages_and_evaluates_all_four_sets(
         finished_stage("curriculum-s3-fra", 100),
         finished_stage("curriculum-s4-tla", 100),
     )
-    all_jobs = fra_vow_curriculum.training_jobs(
-        state=replace(empty, runs=all_runs)
-    )
+    all_jobs = fra_vow_curriculum.training_jobs(state=replace(empty, runs=all_runs))
     assert [job.name for job in all_jobs] == [
         "fra-vow",
         "curriculum-s1-fdn",

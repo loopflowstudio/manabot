@@ -137,11 +137,7 @@ def test_rules_and_causes_reach_the_persisted_replay(tmp_path: Path) -> None:
     live = list(session.presentation_events)
     session.close(end_reason="disconnect")
     persisted = trace_store.load_trace(session.trace_id, tmp_path)
-    replay = [
-        event
-        for trace_event in persisted["events"]
-        for event in trace_event.get("presentation", [])
-    ]
+    replay = persisted["presentation_tracks"][str(session.human_seat)]
     assert replay == live
     assert _first(replay, "died")["rule"] == "lethal_damage"
 
@@ -149,7 +145,7 @@ def test_rules_and_causes_reach_the_persisted_replay(tmp_path: Path) -> None:
 def test_each_seat_gets_its_own_labels_for_the_reapers_draw(tmp_path: Path) -> None:
     session = _reaper_scenario(tmp_path)
     live = _bolt_the_ogre(session)
-    for viewer, track in session.canonical_presentation.items():
+    for viewer, track in session.trace.presentation_tracks.items():
         cast = _first(track, "cast")
         targeted = _first(track, "targeted")
         died = _first(track, "died")
@@ -172,7 +168,7 @@ def test_each_seat_gets_its_own_labels_for_the_reapers_draw(tmp_path: Path) -> N
             if e["kind"]["kind"] == "drew" and e.get("cause") == ability["seq"]
         )
         assert draw["kind"]["player"] == 1
-        if viewer == 0:
+        if viewer == "0":
             assert draw["kind"] == {"kind": "drew", "player": 1}
             assert "labels" not in draw
             assert draw in live
@@ -196,7 +192,7 @@ def test_real_game_tracks_stay_private_per_seat(tmp_path: Path) -> None:
     session = GameSession(trace_dir=tmp_path)
     session.new_game({"villain_type": "random", "seed": 11, "auto_pass": False})
     for index in range(40):
-        frame = session.current_message()["frame"]
+        frame = session.current_message()["recovery"]["frame"]
         if frame["status"] != "ready":
             break
         offer = next(
@@ -217,8 +213,8 @@ def test_real_game_tracks_stay_private_per_seat(tmp_path: Path) -> None:
             }
         )
 
-    seat0 = session.canonical_presentation[0]
-    seat1 = session.canonical_presentation[1]
+    seat0 = session.trace.presentation_tracks["0"]
+    seat1 = session.trace.presentation_tracks["1"]
     assert len(seat0) == len(seat1) and len(seat0) > 0
     draws_by_player = {0: 0, 1: 0}
     for viewer, track in ((0, seat0), (1, seat1)):
@@ -391,7 +387,7 @@ def test_turn_6_track_passes_activation_counters_and_review_index(
     assert resp.status_code == 200
     body = resp.json()
     assert body["track_history"] is True
-    assert body["history"] == session.canonical_presentation[0]
+    assert body["history"] == session.trace.presentation_tracks["0"]
 
 
 def test_remaining_kinds_searched_looked_sacrificed_and_lost_through_session(

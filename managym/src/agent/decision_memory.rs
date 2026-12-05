@@ -381,12 +381,11 @@ fn snapshot(
         tapped = permanent.tapped;
         ready = game.permanent_can_tap(id);
         attacking = permanent.attacking;
-        blocking = game.state.combat.as_ref().is_some_and(|combat| {
-            combat
-                .attacker_to_blockers
-                .values()
-                .any(|blockers| blockers.contains(&id))
-        });
+        blocking = game
+            .state
+            .combat
+            .as_ref()
+            .is_some_and(|combat| combat.is_blocking(id));
         printed.name = view.name.clone();
         printed.power = Some(view.power);
         printed.toughness = Some(view.toughness);
@@ -1187,6 +1186,31 @@ mod tests {
                 player: PlayerId(0),
             },
         )
+    }
+
+    #[test]
+    fn decision_memory_records_blocking_after_the_attacker_leaves_combat() {
+        use crate::flow::{
+            combat::{AttackTarget, CombatState},
+            turn::PhaseKind,
+        };
+
+        let mut game = game();
+        let attacker = game.create_token("token.soldier", PlayerId(0)).unwrap();
+        let blocker = game.create_token("token.soldier", PlayerId(1)).unwrap();
+        let object = game.permanent_object(blocker).unwrap();
+        game.state.permanents[attacker].as_mut().unwrap().attacking = true;
+        game.state.turn.current_phase = PhaseKind::Combat as usize;
+        game.state.turn.current_step = 2;
+        game.state.turn.turn_based_actions_complete = true;
+        game.state.combat = Some(Box::new(CombatState {
+            attack_targets: vec![(attacker, Some(AttackTarget::Player(PlayerId(1))))],
+            ..Default::default()
+        }));
+        assert!(game.make_creature_block(blocker, attacker));
+        game.remove_permanent_from_combat(attacker);
+
+        assert!(snapshot(&game, object, PlayerId(0), true).blocking);
     }
 
     #[test]

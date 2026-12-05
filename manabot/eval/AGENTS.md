@@ -2,6 +2,9 @@
 
 ### Etude card evaluation
 
+If the diff verifier selects Etude evaluation tests, add `--extra evaluation`
+to the locked development sync so those tests have DuckDB.
+
 Etude page builds reload repository neighbours, including imported helpers.
 Tests that build pages and retain module-level references must restore saved
 `sys.modules` entries and remove neighbours first imported during the build,
@@ -54,13 +57,12 @@ to populate the same `job_name` field as the launcher.
 
 Each worker owns checkpoint loading and residency through
 `manabot.eval.agents.PolicyCache`. Automatic `manabot.eval.batch_play.play_deals`
-groups matches by device after checking their seated checkpoint families.
-Scalar callbacks that both register and play a match use `policies_for_match`
-once and pass the same cache to both operations.
+groups matches by device after checking whether MLX can score their seated
+checkpoints.
 `eval.agent_loader.select_device()` chooses the framework
 and device (`--device`, `MANABOT_EVAL_DEVICE`, `ETUDE_EVAL_DEVICE`, then first
-available); `load_with_precision` returns a synchronous `Logits` forward
-(`Prepared[np.ndarray] -> np.ndarray`). Keep the NumPy arrays inside `Prepared`
+available); `load_with_precision` returns an evaluator with a bound host
+projection and synchronous forward. Keep the NumPy arrays inside `Prepared`
 C-contiguous at host preparation. Seating configs containing records with
 omitted fields must pass their JSON model dump so a retained tournament compares
 alike on resume. Persistence fixtures that inject local outcomes use
@@ -77,6 +79,11 @@ earlier SDKs become readable through `etude convert-eval`, which writes blocks
 beside their files and never rewrites them; converting stored data is an
 explicit step of its own.
 
+Configure rental storage at `r2://manabot/jobs` when the run reads checkpoints
+from other experiments. The launcher issues direct checkpoint URLs inside the
+machine's storage prefix. Scope any explicit launch `--source` listing to the
+experiment when its checkpoints are already pinned.
+
 Etude evaluation tables use `seat` for the participant's index in
 `Match.players`, and `game_seat` for its native game seat (0 is on the play).
 Store loaded runtime fingerprints in `Result.execution`. Etude persists that
@@ -91,6 +98,8 @@ historical `player`/`seat` column rename; never rewrite retained tables for it.
 For endpoint scores, Etude's `matches.newest = 1` identifies the supplying
 delivery in the matching `runs.environment`. Join plays and receipts on
 `(run, match)` and count a standing TLA deal only after all four legs score.
+To reproduce a cited tournament run, assemble its stored `TournamentRun`
+alone and select matching `done` deliveries from that run by `(run, match)`.
 An explicit `evaluating(environment, matches=...)` in a fresh run can replay
 a delivered partial deal under its original match key and environment.
 Every Etude result row names a participant `seat` or a declared `group`; use
@@ -98,13 +107,7 @@ Every Etude result row names a participant `seat` or a declared `group`; use
 native trace's game ID, not its leg index; join evaluator rows to retained card
 blobs by `trace_sha256` within the match, then validate the blob's deal and leg.
 
-### Offline inference reports
-
-Historical LLM receipt readers stay independent of executable model, simulation
-and native imports. Load the evaluation projection only for evaluation inputs;
-keep its simulation dependencies off the LLM-only path. Check this boundary in a
-fresh process with those imports blocked, and exercise mixed reports through the
-actual builder CLI in the existing headless Perf proof.
+### Etude client surface
 
 Use the Etude revision in `uv.lock` for the synchronous `play` / `play_batch`
 evaluation pool. Etude's shared records,

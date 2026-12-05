@@ -24,7 +24,6 @@ from pydantic import Field
 from experiments import fdn_vs_fdn_tla as joint
 from experiments.mana_taps import OBSERVATION
 from experiments.tla_turn_lambda import trained_checkpoints
-from manabot.backends import resolve
 from manabot.eval import timing_drift
 from manabot.eval.card_metrics import CARD_ROLLUPS
 from manabot.eval.tla_trophy_deals import scoring_sources, trophy_heuristic
@@ -172,8 +171,6 @@ def settings(config: Config, *, pretrained: Path | None = None) -> SelfPlay:
         workers=config.workers,
         transitions=1 if local else 64,
         precision="float32" if local else PRECISION,
-        bucketed_shapes=True,
-        live_tokens=config.device == "cuda",
         bootstrap_rows=config.rows,
         learner_rows=config.rows,
         checkpoint_every=config.checkpoint_every,
@@ -196,7 +193,6 @@ def train(config: Config) -> None:
             settings(config, pretrained=pretrained),
             run,
             updates=config.updates,
-            backend=resolve(config.backend),
         )
 
 

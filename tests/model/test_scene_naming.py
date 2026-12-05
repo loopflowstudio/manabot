@@ -256,7 +256,8 @@ def test_equal_rule_printings_keep_distinct_public_names() -> None:
     definitions = [card.definition for card in candidates]
     bear, runeclaw = definitions
     assert bear is not None and runeclaw is not None
-    assert policy.vocabulary.card_bank[bear] == policy.vocabulary.card_bank[runeclaw]
+    card_bank = policy.vocabulary.catalog.card_bank
+    assert card_bank[bear] == card_bank[runeclaw]
 
     settled = []
     for candidate in candidates:

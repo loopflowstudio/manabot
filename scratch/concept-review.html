@@ -3,7 +3,7 @@
 <head>
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
-<title>MTG-582 concept review: VOW commons, slow lands and reprints (at 84575fac0)</title>
+<title>Can a researcher choose card frames once and use the policy everywhere?</title>
 <style>
 /* Default review page theme tokens (light and dark).
  * Override per repository in `.lf/theme.css` (CSS custom properties only). */
@@ -848,298 +848,163 @@ button.lf-btn-quiet[aria-pressed="true"] {
 </head>
 <body>
 <main class="lf-page">
-<h1>MTG-582 concept review: VOW commons, slow lands and reprints (at <code>84575fac0</code>)</h1>
-
-<p><strong>Area reviewed:</strong> the instruction "look at the top N cards,
-take some and put the rest somewhere", traced from the card author's code
-through the engine, the possible-world sampler, the heuristic and Scene. This
-pass reviews <code>a33fe9e26</code>, which changed the shape of
-<code>Decision::SelectCards</code>. That commit carried out the three fixes
-from the previous concept review (<code>e07b11726</code>). The tests were
-fixed in <code>13e4db6a5</code> and <code>03c6b6a95</code>. The setup this
-serves is one person authoring cards from Oracle text, the policy and
-heuristic pilots that play those cards, and possible-world search over a
-private look. The earlier verdicts on the four mechanisms (damage dealt this
-turn, <code>AttackingYou</code>, <code>LibraryEnd</code> and
-<code>CounterUnlessPays</code>) and on removing <code>LookAndSelect</code> in
-favor of <code>SelectCards</code> still apply. This pass did not reopen
-them.</p>
-
-<p><strong>Checks:</strong> since <code>03c6b6a95</code>, only scratch files
-have changed. At that commit, <code>verify_plan.py run --base bfb5ebfb4</code>
-passed in 505 s. It ran 3 conformance tests, 296 rules tests, 2,231 card tests,
-58 engine tests, 40 vector tests and 285 Python tests. The pinned pilot showed
-no drift, and <code>public_api.py check</code> matched. Nothing was rerun in
-this pass. <code>origin/main</code> is one commit ahead
-(<code>469207c16</code>, a Delve payment fix). It adds derives to
-<code>GraveyardArrival</code> and touches none of the APIs reviewed here.</p>
-
-<p><strong>Verdict:</strong> the person's concepts and the code's concepts now
-match in this area. The selection domain is a single typed value, the
-mana-value bound has one owner, and the resampled-prefix behavior has a test
-that fails if it breaks. I found nothing to change in this Task. One earlier
-note remains a separate outcome (N1).</p>
+<h1>Can a researcher choose card frames once and use the policy everywhere?</h1>
+<p>This review follows a private Torch Scene policy from a TLA recipe through a decision, an update, frontier evaluation and failure replay. Both Pass 12 targets are met at <code>2db4e118a</code> against base <code>469207c16</code>. The saved policy owns its input columns. The match owns the legal decision settings. The remaining trade-off is what the default layout costs during projection.</p>
 
 <h2>Review targets</h2>
-<ul>
-<li><strong>Met. F1: one <code>SelectionDomain</code>.</strong>
-<code>Decision::SelectCards.from</code> is now
-<code>Option&lt;SelectionDomain&gt;</code> with the variants
-<code>Zone</code> and <code>LibraryTop</code>, and <code>inspected</code> is
-gone. Every reader matches on the variant. These readers are resolution,
-<code>finish_card_selection</code>, <code>library_inspection</code>, the
-sampler's re-read and minimums, closed-deck search, visible cards,
-<code>project_decision</code> and Scene. The Scene fallback
-(<code>from.or(inspected.map(|p| (Library, p)))</code>) is gone, and Scene
-reads <code>from.map(SelectionDomain::selection)</code>. A <code>Zone</code>
-serializes as its bare selection, so search digests are unchanged. A
-<code>LibraryTop</code> serializes as <code>{"library_top": …}</code>.</li>
-<li><strong>Met. F2: a directed test for the prefix re-read.</strong>
-<code>hidden_library_top_selection_rereads_candidates_in_a_resampled_prefix</code>
-asserts that the resampled pool equals the new top 3. It also asserts that
-<code>candidates</code> equals the qualifying creatures. When no creature is
-present, it asserts <code>min == 0</code> and that a decline is offered. When a
-creature is present, it asserts <code>min == 1</code> and that the creature is
-offered. If the <code>LibraryTop</code> branch were removed, this test would
-fail.</li>
-<li><strong>Met. F3: one owner for the mana-value bound.</strong> The resolved
-bound now exists only in the captured predicate. A negative bound sets
-<code>admits_none</code>, which produces no candidates.
-<code>selection_mana_value_bound_below_zero_admits_no_card</code> covers it.
-Outside-game candidates skip the second filter, because
-<code>outside_game_candidates</code> already matched them against the
-predicate.</li>
-</ul>
+<table><thead><tr><th>Target</th><th>Verdict</th><th>What exercised it</th></tr></thead><tbody>
+<tr><td>Register either layout for one frontier protocol</td><td>Met</td><td>I registered all four stored u200 checkpoints for seeds 60903 and 60904 through the ordinary frontier callback at cap 64. Both 20-column and both 47-column registrations preserved their checkpoint identities. The regression also seats v11 and rejects cap 32 for all three fixture configurations.</td></tr>
+<tr><td>Replay an unreadable decision with the layout that failed</td><td>Met</td><td>The collector recorded one action before an injected failure specific to the expanded projection. The ordinary ledger worker read the JSON from disk, requested frames, matched the decision and reproduced the error. Removing the layout key exercised the historical reader. It requested the base layout and advanced at the same decision. This control would fail if both reads silently used the default.</td></tr>
+</tbody></table>
+<div class="lf-codeblock" data-path="experiments/tla_frontier.py"><div class="lf-codeblock-header"><span class="lf-codeblock-path">experiments/tla_frontier.py:1252-1259</span></div><div class="lf-codeblock-scroll"><table class="lf-code-table"><tbody>
+<tr class="lf-hunk"><td colspan="4">@@ -1246,7 +1251,7 @@ def _registration(</td></tr>
+<tr class="lf-ctx lf-code-row" data-old-line="1247" data-line="1252"><td class="lf-ln lf-ln-old">1247</td><td class="lf-ln lf-ln-new">1252</td><td class="lf-sign"> </td><td>    space = checkpoint.space</td></tr>
+<tr class="lf-ctx lf-code-row" data-old-line="1248" data-line="1253"><td class="lf-ln lf-ln-old">1248</td><td class="lf-ln lf-ln-new">1253</td><td class="lf-sign"> </td><td>    matches = (</td></tr>
+<tr class="lf-add lf-code-row" data-line="1254"><td class="lf-ln lf-ln-old"></td><td class="lf-ln lf-ln-new">1254</td><td class="lf-sign">+</td><td>        space.settings == SceneSpace.from_config(observation).settings</td></tr>
+<tr class="lf-ctx lf-code-row" data-old-line="1250" data-line="1255"><td class="lf-ln lf-ln-old">1250</td><td class="lf-ln lf-ln-new">1255</td><td class="lf-sign"> </td><td>        if isinstance(space, SceneSpace)</td></tr>
+<tr class="lf-ctx lf-code-row" data-old-line="1251" data-line="1256"><td class="lf-ln lf-ln-old">1251</td><td class="lf-ln lf-ln-new">1256</td><td class="lf-sign"> </td><td>        else space.config == observation</td></tr>
+<tr class="lf-ctx lf-code-row" data-old-line="1252" data-line="1257"><td class="lf-ln lf-ln-old">1252</td><td class="lf-ln lf-ln-new">1257</td><td class="lf-sign"> </td><td>    )</td></tr>
+</tbody></table></div></div>
+<div class="lf-codeblock" data-path="tests/training/test_scene_self_play.py"><div class="lf-codeblock-header"><span class="lf-codeblock-path">tests/training/test_scene_self_play.py:347-368</span></div><div class="lf-codeblock-scroll"><table class="lf-code-table"><tbody>
+<tr class="lf-code-row" data-line="347"><td class="lf-ln lf-ln-single">347</td><td>        sys, &quot;argv&quot;, [&quot;game_errors&quot;, str(ledger.path), &quot;--attempt&quot;, &quot;1&quot;, &quot;--worker&quot;]</td></tr>
+<tr class="lf-code-row" data-line="348"><td class="lf-ln lf-ln-single">348</td><td>    )</td></tr>
+<tr class="lf-code-row" data-line="349"><td class="lf-ln lf-ln-single">349</td><td>    game_errors.main()</td></tr>
+<tr class="lf-code-row" data-line="350"><td class="lf-ln lf-ln-single">350</td><td>    replay = json.loads(capsys.readouterr().out)</td></tr>
+<tr class="lf-code-row" data-line="351"><td class="lf-ln lf-ln-single">351</td><td>    assert projected_layouts == [True]</td></tr>
+<tr class="lf-code-row" data-line="352"><td class="lf-ln lf-ln-single">352</td><td>    assert replay[&quot;status&quot;] == &quot;failed&quot;</td></tr>
+<tr class="lf-code-row" data-line="353"><td class="lf-ln lf-ln-single">353</td><td>    assert replay[&quot;matches_runtime&quot;]</td></tr>
+<tr class="lf-code-row" data-line="354"><td class="lf-ln lf-ln-single">354</td><td>    assert replay[&quot;at_retained_failure&quot;]</td></tr>
+<tr class="lf-code-row" data-line="355"><td class="lf-ln lf-ln-single">355</td><td>    assert replay[&quot;matches_binding&quot;]</td></tr>
+<tr class="lf-code-row" data-line="356"><td class="lf-ln lf-ln-single">356</td><td>    assert replay[&quot;matches_error&quot;]</td></tr>
+<tr class="lf-code-row" data-line="357"><td class="lf-ln lf-ln-single">357</td><td>    assert replay[&quot;error&quot;] == ERROR</td></tr>
+<tr class="lf-code-row" data-line="358"><td class="lf-ln lf-ln-single">358</td><td></td></tr>
+<tr class="lf-code-row" data-line="359"><td class="lf-ln lf-ln-single">359</td><td>    legacy = tmp_path / &quot;legacy.jsonl&quot;</td></tr>
+<tr class="lf-code-row" data-line="360"><td class="lf-ln lf-ln-single">360</td><td>    legacy.write_text(json.dumps({**entry, &quot;context&quot;: {}}) + &quot;\n&quot;)</td></tr>
+<tr class="lf-code-row" data-line="361"><td class="lf-ln lf-ln-single">361</td><td>    monkeypatch.setattr(</td></tr>
+<tr class="lf-code-row" data-line="362"><td class="lf-ln lf-ln-single">362</td><td>        sys, &quot;argv&quot;, [&quot;game_errors&quot;, str(legacy), &quot;--attempt&quot;, &quot;1&quot;, &quot;--worker&quot;]</td></tr>
+<tr class="lf-code-row" data-line="363"><td class="lf-ln lf-ln-single">363</td><td>    )</td></tr>
+<tr class="lf-code-row" data-line="364"><td class="lf-ln lf-ln-single">364</td><td>    game_errors.main()</td></tr>
+<tr class="lf-code-row" data-line="365"><td class="lf-ln lf-ln-single">365</td><td>    replay = json.loads(capsys.readouterr().out)</td></tr>
+<tr class="lf-code-row" data-line="366"><td class="lf-ln lf-ln-single">366</td><td>    assert projected_layouts == [True, False]</td></tr>
+<tr class="lf-code-row" data-line="367"><td class="lf-ln lf-ln-single">367</td><td>    assert replay[&quot;status&quot;] == &quot;advanced&quot;</td></tr>
+<tr class="lf-code-row" data-line="368"><td class="lf-ln lf-ln-single">368</td><td>    assert replay[&quot;matches_binding&quot;]</td></tr>
+</tbody></table></div></div>
 
-<h2>Domain concepts ↔ code concepts</h2>
+<h2>What the researcher and the acting seat know</h2>
+<table><thead><tr><th>Interaction</th><th>Code concept</th><th>Aligned?</th></tr></thead><tbody>
+<tr><td>Choose a representation for a new run</td><td><code>FrontierConfig</code> → <code>SceneConfig</code> → <code>SceneSpace</code></td><td>Yes. Choose Scene, then set <code>card_frames=True</code> to supply 47 columns. The default supplies 20. Requesting frames on v11 gives the setting needed to select Scene. This prevents changing the whole architecture accidentally.</td></tr>
+<tr><td>Read what a visible card can do now</td><td><code>ObjectNode</code>, layered characteristics, live or printed frame, last-known information</td><td>Yes. Suki’s power follows the board from a known library position through casting. Battlefield rows use layers and counters. A face-down creature with a public +1/+1 counter can be 3/3 with an undisclosed printing. A disturbed Drogskol Armaments reads mana value 2 at targeting, payment and on the stack. Hidden backs contribute no private frame or program.</td></tr>
+<tr><td>Decide whether to cast Pop Quiz, then take a Lesson</td><td><code>Projection::sideboard</code>, <code>Game::remaining_sideboard</code>, native Learn offer</td><td>Yes. Both layouts show two copies of Combustion Technique before casting. The offer identifies one copy and retrieval leaves one. Extrapolate reveals its committed choices. Swapping the hidden Lesson during a controlled player's Learn leaves the acting policy input identical. For each disclosed seat, its main deck or a visible in-game object must provide outside-game access before Scene includes the remaining inventory. Public reveals and actual offers are represented directly.</td></tr>
+<tr><td>Use the same weights on either side of a deal</td><td><code>read_scene_checkpoint</code>, <code>SceneSpec</code>, frontier registration and Academy session</td><td>Yes. The reader binds the writer’s column names, including for checkpoints predating the flag. Scalar, vector and Academy paths project the seat’s layout. Matching decision settings suffice to register both layouts. Changing the cap still changes the protocol.</td></tr>
+<tr><td>Recover the failing decision</td><td>Private <code>UnreadableAttempt</code> → ledger context → <code>SceneSpace.decision_rows</code></td><td>Yes. The receipt records the projection before the collector resets the stream. Command replay needs the decision settings. Reproducing a projection error also needs the layout. The published <code>GameAttempt</code> signature and ordinary command records keep their contracts.</td></tr>
+<tr><td>Predict default resource use from the 20-column input</td><td>Packed values and temporary Rust <code>Node</code> storage</td><td>No. Column count describes the packed object values. A native node reserves inline space for an optional frame in either layout.</td></tr>
+</tbody></table>
 
-<table>
-<thead><tr><th>What the author or player knows</th><th>Code</th><th>Aligned?</th><th>Notes</th></tr></thead>
-<tbody>
-<tr><td>"Look at the top N. Put up to K [kind] into your hand or onto the battlefield, and the rest on the bottom."</td>
-<td><code>Effect::look_at_top</code> → <code>SelectCards { from: LibraryTop(n), effects: [take, Move(Unselected, rest)] }</code></td>
-<td>yes</td><td>This is the only form. The take and the rest are ordinary <code>Move</code>s.</td></tr>
-<tr><td>Which cards I'm choosing among: "from the top 6" vs. "search your library"</td>
-<td><code>Decision::SelectCards.from: Option&lt;SelectionDomain&gt;</code>: <code>LibraryTop(sel)</code> / <code>Zone(sel)</code></td>
-<td><strong>yes</strong> (was no)</td><td>Each variant holds one owner, one zone and one predicate. The variant says what a resample re-reads: the looked-at prefix or the whole zone. <code>LibraryTop</code>'s owner is always the resolving player, which matches <code>ObjectSelector::LibraryTop</code> ("the resolving player's library").</td></tr>
-<tr><td>"…with mana value ≤ the number of lands you control"</td>
-<td>The captured predicate's <code>max_mana_value</code>. A negative bound sets <code>admits_none</code>.</td>
-<td><strong>yes</strong> (was partial)</td><td>The bound has one owner. Scene's prompt shows it because it reads the same predicate.</td></tr>
-<tr><td>"Reveal it" vs. taking it privately (Scattered Thoughts)</td>
-<td><code>Move { unrevealed }</code>; <code>frame.selected_library_top</code></td>
-<td>yes</td><td>A revealed take publishes its position only when a look at exactly one top card chose it. <code>selected_library_top</code> is derived once, from <code>LibraryTop</code> with a one-card pool, at <code>finish_card_selection</code>. It is a fact about the frame, not a second domain.</td></tr>
-<tr><td>"The rest on the bottom in any order" / "in a random order"</td>
-<td><code>reorder_library_cards</code> → <code>OrderLibrary</code>; <code>LibraryEnd::BottomRandom</code></td>
-<td>yes</td><td>This was unchanged in this pass.</td></tr>
-<tr><td>Where the selection came from: library, hand, milled cards, outside the game</td>
-<td><code>SelectionOrigin</code> next to <code>from</code></td>
-<td>yes</td><td><code>origin</code> also covers selections that have no domain (costs, milled cards and outside-game cards), where <code>from</code> is <code>None</code>. The two fields overlap only on the library, and they answer different questions there: where cards are still present, and what a resample re-reads.</td></tr>
-<tr><td>The action-space kind a selection is published under</td>
-<td><code>ActionSpaceKind::LookAndSelect</code> (6), <code>PromptKind::LookAndSelect</code></td>
-<td>partial</td><td>The name is older than this branch and is now generic. See N1.</td></tr>
-</tbody>
-</table>
-
-<h2>What changed: one selection domain</h2>
-
+<h2>What “frames off” saves</h2>
 <div class="lf-before-after">
   <div class="lf-before-after-pane">
     <div class="lf-before-after-label">Before</div>
-
-<pre><code>Decision::SelectCards {
-    from: Option&lt;Arc&lt;ZoneSelection&gt;&gt;,  // search only
-    inspected: Option&lt;CardPredicate&gt;,     // look only: predicate again
-    ...
-}
-// Scene: from.or(inspected.map(|p| (Library, p)))
-// candidates: predicate AND max_mv (twice)</code></pre>
-
+    <h3>The learner receives the original object values</h3>
+<div class="lf-codeblock" data-path="managym/src/scene/objects.rs"><div class="lf-codeblock-header"><span class="lf-codeblock-path">managym/src/scene/objects.rs:148-161</span></div><div class="lf-codeblock-scroll"><table class="lf-code-table"><tbody>
+<tr class="lf-code-row" data-line="148"><td class="lf-ln lf-ln-single">148</td><td>        self.cards.insert(object, node);</td></tr>
+<tr class="lf-code-row" data-line="149"><td class="lf-ln lf-ln-single">149</td><td>        node</td></tr>
+<tr class="lf-code-row" data-line="150"><td class="lf-ln lf-ln-single">150</td><td>    }</td></tr>
+<tr class="lf-code-row" data-line="151"><td class="lf-ln lf-ln-single">151</td><td></td></tr>
+<tr class="lf-code-row" data-line="152"><td class="lf-ln lf-ln-single">152</td><td>    pub(super) fn live_frame(</td></tr>
+<tr class="lf-code-row" data-line="153"><td class="lf-ln lf-ln-single">153</td><td>        &amp;self,</td></tr>
+<tr class="lf-code-row" data-line="154"><td class="lf-ln lf-ln-single">154</td><td>        object: ObjectId,</td></tr>
+<tr class="lf-code-row" data-line="155"><td class="lf-ln lf-ln-single">155</td><td>        record: &amp;Object,</td></tr>
+<tr class="lf-code-row" data-line="156"><td class="lf-ln lf-ln-single">156</td><td>        keywords: impl FnOnce() -&gt; Keywords,</td></tr>
+<tr class="lf-code-row" data-line="157"><td class="lf-ln lf-ln-single">157</td><td>    ) -&gt; ObjectNode {</td></tr>
+<tr class="lf-code-row" data-line="158"><td class="lf-ln lf-ln-single">158</td><td>        if !self.card_frames {</td></tr>
+<tr class="lf-code-row" data-line="159"><td class="lf-ln lf-ln-single">159</td><td>            return ObjectNode::default();</td></tr>
+<tr class="lf-code-row" data-line="160"><td class="lf-ln lf-ln-single">160</td><td>        }</td></tr>
+<tr class="lf-code-row" data-line="161"><td class="lf-ln lf-ln-single">161</td><td>        let game = self.game;</td></tr>
+</tbody></table></div></div>
+<p>The early return skips the live-frame reads. The verified open and closed TLA probes had byte-identical base object value buffers. Other metadata and programs added 104 bytes per 16-decision packet. The model spends no additional attention positions on the optional columns.</p>
   </div>
   <div class="lf-before-after-pane">
     <div class="lf-before-after-label">After</div>
-
-<pre><code>Decision::SelectCards {
-    from: Option&lt;SelectionDomain&gt;,
-    ...
-}
-enum SelectionDomain {
-    Zone(Arc&lt;ZoneSelection&gt;),
-    LibraryTop(Arc&lt;ZoneSelection&gt;),
-}
-// Scene: from.map(SelectionDomain::selection)
-// candidates: predicate only; bound &lt; 0 admits none</code></pre>
-
+    <h3>The producer still reserves frame storage</h3>
+<div class="lf-codeblock" data-path="managym/src/scene/nodes.rs"><div class="lf-codeblock-header"><span class="lf-codeblock-path">managym/src/scene/nodes.rs:68-79</span></div><div class="lf-codeblock-scroll"><table class="lf-code-table"><tbody>
+<tr class="lf-hunk"><td colspan="4">@@ -61,14 +67,25 @@ pub(crate) type Column = (&amp;&#39;static str, &amp;&#39;static str, Option&lt;u16&gt;, Option&lt;u16&gt;);</td></tr>
+<tr class="lf-ctx lf-code-row" data-old-line="62" data-line="68"><td class="lf-ln lf-ln-old">62</td><td class="lf-ln lf-ln-new">68</td><td class="lf-sign"> </td><td>// Named construction, Python node order and column readings come from the same fields.</td></tr>
+<tr class="lf-ctx lf-code-row" data-old-line="63" data-line="69"><td class="lf-ln lf-ln-old">63</td><td class="lf-ln lf-ln-new">69</td><td class="lf-sign"> </td><td>macro_rules! columns {</td></tr>
+<tr class="lf-add lf-code-row" data-line="70"><td class="lf-ln lf-ln-old"></td><td class="lf-ln lf-ln-new">70</td><td class="lf-sign">+</td><td>    ($name:ident { $($field:ident : $kind:ident),+ $(,)? } $(+ $keywords:ident)? $(; $extra:ident : $extra_type:ty)?) =&gt; {</td></tr>
+<tr class="lf-ctx lf-code-row" data-old-line="65" data-line="71"><td class="lf-ln lf-ln-old">65</td><td class="lf-ln lf-ln-new">71</td><td class="lf-sign"> </td><td>        #[derive(Clone, Debug, Default, PartialEq, Eq)]</td></tr>
+<tr class="lf-add lf-code-row" data-line="72"><td class="lf-ln lf-ln-old"></td><td class="lf-ln lf-ln-new">72</td><td class="lf-sign">+</td><td>        pub(crate) struct $name {</td></tr>
+<tr class="lf-add lf-code-row" data-line="73"><td class="lf-ln lf-ln-old"></td><td class="lf-ln lf-ln-new">73</td><td class="lf-sign">+</td><td>            $(pub(crate) $field: i32,)+</td></tr>
+<tr class="lf-add lf-code-row" data-line="74"><td class="lf-ln lf-ln-old"></td><td class="lf-ln lf-ln-new">74</td><td class="lf-sign">+</td><td>            $(pub(crate) $keywords: [i32; KEYWORD_COUNT],)?</td></tr>
+<tr class="lf-add lf-code-row" data-line="75"><td class="lf-ln lf-ln-old"></td><td class="lf-ln lf-ln-new">75</td><td class="lf-sign">+</td><td>            $(pub(crate) $extra: Option&lt;$extra_type&gt;,)?</td></tr>
+<tr class="lf-add lf-code-row" data-line="76"><td class="lf-ln lf-ln-old"></td><td class="lf-ln lf-ln-new">76</td><td class="lf-sign">+</td><td>        }</td></tr>
+<tr class="lf-ctx lf-code-row" data-old-line="67" data-line="77"><td class="lf-ln lf-ln-old">67</td><td class="lf-ln lf-ln-new">77</td><td class="lf-sign"> </td><td>        impl $name {</td></tr>
+<tr class="lf-ctx lf-code-row" data-old-line="68" data-line="78"><td class="lf-ln lf-ln-old">68</td><td class="lf-ln lf-ln-new">78</td><td class="lf-sign"> </td><td>            fn columns() -&gt; Vec&lt;Column&gt; {</td></tr>
+<tr class="lf-del lf-code-row" data-old-line="69"><td class="lf-ln lf-ln-old">69</td><td class="lf-ln lf-ln-new"></td><td class="lf-sign">-</td><td>                vec![$((stringify!($field), $kind.name(), $kind.scale(), $kind.size())),+]</td></tr>
+<tr class="lf-add lf-code-row" data-line="79"><td class="lf-ln lf-ln-old"></td><td class="lf-ln lf-ln-new">79</td><td class="lf-sign">+</td><td>                let columns = [$((stringify!($field), $kind.name(), $kind.scale(), $kind.size())),+];</td></tr>
+<tr class="lf-ctx lf-code-row" data-old-line="70" data-line="88"><td class="lf-ln lf-ln-old">70</td><td class="lf-ln lf-ln-new">88</td><td class="lf-sign"> </td><td>            }</td></tr>
+<tr class="lf-del lf-code-row" data-old-line="71"><td class="lf-ln lf-ln-old">71</td><td class="lf-ln lf-ln-new"></td><td class="lf-sign">-</td><td>            fn values(&amp;self) -&gt; Vec&lt;i32&gt; { vec![$(self.$field),+] }</td></tr>
+<tr class="lf-ctx lf-code-row" data-old-line="72" data-line="89"><td class="lf-ln lf-ln-old">72</td><td class="lf-ln lf-ln-new">89</td><td class="lf-sign"> </td><td>        }</td></tr>
+<tr class="lf-ctx lf-code-row" data-old-line="73" data-line="90"><td class="lf-ln lf-ln-old">73</td><td class="lf-ln lf-ln-new">90</td><td class="lf-sign"> </td><td>    };</td></tr>
+<tr class="lf-ctx lf-code-row" data-old-line="74" data-line="91"><td class="lf-ln lf-ln-old">74</td><td class="lf-ln lf-ln-new">91</td><td class="lf-sign"> </td><td>}</td></tr>
+</tbody></table></div></div>
+<p><code>NodeData::Object</code> holds the optional frame inline. On CPython 3.13 arm64, the Python-exposed native node’s <code>__basicsize__</code> measured 136 bytes in the earlier MTG-609 build and 248 bytes at this head with either setting. All three opening Scenes contained ten nodes. This measures the fixed Python object allocation, including its native payload. Vector projection uses native storage and does not allocate one Python wrapper per node.</p>
   </div>
 </div>
 
+<p>The probe used seed 609 and identical 13-Island, 11-Opt decks. The earlier checkout was <code>5f738809e</code>, whose node definitions match writer <code>50dd3c8fa9</code>. The 112-byte difference is distinct from the 104-byte packet increase. Neither is a wall-time estimate. Keep the compact packed layout as the default. If CPU preparation becomes the bottleneck in MTG-697, measure temporary node storage and packing there before choosing a different representation. Boxing every expanded frame now would introduce an allocation per object without a measured throughput benefit.</p>
 
-<div class="lf-codeblock" data-path="managym/src/flow/decision.rs"><div class="lf-codeblock-header"><span class="lf-codeblock-path">managym/src/flow/decision.rs:703-746</span></div><div class="lf-codeblock-scroll"><table class="lf-code-table"><tbody>
-<tr class="lf-hunk"><td colspan="4">@@ -683,6 +700,51 @@ pub struct PendingManaBonus {</td></tr>
-<tr class="lf-add lf-code-row" data-line="703"><td class="lf-ln lf-ln-old"></td><td class="lf-ln lf-ln-new">703</td><td class="lf-sign">+</td><td>/// The zone a card selection draws from and the predicate its candidates</td></tr>
-<tr class="lf-add lf-code-row" data-line="704"><td class="lf-ln lf-ln-old"></td><td class="lf-ln lf-ln-new">704</td><td class="lf-sign">+</td><td>/// were read with.</td></tr>
-<tr class="lf-add lf-code-row" data-line="705"><td class="lf-ln lf-ln-old"></td><td class="lf-ln lf-ln-new">705</td><td class="lf-sign">+</td><td>#[derive(Clone, Debug, PartialEq, Eq)]</td></tr>
-<tr class="lf-add lf-code-row" data-line="706"><td class="lf-ln lf-ln-old"></td><td class="lf-ln lf-ln-new">706</td><td class="lf-sign">+</td><td>pub enum SelectionDomain {</td></tr>
-<tr class="lf-add lf-code-row" data-line="707"><td class="lf-ln lf-ln-old"></td><td class="lf-ln lf-ln-new">707</td><td class="lf-sign">+</td><td>    /// The whole zone (&quot;search your library&quot;): a resampled zone is read</td></tr>
-<tr class="lf-add lf-code-row" data-line="708"><td class="lf-ln lf-ln-old"></td><td class="lf-ln lf-ln-new">708</td><td class="lf-sign">+</td><td>    /// again in full.</td></tr>
-<tr class="lf-add lf-code-row" data-line="709"><td class="lf-ln lf-ln-old"></td><td class="lf-ln lf-ln-new">709</td><td class="lf-sign">+</td><td>    Zone(Arc&lt;ZoneSelection&gt;),</td></tr>
-<tr class="lf-add lf-code-row" data-line="710"><td class="lf-ln lf-ln-old"></td><td class="lf-ln lf-ln-new">710</td><td class="lf-sign">+</td><td>    /// A privately looked-at library prefix (`zone` is the library): the</td></tr>
-<tr class="lf-add lf-code-row" data-line="711"><td class="lf-ln lf-ln-old"></td><td class="lf-ln lf-ln-new">711</td><td class="lf-sign">+</td><td>    /// looked-at cards are the selection&#39;s `pool`, and a resampled prefix</td></tr>
-<tr class="lf-add lf-code-row" data-line="712"><td class="lf-ln lf-ln-old"></td><td class="lf-ln lf-ln-new">712</td><td class="lf-sign">+</td><td>    /// re-reads its candidates against the predicate.</td></tr>
-<tr class="lf-add lf-code-row" data-line="713"><td class="lf-ln lf-ln-old"></td><td class="lf-ln lf-ln-new">713</td><td class="lf-sign">+</td><td>    LibraryTop(Arc&lt;ZoneSelection&gt;),</td></tr>
-<tr class="lf-add lf-code-row" data-line="714"><td class="lf-ln lf-ln-old"></td><td class="lf-ln lf-ln-new">714</td><td class="lf-sign">+</td><td>}</td></tr>
-<tr class="lf-add lf-code-row" data-line="715"><td class="lf-ln lf-ln-old"></td><td class="lf-ln lf-ln-new">715</td><td class="lf-sign">+</td><td></td></tr>
-<tr class="lf-add lf-code-row" data-line="716"><td class="lf-ln lf-ln-old"></td><td class="lf-ln lf-ln-new">716</td><td class="lf-sign">+</td><td>impl SelectionDomain {</td></tr>
-<tr class="lf-add lf-code-row" data-line="717"><td class="lf-ln lf-ln-old"></td><td class="lf-ln lf-ln-new">717</td><td class="lf-sign">+</td><td>    pub fn selection(&amp;self) -&gt; &amp;Arc&lt;ZoneSelection&gt; {</td></tr>
-<tr class="lf-add lf-code-row" data-line="718"><td class="lf-ln lf-ln-old"></td><td class="lf-ln lf-ln-new">718</td><td class="lf-sign">+</td><td>        match self {</td></tr>
-<tr class="lf-add lf-code-row" data-line="719"><td class="lf-ln lf-ln-old"></td><td class="lf-ln lf-ln-new">719</td><td class="lf-sign">+</td><td>            Self::Zone(selection) | Self::LibraryTop(selection) =&gt; selection,</td></tr>
-<tr class="lf-add lf-code-row" data-line="720"><td class="lf-ln lf-ln-old"></td><td class="lf-ln lf-ln-new">720</td><td class="lf-sign">+</td><td>        }</td></tr>
-<tr class="lf-add lf-code-row" data-line="721"><td class="lf-ln lf-ln-old"></td><td class="lf-ln lf-ln-new">721</td><td class="lf-sign">+</td><td>    }</td></tr>
-<tr class="lf-add lf-code-row" data-line="722"><td class="lf-ln lf-ln-old"></td><td class="lf-ln lf-ln-new">722</td><td class="lf-sign">+</td><td></td></tr>
-<tr class="lf-add lf-code-row" data-line="723"><td class="lf-ln lf-ln-old"></td><td class="lf-ln lf-ln-new">723</td><td class="lf-sign">+</td><td>    /// The selection when it spans its whole zone.</td></tr>
-<tr class="lf-add lf-code-row" data-line="724"><td class="lf-ln lf-ln-old"></td><td class="lf-ln lf-ln-new">724</td><td class="lf-sign">+</td><td>    pub fn whole_zone(&amp;self) -&gt; Option&lt;&amp;Arc&lt;ZoneSelection&gt;&gt; {</td></tr>
-<tr class="lf-add lf-code-row" data-line="725"><td class="lf-ln lf-ln-old"></td><td class="lf-ln lf-ln-new">725</td><td class="lf-sign">+</td><td>        match self {</td></tr>
-<tr class="lf-add lf-code-row" data-line="726"><td class="lf-ln lf-ln-old"></td><td class="lf-ln lf-ln-new">726</td><td class="lf-sign">+</td><td>            Self::Zone(selection) =&gt; Some(selection),</td></tr>
-<tr class="lf-add lf-code-row" data-line="727"><td class="lf-ln lf-ln-old"></td><td class="lf-ln lf-ln-new">727</td><td class="lf-sign">+</td><td>            Self::LibraryTop(_) =&gt; None,</td></tr>
-<tr class="lf-add lf-code-row" data-line="728"><td class="lf-ln lf-ln-old"></td><td class="lf-ln lf-ln-new">728</td><td class="lf-sign">+</td><td>        }</td></tr>
-<tr class="lf-add lf-code-row" data-line="729"><td class="lf-ln lf-ln-old"></td><td class="lf-ln lf-ln-new">729</td><td class="lf-sign">+</td><td>    }</td></tr>
-<tr class="lf-add lf-code-row" data-line="730"><td class="lf-ln lf-ln-old"></td><td class="lf-ln lf-ln-new">730</td><td class="lf-sign">+</td><td>}</td></tr>
-<tr class="lf-add lf-code-row" data-line="731"><td class="lf-ln lf-ln-old"></td><td class="lf-ln lf-ln-new">731</td><td class="lf-sign">+</td><td></td></tr>
-<tr class="lf-add lf-code-row" data-line="732"><td class="lf-ln lf-ln-old"></td><td class="lf-ln lf-ln-new">732</td><td class="lf-sign">+</td><td>/// A whole-zone domain serializes as its bare selection, the form state</td></tr>
-<tr class="lf-add lf-code-row" data-line="733"><td class="lf-ln lf-ln-old"></td><td class="lf-ln lf-ln-new">733</td><td class="lf-sign">+</td><td>/// digests already record for searches.</td></tr>
-<tr class="lf-add lf-code-row" data-line="734"><td class="lf-ln lf-ln-old"></td><td class="lf-ln lf-ln-new">734</td><td class="lf-sign">+</td><td>impl serde::Serialize for SelectionDomain {</td></tr>
-<tr class="lf-add lf-code-row" data-line="735"><td class="lf-ln lf-ln-old"></td><td class="lf-ln lf-ln-new">735</td><td class="lf-sign">+</td><td>    fn serialize&lt;S: serde::Serializer&gt;(&amp;self, serializer: S) -&gt; Result&lt;S::Ok, S::Error&gt; {</td></tr>
-<tr class="lf-add lf-code-row" data-line="736"><td class="lf-ln lf-ln-old"></td><td class="lf-ln lf-ln-new">736</td><td class="lf-sign">+</td><td>        use serde::ser::SerializeMap;</td></tr>
-<tr class="lf-add lf-code-row" data-line="737"><td class="lf-ln lf-ln-old"></td><td class="lf-ln lf-ln-new">737</td><td class="lf-sign">+</td><td>        match self {</td></tr>
-<tr class="lf-add lf-code-row" data-line="738"><td class="lf-ln lf-ln-old"></td><td class="lf-ln lf-ln-new">738</td><td class="lf-sign">+</td><td>            Self::Zone(selection) =&gt; selection.serialize(serializer),</td></tr>
-<tr class="lf-add lf-code-row" data-line="739"><td class="lf-ln lf-ln-old"></td><td class="lf-ln lf-ln-new">739</td><td class="lf-sign">+</td><td>            Self::LibraryTop(selection) =&gt; {</td></tr>
-<tr class="lf-add lf-code-row" data-line="740"><td class="lf-ln lf-ln-old"></td><td class="lf-ln lf-ln-new">740</td><td class="lf-sign">+</td><td>                let mut map = serializer.serialize_map(Some(1))?;</td></tr>
-<tr class="lf-add lf-code-row" data-line="741"><td class="lf-ln lf-ln-old"></td><td class="lf-ln lf-ln-new">741</td><td class="lf-sign">+</td><td>                map.serialize_entry(&quot;library_top&quot;, selection)?;</td></tr>
-<tr class="lf-add lf-code-row" data-line="742"><td class="lf-ln lf-ln-old"></td><td class="lf-ln lf-ln-new">742</td><td class="lf-sign">+</td><td>                map.end()</td></tr>
-<tr class="lf-add lf-code-row" data-line="743"><td class="lf-ln lf-ln-old"></td><td class="lf-ln lf-ln-new">743</td><td class="lf-sign">+</td><td>            }</td></tr>
-<tr class="lf-add lf-code-row" data-line="744"><td class="lf-ln lf-ln-old"></td><td class="lf-ln lf-ln-new">744</td><td class="lf-sign">+</td><td>        }</td></tr>
-<tr class="lf-add lf-code-row" data-line="745"><td class="lf-ln lf-ln-old"></td><td class="lf-ln lf-ln-new">745</td><td class="lf-sign">+</td><td>    }</td></tr>
-<tr class="lf-add lf-code-row" data-line="746"><td class="lf-ln lf-ln-old"></td><td class="lf-ln lf-ln-new">746</td><td class="lf-sign">+</td><td>}</td></tr>
+<h2>What the comparison isolates</h2>
+<table><thead><tr><th>Item</th><th>Classification and evidence</th></tr></thead><tbody>
+<tr><td>Card representation</td><td><strong>Intentional hypothesis.</strong> Expanded Scene adds 27 columns per object, including mana value, nine types, legendary status, 14 keyword flags, +1/+1 counters and outside-game status. It fills the existing P/T columns beyond the battlefield. At width 64 the first projection gains 1,728 weights. Both arms expand definition references into shared printed programs. One process-local catalog serves both layouts. Learned word vectors belong to each policy.</td></tr>
+<tr><td>Incumbent v11</td><td><strong>Intentional whole-policy control.</strong> The native observation layout supplies permanent, spell, choice and relation rows. The Torch v11 policy projects typed rows and binds action focus. Its semantic card encoder reads printed programs. Scene represents target spans, pending decisions and offered or committed choices as graph edges. Both Scene arms keep sickness, land plays, combat state and counters. A comparison against v11 measures the combined representations, trunks and heads.</td></tr>
+<tr><td>Heads and optimization</td><td><strong>Controlled between Scene arms.</strong> Both use per-kind projections, separately normalized text and numeric streams, a ReLU actor with final gain 0.01 and a count-weighted critic with a hidden MLP. Both ran width 64, two blocks, four heads, a GRU program encoder, peak learning rate 0.0001 and 16 streams. Wider input changes initialization draws and the game trajectories diverge. Matching the seed pairs does not guarantee identical downstream initial weights or decision counts.</td></tr>
+<tr><td>Collection versus learning</td><td><strong>Controlled.</strong> Fixed-weight collection caches detached printing vectors. The learner recomputes them with gradients. The optional Transformer has zero dropout. Offer messages and committed messages have independent degree normalization. The CPU train-mode pre/post-update checks and the stacked-versus-expanded logit, value and gradient checks passed for both layouts. The stored CUDA BF16 smoke’s largest discrepancy was 0.000977 against tolerance 0.002. Existing Scene components cover first-step message gradients and jagged attention bounds. The change adds no new belief or history input.</td></tr>
+<tr><td>Serving and interpretation</td><td><strong>Limits on attribution.</strong> Nine FDN word keys absent from the checkpoints received the ordinary zero embedding. The frozen v1 TLA scorer guards the writer’s graph. FDN uses ordinary checkpoint serving. The tests and retained forward probes cover the reading path. They cannot establish playing strength on every unseen printing.</td></tr>
+</tbody></table>
+
+<h2>Playing strength and cost</h2>
+<table><thead><tr><th>Expanded vs base, two fixed seeds</th><th>TLA score, 95% interval</th><th>FDN score, 95% interval</th></tr></thead><tbody>
+<tr><td>u200 against u200</td><td>54.3% [50.8, 58.2]</td><td>48.8% [45.3, 52.3]</td></tr>
+<tr><td>u400 against u400</td><td>51.0% [47.7, 54.1]</td><td>49.0% [45.5, 52.1]</td></tr>
+<tr><td>Equal active-time budget, u350 against u400</td><td>43.4% [40.0, 47.3]</td><td>Outside this readout</td></tr>
+</tbody></table>
+<p>The early TLA advantage occurred at equal update count. Both expanded arms took longer to reach u200. At u400 the L4 time ratios were 1.0550 and 1.0526. The two arms also collected different numbers of decisions. At equal time, the coarse milestone schedule left 188 or 200 seconds unused for the expanded policies. Against native-v4 on FDN at u400 the expanded and base scores were 22.5% and 23.8%. The two u400 TLA scores against retained v11 were 54.1% and 54.5%.</p>
+<p>All 64 deals crossed both seats and both deck assignments. The intervals resample whole deals jointly across two training seeds. They describe deal uncertainty for these saved weights. The early and FDN follow-ups cost USD 0. The FDN receipt lists 3,072 successful Command replays, 213,604 decisions and zero unreadable games. Of 262 FDN main-deck names, 257 were absent from the training main decks. The 55% endpoint and 1.05× timing predictions both missed. These results support keeping frames available as a private opt-in. They supply no basis for repeating this paid configuration.</p>
+<div class="lf-codeblock" data-path="experiments/reports/tla-scene-object-stats.md"><div class="lf-codeblock-header"><span class="lf-codeblock-path">experiments/reports/tla-scene-object-stats.md:234-246</span></div><div class="lf-codeblock-scroll"><table class="lf-code-table"><tbody>
+<tr class="lf-code-row" data-line="234"><td class="lf-ln lf-ln-single">234</td><td>| v2 u200 vs v1 u200 | 51.6% (46.9–56.2) | 46.1% (41.4–50.4) | 48.8% (45.3–52.3) |</td></tr>
+<tr class="lf-code-row" data-line="235"><td class="lf-ln lf-ln-single">235</td><td>| v2 u200 vs native-v4 | 17.6% (13.3–21.9) | 21.1% (16.8–25.8) | 19.3% (15.6–23.2) |</td></tr>
+<tr class="lf-code-row" data-line="236"><td class="lf-ln lf-ln-single">236</td><td>| v1 u200 vs native-v4 | 21.5% (17.2–26.2) | 19.9% (15.6–24.2) | 20.7% (17.0–24.4) |</td></tr>
+<tr class="lf-code-row" data-line="237"><td class="lf-ln lf-ln-single">237</td><td>| v2 u400 vs v1 u400 | 51.2% (47.3–55.5) | 46.9% (42.2–51.6) | 49.0% (45.5–52.1) |</td></tr>
+<tr class="lf-code-row" data-line="238"><td class="lf-ln lf-ln-single">238</td><td>| v2 u400 vs native-v4 | 22.7% (17.2–27.7) | 22.3% (17.6–27.3) | 22.5% (17.8–27.1) |</td></tr>
+<tr class="lf-code-row" data-line="239"><td class="lf-ln lf-ln-single">239</td><td>| v1 u400 vs native-v4 | 23.8% (18.8–28.9) | 23.8% (18.8–28.9) | 23.8% (19.7–28.1) |</td></tr>
+<tr class="lf-code-row" data-line="240"><td class="lf-ln lf-ln-single">240</td><td></td></tr>
+<tr class="lf-code-row" data-line="241"><td class="lf-ln lf-ln-single">241</td><td>Local Etude run `tla-scene-object-stats-fdn.7598c7ffd967` used scorer</td></tr>
+<tr class="lf-code-row" data-line="242"><td class="lf-ln lf-ln-single">242</td><td>`367315d0e` on four Torch CPU workers in float32. It completed 768 crossed</td></tr>
+<tr class="lf-code-row" data-line="243"><td class="lf-ln lf-ln-single">243</td><td>matchups in 3,731 seconds and cost USD 0. All 3,072 games passed Command</td></tr>
+<tr class="lf-code-row" data-line="244"><td class="lf-ln lf-ln-single">244</td><td>replay, covering 213,604 decisions. There were zero unreadable games, failed</td></tr>
+<tr class="lf-code-row" data-line="245"><td class="lf-ln lf-ln-single">245</td><td>replays, unattempted legs, or draws.</td></tr>
+<tr class="lf-code-row" data-line="246"><td class="lf-ln lf-ln-single">246</td><td></td></tr>
 </tbody></table></div></div>
 
-<p>The sampler now matches on the domain. A <code>Zone</code> re-reads the
-whole zone. A <code>LibraryTop</code> re-reads its prefix against the same
-predicate and caps <code>min</code> at the number of candidates:</p>
+<h2>Rules and contracts</h2>
+<p>The directed native tests cover Pop Quiz moving the selected Lesson, Suki’s characteristic-defined power in all zones, and Void Winnower distinguishing odd and even Disturb spells. The Scene tests exercise disclosure before Learn, the chosen face through payment and the board dependence during scry. Phase reuses outside-game Lesson search, Forge delegates Learn to the player, and XMage uses a Lesson-filtered Wish effect. Those resolution mechanisms provide no precedent for a pre-cast neural inventory budget. That is a Scene design decision. <a href="https://github.com/phase-rs/phase/blob/main/crates/engine/src/game/effects/learn.rs">Phase Learn</a> · <a href="https://github.com/Card-Forge/forge/blob/master/forge-game/src/main/java/forge/game/ability/effects/LearnEffect.java">Forge Learn</a> · <a href="https://github.com/magefree/mage/blob/master/Mage/src/main/java/mage/abilities/effects/common/LearnEffect.java">XMage Learn</a></p>
+<p>Suki’s card script in Forge counts creatures its controller controls. XMage gives the ability all-zone scope. Those readings agree with the engine’s printed-stat calculation for a disclosed Suki in hand, in the library or outside the game. For Disturb, XMage’s stack test checks the back face and the front face’s mana value together. The directed managym test adds the legality consequence under Void Winnower. The earlier review identified Phase’s layers and casting paths as general precedents. <a href="https://github.com/Card-Forge/forge/blob/master/forge-gui/res/cardsfolder/s/suki_kyoshi_warrior.txt">Forge Suki</a> · <a href="https://github.com/magefree/mage/blob/master/Mage.Sets/src/mage/cards/s/SukiKyoshiWarrior.java">XMage Suki</a> · <a href="https://github.com/magefree/mage/blob/master/Mage.Tests/src/test/java/org/mage/test/cards/abilities/keywords/DisturbTest.java">XMage Disturb</a> · <a href="https://github.com/phase-rs/phase/blob/main/crates/engine/src/game/casting.rs">Phase casting</a></p>
+<p>The public API snapshot matched at this head and the package-boundary checks passed with one environment skip. Scene stays off the published policy API. The optional exceptional spell mana value in observation JSON lets current readers recover older captures. An older strict reader can reject a new exceptional capture. This is the persistent format decision for ship review.</p>
+<p>Fetched main has since advanced to <code>525e8cd8a</code>, changing target clauses in rules files shared by this branch. A read-only merge-tree check merged the trees cleanly. The tests above ran on the reviewed head. At integration, exercise the target/payment and stacked-face fixtures on the synced tree. Keep the original experiment receipts attached to their writing revisions.</p>
 
-<div class="lf-codeblock" data-path="managym/src/flow/selection_sampling.rs"><div class="lf-codeblock-header"><span class="lf-codeblock-path">managym/src/flow/selection_sampling.rs:1541-1599</span></div><div class="lf-codeblock-scroll"><table class="lf-code-table"><tbody>
-<tr class="lf-code-row" data-line="1541"><td class="lf-ln lf-ln-single">1541</td><td>            Decision::SelectCards {</td></tr>
-<tr class="lf-code-row" data-line="1542"><td class="lf-ln lf-ln-single">1542</td><td>                from,</td></tr>
-<tr class="lf-code-row" data-line="1543"><td class="lf-ln lf-ln-single">1543</td><td>                pool,</td></tr>
-<tr class="lf-code-row" data-line="1544"><td class="lf-ln lf-ln-single">1544</td><td>                candidates,</td></tr>
-<tr class="lf-code-row" data-line="1545"><td class="lf-ln lf-ln-single">1545</td><td>                selected,</td></tr>
-<tr class="lf-code-row" data-line="1546"><td class="lf-ln lf-ln-single">1546</td><td>                min,</td></tr>
-<tr class="lf-code-row" data-line="1547"><td class="lf-ln lf-ln-single">1547</td><td>                ..</td></tr>
-<tr class="lf-code-row" data-line="1548"><td class="lf-ln lf-ln-single">1548</td><td>            } =&gt; {</td></tr>
-<tr class="lf-code-row" data-line="1549"><td class="lf-ln lf-ln-single">1549</td><td>                rebind(selected.iter_mut(), &amp;rebinding.objects);</td></tr>
-<tr class="lf-code-row" data-line="1550"><td class="lf-ln lf-ln-single">1550</td><td>                match from.as_ref() {</td></tr>
-<tr class="lf-code-row" data-line="1551"><td class="lf-ln lf-ln-single">1551</td><td>                    Some(SelectionDomain::Zone(source))</td></tr>
-<tr class="lf-code-row" data-line="1552"><td class="lf-ln lf-ln-single">1552</td><td>                        if hidden_from(self, source, rebinding.commitments.viewer)</td></tr>
-<tr class="lf-code-row" data-line="1553"><td class="lf-ln lf-ln-single">1553</td><td>                            &amp;&amp; self</td></tr>
-<tr class="lf-code-row" data-line="1554"><td class="lf-ln lf-ln-single">1554</td><td>                                .state</td></tr>
-<tr class="lf-code-row" data-line="1555"><td class="lf-ln lf-ln-single">1555</td><td>                                .zones</td></tr>
-<tr class="lf-code-row" data-line="1556"><td class="lf-ln lf-ln-single">1556</td><td>                                .zone_objects(source.zone, source.owner)</td></tr>
-<tr class="lf-code-row" data-line="1557"><td class="lf-ln lf-ln-single">1557</td><td>                                .iter()</td></tr>
-<tr class="lf-code-row" data-line="1558"><td class="lf-ln lf-ln-single">1558</td><td>                                .any(|object| !rebinding.commitments.pins(*object)) =&gt;</td></tr>
-<tr class="lf-code-row" data-line="1559"><td class="lf-ln lf-ln-single">1559</td><td>                    {</td></tr>
-<tr class="lf-code-row" data-line="1560"><td class="lf-ln lf-ln-single">1560</td><td>                        *pool = self</td></tr>
-<tr class="lf-code-row" data-line="1561"><td class="lf-ln lf-ln-single">1561</td><td>                            .selection_zone_objects(source.owner, source.zone)</td></tr>
-<tr class="lf-code-row" data-line="1562"><td class="lf-ln lf-ln-single">1562</td><td>                            .into_iter()</td></tr>
-<tr class="lf-code-row" data-line="1563"><td class="lf-ln lf-ln-single">1563</td><td>                            .filter(|&amp;object| self.state.card_of(object).is_some())</td></tr>
-<tr class="lf-code-row" data-line="1564"><td class="lf-ln lf-ln-single">1564</td><td>                            .collect();</td></tr>
-<tr class="lf-code-row" data-line="1565"><td class="lf-ln lf-ln-single">1565</td><td>                        *candidates = pool</td></tr>
-<tr class="lf-code-row" data-line="1566"><td class="lf-ln lf-ln-single">1566</td><td>                            .iter()</td></tr>
-<tr class="lf-code-row" data-line="1567"><td class="lf-ln lf-ln-single">1567</td><td>                            .copied()</td></tr>
-<tr class="lf-code-row" data-line="1568"><td class="lf-ln lf-ln-single">1568</td><td>                            .filter(|&amp;object| {</td></tr>
-<tr class="lf-code-row" data-line="1569"><td class="lf-ln lf-ln-single">1569</td><td>                                self.object_matches_predicate(</td></tr>
-<tr class="lf-code-row" data-line="1570"><td class="lf-ln lf-ln-single">1570</td><td>                                    object,</td></tr>
-<tr class="lf-code-row" data-line="1571"><td class="lf-ln lf-ln-single">1571</td><td>                                    &amp;source.predicate,</td></tr>
-<tr class="lf-code-row" data-line="1572"><td class="lf-ln lf-ln-single">1572</td><td>                                    Asker::SourceNotKept,</td></tr>
-<tr class="lf-code-row" data-line="1573"><td class="lf-ln lf-ln-single">1573</td><td>                                )</td></tr>
-<tr class="lf-code-row" data-line="1574"><td class="lf-ln lf-ln-single">1574</td><td>                            })</td></tr>
-<tr class="lf-code-row" data-line="1575"><td class="lf-ln lf-ln-single">1575</td><td>                            .collect();</td></tr>
-<tr class="lf-code-row" data-line="1576"><td class="lf-ln lf-ln-single">1576</td><td>                    }</td></tr>
-<tr class="lf-code-row" data-line="1577"><td class="lf-ln lf-ln-single">1577</td><td>                    Some(SelectionDomain::LibraryTop(source)) =&gt; {</td></tr>
-<tr class="lf-code-row" data-line="1578"><td class="lf-ln lf-ln-single">1578</td><td>                        // A resampled inspected prefix holds different cards:</td></tr>
-<tr class="lf-code-row" data-line="1579"><td class="lf-ln lf-ln-single">1579</td><td>                        // re-read which qualify, declining when none does.</td></tr>
-<tr class="lf-code-row" data-line="1580"><td class="lf-ln lf-ln-single">1580</td><td>                        rebind(pool.iter_mut(), &amp;rebinding.objects);</td></tr>
-<tr class="lf-code-row" data-line="1581"><td class="lf-ln lf-ln-single">1581</td><td>                        *candidates = pool</td></tr>
-<tr class="lf-code-row" data-line="1582"><td class="lf-ln lf-ln-single">1582</td><td>                            .iter()</td></tr>
-<tr class="lf-code-row" data-line="1583"><td class="lf-ln lf-ln-single">1583</td><td>                            .copied()</td></tr>
-<tr class="lf-code-row" data-line="1584"><td class="lf-ln lf-ln-single">1584</td><td>                            .filter(|&amp;object| {</td></tr>
-<tr class="lf-code-row" data-line="1585"><td class="lf-ln lf-ln-single">1585</td><td>                                self.object_matches_predicate(</td></tr>
-<tr class="lf-code-row" data-line="1586"><td class="lf-ln lf-ln-single">1586</td><td>                                    object,</td></tr>
-<tr class="lf-code-row" data-line="1587"><td class="lf-ln lf-ln-single">1587</td><td>                                    &amp;source.predicate,</td></tr>
-<tr class="lf-code-row" data-line="1588"><td class="lf-ln lf-ln-single">1588</td><td>                                    Asker::SourceNotKept,</td></tr>
-<tr class="lf-code-row" data-line="1589"><td class="lf-ln lf-ln-single">1589</td><td>                                )</td></tr>
-<tr class="lf-code-row" data-line="1590"><td class="lf-ln lf-ln-single">1590</td><td>                            })</td></tr>
-<tr class="lf-code-row" data-line="1591"><td class="lf-ln lf-ln-single">1591</td><td>                            .collect();</td></tr>
-<tr class="lf-code-row" data-line="1592"><td class="lf-ln lf-ln-single">1592</td><td>                        *min = (*min).min(candidates.len());</td></tr>
-<tr class="lf-code-row" data-line="1593"><td class="lf-ln lf-ln-single">1593</td><td>                    }</td></tr>
-<tr class="lf-code-row" data-line="1594"><td class="lf-ln lf-ln-single">1594</td><td>                    _ =&gt; {</td></tr>
-<tr class="lf-code-row" data-line="1595"><td class="lf-ln lf-ln-single">1595</td><td>                        rebind(pool.iter_mut(), &amp;rebinding.objects);</td></tr>
-<tr class="lf-code-row" data-line="1596"><td class="lf-ln lf-ln-single">1596</td><td>                        rebind(candidates.iter_mut(), &amp;rebinding.objects);</td></tr>
-<tr class="lf-code-row" data-line="1597"><td class="lf-ln lf-ln-single">1597</td><td>                    }</td></tr>
-<tr class="lf-code-row" data-line="1598"><td class="lf-ln lf-ln-single">1598</td><td>                }</td></tr>
-<tr class="lf-code-row" data-line="1599"><td class="lf-ln lf-ln-single">1599</td><td>            }</td></tr>
-</tbody></table></div></div>
-
-<h2>Card-coverage checks</h2>
+<h2>Findings for realignment</h2>
 <ol>
-<li><strong>Outward contracts.</strong> The serialized decision changed only
-for library looks: <code>inspected</code> was replaced by
-<code>from: {"library_top": …}</code>. <code>inspected</code> had not shipped,
-and no LibraryTop digest receipt failed. Search digests are byte-identical. No
-v11 column, learning token, Command or Academy prompt changed in this pass.
-The rules about viewer privacy are unchanged. The sampler pins the looked-at
-prefix through <code>remember_library_objects</code>, and visible cards show
-the pool only to the looker.</li>
-<li><strong>Inward composability.</strong> Both variants share
-<code>ZoneSelection</code>. The engine has no card-specific dispatch, and no
-option was added that lacks a card using it. Loot, Thirst for Discovery,
-Witness the Future and Wandering Mind all use the same path.</li>
-<li><strong>Borrowed mechanisms.</strong> The design matches XMage's
-<code>LookLibraryAndPickControllerEffect</code> and Phase's
-<code>dig</code>, where the look is a domain and the take and rest are
-ordinary moves. Neither engine re-samples hidden cards, so the
-<code>LibraryTop</code> re-read has no precedent there. Its directed test is
-the evidence for it.</li>
-<li><strong>Simplification.</strong> The pass removed <code>inspected</code>,
-the reader fallbacks and the duplicate <code>max_mv</code> filter, and found
-no leftover scaffolding. N2 (an unreachable branch in
-<code>reorder_library_cards</code>) stays dropped.</li>
-<li><strong>Workspace checks.</strong> These are recorded at
-<code>03c6b6a95</code> (above). None are stale.</li>
+<li><strong>This work.</strong> Both layout ownership fixes hold. Keep frontier admission on decision settings and replay on the persisted layout. Adding a public layout version or widening the public failure record would duplicate information already available to these consumers.</li>
+<li><strong>Separate outcome, MTG-697.</strong> The default packs 20 object values and reserves the larger temporary node. Use the measured footprint above when interpreting default cost. A throughput claim requires paired timings on a quiet host. Encoder scaling belongs to MTG-699 and would test a different hypothesis.</li>
+<li><strong>Ship-review note.</strong> The original launcher recorded USD 0.41 provisionally against the USD 15 cap and confirmed deletion of all five rentals. Final billing remains unverified. The two new readouts used saved checkpoints.</li>
 </ol>
-
-<h2>Findings</h2>
-
-<p>None for this Task.</p>
-
-<h3>Notes (not this work)</h3>
-<ul>
-<li><strong>N1, a separate outcome.</strong> Rename
-<code>ActionSpaceKind::LookAndSelect</code> and
-<code>PromptKind::LookAndSelect</code> to a generic selection name, for
-example <code>SelectObjects</code>, keeping the integer 6. The rename touches
-the prompt string Academy reads, <code>manabot/sim/search/flat_mc.py</code>
-and about 30 card tests. This branch did not change that mechanism. The note
-is recorded in <code>scratch/questions.md</code>.</li>
-<li><strong>N3.</strong> The last full <code>verify_plan</code> receipt is for
-<code>03c6b6a95</code>, and no code has changed since then. Syncing
-<code>469207c16</code> from main before landing does not touch this area.</li>
-</ul>
-
-<h2>Questions</h2>
+<h2>Questions for ship review</h2>
 <ol>
-<li>N1: should a Task be filed for the generic rename of the
-<code>LookAndSelect</code> kind, or should the historical name stay?</li>
+<li>Is the measured memory cost with unresolved CPU timing acceptable for the private opt-in, or is a paired default-layout CPU timing a release condition? I recommend accepting the measured limits and keeping throughput work with MTG-697.</li>
+<li>Is forward reading of older captures sufficient for exceptional Disturb mana values? I recommend keeping the rules-correct value and recording the older strict-reader limitation.</li>
 </ol>
 </main>
-<script type="application/json" id="lf-page">{"work":{"kind":"task","issue":"MTG-582"},"directory":"/Users/jack/src/manabot.mtg-582-complete-the-50","base":"e07b11726","head":"84575fac0","path":"scratch/concept-review.html","build_id":"b8428ffc7003e857","protocol":{"revision":14,"min_revision":10}}</script>
+<script type="application/json" id="lf-page">{"work":{"kind":"task","issue":"MTG-698"},"directory":"/Users/jack/src/manabot.mtg-698-add-explicit-card","base":"469207c16","head":"2db4e118a","path":"scratch/concept-review.html","build_id":"73bb1f0d15aff3b0","protocol":{"revision":14,"min_revision":10}}</script>
 <script>
 (function () {
   "use strict";

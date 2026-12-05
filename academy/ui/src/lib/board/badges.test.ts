@@ -50,6 +50,14 @@ describe('effective battlefield state', () => {
       'Firebending 3 · Fire Lord, until end of turn']);
   });
 
+  it('shows how long Old Fat Spider prevents damage', () => {
+    const p = creature({ effects: [{ modification: 'PreventDamageDealtBy',
+      duration: 'WhileSourceOnBattlefield', source: "Old Fat Spider Can't See Me", timestamp: 1 }] });
+    expect(board(p).map(badgeReading)).toEqual([
+      "Prevent damage dealt by this · Old Fat Spider Can't See Me, while its source remains on the battlefield",
+    ]);
+  });
+
   it('keeps restrictions once, in priority order, and combat roles in Inspect and speech', () => {
     const p = creature({ damage: 2, summoning_sick: true, first_strike_participant: true, plus1_counters: 2,
       blocking: 0, attacking: true, entered_this_turn: true, attacked_this_turn: true, counters: { charge: 1 },

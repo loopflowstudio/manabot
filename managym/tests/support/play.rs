@@ -16,6 +16,7 @@ use managym::{
         turn::{PhaseKind, StepKind},
     },
     state::{
+        ability::{Effect, ObjectSelector, TargetSpec},
         game_object::{ObjectId, PermanentId, PlayerId},
         payment::{How, Toward},
         player::ManaPayment,
@@ -452,7 +453,6 @@ pub fn selection_command(s: &Scenario, object: ObjectId) -> Command {
         command_id: format!("select-{}-{offer_id}", frame.revision),
         expected_revision: frame.revision,
         offer_id,
-        answers: vec![],
         object_preconditions: frame
             .object_candidates
             .into_iter()
@@ -929,6 +929,20 @@ pub fn bolt(s: &mut Scenario, target: PermanentId) {
     s.pass_priority();
 }
 
+/// Cast a modified Unsummon that exiles a creature and immediately returns it.
+pub fn flicker_permanent(s: &mut Scenario, target: PermanentId) {
+    let spell = move_to_hand(s, "Unsummon");
+    s.game_mut().state[spell].spell_effects = vec![
+        Effect::exile(ObjectSelector::Target(TargetSpec::creature())),
+        Effect::return_to_owner(ObjectSelector::Moved, false, None),
+    ];
+    cast_card(s, spell);
+    if s.action_space().kind == ActionSpaceKind::ChooseTarget {
+        assert!(s.choose_target(Target::Permanent(target)));
+    }
+    resolve_top(s);
+}
+
 /// Both players pass priority once.
 pub fn resolve_top(s: &mut Scenario) {
     s.pass_priority();
@@ -1040,7 +1054,6 @@ pub fn command(
         command_id: format!("scenario-{}", frame.revision),
         expected_revision: frame.revision,
         offer_id: frame.offers[index].id.0,
-        answers: Vec::new(),
         object_preconditions: Vec::new(),
     };
     let before = witness(s.game());
@@ -1077,7 +1090,7 @@ pub fn counter_stacked_ability(s: &mut Scenario) {
         .push(ActivatedAbilityDefinition {
             effects: vec![Effect::Counter {
                 what: ObjectSelector::Target(TargetSpec::ability()),
-                exile: false,
+                exile_if: None,
             }],
             ..Default::default()
         });

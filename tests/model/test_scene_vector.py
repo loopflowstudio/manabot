@@ -5,40 +5,58 @@ from contextlib import closing
 from dataclasses import replace
 from pathlib import Path
 from random import Random
+from unittest.mock import patch
 
 import numpy as np
 import pytest
 import torch
 
-from manabot.backends.torch.arrays import on_device
+from manabot.backends.torch.arrays import array_fields, on_device
 from manabot.backends.torch.scene_policy import ScenePolicy
 from manabot.env.decision_settings import DecisionSettings
 from manabot.env.failures import CaptureScope, RecordedVectorEnv, capture_scope
 from manabot.env.observation import step_buffers
+from manabot.scene import input as scene_input
 from manabot.scene.input import program_vocabulary
 from manabot.scene.rows import PackedScenes, SceneRows, SceneSpace
-from manabot.verify.scene_modes import choose, pay
 from manabot.verify.text_observation import priority_root
 import managym
 from managym._managym import _scene
 from managym.format import Constructed
 from managym.recording import GameRecord
-from tests.fixtures.scene_nodes import ask_text, enable_messages, offer_edges, word
+from tests.fixtures.scene_nodes import (
+    ask_text,
+    enable_messages,
+    offer_edges,
+    reordered_opt_rows,
+    word,
+)
 
 
-def test_scene_execution_chunk_batches_projections_and_heads() -> None:
-    env = priority_root(("Opt", "Unsummon"), ("Island", "Island", "Hill Giant"))
-    opening = SceneRows.from_scene(_scene(env), 64)
-    choose(env, "(Opt)")
-    pay(env)
-    scry_pending = SceneRows.from_scene(_scene(env), 64)
-    retained = SceneRows.concatenate((opening, scry_pending))
-    assert len({len(row.nodes) for row in retained.scenes}) == 2
-    assert len(set(retained.action_counts)) == 2
-    rows = retained.select(np.tile([1, 0], 8))
+@pytest.mark.parametrize("card_frames", [False, True])
+def test_scene_execution_chunk_batches_projections_and_heads(card_frames: bool) -> None:
+    rows = reordered_opt_rows(card_frames=card_frames)
+    assert len({len(row.nodes) for row in rows.scenes}) == 2
+    assert len(set(rows.action_counts)) == 2
     torch.manual_seed(609)
-    policy = ScenePolicy(64, 4, depth=2)
+    policy = ScenePolicy(64, 4, depth=2, card_frames=card_frames)
     enable_messages(policy)
+
+    with patch.object(
+        scene_input, "read_numeric", wraps=scene_input.read_numeric
+    ) as read:
+        prepared = policy.prepare_admitted(rows)
+    assert read.call_count == sum(
+        bool(len(values)) for values in prepared.graph.node_values
+    )
+    scalar = policy.prepare_many(rows.scenes)
+    scalar_graph = policy.pack_inputs(scalar)
+    actual = array_fields((prepared.graph, prepared.programs), np.ndarray)
+    expected = array_fields((scalar_graph, scalar[0].programs), torch.Tensor)
+    assert actual.keys() == expected.keys()
+    for name, reference in expected.items():
+        np.testing.assert_array_equal(actual[name], reference.numpy(), err_msg=name)
+    assert prepared.graph.node_lengths == scalar_graph.node_lengths
 
     def score(rows: SceneRows) -> tuple[torch.Tensor, torch.Tensor]:
         prepared = policy.prepare_admitted(rows)
@@ -53,7 +71,7 @@ def test_scene_execution_chunk_batches_projections_and_heads() -> None:
     modules = (*policy.columns, policy.score, policy.value_node, policy.value)
     hooks = [module.register_forward_hook(count) for module in modules]
     try:
-        batch = score(rows)
+        batch = policy.forward_distribution(on_device(prepared, "cpu"))
     finally:
         for hook in hooks:
             hook.remove()
@@ -98,7 +116,10 @@ def test_scene_execution_chunk_scatters_to_native_offer_slots() -> None:
 
 
 @torch.no_grad()
-def test_scene_vector_scores_masked_slots_and_replays_native_actions() -> None:
+@pytest.mark.parametrize("card_frames", [False, True])
+def test_scene_vector_scores_masked_slots_and_replays_native_actions(
+    card_frames: bool,
+) -> None:
     setup = managym.GameSetup(
         [
             managym.PlayerConfig("p0", {"Island": 12, "Octopus Form": 12}),
@@ -106,8 +127,10 @@ def test_scene_vector_scores_masked_slots_and_replays_native_actions() -> None:
         ]
     )
     buffers = step_buffers(2)
-    space = SceneSpace(DecisionSettings(max_actions=64, action_overflow="first-legal"))
-    policy = ScenePolicy(32, 4, depth=1).eval()
+    space = SceneSpace(
+        DecisionSettings(max_actions=64, action_overflow="first-legal"), card_frames
+    )
+    policy = ScenePolicy(32, 4, depth=1, card_frames=card_frames).eval()
     with closing(RecordedVectorEnv(num_envs=2, seed=609, threads=2)) as env:
         space.configure(env, buffers)
         env.reset_all_into_buffers(setup)
@@ -136,7 +159,7 @@ def test_scene_vector_scores_masked_slots_and_replays_native_actions() -> None:
             ):
                 scalar = scalars[slot]
                 logits, value = score
-                expected = _scene(scalar)
+                expected = _scene(scalar, card_frames=card_frames)
                 assert scene.viewer == scalar.current_agent_index()
                 assert scene.holder == expected.ask.holder
                 assert scene.turn == expected.turn

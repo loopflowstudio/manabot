@@ -1,40 +1,28 @@
-"""Tests for seat-balanced evaluation (C0.5 protocol amendment A1).
+"""Seat balancing swaps which PlayerConfig the engine receives as player 0.
 
-The managym engine always gives player 0 the first turn, so seat balancing
-works by swapping which PlayerConfig is handed to the engine as player 0.
-These tests cover the Match swap, the per-seat summary accounting, and — the
-part that matters — that the swap actually reaches the engine (an asymmetric
-matchup whose winner is deck-determined must flip player index with the seat).
+The managym engine always gives player 0 the first turn. These tests cover the
+Match swap and that it reaches the engine: an asymmetric matchup whose winner
+is deck-determined must flip player index with the seat.
 """
 
 import pytest
 
-from manabot.backends import resolve
 from manabot.env.env import Env
 from manabot.env.match import Match, Reward
 from manabot.env.observation import ObservationSpace
-from manabot.verify.decision_profile import (
-    GameProfile,
-    play_profile_games,
-    summarize_profiles,
-)
+from manabot.infra.config import MatchConfig, ObservationConfig, RewardConfig
 from manabot.verify.games import STANDARD_DECK
-from manabot.verify.util import build_verification_config
 
 MOUNTAIN_ONLY = {"Mountain": 40}
 
 
-@pytest.mark.parametrize("probed", [False, True])
 @pytest.mark.parametrize("game_offset", [0, 1])
-def test_matchup_loops_restore_decks_on_each_seat(probed, game_offset):
+def test_matchup_loop_restores_decks_on_each_seat(game_offset):
     from manabot.sim.search.flat_mc import play_games
-    from manabot.verify.competency import play_probed_games
 
     # The eight-card library loses to the sixteen-card library from either seat.
     # Cross both reset directions, including a batch starting on the draw.
-    run = play_probed_games if probed else play_games
-    kwargs = {"backend": resolve("torch")} if probed else {}
-    result = run(
+    result = play_games(
         {"kind": "random"},
         {"kind": "random"},
         hero_deck={"Mountain": 8},
@@ -42,37 +30,14 @@ def test_matchup_loops_restore_decks_on_each_seat(probed, game_offset):
         num_games=4,
         seed=0,
         game_offset=game_offset,
-        **kwargs,
     )
-    if probed:
-        seats = [row["hero_seat"] for row in result["records"]]
-        winners = [row["winner"] for row in result["records"]]
-    else:
-        seats = [row.hero_seat for row in result.records]
-        winners = [row.winner for row in result.records]
+    seats = [row.hero_seat for row in result.records]
     assert seats == [(game_offset + index) % 2 for index in range(4)]
-    assert winners == [1 - seat for seat in seats]
-
-
-def _make_profile(game_index: int, hero_seat: int, winner: int | None) -> GameProfile:
-    return GameProfile(
-        game_index=game_index,
-        winner=winner,
-        hero_seat=hero_seat,
-        turns=10,
-        surfaced_total=0,
-        surfaced_hero=0,
-        surfaced_villain=0,
-        skipped=0,
-        collapse_ratio=0.0,
-    )
+    assert [row.winner for row in result.records] == [1 - seat for seat in seats]
 
 
 def test_match_swapped_exchanges_seats():
-    config = build_verification_config(
-        match={"hero_deck": MOUNTAIN_ONLY, "villain_deck": STANDARD_DECK}
-    )
-    match = Match(config.match)
+    match = Match(MatchConfig(hero_deck=MOUNTAIN_ONLY, villain_deck=STANDARD_DECK))
     swapped = match.swapped()
 
     assert swapped.hero == match.villain
@@ -89,36 +54,11 @@ def test_match_swapped_exchanges_seats():
     assert match.hero_deck == MOUNTAIN_ONLY
 
 
-def test_summarize_profiles_reports_per_seat_win_rates():
-    # Hero wins both games on the play (winner == hero_seat == 0) and loses
-    # both on the draw (winner == 0 != hero_seat == 1).
-    profiles = [
-        _make_profile(0, hero_seat=0, winner=0),
-        _make_profile(1, hero_seat=1, winner=0),
-        _make_profile(2, hero_seat=0, winner=0),
-        _make_profile(3, hero_seat=1, winner=0),
-    ]
-    summary = summarize_profiles(profiles)
-
-    assert summary["hero_wins"] == 2
-    assert summary["hero_win_rate"] == 0.5
-    assert summary["per_seat"]["0"]["games"] == 2
-    assert summary["per_seat"]["0"]["hero_wins"] == 2
-    assert summary["per_seat"]["0"]["hero_win_rate"] == 1.0
-    assert summary["per_seat"]["1"]["games"] == 2
-    assert summary["per_seat"]["1"]["hero_wins"] == 0
-    assert summary["per_seat"]["1"]["hero_win_rate"] == 0.0
-    # Player 0 (on the play) won all four games regardless of role.
-    assert summary["on_the_play_wins"] == 4
-    assert summary["on_the_play_win_rate"] == 1.0
-
-
 def test_env_reset_seed_reaches_engine_rng():
-    config = build_verification_config()
     env = Env(
-        Match(config.match),
-        ObservationSpace(config.observation),
-        Reward(config.reward),
+        Match(MatchConfig()),
+        ObservationSpace(ObservationConfig()),
+        Reward(RewardConfig()),
         seed=0,
     )
 
@@ -131,32 +71,3 @@ def test_env_reset_seed_reaches_engine_rng():
     original = deal(123)
     assert original == deal(123)
     assert original != deal(124)
-
-
-def test_seat_balancing_alternates_and_swap_reaches_engine():
-    # Hero plays a deck with no creatures (Mountain-only) against the
-    # standard creature deck: the hero must lose every game, and the winning
-    # *player index* must track the seat swap — villain's deck sits in seat 0
-    # exactly when the hero is on the draw.
-    profiles = play_profile_games(
-        hero_policy_name="random",
-        villain_policy_name="random",
-        num_games=4,
-        seed=0,
-        hero_deck=MOUNTAIN_ONLY,
-        villain_deck=STANDARD_DECK,
-        seat_balanced=True,
-        backend=resolve("torch"),
-    )
-
-    assert [p.hero_seat for p in profiles] == [0, 1, 0, 1]
-    for profile in profiles:
-        assert not profile.aborted
-        assert profile.winner is not None
-        # The creature deck (villain) wins from whichever seat it occupies.
-        assert profile.winner == 1 - profile.hero_seat
-
-    summary = summarize_profiles(profiles)
-    assert summary["per_seat"]["0"]["games"] == 2
-    assert summary["per_seat"]["1"]["games"] == 2
-    assert summary["hero_wins"] == 0

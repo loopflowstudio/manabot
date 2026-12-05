@@ -1,17 +1,35 @@
-at: c540360ab0b62c74cd54962efd3544165dbdfdd4
+at: e87ec9acafffa1d04df41180b0cbd54258d192fa
 first:
-  - path: managym/cards/tests/cards/README.md
-    why: How contributors extend the runtime vocabulary
-  - path: managym/src/agent/record_vocabulary.rs
-    why: Exhaustive rules witnesses and retained checkpoint keys
-  - path: managym/src/cards/tokens.rs
-    why: Record names through the production token serializer
-  - path: managym/src/agent/effect_execution.rs
-    why: Project cycling and payment selections into policy input
+  - path: .lf/scratch/plan.md
+    why: Rule, scope, verification, and deferred browser work
+  - path: managym/cards/src/tla.rs
+    why: The Mechanist sets Construct instead of adding it
+  - path: managym/cards/src/vow.rs
+    why: Sanguine Statuette sets Vampire under the same rule
+  - path: managym/cards/tests/cards/tla.rs
+    why: Thopter replacement, Clue retention, observation, and cleanup
   - path: managym/cards/tests/cards/vow.rs
-    why: Observe By Invitation Only during its sacrifice choice
-  - path: managym/cards/tests/cards/mh3.rs
-    why: Observe Necrodominance through a suspended draw replacement
-  - path: tests/model/test_effect_vocabulary.py
-    why: Prepare the live sacrifice observation with a v11 policy
-hide: []
+    why: A later Statuette animation displaces Construct
+  - path: conformance/README.md
+    why: What stays stable when the catalog digest changes
+  - path: managym/tests/semantic_conformance_tests.rs
+    why: Active semantic replay evidence
+  - path: conformance/authored_match_receipt.py
+    why: Active authored match authority
+  - path: conformance/authored_match_parity.py
+    why: Active live, headless, and persisted replay parity
+hide:
+  - path: conformance/semantic-kernel-w17-v6/evidence-artifact-creature-types.json
+    why: Regenerated catalog and replay hashes
+  - path: conformance/authored-match-w17-v2/release-stack-ur-vs-gw-seed-0-artifact-creature-types.json
+    why: Same commands and events with new state digests
+  - path: conformance/authored-match-parity-w17-v2/release-live-headless-replay-seed-0-artifact-creature-types.json
+    why: Regenerated state witnesses for the same viewer projections
+  - path: managym/academy/fixtures/
+    why: Five openings with refreshed hashes and match IDs
+  - path: .lf/scratch/concept-review.html
+    why: Compiled duplicate of the review page
+  - path: .lf/scratch/qa.html
+    why: Compiled duplicate of the QA page
+  - path: .lf/scratch/ship-review.html
+    why: Compiled duplicate of the ship-review page

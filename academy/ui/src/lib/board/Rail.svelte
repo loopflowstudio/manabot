@@ -497,7 +497,7 @@
                         <tr class:chosen={row.id === evidence.chosen}>
                           <td>{row.id === evidence.chosen ? '✓ ' : ''}<ManaText text={row.label} size={12} /></td>
                           {#if evidence.search.some(candidate => candidate.prior !== null)}<td>{row.prior === null ? '—' : formatProbability(row.prior)}</td>{/if}
-                          <td>{row.score === null ? '—' : row.score.toFixed(3)}</td>
+                          <td>{row.pruned ? 'Not searched' : row.score === null ? '—' : row.score.toFixed(3)}</td>
                           <td>{row.updated === null ? '—' : formatProbability(row.updated)}</td>
                         </tr>
                       {/each}

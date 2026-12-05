@@ -1,192 +1,29 @@
-# MTG-736 open questions
+# MTG-767 decisions and assumptions
 
-- **Runtime vocabulary derived from witnesses (concept review 1a, reversible, for ship-review).** Taken: `register_runtime_tokens` serializes per-type `Pattern => value` witnesses; typed lists stay only for names with no live type. Alternative 1b: typed lists plus macro test witnesses.
-- **Clear payment object ids at the write (2a).** Taken. Alternative: witness with empty fields and a comment.
-- **Unknown tokens stay fatal in release (3a).** Taken; no Task filed.
+Headless kickoff choices (reversible, recorded for ship-review):
 
-- **Register all 7 missing resolving `CostComponent` variants + `Field("exiled")` now (reversible, for review).** Taken: register `Forage`, `ExileFromGraveyard`, `Reveal`, `Tap`, `TapPower`, `AddCounters`, `Source` and `Field("exiled")` alongside `EntryChoice::Number` and `EXECUTION_TEXT` `"cycling"`, so every variant emitted by `CostComponent::resolving` is admitted. Alternative: register only variants currently used on printed `MayPay`/`Ward`/`EntryUnless::Pay` cards.
-- **Expose `ManaSpent` and `PlayGrantExtension` as `pub(crate)` for struct-literal exhaustiveness (reversible, for review).** Taken: `pub(crate)` struct + fields so `record_vocabulary::tests` constructs complete literals without `..Default::default()`. Alternative: `#[cfg(test)]` constructor helpers in their defining modules.
-- **Keep historical unused `runtime_tokens()` and `EXECUTION_TEXT` entries intact (reversible).** Removing them would require classifying retirements in `token_renames.rs` and checking checkpoint compatibility, which is out of scope for MTG-736.
+1. **Keep `Modification::BecomeCreature` alongside `Modification::SetCreatureTypes(vec!["Construct".into()])`.**
+   - The Mechanist only targets an artifact token you control (`CardPredicate { token: true, card_type: Some(CardType::Artifact), .. }`), so the target is already an artifact when targeted and at resolution. `BecomeCreature` adds `CardType::Creature` while retaining `Artifact` and any other prior card types (CR 205.1b) without emitting the extra shared-effect `program` tokens that `Modification::AddTypes(vec![CardType::Artifact, CardType::Creature])` attaches.
+   - Alternative passed over: switching `BecomeCreature` to `AddTypes(vec![CardType::Artifact, CardType::Creature])` (as `usg.chimeric_staff` does). That only differs if a static effect with an earlier timestamp removes `Artifact` after resolution; the Task brief specifies using `SetCreatureTypes` in `tla.rs`.
 
-- `Game::draw_replacement` uses the first eligible replacement. The Necrodominance fixture changes Eruth's replacement instructions to scry so it can observe the retained number during a real draw-replacement suspension.
-- Resolution payment advances its first component. The projection copies that payment only when it needs to move selected objects into viewer joins.
-- The Python workflow needs the locked dev environment and a dev extension. Debug assertions are useful for the policy admission regression, so use the dev build described by the verifier.
-- The Python incident fixture uses automatic mana payment and three distinct
-  creatures to reach sacrifice through ordinary offers with native
-  forced-decision skipping enabled.
+2. **Update the Clue test's observation check from `temp_subtypes` to `creature_types`.**
+   - Probed `managym/src/flow/layers.rs` and `managym/src/agent/observation.rs`: `SetCreatureTypes` sets `creature_types_set = true` and populates `PermanentData.creature_types = Some(vec!["Construct"])` while intentionally leaving `PermanentData.temp_subtypes` empty (matching `managym/cards/tests/cards/lci.rs:86-87`, `"set, not added"`).
+   - Alternative passed over: making `SetCreatureTypes` also push to `added_subtypes` / `temp_subtypes`. That would contradict the established `lci.rs` / `snc.rs` / `emn.rs` contract and change engine layer semantics across all `SetCreatureTypes` cards.
 
-# MTG-725 open questions
+3. **Name the new active conformance and parity receipts `artifact-creature-types` and keep `valakut-other-mountains` frozen.**
+   - Follows the exact precedent of `cd80069563` (MTG-768: `valakut-other-mountains`), keeping historical receipts immutable while binding current `ContentPack.content_digest` and match-state hash v42.
 
-- **`MEDIUM` cap sizing (reversible).** Taken: `44 h / $6.00 / 8` (exact 2× of
-  `22 h / $3.00 / 4`). Alternative: `40 h / $5.50 / 6`.
-- **Equal-updates endpoint against shorter frozen cohorts (reversible).** Taken:
-  `equal_update_target` reads the highest shared update (`u400` / `u2000`).
-  Alternative: mark equal-updates missing when the control ends early.
-- **Keep `tla-v3` for the 4,000-step schedule (hard to undo once `tla-v3`
-  control pins exist).** Taken: keep the version, dated ledger amendment.
-  Alternative: bump to `tla-v4`. For `ship-review`. Note: MTG-655's 2,000-step
-  TLA+FDN champion is also titled `tla-v3` but never used the standing `settings()`.
-- **Equal-time endpoint release (changes a documented rule for future trials).**
-  Taken: read once the candidate is past the control end. Alternative: wait for
-  run end (~13 h later on L4). For `ship-review`.
+4. **Leave `managym/perf/baseline.json` untouched.**
+   - Probed `managym/examples/` and `conformance/semantic-kernel-w17-v6/`: `The Mechanist, Aerial Artisan` does not appear in any `bench_search` or `bench_steps` decklist, and those benchmark digests do not hash `ContentPack.content_digest`.
 
-- **`tla-v3` cohort owner (outward).** Recommended: steer MTG-662 to also pin
-  the `tla-v3` `MEDIUM` cohort. Alternative: a separate Task. For `ship-review`.
+Concept review (plan pass):
 
-- The evaluator uses Etude’s saved checkpoint order for the last save at each
-  update, including saves on a continuation.
-- Draft publication uses `gh pr create --draft` with the installed Loopflow
-  version. Its `lf publish` command marks PRs ready.
+5. **`vow.sanguine_statuette` moves with The Mechanist.** Its text ("become a 3/3 Vampire artifact creature") is the same CR 205.1b wording and it used the same `AddSubtypes`. Folding it in costs one line and one test and shares the receipt refresh; leaving it would need a second full refresh later. Because two cards now move, the receipt set is named `artifact-creature-types` for the rule instead of `mechanist-creature-types`. Reversible: drop the vow edit and test to return to the single-card plan.
 
-# MTG-671 open questions
+Implementation used the verifier's optimized dev extension for regeneration,
+within the implement step's build scope. The native Rust recorder and the
+rebuilt Python extension agreed on the new catalog digest.
 
-- **CR 601.2g/h payment order (needs a person).** The engine offers one interleaved
-  payment decision and withholds a delve exile until a graveyard-reading mana ability
-  is tapped. Following the rules' order (activate mana abilities, then pay) would remove
-  delve-vs-mana coupling but changes the payment action space, replay digests and
-  Academy's payment panel. Taken: leave as is (2a). Alternative: file a Task to study it.
-- **One read set vs. direct/characteristic split (reversible).** Taken: one read set;
-  Teval + Theorix runs a ≤ generic+1 state coupled search. Revisit if `bench_steps` shows it.
-
-- The shared read slice uses a graveyard-and-exile revision so an exile-only
-  zone move refreshes a layer that counts exiled cards.
-- The catalog guard checks registered definitions and their inset spells.
-  Catalog registration supplies the back faces, meld results, tokens and emblems.
-- The ten-Forest regression treats 155 visited states as an upper bound so a
-  cheaper search can pass. Its payable and unpayable controls cover legality.
-- The classifier returns `None` for settled statics. A retained static may
-  have an empty read set, so the catalog guard still checks it.
-
-## MTG-685 sync
-
-Main retains the shared scratch paths for MTG-671. The MTG-685 plan and tour
-are archived in `.lf/scratch/mtg-685-review` alongside its earlier reviews.
-
-## MTG-716 sync
-
-Consign uses the composable target clause from main. Its ability branch adds
-an optional kind restriction, so clauses that accept either ability kind keep
-their existing serialized form.
-
-## MTG-703 sync
-
-The Academy fixtures use main's recorded commands, which match the Hobbit
-branch's commands. The combined catalog gets new conformance receipts under
-`hob-batch-1-target-clauses`. The main-side receipts remain as frozen evidence.
-
-## MTG-716 and MTG-703 sync
-
-Mind Twist selects X cards from the targeted hand and discards them as a
-batch through the random selection path used by Curse-Marring Demon and
-Getaway Barrel. The Academy openings retain main's Commands, which match
-the FRA branch's Commands. The active receipts use the combined catalog.
-The FRA review notes are archived in `.lf/scratch/mtg-716-review`.
-
-## MTG-597 assumptions and choices
-
-Settled choices and their alternatives live in the plan's "Choices taken
-headless". Open for ship-review:
-
-- **Scope widening (premise question).** Standard-set judgment (~2,840 unbuilt
-  identities) moves into `review.jsonl` and the November ledgers freeze, which
-  changes `card-implement.md` and `card-batch.md`. Taken because one record per
-  idea; the roadmap did not say either way.
-- **CLI name** `scripts/cards/coverage.py report|refresh` is cheap now and
-  awkward later.
-
-## MTG-597 implementation choices
-
-- Kept defect-only rows for admitted cards and authored-set reports such as
-  `report --set lea`. Authored sets can report test gaps using the native
-  catalog. Target lists supply the membership for `--missing`.
-- Kept `targets.tsv` as the work order and `--cube <list>=<path>` for cube
-  imports. Sheet rows follow their hosts from the shared sheet inventory.
-- Added `report --members` for per-identity audit evidence, including the
-  complete paper Arena list when bulk data is supplied. `--missing` prints
-  Oracle IDs so authors can find the exact review row.
-- The frozen VOW ledger only covers the 41-card batch now admitted, and the
-  November snapshot has no TRK ledger. Used the available cube and Standard
-  reviews when they overlap. Kept blank cohort fields for the 329 unbuilt
-  identities where the retained sources supplied no judgment.
-- When two ledgers reviewed the same identity, the earlier target supplies
-  the cohort. Kept each distinct obligation and uncertainty and ordered
-  dependencies with the earlier target's entries first.
-- Card authors record cross-Task blockers in the batch plan. The review row
-  keeps rules judgment, and its `defects` field tracks known card bugs.
-- **Sheet rows leave `targets.tsv` (revises the earlier done-when).** Concept
-  review 2 recommended 19 hand-written rows with sheets derived from
-  `SHEETS`, and committed membership in both report modes. Taken (1a, 2a,
-  3a); alternatives in the plan's "Choices taken headless".
-- **Bulk snapshot older than committed membership.** Show `dates unavailable`
-  for the affected New and Reprinted cells and keep the committed identity
-  counts. Refresh alone resolves the pinned sheet printing IDs.
-- **Adjacent products → direct card check (revises done-when).** Concept
-  review 3 recommended asking "which new Standard-legal cards are in no
-  Standard list" over the bulk file and deleting `ADJACENT` and its table
-  (1a). Taken for Pass 4; alternatives 1b (keep both) and 1c (as built) in
-  the plan's "Choices taken headless".
-- **Banned booster cards are Stage 1 work (concept review 4, 1a/2a).**
-  Taken: commit `<set>-boosters.tsv` so a set closes for Limited; Vivi
-  Ornitier and Cori-Steel Cutter move from Gaelaria to FIN/TDM. Alternative:
-  keep bulk-only (1b) or as built (1c/2b). Roadmap silent; for ship-review.
-- When the flags are unpopulated, both report modes show the committed host
-  count with the unpopulated marker. A refresh drops a generated booster list
-  if the supplied snapshot no longer flags its host.
-- The set's `--missing` output prints shared set and main-booster cards once.
-  Selecting the booster list directly still shows all its missing cards.
-- The Standard gap groups each identity under its first paper set. Same-day
-  printings use the first set code alphabetically. The cutoff uses Standard
-  targets present in the supplied snapshot. With no target dates, the check
-  has no cutoff and emits no gap lines.
-
-## MTG-725 sync
-
-The shared plan, concept review and tour continue to describe MTG-597. The
-MTG-725 versions of those three files are in main commit `76532034d`.
-
-## MTG-582 sync
-
-The Academy openings use main's recorded Commands, which match the VOW branch's
-Commands. The Hobbit and VOW receipts use the suffix `hob-batch-1-vow-commons`.
-The branch keeps its VOW plan and tour in `scratch/`.
-
-The MTG-582 compress pass keeps the existing JSON shapes for searches and
-library looks. It uses the Serde attributes on each selection domain. The
-VOW reading order and handoff record stay with its plan under `scratch/`.
-
-The FRA sync uses the shared benchmark advance helper and keeps both catalog
-fixtures' entries. The refreshed receipts use the suffix
-`fra-special-guests-hob-batch-1-vow-commons`.
-- **Stale planning rows (concept review 5, 1a).** Taken: removed the seven
-  rows for cards main built after the conversion; rerun `report` after the last
-  sync before landing. Alternative 1b: leave them for the next VOW Task.
-
-## MTG-597 compression
-
-A selected authored set includes linked defects for its eligible definitions,
-including cards outside the visible membership lists. This follows the same
-selection rule as its untested-card and leftover-review problems.
-
-## MTG-597 draft publication
-
-- The installed `lf` lacks `lf pr publish` and its `lf publish` creates ready
-  PRs. Use `gh pr create --draft` after `lf sync`.
-- The final verifier passed 22 Rust catalog tests and 247 Python tests. The
-  December 4 snapshot reproduced all 42 lists and showed zero new Standard
-  identities outside the targets. Reconciliation found all 517 FDN ledger
-  identities admitted and all obligations retained for the 121 unbuilt HOB
-  entries. Each live set list omits the five basic lands in its ledger.
-
-## MTG-689 sync
-
-Main's VOW notes keep their paths. The CUDA compile plan, questions and tour
-are archived in `mtg-689-review/`. CUDA compilation applies to v11 policies.
-The benchmark pins the measured 2,000-update schedule while the standing TLA
-recipe adopts 4,000 updates.
-This sync target predates PR #736. The later landing of PR #736 or #738
-owns enabling compile in `load_evaluator` and recording it in
-`InferenceExecution`.
-
-The installed Academy smoke test reproduced HTTP 500 with FastAPI 0.165.1
-and OpenTelemetry 1.46. Disable FastAPI's OpenTelemetry log integration in
-Academy while keeping the existing local logging and supported dependency range.
+The compress pass follows Sanguine Statuette's local `becomes` closure
+for The Mechanist. Keeping four ordered modifications gives each ability
+one place to declare its target and duration with the same catalog data.

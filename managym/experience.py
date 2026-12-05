@@ -89,6 +89,7 @@ class BooleanCandidateValue(ProtocolModel):
     value: bool
 
 
+# compatibility: remove in 0.4.0 (experience-v1 compound choice fields)
 CandidateValue: TypeAlias = Annotated[
     SubjectCandidateValue
     | ModeCandidateValue
@@ -98,6 +99,7 @@ CandidateValue: TypeAlias = Annotated[
 ]
 
 
+# compatibility: remove in 0.4.0 (experience-v1 compound choice fields)
 class Candidate(ProtocolModel):
     id: UInt32
     value: CandidateValue
@@ -106,6 +108,7 @@ class Candidate(ProtocolModel):
     preview: str | None
 
 
+# compatibility: remove in 0.4.0 (experience-v1 compound choice fields)
 class CandidateSource(ProtocolModel):
     id: UInt32
     depends_on: list[UInt16]
@@ -156,6 +159,7 @@ class PaymentChoiceStep(ProtocolModel):
     allow_auto: bool
 
 
+# compatibility: remove in 0.4.0 (experience-v1 compound choice fields)
 ChoiceStep: TypeAlias = Annotated[
     SelectChoiceStep
     | NumberChoiceStep
@@ -302,6 +306,7 @@ class PaymentChoiceAnswer(ProtocolModel):
     plan: str
 
 
+# compatibility: remove in 0.4.0 (experience-v1 compound choice fields)
 ChoiceAnswer: TypeAlias = Annotated[
     CandidatesChoiceAnswer
     | NumberChoiceAnswer
@@ -371,6 +376,7 @@ class LegacyCastPermissionView(ProtocolModel):
     prepared: bool = Field(default=False, exclude_if=lambda value: not value)
     face_down: bool = Field(default=False, exclude_if=lambda value: not value)
     play_lands: bool = Field(default=False, exclude_if=lambda value: not value)
+    pay_life: bool = Field(default=False, exclude_if=lambda value: not value)
     condition: str | None = Field(default=None, exclude_if=lambda value: value is None)
 
 
@@ -417,8 +423,16 @@ class PlayerTurnHistoryView(ProtocolModel):
         default=0, exclude_if=lambda value: not value
     )
     searched_library: bool = Field(default=False, exclude_if=lambda value: not value)
-    noncombat_damage_taken: UInt32 = Field(default=0, exclude_if=lambda value: not value)
+    noncombat_damage_taken: UInt32 = Field(
+        default=0, exclude_if=lambda value: not value
+    )
     combat_damage_taken: UInt32 = Field(default=0, exclude_if=lambda value: not value)
+    equip_abilities_activated: UInt32 = Field(
+        default=0, exclude_if=lambda value: not value
+    )
+    max_attack_batch_power: UInt32 = Field(
+        default=0, exclude_if=lambda value: not value
+    )
     life_lost: UInt32 = Field(default=0, exclude_if=lambda value: not value)
 
 
@@ -503,6 +517,7 @@ class PermanentRestriction(str, Enum):
     DOESNT_UNTAP = "doesnt_untap"
     MUST_ATTACK = "must_attack"
     CANT_ATTACK_ALONE = "cant_attack_alone"
+    CANT_ATTACK = "cant_attack"
 
 
 class RestrictionView(ProtocolModel):
@@ -663,6 +678,7 @@ class LegacyPlayerView(ProtocolModel):
     no_maximum_hand_size: bool = Field(
         default=False, exclude_if=lambda value: not value
     )
+    enduring_story: bool = Field(default=False, exclude_if=lambda value: not value)
     combat_mana: Int32 | None = Field(
         default=None, exclude_if=lambda value: value is None
     )
@@ -722,6 +738,7 @@ class LegacyPlayerView(ProtocolModel):
     no_maximum_hand_size: bool = Field(
         default=False, exclude_if=lambda value: not value
     )
+    enduring_story: bool = Field(default=False, exclude_if=lambda value: not value)
     effects: list[ContinuousEffectView] = Field(
         default_factory=list, exclude_if=lambda value: not value
     )
