@@ -1,5 +1,17 @@
 # Ability coverage sweep report
 
+## MTG-780 publication check
+
+After syncing onto `0ceae02f9df`, the debug binary at `1c86a443a52`
+completed the default full sweep in **77.86 s wall**, with **51.7 MiB peak
+RSS** and **zero failures** across **1,843 cards and 245,005 commands**.
+The report matches Pass 4 except for `elapsed_ms`, including the per-set
+counts below. Fresh Journey into Nyx and four-card canary runs match the
+full report row for row, as do the saved QA scope and resume reports.
+All **40** debug conformance tests and the PR fuzz run (32 cases and 7,207
+commands) passed. Broader CI checks and Linux nightly timing were not run
+locally.
+
 ## MTG-780 Pass 5 — stuck-game replay
 
 - On base `0112300370`, the new `stuck_game_replays_after_the_last_recorded_action`
@@ -38,9 +50,10 @@ including their exact stack and resolution counts.
 | fdn | 517 | 371/551 (67.3%) | 521/551 (94.6%) | 1 | 29 | 50/65 |
 | vow,fra,hob,tla,fdn | 1,581 | 1,330/1,986 (67.0%) | 1,821/1,986 (91.7%) | 2 | 163 | 118/170 |
 
-The five-set Standard row is a deduplicated union including reprints, not a
-sum of the individual sets. The sweep clears the 90% bar in both aggregate
-scopes. VOW alone remains below 90%. Raw reports and logs are under
+The five-set comparison row uses the same scope as #785. It is a
+deduplicated union including reprints, not a claim about current Standard
+legality. The sweep clears the 90% bar in both aggregate scopes. VOW alone
+remains below 90%. Raw reports and logs are under
 `managym/target/semantic-conformance/mtg-780-pass4/`, with the #785 baseline
 in `managym/target/semantic-conformance/baseline.json`.
 
