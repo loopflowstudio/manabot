@@ -734,9 +734,16 @@ payment, a spell's costs and modes, and history contexts reach the row that
 holds the object's state. Unambiguous historical JSON is normalized to this
 observation shape before encoding.
 
-A continuation target on the stack joins that stack entry's row, including
-when several abilities came from the same permanent. Each ability's own
-continuation still links its source separately. A pending target change
+During a suspended resolution, `obs.stack_objects` (the `stack` table) and
+`obs.continuation` retain the resolving entry (CR 608.2m/n). The v11 root
+resolution frame identifies it with `return: "finish spell"` and a `spell`
+reference, or `return: "finish ability"` and an `ability` reference. The
+entry and completion contribute to the exact state digest.
+
+Stack references address a specific occurrence, even when two abilities
+share a source or a nested spell sits above the resolving ability. Scene
+links the prompt to the resolving ability's stack entry, which links to its
+source. A pending target change
 records the subject, selected targets in order, and the next inherited target
 in its execution references. A departed appearance has no live row join.
 
@@ -1440,7 +1447,9 @@ span. A changed public context prevents coalescing.
 
 Each record contains its order and turn/step, decision kind, life totals, hand
 sizes, board summary, untapped mana-source snapshots, what the choice responded
-to and the public projection of the chosen action. Historical characteristics
+to and the public projection of the chosen action. When a player commits a
+choice during resolution, the record's `response` includes a reference to the
+source of the resolving ability or spell. Historical characteristics
 are snapshots; leaving and returning objects do not rewrite them. Private
 choices remain unavailable, including after a later reveal. Open or closed
 decklists follow the match's native disclosure setting; memory grants no extra

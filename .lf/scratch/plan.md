@@ -1,269 +1,260 @@
-# MTG-733: Make Torch the sole training backend and keep MLX inference-only for fast Mac evals
+# MTG-683: Keep resolving abilities on the stack until their final step (CR 608.2)
 
-Direction: "as of right now, mlx training is not really actually super important (mps is fine), but i do value fast evals on macs."
+The combined catalog includes MTG-706's second Hobbit batch and MTG-726's
+shared play permissions under match-state hash version 42. The active
+semantic receipt is `evidence-hob-2-play-permissions-ability-resolution.json`.
+Compared with main at `5f44ebdc48`, the same 11 cases as in the MTG-726 sync
+have new trace digests. Per-case command counts (2,810 total), outcomes and
+terminal state hashes match main's receipt.
+Earlier comparisons describe their respective builds. Pass 5 bounds retained
+spell copy data. Pass 6 covers decision memory as a stack reader and uses the
+synchronized engine to re-record the Academy receipts.
 
 ## User-visible outcome
 
-- **Training authors and recipe operators** work in one statically typed PyTorch training stack (`torch.Tensor`, `torch.device`, `Learner`, `AdmittedRollout`) with no `UpdateBackend` / `SelfPlayBackend` protocol indirection, no `Learner.loss(closure)` wrapper, no `backend` parameter threaded through updates/loops/recipes, and no parallel MLX training or cross-backend parity harness to keep in sync. Every future training change lands once in Torch; a model change lands in Torch and, if it should evaluate on Metal, also in the MLX forward (a classification test forces that decision for every new `ModelConfig` field).
-- **Mac evaluation users** keep fast Apple Silicon Metal evaluation (`float32` and `bf16` from `hidden_dim >= 160`, two-worker default, cached catalog programs) through `manabot/eval/agent_loader.py` (`mlx_logits` / `PolicyCache` / `eval/workers.py` / `eval/vector.py` / `experiments/eval_throughput.py`) backed by a lean, forward-only `manabot/backends/mlx/` package over `.safetensors` checkpoints.
-- **External library consumers** see zero change to the published `manabot` and `managym` APIs (`scripts/public_api.py check` passes with zero recorded breaks).
-- **Local scalar CPU evaluation (`manabot/eval/local.py`)** runs strictly on Torch CPU (one thread) without `--backend mlx`.
-- **The compiled-versus-eager CUDA check stays rerunnable**: `manabot/backends/torch/capture.py` owns the captured update (`capture`, `minibatches`, `Targets`, `Settings`), so `experiments/tla_compile.py`'s `v3-parity-rerun` job can be repeated after a Torch upgrade or forward change; only the Torch-versus-MLX comparison goes.
-- **A checkpoint MLX cannot score falls back instead of crashing**: auto-selection skips MLX for any checkpoint outside the MLX forward's supported `ModelConfig` set (Scene included) and an explicit `--device mlx` names the unsupported field.
+Activated and triggered abilities remain on the stack (`GameState::stack_objects`) through every instruction and suspended mid-resolution choice until their final step (CR 608.2m/n), matching how spells already behave. While an ability is suspended mid-resolution (for example, choosing a target/card/mode, scrying, choosing copy/replacement, or casting a spell during resolution under CR 608.2g), rules checks, `Observation.stack_objects`, `Observation.continuation`, v11 policy inputs, Scene graphs, Academy's stack panel, and exact `GameSnapshot` state digests all reflect the resolving ability on the stack. `GameState::resolving_state_trigger` is removed because `GameState::stack_objects` directly supplies the CR 603.8 duplicate-suppression identity.
 
 **Done when:**
-- The codebase is ~10,000+ net lines smaller (projected ~12,700–13,300 net lines) across `manabot/`, `managym/src/policy_input/`, `scripts/`, `docs/`, and `tests/`.
-- Fast Mac evaluation through `manabot/eval/agent_loader.py` (`mlx_logits` / `PolicyCache`) passes forward `float32` and `bfloat16` parity against Torch across supported v11 architectures (including GRU and transformer decision memory, QK-RMSNorm, exclusive attention, FiLM, stream norms, value token, attention readout, WDL critic, recent events, hashed records, and belief inputs), and all managed-eval suites (`tests/eval/test_etude_agents.py`, `tests/eval/test_eval_throughput.py`, `tests/eval/test_vector_eval.py`, `tests/eval/test_eval_workers.py`) pass on Apple Silicon with `--extra mlx`.
-- Torch CPU and MPS self-play training (`manabot/recipes/local.py`), warm-fork continuation, portable Torch cross-device continuation (`torch:cpu` / `torch:mps` / `torch:cuda`), `scripts/public_api.py check`, Rust `policy_input` tests, and all preserved package-boundary tests pass.
+- Directed tests show both an activated ability and a triggered ability that suspend for a choice remain visible on `GameState::stack_objects`, `Observation.stack_objects`, `Observation.continuation`, v11 encoded `stack`/`relations`/`facts` tensors, and `Scene`, and exact `GameSnapshot` restore resumes the same instruction and removes the ability at its final step.
+- Stack exit behavior is preserved for normal completion (including when a CR 608.2g spell is cast on top of the resolving ability), CR 608.2b all-targets-illegal fizzles, CR 603.4 intervening-if failures, CR 701.6b countered abilities, and CR 725.1b `EndTheTurn`.
+- Printed (Emperor Crocodile, empty hand) and Olivia-granted CR 603.8 state-trigger duplicate guards suppress repeats while waiting, on the stack, and throughout suspended resolution and exact restore without `GameState::resolving_state_trigger`, and allow re-triggering at pre-priority stabilization once the ability leaves the stack if the condition still holds.
+- Same-host paired release measurements compare `bench_steps`, `bench_search` (`total_s` and `worst_s`), and `bench_footprint` (inline sizes, heap allocation, and clone cost, plus suspended-ability clone cost) against base commit `8936514ea`, confirming Engine Budget tolerance and reporting whether any Engine Budget digest, conformance receipt, or pinned v11 pilot recording changes.
+- `tests/model/test_pinned_pilot.py` and the affected Rust (debug profile) and Python test suites pass, with any baseline or pinned-pilot update brought back with full evidence for decision.
 
-## Demo & acceptance check
+## Acceptance check
 
-**Demo (fast Mac Metal eval + Torch-only local training):**
 ```bash
-# 1. MLX Metal fast eval parity (float32 + bf16, with & without GRU memory) and managed eval suites
-uv run --extra dev --extra evaluation --extra mlx python -m pytest \
-  tests/model/test_mlx_backend.py \
-  tests/eval/test_etude_agents.py \
-  tests/eval/test_eval_throughput.py \
-  tests/eval/test_vector_eval.py \
-  tests/eval/test_eval_workers.py -q
+# 1. Debug Rust rules, resolution, snapshot, state-trigger, and conformance checks
+CARGO_BUILD_JOBS=2 cargo nextest run --manifest-path managym/Cargo.toml --profile ci --ignore-default-filter --test-threads 2 \
+  -E 'test(cr_608) | test(emperor_crocodile) | test(olivia) | test(resolution_) | test(semantic_conformance)'
 
-# 2. Torch self-play training smoke (CPU) + continuation, warm-fork, readback, and recipe tests
-ETUDE_TRACK_DIR="$(mktemp -d)" uv run etude train manabot/recipes/local.py --experiment mtg733-smoke
-uv run --extra dev --extra artifacts --extra evaluation python -m pytest \
-  tests/training/test_torch_continuation.py \
-  tests/training/test_warm_fork.py \
-  tests/training/test_learner_readback.py \
-  tests/training/test_portable_adam.py \
-  tests/training/test_recipe_etude.py \
-  tests/training/test_self_play_loop.py \
-  tests/training/test_tla_trophy_recipe.py -q
+# 2. Same-host paired release Engine Budget + footprint comparison (expected peak RSS < 256 MiB)
+cargo run --release --manifest-path managym/Cargo.toml --example bench_steps
+cargo run --release --manifest-path managym/Cargo.toml --example bench_search
+cargo run --release --manifest-path managym/Cargo.toml --example bench_footprint -- exact
 
-# 3. Contracts, boundaries, native policy_input, and size check
+# 3. Rebuild native extension and run pinned v11 pilot + public API check
+(cd managym && uv run --project .. --extra play maturin build --release -i ../.venv/bin/python -m Cargo.toml -o target/wheels)
+# Atomically install matching _managym.cpython-313-darwin.so into managym/
+uv run python -m pytest tests/model/test_pinned_pilot.py
 uv run python scripts/public_api.py check
-uv run --extra dev --extra mlx python -m pytest \
-  tests/test_package_boundaries.py \
-  tests/test_public_api_contract.py \
-  tests/model/test_prepare_rows.py \
-  tests/eval/test_evaluation_policy_inputs.py \
-  tests/eval/test_local_evaluation.py -q
-cargo test --locked --manifest-path managym/Cargo.toml -p managym --features python --lib policy_input
-cargo check --manifest-path managym/Cargo.toml -p managym --features python
-uv run --extra dev ruff check manabot tests scripts
-git diff --stat origin/main
 ```
 
-Expected result:
-- Every pytest, cargo, and ruff command exits 0 with zero MLX-skipped regressions on Apple Silicon (`mlx 0.32.4`, Metal available, verified locally).
-- `scripts/public_api.py check` prints `public API matches tests/public_api.json`.
-- `git diff --stat origin/main` shows >10,000 net lines deleted.
+Expected result: all directed CR 608.2 / CR 603.8 / exact-restore tests pass in debug; paired release `bench_steps` and `bench_search` stay within 10% of the reference on this host with any digest delta explicitly accounted for; `bench_footprint exact` confirms `GameState` shrinks by 8 bytes and non-suspended clone traffic does not regress; `test_pinned_pilot.py` and `public_api.py check` pass.
 
 ## Source of truth
 
-- **Portable policy checkpoints**: `manabot/policy/checkpoint.py` (framework-free `.safetensors` reader/writer, canonical parameter names, `world_binding`, `input_readings`). Both Torch and MLX inference load this container.
-- **Host input preparation**: `manabot/policy/prepare.py` + `managym/src/policy_input/` (producing `Prepared[np.ndarray]` with `AttentionLayout` in `{"padded", "used_columns", "bucketed_columns", "live_tokens"}` and `FactLayout` in `{"padded", "used_columns", "bucketed_live_rows"}`).
-- **Torch training**: `manabot/backends/torch/` (`policy.py`, `learner.py`, `rl.py`, `arrays.py`, `rollout.py`, `collection.py`, `state.py`, `runtime.py`, `checkpoint.py`, `belief*.py`, `deck_hypothesis*.py`, `hand_prediction*.py`, `scene_policy.py`) called directly by `manabot/training/` and `manabot/recipes/`.
-- **MLX Metal inference**: `manabot/backends/mlx/` (trimmed forward-only files), loaded through `manabot/backends/inference.py::load_evaluator` after `select_device(checkpoints=)`. Registered evaluation (`eval/agent_loader.py`, workers, vector), Academy and sweep search (`sim/policy_provider.py`) all use it; search reads the critic through `evaluate`, scoring reads logits. Still inference-only.
+`GameState::stack_objects: Vec<StackObject>` (`managym/src/flow/game.rs:127`) is the single authority for what spells and abilities are currently on the stack, paired with `FrameCompletion::Ability(PublicId)` (`managym/src/flow/decision.rs:105`) on the resolving ability's root `EffectFrame` to remove that exact ability on its final step.
+
+### Design and de-risked mechanism
+
+1. **`FrameCompletion::Ability(PublicId)` for root resolving abilities.**
+   - `managym/src/flow/decision.rs`: add `Ability(PublicId)` to `FrameCompletion`. Keep `FrameCompletion::Priority` for standalone/unit-test `EffectFrame::new` calls that are not backed by a stack entry, and rewrite its doc comment (today "A completed root ability restarts the priority round", `decision.rs:106`) to say it is the completion of a root frame with no stack object behind it; `Ability`'s comment takes the old meaning. Do not convert the 62 `resolution_tests.rs` call sites.
+   - `FrameCompletion` already holds larger variants (`Activated`, `Paid`, `Spell`), so `Ability(PublicId)` adds 0 bytes to `size_of::<FrameCompletion>()`. Deleting `GameState::resolving_state_trigger: Option<Box<TriggeredAbilityOnStack>>` reduces `size_of::<GameState>()` by 8 bytes.
+   - In `Game::run_payment_frame` (`managym/src/flow/decision.rs:1748-2006`), `self.settle_event_boundary()` runs *before* dispatching `frame.completion`, so every mid-resolution and end-of-last-instruction event boundary sees the resolving ability still on `stack_objects`. When the queue empties and hits `FrameCompletion::Ability(id)`:
+     1. `self.remove_stack_ability(id)` removes the ability from `stack_objects`.
+     2. `self.capture_resolution(&frame)` records resolution statistics/exposure.
+     3. `self.restart_priority_round()` resets priority (shared tail at line 2004).
+     4. Returns to `tick_priority` / `execute_decision_action`, which next runs `stabilize_before_priority()` — where the ability is now off the stack, so a still-true state trigger can fire again (CR 603.8).
+
+2. **`Game::remove_stack_ability(id: PublicId) -> Option<StackObject>` is the one way an ability leaves the stack except `exile_stack` (`managym/src/flow/zones.rs`).**
+   - Finds the ability by searching from the top (`rposition` on `Target::StackAbility(id)`), so the common case (resolving ability on top) is found first with one code path; no separate top-of-stack fast path. Works when a CR 608.2g spell or a copy sits above the resolving ability.
+   - Callers: the final step (`FrameCompletion::Ability`), the CR 603.4 false intervening "if", the CR 608.2b fizzle, and `counter_ability` (`resolution.rs:1118`), which calls it and then emits `AbilityCountered` instead of keeping its own index-and-remove. `EndTheTurn` keeps `exile_stack`.
+   - A no-op returning `None` if the ability is already gone.
+
+3. **Clone the resolving ability the way spells are cloned today, then measure (`Game::resolve_top_of_stack`, `managym/src/flow/resolution.rs:1041`).** *(Recommended direction taken headless; marked for `ship-review`.)*
+   - Today spells stay on the stack by cloning the top object (`spell.clone()`) while abilities are popped (`self.pop_stack()`). The rules change is one arm: clone an ability the same way instead of popping it, and remove it at the final step through `remove_stack_ability`. Leave the spell path and the presentation code untouched.
+   - Extra cost is small: a triggered ability's effects are already copied out of its rule (`.into_owned()`), and the activated arm would clone `effects` either way; the clone adds the target/binding vectors and LKI.
+   - Pass 1 takes paired release measurements of this clone version. If inside the 10% Engine Budget, stop there. If not, add a borrow for **abilities only**, measured against the clone version.
+   - *Passed over:* the earlier zero-clone borrow rewrite of all three variants (including removing the existing spell clone and adding a second presentation entry point). It is a speed change to the spell path made before any measurement asked for it, and it would make a moved `bench_search` timing unattributable. Removing the spell clone is a separate `engine-performance` outcome.
+
+4. **CR 603.8 state triggers without `resolving_state_trigger` (`managym/src/flow/triggers.rs:2290-2337`).**
+   - `state_trigger_waiting` checks `self.unplaced_triggers()` and `self.state.stack_objects` only. Because the resolving triggered ability remains in `stack_objects` through every `settle_event_boundary()` call and every suspended decision until `FrameCompletion::Ability(id)` runs, both printed (`TriggerAbility::Printed`) and Olivia-granted (`TriggerAbility::Granted` with `acquired`) state triggers suppress duplicates identically to before, without any separate `GameState` field or `stabilize_before_priority` clear.
+
+5. **Token vocabulary stability and `MATCH_STATE_HASH_VERSION` (choices made for review).**
+   - **Emit `"finish ability"` plus a stack reference (review question 1, recommended 1a taken headless; marked for `ship-review`):** in `managym/src/agent/effect_execution.rs` `completion()` (`:737`), add `FrameCompletion::Ability(id) => { self.field("return", &"finish ability"); self.target("ability", Target::StackAbility(*id)); }` beside the `"finish spell"` arm (`:800`), register `"finish ability"` in the `effect_execution.rs` name list (`:225`) and `managym/src/cards/token_renames.rs` (`:948`, beside `(Text, "finish spell")`), and give Scene's completion match (`managym/src/scene/execution.rs`, today `_ => {}`) the same arm. `target()` (`:627`) writes a reference slot, not a raw `PublicId`, so the "no raw ids in learning tokens" rule holds. This names which stack row is resolving when a CR 608.2g spell sits above it or two triggers from one source are on the stack — the same fact a resolving spell already gives. *Passed over:* no token (1b) — the resolving frame would not say which stack row it belongs to; pointing the root `RESOLUTION` frame's `parent` at the stack frame — changes spell tensors everywhere and `parent` already means the caller chain. If the new name moves the pinned v11 pilot, bring that diff to a person at `ship-review` (option 1c) rather than re-recording quietly.
+   - **Keep `MATCH_STATE_HASH_VERSION = 41` and reword its comment (review question 2, recommended 2a; marked for `ship-review`):** reword the comment at `managym/src/state/hash.rs:25-28` to say a field removal whose encoding is byte-identical for every state that never held it does not bump the version, so the next reader need not rely on PR #724 as precedent. removing `resolving_state_trigger` (which used `#[serde(skip_serializing_if = "Option::is_none")]` and was added in PR #724 without bumping version 41) leaves every state outside ability resolution bit-for-bit identical. Only positions suspended during ability resolution change their canonical JSON (`stack_objects` now includes the resolving ability and `suspended_decision.frame.completion` is `Ability(id)`). *Passed over:* bumping `MATCH_STATE_HASH_VERSION` to `42`, which would churn every semantic conformance receipt, authored-match receipt, and Academy opening fixture regardless of whether it ever suspends during ability resolution.
+
+6. **Coordination with MTG-625 (backlog, unstarted).**
+   - MTG-625 will reshape triggered-ability identity/provenance (`TriggeredAbilityOnStack`, modal trigger programs, event labels). MTG-683 does not alter `TriggeredAbilityOnStack`'s fields or `state_trigger_waiting`'s identity comparison, and `FrameCompletion::Ability(PublicId)` depends only on `PublicId`. Deleting `GameState::resolving_state_trigger` removes a duplicated copy of `TriggeredAbilityOnStack` that MTG-625 would otherwise have to keep in sync.
 
 ## Affected surfaces and consumers
 
-### 1. Metal inference and device selection
-
-MLX loads fixed weights from portable v11 checkpoints, casts and encodes the
-catalog once, then scores host-prepared decisions. The forward keeps padded
-attention, column selection, GRU and transformer memory, and the critic. The
-value token still enters object attention. Scoring returns float32 logits
-without the critic; search calls `evaluate` for logits and value.
-
-`select_device(checkpoints=...)` uses the seated checkpoint headers when
-considering MLX. Unsupported checkpoints fall through to MPS or CPU, and an
-explicit MLX selection gives the refusal reason. Scalar local evaluation and
-the credit-assignment probe use Torch. Managed evaluation retains Metal bf16
-and the two-worker default.
-
-### 3. `manabot/training/`, `manabot/recipes/`, `manabot/backends/torch/`, `manabot/policy/protocol.py`
-- Delete `manabot/training/updates/backend.py` and `manabot/training/state/backend.py`.
-- `manabot/policy/protocol.py`: delete `BackendLearner`; move `Targets` and `Settings` to `manabot/backends/torch/capture.py`. Keep `BackendName`, `Precision`, `InferenceResult`, `InferenceScope`, `BackendPolicy`, `PolicyLoader`, `CheckpointReader`, `Backend`, `SimulationBackend`, `SeededPolicyLoader`.
-- `manabot/backends/torch/learner.py`: delete `Learner.loss`, `Learner.gradients`, `Learner.parameters` (parity-only; `Learner` is not in `PUBLIC_MODULES`).
-- `manabot/backends/torch/checkpoint.py`: delete `TorchBackend.load`, `TorchBackend.parameter_layout`, `TorchBackend.gradient_layout` (parity-only; `PUBLIC_MODULES` only exports `load_checkpoint` and `save_checkpoint`).
-- `manabot/backends/torch/state.py`: move `IncidentCapture` dataclass here (replacing `training/state/backend.py`), narrow `capture_incident` error parameter to `NumericalError`, and change `load_adam(...) -> None` (previously always returned `0`).
-- `manabot/training/updates/{objective,decision_weights,health,selection,bootstrap,targets,damped_policy,ppo}.py`:
-  - Import `torch` (`Tensor`) and `manabot.backends.torch.{arrays,learner,rl,rollout}` directly; drop `UpdateBackend` / `LossTerms` / `Array = Any` / `backend` arguments; restore concrete `torch.Tensor` / `torch.device` / `Learner` / `AdmittedRollout` types.
-  - Inline minibatch forward + loss directly in `damped_policy.py` and `ppo.py`, removing the `_objective` closure and `learner.loss(_objective)` indirection.
-  - **De-risk finding (generic learning boundary)**: `tests/test_package_boundaries.py:test_generic_learning_pieces_import_without_the_player` imports `manabot.backends.torch.learner`, which imports `manabot.training.updates.health`, with `manabot.training.rollout.*`, `manabot.backends.torch.rollout`, and `manabot.backends.torch.policy` blocked. Keep `AdmittedRollout`, `PackedActions`, and `ActorCritic` under `if TYPE_CHECKING:` in `health.py`, `objective.py`, and `decision_weights.py` so importing `learner.py` remains player-free.
-- `manabot/training/state/{continuation,learner_checkpoint,incidents,policy_sources,training_setup}.py` and `manabot/training/loops/self_play.py`:
-  - Import `manabot.backends.torch.*` directly; drop `default_backend()`, `require_continuation()`, and `backend` arguments throughout `self_play.py` (`self_play`, `fresh_iteration`, `create`, `step`, `publish`, `write_milestone`, `update_step`, `update_batch`, `self_play_games`, `device_settings`, `resume_training`, `deck_trainer`, `hand_trainer`, `teacher_policy`, `load_policy_input`) and `training/state/*`.
-  - Retire `"mlx"` from valid `sampling_domain` values in `continuation.py` (keep `{"torch:cpu", "torch:mps", "torch:cuda"}` for portable Torch cross-device saves and deterministic `run/sampling_reseeded=1`). Remove `adam_steps_aligned` from `RestoredContinuation` and `self_play.py`.
-  - Retain `"execution/backend": "torch"` in `self_play.py` logged rows and run records so historical dashboards and `tests/training/test_mini_backend_measurements.py` remain compatible.
-  - Keep `admit_save_format` refusing both legacy `learner.pt` and pre-portable `training.safetensors` with clear error messages.
-- `manabot/training/rollout/selection_data.py`: replace `SelectionBackend` with direct Torch checkpoint/predictor loading or a minimal local protocol; keep `manabot/training/rollout/numerics.py` (78L) intact so `PUBLIC_MODULES` (`open_collector(..., numerics=...)`) and fake-collector unit tests keep working cleanly.
-- `manabot/training/learning.py`: delete `TrainingBackend`; simplify `recommended_training_precision(device: TrainingDevice, model: ModelConfig) -> Precision` to Torch-only (bf16 on aligned CUDA, float32 on CPU and MPS).
-  - **De-risk finding**: `experiments/tla_aligned_bf16.py:349` (exercised by `tests/training/test_tla_trophy_recipe.py:92`) calls `recommended_training_precision(config.device, resolved_model, backend="torch")`. Update that one call to drop `backend="torch"`, leaving the experiment's settings, arms, and reports unchanged.
-- `manabot/recipes/{builders,local,baseline,elemental,tla_trophy,belief_policy,belief_sampler}.py`:
-  - Remove `SelfPlayRecipe.backend` and `backend_runs_on_device` validator from `builders.py`.
-  - Remove `backend` field from `BeliefConfig` in `belief_sampler.py` and `validate_numerics`/`backend` check in `elemental.py`.
-  - Call `manabot.backends.torch.runtime.admit_execution` and `self_play` directly without `resolve(config.backend)`.
-- `manabot/belief/demo.py` and `manabot/verify/{record_coverage,decision_profile}.py` use the framework-free `FreshPolicies` contract in `manabot/policy/protocol.py`. `BeliefDemoBackend` and `VerificationBackend` stay local to their consumers. Library modules stay free of backend imports, including under `TYPE_CHECKING`.
-- `scripts/inspect_batch.py`, `scripts/measure_history_off.py`: update `compute_batch_targets` and `update_damped_iteration` calls to drop the removed first `backend` argument.
-
-### 4. Preparation layouts in Rust (`managym/src/policy_input/`) and Python (`manabot/policy/`)
-- **De-risk finding**: verified via repository-wide grep that `"packed_groups"` / `PackedAttention` and `"live_rows"` were used exclusively by MLX learner compaction, and `CompactAttention` (`compact_attention`) was used exclusively by MLX `live_tokens=True`. Fast Mac eval (`manabot/eval/agents.py:prepare_batch`) uses default `attention="padded"`, `facts="padded"`, `include_programs=False`; Torch MPS uses `facts="bucketed_live_rows"` and `attention="bucketed_columns"`; Torch CUDA `live_tokens` reads `live_index` and `live_offsets` (never `compact_attention`).
-- `managym/src/policy_input/slabs.rs`: delete `CompactAttention` struct and `Prepared.compact_attention`.
-- `managym/src/policy_input/projection/attention.rs`: delete `CompactAttention` construction in `"live_tokens"` (avoiding wasted host work on CUDA `live_tokens` batches), remove `"packed_groups"` match arm, and delete `fn pack_attention`.
-- `managym/src/policy_input/projection/records.rs` and `projection.rs`: remove `"live_rows"` match arm (keep `"padded"`, `"used_columns"`, `"bucketed_live_rows"`).
-- `managym/src/python/policy_input_bindings.rs`: delete `CompactAttentionBuffers` and unused `Slab::Floats(Vec<f32>)`; return the 6-element `PreparedBuffers` tuple. (Private `_policy_input` / `_PreparedBuffer` are not in `managym/__init__.pyi`, so public API is unaffected.)
-- `manabot/policy/prepare.py` and `manabot/policy/batching.py`: delete `CompactAttention`, `PackedAttention`, `V11Prepared.compact_attention`, `V11Prepared.packed_attention`; narrow `AttentionLayout` and `FactLayout`; unpack 6 elements from `plan.native.prepare(...)`.
-
-### 5. Boundary tests and CI
-- `tests/test_package_boundaries.py`:
-  - Remove `test_updates_take_the_backend_as_an_argument` and `test_mlx_choice_inspection_without_torch` (+ `exercise_choice_inspection`).
-  - Remove `manabot/backends/parity.py` from `_TORCH_NOT_YET_MOVED`, and exclude `manabot/training/` and `manabot/recipes/` alongside `manabot/backends/torch/` in `test_only_listed_modules_import_torch_outside_its_backend` and `test_only_composition_roots_choose_a_backend` (removing training/recipe entries from `_BACKEND_ENTRYPOINTS` and `_TORCH_LOOPS`).
-  - Remove `_ROLLOUT_IMPORTS` and `training.updates.{ppo,damped_policy}` from `_TORCH_FREE_IMPORTS` in `test_imports_without_torch`, keeping `manabot.sim.search.sampling`, `manabot.sim.search.deck_worlds`, and all `manabot.belief.*` Torch-free modules.
-  - **Preserve**: `test_evaluation_child_modules_import_without_array_framework`, `test_policy_contract_imports_no_array_framework`, `test_only_the_mlx_backend_imports_mlx`, `test_backends_never_import_each_other`, `test_simulation_never_imports_training`, `test_generic_learning_pieces_import_only_themselves`, `test_generic_learning_pieces_import_without_the_player`, `test_importing_the_resolver_loads_no_framework`, `test_backend_resolver_selects_configured_backends_and_names_missing_extras`.
-- `.github/workflows/manabot-integration.yml`:
-  - **De-risk finding**: lines 82 and 93 explicitly reference `tests/training/test_cross_backend_continuation.py`. Replace with `tests/training/test_torch_continuation.py` (which retains the 3 pure-Torch continuation tests from that file).
+| Surface / Consumer | File(s) | Effect of change |
+|---|---|---|
+| Stack resolution & completion | `managym/src/flow/resolution.rs`, `decision.rs`, `zones.rs` | Keep resolving abilities on `stack_objects` by cloning the top ability (as spells do) + `FrameCompletion::Ability(PublicId)`; every exit except `exile_stack` goes through `remove_stack_ability`. |
+| Game state & stabilization | `managym/src/flow/game.rs`, `setup.rs`, `stabilization.rs`, `triggers.rs` | Delete `GameState::resolving_state_trigger` and `resolving_state_trigger_mut`; `state_trigger_waiting` reads `unplaced_triggers()` and `stack_objects` only. |
+| Interchangeability & hashing | `managym/src/flow/interchangeable.rs`, `managym/src/state/hash.rs` | Reword the `MATCH_STATE_HASH_VERSION` comment; handle `FrameCompletion::Ability(_)` in `walk_frame_completion`; delete `resolving_state_trigger` from both. The Academy run found a later payment-offer change caused by retaining a countered spell's copy data during ward resolution. |
+| Observations & v11 policy input | `managym/src/agent/observation.rs`, `continuation.rs`, `effect_execution.rs`, `observation_encoder.rs` | Outside suspended ability resolution: **no change**. At suspended choices during ability resolution: (1) `Table::Stack` (`obs.stack_objects`) gains the resolving ability row (`ActivatedAbility` or `TriggeredAbility`); (2) `Table::Relations` (`obs.continuation`) gains the resolving ability's `kind::ACTIVATED_ABILITY`/`kind::TRIGGERED_ABILITY` frame before `RESOLUTION`/`OBLIGATION`, shifting subsequent 1-based `FRAME`/`PARENT` indices by +1; (3) `Table::Facts` gains any stack-frame facts and shifts `RESOLUTION`/`OBLIGATION` continuation frame indices by +1. `player.zone_counts[Stack]` (`stack_count`) is unchanged (counts card/spell objects in `ZoneManager`). `effect_execution` adds one hashed name, `"finish ability"`, plus a stack reference on the resolving ability's root frame. |
+| Scene graph | `managym/src/scene/mod.rs`, `scene/execution.rs` | Suspended ability-resolution choices include the resolving ability's `stack_node` and `stack_links`, and the completion match gains the `Ability` arm naming its stack row (declare any new word in `scene/words.rs`). |
+| Decision memory | `managym/src/agent/decision_memory.rs:1076-1090`, `docs/observation-and-model.md#whole-game-decision-memory` | `DecisionRecord.response` lists every stack object's source and targets when a choice commits, so a choice made while an ability resolves now names that ability, as it already named a resolving spell. Permanent history: a viewer's live digest differs from the first such record to game end. |
+| Academy / DecisionContext / Snapshots | `managym/src/decision_context.rs`, `experience.rs`, `agent/env/snapshot.rs` | `LegacyHeroObservation.stack_objects`, `decision_context`, and `SnapshotMetadata` (`stack_len`, `active_card_defs`) now reflect the resolving ability during suspended choices; cold/exact `GameSnapshot` restore resumes the exact same instruction with the ability still on the stack. |
+| Heuristic & Search | `managym/src/agent/heuristic/impact.rs`, `priority.rs`, `flow/search.rs`, `flow/selection_sampling.rs` | `priority.rs` only runs at priority (no resolving ability); `selection_sampling::trigger_bindings_mut` already rebinds `remembered` on `stack_objects` alongside `EffectFrame`; `impact.rs` reads `stack_objects` on counter/airbend/stack-target heuristics — Pass 1 checks empirically whether any `bench_search` digest moves. |
+| Pinned v11 pilot | `tests/fixtures/pinned_pilot/v11/game.json`, `tests/model/test_pinned_pilot.py` | Decks are Gray Ogre + Mountain vs. Badgermole Cub + Forest (Badgermole Cub's ETB targets at placement and does not suspend mid-resolution), so the pilot is expected to stay green without re-recording; Pass 1 verifies empirically. |
+| Conformance & existing tests | `conformance/`, `managym/cards/tests/cards/uds.rs:63`, `managym/tests/rules/cr_608_resolution.rs` | `uds.rs:63` (`emperor_crocodile_capture_survives_clone_entry_choice_and_exact_restore`) currently asserts `stack_objects.is_empty()` during Airbender Ascension's suspended `EnterAsCopy` and must be updated to assert the resolving Airbender Ascension triggered ability is on `stack_objects`. Pass 1 checks whether any semantic conformance or authored-match trace suspends during ability resolution. |
+| Documentation | `docs/engine.md`, `docs/observation-and-model.md` | Updated in place before implementation: replaced popped-ability / `resolving_state_trigger` prose with CR 608.2 stack residency, examples (Airbender Ascension + Clone, CR 608.2g spell cast during resolution, CR 603.8 state triggers), and the v11 `"finish ability"` / Scene stack-entry link contract. |
 
 ## Absent and error states
 
-- **Missing `mlx` extra on macOS/Linux**: `resolve("mlx")` raises `ImportError` naming `'mlx'` extra (`uv sync --extra mlx`); `agent_loader.mlx_available()` catches `ImportError`/`RuntimeError` and returns `False`, so `select_device()` falls back to `mps` or `cpu`.
-- **Checkpoint MLX cannot score requested on `mlx`** (Scene, or a `ModelConfig` field outside the MLX forward's supported set off its default): explicit `--device mlx` and `mlx_logits` raise `ValueError` naming Scene or the field; auto-selection falls to MPS.
-- **Unsupported eval precision**: `tf32` on `mlx` raises `ValueError("precision tf32 requires CUDA")`; unknown precision raises `ValueError` before loading weights; `bf16` without Metal raises `ValueError("precision bf16 requires MLX with Metal support")`.
-- **Retired `backend="mlx"` in recipe config**: `SelfPlayRecipe` and `BeliefConfig` use `extra="forbid"` (`Strict`/`RunSettings`), so `--config '{"backend": "mlx"}'` is rejected cleanly at config validation before opening any Etude run.
-- **Retired `"mlx"` continuation save**: format admission rejects it before constructing the learner and points to a fresh run warm-started from the published policy checkpoint. Pre-portable `training.safetensors` and `learner.pt` keep their dedicated refusals.
-- **Retired prepare layouts**: `prepare(..., attention="packed_groups")` and `prepare(..., facts="live_rows")` raise `ValueError("unknown attention layout ...")` / `ValueError("unknown fact layout ...")` in both Python and Rust.
-- **Incompatible checkpoint parameters on MLX load**: `mlx.checkpoint.assemble` checks `set(parameters) ^ set(expected)` and shapes, raising `KeyError`/`ValueError` naming any mismatch before allocating weights.
+- **Empty stack (`stack_objects.is_empty()`):** `resolve_top_of_stack` returns immediately.
+- **All targets illegal (CR 608.2b):** ability is removed through `remove_stack_ability` before `presentation_ability_fizzled` and never enters `run_frame`.
+- **Intervening-if false (CR 603.4):** `resolve_triggered_ability` calls `remove_stack_ability(id)` and returns without incrementing `ability_resolutions_this_turn` or calling `capture_resolution`.
+- **Countered ability (CR 701.6b):** `counter_ability` removes the ability through `remove_stack_ability` and emits `GameEvent::AbilityCountered`. A spell cast during the ability's resolution (CR 608.2g) can now target it, as it can a resolving spell.
+- **`EndTheTurn` (CR 725.1b) inside a resolving ability:** `Effect::EndTheTurn` calls `exile_stack()` (which strips all abilities from `stack_objects`) and replaces the frame with `FrameCompletion::EndTurn`, so `FrameCompletion::Ability` never runs afterward.
+- **Game over mid-resolution:** `run_payment_frame` exits its `while !self.is_game_over()` loop early (matching `FrameCompletion::Spell`).
+- **Missing stack entry at `FrameCompletion::Ability(id)`:** `remove_stack_ability(id)` returns `None` without panicking.
+- **Departed source during suspended choice:** `Observation::stack_object_data`, `continuation::stack_frame`, `effect_execution::project_stack_object`, and `scene::stack_links` already read `object_lki` / `source_lki` / `source_definition_id` safely when the source permanent has left the battlefield.
 
 ## Operational boundary
 
-- **Fast Mac eval latency & memory**: `mlx_logits` casts weights once to `bfloat16` (for `hidden_dim >= 160`) or `float32`, caches catalog programs once on Metal via `prepare_inference()`, skips unused critic computation in `evaluate_logits()`, and calls `mx.clear_cache()` on `PolicyCache` eviction. No regression to the 2-worker MLX bf16 throughput path.
-- **CUDA `live_tokens` host overhead**: removing `CompactAttention` eliminates unused `batches`/`slots`/`key_mask` allocations on every CUDA `live_tokens` preparation call.
-- **CI 8-minute job budget**: deleting ~5,000 lines of MLX/parity tests reduces CI execution time; keeping `test_torch_continuation.py` sequential preserves deterministic CPU thread isolation.
-- **Local memory budget**: all local validation runs use small test fixtures (`hidden_dim <= 64`, 2 streams) well under 2 GiB RSS on the 128 GiB M4 Max.
-
-## Security and privacy
-
-This change deletes dead backend code and simplifies internal training/inference types; it does not touch authentication, credentials, secrets, outbound telemetry, hosted index fetching, or deployment pipelines. `lf security-review` is not needed before delivery.
+- **Engine Budget (`managym/perf/baseline.json`):** release `bench_steps` throughput and `bench_search` `total_s` / `worst_s` must stay within the 10% tolerance against the reference on the same runner.
+- **Inline footprint (`managym/src/flow/game.rs:1361-1373`):** `Object <= 40`, `Permanent <= 168`, `GameState <= 4096` (shrinks by 8 bytes), `TrackedState <= 4136`, `Game <= 5248`, `DerivedCache <= 112`.
+- **Local host memory (laptop measurement):** single-process release `bench_steps`, `bench_search`, and `bench_footprint exact` each stay under 256 MiB peak RSS; run one measurement process at a time and never run `bench_footprint --bank-mib` without verifying available RAM.
+- **Debug CI test timeout:** run focused debug nextest suites with `CARGO_BUILD_JOBS=2 --test-threads 2 --profile ci --ignore-default-filter`.
 
 ## Exclusions
 
-- **Frozen historical experiments**: `experiments/mini_baseline_backends.py`, `experiments/tla_teacher_actor_rows.py`, and historical experiment reports under `experiments/reports/` stay untouched as frozen evidence. The maintained `experiments/eval_throughput.py` CLI and worker receipt use checkpoint-aware device selection. Remove the redundant `backend="torch"` kwarg in `experiments/tla_aligned_bf16.py` so `tests/training/test_tla_trophy_recipe.py` can keep testing its settings.
-- **Pure RL math relocation**: moving `manabot/policy/returns.py` and `captured_observations.py` out of `manabot/policy/` is unblocked by this change and left for a separate Task.
-- **Open PR merges**: PR #736 (`MTG-693`), PR #738 (`torch.compile`), PR #706/#708/#722 (credit clocks), PR #727 (cast-timing telemetry), PR #742/#743 (Scene), PR #536 (Rotisserie drafters) are not pulled in here (#738 landed on `main` as 4c92fda1b4 and is synced). MLX keeps only the #736 surface with callers here (F1).
-- **External issue cleanup**: closing obsolete `MTG-562` is a tracker action outside this PR.
+- Triggered-ability provenance, acquired definition/slot tracking, event label recovery, and modal trigger programs (tracked by MTG-625).
+- Spell stack residency (`FrameCompletion::Spell` already keeps spells on the stack through resolution).
+- Mana abilities (CR 605.3b: do not use the stack).
+- New v11 observation columns or public Python API changes (one new hashed name, `"finish ability"`, is in scope).
+- Removing the existing spell clone in `resolve_top_of_stack` (a separate `engine-performance` outcome).
 
-## What goes (and what survives)
+## What goes
 
-### Files deleted (25 files)
-- **MLX training-only (10)**: `manabot/backends/mlx/{rl,learner,optimizer,collection,rollout,runtime,state,belief_fit,deck_hypothesis_fit,hand_prediction_fit}.py`
-- **MLX belief/search models (3)**: `manabot/backends/mlx/{belief,deck_hypothesis,hand_prediction}.py`
-- **Parity / profiling (2)**: `manabot/backends/parity.py` (its ~30-line `minibatches` moves to `torch/capture.py` first), `scripts/profile_mlx_learner.py`. `manabot/backends/torch/capture.py` and a trimmed `tests/model/test_backend_capture.py` (capture-replay and `check_parity` tests) survive (concept review 2, finding 1).
-- **Training backend protocols (2)**: `manabot/training/updates/backend.py`, `manabot/training/state/backend.py`
-- **Tests (9)**: `tests/training/test_cross_backend_continuation.py` (replaced by lean Torch-only `tests/training/test_torch_continuation.py`), `tests/training/test_mlx_collection_readback.py`, `tests/training/test_mlx_compiled_adam.py`, `tests/training/test_mlx_continuation.py`, `tests/training/test_mlx_workflow.py`, `tests/training/test_update_backend_protocols.py` (2 Torch prefetch tests moved to `tests/training/test_learner_readback.py`), `tests/training/test_update_backends.py` (Torch-unique nonfinite-advantage & actor-filtered-penalty tests moved to `tests/training/test_learner.py`), `tests/training/backend_fixtures.py`, `tests/bench/test_mlx_learner_profile.py`
-
-### Symbols & layouts removed
-- `manabot/policy/protocol.py`: `BackendLearner` (`Targets` and `Settings` move to `manabot/backends/torch/capture.py`)
-- `manabot/backends/torch/learner.py`: `Learner.loss`, `Learner.gradients`, `Learner.parameters`
-- `manabot/backends/torch/checkpoint.py`: `TorchBackend.load`, `TorchBackend.parameter_layout`, `TorchBackend.gradient_layout`
-- `manabot/backends/__init__.py`: `local_cpu_backend`
-- `manabot/eval/local.py`: `--backend` CLI flag; `backend_name` threading across `eval/{local,evaluation,match}.py` and `sim/{match,native_game}.py`
-- `manabot/training/learning.py`: `TrainingBackend`, `recommended_training_precision(..., backend=...)`
-- `manabot/recipes/builders.py`: `SelfPlayRecipe.backend`, `backend_runs_on_device`
-- `manabot/training/state/continuation.py` & `self_play.py`: `"mlx"` `sampling_domain`, `adam_steps_aligned`
-- `manabot/policy/prepare.py` & `managym/src/policy_input/*`: `CompactAttention`, `PackedAttention`, `attention="packed_groups"`, `facts="live_rows"`, `Slab::Floats`
-
-### Must survive
-- Portable `.safetensors` checkpoint contract (`manabot/policy/checkpoint.py`) and Torch legacy `.pt` loader + `manabot.backends.convert`.
-- Torch cross-device continuation (`learner.safetensors`, `sampling.safetensors` for `torch:cpu`/`torch:mps`/`torch:cuda`, deterministic `run/sampling_reseeded=1`) and warm-fork learner milestones (`NNNNNNNN-learner.safetensors`).
-- Optional `mlx` dependency extra in `pyproject.toml`.
-- Fast Mac Metal eval (`manabot/eval/agent_loader.py`, `agents.py`, `batch_play.py`, `vector.py`, `workers.py`, `experiments/eval_throughput.py`).
-- All 15 `PUBLIC_MODULES` and `managym/__init__.pyi` / `managym/format.pyi` unchanged.
-- Preserved package-boundary tests and the rescued Torch continuation, prefetch, and update-edge tests.
-- `manabot/backends/torch/capture.py` (writer + `minibatches` reader + `Targets`/`Settings`) and `experiments/tla_compile.py`'s three declared jobs; the frozen run and receipt identities of that experiment.
-
-## Concept reviews
-
-Reviews 1–3 settled F1/F3 (narrow `MLXBackend`, checkpoint-aware fallback, MLX-save refusal), R2-1..3 (capture in `torch/capture.py`, `select_device(checkpoints=)`, two-answer `ModelConfig` test) and R3-1 (aligned-bf16 learner scope); all built.
-
-**Review 4 (built branch at `3de3db556c`, `.lf/scratch/concept-review.page.html`).** All five review-3 targets met. Training is Torch all the way down. What remains is the word "backend": a person chooses a device (`cuda|mlx|mps|cpu`), the code also has `resolve("torch"|"mlx")` whose arms no caller swaps.
-
-- **R4-1 Metal is a device, not a backend.** Review says Fix here: delete `MLXBackend`, the MLX overload/arm of `resolve` and its `precision` parameter; `load_evaluator` calls `backends.mlx.checkpoint.load_policy(path, precision=)` directly; `mlx_available()` probes `mlx.core` lazily via a function in `backends/mlx/checkpoint.py` (keeps `test_only_the_mlx_backend_imports_mlx` as is); drop the `resolve("mlx")` doc blocks (`backends/mlx.md`, `backends/README.md:118`) and the MLX half of the resolver test. ~60 lines. **Not scheduled: it answers open question 2 ("retired or paused"), the fence over the 2026-11-12 multi-backend direction a person set.** Kept for `ship-review` as the first decision; if answered "retired" it is one short pass.
-- **R4-2 `TorchBackend` properties with no caller.** Fixed in pass E. Removed `arrays`, `learner`, `state`, `rollout`, `deck_hypothesis`, `deck_hypothesis_fit`, `hand_prediction`, `hand_prediction_fit`, `belief_fit`, `name`, and `rl`. Tests and docs use direct imports for those Torch operations. `runtime`, `belief`, `collection` and the loaders keep callers.
-- **R4-3 `PolicyFactory`/`FreshPolicies` defined three times.** Fixed in pass E. `belief/demo.py`, `verify/decision_profile.py` and `verify/record_coverage.py` import `FreshPolicies` from `manabot/policy/protocol.py`.
-- **R4-4 Remove "backend" from `manabot/`** (~25 `resolve("torch")` sites, `TorchBackend`, `BACKEND`, `BackendName`, `Backend`, `SimulationBackend`, `SeededPolicyLoader`, `CheckpointReader`, the local Protocols, recipes' leftover `backend=` keywords incl. `recipes/belief_sampler.py` passing a Torch module). File Task — see Deferred.
-- **Review 5 (at `b289129706`, 12,298 net lines removed outside scratch).** All three review-4 targets met; nothing new to build. About fifteen test lines still reach surviving members through `resolve("torch")`/`BACKEND` (four belief tests, `tests/model/test_checkpoint_binding.py:272`, `tests/academy/test_policy_runtime.py:144`); they mirror library callers and leave with R4-4. The scratch `ship-review.page.html` predates review 4 and lacks question 1; `ship-review` regenerates it.
-- Notes, no change: `bench_learner` patching the loop's `Learner` is intended; `"backend": "torch"` / `"execution/backend"` are serialized keys and keep their spelling.
-
-### Open questions (in `questions.md`; for `ship-review`)
-1. **Multi-backend layout: retired or paused?** (was Q2; review 4 Q1). Recommended: retired, take R4-1 here (cheap to undo now; the expensive part — MLX training and the training protocols — is already deleted). Fence kept because the layout was a person's direction. Alternatives: keep the seam and decide with R4-4's Task; or "paused" and do not file R4-4.
-2. **PR #736 (MTG-693) order.** Headless choice: this Task lands first; #736 rebases onto the trimmed MLX package.
-3. **Compiled-vs-eager capture check.** Headless choice: rerunnable in `torch/capture.py`. Alternative: one-time gate, delete capture (freeze `4cd8e2b30fd3` holds it).
-4. **Scene on Metal.** MPS fallback now; MLX Scene forward later? Doesn't change this Task.
-5. **Aligned-bf16 bench arms runnable at HEAD.** Headless choice: yes, via `bench_learner`. Alternative: pin to `19cf5408d24b`.
-
-## Review targets
-
-All met (review 5, `.lf/scratch/concept-review.page.html`, at `b289129706`): `TorchBackend` keeps only members with callers; `FreshPolicies`/`PolicyFactory` are defined once in `policy/protocol.py`; R4-1 stands unbuilt as `ship-review`'s first question with its recommendation, and no doc presents `resolve("mlx")` as the future direction. No build pass remains; the outer loop advances to `ship-review`.
-
-## Deferred findings
-
-- **R4-4 Remove "backend" from `manabot/`** (supersedes review-1 F2 second half). File Task, dependency PR #736 (it rewrites `BackendPolicy` and adds `PolicyEvaluator[BackendPolicy]` in the same files). Review 4 recommends filing now rather than waiting on question 1; filing is `ship-review`'s call. ~25 call sites, one pass.
-- **Frozen experiments no longer run at `main`.** Drop (frozen evidence): `experiments/tla_teacher_actor_rows.py:216` passes `backend=resolve("torch")` to `self_play` and names the deleted `training/state/backend.py`; `experiments/mini_baseline_backends.py` builds `BaselineConfig(backend=...)`. Report tests pass. One line in ship-review so nobody expects to relaunch them.
+- `GameState::resolving_state_trigger` (`managym/src/flow/game.rs:138`) and `Game::resolving_state_trigger_mut` (`managym/src/flow/game.rs:889`).
+- All `resolving_state_trigger` wiring in `setup.rs:161`, `resolution.rs:1330,1394-1396`, `stabilization.rs:21`, `triggers.rs:2332-2336`, `interchangeable.rs:260,436-438`, and `state/hash.rs:261,309,382`.
+- Pre-resolution ability popping in `resolve_top_of_stack` (`resolution.rs:1047`) and `counter_ability`'s own index-and-remove (`resolution.rs:1119-1122`).
+- Outdated prose describing popped abilities / `resolving_state_trigger` in `docs/engine.md:2499-2501` and the comment at `managym/src/flow/resolution.rs:1042-1043`.
+- Pre-608.2 assertion `assert!(s.game().state.stack_objects.is_empty());` during suspended `EnterAsCopy` in `managym/cards/tests/cards/uds.rs:63` (replaced with an assertion that the resolving Airbender Ascension triggered ability is on the stack).
 
 ## Passes
 
-- Docs written first in `87f999e25f`; they describe the finished state, so the branch cannot ship in part.
-- F3 checkpoint-aware device selection — `719285c340` (303 tests passed in 174.6 s from `e5fb897a72`, incl. Apple GPU float32/bf16; public API, Ruff clean).
-- Synced `main` 4c92fda1b4 (MTG-689 default Inductor `torch.compile`): pass B's `Learner` edits keep its compile cache and `eager_forward()` paths.
+### Pass 1 — Core CR 608.2 residency and measurements
 
-- Pass A removed MLX training and the cross-backend parity harness, kept Torch update capture, and consolidated checkpoint-aware selection in `9dd21d8a709788c1b198fe5bcc75536eff90014b`. The verifier passed from `aec3beea59` in 395.366 s (642 Python passes, 2 skips, 344 Rust passes). The vector and worker fixtures, public API check, Ruff, all three Etude compile declarations and a Torch-free Metal bf16 smoke check also passed.
+Done in `6f6049dbb6`: clone implementation, single `remove_stack_ability` exit, v11/Scene links, shared remembered-card rebinding. Paired release run on Apple M4 Max (`8936514ea` → `6f6049dbb6`): steps 48,976 → 48,682/s, total search 42.675 → 42.039 s, worst reply 1.082 → 1.305 s (+20.7%, over the 1.190 s limit), peak RSS < 40 MiB. The abilities-only borrow reproduced the same digests with a slower worst reply (1.265 → 1.458 s), so it was dropped; patch and samples in `.cache/mtg683/receipts/`. Candidate moved the step count (117,146 → 116,219), the step digest (`14376018159429316568` → `16058576415505462546`) and search digests for seeds 1–3 (`10922039126271956452` → `7386505912605581006`, `8584956419611041454` → `9026070873353183817`, `2451713630975542384` → `5688294875691223032`). `GameState` 3,536 → 3,528 bytes; exact clone traffic unchanged except +2 allocations / +1,416 bytes at Mazemind Tome's suspended scry.
 
-- Pass B converted updates and save admission in `fdeb8f41de` (verifier 785 passed, 3 skipped in 241.139 s from `13acc28972`, directed checks 106 passed in 82.41 s). `c2eca005df` converted the loop, state and maintained callers, deleted `training/state/backend.py`, and scoped the aligned-bf16 learner settings. The verifier ran from `14d25f5b4a` with 536 passes in 305.012 s. The remaining directed experiment, readback, portable Adam, Scene, historical measurements and baseline report tests had 89 passes and 3 skips in 190.77 s. The bench wrote its SDPA receipt and update-1 policy in 15.71 s. The local Etude smoke wrote its update-2 policy and save in 10.92 s. Batch inspection and a one-update CPU history-off case passed, along with the public API snapshot, Ruff, and five context-doc checks (0.06 s). Hardware CUDA checks defer to CI.
+### Pass 2 — Directed rules, observability, exact-restore, CR 603.8 tests
 
-- Pass C removed the retired layouts and their native buffers in `9ec4b81bfe`. The verifier from `0e23c0b285` atomically rebuilt the dev extension and passed 258 Python and 345 Rust tests in 169.976 s. The native policy-input unit test passed in 104.27 s including compilation. The bindings check passed in 24.58 s. The 66 directed tests passed in 75.23 s, including Metal float32 and bf16 parity. The public API check passed in 2.03 s. Changed-file Ruff and Rust formatting checks passed. The acceptance command now enables the `python` feature that exposes the Rust policy-input unit test.
+Done in `02eb129d86`; 33 directed tests passed, verifier 2,640 Rust + 268 Python checks (`.cache/mtg683/receipts/verify-plan-pass-2.log`).
 
-- Pass D matched the docs to the implementation in `e0bf77de5c`, removed the
-  deleted MLX belief module from the local search implementation digest, and
-  added live recent-event and belief rows to Metal parity. The broad Ruff
-  check also required one inherited import-order correction.
-  - The diff verifier from `f8009374f7` rebuilt the dev extension and passed
-    239 tests in 22.461 s, including the expanded Metal parity fixture.
-    The five-file evaluation group passed 122 tests in 196.85 s with no
-    skips on MLX 0.32.4 with Metal.
-  - The two-deal `w160l8` quickstart used two MLX bf16 workers and verified all
-    eight game replays in both standalone vector and managed Etude mode
-    (5.96 s and 9.29 s end to end).
-  - Torch 2.15 local training wrote raw policy and learner saves after two
-    CPU updates and one MPS update (13.45 s and 8.31 s). A live CPU save
-    resumed on MPS at update 2 with `run/sampling_reseeded=1` in 6.67 s.
-    The directed training group passed 94 tests in 103.97 s. Two CUDA-only
-    readback cases and the real CUDA parity rerun remain for CI.
-  - Contracts, context docs, native preparation, local evaluation and search
-    passed 163 tests in 71.00 s. The public API snapshot matched in 1.63 s.
-    The Rust policy-input test and bindings check passed in 83.37 s and
-    15.58 s. Ruff passed in 0.14 s and `git diff --check` passed.
-  - The diff against `origin/main` outside `.lf/scratch` removes 12,829 net
-    lines. The reading order is in `.lf/scratch/tour.yaml`.
+### Pass 3 — Docs, evidence reconciliation, verification
 
-- Pass E trimmed `TorchBackend` and shared the fresh-policy protocols in
-  `045cffd611`. The diff verifier from `de9338d82c` passed 413 tests in
-  122.374 s. Seat balance, record coverage and belief agent tests passed
-  36 tests in 103.58 s. Public API and changed-file Ruff checks passed in
-  2.40 s and 0.11 s. The decision-profile, record-coverage and belief-demo
-  CLI smoke passed in 9.47 s.
+Done in `78005039b1`/`72792831a8`. Semantic receipt regenerated: exactly 64 v41 checkpoint hashes in 11 cases changed (all suspended ability choices); every command, action-space digest, event boundary and terminal checkpoint matched; consumer pins `conformance/semantic-kernel-w17-v6/evidence-ability-resolution.json`. Packed v11 comparison at 195 boundaries: all 130 equal-state controls matched; each of the 65 suspended choices gained exactly one resolving stack row named by the acting viewer's completion. Verifier at `b74a772dcd` passed 365 Rust + 231 Python checks; the two frozen Academy authority/parity checks failed (finding 1 below).
 
-- Compression at `25435434e2` removes another 123 net lines outside scratch,
-  bringing the branch reduction to 12,421. Metal float32 and bf16 logits and
-  values passed parity on all four model fixtures. Focused CPU and MPS tests
-  covered bootstrapping, actor selection, gradients, update capture, teacher
-  reuse and portable Adam. The first run had two stale fixture constructions
-  after the mask became a derived property. Both corrected cases and the
-  multi-epoch controls passed. Device selection, context docs, the public API
-  snapshot, changed-file Ruff and formatting checks passed.
+The uncorrected candidate ran 175 Academy Commands versus 174 at `8936514ea`. At command 112 Dragonfly Swarm's ward countered Allies at Last; the retained copy snapshot included the mana receipt, so later payments treated the Forest that had paid for the spell as a separate source. The South Pole Voyager payment at revision 138 gained an offer and the Invasion Reinforcements cast at revision 146 gained a payment Command. Pass 4 restored the original choices.
 
-- Publication review synced `aed6729703` from `main`. Metal parity, Etude
-  agent selection, the throughput CLI and the package and API contracts
-  passed 140 tests. Torch continuation, warm forks, MPS training, capture
-  replay and native preparation passed 88 tests. The public API check,
-  Ruff, changed Rust formatting and `git diff --check` passed. Workspace
-  Rust formatting flags `managym/src/agent/env/snapshot.rs` on the base.
-  Real CUDA execution and compiled-versus-eager parity remain unverified.
+### Pass 4 — Retained spell copies omit original mana
+
+Done in `3d94c7758f`: `SpellLki.copiable` drops the mana receipt; directed ward-copy tests, semantic conformance, pinned pilot and public API passed. Its Academy and Engine Budget comparisons still moved because the copy record outlived the stack (diagnostics under `.cache/mtg683/receipts/{ward-capture,resolving-ward,authored-pass-4}-*`), which Pass 5 fixed.
+
+### Pass 5 — Copy data ends with the last trigger that names the spell
+
+Done in `55a451fdfc` (attribution `2212213ae7`): `trigger_names_spell` is the
+one capture/release predicate; `remove_stack_ability` and `exile_stack`
+release. Directed checks (Ward alone, Teach by Example copy, equal Forests,
+Sundial), pinned pilot, public API and the verifier at `eb49e458ae` (2,652
+Rust + 232 Python, `.cache/mtg683/receipts/verify-plan-pass-5.log`) passed.
+
+**Academy.** Rules state, all 174 Commands, offers, events, viewer 1 and the
+terminal witness (`5fd5bab8…1bb8b`) match the base except at the four
+suspended choices (revisions 53, 66, 71, 90) and two inventory rows (Rallier
+at 66, Healer at 71). Live viewer 0 digests also differ at all 122 checkpoints
+from revision 53 to terminal: decision-memory records 23, 27, 32 and 39 gain
+the resolving ability as `response` context. Removing those four references
+reproduces the frozen digests at all 118 non-suspended revisions
+(`authored-pass-5-live-memory.txt`). Staged receipts
+`authored-authority-pass-5-staged.json` and `authored-parity-pass-5.json`
+pass against the new engine; the frozen pins in
+`tests/academy/test_authored_match_{authority,parity}.py` fail until
+re-recorded.
+
+**Engine Budget.** Paired C/R/R/C on the M4 Max against `8936514ea`: steps/s
+48,677 → 48,767, total search 40.870 → 41.685 s, worst reply 0.993 → 1.029 s
+(all within 10%), peak RSS 35.9 MiB. Steps 117,146 → 117,147; step digest
+`14376018159429316568` → `1676816197134017414`; search seeds 1–3 →
+`5672197869059552103`, `18223045793411486107`, `9481023092729342986`. One
+cause: on the base an expired copy record stayed forever, and the payment
+census treated the lands that paid and the permanents it targeted as
+distinguished. The base plus "ignore expired copy records in the census"
+reproduces all 512 step games and all three search digests; mana alone covers
+step seed 30 and search seed 1, seeds 2–3 also need its nonland targets
+(`engine-budget-pass-5/attribution*.txt`). The baseline reference has since
+moved to `7b6a7834c4` on main; adoption uses this PR's own CI run.
+
+### Pass 6 — Decision memory as a stack reader; re-record Academy
+
+Done in `73928d5872`, started at `1c86156c02`.
+
+The Mazemind Tome test reads the committed opponent record after accepting the
+scry choice in the live game and its exact restore. The observation docs
+describe the source reference in `response`.
+
+The staged Pass 5 Academy receipts predate the Hobbit sync (1,888 definitions
+versus 1,935). Regeneration against the synced catalog agreed with the three
+changes established in Pass 5 when compared with the synced baseline at
+`5f44ebdc48`. Include these changes in the PR body.
+
+- Rules witnesses and current observation digests move at suspended choices
+  53, 66, 71 and 90.
+- The program inventory gains Water Tribe Rallier's activation at revision
+  66 and Compassionate Healer's trigger at revision 71.
+- Decision-memory records 23, 27, 32 and 39 add the resolving ability's
+  source, affecting viewer 0's two live digests from revision 53 to terminal.
+  Removing those four references reproduces both frozen live digests at all
+  118 later non-suspended checkpoints.
+
+The 174 Commands, offers, events and terminal rules witness
+`da49eebd…26b9f` match the synced baseline. The comparisons are in
+`.cache/mtg683/receipts/authored-pass-6-{comparison,live-memory}.txt`.
+
+The scoped diff verifier passed 347 Rust and 269 Python tests in 132.777 s.
+The Academy receipt tests passed 8 in 31.78 s, and the pinned v11 pilot passed
+in 2.27 s. The directed Mazemind Tome test passed in 0.07 s and failed at
+the new assertion when the reader temporarily skipped the resolving ability.
+`cargo fmt --check` flagged an existing wrap in `GameSnapshot::compatible`.
+The transcripts and verifier receipt are in `.cache/mtg683/receipts/`.
+
+At publish, download the PR's `engine-budget` artifact and run
+`uv run scripts/engine_budget.py record --reason "expired spell copy records no longer distinguish their payments and targets"`.
+Cite the CI run's deltas in the PR body. Receipt adoption and the baseline
+decision are marked for `ship-review` in `questions.md`.
+
+## Compress verification
+
+The shared continuation and trigger readers passed 54 directed rules,
+card, snapshot, sampling and semantic conformance tests, including all 14
+frozen cases. The card catalog type-check passed.
+
+## Review targets
+
+Pass 6 met the post-review-4 targets (decision-memory reader test in
+`managym/src/agent/env/snapshot/resolving_ability_tests.rs` Mazemind Tome test; docs at
+`docs/observation-and-model.md:1455`; Academy receipts re-recorded and the
+three accepted changes listed in `conformance/README.md:32-40`; Engine Budget
+adoption scheduled at publish). The Done-when bar holds on recorded evidence.
+What remains for `ship-review`/publish:
+- Run `engine-budget` in the PR's CI, then record the baseline with the reason above. The run's timings must be within 10%.
+- Decide the headless choices in `questions.md`: receipt adoption (Q1 1a), baseline adoption (Q2 2a), `"finish ability"` token (1a), hash version kept at 41/42 contract, clone over borrow.
+- Prior targets stay met: finish-ability token, single exit verb with the `trigger_names_spell` release, clone, comments, no `resolving_state_trigger`, nested-cast targeting and mana-free copy.
+
+## Shared mechanisms
+
+**Stack residency during resolution (CR 608.2m/n).** A spell or ability stays in `GameState::stack_objects` until its final step; the root frame's completion (`Spell { object }` / `Ability(id)`) removes exactly that object. Spells already did this; PR #724's `resolving_state_trigger` was the workaround for abilities not doing it, and this Task deletes it. MTG-625 (triggered-ability provenance) loses a second `TriggeredAbilityOnStack` copy to keep in step. Prior art read from source in concept review 2: Forge `MagicStack.resolveStack` peeks the top and removes it in `finishResolving`; XMage `SpellStack.resolve` peeks and `StackAbility.resolve` removes itself after resolving and on fizzle — both match this branch. Phase (`crates/engine/src/game/stack.rs`) pops into `resolving_stack_entry` with a family of side fields (`resolving_stack_object`, `resolving_trigger_firing`, …) cleared in `finish_resolving_stack_entry` — the shape `resolving_state_trigger` began, and a reason to prefer this one. Directed scenario: Pass 2 items 1–2.
+
+## Review notes (concept review 4, built code at `2212213ae7`)
+
+- Rules and code concepts line up; targets 1 and 4 met. `SpellLki.copiable` lifetime now matches the rules (was No in review 3); equal-land census walks only live copy data.
+- Finding 1 (decision memory is an unlisted stack reader) → Pass 6 items 1–3.
+- Finding 2 (Engine Budget cause is expired copy records, both mana and targets) → Pass 5 record + Pass 6 item 4.
+- Finding 3 (trigger owns its copy data) → already in MTG-625's brief; see Deferred.
+- Note: a targeted/modal trigger discarded in `flush_triggers` before placement never passes `remove_stack_ability`; if it named a departed spell, that copy data stays for the game, as on the base. No known card; finding 3 removes it by construction.
+- Scene and v11 find the resolving ability by two walks; add one `Game` query if a third reader appears.
+
+## Deferred findings
+
+- **Removing the existing spell clone in `resolve_top_of_stack`** — File Task (`engine-performance` graph): a speed change with its own before/after, not part of the CR 608.2 rules change.
+- **Converting the 62 `resolution_tests.rs` `EffectFrame::new` sites to back each frame with a real stack ability** — Drop: churn with no behavior behind it; the `Priority` comment rewrite covers the meaning.
+- **Capture `SpellLki.copiable` only for a trigger that can copy the spell (review 2 option 1b)** — Drop (concept review 3): a copy trigger's data would still need a release; with Pass 5's release the broader capture costs one `Arc` for a ward resolution.
+- **Move `Arc<CopiableSpell>` onto `TriggeredAbilityOnStack`/`PendingTrigger`** — Added to MTG-625's brief: the trigger's lifetime becomes the data's by construction, deleting Pass 5's release, the capture stack scan and `SpellLki.copiable`; needs both readers (`retarget.rs`, `effect_execution.rs`) moved and a canonical-form change, and touches the type MTG-625 reshapes.
+- **`spell_lki` grows one entry per departed spell and is in every clone and hash** — Drop here; an `engine-performance` question if a footprint run points at it.

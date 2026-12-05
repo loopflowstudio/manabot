@@ -1168,9 +1168,15 @@ fn hidden_selection_completed_capture_stays_in_sampled_hand() {
                         .captured_bindings()
                         .map(|binding| binding.object)
                         .collect();
-                    assert_eq!(objects.len(), 2, "stage {stage}");
-                    assert_eq!(objects[0], objects[1], "aliases, stage {stage}");
+                    // The resolving trigger retains its capture both on the
+                    // stack and in the suspended frame.
+                    let resolving_alias = usize::from(root.state.suspended_decision.is_some());
+                    assert_eq!(objects.len(), 2 + resolving_alias, "stage {stage}");
                     let object = objects[0];
+                    assert!(
+                        objects.iter().all(|&alias| alias == object),
+                        "aliases, stage {stage}"
+                    );
                     assert_eq!(branch.state.live(branch.state.now(object)), Some(object));
                     assert_eq!(
                         branch.state.zones.zone_of(branch.state.now(object)),

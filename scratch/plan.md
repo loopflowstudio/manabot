@@ -564,6 +564,16 @@ All met by pass 8 (`95c5feb196`), checked in code at realign: `TargetClause` doc
 
 ## Handoff check log
 
+Sync onto `879aee0a37` keeps resolving abilities on the stack. The payment
+census reads their spell references there, including when a departed
+spell's mana receipt is still needed. The combined
+`hob-3-event-history-ability-resolution` receipts supersede the original
+HOB 3 recordings. Semantic recording covered 14 cases and 2,810 Commands.
+Eleven trace digests changed from the original HOB 3 recording, with the
+same command counts, outcomes and terminal hashes. The Academy parity
+recording reproduced 174 Commands and 1,050 viewer comparisons and
+captured the resolving ability at revisions 53, 66, 71 and 90.
+
 Tested commit `3a4702e9ff` (only `scratch/` changed after it), extension rebuilt and installed from that tree.
 - `verify_plan.py --base 297a6092a0 run` (Slices 5b–7, including 5a's Python tests): passed in 233 s — 2,373 card tests, 303 rules, 20 semantic conformance, engine lib selections, 504 Python tests.
 - `cargo test --test conformance_tests` (3), `-p managym-cards --test catalog scryfall::` (12), `-p managym-engine --lib state_edit` (23): passed.

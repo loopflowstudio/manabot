@@ -142,6 +142,24 @@ def inspect_first_update(
     assert inspected
 
 
+def test_ema_warmup_continues_on_the_saved_update_clock(
+    tmp_path: Path, settings: loop.SelfPlay
+) -> None:
+    warm = settings.model_copy(
+        update={
+            "learning": settings.learning.model_copy(
+                update={"ema": 0.24, "ema_warmup": True}
+            )
+        }
+    )
+    with patch.object(loop, "update_ema", wraps=loop.update_ema) as blend:
+        stop_after(tmp_path, warm, 2)
+        assert [call.args[2] for call in blend.call_args_list] == [0.1, 2 / 11]
+        blend.reset_mock()
+        train(tmp_path, warm, updates=3, resume=True)
+        assert [call.args[2] for call in blend.call_args_list] == [0.24]
+
+
 def test_torch_cuda_sampling_on_cpu(tmp_path: Path, settings: loop.SelfPlay) -> None:
     root = tmp_path
     train(root, settings, updates=1)

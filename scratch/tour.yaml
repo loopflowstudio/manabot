@@ -42,7 +42,7 @@ first:
   - path: managym/examples/bench_states/hob_history.rs
     why: Equipment target choices, Goblin sacrifices and taxed attacks
 hide:
-  - path: conformance/semantic-kernel-w17-v6/evidence-hob-3-event-history.json
+  - path: conformance/semantic-kernel-w17-v6/evidence-hob-3-event-history-ability-resolution.json
     why: Re-recorded digests; commands unchanged
   - path: conformance/authored-match-w17-v2/
     why: Regenerated authored-match authority receipt

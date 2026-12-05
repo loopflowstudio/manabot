@@ -31,9 +31,9 @@ from managym.decision import (
 ROOT = Path(__file__).parents[1]
 RECEIPT_PATH = (
     ROOT
-    / "conformance/authored-match-parity-w17-v2/release-live-headless-replay-seed-0-hob-3-event-history.json"
+    / "conformance/authored-match-parity-w17-v2/release-live-headless-replay-seed-0-hob-3-event-history-ability-resolution.json"
 )
-AUTHORITY_SHA256 = "4ca64595838e4896cf0c34c547de0d3cc1e2d6a5a7b49e7fe6872f156d581c54"
+AUTHORITY_SHA256 = "552f5c2594a075f169a2b58948bde8960472a94fd1ce158814edfc9892083a83"
 TERMINAL_STATE = "f60381d7520a9307f27a445f4921829afd8ec1378a6e3e0d9011a7e6efef26bc"
 
 COMMAND_COUNT = 174

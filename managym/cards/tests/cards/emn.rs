@@ -98,8 +98,11 @@ fn mirrorwing_dragon_copies_resolve_in_the_casters_chosen_order() {
         play::{resolve_top, selection_command},
     };
     use managym::{
-        agent::action::Action, decision::SemanticError, flow::event::GameEvent,
-        search_state::witness, state::game_object::PlayerId,
+        agent::action::Action,
+        decision::SemanticError,
+        flow::event::GameEvent,
+        search_state::witness,
+        state::{game_object::PlayerId, stack_object::StackObject},
     };
 
     let mut s = five_color_setup(&["Mirrorwing Dragon", "Lightning Bolt", "Gray Ogre"]);
@@ -113,7 +116,11 @@ fn mirrorwing_dragon_copies_resolve_in_the_casters_chosen_order() {
     resolve_top(&mut s); // Mirrorwing trigger resolves until it needs the order.
     let frame = s.game().semantic_decision_frame().unwrap();
     assert_eq!(frame.actor, 0);
-    assert_eq!(s.game().state.stack_objects.len(), 1);
+    let stack = &s.game().state.stack_objects;
+    assert!(matches!(
+        stack.as_slice(),
+        [StackObject::Spell(_), StackObject::TriggeredAbility(_)]
+    ));
     assert_eq!(
         s.game().decision_context(PlayerId(0)).unwrap().stage,
         "order_spell_copies"
@@ -168,8 +175,8 @@ fn mirrorwing_dragon_copies_resolve_in_the_casters_chosen_order() {
             .is_empty());
         assert_eq!(line.game().state.events.len(), prior_events);
         assert_eq!(
-            line.game().state.stack_objects.len(),
-            1,
+            &line.game().state.stack_objects,
+            stack,
             "no copy published yet"
         );
         let before = witness(line.game());

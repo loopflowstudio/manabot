@@ -3,7 +3,8 @@
 Current-world (w17) corpora with executable consumers:
 
 - `semantic-kernel-w17-v6/` — seeded cases (`manifest.json`) whose regenerated
-  traces must match the per-case `trace_sha256` in `evidence-hob-3-event-history.json`.
+  traces must match the per-case `trace_sha256` in
+  `evidence-hob-3-event-history-ability-resolution.json`.
   Property and Phase-matrix checks run alongside them
   (`managym/tests/semantic_conformance_tests.rs`, CI fuzzing).
   A drifted case is written to `target/semantic-conformance/semantic-kernel-w17-v6/`;
@@ -19,18 +20,38 @@ Current-world (w17) corpora with executable consumers:
 - `public-commitment-parity-w17-v2/` — Academy public-commitment parity
   (`scripts/verify-public-commitment-parity`).
 
-The active `hob-3-event-history` receipts cover the third Hobbit batch
-(storied, attack taxes, mana provenance, equip pricing, activation and
-counter triggers, parity choices) on top of the second batch's catalog. Their
-commands match the `hob-2-play-permissions` receipts; only the catalog
-digest and state hashes moved. The `hob-2-play-permissions` receipts cover
-amass, recruit, draw replacements and replacement-triggered reflexive
-abilities and the shared play permission and hand size programs, and retain
-their original catalog evidence.
+The active `hob-3-event-history-ability-resolution` receipts bind the third
+Hobbit batch (storied, attack taxes, mana provenance, equip pricing,
+activation and counter triggers, parity choices) with abilities remaining
+on the stack through resolution. Compared with the HOB 3 recording before
+stack residency, 11 of 14 semantic traces change. Per-case command counts
+(2,810 total), outcomes and terminal hashes match. Academy retains all 174
+Commands and records the resolving stack entry at revisions 53, 66, 71 and
+90 across live, headless and replay.
+
+The retained `hob-2-play-permissions` receipts cover the second Hobbit batch
+(amass, recruit, draw replacements and replacement-triggered reflexive
+abilities) and the shared play permission and hand size programs.
+
 Match-state hash version 42 encodes the shared terms, exact permission
 routes and announced stack departure. The `play-permissions` and
 `fra-special-guests-hob-batch-1-vow-commons` receipts retain their original
 catalog evidence.
+
+The `hob-2-play-permissions-ability-resolution` semantic receipt records
+abilities on the stack during suspended resolution. Eleven of its 14 trace
+digests differ from `hob-2-play-permissions`. Command counts, outcomes and
+terminal state hashes match for every case.
+
+The retained authored Academy authority and parity receipts for
+`hob-2-play-permissions` also capture stack residency. Rules state changes at
+four suspended choices (revisions 53, 66, 71 and 90). The program inventory
+adds Water Tribe Rallier's activation at revision 66 and Compassionate
+Healer's trigger at revision 71. Decision-memory records 23, 27, 32 and 39
+retain the resolving ability's source, changing viewer 0's live digests
+from revision 53 through the terminal checkpoint. The 174 Commands, offers,
+events and terminal rules witness match the original recording.
+
 Match-state hash version 41 covers day or night and the completed turn's
 active seat, casts and player histories, including combat damage dealt to
 players and +1/+1 counters put on creatures. The `fra-rules-examples-vow-combined`,
