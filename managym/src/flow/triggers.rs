@@ -964,10 +964,7 @@ impl Game {
                 if let Some(sources) = use_before {
                     self.check_triggers_for_event(&event, sources);
                 } else {
-                    let sources = {
-                        let _scan = self.board_scan();
-                        self.trigger_ability_sources(&event)
-                    };
+                    let sources = self.trigger_ability_sources(&event);
                     self.check_triggers_for_event(&event, &sources);
                 }
                 self.presentation_triggers(&event, waiting);
@@ -2397,7 +2394,9 @@ impl Game {
 
     /// Trigger candidates at the current source and characteristic revisions.
     /// Layered grants/conditions can change the event kinds without a zone move.
-    fn trigger_index(&self) -> Arc<TriggerIndex> {
+    pub(super) fn trigger_index(&self) -> Arc<TriggerIndex> {
+        #[cfg(debug_assertions)]
+        self.validate_derived();
         let revisions = self.state.revisions();
         let cached = self
             .derived
@@ -2406,10 +2405,6 @@ impl Game {
             .trigger_index
             .clone();
         if let Some(index) = cached {
-            #[cfg(debug_assertions)]
-            if !self.scanning() {
-                assert_eq!(*index, self.build_trigger_index(), "stale trigger index");
-            }
             return index;
         }
         let index = Arc::new(self.build_trigger_index());
@@ -2417,24 +2412,7 @@ impl Game {
         index
     }
 
-    /// Debug check that a trigger index cached at the current revisions still
-    /// matches the board; a `BoardScan` runs it once as it begins.
-    #[cfg(debug_assertions)]
-    pub(super) fn validate_trigger_index(&self) {
-        let revisions = self.state.revisions();
-        let cached = {
-            let derived = self.derived.borrow();
-            derived
-                .trigger_index
-                .clone()
-                .filter(|_| derived.revisions == revisions)
-        };
-        if let Some(index) = cached {
-            assert_eq!(*index, self.build_trigger_index(), "stale trigger index");
-        }
-    }
-
-    fn build_trigger_index(&self) -> TriggerIndex {
+    pub(super) fn build_trigger_index(&self) -> TriggerIndex {
         #[cfg(feature = "benchmark")]
         crate::benchmark_layers::record(|m| m.trigger_indexes += 1);
         let mut sources: Vec<TriggerSourceEntry> = self.with_layer_board(|board| {

@@ -2503,7 +2503,6 @@ impl Game {
         if payer != player || *help == Help::default() {
             return Vec::new();
         }
-        let _scan = self.board_scan();
         let mut actions: Vec<Action> = self
             .help_tap_payments(player, payment, &self.help_tap_candidates(player, payment))
             .into_iter()

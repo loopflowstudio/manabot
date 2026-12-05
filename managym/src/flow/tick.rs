@@ -633,7 +633,6 @@ impl Game {
         active: PlayerId,
         attacker: PermanentId,
     ) -> ActionSpace {
-        let _scan = self.board_scan();
         let obligation = self.attack_obligation(attacker);
         let must_attack = obligation == AttackObligation::MustAttack;
         let can_decline = !must_attack && self.leaves_payable_attack_declaration(attacker, None);
@@ -676,7 +675,6 @@ impl Game {
         defending: PlayerId,
         blocker: PermanentId,
     ) -> ActionSpace {
-        let _scan = self.board_scan();
         ActionSpace {
             player: Some(defending),
             kind: ActionSpaceKind::DeclareBlocker,

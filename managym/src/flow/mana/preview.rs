@@ -137,7 +137,6 @@ impl Game {
         fingerprint: &str,
         action_index: usize,
     ) -> Result<PaymentPreview, AgentError> {
-        let _scan = self.board_scan();
         let frame = self
             .semantic_decision_frame()
             .map_err(|error| AgentError(error.to_string()))?;

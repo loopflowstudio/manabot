@@ -140,7 +140,6 @@ fn keyword_label(ability: &Ability, active: impl FnOnce(&Condition) -> bool) -> 
 
 impl Game {
     pub fn permanent_details(&self, viewer: PlayerId) -> BTreeMap<u32, PermanentDetails> {
-        let _scan = self.board_scan();
         let sides = [viewer, PlayerId(1 - viewer.0)];
         let ids = sides
             .into_iter()

@@ -436,7 +436,6 @@ impl Game {
     /// exemption is read from the board as the step begins.
     pub(crate) fn untap_all_permanents(&mut self, player: PlayerId) {
         let untapping: Vec<PermanentId> = {
-            let _scan = self.board_scan();
             self.iter_battlefield_permanents(player)
                 .filter(|&id| !self.doesnt_untap(id))
                 .collect()

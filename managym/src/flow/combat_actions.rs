@@ -452,15 +452,10 @@ impl Game {
         permanent_id: PermanentId,
         attack: Option<AttackTarget>,
     ) -> Result<(), AgentError> {
-        let obligation = {
-            let _scan = self.board_scan();
-            self.attack_obligation(permanent_id)
-        };
+        let obligation = self.attack_obligation(permanent_id);
         let Some(target) = attack else {
-            if obligation == AttackObligation::MustAttack && {
-                let _scan = self.board_scan();
-                self.permanent_can_attack(permanent_id)
-            } {
+            if obligation == AttackObligation::MustAttack && self.permanent_can_attack(permanent_id)
+            {
                 return Err(AgentError(
                     "creature must attack to obey the attack requirements".to_string(),
                 ));
@@ -911,7 +906,6 @@ impl Game {
     }
 
     pub(crate) fn eligible_attackers(&self, player: PlayerId) -> Vec<PermanentId> {
-        let _scan = self.board_scan();
         self.iter_battlefield_permanents(player)
             .filter(|&permanent_id| self.permanent_can_attack(permanent_id))
             .collect()

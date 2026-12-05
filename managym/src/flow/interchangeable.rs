@@ -2327,7 +2327,7 @@ impl Game {
     }
 
     /// Whether every object in `objects` belongs to one interchangeable class,
-    /// running the reference census and `board_scan` at most once.
+    /// running the reference census at most once.
     pub(crate) fn all_interchangeable(&self, objects: &[ObjectId]) -> bool {
         let Some((&first, rest)) = objects.split_first() else {
             return true;
@@ -2350,7 +2350,6 @@ impl Game {
             return false;
         }
         if zone == Some(ZoneType::Battlefield) {
-            let _scan = self.board_scan();
             let Some(first_perm) = self.state.permanent_of(first) else {
                 return false;
             };
@@ -2401,7 +2400,7 @@ impl Game {
     /// For each permanent in `candidates`, whether it is currently
     /// interchangeable with at least one distinct permanent in `anchors`.
     /// Filters pairs by cheap identity and permanent state before running at
-    /// most one `ReferenceCensus` and one `board_scan`.
+    /// most one `ReferenceCensus`.
     pub(crate) fn interchangeable_with_any_permanent(
         &self,
         anchors: &[PermanentId],
@@ -2455,7 +2454,6 @@ impl Game {
             return matched;
         }
 
-        let _scan = self.board_scan();
         let mut anchor_views: Vec<(PermanentId, Option<Arc<Characteristics>>)> = Vec::new();
         for (&(ci, anchor, _, cand, _), &(a_slot, c_slot)) in pairs.iter().zip(&pair_slots) {
             if matched[ci] || census.is_named(a_slot) || census.is_named(c_slot) {
@@ -2607,8 +2605,7 @@ impl Game {
 
     /// Layered characteristics for a battlefield permanent eligible to fold.
     /// Permanents with any layered (printed or granted) static ability have
-    /// layer-ordering timestamps (CR 613.7) and never fold. Caller holds a
-    /// `board_scan()`.
+    /// layer-ordering timestamps (CR 613.7) and never fold.
     fn foldable_permanent_view(&self, id: PermanentId) -> Option<Arc<Characteristics>> {
         let view = self.characteristics(id);
         view.static_abilities.is_empty().then_some(view)
@@ -2616,8 +2613,7 @@ impl Game {
 
     /// Post-census layered characteristics, timestamp/static rule, summoning
     /// sickness, and `power_up` turn-of-entry check for two unnamed battlefield
-    /// permanents that already passed `same_object_pair_cheap`. Caller holds a
-    /// `board_scan()`.
+    /// permanents that already passed `same_object_pair_cheap`.
     fn post_census_permanents_equivalent(
         &self,
         left_id: PermanentId,
@@ -3063,7 +3059,7 @@ impl Game {
 
     /// Shared three-stage equivalence pass: cheap key + record grouping,
     /// fail-closed `ReferenceCensus`, then post-census layered permanent
-    /// comparison under one `board_scan()`. Returns `None` when no item folds
+    /// comparison. Returns `None` when no item folds
     /// into an earlier representative.
     fn find_interchangeable_reps<K: Copy + Eq>(
         &self,
@@ -3115,7 +3111,6 @@ impl Game {
             return None;
         }
 
-        let _scan = has_perm_dup.then(|| self.board_scan());
         let mut rep_of = vec![None; len];
         let mut any_folded = false;
         let mut perm_reps: Vec<(usize, usize, PermanentId, Arc<Characteristics>)> = Vec::new();

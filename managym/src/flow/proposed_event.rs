@@ -2662,7 +2662,6 @@ impl Game {
         event: &ProposedEvent,
         entering: Option<&ProspectiveEntry<'_>>,
     ) -> Vec<ReplacementCandidate> {
-        let _scan = self.board_scan();
         match event {
             ProposedEvent::ZoneMove {
                 object_id,
