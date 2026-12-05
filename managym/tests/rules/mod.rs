@@ -32,5 +32,3 @@ pub mod decklist_disclosure;
 pub mod engine_events;
 pub mod event_observations;
 pub mod presentation_events;
-pub mod structured_attacker_offers;
-pub mod structured_offers;

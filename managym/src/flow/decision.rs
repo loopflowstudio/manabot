@@ -5203,7 +5203,6 @@ mod learn_tests {
                 command_id: "outside-projection".into(),
                 expected_revision: frame.revision,
                 offer_id: frame.offers[index].id.0,
-                answers: vec![],
                 object_preconditions: vec![],
             })
             .unwrap();
@@ -5278,7 +5277,6 @@ mod learn_tests {
             command_id: "take-last-lesson".into(),
             expected_revision: frame.revision,
             offer_id: frame.offers[index].id.0,
-            answers: vec![],
             object_preconditions: vec![],
         };
         game.execute_semantic_command(&command).unwrap();

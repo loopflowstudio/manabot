@@ -285,7 +285,6 @@ fn library_search_semantic_command_replays_and_rejects_reuse_without_mutation() 
         command_id: "elemental-search".into(),
         expected_revision: frame.revision,
         offer_id: frame.offers[0].id.0,
-        answers: vec![],
         object_preconditions: vec![],
     };
     s.game_mut().execute_semantic_command(&command).unwrap();
@@ -448,7 +447,6 @@ fn discard_then_draw_public_commitment_is_viewer_safe_and_authoritative() {
             command_id: "public-commitment-discard".to_string(),
             expected_revision: frame.revision,
             offer_id: discard_id,
-            answers: Vec::new(),
             object_preconditions: Vec::new(),
         })
         .expect("discard command executes");
@@ -465,7 +463,6 @@ fn discard_then_draw_public_commitment_is_viewer_safe_and_authoritative() {
             command_id: "public-commitment-decline".to_string(),
             expected_revision: frame.revision,
             offer_id: decline_id,
-            answers: Vec::new(),
             object_preconditions: Vec::new(),
         })
         .expect("decline command executes");
@@ -531,7 +528,6 @@ fn discard_public_commitment_materialization_rebuilds_hypothetical_hand() {
             command_id: "materialized-public-commitment-discard".to_string(),
             expected_revision: frame.revision,
             offer_id: island.id.0,
-            answers: Vec::new(),
             object_preconditions: Vec::new(),
         })
         .expect("hypothetical discard executes");
