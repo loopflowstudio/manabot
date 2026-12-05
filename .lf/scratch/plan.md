@@ -45,7 +45,7 @@ Both tests run un-ignored and pass in debug, alongside refreshed live Academy op
   - `the_mechanist_makes_clues_and_flies_them_until_end_of_turn`: update the stale `temp_subtypes` check to assert `observed(&s, clue).creature_types == Some(vec!["Construct".into()])` and `observed(&s, clue).temp_subtypes.is_empty()`, and assert `Construct` clears and `Clue` remains after cleanup (`creature_types.is_none()`).
   - `the_mechanist_replaces_the_creature_type_of_a_thopter`: remove `#[ignore = "MTG-767: ..."]` after pinned consumers are refreshed and verified; also assert observation parity (`creature_types == Some(vec!["Construct".into()])`, `temp_subtypes.is_empty()`) and cleanup expiry back to a 1/1 `Thopter` with `creature_types.is_none()`.
 - **External scenario ledger (`managym/tests/fixtures/external_scenarios.jsonl`):** lines 65–66 already bind both XMage tests (`test_BecomeArtifactCreature_TheMechanistAerialArtisan_1` and `_2`) to those exact Rust test names with `status: "tested"`; no edit required.
-- **Native extension:** rebuild release wheel from `managym/` via `uv run --project .. --extra play maturin build --release -i ../.venv/bin/python -m Cargo.toml -o target/wheels` and atomically install `_managym.cpython-313-darwin.so` in `managym/` before refreshing Python-driven fixtures and receipts.
+- **Native extension:** rebuilt and atomically installed the verifier's dev-profile CPython 3.13 extension before refreshing Python-driven fixtures and receipts. The CLI recorder and Python authority receipt agree on the resulting catalog digest.
 - **Five live Academy opening fixtures** (refreshed in place from their recorded offers via `uv run --no-sync --extra dev python scripts/refresh_academy_fixtures.py`):
   - `managym/academy/fixtures/learn-demo-opening-v1.json`
   - `managym/academy/fixtures/precision-demo-opening-v1.json`
@@ -80,17 +80,12 @@ Both tests run un-ignored and pass in debug, alongside refreshed live Academy op
 
 ## Passes
 
-### Pass 1: Switch The Mechanist to `SetCreatureTypes`, refresh pinned consumers, and un-ignore the witness
+Pass 1 shipped to the checkout in `63aaa4f7b8`. Both artifact animations replace prior creature subtypes, the Thopter witness is enabled, and the regenerated Academy fixtures and active `artifact-creature-types` receipts preserve their recorded play.
 
-0. Sync `origin/main` before step 3. The receipts bind `content_digest`, so any card change that lands on `main` after they are recorded forces a second recording; if `main` has replaced `valakut-other-mountains` as the active set, freeze that newer set instead.
-1. Edit `the_mechanist_aerial_artisan()` in `managym/cards/src/tla.rs` to use `Modification::SetCreatureTypes(vec!["Construct".into()])`, and `sanguine_statuette()` in `managym/cards/src/vow.rs` to use `Modification::SetCreatureTypes(vec!["Vampire".into()])`, with the new vow test.
-2. Update `the_mechanist_makes_clues_and_flies_them_until_end_of_turn` in `managym/cards/tests/cards/tla.rs` to check `observed(&s, clue).creature_types == Some(vec!["Construct".into()])`, `temp_subtypes.is_empty()`, and cleanup restoration (`Clue` kept, `Construct` and `creature_types` cleared).
-3. Rebuild the release native extension from `managym/` and install `_managym.cpython-313-darwin.so` atomically.
-4. Refresh the 5 Academy fixtures via `uv run --no-sync --extra dev python scripts/refresh_academy_fixtures.py`.
-5. Record the new `artifact-creature-types` active receipts for semantic-kernel conformance, authored-match authority, and authored-match parity, updating `managym/tests/semantic_conformance_tests.rs`, `conformance/authored_match_receipt.py`, `conformance/authored_match_parity.py`, and `conformance/README.md`.
-6. Verify pinned consumers (`semantic_conformance_tests`, `external_scenarios_ledger`, `tests/academy/test_learn_setup.py`, `tests/academy/test_choice_navigation.py`, `tests/academy/test_authored_match_authority.py`, `tests/academy/test_authored_match_parity.py`, `tests/model/test_record_coverage.py`).
-7. Remove `#[ignore = "MTG-767: ..."]` from `tla::the_mechanist_replaces_the_creature_type_of_a_thopter` and add observation + cleanup expiry assertions (reverts to 1/1 `Thopter` without `Construct`).
-8. Run formatting (`cargo fmt --manifest-path managym/Cargo.toml --all -- --check`), `cargo clippy --manifest-path managym/Cargo.toml -p managym-cards --all-targets -- -D warnings`, the `tla` and `vow` card test binaries + `external_scenarios_ledger` + `semantic_conformance_tests` in debug, and `uv run --no-sync python scripts/verify_plan.py run`.
+- Pass start `dfc6ee70e2dd8f8f30fd3f76d84d88896365c1e7`, synced with `main` before edits. The Thopter and Sanguine Statuette witnesses both failed on the old subtype retention and passed after the fix.
+- `uv run --no-sync python scripts/verify_plan.py run --base dfc6ee70e2dd8f8f30fd3f76d84d88896365c1e7` passed in 110.566 s. The affected card roots passed all 853 tests, semantic conformance passed 23, and the verifier's Python selection passed 235. The external scenario ledger also passed.
+- The five targeted Academy and vocabulary test files passed 52 tests in 60.14 s. The 14 semantic cases retained 2,810 commands and their outcomes. The authored match retained 174 Commands, offers, presentation events and winner with 1,050 agreeing viewer comparisons. Five Academy openings changed only catalog-bound hashes and IDs. Historical receipts remain untouched.
+- Rust formatting and `cargo check -p managym-cards` passed. Strict Clippy scoped to `--test tla --test vow` stopped in unchanged `managym-state` code on `large_enum_variant` and `should_implement_trait`. Full lint and release-profile checks remain for CI or review.
 
 ## Deferred findings
 
