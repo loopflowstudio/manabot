@@ -33,12 +33,13 @@ from tests.fixtures.scene_nodes import (
 )
 
 
-def test_scene_execution_chunk_batches_projections_and_heads() -> None:
-    rows = reordered_opt_rows()
+@pytest.mark.parametrize("card_frames", [False, True])
+def test_scene_execution_chunk_batches_projections_and_heads(card_frames: bool) -> None:
+    rows = reordered_opt_rows(card_frames=card_frames)
     assert len({len(row.nodes) for row in rows.scenes}) == 2
     assert len(set(rows.action_counts)) == 2
     torch.manual_seed(609)
-    policy = ScenePolicy(64, 4, depth=2)
+    policy = ScenePolicy(64, 4, depth=2, card_frames=card_frames)
     enable_messages(policy)
 
     with patch.object(
@@ -115,7 +116,10 @@ def test_scene_execution_chunk_scatters_to_native_offer_slots() -> None:
 
 
 @torch.no_grad()
-def test_scene_vector_scores_masked_slots_and_replays_native_actions() -> None:
+@pytest.mark.parametrize("card_frames", [False, True])
+def test_scene_vector_scores_masked_slots_and_replays_native_actions(
+    card_frames: bool,
+) -> None:
     setup = managym.GameSetup(
         [
             managym.PlayerConfig("p0", {"Island": 12, "Octopus Form": 12}),
@@ -123,8 +127,10 @@ def test_scene_vector_scores_masked_slots_and_replays_native_actions() -> None:
         ]
     )
     buffers = step_buffers(2)
-    space = SceneSpace(DecisionSettings(max_actions=64, action_overflow="first-legal"))
-    policy = ScenePolicy(32, 4, depth=1).eval()
+    space = SceneSpace(
+        DecisionSettings(max_actions=64, action_overflow="first-legal"), card_frames
+    )
+    policy = ScenePolicy(32, 4, depth=1, card_frames=card_frames).eval()
     with closing(RecordedVectorEnv(num_envs=2, seed=609, threads=2)) as env:
         space.configure(env, buffers)
         env.reset_all_into_buffers(setup)
@@ -153,7 +159,7 @@ def test_scene_vector_scores_masked_slots_and_replays_native_actions() -> None:
             ):
                 scalar = scalars[slot]
                 logits, value = score
-                expected = _scene(scalar)
+                expected = _scene(scalar, card_frames=card_frames)
                 assert scene.viewer == scalar.current_agent_index()
                 assert scene.holder == expected.ask.holder
                 assert scene.turn == expected.turn

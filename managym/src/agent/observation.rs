@@ -586,11 +586,19 @@ pub fn spell_profile_code(profile: SpellProfile) -> u8 {
 
 impl StackObjectData {
     pub fn effective_mana_value(&self) -> Option<u8> {
-        self.spell.as_ref().map(|spell| {
-            spell
-                .mana_cost
-                .mana_value_at(self.x.clamp(0, i32::from(u8::MAX)) as u8)
-        })
+        self.spell.as_ref().map(|spell| spell.effective_mana_value)
+    }
+
+    /// Update a detached observation's X and any mana value derived from its face cost.
+    pub fn set_x(&mut self, x: i32) {
+        if let Some(spell) = &mut self.spell {
+            // Detached Python views can edit X. Keep a rules value that
+            // came from a different cost, such as a disturbed Aura's front.
+            if spell.effective_mana_value == SpellData::face_mana_value(&spell.mana_cost, self.x) {
+                spell.effective_mana_value = SpellData::face_mana_value(&spell.mana_cost, x);
+            }
+        }
+        self.x = x;
     }
 }
 
@@ -1480,12 +1488,7 @@ impl Observation {
                         .unwrap_or(game.state.cards[card].definition)
                         .0
                 };
-                let outside = p.sideboard.iter().copied().filter(|card| {
-                    game.state
-                        .zones
-                        .zone_of(game.state.object_of(*card))
-                        .is_none()
-                });
+                let outside = game.remaining_sideboard(player);
                 (
                     Some(Self::definition_counts(
                         p.deck.iter().copied().map(roster_definition),
@@ -1659,32 +1662,20 @@ impl Observation {
             .revealed_outside_game()
             .into_iter()
             .filter_map(|object| game.outside_game_card(game.next_player(agent_player), object));
-        for card in game.state.players[agent_player.0]
-            .sideboard
-            .iter()
-            .copied()
-            .chain(revealed)
-        {
-            if game
+        for card in game.remaining_sideboard(agent_player).chain(revealed) {
+            let record = game
                 .state
-                .zones
-                .zone_of(game.state.object_of(card))
-                .is_none()
-            {
-                let record = game
-                    .state
-                    .objects
-                    .retained_base(game.state.object_of(card))
-                    .expect("roster printing")
-                    .1;
-                self.agent_sideboard.push(SideboardCardData {
-                    candidate_id: game.state.cards[card].public_id.0 as i32,
-                    owner_id: game.state.players[game.state.cards[card].owner.0].id.0 as i32,
-                    registry_key: game.state.cards[card].definition.0 as i32,
-                    name: record.name.clone(),
-                    text_box: Arc::clone(&record.text_box),
-                });
-            }
+                .objects
+                .retained_base(game.state.object_of(card))
+                .expect("roster printing")
+                .1;
+            self.agent_sideboard.push(SideboardCardData {
+                candidate_id: game.state.cards[card].public_id.0 as i32,
+                owner_id: game.state.players[game.state.cards[card].owner.0].id.0 as i32,
+                registry_key: game.state.cards[card].definition.0 as i32,
+                name: record.name.clone(),
+                text_box: Arc::clone(&record.text_box),
+            });
         }
 
         let other = PlayerId(1 - agent_player.0);
@@ -1718,6 +1709,7 @@ impl Observation {
             is_copy: !object.is_card(),
             has_announced_x: has_x,
             cast_from_graveyard: object.is_card() && spell.cast_from == ZoneType::Graveyard,
+            effective_mana_value: game.object_mana_value(spell.object),
             characteristics: {
                 let (power, toughness) = game.object_pt(spell.object);
                 CharacteristicsData {
@@ -3139,8 +3131,17 @@ pub struct SpellData {
     pub is_copy: bool,
     pub has_announced_x: bool,
     pub cast_from_graveyard: bool,
+    /// Rules mana value on the stack, including the announced X.
+    pub effective_mana_value: u8,
     pub characteristics: CharacteristicsData,
 }
+
+impl SpellData {
+    pub(super) fn face_mana_value(cost: &ManaCost, x: i32) -> u8 {
+        cost.mana_value_at(x.clamp(0, i32::from(u8::MAX)) as u8)
+    }
+}
+
 impl std::ops::Deref for SpellData {
     type Target = CharacteristicsData;
     fn deref(&self) -> &Self::Target {

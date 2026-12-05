@@ -454,77 +454,13 @@ repeated before abandoned local records were recovered (Etude Task a3689f).
   not reviewed this. Ship-review should check whether "rejected" is too strong
   for the one-seed 4× arm, which stopped at u107 after an OOM.
 
-## MTG-697 recurrence trial
+## MTG-698 sync
 
-The tracked `scratch/plan.md` holds the Scene plan. Chunk recurrence during
-learning only, where the trace showed the backward cost. Collection can use
-the existing packed GRU in both trial arms.
+Keep the MTG-698 review files in `scratch/`. Append the Scene result after
+main's new ledger rows, preserving the existing row order.
 
-## MTG-697 attention trial
+## MTG-697 publish sync
 
-Pass 7c in `scratch/plan.md` compares explicit log-count bias and direct
-packing of the same FlashAttention coordinates. Both candidates failed
-their policy parity gates. Pass 8 uses the measured L4 preparation results.
-
-## MTG-697 preparation promotion
-
-Use chunk-wide readings for every packed Scene execution chunk. At w160l8
-with 64 rows, both preparation phases improved and the two active-time
-blocks disagreed. Keep that active-time result inconclusive and use one
-preparer for all workloads. The combined preparation timers do not isolate
-native packing cost, so defer a Rust packing trial.
-
-## MTG-697 parity follow-up
-
-RunPod had no L4 capacity and Colab refused a new assignment. Etude quoted a
-free slot on an existing three-slot Colab L4. The check compares scores and
-can share the GPU because it does not measure speed. Keep the probe declaration
-at its exact source revision and the review order in the Task's existing
-`scratch/tour.yaml`.
-
-## MTG-697 sync onto `cae2b0cf2e`
-
-The Scene plan, review, questions and tour stay at the active `scratch/`
-paths. The incoming MTG-582 versions are recorded in the main commit.
-
-## MTG-697 critic attribution
-
-Use the shared Colab L4 for the fixed-row checks because placement
-does not affect the timing comparison. Select Opt and its offered
-payment through the native decision frame to keep the fixture independent
-of text rendering. Use the merged engine tree for the fixture. The
-pre-sync failure remains available at its frozen revision.
-
-## MTG-697 deterministic block control
-
-Set the cuBLAS workspace in the diagnostic subprocess and keep the ordinary
-fused-Adam gate in its own process with the recipe environment. Reuse the
-shared L4 slot for numerical attribution. The compile follow-up changes
-only the compiled CUDA BF16 gradient tolerance.
-
-## MTG-697 sync onto `8936514ea`
-
-Keep the card coverage plan and review at `.lf/scratch/` and the Scene plan
-and review at `scratch/`. The shared questions retain both Tasks' notes.
-
-## MTG-697 Blackwell compile rerun
-
-Use a fresh Etude job address with the original seed because the first
-attempt at that seed already owns its run address. Recover the compiler
-region and paired order on the current engine and preparer. Preserve the
-current ordinary on-policy fixture and use it in the worker setup.
-Reset the compiler cache before each parity case to match the timing arms'
-fresh-process starts. Keep the compiler's default graph limit.
-
-## MTG-697 sync onto `5f44ebdc48`
-
-Keep the Scene plan and review at `scratch/`. Preserve both sets of shared
-questions, experiment guide entries, and ledger rows, with main's new ledger
-rows followed by the Scene throughput rows.
-
-## MTG-697 compress
-
-The sealed report uses the study’s two recorded endpoints. Live evaluation
-still follows resumed training. A synthetic before-and-after comparison
-matched every partial and final timing receipt across the three CPU smoke
-arms and thirteen CUDA timing arms, including workloads with repeated blocks.
+Main owns the shared `scratch/` paths. The Scene publication plan and tour
+are in `.lf/scratch/mtg-697-review/`. Use the recorded v1 layout for timing
+and exercise both layouts in the packed preparation and self-play tests.

@@ -1065,12 +1065,13 @@ identities. The published library uses policy input v11. Earlier v9/v10 checkpoi
 run from `v0.2.7`. See
 [policy inputs](../docs/observation-and-model.md#policy-inputs) for the layout
 and the saved-checkpoint and world admission requirements. Text representation
-`manabot-text-10` renders each native payload once with exact public source and
-member labels and timestamp ranks. Its within-observation token reducer is not
-persistent game memory. Whole-game opponent records share exact historical
-reference and rules snapshots through a prompt-local alias table; every record,
-order, multiplicity and public context remains recoverable. Context fields print
-in full initially and thereafter when they change.
+`manabot-text-11` renders each native payload once with exact public source and
+member labels and timestamp ranks. Matching printed mana costs appear on the
+definition line, and each occurrence gives its mana value. Its token reducer
+uses only the current observation. Whole-game opponent records share exact
+historical reference and rules snapshots through a prompt-local alias table.
+Every record, order, multiplicity and public context remains recoverable.
+Context fields print in full initially and thereafter when they change.
 
 ## Policy action capacity
 
@@ -1382,39 +1383,41 @@ Adam and the cumulative counts) and the `game-attempts/` ledgers. Moving files c
 it does not admit an old run under new source or alter its frozen world,
 protocol or cost limits.
 
-The private Torch Scene family in `manabot/scene/` reads viewer-safe decisions
-from `managym/src/scene/`
-([Experimental Scene graph](../docs/engine.md#experimental-scene-graph)). It
-encodes cards solely from their public printed programs (no learned card-ID
-embeddings or identity dropout) and shares action capacity, overflow and seat
-mana settings with v11. Recipes opt in through `SceneConfig`:
+The private Torch Scene policy encodes each visible card from its printed
+program and rules characteristics. Its default 20-column object layout reads
+power and toughness on the battlefield. Set `card_frames=True` to read them
+across visible zones and supply mana value, counters, card types, legendary
+status, evergreen keywords and outside-game status on the same attention
+token. Both layouts include viewer-disclosed sideboard inventory.
+[Scene columns and disclosure](../docs/engine.md#experimental-scene-graph)
 
 ```python
 from manabot.scene.config import SceneConfig
 
-scene = SceneConfig(width=64, heads=4, depth=2, encoder="gru")
+scene = SceneConfig(width=64, heads=4, depth=2, card_frames=True)
 ```
 
-Scalar and vector evaluation can seat both families in one game. Automatic
-paired evaluation selects a common Torch device for each deal with a Scene
-seat, and batch results record the device each deal used. Scene training starts
-with fresh weights and resumes from its rolling save. Scene
-checkpoints store `policy_input: "scene"`, their decision settings, their
-architecture receipt, and their writer's learned word keys and node-column
-layout (with the printed-content digest on training saves). The original
-w64l2 L4 run passed the collection-to-learner parity gate. CUDA BF16
-on-policy critic parity remains open at w160l8 (MTG-744).
-[Scene throughput report](../experiments/reports/tla_scene_throughput.md#december-4-l4-optimization)
+Scene shares action capacity, overflow and seat mana settings with v11.
+Scalar and vector evaluation can mix v11 and Scene seats or seat two Scene
+checkpoints with different layouts. Paired evaluation chooses a common Torch
+device for each deal with a Scene seat and records it in the batch results. All-Scene game
+receipts record the shared decision settings.
 
-Collection and learning pack each execution chunk and apply numeric readings
-once per live node kind on the host. The
-model runs one set of node projections and policy and value readouts for
-the chunk. Each game keeps its own attention sequence and legal action slots.
-All-Scene game receipts store the shared decision
-settings. Scene training records unreadable decisions in the
-[game failure ledger](../docs/training.md#game-failures). Loading a Scene
-checkpoint made with an earlier architecture or node layout reports its
-writing revision.
+Scene training starts with fresh weights and resumes from its rolling save.
+The checkpoint records `policy_input: "scene"`, decision settings, architecture,
+learned word keys and ordered node columns. Older checkpoints identify their
+layout by the saved columns alone. The loader reports the writing revision
+for unsupported layouts. Training saves also bind the printed-content digest.
+
+Collection and learning pack node projections and readouts by execution chunk
+and apply numeric readings once per live node kind on the host. Each game
+keeps its own attention sequence and legal action slots. Unreadable decisions
+retain their layout for replay.
+[Game failure ledger](../docs/training.md#game-failures)
+
+The original w64l2 L4 run passed the collection-to-learner parity gate.
+CUDA BF16 on-policy critic parity remains open at w160l8 (MTG-744).
+[Scene throughput report](../experiments/reports/tla_scene_throughput.md#december-4-l4-optimization)
 
 Reports read Etude runs. Saved regime run records have no reader here
 ([saved regimes](../docs/training.md#saved-regimes)).

@@ -21,10 +21,10 @@ from managym.experience_projection import definition_names
 type Word = tuple[int, int]
 
 
-def reordered_opt_rows() -> SceneRows:
+def reordered_opt_rows(*, card_frames: bool = False) -> SceneRows:
     """Alternate two native buffers in post-cast, opening order."""
     env = priority_root(("Opt", "Unsummon"), ("Island", "Island", "Hill Giant"))
-    opening = SceneRows.from_scene(_scene(env), 64)
+    opening = SceneRows.from_scene(_scene(env, card_frames=card_frames), 64)
     opening_offers = DecisionFrame.from_json(env.semantic_decision_frame_json()).offers
     opt = next(
         offer["id"]
@@ -36,7 +36,7 @@ def reordered_opt_rows() -> SceneRows:
         if offer["verb"] == "pay_cost":
             env.step(offer["id"])
             break
-    after_cast = SceneRows.from_scene(_scene(env), 64)
+    after_cast = SceneRows.from_scene(_scene(env, card_frames=card_frames), 64)
     retained = SceneRows.concatenate((opening, after_cast))
     return retained.select(np.tile([1, 0], 8))
 
@@ -206,7 +206,7 @@ def hand_counts(env: managym.Env, scene: _Scene) -> dict[str | None, float]:
 
 def columns(scene: _Scene, index: int) -> dict[str, int]:
     node = scene.nodes[index]
-    schema = dict(scene.columns())[node.kind]
+    schema = dict(scene.columns(scene.card_frames))[node.kind]
     return dict(zip((field[0] for field in schema), node.values, strict=True))
 
 

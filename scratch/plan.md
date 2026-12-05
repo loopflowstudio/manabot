@@ -1,138 +1,176 @@
-# MTG-697: Optimize Scene L4 training throughput and run an equal-time comparison against v11
+# MTG-698: Explicit card stats, types, evergreen keywords and sideboard disclosure on Scene `ObjectNode`
 
-## Outcome
+**Parent branch:** `jack/mtg-609-replace-unjoined-ordinal-matching-in-v11-policy` (PR #711, base commit `50dd3c8fa9`).
+**Wave goal:** `.lf/wave/ml-research/GOAL.md` — advance observation architectures so policies learn faster, generalize across unseen cards, and gain verified playing strength at declared cost.
 
-- **Matched L4 throughput (met, `01c7b73f35`):** one L4, serial and alternating, warm median active ms per collected row at the 16-stream TLA recipe: pre-R14 Scene **4.431**, post-R14 eager Scene **3.202**, v11 **3.824** (**0.837×**; 0.809/0.860 by block order). Receipts in `experiments/reports/tla_scene_throughput.md`. This is the starting measurement for optimization.
-- **Playing-strength readout (met, sealed):** three admitted equal-time scores (55.5%, 52.0%, 51.6%), seed 60904 equal-update, all 19 `native-v4` points; seed 60903 lacks a u400 time partner and one equal-update leg (two causes recorded). Frozen; not rerun.
-- **Scene runtime optimization (`79eadadf9`, promoted):** chunk-wide readings are the default for packed Scene rows. L4 collection preparation fell 23–27% across six workloads. Active time fell in both blocks in five cells, with w160l8 at 64 rows inconclusive. The frozen checkpoint round-trip and original w64l2 RunPod L4 BF16 gate passed. A Colab L4 follow-up exceeded the value bound at both widths before Adam. A packed printing GRU repair passed w64l2 and left a w160l8 residual. MTG-744 owns the open w160l8 on-policy critic parity. Compilation, recurrence chunking, and attention packing stopped at their own parity gates.
+## User-visible outcome
 
-## Direction (2026-12-04, Jack Heart, Task steer)
+Scene policies read explicit card frame stats (`mana_value`, all-zone `power`/`toughness`), card-type flags, `is_legendary`, all 14 v11 evergreen keyword flags, and `+1/+1` counters directly on every visible `ObjectNode` across all zones — with **zero extra attention tokens** and **no card-id inputs** (read from rules characteristics, so every supported printing gets them) — instead of forcing the GRU program encoder to parse static stats from token streams. In matches with outside-game access (`Effect::Learn` / `ObjectSelector::OutsideGame`), Scene also projects the viewer's disclosed remaining sideboard inventory across all decisions (so policies see available Lessons before casting Pop Quiz, decrementing on retrieval) and any publicly revealed outside-game cards, while keeping controlled-player and closed opponent sideboards hidden.
 
-"Do not stop at matching v11 (0.84x) — push Scene training throughput on L4 as fast as we can make it (both w64l2 and w160l8, across 16-row and 64/128-row execution chunks) while keeping numerical parity and checkpoint compatibility." Named targets: host preparation in `manabot/scene/input.py`, `torch.compile` on Scene/SceneBlock/message passing, cuDNN GRU backward and `multiplicity_keys` SDPA head padding (16→24), other collection/learner hot spots. Budget: USD 2.36 of USD 18 spent.
+A paired TLA experiment measures whether these explicit `ObjectNode` columns improve held-out playing strength and wall-time efficiency against matched v1 Scene (`50dd3c8fa9`) and retained v11 controls on 64 held-out TLA deals (256 crossed games per seed pair).
 
-This reverses the headless realign `8b9e7e81f` that retired runtime work. The earlier "Drop" findings for the preparer, recurrence, compile and padding are back in scope.
+**Direction (Jack Heart, 2026-12-04 steers on PR #742):** "do not hastily abandon explicit card frames from one w64l2 u400 TLA readout, and do not force a +5% overhead default on v1 either." The card-frame columns go behind a private `SceneConfig.card_frames: bool = False` (False = v1 layout with no extra Rust/Python column work; True = the 47-column layout). Sideboard disclosure stays on in both layouts as a rules-completeness fix. Both v1 and v2 checkpoints stay loadable so later GRU/Transformer/w160l8+ experiments A/B `card_frames` in one config line. At USD 0, using the stored R2 checkpoints for seeds 60903/60904, score (a) TLA held-out at u200 (v2 vs v1, each vs `native-v4`, 64 deals) and (b) zero-shot FDN held-out (`experiments/data/mtg540/pools-v1/corpus.json`, 50–64 deals) at u200 and u400 (v2 vs v1, each vs `native-v4`). Record both beside the u400 TLA readout in `experiments/reports/tla-scene-object-stats.md`, then return PR #742 to ship-review.
 
-The December 4 placement steer moves Pass 7a and later GPU benches to RunPod `bench-rp-pro6000`, with `bench-rp-l40s` as fallback. The short compile probe can use one solo slot. Multi-hour training on either GPU requires 4–8 concurrent runs. Size the cap from the full Etude quote, including startup, within the USD 18 study limit.
+## Source of truth
 
-The December 4 compile follow-up keeps CPU float32 parity at `1e-6` and CUDA BF16 forward parity at `0.002`. Use `rtol=2e-2, atol=1e-2` for compiled-vs-eager CUDA BF16 gradients so one-ULP rounding does not end the timing trial.
+- **Schema & column contract:** `managym/src/scene/nodes.rs` (`ObjectNode` via `columns!`, exposed via `_Scene.columns()` -> `manabot/scene/input.py::program_vocabulary()` -> `ScenePolicy.columns` `ProjectionLayer` and `SceneVocabulary` in `manabot/scene/checkpoint.py`).
+- **Characteristics authorities (reused, never duplicated):**
+  - Battlefield permanents: layered `Characteristics` view from `game.characteristics_many(...)`, `game.object_mana_value(perm.object)`, and `perm.counter_count(CounterKind::PlusOnePlusOne)`.
+  - Stack spells: `game.object_mana_value(s.object)` (or `card.mana_value_with_x(s.x)` for pending copies), `game.object_pt(s.object)`, `card.types`, `card.is_legendary()`, and `card.keywords | game.spell_keywords(s.object, s.controller)`.
+  - Announced spells (`choices.rs::announce`): chosen `face: &PrintedCharacteristics` for `power`, `toughness`, `types`, `supertypes`, `keywords`; mana value from one profile-aware `CastChoices` read shared with native cast prohibitions (CR 712.8e/702.146: a transforming back face uses the front's mana cost; modal back face and inset use the chosen cost; X applied). The face's own printed cost is wrong for disturb (review: Drogskol Armaments reads 0 while targeting and paying).
+  - Pending copies: the actual copy face, not the original card's printing.
+  - Disclosed live objects anywhere (`objects.rs`, `OrderLibrary`, a known library position from a remembered rank, an outside-game copy): the current appearance — `game.object_mana_value(object)`, `game.object_pt(object)` (CR 604.3 CDAs in all zones), `record.types`, `record.is_legendary()`, `record.keywords`, `game.state.object_counters`. A remembered rank that still identifies the object reads that object, never the printing (review: Suki, Kyoshi Warrior is 2 with two creatures, and the printing has no literal power; Suki is in 12 corrected-panel decks and no training main deck).
+  - Known multisets with no bound appearance (`known_hand` counts, `pool`, stacked sideboard inventory): compute board-dependent characteristics from the printing and its owner through `flow/resolution.rs::printed_pt`, which shares the per-stat read with `printed_power`. Read the printing's mana value at X = 0.
+  - Departed-target `reference_node`: only what its `ObjectLkiLog` record supports.
+  - Face-down permanents: the layered view only — a concealed manifest with a public `+1/+1` counter is 3/3, `is_creature = 1`, no keywords, and the scene is identical when the underlying printing is swapped.
+  - The presence of a catalog definition never by itself establishes which characteristics the viewer can read, and no hidden physical copy is ever selected to fill in missing information.
+  - Concealed nodes (`definition: None`, not face-down permanents): all stats, types, keywords, and counters are `0`.
+- **Evergreen keyword set:** read the 14 flags through `KeywordData::flags()` (`managym/src/agent/observation.rs:437`, order `Keyword::ALL[..KEYWORD_COUNT]`) and derive the Scene column names from that order with a unit assertion, so Scene and v11 cannot drift.
+- **Outside-game capability:** IR-derived `accesses_outside_game(CardDefId)` in `managym/src/cards/content_pack.rs` (cached `OnceLock<Vec<bool>>` over `definition_tokens_unchecked`, checking `TokenKind::Variant` for `Effect::Learn` or `ObjectSelector::OutsideGame`, never `text_box` strings or card names).
+- **Sideboard visibility:** `game.decklist_known(seat, self.viewer)` (`managym/src/flow/search.rs:341`) and `game.revealed_outside_game()` (`managym/src/flow/decision.rs:4231`). The remaining-outside-game traversal (sideboard card ids → appearances with `zone_of(..).is_none()`) already exists twice in `agent/observation.rs` (~1551, ~1734); extract it once in the engine and use it from both v11 observation and Scene, keeping each consumer's output rules and v11's wire shape. Disclosure decides what the viewer knows; native actions decide which individual objects need an offer edge; Scene aggregates the remaining identical copies by owner and printing.
 
-Jack Heart then approved shipping PR #743 with the w160l8 eager critic parity
-work split to MTG-744 (`bb3617`). Preserve the eager comparison after the
-Inductor default lands, check the sealed score reader after sync, qualify the
-preparation promotion, and take the PR through compress and publish to ship-review.
+## Design decisions (made for review)
 
-## Headless choices (for `ship-review`)
+1. **Card-type flags cover all 9 CR `CardType` variants plus `is_legendary` (no set-specific subtypes).**
+   - Append to `ObjectNode` (`managym/src/scene/nodes.rs`): `mana_value: COUNT`, `plus_one_counters: COUNT`, `outside: FLAG`, `is_creature: FLAG`, `is_instant: FLAG`, `is_sorcery: FLAG`, `is_planeswalker: FLAG`, `is_land: FLAG`, `is_enchantment: FLAG`, `is_artifact: FLAG`, `is_kindred: FLAG`, `is_battle: FLAG`, `is_legendary: FLAG`, plus the 14 evergreen `FLAG`s (`flying` .. `indestructible`). Total: 47 `ObjectNode` columns (55 projection inputs vs. 28 in v1; +1,728 params at `w64`, 0 extra attention tokens).
+   - *Passed over:* matching only v11's 6 permanent types (omits Instant/Sorcery distinction in hand/stack/graveyard) or adding set-specific subtypes like `is_ally`/`is_lesson` (breaks set-agnostic ontology; subtypes remain in printed tokens).
+   - *Scale:* `mana_value` and `plus_one_counters` use Scene's native `COUNT` (`ValueKind::Count { scale: 1 }` -> `Reading.LOG`), matching `damage`, `x`, and `exhausted_abilities` in `nodes.rs` without changing `PackedScenes`'s `i32` table layout.
+2. **Keep `EffectiveCharacteristics` and counter programs on battlefield permanents.**
+   - Battlefield `ObjectNode` columns read effective `view.types`, `view.keywords`, `view.is_legendary`, and `perm.counter_count(CounterKind::PlusOnePlusOne)`. Keeping the existing `EffectiveCharacteristics` and counter runtime programs preserves non-evergreen keywords (`Changeling`, `SplitSecond`, `Daybound`, `Nightbound`), non-`+1/+1` counters (loyalty, stun, bait, fire), and existing tests (`test_scene_board_facts.py`, `managym/src/scene/tests.rs`).
+   - *Passed over:* stripping evergreen keywords and `+1/+1` counters out of runtime programs now (small program count — median 12 interned programs/scene — and risks breaking tests checking `effective_characteristics`).
+3. **Sideboard uses `zone = 0` + `outside: FLAG`, keeping `ZONE` category size = 8 (`POOL_ZONE`).**
+   - Matches CR 400.11 ("outside the game is not a game zone") and v11's `card::OUTSIDE` (`tests/semantic/test_learn_contract.py:337-338`), distinguishes sideboard cards (`zone = 0, outside = 1`) from departed-target references (`zone = 0, outside = 0`), preserves `test_scene_learn.py:118` (`zone == 0`), and keeps `ZONE`'s one-hot width identical to v1 Scene for clean v1 checkpoint projection.
+   - *Passed over:* adding `SIDEBOARD_ZONE = 9` (changes `ZONE` one-hot width and breaks `zone == 0` assertions and `POOL_ZONE` helpers).
+4. **Sideboard inventory emission is gated by IR-driven `accesses_outside_game(CardDefId)` on the viewer-disclosed main deck and visible in-game objects (plus unconditional `revealed_outside_game()` and explicit offers/selections).** Corrected by the second concept review: the sideboard itself (and outside-game nodes) never counts as access — an off-color Pop Quiz left in a draft pool turned on two spurious rows.
+   - **Probe evidence (`tla-frontier-c5fba4-w64.json`, `ScenePolicy(64, 4, depth=2)` on CPU, 16-decision chunk):** All 134 TLA frontier decks carry 12–19 leftover draft-pool sideboard cards (median 15 distinct printings/seat), while zero TLA cards have `Effect::Learn` or `ObjectSelector::OutsideGame`. Adding +15 sideboard nodes (viewer only) increased CPU prep+fwd+bwd from 64.84 ms to 82.25 ms (**+26.9%**); adding +30 sideboard nodes (both seats open) increased it to 116.31 ms (**+79.4%**).
+   - The review accepted this gate for the interaction but not as free: concealed-printing equality (target 2) and native projection cost must be shown in Pass 1.
+   - Rule: emit individual `ObjectNode`s (`zone = 0, outside = 1`) in `self.cards` for any outside-game `ObjectId` currently active in `revealed_outside_game()` or in viewer's `Decision::Learn` / `Decision::SelectCards { OutsideGame }` candidates/selected. For remaining outside-game cards (`zone_of.is_none()` and not in `self.cards`), emit stacked `ObjectNode`s (`count = N`) per distinct `CardDefId` for each `seat` where `game.decklist_known(seat, self.viewer)` is true AND either `seat`'s disclosed main deck or any visible in-game (non-outside) object has `accesses_outside_game == true`.
+   - Zero card names, no card-id inputs, viewer-safe (never inspects an undisclosed deck), 0 extra nodes on TLA, full sideboard visibility at priority/mulligan/Learn for Pop Quiz and Wish (`Extrapolate the Impossible`).
+   - *Passed over:* unconditional sideboard emission (costs +27–79% wall time on TLA for cards that can never enter play) or Learn-decision-only emission (fails to show sideboard Lessons at priority before casting Pop Quiz).
+5. **Controlled-player Learn fixture (`test_bloodbending_learn_can_read_the_hand_but_neither_sideboard`):**
+   - Under CR 100.4 / 723.5b, when `caster` (`self.viewer`) controls `controlled`'s turn and `controlled` resolves Pop Quiz, `caster` still knows `caster`'s own sideboard (already exposed in `Observation.agent_sideboard` in the same fixture: probe showed `agent_sideboard: ["It'll Quench Ya!"]`, `opp.remaining_sideboard_counts: None`), cannot see `controlled`'s sideboard (`hidden`), and cannot offer cards from either sideboard for `controlled`'s Learn.
+   - Update `test_scene_learn.py:211` to assert: (a) `hidden` never appears anywhere in `scene.nodes` and both `hidden` values produce identical `SceneInput` tensors, (b) `"It'll Quench Ya!"` appears only as a viewer-owned outside-game node (`zone == 0, outside == 1, viewer_owns == 1`) with no offer edge, and (c) Learn offers remain strictly `[LearnDiscard(Gray Ogre), LearnDiscard(Island), Decline]`.
+   - *Passed over:* hiding `viewer`'s own sideboard solely during opponent-owned `Decision::Learn` (breaks viewer state monotonicity between priority and Learn).
+6. **Paired TLA comparison: fresh matched v1 Scene controls at base `50dd3c8fa9` + pinned retained v11 u400 controls, on a frozen deck-disjoint held-out panel, with an evaluator-local v1 input reader.**
+   - **Fresh v1 controls:** retained `tla_scene_parity` v1 runs (`50903`/`50904`) predate R14 batched scoring (`92d870649`, 24–27% CPU speedup), so 2 fresh v1 seeds at `50dd3c8fa9` train beside 2 v2 seeds at `HEAD` (~$5.10 training + ~$1.50 eval). Resizing the projection changes later random initialization even with the same seed, so report each seed pair individually.
+   - **Panel (corrected by concept review):** the `held_out` split label does not make a deck new to the frontier roster. Eleven of the 128 decks in `held_out_deal(0..64)` equal a `frontier.corpus().decks` entry by native `Deck.identity` (e.g. held-out pool 11 = training entry 19, identity `6f163287d49a…`), affecting deals 5, 6, 8, 15, 26, 27, 30, 35, 38, 49. Rule: build each seat's deck with the scorer's own constructor, skip a whole pair if either `Deck.identity` is in the training roster, keep original deal index, RNG seed and four crossed games, take the first 64 qualifying pairs in corpus order. Result: indices 0–73 minus those ten — 64 deals, 128 decks, 0 training matches, 30 main-deck card names absent from training main decks. Freeze this list in the experiment file and assert it. Claims stay "new decks with some new cards"; a win rate cannot establish 100% unseen-card generalization. *(Recommended direction taken headless; alternative — replacing overlapping deals with later indices at the same positions — passed over because it re-orders seeds; mark for ship-review.)*
+   - **v1 scoring (superseded by the `card_frames` toggle, Pass 8):** column truncation alone did not reproduce v1 (an outside-game node moved logits 1.4e-5 and value 6.0e-4 through attention and the count-weighted critic), so Pass 2 built an evaluator-local graph rebuild. With the toggle, `card_frames=False` *is* the v1 column set, and the ordinary reader admits both layouts; the scoring job keeps only its fail-closed guard against graph changes (outside-game nodes, remembered-only joins) for 50dd3c8fa9 checkpoints. A catalog scan found no Learn/OutsideGame printing in the training roster or the corrected panel.
+   - **Timing:** the kickoff CPU probe started at preparation. Time the same TLA decisions from native projection through backward: packed bytes (+108 per object occurrence), retained rows, node/offer counts, warm time per phase; a sideboard-capable workload separately. Predeclare the equal-time checkpoint rule, report unused time, invalid games and replay failures, and resample whole deals jointly across seeds.
 
-- **Control is current eager Scene, not v11.** Each candidate is timed against eager on the same host in six cells (w64l2/w160l8 × 16 rows original windows / 64 rows logical 256 / 128 rows logical 256). Compare implementations within a column; the 16-row and wide columns change the Adam schedule.
-- **First candidate: chunk-wide numeric projection in Python** (review recommendation). Laptop profile of 30 warmed learner preparations on the reordered Opt/Unsummon fixture: 1,440 `read_numeric` calls = 41 of 94 ms. *Passed over:* moving packing, vocabulary and readings into Rust now — duplicates the model's reading contract; a native packing trial comes only if Python assembly still dominates after this.
-- **One packed preparer across the grid.** The w160l8 64-row active-time result remains inconclusive. Both preparation phases improved there, so it uses the same chunk-wide readings as the five active-time winners. The preparation phase totals do not isolate packing cost, so defer moving packing into Rust.
-- **Compile adoption needs break-even.** Report cold compile cost and break-even in updates against intended run length before making compile a default.
-- Equal-time study choices (64 deck-disjoint deals, 16-stream strength arm, v11-anchored windows, exploratory framing) stand. Report opener stays frozen; optimization results are a new dated section.
+## Affected surfaces and consumers
 
-## Parity and timing acceptance
+- **Rust engine (`managym`):**
+  - `managym/src/scene/nodes.rs` — expand `ObjectNode` with the 27 columns; name keyword columns from `KeywordData::flags` order.
+  - `managym/src/cards/content_pack.rs` — add cached `accesses_outside_game(CardDefId) -> bool` over `definition_tokens_unchecked`.
+  - `managym/src/scene/mod.rs` — populate new `ObjectNode` fields for battlefield permanents, stack spells, `zone_card`, and `reference_node`; expose helper for live-object `ObjectNode` construction.
+  - `managym/src/scene/objects.rs` — populate live-object stats (`object_mana_value`, `object_pt`, `object_counters`) for visible off-battlefield cards; populate printed stats on `known_hand`, `known_library`, and `pool`; emit active/revealed outside-game cards in `self.cards` and stacked viewer-disclosed sideboard inventory when `accesses_outside_game`.
+  - `managym/src/scene/choices.rs` — populate announced-spell `ObjectNode` stats/types/keywords from `face` + `cast.x`; point `Action::LearnTakeLesson` to `view.card(*object)?` instead of allocating a zero-stat duplicate node; populate live stats on `OrderLibrary` fallback cards.
+  - `managym/src/scene/tests.rs` — Rust unit tests for all-zone stats, face-down concealment, keyword-order lock, and sideboard IR detection.
+- **Python Scene layer (`manabot`):**
+  - `manabot/scene/config.py::SceneConfig.card_frames` (default False), recorded in `scene_architecture` and checked on admission in `manabot/scene/checkpoint.py`; passed to native projection. Pre-field checkpoints infer it from recorded columns. The TLA scoring job keeps a fail-closed graph guard for 50dd3c8fa9 checkpoints.
+- **Engine sharing:** one remaining-outside-game traversal used by `agent/observation.rs` and Scene; one printed-stat reader in `flow/resolution.rs` used by Scene's known-multiset nodes and native rules. `CastChoices::mana_value` serves announcement and cast prohibitions.
+- **Unchanged consumers that must keep working:**
+  - `manabot/infra/provenance.py` (`_Scene.columns()` fingerprints automatically), Academy Scene serving (`managym/policy.py`, `manabot/sim/policy_provider.py`), v11 checkpoints (encoding changes only for the Pass 5 spell mana value correction), `scripts/public_api.py check` (patch-clean; Scene stays private), `tests/test_package_boundaries.py`.
+- **Shipped documentation (updated in `write-docs`):**
+  - `docs/engine.md` (`## Experimental Scene graph` and Manifest Dread in Scene — `card_frames` default-off 20-column vs opt-in 47-column layout, sideboard disclosure in both, dual-layout checkpoint loading)
+  - `managym/README.md` (Learn and outside-game disclosure across both Scene layouts)
+  - `manabot/README.md` (private Torch Scene family summary, `SceneConfig(..., card_frames=True)` example, dual-layout checkpoint admission)
+  - *(Note: `docs/observation-and-model.md` covers published v11 `ActorCritic` and decision memory only, not the private Scene family, so no Scene toggle section was added there.)*
+- **Experiment & report:**
+  - `experiments/tla_scene_object_stats.py` and `experiments/reports/tla-scene-object-stats.md`.
 
-- Compare fixed rows and weights against eager before and after fused Adam. Every legal log-probability and value must agree to 1e-6 in CPU float32 and 2e-3 in CUDA BF16, with zero nonfinite steps. Check batch and individual gradients, multiplicity equivalence, and checkpoint reopening in both directions with identical parameter keys and architecture metadata.
-- The six workloads keep separate summaries by size, execution rows, logical minibatch and implementation. Keep each block ratio, actual rows, exposures, forward counts, Adam steps, peak allocation and GPU UUID. Keep compile startup separate from warm medians. Time collection preparation separately from the nested learner preparation and transfer phase, both per collected row. See `docs/experiment-metrics.md`.
+## Absent and error states
+
+- **Concealed objects (`definition: None` — opponent closed hand, face-down exile not visible to viewer, unknown reference):** `power`, `toughness`, `mana_value`, `plus_one_counters`, `outside`, all 9 `CardType` flags, `is_legendary`, and all 14 evergreen keyword flags MUST be `0`.
+- **Concealed face-down permanent on battlefield:** `definition: None`, `face_down = 1`, layered `power`/`toughness` (2/2, or 3/3 with a public `+1/+1` counter), `mana_value = 0`, `is_creature = 1`, all other card types `0`, `is_legendary = 0`, all 14 evergreen keywords `0` (reads layered `view`, never the underlying printing; scenes identical when the printing is swapped).
+- **Non-creature cards:** `power`/`toughness` follow the characteristic, not the type — a Vehicle such as Fire Nation Warship is an artifact with a 4/4 frame and reach in hand; cards with no P/T read `0`; lands have `mana_value = 0`.
+- **Empty sideboard or non-Learn match (TLA):** 0 outside-game nodes emitted; `zone = 0, outside = 1` never appears.
+- **Closed opponent sideboard / controlled-player Learn:** `decklist_known(opponent, viewer)` is false -> 0 opponent sideboard nodes emitted; only `revealed_outside_game()` cards (if any) are visible to the opponent.
+- **Earlier / malformed Scene checkpoints:** `read_scene_checkpoint` admits the v1 (`card_frames=False`) and 47-column (`card_frames=True`) layouts and raises `UnsupportedPolicy` naming the writer's revision for any other. The TLA scoring job fails a deal whose graph would differ from the 50dd3c8fa9 writer's.
+- **Unadmitted runtime word / missing offered sideboard object:** `SceneReadError` (existing unreadable-game recovery path handles it cleanly without crashing collection).
+
+## Operational boundary
+
+- **Zero extra attention tokens on TLA:** median live node count per TLA decision stays identical to v1 (~51 open, ~32 closed); 0 sideboard nodes emitted when no outside-game card is present.
+- **Host preparation & forward/backward overhead (with `card_frames=True`; the default-off layout must match v1):** adding 27 integer columns to `ObjectNode` (`28 -> 55` inputs to one `ProjectionLayer`) must stay within noise (target `< 5%` change on CPU 16-row chunk prep+fwd+bwd, and L4 active training time within `1.05×` of matched batched v1 Scene on the same seeds/provider). Result: CPU met; L4 missed narrowly (1.0550 / 1.0526) — recorded as a refuted prediction, not a defect to fix.
+- **Train-mode CUDA BF16 parity:** collection vs. learner forwards in train mode agree before and after one fused Adam step within `atol = 0.002` in BF16 (and `<= 1e-5` on CPU FP32).
+- **Compute budget:** paid cap **USD 15** for `experiments/tla_scene_object_stats.py` (within the USD 25 autonomous cap): ~$0.10 smoke + ~$5.00 four 400-update L4 runs (2 seeds v2 + 2 seeds matched v1) + ~$2.00 evaluation / safety margin; all rentals verified absent after completion.
+
+## Security and privacy
+
+No authentication, credentials, external telemetry, untrusted network parsing, or deployment changes. The relevant invariant is **MTG hidden-information viewer safety**: concealed hands, face-down permanents, face-down exile, closed opponent libraries, and closed/controlled-player sideboards must never leak stats, types, keywords, or card definitions into `Scene` or `SceneInput` (verified by paired hidden-printing equality tests in Rust and Python). `lf security-review` is not required.
+
+## Exclusions
+
+- Set-specific subtypes as fixed `ObjectNode` columns (`is_ally`, `is_lesson`) and non-evergreen keywords as fixed columns (stay in printed tokens / `EffectiveCharacteristics`).
+- Scene `w160l8` scaling and transformer program encoder comparison (MTG-699).
+- Scene L4 CUDA kernel / preparation throughput optimization (MTG-697).
+- MLX Scene backend, decision history/memory, belief models, and publishing `policy_input` on `ObservationConfig`.
+
+## What goes
+
+- Ad-hoc zero-stat `ObjectNode` allocation inside `managym/src/scene/choices.rs::learn` (replaced by `view.card(*object)?` over the sideboard nodes registered in `objects.rs`).
+- Earlier MTG-609 plan text in `scratch/plan.md` (history preserved in git on the parent branch).
+- The evaluator-local v1 column rebuild (`scene-v1-layout` tags in `experiments/tla_scene_object_stats.py`, `manabot/scene/rows.py`, `managym/src/scene/mod.rs`, `managym/src/scene/packed.rs`), replaced by `card_frames=False` in Pass 8.
 
 ## Passes
 
-Done:
-- **1a** `8b57f7bb9` froze deals, milestone jobs, equal-time admission, CPU scoring. **1b** `4d58d6616` same-host timing harness. **1c** `01c7b73f3`/`7c1d3b447` L4 timing; target met.
-- **2** `25f1c26f5` strength training (4 runs) and admission rows. **3** `e4dad1580` scoring from the sealed tournament. **4** `3233bb233`/`54e1b46fd` SDPA widths, complete-deal tables. **5** `8ea8f1844` binds scores and replays to the cited `TournamentRun`; tables reproduce byte for byte from R2.
-- **6a** `48b246d48` chunk-wide numeric projection, learner preparation timer, six-cell paired Etude job, CPU parity, smoke and frozen checkpoint round-trip.
-- **6b** `a53e03777` ran both L4 blocks with w64l2 BF16 parity and confirmed rental deletion. Chunk-wide preparation won both orders in five cells. w160l8 with 64 rows was inconclusive. Its diagnostic used 20-wide learned heads and 24-wide flash SDPA. Two cuDNN recurrent backward calls used 3.045 ms of exclusive GPU time across 64 retained rows.
-- **7a** `a8b03c564`/`24c2f7f4e` passed CPU parity and replayed both smoke games. Blackwell BF16 gradient error reached `0.00390625` at both widths against `0.002`; the setup gate stopped all six workloads. Keep the Scene block eager. Spend and deletion are recorded in the report. The scoped code verifier remains deferred to CI.
-- **7b** `d60ee4099f3f` implemented 64-step chunked learner recurrence and passed local CPU parity and replays. Blackwell exceeded the BF16 gradient bound at w64l2 and collection-to-learner value bound at w160l8 before timing. Keep eager recurrence. The frozen trial, spend and cleanup are in the report.
-- **7c** `40ac8dbaa` missed CPU float32 policy gradient parity with explicit log-count bias. `78f3c3cdcc75` passed CPU parity and replays with direct packing but missed w160l8 Blackwell BF16 collection-to-learner value parity after Adam (`0.015625` vs `0.002`). The gate stopped before timing. Keep eager FlashAttention packing. The report records spend and rental deletion.
-
-- **8** `79eadadf9` made chunk-wide preparation the shared default, removed the per-row trial path for packed inputs, and recorded the promotion in the report and ledger.
-
-- **9** `977a0bec7` retired the compiler, corrected first-chunk learner traces and made missing timer readings unavailable. The Colab L4 follow-up failed before Adam at both widths (`53ea816a820c`).
-
-- **10** `54409a2f9`/`4c2a1c1f5` attributed the first L4 difference to cuDNN TF32 in the warmed printing GRU. IEEE precision passed w64l2 before and after Adam. w160l8 still missed the bound with fixed printings. The report retains both probes and the incomplete candidate was removed.
-
-- **11** `0c3031952aed` located the first fixed-printing difference at the program pool's CUDA `index_add` (1.19e-7 on identical inputs). Deterministic CUDA removed all captured drift. Both settings agreed at the readout, so this run did not isolate the cause of the full value gap. The ordinary gate still exceeded 0.002 at both widths before Adam.
-
-- **12** `f21f9290c84e` and `0c1dc182dfb8` reran the Blackwell compile gates with the revised BF16 gradient tolerance and isolated compiler caches. Both w64l2 checks passed. The w160l8 compiled gradient and eager post-Adam value checks failed. The six timing cells remain unmeasured. Both rentals were deleted and the candidate retired.
-
-Passes 9–12 each attributed part of the L4/Blackwell BF16 collection-vs-learner
-value gap (printing-GRU TF32, program-pool `index_add`) without a paired
-intervention that removes it at w160l8; the eager gap also recurs between
-attempts on one GPU class (an earlier Blackwell eager check passed both
-widths). The premise that BF16 rounding tolerance alone admits the grid is
-broken. Concept review `ed5d2d43d0` confirmed: compile retired, Scene stays
-eager, chunk-wide preparation stays the one preparer.
-
-## Publication pass
-
-- Main was synced at `c8a7e23845`. The matched timing worker enters
-  `eager_forward()` in every child, including diagnostics. Each reading
-  records the execution mode. The v11 test exercises CUDA forward dispatch
-  with compilation enabled in the surrounding context.
-- The Scene report, ledger and library docs qualify the chunk-wide promotion
-  with the original w64l2 pass and the open w160l8 parity. Eager w160l8
-  collection values feed targets and advantages, so MTG-744 carries the
-  investigation under the original `0.002` bound.
-- The synced endpoint tests passed for per-control target selection and
-  latest delivery. The sealed Scene reader still used its explicit
-  `TournamentRun` after a newer delivery for the same match. The report's
-  scoring section has the same bytes as at the start of the pass.
-
-- **13** `ffe9fff8aa`/`a23f510afc` froze historical admission at Scene u500
-  and v11 u400, so a checkpoint
-  appended after sealing no longer rewrites a row. Regression: resumed Scene
-  u505 at 199 s qualifies live while the sealed section stays byte-identical.
-  Pass-scoped verifier 240 tests passed (342.67 s); sealed Etude render matched
-  all 5,694 bytes; ruff passed. Full suite and public API check left to CI.
+1–3. Projection, writer parity, paired experiment — `c70c52f7b`..`f3a22edf5`.
+4. Second concept review's five targets — `a1c08464e`, `edd11456f`. The third review (`969e529f9`) found all five met.
+5. Public stack mana value follows the rules in v11, text and observation JSON — `12a690d72`. The fourth review (`2700358ac`, `scratch/concept-review.html`) found both targets met at `c33d5d7bb`: Disturb reads 2 for both seats through Scene, the getter, v11 (effective 0.2, printed 0.0) and text; Exude Toxin X=1 reads 3; the exceptional capture round-trips; pinned pilot, public API and package boundaries pass.
+6. Printed costs use the bound definition when it describes the occurrence — `bac8f2424`. The fifth review (`233f843e0`, `scratch/concept-review.html`) found targets 1 and 3 met: disturbed Drogskol Armaments reads mana value 2 with "no mana cost" on its definition for both seats; Exude Toxin (X=1) keeps `{X}{B}{B}` and mana value 3 before and after restore; a definition with an explicit `{0}` keeps it; `manabot-text-11`, LLM replay, pinned pilot, public API and package boundaries pass. Target 2 is unmet for unbound zero-cost occurrences.
+7. The shared text formatter omits ambiguous `{0}` for manifests and their face-up copies — `d2ff7d82a`. The sixth review (`ad09b033a`, `scratch/concept-review.html`, at `5609a4d4e`) found all three Pass 7 targets met and no remaining implementation blocker. `lf compress` followed (`16fa79ba0`, `0badbfd1b`).
+8. Scene defaults to the 20-column layout, reopens both checkpoint layouts, and preserves sideboard disclosure and frozen deal outcomes — `b23bb223d`. See Pass 8 in `scratch/questions.md` for the byte comparison, noisy timings, and replay results.
+9. USD 0 readouts — `45e037365`. The report records 1,536 replay-verified u200 TLA games, pooled v2 vs v1 at 54.3% (95% interval 50.8–58.2). FDN was withheld by a word-coverage rule this pass invented; the seventh review (`06df9d117`, `scratch/concept-review.html`) found that rule is not the ordinary serving contract.
+10. FDN zero-shot and shared printing programs — `367315d0e`. The report records both updates and seeds on the full 64-deal panel under ordinary serving. Both layouts share one host catalog and produce byte-identical CPU logits and values on the sampled FDN decisions. The default layout's object value buffers match `50dd3c8fa9` byte for byte. Packets grew by 104 bytes per chunk (64 bytes of decision metadata and 40 bytes of program tokens). CPU wall time remains unresolved on this host. The eighth review (`834a787b1`) found all three Pass 10 targets met.
+11. Sync with `9b7f9d32d` (`0c1a1bfab`), v11+frames recipe error and ledger row `kept` (`f49220bd3`), Etude discovery (`f95c41e7a`). The ninth review (`da2e72c26`, `scratch/concept-review.html`, at `4ddb14fa6`) found targets 1–3 met; target 4 (mixed Scene/v11 scalar replay) passed in 86.66 s at `0c1a1bfab` and is CI-owned at head. It found two consumers that rebuild the default layout after a researcher chose frames.
+12. Frontier admits either checkpoint layout and unreadable replay uses the captured layout — `55f2f3f3c`. The tenth review (`a01e6a1e2`, `scratch/concept-review.html`, at `2db4e118a`) found both targets met: all four stored u200 checkpoints (seeds 60903/60904, both layouts) register at cap 64 and cap 32 is rejected; an expanded-only injected failure replays from the on-disk receipt with frames requested, and a receipt without the layout key replays as the base layout.
 
 ## Review targets
 
-All met by concept review `ae98fd05c9` (of `a23f510afc`): historical admission
-frozen at the scored endpoints; published tables reproduce byte for byte from
-the named `TournamentRun` after a later delivery. No new in-scope finding; the
-w160l8 eager critic gap stays with MTG-744. Next: ship-review.
+All met; nothing remains for this Task to change before ship review. At integration, main (`525e8cd8a`) changed target clauses in shared rules files; the read-only merge-tree check was clean, and the sync step should rerun the target/payment and stacked-face fixtures on the synced tree.
 
-Note for later steps: `.lf/scratch/plan.md` holds another Task's HOB 2 plan
-(MTG-706) inherited from `main`; this Task's notes are in `scratch/`.
+The `.lf/scratch/` files on this branch are MTG-671's scratch notes inherited from main (`469207c16`); they are not this Task's plan.
 
-### Incomplete strength point accepted (headless, for `ship-review`)
+Settled by the ninth review (`da2e72c26`): v11+frames fails at recipe admission with the `policy_input="scene"` remedy (default, both layouts, `model_copy` presets); the synced tree keeps `ObjectLki`, face permissions and cleave (Dig Up reads 1 on the stack); the ledger records frames `kept`. Settled by the eighth review (`834a787b1`, at `5098eac30`): FDN scores at u200/u400 for both seeds on 64 deals × 4 legs (768 matchups, 3,072 Command replays, nine missing word keys, USD 0); one `program_catalog()` owner across layouts with byte-identical logits/values on 128 decisions over eight checkpoints; default-layout cost stated (identical object values, +104 packet bytes per chunk, CPU time unresolved). Earlier reviews settled the projection, disclosure, checkpoint reopening and TLA readout.
 
-Seed 60903 equal-update stays 63/64 deals (deal 39 leg 2: two timeouts, release retry hit 113 opponent permanents vs v11 capacity 96). *Passed over:* raising observation capacity — changes a saved input contract; separate outcome.
-
-## Behaviour a faster implementation must keep
-
-Identical native rows, features, slots, rejections and visibility; identical weights, head widths, trunk depth, parameter keys and vocabulary binding; learning rule unchanged (filtering, logical denominators, clip, Adam steps, 1% unreadable allowance reported). Observed hazard: selecting scry, its preceding priority, then scry again can cross native buffers and repeat a row; rebasing against contiguous source order gives valid-looking logits for the wrong Command. Keep temporary arrays chunk-scoped and detached printing vectors owned by the collection scope.
-
-## Equal-time comparison design (`experiments/tla_scene_throughput.py`)
-
-- **Training:** `frontier.train_input_comparison` for both arms (BF16 CUDA, live-token v11, current-self play, both seats, complete games, common schedule, open decklists) on `tla_frontier.corpus()`. **2 fresh Scene + 2 fresh v11 seeds**, same commit, same L4 class, **unchanged 16-stream recipe** (`streams=16`, 16-row chunks, `learning.minibatch_rows=None`). Raw milestone exports dense (start every 5 updates; size from the smoke). Scene trains through `u400` and whatever extra time equal-time pairing needs, within cap.
-  - *Passed over:* promoting a matched wider setting (`streams=64`, `minibatch_rows=64`) for both arms. It changes games per iteration, selection groups and the Adam schedule — a different learning question outside the behavior-preserving scope. Wider settings stay throughput probes.
-- **Equal time:** anchors are v11 `u200`/`u400` cumulative `Counts.training_seconds`; the Scene partner is the latest raw checkpoint with `0.95 × budget ≤ seconds ≤ budget`; a missing partner is reported missing. (A 25-update grid can leave 8% unused even at near-equal speed, hence the dense export; `tla_control.comparable_time`'s 15% and `checkpoint_hours`' wall timestamps are not used.) If Scene turns out faster, the anchors still stay on v11.
-- **Evaluation:** 64 frozen deck-disjoint held-out deals — `held_out_deal(i)` for `i in 0..73` minus `{5, 6, 8, 15, 26, 27, 30, 35, 38, 49}` (128 distinct main decks, 0 exact main-deck overlaps with the training roster; the first 64 indices had 11 overlaps across 10 deals). Corpus digest prefix `fcf307a50640`, `corpus_input()` staged with the eval job. Closed decklists, Torch CPU float32 pinned for every matchup, Command-replayed, 256 crossed games per matchup.
-  1. Equal-time H2H at v11 `u200`/`u400` anchors, per seed pair.
-  2. Equal-update H2H: Scene `u400` vs v11 `u400`, per seed pair.
-  3. `native-v4` curve at `u100/u200/u300/u400` and the equal-time partners, seed-specific seatings, same deals.
-- **Reporting:** attempted/valid/replayed/cutoff games per matchup; whole-deal bootstrap (64 deals) per seed pair with both seed outcomes shown — the interval is conditional on the trained pairs, not across training seeds. Raw checkpoint digests recorded.
-- *Passed over:* reusing R11 v11 controls (50-update grid, other hosts) and the plain first-64 split (training-deck overlap).
-
-## Budget
-
-Whole Task `≤ USD 18`. Use Etude's recorded commitment before quoting each timing block. The report records the launcher estimates for strength training, preparation and compilation. Count startup against the launcher cap.
-
-## Done when
-
-1–5 (met): matched eager L4 timings with receipts; Scene ≤1.15× v11 (0.837×); original w64l2 BF16 parity; sealed strength scores with replays; public API, boundaries and spend.
-6. Chunk-wide preparation has before/after warm ms/row in all six L4 cells and a passing checkpoint round-trip. The w160l8 64-row active-time result is inconclusive. MTG-744 owns the open w160l8 parity criterion. Rejected candidates stopped before timing.
-7. Chunk-wide preparation is the default with the replaced path deleted. The report has the rejected candidates' parity errors and spend.
-8. Keep the frozen equal-time readout, eager timing receipts, public API and package boundaries verified through publication.
+Ship review owns: the `card_frames` default-off shape and inferring the flag from recorded columns for pre-field checkpoints (recommended headless; alternative — a separate Scene layout version number — passed over because the column list already identifies the layout); erroring on v11+frames rather than inferring Scene from the flag (recommended; switching families would change trunk, input and heads together); keeping the expanded private layout despite the refuted 55% / 1.05× prediction (u400 51.0% [47.7, 54.1] TLA, 49.0% [45.5, 52.1] FDN; 43.4% at equal active time; L4 1.0550× / 1.0526×) with no basis for another paid run; whether byte-identical object input plus the measured 200-byte native node (248 before compression, 136 in MTG-609) suffices for the default layout or a quiet-host CPU wall-time bound is a ship condition (review recommends accepting and leaving throughput to MTG-697); serving unseen FDN words with zero embeddings; the main-deck-or-visible-object inventory gate; the Void Winnower / odd-Disturb legality change and v11 observation correction (additive optional serialized field) and its forward-only reader direction (an older strict `WireStackObjectData` reader rejects a new exceptional capture); reconciliation of the provisional USD 0.41 launcher figure against the USD 15 cap.
 
 ## Deferred findings
 
-- **File Task (if wanted)** — comparison against today's compiled production v11: needs new matched runs and raw checkpoints (review `ed5d2d43d0`).
-- **Drop** — w64l2-only Blackwell compile microbenchmark. Further CUDA candidates are outside the publication scope.
+- MTG-697 owns Scene preparation and kernel throughput; MTG-699 owns encoder scaling. Neither is needed to interpret the comparison (separate outcomes). The optional frame stays inline in `NodeData::Object`. On CPython 3.13 arm64, the Python-exposed node measured 136 bytes at `5f738809e`, 248 at the tenth review and 200 with boolean keyword flags. Both layouts produced the same packed tables as before compression on the two opening-position fixtures in `scratch/questions.md`. Boxing frames is not justified without paired quiet-host timings (Drop here).
+- Strength on all unseen cards or across new training seeds is unmeasured; a further paid run needs a new hypothesis (Drop for this Task).
+- Settled launcher spend for the original u400 experiment (provisional USD 0.41) belongs with that receipt, not this pass (File Task if the launcher figure stays provisional).
 
-- **Drop** — further retries or a replacement for deal 39: cannot answer the frozen question (review `63361beb5`).
-- **Drop** — attributing the 7c Blackwell w160l8 value mismatch (eager collection at the trial's post-step weights): only needed before retrying a kernel; no retry planned (review `d8e101f6a`).
-- **File Task (if wanted)** — native Rust packing: needs a profile isolating packing from vocabulary binding, readings and transfer first (review `d8e101f6a`).
-- **Drop** — a fresh timing sweep, another cohort or a looser bound as a response to the L4 critic gap: none attributes it (review `b8d0046ad`).
-- **Drop** — a new playing-strength cohort or larger v11 permanent capacity: changes the frozen question (review `ca8678feb`). MTG-699 owns training scale and can consume w160l8 wins.
+## Acceptance check and demo
+
+**Local end-to-end demo (Passes 1–2):**
+```bash
+uv run --no-sync python -m pytest -q \
+  tests/model/test_scene_board_facts.py \
+  tests/model/test_scene_learn.py \
+  tests/model/test_scene_multiplicity.py \
+  tests/model/test_scene_faces.py \
+  tests/model/test_scene_checkpoint.py \
+  tests/training/test_scene_self_play.py \
+  tests/test_package_boundaries.py \
+&& uv run --no-sync python scripts/public_api.py check \
+&& cargo test --manifest-path managym/Cargo.toml --lib scene::
+```
+Expected result: the default layout has 20 object columns and keeps battlefield power and toughness. The enabled layout has 47 object columns with all-zone stats. Pop Quiz and Bloodbending preserve disclosure in both layouts. Both stored checkpoint layouts reopen through the ordinary loader, and the scoring job checks the v1 writer’s graph. The public API snapshot matches.
+
+**Experiment acceptance check (Pass 3):**
+```bash
+uv run etude report experiments/tla_scene_object_stats.py --source r2://manabot/jobs/tla_scene_object_stats
+```
+Expected result: both 400-update v2 Scene and matched v1 Scene seeds complete with zero unreadable-game aborts, all scheduled games on the frozen deck-disjoint 64-deal panel (256 games/seed pair) pass Command replay, and `experiments/reports/tla-scene-object-stats.md` reports paired held-out scores with whole-deal 95% CIs, active L4 wall-time ratios, per-row phase timings, and settled spend within the USD 15 cap.
+
+## Done when
+
+1. Every visible `ObjectNode` across battlefield, stack, announced spells, hand, graveyard, exile, known library, pool, and sideboard exposes accurate `mana_value`, all-zone `power`/`toughness`, all 9 CR card types, `is_legendary`, all 14 v11 evergreen keywords (verified against `Keyword::ALL[..KEYWORD_COUNT]`), and `plus_one_counters`, read from the same authority the rules use for that appearance — with zero extra attention tokens and no card-id inputs.
+2. Concealed objects (closed hand backs, hidden exile, concealed face-down permanents, closed/controlled-player sideboards) leak zero stats, types, keywords, or definitions; paired hidden-printing inputs are identical.
+3. Viewer-disclosed sideboard inventory is projected at priority and Learn for outside-game-capable decks (`Pop Quiz`, `Extrapolate the Impossible`), decrements on retrieval, adds zero nodes on TLA decks, and preserves controlled-player Learn isolation.
+4. Stacked nodes match their unstacked expansions in logits, value, and gradients; scoring a `50dd3c8fa9` checkpoint reproduces its writer's outputs exactly (fail-closed on graph changes) while the ordinary loader refuses Scene layouts other than v1 and v2; `scripts/public_api.py check` and package boundaries pass.
+5. Paired 400-update L4 training and Command-replayed evaluation on the frozen deck-disjoint 64-deal panel against matched v1 Scene (`50dd3c8fa9`), retained v11 u400, and `native-v4` are completed and recorded in `experiments/reports/tla-scene-object-stats.md` within the USD 15 cap, with all rentals verified absent.
+6. `SceneConfig.card_frames` (default False) selects the v1 or 47-column `ObjectNode` layout with no card-frame work when off; sideboard disclosure works in both; v1 and v2 checkpoints both load through the ordinary reader, and consumers that seat a checkpoint (frontier registration) or replay a captured decision use the recorded layout rather than rebuilding the default.
+7. The report records the u200 TLA readout and the u200/u400 FDN zero-shot scores under ordinary serving (unseen words at zero embeddings, coverage gap stated beside them) at USD 0, and PR #742 returns to ship-review.
