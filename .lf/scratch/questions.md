@@ -21,3 +21,5 @@ Headless kickoff choices (reversible, recorded for ship-review):
    - MTG-227's versions remain in its main commit. Its deathtouch implementation and regression merge unchanged, independently of the prepare-spell copy path.
 
 6. **Extend the existing counter-before-Codie Scene fixture for last-known information.** It already drives real priority and counter actions, so it now checks both the Scene flag and the native observation's zero mana spent on the resulting copy. The restored Craft with Pride scenario covers chaining with Fork, and Twinned Vision covers the flashback exit separately. The flashback fixture measures its draw count after Fork moves from the library to hand, so the count excludes setup.
+
+7. **Use a scenario clone to try the Fork continuation.** The external Craft with Pride scenario checks that the original and copy make two Treasures. Cloning at priority also lets the test verify that copying the copy makes a third. Snapshot serialization has its own tests.

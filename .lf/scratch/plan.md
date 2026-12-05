@@ -80,6 +80,13 @@ One flag, two printed terms. Use each where it is true:
 - `CARGO_BUILD_JOBS=2 cargo check --locked -p managym-cards` passed in 7.16 s. The CPython 3.13 dev extension built and installed atomically in 92.66 s. `uv run --no-sync python scripts/public_api.py check` matched the snapshot in 11.27 s. `npm test -- src/lib/board/view.test.ts` in `academy/ui` passed all 122 tests in 0.47 s. Rust formatting, Python lint and `git diff --check` passed.
 - `uv run --no-sync python scripts/verify_plan.py plan --base b78df833042d78964c3419f453f1a119f37c372b` expanded this engine change to all 17 card targets and separate conformance, rules and engine checks. The full verifier run and its receipt are deferred to CI coverage to keep this pass on directed tests.
 
+## Compress handoff
+
+Tested commit `7d0b77a9d8`. The Craft with Pride scenario checks both spells directly and plays the two- and three-Treasure outcomes from one priority decision. Twinned Vision checks the library size immediately after each resolution.
+
+- `cargo check --locked -p managym-cards` passed. One nextest build with `CARGO_BUILD_JOBS=2` passed all 51 selected tests. These included the 12 acceptance tests above, all 3 conformance tests, all 12 catalog `scryfall::` tests and all 24 engine `state_edit` tests.
+- The Python acceptance cases, text label and observed-field checks, and full input-scale file passed together (47 tests). They used the extension built for `2e52b8499a`. The only subsequent changes outside scratch were to card tests and engine documentation.
+
 ## Deferred findings
 
 - **Field name reads as a cast fact.** After this change `SpellOnStack.from_prepared` and its projections mean "is a prepare spell", while `CastChoices.from_prepared` still means "this cast uses the preparation grant". Renaming the published field is a `0.4.0` break (public API, v11 column, Scene node, Experience wire key); not approved here.
