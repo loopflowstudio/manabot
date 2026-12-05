@@ -45,8 +45,12 @@ Read [experiment practice](../docs/experiments.md) and the [Etude declarations g
   prediction, refuting result and cost cap. When unsure, treat a run as exploratory.
 - The freeze is the commit and Etude run ID. Changes keeping the question
   (capacity, crash fix, device, retry) are dated lines in the report, never new
-  protocol versions. Record the launcher's cost once; never reconstruct bills,
-  reserves or settlements.
+  protocol versions. A scoring-source edit after sync changes the held
+  environment even if it only changes a comment. To extend a matched
+  calibration, declare new stages from the exact source recovered with
+  `etude source <held-run>` and check the environment before submission.
+  Record the launcher's cost once; never reconstruct bills, reserves or
+  settlements.
 - Experiments costing at most USD25 launch under `--max-usd`; higher caps need
   approval first. Rental admission includes the on-demand startup allowance
   beyond `Job.max_hours`; size job and experiment caps for the whole window (a

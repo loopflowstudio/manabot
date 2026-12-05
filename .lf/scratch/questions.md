@@ -314,3 +314,21 @@ Settled design lives in the plan's "Design" section. Open for ship-review:
   versions remain in the incoming parent. Take its Earthbend regressions and
   QA notes unchanged. The only incoming runtime source edit is a rule
   citation, which changes source identity even though gameplay is unchanged.
+
+- **Freeze the scorer separately from the Task branch (reversible before
+  confirmation).** Recover the exact `bd32393fa3` source with `etude source`
+  from `search_ladder/evals-dd2becd563ac` and pass the current stage file by
+  absolute path. Both declared second screens then match the first screen's
+  held environment exactly. Keep one worker on the shared L4, as the
+  measured history cannot calibrate a different GPU class. Keep the sync
+  in the Task checkout. Don't substitute the held digest into a declaration
+  made from newer source.
+
+  Etude accepted both launches. Wait on those IDs together, without
+  resubmitting w384l8 after a capacity refusal:
+
+  ```sh
+  doppler run -p manabot -c prd -- uv run --no-project \
+    --with 'etude-sdk[eval,s3]==0.5.3' etude wait \
+    search_ladder/evals-6ec07af45d4b search_ladder/evals-9d3be3b31347
+  ```

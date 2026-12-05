@@ -207,12 +207,29 @@ reservation allowance those two rungs account for about USD 12.56 before
 buffer. Quote the confirmation arms together after the budgets are frozen,
 then reduce a panel only if the full schedule no longer fits the cap.
 
-Etude quoted the second screens without submitting them. The w64 group has
-32 blocks, a 2.5-hour window and a USD 1.30 cap. Its single flat-128
-measurement can inform both remaining flat targets. The w384l8 group has
-64 blocks, a four-hour window and a USD 2.00 cap. The affine estimates are
-1.36 and 2.58 job hours respectively, before provisioning. The provider
-sets the actual rate on assignment. No confirmation has been launched.
+### Second calibration screens
+
+After sync, a rule citation changed the local scoring-source fingerprint.
+Etude recovered the original scorer at `bd32393fa3`. Both new declarations
+matched the first screens' held environment identities exactly, and the
+second screens were submitted on the same shared L4 template with one
+worker per width.
+
+| Deployment | Etude launch | Deal blocks | Job window | Rental cap |
+| --- | --- | ---: | ---: | ---: |
+| w64 | `search_ladder/evals-6ec07af45d4b` | 32 | 2.5 h | USD 1.30 |
+| w384l8 | `search_ladder/evals-9d3be3b31347` | 64 | 4 h | USD 2.00 |
+
+The w64 flat-128 member informs both remaining flat targets. The affine
+estimates are 1.36 and 2.58 job hours for the two widths, before provisioning.
+Etude showed approximately USD 3.62 committed against USD 20 at admission,
+including both reservations. The provider sets the actual rate on
+assignment. No confirmation has been quoted or launched.
+
+At 19:27 UTC, w64 was running on L4 lease
+`colab-l4-4x-s2-c305e490e8c3` with no delivery yet. w384l8 stayed in the
+queue after Colab refused allocation on capacity. Etude will retry the
+queued allocation. Neither launch has supplied a calibration result yet.
 
 ## Research roadmap
 
