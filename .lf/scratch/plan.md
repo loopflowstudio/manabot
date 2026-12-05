@@ -15,18 +15,9 @@ Existing v11 checkpoints (including `fra-vow@40903`, `curriculum-s2-vow@40902`, 
 From the brief: transforming/modal DFC copies of single-faced cards, other DFCs and tokens never emit an unregistered `DefinitionRef` or panic; every runtime `DefinitionRef` path is audited; Rust tests cover `object_row`/`copiable_values` across single-faced, DFC and token targets through `missing_program_tokens`; a Python v11 `policy.prepare` regression test reproduces Mirrorhall Mimic copying Stitched Assistant and exploiting itself.
 
 - `ContentPack::object_row` returns `back_face: None` whenever `card.copy_overrides_faces()` is true; otherwise unchanged (catalog back-face name only for front-face-up transforming objects).
-- The Rust tests and the Python test in `## Review targets` pass, along with the existing consumers `tests/model/test_effect_vocabulary.py`, `tests/model/test_pinned_pilot.py`, `managym/cards/tests/cards/{dsk,vow}.rs`, `managym/tests/rules/cr_202_mana_cost.rs` and `scripts/verify_plan.py run`.
+- The Rust tests and the Python test in `## Review targets
 
-## Review targets
-
-The next concept review passes when all of these hold:
-
-1. The `card.name.clone()` branch is gone from `ContentPack::object_row`; its doc comment says the back face is named "on a transforming object's front face, unless a copy covers both faces".
-2. One table test on `object_row` + `catalog_copiable_row`. Hosts: Mirrorhall Mimic (transforming), Glasspool Mimic (modal) and Delver of Secrets under a duration `Modification::Copy`. Targets: Stitched Assistant (single-faced), `token.zombie`, a face-down manifest, Cecil, Dark Knight (front face) and Cecil, Redeemed Paladin (back face). Asserts `back_face == None` for all 15 pairs. The single-faced card, registered token and back-face targets match their catalog rows. The front-face and manifest targets take the inline path. Both an uncopied Cecil and a transforming token copy of Cecil keep `back_face == Some("Cecil, Redeemed Paladin")`.
-3. One debug-build v11 writer run (`copiable_values` on a departed LKI frame) for a Mimic that copied Stitched Assistant and for one that copied `token.zombie`. Both produce empty `missing_program_tokens` and no panic. These are the two failure shapes: an unregistered reference, and a name with no catalog row.
-4. One Scene projection of a DFC under a copy of a token projects without `SceneReadError`.
-5. `tests/model/test_copy_override_vocabulary.py` has one test. Mirrorhall Mimic copies Stitched Assistant, exploits itself and reaches the `Scry 1` decision with the departed copy LKI in the frame. `encode_observation_batch` and v11 `ActorCritic.prepare(batch)` (`record_vocabulary="catalog"`) then succeed. It has no forward pass and no companion token test, because the Rust test in target 3 covers tokens.
-6. No catalog-invariant test over `Token`/`Emblem`/`MeldResult`/`BackFace` rows. No change to `record_vocabulary.rs`, `test_effect_vocabulary.py`, `content_digest` or the token-embedding row count.
+All six met at `3f101bcb65` per the built-code concept review (`89607f9e70`, `.lf/scratch/concept-review.page.html`): branch deleted with the doc comment updated; table test `double_faced_copy_rows_only_name_an_exposed_back_face` (15 pairs plus two Cecil controls); debug writer test `last_known_double_faced_copies_admit_their_program_tokens`; Scene test `scene_projects_a_double_faced_permanent_under_a_temporary_token_copy`; one Python test through `prepare`; and no changes to vocabulary, digest or embedding. No open targets.
 
 ## Root cause and de-risked audit
 
@@ -150,31 +141,15 @@ No auth, credentials, telemetry, untrusted-input, or viewer-privacy changes (`tr
 - The `if card.copy_overrides_faces() { card.name.clone() }` branch in `ContentPack::object_row` (`managym/src/cards/content_pack.rs:662-666`).
 - No files, tests, or fixtures are removed.
 
-## Concept review (plan stage, `d858e49c58`)
+## Concept review
 
-The review confirmed the one-expression fix. It found that `back_face` on runtime rows overloads a catalog link ("the next row is my back") with "my copied name". It walked every listed case against current code, and the fix holds for all of them, including the back-face target: `values.faces` is the Mimic's own, so the single-faced-copy-of-back-face guard does not reject it. Review findings and how this plan answers them:
-
-- **Delete the branch and fix the doc comment.** Review target 1.
-- **Drop the catalog-invariant test.** Done: it was not in the brief and would not have caught this defect, which referenced an ordinary card row. Back faces are referenced by construction. An unreferenced token or emblem is legitimate, and the existing debug assertion in `TokenWriter::into_rules_tokens` guards this class. *For ship-review:* the alternative was to keep it as a guard for future card batches. It was passed over because it fails whenever a token is registered before the card that creates it.
-- **Collapse 12 cases × 6 surfaces into one table test plus one run per writer.** Review targets 2–5.
-- **Drop the Python forward pass and the companion token test.** Review target 5.
+- Plan stage (`d858e49c58`): confirmed the one-expression fix. Dropped the catalog-invariant test. *For ship-review:* the alternative was to keep it as a guard for future card batches. It was passed over because it fails whenever a token is registered before the card that creates it. The test matrix collapsed into the targets above.
+- Built code (`89607f9e70`): nothing to change. The review relied on the `.cache/verify-plan.json` receipt and did not rerun tests. Open questions for ship-review: (1) should a token copy of a Mimic that is a copy be a plain token? (2) should deferred finding 1 be filed now?
 
 ## Passes
 
-### Pass 1: fix `object_row` and land review targets 1–6
-
-1. Edit `ContentPack::object_row` (`managym/src/cards/content_pack.rs`) as in `## Chosen approach`, and update its doc comment.
-2. Add the Rust tests (targets 2–4) beside `copiable_values` in `managym/src/agent/effect_execution.rs`, or in the existing copy test module there. Put the Scene case with the Scene tests.
-3. Rebuild the CPython 3.13 extension atomically and add `tests/model/test_copy_override_vocabulary.py` (target 5).
-4. Validate with `cargo fmt --check`, the debug nextest filter from `## Acceptance check` plus `cr_202_mana_cost`, `dsk`, `vow` and `scene`, the three pytest files, and `scripts/verify_plan.py run`. Confirm that `managym/perf/baseline.json` engine-budget digests do not move, since only overriding DFC copies change.
-
-The 15 host and target pairs confirmed the copy writer admits tokens for every form. The registered Zombie matches by definition ID once the bogus back-face name is absent. This corrects the earlier expected inline path for Zombie and agrees with the chosen approach.
-
-Pass 1 is complete in `3f101bcb65`. The live Python game reached Scry 1 with the departed copy in its continuation and prepared the v11 batch. The CPython 3.13 dev extension was installed atomically. The pinned pilot replay and public API check passed.
-
-`uv run --no-sync python scripts/verify_plan.py run --base 3ca4d8d7422742f64c76282c6b464ea7de426fb6` passed in 285.714 seconds. The receipt at `.cache/verify-plan.json` covers the Rust conformance, rules, card and engine checks and 294 Python tests, including both copy vocabulary and effect vocabulary. The separate debug Scene selection passed all eight tests.
-
-Formatting passed on the edited Rust and Python files. The workspace `cargo fmt --check` reports an existing difference in `managym/src/agent/env/snapshot.rs`. The Engine Budget digest comparison remains with CI. Both benchmark workloads use the curated Lessons versus Allies decks, which contain no double-faced copy host.
+- Pass 1 (`3f101bcb65`): fix plus tests. `scripts/verify_plan.py run --base 3ca4d8d742` passed in 285.7 s, covering Rust conformance, rules, card and engine checks and 294 Python tests. The debug Scene selection passed 8 of 8. The pinned pilot and the public API check passed.
+- Deferred to CI: the Engine Budget digest comparison. No movement is expected because the curated Lessons and Allies benchmark decks hold no double-faced copy host. Workspace `cargo fmt --check` flags an existing difference in `managym/src/agent/env/snapshot.rs` that this change did not introduce.
 
 ## Deferred findings
 
