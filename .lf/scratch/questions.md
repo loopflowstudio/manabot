@@ -1,54 +1,122 @@
-# Task 28153b decisions and assumptions
+# MTG-452 decisions and assumptions
 
-Historical MTG-605 notes remain in commit `6dacc9ef70` and `.lf/scratch/coverage-baseline.md`.
+Headless kickoff choices (reversible, recorded for ship-review):
 
-## Choices made headless
+1. **Keep `manabot/verify/text_observation.py` in place rather than moving its helpers to `tests/fixtures/`.**
+   - Probe found 5 surviving production modules (`manabot/belief/demo.py`, `manabot/verify/{action_cases,decision_memory,representation,trigger_order}.py`), `scripts/pinned_pilot.py`, 3 active experiments (`experiments/{deck_belief,hand_belief,scene_mode_binding}.py`), `tests/env/test_skip_forced_decisions.py`, and 81 test files importing from `manabot.verify.text_observation`. Production modules and scripts cannot import from `tests/fixtures/`. Keeping `manabot/verify/text_observation.py` intact preserves those production callers and the LLM text-observation representation proof without churning 81 test files.
+   - Alternative passed over: split the 65-line root helpers into a new `manabot/env/roots.py` and move only `run_demo` into `tests/`.
 
-1. **CI strategy: PR regression canary + nightly full-catalog sweep (passed over per-PR rotating set and per-PR `--sets all`).**
-   - Serial debug `--sets all` (1,843 front faces) takes ~11–16 min on Apple Silicon (~20–30 min on `ubuntu-latest`), which is over budget for per-PR `Semantic Kernel Conformance`.
-   - A UTC-day rotating Standard set on PRs would surprise unrelated PRs when the day rolls over and would still omit non-Standard sets (like `m13.krenko_mob_boss`).
-   - Instead: `.github/workflows/ci.yml` keeps a deterministic <15 s PR check (`--sets jou` plus a `--cards` canary pinning `m13.krenko_mob_boss` and fixed regressions), while `.github/workflows/ability-coverage-nightly.yml` (mirroring `macos-nightly.yml`) runs the full debug `coverage --sets all` sweep every night on `main` and on `workflow_dispatch`.
-   - Reversible: both workflow files are standalone edits.
+2. **Use `etude.eval.tournament.evaluating` + `etude.eval.query.statsdb` (with `--extra evaluation` in `.github/workflows/baseline.yml`) for `recipes/baseline.py` / `verify/learning_regression.py` and `manabot/eval/run.py`.**
+   - Probe confirmed `etude-sdk` uses `duckdb` (`extra == 'eval'`) as its sole table query layer (`statsdb`) and does not depend on `pyarrow`. Adding `--extra evaluation` to `baseline.yml` matches `manabot-integration.yml` and `card-evaluation.yml`, avoiding a custom Parquet reader or a second storage layer in Manabot, and requiring no Etude PR.
+   - Alternative passed over: write a custom Parquet/JSON reader beside Etude to avoid DuckDB in `baseline.yml`.
 
-2. **A set is its printings, reprints included.**
-   - `coverage --sets <set>` partitions cards by first-printing key prefix (`key.split_once('.')`), where `fdn` has 145 first-printing cards. Via `reprints.tsv` / `world::set_cards`, `fdn` contains 443 additional reprints (including `m13.krenko_mob_boss` and `rix.fanatical_firebrand`).
-   - Reversed in concept review: `coverage --sets <set>` selects by `ContentPack::cards_printed_in` (reprints included), the meaning `world::set_cards` and formats already use. Rows stay scope-invariant because each game is seeded from its card key. A scoped run is then the set's report; no second view is assembled by hand. Reversible: about ten lines in `inventory`.
+3. **Name the standalone arbitrary-matchup Etude runner `manabot/eval/head_to_head.py`** (concept review renamed it from `run.py`: `run` already means an Etude run in `evaluating(..., run=)` and the `runs` table). It adds no table and no compute class; the baseline calls its library function.
+   - Supports arbitrary two-player matchups (checkpoint vs checkpoint, checkpoint vs heuristic/random/scripted_greedy, code vs code) on `AuthoredMatchup`, `DeckMatchup`, or default Allies/Lessons through Etude `evaluating(..., resume=True)` + `manabot/eval/workers.py::eval_workers`, with its own compute envelope (`etude-policy-<precision>-auto-v1`) and result contract while preserving historical `policy-cpu-one-thread-one-pass` receipts untouched.
+   - Alternative passed over: adding a `manabot eval` subcommand to `manabot/cli.py` (can still be added as a thin wrapper if desired without duplicating logic).
 
-3. **Krenko timeout fix also covers `MTG-765`.**
-   - `MTG-765` is currently unstarted in `engine` and describes the exact Krenko debug CPU timeout that `28153b` requires fixing. Fix the underlying `TrackedState` revision invalidation, `ReferenceCensus` linear watch scan, and `drain_pending_events` debug validation directly here rather than deferring it.
+4. **Stabilize resumed-tournament checkpoint keys by seating checkpoints via `checkpoint_player(ref)` (checkpoint bytes/address + flat seat options in `Player.config`), and delete `PlayerRegistration.identity_sha256` instead of redefining it** (concept review: every caller is deleted in this Task, and historical receipts recorded the old hash).
+   - Probe of `etude.eval.records.CheckpointPlayer.key` confirmed it hashes `f"checkpoint:{self.checkpoint.key}"` + `self.config`. Previously `card_evaluation.py` and `benchmark.py` stuffed a serialized `PlayerRegistration` (carrying `writer_revision` and `stored_programs`) into `CheckpointPlayer.config`, causing resumed tournaments across revisions to re-hash participants and replay completed matches. Removing mutable producer metadata from `CheckpointPlayer.config` and `PlayerRegistration.identity_sha256` makes checkpoint identity follow the checkpoint bytes.
+   - Alternative passed over: keeping `PlayerRegistration` inside `CheckpointPlayer.config` with an allowlist of stripped fields.
 
-4. **Game-ending resolution attribution (`Effect::WinGame` / `Effect::LoseGame`).**
-   - `run_payment_frame` exits its `while !self.is_game_over()` loop before `FrameCompletion::Ability` / `FrameCompletion::Spell` invokes `capture_resolution`, which leaves `zen.felidar_sovereign`'s winning trigger counted as `stacked_never_resolved`.
-   - Fix attribution on the `ability_coverage` sink when `is_game_over()` ends an active spell/ability frame, keeping `card_capture` and frozen replay digests untouched unless Pass 2 shows `card_capture` expects it too.
+5. **Delete `eval/pairing.py::play_pairing`; its callers use `batch_play.play_deals`, with zero per-deal `/dev/shm` scratch files** (concept review: a delegate would make `pairing.py` and `vector.py` import each other, and scalar-versus-vector parity tests would compare the vector runner with itself).
+   - Probe timed `tests/eval/test_pairing_play.py::test_pairing_plays_native_disclosure_and_blanked_checkpoint[open-False-None]` at 11.28s on M4 Max (42.37s total for the file) due to serial scalar `play_cell`, per-decision fsynced capture journals, `recorded_viewer_frame`, `audit_view` SHA-256 hashing, and `/dev/shm` → disk copytree. Running all 4 legs concurrently in one `RecordedVectorEnv` and settling in-memory via `managym.replay.walk` eliminates both the disk I/O and the CI 60s wall-clock race (MTG-401 #2).
 
-5. **Untap exemptions are read before any permanent untaps.** `untap_all_permanents` and `untap_during_other_untap_steps` now collect every exemption first and then untap (CR 502.3 untaps simultaneously). Previously a "doesn't untap" check ran after earlier permanents had untapped. Focused tests and frozen traces are unchanged; release `bench_steps` digests are still to be checked in Pass 4.
+6. **Spell the card-page and CLI play/draw filter as `Seat` / `seats` / `--seat` (`card_page.py`, `cards.py`).**
+   - Aligns with `game_seat` in evaluation tables (MTG-401 #4) with `"play"` ("On the play") / `"draw"` ("On the draw") options and `"Play and draw"` all-seats label.
+   - Alternative passed over: exposing numeric `0`/`1` labels in the UI dropdown.
 
-6. **Declaration bookkeeping is exempt from the debug write count rather than moved out of `GameState`.** `next_declarer` / `decline_declarer` leave `TrackedState::writes` unchanged, so ≈6,000 auto-skipped declines validate the board once. No layer, static or trigger source reads `attackers_to_declare`, `blockers_to_declare` or `declined_*` (grep-verified); moving them out of `GameState` would have touched the match-state hash and frozen digests. Reversible: two accessor bodies.
+7. **MTG-401 #3 test status on `main`:**
+   - Probe confirmed `tests/sim/test_puct_compatibility.py` and `tests/sim/test_conditional_search.py` already pass on `main` (25 passed in 23.62s) and already run in CI (`manabot-integration.yml` `sim` group). `test_puct_compatibility.py` still uses `sim/native_game.py` and `sim/evaluation_records.py`, so Pass 2 migrates its replay check onto `ScalarCapture` + `managym.replay.walk`.
+   - `tests/verify/test_learning_regression.py` was explicitly ignored in `manabot-integration.yml` (`experiment` group) because its 16 serial scalar games were slow; Pass 2 migrates `report_recipe` to vectorized Etude play and un-ignores `test_learning_regression.py` in `manabot-integration.yml`.
 
-## Sync onto main at `cd80069563`
+8. **Preserve `experiments/evaluation_statistics_cost.py` as an archival reference script (not imported by any test or workflow) while deleting `experiments/report_prototype/` and `scripts/verify-eval-performance-report{,.mjs}`.**
+   - `experiments/report_prototype/` is the sole consumer of `manabot/reports/{inference,evaluation}.py` and is explicitly called out for removal alongside those modules and the `Evaluation Perf report proof` CI step.
+   - `experiments/evaluation_statistics_cost.py` compares historical commits `de878234`/`5af8490a` and is not imported anywhere; leaving it out of CI avoids rewriting historical benchmark prose while keeping `experiments/` clean of broken active scripts. (If `test_module_hygiene.py` scans `experiments/`, it only collects edges from `experiments/` to `manabot/`, so archival scripts never cause false positives.)
 
-Keep the MTG-770 plan, decisions, review pages and tour at their shared scratch
-paths. The MTG-768 versions remain in the incoming parent. Keep main's
-Valakut implementation, fixtures and pinned receipts unchanged. A focused
-semantic trace will check whether the combined branch matches main's receipt.
+9. **Tag `manabot/managym/__init__.py` with `# compatibility: remove in 0.4.0 (manabot.managym engine alias)` and enforce deadline markers in `tests/infra/test_module_hygiene.py`.**
+   - Matches existing `0.4.0` markers verified by `tests/infra/test_release.py::test_compatibility_removal_deadlines`.
 
-## Academy Watch CI repair
+## Concept review (plan pass, 2026-12-05): choices a person may want to reverse
 
-Use the transport's enabled state as the board-ready signal after the counter
-changes. Growing Watch history changes the total before the new position loads,
-so the old test sometimes stepped past the searched choice. No production
-transport change or timeout adjustment is needed.
+These are written into stored data once games are played, so they are worth a look before Pass 1 lands. Each has a default the plan now follows.
 
-## Sync onto main at `4668922a96`
+10. **`LegContext` is the wire format of `record.context["evaluation"]` in new card-evidence blobs.** Default: keep today's key spellings, write only the keys a surviving reader reads (listed in `plan.md` under Concepts), and ignore extra keys on read so older blobs validate. New blobs stop carrying `registrations`, `worker_performance`, `integrity`, `cell_id` and `deal_block`. Nothing in the repository reads those from a blob; a consumer outside it would lose them.
+11. **Game ids and player seeds change for new games.** `match_id` / `card_plays.game` becomes `<arena>:<match key>:<deal>:<leg>` (was `<arena>:<cell id>:<deal>:<leg>`, where the cell id hashed both registrations). Seeds use a new derivation, `pairing-deal-role-v1`, that reads the arena, content suite, deal and role only. A tournament resumed across this change holds legs sampled under both derivations. Each is replay-verified and they pool as ordinary games, but re-running an old deal no longer reproduces its trajectory; the stored record does.
+12. **Fresh card tournaments start a new Etude environment.** Omitting `CardConditions.key` and the `registration` blob changes the environment and match keys, so the first card run after this Task plays every deal once more. Earlier tournaments stay readable and are not rewritten. This is the last such re-key: afterwards keys follow checkpoint bytes.
+13. **Pre-`GameRecord` Command traces lose their viewer-frame checks.** `replay_trace` still re-executes them and checks state digests at every step, actor and outcome, which is what Academy's arena import and `card_query.audit` need. It no longer recomputes viewer frames, offers or private-exposure counts (`sim/frames.py` goes). The smaller alternative, dropping Command-trace import and removing `verify_arena` from the `managym.bots` extension protocol, changes an engine-side interface and was not taken headless.
+14. **`PlayerRegistration` keeps three readers off the play path** (`sim/guidance.py`, `sim/players.py`, `scripts/release/smoke.py`). Retiring the model entirely means rewriting search-player construction and the release smoke check; left for a separate outcome unless Pass 2 finds those readers already dead.
 
-Keep the MTG-770 plan, decisions, review pages and tour at their active scratch
-paths. The MTG-296 versions remain in the incoming parent, and its targeting
-tests and docs carry through unchanged. This sync changes no receipt or catalog
-files.
+## Write-docs pass (2026-12-05): reversible CLI/doc assumptions
 
-## Decision-memory Integration repair
+15. **`manabot.eval.head_to_head` CLI uses repeatable `--candidate` and `--precision auto` by default** (alternatives: `--checkpoint`, `--precision float32`). `--candidate` fits code-vs-code and multi-candidate paired runs; `--precision auto` matches `eval_throughput.py` and keeps measured `bf16` wins on by default.
+16. **Flagged `<output_dir>/failures/*.jsonl` vs. `<output_dir>/games/*.jsonl` for `keep_game_logs=True`** in `plan.md`: writing the user docs showed that storing passing games under `failures/` reads awkwardly; left aligned with `plan.md` until Pass 1 settles it.
 
-Treat the numeric-binding failure as a test-fixture issue. Give the detail map
-a controlled ordinal-and-value readout so the summary assertion tests binding
-without depending on random initialization. Keep the existing tolerance and
-production policy unchanged.
+## Pass 1 (implement, 2026-12-05)
+
+17. **Kept game logs and failed legs share `<out>/arena/<match key>/failures/<deal>.<leg>.jsonl`** (resolves 16, matching `docs/evaluation.md`). One directory, one reader; a `games/` split stays a one-line change in `pairing.leg_directory`.
+18. **`play_pairings` falls back to `ETUDE_OUTPUT_DIR` for failure records when no `output_dir` is passed.** The deleted `admit_pairing` read the same variable (plus a `.runs/<arena>` fallback, now dropped), and `play_deals` passes none, so launched trials would otherwise lose failed records.
+19. **`eval_throughput` summaries drop `replay` and `background_replay_seconds`.** Replay now runs inside the per-deal settle on the replay pool and is not timed separately; games are counted from the emitted, replay-verified results. Retained reports under `experiments/reports/` keep their historical numbers.
+
+## Pass 2 (implement, 2026-12-05)
+
+20. **`head_to_head --precision` defaults to `float32`** (reverses 15's `auto`). `auto` needs each checkpoint's model config before Etude seats it; `recommended_eval_precision` can be wired in when a caller wants it. `--slots` and `--keep-game-logs` were dropped from the CLI: slots are a `play_deals` argument the Etude callback cannot receive, and kept logs are a `PairingSpec` flag that would change the match key.
+21. **`head_to_head` reads delivered deals from `statsdb` before evaluating and plays only the missing ones.** Etude's explicit-match `evaluating(resume=True)` names its run from the match list, so a call naming one more deal opened a new run and replayed every deal (seen in the first test run: 10 deliveries instead of 6).
+
+## Pass 2b (implement, 2026-12-05)
+
+22. **`CardEvaluationSpec.players` holds seat strings** (checkpoint path or `random`/`scripted_greedy`/`heuristic`, read by `head_to_head.seat`) instead of `PlayerRegistration`s plus a `checkpoints` map. The bounded `cards verify` schedule is now `scripted_greedy` vs `random`: two `Code("scripted_greedy")` entrants would be the same Etude player. `allow_deck_repetition` needs no seat config because `admit_pairing` already admits every checkpoint with it.
+23. **New card games are admitted without per-player ABI checks.** Play-time `admit_pairing` binds checkpoint ABIs and the environment binds engine/content identity; `admit_card_game` still checks registration ABIs for historical games. The schedule test dropped its `observation_abi_sha256` case. A checkpoint seat's trained mana settings are taken from the game's own setup when comparing it to the schedule.
+
+- Pass 2c: `tla_frontier` and `mana_taps` reports now score Etude's `plays` table (from `pairing_result`) instead of each callback's own `games` table. Results stored by earlier revisions keep `games`; their reports are read at the commit that wrote them (the freeze is the commit and run ID). `tla_frontier` no longer checks a checkpoint's observation against `OBSERVATION` before play; vector admission validates seats. Reversible by restoring the check in `pairing_spec` with a checkpoint read.
+
+## Pass 2d (implement, 2026-12-05)
+
+24. **Elemental scores a `games` table built from `plays` rows** (plus `unit`, `deal`) rather than switching its report to `plays`, so the report keeps reading retained Elemental tournaments. New rows drop `terminated`/`truncated`/`decisions`/`seconds`; the environment is unchanged, so a resumed tournament mixes old and new rows for different matches. Bumping the environment config would separate them at the cost of replaying every group.
+25. **Elemental retains records only under `ETUDE_OUTPUT_DIR`** (the `.runs/elemental` fallback is gone, like 18). A forward error now fails the group as `ForwardError` instead of producing invalid games.
+
+## Pass 2e (implement, 2026-12-05)
+
+26. **No `replay_trace`; Command traces keep `replay_games` with viewer-frame checks** (reverses 13). Academy's historical Command-envelope import (`table_bots.verify_arena`) and `card_query.replays` still call it, and `sim/frames.py` stays for `record_actions` and `test_text_observation`. Renaming to `replay_trace` and dropping frames is a later reduction once nothing writes Command traces (`scripts/release/academy_replay_smoke.py` still does, as the Academy import contract fixture). `docs/evaluation.md` now names `replay_games`.
+27. **The `manabot.sim.replay` CLI is gone; `python -m managym.replay` replays retained failure records** (it already handled `GameRecord` failure snapshots with the same bounds). `release.yml` checks `managym.replay --help`; `docs/training.md` and `docs/evaluation.md` point there. The settle_leg CLI test lives in `test_vector_eval::test_code_seat_opens_once_per_leg_with_role_seeds`, where a failure record already exists.
+28. **Academy opens an edited `GameRecord` as a diverged prefix rather than rejecting it.** That is `import_record`'s existing contract; the configured-launch test asserts `stop == "diverged"`. Command-envelope tampering keeps its rejection test in `test_watch`.
+29. **Live tests inside "What goes" files were kept, not deleted.** `test_etude_agents` (loader/device/precision), `test_arena_log_conformance` (Arena export), `test_mirror_admission` and `test_authored_matchup` (matchup admission), `test_evaluation_policy_inputs` (row sampling, packed transfer), `test_evaluation_models` (dPUCT registrations, frozen compute identity from `test_retained_compute`, runtime fingerprint reuse from `test_evaluation_match`). Only tests of deleted code went.
+30. **`experiments/evaluation_statistics_cost.py` deleted** (archival; imported deleted modules). Its report `.md` names the last commit with it (`ba4e4967ad`), as do `experiments/README.md` and `seat_comparison.py` for the two-deck benchmark.
+31. **`checkpoint_scenarios` deleted now (Pass 3 item)** because it needed `replay_environment`'s scenario branch, which the slim replay drops.
+32. **`manabot/semantic/decision_contract.py` kept.** It is live: `verify/decision_memory.py` (production) and `scripts/bench_observation_support.py` plus ~12 test files bind frames and apply revision-checked Commands through it (~40 call sites). Deleting it means either duplicating its revision check at each site or moving it onto `managym.decision`'s surface; neither belongs in a deletion pass. Revisit only if the module-hygiene gate flags it.
+33. **`BoundSemanticPack` kept as the catalog binding; only the pre-v11 projection went.** `policy.catalog` tables and `model.world.checkpoint_world` (`learning_schema_sha256`) need the manifest-validated catalog join. `world.py` still hashes `BoundSemanticPack.bind(manifest).schema.raw` so the manifest check stays; the digest is unchanged. `bind_policy_catalog` moved into `manabot.policy.catalog`.
+34. **Dropped coverage with the projection:** the viewer-projection determinization test (`test_actual_viewer_projection_hides_determinized_private_cards…`) and artifact-header round trip tested only the deleted projection. Sideboard-program and reference tests were rewritten against catalog arrays.
+
+35. Module hygiene allowlist (Pass 4). `sim.guidance` has no production caller after this Task; only PUCT/registered-game tests use it. Kept in `TEST_ONLY` rather than rewriting those tests here; a follow-up could fold it into `tests/fixtures/` or give it a caller. The `trigger-order-w17*.json` Academy fixtures' provenance `recipe` string now names `tests.fixtures.trigger_order.configure_root`; `WORLDS.md` keeps the historical module name.
+
+## Built concept review (2026-12-05)
+
+36. **Should Academy keep importing pre-`GameRecord` Command envelopes?** As built it does (26). The card-digest check in `replay_environment` means only same-revision traces replay, so the import is exercised by its own fixture writer. Dropping it removes `verify_arena` from the `managym.bots` extension protocol and about 450 lines; not taken headless because it is an engine-side interface and changes how historical Command-trace card blobs fail audit.
+37. **Review targets assume head-to-head deals may be re-keyed now.** Moving `head_to_head` to indexed `games=1` matches changes its match keys. Nothing retained uses the module yet (it is new in this Task; baseline evaluation directories are per run), so no stored deal is orphaned.
+
+37. Head-to-head invalid-deal replay relies on `evaluating(Environment, matches=...)` with no `run=` opening a fresh random run each call (Etude `declare`), so a stored-done key is played again and `matches.newest = 1` picks the later delivery. Under a launcher that sets `ETUDE_RUN`, the resumed run's done-set would skip it; head-to-head is local-only today, so no guard was added.
+
+## Sync onto main at cd80069563
+
+Keep the MTG-452 plan, decisions, tour, and review pages in the shared scratch
+slots. The incoming MTG-768 scratch artifacts describe a separate, shipped
+change and remain in the merge parent. Keep its rules fix and frozen receipts.
+
+## Academy UI repair for e06abb906e
+
+Keep the native passive-opponent game and the existing resume assertion. The
+first command update can acknowledge the human move before bot and automatic
+actions reach the next decision. Wait for an enabled offer or the game result
+before treating that update as a settled stop. No timeout change is needed.
+
+## Sync onto main at 4668922a96
+
+Keep the MTG-452 plan, decisions, tour, and review pages in the active scratch
+slots. MTG-296's separate review and decisions are available in the incoming
+merge parent. Keep its targeting tests and engine documentation as merged.
+
+## Sync onto main at fe7c4155ab
+
+Keep the MTG-452 plan, decisions, tour, and review pages in the active scratch
+slots. MTG-770's scratch versions remain in the merge parent. Keep its separate
+ability-sweep report, CI gates, and engine fixes as merged. No conformance
+receipts were regenerated by this sync.

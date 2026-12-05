@@ -64,7 +64,7 @@ jobs:
             tests/env/ tests/agent/ tests/model/ tests/llm/ tests/bench/ tests/config/ \
             --ignore=tests/model/test_world.py \
             tests/test_package_boundaries.py tests/test_public_api_contract.py \
-            tests/academy/test_trigger_order.py tests/academy/test_qwen_policy.py
+            tests/infra/test_module_hygiene.py tests/academy/test_trigger_order.py tests/academy/test_qwen_policy.py
 
       - name: Simulation, belief and semantic tests
         if: matrix.group == 'sim'
@@ -80,25 +80,21 @@ jobs:
           uv run pytest -n logical --durations=20 \
             tests/training/ tests/infra/test_external_consumer.py \
             --ignore=tests/training/test_torch_continuation.py \
-            --ignore=tests/training/test_monitor_evaluation.py \
             --ignore=tests/training/test_game_errors.py \
             --ignore=tests/training/test_training_game_journals.py \
             --ignore=tests/training/test_automatic_game_capture.py \
             --ignore=tests/training/test_two_seat_learning.py \
             --ignore=tests/training/test_adaptive_sampler.py \
             --ignore=tests/training/test_adaptive_two_seat.py \
-            --ignore=tests/training/test_etude_evaluation.py \
-            --ignore=tests/training/test_head_to_head.py \
             --ignore=tests/training/test_elemental_uniform.py
           uv run pytest -q tests/training/test_torch_continuation.py
 
-      - name: Experiment runner, monitoring and verification tests
+      - name: Experiment runner and verification tests
         if: matrix.group == 'experiment'
         run: |
           uv run pytest -n logical --durations=20 \
             tests/verify/ \
             --ignore=tests/verify/test_learning_regression.py \
-            tests/training/test_monitor_evaluation.py \
             tests/training/test_game_errors.py \
             tests/training/test_training_game_journals.py \
             tests/training/test_automatic_game_capture.py
@@ -109,24 +105,15 @@ jobs:
           uv run pytest -n logical --durations=20 \
             tests/training/test_two_seat_learning.py \
             tests/training/test_adaptive_sampler.py tests/training/test_adaptive_two_seat.py \
-            tests/training/test_etude_evaluation.py tests/training/test_head_to_head.py \
             tests/training/test_elemental_uniform.py \
             tests/eval/ -q \
-            --ignore=tests/eval/test_card_evaluation.py \
-            --ignore=tests/eval/test_authored_matchup.py
+            --ignore=tests/eval/test_card_evaluation.py
 
       - name: Long evaluation matches
         if: matrix.group == 'evaluation-long'
         run: |
           uv run pytest -n logical --durations=20 \
-            tests/eval/test_card_evaluation.py tests/eval/test_authored_matchup.py
-
-      - name: Evaluation Perf report proof
-        if: matrix.group == 'evaluation'
-        run: |
-          npm --prefix academy/ui ci --ignore-scripts
-          npm --prefix academy/ui exec -- playwright install --with-deps chromium
-          ./scripts/verify-eval-performance-report
+            tests/eval/test_card_evaluation.py
 
       - name: Enum smoke test
         if: matrix.group == 'evaluation'

@@ -3,7 +3,7 @@
 <head>
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
-<title>QA: ability coverage sweep, Krenko fix, CI canary</title>
+<title>MTG-452 QA: local head-to-head and card evaluation</title>
 <style>
 /* Default review page theme tokens (light and dark).
  * Override per repository in `.lf/theme.css` (CSS custom properties only). */
@@ -848,38 +848,146 @@ button.lf-btn-quiet[aria-pressed="true"] {
 </head>
 <body>
 <main class="lf-page">
-<h1>QA: ability coverage sweep, Krenko fix, CI canary</h1>
-<p>Drove the debug <code>semantic_conformance</code> binary as CI and a person running it locally would, from <code>.runs/qa/</code>. Everything held; two CLI rough edges fixed.</p>
+<h1>MTG-452 QA: local head-to-head and card evaluation</h1>
+<p>Ran the real CLIs with a checkpoint from the two-update local recipe (<code>etude train manabot/recipes/local.py</code>, isolated <code>ETUDE_HOME</code> under <code>.runs/qa452</code>, 11 s, 1.2 GB peak).</p>
 
-<h2>What works</h2>
-<table>
-<tr><th>Scenario</th><th>Command</th><th>Result</th></tr>
-<tr><td>PR canary (CI step)</td><td><code>coverage --cards m13.krenko_mob_boss,zen.felidar_sovereign,rix.fanatical_firebrand,vow.lantern_of_the_lost</code></td><td>exit 0, 4 cases / 466 commands, 1.0 s wall. Felidar's trigger <code>resolved</code>; Firebrand and Lantern each one <code>stacked_never_resolved</code> (known fizzles).</td></tr>
-<tr><td>PR smoke (CI step)</td><td><code>--sets jou</code> twice</td><td>exit 0; reports identical without <code>elapsed_ms</code>.</td></tr>
-<tr><td>Full catalog (nightly)</td><td><code>--sets all --case-timeout-ms 30000</code></td><td>exit 0, 1,843 cases / 213,057 commands, <b>0 failures</b>, 84.8 s, 55 MB peak RSS, <code>stopped_at</code> null, <code>not_run</code> empty. Resolved 1,568/2,330, the same as the Pass 3 record.</td></tr>
-<tr><td>Standard sweep</td><td><code>--sets vow,fra,hob,tla,fdn</code></td><td>1,524 cases, 0 failures, 1,330/1,986 resolved, 653 <code>never_reached</code>. Matches the report.</td></tr>
-<tr><td>Scope stability</td><td>canary rows vs <code>--sets all</code> rows</td><td>All four cards byte-identical.</td></tr>
-<tr><td>Forced failure, replay, resume</td><td><code>--sets jou --case-timeout-ms 1</code></td><td>exit 1, receipt plus partial report (<code>stopped_at: jou.banishing_light</code>, 4 <code>not_run</code>); <code>replay</code> prints <code>reproduced timeout at step 0</code>; resuming with <code>not_run</code> exits 0.</td></tr>
-<tr><td>Bad input</td><td><code>--sets zzz</code>, <code>--sets ""</code>, <code>--sets JOU</code>, <code>--cards m13.nope</code></td><td>exit 1 with <code>unknown set/card … (expected …)</code>; no report written.</td></tr>
-<tr><td>Duplicate sets</td><td><code>--sets jou,jou</code></td><td>Deduplicated: 5 definitions, as with <code>jou</code>.</td></tr>
-</table>
+<h2>Broken, now fixed</h2>
+<h3>1. Any trained checkpoint crashed on mirror legs</h3>
+<p><code>head_to_head --include-mirrors</code> and every <code>cards evaluate</code> spec naming a checkpoint failed before a game finished:</p>
+<pre>etude.errors.EtudeError: match_failed: ValueError: checkpoint setup differs from the execution match</pre>
+<p>Cause: <code>admit_pairing</code> admits with <code>allow_deck_repetition=True</code>, but per-leg execution read a <code>Player.config</code> flag that defaults to false. On main, the registration blob always carried <code>allow_deck_repetition: true</code>; removing registrations dropped it. The existing mirror test used only code players, which skip the check. The spec now decides when mirror legs repeat a deck.</p>
+<pre>diff --git a/manabot/eval/vector.py b/manabot/eval/vector.py
+index 038b5b34c1..97b25c9e9f 100644
+--- a/manabot/eval/vector.py
++++ b/manabot/eval/vector.py
+@@ -53,5 +53,4 @@ from manabot.eval.agents import (
+     checkpoint_sampler,
+     code_seat,
+-    seat_flag,
+ )
+ from manabot.eval.pairing import (
+@@ -229,8 +228,4 @@ def admit_active_match[M: Match](
+         for name, seat in code_seats.items()
+     }
+-    allow_repeated = {
+-        name: seat_flag(player, &quot;allow_deck_repetition&quot;)
+-        for name, player in checkpoints.items()
+-    }
+     schedule = pairing_legs(
+         match,
+@@ -243,7 +238,6 @@ def admit_active_match[M: Match](
+         for name in leg.seat_players:
+             if name in inputs:
+-                inputs[name].admit(
+-                    leg.setup, allow_deck_repetition=allow_repeated[name]
+-                )
++                # The spec, not the seat, decides whether mirror legs repeat a deck.
++                inputs[name].admit(leg.setup, allow_deck_repetition=True)
+             elif isinstance(seat := code_seats[name], CodeSeat):
+                 choosers[name] = seat.open_game(leg.player_seeds[name])
+diff --git a/tests/eval/test_head_to_head.py b/tests/eval/test_head_to_head.py
+index 111952b6c6..fd900f4f2c 100644
+--- a/tests/eval/test_head_to_head.py
++++ b/tests/eval/test_head_to_head.py
+@@ -10,4 +10,5 @@ from etude.eval.tournament import evaluating
+ import pytest
+ 
++from manabot.env.match import Match as EnvMatch
+ from manabot.env.observation import ObservationSpace
+ from manabot.eval import head_to_head as h2h
+@@ -87,4 +88,18 @@ def test_code_players_play_mirrors_from_the_cli(
+ 
+ 
++def test_a_checkpoint_bound_to_its_decks_plays_mirrors(
++    tmp_path: Path, monkeypatch: pytest.MonkeyPatch, cpu_threads: None
++) -&gt; None:
++    # A trained checkpoint records its exact two decks; mirror legs repeat one.
++    monkeypatch.setenv(&quot;MANABOT_EVAL_DEVICE&quot;, &quot;cpu&quot;)
++    setup = EnvMatch(h2h.DEFAULT_MATCHUP.match()).to_rust()
++    fixture_checkpoint(tmp_path, 6, ObservationSpace(ObservationConfig()), setup=setup)
++    candidate = h2h.local_player(tmp_path / &quot;6.safetensors&quot;)
++    [score] = h2h.head_to_head(
++        tmp_path / &quot;h2h&quot;, [candidate], Code(name=&quot;random&quot;), (7,), mirrors=True
++    )
++    assert len(score.legs) == 8
++
++
+ def test_a_deal_with_an_invalid_leg_is_played_again(tmp_path: Path) -&gt; None:
+     out = tmp_path / &quot;retry&quot;
+</pre>
+<p>After the fix: two candidates × two deals × eight legs against random played 4/4 matches; the card evaluation with the checkpoint against the heuristic played and resumed with nothing replayed.</p>
 
-<h2>Fixed</h2>
+<h3>2. Typos in seat names printed tracebacks</h3>
+<p><code>--candidate heuristc</code> ended in <code>FileNotFoundError: …/heuristc</code>. Seat names and duplicate deals are now usage errors:</p>
+<pre>head_to_head.py: error: 'heuristc' is neither a checkpoint file nor a code player (heuristic, random, scripted_greedy)
+head_to_head.py: error: --deal-seed values must be unique</pre>
+<pre>diff --git a/manabot/eval/head_to_head.py b/manabot/eval/head_to_head.py
+index 5f14f6670d..a7235c33a2 100644
+--- a/manabot/eval/head_to_head.py
++++ b/manabot/eval/head_to_head.py
+@@ -266,5 +266,11 @@ def seat(value: str) -&gt; Player:
+     if value in (&quot;random&quot;, &quot;scripted_greedy&quot;):
+         return Code(name=value)
+-    return local_player(Path(value).expanduser())
++    path = Path(value).expanduser()
++    if not path.is_file():
++        raise ValueError(
++            f&quot;{value!r} is neither a checkpoint file nor a code player &quot;
++            &quot;(heuristic, random, scripted_greedy)&quot;
++        )
++    return local_player(path)
+ 
+ 
+@@ -294,9 +300,15 @@ def main(argv: Sequence[str] | None = None) -&gt; int:
+         # Read by `select_device` in this process and Etude&#x27;s worker children.
+         os.environ[&quot;MANABOT_EVAL_DEVICE&quot;] = args.device
+-    candidates = [seat(value) for value in args.candidate]
++    if len(set(args.deals)) != len(args.deals):
++        parser.error(&quot;--deal-seed values must be unique&quot;)
++    try:
++        candidates = [seat(value) for value in args.candidate]
++        opponent = seat(args.opponent)
++    except ValueError as error:
++        parser.error(str(error))
+     scores = head_to_head(
+         args.out,
+         candidates,
+-        seat(args.opponent),
++        opponent,
+         tuple(args.deals),
+         args.matchup,
+</pre>
+
+<h2>Walked and working</h2>
 <ul>
-<li><b>Passing both <code>--sets</code> and <code>--cards</code></b> printed "coverage requires either --sets or --cards", which reads as if neither had been given. It now prints "coverage takes exactly one of --sets or --cards".</li>
-<li><b><code>--sets "jou, m13"</code></b> failed with <code>unknown set " m13"</code>. The list entries are now trimmed (sets and cards). Pinned in <code>a_set_selects_its_reprints</code>.</li>
-<li>The QA guide <code>.lf/qa/semantic-conformance.md</code> said the replay prints "at setup". It now quotes the current output and lists the canary and full-sweep timings.</li>
+<li>Documented quickstart <code>head_to_head --candidate &lt;ema&gt; --opponent heuristic --deal-seed 101</code>: 1/1 deals, exit 0, about 4 s. Same command again plays nothing; adding a deal plays only that deal.</li>
+<li>Opponents <code>random</code>, <code>scripted_greedy</code>, <code>heuristic</code>; two candidates on shared deals.</li>
+<li>Ctrl-C (real SIGINT) at 11/40 deals exits 130 and leaves no processes behind. The rerun played exactly the 29 missing deals and reported the same score (0.016) as an uninterrupted run.</li>
+<li>Two concurrent runs on one <code>--out</code>: both played every deal (duplicate work), with consistent scores and no corruption.</li>
+<li><code>cards verify --games 8</code>: 8/8 audited in 15 s. <code>data --seat play</code>, <code>--seat draw --json</code>, <code>--html</code> and <code>audit --replay</code> (8/8 replayed, no problems) all work.</li>
+<li>Bad inputs (missing file, negative seed, bad matchup JSON, <code>--seat middle</code>, unknown experiment, <code>--games 5</code>) all refuse before any game plays.</li>
+<li><code>python -m managym.replay</code> replays a kept <code>failures/&lt;deal&gt;.&lt;leg&gt;.jsonl</code> record.</li>
+</ul>
+<p>Card page opened at <code>#seat=draw</code>:</p>
+<img src="qa-card-page.png" alt="Card data page with the Seat filter on 'On the draw'" style="max-width:100%">
+
+<h2>Rough edges left as they are</h2>
+<ul>
+<li>A resumed <code>cards evaluate</code> prints <code>"played": 0, "skipped": 0</code>. Etude counts skips only against its own run's match list, so the counter belongs to Etude.</li>
+<li><code>cards data --json</code> still names the seat filter <code>selection.on_play</code>, while the flag and page say <code>seat</code>.</li>
+<li><code>cards verify --games 5</code> and other spec errors print a traceback ending in a clear <code>ValueError</code>.</li>
 </ul>
 
 <h2>Not reached</h2>
 <ul>
-<li><b>Hosted CI.</b> No PR or pushed branch exists yet, so the new <code>ci.yml</code> canary step and <code>ability-coverage-nightly.yml</code> have not run on <code>ubuntu-latest</code>. The nightly's <code>workflow_dispatch</code> becomes available only after it merges to <code>main</code>. Check the first PR run's <code>Semantic Kernel Conformance</code> step time (&lt;15 s budget) and the first nightly run.</li>
+<li>Baseline recipe (<code>manabot.recipes.baseline</code>) end to end: it is CI-sized. <code>tests/verify/test_learning_regression.py</code> passed, and that test covers its <code>head_to_head</code> path.</li>
+<li>Launched Etude trials on rented hardware, and Academy Playwright <code>unified-replay.spec.ts</code> (left to CI).</li>
 </ul>
 
-<h2>Still open (from review, not regressions)</h2>
-<p>The canary comment in <code>ci.yml</code> overstates what it catches (deferred finding 1, fixed at ship-review). Nobody is named to read a failed nightly run.</p>
+<h2>Guides</h2>
+<p><code>.lf/qa/evaluation.md</code> and <code>.lf/qa/academy.md</code> no longer drive deleted code (<code>play_pairing</code>, <code>play_cell</code>, <code>capture_verified_game</code>, per-deal <code>games/deals/*.jsonl</code>). The evaluation guide now carries the local head-to-head, mirror, Ctrl-C and card-page recipe used here.</p>
 </main>
-<script type="application/json" id="lf-page">{"work":{"kind":"task","issue":"MTG-770"},"directory":"/Users/jack/src/manabot.28153b-run-the-ability","base":"6819b1f63e276aabde23dd344063ed66fa6ecc45","head":"01e2f0caec","path":".lf/scratch/qa.html","build_id":"89c20826dca5a780","protocol":{"revision":15,"min_revision":10}}</script>
+<script type="application/json" id="lf-page">{"work":{"kind":"task","issue":"MTG-452"},"directory":"/Users/jack/src/manabot.mtg-452-collapse-evaluation-simulation","base":"24015d7cc967b1fe5d25d52d46b671a59e805af7","head":"765b13b79a","path":".lf/scratch/qa.html","build_id":"46e113fb9ff88b19","protocol":{"revision":15,"min_revision":10}}</script>
 <script>
 (function () {
   "use strict";

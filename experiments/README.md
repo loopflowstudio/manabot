@@ -130,8 +130,8 @@ uv run python -m experiments.hand_belief demo --seed 7
 
 Perf and ML details draw self-play's own keys ([`manabot.training.panels`](../manabot/training/panels.py)),
 including a flame graph of each update's `time/` seconds. The two-deck
-benchmark (`manabot.eval.benchmark`) is still bound to the retired executor's
-training record, so `seat_comparison` has no `eval_jobs(state)` yet.
+benchmark that scored it was removed with the scalar arena (last commit
+`ba4e4967ad`), so `seat_comparison` has no `eval_jobs(state)` yet.
 
 The MTG-183 follower and its report, the MTG-186 pairings and card tables, the
 curriculum grid readers, the inference baselines and the LLM campaign drivers

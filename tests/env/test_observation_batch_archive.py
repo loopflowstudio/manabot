@@ -9,8 +9,8 @@ import numpy as np
 import pytest
 
 from manabot.env.match import Match
-from manabot.verify.representation import shared_effect_root
 import managym
+from tests.fixtures.representation import shared_effect_root
 
 
 @pytest.fixture(scope="module")
@@ -102,7 +102,10 @@ def test_format_one_archive_without_new_limits() -> None:
 # wire order so the fixture also detects a reordered or renamed column.
 TURN_BEFORE_EQUIP = ("equip_abilities_activated", "max_attack_batch_power")
 TURN_BEFORE_COMBAT_DAMAGE = ("combat_damage_taken", *TURN_BEFORE_EQUIP)
-TURN_BEFORE_COUNTERS = ("plus_one_counters_put_on_creatures", *TURN_BEFORE_COMBAT_DAMAGE)
+TURN_BEFORE_COUNTERS = (
+    "plus_one_counters_put_on_creatures",
+    *TURN_BEFORE_COMBAT_DAMAGE,
+)
 TURN_BEFORE_PROLIFERATE = ("proliferated", *TURN_BEFORE_COUNTERS)
 TURN_BEFORE_LAST_TURN_FIELDS = (
     "spells_cast_last_turn",
@@ -179,7 +182,11 @@ FRA_TABLE_SUFFIXES = {
         ),
         pytest.param(
             "df9ded6e1356188c0b90f4cbde667b44f9cb1854accdccc5664796f5668364df",
-            {**STORY, **PERMANENT_SUFFIXES, "player_turn_state": TURN_BEFORE_PROLIFERATE},
+            {
+                **STORY,
+                **PERMANENT_SUFFIXES,
+                "player_turn_state": TURN_BEFORE_PROLIFERATE,
+            },
             id="pre-proliferate",
         ),
         pytest.param(
