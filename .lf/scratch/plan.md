@@ -86,12 +86,23 @@ PR canary step (Krenko, Felidar Sovereign, Firebrand, Lantern; 4 cases, ~0.5 s d
 
 ## Review targets
 
-Plan review at `b55178c227` (`.lf/scratch/concept-review.page.html`). The first built review checks:
+None open. Built review at `8c556a13ea` (`.lf/scratch/concept-review.page.html`) found all four plan-review targets met:
 
-1. `coverage --sets fdn` plays `m13.krenko_mob_boss`; an unknown set code still fails before any game; a card's row is identical under `--sets all`, its set and `--cards`.
-2. No cache of the trigger index exists outside `derived`; `trigger_index()` validation follows `BoardScan`.
-3. `ReferenceCensus` has one lookup path; a directed debug test declines a board of several hundred identical tokens inside the CPU budget; frozen traces and `bench_steps` digests are unchanged.
-4. Every fixture added to `start_for` cites a measured cluster.
+1. Met. Ran `--sets fdn` (517 cases, 371/551, 0 failures, Krenko present); `--sets zzz` exits 1 before any game; Krenko and all five `jou` rows are equal across `--sets fdn`, `--sets jou` and `--cards`.
+2. Met. The trigger index is stored only in `DerivedCache`; board and index share `validate_derived` (one check per counted write). `BoardScan` is gone.
+3. Met. `ReferenceCensus::mark_object` is the one lookup; `m13::krenko_doubles_a_wide_goblin_board_within_the_case_budget`; frozen traces and bench digests as recorded in Pass 4 (not rerun in review).
+4. Met. Hill Giant, Waterbending Scroll and Honor of the Pure each cite a cluster in `.lf/scratch/ability-sweep-report.md`; the second-spell fixture was measured and dropped.
+
+## Deferred findings
+
+For `ship-review`. None blocks the outcome.
+
+1. **Fix at ship-review (comment and one docs sentence).** The PR canary's comment in `.github/workflows/ci.yml` says all four cards had "timeouts or attribution errors". `coverage` fails only on execution failures and step timeouts, so the step can fail on Krenko alone: a Felidar attribution regression would pass it (the unit test `a_game_ending_instruction_counts_as_a_resolution` pins that), and Firebrand and Lantern were correct fizzles. Reword the comment and the "deterministic regression canary" sentence in `docs/development.md` to say what the gate catches. Do not add a row-status assertion to the CLI.
+2. **Note.** `TrackedState::note_write()` is called by hand in 49 places. Checked: only `next_declarer`, `decline_declarer` and private `permanent_untracked` lack it. A missed call delays the stale-cache assertion to the next counted write; it does not hide it. A single private gate over `self.state` would be about 60 mechanical lines in a file other Tasks edit; take it only if a miss ever costs a debugging session.
+3. **Separate outcome, small.** Nobody is named to read a failed `ability-coverage-nightly.yml` run, and it is the first run that plays most new cards. Same gap as `macos-nightly.yml` and `baseline.yml`; fix for all three.
+4. **Note.** `run_payment_frame` tells the coverage sink a frame resolved whenever its loop exits on game over, including a frame entered after the game ended. No such caller was found (not proven absent); diagnostic counter only.
+5. **Note.** Simultaneous untap exemptions (CR 502.3) have no directed test because no catalog card makes one permanent's exemption depend on another's tapped state. Add the test with the first such card.
+6. **Separate outcome (coverage Wave, about an afternoon to measure).** 653 Standard `never_reached` rows rest on "a behavior test names the card". More seeds per card, or a policy that prefers the card under test, would turn rows into evidence without hand triage.
 
 ## Docs
 
