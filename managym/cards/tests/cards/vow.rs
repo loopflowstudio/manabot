@@ -571,7 +571,11 @@ fn kessig_wolfrider_exiles_three_graveyard_cards_for_a_wolf() {
         object,
         Ability::Triggered {
             intervening_if: None,
-            condition: TriggerCondition::CardsLeaveYourGraveyard,
+            condition: TriggerCondition::LeavesGraveyard {
+                whose: Actor::You,
+                predicate: CardPredicate::default(),
+                per: managym::state::ability::Per::Batch,
+            },
             effects: vec![Effect::gain_life(1)],
         },
     );
@@ -7711,6 +7715,41 @@ fn a_free_cast_is_never_cleaved() {
     assert_eq!(cast_profiles(&mut s, idea), [SpellProfile::Front]);
 }
 
+#[test]
+fn cleave_is_available_with_normal_cost_and_exile_on_departure() {
+    use managym::{
+        flow::cast_permission::PlayGrant,
+        state::permission::{LeaveStack, PlayDuration, PlayTerms},
+    };
+
+    let mut s = five_color_setup(&["Inspired Idea", "Iroh, Grand Lotus"]);
+    s.force_permanent_on_battlefield(0, "Iroh, Grand Lotus");
+    let idea = plant_in_graveyard(&mut s, 0, "Inspired Idea");
+    s.set_player_mana_pool(0, "4UU");
+    assert_eq!(cast_profiles(&mut s, idea), [SpellProfile::Front]);
+
+    s.game_mut().state.cast_permissions.grant(PlayGrant::new(
+        idea,
+        PlayerId(0),
+        PlayDuration::ThisTurn,
+        PlayTerms {
+            leave_stack: LeaveStack::Exile,
+            ..PlayTerms::default()
+        },
+    ));
+    assert_eq!(
+        cast_profiles(&mut s, idea),
+        [
+            SpellProfile::Front,
+            SpellProfile::Front,
+            SpellProfile::Cleaved
+        ],
+    );
+    play::cast_profile(&mut s, idea, SpellProfile::Cleaved);
+    resolve_top_and_settle(&mut s);
+    assert_eq!(zone_of(&s, idea), Some(ZoneType::Exile));
+}
+
 /// Hullbreaker Horror's first mode returns only a spell you don't control.
 #[test]
 fn hullbreaker_horror_returns_only_a_spell_you_dont_control() {
@@ -7968,7 +8007,7 @@ fn cemetery_prowler_reduces_once_per_shared_card_type() {
 #[test]
 fn cemetery_illuminator_casts_once_each_turn_from_the_top() {
     let mut s = five_color_setup(&["Cemetery Illuminator", "Lightning Bolt", "Gray Ogre"]);
-    plant_in_graveyard(&mut s, 1, "Lightning Bolt");
+    let exiled = plant_in_graveyard(&mut s, 1, "Lightning Bolt");
     play::enter_and_settle(&mut s, "Cemetery Illuminator");
     let top = pin_top(&mut s, &["Gray Ogre"]);
     s.set_player_mana_pool(0, "2RR");
@@ -7978,6 +8017,15 @@ fn cemetery_illuminator_casts_once_each_turn_from_the_top() {
     );
     let top = pin_top(&mut s, &["Lightning Bolt", "Lightning Bolt"]);
     assert!(castable(&mut s, top[0]));
+
+    let mut unlinked = s.clone();
+    let returned = move_card(&mut unlinked, exiled, ZoneType::Graveyard);
+    move_card(&mut unlinked, returned, ZoneType::Exile);
+    assert!(
+        !castable(&mut unlinked, top[0]),
+        "the new exile object has no link"
+    );
+
     play::cast_card(&mut s, top[0]);
     target_opponent(&mut s);
     settle(&mut s);
@@ -9124,6 +9172,33 @@ fn demonic_bargain_and_wandering_mind_dig_their_libraries() {
     settle(&mut s);
     assert_eq!(zone_of(&s, top[2]), Some(ZoneType::Hand));
     assert_eq!(zone_of(&s, top[0]), Some(ZoneType::Library));
+}
+
+#[test]
+fn vizier_and_cemetery_illuminator_keep_separate_unlimited_and_once_per_turn_offers() {
+    let mut s = five_color_setup(&[
+        "Cemetery Illuminator",
+        "Vizier of the Menagerie",
+        "Gray Ogre",
+        "Bear Cub",
+    ]);
+    plant_in_graveyard(&mut s, 1, "Gray Ogre");
+    play::enter_and_settle(&mut s, "Cemetery Illuminator");
+    s.force_permanent_on_battlefield(0, "Vizier of the Menagerie");
+    let top = pin_top(&mut s, &["Bear Cub"])[0];
+    s.game_mut().scenario_refresh_priority().unwrap();
+    let observation = managym::agent::observation::Observation::for_player(s.game(), PlayerId(0));
+    let codes: Vec<_> = s
+        .action_space()
+        .actions
+        .iter()
+        .zip(&observation.action_space.actions)
+        .filter_map(|(action, offer)| {
+            matches!(action, Action::CastSpell {object, ..} if *object == top)
+                .then_some(offer.play_route)
+        })
+        .collect();
+    assert_eq!(codes, [Some(3), Some(11)]);
 }
 
 /// Boarded Window shrinks only creatures attacking its controller: a

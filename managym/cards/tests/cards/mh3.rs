@@ -18,7 +18,7 @@ use managym::{
     },
     flow::turn::StepKind,
     state::{
-        effect::{EffectDuration, Modification},
+        effect::{EffectDuration, MaxHandSize, Modification},
         game_object::{ObjectId, PlayerId, Target},
         stack_object::StackObject,
         zone::ZoneType,
@@ -89,9 +89,11 @@ fn necrodominance_sets_maximum_hand_size_five_in_timestamp_order() {
     assert_eq!(later_memory.game().maximum_hand_size(PlayerId(0)), None);
 
     for (change, later_maximum) in [
-        (Modification::ModifyMaxHandSize(-3), Some(2)),
-        (Modification::NoMaximumHandSize, None),
+        (MaxHandSize::Adjust(-3), Some(2)),
+        (MaxHandSize::Unlimited, None),
+        (MaxHandSize::Set(8), Some(8)),
     ] {
+        let change = Modification::MaxHandSize(change);
         let mut earlier = five_color_setup(&["Necrodominance"]);
         player_effect(&mut earlier, 0, change.clone(), EffectDuration::Indefinite);
         earlier.force_permanent_on_battlefield(0, "Necrodominance");

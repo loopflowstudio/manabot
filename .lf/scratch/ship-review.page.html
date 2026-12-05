@@ -1,106 +1,238 @@
-<h1>MTG-741 ship review: Index Reality Fracture (FRA) Play Boosters for <code>Limited.of_boosters</code></h1>
+<h1>MTG-706 ship review: HOB 2 — 41 Hobbit cards, amass, draw replacements, and scoped results</h1>
 
-<p><strong>Headless review note.</strong> No one was available at <code>ship-review</code>, so this page is the post-hoc record and the branch is advancing to delivery as built (PR #758). Every promised behavior in the plan holds, concept review's user-guide wording finding was fixed in <code>7c4360e32e</code>, and QA found no broken paths. The one deferred design finding—removing <code>LimitedSheet.indexed_in_boosters</code>—is already tracked by unstarted Task <strong>MTG-729</strong> in the <code>coverage</code> wave, so no duplicate Task was filed. Questions 1–2 below remain yours to confirm or reverse.</p>
+<p><strong>Headless review note.</strong> No one was available at <code>ship-review</code>, so this page is the
+post-hoc record and the branch (<a href="https://github.com/loopflowstudio/manabot/pull/757">PR #757</a>) is
+advancing to delivery as built. Every promised mechanism and all 41 HOB cards are in place, concept review passed
+after Pass 7's three fixes, the draw-path rebuild regression was isolated and fixed before publication, and the
+missing Academy duration label for <em>Old Fat Spider Can't See Me</em> was fixed in <code>4ef4045e33</code>. One
+untracked follow-up Task was filed locally in the <code>engine</code> wave (<code>733c11</code>, pending Linear
+sync via <code>lf task sync 733c11</code>) to retire the older spell-only division vocabulary. Questions 1–3 below
+remain yours to confirm or reverse.</p>
 
 <h2>1. What was built</h2>
 
-<p><code>managym.format.Limited.of_boosters(["fra"])</code> now loads the 295-card Reality Fracture Play Booster Limited pool (285 main-set FRA cards including the five basic lands, plus 10 FRA Play Booster Special Guests) instead of raising <code>ValueError: no booster index for "fra"</code>. Anyone training or evaluating on Reality Fracture draft/sealed pools no longer assembles a 295-card list by hand, and future runs of the printing refresher preserve all 295 FRA memberships automatically:</p>
+<p>This branch adds 41 cards from <em>The Hobbit</em> (HOB) and 6 tokens (<code>token.goblin_army</code>,
+<code>token.axe</code>, <code>token.bird_soldier_4_4_w_flying</code>, <code>token.dwarf_2_2_r</code>,
+<code>token.dragon_6_6_r_flying</code>, <code>token.stone_boulder</code>), bringing HOB from 67 to 108 admitted
+identities (102 verified) in <code>scripts/cards/coverage.py</code>. Twenty-two cards compose directly from
+existing rules types (including <code>recruit()</code> as a shared catalog helper in
+<code>managym/cards/src/hob.rs</code>); nineteen cards sit on seven shared engine mechanisms (<code>M1</code>–<code>M7</code>):</p>
 
 <ul>
-  <li><strong>Play Booster Limited format in Python:</strong> <code>Limited.of_boosters(["fra"])</code> admits all 285 main-set FRA cards and all 10 FRA Special Guests (SPG CN 159–168, released <code>2026-10-02</code>) and rejects non-FRA cards. <code>Constructed.of_sets(["fra"])</code> continues to admit only the 285 main-set cards without guests. Existing indexed pools (<code>vow</code> 272, <code>tla</code> 347, <code>fdn</code> 286) and unindexed errors (<code>spg</code>, <code>sos</code>, <code>hob</code>, <code>msh</code>, <code>tmt</code>, <code>trk</code>) are unchanged.</li>
-  <li><strong>Generator-backed durability:</strong> Adding <code>WHOLE_SET_BOOSTERS = {"fra"}</code> and flipping the <code>fra</code>/<code>spg</code> row in <code>scripts/cards/limited_sheets.py</code> drives both <code>scripts/cards/refresh_printings.py</code> (generating <code>managym/cards/src/boosters.tsv</code>) and <code>scripts/cards/coverage.py</code> (generating <code>.lf/wave/coverage/targets/fra-boosters.tsv</code>), so future Scryfall refreshes will not wipe FRA memberships.</li>
-  <li><strong>Coverage audit closes FRA Limited:</strong> <code>scripts/cards/coverage.py report --set fra</code> now reports <code>fra-boosters</code> (280/280 indexed) and <code>fra-spg</code> (10/10 indexed) with zero <code>missing_booster_index</code> problems, bringing full-catalog audit problems down from 119 to 109.</li>
-  <li><strong>Engine performance impact (<code>managym/</code>):</strong> Zero Rust engine runtime, rules, observation, or allocation code changed under <code>managym/</code>. The only non-doc/non-test file under <code>managym/</code> is <code>managym/cards/src/boosters.tsv</code> (+295 <code>fra</code> tags), embedded via <code>include_str!("boosters.tsv")</code> inside a lazy <code>OnceLock</code> read exclusively by <code>cards_in_booster()</code> at format-construction time—never during game stepping, search, or observation encoding. Card definitions, <code>CardDefId</code>s, digests, catalog tokens, and <code>tests/public_api.json</code> are byte-for-byte unchanged, so zero hot-path, allocation, or digest impact on <code>Engine Budget</code> is expected. The CI <code>Engine Budget</code> job on PR #758 was still building its reference benchmarks at review time and is deferred to delivery/land.</li>
+  <li><strong>Resumable draw replacements (<code>M1</code>):</strong> Every card draw—including turn-based draws—now
+  resolves as a one-card <code>ProposedEvent::Draw</code> through the shared replacement pipeline
+  (CR 121.2 / 614.5 / 616.1). Players now get a real ordering choice between <em>Bard, King of Dale</em> and
+  <em>Eruth, Tormented Prophet</em>, nested draws inherit applied replacements so two Bards draw 4 without looping,
+  and parent frames count all draws made through replacements.</li>
+  <li><strong>Amass [subtype] N &amp; <code>ObjectSelector::Amassed</code> (<code>M2</code>):</strong> One
+  resumable <code>Effect::Amass</code> creates a 0/0 Army token if you control none, offers an ordinary
+  <code>ChooseObject</code> when multiple Armies exist (e.g. under Bard's token doubling or Changelings; skipped
+  trivially with one Army), places counters through <code>EventBatch</code>, adds the subtype in Layer 4, and binds
+  <code>EffectFrame.amassed</code> so follow-up effects (<em>Goblin Plate Mail</em>, <em>Bolg of the North</em>)
+  and the policy's effect-execution view name the chosen Army.</li>
+  <li><strong>Replacement-triggered reflexive abilities (<code>M3</code>):</strong>
+  <code>ReplacementEffect::ExileIfWouldDie</code> accepts a <code>then</code> clause queued through
+  <code>enqueue_inline_trigger</code> only when that replacement actually puts the dying creature in exile
+  (CR 603.12, <em>Head of the Hunt</em>).</li>
+  <li><strong>Source-bound damage prevention (<code>M4</code>):</strong>
+  <code>EffectDuration::WhileSourceOnBattlefield</code> (persisting across control changes until the source leaves
+  play, CR 611.2b) paired with <code>Modification::PreventDamageDealtBy</code>, raised in the damage-replacement
+  pipeline so ability loss cannot strip it and "damage can't be prevented" still overrides it
+  (<em>Old Fat Spider Can't See Me</em>). Rendered in both Academy board badges/inspect and LLM text observations.</li>
+  <li><strong>Unified attachment &amp; <code>equipped</code> predicate (<code>M5</code>):</strong>
+  <code>Effect::AttachSourceTo</code> is unified into <code>Effect::Attach { attachment, what }</code> (defaulting
+  <code>attachment</code> to <code>This</code>), and <code>CardPredicate.equipped</code> checks whether a permanent
+  has a non-phased-out Equipment attached (<em>Dáin Ironfoot</em>, <em>Dwarven Shortsword</em>).</li>
+  <li><strong>Delayed-trigger count capture, <code>SourceOwner</code>, and triggered target division
+  (<code>M6</code>):</strong> <code>CreateDelayedTrigger</code> snapshots an <code>x</code> value at creation
+  (<em>The Eagles Are Coming!</em>), <code>PlayerSelector::SourceOwner</code> resolves the owner even after zone
+  exit (<em>Gandalf, Wandering Wizard</em>), and triggered abilities share <code>DivisionParent::Trigger</code> and
+  <code>effective_clause_max</code> to divide damage across targets on the stack (<em>Gandalf, Spark Starter</em>).</li>
+  <li><strong>Unified graveyard-departure trigger (<code>M7</code>):</strong>
+  <code>TriggerCondition::CardsLeaveYourGraveyard</code> is replaced by
+  <code>TriggerCondition::LeavesGraveyard { whose, predicate, per }</code>, covering both per-card
+  (<em>Along the Crooked Way</em>) and per-batch (<em>Fang, Fearless l'Cie</em>) departures.</li>
 </ul>
 
-<p><strong>How to try it:</strong> <code>uv run python -c 'import managym; fmt = managym.format.Limited.of_boosters(["fra"]); print(int(fmt.cards.sum()), fmt.issues({"Ajani Resolute": 1, "Necrodominance": 1, "Swamp": 38}))'</code></p>
+<p><strong>How to try it:</strong> <code>cargo test -p managym-cards --test hob</code></p>
 
-<p>Real QA output against the rebuilt extension (<code>.lf/scratch/qa.html</code>), including all 5,731 FRA 17Lands Premier Draft trophy pools (0.48 s) and a live <code>managym.Env</code> game:</p>
+<p>Real coverage output on this branch (<code>uv run --no-sync python scripts/cards/coverage.py report --set hob</code>):</p>
 
-<pre>build s 0.006
-legal 295 unlimited 295
-Ajani Resolute True
-Necrodominance True
-Splinter Twin True
-Mind Twist True
-Plains True
-non-fra Force of Negation ['format_card']
-pools 5731 bad 0 s 0.48
-corpus names 295 missing from fmt [] extra in fmt []
-over pool [('pool_count', 'Arni, Humble Scribe')]
-['spg'] ValueError no booster index for "spg". Use Limited(cards) with a card list
-['sos'] ValueError no booster index for "sos". Use Limited(cards) with a card list
-vow 272 | tla 347 | fdn 286 | fra+fdn 576
-game steps 145 done True</pre>
-
-<p>Real <code>uv run python scripts/cards/coverage.py report --set fra</code> output (with <code>--bulk</code>):</p>
-
-<pre>## fra — Reality Fracture
+<pre>## hob — The Hobbit
 
 | Scope | List | Total | New | Reprinted | Admitted | Indexed | Verified | Missing |
 |---|---|---|---|---|---|---|---|---|
-| Standard | fra | 280 | 268 | 12 | 280 | 280 | 274 | 0 |
-| Limited (main) | fra-boosters | 280 | 268 | 12 | 280 | 280 | 274 | 0 |
-| Limited (Special Guests) | fra-spg | 10 | 0 | 10 | 10 | 10 | 10 | 0 |</pre>
+| Standard | hob | 188 | requires --bulk | requires --bulk | 108 | 108 | 102 | 80 |
+| Limited (main) | hob | 188 (booster_flags_unpopulated) | — | — | 108 | — | 102 | 80 |</pre>
+
+<h3>Engine performance and Engine Budget</h3>
+
+<p>Because this diff touches <code>managym/</code> (routing all draws through <code>EventBatch</code>), the branch
+was benchmarked locally in release mode on an M4 Max against its synchronized native base (<code>8936514ea0</code>,
+native sources identical to merged <code>4c92fda1b4</code>) before publication. CI <code>Engine Budget</code> on
+<a href="https://github.com/loopflowstudio/manabot/pull/757">PR #757</a> is still running at the time of this
+headless review and remains gated by <code>deliver</code>.</p>
+
+<ul>
+  <li><strong>Initial regression found and fixed:</strong> Routing draws through <code>EventBatch</code> initially
+  raised retired instructions by <strong>+1.34%</strong> on <code>bench_steps</code> and <strong>+2.23%</strong>
+  on <code>bench_search</code>. Profiling isolated 87% of extra <code>Env::step</code> instructions to draw steps:
+  each turn-based draw invalidated the layer board and trigger index (+15,727 extra rebuilds of each across 512
+  games). Commit <code>1c85601c51</code> moved draw recording into <code>TrackedState::record_draw</code> so a
+  completed draw advances only the turn-history revision.</li>
+  <li><strong>Measured impact after the fix (same M4 Max, unsampled release builds, zero digest changes):</strong></li>
+</ul>
+
+<table>
+  <thead>
+    <tr>
+      <th>Curated workload</th>
+      <th>Base <code>8936514ea0</code> instructions</th>
+      <th>Before fix (<code>6333548590</code>)</th>
+      <th>After fix (<code>1c85601c51</code>)</th>
+      <th>Review repeat (<code>7dceb44439</code>)</th>
+      <th>Digest &amp; trajectories</th>
+    </tr>
+  </thead>
+  <tbody>
+    <tr>
+      <td><code>bench_steps</code> (512 games, 117,146 steps)</td>
+      <td>36,885,428,824</td>
+      <td>37,378,899,093 (+1.34%)</td>
+      <td>37,014,632,685 (+0.35%)</td>
+      <td>37,390,758,270 (+1.37%)</td>
+      <td>Exact match (<code data-no-check>14376018159429316568</code>); layer boards back to 238,566 and trigger indexes back to 191,146 (−15,727 each)</td>
+    </tr>
+    <tr>
+      <td><code>bench_search</code> (3 seeds, 40 decisions/seed)</td>
+      <td>653,010,120,580</td>
+      <td>667,598,853,323 (+2.23%)</td>
+      <td>655,718,650,284 (+0.41%)</td>
+      <td>657,068,868,575 (+0.62%)</td>
+      <td>All 3 seed BLAKE3 score digests, simulation counts (8,640 / 7,360 / 6,784), and 0 cap hits match</td>
+    </tr>
+  </tbody>
+</table>
+
+<p>In a 75 s search profile after <code>1c85601c51</code>, 2,108 of 61,172 samples in <code>flat_mc_scores</code>
+fell inside the turn-based draw; outside <code>move_object_with_entry</code>, only 9 reached
+<code>trigger_index</code> and 0 reached <code>evaluate_board</code> (down from 525 and 414 of 1,019). The
+remaining +0.41%–+0.62% search instruction delta is per-draw batch dispatch and replacement lookup (232 + 121
+samples; only 4 in frame construction), with no remaining redundant board/index rebuild or allocation hotspot. Host
+contention on the laptop made wall times noisy, so final wall-time / worst-reply / throughput numbers wait on the
+CI <code>Engine Budget</code> job.</p>
+
+<p><strong>HOB stress boards (<code>managym/examples/bench_states/hob.rs</code>, sizes 4 / 8 / 16):</strong> All 315
+rows kept zero payment calls and matched stock digests after the fix, while total layer boards fell (1,800 → 1,738
+at N = 4; 5,734 → 5,595 at N = 8, 16; peak RSS ≤ 43 MiB). Superlinear search growth at
+<code>amass-army-choice/army</code> (4.67 → 28.67M insns, 16 → 64 sims),
+<code>gandalf-spark-division/targets</code> (8.49 → 40.07M, 28 → 76 sims),
+<code>head-of-hunt-wrath/wolves</code> (3.04 → 8.07M at N = 8 → 16), and
+<code>along-crooked-way-mass-exile/triggers</code> (2.51 → 5.56M at N = 8 → 16) profiles to shared rollout,
+<code>layer_board</code>, <code>Game::clone</code>, and trigger-queue work already tracked in <code>MTG-490</code>
+and <code>MTG-664</code>.</p>
 
 <h2>2. How it works</h2>
 
-<p><strong>One shared membership rule in <code>scripts/cards/limited_sheets.py</code>.</strong> Because Scryfall still ships <code>booster: false</code> on all 461 FRA printings (which resolve to 285 distinct Oracle identities, all in Play Boosters), <code>WHOLE_SET_BOOSTERS</code> admits <code>fra</code> inside <code>main_booster()</code> under the existing <code>BOOSTER_SET_TYPES</code> and <code>NON_LIMITED_BOOSTERS</code> guards, and the existing <code>fra</code>/<code>spg</code> row is enabled for booster indexing:</p>
+<h3>Resumable draw pipeline and history-only cache invalidation</h3>
 
-<lf-diff path="scripts/cards/limited_sheets.py" lines="12-18">
-  <lf-note line="17">Only for sets hand-verified to have zero non-booster exclusives. Keeps "unflagged" meaning "has no index" for sos/hob/msh/tmt/trk.</lf-note>
+<p>Each draw instruction builds a FIFO queue of owed seats (<code>EventBinding::Draw { owed, start }</code>) and
+proposes one <code>ProposedEvent::Draw</code> at a time. When a draw replacement such as Bard or Eruth applies,
+its instructions run in a child frame carrying <code>draw_applied</code> (CR 614.5), and the parent batch then
+continues the remaining owed draws while recounting <code>cards_drawn</code> from <code>start</code>:</p>
+
+<lf-diff path="managym/src/flow/decision.rs" lines="2170-2192">
+  <lf-note line="2175">Counts every card actually drawn across seats, including draws created by Bard's replacement instructions.</lf-note>
+  <lf-note line="2185">Hands remaining draws forward on the parent frame and pushes the replacement frame on top so CR 614.6 order holds.</lf-note>
 </lf-diff>
 
-<lf-diff path="scripts/cards/limited_sheets.py" lines="68-82">
-  <lf-note line="71">Flips indexed_in_boosters to True; released_at="2026-10-02" uniquely matches SPG CN 159–168 on Scryfall.</lf-note>
+<p>When a draw commits, <code>TrackedState::record_draw</code> updates the draw-step flag and turn history without
+invalidating the layer board or trigger index (the fix that removed all 15,727 excess rebuilds):</p>
+
+<lf-diff path="managym/src/flow/game.rs" lines="1075-1088">
+  <lf-note line="1080">Writes <code>active_drew_this_step</code> alongside <code>turn_history_mut</code> so only history-dependent caches refresh.</lf-note>
 </lf-diff>
 
-<lf-diff path="scripts/cards/limited_sheets.py" lines="96-102">
-  <lf-note line="99">No promo clause needed: all 461 FRA printings share the exact 285 Oracle identities, and callers aggregate by Oracle ID.</lf-note>
+<h3>Resumable Amass with complete Army offers</h3>
+
+<p><code>Effect::Amass</code> locks <code>N</code> up front (CR 608.2h). If the controller has no Army, it creates
+one through <code>EventBinding::Amass</code> (which drops the requeued instruction if token creation was replaced
+away by a non-Army); once at least one Army exists, it offers <code>Decision::ChooseObject</code>, binds
+<code>frame.amassed</code>, places counters through <code>EventBatch</code>, and adds the subtype in Layer 4:</p>
+
+<lf-diff path="managym/src/flow/resolution.rs" lines="3449-3518">
+  <lf-note line="3463">Skips trivially under <code>skip_trivial</code> for one Army; offers a complete choice when Bard doubles tokens or Changelings are present.</lf-note>
+  <lf-note line="3490">Queues Layer-4 <code>AddSubtypes</code> ahead of remaining effects while counters go through <code>EventBatch</code> first (CR 701.47a).</lf-note>
 </lf-diff>
 
-<p><strong>Both generators read that rule unchanged.</strong> <code>scripts/cards/refresh_printings.py</code> scans Scryfall Default Cards once, unions main-set booster pools with enabled sheets, and writes <code>managym/cards/src/boosters.tsv</code> (failing fast if any enabled sheet or its host is missing from the snapshot):</p>
+<h3>Replacement-triggered reflexive abilities and source-bound damage prevention</h3>
 
-<lf-file path="scripts/cards/refresh_printings.py" lines="34-71"></lf-file>
+<p><code>ExileIfWouldDie</code> records a <code>ReflexiveTrigger</code> on <code>PendingEvent</code> only when it
+applies and enqueues it via <code>enqueue_inline_trigger</code> after the exile commits.
+<code>Modification::PreventDamageDealtBy</code> feeds directly into <code>damage_replacement_candidates</code> as a
+<code>ModifyDamage { PreventAll }</code> candidate, keeping it off the creature's ability list and letting
+CR 615.12 ("damage can't be prevented") work automatically:</p>
 
-<p><strong>Static lookup table read lazily by Rust.</strong> The committed <code>boosters.tsv</code> diff adds <code>fra</code> to exactly 295 card keys (268 FRA-first-printed rows, 17 main-set reprints including basics, and 10 Special Guests such as <code>mh3.consign_to_memory</code> and <code>mh3.necrodominance</code>), leaving every other set's entries untouched:</p>
+<lf-diff path="managym/src/flow/proposed_event.rs" lines="2768-2791">
+  <lf-note line="2773">Reads continuous effect records on the damage dealer so <code>LoseAllAbilities</code> cannot strip prevention (CR 615.1a).</lf-note>
+</lf-diff>
 
-<lf-diff path="managym/cards/src/boosters.tsv" lines="776-780"></lf-diff>
+<lf-diff path="managym/src/flow/proposed_event.rs" lines="3108-3124">
+  <lf-note line="3117">Captures <code>source</code> and <code>controller</code> as the replacement applies; queued at commit only if the creature reaches exile.</lf-note>
+</lf-diff>
 
-<lf-file path="managym/cards/src/printings.rs" lines="27-46"></lf-file>
+<h3>Triggered-ability target division</h3>
 
-<p><strong>Exact membership locked in Rust, end-to-end pool legality in Python, and user-facing docs cleaned up.</strong> The ten guest keys live in one test (<code>scryfall.rs</code>); Python tests count 295 and check a pool-backed deck; <code>docs/deck-building.md</code> describes the pool and error without exposing <code>WHOLE_SET_BOOSTERS</code>:</p>
+<p>Triggered abilities now reuse both <code>Game::effective_clause_max</code> (enforcing "each target gets at least
+one") and the existing <code>begin_division</code> state machine via <code>DivisionParent::Trigger</code>:</p>
 
-<lf-diff path="managym/cards/tests/cards/scryfall.rs" lines="170-191"></lf-diff>
+<lf-diff path="managym/src/flow/triggers.rs" lines="508-581">
+  <lf-note line="513">Shares the cap rule with spells and activated abilities (concept-review pass 7 fix).</lf-note>
+  <lf-note line="573">Stores chosen targets and shares while the trigger stays in <code>TriggerPlacement::placing</code>.</lf-note>
+</lf-diff>
 
-<lf-diff path="docs/deck-building.md" lines="219-245"></lf-diff>
+<h3>Checkpoint compatibility and Academy badge duration</h3>
+
+<p>Unifying <code>AttachSourceTo → Attach</code> and <code>CardsLeaveYourGraveyard → LeavesGraveyard</code> preserves
+learned policy embeddings through <code>token_renames.rs</code>, and <code>4ef4045e33</code> wired
+<code>WhileSourceOnBattlefield</code> into Academy's duration formatter alongside a regression test:</p>
+
+<lf-diff path="managym/src/cards/token_renames.rs" lines="90-128"></lf-diff>
+
+<lf-diff path="academy/ui/src/lib/board/inspect.ts" lines="22-28"></lf-diff>
+
+<lf-diff path="academy/ui/src/lib/board/badges.test.ts" lines="50-61"></lf-diff>
 
 <h2>3. Key data structures and APIs</h2>
 
 <table>
   <thead>
-    <tr><th>Surface</th><th>Contract / schema</th><th>Role</th></tr>
+    <tr>
+      <th>Layer</th>
+      <th>Added or changed types / fields</th>
+      <th>Contract notes</th>
+    </tr>
   </thead>
   <tbody>
     <tr>
-      <td><code>managym.format.Limited.of_boosters(sets: Sequence[str]) -&gt; Limited</code><br><small><code>managym/format.pyi:23</code>, <code>managym/src/python/deck_bindings.rs:625</code></small></td>
-      <td>Accepts a non-empty sequence of lowercase set codes (not bare <code>str</code>). Returns a <code>Limited</code> format whose boolean <code>[cards]</code> masks (<code>cards</code>, <code>unlimited</code>) cover the union of indexed booster pools. Raises <code>ValueError</code> for unindexed sets (pointing to <code>Limited(cards)</code>) or unknown/uppercase codes. Public API snapshot (<code>tests/public_api.json</code>) unchanged.</td>
-      <td>User- and training-facing entry point for set-level Limited deck checking, mask generation, and pool-constrained building.</td>
+      <td><strong>Rules IR</strong> (<code>managym/state/src/</code>)</td>
+      <td><code>Effect::Amass { subtype, token, count }</code>, <code>Effect::Attach { attachment, what }</code> (replaces <code>AttachSourceTo</code>), <code>ObjectSelector::Amassed</code>, <code>PlayerSelector::SourceOwner</code>, <code>Effect::CreateDelayedTrigger.x</code>, <code>TriggerCondition::LeavesGraveyard { whose, predicate, per }</code> (replaces <code>CardsLeaveYourGraveyard</code>), <code>ReplacementEffect::DrawInstead.except_first_in_draw_step</code>, <code>ReplacementEffect::ExileIfWouldDie.then</code>, <code>EffectDuration::WhileSourceOnBattlefield</code>, <code>Modification::PreventDamageDealtBy</code>, <code>CardPredicate.equipped</code>, <code>TriggeredAbilityOnStack.target_divisions</code></td>
+      <td>All new fields use <code>skip_serializing_if</code> so existing card definitions and replays keep identical tokens. <code>token_renames.rs</code> maps the two retired variant names for historical checkpoints.</td>
     </tr>
     <tr>
-      <td><code>managym_cards::cards_in_booster(set: &amp;str) -&gt; Option&lt;&amp;'static BTreeSet&lt;&amp;'static str&gt;&gt;</code><br><small><code>managym/cards/src/printings.rs:28</code></small></td>
-      <td>Lazily parses <code>managym/cards/src/boosters.tsv</code> (<code># Scryfall Default Cards (...)</code> header + sorted <code>&lt;def_key&gt;\t&lt;space-separated host set codes&gt;</code> rows) into a process-wide <code>OnceLock&lt;HashMap&gt;</code>.</td>
-      <td>Native lookup backing <code>Limited.of_boosters</code>; isolated from card rules, digests, catalog tokens, and <code>CardDefId</code>.</td>
+      <td><strong>Engine flow</strong> (<code>managym/src/flow/</code>)</td>
+      <td><code>ProposedEvent::Draw { player, draw_step }</code>, <code>PendingEvent.{instead, reflexive}</code>, <code>EventBinding::{Draw { owed, start }, Amass}</code>, <code>EffectFrame.{draw_applied, amassed}</code>, <code>DivisionParent::Trigger</code>, <code>DelayedTrigger.x</code>, <code>PendingTrigger.target_divisions</code>, <code>TurnState.active_drew_this_step</code></td>
+      <td>Zero new <code>Decision</code> variants. Draw steps advance only turn history via <code>TrackedState::record_draw</code>. <code>Game::draw</code> and <code>Game::draw_replacement</code> are deleted.</td>
     </tr>
     <tr>
-      <td><code>WHOLE_SET_BOOSTERS</code>, <code>LimitedSheet</code>, <code>SHEETS</code>, <code>main_booster(printing)</code><br><small><code>scripts/cards/limited_sheets.py</code></small></td>
-      <td><code>LimitedSheet(host, code, label, indexed_in_boosters=False, released_at="", fixture="")</code> plus <code>main_booster(printing: dict) -&gt; bool</code>.</td>
-      <td>Single source of truth for booster membership shared by <code>refresh_printings.py</code> and <code>coverage_records.py</code> / <code>coverage.py</code>.</td>
+      <td><strong>Observation, Policy &amp; UI</strong></td>
+      <td><code>observation_layout.rs</code> <code>DURATION</code> category grows <code>6 → 7</code> (sized reading, <code>7 = WhileSourceOnBattlefield</code>); <code>effect_execution.rs</code> adds <code>"amassed"</code> and <code>"draw"</code>; <code>record_vocabulary.rs</code> appends <code>EventBinding::{Amass, Draw}</code> and fields <code>owed</code>, <code>start</code>; <code>academy/ui/src/lib/board/{badges,inspect}.ts</code> and <code>manabot/semantic/text_observation.py</code> render <code>PreventDamageDealtBy</code> and <code>WhileSourceOnBattlefield</code></td>
+      <td>Append-only v11 observation update (pinned-pilot and record-coverage tests pass). No <code>manabot</code> published Python API changes.</td>
     </tr>
     <tr>
-      <td><code>.lf/wave/coverage/targets/fra-boosters.tsv</code><br><small>280 data rows + header</small></td>
-      <td>Tab-separated <code>oracle_id</code>, <code>copies</code>, <code>name</code> sorted by <code>(name.casefold(), oracle_id)</code>; omits the five basic lands per target-list convention.</td>
-      <td>Committed Limited main-booster coverage target consumed by <code>scripts/cards/coverage.py report</code>.</td>
+      <td><strong>Conformance &amp; fixtures</strong></td>
+      <td>New active catalog receipt suffix <code>hob-2-scoped-results</code> across <code>conformance/authored-match-w17-v2/</code>, <code>conformance/authored-match-parity-w17-v2/</code>, and <code>conformance/semantic-kernel-w17-v6/</code>; five Academy openings refreshed; 41 Scryfall rows snapshotted</td>
+      <td>Previous catalog receipts retained as frozen evidence.</td>
     </tr>
   </tbody>
 </table>
@@ -108,54 +240,108 @@ game steps 145 done True</pre>
 <h2>4. Trade-offs and invariants going forward</h2>
 
 <ul>
-  <li><strong>Shared <code>WHOLE_SET_BOOSTERS = {"fra"}</code> with no <code>not promo</code> clause (reversible; concept-review 1a).</strong> One rule in <code>limited_sheets.py</code> drives both <code>refresh_printings.py</code> and <code>coverage.py</code> and preserves "unflagged" to mean "has no index". Once Scryfall populates <code>fra</code> booster flags, the entry becomes a harmless no-op with identical output. <em>Passed over:</em> <code>UNFLAGGED_BOOSTER_SETS</code> with a redundant <code>not promo</code> clause, hand-editing <code>boosters.tsv</code>, or a private override in <code>refresh_printings.py</code>.</li>
-  <li><strong><code>fra-spg</code> selected by <code>released_at="2026-10-02"</code> with no new fixture file (reversible).</strong> Uniquely matches all 10 FRA Play Booster Special Guests (CN 159–168) and already backs <code>fra-spg.tsv</code>. <em>Passed over:</em> adding a duplicate <code>fra-spg-bonus-sheet.jsonl</code> printing-ID fixture beside <code>fdn-spg-bonus-sheet.jsonl</code>.</li>
-  <li><strong>Scoped <code>boosters.tsv</code> to FRA additions only.</strong> Running <code>refresh_printings.py</code> on the 2026-12-04 Scryfall snapshot (SHA-256 <code data-no-check>543a13658e081ad0aa17814ec001b70cc8bdb917775ec3ce68e02ede56cc0387</code>) reproduced all 295 FRA memberships cleanly and also produced 28 unrelated booster memberships and reprint metadata changes identically under <code>main</code>'s generator. Those unrelated diffs were held out of this PR.</li>
-  <li><strong>User guide omits <code>WHOLE_SET_BOOSTERS</code> (concept-review 2, 1a).</strong> <code>docs/deck-building.md</code> states what <code>Limited.of_boosters</code> returns and when it raises <code>ValueError</code>, linking <code>limited_sheets.py</code> once; maintainer docs (<code>managym/cards/AGENTS.md</code>, card test README, <code>refresh_printings.py</code> docstring) keep the constant by name.</li>
-  <li><strong>Invariants that must hold:</strong>
-    <ul>
-      <li>Add a set to <code>WHOLE_SET_BOOSTERS</code> only after verifying that zero non-booster cards share that set code.</li>
-      <li>Keep printing metadata (<code>boosters.tsv</code>, <code>reprints.tsv</code>) outside card definitions, digests, tokens, and <code>CardDefId</code>; rebuild <code>_managym</code> after updating either table.</li>
-      <li><code>Limited.of_boosters(["fra"])</code> stays the exact 295-card disjoint union of <code>cards_printed_in("fra")</code> (285) and the 10 <code>2026-10-02</code> SPG cards (enforced by <code>managym/cards/tests/cards/scryfall.rs</code>).</li>
-      <li>Set codes stay lowercase (<code>["FRA"]</code> raises <code>unknown booster set</code>, as documented in <code>docs/deck-building.md</code>), and unindexed sets (<code>spg</code>, <code>sos</code>, <code>hob</code>, <code>msh</code>, <code>tmt</code>, <code>trk</code>) keep raising <code>ValueError</code> pointing to <code>Limited(cards)</code>.</li>
-    </ul>
-  </li>
-  <li><strong>Security and privacy:</strong> Reads only public Scryfall bulk data, committed repository files, and a local public 17Lands dataset corpus during offline verification. No auth, credentials, secrets, telemetry, outbound writes, or untrusted runtime inputs changed; <code>lf security-review</code> is not needed.</li>
+  <li><strong>No <code>StaticKinds</code> draw fast path (settled default):</strong> Every draw runs through
+  <code>EventBatch</code>, keeping one draw execution path without a parallel shortcut. Once
+  <code>1c85601c51</code> eliminated the 15,727 redundant board/trigger rebuilds, remaining search overhead dropped
+  to +0.41%–+0.62% retired instructions. Only add a fast path if CI <code>Engine Budget</code> shows a wall-time
+  or worst-reply regression.</li>
+  <li><strong><code>recruit()</code> stays a catalog helper (settled default):</strong> Composed in
+  <code>managym/cards/src/hob.rs</code> from draw, discard, and <code>CardsThisWayMatch</code>. Promote to an
+  engine variant only if a future card triggers on or replaces "recruit" as a keyword action.</li>
+  <li><strong>In-layer <code>CardPredicate.equipped</code> kept, departed LKI cut (open choice — Q1):</strong>
+  <code>BattlefieldFacts.equipped</code> and its per-snapshot attachment scan were deleted in Pass 7
+  (<code>DerivedStatus::Departed</code> returns <code>false</code>). The in-layer
+  <code>CharacteristicView.equipped</code> path was kept because it only runs when a predicate sets
+  <code>equipped: true</code> and no catalog guard would catch a future static that under-reads it.</li>
+  <li><strong><em>Dáin Ironfoot</em> under <em>Bard, King of Dale</em> (open choice — Q2):</strong> Modeled as
+  <code>Remember(CreatedThisWay)</code> + one <code>WhenYouDo</code> attaching both Axe tokens with a single
+  reflexive trigger per CR 603.12 (contrasting with Forge, which queues two triggers via
+  <code>RememberEach$ True</code>).</li>
+  <li><strong><em>Dwarven Shortsword</em> under token doubling (settled default):</strong> Follows
+  <code>CreateToken("token.dwarf_2_2_r", 1)</code> with <code>SelectCards(CreatedThisWay, 1..=1)</code> →
+  <code>Attach(This, Selected)</code>—auto-skipped under <code>skip_trivial</code> for one Dwarf and a complete
+  choice when Bard creates two.</li>
+  <li><strong><code>token.bird_soldier_4_4_w_flying</code> color (settled default):</strong> Explicitly set to White
+  per Oracle text on <em>The Eagles Are Coming!</em>, overriding Scryfall's THOB token JSON which currently lists
+  <code>colors: []</code>.</li>
+  <li><strong>Naming invariant on <code>ProposedEvent::Draw.draw_step</code>:</strong>
+  <code>ProposedEvent::Draw.draw_step</code> marks the active player's turn-based draw (presentation only); Bard's
+  "except the first card you draw in each of your draw steps" checks
+  <code>StepKind::Draw &amp;&amp; !TurnState.active_drew_this_step</code>.</li>
+  <li><strong>Security surface:</strong> No auth, credentials, telemetry, outbound network, untrusted input parsing,
+  or deployment code was touched; <code>lf security-review</code> is not needed.</li>
 </ul>
 
-<h2>5. Findings left outside this PR</h2>
+<h2>5. Findings</h2>
 
-<lf-component name="decision" id="f1" title="1. Remove LimitedSheet.indexed_in_boosters so indexed hosts never silently omit bonus sheets" recommendation="File Task">
-  <p><code>LimitedSheet.indexed_in_boosters</code> allows a host set to have a main booster index while its Special Guests or bonus sheets stay switched off. Today <code>dft</code>, <code>tdm</code>, <code>eoe</code>, <code>ecl</code>, and <code>spm</code> are in that state (21, 26, 12, 9, and 6 rows in <code>boosters.tsv</code>), so <code>Limited.of_boosters</code> succeeds for them while silently omitting their bonus sheets. Deleting the field—including any sheet whenever its host has a main index—fixes the conceptual split.</p>
-  <p><strong>Already tracked in MTG-729</strong> (<em>"Index Special Guests, bonus sheets, and missing reprints in boosters.tsv and reprints.tsv"</em>, unstarted in the <code>coverage</code> wave), which already scopes enabling the remaining Standard-era sheets, removing <code>indexed_in_boosters</code>, and regenerating <code>boosters.tsv</code> and <code>reprints.tsv</code>. Left outside MTG-741 because it changes five other sets' pools; no duplicate Task filed.</p>
+<lf-component name="decision" id="f1" title="1. Retire the spell-only division vocabulary (PrintedCharacteristics.division and target_shares)" recommendation="Filed as Task 733c11 (engine wave)">
+  <p><strong>Filed (headless).</strong> Spells still divide through two parallel vocabularies:
+  <code>PrintedCharacteristics.division</code> → <code>PendingChoice::DivideAmongTargets</code> →
+  <code>SpellOnStack.target_shares</code> → <code>EffectValue::TargetShare</code> (used only by
+  <em>Biogenic Upgrade</em> in <code>managym/cards/src/rna.rs:166</code>), alongside
+  <code>TargetRequirement.division</code> → <code>DivideAmount</code> → <code>target_divisions</code> →
+  <code>EffectValue::TargetDivision</code>, which this branch extended to triggers. Retiring the older path changes
+  one card's action space and requires a pinned-pilot check and fresh Academy fixtures, so it belongs outside
+  MTG-706. Filed locally in the <code>engine</code> wave as Task <code>733c11</code>
+  (<code>task_733c11bb70094bb0a28e1c5104824783</code>; run <code>lf task sync 733c11</code> when Linear credentials
+  are available).</p>
 </lf-component>
 
-<lf-component name="decision" id="f2" title="2. Unrelated Scryfall snapshot drift (28 booster memberships and reprint metadata)" recommendation="File Task">
-  <p>Running <code>refresh_printings.py</code> on the 2026-12-04 Scryfall Default Cards snapshot yields 28 non-FRA booster memberships and reprint metadata updates identically on both <code>main</code> and this branch. Held out of MTG-741 to keep the diff strictly scoped to Reality Fracture. Running <code>refresh_printings.py</code> inside <strong>MTG-729</strong> (or the next catalog refresh) will absorb this drift cleanly.</p>
+<lf-component name="decision" id="f2" title="2. Five HOB 2 composing cards have no directed tests in hob.rs yet" recommendation="Drop (tracked by review.jsonl and MTG-727)">
+  <p><strong>Dropped as a new Task (already tracked).</strong> Five straightforward composing cards in this batch
+  have no literal test mention in <code>managym/cards/tests/cards/hob.rs</code> yet:
+  <em>Down, Down to Goblin-town</em>, <em>Great Gilded Boat</em>, <em>Iron Hills Blacksmith</em>,
+  <em>Long Lake Nuisance</em>, and <em>The Mountain-king's Return</em>. Their planning rows remain in
+  <code>.lf/wave/coverage/review.jsonl</code> so <code>coverage.py report --set hob</code> keeps surfacing them as
+  <code>admitted_untested</code> and <code>admitted_review</code>, and <code>MTG-727</code>
+  (<em>File admitted card tests in their definition sets and test untested cards</em>, <code>coverage</code> wave)
+  already owns closing all <code>admitted_untested</code> entries.</p>
 </lf-component>
 
-<lf-component name="decision" id="f3" title="3. Minor non-blocking rough edges" recommendation="Drop">
-  <ul>
-    <li><strong><code>WHOLE_SET_BOOSTERS</code> does not self-retire:</strong> when Scryfall eventually populates <code>fra</code> booster flags, the entry becomes a redundant no-op with identical output. Adding retirement machinery is not worth the complexity.</li>
-    <li><strong><code>fra-boosters.tsv</code> duplicates <code>fra.tsv</code> (280 rows):</strong> matches <code>dft</code>, <code>eoe</code>, <code>ecl</code>, and <code>vow</code>; required for <code>coverage.py</code> to close the set for Limited.</li>
-    <li><strong>Synthetic audit test borrows <code>sos</code> and reads production <code>WHOLE_SET_BOOSTERS</code>:</strong> will move when <code>sos</code> is indexed; acceptable for one constant.</li>
-    <li><strong>285 vs 280 across docs:</strong> the pool counts the five basics (285 + 10 = 295); coverage target lists omit basics (280 + 10). Each document uses the number that fits its domain.</li>
-    <li><strong>Case-sensitive set codes (<code>["FRA"]</code> raises <code>ValueError</code>):</strong> pre-existing, documented behavior across all sets.</li>
-  </ul>
+<lf-component name="decision" id="f3" title="3. Shared search scaling on wide HOB boards (layers, cloning, trigger queues)" recommendation="Drop (tracked by MTG-490 and MTG-664)">
+  <p><strong>Dropped as a new Task (already tracked).</strong> Wide HOB search checkpoints
+  (<code>amass-army-choice/army</code>, <code>gandalf-spark-division/targets</code>,
+  <code>head-of-hunt-wrath/wolves</code>, <code>along-crooked-way-mass-exile/triggers</code>) scale superlinearly
+  with legal action count and board size. CPU sampling attributed that cost to shared rollout,
+  <code>layer_board</code>, <code>Game::clone</code>, and trigger-queue handling rather than HOB-specific code;
+  <code>MTG-490</code> and <code>MTG-664</code> already track those shared costs in the <code>engine</code> wave.</p>
 </lf-component>
 
-<h2>6. Questions (still yours to confirm or reverse)</h2>
+<lf-component name="decision" id="f4" title="4. Visual check of Old Fat Spider's WhileSourceOnBattlefield badge on a live Academy board" recommendation="Drop">
+  <p><strong>Dropped.</strong> Commit <code>4ef4045e33</code> wired <code>WhileSourceOnBattlefield</code> into
+  <code>academy/ui/src/lib/board/inspect.ts</code> and added a unit regression in
+  <code>academy/ui/src/lib/board/badges.test.ts</code> (all 13 badge tests and Svelte type check passed; CI
+  <code>Academy UI</code> runs browser checks). Not worth a separate Task.</p>
+</lf-component>
 
-<div data-choice="q1" data-label="1. Whole-set override and fra-spg selector">
-  <p>1. Keep <code>WHOLE_SET_BOOSTERS = {"fra"}</code> (shared with <code>coverage.py</code>, no <code>not promo</code> clause) and <code>fra-spg</code> selected by <code>released_at="2026-10-02"</code> (no new JSONL fixture)?</p>
-  <button data-value="1a">1a. Keep both as built (recommended; taken headless)</button>
-  <button data-value="1b">1b. Pin fra-spg with a dedicated fra-spg-bonus-sheet.jsonl fixture beside fdn-spg-bonus-sheet.jsonl</button>
-  <button data-value="1c">1c. Keep the override private to refresh_printings.py and drop fra-boosters.tsv</button>
-</div>
+<h2>6. Questions</h2>
 
-<div data-choice="q2" data-label="2. Ownership of indexed_in_boosters removal and 28-row Scryfall drift">
-  <p>2. Leave removing <code>LimitedSheet.indexed_in_boosters</code> and picking up the 28-row Scryfall snapshot drift with <strong>MTG-729</strong>?</p>
-  <button data-value="2a">2a. Leave both in MTG-729 (recommended; taken headless)</button>
-  <button data-value="2b">2b. Split the 28-row Scryfall catalog refresh into its own Task separate from MTG-729</button>
-  <button data-value="2c">2c. Fold removing indexed_in_boosters into MTG-741 (changes dft, tdm, eoe, ecl, and spm pools)</button>
-</div>
+<p>Headless review took the defaults marked <em>(taken)</em> and advanced to delivery. Reply with short codes
+(e.g. <code>1b</code>, <code>3b</code>) if you want any of these reversed:</p>
+
+<ol>
+  <li>
+    <div data-choice="q1" data-label="In-layer CardPredicate.equipped path">
+      <p>Keep the in-layer <code>CharacteristicView.equipped</code> evaluation path (currently unused by any static,
+      kept only because no catalog guard would flag its omission on a future static)?</p>
+      <button data-value="1a">1a — Keep the in-layer path as a cheap guard (taken)</button>
+      <button data-value="1b">1b — Delete it now; re-add when the first static reads <code>equipped</code></button>
+    </div>
+  </li>
+  <li>
+    <div data-choice="q2" data-label="Dáin Ironfoot under Bard reflexive trigger count">
+      <p><em>Dáin Ironfoot</em> + <em>Bard, King of Dale</em> attaches both Axe tokens with one reflexive trigger
+      (CR 603.12), whereas Forge queues two triggers:</p>
+      <button data-value="2a">2a — Keep one reflexive trigger per CR 603.12 (taken)</button>
+      <button data-value="2b">2b — Flag for Wizards HOB release-note check under <code>MTG-590</code> once published</button>
+    </div>
+  </li>
+  <li>
+    <div data-choice="q3" data-label="Five untested HOB 2 composing cards">
+      <p>Where should directed tests for <em>Down, Down to Goblin-town</em>, <em>Great Gilded Boat</em>,
+      <em>Iron Hills Blacksmith</em>, <em>Long Lake Nuisance</em>, and <em>The Mountain-king's Return</em> live?</p>
+      <button data-value="3a">3a — Leave tracked in <code>review.jsonl</code> for <code>MTG-727</code> (taken)</button>
+      <button data-value="3b">3b — Add their five directed tests in an earlier HOB cleanup pass</button>
+    </div>
+  </li>
+</ol>

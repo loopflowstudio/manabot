@@ -33,6 +33,7 @@ fn searing_blood() -> CardDefinition {
             // damage kills is still watched as it dies.
             spell_effects: vec![
                 Effect::CreateDelayedTrigger {
+                    x: None,
                     remember: Some(ObjectSelector::Target(TargetSpec::creature())),
                     event: DelayedEvent::Dies,
                     frequency: DelayedFrequency::Once,

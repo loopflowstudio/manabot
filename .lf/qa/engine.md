@@ -582,3 +582,15 @@ Read when the change touches the rules engine (`managym/src`, `managym/state`, `
   `assertion failed` strings); one `uv run --extra play maturin build
   --profile dev` here compiled `--profile release`. Never `uv run` inside
   a checkout without `.venv` (often the main one): uv creates an empty one.
+- Play-from-another-zone permissions (`flow/cast_permission.rs`, `play.rs`):
+  play random seeded games of one copy each of the permission cards named in
+  `.lf/scratch/mtg-726-parity/play_permission_parity.rs` (plus seven of each
+  basic) against Gray Ogre/Mountain on a debug wheel, forcing one basic of each
+  color onto the battlefield at first main and choosing an offer with a
+  non-`None` `Action.play_route` 70% of the time; 200 games take 30 s and
+  reach every route code except 9. Code 9 (Quilled Greatwurm's own graveyard
+  cast) needs a constructed board: force eight Greatwurms into hand, a Gray
+  Ogre and seven Forests onto the battlefield, discard one at cleanup and
+  cast it next turn. `GameStateEdit.set_counters` takes the permanent `id`
+  from `obs.agent_permanents` (not `scenario_force_battlefield`'s return) and
+  snake_case counter names (`plus_one_plus_one`).

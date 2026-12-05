@@ -1,6 +1,11 @@
 //! Magic 2013.
+use std::sync::Arc;
+
+use managym_state::ability::Actor;
 use managym_state::ability::PaymentCost;
 use managym_state::payment::How;
+use managym_state::permission::{PlayCost, PlayScope, PlayTerms, StaticPlay};
+use managym_state::zone::ZoneType;
 use managym_state::{
     ability::{
         Effect, EffectValue, ObjectSelector, PlayerQuantity, PlayerSelector, TargetRequirement,
@@ -134,7 +139,16 @@ fn omniscience() -> CardDefinition {
             name: "Omniscience".into(),
             mana_cost: Some(ManaCost::parse("{7}{U}{U}{U}")),
             types: CardTypes::new([CardType::Enchantment]),
-            statics: vec![StaticAbility::CastFromHandWithoutManaCost { max_mv: None }],
+            statics: vec![StaticAbility::PlayPermission(Arc::new(StaticPlay::new(
+                PlayScope::Zone {
+                    zone: ZoneType::Hand,
+                    owner: Actor::You,
+                },
+                PlayTerms {
+                    cost: PlayCost::WithoutPayingManaCost,
+                    ..PlayTerms::default()
+                },
+            )))],
             text_box: rules_text.into(),
             ..Default::default()
         },

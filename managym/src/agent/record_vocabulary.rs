@@ -250,7 +250,7 @@ fn register_runtime_tokens(out: &mut Vec<RuntimeToken>) {
         state::{
             ability::{
                 Ability, AbilityOrigin, Actor, Condition, DamageKind, DamageRecipientFilter,
-                DayNight, EffectValue, EffectiveTrigger, KeywordAction, LibraryEnd, LinkedGrant,
+                DayNight, Effect, EffectValue, EffectiveTrigger, KeywordAction, LibraryEnd,
                 ObjectSelector, PaymentCost, Scope, TriggerCondition, TriggerSubject,
             },
             binding::ZoneSelection,
@@ -263,11 +263,12 @@ fn register_runtime_tokens(out: &mut Vec<RuntimeToken>) {
             effect::{CopyEffect, CopyException, Modification},
             game_object::PlayerId,
             mana::{
-                Mana, ManaClass, ManaCost, ManaExpiry, ManaRestriction, SpendEffect,
+                Mana, ManaClass, ManaCost, ManaExpiry, ManaRestriction, ManaSpending, SpendEffect,
                 SpendPredicate, SpendPredicates,
             },
             payment::{How, Toward},
             permanent::EntryChoice,
+            permission::{LeaveStack, PlayCost, PlayDuration, PlayFace, PlayTerms},
             predicate::CardPredicate,
             subtype::CreatureTypes,
             zone::ZoneType,
@@ -400,11 +401,17 @@ fn register_runtime_tokens(out: &mut Vec<RuntimeToken>) {
         PreventAll,
         PreventAndRemoveCounters { kind: counter, then: vec![] },
     );
-    witnesses!(out, LinkedGrant;
-        WaterbendManaValue,
-        FlashAnyMana,
-        AnyMana { condition: Box::new(Condition::YourTurn) },
+    witnesses!(out, PlayDuration;
+        ThisTurn, ThroughYourNextTurn, WhileInZone, WhileControllingSource,
+        WhileSourceOnBattlefield, WhileSourceFunctions,
     );
+    witnesses!(out, PlayFace; Any, FrontOnly, TransformedBack);
+    witnesses!(out, PlayCost;
+        Normal, OwnManaCost, WithoutPayingManaCost, Mana(ManaCost::parse("{1}")),
+        WaterbendManaValue, Foretell,
+    );
+    witnesses!(out, LeaveStack; Normal, Exile, ExileInsteadOfGraveyard, AdventureExile);
+    witnesses!(out, ManaSpending; AnyColor, AnyType);
     witnesses!(out, CreatureTypes;
         Listed(vec!["Wizard".into()]),
         All,
@@ -428,13 +435,28 @@ fn register_runtime_tokens(out: &mut Vec<RuntimeToken>) {
         Shuffle { player },
         Bending { player, kind: Bending::Earth },
         Created { attacking: true },
+        Amass,
         ExileLinked {
             actor: player,
             grantee: PlayerId(1),
             source: None,
-            grant: LinkedGrant::FlashAnyMana,
+            until: PlayDuration::WhileControllingSource,
+            terms: Box::new(PlayTerms {
+                predicate: creature(),
+                max_mana_value: Some(EffectValue::Fixed(1)),
+                play_lands: true,
+                face: PlayFace::FrontOnly,
+                own_turn_only: true,
+                flash: true,
+                condition: Some(Condition::YourTurn),
+                cost: PlayCost::WaterbendManaValue,
+                additional_costs: vec![PaymentCost::Life(1)],
+                spending: Some(ManaSpending::AnyType),
+                leave_stack: LeaveStack::Exile,
+            }),
         },
         Milled,
+        Draw { owed: [player].into(), start: [0, 1] },
         // Projection writes these bindings as labels and visible joins.
         ; omit Moved, Exploit,
     );
@@ -475,7 +497,7 @@ fn register_runtime_tokens(out: &mut Vec<RuntimeToken>) {
         All(vec![PaymentCost::Life(1)]),
         AnyOf(vec![PaymentCost::Life(1)]),
         Sacrifice(sacrifice()),
-        RemoveCounters { from: this.clone(), kind: counter, count: 1 },
+        RemoveCounters { from: this.clone(), kind: Some(counter), count: 1 },
         Exile { what: this.clone() },
         Behold(creature()),
         Object { what: this, how: How::Tapped },
@@ -515,7 +537,7 @@ fn register_runtime_tokens(out: &mut Vec<RuntimeToken>) {
             Firebending, SetBasePt, ModifyPt, CantBeBlocked, CantBlock, DoesntUntap,
             Saddled, CantActivateAbilities, MustBeBlockedByAllAble, MustBeBlocked, LoseKeywords,
             ExileIfWouldDie, PreventCombatDamage, ExileIfWouldLeave, KeepUnspentMana,
-            NoMaximumHandSize, ModifyMaxHandSize, DamageCantBePrevented, AdditionalLandPlay,
+            MaxHandSize, DamageCantBePrevented, PreventDamageDealtBy, AdditionalLandPlay,
             NextCreatureCastFlash, CantBeCountered, SkipsCombatPhasesNextTurn, LifeTotalCantChange,
             ProtectionFromEverything, Hexproof, PhasedOut, Control, ModeChosen,
             HasAbilitiesOfSource, AllCreatureTypes, MultiplyTokens,
@@ -525,11 +547,15 @@ fn register_runtime_tokens(out: &mut Vec<RuntimeToken>) {
             kind: EntryChoiceKind::Color, look_at_opponent_hand: true,
         },
         AdventureExile,
-        ExileIfWouldDie { controlled_by: Actor::You, predicate: creature() },
+        ExileIfWouldDie {
+            controlled_by: Actor::You,
+            predicate: creature(),
+            then: vec![Effect::gain_life(1)],
+        },
         GraveyardInstead { what: GraveyardMover::This, to: Redirect::Exile },
         DiscardedInstead { by: Actor::You, to: ZoneType::Exile },
         EntersPrepared,
-        DrawInstead { who: Actor::You, effects: vec![] },
+        DrawInstead { who: Actor::You, except_first_in_draw_step: true, effects: vec![] },
         PreventCombatDamage,
         ModifyLifeGain { who: Actor::You, additional: 1 },
         ModifyDamage {
@@ -559,11 +585,11 @@ fn register_runtime_tokens(out: &mut Vec<RuntimeToken>) {
     register_rules(
         out,
         &CastChoices {
-            exile_instead_of_graveyard: true,
+            leave_stack: LeaveStack::ExileInsteadOfGraveyard,
             profile: SpellProfile::Omen,
             // Projection clears the route; this retains the original route keys.
             route: Some(PlayRoute::Hand),
-            flashback: true,
+            limited_route: true,
             from_prepared: true,
             flash_surcharge: true,
             kicked: true,
@@ -714,6 +740,7 @@ fn register_retained_tokens(out: &mut Vec<RuntimeToken>) {
                 "Combat",
                 "SacrificedBy",
                 "Milled",
+                "Amass",
             ][..],
         ),
         ("Bending", &["Water", "Earth", "Fire", "Air"][..]),
@@ -746,6 +773,10 @@ fn register_retained_tokens(out: &mut Vec<RuntimeToken>) {
             ][..],
         ),
         ("ManaExpiry", &["Step", "EndOfCombat", "EndOfTurn"][..]),
+        (
+            "LeaveStack",
+            &["Exile", "ExileInsteadOfGraveyard", "AdventureExile"][..],
+        ),
     ] {
         for variant in variants {
             add(TokenKind::Structure, &format!("/{owner}::{variant}"));
@@ -780,13 +811,9 @@ fn register_definition_rules(definition: &serde_json::Value, out: &mut Vocabular
                 }
                 if let Some(condition) = map
                     .get("GrantPlay")
-                    .and_then(|grant| grant.get("condition"))
-                    .or_else(|| {
-                        map.get("ExileLinked")?
-                            .get("grant")?
-                            .get("AnyMana")?
-                            .get("condition")
-                    })
+                    .or_else(|| map.get("ExileLinked"))
+                    .and_then(|grant| grant.get("terms"))
+                    .and_then(|terms| terms.get("condition"))
                 {
                     let condition =
                         serde_json::from_value(condition.clone()).expect("serialized condition");
@@ -822,7 +849,8 @@ mod tests {
     #[test]
     fn play_grant_conditions_are_found_at_any_depth() {
         use crate::state::{
-            ability::{Condition, Effect, ObjectSelector, PlayWindow},
+            ability::{Condition, Effect, ObjectSelector},
+            permission::{PlayDuration, PlayTerms},
             predicate::CardPredicate,
         };
         let wizard = Condition::at_least(
@@ -833,14 +861,14 @@ mod tests {
             condition: Condition::YourTurn,
             then: vec![Effect::GrantPlay {
                 what: crate::state::ability::ObjectSelector::Moved,
-                until: PlayWindow::WhileExiled,
-                play_lands: true,
-                flashback: false,
-                spending: None,
-                condition: Some(wizard.clone()),
-                spells: None,
+                until: PlayDuration::WhileInZone,
+                terms: Box::new(PlayTerms {
+                    play_lands: true,
+                    condition: Some(wizard.clone()),
+                    ..PlayTerms::default()
+                }),
             }],
-            otherwise: Effect::exile_top_to_play(1, PlayWindow::ThisTurn),
+            otherwise: Effect::exile_top_to_play(1, PlayDuration::ThisTurn),
         };
         let json = serde_json::json!({ "abilities": [{ "effects": [nested] }] });
         let mut out = Vocabulary::default();

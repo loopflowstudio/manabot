@@ -24651,5 +24651,578 @@
     "power": null,
     "toughness": null,
     "type_line": "Land"
+  },
+  "Along the Crooked Way": {
+    "colors": [
+      "B"
+    ],
+    "keywords": [
+      "Amass"
+    ],
+    "mana_cost": "{2}{B}",
+    "name": "Along the Crooked Way",
+    "oracle_text": "When this enchantment enters, return target creature card from your graveyard to your hand.\nWhenever a creature card leaves your graveyard, amass Goblins 1.\n{1}{B}: Goblins and Orcs you control gain menace until end of turn.",
+    "power": null,
+    "toughness": null,
+    "type_line": "Enchantment"
+  },
+  "Azog, Moria's Ruin": {
+    "colors": [
+      "B"
+    ],
+    "keywords": [
+      "Amass"
+    ],
+    "mana_cost": "{2}{B}",
+    "name": "Azog, Moria's Ruin",
+    "oracle_text": "When Azog enters, destroy up to one other target creature. Its controller amasses Goblins X, where X is that creature's power. If you controlled that creature, draw a card. (To amass Goblins X, that player puts X +1/+1 counters on an Army they control. It's also a Goblin. If they don't control an Army, they create a 0/0 black Goblin Army creature token first.)",
+    "power": "1",
+    "toughness": "3",
+    "type_line": "Legendary Creature — Goblin Soldier"
+  },
+  "Bard's Company": {
+    "colors": [
+      "U",
+      "W"
+    ],
+    "keywords": [
+      "Recruit"
+    ],
+    "mana_cost": "{2}{W}{U}",
+    "name": "Bard's Company",
+    "oracle_text": "You may cast this spell as though it had flash if you control a Human.\nOther creatures you control get +1/+1.\nWhenever this creature enters or attacks, recruit. (Draw a card, then discard a card. If you discarded a nonland card, create a 1/1 white Human Soldier creature token.)",
+    "power": "2",
+    "toughness": "3",
+    "type_line": "Creature — Human Citizen"
+  },
+  "Bard, King of Dale": {
+    "colors": [
+      "U",
+      "W"
+    ],
+    "keywords": [
+      "Reach",
+      "Vigilance"
+    ],
+    "mana_cost": "{4}{W}{U}",
+    "name": "Bard, King of Dale",
+    "oracle_text": "Reach, vigilance\nIf you would draw a card except the first one you draw in each of your draw steps, draw two cards instead.\nIf one or more tokens would be created under your control, twice that many of those tokens are created instead.",
+    "power": "3",
+    "toughness": "5",
+    "type_line": "Legendary Creature — Human Noble Archer"
+  },
+  "Bolg of the North": {
+    "colors": [
+      "B",
+      "R"
+    ],
+    "keywords": [
+      "Amass"
+    ],
+    "mana_cost": "{3}{B}{R}",
+    "name": "Bolg of the North",
+    "oracle_text": "When Bolg enters, you may sacrifice another creature. When you do, Bolg deals damage equal to that creature's power to another target creature. If excess damage was dealt this way, amass Goblins X, where X is that excess damage. (Put X +1/+1 counters on an Army you control. It's also a Goblin. If you don't control an Army, create a 0/0 black Goblin Army creature token first.)",
+    "power": "5",
+    "toughness": "5",
+    "type_line": "Legendary Creature — Goblin Soldier"
+  },
+  "Bothersome Noisemaker": {
+    "colors": [
+      "R"
+    ],
+    "keywords": [
+      "Amass"
+    ],
+    "mana_cost": "{1}{R}",
+    "name": "Bothersome Noisemaker",
+    "oracle_text": "Whenever you cast a noncreature spell, amass Goblins 1. (Put a +1/+1 counter on an Army you control. It's also a Goblin. If you don't control an Army, create a 0/0 black Goblin Army creature token first.)",
+    "power": "2",
+    "toughness": "2",
+    "type_line": "Creature — Goblin Bard"
+  },
+  "Celebrate the Mountain-king": {
+    "colors": [
+      "W"
+    ],
+    "keywords": [
+      "Recruit"
+    ],
+    "mana_cost": "{3}{W}",
+    "name": "Celebrate the Mountain-king",
+    "oracle_text": "When this enchantment enters, for each opponent, exile up to one target nonland permanent that player controls until this enchantment leaves the battlefield.\nWhen this enchantment enters, recruit. (Draw a card, then discard a card. If you discarded a nonland card, create a 1/1 white Human Soldier creature token.)",
+    "power": null,
+    "toughness": null,
+    "type_line": "Enchantment"
+  },
+  "Down, Down to Goblin-town": {
+    "colors": [
+      "B"
+    ],
+    "keywords": [
+      "Amass"
+    ],
+    "mana_cost": "{2}{B}",
+    "name": "Down, Down to Goblin-town",
+    "oracle_text": "(As this Saga enters and after your draw step, add a lore counter. Sacrifice after IV.)\nI — Target opponent reveals their hand. You choose a nonland card from it. That player discards that card.\nII — Amass Goblins 1. (Put a +1/+1 counter on an Army you control. It's also a Goblin. If you don't control an Army, create a 0/0 black Goblin Army creature token first.)\nIII, IV — Target opponent loses 1 life and you gain 1 life.",
+    "power": null,
+    "toughness": null,
+    "type_line": "Enchantment — Saga"
+  },
+  "Dwarven Shortsword": {
+    "colors": [
+      "W"
+    ],
+    "keywords": [
+      "Equip"
+    ],
+    "mana_cost": "{3}{W}",
+    "name": "Dwarven Shortsword",
+    "oracle_text": "When this Equipment enters, create a 2/2 red Dwarf creature token, then attach this Equipment to it.\nEquipped creature gets +1/+2.\nEquip {2} ({2}: Attach to target creature you control. Equip only as a sorcery.)",
+    "power": null,
+    "toughness": null,
+    "type_line": "Artifact — Equipment"
+  },
+  "Dáin Ironfoot": {
+    "colors": [
+      "R"
+    ],
+    "keywords": [],
+    "mana_cost": "{2}{R}",
+    "name": "Dáin Ironfoot",
+    "oracle_text": "When Dáin enters, create a colorless Equipment artifact token named Axe with \"Equipped creature gets +1/+0\" and equip {2}. When you do, attach it to target creature you control.\nWhenever Dáin attacks, each equipped attacking creature gains double strike until end of turn.",
+    "power": "1",
+    "toughness": "4",
+    "type_line": "Legendary Creature — Dwarf Warrior"
+  },
+  "Esgaroth Garrison": {
+    "colors": [
+      "W"
+    ],
+    "keywords": [
+      "Recruit"
+    ],
+    "mana_cost": "{4}{W}",
+    "name": "Esgaroth Garrison",
+    "oracle_text": "Esgaroth Garrison's power is equal to the number of creatures you control.\nWhen this creature enters, recruit. (Draw a card, then discard a card. If you discarded a nonland card, create a 1/1 white Human Soldier creature token.)",
+    "power": "*",
+    "toughness": "5",
+    "type_line": "Creature — Human Soldier"
+  },
+  "Fearsome Goblin Pair": {
+    "colors": [
+      "B",
+      "R"
+    ],
+    "keywords": [
+      "Amass"
+    ],
+    "mana_cost": "{2}{B/R}",
+    "name": "Fearsome Goblin Pair",
+    "oracle_text": "When this creature dies, amass Goblins 4. (Put four +1/+1 counters on an Army you control. It's also a Goblin. If you don't control an Army, create a 0/0 black Goblin Army creature token first.)",
+    "power": "1",
+    "toughness": "1",
+    "type_line": "Creature — Goblin Soldier"
+  },
+  "Gandalf, Spark Starter": {
+    "colors": [
+      "R"
+    ],
+    "keywords": [
+      "Reach"
+    ],
+    "mana_cost": "{4}{R}{R}",
+    "name": "Gandalf, Spark Starter",
+    "oracle_text": "Reach\nWhen Gandalf enters, he deals 3 damage divided as you choose among one, two, or three targets.",
+    "power": "4",
+    "toughness": "3",
+    "type_line": "Legendary Creature — Avatar Wizard"
+  },
+  "Gandalf, Wandering Wizard": {
+    "colors": [
+      "U"
+    ],
+    "keywords": [
+      "Ward"
+    ],
+    "mana_cost": "{4}{U}",
+    "name": "Gandalf, Wandering Wizard",
+    "oracle_text": "Ward {3} (Whenever this creature becomes the target of a spell or ability an opponent controls, counter it unless that player pays {3}.)\n{6}: Gandalf's owner shuffles him into their library and draws three cards.",
+    "power": "4",
+    "toughness": "5",
+    "type_line": "Legendary Creature — Avatar Wizard"
+  },
+  "Gathering of Darkness": {
+    "colors": [
+      "B"
+    ],
+    "keywords": [
+      "Amass"
+    ],
+    "mana_cost": "{3}{B}",
+    "name": "Gathering of Darkness",
+    "oracle_text": "Return up to one target creature card from your graveyard to your hand.\nAmass Goblins 3. (Put three +1/+1 counters on an Army you control. It's also a Goblin. If you don't control an Army, create a 0/0 black Goblin Army creature token first.)",
+    "power": null,
+    "toughness": null,
+    "type_line": "Sorcery"
+  },
+  "Gnashing of Teeth": {
+    "colors": [
+      "B"
+    ],
+    "keywords": [],
+    "mana_cost": "{1}{B}{B}",
+    "name": "Gnashing of Teeth",
+    "oracle_text": "Choose one —\n• Target creature gets -5/-5 until end of turn. If that creature would die this turn, exile it instead.\n• Creatures target player controls get -1/-1 until end of turn.",
+    "power": null,
+    "toughness": null,
+    "type_line": "Sorcery"
+  },
+  "Goblin Plate Mail": {
+    "colors": [
+      "B",
+      "R"
+    ],
+    "keywords": [
+      "Amass",
+      "Equip"
+    ],
+    "mana_cost": "{1}{B/R}",
+    "name": "Goblin Plate Mail",
+    "oracle_text": "When this Equipment enters, amass Goblins 1, then attach this Equipment to the amassed Army. (To amass Goblins 1, put a +1/+1 counter on an Army you control. It's also a Goblin. If you don't control an Army, create a 0/0 black Goblin Army creature token first.)\nEquipped creature gets +1/+0 and has menace.\nEquip {4}",
+    "power": null,
+    "toughness": null,
+    "type_line": "Artifact — Equipment"
+  },
+  "Goblin-town Flunkies": {
+    "colors": [
+      "R"
+    ],
+    "keywords": [
+      "Amass",
+      "Haste"
+    ],
+    "mana_cost": "{1}{R}",
+    "name": "Goblin-town Flunkies",
+    "oracle_text": "Haste\nWhen this creature enters, amass Goblins 1. (Put a +1/+1 counter on an Army you control. It's also a Goblin. If you don't control an Army, create a 0/0 black Goblin Army creature token first.)",
+    "power": "1",
+    "toughness": "1",
+    "type_line": "Creature — Goblin Soldier"
+  },
+  "Great Gilded Boat": {
+    "colors": [
+      "U"
+    ],
+    "keywords": [
+      "Crew",
+      "Recruit"
+    ],
+    "mana_cost": "{2}{U}",
+    "name": "Great Gilded Boat",
+    "oracle_text": "Whenever you attack, recruit. (Draw a card, then discard a card. If you discarded a nonland card, create a 1/1 white Human Soldier creature token.)\nCrew 2 (Tap any number of creatures you control with total power 2 or more: This Vehicle becomes an artifact creature until end of turn.)",
+    "power": "4",
+    "toughness": "4",
+    "type_line": "Artifact — Vehicle"
+  },
+  "Head of the Hunt": {
+    "colors": [
+      "B"
+    ],
+    "keywords": [
+      "Flash"
+    ],
+    "mana_cost": "{2}{B}{B}",
+    "name": "Head of the Hunt",
+    "oracle_text": "Flash\nIf a creature an opponent controls would die, exile it instead. When you do, create a 2/2 green Wolf creature token.",
+    "power": "4",
+    "toughness": "3",
+    "type_line": "Creature — Wolf"
+  },
+  "Iron Hills Blacksmith": {
+    "colors": [
+      "W"
+    ],
+    "keywords": [
+      "Double strike"
+    ],
+    "mana_cost": "{1}{W}",
+    "name": "Iron Hills Blacksmith",
+    "oracle_text": "Double strike\nWhen this creature enters, create a colorless Equipment artifact token named Axe with \"Equipped creature gets +1/+0\" and equip {2}.",
+    "power": "1",
+    "toughness": "1",
+    "type_line": "Creature — Dwarf Artificer"
+  },
+  "Lake-town Lookout": {
+    "colors": [
+      "W"
+    ],
+    "keywords": [
+      "Recruit"
+    ],
+    "mana_cost": "{W}",
+    "name": "Lake-town Lookout",
+    "oracle_text": "When this creature dies, recruit. (Draw a card, then discard a card. If you discarded a nonland card, create a 1/1 white Human Soldier creature token.)",
+    "power": "1",
+    "toughness": "1",
+    "type_line": "Creature — Human Scout"
+  },
+  "Long Lake Nuisance": {
+    "colors": [
+      "U"
+    ],
+    "keywords": [
+      "Flying",
+      "Recruit"
+    ],
+    "mana_cost": "{3}{U}",
+    "name": "Long Lake Nuisance",
+    "oracle_text": "Flying\nWhen this creature enters, recruit. (Draw a card, then discard a card. If you discarded a nonland card, create a 1/1 white Human Soldier creature token.)",
+    "power": "3",
+    "toughness": "1",
+    "type_line": "Creature — Bird"
+  },
+  "Long-Bodied Grey Dog": {
+    "colors": [],
+    "keywords": [
+      "Reach",
+      "Treasure",
+      "Flash"
+    ],
+    "mana_cost": "{3}",
+    "name": "Long-Bodied Grey Dog",
+    "oracle_text": "Flash\nReach\nWhen this creature enters, create a tapped Treasure token. (It's an artifact with \"{T}, Sacrifice this token: Add one mana of any color.\")",
+    "power": "2",
+    "toughness": "2",
+    "type_line": "Creature — Dog"
+  },
+  "Mirkwood Nurturer": {
+    "colors": [
+      "G",
+      "U"
+    ],
+    "keywords": [],
+    "mana_cost": "{2}{G/U}",
+    "name": "Mirkwood Nurturer",
+    "oracle_text": "When this creature enters, return up to one other target permanent you control to its owner's hand. If you do, put a +1/+1 counter on this creature.",
+    "power": "3",
+    "toughness": "2",
+    "type_line": "Creature — Elf Ranger"
+  },
+  "Misty Mountains Raider": {
+    "colors": [
+      "R"
+    ],
+    "keywords": [
+      "Amass"
+    ],
+    "mana_cost": "{4}{R}",
+    "name": "Misty Mountains Raider",
+    "oracle_text": "Whenever you attack, amass Goblins 2. (Put two +1/+1 counters on an Army you control. It's also a Goblin. If you don't control an Army, create a 0/0 black Goblin Army creature token first.)",
+    "power": "4",
+    "toughness": "4",
+    "type_line": "Creature — Goblin Soldier"
+  },
+  "Old Fat Spider Can't See Me": {
+    "colors": [
+      "U"
+    ],
+    "keywords": [],
+    "mana_cost": "{2}{U}",
+    "name": "Old Fat Spider Can't See Me",
+    "oracle_text": "(As this Saga enters and after your draw step, add a lore counter. Sacrifice after IV.)\nI — Target creature you control gains hexproof for as long as this Saga remains on the battlefield.\nII — Prevent all damage that would be dealt by up to one target creature for as long as this Saga remains on the battlefield.\nIII, IV — Draw a card.",
+    "power": null,
+    "toughness": null,
+    "type_line": "Enchantment — Saga"
+  },
+  "Patient Instructor": {
+    "colors": [
+      "U",
+      "W"
+    ],
+    "keywords": [
+      "Vigilance",
+      "Recruit"
+    ],
+    "mana_cost": "{2}{W/U}",
+    "name": "Patient Instructor",
+    "oracle_text": "Vigilance\nWhen this creature enters, recruit. (Draw a card, then discard a card. If you discarded a nonland card, create a 1/1 white Human Soldier creature token.)",
+    "power": "2",
+    "toughness": "2",
+    "type_line": "Creature — Human Citizen"
+  },
+  "Pinecone Strike": {
+    "colors": [
+      "R"
+    ],
+    "keywords": [],
+    "mana_cost": "{1}{R}",
+    "name": "Pinecone Strike",
+    "oracle_text": "Choose one or both —\n• Pinecone Strike deals 3 damage to target creature. If that creature would die this turn, exile it instead.\n• Destroy target artifact token.",
+    "power": null,
+    "toughness": null,
+    "type_line": "Instant"
+  },
+  "Rage into the Valley": {
+    "colors": [
+      "B"
+    ],
+    "keywords": [
+      "Amass"
+    ],
+    "mana_cost": "{2}{B}",
+    "name": "Rage into the Valley",
+    "oracle_text": "You draw a card and lose 1 life.\nAmass Goblins 2. (Put two +1/+1 counters on an Army you control. It's also a Goblin. If you don't control an Army, create a 0/0 black Goblin Army creature token first.)",
+    "power": null,
+    "toughness": null,
+    "type_line": "Sorcery"
+  },
+  "Ragged Short Spear": {
+    "colors": [
+      "R"
+    ],
+    "keywords": [
+      "Equip"
+    ],
+    "mana_cost": "{1}{R}",
+    "name": "Ragged Short Spear",
+    "oracle_text": "When this Equipment enters, you may discard a card. If you do, draw two cards.\nEquipped creature gets +2/+0.\nEquip {3} ({3}: Attach to target creature you control. Equip only as a sorcery.)",
+    "power": null,
+    "toughness": null,
+    "type_line": "Artifact — Equipment"
+  },
+  "Rhovanion Rampager": {
+    "colors": [
+      "B"
+    ],
+    "keywords": [
+      "Amass"
+    ],
+    "mana_cost": "{2}{B}",
+    "name": "Rhovanion Rampager",
+    "oracle_text": "Whenever this creature attacks, you may sacrifice another creature. If you do, put a number of +1/+1 counters on this creature equal to the sacrificed creature's power.\nWhen this creature dies, amass Goblins X, where X is this creature's power. (Put X +1/+1 counters on an Army you control. It's also a Goblin. If you don't control an Army, create a 0/0 black Goblin Army creature token first.)",
+    "power": "3",
+    "toughness": "2",
+    "type_line": "Creature — Wolf"
+  },
+  "Roll-Roll-Roll-Roll": {
+    "colors": [
+      "U"
+    ],
+    "keywords": [],
+    "mana_cost": "{2}{U}",
+    "name": "Roll-Roll-Roll-Roll",
+    "oracle_text": "(As this Saga enters and after your draw step, add a lore counter. Sacrifice after IV.)\nI, II, III, IV — Exile up to one target creature or land you control. If you do, return it to the battlefield under its owner's control at the beginning of the next end step.",
+    "power": null,
+    "toughness": null,
+    "type_line": "Enchantment — Saga"
+  },
+  "Silvan Reveler": {
+    "colors": [
+      "G",
+      "U"
+    ],
+    "keywords": [
+      "Landfall"
+    ],
+    "mana_cost": "{2}{G}{U}",
+    "name": "Silvan Reveler",
+    "oracle_text": "When this creature enters, draw a card, then discard a card. If you discard a land card this way, put it from your graveyard onto the battlefield tapped.\nLandfall — Whenever a land you control enters, you may pay {1}{G}{U}. If you do, return this card from your graveyard to your hand.",
+    "power": "3",
+    "toughness": "2",
+    "type_line": "Creature — Elf Citizen"
+  },
+  "Sound the Trumpets": {
+    "colors": [
+      "U"
+    ],
+    "keywords": [
+      "Recruit"
+    ],
+    "mana_cost": "{1}{U}{U}",
+    "name": "Sound the Trumpets",
+    "oracle_text": "Counter target spell. If that spell's mana value was 2 or less, recruit. (Draw a card, then discard a card. If you discarded a nonland card, create a 1/1 white Human Soldier creature token.)",
+    "power": null,
+    "toughness": null,
+    "type_line": "Instant"
+  },
+  "Stone-Giant of High Pass": {
+    "colors": [
+      "R"
+    ],
+    "keywords": [],
+    "mana_cost": "{5}{R}{R}",
+    "name": "Stone-Giant of High Pass",
+    "oracle_text": "Whenever this creature enters or attacks, create a 3/1 colorless Wall artifact creature token with defender named Stone Boulder.\n{2}{R}, Sacrifice an artifact: This creature deals 4 damage to any target.",
+    "power": "7",
+    "toughness": "7",
+    "type_line": "Creature — Giant"
+  },
+  "The Black Arrow": {
+    "colors": [],
+    "keywords": [
+      "Equip",
+      "Flash"
+    ],
+    "mana_cost": "{3}",
+    "name": "The Black Arrow",
+    "oracle_text": "Flash\nWhen The Black Arrow enters, it deals 1 damage to any target. If a Dragon is dealt damage this way, destroy it.\nEquipped creature gets +1/+1 and has reach.\nEquip {1} ({1}: Attach to target creature you control. Equip only as a sorcery.)",
+    "power": null,
+    "toughness": null,
+    "type_line": "Legendary Artifact — Equipment"
+  },
+  "The Eagles Are Coming!": {
+    "colors": [
+      "W"
+    ],
+    "keywords": [
+      "Kicker"
+    ],
+    "mana_cost": "{1}{W}",
+    "name": "The Eagles Are Coming!",
+    "oracle_text": "Kicker {2}{W}{W} (You may pay an additional {2}{W}{W} as you cast this spell.)\nChoose target creature you own. If this spell was kicked, instead choose any number of target creatures you own. Return each chosen creature to your hand. At the beginning of the next upkeep, create a 4/4 white Bird Soldier creature token with flying for each creature returned to your hand this way.",
+    "power": null,
+    "toughness": null,
+    "type_line": "Instant"
+  },
+  "The Misty Mountains Cold": {
+    "colors": [
+      "R"
+    ],
+    "keywords": [
+      "Treasure"
+    ],
+    "mana_cost": "{2}{R}",
+    "name": "The Misty Mountains Cold",
+    "oracle_text": "(As this Saga enters and after your draw step, add a lore counter. Sacrifice after IV.)\nI, II, III, IV — Create a Treasure token. Then if you control four or more Treasures, sacrifice this Saga. If you do, create a 6/6 red Dragon creature token with flying. (A Treasure token is an artifact with \"{T}, Sacrifice this token: Add one mana of any color.\")",
+    "power": null,
+    "toughness": null,
+    "type_line": "Enchantment — Saga"
+  },
+  "The Mountain-king's Return": {
+    "colors": [
+      "W"
+    ],
+    "keywords": [
+      "Recruit"
+    ],
+    "mana_cost": "{2}{W}",
+    "name": "The Mountain-king's Return",
+    "oracle_text": "(As this Saga enters and after your draw step, add a lore counter. Sacrifice after III.)\nI — Recruit. (Draw a card, then discard a card. If you discarded a nonland card, create a 1/1 white Human Soldier creature token.)\nII — Return target creature card with mana value 3 or less from your graveyard to the battlefield.\nIII — Put a +1/+1 counter on up to one target creature.",
+    "power": null,
+    "toughness": null,
+    "type_line": "Enchantment — Saga"
+  },
+  "The Sackville-Bagginses": {
+    "colors": [
+      "B"
+    ],
+    "keywords": [
+      "Treasure"
+    ],
+    "mana_cost": "{1}{B}",
+    "name": "The Sackville-Bagginses",
+    "oracle_text": "When The Sackville-Bagginses enter, you may sacrifice another creature or artifact. If you do, draw a card and create a Treasure token.\nWhenever you sacrifice a token, target opponent loses 1 life.",
+    "power": "2",
+    "toughness": "2",
+    "type_line": "Legendary Creature — Halfling Citizen"
   }
 }

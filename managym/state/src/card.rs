@@ -7,9 +7,10 @@ use super::{
         PaymentCost, TargetRequirement, TargetSpec,
     },
     game_object::ObjectId,
-    mana::{Color, Colors, Mana, ManaCost, ManaSpending},
+    mana::{Color, Colors, Mana, ManaCost},
     payment::How,
     permanent::CounterKind,
+    permission::{PlayCost, PlayFace, PlayKeyword, PlayScope, PlayTerms, StaticPlay},
     predicate::CardPredicate,
     zone::ZoneType,
 };
@@ -730,9 +731,14 @@ pub enum ReplacementEffect {
     AdventureExile,
     /// "If a [predicate] [controlled_by] controls would die, exile it instead"
     /// (CR 614.6): applies while this permanent is on the battlefield.
+    /// `then` is "When you do, [effects]": a reflexive trigger of this
+    /// permanent, created only when the replaced move puts the creature in
+    /// exile (CR 603.12).
     ExileIfWouldDie {
         controlled_by: super::ability::Actor,
         predicate: CardPredicate,
+        #[serde(skip_serializing_if = "Vec::is_empty")]
+        then: Vec<Effect>,
     },
     GraveyardInstead {
         what: GraveyardMover,
@@ -746,9 +752,13 @@ pub enum ReplacementEffect {
     /// "If [who] would draw a card, [effects] instead" (CR 614.1a, 614.6):
     /// each card drawn is its own event (CR 121.2), and a replaced draw is
     /// no draw, so an empty library loses nothing (CR 121.4). The effects
-    /// run as the source's controller.
+    /// run as the source's controller. With `except_first_in_draw_step`
+    /// the first card the affected player draws in each of their draw steps
+    /// is drawn normally (Bard, King of Dale).
     DrawInstead {
         who: super::ability::Actor,
+        #[serde(skip_serializing_if = "std::ops::Not::not")]
+        except_first_in_draw_step: bool,
         effects: Vec<Effect>,
     },
     /// Combat damage that would be dealt to the protected permanent is
@@ -989,9 +999,9 @@ impl ActivatedAbilityDefinition {
         Self {
             restrictions: ActivationRestrictions::sorcery(),
             mana_cost,
-            effects: vec![Effect::AttachSourceTo {
-                what: ObjectSelector::Target(TargetSpec::creature_you_control()),
-            }],
+            effects: vec![Effect::attach(ObjectSelector::Target(
+                TargetSpec::creature_you_control(),
+            ))],
             ..Default::default()
         }
     }
@@ -1120,7 +1130,7 @@ impl ActivatedAbilityDefinition {
         self.costs.iter().find_map(|cost| match cost {
             PaymentCost::RemoveCounters {
                 from: ObjectSelector::This,
-                kind,
+                kind: Some(kind),
                 count,
             } => Some((*kind, *count)),
             _ => None,
@@ -1502,20 +1512,6 @@ impl ActivationRestrictions {
     }
 }
 
-/// The terms of a permission to play exiled cards that carry a counter
-/// (CR 122.1): whose cards (`owner`, relative to the permission's
-/// controller), "during your turn" (`own_turn_only`), and how freely mana
-/// may be spent to cast them (CR 609.4b).
-#[derive(Clone, Copy, Debug, PartialEq, Eq, serde::Serialize)]
-pub struct CounterExilePlay {
-    pub counter: CounterKind,
-    pub owner: Actor,
-    #[serde(skip_serializing_if = "std::ops::Not::not")]
-    pub own_turn_only: bool,
-    #[serde(skip_serializing_if = "Option::is_none")]
-    pub spending: Option<ManaSpending>,
-}
-
 #[derive(Clone, Debug, PartialEq, Eq, serde::Serialize)]
 pub struct SpellCostReduction {
     pub first_on_own_turn: bool,
@@ -1691,15 +1687,7 @@ pub enum StaticAbility {
     SpellsCantBeCountered(CardPredicate),
     /// One continuous effect whose parts may apply in different layers.
     Continuous(StaticContinuous),
-    /// "During your turn, spells in your graveyard have flashback": a Lesson's
-    /// flashback cost is {1}, any other spell's is its mana cost (Iroh, Grand
-    /// Lotus).
-    GraveyardSpellsHaveFlashback,
-    /// The controller may cast spells from hand without paying their mana costs.
-    CastFromHandWithoutManaCost {
-        #[serde(skip_serializing_if = "Option::is_none")]
-        max_mv: Option<EffectValue>,
-    },
+    PlayPermission(Arc<StaticPlay>),
     /// The controller may cast spells as though they had flash.
     CastSpellsAsThoughFlash(CardPredicate),
     /// Each matching permanent you control has "{T}: Add one mana of any
@@ -1754,19 +1742,9 @@ pub enum StaticAbility {
         #[serde(skip_serializing_if = "Vec::is_empty")]
         extra: Vec<PaymentCost>,
     },
-    /// "You may cast this card from your graveyard by removing N counters
-    /// from among creatures you control in addition to paying its other
-    /// costs" (Quilled Greatwurm): a printed graveyard cast whose additional
-    /// cost is counters of any kinds.
-    CastFromGraveyardRemovingCounters(u8),
     /// Printed foretell (CR 702.143): during its owner's turn it may be exiled
     /// face down from hand for {2}, then cast on a later turn for this cost.
     Foretell(ManaCost),
-    /// "You have no maximum hand size."
-    NoMaximumHandSize,
-    /// "Your maximum hand size is N" (CR 402.2): sets the controller's
-    /// maximum in timestamp order with every other effect that changes it.
-    SetMaxHandSize(u8),
     /// "Skip your [step]" (CR 614.10, 500.10): the controller's turns pass
     /// over that step entirely, with no turn-based actions, triggers or
     /// priority in it.
@@ -1809,25 +1787,7 @@ pub enum StaticAbility {
     },
     /// Add this signed number to the cost of each loyalty ability you activate (CR 606.5).
     LoyaltyAbilitiesCostAdditional(i32),
-    /// "You may cast [predicate] spells from the top of your library"; with
-    /// `once_each_turn`, "once each turn, you may cast a spell from the top
-    /// of your library if it [predicate]", counted per exact permanent.
-    CastFromLibraryTop {
-        predicate: CardPredicate,
-        #[serde(skip_serializing_if = "std::ops::Not::not")]
-        once_each_turn: bool,
-    },
-    /// "Once during each of your turns, you may play a land or cast a spell
-    /// from among the cards exiled with this permanent without paying its
-    /// mana cost" (CR 607.2a, Hauken's Insight). Casting without paying the
-    /// mana cost is an alternative cost (CR 118.9); the once is counted per
-    /// exact permanent.
-    PlayExiledWithSource,
     SpendAnyManaToCast(CardPredicate),
-    PlayGraveyardByPermanentType,
-    /// "You may play [owner's] cards in exile with [kind] counters on them"
-    /// (Tinybones's stash counters, Grolnok's croak counters).
-    PlayExiledWithCounter(CounterExilePlay),
     /// "Equipped creature has \"...\"": an activated ability the creature
     /// this is attached to has, listed after its own in printed order.
     AttachedHas(ActivatedAbilityDefinition),
@@ -1935,6 +1895,45 @@ impl StateBasedActions {
 }
 
 impl StaticAbility {
+    pub fn play_scope(&self) -> Option<PlayScope> {
+        match self {
+            Self::PlayPermission(play) => Some(play.from),
+            Self::Flashback { .. } | Self::Disturb(_) => {
+                Some(PlayScope::ThisCard(ZoneType::Graveyard))
+            }
+            _ => None,
+        }
+    }
+
+    pub fn play_permission(
+        &self,
+    ) -> Option<(std::borrow::Cow<'_, StaticPlay>, Option<PlayKeyword>)> {
+        use std::borrow::Cow;
+        let (terms, keyword) = match self {
+            Self::PlayPermission(play) => return Some((Cow::Borrowed(play), None)),
+            Self::Flashback { mana, extra } => (
+                PlayTerms {
+                    additional_costs: extra.clone(),
+                    ..PlayTerms::flashback(PlayCost::Mana(mana.clone()))
+                },
+                PlayKeyword::Flashback,
+            ),
+            Self::Disturb(mana) => (
+                PlayTerms {
+                    cost: PlayCost::Mana(mana.clone()),
+                    face: PlayFace::TransformedBack,
+                    ..PlayTerms::default()
+                },
+                PlayKeyword::Disturb,
+            ),
+            _ => return None,
+        };
+        Some((
+            Cow::Owned(StaticPlay::new(self.play_scope()?, terms)),
+            Some(keyword),
+        ))
+    }
+
     /// The triggered abilities a keyword static stands for: Ward's "becomes
     /// the target" trigger (CR 702.21a) and Vanishing's upkeep and
     /// last-counter triggers (CR 702.63a). Registration, copy exceptions and
@@ -2671,32 +2670,18 @@ impl PrintedCharacteristics {
         })
     }
 
-    pub fn flashback(&self) -> Option<(&ManaCost, &[PaymentCost])> {
-        self.statics.iter().find_map(|ability| match ability {
-            StaticAbility::Flashback { mana, extra } => Some((mana, extra.as_slice())),
-            _ => None,
-        })
-    }
-
-    /// The counters a printed graveyard cast removes, if it has one.
-    pub fn graveyard_counter_cast(&self) -> Option<u8> {
-        self.statics.iter().find_map(|ability| match ability {
-            StaticAbility::CastFromGraveyardRemovingCounters(count) => Some(*count),
-            _ => None,
-        })
-    }
-
-    pub fn disturb(&self) -> Option<&ManaCost> {
-        self.statics.iter().find_map(|ability| match ability {
-            StaticAbility::Disturb(cost) => Some(cost),
-            _ => None,
-        })
-    }
-
     /// The front-face permission to cast the back face (CR 712.11): a modal
     /// back face, or a transforming back face cast with disturb.
     pub fn casts_back_face(&self) -> bool {
-        self.modal_back || self.disturb().is_some()
+        self.modal_back
+            || self.statics.iter().any(|ability| match ability {
+                StaticAbility::Disturb(_) => true,
+                StaticAbility::PlayPermission(play) => {
+                    matches!(play.from, PlayScope::ThisCard(_))
+                        && play.terms.face == PlayFace::TransformedBack
+                }
+                _ => false,
+            })
     }
 
     pub fn foretell(&self) -> Option<&ManaCost> {
