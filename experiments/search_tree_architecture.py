@@ -124,7 +124,7 @@ def choose(
 
     started = perf_counter()
     forwards = rows = tree_commands = tail_commands = worlds = shared = sets = 0
-    inference = effective = 0.0
+    inference = effective = prior_delta = 0.0
     layout = model.policy.observation_space.layout
 
     def check() -> None:
@@ -259,6 +259,7 @@ def choose(
             tree_commands = tree.commands
             sets, shared = len(tree.effective_worlds), tree.shared_sets
             effective = float(sum(tree.effective_worlds))
+            prior_delta = tree.max_shared_prior_delta
         action = sample_search_target(target, seed=seed)
     check()
     elapsed = perf_counter() - started
@@ -280,6 +281,8 @@ def choose(
         "hero_sets": sets,
         "shared_sets": shared,
         "effective_worlds_sum": effective,
+        # Largest batch rounding gap between pooled members with one input.
+        "shared_prior_delta": prior_delta,
         "blockers": kind == managym.ActionSpaceEnum.DECLARE_BLOCKER,
         "stack_priority": kind == managym.ActionSpaceEnum.PRIORITY
         and bool(obs.stack_objects),

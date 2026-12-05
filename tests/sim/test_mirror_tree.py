@@ -147,3 +147,42 @@ def test_hidden_worlds_share_hero_choices_and_tail_cutoffs(
     assert tree.shared_sets > 0
     assert tree.effective_worlds and max(tree.effective_worlds) <= 2 + 1e-9
     np.testing.assert_allclose(tree.action_values, np.full_like(prior, 0.75))
+
+
+def test_pooled_hero_tolerates_batch_rounding_of_one_input(
+    interactive_player_configs: managym.GameSetup,
+) -> None:
+    env = managym.Env(seed=5, skip_trivial=True)
+    obs, _ = env.reset(interactive_player_configs)
+    viewer = obs.agent.player_index
+    root = env.snapshot()
+    worlds = [
+        root.restore(managym.RestoreOptions.determinize(viewer, seed)).snapshot()
+        for seed in (17, 23)
+    ]
+
+    def rounded(batch: managym.ObservationBatch) -> tuple[list[FloatArray], np.ndarray]:
+        # A CUDA forward can round identical rows differently by batch position.
+        priors, values = evaluate(batch)
+        for row, p in enumerate(priors):
+            p[0] += 1e-4 * row
+            p /= p.sum()
+        return priors, values
+
+    tree = mirror_tree(
+        worlds,
+        weights(len(obs.action_space.actions)),
+        ObservationSpace().layout,
+        rounded,
+        lambda p: p,
+        depth=3,
+        budget=None,
+        seed=7,
+        restore=managym.RestoreOptions.exact(),
+        skip_trivial=True,
+        include_own=False,
+        check=lambda: None,
+        pool_hero=True,
+    )
+    assert tree.shared_sets > 0
+    assert tree.max_shared_prior_delta > 0

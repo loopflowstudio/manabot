@@ -15,6 +15,7 @@ import numpy as np
 from manabot.env.observation import step_buffers
 import managym
 from managym.decision import DecisionFrame, PublicCommitment
+from managym.policy import encode_policy_observations
 from managym.search import FloatArray, regularized_update
 
 
@@ -46,6 +47,17 @@ class MirrorTree:
     # One effective number of sampled worlds per expanded hero information set.
     effective_worlds: tuple[float, ...]
     shared_sets: int
+    max_shared_prior_delta: float
+
+
+def hero_policy_input(
+    snapshot: managym.GameSnapshot,
+    restore: managym.RestoreOptions,
+    viewer: int,
+    layout: managym.ObservationLayout,
+) -> dict[str, tuple[bool, bytes, bytes]]:
+    view = snapshot.restore(restore).observation_for_player(viewer)
+    return encode_policy_observations([view], layout).tables()
 
 
 def back_up(
@@ -118,6 +130,7 @@ def mirror_tree(
     levels: list[list[list[int]]] = []
     effective_worlds: list[float] = []
     shared_sets = 0
+    max_shared_prior_delta = 0.0
 
     for ply in range(1, depth + 1):
         check()
@@ -147,16 +160,27 @@ def mirror_tree(
                 expanded.append(members)
             if pool_hero and ply > 1 and node.actor == viewer:
                 mass: dict[int, float] = defaultdict(float)
-                for m in members:
+                reference = None
+                for m, snapshot in group:
                     other = nodes[m].prior
-                    if (
-                        other is None
-                        or not np.array_equal(np.flatnonzero(other), actions)
-                        or not np.allclose(other, weights)
-                    ):
-                        raise ValueError(
-                            "one hero information set must have aligned policy offers"
-                        )
+                    if other is None or other.shape != weights.shape:
+                        raise ValueError("pooled hero offers differ in length")
+                    if not np.array_equal(other, weights):
+                        delta = float(np.max(np.abs(other - weights)))
+                        max_shared_prior_delta = max(max_shared_prior_delta, delta)
+                        if not np.allclose(other, weights):
+                            # The shared policy uses the first member's prior. A
+                            # different batched forward can round the same input
+                            # differently. Check what the hero actually observed.
+                            if reference is None:
+                                reference = hero_policy_input(
+                                    group[0][1], restore, viewer, layout
+                                )
+                            if (
+                                hero_policy_input(snapshot, restore, viewer, layout)
+                                != reference
+                            ):
+                                raise ValueError("pooled hero policy inputs differ")
                     mass[nodes[m].world] += nodes[m].reach
                 effective_worlds.append(
                     sum(mass.values()) ** 2 / sum(v * v for v in mass.values())
@@ -328,4 +352,5 @@ def mirror_tree(
         leaf_depth_sum / leaves,
         tuple(effective_worlds),
         shared_sets,
+        max_shared_prior_delta,
     )
