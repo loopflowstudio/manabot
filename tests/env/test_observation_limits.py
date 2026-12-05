@@ -18,6 +18,7 @@ from manabot.infra.config import ModelConfig, ObservationConfig
 from manabot.model.architecture import architecture_identity
 from manabot.model.world import checkpoint_world, validate_checkpoint_world
 from manabot.policy.captured_observations import pack_observation, unpack_observation
+from manabot.policy.inference import InferenceLayout
 from manabot.policy.spans import ObservationSelection, batch_layout
 from manabot.training.rollout.actions import PackedActions
 from manabot.verify.text_observation import reset_to_first_main
@@ -128,9 +129,9 @@ def test_relation_and_permanent_limits_reach_native_archive_and_policy(
     policy = ActorCritic(
         space,
         ModelConfig(hidden_dim=16, num_attention_heads=2),
-        bucketed_shapes=bucketed_shapes,
     ).eval()
-    with policy.inference_scope() as inference:
+    served = InferenceLayout.fastest("cpu", True, rows=2 if bucketed_shapes else 1)
+    with policy.inference_scope(layout=served) as inference:
         with pytest.raises(
             managym.ObservationCapacity, match="continuation relations 66 > 64"
         ):

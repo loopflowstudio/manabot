@@ -12,6 +12,7 @@ from typing import cast
 import numpy as np
 import torch
 
+from manabot.backends.torch import policy
 from manabot.backends.torch.arrays import (
     array_fields,
     device_of,
@@ -37,6 +38,7 @@ from manabot.backends.torch.rl import (
 from manabot.backends.torch.rollout import check_packed, packing_mask
 from manabot.backends.torch.scene_policy import SceneInference, ScenePolicy
 from manabot.infra.profiler import Profiler
+from manabot.policy.inference import InferenceLayout
 from manabot.policy.prepare import Prepared
 from manabot.policy.protocol import BackendPolicy
 from manabot.policy.spans import ObservationSelection, PolicyObservation
@@ -58,10 +60,17 @@ class CollectionSession:
     check_packed = staticmethod(check_packed)
 
     def __init__(
-        self, *, device: str, seed: int, precision: Precision = "float32"
+        self,
+        *,
+        device: str,
+        seed: int,
+        precision: Precision = "float32",
+        layout: InferenceLayout | None = None,
     ) -> None:
         self.device = torch.device(device)
         self.precision = precision
+        # Rows this session collects are prepared, and later learned, under it.
+        self.layout = layout
         self.rng = torch.Generator(device=self.device).manual_seed(seed + 1)
 
     @property
@@ -90,7 +99,9 @@ class CollectionSession:
             else:
                 # Cache the catalog in the same precision as collection forwards.
                 with forward_precision(self.precision, self.device):
-                    inference = stack.enter_context(PolicyInference(policy))
+                    inference = stack.enter_context(
+                        PolicyInference(policy, layout=self.layout)
+                    )
             yield CollectionScope(self, policy, inference)
 
 
@@ -103,14 +114,11 @@ class ForwardRows:
     needs: np.ndarray | None
 
 
+@dataclass
 class CollectionScope:
-    def __init__(
-        self,
-        session: CollectionSession,
-        agent: ActorCritic | ScenePolicy,
-        inference: PolicyInference | SceneInference,
-    ) -> None:
-        self.session, self.agent, self.inference = session, agent, inference
+    session: CollectionSession
+    agent: ActorCritic | ScenePolicy
+    inference: PolicyInference | SceneInference
 
     def opponent_actions(
         self,
@@ -155,15 +163,18 @@ class CollectionScope:
             )
             raise
 
-    def _forward(
-        self, obs: Prepared[torch.Tensor]
+    def _predictions(
+        self, obs: Prepared[torch.Tensor], profiler: Profiler
     ) -> tuple[torch.Tensor, torch.Tensor, torch.Tensor | None]:
-        with forward_precision(self.session.precision, self.session.device):
-            logits, value = (
-                self.inference.forward_distribution(obs)
-                if isinstance(self.inference, SceneInference)
-                else self.agent.forward_distribution(obs)
-            )
+        logits, value = policy.forward_inference(
+            self.inference.forward_distribution
+            if isinstance(self.inference, SceneInference)
+            else self.agent.forward_distribution,
+            obs,
+            self.session.precision,
+            self.session.device,
+            profiler,
+        )
         logits, value = logits.float(), value.float()
         if self.agent.config.value_kind == "categorical_wdl":
             outcomes = outcome_probabilities(value)
@@ -183,13 +194,15 @@ class CollectionScope:
             observation, execution_rows, self._prepare, profiler
         ):
             with profiler.track("Policy inference and action selection"):
-                parts.append(self._forward_rows(obs))
+                parts.append(self._forward_rows(obs, profiler))
             del obs
         with profiler.track("Policy inference and action selection"):
-            return self._sample_rows(observation, parts)
+            return self._sample_rows(observation, parts, profiler)
 
-    def _forward_rows(self, obs: Prepared[torch.Tensor]) -> ForwardRows:
-        logits, values, outcomes = self._forward(obs)
+    def _forward_rows(
+        self, obs: Prepared[torch.Tensor], profiler: Profiler
+    ) -> ForwardRows:
+        logits, values, outcomes = self._predictions(obs, profiler)
         logs = self._policy_logs(logits, obs, check_numerics=False)
         # A nonfinite legal logit cannot produce all finite legal logs.
         health = (
@@ -203,6 +216,7 @@ class CollectionScope:
         self,
         observation: ObservationSelection | SceneRows,
         parts: list[ForwardRows],
+        profiler: Profiler,
     ) -> SampledRows:
         logs = torch.cat([part.logs for part in parts])
         values = torch.cat([part.values for part in parts])
@@ -236,7 +250,7 @@ class CollectionScope:
                 else observation.select(slice(start, stop))
             )
             obs = self._prepare(rows, diagnosing=True)
-            logits, value, _ = self._forward(obs)
+            logits, value, _ = self._predictions(obs, profiler)
             self._policy_logs(logits, obs, check_numerics=True)
             require(
                 torch.isfinite(value),

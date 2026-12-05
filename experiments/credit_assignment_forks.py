@@ -171,8 +171,6 @@ def settings(config: Config, *, pretrained: Path | None = None) -> SelfPlay:
         workers=config.workers,
         transitions=1 if local else 64,
         precision="float32" if local else PRECISION,
-        bucketed_shapes=True,
-        live_tokens=config.device == "cuda",
         bootstrap_rows=config.rows,
         learner_rows=config.rows,
         checkpoint_every=config.checkpoint_every,

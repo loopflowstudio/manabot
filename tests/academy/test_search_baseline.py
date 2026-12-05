@@ -1,15 +1,17 @@
 """A current-world, untrained smoke checkpoint exercises the real provider."""
 
-from dataclasses import replace
+from dataclasses import asdict, replace
 from pathlib import Path
 import subprocess
 import sys
+from unittest.mock import Mock
 
 import numpy as np
 import pytest
 
 from manabot.backends import inference
 from manabot.backends.inference import mlx_available
+from manabot.backends.torch import policy as torch_policy
 from manabot.backends.torch.policy import ActorCritic
 from manabot.sim.policy_provider import (
     BaselineFactory,
@@ -45,6 +47,9 @@ def test_baseline_uses_cpu_when_mlx_is_unavailable(
 def test_baseline_provider_search_runs_in_play_and_either_watch_seat(
     tmp_path: Path, monkeypatch: pytest.MonkeyPatch
 ) -> None:
+    monkeypatch.setenv("MANABOT_EVAL_DEVICE", "cpu")
+    forward = Mock(wraps=torch_policy.forward_inference)
+    monkeypatch.setattr(torch_policy, "forward_inference", forward)
     monkeypatch.setattr(server.trace_store, "TRACES_DIR", tmp_path / "traces")
     path = tmp_path / "untrained-smoke.pt"
     write_search_checkpoint(path)
@@ -53,14 +58,14 @@ def test_baseline_provider_search_runs_in_play_and_either_watch_seat(
     registry = PolicyRegistry(providers={})
     key = registry.register(factory)
     set_policy_registry(registry)
-    spec = SearchConfig(rollouts=3, prior_floor=0)
+    spec = SearchConfig()
     game = server.GameSession()
     try:
         game.new_game(
             {
                 "villain_type": "policy",
                 "opponent_sha256": key,
-                "mirror": {"worlds": 1, "depth": 1},
+                "mirror": asdict(spec),
                 "seed": 42,
                 "auto_pass": False,
             }
@@ -73,11 +78,12 @@ def test_baseline_provider_search_runs_in_play_and_either_watch_seat(
                 break
             game.hero_action(passive_policy(game.env, game.obs))
         assert game.trace is not None
-        assert game.trace.config.mirror == SearchConfig(worlds=1)
         assert any(
             event.bot_decision and event.bot_decision.mirror
             for event in game.trace.events
         )
+        assert forward.call_count > 0
+        forward.reset_mock()
         created = create_watch(
             WatchRequest(
                 players=[f"policy:{key}", f"policy:{key}"], mirror=[spec, spec], seed=42
@@ -88,12 +94,8 @@ def test_baseline_provider_search_runs_in_play_and_either_watch_seat(
             for revision in range(8):
                 step_watch(created["id"], revision)
                 row = inspect_watch(created["id"], revision)
-                summary = row["outputs"]["mirror"]
-                offers = len(summary["searched_actions"])
-                assert offers >= 2
-                assert summary["worlds"] == (3 + offers - 1) // offers
-                assert summary["rollouts"] == summary["worlds"] * offers
-                assert summary["depth"] == 1
+                assert row["outputs"]["mirror"]["worlds"] == 1
+                assert row["outputs"]["mirror"]["depth"] == 1
                 assert len(row["outputs"]["probabilities"]) == len(
                     row["decision"]["frame"]["offers"]
                 )
@@ -101,6 +103,7 @@ def test_baseline_provider_search_runs_in_play_and_either_watch_seat(
                 if actors == {0, 1}:
                     break
             assert actors == {0, 1}
+            assert forward.call_count > 0
         finally:
             server.end_game(created["id"], "test")
     finally:
@@ -132,6 +135,12 @@ def test_baseline_session_encodes_the_card_catalog_once_per_loaded_policy(
     batch = managym.encode_observation_batch([obs, obs], session.observation_layout())
     cache = agent._program_cache
     assert cache is not None
+    projected = session.evaluator.prepare(batch)
+    assert projected.programs is None
+    reference = session.evaluator.forward(agent.prepare(batch, inference=True))
+    actual = session.evaluator.forward(projected)
+    np.testing.assert_array_equal(actual[0], reference[0])
+    np.testing.assert_array_equal(actual[1], reference[1])
     before = session.evaluate(batch)
     after = session.evaluate(batch)
     np.testing.assert_array_equal(after[0], before[0])
@@ -217,21 +226,20 @@ def test_baseline_session_projects_signed_outcome_estimates_onto_their_range(
     )
     batch = managym.encode_observation_batch([obs], session.observation_layout())
 
-    original = session.evaluator.evaluate_batch
+    original = session.evaluator.run
     session.evaluator = replace(
         session.evaluator,
-        evaluate_batch=lambda prepared: (original(prepared)[0], np.array([estimate])),
+        run=lambda prepared, values: (
+            original(prepared, values)[0],
+            np.array([estimate]),
+        ),
     )
     try:
         if not np.isfinite(estimate):
             with pytest.raises(ValueError, match="nonfinite value estimate"):
                 session.evaluate(batch)
         else:
-            evaluator = session.evaluator
-            _, values = evaluator.forward(
-                evaluator.policy.prepare(batch, inference=True)
-            )
-            _, session_values = session.evaluate(batch)
-            assert values[0] == session_values[0] == (-1 if estimate < 0 else 1)
+            _, values = session.evaluate(batch)
+            assert values[0] == (-1 if estimate < 0 else 1)
     finally:
         session.close()

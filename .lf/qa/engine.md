@@ -564,6 +564,21 @@ Read when the change touches the rules engine (`managym/src`, `managym/state`, `
   12 s per mode on release. Main's Dec 3 release extension hit steps longer than 76 s
   and timed out. Log every step over 0.25 s with its seed, deck pair and step,
   then `sample <pid> 1` the replayed step to name the solver.
+- Runtime program tokens reached live (MTG-736): inject at first main with
+  `reset_to_first_main` plus `scenario_force_*`, then encode every decision and
+  run `prepare`/`evaluate` on a tiny catalog `ActorCritic`. By Invitation Only's
+  number is a 14-offer `Modal` whose `mode_index` is the number; the sacrifice
+  `LookAndSelect` that follows carries `EntryChoice::Number`. Resolving
+  payments (`Decision::Payment`, which serializes `progress.owed`) come from
+  "unless" triggers: Painful Quandary or Perforating Artist on the hero's
+  battlefield while the villain casts Gray Ogres. Manual-payment `PayOrNot`
+  for casts and activations is announced and never writes `owed`. The
+  `"cycling"` label needs a decision inside a cycling cost batch (a discard
+  replacement). To check which tokens a game emitted, read the fact rows via
+  `batch_layout` and select `FACT_CONTINUATION_PROGRAM`. Compare action types
+  with `== managym.ActionEnum.PRIORITY_CAST_SPELL`. Use the
+  [diff verifier's dev build](../../docs/development.md#verify-a-diff-locally)
+  to exercise the debug vocabulary check from Python.
 - Play-from-another-zone permissions (`flow/cast_permission.rs`, `play.rs`):
   play random seeded games of one copy each of the permission cards named in
   `.lf/scratch/mtg-726-parity/play_permission_parity.rs` (plus seven of each

@@ -8480,6 +8480,8 @@ fn inspired_idea_lowers_maximum_hand_size_unless_cleaved() {
 /// when they have fewer.
 #[test]
 fn by_invitation_only_sacrifices_the_chosen_number() {
+    use managym::cards::tokens::TokenKind::{Structure, Variant};
+
     for (number, mine, theirs) in [(0, 3, 1), (2, 1, 0), (13, 0, 0)] {
         let mut s = five_color_setup(&["By Invitation Only", "Gray Ogre"]);
         for _ in 0..3 {
@@ -8492,7 +8494,19 @@ fn by_invitation_only_sacrifices_the_chosen_number() {
         play::resolve_top(&mut s);
         assert_eq!(s.action_space().kind, ActionSpaceKind::Modal);
         assert_eq!(s.action_space().actions.len(), 14);
+        if number == 2 {
+            inspect::assert_execution_tokens(&s, &[(Variant, "EntryChoiceKind::Number")]);
+        }
         play::choose_entry_value(&mut s, &number.to_string());
+        if number == 2 {
+            inspect::assert_execution_tokens(
+                &s,
+                &[
+                    (Variant, "EntryChoice::Number"),
+                    (Structure, "/EntryChoice::Number"),
+                ],
+            );
+        }
         settle(&mut s);
         assert_eq!(
             s.battlefield_permanents_named(0, "Gray Ogre").len(),

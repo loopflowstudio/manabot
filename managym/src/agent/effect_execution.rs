@@ -158,6 +158,7 @@ pub(crate) const EXECUTION_TEXT: &[&str] = &[
     "cascade exiled",
     "spell mana value limit",
     "cast choices",
+    "cycling",
     "quota type",
     "cast from exile",
     "cast from hand",
@@ -186,6 +187,7 @@ pub(crate) const EXECUTION_TEXT: &[&str] = &[
     "counter recipient",
     "counters remaining",
     "creatures chosen to tap",
+    "permanent chosen for counter removal",
     "create tokens",
     "created",
     "current characteristics",
@@ -1483,14 +1485,14 @@ impl<'a> Projection<'a> {
 /// amounts by color and what the units' spend riders did. Which object
 /// produced each unit is text only and adds no policy tokens.
 #[derive(Debug, Serialize)]
-struct ManaSpent {
-    amounts: [u8; 6],
+pub(crate) struct ManaSpent {
+    pub(crate) amounts: [u8; 6],
     #[serde(skip_serializing_if = "crate::state::is_zero")]
-    entry_counters: u8,
+    pub(crate) entry_counters: u8,
     #[serde(skip_serializing_if = "Vec::is_empty")]
-    gains: Vec<crate::state::card::Keyword>,
+    pub(crate) gains: Vec<crate::state::card::Keyword>,
     #[serde(skip_serializing_if = "crate::state::is_zero")]
-    copies: u8,
+    pub(crate) copies: u8,
 }
 
 impl ManaSpent {
@@ -2125,7 +2127,39 @@ fn project_decision(out: &mut Projection<'_>, decision: &Decision) {
             out.object_ids("remaining copy recipients", &recipients[*next..]);
         }
         Decision::Payment(progress) | Decision::Behold(progress) => {
-            out.field("remaining payment", &progress.owed);
+            // Only the front component can retain selections made so far.
+            // Keep those objects in the visible reference table.
+            let mut owed = std::borrow::Cow::Borrowed(progress.owed.as_slice());
+            match progress.current() {
+                Some(CostComponent::TapPower {
+                    power,
+                    toward,
+                    selected,
+                }) if !selected.is_empty() => {
+                    out.object_ids("creatures chosen to tap", selected);
+                    owed.to_mut()[0] = CostComponent::TapPower {
+                        power: *power,
+                        toward: *toward,
+                        selected: Vec::new(),
+                    };
+                }
+                Some(CostComponent::RemoveCounters {
+                    from,
+                    kind,
+                    remaining,
+                    choosing_from: Some(object),
+                }) => {
+                    out.object_id("permanent chosen for counter removal", *object);
+                    owed.to_mut()[0] = CostComponent::RemoveCounters {
+                        from: from.clone(),
+                        kind: *kind,
+                        remaining: *remaining,
+                        choosing_from: None,
+                    };
+                }
+                _ => {}
+            }
+            out.field("remaining payment", &owed);
             out.receipt(&progress.receipt, None, || false);
             out.decision_instructions(decision);
             out.once_each_turn(progress.spends);
@@ -2497,6 +2531,108 @@ mod tests {
 
     fn label(name: &str) -> (u16, i32) {
         (TokenKind::Text as u16, name_value(name))
+    }
+
+    #[test]
+    fn cycling_completion_has_catalog_tokens() {
+        use crate::state::stack_object::ActivatedAbilityOnStack;
+
+        let game = mountain_game(7);
+        let player = PlayerId(0);
+        let source_object = game.state.zones.zone_objects(ZoneType::Hand, player)[0];
+        let frame = projected_frame(&game, |out| {
+            out.completion(&FrameCompletion::Activated {
+                ability: ActivatedAbilityOnStack {
+                    effects: Vec::new(),
+                    copiable_ability: None,
+                    program: false,
+                    source_transforms: 0,
+                    inherited_from: None,
+                    id: PublicId(0),
+                    controller: player,
+                    source_definition_id: game.state[source_object].definition_id,
+                    source_object,
+                    ability_index: 0,
+                    targets: Vec::new(),
+                    target_req_indices: Vec::new(),
+                    target_divisions: Vec::new(),
+                    attached: None,
+                    x: 0,
+                    loyalty_change: None,
+                    granted_by: None,
+                    acquired: None,
+                    paid: PaymentReceipt::default(),
+                },
+                source_after_cost: None,
+                cycling: true,
+            });
+        });
+        assert!(frame.effect_execution.contains(&label("cycling")));
+    }
+
+    #[test]
+    fn resolution_payment_projects_selected_objects_as_joins() {
+        use crate::flow::payment::PaymentProgress;
+
+        let mut game = mountain_game(7);
+        let player = PlayerId(0);
+        let object = game.state.zones.zone_objects(ZoneType::Hand, player)[0];
+        let object = game.move_object(object, ZoneType::Battlefield);
+        let cases = [
+            (
+                "creatures chosen to tap",
+                CostComponent::TapPower {
+                    power: 4,
+                    toward: Toward::Crew,
+                    selected: vec![object],
+                },
+                CostComponent::TapPower {
+                    power: 4,
+                    toward: Toward::Crew,
+                    selected: Vec::new(),
+                },
+            ),
+            (
+                "permanent chosen for counter removal",
+                CostComponent::RemoveCounters {
+                    from: ObjectSelector::This,
+                    kind: None,
+                    remaining: 2,
+                    choosing_from: Some(object),
+                },
+                CostComponent::RemoveCounters {
+                    from: ObjectSelector::This,
+                    kind: None,
+                    remaining: 2,
+                    choosing_from: None,
+                },
+            ),
+        ];
+        for (reference, selected, public) in cases {
+            let decision = Decision::Payment(PaymentProgress::new(
+                player,
+                vec![selected],
+                Vec::new(),
+                Vec::new(),
+            ));
+            let frame = projected_frame(&game, |out| project_decision(out, &decision));
+            let tokens = &frame.effect_execution;
+            let index = tokens
+                .iter()
+                .position(|&token| token == label("remaining payment"))
+                .unwrap();
+            let expected =
+                crate::cards::tokens::rules_tokens(&[public], default_content_pack()).unwrap();
+            assert_eq!(&tokens[index + 1..][..expected.len()], expected.as_slice());
+            let index = tokens
+                .iter()
+                .rposition(|&token| token == label(reference))
+                .unwrap();
+            let slot = tokens[index + 1].1 as usize;
+            let visible = game.visible_objects(player).object_reference(object);
+            assert!(visible.object.is_some());
+            assert_eq!(frame.effect_execution_references[slot - 1], visible);
+        }
     }
 
     fn referenced_definition(frame: &ContinuationFrame, name: &str) -> Option<u32> {
