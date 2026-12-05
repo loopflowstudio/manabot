@@ -129,7 +129,7 @@ impl Game {
         }
     }
 
-    /// Earthbend's animation (CR 702.182a): the object becomes a 0/0 creature
+    /// Earthbend's animation (CR 701.66a): the object becomes a 0/0 creature
     /// with haste in addition to its other types, as three records of one
     /// timestamp (layers 4, 7b and 6) that last as long as the object does.
     pub fn animate_permanent(
