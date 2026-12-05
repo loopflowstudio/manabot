@@ -7,8 +7,10 @@ import numpy as np
 import pytest
 import torch
 
-from manabot.backends.torch.checkpoint import BACKEND, assemble
-from manabot.backends.torch.learner import Learner
+from manabot.backends.torch.checkpoint import assemble
+from manabot.backends.torch.learner import Learner, update_ema
+from manabot.backends.torch.runtime import scoped
+import manabot.backends.torch.state as state
 from manabot.policy.checkpoint import read_safetensors, write_safetensors
 from manabot.training.learning import DampedPolicyLearning
 from manabot.training.state.optimizer import AdamState, admit_adam
@@ -24,8 +26,7 @@ def dense_step(learner: Learner) -> None:
 
 
 def test_restore_preserves_next_update() -> None:
-    backend = BACKEND
-    with backend.runtime.scoped(1, "float32", "cpu"):
+    with scoped(1, "float32", "cpu"):
         weights, batch = legacy_capture(seed=7, num_envs=2, decisions=6)
         original = Learner(assemble(weights), "cpu", minibatch_rows=batch.actions.size)
         raw = original.agent
@@ -33,7 +34,6 @@ def test_restore_preserves_next_update() -> None:
         resumed = Learner(assemble(weights), "cpu", minibatch_rows=batch.actions.size)
         restored = resumed.agent
         restored_ema = deepcopy(restored)
-        state = backend.state
         empty = state.adam_state(original, step=0)
         state.load_adam(resumed, empty)
         assert state.adam_state(resumed, step=0).param_steps == {}
@@ -41,7 +41,7 @@ def test_restore_preserves_next_update() -> None:
         for iteration in (1, 2):
             row = update_damped_iteration(original, batch, learning, iteration)
             assert row["numerical"]["optimizer_steps"] == 1
-            backend.learner.update_ema(ema, raw, 0.75)
+            update_ema(ema, raw, 0.75)
         step = 2
         # Exercise the first update of one previously unused encoder while the
         # other unused encoders still have no Adam entry.

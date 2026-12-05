@@ -14,11 +14,11 @@ import numpy as np
 import pytest
 import torch
 
-import manabot.backends.torch as backend
 from manabot.backends.torch.checkpoint import assemble, policy_arrays
 from manabot.backends.torch.collection import CollectionSession
 from manabot.backends.torch.learner import Learner
 from manabot.backends.torch.policy import ActorCritic
+import manabot.backends.torch.rl as rl
 from manabot.backends.torch.rl import NumericalError
 from manabot.backends.torch.rollout import AdmittedRollout
 from manabot.env.failures import CaptureScope, RecordedVectorEnv, capture_scope
@@ -290,7 +290,7 @@ def test_packed_cut_updates_use_the_frozen_view_of_each_seat(
     # The two native views must make distinguishable predictions for this control.
     assert not torch.allclose(predictions[0], predictions[1])
     signed = (
-        backend.rl.expected_outcome(expected)
+        rl.expected_outcome(expected)
         if kind == "categorical_wdl"
         else expected[:, 0].clone()
     )
@@ -388,7 +388,7 @@ def test_packed_terminal_spans_need_no_bootstrap_input(
         DampedPolicyLearning(gradient="damped_policy", value_lambda=1),
     )
     signed = (
-        backend.rl.expected_outcome(targets.value_targets)
+        rl.expected_outcome(targets.value_targets)
         if kind == "categorical_wdl"
         else targets.value_targets
     )
@@ -776,7 +776,7 @@ def test_sibling_roots_use_empirical_returns_and_leave_descendants_unchanged(
     decoupled = torch_targets(learner, batch, selection)
     assert decoupled.selected[roots, 0].tolist() == [True, False, True]
     # Supplying frozen targets must not run the bootstrap or either estimator again.
-    with patch.object(backend.rl, "transition_gae", side_effect=AssertionError):
+    with patch.object(rl, "transition_gae", side_effect=AssertionError):
         result = update_damped_iteration(learner, batch, learning, 1, targets=targets)
     assert result["optimizer_exposures"] > 0 and batch.target_residuals is None
 
@@ -814,7 +814,7 @@ def test_grouped_ppo_discounts_root_viewer_cuts_and_validates_identity() -> None
     np.testing.assert_allclose(
         targets.value_targets[[0, 2], 0], (g0 + g1) / 2, atol=1e-7
     )
-    with patch.object(backend.rl, "transition_gae", side_effect=AssertionError):
+    with patch.object(rl, "transition_gae", side_effect=AssertionError):
         update_iteration(
             learner,
             batch,
@@ -928,17 +928,17 @@ def test_weighted_steps_match_hand_weighted_actor_and_critic(rule: str) -> None:
     value_loss = (values - targets.value_targets[indices, 0]).square()
     if isinstance(learning, Learning):
         rate, tau = learning.learning_rate.at(0), learning.tau.at(0)
-        logs = backend.rl.policy_logs(logits, valid)
-        advantages = backend.rl.standardized_advantages(advantages)
-        policy_loss = backend.rl.clipped_surrogate(
-            backend.rl.action_logs(logs - behavior_logs, actions),
+        logs = rl.policy_logs(logits, valid)
+        advantages = rl.standardized_advantages(advantages)
+        policy_loss = rl.clipped_surrogate(
+            rl.action_logs(logs - behavior_logs, actions),
             advantages,
             learning.clip,
         )
-        policy_loss += tau * backend.rl.reverse_kl(
-            logs, backend.rl.reference_logs(magnet, valid), valid
+        policy_loss += tau * rl.reverse_kl(
+            logs, rl.reference_logs(magnet, valid), valid
         )
-        policy_loss += learning.collection_kl * backend.rl.reverse_kl(
+        policy_loss += learning.collection_kl * rl.reverse_kl(
             logs, behavior_logs, valid
         )
         value_loss *= 0.5 * learning.value_weight
@@ -1043,12 +1043,10 @@ def test_damped_minibatches_preserve_source_and_root_weights() -> None:
             actor_loss * actor_weights[ids] / actor_weights.mean()
             + critic_loss * critic_weights[ids] / critic_weights.mean()
         ).mean()
-        logs = backend.rl.policy_logs(logits, mask)
-        collection_kl = backend.rl.reverse_kl(logs, behavior, mask).mean().item()
+        logs = rl.policy_logs(logits, mask)
+        collection_kl = rl.reverse_kl(logs, behavior, mask).mean().item()
         reference_kl = (
-            backend.rl.reverse_kl(logs, backend.rl.reference_logs(magnet, mask), mask)
-            .mean()
-            .item()
+            rl.reverse_kl(logs, rl.reference_logs(magnet, mask), mask).mean().item()
         )
         reference.step(expected, learning.max_grad_norm)
 
@@ -2088,9 +2086,7 @@ def test_inspector_labels_a_cut_seat_trajectory_as_censored(
     assert "2 seat trajectories" in report
     assert "first trajectory, which was censored" in report
     expected = (
-        backend.rl.expected_outcome(raw.softmax(-1))
-        if kind == "categorical_wdl"
-        else raw
+        rl.expected_outcome(raw.softmax(-1)) if kind == "categorical_wdl" else raw
     )
     assert float(report.splitlines()[-1].split()[4]) == pytest.approx(
         expected[0].item(), abs=0.0005

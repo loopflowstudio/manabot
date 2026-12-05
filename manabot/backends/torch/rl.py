@@ -3,14 +3,9 @@
 The masked policy distribution (legal mask, normalized logs and the checks on
 collected behavior), returns (GAE, standardized advantages, categorical lambda
 returns), per-row loss terms for the shared damped policy objective, advantage
-selection and the named numerical refusals they raise. The updates in
-`manabot.training.updates` reach these as `backend.rl`.
-They read tensors and small typed records and import nothing else from
-manabot beyond framework-free numerical code
-(`tests/test_package_boundaries.py` enforces it), so another role reuses them
-unchanged. Other backends expose matching functions over their own arrays
-for the operations they support; the gradient step and EMA live in
-`manabot.backends.torch.learner`.
+selection and the named numerical refusals they raise. These functions read
+tensors and small typed records and depend on framework-free numerical code.
+The gradient step and EMA live in `manabot.backends.torch.learner`.
 """
 
 from __future__ import annotations

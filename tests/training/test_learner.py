@@ -8,15 +8,12 @@ import numpy as np
 import pytest
 import torch
 
-from manabot.backends.torch.checkpoint import (
-    BACKEND,
-    assemble,
-    load_checkpoint,
-    save_checkpoint,
-)
+from manabot.backends.torch.arrays import from_numpy, to_numpy
+from manabot.backends.torch.checkpoint import assemble, load_checkpoint, save_checkpoint
 from manabot.backends.torch.learner import Learner
 from manabot.backends.torch.policy import ActorCritic
 from manabot.backends.torch.precision import validate_precision
+from manabot.backends.torch.rl import NumericalError
 from manabot.backends.torch.state import adam_state, load_adam
 from manabot.env.match import Match
 from manabot.env.observation import ObservationSpace
@@ -234,21 +231,17 @@ def captured() -> tuple[PolicyCheckpoint, RolloutBatch]:
 
 
 def test_nonfinite_advantage_keeps_the_failed_rows_and_legal_support() -> None:
-    backend = BACKEND
-    array = backend.arrays.from_numpy
     valid = np.array([[True, False], [True, True]])
     behavior = np.array([[0.0, -np.inf], [-np.log(2), -np.log(2)]], np.float32)
     advantages = np.array([0.5, np.nan], np.float32)
-    with pytest.raises(
-        backend.rl.NumericalError, match="nonfinite_advantages"
-    ) as caught:
+    with pytest.raises(NumericalError, match="nonfinite_advantages") as caught:
         damped_policy_loss(
-            array(np.zeros_like(behavior)),
-            array(np.array([0, 1])),
-            array(advantages),
-            array(behavior),
-            array(np.exp(behavior)),
-            array(valid),
+            from_numpy(np.zeros_like(behavior)),
+            from_numpy(np.array([0, 1])),
+            from_numpy(advantages),
+            from_numpy(behavior),
+            from_numpy(np.exp(behavior)),
+            from_numpy(valid),
             clip=0.2,
             collection_kl=0.1,
             tau=0.05,
@@ -259,9 +252,7 @@ def test_nonfinite_advantage_keeps_the_failed_rows_and_legal_support() -> None:
         "valid": valid,
         "advantages": advantages,
     }.items():
-        np.testing.assert_array_equal(
-            backend.arrays.to_numpy(evidence[field]), expected
-        )
+        np.testing.assert_array_equal(to_numpy(evidence[field]), expected)
 
 
 # Amplify the nearly zero forward KL so it is measurable in the float32 loss.

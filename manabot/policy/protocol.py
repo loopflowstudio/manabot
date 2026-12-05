@@ -170,6 +170,23 @@ class PolicyLoader(Protocol):
         ...
 
 
+class PolicyFactory(Protocol):
+    """Construct a policy for an observation space and model configuration."""
+
+    def create_policy(
+        self, space: ObservationSpace, config: "ModelConfig"
+    ) -> BackendPolicy: ...
+
+
+class FreshPolicies(Protocol):
+    """Seed and construct policies for verification and belief demos."""
+
+    @property
+    def runtime(self) -> PolicyFactory: ...
+
+    def seed(self, seed: int) -> None: ...
+
+
 class CheckpointReader(Protocol):
     """Inspect the saved metadata and tensors without creating a policy."""
 

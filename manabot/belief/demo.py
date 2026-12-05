@@ -22,25 +22,13 @@ from manabot.env.env import Env
 from manabot.env.match import Match, Reward
 from manabot.env.observation import ObservationSpace
 from manabot.infra.config import MatchConfig, ModelConfig, RewardConfig
-from manabot.policy.protocol import BackendPolicy, PolicyLoader
+from manabot.policy.protocol import FreshPolicies, PolicyLoader
 from manabot.sim.search.flat_mc import make_player
 from manabot.verify.games import INTERACTIVE_DECK
 from manabot.verify.text_observation import keep_opening_index
 import managym
 from managym import GameSetup
 from managym.possible_worlds import PossibleWorldSpace, WorldQuery
-
-
-class PolicyFactory(Protocol):
-    def create_policy(
-        self, space: ObservationSpace, config: ModelConfig
-    ) -> BackendPolicy: ...
-
-
-class FreshPolicies(Protocol):
-    @property
-    def runtime(self) -> PolicyFactory: ...
-    def seed(self, seed: int) -> None: ...
 
 
 class BeliefDemoBackend(FreshPolicies, PolicyLoader, Protocol):

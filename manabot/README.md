@@ -688,7 +688,7 @@ root, bind it to the format, and score a closed root:
 ```python
 from pathlib import Path
 
-from manabot.backends import resolve
+from manabot.backends.torch.deck_hypothesis import load_deck_hypothesizer
 from manabot.belief.deck_hypothesis import (
     LearnedDeckBelief,
     read_deck_hypothesizer_metadata,
@@ -698,8 +698,7 @@ from manabot.sim.search.deck_worlds import closed_flat_mc_scores
 path = Path("experiments/data/deck_belief/live_run/opponent-deck-hypothesizer.safetensors")
 meta = read_deck_hypothesizer_metadata(path)  # Torch-free header read
 
-backend = resolve("torch")
-model = backend.deck_hypothesis.load_deck_hypothesizer(path, fmt)
+model = load_deck_hypothesizer(path, fmt)
 belief = LearnedDeckBelief(model, fmt)
 result = closed_flat_mc_scores(game, belief, history, decks=8, rollouts=4, seed=7)
 ```
@@ -722,7 +721,7 @@ the viewer's observation. Rollouts then use the exact sampled hand.
 ```python
 from pathlib import Path
 
-from manabot.backends import resolve
+from manabot.backends.torch.hand_prediction import load_hand_predictor
 from manabot.belief.hand_checkpoint import read_hand_predictor_metadata
 from manabot.belief.hand_prediction import LearnedHandBelief
 from manabot.sim.search.deck_worlds import closed_flat_mc_scores
@@ -730,8 +729,7 @@ from manabot.sim.search.deck_worlds import closed_flat_mc_scores
 hand_path = Path("experiments/data/hand_belief/live_run/opponent-hand-predictor.safetensors")
 hand_meta = read_hand_predictor_metadata(hand_path)  # framework-free header read
 
-backend = resolve("torch")
-hand_model = backend.hand_prediction.load_hand_predictor(hand_path, device="cpu")
+hand_model = load_hand_predictor(hand_path, device="cpu")
 hands = LearnedHandBelief(hand_model)
 
 result = closed_flat_mc_scores(

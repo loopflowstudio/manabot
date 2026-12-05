@@ -8,13 +8,17 @@ import numpy as np
 import pytest
 import torch
 
-from manabot.backends.torch.checkpoint import BACKEND
 from manabot.backends.torch.hand_prediction import (
     OpponentHandPredictor,
+    load_hand_predictor,
     save_hand_predictor,
 )
-from manabot.backends.torch.hand_prediction_fit import train_steps
+from manabot.backends.torch.hand_prediction_fit import (
+    create_hand_prediction_trainer,
+    train_steps,
+)
 from manabot.backends.torch.policy import ObjectEncoder
+from manabot.backends.torch.runtime import create_policy
 from manabot.belief.deck_belief import format_cards
 from manabot.belief.deck_gameplay import JournalCursor
 from manabot.belief.deck_hypothesis import DeckBeliefTraining
@@ -149,7 +153,6 @@ def test_journal_resume_reads_backlog_before_new_shard(tmp_path: Path) -> None:
 def test_train_and_load_predictor_through_native_rows(
     tmp_path: Path, memory: bool
 ) -> None:
-    backend = BACKEND
     rng = np.random.default_rng(7)
     observation = ObservationConfig(
         max_decision_records=512 if memory else 0,
@@ -299,7 +302,7 @@ def test_train_and_load_predictor_through_native_rows(
     candidate_inputs = HandInputs.batch([root.conditions, off_format])
     candidate_partial = np.zeros_like(candidate_inputs.definition_ids)
     indices = np.zeros(2, dtype=np.int64)
-    loaded = backend.hand_prediction.load_hand_predictor(path)
+    loaded = load_hand_predictor(path)
     with torch.no_grad():
         prepared_for_sampling = loaded.prepare(rows, candidate_inputs.definition_ids)
     with pytest.raises(TypeError, match="ObjectEncoder requires encode_objects"):
@@ -324,24 +327,20 @@ def test_train_and_load_predictor_through_native_rows(
     tensors["policy_head.0.bias"] = np.zeros(config.hidden_dim, dtype=np.float32)
     write_safetensors(path, tensors, header)
     with pytest.raises((KeyError, ValueError), match="policy_head"):
-        backend.hand_prediction.load_hand_predictor(path)
+        load_hand_predictor(path)
 
 
 def test_fine_tuning_loaded_hand_predictor_refreshes_programs(tmp_path: Path) -> None:
-    backend = BACKEND
-    fit = backend.hand_prediction_fit
     space = ObservationSpace()
     config = ModelConfig(world=managym.WORLD_SETUP)
     settings = HandBeliefTraining(
         hidden_dim=16, num_attention_heads=2, attention_layers=1, weight_decay=0
     )
-    trainer = fit.create_hand_prediction_trainer(
+    trainer = create_hand_prediction_trainer(
         settings, space, config, device="cpu", seed=7
     )
     with pytest.raises(TypeError, match="hand prediction requires an ObjectEncoder"):
-        backend.hand_prediction.OpponentHandPredictor(
-            backend.runtime.create_policy(space, settings.encoder_config(config))
-        )
+        OpponentHandPredictor(create_policy(space, settings.encoder_config(config)))
     rng = np.random.default_rng(7)
     trajectory = extract_hand_trajectory(
         closed_game(),
@@ -359,10 +358,10 @@ def test_fine_tuning_loaded_hand_predictor_refreshes_programs(tmp_path: Path) ->
     index = np.zeros(1, dtype=np.int64)
 
     # The initial zero score weight blocks encoder gradients on the first step.
-    fit.train_steps(trainer.model, trainer.optimizer, roots, rng, steps=1, batch_size=2)
+    train_steps(trainer.model, trainer.optimizer, roots, rng, steps=1, batch_size=2)
     path = tmp_path / "hands.safetensors"
-    backend.hand_prediction.save_hand_predictor(trainer.model, path)
-    loaded = backend.hand_prediction.load_hand_predictor(path)
+    save_hand_predictor(trainer.model, path)
+    loaded = load_hand_predictor(path)
     cached = loaded.encode_for_sampling(root.observation, inputs.definition_ids)
     before = loaded.next_card(cached, index, inputs, partial)
 
@@ -370,7 +369,7 @@ def test_fine_tuning_loaded_hand_predictor_refreshes_programs(tmp_path: Path) ->
         loaded.parameters(), lr=settings.learning_rate, weight_decay=0
     )
     assert np.isfinite(
-        fit.train_steps(loaded, optimizer, roots, rng, steps=1, batch_size=2)
+        train_steps(loaded, optimizer, roots, rng, steps=1, batch_size=2)
     )
     assert not loaded.training
     assert not loaded.encoder.training
@@ -386,7 +385,7 @@ def test_fine_tuning_loaded_hand_predictor_refreshes_programs(tmp_path: Path) ->
     )
 
     updated_path = tmp_path / "updated.safetensors"
-    backend.hand_prediction.save_hand_predictor(loaded, updated_path)
+    save_hand_predictor(loaded, updated_path)
     original, _ = read_safetensors(path)
     updated_tensors, _ = read_safetensors(updated_path)
     token_weights = "semantic_cards.token_embedding.weight"
@@ -436,7 +435,6 @@ def test_self_play_beliefs_require_closed_decklist_games(
 
 
 def test_hand_loss_weights_prefixes_by_original_hidden_size() -> None:
-    fit = BACKEND.hand_prediction_fit
     space = ObservationSpace()
     engine = managym.Env(seed=7)
     obs, _ = engine.reset(
@@ -477,14 +475,14 @@ def test_hand_loss_weights_prefixes_by_original_hidden_size() -> None:
     sizes = (batch.partial + batch.unseen).sum(-1)
     expected = np.average(prefix_loss, weights=sizes)
     assert abs(expected - prefix_loss.mean()) > 0.5
-    trainer = fit.create_hand_prediction_trainer(
+    trainer = create_hand_prediction_trainer(
         HandBeliefTraining(hidden_dim=16, num_attention_heads=2, attention_layers=1),
         space,
         ModelConfig(world=managym.WORLD_SETUP),
         device="cpu",
         seed=seed,
     )
-    actual = fit.train_steps(
+    actual = train_steps(
         trainer.model,
         trainer.optimizer,
         roots,

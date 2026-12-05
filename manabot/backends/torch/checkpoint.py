@@ -18,13 +18,12 @@ import importlib
 from pathlib import Path
 import tempfile
 from types import ModuleType
-from typing import TYPE_CHECKING, Any, Literal, overload
+from typing import Any, Literal, overload
 
 from etude.train.records import CheckpointRecord
 import numpy as np
 import torch
 
-from manabot.backends.torch import arrays, rl
 from manabot.backends.torch.policy import ActorCritic, ObjectEncoder
 from manabot.backends.torch.scene_policy import ScenePolicy
 from manabot.belief.encoding import (
@@ -74,9 +73,6 @@ __all__ = [
     "load_checkpoint",
     "save_checkpoint",
 ]
-
-if TYPE_CHECKING:
-    pass
 
 
 def load_etude_checkpoint(record_path: Path) -> tuple[ActorCritic, ObservationSpace]:
@@ -446,21 +442,9 @@ def seeded_inference(seed: int, *, cpu_only: bool = False) -> Iterator[None]:
 
 
 class TorchBackend:
-    name: Literal["torch"] = "torch"
-    arrays = arrays
-    rl = rl
-
     @staticmethod
     def configure_cpu_inference() -> None:
         torch.set_num_threads(1)
-
-    @property
-    def belief_fit(self) -> ModuleType:
-        return importlib.import_module("manabot.backends.torch.belief_fit")
-
-    @property
-    def learner(self) -> ModuleType:
-        return importlib.import_module("manabot.backends.torch.learner")
 
     @property
     def runtime(self) -> ModuleType:
@@ -469,38 +453,14 @@ class TorchBackend:
     save_policy = staticmethod(save_policy)
 
     @property
-    def state(self) -> ModuleType:
-        return importlib.import_module("manabot.backends.torch.state")
-
-    @property
     def belief(self) -> ModuleType:
         return importlib.import_module("manabot.backends.torch.belief")
-
-    @property
-    def deck_hypothesis(self) -> ModuleType:
-        return importlib.import_module("manabot.backends.torch.deck_hypothesis")
-
-    @property
-    def deck_hypothesis_fit(self) -> ModuleType:
-        return importlib.import_module("manabot.backends.torch.deck_hypothesis_fit")
-
-    @property
-    def hand_prediction(self) -> ModuleType:
-        return importlib.import_module("manabot.backends.torch.hand_prediction")
-
-    @property
-    def hand_prediction_fit(self) -> ModuleType:
-        return importlib.import_module("manabot.backends.torch.hand_prediction_fit")
 
     @property
     def collection(self) -> ModuleType:
         return importlib.import_module("manabot.backends.torch.collection")
 
     seeded_inference = staticmethod(seeded_inference)
-
-    @property
-    def rollout(self) -> ModuleType:
-        return importlib.import_module("manabot.backends.torch.rollout")
 
     load_policy = staticmethod(load_policy)
 

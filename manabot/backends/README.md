@@ -222,15 +222,16 @@ Belief, deck-hypothesis, and hand-prediction models run on PyTorch while their
 wrapper and protocol modules (`manabot/belief/`, `manabot/sim/search/`) remain
 Torch-free:
 
-- `backend.belief` (`SamplerCodec` / `BeliefSampling`) and `backend.belief_fit`
+- `manabot.backends.torch.belief` (`SamplerCodec` / `BeliefSampling`) and
+  `manabot.backends.torch.belief_fit`
   (`BeliefTrainer`) read and write `belief.safetensors`
   (`manabot.belief.checkpoint`); non-safetensors payloads (including legacy
   `.pt` archives) raise `ValueError` naming `"unknown sampler checkpoint format"`.
-- `backend.deck_hypothesis` (`OpponentDeckHypothesizer`,
-  `opponent-deck-hypothesizer/v1`) and `backend.deck_hypothesis_fit`
+- `manabot.backends.torch.deck_hypothesis` (`OpponentDeckHypothesizer`,
+  `opponent-deck-hypothesizer/v1`) and `manabot.backends.torch.deck_hypothesis_fit`
   (`DeckHypothesisTrainer`) persist `deck_belief.{safetensors,meta.json,optimizer.safetensors,buffer.npz}`.
-- `backend.hand_prediction` (`OpponentHandPredictor`,
-  `opponent-hand-predictor/v1`) and `backend.hand_prediction_fit`
+- `manabot.backends.torch.hand_prediction` (`OpponentHandPredictor`,
+  `opponent-hand-predictor/v1`) and `manabot.backends.torch.hand_prediction_fit`
   (`HandPredictionTrainer`) persist `hand_belief.{safetensors,meta.json,optimizer.safetensors,buffer.npz}`.
 
 Health reporting keeps step and rejection counters on the host behind one

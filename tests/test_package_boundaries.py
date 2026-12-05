@@ -500,9 +500,10 @@ def test_backend_resolver_selects_configured_backends_and_names_missing_extras(
     monkeypatch: pytest.MonkeyPatch,
 ) -> None:
     from manabot.backends import resolve
+    from manabot.backends.torch.checkpoint import BACKEND
 
-    assert resolve("torch").name == "torch"
-    assert resolve("torch", precision="float32").name == "torch"
+    assert resolve("torch") is BACKEND
+    assert resolve("torch", precision="float32") is BACKEND
     with pytest.raises(ValueError, match="only for the MLX backend"):
         resolve("torch", precision="bfloat16")
     with pytest.raises(ValueError, match="available backends: torch, mlx"):
@@ -680,12 +681,15 @@ _TORCH_FREE_IMPORTS = (
     "manabot.belief.deck_mixture",
     "manabot.belief.deck_data",
     "manabot.belief.deck_eval",
+    "manabot.belief.demo",
     "manabot.belief.hand_checkpoint",
     "manabot.belief.hand_prediction",
     "manabot.belief.hand_training",
     "manabot.belief.hand_trajectories",
     "manabot.belief.protocol",
     "manabot.sim.search.deck_worlds",
+    "manabot.verify.decision_profile",
+    "manabot.verify.record_coverage",
 )
 
 

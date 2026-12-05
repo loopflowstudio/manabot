@@ -30,7 +30,7 @@ import json
 import math
 from pathlib import Path
 import statistics
-from typing import Any, Callable, Protocol
+from typing import Any, Callable
 
 import numpy as np
 
@@ -38,8 +38,7 @@ from manabot.env.env import Env
 from manabot.env.match import Match, Reward
 from manabot.env.observation import ObservationSpace
 from manabot.env.opponents import RandomPolicy, build_opponent_policy
-from manabot.infra.config import ModelConfig
-from manabot.policy.protocol import BackendPolicy
+from manabot.policy.protocol import BackendPolicy, FreshPolicies
 from manabot.verify.games import (
     INTERACTIVE_DECK,
     STANDARD_DECK,
@@ -53,19 +52,6 @@ from manabot.verify.util import (
     suppress_truncation_logs,
 )
 import managym
-
-
-class PolicyFactory(Protocol):
-    def create_policy(
-        self, space: ObservationSpace, config: ModelConfig
-    ) -> BackendPolicy: ...
-
-
-class FreshPolicies(Protocol):
-    @property
-    def runtime(self) -> PolicyFactory: ...
-    def seed(self, seed: int) -> None: ...
-
 
 HERO = 0
 VILLAIN = 1
