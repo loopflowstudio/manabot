@@ -107,6 +107,19 @@ impl CastChoices {
         crate::cards::content_pack::spell_face(object, self.profile).expect("offered spell profile")
     }
 
+    /// The chosen spell's mana value, including X. A transforming back face
+    /// cast with disturb uses its front face's cost (CR 712.8e).
+    pub(crate) fn mana_value(self, card: &Object, face: &PrintedCharacteristics) -> u8 {
+        match self.profile {
+            SpellProfile::Front => card.mana_value_with_x(self.x),
+            SpellProfile::BackFace if !card.modal_back => card.mana_value_with_x(self.x),
+            _ => face
+                .mana_cost
+                .as_ref()
+                .map_or(0, |cost| cost.mana_value_at(self.x)),
+        }
+    }
+
     pub(crate) fn with_optional_cost(self, object: &Object, pay: bool) -> Self {
         if self.spell(object).flash_surcharge().is_some() {
             Self {
@@ -146,13 +159,7 @@ impl CastChoices {
     ) -> bool {
         let card = &game.state[object];
         let face = self.spell(card);
-        let mana_value = if self.profile.is_front() {
-            card.mana_value_with_x(self.x)
-        } else {
-            face.mana_cost
-                .as_ref()
-                .map_or(0, |cost| cost.mana_value_at(self.x))
-        };
+        let mana_value = self.mana_value(card, face);
         prohibitions.iter().any(|prohibition| {
             game.with_predicate_source(
                 prohibition.source.map_or(Asker::Rules, Asker::Source),

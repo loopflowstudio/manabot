@@ -386,6 +386,12 @@ impl Serialize for StackObjectJson<'_> {
         }
         map.serialize_entry("controller_id", &value.controller_id)?;
         map.serialize_entry("description", &value.description)?;
+        if let Some(spell) = &value.spell {
+            let face_value = SpellData::face_mana_value(&spell.mana_cost, value.x);
+            if spell.effective_mana_value != face_value {
+                map.serialize_entry("effective_mana_value", &spell.effective_mana_value)?;
+            }
+        }
         if let Some(keywords) = &value.granted_keywords {
             map.serialize_entry("granted_keywords", &sorted_record(keywords))?;
         }
@@ -705,7 +711,7 @@ fn upgrade_historical(mut observation: Observation) -> Result<Observation, Strin
         };
         let slot = cards.iter().position(|c| c.id == id).unwrap();
         let card = cards.remove(slot);
-        object.spell = Some(SpellData::from_legacy_card(card));
+        object.spell = Some(SpellData::from_legacy_card(card, object.x));
     }
     Ok(observation)
 }
@@ -1061,6 +1067,9 @@ pub(super) struct WirePermanentData {
 pub(super) struct WireStackObjectData {
     #[serde(default)]
     pub x_symbols: u8,
+    /// Present when the rules give the spell a different value from its face cost plus X.
+    #[serde(default)]
+    pub effective_mana_value: Option<u8>,
     #[serde(default)]
     pub combat_damage_to_players: Vec<usize>,
     pub source_power: Option<i32>,
@@ -1314,9 +1323,13 @@ impl From<WireStackObjectData> for StackObjectData {
             flashback: w.flashback,
             spell: w.card.map(|mut card| {
                 card.characteristics.mana_cost.x = w.x_symbols;
+                let spell = SpellData::from_legacy_card(card, w.x);
                 SpellData {
                     cast_from_graveyard: w.cast_from_graveyard,
-                    ..SpellData::from_legacy_card(card)
+                    effective_mana_value: w
+                        .effective_mana_value
+                        .unwrap_or(spell.effective_mana_value),
+                    ..spell
                 }
             }),
         }
@@ -1325,7 +1338,7 @@ impl From<WireStackObjectData> for StackObjectData {
 
 impl SpellData {
     /// Schema 8 represents spell copies with the card record's token flag.
-    pub(crate) fn from_legacy_card(card: CardData) -> Self {
+    pub(crate) fn from_legacy_card(card: CardData, x: i32) -> Self {
         Self {
             object_id: card.id,
             owner_id: card.owner_id,
@@ -1333,6 +1346,7 @@ impl SpellData {
             is_copy: card.is_token,
             has_announced_x: card.x.is_some(),
             cast_from_graveyard: false,
+            effective_mana_value: Self::face_mana_value(&card.mana_cost, x),
             characteristics: card.characteristics,
         }
     }

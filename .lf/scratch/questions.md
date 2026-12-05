@@ -454,6 +454,11 @@ repeated before abandoned local records were recovered (Etude Task a3689f).
   not reviewed this. Ship-review should check whether "rejected" is too strong
   for the one-seed 4× arm, which stopped at u107 after an OOM.
 
+## MTG-698 sync
+
+Keep the MTG-698 review files in `scratch/`. Append the Scene result after
+main's new ledger rows, preserving the existing row order.
+
 ## MTG-707 slice 1 (reversible)
 
 - **Inherited once-each-turn usage stays index-keyed.** `Permanent::activated_this_turn` and `spent_abilities` index the effective activated list, so a graveyard Elf leaving can shift a later donor's limited ability onto an earlier index. Taken: leave it (pre-existing for every grant, no HOB card has a limited Elf activation). Alternative: key acquired usage by `(GrantKey, donor_ability_index)`.

@@ -2504,7 +2504,7 @@ impl PyStackObject {
     }
     #[setter]
     fn set_x(&mut self, value: i32) {
-        self.data.x = value;
+        self.data.set_x(value);
     }
     #[getter]
     fn granted_keywords(&self) -> Option<PyKeywords> {
@@ -2846,13 +2846,13 @@ impl PyDecisionCapture {
 }
 
 #[pyfunction]
-#[pyo3(signature = (env, offer_limit=None))]
-fn _scene(env: &PyEnv, offer_limit: Option<usize>) -> PyResult<crate::Scene> {
+#[pyo3(signature = (env, offer_limit=None, *, card_frames=false))]
+fn _scene(env: &PyEnv, offer_limit: Option<usize>, card_frames: bool) -> PyResult<crate::Scene> {
     let env = env
         .inner
         .lock()
         .map_err(|_| PyRuntimeError::new_err("env lock poisoned"))?;
-    env.scene(offer_limit.unwrap_or(usize::MAX))
+    env.scene(offer_limit.unwrap_or(usize::MAX), card_frames)
         .map_err(|error| map_agent_err(AgentError(error.to_string())))
 }
 

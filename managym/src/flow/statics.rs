@@ -1565,27 +1565,19 @@ impl Game {
             .state
             .object(object_id)
             .unwrap_or_else(|_| self.state.entry_object(object_id));
-        let printed = (object.power.unwrap_or(0), object.toughness.unwrap_or(0));
-        let Some((power, toughness)) = object.pt_cda().filter(|_| {
+        let Some(cda) = object.pt_cda().filter(|_| {
             self.object_ability_functions(
                 object_id,
                 crate::flow::functioning_abilities::FunctionZones::AllZones,
             )
         }) else {
-            return printed;
+            return (object.power.unwrap_or(0), object.toughness.unwrap_or(0));
         };
         let controller = self
             .spell_on_stack(object_id)
             .map(|spell| spell.controller)
             .unwrap_or(object.owner);
-        (
-            power.map_or(printed.0, |v| {
-                self.off_battlefield_layer_value(v, object, controller)
-            }),
-            toughness.map_or(printed.1, |v| {
-                self.off_battlefield_layer_value(v, object, controller)
-            }),
-        )
+        self.off_battlefield_pt(object, controller, Some(cda))
     }
 
     /// Contextual predicates must read CDA power rather than a printed star's
@@ -1941,15 +1933,6 @@ impl Game {
         self.with_predicate_source(asker, predicate, |source| {
             predicate.matches_printed_spell(spell, kind, source)
         })
-    }
-
-    /// Power as printed, with a characteristic-defining ability evaluated
-    /// for `you` (CR 604.3) instead of the printed star's placeholder.
-    pub(super) fn printed_power(&self, printing: &PrintedCharacteristics, you: PlayerId) -> i32 {
-        printing.pt_cda().and_then(|(power, _)| power).map_or_else(
-            || printing.power.unwrap_or(0),
-            |value| self.off_battlefield_layer_value(value, printing, you),
-        )
     }
 
     pub(crate) fn spell_keywords(&self, object: ObjectId, controller: PlayerId) -> Keywords {

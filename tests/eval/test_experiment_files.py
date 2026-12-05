@@ -261,6 +261,7 @@ def test_etude_finds_each_current_experiment_and_nothing_else() -> None:
         "tla_frontier",
         "tla_frontier_snapshots",
         "tla_learning_utilization",
+        "tla_scene_object_stats",
         "tla_scene_parity",
         "tla_teacher_actor_rows",
         "tla_trophies",
@@ -946,6 +947,27 @@ def test_frontier_eval_jobs_declare_one_typed_pass(tmp_path: Path) -> None:
     )
     assert heuristic.config["version"] == HEURISTIC_VERSION
     assert code_seat(heuristic) == NativeHeuristic(max_actions=64)
+
+
+def test_frontier_card_frames_require_scene_policy_input() -> None:
+    default = tla_frontier.FrontierConfig(size=tla_frontier.SMALL)
+    assert tla_frontier.settings(default).scene is None
+
+    scene = default.model_copy(update={"policy_input": "scene"})
+    without_frames = tla_frontier.settings(scene).scene
+    assert without_frames is not None and not without_frames.card_frames
+
+    with_frames = tla_frontier.settings(
+        scene.model_copy(update={"card_frames": True})
+    ).scene
+    assert with_frames is not None and with_frames.card_frames
+
+    for invalid in (
+        tla_frontier.FrontierConfig(size=tla_frontier.SMALL, card_frames=True),
+        default.model_copy(update={"card_frames": True}),
+    ):
+        with pytest.raises(ValueError, match='requires policy_input="scene"'):
+            tla_frontier.settings(invalid)
 
 
 def test_frontier_medium_input_training_and_evaluation_use_matched_seeds(
