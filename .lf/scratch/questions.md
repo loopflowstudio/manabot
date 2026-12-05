@@ -458,3 +458,8 @@ repeated before abandoned local records were recovered (Etude Task a3689f).
 
 Keep the MTG-698 review files in `scratch/`. Append the Scene result after
 main's new ledger rows, preserving the existing row order.
+
+## MTG-746
+
+- Headless realign dropped the plan's catalog-invariant test (Token/Emblem/MeldResult/BackFace rows ⊂ printed DefinitionRefs), following concept-review finding 2. It was not in the brief and would not have caught this defect. Ship-review can restore it as a guard for future card batches.
+- Open rules question, out of scope: should a token copy of Mirrorhall Mimic-as-Stitched-Assistant keep the Mimic's physical faces as backing? Listed under the plan's deferred findings.

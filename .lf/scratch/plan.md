@@ -12,31 +12,21 @@ Existing v11 checkpoints (including `fra-vow@40903`, `curriculum-s2-vow@40902`, 
 
 ## Done when
 
-- `ContentPack::object_row` returns `back_face: None` whenever `card.copy_overrides_faces()` is true, and returns the catalog back-face name only for front-face-up transforming objects whose copy does not override both physical faces.
-- Rust debug tests verify `object_row`, `catalog_copiable_row`, `effect_execution::copiable_values`, `InputRows::read`, `missing_program_tokens`, and Scene projection across single-faced, front-face DFC, back-face DFC, token, face-down manifest, modal DFC, transformed-copy, duration `Modification::Copy`, and pending `TokenSource::Copy` cases—plus non-overridden transforming DFC and transforming-token controls.
-- A Rust catalog invariant test verifies that every `DefinitionKind::BackFace`, `Token`, `Emblem`, and `MeldResult` row in `default_content_pack()` is present in `catalog_tokens()`'s `DefinitionRef` set and `PROGRAM_VOCABULARY`.
-- A Python v11 `policy.prepare(batch)` regression test reproduces `Mirrorhall Mimic` entering as a copy of `Stitched Assistant`, exploiting itself, and reaching the triggered `Scry 1` decision with departed copy LKI (plus a token copy target), and passes through `managym.encode_observation_batch` and `ActorCritic.prepare(batch)` with `record_vocabulary="catalog"`.
-- `tests/model/test_effect_vocabulary.py`, `tests/model/test_pinned_pilot.py`, `managym/cards/tests/cards/dsk.rs`, `managym/cards/tests/cards/vow.rs`, `managym/tests/rules/cr_202_mana_cost.rs`, and `scripts/verify_plan.py` pass cleanly.
+From the brief: transforming/modal DFC copies of single-faced cards, other DFCs and tokens never emit an unregistered `DefinitionRef` or panic; every runtime `DefinitionRef` path is audited; Rust tests cover `object_row`/`copiable_values` across single-faced, DFC and token targets through `missing_program_tokens`; a Python v11 `policy.prepare` regression test reproduces Mirrorhall Mimic copying Stitched Assistant and exploiting itself.
 
-## Acceptance check (demo)
+- `ContentPack::object_row` returns `back_face: None` whenever `card.copy_overrides_faces()` is true; otherwise unchanged (catalog back-face name only for front-face-up transforming objects).
+- The Rust tests and the Python test in `## Review targets` pass, along with the existing consumers `tests/model/test_effect_vocabulary.py`, `tests/model/test_pinned_pilot.py`, `managym/cards/tests/cards/{dsk,vow}.rs`, `managym/tests/rules/cr_202_mana_cost.rs` and `scripts/verify_plan.py run`.
 
-After implementing the fix and atomically installing the rebuilt CPython 3.13 extension:
+## Review targets
 
-```bash
-CARGO_BUILD_JOBS=2 cargo nextest run --manifest-path managym/Cargo.toml \
-  --profile ci --ignore-default-filter --test-threads 2 \
-  -p managym-engine --lib \
-  -E 'test(copiable) | test(object_row) | test(definition_ref)'
+The next concept review passes when all of these hold:
 
-uv run --no-sync python -m pytest \
-  tests/model/test_copy_override_vocabulary.py \
-  tests/model/test_effect_vocabulary.py \
-  tests/model/test_pinned_pilot.py -q
-```
-
-Expected result:
-- Every Rust debug test passes with zero panics from `TokenWriter::into_rules_tokens()`'s vocabulary assertion and empty `missing_program_tokens`.
-- The Python regression test reaches the `Scry 1` decision after `Mirrorhall Mimic` copies `Stitched Assistant` and exploits itself, confirms the continuation frame carries the departed copy LKI, encodes with `managym.encode_observation_batch`, and passes `ActorCritic.prepare(batch)` without `ValueError: policy received a program token outside the vocabulary`.
+1. The `card.name.clone()` branch is gone from `ContentPack::object_row`; its doc comment says the back face is named "on a transforming object's front face, unless a copy covers both faces".
+2. One table test on `object_row` + `catalog_copiable_row`. Hosts: Mirrorhall Mimic (transforming), Glasspool Mimic (modal) and Delver of Secrets under a duration `Modification::Copy`. Targets: Stitched Assistant (single-faced), `token.zombie`, a face-down manifest, Cecil, Dark Knight (front face) and Cecil, Redeemed Paladin (back face). Asserts `back_face == None` for each pair, and that `catalog_copiable_row` matches the target's row for the single-faced and back-face targets but not for the front-face, token and manifest targets. Two controls: an un-copied Cecil and a transforming token copy of Cecil both keep `back_face == Some("Cecil, Redeemed Paladin")`.
+3. One debug-build v11 writer run (`copiable_values` on a departed LKI frame) for a Mimic that copied Stitched Assistant and for one that copied `token.zombie`. Both produce empty `missing_program_tokens` and no panic. These are the two failure shapes: an unregistered reference, and a name with no catalog row.
+4. One Scene projection of a DFC under a copy of a token projects without `SceneReadError`.
+5. `tests/model/test_copy_override_vocabulary.py` has one test. Mirrorhall Mimic copies Stitched Assistant, exploits itself and reaches the `Scry 1` decision with the departed copy LKI in the frame. `encode_observation_batch` and v11 `ActorCritic.prepare(batch)` (`record_vocabulary="catalog"`) then succeed. It has no forward pass and no companion token test, because the Rust test in target 3 covers tokens.
+6. No catalog-invariant test over `Token`/`Emblem`/`MeldResult`/`BackFace` rows. No change to `record_vocabulary.rs`, `test_effect_vocabulary.py`, `content_digest` or the token-embedding row count.
 
 ## Root cause and de-risked audit
 
@@ -69,7 +59,7 @@ When a front-face-up transforming or modal DFC has `copy_overrides_faces() == tr
 
 Probed `catalog_tokens(default_content_pack())` on `31a2adc5c3`:
 - **Catalog inventory:** 1,935 total rows, 179 printed `DefinitionRef`s. **Zero** `DefinitionKind::BackFace`, `Token`, `Emblem`, or `MeldResult` rows are absent from `catalog_tokens()`'s `DefinitionRef` set. The 11 referenced `DefinitionKind::Card` rows are the printed meld/named cards (`Ancestral Anger`, `Bride's Gown`, `Fang, Fearless l'Cie`, `Graf Rats`, `Groom's Finery`, `Hare Apparent`, `Huntmaster of the Fells`, `Midnight Scavengers`, `Sphinx's Approach`, `Vanille, Cheerful l'Cie`, `Wretched Throng`).
-  - Note on the brief's mention of "4 FRA land back faces absent from printed def_refs": verified on `31a2adc5c3` that `managym/cards/src/fra.rs` defines no `back_face` rows and zero `BackFace` rows are absent from printed `DefinitionRef`s. Adding an automated catalog invariant test ensures no future back face, token, emblem, or meld result can drift out of printed `DefinitionRef`s.
+  - The brief mentions "4 FRA land back faces absent from printed def_refs". On `31a2adc5c3`, `managym/cards/src/fra.rs` defines no `back_face` rows, and every `BackFace` row appears among the printed `DefinitionRef`s. The brief's premise is stale, and nothing needs to change.
 
 Audited all 7 `DefinitionRef`-emitting field names in `TokenWriter::serialize_str` (`managym/src/cards/tokens.rs:516-524`):
 
@@ -130,7 +120,6 @@ How every case behaves under this design:
 
 - `managym/src/cards/content_pack.rs`: fix `object_row` and doc comment.
 - `managym/src/agent/effect_execution.rs`: consumer of `catalog_copiable_row` and `append_definition` (no behavior-breaking code change; add Rust unit tests).
-- `managym/src/cards/tokens.rs`: add catalog invariant test covering all non-Card definitions against `catalog_tokens()` `DefinitionRef`s and `PROGRAM_VOCABULARY`.
 - `managym/src/scene/{mod,replacements}.rs`: consumer of `definition_tokens_unchecked(&values.definition, ...)` (no code change needed; add test covering duration `Modification::Copy` of a token onto a DFC).
 - `tests/model/test_copy_override_vocabulary.py`: new Python v11 `policy.prepare(batch)` regression test (distinct basename; avoids touching `test_effect_vocabulary.py` to coordinate cleanly with MTG-736).
 - Unchanged consumers that must stay green: `managym/cards/tests/cards/dsk.rs`, `managym/cards/tests/cards/vow.rs`, `managym/tests/rules/cr_202_mana_cost.rs`, `tests/model/test_effect_vocabulary.py`, `tests/model/test_pinned_pilot.py`, `tests/public_api.json`, and `managym/perf/baseline.json` (verify engine budget digests do not move).
@@ -161,27 +150,27 @@ No auth, credentials, telemetry, untrusted-input, or viewer-privacy changes (`tr
 - The `if card.copy_overrides_faces() { card.name.clone() }` branch in `ContentPack::object_row` (`managym/src/cards/content_pack.rs:662-666`).
 - No files, tests, or fixtures are removed.
 
+## Concept review (plan stage, `d858e49c58`)
+
+The review confirmed the one-expression fix. It found that `back_face` on runtime rows overloads a catalog link ("the next row is my back") with "my copied name". It walked every listed case against current code, and the fix holds for all of them, including the back-face target: `values.faces` is the Mimic's own, so the single-faced-copy-of-back-face guard does not reject it. Review findings and how this plan answers them:
+
+- **Delete the branch and fix the doc comment.** Review target 1.
+- **Drop the catalog-invariant test.** Done: it was not in the brief and would not have caught this defect, which referenced an ordinary card row. Back faces are referenced by construction. An unreferenced token or emblem is legitimate, and the existing debug assertion in `TokenWriter::into_rules_tokens` guards this class. *For ship-review:* the alternative was to keep it as a guard for future card batches. It was passed over because it fails whenever a token is registered before the card that creates it.
+- **Collapse 12 cases × 6 surfaces into one table test plus one run per writer.** Review targets 2–5.
+- **Drop the Python forward pass and the companion token test.** Review target 5.
+
 ## Passes
 
-### Pass 1 — Fix `object_row`, verify all copy/DFC/token paths in Rust and Python
+### Pass 1: fix `object_row` and land review targets 1–6
 
-Single end-to-end pass:
+1. Edit `ContentPack::object_row` (`managym/src/cards/content_pack.rs`) as in `## Chosen approach`, and update its doc comment.
+2. Add the Rust tests (targets 2–4) beside `copiable_values` in `managym/src/agent/effect_execution.rs`, or in the existing copy test module there. Put the Scene case with the Scene tests.
+3. Rebuild the CPython 3.13 extension atomically and add `tests/model/test_copy_override_vocabulary.py` (target 5).
+4. Validate with `cargo fmt --check`, the debug nextest filter from `## Acceptance check` plus `cr_202_mana_cost`, `dsk`, `vow` and `scene`, the three pytest files, and `scripts/verify_plan.py run`. Confirm that `managym/perf/baseline.json` engine-budget digests do not move, since only overriding DFC copies change.
 
-1. **Fix `ContentPack::object_row`** (`managym/src/cards/content_pack.rs`): omit `back_face` when `card.copy_overrides_faces()` is true and update its doc comment.
-2. **Add Rust tests**:
-   - In `managym/src/cards/tokens.rs`: verify every `DefinitionKind::BackFace`, `Token`, `Emblem`, and `MeldResult` row in `default_content_pack()` appears as `(TokenKind::DefinitionRef, id)` in `catalog_tokens()` and has empty `missing_program_tokens`.
-   - In `managym/src/agent/effect_execution.rs`: test `object_row`, `catalog_copiable_row`, `copiable_values`, departing LKI frames, pending `TokenSource::Copy` frames, and `InputRows::read` across:
-     - `Mirrorhall Mimic` copying single-faced `Stitched Assistant` (front-up and transformed back-up),
-     - `Mirrorhall Mimic` copying front-face `Cecil, Dark Knight` and back-face `Cecil, Redeemed Paladin`,
-     - `Mirrorhall Mimic` copying a token (`token.zombie`) and a face-down manifest (`""`),
-     - `Glasspool Mimic` (modal DFC) copying `Stitched Assistant` and `token.zombie`,
-     - Duration `Modification::Copy` on `Delver of Secrets` copying `Stitched Assistant` and `token.zombie` (including Scene projection),
-     - Non-overridden transforming DFC (`Cecil, Dark Knight`) and transforming token copy of `Cecil, Dark Knight` retaining `back_face == Some("Cecil, Redeemed Paladin")`.
-3. **Rebuild the CPython 3.13 extension atomically** and add `tests/model/test_copy_override_vocabulary.py`:
-   - Deterministic reproducer: `Mirrorhall Mimic` enters as a copy of `Stitched Assistant`, exploits itself, and reaches the triggered `Scry 1` decision -> verify departed copy LKI is encoded and `managym.encode_observation_batch` + v11 `ActorCritic.prepare(batch)` (and forward pass) succeed.
-   - Companion test: `Mirrorhall Mimic` enters as a copy of a Zombie token (`token.zombie`) and departs to LKI -> verify `encode_observation_batch` + `policy.prepare(batch)` succeed without panic or `ValueError`.
-4. **Validate**:
-   - `cargo fmt --manifest-path managym/Cargo.toml --all -- --check`
-   - Rust debug nextest runs (`managym-engine`, `cr_202_mana_cost`, `dsk`, `vow`, `scene`)
-   - `uv run --no-sync python -m pytest tests/model/test_copy_override_vocabulary.py tests/model/test_effect_vocabulary.py tests/model/test_pinned_pilot.py -q`
-   - `uv run --no-sync python scripts/verify_plan.py run`
+What this pass will teach: whether any of the 12 host × target pairs hits a path the audit missed, such as a Glasspool Mimic modal face or a manifest. A failure there would reopen the audit, not the fix.
+
+## Deferred findings
+
+- **File Task: serialize the runtime back face from `faces.back.0`, not by name.** Runtime `back_face` is derived from `faces` and `copy_overrides_faces` in the same struct, and the writer turns the name back into an id it already holds. This change would remove the name lookup and the "two back faces share a name" risk. It moves the token stream and state digests for transforming tokens, so it needs an engine-budget recording and a pinned-pilot check. Fold it into the next change that already moves those digests. No present failure.
+- **File Task (rules question): token copies of a Mimic that is a copy.** `from_copiable_values` gives such a token the Mimic's physical faces as backing. Whether the token should instead be a plain token Stitched Assistant (CR 707.8a vs 707.2) is a separate rules outcome. Pass 1 asserts only that this shape encodes without crashing. There is no pending `TokenSource::Copy` shape assertion.
