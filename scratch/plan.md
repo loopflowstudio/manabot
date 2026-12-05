@@ -164,6 +164,61 @@ Boards to measure in `card-perf` via `bench_states` at sizes `4, 8, 16`:
 4. **`cargo-freya-restricted-mana-pricing`**: `Cargo Ship` + `Freya Crescent` + `N` Equipment (`Genji Glove`) + `N` non-Equipment artifacts (`Ring of the Lucii`, `Instant Ramen`) + `N` creatures; checkpoint at priority activation enumeration and payment for `Equip {3}` / artifact activations; grows `N` restricted mana sources × `N` spending contexts (caches: `LayerBoard` shared `Arc<SpendingObject>` and `PaymentModel` `PurposeMask` cache; watch for redundant `SpendingObject` allocations or payment-search expansion across restricted classes).
 5. **`blitzball-legendary-combat-and-realm-reborn`**: `A Realm Reborn` + `Blitzball` + `N` legendary creatures and `N` noncreature permanents (Towns, `Instant Ramen`, `Ring of the Lucii`) after combat damage; checkpoint at postcombat priority activation & spell-payment enumeration; grows `N` granted any-color tap sources and `N` recorded combat-damage snapshots (caches: `LayerBoard` granted-ability evaluation and `PaymentModel` modal any-color sources; watch for payment-search slowdown when every permanent has a 5-color tap ability).
 
+## Card-perf receipts (2026-12-05)
+
+Host: M4 Max, macOS `/usr/bin/time -l` retired instructions. Release builds with
+`cargo build --release --locked --manifest-path managym/Cargo.toml --example bench_steps --example bench_search`
+(workspace defaults, no `benchmark` feature): base `5feea24c69` (merge-base with
+`main`) from a `git archive` copy, candidate `4b5b28b972`. Two runs per side, in
+opposite order.
+
+| Benchmark | Base instructions | Candidate instructions | Change | Digest (both sides) |
+|---|---|---|---|---|
+| `bench_steps` | 35.63e9 / 35.64e9 | 38.60e9 / 38.49e9 | **+8.2%** | `3012881727928954212` (512 games, 115,897 steps) |
+| `bench_search` | 661.6e9 / 662.3e9 | 750.4e9 / 750.5e9 | **+13.4%** | `5016026495055840944` (seed 0) |
+
+Behavior is identical and the cost is not. Neither curated deck holds a FIN card,
+so the cost comes from shared paths the slices added to every game.
+
+**New-card stress states.** `bench_states` had no FIN boards. The new
+`managym/examples/bench_states/fin.rs` adds all five plan shapes. It
+reports `calls` / `states` / `triggers_found` per checkpoint at sizes 4, 8, 16:
+
+- `vivi-high-power-payment`: actions are flat (7/0/0 calls). The combination
+  offers are N + 1, and search simulations grow 20/36/68 with the offers.
+  Linear.
+- `yshtola-end-steps-and-genji-combats`: priority and attack search
+  trigger-source scans grow 73/101/157 (linear). The blink-target search reaches
+  1224/3528/11608 trigger sources: simulations grow with the N + 2 offers
+  (24/40/72), and each rollout's work is linear (51/88/161). That makes the whole
+  search quadratic, as with other target-choice rollouts.
+- `balthier-fran-vehicles-and-crew`: actions 6/10/18. Crew-choice search is
+  flat. Attack search boards grow 56/88/152 (linear).
+- `cargo-freya-restricted-mana-pricing`: the board is N Gloves, N/2 other
+  artifacts and two Ogres, which fits the vector layer's 40 permanents. Actions
+  are 8/13/23. Priority search makes 142/432/1375 payment calls over
+  32/48/80 simulations, so each rollout's work is linear (4.4/9.0/17.2); the
+  search adds one rollout per equip offer. Equip search is flat.
+- `blitzball-legendary-combat-and-realm-reborn`: the actions layer makes
+  73/109/168 payment calls (sublinear). Postcombat search makes
+  9174/15589/24126/36631 calls at 4/8/12/16 with a fixed 28 simulations. This is
+  mildly superlinear (×1.7, then ×2.35 from 8 to 16). The larger boards fund
+  more casts in each rollout. Watch it, but it does not cause the regression.
+
+No new card shows per-rollout superlinear payment or trigger work.
+
+**Optimize scope (for `engine-measure`).** Profile only the two bench
+regressions: `bench_search` +13.4% and `bench_steps` +8.2% retired instructions
+against `5feea24c69`, with digests unchanged. These are games without FIN cards,
+so look at per-step costs the slices added to shared paths. Candidates are
+turn-history writes (`TurnOccurrence`, `PlayerTurnHistory.{combat_phases,
+end_steps}`, `additional_end_steps`), `crewed_this_turn`, the per-hit
+`Arc<Characteristics>` snapshot in `DamageHistory` (Slice 5), the
+`SpendingObject.types` unification in payment search (Slice 4), and any clone
+growth in `GameState`. Bisect the slice commits on retired instructions before
+rewriting. If the remaining cost turns out to be a global hotspot this branch
+did not add, leave it to an `engine-performance` Task.
+
 ---
 
 ## Slices (in build order, riskiest primitive first)
