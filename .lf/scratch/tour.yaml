@@ -1,33 +1,23 @@
-at: 719712559eea12bc00db32f037f9b15035e68015
+at: 66a5f1c9d80521a94baa9eb34d54f596e5d1f5ab
 first:
-  - path: .lf/scratch/ship-review.page.html
-    why: Ship-review summary, key hunks and open choices
-  - path: managym/README.md
-    why: Pinned suites, ledger format and review commands
-  - path: managym/tests/fixtures/external_scenarios.jsonl
-    why: Upstream scenarios, managym tests and missing mechanics
-  - path: managym/tests/rules/cr_303_enchantments.rs
-    why: One Aura fixture covers two upstream suites
-  - path: managym/tests/rules/external_scenarios_ledger.rs
-    why: Source uniqueness, row ordering and engine coverage
-  - path: managym/tests/rules/ledger_guard.rs
-    why: Both ledgers share test and status validation
-  - path: managym/tests/rules/cr_examples_ledger.rs
-    why: The CR examples now use the shared guard
-  - path: managym/tests/support/game.rs
-    why: Priority windows with native trivial-decision skipping
-  - path: managym/tests/rules/cr_510_combat_damage.rs
-    why: Damage steps and blocked status
-  - path: managym/tests/rules/cr_603_trigger_examples.rs
-    why: Simultaneous entry and delayed triggers
-  - path: managym/tests/rules/cr_613_continuous_effects.rs
-    why: Catalog creatures exercise continuous effects
-  - path: managym/tests/rules/cr_601_casting.rs
-    why: Costs and permissions during announcement
-  - path: managym/tests/rules/cr_614_replacement.rs
-    why: Replacement timing, damage and counters
-  - path: .lf/scratch/qa.page.html
-    why: Provenance audit and ledger guard failure cases
+  - path: experiments/reports/tla_scene_scale.md
+    why: Encoder decision, guard failure and unfinished comparisons
+  - path: experiments/tla_scene_scale.py
+    why: Job declarations, writer placement and deal-level scoring
+  - path: experiments/recover_scene_scale_deals.py
+    why: Frozen schedule and engine checks for recovery
+  - path: manabot/scene/input.py
+    why: Token spans and independent printing layouts
+  - path: manabot/backends/torch/scene_policy.py
+    why: Differentiable printing vectors and fixed-weight cache
+  - path: managym/src/scene/choices.rs
+    why: Flashback costs and private payment choices
+  - path: tests/eval/test_tla_scene_scale.py
+    why: Crossed deals, execution receipts and pooled intervals
+  - path: tests/training/test_scene_self_play.py
+    why: Cache parity across Adam and checkpoint resume
+  - path: managym/src/scene/tests.rs
+    why: Printed and granted flashback prices on separate offers
 hide:
-  - path: .lf/scratch/qa.html
-    why: Compiled copy of the QA page
+  - path: scratch/concept-review.page.html
+    why: Alternate rendering of the recorded review

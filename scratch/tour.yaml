@@ -1,23 +1,23 @@
-at: 3fe2dd19fcae397efaed9504c32da4b6222cab4b
+at: 66a5f1c9d80521a94baa9eb34d54f596e5d1f5ab
 first:
   - path: experiments/reports/tla_scene_scale.md
-    why: Encoder result, panel coverage and CPU recovery command
-  - path: experiments/recover_scene_scale_deals.py
-    why: Frozen comparison grid, match keys and write gate
-  - path: scratch/plan.md
-    why: Review 11 targets and pass verification
+    why: Encoder decision, guard failure and unfinished comparisons
   - path: experiments/tla_scene_scale.py
-    why: Paired training, deal admission and cutoff totals
-  - path: managym/src/scene/choices.rs
-    why: Selected play terms and private payment choices
-  - path: managym/src/scene/tests.rs
-    why: Flashback prices, stack exit and private payments
+    why: Job declarations, writer placement and deal-level scoring
+  - path: experiments/recover_scene_scale_deals.py
+    why: Frozen schedule and engine checks for recovery
   - path: manabot/scene/input.py
-    why: Prepared readings and printing program layouts
+    why: Token spans and independent printing layouts
   - path: manabot/backends/torch/scene_policy.py
-    why: Printing forward and collection cache
+    why: Differentiable printing vectors and fixed-weight cache
+  - path: managym/src/scene/choices.rs
+    why: Flashback costs and private payment choices
   - path: tests/eval/test_tla_scene_scale.py
-    why: Recovery fingerprint rejection, replay admission and score pooling
+    why: Crossed deals, execution receipts and pooled intervals
+  - path: tests/training/test_scene_self_play.py
+    why: Cache parity across Adam and checkpoint resume
+  - path: managym/src/scene/tests.rs
+    why: Printed and granted flashback prices on separate offers
 hide:
   - path: scratch/concept-review.page.html
-    why: Source of the rendered earlier review
+    why: Alternate rendering of the recorded review
