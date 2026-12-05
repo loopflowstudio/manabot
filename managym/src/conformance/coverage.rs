@@ -29,7 +29,7 @@ pub enum CoverageScope<'a> {
     Cards(&'a str),
 }
 
-#[derive(Clone, Copy, Serialize)]
+#[derive(Clone, Copy, Debug, PartialEq, Eq, PartialOrd, Ord, Serialize)]
 #[serde(rename_all = "snake_case")]
 enum Face {
     Front,
@@ -63,16 +63,23 @@ fn inventory(scope: CoverageScope<'_>) -> Result<Vec<Definition>, String> {
         if row.fixture {
             continue;
         }
-        let key = pack.definition(pack.card_of_face(id)).unwrap().key;
+        let printing = pack.definition(pack.card_of_face(id)).unwrap();
+        let key = printing.key;
         let selection = match scope {
             CoverageScope::Cards(_) => key,
             CoverageScope::Sets(_) => key.split_once('.').map_or(key, |(set, _)| set),
         };
-        available.insert(selection);
-        if all || requested.contains(selection) {
+        if !key.is_empty() {
+            available.insert(selection);
+        }
+        if all || (!key.is_empty() && requested.contains(selection)) {
             definitions.push(Definition {
                 id,
-                key,
+                key: if key.is_empty() {
+                    printing.registry_name()
+                } else {
+                    key
+                },
                 face,
                 name: row.definition.registry_name(),
             });
@@ -376,4 +383,23 @@ pub fn coverage(
         never_applied: status(Status::NeverApplied),
         failures: report.failures.len(),
     })
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn full_catalog_inventory_distinguishes_keyless_meld_results() {
+        let rows = inventory(CoverageScope::Sets("all")).unwrap();
+        let identities = rows
+            .iter()
+            .map(|row| (row.key, row.face))
+            .collect::<BTreeSet<_>>();
+        assert_eq!(identities.len(), rows.len());
+        for row in rows.iter().filter(|row| row.face == Face::Meld) {
+            assert!(!row.key.is_empty());
+        }
+        assert!(inventory(CoverageScope::Cards("lea.lightning_bolt,")).is_err());
+    }
 }

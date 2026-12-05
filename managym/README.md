@@ -606,8 +606,9 @@ results can gain coverage through play.
 
 The JSON report at `--report` is deterministic apart from `elapsed_ms`. It
 lists every non-fixture `Card`, `BackFace` and `MeldResult` row in scope, with
-each printed ability keyed by `(definition, face, kind, printed_index)` and its
-derived status:
+each printed ability keyed by `(definition, face, kind, printed_index)`.
+The definition uses the catalog key when assigned and the registered name
+for a keyless meld result in the full sweep. Each ability has a status:
 
 - **`resolved`** — `resolved > 0` (declining a "may" still resolves under CR
   608.2d; mana abilities increment `stacked` and `resolved` together).
