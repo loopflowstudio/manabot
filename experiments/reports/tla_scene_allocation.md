@@ -187,8 +187,8 @@ selection or u4000 recommendation is available yet.
 
 ### Paid scorer verification and checkpoint availability
 
-Both archived scoring callbacks and the native extension were rebuilt from
-`d753675b26cf` locally. With the staged corpora, the setup check matched the
+Both archived callbacks ran locally with a native extension rebuilt from
+`d753675b26cf`. With the staged corpora, the setup check matched the
 paid card digest, the native-v4 source digest and the TLA (`a4b83e7a12b4…`)
 and FDN (`a026d5eeadb96…`) scorer file digests. The callbacks admitted all 64
 TLA and 64 FDN deal definitions and resolved four legs, BF16, a 300-second

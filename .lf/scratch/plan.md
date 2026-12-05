@@ -91,8 +91,12 @@ unreachable. The four paid-policy headers and three Scene learner-state
 headers establish that the paid and repaired revisions use different card
 worlds and training-input catalogs. The selected study is the four-arm
 partial screen at the paid engine, with no replacements. The 21:29 UTC
-storage read still showed only u0 raw milestones. See the exact roster in
-[questions.md](questions.md) and the [comparison of receipts](../../experiments/reports/tla_scene_allocation.md#cpu-repair-and-scoring-decision).
+storage read still showed only u0 raw milestones. The exact roster and source
+are pinned in [the scoring selection](../../experiments/tla_scene_allocation_scoring.json).
+At 22:39 UTC only the control had a positive raw milestone (u100). The scorer
+has been checked locally on the paid source and native engine, but launcher SSH
+timed out and no remote scoring ran. See the
+[availability and runtime receipts](../../experiments/reports/tla_scene_allocation.md#paid-scorer-verification-and-checkpoint-availability).
 
 ## Review targets
 
@@ -113,4 +117,15 @@ Built review at `f97a86a0af`, against the MTG-737 stack parent `31333ef7a9`. The
 2. **Done — declarations, CLI smoke and G4 submission** (`bef3067087`, `275ba4399d`): seven jobs admitted from `d753675b26cf` at 11.8 h each, split across `1fbbb017ce74` (w160l8 pair) and `5424c0e0f69b` (other five).
 3. **Done — CUDA gate read** (`f97a86a0af`, reviewed in `0ac456f0c6`): w160l8-p6, w256l8-p4 and w384l8-p6-m4 failed the critic tolerance at retained row 8 after regrouping, before Adam; four arms train. The pass set out to isolate the error on Blackwell and did not: it changed only the report and scratch notes, with no fixed-weight repro and no new test receipt.
 4. **Done — CPU critic and cohort selection** (`162c1b95c7`, `3238f5e6f3`): reproduced the scalar GEMM mismatch, passed the original CPU gate, made partial scoring and retry pins explicit, and selected the four paid learners. Blackwell parity is deferred (SSH timeout before a quote). `uv run --no-sync python scripts/verify_plan.py run --base 3b5d5550cb9a441e9504983be1cf4ab4587c4e74` passed 255 tests in 248.161 s, including the setup gates. The independent CPU parity and multiplicity selection passed 18 tests in 97.65 s, and the scoring and package boundary selection passed 55 tests in 52.15 s. The public API check, probe declaration check and Ruff passed.
-5. **Next — paid-runtime partial readout** (target 4). First bind the four-run selection from `questions.md` to the paid source in `experiments/tla_scene_allocation.py`. The paid commit already contains the `play_tla` and `play_fdn` callbacks and Etude's `EvalJob` can pin a revision. Verify that the declared environment's file digest, card digest, and actual worker agree with the paid runtime before quoting. Do not fingerprint the current engine and run the old one. Then monitor through closure and positive-update delivery, quote against the remaining USD 20 cap, and score `equal-time`, `equal-update`, `trajectory-native`, and `fdn-top` for that explicit partial roster. Pin all primary checkpoint hashes and two or three Scene finalists after the TLA readout. Attribute placement, occupancy, timings, health and complete four-leg results with whole-deal intervals conditional on seed 40902. Report the unresolved contrasts and a bounded u4000 recommendation for approval in `experiments/reports/tla_scene_allocation.md` and update `experiments/ledger.tsv` from observed evidence.
+5. **Done — paid scorer declaration and local runtime check** (`743269d643`): pinned the four runs to the paid source, verified the source, card and heuristic digests and both 64-deal schedules on an isolated native rebuild, and confirmed the launch declares no new learners. `uv run --no-sync python scripts/verify_plan.py run --base 7eba7e01bdd739f1e5691118fa1a76798ed9cd55` passed 243 tests in 29.918 s, including CPU setup parity. Package boundaries passed 51 tests in 27.94 s. The public API and Ruff checks passed. The paid Blackwell and actual scoring-worker receipts remain unverified.
+
+**Blocked — partial readout** (target 4). The launcher on `mini-heart` is
+unreachable, the Scene runs have no positive raw checkpoints in the store, and
+terminal states are unconfirmed. On recovery, check the four pinned runs,
+remaining cap and available lease. If the closed lines have eligible saves,
+follow the report's quote command and score the four stages against the paid
+archive. Confirm the worker identity receipt, freeze the TLA checkpoints before
+selecting FDN finalists, then put the complete-deal results, cost, health and
+seed-conditional recommendation in the report and `experiments/ledger.tsv`.
+If the runs closed without the needed saves, record which contrasts are
+unavailable. Do not replace or re-mix learners.
