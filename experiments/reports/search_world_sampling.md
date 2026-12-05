@@ -82,7 +82,7 @@ Paired on the same roots (first searched root per leg in each slice), ratio of m
 | Exact hand strata vs flat | 121 | 3.17 | 5.91 | 6.4–10.0 | 6.3–11.3 |
 | Independent vs shared order | 121 | 1.27 | 1.52 | 1.5–2.1 | 1.2–2.2 |
 | One-pass weights vs flat | 121 | 1.04 | 1.11 | 1.0–1.2 | 1.0–1.3 |
-| Refreshed vs frozen order (tree) | 142 | 0.82 | 0.94 | 1.0–1.4 | 0.8–1.0 |
+| Refreshed vs frozen order (tree) | 142 | 0.82 | 0.94 | 0.7–1.4 | 0.8–1.0 |
 
 Ranges span the pass and turn slices. Strata's increase follows from the declared estimator: with two or three unknown cards the support exceeds 16 hands, so 15 exact hands carry little mass and one tail hand carries the rest. Mean particle ESS was 2.6 at two unknown cards and 1.4 at three (16 at zero and four or more). The one-pass weights were available at 121 roots after an opponent pass, with mean ESS 15.3, hand-level ESS 6.1 and no zero likelihoods.
 
