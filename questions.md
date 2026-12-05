@@ -125,3 +125,24 @@ Left open:
   (14 tests, 37.41 s), public API check passed (2.46 s wall), and the rebuilt
   CPU smoke took 10.27 s wall with 661 MB maximum RSS. No frozen corpora
   scored and no remote jobs launched.
+
+## Implement pass 2
+
+- Pass start `345eb6d75fc01ea3c9d712eba0f163bd23cea0b0`. Commit
+  `b64877b28d` adds the format control. Group mixed replay by member in the
+  loss, using one set of semantic tables and one draw-weighted denominator.
+  This avoids per-row card-feature tables and keeps inference's scalar member
+  contract. Frequency supervision still trains the semantic head on seen
+  members during dropout. Only prediction inputs are dropped.
+- Defer `ArchetypeSettings` and its header field to Pass 3 where the reader
+  can actually restore the heads. No multi-member changes to the live config.
+- The post-sync identity, all eight next-card probabilities, and the legacy
+  checkpoint SHA-256 matched exactly, including save → load → save.
+  Focused tests passed (7 in 5.71 s). The bounded synthetic smoke took 19.50 s
+  with 715 MB maximum RSS. Pass 1's flat result and paired CI reproduced.
+  No frozen corpora scored and no remote jobs launched.
+- `uv run --no-sync python scripts/verify_plan.py run --base
+  345eb6d75fc01ea3c9d712eba0f163bd23cea0b0` verified 247 tests in 82.688 s
+  including native rebuild. Package boundaries and offline inputs passed
+  (59 tests in 28.12 s). The public API check and changed-file Ruff checks
+  passed.

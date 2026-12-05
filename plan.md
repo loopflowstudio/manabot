@@ -369,27 +369,14 @@ supersedes earlier defaults and the pre-run draft protocol where they conflict.
 
 Paired `flat`, Uniform, EM and native scoring runs locally with member-balanced replay and Torch-free deck summaries. At TLA K=0 on 16 synthetic held-out pools, `flat` scores 6.800 vs Uniform 5.849 (+0.950, paired 95% CI +0.932 to +0.969). See the post-sync parity anchor for Pass 2.
 
-### Pass 2 — Member Axis on `OpponentDeckHypothesizer` & Parity Gate
-- Add `MemberFormat`, `member_format`, `ArchetypeSettings` (schema), and
-  optional metadata fields on `OpponentDeckHypothesizerMetadata`.
-- Generalize `OpponentDeckHypothesizer` (`member_mask`, `[F, C]` stats,
-  per-member `sem_freq_logp` & prior, `format_vec` + zero-init `format_to_trunk`,
-  keyword-only `member`, `[F, C]` key rebinding on load).
-- Update `rao_blackwell_loss`, `create_deck_hypothesis_trainer`,
-  `ingest_trajectories`, `train_steps` for multi-member training with safe
-  `-inf * 0` masking.
-- Wire the `format` arm into `experiments/cross_set_deck_belief.py`.
-- **Gate (`tests/belief/test_cross_set_decks.py`):**
-  1. Single-format model reproduces the post-sync parity anchor above using
-     the same native catalog, and round-trips checkpoint bytes.
-  2. Multi-member model assigns exactly `0` probability outside `member_mask[f]`;
-     unseen member logits are finite and bit-identical when perturbing `id_in`,
-     `id_out`, `id_bias`, `copy_id` on cards outside that member; checkpoint
-     save/load round-trips `[F, C]` stats and rebinds inserted cards.
+### Pass 2 — Complete in `b64877b28d`
+
+Explicit member selection, per-member priors, training-only dropout, and the `format` arm are in place. Legacy identity, probabilities, and checkpoint bytes match the post-sync anchor exactly. At TLA K=0 on the same 16 synthetic pools, `format` scored 5.435 vs `flat` 6.800 (paired delta −1.365, 95% CI −1.382 to −1.347); no frozen scoring.
 
 ### Pass 3 — Archetype Bottlenecks (B1 & B2) + `infer_archetype` + Label Diagnostics
-- Add B1 (prototypes), B2 (color × macro prototypes) and color-only
-  heads, shared `forward_trunk`, `ArchetypeLabels`, and `infer_archetype`.
+- Add `ArchetypeSettings` and its checkpoint field with their first consumers:
+  B1 (prototypes), B2 (color × macro prototypes) and color-only heads, shared
+  `forward_trunk`, `ArchetypeLabels`, and `infer_archetype`.
 - Add complete-deck `DeckStats` KL + standardized MSE + batch-usage balance
   losses to `rao_blackwell_loss` (`LossBreakdown`).
 - Wire `color`, `b1`, `b2` arms and label-quality diagnostics (set-NMI,
