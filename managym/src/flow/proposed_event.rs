@@ -4070,7 +4070,7 @@ mod tests {
 
     #[test]
     fn coverage_attributes_granted_protection_to_akromas_memorial() {
-        use crate::flow::ability_coverage::{AbilityKey, AbilityKind};
+        use crate::flow::ability_coverage::{AbilityKind, CoverageKey};
 
         let deck = BTreeMap::from([
             ("Gray Ogre".into(), 4),
@@ -4104,7 +4104,7 @@ mod tests {
             combat: false,
             amount: 1,
         }));
-        let key = AbilityKey(game.state[grantor].definition_id, AbilityKind::Static, 1);
+        let key = CoverageKey(game.state[grantor].definition_id, AbilityKind::Static, 1);
         let counts = &game.ability_coverage.as_ref().unwrap().counts;
         assert_eq!(counts.len(), 1);
         assert_eq!(counts[&key].applied, 1);

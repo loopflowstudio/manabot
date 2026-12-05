@@ -15,7 +15,7 @@ use crate::{
     cards::content_pack::{default_content_pack, DefinitionKind},
     flow::{
         ability_coverage::{
-            has_spell_program, keyword_trigger_slots, AbilityCounts, AbilityKey, AbilityKind,
+            has_spell_program, keyword_trigger_slots, AbilityCounts, AbilityKind, CoverageKey,
         },
         state_edit::{CardDestination, GameStateEdit},
     },
@@ -220,24 +220,24 @@ struct CardRow<'a> {
 }
 
 fn definition_counts(
-    counts: &BTreeMap<AbilityKey, AbilityCounts>,
+    counts: &BTreeMap<CoverageKey, AbilityCounts>,
     id: CardDefId,
-) -> impl Iterator<Item = (&AbilityKey, &AbilityCounts)> {
+) -> impl Iterator<Item = (&CoverageKey, &AbilityCounts)> {
     counts.range(
-        AbilityKey(id, AbilityKind::Spell, 0)..=AbilityKey(id, AbilityKind::Keyword, usize::MAX),
+        CoverageKey(id, AbilityKind::Spell, 0)..=CoverageKey(id, AbilityKind::Keyword, usize::MAX),
     )
 }
 
 fn card_row<'a>(
     definition: &'a Definition,
-    counts: &BTreeMap<AbilityKey, AbilityCounts>,
+    counts: &BTreeMap<CoverageKey, AbilityCounts>,
 ) -> Result<CardRow<'a>, String> {
     let card = default_content_pack().definition(definition.id).unwrap();
     let mut abilities = Vec::new();
     let mut add = |kind, slots, rating: &dyn Fn(usize) -> AbilityRating| {
         for printed_index in 0..slots {
             let count = counts
-                .get(&AbilityKey(definition.id, kind, printed_index))
+                .get(&CoverageKey(definition.id, kind, printed_index))
                 .copied()
                 .unwrap_or_default();
             let status = match rating(printed_index) {
@@ -293,8 +293,8 @@ fn card_row<'a>(
     add(AbilityKind::Keyword, card.keywords.iter().count(), &|_| {
         AbilityRating::Listed
     });
-    if let Some((AbilityKey(_, kind, index), _)) =
-        definition_counts(counts, definition.id).find(|(AbilityKey(_, kind, index), _)| {
+    if let Some((CoverageKey(_, kind, index), _)) =
+        definition_counts(counts, definition.id).find(|(CoverageKey(_, kind, index), _)| {
             !abilities
                 .iter()
                 .any(|row| row.kind == *kind && row.printed_index == *index && row.counts.is_some())
@@ -405,7 +405,7 @@ struct Sweep<'a> {
     report_path: &'a Path,
     failure_directory: &'a Path,
     began: Instant,
-    counts: BTreeMap<AbilityKey, AbilityCounts>,
+    counts: BTreeMap<CoverageKey, AbilityCounts>,
     failures: BTreeMap<String, (usize, PathBuf)>,
     completed: BTreeSet<CardDefId>,
     commands: usize,
@@ -646,7 +646,7 @@ mod tests {
         let inventory = inventory(CoverageScope::Cards("jou.banishing_light")).unwrap();
         let definition = &inventory[0];
         let counts = BTreeMap::from([(
-            AbilityKey(definition.id, AbilityKind::Triggered, 100),
+            CoverageKey(definition.id, AbilityKind::Triggered, 100),
             AbilityCounts::default(),
         )]);
         let error = card_row(definition, &counts).err().unwrap();

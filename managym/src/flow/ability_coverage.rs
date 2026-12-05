@@ -40,7 +40,7 @@ pub(crate) enum AbilityKind {
 }
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq, PartialOrd, Ord)]
-pub(crate) struct AbilityKey(pub CardDefId, pub AbilityKind, pub usize);
+pub(crate) struct CoverageKey(pub CardDefId, pub AbilityKind, pub usize);
 
 pub(crate) fn has_spell_program(face: &PrintedCharacteristics) -> bool {
     !face.spell_effects.is_empty() || face.types.is_instant_or_sorcery()
@@ -56,7 +56,7 @@ pub(crate) fn keyword_trigger_slots(
         .flat_map(|(slot, ability)| std::iter::repeat_n(slot, ability.keyword_triggers().len()))
 }
 
-fn printed_trigger_key(definition: CardDefId, index: usize) -> AbilityKey {
+fn printed_trigger_key(definition: CardDefId, index: usize) -> CoverageKey {
     default_content_pack()
         .definition(definition)
         .and_then(|face| {
@@ -64,8 +64,8 @@ fn printed_trigger_key(definition: CardDefId, index: usize) -> AbilityKey {
             keyword_trigger_slots(face).rev().nth(from_end)
         })
         .map_or(
-            AbilityKey(definition, AbilityKind::Triggered, index),
-            |slot| AbilityKey(definition, AbilityKind::Static, slot),
+            CoverageKey(definition, AbilityKind::Triggered, index),
+            |slot| CoverageKey(definition, AbilityKind::Static, slot),
         )
 }
 
@@ -86,20 +86,20 @@ impl AbilityCounts {
 
 #[derive(Clone, Debug, Default)]
 pub(crate) struct AbilityCoverageSink {
-    pub counts: BTreeMap<AbilityKey, AbilityCounts>,
-    pub abilities: BTreeMap<PublicId, AbilityKey>,
-    spells: BTreeMap<ObjectId, AbilityKey>,
-    pub mana_bonus: Option<AbilityKey>,
-    pub mana_activations: BTreeMap<(PermanentId, usize), AbilityKey>,
-    pub mana_output: BTreeMap<ObjectId, AbilityKey>,
+    pub counts: BTreeMap<CoverageKey, AbilityCounts>,
+    pub abilities: BTreeMap<PublicId, CoverageKey>,
+    spells: BTreeMap<ObjectId, CoverageKey>,
+    pub mana_bonus: Option<CoverageKey>,
+    pub mana_activations: BTreeMap<(PermanentId, usize), CoverageKey>,
+    pub mana_output: BTreeMap<ObjectId, CoverageKey>,
 }
 
 impl AbilityCoverageSink {
-    pub(crate) fn count(&mut self, key: AbilityKey) -> &mut AbilityCounts {
+    pub(crate) fn count(&mut self, key: CoverageKey) -> &mut AbilityCounts {
         self.counts.entry(key).or_default()
     }
 
-    pub(crate) fn mana(&mut self, key: AbilityKey) {
+    pub(crate) fn mana(&mut self, key: CoverageKey) {
         let counts = self.count(key);
         counts.stacked += 1;
         counts.resolved += 1;
@@ -159,14 +159,14 @@ impl Game {
         default_content_pack().definition(face).map(|_| face)
     }
 
-    pub(super) fn coverage_grant(&self, grant: GrantKey) -> Option<AbilityKey> {
+    pub(super) fn coverage_grant(&self, grant: GrantKey) -> Option<CoverageKey> {
         let index = grant.static_slot()?;
         let permanent = grant.grantor()?;
         let source = self
             .permanent_object(permanent)
             .or_else(|| self.departed_permanent_lki(permanent).map(|lki| lki.object))?;
         let face = self.coverage_face(source)?;
-        Some(AbilityKey(face, AbilityKind::Static, index))
+        Some(CoverageKey(face, AbilityKind::Static, index))
     }
 
     pub(super) fn coverage_activation(
@@ -174,7 +174,7 @@ impl Game {
         source: ObjectId,
         index: usize,
         ability: &ActivatedAbilityDefinition,
-    ) -> Option<AbilityKey> {
+    ) -> Option<CoverageKey> {
         if let Some(grant) = ability.acquired {
             return self.coverage_grant(grant);
         }
@@ -194,7 +194,7 @@ impl Game {
         } else {
             printed.activated_abilities.iter().position(same_program)?
         };
-        Some(AbilityKey(face, AbilityKind::Activated, index))
+        Some(CoverageKey(face, AbilityKind::Activated, index))
     }
 
     /// Remember which printed ability a new activation on the stack came from.
@@ -214,12 +214,12 @@ impl Game {
     }
 
     /// The printed ability a printed replacement or prevention counts against.
-    pub(super) fn coverage_replacement(&self, identity: ReplacementId) -> Option<AbilityKey> {
+    pub(super) fn coverage_replacement(&self, identity: ReplacementId) -> Option<CoverageKey> {
         if !identity.static_ability {
             let face = identity
                 .copy_definition
                 .or_else(|| self.coverage_face(identity.source))?;
-            return Some(AbilityKey(
+            return Some(CoverageKey(
                 face,
                 AbilityKind::Replacement,
                 identity.definition_index,
@@ -229,7 +229,7 @@ impl Game {
             self.coverage_static_source(identity.source, identity.definition_index)?;
         let face = self.coverage_face(source)?;
         let printed = default_content_pack().definition(face)?.statics.get(slot)?;
-        (printed.coverage_rating() == AbilityRating::Application).then_some(AbilityKey(
+        (printed.coverage_rating() == AbilityRating::Application).then_some(CoverageKey(
             face,
             AbilityKind::Static,
             slot,
@@ -254,7 +254,7 @@ impl Game {
                 {
                     return;
                 }
-                let key = AbilityKey(definition, kind, 0);
+                let key = CoverageKey(definition, kind, 0);
                 let sink = self.coverage_sink();
                 sink.spells.insert(spell.object, key);
                 sink.count(key).stacked += 1;
@@ -301,11 +301,11 @@ mod tests {
         let koma = pack.definition_id("Koma, World-Eater").unwrap();
         assert_eq!(
             printed_trigger_key(koma, 0),
-            AbilityKey(koma, AbilityKind::Triggered, 0)
+            CoverageKey(koma, AbilityKind::Triggered, 0)
         );
         assert_eq!(
             printed_trigger_key(koma, 1),
-            AbilityKey(koma, AbilityKind::Static, 1)
+            CoverageKey(koma, AbilityKind::Static, 1)
         );
 
         let vanishing = StaticAbility::Vanishing(3);
@@ -353,7 +353,7 @@ mod tests {
         let original = Target::StackAbility(stacked.id);
         game.push_to_stack(StackObject::ActivatedAbility(stacked));
         game.copy_stack_object(original, player).unwrap();
-        let key = AbilityKey(game.state[grantor].definition_id, AbilityKind::Static, 0);
+        let key = CoverageKey(game.state[grantor].definition_id, AbilityKind::Static, 0);
         let counts = &game.ability_coverage.as_ref().unwrap().counts;
         assert_eq!(counts.len(), 1);
         assert_eq!(counts[&key].stacked, 2);
@@ -370,7 +370,7 @@ mod tests {
         let player = PlayerId(0);
         let source = game.state.zones.zone_objects(ZoneType::Hand, player)[0];
         let face = game.state[source].definition_id;
-        let key = AbilityKey(face, AbilityKind::Triggered, 0);
+        let key = CoverageKey(face, AbilityKind::Triggered, 0);
         let mut printing = default_content_pack()
             .definition(face)
             .unwrap()
@@ -426,7 +426,7 @@ mod tests {
         let player = PlayerId(0);
         let source = game.state.zones.zone_objects(ZoneType::Hand, player)[0];
         let face = game.state[source].definition_id;
-        let key = AbilityKey(face, AbilityKind::Triggered, 0);
+        let key = CoverageKey(face, AbilityKind::Triggered, 0);
         for condition in [
             Condition::AnyGraveyardAtLeast { count: 1 },
             Condition::Always,
