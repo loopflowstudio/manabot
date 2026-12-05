@@ -1286,7 +1286,10 @@ Two objects in the same zone (or outside-game sideboard entries for
   state outside its own zone slot, its own record, or the current decision's
   candidate list (already-chosen targets or selections still distinguish them).
   Historical logs and a settled permanent's payment receipt do not distinguish
-  objects.
+  objects. After a spell leaves the stack, a trigger that checks where its
+  mana came from still distinguishes the lands that paid for it. A trigger
+  that only copies the spell keeps its targets and choices and allows
+  equivalent lands to share a payment offer.
 - **No layer-ordering timestamp or hidden identity.** Face-down objects never
   fold in any zone. Battlefield permanents with any layered static ability
   (printed or granted) or any keyword counter never fold; equal ordinary

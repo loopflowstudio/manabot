@@ -43,7 +43,7 @@ use crate::{
         turn::{RecordedCast, TurnState},
     },
     state::{
-        ability::{AbilitySet, Effect, GrantKey, LinkedAbilitySource},
+        ability::{AbilitySet, ContextRead, Effect, GrantKey, LinkedAbilitySource},
         binding::ObjectBinding,
         card::{
             AbilityGrant, ActivatedAbilityDefinition, CardDefId, CardType, SpellProfile,
@@ -72,7 +72,7 @@ pub(crate) type ActionAliases = Option<Box<[(usize, ObjectId)]>>;
 /// objects. Walks all live rules state once and marks any watched object named
 /// anywhere in it.
 struct ReferenceCensus<'a> {
-    state: &'a GameState,
+    game: &'a Game,
     watch: &'a [ObjectId],
     has_perm_watch: bool,
     named_mask: u64,
@@ -89,7 +89,7 @@ impl<'a> ReferenceCensus<'a> {
 
     fn run_with_perm_flag(game: &'a Game, watch: &'a [ObjectId], has_perm_watch: bool) -> Self {
         let mut census = Self {
-            state: &game.state,
+            game,
             watch,
             has_perm_watch,
             named_mask: 0,
@@ -154,7 +154,13 @@ impl<'a> ReferenceCensus<'a> {
         if !self.has_perm_watch {
             return;
         }
-        if let Some(permanent) = self.state.permanents.get(id.0).and_then(Option::as_ref) {
+        if let Some(permanent) = self
+            .game
+            .state
+            .permanents
+            .get(id.0)
+            .and_then(Option::as_ref)
+        {
             self.mark_object(permanent.object);
         }
     }
@@ -168,7 +174,7 @@ impl<'a> ReferenceCensus<'a> {
 
     #[inline]
     fn mark_card(&mut self, card: CardId) {
-        self.mark_object(self.state.object_of(card));
+        self.mark_object(self.game.state.object_of(card));
     }
 
     #[inline]
@@ -242,7 +248,7 @@ impl<'a> ReferenceCensus<'a> {
             permanents,
             object_to_permanent: _, // storage index
             object_lki: _,          // vouched history (departed objects)
-            spell_lki,              // history except live `copiable` retained for copy triggers
+            spell_lki,              // retained choices and mana origins read by live triggers
             players,
             zones: _,              // zone storage
             library_order_pins: _, // vouched: private branch sampling only, rules never read it
@@ -356,39 +362,7 @@ impl<'a> ReferenceCensus<'a> {
             self.walk_stack_object(stack_object);
         }
 
-        // A departed spell's receipt is read only through a trigger that
-        // still refers to that spell ("if mana from a Treasure was spent to
-        // cast it"); once none does, the receipt is history and the objects
-        // that paid stay interchangeable.
-        let spell_contexts: Vec<ObjectId> = pending_triggers
-            .iter()
-            .map(|trigger| trigger.context)
-            .chain(
-                trigger_placement
-                    .as_deref()
-                    .into_iter()
-                    .flat_map(|placement| {
-                        placement
-                            .remaining
-                            .iter()
-                            .chain(placement.placing.as_ref())
-                            .map(|trigger| trigger.context)
-                    }),
-            )
-            .chain(stack_objects.iter().filter_map(|item| match item {
-                StackObject::TriggeredAbility(trigger) => Some(trigger.context),
-                _ => None,
-            }))
-            .filter_map(|context| match context {
-                Some(Target::StackSpell(spell)) => Some(spell),
-                _ => None,
-            })
-            .collect();
         for lki in spell_lki.values() {
-            if spell_contexts.contains(&lki.object) {
-                lki.spent
-                    .visit_referenced_objects(|obj| self.mark_object(obj));
-            }
             if let Some(copiable) = &lki.copiable {
                 self.walk_spell_on_stack(&copiable.spell);
             }
@@ -702,6 +676,27 @@ impl<'a> ReferenceCensus<'a> {
         }
     }
 
+    // A resolving trigger remains stacked through its last instruction (CR 608.2).
+    // Only a rule that inspects mana origins can distinguish those sources after
+    // the spell leaves. Its copyable choices are visited separately.
+    fn walk_trigger_mana_sources(
+        &mut self,
+        context: Option<Target>,
+        reads_sources: impl FnOnce() -> bool,
+    ) {
+        let Some(Target::StackSpell(spell)) = context else {
+            return;
+        };
+        let Some(spell) = self.game.state.spell_lki.get(&spell) else {
+            return;
+        };
+        if reads_sources() {
+            for origin in spell.spent.mana().iter().filter_map(|unit| unit.source) {
+                self.mark_object(origin.object);
+            }
+        }
+    }
+
     fn walk_triggered_ability(&mut self, trigger: &TriggeredAbilityOnStack) {
         let TriggeredAbilityOnStack {
             source_face: _,
@@ -738,6 +733,12 @@ impl<'a> ReferenceCensus<'a> {
         for &target in targets {
             self.mark_target(target);
         }
+        self.walk_trigger_mana_sources(*context, || {
+            super::resolution::stacked_trigger_rule(trigger).reads_for_modes(
+                ContextRead::TriggeringSpellManaSources,
+                Some(&trigger.chosen_modes),
+            )
+        });
         self.mark_opt_target(*context);
         spent.visit_referenced_objects(|obj| self.mark_object(obj));
         self.mark_opt_grant_key(*acquired);
@@ -814,6 +815,15 @@ impl<'a> ReferenceCensus<'a> {
         if let Some(lki) = source_lki {
             self.walk_object_lki(lki);
         }
+        let game = self.game;
+        self.walk_trigger_mana_sources(*context, || {
+            game.pending_trigger_rule(trigger).is_none_or(|rule| {
+                rule.reads_for_modes(
+                    ContextRead::TriggeringSpellManaSources,
+                    trigger.final_modes(),
+                )
+            })
+        });
         self.mark_opt_target(*context);
         spent.visit_referenced_objects(|obj| self.mark_object(obj));
         self.mark_opt_permanent(*attacker);

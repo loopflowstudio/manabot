@@ -4847,7 +4847,8 @@ mod treasure_provenance {
         game::{five_color_unfunded_setup, force_new_card_in_hand, move_to_hand, Scenario},
         inspect::{now, permanent_named, tapped, zone_of},
         play::{
-            activate_named, cast_card, choose, enter_and_settle, resolve_everything, select_card,
+            activate_named, cast_card, choose, enter_and_settle, resolve_everything, resolve_top,
+            select_card, tap_for_mana,
         },
     };
     use managym::{
@@ -4875,19 +4876,18 @@ mod treasure_provenance {
         s
     }
 
-    /// Sacrifice the Treasure for a floating {G}, then cast Llanowar Elves
-    /// with it.
-    fn cast_elves_with_treasure(s: &mut Scenario) -> ObjectId {
-        let elves = move_to_hand(s, "Llanowar Elves");
+    /// Sacrifice the Treasure for a floating {G}, then spend it on the spell.
+    fn cast_with_treasure(s: &mut Scenario, name: &str) -> ObjectId {
+        let spell = move_to_hand(s, name);
         activate_named(s, "Treasure Token", 0);
         choose(s, |a| matches!(a, Action::ChooseMode { mode: 4, .. }));
         assert!(s
             .battlefield_permanents_named(0, "Treasure Token")
             .is_empty());
-        cast_card(s, elves);
-        let elves = now(s, elves);
-        assert_eq!(zone_of(s, elves), Some(ZoneType::Stack));
-        elves
+        cast_card(s, spell);
+        let spell = now(s, spell);
+        assert_eq!(zone_of(s, spell), Some(ZoneType::Stack));
+        spell
     }
 
     /// Smaug's entry counts the artifacts its controller's opponents
@@ -4913,30 +4913,46 @@ mod treasure_provenance {
     fn smaug_wicked_worm_reads_actual_treasure_mana_not_sacrifice_history() {
         let mut s = board(&["Llanowar Elves"]);
         let before = hand(&s);
-        cast_elves_with_treasure(&mut s);
+        cast_with_treasure(&mut s, "Llanowar Elves");
         assert_eq!(s.game().state.stack_objects.len(), 2, "Smaug triggered");
         resolve_everything(&mut s);
         assert_eq!(hand(&s), before + 1);
         s.assert_life(0, 19);
 
-        let mut s = board(&["Llanowar Elves", "Counterspell"]);
+        let mut s = board(&["Llanowar Elves", "Runeclaw Bear", "Counterspell"]);
+        s.game_mut().mana_payment[0] = managym::state::player::ManaPayment::Auto;
+        // Both Forests will be tapped. Only the second helped cast the spell
+        // whose mana sources Smaug will check again.
+        let first = s.force_permanent_on_battlefield(0, "Forest");
+        s.game_mut().scenario_refresh_priority().unwrap();
+        tap_for_mana(&mut s, first);
+        let elves = move_to_hand(&mut s, "Llanowar Elves");
+        cast_card(&mut s, elves);
+        resolve_everything(&mut s);
+        let second = s.force_permanent_on_battlefield(0, "Forest");
+        s.game_mut().scenario_refresh_priority().unwrap();
+        tap_for_mana(&mut s, second);
+        let forests = [first, second].map(|id| s.game().permanent_object(id).unwrap());
         let counter = force_new_card_in_hand(&mut s, 1, "Counterspell");
         s.set_player_mana_pool(1, "UU");
         let before = hand(&s);
-        let elves = cast_elves_with_treasure(&mut s);
+        let bear = cast_with_treasure(&mut s, "Runeclaw Bear");
         assert!(matches!(
             s.game().state.stack_objects.first(),
-            Some(StackObject::Spell(spell)) if spell.object == elves
+            Some(StackObject::Spell(spell)) if spell.object == bear
         ));
         s.pass_priority();
         choose(
             &mut s,
             |a| matches!(a, Action::CastSpell { object, .. } if *object == counter),
         );
-        assert!(s.choose_target(Target::StackSpell(elves)));
+        assert!(s.choose_target(Target::StackSpell(bear)));
         assert_eq!(s.action_space().kind, ActionSpaceKind::Priority);
+        resolve_top(&mut s);
+        assert_eq!(zone_of(&s, now(&s, bear)), Some(ZoneType::Graveyard));
+        assert!(!s.game().interchangeable(forests[0], forests[1]));
         resolve_everything(&mut s);
-        assert_eq!(zone_of(&s, now(&s, elves)), Some(ZoneType::Graveyard));
+        assert!(s.game().interchangeable(forests[0], forests[1]));
         assert_eq!(hand(&s), before + 1, "the countered spell still draws");
         s.assert_life(0, 19);
 

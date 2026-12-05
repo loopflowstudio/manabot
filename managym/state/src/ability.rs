@@ -256,6 +256,18 @@ impl<'a> TriggerRule<'a> {
                 .intervening_if
                 .is_some_and(|condition| condition.reads(read))
     }
+
+    pub fn reads_for_modes(self, read: ContextRead, chosen: Option<&[usize]>) -> bool {
+        match self.modes().zip(chosen) {
+            Some((rule, chosen)) => {
+                read.in_effects(rule.selected(chosen))
+                    || self
+                        .intervening_if
+                        .is_some_and(|condition| condition.reads(read))
+            }
+            None => self.reads(read),
+        }
+    }
 }
 
 /// The event that causes a triggered ability to trigger (CR 603.1).
@@ -910,6 +922,8 @@ pub enum ContextRead {
     /// The permanent or spell whose event triggered the ability, which may
     /// have left its zone by the time the ability resolves.
     TriggeringObject,
+    /// The objects that produced mana spent to cast the triggering spell.
+    TriggeringSpellManaSources,
     PaidCost,
     /// A characteristic of the source other than power, read as it last
     /// existed once it has left (CR 608.2h).
@@ -982,8 +996,11 @@ impl Condition {
             Self::AllOf(items) | Self::AnyOf(items) => items.iter().any(|item| item.reads(read)),
             Self::TriggeringHadCounters
             | Self::TriggeringMatches(_)
-            | Self::TriggeringSpellMatches(_)
-            | Self::TriggeringSpellManaFrom(_) => read == ContextRead::TriggeringObject,
+            | Self::TriggeringSpellMatches(_) => read == ContextRead::TriggeringObject,
+            Self::TriggeringSpellManaFrom(_) => matches!(
+                read,
+                ContextRead::TriggeringObject | ContextRead::TriggeringSpellManaSources
+            ),
             Self::Not(inner) => inner.reads(read),
             _ => false,
         }
@@ -5490,6 +5507,38 @@ mod tests {
             effect_target_requirements([&inferred, &explicit, &inferred, &explicit]).as_ref(),
             [creature.clone(), creature]
         );
+    }
+
+    #[test]
+    fn only_selected_trigger_modes_and_the_intervening_condition_read_mana_sources() {
+        use super::{Condition, ContextRead, Effect, Modes, TriggerRule};
+
+        let sources = ContextRead::TriggeringSpellManaSources;
+        let condition = Condition::TriggeringSpellManaFrom(Default::default());
+        let effects = [Effect::TriggerModes(Modes {
+            modes: vec![
+                vec![Effect::CopyTriggeringObject],
+                vec![Effect::If {
+                    condition: condition.clone(),
+                    then: vec![Effect::draw_cards(1.into())],
+                    otherwise: vec![],
+                }],
+            ],
+            ..Default::default()
+        })];
+        let rule = TriggerRule {
+            effects: &effects,
+            event: None,
+            intervening_if: None,
+        };
+        assert!(rule.reads_for_modes(sources, None));
+        assert!(!rule.reads_for_modes(sources, Some(&[0])));
+        assert!(rule.reads_for_modes(sources, Some(&[1])));
+        assert!(TriggerRule {
+            intervening_if: Some(&condition),
+            ..rule
+        }
+        .reads_for_modes(sources, Some(&[0])));
     }
 
     #[test]
