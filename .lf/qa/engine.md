@@ -756,3 +756,12 @@ Read when the change touches the rules engine (`managym/src`, `managym/state`, `
   decision: the text agent's closed tables (`effect_phrase`, delayed-event
   codes) reject a new record name or code. On a debug wheel, 300 games (about
   550 prepared phase-ins) took about six minutes with text capture.
+- Delayed triggers that watch one object (earthbend's return, CR 400.7,
+  603.7c): use the public `Permanent.object_id` and `Card.id` to correlate a
+  visible physical card across zones. Check `Permanent.id` separately for a
+  fresh battlefield appearance. A land that dies or is exiled returns tapped
+  and unanimated only if it stays where the trigger expects it. With
+  `skip_trivial`, one `env.step` can include the next untap step, so compare
+  `turn.turn_number` before treating an untapped land as a bad return. For the
+  second move, use Boiling Rock Rioter to exile the dead land in response to
+  the return trigger. The land stays in exile.
