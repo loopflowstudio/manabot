@@ -9,7 +9,7 @@ Every announced target slot, clause index, legal mask, and divided amount preser
 ```bash
 CARGO_BUILD_JOBS=2 cargo nextest run --profile ci --ignore-default-filter --test-threads 2 \
   --manifest-path managym/Cargo.toml \
-  -p managym-engine --lib -E 'test(target_authority_tests) | test(resolution_tests::counter) | test(effect_value_keeps_target_lki)' && \
+  -p managym-engine --lib -E 'test(target_authority_tests) | test(resolution_tests::counter) | test(effect_value_keeps_target_lki) | test(per_recipient_amount)' && \
 CARGO_BUILD_JOBS=2 cargo nextest run --profile ci --ignore-default-filter --test-threads 2 \
   --manifest-path managym/Cargo.toml \
   -p managym-cards --test tla -E 'test(solstice_revelations)' && \
@@ -111,12 +111,7 @@ Reshape the existing shared paths in `managym/src/flow/` instead of adding paral
 
 - **Pass 3 — verified `a5d1928c68`:** Atomically rebuilt the retained catalog's dev extension (8.64s build). Twenty-five directed debug tests passed (7.74s build / 0.222s tests), including the complete definitions module, all Solstice witnesses, and cold restore for Rolling Thunder and Gandalf divisions. The public API check passed (2.06s), and 76 pinned-pilot, API contract, package boundary, Academy stack-target and replay tests passed (17.03s). Formatting and diff checks passed.
 
-## Review targets
-
-- **A per-recipient amount keeps `ObjectSelector::Target(_)` on the active clause.** `GameValueEnv::property` (`resolution.rs:612`) rebinds every `Target(_)` read to `self.slot`. `DealDamage` and `PutCounters` now pass slots from `ClauseTarget(i)` and `AllTargets`, so `DealDamage { amount: Target(mine).power, what: ClauseTarget(1) }` reads the victim's power (probe: expected 4, got 2). Use the recipient only when `slot.requirement == frame.active_requirement`; `TargetDivision` and `TargetShare` keep reading the recipient. No authored card reaches the cross-clause read (every authored `ClauseTarget`/`AllTargets` damage or counter amount is fixed), so catalog identity does not move.
-  - Check: a `resolution_tests` witness where a 4-power clause 0 target and a 2-power clause 1 target give `effect_value_in(Target.power, frame, Some(clause 1 slot), ..) == 4`.
-  - Check: a resolved `DealDamage` over `ClauseTarget(1)` with that amount marks 4 damage, and the `PutCounters` twin puts 4 counters.
-  - Check: two `Targets(_)` slots of one clause still each read their own power.
+- **Pass 4 — `16e4444c65` (started at `a2b59edd3d`):** Kept singular property reads on the active clause unless the recipient belongs to it. Both new witnesses reproduced 2 instead of 4 before the fix (56.98s). Four directed engine tests passed (41.31s), including 4 damage and 4 counters across clauses, 4 and 2 per recipient within one clause, and unchanged division/share reads. Both Biogenic Upgrade tests passed (42.42s). The rebuilt dev extension (50.93s) returned the same content digest. Formatting and diff checks passed. The original-base verifier preview selected all 17 card roots plus rules, conformance, vector and Python checks. No full verifier receipt was produced. Those suites and Engine Budget stay with CI.
 
 ## Shared mechanisms
 
