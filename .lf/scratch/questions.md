@@ -1498,3 +1498,14 @@ and listed statics and keywords have their own counts.
 - Keep `PendingManaBonus.printed_index`. A pending trigger's remaining output
   can be shared by printed and delayed triggers. Matching on only that output
   would assign some delayed effects to a printed program.
+
+## MTG-605 Pass 5 review decisions (headless realign)
+
+- Q1: Took the recommended CPU-time step budget on unix with a direct `libc`
+  dependency behind `cfg(unix)`. The alternative was the wall clock plus a
+  relaxed replay comparison. That would keep target 7 and MTG-765 dependent
+  on host load. The change is reversible and internal.
+- Q2: MTG-765 waits for the Krenko rerun under the CPU budget and closes if
+  the case completes.
+- Q3: Printed-slot provenance on activated abilities and statics stays
+  deferred as a possible `engine` Task.
