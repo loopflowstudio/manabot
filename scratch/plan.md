@@ -821,6 +821,45 @@ instructions (−0.003% from the control), and search retired 671,764,489,997
 The pass verifier from `ca216b7c48` through `6ca199328e` passed in
 248.570 s with 2,727 Rust and 234 Python tests.
 
+### Engine performance review, decision pass 5
+
+**Advance to compress.** Pass 4 identified one extra game clone between
+each final Goblin selection and funding. The paired debugger counts fell
+from 4 / 8 / 16 to 0 / 0 / 0, with funding still reached once per offer.
+The combined Bolg run retired 5.52% fewer instructions. Review compared
+all 28 ordered sacrifice outcomes and payment witnesses, all 402 HOB work
+rows and 51 checkpoint captures against the pass control. They matched.
+All 15 directed debug tests passed again, including the nonzero fee that
+must preserve pooled green, nested payments, ward, Smaug and both cache
+checks.
+
+The M4 Max release receipts use the workspace defaults for both curated
+examples. Synced main `ab834416e6` has the same engine, benchmarks and
+content as the measured main `0bd39f924b`. Review head `b2bff57e14`
+differs from measured candidate `8f1a282a0f` only in notes.
+
+| Workload | Synced main instructions | Pass 4 control | Pass 5 candidate | Candidate vs. main |
+|---|---:|---:|---:|---:|
+| 512 games | 36,830,079,151 | 37,206,647,256 | 37,205,621,964 | +1.02% |
+| Three-seed search | 662,139,186,008 | 671,776,017,970 | 671,764,489,997 | +1.45% |
+
+Both default examples and fresh candidate CPU profiles matched on
+117,147 steps, all four budget digests, 120 ordered action counts, three
+full score digests, simulation totals and zero cap hits. The pass changed
+curated instruction counts by less than 0.003%. Neither curated profile
+sampled coupled payment planning during play. Of 2,647 search samples
+in storied reconciliation, 2,412 included board construction. The earlier
+omission control showed that later readers absorb much of this cost.
+
+Bolg priority still expands 755 / 1,566 / 3,802 payment states at 28
+simulations. Across its two search checkpoints, 94 of 124 samples included
+coupled payment planning and only one included the sacrifice candidate
+scan. Elrond's choose-X and Key's namesake replies also grow superlinearly
+as their simulations rise from 24 to 72 and 16 to 64. The profiles and
+controls identify no further redundant HOB operation. General payment
+search, layer construction and rollout cost remain `engine-performance`
+follow-ups. The Bolg saving applies to its constructed boards.
+
 ---
 
 ## Slices (in build order, riskiest primitive first)

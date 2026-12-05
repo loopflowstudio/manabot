@@ -968,3 +968,7 @@ For the Bolg funding comparison, use the saved `1a659e8388` release
 receipts. The pass-start commit `ca216b7c48` has identical engine,
 benchmark and content trees. Use the same offer-index driver and build
 features for the candidate.
+
+For the pass 5 whole-branch comparison, reuse the same-host release receipts
+from `0bd39f924b`. The sync to `ab834416e6` changed no engine, benchmark or
+content files. Sample the candidate separately from the instruction runs.
