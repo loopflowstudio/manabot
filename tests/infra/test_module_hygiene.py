@@ -40,7 +40,6 @@ TEST_ONLY: dict[str, str] = {
     "(docs/experiment-metrics.md)",
     "manabot.sim.guidance": "checkpoint-guided search seats for PUCT and "
     "registered-game replays",
-    "manabot.sim.search.mirror_tree": "mirror search kept with manabot.sim.search",
     "manabot.training.loops.minimal": "documented `etude train` example loop "
     "(docs/training-loop.md)",
 }

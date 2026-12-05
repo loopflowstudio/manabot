@@ -1,0 +1,214 @@
+# Jace S2 versus magnetic-mirror search on open-deck TLA
+
+**Finding (speed settled; playing strength inconclusive).** Vectorizing Jace S2's selective-search frontier missed the preregistered 25% wall-time cut on both tested checkpoints, saving **10.1%** on width-64 MLX (`0.243 s` vs `0.270 s` per decision) and **4.7%** on width-384 CUDA (`0.633 s` vs `0.665 s`). At default allocations, vector Jace S2 cost **4.25×** Quick flat mirror (`0.057 s`) and **11.00×** the 98%-skipped full mirror tree (`0.022 s`) on width 64, and **3.08×** Quick (`0.206 s`) and **7.09×** the full tree (`0.089 s`) on width 384.
+
+The preregistered 24-deal (96-game) matched-cost strength confirmation has **0 of 24 deals completed** on either width. Width-64 MLX calibration remains queued on shared `mini-r2`, and a Colab L4 CUDA calibration check for both widths admitted no runs (no open L4 slots and unpriced new-rental quotes), so matched-cost playing strength is **inconclusive**. Keep the incumbent Quick flat mirror search as the standing default. Total launcher spend is **USD 1.12 of USD 20.00**.
+
+In the exploratory four-deal (16-game) screens, width-64 Jace S2 scored `13/16` against sampled play, `13/16` each in direct duels against Quick and the full tree, and `9/16` against loose flat (`β = 0.02`). **There was no direct width-384 duel.** Against the same sampled opponent on width 384, Quick scored `11/16` (`150 games/h`), the full tree scored `9/16` (`305 games/h`), and both Jace S2 executors scored `8/16` (`45–46 games/h`).
+
+## Question
+
+Does Jace S2 improve replay-verified game score over Quick flat mirror and the confidence-skipped full mirror tree on the same frozen policy, first at their default allocations and then at equal mean wall seconds per decision? This preregistered study (`d836434e0a`) compares both searches directly and against the sampled raw policy under a **USD 20.00** cumulative Etude ceiling across all stages, starts, and retries.
+
+The preregistration committed three predictions and decision rules before any scored run:
+
+- **Executor speed and parity:** On fixed width-64 roots, vector Jace S2 will use at most **75%** of serial Jace S2's mean wall time (≥25% reduction) with identical root choices, probe expansions, and simulated Command counts. A larger time ratio misses the speed prediction; a choice or work mismatch invalidates a pure stepping-speed interpretation.
+- **Comparative strength:** At default allocations, vector Jace S2 will score at least **55%** against Quick. At equal mean decision time, the full mirror tree will score at least **55%** against Jace S2. An observed score below its prediction misses it, and a whole-deal 95% upper bound below 55% rules that advantage out on those deals.
+- **Decision rule:** Prefer a candidate for its checkpoint only if its fresh 24-deal matched-time direct 95% interval clears 50%, its score against sampled play supports the same direction, and its p95 and whole-game time fit the incumbent's measured cost. A win only at a larger default allocation buys strength at the reported additional seconds per game; an interval spanning parity, a failed time match, or contradictory scores against sampled play leaves the standing default in place. Widths are judged independently.
+
+Prior results motivated separate direct and common-opponent readouts: the original mirror study gained `+12.5` to `+17.4` points over sampled play on w13 ([Mirror study](search-mirror.md)); on the hosted width-64 TLA policy, loose flat (`β = 0.02`) scored `70.8%` vs sampled play and Quick (`β = 1`) scored `62.5%` with the paired difference spanning zero ([TLA budget sweep](search_sweep.md)); and MTG-720's unfiltered mirror tree beat flat directly at `28/48` while scoring `25/48` against sampled play ([MTG-720 results](https://github.com/loopflowstudio/manabot/blob/ac57a0f62278e96536a9421ea9163c60a7641bc4/experiments/reports/search_filtering.md)).
+
+## Method
+
+All comparisons run through [`experiments/jace_vs_manabot_search.py`](../jace_vs_manabot_search.py) on two frozen open-deck TLA checkpoints, one training seed per width:
+
+- **Width 64 (`float32`, MLX on owned `mini-r2`):** `tla_trophies_floor/tau-x2@40902`, update 1,000.
+- **Width 384 champion (`bf16`, compact eager CUDA on shared RunPod L40S):** `tla_fdn_champion/w384l8@65501`, update 800.
+
+Both seats in every match share the exact same frozen checkpoint, open decklists, native forced-decision skipping (`skip_trivial=True`), and physical-deal world sampler from the chooser's information set. Terminal wins (`1`), draws (`0.5`), and losses (`0`) take precedence over critic cutoffs. Every completed game is captured and replayed through native semantic Commands before entering the score; a failed branch or replay invalidates that deal block and retains its evidence. The Jace S2 implementation transfers [Jace PR 45](https://github.com/RyanSaxe/jace/pull/45/files/47c5021c3b70149e9ffe7649f403459fb645a4fc) onto Manabot's policy evaluator and physical world sampler, keeping all exploratory search code off the published API.
+
+| Search arm | Allocation and decision rule |
+| --- | --- |
+| Sampled policy (baseline) | One policy forward and a seeded sample; zero search compute. |
+| Quick flat mirror (incumbent) | 16 worlds per retained offer, 1% root prior floor, horizon 12, stochastic policy tail, signed critic, `α = 0.02`, `β = 1.0`, sampled mirror root. |
+| Loose flat mirror (`β = 0.02`) | Same as Quick flat mirror with `β = 0.02`. |
+| Full mirror tree (98% skip) | MTG-720's 2 worlds, 114-Command confirmation budget, depth 24, complete sibling groups, per-world mirror backups, sampled root, plus the same `≥ 0.98` root confidence skip as Jace S2. |
+| Vector Jace S2 (default) | Skip at max prior `≥ 0.98`; otherwise search every legal root offer. Four-of-16 world probe (expand to 16 if provisional move flips policy top-1, max prior `< 0.90`, or top-two Q gap `< 0.05` in `[0, 1]` win probability). Two internal split plies (`p > 0.5 / N`, argmax kept, max 4 leaves per world-offer, single survivors advance in place), argmax tail to Command 24, max hero / prior-weighted expectimax opponent backup, greedy root `argmax Q` (`α = 0`). Stepped in native `VectorEnv` slots. |
+| Serial Jace S2 | Identical algorithm, world seeds, split order, and per-ply batched policy forwards as Vector Jace S2, stepped with individual `managym.Env` instances and exact snapshot restores. |
+
+### Four-stage protocol and experimental controls
+
+1. **Common-position timing (deals 28–31, 4 deals / 16 games per width):** Play sampled policy against sampled policy and run all four default searches (Serial S2, Vector S2, Quick flat, Full mirror tree) on every sixteenth decision with rotated order and identical search seeds after warmup. Clocks cover root inference, skips, world sampling, stepping, backups, and root selection.
+2. **Exploratory four-deal screening and ablations (deals 28–31, 16 games per pairing):** Play the four default searches against sampled play on both widths, plus direct duels and single-factor width-64 ablations (splitting on vs off, expectimax vs minimax vs mirror backup, probe on vs off, `α = 0.02` vs `0`, `min_p` and nucleus filters, and flat mirror `β = 0.02` → greedy root → greedy tail). Select the matched-cost mirror opponent by highest direct screen score against default Jace S2 among Quick, loose flat, and full mirror tree. Predefine *rare roots* as decisions with `≥ 3` legal offers, max prior `< 0.98`, and at least one offer `< 0.01`.
+3. **Matched-cost calibration (deals 28–31):** Hold the selected mirror opponent fixed and time Jace S2 at `1, 2, 4, 8, 16` worlds on the common raw positions to pick the whole world count with mean decision time inside `[0.90, 1.10]` of the opponent.
+4. **Fresh confirmation (deals 64–87, 24 deals / 96 games per duel):** Run default S2 vs Quick and vs the selected opponent, matched S2 vs the selected opponent, and both matched arms vs sampled play, using 10,000 whole-deal bootstrap resamples (seed 756) for 95% intervals.
+
+The width-384 screen played only against sampled policy, so it did not rank mirror opponents head-to-head. The planned width-384 follow-up carries over loose flat, the opponent selected on width 64, for one matched-cost direct duel. It does not replicate the full width-64 confirmation panel.
+
+- **Learned skill vs deck strength and seat order:** Both seats use the exact same frozen checkpoint weights, and every deal crosses both held-out TLA decks across both seats in four legs.
+- **Rules changes and exposure:** Within each run, all compared arms share the same engine sources, pool corpus, and frozen checkpoint; no training occurred.
+- **Policy-only vs search-assisted compute:** Sampled policy uses one forward pass per decision (`0.004 s` width 64; `0.028–0.029 s` width 384). Every search arm is reported with its mean, median, and p95 decision latency, simulated Commands per second, and verified games per worker-hour beside its game score.
+- **Missing games:** Unfinished, failed, or unrun deals remain in the denominator as missing — never scored as zero and never dropped.
+
+## Results
+
+### 1. Does vectorizing Jace S2 cut wall time by at least 25% without changing decisions?
+
+**No — the speed prediction missed on both checkpoints.** On identical width-64 roots (`mini-r2`, MLX `float32`, 178 roots across 4 deals), Vector Jace S2 averaged **0.243 s/decision** versus Serial Jace S2's **0.270 s/decision**, a **10.1% reduction** (ratio **0.899**, per-deal cut **8.7%–11.4%** across deals 28–31, missing the preregistered `≤ 0.75` target). On width-384 roots (RunPod L40S, compact eager CUDA `bf16`, 190 roots across 4 deals), Vector Jace S2 averaged **0.633 s/decision** versus **0.665 s/decision**, a **4.7% reduction** (ratio **0.953**, per-deal cut **0.3%–7.6%** across deals 28–31). Both executors already batch live policy rows per ply (`47.6` rows/call on width 64; `45.5` on width 384), so the comparison measures the gain from changing executors while keeping batched inference. It does not profile the time spent inside inference versus stepping.
+
+On all common timing roots, Serial and Vector Jace S2 matched on every selected offer, probe expansion, split count, and simulated Command count: `0` flips across 178 width-64 roots (max offer Q delta `5.96 × 10⁻⁸` across 206 paired offers) and `0` flips across 190 width-384 roots (`0.0` delta across all 278 paired offers). At default allocations, Vector Jace S2 was **4.25× slower** than Quick flat and **11.00× slower** than the 98%-skipped full mirror tree on width 64, and **3.08×** and **7.09× slower** on width 384.
+
+| Checkpoint and host | Search arm | Mean s/dec | Median s/dec | p95 s/dec | Skipped roots | Simulated Commands/s | Forward rows/call |
+| --- | --- | ---: | ---: | ---: | ---: | ---: | ---: |
+| Width 64, MLX `fp32` (`mini-r2`, 178 roots) | Serial Jace S2 | 0.270 | 0.0039 | 1.137 | 112 / 178 (62.9%) | 3,235 | 47.6 |
+| Width 64, MLX `fp32` (`mini-r2`, 178 roots) | Vector Jace S2 | 0.243 | 0.0038 | 0.985 | 112 / 178 (62.9%) | 3,597 | 47.6 |
+| Width 64, MLX `fp32` (`mini-r2`, 178 roots) | Quick flat mirror | 0.057 | 0.0039 | 0.174 | 106 / 178 (59.6%) | 3,116 | 31.0 |
+| Width 64, MLX `fp32` (`mini-r2`, 178 roots) | Full mirror tree (98% skip) | 0.022 | 0.0039 | 0.072 | 112 / 178 (62.9%) | 1,909 | 17.4 |
+| Width 384, CUDA `bf16` (L40S, 190 roots) | Serial Jace S2 | 0.665 | 0.030 | 2.281 | 118 / 190 (62.1%) | 1,201 | 45.5 |
+| Width 384, CUDA `bf16` (L40S, 190 roots) | Vector Jace S2 | 0.633 | 0.030 | 1.986 | 118 / 190 (62.1%) | 1,260 | 45.5 |
+| Width 384, CUDA `bf16` (L40S, 190 roots) | Quick flat mirror | 0.206 | 0.030 | 0.502 | 112 / 190 (58.9%) | 1,072 | 38.1 |
+| Width 384, CUDA `bf16` (L40S, 190 roots) | Full mirror tree (98% skip) | 0.089 | 0.030 | 0.232 | 118 / 190 (62.1%) | 470 | 17.7 |
+
+### 2. How does default Jace S2 compare against mirror search on the width-384 champion? (Exploratory, 4 deals)
+
+**Exploratory (not a strength finding).** Across the four screening deals (16 replay-verified games per arm against sampled play on RunPod L40S, compact eager CUDA `bf16`), Quick flat mirror won **11/16** (`68.8%`) at **150.2 games/hour**, the 98%-skipped full mirror tree won **9/16** (`56.2%`) at **304.6 games/hour**, and both Jace S2 executors won **8/16** (`50.0%`) at **45.4–45.9 games/hour**. On these four deals, Vector Jace S2 trailed Quick flat by **−18.8 percentage points** paired (per-deal differences `−1, −2, 0, 0` out of 4 games) and trailed the full mirror tree by **−6.2 points** (`0, 0, 0, −1`) while spending **3.7×** Quick's and **8.1×** the full tree's mean decision time.
+
+Serial and Vector Jace S2 agreed on all **1,493 of 1,493** search decisions across all 16 games. On rare roots, Vector Jace S2 overrode policy top-1 on **174 of 301** (`57.8%`) and chose a sub-1% offer on **76 of 301** (`25.2%`), compared with Quick's `50/274` overrides and `0/274` sub-1% picks and the full tree's `49/252` overrides and `1/252` sub-1% picks. Every arm encountered at least one rare root in all 16 legs, so conditional rare-root score equals overall screen score.
+
+| Search arm vs sampled policy (L40S, `bf16`) | Score (W–D–L / 16) | Mean / median / p95 s/dec | Skipped / decisions | Commands/s | Rows/call | Mean s/game incl. replay | Verified games/worker-h |
+| --- | ---: | ---: | ---: | ---: | ---: | ---: | ---: |
+| Serial Jace S2 | 50.0% (8–0–8) | 0.812 / 0.030 / 2.059 | 772 / 1,493 | 1,128 | 40.3 | 78.8 | 45.4 |
+| Vector Jace S2 | 50.0% (8–0–8) | 0.802 / 0.031 / 1.950 | 772 / 1,493 | 1,143 | 40.3 | 77.9 | 45.9 |
+| Quick flat mirror | 68.8% (11–0–5) | 0.219 / 0.030 / 0.476 | 791 / 1,478 | 970 | 32.8 | 23.0 | 150.2 |
+| Full mirror tree (98% skip) | 56.2% (9–0–7) | 0.099 / 0.031 / 0.225 | 778 / 1,367 | 491 | 18.4 | 11.4 | 304.6 |
+
+### 3. How does default Jace S2 compare against mirror search on width 64, and which opponent advances? (Exploratory, 4 deals)
+
+**Exploratory (opponent selection only; not a strength finding).** On the four width-64 screening deals (`mini-r2`, MLX `float32`, 16 games per pairing), default Vector Jace S2 scored **13/16 (`81.2%`)** against sampled play, Quick flat mirror, and the 98%-skipped full mirror tree, and **9/16 (`56.2%`)** against loose flat mirror (`β = 0.02`). Against sampled play, Quick scored **9/16 (`56.2%`)** at **585.2 games/hour** and the full mirror tree scored **8/16 (`50.0%`)** at **1,355.6 games/hour**, while Vector Jace S2 ran at **140.8 games/hour** (`4.2×` slower than Quick, `9.6×` slower than the full tree). Among the three mirror searches, **loose flat mirror (`β = 0.02`)** scored highest directly against default Jace S2 (`7/16` vs `3/16` each for Quick and full mirror tree) and was frozen as the matched-cost opponent for calibration and confirmation.
+
+Unlike width-384 CUDA (where serial and vector Jace S2 agreed on all 1,493 decisions), the MLX `float32` executors chose different offers in **9 of 16** width-64 games against sampled play, consistent with near ties under unregularized `argmax Q`; at the first divergent root in all 9 games, worlds, splits, and simulated Commands were identical, and both executors still finished with identical per-deal scores (`3, 3, 3, 4` → `13/16` each). On rare roots against sampled play, Vector Jace S2 chose a sub-1% offer on `90/254` (`35.4%`) and overrode policy top-1 on `164/254` (`64.6%`), versus `0/194` and `1/206` sub-1% picks for Quick and the full tree.
+
+| Pairing (row arm first; `mini-r2`, MLX `fp32`) | Row score (W–D–L / 16) | Row mean (p95) s/dec | Opponent mean (p95) s/dec | Mean s/game incl. replay | Verified games/worker-h |
+| --- | ---: | ---: | ---: | ---: | ---: |
+| Serial Jace S2 vs sampled policy | 81.2% (13–0–3) | 0.335 (1.197) | 0.004 (0.006) | 29.0 | 123.7 |
+| Vector Jace S2 vs sampled policy | 81.2% (13–0–3) | 0.297 (0.979) | 0.004 (0.005) | 25.5 | 140.8 |
+| Quick flat mirror vs sampled policy | 56.2% (9–0–7) | 0.069 (0.211) | 0.004 (0.006) | 6.0 | 585.2 |
+| Full mirror tree (98% skip) vs sampled policy | 50.0% (8–0–8) | 0.027 (0.071) | 0.004 (0.004) | 2.5 | 1,355.6 |
+| Vector Jace S2 vs Quick flat mirror | 81.2% (13–0–3) | 0.285 (0.975) | 0.069 (0.199) | 32.2 | 111.3 |
+| Vector Jace S2 vs loose flat mirror (`β = 0.02`) | 56.2% (9–0–7) | 0.345 (1.265) | 0.074 (0.205) | 32.2 | 111.4 |
+| Vector Jace S2 vs full mirror tree (98% skip) | 81.2% (13–0–3) | 0.304 (1.037) | 0.028 (0.079) | 29.3 | 122.3 |
+
+### 4. Which components drive Jace S2 and flat mirror behavior on width 64? (Exploratory, 4 deals)
+
+**Exploratory (16 games per contrast; not strength findings).** Single-factor ablations on the four width-64 screening deals isolate three structural behaviors:
+
+1. **Selective two-ply splitting added 66% latency for a tie (`8/16`) on the screening deals.** Default Vector Jace S2 tied a straight argmax rollout tail (0 splits, same 24-ply horizon and probe) at **8/16 (`50.0%`)** while taking `0.309 s/decision` (`p95 1.099 s`) versus `0.186 s/decision` (`p95 0.559 s`).
+2. **Turning off the 4-of-16 two-stage probe cut realized decision time by 14% in the head-to-head screen, which tied at `8/16`.** Across both widths, the probe almost never stopped at 4 worlds — expanding to all 16 worlds on **66/66 (100%)** searched width-64 timing roots, **606/641 (94.5%)** searched width-64 screen roots vs sampled play, **68/72 (94.4%)** searched width-384 timing roots, and **678/721 (94.0%)** searched width-384 screen roots. The two-stage arm had almost half the average batch width (`44.2` vs `81.4` rows/call) and higher mean latency (`0.348` vs `0.300 s/decision`) on its realized trajectory. The duel did not time that contrast on identical roots.
+3. **Backup and prior choices shifted action distribution strongly.** Expectimax beat minimax **11/16 (`68.8%`)**. Adding light prior regularization (`α = 0.02`) tied unregularized `α = 0` at **8/16 (`50.0%`)** while slashing rare-root sub-1% selections from `76/263` (`28.9%`) to `3/246` (`1.2%`) and top-1 overrides from `173/263` to `51/246`. For **mirror backup vs expectimax (both with probe off)**, 3 of 4 deals completed (`6/12` wins: `1/4` deal 28, `2/4` deal 29, `3/4` deal 30 after fixing a floating-point weight normalization bug) and **deal 31 (4 games) remains missing** (queued retry `evals-e865289d38c8-2`), leaving its full 16-game schedule bounded in **`6–10 / 16` (`37.5%–62.5%`)**.
+
+| Single-factor contrast (row arm vs control; width 64, MLX `fp32`) | Row score (W–D–L; missing) | Row mean s/dec | Control mean s/dec |
+| --- | ---: | ---: | ---: |
+| Vector Jace S2 vs straight argmax tail (0 split plies) | 50.0% (8–0–8) | 0.309 | 0.186 |
+| Vector Jace S2 vs minimax opponent backup | 68.8% (11–0–5) | 0.322 | 0.395 |
+| Vector Jace S2 vs light prior (`α = 0.02`) | 50.0% (8–0–8) | 0.326 | 0.294 |
+| Vector Jace S2 vs min-p filter (`0.1 × max`) | 62.5% (10–0–6) | 0.331 | 0.402 |
+| Vector Jace S2 vs nucleus filter (`0.95` mass) | 43.8% (7–0–9) | 0.343 | 0.426 |
+| Vector Jace S2 vs probe off (all 16 worlds at once) | 50.0% (8–0–8) | 0.348 | 0.300 |
+| Mirror backup vs expectimax (both probe off) | 37.5%–62.5% (6–0–6; **4 missing**) | 0.259 | 0.268 |
+| Loose flat (`β = 0.02`) vs Quick flat (`β = 1.0`) | 56.2% (9–0–7) | 0.074 | 0.067 |
+| Greedy root flat (`β = 0.02`) vs sampled loose flat | 50.0% (8–0–8) | 0.067 | 0.071 |
+| Greedy tail + root flat vs greedy root flat | 43.8% (7–0–9) | 0.071 | 0.064 |
+
+### 5. Matched-cost confirmation on 24 fresh deals (Inconclusive — 0 of 24 deals completed)
+
+**Inconclusive: 0 of 24 preregistered fresh deals (0 of 96 games per duel) have been completed on either width.** Width-64 matched-cost calibration against loose flat (`evals-7a3e01cc60e2`, timing S2 at `1, 2, 4, 8, 16` worlds on deals 28–31) remains queued behind another experiment on shared `mini-r2`, so the matched S2 world count inside `[0.90, 1.10]` of loose flat has not been selected and the 24-deal confirmation duels (indices 64–87) have not been launched. CUDA calibration against loose flat was also checked for both widths on Colab L4 (2026-12-05 16:21 UTC), but neither advertised VM had an open slot (`colab-l4-4x-s2-04298059f100` had left active inventory and `colab-l4-4x-s2-30219489a35d` was full) and both quotes requested a new rental at an unknown CU rate, so no CUDA calibration or confirmation run was admitted. Keeping all 24 scheduled deals per duel in the denominator as missing leaves a possible score range of `[0.0%, 100.0%]` and withholds every planned confirmation strength claim.
+
+## What they support
+
+- **Settled findings (speed and instrumentation):**
+  - Vectorizing Jace S2's frontier does **not** clear a 25% wall-time cut on either tested backend: it saved **10.1%** on width-64 MLX `fp32` (`0.243` vs `0.270 s/dec`) and **4.7%** on width-384 eager CUDA `bf16` (`0.633` vs `0.665 s/dec`), with the same per-ply inference batch sizes and simulated work.
+  - Default Jace S2 is substantially more expensive than Manabot's mirror searches on identical positions: **4.25×** Quick flat and **11.00×** the 98%-skipped full mirror tree on width 64, and **3.08×** Quick and **7.09×** the full tree on width 384 (yielding `45.9` vs `150.2` and `304.6` verified games/hour against sampled play on L40S).
+  - Jace's 4-of-16 two-stage probe expanded to 16 worlds on **94%–100%** of searched roots across both widths, and the probe arm saw roughly half the forward batch width (`44` vs `81` rows/call on width 64). The no-probe arm spent **14% less** time per decision in their screen.
+  - Serial and Vector Jace S2 agreed on the tested CUDA positions (`0` decision flips across 1,493 width-384 screen decisions; `0.0` max Q delta on 190 timing roots), while width-64 MLX screen trajectories diverged despite matching on the sampled timing roots. The maximum observed common-root Q difference was `~6 × 10⁻⁸`.
+- **Exploratory directional signals (not findings):**
+  - The 4-deal screens gave different rankings against sampled play: default S2 scored `13/16` against sampled play on width 64 versus Quick's `9/16` and the full tree's `8/16`. Its direct scores were `13/16` against Quick and the full tree and `9/16` against loose flat. On width 384, S2 scored `8/16` against sampled play versus Quick's `11/16`, overriding policy top-1 on 58% of rare roots and choosing sub-1% moves on 25%.
+  - On width 64, removing selective 2-ply splitting saved 40% decision time at `8/16`, while adding light prior regularization (`α = 0.02`) tied `α = 0` at `8/16` and eliminated almost all sub-1% rare-root overrides.
+- **What the numbers cannot settle:**
+  - Matched-cost head-to-head playing strength on fresh deals (0/24 deals run on either width).
+  - Training-seed variance (only one training seed per width was evaluated).
+  - The effect of the 98% skip in isolation. The full-tree arm had no otherwise identical skip-off control.
+  - Whether regularizing Jace S2 with `α = 0.02` (or running compiled CUDA) reverses its poor width-384 screening score against sampled play.
+  - The missing 4 games (deal 31) of the width-64 mirror-backup diagnostic.
+
+## Recommendation
+
+**Keep Quick flat mirror (16 worlds, 1% prior floor, depth 12, `α = 0.02`, `β = 1.0`) as the standing search default**, and do not promote Jace S2, its vectorized frontier, or its 4-of-16 two-stage probe into `manabot/`.
+
+- **Reasoning:** No matched-cost strength win is established (`0/24` confirmation deals run), default Jace S2 costs `3.1×–4.3×` Quick flat (`46` vs `150 games/h` on width-384 L40S), vectorization saved only `5–10%`, the 4-of-16 probe seldom saved worlds and had higher mean decision time in its screen, and unregularized `α = 0` Jace S2 looked worse than Quick on the stronger width-384 champion in exploratory screening (`8/16` vs `11/16`).
+- **What changes next:** Record four lever entries in [`experiments/ledger.tsv`](../ledger.tsv): `jace-s2-vector-frontier` (`rejected`), `jace-s2-two-stage-probe` (`rejected`), `jace-s2-selective-search` (`inconclusive`), and `mirror-tree-confidence-skip` (`inconclusive`). If this line resumes, let the queued `mini-r2` calibration drain before opening fresh MLX width-64 outcomes, or re-quote CUDA calibration on available GPU slots (calibrating each width against loose flat on the same target hardware before launching its 24-deal confirmation). Probe-off and `α = 0.02` are candidates for separate comparisons and do not stand in for the preregistered S2 arm.
+- **What would change this recommendation:** A completed 24-deal matched-cost confirmation whose whole-deal 95% direct interval clears 50% against the matched mirror opponent, corroborated against sampled play, within the incumbent's p95 and whole-game time budget. Independent training seeds would show whether that result transfers beyond the tested checkpoint.
+
+## Caveats
+
+- **Strongest confound — trajectory and skip-rate shifts:** Search changes which states and skip rates a player reaches. Common-position timing on identical raw trajectories isolates per-root cost, while realized-trajectory timings (`0.297–0.345 s` vs `0.243 s` on width 64; `0.802 s` vs `0.633 s` on width 384) include different search trajectories and lower skip rates than the common raw trajectories.
+- **Incomplete schedule (missing denominators):** `0/24` fresh confirmation deals are complete on width 64 and width 384, `4/4` width-64 MLX calibration deals remain queued (`evals-7a3e01cc60e2`), `4/4` CUDA calibration deals per width were unadmitted on Colab L4 (no open slots), and `1/4` deals (4 games, seed 40931) remains missing in the width-64 mirror-backup diagnostic (`evals-e865289d38c8-2`).
+- **Four-deal screening noise floor:** The screening tables have only 4 deals (16 crossed games) per pairing; they have wide deal-level uncertainty and support opponent selection and diagnostic hypotheses only, not strength claims.
+- **Single training seed per width:** Both checkpoints represent one training seed (`40902` for width 64, `65501` for width 384).
+- **Eager inference and MLX float32 sensitivity:** Both widths used compact eager inference (`compiled=False`) to keep compilation out of timing; Inductor compilation on CUDA could shift relative GPU/CPU shares between flat and tree search. On MLX `float32`, small Q differences under `α = 0` are enough to change the chosen offer at a near tie.
+- **Open-deck physical worlds:** All games used disclosed decklists and uniform physical-deal sampling. This transfers the S2 search logic, not Jace's opponent belief model or environment. A search branch failure invalidates a deal here instead of backing up only the valid children.
+
+## Appendix
+
+### Run ledger
+
+Etude limits record **USD 1.12 of USD 20.00 committed** across all eight admitted/queued runs. Owned `mini-r2` runs incurred USD 0.00 rental cost; both RunPod L40S rentals were confirmed deleted on completion.
+
+| Stage | Frozen commit | Etude run ID | Placement (device, precision) | Coverage and state | Launcher cost (USD) |
+| --- | --- | --- | --- | --- | ---: |
+| Width-64 common-position timing | `807d5bde42` | `jace_vs_manabot_search/evals-2e687ef85508` | `mini-r2` (`mini-heart.local`, MLX `fp32`) | Succeeded: 4/4 deals, 16 games, 178 roots | 0.00 |
+| Width-384 common-position timing | `807d5bde42` | `jace_vs_manabot_search/evals-84291e8ae0f5` | `rp-l40s-s6-83c21c387e3f` (L40S, CUDA `bf16`) | Succeeded: 4/4 deals, 16 games, 190 roots | 0.16 |
+| Width-384 screen vs sampled play | `807d5bde42` | `jace_vs_manabot_search/evals-9ca1f024ea80` | `rp-l40s-s6-3f1fb04f233a` (L40S, CUDA `bf16`) | Succeeded: 16/16 deals, 64 games | 0.96 |
+| Width-64 screen and ablations | `627908dfb3` | `jace_vs_manabot_search/evals-8ec0a7341d0e` | `mini-r2` (`mini-heart.local`, MLX `fp32`) | Failed (partial): 66/68 deals, 264 games; 2 mirror-backup deals failed | 0.00 |
+| Width-64 mirror-backup retry (1st) | `72fad6a478` | `jace_vs_manabot_search/evals-e865289d38c8` | `mini-r2` (MLX `fp32`) | Cancelled before start (seed 40931) | 0.00 |
+| Width-64 mirror-backup retry (2nd) | `d6fd661dca` | `jace_vs_manabot_search/evals-e1a8eaa717ce` | `mini-r2` (`mini-heart.local`, MLX `fp32`) | Succeeded: 1/1 deal (seed 40930), 4 games | 0.00 |
+| Width-64 calibration vs loose flat | `e10ef1ea37` | `jace_vs_manabot_search/evals-7a3e01cc60e2` | `mini-r2` (MLX `fp32`) | Queued (waiting for `mini-r2`): 0/4 deals | 0.00 |
+| Width-64 mirror-backup retry (3rd) | `577a546813` | `jace_vs_manabot_search/evals-e865289d38c8-2` | `mini-r2` (MLX `fp32`) | Queued (waiting for `mini-r2`): 0/1 deal (seed 40931) | 0.00 |
+| Width-64 & width-384 CUDA calibration vs loose flat | `a95282eee5` | Not admitted | Colab L4 (`colab-l4-4x-s2`, CUDA) | Unadmitted (no open L4 slots; unpriced new-rental quotes): 0/4 deals per width | 0.00 |
+| Width-64 & width-384 confirmation | — | Not launched | — | 0/24 deals per width (blocked on calibration) | 0.00 |
+
+### Pinned commits, checkpoints and inputs
+
+- **Preregistration commit:** `d836434e0a63a0a804fccf22a70b3dc051b939b5`
+- **Declaration commit:** `807d5bde42b0e77f2a976056ec52d57a9725aa58`
+- **Mirror-backup weight normalization fix:** `72fad6a4786c1387a2d39e421d19e0802ce1186d`
+- **Width-64 screen & opponent freeze commit:** `e10ef1ea37d512d228298e5a56ace6e7fc543e66`
+- **Width-64 checkpoint:** `r2://manabot/jobs/tla_trophies_floor/tau-x2@40902/out/policies/00001000-raw.safetensors` (`5,671,666` bytes, SHA-256 `e99899b91d7a20a86ff69645dc094eb475894afb491b9eee5d08f84506a20bbd`)
+- **Width-384 checkpoint:** `r2://manabot/jobs/tla_fdn_champion/w384l8@65501/out/policies/00000800-raw.safetensors` (`106,746,778` bytes, SHA-256 `07581df36235ce7ce25735521ae7c09be7d709f84ec38f9413eb55bbaf1b929b`)
+- **TLA trophy deck corpus:** `experiments/data/mtg409/pools-v2/corpus.json` (`17,321,701` bytes, SHA-256 `fcf307a506405682936f8310f6eb1059cba23c2ee2ff947e6b137af449004ecb`)
+- **Pre-scoring implementation checks:** A one-world width-64 check on the seed-42 turn-three fixture gave matching serial and vector values on all four offers (absolute tolerance `1e-5`), the same selected offer, two splits, and 142 Commands apiece. With uniform priors the same fixture exercised nine splits and 367 Commands in both executors. At one split ply an independent scalar traversal matched both expectimax and minimax values. Four short basic-land fixture legs passed native capture and replay.
+
+### Artifacts and reproduction
+
+All completed run archives and the retained mirror-backup failure Command trace are published to the artifact store and indexed in [`experiments/data.manifest.json`](../data.manifest.json) (364 total replay-verified games across all five completed runs; every replay SHA-256 matched its archived game bytes, and all latency and prior readings were finite):
+
+```sh
+uv run --extra artifacts python -m manabot.data fetch experiments/data/jace_vs_manabot_search/evals-2e687ef85508.zip
+uv run --extra artifacts python -m manabot.data fetch experiments/data/jace_vs_manabot_search/evals-84291e8ae0f5.zip
+uv run --extra artifacts python -m manabot.data fetch experiments/data/jace_vs_manabot_search/evals-9ca1f024ea80.zip
+uv run --extra artifacts python -m manabot.data fetch experiments/data/jace_vs_manabot_search/evals-8ec0a7341d0e.zip
+uv run --extra artifacts python -m manabot.data fetch experiments/data/jace_vs_manabot_search/evals-e1a8eaa717ce.zip
+uv run --extra artifacts python -m manabot.data fetch experiments/data/jace_vs_manabot_search/failures/40931-mirror-backup.jsonl
+```
+
+The Etude declaration in `experiments/jace_vs_manabot_search.py` selects stages with `JACE_PHASE` (`timing`, `screen`, `calibration`, `confirmation`), `JACE_WIDTH` (`64` or `384`), `JACE_BACKEND` (`mlx` or `cuda`), `JACE_OPPONENT` (`quick`, `loose`, `tree`, with optional `@allocation` suffix), `JACE_WORLDS`, and `JACE_RETRY_SEATINGS`, all sharing `--max-usd 20`.
+
+### Dated change log
+
+- **2026-12-05 05:55 UTC** — Etude admitted the width-64 timing run (`evals-2e687ef85508`) under the stored USD 20 experiment limit and queued it for `mini-r2`. Both checkpoint objects were present in R2 at their declared sizes before submission.
+- **2026-12-05 06:17 UTC** — Etude admitted width-384 timing (`evals-84291e8ae0f5`) on `rp-l40s-s6-83c21c387e3f` while `mini-r2` was occupied. The worker verified the 106,746,778-byte update-800 checkpoint and the 17,321,701-byte pool corpus before setup. Rental confirmed deleted at 06:26 UTC (USD 0.16).
+- **2026-12-05 07:22 UTC** — Width-384 default-allocation screen against sampled play (`evals-9ca1f024ea80`) completed 16/16 blocks (64 replay-verified games) on `rp-l40s-s6-3f1fb04f233a`, rental confirmed deleted (USD 0.96).
+- **2026-12-05** — Width-64 screening (`evals-8ec0a7341d0e`) retained a failed mirror-backup decision on seed 40931 after 246 Commands. Replaying the prefix with chooser 1, search seed `7275429957265654409`, and 16 worlds reproduced a hero win probability of `1.0000000000000002`. Dividing by the sum of the floating-point mirror weights during backup (`72fad6a478`) gave `Q = [1, 1]` on the same root, with 32 splits and 864 simulated Commands while keeping finite and range checks in place. The original Command record is in `experiments/data/jace_vs_manabot_search/failures/40931-mirror-backup.jsonl`. [Implementation and reproducer](loopflow://manabot/task/MTG-756)
+- **2026-12-05 10:00 UTC** — Width-64 screening also failed mirror-backup versus no-probe on seed 40930 with the same out-of-range S2 value; Etude removed the attempt directory before its Command record was copied, so only the seed-40931 record is retained. The queued seed-40931 retry (`evals-e865289d38c8`) was cancelled before it started and both seatings were requeued together from `d6fd661dca`.
+- **2026-12-05 14:00 UTC** — Retry `evals-e1a8eaa717ce` played only the seed-40930 seating: mirror backup won 3/4, all four replays verified, `0.207 s` mean decision time, USD 0.00. The seed-40931 seating was requeued alone (`evals-e865289d38c8-2`), and width-64 calibration against loose flat (`evals-7a3e01cc60e2`) was queued on `mini-r2`.
+- **2026-12-05 14:30 UTC** — Report closed out without launching new runs while `evals-7a3e01cc60e2` and `evals-e865289d38c8-2` remained queued behind other work on shared `mini-r2` (USD 1.12 of USD 20.00 committed, 0/24 fresh confirmation deals completed).
+- **2026-12-05 16:21 UTC** — Etude found four missing CUDA calibration deals per width against loose flat. Both Colab L4 quotes requested a new rental at a CU rate unknown until assignment. Of the two advertised VMs, `colab-l4-4x-s2-04298059f100` had left the active inventory and both slots on `colab-l4-4x-s2-30219489a35d` were occupied. No L4 run was admitted. Both existing MLX runs were still queued and fresh coverage remained 0/24 deals per width.

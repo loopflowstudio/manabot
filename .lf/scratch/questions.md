@@ -27,3 +27,15 @@ rebuilt Python extension agreed on the new catalog digest.
 The compress pass follows Sanguine Statuette's local `becomes` closure
 for The Mechanist. Keeping four ordered modifications gives each ability
 one place to declare its target and duration with the same catalog data.
+
+MTG-756 uses two split plies, a four-of-sixteen-world probe, the MTG-720 full tree's 114-Command confirmation allocation, and 24 fresh four-leg deals. The preregistration freezes the contrasts and cost matching before scoring.
+
+MTG-756 uses Etude 0.5.3 for admission and the repository lock for execution. For the first width-64 submission, the scoped R2 prefix and the shared launcher's full run list were both empty. The client used an empty local records directory for that verified state, avoiding the unrelated experiments in the named bucket.
+
+MTG-756 resume (2026-12-05 14:30 UTC): calibration `evals-7a3e01cc60e2` and the seed-40931 mirror-backup retry `evals-e865289d38c8-2` are queued behind other experiments on shared mini-r2. When calibration finishes, run `.cache/mtg756/timing.py` on it, pick the S2 world count whose mean-time ratio to loose is inside [0.90, 1.10] (closest, less work on ties), then queue `JACE_PHASE=confirmation JACE_OPPONENT=loose JACE_WORLDS=<n>` from a committed revision. Queue with `--source .cache/mtg756/retry-source` because the full records dir triggers `tournament_conflict` against the failed screen. The local .venv was emptied at 14:10 UTC and rebuilt with `uv sync --locked --extra artifacts --extra evaluation --extra mlx --extra dev`.
+
+MTG-756 review-and-publish treats the timings and four-deal screens as a reviewable report, not a finished strength comparison. Calibration and the diagnostic retry were still queued at review. Leave the decision to iterate at experiment-review and preserve the frozen study settings.
+
+MTG-756 L4 placement (2026-12-05 16:21 UTC). Use the frozen loose-flat opponent for the champion replication as well as width 64. Treat the request for open slots as permission to share existing Colab L4s within the USD 20 ceiling. At `a95282eee5`, Etude 0.5.3 quoted a new rental for each width, with no price until assignment. The third listed Colab machine, `3ae718653764`, was still starting with an unobserved CU rate. Resume with a fresh quote and the live experiment run list. CUDA calibration must supply each width's match before fresh confirmation on the same L4 hardware.
+
+MTG-756 publication review preserves the frozen runs and publishes the incomplete strength report for experiment-review. `etude status --experiment jace_vs_manabot_search` still showed width-64 calibration and the diagnostic retry queued, with no CUDA calibration admitted. No new run was started for publication.
