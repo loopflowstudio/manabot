@@ -67,6 +67,116 @@ fn fixture(controller: PlayerId) -> (Game, PermanentId, PermanentId) {
     (game, first, second)
 }
 
+#[test]
+fn departed_spell_is_shared_through_placement_copy_and_reflexive_resolution() {
+    use crate::flow::trigger::TriggerPlacement;
+    use crate::state::game_object::AbilitySource;
+    use std::sync::Arc;
+
+    let player = PlayerId(0);
+    let (mut game, ogre, _) = fixture(player);
+    let source = AbilitySource::exact(game.permanent_object(ogre).unwrap());
+    stack(&mut game, Entry::Spell, player, vec![], vec![], vec![]);
+    let spell = game.state.stack_objects[0].source_object();
+    let context = Some(Target::StackSpell(spell));
+    let copy_program =
+        || InlineTrigger::new(TriggerEvent::Delayed, vec![Effect::CopyTriggeringObject]);
+    for _ in 0..3 {
+        game.enqueue_inline_trigger(source, player, copy_program(), context);
+    }
+    let placing = game.state.pending_triggers_mut().pop();
+    let remaining = vec![game.state.pending_triggers_mut().pop().unwrap()];
+    *game.state.trigger_placement_mut() = Some(Box::new(TriggerPlacement {
+        remaining,
+        placing,
+        active: player,
+        group: 0,
+    }));
+    game.enqueue_inline_trigger(source, player, copy_program(), None);
+    stack(
+        &mut game,
+        Entry::Triggered,
+        player,
+        vec![Effect::WhenYouDo {
+            x: None,
+            program: vec![Effect::CopyTriggeringObject].into(),
+        }],
+        vec![],
+        vec![],
+    );
+    let StackObject::TriggeredAbility(parent) = &mut game.state.stack_objects[1] else {
+        unreachable!();
+    };
+    parent.context = context;
+    let parent_id = parent.id;
+    game.move_object(spell, ZoneType::Graveyard);
+
+    let StackObject::TriggeredAbility(parent) = &game.state.stack_objects[0] else {
+        unreachable!();
+    };
+    let copy = parent.departed_spell.as_ref().unwrap();
+    let placement = game.state.trigger_placement.as_ref().unwrap();
+    for waiting in [
+        &game.state.pending_triggers[0],
+        &placement.remaining[0],
+        placement.placing.as_ref().unwrap(),
+    ] {
+        assert!(Arc::ptr_eq(waiting.departed_spell.as_ref().unwrap(), copy));
+    }
+    assert!(game.state.pending_triggers[1].departed_spell.is_none());
+    let copy = Arc::downgrade(copy);
+    assert_eq!(copy.strong_count(), 4);
+
+    let hash = game.state.deterministic_hash();
+    let mut fork = game.clone();
+    fork.state.pending_triggers[0].departed_spell = None;
+    assert_ne!(hash, fork.state.deterministic_hash());
+    drop(fork);
+    game.state.pending_triggers_mut().clear();
+    game.state
+        .trigger_placement_mut()
+        .as_mut()
+        .unwrap()
+        .remaining
+        .clear();
+    assert!(game.flush_triggers().is_none());
+    assert_eq!(copy.strong_count(), 2, "placement moves the snapshot");
+
+    let Target::StackAbility(duplicate) = game
+        .copy_stack_object(Target::StackAbility(parent_id), player)
+        .unwrap()
+    else {
+        unreachable!();
+    };
+    assert_eq!(
+        copy.strong_count(),
+        3,
+        "an ability copy shares the snapshot"
+    );
+    game.counter_ability(parent_id, None);
+    assert_eq!(copy.strong_count(), 2);
+    game.resolve_top_of_stack();
+    assert_eq!(
+        copy.strong_count(),
+        2,
+        "the reflexive trigger replaces its parent as owner"
+    );
+    assert!(game
+        .stack_index_of(Target::StackAbility(duplicate))
+        .is_none());
+    assert!(game.flush_triggers().is_none());
+    game.resolve_top_of_stack();
+    assert!(matches!(
+        game.state.stack_objects.last(),
+        Some(StackObject::Spell(_))
+    ));
+    assert_eq!(
+        copy.strong_count(),
+        1,
+        "the last ordinary trigger still owns the snapshot"
+    );
+}
+
 fn stack(
     game: &mut Game,
     entry: Entry,
@@ -150,6 +260,7 @@ fn stack(
             target_req_indices: indices,
             target_divisions: Vec::new(),
             context: None,
+            departed_spell: None,
             player: None,
             chosen_modes: Vec::new(),
             inline: Some(Box::new(InlineTrigger::new(TriggerEvent::Delayed, effects))),
@@ -722,6 +833,7 @@ fn counter_spell_cannot_affect_an_ability() {
         target_req_indices: Vec::new(),
         target_divisions: Vec::new(),
         context: Some(Target::StackAbility(ability)),
+        departed_spell: None,
         player: None,
         chosen_modes: Vec::new(),
         inline: Some(Box::new(InlineTrigger::new(

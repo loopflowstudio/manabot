@@ -13,6 +13,7 @@ use crate::state::{
     ability::{DelayedExpiry, DelayedFrequency, InlineTrigger, TriggerProgram, TriggerRuleBody},
     game_object::{AbilitySource, ObjectId, ObjectLki, PlayerId, Target},
     predicate::CardPredicate,
+    stack_object::CopiableSpell,
 };
 
 /// Stable occurrence identity; never a strategic ordering preference.
@@ -71,6 +72,8 @@ pub struct PendingTrigger {
     /// Object from the triggering event that the ability's effects
     /// reference (e.g. the spell that targeted a warded permanent).
     pub context: Option<Target>,
+    /// Final copy choices when the triggering spell has already left.
+    pub departed_spell: Option<Arc<CopiableSpell>>,
     /// The player the triggering event names ("they": the caster of the
     /// triggering spell), separate from its context object.
     pub player: Option<PlayerId>,
@@ -246,6 +249,7 @@ impl PendingTrigger {
             chosen_modes: Vec::new(),
             modes_chosen: false,
             context: None,
+            departed_spell: None,
             player: None,
             attacker: None,
             triggering_amount: 0,
@@ -299,6 +303,9 @@ impl serde::Serialize for PendingTrigger {
         map.serialize_entry("id", &self.id)?;
         map.serialize_entry("ordering_class", &self.ordering_class)?;
         map.serialize_entry("context", &self.context)?;
+        if let Some(spell) = &self.departed_spell {
+            map.serialize_entry("departed_spell", spell)?;
+        }
         if self.player.is_some() {
             map.serialize_entry("player", &self.player)?;
         }

@@ -1821,7 +1821,7 @@ fn copy_targets_change_as_one_assignment() {
     );
 
     let Some(Decision::Retarget { object, .. }) =
-        game.choose_copy_targets(original, PlayerId(0), &[])
+        game.choose_copy_targets(original, PlayerId(0), &[], None)
     else {
         panic!("expected pending copy");
     };

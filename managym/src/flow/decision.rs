@@ -186,6 +186,19 @@ pub enum FrameCompletion {
 }
 
 impl FrameCompletion {
+    /// Child effect scopes resolve the same ability as their parent. Costs
+    /// and replacement procedures are separate work, even with a saved caller.
+    pub(super) fn resolving_ability(&self) -> Option<PublicId> {
+        match self {
+            Self::Ability(id) => Some(*id),
+            Self::Frame(parent)
+            | Self::Selection(parent)
+            | Self::Pass(parent)
+            | Self::Event { frame: parent, .. } => parent.completion.resolving_ability(),
+            _ => None,
+        }
+    }
+
     /// Whether this completion finishes a whole spell, ability or rule
     /// batch rather than returning to a caller inside the same resolution.
     fn ends_instruction(&self) -> bool {
@@ -3857,7 +3870,14 @@ impl Game {
                         .filter_map(|object| self.state.permanent_of(*object))
                         .map(Target::Permanent)
                         .collect();
-                    self.publish_spell_copies(*spell, *player, exceptions, targets);
+                    let departed = self.frame_departed_spell(&suspended.frame).cloned();
+                    self.publish_spell_copies(
+                        *spell,
+                        *player,
+                        exceptions,
+                        targets,
+                        departed.as_deref(),
+                    );
                     self.run_frame(suspended.frame);
                 } else {
                     *self.state.suspended_decision_mut() = Some(suspended);

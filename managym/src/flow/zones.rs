@@ -1,7 +1,7 @@
 // zones.rs
 // Zone management, card movement, and utility methods on Game.
 
-use std::collections::VecDeque;
+use std::{collections::VecDeque, sync::Arc};
 
 use crate::state::permission::{PlayDuration, PlayFace, PlayKeyword, PlayTerms};
 use crate::{
@@ -30,9 +30,7 @@ use crate::{
         permanent::CounterKind,
         permanent::{Permanent, SpellEntry},
         predicate::CardPredicate,
-        stack_object::{
-            CopiableSpell, SpellLki, SpellOnStack, StackObject, TriggeredAbilityOnStack,
-        },
+        stack_object::{CopiableSpell, SpellLki, SpellOnStack, StackObject},
         zone::ZoneType,
     },
 };
@@ -974,24 +972,7 @@ impl Game {
 
     pub(crate) fn remove_stack_ability(&mut self, id: PublicId) -> Option<StackObject> {
         let index = self.stack_index_of(Target::StackAbility(id))?;
-        let ability = self.state.stack_objects_mut().remove(index);
-        let StackObject::TriggeredAbility(TriggeredAbilityOnStack {
-            context: Some(Target::StackSpell(spell)),
-            ..
-        }) = &ability
-        else {
-            return Some(ability);
-        };
-        if self
-            .state
-            .spell_lki
-            .get(spell)
-            .is_some_and(|lki| lki.copiable.is_some())
-            && !self.state.trigger_names_spell(*spell)
-        {
-            self.state.spell_lki_mut().get_mut(spell).unwrap().copiable = None;
-        }
-        Some(ability)
+        Some(self.state.stack_objects_mut().remove(index))
     }
 
     pub(crate) fn stack_is_empty(&self) -> bool {
@@ -1344,23 +1325,18 @@ impl Game {
             .map(|index| self.state.stack_objects_mut().remove(index))
         {
             Some(StackObject::Spell(spell)) => {
-                let mut lki = self.spell_lki(&spell);
-                // Capture the final targets and face before the object changes zones.
-                if self.state.trigger_names_spell(spell.object) {
-                    lki.copiable = Some(std::sync::Arc::new(CopiableSpell {
-                        values: self.copiable_values(spell.object),
-                        spell: SpellOnStack {
-                            spent: spell.spent.without_mana(),
-                            ..spell
-                        },
-                    }));
-                }
-                self.state.spell_lki_mut().insert(spell.object, lki);
-                (to_zone == ZoneType::Battlefield).then_some(SpellEntry {
+                let lki = self.spell_lki(&spell);
+                let cast = (to_zone == ZoneType::Battlefield).then(|| SpellEntry {
                     x: spell.x,
                     kicked: spell.kicked,
-                    payment: self.state[spell.object].is_card().then_some(spell.spent),
-                })
+                    payment: self.state[spell.object]
+                        .is_card()
+                        .then(|| lki.spent.clone()),
+                });
+                let object = spell.object;
+                self.retain_departed_spell(spell);
+                self.state.spell_lki_mut().insert(object, lki);
+                cast
             }
             _ => None,
         };
@@ -1778,10 +1754,46 @@ impl Game {
             .or_else(|| self.state.spell_lki.get(&object).cloned())
     }
 
+    /// Capture the final face and choices only when a trigger names the spell.
+    fn retain_departed_spell(&mut self, spell: SpellOnStack) {
+        let context = Some(Target::StackSpell(spell.object));
+        if !self
+            .state
+            .unplaced_triggers()
+            .any(|trigger| trigger.context == context)
+            && !self
+                .state
+                .stacked_triggers()
+                .any(|trigger| trigger.context == context)
+        {
+            return;
+        }
+        let snapshot = Arc::new(CopiableSpell {
+            values: self.copiable_values(spell.object),
+            spell: SpellOnStack {
+                spent: spell.spent.without_mana(),
+                ..spell
+            },
+        });
+        for trigger in self
+            .state
+            .unplaced_triggers_mut()
+            .filter(|t| t.context == context)
+        {
+            trigger.departed_spell = Some(Arc::clone(&snapshot));
+        }
+        for trigger in self
+            .state
+            .stacked_triggers_mut()
+            .filter(|t| t.context == context)
+        {
+            trigger.departed_spell = Some(Arc::clone(&snapshot));
+        }
+    }
+
     fn spell_lki(&self, spell: &SpellOnStack) -> SpellLki {
         let object = &self.state[spell.object];
         SpellLki {
-            copiable: None,
             object: spell.object,
             definition_id: object.definition_id,
             controller: spell.controller,

@@ -429,6 +429,7 @@ fn printed_ability_carriers_omit_acquired_and_effective_trigger_derives_clock() 
         target_req_indices: Vec::new(),
         target_divisions: Vec::new(),
         context: None,
+        departed_spell: None,
         player: None,
         kicked: false,
         x: 0,
@@ -441,6 +442,7 @@ fn printed_ability_carriers_omit_acquired_and_effective_trigger_derives_clock() 
     assert!(printed_trig.get("acquired").is_none());
     assert!(printed_trig.get("ability_set").is_none());
     assert!(printed_trig.get("intervening_if").is_none());
+    assert!(printed_trig.get("departed_spell").is_none());
     triggered.acquired = Some(key);
     assert!(serde_json::to_value(&triggered)
         .unwrap()
@@ -457,6 +459,7 @@ fn printed_ability_carriers_omit_acquired_and_effective_trigger_derives_clock() 
     assert!(printed_pending.get("acquired").is_none());
     assert!(printed_pending.get("ability_set").is_none());
     assert!(printed_pending.get("intervening_if").is_none());
+    assert!(printed_pending.get("departed_spell").is_none());
     pending.acquired = Some(key);
     assert!(serde_json::to_value(&pending)
         .unwrap()

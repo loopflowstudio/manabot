@@ -44,7 +44,7 @@ use crate::{
         mana::Mana,
         payment::{Contribution, How, PaymentReceipt, SpentMana, Toward},
         permanent::EntryChoice,
-        stack_object::{SpellLki, StackObject},
+        stack_object::{CopiableSpell, SpellLki, StackObject},
     },
 };
 
@@ -537,7 +537,7 @@ impl<'a> Projection<'a> {
         }
     }
 
-    fn retained_target(&mut self, target: Target) {
+    fn retained_target(&mut self, target: Target, departed: Option<&CopiableSpell>) {
         match target {
             Target::Permanent(id) => {
                 if let Some(lki) = self.visible.game.departed_permanent_lki(id) {
@@ -546,8 +546,18 @@ impl<'a> Projection<'a> {
             }
             // A live spell's stack row already carries these facts.
             Target::StackSpell(object) => {
-                if let Some(spell) = self.visible.game.state.spell_lki.get(&object) {
+                if let Some(spell) = self
+                    .visible
+                    .game
+                    .state
+                    .spell_lki
+                    .get(&object)
+                    .filter(|_| self.first_object_read(object))
+                {
                     self.spell_lki(spell);
+                    if let Some(copy) = departed.filter(|copy| copy.spell.object == object) {
+                        self.copiable_spell(copy);
+                    }
                 }
             }
             _ => {}
@@ -566,9 +576,6 @@ impl<'a> Projection<'a> {
     /// A departed spell as it last existed on the stack (CR 608.2h): what a
     /// trigger reading "that spell" will see after it is countered.
     fn spell_lki(&mut self, spell: &SpellLki) {
-        if !self.first_object_read(spell.object) {
-            return;
-        }
         let definition = VisibleReference::definition(Some(spell.definition_id.0));
         self.reference("pre-event object", definition);
         self.field("last known definition", &spell.definition_id);
@@ -578,16 +585,6 @@ impl<'a> Projection<'a> {
         );
         if !spell.profile.is_front() {
             self.field("last known spell profile", &spell.profile);
-        }
-        if let Some(copy) = &spell.copiable {
-            self.field("X", &copy.spell.x);
-            self.field("last known kicker", &copy.spell.kicked);
-            self.spell_modes(&copy.spell.chosen_modes);
-            self.division(&copy.spell.targets, &copy.spell.target_shares);
-            self.field("target clauses", &copy.spell.target_req_indices);
-            for target in &copy.spell.targets {
-                self.target("target", *target);
-            }
         }
         let game = self.visible.game;
         self.summary(|| {
@@ -606,6 +603,18 @@ impl<'a> Projection<'a> {
                 spell.spent.total()
             )
         });
+    }
+
+    fn copiable_spell(&mut self, copy: &CopiableSpell) {
+        let spell = &copy.spell;
+        self.field("X", &spell.x);
+        self.field("last known kicker", &spell.kicked);
+        self.spell_modes(&spell.chosen_modes);
+        self.division(&spell.targets, &spell.target_shares);
+        self.field("target clauses", &spell.target_req_indices);
+        for target in &spell.targets {
+            self.target("target", *target);
+        }
     }
 
     /// An attachment names its object, or the enchanted player's seat.
@@ -1780,7 +1789,7 @@ fn project_stack_object(out: &mut Projection<'_>, object: &StackObject) {
             .context
             .filter(|_| game.stack_object_reads(object, ContextRead::TriggeringObject))
         {
-            out.retained_target(target);
+            out.retained_target(target, ability.departed_spell.as_deref());
         }
     }
     if let Some(spent) = super::continuation::stack_receipt(object) {
@@ -1801,7 +1810,7 @@ fn project_pending_trigger(
         game.pending_trigger_rule(trigger)
             .is_some_and(|rule| rule.reads(ContextRead::TriggeringObject))
     }) {
-        out.retained_target(target);
+        out.retained_target(target, trigger.departed_spell.as_deref());
     }
 }
 
@@ -1844,13 +1853,17 @@ fn project_frame(out: &mut Projection<'_>, effect: &EffectFrame, following: &[Re
         out.retained_object(source);
     }
     if let Some(target) = effect.context {
-        out.retained_target(target);
+        out.retained_target(
+            target,
+            game.frame_departed_spell(effect)
+                .map(std::sync::Arc::as_ref),
+        );
     }
     if let Some(attached) = effect.attached {
         out.retained_object(attached);
     }
     for target in &effect.targets {
-        out.retained_target(target.target);
+        out.retained_target(target.target, None);
     }
     if !effect.queue.is_empty() {
         out.field("remaining instructions", &effect.queue);
@@ -1922,7 +1935,7 @@ fn project_frame(out: &mut Projection<'_>, effect: &EffectFrame, following: &[Re
     if let Some(iteration) = &effect.iteration {
         out.field("remaining iteration subjects", &iteration.remaining.len());
         for target in &iteration.remaining {
-            out.retained_target(target.target);
+            out.retained_target(target.target, None);
             out.target("remaining target", target.target);
             out.field("target eligibility", &(target.requirement, target.legal));
         }
@@ -3161,6 +3174,7 @@ mod tests {
                 target_req_indices: Vec::new(),
                 target_divisions: Vec::new(),
                 context: None,
+                departed_spell: None,
                 player: None,
                 kicked: false,
                 x: 0,

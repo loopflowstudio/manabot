@@ -15,16 +15,20 @@
 //! targets until the last slot is decided; a pending copy joins the stack only then.
 //! The final assignment and its targeting events are published together.
 
-use std::borrow::Cow;
+use std::{borrow::Cow, sync::Arc};
 
 use crate::{
     cards::content_pack::default_content_pack,
-    flow::{decision::Decision, game::Game, resolution::TargetingSource},
+    flow::{
+        decision::{Decision, EffectFrame},
+        game::Game,
+        resolution::TargetingSource,
+    },
     state::{
         ability::TargetRequirement,
         effect::CopyException,
         game_object::{Object, PlayerId, Target},
-        stack_object::StackObject,
+        stack_object::{CopiableSpell, StackObject},
     },
 };
 
@@ -346,8 +350,9 @@ impl Game {
         object: Target,
         controller: PlayerId,
         exceptions: &[CopyException],
+        departed: Option<&CopiableSpell>,
     ) -> Option<Decision> {
-        let copy = self.prepare_copy(object, controller, exceptions)?;
+        let copy = self.prepare_copy(object, controller, exceptions, departed)?;
         self.next_retarget(
             controller,
             Retargeted::Copy(Box::new(copy)),
@@ -379,9 +384,24 @@ impl Game {
         object: Target,
         controller: PlayerId,
     ) -> Option<Target> {
-        let copy = self.prepare_copy(object, controller, &[])?;
+        let copy = self.prepare_copy(object, controller, &[], None)?;
         let targets = copy.stacked.targets().to_vec();
         Some(self.publish_copy(copy, targets))
+    }
+
+    pub(crate) fn frame_departed_spell(&self, frame: &EffectFrame) -> Option<&Arc<CopiableSpell>> {
+        let context @ Target::StackSpell(_) = frame.context? else {
+            return None;
+        };
+        let id = frame.completion.resolving_ability()?;
+        let index = self.stack_index_of(Target::StackAbility(id))?;
+        let StackObject::TriggeredAbility(trigger) = &self.state.stack_objects[index] else {
+            return None;
+        };
+        if trigger.context != Some(context) {
+            return None;
+        }
+        trigger.departed_spell.as_ref()
     }
 
     fn prepare_copy(
@@ -389,6 +409,7 @@ impl Game {
         original: Target,
         controller: PlayerId,
         exceptions: &[CopyException],
+        departed: Option<&CopiableSpell>,
     ) -> Option<PendingCopy> {
         let (mut stacked, mut face) = match self.stack_index_of(original) {
             Some(index) => {
@@ -403,8 +424,7 @@ impl Game {
                 let Target::StackSpell(object) = original else {
                     return None;
                 };
-                let lki = self.state.spell_lki.get(&object)?;
-                let saved = lki.copiable.as_ref()?;
+                let saved = departed.filter(|copy| copy.spell.object == object)?;
                 let source = Object::from_copiable_values(
                     saved.spell.id,
                     saved.spell.controller,
@@ -471,9 +491,10 @@ impl Game {
         controller: PlayerId,
         exceptions: &[CopyException],
         targets: impl IntoIterator<Item = Target>,
+        departed: Option<&CopiableSpell>,
     ) {
         for target in targets {
-            let Some(copy) = self.prepare_copy(spell, controller, exceptions) else {
+            let Some(copy) = self.prepare_copy(spell, controller, exceptions, departed) else {
                 break;
             };
             let count = copy.stacked.targets().len();
@@ -489,11 +510,12 @@ impl Game {
         controller: PlayerId,
         exceptions: &[CopyException],
         candidates: impl IntoIterator<Item = Target>,
+        departed: Option<&CopiableSpell>,
     ) -> Vec<Target> {
         let Some(PendingCopy {
             stacked,
             face: Some(face),
-        }) = self.prepare_copy(spell, controller, exceptions)
+        }) = self.prepare_copy(spell, controller, exceptions, departed)
         else {
             return Vec::new();
         };

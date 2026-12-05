@@ -449,15 +449,6 @@ impl GameState {
             _ => None,
         })
     }
-
-    pub(super) fn trigger_names_spell(&self, spell: ObjectId) -> bool {
-        let context = Some(Target::StackSpell(spell));
-        self.unplaced_triggers()
-            .any(|trigger| trigger.context == context)
-            || self
-                .stacked_triggers()
-                .any(|trigger| trigger.context == context)
-    }
 }
 
 impl Game {
@@ -753,6 +744,7 @@ impl Game {
             target_req_indices: trigger.targets.clauses,
             target_divisions: trigger.targets.divisions,
             context: trigger.context,
+            departed_spell: trigger.departed_spell,
             player: trigger.player,
             kicked: trigger.kicked,
             x: trigger.x,

@@ -262,7 +262,7 @@ impl<'a> ReferenceCensus<'a> {
             permanents,
             object_to_permanent: _, // storage index
             object_lki: _,          // vouched history (departed objects)
-            spell_lki,              // retained choices and mana origins read by live triggers
+            spell_lki: _,           // mana origins are visited through the triggers that read them
             players,
             zones: _,              // zone storage
             library_order_pins: _, // vouched: private branch sampling only, rules never read it
@@ -379,12 +379,6 @@ impl<'a> ReferenceCensus<'a> {
 
         for stack_object in stack_objects {
             self.walk_stack_object(stack_object);
-        }
-
-        for lki in spell_lki.values() {
-            if let Some(copiable) = &lki.copiable {
-                self.walk_spell_on_stack(&copiable.spell);
-            }
         }
 
         if self.has_perm_watch {
@@ -740,6 +734,7 @@ impl<'a> ReferenceCensus<'a> {
             target_req_indices: _,
             target_divisions: _,
             context,
+            departed_spell,
             player: _,
             kicked: _,
             x: _,
@@ -766,6 +761,9 @@ impl<'a> ReferenceCensus<'a> {
             )
         });
         self.mark_opt_target(*context);
+        if let Some(spell) = departed_spell {
+            self.walk_spell_on_stack(&spell.spell);
+        }
         spent.visit_referenced_objects(|obj| self.mark_object(obj));
         self.mark_opt_grant_key(*acquired);
     }
@@ -817,6 +815,7 @@ impl<'a> ReferenceCensus<'a> {
             id: _,
             ordering_class: _,
             context,
+            departed_spell,
             player: _,
             kicked: _,
             x: _,
@@ -848,6 +847,9 @@ impl<'a> ReferenceCensus<'a> {
             })
         });
         self.mark_opt_target(*context);
+        if let Some(spell) = departed_spell {
+            self.walk_spell_on_stack(&spell.spell);
+        }
         spent.visit_referenced_objects(|obj| self.mark_object(obj));
         self.mark_opt_permanent(*attacker);
         self.mark_opt_grant_key(*acquired);

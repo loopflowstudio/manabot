@@ -1153,9 +1153,6 @@ impl Game {
         self.state
             .stack_objects_mut()
             .retain(|item| matches!(item, StackObject::Spell(_)));
-        for lki in self.state.spell_lki_mut().values_mut() {
-            lki.copiable = None;
-        }
         let moves: Vec<_> = self
             .state
             .stack_objects
@@ -2671,7 +2668,8 @@ impl Game {
                 })
             }
             Effect::CopyTriggeringObject => {
-                self.choose_copy_targets(frame.context?, frame.controller, &[])
+                let departed = self.frame_departed_spell(frame).cloned();
+                self.choose_copy_targets(frame.context?, frame.controller, &[], departed.as_deref())
             }
             Effect::ChangeTarget { may_keep, .. } => {
                 let object = self.present_primary_target(frame)?;
@@ -2715,9 +2713,15 @@ impl Game {
                     return None;
                 }
                 let resolved = self.resolve_copy_exceptions(exceptions, frame);
+                let departed = self.frame_departed_spell(frame).cloned();
                 let selector = match targets {
                     CopyTargets::MayChooseNew => {
-                        return self.choose_copy_targets(spell, frame.controller, &resolved);
+                        return self.choose_copy_targets(
+                            spell,
+                            frame.controller,
+                            &resolved,
+                            departed.as_deref(),
+                        );
                     }
                     CopyTargets::Each(selector) | CopyTargets::Set(selector) => selector,
                 };
@@ -2725,8 +2729,13 @@ impl Game {
                     .selected_permanents(selector, frame)
                     .into_iter()
                     .map(Target::Permanent);
-                let legal =
-                    self.legal_spell_copy_targets(spell, frame.controller, &resolved, candidates);
+                let legal = self.legal_spell_copy_targets(
+                    spell,
+                    frame.controller,
+                    &resolved,
+                    candidates,
+                    departed.as_deref(),
+                );
                 if matches!(targets, CopyTargets::Set(_)) && legal.len() > 1 {
                     let objects: Vec<_> = legal
                         .iter()
@@ -2764,7 +2773,13 @@ impl Game {
                         next: 0,
                     });
                 }
-                self.publish_spell_copies(spell, frame.controller, &resolved, legal);
+                self.publish_spell_copies(
+                    spell,
+                    frame.controller,
+                    &resolved,
+                    legal,
+                    departed.as_deref(),
+                );
                 None
             }
             Effect::WinGame => {
@@ -3420,6 +3435,7 @@ impl Game {
             ),
             Effect::WhenYouDo { x, program } => {
                 let x = x.as_ref().map_or(frame.x, |x| self.effect_value(x, frame));
+                let departed = self.frame_departed_spell(frame).cloned();
                 // A spell's reflexive trigger has its card as its source.
                 let trigger = self.enqueue_inline_trigger(
                     frame.source_identity?,
@@ -3428,6 +3444,7 @@ impl Game {
                     frame.context,
                 );
                 trigger.remembered = frame.remembered.clone();
+                trigger.departed_spell = departed;
                 trigger.kicked = frame.kicked;
                 trigger.x = x;
                 trigger.spent = frame.spent.clone();
