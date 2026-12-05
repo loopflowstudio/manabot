@@ -352,7 +352,9 @@ with runtime.scoped(1, "bf16", "cuda"):
 
 On `ScenePolicy`, program-span pooling reduces each program's consecutive token
 span in fixed order and the final critic MLP stays in float32 alongside
-`packed_gru` under autocast.
+`packed_gru` under autocast. Under CUDA BF16 autocast, the per-kind node column
+projections also run in float32. Each projection sees a different number of
+rows when the learner regroups decisions from collection.
 
 Read card-program rows through `SemanticCardEncoder.lookup`
 (`manabot/backends/torch/semantic_cards.py`), never `table[rows]`. Card and fact

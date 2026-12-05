@@ -289,13 +289,35 @@ def test_train_mode_collection_and_learner_agree_before_and_after_update(
         assert not failures, "\n".join(failures)
 
 
-def test_scene_value_mlp_keeps_float32_under_autocast() -> None:
+@pytest.mark.parametrize(
+    ("device", "column_dtype"),
+    [
+        pytest.param("cpu", torch.bfloat16, id="cpu"),
+        pytest.param("cuda", torch.float32, marks=CUDA_BF16, id="cuda"),
+    ],
+)
+def test_scene_forward_precision_under_bf16_autocast(
+    device: str, column_dtype: torch.dtype
+) -> None:
     scene = _scene(priority_root(("Opt",), ("Island", "Island")))
-    with TorchBackend().runtime.scoped(1, "float32", "cpu"):
-        model = ScenePolicy(16, 2, depth=1)
+    with TorchBackend().runtime.scoped(1, "float32", device):
+        model = ScenePolicy(16, 2, depth=1).to(device)
         inputs = model.prepare(scene)
-        with torch.autocast("cpu", dtype=torch.bfloat16):
+        projected_dtypes: list[torch.dtype] = []
+
+        def record_projection(
+            _layer: torch.nn.Module,
+            _inputs: tuple[torch.Tensor, ...],
+            output: torch.Tensor,
+        ) -> None:
+            projected_dtypes.append(output.dtype)
+
+        with (
+            model.columns[0].register_forward_hook(record_projection),
+            torch.autocast(device, dtype=torch.bfloat16),
+        ):
             logits, values = model(inputs)
+    assert projected_dtypes == [column_dtype]
     assert logits.dtype == torch.bfloat16
     assert values.dtype == torch.float32
 

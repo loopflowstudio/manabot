@@ -6,6 +6,7 @@ offered edges and the critic reads the board, viewer, and turn.
 """
 
 from collections.abc import Sequence
+from contextlib import nullcontext
 from typing import NamedTuple, overload
 
 import numpy as np
@@ -361,12 +362,22 @@ class ScenePolicy(nn.Module):
             0, scene.text_node, programs[scene.node_text]
         )
         # Each kind projects only its own columns; attention sees all nodes together.
-        columns = torch.cat(
-            [
-                layer(values)
-                for layer, values in zip(self.columns, scene.node_values, strict=True)
-            ]
+        # CUDA BF16 rounding in these projections depends on the row count for
+        # each kind, which changes when the learner regroups collection rows.
+        column_precision = (
+            torch.autocast("cuda", enabled=False)
+            if nodes.is_cuda and torch.is_autocast_enabled("cuda")
+            else nullcontext()
         )
+        with column_precision:
+            columns = torch.cat(
+                [
+                    layer(values)
+                    for layer, values in zip(
+                        self.columns, scene.node_values, strict=True
+                    )
+                ]
+            )
         return (nodes + printed + self.text_norm(text)).index_add(
             0, torch.cat(scene.value_nodes), self.column_norm(columns).to(nodes.dtype)
         )

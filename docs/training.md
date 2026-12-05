@@ -1422,7 +1422,7 @@ Training precision selection is separate from managed evaluation:
 | --- | --- |
 | `float32` (default) | Nothing; the process's own TF32 switches are left as they were. |
 | `tf32` | For the loop, CUDA matmul and cuDNN may use TF32 tensor cores (`torch.backends.cuda.matmul.allow_tf32`, `torch.backends.cudnn.allow_tf32`). Every tensor stays float32. Always explicit. |
-| `bf16` | Torch autocasts collection, bootstrap and learner forwards. Packed GRUs and Scene's final critic MLP run in float32. The CUDA stage disables `torch.backends.cudnn.allow_tf32` and sets `torch.backends.cuda.matmul.allow_tf32` to the process default, restoring both switches on exit. Forward outputs, behavior log-probabilities, targets, losses, master weights and Adam state stay float32. |
+| `bf16` | Torch autocasts collection, bootstrap and learner forwards. Packed GRUs and Scene's final critic MLP run in float32. On CUDA, Scene also projects node columns in float32. The CUDA stage disables `torch.backends.cudnn.allow_tf32` and sets `torch.backends.cuda.matmul.allow_tf32` to the process default, restoring both switches on exit. Forward outputs, behavior log-probabilities, targets, losses, master weights and Adam state stay float32. |
 
 Self-play TF32 requires CUDA. Self-play BF16 requires CUDA (with
 `torch.cuda.is_bf16_supported()`, checked at learner startup) or MPS. The field
