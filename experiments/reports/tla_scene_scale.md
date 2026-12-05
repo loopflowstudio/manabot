@@ -5,7 +5,7 @@ finished u300 at both seeds. Transformer scored 52.25% against packed GRU
 at equal updates (95% interval 50.00–54.49%), below the frozen switch bar.
 Seven writers shared the Blackwell allocation, so the equal-time comparison
 is ineligible. GRU seed 40902 exceeded the 11 GiB reserved VRAM guard, which
-blocks the wide run.
+blocks the wide run. All four writers trailed `native-v4` at u300.
 See [the four-writer pace probe](#four-writer-pace-probe) and
 [the u300 scores](#encoder-strength-at-u300).
 
@@ -1162,6 +1162,38 @@ The pooled interval averages the four seed pairings before resampling the 64
 deal indices. It describes these four trained policies. The pooled score falls
 below 55% and its lower bound equals 50%, so the study keeps the incumbent
 encoder. The VRAM guard blocks any wide or contrast launch under this plan.
+
+#### Strength against the controls
+
+Every scored pairing below has 64 held-out deals and 256 valid Command-replayed
+games in Torch CPU float32. Intervals resample whole deals.
+
+| Scene u300 writer | Control | Scene score | 95% whole-deal interval |
+| --- | --- | ---: | ---: |
+| GRU 40901 | `native-v4` | 41.02% | 35.55–46.48% |
+| GRU 40902 | `native-v4` | 41.80% | 36.72–46.48% |
+| Transformer 40901 | `native-v4` | 36.33% | 30.86–41.80% |
+| Transformer 40902 | `native-v4` | 40.23% | 34.38–46.09% |
+| GRU 40901 | `screen-ep1@40901` u300 | 42.58% | 37.89–47.27% |
+
+The local control pass stopped after 24 minutes when laptop free memory
+fell below the 16 GiB reserve for larger runs. Etude retained 80 new deals.
+A one-worker CPU recovery delivered the final 25 `native-v4` deals in 604
+seconds and completed the full four-writer comparison. The recovery kept
+the original match keys and used a fresh tournament name.
+
+Mini-r2 had an active evaluation and a queue. The remaining 1,868 archive
+deal pairings need an available CPU host. The scorer withholds intervals
+for incomplete pairings and keeps their replay deliveries in Etude. The
+completed CPU evaluations acquired no rentals.
+
+| Archived control | Admitted / scheduled deal pairings |
+| --- | ---: |
+| `screen-ep1` u300 | 167 / 512 |
+| `screen-ep1` u400 | 141 / 512 |
+| `screen-ep2` u300 | 0 / 512 |
+| `screen-ep2` u400 | 0 / 512 |
+| u2000 anchor | 0 / 128 |
 
 ### Wide critic diagnostic
 

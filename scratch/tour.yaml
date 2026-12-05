@@ -1,7 +1,7 @@
-at: 43ae6465b40e580bc0d61d9dd5f889cf83bfb9ee
+at: f39a0b976ea4fcf03ac35814a51de24145253fd4
 first:
   - path: experiments/reports/tla_scene_scale.md
-    why: CUDA results, frozen recipe and CPU scoring procedure
+    why: Training guards, replayed scores and archive coverage
   - path: scratch/plan.md
     why: Verification receipts and remaining strength comparisons
   - path: experiments/tla_scene_scale.py

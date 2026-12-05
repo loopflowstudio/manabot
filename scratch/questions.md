@@ -310,3 +310,8 @@ original trace and retain both seed labels.
   worker peaked at 0.88 GiB RSS. The control run used three local CPU workers
   with an 8 GiB combined estimate against 47 GiB free. Mini-r2 already had
   an active evaluation and another queued.
+- Stopped the three-worker pass when the laptop's free memory fell below
+  the reserve. Resumed only the final native-v4 pairing at one worker
+  after memory recovered. Etude rejected the stopped tournament's existing
+  run definition, so the recovery used a fresh tournament name with the same
+  schedule, match keys and environment.

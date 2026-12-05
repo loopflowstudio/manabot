@@ -522,7 +522,16 @@ Equal time is ineligible. GRU seed 40902 reserved 13.48 GiB at peak, exceeding
 the frozen 11 GiB release guard. The live readout reports `guard failed`.
 The Torch CPU float32 primary grid delivered all 256 deal pairings and 1,024
 Command-replayed games. Transformer scored 52.25% (95% interval 50.00–54.49%),
-so the switch bar keeps packed GRU.
+so the switch bar keeps packed GRU (`f39a0b976e`).
+
+The three-worker control pass stopped at 12.4 GiB free on the laptop, below
+the 16 GiB reserve. Etude retained all 80 completed deals. A one-worker
+recovery finished the final 25 native-v4 deals in 603.64 s, completing the
+256-deal-pairing, 1,024-game native-v4 grid. Every Scene writer trailed
+native-v4, with scores from 36.33% to 41.80%. The archive grid has 308 of
+2,176 deal pairings admitted and needs an available CPU host. Mini-r2 had an
+active evaluation and a queue. The live readout's jq check passed on the
+complete comparisons and found zero rejected receipts.
 
 ### Pass 3: `w384l8` and `w160l4` contrast
 
