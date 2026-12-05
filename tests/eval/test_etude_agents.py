@@ -146,8 +146,8 @@ def test_evaluator_projects_layout_and_clips_signed_critic(
 def test_loader_keeps_effect_and_program_routes_across_distinct_rows(
     tmp_path: Path,
 ) -> None:
-    from manabot.verify.representation import kellan_upgrade_root, shared_effect_root
     import managym
+    from tests.fixtures.representation import kellan_upgrade_root, shared_effect_root
 
     torch.set_num_threads(1)
     torch.manual_seed(72)

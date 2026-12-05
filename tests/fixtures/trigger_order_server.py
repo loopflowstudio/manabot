@@ -4,12 +4,12 @@ from collections.abc import Sequence
 from typing import Any
 
 from manabot.verify.text_observation import keep_opening_hands
-from manabot.verify.trigger_order import DECK, SEED, configure_root
 import managym
 from managym.academy import server
 from managym.academy.opponent import policy_registry
 from managym.academy.trace import GameConfig
 from managym.policy import PolicyDecision, PolicyDescriptor, PolicyView
+from tests.fixtures.trigger_order import DECK, SEED, configure_root
 
 _new_game = server.GameSession.new_game
 _parse_game_config = server._parse_game_config

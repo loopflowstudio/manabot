@@ -64,7 +64,7 @@ jobs:
             tests/env/ tests/agent/ tests/model/ tests/llm/ tests/bench/ tests/config/ \
             --ignore=tests/model/test_world.py \
             tests/test_package_boundaries.py tests/test_public_api_contract.py \
-            tests/academy/test_trigger_order.py tests/academy/test_qwen_policy.py
+            tests/infra/test_module_hygiene.py tests/academy/test_trigger_order.py tests/academy/test_qwen_policy.py
 
       - name: Simulation, belief and semantic tests
         if: matrix.group == 'sim'

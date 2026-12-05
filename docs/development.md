@@ -446,7 +446,12 @@ The gate matches route paths in `managym/academy/server.py` with `/api/` and
 `protocol/fixtures/*.json` must have Rust, Python, and TypeScript conformance
 consumers. Compatibility removal deadlines
 (`# compatibility: remove in X.Y.Z (...)`) stay enforced by
-`tests/infra/test_release.py::test_compatibility_removal_deadlines`.
+`tests/infra/test_release.py::test_compatibility_removal_deadlines`, and
+`tests/infra/test_module_hygiene.py` requires such a marker above every
+`DeprecationWarning`, `@deprecated` and `sys.modules` alias. The same test
+fails when only tests reach a module under `manabot/` or `managym/academy/`:
+delete it, move it to `tests/fixtures/`, or give a reason in its `TEST_ONLY`
+table.
 
 **Website** (`website/**`): from `website/`, run
 `uv run --extra test pytest tests/ -q`. Keep coverage for
