@@ -157,3 +157,11 @@ slots. Keep main's scoped MTG-452 decision notes and append the FIN decisions.
 The earlier shared log and MTG-452 review pages remain in merge-parent history.
 The FIN combat-hit writer participates in main's debug derived-state write
 tracking at the point where it inserts a new hit.
+
+## MTG-711 performance review after the Slice 11 revert
+
+Use the synced merge base `89052b7c38` for the card-branch comparison.
+Use `db10193ce6` for the rejected probe's before-and-after comparison. Its
+engine and semantic inputs match the retained candidate `b852774525`.
+Run the curated release workloads one at a time on the M4 Max. Previous
+measurements put peak RSS below 64 MiB for each executable.

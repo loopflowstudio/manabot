@@ -408,6 +408,61 @@ calls. The deletion therefore fails the exact-digest gate. The probe was
 reverted. A revised slice would need to reduce the cost of constructing the
 same ordered witnesses. No such implementation was measured in this pass.
 
+### Performance review after the Slice 11 revert
+
+The retained candidate `b852774525` and pass start `db10193ce6` have the same
+engine and semantic trees. Rebuilding the two default release executables
+reproduced the pass-start binaries byte for byte. The earlier curated
+comparison preceded the sync, so this review rebuilt the candidate and its
+merge base `89052b7c38` with rustc 1.98.1 and `cargo build --release --locked`.
+Both ran on the same M4 Max under `/usr/bin/time -l`, with default inputs.
+
+| Workload | Base instructions | Retained instructions | Change | Behavior |
+|---|---:|---:|---:|---|
+| `bench_steps` | 35,393,573,563 | 35,604,652,464 | +0.60% | 115,897 steps in 512 games, zero capped, digest `3012881727928954212` |
+| `bench_search` | 656,653,990,584 | 657,567,970,355 | +0.14% | All 120 replies matched on action counts. Full score digests and simulation totals matched for each seed (8,448 / 7,168 / 6,656 simulations), zero cap hits. |
+
+Separate one-second CPU samples at 1 ms put `Observation::populate_permanents`
+at the top of the stack 42 times for steps and `priority_action_space` 45 times
+for search. The earlier profiles identified the same hotspots. Those remain
+engine-performance follow-ups. The rejected tap shortcut contributes no
+speedup to the retained branch.
+
+All five FIN recipes at sizes 4, 8 and 16 reproduced the earlier 279 outputs,
+payment-witness digests and aggregate digest. Across the sync, 21 search
+rows built fewer boards (1–158 fewer). All other work counters matched.
+Within Slice 11, all six retained Blitzball search rows matched the pass-start
+work counters exactly. Comparing the saved probe against those rows confirmed
+six changed witness digests even though all 420 traced transitions matched.
+On the retained engine, Balthier's attack search now builds 29 boards at
+each size. Y'shtola's blink search still examines 1,224 / 3,528 / 11,608
+trigger sources, and Cargo Ship/Freya still uses 142 / 432 / 1,375 payment
+calls as their choices widen.
+
+All 62 FIN card tests, 93 mana tests and the FIN fixture test covering every
+size passed in debug on the retained tree. The curated runs peaked below
+37 MiB RSS (64 MiB expected). The raw comparisons, CPU samples and debug
+logs are in `.cache/mtg711-perf/review-b852774525/`.
+
+**Iterate on the postcombat payment witness.** From size 8 to 16 the same
+seven offers and 28 simulations took 15,589 → 36,631 witness calls. The
+recorded size-16 CPU profile placed 52 of 76 search samples inside
+`PaymentModel::witness`. One bounded candidate in
+`managym/src/flow/mana.rs` is the free tap activation with a choice of
+colors. Today the solver builds a zero-mana payment and an output obligation
+and re-enters search for each. Try advancing those internal transitions
+together. Visit sources and output modes in their existing order, emit the
+same activation, spend and output steps, and retain the ordinary solver for
+other costs. This is an unmeasured hypothesis.
+
+Start with the size-4 postcombat counterexample. All 613 plans must still
+produce witness digest `11047999505237750415`. Compare complete witnesses
+against the existing search in the debug mana tests. Then compare all six
+priority/postcombat digests at sizes 4, 8 and 16, ordered offers and state
+transitions, and release instructions for the whole recipe. Fewer recursive
+calls alone would only show that the calls were combined. Retain the change
+only if it also saves measured work with the curated comparisons intact.
+
 ## Review targets
 
 Concept review 2 (`b634fec473`) met all Slice 8 targets and aligned all five shared mechanisms; Slice 9 fixed the step-start cost (CI `Engine Budget` passed, digests identical). Ship-review 1 (`6808b78c77`) iterated only for three CI regressions, now repaired in Slice 10 (`4f39a9b073`):
