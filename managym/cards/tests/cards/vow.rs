@@ -8355,13 +8355,7 @@ fn inspired_idea_lowers_maximum_hand_size_unless_cleaved() {
 /// when they have fewer.
 #[test]
 fn by_invitation_only_sacrifices_the_chosen_number() {
-    use managym::{
-        agent::{
-            observation::Observation, observation_encoder::ObservationEncoderConfig,
-            observation_rows::InputRows, record_vocabulary::missing_program_tokens,
-        },
-        cards::tokens::{name_value, TokenKind},
-    };
+    use managym::cards::tokens::TokenKind::{Structure, Variant};
 
     for (number, mine, theirs) in [(0, 3, 1), (2, 1, 0), (13, 0, 0)] {
         let mut s = five_color_setup(&["By Invitation Only", "Gray Ogre"]);
@@ -8376,25 +8370,17 @@ fn by_invitation_only_sacrifices_the_chosen_number() {
         assert_eq!(s.action_space().kind, ActionSpaceKind::Modal);
         assert_eq!(s.action_space().actions.len(), 14);
         if number == 2 {
-            let observation = Observation::new(s.game(), []);
-            InputRows::read(&observation, &ObservationEncoderConfig::default()).unwrap();
+            inspect::assert_execution_tokens(&s, &[(Variant, "EntryChoiceKind::Number")]);
         }
         play::choose_entry_value(&mut s, &number.to_string());
         if number == 2 {
-            let observation = Observation::new(s.game(), []);
-            InputRows::read(&observation, &ObservationEncoderConfig::default()).unwrap();
-            for (kind, name) in [
-                (TokenKind::Variant, "EntryChoice::Number"),
-                (TokenKind::Structure, "/EntryChoice::Number"),
-            ] {
-                let key = (kind as u16, name_value(name));
-                let frame = observation
-                    .continuation
-                    .iter()
-                    .find(|frame| frame.effect_execution.contains(&key))
-                    .unwrap_or_else(|| panic!("missing {name} during sacrifice"));
-                assert!(missing_program_tokens(&frame.effect_execution).is_empty());
-            }
+            inspect::assert_execution_tokens(
+                &s,
+                &[
+                    (Variant, "EntryChoice::Number"),
+                    (Structure, "/EntryChoice::Number"),
+                ],
+            );
         }
         settle(&mut s);
         assert_eq!(
