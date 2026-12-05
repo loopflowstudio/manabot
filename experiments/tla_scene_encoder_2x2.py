@@ -61,9 +61,12 @@ import managym
 SEEDS = (73701, 73702)
 ENDPOINT = 300
 SMOKE_UPDATES = 10
-# Set both raw checkpoint digests in arm order after reviewing the Blackwell
-# parity, timing and packed-cost receipts in reports/tla_scene_encoder_2x2.md.
-GRID_SMOKE_CHECKPOINTS: tuple[str, str] | None = None
+# Raw checkpoints in frames-on arm order. The report records Blackwell parity,
+# timing, and the packed-cost projection behind these pins.
+GRID_SMOKE_CHECKPOINTS: tuple[str, str] | None = (
+    "3a0910d384264a22d674820d248cb69972633c644953d25041d62c3bf1ae3e02",
+    "61b964362701453d8c650dae98bba1f11d0e583049cf12f3bbcba530780c149f",
+)
 ARMS: tuple[tuple[str, Encoder, bool], ...] = (
     ("gru-base", "gru", False),
     ("gru-frames", "gru", True),

@@ -204,5 +204,16 @@ diagnostics, the eight-run projection is USD 15.36 at update 400 and
 USD 11.90 at update 300. The solo-to-eight ratio would project USD 12.85
 and 4.46 machine hours including setup at update 300. All arms now end at
 update 300 with the same five-hour ceiling. Etude showed zero outstanding
-smoke and diagnostic reservations after cleanup. The grid stays closed
-pending the CUDA recheck on the combined MTG-698 tree.
+smoke and diagnostic reservations after cleanup.
+
+**2026-12-04 post-merge CUDA gate.** `cuda-gate@73701` ran on
+`rp-pro6000-s8-bc6e3604bde7` from `63774dfb3c4d` after PR #742 landed.
+All four forced-FlashAttention BF16 cases passed in 6.18 seconds, with a
+maximum legal log-probability error of 0.00006193 and a maximum value error
+of 0.00097656 before or after fused Adam. The fixture checked a finite
+gradient norm, a finite nonzero program gradient and a change in embedding
+weights. The run then completed one update in 12.17 seconds of active
+training and published raw checkpoint
+`bba3029abada7de087613f166e608afd4b1fac921dedeb4aed7c0d5c220a5c72`.
+Etude confirmed rental deletion. The admission check uses the two ten-update
+timing checkpoint digests above.
