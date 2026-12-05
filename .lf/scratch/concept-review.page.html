@@ -1,98 +1,83 @@
-<h1>MTG-732 concept review: the plan, before code</h1>
+<h1>MTG-732 concept review: the built plan</h1>
 
-<p>Area: how a standing TLA trial decides which checkpoint plays which opponent on which deals, in <code>manabot/eval/tla_control.py</code>. One researcher's laptop declares the trial and reads endpoints from it; rented Etude workers play the tournaments the same declaration schedules. Reviewed at <code>b715a926ad</code>, which holds the plan and no code.</p>
+<p>Area: how a standing TLA trial decides which checkpoint plays which opponent on which deals, in <code>manabot/eval/tla_control.py</code>. One researcher's laptop declares the trial and reads endpoints from it; rented Etude workers play the tournaments the same declaration schedules. Reviewed at <code>2a5bb0d6a7</code>, the first pass with code.</p>
 
-<p><strong>Verdict: the direction holds, and three parts of the plan changed.</strong> One pure <code>plan_comparisons</code> projected twice is the right shape. The plan's single record type carried two concepts, its deal range meant two things, and its new <code>run</code> argument could not do what it promised. All three are fixed in <code>.lf/scratch/plan.md</code>; nothing needs a person before the build.</p>
+<p><strong>Verdict: advance.</strong> The code now has the concepts the plan review asked for, each once. All five review targets hold. Four below-bar notes wait for ship-review; none needs a person.</p>
 
 <h2>Domain versus code</h2>
 
 <table>
-<thead><tr><th>Domain concept</th><th>Today</th><th>Kickoff plan</th><th>After this review</th></tr></thead>
+<thead><tr><th>Domain concept</th><th>Before this pass</th><th>At HEAD</th><th>Match</th></tr></thead>
 <tbody>
-<tr><td>A comparison: one saved checkpoint against one opponent on a set of deals, in one family</td><td>Implicit in each <code>job(...)</code> call</td><td><code>PlannedComparison</code>, also used for rows with nothing to play</td><td><code>Comparison</code>, every field real</td></tr>
-<tr><td>An endpoint: the row a researcher cites for one declared seed and one control run, present or missing with a reason</td><td>Chosen a second time by <code>seed_endpoint</code>, deals recovered by a reverse join</td><td>A <code>PlannedComparison</code> with <code>endpoint=True</code>, sometimes with no candidate</td><td><code>Endpoint</code>, naming its <code>Comparison</code> or its <code>missing</code> reason</td></tr>
-<tr><td>The deal set a pair plays</td><td>Only as tournament slices</td><td>Whole set for equal-time, a slice for the heuristic last save</td><td>Always the whole set; only the Etude projection cuts it</td></tr>
-<tr><td>A tournament: Etude's packing of comparisons that share an opponent and a deal slice</td><td>Built beside the selection logic</td><td>Projection of the plan</td><td>Same, with one cutting rule named per family</td></tr>
-<tr><td>A delivery: which run supplied a deal's result</td><td><code>read_endpoint_deals</code>, latest or a named run</td><td>Also threaded through <code>endpoint_results(run=)</code></td><td>Stays at <code>read_endpoint_deals</code> only</td></tr>
+<tr><td>A comparison: one saved checkpoint against one opponent on a set of deals, in one family</td><td>Implicit in each <code>job(...)</code> call</td><td><code>Comparison</code>, four fields, none nullable</td><td>Yes</td></tr>
+<tr><td>An endpoint: the row a researcher cites for one declared seed and one control run</td><td>Chosen a second time by <code>seed_endpoint</code>; deals recovered by <code>assemble().resolve()</code> and a checkpoint-key join</td><td><code>Endpoint</code>, pointing at the same <code>Comparison</code> object the scheduler plays, or giving <code>missing</code></td><td>Yes</td></tr>
+<tr><td>The deal set a pair plays</td><td>Only as tournament slices</td><td>The whole set on the <code>Comparison</code>; <code>comparison_jobs</code> alone cuts at <code>DEALS</code></td><td>Yes, with one exception (note 1)</td></tr>
+<tr><td>A tournament: Etude's packing of comparisons sharing an opponent and a deal slice</td><td>Built beside the selection logic, twice</td><td>One projection, <code>comparison_jobs(plan)</code></td><td>Yes</td></tr>
+<tr><td>A delivery: which run supplied a deal's result</td><td><code>read_endpoint_deals</code></td><td>Unchanged; <code>endpoint_results</code> takes no run name</td><td>Yes</td></tr>
 </tbody>
 </table>
 
-<p>Where the code already matches the domain: <code>time_comparisons</code>, <code>equal_update_target</code>, <code>training_roots</code> and <code>read_endpoint_deals</code> each own one fact and survive unchanged.</p>
+<h2>Review targets</h2>
 
-<h2>Biggest mismatch: one record, two concepts</h2>
+<table>
+<thead><tr><th>Target</th><th>Status</th><th>Evidence</th></tr></thead>
+<tbody>
+<tr><td>1. <code>Comparison</code> is always playable; <code>Endpoint</code> is the declared row; the three boundaries are told apart</td><td>Met</td><td>Types below. <code>test_plan_distinguishes_final_save_shared_update_and_active_time</code> pins final save 800, shared update 400 and active-time 300 as three different checkpoints of one run.</td></tr>
+<tr><td>2. The heuristic stays symbolic until the job projection; that projection alone cuts base from top-up</td><td>Met</td><td><code>plan_comparisons</code> runs with <code>corpus_input</code>, <code>trophy_environment</code>, <code>trophy_heuristic</code> and <code>statsdb</code> patched to fail. The cut is one branch in <code>comparison_jobs</code>.</td></tr>
+<tr><td>3. Ordered <code>EvalJob</code> equality against the pass base</td><td>Met, reproduced</td><td>Re-run independently in this review: the module at <code>1bf486baab</code> loaded beside HEAD, 36 fixture states (two presets, three cohorts, both seed orders, three speeds, running and finished, a checkpointless line), 385 jobs, lists equal.</td></tr>
+<tr><td>4. Endpoint matches equal the jobs' resolved matches; the readout builds no jobs</td><td>Met</td><td><code>test_comparison_plan_projects_the_same_pairs_to_jobs_and_reports</code> compares key and contents over six preset and cohort cells. <code>assemble</code> is no longer imported.</td></tr>
+<tr><td>5. Public API, environment identity, report declarations, evidence and docs unchanged</td><td>Met</td><td>The diff touches one internal module and two test files. <code>docs/experiments.md</code> calls <code>endpoint_results</code> with the same arguments.</td></tr>
+</tbody>
+</table>
 
-<p>The kickoff plan put scheduled pairs and missing endpoint rows in one type. A missing row is not a comparison: it has no candidate, no opponent and an empty placeholder range. The <code>endpoint</code> flag then meant "the row a researcher cites" for two families, "the top-up tournament" for the heuristic and "uses the last save" for anchors.</p>
+<h2>Biggest mismatch, now closed: the endpoint was picked twice</h2>
 
 <lf-component name="before-after">
 <slot name="before">
-<p>Proposed at kickoff (not built):</p>
-<pre><code>class PlannedComparison:
-    family: Family
-    seed: int
-    candidate: CheckpointRecord | None
-    opponent: Code | CheckpointPlayer | None
-    deals: range
-    endpoint: bool = False
-    control: ControlRun | None = None
-    missing: EndpointMissing | None = None
-    competing_lines: tuple[str, ...] = ()</code></pre>
-<p>Five of nine fields are optional. <code>comparison_jobs</code> must filter out rows with no candidate; <code>endpoint_results</code> must filter on the flag.</p>
+<p>At <code>1bf486baab</code>, the scheduler and the readout each chose the endpoint. The readout then rebuilt every job, resolved its schedule and joined matches back to seeds by checkpoint key.</p>
+<pre><code>candidate_roster(...)        # mode-specific roster
+comparison_jobs(roster, ...) # picks endpoints while building jobs
+seed_endpoint(...)           # picks them again for the readout
+assemble([job.recorded()]).resolve(...)  # reverse join</code></pre>
 </slot>
 <slot name="after">
-<p>Proposed now (not built):</p>
-<pre><code>class Comparison:
-    family: Family
-    candidate: CheckpointRecord
-    opponent: Code | CheckpointPlayer
-    deals: range
-
-class Endpoint:
-    family: EndpointFamily
-    seed: int
-    control: ControlRun
-    comparison: Comparison | None
-    missing: EndpointMissing | None = None
-    competing_lines: tuple[str, ...] = ()</code></pre>
-<p><code>plan.comparisons</code> feeds the jobs; <code>plan.endpoints</code> feeds the readout and points at the same objects.</p>
+<p>At HEAD, one pure function picks; two projections read it.</p>
+<pre><code>plan = plan_comparisons(state, training=, preset=, version=)
+comparison_jobs(plan)        # plan.comparisons -> EvalJob
+planned_matches(endpoint.comparison)  # plan.endpoints -> Match keys</code></pre>
 </slot>
 </lf-component>
 
-<p>The split also settles an ordering problem the single list hid. Today's jobs hold their checkpoints in <code>state.lines</code> order, and endpoint rows come out in <code>training.seeds</code> order:</p>
+<lf-file path="manabot/eval/tla_control.py" lines="169-198"></lf-file>
 
-<lf-file path="manabot/eval/tla_control.py" lines="235-248"></lf-file>
-<lf-file path="manabot/eval/tla_control.py" lines="604-608"></lf-file>
+<p>The readout's projection is five lines, and the test proves it yields the same <code>Match</code> objects Etude resolves from the jobs:</p>
 
-<p>The kickoff plan generated everything by <code>training.seeds</code>. Whenever Etude lists lines in another order, the held checkpoints of every job would be reordered, and <code>EvalJob</code> equality includes that order. Two collections give each consumer its own order.</p>
+<lf-file path="manabot/eval/tla_control.py" lines="556-561"></lf-file>
 
 <h2>Findings</h2>
 
-<lf-component name="decision" id="f1" title="1. Split Comparison from Endpoint" recommendation="Fix here">
-<p><em>This work.</em> Applied to the plan as shown above. No extra cost: the type lines added are paid back by the null checks removed. A review target requires that <code>Comparison</code> has no nullable field.</p>
+<p>All four are below the bar for another pass. They are recorded under <code>## Deferred findings</code> in the plan.</p>
+
+<lf-component name="decision" id="n1" title="1. An off-grid final save records a tournament slice" recommendation="Drop">
+<p><em>Note.</em> A <code>Comparison</code>'s deals are the pair's whole set everywhere except here: a final save off the progress grid gets <code>range(DEALS, ENDPOINT_DEALS)</code>, because that is all the old schedule played for it.</p>
+<lf-file path="manabot/eval/tla_control.py" lines="279-288"></lf-file>
+<p>All four presets in use end on their grid, so the branch is reached only by a synthetic fixture. Changing it would change what such a preset schedules, which is new behavior and not this Task.</p>
 </lf-component>
 
-<lf-component name="decision" id="f2" title="2. A deal range should always mean the pair's whole deal set" recommendation="Fix here">
-<p><em>This work.</em> The kickoff plan recorded an equal-time endpoint once on all 160 deals and cut it in the projection, but recorded the heuristic last save as the top-up slice <code>range(DEALS, ENDPOINT_DEALS)</code> next to a second entry for its first 32 deals. That is the same pair recorded twice, in tournament terms.</p>
-<lf-file path="manabot/eval/tla_control.py" lines="370-382"></lf-file>
-<p>The plan now records the last save once on <code>range(ENDPOINT_DEALS)</code>. The projection has one cutting rule: heuristic and equal-time cut at <code>DEALS</code> into a base tournament and its <code>-endpoint</code> top-up; equal-updates and anchors are not cut. The frozen tournament names force that difference, so it stays, but in one place.</p>
-<p>Assumption, recorded in <code>questions.md</code>: every preset's <code>updates</code> is on its checkpoint grid. That is true of all four presets in use. A preset off its grid would see its last save join the base heuristic tournament as well.</p>
+<lf-component name="decision" id="n2" title="2. Endpoint holds two optional fields where exactly one is set" recommendation="Drop">
+<p><em>Note.</em> <code>comparison</code> is set exactly when <code>missing</code> is not; the planner guarantees it, the type does not. <code>EndpointResult</code>, which experiments and the docs already read, has the same shape (<code>candidate</code>, <code>control_pin</code>, <code>missing</code>). A union here would not reach the callers without reshaping that record. Cost if wanted later: about 20 lines plus every reader of <code>EndpointResult.missing</code>.</p>
 </lf-component>
 
-<lf-component name="decision" id="f3" title="3. endpoint_results(run=) cannot reproduce a sealed endpoint" recommendation="Fix here">
-<p><em>This work; reverses kickoff decision 4.</em> One endpoint's deals are supplied by several tournament runs: the base tournament, the top-up, an equal-updates tournament that claimed a shared match first, or a local replay. An existing test stores one endpoint's deals from three runs:</p>
-<lf-file path="tests/eval/test_tla_endpoints.py" lines="740-761"></lf-file>
-<p>With a single run name, most of an endpoint would read as undelivered. The Task says sealed and latest reads "belong at the result query", which is <code>read_endpoint_deals</code>. The one real sealed reader already works that way, from a stored tournament:</p>
-<lf-file path="experiments/tla_scene_throughput.py" lines="543-557"></lf-file>
-<p>The plan drops the parameter and the test planned for it.</p>
+<lf-component name="decision" id="n3" title="3. ComparisonPlan.games is an Etude quota" recommendation="Drop">
+<p><em>Note.</em> <code>games</code> exists because Etude divides a slot's games across every line of the job and role. It is a scheduling fact that only <code>comparison_jobs</code> reads. It stays in the plan because it is derived from the same admitted lines and scope check, and moving it would pass <code>state</code> to the projection again.</p>
 </lf-component>
 
-<lf-component name="decision" id="f4" title="4. Endpoint deals change order from seating name to deal number" recommendation="Fix here">
-<p><em>This work; a note for the build.</em> Building matches directly yields deals 1, 2, 3 where the reverse join yielded 1, 10, 100. The keys and the set are identical. One test reads <code>deals[1]</code>; it should pass unedited, and the build pass confirms that instead of adjusting the index.</p>
+<lf-component name="decision" id="n4" title="4. TimeComparison keeps an endpoint flag" recommendation="Drop">
+<p><em>Note.</em> <code>time_comparisons</code> still returns its own record with <code>endpoint: bool</code>. There it means one thing, the save nearest the time overlap, and <code>plan_comparisons</code> turns it into a deal range straight away. Its tests call it directly. Unchanged by the diff.</p>
 </lf-component>
 
-<lf-component name="decision" id="f5" title="5. The throughput experiment keeps its own comparison schedule" recommendation="Drop">
-<p><em>Note.</em> <code>experiments/tla_scene_throughput.py</code> builds <code>comparison_schedule</code> for its sealed tables. It is a frozen experiment over a stored tournament, and this diff does not touch it.</p>
-</lf-component>
+<p>Carried from the plan review and still true: <code>EndpointResult.deals</code> is now in deal order (1, 2, 3) where it was in seating-name order (1, 10, 100). The test that reads <code>deals[1]</code> passes unedited, and no experiment reads positions.</p>
 
 <h2>Open questions</h2>
 
-<p>None that block the build. Nothing here is irreversible: <code>manabot.eval.tla_control</code> is internal, match keys and tournament names are unchanged, and no stored evidence is rewritten.</p>
+<p>None. <code>manabot.eval.tla_control</code> is internal, match keys and tournament names are unchanged, and no stored evidence is rewritten. Full CI is deferred to the PR.</p>
