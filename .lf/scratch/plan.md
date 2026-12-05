@@ -188,3 +188,11 @@ Set by the plan concept review (`.lf/scratch/concept-review.html`); each is chec
 - A continuous-effect program trigger (`program: true`) shows its event in the text description but not in learning tokens. Projecting `InlineTrigger.event` there adds tokens to existing checkpoints: separate outcome, needs a pilot decision.
 - `TriggerEvent::Delayed` could carry its `DelayedTriggerEvent` for wording ("at the beginning of the next end step"). Outside the brief.
 - `used_trigger_grants` is the acquired half of `ability_triggers_this_turn` and could fold into the `AbilityKey` map. The diff does not touch that mechanism.
+
+## Docs
+
+Updated in place ahead of implementation:
+- `docs/engine.md` (`TriggerProgram` authoring example and token serialization, `AbilityKey` per-turn count identity in Replay, departed-spell copy ownership on triggers, and triggered ability identity/provenance/descriptions)
+- `managym/README.md` (`TriggerProgram`, `TriggerRuleBody`, inherited provenance, `TriggerEvent` wording, and `AbilityKey` per-turn counts under Architecture)
+- `docs/observation-and-model.md` (`ContinuationFrame.inherited_from`, `trigger_damage`, `Permanent` vs `StackObject` `ability_resolutions`, and `TriggerRuleBody` vs resolving `RESOLUTION` frames)
+- `managym/cards/AGENTS.md` (`TriggerProgram` authoring on `Ability::Triggered`, `Effect::CreateDelayedTrigger`, and `Effect::WhenYouDo`)

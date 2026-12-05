@@ -352,11 +352,28 @@ frame retains its active clause and each chosen slot's resolution-start eligibil
 across suspended decisions (CR 608.2b). Effects use those retained results; live
 presence checks separately prevent following departed objects (CR 400.7).
 A trigger's controller chooses its modes before their targets as it goes on
-the stack, including for inherited and delayed abilities. The stack shows
-the chosen modes. An intervening "if" must hold both when the ability
-triggers and when it resolves (CR 603.4). When a trigger needs an explicit
-program in the observation, it includes that condition during placement,
-on the stack, and in a suspended resolution.
+the stack, including for inherited and delayed abilities; mode selection lives
+on `TriggerProgram` (`Effects` or `Modes`, shared by `Ability::Triggered`,
+`CreateDelayedTrigger` and `WhenYouDo`) rather than inside `Effect`, so a
+resolving frame never carries an unchosen modal trigger. The stack shows the
+chosen modes. An intervening "if" must hold both when the ability triggers and
+when it resolves (CR 603.4). When a waiting, placing, stacked or delayed
+trigger needs an explicit program in the observation, it projects
+`TriggerRuleBody` (`intervening_if` beside `TriggerProgram`, matching catalog
+observations without a synthetic `Effect::If` wrapper); a resolving frame
+carries a flat effect list because modes and intervening "if" have settled at
+resolution start (CR 603.4, 700.2b), while the stack entry stays visible until
+resolution finishes (CR 608.2). Every trigger occurrence preserves its donor
+definition (`inherited_from`), donor `ability_index` and `TriggerEvent`
+(`Condition`, `Delayed` or `Reflexive`) through placement, the stack, stack
+copies and suspended resolution: cast triggers (`YouCastThis`) fire as printed
+triggers, inherited triggers format their donor condition under their source's
+name without leaking `inherited_from` onto the source's printed triggers,
+delayed triggers read `"delayed ability"`, and reflexive triggers use neutral
+effect wording. Per-turn trigger and resolution counts key on `AbilityKey`
+(distinguishing `Printed` faces from `Acquired` grants and slots); delayed and
+reflexive triggers carry no ability key and report `ability_resolutions == 0`
+on the stack.
 Mode and target choices, changes of target, and resolution all check
 source-relative restrictions. A power bound reads the live source's
 effective power or its last battlefield power after departure. “Another”
@@ -410,7 +427,7 @@ viewers can see whether a creature died this turn, including a token or a
 land copying a creature. Exile does not count. The fact resets each turn.
 
 Delayed abilities compose event matching, frequency, expiry, captured subjects
-and effects. `CreateDelayedTrigger.event` only matches the event;
+and a `TriggerProgram`. `CreateDelayedTrigger.event` only matches the event;
 `DelayedFrequency::Once` consumes its watcher on the first match, even if the
 occurrence is countered or later does nothing. `EachMatch` keeps waiting until
 `DelayedExpiry::ThisTurn` removes the watcher at cleanup, or `Never` supplies no
