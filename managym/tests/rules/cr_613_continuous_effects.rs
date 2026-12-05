@@ -12,7 +12,7 @@ use managym::{
     state::{
         ability::{Actor, Aggregate, EffectValue, ObjectProperty, ObjectSelector},
         card::{Keyword, Keywords},
-        effect::{Affected, EffectDuration, Modification},
+        effect::{Affected, EffectDuration, MaxHandSize, Modification},
         game_object::{PermanentId, PlayerId},
         zone::ZoneType,
     },
@@ -196,7 +196,7 @@ fn equal_records_give_equal_deterministic_hashes() {
             player_effect(
                 &mut s,
                 1,
-                Modification::NoMaximumHandSize,
+                Modification::MaxHandSize(MaxHandSize::Unlimited),
                 EffectDuration::Indefinite,
             );
         }
@@ -218,6 +218,28 @@ fn equal_records_give_equal_deterministic_hashes() {
         .effects
         .iter()
         .any(|effect| effect.affected == Affected::Player(PlayerId(1))));
+}
+
+#[test]
+fn maximum_hand_size_adjustments_add_until_the_next_setting() {
+    let (mut s, _) = ogre_scenario();
+    for (change, expected) in [
+        (MaxHandSize::Adjust(-9), Some(0)),
+        (MaxHandSize::Adjust(3), Some(1)),
+        (MaxHandSize::Unlimited, None),
+        (MaxHandSize::Adjust(5), None),
+        (MaxHandSize::Set(4), Some(4)),
+        (MaxHandSize::Adjust(-3), Some(1)),
+    ] {
+        player_effect(
+            &mut s,
+            0,
+            Modification::MaxHandSize(change),
+            EffectDuration::Indefinite,
+        );
+        assert_eq!(s.game().maximum_hand_size(PlayerId(0)), expected);
+        assert_eq!(s.game().maximum_hand_size(PlayerId(1)), Some(7));
+    }
 }
 
 /// CR 205.4, 704.5j: a permanent that isn't legendary through an effect is
@@ -1347,6 +1369,7 @@ fn cr_613_granted_activation_retains_program_after_sacrificing_source_and_suspen
         state::{
             ability::{Effect, PaymentCost},
             card::ActivatedAbilityDefinition,
+            mana::ManaCost,
             payment::How,
         },
     };
@@ -1356,12 +1379,20 @@ fn cr_613_granted_activation_retains_program_after_sacrificing_source_and_suspen
         source,
         Modification::GrantActivated(Box::new(ActivatedAbilityDefinition {
             costs: vec![PaymentCost::source(How::Sacrificed)],
+            mana_cost: ManaCost::parse("{2}"),
+            reduce_by_source_power: true,
             effects: vec![Effect::discard_draw(1, 1)],
             ..Default::default()
         })),
     );
+    let object = s.game().permanent_object(source).unwrap();
     crate::support::play::activate(&mut s, source, 0);
     assert!(s.game().state.permanents[source].is_none());
+    let lki = s.game().object_lki(object).unwrap();
+    assert!(
+        !lki.battlefield.has_no_abilities,
+        "the Ogre had the granted activation when it was sacrificed"
+    );
     let config = ObservationEncoderConfig::default();
     let obs = Observation::for_player(s.game(), PlayerId(0));
     assert!(obs

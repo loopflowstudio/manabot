@@ -159,8 +159,8 @@ uv run python scripts/cards/coverage.py report \
 | Scope | List | Total | New | Reprinted | Admitted | Indexed | Verified | Missing |
 |---|---|---:|---:|---:|---:|---:|---:|---:|
 | Standard | fra | 280 | 268 | 12 | 280 | 280 | 274 | 0 |
-| Limited (main) | fra | 280 (booster_flags_unpopulated) | — | — | 280 | — | 274 | 0 |
-| Limited (Special Guests) | fra-spg | 10 | 0 | 10 | 10 | 0 | 10 | 0 |
+| Limited (main) | fra-boosters | 280 | 268 | 12 | 280 | 280 | 274 | 0 |
+| Limited (Special Guests) | fra-spg | 10 | 0 | 10 | 10 | 10 | 10 | 0 |
 
 ## fin — Final Fantasy
 
@@ -181,9 +181,9 @@ uv run python scripts/cards/coverage.py report \
 
 - **Admitted** means an eligible definition in `managym.content_pool("world")`.
 - **Indexed** means present in `managym.set_cards([code])` (set rows) or
-  `managym/cards/src/boosters.tsv` (Limited). Sets whose Scryfall `booster`
-  flags are unpopulated show `booster_flags_unpopulated` beside the host list's
-  count. Their Special Guests and bonus sheets still report separately.
+  `managym/cards/src/boosters.tsv` (Limited). A set without a committed
+  main-booster list shows `booster_flags_unpopulated` beside its count.
+  Its Special Guests and bonus sheets still report separately.
 - **Tested** means the card's name appears as a string literal in
   `managym/cards/tests/cards/<definition_set>.rs` with comments stripped, where
   `definition_set` is the prefix of the definition key before `.`. A filler
@@ -218,8 +218,9 @@ tests.
 - `targets/<list>.tsv` (`oracle_id`, `copies`, `name`, sorted by
   `(name.casefold(), oracle_id)`): Oracle membership for each set, main-booster,
   sheet and cube list. `refresh` generates `<set>-boosters.tsv` when Scryfall
-  has populated the set's booster flags. Standard-banned cards can still
-  belong to the set's Limited work. `arena` has no membership file and is
+  has populated the set's booster flags or `WHOLE_SET_BOOSTERS` in
+  `scripts/cards/limited_sheets.py` lists the set. Standard-banned cards can
+  still belong to the set's Limited work. `arena` has no membership file and is
   computed from `--bulk`.
 - `review.jsonl` (one JSON object per `oracle_id`, sorted by `oracle_id`):
   judgment for unbuilt cards (`cohort`, optional `tier`, `dependencies` with
@@ -252,31 +253,37 @@ uv run python scripts/cards/coverage.py refresh \
 On the default content pack, debug builds check every stream leaving
 `TokenWriter::into_rules_tokens` against the program-token vocabulary
 (`catalog_tokens()` ∪ `runtime_tokens()`).
-A failure lists each missing `(kind, 0x…)` pair. This covers live effects,
+A failure panics with each missing `(kind, 0x…)` pair, covering live effects,
 suspended frames and last-known characteristics. The exact admission rules
 are in the [engine guide](../../../../docs/engine.md#program-token-vocabulary).
 
-Changes to an effect or runtime projection require the debug Rust suite and
-the exhaustive effect witness. Run the witness from `managym/`.
+- For an engine enum serialized by a runtime projection, list one constructor
+  per variant in `witnesses!` in `managym/src/agent/record_vocabulary.rs`. For
+  example, `Number(1)` registers both `EntryChoice::Number` and its closing
+  token. List variants handled outside the serializer under `omit`. The
+  compiler checks coverage. For a struct, supply a complete literal and
+  populate the optional fields that the projection can emit.
+- For a new label written by `Projection`, add the string to `EXECUTION_TEXT`
+  in `managym/src/agent/effect_execution.rs`. The debug writer checks this
+  list on every field.
+- For an `Effect` variant, extend `effect_witnesses` and its exhaustive map in
+  `observability.rs`. The test reports missing keys with their serialization
+  path. Register runtime-only variant, closing and field names in
+  `record_vocabulary.rs`.
+
+Use catalog values for incidental witness data. Project storage IDs as
+viewer-visible references or clear them before serialization.
+
+Run the engine vocabulary and card observability checks from `managym/`.
 
 ```sh
-CARGO_BUILD_JOBS=2 cargo nextest run --profile ci --test-threads 2 -p managym-cards --test observability -E 'test(observability::every_effect_variant_reaches_the_learning_tokens)'
+CARGO_BUILD_JOBS=2 cargo nextest run --profile ci --ignore-default-filter --test-threads 2 -p managym-engine -p managym-cards --lib --test observability -E 'test(record_vocabulary) | test(effect_execution) | test(observability::every_effect_variant_reaches_the_learning_tokens)'
 ```
 
-Add each new variant to `effect_witnesses` and its exhaustive variant map in
-`observability.rs`. This test collects missing tokens across all variants
-and reports the spell or runtime serialization path for each one. For example,
-`Effect::HaveAbilitiesOf` needs its variant, its closing structure and its
-`definition` field even when no printed card contains the effect.
-
-Project storage IDs as viewer-visible references and omit private provenance.
-Register genuine runtime-only symbols in `runtime_tokens()`
-(`managym/src/agent/record_vocabulary.rs`).
-Use catalog values for incidental witness data.
-
-After [rebuilding the native extension](../../../AGENTS.md#rust-commands-and-bindings), run
-the admission checks for dense facts, v11 facts and shared effects.
+After [rebuilding the native extension](../../../AGENTS.md#rust-commands-and-bindings),
+run the Python admission and checkpoint-compatibility checks from the
+repository root:
 
 ```sh
-uv run --extra dev pytest tests/model/test_effect_vocabulary.py tests/model/test_admission.py -q
+uv run --extra dev python -m pytest tests/model/test_effect_vocabulary.py tests/model/test_admission.py tests/model/test_pinned_pilot.py -q
 ```

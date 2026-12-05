@@ -23,8 +23,8 @@ use managym::{
     agent::action::{Action, ActionSpaceKind, ActionType},
     experience::PresentationKind,
     flow::{
-        combat::AttackTarget, event::GameEvent, trigger::PendingTrigger, turn::StepKind,
-        zones::TransformCause,
+        combat::AttackTarget, decision::Decision, event::GameEvent, trigger::PendingTrigger,
+        turn::StepKind, zones::TransformCause,
     },
     state::{
         ability::{
@@ -571,7 +571,11 @@ fn kessig_wolfrider_exiles_three_graveyard_cards_for_a_wolf() {
         object,
         Ability::Triggered {
             intervening_if: None,
-            condition: TriggerCondition::CardsLeaveYourGraveyard,
+            condition: TriggerCondition::LeavesGraveyard {
+                whose: Actor::You,
+                predicate: CardPredicate::default(),
+                per: managym::state::ability::Per::Batch,
+            },
             effects: vec![Effect::gain_life(1)],
         },
     );
@@ -2750,6 +2754,52 @@ fn olivias_exile_names_its_state_and_stays_with_the_returned_appearance() {
 }
 
 #[test]
+fn olivias_granted_state_trigger_waits_until_suspended_resolution_finishes() {
+    let (mut s, ogre) = olivia_exile_on_the_stack();
+    let source = now(&s, ogre);
+    let [StackObject::TriggeredAbility(trigger)] = s.game_mut().state.stack_objects.as_mut_slice()
+    else {
+        panic!("one granted occurrence");
+    };
+    let id = trigger.id;
+    let grant = trigger.acquired.expect("Olivia's grant");
+    // Keep the grant identity and leave the source in play so the condition
+    // still holds when the new instruction completes.
+    trigger.inline_effects = Some(vec![Effect::Scry { count: 1 }]);
+    resolve_top(&mut s);
+    assert_eq!(s.action_space().kind, ActionSpaceKind::Scry);
+    s.assert_exact_restore(|line| {
+        let [StackObject::TriggeredAbility(trigger)] = line.game().state.stack_objects.as_slice()
+        else {
+            panic!("the granted occurrence stays on the stack");
+        };
+        assert_eq!(trigger.id, id);
+        assert_eq!(trigger.acquired, Some(grant));
+        assert!(line.game().state.pending_triggers.is_empty());
+
+        choose(line, |action| {
+            matches!(
+                action,
+                Action::ScryCard {
+                    to_bottom: false,
+                    ..
+                }
+            )
+        });
+        let [StackObject::TriggeredAbility(next)] = line.game().state.stack_objects.as_slice()
+        else {
+            panic!("one new occurrence before priority");
+        };
+        assert_ne!(next.id, id);
+        assert_eq!(next.acquired, Some(grant));
+        assert_eq!(next.source_ref(), Some(source));
+        assert!(line.game().state.pending_triggers.is_empty());
+        resolve_top(line);
+        assert_eq!(zone_of(line, ogre), Some(ZoneType::Exile));
+    });
+}
+
+#[test]
 fn olivia_keeps_the_returned_creature_while_another_legendary_vampire_stays() {
     let mut s = five_color_setup(&["Olivia, Crimson Bride", "Gray Ogre", "Runo Stromkirk"]);
     let olivia = s.force_permanent_on_battlefield(0, "Olivia, Crimson Bride");
@@ -2988,7 +3038,7 @@ fn returning_attacking_outside_combat_just_enters() {
                     attacking: true,
                     under: None,
                     with_counter: None,
-                    add_type: None,
+                    entry_modifications: Vec::new(),
                     linked: None,
                     attach_to: None,
                 }],
@@ -4931,7 +4981,16 @@ fn drogskol_infantry_disturbs_its_back_face_from_the_graveyard_only() {
         .any(|label| label.contains("Drogskol Armaments") && label.contains("disturb for {3}{W}")));
 
     cast_card(&mut s, card);
+    assert_eq!(s.action_space().kind, ActionSpaceKind::ChooseTarget);
     assert!(s.choose_target(Target::Permanent(ogre)));
+    assert!(matches!(
+        s.game()
+            .state
+            .suspended_decision
+            .as_ref()
+            .map(|pending| &pending.decision),
+        Some(Decision::ManaSpend { .. })
+    ));
     spend_colorless(&mut s);
     let spell = top_spell(&s);
     assert_eq!(spell.spent.mana().len(), 4);
@@ -4951,6 +5010,28 @@ fn drogskol_infantry_disturbs_its_back_face_from_the_graveyard_only() {
         Some(card_of(&s, ogre))
     );
     assert_eq!(s.game().characteristics(ogre).pt(), (4, 4));
+}
+
+/// Void Winnower checks the transforming front face's mana value at announcement.
+#[test]
+fn void_winnower_allows_odd_disturb_and_prohibits_even_disturb() {
+    let mut s = five_color_setup(&[
+        "Lantern Bearer",
+        "Drogskol Infantry",
+        "Gray Ogre",
+        "Void Winnower",
+    ]);
+    s.force_permanent_on_battlefield(0, "Gray Ogre");
+    let odd = move_from_library(&mut s, 0, "Lantern Bearer", ZoneType::Graveyard);
+    let even = move_from_library(&mut s, 0, "Drogskol Infantry", ZoneType::Graveyard);
+    refresh(&mut s);
+    assert_eq!(casts(&s, odd), [(SpellProfile::BackFace, None)]);
+    assert_eq!(casts(&s, even), [(SpellProfile::BackFace, None)]);
+
+    s.force_permanent_on_battlefield(1, "Void Winnower");
+    refresh(&mut s);
+    assert_eq!(casts(&s, odd), [(SpellProfile::BackFace, None)]);
+    assert!(casts(&s, even).is_empty());
 }
 
 /// The back face's own replacement exiles it when it would go to a
@@ -7523,13 +7604,11 @@ fn discarded_zombies_feed_dying_to_serve_and_patchwork_crawler() {
     activate(&mut s, crawler, 0);
     let lancer_in_graveyard = now(&s, lancer);
     drive(&mut s, Target::GraveyardCard(lancer_in_graveyard));
-    let listed = s.game().characteristics(crawler).activated_abilities.len();
-    for index in own..listed {
-        assert!(
-            !play::offers_ability(&mut s, crawler, index),
-            "a graveyard-only ability"
-        );
-    }
+    assert_eq!(
+        s.game().characteristics(crawler).activated_abilities.len(),
+        own,
+        "a graveyard-only ability does nothing on the battlefield"
+    );
 
     let second = plant_in_graveyard(&mut s, 0, "Selhoff Entomber");
     activate(&mut s, crawler, 0);
@@ -7709,6 +7788,41 @@ fn a_free_cast_is_never_cleaved() {
     s.force_permanent_on_battlefield(0, "Omniscience");
     let idea = force_new_card_in_hand(&mut s, 0, "Inspired Idea");
     assert_eq!(cast_profiles(&mut s, idea), [SpellProfile::Front]);
+}
+
+#[test]
+fn cleave_is_available_with_normal_cost_and_exile_on_departure() {
+    use managym::{
+        flow::cast_permission::PlayGrant,
+        state::permission::{LeaveStack, PlayDuration, PlayTerms},
+    };
+
+    let mut s = five_color_setup(&["Inspired Idea", "Iroh, Grand Lotus"]);
+    s.force_permanent_on_battlefield(0, "Iroh, Grand Lotus");
+    let idea = plant_in_graveyard(&mut s, 0, "Inspired Idea");
+    s.set_player_mana_pool(0, "4UU");
+    assert_eq!(cast_profiles(&mut s, idea), [SpellProfile::Front]);
+
+    s.game_mut().state.cast_permissions.grant(PlayGrant::new(
+        idea,
+        PlayerId(0),
+        PlayDuration::ThisTurn,
+        PlayTerms {
+            leave_stack: LeaveStack::Exile,
+            ..PlayTerms::default()
+        },
+    ));
+    assert_eq!(
+        cast_profiles(&mut s, idea),
+        [
+            SpellProfile::Front,
+            SpellProfile::Front,
+            SpellProfile::Cleaved
+        ],
+    );
+    play::cast_profile(&mut s, idea, SpellProfile::Cleaved);
+    resolve_top_and_settle(&mut s);
+    assert_eq!(zone_of(&s, idea), Some(ZoneType::Exile));
 }
 
 /// Hullbreaker Horror's first mode returns only a spell you don't control.
@@ -7968,7 +8082,7 @@ fn cemetery_prowler_reduces_once_per_shared_card_type() {
 #[test]
 fn cemetery_illuminator_casts_once_each_turn_from_the_top() {
     let mut s = five_color_setup(&["Cemetery Illuminator", "Lightning Bolt", "Gray Ogre"]);
-    plant_in_graveyard(&mut s, 1, "Lightning Bolt");
+    let exiled = plant_in_graveyard(&mut s, 1, "Lightning Bolt");
     play::enter_and_settle(&mut s, "Cemetery Illuminator");
     let top = pin_top(&mut s, &["Gray Ogre"]);
     s.set_player_mana_pool(0, "2RR");
@@ -7978,6 +8092,15 @@ fn cemetery_illuminator_casts_once_each_turn_from_the_top() {
     );
     let top = pin_top(&mut s, &["Lightning Bolt", "Lightning Bolt"]);
     assert!(castable(&mut s, top[0]));
+
+    let mut unlinked = s.clone();
+    let returned = move_card(&mut unlinked, exiled, ZoneType::Graveyard);
+    move_card(&mut unlinked, returned, ZoneType::Exile);
+    assert!(
+        !castable(&mut unlinked, top[0]),
+        "the new exile object has no link"
+    );
+
     play::cast_card(&mut s, top[0]);
     target_opponent(&mut s);
     settle(&mut s);
@@ -8355,6 +8478,8 @@ fn inspired_idea_lowers_maximum_hand_size_unless_cleaved() {
 /// when they have fewer.
 #[test]
 fn by_invitation_only_sacrifices_the_chosen_number() {
+    use managym::cards::tokens::TokenKind::{Structure, Variant};
+
     for (number, mine, theirs) in [(0, 3, 1), (2, 1, 0), (13, 0, 0)] {
         let mut s = five_color_setup(&["By Invitation Only", "Gray Ogre"]);
         for _ in 0..3 {
@@ -8367,7 +8492,19 @@ fn by_invitation_only_sacrifices_the_chosen_number() {
         play::resolve_top(&mut s);
         assert_eq!(s.action_space().kind, ActionSpaceKind::Modal);
         assert_eq!(s.action_space().actions.len(), 14);
+        if number == 2 {
+            inspect::assert_execution_tokens(&s, &[(Variant, "EntryChoiceKind::Number")]);
+        }
         play::choose_entry_value(&mut s, &number.to_string());
+        if number == 2 {
+            inspect::assert_execution_tokens(
+                &s,
+                &[
+                    (Variant, "EntryChoice::Number"),
+                    (Structure, "/EntryChoice::Number"),
+                ],
+            );
+        }
         settle(&mut s);
         assert_eq!(
             s.battlefield_permanents_named(0, "Gray Ogre").len(),
@@ -9110,6 +9247,33 @@ fn demonic_bargain_and_wandering_mind_dig_their_libraries() {
     settle(&mut s);
     assert_eq!(zone_of(&s, top[2]), Some(ZoneType::Hand));
     assert_eq!(zone_of(&s, top[0]), Some(ZoneType::Library));
+}
+
+#[test]
+fn vizier_and_cemetery_illuminator_keep_separate_unlimited_and_once_per_turn_offers() {
+    let mut s = five_color_setup(&[
+        "Cemetery Illuminator",
+        "Vizier of the Menagerie",
+        "Gray Ogre",
+        "Bear Cub",
+    ]);
+    plant_in_graveyard(&mut s, 1, "Gray Ogre");
+    play::enter_and_settle(&mut s, "Cemetery Illuminator");
+    s.force_permanent_on_battlefield(0, "Vizier of the Menagerie");
+    let top = pin_top(&mut s, &["Bear Cub"])[0];
+    s.game_mut().scenario_refresh_priority().unwrap();
+    let observation = managym::agent::observation::Observation::for_player(s.game(), PlayerId(0));
+    let codes: Vec<_> = s
+        .action_space()
+        .actions
+        .iter()
+        .zip(&observation.action_space.actions)
+        .filter_map(|(action, offer)| {
+            matches!(action, Action::CastSpell {object, ..} if *object == top)
+                .then_some(offer.play_route)
+        })
+        .collect();
+    assert_eq!(codes, [Some(3), Some(11)]);
 }
 
 /// Boarded Window shrinks only creatures attacking its controller: a

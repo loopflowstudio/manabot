@@ -479,12 +479,14 @@ impl PyVectorEnv {
         Ok(())
     }
 
+    #[pyo3(signature = (active, capacity, action_overflow, card_frames=false))]
     fn _scene_rows<'py>(
         &mut self,
         py: Python<'py>,
         active: Vec<bool>,
         capacity: usize,
         action_overflow: &str,
+        card_frames: bool,
     ) -> PyResult<(Bound<'py, PyDict>, Vec<(usize, String, String)>)> {
         if capacity == 0 {
             return Err(PyValueError::new_err(
@@ -494,7 +496,9 @@ impl PyVectorEnv {
         let overflow = action_overflow.parse().map_err(PyValueError::new_err)?;
         let (batch, errors) = py
             .allow_threads(|| {
-                let scenes = self.inner.scene_rows(&active, capacity, overflow)?;
+                let scenes = self
+                    .inner
+                    .scene_rows(&active, capacity, overflow, card_frames)?;
                 let mut errors = Vec::new();
                 let batch = crate::PackedScenes::from_scenes(scenes.iter().enumerate().filter_map(
                     |(slot, result)| match result.as_ref()? {
@@ -710,6 +714,10 @@ impl PyVectorEnv {
     /// decision is pending).
     fn current_agent_indices(&self) -> Vec<i64> {
         self.inner.current_agent_indices()
+    }
+
+    fn winner_indices(&self) -> Vec<i64> {
+        self.inner.winner_indices()
     }
 
     /// Own-turn, phase-segment and game-turn counters in requested slot order.

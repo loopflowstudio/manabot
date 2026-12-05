@@ -19,7 +19,7 @@ from manabot.infra.identity import file_sha256
 from manabot.policy.game_input import PolicySpace, require_search_space
 from manabot.policy.protocol import BackendPolicy, PolicyLoader
 from manabot.sim.players import CODE_PLAYER_KINDS, build_code_player
-from manabot.sim.registration import PlayerRegistration
+from manabot.sim.registration import ETUDE_COMPUTE_CLASSES, PlayerRegistration
 from manabot.sim.search import local_update
 from manabot.sim.search.flat_mc import MatchupPlayer, make_player
 from manabot.sim.search.local_update_receipt import LocalSearchConfig
@@ -170,6 +170,10 @@ def _build_policy_player(
                 raise ValueError("agent PUCT checkpoint byte identity drift")
             spec["checkpoint"] = checkpoint_path
         if spec["kind"] == "local_update":
+            if registration.compute_class_id in ETUDE_COMPUTE_CLASSES:
+                raise ValueError(
+                    "pooled local-update registrations require play_pairings"
+                )
             if (
                 local_update.local_search_source_sha256()
                 != spec["implementation_source_sha256"]

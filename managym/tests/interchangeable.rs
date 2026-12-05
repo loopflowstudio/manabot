@@ -2,6 +2,8 @@
 //! offer folding, combat symmetry breaking and normalization, alias storage and
 //! published-decision seam, compound lowering, and a debug-build soundness oracle.
 
+use managym::state::permission::{PlayDuration, PlayTerms};
+
 use std::collections::BTreeMap;
 
 use managym::{
@@ -18,7 +20,7 @@ use managym::{
         ability::{DelayedExpiry, DelayedFrequency},
         binding::ObjectBinding,
         card::StaticAbility,
-        effect::{Affected, ContinuousEffect, EffectDuration, Modification},
+        effect::{Affected, ContinuousEffect, EffectDuration, MaxHandSize, Modification},
         game_object::{AbilitySource, ObjectId, PermanentId, PlayerId, Target},
         mana::Mana,
         permanent::{CounterKind, SpellEntry},
@@ -100,6 +102,7 @@ fn pin_object(game: &mut Game, controller: PlayerId, object: ObjectId) {
         effects: DelayedEffects::new(Vec::new()),
         frequency: DelayedFrequency::Once,
         expiry: DelayedExpiry::ThisTurn,
+        x: 0,
     });
 }
 
@@ -312,7 +315,9 @@ fn distinguishing_permanent_state_blocks_interchangeability() {
             source: None,
             controller: player,
             affected: Affected::Object(o),
-            modification: Modification::GrantStatic(Box::new(StaticAbility::NoMaximumHandSize)),
+            modification: Modification::GrantStatic(Box::new(StaticAbility::controller_has(
+                Modification::MaxHandSize(MaxHandSize::Unlimited),
+            ))),
             duration: EffectDuration::EndOfTurn,
             source_object: None,
         });
@@ -971,26 +976,15 @@ fn distinguishing_card_and_selection_cases_stay_separate() {
         .to_vec();
     grant_game.state.cast_permissions.grants.push(PlayGrant {
         key: 1,
-        origin: None,
-        object: g_flyers[0],
-        player,
-        play_lands: false,
-        cost: None,
-        this_turn: true,
-        through_next_turn: None,
-        source: None,
-        own_turn_only: false,
-        waterbend: false,
-        flash: true,
-        spending: None,
-        spells: None,
-        after_turn: None,
-        foretold: false,
-        on_adventure: false,
-        follows_source_controller: false,
-        flashback: false,
-        prepared: false,
-        condition: None,
+        ..PlayGrant::new(
+            g_flyers[0],
+            player,
+            PlayDuration::ThisTurn,
+            PlayTerms {
+                flash: true,
+                ..PlayTerms::default()
+            },
+        )
     });
     assert!(!grant_game.interchangeable(g_flyers[0], g_flyers[1]));
 
@@ -2947,4 +2941,55 @@ fn combat_describe_respects_committed_declines_for_blockers_and_attackers() {
             after.spec
         );
     }
+}
+
+#[test]
+fn lands_that_paid_a_resolved_spell_stay_interchangeable() {
+    let entries = [("Mountain", 24), ("Forest", 8), ("Gray Ogre", 8)];
+    let mut game = position(
+        &[
+            "Mountain", "Mountain", "Mountain", "Mountain", "Mountain", "Mountain", "Mountain",
+            "Mountain", "Forest",
+        ],
+        &entries,
+        "Gray Ogre",
+    );
+    game.scenario_force_card_in_hand(PlayerId(0), "Gray Ogre")
+        .unwrap();
+    game.scenario_refresh_priority().unwrap();
+    cast_first(&mut game);
+    while game
+        .action_space()
+        .is_some_and(|space| space.kind != ActionSpaceKind::Priority)
+    {
+        game.step(0).unwrap();
+    }
+    pass_until(&mut game, |game| game.state.stack_objects.is_empty());
+    assert!(
+        game.state
+            .spell_lki
+            .values()
+            .any(|spell| !spell.spent.mana().is_empty()),
+        "the resolved spell keeps its receipt"
+    );
+    // The paying Mountains untap as if a new turn began; nothing still
+    // refers to the resolved spell, so they fold with those that never paid.
+    for permanent in game.state.permanents.iter_mut().flatten() {
+        permanent.tapped = false;
+    }
+    game.scenario_refresh_priority().unwrap();
+    cast_first(&mut game);
+    let actions = &game.action_space().unwrap().actions;
+    let tap_names: Vec<String> = actions
+        .iter()
+        .filter_map(|a| match a {
+            Action::TapForMana { permanent, .. } => {
+                let obj = game.permanent_object(*permanent).unwrap();
+                Some(game.state[obj].name.clone())
+            }
+            _ => None,
+        })
+        .collect();
+    assert_eq!(tap_names, ["Mountain", "Forest"]);
+    assert_eq!(game.action_aliases().len(), 7);
 }

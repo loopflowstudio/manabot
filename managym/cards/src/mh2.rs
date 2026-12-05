@@ -87,9 +87,7 @@ fn carth_the_lion() -> CardDefinition {
                 TriggerCondition::EntersTheBattlefield {
                     subject: TriggerSubject::This,
                 },
-                TriggerCondition::Dies {
-                    subject: TriggerSubject::you_control(planeswalker.clone()),
-                },
+                TriggerCondition::dies(TriggerSubject::you_control(planeswalker.clone())),
             ]
             .into_iter()
             .map(|condition| Ability::Triggered {

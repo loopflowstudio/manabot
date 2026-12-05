@@ -1,5 +1,7 @@
 //! Tests for cards filed in `src/ody.rs`, in card order.
 
+use managym::state::permission::LeaveStack;
+
 use crate::support::{
     game::{
         clear_summoning_sickness, five_color_setup, five_color_unfunded_setup, move_to_hand,
@@ -549,7 +551,7 @@ fn cr_701_24c_recoup_exiles_zenith_and_still_shuffles() {
     s.set_player_mana_pool(0, "1BB");
     cast_card(&mut s, zenith);
     choose_mode(&mut s, 1);
-    assert!(top_spell(&s).flashback);
+    assert!((top_spell(&s).leave_stack == LeaveStack::Exile));
     settle(&mut s);
     assert_eq!(zone_of(&s, zenith), Some(ZoneType::Exile));
     let after = library(&s, 0);

@@ -1,6 +1,8 @@
 //! Bounded CR 608.2b witnesses. Synthetic programs isolate resolution semantics;
 //! they do not assert these combinations are reachable in an admitted deck.
 
+use crate::state::permission::{PlayCost, PlayDuration, PlayFace, PlayKeyword, PlayTerms};
+
 use std::collections::BTreeMap;
 
 use sha2::{Digest, Sha256};
@@ -143,6 +145,7 @@ fn stack(
             ability_index: 0,
             targets,
             target_req_indices: indices,
+            target_divisions: Vec::new(),
             context: None,
             player: None,
             chosen_modes: Vec::new(),
@@ -714,13 +717,14 @@ fn counter_spell_cannot_affect_an_ability() {
         ability_index: 0,
         targets: Vec::new(),
         target_req_indices: Vec::new(),
+        target_divisions: Vec::new(),
         context: Some(Target::StackAbility(ability)),
         player: None,
         chosen_modes: Vec::new(),
         intervening_if: None,
         inline_effects: Some(vec![Effect::Counter {
             what: ObjectSelector::Target(TargetSpec::spell()),
-            exile: false,
+            exile_if: None,
         }]),
         acquired: None,
         x: 0,
@@ -756,7 +760,7 @@ fn counter_ability_counters_an_ability_and_cannot_target_a_spell() {
         PlayerId(0),
         vec![Effect::Counter {
             what: ObjectSelector::Target(spec.clone()),
-            exile: false,
+            exile_if: None,
         }],
         vec![Target::StackAbility(ability)],
         vec![0],
@@ -850,6 +854,7 @@ fn delayed_capture_survives_placement_and_choice_forks_without_following_reentry
                 Entry::Triggered,
                 controller,
                 vec![Effect::CreateDelayedTrigger {
+                    x: None,
                     event: DelayedEvent::EndStep { your_turn: false },
                     frequency: DelayedFrequency::Once,
                     expiry: DelayedExpiry::Never,
@@ -955,6 +960,7 @@ fn delayed_capture_keeps_event_context_and_original_controller_after_source_chan
             Entry::Triggered,
             controller,
             vec![Effect::CreateDelayedTrigger {
+                x: None,
                 event: DelayedEvent::YouCastSpell(Box::default()),
                 frequency: DelayedFrequency::Once,
                 expiry: DelayedExpiry::ThisTurn,
@@ -1036,6 +1042,7 @@ fn delayed_capture_projects_only_viewer_visible_incarnations() {
         vec![
             Effect::return_to_hand(ObjectSelector::Target(TargetSpec::creature())),
             Effect::CreateDelayedTrigger {
+                x: None,
                 event: DelayedEvent::EndStep { your_turn: false },
                 frequency: DelayedFrequency::Once,
                 expiry: DelayedExpiry::Never,
@@ -1074,6 +1081,7 @@ fn delayed_capture_projects_only_viewer_visible_incarnations() {
 fn completed_private_capture(player: PlayerId) -> Game {
     let (mut root, _, _) = fixture(player);
     let capture = Effect::CreateDelayedTrigger {
+        x: None,
         event: DelayedEvent::EndStep { your_turn: false },
         frequency: DelayedFrequency::Once,
         expiry: DelayedExpiry::Never,
@@ -1160,9 +1168,15 @@ fn hidden_selection_completed_capture_stays_in_sampled_hand() {
                         .captured_bindings()
                         .map(|binding| binding.object)
                         .collect();
-                    assert_eq!(objects.len(), 2, "stage {stage}");
-                    assert_eq!(objects[0], objects[1], "aliases, stage {stage}");
+                    // The resolving trigger retains its capture both on the
+                    // stack and in the suspended frame.
+                    let resolving_alias = usize::from(root.state.suspended_decision.is_some());
+                    assert_eq!(objects.len(), 2 + resolving_alias, "stage {stage}");
                     let object = objects[0];
+                    assert!(
+                        objects.iter().all(|&alias| alias == object),
+                        "aliases, stage {stage}"
+                    );
                     assert_eq!(branch.state.live(branch.state.now(object)), Some(object));
                     assert_eq!(
                         branch.state.zones.zone_of(branch.state.now(object)),
@@ -1245,6 +1259,7 @@ fn hidden_selection_moved_capture_uses_its_new_zone() {
             effects: vec![
                 Effect::put_in_library(ObjectSelector::Selected, LibraryEnd::Bottom),
                 Effect::CreateDelayedTrigger {
+                    x: None,
                     event: DelayedEvent::EndStep { your_turn: false },
                     frequency: DelayedFrequency::Once,
                     expiry: DelayedExpiry::Never,
@@ -1455,6 +1470,7 @@ fn delay_life_gain(
         Entry::Triggered,
         PlayerId(0),
         vec![Effect::CreateDelayedTrigger {
+            x: None,
             event,
             frequency,
             expiry,
@@ -1618,7 +1634,7 @@ fn delayed_lifetime_countered_first_occurrence_does_not_rearm() {
         PlayerId(1),
         vec![Effect::Counter {
             what: ObjectSelector::Target(TargetSpec::ability()),
-            exile: false,
+            exile_if: None,
         }],
         vec![Target::StackAbility(ability)],
         vec![0],
@@ -1674,6 +1690,7 @@ fn delayed_lifetime_death_watchers_retire_on_exact_object_departure() {
                 Entry::Triggered,
                 PlayerId(0),
                 vec![Effect::CreateDelayedTrigger {
+                    x: None,
                     event: DelayedEvent::Dies,
                     frequency,
                     expiry: DelayedExpiry::Never,
@@ -3511,6 +3528,52 @@ fn keyword_completion_captures_triggers_before_the_callers_suffix_removes_source
         game.state.players[0].life, 20,
         "queued occurrence has not resolved"
     );
+}
+
+#[test]
+fn replaced_draws_finish_in_player_order_and_count_toward_the_same_instruction() {
+    use crate::{
+        flow::decision::EffectFrame,
+        state::{
+            ability::{Actor, PlayerSelector},
+            card::ReplacementEffect,
+        },
+    };
+
+    let (mut game, _, _) = fixture(PlayerId(0));
+    let active = game.active_player();
+    let other = PlayerId(1 - active.0);
+    let source = game
+        .scenario_force_battlefield(active, "Mountain", true)
+        .unwrap();
+    let source = game.permanent_object(source).unwrap();
+    game.state[source].replacement_effects = vec![ReplacementEffect::DrawInstead {
+        who: Actor::You,
+        except_first_in_draw_step: false,
+        effects: vec![Effect::draw_cards(2.into())],
+    }];
+    let life = game.state.players[other.0].life;
+    game.drain_events();
+    game.run_frame(EffectFrame::new(
+        other,
+        vec![
+            Effect::DrawCards {
+                who: PlayerSelector::EachPlayer,
+                count: 2.into(),
+            },
+            Effect::gain_life(EffectValue::CardsDrawnThisWay),
+        ],
+    ));
+    let players: Vec<_> = game
+        .drain_events()
+        .into_iter()
+        .filter_map(|event| match event {
+            GameEvent::CardDrawn { player, .. } => Some(player),
+            _ => None,
+        })
+        .collect();
+    assert_eq!(players, [active, active, active, active, other, other]);
+    assert_eq!(game.state.players[other.0].life, life + 6);
 }
 
 fn counter_replacement_drivers(game: &mut Game, player: PlayerId) {
@@ -5871,7 +5934,7 @@ fn end_turn_resumes_its_state_based_check_before_cleanup() {
     spell(&mut game, "Time Stop");
     let grant_frame = crate::flow::decision::EffectFrame::new(
         player,
-        Effect::exile_top_to_play(1, crate::state::ability::PlayWindow::ThisTurn),
+        Effect::exile_top_to_play(1, crate::state::permission::PlayDuration::ThisTurn),
     );
     game.run_frame(grant_frame);
     let playable = game
@@ -6574,9 +6637,18 @@ fn record_foretold(game: &mut Game, exiled: ObjectId, player: PlayerId, after_tu
         ..FaceDownExile::new(exiled)
     });
     game.state.cast_permissions.grants.push(PlayGrant {
-        after_turn,
-        foretold: true,
-        ..PlayGrant::new(exiled, player)
+        granted_turn: after_turn,
+        keyword: Some(PlayKeyword::Foretold),
+        ..PlayGrant::new(
+            exiled,
+            player,
+            PlayDuration::WhileInZone,
+            PlayTerms {
+                cost: PlayCost::Foretell,
+                face: PlayFace::FrontOnly,
+                ..PlayTerms::default()
+            },
+        )
     });
 }
 
@@ -6746,14 +6818,14 @@ fn sampled_foretold_cards_permute_between_distinct_grants() {
         .zones
         .exchange_face_down_exile(owner, &[(slots[0], slots[1]), (slots[1], slots[0])]);
     for grant in &mut swapped.state.cast_permissions.grants {
-        grant.object = slots[1 - grant.after_turn.unwrap() as usize];
+        grant.object = slots[1 - grant.after_turn().unwrap() as usize];
     }
     let assignment = |game: &Game| {
         game.state
             .cast_permissions
             .grants
             .iter()
-            .map(|grant| (grant.after_turn, grant.object))
+            .map(|grant| (grant.after_turn(), grant.object))
             .collect::<Vec<_>>()
     };
     let mut first_stayed = 0;
@@ -6879,10 +6951,12 @@ fn sampled_foretold_and_unrestricted_slots_share_the_same_deal() {
         },
     );
     root.let_look_at_face_down(exiled, owner, None);
-    root.state
-        .cast_permissions
-        .grants
-        .push(PlayGrant::new(exiled, owner));
+    root.state.cast_permissions.grants.push(PlayGrant::new(
+        exiled,
+        owner,
+        PlayDuration::WhileInZone,
+        PlayTerms::default(),
+    ));
     let mut bolt_fills = [0; 4];
     for seed in 0..HIDDEN_DEAL_DRAWS {
         let mut branch = root.clone();
@@ -7221,10 +7295,12 @@ fn hypothesize_decklist_reads_a_face_up_pending_entry_from_face_down_exile() {
         },
     );
     game.let_look_at_face_down(exiled, owner, None);
-    game.state
-        .cast_permissions
-        .grants
-        .push(PlayGrant::new(exiled, owner));
+    game.state.cast_permissions.grants.push(PlayGrant::new(
+        exiled,
+        owner,
+        PlayDuration::WhileInZone,
+        PlayTerms::default(),
+    ));
     assert!(game.hides_face_down_exile(exiled, viewer));
     assert!(!game.sees_printing(exiled, viewer));
     for face in [EntryFace::Front, EntryFace::Manifested] {
@@ -7528,7 +7604,7 @@ fn departed_copy_matches_predicates_as_the_copied_face() {
 
 #[test]
 fn transferred_seed_suture_keeps_owner_and_follows_source_controller() {
-    use crate::state::{ability::LinkedGrant, mana::Mana};
+    use crate::state::mana::Mana;
 
     let (mut game, sources, copies) = prepared_seed_sutures();
     let owner = game.active_player();
@@ -7544,8 +7620,21 @@ fn transferred_seed_suture_keeps_owner_and_follows_source_controller() {
         .unwrap()
         .0;
     let fixed_spell = game.move_object(fixed_spell, ZoneType::Exile);
-    game.grant_exile_linked(fixed_spell, owner, sources[0], LinkedGrant::FlashAnyMana);
-    assert!(game.live_grants(owner, fixed_spell).next().is_some());
+    game.grant_exile_linked(
+        fixed_spell,
+        owner,
+        sources[0],
+        PlayDuration::WhileControllingSource,
+        PlayTerms {
+            own_turn_only: true,
+            flash: true,
+            spending: Some(crate::state::mana::ManaSpending::AnyType),
+            ..PlayTerms::default()
+        },
+    );
+    assert!(game
+        .play_grants_on(fixed_spell)
+        .any(|(_, caster)| caster == owner));
     for viewer in [owner, caster] {
         let obs = crate::agent::observation::Observation::for_player(&game, viewer);
         for (object, follows) in [(copies[0], true), (fixed_spell, false)] {
@@ -7575,7 +7664,7 @@ fn transferred_seed_suture_keeps_owner_and_follows_source_controller() {
     game.finish_action_step().unwrap();
     assert!(cast_offer(&game, copies[0]).is_none());
     assert!(cast_offer(&game, copies[1]).is_some());
-    assert!(game.live_grants(owner, fixed_spell).next().is_none());
+    assert!(game.play_grants_on(fixed_spell).next().is_none());
 
     game.state.turn.active_player = caster;
     game.state.priority.holder = caster;
@@ -7585,7 +7674,7 @@ fn transferred_seed_suture_keeps_owner_and_follows_source_controller() {
         .unwrap();
     game.finish_action_step().unwrap();
     assert!(game.state.stack_objects.is_empty());
-    assert!(game.live_grants(caster, fixed_spell).next().is_none());
+    assert!(game.play_grants_on(fixed_spell).next().is_none());
     assert!(cast_offer(&game, copies[1]).is_none());
     assert_eq!(game.state[copies[0]].owner, owner);
     for viewer in [owner, caster] {
@@ -7895,6 +7984,8 @@ fn preparation_resolution_triggered_sources_create_their_printed_spells() {
                     permanent_defenders: None,
                     player,
                     attackers: vec![permanent],
+                    total_power: 0,
+                    earlier_max_power: 0,
                 });
             }
             "Scathing Shadelock" => game.emit(GameEvent::StepStarted {
@@ -8208,13 +8299,10 @@ fn effect_value_counts_sacrificed_tokens_with_their_departure_characteristics() 
 #[test]
 fn effect_value_reads_an_attachment_in_static_amounts() {
     use crate::state::ability::{Aggregate, ObjectProperty};
-    use crate::state::game_object::AbilitySource;
 
     let controller = PlayerId(0);
     let (mut game, source, creature) = fixture(PlayerId(1));
     let object = game.permanent_object(source).unwrap();
-    let mut frame = super::EffectFrame::new(controller, vec![]);
-    frame.source_identity = Some(AbilitySource::new(object, Some(object)));
     let value = ObjectSelector::Matching {
         of: Box::new(ObjectSelector::Attached),
         predicate: CardPredicate::creature(),
@@ -8223,7 +8311,7 @@ fn effect_value_reads_an_attachment_in_static_amounts() {
     .non_negative();
 
     assert_eq!(game.bound_value(&value, controller, Some(object), None), 0);
-    game.attach_source_to(&frame, creature);
+    game.attach_permanent_to(source, creature);
     assert_eq!(game.bound_value(&value, controller, Some(object), None), 2);
     game.move_object(
         game.permanent_object(creature).unwrap(),
@@ -8260,6 +8348,7 @@ fn effect_value_delayed_counter_binds_only_departed_source_properties() {
             Entry::Triggered,
             controller,
             vec![Effect::CreateDelayedTrigger {
+                x: None,
                 event: DelayedEvent::EndStep { your_turn: false },
                 frequency: DelayedFrequency::Once,
                 expiry: DelayedExpiry::Never,
@@ -8418,7 +8507,6 @@ fn effect_value_prices_own_and_granted_discounts_with_their_sources() {
         .unwrap();
     let ogre = game.permanent_object(ogre).unwrap();
     game.state[ogre].statics = vec![StaticAbility::SpellsCostLess(SpellCostReduction {
-        first_on_own_turn: false,
         predicate: CardPredicate::creature(),
         condition: Condition::at_least(source_value.clone(), 3),
         generic: source_value.minus(2),

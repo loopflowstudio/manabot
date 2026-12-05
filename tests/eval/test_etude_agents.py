@@ -9,6 +9,7 @@ import numpy as np
 import pytest
 import torch
 
+from manabot.backends import inference
 from manabot.backends.torch.checkpoint import save_checkpoint
 from manabot.backends.torch.policy import ActorCritic
 from manabot.env.env import Env
@@ -19,11 +20,9 @@ from manabot.eval.admission import register_anchor
 from manabot.eval.agent_loader import EvalTarget, load_with_precision, select_device
 from manabot.eval.agents import (
     PolicyCache,
-    ScalarSampler,
-    V11Evaluation,
+    Sampler,
     code_seat,
     etude_registration,
-    prepare_batch,
     registration,
     scalar_players,
 )
@@ -31,10 +30,10 @@ import manabot.eval.game as game
 from manabot.eval.match import play_cell
 from manabot.infra.config import ModelConfig, ObservationConfig, RewardConfig
 from manabot.infra.identity import file_sha256
-from manabot.policy.admission import Spec
 from manabot.policy.batching import concatenate
 from manabot.policy.decision_memory import MemoryFold
-from manabot.policy.prepare import Prepared
+from manabot.policy.inference import InferenceLayout
+from manabot.policy.prepare import Prepared, V11Prepared
 from manabot.sim.card_evidence import EvidenceRef
 from manabot.sim.heuristic import HEURISTIC_VERSION
 from manabot.sim.matchup import DeckMatchup
@@ -51,12 +50,6 @@ from managym.replay import walk
 from managym.statistics import Reduction
 from tests.eval.arena_fixture import arena_fixture
 from tests.fixtures.evaluation_callbacks import PanicException
-
-
-def read_v11_spec(ref: CheckpointRef) -> Spec:
-    inputs = PolicyCache(load_with_precision).read(ref).input
-    assert isinstance(inputs, V11Evaluation)
-    return inputs.spec
 
 
 @pytest.mark.parametrize(
@@ -114,15 +107,14 @@ def test_loader_batches_prepared_rows_without_sampling(
     assert participant.writer_revision == "a" * 40
     assert participant.stored_programs == 0
     forward = load_with_precision(ref, "float32")
-    spec = read_v11_spec(ref)
     env = Env(match, space, Reward(RewardConfig()), seed=71)
     try:
         obs, _ = env.reset()
-        row = prepare_batch(encode_policy_batch(space, [obs]), spec)
+        row = forward.prepare(encode_policy_batch(space, [obs]))
         single = forward(row)
         assert single.shape == row.legal.shape and single.dtype == np.float32
         assert np.isneginf(single[~row.legal]).all()
-        batched = prepare_batch(encode_policy_batch(space, [obs, obs]), spec)
+        batched = forward.prepare(encode_policy_batch(space, [obs, obs]))
         combined = forward(batched)
         assert combined.shape == batched.legal.shape and combined.dtype == np.float32
         for index in range(2):
@@ -133,10 +125,84 @@ def test_loader_batches_prepared_rows_without_sampling(
         managed_match = EtudeMatch(players=(player, player))
         policies = PolicyCache(lambda ref, precision: forward)
         a, b = scalar_players(managed_match, policies=policies)
-        assert isinstance(a, ScalarSampler) and isinstance(b, ScalarSampler)
-        assert a.sampler.checkpoint_key == ref.key
-        assert a.sampler.forward is b.sampler.forward and policies.loads == 1
+        assert isinstance(a, Sampler) and isinstance(b, Sampler)
+        assert a.checkpoint_key == ref.key
+        assert a.policy is b.policy and policies.loads == 1
         assert a.choose(env, obs, 123) == b.choose(env, obs, 123)
+    finally:
+        env.close()
+
+
+@pytest.mark.parametrize(
+    ("device", "rows", "expected"),
+    (
+        ("cuda", 1, InferenceLayout(True, "live_tokens", "padded")),
+        ("cuda", 256, InferenceLayout(True, "live_tokens", "padded")),
+        ("cpu", 1, InferenceLayout(False, "used_columns", "used_columns")),
+        ("cpu", 256, InferenceLayout(True, "used_columns", "padded")),
+        ("mlx", 1, InferenceLayout(False, "used_columns", "used_columns")),
+        ("mlx", 256, InferenceLayout(True, "used_columns", "padded")),
+        ("mps", 1, InferenceLayout(False, "bucketed_columns", "bucketed_live_rows")),
+        ("mps", 256, InferenceLayout(True, "bucketed_columns", "bucketed_live_rows")),
+    ),
+)
+def test_layout_table(device: EvalTarget, rows: int, expected: InferenceLayout) -> None:
+    assert InferenceLayout.fastest(device, attention_on=True, rows=rows) == expected
+
+
+def test_evaluator_projects_layout_and_clips_signed_critic(
+    tmp_path: Path,
+) -> None:
+    space = ObservationSpace()
+    match = Match()
+    model = ActorCritic(space, ModelConfig(hidden_dim=8, num_attention_heads=2))
+    model.value_semantic = "signed_outcome"
+    with torch.no_grad():
+        model.value_head[-1].weight.zero_()
+        model.value_head[-1].bias.fill_(2.0)
+
+    checkpoint = tmp_path / "policy.safetensors"
+    save_checkpoint(
+        model,
+        space,
+        checkpoint,
+        player_configs=match.to_rust(),
+        extra={"value_semantic": "signed_outcome"},
+    )
+    fast = inference.load_evaluator(checkpoint, "float32", device="cpu")
+    reference = inference.load_evaluator(
+        checkpoint, "float32", device="cpu", layout=InferenceLayout.PADDED
+    )
+    # Torch can exercise CUDA's host layout and jagged dispatch on CPU.
+    compact = inference.load_evaluator(
+        checkpoint,
+        "float32",
+        device="cpu",
+        layout=InferenceLayout.fastest("cuda", attention_on=True, rows=1),
+    )
+    env = Env(match, space, Reward(RewardConfig()), seed=71)
+    try:
+        obs, _ = env.reset()
+        batch = encode_policy_batch(space, [obs])
+        fast_rows = fast.prepare(batch)
+        full_rows = reference.prepare(batch)
+        compact_rows = compact.prepare(batch)
+        assert isinstance(compact_rows, V11Prepared)
+        assert (
+            compact_rows.live_index is not None
+            and compact_rows.bucket_needs is not None
+        )
+        assert fast.execution.layout == InferenceLayout.fastest(
+            "cpu", attention_on=True, rows=1
+        )
+        assert reference.execution.layout == InferenceLayout.PADDED
+        assert isinstance(fast_rows, V11Prepared) and isinstance(full_rows, V11Prepared)
+        assert fast_rows.attention_columns is not None
+        assert full_rows.attention_columns is None
+        logits, values = fast.forward(fast_rows)
+        np.testing.assert_allclose(logits, reference(full_rows), atol=1e-6, rtol=1e-5)
+        np.testing.assert_allclose(compact(compact_rows), logits, atol=1e-6, rtol=1e-5)
+        np.testing.assert_array_equal(values, [1.0])
     finally:
         env.close()
 
@@ -231,14 +297,13 @@ def test_loader_keeps_effect_and_program_routes_across_distinct_rows(
             uri=path.as_uri(), sha256=file_sha256(path), size_bytes=path.stat().st_size
         ),
     )
-    forward = load_with_precision(ref, "float32")
-    spec = read_v11_spec(ref)
+    forward = load_with_precision(ref, "float32", layout=InferenceLayout.PADDED)
     rows = []
     for env in (shared_effect_root(1), kellan_upgrade_root()):
         batch = encode_policy_batch(
             space, [env.observation_for_player(env.current_agent_index())]
         )
-        rows.append(prepare_batch(batch, spec))
+        rows.append(forward.prepare(batch))
     expected = [forward(row) for row in rows]
     actual = np.split(forward(concatenate(rows)), len(rows))
     for single, joined in zip(expected, actual, strict=True):
@@ -249,16 +314,16 @@ def test_loader_keeps_effect_and_program_routes_across_distinct_rows(
 def test_select_device_order_and_override(monkeypatch: pytest.MonkeyPatch) -> None:
     monkeypatch.delenv("MANABOT_EVAL_DEVICE", raising=False)
     monkeypatch.delenv("ETUDE_EVAL_DEVICE", raising=False)
-    monkeypatch.setattr(agent_loader.platform, "system", lambda: "Linux")
+    monkeypatch.setattr(inference.platform, "system", lambda: "Linux")
     monkeypatch.setattr(torch.cuda, "is_available", lambda: True)
     monkeypatch.setattr(torch.backends.mps, "is_available", lambda: True)
-    monkeypatch.setattr(agent_loader, "mlx_available", lambda: True)
+    monkeypatch.setattr(inference, "mlx_available", lambda: True)
     assert select_device() == "cuda"
 
     monkeypatch.setattr(torch.cuda, "is_available", lambda: False)
     assert select_device() == "mlx"
 
-    monkeypatch.setattr(agent_loader, "mlx_available", lambda: False)
+    monkeypatch.setattr(inference, "mlx_available", lambda: False)
     assert select_device() == "mps"
 
     monkeypatch.setattr(torch.backends.mps, "is_available", lambda: False)
@@ -270,13 +335,13 @@ def test_select_device_order_and_override(monkeypatch: pytest.MonkeyPatch) -> No
     assert select_device() == "cpu"
 
     monkeypatch.setenv("MANABOT_EVAL_DEVICE", "mlx")
-    monkeypatch.setattr(agent_loader, "mlx_available", lambda: True)
+    monkeypatch.setattr(inference, "mlx_available", lambda: True)
     assert select_device() == "mlx"
-    monkeypatch.setattr(agent_loader, "mlx_available", lambda: False)
+    monkeypatch.setattr(inference, "mlx_available", lambda: False)
     with pytest.raises(ValueError, match=r"MLX is unavailable.*uv sync --extra mlx"):
         select_device()
 
-    monkeypatch.setattr(agent_loader, "mlx_available", lambda: True)
+    monkeypatch.setattr(inference, "mlx_available", lambda: True)
     monkeypatch.setenv("MANABOT_EVAL_DEVICE", "mps")
     assert select_device() == "mps"
     monkeypatch.setattr(torch.backends.mps, "is_available", lambda: False)
@@ -306,8 +371,8 @@ def test_apple_mlx_selection_does_not_import_torch(
         return real_import(name, *args, **kwargs)  # type: ignore[arg-type]
 
     monkeypatch.delenv("MANABOT_EVAL_DEVICE", raising=False)
-    monkeypatch.setattr(agent_loader.platform, "system", lambda: "Darwin")
-    monkeypatch.setattr(agent_loader, "mlx_available", lambda: True)
+    monkeypatch.setattr(inference.platform, "system", lambda: "Darwin")
+    monkeypatch.setattr(inference, "mlx_available", lambda: True)
     monkeypatch.setenv("ETUDE_EVAL_DEVICE", "metal")
     monkeypatch.setattr("builtins.__import__", import_module)
     assert select_device() == "mlx"
@@ -315,23 +380,72 @@ def test_apple_mlx_selection_does_not_import_torch(
 
 @pytest.mark.parametrize("mps", [True, False])
 def test_scene_selects_a_common_torch_device(
-    monkeypatch: pytest.MonkeyPatch, mps: bool
+    monkeypatch: pytest.MonkeyPatch, tmp_path: Path, mps: bool
 ) -> None:
     monkeypatch.delenv("MANABOT_EVAL_DEVICE", raising=False)
     monkeypatch.delenv("ETUDE_EVAL_DEVICE", raising=False)
     available = {"cpu": True, "mps": mps, "mlx": True, "cuda": False}
-    monkeypatch.setattr(agent_loader, "device_available", available.__getitem__)
-    monkeypatch.setattr(agent_loader, "mlx_available", lambda: True)
+    monkeypatch.setattr(inference, "device_available", available.__getitem__)
+    monkeypatch.setattr(
+        inference,
+        "read_metadata",
+        lambda _: {"policy_input": "scene", "hypers": {"observation_hypers": {}}},
+    )
+    checkpoints = (tmp_path / "scene.safetensors",)
     assert select_device() == "mlx"
     assert select_device(etude_device="metal") == "mlx"
-    assert select_device(scene=True) == ("mps" if mps else "cpu")
-    assert select_device(scene=True, etude_device="metal") == ("mps" if mps else "cpu")
-    assert select_device("cpu", scene=True) == "cpu"
+    assert select_device(checkpoints=checkpoints) == ("mps" if mps else "cpu")
+    assert select_device(etude_device="metal", checkpoints=checkpoints) == (
+        "mps" if mps else "cpu"
+    )
+    assert select_device("cpu", checkpoints=checkpoints) == "cpu"
     with pytest.raises(ValueError, match="Scene.*MLX"):
-        select_device("mlx", scene=True)
+        select_device("mlx", checkpoints=checkpoints)
     monkeypatch.setenv("MANABOT_EVAL_DEVICE", "mlx")
     with pytest.raises(ValueError, match="Scene.*MLX"):
-        select_device(scene=True)
+        select_device(checkpoints=checkpoints)
+
+
+def test_each_model_field_has_an_mlx_support_decision() -> None:
+    torch_only_fields: set[str] = set()
+    classified = inference.MLX_MODEL_FIELDS | torch_only_fields
+    unclassified = ModelConfig.model_fields.keys() - classified
+    assert not unclassified, (
+        f"Classify {sorted(unclassified)}: add supported fields to MLX_MODEL_FIELDS "
+        "(implemented in mlx/policy.py) or list them as Torch-only here."
+    )
+    assert classified <= ModelConfig.model_fields.keys()
+    assert not inference.MLX_MODEL_FIELDS & torch_only_fields
+
+
+def test_mlx_selects_torch_for_a_nondefault_unsupported_field(
+    monkeypatch: pytest.MonkeyPatch, tmp_path: Path
+) -> None:
+    class ExtendedModelConfig(ModelConfig):
+        torch_only_feature: bool = False
+
+    path = tmp_path / "policy.safetensors"
+    payload: dict[str, bool] = {}
+    monkeypatch.setattr(inference, "ModelConfig", ExtendedModelConfig)
+    monkeypatch.setattr(
+        inference, "read_metadata", lambda _: {"hypers": {"agent_hypers": payload}}
+    )
+    monkeypatch.delenv("MANABOT_EVAL_DEVICE", raising=False)
+    monkeypatch.delenv("ETUDE_EVAL_DEVICE", raising=False)
+    available = {"cpu": True, "mps": True, "mlx": True, "cuda": False}
+    monkeypatch.setattr(inference, "device_available", available.__getitem__)
+    assert select_device(checkpoints=(path,)) == "mlx"
+    payload["torch_only_feature"] = False
+    assert select_device(checkpoints=(path,)) == "mlx"
+
+    payload["torch_only_feature"] = True
+    checkpoints = (path,)
+    assert select_device(checkpoints=checkpoints) == "mps"
+    assert select_device(etude_device="metal", checkpoints=checkpoints) == "mps"
+    with pytest.raises(ValueError, match="torch_only_feature"):
+        select_device("mlx", checkpoints=checkpoints)
+    with pytest.raises(ValueError, match="torch_only_feature"):
+        inference.load_evaluator(path, "float32", device="mlx")
 
 
 def test_missing_mlx_extra_falls_back_to_mps(monkeypatch: pytest.MonkeyPatch) -> None:
@@ -340,10 +454,10 @@ def test_missing_mlx_extra_falls_back_to_mps(monkeypatch: pytest.MonkeyPatch) ->
         raise ImportError("mlx extra is unavailable")
 
     monkeypatch.delenv("MANABOT_EVAL_DEVICE", raising=False)
-    monkeypatch.setattr(agent_loader.platform, "system", lambda: "Darwin")
-    monkeypatch.setattr(agent_loader.platform, "machine", lambda: "arm64")
+    monkeypatch.setattr(inference.platform, "system", lambda: "Darwin")
+    monkeypatch.setattr(inference.platform, "machine", lambda: "arm64")
     monkeypatch.setenv("ETUDE_EVAL_DEVICE", "metal")
-    monkeypatch.setattr(agent_loader, "resolve", missing_extra)
+    monkeypatch.setattr(inference, "resolve", missing_extra)
     monkeypatch.setattr(torch.cuda, "is_available", lambda: False)
     monkeypatch.setattr(torch.backends.mps, "is_available", lambda: True)
     assert select_device() == "mps"
@@ -354,7 +468,7 @@ def test_etude_device_is_overridden_only_by_manabot_or_explicit_device(
     monkeypatch: pytest.MonkeyPatch, target: EvalTarget
 ) -> None:
     monkeypatch.delenv("MANABOT_EVAL_DEVICE", raising=False)
-    monkeypatch.setattr(agent_loader, "device_available", lambda _: True)
+    monkeypatch.setattr(inference, "device_available", lambda _: True)
     monkeypatch.setenv("ETUDE_EVAL_DEVICE", target)
     assert select_device() == target
     monkeypatch.setenv("ETUDE_EVAL_DEVICE", "tpu")
@@ -399,15 +513,20 @@ def test_auto_evaluation_precision_requires_bf16_support(
     monkeypatch: pytest.MonkeyPatch, device: agent_loader.EvalTarget
 ) -> None:
     model = ModelConfig(hidden_dim=384, num_attention_heads=8)
-    monkeypatch.setattr(agent_loader, "bf16_supported", lambda _: False)
+    monkeypatch.setattr(inference, "bf16_supported", lambda _: False)
     assert agent_loader.resolve_eval_precision(device, model) == "float32"
-    monkeypatch.setattr(agent_loader, "bf16_supported", lambda _: True)
+    monkeypatch.setattr(inference, "bf16_supported", lambda _: True)
     assert agent_loader.resolve_eval_precision(device, model) == "bf16"
 
 
 def test_mlx_rejects_unknown_precision_before_loading(tmp_path: Path) -> None:
     with pytest.raises(ValueError, match="unsupported eval precision 'fp16'"):
-        agent_loader.mlx_logits(tmp_path / "missing.safetensors", "fp16")  # type: ignore[arg-type]
+        inference.load_evaluator(
+            tmp_path / "missing.safetensors",
+            "fp16",  # type: ignore[arg-type]
+            device="mlx",
+            layout=InferenceLayout.PADDED,
+        )
 
 
 def test_mps_bf16_checks_availability_before_macos(
@@ -517,8 +636,7 @@ def test_concatenate_joins_decision_memory_rows_and_rejects_folds(
             uri=path.as_uri(), sha256=file_sha256(path), size_bytes=path.stat().st_size
         ),
     )
-    forward = load_with_precision(ref, "float32")
-    spec = read_v11_spec(ref)
+    forward = load_with_precision(ref, "float32", layout=InferenceLayout.PADDED)
 
     # Collect one empty-memory turn-0 row and two distinct nonempty histories.
     rows: list[Prepared[np.ndarray]] = []
@@ -538,7 +656,7 @@ def test_concatenate_joins_decision_memory_rows_and_rejects_folds(
 
     for obs in raw_obs:
         batch = encode_policy_batch(space, [obs])
-        rows.append(prepare_batch(batch, spec))
+        rows.append(forward.prepare(batch))
     lengths = [row.memory.lengths[0] for row in rows if row.memory is not None]
     assert lengths[0] == 0 and lengths[1] > 0 and lengths[2] > lengths[1]
 
@@ -615,8 +733,9 @@ def test_loader_apple_gpu_matches_cpu_logits_and_supports_bf16(
         ),
     )
     monkeypatch.setenv("MANABOT_EVAL_DEVICE", "cpu")
-    cpu_forward = load_with_precision(ref, "float32", device="cpu")
-    spec = read_v11_spec(ref)
+    cpu_forward = load_with_precision(
+        ref, "float32", device="cpu", layout=InferenceLayout.PADDED
+    )
 
     env = Env(match, space, Reward(RewardConfig()), seed=74)
     rows: list[Prepared[np.ndarray]] = []
@@ -624,7 +743,7 @@ def test_loader_apple_gpu_matches_cpu_logits_and_supports_bf16(
         obs, _ = env.reset(seed=74)
         for step_idx in range(10):
             if step_idx in (0, 8):
-                rows.append(prepare_batch(encode_policy_batch(space, [obs]), spec))
+                rows.append(cpu_forward.prepare(encode_policy_batch(space, [obs])))
             obs, _, terminated, truncated, _ = env.step(0)
             if terminated or truncated:
                 break

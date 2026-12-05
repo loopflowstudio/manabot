@@ -190,6 +190,14 @@ class PlayerRegistration(StrictModel):
                     "config",
                     "implementation_source_sha256",
                 }
+                if self.compute_class_id in ETUDE_COMPUTE_CLASSES and (
+                    config.sampling != "physical_deal"
+                    or config.rollout_evidence != "compact"
+                ):
+                    raise ValueError(
+                        "pooled local update requires sampling='physical_deal' "
+                        "and compact rollout evidence"
+                    )
                 if config.sampling == "learned":
                     required.add("sampler")
                     sampler = SamplerArtifact.model_validate(

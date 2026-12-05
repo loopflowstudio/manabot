@@ -65,6 +65,8 @@ export interface CastPermission {
   face_down?: boolean;
   /** A land face may be played with it; otherwise it casts spells only. */
   play_lands?: boolean;
+  /** Casting with it pays life equal to mana value rather than the mana cost. */
+  pay_life?: boolean;
   /** What must hold to use it, such as "you control a Wizard". */
   condition?: string;
 }
@@ -115,7 +117,8 @@ export type PermanentRestriction =
   | 'cant_attack_or_block'
   | 'doesnt_untap'
   | 'must_attack'
-  | 'cant_attack_alone';
+  | 'cant_attack_alone'
+  | 'cant_attack';
 
 export interface RestrictionView {
   kind: PermanentRestriction;
@@ -238,6 +241,8 @@ export interface PlayerTurnHistory {
   searched_library?: boolean;
   noncombat_damage_taken?: number;
   combat_damage_taken?: number;
+  equip_abilities_activated?: number;
+  max_attack_batch_power?: number;
 }
 
 export type ManaExpiry = 'step' | 'end_of_combat' | 'end_of_turn';
@@ -253,6 +258,7 @@ export interface PlayerState {
   hand_only_until?: number;
   hexproof?: boolean;
   no_maximum_hand_size?: boolean;
+  enduring_story?: boolean;
   counters?: Record<string, number>;
   combat_mana?: number;
   inspected?: CardState[];

@@ -25,11 +25,36 @@ Usage example:
 """
 
 from contextlib import contextmanager
+from dataclasses import dataclass
 import random
 import time
 from typing import Dict, List, Optional
 
 import numpy as np
+
+
+@dataclass
+class ForwardMetrics:
+    """Cumulative device-side counters for profiled policy forwards."""
+
+    calls: int = 0
+    rows: int = 0
+    transfer_bytes: int = 0
+    transfer_copies: int = 0
+    cuda_transfer_seconds: float = 0.0
+    cuda_model_seconds: float = 0.0
+    cuda_total_seconds: float = 0.0
+    forward_seconds: float = 0.0
+
+    def reset(self) -> None:
+        self.calls = 0
+        self.rows = 0
+        self.transfer_bytes = 0
+        self.transfer_copies = 0
+        self.cuda_transfer_seconds = 0.0
+        self.cuda_model_seconds = 0.0
+        self.cuda_total_seconds = 0.0
+        self.forward_seconds = 0.0
 
 
 class TimingNode:
@@ -167,6 +192,13 @@ class Profiler:
         """
         if self.enabled:
             self._node(label).add(seconds)
+
+    def flame_seconds(self) -> dict[str, float]:
+        """Export cumulative seconds under Etude's Flame metric prefix."""
+        return {
+            f"time/{path}": node.running_total()
+            for path, node in self.node_cache.items()
+        }
 
     def _get_full_path(self, node: TimingNode) -> str:
         """Return the full hierarchical path for a node."""

@@ -47,7 +47,7 @@ fn assert_witness(value: &EffectValue, token: &str, text: &str) {
     assert_eq!(describe_value(value), text, "{value:?}");
 }
 
-pub(crate) fn effect_value_witnesses() -> [(EffectValue, &'static str, &'static str); 19] {
+pub(crate) fn effect_value_witnesses() -> [(EffectValue, &'static str, &'static str); 20] {
     use EffectValue::*;
     use ObjectSelector::{Moved, This};
 
@@ -76,6 +76,8 @@ pub(crate) fn effect_value_witnesses() -> [(EffectValue, &'static str, &'static 
         Arithmetic { .. } => X.negated(), "minus the announced value of X";
         Player { .. } => EffectValue::player(PlayerSelector::You, PlayerQuantity::CardsInHand),
             "the number of cards in your hand";
+        GraveyardsAtLeast { .. } => GraveyardsAtLeast { cards: 7 },
+            "the number of graveyards with 7 or more cards in them";
     })
 }
 

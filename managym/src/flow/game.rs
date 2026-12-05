@@ -38,7 +38,7 @@ use crate::{
         knowledge::{LibraryKnowledge, LibraryTopExposure},
         mana::ManaPool,
         permanent::{CounterKind, Permanent, SpellEntry},
-        stack_object::{SpellLki, StackObject, TriggeredAbilityOnStack},
+        stack_object::{SpellLki, StackObject},
         zone::{ZoneManager, ZoneType},
     },
 };
@@ -132,10 +132,6 @@ pub struct GameState {
     pub observation_events: Vec<GameEvent>,
     pub pending_triggers: Vec<PendingTrigger>,
     pub trigger_placement: Option<Box<TriggerPlacement>>,
-    /// The state trigger resolving after the engine popped it from the stack.
-    /// CR 608.2 keeps it on the stack until its last step, so it still blocks
-    /// another occurrence (CR 603.8) until pre-priority stabilization.
-    pub resolving_state_trigger: Option<Box<TriggeredAbilityOnStack>>,
     /// Delayed triggered abilities (CR 603.7) waiting for their events, in
     /// creation order; public, and observed as continuation frames.
     pub delayed_triggers: Vec<DelayedTrigger>,
@@ -378,15 +374,15 @@ pub enum ActivationSource {
 /// when unset so ordinary casts keep their shape.
 #[derive(Clone, Copy, Debug, Default, PartialEq, Eq, serde::Serialize)]
 pub struct CastChoices {
-    #[serde(skip_serializing_if = "std::ops::Not::not")]
-    pub exile_instead_of_graveyard: bool,
+    #[serde(skip_serializing_if = "crate::state::is_zero")]
+    pub leave_stack: crate::state::permission::LeaveStack,
     #[serde(rename = "adventure", skip_serializing_if = "SpellProfile::is_front")]
     pub profile: SpellProfile,
     #[serde(skip_serializing_if = "Option::is_none")]
     pub route: Option<crate::flow::cast_permission::PlayRoute>,
-    /// Casting via flashback replaces any departure from the stack with exile.
+    /// The announced permission spends a turn allowance when the play commits.
     #[serde(skip_serializing_if = "std::ops::Not::not")]
-    pub flashback: bool,
+    pub limited_route: bool,
     /// Cast from a prepared copy: a prepared spell (Codie). Read from the
     /// preparation grant while the copy is still in exile.
     #[serde(skip_serializing_if = "std::ops::Not::not")]
@@ -523,11 +519,23 @@ impl SpellTargeting {
     }
 }
 
-/// The spell or activation awaiting sequential target-division assignment (CR 601.2d, 602.2b).
+/// The spell, activation or triggered ability awaiting sequential
+/// target-division assignment (CR 601.2d, 602.2b, 603.3d).
 #[derive(Clone, Debug, serde::Serialize)]
 pub enum DivisionParent {
     Spell(SpellTargeting),
     Activation(ActivatedTargeting),
+    /// The trigger being placed stays in `TriggerPlacement::placing`; this
+    /// holds its chosen targets and the shares assigned so far, written
+    /// back to it once every divided clause is assigned.
+    Trigger {
+        player: PlayerId,
+        /// The divided clause being assigned.
+        requirement: usize,
+        chosen: Vec<Target>,
+        #[serde(skip_serializing_if = "Vec::is_empty")]
+        divisions: Vec<i32>,
+    },
 }
 
 impl DivisionParent {
@@ -535,6 +543,7 @@ impl DivisionParent {
         match self {
             Self::Spell(targeting) => targeting.player,
             Self::Activation(targeting) => targeting.player,
+            Self::Trigger { player, .. } => *player,
         }
     }
 
@@ -542,6 +551,7 @@ impl DivisionParent {
         match self {
             Self::Spell(targeting) => &targeting.chosen,
             Self::Activation(targeting) => &targeting.chosen,
+            Self::Trigger { chosen, .. } => chosen,
         }
     }
 
@@ -549,6 +559,7 @@ impl DivisionParent {
         match self {
             Self::Spell(targeting) => &mut targeting.target_divisions,
             Self::Activation(targeting) => &mut targeting.target_divisions,
+            Self::Trigger { divisions, .. } => divisions,
         }
     }
 }
@@ -886,12 +897,6 @@ impl TrackedState {
         &mut self.state.trigger_placement
     }
 
-    pub(crate) fn resolving_state_trigger_mut(
-        &mut self,
-    ) -> &mut Option<Box<TriggeredAbilityOnStack>> {
-        &mut self.state.resolving_state_trigger
-    }
-
     pub(crate) fn trigger_enqueue_counter_mut(&mut self) -> &mut u64 {
         &mut self.state.trigger_enqueue_counter
     }
@@ -986,8 +991,9 @@ impl TrackedState {
 
     /// Advance to the next step; a new turn changes the active player and
     /// resets the turn histories conditions read.
-    pub(crate) fn advance_step(&mut self) {
+    pub(super) fn advance_step_from(&mut self, step: usize) {
         let turn_number = self.state.turn.turn_number;
+        self.state.turn.current_step = step;
         self.state.turn.advance_step();
         if self.state.turn.turn_number != turn_number {
             self.revisions.characteristics += 1;
@@ -1060,6 +1066,16 @@ impl TrackedState {
         &mut self.state.turn.history[player.0]
     }
 
+    /// Record a completed draw and return its ordinal for draw triggers.
+    pub(super) fn record_draw(&mut self, player: PlayerId) -> u32 {
+        if player == self.state.turn.active_player {
+            self.state.turn.active_drew_this_step = true;
+        }
+        let history = self.turn_history_mut(player);
+        history.cards_drawn += 1;
+        history.cards_drawn
+    }
+
     pub(crate) fn record_combat_damage_dealt(&mut self, permanent: PermanentId) {
         if let Some(permanent) = self.permanent_untracked(permanent) {
             if permanent.damage_history.record_dealt_combat() {
@@ -1111,12 +1127,7 @@ impl TrackedState {
         if total == 0 {
             permanent.keyword_counter_timestamps.remove(&kind);
         }
-        if is_keyword
-            || matches!(
-                kind,
-                CounterKind::PlusOnePlusOne | CounterKind::MinusOneMinusOne
-            )
-        {
+        if is_keyword || kind.modifies_pt() {
             self.revisions.characteristics += 1;
         } else {
             self.revisions.counters += 1;

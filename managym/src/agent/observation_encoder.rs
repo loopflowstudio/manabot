@@ -88,6 +88,7 @@ pub enum FactKind {
     ChosenSubtype = 19,
     ChosenName = 20,
     ChosenOpponent = 21,
+    ChosenParity = 22,
 }
 
 impl FactKind {
@@ -99,7 +100,7 @@ impl FactKind {
         }
     }
 
-    pub const ALL: [FactKind; 20] = [
+    pub const ALL: [FactKind; 21] = [
         FactKind::Counter,
         FactKind::AddedSubtype,
         FactKind::SetName,
@@ -120,6 +121,7 @@ impl FactKind {
         FactKind::ChosenSubtype,
         FactKind::ChosenName,
         FactKind::ChosenOpponent,
+        FactKind::ChosenParity,
     ];
 }
 
@@ -611,6 +613,9 @@ fn turn_state_row(player: &PlayerData, turn: &TurnData) -> [Cell; TURN_STATE_DIM
     row[turn_state::SEARCHED_LIBRARY] = flag(history.searched_library);
     row[turn_state::NONCOMBAT_DAMAGE_TAKEN] = Integer(i64::from(history.noncombat_damage_taken));
     row[turn_state::COMBAT_DAMAGE_TAKEN] = Integer(i64::from(history.combat_damage_taken));
+    row[turn_state::EQUIP_ABILITIES_ACTIVATED] =
+        Integer(i64::from(history.equip_abilities_activated));
+    row[turn_state::MAX_ATTACK_BATCH_POWER] = Integer(i64::from(history.max_attack_batch_power));
     row[turn_state::NONCOMBAT_DAMAGE_TAKEN_LAST_TURN] =
         Integer(i64::from(player.noncombat_damage_taken_last_turn));
     row[turn_state::LIFE_LOST] = Scalar(player.turn_history.life_lost as f32 / 20.0);
@@ -730,6 +735,7 @@ fn encode_player_features(player: &PlayerData, turn: &TurnData, out: &mut [Cell]
     out[player::HAND_ONLY] = flag(player.hand_only_until.is_some());
     out[player::HEXPROOF] = flag(player.hexproof);
     out[player::NO_MAXIMUM_HAND_SIZE] = flag(player.no_maximum_hand_size);
+    out[player::ENDURING_STORY] = flag(player.enduring_story);
     out[player::STEP_FIRST_STRIKE_COMBAT_DAMAGE] =
         flag(turn.step == StepKind::FirstStrikeCombatDamage);
     out[player::TURN] = Scalar(turn.turn_number as f32 / 20.0);
@@ -1097,6 +1103,10 @@ fn facts(obs: &Observation) -> Vec<Fact> {
                     } else {
                         "ChosenOpponent::OtherPlayer"
                     }),
+                )),
+                EntryChoice::Parity(parity) => Some((
+                    FactKind::ChosenParity,
+                    name_value(&format!("Parity::{parity:?}")),
                 )),
                 EntryChoice::CardName(s) => default_content_pack()
                     .catalog_name(s)
@@ -1786,6 +1796,7 @@ mod tests {
                 counters: Default::default(),
                 hexproof: false,
                 no_maximum_hand_size: false,
+                enduring_story: false,
                 effects: Vec::new(),
             },
             agent_sideboard: Vec::new(),
@@ -1829,6 +1840,7 @@ mod tests {
                 counters: Default::default(),
                 hexproof: false,
                 no_maximum_hand_size: false,
+                enduring_story: false,
                 effects: Vec::new(),
             },
             opponent_cards: vec![make_card(221, ZoneType::Hand, false, 1, 1, 1)],
@@ -2078,7 +2090,7 @@ mod tests {
                 from_prepared: true,
                 flashback: false,
                 spell: Some(crate::agent::observation::SpellData::from_legacy_card(
-                    spell,
+                    spell, 0,
                 )),
             },
             StackObjectData {

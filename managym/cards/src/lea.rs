@@ -147,7 +147,7 @@ fn counterspell() -> CardDefinition {
             types: CardTypes::new([CardType::Instant]),
             spell_effects: vec![Effect::Counter {
                 what: ObjectSelector::Target(TargetSpec::spell()),
-                exile: false,
+                exile_if: None,
             }],
             text_box: text_box.into(),
             ..Default::default()

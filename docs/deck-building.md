@@ -216,17 +216,15 @@ entries, or lists larger than 1,000 cards. Each name must resolve to an
 eligible world definition. An invalid name raises `ValueError` identifying
 the card. Pass card names in a sequence, even for a single card.
 
-`Limited.of_boosters` uses supported Scryfall booster-flagged printings from
-indexed Limited sets and their bonus sheets. Pass the host set code. For
-example, `["tla"]` includes the 61 TLE Source Material cards, `["fdn"]`
-includes the 10 Foundations Special Guests (SPG), and `["stx"]` includes
-supported Mystical Archive cards. Use `fdn` for the 286-card Foundations Play
-Booster pool. Standalone `spg` has no booster index. See the
-[bonus sheet pairings](../scripts/cards/limited_sheets.py).
+Pass the host set code to `Limited.of_boosters` to include its indexed bonus
+sheets. For example, `["fra"]` includes all 285 Reality Fracture cards and
+10 Special Guests (295 total). `["fdn"]` includes 276 Foundations Play Booster
+cards and 10 Special Guests (286 total). `["tla"]` includes the 61 TLE Source
+Material cards, and `["stx"]` includes supported Mystical Archive cards.
 
-Sets with unpopulated Scryfall booster flags, including `fra`, `sos`, `hob`,
-`msh`, and `tmt`, have no booster index. Use `Limited(cards)` with a verified
-card list for those environments.
+Standalone `spg` and unindexed sets such as `sos`, `hob`, `msh`, `tmt`, and
+`trk` raise `ValueError`. Use `Limited(cards)` with a verified card list for
+those environments. See the [booster membership rules](../scripts/cards/limited_sheets.py).
 
 `Constructed.of_sets` uses all supported printings in the listed sets,
 including reprints such as *Lightning Strike* in TLA. It takes the same
@@ -239,8 +237,10 @@ also pass `pools=` or `pool=` to the format's methods.
 
 ```python
 tla_limited = Limited.of_boosters(["tla"])
+fra_limited = Limited.of_boosters(["fra"])
 tla_constructed = Constructed.of_sets(["tla"], max_copies=1)
 assert tla_limited.issues({"Force of Negation": 1, "Island": 39}) == []
+assert fra_limited.issues({"Necrodominance": 1, "Swamp": 39}) == []
 assert tla_constructed.issues({"Lightning Strike": 1, "Mountain": 59}) == []
 ```
 

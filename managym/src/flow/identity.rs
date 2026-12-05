@@ -189,7 +189,9 @@ impl Game {
         let permanent_id = self.lookup_current_permanent(object).ok()?;
         let permanent = self.state.permanents[permanent_id].as_ref()?;
         let definition = self.copiable_object(object);
-        let characteristics = self.characteristics(permanent_id);
+        // LKI records whether activations exist. Their prices and mana outputs
+        // are only needed when using the abilities.
+        let characteristics = self.layer_view(permanent_id);
         Some(ObjectLki {
             copiable: None,
             transforms: permanent.transforms,

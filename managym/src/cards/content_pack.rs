@@ -20,6 +20,8 @@ use managym_cards as _;
 
 use super::fixtures;
 use super::names::{NameCandidate, NameVocabulary};
+#[cfg(any(feature = "python", test))]
+use super::tokens::{definition_tokens_unchecked, name_value, TokenKind};
 use crate::agent::observation::KeywordData;
 use crate::state::{
     ability::{Ability, PaymentCost},
@@ -97,6 +99,30 @@ fn card_sets() -> CardSets {
 /// The process-wide catalog every match, authored setup and search fork reads.
 pub fn default_content_pack() -> &'static ContentPack {
     DEFAULT_CONTENT_PACK.get_or_init(ContentPack::default)
+}
+
+/// A catalog program that can request cards from outside the game.
+#[cfg(any(feature = "python", test))]
+pub(crate) fn accesses_outside_game(id: CardDefId) -> bool {
+    static ACCESS: OnceLock<Vec<bool>> = OnceLock::new();
+    ACCESS
+        .get_or_init(|| {
+            let pack = default_content_pack();
+            let variant = TokenKind::Variant as u16;
+            let learn = (variant, name_value("Effect::Learn"));
+            let outside = (variant, name_value("ObjectSelector::OutsideGame"));
+            pack.definitions()
+                .map(|definition| {
+                    definition_tokens_unchecked(definition, pack)
+                        .expect("serializable definition")
+                        .into_iter()
+                        .any(|token| token == learn || token == outside)
+                })
+                .collect()
+        })
+        .get(id.0 as usize)
+        .copied()
+        .unwrap_or(false)
 }
 
 /// What the definition can read from the mana on its payment receipt.
@@ -598,7 +624,7 @@ impl ContentPack {
         }
         match object.form {
             Some(_) => object.form_faces().cloned(),
-            None => self.catalog_faces(object.definition_id, object.copiable_definition()),
+            None => self.catalog_faces(object.definition_id, object.copiable_face()),
         }
     }
 
@@ -608,45 +634,44 @@ impl ContentPack {
     fn catalog_faces(
         &self,
         front: CardDefId,
-        printed: Arc<PrintedCharacteristics>,
+        printed: &Arc<PrintedCharacteristics>,
     ) -> Option<TransformingFaces> {
         let (back, row) = self.back_face_row(front)?;
         Some(TransformingFaces {
-            front: (front, printed),
+            front: (front, Arc::clone(printed)),
             back: (back, Arc::clone(&row.printed)),
             back_up: false,
         })
     }
 
-    /// `card`'s current copiable values in the row shape, with its token
-    /// status and, on a transforming object's front face, its back face.
-    /// Records of a copy (pending creations, canonical state) serialize this;
-    /// the token a copy creates takes only `printed`.
-    pub fn object_row(&self, card: &Object) -> ObjectDefinition {
+    /// The object's copiable characteristics and kind, as serialized in copy
+    /// records and canonical state. A copy covering both faces hides the back.
+    pub fn object_row(&self, object: &Object) -> ObjectDefinition {
+        Self::object_row_with_faces(object, self.transforming_faces(object).as_ref())
+    }
+
+    fn object_row_with_faces(
+        object: &Object,
+        faces: Option<&TransformingFaces>,
+    ) -> ObjectDefinition {
         ObjectDefinition {
             key: "",
             label: None,
             scryfall_id: None,
-            printed: card.copiable_definition(),
-            kind: card.kind(),
-            back_face: self
-                .transforming_faces(card)
-                .filter(|faces| !faces.back_up)
-                .map(|faces| {
-                    if card.copy_overrides_faces() {
-                        card.name.clone()
-                    } else {
-                        faces.back.1.name.clone()
-                    }
-                }),
+            printed: object.copiable_definition(),
+            kind: object.kind(),
+            back_face: faces
+                .filter(|faces| !faces.back_up && !object.copy_overrides_faces())
+                .map(|faces| faces.back.1.name.clone()),
         }
     }
 
     pub(crate) fn copiable_values(&self, object: &Object) -> CopiableValues {
+        let faces = self.transforming_faces(object);
         CopiableValues {
             definition_id: object.definition_id.catalog_id(),
-            definition: self.object_row(object),
-            faces: self.transforming_faces(object),
+            definition: Self::object_row_with_faces(object, faces.as_ref()),
+            faces,
             copy_overrides_faces: object.copy_overrides_faces(),
             copy: object.copy().cloned(),
         }
@@ -708,7 +733,7 @@ impl ContentPack {
             .clone();
         CopiableValues {
             definition_id: Some(lki.definition_id),
-            faces: self.catalog_faces(lki.definition_id, Arc::clone(&definition.printed)),
+            faces: self.catalog_faces(lki.definition_id, &definition.printed),
             definition,
             copy_overrides_faces: false,
             copy: None,

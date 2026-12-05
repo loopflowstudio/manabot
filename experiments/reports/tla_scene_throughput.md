@@ -1,0 +1,827 @@
+# Scene L4 throughput and equal-time comparison on TLA
+
+Can strictly behavior-preserving systems and kernel optimizations bring the
+`w64l2` BF16 Scene policy to within 1.15× of v11's warm median active time per
+retained row on the same NVIDIA L4 host on the 16-stream TLA frontier workload,
+and how does optimized Scene compare with v11 in playing strength at equal
+active training time and equal updates on held-out TLA deals? I predict
+optimized Scene will reach a same-host warm median active time per retained row
+of at most 1.15× v11 (targeting ≤ 4.5 ms/row at 16 streams) while preserving
+numerical parity (≤ 1e-6 CPU float32, ≤ 2e-3 CUDA BF16 collection-vs-learner
+before and after one fused Adam step) and existing Scene checkpoint
+compatibility. A same-host warm median ratio above 1.15× after the planned
+optimization passes, a parity failure, or an incomplete run refutes the
+throughput prediction. Because no representation, weight, or learning-rule
+changes are made, the equal-time and equal-update playing-strength comparison
+is an exploratory measurement of Scene against v11 once training time is
+matched. Whole-update active seconds include trajectory-length differences from
+each family's self-play games (so throughput is judged per retained row while
+strength pairing uses cumulative `Counts.training_seconds`), equal-time pairing
+uses a one-sided 5% window, and whole-deal 95% bootstrap intervals are
+conditional on the two trained seed pairs. The paid cost cap is USD 18 across
+all passes: up to USD 1.50 for baseline L4 re-timing and CUDA profiling, up to
+USD 3.50 for optimization and compile/probe benches, up to USD 10.00 for the
+smoke and four L4 training runs, and local CPU float32 evaluation (or up to
+USD 2.00 on `cpu32` if local wall time exceeds about an hour).
+
+## Results
+
+On the original matched L4 run, eager post-R14 w64l2 Scene took 3.202 ms
+per collected row against eager v11's 3.824 ms, a ratio of 0.837×. The
+later preparation trial applied numeric readings once per live node kind
+across each execution chunk. Collection preparation fell 23–27% across
+six workloads. Active time fell in both block orders in five workloads
+and was inconclusive at w160l8 with 64 execution rows.
+
+Scene scored 55.5%, 52.0%, and 51.6% at the three admitted equal-time
+anchors. Two of the three deal-bootstrap intervals included 50%. The
+fourth anchor lacked a Scene checkpoint inside the time window, and one
+of the two equal-update results had an incomplete deal.
+
+The original w64l2 L4 parity gate and checkpoint round-trip passed.
+Later eager CUDA BF16 probes exceeded the critic value tolerance.
+MTG-744 tracks the open w160l8 on-policy critic parity work.
+
+## Timing
+
+The timing job runs the pinned pre-R14 Scene scorer, the current Scene scorer,
+and v11 serially on one L4. It reverses their order for the second block. Each
+arm runs five updates per block and contributes updates 2–5 to the warm
+median. `timing.json` keeps every update, the GPU UUID, host hardware, settings,
+completed game counts and row counts. Active time is the sum of the top-level
+collection and learning timers. The denominator is `rows`, the collected
+learning batch size before advantage filtering. [Experiment declaration](../tla_scene_throughput.py)
+
+December 4, 2026 timing worker update. Each arm, including v11, enters an
+explicit eager forward scope in its child process. New `timing.json` entries
+record `execution_mode: "eager"`. The frozen comparison used eager forwards
+and predates the Inductor default for v11 CUDA training. The reported ratio
+compares the two eager implementations.
+
+The current timing job traces the first learner execution chunk from a separate
+diagnostic update for each family. Both Scene scorers use the same decisions
+and weights. The historical traces below probed up to 16 rows from the
+admission prefix, which can span several original minibatch windows.
+`profiles/` holds compressed Chrome traces and `sdpa_receipt.json` files
+with attention operators, transfer bytes and copies, and operator times. New
+receipts record `learned_head_dim` and `sdpa_head_dim`. The latter is the
+actual Q/K/V input width observed in the diagnostic warmup. The old scorer
+runs on the current engine alongside post-R14 Scene and v11.
+
+Earlier rentals measured `7.835–7.971 ms/row` for Scene and
+`3.664–4.261 ms/row` for v11 across separate hosts. Those readings provide
+historical context. [Parity study](tla_scene_parity.md)
+
+Wider execution-chunk probes (64, 128 and 256 rows) hold the logical minibatch
+at 256 and keep 16 collection streams. The five-update `w160l8` Scene probe
+uses a 64-row execution limit. The warm summaries show actual learner rows per
+forward and optimizer step counts. These baseline arms run eagerly.
+
+On December 3, the two-stream CPU smoke completed two games and collected
+374 rows in each timing arm. Both Scene scorers agreed to `1e-6` on legal
+log-probabilities and values for the same two rows and weights. All three
+traces and SDPA receipts were readable. On December 4 UTC, the updated CPU
+receipts recorded 16 learned features and 24 SDPA features per head for
+both Scene scorers, and 16 learned and 16 SDPA features for v11.
+
+### Same-host L4 results
+
+On December 4 UTC, `tla_scene_throughput/timing@60901` completed all
+13 timing readings at `01c7b73f35e3` on one RunPod L4 with an AMD EPYC 9254
+and 5.1 effective vCPUs, Torch 2.15.0 and CUDA 13.2. Etude reported
+approximately USD 0.20 in launcher spend. The worker delivered every output
+and RunPod confirmed deletion of the dedicated rental.
+
+Each arm contributed eight warm updates and 128 complete games to the
+matched comparison. Timings are warm medians in milliseconds per collected row.
+The phase medians are measured independently. Learner forward includes host
+preparation and transfer.
+
+| Scorer | Collected rows | Active | Collection prep | Collection inference and selection | Learner forward and loss | Learner backward and clipping |
+| --- | ---: | ---: | ---: | ---: | ---: | ---: |
+| Pre-R14 Scene | 29,417 | 4.431 | 0.502 | 1.450 | 1.049 | 1.034 |
+| Post-R14 Scene | 28,520 | 3.202 | 0.389 | 0.767 | 0.878 | 0.871 |
+| v11 | 28,406 | 3.824 | 0.194 | 1.164 | 0.975 | 1.037 |
+
+Eager post-R14 Scene used **0.837×** v11's active time per collected row,
+clearing both the ≤ 1.15× ratio and ≤ 4.5 ms/row targets. The ratios were
+0.809× in the first block and 0.860× in the reversed block. Post-R14 Scene
+used 28% less active time per row than the pinned pre-R14 scorer, with the
+largest timed reduction in collection inference and action selection. Peak
+CUDA allocation was 0.089 GiB for matched Scene and 0.360 GiB for v11.
+On December 4 UTC, the measured eager scorer met the frozen throughput
+prediction, so the planned scorer changes were retired.
+
+| Probe | Execution row limit | Learner rows per forward | Adam steps over four warm updates | Active ms/row |
+| --- | ---: | ---: | ---: | ---: |
+| Scene w64l2 | 64 | 62.2 | 15 | 1.729 |
+| Scene w64l2 | 128 | 122.2 | 15 | 1.721 |
+| Scene w64l2 | 256 | 228.1 | 15 | 1.748 |
+| v11 w64l2 | 64 | 62.1 | 16 | 1.922 |
+| v11 w64l2 | 128 | 124.2 | 16 | 1.760 |
+| v11 w64l2 | 256 | 240.7 | 16 | 1.932 |
+| Scene w160l8 | 64 | 61.6 | 16 | 3.750 |
+
+The w160l8 probe peaked at 0.741 GiB. The wider probes also change the
+logical optimizer minibatch, so their gain over the matched recipe measures
+the combined change. The 128-row probe was fastest for both families among
+the three tested execution limits.
+
+The w64l2 L4 BF16 train-mode collection and learner test passed before and
+after fused Adam. The maximum legal log-probability error was `1.98e-5`
+and the maximum value error was `0.001953125`. Across warm timing updates,
+the largest selected behavior log-ratio error was `4.91e-4` with zero
+nonfinite steps. The two Scene learner traces also passed the `2e-3`
+comparison on the same 16 retained rows and weights
+(`f593bbd1eb4160af3fd11d62d6e97fcfb4b06c9e7ac00353856a828bb824b995`).
+All three w64l2 traces learned 16-wide heads and recorded two flash-attention
+forwards and two backwards. Scene's `multiplicity_keys` pads its SDPA inputs,
+so its traces dispatched 24-wide Q/K/V from 16 learned features; v11's SDPA
+input was 16 wide. The width-20 probe (also 24-wide at SDPA) was timed and has
+no dispatch trace.
+
+Host preparation is the first remaining optimization candidate. It cost
+0.389 ms/row in collection and 0.381 ms/row of CPU time in the learner
+admission-prefix probe. The v11 admission-prefix probe measured 0.163 ms/row
+for preparation. Scene already transferred 306,728 bytes in three copies.
+Chunked GRU is the next candidate for wider batches. Two cuDNN recurrent
+backward operators accounted for 1.295 ms of exclusive device time across the
+traced 16 rows, while the 19 indexed updates accounted for 0.218 ms. Collection
+printing-cache savings and the net effect of compilation remain unmeasured.
+
+The Etude run retains `out/timing.json` (SHA-256
+`b1634484b034f5f1133bc1ac9a085a0511d7083188ec6aedece0a4edbcc30e64`)
+and all three `out/profiles/*/sdpa_receipt.json` and `learner.json.gz` pairs.
+All seven output digests matched the delivered `out.json` manifest.
+
+## Training
+
+Strength runs use the unchanged 16-stream `tla_frontier.train_input_comparison`
+recipe for both families on the 134 TLA trophy decks (`tla_frontier.corpus()`):
+`w64l2`, BF16 CUDA, live-token v11, current-self play, both seats, complete
+games, open decklists, four native workers, 16-row execution chunks,
+`learning.minibatch_rows=None`, first-64 action overflow, and Scene's 1%
+unreadable-game allowance. Two fresh matched seed pairs (`60903` and `60904`)
+train on the same commit and L4 class, preceded by a 10-update L4 smoke
+(`60901`) that verifies train-mode collection-vs-learner CUDA BF16 parity
+(`atol=2e-3`) before and after one fused Adam step.
+
+Both families export raw checkpoints every five updates. v11 trains through
+u400. Scene trains through u500, and u400 remains the equal-update comparison
+for both families.
+
+On December 4 UTC, the Scene smoke on `08a6afaba524` completed ten updates and
+logged 230.96 active seconds across 35,112 learner transitions. Its raw u10
+checkpoint was 2,008,440 bytes with SHA-256
+`03705e132cd26d0c322f7758725697e4a72f6a74da511283889e871936e46ce4`.
+The setup's CUDA BF16 parity tests passed. The maximum legal log-probability
+error was `2.03e-5` and the maximum value error was `0.001953125`.
+The raw checkpoint reopened on Torch CPU float32 and passed all four Command
+replays of held-out deal 0 against `native-v4`. Etude confirmed delivery, RunPod
+confirmed deletion of the dedicated rental, and the launcher estimated
+USD 0.07 in smoke spend.
+
+The smoke averaged 22.40 active seconds per update from u5 to u10. On the
+earlier matched L4, warm updates averaged 13.51 seconds for v11 and 11.63
+for Scene. Applying that pace ratio to the new smoke projects a v11 u400
+budget of about 10,410 active seconds, near Scene u465. Scene u500 leaves
+35 additional updates on the five-update grid. At the smoke pace, u500 takes
+about 3.11 active hours and leaves about eight minutes in its 3.25-hour job
+window. Both families get the same window. RunPod quoted USD 0.69 per hour.
+At the USD 0.70 hourly rental ceiling, a full window with 15 minutes of
+startup fits its USD 2.45 per-run cap. The four windows reserve up to
+USD 9.80 after the completed smoke. The Etude limit covers USD 10.00 of
+training plus USD 0.20 from timing. The actual active clocks govern pairing.
+
+All four strength runs completed on December 4 UTC at `25f1c26f513f`. Etude
+delivered all 360 positive raw milestones. Each final checkpoint matched its
+recorded digest and byte count, and RunPod confirmed deletion of the four
+dedicated rentals. After training, Etude estimated cumulative launcher spend
+of USD 2.36, including timing and the smoke.
+
+| Run | Final raw checkpoint | Active seconds | Learner transitions | Raw SHA-256 |
+| --- | ---: | ---: | ---: | --- |
+| `scene@60903` | u500 | 4,102.43 | 1,296,233 | `4493bd592d9f58ba7d1bff3785103402493903033078ad8f4c37fb8aabe36b21` |
+| `scene@60904` | u500 | 4,692.12 | 1,295,095 | `1d02babb89b0b1ede8c3d3ed6f7adbea3432f83f832e8005185172f8da129a9c` |
+| `v11@60903` | u400 | 4,387.57 | 1,104,687 | `1075de83d16c38a851947cef700c302fc311fbe0817f302c3347c7a6a094f12a` |
+| `v11@60904` | u400 | 4,555.33 | 1,120,892 | `2aa13d8208f6860d413afce0ffb8184aba1d6c89530aebf2cd31809bc072129a` |
+
+## Scoring
+
+Every strength panel uses one frozen list of 64 deck-disjoint held-out TLA
+deals from `experiments/data/mtg409/pools-v2/corpus.json` (SHA-256
+`fcf307a506405682936f8310f6eb1059cba23c2ee2ff947e6b137af449004ecb`, staged with
+the evaluation job via `corpus_input()`): `held_out_deal(i)` for `i` in
+`0..73` excluding `{5, 6, 8, 15, 26, 27, 30, 35, 38, 49}` (128 distinct main
+decks with zero exact main-deck overlap against the training roster). Deals are
+played with closed decklists and crossed over both decks and both seats (256
+games per matchup), pinned to Torch CPU float32 for every arm so v11 is not
+routed to a different backend, and verified with Command replay.
+
+Three panels are scored per seed pair:
+
+1. **Equal-time head-to-head** anchored on v11 `u200` and `u400` cumulative
+   `Counts.training_seconds`. The Scene partner is the latest raw checkpoint
+   satisfying `0.95 × budget ≤ partner seconds ≤ budget`; an unreached partner
+   is reported missing, with no weight interpolation or score-based selection.
+   An active Scene run must reach the anchor's time before its partner is seated.
+2. **Equal-update head-to-head** comparing Scene `u400` against v11 `u400`.
+3. **`native-v4` progress curves** at `u100`, `u200`, `u300`, `u400`, and the
+   admitted equal-time partners, using seed-specific seatings on the same 64
+   deals.
+
+Each matchup reports attempted, valid, replayed, cutoff, and unreadable counts,
+raw checkpoint SHA-256 digests and active clocks, and whole-deal 95% bootstrap
+intervals resampling the 64 deals per seed pair. The admission table keeps
+every v11 anchor, including its active clock, Scene's last active clock, and
+the reason for any missing partner. When two comparison points name the same
+checkpoint pair, Etude plays each deal once.
+
+### Equal-time admission
+
+Three of four anchors have Scene partners. Seed 60903's Scene run reached
+93.5% of its v11 u400 budget at u500, below the 95% admission floor.
+
+| Seed | v11 anchor | v11 raw checkpoint | Scene raw checkpoint | Last Scene clock | Admission |
+| --- | --- | --- | --- | ---: | --- |
+| 60903 | u200 | u200 at 2,201.68 s, `46adc2707747692f573456c91f8887cc9ba18d06bb7316b6191790b4b2f74a8f` | u250 at 2,188.08 s, `0800ea28fef53dcc6e1b6789f4ecd3b4df3a9977204ae0441eb187aaf81684bd` | 4,102.43 s | Admitted |
+| 60903 | u400 | u400 at 4,387.57 s, `1075de83d16c38a851947cef700c302fc311fbe0817f302c3347c7a6a094f12a` | Missing | 4,102.43 s | No Scene raw milestone in the 5% window |
+| 60904 | u200 | u200 at 2,486.64 s, `9b64522bbfabaf2e60acfdc478b06e21aa3029fc260e7711136056e6b900a890` | u235 at 2,444.76 s, `573c76d680eb22a763399f49d076f1c637487438180b07d15c86872fde1947d8` | 4,692.12 s | Admitted |
+| 60904 | u400 | u400 at 4,555.33 s, `2aa13d8208f6860d413afce0ffb8184aba1d6c89530aebf2cd31809bc072129a` | u480 at 4,541.93 s, `3bdaf55fe944cb5fdb495d8e08f9b89758cc927b8c6929b20f8464cd8e1e4690` | 4,692.12 s | Admitted |
+
+### Playing strength
+
+At the u200 time anchor, Scene scored 55.5% on seed 60903 and 52.0% on
+seed 60904. Scene scored 51.6% on seed 60904 at the u400 time anchor.
+The interval cleared 50% for seed 60903 at u200 and included 50% at the
+other two admitted anchors. At equal updates, Scene scored 49.2% on seed
+60904. Seed 60903's equal-update score is incomplete because one leg
+timed out in the sealed run. A later diagnostic retry hit v11's observation
+capacity. Against `native-v4` at u400, both families scored between 15.6% and
+16.4% across the two seeds.
+
+Each score counts a win as one point and a draw as half a point. The
+95% intervals use 2,000 bootstrap resamples of 64 whole four-leg deals
+with seed 6510. They describe variation across deals for each fixed seed
+pair. A point needs four valid legs with Command replay evidence for each
+of its 64 deals. W/D/L counts wins, draws, and losses from the named
+policy's side.
+The Games column gives attempted, valid, and Command-replayed legs in the
+supplying deals. Cutoffs count games with dropped policy offers, with the
+number of dropped offers in parentheses. Unreadable counts Scene read
+failures in the supplying deals.
+
+#### Scene vs v11
+
+| Seed | Comparison | Scene | v11 | Scene score (95% interval) | W/D/L | Games | Cutoffs (offers) | Unreadable |
+| --- | --- | --- | --- | --- | --- | --- | --- | --- |
+| 60903 | Equal time | u250 | u200 | 55.5% (50.4%–60.2%) | 142/0/114 | 256/256/256 | 0 (0) | 0 |
+| 60903 | Equal time | Missing | u400 | — | — | 0/0/0 | — | — |
+| 60903 | Equal updates | u400 | u400 | Incomplete (63/64 deals) | 117/0/138 | 256/255/256 | 0 (0) | 0 |
+| 60904 | Equal time | u235 | u200 | 52.0% (46.5%–57.4%) | 133/0/123 | 256/256/256 | 0 (0) | 0 |
+| 60904 | Equal time | u480 | u400 | 51.6% (46.5%–56.2%) | 132/0/124 | 256/256/256 | 0 (0) | 0 |
+| 60904 | Equal updates | u400 | u400 | 49.2% (44.9%–53.1%) | 126/0/130 | 256/256/256 | 0 (0) | 0 |
+
+#### Progress against `native-v4`
+
+| Seed | Raw policy | Scene partner of | Score (95% interval) | W/D/L | Games | Cutoffs (offers) | Unreadable |
+| --- | --- | --- | --- | --- | --- | --- | --- |
+| 60903 | scene u100 | — | 9.0% (5.5%–12.5%) | 23/0/233 | 256/256/256 | 0 (0) | 0 |
+| 60903 | scene u200 | — | 13.3% (9.4%–17.6%) | 34/0/222 | 256/256/256 | 0 (0) | 0 |
+| 60903 | scene u250 | v11 u200 | 14.8% (10.5%–19.5%) | 38/0/218 | 256/256/256 | 0 (0) | 0 |
+| 60903 | scene u300 | — | 14.5% (10.2%–18.8%) | 37/0/219 | 256/256/256 | 0 (0) | 0 |
+| 60903 | scene u400 | — | 16.0% (12.1%–20.3%) | 41/0/215 | 256/256/256 | 0 (0) | 0 |
+| 60903 | v11 u100 | — | 9.0% (5.9%–12.5%) | 23/0/233 | 256/256/256 | 0 (0) | 0 |
+| 60903 | v11 u200 | — | 14.1% (10.1%–18.4%) | 36/0/220 | 256/256/256 | 0 (0) | 0 |
+| 60903 | v11 u300 | — | 17.6% (13.7%–21.9%) | 45/0/211 | 256/256/256 | 0 (0) | 0 |
+| 60903 | v11 u400 | — | 16.4% (12.1%–21.1%) | 42/0/214 | 256/256/256 | 0 (0) | 0 |
+| 60904 | scene u100 | — | 5.5% (3.1%–8.2%) | 14/0/242 | 256/256/256 | 0 (0) | 0 |
+| 60904 | scene u200 | — | 11.7% (8.2%–15.2%) | 30/0/226 | 256/256/256 | 0 (0) | 0 |
+| 60904 | scene u235 | v11 u200 | 16.0% (12.1%–20.3%) | 41/0/215 | 256/256/256 | 0 (0) | 0 |
+| 60904 | scene u300 | — | 15.2% (10.9%–19.9%) | 39/0/217 | 256/256/256 | 0 (0) | 0 |
+| 60904 | scene u400 | — | 15.6% (11.3%–20.3%) | 40/0/216 | 256/256/256 | 0 (0) | 0 |
+| 60904 | scene u480 | v11 u400 | 16.8% (12.5%–21.5%) | 43/0/213 | 256/256/256 | 0 (0) | 0 |
+| 60904 | v11 u100 | — | 9.4% (5.9%–13.3%) | 24/0/232 | 256/256/256 | 0 (0) | 0 |
+| 60904 | v11 u200 | — | 14.1% (10.2%–17.6%) | 36/0/220 | 256/256/256 | 0 (0) | 0 |
+| 60904 | v11 u300 | — | 15.6% (11.3%–20.3%) | 40/0/216 | 256/256/256 | 0 (0) | 0 |
+| 60904 | v11 u400 | — | 15.6% (11.7%–19.5%) | 40/0/216 | 256/256/256 | 0 (0) | 0 |
+
+#### Scored checkpoints
+
+| Seed | Raw policy | Active seconds | Raw SHA-256 |
+| --- | --- | ---: | --- |
+| 60903 | scene u100 | 885.21 | `e1e8ab27831219437e4ac31f270ebf0cd73e8504338b68e1730066ad9f9f1fb2` |
+| 60903 | scene u200 | 1,776.39 | `123bac792bcfc522a9647b903b3e1d61cd9807a2240922f7d77726883ece990f` |
+| 60903 | scene u250 | 2,188.08 | `0800ea28fef53dcc6e1b6789f4ecd3b4df3a9977204ae0441eb187aaf81684bd` |
+| 60903 | scene u300 | 2,624.67 | `abeee12f6206d5b63b4bf1f36450230ec75f6e209ac432745de6eb08cfbddd8d` |
+| 60903 | scene u400 | 3,373.14 | `a4e1a55b351db4556837b273286b5b0d79a9bc39ffb1d0d5618cd19664c49e9b` |
+| 60903 | v11 u100 | 1,167.40 | `c1ec8190fb3967319168d32e41b7a171c5dc7fbeebe39e1df5477023913cd2a2` |
+| 60903 | v11 u200 | 2,201.68 | `46adc2707747692f573456c91f8887cc9ba18d06bb7316b6191790b4b2f74a8f` |
+| 60903 | v11 u300 | 3,246.87 | `666a73b3733ff29b76a4cfc7a80ac81e3e8ae2588297d03ea8c5d8655b25ab22` |
+| 60903 | v11 u400 | 4,387.57 | `1075de83d16c38a851947cef700c302fc311fbe0817f302c3347c7a6a094f12a` |
+| 60904 | scene u100 | 992.50 | `fd1211cc77efc45d17f9d3b8f631cd1807a9fc598265fd1dace07d16ffbec6da` |
+| 60904 | scene u200 | 2,024.45 | `9b0bf709dd4c1155bb017527922db1ebff82e65416c89a202115feb3ccb99099` |
+| 60904 | scene u235 | 2,444.76 | `573c76d680eb22a763399f49d076f1c637487438180b07d15c86872fde1947d8` |
+| 60904 | scene u300 | 3,074.22 | `7bbe13c01d7f917bd253ca9455def41968f53609ebc0a9cbcf1e7d7036b5f90c` |
+| 60904 | scene u400 | 3,921.24 | `a1f214790cdd86397488b1e1fd543f71c6d4c2410b8b919821d9f77f3eff7b03` |
+| 60904 | scene u480 | 4,541.93 | `3bdaf55fe944cb5fdb495d8e08f9b89758cc927b8c6929b20f8464cd8e1e4690` |
+| 60904 | v11 u100 | 1,335.08 | `c67a5c6031b8085d1c3b8d7510f3eb56c1a28197d43f4eafd29b69c4e6f28bcc` |
+| 60904 | v11 u200 | 2,486.64 | `9b64522bbfabaf2e60acfdc478b06e21aa3029fc260e7711136056e6b900a890` |
+| 60904 | v11 u300 | 3,487.57 | `8fad34043297566481b612934588d6e68ec1b2e1a736069edf34d69079c4ad67` |
+| 60904 | v11 u400 | 4,555.33 | `2aa13d8208f6860d413afce0ffb8184aba1d6c89530aebf2cd31809bc072129a` |
+
+#### Evaluation receipts
+
+On December 4 UTC, the local Apple M4 Max scored the four L4 runs on Torch
+2.15.0 CPU float32 with Etude SDK 0.5.3. The scorer, engine, and inputs were
+identical to `25f1c26f513f`. The scoring checkout `fa89a7ee3911` added only
+report and scratch notes relative to that revision. Each seated checkpoint
+matched its frozen digest and named `25f1c26f513f` as its writer.
+
+Etude sealed 1,536 standing deals and their replay evidence in
+`r2://manabot/jobs/tla_scene_throughput`, under run
+`tla-scene-throughput-agents-v1-72817fda9529`. The renderer uses that run's
+recorded seatings, checkpoints, outcomes and replay receipts. Those deals contain
+6,144 attempted legs, 6,143 valid outcomes, and 6,144 successful Command
+replays, including the interrupted leg. Scoring used local compute.
+
+On December 4 UTC, leg 2 of seed 60903's equal-update deal 39 (deal seed
+40939) reached the 120-second gameplay limit in the main pass and in the
+isolated full-deal retry `tla-scene-throughput-recovery-01`. All four legs
+of both attempts replayed. A second retry,
+`tla-scene-throughput-recovery-02`, built the same engine source with
+release optimization and reached `ObservationCapacity` at
+`opponent_permanents 113 > 96`. The deal kept its original match key
+`5beec510ab648d427f3cb42c7a6ab082b0f6c772dea3e913d4803be1f6f660bd`,
+checkpoints, seeds, and time limit in both retries. The arena retains both
+recovery runs as diagnostics. In the sealed scoring run, seed 60903 has
+63 complete equal-update deals and three valid legs of deal 39. This limits
+the frozen study to one complete equal-update seed pair.
+
+## Running
+
+Validate the experiment declaration and deck-disjoint schedule offline before
+launching rentals.
+
+```sh
+uv run etude check experiments/tla_scene_throughput.py
+uv run etude check experiments/tla_scene_throughput.py --stage timing
+uv run etude launch experiments/tla_scene_throughput.py --rent bench-rp-l4 --source r2://manabot/jobs --quote --stage timing --job timing
+```
+
+`etude check` validates the training declarations and shows their cost ceilings.
+The focused `tests/eval/test_tla_scene_throughput.py` checks the staged corpus,
+deck disjointness, the equal-time seating rule, and complete-deal rendering.
+Render the admission and strength tables and checkpoint ledger above from the
+sealed Etude records with this read-only command. `etude report` draws the
+training metrics.
+
+```sh
+doppler run -p manabot -c prd -- \
+  uv run --no-sync --with 'etude-sdk[s3,eval]==0.5.3' python -m experiments.tla_scene_throughput \
+  --source r2://manabot/jobs/tla_scene_throughput
+```
+
+For a local wiring check, run a fresh two-stream CPU update per timing arm
+and write first-chunk learner traces.
+
+```sh
+ETUDE_HOME="$(mktemp -d)" uv run etude train experiments/tla_scene_timing.py --config '{"device":"cpu"}'
+```
+
+## December 4 L4 optimization
+
+The preparation trial compares chunk-wide numeric readings with the eager
+Scene preparer on one L4. Each arm plays complete TLA games with 16 streams.
+The two model sizes each use execution limits of 16, 64 and 128 rows. The
+16-row arms keep the original optimizer windows. The 64- and 128-row arms
+use logical minibatches of 256. Compare the implementations within each
+workload. The job alternates the order within pairs, then reverses the full
+sequence. Update 1 warms each process and updates 2–5 supply the medians.
+
+The `timing.json` receipt records actual rows, optimizer exposures and steps,
+learner forwards, peak CUDA allocation, GPU UUID, and the active-time ratio
+for each paired block. Collection and learner preparation use the same
+collected-row denominator. Learner preparation and transfer are part of
+the forward phase. A separate w160l8 admission-prefix probe captures the SDPA
+width and attention dispatch outside the timed blocks. The job ceiling is USD 1.50
+within the existing study budget. [Experiment metrics](../../docs/experiment-metrics.md#costs)
+
+Etude admitted `tla_scene_throughput/timing-preparation@60905` on
+December 4 UTC from `7b3d7c03928f`. The setup passed w64l2 train-mode
+parity on CPU float32 and L4 BF16 before and after a fused Adam step. On the
+L4, the largest legal log-probability error was `3.07e-5` and the largest
+value error was `0.001953125`, both within `2e-3`. The CPU maxima were zero
+and `2.38e-7`. The frozen `scene@60904` raw u500 checkpoint reopened with
+chunk-wide preparation on CPU. The eager reader reopened the candidate's
+resave with identical logits, values, parameter keys, and architecture metadata.
+
+All 24 readings completed on the same NVIDIA L4 with an AMD EPYC 7542,
+13.6 effective vCPUs, Torch 2.15.0 and CUDA 13.2. The eight warm updates
+per arm contributed 329,012 collected rows across 1,544 complete games.
+Warm self-play row counts differed even between repetitions of the same
+implementation in four workloads. The two wider w64l2 workloads collected
+identical counts in every paired update. Timings below are medians in
+milliseconds per collected row. Each pair gives eager followed by chunk-wide
+preparation, and the two ratios compare candidate to eager within each block.
+
+| Model | Execution rows | Active ms/row | Block ratios | Collection prep ms/row | Learner prep and transfer ms/row |
+| --- | ---: | ---: | ---: | ---: | ---: |
+| w64l2 | 16 | 6.501 → 6.323 | 0.967 / 0.952 | 0.699 → 0.540 | 0.501 → 0.472 |
+| w64l2 | 64 | 3.127 → 2.729 | 0.804 / 0.890 | 0.715 → 0.523 | 0.170 → 0.121 |
+| w64l2 | 128 | 2.894 → 2.650 | 0.898 / 0.950 | 0.709 → 0.543 | 0.157 → 0.110 |
+| w160l8 | 16 | 11.756 → 11.405 | 0.971 / 0.955 | 0.697 → 0.520 | 0.445 → 0.411 |
+| w160l8 | 64 | 5.607 → 5.442 | 0.934 / 1.006 | 0.706 → 0.527 | 0.166 → 0.114 |
+| w160l8 | 128 | 5.154 → 5.121 | 0.968 / 0.980 | 0.681 → 0.516 | 0.150 → 0.102 |
+
+Collection preparation fell 23–27% in all six workloads. Active time fell
+in both blocks in five workloads, with the largest gain at w64l2 and 64
+rows. The w160l8 64-row comparison reversed with block order, so its
+end-to-end result is inconclusive. The warm updates recorded zero nonfinite
+values and a maximum selected behavior log-ratio error of `1.35e-3`.
+
+The w160l8 admission-prefix probe used 64 retained rows. The model learned
+20-wide heads and dispatched 24-wide inputs, with eight flash attention forwards
+and eight backwards. Two cuDNN recurrent backward calls used 3.045 ms of
+exclusive device time. The trace recorded 971,438 observation bytes
+transferred in three copies.
+
+Etude estimated USD 0.55 in launcher spend and RunPod confirmed deletion of
+the dedicated rental. Etude verified the three delivered files against its
+manifest. The GPU UUID was `d20638f0-59a6-b84b-d14c-0b5e6e56ee04`.
+
+| Output | SHA-256 |
+| --- | --- |
+| `timing.json` | `871280469f16913ef72ec81ebc02f57cf8ca3a17dc04c132438d16e2c3e27cab` |
+| `profiles/scene/sdpa_receipt.json` | `eab9089c1d5808a76f788df24c3a2ac48d6c571454da2b94820e6c4cc20ac8f5` |
+| `profiles/scene/learner.json.gz` | `88b8b1edbdbf5388da58df7e6173ed57e20c3005866500ee9601915edf9e7a9d` |
+
+Chunk-wide numeric readings now serve collection, learning and checkpoint
+evaluation. The w160l8 64-row workload uses the same path because collection
+preparation and learner preparation and transfer both improved. Its
+end-to-end active-time effect remains uncertain. The original w64l2 RunPod L4
+parity gate passed. The later eager probes show that CUDA BF16 on-policy
+critic parity is still open at w160l8. MTG-744 (`bb3617`) owns that follow-up.
+This study ends with the measured preparation change and the sealed
+equal-time comparison.
+
+December 4, 2026 follow-up. The fixed-row eager gate in
+`tla_scene_throughput/bf16-parity@60909` uses a single L4 slot to check both
+widths with chunk-wide numeric readings. It checks every legal
+log-probability and value at `2e-3` BF16 tolerance before and after one
+fused Adam step. The probe declaration is frozen at `53ea816a820c`.
+RunPod had no L4 capacity and Colab declined a new assignment. Etude
+admitted the probe on an existing shared Colab L4 under the USD 1.50
+job cap (launch `15b8f4af10cc`, attempt `63dc965d90b9`).
+
+Both widths failed the value tolerance before Adam, with eight of 16 rows
+exceeding the bound at each width. The gate stopped before the first
+optimizer step at either width.
+
+| Model | Max legal log-probability error before Adam | Max value error before Adam | After Adam |
+| --- | ---: | ---: | --- |
+| w64l2 | 0.000019073486 | 0.0078125 | n/a |
+| w160l8 | 0.000010251999 | 0.0048828125 | n/a |
+
+The follow-up compared collection and learning on the promoted path. The
+earlier w64l2 RunPod pass compared those paths at its own source revision
+and on another L4. The follow-up did not isolate the cause of the discrepancy.
+The numerical acceptance criterion for promotion is open.
+
+The shared L4's GPU UUID was `7f451a4d-bda5-0e25-3687-4e749395456f`.
+Etude estimated USD 0.00742 for the failed attempt and released its slot
+on `colab-l4-4x-s3-09a2e876db02`. The probe used the existing rental.
+Etude verified `bf16-parity.txt` against its recorded SHA-256
+`1c973087f8fad5e710d1249cd8d6b843fcbaa21f4f294d415726c4bd4eef71eb`.
+
+Defer a Rust packing trial. After adoption, the two measured preparation
+phases total about 8–25% of active time across the grid. Those phases also
+include vocabulary and program binding, numeric readings, and learner transfer.
+A packing-specific profile would need to show how much of that time a native
+path could save. The original paired job and per-row control live at the
+recorded source revision `7b3d7c03928f`.
+
+December 4, 2026 attribution probe. Use the same alternating post-cast and
+opening priority rows and seed-609 weights to compare warmed collection, collection
+given the learner's detached printing vectors, and learning with and
+without gradients. If cached printing vectors account for the observed
+gap, supplying joint vectors should bring every value within 0.002 of
+the learner at both widths. A larger difference with fixed vectors
+refutes that prediction. The job is capped at USD 1.50 on one L4 slot
+and produces no throughput estimate.
+
+On Colab L4 at `54409a2f9cdb`, the cached Island printing differed from
+joint encoding by 1.30e-5 at w64l2 and 1.32e-5 at w160l8. Supplying
+joint vectors removed the score differences. The first block's BF16 QKV
+projection amplified the printing difference to 0.0078125 at each width.
+Running the learner without gradients also produced the same scores. The
+values below are before Adam. Each row represents eight identical fixture
+positions, with the same legal action errors at every listed index.
+
+| Model | Position indices (zero-based) | Learner value | Warmed collection value | Absolute error | Max legal log-probability error |
+| --- | --- | ---: | ---: | ---: | ---: |
+| w64l2 | 0, 2, 4, 6, 8, 10, 12, 14 | -0.1455078125 | -0.1494140625 | 0.00390625 | 3.8743e-6 |
+| w64l2 | 1, 3, 5, 7, 9, 11, 13, 15 | -0.0206298828125 | -0.0218505859375 | 0.001220703125 | 4.1366e-5 |
+| w160l8 | 0, 2, 4, 6, 8, 10, 12, 14 | 0.6875 | 0.6875 | 0 | 3.0696e-5 |
+| w160l8 | 1, 3, 5, 7, 9, 11, 13, 15 | 0.7421875 | 0.73828125 | 0.00390625 | 0 |
+
+Etude verified the full per-position and activation receipt
+`bf16-parity.txt` for `tla_scene_throughput/bf16-attribution@60909`
+(launch `409ba0abf907`, attempt `72605e5ed3dd`), SHA-256
+`d22b24d315b27867b36b8d889bbe00f88a3a5ec1c79f2b22af132a3627d42c33`.
+It ran Torch 2.15.0+cu132 on L4 UUID `7f451a4d-bda5-0e25-3687-4e749395456f`.
+The prepared-row digest was
+`2dc98a1c68a8cbebc138d8ad22c904ed1d2933c8db97c9e81488a0ca483d7ac7`.
+The weight digests were
+`666b12d7c85c7467a55cd22373ea4295bf1a1369150b082dc86f7a323b635268`
+and `f6b739ca7765501f4f1a77fb2fc77f163b0991de92fd7b258cb4ba1a77d16aa7`,
+respectively. Etude estimated USD 0.006 and released the occupied slot.
+
+The repair probe at `4c2a1c1f5162` used the same rows and initial weights
+on the same L4. The singleton and joint encodings received identical input
+tokens for Island. The first observed difference was in the cuDNN packed
+GRU. Disabling TF32 cut the state error from 9.75e-5 to 1.79e-7 at w64l2
+and from 6.71e-5 to 1.49e-7 at w160l8.
+
+| Model | Max legal log-probability error before Adam | Max value error before Adam | Max legal log-probability error after Adam | Max value error after Adam |
+| --- | ---: | ---: | ---: | ---: |
+| w64l2 | 1.9073e-6 | 0.0009765625 | 0 | 0 |
+| w160l8 | 4.0770e-5 | 0.00390625 | n/a | n/a |
+
+The w64l2 gate completed one fused Adam step with finite gradients and
+parameters. The w160l8 gate stopped before Adam. Its separate diagnostic
+still found a 0.00390625 value error in every odd-indexed row when
+collection used the learner's detached printing vectors (learner
+0.74609375, collection 0.7421875) and when the learner ran without
+gradients (0.75). The even rows agreed at 0.6875. In the fixed-vector
+control the first block's QKV and attention output projections agreed.
+Its MLP differed by 0.00390625, and the first attention norm differed
+by less than 5e-7. FP32 reductions on the path into the MLP are the next
+operations to isolate. The remaining value difference with fixed printings
+rules out a printing-only repair. The IEEE printing candidate was retired
+and no throughput cells were rerun.
+
+Etude verified `bf16-parity.txt` for
+`tla_scene_throughput/bf16-ieee-printings@60909` (launch
+`bfd0a483f9ae`, attempt `62ab3b83ee8c`), SHA-256
+`4d1a204f6f8ba1f79658b427ee8c7170eec19ff74c9bf1fb56975323eb3b4ff0`.
+Etude estimated USD 0.00528 and released the occupied slot. Both probes
+reused an existing Colab rental. Their declarations remain at their source
+revisions.
+
+December 4, 2026 block attribution probe. With the same 16 prepared rows,
+seed-609 w160l8 weights and one detached IEEE printing encoding, predict
+that repeated eager forwards disagree within one grad mode and that
+deterministic CUDA accumulation keeps every value within 0.002. A larger
+value error under the deterministic control or repeatable outputs that
+only differ across grad modes refute that attribution. Record inputs and
+outputs around the first differing sublayer and replay its projection
+with identical inputs. The one-slot L4 job is capped at USD 1.50 and
+records the ordinary fused-Adam gate separately under its usual precision.
+
+On the same Colab L4, the first repeated-forward difference was the
+`index_add` in `ScenePolicy.pool_programs`. Its input states were identical.
+The pooled output differed by up to `1.1920929e-7` within and across grad
+modes. The block-0 MLP input differed by up to `4.7683716e-7` after
+normalization. Both BF16 projections returned identical outputs on
+replayed inputs. Deterministic CUDA removed every captured activation
+difference. All four forwards under each setting produced identical
+legal log-probabilities and values. The even rows read `0.6875` and the
+odd rows `0.7421875` in both settings.
+
+The fixed-printing rerun located a source of internal drift. Its eager
+repeats did not reproduce Pass 10's value gap, so this run cannot establish
+that changing program pooling alone repairs collection. With the usual
+printing cache and precision, the ordinary gate stopped before Adam at
+both widths.
+
+| Model | Max legal log-probability error before Adam | Max value error before Adam | After Adam |
+| --- | ---: | ---: | --- |
+| w64l2 | 4.1365623e-5 | 0.00390625 | n/a |
+| w160l8 | 3.0696392e-5 | 0.00390625 | n/a |
+
+Etude verified the complete activation and per-position receipt
+`bf16-parity.txt` for `tla_scene_throughput/bf16-block-attribution@60909`
+at `0c3031952aed` (launch `705ee21327e5`, attempt `58062a628c21`),
+SHA-256 `a2a4f8fec3469f263b2a52f28366468457e7a6a2ea6d2dd5ee4ff2c2fa01f473`.
+The row and w160l8 weight digests matched Pass 10. Etude estimated
+USD 0.00773 and released the shared L4 slot. The run produced no
+throughput readings.
+
+### Scene block compilation
+
+Exploratory. Can Torch Inductor cut warm active milliseconds per collected
+row by 10% on at least one of the six Scene workloads on an L4? The trial
+compares message passing and the MLP compiled as one region against
+eager execution, with the same chunk-wide preparation
+in both arms. Jagged attention keeps its existing dispatch. The job repeats
+the preparation trial's order and workload grid, starts with empty compiler
+caches in each process, and bills the compile work against a USD 2.00 cap.
+The receipt records compiler seconds and graph counts by update, plus the
+estimated updates needed to recover the compile cost from warm savings.
+Recompiles during updates 2–5 are visible in the same receipt as the warm
+rates. A steady-state break-even estimate needs at least one update without
+compilation and positive savings against the paired eager run.
+
+The CPU smoke on `a8b03c564` collected 374 rows in two games per arm with
+81 fused Adam steps and zero nonfinite values per arm. The compiled arm
+recorded two graphs and zero graph breaks. A separate recorded CPU smoke
+reopened the raw u1 checkpoint and replayed both complete games.
+
+RunPod reported no capacity on the two study L4 templates. Colab returned
+an L4 quote, then Etude's SSH endpoint timed out before launch admission.
+On December 4 UTC, an isolated launcher reached Colab. Both assignment
+requests for the frozen run returned HTTP 503, including the retry after
+the account's active assignments fell to zero. RunPod, Vast and Lium
+had no matching offers. Lambda did not list an L4. Etude acquired no machine
+and committed USD 0.00 across these attempts.
+
+December 4, 2026 placement update. Pass 7a and later throughput trials will
+use RunPod RTX PRO 6000 Blackwell (`bench-rp-pro6000`), with RunPod L40S
+(`bench-rp-l40s`) as fallback. The short compile probe uses a solo slot to
+run paired eager and candidate arms on the same GPU in both orders after
+CUDA BF16 parity passes. Etude quoted USD 6.0525 on `bench-rp-pro6000` at
+USD 2.69/hour for the two-hour run limit plus a 15-minute startup allowance.
+The single-attempt job cap is USD 6.06 within the USD 18 study cap.
+
+The Blackwell trial stopped in its setup gate. Etude admitted
+`tla_scene_throughput/timing-compile@60906` from `24c2f7f4e281` on December 4
+UTC (launch `8e0499729dab`, attempt `ef1825e87c83`). Both CPU float32 cases
+passed with zero log-probability and value error before and after fused Adam.
+On the RTX PRO 6000 Blackwell Server Edition, both BF16 cases passed the
+initial log-probability and value comparisons, then failed the gradient
+comparison before the first optimizer step.
+
+| Model | Largest absolute gradient error | Elements outside tolerance in the failing tensor | Absolute tolerance |
+| --- | ---: | ---: | ---: |
+| w64l2 | 0.00390625 | 2 of 576 | 0.002 |
+| w160l8 | 0.00390625 | 3 of 160 | 0.002 |
+
+Keep the Scene block eager. The gate stopped all six workloads before
+self-play, leaving warm rates, recompiles and break-even unmeasured. Etude
+estimated USD 0.10 in spend and confirmed deletion of rental
+`bench-rp-pro6000-92e781a8d049` at 16:55:25 UTC.
+
+Run these commands from a checkout at `24c2f7f4e281` to reproduce the
+retired compile trial.
+
+```sh
+uv run etude check experiments/tla_scene_throughput.py --stage timing-compile
+ETUDE_HOME="$(mktemp -d)" uv run etude train experiments/tla_scene_timing.py \
+  --config '{"device":"cpu","compare_compile":true}'
+```
+
+December 4, 2026 follow-up. The rerun keeps the six paired workloads,
+seed 60906, and two block orders. The new Etude address is
+`tla_scene_throughput/timing-compile-bf16@60906`. Use `rtol=0.02` and
+`atol=0.01` for compiled-versus-eager CUDA BF16 gradients to allow the
+observed one-ULP rounding difference. CPU float32 still uses `1e-6`.
+The CUDA BF16 forward and independent on-policy gates keep the `0.002`
+absolute bound before and after fused Adam. The USD 6.06 single-attempt cap
+covers the two-hour maximum plus startup within the USD 18 study cap.
+
+The recorded two-stream CPU smoke on `f21f9290c84e` collected 283 rows,
+ran 59 Adam steps with zero nonfinite values, and recorded two graphs, one
+guard miss and zero graph breaks. Raw u1 reopened at SHA-256
+`fbdb778aa3754a240db73f673780c02d849d4cbc7c64cab1153c38ee6a1f03c4`.
+Both games replayed all 283 Commands.
+
+Etude ran `f21f9290c84e` on RTX PRO 6000 Blackwell Server Edition
+(launch `441a8ac9bf61`, attempt `b2f7fbd8ef44`). The independent eager
+CUDA BF16 gate passed at both widths before and after fused Adam. Its
+largest legal log-probability error was `8.1539154e-5` and its largest
+value error was `0.00024414062`. The two CPU compiled cases also passed.
+Both CUDA compiled cases hit Dynamo's eight-graph limit before reaching
+the gradient comparison. Pytest reused one code-object cache across CPU
+and CUDA and both widths. The last reported guards were an edge count
+changing from 1 to 48 at w64l2 and a gradient-mode change on the first
+w160l8 forward. The gate produced zero timing cells. Etude estimated
+USD 0.10 and confirmed deletion of `bench-rp-pro6000-ce93f4e4b088` at
+19:15:24 UTC.
+
+The next setup resets Dynamo before each compiled parity case, matching
+the separate worker processes that run the timing arms. It retains the
+eight-graph limit and the same seed under
+`tla_scene_throughput/timing-compile-isolated@60906`.
+
+The isolated retry ran `0c1dc182dfb8` on RTX PRO 6000 Blackwell Server
+Edition with Torch 2.15.0+cu132 (launch `ce00134d1824`, attempt
+`0ed699c98f74`). Both CPU float32 compiled cases passed. With isolated
+caches, both CUDA cases reached the gradient comparison. At w64l2, both
+CUDA BF16 cases passed before and after fused Adam, including checkpoint
+reopening. At w160l8, the compiled forward checks passed before Adam.
+Eight of 204,800 gradient entries for `blocks.6.mlp.0.weight` exceeded the
+combined `rtol=0.02`, `atol=0.01` bound before Adam. The largest absolute
+difference was `0.01580810546875`. The independent eager case passed
+before Adam and exceeded the forward value bound in eight of 16 rows after
+Adam. The post-Adam value error matches the direct-packing trial below.
+
+| Model | Eager collection-to-learner value error, before / after Adam | Compiled versus eager gradient error, before / after Adam |
+| --- | ---: | ---: |
+| w64l2 | 0.00024414062 / 0 | 0.00048828125 / 0.001953125 |
+| w160l8 | 0 / 0.015625 | 0.01580810546875 / n/a |
+
+The setup gates stopped all six workloads. Warm rates, timing-arm
+recompiles and break-even remain unmeasured. Scene stays eager and the
+compile trial is retired from the active declaration. Etude estimated
+USD 0.23 for the isolated retry and confirmed deletion of
+`bench-rp-pro6000-07112115d597` at 19:30:38 UTC. To reproduce the isolated
+trial, run `uv run etude check experiments/tla_scene_throughput.py --stage timing-compile`
+from `0c1dc182dfb8`.
+
+### Chunked Scene GRU backward
+
+Exploratory. Can 64-step packed GRU chunks reduce warm active milliseconds
+per collected row by at least 5% in both block orders for at least one of
+the six Scene workloads on RTX PRO 6000 Blackwell? The candidate carries
+the live hidden state and its gradients between chunks and returns every
+step for Scene's span pooling. Collection uses the same unchunked GRU in
+both arms. Both arms use eager Scene blocks and chunk-wide preparation.
+The GPU setup checks CUDA BF16 scores, gradients and checkpoint reopening
+before timing. A parity miss or the absence of a repeatable 5% reduction
+refutes the prediction. The one-hour run has a USD 3.37 launcher cap,
+including startup, within the USD 18 study limit. RunPod L40S is the fallback.
+
+On the M4 Max, CPU float32 legal log-probabilities and values agreed exactly
+at both sizes before and after fused Adam. Every packed output, sorted final
+state and gradient passed the direct recurrence comparison. The two-stream
+CPU timing smoke completed 374 rows and 81 optimizer steps per arm. A
+separate recorded candidate update at seed 60907 reopened raw u1
+(`b9eef3f9c16cf92a324de7a33694c700e78c21adb4c5ea907e4fb27107a99f43`)
+and verified both completed games across 523 recorded decisions. All smoke
+updates had zero nonfinite values.
+
+December 4, 2026. The setup gate stopped
+`tla_scene_throughput/timing-recurrence@60907` before timing on RTX PRO 6000
+Blackwell Server Edition. Etude ran commit `d60ee4099f3f` (launch
+`b5b198e7cd88`, attempt `605ed2b096d9`). Its quote was USD 3.3625 for the
+one-hour run plus 15 minutes of startup allowance. The direct CUDA packed
+recurrence differed by `2.57909e-4` on step outputs at the `1e-6` tolerance,
+with and without an initial state. The CUDA BF16 policy comparisons also
+failed their own gates.
+
+| Policy case | First failing comparison | Largest absolute error | Tolerance |
+| --- | --- | ---: | ---: |
+| w64l2, CUDA BF16 | Candidate vs eager gradient | 0.00400308 | 0.002 |
+| w160l8, CUDA BF16 | Collection vs candidate learner value | 0.00292969 | 0.002 |
+| w160l8, Linux CPU float32 | Candidate vs eager gradient after fused Adam | 0.000001073 | 0.000001 |
+
+Keep eager recurrence for Scene. The six workloads produced no warm rates or
+profiler traces. Etude estimated USD 0.06 in spend and confirmed deletion of
+`bench-rp-pro6000-e49be2178876` at 17:09:24 UTC. The retired timing stage and
+its exact gate remain at `d60ee4099f3f`, recorded by Etude under the run above.
+
+### Scene attention multiplicity
+
+Exploratory. Can a cheaper log-multiplicity bias reduce warm active
+milliseconds per collected row by at least 5% in both block orders for
+one of the six Scene workloads on RTX PRO 6000 Blackwell? Both arms use
+chunk-wide preparation and eager recurrence. The unchanged control encodes
+log-counts in extra FlashAttention key coordinates. Test a broadcast
+additive bias, then cheaper assembly of the original coordinates if the
+additive path fails parity. The refuting results are a parity miss or no
+repeatable 5% reduction. A single one-hour run has a USD 3.37 cap including
+startup, within the USD 18 study limit. RunPod L40S is the fallback.
+
+The broadcast additive candidate (`40ac8dbaa`) passed the fractional-count and
+native stacked-to-expanded score and gradient checks on CPU. It missed the
+`1e-6` float32 policy gradient limit on the 16-row train-mode fixture.
+The largest absolute gradient differences were `1.1920929e-6` at w64l2
+before Adam and `5.7220459e-6` at w160l8 after one fused Adam step. Legal
+log-probabilities agreed exactly. The largest value difference was
+`4.7683716e-7`. This stopped the additive-mask candidate before GPU launch.
+The trial spent USD 0.00 and produced no warm timings or traces.
+
+The follow-up keeps the control's FlashAttention inputs and assembles each
+padded query and key with a single concatenation. This removes the separate
+full-width padding copy for each tensor. The test still measures 24-wide
+FlashAttention at both model sizes. It isolates projection assembly from
+attention kernel performance.
+
+On the M4 Max, the direct-packing candidate agreed exactly with eager on
+legal log-probabilities, values, and gradients at both policy widths before
+and after fused Adam. The two-stream smoke processed 309 collected rows and
+66 optimizer steps per arm with zero nonfinite values. The recorded arm
+reopened raw u1
+(`a297d6977f7e52132dbd711f29c1f9abe7ddf8666aafb1ef8339c08da25aa1ea`)
+and replayed two complete games over 309 recorded decisions.
+
+December 4, 2026. Etude ran `tla_scene_throughput/timing-attention@60908`
+from `78f3c3cdcc75` on RTX PRO 6000 Blackwell Server Edition. Launch
+`086ae02dcaab` quoted USD 3.3625 for the one-hour run and 15 minutes of
+startup allowance. The setup gate on attempt `f6854ea2eeb2` passed nine
+checks, including the w64l2 CUDA BF16 case before and after fused Adam.
+The largest w64l2 gradient error was `5.7518482e-6`.
+
+Before Adam, w160l8 CUDA BF16 candidate-to-eager errors peaked at
+`1.0251999e-5` for legal log-probabilities, `0.00024414062` for values,
+and `0.001953125` for gradients. After Adam, candidate-to-eager
+scores passed, but collection-to-learner values differed by up to
+`0.015625`, with eight of 16 rows outside the `0.002` limit. The cause
+of that mismatch remains unmeasured.
+
+Retain eager FlashAttention packing. The setup gate stopped all six
+workloads before timing, leaving warm rates and profiler traces
+unmeasured. Etude estimated USD 0.07 in spend and recorded deletion of
+`bench-rp-pro6000-155051a8072d` at 17:29:07 UTC. The trial and its gate
+are available at `78f3c3cdcc75`.

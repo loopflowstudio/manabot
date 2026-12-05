@@ -21,7 +21,6 @@ import time
 import traceback
 from typing import Any
 
-from manabot.backends import local_cpu_backend
 from manabot.env.decision_settings import DecisionSettings
 from manabot.env.failures import ScalarCapture
 from manabot.infra.config import MatchConfig
@@ -36,7 +35,7 @@ from manabot.policy.game_input import (
     decision_settings,
     game_input,
 )
-from manabot.policy.protocol import BackendName, SimulationBackend
+from manabot.policy.protocol import SimulationBackend
 from manabot.sim.agent import GamePlayer
 from manabot.sim.evaluation_records import (
     DecisionIdentity,
@@ -52,7 +51,11 @@ from manabot.sim.frames import (
 )
 from manabot.sim.performance import EvalPerformance
 from manabot.sim.players import CODE_PLAYER_KINDS, build_code_player
-from manabot.sim.registration import PlayerRegistration, require_open_decklists
+from manabot.sim.registration import (
+    ETUDE_COMPUTE_CLASSES,
+    PlayerRegistration,
+    require_open_decklists,
+)
 from manabot.sim.replay import replay_environment
 from manabot.sim.supervision import failure_record, is_game_error
 import managym
@@ -130,7 +133,13 @@ def resolve_game_match(
     trained = {
         registration.player_id: decision_settings(space)
         for registration in registrations
-        if registration.player_spec["kind"] in {"checkpoint", "etude_checkpoint"}
+        if (
+            registration.player_spec["kind"] in {"checkpoint", "etude_checkpoint"}
+            or (
+                registration.player_spec["kind"] == "local_update"
+                and registration.compute_class_id in ETUDE_COMPUTE_CLASSES
+            )
+        )
         and (space := spaces[registration.player_id]) is not None
     }
     seats = [trained.get(player_id, defaults) for player_id in game["seat_players"]]
@@ -454,12 +463,14 @@ def game_worker(
     checkpoint_paths: dict[str, str],
     max_commands: int,
     deadline_unix: float,
-    backend_name: BackendName = "torch",
 ) -> None:
     """Standalone scalar child; Etude games call execute_game in their own process."""
 
     def backend_factory() -> SimulationBackend:
-        return local_cpu_backend(backend_name)
+        from manabot.backends.torch.checkpoint import BACKEND
+
+        BACKEND.configure_cpu_inference()
+        return BACKEND
 
     def send(event: tuple[str, Any]) -> None:
         connection.send(event)

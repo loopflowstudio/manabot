@@ -1,9 +1,4 @@
-"""The PyTorch backend: the reference every other backend is compared with.
-
-The updates take this module as their `backend` argument and reach its files
-as attributes (`backend.rl`, `backend.learner`, `backend.arrays`,
-`backend.rollout`), which load on first use.
-"""
+"""PyTorch training and inference, with submodules loaded on demand."""
 
 import importlib
 from types import ModuleType

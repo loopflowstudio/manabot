@@ -67,17 +67,17 @@ def test_real_fetch_search_encodes_its_pending_selection_frame() -> None:
         observation, *_ = env.step(passing)
     else:
         raise AssertionError("fetch search not reached")
+    [ability] = observation.stack_objects
+    assert ability.kind == managym.StackObjectKindEnum.ACTIVATED_ABILITY
     encoded = observation_arrays(ObservationSpace(), observation)
     rows = encoded["relations"][encoded["relations"][:, _relation("valid")] == 1]
-    # Frame header rows (kind 1), one per continuation frame, each under its parent.
+    # The stack entry and root resolution each start a continuation chain.
     headers = rows[rows[:, _relation("kind")] == 1]
     frames = observation.continuation
     np.testing.assert_array_equal(
         headers[:, _relation("frame")], np.arange(1, len(frames) + 1)
     )
-    np.testing.assert_array_equal(
-        headers[:, _relation("parent")], np.arange(len(frames))
-    )
+    np.testing.assert_array_equal(headers[:, _relation("parent")], [0, 0, 2, 3])
     np.testing.assert_array_equal(
         headers[:, _relation("frame_kind")], [frame.kind for frame in frames]
     )
