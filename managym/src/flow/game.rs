@@ -4,7 +4,7 @@
 use crate::state::card::SpellProfile;
 use crate::state::player::{ManaFloats, ManaPayment};
 use std::{
-    borrow::{Borrow, Cow},
+    borrow::Borrow,
     cell::RefCell,
     collections::{BTreeMap, BTreeSet},
     ops::{Deref, DerefMut},
@@ -25,17 +25,18 @@ use crate::{
         payment::Payment,
         priority::PriorityState,
         statics::DerivedCache,
+        targeting::TargetAnnouncement,
         trigger::{DelayedTrigger, ExileLink, PendingTrigger, TriggerPlacement},
         turn::{DamageHistory, TurnState},
     },
     state::{
-        ability::{GrantKey, TargetRequirement},
+        ability::GrantKey,
         card::{ActivatedAbilityDefinition, CardDefId},
         game_object::{
             CardId, CardVec, IdGenerator, ObjectId, ObjectLkiLog, ObjectLookupError, ObjectVec,
             PermanentId, PermanentVec, PlayerId, Target,
         },
-        knowledge::{LibraryKnowledge, LibraryTopExposure},
+        knowledge::{LibraryExposure, LibraryKnowledge},
         mana::ManaPool,
         permanent::{CounterKind, Permanent, SpellEntry},
         stack_object::{SpellLki, StackObject},
@@ -118,7 +119,7 @@ pub struct GameState {
     /// Physical appearances whose library rank was observed or chosen since the
     /// last rules shuffle. Private branch sampling reads these, rules play does not.
     pub(crate) library_order_pins: Box<[BTreeSet<ObjectId>; 2]>,
-    pub(crate) library_top_exposure: Option<Box<[LibraryTopExposure; 2]>>,
+    pub(crate) library_top_exposure: Option<Box<[LibraryExposure; 2]>>,
     /// Tops still unchanged since casting, activation, or a special action
     /// began. A new top stays hidden until the action finishes (CR 401.5).
     pub(crate) library_top_announcement: Option<LibraryTopAnnouncement>,
@@ -433,28 +434,16 @@ impl HybridAnnouncement {
 /// An activation between announcement and payment. Its finalized ability,
 /// controller and X stay fixed while targets are chosen for each clause.
 #[derive(Clone, Debug, serde::Serialize)]
-pub struct ActivatedTargeting<A = Box<ActivatedAbilityDefinition>> {
+pub struct ActivatedTargeting {
     pub player: PlayerId,
     pub source: ActivationSource,
     pub ability_index: usize,
-    #[serde(
-        serialize_with = "serialize_announced_ability",
-        bound(serialize = "A: Borrow<ActivatedAbilityDefinition>")
-    )]
-    pub ability: A,
+    #[serde(serialize_with = "serialize_announced_ability")]
+    pub ability: Box<ActivatedAbilityDefinition>,
     #[serde(skip_serializing_if = "Option::is_none")]
     pub copiable_ability: Option<Arc<crate::state::effect::CopyException>>,
-    pub chosen: Vec<Target>,
-    /// The clause of each chosen target; empty while every target is clause
-    /// 0. Clauses are chosen in order, but an optional clause can be left
-    /// empty, so a target's position does not name its clause.
-    #[serde(skip_serializing_if = "Vec::is_empty")]
-    pub target_req_indices: Vec<usize>,
-    /// Announced divided amounts aligned with `chosen` (CR 602.2b); empty while undivided.
-    #[serde(skip_serializing_if = "Vec::is_empty")]
-    pub target_divisions: Vec<i32>,
-    #[serde(skip_serializing_if = "crate::state::is_zero")]
-    pub requirement: usize,
+    #[serde(flatten, serialize_with = "TargetAnnouncement::serialize_activation")]
+    pub targets: TargetAnnouncement,
     #[serde(skip_serializing_if = "crate::state::is_zero")]
     pub x: i32,
 }
@@ -473,11 +462,8 @@ pub struct SpellTargeting {
         serialize_with = "crate::state::stack_object::serialize_spell_modes"
     )]
     pub chosen_modes: Vec<usize>,
-    pub requirement_index: usize,
-    pub chosen: Vec<Target>,
-    pub chosen_req_indices: Vec<usize>,
-    #[serde(skip_serializing_if = "Vec::is_empty")]
-    pub target_divisions: Vec<i32>,
+    #[serde(flatten, serialize_with = "TargetAnnouncement::serialize_spell")]
+    pub targets: TargetAnnouncement,
 }
 
 impl SpellTargeting {
@@ -492,30 +478,8 @@ impl SpellTargeting {
             object,
             cast,
             chosen_modes,
-            requirement_index: 0,
-            chosen: Vec::new(),
-            chosen_req_indices: Vec::new(),
-            target_divisions: Vec::new(),
+            targets: TargetAnnouncement::default(),
         }
-    }
-
-    /// Add `target` to the clause now being chosen.
-    pub fn choose(&mut self, target: Target) {
-        self.chosen.push(target);
-        self.chosen_req_indices.push(self.requirement_index);
-    }
-
-    /// Indices into `chosen` belonging to clause `requirement`.
-    pub fn clause_slots(&self, requirement: usize) -> impl Iterator<Item = usize> + Clone + '_ {
-        self.chosen_req_indices
-            .iter()
-            .enumerate()
-            .filter_map(move |(slot, &req)| (req == requirement).then_some(slot))
-    }
-
-    /// The targets already chosen for clause `requirement`.
-    pub fn clause_targets(&self, requirement: usize) -> impl Iterator<Item = Target> + Clone + '_ {
-        self.clause_slots(requirement).map(|slot| self.chosen[slot])
     }
 }
 
@@ -527,7 +491,7 @@ pub enum DivisionParent {
     Activation(ActivatedTargeting),
     /// The trigger being placed stays in `TriggerPlacement::placing`; this
     /// holds its chosen targets and the shares assigned so far, written
-    /// back to it once every divided clause is assigned.
+    /// back once this clause is assigned.
     Trigger {
         player: PlayerId,
         /// The divided clause being assigned.
@@ -549,63 +513,18 @@ impl DivisionParent {
 
     pub(crate) fn chosen(&self) -> &[Target] {
         match self {
-            Self::Spell(targeting) => &targeting.chosen,
-            Self::Activation(targeting) => &targeting.chosen,
+            Self::Spell(targeting) => &targeting.targets.chosen,
+            Self::Activation(targeting) => &targeting.targets.chosen,
             Self::Trigger { chosen, .. } => chosen,
         }
     }
 
     pub(crate) fn divisions_mut(&mut self) -> &mut Vec<i32> {
         match self {
-            Self::Spell(targeting) => &mut targeting.target_divisions,
-            Self::Activation(targeting) => &mut targeting.target_divisions,
+            Self::Spell(targeting) => &mut targeting.targets.divisions,
+            Self::Activation(targeting) => &mut targeting.targets.divisions,
             Self::Trigger { divisions, .. } => divisions,
         }
-    }
-}
-
-impl<A: Borrow<ActivatedAbilityDefinition>> ActivatedTargeting<A> {
-    pub(crate) fn target_requirement(&self) -> Option<TargetRequirement> {
-        match self.ability.borrow().target_requirements() {
-            Cow::Borrowed(requirements) => requirements.get(self.requirement).cloned(),
-            Cow::Owned(requirements) => requirements.into_iter().nth(self.requirement),
-        }
-    }
-
-    /// Who chooses this clause of the activation (CR 602.2b).
-    pub(crate) fn chooser(&self, clause: &TargetRequirement) -> PlayerId {
-        if clause.opponent_chooses {
-            PlayerId(1 - self.player.0)
-        } else {
-            self.player
-        }
-    }
-
-    /// Add `target` to clause `requirement`, the clause now being chosen.
-    pub fn choose(&mut self, target: Target, requirement: usize) {
-        self.chosen.push(target);
-        if requirement > 0 || !self.target_req_indices.is_empty() {
-            // Every earlier target without a recorded clause is clause 0.
-            self.target_req_indices.resize(self.chosen.len() - 1, 0);
-            self.target_req_indices.push(requirement);
-        }
-    }
-
-    /// Activations omit clause indices until a target belongs to a later clause.
-    pub(super) fn clause_indices(&self) -> impl Iterator<Item = usize> + Clone + '_ {
-        (0..self.chosen.len()).map(|slot| self.target_req_indices.get(slot).copied().unwrap_or(0))
-    }
-
-    /// Indices into `chosen` belonging to clause `requirement`.
-    pub fn clause_slots(&self, requirement: usize) -> impl Iterator<Item = usize> + Clone + '_ {
-        self.clause_indices()
-            .enumerate()
-            .filter_map(move |(slot, clause)| (clause == requirement).then_some(slot))
-    }
-
-    /// The targets already chosen for clause `requirement`.
-    pub fn clause_targets(&self, requirement: usize) -> impl Iterator<Item = Target> + Clone + '_ {
-        self.clause_slots(requirement).map(|slot| self.chosen[slot])
     }
 }
 
@@ -695,7 +614,7 @@ pub enum PendingChoice {
         player: PlayerId,
         spell: Box<crate::flow::payment::AnnouncedSpell>,
     },
-    /// Choosing targets for requirement `targeting.requirement_index` of the
+    /// Choosing targets for requirement `targeting.targets.clause` of the
     /// card's `target_requirements()` (CR 601.2c).
     ChooseTargets {
         #[serde(flatten)]
@@ -820,13 +739,11 @@ impl TrackedState {
         &mut self.state.library_order_pins[owner.0]
     }
 
-    pub(super) fn library_top_exposures_mut(
-        &mut self,
-    ) -> &mut Option<Box<[LibraryTopExposure; 2]>> {
+    pub(super) fn library_top_exposures_mut(&mut self) -> &mut Option<Box<[LibraryExposure; 2]>> {
         &mut self.state.library_top_exposure
     }
 
-    pub(super) fn library_top_exposure_mut(&mut self, owner: PlayerId) -> &mut LibraryTopExposure {
+    pub(super) fn library_top_exposure_mut(&mut self, owner: PlayerId) -> &mut LibraryExposure {
         &mut self
             .state
             .library_top_exposure
@@ -837,6 +754,7 @@ impl TrackedState {
         if let Some(exposure) = &mut self.state.library_top_exposure {
             let exposure = &mut exposure[owner.0];
             exposure.revealed.remove(&object);
+            exposure.instruction.remove(&object);
             if exposure.current == Some(object) {
                 exposure.current = None;
             }
@@ -1308,6 +1226,7 @@ pub struct Game {
     /// Private counters allocated only when enabled. Search clones omit them;
     /// rollback snapshots preserve them. Never hashed or exposed to policies.
     pub(crate) statistics: Option<Box<crate::flow::statistics::Statistics>>,
+    pub(crate) ability_coverage: Option<Box<crate::flow::ability_coverage::AbilityCoverageSink>>,
     /// Captured copy identities exist only while a diagnostic sink is enabled.
     pub(crate) capture_originals: Option<
         std::sync::Arc<std::collections::BTreeMap<usize, crate::flow::card_capture::CardSnapshot>>,
@@ -1409,6 +1328,7 @@ impl Clone for Game {
             card_capture: None,
             committed_choices: None,
             statistics: None,
+            ability_coverage: None,
             presentation: None,
             public_facts: None,
             capture_drawing: None,

@@ -1,5 +1,6 @@
 //! Current TLA cards.
 //! Each card is one function returning its engine `CardDefinition`.
+use managym_state::cost_modification::{CostModification, CostSubject, CostTarget};
 use std::sync::Arc;
 
 use managym_state::ability::Modes;
@@ -19,9 +20,8 @@ use managym_state::{
         BlockRestriction, CardDefinition, CardType, CardTypes, DamageRecipient, DamageSource,
         DamageTransform, EntersUnder, EntryScope, Keyword, Keywords, ManaAbility,
         PrintedCharacteristics, ReplacementEffect, Restriction, SacrificeCost, SetCharacteristics,
-        SpellCostReduction, StaticAbility, StaticKeywordGrant, StaticLandType, StaticRestriction,
-        StaticScope, StaticTriggeredGrant, StaticTypeGrant, TargetCostReduction,
-        TriggeredManaAbility, TriggeredManaOutput,
+        StaticAbility, StaticKeywordGrant, StaticLandType, StaticRestriction, StaticScope,
+        StaticTriggeredGrant, StaticTypeGrant, TriggeredManaAbility, TriggeredManaOutput,
     },
     effect::{CopyException, EffectDuration, MaxHandSize, Modification},
     mana::{Color, Colors, Mana, ManaCost, ManaRestriction},
@@ -961,9 +961,11 @@ fn allies_at_last() -> CardDefinition {
                 },
                 TargetRequirement::one(TargetSpec::creature_opponent_controls()),
             ],
-            statics: vec![StaticAbility::costs_less(
+            statics: vec![CostModification::reduce(
+                CostSubject::This,
                 ObjectSelector::each_you_control(CardPredicate::subtype("Ally")).count(),
-            )],
+            )
+            .into()],
             text_box: text_box.into(),
             ..Default::default()
         },
@@ -1138,9 +1140,11 @@ fn avatar_aang() -> CardDefinition {
             power: Some(6),
             toughness: Some(6),
             keywords: Keywords::of(&[Keyword::Flying]),
-            statics: vec![StaticAbility::SpellsCostLessMana(ManaCost::parse(
-                "{W}{U}{B}{R}{G}",
-            ))],
+            statics: vec![CostModification::reduce(
+                CostSubject::spells(CardPredicate::default()),
+                ManaCost::parse("{W}{U}{B}{R}{G}"),
+            )
+            .into()],
             abilities: vec![Ability::Triggered {
                 intervening_if: None,
                 condition: TriggerCondition::beginning_of(TurnStep::Upkeep, Actor::AnyPlayer),
@@ -4540,11 +4544,12 @@ fn gran_gran() -> CardDefinition {
             subtypes: vec!["Human".into(), "Peasant".into(), "Ally".into()],
             power: Some(1),
             toughness: Some(2),
-            statics: vec![StaticAbility::SpellsCostLess(SpellCostReduction {
-                predicate: CardPredicate::noncreature(),
-                condition: Condition::at_least(lessons_in_your_graveyard(), 3),
-                generic: EffectValue::Fixed(1),
-            })],
+            statics: vec![CostModification::reduce(
+                CostSubject::spells(CardPredicate::noncreature()),
+                EffectValue::Fixed(1),
+            )
+            .when(Condition::at_least(lessons_in_your_graveyard(), 3))
+            .into()],
             abilities: vec![Ability::Triggered {
                 intervening_if: None,
                 condition: TriggerCondition::BecomesTapped {
@@ -6503,22 +6508,20 @@ fn momo_friendly_flier() -> CardDefinition {
             power: Some(1),
             toughness: Some(1),
             keywords: Keywords::of(&[Keyword::Flying]),
-            statics: vec![StaticAbility::SpellsCostLess({
+            statics: vec![{
                 let predicate = CardPredicate {
                     keyword: Some(Keyword::Flying),
                     none_of: vec![CardPredicate::subtype("Lemur")],
                     card_type: Some(CardType::Creature),
                     ..Default::default()
                 };
-                SpellCostReduction {
-                    condition: Condition::AllOf(vec![
+                CostModification::reduce(CostSubject::spells(predicate.clone()), 1)
+                    .when(Condition::AllOf(vec![
                         Condition::YourTurn,
-                        Condition::Not(Box::new(Condition::CastThisTurn(predicate.clone()))),
-                    ]),
-                    predicate,
-                    generic: EffectValue::Fixed(1),
-                }
-            })],
+                        Condition::Not(Box::new(Condition::CastThisTurn(predicate))),
+                    ]))
+                    .into()
+            }],
             abilities: vec![Ability::Triggered {
                 intervening_if: None,
                 condition: TriggerCondition::EntersTheBattlefield {
@@ -8150,7 +8153,8 @@ fn serpent_of_the_pass() -> CardDefinition {
             toughness: Some(5),
             statics: vec![
                 StaticAbility::FlashIf(Condition::at_least(lessons_in_your_graveyard(), 3)),
-                StaticAbility::costs_less(
+                CostModification::reduce(
+                    CostSubject::This,
                     ObjectSelector::graveyard(
                         Actor::You,
                         CardPredicate {
@@ -8162,7 +8166,8 @@ fn serpent_of_the_pass() -> CardDefinition {
                         },
                     )
                     .count(),
-                ),
+                )
+                .into(),
             ],
             text_box: text_box.into(),
             ..Default::default()
@@ -8794,15 +8799,16 @@ fn swampsnare_trap() -> CardDefinition {
             spell_effects: vec![Effect::enchant(TargetSpec::creature())],
             targeting: vec![TargetRequirement::one(TargetSpec::creature())],
             statics: vec![
-                StaticAbility::CostsLessIfTargets(TargetCostReduction {
-                    per_counter: None,
-                    predicate: CardPredicate {
-                        keyword: Some(Keyword::Flying),
-                        card_type: Some(CardType::Creature),
-                        ..Default::default()
-                    },
-                    generic: 1,
-                }),
+                CostModification::reduce(CostSubject::This, 1)
+                    .if_targets(CostTarget::Matching {
+                        predicate: CardPredicate {
+                            keyword: Some(Keyword::Flying),
+                            card_type: Some(CardType::Creature),
+                            ..Default::default()
+                        },
+                        per_counter: None,
+                    })
+                    .into(),
                 StaticAbility::continuous(
                     StaticScope::Attached,
                     None,
@@ -10281,14 +10287,14 @@ fn uncle_iroh() -> CardDefinition {
             subtypes: vec!["Human".into(), "Noble".into(), "Ally".into()],
             power: Some(4),
             toughness: Some(2),
-            statics: vec![StaticAbility::SpellsCostLess(SpellCostReduction {
-                predicate: CardPredicate {
+            statics: vec![CostModification::reduce(
+                CostSubject::spells(CardPredicate {
                     subtype: Some("Lesson".into()),
                     ..Default::default()
-                },
-                condition: Condition::Always,
-                generic: EffectValue::Fixed(1),
-            })],
+                }),
+                EffectValue::Fixed(1),
+            )
+            .into()],
             abilities: vec![Ability::Triggered {
                 intervening_if: None,
                 condition: TriggerCondition::attacks(TriggerSubject::This, Per::Object),
@@ -10826,10 +10832,14 @@ fn waterbending_scroll() -> CardDefinition {
             mana_cost: Some(ManaCost::parse("{1}{U}")),
             types: CardTypes::new([CardType::Artifact]),
             activated_abilities: vec![ActivatedAbilityDefinition {
-                cost_reduction_per: Some(CardPredicate {
-                    subtype: Some("Island".into()),
-                    ..Default::default()
-                }),
+                cost_modifications: vec![CostModification::reduce(
+                    CostSubject::This,
+                    ObjectSelector::each_you_control(CardPredicate {
+                        subtype: Some("Island".into()),
+                        ..Default::default()
+                    })
+                    .count(),
+                )],
                 costs: vec![PaymentCost::source(How::Tapped)],
                 mana_cost: ManaCost::parse("{6}"),
                 effects: vec![Effect::draw_cards(EffectValue::Fixed(1))],

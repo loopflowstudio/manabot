@@ -276,8 +276,13 @@ impl<'a> ReferenceCensus<'a> {
         } = state;
 
         if let Some(exposure) = library_top_exposure {
-            for top in exposure.iter() {
-                self.mark_opt_object(top.current);
+            for seat in exposure.iter() {
+                self.mark_opt_object(seat.current);
+                // A card the resolving instruction revealed is no longer
+                // interchangeable with its unrevealed copies.
+                for &object in &seat.instruction {
+                    self.mark_object(object);
+                }
             }
         }
 
@@ -500,6 +505,7 @@ impl<'a> ReferenceCensus<'a> {
             regular_damage_step: _,
             attack_targets,
             attacker_removed: _,
+            orphaned_blockers,
             attacker_to_blockers,
             already_attacking,
             blocked,
@@ -525,7 +531,7 @@ impl<'a> ReferenceCensus<'a> {
         for &(_, target) in attack_targets {
             self.mark_opt_attack_target(target);
         }
-        for &id in blocked {
+        for &id in blocked.iter().chain(orphaned_blockers) {
             self.mark_permanent(id);
         }
         for (&attacker, blockers) in attacker_to_blockers {
@@ -786,9 +792,6 @@ impl<'a> ReferenceCensus<'a> {
             remembered,
             source_identity,
             targets,
-            target_req_indices: _,
-            target_divisions: _,
-            requirement_index: _,
             source_lki,
             ability_index: _,
             controller: _,
@@ -810,7 +813,7 @@ impl<'a> ReferenceCensus<'a> {
             self.walk_object_binding(binding);
         }
         self.mark_object(source_identity.object());
-        for &target in targets {
+        for &target in &targets.chosen {
             self.mark_target(target);
         }
         if let Some(lki) = source_lki {
@@ -897,10 +900,10 @@ impl<'a> ReferenceCensus<'a> {
                 self.mark_permanent(*vehicle);
             }
             GameEvent::PermanentTransformed { permanent } => self.mark_permanent(*permanent),
-            GameEvent::BlocksAssigned { assignments } => {
-                for (attacker, blockers) in assignments {
-                    self.mark_permanent(*attacker);
-                    for &blocker in blockers {
+            GameEvent::BlocksAssigned(assignments) => {
+                for assignment in assignments {
+                    self.mark_permanent(assignment.attacker);
+                    if let Some((blocker, _)) = assignment.blocker {
                         self.mark_permanent(blocker);
                     }
                 }
@@ -1049,15 +1052,12 @@ impl<'a> ReferenceCensus<'a> {
             ability_index: _,
             ability,
             copiable_ability: _,
-            chosen,
-            target_req_indices: _,
-            target_divisions: _,
-            requirement: _,
+            targets,
             x: _,
         } = targeting;
         self.walk_activation_source(*source);
         self.walk_announced_ability(ability);
-        for &target in chosen {
+        for &target in &targets.chosen {
             self.mark_target(target);
         }
     }
@@ -1075,14 +1075,11 @@ impl<'a> ReferenceCensus<'a> {
             object,
             cast,
             chosen_modes: _,
-            requirement_index: _,
-            chosen,
-            chosen_req_indices: _,
-            target_divisions: _,
+            targets,
         } = targeting;
         self.mark_object(*object);
         self.walk_cast_choices(cast);
-        for &target in chosen {
+        for &target in &targets.chosen {
             self.mark_target(target);
         }
     }
@@ -1565,6 +1562,7 @@ impl<'a> ReferenceCensus<'a> {
             entry_copy: _,
             attached_to,
             attack_target,
+            blocked_attacker,
             library_top_departure: _,
             inspected_library_departure: _,
         } = entry;
@@ -1596,6 +1594,7 @@ impl<'a> ReferenceCensus<'a> {
         }
         self.mark_opt_object(attached_to.and_then(AttachmentTarget::object));
         self.mark_opt_attack_target(*attack_target);
+        self.mark_opt_object(*blocked_attacker);
     }
 
     fn walk_decision(&mut self, decision: &Decision, is_current: bool) {
@@ -1759,7 +1758,7 @@ impl<'a> ReferenceCensus<'a> {
                     } => {
                         self.mark_object(*source);
                         self.mark_object(*tapped);
-                        for PendingManaBonus { source, output: _ } in pending {
+                        for PendingManaBonus { source, .. } in pending {
                             self.mark_object(*source);
                         }
                     }

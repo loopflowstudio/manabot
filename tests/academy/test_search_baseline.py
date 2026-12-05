@@ -21,10 +21,12 @@ from manabot.sim.policy_provider import (
 import managym
 from managym.academy import server
 from managym.academy.opponent import set_policy_registry
-from managym.academy.watch import WatchRequest, create_watch, inspect_watch, step_watch
+from managym.academy.watch import WatchRequest, create_watch, step_watch
 from managym.bots import passive_policy
 from managym.policy import PolicyRegistry, PolicySpec
 from managym.search import SearchConfig
+from tests.academy.recordings import choice_at
+from tests.academy.socket_messages import commit_action_index
 from tests.fixtures.search_checkpoint import write_search_checkpoint
 
 
@@ -76,7 +78,7 @@ def test_baseline_provider_search_runs_in_play_and_either_watch_seat(
             )
             if any(event.bot_decision is not None for event in game.trace.events):
                 break
-            game.hero_action(passive_policy(game.env, game.obs))
+            commit_action_index(game, passive_policy(game.env, game.obs))
         assert game.trace is not None
         assert any(
             event.bot_decision and event.bot_decision.mirror
@@ -93,7 +95,7 @@ def test_baseline_provider_search_runs_in_play_and_either_watch_seat(
             actors: set[int] = set()
             for revision in range(8):
                 step_watch(created["id"], revision)
-                row = inspect_watch(created["id"], revision)
+                row = choice_at(created["id"], revision)
                 assert row["outputs"]["mirror"]["worlds"] == 1
                 assert row["outputs"]["mirror"]["depth"] == 1
                 assert len(row["outputs"]["probabilities"]) == len(

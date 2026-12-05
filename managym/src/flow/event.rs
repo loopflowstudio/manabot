@@ -65,6 +65,23 @@ pub struct Death {
     pub controller: PlayerId,
 }
 
+/// One block assignment in a simultaneous CR 509.3 event.
+#[derive(Clone, Copy, Debug, PartialEq, Eq, serde::Serialize)]
+pub struct BlockAssignment {
+    pub attacker: PermanentId,
+    /// True only for the assignment that changed this attacker from unblocked to blocked.
+    pub became_blocked: bool,
+    /// Absent when an effect makes an attacker blocked without a creature.
+    pub blocker: Option<(PermanentId, BlockerStatus)>,
+}
+
+#[derive(Clone, Copy, Debug, PartialEq, Eq, serde::Serialize)]
+pub enum BlockerStatus {
+    NewlyBlocking,
+    AlreadyBlocking,
+    EnteredBlocking,
+}
+
 #[derive(Clone, Debug, PartialEq, Eq, serde::Serialize)]
 pub enum GameEvent {
     PermanentSacrificed {
@@ -230,11 +247,9 @@ pub enum GameEvent {
         #[serde(skip_serializing_if = "Option::is_none")]
         permanent_defenders: Option<Box<Vec<(ObjectEventRef, ObjectEventRef)>>>,
     },
-    /// Each blocked attacker and its nonempty list of blockers from one
-    /// completed declaration, for rules triggers (CR 509.3).
-    BlocksAssigned {
-        assignments: Vec<(PermanentId, Vec<PermanentId>)>,
-    },
+    /// Block changes from a declaration, an effect, or a simultaneous entry batch.
+    /// Trigger-only (CR 509.3).
+    BlocksAssigned(Vec<BlockAssignment>),
     /// Viewer-safe assignments after the complete blocker declaration loop.
     BlockersDeclared {
         assignments: Vec<(ObjectEventRef, Vec<ObjectEventRef>)>,
@@ -465,7 +480,7 @@ impl GameEvent {
             GameEvent::AttackersDeclared { .. } => EventKind::AttackersDeclared,
             GameEvent::CombatAttackersDeclared { .. } => EventKind::CombatAttackersDeclared,
             GameEvent::CardCycled { .. } => EventKind::CardCycled,
-            GameEvent::BlocksAssigned { .. } => EventKind::BlocksAssigned,
+            GameEvent::BlocksAssigned(_) => EventKind::BlocksAssigned,
             GameEvent::BlockersDeclared { .. } => EventKind::BlockersDeclared,
             GameEvent::CombatDamageDealt { .. } => EventKind::CombatDamageDealt,
             GameEvent::CountersPut { .. } => EventKind::CountersPut,

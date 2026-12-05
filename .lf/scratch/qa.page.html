@@ -1,82 +1,40 @@
-<h1>MTG-660 QA: empty combats skip blockers and damage (CR 508.8)</h1>
+<h1>MTG-768 QA: Valakut counts five other Mountains</h1>
 
-<p>The people this is for: Academy players holding instants (especially with Full control on), and every runner
-(training, search, conformance) that used to get priority windows in Declare blockers and Combat damage after nobody attacked.
-QA rebuilt the release extension from HEAD (<code data-no-check>ee9e16d942</code>, after compress changed <code>tick.rs</code>),
-installed it atomically, and drove the real Python API and the real Academy server in Chromium. The base engine
-(<code data-no-check>23f3098b02</code>) was built in a detached worktree for the before/after and returning-user checks.
-Nothing broke within the change's scope; no code was changed.</p>
+<p>Valakut was driven through real <code>managym.Env</code> games: forced boards, played lands and Goblin Firebomb responses, with the branch's installed extension and a release build of the merge base as the control (<code>PYTHONPATH</code> pointed at <code>.runs/qa-768/base-site</code>). Nothing was mocked. No fixes were needed; the only edit is a recipe in <code>.lf/qa/engine.md</code>.</p>
 
-<h2>1. The demo through the Python API</h2>
-<pre>Env(seed=1, skip_trivial=False), Mountain vs Island, turn 1 steps:
-['BeginningUntap', 'BeginningUpkeep', 'BeginningDraw', 'PrecombatMainStep', 'CombatBegin',
- 'CombatDeclareAttackers', 'CombatEnd', 'PostcombatMainStep', 'EndingEnd']</pre>
-<p>No <code>CombatDeclareBlockers</code>, no <code>CombatDamage</code>.</p>
+<h2>1. The fixed case, through real play</h2>
+<p>The hero has Valakut and N other Mountains, then plays a Mountain. Valakut's trigger targets the opponent. In the response cases the hero activates Goblin Firebomb ({7}, sacrifice: destroy target permanent) while the trigger is on the stack.</p>
+<table>
+<tr><th>Board</th><th>Firebomb destroys</th><th>Base: opponent life</th><th>Branch: opponent life</th><th>Rules</th></tr>
+<tr><td>4 others</td><td>none</td><td>20 (no trigger)</td><td>20 (no trigger)</td><td>✓</td></tr>
+<tr><td>5 others</td><td>none</td><td>17</td><td>17</td><td>✓</td></tr>
+<tr><td>6 others</td><td>none</td><td>17</td><td>17</td><td>✓</td></tr>
+<tr><td><b>5 others</b></td><td><b>the entering Mountain</b></td><td><b>20</b></td><td><b>17</b></td><td><b>fixed: five others remain</b></td></tr>
+<tr><td>5 others</td><td>another Mountain</td><td>20</td><td>20 (no "you may" prompt)</td><td>✓ four others remain</td></tr>
+<tr><td>6 others</td><td>the entering Mountain</td><td>17</td><td>17</td><td>✓</td></tr>
+<tr><td>6 others</td><td>another Mountain</td><td>17</td><td>17</td><td>✓</td></tr>
+</table>
+<p>On base, Firebomb's target list was <code>[Valakut, Mountain, Firebomb]</code>: all six Mountains folded into one choice, so a player could not even pick the entering one. The branch offers <code>[Valakut, Mountain, Firebomb, entering Mountain]</code>. This is the response-target unfolding that the plan's deferred findings said the card tests do not cover. Real play now covers it.</p>
 
-<h2>2. 120 random games with instants, both <code>skip_trivial</code> modes</h2>
-<p>60 seeds of Mountain/Savannah Lions/Lightning Bolt against Plains/Savannah Lions/Razor Rings, random actions. At every decision
-the script read the step and whether any permanent was attacking.</p>
-<pre>decisions in blockers/damage with no attacker seen: [] 0
-skip=False attacked=False reached_blk_or_dmg=False turns=2338
-skip=False attacked=True  reached_blk_or_dmg=True  turns=432
-skip=True  attacked=False reached_blk_or_dmg=False turns=2402
-skip=True  attacked=True  reached_blk_or_dmg=False turns=204   # forced passes skipped as before
-skip=True  attacked=True  reached_blk_or_dmg=True  turns=182</pre>
-<p>Every turn without an attacker skipped both steps; every combat with an attacker still reached them when a choice existed.</p>
+<h2>2. What a player reads</h2>
+<pre>Valakut, the Molten Pinnacle — When a Mountain permanent you control enters the battlefield,
+if the number of other Mountain permanents you control is at least 5: Choose 1–1 target any target
+for this clause: You may pay {0}. If paid: Deal 3 damage to target any target. Otherwise: Do nothing
+— event: Mountain (object 89)</pre>
+<p>The stack text states the new condition and names the entering Mountain. Base read "When another Mountain … if you control 6 or more Mountain permanents". The "Choose 1–1 target any target" and "pay {0}" phrasing comes from the shared renderer and was there before this change.</p>
 
-<h2>3. Academy, Full control, nobody attacks</h2>
-<p>Configured launch, hero holding four Lightning Bolts against Passive, auto-pass off. Each priority window has a real choice
-(Cast Lightning Bolt), so Full control stops in every window the engine opens. Six turns, both players' combats:</p>
-<pre>t1 you COMBAT_BEGIN              | To attackers
-t1 you COMBAT_DECLARE_ATTACKERS  | To end of combat
-t1 you COMBAT_END                | To main 2
-t2 opponent COMBAT_BEGIN         | To attackers
-t2 opponent COMBAT_DECLARE_ATTACKERS | To end of combat
-t2 opponent COMBAT_END           | To main 2
-… identical on turns 3–16</pre>
-<lf-component name="before-after">
-  <div slot="before"><p>Base engine, turn 5: the button promised “To end of combat”, then play stopped in Blockers (“To damage”) and again in Damage with nobody attacking.</p><img src="qa/660-base-phantom-blockers.png" alt="Base engine stopping in Declare blockers during an empty combat" width="100%"></div>
-  <div slot="after"><p>Branch, turn 1: Declare attackers → End of combat. The button's “To end of combat” is now true.</p><img src="qa/660-empty-end.png" alt="Branch engine going from Declare attackers to End of combat" width="100%"></div>
-</lf-component>
-
-<h2>4. Academy, real combats still run</h2>
-<p>MTG-475's Plains/Savannah Lions/Razor Rings mirror against Heuristic, seed 3. Hero attacked on turns 5, 7 and 11 through the board
-draft (“Attack with 3/2/1”); Heuristic attacked on turns 10–16. Every attacked combat reached Declare blockers, the block draft
-(“No blocks”), Combat damage and End of combat, and the hero cast Razor Rings in Declare attackers with an attacker.</p>
-<pre>t10 opponent COMBAT_DECLARE_ATTACKERS | To blockers
-t10 opponent COMBAT_DECLARE_BLOCKERS  | draft: No blocks
-t10 opponent COMBAT_DECLARE_BLOCKERS  | To damage
-t10 opponent COMBAT_DAMAGE            | To end of combat
-t10 opponent COMBAT_END               | To main 2</pre>
-<img src="qa/660-real-blockers.png" alt="Declare blockers during a real attack" width="70%">
-
-<h2>5. Returning player: a game saved before the change</h2>
-<p>Played a game on the base engine to turn 6 and left it parked in an empty-combat Declare blockers window (a position that no
-longer exists). Restarted the server on the branch engine with the same traces directory and opened <code>/?game=&lt;id&gt;</code>.</p>
-<pre>{"type":"error","message":"record_diverged: This game no longer plays as recorded at step 23."}</pre>
-<img src="qa/660-resume-refused.png" alt="Resume refused with a link to the replay" width="70%">
-<p>“Open its Replay” opens the recording: positions verified through the first changed window, later boards as recorded,
-“Stopped · saved recording only”. That is the existing handling for any rules change. Games recorded on the branch replay
-<code>complete</code> through the same reader. Older databases copied from other checkouts stop at step 0 with
-<code>ValueError</code>; they were recorded under other rule revisions, so they say nothing about this change.</p>
-<img src="qa/660-replay-old.png" alt="Replay of the pre-change game" width="70%">
-
-<h2>What works now</h2>
+<h2>3. Random games</h2>
 <ul>
-  <li>Empty combats go Declare attackers → End of combat in the engine, the Python API and Academy, with and without <code>skip_trivial</code> and with Full control.</li>
-  <li>Combats with attackers still run blockers and damage, including the board drafts and instant windows.</li>
-  <li>A game saved before the change refuses to resume with a clear message and still replays.</li>
+<li><b>Crash hunt (debug build, <code>debug_assert!</code> live):</b> 500 seeded random games, deck 22 Mountain / 4 Valakut / 6 Firebomb / 8 Lightning Bolt. All finished with 3,304 Valakut triggers seen, no errors, 38 s.</li>
+<li><b>Trigger census:</b> across 200 games per engine, no Valakut trigger ever reached the stack with fewer than six Mountains on either engine.</li>
+<li><b>Paired with base (300 seeds, same actions, trigger wording normalized):</b> 163 games identical to the end. In 134 the first difference is an unfold: the branch lists the entering Mountain as its own target (98) or mana-tap choice (36). In 3, base auto-paid a cost that the branch asks about, for the same reason. No game split on a rules outcome before an unfold.</li>
 </ul>
 
-<h2>Not reached</h2>
-<ul>
-  <li>An attacker removed from combat during Declare attackers priority (blockers and damage must still run) was not reached in a live game; the directed Rust test covers it.</li>
-  <li>Full Rust debug suite, Academy e2e suites and the Engine Budget run are left to CI, as the plan says.</li>
-</ul>
+<h2>4. Fixtures</h2>
+<p><code>scripts/refresh_academy_fixtures.py</code> (which also rebuilt the extension as a release build) left all five opening fixtures' digests unchanged. The only churn was the random <code>match_id</code> / <code>frame_hash</code> in <code>choice-navigation-opening-v1.json</code>, which the academy QA guide already says to restore. The file was restored. <code>tests/academy/test_choice_navigation.py</code> and <code>test_learn_setup.py</code> pass.</p>
 
-<h2>Still wrong, worst first (outside this change)</h2>
+<h2>Worth knowing (not broken)</h2>
 <ol>
-  <li><strong>Academy predicts the next step itself.</strong> <code>academy/ui/src/lib/board/prompt.ts</code> labels the Declare attackers button “To end of combat” whenever no permanent is attacking. After an attacker is removed from combat, the engine now enters Declare blockers while the button still says “To end of combat”. The engine has the right answer (<code>Game::step_after_passes</code>); exposing it in the frame would be a protocol change, so it is noted, not fixed.</li>
-  <li><strong>The primary button truncates “To end of combat”</strong> to “To end of co…” at 1440×900 beside its Space key. It was already shown in empty combats before this change.<br><img src="qa/660-empty-attackers.png" alt="Truncated primary button in Declare attackers" width="70%"></li>
-  <li>The resume refusal counts “step 23” while the replay says “through step 17” for the same game: two different counters for one divergence.</li>
+<li><b>More decisions while a Valakut trigger is pending.</b> Unfolding the entering Mountain also splits mana-tap choices ("tap the entering Mountain" versus "tap another"). That choice never changes Valakut's count, since tapped Mountains still count. In paired random play it turned 3 of 300 auto-paid costs into explicit decisions. Roiling Canopy already works the same way. This is the general interchangeability rule, not something this card adds.</li>
+<li><b>Not reached:</b> the Academy browser table. Valakut is in no Academy demo deck, and the change touches no Academy code.</li>
 </ol>

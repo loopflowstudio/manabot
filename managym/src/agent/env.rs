@@ -2239,7 +2239,6 @@ fn choice_capture_tracks_live_commitments_and_resets() {
         command_id: "choice-capture".into(),
         expected_revision: frame.revision,
         offer_id: frame.offers[0].id.0,
-        answers: vec![],
         object_preconditions: vec![],
     };
     env.execute_semantic_command(&command).unwrap();

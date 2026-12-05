@@ -205,6 +205,11 @@ jobs:
       - name: Build Python extension
         run: uv run --python 3.13 --extra play maturin develop --release --manifest-path managym/Cargo.toml --features python
 
+      - name: Check Academy protocol drift and compatibility deadlines
+        run: |
+          uv run --no-sync python -m pytest tests/academy/test_academy_drift_gates.py -q
+          uv run --no-sync python -m pytest tests/infra/test_release.py::test_compatibility_removal_deadlines -q
+
       - name: Certify Rust and Python
         run: |
           cargo test --manifest-path managym/Cargo.toml --test experience_protocol_tests
@@ -251,6 +256,23 @@ jobs:
           path: target/semantic-conformance/failures/*.json
           if-no-files-found: ignore
 
+      - name: Run bounded ability coverage on Journey into Nyx cards
+        run: |
+          cargo run --locked --manifest-path managym/Cargo.toml --bin semantic_conformance -- \
+            coverage --sets jou --seed 24301 --max-commands 128 \
+            --report target/semantic-conformance/ability-coverage.json \
+            --failure-dir target/semantic-conformance/coverage-failures
+
+      - name: Preserve ability coverage report and replay seeds
+        if: always()
+        uses: actions/upload-artifact@v4
+        with:
+          name: semantic-conformance-ability-coverage
+          path: |
+            target/semantic-conformance/ability-coverage.json
+            target/semantic-conformance/coverage-failures/*.json
+          if-no-files-found: ignore
+
   frontend:
     name: Academy UI
     needs: [changes]
@@ -289,6 +311,11 @@ jobs:
         run: |
           uv run --no-sync maturin develop --release --manifest-path managym/Cargo.toml --features python
           uv pip install --python .venv/bin/python --no-deps --editable .
+
+      - name: Check Academy protocol drift and compatibility deadlines
+        run: |
+          uv run --no-sync python -m pytest tests/academy/test_academy_drift_gates.py -q
+          uv run --no-sync python -m pytest tests/infra/test_release.py::test_compatibility_removal_deadlines -q
 
       - name: Install frontend and Chromium
         working-directory: academy/ui

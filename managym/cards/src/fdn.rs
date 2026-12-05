@@ -1,4 +1,5 @@
 //! Foundations cards, expressed in the engine's shared rules vocabulary.
+use managym_state::cost_modification::{CostModification, CostSubject, CostTarget};
 use std::sync::Arc;
 
 use managym_cards_shared::threshold;
@@ -14,8 +15,8 @@ use managym_state::card::{
     ActivatedAbilityDefinition, ActivationRestrictions, ActivationZone, AdditionalCost,
     CardDefinition, CardType, CardTypes, DamageRecipient, DamageSource, DamageTransform,
     EntryChoiceKind, EntryScope, Keyword, Keywords, ManaAbility, PrintedCharacteristics,
-    ReplacementEffect, Restriction, SacrificeCost, SourceQuality, SpellCostReduction,
-    StaticAbility, StaticKeywordGrant, StaticRestriction, StaticScope, TargetCostReduction,
+    ReplacementEffect, Restriction, SacrificeCost, SourceQuality, StaticAbility,
+    StaticKeywordGrant, StaticRestriction, StaticScope,
 };
 use managym_state::effect::{CopyException, MaxHandSize, Modification};
 use managym_state::mana::{Color, Mana, ManaCost, ManaSpending};
@@ -811,15 +812,16 @@ fn luminous_rebuke() -> CardDefinition {
                 TargetSpec::creature(),
             ))],
             targeting: vec![TargetRequirement::one(TargetSpec::creature())],
-            statics: vec![StaticAbility::CostsLessIfTargets(TargetCostReduction {
-                per_counter: None,
-                predicate: CardPredicate {
-                    tapped: true,
-                    card_type: Some(CardType::Creature),
-                    ..Default::default()
-                },
-                generic: 3,
-            })],
+            statics: vec![CostModification::reduce(CostSubject::This, 3)
+                .if_targets(CostTarget::Matching {
+                    predicate: CardPredicate {
+                        tapped: true,
+                        card_type: Some(CardType::Creature),
+                        ..Default::default()
+                    },
+                    per_counter: None,
+                })
+                .into()],
             text_box: text_box.into(),
             ..Default::default()
         },
@@ -864,9 +866,11 @@ fn claws_out() -> CardDefinition {
             name: "Claws Out".into(),
             mana_cost: Some(ManaCost::parse("{3}{W}{W}")),
             types: CardTypes::new([CardType::Instant]),
-            statics: vec![StaticAbility::costs_less(
+            statics: vec![CostModification::reduce(
+                CostSubject::This,
                 ObjectSelector::each_you_control(CardPredicate::subtype("Cat")).count(),
-            )],
+            )
+            .into()],
             spell_effects: vec![Effect::until_end_of_turn(
                 ObjectSelector::each_you_control(CardPredicate::creature()),
                 Modification::pump(2, 2),
@@ -1904,11 +1908,9 @@ fn archmage_of_runes() -> CardDefinition {
             subtypes: vec!["Giant".into(), "Wizard".into()],
             power: Some(3),
             toughness: Some(6),
-            statics: vec![StaticAbility::SpellsCostLess(SpellCostReduction {
-                predicate: instant_or_sorcery(),
-                condition: Condition::Always,
-                generic: 1.into(),
-            })],
+            statics: vec![
+                CostModification::reduce(CostSubject::spells(instant_or_sorcery()), 1).into(),
+            ],
             abilities: vec![Ability::Triggered {
                 condition: TriggerCondition::casts(Actor::You, instant_or_sorcery()),
                 intervening_if: None,
@@ -4278,11 +4280,10 @@ fn vampire_soulcaller() -> CardDefinition {
             power: Some(3),
             toughness: Some(2),
             keywords: Keywords::of(&[Keyword::Flying]),
-            statics: vec![StaticAbility::Restriction(StaticRestriction {
-                kind: Restriction::CantBlock,
-                scope: StaticScope::This,
-                unless: None,
-            })],
+            statics: vec![StaticAbility::restriction(
+                StaticScope::This,
+                Restriction::CantBlock,
+            )],
             abilities: vec![Ability::when_enters(
                 TriggerSubject::This,
                 vec![Effect::return_to_hand(ObjectSelector::Target(
@@ -4895,13 +4896,12 @@ fn arcane_epiphany() -> CardDefinition {
             name: "Arcane Epiphany".into(),
             mana_cost: Some(ManaCost::parse("{3}{U}{U}")),
             types: CardTypes::new([CardType::Instant]),
-            statics: vec![StaticAbility::CostsLess {
-                amount: 1.into(),
-                condition: Some(Condition::at_least(
+            statics: vec![CostModification::reduce(CostSubject::This, 1)
+                .when(Condition::at_least(
                     ObjectSelector::each_you_control(CardPredicate::subtype("Wizard")).count(),
                     1,
-                )),
-            }],
+                ))
+                .into()],
             spell_effects: vec![Effect::draw_cards(3.into())],
             text_box: text_box.into(),
             ..Default::default()

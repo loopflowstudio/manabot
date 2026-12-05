@@ -130,6 +130,9 @@ impl PyGameStateEdit {
                 literal(ready)?,
                 literal(tapped)?
             ),
+            // There is no Python constructor for the native conformance edit.
+            GameStateEdit::MoveCard { .. } => serde_json::to_string(&self.0)
+                .expect("native card edit serializes"),
             GameStateEdit::MoveToBattlefield {
                 player,
                 name,
@@ -3381,7 +3384,6 @@ impl PySelectedBranchRuntime {
         };
         let submission = DecisionSubmission {
             offer_id: DecisionOptionId(command.offer_id.0),
-            answers: Vec::new(),
         };
         #[cfg(feature = "benchmark")]
         drop(validation_timer);

@@ -19,9 +19,9 @@ from conformance.authored_match_parity import (
     _source_manifest,
 )
 from conformance.authored_match_receipt import _ledger, play_fixed_authored_match
+from conformance.authority_probe import ConformanceGameSession
 import managym
-from managym.academy.replay_index import CanonicalReplayV1, project_replay
-from managym.academy.server import GameSession
+from managym.academy.recording import Recording
 from managym.academy.trace import GameConfig
 
 MAX_COMMANDS = 10_000
@@ -105,22 +105,11 @@ def verify_attempt(result):
     tape = result["tape"]
     if not 0 < len(tape) <= MAX_COMMANDS:
         raise ValueError("attempt violates registered Command cap")
-    replay = CanonicalReplayV1.model_validate(result["replay"])
-    _equal(
-        "persisted",
-        0,
-        "commands",
-        [row["command"] for row in tape],
-        [row.command.model_dump(mode="json") for row in replay.decisions],
-    )
-    for viewer in (0, 1):
-        projection = project_replay(replay, viewer)
-        for row in projection.decisions:
-            if row.frame.projection.opponent.hand:
-                raise ValueError("persisted replay exposed the opponent hand")
+    recording = Recording("learn", result["recording"])
+    commands = [event["decision"]["command"] for event in recording.payload["events"]]
+    _equal("persisted", 0, "commands", [row["command"] for row in tape], commands)
     replay_tape = [
-        {**row, "command": saved.command.model_dump(mode="json")}
-        for row, saved in zip(tape, replay.decisions, strict=True)
+        {**row, "command": command} for row, command in zip(tape, commands, strict=True)
     ]
     for surface, commands in (("headless", tape), ("replay", replay_tape)):
         actual, _ = _run_engine(surface, commands, config=config, decision_memory=True)
@@ -132,9 +121,8 @@ def verify_attempt(result):
 def attempt(seed, reverse):
     result = {"seed": seed, "reverse": reverse, "status": "failed", "tape": []}
     with TemporaryDirectory() as temporary:
-        session = GameSession(
+        session = ConformanceGameSession(
             Path(temporary),
-            capture_authority_evidence=True,
             id_factory=lambda kind: f"learn-{seed}-{int(reverse)}-{kind}",
         )
         try:
@@ -144,15 +132,13 @@ def attempt(seed, reverse):
             tape, _ = _ledger(session, {})
             result["tape"] = tape
             result["config"] = asdict(session.trace.config)
-            result["replay"] = session.canonical_replay().model_dump(mode="json")
-            result["checkpoints"] = [
-                _checkpoint(session._study_roots[0], "live", 0, [])
-            ]
+            result["recording"] = session.attempt_store.load(session.match_id)
+            result["checkpoints"] = [_checkpoint(session.checkpoints[0], "live", 0, [])]
             for ordinal, transition in enumerate(session.authority_transitions):
                 root = (
                     session.env
                     if ordinal + 1 == len(tape)
-                    else session._study_roots[ordinal + 1]
+                    else session.checkpoints[ordinal + 1]
                 )
                 result["checkpoints"].append(
                     _checkpoint(root, "live", ordinal + 1, transition.semantic_events)
@@ -164,8 +150,9 @@ def attempt(seed, reverse):
             result["error"] = f"{type(error).__name__}: {error}"
             if not result["tape"]:
                 result["partial_commands"] = [
-                    row.command.model_dump(mode="json")
-                    for row in session.canonical_decisions
+                    event.decision["command"]
+                    for event in session.trace.events
+                    if event.decision
                 ]
         finally:
             session.close(end_reason="evidence_complete")
