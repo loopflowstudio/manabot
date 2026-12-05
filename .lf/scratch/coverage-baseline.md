@@ -370,3 +370,21 @@ at 37.0 MiB peak RSS and matched the three search digests
 `16887867001761502607`, `4762082723140902459` and `5016026495055840944`.
 Raw results are in `target/semantic-conformance/pass4/`. Paired timings and
 artifact upload are checked by GitHub Actions.
+
+## Pass 6 full catalog (seed 24301, 128 commands, 30 s CPU step budget)
+
+Debug `semantic_conformance` at Pass 6 code (`cb4ca534a7`, `38b64238d4`),
+2026-12-05, host load about 47. The catalog ran in two parts:
+
+| Run | Cases | Commands | Elapsed | Stopped at | Failures |
+| --- | ---: | ---: | ---: | --- | ---: |
+| `--sets all` (`pass6/all.json`) | 928 | 86,535 | 615.2 s | `m13.krenko_mob_boss` | 1 |
+| `--cards <not_run>` (`pass6/rest.json`) | 914 | 84,301 | 330.4 s | — | 0 |
+| Union | 1,842 | 170,836 | 945.6 s | | 1 |
+
+The only failure is Krenko, Mob Boss: a step timeout measured in CPU time,
+already confirmed (replay in `pass6/all-failures/`). There are no
+phantom-row failures, so the row check passes on the rest of the catalog.
+Ability rows not resolved: 17 never_reached (9 + 8) and 3
+stacked_never_resolved (2 + 1). Per-kind totals are in each report's
+`totals`.

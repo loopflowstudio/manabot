@@ -261,3 +261,4 @@ copy) stay separate. Offline, no security surface.
   covers replacements.
 
 Pass 6 sweep, first half: the `--sets all` run at seed 24301 started 01:36 and exited 1 at 01:46 PST, after 615 s of elapsed time. It stopped on `m13.krenko_mob_boss` with a step timeout (replay in pass6/all-failures/), the expected confirmed Krenko CPU timeout. It ran 928 cases and 86,535 commands, with 1 failure, 9 never_reached and 2 stacked_never_resolved. 914 cards were not run. The resume over `.not_run` started detached at 01:47 and writes pass6/rest.{json,log} and pass6/rest-failures/. Next: wait for the `exit=` line in rest.log, then record the union of all.json and rest.json in coverage-baseline.md.
+Pass 6 sweep, second half: the resume exited 0 with 914 cases and 0 failures. Union: 1,842 cases, and Krenko's timeout is the only failure. Recorded in coverage-baseline.md; review targets 3–4 are closed.
