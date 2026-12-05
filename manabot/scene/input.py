@@ -197,22 +197,49 @@ def program_vocabulary(card_frames: bool = False) -> Vocabulary:
     return Vocabulary(program_catalog(), card_frames)
 
 
-class ProgramBucket[A](NamedTuple):
-    # Padded gather into the flat token table; live destinations in row order.
+class JaggedPrograms[A](NamedTuple):
+    """Long programs packed in program order, with positions restarting at zero."""
+
+    gather: A  # Indices into the flat token table.
+    offsets: A  # Cumulative program lengths with a leading zero.
+    positions: A
+    lengths: tuple[int, ...]  # Host metadata for attention dispatch.
+
+
+class RecurrentPrograms[A](NamedTuple):
+    """Long program tokens in GRU step order and the live batch size per step."""
+
     gather: A
-    padding: A
-    live: A
-    destination: A
+    sizes: tuple[int, ...]
+
+
+def program_schedule[A](
+    encoder: Encoder,
+    tokens: list[int],
+    lengths: list[int],
+    array: Callable[[np.ndarray], A],
+) -> JaggedPrograms[A] | RecurrentPrograms[A] | None:
+    if not lengths:
+        return None
+    gather = np.asarray(tokens, np.int64)
+    if encoder != "transformer":
+        packed = pack(lengths)
+        return RecurrentPrograms(array(gather[packed.gather]), packed.sizes)
+    offsets = np.fromiter(accumulate(lengths, initial=0), dtype=np.int64)
+    positions = np.arange(len(tokens), dtype=np.int64) - np.repeat(
+        offsets[:-1], lengths
+    )
+    return JaggedPrograms(
+        array(gather), array(offsets), array(positions), tuple(lengths)
+    )
 
 
 class ProgramTable[A](NamedTuple):
     words: A
     numbers: A
-    buckets: tuple[ProgramBucket[A], ...]
-    gru_gather: A | None
-    gru_sizes: tuple[int, ...]
+    schedule: JaggedPrograms[A] | RecurrentPrograms[A] | None
     pool_tokens: A
-    pool_rows: A
+    pool_offsets: A
     divisor: A
     card_definitions: tuple[int, ...]
     card_rows: A
@@ -292,7 +319,6 @@ class ProgramRanges:
     ) -> ProgramTable[A]:
         words, numbers = [], []
         offsets = [0]
-        groups: dict[int, list[range]] = {}
         long_tokens: list[int] = []
         lengths: list[int] = []
         printed = self.catalog.bound_printed
@@ -305,33 +331,16 @@ class ProgramRanges:
             numbers.extend(bound.numbers)
             offsets.append(len(words))
             if len(text) > 2:
-                tokens = range(start, len(words))
-                if self.encoder == "transformer":
-                    groups.setdefault((len(text) - 1).bit_length(), []).append(tokens)
-                else:
-                    lengths.append(len(text))
-                    long_tokens.extend(tokens)
+                lengths.append(len(text))
+                long_tokens.extend(range(start, len(words)))
 
-        buckets = []
-        for group in groups.values():
-            width = max(map(len, group))
-            gather = np.zeros((len(group), width), np.int64)
-            padding = np.ones_like(gather, dtype=bool)
-            for i, tokens in enumerate(group):
-                gather[i, : len(tokens)] = tokens
-                padding[i, : len(tokens)] = False
-            live = np.flatnonzero(~padding)
-            buckets.append(
-                ProgramBucket(
-                    array(gather), array(padding), array(live), array(gather.flat[live])
-                )
-            )
-        schedule = pack(lengths) if lengths else None
-        pool_tokens, pool_rows = [], []
-        divisor = [1] * (1 + len(self.ranges) + len(self.cards))
+        pool_tokens = []
+        rows = 1 + len(self.ranges) + len(self.cards)
+        pool_lengths = [0] * rows
+        divisor = [1] * rows
         for (program, start, end), row in self.ranges.items():
             pool_tokens.extend(range(offsets[program] + start, offsets[program] + end))
-            pool_rows.extend([row] * (end - start))
+            pool_lengths[row] = end - start
             # Short programs use the embedding sum; long programs and their
             # instruction spans use the mean of contextual token states.
             if offsets[program + 1] - offsets[program] > 2:
@@ -339,13 +348,9 @@ class ProgramRanges:
         return ProgramTable(
             array(np.asarray(words, np.int64)),
             array(signed_log(np.asarray(numbers))),
-            tuple(buckets),
-            array(np.asarray(long_tokens, np.int64)[schedule.gather])
-            if schedule is not None
-            else None,
-            schedule.sizes if schedule is not None else (),
+            program_schedule(self.encoder, long_tokens, lengths, array),
             array(np.asarray(pool_tokens, np.int64)),
-            array(np.asarray(pool_rows, np.int64)),
+            array(np.fromiter(accumulate(pool_lengths, initial=0), np.int64, rows + 1)),
             array(np.asarray(divisor, np.float32)),
             tuple(self.cards),
             array(

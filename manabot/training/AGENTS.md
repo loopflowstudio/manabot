@@ -89,6 +89,14 @@ check availability with the provider's Doppler environment and submit with
 `etude queue` on the same server. Its running scheduler admits and cleans up
 rentals with its own credentials. Confirm placement in `etude status`.
 
+When a worker's cap buys enough time only if the GPU is shared, quote and
+submit the whole group with `etude launch` and inject the Doppler credentials
+into that command's launcher environment. Queue placement can assign a solo
+worker deadline even when later jobs share the same machine. Check each
+retained worker deadline after admission. If fetching source for several jobs
+would exhaust Etude's preparation reservation, freeze their common revision
+once before submitting and use that source receipt for the whole group.
+
 A launched training job's experiment label must match the label supplied to
 Etude tracking by its recipe/stage, including training in a subprocess. Etude
 rejects a mismatch with `experiment_differs_from_launch` before the first update;

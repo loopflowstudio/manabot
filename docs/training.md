@@ -1420,9 +1420,11 @@ Training precision selection is separate from managed evaluation:
 | `bf16` | Torch uses autocast (keeping packed GRUs at their parameters' float32 dtype on CPU, MPS and CUDA) for collection, bootstrap and learner forwards. Forward outputs, behavior log-probabilities, targets, losses, master weights and Adam state stay float32. |
 
 Self-play TF32 requires CUDA. Self-play BF16 requires CUDA (with
-`torch.cuda.is_bf16_supported()`, checked at learner startup) or MPS. The field
-is serialized in every `SelfPlay`, so a run's recorded config names the
-precision it trained under. Declare reduced-precision variants as new recipes.
+`torch.cuda.is_bf16_supported()`, checked at learner startup) or MPS.
+CUDA BF16 training disables cuDNN TF32 for the duration of the stage.
+The precision field is serialized in every `SelfPlay`, so a run's recorded
+config names the precision it trained under. Declare reduced-precision
+variants as new recipes.
 Precision changes no `ModelConfig` field, checkpoint or world
 binding: a checkpoint trained in any precision loads and runs in any other.
 Under reduced precision, watch `numerical/behavior_log_ratio_*`
