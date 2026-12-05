@@ -263,6 +263,16 @@ jobs:
             --report target/semantic-conformance/ability-coverage.json \
             --failure-dir target/semantic-conformance/coverage-failures
 
+      # Cards whose past timeouts or attribution errors the full sweep found.
+      - name: Run ability coverage regression canary
+        if: success() || failure()
+        run: |
+          cargo run --locked --manifest-path managym/Cargo.toml --bin semantic_conformance -- \
+            coverage --cards m13.krenko_mob_boss,zen.felidar_sovereign,rix.fanatical_firebrand,vow.lantern_of_the_lost \
+            --seed 24301 --max-commands 128 \
+            --report target/semantic-conformance/ability-coverage-canary.json \
+            --failure-dir target/semantic-conformance/canary-failures
+
       - name: Preserve ability coverage report and replay seeds
         if: always()
         uses: actions/upload-artifact@v4
@@ -271,6 +281,8 @@ jobs:
           path: |
             target/semantic-conformance/ability-coverage.json
             target/semantic-conformance/coverage-failures/*.json
+            target/semantic-conformance/ability-coverage-canary.json
+            target/semantic-conformance/canary-failures/*.json
           if-no-files-found: ignore
 
   frontend:
