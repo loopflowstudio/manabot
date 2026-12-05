@@ -1372,7 +1372,7 @@ impl Game {
             }
             entry.show_battlefield_face(&mut self.state[object_id]);
             let prepared = entry.prepared;
-            let entry_modifications = entry.entry_modifications.clone();
+            let entry_modifications = entry.entry_modifications.take();
             entry.spell = entry.spell.or_else(|| cast.map(std::sync::Arc::new));
             let permanent_id =
                 self.install_permanent(object_id, holder, entry, self.state.turn.turn_number, true);

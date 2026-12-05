@@ -3420,13 +3420,10 @@ impl Game {
                 }
                 match payment.counters_on_decline {
                     Some(Target::StackSpell(object_id)) => {
-                        let always = crate::state::predicate::CardPredicate::default();
-                        let batch = self.counter_spells(
-                            [object_id],
-                            suspended.frame.source(),
-                            payment.exiles_countered.then_some(&always),
-                            Asker::Rules,
-                        );
+                        let batch =
+                            self.counter_spells([object_id], suspended.frame.source(), |_| {
+                                payment.exiles_countered
+                            });
                         suspended.frame.batch = Some(batch);
                     }
                     Some(Target::StackAbility(id)) => {

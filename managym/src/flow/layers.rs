@@ -1928,21 +1928,21 @@ pub(super) fn evaluate_board<T>(
                         view.power = view.power.saturating_add(count);
                         view.toughness = view.toughness.saturating_add(count);
                     }
-                    // Hone counters are the Equipment's, not an ability of
-                    // it: ability loss leaves them, and they follow it to
-                    // whatever it equips now.
+                    // Hone counters follow the Equipment even if it loses its abilities.
                     let hone = permanent.counter_count(CounterKind::Hone);
-                    if hone != 0 && !game.is_phased_out(id) {
-                        let host = permanent
-                            .attached_object()
-                            .and_then(|object| game.state.permanent_of(object))
-                            .filter(|host| eval.objects[host.0].is_some());
-                        if let Some(host) = host {
-                            if eval.view(id).has_subtype("Equipment") {
-                                let view = eval.view_mut(host);
-                                view.power = view.power.saturating_add(hone);
-                            }
-                        }
+                    if hone == 0
+                        || game.is_phased_out(id)
+                        || !eval.view(id).has_subtype("Equipment")
+                    {
+                        continue;
+                    }
+                    if let Some(host) = permanent
+                        .attached_object()
+                        .and_then(|object| game.state.permanent_of(object))
+                        .filter(|host| eval.objects[host.0].is_some())
+                    {
+                        let view = eval.view_mut(host);
+                        view.power = view.power.saturating_add(hone);
                     }
                 }
             }
@@ -3295,6 +3295,43 @@ impl<I: LayerInput> Eval<'_, '_, I> {
         }
     }
 
+    fn for_each_ability_donor(
+        &self,
+        from: InheritedAbilitySource,
+        source: NodeSource,
+        controller: PlayerId,
+        mut visit: impl FnMut(ZoneType, ObjectId),
+    ) {
+        let game = self.input.game();
+        match from {
+            InheritedAbilitySource::ExiledWithSource => {
+                // An entering appearance has no exile links from its prior zone (CR 400.7).
+                if source
+                    .permanent
+                    .is_some_and(|id| self.input.entry(id).is_some())
+                {
+                    return;
+                }
+                let linked = crate::state::ability::LinkedAbilitySource {
+                    creator: source.object,
+                    set: game.printed_ability_set(source.object),
+                };
+                for donor in game.state.exiled_with(linked) {
+                    visit(ZoneType::Exile, donor);
+                }
+            }
+            InheritedAbilitySource::Graveyard(whose) => {
+                for seat in [PlayerId(0), PlayerId(1)] {
+                    if whose.includes(controller, seat) {
+                        for card in game.state.zone_cards(ZoneType::Graveyard, seat) {
+                            visit(ZoneType::Graveyard, game.state.object_of(card));
+                        }
+                    }
+                }
+            }
+        }
+    }
+
     fn apply_operation<N>(
         &mut self,
         ctx: NodeContext<'_>,
@@ -3374,34 +3411,6 @@ impl<I: LayerInput> Eval<'_, '_, I> {
             }
             Operation::InheritedActivated { source, predicate } => {
                 let game = self.input.game();
-                let (zone, donors): (ZoneType, Vec<ObjectId>) = match source {
-                    InheritedAbilitySource::ExiledWithSource => {
-                        // The projected appearance has no links from its prior zone (CR 400.7).
-                        if ctx
-                            .source
-                            .permanent
-                            .is_some_and(|id| self.input.entry(id).is_some())
-                        {
-                            return;
-                        }
-                        let host = ctx.source.object;
-                        let linked = crate::state::ability::LinkedAbilitySource {
-                            creator: host,
-                            set: game.printed_ability_set(host),
-                        };
-                        (ZoneType::Exile, game.state.exiled_with(linked).collect())
-                    }
-                    InheritedAbilitySource::Graveyard(whose) => {
-                        let you = self.controller(id);
-                        let donors = [PlayerId(0), PlayerId(1)]
-                            .into_iter()
-                            .filter(|&seat| whose.includes(you, seat))
-                            .flat_map(|seat| game.state.zone_cards(ZoneType::Graveyard, seat))
-                            .map(|card| game.state.object_of(card))
-                            .collect();
-                        (ZoneType::Graveyard, donors)
-                    }
-                };
                 // Fixed mana abilities are activated abilities too (CR 605.1a).
                 let (mut activated, mut mana) = (Vec::new(), Vec::new());
                 {
@@ -3410,29 +3419,36 @@ impl<I: LayerInput> Eval<'_, '_, I> {
                         self.predicate_source(predicate, Some(ctx.source)),
                         |object| self.card_pt(object).0,
                     );
-                    for donor in donors.into_iter().filter(|&card| {
-                        matches(card)
-                            && !game
-                                .state
-                                .card_of(card)
-                                .is_some_and(|id| self.input.departed_zone(zone, id))
-                    }) {
-                        let face = &game.state[donor];
-                        let set = acquired.map(|key| key.donated_by(donor));
-                        // Abilities that function only from another zone do
-                        // nothing on the battlefield (CR 113.6).
-                        activated.extend(
-                            face.activated_abilities
-                                .iter()
-                                .filter(|ability| ability.zone == ActivationZone::Battlefield)
-                                .cloned()
-                                .map(|mut ability| {
-                                    ability.acquired = set;
-                                    ability
-                                }),
-                        );
-                        mana.extend(face.mana_abilities.iter().cloned());
-                    }
+                    self.for_each_ability_donor(
+                        *source,
+                        ctx.source,
+                        self.controller(id),
+                        |zone, donor| {
+                            if !matches(donor)
+                                || game
+                                    .state
+                                    .card_of(donor)
+                                    .is_some_and(|card| self.input.departed_zone(zone, card))
+                            {
+                                return;
+                            }
+                            let face = &game.state[donor];
+                            let set = acquired.map(|key| key.donated_by(donor));
+                            // Abilities that function only from another zone do
+                            // nothing on the battlefield (CR 113.6).
+                            activated.extend(
+                                face.activated_abilities
+                                    .iter()
+                                    .filter(|ability| ability.zone == ActivationZone::Battlefield)
+                                    .cloned()
+                                    .map(|mut ability| {
+                                        ability.acquired = set;
+                                        ability
+                                    }),
+                            );
+                            mana.extend(face.mana_abilities.iter().cloned());
+                        },
+                    );
                 }
                 if !activated.is_empty() || !mana.is_empty() {
                     let details = self.view_mut(id).details_mut();

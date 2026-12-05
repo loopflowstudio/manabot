@@ -1184,26 +1184,20 @@ impl Game {
         });
     }
 
-    /// Counter a spell by an effect (CR 701.6a), putting it into `to` (its
-    /// owner's graveyard unless the effect says otherwise); a spell that
-    /// can't be countered stays on the stack (CR 101.2).
-    /// Counter `spells` (CR 701.6a). Each one `exile_if` matches as it is
-    /// on the stack goes to exile instead of its owner's graveyard.
+    /// Counter each counterable spell (CR 701.6a). Remember which spells this
+    /// instruction exiles before replacements can change their destination.
     pub(crate) fn counter_spells(
         &self,
         spells: impl IntoIterator<Item = ObjectId>,
         by: Option<ObjectId>,
-        exile_if: Option<&CardPredicate>,
-        asker: Asker<'_>,
+        exile: impl Fn(ObjectId) -> bool,
     ) -> EventBatch {
         let mut exiled = Vec::new();
         let events: Vec<_> = spells
             .into_iter()
             .filter(|object| self.spell_can_be_countered(*object))
             .map(|object| {
-                let to = if exile_if.is_some_and(|predicate| {
-                    self.object_matches_predicate(object, predicate, asker)
-                }) {
+                let to = if exile(object) {
                     exiled.push(object);
                     ZoneType::Exile
                 } else {
@@ -1520,13 +1514,11 @@ impl Game {
             let Some(together) = requirement.together else {
                 continue;
             };
-            let clause = || {
-                slots
-                    .iter()
-                    .filter(move |slot| slot.requirement == index)
-                    .map(|slot| slot.target)
-            };
-            if !self.targets_hold_together(together, clause()) {
+            let clause = slots
+                .iter()
+                .filter(|slot| slot.requirement == index)
+                .map(|slot| slot.target);
+            if !self.targets_hold_together(together, clause) {
                 for slot in slots.iter_mut().filter(|slot| slot.requirement == index) {
                     slot.legal = false;
                 }
@@ -2904,14 +2896,12 @@ impl Game {
                 None
             }
             Effect::ExchangeControl { what } => {
-                let pair: Vec<_> = self
-                    .selected_permanents(what, frame)
-                    .into_iter()
-                    .filter_map(|id| Some((self.state.permanents[id].as_ref()?.controller, id)))
-                    .collect();
-                let [(first_controller, first), (second_controller, second)] = pair[..] else {
+                let pair = self.selected_permanents(what, frame);
+                let [first, second] = pair[..] else {
                     return None;
                 };
+                let first_controller = self.live_permanent(first).controller;
+                let second_controller = self.live_permanent(second).controller;
                 if first_controller == second_controller {
                     return None;
                 }
@@ -3301,12 +3291,12 @@ impl Game {
                     self.counter_ability(ability, frame.source());
                     return None;
                 }
-                let batch = self.counter_spells(
-                    self.select(what, frame),
-                    frame.source(),
-                    exile_if.as_ref(),
-                    Asker::Frame(frame),
-                );
+                let batch =
+                    self.counter_spells(self.select(what, frame), frame.source(), |object| {
+                        exile_if.as_ref().is_some_and(|predicate| {
+                            self.object_matches_predicate(object, predicate, Asker::Frame(frame))
+                        })
+                    });
                 frame.batch = Some(batch);
                 None
             }
@@ -4836,13 +4826,8 @@ impl Game {
             .and_then(|source| self.lookup_current_permanent(source).ok())
     }
 
-    /// Attach the battlefield permanent `attachment` to the permanent `host`
-    /// (CR 701.3a). Nothing happens once either has left the battlefield, for
-    /// an object attaching to itself, or when the host has protection from
-    /// the attachment (CR 702.16c).
-    /// Attach `attachment` to `host` (CR 701.3a). Whether it became
-    /// attached: an attachment already on `host`, or one that can't be
-    /// attached to it, stays where it is (CR 701.3b).
+    /// Returns true when the attachment changes hosts. An attachment already
+    /// on this host keeps its timestamp (CR 701.3b).
     pub(crate) fn attach_permanent_to(
         &mut self,
         attachment: PermanentId,

@@ -574,17 +574,15 @@ fn bilbo_luckwearer() -> CardDefinition {
         text_box: rules_text.into(),
         ..Default::default()
     };
-    CardDefinition {
-        key: "hob.bilbo_luckwearer",
-        scryfall_id: "8bff0aa6-16d9-4c83-b598-ef00a3b33d2c",
-        printed: PrintedCharacteristics {
-            name: "Bilbo, Luckwearer".into(),
-            mana_cost: Some(ManaCost::parse("{1}{U}")),
-            types: CardTypes::new([CardType::Creature]),
+    hob_creature(
+        "hob.bilbo_luckwearer",
+        "8bff0aa6-16d9-4c83-b598-ef00a3b33d2c",
+        "Bilbo, Luckwearer",
+        "{1}{U}",
+        &["Halfling", "Rogue"],
+        (1, 1),
+        PrintedCharacteristics {
             supertypes: vec!["Legendary".into()],
-            subtypes: vec!["Halfling".into(), "Rogue".into()],
-            power: Some(1),
-            toughness: Some(1),
             statics: vec![StaticAbility::CantBeBlockedIf(Condition::Always)],
             abilities: vec![Ability::Triggered {
                 condition: TriggerCondition::DealsCombatDamage {
@@ -599,8 +597,7 @@ fn bilbo_luckwearer() -> CardDefinition {
             text_box: "Bilbo can't be blocked.\nWhenever Bilbo deals combat damage to a player, draw a card, then discard a card.".into(),
             ..Default::default()
         },
-        ..Default::default()
-    }
+    )
 }
 
 fn eagles_rescue() -> CardDefinition {
@@ -609,12 +606,12 @@ fn eagles_rescue() -> CardDefinition {
         max_power: Some(1),
         ..CardPredicate::creature()
     });
-    CardDefinition {
-        key: "hob.eagles_rescue",
-        scryfall_id: "12c8f2cc-ac9d-4cf6-9025-efe366b4e07f",
-        printed: PrintedCharacteristics {
-            name: "Eagle's Rescue".into(),
-            mana_cost: Some(ManaCost::parse("{2}{W/U}{W/U}")),
+    hob_card(
+        "hob.eagles_rescue",
+        "12c8f2cc-ac9d-4cf6-9025-efe366b4e07f",
+        "Eagle's Rescue",
+        "{2}{W/U}{W/U}",
+        PrintedCharacteristics {
             types: CardTypes::new([CardType::Enchantment]),
             subtypes: vec!["Aura".into()],
             spell_effects: vec![Effect::enchant(TargetSpec::creature())],
@@ -650,8 +647,7 @@ fn eagles_rescue() -> CardDefinition {
             text_box: text_box.into(),
             ..Default::default()
         },
-        ..Default::default()
-    }
+    )
 }
 
 fn equipment() -> CardPredicate {
@@ -661,17 +657,15 @@ fn equipment() -> CardPredicate {
 fn thorin_mountain_king() -> CardDefinition {
     let text_box = "Trample\nWhen Thorin enters, attach any number of target Equipment you control to target creature you control. When one or more Equipment become attached to that creature this way, that creature deals damage equal to its power to up to one target creature.";
     let victim = TargetSpec::creature();
-    CardDefinition {
-        key: "hob.thorin_mountain_king",
-        scryfall_id: "117347af-0dd7-4350-901d-8c8a81387e22",
-        printed: PrintedCharacteristics {
-            name: "Thorin, Mountain-king".into(),
-            mana_cost: Some(ManaCost::parse("{3}{R}")),
-            types: CardTypes::new([CardType::Creature]),
+    hob_creature(
+        "hob.thorin_mountain_king",
+        "117347af-0dd7-4350-901d-8c8a81387e22",
+        "Thorin, Mountain-king",
+        "{3}{R}",
+        &["Dwarf", "Noble"],
+        (3, 4),
+        PrintedCharacteristics {
             supertypes: vec!["Legendary".into()],
-            subtypes: vec!["Dwarf".into(), "Noble".into()],
-            power: Some(3),
-            toughness: Some(4),
             keywords: Keywords::of(&[Keyword::Trample]),
             abilities: vec![Ability::enters(vec![
                 Effect::TargetClause {
@@ -714,41 +708,35 @@ fn thorin_mountain_king() -> CardDefinition {
             text_box: text_box.into(),
             ..Default::default()
         },
-        ..Default::default()
-    }
+    )
 }
 
 fn vow_to_erebor() -> CardDefinition {
     let text_box = "Untap target creature you control. It gets +2/+2 until end of turn. If it's a Dwarf, you may attach an Equipment you control to it.";
     let yours = TargetSpec::creature_you_control();
-    CardDefinition {
-        key: "hob.vow_to_erebor",
-        scryfall_id: "8d4f3eb5-fedf-45d6-8bd8-aacbe0ce33b2",
-        printed: PrintedCharacteristics {
-            name: "Vow to Erebor".into(),
-            mana_cost: Some(ManaCost::parse("{1}{W}")),
-            types: CardTypes::new([CardType::Instant]),
-            spell_effects: vec![
-                Effect::untap(ObjectSelector::Target(yours.clone())),
-                Effect::until_end_of_turn(
-                    ObjectSelector::Target(yours.clone()),
-                    Modification::pump(2, 2),
-                ),
-                Effect::If {
-                    condition: Condition::TargetMatches(CardPredicate::subtype("Dwarf")),
-                    then: vec![Effect::Attach {
-                        attachment: ObjectSelector::chosen(equipment()),
-                        what: ObjectSelector::Target(yours),
-                        optional: true,
-                    }],
-                    otherwise: Vec::new(),
-                },
-            ],
-            text_box: text_box.into(),
-            ..Default::default()
-        },
-        ..Default::default()
-    }
+    hob_instant(
+        "hob.vow_to_erebor",
+        "8d4f3eb5-fedf-45d6-8bd8-aacbe0ce33b2",
+        "Vow to Erebor",
+        "{1}{W}",
+        text_box,
+        vec![
+            Effect::untap(ObjectSelector::Target(yours.clone())),
+            Effect::until_end_of_turn(
+                ObjectSelector::Target(yours.clone()),
+                Modification::pump(2, 2),
+            ),
+            Effect::If {
+                condition: Condition::TargetMatches(CardPredicate::subtype("Dwarf")),
+                then: vec![Effect::Attach {
+                    attachment: ObjectSelector::chosen(equipment()),
+                    what: ObjectSelector::Target(yours),
+                    optional: true,
+                }],
+                otherwise: Vec::new(),
+            },
+        ],
+    )
 }
 
 fn bilbo_baggins_burglar() -> CardDefinition {
@@ -1153,17 +1141,15 @@ fn thranduil_sindarin_liege() -> CardDefinition {
 
 fn thranduil_the_elvenking() -> CardDefinition {
     let text_box = "Thranduil has all activated abilities of all Elf cards in your graveyard.\nWhenever another legendary Elf you control enters, draw two cards, then discard a card.";
-    CardDefinition {
-        key: "hob.thranduil_the_elvenking",
-        scryfall_id: "fe2fe8fa-3b99-44c1-bab9-922e5c864952",
-        printed: PrintedCharacteristics {
-            name: "Thranduil, the Elvenking".into(),
-            mana_cost: Some(ManaCost::parse("{2}{B}{G}{U}")),
-            types: CardTypes::new([CardType::Creature]),
-            subtypes: vec!["Elf".into(), "Noble".into()],
+    hob_creature(
+        "hob.thranduil_the_elvenking",
+        "fe2fe8fa-3b99-44c1-bab9-922e5c864952",
+        "Thranduil, the Elvenking",
+        "{2}{B}{G}{U}",
+        &["Elf", "Noble"],
+        (5, 6),
+        PrintedCharacteristics {
             supertypes: vec!["Legendary".into()],
-            power: Some(5),
-            toughness: Some(6),
             text_box: text_box.into(),
             statics: vec![StaticAbility::HasActivatedAbilitiesOf {
                 source: InheritedAbilitySource::Graveyard(Actor::You),
@@ -1178,8 +1164,7 @@ fn thranduil_the_elvenking() -> CardDefinition {
             )],
             ..Default::default()
         },
-        ..Default::default()
-    }
+    )
 }
 
 fn bilbos_gambit() -> CardDefinition {
@@ -4641,7 +4626,7 @@ fn enchanted_rivers_grasp() -> CardDefinition {
 fn galion_elvenkings_butler() -> CardDefinition {
     let text_box = "Whenever Galion attacks, choose up to one other target creature you control. Its base power and toughness become equal to Galion's power and toughness until end of turn.";
     let other = TargetSpec::creature_you_control();
-    let mut card = hob_creature(
+    hob_creature(
         "hob.galion_elvenkings_butler",
         "985bd676-58c4-42c7-a570-1b413e9aa94c",
         "Galion, Elvenking's Butler",
@@ -4649,6 +4634,7 @@ fn galion_elvenkings_butler() -> CardDefinition {
         &["Elf", "Advisor"],
         (4, 4),
         PrintedCharacteristics {
+            supertypes: vec!["Legendary".into()],
             abilities: vec![Ability::Triggered {
                 condition: TriggerCondition::attacks(TriggerSubject::This, Per::Object),
                 intervening_if: None,
@@ -4672,15 +4658,13 @@ fn galion_elvenkings_butler() -> CardDefinition {
             text_box: text_box.into(),
             ..Default::default()
         },
-    );
-    card.printed.supertypes = vec!["Legendary".into()];
-    card
+    )
 }
 
 fn gollum_the_abandoned() -> CardDefinition {
     let text_box = "Gollum can't block.\nWhen Gollum enters, exile up to one target card from an opponent's graveyard. Each opponent loses 2 life.\n{2}, Sacrifice an artifact or creature: Return this card from your graveyard to your hand. Activate only as a sorcery.";
     let theirs = TargetSpec::graveyard_card_opponent_owns(CardPredicate::default());
-    let mut card = hob_creature(
+    hob_creature(
         "hob.gollum_the_abandoned",
         "50d91ef3-6f5d-4255-8d47-be731b5dad30",
         "Gollum the Abandoned",
@@ -4688,6 +4672,7 @@ fn gollum_the_abandoned() -> CardDefinition {
         &["Halfling", "Horror"],
         (2, 2),
         PrintedCharacteristics {
+            supertypes: vec!["Legendary".into()],
             statics: vec![StaticAbility::Restriction(StaticRestriction {
                 scope: StaticScope::This,
                 kind: Restriction::CantBlock,
@@ -4718,9 +4703,7 @@ fn gollum_the_abandoned() -> CardDefinition {
             text_box: text_box.into(),
             ..Default::default()
         },
-    );
-    card.printed.supertypes = vec!["Legendary".into()];
-    card
+    )
 }
 
 fn artifact_or_creature() -> CardPredicate {
@@ -4821,23 +4804,19 @@ fn iron_hills_stalwart() -> CardDefinition {
 
 fn mirkwood_pathmaker() -> CardDefinition {
     let text_box = "Mirkwood Pathmaker's power and toughness are each equal to the number of lands you control.";
-    let mut card = hob_creature(
+    hob_card(
         "hob.mirkwood_pathmaker",
         "50fbedc0-bc66-4ffb-87f6-a2df69995091",
         "Mirkwood Pathmaker",
         "{2}{G}",
-        &["Elf", "Ranger"],
-        (0, 0),
         PrintedCharacteristics {
+            types: CardTypes::new([CardType::Creature]),
+            subtypes: vec!["Elf".into(), "Ranger".into()],
             statics: vec![lands_you_control_pt()],
             text_box: text_box.into(),
             ..Default::default()
         },
-    );
-    // Characteristic-defining power and toughness print as `*` (CR 208.2a).
-    card.printed.power = None;
-    card.printed.toughness = None;
-    card
+    )
 }
 
 /// "If this spell was cast from a graveyard, [then]; otherwise [otherwise]."
@@ -4967,7 +4946,7 @@ fn snowslope_hunter() -> CardDefinition {
 
 fn the_notary_hobbits() -> CardDefinition {
     let text_box = "When The Notary Hobbits enter, if they're not a token, create two tokens that are copies of them, except the tokens aren't legendary.\n{T}: Add {C} for each Halfling you control.";
-    let mut card = hob_creature(
+    hob_creature(
         "hob.the_notary_hobbits",
         "d876315f-b269-4254-a517-905c6e927462",
         "The Notary Hobbits",
@@ -4975,6 +4954,7 @@ fn the_notary_hobbits() -> CardDefinition {
         &["Halfling", "Advisor"],
         (1, 1),
         PrintedCharacteristics {
+            supertypes: vec!["Legendary".into()],
             abilities: vec![Ability::Triggered {
                 condition: TriggerCondition::EntersTheBattlefield {
                     subject: TriggerSubject::This,
@@ -5000,7 +4980,5 @@ fn the_notary_hobbits() -> CardDefinition {
             text_box: text_box.into(),
             ..Default::default()
         },
-    );
-    card.printed.supertypes = vec!["Legendary".into()];
-    card
+    )
 }

@@ -839,12 +839,7 @@ mod tests {
             CastChoices::default(),
         );
         assert!(game.static_ability_functions(spell_on_stack, &StaticAbility::CantBeCountered));
-        let mut batch = game.counter_spells(
-            [spell_on_stack],
-            None,
-            None,
-            crate::flow::statics::Asker::Rules,
-        );
+        let mut batch = game.counter_spells([spell_on_stack], None, |_| false);
         let _ = game.advance_event_batch(&mut batch, None);
         assert_eq!(
             game.state.zones.zone_of(spell_on_stack),

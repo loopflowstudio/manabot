@@ -1060,16 +1060,15 @@ fn with_indefinite_article(phrase: &str) -> String {
 
 /// "If [a matching] spell is countered this way, exile it instead ..."
 fn countered_exile_description(exile_if: Option<&CardPredicate>) -> String {
-    match exile_if {
-        None => String::new(),
-        Some(predicate) if *predicate == CardPredicate::default() => {
-            ". If it is countered this way, exile it instead of putting it into its owner's graveyard".into()
-        }
-        Some(predicate) => format!(
-            ". If {} is countered this way, exile it instead of putting it into its owner's graveyard",
-            with_indefinite_article(&predicate_description(predicate, "spell"))
-        ),
-    }
+    let Some(predicate) = exile_if else {
+        return String::new();
+    };
+    let subject = if *predicate == CardPredicate::default() {
+        "it".into()
+    } else {
+        with_indefinite_article(&predicate_description(predicate, "spell"))
+    };
+    format!(". If {subject} is countered this way, exile it instead of putting it into its owner's graveyard")
 }
 
 pub(crate) fn predicate_description(p: &CardPredicate, noun: &str) -> String {

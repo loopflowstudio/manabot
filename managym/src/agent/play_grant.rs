@@ -78,7 +78,7 @@ type PlayGrantBase<'a> = (
 );
 
 /// Grant terms added after the positional tuple, each omitted when unset.
-#[derive(serde::Serialize)]
+#[derive(Default, PartialEq, serde::Serialize)]
 pub(crate) struct PlayGrantExtension<'a> {
     #[serde(skip_serializing_if = "std::ops::Not::not")]
     pub(crate) prepared: bool,
@@ -94,18 +94,13 @@ pub(crate) struct PlayGrantExtension<'a> {
 
 impl<'a> PlayGrantTerms<'a> {
     pub(crate) fn of(grant: &'a CastPermissionData, viewer: i32) -> Self {
-        let extension = (grant.prepared
-            || grant.face_down
-            || grant.condition.is_some()
-            || grant.play_lands
-            || grant.pay_life)
-            .then_some(PlayGrantExtension {
-                prepared: grant.prepared,
-                face_down: grant.face_down,
-                condition: grant.condition.as_deref(),
-                play_lands: grant.play_lands,
-                pay_life: grant.pay_life,
-            });
+        let extension = PlayGrantExtension {
+            prepared: grant.prepared,
+            face_down: grant.face_down,
+            condition: grant.condition.as_deref(),
+            play_lands: grant.play_lands,
+            pay_life: grant.pay_life,
+        };
         Self {
             terms: (
                 grant.player_id == viewer,
@@ -123,7 +118,7 @@ impl<'a> PlayGrantTerms<'a> {
             on_adventure: grant.on_adventure,
             follows_source_controller: grant.follows_source_controller,
             flashback: grant.flashback,
-            extension,
+            extension: (extension != PlayGrantExtension::default()).then_some(extension),
         }
     }
 

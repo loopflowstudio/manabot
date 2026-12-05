@@ -382,32 +382,17 @@ impl Game {
         player: PlayerId,
         modification: &Modification,
     ) -> usize {
-        let (fixed, conditional) = self.with_layer_board(|board| {
-            let rules = board.player_modifications[player.0]
-                .iter()
-                .filter(|rule| &rule.modification == modification);
-            rules.fold((0, false), |(fixed, conditional), rule| {
-                if rule.condition.is_none() {
-                    (fixed + 1, conditional)
-                } else {
-                    (fixed, true)
-                }
-            })
-        });
-        if !conditional {
-            return fixed;
-        }
+        // A condition can read the board again while counting other permanents.
         let board = self.layer_board();
-        fixed
-            + board.player_modifications[player.0]
-                .iter()
-                .filter(|rule| {
-                    &rule.modification == modification
-                        && rule.condition.as_ref().is_some_and(|condition| {
-                            self.check_source_condition(condition, player, rule.source)
-                        })
-                })
-                .count()
+        board.player_modifications[player.0]
+            .iter()
+            .filter(|rule| {
+                &rule.modification == modification
+                    && rule.condition.as_ref().is_none_or(|condition| {
+                        self.check_source_condition(condition, player, rule.source)
+                    })
+            })
+            .count()
     }
 
     pub(super) fn life_budget(&self, player: PlayerId) -> super::mana::LifeBudget {
