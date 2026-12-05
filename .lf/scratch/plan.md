@@ -1,4 +1,4 @@
-MTG-705 — `8f1a282a0f` finished the [Bolg funding pass](../../scratch/plan.md#bolg-funding-fork). The 28 final sacrifice choices now need zero game clones before funding, with 5.52% fewer instructions across the three boards and identical outcomes and witnesses.
+MTG-705 — `c06b65ebe9` shares tap and sacrifice choices between mana payment offers and search. See the [HOB handoff checks](../../scratch/plan.md#handoff-check-log) and [Bolg funding measurements](../../scratch/plan.md#bolg-funding-fork).
 
 # MTG-731: Use one trajectory boundary representation for learner credit
 

@@ -1,69 +1,66 @@
-at: 8f1a282a0f2e7126d1f4ef7b6159abd7a90c4ec3
+at: c06b65ebe99088ba18b6d462417600ffb49ca709
 first:
   - path: scratch/plan.md
-    why: The 48-card cohort, six shared mechanisms and verification
+    why: Scope, payment examples and handoff checks
   - path: managym/README.md
-    why: When lands share a payment offer
+    why: When mana sources share a payment offer
+  - path: managym/cards/src/hob.rs
+    why: The 48 cards that use these rules
   - path: managym/state/src/card.rs
-    why: Attack tax, equip pricing and parity entry choice types
+    why: Attack taxes, equip pricing and entry choices
   - path: managym/state/src/ability.rs
-    why: New triggers, conditions, values and the any-color mana constructor
+    why: Which trigger modes read the spell’s mana sources
+  - path: managym/state/src/stack_object.rs
+    why: The payment receipt a departed spell retains
   - path: managym/state/src/predicate.rs
-    why: Namesake and chosen-parity source relations
-  - path: managym/src/flow/enduring_story.rs
-    why: Controller flags skip story checks on ordinary boards
-  - path: managym/cards/tests/cards/stx.rs
-    why: Ward counters the original and preserves the copy
-  - path: managym/src/flow/interchangeable.rs
-    why: Which live trigger rules distinguish mana sources
-  - path: managym/src/flow/combat_actions.rs
-    why: Only newly declared attackers need the attack-tax board lookup
+    why: Namesake and chosen-parity predicates
   - path: managym/src/flow/mana.rs
-    why: One board scan for ordered mana sacrifice choices
+    why: How taps and sacrifices reserve and consume permanents
   - path: managym/src/flow/mana/coupled.rs
-    why: Reuse the game when only upfront funding remains
-  - path: managym/src/flow/mana/tests/manual_payment/coupled_boards.rs
-    why: Preserve green for the enclosing payment
-  - path: managym/src/flow/mana/tests/manual_payment.rs
-    why: Final sacrifice skips scans and respects reservations
+    why: Try each distinct payment and fund the remaining fee
+  - path: managym/src/flow/interchangeable.rs
+    why: Which triggers can distinguish departed mana sources
+  - path: managym/src/flow/enduring_story.rs
+    why: When a controller earns an enduring story
+  - path: managym/src/flow/statics.rs
+    why: Read equip costs and namesakes from the layered board
+  - path: managym/src/flow/combat_actions.rs
+    why: Price the creatures declared as attackers
   - path: managym/src/flow/payment.rs
   - path: managym/src/flow/play.rs
-    why: Equip pricing and target availability at priority
-  - path: managym/src/flow/target_authority_tests.rs
-    why: A two-target activation offers every legal first choice
-  - path: managym/src/flow/triggers.rs
-    why: Activation, death-batch and counter triggers
+    why: Which activation targets leave a payable cost
   - path: managym/src/flow/event.rs
-  - path: managym/src/flow/statics.rs
-    why: Attack-tax statics and graveyard-watching layer values
-  - path: managym/src/flow/value.rs
+  - path: managym/src/flow/triggers.rs
+    why: Match activations, simultaneous deaths and counter placements
+  - path: docs/observation-and-model.md
+    why: How policies see public choices and history
   - path: managym/src/agent/observation_layout.rs
-    why: Enduring-story and turn-history columns, parity fact kind
   - path: managym/src/agent/observation_encoder.rs
   - path: managym/src/python/observation_batch/archive.rs
-    why: Reads earlier archives without the new columns
-  - path: managym/cards/src/hob.rs
-    why: The 48 HOB 3 cards
-  - path: managym/cards/src/tokens.rs
+    why: Read archives from earlier observation layouts
+  - path: managym/src/flow/mana/tests/manual_payment.rs
+    why: Reject stale selections and reserved sacrifices
+  - path: managym/src/flow/mana/tests/manual_payment/coupled_boards.rs
+    why: Preserve green for the enclosing payment
+  - path: managym/cards/tests/cards/stx.rs
+    why: Ward counters the original and preserves the copy
   - path: managym/cards/tests/cards/hob.rs
-    why: Directed behavior and interaction tests
+    why: Card behavior and cross-card interactions
   - path: managym/cards/tests/cards/observability.rs
   - path: managym/examples/bench_states/hob_history.rs
-    why: Equipment target choices, Goblin sacrifices and taxed attacks
+    why: Reproduce the six measured HOB positions
 hide:
   - path: conformance/semantic-kernel-w17-v6/evidence-hob-3-event-history-ability-resolution.json
-    why: Re-recorded digests; commands unchanged
+    why: Regenerated trace digests
   - path: conformance/authored-match-w17-v2/
-    why: Regenerated authored-match authority receipt
+    why: Regenerated authored-match receipts
   - path: conformance/authored-match-parity-w17-v2/
-    why: Regenerated live/headless replay parity receipt
+    why: Regenerated parity receipts
   - path: managym/academy/fixtures/
     why: Regenerated opening digests and catalog IDs
   - path: managym/tests/fixtures/scryfall_cards.json
-    why: Scryfall reference rows for the added cards
+    why: Scryfall reference rows
   - path: protocol/
-    why: Schema rows for the new turn-history field
+    why: Generated schema rows for turn history
   - path: tests/public_api.json
-    why: Generated snapshot of the turn-history field
-  - path: .lf/wave/coverage/research/standard-2026-11/sets/hob.jsonl
-    why: Ledger rows marking the 48 cards implemented
+    why: Generated public API snapshot
