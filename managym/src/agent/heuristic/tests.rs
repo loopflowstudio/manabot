@@ -597,6 +597,15 @@ fn heuristic_counter_tax_reads_the_announced_x() {
     // with X = 0 a tax every controller pays.
     assert_eq!(tax("Syncopate", 0), Some(0));
     assert_eq!(tax("Syncopate", 4), Some(4));
+    // Swallowed by Leviathan reads its {X} from the graveyard as it resolves.
+    let leviathan = profile(definition("Swallowed by Leviathan"), 0).unwrap();
+    assert!(leviathan.spell.counter_tax_x.is_some());
+    assert_eq!(leviathan.spell.counter_tax(3), Some(3));
+    assert!(profile(definition("Syncopate"), 0)
+        .unwrap()
+        .spell
+        .counter_tax_x
+        .is_none());
 }
 
 fn priority_offers(obs: &mut Observation, spells: &[i32]) {

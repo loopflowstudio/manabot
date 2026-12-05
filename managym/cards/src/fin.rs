@@ -80,6 +80,7 @@ pub(super) fn cards() -> Vec<CardDefinition> {
         opera_love_song(),
         the_gold_saucer(),
         zodiark_umbral_god(),
+        swallowed_by_leviathan(),
     ]
 }
 
@@ -1867,6 +1868,33 @@ fn zodiark_umbral_god() -> CardDefinition {
                     )],
                 },
             ],
+            text_box: text_box.into(),
+            ..Default::default()
+        },
+        ..Default::default()
+    }
+}
+
+fn swallowed_by_leviathan() -> CardDefinition {
+    let text_box = "Choose target spell. Surveil 2, then counter the chosen spell unless its controller pays {1} for each card in your graveyard. (To surveil 2, look at the top two cards of your library, then put any number of them into your graveyard and the rest on top of your library in any order.)";
+    CardDefinition {
+        key: "fin.swallowed_by_leviathan",
+        scryfall_id: "2270642d-fe2a-4265-aff0-a24a43ebe0a1",
+        printed: PrintedCharacteristics {
+            name: "Swallowed by Leviathan".into(),
+            mana_cost: Some(ManaCost::parse("{2}{U}")),
+            types: CardTypes::new([CardType::Instant]),
+            spell_effects: vec![
+                Effect::Surveil { count: 2 },
+                Effect::CounterUnlessPays {
+                    cost: PaymentCost::Mana(ManaCost::parse("{X}")),
+                    x: Some(Box::new(
+                        ObjectSelector::graveyard(Actor::You, CardPredicate::default()).count(),
+                    )),
+                    exile_if: None,
+                },
+            ],
+            targeting: vec![TargetRequirement::one(TargetSpec::spell())],
             text_box: text_box.into(),
             ..Default::default()
         },

@@ -16,7 +16,7 @@ use crate::support::{
 use managym::flow::zones::TransformCause;
 use managym::{
     agent::{
-        action::{Action, ActionSpaceKind},
+        action::{Action, ActionSpaceKind, ActionType},
         observation::Observation,
         observation_encoder::ObservationEncoderConfig,
         observation_layout::stack,
@@ -3072,4 +3072,116 @@ fn zodiark_asks_nothing_of_a_player_with_one_creature() {
     assert_ne!(s.action_space().kind, ActionSpaceKind::LookAndSelect);
     assert!(s.game().state.permanents[mine].is_some());
     assert!(s.game().state.permanents[theirs].is_some());
+}
+
+/// Player 1 casts Gray Ogre with `mountains` lands; player 0 answers with
+/// Swallowed by Leviathan over a library topped by Forest, then Gray Ogre,
+/// and resolves it to the surveil choice.
+fn leviathan_setup(seed: u64, mountains: usize) -> (Scenario, Vec<ObjectId>) {
+    use crate::support::{game::deck, inspect::stack_spell_card, play::cast_only};
+    let mut s = Scenario::new(
+        deck(&[
+            ("Island", 24),
+            ("Swallowed by Leviathan", 8),
+            ("Forest", 4),
+            ("Gray Ogre", 4),
+        ]),
+        deck(&[("Mountain", 24), ("Gray Ogre", 16)]),
+        seed,
+    );
+    for _ in 0..3 {
+        s.force_permanent_on_battlefield(0, "Island");
+    }
+    for _ in 0..mountains {
+        s.force_permanent_on_battlefield(1, "Mountain");
+    }
+    crate::support::game::clear_hand(&mut s, 0);
+    crate::support::game::clear_hand(&mut s, 1);
+    s.force_card_in_hand(0, "Swallowed by Leviathan");
+    s.force_card_in_hand(1, "Gray Ogre");
+    s.advance_to_active_step(1, StepKind::Main);
+    let looked = pin_top(&mut s, &["Forest", "Gray Ogre"]);
+    assert_eq!(s.zone_size(0, ZoneType::Graveyard), 0);
+    cast_only(&mut s);
+    s.pass_priority();
+    cast_only(&mut s);
+    assert_eq!(s.action_space().kind, ActionSpaceKind::ChooseTarget);
+    let ogre = stack_spell_card(&s, "Gray Ogre");
+    assert!(s.choose_target(Target::StackSpell(now(&s, ogre))));
+    s.pass_priority();
+    s.pass_priority();
+    assert_eq!(offered_cards(&s), looked);
+    (s, looked)
+}
+
+fn surveil_into_graveyard(s: &mut Scenario, cards: &[ObjectId]) {
+    for card in cards {
+        command(
+            s,
+            |a| matches!(a, Action::SelectCard { object, .. } if object == card),
+        );
+    }
+    // Selecting every looked-at card ends the choice by itself.
+    if s.action_space().kind != ActionSpaceKind::PayOrNot {
+        command(s, |a| matches!(a, Action::Decline { .. }));
+    }
+}
+
+fn tax_offers(s: &Scenario) -> Vec<ActionType> {
+    let space = s.action_space();
+    assert_eq!(space.kind, ActionSpaceKind::PayOrNot);
+    assert_eq!(
+        space.player,
+        Some(PlayerId(1)),
+        "the spell's controller decides"
+    );
+    space.actions.iter().map(Action::action_type).collect()
+}
+
+#[test]
+fn swallowed_by_leviathan_surveils_two_before_computing_graveyard_counter_tax() {
+    // Both surveiled cards raise the tax to {2}: one spare Mountain cannot pay it.
+    let (mut s, looked) = leviathan_setup(71, 4);
+    surveil_into_graveyard(&mut s, &looked);
+    assert_eq!(s.zone_size(0, ZoneType::Graveyard), 2);
+    assert_eq!(tax_offers(&s), vec![ActionType::DeclineChoice]);
+    assert!(s.take_action_by_type(ActionType::DeclineChoice));
+    assert_eq!(s.battlefield_permanents_named(1, "Gray Ogre").len(), 0);
+    assert!(s.game().state.stack_objects.is_empty());
+
+    // Two spare Mountains pay {2} and the Ogre resolves.
+    let (mut s, looked) = leviathan_setup(72, 5);
+    surveil_into_graveyard(&mut s, &looked);
+    assert!(tax_offers(&s).contains(&ActionType::PayCost));
+    assert!(s.take_action_by_type(ActionType::PayCost));
+    resolve_everything(&mut s);
+    assert_eq!(s.battlefield_permanents_named(1, "Gray Ogre").len(), 1);
+
+    // One card surveiled away makes the tax {1}.
+    let (mut s, looked) = leviathan_setup(73, 3);
+    surveil_into_graveyard(&mut s, &looked[..1]);
+    assert_eq!(s.zone_size(0, ZoneType::Graveyard), 1);
+    assert_eq!(tax_offers(&s), vec![ActionType::DeclineChoice]);
+
+    // Keeping both, Gray Ogre above Forest, leaves an empty graveyard: the
+    // tapped-out controller pays {0} and the chosen order holds.
+    let (mut s, looked) = leviathan_setup(74, 3);
+    command(&mut s, |a| matches!(a, Action::Decline { .. }));
+    command(
+        &mut s,
+        |a| matches!(a, Action::SelectCard { object, .. } if *object == looked[1]),
+    );
+    if s.action_space().kind != ActionSpaceKind::PayOrNot {
+        command(
+            &mut s,
+            |a| matches!(a, Action::SelectCard { object, .. } if *object == looked[0]),
+        );
+    }
+    assert_eq!(s.zone_size(0, ZoneType::Graveyard), 0);
+    assert!(tax_offers(&s).contains(&ActionType::PayCost));
+    assert!(s.take_action_by_type(ActionType::PayCost));
+    let top: Vec<_> = library(&s, 0).into_iter().rev().take(2).collect();
+    assert_eq!(top, [now(&s, looked[1]), now(&s, looked[0])]);
+    resolve_everything(&mut s);
+    assert_eq!(s.battlefield_permanents_named(1, "Gray Ogre").len(), 1);
 }

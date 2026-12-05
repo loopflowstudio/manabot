@@ -15,7 +15,7 @@ use crate::{
     },
     flow::turn::StepKind,
     state::{
-        ability::{Actor, EffectValue, Scope, StackAbilityKind, TargetSpec},
+        ability::{Actor, EffectValue, ObjectSelector, Scope, StackAbilityKind, TargetSpec},
         card::{CardType, Keyword, LoyaltyCost},
         game_object::PlayerId,
         mana::ManaCost,
@@ -777,6 +777,29 @@ impl EffectContext<'_, '_> {
         gain + mana
     }
 
+    /// The {X} a soft counter asks for. A count of every card in your
+    /// graveyard reads the visible graveyard, before anything the spell's
+    /// earlier instructions add; other resolution-time values read as the
+    /// announced X.
+    fn counter_tax_x(&self, effects: &Effects) -> i32 {
+        match effects.counter_tax_x {
+            Some(EffectValue::Objects { of, in_zone: None })
+                if matches!(
+                    of.as_ref(),
+                    ObjectSelector::ZoneMatching {
+                        zone: ZoneType::Graveyard,
+                        owner: Actor::You,
+                        predicate,
+                        ..
+                    } if *predicate == CardPredicate::default()
+                ) =>
+            {
+                self.board.raw.agent.zone_counts[ZoneType::Graveyard as usize]
+            }
+            _ => self.x,
+        }
+    }
+
     fn stack_target(
         &self,
         effects: &Effects,
@@ -786,7 +809,7 @@ impl EffectContext<'_, '_> {
         if stack.controller_id == self.board.raw.agent.id
             || !accepts_stack(spec, stack, self.board.raw.agent.id)
             || effects
-                .counter_tax(self.x)
+                .counter_tax(self.counter_tax_x(effects))
                 .is_some_and(|tax| Mana::visible(self.board, false).total >= tax)
         {
             return -1.0;

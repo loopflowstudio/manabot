@@ -1313,6 +1313,7 @@ fn effect_witnesses() -> Vec<Effect> {
         Effect::Learn,
         Effect::choose_one(vec![draw(), vec![Effect::discard()]]),
         Effect::CounterUnlessPays {
+            x: None,
             cost: PaymentCost::Mana(ManaCost::parse("{2}")),
             exile_if: Some(CardPredicate::default()),
         },

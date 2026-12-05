@@ -26906,5 +26906,19 @@
     "power": "5",
     "toughness": "5",
     "type_line": "Legendary Creature — God"
+  },
+  "Swallowed by Leviathan": {
+    "colors": [
+      "U"
+    ],
+    "keywords": [
+      "Surveil"
+    ],
+    "mana_cost": "{2}{U}",
+    "name": "Swallowed by Leviathan",
+    "oracle_text": "Choose target spell. Surveil 2, then counter the chosen spell unless its controller pays {1} for each card in your graveyard. (To surveil 2, look at the top two cards of your library, then put any number of them into your graveyard and the rest on top of your library in any order.)",
+    "power": null,
+    "toughness": null,
+    "type_line": "Instant"
   }
 }

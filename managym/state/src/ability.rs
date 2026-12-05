@@ -66,6 +66,7 @@ impl Ability {
                 spell: None,
             },
             effects: vec![Effect::CounterUnlessPays {
+                x: None,
                 cost,
                 exile_if: None,
             }],
@@ -3266,9 +3267,13 @@ pub enum Effect {
     /// use it.
     /// Reports no target spec of its own — targeting is declared on the
     /// card (`PrintedCharacteristics::targeting`) when a choice is required.
-    /// An {X} in `cost` is the value announced for X (CR 107.3a).
+    /// An {X} in `cost` is the value announced for X (CR 107.3a), or `x`
+    /// read as the instruction resolves ("{1} for each card in your
+    /// graveyard", after any earlier instruction of the spell; CR 608.2h).
     CounterUnlessPays {
         cost: PaymentCost,
+        #[serde(default, skip_serializing_if = "Option::is_none")]
+        x: Option<Box<EffectValue>>,
         /// "If that spell is countered this way, exile it instead of
         /// putting it into its owner's graveyard." (Syncopate)
         #[serde(default, skip_serializing_if = "Option::is_none")]

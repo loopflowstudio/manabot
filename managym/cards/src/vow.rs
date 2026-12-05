@@ -6444,6 +6444,7 @@ fn geistlight_snare() -> CardDefinition {
             ],
             targeting: vec![TargetRequirement::one(TargetSpec::spell())],
             spell_effects: vec![Effect::CounterUnlessPays {
+                x: None,
                 cost: PaymentCost::Mana(ManaCost::parse("{3}")),
                 exile_if: None,
             }],
