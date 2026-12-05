@@ -103,7 +103,7 @@ fn run() -> Result<String, String> {
             let scope = match (options.get("sets"), options.get("cards")) {
                 (Some(sets), None) => CoverageScope::Sets(sets),
                 (None, Some(cards)) => CoverageScope::Cards(cards),
-                _ => return Err("coverage requires either --sets or --cards".into()),
+                _ => return Err("coverage takes exactly one of --sets or --cards".into()),
             };
             let report = PathBuf::from(required(&options, "report")?);
             let failure_directory = PathBuf::from(required(&options, "failure-dir")?);

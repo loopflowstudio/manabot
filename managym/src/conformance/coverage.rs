@@ -65,7 +65,7 @@ fn inventory(scope: CoverageScope<'_>) -> Result<Vec<Definition>, String> {
         ),
     };
     let unknown = |name: &str| format!("unknown {label} {name:?} (expected {example})");
-    let requested: BTreeSet<_> = input.split(',').collect();
+    let requested: BTreeSet<_> = input.split(',').map(str::trim).collect();
     let selected = match scope {
         CoverageScope::Cards(_) => requested.clone(),
         // A set is every card printed in it, reprints included.
@@ -765,6 +765,7 @@ mod tests {
         assert!(fdn.iter().any(|key| key.starts_with("fdn.")));
         let standard = keys(CoverageScope::Sets("fdn,vow"));
         assert!(standard.is_superset(&fdn));
+        assert_eq!(keys(CoverageScope::Sets("fdn, vow")), standard);
         assert!(inventory(CoverageScope::Sets("zzz")).is_err());
         assert!(inventory(CoverageScope::Sets("fdn,")).is_err());
     }
