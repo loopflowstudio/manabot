@@ -53,18 +53,21 @@ Consumers:
 
 ## Review targets
 
-The built review (`concept-review.page.html`, at `01a444199a`) met all five earlier targets. The next concept review checks these first:
+The post-cleanup review (`concept-review.page.html`, at `ecb1b3e6cc`) met all four targets below; none remain open for this Task. Later checks keep them true:
 
-1. `bootstrap_predictions` (`manabot/training/updates/bootstrap.py`) has no empty-`next_done` branch and no `value_kind` width lookup; the learning rule in `compute_batch_targets` is the only owner of the empty width (built review finding 1).
-2. Inside `manabot/policy/returns.py` and `credit_assignment_probe.py`, `boundaries` names only a `TrajectoryBoundaries`: `counter_decay` takes `last`, `categorical_lambda_returns` names its local `terminals`, and `round_positions` takes `last` (finding 2).
-3. `docs/training-loop.md` describes `rl.transition_gae` by `ends` only, without pointing to the unpublished `TrajectoryBoundaries.of_columns` (finding 4; done in realign, keep it).
-4. Earlier targets still hold: no admission/bootstrap boundaries, no `| TrajectoryBoundaries` unions, packed targets bit-identical, `scripts/public_api.py check` passes with the snapshot unchanged.
+1. `bootstrap_predictions` is the chunk loop only; `compute_batch_targets` owns the empty width.
+2. In `returns.py` and `credit_assignment_probe.py`, `boundaries` names only a `TrajectoryBoundaries`.
+3. `docs/training-loop.md` describes `rl.transition_gae` by `ends` only.
+4. No admission/bootstrap boundaries, no `| TrajectoryBoundaries` unions, packed targets bit-identical, `scripts/public_api.py check` passes with the snapshot unchanged.
+
+Open for ship-review (no code change in this loop): decision 2 (sibling credit: restore span reads vs keep the split; targets identical either way, fence kept) and decision 3 (exact `p` at cuts). The review's notes (redundant `raw.shape[-1]` check, hand-built `BatchTargets` pairing, `reverse_waves` cost) need no action.
 
 ## Passes
 
 - **Passes 1 and 2 are implemented in `d9b692199c`.** The boundary type, estimators, learner updates, sibling credit, probe and transport readers share the representation.
 - **Pass 3 is implemented in `e6039e4ffb`.** Boundary validation, decision-aligned packing, diagnostics, bootstrap chunking and minibatch order are exercised through bounded PPO and damped updates.
-- **Pass 4 is implemented in `084ed8652b`.** The learning rule owns the empty bootstrap width, and the estimators and probe distinguish terminal rows from trajectory endpoints in their names.
+- **Pass 4 is implemented in `084ed8652b`.** The learning rule owns the empty bootstrap width, and the estimators and probe distinguish terminal rows from trajectory endpoints in their names. Reviewed at `ecb1b3e6cc`: all targets met; production Python diff under `manabot/` is +207/−216.
+- **Next: ship-review.** Decide questions 1 and 2 on `concept-review.page.html`; no further implementation pass planned.
 
 ### Evidence from passes 1 and 2
 
