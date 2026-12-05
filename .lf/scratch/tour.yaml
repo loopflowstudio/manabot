@@ -1,7 +1,7 @@
-at: 490847d40b55ae8d7595e6718707970ec8707180
+at: ef9fad122ecd9a0b9c8b2d0da634379241d94881
 first:
   - path: docs/engine.md
-    why: the rule — another defaults false
+    why: the rule — TargetRequirement.another defaults false
   - path: managym/src/flow/target_authority_tests.rs
     why: engine polarity across availability, offers, retarget, graveyard
   - path: managym/cards/tests/cards/ptk.rs
