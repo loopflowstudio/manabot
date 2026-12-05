@@ -224,16 +224,20 @@ fn wastes_is_a_typeless_basic_land() {
         play::{activate_card, pass_until, tap_for_mana},
     };
     use managym::agent::action::ActionSpaceKind;
-    use managym::state::{card::CardType, mana::Mana, player::ManaFloats};
+    use managym::state::mana::Mana;
 
     let mut s = five_color_setup(&["Wastes", "Hexhaven Battalion"]);
     let wastes = s.force_permanent_on_battlefield(0, "Wastes");
     let view = s.game().characteristics(wastes);
-    assert!(view.types.contains(CardType::Land));
-    assert!(view.supertypes.iter().any(|t| t == "basic"));
+    assert!(view.types.is_land());
+    let object = s.game().permanent_object(wastes).unwrap();
+    assert!(s.game().state[object]
+        .supertypes
+        .iter()
+        .any(|t| t == "basic"));
     assert!(view.subtypes.is_empty());
     s.set_player_mana_pool(0, "");
-    s.game_mut().mana_floats[0] = ManaFloats::All;
+    s.allow_priority_floats();
     tap_for_mana(&mut s, wastes);
     assert_eq!(
         s.game().state.players[0].mana_pool.mana(),
@@ -250,6 +254,7 @@ fn wastes_is_a_typeless_basic_land() {
 
     s.set_player_mana_pool(0, "2");
     let battalion = move_from_library(&mut s, 0, "Hexhaven Battalion", ZoneType::Hand);
+    s.game_mut().scenario_refresh_priority().unwrap();
     let index = s.game().state[battalion]
         .activated_abilities
         .iter()

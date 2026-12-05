@@ -2260,7 +2260,7 @@ mod artifacts_and_towns {
         assert_eq!(pool(&s), Mana::parse("C"));
 
         s.game_mut().state.permanents[city].as_mut().unwrap().tapped = false;
-        activate(&mut s, city, 1);
+        activate(&mut s, city, 0);
         spend_colorless(&mut s);
         choose_mode(&mut s, 4);
         settle(&mut s);
@@ -2292,7 +2292,7 @@ mod artifacts_and_towns {
         assert_eq!(pool(&s), Mana::parse("CC"));
 
         s.game_mut().state.permanents[ring].as_mut().unwrap().tapped = false;
-        activate(&mut s, ring, 1);
+        activate(&mut s, ring, 0);
         let targets = offered_targets(&s);
         assert!(!targets.contains(&Target::Permanent(forest)), "a land");
         assert!(s.choose_target(Target::Permanent(ogre)));
@@ -2338,7 +2338,13 @@ mod artifacts_and_towns {
     /// (CR 608.2h), leaving toughness 4 and later Towns uncounted.
     #[test]
     fn pupu_ufo_drops_a_land_and_locks_its_town_count() {
-        let mut s = five_color_setup(&["PuPu UFO", "Capital City", "Gray Ogre"]);
+        let mut s = five_color_setup(&[
+            "PuPu UFO",
+            "Capital City",
+            "Gray Ogre",
+            "Treno, Dark City",
+            "Baron, Airship Kingdom",
+        ]);
         let ufo = ready(&mut s, 0, "PuPu UFO");
         assert_eq!(s.game().characteristics(ufo).pt(), (0, 4));
         assert!(keywords(&s, ufo).has(Keyword::Flying));
