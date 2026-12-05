@@ -1,117 +1,153 @@
-<h1>MTG-767 ship review: Replace prior creature types when artifact animations set a new one</h1>
+<h1>MTG-763 ship review: Recreate prepared insets when permanents phase in</h1>
 
-<p><strong>Status (headless ship-review).</strong> Implemented in <code>63aaa4f7b8</code>, compressed in <code>7c37c7eef7</code>, QA-verified through <code>managym.Env</code> in <code>21e6fbdae4</code>, and open in <a href="https://github.com/loopflowstudio/manabot/pull/791">PR #791</a> (head <code>e87ec9acaf</code> against base <code>64e7b6478a</code>). Excluding <code>.lf/</code> and regenerated JSON receipts/fixtures, the change touches two card definitions (<code>managym/cards/src/tla.rs</code>, <code>managym/cards/src/vow.rs</code>), their card tests, and the four conformance receipt pins. No engine or state code under <code>managym/src/</code> or <code>managym/state/</code> changed. One deferred Academy UI finding cleared the Task bar and was filed as <strong>MTG-777</strong> in the <code>academy</code> wave; CI checks on PR #791 (including <code>Engine Budget</code>) are still in progress and deferred to CI.</p>
+<p><strong>Status (headless ship-review).</strong> Implemented in <code data-no-check>3ecea51616</code>, concept-reviewed at <code data-no-check>982a55e035</code>, simplified in <code data-no-check>56a885939b</code>, QA-verified through real <code>managym.Env</code> games (with two LLM text rendering fixes landed in <code data-no-check>528dd7da6d</code>), synced onto <code>main</code> in <code data-no-check>d5517d4687</code>, and open in <a href="https://github.com/loopflowstudio/manabot/pull/793">PR #793</a> (head <code data-no-check>faa5ae8a68</code>). Two outside findings cleared the Task bar and were filed locally as <strong><code>1cbfa0</code></strong> (<code>coverage</code> wave) and <strong><code>b47ca1</code></strong> (<code>academy</code> wave, both pending Linear sync); one speculative finding was dropped. On PR #793, <em>Python Unit Tests</em>, <em>Semantic Kernel Conformance</em>, <em>Clean-machine Play</em>, <em>Academy Integration (contracts)</em>, <em>Integration (evaluation-long)</em> and <em>Integration (experiment)</em> have passed with zero failures so far; <em>Rust Tests</em>, <em>Academy UI</em>, <em>Protocol v1 Conformance</em> and <em>Engine Budget</em> are still running and deferred to CI.</p>
 
 <h2>What changes for the person</h2>
 
-<p>Under CR 205.1b, an effect that turns an artifact into a "[subtype] artifact creature" without an "in addition to its other types" clause replaces any existing creature types while keeping non-creature card types and subtypes. Previously both <strong>The Mechanist, Aerial Artisan</strong> (<code>tla.rs</code>) and <strong>Sanguine Statuette</strong> (<code>vow.rs</code>) used <code>Modification::AddSubtypes</code>, which appended the new creature type onto whatever creature types the permanent already had.</p>
+<p>Under CR 723.3, a <em>prepared</em> permanent keeps its prepared designation until its associated exiled spell copy is cast, an effect unprepares it, or it leaves the battlefield. Previously managym treated the presence of the exiled copy as the designation itself, so phasing out left the stale spell copy in exile and phasing back in never updated it.</p>
 
 <ul>
-  <li><strong>The Mechanist, Aerial Artisan</strong> animating a 1/1 Thopter token now makes it a 3/1 flying <strong>Construct</strong> artifact creature (losing <code>Thopter</code>) until cleanup restores <code>Thopter</code>. Animating a Clue token keeps the <code>Clue</code> artifact subtype alongside <code>Construct</code> and retains the Clue's draw ability.</li>
-  <li><strong>Sanguine Statuette</strong> animated by sacrificing a Blood token now replaces any prior creature type with <strong>Vampire</strong> (e.g., a token copy of Sanguine Statuette animated into a Construct by The Mechanist becomes only a 3/3 hasty <code>Vampire</code> artifact creature when Blood is sacrificed).</li>
-  <li><strong>Observations and LLM text</strong> expose the replacement via <code>PermanentData.creature_types</code> (the observation field for an effect-set creature-type list; <code>temp_subtypes</code> stays empty because the type was set, not added).</li>
+  <li><strong>Phasing out removes the exiled copy immediately while preserving the prepared designation.</strong> A prepared <em>Goblin Glasswright</em> (printed prepare spell: <em>Craft with Pride</em>) copying <em>Quill-Blade Laureate</em> (prepare spell: <em>Twofold Intent</em>) loses <em>Craft with Pride</em> from exile when it phases out, and creates a fresh <em>Twofold Intent</em> copy in exile when it phases in.</li>
+  <li><strong>Control settles before the fresh copy is created.</strong> On phase-in, the permanent's controller after control-changing effects expire or apply owns the new copy; casting permission continues to follow the permanent's current controller.</li>
+  <li><strong>Phasing in without a prepare spell preserves preparation.</strong> If the prepared permanent phases in while copying <em>Gray Ogre</em> (no prepare spell), it stays prepared with no copy in exile.</li>
+  <li><strong>Casting ends preparation at payment commit.</strong> Moving the exiled copy to the stack removes <code>Modification::Prepared</code> even if the spell is later countered, so phasing the source out and back in afterward creates no second copy.</li>
+  <li><strong>LLM text decisions render prepared permanents and Molten Tide's waiting trigger.</strong> QA sweeps across 900 real games caught and fixed two text-rendering crashes: <code>effect_phrase</code> now renders <code>Prepared</code> records, and continuation capture accepts delayed-event code 9 for <em>Pyre Rhymer</em>'s prepare spell <em>Molten Tide</em> ("whenever you tap a Mountain for mana") with corrected article phrasing.</li>
 </ul>
 
-<p>Real LLM text output from QA (<code>capture_text_decision(env).text</code> on a release build at <code>7c37c7eef7</code>):</p>
+<p>Real text-decision output exercised in QA (<code>capture_text_decision(env).text</code>, verified in <code>tests/semantic/test_text_observation.py</code>):</p>
 
-<pre><code># Thopter token after Mechanist resolves (was 1/1 flying Thopter artifact creature):
-3/1, flying, creature types set to Construct   # Thopter gone; next turn restores 1/1 Thopter
+<pre><code># Prepared Goblin Glasswright (battlefield continuous-effect record):
+Effect 1: prepared; ... affects P3 (Goblin Glasswright)
 
-# Clue token after Mechanist resolves (was 0/0 noncreature artifact):
-3/1 artifact creature, flying, animated yes, creature types set to Construct
-# Offer list still includes: Activate ability of P2 (Clue Token)
+# Waiting delayed mana trigger from Pyre Rhymer's Molten Tide:
+... waits for its controller to tap a matching permanent for mana ...
+Whenever you tap a Mountain land for mana, Add {R}.</code></pre>
 
-# Stack label for Mechanist's activated ability:
-S1: activated ability [D8]; controller You; source P1 (The Mechanist, Aerial Artisan);
-Target artifact token you control becomes a creature in addition to its other types until end of turn.
-Target artifact token you control has base power and toughness 3/1 until end of turn.
-Target artifact token you control becomes Construct until end of turn.
-Target artifact token you control gains flying until end of turn; ability 1; targets clause 1: P2 (Clue Token).</code></pre>
+<p>Exercise the phasing, v11 observability, Scene, and text witnesses together:</p>
 
-<p>Run both card witnesses and the active conformance pins from <code>managym/</code>:</p>
-
-<pre><code>CARGO_BUILD_JOBS=2 cargo nextest run -p managym -p managym-cards \
-  --test tla --test vow --test semantic_conformance_tests --test-threads 2 \
-  -E 'test(tla::the_mechanist_) | test(vow::sanguine_statuette_) | test(=frozen_ur_vs_gw_5eed) | test(=frozen_case_inventory_covers_the_complete_manifest_and_evidence)'</code></pre>
+<pre><code>CARGO_BUILD_JOBS=2 cargo nextest run --manifest-path managym/Cargo.toml --profile ci --ignore-default-filter \
+  -p managym-cards --test sos --test observability -p managym-engine --lib \
+  -E 'test(/prepar|glasswright|emeritus_of_truce|changing_copiable_values/)' --test-threads 2 \
+  &amp;&amp; uv run pytest tests/semantic/test_text_observation.py -k "prepared_designation_reaches_text or waiting_mana_trigger_reaches_text"</code></pre>
 
 <h2>How it works</h2>
 
-<p>The engine's layer evaluator (<code>managym/src/flow/layers.rs</code>, unchanged) already separates CR 205.1b replacement (<code>Modification::SetCreatureTypes</code>, which strips prior creature subtypes via <code>is_creature_type</code> while keeping artifact/land/enchantment subtypes) from retention (<code>Modification::AddSubtypes</code>). Both cards now select <code>SetCreatureTypes</code>, matching the existing precedent on <strong>Chimeric Staff</strong> (<code>managym/cards/src/usg.rs</code>).</p>
+<p>The change separates two concepts that used to be conflated: the permanent's <strong>prepared designation</strong> (a public <code>Modification::Prepared</code> continuous-effect record attached to that battlefield appearance's <code>ObjectId</code> — the per-zone identity that expires on zone change) and its <strong>associated spell copy in exile</strong> (a <code>SpellCopy</code> object linked by a <code>PlayGrant</code> with <code>PlayKeyword::Prepared</code>).</p>
 
 <table>
   <thead>
-    <tr><th>Rules wording / surface</th><th>Engine representation</th><th>Effect</th></tr>
+    <tr><th>Concept / surface</th><th>Representation at HEAD</th><th>Ownership &amp; lifetime</th></tr>
   </thead>
   <tbody>
     <tr>
-      <td>"becomes a [type] artifact creature" (The Mechanist, Sanguine Statuette, Chimeric Staff)</td>
-      <td><code>Modification::BecomeCreature</code> + <code>Modification::SetCreatureTypes</code></td>
-      <td>Drops prior creature subtypes, preserves non-creature subtypes (<code>Clue</code>), sets <code>PermanentData.creature_types = Some([...])</code> with empty <code>temp_subtypes</code>.</td>
+      <td>Prepared designation</td>
+      <td><code>Modification::Prepared</code> (<code>EffectDuration::Indefinite</code>) in <code>GameState.effects</code> (indexed per object in <code>EffectRecords</code>)</td>
+      <td>Created by <code>Game::prepare</code>; cleared by <code>Game::unprepare</code> (effect or cast payment commit) or automatically by <code>end_effects_on</code> when the permanent leaves the battlefield.</td>
     </tr>
     <tr>
-      <td>"in addition to its other types" / "It's still a land" (7 other cards)</td>
-      <td><code>Modification::AddSubtypes</code></td>
-      <td>Unchanged; appends subtypes without stripping prior creature types.</td>
+      <td>Exiled prepare-spell copy</td>
+      <td><code>SpellCopy</code> in exile + <code>PlayGrant</code> (<code>PlayKeyword::Prepared</code>, <code>source: Some(object)</code>, <code>PlayDuration::WhileSourceOnBattlefield</code>)</td>
+      <td>Created by <code>create_prepared_copy</code> on prepare and on phase-in; removed immediately on phase-out (<code>remove_prepared_copy</code>), on unprepare, or by departure state-based action.</td>
     </tr>
     <tr>
-      <td>Catalog-bound receipts &amp; fixtures</td>
-      <td><code>ContentPack.content_digest</code> (<code data-no-check>4b96470d1c48…5a441ac</code>)</td>
-      <td>Active conformance receipts moved to suffix <code>artifact-creature-types</code>; five Academy opening fixtures refreshed from recorded offers; prior <code>valakut-other-mountains</code> receipts stay frozen.</td>
+      <td>Policy input (v11), Scene &amp; LLM text</td>
+      <td>Appended <code>"Prepared"</code> to <code>MODIFICATION_NAMES</code> (51 &rarr; 52), registered <code>Modification::Prepared</code> runtime token, added <code>"Prepared": "prepared"</code> to <code>effect_phrase</code></td>
+      <td>Reaches both viewers in v11 <em>shared effects</em> (the variable-length effect header/member rows used by policy networks) and <em>Scene</em> (the graph-based policy representation) with zero new permanent columns or public API changes.</td>
+    </tr>
+    <tr>
+      <td>Delayed mana trigger capture</td>
+      <td><code>MAX_DELAYED_EVENT_CODE = 9</code> in <code>agent/continuation.rs</code> + <code>with_indefinite_article</code> phrasing</td>
+      <td>Admits <code>DelayedTriggerEvent::TapForMana</code> (event code 9, e.g. <em>Molten Tide</em>) in text continuation frames without rejecting the frame.</td>
     </tr>
   </tbody>
 </table>
 
-<h3>Card definitions</h3>
+<h3>Designation record and phasing hooks</h3>
 
-<lf-diff path="managym/cards/src/tla.rs" lines="9462-9506">
-  <lf-note line="9465">Local <code>becomes</code> closure matches <code>sanguine_statuette</code> in <code>vow.rs</code> so the target predicate and until-end-of-turn duration are declared once.</lf-note>
-  <lf-note line="9496">Switching <code>AddSubtypes</code> to <code>SetCreatureTypes</code> drops <code>Thopter</code> while keeping <code>Clue</code> and <code>Artifact</code>.</lf-note>
+<lf-diff path="managym/state/src/effect.rs" lines="192-201">
+  <lf-note line="199">Unit variant on <code>Modification</code>: mirrors <code>PhasedOut</code> and <code>Saddled</code>, keeps <code>Permanent</code> inline size unchanged, and carries the designation into v11 shared effects, Scene, and LLM text automatically.</lf-note>
 </lf-diff>
 
-<lf-diff path="managym/cards/src/vow.rs" lines="3725-3736">
-  <lf-note line="3730">Same CR 205.1b wording as The Mechanist; folding this one-line fix in avoids a second catalog-digest receipt refresh later.</lf-note>
+<lf-diff path="managym/src/flow/effects.rs" lines="118-127">
+  <lf-note line="122">On phase-out, remove the exiled copy and its <code>PlayGrant</code> right beside leaving combat; <code>Modification::Prepared</code> stays on the battlefield appearance.</lf-note>
 </lf-diff>
 
-<h3>Existing layer implementation (unchanged)</h3>
-
-<lf-file path="managym/src/flow/layers.rs" lines="3561-3570"></lf-file>
-
-<h3>Card regressions</h3>
-
-<lf-diff path="managym/cards/tests/cards/tla.rs" lines="6648-6694">
-  <lf-note line="6653"><code>SetCreatureTypes</code> populates <code>creature_types</code> and leaves <code>temp_subtypes</code> empty, matching the <code>lci</code>/<code>snc</code>/<code>emn</code> contract.</lf-note>
-  <lf-note line="6666">Un-ignored XMage witness from <code>managym/tests/fixtures/external_scenarios.jsonl</code> (<code>test_BecomeArtifactCreature_TheMechanistAerialArtisan_1</code>), extended with observation and next-turn cleanup checks.</lf-note>
+<lf-diff path="managym/src/flow/effects.rs" lines="469-501">
+  <lf-note line="496">Deduplicates <code>phasing_in</code> and recreates copies strictly after <code>refresh_control()</code>, so the controller after expired/active control effects owns each fresh copy.</lf-note>
 </lf-diff>
 
-<lf-diff path="managym/cards/tests/cards/vow.rs" lines="4237-4271">
-  <lf-note line="4255">Copies Sanguine Statuette with Relm's Sketching, animates the token copy into a Construct with The Mechanist, then sacrifices Blood to prove Vampire displaces Construct.</lf-note>
+<h3>Designation vs. copy lifecycle verbs</h3>
+
+<lf-diff path="managym/src/flow/zones.rs" lines="748-829">
+  <lf-note line="750"><code>is_prepared</code> reads the record directly (<code>Condition::SourceUnprepared</code> in <code>flow/statics.rs</code> now calls it too), so a phased-out prepared permanent is still recognized as prepared.</lf-note>
+  <lf-note line="775"><code>prepare</code> / <code>unprepare</code> own the designation plus copy; phasing calls only <code>remove_prepared_copy</code> / <code>create_prepared_copy</code>.</lf-note>
+  <lf-note line="798"><code>create_prepared_copy</code> reads <code>copiable_object(source)</code> and exits quietly if the permanent currently has no <code>InsetSpell::Prepared</code> (e.g. copying <em>Gray Ogre</em>).</lf-note>
+</lf-diff>
+
+<lf-diff path="managym/src/flow/zones.rs" lines="925-947">
+  <lf-note line="929">Looks up the exact source from the exiled copy's <code>PlayGrant</code> before moving it to the stack.</lf-note>
+  <lf-note line="943">CR 723.3: ends preparation at payment commit (before the spell can be countered), leaving the newly moved stack spell untouched.</lf-note>
+</lf-diff>
+
+<h3>QA text-agent fixes and SOS witness</h3>
+
+<lf-diff path="manabot/semantic/text_observation.py" lines="539-546">
+  <lf-note line="543"><code>effect_phrase</code> is a closed map; adding <code>"Prepared"</code> prevents <code>TextEncodingError</code> on every decision with a prepared permanent.</lf-note>
+</lf-diff>
+
+<lf-diff path="managym/src/agent/continuation.rs" lines="250-264">
+  <lf-note line="254">Pre-existing gap since <code data-no-check>ac7e2ee22c</code> exposed by <em>Pyre Rhymer</em> / <em>Molten Tide</em> in 182 of 300 QA games.</lf-note>
+</lf-diff>
+
+<lf-diff path="managym/cards/tests/cards/sos.rs" lines="720-750">
+  <lf-note line="733">Previously <code>#[ignore]</code>d SOS witness: <em>Craft with Pride</em> vanishes on phase-out, <em>Twofold Intent</em> appears on phase-in, stays in exile during targeting, grants double strike, and does not return on a second phase cycle.</lf-note>
 </lf-diff>
 
 <h2>Engine performance impact</h2>
 
-<p>The diff touches <code>managym/</code> (card definitions, card/conformance tests, and Academy opening fixtures), so CI triggers <code>Engine Budget</code> on PR #791. <strong>CI status:</strong> <code>Engine Budget</code> is still running on head <code>e87ec9acaf</code> (currently building candidate benchmarks; final numbers are deferred to CI / <code>land</code>).</p>
+<p>The diff edits <code>managym/src/</code> and <code>managym/state/</code>, so CI runs <code>Engine Budget</code> on PR #793. <strong>CI status:</strong> <code>Engine Budget</code> is still running on head <code data-no-check>faa5ae8a68</code> (currently on <em>Run the paired benchmarks</em>); final paired candidate-vs-reference numbers are deferred to CI.</p>
 
 <ul>
-  <li><strong>Hot-path and allocation impact: none.</strong> Zero files changed under <code>managym/src/</code> or <code>managym/state/</code>. <code>Modification::SetCreatureTypes</code> is an existing enum variant evaluated in the same layer pass.</li>
-  <li><strong>Benchmark exposure: none.</strong> Neither <em>The Mechanist, Aerial Artisan</em> nor <em>Sanguine Statuette</em> appears in the curated <code>ur-lessons-vs-gw-allies</code> decks exercised by <code>bench_search</code> or <code>bench_steps</code>, and those benchmark digests do not fold in <code>ContentPack.content_digest</code> (the hash of registered card definitions). <code>managym/perf/baseline.json</code> is therefore untouched (reference <code>142f2748d6</code>: <code>bench_steps</code> 30,176 steps/s across 115,897 steps / 512 games, digest <code>3012881727928954212</code>; <code>bench_search</code> 71.979 s total, 1.699 s worst reply across seeds 1–3).</li>
+  <li><strong>Data-structure footprint: zero growth.</strong> <code>Modification::Prepared</code> is a unit variant on an enum with &lt;256 variants and larger payload arms, so <code>size_of::&lt;Modification&gt;()</code>, <code>ContinuousEffect</code>, and <code>Permanent</code> are unchanged.</li>
+  <li><strong>Hot-path and allocation analysis:</strong>
+    <ul>
+      <li><code>flow/effects.rs::record_continuous</code> checks <code>is_prepared(object)</code> only inside <code>for object in phased_out</code> (zero executions when no permanent phases out).</li>
+      <li><code>flow/effects.rs::phase_in</code> keeps its <code>if !self.state.effects.any_phased_out() { return; }</code> fast path on every untap step (zero allocations or scans when nothing is phased out).</li>
+      <li><code>flow/zones.rs::commit_spell_payment</code> adds one call to <code>preparation_source(object)</code> per cast spell, which short-circuits on the first branch (<code>self.state[object].kind() != ObjectKind::SpellCopy</code>) for every ordinary card spell with no allocation.</li>
+      <li><code>agent/observation.rs</code> and <code>agent/record_vocabulary.rs</code> add one static string entry and one startup runtime token; no per-step work when no <code>Prepared</code> record exists.</li>
+    </ul>
+  </li>
+  <li><strong>Benchmark workload exposure &amp; digests:</strong> Neither <code>bench_steps</code> nor <code>bench_search</code> (which play the curated <code>ur-lessons-vs-gw-allies</code> decks) contains prepared or phasing cards, and no card definitions changed, so benchmark trajectories and digests are expected to stay identical to <code>managym/perf/baseline.json</code> (reference <code data-no-check>142f2748d6</code>: <code>bench_steps</code> 30,176 steps/s across 115,897 steps / 512 games, digest <code>3012881727928954212</code>; <code>bench_search</code> 71.979 s total, 1.699 s worst reply across seeds 1–3).</li>
 </ul>
 
 <h2>Trade-offs &amp; security</h2>
 
 <ul>
-  <li><strong>Settled default — keep <code>Modification::BecomeCreature</code> alongside <code>SetCreatureTypes</code>.</strong> Passed over switching to <code>AddTypes([Artifact, Creature])</code> (the <code>usg.chimeric_staff</code> form). Because The Mechanist's target selector requires an artifact token at both targeting and resolution, and any later type-removing effect wins by timestamp either way, both forms behave identically while <code>BecomeCreature</code> avoids emitting extra shared-effect program tokens.</li>
-  <li><strong>Settled default — include <code>vow.sanguine_statuette</code> in one digest move.</strong> Folding Sanguine Statuette into MTG-767 shares the single refresh of the five Academy fixtures and three conformance receipt sets (named <code>artifact-creature-types</code> for the rule while leaving <code>valakut-other-mountains</code> frozen).</li>
-  <li><strong>Settled default — expose replacement through <code>PermanentData.creature_types</code> only.</strong> Passed over mirroring <code>SetCreatureTypes</code> into <code>temp_subtypes</code>; keeping <code>temp_subtypes</code> empty preserves the established <code>lci</code>/<code>snc</code>/<code>emn</code> contract used by policy encoding and LLM text.</li>
-  <li><strong>Security.</strong> Card-definition, test, and static JSON fixture updates only; no network, credential, filesystem, or untrusted-input surface changed (<code>lf security-review</code> not needed).</li>
+  <li><strong>Settled default — store preparation as <code>Modification::Prepared</code> in <code>GameState.effects</code>.</strong> Passed over a boolean field on <code>Permanent</code> (would grow the permanent struct or require a new v11 column and published API change) and a side table on <code>CastPermissions</code> (would leave phased-out prepared permanents invisible to observations, Scene, and interchangeability folding, and duplicate departure cleanup).</li>
+  <li><strong>Settled default — remove the exiled copy immediately on phase-out in <code>record_continuous</code>, without adding a permission-time gate.</strong> Matches XMage's <code>phaseOut</code> and existing <code>remove_permanent_from_combat</code>. Removing the copy and grant at phase-out and unprepare makes the stale-grant state unreachable, so no extra check in <code>grant_player</code> is needed.</li>
+  <li><strong>Settled default — recreate copies in <code>Game::phase_in</code> after <code>refresh_control()</code> rather than in <code>end_effects</code>.</strong> Keeps generic effect expiry free of control refreshes and object creation inside zone moves. Trade-off: tests that phase permanents out with a bounded duration (<code>EndOfTurn</code> / <code>UntilYourNextTurn</code>) expire without calling <code>phase_in</code> (tracked in follow-up Task <code>1cbfa0</code> below).</li>
+  <li><strong>Settled default — keep <code>Modification::Prepared</code> when phasing in without an inset.</strong> Follows CR 723.3 (only casting, unpreparing, or leaving the battlefield clears preparation); passed over stripping the designation on inset-less phase-in.</li>
+  <li><strong>Settled default — fix <code>MAX_DELAYED_EVENT_CODE</code> (8 &rarr; 9) and Molten Tide's waiting-trigger wording in this PR.</strong> Pre-existing on <code>main</code> since <code data-no-check>ac7e2ee22c</code>, hit in 182 of 300 QA games because <em>Pyre Rhymer</em> is a prepared creature; a one-constant + one-phrase fix with its own regression test.</li>
+  <li><strong>Security.</strong> Pure rules-engine state, observation vocabulary, text-formatting, and test changes; no network, auth, credential, filesystem, or untrusted-input parsing surfaces changed (<code>lf security-review</code> not needed).</li>
 </ul>
 
 <h2>Outside findings</h2>
 
-<lf-component name="decision" id="f1" title="Academy UI renders static printed type lines and ignores creature_types and temp_subtypes" recommendation="File Task">
-  <p><strong>Action taken (headless): filed as Task <code>MTG-777</code> in the <code>academy</code> wave</strong> (<em>Display effective creature types and temp subtypes on Academy permanents</em>).</p>
-  <p><code>PermanentState</code> in <code>academy/ui/src/lib/types.ts</code> (lines 140 and 166) already carries <code>temp_subtypes</code> and <code>creature_types</code> from the engine, but <code>BoardCard.svelte</code> (lines 264, 269) and <code>Inspect.svelte</code> (line 51) render only the printed <code>face.type_line</code>. Anyone watching or inspecting a game in Academy therefore sees no type-line change when The Mechanist, Sanguine Statuette, Chimeric Staff, or Eaten by Piranhas changes creature types. Policy tensors and LLM text already expose the replacement.</p>
+<p>Concept review's verb-naming note (<code>prepare_inset</code> / <code>unprepare_inset</code> &rarr; <code>prepare</code> / <code>unprepare</code>) was already resolved in the compress pass (<code data-no-check>56a885939b</code>), and both QA text-rendering failures were fixed and tested in <code data-no-check>528dd7da6d</code>. Three remaining items outside PR #793 were triaged headlessly:</p>
+
+<lf-component name="decision" id="f1" title="Eight engine and card tests phase permanents out with bounded durations (EndOfTurn / UntilYourNextTurn)" recommendation="File Task">
+  <p><strong>Action taken (headless): filed as Task <code>1cbfa0</code> in the <code>coverage</code> wave</strong> (<em>Use Indefinite duration for PhasedOut in tests and guard bounded phase-outs</em>; saved locally, pending Linear sync).</p>
+  <p>Eight existing tests still pass <code>EffectDuration::EndOfTurn</code> or <code>EffectDuration::UntilYourNextTurn</code> with <code>Modification::PhasedOut</code> (<code>managym/src/flow/statics.rs:3533</code>, <code>functioning_abilities.rs:576</code>, <code>sba.rs:629</code>, <code>state_edit/tests.rs:1138</code>, <code>tests/rules/cr_509_blockers.rs:429</code>, <code>cards/tests/cards/tla.rs:9978</code>, <code>vow.rs:1261</code>, <code>c17.rs:198</code>). No card produces a bounded phase-out; expiring via <code>end_effects</code> bypasses <code>Game::phase_in</code> (and therefore phase-in hooks like prepared copy recreation). Converting those eight tests to <code>Indefinite</code> and adding a <code>debug_assert!</code> in <code>record_continuous</code> prevents future tests from silently skipping <code>phase_in</code>.</p>
 </lf-component>
 
-<lf-component name="decision" id="f2" title="Multi-modification 'becomes' abilities emit four effects repeating the target selector" recommendation="Drop">
-  <p><strong>Action taken (headless): dropped.</strong> Rules model an animation as one continuous effect with one target, while 19 card definitions (including <code>tla.rs</code> and <code>vow.rs</code>) emit one <code>Effect::until_end_of_turn</code> per modification. The compress pass tidied <code>tla.rs</code> into a local <code>becomes</code> closure matching <code>vow.rs</code>; runtime target resolution and timestamps are identical, so refactoring 19 definitions and the effect schema does not clear the Task bar.</p>
+<lf-component name="decision" id="f2" title="Academy permanent badges omit Prepared and PhasedOut records" recommendation="File Task">
+  <p><strong>Action taken (headless): filed as Task <code>b47ca1</code> in the <code>academy</code> wave</strong> (<em>Display Prepared and PhasedOut permanent status badges in Academy</em>; saved locally, pending Linear sync).</p>
+  <p><code>recordStatuses</code> in <code>academy/ui/src/lib/board/badges.ts</code> (lines 38–50) maps continuous-effect records like <code>Saddled</code> onto board badges and Inspect provenance, but omits <code>Prepared</code> and <code>PhasedOut</code>. Academy does not fail on the new record and still shows exiled copies and stack provenance, so this does not block PR #793, but a human watching a phased-out prepared permanent in Academy currently sees no indicator on the permanent once its exiled copy disappears.</p>
 </lf-component>
+
+<lf-component name="decision" id="f3" title="Prepared copy refreshes only at prepare and phase-in (not when a copy effect later ends)" recommendation="Drop">
+  <p><strong>Action taken (headless): dropped.</strong></p>
+  <p>While phased in, changing copiable values leaves an existing prepared copy untouched (pre-existing behavior verified by <code>changing_copiable_values_leaves_preparation_as_it_was</code>). The mirror case — a prepared permanent phasing in while copying an inset-less creature (leaving it prepared with no copy) and later losing that copy effect — requires a copy effect outlasting the untap step and then ending. No catalog card reaches this, and XMage refreshes at the exact same two moments (<code>prepare</code> and <code>phaseIn</code>).</p>
+</lf-component>
+
+<p><strong>Related open Task:</strong> <strong>MTG-764</strong> (<em>Preserve prepare-spell identity when copying a spell</em>, currently running in the <code>coverage</code> wave) owns the still-<code>#[ignore]</code>d test <code>copying_a_prepare_spell_preserves_its_rules_identity</code> in <code>managym/cards/tests/cards/sos.rs</code>.</p>

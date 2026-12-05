@@ -1,4 +1,4 @@
-at: d5517d4687edc9f0b9456042addecacdb1f4e79e
+at: faa5ae8a681fee794c884e6ac46953d8e939ac07
 first:
   - path: docs/engine.md
     why: Preparation survives phasing while its copy does not
@@ -19,3 +19,5 @@ first:
 hide:
   - path: .lf/scratch/tour.yaml
     why: Reading order only
+  - path: .lf/scratch/ship-review.html
+    why: Compiled duplicate of the ship-review page
