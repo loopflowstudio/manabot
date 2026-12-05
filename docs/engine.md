@@ -2889,6 +2889,14 @@ grants them. On the caster’s turn the offer carries those terms, including
 flash timing and permission to spend mana of any type. If Azula leaves, the
 cards stay in exile and her permission ends.
 
+Scene keeps priority cast offers in native order and points each to the
+physical card. A route with different terms shows its mana price, additional
+costs and what happens when the spell leaves the stack. The announced spell
+and the spell on the stack retain that last term. Iroh can give Inspiration
+from Beyond a second flashback price, while equivalent routes for Revenge of
+the Rats appear as one offer. A payment that exiles a card from hand points to
+each eligible payment card for the chooser.
+
 **Optional payments.** A resolving optional cost is `Effect::OptionalPayment`
 with a `PaymentCost` (mana, waterbend taps against a generic obligation, or
 life) and `if_paid` / `if_declined` effect lists. `PaymentProgress` owns the payer, the

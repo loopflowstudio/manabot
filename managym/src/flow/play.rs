@@ -70,6 +70,15 @@ struct RouteCast {
     flash_surcharge: bool,
 }
 
+/// The terms fixed by a priority offer before X, optional costs, or targets.
+pub(crate) struct CastPrice {
+    pub mana: Option<ManaCost>,
+    pub additional: Vec<crate::state::ability::PaymentCost>,
+    pub spending: Option<ManaSpending>,
+    pub waterbend: bool,
+    pub leave_stack: LeaveStack,
+}
+
 /// Equal prefixes price alike even when different pip choices produced them.
 fn find_payable_hybrid(
     cost: &ManaCost,
@@ -220,6 +229,41 @@ impl Game {
             self.priority_cast_choices(player, object, profile, route, spell, permission.as_ref());
         self.casting_mana_cost_with_permission(object, cast, permission.as_ref())
             .map(|cost| cost.mana_value)
+    }
+
+    /// A price fixed by this offer that differs from the focused printing.
+    pub(crate) fn priority_cast_price(
+        &self,
+        player: PlayerId,
+        object: ObjectId,
+        profile: SpellProfile,
+        route: Option<PlayRoute>,
+    ) -> Option<CastPrice> {
+        let spell = crate::cards::content_pack::spell_face(&self.state[object], profile)?;
+        let route = route.unwrap_or(PlayRoute::Hand);
+        let permission = self.resolve_play_permission(object, route);
+        let cast =
+            self.priority_cast_choices(player, object, profile, route, spell, permission.as_ref());
+        if cast.route.is_none() && !cast.flash_surcharge && profile != SpellProfile::Cleaved {
+            return None;
+        }
+        let mut mana = self.casting_mana_cost_with_permission(object, cast, permission.as_ref());
+        if cast.flash_surcharge {
+            let surcharge = spell.flash_surcharge()?;
+            mana = mana.map(|cost| cost.plus(surcharge));
+        }
+        let mut additional: Vec<_> = spell.payment_costs().cloned().collect();
+        if let Some(permission) = &permission {
+            additional.extend(permission.terms.additional_costs.iter().cloned());
+            additional.extend(permission.life_cost(spell));
+        }
+        Some(CastPrice {
+            mana,
+            additional,
+            spending: permission.as_ref().and_then(|p| p.terms.spending),
+            waterbend: permission.is_some_and(|p| p.terms.cost == PlayCost::WaterbendManaValue),
+            leave_stack: cast.leave_stack,
+        })
     }
 
     fn priority_cast_choices(

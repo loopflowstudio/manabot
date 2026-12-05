@@ -35,6 +35,114 @@ fn ask_text(scene: &Scene) -> &[(u16, i32)] {
 }
 
 #[test]
+fn scene_prices_iroh_flashback_offers_in_native_order() {
+    use crate::{
+        agent::observation::Observation, decision::Command, search_state::witness,
+        state::player::PlayerConfig,
+    };
+    use std::collections::BTreeMap;
+
+    let deck = BTreeMap::from([
+        ("Island".into(), 37),
+        ("Iroh, Grand Lotus".into(), 1),
+        ("Inspiration from Beyond".into(), 1),
+        ("Revenge of the Rats".into(), 1),
+    ]);
+    let mut game = Game::new(
+        vec![
+            PlayerConfig::new("caster", deck.clone()),
+            PlayerConfig::new("opponent", deck),
+        ],
+        161,
+        false,
+    );
+    game.keep_opening_hands();
+    let caster = game.active_player();
+    while !game.can_cast_sorceries(caster) {
+        let space = game.action_space().unwrap();
+        let pass = space
+            .actions
+            .iter()
+            .position(|action| matches!(action, Action::PassPriority { .. }))
+            .unwrap();
+        game.step(pass).unwrap();
+    }
+    game.scenario_clear_hand(caster);
+    game.scenario_force_battlefield(caster, "Iroh, Grand Lotus", true)
+        .unwrap();
+    let spells = ["Inspiration from Beyond", "Revenge of the Rats"].map(|name| {
+        game.scenario_force_card_in_hand(caster, name).unwrap();
+        let object = *game
+            .state
+            .zones
+            .zone_objects(ZoneType::Hand, caster)
+            .last()
+            .unwrap();
+        game.move_object(object, ZoneType::Graveyard)
+    });
+    *game.state.mana_pool_mut(caster) = Mana::parse("5BBUU").into();
+    game.scenario_refresh_priority().unwrap();
+
+    let actions = &game.action_space().unwrap().actions;
+    let frame = game.semantic_decision_frame().unwrap();
+    let observation = Observation::for_player(&game, caster);
+    let exile = program(&LeaveStack::Exile).unwrap();
+    for card_frames in [false, true] {
+        let scene = project_with_offer_limit(&game, usize::MAX, card_frames)
+            .unwrap()
+            .admit()
+            .unwrap();
+        assert!(offers(&scene)
+            .map(|edge| edge.offered.unwrap())
+            .eq(0..actions.len()));
+        for (object, costs) in spells.into_iter().zip([&[7, 3][..], &[4]]) {
+            let casts: Vec<_> = offers(&scene)
+                .filter(|edge| matches!(actions[edge.offered.unwrap()], Action::CastSpell { object: card, .. } if card == object))
+                .collect();
+            assert_eq!(casts.len(), costs.len());
+            for (edge, &cost) in casts.iter().zip(costs) {
+                let slot = edge.offered.unwrap();
+                assert_eq!(
+                    observation.action_space.actions[slot].route_mana_value,
+                    Some(cost)
+                );
+                assert_eq!(edge.target, casts[0].target);
+                assert!(edge.literal.contains(&TextTerm::PayCost.word()));
+                let amount = number(cost.into());
+                assert!(edge
+                    .literal
+                    .windows(amount.len())
+                    .any(|words| words == amount));
+                assert!(edge.literal.ends_with(&exile));
+
+                let mut native = game.clone();
+                native.step(slot).unwrap();
+                native.take_observation_events();
+                let mut command = game.clone();
+                command
+                    .execute_semantic_command(&Command {
+                        command_id: "scene-cast-price".into(),
+                        expected_revision: frame.revision,
+                        offer_id: frame.offers[slot].id.0,
+                        answers: vec![],
+                        object_preconditions: vec![],
+                    })
+                    .unwrap();
+                assert!(witness(&native) == witness(&command), "cast offer {slot}");
+                let next = project_with_offer_limit(&command, usize::MAX, card_frames)
+                    .unwrap()
+                    .admit()
+                    .unwrap();
+                assert!(next.nodes.iter().any(|node| node.programs.contains(&exile)));
+            }
+            if casts.len() == 2 {
+                assert_ne!(casts[0].literal, casts[1].literal);
+            }
+        }
+    }
+}
+
+#[test]
 fn scene_projects_a_double_faced_permanent_under_a_temporary_token_copy() {
     use crate::{
         flow::decision::EffectFrame,
