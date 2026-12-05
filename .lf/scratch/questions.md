@@ -285,3 +285,10 @@ slots. The MTG-240 versions remain in the incoming commit. Keep main's
 Layer 6 implementation, tests, docs and QA alongside FIN's typed activation
 spending and history reads. This sync does not change the catalog or
 replace any conformance receipts.
+
+### MTG-711 sync onto `ca2349014f`
+
+Keep the FIN plan, notes, review pages and tour in the active scratch slots.
+The MTG-780 versions remain in main at `ca2349014f`. Keep main's ability
+sweep, mana attribution and QA changes. The catalog is unchanged by the sync
+and the existing verifiers still read all three FIN conformance receipts.

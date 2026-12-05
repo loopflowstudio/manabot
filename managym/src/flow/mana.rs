@@ -5933,22 +5933,18 @@ impl Game {
             .permanent_object(permanent)
             .expect("an automatic mana source is on the battlefield");
         if self.ability_coverage.is_some() {
-            let view = self.layer_view(permanent);
             if let Some(index) = activation {
-                let key = view
+                let key = self
+                    .layer_view(permanent)
                     .activated_abilities
                     .get(index)
                     .and_then(|ability| self.coverage_activation(source, index, ability));
                 if let Some(key) = key {
                     self.coverage_sink().mana(key);
                 }
-            } else if let Some(face) = self.coverage_face(source) {
-                let printed = default_content_pack().definition(face).unwrap();
-                let sink = self.coverage_sink();
-                for (index, ability) in printed.mana_abilities.iter().enumerate() {
-                    if view.mana_abilities.contains(ability) {
-                        sink.mana(AbilityKey(face, AbilityKind::Mana, index));
-                    }
+            } else {
+                for key in self.coverage_fixed_mana(permanent) {
+                    self.coverage_sink().mana(key);
                 }
             }
         }
