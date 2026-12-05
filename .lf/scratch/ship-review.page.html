@@ -1,153 +1,201 @@
-<h1>MTG-763 ship review: Recreate prepared insets when permanents phase in</h1>
+<h1>MTG-227 ship review: Clear deathtouch damage history at the state-based check (CR 704.5h)</h1>
 
-<p><strong>Status (headless ship-review).</strong> Implemented in <code data-no-check>3ecea51616</code>, concept-reviewed at <code data-no-check>982a55e035</code>, simplified in <code data-no-check>56a885939b</code>, QA-verified through real <code>managym.Env</code> games (with two LLM text rendering fixes landed in <code data-no-check>528dd7da6d</code>), synced onto <code>main</code> in <code data-no-check>d5517d4687</code>, and open in <a href="https://github.com/loopflowstudio/manabot/pull/793">PR #793</a> (head <code data-no-check>faa5ae8a68</code>). Two outside findings cleared the Task bar and were filed locally as <strong><code>1cbfa0</code></strong> (<code>coverage</code> wave) and <strong><code>b47ca1</code></strong> (<code>academy</code> wave, both pending Linear sync); one speculative finding was dropped. On PR #793, <em>Python Unit Tests</em>, <em>Semantic Kernel Conformance</em>, <em>Clean-machine Play</em>, <em>Academy Integration (contracts)</em>, <em>Integration (evaluation-long)</em> and <em>Integration (experiment)</em> have passed with zero failures so far; <em>Rust Tests</em>, <em>Academy UI</em>, <em>Protocol v1 Conformance</em> and <em>Engine Budget</em> are still running and deferred to CI.</p>
+<p><strong>Status (headless ship-review).</strong> Implemented in <code>fc854266c9</code>, concept-reviewed at <code>41e615fa0a</code> (verdict <strong>advance</strong>), compressed in <code>eae4bdd7d9</code> (inlining lethal-damage evaluation into the batch), QA-verified on release wheels against merge base <code>64e7b6478a</code> in <code>ff762d4d56</code>, and open in <a href="https://github.com/loopflowstudio/manabot/pull/790">PR #790</a>. All CI checks and all four release-package builds/installs passed at <code>822ef18371</code>, including <code>Engine Budget</code> (zero digest shifts; relative timing matches <code>main</code> within &plusmn;0.1%). Excluding <code>.lf/</code>, the diff touches 7 files under <code>managym/</code> (+196/&minus;54). No polish edits or follow-up Tasks clear the bar.</p>
 
 <h2>What changes for the person</h2>
 
-<p>Under CR 723.3, a <em>prepared</em> permanent keeps its prepared designation until its associated exiled spell copy is cast, an effect unprepares it, or it leaves the battlefield. Previously managym treated the presence of the exiled copy as the designation itself, so phasing out left the stale spell copy in exile and phasing back in never updated it.</p>
+<p>A creature that survives a deathtouch hit (for example, while indestructible or while temporarily not a creature) keeps its marked damage until cleanup (CR 704.5g), while its deathtouch record now expires at the state-based action check (CR 704.5h — the automatic rules check that runs before any player receives priority). Losing indestructible later in the turn no longer destroys the creature from that earlier hit; a fresh deathtouch hit does, even when total marked damage remains below toughness.</p>
 
-<ul>
-  <li><strong>Phasing out removes the exiled copy immediately while preserving the prepared designation.</strong> A prepared <em>Goblin Glasswright</em> (printed prepare spell: <em>Craft with Pride</em>) copying <em>Quill-Blade Laureate</em> (prepare spell: <em>Twofold Intent</em>) loses <em>Craft with Pride</em> from exile when it phases out, and creates a fresh <em>Twofold Intent</em> copy in exile when it phases in.</li>
-  <li><strong>Control settles before the fresh copy is created.</strong> On phase-in, the permanent's controller after control-changing effects expire or apply owns the new copy; casting permission continues to follow the permanent's current controller.</li>
-  <li><strong>Phasing in without a prepare spell preserves preparation.</strong> If the prepared permanent phases in while copying <em>Gray Ogre</em> (no prepare spell), it stays prepared with no copy in exile.</li>
-  <li><strong>Casting ends preparation at payment commit.</strong> Moving the exiled copy to the stack removes <code>Modification::Prepared</code> even if the spell is later countered, so phasing the source out and back in afterward creates no second copy.</li>
-  <li><strong>LLM text decisions render prepared permanents and Molten Tide's waiting trigger.</strong> QA sweeps across 900 real games caught and fixed two text-rendering crashes: <code>effect_phrase</code> now renders <code>Prepared</code> records, and continuation capture accepts delayed-event code 9 for <em>Pyre Rhymer</em>'s prepare spell <em>Molten Tide</em> ("whenever you tap a Mountain for mana") with corrected article phrasing.</li>
-</ul>
+<lf-component name="before-after">
+  <slot name="before">
+    <p><strong>Base <code>64e7b6478a</code>:</strong> Fynn, the Fangbearer + Bite Down deal 1 damage to a Gray Ogre protected by The Walls of Ba Sing Se. When Disenchant destroys the Walls, the stale deathtouch flag kills the Ogre immediately.</p>
+    <pre><code>[after Bite Down #1] p1 battlefield=[('The Walls of Ba Sing Se', 30, 0, False), ('Gray Ogre', 2, 1, True)] p1 graveyard=[]
+[after Disenchant on Walls] p1 battlefield=[] p1 graveyard=['The Walls of Ba Sing Se', 'Gray Ogre']</code></pre>
+  </slot>
+  <slot name="after">
+    <p><strong>Branch <code>eae4bdd7d9</code>:</strong> the first check consumes the deathtouch record while keeping 1 marked damage. After Disenchant removes the Walls, the Ogre stays on the battlefield with 1 damage.</p>
+    <pre><code>[after Bite Down #1] p1 battlefield=[('The Walls of Ba Sing Se', 30, 0, False), ('Gray Ogre', 2, 1, True)] p1 graveyard=[]
+[after Disenchant on Walls] p1 battlefield=[('Gray Ogre', 2, 1, False)] p1 graveyard=['The Walls of Ba Sing Se']</code></pre>
+  </slot>
+</lf-component>
 
-<p>Real text-decision output exercised in QA (<code>capture_text_decision(env).text</code>, verified in <code>tests/semantic/test_text_observation.py</code>):</p>
+<p>Run the five directed CR 704.5h tests (including Zetalpa, Primal Dawn 4/8 taking two 1-point deathtouch hits below its toughness, so only fresh deathtouch explains the second-hit death):</p>
 
-<pre><code># Prepared Goblin Glasswright (battlefield continuous-effect record):
-Effect 1: prepared; ... affects P3 (Goblin Glasswright)
-
-# Waiting delayed mana trigger from Pyre Rhymer's Molten Tide:
-... waits for its controller to tap a matching permanent for mana ...
-Whenever you tap a Mountain land for mana, Add {R}.</code></pre>
-
-<p>Exercise the phasing, v11 observability, Scene, and text witnesses together:</p>
-
-<pre><code>CARGO_BUILD_JOBS=2 cargo nextest run --manifest-path managym/Cargo.toml --profile ci --ignore-default-filter \
-  -p managym-cards --test sos --test observability -p managym-engine --lib \
-  -E 'test(/prepar|glasswright|emeritus_of_truce|changing_copiable_values/)' --test-threads 2 \
-  &amp;&amp; uv run pytest tests/semantic/test_text_observation.py -k "prepared_designation_reaches_text or waiting_mana_trigger_reaches_text"</code></pre>
+<pre><code>cd managym &amp;&amp; CARGO_BUILD_JOBS=2 cargo nextest run --locked --profile ci --ignore-default-filter -p managym -p managym-engine --lib --test rules_tests --test-threads 2 -E 'test(cr_704_5h)'</code></pre>
 
 <h2>How it works</h2>
 
-<p>The change separates two concepts that used to be conflated: the permanent's <strong>prepared designation</strong> (a public <code>Modification::Prepared</code> continuous-effect record attached to that battlefield appearance's <code>ObjectId</code> — the per-zone identity that expires on zone change) and its <strong>associated spell copy in exile</strong> (a <code>SpellCopy</code> object linked by a <code>PlayGrant</code> with <code>PlayKeyword::Prepared</code>).</p>
+<p>In <code>managym</code>, a single state-based action (SBA) check evaluates simultaneous deaths against the current <em>layer board</em> (the cached <code>Characteristics</code> view after continuous effects) and then commits them in one batch. Previously, <code>Permanent::deathtouch_damage</code> lived until end-of-turn cleanup alongside marked <code>damage</code>. Now the batch consumes the flag once it has chosen that batch's deaths and before resolving any death event can alter the board.</p>
 
 <table>
   <thead>
-    <tr><th>Concept / surface</th><th>Representation at HEAD</th><th>Ownership &amp; lifetime</th></tr>
+    <tr><th>Type / Method</th><th>Role</th><th>Lifetime &amp; invariants</th></tr>
   </thead>
   <tbody>
     <tr>
-      <td>Prepared designation</td>
-      <td><code>Modification::Prepared</code> (<code>EffectDuration::Indefinite</code>) in <code>GameState.effects</code> (indexed per object in <code>EffectRecords</code>)</td>
-      <td>Created by <code>Game::prepare</code>; cleared by <code>Game::unprepare</code> (effect or cast payment commit) or automatically by <code>end_effects_on</code> when the permanent leaves the battlefield.</td>
+      <td><code>Permanent::damage</code></td>
+      <td>Marked damage (CR 704.5g).</td>
+      <td>Unchanged; cleared at cleanup (CR 514.2) or by <code>set_damage(0)</code>.</td>
     </tr>
     <tr>
-      <td>Exiled prepare-spell copy</td>
-      <td><code>SpellCopy</code> in exile + <code>PlayGrant</code> (<code>PlayKeyword::Prepared</code>, <code>source: Some(object)</code>, <code>PlayDuration::WhileSourceOnBattlefield</code>)</td>
-      <td>Created by <code>create_prepared_copy</code> on prepare and on phase-in; removed immediately on phase-out (<code>remove_prepared_copy</code>), on unprepare, or by departure state-based action.</td>
+      <td><code>Permanent::deathtouch_damage</code></td>
+      <td>Deathtouch hit since last SBA check (CR 704.5h).</td>
+      <td>Serialized on <code>Permanent</code> (part of the canonical state digest — the hash of serialized engine state). Set only on positive damage; cleared on every live permanent when a batch runs.</td>
     </tr>
     <tr>
-      <td>Policy input (v11), Scene &amp; LLM text</td>
-      <td>Appended <code>"Prepared"</code> to <code>MODIFICATION_NAMES</code> (51 &rarr; 52), registered <code>Modification::Prepared</code> runtime token, added <code>"Prepared": "prepared"</code> to <code>effect_phrase</code></td>
-      <td>Reaches both viewers in v11 <em>shared effects</em> (the variable-length effect header/member rows used by policy networks) and <em>Scene</em> (the graph-based policy representation) with zero new permanent columns or public API changes.</td>
+      <td><code>TrackedState::mark_damage</code></td>
+      <td>Single runtime writer for damage + deathtouch flag.</td>
+      <td>Sets <code>deathtouch_damage = true</code> only when <code>deathtouch &amp;&amp; amount &gt; 0</code>.</td>
     </tr>
     <tr>
-      <td>Delayed mana trigger capture</td>
-      <td><code>MAX_DELAYED_EVENT_CODE = 9</code> in <code>agent/continuation.rs</code> + <code>with_indefinite_article</code> phrasing</td>
-      <td>Admits <code>DelayedTriggerEvent::TapForMana</code> (event code 9, e.g. <em>Molten Tide</em>) in text continuation frames without rejecting the frame.</td>
+      <td><code>TrackedState::clear_deathtouch_damage</code></td>
+      <td>Expires the check-scoped flag across live permanents.</td>
+      <td>Calls <code>note_write()</code> only if a flag was cleared; does not advance <code>Revisions</code> (neither layers nor trigger indexes read this field).</td>
+    </tr>
+    <tr>
+      <td><code>Game::perform_state_based_batch</code></td>
+      <td>Single owner of lethal-damage evaluation and expiry.</td>
+      <td>Runs after any <code>Decision::LegendRule</code> suspension; binds death events first, clears <code>deathtouch_damage</code> on all live permanents (including noncreatures and phased-out permanents), then resolves events. Returns <code>SbaProgress::Stable</code> if expiry was the only change.</td>
     </tr>
   </tbody>
 </table>
 
-<h3>Designation record and phasing hooks</h3>
+<h3>Batch evaluation and expiry</h3>
 
-<lf-diff path="managym/state/src/effect.rs" lines="192-201">
-  <lf-note line="199">Unit variant on <code>Modification</code>: mirrors <code>PhasedOut</code> and <code>Saddled</code>, keeps <code>Permanent</code> inline size unchanged, and carries the designation into v11 shared effects, Scene, and LLM text automatically.</lf-note>
+<lf-diff path="managym/src/flow/sba.rs" lines="192-270">
+  <lf-note line="216">Inlining the former <code>Game::has_lethal_damage</code> helper removes a redundant permanent lookup and <code>is_creature()</code> check per permanent while keeping the single caller in the batch.</lf-note>
+  <lf-note line="266">Cleared after simultaneous death events are bound and before resolving them — so if an indestructible grantor (such as The Walls of Ba Sing Se) dies in batch 1, batch 2 sees marked damage without the expired deathtouch flag.</lf-note>
 </lf-diff>
 
-<lf-diff path="managym/src/flow/effects.rs" lines="118-127">
-  <lf-note line="122">On phase-out, remove the exiled copy and its <code>PlayGrant</code> right beside leaving combat; <code>Modification::Prepared</code> stays on the battlefield appearance.</lf-note>
+<h3>Tracked damage write and zero-allocation clear</h3>
+
+<lf-diff path="managym/src/flow/game.rs" lines="1100-1123">
+  <lf-note line="1104">Guarding with <code>amount &gt; 0</code> prevents zero-damage events from setting the flag.</lf-note>
+  <lf-note line="1119">Only an actual clear calls <code>note_write()</code>, and no <code>Revisions</code> counter moves because neither layers nor trigger indexes depend on <code>deathtouch_damage</code> (verified by debug cache-revalidation assertions).</lf-note>
 </lf-diff>
 
-<lf-diff path="managym/src/flow/effects.rs" lines="469-501">
-  <lf-note line="496">Deduplicates <code>phasing_in</code> and recreates copies strictly after <code>refresh_control()</code>, so the controller after expired/active control effects owns each fresh copy.</lf-note>
+<lf-diff path="managym/state/src/permanent.rs" lines="371-378"></lf-diff>
+
+<lf-diff path="managym/cards/tests/cards/observability.rs" lines="205-212">
+  <lf-note line="209">The observability contract now states the true invariant: the SBA check consumes the record before priority, rather than assuming the creature always died.</lf-note>
 </lf-diff>
 
-<h3>Designation vs. copy lifecycle verbs</h3>
+<h3>Regression coverage (replacing the ignored CR 608 audit)</h3>
 
-<lf-diff path="managym/src/flow/zones.rs" lines="748-829">
-  <lf-note line="750"><code>is_prepared</code> reads the record directly (<code>Condition::SourceUnprepared</code> in <code>flow/statics.rs</code> now calls it too), so a phased-out prepared permanent is still recognized as prepared.</lf-note>
-  <lf-note line="775"><code>prepare</code> / <code>unprepare</code> own the designation plus copy; phasing calls only <code>remove_prepared_copy</code> / <code>create_prepared_copy</code>.</lf-note>
-  <lf-note line="798"><code>create_prepared_copy</code> reads <code>copiable_object(source)</code> and exits quietly if the permanent currently has no <code>InsetSpell::Prepared</code> (e.g. copying <em>Gray Ogre</em>).</lf-note>
-</lf-diff>
+<p>The ignored probe <code>audit_deathtouch_does_not_reapply_after_surviving_an_sba_check</code> in <code>managym/tests/rules/cr_608_resolution.rs</code> is retired in favor of five active tests:</p>
 
-<lf-diff path="managym/src/flow/zones.rs" lines="925-947">
-  <lf-note line="929">Looks up the exact source from the exiled copy's <code>PlayGrant</code> before moving it to the stack.</lf-note>
-  <lf-note line="943">CR 723.3: ends preparation at payment commit (before the spell can be countered), leaving the newly moved stack spell untouched.</lf-note>
-</lf-diff>
-
-<h3>QA text-agent fixes and SOS witness</h3>
-
-<lf-diff path="manabot/semantic/text_observation.py" lines="539-546">
-  <lf-note line="543"><code>effect_phrase</code> is a closed map; adding <code>"Prepared"</code> prevents <code>TextEncodingError</code> on every decision with a prepared permanent.</lf-note>
-</lf-diff>
-
-<lf-diff path="managym/src/agent/continuation.rs" lines="250-264">
-  <lf-note line="254">Pre-existing gap since <code data-no-check>ac7e2ee22c</code> exposed by <em>Pyre Rhymer</em> / <em>Molten Tide</em> in 182 of 300 QA games.</lf-note>
-</lf-diff>
-
-<lf-diff path="managym/cards/tests/cards/sos.rs" lines="720-750">
-  <lf-note line="733">Previously <code>#[ignore]</code>d SOS witness: <em>Craft with Pride</em> vanishes on phase-out, <em>Twofold Intent</em> appears on phase-in, stays in exile during targeting, grants double strike, and does not return on a second phase cycle.</lf-note>
-</lf-diff>
+<table>
+  <thead>
+    <tr><th>Test</th><th>Scenario pinned</th></tr>
+  </thead>
+  <tbody>
+    <tr>
+      <td><code>cr_704_5h_deathtouch_record_expires_at_the_sba_check</code></td>
+      <td>Real casts of Fynn, the Fangbearer + Bite Down onto Zetalpa, Primal Dawn (4/8 indestructible). Zetalpa loses all abilities after hit 1 and survives with 1 damage; hit 2 destroys it at 2 total damage (&lt; 8 toughness).</td>
+    </tr>
+    <tr>
+      <td><code>cr_704_5h_indestructible_grantor_dies_in_the_same_batch</code></td>
+      <td>The Walls of Ba Sing Se and Gray Ogre both take deathtouch damage while Hill Giant takes 3 normal damage. Batch 1 kills Walls; batch 2 kills Hill Giant (lethal marked damage) while Gray Ogre survives with 1 damage.</td>
+    </tr>
+    <tr>
+      <td><code>cr_704_5h_deathtouch_waits_for_the_legend_choice</code></td>
+      <td>Two Zetalpas trigger a legend-rule choice while a damaged Gray Ogre waits for the same batch. The record survives suspension; resolving the legend choice destroys the Ogre and expires the surviving Zetalpa's record.</td>
+    </tr>
+    <tr>
+      <td><code>cr_704_5h_deathtouch_expires_if_the_permanent_is_not_a_creature_at_the_check</code></td>
+      <td>An animated Mountain takes deathtouch damage, stops being a creature before the check, then re-animates later in the turn and survives.</td>
+    </tr>
+    <tr>
+      <td><code>flow::sba::tests::cr_704_5h_expiring_the_record_is_not_a_state_based_action</code></td>
+      <td>Expiring Darksteel Colossus's record returns <code>SbaProgress::Stable</code>; zero-damage deathtouch sets no record.</td>
+    </tr>
+  </tbody>
+</table>
 
 <h2>Engine performance impact</h2>
 
-<p>The diff edits <code>managym/src/</code> and <code>managym/state/</code>, so CI runs <code>Engine Budget</code> on PR #793. <strong>CI status:</strong> <code>Engine Budget</code> is still running on head <code data-no-check>faa5ae8a68</code> (currently on <em>Run the paired benchmarks</em>); final paired candidate-vs-reference numbers are deferred to CI.</p>
+<p><code>Engine Budget</code> on <a href="https://github.com/loopflowstudio/manabot/actions/runs/47541616238/job/145740959139">CI run 47541616238</a> (candidate <code>822ef18371</code> paired against baseline reference <code>142f2748d</code> on the same GitHub-hosted AMD EPYC 9V74 runner, <code>candidate/reference/reference/candidate</code> median, 10% tolerance) <strong>passed</strong> with zero digest changes. All three timing metrics are slower than <code>142f2748d</code>, so we inspected the uploaded artifact's per-seed/per-sample breakdown and compared against <code>main</code>'s last <code>managym/</code> run (<code>89052b7c38</code>, <a href="https://github.com/loopflowstudio/manabot/actions/runs/47532223424/job/145711802874">run 47532223424</a>) to separate MTG-227 from accumulated drift on <code>main</code>.</p>
+
+<table>
+  <thead>
+    <tr>
+      <th>Metric</th>
+      <th>Ref <code>142f2748d</code> (this runner)</th>
+      <th>Candidate <code>822ef18371</code></th>
+      <th>Branch vs <code>142f2748d</code></th>
+      <th><code>main</code> <code>89052b7c38</code> vs <code>142f2748d</code></th>
+      <th>Net delta vs <code>main</code></th>
+    </tr>
+  </thead>
+  <tbody>
+    <tr>
+      <td><code>bench_steps</code> throughput (512 games, 115,897 steps)</td>
+      <td>24,077.6/s</td>
+      <td>23,382.6/s</td>
+      <td>&minus;2.89%</td>
+      <td>&minus;2.84%</td>
+      <td><strong>&minus;0.05 pp</strong></td>
+    </tr>
+    <tr>
+      <td><code>bench_search</code> total (seeds 1&ndash;3)</td>
+      <td>89.473 s</td>
+      <td>93.984 s</td>
+      <td>+5.04%</td>
+      <td>+4.96%</td>
+      <td><strong>+0.08 pp</strong></td>
+    </tr>
+    <tr>
+      <td><code>bench_search</code> worst reply (seed 1)</td>
+      <td>2.119 s</td>
+      <td>2.208 s</td>
+      <td>+4.16%</td>
+      <td>+4.77%</td>
+      <td><strong>&minus;0.61 pp</strong></td>
+    </tr>
+    <tr>
+      <td>Digests (search seeds 1&ndash;3 &amp; steps)</td>
+      <td colspan="4">All 4 digests identical (<code>16887867001761502607</code>, <code>4762082723140902459</code>, <code>5016026495055840944</code>, <code>3012881727928954212</code>)</td>
+      <td><strong>0 trajectory shift</strong></td>
+    </tr>
+  </tbody>
+</table>
 
 <ul>
-  <li><strong>Data-structure footprint: zero growth.</strong> <code>Modification::Prepared</code> is a unit variant on an enum with &lt;256 variants and larger payload arms, so <code>size_of::&lt;Modification&gt;()</code>, <code>ContinuousEffect</code>, and <code>Permanent</code> are unchanged.</li>
-  <li><strong>Hot-path and allocation analysis:</strong>
-    <ul>
-      <li><code>flow/effects.rs::record_continuous</code> checks <code>is_prepared(object)</code> only inside <code>for object in phased_out</code> (zero executions when no permanent phases out).</li>
-      <li><code>flow/effects.rs::phase_in</code> keeps its <code>if !self.state.effects.any_phased_out() { return; }</code> fast path on every untap step (zero allocations or scans when nothing is phased out).</li>
-      <li><code>flow/zones.rs::commit_spell_payment</code> adds one call to <code>preparation_source(object)</code> per cast spell, which short-circuits on the first branch (<code>self.state[object].kind() != ObjectKind::SpellCopy</code>) for every ordinary card spell with no allocation.</li>
-      <li><code>agent/observation.rs</code> and <code>agent/record_vocabulary.rs</code> add one static string entry and one startup runtime token; no per-step work when no <code>Prepared</code> record exists.</li>
-    </ul>
-  </li>
-  <li><strong>Benchmark workload exposure &amp; digests:</strong> Neither <code>bench_steps</code> nor <code>bench_search</code> (which play the curated <code>ur-lessons-vs-gw-allies</code> decks) contains prepared or phasing cards, and no card definitions changed, so benchmark trajectories and digests are expected to stay identical to <code>managym/perf/baseline.json</code> (reference <code data-no-check>142f2748d6</code>: <code>bench_steps</code> 30,176 steps/s across 115,897 steps / 512 games, digest <code>3012881727928954212</code>; <code>bench_search</code> 71.979 s total, 1.699 s worst reply across seeds 1–3).</li>
+  <li><strong>Per-seed search breakdown (candidate vs <code>142f2748d</code>):</strong> seed 1 total <code>38.947 &rarr; 40.895 s</code> (+5.00%, worst <code>2.119 &rarr; 2.208 s</code> +4.16%), seed 2 total <code>23.290 &rarr; 24.459 s</code> (+5.02%, worst <code>1.267 &rarr; 1.317 s</code> +3.94%), seed 3 total <code>27.236 &rarr; 28.631 s</code> (+5.12%, worst <code>1.474 &rarr; 1.569 s</code> +6.46%). Raw sample spread across candidate #0/#3 was ~0.95% on search total (<code>93.541 s</code> vs <code>94.428 s</code>) and ~1.1% on steps (<code>23,515.3/s</code> vs <code>23,251.4/s</code>).</li>
+  <li><strong>Attribution:</strong> The entire ~+5% search / &minus;2.9% steps gap vs <code>142f2748d</code> already existed on <code>main</code> at <code>89052b7c38</code> (18 commits touching <code>managym/</code> landed between <code>142f2748d</code> and merge base <code>64e7b6478a</code>). MTG-227's net change relative to <code>main</code> is within &plusmn;0.1 pp on search total and steps — indistinguishable from noise.</li>
+  <li><strong>Hot-path &amp; allocation inspection:</strong> Zero heap allocations added; <code>Permanent</code> layout and size are unchanged. <code>clear_deathtouch_damage()</code> adds one linear boolean scan over <code>state.permanents</code> per SBA batch (next to <code>annihilate_opposing_counters()</code> and <code>board.iter()</code>, which already walk the board), with zero revision bumps and no <code>note_write()</code> when no permanent took deathtouch damage. Inlining <code>has_lethal_damage</code> removes one redundant permanent lookup and <code>is_creature()</code> check per permanent in the SBA loop.</li>
 </ul>
 
 <h2>Trade-offs &amp; security</h2>
 
 <ul>
-  <li><strong>Settled default — store preparation as <code>Modification::Prepared</code> in <code>GameState.effects</code>.</strong> Passed over a boolean field on <code>Permanent</code> (would grow the permanent struct or require a new v11 column and published API change) and a side table on <code>CastPermissions</code> (would leave phased-out prepared permanents invisible to observations, Scene, and interchangeability folding, and duplicate departure cleanup).</li>
-  <li><strong>Settled default — remove the exiled copy immediately on phase-out in <code>record_continuous</code>, without adding a permission-time gate.</strong> Matches XMage's <code>phaseOut</code> and existing <code>remove_permanent_from_combat</code>. Removing the copy and grant at phase-out and unprepare makes the stale-grant state unreachable, so no extra check in <code>grant_player</code> is needed.</li>
-  <li><strong>Settled default — recreate copies in <code>Game::phase_in</code> after <code>refresh_control()</code> rather than in <code>end_effects</code>.</strong> Keeps generic effect expiry free of control refreshes and object creation inside zone moves. Trade-off: tests that phase permanents out with a bounded duration (<code>EndOfTurn</code> / <code>UntilYourNextTurn</code>) expire without calling <code>phase_in</code> (tracked in follow-up Task <code>1cbfa0</code> below).</li>
-  <li><strong>Settled default — keep <code>Modification::Prepared</code> when phasing in without an inset.</strong> Follows CR 723.3 (only casting, unpreparing, or leaving the battlefield clears preparation); passed over stripping the designation on inset-less phase-in.</li>
-  <li><strong>Settled default — fix <code>MAX_DELAYED_EVENT_CODE</code> (8 &rarr; 9) and Molten Tide's waiting-trigger wording in this PR.</strong> Pre-existing on <code>main</code> since <code data-no-check>ac7e2ee22c</code>, hit in 182 of 300 QA games because <em>Pyre Rhymer</em> is a prepared creature; a one-constant + one-phrase fix with its own regression test.</li>
-  <li><strong>Security.</strong> Pure rules-engine state, observation vocabulary, text-formatting, and test changes; no network, auth, credential, filesystem, or untrusted-input parsing surfaces changed (<code>lf security-review</code> not needed).</li>
+  <li><strong>Keep the serialized per-permanent flag vs a drained per-check list.</strong> Replacing <code>Permanent::deathtouch_damage</code> with a transient list on turn state would make the lifetime structural, but would change the serialized <code>Permanent</code> shape and move every canonical digest across the repo. Keeping the flag preserves all unrelated digests and matches reference-engine precedent (Phase, Forge, and XMage all store a per-object boolean; Phase shares this per-check lifetime).</li>
+  <li><strong>Clear on all live permanents after binding deaths, not before legend choices.</strong> Expiring in <code>perform_state_based_batch</code> after candidate discovery holds the record across <code>Decision::LegendRule</code> suspension while still clearing phased-out permanents and noncreatures (such as de-animated lands) in the same pass.</li>
+  <li><strong>No revision bump; expiry alone returns <code>SbaProgress::Stable</code>.</strong> Matching <code>Player::drew_when_empty</code> (CR 704.5b), clearing an already-checked record is not itself a performed state-based action and does not trigger another SBA loop or invalidate layer/trigger caches.</li>
+  <li><strong>Intentional digest change on indestructible + deathtouch boards.</strong> Because <code>Permanent</code> feeds <code>state_digest()</code>, positions where a stale flag previously survived an SBA check now hash differently. In QA across 1,400 paired games, both seats' <code>toJSON()</code> observations matched in all 1,400 games, while 79 of 1,000 deathtouch-vs-indestructible games differed in internal <code>state_digest()</code> (the three inspected seeds — 20068, 20119, 20207 — all diverged on an indestructible creature holding marked damage: Fateshaper Aspirant 2/5 and Bark-Knuckle Boxer twice). None of the frozen conformance manifests or Engine Budget seeds hit this board, so no baseline needed re-recording.</li>
+  <li><strong>Security.</strong> Pure rules-engine change inside <code>managym/src/flow/</code> and <code>managym/state/</code> with no new external inputs, wire/protocol schemas, credentials, or I/O paths. <code>lf security-review</code> is not needed.</li>
 </ul>
 
 <h2>Outside findings</h2>
 
-<p>Concept review's verb-naming note (<code>prepare_inset</code> / <code>unprepare_inset</code> &rarr; <code>prepare</code> / <code>unprepare</code>) was already resolved in the compress pass (<code data-no-check>56a885939b</code>), and both QA text-rendering failures were fixed and tested in <code data-no-check>528dd7da6d</code>. Three remaining items outside PR #793 were triaged headlessly:</p>
+<p>Four deferred notes from concept review plus one pre-existing <code>main</code> benchmark note all sit below the bar for code edits or follow-up Tasks and are dropped.</p>
 
-<lf-component name="decision" id="f1" title="Eight engine and card tests phase permanents out with bounded durations (EndOfTurn / UntilYourNextTurn)" recommendation="File Task">
-  <p><strong>Action taken (headless): filed as Task <code>1cbfa0</code> in the <code>coverage</code> wave</strong> (<em>Use Indefinite duration for PhasedOut in tests and guard bounded phase-outs</em>; saved locally, pending Linear sync).</p>
-  <p>Eight existing tests still pass <code>EffectDuration::EndOfTurn</code> or <code>EffectDuration::UntilYourNextTurn</code> with <code>Modification::PhasedOut</code> (<code>managym/src/flow/statics.rs:3533</code>, <code>functioning_abilities.rs:576</code>, <code>sba.rs:629</code>, <code>state_edit/tests.rs:1138</code>, <code>tests/rules/cr_509_blockers.rs:429</code>, <code>cards/tests/cards/tla.rs:9978</code>, <code>vow.rs:1261</code>, <code>c17.rs:198</code>). No card produces a bounded phase-out; expiring via <code>end_effects</code> bypasses <code>Game::phase_in</code> (and therefore phase-in hooks like prepared copy recreation). Converting those eight tests to <code>Indefinite</code> and adding a <code>debug_assert!</code> in <code>record_continuous</code> prevents future tests from silently skipping <code>phase_in</code>.</p>
+<lf-component name="decision" id="f1" title="1. Redundant damage &gt; 0 guard in perform_state_based_batch" recommendation="Drop">
+  <p><code>TrackedState::mark_damage</code> now sets <code>deathtouch_damage</code> only for <code>amount &gt; 0</code>, and every writer that zeroes damage clears the flag, yet <code>perform_state_based_batch</code> still checks <code>permanent.damage &gt; 0</code>. Keeping the single integer comparison is free and preserves the documented contract for direct/constructed states (such as <code>SetDamage(0)</code>).</p>
 </lf-component>
 
-<lf-component name="decision" id="f2" title="Academy permanent badges omit Prepared and PhasedOut records" recommendation="File Task">
-  <p><strong>Action taken (headless): filed as Task <code>b47ca1</code> in the <code>academy</code> wave</strong> (<em>Display Prepared and PhasedOut permanent status badges in Academy</em>; saved locally, pending Linear sync).</p>
-  <p><code>recordStatuses</code> in <code>academy/ui/src/lib/board/badges.ts</code> (lines 38–50) maps continuous-effect records like <code>Saddled</code> onto board badges and Inspect provenance, but omits <code>Prepared</code> and <code>PhasedOut</code>. Academy does not fail on the new record and still shows exiled copies and stack provenance, so this does not block PR #793, but a human watching a phased-out prepared permanent in Academy currently sees no indicator on the permanent once its exiled copy disappears.</p>
+<lf-component name="decision" id="f2" title="2. Deathtouch origin stays hidden during rare pre-SBA decisions" recommendation="Drop">
+  <p><code>deathtouch_damage</code> remains <code>Seen::Transient</code>. During a legend-rule or mid-resolution choice before the SBA check runs, the viewer sees marked <code>damage</code> but not whether a deathtouch source dealt it. No offered choice in the catalog can change that creature's fate before the batch commits, so widening the observation schema is unwarranted.</p>
 </lf-component>
 
-<lf-component name="decision" id="f3" title="Prepared copy refreshes only at prepare and phase-in (not when a copy effect later ends)" recommendation="Drop">
-  <p><strong>Action taken (headless): dropped.</strong></p>
-  <p>While phased in, changing copiable values leaves an existing prepared copy untouched (pre-existing behavior verified by <code>changing_copiable_values_leaves_preparation_as_it_was</code>). The mirror case — a prepared permanent phasing in while copying an inset-less creature (leaving it prepared with no copy) and later losing that copy effect — requires a copy effect outlasting the untap step and then ending. No catalog card reaches this, and XMage refreshes at the exact same two moments (<code>prepare</code> and <code>phaseIn</code>).</p>
+<lf-component name="decision" id="f3" title="3. Recorded digests through indestructible + deathtouch boards move" recommendation="Drop">
+  <p>Any future or external replay whose canonical digest passes through a creature surviving deathtouch will reflect the cleared flag. All 23 frozen semantic conformance digests and all 4 Engine Budget digests stayed intact, so no re-recording is needed here.</p>
 </lf-component>
 
-<p><strong>Related open Task:</strong> <strong>MTG-764</strong> (<em>Preserve prepare-spell identity when copying a spell</em>, currently running in the <code>coverage</code> wave) owns the still-<code>#[ignore]</code>d test <code>copying_a_prepare_spell_preserves_its_rules_identity</code> in <code>managym/cards/tests/cards/sos.rs</code>.</p>
+<lf-component name="decision" id="f4" title="4. Three integration fixtures write permanent.deathtouch_damage directly" recommendation="Drop">
+  <p><code>mark_deathtouch_hit</code> in <code>managym/tests/rules/cr_704_sba.rs</code> mutates the raw permanent field because <code>TrackedState::mark_damage</code> is <code>pub(crate)</code>. The headline Zetalpa regression and the release-wheel QA demo both cast real spells (Fynn + Bite Down) through <code>mark_damage</code>, and the in-crate unit test exercises <code>mark_damage(..., 0, true)</code> directly.</p>
+</lf-component>
+
+<lf-component name="decision" id="f5" title="5. Pre-existing main drift (~+5% search / &minus;2.8% steps) since Engine Budget baseline 142f2748d" recommendation="Drop">
+  <p>The 18 <code>managym/</code> commits between baseline <code>142f2748d</code> and merge base <code>64e7b6478a</code> accumulated +4.96% search total and &minus;2.84% steps throughput on <code>main</code> (measured in run 47532223424). Both <code>main</code> and this branch stay comfortably within the 10% budget, and MTG-227 adds no measurable cost (&plusmn;0.1 pp vs <code>main</code>).</p>
+</lf-component>

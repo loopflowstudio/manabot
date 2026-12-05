@@ -199,6 +199,15 @@ Read when the change touches the rules engine (`managym/src`, `managym/state`, `
   base wheel unzipped to `.runs/base-site` with `PYTHONPATH` as the control:
   in MTG-486, 100 games took about 2 s per engine, with 625 self-exiles on base
   and 0 after the fix.
+- Deathtouch SBAs (CR 704.5h): use Fynn, the Fangbearer and Bite Down to
+  put 1 damage on a Gray Ogre protected by The Walls of Ba Sing Se. After
+  Disenchant destroys the Walls, the Ogre must still have 1 damage and
+  remain on the battlefield. To isolate fresh deathtouch on a second hit,
+  use a creature whose toughness exceeds both hits combined, as in
+  `cr_704_5h_deathtouch_record_expires_at_the_sba_check`. When pairing
+  runs, hash both seats' `toJSON()` separately from `state_digest()` so a
+  change in internal damage history can be distinguished from a changed
+  decision.
 - Intervening-if triggers that read their triggering object (`Except::Triggering`):
   force the trigger's source, the other permanents and Goblin Firebomb (flash
   artifact, `{7}, {T}, sacrifice: destroy target permanent`) onto the battlefield

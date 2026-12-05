@@ -3,7 +3,7 @@
 <head>
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
-<title>MTG-767 concept review: the plan, before code</title>
+<title>MTG-227 concept review: the deathtouch record and the state-based check</title>
 <style>
 /* Default review page theme tokens (light and dark).
  * Override per repository in `.lf/theme.css` (CSS custom properties only). */
@@ -848,101 +848,202 @@ button.lf-btn-quiet[aria-pressed="true"] {
 </head>
 <body>
 <main class="lf-page">
-<h1>MTG-767 concept review: the plan, before code</h1>
+<h1>MTG-227 concept review: the deathtouch record and the state-based check</h1>
 
-<p>Area: how card definitions say "becomes a [creature type] artifact creature" (CR 205.1b), for one engine catalog whose content digest is pinned by Academy fixtures and conformance receipts. Reviewed at <code>3bfb370b9f</code>; no production code has changed yet.</p>
+<p><strong>Area:</strong> managym's state-based action check (<code>flow/sba.rs</code>) and the damage facts it reads
+off <code>Permanent</code>, as used by every game runner, search fork and Academy session on one engine build.
+<strong>Stage:</strong> built review of the implementation pass.</p>
 
-<p><strong>Result: the plan's rule reading and engine choice are right; its scope was one card short.</strong> <code>plan.md</code> now also moves Sanguine Statuette, which has the same wording and the same defect. No engine, schema or policy-input change is needed, and nothing here needs a person's decision.</p>
+<p><strong>Verdict: advance.</strong> The code now gives CR 704.5h's record the lifetime the rule gives it. The plan
+carries no review targets; the five <code>cr_704_5h</code> tests pass on this checkout, and each one stages the
+scenario its name cites. No finding blocks the outcome; three notes wait for ship-review.</p>
 
 <h2>Domain vs code concepts</h2>
 
 <table>
-<tr><th>Rules concept</th><th>Code concept</th><th>Match</th></tr>
-<tr><td>"becomes a [type] artifact creature": replaces creature types, keeps card types and other subtypes</td><td><code>Modification::SetCreatureTypes</code></td><td>Matches. The layer pass drops creature subtypes, keeps <code>Clue</code>, appends the new list.</td></tr>
-<tr><td>"in addition to its other types" / "It's still a land": keeps everything</td><td><code>Modification::AddSubtypes</code></td><td>Matches for the seven cards that print a retention clause.</td></tr>
-<tr><td>The Mechanist, Sanguine Statuette: first wording</td><td><code>AddSubtypes</code></td><td><strong>Mismatch.</strong> Both keep the prior creature type.</td></tr>
-<tr><td>Chimeric Staff: first wording</td><td><code>SetCreatureTypes</code></td><td>Matches; it is the precedent.</td></tr>
-<tr><td>What a viewer sees after a set</td><td><code>PermanentData.creature_types = Some([...])</code>, <code>temp_subtypes</code> empty</td><td>Matches the existing <code>lci</code>/<code>snc</code>/<code>emn</code> contract. Tensor and LLM text read it.</td></tr>
+  <thead><tr><th>Domain (CR)</th><th>Code at HEAD</th><th>Match?</th></tr></thead>
+  <tbody>
+    <tr>
+      <td>704.5g: damage <em>marked</em> on a creature, removed at cleanup (514.2)</td>
+      <td><code>Permanent::damage</code>, cleared by <code>Game::clear_damage</code> at cleanup</td>
+      <td>Matches. Untouched by this change.</td>
+    </tr>
+    <tr>
+      <td>704.5h: dealt damage by a deathtouch source <em>since the last time state-based actions were checked</em></td>
+      <td><code>Permanent::deathtouch_damage</code>, set by <code>mark_damage</code> on positive damage, expired by
+      <code>TrackedState::clear_deathtouch_damage</code> in the batch that reads it</td>
+      <td><strong>Now matches.</strong> Before this branch the record lived until cleanup.</td>
+    </tr>
+    <tr>
+      <td>704.5b: drew from an empty library <em>since the last check</em></td>
+      <td><code>Player::drew_when_empty</code>, read then cleared in <code>commit_state_based_losses</code></td>
+      <td>Matches. The two since-the-last-check facts each expire where they are read.</td>
+    </tr>
+    <tr>
+      <td>One check = one simultaneous batch (704.3), legend choices included</td>
+      <td><code>perform_state_based_actions</code> → (optional <code>Decision::LegendRule</code>) → <code>perform_state_based_batch</code></td>
+      <td>Matches. <code>has_lethal_damage</code> has one caller, in the batch, so the batch is the single owner of "a check happened".</td>
+    </tr>
+  </tbody>
 </table>
 
-<p>The engine already has one type per rule. The defect is two definitions picking the wrong one.</p>
-
-<div class="lf-codeblock" data-path="managym/src/flow/layers.rs"><div class="lf-codeblock-header"><span class="lf-codeblock-path">managym/src/flow/layers.rs:3561-3570</span></div><div class="lf-codeblock-scroll"><table class="lf-code-table"><tbody>
-<tr class="lf-code-row" data-line="3561"><td class="lf-ln lf-ln-single">3561</td><td>                Modification::SetCreatureTypes(types) =&gt; {</td></tr>
-<tr class="lf-code-row" data-line="3562"><td class="lf-ln lf-ln-single">3562</td><td>                    let view = self.view_mut(id);</td></tr>
-<tr class="lf-code-row" data-line="3563"><td class="lf-ln lf-ln-single">3563</td><td>                    view.creature_types_set = true;</td></tr>
-<tr class="lf-code-row" data-line="3564"><td class="lf-ln lf-ln-single">3564</td><td>                    let details = view.details_mut();</td></tr>
-<tr class="lf-code-row" data-line="3565"><td class="lf-ln lf-ln-single">3565</td><td>                    details.creature_types = CreatureTypes::default();</td></tr>
-<tr class="lf-code-row" data-line="3566"><td class="lf-ln lf-ln-single">3566</td><td>                    details.subtypes.retain(|s| !is_creature_type(s));</td></tr>
-<tr class="lf-code-row" data-line="3567"><td class="lf-ln lf-ln-single">3567</td><td>                    details.subtypes.extend(types.iter().cloned());</td></tr>
-<tr class="lf-code-row" data-line="3568"><td class="lf-ln lf-ln-single">3568</td><td>                    details.added_subtypes.retain(|s| !is_creature_type(s));</td></tr>
-<tr class="lf-code-row" data-line="3569"><td class="lf-ln lf-ln-single">3569</td><td>                    self.object_mut(id).dirty |= DIRTY_TYPES;</td></tr>
-<tr class="lf-code-row" data-line="3570"><td class="lf-ln lf-ln-single">3570</td><td>                }</td></tr>
-</tbody></table></div></div>
-
-<h2>Biggest mismatch and recommendation</h2>
-
-<p>The plan excluded "other cards using <code>AddSubtypes</code>" wholesale. Sorting them by printed wording leaves exactly one more card on The Mechanist's row.</p>
+<h2>Biggest mismatch, closed</h2>
 
 <div class="lf-before-after">
   <div class="lf-before-after-pane">
     <div class="lf-before-after-label">Before</div>
     
-<p><strong>Plan as written:</strong> fix The Mechanist only.</p>
-<div class="lf-codeblock" data-path="managym/cards/src/vow.rs"><div class="lf-codeblock-header"><span class="lf-codeblock-path">managym/cards/src/vow.rs:3729-3734</span></div><div class="lf-codeblock-scroll"><table class="lf-code-table"><tbody>
-<tr class="lf-code-row" data-line="3729"><td class="lf-ln lf-ln-single">3729</td><td>                            becomes(Modification::BecomeCreature),</td></tr>
-<tr class="lf-code-row" data-line="3730"><td class="lf-ln lf-ln-single">3730</td><td>                            becomes(Modification::AddSubtypes(vec![&quot;Vampire&quot;.into()])),</td></tr>
-<tr class="lf-code-row" data-line="3731"><td class="lf-ln lf-ln-single">3731</td><td>                            becomes(Modification::base_pt(Some(3), Some(3))),</td></tr>
-<tr class="lf-code-row" data-line="3732"><td class="lf-ln lf-ln-single">3732</td><td>                            becomes(Modification::AddKeywords(Keywords::of(&amp;[Keyword::Haste]))),</td></tr>
-<tr class="lf-code-row" data-line="3733"><td class="lf-ln lf-ln-single">3733</td><td>                        ],</td></tr>
-<tr class="lf-code-row" data-line="3734"><td class="lf-ln lf-ln-single">3734</td><td>                        vec![],</td></tr>
+    <p><strong>Base:</strong> the record outlived the check that read it. An indestructible creature dealt 1
+    deathtouch damage carried a hidden destruction obligation until cleanup; losing indestructible later in the turn
+    destroyed it.</p>
+    <div class="lf-codeblock" data-path="managym/src/flow/statics.rs"><div class="lf-codeblock-header"><span class="lf-codeblock-path">managym/src/flow/statics.rs:2614-2631</span></div><div class="lf-codeblock-scroll"><table class="lf-code-table"><tbody>
+<tr class="lf-code-row" data-line="2614"><td class="lf-ln lf-ln-single">2614</td><td>    /// Check marked damage and deathtouch damage for this SBA batch</td></tr>
+<tr class="lf-code-row" data-line="2615"><td class="lf-ln lf-ln-single">2615</td><td>    /// (CR 704.5g/h) against the permanent&#39;s layered characteristics.</td></tr>
+<tr class="lf-code-row" data-line="2616"><td class="lf-ln lf-ln-single">2616</td><td>    pub(crate) fn has_lethal_damage(</td></tr>
+<tr class="lf-code-row" data-line="2617"><td class="lf-ln lf-ln-single">2617</td><td>        &amp;self,</td></tr>
+<tr class="lf-code-row" data-line="2618"><td class="lf-ln lf-ln-single">2618</td><td>        permanent_id: PermanentId,</td></tr>
+<tr class="lf-code-row" data-line="2619"><td class="lf-ln lf-ln-single">2619</td><td>        characteristics: &amp;Characteristics,</td></tr>
+<tr class="lf-code-row" data-line="2620"><td class="lf-ln lf-ln-single">2620</td><td>    ) -&gt; bool {</td></tr>
+<tr class="lf-code-row" data-line="2621"><td class="lf-ln lf-ln-single">2621</td><td>        let Some(permanent) = self.state.permanents[permanent_id].as_ref() else {</td></tr>
+<tr class="lf-code-row" data-line="2622"><td class="lf-ln lf-ln-single">2622</td><td>            return false;</td></tr>
+<tr class="lf-code-row" data-line="2623"><td class="lf-ln lf-ln-single">2623</td><td>        };</td></tr>
+<tr class="lf-code-row" data-line="2624"><td class="lf-ln lf-ln-single">2624</td><td>        if !characteristics.is_creature() {</td></tr>
+<tr class="lf-code-row" data-line="2625"><td class="lf-ln lf-ln-single">2625</td><td>            return false;</td></tr>
+<tr class="lf-code-row" data-line="2626"><td class="lf-ln lf-ln-single">2626</td><td>        }</td></tr>
+<tr class="lf-code-row" data-line="2627"><td class="lf-ln lf-ln-single">2627</td><td>        if permanent.deathtouch_damage &amp;&amp; permanent.damage &gt; 0 {</td></tr>
+<tr class="lf-code-row" data-line="2628"><td class="lf-ln lf-ln-single">2628</td><td>            return true;</td></tr>
+<tr class="lf-code-row" data-line="2629"><td class="lf-ln lf-ln-single">2629</td><td>        }</td></tr>
+<tr class="lf-code-row" data-line="2630"><td class="lf-ln lf-ln-single">2630</td><td>        permanent.damage &gt;= characteristics.toughness</td></tr>
+<tr class="lf-code-row" data-line="2631"><td class="lf-ln lf-ln-single">2631</td><td>    }</td></tr>
 </tbody></table></div></div>
-<p>Sanguine Statuette keeps <code>AddSubtypes</code>. A token copy of it that The Mechanist made a Construct, then animated by a Blood sacrifice, is a Construct Vampire. A later Task fixing it pays a second full receipt refresh.</p>
 
   </div>
   <div class="lf-before-after-pane">
     <div class="lf-before-after-label">After</div>
     
-<p><strong>Plan now (proposed, not yet built):</strong> both cards use the Chimeric Staff form.</p>
-<div class="lf-codeblock" data-path="managym/cards/src/usg.rs"><div class="lf-codeblock-header"><span class="lf-codeblock-path">managym/cards/src/usg.rs:152-158</span></div><div class="lf-codeblock-scroll"><table class="lf-code-table"><tbody>
-<tr class="lf-code-row" data-line="152"><td class="lf-ln lf-ln-single">152</td><td>                        Modification::AddTypes(vec![CardType::Artifact, CardType::Creature]),</td></tr>
-<tr class="lf-code-row" data-line="153"><td class="lf-ln lf-ln-single">153</td><td>                    ),</td></tr>
-<tr class="lf-code-row" data-line="154"><td class="lf-ln lf-ln-single">154</td><td>                    Effect::until_end_of_turn(</td></tr>
-<tr class="lf-code-row" data-line="155"><td class="lf-ln lf-ln-single">155</td><td>                        ObjectSelector::This,</td></tr>
-<tr class="lf-code-row" data-line="156"><td class="lf-ln lf-ln-single">156</td><td>                        Modification::SetCreatureTypes(vec![&quot;Construct&quot;.into()]),</td></tr>
-<tr class="lf-code-row" data-line="157"><td class="lf-ln lf-ln-single">157</td><td>                    ),</td></tr>
-<tr class="lf-code-row" data-line="158"><td class="lf-ln lf-ln-single">158</td><td>                    Effect::until_end_of_turn(</td></tr>
+    <p><strong>HEAD:</strong> the batch consumes the record for every live permanent, after candidates are bound and
+    before their death events run.</p>
+    <div class="lf-codeblock" data-path="managym/src/flow/sba.rs"><div class="lf-codeblock-header"><span class="lf-codeblock-path">managym/src/flow/sba.rs:258-266</span></div><div class="lf-codeblock-scroll"><table class="lf-code-table"><tbody>
+<tr class="lf-hunk"><td colspan="4">@@ -258,6 +258,10 @@ impl Game {</td></tr>
+<tr class="lf-ctx lf-code-row" data-old-line="258" data-line="258"><td class="lf-ln lf-ln-old">258</td><td class="lf-ln lf-ln-new">258</td><td class="lf-sign"> </td><td>            );</td></tr>
+<tr class="lf-ctx lf-code-row" data-old-line="259" data-line="259"><td class="lf-ln lf-ln-old">259</td><td class="lf-ln lf-ln-new">259</td><td class="lf-sign"> </td><td>            (events, rules)</td></tr>
+<tr class="lf-ctx lf-code-row" data-old-line="260" data-line="260"><td class="lf-ln lf-ln-old">260</td><td class="lf-ln lf-ln-new">260</td><td class="lf-sign"> </td><td>        };</td></tr>
+<tr class="lf-add lf-code-row" data-line="261"><td class="lf-ln lf-ln-old"></td><td class="lf-ln lf-ln-new">261</td><td class="lf-sign">+</td><td>        // Like drew_when_empty, deathtouch damage expires when checked. Losses</td></tr>
+<tr class="lf-add lf-code-row" data-line="262"><td class="lf-ln lf-ln-old"></td><td class="lf-ln lf-ln-new">262</td><td class="lf-sign">+</td><td>        // are checked before legend choices, but damage candidates are not</td></tr>
+<tr class="lf-add lf-code-row" data-line="263"><td class="lf-ln lf-ln-old"></td><td class="lf-ln lf-ln-new">263</td><td class="lf-sign">+</td><td>        // known until those choices finish. Expiring the record is not an SBA.</td></tr>
+<tr class="lf-add lf-code-row" data-line="264"><td class="lf-ln lf-ln-old"></td><td class="lf-ln lf-ln-new">264</td><td class="lf-sign">+</td><td>        self.state.clear_deathtouch_damage();</td></tr>
+<tr class="lf-ctx lf-code-row" data-old-line="261" data-line="265"><td class="lf-ln lf-ln-old">261</td><td class="lf-ln lf-ln-new">265</td><td class="lf-sign"> </td><td>        for (object, rule) in rules {</td></tr>
+<tr class="lf-ctx lf-code-row" data-old-line="262" data-line="266"><td class="lf-ln lf-ln-old">262</td><td class="lf-ln lf-ln-new">266</td><td class="lf-sign"> </td><td>            self.presentation_rule(object, rule);</td></tr>
+<tr class="lf-ctx lf-code-row" data-old-line="263" data-line="267"><td class="lf-ln lf-ln-old">263</td><td class="lf-ln lf-ln-new">267</td><td class="lf-sign"> </td><td>        }</td></tr>
 </tbody></table></div></div>
-<p>One digest move, one receipt set, named <code>artifact-creature-types</code> for the rule since it no longer covers one card. New test: <code>vow::sanguine_statuette_replaces_a_prior_creature_type_with_vampire</code>.</p>
 
   </div>
 </div>
 
 
-<p>The Mechanist today:</p>
-<div class="lf-codeblock" data-path="managym/cards/src/tla.rs"><div class="lf-codeblock-header"><span class="lf-codeblock-path">managym/cards/src/tla.rs:9503-9511</span></div><div class="lf-codeblock-scroll"><table class="lf-code-table"><tbody>
-<tr class="lf-code-row" data-line="9503"><td class="lf-ln lf-ln-single">9503</td><td>                    Effect::until_end_of_turn(</td></tr>
-<tr class="lf-code-row" data-line="9504"><td class="lf-ln lf-ln-single">9504</td><td>                        ObjectSelector::Target(TargetSpec::permanent_you_control(CardPredicate {</td></tr>
-<tr class="lf-code-row" data-line="9505"><td class="lf-ln lf-ln-single">9505</td><td>                            token: true,</td></tr>
-<tr class="lf-code-row" data-line="9506"><td class="lf-ln lf-ln-single">9506</td><td>                            card_type: Some(CardType::Artifact),</td></tr>
-<tr class="lf-code-row" data-line="9507"><td class="lf-ln lf-ln-single">9507</td><td>                            ..Default::default()</td></tr>
-<tr class="lf-code-row" data-line="9508"><td class="lf-ln lf-ln-single">9508</td><td>                        })),</td></tr>
-<tr class="lf-code-row" data-line="9509"><td class="lf-ln lf-ln-single">9509</td><td>                        Modification::AddSubtypes(vec![&quot;Construct&quot;.into()]),</td></tr>
-<tr class="lf-code-row" data-line="9510"><td class="lf-ln lf-ln-single">9510</td><td>                    ),</td></tr>
-<tr class="lf-code-row" data-line="9511"><td class="lf-ln lf-ln-single">9511</td><td>                    Effect::until_end_of_turn(</td></tr>
+<p>The writer and the new expiry. Neither advances a <code>Revisions</code> counter, the same as the neighbouring damage
+writes, and the expiry reports a write only when a record was set:</p>
+<div class="lf-codeblock" data-path="managym/src/flow/game.rs"><div class="lf-codeblock-header"><span class="lf-codeblock-path">managym/src/flow/game.rs:1100-1123</span></div><div class="lf-codeblock-scroll"><table class="lf-code-table"><tbody>
+<tr class="lf-hunk"><td colspan="4">@@ -1101,12 +1101,26 @@ impl TrackedState {</td></tr>
+<tr class="lf-ctx lf-code-row" data-old-line="1101" data-line="1101"><td class="lf-ln lf-ln-old">1101</td><td class="lf-ln lf-ln-new">1101</td><td class="lf-sign"> </td><td>        self.note_write();</td></tr>
+<tr class="lf-ctx lf-code-row" data-old-line="1102" data-line="1102"><td class="lf-ln lf-ln-old">1102</td><td class="lf-ln lf-ln-new">1102</td><td class="lf-sign"> </td><td>        if let Some(permanent) = self.permanent_untracked(permanent_id) {</td></tr>
+<tr class="lf-ctx lf-code-row" data-old-line="1103" data-line="1103"><td class="lf-ln lf-ln-old">1103</td><td class="lf-ln lf-ln-new">1103</td><td class="lf-sign"> </td><td>            permanent.take_damage(amount);</td></tr>
+<tr class="lf-del lf-code-row" data-old-line="1104"><td class="lf-ln lf-ln-old">1104</td><td class="lf-ln lf-ln-new"></td><td class="lf-sign">-</td><td>            if deathtouch {</td></tr>
+<tr class="lf-add lf-code-row" data-line="1104"><td class="lf-ln lf-ln-old"></td><td class="lf-ln lf-ln-new">1104</td><td class="lf-sign">+</td><td>            if deathtouch &amp;&amp; amount &gt; 0 {</td></tr>
+<tr class="lf-ctx lf-code-row" data-old-line="1105" data-line="1105"><td class="lf-ln lf-ln-old">1105</td><td class="lf-ln lf-ln-new">1105</td><td class="lf-sign"> </td><td>                permanent.deathtouch_damage = true;</td></tr>
+<tr class="lf-ctx lf-code-row" data-old-line="1106" data-line="1106"><td class="lf-ln lf-ln-old">1106</td><td class="lf-ln lf-ln-new">1106</td><td class="lf-sign"> </td><td>            }</td></tr>
+<tr class="lf-ctx lf-code-row" data-old-line="1107" data-line="1107"><td class="lf-ln lf-ln-old">1107</td><td class="lf-ln lf-ln-new">1107</td><td class="lf-sign"> </td><td>        }</td></tr>
+<tr class="lf-ctx lf-code-row" data-old-line="1108" data-line="1108"><td class="lf-ln lf-ln-old">1108</td><td class="lf-ln lf-ln-new">1108</td><td class="lf-sign"> </td><td>    }</td></tr>
+<tr class="lf-ctx lf-code-row" data-old-line="1109" data-line="1109"><td class="lf-ln lf-ln-old">1109</td><td class="lf-ln lf-ln-new">1109</td><td class="lf-sign"> </td><td></td></tr>
+<tr class="lf-add lf-code-row" data-line="1110"><td class="lf-ln lf-ln-old"></td><td class="lf-ln lf-ln-new">1110</td><td class="lf-sign">+</td><td>    /// Expire the deathtouch record without changing marked damage or caches.</td></tr>
+<tr class="lf-add lf-code-row" data-line="1111"><td class="lf-ln lf-ln-old"></td><td class="lf-ln lf-ln-new">1111</td><td class="lf-sign">+</td><td>    pub(super) fn clear_deathtouch_damage(&amp;mut self) {</td></tr>
+<tr class="lf-add lf-code-row" data-line="1112"><td class="lf-ln lf-ln-old"></td><td class="lf-ln lf-ln-new">1112</td><td class="lf-sign">+</td><td>        let mut cleared = false;</td></tr>
+<tr class="lf-add lf-code-row" data-line="1113"><td class="lf-ln lf-ln-old"></td><td class="lf-ln lf-ln-new">1113</td><td class="lf-sign">+</td><td>        for permanent in self.state.permanents.iter_mut().flatten() {</td></tr>
+<tr class="lf-add lf-code-row" data-line="1114"><td class="lf-ln lf-ln-old"></td><td class="lf-ln lf-ln-new">1114</td><td class="lf-sign">+</td><td>            if permanent.deathtouch_damage {</td></tr>
+<tr class="lf-add lf-code-row" data-line="1115"><td class="lf-ln lf-ln-old"></td><td class="lf-ln lf-ln-new">1115</td><td class="lf-sign">+</td><td>                permanent.deathtouch_damage = false;</td></tr>
+<tr class="lf-add lf-code-row" data-line="1116"><td class="lf-ln lf-ln-old"></td><td class="lf-ln lf-ln-new">1116</td><td class="lf-sign">+</td><td>                cleared = true;</td></tr>
+<tr class="lf-add lf-code-row" data-line="1117"><td class="lf-ln lf-ln-old"></td><td class="lf-ln lf-ln-new">1117</td><td class="lf-sign">+</td><td>            }</td></tr>
+<tr class="lf-add lf-code-row" data-line="1118"><td class="lf-ln lf-ln-old"></td><td class="lf-ln lf-ln-new">1118</td><td class="lf-sign">+</td><td>        }</td></tr>
+<tr class="lf-add lf-code-row" data-line="1119"><td class="lf-ln lf-ln-old"></td><td class="lf-ln lf-ln-new">1119</td><td class="lf-sign">+</td><td>        if cleared {</td></tr>
+<tr class="lf-add lf-code-row" data-line="1120"><td class="lf-ln lf-ln-old"></td><td class="lf-ln lf-ln-new">1120</td><td class="lf-sign">+</td><td>            self.note_write();</td></tr>
+<tr class="lf-add lf-code-row" data-line="1121"><td class="lf-ln lf-ln-old"></td><td class="lf-ln lf-ln-new">1121</td><td class="lf-sign">+</td><td>        }</td></tr>
+<tr class="lf-add lf-code-row" data-line="1122"><td class="lf-ln lf-ln-old"></td><td class="lf-ln lf-ln-new">1122</td><td class="lf-sign">+</td><td>    }</td></tr>
+<tr class="lf-add lf-code-row" data-line="1123"><td class="lf-ln lf-ln-old"></td><td class="lf-ln lf-ln-new">1123</td><td class="lf-sign">+</td><td></td></tr>
+<tr class="lf-ctx lf-code-row" data-old-line="1110" data-line="1124"><td class="lf-ln lf-ln-old">1110</td><td class="lf-ln lf-ln-new">1124</td><td class="lf-sign"> </td><td>    pub(crate) fn mark_dealt_damage(&amp;mut self, permanent_id: PermanentId) {</td></tr>
+<tr class="lf-ctx lf-code-row" data-old-line="1111" data-line="1125"><td class="lf-ln lf-ln-old">1111</td><td class="lf-ln lf-ln-new">1125</td><td class="lf-sign"> </td><td>        self.note_write();</td></tr>
+<tr class="lf-ctx lf-code-row" data-old-line="1112" data-line="1126"><td class="lf-ln lf-ln-old">1112</td><td class="lf-ln lf-ln-new">1126</td><td class="lf-sign"> </td><td>        if let Some(permanent) = self.permanent_untracked(permanent_id) {</td></tr>
 </tbody></table></div></div>
 
-<h2>Findings</h2>
+<p>What the placement buys, each pinned by a directed test:</p>
+<table>
+  <thead><tr><th>Property</th><th>Test</th></tr></thead>
+  <tbody>
+    <tr><td>A survivor that later loses indestructible stays; a second 1-point deathtouch hit on the 3/3 destroys it</td>
+      <td><code>cr_704_5h_deathtouch_record_expires_at_the_sba_check</code> (Fynn + Bite Down on Hill Giant)</td></tr>
+    <tr><td>The grantor dies in batch 1; batch 2 does not destroy the creature it protected</td>
+      <td><code>cr_704_5h_indestructible_grantor_dies_in_the_same_batch</code> (The Walls of Ba Sing Se)</td></tr>
+    <tr><td>The record survives the legend-rule suspension, so the same simultaneous batch still destroys</td>
+      <td><code>cr_704_5h_deathtouch_waits_for_the_legend_choice</code></td></tr>
+    <tr><td>The scan covers permanents that are not creatures at the check</td>
+      <td><code>cr_704_5h_deathtouch_expires_if_the_permanent_is_not_a_creature_at_the_check</code></td></tr>
+    <tr><td>Expiring is not a performed action: the check returns <code>Stable</code>; zero damage sets no record</td>
+      <td><code>flow::sba::tests::cr_704_5h_expiring_the_record_is_not_a_state_based_action</code></td></tr>
+  </tbody>
+</table>
+
+<h3>Reference engines</h3>
+<table>
+  <thead><tr><th>Engine</th><th>Representation</th><th>When the record clears</th></tr></thead>
+  <tbody>
+    <tr><td>Phase (<code>crates/engine/src/game/sba.rs</code>)</td><td><code>dealt_deathtouch_damage: bool</code> per object</td>
+      <td>Every check, for every battlefield object except that check's lethal candidates (Phase rediscovers candidates after a paused replacement choice, so it must keep theirs). Cites CR 704.5h.</td></tr>
+    <tr><td>Forge (<code>GameAction.checkStateEffects</code>)</td><td><code>hasBeenDealtDeathtouchDamage</code> per card</td>
+      <td>Only when the creature becomes a destruction candidate. The indestructible branch skips without clearing: the bug this Task fixes.</td></tr>
+    <tr><td>XMage (<code>PermanentImpl</code>)</td><td><code>deathtouched: boolean</code> per permanent</td>
+      <td>Only at end of turn and <code>removeAllDamage</code>: the same stale record.</td></tr>
+  </tbody>
+</table>
+<p>All three keep a per-object boolean, so the representation has full precedent; Phase alone has the
+per-check lifetime, and managym now matches it. managym may clear candidates' records too because its batch is bound
+before the clear (above).</p>
+
+<h2>What the fix settles beyond the rule</h2>
+<ul>
+  <li><strong>The observability claim is true now.</strong> <code>deathtouch_damage</code> is <code>Seen::Transient</code>
+  because no player holds priority with the record set; the rationale string says the check consumes it.
+  <div class="lf-codeblock" data-path="managym/cards/tests/cards/observability.rs"><div class="lf-codeblock-header"><span class="lf-codeblock-path">managym/cards/tests/cards/observability.rs</span></div><div class="lf-codeblock-scroll"><table class="lf-code-table"><tbody>
+<tr class="lf-hunk"><td colspan="4">@@ -206,7 +206,7 @@ fn permanent_fields(permanent: &amp;Permanent) -&gt; [(&amp;&#39;static str, Seen); 23] {</td></tr>
+<tr class="lf-ctx lf-code-row" data-old-line="206" data-line="206"><td class="lf-ln lf-ln-old">206</td><td class="lf-ln lf-ln-new">206</td><td class="lf-sign"> </td><td>        (&quot;damage&quot;, Seen::Permanent(permanent::DAMAGE)),</td></tr>
+<tr class="lf-ctx lf-code-row" data-old-line="207" data-line="207"><td class="lf-ln lf-ln-old">207</td><td class="lf-ln lf-ln-new">207</td><td class="lf-sign"> </td><td>        (</td></tr>
+<tr class="lf-ctx lf-code-row" data-old-line="208" data-line="208"><td class="lf-ln lf-ln-old">208</td><td class="lf-ln lf-ln-new">208</td><td class="lf-sign"> </td><td>            &quot;deathtouch_damage&quot;,</td></tr>
+<tr class="lf-del lf-code-row" data-old-line="209"><td class="lf-ln lf-ln-old">209</td><td class="lf-ln lf-ln-new"></td><td class="lf-sign">-</td><td>            Seen::Transient(&quot;state-based actions destroy the creature before priority&quot;),</td></tr>
+<tr class="lf-add lf-code-row" data-line="209"><td class="lf-ln lf-ln-old"></td><td class="lf-ln lf-ln-new">209</td><td class="lf-sign">+</td><td>            Seen::Transient(&quot;the state-based action check consumes the record before priority&quot;),</td></tr>
+<tr class="lf-ctx lf-code-row" data-old-line="210" data-line="210"><td class="lf-ln lf-ln-old">210</td><td class="lf-ln lf-ln-new">210</td><td class="lf-sign"> </td><td>        ),</td></tr>
+<tr class="lf-ctx lf-code-row" data-old-line="211" data-line="211"><td class="lf-ln lf-ln-old">211</td><td class="lf-ln lf-ln-new">211</td><td class="lf-sign"> </td><td>        (</td></tr>
+<tr class="lf-ctx lf-code-row" data-old-line="212" data-line="212"><td class="lf-ln lf-ln-old">212</td><td class="lf-ln lf-ln-new">212</td><td class="lf-sign"> </td><td>            &quot;dealt_damage_this_turn&quot;,</td></tr>
+</tbody></table></div></div></li>
+  <li><strong>Fewer distinct states.</strong> Two settled boards that differed only by a stale record hashed and behaved
+  differently. They now collapse. The frozen conformance digests did not move.</li>
+</ul>
+
+<h2>Findings and open questions</h2>
+
+<p>The three plan-stage fixes (test placement in <code>cr_704_sba.rs</code>, the in-crate <code>Stable</code> assertion,
+dropping the unreachable replacement-saver rationale) all landed as planned. What remains is below the bar and sits
+in the plan's <code>## Deferred findings</code>.</p>
 
 <div class="lf-decision" data-decision-id="f1">
   <div class="lf-decision-head">
-    <span class="lf-decision-title">Sanguine Statuette shares the rule and the defect</span>
-    <span class="lf-decision-rec">Recommended: Fix here</span>
+    <span class="lf-decision-title">1. Two guards hold one invariant (record implies damage &gt; 0)</span>
+    <span class="lf-decision-rec">Recommended: Drop</span>
   </div>
   <div class="lf-decision-body">
-<p><em>This work.</em> One line in <code>vow.rs</code> plus one test. Applied to <code>plan.md</code> (rule table, source of truth, pass step 1, acceptance check). Reversible: drop the vow edit.</p>
+  <p><em>Note for ship-review, no cost now.</em> <code>mark_damage</code> now sets the record only for positive damage,
+  and <code>has_lethal_damage</code> still checks <code>&amp;&amp; permanent.damage &gt; 0</code>. Every writer that zeroes
+  damage also clears the record, so the reader guard is redundant. It is one comparison and matches the documented
+  <code>SetDamage(0)</code> contract; revisit when a card removes damage mid-resolution.</p>
 </div>
-  <div data-choice="f1" data-label="Sanguine Statuette shares the rule and the defect">
+  <div data-choice="f1" data-label="1. Two guards hold one invariant (record implies damage &gt; 0)">
     <button type="button" data-value="Fix here">Fix here</button>
     <button type="button" data-value="File Task">File Task</button>
     <button type="button" data-value="Drop">Drop</button>
@@ -952,13 +1053,16 @@ button.lf-btn-quiet[aria-pressed="true"] {
 
 <div class="lf-decision" data-decision-id="f2">
   <div class="lf-decision-head">
-    <span class="lf-decision-title">Record receipts after syncing main</span>
-    <span class="lf-decision-rec">Recommended: Fix here</span>
+    <span class="lf-decision-title">2. The record is invisible during the few decisions that precede its check</span>
+    <span class="lf-decision-rec">Recommended: Drop</span>
   </div>
   <div class="lf-decision-body">
-<p><em>This work.</em> The receipts bind <code>content_digest</code>, so any card change landing on <code>main</code> first forces a re-record. <code>origin/main</code> has not moved since kickoff and <code>valakut-other-mountains</code> is still the active set in all three pins. Added as pass step 0.</p>
+  <p><em>Note (speculative).</em> A legend-rule or mid-resolution choice can be offered while a record is set. The viewer
+  sees marked damage but not its deathtouch origin. Walking two successive decisions: the damaged creature is on the
+  board at the choice and gone at the next priority, and no offered choice in the catalog changes that. No observation
+  change is warranted.</p>
 </div>
-  <div data-choice="f2" data-label="Record receipts after syncing main">
+  <div data-choice="f2" data-label="2. The record is invisible during the few decisions that precede its check">
     <button type="button" data-value="Fix here">Fix here</button>
     <button type="button" data-value="File Task">File Task</button>
     <button type="button" data-value="Drop">Drop</button>
@@ -968,13 +1072,14 @@ button.lf-btn-quiet[aria-pressed="true"] {
 
 <div class="lf-decision" data-decision-id="f3">
   <div class="lf-decision-head">
-    <span class="lf-decision-title">Keep BecomeCreature; do not switch to AddTypes([Artifact, Creature])</span>
+    <span class="lf-decision-title">3. A recorded digest through an indestructible-plus-deathtouch board would move</span>
     <span class="lf-decision-rec">Recommended: Drop</span>
   </div>
   <div class="lf-decision-body">
-<p><em>Note.</em> The target must be an artifact to be legal at resolution, and any later type removal wins by timestamp either way, so the two forms cannot differ for this card. The plan's choice stands.</p>
+  <p><em>Note.</em> <code>Permanent</code> is part of the canonical state hash. None of the frozen manifests builds such a
+  board, so nothing moved. One that does later is a rules correction to re-record.</p>
 </div>
-  <div data-choice="f3" data-label="Keep BecomeCreature; do not switch to AddTypes([Artifact, Creature])">
+  <div data-choice="f3" data-label="3. A recorded digest through an indestructible-plus-deathtouch board would move">
     <button type="button" data-value="Fix here">Fix here</button>
     <button type="button" data-value="File Task">File Task</button>
     <button type="button" data-value="Drop">Drop</button>
@@ -984,29 +1089,15 @@ button.lf-btn-quiet[aria-pressed="true"] {
 
 <div class="lf-decision" data-decision-id="f4">
   <div class="lf-decision-head">
-    <span class="lf-decision-title">Academy renders neither creature_types nor temp_subtypes</span>
-    <span class="lf-decision-rec">Recommended: File Task</span>
-  </div>
-  <div class="lf-decision-body">
-<p><em>Separate outcome, small.</em> <code>academy/ui/src/lib/types.ts</code> carries both fields and no component reads them, so a person watching sees no type-line change when a Thopter becomes a Construct. Older than this Task and outside its diff. Recorded under <code>## Deferred findings</code>.</p>
-</div>
-  <div data-choice="f4" data-label="Academy renders neither creature_types nor temp_subtypes">
-    <button type="button" data-value="Fix here">Fix here</button>
-    <button type="button" data-value="File Task">File Task</button>
-    <button type="button" data-value="Drop">Drop</button>
-  </div>
-</div>
-
-
-<div class="lf-decision" data-decision-id="f5">
-  <div class="lf-decision-head">
-    <span class="lf-decision-title">One &#39;becomes&#39; effect is written as four effects with four copies of the target</span>
+    <span class="lf-decision-title">4. Test fixtures write the record directly</span>
     <span class="lf-decision-rec">Recommended: Drop</span>
   </div>
   <div class="lf-decision-body">
-<p><em>Note.</em> The rules have one effect, one target, one timestamp; 19 definitions repeat the selector per modification. This diff neither adds to nor edits that shape. Recorded under <code>## Deferred findings</code>.</p>
+  <p><em>Note.</em> <code>mark_deathtouch_hit</code> in <code>cr_704_sba.rs</code> sets <code>damage</code> and the record on
+  the raw permanent because the integration crate cannot reach <code>TrackedState::mark_damage</code>. The headline
+  test deals its damage through real cards, so the writer path is covered end to end.</p>
 </div>
-  <div data-choice="f5" data-label="One &#39;becomes&#39; effect is written as four effects with four copies of the target">
+  <div data-choice="f4" data-label="4. Test fixtures write the record directly">
     <button type="button" data-value="Fix here">Fix here</button>
     <button type="button" data-value="File Task">File Task</button>
     <button type="button" data-value="Drop">Drop</button>
@@ -1014,10 +1105,11 @@ button.lf-btn-quiet[aria-pressed="true"] {
 </div>
 
 
-<h2>Open questions</h2>
-<p>None. Nothing in this Task is irreversible: receipts are additive and the prior set stays frozen.</p>
+<p><strong>Considered and passed over:</strong> replacing the per-permanent flag with a drained per-check list on turn
+state. It makes the lifetime structural, but removes a serialized <code>Permanent</code> field (every digest moves) to
+save a boolean scan beside a loop that already walks the board.</p>
 </main>
-<script type="application/json" id="lf-page">{"work":{"kind":"task","issue":"MTG-767"},"directory":"/Users/jack/src/manabot.mtg-767-replace-prior-creature","base":"64e7b6478a8e0ed91a903671edbf5a909191a189","head":"3bfb370b9f","path":".lf/scratch/concept-review.html","build_id":"cddd8c40d9d1ea4a","protocol":{"revision":15,"min_revision":10}}</script>
+<script type="application/json" id="lf-page">{"work":{"kind":"task","issue":"MTG-227"},"directory":"/Users/jack/src/manabot.mtg-227-clear-deathtouch-damage","base":"64e7b6478a8e0ed91a903671edbf5a909191a189","head":"708b5671a8","path":".lf/scratch/concept-review.html","build_id":"13a151cb62ad3436","protocol":{"revision":15,"min_revision":10}}</script>
 <script>
 (function () {
   "use strict";

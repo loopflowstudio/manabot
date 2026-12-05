@@ -206,7 +206,7 @@ fn permanent_fields(permanent: &Permanent) -> [(&'static str, Seen); 23] {
         ("damage", Seen::Permanent(permanent::DAMAGE)),
         (
             "deathtouch_damage",
-            Seen::Transient("state-based actions destroy the creature before priority"),
+            Seen::Transient("the state-based action check consumes the record before priority"),
         ),
         (
             "dealt_damage_this_turn",

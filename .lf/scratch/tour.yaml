@@ -1,23 +1,25 @@
-at: faa5ae8a681fee794c884e6ac46953d8e939ac07
+at: 822ef18371190cc64fd35eba98fee723fac74dfa
 first:
-  - path: docs/engine.md
-    why: Preparation survives phasing while its copy does not
-  - path: managym/state/src/effect.rs
-    why: The public designation belongs to the battlefield appearance
-  - path: managym/src/flow/effects.rs
-    why: Phasing removes and rebuilds copies at the transition
-  - path: managym/src/flow/zones.rs
-    why: Exact source and exile copy have separate lifetimes
-  - path: managym/cards/tests/cards/sos.rs
-    why: Current inset, caster, and independent copies across phasing
+  - path: managym/src/flow/sba.rs
+    why: Bind simultaneous deaths, then expire deathtouch history
+  - path: managym/src/flow/game.rs
+    why: Track damage and expire its check-scoped record
+  - path: managym/state/src/permanent.rs
+    why: Marked damage and deathtouch history have different lifetimes
+  - path: managym/src/flow/statics.rs
+    why: Remove the superseded lethal damage helper
+  - path: managym/tests/rules/cr_704_sba.rs
+    why: Exercise repeated hits, simultaneous deaths, and legend choices
+  - path: managym/tests/rules/cr_608_resolution.rs
+    why: Retire the ignored probe replaced by the active regression
   - path: managym/cards/tests/cards/observability.rs
-    why: Both viewers see the designation in v11
-  - path: managym/src/scene/tests.rs
-    why: Scene links the designation to the phased source
-  - path: tests/semantic/test_text_observation.py
-    why: Text renders preparation and Molten Tide's waiting trigger
+    why: Document why deathtouch history stays transient
+  - path: .lf/scratch/qa.page.html
+    why: Compare the directed game and paired observations
 hide:
-  - path: .lf/scratch/tour.yaml
-    why: Reading order only
+  - path: .lf/scratch/concept-review.html
+    why: Compiled copy of the concept review page
+  - path: .lf/scratch/qa.html
+    why: Compiled copy of the QA page
   - path: .lf/scratch/ship-review.html
-    why: Compiled duplicate of the ship-review page
+    why: Compiled copy of the ship review page

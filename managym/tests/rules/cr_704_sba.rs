@@ -14,7 +14,8 @@ use managym::{
         },
         card::{Keyword, Keywords},
         effect::Modification,
-        game_object::{ObjectId, PlayerId},
+        game_object::{ObjectId, PermanentId, PlayerId},
+        permanent::CounterKind,
         predicate::CardPredicate,
         stack_object::StackObject,
         zone::ZoneType,
@@ -22,7 +23,13 @@ use managym::{
 };
 
 use crate::support::game::*;
-use crate::support::inspect::{owned_card, permanent_of, zone_of};
+use crate::support::inspect::{card_of, keywords, owned_card, permanent, permanent_of, zone_of};
+
+fn mark_deathtouch_hit(s: &mut Scenario, id: PermanentId) {
+    let permanent = s.game_mut().state.permanents[id].as_mut().unwrap();
+    permanent.take_damage(1);
+    permanent.deathtouch_damage = true;
+}
 
 fn dragonfly_sba_scenario(seed: u64) -> (Scenario, ObjectId) {
     let swarm = deck(&[
@@ -185,6 +192,118 @@ fn cr_704_5g_lethal_damage_destroys_creature() {
         .battlefield_permanents_named(0, "Llanowar Elves")
         .is_empty());
     assert!(s.zone_size(0, ZoneType::Graveyard) >= 1);
+}
+
+/// Losing indestructible does not make old deathtouch damage lethal. Another
+/// hit does, even when the combined damage is still below toughness.
+#[test]
+fn cr_704_5h_deathtouch_record_expires_at_the_sba_check() {
+    use crate::support::play::{cast_card, settle};
+    use managym::state::player::ManaPayment;
+
+    let mut s =
+        five_color_unfunded_setup(&["Fynn, the Fangbearer", "Bite Down", "Zetalpa, Primal Dawn"]);
+    s.game_mut().mana_payment[0] = ManaPayment::Auto;
+    s.force_permanent_on_battlefield(0, "Fynn, the Fangbearer");
+    let zetalpa = s.force_permanent_on_battlefield(1, "Zetalpa, Primal Dawn");
+    let object = card_of(&s, zetalpa);
+
+    let bite = |s: &mut Scenario| {
+        s.set_player_mana_pool(0, "1G");
+        let spell = force_new_card_in_hand(s, 0, "Bite Down");
+        cast_card(s, spell);
+        s.choose_target_named("Fynn, the Fangbearer");
+        s.choose_target_named("Zetalpa, Primal Dawn");
+        settle(s);
+    };
+    bite(&mut s);
+    assert_eq!(zone_of(&s, object), Some(ZoneType::Battlefield));
+
+    until_end_of_turn(&mut s, zetalpa, Modification::LoseAllAbilities);
+    s.pass_priority();
+    assert_eq!(zone_of(&s, object), Some(ZoneType::Battlefield));
+    let survivor = permanent(&s, zetalpa);
+    assert_eq!(survivor.damage, 1);
+    assert!(!survivor.deathtouch_damage);
+
+    s.pass_priority();
+    bite(&mut s);
+    assert_eq!(zone_of(&s, object), Some(ZoneType::Graveyard));
+}
+
+#[test]
+fn cr_704_5h_indestructible_grantor_dies_in_the_same_batch() {
+    let mut s = five_color_unfunded_setup(&["The Walls of Ba Sing Se", "Gray Ogre", "Hill Giant"]);
+    let wall = s.force_permanent_on_battlefield(0, "The Walls of Ba Sing Se");
+    let ogre = s.force_permanent_on_battlefield(0, "Gray Ogre");
+    let giant = s.force_permanent_on_battlefield(0, "Hill Giant");
+    let [wall_object, ogre_object, giant_object] = [wall, ogre, giant].map(|id| card_of(&s, id));
+    assert!(keywords(&s, ogre).has(Keyword::Indestructible));
+    assert!(keywords(&s, giant).has(Keyword::Indestructible));
+
+    mark_deathtouch_hit(&mut s, wall);
+    mark_deathtouch_hit(&mut s, ogre);
+    s.game_mut().state.permanents[giant]
+        .as_mut()
+        .unwrap()
+        .take_damage(3);
+    s.pass_priority();
+
+    assert_eq!(zone_of(&s, wall_object), Some(ZoneType::Graveyard));
+    assert_eq!(zone_of(&s, giant_object), Some(ZoneType::Graveyard));
+    assert_eq!(zone_of(&s, ogre_object), Some(ZoneType::Battlefield));
+    let survivor = permanent(&s, ogre);
+    assert_eq!(survivor.damage, 1);
+    assert!(!survivor.deathtouch_damage);
+}
+
+#[test]
+fn cr_704_5h_deathtouch_waits_for_the_legend_choice() {
+    use crate::support::play::select_card;
+
+    let mut s = five_color_unfunded_setup(&["Zetalpa, Primal Dawn", "Gray Ogre"]);
+    let protected = s.force_permanent_on_battlefield(0, "Zetalpa, Primal Dawn");
+    let second = s.force_permanent_on_battlefield(0, "Zetalpa, Primal Dawn");
+    let doomed = s.force_permanent_on_battlefield(0, "Gray Ogre");
+    let [keep, legend_loser, doomed_object] = [protected, second, doomed].map(|id| card_of(&s, id));
+    mark_deathtouch_hit(&mut s, doomed);
+    mark_deathtouch_hit(&mut s, protected);
+
+    s.pass_priority();
+    assert_eq!(s.action_space().kind, ActionSpaceKind::LegendRule);
+    assert_eq!(zone_of(&s, doomed_object), Some(ZoneType::Battlefield));
+    select_card(&mut s, keep);
+
+    assert_eq!(zone_of(&s, legend_loser), Some(ZoneType::Graveyard));
+    assert_eq!(zone_of(&s, doomed_object), Some(ZoneType::Graveyard));
+    let survivor = permanent(&s, protected);
+    assert_eq!(survivor.damage, 1);
+    assert!(!survivor.deathtouch_damage);
+}
+
+#[test]
+fn cr_704_5h_deathtouch_expires_if_the_permanent_is_not_a_creature_at_the_check() {
+    let mut s = five_color_unfunded_setup(&[]);
+    let land = s.force_permanent_on_battlefield(0, "Mountain");
+    let object = card_of(&s, land);
+    animate(&mut s, land);
+    set_counters(&mut s, land, CounterKind::PlusOnePlusOne, 2);
+    mark_deathtouch_hit(&mut s, land);
+    s.game_mut()
+        .state
+        .effects
+        .retain(|effect| effect.modification != Modification::BecomeCreature);
+
+    assert!(!s.game().characteristics(land).is_creature());
+    s.pass_priority();
+    let survivor = permanent(&s, land);
+    assert_eq!(survivor.damage, 1);
+    assert!(!survivor.deathtouch_damage);
+
+    until_end_of_turn(&mut s, land, Modification::BecomeCreature);
+    assert!(s.game().characteristics(land).is_creature());
+    s.pass_priority();
+    assert_eq!(zone_of(&s, object), Some(ZoneType::Battlefield));
 }
 
 /// CR 704.3, 603.3, 117.5 — an SBA death is committed, its trigger is

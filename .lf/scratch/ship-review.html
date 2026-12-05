@@ -3,7 +3,7 @@
 <head>
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
-<title>MTG-763 ship review: Recreate prepared insets when permanents phase in</title>
+<title>MTG-227 ship review: Clear deathtouch damage history at the state-based check (CR 704.5h)</title>
 <style>
 /* Default review page theme tokens (light and dark).
  * Override per repository in `.lf/theme.css` (CSS custom properties only). */
@@ -848,389 +848,289 @@ button.lf-btn-quiet[aria-pressed="true"] {
 </head>
 <body>
 <main class="lf-page">
-<h1>MTG-763 ship review: Recreate prepared insets when permanents phase in</h1>
+<h1>MTG-227 ship review: Clear deathtouch damage history at the state-based check (CR 704.5h)</h1>
 
-<p><strong>Status (headless ship-review).</strong> Implemented in <code data-no-check>3ecea51616</code>, concept-reviewed at <code data-no-check>982a55e035</code>, simplified in <code data-no-check>56a885939b</code>, QA-verified through real <code>managym.Env</code> games (with two LLM text rendering fixes landed in <code data-no-check>528dd7da6d</code>), synced onto <code>main</code> in <code data-no-check>d5517d4687</code>, and open in <a href="https://github.com/loopflowstudio/manabot/pull/793">PR #793</a> (head <code data-no-check>faa5ae8a68</code>). Two outside findings cleared the Task bar and were filed locally as <strong><code>1cbfa0</code></strong> (<code>coverage</code> wave) and <strong><code>b47ca1</code></strong> (<code>academy</code> wave, both pending Linear sync); one speculative finding was dropped. On PR #793, <em>Python Unit Tests</em>, <em>Semantic Kernel Conformance</em>, <em>Clean-machine Play</em>, <em>Academy Integration (contracts)</em>, <em>Integration (evaluation-long)</em> and <em>Integration (experiment)</em> have passed with zero failures so far; <em>Rust Tests</em>, <em>Academy UI</em>, <em>Protocol v1 Conformance</em> and <em>Engine Budget</em> are still running and deferred to CI.</p>
+<p><strong>Status (headless ship-review).</strong> Implemented in <code>fc854266c9</code>, concept-reviewed at <code>41e615fa0a</code> (verdict <strong>advance</strong>), compressed in <code>eae4bdd7d9</code> (inlining lethal-damage evaluation into the batch), QA-verified on release wheels against merge base <code>64e7b6478a</code> in <code>ff762d4d56</code>, and open in <a href="https://github.com/loopflowstudio/manabot/pull/790">PR #790</a>. All CI checks and all four release-package builds/installs passed at <code>822ef18371</code>, including <code>Engine Budget</code> (zero digest shifts; relative timing matches <code>main</code> within &plusmn;0.1%). Excluding <code>.lf/</code>, the diff touches 7 files under <code>managym/</code> (+196/&minus;54). No polish edits or follow-up Tasks clear the bar.</p>
 
 <h2>What changes for the person</h2>
 
-<p>Under CR 723.3, a <em>prepared</em> permanent keeps its prepared designation until its associated exiled spell copy is cast, an effect unprepares it, or it leaves the battlefield. Previously managym treated the presence of the exiled copy as the designation itself, so phasing out left the stale spell copy in exile and phasing back in never updated it.</p>
+<p>A creature that survives a deathtouch hit (for example, while indestructible or while temporarily not a creature) keeps its marked damage until cleanup (CR 704.5g), while its deathtouch record now expires at the state-based action check (CR 704.5h — the automatic rules check that runs before any player receives priority). Losing indestructible later in the turn no longer destroys the creature from that earlier hit; a fresh deathtouch hit does, even when total marked damage remains below toughness.</p>
 
-<ul>
-  <li><strong>Phasing out removes the exiled copy immediately while preserving the prepared designation.</strong> A prepared <em>Goblin Glasswright</em> (printed prepare spell: <em>Craft with Pride</em>) copying <em>Quill-Blade Laureate</em> (prepare spell: <em>Twofold Intent</em>) loses <em>Craft with Pride</em> from exile when it phases out, and creates a fresh <em>Twofold Intent</em> copy in exile when it phases in.</li>
-  <li><strong>Control settles before the fresh copy is created.</strong> On phase-in, the permanent's controller after control-changing effects expire or apply owns the new copy; casting permission continues to follow the permanent's current controller.</li>
-  <li><strong>Phasing in without a prepare spell preserves preparation.</strong> If the prepared permanent phases in while copying <em>Gray Ogre</em> (no prepare spell), it stays prepared with no copy in exile.</li>
-  <li><strong>Casting ends preparation at payment commit.</strong> Moving the exiled copy to the stack removes <code>Modification::Prepared</code> even if the spell is later countered, so phasing the source out and back in afterward creates no second copy.</li>
-  <li><strong>LLM text decisions render prepared permanents and Molten Tide's waiting trigger.</strong> QA sweeps across 900 real games caught and fixed two text-rendering crashes: <code>effect_phrase</code> now renders <code>Prepared</code> records, and continuation capture accepts delayed-event code 9 for <em>Pyre Rhymer</em>'s prepare spell <em>Molten Tide</em> ("whenever you tap a Mountain for mana") with corrected article phrasing.</li>
-</ul>
+<div class="lf-before-after">
+  <div class="lf-before-after-pane">
+    <div class="lf-before-after-label">Before</div>
+    
+    <p><strong>Base <code>64e7b6478a</code>:</strong> Fynn, the Fangbearer + Bite Down deal 1 damage to a Gray Ogre protected by The Walls of Ba Sing Se. When Disenchant destroys the Walls, the stale deathtouch flag kills the Ogre immediately.</p>
+    <pre><code>[after Bite Down #1] p1 battlefield=[('The Walls of Ba Sing Se', 30, 0, False), ('Gray Ogre', 2, 1, True)] p1 graveyard=[]
+[after Disenchant on Walls] p1 battlefield=[] p1 graveyard=['The Walls of Ba Sing Se', 'Gray Ogre']</code></pre>
+  
+  </div>
+  <div class="lf-before-after-pane">
+    <div class="lf-before-after-label">After</div>
+    
+    <p><strong>Branch <code>eae4bdd7d9</code>:</strong> the first check consumes the deathtouch record while keeping 1 marked damage. After Disenchant removes the Walls, the Ogre stays on the battlefield with 1 damage.</p>
+    <pre><code>[after Bite Down #1] p1 battlefield=[('The Walls of Ba Sing Se', 30, 0, False), ('Gray Ogre', 2, 1, True)] p1 graveyard=[]
+[after Disenchant on Walls] p1 battlefield=[('Gray Ogre', 2, 1, False)] p1 graveyard=['The Walls of Ba Sing Se']</code></pre>
+  
+  </div>
+</div>
 
-<p>Real text-decision output exercised in QA (<code>capture_text_decision(env).text</code>, verified in <code>tests/semantic/test_text_observation.py</code>):</p>
 
-<pre><code># Prepared Goblin Glasswright (battlefield continuous-effect record):
-Effect 1: prepared; ... affects P3 (Goblin Glasswright)
+<p>Run the five directed CR 704.5h tests (including Zetalpa, Primal Dawn 4/8 taking two 1-point deathtouch hits below its toughness, so only fresh deathtouch explains the second-hit death):</p>
 
-# Waiting delayed mana trigger from Pyre Rhymer's Molten Tide:
-... waits for its controller to tap a matching permanent for mana ...
-Whenever you tap a Mountain land for mana, Add {R}.</code></pre>
-
-<p>Exercise the phasing, v11 observability, Scene, and text witnesses together:</p>
-
-<pre><code>CARGO_BUILD_JOBS=2 cargo nextest run --manifest-path managym/Cargo.toml --profile ci --ignore-default-filter \
-  -p managym-cards --test sos --test observability -p managym-engine --lib \
-  -E 'test(/prepar|glasswright|emeritus_of_truce|changing_copiable_values/)' --test-threads 2 \
-  &amp;&amp; uv run pytest tests/semantic/test_text_observation.py -k "prepared_designation_reaches_text or waiting_mana_trigger_reaches_text"</code></pre>
+<pre><code>cd managym &amp;&amp; CARGO_BUILD_JOBS=2 cargo nextest run --locked --profile ci --ignore-default-filter -p managym -p managym-engine --lib --test rules_tests --test-threads 2 -E 'test(cr_704_5h)'</code></pre>
 
 <h2>How it works</h2>
 
-<p>The change separates two concepts that used to be conflated: the permanent's <strong>prepared designation</strong> (a public <code>Modification::Prepared</code> continuous-effect record attached to that battlefield appearance's <code>ObjectId</code> — the per-zone identity that expires on zone change) and its <strong>associated spell copy in exile</strong> (a <code>SpellCopy</code> object linked by a <code>PlayGrant</code> with <code>PlayKeyword::Prepared</code>).</p>
+<p>In <code>managym</code>, a single state-based action (SBA) check evaluates simultaneous deaths against the current <em>layer board</em> (the cached <code>Characteristics</code> view after continuous effects) and then commits them in one batch. Previously, <code>Permanent::deathtouch_damage</code> lived until end-of-turn cleanup alongside marked <code>damage</code>. Now the batch consumes the flag once it has chosen that batch's deaths and before resolving any death event can alter the board.</p>
 
 <table>
   <thead>
-    <tr><th>Concept / surface</th><th>Representation at HEAD</th><th>Ownership &amp; lifetime</th></tr>
+    <tr><th>Type / Method</th><th>Role</th><th>Lifetime &amp; invariants</th></tr>
   </thead>
   <tbody>
     <tr>
-      <td>Prepared designation</td>
-      <td><code>Modification::Prepared</code> (<code>EffectDuration::Indefinite</code>) in <code>GameState.effects</code> (indexed per object in <code>EffectRecords</code>)</td>
-      <td>Created by <code>Game::prepare</code>; cleared by <code>Game::unprepare</code> (effect or cast payment commit) or automatically by <code>end_effects_on</code> when the permanent leaves the battlefield.</td>
+      <td><code>Permanent::damage</code></td>
+      <td>Marked damage (CR 704.5g).</td>
+      <td>Unchanged; cleared at cleanup (CR 514.2) or by <code>set_damage(0)</code>.</td>
     </tr>
     <tr>
-      <td>Exiled prepare-spell copy</td>
-      <td><code>SpellCopy</code> in exile + <code>PlayGrant</code> (<code>PlayKeyword::Prepared</code>, <code>source: Some(object)</code>, <code>PlayDuration::WhileSourceOnBattlefield</code>)</td>
-      <td>Created by <code>create_prepared_copy</code> on prepare and on phase-in; removed immediately on phase-out (<code>remove_prepared_copy</code>), on unprepare, or by departure state-based action.</td>
+      <td><code>Permanent::deathtouch_damage</code></td>
+      <td>Deathtouch hit since last SBA check (CR 704.5h).</td>
+      <td>Serialized on <code>Permanent</code> (part of the canonical state digest — the hash of serialized engine state). Set only on positive damage; cleared on every live permanent when a batch runs.</td>
     </tr>
     <tr>
-      <td>Policy input (v11), Scene &amp; LLM text</td>
-      <td>Appended <code>"Prepared"</code> to <code>MODIFICATION_NAMES</code> (51 &rarr; 52), registered <code>Modification::Prepared</code> runtime token, added <code>"Prepared": "prepared"</code> to <code>effect_phrase</code></td>
-      <td>Reaches both viewers in v11 <em>shared effects</em> (the variable-length effect header/member rows used by policy networks) and <em>Scene</em> (the graph-based policy representation) with zero new permanent columns or public API changes.</td>
+      <td><code>TrackedState::mark_damage</code></td>
+      <td>Single runtime writer for damage + deathtouch flag.</td>
+      <td>Sets <code>deathtouch_damage = true</code> only when <code>deathtouch &amp;&amp; amount &gt; 0</code>.</td>
     </tr>
     <tr>
-      <td>Delayed mana trigger capture</td>
-      <td><code>MAX_DELAYED_EVENT_CODE = 9</code> in <code>agent/continuation.rs</code> + <code>with_indefinite_article</code> phrasing</td>
-      <td>Admits <code>DelayedTriggerEvent::TapForMana</code> (event code 9, e.g. <em>Molten Tide</em>) in text continuation frames without rejecting the frame.</td>
+      <td><code>TrackedState::clear_deathtouch_damage</code></td>
+      <td>Expires the check-scoped flag across live permanents.</td>
+      <td>Calls <code>note_write()</code> only if a flag was cleared; does not advance <code>Revisions</code> (neither layers nor trigger indexes read this field).</td>
+    </tr>
+    <tr>
+      <td><code>Game::perform_state_based_batch</code></td>
+      <td>Single owner of lethal-damage evaluation and expiry.</td>
+      <td>Runs after any <code>Decision::LegendRule</code> suspension; binds death events first, clears <code>deathtouch_damage</code> on all live permanents (including noncreatures and phased-out permanents), then resolves events. Returns <code>SbaProgress::Stable</code> if expiry was the only change.</td>
     </tr>
   </tbody>
 </table>
 
-<h3>Designation record and phasing hooks</h3>
+<h3>Batch evaluation and expiry</h3>
 
-<div class="lf-codeblock" data-path="managym/state/src/effect.rs"><div class="lf-codeblock-header"><span class="lf-codeblock-path">managym/state/src/effect.rs:192-201</span><button type="button" class="lf-btn-quiet" data-notes-toggle>Hide line notes</button></div><div class="lf-codeblock-scroll"><table class="lf-code-table"><tbody>
-<tr class="lf-hunk"><td colspan="4">@@ -194,6 +194,9 @@ pub enum Modification&lt;N = i32&gt; {</td></tr>
-<tr class="lf-ctx lf-code-row" data-old-line="194" data-line="194"><td class="lf-ln lf-ln-old">194</td><td class="lf-ln lf-ln-new">194</td><td class="lf-sign"> </td><td>    /// leaves it in place; &quot;damage can&#39;t be prevented&quot; overrides it</td></tr>
-<tr class="lf-ctx lf-code-row" data-old-line="195" data-line="195"><td class="lf-ln lf-ln-old">195</td><td class="lf-ln lf-ln-new">195</td><td class="lf-sign"> </td><td>    /// (CR 615.12).</td></tr>
-<tr class="lf-ctx lf-code-row" data-old-line="196" data-line="196"><td class="lf-ln lf-ln-old">196</td><td class="lf-ln lf-ln-new">196</td><td class="lf-sign"> </td><td>    PreventDamageDealtBy,</td></tr>
-<tr class="lf-add lf-code-row" data-line="197"><td class="lf-ln lf-ln-old"></td><td class="lf-ln lf-ln-new">197</td><td class="lf-sign">+</td><td>    /// The permanent is prepared (CR 723.3), even while its associated</td></tr>
-<tr class="lf-add lf-code-row" data-line="198"><td class="lf-ln lf-ln-old"></td><td class="lf-ln lf-ln-new">198</td><td class="lf-sign">+</td><td>    /// spell copy does not exist during phasing.</td></tr>
-<tr class="lf-add lf-code-row" data-line="199"><td class="lf-ln lf-ln-old"></td><td class="lf-ln lf-ln-new">199</td><td class="lf-sign">+</td><td>    Prepared,</td></tr>
-<tr class="lf-line-note" data-notes><td colspan="4">Unit variant on <code>Modification</code>: mirrors <code>PhasedOut</code> and <code>Saddled</code>, keeps <code>Permanent</code> inline size unchanged, and carries the designation into v11 shared effects, Scene, and LLM text automatically.</td></tr>
-<tr class="lf-ctx lf-code-row" data-old-line="197" data-line="200"><td class="lf-ln lf-ln-old">197</td><td class="lf-ln lf-ln-new">200</td><td class="lf-sign"> </td><td>}</td></tr>
-<tr class="lf-ctx lf-code-row" data-old-line="198" data-line="201"><td class="lf-ln lf-ln-old">198</td><td class="lf-ln lf-ln-new">201</td><td class="lf-sign"> </td><td></td></tr>
-<tr class="lf-ctx lf-code-row" data-old-line="199" data-line="202"><td class="lf-ln lf-ln-old">199</td><td class="lf-ln lf-ln-new">202</td><td class="lf-sign"> </td><td>impl&lt;N&gt; Modification&lt;N&gt; {</td></tr>
+<div class="lf-codeblock" data-path="managym/src/flow/sba.rs"><div class="lf-codeblock-header"><span class="lf-codeblock-path">managym/src/flow/sba.rs:192-270</span><button type="button" class="lf-btn-quiet" data-notes-toggle>Hide line notes</button></div><div class="lf-codeblock-scroll"><table class="lf-code-table"><tbody>
+<tr class="lf-hunk"><td colspan="4">@@ -192,8 +192,8 @@ impl Game {</td></tr>
+<tr class="lf-ctx lf-code-row" data-old-line="192" data-line="192"><td class="lf-ln lf-ln-old">192</td><td class="lf-ln lf-ln-new">192</td><td class="lf-sign"> </td><td>                // CR 704.5f — A creature with toughness 0 or less is put into</td></tr>
+<tr class="lf-ctx lf-code-row" data-old-line="193" data-line="193"><td class="lf-ln lf-ln-old">193</td><td class="lf-ln lf-ln-new">193</td><td class="lf-sign"> </td><td>                // its owner&#39;s graveyard (an earthbent land losing its counters</td></tr>
+<tr class="lf-ctx lf-code-row" data-old-line="194" data-line="194"><td class="lf-ln lf-ln-old">194</td><td class="lf-ln lf-ln-new">194</td><td class="lf-sign"> </td><td>                // is a 0/0 and dies).</td></tr>
+<tr class="lf-del lf-code-row" data-old-line="195"><td class="lf-ln lf-ln-old">195</td><td class="lf-ln lf-ln-new"></td><td class="lf-sign">-</td><td>                let zero_toughness =</td></tr>
+<tr class="lf-del lf-code-row" data-old-line="196"><td class="lf-ln lf-ln-old">196</td><td class="lf-ln lf-ln-new"></td><td class="lf-sign">-</td><td>                    characteristics.is_creature() &amp;&amp; characteristics.toughness &lt;= 0;</td></tr>
+<tr class="lf-add lf-code-row" data-line="195"><td class="lf-ln lf-ln-old"></td><td class="lf-ln lf-ln-new">195</td><td class="lf-sign">+</td><td>                let creature = characteristics.is_creature();</td></tr>
+<tr class="lf-add lf-code-row" data-line="196"><td class="lf-ln lf-ln-old"></td><td class="lf-ln lf-ln-new">196</td><td class="lf-sign">+</td><td>                let zero_toughness = creature &amp;&amp; characteristics.toughness &lt;= 0;</td></tr>
+<tr class="lf-ctx lf-code-row" data-old-line="197" data-line="197"><td class="lf-ln lf-ln-old">197</td><td class="lf-ln lf-ln-new">197</td><td class="lf-sign"> </td><td>                // CR 704.5i/v. No supported battle has a defeat trigger; if one</td></tr>
+<tr class="lf-ctx lf-code-row" data-old-line="198" data-line="198"><td class="lf-ln lf-ln-old">198</td><td class="lf-ln lf-ln-new">198</td><td class="lf-sign"> </td><td>                // is introduced, its pending trigger must delay this battle SBA.</td></tr>
+<tr class="lf-ctx lf-code-row" data-old-line="199" data-line="199"><td class="lf-ln lf-ln-old">199</td><td class="lf-ln lf-ln-new">199</td><td class="lf-sign"> </td><td>                let zero_counters = (characteristics.types.is_planeswalker()</td></tr>
+<tr class="lf-hunk"><td colspan="4">@@ -211,10 +211,13 @@ impl Game {</td></tr>
+<tr class="lf-ctx lf-code-row" data-old-line="211" data-line="211"><td class="lf-ln lf-ln-old">211</td><td class="lf-ln lf-ln-new">211</td><td class="lf-sign"> </td><td>                let illegal_aura = self.aura_attachment_illegal(permanent_id, characteristics);</td></tr>
+<tr class="lf-ctx lf-code-row" data-old-line="212" data-line="212"><td class="lf-ln lf-ln-old">212</td><td class="lf-ln lf-ln-new">212</td><td class="lf-sign"> </td><td>                let put_in_graveyard =</td></tr>
+<tr class="lf-ctx lf-code-row" data-old-line="213" data-line="213"><td class="lf-ln lf-ln-old">213</td><td class="lf-ln lf-ln-new">213</td><td class="lf-sign"> </td><td>                    zero_toughness || zero_counters || legend_loser || illegal_aura;</td></tr>
+<tr class="lf-del lf-code-row" data-old-line="214"><td class="lf-ln lf-ln-old">214</td><td class="lf-ln lf-ln-new"></td><td class="lf-sign">-</td><td>                // CR 704.5g — Lethal damage destroys. The other graveyard SBAs</td></tr>
+<tr class="lf-del lf-code-row" data-old-line="215"><td class="lf-ln lf-ln-old">215</td><td class="lf-ln lf-ln-new"></td><td class="lf-sign">-</td><td>                // above do not destroy, even when lethal damage also applies.</td></tr>
+<tr class="lf-add lf-code-row" data-line="214"><td class="lf-ln lf-ln-old"></td><td class="lf-ln lf-ln-new">214</td><td class="lf-sign">+</td><td>                // CR 704.5g/h — Lethal or fresh deathtouch damage destroys.</td></tr>
+<tr class="lf-add lf-code-row" data-line="215"><td class="lf-ln lf-ln-old"></td><td class="lf-ln lf-ln-new">215</td><td class="lf-sign">+</td><td>                // The graveyard SBAs above do not destroy.</td></tr>
+<tr class="lf-ctx lf-code-row" data-old-line="216" data-line="216"><td class="lf-ln lf-ln-old">216</td><td class="lf-ln lf-ln-new">216</td><td class="lf-sign"> </td><td>                let destroy = !put_in_graveyard</td></tr>
+<tr class="lf-line-note" data-notes><td colspan="4">Inlining the former <code>Game::has_lethal_damage</code> helper removes a redundant permanent lookup and <code>is_creature()</code> check per permanent while keeping the single caller in the batch.</td></tr>
+<tr class="lf-del lf-code-row" data-old-line="217"><td class="lf-ln lf-ln-old">217</td><td class="lf-ln lf-ln-new"></td><td class="lf-sign">-</td><td>                    &amp;&amp; self.has_lethal_damage(permanent_id, characteristics)</td></tr>
+<tr class="lf-add lf-code-row" data-line="217"><td class="lf-ln lf-ln-old"></td><td class="lf-ln lf-ln-new">217</td><td class="lf-sign">+</td><td>                    &amp;&amp; creature</td></tr>
+<tr class="lf-add lf-code-row" data-line="218"><td class="lf-ln lf-ln-old"></td><td class="lf-ln lf-ln-new">218</td><td class="lf-sign">+</td><td>                    &amp;&amp; permanent.damage &gt; 0</td></tr>
+<tr class="lf-add lf-code-row" data-line="219"><td class="lf-ln lf-ln-old"></td><td class="lf-ln lf-ln-new">219</td><td class="lf-sign">+</td><td>                    &amp;&amp; (permanent.damage &gt;= characteristics.toughness</td></tr>
+<tr class="lf-add lf-code-row" data-line="220"><td class="lf-ln lf-ln-old"></td><td class="lf-ln lf-ln-new">220</td><td class="lf-sign">+</td><td>                        || permanent.deathtouch_damage)</td></tr>
+<tr class="lf-ctx lf-code-row" data-old-line="218" data-line="221"><td class="lf-ln lf-ln-old">218</td><td class="lf-ln lf-ln-new">221</td><td class="lf-sign"> </td><td>                    &amp;&amp; !characteristics.keywords.has(Keyword::Indestructible);</td></tr>
+<tr class="lf-ctx lf-code-row" data-old-line="219" data-line="222"><td class="lf-ln lf-ln-old">219</td><td class="lf-ln lf-ln-new">222</td><td class="lf-sign"> </td><td>                if !put_in_graveyard &amp;&amp; !destroy {</td></tr>
+<tr class="lf-ctx lf-code-row" data-old-line="220" data-line="223"><td class="lf-ln lf-ln-old">220</td><td class="lf-ln lf-ln-new">223</td><td class="lf-sign"> </td><td>                    continue;</td></tr>
+<tr class="lf-hunk"><td colspan="4">@@ -258,6 +261,9 @@ impl Game {</td></tr>
+<tr class="lf-ctx lf-code-row" data-old-line="258" data-line="261"><td class="lf-ln lf-ln-old">258</td><td class="lf-ln lf-ln-new">261</td><td class="lf-sign"> </td><td>            );</td></tr>
+<tr class="lf-ctx lf-code-row" data-old-line="259" data-line="262"><td class="lf-ln lf-ln-old">259</td><td class="lf-ln lf-ln-new">262</td><td class="lf-sign"> </td><td>            (events, rules)</td></tr>
+<tr class="lf-ctx lf-code-row" data-old-line="260" data-line="263"><td class="lf-ln lf-ln-old">260</td><td class="lf-ln lf-ln-new">263</td><td class="lf-sign"> </td><td>        };</td></tr>
+<tr class="lf-add lf-code-row" data-line="264"><td class="lf-ln lf-ln-old"></td><td class="lf-ln lf-ln-new">264</td><td class="lf-sign">+</td><td>        // CR 704.5h: expire the record once this batch has chosen its deaths,</td></tr>
+<tr class="lf-add lf-code-row" data-line="265"><td class="lf-ln lf-ln-old"></td><td class="lf-ln lf-ln-new">265</td><td class="lf-sign">+</td><td>        // before resolving any of them can change the board.</td></tr>
+<tr class="lf-add lf-code-row" data-line="266"><td class="lf-ln lf-ln-old"></td><td class="lf-ln lf-ln-new">266</td><td class="lf-sign">+</td><td>        self.state.clear_deathtouch_damage();</td></tr>
+<tr class="lf-line-note" data-notes><td colspan="4">Cleared after simultaneous death events are bound and before resolving them — so if an indestructible grantor (such as The Walls of Ba Sing Se) dies in batch 1, batch 2 sees marked damage without the expired deathtouch flag.</td></tr>
+<tr class="lf-ctx lf-code-row" data-old-line="261" data-line="267"><td class="lf-ln lf-ln-old">261</td><td class="lf-ln lf-ln-new">267</td><td class="lf-sign"> </td><td>        for (object, rule) in rules {</td></tr>
+<tr class="lf-ctx lf-code-row" data-old-line="262" data-line="268"><td class="lf-ln lf-ln-old">262</td><td class="lf-ln lf-ln-new">268</td><td class="lf-sign"> </td><td>            self.presentation_rule(object, rule);</td></tr>
+<tr class="lf-ctx lf-code-row" data-old-line="263" data-line="269"><td class="lf-ln lf-ln-old">263</td><td class="lf-ln lf-ln-new">269</td><td class="lf-sign"> </td><td>        }</td></tr>
 </tbody></table></div></div>
 
-<div class="lf-codeblock" data-path="managym/src/flow/effects.rs"><div class="lf-codeblock-header"><span class="lf-codeblock-path">managym/src/flow/effects.rs:118-127</span><button type="button" class="lf-btn-quiet" data-notes-toggle>Hide line notes</button></div><div class="lf-codeblock-scroll"><table class="lf-code-table"><tbody>
-<tr class="lf-hunk"><td colspan="4">@@ -119,6 +119,9 @@ impl Game {</td></tr>
-<tr class="lf-ctx lf-code-row" data-old-line="119" data-line="119"><td class="lf-ln lf-ln-old">119</td><td class="lf-ln lf-ln-new">119</td><td class="lf-sign"> </td><td>        for object in phased_out {</td></tr>
-<tr class="lf-ctx lf-code-row" data-old-line="120" data-line="120"><td class="lf-ln lf-ln-old">120</td><td class="lf-ln lf-ln-new">120</td><td class="lf-sign"> </td><td>            if let Ok(id) = self.lookup_current_permanent(object) {</td></tr>
-<tr class="lf-ctx lf-code-row" data-old-line="121" data-line="121"><td class="lf-ln lf-ln-old">121</td><td class="lf-ln lf-ln-new">121</td><td class="lf-sign"> </td><td>                self.remove_permanent_from_combat(id);</td></tr>
-<tr class="lf-add lf-code-row" data-line="122"><td class="lf-ln lf-ln-old"></td><td class="lf-ln lf-ln-new">122</td><td class="lf-sign">+</td><td>                if self.is_prepared(object) {</td></tr>
-<tr class="lf-line-note" data-notes><td colspan="4">On phase-out, remove the exiled copy and its <code>PlayGrant</code> right beside leaving combat; <code>Modification::Prepared</code> stays on the battlefield appearance.</td></tr>
-<tr class="lf-add lf-code-row" data-line="123"><td class="lf-ln lf-ln-old"></td><td class="lf-ln lf-ln-new">123</td><td class="lf-sign">+</td><td>                    self.remove_prepared_copy(object);</td></tr>
-<tr class="lf-add lf-code-row" data-line="124"><td class="lf-ln lf-ln-old"></td><td class="lf-ln lf-ln-new">124</td><td class="lf-sign">+</td><td>                }</td></tr>
-<tr class="lf-ctx lf-code-row" data-old-line="122" data-line="125"><td class="lf-ln lf-ln-old">122</td><td class="lf-ln lf-ln-new">125</td><td class="lf-sign"> </td><td>            }</td></tr>
-<tr class="lf-ctx lf-code-row" data-old-line="123" data-line="126"><td class="lf-ln lf-ln-old">123</td><td class="lf-ln lf-ln-new">126</td><td class="lf-sign"> </td><td>        }</td></tr>
-<tr class="lf-ctx lf-code-row" data-old-line="124" data-line="127"><td class="lf-ln lf-ln-old">124</td><td class="lf-ln lf-ln-new">127</td><td class="lf-sign"> </td><td>        if changes_control {</td></tr>
+<h3>Tracked damage write and zero-allocation clear</h3>
+
+<div class="lf-codeblock" data-path="managym/src/flow/game.rs"><div class="lf-codeblock-header"><span class="lf-codeblock-path">managym/src/flow/game.rs:1100-1123</span><button type="button" class="lf-btn-quiet" data-notes-toggle>Hide line notes</button></div><div class="lf-codeblock-scroll"><table class="lf-code-table"><tbody>
+<tr class="lf-hunk"><td colspan="4">@@ -1101,12 +1101,26 @@ impl TrackedState {</td></tr>
+<tr class="lf-ctx lf-code-row" data-old-line="1101" data-line="1101"><td class="lf-ln lf-ln-old">1101</td><td class="lf-ln lf-ln-new">1101</td><td class="lf-sign"> </td><td>        self.note_write();</td></tr>
+<tr class="lf-ctx lf-code-row" data-old-line="1102" data-line="1102"><td class="lf-ln lf-ln-old">1102</td><td class="lf-ln lf-ln-new">1102</td><td class="lf-sign"> </td><td>        if let Some(permanent) = self.permanent_untracked(permanent_id) {</td></tr>
+<tr class="lf-ctx lf-code-row" data-old-line="1103" data-line="1103"><td class="lf-ln lf-ln-old">1103</td><td class="lf-ln lf-ln-new">1103</td><td class="lf-sign"> </td><td>            permanent.take_damage(amount);</td></tr>
+<tr class="lf-del lf-code-row" data-old-line="1104"><td class="lf-ln lf-ln-old">1104</td><td class="lf-ln lf-ln-new"></td><td class="lf-sign">-</td><td>            if deathtouch {</td></tr>
+<tr class="lf-add lf-code-row" data-line="1104"><td class="lf-ln lf-ln-old"></td><td class="lf-ln lf-ln-new">1104</td><td class="lf-sign">+</td><td>            if deathtouch &amp;&amp; amount &gt; 0 {</td></tr>
+<tr class="lf-line-note" data-notes><td colspan="4">Guarding with <code>amount &gt; 0</code> prevents zero-damage events from setting the flag.</td></tr>
+<tr class="lf-ctx lf-code-row" data-old-line="1105" data-line="1105"><td class="lf-ln lf-ln-old">1105</td><td class="lf-ln lf-ln-new">1105</td><td class="lf-sign"> </td><td>                permanent.deathtouch_damage = true;</td></tr>
+<tr class="lf-ctx lf-code-row" data-old-line="1106" data-line="1106"><td class="lf-ln lf-ln-old">1106</td><td class="lf-ln lf-ln-new">1106</td><td class="lf-sign"> </td><td>            }</td></tr>
+<tr class="lf-ctx lf-code-row" data-old-line="1107" data-line="1107"><td class="lf-ln lf-ln-old">1107</td><td class="lf-ln lf-ln-new">1107</td><td class="lf-sign"> </td><td>        }</td></tr>
+<tr class="lf-ctx lf-code-row" data-old-line="1108" data-line="1108"><td class="lf-ln lf-ln-old">1108</td><td class="lf-ln lf-ln-new">1108</td><td class="lf-sign"> </td><td>    }</td></tr>
+<tr class="lf-ctx lf-code-row" data-old-line="1109" data-line="1109"><td class="lf-ln lf-ln-old">1109</td><td class="lf-ln lf-ln-new">1109</td><td class="lf-sign"> </td><td></td></tr>
+<tr class="lf-add lf-code-row" data-line="1110"><td class="lf-ln lf-ln-old"></td><td class="lf-ln lf-ln-new">1110</td><td class="lf-sign">+</td><td>    /// Expire the deathtouch record without changing marked damage or caches.</td></tr>
+<tr class="lf-add lf-code-row" data-line="1111"><td class="lf-ln lf-ln-old"></td><td class="lf-ln lf-ln-new">1111</td><td class="lf-sign">+</td><td>    pub(super) fn clear_deathtouch_damage(&amp;mut self) {</td></tr>
+<tr class="lf-add lf-code-row" data-line="1112"><td class="lf-ln lf-ln-old"></td><td class="lf-ln lf-ln-new">1112</td><td class="lf-sign">+</td><td>        let mut cleared = false;</td></tr>
+<tr class="lf-add lf-code-row" data-line="1113"><td class="lf-ln lf-ln-old"></td><td class="lf-ln lf-ln-new">1113</td><td class="lf-sign">+</td><td>        for permanent in self.state.permanents.iter_mut().flatten() {</td></tr>
+<tr class="lf-add lf-code-row" data-line="1114"><td class="lf-ln lf-ln-old"></td><td class="lf-ln lf-ln-new">1114</td><td class="lf-sign">+</td><td>            if permanent.deathtouch_damage {</td></tr>
+<tr class="lf-add lf-code-row" data-line="1115"><td class="lf-ln lf-ln-old"></td><td class="lf-ln lf-ln-new">1115</td><td class="lf-sign">+</td><td>                permanent.deathtouch_damage = false;</td></tr>
+<tr class="lf-add lf-code-row" data-line="1116"><td class="lf-ln lf-ln-old"></td><td class="lf-ln lf-ln-new">1116</td><td class="lf-sign">+</td><td>                cleared = true;</td></tr>
+<tr class="lf-add lf-code-row" data-line="1117"><td class="lf-ln lf-ln-old"></td><td class="lf-ln lf-ln-new">1117</td><td class="lf-sign">+</td><td>            }</td></tr>
+<tr class="lf-add lf-code-row" data-line="1118"><td class="lf-ln lf-ln-old"></td><td class="lf-ln lf-ln-new">1118</td><td class="lf-sign">+</td><td>        }</td></tr>
+<tr class="lf-add lf-code-row" data-line="1119"><td class="lf-ln lf-ln-old"></td><td class="lf-ln lf-ln-new">1119</td><td class="lf-sign">+</td><td>        if cleared {</td></tr>
+<tr class="lf-line-note" data-notes><td colspan="4">Only an actual clear calls <code>note_write()</code>, and no <code>Revisions</code> counter moves because neither layers nor trigger indexes depend on <code>deathtouch_damage</code> (verified by debug cache-revalidation assertions).</td></tr>
+<tr class="lf-add lf-code-row" data-line="1120"><td class="lf-ln lf-ln-old"></td><td class="lf-ln lf-ln-new">1120</td><td class="lf-sign">+</td><td>            self.note_write();</td></tr>
+<tr class="lf-add lf-code-row" data-line="1121"><td class="lf-ln lf-ln-old"></td><td class="lf-ln lf-ln-new">1121</td><td class="lf-sign">+</td><td>        }</td></tr>
+<tr class="lf-add lf-code-row" data-line="1122"><td class="lf-ln lf-ln-old"></td><td class="lf-ln lf-ln-new">1122</td><td class="lf-sign">+</td><td>    }</td></tr>
+<tr class="lf-add lf-code-row" data-line="1123"><td class="lf-ln lf-ln-old"></td><td class="lf-ln lf-ln-new">1123</td><td class="lf-sign">+</td><td></td></tr>
+<tr class="lf-ctx lf-code-row" data-old-line="1110" data-line="1124"><td class="lf-ln lf-ln-old">1110</td><td class="lf-ln lf-ln-new">1124</td><td class="lf-sign"> </td><td>    pub(crate) fn mark_dealt_damage(&amp;mut self, permanent_id: PermanentId) {</td></tr>
+<tr class="lf-ctx lf-code-row" data-old-line="1111" data-line="1125"><td class="lf-ln lf-ln-old">1111</td><td class="lf-ln lf-ln-new">1125</td><td class="lf-sign"> </td><td>        self.note_write();</td></tr>
+<tr class="lf-ctx lf-code-row" data-old-line="1112" data-line="1126"><td class="lf-ln lf-ln-old">1112</td><td class="lf-ln lf-ln-new">1126</td><td class="lf-sign"> </td><td>        if let Some(permanent) = self.permanent_untracked(permanent_id) {</td></tr>
 </tbody></table></div></div>
 
-<div class="lf-codeblock" data-path="managym/src/flow/effects.rs"><div class="lf-codeblock-header"><span class="lf-codeblock-path">managym/src/flow/effects.rs:469-501</span><button type="button" class="lf-btn-quiet" data-notes-toggle>Hide line notes</button></div><div class="lf-codeblock-scroll"><table class="lf-code-table"><tbody>
-<tr class="lf-hunk"><td colspan="4">@@ -466,13 +469,15 @@ impl Game {</td></tr>
-<tr class="lf-ctx lf-code-row" data-old-line="466" data-line="469"><td class="lf-ln lf-ln-old">466</td><td class="lf-ln lf-ln-new">469</td><td class="lf-sign"> </td><td>            })</td></tr>
-<tr class="lf-ctx lf-code-row" data-old-line="467" data-line="470"><td class="lf-ln lf-ln-old">467</td><td class="lf-ln lf-ln-new">470</td><td class="lf-sign"> </td><td>            .collect();</td></tr>
-<tr class="lf-ctx lf-code-row" data-old-line="468" data-line="471"><td class="lf-ln lf-ln-old">468</td><td class="lf-ln lf-ln-new">471</td><td class="lf-sign"> </td><td>        let is_phased = |object: ObjectId| phased.iter().any(|(other, ..)| *other == object);</td></tr>
-<tr class="lf-del lf-code-row" data-old-line="469"><td class="lf-ln lf-ln-old">469</td><td class="lf-ln lf-ln-new"></td><td class="lf-sign">-</td><td>        let mut phasing_in: Vec&lt;ObjectId&gt; = phased</td></tr>
-<tr class="lf-del lf-code-row" data-old-line="470"><td class="lf-ln lf-ln-old">470</td><td class="lf-ln lf-ln-new"></td><td class="lf-sign">-</td><td>            .iter()</td></tr>
-<tr class="lf-del lf-code-row" data-old-line="471"><td class="lf-ln lf-ln-old">471</td><td class="lf-ln lf-ln-new"></td><td class="lf-sign">-</td><td>            .filter(|(_, controller, attached)| {</td></tr>
-<tr class="lf-del lf-code-row" data-old-line="472"><td class="lf-ln lf-ln-old">472</td><td class="lf-ln lf-ln-new"></td><td class="lf-sign">-</td><td>                *controller == player &amp;&amp; !attached.is_some_and(is_phased)</td></tr>
-<tr class="lf-del lf-code-row" data-old-line="473"><td class="lf-ln lf-ln-old">473</td><td class="lf-ln lf-ln-new"></td><td class="lf-sign">-</td><td>            })</td></tr>
-<tr class="lf-del lf-code-row" data-old-line="474"><td class="lf-ln lf-ln-old">474</td><td class="lf-ln lf-ln-new"></td><td class="lf-sign">-</td><td>            .map(|(object, ..)| *object)</td></tr>
-<tr class="lf-del lf-code-row" data-old-line="475"><td class="lf-ln lf-ln-old">475</td><td class="lf-ln lf-ln-new"></td><td class="lf-sign">-</td><td>            .collect();</td></tr>
-<tr class="lf-add lf-code-row" data-line="472"><td class="lf-ln lf-ln-old"></td><td class="lf-ln lf-ln-new">472</td><td class="lf-sign">+</td><td>        let mut phasing_in = Vec::new();</td></tr>
-<tr class="lf-add lf-code-row" data-line="473"><td class="lf-ln lf-ln-old"></td><td class="lf-ln lf-ln-new">473</td><td class="lf-sign">+</td><td>        for &amp;(object, controller, attached) in &amp;phased {</td></tr>
-<tr class="lf-add lf-code-row" data-line="474"><td class="lf-ln lf-ln-old"></td><td class="lf-ln lf-ln-new">474</td><td class="lf-sign">+</td><td>            if controller == player</td></tr>
-<tr class="lf-add lf-code-row" data-line="475"><td class="lf-ln lf-ln-old"></td><td class="lf-ln lf-ln-new">475</td><td class="lf-sign">+</td><td>                &amp;&amp; !attached.is_some_and(is_phased)</td></tr>
-<tr class="lf-add lf-code-row" data-line="476"><td class="lf-ln lf-ln-old"></td><td class="lf-ln lf-ln-new">476</td><td class="lf-sign">+</td><td>                &amp;&amp; !phasing_in.contains(&amp;object)</td></tr>
-<tr class="lf-add lf-code-row" data-line="477"><td class="lf-ln lf-ln-old"></td><td class="lf-ln lf-ln-new">477</td><td class="lf-sign">+</td><td>            {</td></tr>
-<tr class="lf-add lf-code-row" data-line="478"><td class="lf-ln lf-ln-old"></td><td class="lf-ln lf-ln-new">478</td><td class="lf-sign">+</td><td>                phasing_in.push(object);</td></tr>
-<tr class="lf-add lf-code-row" data-line="479"><td class="lf-ln lf-ln-old"></td><td class="lf-ln lf-ln-new">479</td><td class="lf-sign">+</td><td>            }</td></tr>
-<tr class="lf-add lf-code-row" data-line="480"><td class="lf-ln lf-ln-old"></td><td class="lf-ln lf-ln-new">480</td><td class="lf-sign">+</td><td>        }</td></tr>
-<tr class="lf-ctx lf-code-row" data-old-line="476" data-line="481"><td class="lf-ln lf-ln-old">476</td><td class="lf-ln lf-ln-new">481</td><td class="lf-sign"> </td><td>        let mut index = 0;</td></tr>
-<tr class="lf-ctx lf-code-row" data-old-line="477" data-line="482"><td class="lf-ln lf-ln-old">477</td><td class="lf-ln lf-ln-new">482</td><td class="lf-sign"> </td><td>        while index &lt; phasing_in.len() {</td></tr>
-<tr class="lf-ctx lf-code-row" data-old-line="478" data-line="483"><td class="lf-ln lf-ln-old">478</td><td class="lf-ln lf-ln-new">483</td><td class="lf-sign"> </td><td>            let host = phasing_in[index];</td></tr>
-<tr class="lf-hunk"><td colspan="4">@@ -488,6 +493,11 @@ impl Game {</td></tr>
-<tr class="lf-ctx lf-code-row" data-old-line="488" data-line="493"><td class="lf-ln lf-ln-old">488</td><td class="lf-ln lf-ln-new">493</td><td class="lf-sign"> </td><td>                &amp;&amp; matches!(effect.affected, Affected::Object(object) if phasing_in.contains(&amp;object))</td></tr>
-<tr class="lf-ctx lf-code-row" data-old-line="489" data-line="494"><td class="lf-ln lf-ln-old">489</td><td class="lf-ln lf-ln-new">494</td><td class="lf-sign"> </td><td>        });</td></tr>
-<tr class="lf-ctx lf-code-row" data-old-line="490" data-line="495"><td class="lf-ln lf-ln-old">490</td><td class="lf-ln lf-ln-new">495</td><td class="lf-sign"> </td><td>        self.refresh_control();</td></tr>
-<tr class="lf-add lf-code-row" data-line="496"><td class="lf-ln lf-ln-old"></td><td class="lf-ln lf-ln-new">496</td><td class="lf-sign">+</td><td>        for object in phasing_in {</td></tr>
-<tr class="lf-line-note" data-notes><td colspan="4">Deduplicates <code>phasing_in</code> and recreates copies strictly after <code>refresh_control()</code>, so the controller after expired/active control effects owns each fresh copy.</td></tr>
-<tr class="lf-add lf-code-row" data-line="497"><td class="lf-ln lf-ln-old"></td><td class="lf-ln lf-ln-new">497</td><td class="lf-sign">+</td><td>            if self.is_prepared(object) {</td></tr>
-<tr class="lf-add lf-code-row" data-line="498"><td class="lf-ln lf-ln-old"></td><td class="lf-ln lf-ln-new">498</td><td class="lf-sign">+</td><td>                self.create_prepared_copy(object);</td></tr>
-<tr class="lf-add lf-code-row" data-line="499"><td class="lf-ln lf-ln-old"></td><td class="lf-ln lf-ln-new">499</td><td class="lf-sign">+</td><td>            }</td></tr>
-<tr class="lf-add lf-code-row" data-line="500"><td class="lf-ln lf-ln-old"></td><td class="lf-ln lf-ln-new">500</td><td class="lf-sign">+</td><td>        }</td></tr>
-<tr class="lf-ctx lf-code-row" data-old-line="491" data-line="501"><td class="lf-ln lf-ln-old">491</td><td class="lf-ln lf-ln-new">501</td><td class="lf-sign"> </td><td>    }</td></tr>
-<tr class="lf-ctx lf-code-row" data-old-line="492" data-line="502"><td class="lf-ln lf-ln-old">492</td><td class="lf-ln lf-ln-new">502</td><td class="lf-sign"> </td><td></td></tr>
-<tr class="lf-ctx lf-code-row" data-old-line="493" data-line="503"><td class="lf-ln lf-ln-old">493</td><td class="lf-ln lf-ln-new">503</td><td class="lf-sign"> </td><td>    /// `player`&#39;s turn begins: their &quot;until your next turn&quot; records and</td></tr>
+<div class="lf-codeblock" data-path="managym/state/src/permanent.rs"><div class="lf-codeblock-header"><span class="lf-codeblock-path">managym/state/src/permanent.rs:371-378</span></div><div class="lf-codeblock-scroll"><table class="lf-code-table"><tbody>
+<tr class="lf-hunk"><td colspan="4">@@ -371,6 +371,8 @@ pub struct Permanent {</td></tr>
+<tr class="lf-ctx lf-code-row" data-old-line="371" data-line="371"><td class="lf-ln lf-ln-old">371</td><td class="lf-ln lf-ln-new">371</td><td class="lf-sign"> </td><td>    pub tapped: bool,</td></tr>
+<tr class="lf-ctx lf-code-row" data-old-line="372" data-line="372"><td class="lf-ln lf-ln-old">372</td><td class="lf-ln lf-ln-new">372</td><td class="lf-sign"> </td><td>    pub summoning_sick: bool,</td></tr>
+<tr class="lf-ctx lf-code-row" data-old-line="373" data-line="373"><td class="lf-ln lf-ln-old">373</td><td class="lf-ln lf-ln-new">373</td><td class="lf-sign"> </td><td>    pub damage: i32,</td></tr>
+<tr class="lf-add lf-code-row" data-line="374"><td class="lf-ln lf-ln-old"></td><td class="lf-ln lf-ln-new">374</td><td class="lf-sign">+</td><td>    /// Whether a source with deathtouch dealt damage since the last SBA check</td></tr>
+<tr class="lf-add lf-code-row" data-line="375"><td class="lf-ln lf-ln-old"></td><td class="lf-ln lf-ln-new">375</td><td class="lf-sign">+</td><td>    /// (CR 704.5h). Unlike marked damage, this expires at that check.</td></tr>
+<tr class="lf-ctx lf-code-row" data-old-line="374" data-line="376"><td class="lf-ln lf-ln-old">374</td><td class="lf-ln lf-ln-new">376</td><td class="lf-sign"> </td><td>    pub deathtouch_damage: bool,</td></tr>
+<tr class="lf-ctx lf-code-row" data-old-line="375" data-line="377"><td class="lf-ln lf-ln-old">375</td><td class="lf-ln lf-ln-new">377</td><td class="lf-sign"> </td><td>    #[serde(flatten)]</td></tr>
+<tr class="lf-ctx lf-code-row" data-old-line="376" data-line="378"><td class="lf-ln lf-ln-old">376</td><td class="lf-ln lf-ln-new">378</td><td class="lf-sign"> </td><td>    pub damage_history: PermanentDamageHistory,</td></tr>
 </tbody></table></div></div>
 
-<h3>Designation vs. copy lifecycle verbs</h3>
-
-<div class="lf-codeblock" data-path="managym/src/flow/zones.rs"><div class="lf-codeblock-header"><span class="lf-codeblock-path">managym/src/flow/zones.rs:748-829</span><button type="button" class="lf-btn-quiet" data-notes-toggle>Hide line notes</button></div><div class="lf-codeblock-scroll"><table class="lf-code-table"><tbody>
-<tr class="lf-hunk"><td colspan="4">@@ -747,33 +747,65 @@ impl Game {</td></tr>
-<tr class="lf-ctx lf-code-row" data-old-line="748" data-line="748"><td class="lf-ln lf-ln-old">748</td><td class="lf-ln lf-ln-new">748</td><td class="lf-sign"> </td><td>    }</td></tr>
-<tr class="lf-ctx lf-code-row" data-old-line="749" data-line="749"><td class="lf-ln lf-ln-old">749</td><td class="lf-ln lf-ln-new">749</td><td class="lf-sign"> </td><td></td></tr>
-<tr class="lf-del lf-code-row" data-old-line="750"><td class="lf-ln lf-ln-old">750</td><td class="lf-ln lf-ln-new"></td><td class="lf-sign">-</td><td>    pub(super) fn unprepare_inset(&amp;mut self, source: ObjectId) {</td></tr>
-<tr class="lf-del lf-code-row" data-old-line="751"><td class="lf-ln lf-ln-old">751</td><td class="lf-ln lf-ln-new"></td><td class="lf-sign">-</td><td>        let Some(copy) = self.prepared_copy(source) else {</td></tr>
-<tr class="lf-del lf-code-row" data-old-line="752"><td class="lf-ln lf-ln-old">752</td><td class="lf-ln lf-ln-new"></td><td class="lf-sign">-</td><td>            return;</td></tr>
-<tr class="lf-del lf-code-row" data-old-line="753"><td class="lf-ln lf-ln-old">753</td><td class="lf-ln lf-ln-new"></td><td class="lf-sign">-</td><td>        };</td></tr>
-<tr class="lf-del lf-code-row" data-old-line="754"><td class="lf-ln lf-ln-old">754</td><td class="lf-ln lf-ln-new"></td><td class="lf-sign">-</td><td>        let owner = self.state[copy].owner;</td></tr>
-<tr class="lf-del lf-code-row" data-old-line="755"><td class="lf-ln lf-ln-old">755</td><td class="lf-ln lf-ln-new"></td><td class="lf-sign">-</td><td>        self.state.zones.remove_object(copy);</td></tr>
-<tr class="lf-del lf-code-row" data-old-line="756"><td class="lf-ln lf-ln-old">756</td><td class="lf-ln lf-ln-new"></td><td class="lf-sign">-</td><td>        self.capture_object_move(copy, Some(ZoneType::Exile), None, owner);</td></tr>
-<tr class="lf-add lf-code-row" data-line="750"><td class="lf-ln lf-ln-old"></td><td class="lf-ln lf-ln-new">750</td><td class="lf-sign">+</td><td>    pub(super) fn is_prepared(&amp;self, source: ObjectId) -&gt; bool {</td></tr>
-<tr class="lf-line-note" data-notes><td colspan="4"><code>is_prepared</code> reads the record directly (<code>Condition::SourceUnprepared</code> in <code>flow/statics.rs</code> now calls it too), so a phased-out prepared permanent is still recognized as prepared.</td></tr>
-<tr class="lf-add lf-code-row" data-line="751"><td class="lf-ln lf-ln-old"></td><td class="lf-ln lf-ln-new">751</td><td class="lf-sign">+</td><td>        self.state</td></tr>
-<tr class="lf-add lf-code-row" data-line="752"><td class="lf-ln lf-ln-old"></td><td class="lf-ln lf-ln-new">752</td><td class="lf-sign">+</td><td>            .effects</td></tr>
-<tr class="lf-add lf-code-row" data-line="753"><td class="lf-ln lf-ln-old"></td><td class="lf-ln lf-ln-new">753</td><td class="lf-sign">+</td><td>            .on(source)</td></tr>
-<tr class="lf-add lf-code-row" data-line="754"><td class="lf-ln lf-ln-old"></td><td class="lf-ln lf-ln-new">754</td><td class="lf-sign">+</td><td>            .any(|effect| effect.modification == Modification::Prepared)</td></tr>
-<tr class="lf-add lf-code-row" data-line="755"><td class="lf-ln lf-ln-old"></td><td class="lf-ln lf-ln-new">755</td><td class="lf-sign">+</td><td>    }</td></tr>
-<tr class="lf-add lf-code-row" data-line="756"><td class="lf-ln lf-ln-old"></td><td class="lf-ln lf-ln-new">756</td><td class="lf-sign">+</td><td></td></tr>
-<tr class="lf-add lf-code-row" data-line="757"><td class="lf-ln lf-ln-old"></td><td class="lf-ln lf-ln-new">757</td><td class="lf-sign">+</td><td>    pub(super) fn remove_prepared_copy(&amp;mut self, source: ObjectId) {</td></tr>
-<tr class="lf-add lf-code-row" data-line="758"><td class="lf-ln lf-ln-old"></td><td class="lf-ln lf-ln-new">758</td><td class="lf-sign">+</td><td>        if let Some(copy) = self.prepared_copy(source) {</td></tr>
-<tr class="lf-add lf-code-row" data-line="759"><td class="lf-ln lf-ln-old"></td><td class="lf-ln lf-ln-new">759</td><td class="lf-sign">+</td><td>            let owner = self.state[copy].owner;</td></tr>
-<tr class="lf-add lf-code-row" data-line="760"><td class="lf-ln lf-ln-old"></td><td class="lf-ln lf-ln-new">760</td><td class="lf-sign">+</td><td>            self.state.zones.remove_object(copy);</td></tr>
-<tr class="lf-add lf-code-row" data-line="761"><td class="lf-ln lf-ln-old"></td><td class="lf-ln lf-ln-new">761</td><td class="lf-sign">+</td><td>            self.capture_object_move(copy, Some(ZoneType::Exile), None, owner);</td></tr>
-<tr class="lf-add lf-code-row" data-line="762"><td class="lf-ln lf-ln-old"></td><td class="lf-ln lf-ln-new">762</td><td class="lf-sign">+</td><td>        }</td></tr>
-<tr class="lf-ctx lf-code-row" data-old-line="757" data-line="763"><td class="lf-ln lf-ln-old">757</td><td class="lf-ln lf-ln-new">763</td><td class="lf-sign"> </td><td>        self.state.cast_permissions.grants.retain(|grant| {</td></tr>
-<tr class="lf-ctx lf-code-row" data-old-line="758" data-line="764"><td class="lf-ln lf-ln-old">758</td><td class="lf-ln lf-ln-new">764</td><td class="lf-sign"> </td><td>            !(grant.is_keyword(PlayKeyword::Prepared) &amp;&amp; grant.source == Some(source))</td></tr>
-<tr class="lf-ctx lf-code-row" data-old-line="759" data-line="765"><td class="lf-ln lf-ln-old">759</td><td class="lf-ln lf-ln-new">765</td><td class="lf-sign"> </td><td>        });</td></tr>
-<tr class="lf-ctx lf-code-row" data-old-line="760" data-line="766"><td class="lf-ln lf-ln-old">760</td><td class="lf-ln lf-ln-new">766</td><td class="lf-sign"> </td><td>    }</td></tr>
-<tr class="lf-ctx lf-code-row" data-old-line="761" data-line="767"><td class="lf-ln lf-ln-old">761</td><td class="lf-ln lf-ln-new">767</td><td class="lf-sign"> </td><td></td></tr>
-<tr class="lf-del lf-code-row" data-old-line="762"><td class="lf-ln lf-ln-old">762</td><td class="lf-ln lf-ln-new"></td><td class="lf-sign">-</td><td>    pub(super) fn prepare_inset(&amp;mut self, source: ObjectId) {</td></tr>
-<tr class="lf-add lf-code-row" data-line="768"><td class="lf-ln lf-ln-old"></td><td class="lf-ln lf-ln-new">768</td><td class="lf-sign">+</td><td>    pub(super) fn unprepare(&amp;mut self, source: ObjectId) {</td></tr>
-<tr class="lf-add lf-code-row" data-line="769"><td class="lf-ln lf-ln-old"></td><td class="lf-ln lf-ln-new">769</td><td class="lf-sign">+</td><td>        self.end_effects(|effect| {</td></tr>
-<tr class="lf-add lf-code-row" data-line="770"><td class="lf-ln lf-ln-old"></td><td class="lf-ln lf-ln-new">770</td><td class="lf-sign">+</td><td>            effect.modification == Modification::Prepared &amp;&amp; effect.affects_object(source)</td></tr>
-<tr class="lf-add lf-code-row" data-line="771"><td class="lf-ln lf-ln-old"></td><td class="lf-ln lf-ln-new">771</td><td class="lf-sign">+</td><td>        });</td></tr>
-<tr class="lf-add lf-code-row" data-line="772"><td class="lf-ln lf-ln-old"></td><td class="lf-ln lf-ln-new">772</td><td class="lf-sign">+</td><td>        self.remove_prepared_copy(source);</td></tr>
-<tr class="lf-add lf-code-row" data-line="773"><td class="lf-ln lf-ln-old"></td><td class="lf-ln lf-ln-new">773</td><td class="lf-sign">+</td><td>    }</td></tr>
-<tr class="lf-add lf-code-row" data-line="774"><td class="lf-ln lf-ln-old"></td><td class="lf-ln lf-ln-new">774</td><td class="lf-sign">+</td><td></td></tr>
-<tr class="lf-add lf-code-row" data-line="775"><td class="lf-ln lf-ln-old"></td><td class="lf-ln lf-ln-new">775</td><td class="lf-sign">+</td><td>    pub(super) fn prepare(&amp;mut self, id: PermanentId) {</td></tr>
-<tr class="lf-line-note" data-notes><td colspan="4"><code>prepare</code> / <code>unprepare</code> own the designation plus copy; phasing calls only <code>remove_prepared_copy</code> / <code>create_prepared_copy</code>.</td></tr>
-<tr class="lf-add lf-code-row" data-line="776"><td class="lf-ln lf-ln-old"></td><td class="lf-ln lf-ln-new">776</td><td class="lf-sign">+</td><td>        use crate::state::card::InsetSpell;</td></tr>
-<tr class="lf-add lf-code-row" data-line="777"><td class="lf-ln lf-ln-old"></td><td class="lf-ln lf-ln-new">777</td><td class="lf-sign">+</td><td>        let permanent = self.live_permanent(id);</td></tr>
-<tr class="lf-add lf-code-row" data-line="778"><td class="lf-ln lf-ln-old"></td><td class="lf-ln lf-ln-new">778</td><td class="lf-sign">+</td><td>        let source = permanent.object;</td></tr>
-<tr class="lf-add lf-code-row" data-line="779"><td class="lf-ln lf-ln-old"></td><td class="lf-ln lf-ln-new">779</td><td class="lf-sign">+</td><td>        let controller = permanent.controller;</td></tr>
-<tr class="lf-add lf-code-row" data-line="780"><td class="lf-ln lf-ln-old"></td><td class="lf-ln lf-ln-new">780</td><td class="lf-sign">+</td><td>        if self.is_prepared(source)</td></tr>
-<tr class="lf-add lf-code-row" data-line="781"><td class="lf-ln lf-ln-old"></td><td class="lf-ln lf-ln-new">781</td><td class="lf-sign">+</td><td>            || !matches!(</td></tr>
-<tr class="lf-add lf-code-row" data-line="782"><td class="lf-ln lf-ln-old"></td><td class="lf-ln lf-ln-new">782</td><td class="lf-sign">+</td><td>                self.copiable_printed(source).inset,</td></tr>
-<tr class="lf-add lf-code-row" data-line="783"><td class="lf-ln lf-ln-old"></td><td class="lf-ln lf-ln-new">783</td><td class="lf-sign">+</td><td>                Some(InsetSpell::Prepared(_))</td></tr>
-<tr class="lf-add lf-code-row" data-line="784"><td class="lf-ln lf-ln-old"></td><td class="lf-ln lf-ln-new">784</td><td class="lf-sign">+</td><td>            )</td></tr>
-<tr class="lf-add lf-code-row" data-line="785"><td class="lf-ln lf-ln-old"></td><td class="lf-ln lf-ln-new">785</td><td class="lf-sign">+</td><td>        {</td></tr>
-<tr class="lf-add lf-code-row" data-line="786"><td class="lf-ln lf-ln-old"></td><td class="lf-ln lf-ln-new">786</td><td class="lf-sign">+</td><td>            return;</td></tr>
-<tr class="lf-add lf-code-row" data-line="787"><td class="lf-ln lf-ln-old"></td><td class="lf-ln lf-ln-new">787</td><td class="lf-sign">+</td><td>        }</td></tr>
-<tr class="lf-add lf-code-row" data-line="788"><td class="lf-ln lf-ln-old"></td><td class="lf-ln lf-ln-new">788</td><td class="lf-sign">+</td><td>        self.apply_continuous(</td></tr>
-<tr class="lf-add lf-code-row" data-line="789"><td class="lf-ln lf-ln-old"></td><td class="lf-ln lf-ln-new">789</td><td class="lf-sign">+</td><td>            None,</td></tr>
-<tr class="lf-add lf-code-row" data-line="790"><td class="lf-ln lf-ln-old"></td><td class="lf-ln lf-ln-new">790</td><td class="lf-sign">+</td><td>            controller,</td></tr>
-<tr class="lf-add lf-code-row" data-line="791"><td class="lf-ln lf-ln-old"></td><td class="lf-ln lf-ln-new">791</td><td class="lf-sign">+</td><td>            [Affected::Object(source)],</td></tr>
-<tr class="lf-add lf-code-row" data-line="792"><td class="lf-ln lf-ln-old"></td><td class="lf-ln lf-ln-new">792</td><td class="lf-sign">+</td><td>            Modification::Prepared,</td></tr>
-<tr class="lf-add lf-code-row" data-line="793"><td class="lf-ln lf-ln-old"></td><td class="lf-ln lf-ln-new">793</td><td class="lf-sign">+</td><td>            EffectDuration::Indefinite,</td></tr>
-<tr class="lf-add lf-code-row" data-line="794"><td class="lf-ln lf-ln-old"></td><td class="lf-ln lf-ln-new">794</td><td class="lf-sign">+</td><td>        );</td></tr>
-<tr class="lf-add lf-code-row" data-line="795"><td class="lf-ln lf-ln-old"></td><td class="lf-ln lf-ln-new">795</td><td class="lf-sign">+</td><td>        self.create_prepared_copy(source);</td></tr>
-<tr class="lf-add lf-code-row" data-line="796"><td class="lf-ln lf-ln-old"></td><td class="lf-ln lf-ln-new">796</td><td class="lf-sign">+</td><td>    }</td></tr>
-<tr class="lf-add lf-code-row" data-line="797"><td class="lf-ln lf-ln-old"></td><td class="lf-ln lf-ln-new">797</td><td class="lf-sign">+</td><td></td></tr>
-<tr class="lf-add lf-code-row" data-line="798"><td class="lf-ln lf-ln-old"></td><td class="lf-ln lf-ln-new">798</td><td class="lf-sign">+</td><td>    pub(super) fn create_prepared_copy(&amp;mut self, source: ObjectId) {</td></tr>
-<tr class="lf-line-note" data-notes><td colspan="4"><code>create_prepared_copy</code> reads <code>copiable_object(source)</code> and exits quietly if the permanent currently has no <code>InsetSpell::Prepared</code> (e.g. copying <em>Gray Ogre</em>).</td></tr>
-<tr class="lf-ctx lf-code-row" data-old-line="763" data-line="799"><td class="lf-ln lf-ln-old">763</td><td class="lf-ln lf-ln-new">799</td><td class="lf-sign"> </td><td>        use crate::{flow::cast_permission::PlayGrant, state::card::InsetSpell};</td></tr>
-<tr class="lf-ctx lf-code-row" data-old-line="764" data-line="800"><td class="lf-ln lf-ln-old">764</td><td class="lf-ln lf-ln-new">800</td><td class="lf-sign"> </td><td>        let face = self.copiable_object(source);</td></tr>
-<tr class="lf-ctx lf-code-row" data-old-line="765" data-line="801"><td class="lf-ln lf-ln-old">765</td><td class="lf-ln lf-ln-new">801</td><td class="lf-sign"> </td><td>        let Some(InsetSpell::Prepared(program)) = &amp;face.inset else {</td></tr>
-<tr class="lf-ctx lf-code-row" data-old-line="766" data-line="802"><td class="lf-ln lf-ln-old">766</td><td class="lf-ln lf-ln-new">802</td><td class="lf-sign"> </td><td>            return;</td></tr>
-<tr class="lf-ctx lf-code-row" data-old-line="767" data-line="803"><td class="lf-ln lf-ln-old">767</td><td class="lf-ln lf-ln-new">803</td><td class="lf-sign"> </td><td>        };</td></tr>
-<tr class="lf-del lf-code-row" data-old-line="768"><td class="lf-ln lf-ln-old">768</td><td class="lf-ln lf-ln-new"></td><td class="lf-sign">-</td><td>        if self.prepared_copy(source).is_some() {</td></tr>
-<tr class="lf-del lf-code-row" data-old-line="769"><td class="lf-ln lf-ln-old">769</td><td class="lf-ln lf-ln-new"></td><td class="lf-sign">-</td><td>            return;</td></tr>
-<tr class="lf-del lf-code-row" data-old-line="770"><td class="lf-ln lf-ln-old">770</td><td class="lf-ln lf-ln-new"></td><td class="lf-sign">-</td><td>        }</td></tr>
-<tr class="lf-del lf-code-row" data-old-line="771"><td class="lf-ln lf-ln-old">771</td><td class="lf-ln lf-ln-new"></td><td class="lf-sign">-</td><td>        let Ok(id) = self.lookup_current_permanent(source) else {</td></tr>
-<tr class="lf-del lf-code-row" data-old-line="772"><td class="lf-ln lf-ln-old">772</td><td class="lf-ln lf-ln-new"></td><td class="lf-sign">-</td><td>            return;</td></tr>
-<tr class="lf-del lf-code-row" data-old-line="773"><td class="lf-ln lf-ln-old">773</td><td class="lf-ln lf-ln-new"></td><td class="lf-sign">-</td><td>        };</td></tr>
-<tr class="lf-del lf-code-row" data-old-line="774"><td class="lf-ln lf-ln-old">774</td><td class="lf-ln lf-ln-new"></td><td class="lf-sign">-</td><td>        let controller = self.state.permanents[id].as_ref().unwrap().controller;</td></tr>
-<tr class="lf-del lf-code-row" data-old-line="775"><td class="lf-ln lf-ln-old">775</td><td class="lf-ln lf-ln-new"></td><td class="lf-sign">-</td><td>        let program = program.clone();</td></tr>
-<tr class="lf-add lf-code-row" data-line="804"><td class="lf-ln lf-ln-old"></td><td class="lf-ln lf-ln-new">804</td><td class="lf-sign">+</td><td>        let controller = self</td></tr>
-<tr class="lf-add lf-code-row" data-line="805"><td class="lf-ln lf-ln-old"></td><td class="lf-ln lf-ln-new">805</td><td class="lf-sign">+</td><td>            .live_permanent(self.lookup_current_permanent(source).unwrap())</td></tr>
-<tr class="lf-add lf-code-row" data-line="806"><td class="lf-ln lf-ln-old"></td><td class="lf-ln lf-ln-new">806</td><td class="lf-sign">+</td><td>            .controller;</td></tr>
-<tr class="lf-ctx lf-code-row" data-old-line="776" data-line="807"><td class="lf-ln lf-ln-old">776</td><td class="lf-ln lf-ln-new">807</td><td class="lf-sign"> </td><td>        let definition = face.definition_id;</td></tr>
-<tr class="lf-add lf-code-row" data-line="808"><td class="lf-ln lf-ln-old"></td><td class="lf-ln lf-ln-new">808</td><td class="lf-sign">+</td><td>        let program = program.clone();</td></tr>
-<tr class="lf-ctx lf-code-row" data-old-line="777" data-line="809"><td class="lf-ln lf-ln-old">777</td><td class="lf-ln lf-ln-new">809</td><td class="lf-sign"> </td><td>        let id = self.state.id_gen.next_id();</td></tr>
-<tr class="lf-ctx lf-code-row" data-old-line="778" data-line="810"><td class="lf-ln lf-ln-old">778</td><td class="lf-ln lf-ln-new">810</td><td class="lf-sign"> </td><td>        let copy = Object::from_definition(</td></tr>
-<tr class="lf-ctx lf-code-row" data-old-line="779" data-line="811"><td class="lf-ln lf-ln-old">779</td><td class="lf-ln lf-ln-new">811</td><td class="lf-sign"> </td><td>            id,</td></tr>
-<tr class="lf-hunk"><td colspan="4">@@ -782,10 +814,7 @@ impl Game {</td></tr>
-<tr class="lf-ctx lf-code-row" data-old-line="782" data-line="814"><td class="lf-ln lf-ln-old">782</td><td class="lf-ln lf-ln-new">814</td><td class="lf-sign"> </td><td>            program,</td></tr>
-<tr class="lf-ctx lf-code-row" data-old-line="783" data-line="815"><td class="lf-ln lf-ln-old">783</td><td class="lf-ln lf-ln-new">815</td><td class="lf-sign"> </td><td>            crate::state::game_object::ObjectKind::Card,</td></tr>
-<tr class="lf-ctx lf-code-row" data-old-line="784" data-line="816"><td class="lf-ln lf-ln-old">784</td><td class="lf-ln lf-ln-new">816</td><td class="lf-sign"> </td><td>        );</td></tr>
-<tr class="lf-del lf-code-row" data-old-line="785"><td class="lf-ln lf-ln-old">785</td><td class="lf-ln lf-ln-new"></td><td class="lf-sign">-</td><td>        let copy = Object::spell_copy(copy, id, controller);</td></tr>
-<tr class="lf-del lf-code-row" data-old-line="786"><td class="lf-ln lf-ln-old">786</td><td class="lf-ln lf-ln-new"></td><td class="lf-sign">-</td><td>        let object = self.add_object(copy);</td></tr>
-<tr class="lf-del lf-code-row" data-old-line="787"><td class="lf-ln lf-ln-old">787</td><td class="lf-ln lf-ln-new"></td><td class="lf-sign">-</td><td>        self.state.place_object(object, controller, ZoneType::Exile);</td></tr>
-<tr class="lf-del lf-code-row" data-old-line="788"><td class="lf-ln lf-ln-old">788</td><td class="lf-ln lf-ln-new"></td><td class="lf-sign">-</td><td>        self.capture_object_move(object, None, Some(ZoneType::Exile), controller);</td></tr>
-<tr class="lf-add lf-code-row" data-line="817"><td class="lf-ln lf-ln-old"></td><td class="lf-ln lf-ln-new">817</td><td class="lf-sign">+</td><td>        let object = self.create_spell_copy(copy, id, controller, ZoneType::Exile);</td></tr>
-<tr class="lf-ctx lf-code-row" data-old-line="789" data-line="818"><td class="lf-ln lf-ln-old">789</td><td class="lf-ln lf-ln-new">818</td><td class="lf-sign"> </td><td>        self.state.cast_permissions.grant(PlayGrant {</td></tr>
-<tr class="lf-ctx lf-code-row" data-old-line="790" data-line="819"><td class="lf-ln lf-ln-old">790</td><td class="lf-ln lf-ln-new">819</td><td class="lf-sign"> </td><td>            source: Some(source),</td></tr>
-<tr class="lf-ctx lf-code-row" data-old-line="791" data-line="820"><td class="lf-ln lf-ln-old">791</td><td class="lf-ln lf-ln-new">820</td><td class="lf-sign"> </td><td>            keyword: Some(PlayKeyword::Prepared),</td></tr>
+<div class="lf-codeblock" data-path="managym/cards/tests/cards/observability.rs"><div class="lf-codeblock-header"><span class="lf-codeblock-path">managym/cards/tests/cards/observability.rs:205-212</span><button type="button" class="lf-btn-quiet" data-notes-toggle>Hide line notes</button></div><div class="lf-codeblock-scroll"><table class="lf-code-table"><tbody>
+<tr class="lf-hunk"><td colspan="4">@@ -206,7 +206,7 @@ fn permanent_fields(permanent: &amp;Permanent) -&gt; [(&amp;&#39;static str, Seen); 23] {</td></tr>
+<tr class="lf-ctx lf-code-row" data-old-line="206" data-line="206"><td class="lf-ln lf-ln-old">206</td><td class="lf-ln lf-ln-new">206</td><td class="lf-sign"> </td><td>        (&quot;damage&quot;, Seen::Permanent(permanent::DAMAGE)),</td></tr>
+<tr class="lf-ctx lf-code-row" data-old-line="207" data-line="207"><td class="lf-ln lf-ln-old">207</td><td class="lf-ln lf-ln-new">207</td><td class="lf-sign"> </td><td>        (</td></tr>
+<tr class="lf-ctx lf-code-row" data-old-line="208" data-line="208"><td class="lf-ln lf-ln-old">208</td><td class="lf-ln lf-ln-new">208</td><td class="lf-sign"> </td><td>            &quot;deathtouch_damage&quot;,</td></tr>
+<tr class="lf-del lf-code-row" data-old-line="209"><td class="lf-ln lf-ln-old">209</td><td class="lf-ln lf-ln-new"></td><td class="lf-sign">-</td><td>            Seen::Transient(&quot;state-based actions destroy the creature before priority&quot;),</td></tr>
+<tr class="lf-add lf-code-row" data-line="209"><td class="lf-ln lf-ln-old"></td><td class="lf-ln lf-ln-new">209</td><td class="lf-sign">+</td><td>            Seen::Transient(&quot;the state-based action check consumes the record before priority&quot;),</td></tr>
+<tr class="lf-line-note" data-notes><td colspan="4">The observability contract now states the true invariant: the SBA check consumes the record before priority, rather than assuming the creature always died.</td></tr>
+<tr class="lf-ctx lf-code-row" data-old-line="210" data-line="210"><td class="lf-ln lf-ln-old">210</td><td class="lf-ln lf-ln-new">210</td><td class="lf-sign"> </td><td>        ),</td></tr>
+<tr class="lf-ctx lf-code-row" data-old-line="211" data-line="211"><td class="lf-ln lf-ln-old">211</td><td class="lf-ln lf-ln-new">211</td><td class="lf-sign"> </td><td>        (</td></tr>
+<tr class="lf-ctx lf-code-row" data-old-line="212" data-line="212"><td class="lf-ln lf-ln-old">212</td><td class="lf-ln lf-ln-new">212</td><td class="lf-sign"> </td><td>            &quot;dealt_damage_this_turn&quot;,</td></tr>
 </tbody></table></div></div>
 
-<div class="lf-codeblock" data-path="managym/src/flow/zones.rs"><div class="lf-codeblock-header"><span class="lf-codeblock-path">managym/src/flow/zones.rs:925-947</span><button type="button" class="lf-btn-quiet" data-notes-toggle>Hide line notes</button></div><div class="lf-codeblock-scroll"><table class="lf-code-table"><tbody>
-<tr class="lf-hunk"><td colspan="4">@@ -897,6 +926,7 @@ impl Game {</td></tr>
-<tr class="lf-ctx lf-code-row" data-old-line="897" data-line="926"><td class="lf-ln lf-ln-old">897</td><td class="lf-ln lf-ln-new">926</td><td class="lf-sign"> </td><td>    ) -&gt; ObjectId {</td></tr>
-<tr class="lf-ctx lf-code-row" data-old-line="898" data-line="927"><td class="lf-ln lf-ln-old">898</td><td class="lf-ln lf-ln-new">927</td><td class="lf-sign"> </td><td>        self.spend_play_route(controller, cast);</td></tr>
-<tr class="lf-ctx lf-code-row" data-old-line="899" data-line="928"><td class="lf-ln lf-ln-old">899</td><td class="lf-ln lf-ln-new">928</td><td class="lf-sign"> </td><td>        let cast_from = self.state.zones.zone_of(object).expect(&quot;cast source zone&quot;);</td></tr>
-<tr class="lf-add lf-code-row" data-line="929"><td class="lf-ln lf-ln-old"></td><td class="lf-ln lf-ln-new">929</td><td class="lf-sign">+</td><td>        let prepared_source = self.preparation_source(object);</td></tr>
-<tr class="lf-line-note" data-notes><td colspan="4">Looks up the exact source from the exiled copy's <code>PlayGrant</code> before moving it to the stack.</td></tr>
-<tr class="lf-ctx lf-code-row" data-old-line="900" data-line="930"><td class="lf-ln lf-ln-old">900</td><td class="lf-ln lf-ln-new">930</td><td class="lf-sign"> </td><td>        // CR 400.7g, h: the spell is the object the card became on the stack.</td></tr>
-<tr class="lf-ctx lf-code-row" data-old-line="901" data-line="931"><td class="lf-ln lf-ln-old">901</td><td class="lf-ln lf-ln-new">931</td><td class="lf-sign"> </td><td>        let object = self.move_object_with_entry(</td></tr>
-<tr class="lf-ctx lf-code-row" data-old-line="902" data-line="932"><td class="lf-ln lf-ln-old">902</td><td class="lf-ln lf-ln-new">932</td><td class="lf-sign"> </td><td>            object,</td></tr>
-<tr class="lf-hunk"><td colspan="4">@@ -907,6 +937,11 @@ impl Game {</td></tr>
-<tr class="lf-ctx lf-code-row" data-old-line="907" data-line="937"><td class="lf-ln lf-ln-old">907</td><td class="lf-ln lf-ln-new">937</td><td class="lf-sign"> </td><td>                ..Default::default()</td></tr>
-<tr class="lf-ctx lf-code-row" data-old-line="908" data-line="938"><td class="lf-ln lf-ln-old">908</td><td class="lf-ln lf-ln-new">938</td><td class="lf-sign"> </td><td>            },</td></tr>
-<tr class="lf-ctx lf-code-row" data-old-line="909" data-line="939"><td class="lf-ln lf-ln-old">909</td><td class="lf-ln lf-ln-new">939</td><td class="lf-sign"> </td><td>        );</td></tr>
-<tr class="lf-add lf-code-row" data-line="940"><td class="lf-ln lf-ln-old"></td><td class="lf-ln lf-ln-new">940</td><td class="lf-sign">+</td><td>        // CR 723.3: casting the associated copy ends preparation, even</td></tr>
-<tr class="lf-add lf-code-row" data-line="941"><td class="lf-ln lf-ln-old"></td><td class="lf-ln lf-ln-new">941</td><td class="lf-sign">+</td><td>        // if the spell is later countered. Leave its stack appearance alone.</td></tr>
-<tr class="lf-add lf-code-row" data-line="942"><td class="lf-ln lf-ln-old"></td><td class="lf-ln lf-ln-new">942</td><td class="lf-sign">+</td><td>        if let Some(source) = prepared_source {</td></tr>
-<tr class="lf-add lf-code-row" data-line="943"><td class="lf-ln lf-ln-old"></td><td class="lf-ln lf-ln-new">943</td><td class="lf-sign">+</td><td>            self.unprepare(source);</td></tr>
-<tr class="lf-line-note" data-notes><td colspan="4">CR 723.3: ends preparation at payment commit (before the spell can be countered), leaving the newly moved stack spell untouched.</td></tr>
-<tr class="lf-add lf-code-row" data-line="944"><td class="lf-ln lf-ln-old"></td><td class="lf-ln lf-ln-new">944</td><td class="lf-sign">+</td><td>        }</td></tr>
-<tr class="lf-ctx lf-code-row" data-old-line="910" data-line="945"><td class="lf-ln lf-ln-old">910</td><td class="lf-ln lf-ln-new">945</td><td class="lf-sign"> </td><td>        let id = self.state.id_gen_mut().next_id();</td></tr>
-<tr class="lf-ctx lf-code-row" data-old-line="911" data-line="946"><td class="lf-ln lf-ln-old">911</td><td class="lf-ln lf-ln-new">946</td><td class="lf-sign"> </td><td>        let source_definition_id = self.state[object].definition_id;</td></tr>
-<tr class="lf-ctx lf-code-row" data-old-line="912" data-line="947"><td class="lf-ln lf-ln-old">912</td><td class="lf-ln lf-ln-new">947</td><td class="lf-sign"> </td><td>        self.push_to_stack(StackObject::Spell(SpellOnStack {</td></tr>
-</tbody></table></div></div>
+<h3>Regression coverage (replacing the ignored CR 608 audit)</h3>
 
-<h3>QA text-agent fixes and SOS witness</h3>
+<p>The ignored probe <code>audit_deathtouch_does_not_reapply_after_surviving_an_sba_check</code> in <code>managym/tests/rules/cr_608_resolution.rs</code> is retired in favor of five active tests:</p>
 
-<div class="lf-codeblock" data-path="manabot/semantic/text_observation.py"><div class="lf-codeblock-header"><span class="lf-codeblock-path">manabot/semantic/text_observation.py:539-546</span><button type="button" class="lf-btn-quiet" data-notes-toggle>Hide line notes</button></div><div class="lf-codeblock-scroll"><table class="lf-code-table"><tbody>
-<tr class="lf-hunk"><td colspan="4">@@ -540,6 +540,7 @@ def effect_phrase(effect: managym.ContinuousEffect) -&gt; str:</td></tr>
-<tr class="lf-ctx lf-code-row" data-old-line="540" data-line="540"><td class="lf-ln lf-ln-old">540</td><td class="lf-ln lf-ln-new">540</td><td class="lf-sign"> </td><td>        &quot;CantBlock&quot;: &quot;can&#39;t block&quot;,</td></tr>
-<tr class="lf-ctx lf-code-row" data-old-line="541" data-line="541"><td class="lf-ln lf-ln-old">541</td><td class="lf-ln lf-ln-new">541</td><td class="lf-sign"> </td><td>        &quot;DoesntUntap&quot;: &quot;doesn&#39;t untap during its controller&#39;s untap step&quot;,</td></tr>
-<tr class="lf-ctx lf-code-row" data-old-line="542" data-line="542"><td class="lf-ln lf-ln-old">542</td><td class="lf-ln lf-ln-new">542</td><td class="lf-sign"> </td><td>        &quot;Saddled&quot;: &quot;saddled&quot;,</td></tr>
-<tr class="lf-add lf-code-row" data-line="543"><td class="lf-ln lf-ln-old"></td><td class="lf-ln lf-ln-new">543</td><td class="lf-sign">+</td><td>        &quot;Prepared&quot;: &quot;prepared&quot;,</td></tr>
-<tr class="lf-line-note" data-notes><td colspan="4"><code>effect_phrase</code> is a closed map; adding <code>"Prepared"</code> prevents <code>TextEncodingError</code> on every decision with a prepared permanent.</td></tr>
-<tr class="lf-ctx lf-code-row" data-old-line="543" data-line="544"><td class="lf-ln lf-ln-old">543</td><td class="lf-ln lf-ln-new">544</td><td class="lf-sign"> </td><td>        &quot;CantActivateAbilities&quot;: &quot;its activated abilities can&#39;t be activated&quot;,</td></tr>
-<tr class="lf-ctx lf-code-row" data-old-line="544" data-line="545"><td class="lf-ln lf-ln-old">544</td><td class="lf-ln lf-ln-new">545</td><td class="lf-sign"> </td><td>        &quot;MustBeBlocked&quot;: &quot;must be blocked if able&quot;,</td></tr>
-<tr class="lf-ctx lf-code-row" data-old-line="545" data-line="546"><td class="lf-ln lf-ln-old">545</td><td class="lf-ln lf-ln-new">546</td><td class="lf-sign"> </td><td>        &quot;MustBeBlockedByAllAble&quot;: &quot;all creatures able to block it do so&quot;,</td></tr>
-</tbody></table></div></div>
-
-<div class="lf-codeblock" data-path="managym/src/agent/continuation.rs"><div class="lf-codeblock-header"><span class="lf-codeblock-path">managym/src/agent/continuation.rs:250-264</span><button type="button" class="lf-btn-quiet" data-notes-toggle>Hide line notes</button></div><div class="lf-codeblock-scroll"><table class="lf-code-table"><tbody>
-<tr class="lf-hunk"><td colspan="4">@@ -251,12 +251,13 @@ pub struct ContinuationFrame {</td></tr>
-<tr class="lf-ctx lf-code-row" data-old-line="251" data-line="251"><td class="lf-ln lf-ln-old">251</td><td class="lf-ln lf-ln-new">251</td><td class="lf-sign"> </td><td>    pub until_next_turn: bool,</td></tr>
-<tr class="lf-ctx lf-code-row" data-old-line="252" data-line="252"><td class="lf-ln lf-ln-old">252</td><td class="lf-ln lf-ln-new">252</td><td class="lf-sign"> </td><td>}</td></tr>
-<tr class="lf-ctx lf-code-row" data-old-line="253" data-line="253"><td class="lf-ln lf-ln-old">253</td><td class="lf-ln lf-ln-new">253</td><td class="lf-sign"> </td><td></td></tr>
-<tr class="lf-del lf-code-row" data-old-line="254"><td class="lf-ln lf-ln-old">254</td><td class="lf-ln lf-ln-new"></td><td class="lf-sign">-</td><td>pub const MAX_DELAYED_EVENT_CODE: u8 = 8;</td></tr>
-<tr class="lf-add lf-code-row" data-line="254"><td class="lf-ln lf-ln-old"></td><td class="lf-ln lf-ln-new">254</td><td class="lf-sign">+</td><td>pub const MAX_DELAYED_EVENT_CODE: u8 = 9;</td></tr>
-<tr class="lf-line-note" data-notes><td colspan="4">Pre-existing gap since <code data-no-check>ac7e2ee22c</code> exposed by <em>Pyre Rhymer</em> / <em>Molten Tide</em> in 182 of 300 QA games.</td></tr>
-<tr class="lf-ctx lf-code-row" data-old-line="255" data-line="255"><td class="lf-ln lf-ln-old">255</td><td class="lf-ln lf-ln-new">255</td><td class="lf-sign"> </td><td></td></tr>
-<tr class="lf-ctx lf-code-row" data-old-line="256" data-line="256"><td class="lf-ln lf-ln-old">256</td><td class="lf-ln lf-ln-new">256</td><td class="lf-sign"> </td><td>/// A waiting delayed trigger&#39;s event as its frame&#39;s `decision`: 1 the watched</td></tr>
-<tr class="lf-ctx lf-code-row" data-old-line="257" data-line="257"><td class="lf-ln lf-ln-old">257</td><td class="lf-ln lf-ln-new">257</td><td class="lf-sign"> </td><td>/// object dies, 2 it dies or is exiled, 3 any creature dies, 4 the end</td></tr>
-<tr class="lf-ctx lf-code-row" data-old-line="258" data-line="258"><td class="lf-ln lf-ln-old">258</td><td class="lf-ln lf-ln-new">258</td><td class="lf-sign"> </td><td>/// step, 5 its controller casts a matching spell, 6 upkeep,</td></tr>
-<tr class="lf-del lf-code-row" data-old-line="259"><td class="lf-ln lf-ln-old">259</td><td class="lf-ln lf-ln-new"></td><td class="lf-sign">-</td><td>/// 7 its controller&#39;s end step, 8 a `TriggerCondition` watcher. Frequency is projected separately.</td></tr>
-<tr class="lf-add lf-code-row" data-line="259"><td class="lf-ln lf-ln-old"></td><td class="lf-ln lf-ln-new">259</td><td class="lf-sign">+</td><td>/// 7 its controller&#39;s end step, 8 a `TriggerCondition` watcher, 9 its controller</td></tr>
-<tr class="lf-add lf-code-row" data-line="260"><td class="lf-ln lf-ln-old"></td><td class="lf-ln lf-ln-new">260</td><td class="lf-sign">+</td><td>/// taps a matching permanent for mana. Frequency is projected separately.</td></tr>
-<tr class="lf-ctx lf-code-row" data-old-line="260" data-line="261"><td class="lf-ln lf-ln-old">260</td><td class="lf-ln lf-ln-new">261</td><td class="lf-sign"> </td><td>pub fn delayed_event_code(event: &amp;DelayedTriggerEvent) -&gt; u8 {</td></tr>
-<tr class="lf-ctx lf-code-row" data-old-line="261" data-line="262"><td class="lf-ln lf-ln-old">261</td><td class="lf-ln lf-ln-new">262</td><td class="lf-sign"> </td><td>    match event {</td></tr>
-<tr class="lf-ctx lf-code-row" data-old-line="262" data-line="263"><td class="lf-ln lf-ln-old">262</td><td class="lf-ln lf-ln-new">263</td><td class="lf-sign"> </td><td>        DelayedTriggerEvent::Leaves {</td></tr>
-</tbody></table></div></div>
-
-<div class="lf-codeblock" data-path="managym/cards/tests/cards/sos.rs"><div class="lf-codeblock-header"><span class="lf-codeblock-path">managym/cards/tests/cards/sos.rs:720-750</span><button type="button" class="lf-btn-quiet" data-notes-toggle>Hide line notes</button></div><div class="lf-codeblock-scroll"><table class="lf-code-table"><tbody>
-<tr class="lf-hunk"><td colspan="4">@@ -690,42 +705,153 @@ fn changing_copiable_values_leaves_preparation_as_it_was() {</td></tr>
-<tr class="lf-add lf-code-row" data-line="720"><td class="lf-ln lf-ln-old"></td><td class="lf-ln lf-ln-new">720</td><td class="lf-sign">+</td><td>#[test]</td></tr>
-<tr class="lf-add lf-code-row" data-line="721"><td class="lf-ln lf-ln-old"></td><td class="lf-ln lf-ln-new">721</td><td class="lf-sign">+</td><td>fn prepared_designation_remakes_the_current_inset_when_phasing_in() {</td></tr>
-<tr class="lf-add lf-code-row" data-line="722"><td class="lf-ln lf-ln-old"></td><td class="lf-ln lf-ln-new">722</td><td class="lf-sign">+</td><td>    use crate::support::inspect::keywords;</td></tr>
-<tr class="lf-add lf-code-row" data-line="723"><td class="lf-ln lf-ln-old"></td><td class="lf-ln lf-ln-new">723</td><td class="lf-sign">+</td><td>    let (mut s, glasswright) = glasswright_with_a_different_inset();</td></tr>
-<tr class="lf-add lf-code-row" data-line="724"><td class="lf-ln lf-ln-old"></td><td class="lf-ln lf-ln-new">724</td><td class="lf-sign">+</td><td>    let original = only_exiled(&amp;s, &quot;Craft with Pride&quot;);</td></tr>
-<tr class="lf-add lf-code-row" data-line="725"><td class="lf-ln lf-ln-old"></td><td class="lf-ln lf-ln-new">725</td><td class="lf-sign">+</td><td>    phase_out(&amp;mut s, glasswright);</td></tr>
-<tr class="lf-add lf-code-row" data-line="726"><td class="lf-ln lf-ln-old"></td><td class="lf-ln lf-ln-new">726</td><td class="lf-sign">+</td><td>    assert_eq!(s.game().state.zones.zone_of(original), None);</td></tr>
-<tr class="lf-ctx lf-code-row" data-old-line="711" data-line="727"><td class="lf-ln lf-ln-old">711</td><td class="lf-ln lf-ln-new">727</td><td class="lf-sign"> </td><td>    s.advance_to_active_step(1, StepKind::Main);</td></tr>
-<tr class="lf-add lf-code-row" data-line="728"><td class="lf-ln lf-ln-old"></td><td class="lf-ln lf-ln-new">728</td><td class="lf-sign">+</td><td>    assert!(s.game().is_phased_out(glasswright));</td></tr>
-<tr class="lf-add lf-code-row" data-line="729"><td class="lf-ln lf-ln-old"></td><td class="lf-ln lf-ln-new">729</td><td class="lf-sign">+</td><td>    s.assert_zone_size(0, ZoneType::Exile, 0);</td></tr>
-<tr class="lf-ctx lf-code-row" data-old-line="713" data-line="730"><td class="lf-ln lf-ln-old">713</td><td class="lf-ln lf-ln-new">730</td><td class="lf-sign"> </td><td></td></tr>
-<tr class="lf-ctx lf-code-row" data-old-line="714" data-line="731"><td class="lf-ln lf-ln-old">714</td><td class="lf-ln lf-ln-new">731</td><td class="lf-sign"> </td><td>    s.advance_to_active_step(0, StepKind::Main);</td></tr>
-<tr class="lf-ctx lf-code-row" data-old-line="715" data-line="732"><td class="lf-ln lf-ln-old">715</td><td class="lf-ln lf-ln-new">732</td><td class="lf-sign"> </td><td>    assert!(!s.game().is_phased_out(glasswright));</td></tr>
-<tr class="lf-del lf-code-row" data-old-line="720"><td class="lf-ln lf-ln-old">720</td><td class="lf-ln lf-ln-new"></td><td class="lf-sign">-</td><td>        .zone_objects(ZoneType::Exile, PlayerId(0));</td></tr>
-<tr class="lf-del lf-code-row" data-old-line="721"><td class="lf-ln lf-ln-old">721</td><td class="lf-ln lf-ln-new"></td><td class="lf-sign">-</td><td>    let inset = phase_in_exile</td></tr>
-<tr class="lf-del lf-code-row" data-old-line="722"><td class="lf-ln lf-ln-old">722</td><td class="lf-ln lf-ln-new"></td><td class="lf-sign">-</td><td>        .iter()</td></tr>
-<tr class="lf-del lf-code-row" data-old-line="723"><td class="lf-ln lf-ln-old">723</td><td class="lf-ln lf-ln-new"></td><td class="lf-sign">-</td><td>        .map(|object| s.game().state[*object].name.as_str())</td></tr>
-<tr class="lf-del lf-code-row" data-old-line="724"><td class="lf-ln lf-ln-old">724</td><td class="lf-ln lf-ln-new"></td><td class="lf-sign">-</td><td>        .collect::&lt;Vec&lt;_&gt;&gt;();</td></tr>
-<tr class="lf-del lf-code-row" data-old-line="725"><td class="lf-ln lf-ln-old">725</td><td class="lf-ln lf-ln-new"></td><td class="lf-sign">-</td><td>    assert_eq!(</td></tr>
-<tr class="lf-del lf-code-row" data-old-line="726"><td class="lf-ln lf-ln-old">726</td><td class="lf-ln lf-ln-new"></td><td class="lf-sign">-</td><td>        (exile_while_phased, inset.as_slice()),</td></tr>
-<tr class="lf-del lf-code-row" data-old-line="727"><td class="lf-ln lf-ln-old">727</td><td class="lf-ln lf-ln-new"></td><td class="lf-sign">-</td><td>        (0, &amp;[&quot;Twofold Intent&quot;][..])</td></tr>
-<tr class="lf-del lf-code-row" data-old-line="728"><td class="lf-ln lf-ln-old">728</td><td class="lf-ln lf-ln-new"></td><td class="lf-sign">-</td><td>    );</td></tr>
-<tr class="lf-add lf-code-row" data-line="733"><td class="lf-ln lf-ln-old"></td><td class="lf-ln lf-ln-new">733</td><td class="lf-sign">+</td><td>    let copy = only_exiled(&amp;s, &quot;Twofold Intent&quot;);</td></tr>
-<tr class="lf-line-note" data-notes><td colspan="4">Previously <code>#[ignore]</code>d SOS witness: <em>Craft with Pride</em> vanishes on phase-out, <em>Twofold Intent</em> appears on phase-in, stays in exile during targeting, grants double strike, and does not return on a second phase cycle.</td></tr>
-<tr class="lf-add lf-code-row" data-line="734"><td class="lf-ln lf-ln-old"></td><td class="lf-ln lf-ln-new">734</td><td class="lf-sign">+</td><td>    assert_ne!(copy, original);</td></tr>
-<tr class="lf-add lf-code-row" data-line="735"><td class="lf-ln lf-ln-old"></td><td class="lf-ln lf-ln-new">735</td><td class="lf-sign">+</td><td>    s.set_player_mana_pool(0, &quot;CW&quot;);</td></tr>
-<tr class="lf-add lf-code-row" data-line="736"><td class="lf-ln lf-ln-old"></td><td class="lf-ln lf-ln-new">736</td><td class="lf-sign">+</td><td>    cast_card(&amp;mut s, copy);</td></tr>
-<tr class="lf-add lf-code-row" data-line="737"><td class="lf-ln lf-ln-old"></td><td class="lf-ln lf-ln-new">737</td><td class="lf-sign">+</td><td>    // Target selection precedes payment. The announced copy is still in exile.</td></tr>
-<tr class="lf-add lf-code-row" data-line="738"><td class="lf-ln lf-ln-old"></td><td class="lf-ln lf-ln-new">738</td><td class="lf-sign">+</td><td>    assert_eq!(only_exiled(&amp;s, &quot;Twofold Intent&quot;), copy);</td></tr>
-<tr class="lf-add lf-code-row" data-line="739"><td class="lf-ln lf-ln-old"></td><td class="lf-ln lf-ln-new">739</td><td class="lf-sign">+</td><td>    assert!(s.choose_target(Target::Permanent(glasswright)));</td></tr>
-<tr class="lf-add lf-code-row" data-line="740"><td class="lf-ln lf-ln-old"></td><td class="lf-ln lf-ln-new">740</td><td class="lf-sign">+</td><td>    assert!(crate::support::inspect::top_spell(&amp;s).from_prepared);</td></tr>
-<tr class="lf-add lf-code-row" data-line="741"><td class="lf-ln lf-ln-old"></td><td class="lf-ln lf-ln-new">741</td><td class="lf-sign">+</td><td>    settle(&amp;mut s);</td></tr>
-<tr class="lf-add lf-code-row" data-line="742"><td class="lf-ln lf-ln-old"></td><td class="lf-ln lf-ln-new">742</td><td class="lf-sign">+</td><td>    assert!(keywords(&amp;s, glasswright).has(Keyword::DoubleStrike));</td></tr>
-<tr class="lf-add lf-code-row" data-line="743"><td class="lf-ln lf-ln-old"></td><td class="lf-ln lf-ln-new">743</td><td class="lf-sign">+</td><td></td></tr>
-<tr class="lf-add lf-code-row" data-line="744"><td class="lf-ln lf-ln-old"></td><td class="lf-ln lf-ln-new">744</td><td class="lf-sign">+</td><td>    phase_out(&amp;mut s, glasswright);</td></tr>
-<tr class="lf-add lf-code-row" data-line="745"><td class="lf-ln lf-ln-old"></td><td class="lf-ln lf-ln-new">745</td><td class="lf-sign">+</td><td>    s.advance_to_active_step(1, StepKind::Main);</td></tr>
-<tr class="lf-add lf-code-row" data-line="746"><td class="lf-ln lf-ln-old"></td><td class="lf-ln lf-ln-new">746</td><td class="lf-sign">+</td><td>    s.advance_to_active_step(0, StepKind::Main);</td></tr>
-<tr class="lf-add lf-code-row" data-line="747"><td class="lf-ln lf-ln-old"></td><td class="lf-ln lf-ln-new">747</td><td class="lf-sign">+</td><td>    assert!(!s.game().is_phased_out(glasswright));</td></tr>
-<tr class="lf-add lf-code-row" data-line="748"><td class="lf-ln lf-ln-old"></td><td class="lf-ln lf-ln-new">748</td><td class="lf-sign">+</td><td>    s.assert_zone_size(0, ZoneType::Exile, 0);</td></tr>
-<tr class="lf-add lf-code-row" data-line="749"><td class="lf-ln lf-ln-old"></td><td class="lf-ln lf-ln-new">749</td><td class="lf-sign">+</td><td>}</td></tr>
-<tr class="lf-add lf-code-row" data-line="750"><td class="lf-ln lf-ln-old"></td><td class="lf-ln lf-ln-new">750</td><td class="lf-sign">+</td><td></td></tr>
-<tr class="lf-ctx lf-code-row" data-old-line="729" data-line="855"><td class="lf-ln lf-ln-old">729</td><td class="lf-ln lf-ln-new">855</td><td class="lf-sign"> </td><td>}</td></tr>
-<tr class="lf-ctx lf-code-row" data-old-line="730" data-line="856"><td class="lf-ln lf-ln-old">730</td><td class="lf-ln lf-ln-new">856</td><td class="lf-sign"> </td><td></td></tr>
-<tr class="lf-ctx lf-code-row" data-old-line="731" data-line="857"><td class="lf-ln lf-ln-old">731</td><td class="lf-ln lf-ln-new">857</td><td class="lf-sign"> </td><td>#[test]</td></tr>
-</tbody></table></div></div>
+<table>
+  <thead>
+    <tr><th>Test</th><th>Scenario pinned</th></tr>
+  </thead>
+  <tbody>
+    <tr>
+      <td><code>cr_704_5h_deathtouch_record_expires_at_the_sba_check</code></td>
+      <td>Real casts of Fynn, the Fangbearer + Bite Down onto Zetalpa, Primal Dawn (4/8 indestructible). Zetalpa loses all abilities after hit 1 and survives with 1 damage; hit 2 destroys it at 2 total damage (&lt; 8 toughness).</td>
+    </tr>
+    <tr>
+      <td><code>cr_704_5h_indestructible_grantor_dies_in_the_same_batch</code></td>
+      <td>The Walls of Ba Sing Se and Gray Ogre both take deathtouch damage while Hill Giant takes 3 normal damage. Batch 1 kills Walls; batch 2 kills Hill Giant (lethal marked damage) while Gray Ogre survives with 1 damage.</td>
+    </tr>
+    <tr>
+      <td><code>cr_704_5h_deathtouch_waits_for_the_legend_choice</code></td>
+      <td>Two Zetalpas trigger a legend-rule choice while a damaged Gray Ogre waits for the same batch. The record survives suspension; resolving the legend choice destroys the Ogre and expires the surviving Zetalpa's record.</td>
+    </tr>
+    <tr>
+      <td><code>cr_704_5h_deathtouch_expires_if_the_permanent_is_not_a_creature_at_the_check</code></td>
+      <td>An animated Mountain takes deathtouch damage, stops being a creature before the check, then re-animates later in the turn and survives.</td>
+    </tr>
+    <tr>
+      <td><code>flow::sba::tests::cr_704_5h_expiring_the_record_is_not_a_state_based_action</code></td>
+      <td>Expiring Darksteel Colossus's record returns <code>SbaProgress::Stable</code>; zero-damage deathtouch sets no record.</td>
+    </tr>
+  </tbody>
+</table>
 
 <h2>Engine performance impact</h2>
 
-<p>The diff edits <code>managym/src/</code> and <code>managym/state/</code>, so CI runs <code>Engine Budget</code> on PR #793. <strong>CI status:</strong> <code>Engine Budget</code> is still running on head <code data-no-check>faa5ae8a68</code> (currently on <em>Run the paired benchmarks</em>); final paired candidate-vs-reference numbers are deferred to CI.</p>
+<p><code>Engine Budget</code> on <a href="https://github.com/loopflowstudio/manabot/actions/runs/47541616238/job/145740959139">CI run 47541616238</a> (candidate <code>822ef18371</code> paired against baseline reference <code>142f2748d</code> on the same GitHub-hosted AMD EPYC 9V74 runner, <code>candidate/reference/reference/candidate</code> median, 10% tolerance) <strong>passed</strong> with zero digest changes. All three timing metrics are slower than <code>142f2748d</code>, so we inspected the uploaded artifact's per-seed/per-sample breakdown and compared against <code>main</code>'s last <code>managym/</code> run (<code>89052b7c38</code>, <a href="https://github.com/loopflowstudio/manabot/actions/runs/47532223424/job/145711802874">run 47532223424</a>) to separate MTG-227 from accumulated drift on <code>main</code>.</p>
+
+<table>
+  <thead>
+    <tr>
+      <th>Metric</th>
+      <th>Ref <code>142f2748d</code> (this runner)</th>
+      <th>Candidate <code>822ef18371</code></th>
+      <th>Branch vs <code>142f2748d</code></th>
+      <th><code>main</code> <code>89052b7c38</code> vs <code>142f2748d</code></th>
+      <th>Net delta vs <code>main</code></th>
+    </tr>
+  </thead>
+  <tbody>
+    <tr>
+      <td><code>bench_steps</code> throughput (512 games, 115,897 steps)</td>
+      <td>24,077.6/s</td>
+      <td>23,382.6/s</td>
+      <td>&minus;2.89%</td>
+      <td>&minus;2.84%</td>
+      <td><strong>&minus;0.05 pp</strong></td>
+    </tr>
+    <tr>
+      <td><code>bench_search</code> total (seeds 1&ndash;3)</td>
+      <td>89.473 s</td>
+      <td>93.984 s</td>
+      <td>+5.04%</td>
+      <td>+4.96%</td>
+      <td><strong>+0.08 pp</strong></td>
+    </tr>
+    <tr>
+      <td><code>bench_search</code> worst reply (seed 1)</td>
+      <td>2.119 s</td>
+      <td>2.208 s</td>
+      <td>+4.16%</td>
+      <td>+4.77%</td>
+      <td><strong>&minus;0.61 pp</strong></td>
+    </tr>
+    <tr>
+      <td>Digests (search seeds 1&ndash;3 &amp; steps)</td>
+      <td colspan="4">All 4 digests identical (<code>16887867001761502607</code>, <code>4762082723140902459</code>, <code>5016026495055840944</code>, <code>3012881727928954212</code>)</td>
+      <td><strong>0 trajectory shift</strong></td>
+    </tr>
+  </tbody>
+</table>
 
 <ul>
-  <li><strong>Data-structure footprint: zero growth.</strong> <code>Modification::Prepared</code> is a unit variant on an enum with &lt;256 variants and larger payload arms, so <code>size_of::&lt;Modification&gt;()</code>, <code>ContinuousEffect</code>, and <code>Permanent</code> are unchanged.</li>
-  <li><strong>Hot-path and allocation analysis:</strong>
-    <ul>
-      <li><code>flow/effects.rs::record_continuous</code> checks <code>is_prepared(object)</code> only inside <code>for object in phased_out</code> (zero executions when no permanent phases out).</li>
-      <li><code>flow/effects.rs::phase_in</code> keeps its <code>if !self.state.effects.any_phased_out() { return; }</code> fast path on every untap step (zero allocations or scans when nothing is phased out).</li>
-      <li><code>flow/zones.rs::commit_spell_payment</code> adds one call to <code>preparation_source(object)</code> per cast spell, which short-circuits on the first branch (<code>self.state[object].kind() != ObjectKind::SpellCopy</code>) for every ordinary card spell with no allocation.</li>
-      <li><code>agent/observation.rs</code> and <code>agent/record_vocabulary.rs</code> add one static string entry and one startup runtime token; no per-step work when no <code>Prepared</code> record exists.</li>
-    </ul>
-  </li>
-  <li><strong>Benchmark workload exposure &amp; digests:</strong> Neither <code>bench_steps</code> nor <code>bench_search</code> (which play the curated <code>ur-lessons-vs-gw-allies</code> decks) contains prepared or phasing cards, and no card definitions changed, so benchmark trajectories and digests are expected to stay identical to <code>managym/perf/baseline.json</code> (reference <code data-no-check>142f2748d6</code>: <code>bench_steps</code> 30,176 steps/s across 115,897 steps / 512 games, digest <code>3012881727928954212</code>; <code>bench_search</code> 71.979 s total, 1.699 s worst reply across seeds 1–3).</li>
+  <li><strong>Per-seed search breakdown (candidate vs <code>142f2748d</code>):</strong> seed 1 total <code>38.947 &rarr; 40.895 s</code> (+5.00%, worst <code>2.119 &rarr; 2.208 s</code> +4.16%), seed 2 total <code>23.290 &rarr; 24.459 s</code> (+5.02%, worst <code>1.267 &rarr; 1.317 s</code> +3.94%), seed 3 total <code>27.236 &rarr; 28.631 s</code> (+5.12%, worst <code>1.474 &rarr; 1.569 s</code> +6.46%). Raw sample spread across candidate #0/#3 was ~0.95% on search total (<code>93.541 s</code> vs <code>94.428 s</code>) and ~1.1% on steps (<code>23,515.3/s</code> vs <code>23,251.4/s</code>).</li>
+  <li><strong>Attribution:</strong> The entire ~+5% search / &minus;2.9% steps gap vs <code>142f2748d</code> already existed on <code>main</code> at <code>89052b7c38</code> (18 commits touching <code>managym/</code> landed between <code>142f2748d</code> and merge base <code>64e7b6478a</code>). MTG-227's net change relative to <code>main</code> is within &plusmn;0.1 pp on search total and steps — indistinguishable from noise.</li>
+  <li><strong>Hot-path &amp; allocation inspection:</strong> Zero heap allocations added; <code>Permanent</code> layout and size are unchanged. <code>clear_deathtouch_damage()</code> adds one linear boolean scan over <code>state.permanents</code> per SBA batch (next to <code>annihilate_opposing_counters()</code> and <code>board.iter()</code>, which already walk the board), with zero revision bumps and no <code>note_write()</code> when no permanent took deathtouch damage. Inlining <code>has_lethal_damage</code> removes one redundant permanent lookup and <code>is_creature()</code> check per permanent in the SBA loop.</li>
 </ul>
 
 <h2>Trade-offs &amp; security</h2>
 
 <ul>
-  <li><strong>Settled default — store preparation as <code>Modification::Prepared</code> in <code>GameState.effects</code>.</strong> Passed over a boolean field on <code>Permanent</code> (would grow the permanent struct or require a new v11 column and published API change) and a side table on <code>CastPermissions</code> (would leave phased-out prepared permanents invisible to observations, Scene, and interchangeability folding, and duplicate departure cleanup).</li>
-  <li><strong>Settled default — remove the exiled copy immediately on phase-out in <code>record_continuous</code>, without adding a permission-time gate.</strong> Matches XMage's <code>phaseOut</code> and existing <code>remove_permanent_from_combat</code>. Removing the copy and grant at phase-out and unprepare makes the stale-grant state unreachable, so no extra check in <code>grant_player</code> is needed.</li>
-  <li><strong>Settled default — recreate copies in <code>Game::phase_in</code> after <code>refresh_control()</code> rather than in <code>end_effects</code>.</strong> Keeps generic effect expiry free of control refreshes and object creation inside zone moves. Trade-off: tests that phase permanents out with a bounded duration (<code>EndOfTurn</code> / <code>UntilYourNextTurn</code>) expire without calling <code>phase_in</code> (tracked in follow-up Task <code>1cbfa0</code> below).</li>
-  <li><strong>Settled default — keep <code>Modification::Prepared</code> when phasing in without an inset.</strong> Follows CR 723.3 (only casting, unpreparing, or leaving the battlefield clears preparation); passed over stripping the designation on inset-less phase-in.</li>
-  <li><strong>Settled default — fix <code>MAX_DELAYED_EVENT_CODE</code> (8 &rarr; 9) and Molten Tide's waiting-trigger wording in this PR.</strong> Pre-existing on <code>main</code> since <code data-no-check>ac7e2ee22c</code>, hit in 182 of 300 QA games because <em>Pyre Rhymer</em> is a prepared creature; a one-constant + one-phrase fix with its own regression test.</li>
-  <li><strong>Security.</strong> Pure rules-engine state, observation vocabulary, text-formatting, and test changes; no network, auth, credential, filesystem, or untrusted-input parsing surfaces changed (<code>lf security-review</code> not needed).</li>
+  <li><strong>Keep the serialized per-permanent flag vs a drained per-check list.</strong> Replacing <code>Permanent::deathtouch_damage</code> with a transient list on turn state would make the lifetime structural, but would change the serialized <code>Permanent</code> shape and move every canonical digest across the repo. Keeping the flag preserves all unrelated digests and matches reference-engine precedent (Phase, Forge, and XMage all store a per-object boolean; Phase shares this per-check lifetime).</li>
+  <li><strong>Clear on all live permanents after binding deaths, not before legend choices.</strong> Expiring in <code>perform_state_based_batch</code> after candidate discovery holds the record across <code>Decision::LegendRule</code> suspension while still clearing phased-out permanents and noncreatures (such as de-animated lands) in the same pass.</li>
+  <li><strong>No revision bump; expiry alone returns <code>SbaProgress::Stable</code>.</strong> Matching <code>Player::drew_when_empty</code> (CR 704.5b), clearing an already-checked record is not itself a performed state-based action and does not trigger another SBA loop or invalidate layer/trigger caches.</li>
+  <li><strong>Intentional digest change on indestructible + deathtouch boards.</strong> Because <code>Permanent</code> feeds <code>state_digest()</code>, positions where a stale flag previously survived an SBA check now hash differently. In QA across 1,400 paired games, both seats' <code>toJSON()</code> observations matched in all 1,400 games, while 79 of 1,000 deathtouch-vs-indestructible games differed in internal <code>state_digest()</code> (the three inspected seeds — 20068, 20119, 20207 — all diverged on an indestructible creature holding marked damage: Fateshaper Aspirant 2/5 and Bark-Knuckle Boxer twice). None of the frozen conformance manifests or Engine Budget seeds hit this board, so no baseline needed re-recording.</li>
+  <li><strong>Security.</strong> Pure rules-engine change inside <code>managym/src/flow/</code> and <code>managym/state/</code> with no new external inputs, wire/protocol schemas, credentials, or I/O paths. <code>lf security-review</code> is not needed.</li>
 </ul>
 
 <h2>Outside findings</h2>
 
-<p>Concept review's verb-naming note (<code>prepare_inset</code> / <code>unprepare_inset</code> &rarr; <code>prepare</code> / <code>unprepare</code>) was already resolved in the compress pass (<code data-no-check>56a885939b</code>), and both QA text-rendering failures were fixed and tested in <code data-no-check>528dd7da6d</code>. Three remaining items outside PR #793 were triaged headlessly:</p>
+<p>Four deferred notes from concept review plus one pre-existing <code>main</code> benchmark note all sit below the bar for code edits or follow-up Tasks and are dropped.</p>
 
 <div class="lf-decision" data-decision-id="f1">
   <div class="lf-decision-head">
-    <span class="lf-decision-title">Eight engine and card tests phase permanents out with bounded durations (EndOfTurn / UntilYourNextTurn)</span>
-    <span class="lf-decision-rec">Recommended: File Task</span>
+    <span class="lf-decision-title">1. Redundant damage &gt; 0 guard in perform_state_based_batch</span>
+    <span class="lf-decision-rec">Recommended: Drop</span>
   </div>
   <div class="lf-decision-body">
-  <p><strong>Action taken (headless): filed as Task <code>1cbfa0</code> in the <code>coverage</code> wave</strong> (<em>Use Indefinite duration for PhasedOut in tests and guard bounded phase-outs</em>; saved locally, pending Linear sync).</p>
-  <p>Eight existing tests still pass <code>EffectDuration::EndOfTurn</code> or <code>EffectDuration::UntilYourNextTurn</code> with <code>Modification::PhasedOut</code> (<code>managym/src/flow/statics.rs:3533</code>, <code>functioning_abilities.rs:576</code>, <code>sba.rs:629</code>, <code>state_edit/tests.rs:1138</code>, <code>tests/rules/cr_509_blockers.rs:429</code>, <code>cards/tests/cards/tla.rs:9978</code>, <code>vow.rs:1261</code>, <code>c17.rs:198</code>). No card produces a bounded phase-out; expiring via <code>end_effects</code> bypasses <code>Game::phase_in</code> (and therefore phase-in hooks like prepared copy recreation). Converting those eight tests to <code>Indefinite</code> and adding a <code>debug_assert!</code> in <code>record_continuous</code> prevents future tests from silently skipping <code>phase_in</code>.</p>
+  <p><code>TrackedState::mark_damage</code> now sets <code>deathtouch_damage</code> only for <code>amount &gt; 0</code>, and every writer that zeroes damage clears the flag, yet <code>perform_state_based_batch</code> still checks <code>permanent.damage &gt; 0</code>. Keeping the single integer comparison is free and preserves the documented contract for direct/constructed states (such as <code>SetDamage(0)</code>).</p>
 </div>
-  <div data-choice="f1" data-label="Eight engine and card tests phase permanents out with bounded durations (EndOfTurn / UntilYourNextTurn)">
+  <div data-choice="f1" data-label="1. Redundant damage &gt; 0 guard in perform_state_based_batch">
     <button type="button" data-value="Fix here">Fix here</button>
     <button type="button" data-value="File Task">File Task</button>
     <button type="button" data-value="Drop">Drop</button>
@@ -1240,14 +1140,13 @@ Whenever you tap a Mountain land for mana, Add {R}.</code></pre>
 
 <div class="lf-decision" data-decision-id="f2">
   <div class="lf-decision-head">
-    <span class="lf-decision-title">Academy permanent badges omit Prepared and PhasedOut records</span>
-    <span class="lf-decision-rec">Recommended: File Task</span>
+    <span class="lf-decision-title">2. Deathtouch origin stays hidden during rare pre-SBA decisions</span>
+    <span class="lf-decision-rec">Recommended: Drop</span>
   </div>
   <div class="lf-decision-body">
-  <p><strong>Action taken (headless): filed as Task <code>b47ca1</code> in the <code>academy</code> wave</strong> (<em>Display Prepared and PhasedOut permanent status badges in Academy</em>; saved locally, pending Linear sync).</p>
-  <p><code>recordStatuses</code> in <code>academy/ui/src/lib/board/badges.ts</code> (lines 38–50) maps continuous-effect records like <code>Saddled</code> onto board badges and Inspect provenance, but omits <code>Prepared</code> and <code>PhasedOut</code>. Academy does not fail on the new record and still shows exiled copies and stack provenance, so this does not block PR #793, but a human watching a phased-out prepared permanent in Academy currently sees no indicator on the permanent once its exiled copy disappears.</p>
+  <p><code>deathtouch_damage</code> remains <code>Seen::Transient</code>. During a legend-rule or mid-resolution choice before the SBA check runs, the viewer sees marked <code>damage</code> but not whether a deathtouch source dealt it. No offered choice in the catalog can change that creature's fate before the batch commits, so widening the observation schema is unwarranted.</p>
 </div>
-  <div data-choice="f2" data-label="Academy permanent badges omit Prepared and PhasedOut records">
+  <div data-choice="f2" data-label="2. Deathtouch origin stays hidden during rare pre-SBA decisions">
     <button type="button" data-value="Fix here">Fix here</button>
     <button type="button" data-value="File Task">File Task</button>
     <button type="button" data-value="Drop">Drop</button>
@@ -1257,14 +1156,13 @@ Whenever you tap a Mountain land for mana, Add {R}.</code></pre>
 
 <div class="lf-decision" data-decision-id="f3">
   <div class="lf-decision-head">
-    <span class="lf-decision-title">Prepared copy refreshes only at prepare and phase-in (not when a copy effect later ends)</span>
+    <span class="lf-decision-title">3. Recorded digests through indestructible + deathtouch boards move</span>
     <span class="lf-decision-rec">Recommended: Drop</span>
   </div>
   <div class="lf-decision-body">
-  <p><strong>Action taken (headless): dropped.</strong></p>
-  <p>While phased in, changing copiable values leaves an existing prepared copy untouched (pre-existing behavior verified by <code>changing_copiable_values_leaves_preparation_as_it_was</code>). The mirror case — a prepared permanent phasing in while copying an inset-less creature (leaving it prepared with no copy) and later losing that copy effect — requires a copy effect outlasting the untap step and then ending. No catalog card reaches this, and XMage refreshes at the exact same two moments (<code>prepare</code> and <code>phaseIn</code>).</p>
+  <p>Any future or external replay whose canonical digest passes through a creature surviving deathtouch will reflect the cleared flag. All 23 frozen semantic conformance digests and all 4 Engine Budget digests stayed intact, so no re-recording is needed here.</p>
 </div>
-  <div data-choice="f3" data-label="Prepared copy refreshes only at prepare and phase-in (not when a copy effect later ends)">
+  <div data-choice="f3" data-label="3. Recorded digests through indestructible + deathtouch boards move">
     <button type="button" data-value="Fix here">Fix here</button>
     <button type="button" data-value="File Task">File Task</button>
     <button type="button" data-value="Drop">Drop</button>
@@ -1272,9 +1170,38 @@ Whenever you tap a Mountain land for mana, Add {R}.</code></pre>
 </div>
 
 
-<p><strong>Related open Task:</strong> <strong>MTG-764</strong> (<em>Preserve prepare-spell identity when copying a spell</em>, currently running in the <code>coverage</code> wave) owns the still-<code>#[ignore]</code>d test <code>copying_a_prepare_spell_preserves_its_rules_identity</code> in <code>managym/cards/tests/cards/sos.rs</code>.</p>
+<div class="lf-decision" data-decision-id="f4">
+  <div class="lf-decision-head">
+    <span class="lf-decision-title">4. Three integration fixtures write permanent.deathtouch_damage directly</span>
+    <span class="lf-decision-rec">Recommended: Drop</span>
+  </div>
+  <div class="lf-decision-body">
+  <p><code>mark_deathtouch_hit</code> in <code>managym/tests/rules/cr_704_sba.rs</code> mutates the raw permanent field because <code>TrackedState::mark_damage</code> is <code>pub(crate)</code>. The headline Zetalpa regression and the release-wheel QA demo both cast real spells (Fynn + Bite Down) through <code>mark_damage</code>, and the in-crate unit test exercises <code>mark_damage(..., 0, true)</code> directly.</p>
+</div>
+  <div data-choice="f4" data-label="4. Three integration fixtures write permanent.deathtouch_damage directly">
+    <button type="button" data-value="Fix here">Fix here</button>
+    <button type="button" data-value="File Task">File Task</button>
+    <button type="button" data-value="Drop">Drop</button>
+  </div>
+</div>
+
+
+<div class="lf-decision" data-decision-id="f5">
+  <div class="lf-decision-head">
+    <span class="lf-decision-title">5. Pre-existing main drift (~+5% search / &amp;minus;2.8% steps) since Engine Budget baseline 142f2748d</span>
+    <span class="lf-decision-rec">Recommended: Drop</span>
+  </div>
+  <div class="lf-decision-body">
+  <p>The 18 <code>managym/</code> commits between baseline <code>142f2748d</code> and merge base <code>64e7b6478a</code> accumulated +4.96% search total and &minus;2.84% steps throughput on <code>main</code> (measured in run 47532223424). Both <code>main</code> and this branch stay comfortably within the 10% budget, and MTG-227 adds no measurable cost (&plusmn;0.1 pp vs <code>main</code>).</p>
+</div>
+  <div data-choice="f5" data-label="5. Pre-existing main drift (~+5% search / &amp;minus;2.8% steps) since Engine Budget baseline 142f2748d">
+    <button type="button" data-value="Fix here">Fix here</button>
+    <button type="button" data-value="File Task">File Task</button>
+    <button type="button" data-value="Drop">Drop</button>
+  </div>
+</div>
 </main>
-<script type="application/json" id="lf-page">{"work":{"kind":"task","issue":"MTG-763"},"directory":"/Users/jack/src/manabot.mtg-763-recreate-prepared-insets","base":"0fc6299d80616cda3507f989df532dccfad55dfe","head":"faa5ae8a68","path":".lf/scratch/ship-review.html","build_id":"f00efa4e9e33d5f6","protocol":{"revision":15,"min_revision":10}}</script>
+<script type="application/json" id="lf-page">{"work":{"kind":"task","issue":"MTG-227"},"directory":"/Users/jack/src/manabot.mtg-227-clear-deathtouch-damage","base":"64e7b6478a8e0ed91a903671edbf5a909191a189","head":"822ef18371","path":".lf/scratch/ship-review.html","build_id":"0a91f311df94bc5e","protocol":{"revision":15,"min_revision":10}}</script>
 <script>
 (function () {
   "use strict";
