@@ -11,6 +11,7 @@ import pytest
 
 from manabot.backends.torch.checkpoint import BACKEND, save_checkpoint
 from manabot.backends.torch.policy import ActorCritic
+from manabot.backends.torch.runtime import create_policy
 from manabot.env.env import Env
 from manabot.env.match import Match, Reward
 from manabot.env.observation import ObservationSpace, encode_policy_batch, shared_space
@@ -171,7 +172,6 @@ def test_legacy_policy_kickstarts_and_warm_starts_at_wider_fact_budget(
     receipts: dict[int, GameAttempt],
     tmp_path: Path,
 ) -> None:
-    backend = BACKEND
     attempt = receipts[113993]
     assert attempt.observation is not None
     saved_space = ObservationSpace(attempt.observation)
@@ -196,14 +196,10 @@ def test_legacy_policy_kickstarts_and_warm_starts_at_wider_fact_budget(
             kickstart=Kickstart(policy_weight=0.2, fade_updates=2),
         ),
     )
-    teacher = teacher_policy(settings, space, backend)
+    teacher = teacher_policy(settings, space)
     assert teacher.observation_space.config.max_facts == 512
-    published = load_published_policy(
-        settings, space, backend, role="pretrained", source=path
-    )
-    learner = backend.runtime.create_policy(space, MODEL, pretrained=published).to(
-        "cpu"
-    )
+    published = load_published_policy(settings, space, role="pretrained", source=path)
+    learner = create_policy(space, MODEL, pretrained=published).to(settings.device)
     assert learner is not published
     assert published.observation_space.config.max_facts == 512
     assert learner.observation_space.config.max_facts == 2048
@@ -247,11 +243,9 @@ def test_legacy_policy_kickstarts_and_warm_starts_at_wider_fact_budget(
             ValueError,
             match=rf"teacher policy has another observation config \({field}\)$",
         ):
-            teacher_policy(settings, other, backend)
+            teacher_policy(settings, other)
         with pytest.raises(
             ValueError,
             match=rf"pretrained policy has another observation config \({field}\)$",
         ):
-            load_published_policy(
-                settings, other, backend, role="pretrained", source=path
-            )
+            load_published_policy(settings, other, role="pretrained", source=path)
