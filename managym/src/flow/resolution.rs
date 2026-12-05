@@ -3283,14 +3283,18 @@ impl Game {
                 None
             }
             Effect::ShuffleLibrary => {
-                if frame.selected_from.as_ref().is_some_and(|source| {
-                    source.zone == ZoneType::Library && source.owner == frame.controller
-                }) {
-                    self.shuffle_library_with_selection(frame.controller, &mut frame.selected);
-                } else {
-                    self.shuffle_library(frame.controller);
-                }
+                self.shuffle_library(frame.controller);
                 None
+            }
+            Effect::ShuffleAndPlace { what, end } => {
+                let owner = frame.controller;
+                let placed: Vec<ObjectId> = self
+                    .select(what, frame)
+                    .into_iter()
+                    .filter(|&object| self.state.zones.contains(object, ZoneType::Library, owner))
+                    .collect();
+                self.shuffle_library_excluding(owner, &placed);
+                self.reorder_library_cards(placed, *end, frame)
             }
             Effect::Counter { what, exile_if } => {
                 if let (ObjectSelector::Target(_), Some(Target::StackAbility(ability))) =

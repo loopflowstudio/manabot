@@ -8845,3 +8845,89 @@ fn random_bottom_arrivals_take_the_bottom_in_one_hidden_order() {
         "nobody learns a random order"
     );
 }
+
+fn shuffle_and_place_selected(game: &mut Game, owner: PlayerId, selected: ObjectId, reveal: bool) {
+    use crate::flow::decision::EffectFrame;
+    let reveal = reveal.then_some(Effect::Reveal {
+        what: ObjectSelector::Selected,
+    });
+    let place = Effect::shuffle_and_place(ObjectSelector::Selected, LibraryEnd::Top);
+    let mut frame = EffectFrame::new(owner, reveal.into_iter().chain([place]).collect());
+    frame.selected = vec![selected];
+    game.run_frame(frame);
+}
+
+#[test]
+fn cr_701_24b_shuffle_and_place_shuffles_only_the_other_cards() {
+    let owner = PlayerId(0);
+    let (mut game, _, _) = fixture(owner);
+    trim_library(&mut game, owner, 8);
+    let chosen = game.library_from_top(owner).nth(4).unwrap();
+    let cards = |game: &Game| -> Vec<_> {
+        game.library_from_top(owner)
+            .map(|object| game.state.card_id(object).unwrap())
+            .collect()
+    };
+    // The same seed shuffling a library of only the other seven cards.
+    let mut direct = game.clone();
+    direct.move_object(chosen, ZoneType::Exile);
+    direct.shuffle_library(owner);
+
+    shuffle_and_place_selected(&mut game, owner, chosen, false);
+    let after = cards(&game);
+    assert_eq!(after[0], game.state.card_id(chosen).unwrap());
+    assert_eq!(after[1..], cards(&direct));
+    assert_eq!(
+        game.library_from_top(owner).next(),
+        Some(chosen),
+        "an unrevealed card keeps its appearance"
+    );
+}
+
+#[test]
+fn cr_701_24b_shuffle_and_place_retires_the_shuffled_reveals_and_a_moved_selection() {
+    let owner = PlayerId(0);
+    let (mut game, _, _) = fixture(owner);
+    trim_library(&mut game, owner, 8);
+    let top = game.library_from_top(owner).next().unwrap();
+    let buried = game.library_from_top(owner).nth(4).unwrap();
+
+    // Selecting the card already on top: it never moves, so it stays the
+    // same object; the shuffled card revealed earlier is a new one.
+    let mut stays = game.clone();
+    stays.reveal_in_library(&[buried]);
+    shuffle_and_place_selected(&mut stays, owner, top, true);
+    assert_eq!(stays.library_from_top(owner).next(), Some(top));
+    assert_ne!(appearance(&stays, buried), buried);
+    assert!(stays.state.library_top_exposure.is_none());
+
+    // A revealed buried card placed on top changed rank, as did the
+    // shuffled top card revealed earlier (CR 701.20d).
+    game.reveal_in_library(&[top]);
+    shuffle_and_place_selected(&mut game, owner, buried, true);
+    let placed = appearance(&game, buried);
+    assert_eq!(game.library_from_top(owner).next(), Some(placed));
+    assert_ne!(placed, buried);
+    assert_ne!(appearance(&game, top), top);
+    assert!(game.state.library_order_pins[owner.0].contains(&placed));
+}
+
+#[test]
+fn cr_701_24b_shuffle_and_place_without_a_selection_shuffles_everything() {
+    use crate::flow::decision::EffectFrame;
+    let owner = PlayerId(0);
+    let (mut game, _, _) = fixture(owner);
+    let mut direct = game.clone();
+    direct.shuffle_library(owner);
+    game.run_frame(EffectFrame::new(
+        owner,
+        vec![Effect::shuffle_and_place(
+            ObjectSelector::Selected,
+            LibraryEnd::Top,
+        )],
+    ));
+    assert_eq!(
+        game.library_from_top(owner).collect::<Vec<_>>(),
+        direct.library_from_top(owner).collect::<Vec<_>>()
+    );
+}

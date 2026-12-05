@@ -2818,6 +2818,11 @@ fn effect_description(triggering: TriggerText, effect: &Effect) -> Option<String
             selector_description(triggering, what)
         ),
         ShuffleLibrary => "Shuffle your library".into(),
+        ShuffleAndPlace { what, end } => format!(
+            "Shuffle your library except {0}, then p{1}",
+            selector_description(triggering, what),
+            &library_placement(&selector_description(triggering, what), *end)[1..]
+        ),
         Repeat { count, effect } => format!("Repeat {} times: {}", value_description(triggering, count), effects_description_in(triggering, std::slice::from_ref(effect))),
         OnNthResolutionThisTurn { n, effect } => format!("If this is resolution {n} of this ability this turn: {}",effects_description_in(triggering, std::slice::from_ref(effect))),
         Scry { count } => format!("Scry {count}"),

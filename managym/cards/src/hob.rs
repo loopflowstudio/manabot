@@ -1905,8 +1905,7 @@ fn old_thrush() -> CardDefinition {
                             Effect::Reveal {
                                 what: ObjectSelector::Selected,
                             },
-                            Effect::ShuffleLibrary,
-                            Effect::put_in_library(ObjectSelector::Selected, LibraryEnd::Top),
+                            Effect::shuffle_and_place(ObjectSelector::Selected, LibraryEnd::Top),
                         ],
                         vec![Effect::ShuffleLibrary],
                     )],
