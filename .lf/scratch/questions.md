@@ -301,9 +301,6 @@ the hand-prediction study used closed TLA. Averaging two conditional orders at
 an interior tree node tests whether the chooser benefits from a frozen future.
 Choose a single contrast on the screen and reserve fresh deals for confirmation.
 
-Publish the pre-play protocol and blocked-run report for experiment review.
-The evaluator remains pending MTG-677 and MTG-693 on `main`.
-
 For the integrated run, use the declared owned mini-r2 pool with the MLX
 extra for the pinned width-64 policy. Etude 0.5.3 stores the USD 15 ceiling
 with `etude limit set search_world_sampling --max-usd 15`.
@@ -314,3 +311,10 @@ Keep main's shared scratch history and append only this Task's design notes.
 The evaluator prerequisites landed and the study ran. The report records the
 calibration, screen and confirmation. Retain both sides' artifact entries,
 ledger rows and experiment discovery entries without re-recording evidence.
+
+### Publication review
+
+Keep the experiment code and run receipts as recorded. Treat the confirmation
+as a recommendation to keep uniform physical deals, with a useful strength
+gain still inside the interval. The two-world refresh screen met the mean-time
+band, but does not isolate an equal-world-count effect.
