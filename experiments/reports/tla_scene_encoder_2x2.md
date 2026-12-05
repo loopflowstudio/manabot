@@ -217,3 +217,9 @@ training and published raw checkpoint
 `bba3029abada7de087613f166e608afd4b1fac921dedeb4aed7c0d5c220a5c72`.
 Etude confirmed rental deletion. The admission check uses the two ten-update
 timing checkpoint digests above.
+
+**2026-12-04 grid launch.** Etude admitted all eight 300-update runs from
+`67a7280ce893` as launch `d750269f1bf1`. Etude reported all eight running on
+the same Blackwell, `rp-pro6000-s8-d114a49fa368`. The launcher showed approximately
+USD 17.16 committed against the USD 20 cap, including the earlier smokes
+and the post-merge gate. Training and billing are in progress.

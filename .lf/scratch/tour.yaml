@@ -1,7 +1,7 @@
-at: 8e138b12046a2470936b2ef88e4636764ae5b0ad
+at: 67a7280ce893f3d0c5dcb77b3101d480e2b12b3f
 first:
   - path: experiments/reports/tla_scene_encoder_2x2.md
-    why: Frozen predictions, decision rule, and smoke evidence
+    why: Frozen predictions, decision rule, and Blackwell launch evidence
   - path: experiments/tla_scene_encoder_2x2.py
     why: Smoke admission, matched arms, and paired scoring schedules
   - path: docs/training.md
