@@ -337,3 +337,25 @@ which seed the unreadable guard when a run resumes.
 | `tf-base@73702` | 124 | `bd9089c49b84fb9dc06e4bc5022b0a381b7ddb77a78c319c6c37da36c29ebf25` |
 | `tf-frames@73701` | 123 | `21eb800c5c4fe406c6dce0d5912de1bf040fa0b932b561e52a4ad9ce5b9afcf4` |
 | `tf-frames@73702` | 137 | `1104d19b0c3bbcf73b859bbe849b69923307ba1e7997b9716f2bc6bf429c2e4d` |
+
+## Corrected cohort
+
+The original eight ledgers contain 32 unreadable receipts. All eight ledger
+digests were checked against Etude. In 31 frames the native decision offered
+granted flashback. The remaining frame, `gru-base@73701` line 193 (game
+seed 83899), offered two cards for an exile-from-hand payment and lacked the
+Scene token for that obligation. The repaired writer prices the chosen cast
+route and recognizes the exile payment. The new jobs use a `cast-pricing`
+suffix under the same experiment ceiling. Scoring selects those job names
+and uses the original arm labels in the frozen panels.
+
+Etude's settled study total is USD 2.40, and the original grid rental
+`rp-pro6000-s8-d114a49fa368` is deleted with USD 1.0434 billed. The separate
+diagnostic settled at USD 0.05. A read-only group quote for the corrected
+cohort's placement settings offered one eight-slot Blackwell at USD 2.69/h,
+USD 1.7653125 per worker for the five-hour budget plus setup, with no waiting
+workers. A separate quote packed both timing smokes on the same template for
+USD 2.69 total. The depth-8 gate runs in each timing smoke's setup and measures
+legal log-probabilities and critic values across cold, partial and warm caches,
+with the same 16 rows and a regrouped five-row learner batch before and after
+fused Adam.

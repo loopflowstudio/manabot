@@ -272,9 +272,7 @@ def training_jobs(
                             }
                         ),
                         "seeds": SEEDS[:1],
-                        "setup": setup + CUDA_GATE
-                        if encoder == "transformer"
-                        else setup,
+                        "setup": setup + CUDA_GATE,
                         "max_hours": 0.75,
                         "max_usd": Decimal("2.10"),
                     }

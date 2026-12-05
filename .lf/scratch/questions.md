@@ -1305,3 +1305,14 @@ Main at `5660c4d58a` retains the incoming review files. Use the reordered
 native rows for both parity checks so they exercise chunk-wide numeric
 readings. Keep the four-arm Blackwell smoke selector separate from the
 GRU checks at the L4 training sizes.
+
+## MTG-737 corrected cohort
+
+Keep the original Etude experiment to share its USD 20 limit. Use a
+`cast-pricing` job suffix for new smoke and study runs. The scorer maps those
+jobs to the frozen arm labels and the previous revision still addresses the
+original cohort. Require the depth-8 gate in each timing smoke's setup.
+
+Use Etude 0.5.3 for placement on the shared launcher. Etude 0.5.1 remains
+the locked worker SDK. The direct group quote uses credentials injected from
+`etude/prd` and `manabot/prd` into the launcher command on `mini-heart.local`.
