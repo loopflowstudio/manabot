@@ -3521,7 +3521,7 @@ fn face_yourself_projects_the_sacrifice_condition_through_resolution() {
         cards::{content_pack::default_content_pack, tokens::rules_tokens},
         flow::turn::StepKind,
         state::{
-            ability::{Condition, Effect, ObjectSelector},
+            ability::{Condition, Effect, ObjectSelector, TriggerRuleBody},
             card::CardType,
             game_object::PlayerId,
             permanent::CounterKind,
@@ -3549,17 +3549,22 @@ fn face_yourself_projects_the_sacrifice_condition_through_resolution() {
             .change_counters(CounterKind::Finality, 1);
     }
 
-    let program = vec![Effect::If {
-        condition: Condition::not(Condition::at_least(
-            ObjectSelector::each_you_control(CardPredicate::card_type(CardType::Planeswalker))
-                .count(),
-            1,
-        )),
-        then: vec![Effect::sacrifice_this()],
-        otherwise: Vec::new(),
-    }];
-    let expected = rules_tokens(&program, default_content_pack()).unwrap();
-    let assert_program = |s: &crate::support::game::Scenario, kind, count| {
+    let effects = vec![Effect::sacrifice_this()];
+    let pack = default_content_pack();
+    let resolving = rules_tokens(&effects, pack).unwrap();
+    let announced = rules_tokens(
+        &TriggerRuleBody {
+            intervening_if: Some(Condition::not(Condition::at_least(
+                ObjectSelector::each_you_control(CardPredicate::card_type(CardType::Planeswalker))
+                    .count(),
+                1,
+            ))),
+            program: effects.into(),
+        },
+        pack,
+    )
+    .unwrap();
+    let assert_program = |s: &crate::support::game::Scenario, kind, count, expected: &[_]| {
         let obs = Observation::for_player(s.game(), PlayerId(0));
         let frames: Vec<_> = obs.continuation.iter().filter(|f| f.kind == kind).collect();
         assert_eq!(frames.len(), count, "continuation kind {kind}");
@@ -3570,15 +3575,15 @@ fn face_yourself_projects_the_sacrifice_condition_through_resolution() {
 
     s.advance_to_active_step(0, StepKind::End);
     assert_eq!(s.action_space().kind, ActionSpaceKind::OrderTriggers);
-    assert_program(&s, 7, 2); // Waiting triggers.
+    assert_program(&s, 7, 2, &announced); // Waiting triggers.
 
     s.step_action(0);
     assert_eq!(s.action_space().kind, ActionSpaceKind::Priority);
-    assert_program(&s, 3, 2); // Stacked triggers.
+    assert_program(&s, 3, 2, &announced); // Stacked triggers.
 
     resolve_top(&mut s);
     assert_eq!(s.action_space().kind, ActionSpaceKind::Modal);
-    assert_program(&s, 5, 1); // Suspended resolution.
+    assert_program(&s, 5, 1, &resolving); // Suspended resolution.
     settle(&mut s);
     assert!(s
         .battlefield_permanents_named(0, "Darksteel Colossus")
