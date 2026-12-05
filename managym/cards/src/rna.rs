@@ -8,6 +8,7 @@ use managym_state::{
         BlockRestriction, CardDefinition, CardType, CardTypes, Keyword, Keywords,
         PrintedCharacteristics, StaticAbility,
     },
+    cost_modification::{CostModification, CostSubject},
     effect::Modification,
     mana::ManaCost,
     permanent::CounterKind,
@@ -37,9 +38,11 @@ fn gate_colossus() -> CardDefinition {
             power: Some(8),
             toughness: Some(8),
             statics: vec![
-                StaticAbility::costs_less(
+                CostModification::reduce(
+                    CostSubject::This,
                     ObjectSelector::each_you_control(CardPredicate::subtype("Gate")).count(),
-                ),
+                )
+                .into(),
                 StaticAbility::BlockRestriction(BlockRestriction::CantBeBlockedBy(CardPredicate {
                     max_power: Some(2),
                     ..CardPredicate::creature()

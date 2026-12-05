@@ -1,150 +1,135 @@
-<h1>MTG-758 concept review: the built census, at <code>c8bd886379</code></h1>
+<h1>MTG-757 concept review 4: one spelling for every cost modifier</h1>
 
-<p><strong>Area taken.</strong> The external-engine scenario ledger
-(<code>managym/tests/fixtures/external_scenarios.jsonl</code>, 92 rows grown to 529), its offline guard,
-<code>scripts/external_census.py</code>, the ported witnesses in 37 card test files and five
-<code>tests/rules</code> modules, and the README section that teaches all of it. The use: one maintainer or a
-headless run on one checkout, offline at test time, who ports a scenario, later fixes a filed divergence, or
-lands a card batch and asks which upstream tests that batch brought into scope.</p>
+<p><strong>Area taken.</strong> Everything that changes what a spell or activated ability costs in
+<code>managym</code>, with the whole branch in it against <code>main</code>: the
+<code>CostModification</code> value and its builders, its two carriers
+(<code>StaticAbility::CostModification</code> and
+<code>ActivatedAbilityDefinition::cost_modifications</code>), the pricing owner
+<code>managym/src/flow/cost_modification.rs</code>, the catalog call sites, the catalog guard and the authoring
+docs. The use: a card author writing the next set's cost text (FIN 2 is next), and self-play and Academy games
+that price those cards. <code>origin/main</code> is one commit ahead; its only edit in this area's files is an
+unrelated blocking check in <code>flow/statics.rs</code>.</p>
 
-<p><strong>Verdict.</strong> Domain and code concepts line up. The branch touches no engine, state, card
-definition, observation, Command or decision shape (47 files, all tests, ledger, one script and two READMEs),
-so there is no rules mechanism to compare against Phase, Forge and XMage. The plan has no
-<code>## Review targets</code>; none is added. Three small findings wait for ship-review.</p>
+<p><strong>Verdict.</strong> The concepts line up and there is nothing to change. Review 3's one finding is
+done: <code>StaticAbility::costs_less</code> is gone and "this spell costs less" has one spelling whether or not
+a condition follows. An author meeting this for the first time learns one constructor per kind of change, three
+subject helpers and three restrictions, and every row below pairs with one piece of code. The only open item is
+the reduction-order choice that the plan already carries to ship-review.</p>
 
-<h2>What this pass checked, and what it saw</h2>
+<p>The diffs on this page are pass 4 only (against review 3's commit). I read the code and searched it at
+<code>HEAD</code>; I did not rerun tests or the release bench. The pass 4 record in
+<code>.lf/scratch/questions.md</code> has the full verifier run, and pass 3 has the bench digest.</p>
+
+<h2>Review targets</h2>
 
 <table>
-<thead><tr><th>Check</th><th>Result</th></tr></thead>
+<thead><tr><th>#</th><th>Target</th><th>Met</th><th>What I saw</th></tr></thead>
 <tbody>
-<tr><td><code>uv run --no-project python scripts/external_census.py</code></td>
-<td>Exit 0. 92 files, 391 tests (XMage 301, Forge 90), 0 missing rows; 281 tested, 59 needs, 51 out of
-scope.</td></tr>
-<tr><td>Every XMage and Forge row (508) names a file and an <code>@Test</code> method that exist at the
-pins</td>
-<td>0 bad rows, checked with the script's own parser. This includes the 114 curated topic rows in 59 files
-that the census does not enumerate.</td></tr>
-<tr><td>No <code>needs</code> slug names a card the catalog already has</td>
-<td>0 hits across 63 distinct slugs.</td></tr>
-<tr><td>Out-of-scope reasons</td>
-<td>Exactly two values: <code>multiplayer</code> (16) and <code>upstream engine internals</code> (37).</td></tr>
-<tr><td>A witness shared by five upstream methods is a faithful port, not a loose reuse</td>
-<td><code>hob::bolg_counts_damage_actually_dealt_over_lethal</code> is a five-case table matching XMage's
-<code>BolgOfTheNorthTest</code> case for case (excess 3, boosted 6, indestructible 4, prevented 0, exact
-lethal 0), with the sixth method in its own test.</td></tr>
-<tr><td>Forge rules scenarios about unauthored cards (Humility, Blood Moon)</td>
-<td>Use the rules suite's existing <code>witness</code>/<code>layer_fixture</code> pattern and assert the
-layer result before, during and after. That is a rules witness, not a weakened card test.</td></tr>
+<tr><td>1–7</td><td>One shape, four changes, no timing or kind types, the guard's negatives, Training Grounds
+order pinned, one fold, builder API</td><td>yes</td>
+<td>Unchanged by pass 4. Still no <code>CostModification { .. }</code> literal outside the type's file, and no
+<code>StaticAbility::CostModification(</code> constructor call anywhere; the five remaining mentions are
+pattern matches in the fold, zone-of-function, statics index and the observability witness. The catalog names
+<code>CostChange</code> and <code>ManaAmount</code> zero times.</td></tr>
+<tr><td>8</td><td>"This spell costs less" has one spelling</td><td>yes</td>
+<td><code>git grep -w costs_less -- managym docs</code> is empty. The shorthand is deleted from
+<code>card.rs</code> and all self-reductions, conditional or not, read
+<code>CostModification::reduce(CostSubject::This, ..)</code>.</td></tr>
+<tr><td>9</td><td>The guides stop explaining which spelling to use</td><td>yes</td>
+<td><code>managym/cards/AGENTS.md</code> and <code>docs/engine.md</code> name the one form. Diff below.</td></tr>
 </tbody>
 </table>
 
-<h2>Domain concepts against the code</h2>
+<h2>Do the concepts line up?</h2>
 
 <table>
-<thead><tr><th>Domain concept</th><th>Where it lives</th><th>Fit</th></tr></thead>
+<thead><tr><th>What a card author or player knows</th><th>Code concept</th><th>Match</th><th>What is wrong</th></tr></thead>
 <tbody>
-<tr><td>An upstream test</td><td>One JSONL row, unique on engine, file and method</td><td>Matches.</td></tr>
-<tr><td>The managym test that proves it</td>
-<td><code>cards::&lt;set&gt;::&lt;fn&gt;</code> or <code>rules::&lt;module&gt;::&lt;fn&gt;</code>, resolved by
-<code>ledger_guard.rs</code></td><td>Matches. Several rows may share a table-driven test.</td></tr>
-<tr><td>A known divergence</td>
-<td>Faithful failing test with <code>#[ignore = "MTG-&lt;n&gt;: …"]</code>; five of them, one Task per root
-cause (MTG-763, 764, 766, 767, 768)</td><td>Matches.</td></tr>
-<tr><td>Not a two-player rules scenario</td>
-<td><code>out-of-scope</code> with the CR ledger's reason vocabulary; the panic arm is gone</td>
-<td>Matches. This was the plan review's first mismatch.</td></tr>
-<tr><td>"Every" test of a catalog card</td>
-<td><code>scripts/external_census.py</code>, which exits nonzero on any unrecorded method</td>
-<td>Matches for the direction it checks. See the finding below for the other direction.</td></tr>
-<tr><td>Blocked until someone authors a mechanic or card</td>
-<td><code>needs</code> slugs</td>
-<td>Matches today. Nothing notices when the blocker lands.</td></tr>
+<tr><td>"[Spells / abilities] cost N more or less" on a permanent</td>
+<td><code>CostModification::increase</code> / <code>reduce</code> over <code>CostSubject::spells</code> or
+<code>activated</code>, then <code>.into()</code></td><td>yes</td><td></td></tr>
+<tr><td>"…your opponents cast", "…as long as", "…if it targets"</td>
+<td><code>.who(actor)</code>, <code>.when(condition)</code>, <code>.if_targets(target)</code></td>
+<td>yes</td><td></td></tr>
+<tr><td>"This spell costs N less", with or without "if…"</td>
+<td><code>CostModification::reduce(CostSubject::This, n)</code> in <code>statics</code></td>
+<td>yes</td><td>Was the one "no" in review 3.</td></tr>
+<tr><td>"This ability costs N less" (per permanent, by power, if it targets)</td>
+<td>The same call in <code>ActivatedAbilityDefinition::cost_modifications</code></td><td>yes</td>
+<td>Where the value sits says whether "this" is a spell or an ability, as the printed text does.</td></tr>
+<tr><td>"…if it targets a tapped creature" / "…for each +1/+1 counter on the target"</td>
+<td><code>CostTarget::Matching { predicate, per_counter }</code></td><td>yes</td>
+<td>Four of five sites write <code>per_counter: None</code>. Note 1.</td></tr>
+<tr><td>"Can't reduce the mana in that cost to less than one" (Training Grounds)</td>
+<td><code>reduce_with_floor(subject, 2, 1)</code></td><td>yes</td>
+<td>Two bare numbers. Carried note; one card.</td></tr>
+<tr><td>Spells cast from anywhere but your hand (Bilbo)</td>
+<td><code>CostSubject::Spells { predicate, origin: CastOrigin::OutsideHand }</code></td>
+<td>yes</td><td>One card; explicit on purpose.</td></tr>
+<tr><td>More first, then less, each floor limiting its own reduction</td>
+<td><code>fold_mana_cost</code></td><td>yes</td><td></td></tr>
+<tr><td>"You may pay {0} rather than pay the equip cost"</td>
+<td><code>CostModification::alternative(CostSubject::equip(), ManaCost::default())</code></td><td>partly</td>
+<td>Any cost can be written; only a free one is offered. The guard rejects the rest. Carried note.</td></tr>
+<tr><td>"Loyalty abilities cost an additional [+1]"</td>
+<td><code>CostModification::loyalty(CostSubject::activated(planeswalker), 1)</code></td><td>yes</td><td></td></tr>
+<tr><td>"Any type of mana", attack taxes, power-up</td>
+<td>Their own variants, outside the shape</td><td>yes</td><td>CR 601.2h, 508.1d and a keyword.</td></tr>
+<tr><td>Which combinations of the parts do something</td>
+<td><code>unsupported_cost_modifications</code> in <code>cards/tests/cards/definitions.rs</code></td>
+<td>yes</td><td>The builders can write a combination the fold ignores (an activation tax, say); the test
+names it. Acceptable, as before.</td></tr>
 </tbody>
 </table>
 
-<h2>Biggest remaining mismatch: the census looks one way</h2>
+<h2>What pass 4 changed</h2>
 
-<p>The census answers "which upstream tests have no row". A ledger kept across card batches also goes stale
-the other way, and the script already holds everything needed to say so: the catalog's card names, the pinned
-sources and the rows.</p>
+<p>The shorthand is gone from the type, and the guide loses the sentence that said when to use it:</p>
 
-<lf-file path="scripts/external_census.py" lines="232-247"></lf-file>
+<lf-diff path="managym/state/src/card.rs"></lf-diff>
+<lf-diff path="managym/cards/AGENTS.md"></lf-diff>
 
-<lf-component name="before-after">
-<div slot="before">
-<p><strong>At HEAD</strong></p>
-<ul>
-<li>A batch authors Phantasmal Image. Its row still says
-<code>"needs":["phantasmal-image"]</code>; the census prints <code>missing ledger rows: 0</code> and exits
-0. The scenario stays unported until someone greps for it.</li>
-<li>A row's <code>source_test</code> is mistyped, or the pin moves and a method is renamed. The census
-reports the real method as missing and leaves the dead row in place. For a curated topic row it reports
-nothing.</li>
-</ul>
-</div>
-<div slot="after">
-<p><strong>Recommended</strong></p>
-<ul>
-<li>Print each <code>needs</code> row whose slug is now a catalog card name, under the same nonzero exit.
-One set lookup through the existing <code>name_key</code>.</li>
-<li>Print each XMage or Forge row whose file or method is absent at the pin. One call to the existing
-<code>java_tests</code> per file.</li>
-<li>Both lists are empty today, so nothing else changes.</li>
-</ul>
-</div>
-</lf-component>
+<p>An unconditional and a conditional self-reduction now read the same way:</p>
 
-<p>Roughly twenty lines of Python and two test cases. It does not block the outcome (the ledger is correct at
-HEAD), so it is a deferred finding with a "fix here" recommendation.</p>
+<lf-file path="managym/cards/src/hob.rs" lines="2749-2753"></lf-file>
+<lf-file path="managym/cards/src/fdn.rs" lines="4900-4905"></lf-file>
+
+<p>The whole authoring surface, unchanged since review 3:</p>
+
+<lf-file path="managym/state/src/cost_modification.rs" lines="25-88"></lf-file>
+
+<h2>Biggest mismatch</h2>
+
+<p>None left in this area. The last one was the two spellings above. No before-and-after is proposed because
+no change is recommended.</p>
 
 <h2>Findings</h2>
 
-<lf-component name="decision" id="b1" title="Census also reports rows that have gone stale" recommendation="Fix here">
-<p><em>This work, deferred to ship-review.</em> About twenty lines in <code>scripts/external_census.py</code>
-plus tests in <code>tests/infra/test_external_census.py</code>. Closes the loop the README promises ("after
-adding a card batch, run the census"): today that run finds new upstream files but not rows the batch
-unblocked.</p>
-</lf-component>
-
-<lf-component name="decision" id="b2" title="Report and README show the numbers the script prints" recommendation="Fix here">
-<p><em>This work, deferred to ship-review.</em> Three small gaps between prose and output.</p>
-<ul>
-<li>The headline "135 / 1,838 (7.3%)" is the kickoff's hand count including topic methods. The script
-prints 71 dedicated-file cards (3.9%) and cannot derive 135. The PR should lead with the checked number and
-label the other as an estimate.</li>
-<li>The script prints "dedicated XMage subjects with only out-of-scope rows: 4". The final report omits it,
-though the plan asked for that line.</li>
-<li>The report never says how many divergences were fixed here. The answer is zero: no file under
-<code>managym/src</code> or <code>managym/cards/src</code> changed.</li>
-<li>The README's sample output shows three of the script's six lines.</li>
-</ul>
-</lf-component>
-
-<lf-component name="decision" id="b3" title="Three needs slugs overlap a neighbour" recommendation="Note">
-<p><em>Note.</em> <code>optional-draw-replacement</code> sits beside the CR ledger's
-<code>draw-replacement</code>; <code>player-must-attack</code> beside <code>goad</code>;
-<code>poison-counters</code> beside the CR ledger's <code>toxic</code> and <code>infect</code>. Each pair
-names a different rule, so merging would lose information. Worth one look when the first of them is
-authored.</p>
-</lf-component>
-
-<h2>Open question, carried from the plan review</h2>
-
-<div data-choice="q1" data-label="1. How MTG-758 lands">
-<p>1. The diff outside scratch is 47 files, +6,078 / −132, past the 5k line where a PR is called bad. It is
-all test code and ledger rows, with no production change, and every pass left the ledger valid. Ship-review
-decides.</p>
-<button data-value="a">1a. One PR (recommended: nothing in it can break a caller, and a split would publish a census that fails until the last part lands)</button>
-<button data-value="b">1b. Split by upstream source (XMage, then Forge)</button>
-</div>
+<p>No findings. The plan's review targets all hold.</p>
 
 <h2>Notes</h2>
-
 <ul>
-<li>Topic card-subject rows remain a judged selection, as the README says. The census proves "every" for 92
-whole files and for nothing else; the report should keep that sentence.</li>
-<li>Two expected outcomes follow the Comprehensive Rules over XMage (Altered Ego under CR 107.3m, Muldrotha's
-choice at casting). Both are recorded in the plan and belong in the PR body.</li>
-<li>Not re-run in this pass: the Rust suites. The final acceptance at <code>8fa5f00669</code> ran them and
-only scratch changed after it.</li>
+<li><strong>1. <code>per_counter: None</code> at four of five <code>.if_targets</code> sites.</strong> A
+<code>CostTarget::matching(predicate)</code> helper would hide a field only Warrior's Blades sets. It is the
+same kind of leftover as <code>costs_less</code> but smaller: it adds a name instead of removing one, there is
+no second spelling for an author to choose between, and the struct literal shows the one option that exists.
+Speculative; no change. Worth doing if FIN 2 adds several target-dependent reductions.</li>
+<li><strong>2. Two things named <code>This</code>.</strong> <code>CostSubject::This</code> is the spell or
+ability with the text; <code>CostTarget::This</code> is the permanent granting the modifier ("equip abilities
+that target this"). Both follow the printed word "this" and each is documented on its variant. No change.</li>
+<li><strong>3. Carried, all still true and still no change:</strong> <code>reduce_with_floor</code>'s two bare
+numbers (revisit at the second floored reduction); the JSON guard is a second description of the fold;
+<code>Alternative(ManaCost)</code> means free until a nonzero activation alternative arrives; stage order
+lives in the callers' <code>.chain</code> order with both floor crossings pinned;
+<code>own_activation_reductions</code> keeps <code>main</code>'s count cache; two <code>Activated</code>
+matchers are required because finalization cannot re-enter the public view.</li>
+<li><strong>4. Shared mechanism check.</strong> Pass 4 changed how fourteen values are written and nothing
+about how they are priced, so the Forge and XMage reasoning recorded for the fold stands.</li>
+<li><strong>Carried for ship-review:</strong> reduction order (plan choice 6) kept as on <code>main</code>:
+an object's own reductions apply before Training Grounds. Caster-optimal is a behavior change on existing
+cards and needs a cited ruling.</li>
 </ul>
+
+<h2>Questions</h2>
+
+<p>None from this review. The reduction-order choice above is already on the ship-review page.</p>

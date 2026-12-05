@@ -1072,6 +1072,10 @@ pub enum Actor {
 }
 
 impl Actor {
+    pub fn is_you(&self) -> bool {
+        *self == Self::You
+    }
+
     pub fn is_any(&self) -> bool {
         *self == Self::AnyPlayer
     }
@@ -1193,6 +1197,8 @@ pub enum TurnCount {
     LifeLost,
     /// Loyalty abilities activated (CR 606), wherever their sources are now.
     LoyaltyActivations,
+    /// Equip abilities whose activation costs were paid (CR 702.6).
+    EquipActivations,
     CardsDiscarded,
     /// Actual moves from the player's library to their graveyard.
     CardsFromLibraryToGraveyard,

@@ -57,7 +57,6 @@ use crate::{
         },
         payment::{How, ManaOrigin, PaymentReceipt, SpentMana, Toward},
         permanent::{CounterKind, EntryChoice},
-        predicate::CardPredicate,
         zone::ZoneType,
     },
 };
@@ -3451,21 +3450,6 @@ impl Game {
             .expect("an announced mana ability has a mana output")
     }
 
-    /// The activation's mana cost as paid now: per-permanent reductions apply
-    /// to its generic part (CR 601.2f, 602.2b). Its purpose already names the
-    /// source (CR 106.6).
-    pub(crate) fn price_activation(
-        &self,
-        controller: PlayerId,
-        cost: &mut ManaCost,
-        reduction_per: Option<&CardPredicate>,
-        source: ObjectId,
-    ) {
-        if let Some(predicate) = reduction_per {
-            *cost = cost.reduced_generic(self.activation_discount(controller, predicate, source));
-        }
-    }
-
     pub(crate) fn capture_priority_mana(&mut self, player: PlayerId) {
         if self
             .card_capture
@@ -5012,7 +4996,7 @@ impl Game {
         x: u8,
     ) -> bool {
         // A waived equip cost is {0}.
-        if self.equip_cost_waivable(player, ability) {
+        if self.activation_has_free_alternative(player, self.activation_object(source), ability) {
             return true;
         }
         // Price the payment after announcement has closed exhaust reuse.
