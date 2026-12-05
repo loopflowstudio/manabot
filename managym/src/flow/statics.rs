@@ -2306,6 +2306,7 @@ impl Game {
             Condition::DuringCombat => {
                 self.state.turn.current_phase_kind() == crate::flow::turn::PhaseKind::Combat
             }
+            Condition::FirstOfTurn(occurrence) => self.state.turn.first_of_turn(*occurrence),
             Condition::YourTurn => self.active_player() == controller,
             Condition::HasEnduringStory => self.state.players[controller.0].enduring_story,
             Condition::DayNight(when) => self.state.turn.day_night == Some(*when),
@@ -2359,6 +2360,13 @@ impl Game {
                         history.noncombat_damage_taken > 0
                     })
             }
+            Condition::DealtCombatDamageBy {
+                who,
+                source: predicate,
+            } => self.state.turn.combat_hit_sources.iter().any(|hit| {
+                who.includes(controller, hit.player)
+                    && self.lki_matches_predicate(&hit.source, predicate, asker)
+            }),
             Condition::SourceDealtCombatDamage => {
                 source_permanent().is_some_and(|permanent| permanent.damage_history.dealt_combat())
             }

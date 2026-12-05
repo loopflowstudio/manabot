@@ -479,7 +479,9 @@ impl<'a> ReferenceCensus<'a> {
             history: _,
             graveyard_arrivals: _, // per-object arrival flags compared in `same_object_pair_cheap`
             damage_pairs,
+            combat_hit_sources,
             attacks_this_turn: _, // per-object count compared in `same_permanent_state_cheap`
+            crewed_this_turn,
             ability_triggers_this_turn,
             used_trigger_grants,
             ability_resolutions_this_turn,
@@ -487,6 +489,7 @@ impl<'a> ReferenceCensus<'a> {
             beginning: _,
             resume_with: _,
             additional_combats: _,
+            additional_end_steps: _,
             combat_attackers: _,
             day_night: _,
             current_phase: _,
@@ -504,6 +507,13 @@ impl<'a> ReferenceCensus<'a> {
             }
         }
         damage_pairs.visit_objects(|obj| self.mark_object(obj));
+        for hit in combat_hit_sources {
+            self.walk_object_lki(&hit.source);
+        }
+        for &(crewer, vehicle) in crewed_this_turn {
+            self.mark_object(crewer);
+            self.mark_object(vehicle);
+        }
         for &(object, _, _) in ability_triggers_this_turn.keys() {
             self.mark_object(object);
         }
