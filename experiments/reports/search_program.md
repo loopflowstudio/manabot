@@ -71,6 +71,12 @@ Both widths need a new raw-vs-raw timing baseline, one-worker, one-native-thread
 probe and complete screen. No G4 latencies or scores yet. L4 budgets are starting
 guesses, not G4 calibration evidence.
 
+On December 5, both one-deal G4 probe declarations passed offline Etude
+discovery. The w64 probe seats raw, flat-32 and tree-128 on deal 41092. The
+w384l8 probe seats raw, flat-20 and tree-128 on deal 41104, where L4 flat-20
+missed its deadline. The Etude launcher was unreachable, so these probes
+were not submitted and the current study commitment could not be refreshed.
+
 ## L4 run history
 
 The offline implementation exercises the worker, calibration and replay paths

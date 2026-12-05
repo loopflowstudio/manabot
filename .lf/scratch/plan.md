@@ -163,12 +163,16 @@ and API/boundary checks. Keep them passing. The next review passes when:
    evidence and shared flat computation (`e15714ab5d`); physically scoped
    Etude retries that preserve an original failure even when the member name
    repeats (`1307fd441a`).
-10. **Next: G4 probes and screens (remote).** Freeze the synced scorer. On
-    `colab-g4-s8`, workers=1, threads=1, max_hours ≤ 16: one replay-verified
-    deal per width exercising raw, flat, tree (include w384 flat-20 at seed
-    41104), measure throughput and peak memory, price, then an exact 16-deal G4
-    raw + flat + tree screen per width. Teaches: G4 latencies and verified legs
-    per job hour.
+10. **Next: G4 probes and screens (remote).** Both `*-g4-probe.json` stages
+    under `.lf/scratch/search-ladder/` pass in-process Etude discovery (0.28 s,
+    no matches played; pass base `c0b823f607`). The launcher on `mini-heart`
+    timed out over SSH on spend, status and the w64 quote. Nothing was
+    submitted and no current spend, allocation or G4 replay was verified.
+    Once Etude is reachable, refresh the USD 20 commitment and follow the
+    quote and queue commands in `questions.md`. Freeze the synced scorer for
+    both widths. Require all four legs per comparison, including w384l8
+    flat-20 on seed 41104, then use verified legs per job hour and peak
+    memory to price an exact 16-deal G4 raw + flat + tree screen per width.
 11. **Calibrate and confirm.** Iterate screen proposals; freeze budgets. Recheck
     MTG-739 exposure on 240–271 and choose the confirm panel (or reserve indices)
     before reading any confirmation score. Run the priority list above within

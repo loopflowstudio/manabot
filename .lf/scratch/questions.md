@@ -411,3 +411,29 @@ Settled design lives in the plan's "Design" section. Open for ship-review:
   from the matching `manabot.fra-and-vow-training` engine source for focused
   tests only. The fresh native rebuild, worker discovery and full diff
   verifier remain with CI.
+
+- **Use one shared deal within each G4 probe (reversible).** w64 uses
+  position 192 (seed 41092) and flat-32. w384l8 uses position 204
+  (seed 41104) for all three comparisons, including the flat-20 retry of
+  the L4 failure case on a new placement. Start tree at 128 for both widths.
+  These are timing probes, not calibrations. Each width declares one worker,
+  one native search thread, and three 0.5 h / USD 0.40 comparison windows.
+  The windows sum to 1.5 h / USD 1.20 per width before the live Etude quote.
+
+  When `mini-heart` is reachable, start with `etude limits` and
+  `etude status --experiment search_ladder` using the 0.5.3 launcher client.
+  Then run this for each stage with `width` set to `w64` or `w384l8`.
+  The current server client requires the scoped `--source` argument even
+  for a quote.
+
+  ```sh
+  MANABOT_SEARCH_STAGE=".lf/scratch/search-ladder/${width}-g4-probe.json" \
+    doppler run -p manabot -c prd -- uv run --no-sync \
+      --with 'etude-sdk[eval,s3]==0.5.3' etude launch experiments/search_ladder.py \
+      --rent colab-g4-s8 --source r2://manabot/jobs/search_ladder --quote
+  ```
+
+  If the quotes and existing commitment fit the study cap, use `etude queue`
+  with the same options except `--quote`. Read both grouped IDs using
+  `experiments.search_ladder summarize` with the matching `--stage` and the
+  same 0.5.3 overlay. Use the held scorer for the full screens.
