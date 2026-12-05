@@ -358,6 +358,7 @@ version = "0.3.2"
 dependencies = [
  "base64",
  "blake3",
+ "libc",
  "managym-cards",
  "managym-state",
  "mimalloc",

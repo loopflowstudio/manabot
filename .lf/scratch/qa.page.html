@@ -1,79 +1,95 @@
-<h1>MTG-757 QA: every cost modification through one fold</h1>
+<h1>MTG-605 QA: the <code>semantic_conformance coverage</code> CLI</h1>
 
-<p>The people this is for: anyone playing or training against cards that change costs — Thalia's tax, Ghalta's
-and Tolarian Terror's self-reductions, Training Grounds, Dwarven Mauler, Kíli's free first equip, Carth's loyalty
-adjustment and the rest. The promise is that none of them notice: same offers, same payments, same games. QA built
-release wheels of the branch and of its merge base (<code data-no-check>60c5947856</code>) and played the same
-seeded games on both through the installed Python engine (<code>managym.Env</code>), with both automatic and manual
-mana payment. One real regression turned up in manual payment and is fixed here.</p>
+<p>Who this is for: an engine or card-coverage developer who runs <code>coverage</code> to find which printed
+abilities never resolve, and CI's <code>--sets jou</code> gate. QA built the debug binary and ran it from
+<code>.runs/qa605</code>: card and set scopes, invalid input, determinism, scope stability, a forced timeout with
+replay and resume, <code>fuzz</code>, and one full set (TLA). Coverage behaves as documented. Two CLI rough edges
+were fixed. The main finding is that land mana abilities read <code>never_reached</code> because of the start
+position, not because counting fails.</p>
 
-<h2>1. Which cards to play</h2>
-<p>The wheel itself lists the cards: every entry of <code>managym.card_definitions_json()</code> whose JSON mentions
-<code>CostModification</code>, <code>cost_modifications</code> or <code>power_up</code>, plus the authoring-site names
-— 64 cards, all admitted to decks. Each game deals two decks of 5 of each basic plus 3 copies of 12 sampled cost
-cards; every fourth seed plays an authored setup (<code>elemental-world-v2</code>,
-<code>ur-lessons-vs-gw-allies</code>) instead. Even seeds pay mana manually, odd seeds automatically; actions are
-<code>random.Random(seed).randrange(env.action_count())</code>, and each decision's <code>obs.toJSON()</code> is
-hashed. A 300-game sample on the branch cast 60 of the 64 cards (the rest are three lands that are played, not cast,
-and Aang, whose cost the random decks rarely reach).</p>
+<h2>1. First run on two cards</h2>
+<pre>$ semantic_conformance coverage --cards tla.water_tribe_rallier,lea.lightning_bolt --seed 24301 --max-commands 128 \
+    --report j1/report.json --failure-dir j1/fail
+coverage: 2 definitions, 2 abilities (resolved 2/2 rated, 0 stacked_never_resolved, 0 never_reached; 0 applied, 0 never_applied), 0 failures
+report: j1/report.json
+played 2 cases / 219 commands          (0.5 s)</pre>
+<p>The report has schema 2 with <code>never_reached_by_kind</code> and <code>stacked_never_resolved_by_kind</code>. Water
+Tribe Rallier's activated ability stacked 30 times and resolved 29.</p>
 
-<h2>2. First pass: 22 of 1,200 games diverged</h2>
-<pre>games 1200 identical 1178 differ 22
-(20022, 2, 519, 522, None, None)   seed, kind, base steps, branch steps, errors
-(20038, 2, 229, 230, None, None)
-(20080, 0, 255, 501, None, None) …</pre>
-<p>All 22 were manual-payment seeds with cost-card decks. Seed 20038 diverged at decision 38: the hero casts
-Dwarven Mauler (<code>{R}</code>) with Forest, Mountain and Voldaren Estate untapped.</p>
-<lf-component name="before-after">
-<div slot="before"><p>Base offers</p><pre>Activate Voldaren Estate
-Tap Mountain for {R}
-Pay cost</pre></div>
-<div slot="after"><p>Branch offers</p><pre>Activate Voldaren Estate
-Tap Forest for {G}
-Tap Mountain for {R}
-Tap Voldaren Estate for {C}
-Pay cost</pre></div>
-</lf-component>
-<p>The opponent controlled Kíli the Resourceful. A constructed board isolated it: with the opponent's Kíli the branch
-offered every land, and without Kíli it matched the base. A plain Gray Ogre showed the same split: the base
-auto-paid the forced three-land payment, while the branch asked for each tap.</p>
-<pre>               base                                          branch
-opp Kili       ['Activate Voldaren Estate', 'Tap Mountain…'] ['Activate…', 'Tap Forest…', 'Tap Mountain…', 'Tap Voldaren Estate…']
-Ogre opp Kili  ['Play Plains', 'Pass priority']               ['Tap Forest…', 'Tap Mountain…', 'Tap Voldaren Estate…', 'Pay cost']
-opp Mauler / opp Training Grounds / no opponent card: identical</pre>
+<h2>2. Wrong input</h2>
+<pre>--cards lea.nope                     unknown card "lea.nope" (expected catalog keys such as lea.lightning_bolt)   rc=1
+--sets JOU                           unknown set "JOU" (expected lowercase set codes such as jou)                  rc=1
+--sets jou --cards lea.lightning_bolt   coverage requires either --sets or --cards
+--case-timeout-ms 0                  coverage requires max_commands in 1..=2000 and a positive case timeout
+--cards lea.lightning_bolt,lea.lightning_bolt   runs once (1 definition)</pre>
+<p><b>Fixed:</b> unknown keys had no hint about the expected format (<code>Lightning_Bolt</code> and <code>JOU</code>
+gave only "unknown card"/"unknown set"). <code>--help</code> said "unknown command --help", and
+<code>coverage --help</code> said "--help requires a value". Now <code>semantic_conformance --help</code>,
+<code>help</code> or any subcommand with <code>--help</code> prints usage for every command and exits 0:</p>
+<pre>usage: semantic_conformance &lt;command&gt; [options]
+  check    --root &lt;dir&gt;
+  record   --root &lt;dir&gt;
+  fuzz     --root &lt;dir&gt; --seed &lt;n&gt; --cases &lt;n&gt; --max-commands &lt;n&gt; --failure-dir &lt;dir&gt;
+  coverage (--sets all|&lt;csv&gt; | --cards &lt;set.slug,...&gt;) --seed &lt;n&gt; --max-commands &lt;n&gt;
+           --report &lt;file&gt; --failure-dir &lt;dir&gt; [--case-timeout-ms &lt;n&gt;]
+  replay   &lt;receipt.json&gt;</pre>
+<lf-diff path="managym/src/bin/semantic_conformance.rs"></lf-diff>
+<lf-diff path="managym/src/conformance/coverage.rs"></lf-diff>
 
-<h2>3. Cause and fix</h2>
-<p>Kíli's free first equip used to be its own static, which the payment profile marked only as
-<code>writes_non_pt</code>. On the branch it is a <code>CostModification</code> gated by
-<code>Condition::not(this_turn_at_least(You, EquipActivations, 1))</code>. The profile fed that condition into its
-read set. <code>TurnHistory</code> marks <code>reads.history</code>, and a life-paying mana ability (Voldaren Estate's
-Blood-for-mana ability) then counts as one that mutates what the board reads. Manual payment therefore switched to
-the coupled planner, which offers every source. An equip ability is never a mana ability, so nothing a mana payment
-does can change an equip modifier's price or gate. The profile now keeps <code>writes_non_pt</code> for equip
-modifiers, as on <code>main</code>, and reads conditions and amounts only for non-equip activation modifiers,
-which can price a mana ability's fee.</p>
-<lf-diff path="managym/src/flow/mana/profile.rs"></lf-diff>
-<p>The regression test builds that board in Rust and requires the Mountain to be the only tap offered. It fails
-without the fix (<code>left: [PermanentId(0), PermanentId(1), PermanentId(2)]</code>) and passes with it.</p>
-<lf-diff path="managym/src/flow/mana/tests/manual_payment.rs"></lf-diff>
+<h2>3. Determinism and scope stability</h2>
+<p><code>--sets jou</code> twice: the reports are equal apart from <code>elapsed_ms</code>. Dictate of Kruphix's row from
+<code>--cards jou.dictate_of_kruphix,lea.lightning_bolt</code> equals its row from <code>--sets jou</code>.</p>
 
-<h2>4. After the fix</h2>
-<pre>seeds 20000–21199   games 1200 identical 1200 differ 0   (226,065 steps, no errors on either engine)
-seeds 30000–31199   games 1200 identical 1200 differ 0   (221,582 steps, no errors)
-bench_steps (release): {"games":512,"steps":115897,"digest":3012881727928954212}   = perf/baseline.json</pre>
-<p>The engine's <code>flow::mana</code> tests, <code>rules_tests cr_601_2f</code> and <code>cr_602</code>, and the
-<code>hob</code> and <code>vow</code> card roots pass in debug with the fix.</p>
+<h2>4. Timeout, receipt, replay, resume</h2>
+<pre>$ coverage --sets jou ... --case-timeout-ms 1 --report j5/r.json --failure-dir j5/f
+coverage: 0 definitions, 0 abilities (...), 1 failures
+semantic conformance failed: timeout: step exceeded 1 ms; replay j5/f/jou.banishing_light-game-…json; partial report j5/r.json
+rc=1
+report: stopped_at=jou.banishing_light  not_run=[dictate_of_kruphix, temple_of_epiphany, temple_of_malady]
+$ semantic_conformance replay j5/f/jou.banishing_light-…json
+reproduced timeout at setup (1.72 ms): timeout: step exceeded 1 ms
+$ coverage --cards "$(jq -r '.not_run | join(",")' j5/r.json)" ...
+played 3 cases / 249 commands        resumed rows == full-run rows: True</pre>
+<p>Rerunning into the same <code>--failure-dir</code> leaves the old receipt beside a report that lists no failures. The
+report is authoritative and CI uses fresh runners. This is noted in the QA guide; nothing was changed.</p>
 
-<h2>What works, what wasn't reached, what's still wrong</h2>
+<h2>5. A full set: TLA</h2>
+<pre>coverage: 286 definitions, 589 abilities (resolved 275/423 rated, 0 stacked_never_resolved, 148 never_reached; 11 applied, 10 never_applied), 0 failures
+played 278 cases / 26811 commands     60 s, 55 MB peak RSS
+never_reached_by_kind: triggered 77, activated 42, spell 10, mana 9, static 9, triggered_mana 1
+totals.mana: {"never_reached": 9}</pre>
+
+<h2>6. Finding: land mana abilities are unreachable from the start position</h2>
+<p>Every Temple and Guildgate reads <code>never_reached</code> in the Pass 6 full-catalog report. So do the basic Island,
+Plains, Swamp and Mountain. Catalog-wide, 33 <code>mana</code> rows are never_reached and 5 resolved. Temple of Malady
+stays never_reached at 2,000 commands for seeds 1–5. A throwaway unit test, with Temple as the only land and Duress
+in hand, shows that counting works:</p>
+<pre>counts [(Temple of Malady, Activated, 0): stacked 1, resolved 1; (Triggered, 0): 3/3; (Replacement, 0): applied 3]</pre>
+<p>The cause is <code>start_for</code> (<code>conformance/coverage.rs</code>). The hero's deck is all basics, and the
+graveyard cards cannot be cast. Unless the card under test is itself a spell, nothing in that card's own game needs
+mana. Counts from other games are dropped by design for scope stability. So the land's mana ability is never tapped in
+its own game.</p>
+<lf-file path="managym/src/conformance/coverage.rs" lines="111-176"></lf-file>
+<p>The rows are correctly labeled <code>never_reached</code> (a generator gap). Still, every land mana ability lands in
+that bucket regardless of the engine. A fix would give the hero mana sinks or pay for the opponent's spells, and it
+would move the Pass 6 headline (1,421/2,327). That is a measurement-design choice for ship-review, so QA left it
+alone.</p>
+
+<h2>7. fuzz and the frozen cases</h2>
+<p><code>fuzz --root conformance/semantic-kernel-w17-v6 --seed 7 --cases 20 --max-commands 64</code> completed 20 cases.
+<code>cargo test --test semantic_conformance_tests</code> passed 23 tests, including the 14 frozen replays and the coverage
+CLI tests. The coverage unit tests (5) pass after the edits. <code>check --root conformance/semantic-kernel-w17-v6</code>
+reports all 14 cases as drifted from <code>evidence.json</code>. This branch does not touch that logic. The tests pin
+<code>evidence-hob-3-4-skip-empty-combat.json</code> instead, so the CLI's <code>check</code> is stale on main as well. Not
+fixed here.</p>
+
+<h2>What works, what's left</h2>
 <ul>
-<li><b>Works:</b> 2,400 paired games over 64 cost-modifying cards and two authored setups give identical offers,
-payments and outcomes under both payment modes. The curated bench digest is unchanged.</li>
-<li><b>Not reached:</b> the TLA pool corpus (<code>experiments/data/mtg282/pools-v2/corpus.json</code>) is not on
-this machine, and fetching it was not attempted. The sweep reaches TLA's cost cards (Aang, Gran-Gran, Momo, Uncle
-Iroh, Waterbending Scroll) through the sampled decks instead. Academy's browser table was not driven: it reads the
-same native offers that the paired games compare.</li>
-<li><b>Still wrong:</b> nothing found after the fix. <code>reads.history</code> is coarse: any
-<code>TurnHistory</code> read couples a life-paying mana source to it. That is conservative, and only reached
-equip modifiers here, which the fix exempts. A future non-equip activation modifier gated on turn history would
-again prefer the coupled planner. That would also hold on <code>main</code>, and the offers stay legal.</li>
+<li><b>Works:</b> card and set scopes, input errors, deterministic and scope-stable reports, the timeout receipt with
+replay, partial report and resume, the TLA sweep, fuzz, and help.</li>
+<li><b>Still wrong, worst first:</b> (1) land mana abilities are unreachable from the start position (section 6);
+(2) <code>check --root</code> drifts against the stale <code>evidence.json</code> (pre-existing); (3) stale receipts
+stay in a reused failure directory.</li>
+<li><b>Not reached:</b> the full <code>--sets all</code> sweep (about 30 minutes of CPU) was not rerun. Pass 6's
+report was read instead, and the code paths it exercises are unchanged apart from the error text.</li>
 </ul>

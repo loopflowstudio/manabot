@@ -582,7 +582,7 @@ pub(crate) struct ReplacementId {
     /// An entrant can acquire a different own copy replacement at the same
     /// index (CR 616.1f). Other sources keep their battlefield identity.
     #[serde(skip_serializing_if = "Option::is_none")]
-    copy_definition: Option<CardDefId>,
+    pub(crate) copy_definition: Option<CardDefId>,
 }
 
 /// One replacement the affected player may apply. A printed replacement's
@@ -594,6 +594,8 @@ pub(crate) struct ReplacementId {
 pub struct ReplacementCandidate {
     identity: ReplacementId,
     pub(crate) effect: ReplacementEffect,
+    #[serde(skip)]
+    printed: bool,
     /// The spell or ability that created a resolved effect, kept after it
     /// left (last-known information); absent for a printed replacement.
     #[serde(skip_serializing_if = "Option::is_none")]
@@ -613,7 +615,16 @@ impl ReplacementCandidate {
                 copy_definition: None,
             },
             effect,
+            printed: true,
             source_definition: None,
+        }
+    }
+
+    /// A replacement supplied by the rules, with an index outside printed text.
+    fn rule(source: ObjectId, definition_index: usize, effect: ReplacementEffect) -> Self {
+        Self {
+            printed: false,
+            ..Self::printed(source, definition_index, effect)
         }
     }
 
@@ -622,8 +633,13 @@ impl ReplacementCandidate {
     fn printed_static(
         source: ObjectId,
         definition_index: usize,
+        ability: &StaticAbility,
         effect: ReplacementEffect,
     ) -> Self {
+        debug_assert_eq!(
+            ability.coverage_rating(),
+            crate::state::card::AbilityRating::Application
+        );
         let mut candidate = Self::printed(source, definition_index, effect);
         candidate.identity.static_ability = true;
         candidate
@@ -645,6 +661,7 @@ impl ReplacementCandidate {
                 copy_definition: None,
             },
             effect,
+            printed: false,
             source_definition: record.source,
         }
     }
@@ -2532,7 +2549,7 @@ impl Game {
         if from == Some(ZoneType::Stack) {
             let spell = self.spell_on_stack(object);
             if graveyard && entry.resolving_adventure.is_some() {
-                out.push(ReplacementCandidate::printed(
+                out.push(ReplacementCandidate::rule(
                     object,
                     first_rule,
                     ReplacementEffect::AdventureExile,
@@ -2543,7 +2560,7 @@ impl Game {
                 s.leave_stack == LeaveStack::Exile
                     || graveyard && s.leave_stack == LeaveStack::ExileInsteadOfGraveyard
             }) {
-                out.push(ReplacementCandidate::printed(
+                out.push(ReplacementCandidate::rule(
                     object,
                     first_rule + 1,
                     exile.clone(),
@@ -2558,7 +2575,7 @@ impl Game {
                     .counter_count(CounterKind::Finality)
                     > 0
             {
-                out.push(ReplacementCandidate::printed(
+                out.push(ReplacementCandidate::rule(
                     object,
                     first_rule,
                     exile.clone(),
@@ -2568,10 +2585,11 @@ impl Game {
                 r.modification == Modification::ExileIfWouldLeave
                     || graveyard && r.modification == Modification::ExileIfWouldDie
             }) {
-                let mut candidate = ReplacementCandidate::printed(object, 0, exile.clone());
-                candidate.identity.effect = Some(record.timestamp);
-                candidate.source_definition = record.source;
-                out.push(candidate);
+                out.push(ReplacementCandidate::effect_replacement(
+                    object,
+                    record,
+                    exile.clone(),
+                ));
             }
         }
         if !graveyard || self.is_face_down_in_exile(object) {
@@ -2888,6 +2906,7 @@ impl Game {
                 out.push(ReplacementCandidate::printed_static(
                     object,
                     index,
+                    ability,
                     ReplacementEffect::ModifyDamage {
                         source: DamageSource::any(Actor::AnyPlayer),
                         recipient: DamageRecipient::any(Actor::AnyPlayer),
@@ -3004,7 +3023,7 @@ impl Game {
                     .enumerate()
             {
                 if let Some(count) = count {
-                    entries.push(ReplacementCandidate::printed(
+                    entries.push(ReplacementCandidate::rule(
                         object,
                         face.replacement_effects.len() + offset,
                         ReplacementEffect::EntersWithCounters {
@@ -3064,6 +3083,7 @@ impl Game {
                 entries.push(ReplacementCandidate::printed_static(
                     source.object,
                     source.index,
+                    ability,
                     ReplacementEffect::EntersTapped,
                 ));
             }
@@ -3155,7 +3175,13 @@ impl Game {
     /// Automatic and player-chosen replacements consume their identity together
     /// with the transformation, so neither path can offer it a second time.
     fn apply_replacement(&mut self, pending: &mut PendingEvent, candidate: &ReplacementCandidate) {
-        pending.applied.push(candidate.identity);
+        let identity = candidate.identity;
+        if candidate.printed && self.ability_coverage.is_some() {
+            if let Some(key) = self.coverage_replacement(identity) {
+                self.coverage_sink().count(key).applied += 1;
+            }
+        }
+        pending.applied.push(identity);
         if let ReplacementEffect::EntersAsCopy {
             on: EntryCopyScope::OtherYouControl(_),
             exceptions,
@@ -4045,6 +4071,48 @@ mod tests {
                 "{name}"
             );
         }
+    }
+
+    #[test]
+    fn coverage_attributes_granted_protection_to_akromas_memorial() {
+        use crate::flow::ability_coverage::{AbilityKey, AbilityKind};
+
+        let deck = BTreeMap::from([
+            ("Gray Ogre".into(), 4),
+            ("Akroma's Memorial".into(), 4),
+            ("Forest".into(), 32),
+        ]);
+        let mut game = Game::new(
+            vec![
+                PlayerConfig::new("p0", deck.clone()),
+                PlayerConfig::new("p1", deck),
+            ],
+            614_902,
+            true,
+        );
+        let memorial = game
+            .scenario_force_battlefield(PlayerId(0), "Akroma's Memorial", true)
+            .unwrap();
+        let target = game
+            .scenario_force_battlefield(PlayerId(0), "Gray Ogre", true)
+            .unwrap();
+        let source = game
+            .scenario_force_battlefield(PlayerId(1), "Gray Ogre", true)
+            .unwrap();
+        let target = game.permanent_object(target).unwrap();
+        let source = game.permanent_object(source).unwrap();
+        let grantor = game.permanent_object(memorial).unwrap();
+        game.ability_coverage = Some(Box::default());
+        assert!(!game.apply_immediate_event(ProposedEvent::Damage {
+            source: Some(source),
+            target: ProposedDamageTarget::Object(target),
+            combat: false,
+            amount: 1,
+        }));
+        let key = AbilityKey(game.state[grantor].definition_id, AbilityKind::Static, 1);
+        let counts = &game.ability_coverage.as_ref().unwrap().counts;
+        assert_eq!(counts.len(), 1);
+        assert_eq!(counts[&key].applied, 1);
     }
 
     #[test]

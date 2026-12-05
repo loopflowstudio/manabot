@@ -1,83 +1,42 @@
-# MTG-757 decisions and assumptions
+# MTG-605 decisions and assumptions
 
-Realign after the first concept review (`.lf/scratch/concept-review.page.html`,
-`2de33e89cd`). Headless answers to its four questions, each reversible before
-ship and marked for ship-review in `.lf/scratch/plan.md`:
+Realign took every concept-review recommendation (see `plan.md` "Choices made
+headless"): two counts (`stacked`, `resolved`) plus `applied` for
+replacements; grants count against the grantor; one reshaped `FailureReceipt`
+with `Start { decks, edits }`; no minimizer; subcommand `coverage`; watchdog
+ends the run on a hang, no `Game::tick()` cap; CI gates on failures only.
+Open for ship-review: the `coverage` name (hard to change once CI cites it),
+older receipt files becoming unreadable, and whether card selection should use
+`--cards <csv>` with catalog keys (`tla.water_tribe_rallier,lea.lightning_bolt`,
+currently documented because printed card names contain commas) or repeatable
+`--card <name>` with printed names.
 
-1. **Q1a — fold the ability riders into the shape** (`cost_reduction_per`,
-   `reduce_by_source_power`, `target_cost_reduction` → `cost_modifications`
-   with `CostSubject::This`; `power_up` stays). Alternative: statics only.
-2. **Q2a — one recording for statics and riders:** retire the ten static
-   variants, `SpellCostReduction`, `TargetCostReduction` and the three rider
-   fields together. The existing pinned pilot passed its recorded game.
-3. **Q3a — keep `CostChange::Alternative`** for Kíli, gated by
-   `TurnCount::EquipActivations`. Alternative: keep `FirstEquipZeroCost`.
-4. **Q4b — keep today's reduction order** (own reductions before Training
-   Grounds, as on `main` and in Forge). Taken because the plan promises every
-   card keeps its exact behavior and the change is hard to undo once games
-   record it. Alternative: caster-optimal floored-first with a cited ruling.
+The sync retains MTG-605's active plan and concept review. MTG-707's versions
+are recorded at `145eab78b0`. The coverage work starts from that revision's
+catalog and `evidence-hob-4-adventures.json`.
 
-Also from the review: `SpendAnyManaToCast` stays its own variant (CR 601.2h);
-`MinimumTotalMana`, activation increases, spell target taxes and the payment
-re-fold are dropped (no catalog card); `CostTiming` and `ActivationKind` are
-dropped (`Activated { source, equip }`). Kickoff choices 1, 3, 4 and 6 are
-reversed accordingly; 2 and 5 stand.
+Pass 2 keeps one game per catalog front face and the uniform legal-action
+policy. Both seats supply creature, instant and sorcery graveyard targets. The
+opponent's Gray Ogre and Wall of Stone supply an attacker and a durable
+blocker. Giant Growth supplies an opposing spell without clearing the board.
+Two basics of each color let the focal card pay double pips from turn one.
+After the Garruk timeout cleared on replay, the retry used a 30 s watchdog
+with the original seed and command cap. FDN, JOU, LEA and ODY supply the
+paired comparison while the full sweep waits on the reproducible Krenko case.
 
-## Pass 1 verification
+Pass 3 uses the shared layer read for precombat lore and keeps the retry's
+30 s watchdog, seed 24301, and 128-command cap for the catalog measurement.
+The longer watchdog accounts for scheduling on the shared host. Samples
+from the Saga-only build also found repeated validation during immutable
+attacker eligibility and permanent observation scans. Use the existing
+`BoardScan` guard at those two call sites.
 
-- Started on synced `4070440c405ee7e14996a4767f83867035b1fb7f`.
-- The catalog and runtime use `EffectValue::Objects` and `Property` for the
-  two dynamic ability riders. The existing cache supplies unrestricted counts
-  of matching permanents you control.
-- The catalog guard admits the current free equip alternative. A nonzero
-  equip alternative would also need to participate in affordability checks.
-- The focused debug nextest run passed 63 tests across card, rules, and engine
-  roots in 70.58 seconds including the build. The suite exercised target
-  legality and payment, loyalty costs, dynamic activation fees, definition
-  bindings and learning tokens. `cargo check --locked -p managym-cards -p
-  managym` passed in 16.12 seconds.
-- `uv run --no-sync python scripts/verify_plan.py run --base 4070440c40`
-  stopped at preflight because this checkout's environment needs Maturin and
-  pytest. Prepare the locked environment in Pass 2 and run the verifier
-  against the implementation base after updating the Python consumers.
+## MTG-605 sync with the Academy protocol retirement
 
-## Pass 2 verification
-
-- Started on synced `0576183642df3d6d825632218b1b17d50a3ee599`.
-- The Mauler ordering fixture makes Goblin Plate Mail a creature through
-  scenario setup so Training Grounds applies to its printed Equip {4}.
-- The active conformance receipts use the `unified-cost-modifications` suffix.
-  The catalog digest is part of state hash v42, so those state and trace hashes
-  move. Player 0 first retains the new Allies at Last program in decision
-  memory at revision 111, accounting for the 64 changed live viewer digests.
-  The prior recordings are preserved.
-- The five ordering tests passed in 25.65 seconds with the warm build.
-  The 66 focused Python checks passed in 111.27 seconds, including the pinned
-  pilot and warm fork. The public API matched its snapshot. The Academy
-  authority and parity checks passed all eight tests in 216.94 seconds.
-- Semantic conformance recorded and replayed all 14 cases and 2,810 commands.
-  Academy matched the preceding receipt's 174 commands, offers, events and
-  winner, and passed all 1,050 viewer comparisons across its three surfaces.
-- The pass-scoped `scripts/verify_plan.py run` receipt for `b4bdb008ee`
-  passed 375 Rust and 282 Python tests in 990.537 seconds including builds.
-- The release build found a debug-only guard on the static zone-of-function
-  helper used by pricing. Commit `442b26140a` compiles the same helper in
-  every profile. Academy parity regenerated in 67.32 seconds and its source
-  stamp was the only difference. The verifier receipt predates this cfg edit.
-  CI covers the expanded final verifier scope, which selects all card roots
-  after the engine source change.
-- The release examples rebuilt in 312.24 seconds. `bench_steps` matched
-  digest `3012881727928954212` over 512 games and 115,897 actions in
-  11.01 seconds. `bench_search` matched all three Search-64 digests in
-  259.81 seconds. The Engine Budget CI job compares timing on the same runner.
-- Strict Clippy stops on existing state enum and trait diagnostics. Advisory
-  Clippy also found the existing empty sentinel range in `flow/play.rs`.
-  `2c8b333e0e` removed the redundant i32 conversion and documented the inline
-  `CostTarget` predicate. Modifiers already live in shared statics or ability
-  lists, so the inline form keeps card declarations free of an extra box.
-  The final release examples and two test targets passed Clippy with warnings
-  capped in 71.17 seconds. Academy parity repeated in 86.04 seconds with
-  only the source fingerprint updated after the lint-only commit.
+Keep the coverage plan, concept review and tour at the active scratch paths.
+Main at `60c5947856` retains the MTG-734 versions. Keep both sets of decision
+notes and document the Academy drift gates alongside the Journey into Nyx
+coverage gate.
 
 ---
 
@@ -1396,43 +1355,28 @@ its recording revision. Generate the combined receipts from the engine
 and regenerate the Academy openings from MTG-660's shorter Command
 sequences.
 
-## MTG-757 review 2 (headless)
+## MTG-605 first sweep
 
-- Concept review 2 asked whether to add cost-modification builders and move
-  the catalog onto them in this Task. Took the recommended yes: nothing
-  serialized changes, and FIN 2 meets the front door first. Alternative: ship
-  as built and let FIN 2 add them. Ship-review can revisit.
+Use one admitted 60-card deck per seat with the selected card replacing
+one Plains. Keep both opening hands, move the card to the hand and move
+one of each basic land onto that same seat's battlefield. Back faces and
+meld results enter only through play in this pass. Record the actual deck
+lists and edits so replay is independent of future generator changes.
 
-## MTG-757 pass 3
+Exercise injected failures through unit tests beside the shared case runner.
+The integration tests exercise the unmodified CLI against catalog cards.
 
-- Started at `d82f674cdffceb860d74e379f2649eb34d756e24`.
-- Use `CostSubject::activated(source)` and
-  `CostModification::reduce_with_floor(subject, amount, minimum_mana)` for
-  Training Grounds and the related fixtures. The floor lives on the reduction
-  constructor. Keep Bilbo's `CastOrigin::OutsideHand` explicit at its single
-  catalog site. Integers and `EffectValue` select generic mana amounts and
-  `ManaCost` selects a pip amount.
-- `cargo check --locked -p managym-cards` passed in 0.93 seconds after
-  import cleanup. Focused debug nextest passed 42 tests in 360.92 seconds
-  including the build. The six CR 601.2f scenarios, catalog shape and guard,
-  token retirement and observability checks passed, and all 14 frozen
-  semantic-conformance traces and the installed catalog digest matched.
-- The compiled engine test for the counter-dependent coupled fee discount
-  passed separately in 0.02 seconds.
-- Release `bench_steps` reproduced digest `3012881727928954212` over 512
-  games and 115,897 actions. The workload took 13.55 seconds and the
-  command took 271.48 seconds including the build. Engine Budget CI
-  compares timings on the same runner.
-- The first pass-scoped verifier run found a pre-existing catalog assertion
-  for the retired `CostsLess` value pointer. The other 2,415 card tests
-  passed. The corrected value-slot diagnostic passed in 6.40 seconds
-  including the rebuild.
+The full catalog has two meld results with empty printing keys. The report
+uses their registered names, following the catalog's names for keyless rows.
+The 128-command baseline retains the first build's numbers. Verify repeatability
+on the final inventory with the one-command cap before comparing a longer
+generator sweep.
 
-## MTG-757 sync with MTG-754
+## MTG-605 sync with HOB 3 and empty combat skipping
 
-Keep the MTG-757 plan, concept review and tour at the active scratch paths.
-The MTG-754 copies remain available at `762d196508`. Preserve both Tasks'
-decision notes and both sets of casting tests.
+Keep the MTG-605 plan, concept review and tour at the active scratch paths.
+The incoming versions are available at `467329fd19`. Keep both sets of
+decision notes and the conformance evidence selected by main.
 
 ---
 
@@ -1586,13 +1530,50 @@ eventual stats. The existing CR 611.3c test separately checks entry-trigger timi
 - Built `.lf/scratch/ship-review.html` and advanced to delivery; questions 1–2
   remain open on the page for confirmation or reversal.
 
-## MTG-757 realign after review 3
+## MTG-605 sync with the external scenarios ledger
 
-- Took review 3 question 1a: delete `StaticAbility::costs_less` and move its
-  callers onto `CostModification::reduce(CostSubject::This, ..)` in this Task
-  (pass 4). Passed over: shipping as built — the wrapper saves one argument
-  and costs a rule in the authoring guide, and FIN 2 would copy it. Values and
-  serialization are identical, so nothing recorded moves.
+Keep the ability coverage plan, concept review and tour at the active
+scratch paths. The MTG-754 versions remain at `762d196508`. Keep both
+Tasks' decision notes and place the external ledger README section beside
+the CR examples, followed by the ability coverage section. The sync
+brings rules fixtures and their ledger without a catalog change.
+
+## MTG-605 CI coverage scope
+
+Use `jou` for the small-set gate. Its four catalog cards exercise triggered
+abilities and entry replacements. Use the completed sweep's seed, 128-command
+cap and 30-second watchdog in CI. The full-sweep example uses the same watchdog
+as the recorded run.
+
+Print the resolution rate as resolved rows over rated rows in the CI log.
+The denominator includes stacked-only and unreached rows. Applied replacements
+and listed statics and keywords have their own counts.
+
+## MTG-605 Pass 5 implementation choices
+
+- Counts for a front or back face come from that card's own seeded case. The
+  same catalog cards serve as start fixtures in other cases, so changing the
+  seeds alone would leave those report rows scope-dependent. Keyless meld
+  results can still accumulate counts from any case.
+- A timeout report's rows and totals cover cases that returned, plus any
+  observed meld results. The unfinished case names its card in `stopped_at`
+  and keeps its pending action in its receipt.
+- Keep `PendingManaBonus.printed_index`. A pending trigger's remaining output
+  can be shared by printed and delayed triggers. Matching on only that output
+  would assign some delayed effects to a printed program.
+
+## MTG-605 Pass 5 review decisions (headless realign)
+
+- Q1: Took the recommended CPU-time step budget on unix with a direct `libc`
+  dependency behind `cfg(unix)`. The alternative was the wall clock plus a
+  relaxed replay comparison. That would keep target 7 and MTG-765 dependent
+  on host load. The change is reversible and internal.
+- Q2: MTG-765 waits for the Krenko rerun under the CPU budget and closes if
+  the case completes.
+- Q3: Printed-slot provenance on activated abilities and statics stays
+  deferred as a possible `engine` Task.
+
+---
 
 ## MTG-734 sync with MTG-660
 
@@ -1693,48 +1674,69 @@ The final focused Python run passed all 13 checks.
   and advanced to delivery; questions 1–4 remain open on the page for
   confirmation or reversal before merge.
 
-## MTG-757 sync with MTG-734
+## MTG-605 Pass 6 implementation
 
-Keep the cost-modification plan, concept review and tour at the active
-scratch paths. Main at `60c5947856` retains the Academy review artifacts.
-Keep both Tasks' decision notes and use the Academy parity check to verify
-the combined catalog through the updated recording path.
+- Inject a clock jump in a bounded subprocess to exercise timeout handling.
+  The repo prohibits CPU burners. The stationary-clock control waits across
+  the deadline in wall time.
+- Keep v3 timeout receipts and compare the saved action tape on replay under
+  the current clock. A completed timeout tape reports success and timing.
+- Reject counts that have no rated row because listed rows omit their counts.
+  Only spell programs receive spell counts. Ward and vanishing use their
+  printed static slot, including both triggers from one vanishing slot.
 
-## MTG-757 pass 4
+## Pass 6 concept review (realign, headless)
 
-- Started at `6567b16ae9acac20e6d79b5a7048303b5bff351a`. The builder
-  migration is `7265352839746a5a33c947b7a1649f1cb609b76c`.
-- Use a whole-word search for the retired API. `git grep -n -w costs_less --
-  managym docs` finds no matches. The substring occurs in nine existing
-  scenario names. Keep those names so the coverage records can still name
-  their witnesses.
-- `cargo check --locked -p managym-cards` passed in 11.43 seconds.
-  Workspace formatting and `git diff --check` passed.
-- `uv run --no-sync python scripts/verify_plan.py run --base 6567b16ae9`
-  passed in 1263.227 seconds, including builds. The receipt is
-  `.cache/verify-plan.json`. All 2,415 card tests, 333 rules tests, 40
-  vector tests, three catalog conformance checks and 240 Python tests
-  passed. The rules include all six `cr_601_2f` tests, and the card run
-  includes the serialized defaults, pricing guard and value-slot fixture.
-- `frozen_case_inventory_covers_the_complete_manifest_and_evidence`
-  matched the installed catalog digest to the frozen receipt. The test
-  ran in 0.05 seconds, or 333.57 seconds including the build.
-- The release benchmark was skipped for this authoring-only pass. Pass 3
-  recorded `bench_steps` digest `3012881727928954212`. Ship-review still
-  owns the reduction-order choice in the plan.
-- The standalone debug workspace build started after the verifier ended
-  with its session, so it has no recorded result. The verifier's own
-  debug builds of the workspace, card crate and extension passed; CI
-  repeats the workspace build.
+- Q1: took (a) — rename top-level rankings to `never_reached_by_kind` /
+  `stacked_never_resolved_by_kind`, bump report schema, print the summary on
+  a stopped run. Alternatives (delete rankings; fix record only) are in plan
+  choice 17 for ship-review.
+- Q2: took (a) — ship with MTG-765 open; plan choice 18. Holding the branch
+  for MTG-765 is the alternative.
+- The Pass 6 baseline's 17/3 figures were array lengths; corrected to the
+  union 1,421/2,327, 903 never_reached, 3 stacked_never_resolved.
 
-## MTG-757 QA
+## QA (2026-12-05)
 
-- Paired 2,400 seeded games (64 cost-modifying cards, two authored setups,
-  manual and automatic payment) against merge base `60c5947856`. The first
-  pass found 22 manual-payment divergences: an opponent's Kíli made the
-  payment profile read turn history, so Voldaren Estate's life-paying mana
-  ability coupled the payment and every land was offered. Fixed in
-  `flow/mana/profile.rs` (equip modifiers keep only `writes_non_pt`, as on
-  `main`) with a regression test; both sweeps then matched 1,200/1,200.
-- `qa.page.html` now holds this Task's QA. MTG-734's screenshots under
-  `.lf/scratch/qa/` stay as they came from `main`.
+- Land mana abilities (basics, Guildgates, Temples, TLA utility lands) read
+  `never_reached` because `start_for` gives the hero nothing to pay for in the
+  land's own game; counting itself works (throwaway unit test). Left for
+  ship-review: changing the start moves the Pass 6 headline [give the hero
+  castable spells or count harness lands' taps].
+- `check --root` drifts against stale `evidence.json` on main too; out of scope.
+
+## MTG-605 ship-review (headless)
+
+- Fixed one stale filename inline in `1d149cc4ed`:
+  `.lf/qa/semantic-conformance.md` line 25 (`evidence-hob-3-4-skip-empty-combat.json`
+  → `evidence-cant-block-static.json`, matching `managym/tests/semantic_conformance_tests.rs`
+  after the `5feea24c69` sync).
+- Verified PR #779 CI run `47512358585` (16/16 jobs passed):
+  - `Semantic Kernel Conformance`: `fuzzed 32 cases / 7207 commands from seed 24301`,
+    `coverage: 4 definitions, 9 abilities (resolved 4/6 rated, 0 stacked_never_resolved, 2 never_reached; 2 applied, 0 never_applied), 0 failures`,
+    `played 4 cases / 300 commands`, artifact `semantic-conformance-ability-coverage` uploaded.
+  - `Engine Budget` (candidate `9de84162d8` vs reference `142f2748d`, AMD EPYC 9V74,
+    tolerance 10%): PASS, all 4 digests identical (zero trajectory shift). Raw vs
+    `142f2748d`: `bench_steps` 24,226.5 → 23,503.9/s (−2.98%), `bench_search` total
+    89.161 → 92.998 s (+4.30%: seed 1 +3.88%, seed 2 +4.64%, seed 3 +4.63%), worst
+    reply 2.118 → 2.195 s (+3.65%). Compared with `main` engine tip `37f3a92bd8`
+    (run `47510229005`, already −3.42% steps / +3.91% search total / +3.38% worst
+    reply vs `142f2748d`), MTG-605's net delta is +0.44 pp steps throughput and
+    +0.26–0.39 pp search time (within 0.95% ABBA sample noise). Zero allocations
+    when `ability_coverage` is `None`.
+- Filed one follow-up Task in the `engine` Wave (saved locally; Linear sync pending
+  via `lf task sync 2b74ce`):
+  - `2b74ce`: *Make land mana abilities reachable in ability coverage starts*
+    (33/38 `mana` rows catalog-wide, including both `never_reached` rows in CI's
+    `--sets jou` gate, because `start_for` gives the hero no mana sink when testing
+    a land).
+- Left `MTG-765` (Krenko CPU timeout) and `MTG-753` (pre-existing `check --root`
+  stale `evidence.json`) as existing `engine` Tasks; dropped printed-slot provenance
+  on hot layer types and speculative operator tooling (`--seeds` union, tracked
+  per-set ledger, delta minimization) with one-click `data-lf` buttons on
+  `.lf/scratch/ship-review.page.html`.
+- Refreshed `.lf/scratch/tour.yaml`, compiled `.lf/scratch/ship-review.html`, and
+  advanced to delivery. Questions 1–4 remain open on `.lf/scratch/ship-review.page.html`
+  (defaults taken headless: 1a ship with MTG-765 open, 2a keep land-mana fix in
+  follow-up Task `2b74ce`, 3a keep `coverage` + `--cards <set.slug,...>`, 4a keep
+  `*_by_kind` rankings and native-only `GameStateEdit::MoveCard`).

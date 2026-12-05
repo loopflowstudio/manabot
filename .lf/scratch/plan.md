@@ -1,299 +1,215 @@
-# MTG-757: Describe every cost modification with one shape (CR 601.2f)
+# MTG-605: Measure which card abilities resolve in bounded rules fuzzing
+
+Task sentence: "reports, per card in the catalog, which abilities ever resolve
+(and which never do), plus every engine panic, hang or invariant break it hits,
+each with a replayable seed." File non-trivial bugs the full-catalog sweep
+surfaces as Tasks in `engine`; fix cheap localized ones here.
+
+The catalog sweeps and verification are recorded in [the baseline](coverage-baseline.md).
+The concept review (`.lf/scratch/concept-review.page.html`) found the first
+plan built about twice what the Task asks: a second fuzzer and receipt, a
+seven-way outcome taxonomy, a minimizer, two hang detectors, two position
+tiers, two policy modes and a hand-picked cohort. This plan is the smaller one
+it recommends.
 
 ## User-visible outcome
 
-Every cost modification across `managym` — spell taxes, spell reductions
-(self, battlefield, outside-hand, colored spillover, target-dependent),
-activated-ability cost reductions (battlefield with floors, and an ability's
-own per-permanent, by-power and if-it-targets reductions), loyalty cost
-adjustments, target-dependent equip reductions, and alternative equip costs —
-is described by one `CostModification` value — carried by
-`StaticAbility::CostModification(Arc<CostModification>)` on permanents and by
-`ActivatedAbilityDefinition::cost_modifications` for an ability's own "this
-ability costs less" text — and evaluated by one CR 601.2f / 602.2b / 606.5
-pricing owner:
-
-- **Card authors and FIN 2+ work:** new cost modifiers (such as FIN's
-  `Fate of the Sun-Cryst`, `Cloud, Planet's Champion` and `Qiqirn Merchant`,
-  or future taxes and reductions) compose the existing `CostSubject`,
-  `CostTarget`, `CostChange`, and `Condition` parts instead of adding new
-  `StaticAbility` variants, ability riders or ad-hoc `PlayerPlayRules` fields.
-- **Players and agents (managym, Academy, policy):** every existing card keeps
-  its exact behavior, offers, and deterministic benchmark digests, including the
-  order reductions apply in today (see design choice 6). Castability, target
-  filtering, payment preview, characteristic finalization and payment read one
-  CR 601.2f fold: all increases, then all reductions.
-
-## Acceptance check (demo)
-
-```bash
-cd managym && \
-  CARGO_BUILD_JOBS=2 cargo test --locked --test rules_tests cr_601_2f && \
-  CARGO_BUILD_JOBS=2 cargo test --locked --lib token_renames::tests && \
-  CARGO_BUILD_JOBS=2 cargo test --locked -p managym-cards --test catalog cost_modification && \
-  CARGO_BUILD_JOBS=2 cargo test --locked -p managym-cards --test observability every_static_and_cost_variant && \
-  CARGO_BUILD_JOBS=2 cargo run --release --locked --example bench_steps
+```sh
+cargo run --locked --manifest-path managym/Cargo.toml --bin semantic_conformance -- \
+  coverage --sets all --seed 24301 --max-commands 128 --case-timeout-ms 30000 \
+  --report target/semantic-conformance/ability-coverage.json \
+  --failure-dir target/semantic-conformance/coverage-failures
 ```
 
-Expected:
-- `cr_601_2f*` tests pass for orderings real cards reach: Thalia + Geist on
-  `{R}` = `{R}`; Thalia + Aang on `{R}` = `{0}`; Training Grounds + an
-  ability's own reduction (today's order, choice 6); Training Grounds +
-  Dwarven Mauler on a creature-equipment equip; Kíli's first equip `{0}`.
-- `token_renames::tests` accepts every retired token (ten `StaticAbility`
-  variants, `SpellCostReduction`, `TargetCostReduction`, and the three
-  `ActivatedAbilityDefinition` rider fields).
-- `definitions` asserts every catalog `CostModification` (static or ability)
-  is a subject/target/change combination the fold reads.
-- `observability` sees `CostModification` and every `CostSubject` /
-  `CastOrigin` / `CostTarget` / `CostChange` / `ManaAmount` variant in
-  learning tokens.
-- `bench_steps` reproduces the curated digest in `managym/perf/baseline.json`
-  (`3012881727928954212`) within the engine budget.
+Debug build, so engine `debug_assert!`s are live. Prints a short summary and
+writes a deterministic JSON report (`elapsed_ms` aside):
 
-## Source of truth
+- Every non-fixture catalog card in scope (`--sets all|<csv>` or
+  `--cards <csv>`), with each printed ability keyed
+  `(definition, face, kind, printed_index)` and its counts. The report derives
+  a status: `resolved` (resolved > 0), `stacked_never_resolved`
+  (stacked > 0), `never_reached`. Replacement and prevention effects read
+  `applied` or `never_applied`. Ordinary statics and keywords are listed.
+  Each card and its back face use that card’s key-seeded case, regardless of
+  scope. The report includes totals by kind and status.
+- A ranking of `never_reached` and `stacked_never_resolved` by ability kind,
+  with sample cards, so generator work and engine suspects are separated.
+- Every distinct failure (panic, timeout, invariant break, `AgentError`), one
+  receipt per distinct error string (shortest tape kept), replayable with
+  `semantic_conformance replay <receipt.json>`.
 
-1. **Data model:** `managym/state/src/cost_modification.rs` (beside
-   `permission.rs`), re-exported from `managym_state`:
+Unknown set or card fails before any game. Exits non-zero if any failure was
+recorded, after writing the report and receipts. On timeout, coverage saves
+a partial report with the completed cases, the card key in `stopped_at` and
+the remaining front-face keys in `not_run`.
 
-   ```rust
-   pub struct CostModification {
-       pub subject: CostSubject,
-       #[serde(skip_serializing_if = "Actor::is_you")]
-       pub who: Actor,
-       #[serde(skip_serializing_if = "Option::is_none")]
-       pub target: Option<CostTarget>,
-       #[serde(skip_serializing_if = "Option::is_none")]
-       pub condition: Option<Condition>,
-       pub change: CostChange,
-   }
+## Shared mechanisms
 
-   pub enum CostSubject {
-       /// The object carrying it: "this spell costs" in casting zones
-       /// (CR 113.6f), or "this ability costs" on an ability's own list.
-       This,
-       Spells { predicate: CardPredicate, origin: CastOrigin },     // CR 601.2f
-       Activated { source: CardPredicate, equip: bool },            // CR 602.2b
-   }
-   pub enum CastOrigin { #[default] Any, OutsideHand }
-   pub enum CostTarget {
-       This,
-       Matching { predicate: CardPredicate, per_counter: Option<CounterKind> },
-   }
-   pub enum ManaAmount { Generic(EffectValue), Mana(ManaCost) }
-   pub enum CostChange {
-       Increase(ManaAmount),
-       Reduce { amount: ManaAmount, minimum_mana: u8 },
-       Alternative(ManaCost),  // CR 118.9: Kíli's {0} equip; a payer's choice
-       Loyalty(i32),           // CR 606.5: Carth; implies loyalty abilities
-   }
-   ```
+- **Coverage sink.** `Option<Box<AbilityCoverageSink>>` on `Game`, outside
+  `GameState`, `None` by default and on clone, never hashed — mirrors
+  statistics/presentation sinks. Keeps `MATCH_STATE_HASH` and the 14 frozen
+  `conformance/semantic-kernel-w17-v6/` cases untouched. `size_of::<Game>()`
+  ceiling 5248 must hold.
+- **Two counts per ability key**: `stacked` where an object goes on the stack,
+  `resolved` beside the four existing `capture_resolution` calls
+  (`flow/decision.rs:2040,2045,2047`, `flow/resolution.rs:2729`). Mana
+  abilities count both at once (`flow/mana.rs`). Replacement/prevention gets
+  one `applied` count at `apply_replacement` (`flow/proposed_event.rs`). No
+  fizzle, CR 603.4, counter or decline hooks: a declined "may" has resolved
+  (CR 608.2d); countered/fizzled/intervening-if all read as stacked, not
+  resolved.
+- **Granted abilities** count against the grantor's static ability that
+  printed the grant (via `granted_by`); printed-in-place abilities count
+  against their own `(definition, face, kind, index)`.
+- **One case loop, one receipt.** `fuzz` and `coverage` share one case
+  function: build a start, play seeded legal actions, run harness invariants
+  after each step, catch panics, write a receipt. `fuzz` adds the reference
+  executor (unchanged flags and behaviour); `coverage` turns the sink on and
+  aggregates. `FailureReceipt` gains `start: Start { decks, edits:
+  Vec<GameStateEdit> }` in place of `orientation` (schema bump; `Orientation`
+  becomes a named start with no edits). `ReplayCase` (frozen) is untouched.
+- **Starts** use only the player's own legal deck plus `GameStateEdit`s.
+  `GameStateEdit` (`flow/state_edit.rs:69`) gains hand and graveyard
+  destinations; nothing else gets a private placement vocabulary. Receipts say
+  whether their start had edits, so triage can tell reachable positions from
+  injected ones.
+- **Timeouts**: keep each chosen action before stepping. A watchdog at
+  `--case-timeout-ms` (default 30000, process CPU on Unix, wall elsewhere)
+  writes the receipt and exits non-zero.
+  Coverage also writes its partial report. No `Game::tick()` iteration cap.
+- **Invariants** (`conformance/invariants.rs`): only checks the engine lacks —
+  zone/stack bijections and `Observation::for_player` for both seats. A check
+  that proves generally useful moves into the engine as a `debug_assert!`.
+- **Positive controls** wrap the step function in the harness; no fault hook
+  in the engine.
 
-   - Target-dependence is `target.is_some()`; no `CostTiming` type.
-   - Zone of function (`flow/functioning_abilities.rs`): `This` on a static
-     functions in casting zones; `Spells`/`Activated` use the default zones.
-   - Kíli's first-equip gate is `Condition` over a new
-     `TurnCount::EquipActivations` (reads existing
-     `PlayerTurnHistory::equip_abilities_activated`).
-   - Ability riders become `cost_modifications` entries with `subject: This`:
-     per permanent = `Reduce(Generic(EffectValue::Objects{..}))`; by power =
-     `Reduce(Generic(EffectValue::Property{source power}))`; if it targets =
-     `target: Matching{..}` + `Reduce(Generic(n))`. `restrictions.power_up`
-     stays (keyword with a once-per-object limit; amount is the source's whole
-     mana cost) and the fold reads it as one more own reduction.
+## Passes
 
-2. **Runtime pricing owner:** `managym/src/flow/cost_modification.rs`.
-   - `fold_mana_cost(...)`: increases (all), then reductions in today's order
-     (choice 6): the object's own (`This`, incl. `power_up`) → battlefield
-     total-cost reductions (each clamped by its `minimum_mana`; Training
-     Grounds keeps its floor of one) → target-dependent reductions once
-     targets are known. `ManaAmount::Mana` spills excess colored to generic
-     (CR 118.7c). Order checked against Forge `CostAdjustment.adjust` (raise →
-     reduce → set; ability's own reduction before statics) and XMage
-     `ContinuousEffects.costModification`.
-   - Spell side: `Game::spell_priced_by_targets`, `Game::price_spell_cost`,
-     `Game::effective_spell_cost`. Mana-spending permissions
-     (`SpendAnyManaToCast`, `PlayTerms.spending`) stay in their existing merge,
-     outside the fold (CR 601.2h).
-   - Activation side: `Game::activation_priced_by_targets`,
-     `Game::price_activation_cost` (used by `finalize_characteristics`),
-     target-dependent reductions subtracted after the finalized cost at
-     payment (as today; no raw re-fold), `Game::activation_alternative_cost`,
-     `Game::loyalty_cost_adjustment`.
+**Pass 1 complete** in `f97a2a7309` and `bbf0302259`. The first sweep found 1,109 unreached rows and six stacked-only rows. Triggered, activated and spell programs account for 1,049 of the unreached rows. See [the baseline](coverage-baseline.md) for scope, limits and checks.
 
-## Design choices made for review
+**Pass 2 complete** in `ec1172c34c`. Seeded creature, graveyard and spell targets and doubled the starting basics. [Four-set coverage](coverage-baseline.md#four-set-comparison) rose from 92 to 121 resolved rows.
 
-Headless choices; also in `.lf/scratch/questions.md` under MTG-757.
+**Pass 3 complete** in `2e01418034`. Shared layer reads clear the Krenko timeout. The [full sweep](coverage-baseline.md#completed-full-catalog-sweep) completed 1,843 cases with zero failures and 1,444 of 2,305 resolution-rated abilities resolved.
 
-1. **Ability riders fold into the shape (review Q1a; reverses kickoff choice 4).**
-   `cost_reduction_per`, `reduce_by_source_power`, `target_cost_reduction` and
-   `TargetCostReduction` are deleted; `ActivatedAbilityDefinition` gains
-   `cost_modifications: Vec<CostModification>`. `power_up` stays. Passed over:
-   keep the fields and share only evaluation, which leaves the split this Task
-   was filed to close and duplicates `CostTarget::Matching`.
-2. **One token recording covers statics and riders (review Q2a).**
-   The kickoff already planned retiring the static tokens with `None`
-   (MTG-726 precedent); the three rider fields and `TargetCostReduction`
-   retire in the same recording. The existing pinned pilot passed its full
-   recorded game with the retirement table.
-3. **`SpendAnyManaToCast` stays its own variant (review finding 3; reverses
-   kickoff choice 1).** It is CR 601.2h spending, already merged with
-   `PlayTerms.spending`; inside `CostChange` it made `target`, `minimum_mana`
-   and `Activated` meaningless. Ten variants fold. `AttackTax` stays out
-   (CR 508.1d).
-4. **Kíli's alternative stays `CostChange::Alternative` (review Q3a).** Gate is
-   `TurnCount::EquipActivations` in `Condition`. Passed over: keep
-   `FirstEquipZeroCost` as its own variant.
-5. **No total-cost floor and no activation-increase or spell-target-tax
-   machinery (review finding 2; reverses kickoff choice 3).** No catalog card
-   (Trinisphere, Accursed Witch, Boreal Elemental, activation taxes) needs
-   them. `Increase` on any subject composes for free; a floor is one variant
-   and one stage when Trinisphere arrives.
-6. **Keep today's reduction order (review Q4b).** The object's own reductions
-   apply before Training Grounds, as on `main`
-   (`flow/statics.rs` `finalize_characteristics`: `power_up` →
-   `reduce_by_source_power` → `cost_reduction_per` → floored static) and in
-   Forge. This keeps "every card keeps its exact behavior" and recorded
-   games. Passed over: caster-optimal floored-first (review Q4a, defensible —
-   it is what a player choosing the order picks — but a behavior change on
-   existing cards that needs a cited rule/ruling, and hard to undo once games
-   record it). Ship-review decides.
-7. **Retire replaced tokens with `None`** (MTG-726 precedent). Passed over:
-   mapping `SpellsCostLess` to `CostModification`.
+**Pass 4 complete** in `1b6ab3923a` and `937b673cc9`. CI runs `coverage --sets jou`, logs its resolution rate and uploads the report and receipts. [Regression checks and release digests](coverage-baseline.md#pass-4-ci-gate-and-regression-checks) passed.
 
-## Affected surfaces
+**Pass 5 complete** in `d268f4901a`. The key-seeded [measurement](coverage-baseline.md#pass-5-key-seeded-measurement) returned 1,842 cases and resolved 1,421 of 2,327 rated abilities. Krenko timed out at the 30-second boundary and reproduced the case-level slowdown. The clean all-catalog criterion remains open in [MTG-765](loopflow://manabot/task/MTG-765).
 
-- **State:** new `state/src/cost_modification.rs`; `state/src/card.rs`
-  (variant, `ActivatedAbilityDefinition::cost_modifications`, deletions);
-  `state/src/ability.rs` (`TurnCount::EquipActivations`).
-- **Flow:** new `src/flow/cost_modification.rs`; `statics.rs`
-  (`PlayerPlayRules::{spell_cost_modifiers, activation_cost_modifiers}` via
-  `Arc::clone`; `finalize_characteristics` delegates), `play.rs`,
-  `payment.rs`, `layers.rs` (rider read at ~1080), `mana.rs`,
-  `mana/preview.rs`, `mana/profile.rs`, `action.rs`, `turn.rs`,
-  `functioning_abilities.rs`, `interchangeable.rs`; `scene/choices.rs`;
-  `agent/{ability_description,decision_surface}.rs`;
-  `src/cards/token_renames.rs`.
-- **Catalog:** static users across ~23 sets; rider users in `fra`, `eoe`,
-  `vow`, `tla`, `hob` (about six cards).
-- **Tests and consumers:** `cards/tests/cards/{observability,definitions,fra}.rs`,
-  `flow/resolution_tests.rs`, `mana/tests/manual_payment/coupled_boards.rs`,
-  `tests/rules/cr_601_casting.rs`, `tests/rules/cr_602_activated_abilities.rs`,
-  `tests/semantic/test_static_ability_tokens.py`,
-  `tests/model/{test_effect_vocabulary,test_checkpoint_binding}.py`,
-  `tests/training/test_warm_fork.py`, active conformance receipts
-  (`semantic-kernel-w17-v6`, `authored-match-w17-v2`,
-  `authored-match-parity-w17-v2`, `semantic_conformance_tests.rs`;
-  new catalog-bound hashes at `MATCH_STATE_HASH_VERSION` 42). Public API
-  unchanged (`scripts/public_api.py check`).
-- **Docs (drafted in place):** `docs/engine.md` (`#cost-modifications` and the
-  `EffectValue` reference), `managym/cards/AGENTS.md`.
+**Pass 6 complete** in `cb4ca534a7` and `38b64238d4`. Step budget is process CPU on unix; replay of a timeout receipt says `reproduced` or `no longer times out`; stopped reports carry `not_run`; every count must land on a printed row (caught rules-supplied replacements on first use). [Full-catalog union](coverage-baseline.md#pass-6-full-catalog-seed-24301-128-commands-30-s-cpu-step-budget): 1,842 cases, 1,421 of 2,327 rated resolved (61.07%, identical to Pass 5), 903 never_reached, 3 stacked_never_resolved; Krenko's CPU timeout (replays `reproduced timeout at step 123 (30031.39 ms CPU)`) is the only failure, restated with numbers in [MTG-765](loopflow://manabot/task/MTG-765).
 
-## Absent and error states
-
-- No modifiers: empty `spell_cost_modifiers`/`activation_cost_modifiers` skip
-  the scan; `finalize_characteristics` keeps the shared `Arc` unless an
-  ability has its own modifications, `power_up`, or dynamic mana output.
-- Negative/overflowing `EffectValue`: clamp at 0, saturate to `u8::MAX`.
-- Condition false, phased out, non-functioning zone: skipped. Battlefield
-  statics bind the source controller as "you"; `This` binds the caster and
-  object.
-- Target-dependent before targets: `*_priced_by_targets` is true and preview
-  returns `NeedsChoice`; castability keeps today's handling of own target
-  reductions.
-- Reductions floor generic at 0; `minimum_mana` only caps what that
-  reduction subtracts.
-
-## Operational boundary
-
-Release `bench_steps`/`bench_search` keep digests and stay inside the engine
-budget; `Arc<CostModification>` keeps `size_of::<StaticAbility>()` within
-`flow/game.rs` ceilings. `BoardArithmeticProfile::for_static` marks only
-non-loyalty `Activated` modifiers as `writes_non_pt`. All local checks use
-bounded tests with `CARGO_BUILD_JOBS=2` and `--test-threads 2`. No security
-or privacy surface changes.
-
-## Exclusions
-
-`AttackTax`, `SpellsHave`, `SpendAnyManaToCast`, `power_up`, total-cost
-floors, new catalog cards (FIN 2 lands on this shape in its own Task),
-interactive reduction-order prompts.
-
-## What goes
-
-- Ten `StaticAbility` variants: `SpellsCostLess`, `SpellsCostMore`,
-  `CostsLess`, `CostsLessIfTargets`, `ActivatedAbilitiesCostLess`,
-  `LoyaltyAbilitiesCostAdditional`, `EquipTargetingThisCostsLess`,
-  `FirstEquipZeroCost`, `SpellsCostLessMana`, `SpellsFromOutsideHandCostLess`.
-- `SpellCostReduction`, `TargetCostReduction`,
-  `PrintedCharacteristics::cost_reduction_if_targets`,
-  `ActivatedAbilityDefinition::{cost_reduction_per, reduce_by_source_power, target_cost_reduction}`.
-- `StaticKinds::spell_cost_increase`, `PlayerPlayRules::{loyalty_adjustment,
-  has_activated_cost_reduction, equip_target_reduction, first_equip_zero}`,
-  `Game::{activated_cost_reduction, equip_cost_waivable,
-  activation_target_reduction, target_reduction}` and the ad-hoc branches in
-  `play.rs`/`statics.rs`.
-- Their tokens, retired in `token_renames.rs`.
-- Must survive: every card's behavior, `AttackTax`, `SpellsHave`,
-  `SpendAnyManaToCast`, `power_up`, hash version 42, bench digests, public API.
+**Pass 7 complete** in `3804400871`. Report schema 2 names the per-kind rankings `never_reached_by_kind` and `stacked_never_resolved_by_kind`; a stopped coverage run prints the `coverage:` line (`CoverageSummary` implements `Display`, shared with the CLI) before the failure. Watchdog subprocess test asserts the line; the integration helper asserts the new keys. `coverage --sets jou`: 4/6 rated resolved, 0 failures. `verify_plan.py run --base HEAD` passed in 596 s.
 
 ## Review targets
 
-Concept review 3 (`376282c261`, `.lf/scratch/concept-review.page.html`) found
-targets 1–7 met: one shape, four changes, no timing/kind types, the guard's
-negatives, Training Grounds order pinned, one fold, and the builder API
-(pass 3, `8375641f64`; [verification](questions.md#mtg-757-pass-3)). No
-`CostModification { .. }` literal or hand-written `Arc` remains outside the
-type's file.
+Pass 7 met every target (checked in realign against `3804400871`):
+the report has no top-level `never_reached`/`stacked_never_resolved`, schema
+version is 2 and the README names `*_by_kind`; a stopped run prints the
+`coverage:` line and `coverage_timeout` asserts it; the Pass 6 union reads
+1,421/2,327, 903, 3 here and in the baseline; `verify_plan.py run --base HEAD`
+passed, so earlier targets hold. No consumer in CI or docs reads the old keys.
+Remaining work is ship-review: settle choices 1–18 below and the deferred
+findings; MTG-765 (Krenko CPU timeout) stays open per choice 18.
 
-Pass 4 (`7265352839`) unified spell self-reduction authoring, including all
-14 printings, the definition fixture and both guides, with identical
-serialized values (targets 8–9, [verification](questions.md#mtg-757-pass-4)).
+## Choices made headless (for ship-review)
 
-Concept review 4 (`ff024b3dd4`, `.lf/scratch/concept-review.page.html`)
-found targets 1–9 met and no findings; its notes (`per_counter: None` at four
-`.if_targets` sites, two meanings of `This`) are below. No targets remain;
-ship-review decides choice 6.
+Each takes the concept review's recommendation; alternative in brackets.
+
+1. Two counts plus `applied` [full seven-outcome taxonomy — drives most of the
+   generator's size and no report reader acts on the split].
+2. Replacements counted at `apply_replacement` [list as not measured].
+3. Grants count against the grantor's printing static [count only
+   printed-in-place abilities].
+4. One reshaped `FailureReceipt`; older receipt files in CI artifacts stop
+   parsing [keep the old type, add a second]. Receipts are not frozen evidence.
+5. No minimizer; dedupe by error string, keep the shortest tape [delta
+   minimization — separate outcome if receipts prove hard to triage].
+6. Subcommand named `coverage` [`ability-fuzz`]. Settle before CI and docs
+   cite it.
+7. Timeout ends the run, after `coverage` writes its partial report
+   [continue the sweep — Rust cannot stop the stuck thread; child process per
+   case — isolation this use has not asked for].
+8. CI gate on failures only, no 75% floor or timing budgets set before
+   measuring.
+9. `--cards <csv>` takes comma-separated catalog keys (`<set>.<slug>`, e.g.
+   `tla.water_tribe_rallier,lea.lightning_bolt`) [repeatable `--card <name>`
+   accepting printed card names — needed if printed names are wanted because
+   many card names contain commas, e.g. `Minsc, Beloved Ranger`].
+
+10. (Pass 5, concept-review Q1) Reseed coverage by card key and rerun the
+    sweep now, before the 62.65% figure is cited [keep index seeding and
+    document scope dependence].
+11. (Q2) `GameStateEdit::MoveCard` stays native-only; no `__init__.pyi`
+    change [publish `GameStateEdit.move_card`; or fold battlefield into one
+    `MoveCard` verb, which changes the edit journal wire format].
+12. (Q3) Granting statics are rated, lowering the headline rate once
+    [keep grants out of the rate].
+13. (Q4) `fuzz` keeps the watchdog at the shared 30 s default [no watchdog
+    in `fuzz`, as before this branch].
+14. (Pass 6, Q1) Step budget is process CPU time on unix, with a direct
+    `libc` dependency [keep the wall clock, relax only replay, document
+    "quiet host" — leaves target 7 and MTG-765 hostage to machine load].
+    Accepted gap: a thread blocked without CPU never fires. The engine step
+    has no locks or I/O, and CI's job timeout backstops it.
+15. (Q2) MTG-765 waits on the Krenko rerun and closes if the case completes
+    [profile large boards regardless].
+16. (Q3) Printed-slot provenance on effective activated abilities and
+    statics stays deferred [file an `engine` Task; touches hot layer types
+    and needs an Engine Budget run].
+
+17. (Pass 7, Q1) Rename the per-kind rankings to `*_by_kind` and print the
+    summary on a stopped run [delete both rankings, since `totals` and
+    `cards` hold the data — passed over because the stacked-only cards are
+    the engine suspects this Task surfaces; or leave the report and fix only
+    the record].
+18. (Pass 7, Q2) The branch ships with MTG-765 open: the Task asks for
+    failures with replayable seeds, Krenko is one, and CI's `--sets jou`
+    gate is unaffected [hold the branch until MTG-765 lands and one
+    `--sets all` run completes].
+
+## Docs drafted (pre-implementation)
+
+- `managym/README.md` (`### Ability coverage fuzzing`)
+- `conformance/README.md`
+- `docs/development.md` (CI table and conformance paragraph)
+
+## Exclusions
+
+No second rules oracle; no Python, `managym/__init__.pyi` or Academy UI
+changes (the additive `GameStateEdit` variants are the one shared surface —
+check Academy's edit schema accepts them); no change to frozen conformance
+digests or `MATCH_STATE_HASH_VERSION`; no long-running fuzz daemon. Training
+statistics (`capture_resolution` → `Statistics::resolution`, per physical
+copy) stay separate. Offline, no security surface.
 
 ## Deferred findings
 
-- **Drop:** total-cost floor stage, activation increases, target-dependent
-  spell taxes and raw re-fold at payment (review finding 2) — no catalog card;
-  each is one variant/stage when its first card arrives.
-- **Drop:** folding `SpendAnyManaToCast` (review finding 3). If it should
-  move, its home is beside `PlayTerms.spending` as a separate outcome.
-- **Drop (review 2 notes):** the JSON guard is a second description of the
-  fold (acceptable; typed `is_priced()` needs a typed walk of every nesting
-  site); `Alternative(ManaCost)` means free until a nonzero activation
-  alternative arrives (guard rejects it; extend affordability then); stage
-  order lives in the callers' `.chain` order (both floor crossings pinned);
-  `own_activation_reductions`' cache route is inherited from `main` (a
-  separate cleanup if the engine budget allows); two `Activated` matchers are
-  required (finalization cannot re-enter the public view).
-- **Carried for ship-review:** reduction order (choice 6) kept as on `main`;
-  caster-optimal needs a cited ruling.
-- **Drop (review 3 note 1):** `reduce_with_floor(subject, 2, 1)` reads as two
-  bare numbers; one card, both floor crossings pinned. Revisit at the second
-  floored reduction (a `.floor(n)` setter must define its meaning on taxes
-  and alternatives).
-- **Drop (review 4 notes):** a `CostTarget::matching(predicate)` helper
-  would hide `per_counter`, set only by Warrior's Blades — add it if FIN 2
-  brings several target-dependent reductions; `CostSubject::This` vs
-  `CostTarget::This` both follow the printed "this" and are documented.
-- **Drop (notes):** `minimum_mana: u8` matches Forge's integer `MinMana`;
-  `CastOrigin` serves only Bilbo (revisit as a zone at a second origin);
-  `CostModification` vs `effect::Modification` naming — no change.
-
-## Done when
-
-- `StaticAbility` has one `CostModification(Arc<CostModification>)` variant;
-  none of the ten replaced variants, `SpellCostReduction`,
-  `TargetCostReduction` or the three ability rider fields remain.
-- Castability, target filtering, payment preview, characteristic finalization
-  and payment price through `managym/src/flow/cost_modification.rs`.
-- Every existing card keeps its exact behavior; the `cr_601_2f` tests pass;
-  retired tokens pass `token_renames::tests` and Python checkpoint-binding
-  tests.
-- Release bench digests match `managym/perf/baseline.json` within budget,
-  active conformance receipts are updated and green, and
-  `scripts/verify_plan.py run` succeeds.
+- **Drop** — Tier 2 set-pool turn-1 starts: `Orientation` already is that.
+- **Drop** — `SeekDeclineAndCounter` policy and counterspell choreography:
+  existed only to hit taxonomy outcomes.
+- **File Task if wanted** — tracked per-set never-resolved list for the
+  card-coverage operator (report lands in `target/` here).
+- **File Task if wanted** — in-tool `--seeds` union so `never_reached` is not
+  one 128-command game's verdict (a shell loop works once Pass 5 lands).
+- **Drop** — carry a printed index on every ability in `Characteristics`
+  (true fix for key recovery; touches hot layer types for a diagnostic).
+- **Drop** — `Start::build` opening-hand detection by `ChooseMode{0}`/`Decline`
+  fails loudly on a new opening decision; fine today.
+- **File Task if wanted** — tape-driven replay plus delta minimization, if
+  receipts prove hard to triage.
+- **File Task if wanted** — (Pass 5 review Q3) carry the printed slot on
+  effective activated abilities and statics. This would delete the five sink
+  side tables, the `coverage_static_source` layer-key decoder in `layers.rs`
+  and the three carried `printed_index` fields. It needs an Engine Budget
+  run.
+- **Drop** — `CoverageSummary` repeats six numbers from `totals`. This is
+  cosmetic.
+- **Drop** — `coverage_rating` ends in `_ => Listed`. A new static variant
+  stays listed until someone rates it. The `printed_static` `debug_assert`
+  covers replacements.
+- **Drop** — `--resume report.json` that runs `not_run` and merges one
+  report: MTG-765 removes the only known need.
+- **Drop** — tape-driven replay for every receipt (one mechanism): a failure
+  raised before an action is chosen has no tape entry; speculative.
+- **Drop** — `printed_trigger_key` recovers ward/vanishing slots by counting
+  from the end of `face.abilities`; the row check now fails loudly if it
+  drifts. Folds into the deferred printed-slot provenance Task.

@@ -256,6 +256,23 @@ jobs:
           path: target/semantic-conformance/failures/*.json
           if-no-files-found: ignore
 
+      - name: Run bounded ability coverage on Journey into Nyx cards
+        run: |
+          cargo run --locked --manifest-path managym/Cargo.toml --bin semantic_conformance -- \
+            coverage --sets jou --seed 24301 --max-commands 128 \
+            --report target/semantic-conformance/ability-coverage.json \
+            --failure-dir target/semantic-conformance/coverage-failures
+
+      - name: Preserve ability coverage report and replay seeds
+        if: always()
+        uses: actions/upload-artifact@v4
+        with:
+          name: semantic-conformance-ability-coverage
+          path: |
+            target/semantic-conformance/ability-coverage.json
+            target/semantic-conformance/coverage-failures/*.json
+          if-no-files-found: ignore
+
   frontend:
     name: Academy UI
     needs: [changes]

@@ -1753,7 +1753,7 @@ impl<'a> ReferenceCensus<'a> {
                     } => {
                         self.mark_object(*source);
                         self.mark_object(*tapped);
-                        for PendingManaBonus { source, output: _ } in pending {
+                        for PendingManaBonus { source, .. } in pending {
                             self.mark_object(*source);
                         }
                     }
