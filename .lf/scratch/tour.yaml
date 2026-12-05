@@ -1,4 +1,4 @@
-at: 32db495a82b3f935cb447d19fef74e28e853c742
+at: 0085664a28fd0b41dac6fcc0b685601eb9f2ce7c
 first:
   - path: docs/engine.md
     why: Four trigger forms and the routes that fire them
@@ -8,6 +8,8 @@ first:
     why: Retain blocking status when an attacker detaches
   - path: managym/src/flow/combat_actions.rs
     why: Effect verbs enforce one live attacker per blocker
+  - path: managym/src/flow/tick.rs
+    why: Completed declarations emit the shared block event
   - path: managym/src/flow/proposed_event.rs
     why: Commit simultaneous entries with their exact attacker
   - path: managym/src/flow/triggers.rs

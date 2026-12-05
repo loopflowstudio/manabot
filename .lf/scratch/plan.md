@@ -93,13 +93,27 @@ Considered and passed over by review: retaining the row on `remove_from_combat` 
 
 Effect-made blockers reject a second live attacker, decision memory reads `is_blocking`, and combat state owns orphan cleanup. The focused tests passed with reassignment after an attacker dies or leaves combat.
 
-### Pass 3: release check
+### Pass 3
 
-Compare `bench_steps` and `bench_search` Engine Budget digests. Prepare the Python environment with `uv sync --locked --python 3.13 --extra dev --extra artifacts --extra play --no-install-package managym`, then run `uv run python scripts/public_api.py check` and `uv run --no-sync python scripts/verify_plan.py run --base 439d62472b4596f9e91f4026c5054bf27be279dd`.
-
-**Hash version (review 2 question 2, headless choice 2a, mark for ship-review):** keep `MATCH_STATE_HASH_VERSION = 42`; `orphaned_blockers` is skip-if-empty, so ordinary games hash identically and only states with an attacker removed from combat while blocked change. Pass 3's identical digests confirm it; if they differ, bump the version instead (2b). Not undoable once replays record against it.
+Release verification passed on `0085664a28fd0b41dac6fcc0b685601eb9f2ce7c`. Keep `MATCH_STATE_HASH_VERSION = 42` for ship-review (review 2 choice 2a). Empty orphan lists keep their canonical bytes. The directed orphan test confirms that populated lists affect the state hash.
 
 ## Verification
+
+Pass 3 started at `0085664a28fd0b41dac6fcc0b685601eb9f2ce7c`.
+The candidate reproduced the committed `bench_search` digest for each of
+seeds 1–3 and the `bench_steps` digest for 512 games and 115,897 decisions.
+Paired timing remains a PR CI check.
+[Engine Budget recording](https://github.com/loopflowstudio/manabot/actions/runs/47490472284)
+
+- Locked Python 3.13 sync supplied Maturin, pytest, and Pydantic. With the
+  verifier-built extension, `uv run --no-sync python scripts/public_api.py check`
+  matched `tests/public_api.json` in 3.69 s.
+- `uv run --no-sync python scripts/verify_plan.py run --base 439d62472b4596f9e91f4026c5054bf27be279dd`
+  passed 2,848 selected Rust tests and 275 Python tests in 1,839.281 s.
+  The receipt is `.cache/verify-plan.json`.
+- The `test(frozen_)` filter on `semantic_conformance_tests` passed the inventory
+  check and all 14 frozen replay traces in 17.04 s, preserving the checkpoint
+  hashes and trace digests. `git diff --check origin/main...HEAD` also passed.
 
 Pass 2 started at `439d62472b4596f9e91f4026c5054bf27be279dd`.
 From `managym/`, the pass-1 nextest filter plus
@@ -107,8 +121,7 @@ From `managym/`, the pass-1 nextest filter plus
 18 tests in 1.162 s, including `frozen_ur_vs_gw_5eed`. The debug build took
 3m 18s and the command took 3m 21.73s. `cargo fmt --manifest-path managym/Cargo.toml --all --check`
 and `git diff --check` passed. The scoped verifier stopped in 0.274 s at
-its `maturin` and `pytest` preflight. The full verifier and release checks
-remain in pass 3.
+its `maturin` and `pytest` preflight. Pass 3 completed the verifier and release checks.
 
 Pass base `723589102b32f3b0aa0accb0e4a061dbaf30169e` contained the plan, docs
 and sync. It supplied no implementation test result.
@@ -124,8 +137,7 @@ passed in 1m 27s.
 
 `uv run --no-sync python scripts/verify_plan.py run --base 723589102b32f3b0aa0accb0e4a061dbaf30169e`
 stopped at its environment check for `maturin` and `pytest`. The public API
-script requires `pydantic`. The full verifier, remaining card and corpus
-checks, and Engine Budget are deferred.
+script required `pydantic`. Pass 3 completed those checks.
 
 ## Review targets
 
