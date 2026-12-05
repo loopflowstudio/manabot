@@ -1447,7 +1447,7 @@ class StackObject:
     def cast_from_graveyard(self) -> bool: ...
     # Whether a spell's kicker cost was paid.
     kicked: bool
-    # A spell cast from a prepared copy; its stack copies are not.
+    # A prepare spell, including copies of a prepare spell.
     @property
     def from_prepared(self) -> bool: ...
     # A spell cast with flashback (exiled as it leaves the stack).

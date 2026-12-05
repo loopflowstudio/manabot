@@ -6,3 +6,5 @@
 - Check exact appearances with the zone manager when a second move would invalidate the assertion. The test helper `zone_of` follows the physical card across moves.
 
 - Keep the root decisions scoped to MTG-228 in this sync. MTG-227 and MTG-740 notes remain in the incoming main revision `617131ca72`.
+
+- Keep the root plan, decisions, review pages, and tour scoped to MTG-228. The MTG-764 versions remain in main at `53d535a912`, and its code and shared QA notes merge unchanged.

@@ -10,7 +10,7 @@ pub struct SpellOnStack {
     #[serde(skip_serializing_if = "crate::is_zero")]
     pub leave_stack: crate::permission::LeaveStack,
     pub cast_from: super::zone::ZoneType,
-    /// Cast from a prepared copy (a "prepared spell"). Copies of it are not.
+    /// A prepare spell, including copies of a prepare spell (CR 723.3d).
     #[serde(skip_serializing_if = "std::ops::Not::not")]
     pub from_prepared: bool,
     #[serde(rename = "adventure", skip_serializing_if = "SpellProfile::is_front")]
