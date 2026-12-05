@@ -8,9 +8,9 @@ on the review page. Carry checked prior-art findings into their notes under
 `## Shared mechanisms`. Preserve `## Shared mechanisms` and `## Stress shapes`
 in the plan through review and `card-perf`.
 
-When the inherited concept pass skips, run the workspace cross-consumer checks.
-If one fails, rewrite the page, update the plan and `iterate`. Otherwise,
-leave the page and plan untouched and `advance`.
+When the inherited concept pass skips, run the workspace cross-consumer checks
+before deciding. If one fails, rewrite the page, add a `## Review targets`
+entry for the failure and `iterate`. If they pass, use the inherited loop decision.
 
 1. **Outward contracts and rules.** Check new or changed rules types, wire/JSON
    fields, v11 observation columns, learning tokens, Commands, offers and

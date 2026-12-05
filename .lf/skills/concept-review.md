@@ -68,5 +68,6 @@ it ships.
 grew a list, flag set or variant family by hand, or added or changed a rules
 type, an observation or token kind, a Command or a decision shape. Otherwise,
 in a headless run that only authored cards or moved callers onto reviewed types,
-records and APIs, report "nothing to change" in one line and leave the existing
-review page untouched.
+records and APIs, leave the existing review page untouched. In the plan, mark
+each `## Review targets` entry met or unmet with evidence. When asked to decide,
+apply the loop decision to those results and the intended outcome.
