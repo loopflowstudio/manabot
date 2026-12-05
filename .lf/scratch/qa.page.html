@@ -1,54 +1,52 @@
-<h1>MTG-726 QA: play-from-another-zone permissions</h1>
-<p>QA used the debug extension of <code>ca55b1fdfe</code> to play seeded permission-heavy games through the <code>managym</code> API, play an imported Academy matchup through turn 11 in the browser, cast Quilled Greatwurm in a constructed position, and replay the Academy fixtures.</p>
-
-<h2>1. Permission-heavy games through Python (debug build)</h2>
-<p>200 seeded games: one copy of each of the 26 permission cards from the parity driver plus seven of each basic, against Gray Ogre/Mountain. A basic of each color was put onto the battlefield at first main, and a permission offer was chosen 70% of the time.</p>
-<pre>23,958 decisions, 30 s, 0 exceptions, 0 debug_assert panics
-offers by play_route: 1:109 2:157 3:141 4:137 5:176 6:923 7:132 8:512 10:57 11:61 12:404</pre>
-<p>Sample labels a player sees:</p>
-<pre>2  Cast Quilled Greatwurm from hand without paying its mana cost      (Omniscience)
-3  Cast Hama, the Bloodbender from library                           (Vizier)
-4  Cast Think Twice with printed flashback
-5  Cast Firebending Lesson with granted flashback                    (Iroh)
-6  Cast Dwarven Reinforcements using foretell for {1}{R}
-6  Cast Gandalf, Goblins' Bane from exile on an adventure for {2}{R}
-7  Cast Azula, Cunning Usurper using Muldrotha, the Gravetide (object 37, Creature for this turn)
-8  Cast Gray Ogre from exile with a stash counter                    (Tinybones)
-10 Cast Brinebound Gift with disturb for {W}{U}
-11 Cast Muldrotha, the Gravetide from library                        (Cemetery Illuminator)
-12 Play Island from among the cards exiled with Hauken's Insight</pre>
-
-<h2>2. Route 9: Quilled Greatwurm from the graveyard</h2>
-<p>Random games never reached it, so I built the board: eight Greatwurms in hand, a Gray Ogre with six +1/+1 counters and seven Forests. Cleanup discarded one Greatwurm to hand size, and on the next turn:</p>
-<pre>OFFER turn 3 ['Cast Quilled Greatwurm from graveyard by removing 6 counters']
-after: ['Gray Ogre', 'Quilled Greatwurm'] [('Gray Ogre', {})]</pre>
-<p>The discard to maximum hand size and the counter-removal cost both work.</p>
-
-<h2>3. Academy in the browser</h2>
-<p>Ran <code>./scripts/play</code> with the debug module loaded (<code>ACADEMY_PLAY_READY</code> named the checkout's <code>.so</code>). Imported a Think Twice / Recoup / Dwarven Reinforcements / Gandalf / Brine Comber deck against Gray Ogres, then picked Passive and auto mana payment. A Playwright script clicked offer rows, preferring permission offers, for 6 minutes (turn 11). It saw no page errors and no console errors.</p>
-<p>Offers picked, in order: Foretell Dwarven Reinforcements → Gandalf from exile on an adventure for {2}{R} → Dwarven Reinforcements using foretell for {1}{R} → Think Twice → Think Twice with printed flashback → Recoup → Recoup with printed flashback.</p>
-<p>The same Think Twice in the graveyard shows two separate casts: printed flashback, and Gandalf's grant for {1}{U}. Both appear in the tray.</p>
-<img src="qa/offer-4.png" alt="Decision panel offering Think Twice with printed flashback and using Gandalf" width="900">
-<p>After the cast, the stack shows Think Twice with its <em>flashback</em> badge, and the graveyard count drops from 2 to 1:</p>
-<img src="qa/after-4.png" alt="Think Twice on the stack with a flashback badge" width="900">
-<p>Earlier offers (adventure, foretell):</p>
-<img src="qa/offer-1.png" alt="Adventure offer" width="440"> <img src="qa/offer-2.png" alt="Foretell offer" width="440">
-
-<h2>4. Academy fixture replay</h2>
-<p><code>uv run --extra dev python scripts/refresh_academy_fixtures.py</code> replayed every recorded Command to its expected decision. All digests held. The only diff was fresh random <code>match_id</code>/<code>frame_hash</code> values in <code>choice-navigation-opening-v1.json</code>, which the script writes on every run. I restored the file.</p>
+<h1>MTG-733 QA: Torch-only training, Metal-only-for-evaluation</h1>
+<p>Used the branch at <code>fb9e099ef1</code> as a training author, a Mac evaluator and a returning user with saves from before the change. Every run was on the M4 Max with the debug-built engine already in the checkout, <code>ETUDE_HOME</code> under <code>.runs/qa733/</code>, and small fixtures (two streams, w64 or w160).</p>
 
 <h2>What works now</h2>
-<p>Every play route code (1–12) offers and resolves without debug assertions. Labels read as before. Academy's tray, stack badge and history follow the casts.</p>
+<ol>
+<li><b>Fresh local training on CPU.</b> <code>uv run etude train manabot/recipes/local.py --experiment qa733-cpu</code> finished in 14.6 s with raw, EMA and learner policies for updates 0–2 and a portable save (<code>learner.safetensors</code>, <code>sampling.safetensors</code>, <code>continuation.json</code>).</li>
+<li><b>MPS training.</b> <code>--config '{"device":"mps"}' --until updates=1</code> took 17.5 s.</li>
+<li><b>CPU save continued on MPS.</b> Copied the CPU run's <code>out/</code> into a new experiment and trained it on MPS to update 3 in 11.7 s. <code>run/sampling_reseeded</code> = 1.0 at update 3, the first resumed update.</li>
+<li><b>Changing device on resume</b> refuses: <pre>etude: run_identity_conflict: device was 'mps', is 'cpu'; use --resume --until CLOCK=TARGET to train this run further; choose --experiment NAME for a changed config</pre></li>
+<li><b>Retired MLX training config</b> is rejected before a run exists:
+<pre>$ etude train manabot/recipes/local.py --experiment qa733-mlxcfg --config '{"backend":"mlx","device":"mps"}'
+etude: unknown config fields: backend</pre> No track folder was created.</li>
+<li><b>Returning user with an MLX-trained save.</b> To simulate one, I copied the CPU run and rewrote <code>learner.safetensors</code>'s header to <code>sampling_domain: "mlx"</code>. Resuming it refused before training:
+<pre>etude: learner.safetensors: MLX training was removed. Start a new run warm-started from the run's published policy checkpoint.</pre> Policies still stop at <code>00000002-*</code>.</li>
+<li><b>Fast Mac evaluation picks Metal by itself.</b> <code>experiments.eval_throughput --random-width 160 --deals 2</code> with no device flag chose <code>device: mlx</code> and <code>precision: bf16</code>. It played 8 games in 6.5 s end to end at 7,015 games/h and 0.93 GB peak RSS, and every replay passed with zero mismatches.</li>
+<li><b>Metal agrees with Torch.</b> I ran the same two deals with float32 on <code>--device mlx</code>, <code>mps</code> and <code>cpu</code>, then compared each game's actions and end by (deal seed, leg):
+<pre>mlx-f32 vs mps-f32: 8 games in A, 8 in B, identical actions+end: 8
+cpu-f32 vs mps-f32: 8 games in A, 8 in B, identical actions+end: 8
+mlx-f32 vs cpu-f32: 8 games in A, 8 in B, identical actions+end: 8
+auto-vector (bf16) vs mlx-f32: 8 games in A, 8 in B, identical actions+end: 8</pre>
+Throughput: MLX 4,045, MPS 3,403, CPU 2,591 games/h (float32, w160, 2 deals).</li>
+<li><b>Managed evaluation.</b> <code>--runner managed</code> took Etude's Metal lane, giving MLX bf16 with two workers. It played 8 games in 16.9 s, identical to the vector run.</li>
+<li><b>bf16 on CPU</b> is an argument error (<code>precision bf16 requires CUDA, MLX, or MPS</code>) and leaves no output directory.</li>
+<li><b>Scene checkpoints keep off Metal.</b> I trained one Scene update on CPU (28 s). An explicit <code>--device mlx</code> refuses with <code>Scene checkpoints require Torch and cannot use MLX</code>. Automatic selection falls back without error:
+<pre>scene auto: mps
+scene metal lane: mps
+v11 auto: mlx
+mixed (v11 + scene): mps</pre></li>
+<li><b>Local CPU evaluation.</b> <code>manabot.eval.local --checkpoint … --opponent heuristic</code> completed 1/1 deal and 4/4 games in 14.6 s. The retired <code>--backend mlx</code> is an argument error (<code>unrecognized arguments: --backend mlx</code>).</li>
+<li><b>Academy.</b> <code>managym academy --policy qa733.json opponents</code> lists the new policy as <code>ready</code>. I drove Watch's server backend directly with <code>create_watch</code>/<code>step_watch</code> in-process, the calls the UI makes. The trained policy against the heuristic finished in 45 steps (1.5 s). The hosted default against the trained policy finished in 130 steps (9.2 s). Academy chose <code>mlx</code> for the checkpoint.</li>
+<li><b>Search on Metal.</b> <code>experiments.search_sweep demo</code> on the hosted w64 ran the probe (16 worlds, 0.12 s) and refined (128 worlds, 0.50 s) stages. It read the critic through MLX <code>evaluate</code> (<code>evaluator: …mlx/0.32.4:mlx:float32</code>).</li>
+</ol>
+
+<h2>Fixed</h2>
+<p>A Scene checkpoint given to the v11-only throughput CLI with automatic device selection (the default) crashed with a traceback (<code>UnsupportedPolicy: this reader requires v11, got 'scene'</code>). With <code>--device mlx</code>, the same checkpoint already got a clean argument error. main crashes the same way. I fixed it here because this branch made the CLI's device selection read the checkpoint. It is now an argument error and leaves no output directory:</p>
+<pre>eval_throughput.py: error: --checkpoint .runs/qa733/scene/policies/00000001-raw.safetensors: this reader requires v11, got 'scene'</pre>
+<lf-diff path="experiments/eval_throughput.py"></lf-diff>
+<p>A regression test passes an unreadable file. It fails without the fix and passes with it.</p>
+<lf-diff path="tests/eval/test_eval_throughput.py"></lf-diff>
+
+<h2>QA notes corrected</h2>
+<p><code>.lf/qa/training.md</code> still described MLX training: <code>"backend":"mlx"</code> recipes, the <code>manabot.backends.parity</code> CLI, Torch↔MLX switched continuations, <code>adam_steps_aligned</code>, MLX peak VRAM, <code>manabot.eval.local --backend mlx</code> and the deleted <code>test_mlx_workflow.py</code>. These passages now describe Torch-only training and the refusals people will meet. <code>.lf/qa/evaluation.md</code> gains the Metal trace-parity, Scene-fallback and headless-Watch recipes, and the credit-probe note now uses <code>--device mps</code> in place of the removed <code>--backend mlx</code>.</p>
 
 <h2>Not reached</h2>
 <ul>
-<li>Disturb, Omniscience, Muldrotha and Hauken's Insight in the Academy browser itself. They were covered through Python on the same engine path.</li>
-<li>Release benches and the 500-seed native parity run. Earlier passes did those (see <code>.lf/scratch/mtg-726-parity/README.md</code>), and the host load average was above 110.</li>
+<li><b>The Academy browser UI.</b> This checkout has no <code>academy/ui</code> build or <code>node_modules</code>, and the branch changes no UI code. I drove the same server calls in-process instead.</li>
+<li><b>CUDA.</b> I did not reach the CUDA training, <code>live_tokens</code> preparation without the removed compact buffers, or the compiled-versus-eager <code>v3-parity-rerun</code>. All three need a rented GPU or CI.</li>
+<li><b>A save actually written by the old MLX learner.</b> I simulated it by rewriting the header. The refusal fires on <code>sampling_domain</code> before any other field is read.</li>
 </ul>
 
-<h2>Still wrong, worst first (all pre-existing; the parity runs match the base's labels)</h2>
-<ol>
-<li><strong>"Cast Gray Ogre using permission 1 for {3}"</strong>: a grant with no <code>origin</code> (the linked-exile grants from Hama and Azula) falls back to <code>permission {key+1}</code> in <code>managym/src/flow/action.rs</code>. A player can't tell where it came from. This Task keeps labels unchanged, so I didn't fix it here.</li>
-<li>Labels expose object ids: "using Muldrotha, the Gravetide (object 37, Creature for this turn)" and "Cast Peer Review from Prudent Fateseer (object 48)".</li>
-<li><code>refresh_academy_fixtures.py</code> churns <code>choice-navigation-opening-v1.json</code> with random match ids on every run.</li>
-</ol>
+<h2>Still wrong</h2>
+<p>Nothing found that this change caused.</p>

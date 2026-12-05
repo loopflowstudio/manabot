@@ -222,8 +222,9 @@ checkpoints write `stream_norm` explicitly; checkpoints saved before it existed
 omit the key and load as false, so stored checkpoints compute what they did.
 The field cannot be changed on a trained model, since it adds parameters and
 moves the norms. The `baseline` and Elemental self-play recipes set it; frozen
-recipes and experiment files are unchanged. [MLX](../manabot/backends/mlx.md#what-the-backend-covers)
-supports both `stream_norm` and `focus_film` with matching weights and outputs.
+recipes and experiment files are unchanged.
+[MLX Metal evaluation](../manabot/backends/mlx.md#supported-checkpoints-and-fallback)
+supports both `stream_norm` and `focus_film` with matching weights and logits.
 
 ### Attention stabilization
 
@@ -259,8 +260,9 @@ opt_out.model_dump()["attention_qk_norm"]                   # False
   output intact. This implementation uses the ungated projection.
   [Exclusive Self-Attention](https://arxiv.org/abs/2603.09078)
 
-Torch and MLX apply these operations in float32 and cast back on both padded
-and packed inputs. The switches affect only `GameObjectAttention`.
+Torch applies these operations in float32 and casts back on both padded and
+packed inputs; MLX Metal evaluation does the same on padded inputs. The switches
+affect only `GameObjectAttention`.
 `ModelConfig.model_dump()` and checkpoint `agent_hypers` serialize every
 active field explicitly (including defaults). Enabling either switch preserves
 parameter shapes and initialization draws and changes the checkpoint's
@@ -298,9 +300,9 @@ collection and learning. Preparation translates the integer gathers into the
 trimmed object table. Models with belief rows or `historical_mean` value
 aggregation keep the full object table. Logits retain the original action slots.
 
-Torch and MLX prepare decisions from the live spans of each selected stream. A
+Collection prepares decisions from the live spans of each selected stream. A
 masked step can leave several native batches represented in the same group.
-Both backends sample once in original group order, even when preparation splits
+Collection samples once in original group order, even when preparation splits
 it across execution chunks. The rollout retains the collection extents and
 shares immutable decision-memory prefixes (`RetainedMemory`). The learner
 checks the current rollout rows at admission and uses their collection extents
@@ -312,7 +314,7 @@ encodes the complete card catalog to keep the recurrent encoder's schedule
 fixed across learner batches. This adds work for small decks. Captured
 Elemental learner batches referenced 65 to 154 of 360 definitions, so the
 full schedule encoded 2.3 to 5.8 times as many catalog tokens. Torch learners
-on CPU and MPS and MLX learners encode only the referenced definitions in
+on CPU and MPS encode only the referenced definitions in
 both layouts. Inference uses the full catalog so it can cache the encoded
 programs across calls. Shared-effect routing, fact programs and legal-action
 selection keep their packed, data-dependent layouts.
@@ -324,13 +326,13 @@ model can run any layout. `InferenceLayout.fastest(device, attention_on,
 rows=...)` is the one table of measured defaults, keyed by device (`"mlx"`
 names the MLX backend) and the rows expected per forward:
 
-| Device | One row (interactive play) | Batched (collection, learning) |
+| Device | One row (interactive play) | Batched |
 | --- | --- | --- |
 | CUDA | bucketed, live tokens | bucketed, live tokens |
 | CPU, MLX | unbucketed, used columns and facts | bucketed, used columns, padded facts |
 | MPS | unbucketed, bucketed columns, live fact rows | bucketed, bucketed columns, live fact rows |
 
-The self-play loop prepares with the batched entry for its device
+Torch self-play prepares with the entry for its device and stream count
 (`manabot.training.loops.self_play.collection_layout`). Its collection session
 carries the layout, every `RolloutBatch` records it, and learners prepare the
 batch's rows under the same extents. `SelfPlay` has no layout setting. A
@@ -388,18 +390,13 @@ on jagged nested tensors. On CUDA that runs the fused variable-length kernels;
 on CPU it falls back to one attention call per observation, which is correct
 but slow: at w160l8 a 256-row collection forward took about 0.86 s against
 0.46 s padded on a laptop CPU
-([measurement](../experiments/reports/eval_forward_layout.md)). On MLX, every
-per-object layer runs on packed `[L, D]` tokens and, around
-`mx.fast.scaled_dot_product_attention` only, Q/K/V are compacted to
-`[B, H, max_live, d]` using the prepared batch and slot coordinates, for
-`O(B * max_live^2)` attention. A broadcast key mask excludes the shorter
-sequences' padding. The layout table enables live tokens on CUDA only; an
-explicit live-token layout also runs on CPU and on MLX's `mps` and `cpu`.
+([measurement](../experiments/reports/eval_forward_layout.md)). The layout
+table enables live tokens on CUDA. MLX evaluation trims unused attention
+columns.
 
 For both collection and learning, `prepare` measures the live lengths on the
-host once per batch. Torch uses the flat object index and sequence offsets.
-MLX reuses the compact coordinates and key mask on each forward without a
-device readback.
+host once per batch and supplies the flat object index and sequence offsets
+without a device readback.
 
 Live tokens are part of the layout, independent of bucketing: an
 `InferenceLayout` with `attention="live_tokens"` selects them for inference,
@@ -1245,7 +1242,7 @@ private facts; an opponent sees public facts only. The current policy input carr
 private, with coinciding positions represented once).
 
 The encoder writes definition joins and one-based positions. Prepared resolves definitions once and weights each by the
-reciprocal of its one-based position. Both Torch and MLX project this separate
+reciprocal of its one-based position. Both Torch and MLX Metal evaluation project this separate
 pooled vector, divided by 60, before adding it to hand and decklist knowledge,
 so a known top card and a known hand card have distinct representations. It is a minimal live
 read, with no measured claim about learning or an ability to infer joint
@@ -1274,7 +1271,7 @@ complete decision history, and no training benefit has been measured.
 ## Whole-game decision memory
 
 **Unreleased.** Whole-game native logs, shared immutable prefixes, and Torch
-and MLX encoders are implemented with bounded execution rows. Memory stays opt-in.
+encoders (plus MLX Metal evaluation forwards) are implemented with bounded execution rows. Memory stays opt-in.
 The [cost report](../experiments/opponent_memory.md) records the current
 suffix A40 calibration: control costs 1.105× incumbent time and GRU-K1 1.201×. These are exploratory cost measurements;
 matched training and paired strength evaluation have not run. These CUDA receipts
@@ -1409,12 +1406,13 @@ width 64 and projects its final valid state to the selected summaries. Both
 return zero summaries for an empty history. Record embeddings use absolute
 ordinal and span features. The GRU reads their chronological order; the
 transformer adds a learned projection of prefix-relative recency (rank / 128)
-as a sequence position signal, outside the shared record embedding. Both the
-Torch and MLX backends support both decision-memory encoders (`gru` and
-`transformer`, 1 or 4 summaries) and control-trunk branching. During
-collection, both GRU encoders can reuse stable records for the same viewer
-prefix and native epoch. A restored branch can share record content while
-requiring a fresh recurrent state. The latest record is recomputed on every draw.
+as a sequence position signal, outside the shared record embedding. Torch
+supports both decision-memory encoders (`gru` and `transformer`, 1 or 4
+summaries) for training and inference, and MLX Metal evaluation supports both
+(including GRU fold). During Torch collection, the GRU encoder reuses stable
+records for the same viewer prefix and native epoch. A restored branch can share
+record content while requiring a fresh recurrent state. The latest record is
+recomputed on every draw.
 
 ### What a record means
 

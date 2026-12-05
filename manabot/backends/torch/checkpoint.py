@@ -18,13 +18,12 @@ import importlib
 from pathlib import Path
 import tempfile
 from types import ModuleType
-from typing import TYPE_CHECKING, Any, Literal, overload
+from typing import Any, Literal, overload
 
 from etude.train.records import CheckpointRecord
 import numpy as np
 import torch
 
-from manabot.backends.torch import arrays, rl
 from manabot.backends.torch.policy import (
     ActorCritic,
     ObjectEncoder,
@@ -50,7 +49,6 @@ from manabot.model.world import (
 )
 from manabot.policy.checkpoint import (
     NotAContainer,
-    ParameterArrays,
     PolicyCheckpoint,
     admit_checkpoint,
     canonical_name,
@@ -64,7 +62,6 @@ from manabot.policy.checkpoint import (
     write_safetensors,
 )
 from manabot.policy.prepare import Tables
-from manabot.policy.protocol import Precision
 from manabot.scene.checkpoint import (
     SceneCheckpoint,
     SceneVocabulary,
@@ -80,9 +77,6 @@ __all__ = [
     "load_checkpoint",
     "save_checkpoint",
 ]
-
-if TYPE_CHECKING:
-    from manabot.backends.torch.learner import Learner
 
 
 def load_etude_checkpoint(record_path: Path) -> tuple[ActorCritic, ObservationSpace]:
@@ -368,160 +362,98 @@ def restore_scene_policy(checkpoint: SceneCheckpoint) -> ScenePolicy:
     return agent
 
 
-class TorchBackend:
-    name: Literal["torch"] = "torch"
-    arrays = arrays
-    rl = rl
+def save_policy(
+    agent: ActorCritic | ScenePolicy,
+    obs_space: ObservationSpace | SceneSpace,
+    path: str | Path,
+    *,
+    player_configs: Sequence[managym.PlayerConfig] | None,
+    extra: dict[str, Any] | None = None,
+    belief_schema: BeliefEncodingSchema | None = None,
+) -> None:
+    if isinstance(agent, ScenePolicy) and isinstance(obs_space, SceneSpace):
+        if belief_schema is not None:
+            raise ValueError("Scene checkpoints do not support belief schemas")
+        save_scene_policy(
+            agent, obs_space, path, player_configs=player_configs, extra=extra
+        )
+    elif isinstance(agent, ActorCritic) and isinstance(obs_space, ObservationSpace):
+        save_checkpoint(
+            agent,
+            obs_space,
+            path,
+            player_configs=player_configs,
+            extra=extra,
+            belief_schema=belief_schema,
+        )
+    else:
+        raise TypeError(
+            "checkpoint policy and observation space belong to different families"
+        )
 
+
+def load_policy(
+    path: str | Path | PolicyCheckpoint,
+) -> tuple[ActorCritic, ObservationSpace] | tuple[ScenePolicy, SceneSpace]:
+    if not isinstance(path, PolicyCheckpoint):
+        target = Path(path)
+        if not _is_torch_file(target):
+            try:
+                record = read_metadata(target)
+            except NotAContainer:
+                pass
+            else:
+                if scene_family(record):
+                    checkpoint = read_scene_checkpoint(target, record)
+                    return restore_scene_policy(checkpoint), checkpoint.space
+    checkpoint = path if isinstance(path, PolicyCheckpoint) else read_policy(str(path))
+    return restore_policy(checkpoint), checkpoint.space
+
+
+def seed(seed: int, *, deterministic: bool | None = None) -> None:
+    torch.manual_seed(seed)
+    if deterministic is not None:
+        torch.backends.cudnn.deterministic = deterministic
+
+
+@contextmanager
+def seeded_inference(seed: int, *, cpu_only: bool = False) -> Iterator[None]:
+    with (
+        torch.random.fork_rng(devices=[] if cpu_only else None),
+        torch.inference_mode(),
+    ):
+        torch.manual_seed(seed)
+        yield
+
+
+class TorchBackend:
     @staticmethod
     def configure_cpu_inference() -> None:
         torch.set_num_threads(1)
 
     @property
-    def belief_fit(self) -> ModuleType:
-        return importlib.import_module("manabot.backends.torch.belief_fit")
-
-    @property
-    def learner(self) -> ModuleType:
-        return importlib.import_module("manabot.backends.torch.learner")
-
-    @property
     def runtime(self) -> ModuleType:
         return importlib.import_module("manabot.backends.torch.runtime")
 
-    @staticmethod
-    def save_policy(
-        agent: ActorCritic | ScenePolicy,
-        obs_space: ObservationSpace | SceneSpace,
-        path: str | Path,
-        *,
-        player_configs: Sequence[managym.PlayerConfig] | None,
-        extra: dict[str, Any] | None = None,
-        belief_schema: BeliefEncodingSchema | None = None,
-    ) -> None:
-        if isinstance(agent, ScenePolicy) and isinstance(obs_space, SceneSpace):
-            if belief_schema is not None:
-                raise ValueError("Scene checkpoints do not support belief schemas")
-            save_scene_policy(
-                agent, obs_space, path, player_configs=player_configs, extra=extra
-            )
-        elif isinstance(agent, ActorCritic) and isinstance(obs_space, ObservationSpace):
-            save_checkpoint(
-                agent,
-                obs_space,
-                path,
-                player_configs=player_configs,
-                extra=extra,
-                belief_schema=belief_schema,
-            )
-        else:
-            raise TypeError(
-                "checkpoint policy and observation space belong to different families"
-            )
-
-    @property
-    def state(self) -> ModuleType:
-        return importlib.import_module("manabot.backends.torch.state")
+    save_policy = staticmethod(save_policy)
 
     @property
     def belief(self) -> ModuleType:
         return importlib.import_module("manabot.backends.torch.belief")
 
     @property
-    def deck_hypothesis(self) -> ModuleType:
-        return importlib.import_module("manabot.backends.torch.deck_hypothesis")
-
-    @property
-    def deck_hypothesis_fit(self) -> ModuleType:
-        return importlib.import_module("manabot.backends.torch.deck_hypothesis_fit")
-
-    @property
-    def hand_prediction(self) -> ModuleType:
-        return importlib.import_module("manabot.backends.torch.hand_prediction")
-
-    @property
-    def hand_prediction_fit(self) -> ModuleType:
-        return importlib.import_module("manabot.backends.torch.hand_prediction_fit")
-
-    @property
     def collection(self) -> ModuleType:
         return importlib.import_module("manabot.backends.torch.collection")
 
-    @staticmethod
-    @contextmanager
-    def seeded_inference(seed: int, *, cpu_only: bool = False) -> Iterator[None]:
-        with (
-            torch.random.fork_rng(devices=[] if cpu_only else None),
-            torch.inference_mode(),
-        ):
-            torch.manual_seed(seed)
-            yield
+    seeded_inference = staticmethod(seeded_inference)
 
-    @property
-    def rollout(self) -> ModuleType:
-        return importlib.import_module("manabot.backends.torch.rollout")
-
-    @staticmethod
-    def load_policy(
-        path: str | Path | PolicyCheckpoint,
-    ) -> tuple[ActorCritic, ObservationSpace] | tuple[ScenePolicy, SceneSpace]:
-        if not isinstance(path, PolicyCheckpoint):
-            target = Path(path)
-            if not _is_torch_file(target):
-                try:
-                    record = read_metadata(target)
-                except NotAContainer:
-                    pass
-                else:
-                    if scene_family(record):
-                        checkpoint = read_scene_checkpoint(target, record)
-                        return restore_scene_policy(checkpoint), checkpoint.space
-        checkpoint = (
-            path if isinstance(path, PolicyCheckpoint) else read_policy(str(path))
-        )
-        return restore_policy(checkpoint), checkpoint.space
+    load_policy = staticmethod(load_policy)
 
     read_policy = staticmethod(read_policy)
 
     metadata = staticmethod(load_metadata)
 
-    @staticmethod
-    def seed(seed: int, *, deterministic: bool | None = None) -> None:
-        torch.manual_seed(seed)
-        if deterministic is not None:
-            torch.backends.cudnn.deterministic = deterministic
-
-    def load(
-        self,
-        checkpoint: PolicyCheckpoint,
-        *,
-        device: str | None = None,
-        precision: Precision | None = None,
-        minibatch_rows: int = 1,
-        execution_rows: int | None = None,
-        bootstrap_rows: int | None = None,
-    ) -> tuple[ActorCritic, "Learner"]:
-        device = "cpu" if device is None else device
-        self.runtime.require_device(torch.device(device).type)
-        if precision is None:
-            precision = "float32"
-        agent = assemble(checkpoint)
-        return agent, self.learner.Learner(
-            agent,
-            device,
-            precision="bf16" if precision == "bfloat16" else precision,
-            minibatch_rows=minibatch_rows,
-            execution_rows=execution_rows,
-            bootstrap_rows=bootstrap_rows,
-        )
-
-    def parameter_layout(self, canonical: ParameterArrays) -> dict[str, np.ndarray]:
-        """Torch tensors have the canonical shapes under torch's own names."""
-        return {
-            torch_name(name): np.asarray(value) for name, value in canonical.items()
-        }
-
-    gradient_layout = parameter_layout
+    seed = staticmethod(seed)
 
 
 BACKEND = TorchBackend()

@@ -7,6 +7,8 @@ from typing import ClassVar, Literal, Protocol
 
 import numpy as np
 
+from manabot.env.observation import ObservationSpace
+from manabot.infra.config import ModelConfig
 from manabot.infra.profiler import ForwardMetrics, Profiler
 from manabot.policy.admission import Spec, native_rows
 from manabot.policy.prepare import AttentionLayout, FactLayout, Prepared, prepare
@@ -121,6 +123,16 @@ class Evaluator(Protocol):
 class CriticPolicy(Protocol):
     @property
     def value_semantic(self) -> str | None: ...
+
+
+class V11Policy(CriticPolicy, Protocol):
+    @property
+    def observation_space(self) -> ObservationSpace: ...
+
+    @property
+    def config(self) -> ModelConfig: ...
+
+    def clear_cache(self) -> None: ...
 
 
 @dataclass(frozen=True)

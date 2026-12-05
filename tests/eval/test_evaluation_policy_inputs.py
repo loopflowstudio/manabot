@@ -106,8 +106,9 @@ def test_packed_transfer_copies_slabs_and_grouped_extras(
     arrays = array_fields(host, np.ndarray)
     device, transferred, copies = transfer(host, "meta")
     assert host.bucket_needs is not None and device.bucket_needs is host.bucket_needs
-    assert (host.compact_attention is not None) == live_tokens
-    assert device.compact_attention is host.compact_attention
+    for batch in (host, device):
+        assert (batch.live_index is not None) == live_tokens
+        assert (batch.live_offsets is not None) == live_tokens
     assert (host.programs is not None) == semantic
     slab_type = host.slab_type
     assert slab_type is not None

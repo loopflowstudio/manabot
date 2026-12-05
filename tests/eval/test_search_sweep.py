@@ -199,7 +199,11 @@ def test_cuda_benchmark_binds_compaction_in_the_policy_and_evaluator(
         assert compiled
         return load_forward(path, precision, "cpu", profiler=profiler, metrics=metrics)
 
-    monkeypatch.setattr(policy_provider, "baseline_device", lambda: "cuda")
+    def select_cuda(*, checkpoints: tuple[Path, ...]) -> Literal["cuda"]:
+        assert checkpoints == (checkpoint,)
+        return "cuda"
+
+    monkeypatch.setattr(policy_provider, "baseline_device", select_cuda)
     monkeypatch.setattr(placement, "load_forward", load_on_cpu)
     with open_session(checkpoint) as (compact, compact_session):
         assert compact.runner == compact_session.runner_identity

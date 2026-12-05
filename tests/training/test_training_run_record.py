@@ -22,9 +22,10 @@ from etude.train.tracking import Stopped, track
 import pytest
 import torch
 
-from manabot.backends import resolve
 from manabot.backends.torch.checkpoint import load_checkpoint
+from manabot.backends.torch.learner import Learner
 from manabot.backends.torch.policy import ActorCritic
+from manabot.backends.torch.scene_policy import ScenePolicy
 from manabot.belief.deck_hypothesis import (
     DeckBeliefTraining,
     read_deck_hypothesizer_metadata,
@@ -41,7 +42,6 @@ from manabot.policy.checkpoint import (
     read_safetensors,
     write_safetensors,
 )
-from manabot.policy.protocol import BackendPolicy
 from manabot.recipes.builders import gray_ogre_self_play
 from manabot.training.decks import UniformDecks
 from manabot.training.learning import (
@@ -61,7 +61,6 @@ from manabot.training.rollout.snapshots import (
     SnapshotConfig,
 )
 from manabot.training.state import policy_sources, run_record, training_setup
-from manabot.training.state.backend import SelfPlayBackend, SelfPlayLearner
 from manabot.training.state.policy_sources import learner_digest
 from managym import WORLD_SETUP, Deck
 from tests.fixtures.training_records import recording
@@ -630,7 +629,7 @@ def test_sampled_run_records_rehydrate_exact_populations(
                 address = run.address
             records = out / "runs/test/sampled/_training"
         else:
-            loop.fresh_iteration(settings, backend=resolve("torch"), seed=SEED, out=out)
+            loop.fresh_iteration(settings, seed=SEED, out=out)
             address = None
             records = out
         config = json.loads((records / "config.json").read_bytes())
@@ -783,12 +782,9 @@ def test_retry_uses_the_first_committed_warm_start(
         settings: SelfPlay,
         *,
         seed: int,
-        backend: SelfPlayBackend | None = None,
         checkpoint: PolicyCheckpoint | None = None,
-    ) -> tuple[SelfPlayLearner, BackendPolicy | None]:
-        learner, ema = create(
-            settings, seed=seed, backend=backend, checkpoint=checkpoint
-        )
+    ) -> tuple[Learner[ActorCritic | ScenePolicy], ActorCritic | ScenePolicy | None]:
+        learner, ema = create(settings, seed=seed, checkpoint=checkpoint)
         assert isinstance(learner.agent, ActorCritic)
         torch.testing.assert_close(
             learner.agent.state_dict(), published, rtol=0, atol=0
@@ -1054,7 +1050,7 @@ def test_fresh_iteration_retains_local_policy_once_for_both_roles(
         }
     )
     out = tmp_path / "warm"
-    loop.fresh_iteration(settings, backend=resolve("torch"), seed=SEED, out=out)
+    loop.fresh_iteration(settings, seed=SEED, out=out)
     config = json.loads((out / "config.json").read_bytes())
     assert (
         config["settings"]["learning"]["kickstart"].keys()
@@ -1099,18 +1095,17 @@ def test_run_record_retains_the_exact_raw_and_ema_inputs(
     def replace_before_loading(
         settings: SelfPlay,
         space: ObservationSpace,
-        backend: SelfPlayBackend,
         *,
         role: Literal["pretrained", "teacher"],
         source: Path | PolicyCheckpoint,
-    ) -> BackendPolicy:
+    ) -> ActorCritic:
         # Replace the caller's path after admission but before either load.
         new_file = staging / f"{role}-replacement"
         copyfile(replacement, new_file)
         new_file.replace(staging / ("start" if role == "pretrained" else "teacher"))
         assert isinstance(source, Path)
         loaded[role] = file_sha256(source)
-        return load_policy(settings, space, backend, role=role, source=source)
+        return load_policy(settings, space, role=role, source=source)
 
     monkeypatch.setenv("ETUDE_RUN", "consumer")
     with monkeypatch.context() as patch, track(clocks=CLOCKS, strict=True) as run:
@@ -1177,7 +1172,7 @@ def test_run_record_retains_the_exact_raw_and_ema_inputs(
     assert not ema.exists() and not raw.exists()
     assert config["learner_digest"] == learner_digest(replay)
     fresh_out = tmp_path / "fresh"
-    loop.fresh_iteration(replay, backend=resolve("torch"), seed=SEED, out=fresh_out)
+    loop.fresh_iteration(replay, seed=SEED, out=fresh_out)
     fresh = json.loads((fresh_out / "config.json").read_bytes())
     assert fresh["learner_digest"] == config["learner_digest"]
     for role in ("pretrained", "teacher"):
@@ -1216,9 +1211,7 @@ def test_fresh_iteration_trains_and_publishes_deck_belief(tmp_path: Path) -> Non
         deck_belief=belief,
     )
     out = tmp_path / "fresh"
-    result = loop.fresh_iteration(
-        settings, backend=resolve("torch"), seed=SEED, out=out
-    )
+    result = loop.fresh_iteration(settings, seed=SEED, out=out)
     assert result.metrics["deck_belief/steps"] == 1
     checkpoint = read_deck_hypothesizer_metadata(out / "beliefs/00000001.safetensors")
     assert checkpoint.seen_games == result.metrics["deck_belief/games_ingested"] > 0

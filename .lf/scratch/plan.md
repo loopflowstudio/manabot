@@ -1,569 +1,269 @@
-# HOB 2: Scoped results, amass, and replacement events (MTG-706)
-
-- **Base revision:** `d6d668c2f7aa3ae68fef49d2ee8aa8e48ce479fe`
-- **Cohort:** 41 HOB cards.
-- **Status summary:**
-  - **Compose directly from today's native rules types:** 22 HOB cards.
-  - **Waiting on 7 small shared primitives (`M1`–`M7`):** 19 HOB cards.
-  - **Waiting on another Task's authority:** 0 cards (no ledger rows deferred).
-
----
-
-## 1. Cohort sort against current `managym/state/` and `managym/cards/`
-
-Much of the November 2026 audit already landed before `d6d668c2f`: `Effect::ForEachTarget` is resumable (`frame.iteration`), `Effect::{SelectCards, OptionalPayment, Discard, Remember, WhenYouDo}`, `Condition::{CardsThisWayMatch, TargetControlledByYou}`, `ObjectSelector::{CardsThisWay, Moved, CreatedThisWay, DamagedThisWay}`, `EffectValue::ExcessDamage`, `PlayerSelector::TargetController`, `StaticAbility::FlashIf`, `TargetRequirement.up_to_if_kicked`, `ReplacementEffect::{MultiplyTokens, ExileIfWouldDie}`, and `ObjectSelector::Moved` LKI (`moved_from`) are all live. Zero HOB 2 subtypes are missing from `managym/state/src/subtype.rs`.
-
-**Recruit** needs no new `Effect` variant: no card in HOB triggers on or replaces "recruit" as a keyword action. It composes in `managym/cards/src/hob.rs` as a shared helper `recruit()`:
-`[Effect::draw_cards(1), Effect::discard_self(1), Effect::If { condition: Condition::CardsThisWayMatch(CardPredicate::nonland()), then: [Effect::create_tokens("token.human_soldier", 1)], otherwise: [] }]`.
-`Decision::Discard` already runs through `discard_batch(EventBinding::ThisWay, ...)`, so `frame.this_way` survives replacement effects on the discard (e.g. exile instead of graveyard) and `Condition::CardsThisWayMatch` checks the discarded card's LKI/characteristics.
-
-### A. Compose from today's native rules types (22 cards)
-
-| # | Card | Collector / Scryfall ID | Composition |
-|---|---|---|---|
-| 1 | **Long-Bodied Grey Dog** | HOB 1 (`d1a1e520-1fe2-4529-8afb-c187bb80da3c`) | Flash, Reach; ETB create tapped `token.treasure`. |
-| 2 | **Celebrate the Mountain-king** | HOB 7 (`42fbd61d-e1a6-465d-b1a3-f5ee0869d3af`) | ETB exile up to 1 target nonland permanent an opponent controls `UntilSourceLeaves`; ETB `recruit()`. |
-| 3 | **Dwarven Shortsword** | HOB 10 (`f2341cf3-4d2c-4a4f-9aea-8834104a8910`) | ETB create `token.dwarf_2_2_r`, `SelectCards` from `CreatedThisWay` (min 1, max 1) -> `Attach` source to `Selected` (complete choice if Bard doubles tokens; auto-skips under `skip_trivial` for 1 token); equipped +1/+2; Equip `{2}`. |
-| 4 | **Esgaroth Garrison** | HOB 13 (`573f67b0-6ce8-4857-a703-4a5728640736`) | CDA `SetBasePt { power: Some(each_you_control(creature).count()), toughness: None }` with printed toughness `5`; ETB `recruit()`. |
-| 5 | **Iron Hills Blacksmith** | HOB 16 (`370e09c2-36c5-4662-8350-1db798afad3e`) | Double strike; ETB create `token.axe`. |
-| 6 | **Lake-town Lookout** | HOB 18 (`178c4cf6-6b11-40e4-9673-c560d6818a6b`) | Dies trigger: `recruit()`. |
-| 7 | **The Mountain-king's Return** | HOB 22 (`68f4893d-e9a5-4f89-ade3-9ab78a834ad5`) | Saga I: `recruit()`; II: return target creature card with MV <= 3 from your graveyard to battlefield; III: put a +1/+1 counter on up to 1 target creature. |
-| 8 | **Great Gilded Boat** | HOB 42 (`b2fb3995-5b43-4776-88b2-346d353edee0`) | Vehicle 4/4, Crew 2; `Attacks(you_control(creature), Per::Batch)` -> `recruit()`. |
-| 9 | **Long Lake Nuisance** | HOB 45 (`cd5af94d-6321-4834-8e5f-e5d0261b3ef3`) | 3/1 Flying; ETB `recruit()`. |
-| 10 | **Roll-Roll-Roll-Roll** | HOB 54 (`a2e4099e-86bd-461f-87fa-7f7850ae7eec`) | Saga I–IV: exile up to 1 target creature or land you control; if you do, create delayed next-end-step trigger returning `Remembered` under `Owner`. |
-| 11 | **Sound the Trumpets** | HOB 55 (`dd32a1dd-3541-4572-a717-1deabc14b827`) | Counter target spell; `If(Target.ManaValue <= 2)` -> `recruit()` (`target_property` reads retained `spell_info` even if countered or uncounterable). |
-| 12 | **Gnashing of Teeth** | HOB 69 (`5d485d70-c7b9-40a4-9089-5e7f1c2b9213`) | Modal (choose 1): target creature -5/-5 + `ExileIfWouldDie` EOT; or creatures target player controls -1/-1 EOT. |
-| 13 | **The Sackville-Bagginses** | HOB 83 (`ed87b471-79f9-45ec-9188-69e970f6121e`) | ETB `OptionalPayment(Sacrifice(another creature or artifact))` -> draw 1 & create `token.treasure`; `Sacrificed(you_control(token))` -> target opponent loses 1 life. |
-| 14 | **The Misty Mountains Cold** | HOB 104 (`3d5f35ff-4146-4844-9da5-031461cc8c05`) | Saga I–IV: create `token.treasure`; `If(you_control(Treasure) >= 4)` -> sacrifice this, `WhenYouDo` create `token.dragon_6_6_r_flying`. |
-| 15 | **Pinecone Strike** | HOB 107 (`ea174cea-40e5-424e-9734-e39aae6c6b17`) | Modal (`min: 1, up_to: Some(2)`): 3 damage + `ExileIfWouldDie` EOT to target creature; destroy target artifact token. |
-| 16 | **Ragged Short Spear** | HOB 108 (`7bf81a8b-52ad-49f5-a3d4-22613cad3a3d`) | ETB `OptionalPayment(Discard(1))` -> draw 2; equipped +2/+0; Equip `{3}`. |
-| 17 | **Stone-Giant of High Pass** | HOB 113 (`5f4f4683-ffd2-447a-932b-276f7fa17cca`) | Enters or attacks: create `token.stone_boulder`; `{2}{R}`, sacrifice an artifact: 4 damage to any target. |
-| 18 | **Bard's Company** | HOB 146 (`d14aa2ff-7bbd-47a6-8e36-481e56302a62`) | `FlashIf(you_control(Human))`; static other creatures you control +1/+1; enters or attacks: `recruit()`. |
-| 19 | **Mirkwood Nurturer** | HOB 160 (`704b45e4-566e-40f6-a33a-9151018b44e5`) | ETB return up to 1 other target permanent you control to hand; if you do, put a +1/+1 counter on this. |
-| 20 | **Patient Instructor** | HOB 162 (`e4800508-8bb9-41bb-8712-b55fba7a80a5`) | Vigilance; ETB `recruit()`. |
-| 21 | **Silvan Reveler** | HOB 163 (`c71b74fb-fb0c-4953-b536-7a3f283c6918`) | ETB draw 1, discard 1, if `Objects { of: CardsThisWay.matching(Land), in_zone: Some(Graveyard) } >= 1` -> move `CardsThisWay.matching(Land)` to battlefield tapped (honors "from your graveyard" if exile-replaced); `InGraveyard(EntersTheBattlefield(you_control(Land)))` -> `OptionalPayment({1}{G}{U})` -> return `ExactSource` to hand. |
-| 22 | **The Black Arrow** | HOB 171 (`ab181190-d53d-4972-8cd5-8e54b45f2276`) | Flash; ETB 1 damage to any target, `Destroy(DamagedThisWay.matching(Dragon))`; equipped +1/+1 and reach; Equip `{1}`. |
-
-### B. Waiting on small shared primitives (19 cards)
-
-| Mechanism | Cards unlocked (19) |
-|---|---|
-| **M1 — Resumable draw replacements** | `Bard, King of Dale` (HOB 144, `c05c2aa6-29c7-40f8-872e-91099b9225c4`) |
-| **M2 — Amass [subtype] N & `ObjectSelector::Amassed`** (built `d31d08609`) | `Azog, Moria's Ruin` (HOB 61, `135da718-affc-46ba-be57-c12c23b54dad`), `Down, Down to Goblin-town` (HOB 65, `b72e193c-e030-4936-9b79-c636eff750e1`), `Gathering of Darkness` (HOB 68, `2ce066be-e5ad-4b93-8245-1b5018990d03`), `Rage into the Valley` (HOB 79, `8651958c-3b94-47a9-a751-faf8f6236a42`), `Rhovanion Rampager` (HOB 82, `5ee45a5e-3650-47b3-8d31-6b1de9e27a14`), `Bothersome Noisemaker` (HOB 89, `cb25b11a-6bf5-4a9a-b60f-d4dcac3816d6`), `Goblin-town Flunkies` (HOB 100, `ccff3782-8609-494c-aeee-cd1436456dd0`), `Misty Mountains Raider` (HOB 105, `6dff14cd-b60b-48f4-9d9f-c9019b55df4c`), `Bolg of the North` (HOB 148, `7b2d2a7f-88e0-45a9-8579-a6736bcd66eb`), `Fearsome Goblin Pair` (HOB 156, `2efe2dc7-3eaa-47f6-b1ae-f974c4a8ae79`), `Goblin Plate Mail` (HOB 157, `cb982607-da37-4894-91a5-cf6307d4d703`), plus `Along the Crooked Way` (with M7) |
-| **M7 — Unified graveyard-departure trigger** | `Along the Crooked Way` (HOB 60, `3696d65c-fffd-4685-bb2d-e8769bf476e3`) (also unifies `fin.rs::fang()`) |
-| **M3 — Replacement-triggered reflexive occurrences** | `Head of the Hunt` (HOB 75, `3ffe34d4-72f4-4562-a948-8909b9321e59`) |
-| **M4 — `WhileSourceOnBattlefield` + `PreventDamageDealtBy`** | `Old Fat Spider Can't See Me` (HOB 50, `4a865cea-f947-4736-8ace-ba478fceeb22`) |
-| **M5 — Arbitrary-attachment `Effect::Attach` + `CardPredicate::equipped`** | `Dáin Ironfoot` (HOB 91, `7112e460-9160-4535-ad94-93f1f4ac04cf`) (also unifies `AttachSourceTo`) |
-| **M6 — Delayed `x` capture, `PlayerSelector::SourceOwner`, triggered target division** | `The Eagles Are Coming!` (HOB 12, `0bda1b62-47fc-42c2-a841-ccad8ea0db48`), `Gandalf, Wandering Wizard` (HOB 41, `1f8403a2-849c-4a59-b0ed-c8803995028d`), `Gandalf, Spark Starter` (HOB 97, `7c5c6f1c-35cf-4172-b5a1-b73222b0723b`) |
-
-### C. Token catalog (`managym/cards/src/tokens.rs`)
-
-- **Already present (3):** `token.treasure`, `token.human_soldier` (1/1 W), `token.wolf` (2/2 G).
-- **New tokens (6):**
-  1. `token.goblin_army` — 0/0 black Goblin Army (`THOB` `2e2028b1-34c0-40b6-8f65-79f79a279996`, Slice 2).
-  2. `token.axe` — colorless Artifact — Equipment (`named_face("Axe", ...)`), equipped +1/+0, Equip `{2}` (`THOB` `6f7a3999-e341-43bb-9b8f-6c1a05b98906`, Slice 4).
-  3. `token.bird_soldier_4_4_w_flying` — 4/4 **white** Bird Soldier with flying (`THOB` `9ed2d2f3-e1b0-41e0-a29d-31624e5e9004`, Slice 4; note Scryfall's THOB token JSON omits `colors: ["W"]`, so explicitly set `Colors::from_iter([Color::White])` per Oracle text).
-  4. `token.dwarf_2_2_r` — 2/2 red Dwarf (`THOB` `9fcb3a3f-c0d4-43d4-8549-826a38bfa27d`, Slice 5).
-  5. `token.dragon_6_6_r_flying` — 6/6 red Dragon with flying (`TRTR` `84310f84-3e5f-4db8-bff1-16bef64de1a0` — earliest printing; also in THOB, Slice 5).
-  6. `token.stone_boulder` — 3/1 colorless Artifact Creature — Wall with Defender (`named_face("Stone Boulder", ...)`, `THOB` `3440e247-a733-4609-9d80-d4a5fc58ae46`, Slice 5).
-
----
-
-## Shared mechanisms
-
-### M1 — Resumable draw replacements (`Bard, King of Dale`)
-
-- **Comprehensive Rules:** CR 121.2 (drawing multiple cards is one draw at a time), CR 614.5 (each replacement effect applies at most once per event), CR 616.1 (affected player chooses order among competing draw replacements).
-- **Single engine owner:** `managym/src/flow/proposed_event.rs` (unifies all draw replacement evaluation and deletes `Game::draw_replacement` in `managym/src/flow/zones.rs`).
-- **Representation, wire & observation shapes:**
-  - Extend `ReplacementEffect::DrawInstead` in `managym/state/src/ability.rs` with `#[serde(default, skip_serializing_if = "std::ops::Not::not")] except_first_in_draw_step: bool`. Existing `Eruth, Tormented Prophet` keeps identical serialized tokens.
-  - Add `ProposedEvent::Draw { player: PlayerId, draw_step: bool }` to `managym/src/flow/proposed_event.rs`.
-  - Add `TurnState::cards_drawn_this_draw_step: [u16; 2]` (4 bytes inline in `TurnState`), zeroed on entering `StepKind::Draw` in `tick.rs` and incremented only on a committed draw while `step == StepKind::Draw`.
-  - Add `has_draw_replacement: bool` to `StaticKinds` (1 byte, zero-cost fast path when no draw replacement is active on board).
-  - Add `draw_applied: Option<Box<Vec<ReplacementId>>>` (8 bytes inline) to `EffectFrame` so child frames spawned by a draw replacement (e.g. Bard's `[DrawCards(2)]`) inherit the parent draw's applied replacement set (CR 614.5), and have `Effect::DrawCards` return/accumulate `cards_drawn` across replaced draws without losing the enclosing `EffectFrame` (e.g. `Recruit` still discards after Bard doubles its draw).
-  - Reuses existing `Decision::ChooseReplacement`; no new `Decision` variant, no v11 schema break, no new Scene fact column. `ReplacementEffect::DrawInstead`'s new `except_first_in_draw_step` field is appended to `observability.rs` and `ability_description.rs` / `record_vocabulary.rs`.
-- **External engine precedents:**
-  - **Phase:** `crates/engine/src/game/effects/draw.rs` (`start_draw_sequence_with_replacement_applied`, `draw_through_replacement_with_applied`, regression `teferi_ageless_insight_preserves_sub_ability_discard` at L1622) and `crates/engine/src/game/replacement.rs` (`ReplacementEvent::Draw`) propagate applied replacement IDs through nested draws and preserve the parent frame's remaining sub-effects.
-  - **Forge:** `forge-game/src/main/java/forge/game/replacement/ReplaceDraw.java` (L60–64: `NotFirstCardInDrawStep` checks `p.numDrawnThisDrawStep() == 0 && ownDraw`), `ReplacementHandler.java`, `forge-gui/res/cardsfolder/b/bard_king_of_dale.txt`, `t/teferis_ageless_insight.txt`.
-  - **XMage:** `Mage/src/main/java/mage/abilities/effects/common/replacement/DrawExceptFirstDrawTwoReplacementEffect.java` forwards `event` into `controller.drawCards(2, source, game, event)` for CR 614.5 dedup alongside `CardsDrawnDuringDrawStepWatcher.java` and `Mage.Sets/src/mage/cards/t/TeferisAgelessInsight.java`.
-- **Why this fits managym:** Unifying draw replacements into `proposed_event.rs` eliminates `zones.rs::draw_replacement`'s non-resumable single-choice shortcut, gives complete CR 616.1 choice offers between Bard and Eruth (skipping trivially when only one applies), keeps `Game` inline overhead to 4 bytes + 1 flag bit, and keeps fast-path draws on boards without draw replacements allocation-free for self-play and search forks.
-- **Affected workload:** Draw steps and card-draw loops (`bench_steps`, self-play) and multi-replacement draw chains; see `bard-draw-chain` under `## Stress shapes`.
-- **As built (`c0b67a694`):** see Slice 1 below; the tests are `hob::bard_draws_two_except_the_first_card_of_each_draw_step`, `hob::bard_doubles_the_cards_drawn_this_way`, `hob::bard_and_eruth_draw_replacements_are_ordered_per_draw`.
-- **Directed Rust test (planned):** `hob::bard_king_of_dale_draw_replacements_and_eruth_order` — Scenario: Bard on battlefield during controller's draw step (first draw draws 1, second draw in same draw step draws 2); Bard + Eruth during main phase casting a draw spell (player chooses order: Bard-then-Eruth exiles 4 cards; Eruth-then-Bard exiles 2 cards); two Bards draw 4 cards per non-first draw without infinite recursion; Bard + `Recruit` draws 2 then discards 1.
-
----
-
-### M2 — Amass [subtype] N & `ObjectSelector::Amassed` (`12 Amass cards`)
-
-- **Comprehensive Rules:** CR 701.47a–e (create 0/0 [subtype] Army token if controller controls no Army creature; choose an Army creature you control; put N +1/+1 counters on it; if it isn't a [subtype], it becomes a [subtype] in addition to its other types; "the Army you amassed" refers to the chosen Army even if N = 0 or counters were replaced, and refers to nothing if no Army exists).
-- **Single engine owner:** `managym/src/flow/resolution.rs` (resumable Amass step) + `managym/src/flow/proposed_event.rs` (`EventBinding::Amass` token-creation & counter-placement batches).
-- **Representation, wire & observation shapes:**
-  - Add `Effect::Amass { subtype: String, #[serde(rename = "token_name")] token: String, count: EffectValue }` and `ObjectSelector::Amassed` in `managym/state/src/ability.rs`.
-  - Add `amassed: Option<ObjectId>` on `EffectFrame` (parallel to `this_way` / `damaged_this_way`).
-  - Execution runs resumably in 4 stages with zero new `Decision` variants:
-    1. Lock `n = evaluate_value(count)` (CR 608.2h).
-    2. If controller controls no Army creature, propose `CreateTokens { token, count: 1 }` through `EventBatch` (`EventBinding::Amass`). On resume, if >= 1 controlled Army now exists (including 2 under `Bard, King of Dale`), continue with locked `n`; if 0 exist (e.g. token creation prevented/replaced by a non-Army), set `frame.amassed = None` and finish.
-    3. Choose a controlled Army creature via existing `Decision::ChooseObject` (auto-skipped under `skip_trivial` when exactly 1 Army exists; complete sequential offer when >= 2 exist, e.g. Bard doubling or Changelings).
-    4. Bind `frame.amassed = Some(army)`, propose `CounterChange(+1/+1, n)` via `EventBatch` when `n > 0` (so counter doublers / prevention apply cleanly), then add `Modification::AddSubtypes(vec![subtype])` (`EffectDuration::Indefinite`, Layer 4) if the chosen Army lacks that subtype in layered characteristics (order matches CR 701.47a: counters before subtype).
-  - Append-only v11 observation tokens: `Effect::Amass`, `ObjectSelector::Amassed`, `EventBinding::Amass` added to `observability.rs`, `record_vocabulary.rs`, `ability_description.rs`, and `heuristic/knowledge.rs`. No Scene column changes.
-- **External engine precedents:**
-  - **Phase:** `crates/engine/src/game/effects/amass.rs` (`resolve`, `continue_amass_after_token_creation`, `continue_amass_on_army`, `finalize_amass`) splits token creation and counter placement across continuations, but auto-picks the lowest `ObjectId` in `find_army` (L68–82) and mutates `base_card_types` directly (L156–157). Managym improves on both: complete `ChooseObject` offer + Layer-4 `AddSubtypes` effect.
-  - **Forge:** `forge-game/src/main/java/forge/game/ability/effects/AmassEffect.java` (L68–123: checks controlled Army, creates token, `chooseSingleEntityForEffect`, `RememberAmass`, `GameEntityCounterTable`, continuous `AddType`), `forge-gui/res/cardsfolder/g/goblin_plate_mail.txt`, `b/bolg_of_the_north.txt`.
-  - **XMage:** `Mage/src/main/java/mage/abilities/effects/keyword/AmassEffect.java` (`doAmass` L108–146: creates token if none, prompts when `possibleTargets.size() > 1`, applies `AddCardSubTypeTargetEffect` — note XMage adds subtype before counters whereas CR 701.47a places counters first).
-- **Why this fits managym:** Reusing `Decision::ChooseObject` + `EventBatch` keeps branching minimal (1 Army skips trivially under `skip_trivial`) while preserving complete offers for Bard-doubled tokens and Changelings, respects Layer 4 continuously for `layers.rs` / search forks, and cleanly supports follow-up selectors like `Goblin Plate Mail`'s `Attach(This, Amassed)` and `Bolg of the North`'s `Damage(Amassed, Target)` + `ExcessDamage`.
-- **Affected workload:** Multi-Army boards (Changelings / Bard token doubling) + spell-trigger chains; see `amass-army-choice` under `## Stress shapes`.
-- **Directed Rust test:** `hob::amass_goblins_bard_doubling_and_goblin_plate_mail_choice` — Scenario: `Bard, King of Dale` on battlefield, cast `Goblin Plate Mail` (ETB amass Goblins 2, attach to Army you amassed). Two 0/0 Goblin Army tokens enter; player chooses which receives two +1/+1 counters (the other dies to SBAs as 0/0 after resolution) and `Goblin Plate Mail` attaches to the chosen `Amassed` Army; amassing on a non-Goblin Changeling/Army adds `Goblin` in Layer 4.
-
----
-
-### M3 — Replacement-triggered reflexive occurrences (`Head of the Hunt`)
-
-- **Comprehensive Rules:** CR 614.6 (a replacement effect's modified event happens instead of the original), CR 603.12 (reflexive triggered ability created only when the action in the replacement actually occurs; uses the stack and can be responded to).
-- **Single engine owner:** `managym/src/flow/proposed_event.rs`.
-- **Representation, wire & observation shapes:**
-  - Extend `ReplacementEffect::ExileIfWouldDie` in `managym/state/src/ability.rs` with `#[serde(default, skip_serializing_if = "Vec::is_empty")] then: Vec<Effect>`. Existing `ExileIfWouldDie` callers (`Gnashing of Teeth`, `Pinecone Strike`, FRA cards) serialize identically with zero token drift.
-  - On `PendingEvent`, add `reflexive_triggers: Option<Box<Vec<ReflexiveTriggerPayload>>>` (8 bytes inline, `None` on every ordinary move) recording `{ source, controller, effects, x }` only when `ExileIfWouldDie` with non-empty `then` is actually applied during `apply_proposed_event`.
-  - After the event commits in `commit_event_batch` (mirroring `removed_this_way` / `enqueue_inline_trigger` at `proposed_event.rs:1764`), enqueue each recorded reflexive trigger onto `pending_triggers` so it goes on the stack normally (unlike Kalitas's inline token creation).
-  - If a competing replacement (e.g. `Gnashing of Teeth`) exiles the creature first, `Head of the Hunt`'s replacement does not apply and queues no Wolf trigger. If `Head of the Hunt` dies simultaneously with opposing creatures (Wrath), its replacement was active as the batch was proposed, so opposing creatures are exiled and each exiled creature queues a reflexive Wolf trigger.
-  - Append-only observation tokens: `then` field on `ReplacementEffect::ExileIfWouldDie` wired in `observability.rs` and `ability_description.rs`.
-- **External engine precedents:**
-  - **Phase:** `crates/engine/src/game/replacement.rs` (`stash_post_replacement_continuation` at L1083 handles post-replacement continuations; no direct `ExileIfWouldDie` reflexive trigger found).
-  - **Forge:** `forge-gui/res/cardsfolder/h/head_of_the_hunt.txt` models this explicitly as `R:Event$ Moved` -> `DB$ ChangeZone` + `SubAbility$ DBImmediateTrigger` (`DB$ ImmediateTrigger` -> `DB$ Token`), contrasting with `k/kalitas_traitor_of_ghet.txt` which creates the token inline inside the replacement.
-  - **XMage:** `Mage.Sets/src/mage/cards/k/KalitasTraitorOfGhet.java` implements inline replacement tokens and `ReflexiveTriggeredAbility` implements CR 603.12 reflexive triggers; no HOB `HeadOfTheHunt` card implementation exists yet in XMage.
-- **Why this fits managym:** Keeps `PendingEvent` compact (`Option<Box<...>>` = 1 pointer, zero heap allocation on non-reflexive moves), preserves exact CR 603.12 stack interaction (opponents can respond to the Wolf trigger), and respects CR 616.1 when competing exile replacements exist.
-- **Affected workload:** Mass creature destruction with `Head of the Hunt` on board; see `head-of-hunt-wrath` under `## Stress shapes`.
-- **Directed Rust test:** `hob::head_of_the_hunt_simultaneous_wrath_and_competing_exile` — Scenario: (1) `Head of the Hunt` + two opposing creatures die simultaneously to a board wipe -> both opposing creatures are exiled and two reflexive 2/2 Wolf triggers go on the stack; (2) an opposing creature hit by `Gnashing of Teeth` dies and its controller chooses `Gnashing of Teeth`'s exile replacement first -> creature is exiled, zero Wolf triggers fire.
-
----
-
-### M4 — `EffectDuration::WhileSourceOnBattlefield` & `Modification::PreventDamageDealtBy` (`Old Fat Spider Can't See Me`)
-
-- **Comprehensive Rules:** CR 611.2b (duration "for as long as [source] remains on the battlefield" starts only if source is currently on the battlefield and persists through control changes until source leaves the battlefield), CR 615.1a / 615.12 (prevention effect created by a resolving spell/ability is an engine prevention effect on damage dealt by the affected object — not a granted ability — so ability removal does not strip it, and "damage can't be prevented" overrides it).
-- **Single engine owner:** `managym/src/flow/effects.rs` (duration lifecycle) + `managym/src/flow/proposed_event.rs` (`damage_replacement_candidates`).
-- **Representation, wire & observation shapes:**
-  - Add `EffectDuration::WhileSourceOnBattlefield` in `managym/state/src/effect.rs`. In `effects.rs`, applying an effect with `WhileSourceOnBattlefield` is a no-op if `source_object` is no longer on the battlefield (CR 611.2b); `end_effects_on` removes it when `source_object` leaves the battlefield; `end_effects_for_control_change` does **not** end it (unlike `WhileSourceControlled`).
-  - Add `Modification::PreventDamageDealtBy` in `managym/state/src/effect.rs`, appended to `EFFECT_RECORD_NAMES` in `managym/src/agent/record_vocabulary.rs` (append-only v11).
-  - In `proposed_event.rs::damage_replacement_candidates`, inspect active continuous effects targeting `damage_source` for `Modification::PreventDamageDealtBy` and emit a `ModifyDamage { PreventAll }` replacement candidate (so CR 615.12 "damage can't be prevented" and CR 616.1 replacement ordering work automatically without extra branching).
-  - Add descriptions/tokens in `ability_description.rs`, `observability.rs`, and `heuristic/knowledge.rs`. No Scene column changes.
-- **External engine precedents:**
-  - **Phase:** `crates/engine/src/game/replacement.rs` models damage-prevention shields in the damage replacement pipeline; no direct `WhileSourceOnBattlefield` + `PreventDamageDealtBy` card precedent found.
-  - **Forge:** `forge-gui/res/cardsfolder/o/old_fat_spider_cant_see_me.txt` uses `Duration$ AsLongAsInPlay` paired with `forge-game/src/main/java/forge/game/replacement/ReplaceDamage.java`, but grants the keyword text `"Prevent all damage that would be dealt by CARDNAME."` (which ability-removal effects would erroneously strip).
-  - **XMage:** `Mage/src/main/java/mage/abilities/effects/common/PreventDamageByTargetEffect.java` subclasses `PreventionEffectImpl` with `Duration.WhileOnBattlefield`, keeping prevention off the target's ability list so ability removal cannot clear it.
-- **Why this fits managym:** Modeling prevention as a continuous `Modification` consulted by `damage_replacement_candidates` avoids granting a fake ability (preserving CR 615.1a under `LoseAllAbilities`), reuses the existing damage-replacement pipeline for CR 615.12/616.1, adds zero per-object memory, and reuses `end_effects_on` cleanup on zone exit.
-- **Affected workload:** Damage events on boards with active continuous effects (O(active continuous effects targeting `damage_source`), negligible on ordinary boards; covered alongside `head-of-hunt-wrath` / Saga IV cleanup).
-- **Directed Rust test:** `hob::old_fat_spider_duration_control_change_ability_loss_and_unpreventable` — Scenario: Saga chapters I–III prevent all damage dealt by a target creature; (1) opponent gains control of the Saga -> prevention remains active; (2) affected creature loses all abilities -> damage is still prevented; (3) "damage can't be prevented" effect lets damage through; (4) chapter IV resolves and Saga is sacrificed -> prevention ends immediately.
-
----
-
-### M5 — Arbitrary-attachment `Effect::Attach` & `CardPredicate::equipped` (`Dáin Ironfoot`)
-
-- **Comprehensive Rules:** CR 701.3a–b (attach an object other than the source to a target permanent), CR 301.5c (Equipment attached to a creature makes it "equipped"), CR 603.12 (single reflexive trigger attaches all Axe tokens created by the trigger — including 2 under Bard — to the chosen creature).
-- **Single engine owner:** `managym/src/flow/resolution.rs` (attachment execution) + `managym/src/flow/{statics,layers}.rs` (`CardPredicate::equipped` matching & read-set tracking).
-- **Representation, wire & observation shapes:**
-  - Unify `Effect::AttachSourceTo { what }` into:
-    ```rust
-    Effect::Attach {
-        #[serde(default = "ObjectSelector::this", skip_serializing_if = "ObjectSelector::is_this")]
-        attachment: ObjectSelector,
-        what: ObjectSelector,
-    }
-    ```
-    in `managym/state/src/ability.rs`, deleting `Effect::AttachSourceTo` and registering `(Variant, "Effect::AttachSourceTo", Some("Effect::Attach"))` + `(Structure, "/Effect::AttachSourceTo", Some("/Effect::Attach"))` in `managym/src/cards/token_renames.rs` so existing TLA+FDN checkpoints inherit the learned vector and existing callers serialize identically (`attachment: This` skipped).
-  - Generalize `resolution.rs::attach_source_to` -> `attach_permanent_to(attachment_id, host_id)` (preserving Aura spell `FrameCompletion::Spell` handling when `attachment` is `This`). For `Dáin Ironfoot`: `[CreateToken("token.axe", 1), If(CreatedThisWay.count() >= 1, [Remember(CreatedThisWay), WhenYouDo([Attach(Remembered, Target(creature_you_control))])])]`.
-  - Add `#[serde(default, skip_serializing_if = "std::ops::Not::not")] equipped: bool` to `CardPredicate` in `managym/state/src/predicate.rs`. Matches battlefield permanents that have at least one non-phased-out permanent attached to them with subtype `"Equipment"` in layered characteristics (distinct from Auras).
-  - Update `CardPredicate::only_card_types`, `layers.rs` static read-set classification (an `equipped` predicate depends on attachments + Layer 4 subtypes), `mana/profile.rs`, `ability_description.rs`, `observability.rs`, and `heuristic/knowledge.rs`.
-- **External engine precedents:**
-  - **Phase:** `crates/engine/src/game/effects/attach.rs` (`Effect::Attach { attachment, .. }`, `resolve_attachment_ids`, `resolve_reflexive_attach`) already uses one unified `Attach` effect for source and non-source attachments.
-  - **Forge:** `forge-game/src/main/java/forge/game/ability/effects/AttachEffect.java` supports an optional `Object$` parameter for non-source attachments, and `forge-gui/res/cardsfolder/d/dain_ironfoot.txt` uses `Creature.equipped+attacking` (note: Forge's `RememberEach$ True` erroneously queues two separate triggers under token doubling; our `Remember(CreatedThisWay)` + single `WhenYouDo` faithfully follows CR 603.12).
-  - **XMage:** `Mage/src/main/java/mage/abilities/effects/common/AttachEffect.java` and `Mage/src/main/java/mage/filter/predicate/permanent/EquippedPredicate.java` (`anyMatch(attachment -> attachment.hasSubtype(SubType.EQUIPMENT, game))`).
-- **Why this fits managym:** Eliminates a split vocabulary (`AttachSourceTo` vs a hypothetical `AttachRememberedTo`), preserves checkpoint compatibility via `token_renames.rs`, keeps `CardPredicate::equipped` O(attachments on host) with proper layer read-set invalidation, and lets `Dwarven Shortsword` + `Dáin Ironfoot` share one attachment path.
-- **Affected workload:** Combat-phase anthem evaluation (`layers.rs` cache invalidation on attach/unattach) and Bard + Dáin token creation; bounded by attachment count on attacking creatures.
-- **Directed Rust test:** `hob::dain_ironfoot_bard_double_axe_and_equipped_vs_aura` — Scenario: (1) `Dáin Ironfoot` + `Bard, King of Dale` -> ETB creates two Axe tokens and puts **one** reflexive trigger on the stack attaching both Axes to one target creature you control; (2) when Dáin attacks, an attacking creature with an Equipment gains double strike, while an attacker with only an Aura (and Dáin itself) does not.
-
----
-
-### M6 — Delayed-trigger captured count (`DelayedTrigger.x`), `PlayerSelector::SourceOwner`, and triggered-ability target division (`The Eagles Are Coming!`, `Gandalf, Wandering Wizard`, `Gandalf, Spark Starter`)
-
-- **Comprehensive Rules:** CR 603.7 / 608.2h (delayed trigger captures a value determined when the creating effect resolves, e.g. the count of creatures actually returned to hand by `The Eagles Are Coming!`), CR 108.3 (`SourceOwner` — `Gandalf, Wandering Wizard` puts itself into its **owner's** library even if stolen by an opponent), CR 603.3d / 601.2d (triggered ability dividing damage among targets locks integer >= 1 shares when placed on the stack; if a target becomes illegal, its share is lost).
-- **Single engine owners:**
-  - `managym/src/flow/{resolution,triggers}.rs` & `managym/state/src/trigger.rs` (delayed `x` capture and `PlayerSelector::SourceOwner`).
-  - `managym/src/flow/{game,play,triggers}.rs` (`DivisionParent::Trigger` sharing `begin_division` / `advance_division`).
-- **Representation, wire & observation shapes:**
-  - `Effect::CreateDelayedTrigger`: add `#[serde(default, skip_serializing_if = "Option::is_none")] x: Option<Box<EffectValue>>` (mirrors `Effect::WhenYouDo`, zero serialization drift on existing delayed triggers). `DelayedTrigger` gets `#[serde(default, skip_serializing_if = "crate::state::is_zero")] pub x: i32` (4 bytes), evaluated when `CreateDelayedTrigger` resolves and copied to `PendingTrigger.x` when the delayed trigger fires.
-  - `PlayerSelector::SourceOwner` in `managym/state/src/ability.rs`: resolves owner of `frame.source()` via live object, LKI snapshot, or `objects.provenance` (so even if Gandalf left the battlefield before its trigger resolves, its owner is still known; note `Gandalf, Wandering Wizard`'s library placement checks that `ExactSource` is still on the battlefield).
-  - Triggered target division: add `#[serde(default, skip_serializing_if = "Vec::is_empty")] pub target_divisions: Vec<i32>` to `PendingTrigger` and `TriggeredAbilityOnStack`, and add `DivisionParent::Trigger(Box<TriggerPlacement>)` to the existing division state machine in `play.rs` / `game.rs`. When placing a triggered ability whose `TargetRequirement` has `divide: Some(total)` and `targets.len() >= 2`, invoke the existing `begin_division` -> `Decision::DivideAmount` -> `advance_division` flow (auto-assigning `[total]` when 1 target is chosen), then push onto the stack where `stacked.target_divisions()` already drives `Effect::DealDividedDamage`.
-  - No new `Decision` variant; no Scene column changes. Append `PlayerSelector::SourceOwner` and `CreateDelayedTrigger.x` to `observability.rs`, `record_vocabulary.rs`, `ability_description.rs`, and `heuristic/knowledge.rs`.
-- **External engine precedents:**
-  - **Phase:** `crates/engine/src/game/effects/delayed_trigger.rs` (L471–507 snapshots the returned-object count into `QuantityExpr::Fixed` on the delayed trigger) and `crates/engine/src/game/triggers.rs` (L15335, L15959, L16305, L41358 implement CR 603.3d target division during trigger placement).
-  - **Forge:** `forge-gui/res/cardsfolder/t/the_eagles_are_coming.txt` (`RememberObjects$ Remembered` + `TokenX:Remembered$Amount`) and `b/bogardan_hellkite.txt` (`TargetMin$ 1 | TargetMax$ 5 | DividedAsYouChoose$ 5` on an ETB trigger).
-  - **XMage:** `Mage.Sets/src/mage/cards/b/BogardanHellkite.java` (`TargetAnyTargetAmount(5)` on `EntersBattlefieldTriggeredAbility`); no HOB Eagles/Gandalf cards yet in XMage.
-- **Why this fits managym:** Reusing `Decision::DivideAmount` and `Effect::WhenYouDo`'s `x: Option<Box<EffectValue>>` pattern avoids parallel mechanisms, bounds `Gandalf, Spark Starter` to at most 3 targets (3 damage with >= 1 per target), preserves exact fork/replay state, and keeps `DelayedTrigger` inline (+4 bytes).
-- **Affected workload:** Multi-target bounce & upkeep token bursts, plus ETB divided damage on wide boards; see `gandalf-spark-division` and `eagles-kicked-bounce` under `## Stress shapes`.
-- **Directed Rust tests:**
-  1. `hob::the_eagles_are_coming_kicked_captures_actual_returned_count` — Scenario (corrected in 4b per rulings): kicked Eagles targets 3 owned creatures + 1 token, one creature leaves in response; the 2 remaining creatures and the token reach hand and are counted (tokens count); the next upkeep creates exactly 3 Bird Soldiers, even after a returned card left the hand, and no later upkeep creates more.
-  2. `hob::gandalf_wandering_wizard_owner_library_when_stolen` — Scenario (corrected in 4b per Oracle: "{6}: Gandalf's owner shuffles him into their library and draws three cards"): opponent steals Gandalf and activates it -> Gandalf goes into its **owner's** library and the owner draws 3; if Gandalf leaves in response, it stays where it went and the owner still draws 3.
-  3. `hob::gandalf_spark_starter_divided_damage_and_illegal_target` — Scenario: Gandalf ETB divides 3 damage as 2 + 1 across two creatures; first target is removed in response -> second target still takes exactly 1 damage (not 3).
-
----
-
-### M7 — Unified graveyard-departure trigger (`TriggerCondition::LeavesGraveyard` — `Along the Crooked Way` & `Fang, Fearless l'Cie`)
-
-- **Comprehensive Rules:** CR 603.10a (zone-change triggers that watch cards leaving a graveyard look back in time to just before the move, firing once per matching card for "Whenever a [predicate] card leaves your graveyard" and once per event batch for "Whenever one or more cards leave your graveyard").
-- **Single engine owner:** `managym/src/flow/triggers.rs` (unifies and deletes `TriggerCondition::CardsLeaveYourGraveyard`, migrating its sole user `fin.rs::fang()`).
-- **Representation, wire & observation shapes:**
-  - Replace `TriggerCondition::CardsLeaveYourGraveyard` in `managym/state/src/ability.rs` with:
-    ```rust
-    TriggerCondition::LeavesGraveyard {
-        whose: Actor,
-        #[serde(default, skip_serializing_if = "CardPredicate::is_any")]
-        predicate: CardPredicate,
-        per: Per,
-    }
-    ```
-    - `Along the Crooked Way`: `LeavesGraveyard { whose: Actor::You, predicate: CardPredicate::creature(), per: Per::Object }`.
-    - `Fang, Fearless l'Cie` (`fin.rs`): `LeavesGraveyard { whose: Actor::You, predicate: CardPredicate::any(), per: Per::Batch }`.
-  - In `triggers.rs::drain_pending_events`, for each `Event::CardMoved { from: Some(ZoneType::Graveyard), to, kind: ObjectKind::Card, .. }` where `to != ZoneType::Graveyard`: check pre-batch `graveyard_sources` (`TriggerIndex` bucket), match `whose` against the moved card's owner and `recorded_object_matches_predicate` against its pre-move characteristics. Queue one trigger per matching card when `per == Per::Object`, or deduplicate per `(source, ability_index)` per event batch when `per == Per::Batch`.
-  - `CardsLeaveYourGraveyard` is FIN-only (not in TLA+FDN champion checkpoint); verify with `test_checkpoint_binding.py` and add a `token_renames.rs` retirement entry only if any historical fixture references it. Update `observability.rs`, `record_vocabulary.rs`, `ability_description.rs`, and `heuristic/knowledge.rs`.
-- **External engine precedents:**
-  - **Phase:** `crates/engine/src/game/triggers.rs` (L27855 `TriggerMode::ChangesZone` with `origin: Some(Zone::Graveyard)` and predicate filter).
-  - **Forge:** `forge-gui/res/cardsfolder/a/along_the_crooked_way.txt` and `s/syr_konrad_the_grim.txt` (`T:Mode$ ChangesZone | Origin$ Graveyard | Destination$ Any | ValidCard$ Creature.YouOwn`).
-  - **XMage:** `Mage/src/main/java/mage/abilities/common/CardsLeaveGraveyardTriggeredAbility.java` (batch + `FilterCard`) and `Mage.Sets/src/mage/cards/s/SyrKonradTheGrim.java` (per-card `ZONE_CHANGE` from `Zone.GRAVEYARD`).
-- **Why this fits managym:** Follows the exact `whose + predicate + per: Per` pattern already used by `Attacks` and `EntersTheBattlefield`, removes a single-card special case (`CardsLeaveYourGraveyard`), and reuses `TriggerIndex`'s existing `graveyard_sources` bucket with zero extra scan on boards without graveyard-departure triggers.
-- **Affected workload:** Mass graveyard exile with `Along the Crooked Way` on board; see `along-crooked-way-mass-exile` under `## Stress shapes`.
-- **Directed Rust test:** `hob::along_the_crooked_way_per_creature_and_batch_exile` — Scenario: three creature cards and two noncreature cards are exiled from controller's graveyard in one simultaneous batch -> triggers exactly 3 times (amassing Goblins 1 three times), while noncreature departures and opponent graveyard departures do not trigger; `fin::fang_*` regression still fires once per batch.
-
----
-
-## Stress shapes
-
-For `card-perf` (`managym/examples/bench_states/hob.rs`, registered in Slice 6):
-
-- **`bard-draw-chain`** (linked: `M1`): `Bard, King of Dale` + `Eruth, Tormented Prophet` + N consecutive draws (`Rage into the Valley` / `Recruit` chain, N = 4, 8, 16); decision reached: `ChooseReplacement` on draw; grows: chained replacement decisions and per-draw `EventBatch` evaluations (plus zero-overhead control without Bard/Eruth via `StaticKinds`).
-- **`amass-army-choice`** (linked: `M2`): N distinct controlled Army creatures (Goblin Army + Bard-doubled tokens / Changelings) + `Bothersome Noisemaker` / `Goblin Plate Mail` resolving amass; decision reached: `ChooseObject` for Army selection; grows: distinct Army offers and Layer-4 `AddSubtypes` active effects.
-- **`along-crooked-way-mass-exile`** (linked: `M7`, `M2`): `Along the Crooked Way` + N creature cards in graveyard exiled simultaneously; step reached: trigger collection & placement (`ChooseTriggerOrder`); grows: N per-card triggers queued simultaneously from a single batch.
-- **`head-of-hunt-wrath`** (linked: `M3`, `M4`): `Head of the Hunt` + N opposing creatures dying simultaneously (with optional competing `ExileIfWouldDie`); decision reached: `ChooseReplacement` + N reflexive Wolf triggers; grows: batch `PendingEvent` count and reflexive trigger queue size.
-- **`gandalf-spark-division`** (linked: `M6`): `Gandalf, Spark Starter` entering onto a battlefield with N legal creature targets; decision reached: target selection & `DivideAmount` among 1–3 targets; grows: distinct legal targets while verifying division branching stays capped at 3 targets.
-- **`eagles-kicked-bounce`** (linked: `M6`): Kicked `The Eagles Are Coming!` with N owned creatures on battlefield; decision reached: sequential "any number" target selection + upkeep token creation (doubled with Bard); grows: sequential target picks and simultaneous token creation batch size.
-
----
-
-## Card performance check
-
-**Route to `optimize`.** The default `bench_search` used 2.24% more retired
-instructions on this branch with identical action scores. Scope
-`engine-measure` to that regression and the search replies at four HOB
-checkpoints: `amass-army-choice/army`, `gandalf-spark-division/targets`,
-`head-of-hunt-wrath/wolves` and `along-crooked-way-mass-exile/triggers`.
-Pre-existing shared engine costs belong in `engine-performance` Tasks.
-
-### Curated matchup
-
-Built the same locked release examples at the synchronized Task base and
-candidate, using the workspace default members without the `benchmark`
-feature. Each binary ran once with its default arguments on the same host.
-`/usr/bin/time -l` measured the process directly.
-
-| Workload | Base `8936514ea0` instructions | Candidate `b3b7644e24` instructions | Change |
-|---|---:|---:|---:|
-| `bench_steps` | 36,870,708,673 | 37,356,792,548 | +1.32% |
-| `bench_search` | 653,034,819,459 | 667,654,619,757 | +2.24% |
-
-Both builds completed all 512 games in 117,146 steps with digest
-`14376018159429316568`. Search matched at every decision on legal action
-count and matched each seed's full score digest, with 40 decisions per
-seed and zero simulation caps.
-
-| Search seed | Simulations | BLAKE3 score digest on both builds |
-|---|---:|---|
-| 1 | 8,640 | `e4955bc8b7e09297bcc86f3a6f9f391cfd81fe7333f1e1d431b4110d4c88fe8a` |
-| 2 | 7,360 | `ae1e20eb60e423777d2105a57cc675bf4449fb3c791e428a69d4a62b38c8e087` |
-| 3 | 6,784 | `70c447c18e3c0622f63a2b85a784b155b01e49eab6472a7e98e6d3478300cc64` |
-
-### HOB boards
-
-Measured candidate `b3b7644e24` on an Apple M4 Max with macOS 26.7.4 and
-Rust 1.98.1. The release `bench_states` harness ran all six HOB recipes at
-N = 4, 8 and 16, through every default layer. Payment calls and expanded
-payment states were zero in all 315 rows. To measure the work in each cell,
-a temporary copy of the example read macOS `ri_instructions` immediately
-around the layer operation. Values below are medians of three, excluding
-fixture setup and the harness's outer fork. The copy reproduced every stock
-work counter and digest.
-
-| Recipe | Search checkpoint | Instructions per search reply, millions (4 / 8 / 16) | Simulations per reply | Instructions to resolve the spell or ability, thousands (4 / 8 / 16) |
-|---|---|---:|---:|---:|
-| `bard-draw-chain` | replacement | 5.61 / 5.54 / 5.71 | 8 / 8 / 8 | 203 / 217 / 243 |
-| `amass-army-choice` | army | 4.67 / 10.44 / 28.67 | 16 / 32 / 64 | 174 / 210 / 293 |
-| `along-crooked-way-mass-exile` | triggers | 4.14 / 2.51 / 5.56 | 16 / 32 / 64 | 161 / 237 / 393 |
-| `head-of-hunt-wrath` | wolves | 4.97 / 3.04 / 8.07 | 16 / 32 / 64 | 190 / 313 / 568 |
-| `gandalf-spark-division` | targets | 8.49 / 16.46 / 40.07 | 28 / 44 / 76 | 107 / 129 / 174 |
-| `eagles-kicked-bounce` | upkeep | 6.82 / 10.64 / 20.71 | 8 / 8 / 8 | 199 / 321 / 641 |
-
-The resolution column measures one `step:resolve` through the next decision.
-For Bard that step reaches the first replacement choice. Gandalf's subsequent
-`divide` checkpoint used 4.02 / 4.89 / 6.97 million instructions at eight
-simulations each. Selecting one Army cost 101 / 125 / 170 thousand instructions
-and selecting one Gandalf target cost 67 / 84 / 120 thousand. Search from those
-choices grew to 6.14× and 4.72× the size-4 instruction count, respectively.
-
-Four steps can finish ordering four simultaneous triggers. Sizes 8, 12 and
-16 keep the rollout in the larger queue and use 32, 48 and 64 simulations.
-Across those sizes, Head's `wolves` search took 3.04 / 5.24 / 8.07 million
-instructions. Along's `triggers` search showed a smaller increase at
-2.51 / 3.99 / 5.56 million. Doubling the larger queue from 8 to 16 cost
-2.65× for Head and 2.22× for Along. The Eagles upkeep search took
-10.64 / 15.56 / 20.71 million at a fixed eight simulations across the same
-three sizes.
-
-Stock all-layer digests, with the six recipes in harness order, were
-`924688d1e805726190d2c5fe9b5d27bf147a088092f1331bd93ed59ccff67641`
-for `--sizes 4` (105 rows) and
-`b922d65b52fe45f7c506e6f8457325ab334b5a12651bcf37d3940bb75f989ea2`
-for `--sizes 8,16` (210 rows). Peak RSS was 42 MiB at size 4. A 4× projection
-for size 16 was 167 MiB on the 128 GiB host. The larger run peaked at 42 MiB.
-
-## Engine measurements
-
-**Record a draw without invalidating the entire board.**
-The candidate spent 4.34% of curated search samples in the turn-based draw,
-up from 2.67% on base. Steps that recorded a draw accounted for 87% of the
-extra instructions inside `Env::step` on the separate random-play workload.
-
-### Curated comparison
-
-The native sources at `6333548590` are identical to the card-performance
-candidate `b3b7644e24`. A second run against `8936514ea0` used the CI
-workspace release build, default arguments and no benchmark counters.
-The preceding table supplies the original instruction baseline and digests.
-These wall times and instruction counts come from independent, unsampled
-processes measured with `/usr/bin/time -l` on the same M4 Max.
-
-| Workload | Base wall | Candidate wall | Base retired instructions | Candidate retired instructions |
-|---|---:|---:|---:|---:|
-| `bench_steps` | 3.40 s | 3.37 s | 36,885,428,824 | 37,378,899,093 (+1.34%) |
-| `bench_search` | 42.14 s | 48.69 s | 653,010,120,580 | 667,598,853,323 (+2.23%) |
-
-Host contention limits wall-time comparisons. Steps again matched on all
-117,146 decisions' aggregate digest. All three search score digests, action
-counts, simulation counts and cap hits matched between builds.
-
-Separate 1 ms macOS `sample` profiles covered the three default search seeds
-on both builds. The denominator is stacks inside `flat_mc_scores`. The
-turn-based draw is the direct `turn_tick → draw` (base) or
-`turn_tick → run_draws` (candidate) call. It accounted for 2,076/77,869 and
-2,223/51,209 samples respectively. Excluding its nested
-`move_object_with_entry` left 170 and 1,019 samples. On the candidate,
-685 of those 1,019 passed through `drain_pending_events`, 525 through
-`trigger_index` and 414 through `evaluate_board`. Those counts overlap.
-The base also matches draw triggers later in the step, so time under a
-different caller alone cannot establish extra work.
-
-A temporary copy of `bench_steps` read macOS `ri_instructions` immediately
-around each `Env::step`. It grouped nonterminal steps by whether the
-per-seat draw counts, summed at the end of the step, increased (counting
-from zero across a turn boundary). Both builds produced the stock digest.
-
-| Step group | Steps on each build | Base instructions | Candidate instructions | Difference |
-|---|---:|---:|---:|---:|
-| Recorded a draw | 14,867 | 7,309,320,645 | 7,715,660,444 | +406,339,799 |
-| Other nonterminal steps | 101,767 | 28,754,294,116 | 28,812,266,379 | +57,972,263 |
-| Terminal steps | 512 | 225,572,619 | 226,904,559 | +1,331,940 |
-
-With the benchmark counters enabled, those same draw steps rebuilt 79,872
-layer boards and 73,498 trigger indexes on base, versus 95,406 and 89,032
-on the candidate. Draw steps account for 15,534 of the 15,727 additional
-rebuilds of each kind across all steps. The stock counter-enabled
-`bench_steps` reproduced the rise from 238,566 to 254,293 boards and from
-191,146 to 206,873 trigger indexes.
-
-### HOB search profiles
-
-The stock release `bench_states` run repeated all six recipes at sizes 4,
-8 and 16. Its 105-row and 210-row digests matched the card-performance
-receipts above. For CPU sampling only, a temporary copy selected one
-size-16 checkpoint per process and used 16 worlds × 4 rollouts. It kept the
-four-step horizon, seed 23 and the harness's three replies. Only stacks
-inside search count below. Instructions per simulation use the ordinary
-4-world replies from the preceding measurements.
-
-| Checkpoint | Thousands of instructions per simulation, size 8 → 16 | Size-16 CPU samples |
-|---|---:|---|
-| Army choice | 326 → 448 | 66/76 in `Game::step`, including 18 in `layer_board` and 15 in `advance_target_selection` |
-| Gandalf targets | 374 → 527 | 119/134 in `random_playout`, 31/134 in `layer_board`, 4/134 in `trigger_requirements` |
-| Head's Wolves | 95 → 126 | 6/20 in `Game::clone`, 6/20 in `flush_triggers` |
-| Along's triggers | 78 → 87 | 6/17 in `Game::clone`, 4/17 in `layer_board` |
-
-At sizes 8 and 16, both trigger-order searches made 32 and 64 simulations
-and rebuilt 168 and 328 boards respectively. Army choice also doubled its
-simulations. Gandalf went from 44 to 76. Each search scores every legal
-action on a growing board. The short trigger profiles support only coarse
-attribution. They leave no separate HOB-specific optimization to schedule.
-Shared board evaluation, game cloning and ordering large trigger queues
-remain follow-ups for `engine-performance` if those workloads warrant them.
-
-### Performance slice 1 — Completed draws advance the history revision
-
-Implemented in `1c85601c51` from pass start `1f265358f6`. After the
-library-to-hand move, `TrackedState::record_draw` updates the active
-player's step flag and returns the drawing seat's ordinal for `CardDrawn`.
-The regression test compares a committed active-player draw with the same
-zone move in a fork. Only the draw advances the history revision once more.
-
-| Default workload | Before, retired instructions | After, retired instructions | Change | After vs. Task base | After wall |
-|---|---:|---:|---:|---:|---:|
-| `bench_steps` | 37,378,899,093 | 37,014,632,685 | −0.97% | +0.35% | 2.98 s |
-| `bench_search` | 667,598,853,323 | 655,718,650,284 | −1.78% | +0.41% | 46.94 s |
-
-The prior profile supplies the before and Task-base measurements above.
-The sync at pass start changed no native sources. The candidate used the
-same locked workspace release examples and default arguments on the M4 Max.
-All 512 games completed in 117,146 steps with the recorded digest. All three
-search score digests and simulation counts matched, with zero cap hits.
-
-The counter-enabled step run (3.01 s) returned to the Task base's 238,566
-layer boards and 191,146 trigger indexes, eliminating 15,727 rebuilds of
-each. The six HOB recipes kept both aggregate digests above and every row's
-output and payment witness. Total layer boards in the 105 size-4 rows fell
-from 1,800 to 1,738 (0.70 s), and in the 210 size-8/16 rows from 5,734 to
-5,595 (0.07 s). No row rebuilt more boards. Peak RSS was 43 MiB or less.
-
-The debug layer and payment checks and HOB benchmark self-test passed
-(18 tests, 58.30 s including build and the first regression-test attempt).
-The first fixture had played out its library. The corrected regression
-uses a fresh game and passed in 41.97 s including compilation.
-
-The pass-scoped verifier (`--base 1f265358f6`) passed in 517.41 s with
-2,672 Rust tests and 231 Python tests. The card checks include Bard's
-first draw, Bard and Eruth's replacement order, Eruth on an empty library,
-second-draw trigger ordinals and history-dependent power. The full suites
-and the Engine Budget comparison on the CI runner remain for CI.
-
-### Performance review — advance
-
-The draw-history change removed all 15,727 excess layer-board rebuilds and
-all 15,727 excess trigger-index rebuilds in curated play. The search
-instruction saving reproduced. The smaller step saving varied across runs.
-
-The review rebuilt the locked release examples without benchmark counters
-on the same M4 Max at `7dceb44439`. Its native sources match `1c85601c51`.
-The synchronized base `4c92fda1b4` and measured base `8936514ea0` have
-identical Rust sources and lockfile. The base numbers below come from the
-earlier run, and the candidate numbers are fresh unsampled processes.
-
-| Default workload | Review retired instructions | vs. base | vs. before the fix | Review wall |
-|---|---:|---:|---:|---:|
-| `bench_steps` | 37,390,758,270 | +1.37% | +0.03% | 17.19 s |
-| `bench_search` | 657,068,868,575 | +0.62% | −1.58% | 153.84 s |
-
-Host contention precludes a wall-time gain claim. Both the unsampled
-and separately sampled runs reproduced the 117,146-step digest across
-512 completed games and all three full search score digests, with the
-same simulation counts and zero cap hits. The draw-revision regression
-and eight Bard debug tests also passed in review.
-
-In a 75 s, 1 ms search profile, 2,108 of 61,172 samples inside
-`flat_mc_scores` were in the turn-based draw. Of the 630 outside
-`move_object_with_entry`, nine reached `trigger_index` and zero reached
-`evaluate_board` (previously 525 and 414 out of 1,019). Pending event
-dispatch accounted for 232 of the 630 and replacement questions for 121.
-Only four landed in frame construction. A separate step profile found 26
-turn-based draw samples outside the zone move among 5,426 in `Env::step`.
-Neither profile identified a second redundant rebuild or a substantial
-draw-specific allocation hotspot.
-
-The HOB measurements flagged superlinear search growth at the Army,
-Gandalf and two trigger-order checkpoints as legal choices and board size
-increased. Their profiles identified shared rollout, layer, clone and
-trigger work. All 315 HOB rows retained their witnesses after the fix.
-Those shared costs remain with `engine-performance`. The full suites and
-the CI Engine Budget remain pending.
-
-## Build slices
-
-Finished slices (details in their commits and the commit messages):
-
-- Slice 1 — `c0b67a694`: `M1`, Bard. Draws are `ProposedEvent::Draw` in one `EventBatch` per draw bound `EventBinding::Draw { owed, start }`; `DrawInstead` sets `PendingEvent.instead`; `Game::draw`/`draw_replacement` deleted; "first draw in the draw step" reads `TurnState.active_drew_this_step`. No `StaticKinds` fast path was built.
-- Slice 2 — `d31d08609` + `32e9e314f`: `M2` + `M7`, 12 Amass cards. `Effect::Amass` runs in place; `EventBinding::Amass` drops the requeued locked instruction when the token was replaced away; the Army is an ordinary `ChooseObject`; `EffectFrame.amassed` backs `ObjectSelector::Amassed`. Token rename `CardsLeaveYourGraveyard -> LeavesGraveyard`.
-- Slice 3 — `b045c6b0e`: `M3` + `M4`, Head of the Hunt, Old Fat Spider. `ExileIfWouldDie.then` -> `PendingEvent.reflexive`; `PreventDamageDealtBy` is a `ModifyDamage { PreventAll }` candidate; v11 duration category 6 -> 7 (sized reading).
-- Slice 4a — `d1aa39aea`: `M5`, Dáin, `token.axe`. `Effect::Attach { attachment, what }` replaces `AttachSourceTo` (token rename); one `attach_permanent_to`. Dáin grants double strike (Oracle; the sketch's menace was wrong).
-- Slice 4b — `d84cf5232`: `M6`, Eagles, both Gandalfs, Bird Soldier token. `DelayedTrigger.x`, `PlayerSelector::SourceOwner`, triggered division through `DivisionParent::Trigger`. Tests follow Oracle where sketches were wrong.
-- Slice 5 — `8ffb97526`: 22 composing cards, `recruit()`, Dwarf / 6/6 Dragon / Stone Boulder tokens; catalog-only.
-- Slice 6 — `d95755c45` + `e50839b79` + `bcce0e30f`: six stress states in `managym/examples/bench_states/hob.rs`, 41 Scryfall rows, Academy fixtures, receipts `hob-2-scoped-results`; registered the `draw` execution field and `EventBinding::{Draw, Amass}` tokens that Slices 1/2 missed. Debug bench growth (amass-army-choice 16/58/319 ms, gandalf-spark-division 41/214/617 ms at N = 4/8/16) is in the rollout search layer; `card-perf` judges it in release.
-
-### Pass 7 — concept-review fixes — done `3d7f07f47`
-
-`BattlefieldFacts.equipped` and its snapshot scan deleted (`DerivedStatus::Departed` answers `false`). **In-layer `equipped` path kept:** the MTG-671 catalog guard checks explicit graveyard/exile zone references for payment, not layer read sets, and the layer dependency oracle compares probe boards, so a static reading `equipped` through the live `permanent_equipped` path would not be caught. `effect_execution.rs` lists `amassed` (test `hob::amass_shows_the_chosen_army_while_a_counter_replacement_is_pending`, Doubling Season + Caradora). `trigger_requirements` calls `Game::effective_clause_max`. Checks: `--test hob` 90 / `observability` 101 / `catalog` 22 ok (94 s with build); engine lib `record_vocabulary equipped division effect_execution` 21 ok; `cargo check -p managym --features python` ok. Deferred to CI: `test_pinned_pilot.py` / record coverage for the new `amassed` execution text (needs a release extension rebuild).
+# MTG-733: Make Torch the sole training backend and keep MLX inference-only for fast Mac evals
+
+Direction: "as of right now, mlx training is not really actually super important (mps is fine), but i do value fast evals on macs."
+
+## User-visible outcome
+
+- **Training authors and recipe operators** work in one statically typed PyTorch training stack (`torch.Tensor`, `torch.device`, `Learner`, `AdmittedRollout`) with no `UpdateBackend` / `SelfPlayBackend` protocol indirection, no `Learner.loss(closure)` wrapper, no `backend` parameter threaded through updates/loops/recipes, and no parallel MLX training or cross-backend parity harness to keep in sync. Every future training change lands once in Torch; a model change lands in Torch and, if it should evaluate on Metal, also in the MLX forward (a classification test forces that decision for every new `ModelConfig` field).
+- **Mac evaluation users** keep fast Apple Silicon Metal evaluation (`float32` and `bf16` from `hidden_dim >= 160`, two-worker default, cached catalog programs) through `manabot/eval/agent_loader.py` (`mlx_logits` / `PolicyCache` / `eval/workers.py` / `eval/vector.py` / `experiments/eval_throughput.py`) backed by a lean, forward-only `manabot/backends/mlx/` package over `.safetensors` checkpoints.
+- **External library consumers** see zero change to the published `manabot` and `managym` APIs (`scripts/public_api.py check` passes with zero recorded breaks).
+- **Local scalar CPU evaluation (`manabot/eval/local.py`)** runs strictly on Torch CPU (one thread) without `--backend mlx`.
+- **The compiled-versus-eager CUDA check stays rerunnable**: `manabot/backends/torch/capture.py` owns the captured update (`capture`, `minibatches`, `Targets`, `Settings`), so `experiments/tla_compile.py`'s `v3-parity-rerun` job can be repeated after a Torch upgrade or forward change; only the Torch-versus-MLX comparison goes.
+- **A checkpoint MLX cannot score falls back instead of crashing**: auto-selection skips MLX for any checkpoint outside the MLX forward's supported `ModelConfig` set (Scene included) and an explicit `--device mlx` names the unsupported field.
+
+**Done when:**
+- The codebase is ~10,000+ net lines smaller (projected ~12,700–13,300 net lines) across `manabot/`, `managym/src/policy_input/`, `scripts/`, `docs/`, and `tests/`.
+- Fast Mac evaluation through `manabot/eval/agent_loader.py` (`mlx_logits` / `PolicyCache`) passes forward `float32` and `bfloat16` parity against Torch across supported v11 architectures (including GRU and transformer decision memory, QK-RMSNorm, exclusive attention, FiLM, stream norms, value token, attention readout, WDL critic, recent events, hashed records, and belief inputs), and all managed-eval suites (`tests/eval/test_etude_agents.py`, `tests/eval/test_eval_throughput.py`, `tests/eval/test_vector_eval.py`, `tests/eval/test_eval_workers.py`) pass on Apple Silicon with `--extra mlx`.
+- Torch CPU and MPS self-play training (`manabot/recipes/local.py`), warm-fork continuation, portable Torch cross-device continuation (`torch:cpu` / `torch:mps` / `torch:cuda`), `scripts/public_api.py check`, Rust `policy_input` tests, and all preserved package-boundary tests pass.
+
+## Demo & acceptance check
+
+**Demo (fast Mac Metal eval + Torch-only local training):**
+```bash
+# 1. MLX Metal fast eval parity (float32 + bf16, with & without GRU memory) and managed eval suites
+uv run --extra dev --extra evaluation --extra mlx python -m pytest \
+  tests/model/test_mlx_backend.py \
+  tests/eval/test_etude_agents.py \
+  tests/eval/test_eval_throughput.py \
+  tests/eval/test_vector_eval.py \
+  tests/eval/test_eval_workers.py -q
+
+# 2. Torch self-play training smoke (CPU) + continuation, warm-fork, readback, and recipe tests
+ETUDE_TRACK_DIR="$(mktemp -d)" uv run etude train manabot/recipes/local.py --experiment mtg733-smoke
+uv run --extra dev --extra artifacts --extra evaluation python -m pytest \
+  tests/training/test_torch_continuation.py \
+  tests/training/test_warm_fork.py \
+  tests/training/test_learner_readback.py \
+  tests/training/test_portable_adam.py \
+  tests/training/test_recipe_etude.py \
+  tests/training/test_self_play_loop.py \
+  tests/training/test_tla_trophy_recipe.py -q
+
+# 3. Contracts, boundaries, native policy_input, and size check
+uv run python scripts/public_api.py check
+uv run --extra dev --extra mlx python -m pytest \
+  tests/test_package_boundaries.py \
+  tests/test_public_api_contract.py \
+  tests/model/test_prepare_rows.py \
+  tests/eval/test_evaluation_policy_inputs.py \
+  tests/eval/test_local_evaluation.py -q
+cargo test --locked --manifest-path managym/Cargo.toml -p managym --features python --lib policy_input
+cargo check --manifest-path managym/Cargo.toml -p managym --features python
+uv run --extra dev ruff check manabot tests scripts
+git diff --stat origin/main
+```
+
+Expected result:
+- Every pytest, cargo, and ruff command exits 0 with zero MLX-skipped regressions on Apple Silicon (`mlx 0.32.4`, Metal available, verified locally).
+- `scripts/public_api.py check` prints `public API matches tests/public_api.json`.
+- `git diff --stat origin/main` shows >10,000 net lines deleted.
+
+## Source of truth
+
+- **Portable policy checkpoints**: `manabot/policy/checkpoint.py` (framework-free `.safetensors` reader/writer, canonical parameter names, `world_binding`, `input_readings`). Both Torch and MLX inference load this container.
+- **Host input preparation**: `manabot/policy/prepare.py` + `managym/src/policy_input/` (producing `Prepared[np.ndarray]` with `AttentionLayout` in `{"padded", "used_columns", "bucketed_columns", "live_tokens"}` and `FactLayout` in `{"padded", "used_columns", "bucketed_live_rows"}`).
+- **Torch training**: `manabot/backends/torch/` (`policy.py`, `learner.py`, `rl.py`, `arrays.py`, `rollout.py`, `collection.py`, `state.py`, `runtime.py`, `checkpoint.py`, `belief*.py`, `deck_hypothesis*.py`, `hand_prediction*.py`, `scene_policy.py`) called directly by `manabot/training/` and `manabot/recipes/`.
+- **MLX Metal inference**: `manabot/backends/mlx/` (trimmed forward-only files), loaded through `manabot/backends/inference.py::load_evaluator` after `select_device(checkpoints=)`. Registered evaluation (`eval/agent_loader.py`, workers, vector), Academy and sweep search (`sim/policy_provider.py`) all use it; search reads the critic through `evaluate`, scoring reads logits. Still inference-only.
+
+## Affected surfaces and consumers
+
+### 1. Metal inference and device selection
+
+MLX loads fixed weights from portable v11 checkpoints, casts and encodes the
+catalog once, then scores host-prepared decisions. The forward keeps padded
+attention, column selection, GRU and transformer memory, and the critic. The
+value token still enters object attention. Scoring returns float32 logits
+without the critic; search calls `evaluate` for logits and value.
+
+`select_device(checkpoints=...)` uses the seated checkpoint headers when
+considering MLX. Unsupported checkpoints fall through to MPS or CPU, and an
+explicit MLX selection gives the refusal reason. Scalar local evaluation and
+the credit-assignment probe use Torch. Managed evaluation retains Metal bf16
+and the two-worker default.
+
+### 3. `manabot/training/`, `manabot/recipes/`, `manabot/backends/torch/`, `manabot/policy/protocol.py`
+- Delete `manabot/training/updates/backend.py` and `manabot/training/state/backend.py`.
+- `manabot/policy/protocol.py`: delete `BackendLearner`; move `Targets` and `Settings` to `manabot/backends/torch/capture.py`. Keep `BackendName`, `Precision`, `InferenceResult`, `InferenceScope`, `BackendPolicy`, `PolicyLoader`, `CheckpointReader`, `Backend`, `SimulationBackend`, `SeededPolicyLoader`.
+- `manabot/backends/torch/learner.py`: delete `Learner.loss`, `Learner.gradients`, `Learner.parameters` (parity-only; `Learner` is not in `PUBLIC_MODULES`).
+- `manabot/backends/torch/checkpoint.py`: delete `TorchBackend.load`, `TorchBackend.parameter_layout`, `TorchBackend.gradient_layout` (parity-only; `PUBLIC_MODULES` only exports `load_checkpoint` and `save_checkpoint`).
+- `manabot/backends/torch/state.py`: move `IncidentCapture` dataclass here (replacing `training/state/backend.py`), narrow `capture_incident` error parameter to `NumericalError`, and change `load_adam(...) -> None` (previously always returned `0`).
+- `manabot/training/updates/{objective,decision_weights,health,selection,bootstrap,targets,damped_policy,ppo}.py`:
+  - Import `torch` (`Tensor`) and `manabot.backends.torch.{arrays,learner,rl,rollout}` directly; drop `UpdateBackend` / `LossTerms` / `Array = Any` / `backend` arguments; restore concrete `torch.Tensor` / `torch.device` / `Learner` / `AdmittedRollout` types.
+  - Inline minibatch forward + loss directly in `damped_policy.py` and `ppo.py`, removing the `_objective` closure and `learner.loss(_objective)` indirection.
+  - **De-risk finding (generic learning boundary)**: `tests/test_package_boundaries.py:test_generic_learning_pieces_import_without_the_player` imports `manabot.backends.torch.learner`, which imports `manabot.training.updates.health`, with `manabot.training.rollout.*`, `manabot.backends.torch.rollout`, and `manabot.backends.torch.policy` blocked. Keep `AdmittedRollout`, `PackedActions`, and `ActorCritic` under `if TYPE_CHECKING:` in `health.py`, `objective.py`, and `decision_weights.py` so importing `learner.py` remains player-free.
+- `manabot/training/state/{continuation,learner_checkpoint,incidents,policy_sources,training_setup}.py` and `manabot/training/loops/self_play.py`:
+  - Import `manabot.backends.torch.*` directly; drop `default_backend()`, `require_continuation()`, and `backend` arguments throughout `self_play.py` (`self_play`, `fresh_iteration`, `create`, `step`, `publish`, `write_milestone`, `update_step`, `update_batch`, `self_play_games`, `device_settings`, `resume_training`, `deck_trainer`, `hand_trainer`, `teacher_policy`, `load_policy_input`) and `training/state/*`.
+  - Retire `"mlx"` from valid `sampling_domain` values in `continuation.py` (keep `{"torch:cpu", "torch:mps", "torch:cuda"}` for portable Torch cross-device saves and deterministic `run/sampling_reseeded=1`). Remove `adam_steps_aligned` from `RestoredContinuation` and `self_play.py`.
+  - Retain `"execution/backend": "torch"` in `self_play.py` logged rows and run records so historical dashboards and `tests/training/test_mini_backend_measurements.py` remain compatible.
+  - Keep `admit_save_format` refusing both legacy `learner.pt` and pre-portable `training.safetensors` with clear error messages.
+- `manabot/training/rollout/selection_data.py`: replace `SelectionBackend` with direct Torch checkpoint/predictor loading or a minimal local protocol; keep `manabot/training/rollout/numerics.py` (78L) intact so `PUBLIC_MODULES` (`open_collector(..., numerics=...)`) and fake-collector unit tests keep working cleanly.
+- `manabot/training/learning.py`: delete `TrainingBackend`; simplify `recommended_training_precision(device: TrainingDevice, model: ModelConfig) -> Precision` to Torch-only (bf16 on aligned CUDA, float32 on CPU and MPS).
+  - **De-risk finding**: `experiments/tla_aligned_bf16.py:349` (exercised by `tests/training/test_tla_trophy_recipe.py:92`) calls `recommended_training_precision(config.device, resolved_model, backend="torch")`. Update that one call to drop `backend="torch"`, leaving the experiment's settings, arms, and reports unchanged.
+- `manabot/recipes/{builders,local,baseline,elemental,tla_trophy,belief_policy,belief_sampler}.py`:
+  - Remove `SelfPlayRecipe.backend` and `backend_runs_on_device` validator from `builders.py`.
+  - Remove `backend` field from `BeliefConfig` in `belief_sampler.py` and `validate_numerics`/`backend` check in `elemental.py`.
+  - Call `manabot.backends.torch.runtime.admit_execution` and `self_play` directly without `resolve(config.backend)`.
+- `manabot/belief/demo.py` and `manabot/verify/{record_coverage,decision_profile}.py` use the framework-free `FreshPolicies` contract in `manabot/policy/protocol.py`. `BeliefDemoBackend` and `VerificationBackend` stay local to their consumers. Library modules stay free of backend imports, including under `TYPE_CHECKING`.
+- `scripts/inspect_batch.py`, `scripts/measure_history_off.py`: update `compute_batch_targets` and `update_damped_iteration` calls to drop the removed first `backend` argument.
+
+### 4. Preparation layouts in Rust (`managym/src/policy_input/`) and Python (`manabot/policy/`)
+- **De-risk finding**: verified via repository-wide grep that `"packed_groups"` / `PackedAttention` and `"live_rows"` were used exclusively by MLX learner compaction, and `CompactAttention` (`compact_attention`) was used exclusively by MLX `live_tokens=True`. Fast Mac eval (`manabot/eval/agents.py:prepare_batch`) uses default `attention="padded"`, `facts="padded"`, `include_programs=False`; Torch MPS uses `facts="bucketed_live_rows"` and `attention="bucketed_columns"`; Torch CUDA `live_tokens` reads `live_index` and `live_offsets` (never `compact_attention`).
+- `managym/src/policy_input/slabs.rs`: delete `CompactAttention` struct and `Prepared.compact_attention`.
+- `managym/src/policy_input/projection/attention.rs`: delete `CompactAttention` construction in `"live_tokens"` (avoiding wasted host work on CUDA `live_tokens` batches), remove `"packed_groups"` match arm, and delete `fn pack_attention`.
+- `managym/src/policy_input/projection/records.rs` and `projection.rs`: remove `"live_rows"` match arm (keep `"padded"`, `"used_columns"`, `"bucketed_live_rows"`).
+- `managym/src/python/policy_input_bindings.rs`: delete `CompactAttentionBuffers` and unused `Slab::Floats(Vec<f32>)`; return the 6-element `PreparedBuffers` tuple. (Private `_policy_input` / `_PreparedBuffer` are not in `managym/__init__.pyi`, so public API is unaffected.)
+- `manabot/policy/prepare.py` and `manabot/policy/batching.py`: delete `CompactAttention`, `PackedAttention`, `V11Prepared.compact_attention`, `V11Prepared.packed_attention`; narrow `AttentionLayout` and `FactLayout`; unpack 6 elements from `plan.native.prepare(...)`.
+
+### 5. Boundary tests and CI
+- `tests/test_package_boundaries.py`:
+  - Remove `test_updates_take_the_backend_as_an_argument` and `test_mlx_choice_inspection_without_torch` (+ `exercise_choice_inspection`).
+  - Remove `manabot/backends/parity.py` from `_TORCH_NOT_YET_MOVED`, and exclude `manabot/training/` and `manabot/recipes/` alongside `manabot/backends/torch/` in `test_only_listed_modules_import_torch_outside_its_backend` and `test_only_composition_roots_choose_a_backend` (removing training/recipe entries from `_BACKEND_ENTRYPOINTS` and `_TORCH_LOOPS`).
+  - Remove `_ROLLOUT_IMPORTS` and `training.updates.{ppo,damped_policy}` from `_TORCH_FREE_IMPORTS` in `test_imports_without_torch`, keeping `manabot.sim.search.sampling`, `manabot.sim.search.deck_worlds`, and all `manabot.belief.*` Torch-free modules.
+  - **Preserve**: `test_evaluation_child_modules_import_without_array_framework`, `test_policy_contract_imports_no_array_framework`, `test_only_the_mlx_backend_imports_mlx`, `test_backends_never_import_each_other`, `test_simulation_never_imports_training`, `test_generic_learning_pieces_import_only_themselves`, `test_generic_learning_pieces_import_without_the_player`, `test_importing_the_resolver_loads_no_framework`, `test_backend_resolver_selects_configured_backends_and_names_missing_extras`.
+- `.github/workflows/manabot-integration.yml`:
+  - **De-risk finding**: lines 82 and 93 explicitly reference `tests/training/test_cross_backend_continuation.py`. Replace with `tests/training/test_torch_continuation.py` (which retains the 3 pure-Torch continuation tests from that file).
+
+## Absent and error states
+
+- **Missing `mlx` extra on macOS/Linux**: `resolve("mlx")` raises `ImportError` naming `'mlx'` extra (`uv sync --extra mlx`); `agent_loader.mlx_available()` catches `ImportError`/`RuntimeError` and returns `False`, so `select_device()` falls back to `mps` or `cpu`.
+- **Checkpoint MLX cannot score requested on `mlx`** (Scene, or a `ModelConfig` field outside the MLX forward's supported set off its default): explicit `--device mlx` and `mlx_logits` raise `ValueError` naming Scene or the field; auto-selection falls to MPS.
+- **Unsupported eval precision**: `tf32` on `mlx` raises `ValueError("precision tf32 requires CUDA")`; unknown precision raises `ValueError` before loading weights; `bf16` without Metal raises `ValueError("precision bf16 requires MLX with Metal support")`.
+- **Retired `backend="mlx"` in recipe config**: `SelfPlayRecipe` and `BeliefConfig` use `extra="forbid"` (`Strict`/`RunSettings`), so `--config '{"backend": "mlx"}'` is rejected cleanly at config validation before opening any Etude run.
+- **Retired `"mlx"` continuation save**: format admission rejects it before constructing the learner and points to a fresh run warm-started from the published policy checkpoint. Pre-portable `training.safetensors` and `learner.pt` keep their dedicated refusals.
+- **Retired prepare layouts**: `prepare(..., attention="packed_groups")` and `prepare(..., facts="live_rows")` raise `ValueError("unknown attention layout ...")` / `ValueError("unknown fact layout ...")` in both Python and Rust.
+- **Incompatible checkpoint parameters on MLX load**: `mlx.checkpoint.assemble` checks `set(parameters) ^ set(expected)` and shapes, raising `KeyError`/`ValueError` naming any mismatch before allocating weights.
+
+## Operational boundary
+
+- **Fast Mac eval latency & memory**: `mlx_logits` casts weights once to `bfloat16` (for `hidden_dim >= 160`) or `float32`, caches catalog programs once on Metal via `prepare_inference()`, skips unused critic computation in `evaluate_logits()`, and calls `mx.clear_cache()` on `PolicyCache` eviction. No regression to the 2-worker MLX bf16 throughput path.
+- **CUDA `live_tokens` host overhead**: removing `CompactAttention` eliminates unused `batches`/`slots`/`key_mask` allocations on every CUDA `live_tokens` preparation call.
+- **CI 8-minute job budget**: deleting ~5,000 lines of MLX/parity tests reduces CI execution time; keeping `test_torch_continuation.py` sequential preserves deterministic CPU thread isolation.
+- **Local memory budget**: all local validation runs use small test fixtures (`hidden_dim <= 64`, 2 streams) well under 2 GiB RSS on the 128 GiB M4 Max.
+
+## Security and privacy
+
+This change deletes dead backend code and simplifies internal training/inference types; it does not touch authentication, credentials, secrets, outbound telemetry, hosted index fetching, or deployment pipelines. `lf security-review` is not needed before delivery.
+
+## Exclusions
+
+- **Frozen historical experiments**: `experiments/mini_baseline_backends.py`, `experiments/tla_teacher_actor_rows.py`, and historical experiment reports under `experiments/reports/` stay untouched as frozen evidence. The maintained `experiments/eval_throughput.py` CLI and worker receipt use checkpoint-aware device selection. Remove the redundant `backend="torch"` kwarg in `experiments/tla_aligned_bf16.py` so `tests/training/test_tla_trophy_recipe.py` can keep testing its settings.
+- **Pure RL math relocation**: moving `manabot/policy/returns.py` and `captured_observations.py` out of `manabot/policy/` is unblocked by this change and left for a separate Task.
+- **Open PR merges**: PR #736 (`MTG-693`), PR #738 (`torch.compile`), PR #706/#708/#722 (credit clocks), PR #727 (cast-timing telemetry), PR #742/#743 (Scene), PR #536 (Rotisserie drafters) are not pulled in here (#738 landed on `main` as 4c92fda1b4 and is synced). MLX keeps only the #736 surface with callers here (F1).
+- **External issue cleanup**: closing obsolete `MTG-562` is a tracker action outside this PR.
+
+## What goes (and what survives)
+
+### Files deleted (25 files)
+- **MLX training-only (10)**: `manabot/backends/mlx/{rl,learner,optimizer,collection,rollout,runtime,state,belief_fit,deck_hypothesis_fit,hand_prediction_fit}.py`
+- **MLX belief/search models (3)**: `manabot/backends/mlx/{belief,deck_hypothesis,hand_prediction}.py`
+- **Parity / profiling (2)**: `manabot/backends/parity.py` (its ~30-line `minibatches` moves to `torch/capture.py` first), `scripts/profile_mlx_learner.py`. `manabot/backends/torch/capture.py` and a trimmed `tests/model/test_backend_capture.py` (capture-replay and `check_parity` tests) survive (concept review 2, finding 1).
+- **Training backend protocols (2)**: `manabot/training/updates/backend.py`, `manabot/training/state/backend.py`
+- **Tests (9)**: `tests/training/test_cross_backend_continuation.py` (replaced by lean Torch-only `tests/training/test_torch_continuation.py`), `tests/training/test_mlx_collection_readback.py`, `tests/training/test_mlx_compiled_adam.py`, `tests/training/test_mlx_continuation.py`, `tests/training/test_mlx_workflow.py`, `tests/training/test_update_backend_protocols.py` (2 Torch prefetch tests moved to `tests/training/test_learner_readback.py`), `tests/training/test_update_backends.py` (Torch-unique nonfinite-advantage & actor-filtered-penalty tests moved to `tests/training/test_learner.py`), `tests/training/backend_fixtures.py`, `tests/bench/test_mlx_learner_profile.py`
+
+### Symbols & layouts removed
+- `manabot/policy/protocol.py`: `BackendLearner` (`Targets` and `Settings` move to `manabot/backends/torch/capture.py`)
+- `manabot/backends/torch/learner.py`: `Learner.loss`, `Learner.gradients`, `Learner.parameters`
+- `manabot/backends/torch/checkpoint.py`: `TorchBackend.load`, `TorchBackend.parameter_layout`, `TorchBackend.gradient_layout`
+- `manabot/backends/__init__.py`: `local_cpu_backend`
+- `manabot/eval/local.py`: `--backend` CLI flag; `backend_name` threading across `eval/{local,evaluation,match}.py` and `sim/{match,native_game}.py`
+- `manabot/training/learning.py`: `TrainingBackend`, `recommended_training_precision(..., backend=...)`
+- `manabot/recipes/builders.py`: `SelfPlayRecipe.backend`, `backend_runs_on_device`
+- `manabot/training/state/continuation.py` & `self_play.py`: `"mlx"` `sampling_domain`, `adam_steps_aligned`
+- `manabot/policy/prepare.py` & `managym/src/policy_input/*`: `CompactAttention`, `PackedAttention`, `attention="packed_groups"`, `facts="live_rows"`, `Slab::Floats`
+
+### Must survive
+- Portable `.safetensors` checkpoint contract (`manabot/policy/checkpoint.py`) and Torch legacy `.pt` loader + `manabot.backends.convert`.
+- Torch cross-device continuation (`learner.safetensors`, `sampling.safetensors` for `torch:cpu`/`torch:mps`/`torch:cuda`, deterministic `run/sampling_reseeded=1`) and warm-fork learner milestones (`NNNNNNNN-learner.safetensors`).
+- Optional `mlx` dependency extra in `pyproject.toml`.
+- Fast Mac Metal eval (`manabot/eval/agent_loader.py`, `agents.py`, `batch_play.py`, `vector.py`, `workers.py`, `experiments/eval_throughput.py`).
+- All 15 `PUBLIC_MODULES` and `managym/__init__.pyi` / `managym/format.pyi` unchanged.
+- Preserved package-boundary tests and the rescued Torch continuation, prefetch, and update-edge tests.
+- `manabot/backends/torch/capture.py` (writer + `minibatches` reader + `Targets`/`Settings`) and `experiments/tla_compile.py`'s three declared jobs; the frozen run and receipt identities of that experiment.
+
+## Concept reviews
+
+Reviews 1–3 settled F1/F3 (narrow `MLXBackend`, checkpoint-aware fallback, MLX-save refusal), R2-1..3 (capture in `torch/capture.py`, `select_device(checkpoints=)`, two-answer `ModelConfig` test) and R3-1 (aligned-bf16 learner scope); all built.
+
+**Review 4 (built branch at `3de3db556c`, `.lf/scratch/concept-review.page.html`).** All five review-3 targets met. Training is Torch all the way down. What remains is the word "backend": a person chooses a device (`cuda|mlx|mps|cpu`), the code also has `resolve("torch"|"mlx")` whose arms no caller swaps.
+
+- **R4-1 Metal is a device, not a backend.** Review says Fix here: delete `MLXBackend`, the MLX overload/arm of `resolve` and its `precision` parameter; `load_evaluator` calls `backends.mlx.checkpoint.load_policy(path, precision=)` directly; `mlx_available()` probes `mlx.core` lazily via a function in `backends/mlx/checkpoint.py` (keeps `test_only_the_mlx_backend_imports_mlx` as is); drop the `resolve("mlx")` doc blocks (`backends/mlx.md`, `backends/README.md:118`) and the MLX half of the resolver test. ~60 lines. **Not scheduled: it answers open question 2 ("retired or paused"), the fence over the 2026-11-12 multi-backend direction a person set.** Kept for `ship-review` as the first decision; if answered "retired" it is one short pass.
+- **R4-2 `TorchBackend` properties with no caller.** Fixed in pass E. Removed `arrays`, `learner`, `state`, `rollout`, `deck_hypothesis`, `deck_hypothesis_fit`, `hand_prediction`, `hand_prediction_fit`, `belief_fit`, `name`, and `rl`. Tests and docs use direct imports for those Torch operations. `runtime`, `belief`, `collection` and the loaders keep callers.
+- **R4-3 `PolicyFactory`/`FreshPolicies` defined three times.** Fixed in pass E. `belief/demo.py`, `verify/decision_profile.py` and `verify/record_coverage.py` import `FreshPolicies` from `manabot/policy/protocol.py`.
+- **R4-4 Remove "backend" from `manabot/`** (~25 `resolve("torch")` sites, `TorchBackend`, `BACKEND`, `BackendName`, `Backend`, `SimulationBackend`, `SeededPolicyLoader`, `CheckpointReader`, the local Protocols, recipes' leftover `backend=` keywords incl. `recipes/belief_sampler.py` passing a Torch module). File Task — see Deferred.
+- **Review 5 (at `b289129706`, 12,298 net lines removed outside scratch).** All three review-4 targets met; nothing new to build. About fifteen test lines still reach surviving members through `resolve("torch")`/`BACKEND` (four belief tests, `tests/model/test_checkpoint_binding.py:272`, `tests/academy/test_policy_runtime.py:144`); they mirror library callers and leave with R4-4. The scratch `ship-review.page.html` predates review 4 and lacks question 1; `ship-review` regenerates it.
+- Notes, no change: `bench_learner` patching the loop's `Learner` is intended; `"backend": "torch"` / `"execution/backend"` are serialized keys and keep their spelling.
+
+### Open questions (in `questions.md`; for `ship-review`)
+1. **Multi-backend layout: retired or paused?** (was Q2; review 4 Q1). Recommended: retired, take R4-1 here (cheap to undo now; the expensive part — MLX training and the training protocols — is already deleted). Fence kept because the layout was a person's direction. Alternatives: keep the seam and decide with R4-4's Task; or "paused" and do not file R4-4.
+2. **PR #736 (MTG-693) order.** Headless choice: this Task lands first; #736 rebases onto the trimmed MLX package.
+3. **Compiled-vs-eager capture check.** Headless choice: rerunnable in `torch/capture.py`. Alternative: one-time gate, delete capture (freeze `4cd8e2b30fd3` holds it).
+4. **Scene on Metal.** MPS fallback now; MLX Scene forward later? Doesn't change this Task.
+5. **Aligned-bf16 bench arms runnable at HEAD.** Headless choice: yes, via `bench_learner`. Alternative: pin to `19cf5408d24b`.
 
 ## Review targets
 
-All met at concept-review pass 8 (`cb46c17b5`, page `.lf/scratch/concept-review.html`): no `BattlefieldFacts.equipped` and the in-layer path's reason recorded; `amassed` in the effect-execution view with its directed test; `trigger_requirements` caps through `Game::effective_clause_max`. Pass 8 rebuilt the release extension at `cb46c17b5`: `test_pinned_pilot.py`, `test_record_coverage.py`, `test_effect_vocabulary.py` 39 ok; `--test hob` 90 ok (this settles pass 7's CI deferral). No new findings for this Task; next step is `ship-review`.
+All met (review 5, `.lf/scratch/concept-review.page.html`, at `b289129706`): `TorchBackend` keeps only members with callers; `FreshPolicies`/`PolicyFactory` are defined once in `policy/protocol.py`; R4-1 stands unbuilt as `ship-review`'s first question with its recommendation, and no doc presents `resolve("mlx")` as the future direction. No build pass remains; the outer loop advances to `ship-review`.
 
 ## Deferred findings
 
-- **File Task — unify spell division (review finding 4).** Spells divide through two vocabularies: `PrintedCharacteristics.division` -> `PendingChoice::DivideAmongTargets` -> `SpellOnStack.target_shares` -> `EffectValue::TargetShare` (only Biogenic Upgrade, `managym/cards/src/rna.rs` 166), and `TargetRequirement.division` -> `DivideAmount` -> `target_divisions` -> `EffectValue::TargetDivision`, which this branch extended to triggers. Work: move Biogenic Upgrade to `TargetRequirement.division`, rename `TargetShare -> TargetDivision` in `token_renames.rs`, delete `DivideAmongTargets`, `target_shares` and their observation/Scene/continuation/payment arms; needs a pinned-pilot check and fresh Academy fixtures. Reason: pre-existing, unchanged by this diff, and it changes one card's action space. Recommended: file now (`ship-review` decides).
-- The draw-path measurement and the scoped fix are recorded under **Engine measurements**.
-- **Drop (note) — Dáin under Bard** attaches both Axes with one reflexive trigger (CR 603.12); Forge queues two. No Oracle ruling checked.
-- **Drop (note) — two total computations.** `trigger_division_total` and `effective_clause_max` both compute `announcement_division_total`; thin wrappers, not a finding.
-- **Drop (note) — `draw_step` naming.** `ProposedEvent::Draw.draw_step` means the turn-based draw (presentation); Bard reads the step kind. Correct, easy to misread.
-- **Not verified:** the `WhileSourceOnBattlefield` badge on a rendered Academy board.
+- **R4-4 Remove "backend" from `manabot/`** (supersedes review-1 F2 second half). File Task, dependency PR #736 (it rewrites `BackendPolicy` and adds `PolicyEvaluator[BackendPolicy]` in the same files). Review 4 recommends filing now rather than waiting on question 1; filing is `ship-review`'s call. ~25 call sites, one pass.
+- **Frozen experiments no longer run at `main`.** Drop (frozen evidence): `experiments/tla_teacher_actor_rows.py:216` passes `backend=resolve("torch")` to `self_play` and names the deleted `training/state/backend.py`; `experiments/mini_baseline_backends.py` builds `BaselineConfig(backend=...)`. Report tests pass. One line in ship-review so nobody expects to relaunch them.
 
-## Handoff check log
+## Passes
 
-Tested commit `bcce0e30f` (native sources unchanged since `d95755c45`, from
-which the release extension was built and installed). All checks pass:
+- Docs written first in `87f999e25f`; they describe the finished state, so the branch cannot ship in part.
+- F3 checkpoint-aware device selection — `719285c340` (303 tests passed in 174.6 s from `e5fb897a72`, incl. Apple GPU float32/bf16; public API, Ruff clean).
+- Synced `main` 4c92fda1b4 (MTG-689 default Inductor `torch.compile`): pass B's `Learner` edits keep its compile cache and `eager_forward()` paths.
 
-| Check | Result | Time |
-|---|---|---|
-| `cargo test --test conformance_tests` | 3 ok | 37 s with build |
-| `cargo test -p managym-cards --test catalog scryfall::` | 11 ok | 38 s with build |
-| `cargo test -p managym-engine --lib state_edit` | 23 ok | <1 s |
-| `cargo test -p managym-cards --test hob --test fin --test vow --test catalog --test observability` | 89 / 20 / 314 / 22 / 101 ok | 9 s |
-| `cargo nextest … --test semantic_conformance_tests` (new receipts) | 20 ok | 5 s |
-| `cargo test --example bench_states --features benchmark` | 7 ok | 2 s |
-| `cargo test -p managym-engine --lib record_vocabulary` | 4 ok | <1 s |
-| `scripts/card_tests.py` | ok | 17 s |
-| release extension rebuild + atomic install | ok | 124 s |
-| `scripts/refresh_academy_fixtures.py` | 5 openings refreshed | 12 s |
-| `generate_authored_match_receipt --check`, `authored_match_parity write` | ok | 10 s |
-| `pytest tests/semantic/test_text_observation.py -k "label or every_observed_field"` | 14 ok | 2 s |
-| `pytest tests/model/test_input_scales.py test_effect_vocabulary.py test_admission.py test_checkpoint_binding.py test_record_coverage.py test_pinned_pilot.py` | 78 ok | 35 s |
-| `pytest tests/semantic/test_current_content.py` | 19 ok | <1 s |
-| `scripts/verify_plan.py run --base 467df788b` (slice 6 pass; 285 pytest) | ok | 258 s |
+- Pass A removed MLX training and the cross-backend parity harness, kept Torch update capture, and consolidated checkpoint-aware selection in `9dd21d8a709788c1b198fe5bcc75536eff90014b`. The verifier passed from `aec3beea59` in 395.366 s (642 Python passes, 2 skips, 344 Rust passes). The vector and worker fixtures, public API check, Ruff, all three Etude compile declarations and a Torch-free Metal bf16 smoke check also passed.
 
-Deferred to CI: Engine Budget (release `bench_search`/`bench_steps`; draws
-go through the batch path since Slice 1), the full Rust and Python suites,
-and `scripts/verify_plan.py` over the whole branch.
+- Pass B converted updates and save admission in `fdeb8f41de` (verifier 785 passed, 3 skipped in 241.139 s from `13acc28972`, directed checks 106 passed in 82.41 s). `c2eca005df` converted the loop, state and maintained callers, deleted `training/state/backend.py`, and scoped the aligned-bf16 learner settings. The verifier ran from `14d25f5b4a` with 536 passes in 305.012 s. The remaining directed experiment, readback, portable Adam, Scene, historical measurements and baseline report tests had 89 passes and 3 skips in 190.77 s. The bench wrote its SDPA receipt and update-1 policy in 15.71 s. The local Etude smoke wrote its update-2 policy and save in 10.92 s. Batch inspection and a one-update CPU history-off case passed, along with the public API snapshot, Ruff, and five context-doc checks (0.06 s). Hardware CUDA checks defer to CI.
 
-### Compress handoff
+- Pass C removed the retired layouts and their native buffers in `9ec4b81bfe`. The verifier from `0e23c0b285` atomically rebuilt the dev extension and passed 258 Python and 345 Rust tests in 169.976 s. The native policy-input unit test passed in 104.27 s including compilation. The bindings check passed in 24.58 s. The 66 directed tests passed in 75.23 s, including Metal float32 and bf16 parity. The public API check passed in 2.03 s. Changed-file Ruff and Rust formatting checks passed. The acceptance command now enables the `python` feature that exposes the Rust policy-input unit test.
 
-Tested source `9e6b670709`. Completed draw batches transfer their remaining
-draws and replacement instructions to the resolving frame. Amass checks the
-same Army predicate before and after token creation. A two-seat regression
-checks that a doubled draw finishes for the active player before the other
-player draws, and that the next instruction counts all six cards.
+- Pass D matched the docs to the implementation in `e0bf77de5c`, removed the
+  deleted MLX belief module from the local search implementation digest, and
+  added live recent-event and belief rows to Metal parity. The broad Ruff
+  check also required one inherited import-order correction.
+  - The diff verifier from `f8009374f7` rebuilt the dev extension and passed
+    239 tests in 22.461 s, including the expanded Metal parity fixture.
+    The five-file evaluation group passed 122 tests in 196.85 s with no
+    skips on MLX 0.32.4 with Metal.
+  - The two-deal `w160l8` quickstart used two MLX bf16 workers and verified all
+    eight game replays in both standalone vector and managed Etude mode
+    (5.96 s and 9.29 s end to end).
+  - Torch 2.15 local training wrote raw policy and learner saves after two
+    CPU updates and one MPS update (13.45 s and 8.31 s). A live CPU save
+    resumed on MPS at update 2 with `run/sampling_reseeded=1` in 6.67 s.
+    The directed training group passed 94 tests in 103.97 s. Two CUDA-only
+    readback cases and the real CUDA parity rerun remain for CI.
+  - Contracts, context docs, native preparation, local evaluation and search
+    passed 163 tests in 71.00 s. The public API snapshot matched in 1.63 s.
+    The Rust policy-input test and bindings check passed in 83.37 s and
+    15.58 s. Ruff passed in 0.14 s and `git diff --check` passed.
+  - The diff against `origin/main` outside `.lf/scratch` removes 12,829 net
+    lines. The reading order is in `.lf/scratch/tour.yaml`.
 
-| Check | Passed |
-|---|---:|
-| Card catalog type check | yes |
-| HOB card tests | 90 |
-| Eruth and Fang regressions in VOW and FIN | 5 |
-| Card catalog, including all 11 Scryfall checks | 22 |
-| Conformance | 3 |
-| Engine state edits | 23 |
-| Record vocabulary and draw-history revision | 5 |
-| Card observability | 101 |
-| Benchmark example self-tests | 7 |
-| Two-seat draw order and count | 1 |
-| Text labels, observed fields and policy input scales | 28 |
+- Pass E trimmed `TorchBackend` and shared the fresh-policy protocols in
+  `045cffd611`. The diff verifier from `de9338d82c` passed 413 tests in
+  122.374 s. Seat balance, record coverage and belief agent tests passed
+  36 tests in 103.58 s. Public API and changed-file Ruff checks passed in
+  2.40 s and 0.11 s. The decision-profile, record-coverage and belief-demo
+  CLI smoke passed in 9.47 s.
 
-The focused nextest run used two build jobs and two test threads. The
-two-seat regression ran separately. The Python checks used the atomically
-installed CPython 3.13 dev extension built from the tested source.
+- Compression at `25435434e2` removes another 123 net lines outside scratch,
+  bringing the branch reduction to 12,421. Metal float32 and bf16 logits and
+  values passed parity on all four model fixtures. Focused CPU and MPS tests
+  covered bootstrapping, actor selection, gradients, update capture, teacher
+  reuse and portable Adam. The first run had two stale fixture constructions
+  after the mask became a derived property. Both corrected cases and the
+  multi-epoch controls passed. Device selection, context docs, the public API
+  snapshot, changed-file Ruff and formatting checks passed.
 
-### Draft publication check
-
-Synced onto `main` at `712cb51d8b` without conflicts. All 214 focused Rust
-tests passed, covering HOB, observability, printed-card conformance and seeded
-semantic conformance. Old Fat Spider's Academy badge now includes its
-source-bound duration. The badge regression reproduced the missing duration
-before the fix, and all 13 badge tests and the Svelte type check passed after it.
+- Publication review synced `aed6729703` from `main`. Metal parity, Etude
+  agent selection, the throughput CLI and the package and API contracts
+  passed 140 tests. Torch continuation, warm forks, MPS training, capture
+  replay and native preparation passed 88 tests. The public API check,
+  Ruff, changed Rust formatting and `git diff --check` passed. Workspace
+  Rust formatting flags `managym/src/agent/env/snapshot.rs` on the base.
+  Real CUDA execution and compiled-versus-eager parity remain unverified.

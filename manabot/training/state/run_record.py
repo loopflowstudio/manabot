@@ -37,7 +37,6 @@ if TYPE_CHECKING:
     from etude.records import Continuation
     from etude.train.state import RestoredState
 
-    from manabot.policy.protocol import BackendName
     from manabot.training.loops.self_play import RunLocation, SelfPlay
     from manabot.training.rollout.collection import Collector
     from manabot.training.rollout.snapshot_vector import (
@@ -305,7 +304,6 @@ def commit_attempt(records: Path, attempt: dict[str, object]) -> None:
 def write_run_record(
     settings: SelfPlay,
     run: RunLocation,
-    backend: BackendName,
     collector: Collector,
     *,
     policies: AdmittedPolicies,
@@ -340,7 +338,7 @@ def write_run_record(
     attempt: dict[str, object] = {
         "settings": resolved_settings(settings),
         "reward": collector.reward.config.model_dump(mode="json"),
-        "backend": backend,
+        "backend": "torch",
         "seed": run.seed,
         "kind": kind,
         "recipe": recipe,
@@ -356,7 +354,7 @@ def write_run_record(
     if settings.scene is None:
         attempt["collection_inference"] = asdict(
             InferenceExecution(
-                backend,
+                "torch",
                 settings.device,
                 settings.precision,
                 collector.numerics.layout,

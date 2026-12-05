@@ -6,7 +6,7 @@ from typing import TYPE_CHECKING, Literal, overload
 if TYPE_CHECKING:
     from manabot.backends.mlx.checkpoint import MLXBackend
     from manabot.backends.torch.checkpoint import TorchBackend
-    from manabot.policy.protocol import BackendName, Precision
+    from manabot.policy.protocol import Precision
 
 
 @overload
@@ -32,8 +32,7 @@ def resolve(
 ) -> "TorchBackend | MLXBackend":
     """Select a configured backend, loading its optional framework on first use.
 
-    With precision omitted, MLX uses the self-play settings for training
-    and the policy's width for standalone inference. Torch's resolver
+    With precision omitted, MLX selects the inference dtype from the policy width. Torch's resolver
     supports float32; reduced-precision training is configured on its learner.
     """
     if name not in {"torch", "mlx"}:
@@ -52,10 +51,3 @@ def resolve(
     if name == "mlx":
         return checkpoint.MLXBackend(precision=precision)
     return checkpoint.BACKEND
-
-
-def local_cpu_backend(name: "BackendName") -> "TorchBackend | MLXBackend":
-    """Configure a standalone evaluation child before it loads any policies."""
-    backend = resolve(name, precision="float32")
-    backend.configure_cpu_inference()
-    return backend

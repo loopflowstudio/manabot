@@ -1,238 +1,188 @@
-<h1>MTG-706 ship review: HOB 2 — 41 Hobbit cards, amass, draw replacements, and scoped results</h1>
+<h1>MTG-733 ship review: Torch-only training, MLX inference-only for fast Mac evals</h1>
 
 <p><strong>Headless review note.</strong> No one was available at <code>ship-review</code>, so this page is the
-post-hoc record and the branch (<a href="https://github.com/loopflowstudio/manabot/pull/757">PR #757</a>) is
-advancing to delivery as built. Every promised mechanism and all 41 HOB cards are in place, concept review passed
-after Pass 7's three fixes, the draw-path rebuild regression was isolated and fixed before publication, and the
-missing Academy duration label for <em>Old Fat Spider Can't See Me</em> was fixed in <code>4ef4045e33</code>. One
-untracked follow-up Task was filed locally in the <code>engine</code> wave (<code>733c11</code>, pending Linear
-sync via <code>lf task sync 733c11</code>) to retire the older spell-only division vocabulary. Questions 1–3 below
-remain yours to confirm or reverse.</p>
+post-hoc record and <a href="https://github.com/loopflowstudio/manabot/pull/760">PR #760</a> is advancing to delivery as
+built at <code>54c63805a8</code> (base <code>aed6729703</code>, <strong>12,417 net lines removed</strong> outside
+scratch across 177 files: 3,024 insertions, 15,441 deletions). Every promised behavior holds across concept review 5
+(<code>b289129706</code>) and QA (<code>fb9e099ef1</code>), with no regressions left open. One follow-up Task was filed
+locally in the <code>infra</code> wave (<code data-no-check>84ae7f</code>,
+<code data-no-check>task_84ae7ffc75ef4be7bfa03da152c551f8</code>, pending Linear sync via
+<code>lf task sync 84ae7f</code>) to remove the remaining backend resolver and protocol seam once
+<a href="https://github.com/loopflowstudio/manabot/pull/736">PR #736</a> lands. Questions 1–5 below remain yours to
+confirm or reverse.</p>
 
 <h2>1. What was built</h2>
 
-<p>This branch adds 41 cards from <em>The Hobbit</em> (HOB) and 6 tokens (<code>token.goblin_army</code>,
-<code>token.axe</code>, <code>token.bird_soldier_4_4_w_flying</code>, <code>token.dwarf_2_2_r</code>,
-<code>token.dragon_6_6_r_flying</code>, <code>token.stone_boulder</code>), bringing HOB from 67 to 108 admitted
-identities (102 verified) in <code>scripts/cards/coverage.py</code>. Twenty-two cards compose directly from
-existing rules types (including <code>recruit()</code> as a shared catalog helper in
-<code>managym/cards/src/hob.rs</code>); nineteen cards sit on seven shared engine mechanisms (<code>M1</code>–<code>M7</code>):</p>
+<p>Training is now one statically typed PyTorch stack end to end, while Apple Silicon Metal evaluation stays fast over
+portable <code>.safetensors</code> checkpoints:</p>
 
 <ul>
-  <li><strong>Resumable draw replacements (<code>M1</code>):</strong> Every card draw—including turn-based draws—now
-  resolves as a one-card <code>ProposedEvent::Draw</code> through the shared replacement pipeline
-  (CR 121.2 / 614.5 / 616.1). Players now get a real ordering choice between <em>Bard, King of Dale</em> and
-  <em>Eruth, Tormented Prophet</em>, nested draws inherit applied replacements so two Bards draw 4 without looping,
-  and parent frames count all draws made through replacements.</li>
-  <li><strong>Amass [subtype] N &amp; <code>ObjectSelector::Amassed</code> (<code>M2</code>):</strong> One
-  resumable <code>Effect::Amass</code> creates a 0/0 Army token if you control none, offers an ordinary
-  <code>ChooseObject</code> when multiple Armies exist (e.g. under Bard's token doubling or Changelings; skipped
-  trivially with one Army), places counters through <code>EventBatch</code>, adds the subtype in Layer 4, and binds
-  <code>EffectFrame.amassed</code> so follow-up effects (<em>Goblin Plate Mail</em>, <em>Bolg of the North</em>)
-  and the policy's effect-execution view name the chosen Army.</li>
-  <li><strong>Replacement-triggered reflexive abilities (<code>M3</code>):</strong>
-  <code>ReplacementEffect::ExileIfWouldDie</code> accepts a <code>then</code> clause queued through
-  <code>enqueue_inline_trigger</code> only when that replacement actually puts the dying creature in exile
-  (CR 603.12, <em>Head of the Hunt</em>).</li>
-  <li><strong>Source-bound damage prevention (<code>M4</code>):</strong>
-  <code>EffectDuration::WhileSourceOnBattlefield</code> (persisting across control changes until the source leaves
-  play, CR 611.2b) paired with <code>Modification::PreventDamageDealtBy</code>, raised in the damage-replacement
-  pipeline so ability loss cannot strip it and "damage can't be prevented" still overrides it
-  (<em>Old Fat Spider Can't See Me</em>). Rendered in both Academy board badges/inspect and LLM text observations.</li>
-  <li><strong>Unified attachment &amp; <code>equipped</code> predicate (<code>M5</code>):</strong>
-  <code>Effect::AttachSourceTo</code> is unified into <code>Effect::Attach { attachment, what }</code> (defaulting
-  <code>attachment</code> to <code>This</code>), and <code>CardPredicate.equipped</code> checks whether a permanent
-  has a non-phased-out Equipment attached (<em>Dáin Ironfoot</em>, <em>Dwarven Shortsword</em>).</li>
-  <li><strong>Delayed-trigger count capture, <code>SourceOwner</code>, and triggered target division
-  (<code>M6</code>):</strong> <code>CreateDelayedTrigger</code> snapshots an <code>x</code> value at creation
-  (<em>The Eagles Are Coming!</em>), <code>PlayerSelector::SourceOwner</code> resolves the owner even after zone
-  exit (<em>Gandalf, Wandering Wizard</em>), and triggered abilities share <code>DivisionParent::Trigger</code> and
-  <code>effective_clause_max</code> to divide damage across targets on the stack (<em>Gandalf, Spark Starter</em>).</li>
-  <li><strong>Unified graveyard-departure trigger (<code>M7</code>):</strong>
-  <code>TriggerCondition::CardsLeaveYourGraveyard</code> is replaced by
-  <code>TriggerCondition::LeavesGraveyard { whose, predicate, per }</code>, covering both per-card
-  (<em>Along the Crooked Way</em>) and per-batch (<em>Fang, Fearless l'Cie</em>) departures.</li>
+  <li><strong>One typed Torch training stack:</strong> <code>manabot/training/updates/</code>,
+  <code>manabot/training/loops/self_play.py</code>, <code>manabot/training/state/</code>, and all maintained recipes
+  use concrete <code>torch.Tensor</code>, <code>torch.device</code>, <code>Learner</code>, and
+  <code>AdmittedRollout</code> directly. The <code>UpdateBackend</code> / <code>SelfPlayBackend</code> protocols,
+  <code>Learner.loss(closure)</code> indirection, <code>SelfPlayRecipe.backend</code>, <code>TrainingBackend</code>,
+  10 MLX training modules, 3 MLX belief/search model modules, <code>manabot/backends/parity.py</code>,
+  <code>scripts/profile_mlx_learner.py</code>, and 9 MLX-training/parity test files are gone.</li>
+  <li><strong>Fast Mac Metal evaluation preserved and guarded:</strong> Registered evaluation
+  (<code>manabot/eval/agent_loader.py</code>, <code>workers.py</code>, <code>vector.py</code>,
+  <code>experiments/eval_throughput.py</code>), Academy Watch, and <code>experiments/search_sweep.py</code> keep
+  Metal <code>float32</code> and <code>bf16</code> (auto-selected from <code>hidden_dim &gt;= 160</code>, two-worker
+  default, cached catalog programs) backed by a trimmed forward-only <code>manabot/backends/mlx/</code>. Checkpoints
+  MLX cannot score (Scene, legacy <code>.pt</code>, or any <code>ModelConfig</code> field outside
+  <code>MLX_MODEL_FIELDS</code> off its default) automatically fall back to MPS/CPU, and explicit
+  <code>--device mlx</code> names the refusal reason.</li>
+  <li><strong>Clean refusals for retired inputs:</strong>
+  <code>--config '{"backend": "mlx"}'</code> is rejected at strict config validation before any run directory is
+  created; resuming an MLX-trained continuation save (<code>sampling_domain == "mlx"</code>) fails before constructing
+  a learner and points to warm-starting from the published policy checkpoint; <code>manabot.eval.local</code> runs
+  strictly on Torch CPU without <code>--backend mlx</code>.</li>
+  <li><strong>Compiled-versus-eager CUDA check stays rerunnable:</strong> <code>manabot/backends/torch/capture.py</code>
+  owns <code>capture</code>, <code>minibatches</code>, <code>Targets</code>, and <code>Settings</code> so
+  <code>experiments/tla_compile.py</code>'s <code>v3-parity-rerun</code> job stays runnable after Torch upgrades or
+  forward changes.</li>
+  <li><strong>Published library API unchanged:</strong> All 15 <code>PUBLIC_MODULES</code> and
+  <code>managym/__init__.pyi</code> match <code>tests/public_api.json</code> with zero breaks.</li>
 </ul>
 
-<p><strong>How to try it:</strong> <code>cargo test -p managym-cards --test hob</code></p>
+<p><strong>How to try it:</strong>
+<code>uv run --extra evaluation --extra mlx python -m experiments.eval_throughput --random-width 160 --deals 2</code></p>
 
-<p>Real coverage output on this branch (<code>uv run --no-sync python scripts/cards/coverage.py report --set hob</code>):</p>
+<p>Real QA output on the M4 Max (<code>fb9e099ef1</code>):</p>
 
-<pre>## hob — The Hobbit
+<pre># Auto-selected Metal bf16 evaluation (2 deals, 8 games, w160):
+# device: mlx, precision: bf16 -> 8 games in 6.5 s (7,015 games/h, 0.93 GB peak RSS, 0 replay mismatches)
 
-| Scope | List | Total | New | Reprinted | Admitted | Indexed | Verified | Missing |
-|---|---|---|---|---|---|---|---|---|
-| Standard | hob | 188 | requires --bulk | requires --bulk | 108 | 108 | 102 | 80 |
-| Limited (main) | hob | 188 (booster_flags_unpopulated) | — | — | 108 | — | 102 | 80 |</pre>
+# Trace parity across devices (same 2 deals, w160):
+mlx-f32 vs mps-f32: 8 games in A, 8 in B, identical actions+end: 8
+cpu-f32 vs mps-f32: 8 games in A, 8 in B, identical actions+end: 8
+mlx-f32 vs cpu-f32: 8 games in A, 8 in B, identical actions+end: 8
+auto-vector (bf16) vs mlx-f32: 8 games in A, 8 in B, identical actions+end: 8
+# Float32 throughput (w160, 2 deals): MLX 4,045 | MPS 3,403 | CPU 2,591 games/h
 
-<h3>Engine performance and Engine Budget</h3>
+# Retired MLX training config refused before opening a run:
+$ uv run etude train manabot/recipes/local.py --experiment qa733-mlxcfg --config '{"backend":"mlx","device":"mps"}'
+etude: unknown config fields: backend
 
-<p>Because this diff touches <code>managym/</code> (routing all draws through <code>EventBatch</code>), the branch
-was benchmarked locally in release mode on an M4 Max against its synchronized native base (<code>8936514ea0</code>,
-native sources identical to merged <code>4c92fda1b4</code>) before publication. CI <code>Engine Budget</code> on
-<a href="https://github.com/loopflowstudio/manabot/pull/757">PR #757</a> is still running at the time of this
-headless review and remains gated by <code>deliver</code>.</p>
+# Retired MLX continuation save refused before building a learner:
+etude: learner.safetensors: MLX training was removed. Start a new run warm-started from the run's published policy checkpoint.
 
-<ul>
-  <li><strong>Initial regression found and fixed:</strong> Routing draws through <code>EventBatch</code> initially
-  raised retired instructions by <strong>+1.34%</strong> on <code>bench_steps</code> and <strong>+2.23%</strong>
-  on <code>bench_search</code>. Profiling isolated 87% of extra <code>Env::step</code> instructions to draw steps:
-  each turn-based draw invalidated the layer board and trigger index (+15,727 extra rebuilds of each across 512
-  games). Commit <code>1c85601c51</code> moved draw recording into <code>TrackedState::record_draw</code> so a
-  completed draw advances only the turn-history revision.</li>
-  <li><strong>Measured impact after the fix (same M4 Max, unsampled release builds, zero digest changes):</strong></li>
-</ul>
+# Checkpoint-aware fallback (Scene vs v11):
+scene auto: mps
+scene metal lane: mps
+v11 auto: mlx
+mixed (v11 + scene): mps</pre>
 
-<table>
-  <thead>
-    <tr>
-      <th>Curated workload</th>
-      <th>Base <code>8936514ea0</code> instructions</th>
-      <th>Before fix (<code>6333548590</code>)</th>
-      <th>After fix (<code>1c85601c51</code>)</th>
-      <th>Review repeat (<code>7dceb44439</code>)</th>
-      <th>Digest &amp; trajectories</th>
-    </tr>
-  </thead>
-  <tbody>
-    <tr>
-      <td><code>bench_steps</code> (512 games, 117,146 steps)</td>
-      <td>36,885,428,824</td>
-      <td>37,378,899,093 (+1.34%)</td>
-      <td>37,014,632,685 (+0.35%)</td>
-      <td>37,390,758,270 (+1.37%)</td>
-      <td>Exact match (<code data-no-check>14376018159429316568</code>); layer boards back to 238,566 and trigger indexes back to 191,146 (−15,727 each)</td>
-    </tr>
-    <tr>
-      <td><code>bench_search</code> (3 seeds, 40 decisions/seed)</td>
-      <td>653,010,120,580</td>
-      <td>667,598,853,323 (+2.23%)</td>
-      <td>655,718,650,284 (+0.41%)</td>
-      <td>657,068,868,575 (+0.62%)</td>
-      <td>All 3 seed BLAKE3 score digests, simulation counts (8,640 / 7,360 / 6,784), and 0 cap hits match</td>
-    </tr>
-  </tbody>
-</table>
+<h3>Engine performance and <code>managym/</code> impact</h3>
 
-<p>In a 75 s search profile after <code>1c85601c51</code>, 2,108 of 61,172 samples in <code>flat_mc_scores</code>
-fell inside the turn-based draw; outside <code>move_object_with_entry</code>, only 9 reached
-<code>trigger_index</code> and 0 reached <code>evaluate_board</code> (down from 525 and 414 of 1,019). The
-remaining +0.41%–+0.62% search instruction delta is per-draw batch dispatch and replacement lookup (232 + 121
-samples; only 4 in frame construction), with no remaining redundant board/index rebuild or allocation hotspot. Host
-contention on the laptop made wall times noisy, so final wall-time / worst-reply / throughput numbers wait on the
-CI <code>Engine Budget</code> job.</p>
-
-<p><strong>HOB stress boards (<code>managym/examples/bench_states/hob.rs</code>, sizes 4 / 8 / 16):</strong> All 315
-rows kept zero payment calls and matched stock digests after the fix, while total layer boards fell (1,800 → 1,738
-at N = 4; 5,734 → 5,595 at N = 8, 16; peak RSS ≤ 43 MiB). Superlinear search growth at
-<code>amass-army-choice/army</code> (4.67 → 28.67M insns, 16 → 64 sims),
-<code>gandalf-spark-division/targets</code> (8.49 → 40.07M, 28 → 76 sims),
-<code>head-of-hunt-wrath/wolves</code> (3.04 → 8.07M at N = 8 → 16), and
-<code>along-crooked-way-mass-exile/triggers</code> (2.51 → 5.56M at N = 8 → 16) profiles to shared rollout,
-<code>layer_board</code>, <code>Game::clone</code>, and trigger-queue work already tracked in <code>MTG-490</code>
-and <code>MTG-664</code>.</p>
+<p>Six files under <code>managym/</code> changed (4 insertions, 128 deletions):
+<code>managym/src/policy_input/{projection.rs,projection/attention.rs,projection/records.rs,projection/tests.rs,slabs.rs}</code>
+and <code>managym/src/python/policy_input_bindings.rs</code>. None of these files are compiled into or called from the
+pure-Rust rules engine (<code>policy_input</code> is gated behind <code>#[cfg(feature = "python")]</code> for Python
+batch projection), so the Rust step and search hot paths measured by <code>bench_steps</code> and
+<code>bench_search</code> are untouched and no trajectory or digest changes are possible. On the host batch-preparation
+path, deleting <code>CompactAttention</code> and <code>Slab::Groups</code> removes three <code>Vec</code> allocations
+(<code>batches</code>, <code>slots</code>, <code>key_mask</code>) per CUDA <code>live_tokens</code> batch and drops
+the unused <code>groups: Vec&lt;i32&gt;</code> slab from every <code>Prepared</code> batch. CI's
+<code>Engine Budget</code> check on <a href="https://github.com/loopflowstudio/manabot/pull/760">PR #760</a> is still
+running at the time of this headless review and remains gated by delivery.</p>
 
 <h2>2. How it works</h2>
 
-<h3>Resumable draw pipeline and history-only cache invalidation</h3>
+<p><strong>Checkpoint-aware Metal selection and forward-only loading.</strong>
+<code>MLX_MODEL_FIELDS</code> lives in <code>manabot/backends/inference.py</code> so <code>select_device</code> can
+inspect checkpoint headers without importing Torch or MLX. Unsupported checkpoints fall through on auto-selection and
+raise a named refusal on explicit <code>--device mlx</code>.</p>
 
-<p>Each draw instruction builds a FIFO queue of owed seats (<code>EventBinding::Draw { owed, start }</code>) and
-proposes one <code>ProposedEvent::Draw</code> at a time. When a draw replacement such as Bard or Eruth applies,
-its instructions run in a child frame carrying <code>draw_applied</code> (CR 614.5), and the parent batch then
-continues the remaining owed draws while recounting <code>cards_drawn</code> from <code>start</code>:</p>
-
-<lf-diff path="managym/src/flow/decision.rs" lines="2170-2192">
-  <lf-note line="2175">Counts every card actually drawn across seats, including draws created by Bard's replacement instructions.</lf-note>
-  <lf-note line="2185">Hands remaining draws forward on the parent frame and pushes the replacement frame on top so CR 614.6 order holds.</lf-note>
+<lf-diff path="manabot/backends/inference.py" lines="35-65">
+  <lf-note line="36">A classification test in <code>tests/model/test_mlx_backend.py</code> requires every new <code>ModelConfig</code> field to be added either here or to the explicit Torch-only set.</lf-note>
 </lf-diff>
 
-<p>When a draw commits, <code>TrackedState::record_draw</code> updates the draw-step flag and turn history without
-invalidating the layer board or trigger index (the fix that removed all 15,727 excess rebuilds):</p>
-
-<lf-diff path="managym/src/flow/game.rs" lines="1075-1088">
-  <lf-note line="1080">Writes <code>active_drew_this_step</code> alongside <code>turn_history_mut</code> so only history-dependent caches refresh.</lf-note>
+<lf-diff path="manabot/backends/inference.py" lines="97-145">
+  <lf-note line="123">Both default auto-selection and Etude's <code>metal</code> lane skip MLX whenever any seated checkpoint is unsupported, falling back to MPS then CPU.</lf-note>
 </lf-diff>
 
-<h3>Resumable Amass with complete Army offers</h3>
+<lf-diff path="manabot/backends/inference.py" lines="205-235"></lf-diff>
 
-<p><code>Effect::Amass</code> locks <code>N</code> up front (CR 608.2h). If the controller has no Army, it creates
-one through <code>EventBinding::Amass</code> (which drops the requeued instruction if token creation was replaced
-away by a non-Army); once at least one Army exists, it offers <code>Decision::ChooseObject</code>, binds
-<code>frame.amassed</code>, places counters through <code>EventBatch</code>, and adds the subtype in Layer 4:</p>
+<p><strong>Typed Torch updates without backend protocols or loss closures.</strong>
+<code>damped_policy.py</code> (and <code>ppo.py</code>, <code>targets.py</code>, <code>bootstrap.py</code>,
+<code>objective.py</code>, <code>health.py</code>, <code>self_play.py</code>) import Torch modules and concrete
+<code>torch.Tensor</code> / <code>Learner</code> / <code>AdmittedRollout</code> types directly.</p>
 
-<lf-diff path="managym/src/flow/resolution.rs" lines="3449-3518">
-  <lf-note line="3463">Skips trivially under <code>skip_trivial</code> for one Army; offers a complete choice when Bard doubles tokens or Changelings are present.</lf-note>
-  <lf-note line="3490">Queues Layer-4 <code>AddSubtypes</code> ahead of remaining effects while counters go through <code>EventBatch</code> first (CR 701.47a).</lf-note>
+<lf-diff path="manabot/training/updates/damped_policy.py" lines="1-80">
+  <lf-note line="22">Removing <code>UpdateBackend</code> and <code>Array = Any</code> restores static type checking across the update loop and eliminates the <code>Learner.loss(_objective)</code> closure.</lf-note>
 </lf-diff>
 
-<h3>Replacement-triggered reflexive abilities and source-bound damage prevention</h3>
+<p><strong>Portable Torch continuation and MLX-save refusal.</strong>
+Cross-device Torch recovery (<code>torch:cpu</code> / <code>torch:mps</code> / <code>torch:cuda</code> with
+<code>run/sampling_reseeded=1</code>) stays intact while legacy MLX saves are refused cleanly before allocating a
+learner.</p>
 
-<p><code>ExileIfWouldDie</code> records a <code>ReflexiveTrigger</code> on <code>PendingEvent</code> only when it
-applies and enqueues it via <code>enqueue_inline_trigger</code> after the exile commits.
-<code>Modification::PreventDamageDealtBy</code> feeds directly into <code>damage_replacement_candidates</code> as a
-<code>ModifyDamage { PreventAll }</code> candidate, keeping it off the creature's ability list and letting
-CR 615.12 ("damage can't be prevented") work automatically:</p>
-
-<lf-diff path="managym/src/flow/proposed_event.rs" lines="2768-2791">
-  <lf-note line="2773">Reads continuous effect records on the damage dealer so <code>LoseAllAbilities</code> cannot strip prevention (CR 615.1a).</lf-note>
+<lf-diff path="manabot/training/state/continuation.py" lines="210-255">
+  <lf-note line="244">Fires on header admission before reading tensors or constructing a learner.</lf-note>
 </lf-diff>
 
-<lf-diff path="managym/src/flow/proposed_event.rs" lines="3108-3124">
-  <lf-note line="3117">Captures <code>source</code> and <code>controller</code> as the replacement applies; queued at commit only if the creature reaches exile.</lf-note>
+<p><strong>Retired MLX-only preparation layouts in Rust.</strong>
+Deleting <code>CompactAttention</code> and <code>packed_groups</code> removes dead host work from the native projection
+layer.</p>
+
+<lf-diff path="managym/src/policy_input/projection/attention.rs">
+  <lf-note old-line="35">CUDA <code>live_tokens</code> only consumes <code>live_index</code> and <code>live_offsets</code>; the removed <code>CompactAttention</code> buffers were MLX-training-only.</lf-note>
 </lf-diff>
 
-<h3>Triggered-ability target division</h3>
+<p><strong>QA fix: unreadable or non-v11 checkpoints in the throughput CLI.</strong>
+Because device selection now inspects checkpoint headers, a Scene or corrupt checkpoint given to the v11-only
+<code>eval_throughput.py</code> CLI now exits with a clean argument error instead of a traceback.</p>
 
-<p>Triggered abilities now reuse both <code>Game::effective_clause_max</code> (enforcing "each target gets at least
-one") and the existing <code>begin_division</code> state machine via <code>DivisionParent::Trigger</code>:</p>
+<lf-diff path="experiments/eval_throughput.py"></lf-diff>
 
-<lf-diff path="managym/src/flow/triggers.rs" lines="508-581">
-  <lf-note line="513">Shares the cap rule with spells and activated abilities (concept-review pass 7 fix).</lf-note>
-  <lf-note line="573">Stores chosen targets and shares while the trigger stays in <code>TriggerPlacement::placing</code>.</lf-note>
-</lf-diff>
+<p><strong>Unchanged context: the held resolver seam.</strong>
+<code>manabot/backends/__init__.py::resolve</code> keeps its <code>"mlx"</code> arm and <code>MLXBackend</code> pending
+Question 1 (whether the multi-backend layout is retired or paused).</p>
 
-<h3>Checkpoint compatibility and Academy badge duration</h3>
-
-<p>Unifying <code>AttachSourceTo → Attach</code> and <code>CardsLeaveYourGraveyard → LeavesGraveyard</code> preserves
-learned policy embeddings through <code>token_renames.rs</code>, and <code>4ef4045e33</code> wired
-<code>WhileSourceOnBattlefield</code> into Academy's duration formatter alongside a regression test:</p>
-
-<lf-diff path="managym/src/cards/token_renames.rs" lines="90-128"></lf-diff>
-
-<lf-diff path="academy/ui/src/lib/board/inspect.ts" lines="22-28"></lf-diff>
-
-<lf-diff path="academy/ui/src/lib/board/badges.test.ts" lines="50-61"></lf-diff>
+<lf-file path="manabot/backends/__init__.py" lines="30-53"></lf-file>
 
 <h2>3. Key data structures and APIs</h2>
 
 <table>
   <thead>
-    <tr>
-      <th>Layer</th>
-      <th>Added or changed types / fields</th>
-      <th>Contract notes</th>
-    </tr>
+    <tr><th>Surface</th><th>Location</th><th>Contract</th></tr>
   </thead>
   <tbody>
     <tr>
-      <td><strong>Rules IR</strong> (<code>managym/state/src/</code>)</td>
-      <td><code>Effect::Amass { subtype, token, count }</code>, <code>Effect::Attach { attachment, what }</code> (replaces <code>AttachSourceTo</code>), <code>ObjectSelector::Amassed</code>, <code>PlayerSelector::SourceOwner</code>, <code>Effect::CreateDelayedTrigger.x</code>, <code>TriggerCondition::LeavesGraveyard { whose, predicate, per }</code> (replaces <code>CardsLeaveYourGraveyard</code>), <code>ReplacementEffect::DrawInstead.except_first_in_draw_step</code>, <code>ReplacementEffect::ExileIfWouldDie.then</code>, <code>EffectDuration::WhileSourceOnBattlefield</code>, <code>Modification::PreventDamageDealtBy</code>, <code>CardPredicate.equipped</code>, <code>TriggeredAbilityOnStack.target_divisions</code></td>
-      <td>All new fields use <code>skip_serializing_if</code> so existing card definitions and replays keep identical tokens. <code>token_renames.rs</code> maps the two retired variant names for historical checkpoints.</td>
+      <td><code>EvalTarget</code>, <code>MLX_MODEL_FIELDS</code>, <code>select_device</code>, <code>load_evaluator</code>, <code>PolicyEvaluator</code>, <code>EvaluationPolicy</code></td>
+      <td><code>manabot/backends/inference.py</code></td>
+      <td>One front door for registered eval, Academy Watch, and search. <code>select_device(..., checkpoints=...)</code> checks header compatibility framework-free; <code>PolicyEvaluator.__call__</code> returns masked float32 logits (skipping the critic on MLX), and <code>PolicyEvaluator.forward</code> returns masked logits plus critic values.</td>
     </tr>
     <tr>
-      <td><strong>Engine flow</strong> (<code>managym/src/flow/</code>)</td>
-      <td><code>ProposedEvent::Draw { player, draw_step }</code>, <code>PendingEvent.{instead, reflexive}</code>, <code>EventBinding::{Draw { owed, start }, Amass}</code>, <code>EffectFrame.{draw_applied, amassed}</code>, <code>DivisionParent::Trigger</code>, <code>DelayedTrigger.x</code>, <code>PendingTrigger.target_divisions</code>, <code>TurnState.active_drew_this_step</code></td>
-      <td>Zero new <code>Decision</code> variants. Draw steps advance only turn history via <code>TrackedState::record_draw</code>. <code>Game::draw</code> and <code>Game::draw_replacement</code> are deleted.</td>
+      <td><code>MLXActorCritic</code> &amp; <code>MLXBackend</code></td>
+      <td><code>manabot/backends/mlx/{policy,checkpoint}.py</code></td>
+      <td>Forward-only Metal inference over portable <code>.safetensors</code> checkpoints. <code>load_policy</code> binds weights, validates <code>world_binding</code>, restores <code>value_semantic</code>, and runs <code>prepare_inference()</code> (casts fixed weights and caches catalog programs once). Keeps <code>evaluate_logits</code>, <code>evaluate</code>, <code>prepare</code>, and <code>clear_cache</code>.</td>
     </tr>
     <tr>
-      <td><strong>Observation, Policy &amp; UI</strong></td>
-      <td><code>observation_layout.rs</code> <code>DURATION</code> category grows <code>6 → 7</code> (sized reading, <code>7 = WhileSourceOnBattlefield</code>); <code>effect_execution.rs</code> adds <code>"amassed"</code> and <code>"draw"</code>; <code>record_vocabulary.rs</code> appends <code>EventBinding::{Amass, Draw}</code> and fields <code>owed</code>, <code>start</code>; <code>academy/ui/src/lib/board/{badges,inspect}.ts</code> and <code>manabot/semantic/text_observation.py</code> render <code>PreventDamageDealtBy</code> and <code>WhileSourceOnBattlefield</code></td>
-      <td>Append-only v11 observation update (pinned-pilot and record-coverage tests pass). No <code>manabot</code> published Python API changes.</td>
+      <td>Portable continuation save</td>
+      <td><code>manabot/training/state/continuation.py</code></td>
+      <td><code>learner.safetensors</code> + <code>sampling.safetensors</code> + <code>continuation.json</code>. <code>admit_sampling_domain</code> allows <code>{"torch:cpu", "torch:mps", "torch:cuda"}</code> and refuses <code>"mlx"</code> with warm-start guidance. <code>adam_steps_aligned</code> is removed.</td>
     </tr>
     <tr>
-      <td><strong>Conformance &amp; fixtures</strong></td>
-      <td>New active catalog receipt suffix <code>hob-2-scoped-results</code> across <code>conformance/authored-match-w17-v2/</code>, <code>conformance/authored-match-parity-w17-v2/</code>, and <code>conformance/semantic-kernel-w17-v6/</code>; five Academy openings refreshed; 41 Scryfall rows snapshotted</td>
-      <td>Previous catalog receipts retained as frozen evidence.</td>
+      <td><code>Prepared[np.ndarray]</code> &amp; native <code>PreparedBuffers</code></td>
+      <td><code>manabot/policy/prepare.py</code>, <code>managym/src/python/policy_input_bindings.rs</code></td>
+      <td><code>AttentionLayout = Literal["padded", "used_columns", "bucketed_columns", "live_tokens"]</code>; <code>FactLayout = Literal["padded", "used_columns", "bucketed_live_rows"]</code>. Native <code>_policy_input</code> returns a 6-tuple with 3 slabs (<code>AlignedFloats</code>, <code>Indexes</code>, <code>Masks</code>); <code>CompactAttention</code>, <code>PackedAttention</code>, and <code>Slab::Groups</code> are deleted.</td>
+    </tr>
+    <tr>
+      <td><code>Targets</code>, <code>Settings</code>, <code>capture</code>, <code>minibatches</code></td>
+      <td><code>manabot/backends/torch/capture.py</code></td>
+      <td>Self-contained Torch capture-and-replay tool backing <code>experiments/tla_compile.py::v3-parity-rerun</code>.</td>
+    </tr>
+    <tr>
+      <td><code>FreshPolicies</code>, <code>PolicyFactory</code></td>
+      <td><code>manabot/policy/protocol.py</code></td>
+      <td>Single shared protocol imported by <code>manabot/belief/demo.py</code>, <code>manabot/verify/decision_profile.py</code>, and <code>manabot/verify/record_coverage.py</code> (keeping all three Torch-free at import time).</td>
+    </tr>
+    <tr>
+      <td>Published APIs</td>
+      <td><code>scripts/public_api.py</code>, <code>managym/__init__.pyi</code></td>
+      <td>Zero changes to the 15 <code>PUBLIC_MODULES</code> or <code>managym</code> stubs.</td>
     </tr>
   </tbody>
 </table>
@@ -240,108 +190,113 @@ learned policy embeddings through <code>token_renames.rs</code>, and <code>4ef40
 <h2>4. Trade-offs and invariants going forward</h2>
 
 <ul>
-  <li><strong>No <code>StaticKinds</code> draw fast path (settled default):</strong> Every draw runs through
-  <code>EventBatch</code>, keeping one draw execution path without a parallel shortcut. Once
-  <code>1c85601c51</code> eliminated the 15,727 redundant board/trigger rebuilds, remaining search overhead dropped
-  to +0.41%–+0.62% retired instructions. Only add a fast path if CI <code>Engine Budget</code> shows a wall-time
-  or worst-reply regression.</li>
-  <li><strong><code>recruit()</code> stays a catalog helper (settled default):</strong> Composed in
-  <code>managym/cards/src/hob.rs</code> from draw, discard, and <code>CardsThisWayMatch</code>. Promote to an
-  engine variant only if a future card triggers on or replaces "recruit" as a keyword action.</li>
-  <li><strong>In-layer <code>CardPredicate.equipped</code> kept, departed LKI cut (open choice — Q1):</strong>
-  <code>BattlefieldFacts.equipped</code> and its per-snapshot attachment scan were deleted in Pass 7
-  (<code>DerivedStatus::Departed</code> returns <code>false</code>). The in-layer
-  <code>CharacteristicView.equipped</code> path was kept because it only runs when a predicate sets
-  <code>equipped: true</code> and no catalog guard would catch a future static that under-reads it.</li>
-  <li><strong><em>Dáin Ironfoot</em> under <em>Bard, King of Dale</em> (open choice — Q2):</strong> Modeled as
-  <code>Remember(CreatedThisWay)</code> + one <code>WhenYouDo</code> attaching both Axe tokens with a single
-  reflexive trigger per CR 603.12 (contrasting with Forge, which queues two triggers via
-  <code>RememberEach$ True</code>).</li>
-  <li><strong><em>Dwarven Shortsword</em> under token doubling (settled default):</strong> Follows
-  <code>CreateToken("token.dwarf_2_2_r", 1)</code> with <code>SelectCards(CreatedThisWay, 1..=1)</code> →
-  <code>Attach(This, Selected)</code>—auto-skipped under <code>skip_trivial</code> for one Dwarf and a complete
-  choice when Bard creates two.</li>
-  <li><strong><code>token.bird_soldier_4_4_w_flying</code> color (settled default):</strong> Explicitly set to White
-  per Oracle text on <em>The Eagles Are Coming!</em>, overriding Scryfall's THOB token JSON which currently lists
-  <code>colors: []</code>.</li>
-  <li><strong>Naming invariant on <code>ProposedEvent::Draw.draw_step</code>:</strong>
-  <code>ProposedEvent::Draw.draw_step</code> marks the active player's turn-based draw (presentation only); Bard's
-  "except the first card you draw in each of your draw steps" checks
-  <code>StepKind::Draw &amp;&amp; !TurnState.active_drew_this_step</code>.</li>
-  <li><strong>Security surface:</strong> No auth, credentials, telemetry, outbound network, untrusted input parsing,
-  or deployment code was touched; <code>lf security-review</code> is not needed.</li>
+  <li><strong>Every new <code>ModelConfig</code> field forces an explicit Metal decision:</strong>
+  <code>tests/model/test_mlx_backend.py</code> fails if a new field is not classified into either
+  <code>MLX_MODEL_FIELDS</code> (supported by the MLX forward) or the Torch-only exclusion list. Unclassified fields
+  cannot silently produce wrong logits on Metal.</li>
+  <li><strong>Critic parameters stay in <code>MLXActorCritic</code>:</strong> The value token participates in object
+  attention (affecting action logits), and keeping <code>value_head</code> / <code>value_readout</code> preserves exact
+  canonical checkpoint admission and lets search read critic values through <code>evaluate</code>, while regular scoring
+  skips critic compute through <code>evaluate_logits</code>.</li>
+  <li><strong><code>manabot.eval.local</code> is Torch CPU only:</strong> Dropping <code>--backend mlx</code> removed
+  <code>configure_cpu_inference</code>, <code>seeded_inference</code>, scalar sampling, and <code>backend_name</code>
+  threading across six eval/sim modules; fast Mac eval lives exclusively on Metal behind
+  <code>manabot/backends/inference.py</code>.</li>
+  <li><strong>Generic learning boundary preserved:</strong> <code>AdmittedRollout</code>, <code>PackedActions</code>,
+  and <code>ActorCritic</code> stay under <code>if TYPE_CHECKING:</code> in <code>health.py</code>,
+  <code>objective.py</code>, and <code>decision_weights.py</code> so
+  <code>test_generic_learning_pieces_import_without_the_player</code> keeps passing.</li>
+  <li><strong>Serialized keys keep their spelling:</strong> <code>"backend": "torch"</code> in run records and
+  <code>"execution/backend": "torch"</code> in logged rows are retained for dashboard and schema compatibility.</li>
+  <li><strong>Aligned-bf16 benchmark arms stay runnable at <code>HEAD</code>:</strong>
+  <code>experiments/tla_aligned_bf16.py</code> scopes its custom <code>fused_adam</code> / <code>compile_forward</code>
+  and SDPA receipt through <code>bench_learner</code> rather than keeping backend wrapper classes, while preserving its
+  historical report byte for byte.</li>
+  <li><strong>Unverified locally (left to CI / GPU runs):</strong> Real CUDA training, CUDA <code>live_tokens</code>
+  preparation without the removed compact buffers, <code>experiments/tla_compile.py::v3-parity-rerun</code> on GPU, and
+  CI checks still in progress on PR #760 (including <code>Engine Budget</code>).</li>
+  <li><strong>Security:</strong> This diff deletes dead backend code and simplifies internal training/inference types; it
+  does not touch auth, credentials, secrets, outbound telemetry, untrusted input parsing, or deployment.
+  <code>lf security-review</code> is not needed before delivery.</li>
 </ul>
 
 <h2>5. Findings</h2>
 
-<lf-component name="decision" id="f1" title="1. Retire the spell-only division vocabulary (PrintedCharacteristics.division and target_shares)" recommendation="Filed as Task 733c11 (engine wave)">
-  <p><strong>Filed (headless).</strong> Spells still divide through two parallel vocabularies:
-  <code>PrintedCharacteristics.division</code> → <code>PendingChoice::DivideAmongTargets</code> →
-  <code>SpellOnStack.target_shares</code> → <code>EffectValue::TargetShare</code> (used only by
-  <em>Biogenic Upgrade</em> in <code>managym/cards/src/rna.rs:166</code>), alongside
-  <code>TargetRequirement.division</code> → <code>DivideAmount</code> → <code>target_divisions</code> →
-  <code>EffectValue::TargetDivision</code>, which this branch extended to triggers. Retiring the older path changes
-  one card's action space and requires a pinned-pilot check and fresh Academy fixtures, so it belongs outside
-  MTG-706. Filed locally in the <code>engine</code> wave as Task <code>733c11</code>
-  (<code>task_733c11bb70094bb0a28e1c5104824783</code>; run <code>lf task sync 733c11</code> when Linear credentials
-  are available).</p>
+<lf-component name="decision" id="f1" title="1. Drop MLXBackend and resolve('mlx') (~60 lines; R4-1)" recommendation="File Task">
+  <p>Concept reviews 4–5 noted that MLX is now an evaluation device, not a swappable backend: <code>resolve("mlx")</code>
+  has only three callers (all inside <code>manabot/backends/inference.py</code>) and its <code>precision</code> parameter
+  exists solely for MLX. Held unbuilt here to respect the 2026-11-12 multi-backend direction fence; folded into
+  follow-up Task <code data-no-check>84ae7f</code> so it lands in one pass with Finding 2 once you confirm Question 1
+  as "retired".</p>
 </lf-component>
 
-<lf-component name="decision" id="f2" title="2. Five HOB 2 composing cards have no directed tests in hob.rs yet" recommendation="Drop (tracked by review.jsonl and MTG-727)">
-  <p><strong>Dropped as a new Task (already tracked).</strong> Five straightforward composing cards in this batch
-  have no literal test mention in <code>managym/cards/tests/cards/hob.rs</code> yet:
-  <em>Down, Down to Goblin-town</em>, <em>Great Gilded Boat</em>, <em>Iron Hills Blacksmith</em>,
-  <em>Long Lake Nuisance</em>, and <em>The Mountain-king's Return</em>. Their planning rows remain in
-  <code>.lf/wave/coverage/review.jsonl</code> so <code>coverage.py report --set hob</code> keeps surfacing them as
-  <code>admitted_untested</code> and <code>admitted_review</code>, and <code>MTG-727</code>
-  (<em>File admitted card tests in their definition sets and test untested cards</em>, <code>coverage</code> wave)
-  already owns closing all <code>admitted_untested</code> entries.</p>
+<lf-component name="decision" id="f2" title="2. Remove the remaining resolve('torch') / TorchBackend / Backend protocol seam (~25 sites; R4-4)" recommendation="File Task">
+  <p>About 25 sites in <code>verify/</code>, <code>sim/</code>, <code>belief/</code>, <code>model/catalog.py</code>,
+  <code>eval/admission.py</code>, <code>recipes/belief_sampler.py</code>, and 15 test lines still pass
+  <code>resolve("torch")</code> or <code>BACKEND</code> into single-value <code>backend:</code> parameters. Kept out of
+  PR #760 because open <a href="https://github.com/loopflowstudio/manabot/pull/736">PR #736</a> rewrites
+  <code>BackendPolicy</code> and adds <code>PolicyEvaluator[BackendPolicy]</code> in the same files.
+  <strong>Filed locally</strong> in the <code>infra</code> wave as <code data-no-check>84ae7f</code>
+  (<code data-no-check>task_84ae7ffc75ef4be7bfa03da152c551f8</code>, pending Linear sync via
+  <code>lf task sync 84ae7f</code>) with PR #736 noted as its dependency.</p>
 </lf-component>
 
-<lf-component name="decision" id="f3" title="3. Shared search scaling on wide HOB boards (layers, cloning, trigger queues)" recommendation="Drop (tracked by MTG-490 and MTG-664)">
-  <p><strong>Dropped as a new Task (already tracked).</strong> Wide HOB search checkpoints
-  (<code>amass-army-choice/army</code>, <code>gandalf-spark-division/targets</code>,
-  <code>head-of-hunt-wrath/wolves</code>, <code>along-crooked-way-mass-exile/triggers</code>) scale superlinearly
-  with legal action count and board size. CPU sampling attributed that cost to shared rollout,
-  <code>layer_board</code>, <code>Game::clone</code>, and trigger-queue handling rather than HOB-specific code;
-  <code>MTG-490</code> and <code>MTG-664</code> already track those shared costs in the <code>engine</code> wave.</p>
+<lf-component name="decision" id="f3" title="3. Close obsolete unstarted tracker issue MTG-562" recommendation="Drop">
+  <p>Unstarted <code>MTG-562</code> ("Fuse MLX finiteness check and gradient clip scaling into the compiled update")
+  targeted <code>manabot/backends/mlx/learner.py</code>, which this PR deletes. Tracker cleanup outside this PR: close
+  <code>MTG-562</code> once PR #760 lands.</p>
 </lf-component>
 
-<lf-component name="decision" id="f4" title="4. Visual check of Old Fat Spider's WhileSourceOnBattlefield badge on a live Academy board" recommendation="Drop">
-  <p><strong>Dropped.</strong> Commit <code>4ef4045e33</code> wired <code>WhileSourceOnBattlefield</code> into
-  <code>academy/ui/src/lib/board/inspect.ts</code> and added a unit regression in
-  <code>academy/ui/src/lib/board/badges.test.ts</code> (all 13 badge tests and Svelte type check passed; CI
-  <code>Academy UI</code> runs browser checks). Not worth a separate Task.</p>
+<lf-component name="decision" id="f4" title="4. Frozen historical experiments no longer launch at main" recommendation="Drop">
+  <p><code>experiments/tla_teacher_actor_rows.py:216</code> and <code>experiments/mini_baseline_backends.py:145</code>
+  pass a <code>backend</code> argument to <code>self_play</code> / <code>BaselineConfig</code>. Both are frozen
+  evidence whose report tests still pass; do not edit them, and check out their frozen commits if they ever need to be
+  re-run.</p>
+</lf-component>
+
+<lf-component name="decision" id="f5" title="5. Relocating pure RL math out of manabot/policy/" recommendation="Drop">
+  <p><code>manabot/policy/returns.py</code> (279 lines) and <code>manabot/policy/captured_observations.py</code>
+  (85 lines) are still imported by <code>eval/credit_assignment_probe.py</code>, <code>belief/hand_training.py</code>,
+  and <code>verify/decision_memory_probe.py</code>. Left in place with no separate Task filed.</p>
 </lf-component>
 
 <h2>6. Questions</h2>
 
-<p>Headless review took the defaults marked <em>(taken)</em> and advanced to delivery. Reply with short codes
-(e.g. <code>1b</code>, <code>3b</code>) if you want any of these reversed:</p>
+<p>Because this review ran headless, all five design choices below remain yours. Advancing to delivery keeps the
+branch as built and leaves <code data-no-check>84ae7f</code> unstarted in <code>infra</code> so you can confirm or
+adjust any of them.</p>
 
-<ol>
-  <li>
-    <div data-choice="q1" data-label="In-layer CardPredicate.equipped path">
-      <p>Keep the in-layer <code>CharacteristicView.equipped</code> evaluation path (currently unused by any static,
-      kept only because no catalog guard would flag its omission on a future static)?</p>
-      <button data-value="1a">1a — Keep the in-layer path as a cheap guard (taken)</button>
-      <button data-value="1b">1b — Delete it now; re-add when the first static reads <code>equipped</code></button>
-    </div>
-  </li>
-  <li>
-    <div data-choice="q2" data-label="Dáin Ironfoot under Bard reflexive trigger count">
-      <p><em>Dáin Ironfoot</em> + <em>Bard, King of Dale</em> attaches both Axe tokens with one reflexive trigger
-      (CR 603.12), whereas Forge queues two triggers:</p>
-      <button data-value="2a">2a — Keep one reflexive trigger per CR 603.12 (taken)</button>
-      <button data-value="2b">2b — Flag for Wizards HOB release-note check under <code>MTG-590</code> once published</button>
-    </div>
-  </li>
-  <li>
-    <div data-choice="q3" data-label="Five untested HOB 2 composing cards">
-      <p>Where should directed tests for <em>Down, Down to Goblin-town</em>, <em>Great Gilded Boat</em>,
-      <em>Iron Hills Blacksmith</em>, <em>Long Lake Nuisance</em>, and <em>The Mountain-king's Return</em> live?</p>
-      <button data-value="3a">3a — Leave tracked in <code>review.jsonl</code> for <code>MTG-727</code> (taken)</button>
-      <button data-value="3b">3b — Add their five directed tests in an earlier HOB cleanup pass</button>
-    </div>
-  </li>
-</ol>
+<div data-choice="q1" data-label="1. Multi-backend layout: retired or paused?">
+  <p>1. Now that MLX training and the training protocols are deleted, should the remaining <code>resolve()</code> /
+  <code>TorchBackend</code> / <code>MLXBackend</code> seam be retired after PR #736, stripped now, or kept?</p>
+  <button data-value="1a">1a. Retired — ship as built and remove the whole seam in Task 84ae7f after PR #736 (headless choice)</button>
+  <button data-value="1b">1b. Retired — also take R4-1 (drop MLXBackend / resolve("mlx")) in this PR before merging</button>
+  <button data-value="1c">1c. Paused — keep the seam and cancel Task 84ae7f</button>
+</div>
+
+<div data-choice="q2" data-label="2. Merge order against PR #736 (MTG-693)">
+  <p>2. Both PR #760 and <a href="https://github.com/loopflowstudio/manabot/pull/736">PR #736</a> touch inference
+  loading. Should PR #760 land first so #736 rebases onto the trimmed MLX package?</p>
+  <button data-value="2a">2a. Land PR #760 first; #736 rebases (headless choice)</button>
+  <button data-value="2b">2b. Hold PR #760 and land #736 first</button>
+</div>
+
+<div data-choice="q3" data-label="3. Compiled-versus-eager CUDA capture check">
+  <p>3. <code>manabot/backends/torch/capture.py</code> keeps <code>experiments/tla_compile.py::v3-parity-rerun</code>
+  rerunnable after Torch upgrades. Keep it, or treat it as a one-time gate?</p>
+  <button data-value="3a">3a. Keep rerunnable in torch/capture.py (headless choice)</button>
+  <button data-value="3b">3b. One-time gate — delete capture (frozen commit 4cd8e2b30fd3 preserves it)</button>
+</div>
+
+<div data-question="q4" data-label="4. Scene checkpoints on Metal">
+  <p>4. Scene checkpoints currently fall back to MPS on Apple Silicon. Should MPS fallback remain the steady state, or
+  is a Scene MLX forward wanted later?</p>
+  <textarea></textarea>
+</div>
+
+<div data-choice="q5" data-label="5. Aligned-bf16 benchmark arms at HEAD">
+  <p>5. <code>experiments/tla_aligned_bf16.py</code> keeps its bench arms runnable at <code>HEAD</code> through a
+  scoped <code>bench_learner</code> helper. Keep that, or pin the bench stage to its historical commit?</p>
+  <button data-value="5a">5a. Keep runnable at HEAD via bench_learner (headless choice)</button>
+  <button data-value="5b">5b. Pin to 19cf5408d24b and call plain self_play</button>
+</div>

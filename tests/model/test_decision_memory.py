@@ -10,7 +10,6 @@ from pydantic import TypeAdapter
 import pytest
 import torch
 
-import manabot.backends.torch as torch_backend
 from manabot.backends.torch.arrays import on_device
 from manabot.backends.torch.checkpoint import load_checkpoint, save_checkpoint
 from manabot.backends.torch.collection import CollectionSession
@@ -319,7 +318,6 @@ def test_decision_memory_collects_bootstraps_and_learns_from_real_prefixes(
         }
         learner = Learner(model, "cpu", minibatch_rows=16)
         diagnostics = update_damped_iteration(
-            torch_backend,
             learner,
             batch,
             DampedPolicyLearning(
@@ -337,7 +335,6 @@ def test_decision_memory_collects_bootstraps_and_learns_from_real_prefixes(
         )
         assert any(value != 0 for value in model.memory_gates().values())
         update_damped_iteration(
-            torch_backend,
             learner,
             batch,
             DampedPolicyLearning(

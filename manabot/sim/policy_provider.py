@@ -33,8 +33,7 @@ from manabot.backends.inference import (
     select_device,
 )
 from manabot.infra.profiler import ForwardMetrics, Profiler
-from manabot.policy.inference import InferenceLayout, PolicyEvaluator
-from manabot.policy.protocol import BackendPolicy
+from manabot.policy.inference import InferenceLayout, PolicyEvaluator, V11Policy
 from manabot.sim.registration import EvalPrecision
 import managym
 from managym.policy import (
@@ -88,7 +87,7 @@ def runner_identity(
 def checkpoint_runner(summary: CheckpointSummary) -> str:
     if summary.policy_input == "scene":
         return runner_identity("cpu", "float32")
-    device = baseline_device()
+    device = baseline_device(checkpoints=(summary.path,))
     if summary.model_config is None:
         return runner_identity(device)
     return runner_identity(
@@ -98,9 +97,9 @@ def checkpoint_runner(summary: CheckpointSummary) -> str:
     )
 
 
-def baseline_device() -> EvalTarget:
+def baseline_device(*, checkpoints: tuple[Path, ...] = ()) -> EvalTarget:
     """Use MLX or CUDA for interactive inference, with CPU as the fallback."""
-    return select_device(preferred=("cuda", "mlx", "cpu"))
+    return select_device(preferred=("cuda", "mlx", "cpu"), checkpoints=checkpoints)
 
 
 def _deck_name(deck: managym.Deck) -> str:
@@ -317,9 +316,10 @@ class BaselineSession:
         assert spec.artifact is not None
         self.spec = spec
         self._rng = random.Random(seed)
-        device = baseline_device()
-        self.evaluator: PolicyEvaluator[BackendPolicy] | None = load_evaluator(
-            Path(spec.artifact),
+        path = Path(spec.artifact)
+        device = baseline_device(checkpoints=(path,))
+        self.evaluator: PolicyEvaluator[V11Policy] | None = load_evaluator(
+            path,
             None,
             device=device,
             layout=layout,
