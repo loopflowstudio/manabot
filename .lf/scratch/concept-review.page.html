@@ -1,163 +1,187 @@
-<h1>MTG-651 concept review 1 (plan): one revealed-in-library fact, owned where the reorder verbs can see it</h1>
+<h1>MTG-651 concept review 2 (built): the revealed-in-library fact has one owner, one reader and one expiry</h1>
 
 <p><strong>Area taken.</strong> How <code>managym</code> knows a library card is currently revealed, and what a
-reorder or shuffle does to that card's exact address (CR 701.20a, 701.20d, 701.24b, 401.6): from the reveal site
-in <code>flow/resolution.rs</code>, through <code>place_in_library</code>, <code>put_on_top_of_library</code> and
-<code>shuffle_library</code>, to the snapshot, the interchangeability walk and hypothetical sampling. The use is
-ordinary training, search and Academy games on one laptop plus rented collectors. No code exists yet; this pass
-reviewed the kickoff plan against <code>HEAD</code> and rewrote <code>.lf/scratch/plan.md</code> in place.</p>
+reorder or shuffle does to that card's exact address (CR 701.20a, 701.20d, 701.24b, 401.6): reveal sites in
+<code>flow/resolution.rs</code> and <code>flow/decision.rs</code>, the reorder verbs in <code>flow/zones.rs</code>
+and <code>flow/decision.rs</code>, the state record in <code>state/knowledge.rs</code>, and the four tutor cards.
+The use is ordinary training, search and Academy games on one laptop plus rented collectors. This pass reviewed
+the built branch at <code>HEAD</code> against its merge base with <code>main</code>.</p>
 
-<p><strong>Verdict.</strong> The outcome and the compound <code>Effect::ShuffleAndPlace</code> are right. The plan's
-storage choice was not: it put instruction reveals on <code>EffectFrame</code>, where three of its own listed
-retirement sites cannot reach them. The plan now keeps them in game state beside the standing set. Two smaller
-fixes ride along. Nothing here is irreversible, and nothing waits on a person.</p>
+<p><strong>Verdict: advance.</strong> All five review targets hold in the code and in directed tests. The domain
+and code concepts line up. Six below-bar findings wait for <code>ship-review</code>; none is irreversible and none
+needs a person.</p>
 
 <h2>Domain vs code concepts</h2>
 
 <table>
-<thead><tr><th>Domain (CR)</th><th>Code today</th><th>Kickoff plan</th><th>After this review</th></tr></thead>
+<thead><tr><th>Domain (CR)</th><th>Code at <code>HEAD</code></th><th>Aligned?</th></tr></thead>
 <tbody>
 <tr>
-<td>A library card is revealed by a static effect while on top (401.6)</td>
-<td><code>LibraryTopExposure { current, revealed }</code> in game state</td>
-<td>unchanged</td>
-<td>unchanged; matches</td>
+<td>A static effect shows the top card (401.6)</td>
+<td><code>LibraryExposure { current, revealed }</code>; <code>update_revealed_top</code> reads only <code>revealed</code></td>
+<td>Yes, unchanged</td>
 </tr>
 <tr>
-<td>A library card stays revealed while the resolving effect needs it (701.20a)</td>
-<td>not modelled; only definition/position facts in <code>known_library</code></td>
-<td>a second set on <code>EffectFrame</code>, moved down into child scopes and merged back up</td>
-<td>a second set on the same state record, cleared when the root frame finishes</td>
+<td>A resolving effect keeps library cards revealed (701.20a)</td>
+<td><code>LibraryExposure.instruction</code>, written only by <code>Game::reveal_in_library</code></td>
+<td>Yes</td>
 </tr>
 <tr>
-<td>Reordered revealed cards become new objects (701.20d)</td>
-<td>one predicate, <code>was_revealed_in_library</code>, read at three sites; shuffle takes the set</td>
-<td>a new helper that unions state and frame, needing a frame at every site</td>
-<td>the same predicate answers for both sets; no site changes signature</td>
+<td>Reordered or shuffled revealed cards are new objects (701.20d)</td>
+<td><code>was_revealed_in_library</code> answers for both sets; no reorder or shuffle function takes a frame to find them</td>
+<td>Yes</td>
 </tr>
 <tr>
-<td>"Reordered" names the cards the operation moves</td>
-<td><code>put_on_top_of_library</code> compares placed cards' final positions; bottom placement checks per step</td>
-<td>any revealed card whose index changed retires, placed or not</td>
-<td>placed cards only, compared across the whole operation, at both ends</td>
+<td>"Reordered" means the cards the operation places</td>
+<td>Whole-operation rank comparison at both ends; a random multi-card bottom retires all it places; shifted bystanders stay live</td>
+<td>Yes</td>
 </tr>
 <tr>
-<td>Found cards are not part of the shuffle (701.24b)</td>
-<td>whole library shuffled, selected id rebound afterwards</td>
-<td><code>Effect::ShuffleAndPlace</code> over <code>shuffle_library_excluding</code></td>
-<td>same; matches</td>
+<td>The reveal ends with the spell or ability</td>
+<td>One call to <code>end_instruction_reveals</code>, gated by <code>FrameCompletion::ends_instruction</code>; a <code>debug_assert!</code> at priority</td>
+<td>Yes</td>
+</tr>
+<tr>
+<td>"Shuffle and put that card on top" is one instruction that does not shuffle the found card (701.24b)</td>
+<td><code>Effect::ShuffleAndPlace</code>: <code>shuffle_library_excluding</code>, then the existing <code>reorder_library_cards</code></td>
+<td>Yes</td>
+</tr>
+<tr>
+<td>The state field holds more than top-of-library exposure</td>
+<td>Type renamed to <code>LibraryExposure</code>; field, accessors and serialized key still say <code>library_top_exposure</code></td>
+<td>Name lags; kept on purpose (finding 4)</td>
 </tr>
 </tbody>
 </table>
 
-<h2>Biggest mismatch: the frame cannot see the shuffles the plan says it retires at</h2>
+<h2>Review targets</h2>
 
-<p>The retirement rule already has a single reader of a single state fact:</p>
+<table>
+<thead><tr><th>Target</th><th>Result</th><th>Evidence</th></tr></thead>
+<tbody>
+<tr><td><code>EffectFrame</code> has no reveal set; reorder sites call one predicate</td><td>Met</td>
+<td><code>EffectFrame</code> gained no field. <code>reorder_library_cards</code> takes a frame only to decide what
+<code>remember_placed_top</code> publishes to <code>known_library</code>.</td></tr>
+<tr><td>A frame-less shuffle through <code>proposed_event.rs</code> retires an instruction reveal</td><td>Met</td>
+<td><code>a_replacement_shuffle_retires_a_card_revealed_earlier_in_the_instruction</code></td></tr>
+<tr><td>Exactly one clearing site, plus the priority assert</td><td>Met</td>
+<td><code>decision.rs:1831</code> is the only caller; assert in <code>tick.rs</code>;
+<code>instruction_reveals_end_with_their_instruction</code></td></tr>
+<tr><td><code>ShuffleAndPlace</code> has no ordering or random-bottom branch</td><td>Met</td>
+<td>Four statements, shown below</td></tr>
+<tr><td>An unplaced revealed card shifted by another placement keeps its <code>ObjectId</code></td><td>Met</td>
+<td><code>a_revealed_card_shifted_by_another_placement_stays_revealed</code></td></tr>
+</tbody>
+</table>
 
-<lf-file path="managym/src/flow/knowledge.rs" lines="61-66"></lf-file>
+<p>The eight directed tests (<code>instruction_reveal*</code>, <code>a_revealed_card_shifted*</code>,
+<code>a_replacement_shuffle*</code>, <code>bottom_placement_retires*</code>, <code>cr_701_24b*</code>) were rerun
+in this pass and pass. Wider suites were not rerun; Pass 3 records them at <code>d110f221fa</code>, and only the
+plan changed since.</p>
 
-<p>Its callers take an owner and an object. None holds a frame:</p>
-
-<lf-file path="managym/src/flow/zones.rs" lines="302-323"></lf-file>
-
-<p>The kickoff plan lists "replacement shuffles in <code>proposed_event.rs</code>" and <code>Effect::MillUntil</code>
-"in case a replacement leaves a card in the library" among the places an instruction-revealed card must retire.
-That path runs inside <code>advance_event_batch(&amp;mut batch, actor)</code> after the frame has handed its batch
-over, and calls <code>shuffle_library(owner)</code> and <code>place_library_order(owner, ..)</code> with no frame in
-reach. <code>shuffle_library</code> has eight callers in all. A frame-owned set means threading a frame through
-each, or silently missing the ones that have none.</p>
-
-<p>The frame design also carried hand-kept lists: six <code>child_scope</code> callers that must <code>take()</code>
-the set, five completions that must merge and prune it, and a sampling rebind. And it scoped retirement the wrong
-way round: "sub-operations never share an outer spell's reveals" would let a shuffle during a nested payment leave
-the outer instruction's revealed card live, where 701.20d names no cause for the reorder.</p>
+<h2>Where the model shows best: the compound instruction</h2>
 
 <lf-component name="before-after">
 <slot name="before">
-<p><strong>Kickoff plan (proposed, not built).</strong> Two owners, a union helper, a frame at every site.</p>
-<pre>pub struct EffectFrame {
-    // ...
-    revealed_in_library: Option&lt;Box&lt;BTreeSet&lt;ObjectId&gt;&gt;&gt;,
-}
-// child_scope x6: take() down
-// Frame | Selection | Pass | Event | ResolutionPayment: merge + prune up
-// selection_sampling: rebind entries
-fn shuffle_library_in_frame(&amp;mut self, player, frame: &amp;mut EffectFrame)
-fn retire_reordered(&amp;mut self, owner, frame: &amp;mut EffectFrame, ..)</pre>
+<p><strong>Base.</strong> Two queued effects. <code>refresh_visible_cards()</code> ran between them, so Melek saw
+a random card on top. The shuffle then patched the frame's selection by hand.</p>
+<pre>Effect::ShuffleLibrary,
+Effect::put_in_library(Selected, Top),
+
+// Effect::ShuffleLibrary execution
+if frame.selected_from ... Library {
+    self.shuffle_library_with_selection(
+        frame.controller, &amp;mut frame.selected);
+}</pre>
 </slot>
 <slot name="after">
-<p><strong>Revised plan (proposed, not built).</strong> One record, one predicate, one expiry.</p>
-<pre>pub(crate) struct LibraryExposure {   // serialized key unchanged
-    pub current: Option&lt;ObjectId&gt;,
-    pub revealed: BTreeSet&lt;ObjectId&gt;,      // CR 401.6, as today
-    #[serde(skip_serializing_if = "BTreeSet::is_empty")]
-    pub instruction: BTreeSet&lt;ObjectId&gt;,   // CR 701.20a
-}
-fn was_revealed_in_library(&amp;self, owner, object) -&gt; bool  // both sets
-// run_payment_frame, root completion: clear `instruction`
-// priority: debug_assert!(no instruction reveals)</pre>
+<p><strong><code>HEAD</code>.</strong> One effect. The found card keeps its rank and appearance through the
+shuffle; the ordinary placement path moves it and decides whether it retires.</p>
+<pre>Effect::shuffle_and_place(Selected, Top),
+
+// Effect::ShuffleAndPlace execution
+self.shuffle_library_excluding(owner, &amp;placed);
+self.reorder_library_cards(placed, *end, frame)</pre>
 </slot>
 </lf-component>
 
-<p>The two sets stay distinct fields because they answer differently in one place: <code>update_revealed_top</code>
-renews a card that the static effect showed before and now shows again (401.6), which must not fire for a card an
-instruction is still holding revealed. Everything else reads them together. The set lives inside the box that
-already exists, so <code>GameState</code> gains no inline bytes and <code>MATCH_STATE_HASH_VERSION</code> stays 42.</p>
+<lf-diff path="managym/src/flow/resolution.rs" lines="3283-3299"></lf-diff>
+
+<lf-diff path="managym/src/flow/zones.rs" lines="265-302"></lf-diff>
+
+<p>Pass 2 departed from the plan in one place, and the departure is the better model: excluded cards keep their
+ranks during the shuffle rather than being reinserted at <code>end</code>. Reinserting first would hide the rank
+change that tells placement whether a revealed selection moved. <code>plan.md</code> now says what was built.</p>
+
+<h2>Shared mechanism check: "search, shuffle, put on top"</h2>
+
+<table>
+<thead><tr><th>Engine</th><th>Representation</th><th>Found card in the shuffle?</th></tr></thead>
+<tbody>
+<tr><td>XMage</td><td>One effect, <code>SearchLibraryPutOnLibraryEffect</code>: <code>shuffleLibrary</code> then
+<code>putCardsOnTopOfLibrary</code></td><td>Yes, then moved</td></tr>
+<tr><td>Forge</td><td>One <code>ChangeZone</code> with <code>Origin$ Library | Destination$ Library |
+LibraryPosition$ 0</code>; <code>ChangeZoneEffect</code> shuffles, then places</td><td>Yes, then moved</td></tr>
+<tr><td>managym</td><td>One <code>Effect::ShuffleAndPlace</code></td><td>No</td></tr>
+<tr><td>Phase</td><td>Not read in this pass</td><td>Unknown</td></tr>
+</tbody>
+</table>
+
+<p>All three agree it is one instruction. managym must also exclude the card because it gives a revealed library
+card an exact identity that a shuffle retires; XMage and Forge track no such identity, so shuffling the card and
+moving it afterwards costs them nothing. The directed test
+<code>cr_701_24b_shuffle_and_place_shuffles_only_the_other_cards</code> checks the remainder draws from the RNG
+exactly as a library of only those cards would.</p>
 
 <h2>Findings</h2>
 
-<lf-component name="decision" id="f1" title="1. Instruction reveals belong in game state, not on the frame" recommendation="Fix here">
-<p><em>This work.</em> Applied to <code>plan.md</code>: record 2 under "Canonical records &amp; state", the consumer
-bullets, the size and hot-path notes, and Pass 1. Reversible; no serialized form exists yet. Cost against the
-kickoff plan is negative: it removes the <code>ExactIds for Box</code> impl, the child-scope plumbing and the
-<code>shuffle_library_in_frame</code> split.</p>
+<lf-component name="decision" id="f1" title="1. Revealing a card and recording it are still two calls" recommendation="Fix here">
+<p><em>This work, about ten lines; deferred to ship-review.</em> All four callers of <code>reveal_cards</code>
+follow it with <code>reveal_in_library</code> on the same slice. A future reveal effect that forgets the second
+call misses retirement silently. <code>reveal_cards</code> can record library cards itself.
+<code>reveal_library_top</code> must stay apart: the continuous Melek reveal calls it and must not enter the
+instruction set. Three sites that emit <code>CardRevealed</code> by hand (<code>MillUntil</code>,
+<code>OpponentChoosesRevealed</code>, the replacement shuffle) keep their explicit call. No site is missing
+today.</p>
+<lf-file path="managym/src/flow/decision.rs" lines="4914-4917"></lf-file>
 </lf-component>
 
-<lf-component name="decision" id="f2" title="2. Retire the cards an operation places, not every revealed card whose index moved" recommendation="Fix here">
-<p><em>This work.</em> The kickoff helper compared indices of all revealed library objects. Putting an unrelated
-card on top shifts a revealed card's index without reordering it; both seats still know where it lies. Today a card
-arriving on top from another zone leaves the card beneath live, so the wider rule would also split one situation
-into two behaviours. The real blind spot is narrower and sits in bottom placement, which checks each step rather
-than the whole operation:</p>
-<lf-file path="managym/src/flow/decision.rs" lines="4589-4597"></lf-file>
-<p>Two revealed cards put back on the bottom in their original order both retire today; a card placed first and
-pushed up by the next does not. The plan now gives bottom placement the comparison
-<code>put_on_top_of_library</code> already makes. This rests on reading 701.20d's "revealed cards that are
-reordered" as the cards moved; the assumption and its fallback are in <code>questions.md</code>.</p>
+<lf-component name="decision" id="f2" title="2. The ability text is built by slicing a capital letter off" recommendation="Fix here">
+<p><em>This work, small; deferred to ship-review.</em> The Academy and LLM text reads "Shuffle your library except
+the selected card, then put the selected card on top of its owner's library". It is correct but repeats the
+selector, and is assembled with <code>"p{}"</code> plus <code>[1..]</code>. The printed wording is "shuffle and
+put that card on top".</p>
+<lf-diff path="managym/src/agent/ability_description.rs" lines="2826-2830"></lf-diff>
 </lf-component>
 
-<lf-component name="decision" id="f3" title="3. ShuffleAndPlace keeps one job" recommendation="Fix here">
-<p><em>This work.</em> The variant is justified by the frame loop, which refreshes visibility between queued
-effects, so a shuffle followed by a separate placement always shows Melek the remainder's top:</p>
-<lf-file path="managym/src/flow/decision.rs" lines="1769-1773"></lf-file>
-<p>The kickoff plan also gave it its own multi-card <code>OrderLibrary</code> suspension and a
-<code>BottomRandom</code> rule. Cruel Tutor, Campus Guide, Loyal Tutor and Old Thrush each place one card on top.
-The plan now sends placement through the existing <code>reorder_library_cards</code> and tests what the four cards
-do. The constructor is <code>Effect::shuffle_and_place</code>, one name with the variant.</p>
+<lf-component name="decision" id="f3" title="3. Every library shuffle now allocates two vectors" recommendation="Drop">
+<p><em>Note.</em> <code>ZoneManager::shuffle_library_excluding</code> copies ranks and entries even when nothing
+is excluded, where the base shuffled in place. Rules shuffles are rare next to action scans, and the
+<code>bench_steps</code> / <code>bench_search</code> digests match the baseline. Engine Budget timing was not
+measured here; CI's budget check is the gate. An empty-exclusion fast path is a three-line fix if it shows.</p>
 </lf-component>
 
-<lf-component name="decision" id="f4" title="4. Note: standing reveals linger after their static effect leaves" recommendation="Drop">
-<p><em>Note, separate outcome if ever wanted.</em> <code>revealed</code> entries survive Melek leaving the
-battlefield until each card moves or the library is shuffled, which keeps the box allocated and retires a card
-later than the rules strictly require. It over-retires, never under-retires, and this Task neither adds to nor
-edits that lifetime.</p>
+<lf-component name="decision" id="f4" title="4. The field is still called library_top_exposure" recommendation="Drop">
+<p><em>Separate outcome; a clash with a frozen name, flagged for a person.</em> The record now holds reveals that
+are not on top. The type was renamed; the <code>GameState</code> field, its accessors and the serialized key were
+kept so <code>MATCH_STATE_HASH_VERSION</code> stays 42. Rename them with the next change that bumps the hash
+version. Cost then: a mechanical rename.</p>
 </lf-component>
 
-<lf-component name="decision" id="f5" title="5. Note: other engines not consulted" recommendation="Drop">
-<p><em>Note.</em> Phase, Forge and XMage were not read in this pass. The built review compares their
-search-shuffle-place handling with the directed tests; the expectation, unverified, is that none excludes the found
-card from the shuffle or tracks revealed library identity.</p>
+<lf-component name="decision" id="f5" title="5. Note: a root frame run inside a resolution would end the reveal early" recommendation="Drop">
+<p><em>Note, speculative.</em> <code>ends_instruction</code> treats <code>Continue</code> as a root completion.
+Every <code>Continue</code> frame found today runs outside a resolving spell or ability (turn-based draws, saga
+counters, extra-turn setup, a countered spell, a forked preview). If one ever ran nested, the outer reveal would
+end early and a later shuffle would under-retire; nothing would crash. No card reaches this.</p>
 </lf-component>
 
-<h2>Review targets for the built pass</h2>
-
-<p>The plan had none. It now carries five checkable ones under <code>## Review targets</code>: no reveal set on
-<code>EffectFrame</code> and no frame parameter on reorder or shuffle functions; a directed test that retires an
-instruction-revealed card through a <code>proposed_event.rs</code> shuffle; exactly one clearing site plus the
-priority-time assertion; no ordering branch inside <code>ShuffleAndPlace</code>; an unplaced, shifted revealed card
-keeps its <code>ObjectId</code>.</p>
+<lf-component name="decision" id="f6" title="6. Note: ShuffleAndPlace carries an end only Top uses" recommendation="Drop">
+<p><em>Note.</em> All four cards place on <code>Top</code>. The <code>end</code> field adds no branch; it passes
+straight to <code>reorder_library_cards</code>, so it costs nothing to keep and nothing is tested beyond
+<code>Top</code>.</p>
+</lf-component>
 
 <h2>Open questions</h2>
 
-<p>None blocks the build. One assumption is recorded for a person to overturn if they read the rule differently:
-whether 701.20d retires a revealed card that was shifted but not moved (finding 2).</p>
+<p>None. Phase's representation of this mechanic was not read; it would not change the verdict, since the
+exclusion follows from managym's own object identity rule.</p>

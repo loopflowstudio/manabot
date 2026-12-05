@@ -3,7 +3,7 @@
 <head>
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
-<title>MTG-651 concept review 1 (plan): one revealed-in-library fact, owned where the reorder verbs can see it</title>
+<title>MTG-651 concept review 2 (built): the revealed-in-library fact has one owner, one reader and one expiry</title>
 <style>
 /* Default review page theme tokens (light and dark).
  * Override per repository in `.lf/theme.css` (CSS custom properties only). */
@@ -848,163 +848,261 @@ button.lf-btn-quiet[aria-pressed="true"] {
 </head>
 <body>
 <main class="lf-page">
-<h1>MTG-651 concept review 1 (plan): one revealed-in-library fact, owned where the reorder verbs can see it</h1>
+<h1>MTG-651 concept review 2 (built): the revealed-in-library fact has one owner, one reader and one expiry</h1>
 
 <p><strong>Area taken.</strong> How <code>managym</code> knows a library card is currently revealed, and what a
-reorder or shuffle does to that card's exact address (CR 701.20a, 701.20d, 701.24b, 401.6): from the reveal site
-in <code>flow/resolution.rs</code>, through <code>place_in_library</code>, <code>put_on_top_of_library</code> and
-<code>shuffle_library</code>, to the snapshot, the interchangeability walk and hypothetical sampling. The use is
-ordinary training, search and Academy games on one laptop plus rented collectors. No code exists yet; this pass
-reviewed the kickoff plan against <code>HEAD</code> and rewrote <code>.lf/scratch/plan.md</code> in place.</p>
+reorder or shuffle does to that card's exact address (CR 701.20a, 701.20d, 701.24b, 401.6): reveal sites in
+<code>flow/resolution.rs</code> and <code>flow/decision.rs</code>, the reorder verbs in <code>flow/zones.rs</code>
+and <code>flow/decision.rs</code>, the state record in <code>state/knowledge.rs</code>, and the four tutor cards.
+The use is ordinary training, search and Academy games on one laptop plus rented collectors. This pass reviewed
+the built branch at <code>HEAD</code> against its merge base with <code>main</code>.</p>
 
-<p><strong>Verdict.</strong> The outcome and the compound <code>Effect::ShuffleAndPlace</code> are right. The plan's
-storage choice was not: it put instruction reveals on <code>EffectFrame</code>, where three of its own listed
-retirement sites cannot reach them. The plan now keeps them in game state beside the standing set. Two smaller
-fixes ride along. Nothing here is irreversible, and nothing waits on a person.</p>
+<p><strong>Verdict: advance.</strong> All five review targets hold in the code and in directed tests. The domain
+and code concepts line up. Six below-bar findings wait for <code>ship-review</code>; none is irreversible and none
+needs a person.</p>
 
 <h2>Domain vs code concepts</h2>
 
 <table>
-<thead><tr><th>Domain (CR)</th><th>Code today</th><th>Kickoff plan</th><th>After this review</th></tr></thead>
+<thead><tr><th>Domain (CR)</th><th>Code at <code>HEAD</code></th><th>Aligned?</th></tr></thead>
 <tbody>
 <tr>
-<td>A library card is revealed by a static effect while on top (401.6)</td>
-<td><code>LibraryTopExposure { current, revealed }</code> in game state</td>
-<td>unchanged</td>
-<td>unchanged; matches</td>
+<td>A static effect shows the top card (401.6)</td>
+<td><code>LibraryExposure { current, revealed }</code>; <code>update_revealed_top</code> reads only <code>revealed</code></td>
+<td>Yes, unchanged</td>
 </tr>
 <tr>
-<td>A library card stays revealed while the resolving effect needs it (701.20a)</td>
-<td>not modelled; only definition/position facts in <code>known_library</code></td>
-<td>a second set on <code>EffectFrame</code>, moved down into child scopes and merged back up</td>
-<td>a second set on the same state record, cleared when the root frame finishes</td>
+<td>A resolving effect keeps library cards revealed (701.20a)</td>
+<td><code>LibraryExposure.instruction</code>, written only by <code>Game::reveal_in_library</code></td>
+<td>Yes</td>
 </tr>
 <tr>
-<td>Reordered revealed cards become new objects (701.20d)</td>
-<td>one predicate, <code>was_revealed_in_library</code>, read at three sites; shuffle takes the set</td>
-<td>a new helper that unions state and frame, needing a frame at every site</td>
-<td>the same predicate answers for both sets; no site changes signature</td>
+<td>Reordered or shuffled revealed cards are new objects (701.20d)</td>
+<td><code>was_revealed_in_library</code> answers for both sets; no reorder or shuffle function takes a frame to find them</td>
+<td>Yes</td>
 </tr>
 <tr>
-<td>"Reordered" names the cards the operation moves</td>
-<td><code>put_on_top_of_library</code> compares placed cards' final positions; bottom placement checks per step</td>
-<td>any revealed card whose index changed retires, placed or not</td>
-<td>placed cards only, compared across the whole operation, at both ends</td>
+<td>"Reordered" means the cards the operation places</td>
+<td>Whole-operation rank comparison at both ends; a random multi-card bottom retires all it places; shifted bystanders stay live</td>
+<td>Yes</td>
 </tr>
 <tr>
-<td>Found cards are not part of the shuffle (701.24b)</td>
-<td>whole library shuffled, selected id rebound afterwards</td>
-<td><code>Effect::ShuffleAndPlace</code> over <code>shuffle_library_excluding</code></td>
-<td>same; matches</td>
+<td>The reveal ends with the spell or ability</td>
+<td>One call to <code>end_instruction_reveals</code>, gated by <code>FrameCompletion::ends_instruction</code>; a <code>debug_assert!</code> at priority</td>
+<td>Yes</td>
+</tr>
+<tr>
+<td>"Shuffle and put that card on top" is one instruction that does not shuffle the found card (701.24b)</td>
+<td><code>Effect::ShuffleAndPlace</code>: <code>shuffle_library_excluding</code>, then the existing <code>reorder_library_cards</code></td>
+<td>Yes</td>
+</tr>
+<tr>
+<td>The state field holds more than top-of-library exposure</td>
+<td>Type renamed to <code>LibraryExposure</code>; field, accessors and serialized key still say <code>library_top_exposure</code></td>
+<td>Name lags; kept on purpose (finding 4)</td>
 </tr>
 </tbody>
 </table>
 
-<h2>Biggest mismatch: the frame cannot see the shuffles the plan says it retires at</h2>
+<h2>Review targets</h2>
 
-<p>The retirement rule already has a single reader of a single state fact:</p>
+<table>
+<thead><tr><th>Target</th><th>Result</th><th>Evidence</th></tr></thead>
+<tbody>
+<tr><td><code>EffectFrame</code> has no reveal set; reorder sites call one predicate</td><td>Met</td>
+<td><code>EffectFrame</code> gained no field. <code>reorder_library_cards</code> takes a frame only to decide what
+<code>remember_placed_top</code> publishes to <code>known_library</code>.</td></tr>
+<tr><td>A frame-less shuffle through <code>proposed_event.rs</code> retires an instruction reveal</td><td>Met</td>
+<td><code>a_replacement_shuffle_retires_a_card_revealed_earlier_in_the_instruction</code></td></tr>
+<tr><td>Exactly one clearing site, plus the priority assert</td><td>Met</td>
+<td><code>decision.rs:1831</code> is the only caller; assert in <code>tick.rs</code>;
+<code>instruction_reveals_end_with_their_instruction</code></td></tr>
+<tr><td><code>ShuffleAndPlace</code> has no ordering or random-bottom branch</td><td>Met</td>
+<td>Four statements, shown below</td></tr>
+<tr><td>An unplaced revealed card shifted by another placement keeps its <code>ObjectId</code></td><td>Met</td>
+<td><code>a_revealed_card_shifted_by_another_placement_stays_revealed</code></td></tr>
+</tbody>
+</table>
 
-<div class="lf-codeblock" data-path="managym/src/flow/knowledge.rs"><div class="lf-codeblock-header"><span class="lf-codeblock-path">managym/src/flow/knowledge.rs:61-66</span></div><div class="lf-codeblock-scroll"><table class="lf-code-table"><tbody>
-<tr class="lf-code-row" data-line="61"><td class="lf-ln lf-ln-single">61</td><td>    pub(super) fn was_revealed_in_library(&amp;self, owner: PlayerId, object: ObjectId) -&gt; bool {</td></tr>
-<tr class="lf-code-row" data-line="62"><td class="lf-ln lf-ln-single">62</td><td>        self.state</td></tr>
-<tr class="lf-code-row" data-line="63"><td class="lf-ln lf-ln-single">63</td><td>            .library_top_exposure</td></tr>
-<tr class="lf-code-row" data-line="64"><td class="lf-ln lf-ln-single">64</td><td>            .as_ref()</td></tr>
-<tr class="lf-code-row" data-line="65"><td class="lf-ln lf-ln-single">65</td><td>            .is_some_and(|state| state[owner.0].revealed.contains(&amp;object))</td></tr>
-<tr class="lf-code-row" data-line="66"><td class="lf-ln lf-ln-single">66</td><td>    }</td></tr>
-</tbody></table></div></div>
+<p>The eight directed tests (<code>instruction_reveal*</code>, <code>a_revealed_card_shifted*</code>,
+<code>a_replacement_shuffle*</code>, <code>bottom_placement_retires*</code>, <code>cr_701_24b*</code>) were rerun
+in this pass and pass. Wider suites were not rerun; Pass 3 records them at <code>d110f221fa</code>, and only the
+plan changed since.</p>
 
-<p>Its callers take an owner and an object. None holds a frame:</p>
-
-<div class="lf-codeblock" data-path="managym/src/flow/zones.rs"><div class="lf-codeblock-header"><span class="lf-codeblock-path">managym/src/flow/zones.rs:302-323</span></div><div class="lf-codeblock-scroll"><table class="lf-code-table"><tbody>
-<tr class="lf-code-row" data-line="302"><td class="lf-ln lf-ln-single">302</td><td>    /// A rules placement retires a revealed object when its rank changes.</td></tr>
-<tr class="lf-code-row" data-line="303"><td class="lf-ln lf-ln-single">303</td><td>    /// Sampling writes its hypothetical placements directly to the zones.</td></tr>
-<tr class="lf-code-row" data-line="304"><td class="lf-ln lf-ln-single">304</td><td>    pub(super) fn place_in_library(</td></tr>
-<tr class="lf-code-row" data-line="305"><td class="lf-ln lf-ln-single">305</td><td>        &amp;mut self,</td></tr>
-<tr class="lf-code-row" data-line="306"><td class="lf-ln lf-ln-single">306</td><td>        owner: PlayerId,</td></tr>
-<tr class="lf-code-row" data-line="307"><td class="lf-ln lf-ln-single">307</td><td>        object: ObjectId,</td></tr>
-<tr class="lf-code-row" data-line="308"><td class="lf-ln lf-ln-single">308</td><td>        index: usize,</td></tr>
-<tr class="lf-code-row" data-line="309"><td class="lf-ln lf-ln-single">309</td><td>    ) -&gt; ObjectId {</td></tr>
-<tr class="lf-code-row" data-line="310"><td class="lf-ln lf-ln-single">310</td><td>        let library = self.state.zones.zone_objects(ZoneType::Library, owner);</td></tr>
-<tr class="lf-code-row" data-line="311"><td class="lf-ln lf-ln-single">311</td><td>        let index = index.min(library.len() - 1);</td></tr>
-<tr class="lf-code-row" data-line="312"><td class="lf-ln lf-ln-single">312</td><td>        if library[index] == object {</td></tr>
-<tr class="lf-code-row" data-line="313"><td class="lf-ln lf-ln-single">313</td><td>            return object;</td></tr>
-<tr class="lf-code-row" data-line="314"><td class="lf-ln lf-ln-single">314</td><td>        }</td></tr>
-<tr class="lf-code-row" data-line="315"><td class="lf-ln lf-ln-single">315</td><td>        self.state</td></tr>
-<tr class="lf-code-row" data-line="316"><td class="lf-ln lf-ln-single">316</td><td>            .zones</td></tr>
-<tr class="lf-code-row" data-line="317"><td class="lf-ln lf-ln-single">317</td><td>            .reposition(ZoneType::Library, owner, object, index);</td></tr>
-<tr class="lf-code-row" data-line="318"><td class="lf-ln lf-ln-single">318</td><td>        if self.was_revealed_in_library(owner, object) {</td></tr>
-<tr class="lf-code-row" data-line="319"><td class="lf-ln lf-ln-single">319</td><td>            self.state.renew_library_appearance(owner, object)</td></tr>
-<tr class="lf-code-row" data-line="320"><td class="lf-ln lf-ln-single">320</td><td>        } else {</td></tr>
-<tr class="lf-code-row" data-line="321"><td class="lf-ln lf-ln-single">321</td><td>            object</td></tr>
-<tr class="lf-code-row" data-line="322"><td class="lf-ln lf-ln-single">322</td><td>        }</td></tr>
-<tr class="lf-code-row" data-line="323"><td class="lf-ln lf-ln-single">323</td><td>    }</td></tr>
-</tbody></table></div></div>
-
-<p>The kickoff plan lists "replacement shuffles in <code>proposed_event.rs</code>" and <code>Effect::MillUntil</code>
-"in case a replacement leaves a card in the library" among the places an instruction-revealed card must retire.
-That path runs inside <code>advance_event_batch(&amp;mut batch, actor)</code> after the frame has handed its batch
-over, and calls <code>shuffle_library(owner)</code> and <code>place_library_order(owner, ..)</code> with no frame in
-reach. <code>shuffle_library</code> has eight callers in all. A frame-owned set means threading a frame through
-each, or silently missing the ones that have none.</p>
-
-<p>The frame design also carried hand-kept lists: six <code>child_scope</code> callers that must <code>take()</code>
-the set, five completions that must merge and prune it, and a sampling rebind. And it scoped retirement the wrong
-way round: "sub-operations never share an outer spell's reveals" would let a shuffle during a nested payment leave
-the outer instruction's revealed card live, where 701.20d names no cause for the reorder.</p>
+<h2>Where the model shows best: the compound instruction</h2>
 
 <div class="lf-before-after">
   <div class="lf-before-after-pane">
     <div class="lf-before-after-label">Before</div>
     
-<p><strong>Kickoff plan (proposed, not built).</strong> Two owners, a union helper, a frame at every site.</p>
-<pre>pub struct EffectFrame {
-    // ...
-    revealed_in_library: Option&lt;Box&lt;BTreeSet&lt;ObjectId&gt;&gt;&gt;,
-}
-// child_scope x6: take() down
-// Frame | Selection | Pass | Event | ResolutionPayment: merge + prune up
-// selection_sampling: rebind entries
-fn shuffle_library_in_frame(&amp;mut self, player, frame: &amp;mut EffectFrame)
-fn retire_reordered(&amp;mut self, owner, frame: &amp;mut EffectFrame, ..)</pre>
+<p><strong>Base.</strong> Two queued effects. <code>refresh_visible_cards()</code> ran between them, so Melek saw
+a random card on top. The shuffle then patched the frame's selection by hand.</p>
+<pre>Effect::ShuffleLibrary,
+Effect::put_in_library(Selected, Top),
+
+// Effect::ShuffleLibrary execution
+if frame.selected_from ... Library {
+    self.shuffle_library_with_selection(
+        frame.controller, &amp;mut frame.selected);
+}</pre>
 
   </div>
   <div class="lf-before-after-pane">
     <div class="lf-before-after-label">After</div>
     
-<p><strong>Revised plan (proposed, not built).</strong> One record, one predicate, one expiry.</p>
-<pre>pub(crate) struct LibraryExposure {   // serialized key unchanged
-    pub current: Option&lt;ObjectId&gt;,
-    pub revealed: BTreeSet&lt;ObjectId&gt;,      // CR 401.6, as today
-    #[serde(skip_serializing_if = "BTreeSet::is_empty")]
-    pub instruction: BTreeSet&lt;ObjectId&gt;,   // CR 701.20a
-}
-fn was_revealed_in_library(&amp;self, owner, object) -&gt; bool  // both sets
-// run_payment_frame, root completion: clear `instruction`
-// priority: debug_assert!(no instruction reveals)</pre>
+<p><strong><code>HEAD</code>.</strong> One effect. The found card keeps its rank and appearance through the
+shuffle; the ordinary placement path moves it and decides whether it retires.</p>
+<pre>Effect::shuffle_and_place(Selected, Top),
+
+// Effect::ShuffleAndPlace execution
+self.shuffle_library_excluding(owner, &amp;placed);
+self.reorder_library_cards(placed, *end, frame)</pre>
 
   </div>
 </div>
 
 
-<p>The two sets stay distinct fields because they answer differently in one place: <code>update_revealed_top</code>
-renews a card that the static effect showed before and now shows again (401.6), which must not fire for a card an
-instruction is still holding revealed. Everything else reads them together. The set lives inside the box that
-already exists, so <code>GameState</code> gains no inline bytes and <code>MATCH_STATE_HASH_VERSION</code> stays 42.</p>
+<div class="lf-codeblock" data-path="managym/src/flow/resolution.rs"><div class="lf-codeblock-header"><span class="lf-codeblock-path">managym/src/flow/resolution.rs:3283-3299</span></div><div class="lf-codeblock-scroll"><table class="lf-code-table"><tbody>
+<tr class="lf-hunk"><td colspan="4">@@ -3281,15 +3283,19 @@ impl Game {</td></tr>
+<tr class="lf-ctx lf-code-row" data-old-line="3281" data-line="3283"><td class="lf-ln lf-ln-old">3281</td><td class="lf-ln lf-ln-new">3283</td><td class="lf-sign"> </td><td>                None</td></tr>
+<tr class="lf-ctx lf-code-row" data-old-line="3282" data-line="3284"><td class="lf-ln lf-ln-old">3282</td><td class="lf-ln lf-ln-new">3284</td><td class="lf-sign"> </td><td>            }</td></tr>
+<tr class="lf-ctx lf-code-row" data-old-line="3283" data-line="3285"><td class="lf-ln lf-ln-old">3283</td><td class="lf-ln lf-ln-new">3285</td><td class="lf-sign"> </td><td>            Effect::ShuffleLibrary =&gt; {</td></tr>
+<tr class="lf-del lf-code-row" data-old-line="3284"><td class="lf-ln lf-ln-old">3284</td><td class="lf-ln lf-ln-new"></td><td class="lf-sign">-</td><td>                if frame.selected_from.as_ref().is_some_and(|source| {</td></tr>
+<tr class="lf-del lf-code-row" data-old-line="3285"><td class="lf-ln lf-ln-old">3285</td><td class="lf-ln lf-ln-new"></td><td class="lf-sign">-</td><td>                    source.zone == ZoneType::Library &amp;&amp; source.owner == frame.controller</td></tr>
+<tr class="lf-del lf-code-row" data-old-line="3286"><td class="lf-ln lf-ln-old">3286</td><td class="lf-ln lf-ln-new"></td><td class="lf-sign">-</td><td>                }) {</td></tr>
+<tr class="lf-del lf-code-row" data-old-line="3287"><td class="lf-ln lf-ln-old">3287</td><td class="lf-ln lf-ln-new"></td><td class="lf-sign">-</td><td>                    self.shuffle_library_with_selection(frame.controller, &amp;mut frame.selected);</td></tr>
+<tr class="lf-del lf-code-row" data-old-line="3288"><td class="lf-ln lf-ln-old">3288</td><td class="lf-ln lf-ln-new"></td><td class="lf-sign">-</td><td>                } else {</td></tr>
+<tr class="lf-del lf-code-row" data-old-line="3289"><td class="lf-ln lf-ln-old">3289</td><td class="lf-ln lf-ln-new"></td><td class="lf-sign">-</td><td>                    self.shuffle_library(frame.controller);</td></tr>
+<tr class="lf-del lf-code-row" data-old-line="3290"><td class="lf-ln lf-ln-old">3290</td><td class="lf-ln lf-ln-new"></td><td class="lf-sign">-</td><td>                }</td></tr>
+<tr class="lf-add lf-code-row" data-line="3286"><td class="lf-ln lf-ln-old"></td><td class="lf-ln lf-ln-new">3286</td><td class="lf-sign">+</td><td>                self.shuffle_library(frame.controller);</td></tr>
+<tr class="lf-ctx lf-code-row" data-old-line="3291" data-line="3287"><td class="lf-ln lf-ln-old">3291</td><td class="lf-ln lf-ln-new">3287</td><td class="lf-sign"> </td><td>                None</td></tr>
+<tr class="lf-ctx lf-code-row" data-old-line="3292" data-line="3288"><td class="lf-ln lf-ln-old">3292</td><td class="lf-ln lf-ln-new">3288</td><td class="lf-sign"> </td><td>            }</td></tr>
+<tr class="lf-add lf-code-row" data-line="3289"><td class="lf-ln lf-ln-old"></td><td class="lf-ln lf-ln-new">3289</td><td class="lf-sign">+</td><td>            Effect::ShuffleAndPlace { what, end } =&gt; {</td></tr>
+<tr class="lf-add lf-code-row" data-line="3290"><td class="lf-ln lf-ln-old"></td><td class="lf-ln lf-ln-new">3290</td><td class="lf-sign">+</td><td>                let owner = frame.controller;</td></tr>
+<tr class="lf-add lf-code-row" data-line="3291"><td class="lf-ln lf-ln-old"></td><td class="lf-ln lf-ln-new">3291</td><td class="lf-sign">+</td><td>                let placed: Vec&lt;ObjectId&gt; = self</td></tr>
+<tr class="lf-add lf-code-row" data-line="3292"><td class="lf-ln lf-ln-old"></td><td class="lf-ln lf-ln-new">3292</td><td class="lf-sign">+</td><td>                    .select(what, frame)</td></tr>
+<tr class="lf-add lf-code-row" data-line="3293"><td class="lf-ln lf-ln-old"></td><td class="lf-ln lf-ln-new">3293</td><td class="lf-sign">+</td><td>                    .into_iter()</td></tr>
+<tr class="lf-add lf-code-row" data-line="3294"><td class="lf-ln lf-ln-old"></td><td class="lf-ln lf-ln-new">3294</td><td class="lf-sign">+</td><td>                    .filter(|&amp;object| self.state.zones.contains(object, ZoneType::Library, owner))</td></tr>
+<tr class="lf-add lf-code-row" data-line="3295"><td class="lf-ln lf-ln-old"></td><td class="lf-ln lf-ln-new">3295</td><td class="lf-sign">+</td><td>                    .collect();</td></tr>
+<tr class="lf-add lf-code-row" data-line="3296"><td class="lf-ln lf-ln-old"></td><td class="lf-ln lf-ln-new">3296</td><td class="lf-sign">+</td><td>                self.shuffle_library_excluding(owner, &amp;placed);</td></tr>
+<tr class="lf-add lf-code-row" data-line="3297"><td class="lf-ln lf-ln-old"></td><td class="lf-ln lf-ln-new">3297</td><td class="lf-sign">+</td><td>                self.reorder_library_cards(placed, *end, frame)</td></tr>
+<tr class="lf-add lf-code-row" data-line="3298"><td class="lf-ln lf-ln-old"></td><td class="lf-ln lf-ln-new">3298</td><td class="lf-sign">+</td><td>            }</td></tr>
+<tr class="lf-ctx lf-code-row" data-old-line="3293" data-line="3299"><td class="lf-ln lf-ln-old">3293</td><td class="lf-ln lf-ln-new">3299</td><td class="lf-sign"> </td><td>            Effect::Counter { what, exile_if } =&gt; {</td></tr>
+<tr class="lf-ctx lf-code-row" data-old-line="3294" data-line="3300"><td class="lf-ln lf-ln-old">3294</td><td class="lf-ln lf-ln-new">3300</td><td class="lf-sign"> </td><td>                if let (ObjectSelector::Target(_), Some(Target::StackAbility(ability))) =</td></tr>
+<tr class="lf-ctx lf-code-row" data-old-line="3295" data-line="3301"><td class="lf-ln lf-ln-old">3295</td><td class="lf-ln lf-ln-new">3301</td><td class="lf-sign"> </td><td>                    (what, self.present_primary_target(frame))</td></tr>
+</tbody></table></div></div>
+
+<div class="lf-codeblock" data-path="managym/src/flow/zones.rs"><div class="lf-codeblock-header"><span class="lf-codeblock-path">managym/src/flow/zones.rs:265-302</span></div><div class="lf-codeblock-scroll"><table class="lf-code-table"><tbody>
+<tr class="lf-hunk"><td colspan="4">@@ -263,39 +263,41 @@ impl Game {</td></tr>
+<tr class="lf-ctx lf-code-row" data-old-line="265" data-line="265"><td class="lf-ln lf-ln-old">265</td><td class="lf-ln lf-ln-new">265</td><td class="lf-sign"> </td><td>    pub(crate) fn shuffle_library(&amp;mut self, player: PlayerId) {</td></tr>
+<tr class="lf-del lf-code-row" data-old-line="266"><td class="lf-ln lf-ln-old">266</td><td class="lf-ln lf-ln-new"></td><td class="lf-sign">-</td><td>        self.shuffle_library_with_selection(player, &amp;mut []);</td></tr>
+<tr class="lf-add lf-code-row" data-line="266"><td class="lf-ln lf-ln-old"></td><td class="lf-ln lf-ln-new">266</td><td class="lf-sign">+</td><td>        self.shuffle_library_excluding(player, &amp;[]);</td></tr>
+<tr class="lf-ctx lf-code-row" data-old-line="267" data-line="267"><td class="lf-ln lf-ln-old">267</td><td class="lf-ln lf-ln-new">267</td><td class="lf-sign"> </td><td>    }</td></tr>
+<tr class="lf-ctx lf-code-row" data-old-line="268" data-line="268"><td class="lf-ln lf-ln-old">268</td><td class="lf-ln lf-ln-new">268</td><td class="lf-sign"> </td><td></td></tr>
+<tr class="lf-del lf-code-row" data-old-line="269"><td class="lf-ln lf-ln-old">269</td><td class="lf-ln lf-ln-new"></td><td class="lf-sign">-</td><td>    pub(super) fn shuffle_library_with_selection(</td></tr>
+<tr class="lf-del lf-code-row" data-old-line="270"><td class="lf-ln lf-ln-old">270</td><td class="lf-ln lf-ln-new"></td><td class="lf-sign">-</td><td>        &amp;mut self,</td></tr>
+<tr class="lf-del lf-code-row" data-old-line="271"><td class="lf-ln lf-ln-old">271</td><td class="lf-ln lf-ln-new"></td><td class="lf-sign">-</td><td>        player: PlayerId,</td></tr>
+<tr class="lf-del lf-code-row" data-old-line="272"><td class="lf-ln lf-ln-old">272</td><td class="lf-ln lf-ln-new"></td><td class="lf-sign">-</td><td>        selected: &amp;mut [ObjectId],</td></tr>
+<tr class="lf-del lf-code-row" data-old-line="273"><td class="lf-ln lf-ln-old">273</td><td class="lf-ln lf-ln-new"></td><td class="lf-sign">-</td><td>    ) {</td></tr>
+<tr class="lf-add lf-code-row" data-line="269"><td class="lf-ln lf-ln-old"></td><td class="lf-ln lf-ln-new">269</td><td class="lf-sign">+</td><td>    /// Shuffle `player`&#39;s library except `excluded`, which keep their ranks</td></tr>
+<tr class="lf-add lf-code-row" data-line="270"><td class="lf-ln lf-ln-old"></td><td class="lf-ln lf-ln-new">270</td><td class="lf-sign">+</td><td>    /// and appearances for the instruction to place (CR 701.24b).</td></tr>
+<tr class="lf-add lf-code-row" data-line="271"><td class="lf-ln lf-ln-old"></td><td class="lf-ln lf-ln-new">271</td><td class="lf-sign">+</td><td>    pub(super) fn shuffle_library_excluding(&amp;mut self, player: PlayerId, excluded: &amp;[ObjectId]) {</td></tr>
+<tr class="lf-ctx lf-code-row" data-old-line="274" data-line="272"><td class="lf-ln lf-ln-old">274</td><td class="lf-ln lf-ln-new">272</td><td class="lf-sign"> </td><td>        self.forget_library_order(player);</td></tr>
+<tr class="lf-ctx lf-code-row" data-old-line="275" data-line="273"><td class="lf-ln lf-ln-old">275</td><td class="lf-ln lf-ln-new">273</td><td class="lf-sign"> </td><td>        self.state.library_order_pins_mut(player).clear();</td></tr>
+<tr class="lf-del lf-code-row" data-old-line="276"><td class="lf-ln lf-ln-old">276</td><td class="lf-ln lf-ln-new"></td><td class="lf-sign">-</td><td>        // CR 701.20d. Retire every affected appearance even if its physical</td></tr>
+<tr class="lf-add lf-code-row" data-line="274"><td class="lf-ln lf-ln-old"></td><td class="lf-ln lf-ln-new">274</td><td class="lf-sign">+</td><td>        // CR 701.20d. Retire every shuffled appearance even if its physical</td></tr>
+<tr class="lf-ctx lf-code-row" data-old-line="277" data-line="275"><td class="lf-ln lf-ln-old">277</td><td class="lf-ln lf-ln-new">275</td><td class="lf-sign"> </td><td>        // card comes back to the same rank. The surrounding instruction owns</td></tr>
+<tr class="lf-ctx lf-code-row" data-old-line="278" data-line="276"><td class="lf-ln lf-ln-old">278</td><td class="lf-ln lf-ln-new">276</td><td class="lf-sign"> </td><td>        // publication of the resulting top, including during announcements.</td></tr>
+<tr class="lf-add lf-code-row" data-line="277"><td class="lf-ln lf-ln-old"></td><td class="lf-ln lf-ln-new">277</td><td class="lf-sign">+</td><td>        let mut shuffled = Vec::new();</td></tr>
+<tr class="lf-ctx lf-code-row" data-old-line="279" data-line="278"><td class="lf-ln lf-ln-old">279</td><td class="lf-ln lf-ln-new">278</td><td class="lf-sign"> </td><td>        if let Some(state) = self.state.library_top_exposures_mut().as_mut() {</td></tr>
+<tr class="lf-del lf-code-row" data-old-line="280"><td class="lf-ln lf-ln-old">280</td><td class="lf-ln lf-ln-new"></td><td class="lf-sign">-</td><td>            let revealed = std::mem::take(&amp;mut state[player.0].revealed);</td></tr>
+<tr class="lf-del lf-code-row" data-old-line="281"><td class="lf-ln lf-ln-old">281</td><td class="lf-ln lf-ln-new"></td><td class="lf-sign">-</td><td>            for object in revealed {</td></tr>
+<tr class="lf-del lf-code-row" data-old-line="282"><td class="lf-ln lf-ln-old">282</td><td class="lf-ln lf-ln-new"></td><td class="lf-sign">-</td><td>                // Sampling can deal a previously seen physical card to</td></tr>
+<tr class="lf-del lf-code-row" data-old-line="283"><td class="lf-ln lf-ln-old">283</td><td class="lf-ln lf-ln-new"></td><td class="lf-sign">-</td><td>                // another hidden zone without making a rules move.</td></tr>
+<tr class="lf-del lf-code-row" data-old-line="284"><td class="lf-ln lf-ln-old">284</td><td class="lf-ln lf-ln-new"></td><td class="lf-sign">-</td><td>                if self.state.zones.zone_of(object) != Some(ZoneType::Library) {</td></tr>
+<tr class="lf-del lf-code-row" data-old-line="285"><td class="lf-ln lf-ln-old">285</td><td class="lf-ln lf-ln-new"></td><td class="lf-sign">-</td><td>                    continue;</td></tr>
+<tr class="lf-del lf-code-row" data-old-line="286"><td class="lf-ln lf-ln-old">286</td><td class="lf-ln lf-ln-new"></td><td class="lf-sign">-</td><td>                }</td></tr>
+<tr class="lf-del lf-code-row" data-old-line="287"><td class="lf-ln lf-ln-old">287</td><td class="lf-ln lf-ln-new"></td><td class="lf-sign">-</td><td>                let renewed = self.state.renew_library_appearance(player, object);</td></tr>
+<tr class="lf-del lf-code-row" data-old-line="288"><td class="lf-ln lf-ln-old">288</td><td class="lf-ln lf-ln-new"></td><td class="lf-sign">-</td><td>                // An instruction such as Cruel Tutor still puts the physical</td></tr>
+<tr class="lf-del lf-code-row" data-old-line="289"><td class="lf-ln lf-ln-old">289</td><td class="lf-ln lf-ln-new"></td><td class="lf-sign">-</td><td>                // card it found on top after shuffling.</td></tr>
+<tr class="lf-del lf-code-row" data-old-line="290"><td class="lf-ln lf-ln-old">290</td><td class="lf-ln lf-ln-new"></td><td class="lf-sign">-</td><td>                for found in selected.iter_mut().filter(|found| **found == object) {</td></tr>
+<tr class="lf-del lf-code-row" data-old-line="291"><td class="lf-ln lf-ln-old">291</td><td class="lf-ln lf-ln-new"></td><td class="lf-sign">-</td><td>                    *found = renewed;</td></tr>
+<tr class="lf-del lf-code-row" data-old-line="292"><td class="lf-ln lf-ln-old">292</td><td class="lf-ln lf-ln-new"></td><td class="lf-sign">-</td><td>                }</td></tr>
+<tr class="lf-add lf-code-row" data-line="279"><td class="lf-ln lf-ln-old"></td><td class="lf-ln lf-ln-new">279</td><td class="lf-sign">+</td><td>            let seat = &amp;mut state[player.0];</td></tr>
+<tr class="lf-add lf-code-row" data-line="280"><td class="lf-ln lf-ln-old"></td><td class="lf-ln lf-ln-new">280</td><td class="lf-sign">+</td><td>            for set in [&amp;mut seat.revealed, &amp;mut seat.instruction] {</td></tr>
+<tr class="lf-add lf-code-row" data-line="281"><td class="lf-ln lf-ln-old"></td><td class="lf-ln lf-ln-new">281</td><td class="lf-sign">+</td><td>                set.retain(|object| {</td></tr>
+<tr class="lf-add lf-code-row" data-line="282"><td class="lf-ln lf-ln-old"></td><td class="lf-ln lf-ln-new">282</td><td class="lf-sign">+</td><td>                    let kept = excluded.contains(object);</td></tr>
+<tr class="lf-add lf-code-row" data-line="283"><td class="lf-ln lf-ln-old"></td><td class="lf-ln lf-ln-new">283</td><td class="lf-sign">+</td><td>                    if !kept {</td></tr>
+<tr class="lf-add lf-code-row" data-line="284"><td class="lf-ln lf-ln-old"></td><td class="lf-ln lf-ln-new">284</td><td class="lf-sign">+</td><td>                        shuffled.push(*object);</td></tr>
+<tr class="lf-add lf-code-row" data-line="285"><td class="lf-ln lf-ln-old"></td><td class="lf-ln lf-ln-new">285</td><td class="lf-sign">+</td><td>                    }</td></tr>
+<tr class="lf-add lf-code-row" data-line="286"><td class="lf-ln lf-ln-old"></td><td class="lf-ln lf-ln-new">286</td><td class="lf-sign">+</td><td>                    kept</td></tr>
+<tr class="lf-add lf-code-row" data-line="287"><td class="lf-ln lf-ln-old"></td><td class="lf-ln lf-ln-new">287</td><td class="lf-sign">+</td><td>                });</td></tr>
+<tr class="lf-add lf-code-row" data-line="288"><td class="lf-ln lf-ln-old"></td><td class="lf-ln lf-ln-new">288</td><td class="lf-sign">+</td><td>            }</td></tr>
+<tr class="lf-add lf-code-row" data-line="289"><td class="lf-ln lf-ln-old"></td><td class="lf-ln lf-ln-new">289</td><td class="lf-sign">+</td><td>        }</td></tr>
+<tr class="lf-add lf-code-row" data-line="290"><td class="lf-ln lf-ln-old"></td><td class="lf-ln lf-ln-new">290</td><td class="lf-sign">+</td><td>        for object in shuffled {</td></tr>
+<tr class="lf-add lf-code-row" data-line="291"><td class="lf-ln lf-ln-old"></td><td class="lf-ln lf-ln-new">291</td><td class="lf-sign">+</td><td>            // Sampling can deal a previously seen physical card to another</td></tr>
+<tr class="lf-add lf-code-row" data-line="292"><td class="lf-ln lf-ln-old"></td><td class="lf-ln lf-ln-new">292</td><td class="lf-sign">+</td><td>            // hidden zone without making a rules move.</td></tr>
+<tr class="lf-add lf-code-row" data-line="293"><td class="lf-ln lf-ln-old"></td><td class="lf-ln lf-ln-new">293</td><td class="lf-sign">+</td><td>            if self.state.zones.zone_of(object) == Some(ZoneType::Library) {</td></tr>
+<tr class="lf-add lf-code-row" data-line="294"><td class="lf-ln lf-ln-old"></td><td class="lf-ln lf-ln-new">294</td><td class="lf-sign">+</td><td>                self.state.renew_library_appearance(player, object);</td></tr>
+<tr class="lf-ctx lf-code-row" data-old-line="293" data-line="295"><td class="lf-ln lf-ln-old">293</td><td class="lf-ln lf-ln-new">295</td><td class="lf-sign"> </td><td>            }</td></tr>
+<tr class="lf-ctx lf-code-row" data-old-line="294" data-line="296"><td class="lf-ln lf-ln-old">294</td><td class="lf-ln lf-ln-new">296</td><td class="lf-sign"> </td><td>        }</td></tr>
+<tr class="lf-ctx lf-code-row" data-old-line="295" data-line="297"><td class="lf-ln lf-ln-old">295</td><td class="lf-ln lf-ln-new">297</td><td class="lf-sign"> </td><td>        let state = &amp;mut *self.state;</td></tr>
+<tr class="lf-ctx lf-code-row" data-old-line="296" data-line="298"><td class="lf-ln lf-ln-old">296</td><td class="lf-ln lf-ln-new">298</td><td class="lf-sign"> </td><td>        state</td></tr>
+<tr class="lf-ctx lf-code-row" data-old-line="297" data-line="299"><td class="lf-ln lf-ln-old">297</td><td class="lf-ln lf-ln-new">299</td><td class="lf-sign"> </td><td>            .zones</td></tr>
+<tr class="lf-del lf-code-row" data-old-line="298"><td class="lf-ln lf-ln-old">298</td><td class="lf-ln lf-ln-new"></td><td class="lf-sign">-</td><td>            .shuffle(ZoneType::Library, player, &amp;mut state.rng);</td></tr>
+<tr class="lf-add lf-code-row" data-line="300"><td class="lf-ln lf-ln-old"></td><td class="lf-ln lf-ln-new">300</td><td class="lf-sign">+</td><td>            .shuffle_library_excluding(player, excluded, &amp;mut state.rng);</td></tr>
+<tr class="lf-ctx lf-code-row" data-old-line="299" data-line="301"><td class="lf-ln lf-ln-old">299</td><td class="lf-ln lf-ln-new">301</td><td class="lf-sign"> </td><td>        self.assert_library_knowledge();</td></tr>
+<tr class="lf-ctx lf-code-row" data-old-line="300" data-line="302"><td class="lf-ln lf-ln-old">300</td><td class="lf-ln lf-ln-new">302</td><td class="lf-sign"> </td><td>    }</td></tr>
+<tr class="lf-ctx lf-code-row" data-old-line="301" data-line="303"><td class="lf-ln lf-ln-old">301</td><td class="lf-ln lf-ln-new">303</td><td class="lf-sign"> </td><td></td></tr>
+</tbody></table></div></div>
+
+<p>Pass 2 departed from the plan in one place, and the departure is the better model: excluded cards keep their
+ranks during the shuffle rather than being reinserted at <code>end</code>. Reinserting first would hide the rank
+change that tells placement whether a revealed selection moved. <code>plan.md</code> now says what was built.</p>
+
+<h2>Shared mechanism check: "search, shuffle, put on top"</h2>
+
+<table>
+<thead><tr><th>Engine</th><th>Representation</th><th>Found card in the shuffle?</th></tr></thead>
+<tbody>
+<tr><td>XMage</td><td>One effect, <code>SearchLibraryPutOnLibraryEffect</code>: <code>shuffleLibrary</code> then
+<code>putCardsOnTopOfLibrary</code></td><td>Yes, then moved</td></tr>
+<tr><td>Forge</td><td>One <code>ChangeZone</code> with <code>Origin$ Library | Destination$ Library |
+LibraryPosition$ 0</code>; <code>ChangeZoneEffect</code> shuffles, then places</td><td>Yes, then moved</td></tr>
+<tr><td>managym</td><td>One <code>Effect::ShuffleAndPlace</code></td><td>No</td></tr>
+<tr><td>Phase</td><td>Not read in this pass</td><td>Unknown</td></tr>
+</tbody>
+</table>
+
+<p>All three agree it is one instruction. managym must also exclude the card because it gives a revealed library
+card an exact identity that a shuffle retires; XMage and Forge track no such identity, so shuffling the card and
+moving it afterwards costs them nothing. The directed test
+<code>cr_701_24b_shuffle_and_place_shuffles_only_the_other_cards</code> checks the remainder draws from the RNG
+exactly as a library of only those cards would.</p>
 
 <h2>Findings</h2>
 
 <div class="lf-decision" data-decision-id="f1">
   <div class="lf-decision-head">
-    <span class="lf-decision-title">1. Instruction reveals belong in game state, not on the frame</span>
+    <span class="lf-decision-title">1. Revealing a card and recording it are still two calls</span>
     <span class="lf-decision-rec">Recommended: Fix here</span>
   </div>
   <div class="lf-decision-body">
-<p><em>This work.</em> Applied to <code>plan.md</code>: record 2 under "Canonical records &amp; state", the consumer
-bullets, the size and hot-path notes, and Pass 1. Reversible; no serialized form exists yet. Cost against the
-kickoff plan is negative: it removes the <code>ExactIds for Box</code> impl, the child-scope plumbing and the
-<code>shuffle_library_in_frame</code> split.</p>
+<p><em>This work, about ten lines; deferred to ship-review.</em> All four callers of <code>reveal_cards</code>
+follow it with <code>reveal_in_library</code> on the same slice. A future reveal effect that forgets the second
+call misses retirement silently. <code>reveal_cards</code> can record library cards itself.
+<code>reveal_library_top</code> must stay apart: the continuous Melek reveal calls it and must not enter the
+instruction set. Three sites that emit <code>CardRevealed</code> by hand (<code>MillUntil</code>,
+<code>OpponentChoosesRevealed</code>, the replacement shuffle) keep their explicit call. No site is missing
+today.</p>
+<div class="lf-codeblock" data-path="managym/src/flow/decision.rs"><div class="lf-codeblock-header"><span class="lf-codeblock-path">managym/src/flow/decision.rs:4914-4917</span></div><div class="lf-codeblock-scroll"><table class="lf-code-table"><tbody>
+<tr class="lf-code-row" data-line="4914"><td class="lf-ln lf-ln-single">4914</td><td>        self.reveal_cards(&amp;revealed);</td></tr>
+<tr class="lf-code-row" data-line="4915"><td class="lf-ln lf-ln-single">4915</td><td>        self.reveal_in_library(&amp;revealed);</td></tr>
+<tr class="lf-code-row" data-line="4916"><td class="lf-ln lf-ln-single">4916</td><td>        self.reveal_library_objects(player, &amp;revealed);</td></tr>
+<tr class="lf-code-row" data-line="4917"><td class="lf-ln lf-ln-single">4917</td><td>        self.remember_library_objects(player, &amp;revealed);</td></tr>
+</tbody></table></div></div>
 </div>
-  <div data-choice="f1" data-label="1. Instruction reveals belong in game state, not on the frame">
+  <div data-choice="f1" data-label="1. Revealing a card and recording it are still two calls">
     <button type="button" data-value="Fix here">Fix here</button>
     <button type="button" data-value="File Task">File Task</button>
     <button type="button" data-value="Drop">Drop</button>
@@ -1014,32 +1112,27 @@ kickoff plan is negative: it removes the <code>ExactIds for Box</code> impl, the
 
 <div class="lf-decision" data-decision-id="f2">
   <div class="lf-decision-head">
-    <span class="lf-decision-title">2. Retire the cards an operation places, not every revealed card whose index moved</span>
+    <span class="lf-decision-title">2. The ability text is built by slicing a capital letter off</span>
     <span class="lf-decision-rec">Recommended: Fix here</span>
   </div>
   <div class="lf-decision-body">
-<p><em>This work.</em> The kickoff helper compared indices of all revealed library objects. Putting an unrelated
-card on top shifts a revealed card's index without reordering it; both seats still know where it lies. Today a card
-arriving on top from another zone leaves the card beneath live, so the wider rule would also split one situation
-into two behaviours. The real blind spot is narrower and sits in bottom placement, which checks each step rather
-than the whole operation:</p>
-<div class="lf-codeblock" data-path="managym/src/flow/decision.rs"><div class="lf-codeblock-header"><span class="lf-codeblock-path">managym/src/flow/decision.rs:4589-4597</span></div><div class="lf-codeblock-scroll"><table class="lf-code-table"><tbody>
-<tr class="lf-code-row" data-line="4589"><td class="lf-ln lf-ln-single">4589</td><td>        for object in objects.iter_mut() {</td></tr>
-<tr class="lf-code-row" data-line="4590"><td class="lf-ln lf-ln-single">4590</td><td>            *object = self.put_on_bottom_of_library(*object);</td></tr>
-<tr class="lf-code-row" data-line="4591"><td class="lf-ln lf-ln-single">4591</td><td>        }</td></tr>
-<tr class="lf-code-row" data-line="4592"><td class="lf-ln lf-ln-single">4592</td><td>        if end == LibraryEnd::Bottom {</td></tr>
-<tr class="lf-code-row" data-line="4593"><td class="lf-ln lf-ln-single">4593</td><td>            self.remember_library_objects(player, objects);</td></tr>
-<tr class="lf-code-row" data-line="4594"><td class="lf-ln lf-ln-single">4594</td><td>        } else if objects.len() &gt; 1 {</td></tr>
-<tr class="lf-code-row" data-line="4595"><td class="lf-ln lf-ln-single">4595</td><td>            self.forget_library_order(player);</td></tr>
-<tr class="lf-code-row" data-line="4596"><td class="lf-ln lf-ln-single">4596</td><td>        }</td></tr>
-<tr class="lf-code-row" data-line="4597"><td class="lf-ln lf-ln-single">4597</td><td>    }</td></tr>
+<p><em>This work, small; deferred to ship-review.</em> The Academy and LLM text reads "Shuffle your library except
+the selected card, then put the selected card on top of its owner's library". It is correct but repeats the
+selector, and is assembled with <code>"p{}"</code> plus <code>[1..]</code>. The printed wording is "shuffle and
+put that card on top".</p>
+<div class="lf-codeblock" data-path="managym/src/agent/ability_description.rs"><div class="lf-codeblock-header"><span class="lf-codeblock-path">managym/src/agent/ability_description.rs:2826-2830</span></div><div class="lf-codeblock-scroll"><table class="lf-code-table"><tbody>
+<tr class="lf-hunk"><td colspan="4">@@ -2823,6 +2823,11 @@ fn effect_description(triggering: TriggerText, effect: &amp;Effect) -&gt; Option&lt;String</td></tr>
+<tr class="lf-add lf-code-row" data-line="2826"><td class="lf-ln lf-ln-old"></td><td class="lf-ln lf-ln-new">2826</td><td class="lf-sign">+</td><td>        ShuffleAndPlace { what, end } =&gt; format!(</td></tr>
+<tr class="lf-add lf-code-row" data-line="2827"><td class="lf-ln lf-ln-old"></td><td class="lf-ln lf-ln-new">2827</td><td class="lf-sign">+</td><td>            &quot;Shuffle your library except {0}, then p{1}&quot;,</td></tr>
+<tr class="lf-add lf-code-row" data-line="2828"><td class="lf-ln lf-ln-old"></td><td class="lf-ln lf-ln-new">2828</td><td class="lf-sign">+</td><td>            selector_description(triggering, what),</td></tr>
+<tr class="lf-add lf-code-row" data-line="2829"><td class="lf-ln lf-ln-old"></td><td class="lf-ln lf-ln-new">2829</td><td class="lf-sign">+</td><td>            &amp;library_placement(&amp;selector_description(triggering, what), *end)[1..]</td></tr>
+<tr class="lf-add lf-code-row" data-line="2830"><td class="lf-ln lf-ln-old"></td><td class="lf-ln lf-ln-new">2830</td><td class="lf-sign">+</td><td>        ),</td></tr>
+<tr class="lf-ctx lf-code-row" data-old-line="2826" data-line="2831"><td class="lf-ln lf-ln-old">2826</td><td class="lf-ln lf-ln-new">2831</td><td class="lf-sign"> </td><td>        Repeat { count, effect } =&gt; format!(&quot;Repeat {} times: {}&quot;, value_description(triggering, count), effects_description_in(triggering, std::slice::from_ref(effect))),</td></tr>
+<tr class="lf-ctx lf-code-row" data-old-line="2827" data-line="2832"><td class="lf-ln lf-ln-old">2827</td><td class="lf-ln lf-ln-new">2832</td><td class="lf-sign"> </td><td>        OnNthResolutionThisTurn { n, effect } =&gt; format!(&quot;If this is resolution {n} of this ability this turn: {}&quot;,effects_description_in(triggering, std::slice::from_ref(effect))),</td></tr>
+<tr class="lf-ctx lf-code-row" data-old-line="2828" data-line="2833"><td class="lf-ln lf-ln-old">2828</td><td class="lf-ln lf-ln-new">2833</td><td class="lf-sign"> </td><td>        Scry { count } =&gt; format!(&quot;Scry {count}&quot;),</td></tr>
 </tbody></table></div></div>
-<p>Two revealed cards put back on the bottom in their original order both retire today; a card placed first and
-pushed up by the next does not. The plan now gives bottom placement the comparison
-<code>put_on_top_of_library</code> already makes. This rests on reading 701.20d's "revealed cards that are
-reordered" as the cards moved; the assumption and its fallback are in <code>questions.md</code>.</p>
 </div>
-  <div data-choice="f2" data-label="2. Retire the cards an operation places, not every revealed card whose index moved">
+  <div data-choice="f2" data-label="2. The ability text is built by slicing a capital letter off">
     <button type="button" data-value="Fix here">Fix here</button>
     <button type="button" data-value="File Task">File Task</button>
     <button type="button" data-value="Drop">Drop</button>
@@ -1049,25 +1142,16 @@ reordered" as the cards moved; the assumption and its fallback are in <code>ques
 
 <div class="lf-decision" data-decision-id="f3">
   <div class="lf-decision-head">
-    <span class="lf-decision-title">3. ShuffleAndPlace keeps one job</span>
-    <span class="lf-decision-rec">Recommended: Fix here</span>
+    <span class="lf-decision-title">3. Every library shuffle now allocates two vectors</span>
+    <span class="lf-decision-rec">Recommended: Drop</span>
   </div>
   <div class="lf-decision-body">
-<p><em>This work.</em> The variant is justified by the frame loop, which refreshes visibility between queued
-effects, so a shuffle followed by a separate placement always shows Melek the remainder's top:</p>
-<div class="lf-codeblock" data-path="managym/src/flow/decision.rs"><div class="lf-codeblock-header"><span class="lf-codeblock-path">managym/src/flow/decision.rs:1769-1773</span></div><div class="lf-codeblock-scroll"><table class="lf-code-table"><tbody>
-<tr class="lf-code-row" data-line="1769"><td class="lf-ln lf-ln-single">1769</td><td>    pub(crate) fn run_payment_frame(&amp;mut self, mut frame: EffectFrame) -&gt; Result&lt;(), AgentError&gt; {</td></tr>
-<tr class="lf-code-row" data-line="1770"><td class="lf-ln lf-ln-single">1770</td><td>        while !self.is_game_over() {</td></tr>
-<tr class="lf-code-row" data-line="1771"><td class="lf-ln lf-ln-single">1771</td><td>            self.refresh_control();</td></tr>
-<tr class="lf-code-row" data-line="1772"><td class="lf-ln lf-ln-single">1772</td><td>            self.refresh_visible_cards();</td></tr>
-<tr class="lf-code-row" data-line="1773"><td class="lf-ln lf-ln-single">1773</td><td>            if let Some(mut batch) = frame.batch.take() {</td></tr>
-</tbody></table></div></div>
-<p>The kickoff plan also gave it its own multi-card <code>OrderLibrary</code> suspension and a
-<code>BottomRandom</code> rule. Cruel Tutor, Campus Guide, Loyal Tutor and Old Thrush each place one card on top.
-The plan now sends placement through the existing <code>reorder_library_cards</code> and tests what the four cards
-do. The constructor is <code>Effect::shuffle_and_place</code>, one name with the variant.</p>
+<p><em>Note.</em> <code>ZoneManager::shuffle_library_excluding</code> copies ranks and entries even when nothing
+is excluded, where the base shuffled in place. Rules shuffles are rare next to action scans, and the
+<code>bench_steps</code> / <code>bench_search</code> digests match the baseline. Engine Budget timing was not
+measured here; CI's budget check is the gate. An empty-exclusion fast path is a three-line fix if it shows.</p>
 </div>
-  <div data-choice="f3" data-label="3. ShuffleAndPlace keeps one job">
+  <div data-choice="f3" data-label="3. Every library shuffle now allocates two vectors">
     <button type="button" data-value="Fix here">Fix here</button>
     <button type="button" data-value="File Task">File Task</button>
     <button type="button" data-value="Drop">Drop</button>
@@ -1077,16 +1161,16 @@ do. The constructor is <code>Effect::shuffle_and_place</code>, one name with the
 
 <div class="lf-decision" data-decision-id="f4">
   <div class="lf-decision-head">
-    <span class="lf-decision-title">4. Note: standing reveals linger after their static effect leaves</span>
+    <span class="lf-decision-title">4. The field is still called library_top_exposure</span>
     <span class="lf-decision-rec">Recommended: Drop</span>
   </div>
   <div class="lf-decision-body">
-<p><em>Note, separate outcome if ever wanted.</em> <code>revealed</code> entries survive Melek leaving the
-battlefield until each card moves or the library is shuffled, which keeps the box allocated and retires a card
-later than the rules strictly require. It over-retires, never under-retires, and this Task neither adds to nor
-edits that lifetime.</p>
+<p><em>Separate outcome; a clash with a frozen name, flagged for a person.</em> The record now holds reveals that
+are not on top. The type was renamed; the <code>GameState</code> field, its accessors and the serialized key were
+kept so <code>MATCH_STATE_HASH_VERSION</code> stays 42. Rename them with the next change that bumps the hash
+version. Cost then: a mechanical rename.</p>
 </div>
-  <div data-choice="f4" data-label="4. Note: standing reveals linger after their static effect leaves">
+  <div data-choice="f4" data-label="4. The field is still called library_top_exposure">
     <button type="button" data-value="Fix here">Fix here</button>
     <button type="button" data-value="File Task">File Task</button>
     <button type="button" data-value="Drop">Drop</button>
@@ -1096,15 +1180,16 @@ edits that lifetime.</p>
 
 <div class="lf-decision" data-decision-id="f5">
   <div class="lf-decision-head">
-    <span class="lf-decision-title">5. Note: other engines not consulted</span>
+    <span class="lf-decision-title">5. Note: a root frame run inside a resolution would end the reveal early</span>
     <span class="lf-decision-rec">Recommended: Drop</span>
   </div>
   <div class="lf-decision-body">
-<p><em>Note.</em> Phase, Forge and XMage were not read in this pass. The built review compares their
-search-shuffle-place handling with the directed tests; the expectation, unverified, is that none excludes the found
-card from the shuffle or tracks revealed library identity.</p>
+<p><em>Note, speculative.</em> <code>ends_instruction</code> treats <code>Continue</code> as a root completion.
+Every <code>Continue</code> frame found today runs outside a resolving spell or ability (turn-based draws, saga
+counters, extra-turn setup, a countered spell, a forked preview). If one ever ran nested, the outer reveal would
+end early and a later shuffle would under-retire; nothing would crash. No card reaches this.</p>
 </div>
-  <div data-choice="f5" data-label="5. Note: other engines not consulted">
+  <div data-choice="f5" data-label="5. Note: a root frame run inside a resolution would end the reveal early">
     <button type="button" data-value="Fix here">Fix here</button>
     <button type="button" data-value="File Task">File Task</button>
     <button type="button" data-value="Drop">Drop</button>
@@ -1112,20 +1197,30 @@ card from the shuffle or tracks revealed library identity.</p>
 </div>
 
 
-<h2>Review targets for the built pass</h2>
+<div class="lf-decision" data-decision-id="f6">
+  <div class="lf-decision-head">
+    <span class="lf-decision-title">6. Note: ShuffleAndPlace carries an end only Top uses</span>
+    <span class="lf-decision-rec">Recommended: Drop</span>
+  </div>
+  <div class="lf-decision-body">
+<p><em>Note.</em> All four cards place on <code>Top</code>. The <code>end</code> field adds no branch; it passes
+straight to <code>reorder_library_cards</code>, so it costs nothing to keep and nothing is tested beyond
+<code>Top</code>.</p>
+</div>
+  <div data-choice="f6" data-label="6. Note: ShuffleAndPlace carries an end only Top uses">
+    <button type="button" data-value="Fix here">Fix here</button>
+    <button type="button" data-value="File Task">File Task</button>
+    <button type="button" data-value="Drop">Drop</button>
+  </div>
+</div>
 
-<p>The plan had none. It now carries five checkable ones under <code>## Review targets</code>: no reveal set on
-<code>EffectFrame</code> and no frame parameter on reorder or shuffle functions; a directed test that retires an
-instruction-revealed card through a <code>proposed_event.rs</code> shuffle; exactly one clearing site plus the
-priority-time assertion; no ordering branch inside <code>ShuffleAndPlace</code>; an unplaced, shifted revealed card
-keeps its <code>ObjectId</code>.</p>
 
 <h2>Open questions</h2>
 
-<p>None blocks the build. One assumption is recorded for a person to overturn if they read the rule differently:
-whether 701.20d retires a revealed card that was shifted but not moved (finding 2).</p>
+<p>None. Phase's representation of this mechanic was not read; it would not change the verdict, since the
+exclusion follows from managym's own object identity rule.</p>
 </main>
-<script type="application/json" id="lf-page">{"work":{"kind":"task","issue":"MTG-651"},"directory":"/Users/jack/src/manabot.mtg-651-preserve-reveal-and","base":"37f3a92bd8c6fa1d5e2f5506ff3e48e2ca1142c6","head":"b8378155ef","path":".lf/scratch/concept-review.html","build_id":"51bb673edf59674e","protocol":{"revision":15,"min_revision":10}}</script>
+<script type="application/json" id="lf-page">{"work":{"kind":"task","issue":"MTG-651"},"directory":"/Users/jack/src/manabot.mtg-651-preserve-reveal-and","base":"91fa97c740b80a07bb9b66dbc68c1cf5bd2b98ed","head":"fb7ad9d5fe","path":".lf/scratch/concept-review.html","build_id":"17b46040174ab7c5","protocol":{"revision":15,"min_revision":10}}</script>
 <script>
 (function () {
   "use strict";
