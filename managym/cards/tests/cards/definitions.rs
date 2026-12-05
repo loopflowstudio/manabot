@@ -136,8 +136,10 @@ fn walk_values(
                         (value_needs(field), "")
                     }
                     "amount" | "count" | "power" | "toughness" | "generic" | "division"
-                    | "look" | "max" | "max_mana_value" | "exact_mana_value" | "x" | "up_to"
-                    | "LibraryTop" | "Below" | "TotalAtMost" | "Add" => (value_needs(field), ""),
+                    | "look" | "min" | "max" | "max_mana_value" | "exact_mana_value" | "x"
+                    | "up_to" | "LibraryTop" | "Below" | "TotalAtMost" | "Add" => {
+                        (value_needs(field), "")
+                    }
                     "base_pt" if parent == "CreateToken" => {
                         if let Some(values) = field.as_array() {
                             for (index, value) in values.iter().enumerate() {

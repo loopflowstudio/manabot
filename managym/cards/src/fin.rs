@@ -79,6 +79,7 @@ pub(super) fn cards() -> Vec<CardDefinition> {
         delivery_moogle(),
         opera_love_song(),
         the_gold_saucer(),
+        zodiark_umbral_god(),
     ]
 }
 
@@ -1818,4 +1819,57 @@ fn the_gold_saucer() -> CardDefinition {
             ..Default::default()
         },
     )
+}
+
+fn zodiark_umbral_god() -> CardDefinition {
+    let text_box = "Indestructible\nWhen Zodiark enters, each player sacrifices half the non-God creatures they control of their choice, rounded down.\nWhenever a player sacrifices another creature, put a +1/+1 counter on Zodiark.";
+    let non_god = CardPredicate::creature().and_not(CardPredicate::subtype("God"));
+    let half = ObjectSelector::each(Scope::controlled_by(Actor::You), non_god.clone())
+        .count()
+        .div_down(2);
+    CardDefinition {
+        key: "fin.zodiark_umbral_god",
+        scryfall_id: "9ba292d5-5139-42ea-950d-0a638445277f",
+        printed: PrintedCharacteristics {
+            name: "Zodiark, Umbral God".into(),
+            mana_cost: Some(ManaCost::parse("{B}{B}{B}{B}{B}")),
+            supertypes: vec!["Legendary".into()],
+            types: CardTypes::new([CardType::Creature]),
+            subtypes: vec!["God".into()],
+            power: Some(5),
+            toughness: Some(5),
+            keywords: Keywords::of(&[Keyword::Indestructible]),
+            abilities: vec![
+                Ability::enters(vec![Effect::EachPlayerChooses {
+                    from: ObjectSelector::each(Scope::BATTLEFIELD, non_god),
+                    own: true,
+                    starting_with_you: false,
+                    per_chooser: true,
+                    min: half.clone(),
+                    max: Some(half),
+                    max_total_power: None,
+                    effects: vec![Effect::Sacrifice {
+                        who: PlayerSelector::EachPlayer,
+                        what: ObjectSelector::Selected,
+                        optional: false,
+                        exploit: false,
+                    }],
+                }]),
+                Ability::Triggered {
+                    intervening_if: None,
+                    condition: TriggerCondition::Sacrificed {
+                        subject: TriggerSubject::another(CardPredicate::creature()),
+                    },
+                    effects: vec![Effect::put_counters(
+                        ObjectSelector::This,
+                        CounterKind::PlusOnePlusOne,
+                        1,
+                    )],
+                },
+            ],
+            text_box: text_box.into(),
+            ..Default::default()
+        },
+        ..Default::default()
+    }
 }

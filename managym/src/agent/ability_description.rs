@@ -2718,14 +2718,15 @@ fn effect_description(triggering: TriggerText, effect: &Effect) -> Option<String
             selector_description(triggering, named),
         ),
         OptionalManaPaymentX { if_paid } => format!("Choose X. You may pay {{X}}. If you do, {}", effects_description_in(triggering, if_paid)),
-        EachPlayerChooses { from, own, starting_with_you, min, max, max_total_power, effects } => format!(
-            "{}ach player chooses {} from among {}{}{}. Then: {}",
+        EachPlayerChooses { from, own, starting_with_you, per_chooser, min, max, max_total_power, effects } => format!(
+            "{}ach player chooses {}{} from among {}{}{}. Then: {}",
             if *starting_with_you { "Starting with you, e" } else { "E" },
             match (min, max) {
                 (_, None) => "any number".to_string(),
                 (min, Some(max)) if min == max => value_description(triggering, min),
                 (_, Some(max)) => format!("up to {}", value_description(triggering, max)),
             },
+            if *per_chooser { " (\"you\" meaning the chooser)" } else { "" },
             selector_description(triggering, from),
             if *own { " they control" } else { "" },
             max_total_power.map_or_else(String::new, |power| format!(" with total power {power} or less")),

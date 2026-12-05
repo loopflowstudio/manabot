@@ -26892,5 +26892,19 @@
     "power": null,
     "toughness": null,
     "type_line": "Land — Town"
+  },
+  "Zodiark, Umbral God": {
+    "colors": [
+      "B"
+    ],
+    "keywords": [
+      "Indestructible"
+    ],
+    "mana_cost": "{B}{B}{B}{B}{B}",
+    "name": "Zodiark, Umbral God",
+    "oracle_text": "Indestructible\nWhen Zodiark enters, each player sacrifices half the non-God creatures they control of their choice, rounded down.\nWhenever a player sacrifices another creature, put a +1/+1 counter on Zodiark.",
+    "power": "5",
+    "toughness": "5",
+    "type_line": "Legendary Creature — God"
   }
 }

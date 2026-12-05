@@ -965,6 +965,21 @@ impl Game {
         self.effect_value_in(value, frame, None, Asker::Frame(frame))
     }
 
+    /// Resolve a quantity with `controller` as "you", for a chooser in an
+    /// "each player chooses" walk.
+    pub(super) fn effect_value_for(
+        &self,
+        value: &EffectValue,
+        frame: &EffectFrame,
+        controller: PlayerId,
+    ) -> i32 {
+        let env = GameValueEnv {
+            controller,
+            ..GameValueEnv::resolving(self, frame)
+        };
+        evaluate_value(&env, value)
+    }
+
     /// A simultaneous instruction can read a different amount for each recipient.
     /// Other selectors still see the complete frame and the same pre-event board.
     pub(super) fn effect_value_in(
@@ -3900,6 +3915,7 @@ impl Game {
                 from,
                 own,
                 starting_with_you,
+                per_chooser,
                 min,
                 max,
                 max_total_power,
@@ -3910,15 +3926,19 @@ impl Game {
                 } else {
                     self.active_player()
                 };
-                let mut count =
-                    |value: &EffectValue| self.effect_value(value, frame).max(0) as usize;
-                let (min, max) = (count(min), max.as_ref().map(&mut count));
+                let bound = |value: &EffectValue| {
+                    if *per_chooser {
+                        value.clone()
+                    } else {
+                        EffectValue::Fixed(self.effect_value(value, frame))
+                    }
+                };
                 self.walk_selection(
                     super::decision::SelectionWalk {
                         from: from.clone(),
                         own: *own,
-                        min,
-                        max,
+                        min: bound(min),
+                        max: max.as_ref().map(bound),
                         max_total_power: *max_total_power,
                         waiting: vec![first, PlayerId(1 - first.0)],
                         chosen: Vec::new(),

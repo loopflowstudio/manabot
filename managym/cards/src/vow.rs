@@ -8292,6 +8292,7 @@ fn consuming_tide() -> CardDefinition {
                     from: ObjectSelector::each(Scope::BATTLEFIELD, CardPredicate::nonland()),
                     own: true,
                     starting_with_you: false,
+                    per_chooser: false,
                     min: 1.into(),
                     max: Some(1.into()),
                     max_total_power: None,

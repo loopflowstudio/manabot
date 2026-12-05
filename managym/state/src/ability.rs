@@ -2834,13 +2834,18 @@ pub enum Effect {
     /// once, in a child scope where `Selected` names every player's choices
     /// and `Unselected` the rest of what they chose from, so the instruction
     /// over them is one event (Destined Confrontation, The Legend of
-    /// Yangchen, "each player sacrifices a creature").
+    /// Yangchen, "each player sacrifices a creature"). `min` and `max` are
+    /// read once for the resolving player, or for each chooser just before
+    /// they choose when `per_chooser` ("half the creatures they control",
+    /// Zodiark, Umbral God).
     EachPlayerChooses {
         from: ObjectSelector,
         #[serde(skip_serializing_if = "std::ops::Not::not")]
         own: bool,
         #[serde(skip_serializing_if = "std::ops::Not::not")]
         starting_with_you: bool,
+        #[serde(default, skip_serializing_if = "std::ops::Not::not")]
+        per_chooser: bool,
         min: EffectValue,
         #[serde(skip_serializing_if = "Option::is_none")]
         max: Option<EffectValue>,
@@ -4674,6 +4679,7 @@ impl Effect {
             from: ObjectSelector::each(Scope::BATTLEFIELD, predicate),
             own: true,
             starting_with_you: false,
+            per_chooser: false,
             min: count.clone(),
             max: Some(count),
             max_total_power: None,

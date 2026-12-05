@@ -2974,7 +2974,10 @@ fn the_gold_saucer_sacrifices_two_artifacts_to_draw() {
     let first = s.force_permanent_on_battlefield(0, "Instant Ramen");
     s.set_player_mana_pool(0, "3");
     s.allow_priority_floats();
-    assert!(!offers_ability(&mut s, saucer, 1), "one artifact is not two");
+    assert!(
+        !offers_ability(&mut s, saucer, 1),
+        "one artifact is not two"
+    );
 
     let second = s.force_permanent_on_battlefield(0, "Instant Ramen");
     assert!(offers_ability(&mut s, saucer, 1));
@@ -2987,4 +2990,86 @@ fn the_gold_saucer_sacrifices_two_artifacts_to_draw() {
     assert!(permanent(&s, saucer).tapped);
     assert_eq!(hand(&s, 0).len(), before + 1, "drew a card");
     assert!(coin_flips(&s).is_empty());
+}
+
+/// Each player sacrifices half their non-God creatures, rounded down: the
+/// active player 2 of 5, then the opponent 1 of 3 (their God excluded).
+/// Neither choice is acted on until both are made, and each Zodiark counts
+/// every other creature sacrificed (XMage `ZodiarkUmbralGodEffect`, Forge
+/// `RepeatEach` with `HalfDown`).
+#[test]
+fn zodiark_sacrifices_half_rounded_down_per_player_simultaneously_and_grows_per_creature() {
+    use crate::support::play::{pass_until, select_card};
+    let creatures = [
+        "Llanowar Elves",
+        "Savannah Lions",
+        "Gray Ogre",
+        "Hill Giant",
+        "Craw Wurm",
+    ];
+    let mut names = vec!["Zodiark, Umbral God"];
+    names.extend(creatures);
+    let mut s = five_color_setup(&names);
+    let mine = creatures.map(|name| s.force_permanent_on_battlefield(0, name));
+    let theirs = creatures[..3]
+        .iter()
+        .map(|name| s.force_permanent_on_battlefield(1, name))
+        .collect::<Vec<_>>();
+    let their_god = s.force_permanent_on_battlefield(1, "Zodiark, Umbral God");
+    s.set_player_mana_pool(0, "BBBBB");
+    cast(&mut s, "Zodiark, Umbral God");
+    pass_until(&mut s, ActionSpaceKind::LookAndSelect);
+    assert_eq!(
+        s.action_space().player,
+        Some(PlayerId(0)),
+        "active player first"
+    );
+    let offered = offered_cards(&s);
+    assert_eq!(offered.len(), 5, "Zodiark is a God");
+    for &creature in &mine[..2] {
+        let object = card_of(&s, creature);
+        select_card(&mut s, object);
+    }
+    assert_eq!(s.action_space().player, Some(PlayerId(1)), "two of five");
+    assert!(
+        mine.iter()
+            .all(|&id| s.game().state.permanents[id].is_some()),
+        "nothing is sacrificed before every player chooses"
+    );
+    let offered = offered_cards(&s);
+    assert_eq!(offered.len(), 3, "their God is excluded");
+    let object = card_of(&s, theirs[0]);
+    select_card(&mut s, object);
+    settle(&mut s);
+
+    let alive = |s: &Scenario, ids: &[PermanentId]| {
+        ids.iter()
+            .filter(|&&id| s.game().state.permanents[id].is_some())
+            .count()
+    };
+    assert_eq!(alive(&s, &mine), 3);
+    assert_eq!(alive(&s, &theirs), 2);
+    let [zodiark] = s.battlefield_permanents_named(0, "Zodiark, Umbral God")[..] else {
+        panic!("Zodiark is on the battlefield");
+    };
+    assert_eq!(counters_of(&s, zodiark, CounterKind::PlusOnePlusOne), 3);
+    assert_eq!(
+        counters_of(&s, their_god, CounterKind::PlusOnePlusOne),
+        3,
+        "a player sacrificing counts for every Zodiark"
+    );
+}
+
+/// One non-God creature halves to none, so nobody chooses or sacrifices.
+#[test]
+fn zodiark_asks_nothing_of_a_player_with_one_creature() {
+    let mut s = five_color_setup(&["Zodiark, Umbral God", "Gray Ogre"]);
+    let mine = s.force_permanent_on_battlefield(0, "Gray Ogre");
+    let theirs = s.force_permanent_on_battlefield(1, "Gray Ogre");
+    s.set_player_mana_pool(0, "BBBBB");
+    cast(&mut s, "Zodiark, Umbral God");
+    resolve_everything(&mut s);
+    assert_ne!(s.action_space().kind, ActionSpaceKind::LookAndSelect);
+    assert!(s.game().state.permanents[mine].is_some());
+    assert!(s.game().state.permanents[theirs].is_some());
 }

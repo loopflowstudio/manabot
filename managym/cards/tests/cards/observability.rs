@@ -1448,6 +1448,7 @@ fn effect_witnesses() -> Vec<Effect> {
             from: ObjectSelector::each(Scope::BATTLEFIELD, CardPredicate::creature()),
             own: true,
             starting_with_you: true,
+            per_chooser: false,
             min: 0.into(),
             max: Some(1.into()),
             max_total_power: Some(4),

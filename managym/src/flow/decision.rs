@@ -866,8 +866,10 @@ pub struct SelectionWalk {
     pub from: crate::state::ability::ObjectSelector,
     /// Each chooser picks only among objects they control.
     pub own: bool,
-    pub min: usize,
-    pub max: Option<usize>,
+    /// Read for each chooser as "you"; the resolving player's bounds are
+    /// already `Fixed`.
+    pub min: crate::state::ability::EffectValue,
+    pub max: Option<crate::state::ability::EffectValue>,
     pub max_total_power: Option<i32>,
     /// Players still to choose, in order.
     pub waiting: Vec<PlayerId>,
@@ -1618,8 +1620,13 @@ impl Game {
             // total (`available_selections`), so the whole pool stays offered:
             // a negative-power pick can make room for one over the budget.
             let candidates = pool.clone();
-            if candidates.len() > walk.min && walk.max != Some(0) {
-                let max = walk.max.unwrap_or(candidates.len());
+            let mut bound = |value: &crate::state::ability::EffectValue| {
+                self.effect_value_for(value, frame, player).max(0) as usize
+            };
+            let min = bound(&walk.min);
+            let max = walk.max.as_ref().map(&mut bound);
+            if candidates.len() > min && max != Some(0) {
+                let max = max.unwrap_or(candidates.len());
                 return Some(Decision::SelectCards {
                     origin: SelectionOrigin::Other,
                     player,
@@ -1628,7 +1635,7 @@ impl Game {
                     look: None,
                     candidates,
                     selected: Vec::new(),
-                    min: walk.min,
+                    min,
                     max,
                     may: false,
                     distinct_names: false,
@@ -1637,7 +1644,7 @@ impl Game {
                     walk: Some(Box::new(walk)),
                 });
             }
-            let forced = if walk.min > 0 { candidates } else { Vec::new() };
+            let forced = if min > 0 { candidates } else { Vec::new() };
             walk.unchosen
                 .extend(pool.into_iter().filter(|object| !forced.contains(object)));
             walk.chosen.extend(forced);
