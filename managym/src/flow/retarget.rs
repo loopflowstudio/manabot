@@ -112,10 +112,14 @@ impl Game {
             |face| TargetingSource::printed(controller, face),
         );
         let fits = |target, requirement: &TargetRequirement| match face {
-            Some(face) => {
-                self.target_fits_pending_spell_clause(target, requirement, &targeting, face)
-            }
-            None => self.target_fits_clause(target, requirement, &targeting, source),
+            Some(face) => self.target_fits_pending_spell_clause(
+                target,
+                requirement,
+                &targeting,
+                face,
+                stacked.x(),
+            ),
+            None => self.target_fits_clause(target, requirement, &targeting, source, stacked.x()),
         };
         let original = stacked.targets();
         let candidates = original
@@ -370,9 +374,8 @@ impl Game {
         let slots = self.state.stack_objects[index].targets_mut();
         let targeted: Vec<Target> = targets
             .iter()
-            .zip(slots.iter())
-            .filter(|(new, old)| new != old)
-            .map(|(new, _)| *new)
+            .copied()
+            .filter(|target| matches!(target, Target::Permanent(_)) && !slots.contains(target))
             .collect();
         slots.copy_from_slice(&targets);
         self.emit_permanents_targeted(&targeted, object, controller);
@@ -538,6 +541,7 @@ impl Game {
                                 requirement,
                                 &targeting,
                                 &face,
+                                stacked.x(),
                             ) && self.slot_rules_hold(&stacked, requirement, &assignment, slot)
                         })
                 })

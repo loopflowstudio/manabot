@@ -236,3 +236,9 @@ Headless kickoff choices (reversible, recorded for ship-review):
 
 - Reflect scoped the local concurrency limits to manual engine QA. The diff
   verifier already sequences its commands and supplies the requested limits.
+
+## Land sync
+
+- Keep MTG-625's plan, decisions, review pages and tour at the shared scratch
+  paths. MTG-601's versions remain in the incoming commit `bc31efaaa8`.
+  Keep the cleanly merged announced-target changes from that commit.
