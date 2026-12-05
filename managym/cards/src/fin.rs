@@ -13,7 +13,7 @@ use managym_state::{
         StaticAbility, StaticKeywordGrant, StaticScope,
     },
     effect::Modification,
-    mana::{Color, Colors, Mana, ManaCost},
+    mana::{Color, Colors, Mana, ManaCost, ManaRestriction, SpendPredicate},
     permanent::CounterKind,
     predicate::CardPredicate,
     zone::ZoneType,
@@ -32,7 +32,94 @@ pub(super) fn cards() -> Vec<CardDefinition> {
         yshtola_rhul(),
         genji_glove(),
         balthier_and_fran(),
+        cargo_ship(),
+        freya_crescent(),
     ]
+}
+
+fn cargo_ship() -> CardDefinition {
+    let text_box = "Flying, vigilance\n{T}: Add {C}. Spend this mana only to cast an artifact spell or activate an ability of an artifact source.\nCrew 1 (Tap any number of creatures you control with total power 1 or more: This Vehicle becomes an artifact creature until end of turn.)";
+    let restriction = ManaRestriction::only_predicates(
+        [
+            SpendPredicate::CastSpell(CardPredicate::card_type(CardType::Artifact)),
+            SpendPredicate::ActivateCardType(CardType::Artifact),
+        ]
+        .into(),
+    );
+    CardDefinition {
+        key: "fin.cargo_ship",
+        scryfall_id: "932b865c-bfe7-4bb7-82e9-2403cf0e0522",
+        printed: PrintedCharacteristics {
+            name: "Cargo Ship".into(),
+            mana_cost: Some(ManaCost::parse("{1}{U}")),
+            types: CardTypes::new([CardType::Artifact]),
+            subtypes: vec!["Vehicle".into()],
+            power: Some(2),
+            toughness: Some(3),
+            keywords: Keywords::of(&[Keyword::Flying, Keyword::Vigilance]),
+            activated_abilities: vec![
+                ActivatedAbilityDefinition {
+                    costs: vec![PaymentCost::source(How::Tapped)],
+                    effects: vec![Effect::add_mana(Mana::restricted_to(
+                        restriction,
+                        [0, 0, 0, 0, 0, 1],
+                    ))],
+                    ..Default::default()
+                },
+                ActivatedAbilityDefinition {
+                    costs: vec![PaymentCost::crew(1)],
+                    effects: vec![Effect::until_end_of_turn(
+                        ObjectSelector::This,
+                        Modification::BecomeCreature,
+                    )],
+                    ..Default::default()
+                },
+            ],
+            text_box: text_box.into(),
+            ..Default::default()
+        },
+        ..Default::default()
+    }
+}
+
+fn freya_crescent() -> CardDefinition {
+    let text_box = "Jump — During your turn, Freya Crescent has flying.\n{T}: Add {R}. Spend this mana only to cast an Equipment spell or activate an equip ability.";
+    let restriction = ManaRestriction::only_predicates(
+        [
+            SpendPredicate::CastSubtype("Equipment".into()),
+            SpendPredicate::ActivateEquip,
+        ]
+        .into(),
+    );
+    CardDefinition {
+        key: "fin.freya_crescent",
+        scryfall_id: "9921f646-e893-44db-ac89-0633c1009788",
+        printed: PrintedCharacteristics {
+            name: "Freya Crescent".into(),
+            mana_cost: Some(ManaCost::parse("{R}")),
+            types: CardTypes::new([CardType::Creature]),
+            supertypes: vec!["Legendary".into()],
+            subtypes: vec!["Rat".into(), "Knight".into()],
+            power: Some(1),
+            toughness: Some(1),
+            statics: vec![StaticAbility::continuous(
+                StaticScope::This,
+                Some(Condition::YourTurn),
+                vec![Modification::AddKeywords(Keywords::of(&[Keyword::Flying]))],
+            )],
+            activated_abilities: vec![ActivatedAbilityDefinition {
+                costs: vec![PaymentCost::source(How::Tapped)],
+                effects: vec![Effect::add_mana(Mana::restricted_to(
+                    restriction,
+                    [0, 0, 0, 1, 0, 0],
+                ))],
+                ..Default::default()
+            }],
+            text_box: text_box.into(),
+            ..Default::default()
+        },
+        ..Default::default()
+    }
 }
 
 fn balthier_and_fran() -> CardDefinition {

@@ -1854,7 +1854,8 @@ fn registered_mana_activations_consume_finite_payment_resources() {
         match effect {
             Effect::AddMana { .. }
             | Effect::AddOneColorManaValue { .. }
-            | Effect::AddManaPerColor { .. } => true,
+            | Effect::AddManaPerColor { .. }
+            | Effect::AddManaCombination { .. } => true,
             Effect::If {
                 then, otherwise, ..
             } => then.iter().chain(otherwise).any(adds_mana),
@@ -1978,7 +1979,12 @@ fn purpose_projected_groups_collapse_identically_usable_restrictions_and_preserv
         mascot.cost = ManaCost {
             purpose: SpendingContext::Activate {
                 zone: crate::state::zone::ZoneType::Battlefield,
-                source: crate::state::mana::SpendingObject::new([], true, true),
+                source: crate::state::mana::SpendingObject::new(
+                    [],
+                    true,
+                    &crate::state::card::CardTypes::new([crate::state::card::CardType::Creature]),
+                ),
+                equip: false,
             },
             ..ManaCost::parse("1")
         };

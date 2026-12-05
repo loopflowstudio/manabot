@@ -1037,11 +1037,13 @@ and trigger placement available. A free cast still owes cost increases and
 additional costs.
 
 Spending restrictions (CR 106.6) are typed: `ManaRestriction::Only` holds
-`SpendPredicate`s naming any subtype a spell must have or an activation's
-source must have, `ExceptNonartifactSpells` is a Powerstone's exclusion and
+`SpendPredicate`s naming a spell's subtype or card predicate, an
+activation source's subtype or card type, or equip abilities;
+`ExceptNonartifactSpells` is a Powerstone's exclusion and
 `ExceptSpellsFromHand` is Heartwood Crafter's. Every cost carries a
 `SpendingContext`: `Cast` with the spell's announced subtypes and types and
-the zone it is cast from, `Activate` with the source's zone and subtypes, or
+the zone it is cast from, `Activate` with the source's zone, a snapshot of
+its card types and subtypes, and whether the ability is an equip ability, or
 `Resolving`, which only exclusions admit. Observation data names each
 restriction whole. The policy input's restricted-mana columns name exactly
 Lesson and Shrine spells, Ally spells or sources, and Powerstone

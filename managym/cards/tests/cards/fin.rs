@@ -26,7 +26,7 @@ use managym::{
     state::{
         card::Keyword,
         game_object::{CardId, ObjectId, PermanentId, PlayerId, Target},
-        mana::{Color, Mana},
+        mana::{Color, Mana, SpendingContext},
         permanent::CounterKind,
         player::ManaFloats,
         zone::ZoneType,
@@ -1467,4 +1467,152 @@ fn balthier_and_fran_declined_payment_adds_no_combat() {
     s.set_player_mana_pool(0, "1RG");
     assert_eq!(answer_payments(&mut s, false), 1);
     assert!(s.game().state.turn.additional_combats.is_empty());
+}
+
+/// Tap a mana source with floats on and return the restriction on the mana
+/// it added.
+fn restriction_of_tapped(
+    s: &mut Scenario,
+    source: PermanentId,
+) -> managym::state::mana::ManaRestriction {
+    s.allow_priority_floats();
+    activate(s, source, 0);
+    if s.action_space().kind == ActionSpaceKind::Modal {
+        choose_mode(s, 0);
+    }
+    let pool = s.game().state.players[0].mana_pool.mana();
+    pool.classes()
+        .iter()
+        .find_map(|(class, _)| class.restriction.clone())
+        .expect("restricted mana in the pool")
+}
+
+/// The pricing context of a permanent's activated ability `index`.
+fn activation_purpose(s: &Scenario, source: PermanentId, index: usize) -> SpendingContext {
+    s.game().characteristics(source).activated_abilities[index]
+        .mana_cost
+        .purpose
+        .clone()
+}
+
+#[test]
+fn cargo_ship_mana_pays_artifact_spells_and_artifact_activations_only_and_crews_fully() {
+    let mut s = five_color_unfunded_setup(&[
+        "Cargo Ship",
+        "Trusty Boomerang",
+        "Sol Ring",
+        "Divination",
+        "Gray Ogre",
+        "Llanowar Elves",
+    ]);
+    // The Elves stay summoning sick: they crew but add no mana.
+    let ship = s.force_permanent_on_battlefield(0, "Cargo Ship");
+    let boomerang = s.force_permanent_on_battlefield(0, "Trusty Boomerang");
+    let ogre = s.force_permanent_on_battlefield(0, "Gray Ogre");
+    let elves = s.force_permanent_on_battlefield(0, "Llanowar Elves");
+    clear_summoning_sickness(&mut s, ogre);
+    s.game_mut().scenario_refresh_priority().unwrap();
+    assert_eq!(
+        keywords(&s, ship),
+        managym::state::card::Keywords::of(&[Keyword::Flying, Keyword::Vigilance])
+    );
+
+    // Equip {1} is an ability of an artifact source: the Ship alone pays it.
+    assert!(offers_ability(&mut s, boomerang, 0));
+    activate(&mut s, boomerang, 0);
+    assert!(s.choose_target(Target::Permanent(ogre)));
+    spend_colorless(&mut s);
+    settle(&mut s);
+    assert!(permanent(&s, ship).tapped);
+    assert_eq!(
+        permanent(&s, boomerang).attached_to,
+        Some(managym::state::game_object::AttachmentTarget::Permanent(
+            card_of(&s, ogre)
+        ))
+    );
+
+    // A second Ship pays an artifact spell but neither a nonartifact spell
+    // nor the Ogre's granted ability (a nonartifact source).
+    let second = s.force_permanent_on_battlefield(0, "Cargo Ship");
+    let sol_ring = move_to_hand(&mut s, "Sol Ring");
+    let divination = move_to_hand(&mut s, "Divination");
+    s.set_player_mana_pool(0, "UU");
+    s.game_mut().scenario_refresh_priority().unwrap();
+    assert!(can_cast(&s, sol_ring));
+    assert!(!can_cast(&s, divination), "{{C}} cannot pay a sorcery");
+    s.set_player_mana_pool(0, "");
+    assert!(!offers_ability(&mut s, ogre, 0), "the Ogre is no artifact");
+
+    let restriction = restriction_of_tapped(&mut s, second);
+    assert_eq!(
+        restriction.describe(),
+        "artifact spells or abilities of artifact sources"
+    );
+    assert!(restriction.allows(&activation_purpose(&s, boomerang, 0)));
+    assert!(restriction.allows(&activation_purpose(&s, ship, 1)));
+    assert!(!restriction.allows(&activation_purpose(&s, ogre, 0)));
+    assert!(
+        !restriction.allows(&SpendingContext::Resolving),
+        "ward and \"unless pays\" costs are no activation"
+    );
+
+    // Crew 1 accepts any set of creatures with total power at least 1.
+    crew_with(&mut s, ship, &[ogre, elves]);
+    assert!(s.game().characteristics(ship).types.is_creature());
+}
+
+#[test]
+fn freya_crescent_flying_own_turn_only_and_mana_pays_equipment_and_equip_only() {
+    let mut s = five_color_unfunded_setup(&[
+        "Freya Crescent",
+        "Trusty Boomerang",
+        "Colossus Hammer",
+        "Sol Ring",
+        "Gray Ogre",
+    ]);
+    let freya = s.force_permanent_on_battlefield(0, "Freya Crescent");
+    let boomerang = s.force_permanent_on_battlefield(0, "Trusty Boomerang");
+    let ogre = s.force_permanent_on_battlefield(0, "Gray Ogre");
+    clear_summoning_sickness(&mut s, freya);
+    clear_summoning_sickness(&mut s, ogre);
+    s.game_mut().scenario_refresh_priority().unwrap();
+    assert!(keywords(&s, freya).has(Keyword::Flying), "Jump on its turn");
+
+    // Freya pays an Equipment spell, not another artifact.
+    let hammer = move_to_hand(&mut s, "Colossus Hammer");
+    let sol_ring = move_to_hand(&mut s, "Sol Ring");
+    s.game_mut().scenario_refresh_priority().unwrap();
+    assert!(can_cast(&s, hammer));
+    assert!(!can_cast(&s, sol_ring));
+
+    // Attach with unrestricted mana; Freya then pays the equip ability but
+    // not the ability the Boomerang grants.
+    s.set_player_mana_pool(0, "C");
+    activate(&mut s, boomerang, 0);
+    assert!(s.choose_target(Target::Permanent(ogre)));
+    spend_colorless(&mut s);
+    settle(&mut s);
+    assert_eq!(
+        permanent(&s, boomerang).attached_to,
+        Some(managym::state::game_object::AttachmentTarget::Permanent(
+            card_of(&s, ogre)
+        ))
+    );
+    assert!(offers_ability(&mut s, boomerang, 0));
+    assert!(!offers_ability(&mut s, ogre, 0), "not an equip ability");
+
+    let restriction = restriction_of_tapped(&mut s, freya);
+    assert_eq!(
+        restriction.describe(),
+        "Equipment spells or equip abilities"
+    );
+    assert!(restriction.allows(&activation_purpose(&s, boomerang, 0)));
+    assert!(!restriction.allows(&activation_purpose(&s, ogre, 0)));
+    assert!(!restriction.allows(&SpendingContext::Resolving));
+
+    s.advance_to_active_step(1, StepKind::Upkeep);
+    assert!(
+        !keywords(&s, freya).has(Keyword::Flying),
+        "no flying on the opponent's turn"
+    );
 }

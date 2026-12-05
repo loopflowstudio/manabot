@@ -377,6 +377,8 @@ fn register_runtime_tokens(out: &mut Vec<RuntimeToken>) {
         CastCreatureSubtype("Wizard".into()),
         CastSpell(creature()),
         ActivateCreatureSubtype("Wizard".into()),
+        ActivateCardType(CardType::Artifact),
+        ActivateEquip,
     );
     witnesses!(out, ManaRestriction;
         Only(SpendPredicates::new(BTreeSet::from([lesson]))),
