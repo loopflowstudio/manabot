@@ -1640,3 +1640,18 @@ witness for Forge's `testMustAttackRequirement` and all 71 new MTG-758 rows.
   Keep the four-player fixtures for Garruk, Jiang and Master of Barbs out
   of scope under the planned multiplayer boundary. The generated Master
   of Barbs text check is an upstream engine assertion.
+
+## MTG-758 HOB choices
+
+- Use catalog cards for equivalent companions. Where the source's printed
+  interaction matters but its card is absent, install that effect in the
+  scenario. This covers Pyromancer's repeatable tap ability, Blood Pet's
+  sacrifice mana, the Staff wearer's first-target and dies triggers, and
+  the simultaneous destruction of artifacts and creatures. Use Giant
+  Koi's Islandcycling for the creature-card-in-hand control.
+- Keep native skipping enabled. Explicitly complete the mana output choice
+  when the native fixture presents it. Retain the standard response window
+  for the Azog, Flameshape and Wizard's Staff sequences.
+- MTG-766 uses a pre-batch trigger-doubling regression and a passing
+  sacrifice control. The issue has an assigned Linear ID. Loopflow reported
+  the ordering writeback queued because it could not read the credential.

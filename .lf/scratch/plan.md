@@ -129,16 +129,16 @@ Each pass: read the pinned upstream files in `.cache/external/`, check existing 
 
 `72d55a7ede` (started at `1c25004475f0a175923bf892525655ff05d3dd0c`) reconciled all nine Empower and Omen methods and all 28 dedicated FRA methods. The ledger records 26 passing, one needing token-creation redirection, nine multiplayer methods and one XMage generated-text check. The census dropped from 298 to 261 missing whole-file rows. The diff verifier passed 639 Rust tests in 23.698s, including both ledger guards and 268 FRA/TDM tests. Card crate check and formatting passed. Full-suite verification remains for final acceptance.
 
-### Pass 1 continued — Recent-set XMage card and topic tests (69 planned scenarios remaining)
+### HOB slice
 
-Start with the 38 dedicated HOB methods and the HOB topic scenarios. Read the pinned HOB sources under `.cache/external/xmage/Mage.Tests/src/test/java/org/mage/test/cards/`, update `managym/cards/tests/cards/hob.rs` and `managym/tests/fixtures/external_scenarios.jsonl`, and verify the affected tests and ledger guards. Continue with the VOW methods and remaining recent-set topics.
+`6a85765e73` (started at `340ba4787142ce818533bcb743f5275f96775cb5`) reconciled 38 dedicated HOB methods and the Elrond and Eagle's Rescue topic methods. Of these, 39 pass and one reproduces MTG-766: simultaneous destruction of Wizard's Staff and its wearer produces one 4-damage dies trigger instead of two. The census dropped from 261 to 223 missing whole-file rows. The diff verifier passed 547 Rust tests in 22.527s, including both ledger guards and 176 active HOB tests. The ignored MTG-766 witness reproduced separately. The card crate check and formatting passed.
 
-- **14 dedicated XMage files (52 `@Test` remaining):**
-  - `hob` (9 files, 38): `AzogMoriasRuinTest` (8), `BolgOfTheNorthTest` (6), `BolgsCompanyTest` (2), `ElrondMoonReaderTest` (9), `GandalfGoblinsBaneTest` (2), `StingBilbosSwordTest` (2), `TheEaglesAreComingTest` (1), `WizardsStaffTest` (6), `WoodlandWeavemasterTest` (2)
-  - `vow` (5 files, 14): `VolatileArsonistTest` (2), `BrineComberTest` (4), `CemeteryIlluminatorTest` (3), `SaviorOfOllenbockTest` (4), `VoltaicVisionaryTest` (1)
-- **17 recent-set card-subject topic methods (0 existing):** `Magma Pummeler` (4), `The Mechanist, Aerial Artisan` (2), `Radiant Grace` (2), `Serpentine Ambush` (2), `Eagle's Rescue` (1), `Tetsuko Umezawa, Pursuer` (1), `Geistlight Snare` (1), `Wolfkin Outcast` (1), `Esper Origins` (1), `Elrond, Moon-Reader` (1), plus `Scavenger Regent` / `Deathcap Glade` / `Howlpack Piper` catalog-card cases.
+### Pass 1 continued — Recent-set XMage card and topic tests
+
+- **Five dedicated VOW files (14 methods):** `VolatileArsonistTest` (2), `BrineComberTest` (4), `CemeteryIlluminatorTest` (3), `SaviorOfOllenbockTest` (4), `VoltaicVisionaryTest` (1). Read the pinned sources under `.cache/external/xmage/Mage.Tests/src/test/java/org/mage/test/cards/` and reconcile them through `managym/cards/tests/cards/vow.rs` and `managym/tests/fixtures/external_scenarios.jsonl`.
+- **Remaining recent-set topic methods:** `Magma Pummeler` (4), `The Mechanist, Aerial Artisan` (2), `Radiant Grace` (2), `Serpentine Ambush` (2), `Tetsuko Umezawa, Pursuer` (1), `Geistlight Snare` (1), `Wolfkin Outcast` (1), `Esper Origins` (1), plus the `Scavenger Regent` / `Deathcap Glade` / `Howlpack Piper` catalog-card cases.
 - Run `uv run --no-project python scripts/external_census.py` to find the remaining whole-file methods. XMage has dedicated files for 71 of 1,838 cards (3.9%). Four subjects so far have only out-of-scope rows. Recompute the overall catalog hit rate from the accepted subjects in the selected mechanic, topic and Forge scenarios at final verification.
-- Verify each slice with `scripts/verify_plan.py run` against its starting commit.
+- Verify each slice with `scripts/verify_plan.py run` against its starting commit. Full-suite verification remains deferred to final acceptance.
 
 ### Pass 2 — High-complexity older dedicated XMage card files (84 new scenarios across 13 files)
 
