@@ -1369,6 +1369,7 @@ fn cr_613_granted_activation_retains_program_after_sacrificing_source_and_suspen
         state::{
             ability::{Effect, PaymentCost},
             card::ActivatedAbilityDefinition,
+            mana::ManaCost,
             payment::How,
         },
     };
@@ -1378,12 +1379,20 @@ fn cr_613_granted_activation_retains_program_after_sacrificing_source_and_suspen
         source,
         Modification::GrantActivated(Box::new(ActivatedAbilityDefinition {
             costs: vec![PaymentCost::source(How::Sacrificed)],
+            mana_cost: ManaCost::parse("{2}"),
+            reduce_by_source_power: true,
             effects: vec![Effect::discard_draw(1, 1)],
             ..Default::default()
         })),
     );
+    let object = s.game().permanent_object(source).unwrap();
     crate::support::play::activate(&mut s, source, 0);
     assert!(s.game().state.permanents[source].is_none());
+    let lki = s.game().object_lki(object).unwrap();
+    assert!(
+        !lki.battlefield.has_no_abilities,
+        "the Ogre had the granted activation when it was sacrificed"
+    );
     let config = ObservationEncoderConfig::default();
     let obs = Observation::for_player(s.game(), PlayerId(0));
     assert!(obs

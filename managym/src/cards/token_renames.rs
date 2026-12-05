@@ -97,6 +97,29 @@ pub const TOKENS: &[(TokenKind, &str, Option<&str>)] = &[
         "/Effect::AttachSourceTo",
         Some("/Effect::Attach"),
     ),
+    // Inherited activated abilities name the zone their donors are in.
+    (
+        Variant,
+        "StaticAbility::HasActivatedAbilitiesOfExiled",
+        Some("StaticAbility::HasActivatedAbilitiesOf"),
+    ),
+    (
+        Structure,
+        "/StaticAbility::HasActivatedAbilitiesOfExiled",
+        Some("/StaticAbility::HasActivatedAbilitiesOf"),
+    ),
+    // A permanent's own additional land play is a player rule it gives its
+    // controller, and "first on your own turn" is the reduction's condition.
+    (Variant, "StaticAbility::AdditionalLandPlay", None),
+    (Field, "first_on_own_turn", None),
+    // An entry's added type is one of its CR 611.2e entry modifications.
+    (Field, "add_type", Some("entry_modifications")),
+    // A countered spell's exile names which spells it exiles (CR 614.1a).
+    (Field, "exile", Some("exile_if")),
+    // How a clause's targets stand to each other is one `together` relation.
+    (Field, "shares_creature_type", Some("together")),
+    (Field, "distinct_card_types", None),
+    (Field, "same_graveyard", None),
     // Every library placement is an `Effect::Move` to a `LibraryEnd`;
     // "second from the top" is `LibraryEnd::FromTop(2)`.
     (Variant, "Effect::PlaceTargetInLibrary", None),

@@ -1197,6 +1197,8 @@ class CastPermission:
     face_down: bool
     # "You may play": a land face may be played; otherwise only spells are cast.
     play_lands: bool
+    # Casting with it pays life equal to mana value rather than the mana cost.
+    pay_life: bool
     condition: Optional[str]
 
 class ObservationCharacteristics:

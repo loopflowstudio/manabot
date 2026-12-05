@@ -764,6 +764,54 @@ repeated before abandoned local records were recovered (Etude Task a3689f).
 Keep the MTG-698 review files in `scratch/`. Append the Scene result after
 main's new ledger rows, preserving the existing row order.
 
+## MTG-707 slice 1 (reversible)
+
+- **Inherited once-each-turn usage stays index-keyed.** `Permanent::activated_this_turn` and `spent_abilities` index the effective activated list, so a graveyard Elf leaving can shift a later donor's limited ability onto an earlier index. Taken: leave it (pre-existing for every grant, no HOB card has a limited Elf activation). Alternative: key acquired usage by `(GrantKey, donor_ability_index)`.
+- **Acquired-link pruning point.** Taken: `stabilize_before_priority` after `release_resolved_forms`, skipping boards with no live acquired link. Alternative: prune inside every layer rebuild.
+
+## Slice 3 (MTG-707)
+
+- `pay_life` is a new cast-permission term on every observation surface rather than encoding life in `cost`; the mana `cost` shows `{0}` beside it. Reversible if review prefers a structured cost.
+- `CounterUnlessPays` moved to `exile_if` with `Counter` so one vocabulary names countered-spell exile; Syncopate keeps `Some(CardPredicate::default())`.
+- Gift is delivered only for instant/sorcery resolution; permanent-spell gifts wait for a card that needs them.
+
+## Slice 4 choices
+
+- `Effect::Move.attach_to` became an explicit `AttachHost { Player, Permanent }` rather than an untagged enum, so its serialization names which kind of host it is. Radiant Grace's learning program gains one wrapper token; no token is retired.
+- `ExchangeControl` records each side with its own timestamp (two `record_continuous` calls) rather than adding a shared-timestamp path; the records affect different objects.
+- Thorin's "when one or more Equipment become attached this way" is `if_you_do` over the attachments `Attach` binds as `Moved`; Vow to Erebor's choice may pick an Equipment already on the Dwarf (a legal choice that does nothing).
+
+## Slice 5 choices
+
+- Conditional player rules (`ControllerHas.condition`) and flash permissions are asked live at read time rather than evaluated while building the LayerBoard, matching "runtime conditions are evaluated by consumers". Reversible if a hot path shows up in Engine Budget.
+- `TriggersAdditionalTime` takes a bare `StaticScope` (no condition) until a card needs one.
+- Restriction `unless` conditions now get the source object (needed for "two or more other Wolves"); The Lion-Turtle's sourceless condition reads the same.
+
+## Slice 6 choices
+
+- The Notary Hobbits' "if they're not a token" is `Condition::SourceMatches(nontoken)` as an intervening if; the token copies' own entries create nothing.
+- `verify_plan.py` ran on the default merge base (31a2adc5c3) rather than `196824659b`, which would include main's merged Scene changes.
+
+## Realign pass 1 (MTG-707)
+
+- Taken: name the within-clause enum `TargetsTogether` (reads as the rule). Alternative: `ClauseConstraint`, passed over as vaguer. Reversible until ship.
+- Concept-review finding 3 (named cost on `CastPermissionData`) is deferred as File Task: it breaks the published observation surface without approval. Ship-review decides whether to file it now.
+
+## MTG-707 sync with MTG-733
+
+Keep the HOB 4 plan and concept review at their working paths for the next
+card implementation step. The Torch-only training versions are in main
+commit `8dff6fcdab`.
+
+For MTG-707 card-perf, use the synced merge base 8dff6fcdab and the default
+curated step/search workloads. The six planned boards have no slice recipe.
+Use 1, 2, 4 independently equipped Staff holders and 4, 8, 16 for the other
+boards. Keep Thorin's creature targets fixed so only the Equipment pool grows.
+
+For engine-measure, prioritize Thranduil’s snapshot read first. Treat the
+Staff change as conditional on both ordering and priority costs because the
+probe traded a cheaper 16-trigger search for more work on smaller positions.
+
 ## MTG-683 compress
 
 Share the saved-caller walk between v11, Scene and hidden-card sampling.
@@ -810,6 +858,16 @@ resolving ability. Baseline adoption remains a ship-review decision.
 - Questions 1–4 remain open for confirmation or reversal on
   `.lf/scratch/ship-review.page.html`.
 
+## MTG-707 sync with MTG-683
+
+Keep the HOB 4 plan and concept review at their working paths and retain
+both decision logs. The ability-resolution plan and concept review are in
+main at `879aee0a37`.
+
+## MTG-707 performance comparison
+
+Use the synced pass start for each optimization comparison. MTG-683 changed curated play before slice 1, so the pre-sync measurements alone cannot attribute changes to the snapshot read.
+
 ## MTG-693 sync
 
 Keep the shared evaluator, CUDA layout defaults and collection layout records
@@ -846,9 +904,85 @@ tour on the active scratch paths. That main revision retains the
 MTG-736 versions. The combined notes retain both Tasks' decisions
 and the MTG-693 sync decision.
 
+## MTG-707 sync with MTG-736 and MTG-693
+
+Keep the HOB 4 plan, concept review and tour at their working paths, and keep
+both decision logs. The vocabulary review artifacts are in main at `977a85f1c2`.
+Register the HOB play-grant terms through the serialized witness and retain the
+previous entry-type token for readers of the published vocabulary.
+
+## MTG-707 Wizard's Staff performance comparison
+
+Use synced pass start `0a645a9651` to isolate this change and merge base
+`23f3098b02` for the final curated comparison. Start sharing at the event's
+source capture so all four occurrences from one equipped Guttersnipe can use
+the same immutable facts. Check both the cost of capturing those facts and
+the cost of transferring them to the stack.
+
+MTG-707 compress used the verifier's dev wheel for the Python handoff so
+the label and input-scale tests exercised the edited engine. The release
+timings in the plan belong to their recorded commits.
+
+## MTG-707 publication sync
+
+Keep the HOB plan, concept review and tour at their active scratch paths.
+The incoming MTG-746 versions remain in main at `0bd39f924b`. Keep both
+Tasks' decisions in this log.
+
+## MTG-707 ship-review (headless)
+
+- Advanced PR #766 (`db2cebc3e9`, synced base `0bd39f924b`) to delivery.
+  Paired CI Engine Budget run `47474349853` (job `145530191454`) passed against
+  rebuilt reference `a4cecfce8` with zero digest changes (512 games, 117,147
+  steps, identical step and 3-seed search digests), −2.82% steps throughput
+  (15,448.7 → 15,013.3/s), +0.99% search total (135.136 → 136.477 s), and
+  +0.79% worst reply (3.279 → 3.305 s), matching local M4 Max retired-instruction
+  deltas (+1.06% steps, +0.64% search) with no baseline update needed.
+- Updated `.lf/scratch/tour.yaml` to `db2cebc3e9`.
+- Filed one follow-up Task locally in the `engine` wave: `8a5d96`
+  (`task_8a5d96278617448f8cf2461f4ce7c899`, pending Linear sync via
+  `lf task sync 8a5d96`) to replace `CastPermissionData` cost booleans with a
+  named `PlayCostData` enum. Left shared-engine performance follow-ups with
+  existing Tasks (`MTG-490`, `MTG-664`, `MTG-721`).
+- Kept settled defaults (`pay_life` additive boolean on `0.Y.x`, live
+  condition evaluation on `CastSpellsAsThoughFlash`/`ControllerHas`,
+  `GrantKey.donor`, `AdditionalCost::Gift` on `KickerChoice`, consecutive
+  timestamps for `ExchangeControl`, and `TargetsTogether`).
+- Delivery (`deliver` / `ci-fix`) refreshes the expanded-catalog conformance
+  receipts (`conformance/semantic-kernel-w17-v6/` and `conformance/academy/`),
+  which are the only two failing CI checks on `db2cebc3e9` (catalog/state
+  digest mismatch with identical 174-command terminal witness).
+- Questions 1–4 remain open for confirmation or reversal on
+  `.lf/scratch/ship-review.page.html`.
+
+## MTG-707 sync with MTG-731
+
+Keep the HOB 4 plan, review pages and tour at their active scratch paths.
+The MTG-731 versions remain in main at `ab834416e6`. Keep both Tasks' decision
+notes here.
+
+## MTG-707 conformance receipts
+
+Keep the existing corpus versions and name the three new receipts
+`hob-4-adventures` so the prior recordings stay addressable. The Rust
+inventory and Academy's revision-zero witness reproduced the failed head's
+digests. The new catalog changes all 14 Rust trace and terminal state
+digests. Their command counts and outcomes match. Academy retains the
+174-command tape, offers, presentation events and winner, with semantic
+events renumbered by catalog definition ID.
+
+## MTG-707 Academy UI CI
+
+Keep the saved Replay browser proof and use its position counter to wait for
+each seek. The failed run reached the following human decision while capturing
+the bot's search table. Both themes pass with each seek awaited.
+
 ## MTG-697 publish sync
 
 Main owns the shared `scratch/` paths. The Scene publication plan and tour
 are in `.lf/scratch/mtg-697-review/`, with their original versions in
 `589be020fc`. Use the recorded v1 layout for timing and exercise both
 layouts in the packed preparation and self-play tests.
+
+The sync with `145eab78b0` keeps the MTG-707 plan at the shared path and
+retains both Tasks' decisions here.

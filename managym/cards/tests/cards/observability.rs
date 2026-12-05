@@ -86,10 +86,10 @@ use managym::{
         },
         card::{
             ActivatedAbilityDefinition, ActivationRestrictions, AdditionalCost, BlockRestriction,
-            CardType, EntersUnder, InsetSpell, Keyword, Keywords, ObjectDefinition,
-            PrintedCharacteristics, Restriction, SacrificeCost, SetCharacteristics,
-            SpellCostReduction, StaticAbility, StaticKeywordGrant, StaticLandType,
-            StaticRestriction, StaticScope, StaticTriggeredGrant, StaticTypeGrant,
+            CardType, EntersUnder, GiftKind, InheritedAbilitySource, InsetSpell, Keyword, Keywords,
+            ObjectDefinition, PrintedCharacteristics, Restriction, SacrificeCost,
+            SetCharacteristics, SpellCostReduction, StaticAbility, StaticKeywordGrant,
+            StaticLandType, StaticRestriction, StaticScope, StaticTriggeredGrant, StaticTypeGrant,
             TargetCostReduction, TriggeredManaAbility, TriggeredManaOutput,
         },
         mana::{Mana, ManaCost, ManaSpending},
@@ -437,6 +437,10 @@ fn modification_seen<N>(modification: &Modification<N>) -> (&'static str, Seen) 
             "Modification::LifeTotalCantChange",
             Seen::Via("its shared-effect row; the action tensor omits life payments"),
         ),
+        Modification::CantCast(_) => (
+            "Modification::CantCast",
+            Seen::Via("its shared-effect row with the prohibited spells as its program"),
+        ),
         Modification::ProtectionFromEverything => (
             "Modification::ProtectionFromEverything",
             Seen::Via("its shared-effect row; the action tensor omits targets naming the player"),
@@ -499,9 +503,7 @@ fn modification_witnesses() -> Vec<(bool, Modification<EffectValue>)> {
             effects: vec![Effect::draw_cards(EffectValue::Fixed(1))],
         }))),
         permanent(Modification::GrantStatic(Box::new(
-            StaticAbility::ControllerHas(Box::new(Modification::MaxHandSize(
-                MaxHandSize::Unlimited,
-            ))),
+            StaticAbility::controller_has(Modification::MaxHandSize(MaxHandSize::Unlimited)),
         ))),
         permanent(Modification::SwitchPt),
         permanent(Modification::LoseNonManaAbilities),
@@ -535,6 +537,7 @@ fn modification_witnesses() -> Vec<(bool, Modification<EffectValue>)> {
         permanent(Modification::CantBeCountered),
         (true, Modification::SkipsCombatPhasesNextTurn),
         (true, Modification::LifeTotalCantChange),
+        (true, Modification::CantCast(Box::default())),
         (true, Modification::ProtectionFromEverything),
         permanent(Modification::PhasedOut),
         permanent(Modification::Control),
@@ -1036,6 +1039,7 @@ fn effect_token(effect: &Effect) -> &'static str {
         Effect::ForPlayer { .. } => "Effect::ForPlayer",
         Effect::RestoreController(_) => "Effect::RestoreController",
         Effect::GainControl { .. } => "Effect::GainControl",
+        Effect::ExchangeControl { .. } => "Effect::ExchangeControl",
         Effect::CopyTriggeringObject => "Effect::CopyTriggeringObject",
         Effect::CopySpell { .. } => "Effect::CopySpell",
         Effect::BecomeCopy { .. } => "Effect::BecomeCopy",
@@ -1050,7 +1054,7 @@ fn effect_token(effect: &Effect) -> &'static str {
 }
 
 /// Number of `Effect` variants named in [`effect_token`].
-const EFFECT_VARIANTS: usize = 104;
+const EFFECT_VARIANTS: usize = 105;
 
 /// One value of every `Effect` variant.
 fn effect_witnesses() -> Vec<Effect> {
@@ -1182,7 +1186,7 @@ fn effect_witnesses() -> Vec<Effect> {
         Effect::deal_damage(value(), ObjectSelector::Target(target())),
         Effect::Counter {
             what: ObjectSelector::Target(TargetSpec::spell()),
-            exile: true,
+            exile_if: Some(CardPredicate::default()),
         },
         Effect::DrawCards {
             who: PlayerSelector::Accepting,
@@ -1269,7 +1273,7 @@ fn effect_witnesses() -> Vec<Effect> {
         Effect::choose_one(vec![draw(), vec![Effect::discard()]]),
         Effect::CounterUnlessPays {
             cost: PaymentCost::Mana(ManaCost::parse("{2}")),
-            exile: true,
+            exile_if: Some(CardPredicate::default()),
         },
         Effect::TargetCreaturesDealPowerDamageToLastTarget,
         Effect::Earthbend {
@@ -1373,6 +1377,10 @@ fn effect_witnesses() -> Vec<Effect> {
         Effect::Attach {
             attachment: ObjectSelector::Remembered,
             what: ObjectSelector::Target(TargetSpec::creature_you_control()),
+            optional: false,
+        },
+        Effect::ExchangeControl {
+            what: ObjectSelector::Targets(target()),
         },
         Effect::DistributeCountersToTappedOpponentCreatures {
             kind: CounterKind::Stun,
@@ -1976,7 +1984,7 @@ fn static_seen(ability: &StaticAbility) -> Witnessed {
         StaticAbility::PlayPermission(_) => witnessed(
             "StaticAbility::PlayPermission", Seen::Actions("paid and free hand casts have distinct prices"), "Omniscience", "fdn", "omniscience_offers_paid_and_free_casts_with_optional_costs",
         ),
-        StaticAbility::CastSpellsAsThoughFlash(_) => witnessed(
+        StaticAbility::CastSpellsAsThoughFlash { .. } => witnessed(
             "StaticAbility::CastSpellsAsThoughFlash", Seen::Actions("instant timing still requires permission for the zone"), "High Fae Trickster", "fdn", "high_fae_trickster_changes_timing_after_zone_permission",
         ),
         StaticAbility::GrantsAnyColorManaAbility(_) => witnessed(
@@ -1986,12 +1994,25 @@ fn static_seen(ability: &StaticAbility) -> Witnessed {
             "tla",
             "guide_grants_tap_mana_with_sickness_and_removes_it_on_departure",
         ),
-        StaticAbility::HasActivatedAbilitiesOfExiled(_) => witnessed(
-            "StaticAbility::HasActivatedAbilitiesOfExiled",
+        StaticAbility::HasActivatedAbilitiesOf {
+            source: InheritedAbilitySource::ExiledWithSource,
+            ..
+        } => witnessed(
+            "StaticAbility::HasActivatedAbilitiesOf",
             Seen::Actions("abilities of exiled creature cards are offered"),
             "Patchwork Crawler",
             "vow",
             "patchwork_crawler_has_the_abilities_of_creature_cards_it_exiled",
+        ),
+        StaticAbility::HasActivatedAbilitiesOf {
+            source: InheritedAbilitySource::Graveyard(_),
+            ..
+        } => witnessed(
+            "StaticAbility::HasActivatedAbilitiesOf",
+            Seen::Actions("abilities of Elf cards in your graveyard are offered"),
+            "Thranduil, the Elvenking",
+            "hob",
+            "thranduil_graveyard_elf_abilities_owner_zone_and_lost_regained_links",
         ),
         StaticAbility::CantBeBlockedIf(_) => witnessed(
             "StaticAbility::CantBeBlockedIf",
@@ -2049,13 +2070,6 @@ fn static_seen(ability: &StaticAbility) -> Witnessed {
             "fut",
             "rites_of_flourishing_draws_for_each_player_and_grants_a_land_play",
         ),
-        StaticAbility::AdditionalLandPlay => witnessed(
-            "StaticAbility::AdditionalLandPlay",
-            Seen::Actions("a second land play is offered to its controller only"),
-            "Loot, Exuberant Explorer",
-            "fdn",
-            "loot_grants_its_controller_a_land_play_and_finds_a_creature_within_its_lands",
-        ),
         StaticAbility::ActivatedAbilitiesCostLess { .. } => witnessed(
             "StaticAbility::ActivatedAbilitiesCostLess",
             Seen::Actions("the activation becomes affordable at the reduced cost"),
@@ -2065,7 +2079,7 @@ fn static_seen(ability: &StaticAbility) -> Witnessed {
         ),
         StaticAbility::HexproofFrom(_) => witnessed("StaticAbility::HexproofFrom", Seen::Via("its learning tokens and the legal actions"), "Knight of Grace", "dom", "knights_restrict_opposing_sources_and_count_either_battlefield"),
         StaticAbility::Protection(_) => witnessed("StaticAbility::Protection", Seen::Via("its learning tokens and the legal actions"), "Progenitus", "con", "progenitus_protection_covers_targets_blocks_damage_and_attachments"),
-        StaticAbility::ControllerHas(_) => witnessed("StaticAbility::ControllerHas", Seen::Via("its learning tokens and the legal actions"), "Crystal Barricade", "fdn", "crystal_barricade_gives_its_controller_hexproof"),
+        StaticAbility::ControllerHas { .. } => witnessed("StaticAbility::ControllerHas", Seen::Via("its learning tokens and the legal actions"), "Crystal Barricade", "fdn", "crystal_barricade_gives_its_controller_hexproof"),
         StaticAbility::SpellsCantBeCountered(_) => witnessed("StaticAbility::SpellsCantBeCountered", Seen::Via("its learning tokens and the legal actions"), "Sphinx of the Final Word", "ogw", "sphinx_keeps_its_controllers_instant_on_the_stack"),
         StaticAbility::CantBeCountered => witnessed(
             "StaticAbility::CantBeCountered",
@@ -2355,6 +2369,13 @@ fn cost_seen(cost: &AdditionalCost) -> Witnessed {
             "tdm",
             "teval_grants_delve_and_takes_life_equal_to_mana_value",
         ),
+        AdditionalCost::Gift(_) => witnessed(
+            "AdditionalCost::Gift",
+            Seen::Actions("promising the gift is a cast choice; the promise is the spell's kicked flag"),
+            "Bilbo's Gambit",
+            "hob",
+            "bilbos_gambit_gift_order_uncounterable_return_and_prohibition",
+        ),
         AdditionalCost::Bargain => witnessed(
             "AdditionalCost::Bargain",
             Seen::Actions("bargain is a cast choice when a permanent can be sacrificed; the sacrifice is an action and a receipt reference"),
@@ -2399,23 +2420,29 @@ fn static_witnesses() -> Vec<StaticAbility> {
             PlayScope::LibraryTop { owner: Actor::You },
             PlayTerms::default(),
         ))),
-        StaticAbility::CastSpellsAsThoughFlash(CardPredicate::default()),
+        StaticAbility::cast_as_though_flash(CardPredicate::default()),
         StaticAbility::GrantsAnyColorManaAbility(creature()),
-        StaticAbility::HasActivatedAbilitiesOfExiled(creature()),
+        StaticAbility::HasActivatedAbilitiesOf {
+            source: InheritedAbilitySource::ExiledWithSource,
+            predicate: creature(),
+        },
+        StaticAbility::HasActivatedAbilitiesOf {
+            source: InheritedAbilitySource::Graveyard(Actor::You),
+            predicate: CardPredicate::subtype("Elf"),
+        },
         StaticAbility::CantBeBlockedIf(Condition::YourTurn),
         StaticAbility::PlayersCantGainLife,
         StaticAbility::CantAttackOrBlockUnlessYouControlAnother(creature()),
         StaticAbility::BlockRestriction(BlockRestriction::CantBlock(creature())),
         StaticAbility::BlockRestriction(BlockRestriction::CantBeBlockedBy(creature())),
         StaticAbility::SpellsCostLess(SpellCostReduction {
-            first_on_own_turn: false,
             predicate: CardPredicate::default(),
             condition: Condition::Always,
             generic: EffectValue::Fixed(1),
         }),
         StaticAbility::HexproofFrom(managym::state::card::SourceQuality::Color(Color::Black)),
         StaticAbility::Protection(managym::state::card::SourceQuality::Everything),
-        StaticAbility::ControllerHas(Box::new(Modification::Hexproof)),
+        StaticAbility::controller_has(Modification::Hexproof),
         StaticAbility::SpellsCantBeCountered(CardPredicate::instant_or_sorcery()),
         StaticAbility::CantBeCountered,
         StaticAbility::CostsLess {
@@ -2435,7 +2462,6 @@ fn static_witnesses() -> Vec<StaticAbility> {
         StaticAbility::Disturb(ManaCost::parse("{3}{W}")),
         StaticAbility::SkipStep(TurnStep::Draw),
         StaticAbility::AdditionalLandPlayEachPlayer,
-        StaticAbility::AdditionalLandPlay,
         StaticAbility::CantLoseAndOpponentsCantWin,
         StaticAbility::ActivatedAbilitiesCostLess {
             predicate: creature(),
@@ -2516,7 +2542,9 @@ fn static_witnesses() -> Vec<StaticAbility> {
             condition: Some(Condition::YourTurn),
         },
         StaticAbility::SuppressEntersTriggers(CardPredicate::creature()),
-        StaticAbility::TriggersAdditionalTime(CardPredicate::subtype("Ally")),
+        StaticAbility::TriggersAdditionalTime(StaticScope::YouControl(CardPredicate::subtype(
+            "Ally",
+        ))),
         StaticAbility::EntersTapped {
             under: EntersUnder::AnyPlayer,
             predicate: CardPredicate::creature(),
@@ -2571,6 +2599,7 @@ fn cost_witnesses() -> Vec<AdditionalCost> {
             not_your_turn: true,
         },
         AdditionalCost::Bargain,
+        AdditionalCost::Gift(GiftKind::Treasure),
         AdditionalCost::Pay(PaymentCost::AnyOf(vec![
             PaymentCost::Reveal(CardPredicate::subtype("Merfolk")),
             PaymentCost::Mana(ManaCost::parse("{3}")),
@@ -3139,7 +3168,7 @@ fn every_object_and_player_selector_reaches_the_learning_tokens() {
             attacking: false,
             under: Some(player),
             with_counter: None,
-            add_type: None,
+            entry_modifications: Vec::new(),
             linked: None,
             attach_to: None,
         };
@@ -4136,6 +4165,7 @@ fn guard() -> Vec<(&'static str, Vec<Encoded>)> {
         prepared => [FactOccurrence(FactKind::EffectProgram)],
         face_down => [FactOccurrence(FactKind::EffectProgram)],
         play_lands => [FactOccurrence(FactKind::EffectProgram)],
+        pay_life => [FactOccurrence(FactKind::EffectProgram)],
         condition => [FactOccurrence(FactKind::EffectProgram)],
         foretold => [column(Card, card::PERMISSION_FORETOLD)],
         through_next_turn => [column(Card, card::PERMISSION_THROUGH_NEXT_TURN)],

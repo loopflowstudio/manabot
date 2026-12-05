@@ -1,191 +1,338 @@
-<h1>MTG-731 ship review: one trajectory boundary representation for learner credit</h1>
+<h1>MTG-707 ship review: HOB 4 — Adventures, casting permissions and layered attachments</h1>
 
-<p><strong>Status.</strong> Built and published in PR #765 against <code>0bd39f924b</code>. Headless ship-review kept the built defaults, filed follow-up Task <code>cee9b5</code> (pending Linear sync via <code>lf task sync cee9b5</code>) for the 0.4.0 public batch-boundary reader, and advanced to delivery. Questions 1 and 2 remain yours to revisit if you want either reversible choice changed.</p>
+<p><strong>Headless review note.</strong> No one was available at <code>ship-review</code>, so this page is the
+post-hoc record and <a href="https://github.com/loopflowstudio/manabot/pull/766">PR #766</a> (<code>db2cebc3e9</code>,
+synced base <code>0bd39f924b</code>) is advancing to delivery. Standing in for you, this pass updated
+<code>.lf/scratch/tour.yaml</code> to <code>db2cebc3e9</code>, verified the paired CI
+<a href="https://github.com/loopflowstudio/manabot/actions/runs/47474349853/job/145530191454">Engine Budget</a> run
+(PASS: zero digest changes, −2.82% steps throughput, +0.99% search total, +0.79% worst reply; no baseline update
+needed), kept the settled defaults under Trade-offs, and filed one untracked follow-up Task locally in the
+<code>engine</code> wave: <code data-no-check>8a5d96</code> (replace <code>CastPermissionData</code> cost booleans
+with a named <code>PlayCostData</code>; pending Linear sync via <code>lf task sync 8a5d96</code>). Shared-engine hot
+paths noted in profiling already belong to existing Tasks (<code>MTG-490</code>, <code>MTG-664</code>,
+<code>MTG-721</code>), so no duplicate performance Task was filed. Questions 1–4 below remain yours to confirm or
+reverse.</p>
 
 <h2>1. What was built</h2>
 
-<p>Learner credit now resolves same-viewer trajectory endpoints once per rollout into a single internal <code>TrajectoryBoundaries</code> record on <code>BatchTargets</code>, in original <code>[T, E]</code> decision row order. Adding a credit clock, return estimator or trajectory diagnostic no longer requires branching on rectangular column layouts vs packed <code>TrajectorySpan</code> layouts or carrying a second calling convention.</p>
+<p>All 32 cards in the HOB 4 cohorts of <em>The Hobbit</em>—14 in <code>faces-permissions</code> and 18 in
+<code>layers-attachments</code>—are now playable in <code>managym</code>, registered in
+<code>managym/tests/fixtures/scryfall_cards.json</code>, and cleared from <code>.lf/wave/coverage/review.jsonl</code>.
+Sixteen cards compose directly from existing native rules types, and sixteen sit on twelve shared engine unifications
+(<code>M1</code>–<code>M12</code>) covering hone counters, Gift optional costs, turn-long casting locks,
+life-equal-to-mana-value casting grants, conditional counterspell exile, shared card-type targeting, control exchange,
+conditional flash and cost-reduction unification, permanent-host Aura returns, attack-only restrictions, conditional
+extra land plays, scoped trigger doubling, <em>CR 611.2e</em> entry continuous modifications (effects that already apply
+as an object enters the battlefield), optional/actual attachment tracking, and unified graveyard/exile activated-ability
+inheritance with <em>CR 607.5</em> linked-ability lifetime.</p>
 
 <ul>
-  <li><strong>One boundary record across every learner consumer:</strong> scalar GAE (<code>transition_gae</code>), categorical loss/draw/win returns (<code>categorical_lambda_returns</code>), terminal-distance diagnostics (<code>selection_diagnostics</code>), <code>bootstrapped_tail_fraction</code>, snapshot sibling scoring (<code>replace_root_targets</code>), and the offline credit probe (<code>CreditRows</code>) all read <code>TrajectoryBoundaries</code>.</li>
-  <li><strong>No critic forward on complete games:</strong> when <code>boundaries.cuts</code> has no cuts, <code>compute_batch_targets</code> skips <code>bootstrap_predictions</code> (even if <code>next_obs</code> retains an unread reset row) and supplies an empty tensor sized by the learning rule.</li>
-  <li><strong>Smaller production code, unchanged public surface:</strong> 9 Python files under <code>manabot/</code> changed with <code>+239 / -241</code> lines (−2 net). <code>tests/public_api.json</code> is unchanged, <code>RolloutBatch</code> / <code>AdmittedRollout</code> keep their <code>0.3.x</code> contracts, and standalone loops still call <code>rl.transition_gae(rewards, values, ends, next_value, gamma, lam)</code> and <code>rl.categorical_lambda_returns(...)</code> by <code>ends</code>.</li>
-  <li><strong>No engine or security surface touched:</strong> <code>managym/</code> has no diff (no Engine Budget impact), and no auth, credentials, telemetry, untrusted-input or deployment paths changed.</li>
+  <li><strong>Direct-composition cards (16):</strong> <em>An Unexpected Party // At the Door</em>, <em>Beorn's
+  Hospitality</em>, <em>Down in the Valley</em>, <em>Dwarven Mattock</em>, <em>Enchanted River's Grasp</em>,
+  <em>Galion, Elvenking's Butler</em>, <em>Gollum the Abandoned</em>, <em>Great Ugly-Looking Goblin // Clap! Snap!</em>,
+  <em>Gundabad Opportunist</em>, <em>Iron Hills Stalwart</em>, <em>Mirkwood Pathmaker</em>, <em>Moment of Glory</em>,
+  <em>Plunder the Trollshaws</em>, <em>Snowslope Hunter</em>, <em>The Notary Hobbits</em>, and
+  <em>Tidings of War</em>.</li>
+  <li><strong>Shared-mechanism cards (16):</strong> <em>Dwalin, Weaponmaster</em> &amp; <em>Sting, Bilbo's Sword</em>
+  (<code>M1</code>); <em>Bilbo's Gambit</em> (<code>M2</code>); <em>Inside Information</em> (<code>M3</code>);
+  <em>Thranduil's Decree</em> (<code>M4</code>); <em>Bilbo, Luckwearer // Burglar's Plot</em> (<code>M5</code>);
+  <em>Radagast of Rhosgobel</em> (<code>M6</code>); <em>Eagle's Rescue</em> (<code>M7</code>); <em>Chief Warg's
+  Company</em> &amp; <em>Thranduil's Company</em> (<code>M8</code>); <em>Wizard's Staff</em> (<code>M9</code>);
+  <em>Supper for Spiders</em> &amp; <em>Tom, Bert, and William</em> (<code>M10</code>); <em>Thorin, Mountain-king</em>
+  &amp; <em>Vow to Erebor</em> (<code>M11</code>); and <em>Thranduil, the Elvenking</em> (<code>M12</code>).</li>
 </ul>
 
-<p><strong>How to try it:</strong> <code>uv run --no-sync python scripts/public_api.py check &amp;&amp; uv run --no-sync python -m pytest tests/training/test_returns.py tests/training/test_trajectory_boundaries.py tests/training/test_snapshot_rollouts.py tests/eval/test_credit_assignment_probe.py -q</code></p>
+<p><strong>What you will do and see differently:</strong></p>
+<ul>
+  <li><strong>Card coverage:</strong> Running <code>uv run python scripts/cards/coverage.py report --set hob --missing</code>
+  now lists only the 48 remaining <em>The Hobbit</em> cards in <code>event-history</code> and
+  <code>payment-provenance</code> (belonging to <code>MTG-705</code> / HOB 3); zero <code>faces-permissions</code> or
+  <code>layers-attachments</code> cards remain unbuilt.</li>
+  <li><strong>Card authoring:</strong> Authors compose shared verbs—<code>TargetsTogether</code>,
+  <code>Effect::Move.entry_modifications</code>, <code>AttachHost</code>,
+  <code>StaticAbility::HasActivatedAbilitiesOf</code>, <code>TriggersAdditionalTime(StaticScope)</code>,
+  <code>ControllerHas { condition }</code>, and <code>CastSpellsAsThoughFlash { condition }</code>—instead of one-off
+  booleans or duplicated static variants.</li>
+  <li><strong>Academy &amp; policy observations:</strong> Exiled grants from <em>Inside Information</em> render
+  <code>paying life equal to its mana value instead of its mana cost</code> (via <code>pay_life</code>), and permanents
+  restricted by <em>Chief Warg's Company</em> carry a <code>Can't attack</code> badge
+  (<code>PermanentRestriction::CantAttack</code>). All five live Academy opening fixtures were regenerated against the
+  expanded catalog and replay at the same commands, choices, and decision revisions. Existing v11 checkpoints load with
+  zero pinned-pilot drift through five compatible renames and four retirements in <code>token_renames.rs</code>.</li>
+</ul>
 
-<h3>Real output</h3>
+<p><strong>How to try it:</strong> <code>CARGO_BUILD_JOBS=2 cargo test -p managym-cards --test hob</code></p>
 
-<p>Worked example from <code>manabot/policy/README.md</code> (one packed column: a two-row win followed by a one-row cut):</p>
-<pre>advantages: [[0.625], [0.5], [0.25]]
-returns: [[0.75], [1.0], [0.5]]
-terminal_distances: [[1], [0], [-1]]
-bootstrapped_tail_fraction: 0.5
-public API matches tests/public_api.json</pre>
+<p><strong>Real output (remaining HOB audit &amp; six-board benchmark summary):</strong></p>
+<pre>== uv run python scripts/cards/coverage.py report --set hob --missing
+48 missing cards remaining — all in event-history / payment-provenance (MTG-705);
+0 remaining in faces-permissions or layers-attachments.
 
-<p>Paired CPU <code>etude train</code> comparison from QA across all six collection layouts (this branch vs detached merge base <code>879aee0a37</code>, identical native engine, comparing every saved <code>out/policies/*.safetensors</code> tensor and every numeric metric except wall time, RSS and <code>host_load</code>):</p>
-<pre>complete-scalar: 12 policies, 12 identical, max |Δw|=0;       differing metrics: host_load only
-complete-wdl:    12 policies, 12 identical, max |Δw|=0;       differing metrics: host_load only
-quota-one-wdl:   12 policies,  3 identical, max |Δw|=1.19e-07; differing=159 (all float32 rounding)
-quota-both-ppo:   8 policies,  8 identical, max |Δw|=0;       differing metrics: host_load only
-snapshot-wdl:    12 policies, 12 identical, max |Δw|=0;       differing metrics: host_load only
-snapshot-ppo:     8 policies,  8 identical, max |Δw|=0;       differing metrics: host_load only</pre>
-
-<p>Offline credit probe on the real <code>tla_fdn_champion/w384l8@65501</code> u400 parent (both <code>filter-replay</code> and <code>branch-probe</code> summaries matched the merge base identically), and the QA-repaired shape diagnostics on the documented Torch wrappers:</p>
-<pre>gae 1-D ends         -&gt; ValueError ends must be nonempty [T,E] rows; got (6,)
-gae T=0              -&gt; ValueError ends must be nonempty [T,E] rows; got (0, 3)
-gae wrong next_value -&gt; ValueError transition_gae requires one next value per column of ends [T,E]; got (6, 3) and (4,)
-wdl wrong bootstrap  -&gt; ValueError categorical_lambda_returns requires ends [T,E] and bootstrap [E,3]; got (6, 3) and (2, 3)</pre>
+== cargo run -j2 --release --locked --features benchmark --example bench_states \
+     --manifest-path managym/Cargo.toml -- hone-equipment inside-information \
+     burglars-plot staff-prowess thorin-equipment thranduil-elves
+357 deterministic rows, digest be118ac37387d0cff9f066784d1a65be5e52b0fadb11b61e9518fb000c1c2571 (peak RSS 42 MiB)</pre>
 
 <h2>2. How it works</h2>
 
-<h3>One boundary record and backward wave walk</h3>
+<p><strong>1. One enum for within-clause target relations and atomic control exchange.</strong>
+Concept review flagged four separate target-clause booleans checked in three places. Slice 7 replaced them with one
+<code>TargetsTogether</code> enum and one reader, <code>Game::targets_hold_together</code>, shared by announcement,
+partner pruning, and resolution (reading each permanent live or from battlefield <em>LKI</em>—last known information,
+CR 608.2h). <code>Effect::ExchangeControl</code> validates both targets and distinct controllers before emitting two
+indefinite <code>Modification::Control</code> records.</p>
 
-<p><code>TrajectoryBoundaries</code> validates invariants at construction, freezes its five arrays read-only, and drives both estimators and diagnostics without sorting rows by distance.</p>
-
-<lf-diff path="manabot/policy/returns.py" lines="21-96">
-  <lf-note line="45">Rejects any row that is both terminal and cut, and requires every column's last row to finish at a terminal or cut.</lf-note>
-  <lf-note line="48">Reverse running minimum gives every row's trajectory endpoint in one vectorized pass; reused by terminal_distances and snapshot sibling scoring.</lf-note>
-  <lf-note line="74">Compress pass replaced np.argsort with a direct backward step from np.nonzero(self.last), keeping only active trajectories in each wave.</lf-note>
+<lf-diff path="managym/state/src/ability.rs" lines="3641-3695">
+  <lf-note line="3643">Explicit <code>AttachHost</code> enum replaces <code>Option&lt;PlayerSelector&gt;</code> on <code>Effect::Move.attach_to</code> so Aura returns can target either a player or a permanent through the same CR 303.4g entry gate.</lf-note>
+  <lf-note line="3661">All four within-clause relations share one enum and one checker (<code>Game::targets_hold_together</code>).</lf-note>
 </lf-diff>
 
-<h3>Single-path host return estimators</h3>
-
-<p>Both host estimators drop their <code>bootstrap_indexes is None</code> branches and <code>bootstrap_cuts</code> helper. Every cut row indexes frozen viewer predictions via <code>_cut_predictions</code>, and categorical cut rows receive the frozen distribution directly.</p>
-
-<lf-diff path="manabot/policy/returns.py" lines="111-219">
-  <lf-note line="138">Scalar GAE overwrites the following value at cut rows from next_value[bootstrap_indexes[cuts]], regardless of rectangular or packed layout.</lf-note>
-  <lf-note line="199">Unified cut rule (Question 2): rectangular open columns now receive exact p instead of (1 - trace_lambda) * p + trace_lambda * p.</lf-note>
+<lf-diff path="managym/src/flow/resolution.rs" lines="2898-2920">
+  <lf-note line="2905">CR 701.10b: targeting two permanents with the same controller resolves legally as a no-op (so <em>Burglar's Plot</em> still exiles itself on an Adventure).</lf-note>
 </lf-diff>
 
-<h3>Rollout boundary resolution</h3>
+<p><strong>2. Life-equal-to-mana-value casting grants and conditional counterspell exile.</strong>
+<code>PlayCost::PayLifeManaValue</code> plugs into the unified <em>PlayPermission</em> (the engine's single owner for
+cast-from-zone grants and alternative costs): <code>mana_cost</code> returns <code>{0}</code> (forcing X = 0 under
+CR 107.3b while letting additional costs and taxes stack) and <code>life_cost</code> charges the selected face's mana
+value. <code>Effect::Counter</code> evaluates <code>exile_if</code> on the stack and records only the spells the
+instruction itself sent to exile in <code>EventBinding::Countered.exiled</code>, so an Adventure instant/sorcery on the
+stack is never treated as a permanent spell and an unrelated replacement like <em>Rest in Peace</em> cannot trigger
+<em>Thranduil's Decree</em>'s free-cast grant.</p>
 
-<p><code>trajectory_boundaries(batch)</code> maps both explicit-span packed batches and rectangular column batches into <code>TrajectoryBoundaries</code>. Existing published methods delegate to it with unchanged contracts.</p>
-
-<lf-diff path="manabot/training/rollout/collection.py" lines="560-590"></lf-diff>
-<lf-diff path="manabot/training/rollout/collection.py" lines="630-637">
-  <lf-note line="631">Module-level internal function outside __all__. Publishing a batch-level reader is tracked in follow-up Task cee9b5.</lf-note>
+<lf-diff path="managym/src/flow/cast_permission.rs" lines="184-210">
+  <lf-note line="188">Zero mana cost fixes X = 0 while preserving mandatory additional costs and taxes such as Thalia's.</lf-note>
+  <lf-note line="202">Charges life equal to the cast face's mana value; land plays bypass spell pricing and cost zero life.</lf-note>
 </lf-diff>
 
-<p>Unchanged context: published <code>RolloutBatch.bootstrap_indexes()</code> still returns <code>None</code> for rectangular batches (the reason for <code>cee9b5</code>):</p>
-
-<lf-file path="manabot/training/rollout/collection.py" lines="550-559"></lf-file>
-
-<h3>Learner target computation and snapshot sibling scoring</h3>
-
-<p><code>compute_batch_targets</code> resolves <code>boundaries</code> once, skips <code>bootstrap_predictions</code> when no cuts exist, runs host estimators directly on NumPy rollout arrays (removing the previous host→device→host round-trip), and stores <code>boundaries</code> on <code>BatchTargets</code>. In the compress pass (<code>fcab572a5a</code>), <code>grouped_roots</code> was narrowed to validate <code>(snapshot_id, seat)</code> and return root row indexes, so <code>replace_root_targets</code> reads endpoints solely through <code>boundaries</code>.</p>
-
-<lf-diff path="manabot/training/updates/targets.py" lines="83-144">
-  <lf-note line="111">grouped_roots keeps span identity validation (snapshot_id, seat) and hands only root decision row indexes to scoring.</lf-note>
-  <lf-note line="127">WDL siblings read their already-frozen endpoint targets directly via boundaries.last_step, with no span or bootstrap argument.</lf-note>
+<lf-diff path="managym/src/flow/resolution.rs" lines="1187-1211">
+  <lf-note line="1200">Captures which spells this instruction itself proposes to exile before external replacements run (CR 614.1a).</lf-note>
 </lf-diff>
 
-<lf-diff path="manabot/training/updates/targets.py" lines="218-298">
-  <lf-note line="227">Complete-game batches with no cuts skip the bootstrap critic forward pass and allocate an empty tensor sized by the learning rule.</lf-note>
-  <lf-note line="238">Host estimators run directly on batch.rewards and batch.values; results move to device once after sibling replacement.</lf-note>
+<p><strong>3. Layer-7c hone counters, unified ability inheritance, and CR 607.5 link pruning.</strong>
+<em>LayerBoard</em> (the cached evaluation of CR 613 continuous effects) applies <code>CounterKind::Hone</code> in
+Layer 7c directly to the creature an Equipment equips—after Layer-6 ability loss—so hone counters survive
+<em>Enchanted River's Grasp</em> and move immediately on re-attachment. <code>Operation::InheritedActivated</code>
+unifies exiled-with (<em>Patchwork Crawler</em>) and graveyard (<em>Thranduil, the Elvenking</em>) donors, filters to
+<code>ActivationZone::Battlefield</code> plus mana abilities (CR 605.1a), tags each acquired set with its donor's
+<code>ObjectId</code>, and lets <code>Game::release_lost_acquired_links</code> drop links at stabilization once a
+permanent loses that acquired ability set (CR 607.5).</p>
+
+<lf-diff path="managym/src/flow/layers.rs" lines="1931-1949">
+  <lf-note line="1935">Requires the Equipment subtype after Layer 4, ignores Layer-6 ability loss, and skips phased-out Equipment.</lf-note>
 </lf-diff>
 
-<h3>Standalone Torch wrappers</h3>
-
-<p><code>manabot.backends.torch.rl</code> keeps the documented <code>ends</code> calling convention for custom loops and <code>minimal.py</code>, drops the unused <code>bootstrap_indexes=</code> and <code>counter=</code> keywords, and validates <code>ends</code> and bootstrap widths before delegating.</p>
-
-<lf-diff path="manabot/backends/torch/rl.py" lines="243-327">
-  <lf-note line="243">Added during QA (a7038a8393) so malformed ends or mismatched bootstrap shapes report the caller's argument names and dimensions.</lf-note>
+<lf-diff path="managym/src/flow/layers.rs" lines="3412-3459">
+  <lf-note line="3436">Donor-scoped <code>GrantKey</code> prevents cross-linking between two graveyard Elves and breaks the link if the donor leaves and returns.</lf-note>
+  <lf-note line="3442">Excludes graveyard-only activations such as cycling or <em>Gollum the Abandoned</em>'s return ability.</lf-note>
 </lf-diff>
+
+<lf-diff path="managym/src/flow/stabilization.rs" lines="70-113">
+  <lf-note line="83">Zero extra state on <code>Game</code> or <code>Permanent</code>; normal boards hold no acquired exile links and return immediately.</lf-note>
+</lf-diff>
+
+<p><strong>4. Scoped trigger doubling and the two search-snapshot optimizations.</strong>
+<code>additional_trigger_times</code> delegates every scope to <code>matches_static_scope</code>, whose
+<code>StaticScope::Attached</code> arm now resolves a just-departed host through LKI until state-based actions unattach
+the Equipment (CR 603.10a). During <code>card-perf</code> / <code>engine-measure</code>, two targeted optimizations cut
+search work on the new boards: <code>snapshot_current_permanent</code> reads <code>layer_view</code> instead of full
+ability-priced <code>characteristics</code> (<code>d186233c04</code>), and <code>TriggerSourceSnapshot</code> /
+<code>PendingTrigger</code> / <code>TriggeredAbilityOnStack</code> share one <code>Arc&lt;ObjectLki&gt;</code> from
+event capture across doubled occurrences and search forks (<code>b869eb871c</code>).</p>
+
+<lf-diff path="managym/src/flow/triggers.rs" lines="2095-2131">
+  <lf-note line="2116">Reuses <code>matches_static_scope</code> across both seats; eliminates the old per-scope match and <code>unreachable!</code> arms.</lf-note>
+</lf-diff>
+
+<lf-diff path="managym/src/flow/identity.rs" lines="188-198">
+  <lf-note line="194">Avoids pricing every inherited graveyard activation when capturing LKI; saved 4.65–4.92% search instructions on 16-donor Thranduil boards.</lf-note>
+</lf-diff>
+
+<h3>Engine performance impact</h3>
+
+<p><strong>Paired CI Engine Budget</strong> (<a href="https://github.com/loopflowstudio/manabot/actions/runs/47474349853/job/145530191454">run 47474349853 / job 145530191454</a>,
+GitHub-hosted <code>ubuntu-24.04</code> AMD EPYC 7763 4 vCPU, candidate <code>db2cebc3e9</code> vs. reference
+<code>a4cecfce8</code> rebuilt on the same runner, 10% tolerance) — <strong>PASS</strong> (no baseline update
+needed):</p>
+
+<table>
+  <thead>
+    <tr><th>Metric</th><th>Reference (<code>a4cecfce8</code>)</th><th>Candidate (<code>db2cebc3e9</code>)</th><th>Change / Result</th></tr>
+  </thead>
+  <tbody>
+    <tr><td>Steps throughput</td><td>15,448.7/s</td><td>15,013.3/s</td><td><strong>−2.82%</strong> (ok)</td></tr>
+    <tr><td>Search total</td><td>135.136 s</td><td>136.477 s</td><td><strong>+0.99%</strong> (ok)</td></tr>
+    <tr><td>Search worst reply</td><td>3.279 s</td><td>3.305 s</td><td><strong>+0.79%</strong> (ok)</td></tr>
+    <tr><td>Steps games / count / digest</td><td>512 / 117,147 / <code data-no-check>1676816197134017414</code></td><td>512 / 117,147 / <code data-no-check>1676816197134017414</code></td><td><strong>0 changes</strong> (ok)</td></tr>
+    <tr><td>Search seed 1 / 2 / 3 digests</td><td><code data-no-check>5672197869059552103</code> / <code data-no-check>18223045793411486107</code> / <code data-no-check>9481023092729342986</code></td><td>Identical across all 3 seeds</td><td><strong>0 changes</strong> (ok)</td></tr>
+  </tbody>
+</table>
+
+<p>Because all four digests and the 117,147 decision count are identical, the −2.82% steps throughput and +0.99% search
+total deltas reflect pure per-step overhead rather than any trajectory shift, matching the paired M4 Max
+retired-instruction readings (+1.06% steps, +0.64% search) below.</p>
+
+<p><strong>Paired local release measurements (Apple M4 Max, workspace defaults, uninstrumented):</strong>
+Comparing final optimized engine <code>b869eb871c</code> against its synced base <code>23f3098b02</code> (identical
+curated drivers on both revisions, zero behavior changes):</p>
+
+<table>
+  <thead>
+    <tr><th>Curated workload</th><th>Whole-branch retired instructions</th><th>Behavior / digest check</th></tr>
+  </thead>
+  <tbody>
+    <tr><td><code>bench_steps</code></td><td>37,265,678,550 (<strong>+1.06%</strong> vs. base)</td><td>512 games, 117,147 decisions, 0 capped, identical digest <code data-no-check>1676816197134017414</code></td></tr>
+    <tr><td><code>bench_search</code></td><td>666,223,811,510 (<strong>+0.64%</strong> vs. base)</td><td>All 120 action counts, 8,640 / 7,232 / 6,720 sims, and all 3 BLAKE3 score digests identical</td></tr>
+  </tbody>
+</table>
+
+<p><strong>Profiled optimization gains on the new HOB stress boards</strong> (each measured against its synced pass
+start; all 357 deterministic rows and 15 ordered-offer witnesses identical):</p>
+
+<table>
+  <thead>
+    <tr><th>Optimization &amp; board</th><th>Small</th><th>Medium</th><th>Large</th><th>Allocations saved</th></tr>
+  </thead>
+  <tbody>
+    <tr><td><code>layer_view</code> LKI (<code>d186233c04</code>) — Thranduil priority (4 / 8 / 16 donors)</td><td>−4.26%</td><td>−4.36%</td><td>−4.92%</td><td>Avoids per-snapshot activation pricing</td></tr>
+    <tr><td><code>layer_view</code> LKI (<code>d186233c04</code>) — Thranduil after donor exile</td><td>−3.57%</td><td>−3.89%</td><td>−4.65%</td><td>Avoids per-snapshot activation pricing</td></tr>
+    <tr><td>Shared <code>Arc&lt;ObjectLki&gt;</code> (<code>b869eb871c</code>) — Staff capture (4 / 8 / 16 triggers)</td><td>−7.46%</td><td>−12.69%</td><td>−10.46%</td><td>23 / 46 / 92 calls (10.8 / 20.6 / 40.3 KiB)</td></tr>
+    <tr><td>Shared <code>Arc&lt;ObjectLki&gt;</code> (<code>b869eb871c</code>) — Staff fork while ordering</td><td>−38.03%</td><td>−34.78%</td><td>−57.21%</td><td>24 / 48 / 96 calls</td></tr>
+    <tr><td>Shared <code>Arc&lt;ObjectLki&gt;</code> (<code>b869eb871c</code>) — Staff search from trigger order</td><td>−11.12%</td><td>−4.16%</td><td>−16.77%</td><td>696 / 1,728 / 6,528 calls</td></tr>
+  </tbody>
+</table>
+
+<p><strong>Hot-path / allocation notes:</strong> Ordinary moves keep <code>ZoneEntry.entry_modifications</code> as
+<code>Option&lt;Arc&lt;EntryModifications&gt;&gt;</code> (<code>None</code> with zero allocation);
+<code>release_lost_acquired_links</code> returns in one slice check when no acquired exile link exists;
+<code>CounterKind::Hone</code> only runs inside the existing <code>has_pt_counters</code> branch;
+<code>GrantKey</code> grew 12 → 24 bytes (within existing <code>size_of</code> ceilings). Fresh CPU samples on
+<code>bdabeba344</code> showed observation construction (716 / 1,874 step samples) and shared priority/layer playout
+work (2,236 / 2,259 search samples), matching the ordinary-Equipment control already observed on the base; those shared
+engine paths are tracked in <code>MTG-490</code>, <code>MTG-664</code>, and <code>MTG-721</code>, with the six HOB
+recipes kept in <code>managym/examples/bench_states/hob.rs</code>.</p>
 
 <h2>3. Key data structures and APIs</h2>
 
 <table>
   <thead>
-    <tr><th>Type / Entry point</th><th>Module &amp; visibility</th><th>Contract</th></tr>
+    <tr><th>Location</th><th>Type / schema / surface</th><th>What callers and future cards rely on</th></tr>
   </thead>
   <tbody>
-    <tr>
-      <td><code>TrajectoryBoundaries</code></td>
-      <td><code>manabot.policy.returns</code> (internal, pure NumPy)</td>
-      <td>Frozen dataclass holding read-only <code>[T, E]</code> arrays: <code>terminals</code> (bool), <code>bootstrap_indexes</code> (intp, <code>&gt;= 0</code> at cuts, <code>-1</code> elsewhere), and derived <code>cuts</code>, <code>last</code> (<code>terminals | cuts</code>), <code>last_step</code> (int64 row of each trajectory's endpoint). Provides <code>of_columns(terminals)</code>, <code>terminal_distances()</code>, <code>reverse_waves()</code>, and <code>bootstrapped_tail_fraction</code>.</td>
-    </tr>
-    <tr>
-      <td><code>trajectory_boundaries(batch)</code></td>
-      <td><code>manabot.training.rollout.collection</code> (internal, outside <code>__all__</code>)</td>
-      <td>Resolves any <code>RolloutBatch</code> (rectangular or packed with explicit <code>TrajectorySpan</code>s) into a <code>TrajectoryBoundaries</code> indexed into the original <code>batch.next_obs</code>.</td>
-    </tr>
-    <tr>
-      <td><code>BatchTargets.boundaries</code></td>
-      <td><code>manabot.training.updates.targets</code> (internal)</td>
-      <td>The single resolved <code>TrajectoryBoundaries</code> for <code>BatchTargets.batch</code>, consumed by <code>ppo.py</code> and <code>damped_policy.py</code> for <code>selection_diagnostics</code> and <code>bootstrapped_tail_fraction</code>.</td>
-    </tr>
-    <tr>
-      <td><code>selection_diagnostics(..., boundaries, action_types)</code></td>
-      <td><code>manabot.training.updates.selection</code> (internal)</td>
-      <td>Replaces <code>(ends, segment_ends=None)</code> with one <code>TrajectoryBoundaries</code>, fixing a quiet footgun where passing <code>batch.dones</code> alone measured distances across cuts.</td>
-    </tr>
-    <tr>
-      <td><code>CreditRows.boundaries</code></td>
-      <td><code>manabot.eval.credit_assignment_probe</code> (internal)</td>
-      <td>Replaces <code>dones</code> + optional <code>bootstrap_indexes</code> on offline credit probe rows; <code>scripts/credit_assignment_probe.py</code> builds it with <code>trajectory_boundaries(batch)</code>.</td>
-    </tr>
-    <tr>
-      <td><code>rl.transition_gae</code>, <code>rl.categorical_lambda_returns</code></td>
-      <td><code>manabot.backends.torch.rl</code> (documented, unpublished)</td>
-      <td>Retain their documented <code>ends</code> signatures for standalone loops and <code>minimal.py</code> via <code>TrajectoryBoundaries.of_columns</code>; removed unused <code>bootstrap_indexes=</code> and <code>counter=</code> kwargs.</td>
-    </tr>
-    <tr>
-      <td><code>RolloutBatch</code>, <code>AdmittedRollout</code></td>
-      <td>Published API (<code>tests/public_api.json</code>)</td>
-      <td>Unchanged on <code>0.3.x</code>. <code>segment_ends()</code> and <code>bootstrapped_tail_fraction()</code> delegate to <code>trajectory_boundaries(self)</code> with identical return values.</td>
-    </tr>
+    <tr><td><code>managym/state/src/permission.rs</code></td><td><code>PlayCost::PayLifeManaValue</code></td><td>Replaces mana cost with <code>{0}</code> + <code>PaymentCost::Life(face.mana_value)</code>; X is 0 (CR 107.3b); additional costs/taxes stack; land plays pay 0 life.</td></tr>
+    <tr><td><code>managym/state/src/permanent.rs</code></td><td><code>CounterKind::Hone</code>, <code>modifies_pt()</code></td><td>Layer-7c <code>+1/+0</code> to equipped creature on any phased-in Equipment, surviving ability loss; registered in <code>CounterKind::ALL</code> (36 variants).</td></tr>
+    <tr><td><code>managym/state/src/ability.rs</code></td><td><code>TargetsTogether</code>, <code>AttachHost</code>, <code>Effect::Counter { exile_if }</code>, <code>Effect::ExchangeControl</code>, <code>Effect::Move.entry_modifications</code>, <code>Effect::Attach.optional</code>, <code>GrantKey.donor</code></td><td>Unified within-clause target relation, permanent/player Aura return target, stack-evaluated counterspell exile predicate, CR 611.2e entry modifications, optional/actual attachment result, and donor-scoped acquired ability identity.</td></tr>
+    <tr><td><code>managym/state/src/card.rs</code></td><td><code>AdditionalCost::Gift(GiftKind)</code>, <code>CastOption::Gift</code>, <code>HasActivatedAbilitiesOf { source, predicate }</code>, <code>TriggersAdditionalTime(StaticScope)</code>, <code>CastSpellsAsThoughFlash { predicate, condition }</code>, <code>ControllerHas { modification, condition }</code>, <code>Restriction::CantAttack</code></td><td>Unified optional gift announcement, graveyard/exile ability inheritance, scoped trigger doubling, live-conditioned flash/player rules (replacing <code>StaticAbility::AdditionalLandPlay</code> and <code>SpellCostReduction.first_on_own_turn</code>), and attack-only combat restriction.</td></tr>
+    <tr><td><code>managym/state/src/effect.rs</code></td><td><code>Modification::CantCast(Box&lt;CardPredicate&gt;)</code></td><td>Turn-long casting lock folded into <code>PlayerPlayRules::cast_prohibitions</code>; registered in <code>MODIFICATION_NAMES</code> (51 variants).</td></tr>
+    <tr><td><code>managym/src/flow/proposed_event.rs</code></td><td><code>ZoneEntry.entry_modifications</code>, <code>EventBinding::Countered.exiled</code></td><td><code>Option&lt;Arc&lt;EntryModifications&gt;&gt;</code> projected on <code>EnteringPermanent</code> and installed at entrant's timestamp; exact instruction-exiled spells tracked before external replacements.</td></tr>
+    <tr><td><code>managym/src/flow/trigger.rs</code>, <code>managym/state/src/stack_object.rs</code></td><td><code>PendingTrigger.source_lki</code>, <code>TriggeredAbilityOnStack.source_lki</code></td><td><code>Option&lt;Arc&lt;ObjectLki&gt;&gt;</code> shared across doubled trigger occurrences and search forks from event capture through stack resolution.</td></tr>
+    <tr><td><code>managym/__init__.pyi</code>, <code>managym/experience.py</code>, <code>managym/src/experience.rs</code>, <code>protocol/*-v1.schema.json</code>, <code>academy/ui/src/lib/types.ts</code>, <code>tests/public_api.json</code></td><td><code>CastPermission.pay_life: bool</code>, <code>PermanentRestriction::CantAttack</code> (<code>"cant_attack"</code>)</td><td>Additive patch-compatible extension on the published Python/protocol/Academy surfaces; <code>public_api.py check</code> passes.</td></tr>
+    <tr><td><code>managym/src/cards/token_renames.rs</code></td><td>5 compatible renames, 4 retired tokens</td><td>Maps <code>HasActivatedAbilitiesOfExiled → HasActivatedAbilitiesOf</code>, <code>add_type → entry_modifications</code>, <code>exile → exile_if</code>, <code>shares_creature_type → together</code>, and retires <code>AdditionalLandPlay</code>, <code>first_on_own_turn</code>, <code>distinct_card_types</code>, <code>same_graveyard</code> so existing v11 checkpoints stay valid.</td></tr>
   </tbody>
 </table>
 
 <h2>4. Trade-offs and invariants going forward</h2>
 
-<h3>Settled defaults</h3>
 <ul>
-  <li><strong>Boundaries live on <code>BatchTargets</code>, not <code>AdmittedRollout</code>.</strong> <code>AdmittedRollout</code> is policy × batch (built 2–3 times per snapshot update) and is a published opaque handle; <code>BatchTargets</code> is already the once-per-rollout credit record checked against its batch.</li>
-  <li><strong>No live-column compaction of <code>next_obs</code>.</strong> Keeping one <code>next_obs</code> coordinate space preserves chunked <code>bootstrap_predictions</code> and <code>test_memory_execution_rows.py</code>; complete-game updates skip the critic forward entirely whenever <code>not boundaries.cuts.any()</code>.</li>
-  <li><strong>Torch is the sole training backend.</strong> Per MTG-733 (<code>8dff6fcdab</code>), MLX is inference-only and untouched.</li>
-  <li><strong>Passed over / dropped:</strong> removing the unread reset row from complete-game <code>next_obs</code> (transport layout change with no compute left to save), compacting dead fixed-horizon bootstrap columns (unused layout), and caching <code>reverse_waves</code> (the compress pass removed sorting altogether).</li>
-</ul>
-
-<h3>Invariants that must hold</h3>
-<ul>
-  <li><strong>Boundary validity:</strong> every <code>TrajectoryBoundaries</code> is nonempty 2D, all five arrays are read-only, no row is both terminal and cut, and every column's last row is terminal or cut. Cut indexes are bounds-checked against frozen predictions in <code>_cut_predictions</code>.</li>
-  <li><strong>Bootstrap ownership:</strong> <code>bootstrap_predictions</code> is the chunk loop only and expects at least one cut; <code>compute_batch_targets</code> decides whether cuts exist and owns the empty tensor width from the learning rule.</li>
-  <li><strong>Package boundaries:</strong> <code>manabot/policy/returns.py</code> stays pure NumPy (framework-free); <code>tests/public_api.json</code> stays unchanged until a minor release.</li>
+  <li><strong><code>pay_life</code> boolean on <code>CastPermissionData</code> (settled for this PR; follow-up filed as <code data-no-check>8a5d96</code>).</strong>
+  Kept additive on the <code>0.Y.x</code> patch line so this card batch does not break the published observation or
+  protocol schemas. The cost of waiting is that <code>WithoutPayingManaCost</code> grants (<em>Thranduil's Decree</em>)
+  and fixed-mana grants still lack a dedicated field on the permission row until <code data-no-check>8a5d96</code>
+  migrates to a named <code>PlayCostData</code>.</li>
+  <li><strong>Live evaluation of conditional flash and player rules.</strong> <code>CastSpellsAsThoughFlash.condition</code>
+  and <code>ControllerHas.condition</code> are checked at read time rather than baked into <code>LayerBoard</code>,
+  avoiding cast-history invalidation and <code>ReadSet</code> growth. Invariant: consumers reading
+  <code>play_rules.flash_spells</code> or <code>static_player_rules</code> must evaluate the rule's optional condition
+  against its source.</li>
+  <li><strong><code>GrantKey</code> size and CR 607.5 link pruning point.</strong> Carrying <code>donor: Option&lt;ObjectId&gt;</code>
+  grew <code>GrantKey</code> from 12 to 24 bytes (within existing <code>size_of</code> ceilings). Acquired links are
+  pruned in <code>stabilize_before_priority</code> rather than every layer rebuild, so a set lost and regained within
+  one unbroken resolution keeps its link (requires two effects inside one resolution).</li>
+  <li><strong><code>AdditionalCost::Gift</code> rides <code>KickerChoice</code> / <code>SpellOnStack.kicked</code>.</strong>
+  Preserves <code>SpellOnStack</code> footprint and CR 707.10 copy inheritance with zero new decision variants; callers
+  must read <code>CastOption</code> (never raw <code>kicked</code>) to name the optional cost.</li>
+  <li><strong><code>ExchangeControl</code> uses two consecutive timestamps.</strong> Both records target distinct
+  permanents, so layer ordering is identical to one shared timestamp without adding a shared-timestamp write path.</li>
+  <li><strong><code>targets_hold_together</code> and <code>additional_trigger_times</code> readings.</strong>
+  <code>targets_hold_together</code> skips targets with neither live nor battlefield-LKI readings (making
+  <code>ShareCreatureType</code> ignore non-permanents where it previously failed; every clause using it targets
+  permanents only). <code>additional_trigger_times</code> ignores non-permanent sources with no battlefield LKI; no
+  doubled trigger has such a source today.</li>
+  <li><strong>Security check:</strong> This diff touches rules state, card definitions, benchmarks, and local Academy UI/protocol
+  types only—no auth, credentials, telemetry, external network input, or deployment paths changed, so no
+  <code>lf security-review</code> is needed.</li>
 </ul>
 
 <h2>5. Findings</h2>
 
-<lf-component name="decision" id="f1" title="1. Published RolloutBatch.bootstrap_indexes() and segment_ends() still return None on rectangular batches" recommendation="File Task">
-<p><strong>Filed as Task <code>cee9b5</code></strong> (Wave <code>self-play</code>; saved locally, pending Linear sync via <code>lf task sync cee9b5</code>). After this branch, <code>segment_ends()</code> has zero in-repo callers and <code>bootstrap_indexes()</code> has only <code>trajectory_boundaries</code>, while external callers still have to branch on <code>None</code> for rectangular batches. Deferred to <code>0.4.0</code> so <code>TrajectoryBoundaries</code> settles internally first and <code>0.3.x</code> stays patch-clean without an unapproved public API recording. When <code>cee9b5</code> lands, update the <code>selection_diagnostics</code> row in <code>docs/training-loop.md</code> to point to the published reader.</p>
+<lf-component name="decision" id="f1" title="1. CastPermissionData names its cost by per-variant booleans instead of PlayCostData" recommendation="File Task">
+<p><strong>Filed locally as <code data-no-check>8a5d96</code> (<code>engine</code> wave; sync with
+<code>lf task sync 8a5d96</code>).</strong> <code>CastPermissionData</code> mirrors <code>PlayCost</code> with
+individual flags (<code>waterbend</code>, <code>foretold</code>, <code>pay_life</code>), leaving
+<code>WithoutPayingManaCost</code> (<em>Thranduil's Decree</em>) and <code>PlayCost::Mana</code> invisible on the
+permission row until cast-offer pricing runs. Migrating to a named <code>cost: PlayCostData</code> enum (with
+deprecated boolean readers on <code>0.Y.x</code>) touches the published observation surface, six protocol schemas,
+Academy UI, and <code>tests/public_api.json</code>, so it belongs in its own approved Task.</p>
 </lf-component>
 
-<lf-component name="decision" id="f2" title="2. Snapshot sibling credit: keep post-compress boundary scoring or restore span reads" recommendation="Drop">
-<p><strong>Kept as built (open as Question 1).</strong> At <code>ecb1b3e6cc</code>, concept review flagged that <code>replace_root_targets</code> took both spans and boundaries. The subsequent compress pass (<code>fcab572a5a</code>) resolved the in-loop overlap: <code>grouped_roots</code> validates <code>(snapshot_id, seat)</code> on spans and returns <code>list[list[int]]</code> root rows, and <code>replace_root_targets</code> consumes only <code>roots</code> and <code>boundaries</code> (reading frozen WDL endpoint targets directly in four lines). Restoring pre-branch span reads (<code>span.stop</code>, <code>span.bootstrap_index</code>) would remove sibling credit from the boundary consumers and narrow the Task direction; both forms produce bit-identical targets and the choice is internal and reversible.</p>
+<lf-component name="decision" id="f2" title="2. Shared-engine cost in observation construction, Equipment priority scans, and layers" recommendation="Drop">
+<p><strong>Already tracked in existing Tasks (<code>MTG-490</code>, <code>MTG-664</code>, <code>MTG-721</code>).</strong>
+CPU profiles and the ordinary-Equipment control confirmed that large-board scaling on <code>hone-equipment</code> and
+the dominant curated step/search hotspots are pre-existing shared-engine costs rather than HOB 4 regressions. The six
+new board recipes stay in <code>managym/examples/bench_states/hob.rs</code> for those Tasks.</p>
 </lf-component>
 
-<lf-component name="decision" id="f3" title="3. Exact frozen distribution p at rectangular categorical cuts" recommendation="Drop">
-<p><strong>Kept as built (open as Question 2).</strong> Rectangular batches previously interpolated <code>(1 - trace_lambda) * p + trace_lambda * p</code> at open column ends, while packed batches took <code>p</code> directly. Writing <code>p</code> directly for every layout removes the last layout branch in <code>categorical_lambda_returns</code>. Paired CPU training confirmed bit-identity across all five other layouts and float32 rounding drift of at most <code>2.98e-8</code> on targets and <code>1.19e-7</code> on weights in rectangular one-seat exact-quota WDL (identical discrete counts).</p>
+<lf-component name="decision" id="f3" title="3. CR 603.10a static look-back when Wizard's Staff and its creature leave simultaneously" recommendation="Drop">
+<p><strong>Dropped.</strong> <code>additional_trigger_times</code> finds a just-departed equipped creature through
+<code>attached_permanent_or_departed</code> until SBAs unattach the Equipment, so single-target destruction of the
+equipped creature doubles its dies trigger accurately. If a board wipe removes both <em>Wizard's Staff</em> and the
+equipped creature simultaneously, the Staff's static is no longer on the battlefield to double the trigger. Modeling
+general pre-event static look-back is out of scope here.</p>
 </lf-component>
 
-<lf-component name="decision" id="f4" title="4. Transport layout changes and reverse_waves caching" recommendation="Drop">
-<p><strong>Dropped.</strong> Removing complete-game reset observations from <code>next_obs</code> alters rollout transport for zero remaining forward cost; compacting dead fixed-horizon columns adds a second <code>next_obs</code> coordinate space for an unused layout; caching <code>reverse_waves</code> is unnecessary now that <code>fcab572a5a</code> walks endpoints backward without sorting.</p>
+<lf-component name="decision" id="f4" title="4. Gift on permanent spells (CR 702.174j)" recommendation="Drop">
+<p><strong>Dropped.</strong> <code>AdditionalCost::Gift</code> currently prepends gift creation at instant/sorcery
+resolution (<em>Bilbo's Gambit</em>). Permanent spells with Gift deliver their gift via an ETB trigger; no HOB card
+needs that path (Bloomburrow / BLB will add it when a permanent Gift card is authored).</p>
+</lf-component>
+
+<lf-component name="decision" id="f5" title="5. Inherited once-each-turn activation usage keyed by effective ability index" recommendation="Drop">
+<p><strong>Dropped.</strong> <code>Permanent::activated_this_turn</code> and <code>spent_abilities</code> index the
+effective activated-ability list, so a graveyard reorder can shift a later donor's limited ability onto an earlier
+index. Pre-existing for all granted abilities; no HOB Elf donor has a limited activation.</p>
 </lf-component>
 
 <h2>6. Questions</h2>
 
-<p><em>Headless ship-review kept the built defaults (<strong>1a</strong>, <strong>2a</strong>) and filed <code>cee9b5</code> so delivery can proceed. Both choices are internal and cheap to reverse if you prefer the alternative.</em></p>
-
-<div data-choice="q1" data-label="1. Snapshot sibling credit">
-  <p><strong>1. Snapshot sibling credit (<code>f2</code>):</strong> keep the built post-compress split (<code>grouped_roots</code> validates spans and emits root row indexes; <code>replace_root_targets</code> reads endpoints from <code>boundaries</code>) or restore pre-branch span reads?</p>
-  <button data-value="1a">1a. Keep the built split (default taken; honors Task direction, WDL reads frozen endpoints directly)</button>
-  <button data-value="1b">1b. Restore span.stop / span.bootstrap_index reads in replace_root_targets and drop sibling credit from the docs</button>
+<div data-choice="q1" data-label="1. CastPermissionData named cost (Task 8a5d96)">
+  <p><strong>1.</strong> Headless review filed <code data-no-check>8a5d96</code> in the <code>engine</code> wave to
+  replace <code>CastPermissionData</code>'s cost booleans (<code>waterbend</code>, <code>foretold</code>,
+  <code>pay_life</code>) with a named <code>PlayCostData</code> enum (exposing <em>Thranduil's Decree</em>'s free
+  cast on the permission row). What should happen to it?</p>
+  <button data-value="1a">1a. Keep Task 8a5d96 filed (Recommended — additive PR now, planned 0.Y.x migration separately)</button>
+  <button data-value="1b">1b. Fold PlayCostData into this PR (breaks/deprecates published surface here)</button>
+  <button data-value="1c">1c. Close 8a5d96 and wait until another cost variant needs a view</button>
 </div>
 
-<div data-choice="q2" data-label="2. Rectangular categorical cut rounding">
-  <p><strong>2. Categorical cuts (<code>f3</code>):</strong> keep exact frozen distribution <code>p</code> at every cut (up to <code>2.98e-8</code> target / <code>1.19e-7</code> weight float32 rounding drift on rectangular one-seat exact-quota WDL; all packed arms bit-identical) or restore the interpolated form for rectangular batches?</p>
-  <button data-value="2a">2a. Keep exact p at every cut (default taken; single estimator rule)</button>
-  <button data-value="2b">2b. Restore (1 - lam) * p + lam * p on rectangular cuts to preserve bit-identical pre-branch rounding</button>
+<div data-choice="q2" data-label="2. Wizard's Staff simultaneous-departure look-back (CR 603.10a)">
+  <p><strong>2.</strong> When <em>Wizard's Staff</em> and its equipped creature leave the battlefield simultaneously
+  (e.g., an artifact+creature wipe), the creature's dies trigger is not doubled because static-ability look-back is not
+  modeled. Keep dropped or track separately?</p>
+  <button data-value="2a">2a. Keep dropped (Recommended — narrow edge case; single-creature deaths already double)</button>
+  <button data-value="2b">2b. File an engine Task for general CR 603.10a static look-back</button>
+</div>
+
+<div data-choice="q3" data-label="3. TargetsTogether naming and non-permanent skip">
+  <p><strong>3.</strong> Slice 7 named the within-clause relation enum <code>TargetsTogether</code> and had
+  <code>targets_hold_together</code> skip targets with neither live nor battlefield-LKI readings. Keep as built?</p>
+  <button data-value="3a">3a. Keep TargetsTogether and current skip behavior (Recommended — all clauses target permanents)</button>
+  <button data-value="3b">3b. Fail the check on any target lacking a reading, or rename the enum</button>
+</div>
+
+<div data-choice="q4" data-label="4. Inherited once-each-turn activation keying">
+  <p><strong>4.</strong> <code>Permanent::activated_this_turn</code> stays indexed by effective ability position rather
+  than <code>(GrantKey, donor_ability_index)</code> (pre-existing for every grant; no HOB Elf has a limited
+  activation). Keep dropped until a limited-activation donor arrives?</p>
+  <button data-value="4a">4a. Keep dropped until a donor card needs it (Recommended)</button>
+  <button data-value="4b">4b. File an engine Task to key acquired usage by (GrantKey, donor_ability_index) now</button>
 </div>
