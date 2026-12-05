@@ -1,9 +1,11 @@
-at: 7fc73ec36acfaedb38ed43afe74d87bb33d22004
+at: b931cfd73b7f74d091f21d50b7047ece69fe45c1
 first:
   - path: experiments/reports/search_program.md
-    why: Replayed screens, calibration budgets, and projected rental windows
+    why: Replayed screens, timing estimates, and next Etude launches
   - path: .lf/scratch/search-ladder/
     why: Frozen probe and screen declarations
+  - path: experiments/AGENTS.md
+    why: Extend calibration from the exact held scorer
   - path: docs/evaluation.md
     why: Chooser registration and held-run workflow
   - path: experiments/search_ladder.py
