@@ -1533,3 +1533,33 @@ attacking with the optional Gray Ogre alone and accepts declaring both
 creatures. The final scoped nextest run passed 381 tests with two skipped,
 covering Experience v1, rules, interchangeability and semantic conformance.
 The final focused Python run passed all 13 checks.
+
+
+## MTG-734 ship-review (headless)
+
+- Fixed two small items inline in `95c206753f`:
+  1. `tests/semantic/test_elemental_world.py:255` (`frame = update["frame"]` →
+     `update["recovery"]["frame"]`), which was the sole failure in CI run
+     `47495899172` (`Academy Integration / contracts`).
+  2. `academy/ui/src/routes/replay/+page.svelte:276` (`"Finished · You wins"` →
+     `"Finished · You win"`), surfaced in QA.
+- Verified CI `Engine Budget` (run `47495899172`, candidate `b454d9f480` vs
+  reference `142f2748d`): PASS, all 4 digests identical, `bench_steps`
+  29,986.8 → 29,608.0/s (-1.26%), `bench_search` total 72.589 → 73.396 s
+  (+1.11%), worst reply 1.711 → 1.735 s (+1.40%), zero hot-path or allocation
+  changes.
+- Filed three follow-up Tasks in the `academy` Wave (saved locally; Linear sync
+  pending via `lf task sync <id>` because headless `mini-heart` has no Linear
+  credential):
+  - `d760b6`: *Play on from any recorded decision: watched and imported games,
+    either seat* (also named in PR #772's `## Player impact` section).
+  - `671270`: *Tag pre-SQLite JSON trace reading for 0.4.0 and track 0.4.0
+    Academy wire cleanup*.
+  - `fe8e76`: *Narrow open-decklist observation definition_names to cards in
+    the match*.
+- Dropped path-only route-method matching and `ed2.` bookmark fidelity; left
+  `SEMANTIC_DECISION_VERSION` v8→v9 untagged with a one-click `data-lf` filing
+  button on `.lf/scratch/ship-review.page.html`.
+- Refreshed `.lf/scratch/tour.yaml`, compiled `.lf/scratch/ship-review.html`,
+  and advanced to delivery; questions 1–4 remain open on the page for
+  confirmation or reversal before merge.
