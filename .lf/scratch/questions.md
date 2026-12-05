@@ -38,3 +38,10 @@ Use the transport's enabled state as the board-ready signal after the counter
 changes. Growing Watch history changes the total before the new position loads,
 so the old test sometimes stepped past the searched choice. No production
 transport change or timeout adjustment is needed.
+
+## Sync onto main at `4668922a96`
+
+Keep the MTG-770 plan, decisions, review pages and tour at their active scratch
+paths. The MTG-296 versions remain in the incoming parent, and its targeting
+tests and docs carry through unchanged. This sync changes no receipt or catalog
+files.
