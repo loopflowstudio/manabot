@@ -14,18 +14,24 @@ use managym::{
     flow::turn::StepKind,
     state::{
         ability::{
-            Ability, DelayedEvent, Effect, ObjectSelector, PlayerSelector, Scope, TargetSpec,
-            TriggerCondition, TriggerSubject,
+            Ability, Condition, DelayedEvent, Effect, ObjectSelector, PlayerSelector, Scope,
+            TargetSpec, TriggerCondition, TriggerSubject,
         },
-        card::{ActivatedAbilityDefinition, CardType, StaticAbility, StaticScope},
+        card::{
+            ActivatedAbilityDefinition, AdditionalTriggers, CardType, StaticAbility, StaticScope,
+        },
         effect::Modification,
-        game_object::{PermanentId, Target},
+        game_object::{ObjectId, PermanentId, Target},
         predicate::CardPredicate,
         zone::ZoneType,
     },
 };
 
 fn watch(s: &mut Scenario, source: PermanentId, condition: TriggerCondition) {
+    gain_on(s, source, condition, 1);
+}
+
+fn gain_on(s: &mut Scenario, source: PermanentId, condition: TriggerCondition, life: i32) {
     let card = card_of(s, source);
     inject_ability(
         s,
@@ -33,7 +39,7 @@ fn watch(s: &mut Scenario, source: PermanentId, condition: TriggerCondition) {
         Ability::Triggered {
             condition,
             intervening_if: None,
-            effects: vec![Effect::gain_life(1)],
+            effects: vec![Effect::gain_life(life)],
         },
     );
 }
@@ -540,27 +546,15 @@ fn cr_603_6a_entrant_sees_a_permanent_moved_earlier_in_the_same_event() {
     s.assert_life(0, 21);
 }
 
-fn double_triggers_you_control(s: &mut Scenario, doubler: PermanentId) {
-    use managym::state::card::AdditionalTriggers;
-    let card = card_of(s, doubler);
+/// Makes `card` double the triggers of everything its controller controls
+/// while `condition` holds.
+fn double_triggers_you_control(s: &mut Scenario, card: ObjectId, condition: Option<Condition>) {
     s.game_mut().state[card]
         .statics
-        .push(StaticAbility::TriggersAdditionalTime(
-            AdditionalTriggers::of(StaticScope::YouControl(CardPredicate::default())),
-        ));
-}
-
-fn gain_on(s: &mut Scenario, source: PermanentId, condition: TriggerCondition, life: i32) {
-    let card = card_of(s, source);
-    inject_ability(
-        s,
-        card,
-        Ability::Triggered {
+        .push(StaticAbility::TriggersAdditionalTime(AdditionalTriggers {
+            scope: StaticScope::YouControl(CardPredicate::default()),
             condition,
-            intervening_if: None,
-            effects: vec![Effect::gain_life(life)],
-        },
-    );
+        }));
 }
 
 #[test]
@@ -573,7 +567,8 @@ fn cr_603_10a_doubler_dying_in_the_batch_still_doubles_dies_triggers() {
         TriggerCondition::dies(TriggerSubject::any(CardPredicate::creature())),
     );
     let doubler = s.force_permanent_on_battlefield(0, "Gray Ogre");
-    double_triggers_you_control(&mut s, doubler);
+    let card = card_of(&s, doubler);
+    double_triggers_you_control(&mut s, card, None);
     s.force_permanent_on_battlefield(1, "Bear Cub");
     destroy_permanent_types(&mut s, vec![CardType::Creature]);
     settle(&mut s);
@@ -602,7 +597,8 @@ fn cr_603_10a_two_departing_doublers_triple_but_once_each_turn_stays_once() {
     );
     for name in ["Gray Ogre", "Hill Giant"] {
         let doubler = s.force_permanent_on_battlefield(0, name);
-        double_triggers_you_control(&mut s, doubler);
+        let card = card_of(&s, doubler);
+        double_triggers_you_control(&mut s, card, None);
     }
     destroy_permanent_types(&mut s, vec![CardType::Creature]);
     settle(&mut s);
@@ -619,7 +615,8 @@ fn cr_603_10a_doubler_without_abilities_before_the_batch_does_not_double() {
         TriggerCondition::dies(TriggerSubject::any(CardPredicate::creature())),
     );
     let doubler = s.force_permanent_on_battlefield(0, "Sol Ring");
-    double_triggers_you_control(&mut s, doubler);
+    let card = card_of(&s, doubler);
+    double_triggers_you_control(&mut s, card, None);
     s.force_permanent_on_battlefield(0, "Gray Ogre");
     let suppressor = s.force_permanent_on_battlefield(1, "Bear Cub");
     let card = card_of(&s, suppressor);
@@ -669,13 +666,7 @@ fn cr_603_10a_doubler_leaving_the_graveyard_doubles_entries_but_not_departures()
         ),
     );
     let doubler = plant_in_graveyard(&mut s, 0, "Gray Ogre");
-    s.game_mut().state[doubler]
-        .statics
-        .push(StaticAbility::TriggersAdditionalTime(
-            managym::state::card::AdditionalTriggers::of(StaticScope::YouControl(
-                CardPredicate::default(),
-            )),
-        ));
+    double_triggers_you_control(&mut s, doubler, None);
     plant_in_graveyard(&mut s, 0, "Hill Giant");
     cast(&mut s, "Rise of the Dark Realms");
     settle(&mut s);
@@ -684,8 +675,6 @@ fn cr_603_10a_doubler_leaving_the_graveyard_doubles_entries_but_not_departures()
 
 #[test]
 fn cr_603_10a_doubler_condition_is_read_before_the_batch() {
-    use managym::state::{ability::Condition, card::AdditionalTriggers};
-
     let mut s = five_color_setup(&["Day of Judgment", "Sol Ring", "Gray Ogre", "Bear Cub"]);
     let watcher = s.force_permanent_on_battlefield(0, "Forest");
     watch(
@@ -695,15 +684,14 @@ fn cr_603_10a_doubler_condition_is_read_before_the_batch() {
     );
     let doubler = s.force_permanent_on_battlefield(0, "Sol Ring");
     let card = card_of(&s, doubler);
-    s.game_mut().state[card]
-        .statics
-        .push(StaticAbility::TriggersAdditionalTime(AdditionalTriggers {
-            scope: StaticScope::YouControl(CardPredicate::default()),
-            condition: Some(Condition::ControlsDistinctNamesAtLeast {
-                count: 1,
-                predicate: CardPredicate::creature(),
-            }),
-        }));
+    double_triggers_you_control(
+        &mut s,
+        card,
+        Some(Condition::ControlsDistinctNamesAtLeast {
+            count: 1,
+            predicate: CardPredicate::creature(),
+        }),
+    );
     s.force_permanent_on_battlefield(0, "Gray Ogre");
     s.force_permanent_on_battlefield(1, "Bear Cub");
     destroy_permanent_types(&mut s, vec![CardType::Creature]);

@@ -2397,14 +2397,9 @@ impl Game {
     /// 603.10a).
     fn snapshot_lookback_sources(&self, kinds: EventKinds) -> Vec<TriggerSourceSnapshot> {
         let _scan = self.board_scan();
-        let has_doubler = self.layer_board().static_kinds.trigger_doubler;
         let mut sources = self.indexed_sources(kinds);
         for source in &mut sources {
-            source.additional_triggers = Some(if has_doubler {
-                self.additional_trigger_times(source)
-            } else {
-                0
-            });
+            source.additional_triggers = Some(self.additional_trigger_times(source));
         }
         sources
     }
