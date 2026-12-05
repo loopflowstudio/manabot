@@ -459,24 +459,17 @@ impl GameState {
     /// continuation: waiting, queued, in the detached placement round, and
     /// on the stack.
     fn trigger_bindings(&self) -> impl Iterator<Item = &ObjectBinding> {
-        let placing = self
-            .trigger_placement
-            .iter()
-            .flat_map(|placement| placement.remaining.iter().chain(placement.placing.iter()));
-        let stacked = self.stack_objects.iter().filter_map(|object| match object {
-            StackObject::TriggeredAbility(trigger) => Some(trigger),
-            _ => None,
-        });
         self.delayed_triggers
             .iter()
             .flat_map(|trigger| &trigger.remembered)
             .chain(
-                self.pending_triggers
-                    .iter()
+                self.unplaced_triggers()
                     .flat_map(|trigger| &trigger.remembered),
             )
-            .chain(placing.flat_map(|trigger| &trigger.remembered))
-            .chain(stacked.flat_map(|trigger| &trigger.remembered))
+            .chain(
+                self.stacked_triggers()
+                    .flat_map(|trigger| &trigger.remembered),
+            )
     }
 
     fn trigger_bindings_mut(&mut self) -> impl Iterator<Item = &mut ObjectBinding> {
@@ -768,15 +761,13 @@ impl Game {
     /// Every retained capture: trigger occurrences first, then the frames of
     /// the suspended continuation, outermost first.
     pub(crate) fn captured_bindings(&self) -> impl Iterator<Item = &ObjectBinding> {
-        let frames = self.state.suspended_decision.iter().flat_map(|suspended| {
-            suspended
-                .continuation()
-                .into_iter()
-                .filter_map(|part| match part {
-                    ResolutionRef::Frame(frame) => Some(&frame.remembered),
-                    ResolutionRef::Decision(_) => None,
-                })
-        });
+        let frames = self
+            .resolution_continuation()
+            .into_iter()
+            .filter_map(|part| match part {
+                ResolutionRef::Frame(frame) => Some(&frame.remembered),
+                ResolutionRef::Decision(_) => None,
+            });
         self.state.trigger_bindings().chain(frames.flatten())
     }
 
@@ -1466,6 +1457,10 @@ impl Game {
                 .map(|binding| &mut binding.object),
             &rebinding.objects,
         );
+        if let Some(mut caller) = self.state.cast_caller_mut().take() {
+            self.rebind_suspended_selection(&mut caller, &rebinding);
+            *self.state.cast_caller_mut() = Some(caller);
+        }
         if let Some(mut suspended) = self.state.suspended_decision_mut().take() {
             self.rebind_suspended_selection(&mut suspended, &rebinding);
             *self.state.suspended_decision_mut() = Some(suspended);

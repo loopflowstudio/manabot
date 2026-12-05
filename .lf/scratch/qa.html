@@ -3,7 +3,7 @@
 <head>
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
-<title>MTG-733 QA: Torch-only training, Metal-only-for-evaluation</title>
+<title>MTG-683 QA: resolving abilities stay on the stack</title>
 <style>
 /* Default review page theme tokens (light and dark).
  * Override per repository in `.lf/theme.css` (CSS custom properties only). */
@@ -848,210 +848,64 @@ button.lf-btn-quiet[aria-pressed="true"] {
 </head>
 <body>
 <main class="lf-page">
-<h1>MTG-733 QA: Torch-only training, Metal-only-for-evaluation</h1>
-<p>Used the branch at <code>fb9e099ef1</code> as a training author, a Mac evaluator and a returning user with saves from before the change. Every run was on the M4 Max with the debug-built engine already in the checkout, <code>ETUDE_HOME</code> under <code>.runs/qa733/</code>, and small fixtures (two streams, w64 or w160).</p>
+<h1>MTG-683 QA: resolving abilities stay on the stack</h1>
+<p>QA ran a debug build of <code>2794fb3d0c</code> (the wheel unzipped under <code>.runs/qa683/site</code>, leaving the checkout's extension alone). It played real games through the <code>managym</code> API, encoded every decision as v11 policy input, then played, reloaded and replayed games in the Academy browser table. No code changed. The QA notes for Academy and the engine gained the steps this run had to work out.</p>
+
+<h2>1. Real games through Python (debug build)</h2>
+<p>Eight seeded games: 8 Mazemind Tome, 8 Veteran Motorist and 24 basics against Gray Ogres. Seat 0 prefers Tome activations, casts and land drops by offer label. At every non-priority decision with an ability on the stack, the driver compared both viewers, the snapshot metadata and an exact restore, then made the same choice in the live game and the restored copy.</p>
+<pre>274 suspended ability choices   (237 Scry, 37 PayOrNot)
+stack at the choice: 1 ability ×227, 2 ×31, 3 ×11, 4 ×4, 5 ×1
+  TriggeredAbility alone ×114 (Veteran Motorist — When this enters the battlefield: Scry 2)
+  ActivatedAbility alone ×113 (Scry 1)
+actor stack == opponent stack           True
+snapshot().metadata().stack_len == rows True  (all 274)
+exact restore digest == live, before and after the same choice   True (all 274)
+choices that ended a resolution: 166; resolving ability gone at the next priority in every one</pre>
+<p>Seven of those 166 removed nothing. They are <code>PayOrNot</code> payments for a <em>new</em> Tome activation, not a resolution. Two of them put a second "4 or more page counters" trigger beside a waiting one. The sources differed (permanents 93 and 96, then 111 and 114), so CR 603.8 holds:</p>
+<pre>seed 2 step 76 PayOrNot  [trigger 113 (src 93), Scry 112 (src 93)]
+  -&gt; [trigger 115 (src 96), Draw 114 (src 96), trigger 113 (src 93), Scry 112 (src 93)]</pre>
+<p>All 2,011 decisions in those games, including the 237 scry choices with the resolving ability on the stack, encoded through <code>encode_observation_batch</code> with the debug build's token guards live. None panicked, so the new <code>"finish ability"</code> name is registered.</p>
+
+<h2>2. Academy: a triggered ability during its Scry 2</h2>
+<p>Ran the Academy API on the debug wheel and Vite from <code>academy/ui</code>. Imported <code>20 Mazemind Tome / 10 Veteran Motorist / 15 Mountain / 15 Plains</code> against <code>60 Forest</code>, picked Passive with automatic payment, and drove the table with Playwright. When Veteran Motorist entered, the Scry 2 arrange panel opened with the trigger still listed under "On the stack · 1":</p>
+<img src="qa/motorist-scry2.png" alt="Scry 2 arrange panel with Veteran Motorist's trigger on the stack" width="900">
+
+<h2>3. Academy: five stacked activations</h2>
+<p>With several Tomes, the driver activated in response repeatedly. At each Scry 1 the stack shows every waiting ability, and each choice removes exactly one:</p>
+<pre>Keep Veteran Motorist on top | STACK “Scry 1” · resolves next || “Scry 1” || “Scry 1” || “Scry 1” || “Mazemind Tome — … Exile this. If you do: You gain 4 life” || “Scry 1”
+Keep Veteran Motorist on top | STACK “Scry 1” · resolves next || “Scry 1” || “Scry 1” || “Mazemind Tome — …” || “Scry 1”
+Keep Veteran Motorist on top | STACK “Scry 1” · resolves next || “Scry 1” || “Mazemind Tome — …” || “Scry 1”
+Keep Veteran Motorist on top | STACK “Scry 1” · resolves next || “Mazemind Tome — …” || “Scry 1”
+Keep Veteran Motorist on top | STACK “Scry 1” · resolves next</pre>
+<img src="qa/tome-stack.png" alt="Six stack entries during a Scry 1 choice" width="900">
+<p>No page errors or console errors were seen in any browser run.</p>
+
+<h2>4. Academy: reload, second tab, replay</h2>
+<ul>
+<li><strong>Reload mid-scry:</strong> the same <code>/?game=</code> URL came back with “Scry 1” still on the stack and the same two offers. Picking one continued the game: more activations and scries followed.</li>
+<li><strong>Second tab:</strong> opening the game elsewhere showed the same stack. The first tab then read "This game is now open in another tab" and stopped taking clicks, which is the designed hand-off. (It first looked like a stall in my driver.)</li>
+<li><strong>Returning user:</strong> History → Replay of a saved game, stepping with Next decision, shows “Scry 1” on the stack at the recorded scry choice:</li>
+</ul>
+<img src="qa/replay-scry.png" alt="Replay at a recorded scry with the ability on the stack" width="900">
 
 <h2>What works now</h2>
-<ol>
-<li><b>Fresh local training on CPU.</b> <code>uv run etude train manabot/recipes/local.py --experiment qa733-cpu</code> finished in 14.6 s with raw, EMA and learner policies for updates 0–2 and a portable save (<code>learner.safetensors</code>, <code>sampling.safetensors</code>, <code>continuation.json</code>).</li>
-<li><b>MPS training.</b> <code>--config '{"device":"mps"}' --until updates=1</code> took 17.5 s.</li>
-<li><b>CPU save continued on MPS.</b> Copied the CPU run's <code>out/</code> into a new experiment and trained it on MPS to update 3 in 11.7 s. <code>run/sampling_reseeded</code> = 1.0 at update 3, the first resumed update.</li>
-<li><b>Changing device on resume</b> refuses: <pre>etude: run_identity_conflict: device was 'mps', is 'cpu'; use --resume --until CLOCK=TARGET to train this run further; choose --experiment NAME for a changed config</pre></li>
-<li><b>Retired MLX training config</b> is rejected before a run exists:
-<pre>$ etude train manabot/recipes/local.py --experiment qa733-mlxcfg --config '{"backend":"mlx","device":"mps"}'
-etude: unknown config fields: backend</pre> No track folder was created.</li>
-<li><b>Returning user with an MLX-trained save.</b> To simulate one, I copied the CPU run and rewrote <code>learner.safetensors</code>'s header to <code>sampling_domain: "mlx"</code>. Resuming it refused before training:
-<pre>etude: learner.safetensors: MLX training was removed. Start a new run warm-started from the run's published policy checkpoint.</pre> Policies still stop at <code>00000002-*</code>.</li>
-<li><b>Fast Mac evaluation picks Metal by itself.</b> <code>experiments.eval_throughput --random-width 160 --deals 2</code> with no device flag chose <code>device: mlx</code> and <code>precision: bf16</code>. It played 8 games in 6.5 s end to end at 7,015 games/h and 0.93 GB peak RSS, and every replay passed with zero mismatches.</li>
-<li><b>Metal agrees with Torch.</b> I ran the same two deals with float32 on <code>--device mlx</code>, <code>mps</code> and <code>cpu</code>, then compared each game's actions and end by (deal seed, leg):
-<pre>mlx-f32 vs mps-f32: 8 games in A, 8 in B, identical actions+end: 8
-cpu-f32 vs mps-f32: 8 games in A, 8 in B, identical actions+end: 8
-mlx-f32 vs cpu-f32: 8 games in A, 8 in B, identical actions+end: 8
-auto-vector (bf16) vs mlx-f32: 8 games in A, 8 in B, identical actions+end: 8</pre>
-Throughput: MLX 4,045, MPS 3,403, CPU 2,591 games/h (float32, w160, 2 deals).</li>
-<li><b>Managed evaluation.</b> <code>--runner managed</code> took Etude's Metal lane, giving MLX bf16 with two workers. It played 8 games in 16.9 s, identical to the vector run.</li>
-<li><b>bf16 on CPU</b> is an argument error (<code>precision bf16 requires CUDA, MLX, or MPS</code>) and leaves no output directory.</li>
-<li><b>Scene checkpoints keep off Metal.</b> I trained one Scene update on CPU (28 s). An explicit <code>--device mlx</code> refuses with <code>Scene checkpoints require Torch and cannot use MLX</code>. Automatic selection falls back without error:
-<pre>scene auto: mps
-scene metal lane: mps
-v11 auto: mlx
-mixed (v11 + scene): mps</pre></li>
-<li><b>Local CPU evaluation.</b> <code>manabot.eval.local --checkpoint … --opponent heuristic</code> completed 1/1 deal and 4/4 games in 14.6 s. The retired <code>--backend mlx</code> is an argument error (<code>unrecognized arguments: --backend mlx</code>).</li>
-<li><b>Academy.</b> <code>managym academy --policy qa733.json opponents</code> lists the new policy as <code>ready</code>. I drove Watch's server backend directly with <code>create_watch</code>/<code>step_watch</code> in-process, the calls the UI makes. The trained policy against the heuristic finished in 45 steps (1.5 s). The hosted default against the trained policy finished in 130 steps (9.2 s). Academy chose <code>mlx</code> for the checkpoint.</li>
-<li><b>Search on Metal.</b> <code>experiments.search_sweep demo</code> on the hosted w64 ran the probe (16 worlds, 0.12 s) and refined (128 worlds, 0.50 s) stages. It read the critic through MLX <code>evaluate</code> (<code>evaluator: …mlx/0.32.4:mlx:float32</code>).</li>
-</ol>
-
-<h2>Fixed</h2>
-<p>A Scene checkpoint given to the v11-only throughput CLI with automatic device selection (the default) crashed with a traceback (<code>UnsupportedPolicy: this reader requires v11, got 'scene'</code>). With <code>--device mlx</code>, the same checkpoint already got a clean argument error. main crashes the same way. I fixed it here because this branch made the CLI's device selection read the checkpoint. It is now an argument error and leaves no output directory:</p>
-<pre>eval_throughput.py: error: --checkpoint .runs/qa733/scene/policies/00000001-raw.safetensors: this reader requires v11, got 'scene'</pre>
-<div class="lf-codeblock" data-path="experiments/eval_throughput.py"><div class="lf-codeblock-header"><span class="lf-codeblock-path">experiments/eval_throughput.py</span></div><div class="lf-codeblock-scroll"><table class="lf-code-table"><tbody>
-<tr class="lf-hunk"><td colspan="4">@@ -39,7 +39,11 @@ from manabot.eval.agent_loader import (</td></tr>
-<tr class="lf-ctx lf-code-row" data-old-line="39" data-line="39"><td class="lf-ln lf-ln-old">39</td><td class="lf-ln lf-ln-new">39</td><td class="lf-sign"> </td><td>    select_device,</td></tr>
-<tr class="lf-ctx lf-code-row" data-old-line="40" data-line="40"><td class="lf-ln lf-ln-old">40</td><td class="lf-ln lf-ln-new">40</td><td class="lf-sign"> </td><td>    validate_eval_precision,</td></tr>
-<tr class="lf-ctx lf-code-row" data-old-line="41" data-line="41"><td class="lf-ln lf-ln-old">41</td><td class="lf-ln lf-ln-new">41</td><td class="lf-sign"> </td><td>)</td></tr>
-<tr class="lf-del lf-code-row" data-old-line="42"><td class="lf-ln lf-ln-old">42</td><td class="lf-ln lf-ln-new"></td><td class="lf-sign">-</td><td>from manabot.eval.agents import PolicyCache, scalar_players</td></tr>
-<tr class="lf-add lf-code-row" data-line="42"><td class="lf-ln lf-ln-old"></td><td class="lf-ln lf-ln-new">42</td><td class="lf-sign">+</td><td>from manabot.eval.agents import (</td></tr>
-<tr class="lf-add lf-code-row" data-line="43"><td class="lf-ln lf-ln-old"></td><td class="lf-ln lf-ln-new">43</td><td class="lf-sign">+</td><td>    PolicyCache,</td></tr>
-<tr class="lf-add lf-code-row" data-line="44"><td class="lf-ln lf-ln-old"></td><td class="lf-ln lf-ln-new">44</td><td class="lf-sign">+</td><td>    match_checkpoints,</td></tr>
-<tr class="lf-add lf-code-row" data-line="45"><td class="lf-ln lf-ln-old"></td><td class="lf-ln lf-ln-new">45</td><td class="lf-sign">+</td><td>    scalar_players,</td></tr>
-<tr class="lf-add lf-code-row" data-line="46"><td class="lf-ln lf-ln-old"></td><td class="lf-ln lf-ln-new">46</td><td class="lf-sign">+</td><td>)</td></tr>
-<tr class="lf-ctx lf-code-row" data-old-line="43" data-line="47"><td class="lf-ln lf-ln-old">43</td><td class="lf-ln lf-ln-new">47</td><td class="lf-sign"> </td><td>from manabot.eval.batch_play import BatchReport, combine_reports, play_deals</td></tr>
-<tr class="lf-ctx lf-code-row" data-old-line="44" data-line="48"><td class="lf-ln lf-ln-old">44</td><td class="lf-ln lf-ln-new">48</td><td class="lf-sign"> </td><td>from manabot.eval.pairing import PairingSpec, play_pairing</td></tr>
-<tr class="lf-ctx lf-code-row" data-old-line="45" data-line="49"><td class="lf-ln lf-ln-old">45</td><td class="lf-ln lf-ln-new">49</td><td class="lf-sign"> </td><td>from manabot.eval.results import EvaluationRow</td></tr>
-<tr class="lf-hunk"><td colspan="4">@@ -171,7 +175,9 @@ def play_sweep(matches: Sequence[Match], emit: Emit) -&gt; None:</td></tr>
-<tr class="lf-ctx lf-code-row" data-old-line="171" data-line="175"><td class="lf-ln lf-ln-old">171</td><td class="lf-ln lf-ln-new">175</td><td class="lf-sign"> </td><td>        replay_workers=int(os.environ.get(REPLAY_WORKERS_ENV, REPLAY_WORKERS)),</td></tr>
-<tr class="lf-ctx lf-code-row" data-old-line="172" data-line="176"><td class="lf-ln lf-ln-old">172</td><td class="lf-ln lf-ln-new">176</td><td class="lf-sign"> </td><td>    )</td></tr>
-<tr class="lf-ctx lf-code-row" data-old-line="173" data-line="177"><td class="lf-ln lf-ln-old">173</td><td class="lf-ln lf-ln-new">177</td><td class="lf-sign"> </td><td>    worker = os.environ.get(&quot;ETUDE_EVAL_WORKER_INDEX&quot;, str(os.getpid()))</td></tr>
-<tr class="lf-del lf-code-row" data-old-line="174"><td class="lf-ln lf-ln-old">174</td><td class="lf-ln lf-ln-new"></td><td class="lf-sign">-</td><td>    wave = ManagedWave(worker, select_device(), report)</td></tr>
-<tr class="lf-add lf-code-row" data-line="178"><td class="lf-ln lf-ln-old"></td><td class="lf-ln lf-ln-new">178</td><td class="lf-sign">+</td><td>    # All deals in the sweep seat the same checkpoint.</td></tr>
-<tr class="lf-add lf-code-row" data-line="179"><td class="lf-ln lf-ln-old"></td><td class="lf-ln lf-ln-new">179</td><td class="lf-sign">+</td><td>    checkpoints = match_checkpoints(matches[0]) if matches else ()</td></tr>
-<tr class="lf-add lf-code-row" data-line="180"><td class="lf-ln lf-ln-old"></td><td class="lf-ln lf-ln-new">180</td><td class="lf-sign">+</td><td>    wave = ManagedWave(worker, select_device(checkpoints=checkpoints), report)</td></tr>
-<tr class="lf-ctx lf-code-row" data-old-line="175" data-line="181"><td class="lf-ln lf-ln-old">175</td><td class="lf-ln lf-ln-new">181</td><td class="lf-sign"> </td><td>    path = Path(os.environ[&quot;ETUDE_OUTPUT_DIR&quot;]) / &quot;workers&quot; / f&quot;{uuid4().hex}.json&quot;</td></tr>
-<tr class="lf-ctx lf-code-row" data-old-line="176" data-line="182"><td class="lf-ln lf-ln-old">176</td><td class="lf-ln lf-ln-new">182</td><td class="lf-sign"> </td><td>    path.parent.mkdir(exist_ok=True)</td></tr>
-<tr class="lf-ctx lf-code-row" data-old-line="177" data-line="183"><td class="lf-ln lf-ln-old">177</td><td class="lf-ln lf-ln-new">183</td><td class="lf-sign"> </td><td>    atomic_json(path, TypeAdapter(ManagedWave).dump_python(wave, mode=&quot;json&quot;))</td></tr>
-<tr class="lf-hunk"><td colspan="4">@@ -195,7 +201,9 @@ def managed_reports(out: Path, deals: int) -&gt; tuple[EvalTarget, list[BatchReport</td></tr>
-<tr class="lf-ctx lf-code-row" data-old-line="195" data-line="201"><td class="lf-ln lf-ln-old">195</td><td class="lf-ln lf-ln-new">201</td><td class="lf-sign"> </td><td>    return devices.pop(), reports</td></tr>
-<tr class="lf-ctx lf-code-row" data-old-line="196" data-line="202"><td class="lf-ln lf-ln-old">196</td><td class="lf-ln lf-ln-new">202</td><td class="lf-sign"> </td><td></td></tr>
-<tr class="lf-ctx lf-code-row" data-old-line="197" data-line="203"><td class="lf-ln lf-ln-old">197</td><td class="lf-ln lf-ln-new">203</td><td class="lf-sign"> </td><td></td></tr>
-<tr class="lf-del lf-code-row" data-old-line="198"><td class="lf-ln lf-ln-old">198</td><td class="lf-ln lf-ln-new"></td><td class="lf-sign">-</td><td>def select_managed_device(device: EvalTarget | None) -&gt; EvalTarget:</td></tr>
-<tr class="lf-add lf-code-row" data-line="204"><td class="lf-ln lf-ln-old"></td><td class="lf-ln lf-ln-new">204</td><td class="lf-sign">+</td><td>def select_managed_device(</td></tr>
-<tr class="lf-add lf-code-row" data-line="205"><td class="lf-ln lf-ln-old"></td><td class="lf-ln lf-ln-new">205</td><td class="lf-sign">+</td><td>    device: EvalTarget | None, *, checkpoints: tuple[Path, ...] = ()</td></tr>
-<tr class="lf-add lf-code-row" data-line="206"><td class="lf-ln lf-ln-old"></td><td class="lf-ln lf-ln-new">206</td><td class="lf-sign">+</td><td>) -&gt; EvalTarget:</td></tr>
-<tr class="lf-ctx lf-code-row" data-old-line="199" data-line="207"><td class="lf-ln lf-ln-old">199</td><td class="lf-ln lf-ln-new">207</td><td class="lf-sign"> </td><td>    &quot;&quot;&quot;Resolve precision against the same checkpoint lane Etude will open.&quot;&quot;&quot;</td></tr>
-<tr class="lf-ctx lf-code-row" data-old-line="200" data-line="208"><td class="lf-ln lf-ln-old">200</td><td class="lf-ln lf-ln-new">208</td><td class="lf-sign"> </td><td>    detected = detect_accelerator()</td></tr>
-<tr class="lf-ctx lf-code-row" data-old-line="201" data-line="209"><td class="lf-ln lf-ln-old">201</td><td class="lf-ln lf-ln-new">209</td><td class="lf-sign"> </td><td>    lane = detected if detected in (&quot;cuda&quot;, &quot;metal&quot;) else &quot;cpu&quot;</td></tr>
-<tr class="lf-hunk"><td colspan="4">@@ -205,7 +213,7 @@ def select_managed_device(device: EvalTarget | None) -&gt; EvalTarget:</td></tr>
-<tr class="lf-ctx lf-code-row" data-old-line="205" data-line="213"><td class="lf-ln lf-ln-old">205</td><td class="lf-ln lf-ln-new">213</td><td class="lf-sign"> </td><td>            f&quot;--device {device} is outside Etude&#39;s {lane} lane &quot;</td></tr>
-<tr class="lf-ctx lf-code-row" data-old-line="206" data-line="214"><td class="lf-ln lf-ln-old">206</td><td class="lf-ln lf-ln-new">214</td><td class="lf-sign"> </td><td>            f&quot;(expected {&#39; or &#39;.join(allowed)})&quot;</td></tr>
-<tr class="lf-ctx lf-code-row" data-old-line="207" data-line="215"><td class="lf-ln lf-ln-old">207</td><td class="lf-ln lf-ln-new">215</td><td class="lf-sign"> </td><td>        )</td></tr>
-<tr class="lf-del lf-code-row" data-old-line="208"><td class="lf-ln lf-ln-old">208</td><td class="lf-ln lf-ln-new"></td><td class="lf-sign">-</td><td>    return select_device(device, etude_device=lane)</td></tr>
-<tr class="lf-add lf-code-row" data-line="216"><td class="lf-ln lf-ln-old"></td><td class="lf-ln lf-ln-new">216</td><td class="lf-sign">+</td><td>    return select_device(device, etude_device=lane, checkpoints=checkpoints)</td></tr>
-<tr class="lf-ctx lf-code-row" data-old-line="209" data-line="217"><td class="lf-ln lf-ln-old">209</td><td class="lf-ln lf-ln-new">217</td><td class="lf-sign"> </td><td></td></tr>
-<tr class="lf-ctx lf-code-row" data-old-line="210" data-line="218"><td class="lf-ln lf-ln-old">210</td><td class="lf-ln lf-ln-new">218</td><td class="lf-sign"> </td><td></td></tr>
-<tr class="lf-ctx lf-code-row" data-old-line="211" data-line="219"><td class="lf-ln lf-ln-old">211</td><td class="lf-ln lf-ln-new">219</td><td class="lf-sign"> </td><td>def throughput_environment(corpus_sha256: str, precision: EvalPrecision) -&gt; Environment:</td></tr>
-<tr class="lf-hunk"><td colspan="4">@@ -494,15 +502,16 @@ def main() -&gt; None:</td></tr>
-<tr class="lf-ctx lf-code-row" data-old-line="494" data-line="502"><td class="lf-ln lf-ln-old">494</td><td class="lf-ln lf-ln-new">502</td><td class="lf-sign"> </td><td>        deals = 32 if args.runner == &quot;scalar&quot; else 128</td></tr>
-<tr class="lf-ctx lf-code-row" data-old-line="495" data-line="503"><td class="lf-ln lf-ln-old">495</td><td class="lf-ln lf-ln-new">503</td><td class="lf-sign"> </td><td>    if deals &lt; 1:</td></tr>
-<tr class="lf-ctx lf-code-row" data-old-line="496" data-line="504"><td class="lf-ln lf-ln-old">496</td><td class="lf-ln lf-ln-new">504</td><td class="lf-sign"> </td><td>        parser.error(&quot;--deals must be positive&quot;)</td></tr>
-<tr class="lf-add lf-code-row" data-line="505"><td class="lf-ln lf-ln-old"></td><td class="lf-ln lf-ln-new">505</td><td class="lf-sign">+</td><td>    if args.checkpoint is not None and not args.checkpoint.is_file():</td></tr>
-<tr class="lf-add lf-code-row" data-line="506"><td class="lf-ln lf-ln-old"></td><td class="lf-ln lf-ln-new">506</td><td class="lf-sign">+</td><td>        parser.error(f&quot;--checkpoint {args.checkpoint} is not a file&quot;)</td></tr>
-<tr class="lf-ctx lf-code-row" data-old-line="497" data-line="507"><td class="lf-ln lf-ln-old">497</td><td class="lf-ln lf-ln-new">507</td><td class="lf-sign"> </td><td>    try:</td></tr>
-<tr class="lf-ctx lf-code-row" data-old-line="498" data-line="508"><td class="lf-ln lf-ln-old">498</td><td class="lf-ln lf-ln-new">508</td><td class="lf-sign"> </td><td>        select = select_managed_device if args.runner == &quot;managed&quot; else select_device</td></tr>
-<tr class="lf-del lf-code-row" data-old-line="499"><td class="lf-ln lf-ln-old">499</td><td class="lf-ln lf-ln-new"></td><td class="lf-sign">-</td><td>        device = select(args.device)</td></tr>
-<tr class="lf-add lf-code-row" data-line="509"><td class="lf-ln lf-ln-old"></td><td class="lf-ln lf-ln-new">509</td><td class="lf-sign">+</td><td>        checkpoints = (args.checkpoint,) if args.checkpoint is not None else ()</td></tr>
-<tr class="lf-add lf-code-row" data-line="510"><td class="lf-ln lf-ln-old"></td><td class="lf-ln lf-ln-new">510</td><td class="lf-sign">+</td><td>        device = select(args.device, checkpoints=checkpoints)</td></tr>
-<tr class="lf-ctx lf-code-row" data-old-line="500" data-line="511"><td class="lf-ln lf-ln-old">500</td><td class="lf-ln lf-ln-new">511</td><td class="lf-sign"> </td><td>        if args.precision != &quot;auto&quot;:</td></tr>
-<tr class="lf-ctx lf-code-row" data-old-line="501" data-line="512"><td class="lf-ln lf-ln-old">501</td><td class="lf-ln lf-ln-new">512</td><td class="lf-sign"> </td><td>            validate_eval_precision(device, args.precision)</td></tr>
-<tr class="lf-ctx lf-code-row" data-old-line="502" data-line="513"><td class="lf-ln lf-ln-old">502</td><td class="lf-ln lf-ln-new">513</td><td class="lf-sign"> </td><td>    except ValueError as error:</td></tr>
-<tr class="lf-ctx lf-code-row" data-old-line="503" data-line="514"><td class="lf-ln lf-ln-old">503</td><td class="lf-ln lf-ln-new">514</td><td class="lf-sign"> </td><td>        parser.error(str(error))</td></tr>
-<tr class="lf-del lf-code-row" data-old-line="504"><td class="lf-ln lf-ln-old">504</td><td class="lf-ln lf-ln-new"></td><td class="lf-sign">-</td><td>    if args.checkpoint is not None and not args.checkpoint.is_file():</td></tr>
-<tr class="lf-del lf-code-row" data-old-line="505"><td class="lf-ln lf-ln-old">505</td><td class="lf-ln lf-ln-new"></td><td class="lf-sign">-</td><td>        parser.error(f&quot;--checkpoint {args.checkpoint} is not a file&quot;)</td></tr>
-<tr class="lf-ctx lf-code-row" data-old-line="506" data-line="515"><td class="lf-ln lf-ln-old">506</td><td class="lf-ln lf-ln-new">515</td><td class="lf-sign"> </td><td>    if not corpus_path().is_file():</td></tr>
-<tr class="lf-ctx lf-code-row" data-old-line="507" data-line="516"><td class="lf-ln lf-ln-old">507</td><td class="lf-ln lf-ln-new">516</td><td class="lf-sign"> </td><td>        parser.error(</td></tr>
-<tr class="lf-ctx lf-code-row" data-old-line="508" data-line="517"><td class="lf-ln lf-ln-old">508</td><td class="lf-ln lf-ln-new">517</td><td class="lf-sign"> </td><td>            f&quot;the trophy corpus {corpus_path()} is missing; fetch it with &quot;</td></tr>
-<tr class="lf-hunk"><td colspan="4">@@ -520,7 +529,10 @@ def main() -&gt; None:</td></tr>
-<tr class="lf-ctx lf-code-row" data-old-line="520" data-line="529"><td class="lf-ln lf-ln-old">520</td><td class="lf-ln lf-ln-new">529</td><td class="lf-sign"> </td><td>    import torch</td></tr>
-<tr class="lf-ctx lf-code-row" data-old-line="521" data-line="530"><td class="lf-ln lf-ln-old">521</td><td class="lf-ln lf-ln-new">530</td><td class="lf-sign"> </td><td></td></tr>
-<tr class="lf-ctx lf-code-row" data-old-line="522" data-line="531"><td class="lf-ln lf-ln-old">522</td><td class="lf-ln lf-ln-new">531</td><td class="lf-sign"> </td><td>    path = args.checkpoint</td></tr>
-<tr class="lf-del lf-code-row" data-old-line="523"><td class="lf-ln lf-ln-old">523</td><td class="lf-ln lf-ln-new"></td><td class="lf-sign">-</td><td>    checkpoint = read_container(path) if path is not None else None</td></tr>
-<tr class="lf-add lf-code-row" data-line="532"><td class="lf-ln lf-ln-old"></td><td class="lf-ln lf-ln-new">532</td><td class="lf-sign">+</td><td>    try:</td></tr>
-<tr class="lf-add lf-code-row" data-line="533"><td class="lf-ln lf-ln-old"></td><td class="lf-ln lf-ln-new">533</td><td class="lf-sign">+</td><td>        checkpoint = read_container(path) if path is not None else None</td></tr>
-<tr class="lf-add lf-code-row" data-line="534"><td class="lf-ln lf-ln-old"></td><td class="lf-ln lf-ln-new">534</td><td class="lf-sign">+</td><td>    except ValueError as error:</td></tr>
-<tr class="lf-add lf-code-row" data-line="535"><td class="lf-ln lf-ln-old"></td><td class="lf-ln lf-ln-new">535</td><td class="lf-sign">+</td><td>        parser.error(f&quot;--checkpoint {path}: {error}&quot;)</td></tr>
-<tr class="lf-ctx lf-code-row" data-old-line="524" data-line="536"><td class="lf-ln lf-ln-old">524</td><td class="lf-ln lf-ln-new">536</td><td class="lf-sign"> </td><td></td></tr>
-<tr class="lf-ctx lf-code-row" data-old-line="525" data-line="537"><td class="lf-ln lf-ln-old">525</td><td class="lf-ln lf-ln-new">537</td><td class="lf-sign"> </td><td>    out.mkdir(parents=True)</td></tr>
-<tr class="lf-ctx lf-code-row" data-old-line="526" data-line="538"><td class="lf-ln lf-ln-old">526</td><td class="lf-ln lf-ln-new">538</td><td class="lf-sign"> </td><td>    os.environ[&quot;ETUDE_OUTPUT_DIR&quot;] = str(out)</td></tr>
-</tbody></table></div></div>
-<p>A regression test passes an unreadable file. It fails without the fix and passes with it.</p>
-<div class="lf-codeblock" data-path="tests/eval/test_eval_throughput.py"><div class="lf-codeblock-header"><span class="lf-codeblock-path">tests/eval/test_eval_throughput.py</span></div><div class="lf-codeblock-scroll"><table class="lf-code-table"><tbody>
-<tr class="lf-hunk"><td colspan="4">@@ -79,8 +79,9 @@ def test_managed_reports_fold_waves_by_worker(tmp_path: Path) -&gt; None:</td></tr>
-<tr class="lf-ctx lf-code-row" data-old-line="79" data-line="79"><td class="lf-ln lf-ln-old">79</td><td class="lf-ln lf-ln-new">79</td><td class="lf-sign"> </td><td>        managed_reports(tmp_path, deals=6)</td></tr>
-<tr class="lf-ctx lf-code-row" data-old-line="80" data-line="80"><td class="lf-ln lf-ln-old">80</td><td class="lf-ln lf-ln-new">80</td><td class="lf-sign"> </td><td></td></tr>
-<tr class="lf-ctx lf-code-row" data-old-line="81" data-line="81"><td class="lf-ln lf-ln-old">81</td><td class="lf-ln lf-ln-new">81</td><td class="lf-sign"> </td><td></td></tr>
-<tr class="lf-add lf-code-row" data-line="82"><td class="lf-ln lf-ln-old"></td><td class="lf-ln lf-ln-new">82</td><td class="lf-sign">+</td><td>@pytest.mark.parametrize(&quot;scene&quot;, [False, True])</td></tr>
-<tr class="lf-ctx lf-code-row" data-old-line="82" data-line="83"><td class="lf-ln lf-ln-old">82</td><td class="lf-ln lf-ln-new">83</td><td class="lf-sign"> </td><td>def test_managed_sweep_uses_the_same_pairings_as_local_runners(</td></tr>
-<tr class="lf-del lf-code-row" data-old-line="83"><td class="lf-ln lf-ln-old">83</td><td class="lf-ln lf-ln-new"></td><td class="lf-sign">-</td><td>    monkeypatch: pytest.MonkeyPatch, tmp_path: Path</td></tr>
-<tr class="lf-add lf-code-row" data-line="84"><td class="lf-ln lf-ln-old"></td><td class="lf-ln lf-ln-new">84</td><td class="lf-sign">+</td><td>    monkeypatch: pytest.MonkeyPatch, tmp_path: Path, scene: bool</td></tr>
-<tr class="lf-ctx lf-code-row" data-old-line="84" data-line="85"><td class="lf-ln lf-ln-old">84</td><td class="lf-ln lf-ln-new">85</td><td class="lf-sign"> </td><td>) -&gt; None:</td></tr>
-<tr class="lf-ctx lf-code-row" data-old-line="85" data-line="86"><td class="lf-ln lf-ln-old">85</td><td class="lf-ln lf-ln-new">86</td><td class="lf-sign"> </td><td>    digest = &quot;a&quot; * 64</td></tr>
-<tr class="lf-ctx lf-code-row" data-old-line="86" data-line="87"><td class="lf-ln lf-ln-old">86</td><td class="lf-ln lf-ln-new">87</td><td class="lf-sign"> </td><td>    pools = tuple(</td></tr>
-<tr class="lf-hunk"><td colspan="4">@@ -93,7 +94,17 @@ def test_managed_sweep_uses_the_same_pairings_as_local_runners(</td></tr>
-<tr class="lf-ctx lf-code-row" data-old-line="93" data-line="94"><td class="lf-ln lf-ln-old">93</td><td class="lf-ln lf-ln-new">94</td><td class="lf-sign"> </td><td>    )</td></tr>
-<tr class="lf-ctx lf-code-row" data-old-line="94" data-line="95"><td class="lf-ln lf-ln-old">94</td><td class="lf-ln lf-ln-new">95</td><td class="lf-sign"> </td><td>    monkeypatch.setattr(eval_throughput, &quot;corpus_input&quot;, lambda: source)</td></tr>
-<tr class="lf-ctx lf-code-row" data-old-line="95" data-line="96"><td class="lf-ln lf-ln-old">95</td><td class="lf-ln lf-ln-new">96</td><td class="lf-sign"> </td><td>    monkeypatch.setenv(&quot;ETUDE_OUTPUT_DIR&quot;, str(tmp_path))</td></tr>
-<tr class="lf-del lf-code-row" data-old-line="96"><td class="lf-ln lf-ln-old">96</td><td class="lf-ln lf-ln-new"></td><td class="lf-sign">-</td><td>    monkeypatch.setattr(eval_throughput, &quot;select_device&quot;, lambda: &quot;mlx&quot;)</td></tr>
-<tr class="lf-add lf-code-row" data-line="97"><td class="lf-ln lf-ln-old"></td><td class="lf-ln lf-ln-new">97</td><td class="lf-sign">+</td><td>    monkeypatch.setattr(</td></tr>
-<tr class="lf-add lf-code-row" data-line="98"><td class="lf-ln lf-ln-old"></td><td class="lf-ln lf-ln-new">98</td><td class="lf-sign">+</td><td>        inference,</td></tr>
-<tr class="lf-add lf-code-row" data-line="99"><td class="lf-ln lf-ln-old"></td><td class="lf-ln lf-ln-new">99</td><td class="lf-sign">+</td><td>        &quot;read_metadata&quot;,</td></tr>
-<tr class="lf-add lf-code-row" data-line="100"><td class="lf-ln lf-ln-old"></td><td class="lf-ln lf-ln-new">100</td><td class="lf-sign">+</td><td>        lambda _: {</td></tr>
-<tr class="lf-add lf-code-row" data-line="101"><td class="lf-ln lf-ln-old"></td><td class="lf-ln lf-ln-new">101</td><td class="lf-sign">+</td><td>            **({&quot;policy_input&quot;: &quot;scene&quot;} if scene else {}),</td></tr>
-<tr class="lf-add lf-code-row" data-line="102"><td class="lf-ln lf-ln-old"></td><td class="lf-ln lf-ln-new">102</td><td class="lf-sign">+</td><td>            &quot;hypers&quot;: {&quot;observation_hypers&quot;: {}, &quot;agent_hypers&quot;: {}},</td></tr>
-<tr class="lf-add lf-code-row" data-line="103"><td class="lf-ln lf-ln-old"></td><td class="lf-ln lf-ln-new">103</td><td class="lf-sign">+</td><td>        },</td></tr>
-<tr class="lf-add lf-code-row" data-line="104"><td class="lf-ln lf-ln-old"></td><td class="lf-ln lf-ln-new">104</td><td class="lf-sign">+</td><td>    )</td></tr>
-<tr class="lf-add lf-code-row" data-line="105"><td class="lf-ln lf-ln-old"></td><td class="lf-ln lf-ln-new">105</td><td class="lf-sign">+</td><td>    monkeypatch.delenv(&quot;MANABOT_EVAL_DEVICE&quot;, raising=False)</td></tr>
-<tr class="lf-add lf-code-row" data-line="106"><td class="lf-ln lf-ln-old"></td><td class="lf-ln lf-ln-new">106</td><td class="lf-sign">+</td><td>    monkeypatch.setenv(&quot;ETUDE_EVAL_DEVICE&quot;, &quot;metal&quot;)</td></tr>
-<tr class="lf-add lf-code-row" data-line="107"><td class="lf-ln lf-ln-old"></td><td class="lf-ln lf-ln-new">107</td><td class="lf-sign">+</td><td>    monkeypatch.setattr(inference, &quot;device_available&quot;, lambda _: True)</td></tr>
-<tr class="lf-ctx lf-code-row" data-old-line="97" data-line="108"><td class="lf-ln lf-ln-old">97</td><td class="lf-ln lf-ln-new">108</td><td class="lf-sign"> </td><td>    path = tmp_path / &quot;policy&quot;</td></tr>
-<tr class="lf-ctx lf-code-row" data-old-line="98" data-line="109"><td class="lf-ln lf-ln-old">98</td><td class="lf-ln lf-ln-new">109</td><td class="lf-sign"> </td><td>    path.write_bytes(b&quot;policy&quot;)</td></tr>
-<tr class="lf-ctx lf-code-row" data-old-line="99" data-line="110"><td class="lf-ln lf-ln-old">99</td><td class="lf-ln lf-ln-new">110</td><td class="lf-sign"> </td><td>    ref = eval_throughput.checkpoint_ref(path, eval_throughput.ARENA)</td></tr>
-<tr class="lf-hunk"><td colspan="4">@@ -114,7 +125,7 @@ def test_managed_sweep_uses_the_same_pairings_as_local_runners(</td></tr>
-<tr class="lf-ctx lf-code-row" data-old-line="114" data-line="125"><td class="lf-ln lf-ln-old">114</td><td class="lf-ln lf-ln-new">125</td><td class="lf-sign"> </td><td></td></tr>
-<tr class="lf-ctx lf-code-row" data-old-line="115" data-line="126"><td class="lf-ln lf-ln-old">115</td><td class="lf-ln lf-ln-new">126</td><td class="lf-sign"> </td><td>    monkeypatch.setattr(eval_throughput, &quot;play_deals&quot;, play)</td></tr>
-<tr class="lf-ctx lf-code-row" data-old-line="116" data-line="127"><td class="lf-ln lf-ln-old">116</td><td class="lf-ln lf-ln-new">127</td><td class="lf-sign"> </td><td>    eval_throughput.play_sweep(matches, lambda match, result: None)</td></tr>
-<tr class="lf-del lf-code-row" data-old-line="117"><td class="lf-ln lf-ln-old">117</td><td class="lf-ln lf-ln-new"></td><td class="lf-sign">-</td><td>    assert managed_reports(tmp_path, deals=1)[0] == &quot;mlx&quot;</td></tr>
-<tr class="lf-add lf-code-row" data-line="128"><td class="lf-ln lf-ln-old"></td><td class="lf-ln lf-ln-new">128</td><td class="lf-sign">+</td><td>    assert managed_reports(tmp_path, deals=1)[0] == (&quot;mps&quot; if scene else &quot;mlx&quot;)</td></tr>
-<tr class="lf-ctx lf-code-row" data-old-line="118" data-line="129"><td class="lf-ln lf-ln-old">118</td><td class="lf-ln lf-ln-new">129</td><td class="lf-sign"> </td><td></td></tr>
-<tr class="lf-ctx lf-code-row" data-old-line="119" data-line="130"><td class="lf-ln lf-ln-old">119</td><td class="lf-ln lf-ln-new">130</td><td class="lf-sign"> </td><td></td></tr>
-<tr class="lf-ctx lf-code-row" data-old-line="120" data-line="131"><td class="lf-ln lf-ln-old">120</td><td class="lf-ln lf-ln-new">131</td><td class="lf-sign"> </td><td>@pytest.mark.parametrize(&quot;device&quot;, [None, &quot;mps&quot;])</td></tr>
-<tr class="lf-hunk"><td colspan="4">@@ -222,6 +233,32 @@ def test_unsupported_explicit_precision_leaves_no_output_directory(</td></tr>
-<tr class="lf-ctx lf-code-row" data-old-line="222" data-line="233"><td class="lf-ln lf-ln-old">222</td><td class="lf-ln lf-ln-new">233</td><td class="lf-sign"> </td><td>    assert not out.exists()</td></tr>
-<tr class="lf-ctx lf-code-row" data-old-line="223" data-line="234"><td class="lf-ln lf-ln-old">223</td><td class="lf-ln lf-ln-new">234</td><td class="lf-sign"> </td><td></td></tr>
-<tr class="lf-ctx lf-code-row" data-old-line="224" data-line="235"><td class="lf-ln lf-ln-old">224</td><td class="lf-ln lf-ln-new">235</td><td class="lf-sign"> </td><td></td></tr>
-<tr class="lf-add lf-code-row" data-line="236"><td class="lf-ln lf-ln-old"></td><td class="lf-ln lf-ln-new">236</td><td class="lf-sign">+</td><td>def test_unreadable_checkpoint_is_an_argument_error(</td></tr>
-<tr class="lf-add lf-code-row" data-line="237"><td class="lf-ln lf-ln-old"></td><td class="lf-ln lf-ln-new">237</td><td class="lf-sign">+</td><td>    tmp_path: Path, monkeypatch: pytest.MonkeyPatch, capsys: pytest.CaptureFixture[str]</td></tr>
-<tr class="lf-add lf-code-row" data-line="238"><td class="lf-ln lf-ln-old"></td><td class="lf-ln lf-ln-new">238</td><td class="lf-sign">+</td><td>) -&gt; None:</td></tr>
-<tr class="lf-add lf-code-row" data-line="239"><td class="lf-ln lf-ln-old"></td><td class="lf-ln lf-ln-new">239</td><td class="lf-sign">+</td><td>    out = tmp_path / &quot;refused&quot;</td></tr>
-<tr class="lf-add lf-code-row" data-line="240"><td class="lf-ln lf-ln-old"></td><td class="lf-ln lf-ln-new">240</td><td class="lf-sign">+</td><td>    checkpoint = tmp_path / &quot;policy.safetensors&quot;</td></tr>
-<tr class="lf-add lf-code-row" data-line="241"><td class="lf-ln lf-ln-old"></td><td class="lf-ln lf-ln-new">241</td><td class="lf-sign">+</td><td>    checkpoint.write_bytes(b&quot;not a policy&quot;)</td></tr>
-<tr class="lf-add lf-code-row" data-line="242"><td class="lf-ln lf-ln-old"></td><td class="lf-ln lf-ln-new">242</td><td class="lf-sign">+</td><td>    monkeypatch.setenv(&quot;MANABOT_EVAL_DEVICE&quot;, &quot;cpu&quot;)</td></tr>
-<tr class="lf-add lf-code-row" data-line="243"><td class="lf-ln lf-ln-old"></td><td class="lf-ln lf-ln-new">243</td><td class="lf-sign">+</td><td>    monkeypatch.setattr(eval_throughput, &quot;corpus_path&quot;, lambda: checkpoint)</td></tr>
-<tr class="lf-add lf-code-row" data-line="244"><td class="lf-ln lf-ln-old"></td><td class="lf-ln lf-ln-new">244</td><td class="lf-sign">+</td><td>    monkeypatch.setattr(eval_throughput, &quot;verified_corpus_sha256&quot;, lambda deals: &quot;&quot;)</td></tr>
-<tr class="lf-add lf-code-row" data-line="245"><td class="lf-ln lf-ln-old"></td><td class="lf-ln lf-ln-new">245</td><td class="lf-sign">+</td><td>    monkeypatch.setattr(</td></tr>
-<tr class="lf-add lf-code-row" data-line="246"><td class="lf-ln lf-ln-old"></td><td class="lf-ln lf-ln-new">246</td><td class="lf-sign">+</td><td>        &quot;sys.argv&quot;,</td></tr>
-<tr class="lf-add lf-code-row" data-line="247"><td class="lf-ln lf-ln-old"></td><td class="lf-ln lf-ln-new">247</td><td class="lf-sign">+</td><td>        [</td></tr>
-<tr class="lf-add lf-code-row" data-line="248"><td class="lf-ln lf-ln-old"></td><td class="lf-ln lf-ln-new">248</td><td class="lf-sign">+</td><td>            &quot;eval_throughput&quot;,</td></tr>
-<tr class="lf-add lf-code-row" data-line="249"><td class="lf-ln lf-ln-old"></td><td class="lf-ln lf-ln-new">249</td><td class="lf-sign">+</td><td>            &quot;--output-dir&quot;,</td></tr>
-<tr class="lf-add lf-code-row" data-line="250"><td class="lf-ln lf-ln-old"></td><td class="lf-ln lf-ln-new">250</td><td class="lf-sign">+</td><td>            str(out),</td></tr>
-<tr class="lf-add lf-code-row" data-line="251"><td class="lf-ln lf-ln-old"></td><td class="lf-ln lf-ln-new">251</td><td class="lf-sign">+</td><td>            &quot;--checkpoint&quot;,</td></tr>
-<tr class="lf-add lf-code-row" data-line="252"><td class="lf-ln lf-ln-old"></td><td class="lf-ln lf-ln-new">252</td><td class="lf-sign">+</td><td>            str(checkpoint),</td></tr>
-<tr class="lf-add lf-code-row" data-line="253"><td class="lf-ln lf-ln-old"></td><td class="lf-ln lf-ln-new">253</td><td class="lf-sign">+</td><td>        ],</td></tr>
-<tr class="lf-add lf-code-row" data-line="254"><td class="lf-ln lf-ln-old"></td><td class="lf-ln lf-ln-new">254</td><td class="lf-sign">+</td><td>    )</td></tr>
-<tr class="lf-add lf-code-row" data-line="255"><td class="lf-ln lf-ln-old"></td><td class="lf-ln lf-ln-new">255</td><td class="lf-sign">+</td><td>    with pytest.raises(SystemExit) as error:</td></tr>
-<tr class="lf-add lf-code-row" data-line="256"><td class="lf-ln lf-ln-old"></td><td class="lf-ln lf-ln-new">256</td><td class="lf-sign">+</td><td>        eval_throughput.main()</td></tr>
-<tr class="lf-add lf-code-row" data-line="257"><td class="lf-ln lf-ln-old"></td><td class="lf-ln lf-ln-new">257</td><td class="lf-sign">+</td><td>    assert error.value.code == 2</td></tr>
-<tr class="lf-add lf-code-row" data-line="258"><td class="lf-ln lf-ln-old"></td><td class="lf-ln lf-ln-new">258</td><td class="lf-sign">+</td><td>    assert f&quot;--checkpoint {checkpoint}:&quot; in capsys.readouterr().err</td></tr>
-<tr class="lf-add lf-code-row" data-line="259"><td class="lf-ln lf-ln-old"></td><td class="lf-ln lf-ln-new">259</td><td class="lf-sign">+</td><td>    assert not out.exists()</td></tr>
-<tr class="lf-add lf-code-row" data-line="260"><td class="lf-ln lf-ln-old"></td><td class="lf-ln lf-ln-new">260</td><td class="lf-sign">+</td><td></td></tr>
-<tr class="lf-add lf-code-row" data-line="261"><td class="lf-ln lf-ln-old"></td><td class="lf-ln lf-ln-new">261</td><td class="lf-sign">+</td><td></td></tr>
-<tr class="lf-ctx lf-code-row" data-old-line="225" data-line="262"><td class="lf-ln lf-ln-old">225</td><td class="lf-ln lf-ln-new">262</td><td class="lf-sign"> </td><td>@pytest.mark.parametrize(</td></tr>
-<tr class="lf-ctx lf-code-row" data-old-line="226" data-line="263"><td class="lf-ln lf-ln-old">226</td><td class="lf-ln lf-ln-new">263</td><td class="lf-sign"> </td><td>    &quot;flag&quot;,</td></tr>
-<tr class="lf-ctx lf-code-row" data-old-line="227" data-line="264"><td class="lf-ln lf-ln-old">227</td><td class="lf-ln lf-ln-new">264</td><td class="lf-sign"> </td><td>    [</td></tr>
-</tbody></table></div></div>
-
-<h2>QA notes corrected</h2>
-<p><code>.lf/qa/training.md</code> still described MLX training: <code>"backend":"mlx"</code> recipes, the <code>manabot.backends.parity</code> CLI, Torch↔MLX switched continuations, <code>adam_steps_aligned</code>, MLX peak VRAM, <code>manabot.eval.local --backend mlx</code> and the deleted <code>test_mlx_workflow.py</code>. These passages now describe Torch-only training and the refusals people will meet. <code>.lf/qa/evaluation.md</code> gains the Metal trace-parity, Scene-fallback and headless-Watch recipes, and the credit-probe note now uses <code>--device mps</code> in place of the removed <code>--backend mlx</code>.</p>
+<p>Activated and triggered abilities that pause for a choice stay on the stack for both viewers, in snapshot metadata, through exact restore, in v11 encoding, in Academy's live table, after reload and in Replay. Each leaves at its own final step, including when several are stacked.</p>
 
 <h2>Not reached</h2>
 <ul>
-<li><b>The Academy browser UI.</b> This checkout has no <code>academy/ui</code> build or <code>node_modules</code>, and the branch changes no UI code. I drove the same server calls in-process instead.</li>
-<li><b>CUDA.</b> I did not reach the CUDA training, <code>live_tokens</code> preparation without the removed compact buffers, or the compiled-versus-eager <code>v3-parity-rerun</code>. All three need a rented GPU or CI.</li>
-<li><b>A save actually written by the old MLX learner.</b> I simulated it by rewriting the header. The refusal fires on <code>sampling_domain</code> before any other field is read.</li>
+<li>CR 608.2g casts during an ability's resolution, Emperor Crocodile/Olivia state triggers and countered abilities. No natural deck reached them, so the directed Rust tests from Pass 2 remain their evidence.</li>
+<li>The Academy fixture refresh. <code>MATCH_STATE_HASH_VERSION</code> is 42 on both main and this branch. Pass 6 already re-recorded the Academy receipts.</li>
+<li>Release benches. The host load average was 150–170, and the Engine Budget adoption is scheduled for the PR's CI run.</li>
 </ul>
 
-<h2>Still wrong</h2>
-<p>Nothing found that this change caused.</p>
+<h2>Still wrong, worst first</h2>
+<ol>
+<li><strong>History says an ability "resolved" before its choice is made.</strong> During Veteran Motorist's Scry 2, History reads "Veteran Motorist's trigger resolved" directly above "On the stack · 1 — Veteran Motorist … resolves next". <code>presentation_resolving</code> writes the line when resolution <em>begins</em>, which spells already did. Abilities now stay on the stack, so the same contradiction appears for every pausing ability. Fixing it would mean changing the wording ("resolving") or moving the line to the final step. That changes what History shows, so it is not done here.</li>
+<li><strong>"resolves next" on the object that is already resolving.</strong> The rail tags the top entry "resolves next" even while its own choice is open. Spells had the same tag.</li>
+<li>The semantic offer labels at a scry are <code>ScryKeep</code> / <code>ScryBottom</code>. Academy shows readable text, but any other consumer of <code>semantic_decision_frame_json</code> sees raw names. This predates the change.</li>
+</ol>
 </main>
-<script type="application/json" id="lf-page">{"work":{"kind":"task","issue":"MTG-733"},"directory":"/Users/jack/src/manabot.mtg-733-make-torch-the","base":"5f44ebdc4834886f0618a8a5c3abe1e1e563fdea","head":"fb9e099ef1","path":".lf/scratch/qa.html","build_id":"c9ca918fd803792b","protocol":{"revision":15,"min_revision":10}}</script>
+<script type="application/json" id="lf-page">{"work":{"kind":"task","issue":"MTG-683"},"directory":"/Users/jack/src/manabot.mtg-683-keep-resolving-abilities","base":"5f44ebdc4834886f0618a8a5c3abe1e1e563fdea","head":"2794fb3d0c","path":".lf/scratch/qa.html","build_id":"7ad4e4003b5a94a3","protocol":{"revision":15,"min_revision":10}}</script>
 <script>
 (function () {
   "use strict";

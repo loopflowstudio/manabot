@@ -1,257 +1,209 @@
-<h1>MTG-733 concept review 5: the two leftovers are gone; one seam waits for a person</h1>
+<h1>MTG-683 concept review 4: the concepts line up; two held receipts have one cause each</h1>
 
-<p><strong>Area taken.</strong> How a policy is trained and scored by a framework, on the built branch at
-<code>b289129706</code> against <code>origin/main</code>: the whole diff (174 files, 12,298 net lines removed outside
-scratch), with pass E (<code>045cffd611</code>) in it. The use it serves: one person training with Torch on rented
-CUDA or the laptop's MPS, scoring checkpoints and running Academy search on an M4 Max through Metal, and writing
-experiments that vary one thing about a run.</p>
+<p><strong>Area taken.</strong> How the engine represents "this spell or ability is resolving", and every
+reader of the stack, with the whole branch in it against its base. This pass looks hardest at what Pass 5
+built (the end of a departed spell's copy data) and at the two comparisons Pass 5 held back: the frozen
+Academy receipts and the Engine Budget baseline. The use is training, search and Academy games on
+<code>managym</code>, where a ward counter and a mid-resolution choice are ordinary events.</p>
 
-<p><strong>Verdict.</strong> All three review targets hold and this pass found nothing new to build. Training is one
-Torch stack; Metal is one of four evaluation devices behind <code>select_device</code> and
-<code>load_evaluator</code>. Pass E removed the two things review 4 called this branch's own leftovers. What remains
-is what review 4 already named: the <code>MLXBackend</code> / <code>resolve("mlx")</code> seam, held for a person
-because it answers "retired or paused", and the Torch half of the word "backend", which is a separate Task. Neither
-needs another build pass before <code>ship-review</code>.</p>
-
-<h2>Review targets from the plan</h2>
-
-<table>
-<thead><tr><th>Target</th><th>State</th><th>What I saw</th></tr></thead>
-<tbody>
-<tr><td>1. <code>TorchBackend</code> has no member without a caller in <code>manabot/</code>,
-<code>experiments/</code> or <code>scripts/</code>; tests reach Torch modules by import, not through
-<code>BACKEND</code></td><td>Met</td>
-<td>Ten members are left and each has a caller: <code>configure_cpu_inference</code>
-(<code>eval/local.py:134</code>, <code>sim/native_game.py:472</code>), <code>runtime</code>
-(<code>verify/</code>, eight sites), <code>save_policy</code> (<code>belief/demo.py:126</code>),
-<code>belief</code> (<code>reports/belief.py:323</code>), <code>collection</code>
-(<code>scripts/credit_assignment_probe.py:311</code>), <code>seeded_inference</code>
-(<code>verify/llm_opponent.py:61</code>, <code>belief/sampling_data.py:301</code>), <code>load_policy</code>,
-<code>read_policy</code>, <code>metadata</code>, <code>seed</code>. Tests for the eleven removed members import the
-module. About fifteen test lines still read a <em>surviving</em> member through the object
-(<code>resolve("torch").belief</code> as the sampler codec in four belief test files,
-<code>BACKEND.runtime.create_policy</code> in <code>tests/model/test_checkpoint_binding.py:272</code>,
-<code>BACKEND.save_policy</code> in <code>tests/academy/test_policy_runtime.py:144</code>). They mirror how the
-library callers reach the same members and leave with them in finding 4; not a pass of their own.</td></tr>
-<tr><td>2. <code>PolicyFactory</code> and <code>FreshPolicies</code> defined once in
-<code>manabot/policy/protocol.py</code>; three consumers import them; boundary tests pass; public API
-unchanged</td><td>Met</td>
-<td>One definition at <code>policy/protocol.py:173-187</code>; <code>belief/demo.py:25</code>,
-<code>verify/decision_profile.py:41</code> and <code>verify/record_coverage.py:25</code> import it, and the three
-modules joined <code>_TORCH_FREE_IMPORTS</code>. Ran at <code>HEAD</code>: the policy-contract, resolver,
-MLX-import and generic-learning boundary tests (6 passed, 3.7 s) and
-<code>scripts/public_api.py check</code> ("public API matches").</td></tr>
-<tr><td>3. R4-1 is built, or stands as <code>ship-review</code>'s first question; no doc teaches
-<code>resolve("mlx")</code> as the future direction beyond what the fence keeps</td><td>Met</td>
-<td>Not built. It is open question 1 in the plan with its recommendation. <code>manabot/backends/mlx.md:56,81</code>
-and <code>backends/README.md:118</code> describe <code>resolve("mlx")</code> as it exists and name
-<code>mlx_logits</code> as the standard entry; neither presents the resolver as where things are going. The
-<code>ship-review</code> page in scratch predates review 4 and does not carry the question yet; that step
-regenerates it.</td></tr>
-</tbody>
-</table>
-
-<h2>Do the person's concepts and the code's concepts line up?</h2>
-
-<table>
-<thead><tr><th>What the person knows and does</th><th>What the code has</th><th>Match</th><th>What is wrong</th></tr></thead>
-<tbody>
-<tr><td>Train a manabot with a recipe on a device</td>
-<td><code>SelfPlay</code> settings, <code>self_play(settings, run, updates=)</code>, <code>Learner</code>,
-<code>AdmittedRollout</code>, <code>torch.Tensor</code></td><td>Yes</td>
-<td>One stack, one set of types. A stale <code>{"backend": "mlx"}</code> is refused at config validation.</td></tr>
-<tr><td>Resume a run, or fork one, on another Torch device</td>
-<td><code>learner.safetensors</code>, <code>sampling.safetensors</code> with <code>torch:cpu|mps|cuda</code>
-domains; <code>admit_save_format</code></td><td>Yes</td>
-<td>An MLX save is refused before a learner is built, with the warm-start instruction.</td></tr>
-<tr><td>Score a checkpoint on this machine as fast as it allows</td>
-<td><code>select_device(checkpoints=)</code> → <code>load_evaluator(path, precision, device=)</code> →
-<code>PolicyEvaluator</code></td><td>Yes</td>
-<td>One front door for registered evaluation and search. A checkpoint Metal cannot score falls to MPS or names the
-unsupported field.</td></tr>
-<tr><td>Pick where it runs: CUDA, Metal, MPS or CPU</td>
-<td><code>EvalTarget = "cuda" | "mlx" | "mps" | "cpu"</code> <em>and</em>
-<code>BackendName = "torch" | "mlx"</code> with <code>resolve(name, precision=)</code>,
-<code>TorchBackend</code>, <code>MLXBackend</code></td><td><strong>No</strong></td>
-<td>One idea under two names. Unchanged since review 4 and held for a person. See below.</td></tr>
-<tr><td>Use a Torch model or helper (belief sampler, hand predictor, learner)</td>
-<td><code>manabot.backends.torch.&lt;module&gt;</code>, imported</td><td>Yes (was no)</td>
-<td>Pass E removed the eleven <code>TorchBackend</code> members that only forwarded to a module. The README examples
-now import <code>load_deck_hypothesizer</code> and <code>load_hand_predictor</code> directly.</td></tr>
-<tr><td>Check that a fresh policy learns, or profile its decisions</td>
-<td><code>FreshPolicies</code> / <code>PolicyFactory</code> in <code>policy/protocol.py</code></td>
-<td>Yes (was no)</td><td>One definition, three importers.</td></tr>
-<tr><td>Load, read or inspect a checkpoint from a tool or a test</td>
-<td><code>backend=resolve("torch")</code> or <code>backend=BACKEND</code> passed into about 25 functions that then
-call <code>backend.load_policy</code> / <code>read_policy</code> / <code>runtime</code></td>
-<td><strong>No</strong></td>
-<td>A parameter with one possible value. Finding 4, a separate Task.</td></tr>
-<tr><td>Rerun the compiled-versus-eager CUDA check after a Torch upgrade</td>
-<td><code>backends/torch/capture.py</code></td><td>Yes</td><td>One owner, no cross-framework half.</td></tr>
-<tr><td>Add a model option and decide whether Metal scores it</td>
-<td><code>MLX_MODEL_FIELDS</code> and the two-answer classification test</td><td>Yes</td>
-<td>The decision is forced once, at the field.</td></tr>
-</tbody>
-</table>
-
-<h2>The biggest mismatch: MLX is a device to the person and a backend to the code</h2>
-
-<p>Before this Task, "backend" earned its name: recipes took <code>backend="mlx"</code>, the loop took either
-framework and the parity harness compared them. All of that is deleted. What remains is a resolver with two arms that
-no caller can swap:</p>
-
+<p><strong>Verdict.</strong> The rules concepts and the code concepts now line up. Pass 5 gave the copy data
+the lifetime the rules give it. The two held comparisons are not open design problems. Each was held because
+a review target was worded narrower than what the change does:</p>
 <ul>
-<li>Unchanged since review 4. Every <code>resolve(...)</code> call in maintained code passes a literal. <code>"torch"</code> at about 25 sites
-(<code>verify/</code>, <code>sim/</code>, <code>eval/evaluate.py</code>, <code>cli.py</code>, experiments);
-<code>"mlx"</code> at three sites, all in <code>manabot/backends/inference.py</code>.</li>
-<li><code>MLXBackend.load_policy(path)</code> has no <code>bucketed_shapes</code> or <code>live_tokens</code>, so it is
-not a <code>PolicyLoader</code>. <code>MLXActorCritic</code> has <code>to</code>, <code>prepare_inference</code>,
-<code>evaluate_logits</code>, <code>evaluate</code>, <code>prepare</code>, <code>clear_cache</code>, so it is not a
-<code>BackendPolicy</code>. The union <code>resolve</code> returns is never used as a union.</li>
-<li><code>resolve</code>'s <code>precision</code> parameter exists for one arm and the other arm raises on it.</li>
-<li>The resolver's "requires the 'mlx' extra" error never reaches a person: <code>mlx_available()</code> catches
-it and <code>select_device</code> prints its own message with the <code>uv sync --extra mlx</code> hint.</li>
+<li>Academy: a fifth reader of the stack, whole-game decision memory, was never on the plan's list. It
+records the stack at each choice, so it now names the resolving ability, exactly as it already names a
+resolving spell (finding 1).</li>
+<li>Engine Budget: every moved digest is reproduced on the base by ignoring expired copy records. That is
+one cause. The target named only its mana half (finding 2).</li>
 </ul>
 
-<p>The same module already reaches Torch the direct way, a lazy
-<code>from manabot.backends.torch import placement</code>. MLX can be reached the same way.</p>
+<p>I read code, the plan and the receipts under <code>.cache/mtg683/receipts/</code>. I ran no tests or
+benchmarks; test results quoted here are the plan's records.</p>
+
+<h2>Review targets</h2>
+
+<table>
+<thead><tr><th>Target</th><th>Met?</th><th>What I saw</th></tr></thead>
+<tbody>
+<tr><td>1. <code>SpellLki.copiable</code> is <code>None</code> once no waiting or stacked trigger names the
+departed spell; one predicate for capture and release; <code>remove_stack_ability</code> and
+<code>exile_stack</code> are the only release sites; both directed tests</td>
+<td><strong>Yes</strong></td>
+<td><code>trigger_names_spell</code> is the one predicate (below). The ward-only test ends with
+<code>copiable.is_none()</code>; the ward-plus-Teach test asserts it is present after ward, cleared by
+Sundial of the Infinite, and gone after Teach's copy resolves with Gray Ogre 8/8. One path does not release,
+a trigger dropped at placement; no known card reaches it (note 1).</td></tr>
+<tr><td>2. The Academy comparison differs only at the four suspended choices and two inventory rows;
+receipts re-recorded or held</td>
+<td><strong>Held, correctly; the scope was incomplete</strong></td>
+<td>Rules state, Commands, offers, events, viewer 1 and the terminal witness differ only as expected. Live
+viewer 0 digests differ at all 122 checkpoints from revision 53 on, because four decision-memory records
+gained a reference to the resolving ability. Removing those four references reproduces the frozen digests
+at all 118 non-suspended revisions. Finding 1.</td></tr>
+<tr><td>3. One paired run attributes every moved workload digest to the base's dead-receipt land splitting;
+baseline updated; worst reply within 10%</td>
+<td><strong>Attributed, to a wider cause; baseline not updated</strong></td>
+<td>Timings are within 10% (worst reply 0.993 → 1.029 s). The <code>dead-copy</code> control on the base
+reproduces all 512 step games and all three search digests. Mana receipts alone explain step seed 30 and
+search seed 1; seeds 2 and 3 also need the expired record's nonland targets. Finding 2.</td></tr>
+<tr><td>4. Prior targets stay met</td>
+<td><strong>Yes</strong></td>
+<td>After the sync with main: <code>finish ability</code> is still emitted and registered, the four exits
+still call <code>remove_stack_ability</code>, and <code>resolving_state_trigger</code> appears nowhere in
+<code>managym/</code> or <code>docs/</code>.</td></tr>
+</tbody>
+</table>
+
+<h2>Do the rules concepts and the code concepts line up?</h2>
+
+<table>
+<thead><tr><th>What a player knows</th><th>Code on this branch</th><th>Lines up?</th></tr></thead>
+<tbody>
+<tr><td>The stack: every spell and ability not yet finished</td>
+<td><code>stack_objects</code>, complete</td><td><strong>Yes</strong></td></tr>
+<tr><td>The object resolving right now</td>
+<td>Root frame completion, <code>Spell { object }</code> or <code>Ability(PublicId)</code></td>
+<td><strong>Yes</strong></td></tr>
+<tr><td>An ability leaves the stack</td>
+<td><code>remove_stack_ability</code>; <code>exile_stack</code> for CR 725.1b</td><td><strong>Yes</strong></td></tr>
+<tr><td>A state trigger does not repeat while waiting or on the stack (CR 603.8)</td>
+<td>Unplaced triggers and <code>stack_objects</code></td><td><strong>Yes</strong></td></tr>
+<tr><td>A viewer can tell which stack row is resolving</td>
+<td>v11 <code>finish ability</code> + stack reference; Scene holder → ability edge</td><td><strong>Yes</strong></td></tr>
+<tr><td>What a departed spell was (CR 608.2h)</td>
+<td><code>SpellLki</code>, kept for the game</td><td><strong>Yes</strong></td></tr>
+<tr><td>"Copy that spell" works after the spell left, while a trigger that says so exists</td>
+<td><code>SpellLki.copiable</code>, captured and released by <code>trigger_names_spell</code></td>
+<td><strong>Yes</strong> (was No in review 3)</td></tr>
+<tr><td>Two equal untapped lands are the same choice when paying</td>
+<td><code>interchangeable.rs</code> walks live copy data only, because only live copy data exists</td>
+<td><strong>Yes</strong> (was Mostly)</td></tr>
+<tr><td>What was on the stack when the opponent made a choice</td>
+<td><code>DecisionRecord.response</code>: every stack object's source and targets at the choice</td>
+<td><strong>Yes in code, missing from the plan and docs.</strong> It now includes the resolving ability.
+Nothing in the plan's surface table, the Done-when list or <code>docs/observation-and-model.md</code> says
+so (finding 1).</td></tr>
+</tbody>
+</table>
+
+<h2>What Pass 5 built</h2>
+
+<p>The exit verb releases the copy data with the last trigger that names the spell, and capture uses the
+same predicate:</p>
+
+<lf-diff path="managym/src/flow/zones.rs" lines="910-942"></lf-diff>
+
+<p>Normal path: ward counters a spell with nothing else waiting; the data lasts through ward's own
+resolution and goes at its final step. Copy path: Teach by Example's trigger still names the spell after
+ward leaves, so the data stays until Teach's trigger leaves. End the turn: no trigger survives, so
+<code>exile_stack</code> clears every entry. All three are in the directed tests.</p>
+
+<h2>The biggest mismatch: a reader of the stack the plan never listed</h2>
+
+<p>Decision memory records, for each committed opponent choice, what was on the stack:</p>
+
+<lf-file path="managym/src/agent/decision_memory.rs" lines="1076-1090"></lf-file>
+
+<p>Walk two choices from viewer 0's seat. The opponent's Water Tribe Rallier ability resolves and asks them
+to look at cards and pick one. On the base, the record of that pick had an empty <code>response</code>: the
+ability had been popped, so the viewer's history said "the opponent picked a card" with no cause. On this
+branch the record names Water Tribe Rallier. If the same pick came from a resolving sorcery, both builds
+already named the sorcery. So this is the Task's rule reaching one more reader, and the new record is the
+truer one. It is permanent history, which is why viewer 0's digest differs at every later checkpoint, not
+only at the four suspended ones.</p>
 
 <lf-component name="before-after">
 <slot name="before">
-<p><strong>Today.</strong> A resolver with a per-arm parameter, and a class holding one precision.</p>
-<lf-file path="manabot/backends/__init__.py" lines="31-53"></lf-file>
-<lf-file path="manabot/backends/mlx/checkpoint.py" lines="113-142"></lf-file>
-<lf-file path="manabot/backends/inference.py" lines="285-296"></lf-file>
+<p><strong>Accepted difference list in the plan</strong></p>
+<ul>
+<li>Rules state at 4 suspended choices (revisions 53, 66, 71, 90)</li>
+<li>2 authority inventory rows (Rallier at 66, Healer at 71)</li>
+</ul>
+<p>The comparison found more than this, so the frozen receipts were held.</p>
 </slot>
 <slot name="after">
-<p><strong>Proposed (not built).</strong> Metal is a device <code>load_evaluator</code> knows how to load, like
-the other three.</p>
-<pre><code># manabot/backends/mlx/checkpoint.py
-def load_policy(
-    path: str | Path | PolicyCheckpoint, *, precision: Precision | None = None
-) -&gt; tuple[MLXActorCritic, ObservationSpace]:
-    checkpoint = path if isinstance(path, PolicyCheckpoint) else read_container(path)
-    policy = assemble(checkpoint, precision=precision)
-    validate_policy_input(policy, json.loads(checkpoint.metadata["world_binding"]))
-    ...
-    return policy, checkpoint.space
-
-# manabot/backends/inference.py
-def mlx_available() -&gt; bool:
-    if platform.system() != "Darwin" or platform.machine() != "arm64":
-        return False
-    try:
-        import mlx.core as mx
-    except ImportError:
-        return False
-    return mx.metal.is_available()
-
-    if device == "mlx":
-        ...
-        from manabot.backends.mlx import checkpoint as mlx
-        mlx_policy, _ = mlx.load_policy(
-            path, precision="bfloat16" if precision == "bf16" else "float32"
-        )
-
-# manabot/backends/__init__.py: resolve() keeps only its Torch arm and
-# loses `precision`, until the deferred Task removes it (finding 4).</code></pre>
-<p>Goes: <code>MLXBackend</code>, the MLX overload and arm of <code>resolve</code>, its <code>precision</code>
-parameter and the Torch-arm refusal, the "Equivalent direct calls through <code>resolve("mlx")</code>" block in
-<code>manabot/backends/mlx.md</code> and <code>backends/README.md:118</code>, and the MLX half of
-<code>test_backend_resolver_selects_configured_backends_and_names_missing_extras</code>. Stays: every
-<code>--device</code> behavior, the unsupported-checkpoint refusal, the bf16 rule, cache clearing
-(<code>mx.clear_cache()</code> called where <code>clear_backend_cache</code> already branches on the device).</p>
+<p><strong>Recommended list</strong> (proposed)</p>
+<ul>
+<li>Rules state at 4 suspended choices</li>
+<li>2 authority inventory rows</li>
+<li>4 decision-memory records (23, 27, 32, 39) each gain the resolving ability as response context;
+viewer 0's live digest therefore differs from revision 53 to terminal</li>
+</ul>
+<p>Nothing else differs. Re-record both receipts against this list.</p>
 </slot>
 </lf-component>
 
-<p><strong>Normal path.</strong> <code>manabot eval ... --device mlx</code> on the M4 Max:
-<code>select_device</code> checks Metal and the checkpoint's fields, <code>load_evaluator</code> loads the MLX
-forward, the worker scores. Unchanged. <strong>Likely failure.</strong> The <code>mlx</code> extra is not installed:
-<code>mlx_available()</code> is false, auto-selection takes MPS, and an explicit <code>--device mlx</code> gets
-<code>select_device</code>'s message. Unchanged, and now the only message there is.
-<strong>Counterexample looked for.</strong> A caller that holds a backend and does not know which one it is. There is
-none at <code>HEAD</code>; the last was the self-play loop, converted in <code>c2eca005df</code>.</p>
-
-<p><strong>This collides with a fence the plan kept twice.</strong> Open question 2 ("multi-backend layout: retired
-or paused?") holds <code>resolve("mlx")</code> and <code>MLXBackend</code> in place until a person answers, on the
-grounds that the choice is expensive to undo. That was true of the training protocols. It is not true of what is left:
-the expensive part, 13,000 lines of MLX training and the protocols that let the loop take either framework, is what
-this branch deletes. The remaining seam cannot bring MLX training back and costs about sixty lines to restore. So the
-recommendation is to take the MLX half here, and it is flagged as question 1 because it revisits that fence.</p>
+<p><strong>Passed over.</strong> Leaving the resolving object out of <code>response</code>, on the reading
+that a choice inside a resolution is not a "response" to it. That would need a "which entry is resolving"
+filter in decision memory, would make abilities differ from spells again, and would delete the one fact
+that says why the opponent was choosing. The field name is a little loose for this case; it was already
+loose for spells and is a serialized key, so it stays.</p>
 
 <h2>Findings</h2>
 
-<lf-component name="decision" id="f1" title="1. Metal is an evaluation device: drop MLXBackend and resolve's MLX arm" recommendation="Decide at ship-review">
-<p>Carried from review 4, unchanged. About sixty lines out across <code>backends/__init__.py</code>,
-<code>backends/mlx/checkpoint.py</code>, <code>backends/inference.py</code>, two docs and one boundary test; the
-availability probe stays a function in <code>backends/mlx/checkpoint.py</code> so
-<code>test_only_the_mlx_backend_imports_mlx</code> is untouched. This work, one short pass, built only if question 1
-is answered "retired". <em>Revisits a prior constraint:</em> the 2026-11-12 multi-backend layout. Cheap to undo.</p>
+<lf-component name="decision" id="f1" title="1. Decision memory is a stack reader: say so, test it, re-record Academy" recommendation="Fix here">
+<p><strong>This work.</strong> Three small things, no engine change:</p>
+<ul>
+<li>Add decision memory to the plan's affected surfaces and to the stack-residency paragraph in
+<code>docs/observation-and-model.md</code>: a record of a choice made while an ability resolves names that
+ability, as it does a spell.</li>
+<li>Add one assertion to an existing directed suspended-choice test with decision memory on: the committed
+record's <code>response</code> holds the resolving ability's source. Today only the frozen Academy replay
+would notice this reader breaking.</li>
+<li>Re-record the Academy authority and parity receipts with the three-part list above in the PR. The
+staged receipts already pass against the new engine. Re-recording frozen evidence is a person's call at
+ship review; the recommendation is to do it.</li>
+</ul>
 </lf-component>
 
-<lf-component name="decision" id="f2" title="2. TorchBackend members with no caller" recommendation="Built">
-<p>Pass E, <code>045cffd611</code>. Eleven members removed; ten remain, each with a caller (target 1).</p>
-<lf-file path="manabot/backends/torch/checkpoint.py" lines="444-474"></lf-file>
+<lf-component name="decision" id="f2" title="2. Adopt the Engine Budget baseline: the cause is expired copy records, not only their mana" recommendation="Fix here">
+<p><strong>This work, evidence only.</strong> On the base, a departed spell's copy record stayed forever and
+the payment census treated everything it referred to as distinguished: the lands that paid and the
+permanents it targeted. The branch ends the record, so both stop. The <code>dead-copy</code> control (base
+plus "ignore expired copy records in the census") matches the candidate on all 512 step games and all three
+search digests, so nothing else moved the games. The target said "dead-receipt land splitting", which is
+half of that one cause; the plan held the baseline for that reason alone. Record the new baseline from the
+PR's CI run with the reason "expired spell copy records no longer distinguish their payments and targets",
+and state both halves in the plan. Timing is within 10% on the paired run. Adopting a baseline is a
+person's call at ship review; the recommendation is to do it.</p>
 </lf-component>
 
-<lf-component name="decision" id="f3" title="3. One definition of FreshPolicies" recommendation="Built">
-<p>Pass E. <code>VerificationBackend</code> and <code>BeliefDemoBackend</code> stay local, one user each.</p>
-<lf-file path="manabot/policy/protocol.py" lines="173-187"></lf-file>
+<lf-component name="decision" id="f3" title="3. Let the trigger own its copy data" recommendation="File Task">
+<p><strong>Separate outcome, already in MTG-625's brief.</strong> Unchanged from review 3. Note 1 below is
+one more reason: with the data on the trigger there is no release to miss.</p>
 </lf-component>
 
-<lf-component name="decision" id="f4" title="4. File the Torch half: callers take Torch loaders, and resolve goes" recommendation="File Task">
-<p>Carried from review 4. A separate outcome: nothing in <code>manabot/</code> names a backend. About 25
-<code>resolve("torch")</code> sites and the <code>backend:</code> parameters in <code>verify/</code>,
-<code>sim/</code>, <code>belief/</code>, <code>model/catalog.py</code> and <code>eval/admission.py</code> become the
-Torch function they call; <code>TorchBackend</code>, <code>BACKEND</code>, <code>BackendName</code>,
-<code>Backend</code>, <code>SimulationBackend</code>, <code>SeededPolicyLoader</code>,
-<code>CheckpointReader</code>, <code>FreshPolicies</code> and the local Protocols go; the front-door example in
-<code>manabot/backends/README.md:5-8</code> becomes an import; the fifteen test lines of target 1 follow. Kept out of
-this PR because open PR #736 rewrites <code>BackendPolicy</code> and adds
-<code>PolicyEvaluator[BackendPolicy]</code> in the same files. It takes one pass after #736 lands. File it at
-<code>ship-review</code> with #736 as its dependency.</p>
-</lf-component>
+<h2>Notes (no fix asked)</h2>
+
+<ul>
+<li><strong>1. Speculative: a trigger dropped at placement.</strong> A waiting trigger with no legal target
+or mode is discarded in <code>flush_triggers</code> without reaching the stack, so it never passes through
+<code>remove_stack_ability</code>. If it named a spell that left the stack while it waited, that spell's
+copy data would stay for the game, as on the base. It needs a targeted or modal trigger naming a spell that
+departs before the trigger is placed. I know of no card in the pool that does this, and the cost is the old
+behavior for one record. Not worth a third release site; finding 3 removes it by construction.</li>
+<li>Scene and v11 still find the resolving ability by two different walks. Give <code>Game</code> one query
+if a third reader appears.</li>
+<li><code>spell_lki</code> grows by one small entry per spell for the game. An
+<code>engine-performance</code> question if a footprint run points at it.</li>
+</ul>
 
 <h2>Questions</h2>
 
-<div data-choice="q1" data-label="1. The backend seam after MLX training is gone">
-<p>1. Finding 1 takes <code>MLXBackend</code> and <code>resolve("mlx")</code> out in this Task, which answers
-"multi-backend layout: retired or paused?" as retired for everything except the Torch call sites of finding 4.</p>
-<button data-value="1a">1a. Take it here (recommended)</button>
-<button data-value="1b">1b. Keep the seam as built; decide with finding 4's Task</button>
-<button data-value="1c">1c. Paused, not retired: keep the seam and do not file finding 4</button>
+<div data-choice="q1" data-label="1. Academy receipts">
+<p>1. Re-record the frozen Academy authority and parity receipts against the three-part list (finding 1)?</p>
+<button data-value="a">1a. Yes, in this PR, with the list in the PR body (recommended)</button>
+<button data-value="b">1b. Keep the resolving object out of decision memory and re-record the two-part list</button>
+<button data-value="c">1c. Hold the PR and decide separately</button>
 </div>
 
-<div data-choice="q2" data-label="2. Order against PR #736">
-<p>2. The headless choice stands: this Task lands first and #736 rebases onto the trimmed MLX package.</p>
-<button data-value="2a">2a. This Task first (current)</button>
-<button data-value="2b">2b. #736 first</button>
+<div data-choice="q2" data-label="2. Engine Budget baseline">
+<p>2. Adopt the new baseline from the PR's CI run with expired copy records as the recorded cause
+(finding 2)?</p>
+<button data-value="a">2a. Yes (recommended)</button>
+<button data-value="b">2b. Bring the CI comparison to a person before recording</button>
 </div>
 
-<div data-choice="q3" data-label="3. Compiled-versus-eager capture check">
-<p>3. Kept as a rerunnable check in <code>torch/capture.py</code>.</p>
-<button data-value="3a">3a. Keep rerunnable (current)</button>
-<button data-value="3b">3b. One-time gate; delete capture</button>
-</div>
-
-<div data-question="q4" data-label="4. Scene on Metal">
-<p>4. Scene checkpoints fall back to MPS. Is an MLX Scene forward wanted later?</p>
+<div data-question="q3" data-label="3. Anything this review read wrongly">
 <textarea></textarea>
 </div>
-
-<h2>Notes (not fixes)</h2>
-
-<ul>
-<li><strong>Frozen experiments no longer run at <code>HEAD</code>.</strong>
-<code>experiments/tla_teacher_actor_rows.py:216</code> and <code>experiments/mini_baseline_backends.py:145</code>
-pass a <code>backend</code> to <code>self_play</code>. Frozen evidence; their report tests pass. One line in
-ship-review so nobody expects to relaunch them from <code>main</code>.</li>
-<li><strong><code>backends/torch/placement.py:80</code></strong> imports <code>BACKEND</code> from its own package
-to call <code>load_policy</code>, and <code>sim/policy_provider.py:229</code> calls
-<code>TorchBackend.load_policy</code> on the class. Both are finding 4's shape and go with it.</li>
-<li><strong>The shared <code>PolicyFactory</code> has only <code>create_policy</code>.</strong>
-<code>record_coverage.py:206</code> also calls <code>backend.runtime.configure</code>, on the concrete object from
-<code>resolve("torch")</code>, so it type-checks. No change asked.</li>
-<li><strong><code>"backend": "torch"</code></strong> in the run record and <code>"execution/backend"</code> in
-logged rows are serialized keys and keep their spelling under any answer to question 1.</li>
-</ul>

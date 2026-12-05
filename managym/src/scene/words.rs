@@ -22,6 +22,7 @@ macro_rules! scene_words {
 }
 
 scene_words!(AnswerLabel {
+    Ability => field("ability"),
     Accepting => field("accepting"),
     Beheld => field("beheld"),
     By => field("by"),
