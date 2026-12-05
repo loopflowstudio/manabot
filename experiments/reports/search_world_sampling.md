@@ -112,6 +112,7 @@ Calibration misses the strata prediction in the opposite direction: with 0–3 u
 | Calibration | `778a1e37b00af0ccd4167646e50ad3941c0ee269` | `search_world_sampling/evals-837b52be8046` | mini-r2 (owned), failed | $0.00 |
 | Calibration retry | `d9a80d5ed72314cbc4d62738df6e68489e3b7d3b` | `search_world_sampling/evals-837b52be8046-2` | mini-r2 (owned), succeeded 4/4 | $0.00 |
 | Screen | `54f7935701d25ab2c10d5e1dd3468617213be0ce` | `search_world_sampling/evals-57f6693e4b51` | mini-r2 (owned), succeeded 16/16 | $0.00 |
+| Confirmation | `7761d9986ea562c770668337a0b2b6b4f78218a9` | `search_world_sampling/evals-d4690eaebc2c` | colab-g4-s8 (shared slot), queued | pending |
 
 ### Before the prerequisite merges (2026-12-04)
 
