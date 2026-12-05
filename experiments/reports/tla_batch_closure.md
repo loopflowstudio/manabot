@@ -65,6 +65,8 @@ Exact-quota seed 40901 recorded zero rejected, skipped or nonfinite steps in all
 
 Seed 40902 had three failed games. Two reached the permanent limit and one reached the stack limit. Those games had contributed 826 learner rows, with 142 discarded. Both replay methods reproduced the retained error and frame in all three. The published metrics and reproductions are under `experiments/data/mtg691/exact-quota-40902/`. [Data manifest](../data.manifest.json)
 
+The scored u100 policies and both exact-quota u800 policies are also published under the corresponding arm and seed in `experiments/data/mtg691/`. [Data manifest](../data.manifest.json)
+
 ### Opening updates
 
 Games are totals within each window. The remaining columns are means over its updates. Both exact-quota learners completed few games on the opening update. By u11–50, the target standard deviation was approximately 0.45 on each seed and about three quarters of seat trajectories still ended in a bootstrap.
@@ -77,6 +79,11 @@ Games are totals within each window. The remaining columns are means over its up
 | Exact quota | 40902 | 1 | 4 | 98.46% | 0.093 | 0.027 |
 | Exact quota | 40902 | 2–10 | 717 | 77.22% | 0.210 | 0.054 |
 | Exact quota | 40902 | 11–50 | 3,706 | 74.53% | 0.453 | 0.055 |
+| Complete games | 40902 | 1 | 259 | 0% | 0.189 | 0.120 |
+| Complete games | 40902 | 2–10 | 2,326 | 0% | 0.332 | 0.083 |
+| Complete games | 40902 | 11–50 | 10,854 | 0% | 0.557 | 0.087 |
+
+The 40902 control recorded zero rejected and nonfinite steps across all three windows.
 
 ### Final combat and numerical guards
 
