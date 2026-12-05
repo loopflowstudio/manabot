@@ -1,45 +1,48 @@
-<h1>MTG-652 concept review 2 (built): the triggers are right; the verb lets one creature block two attackers, and nothing else in the engine can</h1>
+<h1>MTG-652 concept review 3 (built, verified): the concepts line up; one fact is still computed twice</h1>
 
 <p><strong>Area taken.</strong> How <code>managym</code> knows that a creature is blocking, that an attacker is
-blocked, and who hears about it, with the whole branch in it against <code>main</code>:
-<code>CombatState</code>, the <code>BlocksAssigned</code> trigger event, <code>ZoneEntry.blocked_attacker</code>,
-the two <code>Game</code> verbs, and the readers in triggers, statics, hash, combat damage, Observation, Scene and
-decision memory. The use is ordinary training, search and Academy games, where every block comes from the
-declaration. The three effect routes are a rules-correctness path with no authored card; only directed tests call
-them.</p>
+blocked, and who hears about it, with the whole branch in it against <code>main</code>
+(<code data-no-check>7bd946a171</code>): <code>CombatState</code>, the <code>BlocksAssigned</code> trigger
+event, <code>ZoneEntry.blocked_attacker</code>, the three <code>Game</code> verbs, and the readers in triggers,
+statics, hash, combat damage, Observation, Scene and decision memory. The use is ordinary training, search and
+Academy games, where every block comes from the declaration; the effect routes are a rules-correctness path
+that only directed tests call, waiting for their first card.</p>
 
-<p><strong>Verdict.</strong> The centre holds. One payload, one matcher, four facts that map onto CR 509.3a–d,
-and the declaration path changed only in the payload it builds. Five of six review targets are met. What is left
-is one mismatch the build itself uncovered: <code>make_creature_block</code> accepts a creature that is already
-blocking a different live attacker. That creates a many-to-many block, which the declaration cannot produce, the
-damage step double-counts, and <code>PermanentData.blocking</code> cannot show. Refuse that case in the verb and
-the branch is consistent everywhere it reaches.</p>
+<p><strong>Verdict.</strong> All five targets from review 2 hold. The engine's model is again one sentence, "a
+blocker has at most one attacker still in combat", and every writer and reader agrees with it. A card author
+arriving at the front door meets three verbs that each say what they do and return whether anything happened.
+What remains is small: the verb's new precondition and <code>PermanentData.blocking</code> each work out "the
+live attacker this creature blocks" on their own. Two headless choices still wait for a person (questions 1
+and 2).</p>
 
 <h2>Review targets</h2>
 
 <table>
-  <thead><tr><th>Target from review 1</th><th>Met</th><th>What I saw</th></tr></thead>
+  <thead><tr><th>Target from review 2</th><th>Met</th><th>What I saw</th></tr></thead>
   <tbody>
-    <tr><td><code>CombatState</code> gains exactly one field; declaration, offers and Academy slice untouched;
-    one skip-if-empty hash field</td><td>yes</td>
-    <td><code>orphaned_blockers</code> only. <code>tick.rs</code> changes the completion payload and nothing
-    else; no diff in <code>decision_group/</code>, <code>can_block</code> or <code>on_step_start</code>.</td></tr>
-    <tr><td>Every "is this a blocking creature" read goes through <code>is_blocking</code>;
-    <code>declare_blocker</code> writes nothing extra</td><td><strong>no</strong></td>
-    <td><code>permanent_in_combat</code>, Scene and the 509.3a check do. <code>decision_memory.rs:384</code> still
-    scans the map, so an orphaned blocker reads <code>blocking = 1</code> in Scene and <code>0</code> in decision
-    memory. Finding 2.</td></tr>
-    <tr><td>Each effect route is a no-op before the declaration completes, pinned by a test</td><td>yes</td>
-    <td><code>combat_after_block_declaration</code> gates all three;
-    <code>cr_509_effect_routes_wait_for_completed_blocker_declaration</code>.</td></tr>
-    <tr><td><code>ZoneEntry.blocked_attacker</code>; <code>newly_blocking</code> empty when
-    <code>entered_blocking</code>, doc and debug assert; event doc covers every route</td><td>yes</td>
-    <td><code>event.rs</code> and <code>emit_block_assignment</code>.</td></tr>
-    <tr><td>Only <code>create_token_blocking</code> public among the helpers</td><td>yes</td>
-    <td>Card and multi-token entry are tested through <code>ZoneEntry</code> in the engine unit test.</td></tr>
-    <tr><td>Directed tests and frozen trace pass; review replay compatibility for populated
-    <code>orphaned_blockers</code></td><td>partly</td>
-    <td>The plan records 17 tests and the frozen trace passing; I did not rerun them. Compatibility is question 2.</td></tr>
+    <tr><td><code>make_creature_block</code> refuses a blocker already blocking a different live attacker,
+    pinned by a test; a blocker whose attacker died or left can still block, with
+    <code>newly_blocking: []</code></td><td>yes</td>
+    <td>The four-forms test asserts the second call is <code>false</code>, <code>second</code> stays unblocked
+    and its row stays empty. The orphan test and the retained-row test both end with trigger indices
+    <code>[1, 2, 3]</code>: no generic blocks.</td></tr>
+    <tr><td>Blocking status reads go through <code>is_blocking</code>; Scene and decision memory flag an
+    orphan, Observation links only to a surviving attacker</td><td>yes</td>
+    <td><code>permanent_in_combat</code>, Scene, decision memory and the 509.3a check all call it.
+    <code>decision_memory_records_blocking_after_the_attacker_leaves_combat</code> pins the one that was
+    missing. Observation's <code>find_map</code> skips a dead attacker's retained row. The remaining direct
+    map readers ask a different question (who blocks <em>this attacker</em>): damage, Scene edges,
+    <code>declared_blocks</code>, menace counts.</td></tr>
+    <tr><td><code>orphaned_blockers</code> written only in <code>CombatState</code></td><td>yes</td>
+    <td>Two writes, both in <code>remove_from_combat</code>. The <code>retire_permanent</code> cleanup is
+    gone.</td></tr>
+    <tr><td><code>docs/engine.md</code> states the one-attacker precondition</td><td>yes</td>
+    <td>"allows each blocker to block at most one attacker still in combat. It returns <code>false</code> and
+    emits no triggers…"</td></tr>
+    <tr><td>Directed tests and frozen trace pass; Engine Budget digests identical</td><td>yes, as recorded</td>
+    <td>The plan records the full verifier, 14 frozen traces and matching <code>bench_search</code> /
+    <code>bench_steps</code> digests at <code data-no-check>0085664a28</code>. <code>HEAD</code> adds only
+    notes on top. I did not rerun them.</td></tr>
   </tbody>
 </table>
 
@@ -50,177 +53,128 @@ the branch is consistent everywhere it reaches.</p>
   <tbody>
     <tr><td>An attacker becomes blocked, once per combat (509.1h, 509.3c)</td>
     <td><code>CombatState.blocked</code>, <code>BlockAssignment.became_blocked</code>,
-    <code>mark_attacker_blocked</code> as the one writer outside the declaration</td><td>yes</td><td></td></tr>
+    <code>mark_attacker_blocked</code> as the one writer after the declaration</td><td>yes</td><td></td></tr>
     <tr><td>A creature blocks <em>an</em> attacker (509.3b, 509.3d)</td>
-    <td><code>attacker_to_blockers</code>, <code>BlockAssignment.blocked_by</code></td><td>no</td>
-    <td>Declaration, damage and <code>PermanentData.blocking: Option&lt;id&gt;</code> all assume a blocker has at
-    most one attacker. The verb alone allows two. Finding 1, the biggest mismatch.</td></tr>
+    <td><code>attacker_to_blockers</code>, <code>BlockAssignment.blocked_by</code>,
+    <code>PermanentData.blocking: Option&lt;id&gt;</code></td><td>yes</td>
+    <td>The verb now keeps what declaration, damage and Observation assume. The fact "this blocker's live
+    attacker" is derived in two places. Finding 1.</td></tr>
     <tr><td>A creature stays a blocking creature after its attacker leaves (509.1g)</td>
-    <td><code>is_blocking</code> = map row (attacker died, row retained) or <code>orphaned_blockers</code>
-    (attacker removed from combat, row deleted)</td><td>mostly</td>
-    <td>One reader bypasses it (finding 2). The orphan list is cleaned when a blocker dies and the map is not
-    (finding 3).</td></tr>
+    <td><code>CombatState::is_blocking</code> = a map row, or <code>orphaned_blockers</code></td><td>yes</td>
+    <td>One reader, one owner of the list.</td></tr>
     <tr><td>A creature is put onto the battlefield blocking (506.3, 509.3d)</td>
-    <td><code>ZoneEntry.blocked_attacker</code>, validated on the finished batch,
+    <td><code>ZoneEntry.blocked_attacker</code>, validated on the finished batch;
     <code>create_token_blocking</code></td><td>yes</td>
-    <td>Mirrors <code>attack_target</code> / <code>create_token_attacking</code>. Validating after
-    <code>refresh_control</code> makes simultaneous departures order-independent, and the unit test runs both
-    orders.</td></tr>
+    <td>Mirrors <code>attack_target</code> / <code>create_token_attacking</code>. The entry prompt and Scene
+    replacement view show "enters blocking" with the attacker.</td></tr>
     <tr><td>An effect makes a creature block; an effect makes an attacker blocked</td>
     <td><code>make_creature_block</code>, <code>make_attacker_blocked</code></td><td>yes</td>
-    <td>Each action has one owner. Both return whether anything happened.</td></tr>
+    <td>Each action has one owner and answers <code>bool</code>.</td></tr>
     <tr><td>"Whenever … blocks / becomes blocked" hears every route</td>
-    <td>one <code>BlocksAssigned(Box&lt;BlockAssignment&gt;)</code>, matched only in <code>triggers.rs</code></td>
-    <td>yes</td><td>The matcher got shorter: four arms read four fields.</td></tr>
+    <td>one <code>BlocksAssigned(Box&lt;BlockAssignment&gt;)</code>, matched only in
+    <code>triggers.rs</code></td><td>yes</td>
+    <td>Four trigger forms read four fields. The matcher is shorter than on <code>main</code>.</td></tr>
     <tr><td>Both seats see the block on the board</td>
     <td><code>PermanentData.blocked</code> / <code>blocking</code>, Scene flags and <code>Edge::Blocks</code>,
-    decision memory's <code>blocking</code> bit</td><td>mostly</td>
-    <td>Walked two decisions from the attacker's seat after an effect-made block: the pair is on the board in
-    all three. They disagree only on an orphan (finding 2) and on a double block (finding 1).</td></tr>
+    decision memory's <code>blocking</code> bit</td><td>yes</td>
+    <td>Walked two decisions from the attacker's seat across an effect-made block and across an attacker
+    phasing out: the three projections agree, and the orphan is "blocking, no attacker" in each.</td></tr>
   </tbody>
 </table>
 
-<h2>Biggest mismatch: one blocker, two attackers</h2>
+<h2>Biggest remaining mismatch: one fact, two derivations</h2>
 
-<p>Walk it. Blockers are declared; the Ogre blocks nothing. An effect calls
-<code>make_creature_block(ogre, first)</code>, then <code>make_creature_block(ogre, second)</code>. Both return
-<code>true</code>. The plan's own probe then sums the Ogre's combat damage at <strong>4</strong> against a
-CR 510.1d budget of <strong>2</strong>, because the damage step visits each attacker's row and hands every
-blocker in it its full power:</p>
-
-<lf-file path="managym/src/flow/combat_actions.rs" lines="822-834"></lf-file>
-
-<p>The same state also has no truthful Observation: <code>PermanentData.blocking</code> is one attacker id, so
-the policy sees the Ogre blocking <code>first</code> only. And the declaration cannot make this state at all,
-since each blocker is popped once and names one attacker. The engine's model is "a blocker has at most one
-attacker". The verb is the only writer that breaks it, <code>docs/engine.md</code> now says effect-added
-blockers "deal combat damage" without the caveat, and the four-forms test builds exactly this state while the
-damage test avoids it.</p>
+<p>"The attacker this creature is blocking, if it is still there" is what <code>PermanentData.blocking</code>
+shows a policy. It is also exactly what the verb's new precondition asks. Each scans
+<code>attacker_to_blockers</code> itself, with a different liveness test (<code>permanents[a].is_some()</code>
+against <code>still_in_combat</code>). They agree today because a phased-out attacker's row is deleted, which
+is a fact about a third function.</p>
 
 <lf-diff path="managym/src/flow/combat_actions.rs" lines="613-636">
-  <lf-note line="628">Reached with a live other attacker, this is the many-to-many case. Reached through an
-  orphan or a dead attacker's retained row, the blocker has no attacker to deal damage to and the model
-  holds.</lf-note>
+  <lf-note line="621">The precondition: any live attacker whose row holds this blocker.</lf-note>
+</lf-diff>
+
+<lf-diff path="managym/src/agent/observation.rs" lines="1899-1904">
+  <lf-note line="1903">The same question, answered for the policy.</lf-note>
 </lf-diff>
 
 <lf-component name="before-after">
 <slot name="before">
 <p><strong>Built</strong></p>
 <ul>
-  <li><code>make_creature_block</code> refuses only an existing pair.</li>
-  <li>A blocker with a live attacker can take a second one. 509.3b/d fire, 509.3a does not.</li>
-  <li>Damage step deals the blocker's power once per attacker. Observation shows one of them.</li>
-  <li>The plan defers the fix to "before a card": one damage budget per combatant and a defending-player split
-  decision, which is a new decision shape.</li>
+  <li>The verb scans attackers and checks <code>still_in_combat</code>.</li>
+  <li>Observation scans rows and checks the permanent exists.</li>
+  <li>"The verb refuses exactly when Observation already shows an attacker" is true, and nothing says so.</li>
 </ul>
 </slot>
 <slot name="after">
 <p><strong>Proposed</strong></p>
 <ul>
-  <li><code>make_creature_block</code> also returns <code>false</code> when the blocker is blocking a different
-  attacker that is still in combat. One more precondition beside "pair already formed".</li>
-  <li>A blocker whose attacker died or left combat can still be made to block. That is where 509.3a's "already a
-  blocking creature" case stays reachable, and the orphan test already witnesses it
-  (<code>[1, 2, 3]</code>, no index 0).</li>
-  <li>Damage, Observation, Scene and decision memory need no change. The four-forms test asserts the second call
-  returns <code>false</code> and emits nothing; the engine doc's no-op list gains the case.</li>
-  <li>Multi-block (declared "can block an additional creature", or by effect) becomes one later outcome that
-  brings the 510.1d split, the Observation field and the declaration together.</li>
+  <li>One <code>Game::attacker_blocked_by(blocker) -&gt; Option&lt;PermanentId&gt;</code> beside
+  <code>still_in_combat</code>.</li>
+  <li>The verb: <code>if self.attacker_blocked_by(blocker).is_some() { return false; }</code></li>
+  <li>Observation: <code>blocking: game.attacker_blocked_by(perm_id).map(public id)</code>.</li>
+  <li>No behavior, hash or digest change. When multi-block arrives, the one function is what widens.</li>
 </ul>
 </slot>
 </lf-component>
 
-<p><strong>Tested against counterexamples.</strong> The printed effect-made blocks I can recall (False Orders,
-Balduvian Warlord, General Jarkeld, Sorrow's Path) remove the creature from combat first and then have it
-block, so they pass the new precondition: <code>remove_from_combat</code> on the blocker clears its rows and
-its orphan entry, and it then newly blocks, firing 509.3a as it should. I did not check a card database. A card
-that adds a second attacker to a blocking creature would get <code>false</code>, visibly, in its first test;
-with the branch as built it gets <code>true</code> and illegal damage, silently. What must survive: every
-trigger multiplicity in the plan's table, entering-blocking, blockerless blocks, digests. All do. What changes
-on purpose: the "blocker already blocking another attacker" row in the plan's absent states narrows to "another
-attacker that has left".</p>
+<p><strong>Tested against counterexamples.</strong> Normal path: a declared blocker's attacker is found by both
+today and by the helper. Likely failure: the attacker dies with its row retained; both skip it and the blocker
+may be reassigned (the retained-row test). Attacker phased out: no row, both return nothing (the orphan test).
+I found no state where the two derivations differ, so this is a tidy-up and not a bug.</p>
 
 <h2>Findings</h2>
 
-<lf-component name="decision" id="f1" title="1. Keep 'a blocker has one attacker' true: refuse the second live attacker" recommendation="Fix here">
-<p>This work. The branch's verb reaches the damage step and the Observation with a state neither supports, and
-its test works around the damage. Add the precondition, move the 509.3a already-blocking witness fully onto the
-orphan and dead-attacker tests, and say so in <code>docs/engine.md</code> and the plan's absent states. Passed
-over: fixing damage here (per-combatant budget plus a defending-player split decision). That is a new decision
-shape with no card behind it, and it would still leave <code>PermanentData.blocking</code> one id wide. Also
-passed over: leaving it as a note for the first card, because the verb is public and returns <code>true</code>
-today. Narrowing later-added behavior is undone by removing one check. Question 1.</p>
+<lf-component name="decision" id="f1" title="1. Share 'the live attacker this creature blocks' between the verb and Observation" recommendation="Fix here">
+<p>This work, about a dozen lines, behavior-identical. The branch edited both sites, and pass 2 added the
+second derivation. It is the only thing I would still change, and it does not hold the review targets open:
+they are met without it. Passed over: leaving the two scans, which is safe today and leaves the engine's
+one-attacker rule stated only in prose.</p>
 </lf-component>
 
-<lf-component name="decision" id="f2" title="2. Decision memory reads blocking from the map, not is_blocking" recommendation="Fix here">
-<p>This work; it is review target 2. One line:</p>
-<lf-file path="managym/src/agent/decision_memory.rs" lines="384-389"></lf-file>
-<p>Replace the scan with <code>combat.is_blocking(id)</code>. Today an orphaned blocker is "blocking" in Scene
-and in <code>permanent_in_combat</code> and "not blocking" in the decision-memory header the policy reads.
-Before this branch all three agreed (all wrong); the branch moved two. <code>first_strikers</code> also chains
-the map directly and so skips an orphan with first strike when deciding whether a first-strike step happens.
-That one is a note: the orphan deals no damage, and only the step's existence differs.</p>
-</lf-component>
-
-<lf-component name="decision" id="f3" title="3. Drop the orphan cleanup in retire_permanent" recommendation="Fix here">
-<p>This work, small. <code>remove_from_combat</code> already clears a blocker that leaves combat. The extra
-<code>retain</code> in <code>retire_permanent</code> clears a blocker that leaves the battlefield, but the map
-keeps dead blockers and dead attackers by design ("ordinary departures retain their combat rows"), permanent
-slots are push-only so a dead id is never reused, and every reader already filters with
-<code>still_in_combat</code>. So the list is held to a rule the map beside it is not, by a second writer on
-every permanent's retirement. Remove it and the last assertion of the orphan test; <code>is_blocking</code>'s
-"live permanent" doc already covers both stores.</p>
-<lf-diff path="managym/src/flow/zones.rs" lines="1617-1629"></lf-diff>
-</lf-component>
-
-<lf-component name="decision" id="f4" title="4. Keep orphaned_blockers rather than retaining removed attackers' rows" recommendation="Drop">
-<p>Considered and passed over. The build showed that a dead attacker's row is retained, so "blocker whose
-attacker is gone" has two stores: a retained row, or the orphan list. Retaining the row on
-<code>remove_from_combat</code> too would delete the field, its hash field and the union in
-<code>is_blocking</code>. It would also break the containment every map reader leans on: today each key of
-<code>attacker_to_blockers</code> is still in <code>attack_targets</code>. A live ex-attacker key would need
-Observation, the pair check and re-entry at <code>zones.rs:1245</code> to tell "attacking" from "alive". The
-list is the smaller change to what readers must know.</p>
-</lf-component>
-
-<lf-component name="decision" id="f5" title="5. Shared-mechanism note: precedent is still Forge only" recommendation="Drop">
-<p>The plan's note records Forge's <code>BlockEffect</code> / <code>BecomesBlockedEffect</code> and that XMage
-and Phase were not read. I did not read them this pass either. Forge's <code>BlockEffect</code> is the relevant
-precedent for finding 1 as well: per the review-1 reading it adds a pair for any blocker, already blocking or
-not, and relies on Forge's damage step dividing a blocker's damage. managym has no such division, which is why
-the precondition belongs here. The directed tests exercise the cited scenarios: per-pair 509.3b/d, 509.3c
-guarded by "was unblocked", blockerless 509.3c.</p>
+<lf-component name="decision" id="f2" title="2. Shared-mechanism precedent is still Forge only" recommendation="Drop">
+<p>The plan's note cites Forge's <code>BlockEffect</code> and <code>BecomesBlockedEffect</code> and says XMage
+and Phase were not read. I did not read them either. The managym rule is stricter than Forge on 509.3a (no
+re-fire for an already-blocking creature) and on a second live attacker (refused, since nothing here divides a
+blocker's damage), and both differences follow the rule text. The directed tests exercise the cited scenarios.
+With no card on these routes, a second engine's reading changes nothing shipped.</p>
 </lf-component>
 
 <h2>Notes (speculative, not fixes)</h2>
 <ul>
-  <li>The verbs call <code>process_game_events</code> themselves; the entry route uses the batch's own boundary.
-  The four-forms test confirms stack placement still waits for priority. Whether mid-resolution capture is
-  right for a multi-step card effect can only be judged with that card.</li>
-  <li>An attacker removed from combat and later put back attacking in the same combat would find its old
-  <code>blocked</code> entry gone and its blockers orphaned, which is correct, but
-  <code>orphaned_blockers</code> would keep a creature that could be made to block it again. The verb handles
-  that (<code>newly_blocking</code> empty). No card does this.</li>
-  <li><code>BlockAssignment.entered_blocking</code> with <code>newly_blocking</code> non-empty is still a state
-  the type allows; the debug assert is the guard. A two-variant payload would remove it and cost the matcher
-  its four flat arms. Not worth it.</li>
+  <li><code>make_creature_block(blocker, attacker)</code> takes its two <code>PermanentId</code>s in the
+  opposite order from <code>add_blocker</code> and the <code>(attacker, blocker)</code> pairs. A swapped call
+  returns <code>false</code> (the attacker is not the defender's creature), so it fails where a card test
+  would see it.</li>
+  <li><code>first_strikers</code> skips an orphaned blocker with first strike. Only whether a first-strike step
+  exists differs; an orphan deals no damage.</li>
+  <li><code>BlockAssignment</code> still allows <code>entered_blocking</code> with a non-empty
+  <code>newly_blocking</code>; a debug assert guards it.</li>
+  <li>The verbs call <code>process_game_events</code> themselves. Whether that is the right capture point
+  inside a multi-step card effect can only be judged with that card.</li>
 </ul>
 
 <h2>Questions</h2>
 
 <div data-choice="q1" data-label="1. A blocking creature made to block a second live attacker">
-  <p>1. Should <code>make_creature_block</code> accept a creature that is already blocking a different attacker
-  still in combat?</p>
-  <button data-value="a">1a. No: return false; multi-block is a later outcome with its damage split (recommended, finding 1)</button>
-  <button data-value="b">1b. Yes, and fix CR 510.1d damage and the Observation field in this Task</button>
-  <button data-value="c">1c. Yes as built; record the damage gap for the first card</button>
+  <p>1. Taken headless in review 2 and now built: <code>make_creature_block</code> returns <code>false</code>
+  for a creature already blocking a different attacker still in combat. Keep it?</p>
+  <button data-value="a">1a. Keep: multi-block is a later outcome carrying the CR 510.1d split, a wider Observation field and the declaration (recommended)</button>
+  <button data-value="b">1b. Allow it and build the damage split and Observation field in this Task</button>
 </div>
 
 <div data-choice="q2" data-label="2. Hash version with orphaned_blockers">
-  <p>2. States where an attacker with blockers was removed from combat (phasing, control change, explicit
-  removal) now hash differently under <code>MATCH_STATE_HASH_VERSION = 42</code>, because the orphan list is
-  hashed. Ordinary games are byte-identical. This cannot be quietly undone once replays are recorded against
-  it.</p>
-  <button data-value="a">2a. Keep 42: the field is skip-if-empty and the Engine Budget digests decide (recommended if <code>bench_steps</code> / <code>bench_search</code> come back identical)</button>
+  <p>2. States where an attacker with blockers was removed from combat now hash differently under
+  <code>MATCH_STATE_HASH_VERSION = 42</code>. Ordinary games are byte-identical and the Engine Budget digests
+  matched. This cannot be quietly undone once replays record against it.</p>
+  <button data-value="a">2a. Keep 42 (recommended; the condition set in review 2 was met)</button>
   <button data-value="b">2b. Bump the version with this change</button>
+</div>
+
+<div data-choice="q3" data-label="3. Effect routes before the declaration">
+  <p>3. Taken headless in review 1: the three routes do nothing until the blocker declaration has completed,
+  because CR 509.1h creates "blocked" there and no catalog card blocks earlier. Keep it?</p>
+  <button data-value="a">3a. Keep (recommended)</button>
+  <button data-value="b">3b. Track pre-declaration blocks now</button>
 </div>
