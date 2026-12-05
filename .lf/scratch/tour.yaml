@@ -1,67 +1,33 @@
-at: 1d149cc4ed2b509aa50553be5bea73611c756b4f
+at: 124991982f5ea786081dfc3160e02817caa24fae
 first:
-  - path: managym/README.md
-    why: CLI scope, report statuses, timeouts, and replay
-  - path: conformance/README.md
-    why: Conformance corpora links and timeout receipt replay
-  - path: docs/development.md
-    why: CI conformance job description and artifact paths
-  - path: .lf/scratch/coverage-baseline.md
-    why: Full-catalog measurements and confirmed Krenko CPU timeout
-  - path: .lf/qa/semantic-conformance.md
-    why: Operator CLI journeys, failure-dir behavior, and land-mana gap
-  - path: .github/workflows/ci.yml
-    why: Journey into Nyx coverage gate and artifact upload
-  - path: managym/src/bin/semantic_conformance.rs
-    why: CLI entry point, usage help, and coverage subcommand
-  - path: managym/src/conformance.rs
-    why: Public conformance module exports and shared pair execution
-  - path: managym/src/conformance/bounded.rs
-    why: Start, Case, FailureReceipt v3, CPU watchdog, and replay
-  - path: managym/src/conformance/coverage.rs
-    why: Scoped inventory, start_for, row validation, and report schema 2
-  - path: managym/src/conformance/invariants.rs
-    why: Zone/stack bijections and dual-seat Observation check
-  - path: managym/state/src/card.rs
-    why: AbilityRating and StaticAbility::coverage_rating
+  - path: docs/engine.md
+    why: CR 701.20d / 701.24b behavior, with examples
+  - path: managym/state/src/ability.rs
+    why: Effect::ShuffleAndPlace compound instruction
   - path: managym/state/src/zone.rs
-    why: ZoneManager::placed_count for zone-slot bijection checks
-  - path: managym/src/flow/ability_coverage.rs
-    why: Opt-in sink and every printed-ability attribution rule
-  - path: managym/src/flow/game.rs
-    why: Opt-in sink field on Game, None on clone
-  - path: managym/src/flow/card_capture.rs
-    why: Rollback snapshot preservation and resolution capture hook
+    why: shuffle_library_excluding keeps selected ranks
+  - path: managym/src/state/knowledge.rs
+    why: instruction reveal set beside standing exposure
+  - path: managym/src/flow/knowledge.rs
+    why: one record verb, one predicate, one expiry
   - path: managym/src/flow/zones.rs
-    why: Route spell casts through push_to_stack coverage hook
-  - path: managym/src/flow/play.rs
-    why: Record activated ability provenance before stacking
-  - path: managym/src/flow/retarget.rs
-    why: Copy activation provenance when copying stack abilities
-  - path: managym/src/flow/mana.rs
-    why: Attribute mana activations, auto-taps, and triggered mana bonuses
+    why: retire reveals by whole-operation rank change
   - path: managym/src/flow/decision.rs
-    why: Resolve mana coverage counts when mana enters the pool
-  - path: managym/src/flow/proposed_event.rs
-    why: Separate printed vs rule replacements and hook apply_replacement
-  - path: managym/src/flow/layers.rs
-    why: Recover printed static grantor from layer node provenance
-  - path: managym/src/flow/state_edit.rs
-    why: Native GameStateEdit::MoveCard for hand and graveyard starts
-  - path: managym/src/python/bindings.rs
-    why: JSON repr for native-only MoveCard edit
+  - path: managym/src/flow/resolution.rs
   - path: managym/src/flow/tick.rs
-    why: Share one layer_views scan for precombat Saga lore
-  - path: managym/src/flow/combat_actions.rs
-    why: Hold board_scan across attacker eligibility
-  - path: managym/src/agent/observation.rs
-    why: Hold board_scan across viewer permanent rows
-  - path: managym/tests/semantic_conformance_tests.rs
-    why: Target-dependent resolution and scope-stable CLI report tests
-  - path: managym/src/flow/state_edit/tests.rs
-    why: Hand and graveyard MoveCard edit tests
+    why: priority assert that reveals ended
+  - path: managym/cards/src/por.rs
+    why: four tutors migrate to ShuffleAndPlace
+  - path: managym/src/flow/resolution_tests.rs
+    why: directed CR 701.20d / 701.24b engine tests
+  - path: managym/cards/tests/cards/por.rs
+    why: Cruel Tutor with Melek, snapshot replay
 hide:
-  - path: managym/Cargo.lock
-    why: Declares the already locked libc dependency
-  - path: .lf/scratch/mtg-758/
-    why: Earlier task scratch carried over from main merge
+  - path: conformance/semantic-kernel-w17-v6/evidence-library-reveal-shuffle-boundaries.json
+    why: new frozen receipts; outcomes unchanged
+  - path: conformance/authored-match-w17-v2/release-stack-ur-vs-gw-seed-0-library-reveal-shuffle-boundaries.json
+  - path: conformance/authored-match-parity-w17-v2/release-live-headless-replay-seed-0-library-reveal-shuffle-boundaries.json
+  - path: managym/academy/fixtures/
+    why: regenerated opening fixtures, digests only
+  - path: .lf/
+    why: Task scratch and QA notes
