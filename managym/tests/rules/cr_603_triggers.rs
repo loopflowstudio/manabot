@@ -1,18 +1,81 @@
-use managym::state::ability::Modes;
 use managym::{
-    agent::action::ActionSpaceKind,
+    agent::action::{Action, ActionSpaceKind},
     flow::{
         trigger::{PendingTrigger, TriggerId},
         turn::StepKind,
     },
     state::{
-        game_object::{AbilitySource, ObjectId, ObjectLookupError, PermanentId, PlayerId},
+        ability::Modes,
+        card::Keyword,
+        game_object::{AbilitySource, ObjectId, ObjectLookupError, PermanentId, PlayerId, Target},
         zone::ZoneType,
     },
 };
 
+use super::cr_400_identity::earthbend_forest;
 use crate::support::game::*;
-use crate::support::inspect::{now, owned_card, permanent_of, zone_of};
+use crate::support::inspect::{counters, now, owned_card, permanent_of, tapped, zone_of};
+use crate::support::play::{bolt, cast, cast_card, choose, settle};
+
+#[test]
+fn cr_603_7c_earthbend_survives_characteristic_loss_but_drops_on_hand_bounce() {
+    let mut s = five_color_setup(&[
+        "Badgermole Cub",
+        "Honest Work",
+        "Lightning Bolt",
+        "Unsummon",
+    ]);
+    let forest = earthbend_forest(&mut s);
+    let original = s.game().permanent_object(forest).unwrap();
+    assert!(s
+        .game()
+        .characteristics(forest)
+        .keywords
+        .has(Keyword::Haste));
+
+    let mut bounced = s.clone();
+    cast(&mut bounced, "Unsummon");
+    assert!(bounced.choose_target(Target::Permanent(forest)));
+    settle(&mut bounced);
+    assert_eq!(zone_of(&bounced, original), Some(ZoneType::Hand));
+    assert!(bounced.game().state.delayed_triggers.is_empty());
+    let in_hand = now(&bounced, original);
+    choose(
+        &mut bounced,
+        |action| matches!(action, Action::PlayLand { object, .. } if *object == in_hand),
+    );
+    let replayed = now(&bounced, original);
+    assert!(bounced.game().lookup_current_permanent(replayed).is_ok());
+    bounced
+        .game_mut()
+        .move_object(replayed, ZoneType::Graveyard);
+    bounced.pass_priority();
+    assert!(bounced.game().state.stack_objects.is_empty());
+    assert_eq!(zone_of(&bounced, original), Some(ZoneType::Graveyard));
+
+    s.advance_to_active_step(1, StepKind::Main);
+    s.set_player_mana_pool(1, "U");
+    let aura = move_from_library(&mut s, 1, "Honest Work", ZoneType::Hand);
+    cast_card(&mut s, aura);
+    assert!(s.choose_target(Target::Permanent(forest)));
+    settle(&mut s);
+    let merchant = s.game().characteristics(forest);
+    assert_eq!(merchant.name, "Humble Merchant");
+    assert!(!merchant.keywords.has(Keyword::Haste));
+    assert_eq!(counters(&s, forest), 0);
+    assert_eq!(s.game().state.delayed_triggers.len(), 1);
+    s.pass_priority();
+    bolt(&mut s, forest);
+    assert_eq!(zone_of(&s, original), Some(ZoneType::Graveyard));
+    assert_eq!(s.game().state.stack_objects.len(), 1, "earthbend return");
+    settle(&mut s);
+    let returned = permanent_of(&s, original).expect("earthbend returns the Forest after death");
+    assert_ne!(returned, forest);
+    assert!(tapped(&s, returned));
+    let characteristics = s.game().characteristics(returned);
+    assert_eq!(characteristics.name, "Forest");
+    assert!(!characteristics.is_animated);
+}
 
 fn put_owned_card_on_battlefield(s: &mut Scenario, player: usize, name: &str) -> PermanentId {
     let object_id = owned_card(s, player, name);
