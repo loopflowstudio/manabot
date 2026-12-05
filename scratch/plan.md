@@ -278,19 +278,7 @@ rollout samples.
 ### Profile-backed optimization slices
 
 - **Empty attack declarations** — done in `0cc244f6fa`. Across 512 games, 9,431 fewer layer boards were built.
-- **Validate the Goblin selected for payment once.** At execution,
-  `pay_mana_chosen_cost` rebuilds every legal sacrifice offer to validate
-  one object. Share the per-candidate eligibility and complete-payment
-  witness check with offer generation. Delete the full action-vector build
-  and the witness searches for unselected candidates from execution. Keep
-  the current candidate order, joint reservations and exact coupled search.
-  On the Bolg fixture compare the ordered offers and the state after every
-  selection from the same fork, including rejection of a reserved or stale
-  object. Check `step:choice` and sacrifice search at 4/8/16, including
-  all 16 choices and 64 simulations at size 16. The payment instrumentation
-  hashes every query, so removing redundant queries can change its aggregate.
-  Compare retained witnesses, actions, successor digests and search scores
-  directly if it moves.
+- **Selected mana costs** — done in `6fae952a6b`. Bolg executes any offered sacrifice with one witness search at all three sizes.
 - **Stop target availability at the required minimum.** Priority needs
   proof that each activation clause has enough legal targets. Its current
   call builds the full offer vector per Equipment just to read its length.
@@ -345,6 +333,46 @@ including the build. The pass verifier against `debd471ead` passed in
 Python tests). Both edited Rust files pass rustfmt. Workspace rustfmt
 reports the same line wrapping in `managym/src/agent/env/snapshot.rs`
 on the pass-start commit.
+
+### Bolg’s chosen sacrifice
+
+Compared the pass start `beb37599ef` with `6fae952a6b` on the same M4 Max,
+using the locked workspace release build of `bench_states` with the benchmark
+feature. Running `bolgs-company-goblin-payment --sizes 4,8,16` retired
+6,069,587,870 instructions before and 4,227,201,485 after (−30.35%).
+Both processes peaked at 41.6 MiB RSS.
+
+| Goblins | Plans to execute one choice | Plans for sacrifice search | Boards built for sacrifice search | Simulations in both |
+|---:|---:|---:|---:|---:|
+| 4 | 4 → 1 | 67 → 19 | 99 → 51 | 16 |
+| 8 | 8 → 1 | 264 → 40 | 316 → 92 | 32 |
+| 16 | 16 → 1 | 1,037 → 77 | 1,141 → 181 | 64 |
+
+A temporary copy of the example recorded the full output of all 51 measured
+cells, including search scores. At each sacrifice checkpoint it forked the
+same decision once per offer and stepped each index with native skipping.
+All 28 ordered selections, successor state digests and successor offers
+matched byte for byte. The combined comparison file had SHA-256
+`5a283ab3ede2f27f228d62a248e0e29a7573987e5f104cec42f9df563fac833b`.
+The selected witness digest in every fork was `12641266033177862189`
+for `["Spend",{"Output":0}]`. Hashing that same witness 4, 8 and 16 times
+reproduced each baseline choice row. The stock aggregate includes every
+payment query and changed from `a33a8e05bec709307058ca348247689756d57fffb025b961b77f2c058ab22138`
+to `618b9291a97287fb650b4cde834bf429ec2c0a4f1d116b3f531b1b51d10f968a`.
+
+The default uninstrumented examples reproduced the previous pass's 117,146
+steps, all four behavior digests, 120 search action counts and zero cap hits.
+Retired instructions moved from 37,114,461,683 to 37,117,223,355 for games
+(+0.007%) and from 666,678,368,557 to 666,641,563,722 for search (−0.006%).
+
+Ten directed debug tests passed in 53.73 s including compilation. They
+exercise rejected stale, reserved, ineligible and unpayable selections,
+Bolg and Merchant payments, and the layer and payment oracles.
+The HOB history benchmark self-test passed in 45.41 s including compilation.
+Both edited Rust files passed rustfmt. The verifier against `beb37599ef`
+ran 3 conformance, 303 rules, 2,375 card, 40 engine and 232 Python tests.
+All passed on the first run. A concurrent plan edit invalidated the
+receipt, so the clean-head rerun records its time in `.cache/verify-plan.json`.
 
 ---
 

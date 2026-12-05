@@ -494,3 +494,11 @@ and tour are in main commit `31a2adc5c3`.
 Use the synced pass-start commit `debd471ead` as the paired control. It
 includes changes to layer reads and decisions since the profile at
 `a46e359423`. Keep the earlier control as a check on attribution.
+
+## MTG-705 selected mana payment
+
+Use `beb37599ef` as the Bolg control. Its engine and default benchmarks match
+the measured `0cc244f6fa` candidate, so reuse that candidate's curated
+readings. For the Bolg board, compare the ordered actions, each fork's
+successor and the search scores directly. The stock digest includes every
+payment query and therefore changes when execution skips the other Goblins.
