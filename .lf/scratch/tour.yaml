@@ -1,7 +1,9 @@
-at: 9ec4b81bfe3d5f379f38e9efeb5ec95a21ab05fb
+at: e0bf77de5cb331c76328b1f4225c7f26b915fd3b
 first:
   - path: docs/training-loop.md
     why: The two Torch update entry points
+  - path: manabot/backends/mlx.md
+    why: Metal quickstart, checkpoint fallback, and supported forwards
   - path: manabot/policy/README.md
     why: Prepared arrays and the layouts each device uses
   - path: manabot/training/loops/self_play.py
@@ -18,7 +20,7 @@ first:
     why: Per-arm learner settings and the SDPA receipt
   - path: manabot/backends/torch/capture.py
     why: Minibatch capture for replaying a compiled CUDA update
-  - path: manabot/eval/agent_loader.py
+  - path: manabot/backends/inference.py
     why: Evaluation device selection from checkpoint headers
   - path: manabot/backends/mlx/policy.py
     why: Cached catalog encoding and fixed-weight Metal scoring
@@ -36,6 +38,10 @@ first:
     why: MLX save refusal and Torch recovery
   - path: tests/model/test_prepare_rows.py
     why: Live-token coordinates and rejection of retired layouts
+  - path: tests/model/test_mlx_backend.py
+    why: Metal logits and values with live history and beliefs
+  - path: manabot/sim/search/local_update.py
+    why: Search admission fingerprints the surviving implementation owners
   - path: .lf/scratch/plan.md
     why: Verification results and the acceptance checks
 hide: []

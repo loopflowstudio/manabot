@@ -71,6 +71,13 @@ Remove the projection's int32 slab and memory flag with packed attention.
 That path owned their only uses. Rebuild and atomically install the debug
 extension through the diff verifier for the Python checks.
 
+## MTG-733 Pass D
+
+Use two held-out deals and four slots for the documented Metal quickstart.
+This exercises the two-worker bf16 default and checks all eight replays with a
+seeded policy. Use the exact belief fixture schema in the Metal parity test
+so the portable checkpoint follows normal save and load admission.
+
 # MTG-725 open questions
 
 - **`MEDIUM` cap sizing (reversible).** Taken: `44 h / $6.00 / 8` (exact 2× of

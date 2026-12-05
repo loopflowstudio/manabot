@@ -226,23 +226,25 @@ Targets 1–4 and 6 of review 3 are met (captured update in `torch/capture.py`; 
 
 - Pass C removed the retired layouts and their native buffers in `9ec4b81bfe`. The verifier from `0e23c0b285` atomically rebuilt the dev extension and passed 258 Python and 345 Rust tests in 169.976 s. The native policy-input unit test passed in 104.27 s including compilation. The bindings check passed in 24.58 s. The 66 directed tests passed in 75.23 s, including Metal float32 and bf16 parity. The public API check passed in 2.03 s. Changed-file Ruff and Rust formatting checks passed. The acceptance command now enables the `python` feature that exposes the Rust policy-input unit test.
 
-### Pass D: Verify documentation against implementation and run full acceptance verification
-- Confirm the user-facing docs written in place match the built signatures, error messages, and test paths (and run `uv run --extra dev python -m pytest tests/infra/test_context_docs.py -q`):
-  - `manabot/backends/mlx.md`
-  - `manabot/backends/README.md`
-  - `manabot/policy/README.md`
-  - `manabot/README.md`
-  - `manabot/AGENTS.md`
-  - `manabot/training/AGENTS.md`
-  - `manabot/eval/AGENTS.md`
-  - `manabot/model/agent.md`
-  - `manabot/recipes/tla_trophy.md`
-  - `README.md`
-  - `docs/evaluation.md`
-  - `docs/training.md`
-  - `docs/training-loop.md`
-  - `docs/observation-and-model.md`
-  - `docs/development.md`
-  - `docs/experiments.md`
-  - `docs/belief-and-memory.md`
-- Run the full headless Acceptance Check (including `ruff check`, `scripts/public_api.py check`, MLX Metal eval + parity, Torch training smoke + continuation, Rust checks, and net line count check).
+- Pass D matched the docs to the implementation in `e0bf77de5c`, removed the
+  deleted MLX belief module from the local search implementation digest, and
+  added live recent-event and belief rows to Metal parity. The broad Ruff
+  check also required one inherited import-order correction.
+  - The diff verifier from `f8009374f7` rebuilt the dev extension and passed
+    239 tests in 22.461 s, including the expanded Metal parity fixture.
+    The five-file evaluation group passed 122 tests in 196.85 s with no
+    skips on MLX 0.32.4 with Metal.
+  - The two-deal `w160l8` quickstart used two MLX bf16 workers and verified all
+    eight game replays in both standalone vector and managed Etude mode
+    (5.96 s and 9.29 s end to end).
+  - Torch 2.15 local training wrote raw policy and learner saves after two
+    CPU updates and one MPS update (13.45 s and 8.31 s). A live CPU save
+    resumed on MPS at update 2 with `run/sampling_reseeded=1` in 6.67 s.
+    The directed training group passed 94 tests in 103.97 s. Two CUDA-only
+    readback cases and the real CUDA parity rerun remain for CI.
+  - Contracts, context docs, native preparation, local evaluation and search
+    passed 163 tests in 71.00 s. The public API snapshot matched in 1.63 s.
+    The Rust policy-input test and bindings check passed in 83.37 s and
+    15.58 s. Ruff passed in 0.14 s and `git diff --check` passed.
+  - The diff against `origin/main` outside `.lf/scratch` removes 12,829 net
+    lines. The reading order is in `.lf/scratch/tour.yaml`.
