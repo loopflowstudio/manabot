@@ -415,6 +415,23 @@ struct TargetScope<'a> {
     per_target: bool,
 }
 
+fn has_exactly_one_target(clause: &TargetRequirement) -> bool {
+    (clause.min, clause.max) == (1, 1) && !clause.max_x && clause.up_to_if_kicked.is_none()
+}
+
+fn has_one_stack_target(clauses: &[TargetRequirement]) -> bool {
+    let [clause] = clauses else {
+        return false;
+    };
+    let spec = &clause.spec;
+    has_exactly_one_target(clause)
+        && (spec.accepts_zone(ZoneType::Stack) || spec.accepts_abilities())
+        && !spec.accepts_players()
+        && ZoneType::ALL
+            .into_iter()
+            .all(|zone| zone == ZoneType::Stack || !spec.accepts_zone(zone))
+}
+
 #[derive(Default)]
 struct TargetAudit(Vec<String>);
 
@@ -725,20 +742,18 @@ impl TargetAudit {
                 }
                 Effect::CounterUnlessPays { .. }
                     if scope.placement != Placement::Trigger
-                        && !matches!(scope.clauses,
-                            [clause] if clause.min == 1 && clause.max == 1 && clause.spec.zones.contains(ZoneType::Stack)
-                        ) =>
+                        && !has_one_stack_target(scope.clauses) =>
                 {
                     self.reject(
                         &path,
-                        "a non-triggered counter tax needs one mandatory spell target",
+                        "a non-triggered counter tax needs one mandatory stack target",
                     )
                 }
                 _ => {}
             }
             self.reads(body, scope, &path);
         } else if matches!(effect, Effect::TargetCreaturesDealPowerDamageToLastTarget)
-            && !matches!(scope.clauses, [_, last] if (last.min, last.max) == (1, 1))
+            && !matches!(scope.clauses, [_, last] if has_exactly_one_target(last))
         {
             self.reject(
                 path,
@@ -839,6 +854,10 @@ fn rejects_invalid_target_provenance() {
         effects,
     };
     let damage = |what| Effect::deal_damage(1, what);
+    let tax = || Effect::CounterUnlessPays {
+        cost: PaymentCost::Mana(ManaCost::parse("{1}")),
+        exile_if: None,
+    };
     let cases = [
         (
             vec![Effect::If {
@@ -873,18 +892,35 @@ fn rejects_invalid_target_provenance() {
         (
             vec![Effect::TargetClause {
                 requirement: TargetRequirement::up_to(1, TargetSpec::spell()),
-                effects: vec![Effect::CounterUnlessPays {
-                    cost: PaymentCost::Mana(ManaCost::parse("{1}")),
-                    exile_if: None,
-                }],
+                effects: vec![tax()],
             }],
             vec![],
             Placement::Trigger,
             "a targeted trigger cannot use the Ward context fallback",
         ),
         (
+            vec![tax()],
+            vec![TargetRequirement::one(TargetSpec::spell_or_permanent(
+                CardPredicate::default(),
+            ))],
+            Placement::Spell,
+            "a non-triggered counter tax needs one mandatory stack target",
+        ),
+        (
             vec![Effect::TargetCreaturesDealPowerDamageToLastTarget],
             vec![one.clone(), TargetRequirement::up_to(1, creature.clone())],
+            Placement::Spell,
+            "power damage needs two clauses and exactly one victim",
+        ),
+        (
+            vec![Effect::TargetCreaturesDealPowerDamageToLastTarget],
+            vec![
+                one.clone(),
+                TargetRequirement {
+                    up_to_if_kicked: Some(1),
+                    ..one.clone()
+                },
+            ],
             Placement::Spell,
             "power damage needs two clauses and exactly one victim",
         ),
@@ -944,10 +980,16 @@ fn rejects_invalid_target_provenance() {
         );
     }
 
+    let mut audit = TargetAudit::default();
+    audit.program(
+        &[tax()],
+        &[TargetRequirement::one(TargetSpec::ability())],
+        Placement::Activation,
+        "/counter_ability_unless_pays",
+    );
     // A reflexive trigger declares its own targets when it goes on the
     // stack. Neither the caller's lack of targets nor the enclosing If
     // forbids the nested trigger's explicit clause.
-    let mut audit = TargetAudit::default();
     audit.program(
         &[Effect::If {
             condition: Condition::Always,
