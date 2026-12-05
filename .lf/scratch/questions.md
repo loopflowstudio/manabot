@@ -7,3 +7,4 @@
 - **Three origins instead of seven named scenarios (concept review):** battlefield needs (counters, combat, day/night, meld) compose into one start, so a card plays at most four games instead of eight.
 - **Standard sets scope:** Uses the same five Standard sets measured in #785 (`vow,fra,hob,tla,fdn`, reprints included via `ContentPack::cards_printed_in`) alongside `--sets all` for direct apples-to-apples before/after comparison.
 - **Replaced leftover MTG-227 scratch files:** `.lf/scratch/plan.md` and `.lf/scratch/questions.md` on `main` contained MTG-227's completed notes; replaced them with MTG-780's kickoff plan and decisions.
+- **Sync onto main:** Keep the root questions scoped to MTG-780, alongside its plan. MTG-740's experiment decisions remain in main at `617131ca72`. The incoming search study does not change the ability sweep or its receipts.

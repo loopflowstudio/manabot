@@ -71346,6 +71346,46 @@
    "sha256": "23fc3b706358edcd45e6711a280e34dcc1b41535ade7c4bc633e9809349883e3",
    "bytes": 17004
   },
+  "experiments/data/search_filtering/calibration-1.json": {
+   "sha256": "17f18e1f48c88cc265c7219995be8419992af7d9b978e06da456da86c0db11c2",
+   "bytes": 18440
+  },
+  "experiments/data/search_filtering/calibration-1.zip": {
+   "sha256": "22194c3144b3f4f6f020716c09c5dcfe41eb7d27ac55ce0ee604cd09542dd328",
+   "bytes": 6100228
+  },
+  "experiments/data/search_filtering/calibration-2.json": {
+   "sha256": "b58d5307ce9a670c58af619977012f038f98b2bb8a3c4442288b4dd372f9b2cd",
+   "bytes": 18434
+  },
+  "experiments/data/search_filtering/calibration-2.zip": {
+   "sha256": "070cda8edc9b7feda904e480e75894fa796eb63daa73c6264a333b9996e7f9d7",
+   "bytes": 6097789
+  },
+  "experiments/data/search_filtering/champion-initial.json": {
+   "sha256": "c7f702d6b766bca784f340ec0a62de989e1eb650e9a627bb850a369eb2880c95",
+   "bytes": 18351
+  },
+  "experiments/data/search_filtering/champion-initial.zip": {
+   "sha256": "96bd062dd3cd20965a630a8d39ac4ce28dda733108dd4deaf8f6c4e63e50ee25",
+   "bytes": 6182955
+  },
+  "experiments/data/search_filtering/confirmation.json": {
+   "sha256": "e5232013a6654d030abebf9c1e8884ce04bcc7b026268ac0f6f7f130628c20d2",
+   "bytes": 32669
+  },
+  "experiments/data/search_filtering/confirmation.zip": {
+   "sha256": "a67ddc198eaa6ee26ea10f653c196467fb46035cd1fd91e056a00cf96c6988d2",
+   "bytes": 24256190
+  },
+  "experiments/data/search_filtering/screen.json": {
+   "sha256": "ed206a9fb9554b149ddd37ecd8d1bba08ae1f7b9765c251f2dfb5c49da1871f0",
+   "bytes": 39578
+  },
+  "experiments/data/search_filtering/screen.zip": {
+   "sha256": "d41e58c65150698f6c019ab032dedb89f9147cc9961d4533bf685e537a0387ee",
+   "bytes": 12899685
+  },
   "experiments/data/search_sweep/ataraxos-cuda-l4.json": {
    "sha256": "abbd82275290c4bc115fd472413d4d0aa93bcea55bdd9d470dbec8144d9ee221",
    "bytes": 17411
@@ -71393,6 +71433,54 @@
   "experiments/data/search_sweep/play-runtime-latency.jsonl": {
    "sha256": "3cc27489db289e8d2323204168d9ff4fcb8fab256884548037f3e605f6dbbe38",
    "bytes": 37004
+  },
+  "experiments/data/search_tree_architecture/cuda-initial-failure.zip": {
+   "sha256": "c4f6cc8d7c3a66bb3ad32460bf34563e1308a377c0d0b78ba03d443bf11b700c",
+   "bytes": 367086
+  },
+  "experiments/data/search_tree_architecture/cuda-initial.json": {
+   "sha256": "ada069833ee92c3cea4ea8a19c7d1367168d2de549b8c266aada41d8ff16b7d7",
+   "bytes": 3414
+  },
+  "experiments/data/search_tree_architecture/cuda-initial.zip": {
+   "sha256": "1b8d8ed3466da92f994a597d3aad8d307120547b635b3f6a5c79b3fff9699d5b",
+   "bytes": 1065185
+  },
+  "experiments/data/search_tree_architecture/cuda-retime1.json": {
+   "sha256": "656f945a76723dea8091025f9b43472b7b7c0cdf5a5ab0ff993154899f01cba1",
+   "bytes": 3414
+  },
+  "experiments/data/search_tree_architecture/cuda-retime1.zip": {
+   "sha256": "0ba23b5c254dc781647900eaa0d812dfdd9c36d1826dc5434229624de9831098",
+   "bytes": 1070022
+  },
+  "experiments/data/search_tree_architecture/cuda-retime2-partial.zip": {
+   "sha256": "532933272e73220bde38e72c0b60e2786fd3a0d6f8bd569c018ac0c2237b7d14",
+   "bytes": 931950
+  },
+  "experiments/data/search_tree_architecture/cuda-retime2.json": {
+   "sha256": "1bb95340ced2600591907d2687ec952dfe021a1d7974a0f844f23abe353018e2",
+   "bytes": 3426
+  },
+  "experiments/data/search_tree_architecture/cuda-retime2.zip": {
+   "sha256": "ab9599d310796898bd858ece59e3341ee28a361ad42dbd1c76c05a4c078dedd5",
+   "bytes": 1074278
+  },
+  "experiments/data/search_tree_architecture/initial-failure.zip": {
+   "sha256": "ec2f99171ff13ac43232708746150a7308a5a3e6121beb5f0571b8165e9a3203",
+   "bytes": 3472
+  },
+  "experiments/data/search_tree_architecture/pooled-opening-40928.jsonl": {
+   "sha256": "9c9aa1aafb21664e3a40b81f16233df521ae8f0f5ae323ad02ca975867d68922",
+   "bytes": 374312
+  },
+  "experiments/data/search_tree_architecture/w64-confirmation.json": {
+   "sha256": "5424d32921935786a5814306f0183de2fc4c13d720ac1fcd5a28b45ee4b8b610",
+   "bytes": 16047
+  },
+  "experiments/data/search_tree_architecture/w64-confirmation.zip": {
+   "sha256": "9885adcfb19379c309638f8462b2df7c3d4fea2068ee65af6f93b4d312db0b23",
+   "bytes": 28733686
   },
   "experiments/data/seat-comparison-v1/curves.svg": {
    "sha256": "964876ffe00c14e7817d5763ed659c1370993c653383155ed4520e968af25b11",

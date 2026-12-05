@@ -1,25 +1,17 @@
-at: 822ef18371190cc64fd35eba98fee723fac74dfa
+at: bb8256723d3eba1cb372df463c1ebbeadc8e809b
 first:
-  - path: managym/src/flow/sba.rs
-    why: Bind simultaneous deaths, then expire deathtouch history
-  - path: managym/src/flow/game.rs
-    why: Track damage and expire its check-scoped record
-  - path: managym/state/src/permanent.rs
-    why: Marked damage and deathtouch history have different lifetimes
-  - path: managym/src/flow/statics.rs
-    why: Remove the superseded lethal damage helper
-  - path: managym/tests/rules/cr_704_sba.rs
-    why: Exercise repeated hits, simultaneous deaths, and legend choices
-  - path: managym/tests/rules/cr_608_resolution.rs
-    why: Retire the ignored probe replaced by the active regression
-  - path: managym/cards/tests/cards/observability.rs
-    why: Document why deathtouch history stays transient
-  - path: .lf/scratch/qa.page.html
-    why: Compare the directed game and paired observations
-hide:
-  - path: .lf/scratch/concept-review.html
-    why: Compiled copy of the concept review page
-  - path: .lf/scratch/qa.html
-    why: Compiled copy of the QA page
-  - path: .lf/scratch/ship-review.html
-    why: Compiled copy of the ship review page
+  - path: experiments/reports/search_tree_architecture.md
+    why: Four duel results, timing, and admission limits
+  - path: experiments/ledger.tsv
+    why: Verdict for each architecture at the tested settings
+  - path: experiments/search_tree_architecture.py
+    why: Frozen arms, deal schedule, and replay admission
+  - path: manabot/sim/search/mirror_tree.py
+    why: Hero history alignment and pooled prior checks
+  - path: tests/sim/test_mirror_tree.py
+    why: Public continuation and batch rounding regression tests
+  - path: tests/eval/test_experiment_files.py
+    why: Etude experiment discovery
+  - path: experiments/data.manifest.json
+    why: Content addresses for calibration and confirmation receipts
+hide: []
